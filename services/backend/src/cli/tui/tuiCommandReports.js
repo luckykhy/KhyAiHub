@@ -364,6 +364,18 @@ async function runWorktreeNative(argStr, opts = {}) {
 }
 
 /**
+ * `/image` 无参档 — 用法提示(parity replSession.js:5014-5016,经典面选中该行时打印的就是这两行)。
+ * 该行的真实执行者是「带文件路径 + 提示词」的交互/附件档(只在 replSession.js 内),不在同步报告档
+ * 范围:有参数时**必须**返回 handled:false,让既有的内联图片路径附件通道(App.js:4079)照常接管。
+ */
+function buildImageUsageReport() {
+  return [
+    '用法: image <文件路径> <分析提示>  或  paste <分析提示>',
+    '示例: image ./landing.png 还原这个网页为可运行 HTML',
+  ];
+}
+
+/**
  * `/clipboard` — 剪贴板中继 + Windows 图片粘贴桥接状态(parity replSession.js:5096-5128,
  * 措辞对齐 repl/clipboardCommands.js 的 showStatus)。复用同一批 service 的只读状态函数:
  * clipboardRelayAdapter.getStatus() 只做 TTL 缓存的平台能力探测,不读剪贴板内容;
@@ -444,6 +456,12 @@ function dispatchNativeCommand(parsed, opts = {}) {
         return { handled: true, lines: buildStatsReport() };
       case 'clipboard':
         return { handled: true, lines: buildClipboardReport() };
+      // Zero-arg only: with a path/prompt argument the row must keep falling through to the
+      // inline image-attachment channel (App.js:4079), exactly as it does today.
+      case 'image':
+        return args.length
+          ? { handled: false }
+          : { handled: true, lines: buildImageUsageReport() };
       default:
         return { handled: false };
     }
@@ -464,6 +482,7 @@ module.exports = {
   buildUsageReport,
   buildStatsReport,
   buildClipboardReport,
+  buildImageUsageReport,
   runWorktreeNative,
   dispatchNativeCommand,
 };

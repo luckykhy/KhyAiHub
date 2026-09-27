@@ -221,6 +221,22 @@ test('dispatchNativeCommand 处理 clipboard(中继 + 粘贴桥接状态报告)'
   assert.strictEqual(off.handled, false);
 });
 
+// The `/image` row's real executor takes a path + prompt and lives in the interactive/image
+// attachment channel, so only the zero-arg selection may be answered here. Handling the
+// argument-bearing form would hijack the inline image-path attachment (App.js).
+test('dispatchNativeCommand 处理 image(仅无参档给用法;带参数放行)', () => {
+  const bare = dispatchNativeCommand({ flag: 'image', command: 'image', args: [] }, { env: {} });
+  assert.strictEqual(bare.handled, true);
+  assert.match((bare.lines || []).join('\n'), /用法: image <文件路径> <分析提示>/);
+  const withArgs = dispatchNativeCommand(
+    { flag: 'image', command: 'image', args: ['./shot.png', '还原成 HTML'] },
+    { env: {} }
+  );
+  assert.strictEqual(withArgs.handled, false);
+  const off = dispatchNativeCommand({ flag: 'image' }, { env: { KHY_TUI_NATIVE_COMMANDS: 'off' } });
+  assert.strictEqual(off.handled, false);
+});
+
 test('dispatchNativeCommand 不处理 worktree/review/rollback(由 App.js 异步驱动)', () => {
   for (const parsed of [{ command: 'worktree' }, { command: 'review' }, { command: 'rollback' }]) {
     assert.strictEqual(dispatchNativeCommand(parsed, { env: {} }).handled, false, JSON.stringify(parsed));
