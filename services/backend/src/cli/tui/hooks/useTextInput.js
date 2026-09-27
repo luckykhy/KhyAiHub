@@ -119,6 +119,46 @@ function isShellModeEnabled(env = process.env) {
   return !OFF_VALUES.includes(v);
 }
 
+// BUG-120 — a merged 「text + Enter」 stdin chunk loses its Enter to the paste
+// accumulator. During the cold-start freeze (and for any fast typist) ink's
+// stdin.read() returns the buffered bytes in ONE call, so this hook receives
+// '/hello\r': ink names such a buffer NOT 'return', the submit branch below
+// never sees it, and length > 1 routes it into the paste accumulator, where
+// flushPaste() normalises CR to LF and trims ONE trailing newline — the Enter
+// becomes paste content and the whole turn dies in silence. Measured on the
+// real surface (2026-09-28 §6, .khy/feedback/merged-enter-tui-20260928/): the
+// merged arm leaves `>  MIC zzhello` in the box with the transcript still on
+// 暂无对话，输入消息开始……, while the split arm echoes `❯ zzhello` and starts
+// turn 1.
+// Predicate: pure printable body + exactly one trailing CR + no internal line
+// break can only be 「body + Enter」, so split it — commit the body, then hand
+// that CR back to this handler, which is precisely what two separate reads
+// produce.
+// Bodies starting with / @ ! # are deliberately NOT split: with the completion
+// menu open a lone Enter means 「pull the highlighted row」, not submit, and
+// submitting a half-typed slash token would forward the literal text to the
+// model through App.js's fall-through — the paid round this mechanism exists to
+// avoid, and one the split path never pays.
+// (A real GUI paste carries bracketed-paste markers, i.e. ESC bytes, which the
+// character class below can never admit.)
+const MERGED_ENTER_RE = /^[^\x00-\x08\x0a-\x1f\x7f]+\r$/;
+const MENU_PREFIX_RE = /^[/@!#]/;
+
+function isMergedEnterEnabled(env = process.env) {
+  const v = String(env && env.KHY_TUI_MERGED_ENTER || '').trim().toLowerCase();
+  return !OFF_VALUES.includes(v);
+}
+
+/** Body text when `input` is a merged 「text + Enter」 chunk, otherwise null. */
+function splitMergedEnter(input) {
+  const s = String(input || '');
+  if (!MERGED_ENTER_RE.test(s)) {
+    return null;
+  }
+  const body = s.slice(0, -1);
+  return MENU_PREFIX_RE.test(body) ? null : body;
+}
+
 let _mouseModule = null;
 function getMouseModule() {
   if (_mouseModule !== undefined) {
@@ -323,6 +363,30 @@ function useTextInput({ onSubmit, onChange, onHistoryEmpty, mouseModule, onShell
       let cur = cursorRef.current;
       if (pasteBuf.current && !(input && input.length > 1)) {
         cur = flushPaste();
+      }
+
+      // BUG-120: split a merged 「text + Enter」 chunk before the paste branch
+      // below can swallow its CR. Gate off → this block is skipped and the byte
+      // path is exactly the pre-fix one.
+      if (!key.return && input && input.length > 1 && isMergedEnterEnabled(process.env)) {
+        const body = splitMergedEnter(input);
+        if (body !== null) {
+          // Stamp the IME recency the same way the paste branch does, so a
+          // fullwidth-only burst keeps being treated as an IME confirm instead of
+          // a submit (see the guard inside the key.return branch).
+          imeCommitGuard.noteImeCommit(body);
+          pasteBuf.current += body;
+          cur = flushPaste();
+          // flushPaste stamps pasteAt, which would turn this very Enter into a
+          // paste newline through PASTE_NEWLINE_GUARD_MS. The CR arrived inside
+          // the same burst and the buffer is committed now, so there is no
+          // pending paste left to guard.
+          pasteAt.current = 0;
+          // Re-enter this handler with the lone CR, which is the event a separate
+          // stdin read would have delivered.
+          onInput('\r', { return: true });
+          return;
+        }
       }
 
       // ── Shell mode (gated by KHY_PROMPT_SHELL_MODE) ──────────────────────
@@ -663,6 +727,8 @@ module.exports._internals = {
   _expandPasteTags,
   stripPasteMarkers,
   isPasteSummaryEnabled,
+  isMergedEnterEnabled,
+  splitMergedEnter,
   PASTE_CHAR_THRESHOLD,
   PASTE_LINE_THRESHOLD,
   PASTE_ARCHIVE_MAX,
