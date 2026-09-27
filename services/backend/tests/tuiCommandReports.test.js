@@ -205,6 +205,22 @@ test('dispatchNativeCommand 门控关 → intent/study/mind 亦 handled:false(�
   }
 });
 
+// BUG-135: `/clipboard` is an advertised row of the default surface's `/` menu, but the
+// classic-REPL flag branch had no TUI counterpart, so Enter forwarded the literal token to
+// the model. It must now resolve natively — and fall back byte-for-byte when gated off.
+test('dispatchNativeCommand 处理 clipboard(中继 + 粘贴桥接状态报告)', () => {
+  const r = dispatchNativeCommand({ flag: 'clipboard', command: 'clipboard', args: [] }, { env: {} });
+  assert.strictEqual(r.handled, true);
+  const text = (r.lines || []).join('\n');
+  assert.match(text, /剪贴板中继:/);
+  assert.match(text, /用法: clipboard relay <提示>/);
+  const off = dispatchNativeCommand(
+    { flag: 'clipboard' },
+    { env: { KHY_TUI_NATIVE_COMMANDS: 'off' } }
+  );
+  assert.strictEqual(off.handled, false);
+});
+
 test('dispatchNativeCommand 不处理 worktree/review/rollback(由 App.js 异步驱动)', () => {
   for (const parsed of [{ command: 'worktree' }, { command: 'review' }, { command: 'rollback' }]) {
     assert.strictEqual(dispatchNativeCommand(parsed, { env: {} }).handled, false, JSON.stringify(parsed));

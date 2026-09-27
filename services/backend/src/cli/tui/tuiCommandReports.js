@@ -12,7 +12,7 @@
  * 目标是**真正在 TUI 里原生执行**这些命令(而非给「请用经典模式」的提示——那等于让用户退回
  * 传统 REPL,违背 goal「我只要使用 tui」)。两档:
  *   - **同步报告档**(本文件):非交互、可同步产出文本行的命令——`/scan`/`/hardware`/`/checkpoint`/
- *     `/intent`/`/study`/`/mind`/`/cost`/`/usage`/`/stats`。由 `dispatchNativeCommand(parsed,{cwd,env})` **复用经典 REPL 调用
+ *     `/intent`/`/study`/`/mind`/`/cost`/`/usage`/`/stats`/`/clipboard`。由 `dispatchNativeCommand(parsed,{cwd,env})` **复用经典 REPL 调用
  *     的同一批 service**(`antivirusService`/`hardwareProfileService`/`workspace/checkpointService`/
  *     `ai`(学习模式)/`repl/khySettings`(意图调试持久化)/`featureCapabilityMap`+`taskMindMap`(认知图)),
  *     绝不另写逻辑,把结果拍成纯文本行交回 TUI 渲染成 transcript 通知。
@@ -364,6 +364,49 @@ async function runWorktreeNative(argStr, opts = {}) {
 }
 
 /**
+ * `/clipboard` — 剪贴板中继 + Windows 图片粘贴桥接状态(parity replSession.js:5096-5128,
+ * 措辞对齐 repl/clipboardCommands.js 的 showStatus)。复用同一批 service 的只读状态函数:
+ * clipboardRelayAdapter.getStatus() 只做 TTL 缓存的平台能力探测,不读剪贴板内容;
+ * getClipboardImg2FileBridgeStatus() 只读进程内状态,不 spawn。两者在 TUI 里本就被
+ * useQueryBridge 预热,这里不引入新的 IO 面。绝不抛。
+ */
+function buildClipboardReport() {
+  const out = [];
+  try {
+    const clipAdapter = require('../../services/gateway/adapters/clipboardRelayAdapter');
+    const status = clipAdapter.getStatus();
+    out.push(`剪贴板中继: ${status.detail}`);
+  } catch (e) {
+    out.push(`剪贴板中继不可用: ${e && e.message ? e.message : String(e)}`);
+  }
+  try {
+    const bridge = require('../../services/windowsClipboardImg2FileService');
+    const st = bridge.getClipboardImg2FileBridgeStatus();
+    if (st.supported) {
+      if (st.running) {
+        const meta = st.meta || {};
+        out.push(
+          `图片粘贴桥接: 运行中（位图监听 ${meta.pollMs || 500}ms/次，保留最近 ${meta.keepFiles || 8} 张，PID ${st.pid}）`
+        );
+      } else if (!st.enabled) {
+        out.push('图片粘贴桥接: 已禁用（设置 KHY_CLIPBOARD_IMG2FILE_ENABLED=true 可启用）');
+      } else {
+        out.push('图片粘贴桥接: 未运行，可执行: clipboard bridge start');
+      }
+    }
+  } catch {
+    /* best effort */
+  }
+  out.push(
+    '',
+    '用法: clipboard relay <提示>  或  webai <提示>',
+    '管理: clipboard relay list / set <服务> / open',
+    '图片粘贴桥接: clipboard bridge [status|start|stop|restart]'
+  );
+  return out;
+}
+
+/**
  * 给定 parseInput 产出的 parsed,若属于「同步报告档」命令则原生执行并返回报告文本行。
  * 异步/交互档(/worktree、/review、/rollback)不在此处(由 App.js runRouted 直接驱动)。
  * @param {object} parsed   router.parseInput 的返回(读 parsed.flag / parsed.command / parsed.args)
@@ -399,6 +442,8 @@ function dispatchNativeCommand(parsed, opts = {}) {
         return { handled: true, lines: buildUsageReport(parsed.subCommand) };
       case 'stats':
         return { handled: true, lines: buildStatsReport() };
+      case 'clipboard':
+        return { handled: true, lines: buildClipboardReport() };
       default:
         return { handled: false };
     }
@@ -418,6 +463,7 @@ module.exports = {
   buildCostReport,
   buildUsageReport,
   buildStatsReport,
+  buildClipboardReport,
   runWorktreeNative,
   dispatchNativeCommand,
 };
