@@ -260,10 +260,17 @@ function unregister(cmd) {
 
 /**
  * Convert to the legacy SLASH_COMMANDS array format for backward compatibility.
- * @returns {Array<{cmd, label, desc, route, flag}>}
+ * @returns {Array<{cmd, label, desc, route, flag, _skillDir?, _commandFile?}>}
  */
 function toSlashCommands() {
-  return getAll().map(({ cmd, label, desc, route, flag }) => ({ cmd, label, desc, route, flag }));
+  return getAll().map(({ cmd, label, desc, route, flag, _skillDir, _commandFile }) => {
+    const row = { cmd, label, desc, route, flag };
+    // The REPL picker dispatches on `selected._skillDir` / `selected._commandFile`;
+    // dropping them here turns every advertised skill row into a silent no-op.
+    if (_skillDir) row._skillDir = _skillDir;
+    if (_commandFile) row._commandFile = _commandFile;
+    return row;
+  });
 }
 
 /**
