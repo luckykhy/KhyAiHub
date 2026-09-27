@@ -6495,14 +6495,6 @@ async function startRepl(options = {}) {
             } catch (e) {
               printError(`Key 池操作失败: ${e.message}`);
             }
-          } else if (selected.cmd === '/push') {
-            // ── /push — 推送备份 ──
-            try {
-              const { handlePush } = require('./handlers/push');
-              await handlePush('', [], {});
-            } catch (e) {
-              printError(`推送备份操作失败: ${e.message}`);
-            }
           } else if (selected.cmd === '/optimize') {
             // ── /optimize — AI 自我优化 ──
             try {
