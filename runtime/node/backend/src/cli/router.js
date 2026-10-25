@@ -373,6 +373,45 @@ function _isKhyquantAppOnlyMode(context = {}) {
   return mode === 'khyquant' || invokedAs === 'khyquant';
 }
 
+// ════════════════════════════════════════════════════════════════
+// Quant-app availability gate
+// ════════════════════════════════════════════════════════════════
+
+/**
+ * Honest degradation for quant-app commands (quote / backtest / data / ...).
+ *
+ * `handlers/data` is a re-export shell over quantApp.loadModule('handlers/data');
+ * khyquant is an INDEPENDENT project that connects to Khy OS, not a built-in part
+ * of it, so when it is neither installed nor registered the shell resolves to
+ * `null` and a bare `const { handleQuote } = require(...)` throws a TypeError at
+ * the user. Say what is missing and how to enable it instead.
+ *
+ * @param {object|null} mod - the require() result that was about to be destructured
+ * @param {string} exportName - handler export the caller needs
+ * @param {string} what - user-facing name of the action, e.g. '查询行情'
+ * @returns {boolean} true when the handler is present and the caller can proceed
+ */
+function _quantAppReady(mod, exportName, what) {
+  if (mod && typeof mod[exportName] === 'function') {
+    return true;
+  }
+  fmt().printError(`${what}需要量化应用 khyquant，但它当前未安装或未注册`);
+  console.log('    khyquant 是独立项目，连接 Khy OS 使用，并不是 Khy OS 的内置部分。');
+  console.log('    下一步（任选其一，完成后重试本命令即可）：');
+  console.log('      1) 设置环境变量 KHY_QUANT_APP_DIR=<khyquant 项目目录>');
+  console.log(
+    `      2) 在 ${path.join(getDataHome(), 'quant-app.json')} 写入 {"dir":"<khyquant 项目目录>"}`
+  );
+  console.log('    未安装时，对话 / 网关 / 计划模式等其他功能不受影响。');
+  require('../utils/markProcessFailure')();
+  return false;
+}
+
+/** Lazily resolve the data home so the registration-file hint never hardcodes a path. */
+function getDataHome() {
+  return require('../utils/dataHome').getDataHome();
+}
+
 function _isNumericConversationIndex(raw = '') {
   // Accept an optional leading '#' so `resume #2` matches `resume 2`. The resume
   // flow's _looksLikeIndex gate (`/^#?\d+$/`) already treats `#N` as an index and
@@ -1280,19 +1319,22 @@ async function route(parsed, context = {}) {
       // ── Quote ──
       case 'quote': {
         if (!args[0]) {
-          printError('用法: quote <代码|名称>  (如: hq 茅台, quote sh600519)');
+          printError('用法: quote <代码|名称>  (如: quote 600519, quote sh600519)');
           require('../utils/markProcessFailure')();
           return true;
         }
         const sym = await resolveArg0(args);
-        const { handleQuote } = require('./handlers/data');
-        await handleQuote(sym);
+        const dataHandlers = require('./handlers/data');
+        if (!_quantAppReady(dataHandlers, 'handleQuote', '查询行情')) {
+          return true;
+        }
+        await dataHandlers.handleQuote(sym);
         return true;
       }
 
       // ── Data ──
       case 'data': {
-        const { handleDataFetch, handleDataList } = require('./handlers/data');
+        const dataHandlers = require('./handlers/data');
         if (subCommand === 'fetch') {
           if (!args[0]) {
             printError('用法: data fetch <代码|名称>');
@@ -1300,9 +1342,15 @@ async function route(parsed, context = {}) {
             return true;
           }
           const sym = await resolveArg0(args);
-          await handleDataFetch(sym, options);
+          if (!_quantAppReady(dataHandlers, 'handleDataFetch', '拉取行情数据')) {
+            return true;
+          }
+          await dataHandlers.handleDataFetch(sym, options);
         } else if (subCommand === 'list') {
-          await handleDataList();
+          if (!_quantAppReady(dataHandlers, 'handleDataList', '列出行情数据')) {
+            return true;
+          }
+          await dataHandlers.handleDataList();
         } else if (!subCommand && !args[0]) {
           // 裸命令不是错误：给出该命令的作用域帮助（与 server #9 / hq 同族口径）
           printInfo('可用子命令: data fetch <代码|名称>（拉取行情） | data list（列出已缓存数据）');
@@ -1319,9 +1367,12 @@ async function route(parsed, context = {}) {
       }
 
       case 'cache': {
-        const { handleCacheClear } = require('./handlers/data');
+        const dataHandlers = require('./handlers/data');
         if (subCommand === 'clear') {
-          await handleCacheClear();
+          if (!_quantAppReady(dataHandlers, 'handleCacheClear', '清空行情缓存')) {
+            return true;
+          }
+          await dataHandlers.handleCacheClear();
         } else if (!subCommand && !args[0]) {
           printInfo('可用子命令: cache clear（清空行情缓存）');
           console.log('    别名: hc');
