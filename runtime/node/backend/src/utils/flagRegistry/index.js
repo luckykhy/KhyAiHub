@@ -2473,6 +2473,18 @@ const FLAGS = {
   // 核验结果会话级 TTL 缓存毫秒数(避免每轮系统提示重建都重复 stat 磁盘)。clamp[0, 86400000]。默认 5 分钟。
   KHY_AUDIT_VERIFY_TTL_MS: { mode: 'numeric', default: 300000, min: 0, max: 86400000 },
 
+  // ── 确信度校准(selfProfile A 层注入 + harness 收尾 S1 观察器;确信度缺陷)──
+  // 生成机制天然倾向「接上一个通顺的回答」而非先判断「我到底知不知道」,一知半解时说得和
+  // 真确定时一样笃定。既有动作声称对账(claimReconciler 六族经 answerVerifier 在同一接缝
+  // 用户可见地纠错)覆盖「已删库/测试全过/已部署」,但其词库不含「我查了/读了/核对过」这类
+  // read/check 系自称;且工具循环的两道证据门都以「已发生过工具调用」为前提(编辑门要求
+  // _allModifiedFiles.size>0、非编辑证据门要求 substantiveCalls>=threshold),零工具调用的纯
+  // 问答不经过这两道门。开该门 → selfProfile 注入「确信度自检」协议(断言分三档:本轮已验证 /
+  // 训练知识 / 未验证;未验证必须明说并给验证路径;禁用笃定措辞包装猜测),且 harness 收尾用
+  // 确定性扫描观察「零工具却笃定断言 / 自称已核验且会话历史无工具活动」的轮次并旁路记账
+  // (S1 只记录不阻断)。关 → 提示词与观察器逐字节回退(不注入、不扫描、不落账)。
+  KHY_CONFIDENCE_CALIBRATION: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 能力域依据化(selfCapabilityRegistry;自审「能力自知不能只靠文档」)──
   // capabilities 分面此前把能力域**写死成散文**:含事实错误(声称有 Alpine ISO 构建,真实是
   // 自写 C 内核 + Limine/GRUB)、发明的分类标签(与 tools/_toolCategories 真表无一相同)、
@@ -2486,6 +2498,14 @@ const FLAGS = {
   // 能力域核验结果 TTL 缓存毫秒数(与自审核验同口径:避免每轮提示重建都重复 stat 磁盘)。默认 5 分钟。
   KHY_CAPABILITY_VERIFY_TTL_MS: { mode: 'numeric', default: 300000, min: 0, max: 86400000 },
 
+  // ── 「文档 vs 实测」纪律注入 + 结论期观察器(docVsMeasuredPolicy;「已认领的行为缺陷:过分相信文档」)──
+  //   开该门 → ①selfProfile 注入「引述前先自证」三档纪律(实测/读到/引述)+ 三个最便宜的既有取证入口
+  //   (khy docs check / KhySelf self_audit_verify / location+Read/Grep)；②toolUseLoopCore 在零工具
+  //   调用收尾时观察「引述了本回合未取证的仓内路径」,记入既有 toolLoopJournal(event doc-grounding,
+  //   默认开,S1 样本主通道)并叠 breadcrumb(KHY_LOOP_DEBUG 开时)。关 → formatDisciplineForSystemPrompt
+  //   返 ''、observeConclusion 返 observed:false,两个接缝逐字节回退。
+  KHY_DOC_VS_MEASURED: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 工具簇预激活(toolClusterActivation;自审 #4「工具发现成本高」)──
   // 30 个工具标 shouldDefer,子代理(AgentContext 作用域)起手拿到的是过滤掉延迟工具的精简
   // 定义,要用某能力须先 ToolSearch 命中——而关键词召回不稳(报告:返回的多是被 defer 的工具)。
@@ -2493,6 +2513,13 @@ const FLAGS = {
   // 对每个名字 ensureToolForContext 提前揭示(幂等、加法式)。关 → selectToolsToActivate 返 [],
   // 调用方逐字节回退到「不预激活、靠 ToolSearch 现搜」的旧行为。
   KHY_TOOL_CLUSTER_ACTIVATION: { mode: 'default-on', off: 'CANON', default: true },
+
+  // ── 延迟工具召回词表(deferredRecallIndex;自审 #4「工具发现成本高」的召回面)──
+  // 36 个 shouldDefer 工具主聊天流只注入裸名清单(# Additional Tools),而 toolSearch 按词命中
+  // (scoreTool:别名 +8 / searchHint +4)——模型看得见名字、看不见可搜的词 → 想到要用的能力也召不回。
+  // 开该门 → 每个未揭示延迟工具的 alias/searchHint 随名字注入(有界:每工具 ≤6 词、≤60 行);
+  // 关 → buildDeferredToolsHint 返历史裸名清单(逐字节),接缝无需第二份模板。
+  KHY_TOOL_RECALL_INDEX: { mode: 'default-on', off: 'CANON', default: true },
 
   // ── 命令替换 shell 感知(commandSubstitutionContext;修「PowerShell $() 被当 bash 注入硬拒」)──
   // execApproval 有一条 bash 视角硬拒:检出 `$(`/反引号且非 FULL 档即 allowed:false 且不带
@@ -3014,6 +3041,30 @@ const FLAGS = {
     parent: 'KHY_DEVICE_APPS',
   },
 
+  // ── 手机桥接:khy-os 主动调用手机上 StepBridge 的 HTTP/信箱通道 ────────────────
+  //   KHY_PHONE_BRIDGE(父)总闸:adb 连接管理 + HTTP 主通道 + 信箱兜底。
+  //                     关 → phoneBridgeClient 每个入口都诚实回报「未启用」,
+  //                     不 spawn adb、不发 HTTP。逐字节回退:khyos 不碰手机。
+  //   KHY_PHONE_BRIDGE_TOOL   NL 工具 PhoneBridge 是否登记(ping/status/call/mailbox/setup)。
+  //                     关 → 工具导出 disabled 占位,loadTools 跳过;客户端/服务不受影响。
+  //   KHY_PHONE_BRIDGE_MAILBOX   HTTP 主通道失败时是否允许回落文件信箱兜底。
+  //                     关 → 只在 HTTP 一条路上重试,失败即诚实报错(信箱 worker 单线程,
+  //                     一个卡死 exec 会冻结整条队列,所以兜底本身是可选的)。
+  // 后二者 parent=KHY_PHONE_BRIDGE:父关→子必关。
+  KHY_PHONE_BRIDGE: { mode: 'default-on', off: 'CANON', default: true },
+  KHY_PHONE_BRIDGE_TOOL: {
+    mode: 'default-on',
+    off: 'CANON',
+    default: true,
+    parent: 'KHY_PHONE_BRIDGE',
+  },
+  KHY_PHONE_BRIDGE_MAILBOX: {
+    mode: 'default-on',
+    off: 'CANON',
+    default: true,
+    parent: 'KHY_PHONE_BRIDGE',
+  },
+
   // ── 厂商连通性自检:输入 key 测是否连通(providerConnectivitySpec 纯叶子 + tester IO 壳 + `khy test-key` CLI)──
   //   KHY_PROVIDER_CONNECTIVITY_TEST 总闸:`khy test-key <厂商> --key <k>` / `--all` / `list`。
   //                     关 → spec.isEnabled 返 false,listConnectivityTargets 返 [],
@@ -3021,6 +3072,13 @@ const FLAGS = {
   //                     逐字节回退:khyos 不做厂商探针请求(不影响正常网关调用)。
   //   key 只在运行时传入(命令行 / 环境变量 / 交互密文),绝不写入 repo / 包 / 磁盘。
   KHY_PROVIDER_CONNECTIVITY_TEST: { mode: 'default-on', off: 'CANON', default: true },
+
+  // ── Provider 行跨进程快照(activeProviderSnapshot,cli/activeProviderSnapshot.js)──────────
+  //   KHY_PROVIDER_SNAPSHOT=0 → readFresh/remember 双双退化为不存在,`khy status` 逐字节
+  //   回退到「每次完整解析 Provider」。快照本身另有对账面(env 钉选 + 网关 .env 指纹,
+  //   对不上即未命中),所以关它只是省下磁盘读,不影响正确性。此前是 PTX-103 的
+  //   「有读无登记」——语义与该文件私有 _off 逐字节一致(缺值/空串 → 开;0/false/off/no → 关)。
+  KHY_PROVIDER_SNAPSHOT: { mode: 'default-on', off: 'CANON', default: true },
 
   // ── 生命周期边界:后台常驻 vs 一次性启动 vs 按需加载(serviceLifecyclePolicy 纯叶子 SSoT)──
   //   KHY_LIFECYCLE_POLICY 主门:声明 + 驱动 deferredPrefetch 的 cli-startup 调度。
@@ -3845,6 +3903,13 @@ const FLAGS = {
   // 是**字符串**不是布尔门控,登记表无对应 mode ⇒ 与 KHY_TRAJECTORY_ROUTING_STAGE 同族
   // 先例一致:不入表,由消费方直接读。
   KHY_STEP_ANCHOR: { mode: 'default-on', off: 'CANON', default: true },
+
+  // ── 线索保全(clueVault.js;问题「长任务压缩丢早期决策/约束」)──
+  // 开该门 → 压缩摘要提示/增量摘要/cycle boundary briefing/断点 contextSummary 四处
+  // 注入确定性线索台账([CLUE-LEDGER v1],四类:约束/决策/锚/未决);关 → 各接缝逐字节回退
+  // (clueVault.test.js 以不可变基线 commit 889920fe 版对照锁死)。阶段选择器 KHY_CLUE_VAULT_STAGE 与
+  // KHY_STEP_ANCHOR_STAGE 同族,是字符串不是布尔门控,不入表。
+  KHY_CLUE_VAULT: { mode: 'default-on', off: 'CANON', default: true },
 };
 
 /**
