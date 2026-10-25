@@ -1328,6 +1328,7 @@ async function main() {
 
   // 回退：dev server 不可用时，用 API 端口托管预构建 dist/。
   // 显式 --no-frontend 时必须保持无前端，不得被预构建 dist 复活。
+  let frontendEntryPath = '';
   if (!noFrontend && !frontend.available && frontendDistDir) {
     const staticResult = aiManagementServer.configureFrontendStatic({
       distDir: frontendDistDir,
@@ -1337,6 +1338,7 @@ async function main() {
       frontend.managed = true;
       frontend.port = apiPort;
       frontend.reason = 'static-dist';
+      frontendEntryPath = String(staticResult.entryPath || '').trim();
     }
   }
 
@@ -1348,7 +1350,9 @@ async function main() {
   if (frontend.host) {
     frontendHost = frontend.host;
   }
-  frontendUrl = `http://${frontendHost}:${frontendPort}`;
+  frontendUrl = frontendEntryPath
+    ? `http://${frontendHost}:${frontendPort}${frontendEntryPath}`
+    : `http://${frontendHost}:${frontendPort}`;
   if (frontend.reason === 'reused' || frontend.reason === 'reused-runtime') {
     _log(
       `[ai-manage-daemon] 复用已在运行的 KHY 前端（${frontendUrl}，来源 ${frontend.reason}）——未新起前端进程`

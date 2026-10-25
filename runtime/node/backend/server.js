@@ -29,6 +29,24 @@
  *   - 统一错误信封中间件处理异常
  */
 
+// ── V8 compile cache: reuse bytecode across launches (Node >= 22.8) ──
+// Mirrors the block at the top of bin/khy.js so that every entry point which
+// does NOT go through bin/khy.js (this server, start-daemon.js, bridgeServer.js,
+// the tray app) shares the same on-disk compile cache instead of recompiling the
+// require graph from scratch on every launch.
+//
+// Benefit is UNVERIFIED and must not be assumed: it needs a controlled A/B to
+// settle. Local measurements so far are neutral-to-slightly-negative, and an
+// earlier measurement in the repo already concluded "no stable gain, do not
+// enable" — hence this is structural parity only, and no millisecond figure
+// should be quoted from it. Rollback is three-layered: this call is fail-soft
+// (try/catch, no-op when the API is missing), NODE_DISABLE_COMPILE_CACHE=1 opts
+// out at the Node level, and deleting the cache directory resets everything.
+try {
+  const nodeModule = require('module');
+  if (typeof nodeModule.enableCompileCache === 'function') nodeModule.enableCompileCache();
+} catch { /* compile cache is a best-effort accelerator */ }
+
 const path = require('path');
 // Windows: hide child-process console windows before loading any module that may
 // spawn. Prevents the "black box flicker" when this server runs. Reuses the
@@ -645,7 +663,7 @@ app.use('/api/api-keys', require('./src/routes/apiKey')); // API 密钥管理
 app.use('/api/channel-apis', require('./src/routes/channelApis')); // 渠道 API 注册表（端点 + 加密 Key + 配置指南，路由内部自门禁 admin）
 
 app.use('/api/cc-switch', require('./src/routes/ccSwitch')); // CC-Switch 供应商卡片（GET cards/status + POST use，路由内部自门禁 admin）
-
+app.use('/api/client-apps', require('./src/routes/clientApps')); // 客户端应用目录 + 扫描（[DESIGN-ARCH-189] S1 只读：GET catalog + POST scan，路由内部自门禁 admin；无写路由，RUNTIME-010 由执行面保证）
 app.use('/api/downloads', require('./src/routes/downloads')); // 安装包下载（Windows/APK）
 app.use('/api/ai-gateway-admin', require('./src/routes/aiGatewayAdmin')); // AI 网关管理（本地 Key Pool 管理，需 Admin 认证）
 app.use('/api/ai-gateway/payments', authMiddleware, aiGatewayPaymentsRoutes); // 支付订单（本地实现，避免落到通用 AI 代理）
