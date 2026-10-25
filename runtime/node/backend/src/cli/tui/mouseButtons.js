@@ -650,6 +650,24 @@ function createMouseDispatcher({
   // 走纯点击层的老行为)。抽成闭包变量而不是每次算,是因为 onInput 是热路径。
   const selectEnabled = typeof onSelectEvent === 'function';
 
+  // 悬停开关可运行时切换(App 在补全菜单/参数面板挂载期打开,关闭期恢复)。
+  // 为什么需要它:1003(any-motion)是 60~120Hz 事件洪流,常开必然吞掉拖选,所以
+  // 默认档只开 1000/1002;但菜单开着的那几秒里「知道鼠标悬在哪一行」比「在菜单上
+  // 拖选文字」重要得多 —— 用户报「悬停和点击对照不清晰」的根因就是这期间没有
+  // 位移事件,onMouseOver 一次都不触发。门控 KHY_MENU_HOVER(默认开)。
+  let hoverEnabled = !!hover;
+  const setHover = (on) => {
+    hoverEnabled = !!on;
+    if (!hoverEnabled) {
+      hoverNode = null;
+    }
+  };
+
+  // 按下命中的条目:松开点脱靶时用它兜底(见 release 分支)。浏览器语义里点击目标
+  // 由「按下+松开的公共祖先」决定,1 行高的菜单行没有公共祖先可言 —— 用户鼠标
+  // 稍一抖,松开点落到行外,旧实现直接静默丢弃,表现就是「单击选不中」。
+  let pendingItem = null;
+
   return {
     onInput(input, ctx) {
       const ev = parseSgrMouse(input);
@@ -714,11 +732,17 @@ function createMouseDispatcher({
         //    限流只用于 hover(30ms),选区**不限流**:丢一个位移点会让选区
         //    「跳一段」,而扩展选区是纯算术(state slice),比 hover 的整树命中测试
         //    便宜得多,没有限流的必要。
+        //
+        //    2026-10-10:只有选择层**真的消费了**这一位移(返回 true = 拖动手势
+        //    进行中)才算完;没消费(鼠标只是移过)就落下去给悬停层 —— 否则默认开着
+        //    KHY_SELECT 的用户永远拿不到 onMouseOver,菜单开着时鼠标与界面没有任何
+        //    对照(用户报「悬停和点击对照不清晰」的根因)。
         if (selectEnabled) {
-          fireSelect('move', ev);
-          return true;
+          if (fireSelect('move', ev) === true) {
+            return true;
+          }
         }
-        if (!hover) {
+        if (!hoverEnabled) {
           return true;
         }
         // 位移事件可高频到达;限流到 ~30ms 一次,避免点击瞬间反复命中测试。
@@ -776,6 +800,9 @@ function createMouseDispatcher({
         const hit = hitTest(layout, ev.col, ev.row, offset);
         if (hit) {
           pendingClick = true;
+          pendingItem = hit;
+        } else {
+          pendingItem = null;
         }
         if (selectEnabled) {
           fireSelect('down', ev);
@@ -793,9 +820,16 @@ function createMouseDispatcher({
       //   落空     → 放行(拖出按钮 = 用户放弃点击,想要的是原生选择)
       // 历史实现按 armed 无条件 `return true`,连「拖出去选文字」这一下的终点也吃掉,
       // 于是即便起点侥幸没被吞,整段手势仍缺终点 —— 与缺陷 A 同一类病。
+      //
+      // 2026-10-10 修正(用户报「左键单击无法准确选择」):松开点**脱靶**时不再直接
+      // 丢弃,而是回落到**按下时命中的条目**。菜单行高 1 行,鼠标稍抖一两像素松开点
+      // 就落到行外;旧行为是静默无响应,用户只能反复点。拖选仍然优先:`consumed`
+      // (选出了非空区间)时一律不触发,「在菜单里拖选文字」不受影响。
       const wasClick = pendingClick;
       pendingClick = false;
-      const item = hitTest(layout, ev.col, ev.row, offset);
+      const hitItem = hitTest(layout, ev.col, ev.row, offset);
+      const item = hitItem || (wasClick ? pendingItem : null);
+      pendingItem = null;
       // 自绘选择的终点:只要开着手势就上报。**必须早于 return** —— 松手即「定稿」,
       // 之后 App 层会 extractText + writeClipboard,这是整条链路唯一真正的产出点。
       //
@@ -825,8 +859,10 @@ function createMouseDispatcher({
     reset() {
       hoverNode = null;
       pendingClick = false;
+      pendingItem = null;
       fireSelect('cancel', null);
     },
+    setHover,
   };
 }
 
