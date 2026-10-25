@@ -47,6 +47,7 @@ const TAB_TITLES: Record<PaneTabKind, string> = {
   openFile: '打开文件',
   // 'file' tabs show the opened file name as title (set in openFileTab)
   file: '代码查看',
+  amoon: 'amoo',
 }
 
 let paneTabSeq = 0
@@ -190,6 +191,7 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
       case 'addBrowserTab': openPaneTab('browser'); break
       case 'addReviewTab': openPaneTab('review'); break
       case 'addSelectionChatTab': openPaneTab('selectionChat'); break
+      case 'addAmoonTab': openPaneTab('amoon'); break
       case 'openFileTab': openPaneTab('openFile'); break
       case 'openFile': if (arg) openFileTab(arg); break
     }
@@ -310,7 +312,11 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
       const mapped: WorkspaceSidebarTask[] = list.map((s) => ({
         id: s.sessionId,
         title: s.title === '(untitled)' && s.firstUserMessage ? `${s.firstUserMessage.slice(0, 40)}${s.firstUserMessage.length > 40 ? '…' : ''}` : s.title,
-        workspacePath: s.cwd || s.projectDir,
+        // cwd 缺失时**不要**退化到 projectDir：它是会话文件的桶目录
+        // （sessionPersistence 里 path.dirname(file)，形如 `D--Portable-khy-os`），
+        // 拿它当项目等于把存储结构显示成"项目"。空 cwd 一律进「未归属」。
+        // 实测 708 个快照里 412 个没有 metadata.cwd（多为 .archive 下的 trace-chain）。
+        workspacePath: s.cwd || '',
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
         archived: false,
@@ -362,14 +368,22 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
               workspaceEpoch={workspaceEpoch}
             />
             {/* 右缘拖拽条（workspaceSidebar.resizeSidebar）— 4px 热区 + hover 高亮握把，
-                双击恢复默认宽。加宽命中区让「悬浮选中调整」更易触发。 */}
+                双击恢复默认宽。加宽命中区让「悬浮选中调整」更易触发。
+                常态色用 border-strong：面板分界本来只有 1px 弱边框，拖拽条
+                常态可见才谈得上「可拖」。握把（grip）hover 才显形 —— 4px 竖线
+                本身没有任何「这里能拖」的视觉线索。 */}
             <div
               onPointerDown={(e) => sidebar.startDrag(e, 1)}
               onDoubleClick={() => sidebar.resize(SIDEBAR_WIDTH.default)}
-              className={`w-[4px] shrink-0 cursor-col-resize bg-border/60 transition-colors hover:bg-brand/70 active:bg-brand ${sidebar.dragging ? 'bg-brand' : ''}`}
+              className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand ${sidebar.dragging ? 'bg-brand' : ''}`}
               title="拖拽调整侧边栏宽度（双击恢复默认）"
               aria-label="调整侧边栏宽度"
-            />
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-8 rounded-full bg-foreground/30 opacity-0 group-hover:opacity-100 transition-opacity"
+              />
+            </div>
           </>
         )}
         <main className="flex-1 overflow-auto flex flex-col">{children}</main>
@@ -380,10 +394,15 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           <div
             onPointerDown={(e) => sidePaneSize.startDrag(e, -1)}
             onDoubleClick={() => sidePaneSize.resize(SIDEPANE_WIDTH.default)}
-            className={`w-[4px] shrink-0 cursor-col-resize bg-border/60 transition-colors hover:bg-brand/70 active:bg-brand ${sidePaneSize.dragging ? 'bg-brand' : ''}`}
+            className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand ${sidePaneSize.dragging ? 'bg-brand' : ''}`}
             title="拖拽调整面板宽度（双击恢复默认）"
             aria-label="调整面板宽度"
-          />
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-8 rounded-full bg-foreground/30 opacity-0 group-hover:opacity-100 transition-opacity"
+            />
+          </div>
         )}
         <SidePane
           visible={sidePaneVisible}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from '../ui/Icon'
 
 interface DiffLine {
   type: 'added' | 'removed' | 'unchanged' | 'header'
@@ -39,7 +40,7 @@ export function DiffViewer({ file = mockDiff, onClose }: { file?: DiffFile; onCl
   const [expanded, setExpanded] = useState(true)
 
   return (
-    <div className="my-3 rounded-xl border border-card-border overflow-hidden bg-card">
+    <div className="khy-content-col my-3 rounded-xl border border-card-border overflow-hidden bg-card">
       {/* 头部 */}
       <div className="flex items-center gap-2 px-4 py-2.5 bg-surface border-b border-card-border">
         <span className={`w-2.5 h-2.5 rounded-full ${
@@ -50,16 +51,16 @@ export function DiffViewer({ file = mockDiff, onClose }: { file?: DiffFile; onCl
         <span className="text-xs text-destructive font-medium">-{file.deletions}</span>
         <button
           onClick={() => setExpanded(!expanded)}
-          className="p-1 rounded text-foreground/40 hover:text-foreground hover:bg-surface-hover text-xs ml-2"
+          className="p-1 rounded text-foreground-muted hover:text-foreground hover:bg-surface-hover text-xs ml-2"
         >
           {expanded ? '收起' : '展开'}
         </button>
         {onClose && (
           <button
             onClick={onClose}
-            className="p-1 rounded text-foreground/40 hover:text-foreground hover:bg-surface-hover text-xs"
+            className="p-1 rounded text-foreground-muted hover:text-foreground hover:bg-surface-hover text-xs"
           >
-            ✕
+            <Icon name="close" size={12} />
           </button>
         )}
       </div>
@@ -75,10 +76,10 @@ export function DiffViewer({ file = mockDiff, onClose }: { file?: DiffFile; onCl
                   line.type === 'removed' ? 'bg-destructive/10' :
                   line.type === 'header' ? 'bg-accent' : ''
                 }>
-                  <td className="px-2 py-0.5 text-right text-foreground/30 select-none w-10 border-r border-card-border/50">
+                  <td className="px-2 py-0.5 text-right text-foreground-muted select-none w-10 border-r border-card-border/50">
                     {line.oldLineNum || ''}
                   </td>
-                  <td className="px-2 py-0.5 text-right text-foreground/30 select-none w-10 border-r border-card-border/50">
+                  <td className="px-2 py-0.5 text-right text-foreground-muted select-none w-10 border-r border-card-border/50">
                     {line.newLineNum || ''}
                   </td>
                   <td className="px-3 py-0.5 whitespace-pre text-foreground/80">
@@ -103,22 +104,24 @@ export function DiffSummary({ files, onViewDiff, onUndo }: { files: { path: stri
   const totalDeletions = files.reduce((sum, f) => sum + f.deletions, 0)
 
   return (
-    <div className="my-3 khy-tui bg-card border border-card-border rounded-xl overflow-hidden">
+    <div className="khy-content-col my-3 khy-tui bg-card border border-card-border rounded-xl overflow-hidden">
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-card-border">
         <button
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-2 text-sm text-foreground/70 hover:text-foreground transition-colors flex-1"
         >
-          <span className={`transition-transform duration-200 text-xs ${expanded ? 'rotate-90' : ''}`}>▶</span>
+          <span className={`transition-transform duration-200 text-xs ${expanded ? 'rotate-90' : ''}`}>
+            <Icon name="chevron-right" size={12} />
+          </span>
           <span className="font-medium">已更改文件</span>
-          <span className="text-xs text-foreground/40">{files.length} 个文件</span>
+          <span className="text-xs text-foreground-muted">{files.length} 个文件</span>
           <span className="text-xs text-success">+{totalAdditions}</span>
           <span className="text-xs text-destructive">-{totalDeletions}</span>
         </button>
         {onUndo && (
           <button
             onClick={onUndo}
-            className="px-3 py-1 rounded-md text-xs text-foreground/60 hover:text-foreground hover:bg-surface-hover border border-card-border transition-colors"
+            className="px-3 py-1 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover border border-card-border transition-colors"
           >
             撤销文件改动
           </button>

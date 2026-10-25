@@ -5,6 +5,8 @@ import { ProcessMonitorDialog } from './ProcessMonitorDialog'
 import { WorkspacePicker } from '../workspace/WorkspacePicker'
 import { openWorkspace } from '../../utils/openWorkspace'
 import { keyLabelFor } from '../../shared/keymap'
+import { Icon, type IconName } from '../ui/Icon'
+import { BrandMark } from '../ui/BrandMark'
 
 const TITLEBAR_HEIGHT = 48
 const CAPTION_BUTTON_WIDTH = 46
@@ -28,7 +30,7 @@ interface TitleBarProps {
 }
 
 type MenuItem =
-  | { kind: 'action'; label: string; shortcut?: string; disabled?: boolean; run: () => void }
+  | { kind: 'action'; label: string; icon?: IconName; shortcut?: string; disabled?: boolean; run: () => void }
   | { kind: 'separator' }
 
 export function TitleBar({
@@ -118,35 +120,35 @@ export function TitleBar({
     // 的原生「工具」菜单里，而那份菜单从未被引入、又被 Menu.setApplicationMenu(null)
     // 摘掉 —— 独立管理窗口因此只剩 `--key-manager` 启动一条路（入口③），入口① 名存实亡。
     // menu.ts 退役后入口迁到这里：自绘窗口菜单才是当前形态下唯一活着的菜单面。
-    { kind: 'action', label: '密钥与端点管理', shortcut: keyLabelFor('openKeyManager'), run: () => { void api?.openKeyManagerWindow?.() } },
+    { kind: 'action', label: '密钥与端点管理', icon: 'settings', shortcut: keyLabelFor('openKeyManager'), run: () => { void api?.openKeyManagerWindow?.() } },
     { kind: 'separator' },
     // 键位标签取自 shared/keymap.ts 单一真源（[DESIGN-ARCH-125] P-03）：菜单里
     // 写死 'Ctrl+N' 而加速键没人实现，是命令面板与窗口菜单双双骗人的根源。
-    { kind: 'action', label: '新建任务', shortcut: keyLabelFor('newTask'), run: () => onNewTask?.() },
-    { kind: 'action', label: '打开工作区', shortcut: keyLabelFor('openWorkspace'), run: () => { void pickWorkspace() } },
-    { kind: 'action', label: '重新加载会话', run: () => onReloadSession?.() },
-    { kind: 'action', label: '在资源管理器中打开', run: () => {
+    { kind: 'action', label: '新建任务', icon: 'new-task', shortcut: keyLabelFor('newTask'), run: () => onNewTask?.() },
+    { kind: 'action', label: '打开工作区', icon: 'folder', shortcut: keyLabelFor('openWorkspace'), run: () => { void pickWorkspace() } },
+    { kind: 'action', label: '重新加载会话', icon: 'reload', run: () => onReloadSession?.() },
+    { kind: 'action', label: '在资源管理器中打开', icon: 'open-file', run: () => {
       if (!workspacePath) { toast('工作区路径不可用：请重启应用后重试', 'error'); return }
       void api?.openPath?.(workspacePath).then((r) => { if (r && !r.ok) toast(r.error || '打开失败', 'error') })
     } },
-    { kind: 'action', label: '在编辑器中打开', run: () => {
+    { kind: 'action', label: '在编辑器中打开', icon: 'code', run: () => {
       void api?.openInEditor?.(workspacePath).then((r) => {
         if (r && !r.ok) toast(r.error || '编辑器启动失败', 'error')
         else toast(`已在编辑器 ${r?.editor ?? ''} 中打开 ${workspacePath}`)
       })
     } },
     { kind: 'separator' },
-    { kind: 'action', label: '关于 KhyOS', run: () => toast('KhyOS Desktop（开发构建）') },
-    { kind: 'action', label: '检查更新', run: () => toast('当前为开发构建：自动更新通道未配置，跳过检查') },
-    { kind: 'action', label: '进程监视器', run: () => setProcessOpen(true) },
+    { kind: 'action', label: '关于 KhyOS', icon: 'info', run: () => toast('KhyOS Desktop（开发构建）') },
+    { kind: 'action', label: '检查更新', icon: 'arrow-up', run: () => toast('当前为开发构建：自动更新通道未配置，跳过检查') },
+    { kind: 'action', label: '进程监视器', icon: 'report', run: () => setProcessOpen(true) },
     { kind: 'separator' },
-    { kind: 'action', label: '问题反馈', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.feedback)) } },
-    { kind: 'action', label: '给产品提需求', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.issues)) } },
-    { kind: 'action', label: '用户社群', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.community)) } },
-    { kind: 'action', label: '产品文档', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.docs)) } },
-    { kind: 'action', label: '导出日志', run: () => toast('导出日志：请在应用数据目录 ~/.khyquant/logs 中查看（自动导出通道未接线）') },
+    { kind: 'action', label: '问题反馈', icon: 'chat', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.feedback)) } },
+    { kind: 'action', label: '给产品提需求', icon: 'chat-new', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.issues)) } },
+    { kind: 'action', label: '用户社群', icon: 'plugins', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.community)) } },
+    { kind: 'action', label: '产品文档', icon: 'doc', run: () => { void api?.getBrandingLinks?.().then((l) => openUrl(l.docs)) } },
+    { kind: 'action', label: '导出日志', icon: 'file', run: () => toast('导出日志：请在应用数据目录 ~/.khyquant/logs 中查看（自动导出通道未接线）') },
     { kind: 'separator' },
-    { kind: 'action', label: '关闭窗口', run: () => api?.closeWindow?.() },
+    { kind: 'action', label: '关闭窗口', icon: 'close', run: () => api?.closeWindow?.() },
   ]
 
   return (
@@ -163,10 +165,7 @@ export function TitleBar({
             title="切换侧边栏"
             aria-label="切换侧边栏"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1.5" y="2.5" width="11" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-              <path d="M5.5 2.5v9" stroke="currentColor" strokeWidth="1.2" />
-            </svg>
+            <Icon name="panel-left" size={14} />
           </button>
           <button
             onClick={onBack}
@@ -177,9 +176,7 @@ export function TitleBar({
             title={canBack ? '后退（上一个会话）' : '后退：没有更早的会话'}
             aria-label="后退"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M8.5 3L4.5 7l4 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Icon name="chevron-left" size={14} />
           </button>
           <button
             onClick={onForward}
@@ -190,9 +187,7 @@ export function TitleBar({
             title={canForward ? '前进（下一个会话）' : '前进：没有更新的会话'}
             aria-label="前进"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M5.5 3l4 4-4 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Icon name="chevron-right" size={14} />
           </button>
         </div>
       )}
@@ -200,6 +195,15 @@ export function TitleBar({
         className="flex-1 flex items-center gap-2 text-sm select-none min-w-0"
         style={{ paddingLeft: isMac ? 76 : 8 }}
       >
+        {/* 品牌标：墨黑底 + 琥珀主标。此前标题栏没有任何品牌标识，
+            整个桌面端看上去像「没有自己风格」的通用 Electron 壳。 */}
+        <span
+          className="flex items-center justify-center rounded-md bg-[#14110E] ring-1 ring-white/10 flex-shrink-0"
+          style={{ width: 22, height: 22 }}
+          aria-hidden="true"
+        >
+          <BrandMark size={14} />
+        </span>
         {/* Session title + workspace chip — mirrors ZCode appHeader row
             (ZC-ALIGN-002 D5). Title reflects the selected session (host truth). */}
         <span className="text-foreground font-medium truncate max-w-[280px]" title={sessionTitle || '新任务'}>
@@ -219,10 +223,7 @@ export function TitleBar({
             title="展开侧边面板"
             aria-label="展开侧边面板"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1.5" y="2.5" width="11" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-              <path d="M8.5 2.5v9" stroke="currentColor" strokeWidth="1.2" />
-            </svg>
+            <Icon name="side-pane" size={14} />
           </button>
           <button
             onClick={onToggleTerminal}
@@ -230,10 +231,7 @@ export function TitleBar({
             title="切换终端"
             aria-label="切换终端"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1.5" y="2.5" width="11" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-              <path d="M4 5.5l2 1.7-2 1.7M7.3 9h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Icon name="terminal" size={14} />
           </button>
           <button
             onClick={() => setMenuOpen((v) => !v)}
@@ -241,9 +239,7 @@ export function TitleBar({
             title="窗口菜单"
             aria-label="窗口菜单"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M2.5 4h9M2.5 7h9M2.5 10h9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            </svg>
+            <Icon name="menu" size={14} />
           </button>
         </div>
       )}
@@ -252,7 +248,7 @@ export function TitleBar({
         <>
           <div className="fixed inset-0 z-40" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties} onClick={() => setMenuOpen(false)} />
           <div
-            className="fixed right-2 top-12 z-50 w-64 py-1.5 rounded-lg border border-border bg-popover shadow-2xl text-sm select-none"
+            className="fixed right-2 top-12 z-50 w-64 py-1.5 rounded-lg border border-border bg-popover shadow-2xl text-sm select-none animate-scale-in origin-top-right"
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
             {menuItems.map((item, idx) =>
@@ -266,14 +262,15 @@ export function TitleBar({
                     setMenuOpen(false)
                     item.run()
                   }}
-                  className={`w-full flex items-center gap-2 px-3 py-1.5 text-left transition-colors ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left transition-colors ${
                     item.disabled
                       ? 'text-foreground/30 cursor-default'
                       : 'text-foreground hover:bg-surface-hover'
                   }`}
                 >
+                  {item.icon && <Icon name={item.icon} size={14} className="text-foreground-muted flex-shrink-0" />}
                   <span className="flex-1">{item.label}</span>
-                  {item.shortcut && <span className="text-xs text-foreground/40">{item.shortcut}</span>}
+                  {item.shortcut && <span className="text-xs text-foreground-muted">{item.shortcut}</span>}
                 </button>
               )
             )}
@@ -285,14 +282,17 @@ export function TitleBar({
       {processOpen && <ProcessMonitorDialog onClose={() => setProcessOpen(false)} />}
       {!isMac && (
         <div className="flex items-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          {/* 窗口标题栏按钮（系统语义控件）：三者形态各自不同 —— 最小化横线、
+              最大化方框、关闭叉号 —— 但统一走全局图标注册表，描边与其余图标
+              同为 1.6，不再各写各的 strokeWidth（此前这三枚是 1.5）。 */}
           <button onClick={() => (window as any).__KHYOS__?.minimizeWindow()} className="flex items-center justify-center hover:bg-surface-hover text-foreground" style={{ width: CAPTION_BUTTON_WIDTH, height: TITLEBAR_HEIGHT }} aria-label="最小化窗口">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6H10" stroke="currentColor" strokeWidth="1.5" /></svg>
+            <Icon name="minimize" size={12} />
           </button>
           <button onClick={() => (window as any).__KHYOS__?.maximizeWindow()} className="flex items-center justify-center hover:bg-surface-hover text-foreground" style={{ width: CAPTION_BUTTON_WIDTH, height: TITLEBAR_HEIGHT }} aria-label="最大化或还原窗口">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>
+            <Icon name="maximize" size={12} />
           </button>
           <button onClick={() => (window as any).__KHYOS__?.closeWindow()} className="flex items-center justify-center hover:bg-destructive text-foreground" style={{ width: CAPTION_BUTTON_WIDTH, height: TITLEBAR_HEIGHT }} aria-label="关闭">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" strokeWidth="1.5" /></svg>
+            <Icon name="close" size={12} />
           </button>
         </div>
       )}

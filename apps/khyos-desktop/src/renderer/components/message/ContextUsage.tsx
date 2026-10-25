@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { Icon } from '../ui/Icon'
 
 interface ContextBreakdown {
   label: string
@@ -206,9 +207,9 @@ export function ContextUsagePanel() {
   const quotaExceeded = usage ? !usage.quota.allowed : false
 
   const breakdown: ContextBreakdown[] = usage ? [
-    { label: '输入 token（本月累计）', tokens: usage.month.inputTokens, color: 'bg-sky-500', percentage: total > 0 ? (usage.month.inputTokens / total) * 100 : 0 },
-    { label: '输出 token（本月累计）', tokens: usage.month.outputTokens, color: 'bg-fuchsia-500', percentage: total > 0 ? (usage.month.outputTokens / total) * 100 : 0 },
-    { label: '请求次数（本月）', tokens: usage.month.requests * 1000, color: 'bg-yellow-500', percentage: total > 0 ? (usage.month.requests * 1000 / total) * 100 : 0 },
+    { label: '输入 token（本月累计）', tokens: usage.month.inputTokens, color: 'bg-chart-1', percentage: total > 0 ? (usage.month.inputTokens / total) * 100 : 0 },
+    { label: '输出 token（本月累计）', tokens: usage.month.outputTokens, color: 'bg-chart-2', percentage: total > 0 ? (usage.month.outputTokens / total) * 100 : 0 },
+    { label: '请求次数（本月）', tokens: usage.month.requests * 1000, color: 'bg-chart-3', percentage: total > 0 ? (usage.month.requests * 1000 / total) * 100 : 0 },
   ] : []
 
   const inline = pos === null
@@ -224,7 +225,7 @@ export function ContextUsagePanel() {
   return (
     <div
       ref={panelRef}
-      className={inline ? 'my-3' : `fixed z-40 w-80 ${dragging ? 'cursor-grabbing' : ''}`}
+      className={inline ? 'khy-content-col my-3' : `fixed z-40 w-80 ${dragging ? 'cursor-grabbing' : ''}`}
       style={inline ? undefined : { left: pos.x, top: pos.y }}
     >
       <div
@@ -257,19 +258,21 @@ export function ContextUsagePanel() {
           className="w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors touch-none select-none cursor-pointer"
           title={inline ? '长按可拖出为悬浮面板 · 点击展开/收起' : '长按拖动调整位置 · 点击展开/收起'}
         >
-          <span className={`transition-transform duration-200 text-xs ${expanded ? 'rotate-90' : ''}`}>▶</span>
+          <span className={`transition-transform duration-200 text-xs ${expanded ? 'rotate-90' : ''}`}>
+            <Icon name="chevron-right" size={12} />
+          </span>
           <span className="font-medium text-foreground">Token 用量（本月配额）</span>
           {!inline && !dragging && (
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); resetToInline() }}
               title="复位：回到消息流原位"
-              className="flex-shrink-0 ml-1 px-1.5 py-0.5 rounded-md text-foreground/40 hover:text-foreground hover:bg-surface-hover text-xs"
+              className="flex-shrink-0 ml-1 px-1.5 py-0.5 rounded-md text-foreground-muted hover:text-foreground hover:bg-surface-hover text-xs"
             >
-              ↺
+              <Icon name="rotate-ccw" size={12} />
             </button>
           )}
-          <span className="text-xs text-foreground/40 ml-auto">
+          <span className="text-xs text-foreground-muted ml-auto">
             {dragging
               ? '拖动 Token 用量面板 · 松开保存位置'
               : usageError
@@ -281,7 +284,7 @@ export function ContextUsagePanel() {
         </div>
 
         {(usageError || posError) && (
-          <div className="px-4 py-3 text-xs text-foreground/50 leading-relaxed">{usageError || posError}</div>
+          <div className="px-4 py-3 text-xs text-destructive leading-relaxed">{usageError || posError}</div>
         )}
 
         {expanded && !usageError && usage && (
@@ -305,7 +308,7 @@ export function ContextUsagePanel() {
                 <div key={i} className="flex items-center gap-3">
                   <span className={`w-3 h-3 rounded-sm ${item.color} flex-shrink-0`} />
                   <span className="text-sm text-foreground/70 flex-1">{item.label}</span>
-                  <span className="text-xs text-foreground/40 tabular-nums">
+                  <span className="text-xs text-foreground-muted tabular-nums">
                     {i === 2 ? `${usage.month.requests}` : fmtTokens(item.tokens)}
                   </span>
                 </div>
@@ -314,9 +317,9 @@ export function ContextUsagePanel() {
 
             {/* 本月 / 今日对比 */}
             <div className="mt-4 pt-3 border-t border-card-border flex items-center justify-between text-xs">
-              <span className="text-foreground/50">本月 {usage.month.requests} 次请求</span>
-              <span className="text-foreground/50">今日 {usage.today.requests} 次</span>
-              <span className="text-foreground/50">成本 ${usage.month.costUSD.toFixed(2)}</span>
+              <span className="text-foreground-muted">本月 {usage.month.requests} 次请求</span>
+              <span className="text-foreground-muted">今日 {usage.today.requests} 次</span>
+              <span className="text-foreground-muted">成本 ${usage.month.costUSD.toFixed(2)}</span>
             </div>
           </div>
         )}
@@ -350,14 +353,14 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
         {/* 头部 */}
         <div className="px-6 py-4 border-b border-popover-border">
           <h3 className="text-lg font-semibold text-popover-foreground">撤销文件改动</h3>
-          <p className="text-sm text-foreground/50 mt-1">撤销前会重新检查当前文件内容</p>
+          <p className="text-sm text-foreground-muted mt-1">撤销前会重新检查当前文件内容</p>
         </div>
 
         {/* 内容 */}
         <div className="px-6 py-4">
           {!checked ? (
             <div className="text-center py-6">
-              <p className="text-sm text-foreground/60 mb-4">
+              <p className="text-sm text-foreground-muted mb-4">
                 点击下方按钮检查可撤销的文件
               </p>
               <button
@@ -365,7 +368,7 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
                 disabled={checking}
                 className="px-6 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium disabled:opacity-50 hover:opacity-90 transition-opacity"
               >
-                {checking ? '正在检查可撤销文件...' : '检查可撤销文件'}
+                {checking ? '正在检查可撤销文件…' : '检查可撤销文件'}
               </button>
             </div>
           ) : (
@@ -375,9 +378,9 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
                 <div className="flex items-center gap-2 mb-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-success" />
                   <span className="text-sm font-medium text-success">可安全撤销</span>
-                  <span className="text-xs text-foreground/40 ml-auto">{safeToUndo} 个文件</span>
+                  <span className="text-xs text-foreground-muted ml-auto">{safeToUndo} 个文件</span>
                 </div>
-                <div className="text-xs text-foreground/50">这些文件未被外部修改，可以安全撤销</div>
+                <div className="text-xs text-foreground-muted">这些文件未被外部修改，可以安全撤销</div>
               </div>
 
               {/* 不安全区 */}
@@ -385,19 +388,19 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
                 <div className="flex items-center gap-2 mb-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-destructive" />
                   <span className="text-sm font-medium text-destructive">不能安全撤销</span>
-                  <span className="text-xs text-foreground/40 ml-auto">{unsafeToUndo} 个文件</span>
+                  <span className="text-xs text-foreground-muted ml-auto">{unsafeToUndo} 个文件</span>
                 </div>
-                <div className="text-xs text-foreground/50">文件已被外部修改，撤销可能丢失更改</div>
+                <div className="text-xs text-foreground-muted">文件已被外部修改，撤销可能丢失更改</div>
               </div>
 
               {/* 忽略区 */}
               <div className="p-3 bg-surface rounded-xl border border-card-border">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-foreground/30" />
-                  <span className="text-sm font-medium text-foreground/60">已忽略</span>
-                  <span className="text-xs text-foreground/40 ml-auto">{ignored} 个文件</span>
+                  <span className="text-sm font-medium text-foreground-muted">已忽略</span>
+                  <span className="text-xs text-foreground-muted ml-auto">{ignored} 个文件</span>
                 </div>
-                <div className="text-xs text-foreground/50">bash/shell 修改不参与撤销</div>
+                <div className="text-xs text-foreground-muted">bash/shell 修改不参与撤销</div>
               </div>
             </div>
           )}
@@ -407,7 +410,7 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
         <div className="px-6 py-4 border-t border-popover-border flex items-center justify-end gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-sm text-foreground/60 hover:text-foreground rounded-lg hover:bg-surface-hover transition-colors"
+            className="px-4 py-2 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover transition-colors"
           >
             取消
           </button>

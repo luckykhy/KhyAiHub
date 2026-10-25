@@ -3,12 +3,13 @@ import { store } from '../../state/store'
 import { addToast } from '../../state/toastSlice'
 import { openWorkspace } from '../../utils/openWorkspace'
 import { keyLabelFor } from '../../shared/keymap'
+import { Icon, type IconName } from '../ui/Icon'
 
 interface Command {
   id: string
   label: string
   description?: string
-  icon: string
+  icon: IconName
   // 键位徽标只从 shared/keymap.ts 的单一真源取（keyLabelFor），**不手写字符串**：
   // 表里没有绑定 → 空 → 不渲染徽标。此前这里是手写的 'Ctrl+N' / 'Ctrl+O' / 'F11'…，
   // 而对应的加速键根本没人实现，等于向用户展示一组假的快捷键。
@@ -66,17 +67,17 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
     if (onNewTask) {
       list.push({
         id: 'new-task', label: '新建任务', description: '清空当前对话，回到启动卡片页',
-        icon: '+', shortcut: keyLabelFor('newTask'), category: '任务', action: () => onNewTask(),
+        icon: 'new-task', shortcut: keyLabelFor('newTask'), category: '任务', action: () => onNewTask(),
       })
     }
     list.push({
       id: 'open-workspace', label: '打开工作区', description: '切换工作空间：最近打开 / 选择其他文件夹',
-      icon: '▾', shortcut: keyLabelFor('openWorkspace'), category: '任务', action: () => { void openWorkspace() },
+      icon: 'folder', shortcut: keyLabelFor('openWorkspace'), category: '任务', action: () => { void openWorkspace() },
     })
     if (onReloadSession) {
       list.push({
         id: 'reload-session', label: '重载会话', description: '重新加载当前会话的消息流',
-        icon: '↻', category: '任务', action: () => onReloadSession(),
+        icon: 'reload', category: '任务', action: () => onReloadSession(),
       })
     }
 
@@ -85,16 +86,17 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
       list.push(
         {
           id: 'toggle-sidepane', label: '切换面板', description: '显示/隐藏侧边面板',
-          icon: '☰', shortcut: keyLabelFor('toggleSidePane'), category: '视图', action: () => onPanelAction('toggleSidePane'),
+          icon: 'side-pane', shortcut: keyLabelFor('toggleSidePane'), category: '视图', action: () => onPanelAction('toggleSidePane'),
         },
         {
           id: 'toggle-terminal', label: '切换终端', description: '显示/隐藏终端面板',
-          icon: '◆', shortcut: keyLabelFor('toggleTerminal'), category: '视图', action: () => onPanelAction('toggleTerminal'),
+          icon: 'terminal', shortcut: keyLabelFor('toggleTerminal'), category: '视图', action: () => onPanelAction('toggleTerminal'),
         },
-        { id: 'add-terminal-tab', label: '添加终端标签', description: '在侧边面板打开终端标签', icon: '❖', category: '视图', action: () => onPanelAction('addTerminalTab') },
-        { id: 'add-browser-tab', label: '添加浏览器标签', description: '在侧边面板打开浏览器标签', icon: '◉', category: '视图', action: () => onPanelAction('addBrowserTab') },
-        { id: 'add-review-tab', label: '添加审查标签', description: '在侧边面板打开 Git 审查标签', icon: '⌕', category: '视图', action: () => onPanelAction('addReviewTab') },
-        { id: 'add-selection-chat-tab', label: '新建辅助对话', description: '在侧边面板打开辅助对话标签', icon: '✎', category: '视图', action: () => onPanelAction('addSelectionChatTab') },
+        { id: 'add-terminal-tab', label: '添加终端标签', description: '在侧边面板打开终端标签', icon: 'terminal', category: '视图', action: () => onPanelAction('addTerminalTab') },
+        { id: 'add-browser-tab', label: '添加浏览器标签', description: '在侧边面板打开浏览器标签', icon: 'browser', category: '视图', action: () => onPanelAction('addBrowserTab') },
+        { id: 'add-review-tab', label: '添加审查标签', description: '在侧边面板打开 Git 审查标签', icon: 'review', category: '视图', action: () => onPanelAction('addReviewTab') },
+        { id: 'add-selection-chat-tab', label: '新建辅助对话', description: '在侧边面板打开辅助对话标签', icon: 'chat-new', category: '视图', action: () => onPanelAction('addSelectionChatTab') },
+        { id: 'add-amoon-tab', label: '打开 amoo 桥接', description: '在侧边面板查看 amoo 状态、发消息、读回执', icon: 'remote-mobile', category: '视图', action: () => onPanelAction('addAmoonTab') },
       )
     }
 
@@ -102,7 +104,7 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
     if (onPanelAction) {
       list.push({
         id: 'open-file', label: '打开文件', description: '从当前工作区选择文件并在侧边面板打开',
-        icon: '▤', category: '文件', action: () => onPanelAction('openFileTab'),
+        icon: 'open-file', category: '文件', action: () => onPanelAction('openFileTab'),
       })
     }
 
@@ -110,10 +112,10 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
     list.push(
       {
         id: 'settings', label: '设置', description: '打开应用设置',
-        icon: '✱', shortcut: keyLabelFor('openSettings'), category: '应用', action: () => { window.location.hash = '#/settings' },
+        icon: 'settings', shortcut: keyLabelFor('openSettings'), category: '应用', action: () => { window.location.hash = '#/settings' },
       },
-      { id: 'switch-theme-dark', label: '切换主题到深色', description: '深色主题', icon: '●', category: '应用', action: () => applyTheme('dark') },
-      { id: 'switch-theme-light', label: '切换主题到浅色', description: '浅色主题', icon: '○', category: '应用', action: () => applyTheme('light') },
+      { id: 'switch-theme-dark', label: '切换主题到深色', description: '深色主题', icon: 'theme-dark', category: '应用', action: () => applyTheme('dark') },
+      { id: 'switch-theme-light', label: '切换主题到浅色', description: '浅色主题', icon: 'theme-light', category: '应用', action: () => applyTheme('light') },
     )
 
     return list
@@ -189,9 +191,9 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
       <div className="relative w-full max-w-lg bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down">
         {/* 搜索框 */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-popover-border">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="text-foreground/40 flex-shrink-0">
-            <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="text-foreground-subtle flex-shrink-0">
+            <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+            <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
           </svg>
           <input
             ref={inputRef}
@@ -199,21 +201,21 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="搜索操作、任务或文件"
-            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-foreground/30 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-foreground-muted focus:outline-none"
           />
-          <kbd className="px-1.5 py-0.5 rounded text-xs text-foreground/40 bg-surface border border-border">Esc</kbd>
+          <kbd className="px-1.5 py-0.5 rounded text-xs text-foreground-muted bg-surface border border-border">Esc</kbd>
         </div>
 
         {/* 命令列表 */}
         <div ref={listRef} className="max-h-80 overflow-auto py-2">
           {filtered.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-foreground/40">
+            <div className="px-4 py-8 text-center text-sm text-foreground-muted">
               暂无相关结果
             </div>
           ) : (
             Object.entries(grouped).map(([category, cmds]) => (
               <div key={category}>
-                <div className="px-4 py-1.5 text-xs font-semibold text-foreground/40 uppercase tracking-wider">
+                <div className="px-4 py-1.5 text-xs font-medium text-foreground">
                   {category}
                 </div>
                 {cmds.map(cmd => {
@@ -228,15 +230,17 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
                         isSelected ? 'bg-selected' : 'hover:bg-surface-hover'
                       }`}
                     >
-                      <span className="text-base w-6 text-center">{cmd.icon}</span>
+                      <span className="w-6 flex justify-center shrink-0 text-foreground-muted">
+                        <Icon name={cmd.icon} size={15} />
+                      </span>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-popover-foreground">{cmd.label}</div>
                         {cmd.description && (
-                          <div className="text-xs text-foreground/40 truncate">{cmd.description}</div>
+                          <div className="text-xs text-foreground-muted truncate">{cmd.description}</div>
                         )}
                       </div>
                       {cmd.shortcut && (
-                        <kbd className="px-2 py-0.5 rounded text-xs text-foreground/40 bg-surface border border-border font-mono">
+                        <kbd className="px-2 py-0.5 rounded text-xs text-foreground-muted bg-surface border border-border font-mono">
                           {cmd.shortcut}
                         </kbd>
                       )}
@@ -249,7 +253,7 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
         </div>
 
         {/* 底部提示 */}
-        <div className="px-4 py-2 border-t border-popover-border flex items-center gap-4 text-xs text-foreground/30">
+        <div className="px-4 py-2 border-t border-popover-border flex items-center gap-4 text-xs text-foreground-muted">
           <span>↑↓ 导航</span>
           <span>↵ 执行</span>
           <span>Esc 关闭</span>

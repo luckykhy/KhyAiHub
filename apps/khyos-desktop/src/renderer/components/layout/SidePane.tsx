@@ -5,12 +5,14 @@ import { BrowserPane } from '../browser/BrowserPane'
 import { SelectionChatPane } from '../selection/SelectionChatPane'
 import { CodeViewerPane } from '../viewer/CodeViewerPane'
 import { OpenFilePane } from '../viewer/OpenFilePane'
+import { AmoonPane } from '../amoon/AmoonPane'
+import { Icon, type IconName } from '../ui/Icon'
 
 // Side pane as a multi-tab container (sidePane.* i18n, ZC-ALIGN-003):
 // empty state shows the 打开标签页 tile selector; open tabs render a strip
 // with per-tab close + 新增标签 (back to selector) + the active pane body.
 
-export type PaneTabKind = 'selectionChat' | 'review' | 'terminal' | 'browser' | 'openFile' | 'file'
+export type PaneTabKind = 'selectionChat' | 'review' | 'terminal' | 'browser' | 'openFile' | 'file' | 'amoon'
 
 export interface PaneTab {
   id: string
@@ -39,14 +41,17 @@ interface SidePaneProps {
 }
 
 // Tile copy maps 1:1 to ZCode: 辅助对话 / 审查 / 终端 / 浏览器 + 打开文件
-// (icons are the placeholder glyphs; ZCode draws real icons — swap when assets
-// land). 打开文件 is the sidePane.openFile quickPick (opens the file picker).
-const TAB_TILES: { kind: PaneTabKind; label: string; icon: string; description: string }[] = [
-  { kind: 'selectionChat', label: '辅助对话', icon: '✎', description: '独立于主会话的小型问答' },
-  { kind: 'review', label: '审查', icon: '⌕', description: '当前工作区的 Git 改动' },
-  { kind: 'terminal', label: '终端', icon: '◆', description: '在面板中运行命令' },
-  { kind: 'browser', label: '浏览器', icon: '◉', description: '在面板中打开网页' },
-  { kind: 'openFile', label: '打开文件', icon: '▤', description: '从当前 workspace 中选择文件并在侧边面板打开。' },
+// (tiles render through the shared line-icon registry so they match the
+// sidebar/home icons in weight and baseline; no system-font dingbat glyphs).
+// 打开文件 is the sidePane.openFile quickPick (opens the file picker).
+const TAB_TILES: { kind: PaneTabKind; label: string; icon: IconName; description: string }[] = [
+  { kind: 'selectionChat', label: '辅助对话', icon: 'chat', description: '独立于主会话的小型问答' },
+  { kind: 'review', label: '审查', icon: 'review', description: '查看工作区 Git 改动' },
+  { kind: 'terminal', label: '终端', icon: 'terminal', description: '在面板中运行命令' },
+  { kind: 'browser', label: '浏览器', icon: 'browser', description: '在面板中打开网页' },
+  { kind: 'openFile', label: '打开文件', icon: 'open-file', description: '从工作区选择文件打开' },
+  // amoo 桥接：状态/发送/回执。本机未安装时也如实显示「未安装」，不是假在线。
+  { kind: 'amoon', label: 'amoo', icon: 'remote-mobile', description: '状态 · 发消息 · 回执（未验证）' },
 ]
 
 function TabBody({
@@ -73,6 +78,8 @@ function TabBody({
       return <OpenFilePane onOpenFile={onOpenFile} />
     case 'file':
       return <CodeViewerPane filePath={filePath || ''} onClose={onFileClose} />
+    case 'amoon':
+      return <AmoonPane />
   }
 }
 
@@ -123,7 +130,7 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
 
   return (
     <div
-      className="bg-panel border-l border-border flex flex-col h-full animate-slide-up"
+      className="bg-panel border-l border-border-strong flex flex-col h-full animate-slide-up"
       style={width ? { width: `${width}px` } : undefined}
     >
       {/* 标签栏：每标签一个条目 + 关闭按钮；新增标签回到选择器 */}
@@ -134,8 +141,8 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
               key={tab.id}
               className={`group flex items-center gap-1 pl-3 pr-1.5 py-2.5 text-sm font-medium transition-all duration-150 relative cursor-pointer ${
                 activeTabId === tab.id
-                  ? 'text-brand'
-                  : 'text-foreground/60 hover:text-foreground hover:bg-surface-hover'
+                  ? 'text-brand bg-brand-subtle'
+                  : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
               }`}
               onClick={() => onTabSelect(tab.id)}
             >
@@ -145,12 +152,12 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
                   e.stopPropagation()
                   onTabClose(tab.id)
                 }}
-                className="w-4 h-4 rounded flex items-center justify-center text-foreground/30 hover:text-foreground hover:bg-surface-hover opacity-0 group-hover:opacity-100 transition-all"
+                // 热区 20×20（负 margin 吸收布局增量，标签排布不变），
+                // 字形仍 11px —— 16×16 的点击目标在 14px 标签行里太小
+                className="w-5 h-5 -m-0.5 rounded flex items-center justify-center text-foreground-subtle hover:text-foreground hover:bg-surface-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all"
                 aria-label={`关闭 ${tab.title}`}
               >
-                <svg width="10" height="10" viewBox="0 0 14 14" fill="none">
-                  <path d="M3 3L11 11M11 3L3 11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
+                <Icon name="close" size={11} />
               </button>
               {activeTabId === tab.id && (
                 <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-brand rounded-full" />
@@ -161,12 +168,10 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
           <button
             onClick={() => onTabSelect('')}
             title="新增标签"
-            className="w-8 flex items-center justify-center text-foreground/40 hover:text-foreground hover:bg-surface-hover transition-colors shrink-0"
+            className="w-8 flex items-center justify-center text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors shrink-0"
             aria-label="新增标签"
           >
-            <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-              <path d="M7 3v8M3 7h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
+            <Icon name="plus" size={12} />
           </button>
         </div>
         {/* 搜索标签页（sidePane.tabOverview，ZCode s-45 实测 has_menu）：下拉
@@ -174,27 +179,24 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
         <div ref={searchMenuRef} className="relative shrink-0">
           <button
             onClick={() => setSearchMenuOpen((v) => !v)}
-            className="p-2 text-foreground/40 hover:text-foreground hover:bg-surface-hover rounded-md transition-colors"
+            className="p-2 text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-md transition-colors"
             title="搜索标签页"
             aria-label="搜索标签页"
             aria-haspopup="menu"
             aria-expanded={searchMenuOpen}
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M9.2 9.2L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
+            <Icon name="search" size={14} />
           </button>
           {searchMenuOpen && (
             <div
-              className="absolute right-0 top-full mt-1 w-48 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg py-1 z-50"
+              className="absolute right-0 top-full mt-1 w-48 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg py-1 z-50 animate-scale-in origin-top-right"
               role="menu"
             >
-              <div className="px-3 py-1.5 text-xs font-medium text-foreground/50">
+              <div className="px-3 py-1.5 text-xs font-medium text-foreground">
                 打开的标签页
               </div>
               {tabs.length === 0 ? (
-                <div className="px-3 py-2 text-xs text-foreground/40">
+                <div className="px-3 py-2 text-xs text-foreground-muted">
                   没有找到标签页。
                 </div>
               ) : (
@@ -221,12 +223,10 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
         </div>
         <button
           onClick={onClose}
-          className="p-2 text-foreground/40 hover:text-foreground hover:bg-surface-hover rounded-md mr-1 transition-colors"
+          className="p-2 text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-md mr-1 transition-colors"
           aria-label="关闭面板"
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M3 3L11 11M11 3L3 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
+          <Icon name="close" size={14} />
         </button>
       </div>
 
@@ -236,19 +236,21 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
           <div className="flex flex-col h-full overflow-auto">
             <div className="px-4 pt-5 pb-1">
               <h3 className="text-sm font-medium text-foreground">打开标签页</h3>
-              <p className="text-xs text-foreground/50 mt-1">选择要在侧边面板中打开的标签。</p>
+              <p className="text-xs text-foreground-muted mt-1">选择要在侧边面板中打开的标签。</p>
             </div>
-            <div className="grid grid-cols-2 gap-2 px-4 py-3">
+            {/* 单列磁贴：面板宽度有限，2 列网格装 5 项会让第五块独占半行、
+                右半格留空，读起来像漏了一块 */}
+            <div className="grid grid-cols-1 gap-2 px-4 py-3">
               {TAB_TILES.filter((t) => t.kind !== 'selectionChat' || hasSessions).map((tile) => (
                 <button
                   key={tile.kind}
                   onClick={() => onOpenTab(tile.kind)}
-                  className="flex flex-col gap-1.5 p-3 rounded-xl border border-border bg-card hover:bg-surface-hover transition-colors text-left"
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-card hover:bg-surface-hover hover:border-border-strong transition-colors text-left"
                 >
-                  <span className="text-xl">{tile.icon}</span>
-                  <div>
+                  <Icon name={tile.icon} size={18} className="text-foreground/70 shrink-0" />
+                  <div className="min-w-0">
                     <div className="text-sm font-medium text-foreground">{tile.label}</div>
-                    <div className="text-xs text-foreground/40 mt-0.5">{tile.description}</div>
+                    <div className="text-xs text-foreground-muted mt-0.5">{tile.description}</div>
                   </div>
                 </button>
               ))}
