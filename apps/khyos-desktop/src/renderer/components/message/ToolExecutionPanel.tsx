@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import { useAppSelector } from '../../state/store'
+import { Icon } from '../ui/Icon'
 import type { ToolExecution } from '../../state/toolExecutionSlice'
 
 function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
   const [expanded, setExpanded] = useState(execution.status === 'running')
   const [copied, setCopied] = useState(false)
 
+  // icon 字段此前无消费方（渲染只用 color/bg/label），已随装饰字符一并删除
   const statusConfig = {
-    pending: { color: 'text-foreground/50', bg: 'bg-foreground/20', label: '等待中', icon: '⋯' },
-    running: { color: 'text-warning', bg: 'bg-warning/20', label: '运行中', icon: '❯' },
-    success: { color: 'text-success', bg: 'bg-success/20', label: '完成', icon: '✓' },
-    error: { color: 'text-destructive', bg: 'bg-destructive/20', label: '失败', icon: '✗' },
-    cancelled: { color: 'text-foreground/50', bg: 'bg-foreground/20', label: '已取消', icon: '✕' },
+    pending: { color: 'text-foreground-muted', bg: 'bg-foreground/20', label: '等待中' },
+    running: { color: 'text-warning', bg: 'bg-warning/20', label: '运行中' },
+    success: { color: 'text-success', bg: 'bg-success/20', label: '完成' },
+    error: { color: 'text-destructive', bg: 'bg-destructive/20', label: '失败' },
+    cancelled: { color: 'text-foreground-muted', bg: 'bg-foreground/20', label: '已取消' },
   }
 
   const status = statusConfig[execution.status]
@@ -37,21 +39,23 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
       >
         <span className={`w-2 h-2 rounded-full ${status.bg} ${status.color} ${execution.status === 'running' ? 'animate-pulse' : ''}`} />
         <span className="font-medium text-foreground flex-1 text-left">{execution.name}</span>
-        {duration && <span className="text-xs text-foreground/40">{duration}</span>}
+        {duration && <span className="text-xs text-foreground-muted">{duration}</span>}
         <span className={`text-xs ${status.color}`}>{status.label}</span>
         <span
           role="button"
           onClick={handleCopy}
-          className="text-xs text-foreground/40 hover:text-foreground px-1"
+          className="text-xs text-foreground-muted hover:text-foreground px-1"
           title="复制结果"
         >
-          {copied ? '✓' : '复制'}
+          {copied ? <Icon name="check" size={12} /> : '复制'}
         </span>
-        <span className={`text-foreground/40 text-xs transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>▼</span>
+        <span className={`text-foreground-subtle transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
+          <Icon name="chevron-down" size={12} />
+        </span>
       </button>
       {expanded && (
         <div className="px-3 pb-3 animate-slide-down">
-          <div className="text-xs font-mono text-foreground/60 bg-input rounded-lg p-2 max-h-24 overflow-auto">
+          <div className="text-xs font-mono text-foreground-muted bg-input rounded-lg p-2 max-h-24 overflow-auto">
             <pre className="whitespace-pre-wrap break-all">{JSON.stringify(execution.input, null, 2)}</pre>
           </div>
           {execution.result && (
@@ -83,17 +87,17 @@ export function ToolExecutionPanel() {
   if (executions.length === 0) return null
 
   return (
-    <div className="mx-4 my-2 khy-tui bg-card border border-card-border rounded-xl overflow-hidden animate-slide-down">
+    <div className="khy-content-col my-2 khy-tui bg-card border border-card-border rounded-xl overflow-hidden animate-slide-down">
       <button
         onClick={() => setCollapsed(!collapsed)}
         className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-surface-hover transition-colors"
       >
         <span className={`w-2 h-2 rounded-full ${running > 0 ? 'bg-warning animate-pulse' : 'bg-success'}`} />
         <span className="font-medium text-foreground">{running > 0 ? '正在执行' : '工具执行'}</span>
-        <span className="text-xs text-foreground/40">
+        <span className="text-xs text-foreground-muted">
           {running > 0 ? `${running} 个进行中` : `${executions.length} 个`}
         </span>
-        <span className="text-xs text-foreground/30 ml-auto">{collapsed ? '展开' : '收起'}</span>
+        <span className="text-xs text-foreground-muted ml-auto">{collapsed ? '展开' : '收起'}</span>
       </button>
       {!collapsed && (
         <div className="px-3 pb-3 space-y-1">

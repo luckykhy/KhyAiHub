@@ -113,7 +113,7 @@ export function OnboardingDialog() {
         {/* 头部：欢迎使用 KhyOS */}
         <div className="px-8 pt-8 pb-5">
           <h2 className="text-2xl font-bold text-popover-foreground">欢迎使用 KhyOS</h2>
-          <p className="text-sm text-foreground/50 mt-2 leading-relaxed">
+          <p className="text-sm text-foreground-muted mt-2 leading-relaxed">
             你的 AI 编码搭档。可以先从其他 Agent 迁移数据，也可以直接开始使用。
           </p>
         </div>
@@ -126,7 +126,7 @@ export function OnboardingDialog() {
               {scanError}
             </div>
           ) : sources === null ? (
-            <div className="px-4 py-3 text-sm text-foreground/50 bg-surface border border-card-border rounded-xl">
+            <div className="px-4 py-3 text-sm text-foreground-muted bg-surface border border-card-border rounded-xl">
               正在检测本机 Claude Code / Cursor / Codex 配置…
             </div>
           ) : (
@@ -145,7 +145,7 @@ export function OnboardingDialog() {
                   >
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium text-foreground">{src.label}</div>
-                      <div className="text-xs text-foreground/50 mt-0.5">
+                      <div className="text-xs text-foreground-muted mt-0.5">
                         {done ? done : summary}
                       </div>
                     </div>
@@ -164,7 +164,7 @@ export function OnboardingDialog() {
             </div>
           )}
           {dataHome && (
-            <p className="text-xs text-foreground/40 mt-3 leading-relaxed">
+            <p className="text-xs text-foreground-muted mt-3 leading-relaxed">
               迁移后的数据存储于 {dataHome}
             </p>
           )}
@@ -174,7 +174,7 @@ export function OnboardingDialog() {
         <div className="px-8 py-5 border-t border-popover-border flex items-center justify-end">
           <button
             onClick={close}
-            className="px-6 py-2.5 bg-brand text-white rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
+            className="px-6 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
           >
             开始使用 KhyOS
           </button>
