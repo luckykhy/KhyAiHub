@@ -608,48 +608,62 @@ Tips:
       .toLowerCase();
     const _explicitAdapter = !!preferredAdapter;
 
-    // ── Claude Code delegation (健壮探测 + 自动回退 + 透明上报) ──────────────────
-    // Two triggers per design: (1) explicit — model set subagent_type:'claude';
-    // (2) auto — no explicit adapter and the task heuristically suits Claude Code
-    // (feature-flag gated, default off). Either way: if Claude Code is unavailable
-    // or not chosen, we DON'T force it — we fall cleanly back to Khy's own best
-    // adapter and record why. Never hard-fails on a missing `claude` CLI.
+    // ── 外部编码 CLI 委派（claude / codex / opencode）：三面统一过委派准入 ──────────
+    // `subagent_type:'codex'` 此前直接 `preferredAdapter = 'codex'` 直连适配器、
+    // 不过任何闸门（2026-10-15 实测），是「活被甩出去」的第三条通路。现在三种写法
+    // ——`subagent_type`、`role`、`preferred_adapter`——收敛到同一个决策点：
+    //   G1 用户点名：凭据是本轮 turn 的运行时票券（services/delegationTicket.js），
+    //     模型自写 `[委派闸门 G1]` 换不到放行；turnId 由 loop 经 traceContext 下发。
+    //   G2 能力缺失 / G3 隔离要求：模型给结构化证据，事后可复查。
+    // 缺闸门 ⇒ 回退 khy 自做（role 降为 general，交能力注册表选自家适配器）。
     let _delegationNote = null;
+    const _turnId = (_context && _context.traceContext && _context.traceContext.turnId) || '';
     try {
-      const { decideClaudeDelegation } = require('./claudeDelegation');
-      if (role === 'claude') {
-        const d = decideClaudeDelegation({
+      const cd = require('./claudeDelegation');
+      const _delegationTools = cd._defaultDelegationTools();
+      const _isExternal = (id) => cd.isDelegatableExternalAgent(id, _delegationTools);
+      // preferred_adapter / adapter 直填外部 CLI 名，与 subagent_type 等价，同样要过闸门
+      const _requestedExternal = _isExternal(preferredAdapter)
+        ? String(preferredAdapter).toLowerCase()
+        : _isExternal(role)
+          ? String(role).toLowerCase()
+          : '';
+
+      if (_requestedExternal) {
+        const d = cd.decideExternalDelegation({
+          agentId: _requestedExternal,
           prompt: params.prompt || '',
           role,
-          explicitlyRequested: true,
+          turnId: _turnId,
         });
         if (d.delegate) {
-          preferredAdapter = 'claude';
+          role = _requestedExternal;
+          preferredAdapter = d.adapter || _requestedExternal;
           _delegationNote = {
             delegated: true,
-            delegatedTo: 'claude-code',
+            delegatedTo: preferredAdapter,
             reason: d.reason,
             mode: d.mode,
           };
         } else {
-          // Unavailable: demote to a general Khy agent and let capability
-          // auto-selection (below) pick the best AVAILABLE adapter.
+          // 未过闸门 / 外部 CLI 不可用：降为 khy 自家路由，并把原因如实上报。
           role = 'general';
           preferredAdapter = '';
           _delegationNote = { delegated: false, delegatedTo: null, reason: d.reason, mode: d.mode };
         }
       } else if (!_explicitAdapter && (role === 'general' || role === 'implement')) {
-        const d = decideClaudeDelegation({
+        const d = cd.decideClaudeDelegation({
           prompt: params.prompt || '',
           role,
           explicitlyRequested: false,
+          turnId: _turnId,
         });
         if (d.delegate) {
           role = 'claude';
-          preferredAdapter = 'claude';
+          preferredAdapter = d.adapter || 'claude';
           _delegationNote = {
             delegated: true,
-            delegatedTo: 'claude-code',
+            delegatedTo: preferredAdapter,
             reason: d.reason,
             mode: d.mode,
           };
@@ -659,15 +673,6 @@ Tips:
       /* delegation decision is best-effort; fall through to normal routing */
     }
 
-    if (!preferredAdapter && role === 'codex') {
-      preferredAdapter = 'codex';
-    }
-    if (!preferredAdapter && role === 'claude') {
-      preferredAdapter = 'claude';
-    }
-    if (!preferredAdapter && role === 'opencode') {
-      preferredAdapter = 'opencode';
-    }
     // Capability-aware auto-selection when no explicit adapter is set
     if (!preferredAdapter) {
       try {
@@ -811,19 +816,32 @@ Tips:
             timeout: timeoutMs,
             preferredAdapter,
             preferredModel,
+            // Host approval channel: without it the delegation gate inside the
+            // gateway funnel sees no interactive channel and would fail-closed
+            // every legitimate external delegation in coordinator mode.
+            onControlRequest,
             parentContext: _context?._agentContext || null,
           });
+          const workerFailed = worker.status === 'error';
           return {
-            success: true,
+            success: !workerFailed,
             workerId: worker.id,
             subagent_type: subagentType,
             role: worker.role,
             preferredAdapter: worker.preferredAdapter || preferredAdapter || null,
             preferredModel: worker.preferredModel || preferredModel || null,
             status: worker.status,
+            ...(workerFailed
+              ? {
+                  errorType: worker.errorType || 'worker_error',
+                  errorDetail: worker.errorDetail || worker.error || 'worker failed',
+                }
+              : {}),
             output: worker.result || worker.message,
             ...AgentTool.flattenDelegation(_delegationNote),
-            message: `Worker ${worker.id} completed as ${subagentType}.`,
+            message: workerFailed
+              ? `Worker ${worker.id} failed as ${subagentType}: ${worker.errorDetail || worker.error || 'unknown error'}`
+              : `Worker ${worker.id} completed as ${subagentType}.`,
           };
         }
       } catch {
@@ -1208,7 +1226,13 @@ Tips:
           // fan-out, gated on !_isSubagent) so a sub-agent's recursion only
           // happens via the explicit, depth-bounded Agent tool — never
           // auto-fanned-out.
-          chatOpts: { _isSubagent: true },
+          chatOpts: {
+            _isSubagent: true,
+            // Delegation approval: the sub-agent's own per-turn chat reaches the
+            // gateway funnel through this channel, so the external-delegation
+            // gate can ask the host instead of failing closed.
+            ...(onControlRequest ? { onControlRequest } : {}),
+          },
           // Subagent permission bubbling: child shell approvals reach the host channel
           onControlRequest,
           // Watchdog on: internal controller (parent forwarded into it).
