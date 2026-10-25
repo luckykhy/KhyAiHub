@@ -129,9 +129,25 @@ test('plain notice', () => {
 });
 
 test('unknown roles degrade to a text projection and are skipped when empty', () => {
-  assert.deepStrictEqual(build([{ role: 'decision', content: '已批准' }]), ['已批准']);
   assert.deepStrictEqual(build([{ role: 'qa', content: { text: '问答' } }]), ['问答']);
+  assert.deepStrictEqual(build([{ role: 'expansion', content: '展开的旧段落' }]), ['展开的旧段落']);
   assert.deepStrictEqual(build([{ role: 'brand-new-role-2099' }]), []);
+});
+
+// 'decision' 曾经落在上面的 default 分支里(所以本文件早年的版本拿它当「未知角色」
+// 的样本)。现在它是**一等角色**:transcriptLines.js 有专门的 `case 'decision'`,走
+// permissionNotice.decisionVerdict 这份与 committed 侧共用的判词 —— 改前它对决定
+// 记录什么都不画,那条决定在应用内 Viewport 里是隐形的,与 buildDecisionRecord 自己
+// 「让决定在浮层消失后仍可见」的意图正好相反。判词口径属 SSOT,不在这里另写一份。
+test('decision role renders the shared verdict, not the unknown-role fallback', () => {
+  assert.deepStrictEqual(build([{ role: 'decision', decision: 'allow', tool: 'bash' }]), [
+    '  ✓ 已批准：bash',
+  ]);
+  assert.deepStrictEqual(build([{ role: 'decision', decision: 'deny', tool: 'rm' }]), [
+    '  ✗ 已拒绝：rm',
+  ]);
+  // 判词缺失时如实回显「未记录」,绝不假装「已批准」。
+  assert.deepStrictEqual(build([{ role: 'decision', content: '已批准' }]), ['  • 决定 未记录']);
 });
 
 // ── showAll ───────────────────────────────────────────────────────────────
