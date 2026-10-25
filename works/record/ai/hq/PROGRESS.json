@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "last_updated": "2026-09-23",
+  "last_updated": "2026-10-21",
   "khy_os_version": "1.1.11",
   "khy_os_path_note": "khy-os 实际位于 Portable 根目录下（scripts/hq_common.py 自动探测，勿在脚本外硬编码盘符）",
   "schema": {
@@ -449,6 +449,39 @@
           "PASS:4) 冒烟 renderBanner/printBanner/printLiteBanner 输出含 POSITIONING.tagline 且 kh",
           "PASS:5) khy 关于 与 khy guanyu 别名可用（aliases.js 静态表 + manifest 双登记）",
           "PASS:6) 证据落 .khy/feedback/T-029-positioning-in-code/repro.txt"
+        ]
+      }
+    },
+    {
+      "id": "T-030",
+      "title": "opencode 免费渠道稳定化与对接核验：发现层/Key 池台账过滤 + 配置解析修复 + 18 用例契约测试",
+      "domain": "services",
+      "type": "quality",
+      "priority": "P1",
+      "status": "done",
+      "acceptance": "1) node --test tests/services/opencodeFreeChannels.test.js 18/18 通过（runtime/node/backend 下运行）；2) 存量 9 套件零回归：git stash 基线对照，6 个存量失败编号逐一相同、0 新增；3) builtinProviderConfig 的 opencode-zen 模型 = freeModelChannels 的 opencode-zen freeModels = 2026-10-21 实测目录 10 项（测试 B1 deepStrictEqual 锁定，A1 断言无废弃 id）；4) 受控账本（KHY_ZEN_RETIRED_FILE）标记后，发现层/Key 池/网关 filterFreeZenModels 三处同剔（A2/B2/F1），KHY_ZEN_RETIRED_FILTER=0 逐字节回退（A3），env 覆盖与过滤复合（A4）；5) configPath 解析矩阵 XDG 先于便携命中（C1），adapter add/list/get/usable/remove/repair 全契约（C2-C4）",
+      "evidence": "T-030-opencode-free-channel-stability",
+      "scope_guard": [
+        "不动网关动态模型列表链路（apiAdapter.listModels / multiFreeService / zenGatekeeper 既有过滤）",
+        "不新增 env 门（复用 KHY_ZEN_RETIRED_FILTER 语义：默认开，0/false/off/no 关）",
+        "不修存量 6 个测试失败与存量 prettier 漂移（记录备查，单独开任务）",
+        "不动 opencode 自身配置（xdg/opencode.json 只读消费，本轮只修 khy 侧解析）"
+      ],
+      "updated": "2026-10-21",
+      "notes": [
+        "2026-10-21: 定位——免费渠道三处消费面中，网关侧（zenGatekeeper.filterFreeZenModels）已按 zenRetiredModels 台账过滤，发现层（freeModelChannels）与 Key 池（builtinProviderConfig）是缺口：静态清单把死模型（上游 401/410/403）摆给用户，选中即调用失败。补法：两模块内聚台账过滤（门 KHY_ZEN_RETIRED_FILTER 默认开、fail-soft、账本缺失即回退），与既有 _withGlmLatest 叠加模式同构；本机无账本 → 过滤空转，机制是上游目录后续废弃时的自愈兜底（markRetired 撞一次即永久隐藏）。",
+        "2026-10-21: 顺带修复 opencodeAdapter 两处——_portableConfigPath 硬编码 5 级上溯在新布局（runtime/node/backend/src/services/...）下指向无效路径（旧布局 services/backend/src/... 才成立，靠 XDG 兜底才未暴露），改为上溯 .portable 标记定位；configPath 候选顺序改 XDG 优先于便携 Tools/config（镜像 opencode 自身 XDG 解析——当前生效配置经用户级 XDG_CONFIG_HOME 指向 Tools/opencode/xdg/opencode/opencode.json，~/.config 下是历史遗留副本）。",
+        "2026-10-21: 核验方法——新增 18 用例契约测试（tests/services/opencodeFreeChannels.test.js，全部 env 注入保证确定性），存量 9 套件用 git stash 基线对照法证零回归（6 个存量失败编号逐一相同）。已知存量：三文件 HEAD 即 prettier 不合规（版本漂移，不在编辑区）、eslint 本地未装，均记录于 evidence/acceptance.md。"
+      ],
+      "acceptance_audit": {
+        "at": "2026-10-21",
+        "total": 5,
+        "verdicts": [
+          "PASS:1) node --test tests/services/opencodeFreeChannels.test.js 18/18 通过（new-suite-output.txt）",
+          "PASS:2) 存量 9 套件零回归——stash 基线 6 失败编号逐一相同，0 新增（regression-baseline-stashed.txt vs regression-with-changes.txt）",
+          "PASS:3) 两处静态清单一致且=实测目录 10 项（B1 deepStrictEqual；A1 无废弃 id）",
+          "PASS:4) 台账过滤三处同剔+门控回退（A2/A3/A4/B2/F1；本机无账本→空转，机制为后续自愈兜底）",
+          "PASS:5) configPath 矩阵 XDG 先于便携（C1）+ adapter 全契约 C2-C4"
         ]
       }
     }

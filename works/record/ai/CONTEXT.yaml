@@ -7,16 +7,16 @@ generated:
 project: "khy-os"
 stack: [node, monorepo, python, docker, "docker-compose"]
 entry_points:
-  - { path: platform/packages/shared/src/index.js, kind: "node-main", hint: "workspace:@khy/shared#main" }
-  - { path: "platform/packages/ui-shared/src/index.js", kind: "node-main", hint: "workspace:@khy/ui-shared#main" }
-  - { path: services/backend/server.js, kind: "node-main", hint: "workspace:khy-os-backend#main" }
-  - { path: services/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khyquant" }
-  - { path: services/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy-os" }
-  - { path: services/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy" }
-  - { path: "services/ai-backend/server.js", kind: "node-main", hint: "workspace:khy-ai-backend#main" }
+  - { path: runtime/substrate/platform/packages/shared/src/index.js, kind: "node-main", hint: "workspace:@khy/shared#main" }
+  - { path: "runtime/substrate/platform/packages/ui-shared/src/index.js", kind: "node-main", hint: "workspace:@khy/ui-shared#main" }
+  - { path: runtime/node/backend/server.js, kind: "node-main", hint: "workspace:khy-os-backend#main" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khyquant" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy-os" }
+  - { path: runtime/node/backend/bin/khy.js, kind: "cli-bin", hint: "workspace:khy-os-backend bin:khy" }
+  - { path: "runtime/node/ai-backend/server.js", kind: "node-main", hint: "workspace:khy-ai-backend#main" }
   - { path: "apps/khyos-desktop/out/main/index.js", kind: "node-main", hint: "workspace:khyos-desktop#main" }
   - { path: "apps/provider-hub/dist/main/index.js", kind: "node-main", hint: "workspace:khy-provider-hub#main" }
-  - { path: platform/khy_platform/cli.py, kind: "python-entry", hint: pyproject scripts }
+  - { path: runtime/substrate/platform/khy_platform/cli.py, kind: "python-entry", hint: pyproject scripts }
 build:
   install: [npm install, "pip install -e ."]
   build:   []
@@ -31,8 +31,8 @@ config_files:
   - "pnpm-lock.yaml"
   - "pnpm-workspace.yaml"
   - pyproject.toml
-  - packaging/.env
-  - services/.env
+  - works/ship/.env
+  - runtime/node/.env
   - "services/.env.bak-cleanup"
   - "apps/ai-frontend/.env.example"
   - "apps/ai-frontend/vite.config.js"
@@ -53,8 +53,8 @@ config_files:
   - "apps/provider-hub/electron.vite.config.ts"
   - "scripts/ci/file-ratchet.config.json"
   - "scripts/quality-gate/c8.config.json"
-  - services/backend/.env
-  - "services/backend/.env.bak-20260914-codexpin"
+  - runtime/node/backend/.env
+  - "runtime/node/backend/.env.bak-20260914-codexpin"
 symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   khy.sh:
     lang: shell
@@ -352,7 +352,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   kernel/src/agentctl.h:
     lang: c
     decls: []
-  packaging/installer/build_installer.js:
+  works/ship/installer/build_installer.js:
     lang: javascript
     decls:
       - { kind: fn, name: getVersion }
@@ -363,22 +363,22 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: compileNsi }
       - { kind: fn, name: main }
       - { kind: const, name: size }
-  platform/delivery/deliveryController.js:
+  runtime/substrate/platform/delivery/deliveryController.js:
     lang: javascript
     decls:
       - { kind: class, name: DeliveryController }
-  platform/delivery/demo.js:
+  runtime/substrate/platform/delivery/demo.js:
     lang: javascript
     decls:
       - { kind: fn, name: main }
-  platform/khy_platform/__init__.py:
+  runtime/substrate/platform/khy_platform/__init__.py:
     lang: python
     decls:
       - { kind: def, name: _detect_version }
-  platform/khy_platform/__main__.py:
+  runtime/substrate/platform/khy_platform/__main__.py:
     lang: python
     decls: []
-  platform/khy_platform/_bootstrap.py:
+  runtime/substrate/platform/khy_platform/_bootstrap.py:
     lang: python
     decls:
       - { kind: def, name: _configure_npm_registry }
@@ -411,7 +411,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: wait_for_kernel_prebuild }
       - { kind: def, name: ensure_bootstrapped }
       - { kind: def, name: _parallel_optional_repairs }
-  platform/khy_platform/_ui.py:
+  runtime/substrate/platform/khy_platform/_ui.py:
     lang: python
     decls:
       - { kind: def, name: _colorize }
@@ -438,7 +438,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: _fmt_size }
       - { kind: def, name: _fmt_speed }
       - { kind: def, name: khy_prefix }
-  platform/khy_platform/android_build.py:
+  runtime/substrate/platform/khy_platform/android_build.py:
     lang: python
     decls:
       - { kind: def, name: _step }
@@ -471,7 +471,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: write_local_properties }
       - { kind: def, name: _npm }
       - { kind: def, name: _npx }
-  platform/khy_platform/app_protocol.py:
+  runtime/substrate/platform/khy_platform/app_protocol.py:
     lang: python
     decls:
       - { kind: def, name: _home_root }
@@ -495,7 +495,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: discover_apps }
       - { kind: def, name: load_app }
       - { kind: def, name: write_manifest }
-  platform/khy_platform/autostart.py:
+  runtime/substrate/platform/khy_platform/autostart.py:
     lang: python
     decls:
       - { kind: def, name: autostart_enabled_by_env }
@@ -511,7 +511,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: is_autostart_installed }
       - { kind: def, name: enable_autostart }
       - { kind: def, name: disable_autostart }
-  platform/khy_platform/bundle_tools.py:
+  runtime/substrate/platform/khy_platform/bundle_tools.py:
     lang: python
     decls:
       - { kind: def, name: _is_sha256 }
@@ -526,7 +526,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: _run_repair }
       - { kind: def, name: _build_parser }
       - { kind: def, name: run_bundle_cli }
-  platform/khy_platform/cli.py:
+  runtime/substrate/platform/khy_platform/cli.py:
     lang: python
     decls:
       - { kind: def, name: _orphan_sweep_hint_enabled }
@@ -559,13 +559,13 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: _ensure_node_via_provisioner }
       - { kind: class, name: _DownloadProgress }
       - { kind: def, name: __init__ }
-  platform/khy_platform/cn_mirror.py:
+  runtime/substrate/platform/khy_platform/cn_mirror.py:
     lang: python
     decls:
       - { kind: def, name: cn_mirror_enabled }
       - { kind: def, name: npm_registry }
       - { kind: def, name: node_dist_root }
-  platform/khy_platform/devenv.py:
+  runtime/substrate/platform/khy_platform/devenv.py:
     lang: python
     decls:
       - { kind: def, name: get_install_path }
@@ -585,7 +585,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: ensure_dev_environment }
       - { kind: def, name: _subprocess_kwargs }
       - { kind: def, name: _main }
-  platform/khy_platform/docs_site.py:
+  runtime/substrate/platform/khy_platform/docs_site.py:
     lang: python
     decls:
       - { kind: def, name: maybe_run_docs_build }
@@ -594,7 +594,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: _resolve_node }
       - { kind: def, name: _print_node_missing_hint }
       - { kind: def, name: run_docs_build_cli }
-  platform/khy_platform/fs_compress.py:
+  runtime/substrate/platform/khy_platform/fs_compress.py:
     lang: python
     decls:
       - { kind: def, name: _gate_enabled }
@@ -606,7 +606,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: _run }
       - { kind: def, name: compress_tree_sync }
       - { kind: def, name: schedule_install_compression }
-  platform/khy_platform/node_provisioner.py:
+  runtime/substrate/platform/khy_platform/node_provisioner.py:
     lang: python
     decls:
       - { kind: def, name: node_home }
@@ -632,7 +632,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: provision_node }
       - { kind: def, name: ensure_node }
       - { kind: def, name: _subprocess_kwargs }
-  platform/khy_platform/portable.py:
+  runtime/substrate/platform/khy_platform/portable.py:
     lang: python
     decls:
       - { kind: def, name: _env_portable_root }
@@ -641,7 +641,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: get_portable_root }
       - { kind: def, name: is_portable_deployment }
       - { kind: def, name: get_portable_data_home }
-  platform/khy_platform/tray.py:
+  runtime/substrate/platform/khy_platform/tray.py:
     lang: python
     decls:
       - { kind: def, name: _pointer_target }
@@ -809,7 +809,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: const, name: indent }
       - { kind: fn, name: printFindings }
       - { kind: fn, name: main }
-  "services/ai-backend/server.js":
+  "runtime/node/ai-backend/server.js":
     lang: javascript
     decls:
       - { kind: fn, name: _mountConfigSync }
@@ -832,24 +832,24 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
     lang: javascript
     decls:
       - { kind: fn, name: walk }
-  "services/backend/check-env.js":
+  "runtime/node/backend/check-env.js":
     lang: javascript
     decls: []
-  "services/backend/create-test-users.js":
+  "runtime/node/backend/create-test-users.js":
     lang: javascript
     decls: []
-  "services/backend/docker-entrypoint.js":
+  "runtime/node/backend/docker-entrypoint.js":
     lang: javascript
     decls: []
-  services/backend/esbuild.config.js:
+  runtime/node/backend/esbuild.config.js:
     lang: javascript
     decls:
       - { kind: fn, name: build }
       - { kind: const, name: sizeKB }
-  services/backend/eslint.config.js:
+  runtime/node/backend/eslint.config.js:
     lang: javascript
     decls: []
-  services/backend/inference_server.py:
+  runtime/node/backend/inference_server.py:
     lang: python
     decls:
       - { kind: def, name: get_model }
@@ -860,17 +860,17 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: do_POST }
       - { kind: def, name: _timeout_handler }
       - { kind: def, name: main }
-  services/backend/jest.config.js:
+  runtime/node/backend/jest.config.js:
     lang: javascript
     decls:
       - { kind: fn, name: findNodeTestFiles }
       - { kind: fn, name: findStandaloneTestFiles }
       - { kind: const, name: escapeRegExp }
-  services/backend/make_proxy.py:
+  runtime/node/backend/make_proxy.py:
     lang: python
     decls:
       - { kind: def, name: od }
-  services/backend/proxy.js:
+  runtime/node/backend/proxy.js:
     lang: javascript
     decls:
       - { kind: fn, name: sj }
@@ -880,11 +880,11 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   services/backend/proxy_test2.js:
     lang: javascript
     decls: []
-  "services/backend/reset-database.js":
+  "runtime/node/backend/reset-database.js":
     lang: javascript
     decls:
       - { kind: fn, name: main }
-  services/backend/server.js:
+  runtime/node/backend/server.js:
     lang: javascript
     decls:
       - { kind: fn, name: _buildDefaultCorsOrigins }
@@ -907,7 +907,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: const, name: onListening }
       - { kind: fn, name: startServer }
       - { kind: fn, name: gracefulShutdown }
-  services/backend/setup.js:
+  runtime/node/backend/setup.js:
     lang: javascript
     decls:
       - { kind: const, name: ok }
@@ -1044,39 +1044,39 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   "docs/19_资产/site/nav-data.js":
     lang: javascript
     decls: []
-  "packaging/modules/entries/khy-ai-entry.js":
+  "works/ship/modules/entries/khy-ai-entry.js":
     lang: javascript
     decls:
       - { kind: fn, name: bootstrap }
       - { kind: fn, name: main }
-  "packaging/modules/entries/khy-full-entry.js":
+  "works/ship/modules/entries/khy-full-entry.js":
     lang: javascript
     decls: []
-  "packaging/modules/entries/khy-gateway-entry.js":
+  "works/ship/modules/entries/khy-gateway-entry.js":
     lang: javascript
     decls:
       - { kind: fn, name: bootstrap }
       - { kind: fn, name: main }
-  "packaging/modules/entries/khy-quant-entry.js":
+  "works/ship/modules/entries/khy-quant-entry.js":
     lang: javascript
     decls:
       - { kind: fn, name: bootstrap }
       - { kind: fn, name: main }
-  "packaging/modules/entries/khy-server-entry.js":
+  "works/ship/modules/entries/khy-server-entry.js":
     lang: javascript
     decls:
       - { kind: fn, name: bootstrap }
       - { kind: fn, name: main }
-  "packaging/modules/entries/khy-tools-entry.js":
+  "works/ship/modules/entries/khy-tools-entry.js":
     lang: javascript
     decls:
       - { kind: fn, name: bootstrap }
       - { kind: fn, name: main }
-  "packaging/modules/entries/standalone-info.js":
+  "works/ship/modules/entries/standalone-info.js":
     lang: javascript
     decls:
       - { kind: fn, name: handleStandaloneInfo }
-  packaging/modules/runtime/modeDetector.js:
+  works/ship/modules/runtime/modeDetector.js:
     lang: javascript
     decls:
       - { kind: fn, name: getCurrentModule }
@@ -1085,7 +1085,7 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: isCombined }
       - { kind: fn, name: isModuleActive }
       - { kind: fn, name: validateModule }
-  packaging/modules/runtime/moduleProxy.js:
+  works/ship/modules/runtime/moduleProxy.js:
     lang: javascript
     decls:
       - { kind: fn, name: findExecutable }
@@ -1093,10 +1093,10 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: call }
       - { kind: fn, name: callDirect }
       - { kind: fn, name: callViaExec }
-  packaging/npm/scripts/assemble.js:
+  works/ship/npm/scripts/assemble.js:
     lang: javascript
     decls: []
-  "packaging/npm/scripts/audit-purity.js":
+  "works/ship/npm/scripts/audit-purity.js":
     lang: javascript
     decls:
       - { kind: fn, name: parseArgs }
@@ -1115,11 +1115,11 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: auditPackage }
       - { kind: fn, name: walk }
       - { kind: fn, name: main }
-  "packaging/npm/scripts/postinstall-compress.js":
+  "works/ship/npm/scripts/postinstall-compress.js":
     lang: javascript
     decls:
       - { kind: fn, name: spawnDetached }
-  "packaging/npm/test/manifest-contract.test.js":
+  "works/ship/npm/test/manifest-contract.test.js":
     lang: javascript
     decls:
       - { kind: const, name: declared }
