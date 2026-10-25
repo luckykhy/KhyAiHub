@@ -34,12 +34,15 @@ apps/khy-os-client-app/.dart_tool/
 .git-backup-*/
 
 # Android build artifacts leaked to repo root (never tracked)
+# 注意：只忽略仓库根目录下的泄漏目录；不加前导 / 会把 App 的
+# android/app/src/main/kotlin/ 源码一起忽略（MainActivity.kt 曾因此无法入库）。
 classes*.dex
 AndroidManifest.xml
 META-INF/
-kotlin/
-res/
-assets/
+/kotlin/
+/kotlin
+/res/
+/assets/
 resources.arsc
 DebugProbesKt.bin
 
@@ -213,6 +216,13 @@ nul
 dist-electron/
 
 apps/khyos-desktop/dist-electron/
+
+# 变体名的 Electron 构建产物（2026-10-25 实测补）。
+# 上面两条只写了精确目录名 `dist-electron/`，而打包/换包脚本实际会写出
+# `dist-electron-new/`、`dist-electron-pack/` 等变体名——规则没覆盖到，
+# 它们就一路躺在 `git status` 里等着被 `git add -A` 收进仓库。
+# 实测 `dist-electron-pack/` 是 146 个文件、770 MB 的 win-unpacked 产物。
+apps/khyos-desktop/dist-electron-*/
 
 # ── 体积防复发（2026-09-16 体积治理后补）────────────────────────────────
 # 本轮实测的膨胀源中，以下几类**当时未被任何忽略规则覆盖**，因此持续出现在

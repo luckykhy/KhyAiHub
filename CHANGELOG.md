@@ -5,6 +5,53 @@ All notable changes to khy OS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- **OpenCode Zen 指纹不再「每次重启换新设备」**（`services/zenIdentity.js`、`services/zenGatekeeper.js`）：实测 2026-10-24 对 `opencode.ai/zen/v1` 确认上游免费层**按出口 IP 计配额**、并**按 IP 判信誉**（本机 IP + 合法 UA 直连 → 429 `FreeUsageLimitError`;共享代理 IP → 403 `abusive traffic from this IP address`;非 opencode UA → 403 `FreeTierError`）。旧实现的 `x-opencode-session` / `x-opencode-project` 是**进程级随机**——khy-os 每重启一次就是一个「新设备」，与固定 IP 组合正是上游反滥用模型里最像批量刷量的形态;多用户共用一个服务端 IP 时更糟:一个 IP 的配额被所有人吃干 → 全员 429 → 再全员被封。现改为**每机一份、跨重启稳定**的机器码:从 `KHY_MACHINE_ID`（否则 hostname）确定性派生、落盘 `<dataHome>/zen_identity.json`——**在哪台机器上允许，就在那台机器上用它的机器码**。env 显式覆盖优先（`KHY_ZEN_SESSION_ID` / `KHY_ZEN_PROJECT_ID`）;门 `KHY_ZEN_IDENTITY`（默认开，0/false/off/no 关 → 逐字节回退旧的进程级随机行为）。fail-soft（叶子缺失/异常 → 回退旧行为）。实测跨「重启」两次取值完全一致。
+- **OpenCode Zen 免费模型清单同步至 2026-10-24 实测上游目录**（`services/freeModelChannels.js`、`services/gateway/builtinProviderConfig.js`、`tests/services/opencodeFreeChannels.test.js`）：新增 `flint-40b-free`、`jev-1.13-free`（10-21 曾下线、10-24 上游已恢复）;剔除 `minimax-m3.1-flash-free`、`longcat-2.5-preview-free`、`nemotron-3-ultra-free`（上游目录已收）。**目录里「消失」的 id 不写进废弃台账**——`jev-1.13-free` 10-21 下线、10-24 回来即证:记成永久废弃会把还能用的模型藏起来。`beam-free` 上游仍在目录但实测 403 地区封锁，属**换出口 IP 可解**类（台账 `region` 短 TTL 语义），这正是走本机直连的价值所在。契约测试 `ZEN_CATALOG` / `ZEN_RETIRED_KNOWN` 同步更新，并把身份相关 env 键纳入沙箱隔离（身份不再落到真实数据目录）。
+
+- **opencode 配置解析修复**（`services/domain/network/externalApps/opencodeAdapter.js`）：`_portableConfigPath()` 硬编码 5 级上溯在布局迁移（`services/backend/src/...` → `runtime/node/backend/src/...`）后静默错位，指向无效路径（靠 XDG 兜底才未暴露）；改为上溯 `.portable` 标记定位 khy-os 根，与布局深度无关。`configPath()` 候选顺序改为 **XDG 优先于便携 Tools/config**：镜像 opencode 自身的 XDG 解析，保证 khy 读写与进程启动读取同一文件（当前生效配置为 `Tools\opencode\xdg\opencode\opencode.json`，经用户级 `XDG_CONFIG_HOME` 生效；`~/.config` 下是历史遗留副本）。
+
+- **补丁 / 编辑类工具的路径围栏与原子写**（`src/tools/ApplyPatchTool/`、`FileEditTool/`、`FileWriteTool/`、`MultiEditTool/`、`src/tools/editFile.js`）：越出项目根的路径被围栏挡住，写入改成 tmp + rename（失败不留半截文件），`--- ` 开头的歧义与畸形 hunk 被拦下。`editFile` 的空串匹配曾会**死循环占满 CPU 核**（`indexOf('')` 永不返回 -1）；`isStale()` 返回对象却被当布尔用，于是每次编辑都被判成「文件已变」而拒绝。
+- **工具注册表自愈分支的自由变量**（`src/tools/index.js`）：`_requireWithHeal` 里 `dir.name` 应为 `dirName` —— 自愈分支一触发就是 ReferenceError。
+- **手机端 shell 的命令注入面**（`MainActivity.kt`）：`shell` 通道遇 shell 控制符（`;` `&` `|` `` ` `` `>` `<` 换行 `$(`）整体拒绝并给出可操作文案；stdout/stderr 并发抽干（原来只抽一支，另一支能把进程堵死），超时真正生效；线程池由无界缓存改为固定 4 线程。
+- **Web 客户端应用页整体失效**（`delivery/web/ai-frontend/src/api/clientApps.js`）：解包逻辑与其它接口不一致，页面拿不到数据。
+- **桌面端 `models:list` 的 45 秒超时**（`apps/khyos-desktop/src/main/index.ts`）：15 秒不够跑完首轮模型目录，冷启动直接报错。
+- **八道守卫自身的失效**（`scripts/ci/`）：Vue 分区判定（嵌套插槽模板不再误关外层，模板行识别 11451 → 24654）、git 中文路径（`core.quotePath=false`，否则中文名令牌真源永远不在改动集里）、委派 G1 判据改为「看代码不看文本」（一句注释就能满足的旧判据已废）、原子能力的 `--changed` 改为暂存/未暂存/未跟踪的并集、`check-repo-layout` 的 scope 缺失判红、源码程序量的 vendor 目录排除、provenance 台账的过期条目与 `knownGaps` 字段名不一致 —— **红着的门等于没有门**。
+- **仓库根的影子数据目录**（CLAUDE.md §二 B8）：脚本探针与桌面端接线测试曾在仓库根留下 `.khyos` / `.khy`，`root-shadow-dir` 因此判红；探针现在清理自己新建的目录，桌面端接线测试把数据家钉到临时目录。
+- **委派边界守卫的引号盲区**（`scripts/ci/check-delegation-boundary.js`）：判据只认单引号，把同一个赋值写成双引号或模板字符串就能绕过 —— 三种引号形态现在都判，且用 `stripComments` 取代「按行首跳过注释」（块注释里夹代码照样能过）。
+- **手机桥的复制额度**（`delivery/mobile/.../bridge/Tools.java`）：`cp` 的事前预估按 1 个文件算，而一次 `cp` 能复制整棵树（上限 50），本轮 50 个文件的额度因此能被用到 95。额度现在按「本轮剩余」估，复制本身也按剩余停，剩 3 个就拷 3 个并报截断。
+- **手机端安装 APK 的并发覆盖**（`MainActivity.kt`）：暂存名固定为 `khyos-install.apk`，并发安装会互相覆盖 —— A 装上了 B 的包而且不报错，A 的收尾还会删掉 B 正在用的文件。暂存名改为每次唯一。
+- **Flutter 通道把「前置拒绝」报成「已有提问在进行中」**（`MainActivity.kt` + `amoo_chat_service.dart`）：无障碍服务没开时，桥侧已给出真实原因，通道侧却塌成单飞 —— 现场根本没有任务在跑，调用方白等整个预算。
+
+### Changed
+
+- **OpenCode Zen 免费模型清单同步至 2026-10-21 实测上游目录**（`services/freeModelChannels.js`、`services/gateway/builtinProviderConfig.js`）：新增 `big-pickle`、`minimax-m3.1-flash-free`、`glm-5.3-flash-free`、`deepseek-v4.1-flash-free`、`longcat-2.5-preview-free`、`nemotron-3.5-lightning-free`、`nemotron-3.5-super-vl-free`、`beam-free`；剔除已废弃的 `mimo-v2.5-free` / `deepseek-v4-flash-free`（上游 401）、`ling-3.0-flash-fin-free`（不可用）、`jev-1.13-free`（已不在目录）。`builtinProviderConfig` 的清单同时作为 `PROXY_MODEL_ROUTE_MAP` 路由种子，网关侧现可路由全部 10 个免费模型。
+- **免费渠道发现层接入废弃台账过滤（自愈兜底）**（`services/freeModelChannels.js`、`services/gateway/builtinProviderConfig.js`）：两处静态清单的 opencode-zen 条目现经 `zenRetiredModels` 台账过滤（`isRetired`），上游后续废弃的 id 在 markRetired 补录后自动从发现层/Key 池视图消失，不再"选中才在调用时炸"。门 `KHY_ZEN_RETIRED_FILTER`（默认开，0/false/off/no 关 → 逐字节回退不过滤）；fail-soft（台账缺失/异常 → 不过滤）；与既有 `_withGlmLatest` 叠加模式同构，不改共享描述符。网关侧 `zenGatekeeper.filterFreeZenModels` 本就有同样过滤，三处消费面至此同源。
+
+- **`init.js` 拆分，god-file 门达标**（`src/cli/handlers/init.js` 3106 → 2330 行，拆出 `initDoctorProbes.js` 与 `initClaudeSettings.js`，函数体逐字节不变）：单文件不得新增超过 2500 行（`KHY_ARCH_GOD_FILE_LOC`）。
+- **危险命令底线下沉到工具层**（`delivery/mobile/.../bridge/Tools.java` + `LoopModes.java`）：`rm -rf /`、`mkfs`、`dd if=`、`reboot`、`pm uninstall` 这类命令在**桥的工具层**就拒 —— Amoo 循环、HTTP `/call`、文件信箱三条入口一次覆盖（此前只有 Amoo 路径有模式语义，另两条入口是裸奔的）。
+- **手机端 `rm` 默认不递归**（`delivery/mobile/.../bridge/Tools.java`）：`{"tool":"rm","args":{"path":"/sdcard/DCIM"}}` 现在只删文件本身，删整棵树必须显式 `recursive:true` —— 原默认 true 时，一次误调用就是整棵目录树消失。PC 侧策略同步要求 rm 走确认。
+- **Windows 启动器的环境契约改为单文件共享**（`khy-env.bat`）：启动器、快捷入口、便携入口共用同一份 16 个 `KHY_*` 变量，止住数据家分叉；缺这份契约时启动器**明确报错退出**，不再静默地带着半残环境跑起来（`call` 缺文件只打印一行错误就继续，是它最危险的形态）。
+
+### Added
+
+- **手机端日志规范与按天日志查看**（`delivery/mobile/khy-os-client-app`，规范真源 `docs/10_规范/其它规范/[DESIGN-LOG-002] 手机端日志规范.md`）：APK 内「设置 → 诊断工具 → 日志查看」改为**按天查看**——天列表给出哪天有几个错误，详情页**错误优先**（错误码、上下文、原始异常、堆栈同屏），另有级别筛选与关键词搜索；日志按天分文件落盘（JSONL，保留 14 天），error/fatal 额外写错误投影文件，**跨重启仍可按天检索**；未捕获异常（FlutterError / 异步错误 / Zone 错误）一律落盘（错误码 E601），崩了不留证据等于没崩；导出改为**自足分析包**（版本 + 平台 + 错误码总览 + 错误明细 + 当日日志），复制到剪贴板即可直接粘给研发智能体。错误码新增 E6xx 客户端段。判据由 `test/log_store_test.dart`（12 用例）承载。
+- **opencode 免费渠道契约测试**（`tests/services/opencodeFreeChannels.test.js`，18 用例，node:test，全 env 注入确定性）：锁定发现层/Key 池清单与过滤（A/B）、`configPath` 解析矩阵与 adapter 全契约（C）、v2 CLI `run --model` 调用形状（D）、台账判定与上游错误分类（E）、网关侧同台账集成点（F）。回归基线：存量 9 相关套件与 stash 对照零新增失败（6 个存量失败编号逐一相同）。任务记录 PROGRESS.json T-030，证据 `.khy/feedback/T-030-opencode-free-channel-stability/`。
+- **OpenCode Zen 每机持久身份叶子**（`runtime/node/backend/src/services/zenIdentity.js`，`src/services/zenIdentity.test.js` 8 用例，node:test）：提供「每机一份、跨重启稳定」的机器码（session id 沿用 opencode `Identifier.create` 形态 `ses_<12 hex><14 base62>`，project uuid 为 v4 形态），落盘 `<dataHome>/zen_identity.json`;env 覆盖 `KHY_ZEN_IDENTITY_FILE`（对齐 `KHY_ZEN_RETIRED_FILE` 约定）、`KHY_ZEN_SESSION_ID`、`KHY_ZEN_PROJECT_ID`;门 `KHY_ZEN_IDENTITY` 默认开、关 → 逐字节回退旧行为。判据覆盖:同机恒定、跨重启稳定、异机不撞号、env 优先、形态合法、与 `zenGatekeeper` 集成一致、门关回退。
+
+- **Amoo 反代：把手机上的 Amoo 当后端模型用**（`delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/` 新增 16 个 Java 模块 —— `AmooLoop` / `AmooProtocol` / `AmooSafe` / `AmooSelfDesc` / `AmooMemory` / `AmooChatText` / `LoopModes` / `LoopState` / `LoopVerify` / `HttpBridge` / `BridgeService` / `BridgeOverlayService` / `BridgeToken` / `ShellSidecarClient` / `BootReceiver` / `ReviveReceiver`；Dart 侧 `lib/core/agent/`、`lib/ui/widgets/amoo_task_card.dart`；后端 `src/tools/AmooBridgeTool/`、`src/cli/handlers/amoo.js`）：三步协议 `ask` → `askResult` → `stop`，每次提问前置两层前言（自描述 + 已核实事实的共享记忆），安全底由 `LoopModes.decide` 统一裁决，出口经 `AmooSafe` 净化。提问事实写 `amoo_turn` SQLite —— 进程重启后仍能报出「提问被中断」，而不是静默丢失。
+- **手机端可被 PC 主动调用的桥接面**（`src/cli/handlers/phone.js` + `src/services/domain/network/phone/`；`src/cli/handlers/stepneo.js` + `src/services/domain/network/stepneoCloud/`）：`khy phone` 从 PC 侧调用手机上的 StepBridge（adb / HTTP / 文件信箱三条通路）；`khy stepneo` 跑一轮「云端模型 + 手机工具」的智能体回合。两者都是薄壳 —— 解析在纯叶子、IO 在 client，host/port/密钥字面量一律来自 env 可覆盖的 config。
+- **外部智能体委派准入门**（`src/services/gateway/delegationGate.js` + `src/services/externalAgentDirective.js`）：把渠道切给 claude / codex / opencode 之前必须先过闸，默认策略 `ask`、兜底 `deny`，auto 档不豁免本闸。三条可委派面统一收敛到 `decideExternalDelegation()`；G1 凭据改用运行时票券（`services/delegationTicket`）而非模型自述文本。
+- **延迟工具的召回词表**（`src/services/tool/deferredRecallIndex.js`）：registry 里 36 个默认从定义里过滤掉的延迟工具，现在以「召回词表」的形式注入系统提示，而不是只给一串裸名 —— 工具发现成本里「召回不到」那一块由此补上。
+- **CC 模式的手机联动与参数面板**（`src/cli/tui/ink-components/CcPhoneLinkPanel.js` / `CcNoticeBlock.js` / `ParamPanel.js` + `src/cli/tui/hooks/usePhoneLinkStatus.js` + `src/cli/tui/utils/ccNoticeLines.js`）。
+- **桌面端 amoon 面板、品牌标记与查看器**（`apps/khyos-desktop/src/renderer/components/amoon/`、`viewer/`、`ui/BrandMark.tsx`、`ui/Skeleton.tsx`、`shared/usageChartMath.ts`）与 **Web 品牌资产**（`delivery/web/ai-frontend/public/brand/`、`favicon.svg`、`src/components/KhyMark.vue`、`KhyAuraBackground.vue`、`src/webgl/`）。
+- **机器身份下沉到共享底座**（`src/utils/machineIdentity.js`）：机器身份是跨层共用原语 —— `cli/hqStore` 的多机协作租约与 `services/zenIdentity` 的身份派生现在取同一份值链，不再让 services 反向 require cli（分层倒置）。
+- **模型可用性判定与自定义 provider 校验**（`src/services/gateway/modelOperationality.js`、`modelEntryCollection.js`、`customProviderVerify.js`）：判定口径与校验形态各归一处，不再散在调用面。
+- **单元级 README 与生命周期记录**（11 份 `khy.module.json` + 10 份单元 README）：每个功能单元说清「谁要 / 为什么 / 怎么验」。
+
 ## 1.2.1
 
 khy OS 1.2.1:开发态/发布态双态版本管理落地——AI 迭代期版本号自动随工作批次递增，小版本/大版本递增改由人批准，并补上「该换版本号了」的提示。

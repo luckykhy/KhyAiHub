@@ -143,6 +143,8 @@
     "check:permission-invariants": "node scripts/ci/check-permission-invariants.js",
     "check:unbypassable-gate": "node scripts/ci/check-unbypassable-gate.js",
     "check:feature-ownership": "node scripts/ci/check-feature-ownership.js",
+    "check:atomic-capabilities": "node scripts/ci/check-atomic-capabilities.js",
+    "gen:atomic-capabilities": "node scripts/ci/gen-atomic-capabilities.js",
     "check:weak-model-guard": "node scripts/ci/check-weak-model-guard.js",
     "check:skill-evals": "node scripts/ci/check-skill-evals.js",
     "check:skill-scenarios": "node scripts/ci/check-skill-scenarios.js",
