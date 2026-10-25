@@ -18,7 +18,7 @@
 //   → { type: 'usage.historyResult', id, ok, history?, models?, error? }
 //   ← { type: 'context.size', id, contentChars }
 //   → { type: 'context.sizeResult', id, ok, estimate?, error? }
-//   ← { type: 'models.list', id, adapterKey? }
+//   ← { type: 'models.list', id }
 //   → { type: 'models.listResult', id, ok, models?, presets?, error? }
 //   ← { type: 'gateway.status', id }
 //   → { type: 'gateway.statusResult', id, ok, status?, error? }
@@ -83,17 +83,22 @@ type PersistedSession = {
   firstUserMessage: string
 }
 
-type HostMsg = { type: string; id?: string; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown }
+// 主进程 → host 的请求信封。sessionId / contentChars 是既有处理分支一直在读的
+// 两个字段，此前没在类型里声明（TS2339 全是这一条）。
+type HostMsg = { type: string; id?: string; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown; sessionId?: string; contentChars?: number }
 
 let gateway: { generate: (prompt: string, options?: Record<string, unknown>) => Promise<{ text?: string; model?: string; tokenUsage?: unknown }> } | null = null
 
-function loadGateway(): { generate: (prompt: string, options?: Record<string, unknown>) => Promise<{ text?: string; model?: string; tokenUsage?: unknown }> } {
+type GatewayModule = { generate: (prompt: string, options?: Record<string, unknown>) => Promise<{ text?: string; model?: string; tokenUsage?: unknown }> }
+
+function loadGateway(): GatewayModule {
   if (gateway) return gateway
   const gwPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'aiGateway.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  gateway = nodeRequire(gwPath)
+  const loaded = nodeRequire(gwPath) as GatewayModule
+  gateway = loaded
   console.log('[host] aiGateway 已加载:', gwPath)
-  return gateway
+  return loaded
 }
 
 // ── 智能体工具循环（CH-2 服务直调）──────────────────────────────────
@@ -137,45 +142,79 @@ function loadToolLoop(): { runToolUseLoop: ToolLoopFn } {
   return toolLoop
 }
 
-let sessionPersistence: {
+type SessionPersistenceModule = {
   listPersistedSessions: (opts?: { limit?: number }) => PersistedSession[]
   persistSession: (sessionId: string | undefined, state: { messages: unknown[]; metadata?: { cwd?: string; projectDir?: string }; title?: string }) => string
-} | null = null
+}
 
-function loadSessionPersistence(): { listPersistedSessions: (opts?: { limit?: number }) => PersistedSession[]; persistSession: (sessionId: string | undefined, state: { messages: unknown[]; metadata?: { cwd?: string; projectDir?: string }; title?: string }) => string } {
+let sessionPersistence: SessionPersistenceModule | null = null
+
+function loadSessionPersistence(): SessionPersistenceModule {
   if (sessionPersistence) return sessionPersistence
   const spPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'sessionPersistence.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  sessionPersistence = nodeRequire(spPath)
+  const loaded = nodeRequire(spPath) as SessionPersistenceModule
+  sessionPersistence = loaded
   console.log('[host] sessionPersistence 已加载:', spPath)
-  return sessionPersistence
+  return loaded
 }
 
 type UsageBucket = { inputTokens: number; outputTokens: number; totalTokens: number; requests: number; costUSD: number }
 
-let tokenUsageService: {
-  getTodayUsage: () => UsageBucket
-  getMonthUsage: () => UsageBucket
-  getSessionUsage: () => UsageBucket & { records?: unknown[] }
-  getRemainingQuota: () => { allowed: boolean; remaining: number; limit: number; used: number }
-  estimateTokens: (text: string) => number
-  getUsageHistory: (days?: number) => Array<{ date: string; totalTokens: number; requests: number; costUSD: number }>
-  getModelUsage: () => Array<{ model: string; inputTokens: number; outputTokens: number; totalTokens: number; requests: number; costUSD: number; percentage: number }>
-} | null = null
+/** 日桶投影（后端 getUsageHistory 的返回形状，8 键）。 */
+export interface UsageHistoryDay {
+  date: string
+  inputTokens: number
+  outputTokens: number
+  /** 沿用日桶原值 = inputTokens + outputTokens，**不是**含缓存的四桶之和。 */
+  totalTokens: number
+  requests: number
+  costUSD: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
 
-function loadTokenUsageService(): {
+export interface ModelUsageRow {
+  model: string
+  inputTokens: number
+  outputTokens: number
+  totalTokens: number
+  requests: number
+  costUSD: number
+  percentage: number
+  /** 仅本次进程，退出即失（后端 records 不落盘）。 */
+  scope?: string
+}
+
+/** 计价覆盖率。两个字段的时间轴口径不同，渲染层不得当同一维度相加。 */
+export interface UsageCostCoverage {
+  /** 日级：跨近 N 天，测「那几天跑过 ccSwitch 扫描」。 */
+  byDay: { daysWithRequests: number; pricedDays: number; unpricedDays: number; unpricedDayDates: string[] }
+  /** 进程级：本次 REPL/host 进程内的订阅制通道审计，原样透出 degraded。 */
+  flatThisProcess: { requests: number; providers: string[]; tokens: number; recalculatedUSD: number; degraded: boolean }
+}
+
+// 三个新导出全部标可选：宿主承认后端可能还是旧版（该模块在 apps/ 之外独立演进，
+// 桌面端不重新构建 host 就跑得起来），兜底才合法。
+type TokenUsageService = {
   getTodayUsage: () => UsageBucket
   getMonthUsage: () => UsageBucket
   getSessionUsage: () => UsageBucket & { records?: unknown[] }
   getRemainingQuota: () => { allowed: boolean; remaining: number; limit: number; used: number }
   estimateTokens: (text: string) => number
-  getUsageHistory: (days?: number) => Array<{ date: string; totalTokens: number; requests: number; costUSD: number }>
-  getModelUsage: () => Array<{ model: string; inputTokens: number; outputTokens: number; totalTokens: number; requests: number; costUSD: number; percentage: number }>
-} {
+  getUsageHistory: (days?: number) => UsageHistoryDay[]
+  getModelUsage?: () => ModelUsageRow[]
+  getCostCoverage?: (days?: number) => UsageCostCoverage
+  getUsageFileStamp?: () => string | null
+}
+
+let tokenUsageService: TokenUsageService | null = null
+
+function loadTokenUsageService(): TokenUsageService {
   if (tokenUsageService) return tokenUsageService
   const tuPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'tokenUsageService.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  tokenUsageService = nodeRequire(tuPath)
+  tokenUsageService = nodeRequire(tuPath) as TokenUsageService
   console.log('[host] tokenUsageService 已加载:', tuPath)
   return tokenUsageService
 }
@@ -212,8 +251,8 @@ function contextWindowLimit(model?: string): number {
       const gw = loadGateway() as unknown as { getModelContextWindow?: (id: string) => number } | null
       // 同步 getter 自身已在 miss 时 fire-and-forget 触发后台解析（网关路由层
       // getModelContextWindow 内部如此），故这里不必也不应再 await 一次。
-      const live = gw?.getModelContextWindow?.(modelId)
-      if (Number.isFinite(live) && live > 0) return Math.floor(live)
+      const live: number | undefined = gw?.getModelContextWindow?.(modelId)
+      if (typeof live === 'number' && Number.isFinite(live) && live > 0) return Math.floor(live)
     } catch {
       /* 真值不可得（网关未部署/后端缺文件）：落到下面的静态表 */
     }
@@ -238,21 +277,45 @@ type ModelOption = {
   format: string
   channel?: string
   channelKnown?: boolean
+  // 网关适配器类型（'api' / 'claude' / …）与模型 id —— 与终端选中后传给网关的
+  // 是同一对值（collectModelEntries 的 entry.value）。没有它们，桌面选了模型
+  // 也只能换通道、换不了模型。
+  adapter?: string
+  model?: string
+  // 分组依据 = 上游提供商名（终端 composeModelDisplay().group，同一口径）。
+  // 用它而不是 id 前缀：所有中转站走的都是 api 适配器，按前缀分会塌成一组。
+  group?: string
+  // 该条目来自上游真实 /models。false = 来自 providerPresets 静态目录兜底，
+  // 那是一份「可能卖过」的猜测，UI 据此调暗显示。
+  fromUpstream?: boolean
+  // 能力徽章（视觉 / 图像 / 视频 / 音频），判定在采集叶里做。
+  tags?: string[]
 }
 
-let providerPresets: {
-  getProviderPresets: () => Array<{ id: string; label?: string; name?: string; apiFormat?: string; format?: string; models?: unknown[] }>
-} | null = null
+// providerPresets 的条目形状（后端 providerPresets.js 的对外投影）。defaultModel
+// 是真源里带的字段，listModelOptions 读它拼 provider 行的标签。
+type ProviderPreset = {
+  id: string
+  label?: string
+  name?: string
+  apiFormat?: string
+  format?: string
+  models?: unknown[]
+  defaultModel?: string
+}
 
-function loadProviderPresets(): {
-  getProviderPresets: () => Array<{ id: string; label?: string; name?: string; apiFormat?: string; format?: string; models?: unknown[] }>
-} {
+type ProviderPresetSource = { getProviderPresets: () => ProviderPreset[] }
+
+let providerPresets: ProviderPresetSource | null = null
+
+function loadProviderPresets(): ProviderPresetSource {
   if (providerPresets) return providerPresets
   const ppPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'providerPresets.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  providerPresets = nodeRequire(ppPath)
+  const loaded = nodeRequire(ppPath) as ProviderPresetSource
+  providerPresets = loaded
   console.log('[host] providerPresets 已加载:', ppPath)
-  return providerPresets
+  return loaded
 }
 
 // 把 providerPresets 真源投影成模型选择器的选项列表（provider 一级 + 模型二级）。
@@ -262,7 +325,7 @@ function loadProviderPresets(): {
 // poolKey 映射时（聚合网关/第三方，如 openrouter/groq），channel 回退 preset
 // id 并标记 channelKnown=false，UI 端据此不传 preferredAdapter（走网关默认
 // 通道级联），避免钉死未注册通道。
-async function listModelOptions(adapterKey?: string): Promise<ModelOption[]> {
+async function listModelOptions(): Promise<ModelOption[]> {
   const pp = loadProviderPresets()
   const presets = pp.getProviderPresets()
   // 池 key 映射：built-in providerConfig.js 的 poolKey 真源（CH-2 同进程可直调）
@@ -292,19 +355,37 @@ async function listModelOptions(adapterKey?: string): Promise<ModelOption[]> {
   } catch {
     /* fail-soft：映射加载失败时回退 preset id（channelKnown=false） */
   }
+  // 运行时选项一律走**终端同一个采集真源** modelEntryCollection.collectModelEntries。
+  //
+  // 为什么不是自己调 listModels：那份「哪些模型可选、归哪组、叫什么」的判定
+  // （modelListTruth 真值收敛 / 可靠性过滤 / provider 分组 / 视觉标记）全在采集叶
+  // 里，桌面另起一套必然与终端漂移 —— 终端里选得到的模型桌面选不到，反之亦然。
+  // presets 静态目录只作**兜底**：采集为空（网关未起 / 一个 key 都没有）时才用，
+  // 且标 fromUpstream=false 让 UI 调暗。两套 id 命名空间不相交（采集叶
+  // `api/<pool>:<model>` vs presets `<presetId>/<model>`），并屏会让同一模型出现
+  // 两条看着一样的条目、一级栏计数虚高 —— 终端 /model 同样只列采集结果。
+  const collected = await collectModelEntriesFromGateway()
+  return collected.length > 0 ? collected : presetOptions(poolKeyByPreset, presets)
+}
+
+// presets 静态目录 → 选项（兜底基线，非真实上游）。
+function presetOptions(poolKeyByPreset: Record<string, string>, presets: ProviderPreset[]): ModelOption[] {
   const out: ModelOption[] = []
   for (const p of presets) {
     const label = p.label || p.name || p.id
     const mapped = poolKeyByPreset[p.id]
     const channelId = mapped || p.id
-    const channelKnown = Boolean(mapped)
-    const defaultModel = typeof p.defaultModel === 'string' && p.defaultModel ? p.defaultModel : ''
+    const format = p.apiFormat || p.format || 'openai'
     out.push({
       id: p.id,
       channel: channelId,
-      channelKnown,
-      label: defaultModel ? `${label} · ${defaultModel}` : label,
-      format: p.apiFormat || p.format || 'openai',
+      channelKnown: Boolean(mapped),
+      adapter: channelId,
+      model: '',
+      group: label,
+      label: p.defaultModel ? `${label} · ${p.defaultModel}` : label,
+      format,
+      fromUpstream: false,
     })
     if (Array.isArray(p.models) && p.models.length > 0) {
       for (const m of p.models) {
@@ -312,44 +393,71 @@ async function listModelOptions(adapterKey?: string): Promise<ModelOption[]> {
         out.push({
           id: `${p.id}/${mid}`,
           channel: channelId,
-          channelKnown,
+          channelKnown: Boolean(mapped),
+          adapter: channelId,
+          model: mid,
+          group: label,
           label: mid,
-          format: p.apiFormat || p.format || 'openai',
+          format,
+          fromUpstream: false,
         })
       }
-    }
-  }
-  // 若指定 adapter 且有 listModels 能力，追加运行时模型（best-effort，
-  // 无凭据/无网络时 adapter.listModels() 返回空数组，不抛错）。
-  // P3-7③：动态模型以 preset id 前缀（与静态二级选项同键形），
-  // 避免 adapterKey != preset id 时（如 preset `zhipu` ↔ 池 key `glm`）
-  // 前端按 id 前缀归组时动态结果挂到不存在的 provider 下。
-  if (adapterKey && gateway) {
-    try {
-      const gw = gateway as unknown as { listModels?: (k: string) => Promise<unknown[]> }
-      if (typeof gw.listModels === 'function') {
-        // 用 adapterKey 匹配的 preset（poolKey 或 id 相等）做前缀，找不到
-        // 时回退 adapterKey 本身（group by provider 会补占位 provider）。
-        const prefixPreset = presets.find((p) => {
-          const key = poolKeyByPreset[p.id] || p.id
-          return key === adapterKey
-        })
-        const prefix = prefixPreset?.id || adapterKey
-        const models = await gw.listModels(adapterKey)
-        const seen = new Set(out.map((o) => o.id))
-        for (const m of Array.isArray(models) ? models : []) {
-          const mid = typeof m === 'string' ? m : String((m as { id?: string }).id || m)
-          const optId = `${prefix}/${mid}`
-          if (seen.has(optId)) continue
-          seen.add(optId)
-          out.push({ id: optId, channel: adapterKey, channelKnown: true, label: mid, format: 'openai' })
-        }
-      }
-    } catch {
-      /* fail-soft：listModels 失败不影响 provider 预设列表 */
     }
   }
   return out
+}
+
+// 采集叶（终端同源）→ 选项。
+//
+// entry.value 是 {adapter, model} —— 与终端选中后传给网关的完全同一对值，桌面
+// 因此能真正把「选中的模型」钉进请求，而不是只换一个通道。
+async function collectModelEntriesFromGateway(): Promise<ModelOption[]> {
+  try {
+    const gw = loadGateway() as unknown as Record<string, unknown>
+    const collectedPath = path.join(
+      resolveKhyOsDir(),
+      'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'modelEntryCollection.js'
+    )
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { collectModelEntries } = nodeRequire(collectedPath) as {
+      collectModelEntries: (opts: { gateway: unknown }) => Promise<{ entries: unknown[] }>
+    }
+    const result = await collectModelEntries({ gateway: gw })
+    const out: ModelOption[] = []
+    for (const raw of Array.isArray(result?.entries) ? result.entries : []) {
+      const entry = raw as {
+        kind?: string
+        group?: string
+        display?: { primary?: string; secondary?: string }
+        value?: { adapter?: string; model?: string | null }
+        model?: { isDefault?: boolean } | null
+      }
+      const adapter = String(entry.value?.adapter || '')
+      const model = String(entry.value?.model || '')
+      if (!adapter) continue
+      const primary = String(entry.display?.primary || model || adapter)
+      // 采集叶的 secondary 已把「视觉 / 来源 / 连接 / ✓ 当前」拼好；桌面只取
+      // 能力标签，来源与连接态各有各的呈现口径，不在这里复述。
+      const secondary = String(entry.display?.secondary || '')
+      const tags = ['视觉', '图像', '视频', '音频'].filter((t) => secondary.includes(t))
+      out.push({
+        id: model ? `${adapter}/${model}` : adapter,
+        label: primary,
+        format: 'openai',
+        adapter,
+        model,
+        channel: adapter,
+        channelKnown: true,
+        group: String(entry.group || adapter),
+        fromUpstream: entry.kind === 'model',
+        ...(tags.length > 0 ? { tags } : {}),
+      })
+    }
+    return out
+  } catch (err) {
+    console.log('[host] collectModelEntries 失败，回落 presets 静态目录:', String((err as Error)?.message || err))
+    return []
+  }
 }
 
 // In-flight ai.generate ids → start time; a background task, per the i18n
@@ -648,7 +756,10 @@ function handleMessage(msg: HostMsg): void {
       else console.log('[host]', JSON.stringify(m))
     }
     try {
-      const sp = loadSessionPersistence() as {
+      // 经 unknown 中转：sessionPersistence 真实实现同时带 restoreSession 与
+      // listPersistedSessions/persistSession，这里只声明本分支用到的那半个面，
+      // 直接 as 会因「两侧都不充分重叠」被 TS2352 拒掉。
+      const sp = loadSessionPersistence() as unknown as {
         restoreSession: (sessionId: string) => {
           sessionId: string
           title?: string
@@ -735,23 +846,70 @@ function handleMessage(msg: HostMsg): void {
       if (process.send) process.send(m)
       else console.log('[host]', JSON.stringify(m))
     }
-    // Clamp to the persistence horizon (recordUsage prunes days > 90).
+// Clamp to the persistence horizon (recordUsage prunes days > 90).
     const days = typeof msg.days === 'number' && msg.days > 0 ? Math.min(Math.floor(msg.days), 90) : 30
+    // 两类失败必须分开说：require 失败（KHY_OS_DIR 指错，后端文件找不到）与
+    // 后端版本落后（模块在、导出缺）修法完全相反，混成一句话会把用户引向错的方向。
+    const usageErrorMessage = (error: unknown): string => {
+      const raw = String((error as Error)?.message || error)
+      const code = (error as { code?: string })?.code
+      if (code === 'MODULE_NOT_FOUND' || raw.includes('Cannot find module')) {
+        return `读取用量历史失败：后端服务模块未找到（${raw}），请确认 KHY_OS_DIR 指向仓库根目录后重启应用`
+      }
+      return `读取用量历史失败：后端服务版本不匹配（${raw}），请重新构建 host 后重试`
+    }
+    let tu: TokenUsageService
+    let history: UsageHistoryDay[]
     try {
-      const tu = loadTokenUsageService()
-      const history = tu.getUsageHistory(days)
-      const models = tu.getModelUsage()
-      console.log('[host] usage.historyResult: days=', days, '| history=', history.length, '| models=', models.length)
-      send({ type: 'usage.historyResult', id: msg.id, ok: true, history, models })
+      tu = loadTokenUsageService()
+      history = tu.getUsageHistory(days)
     } catch (error) {
       // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
       send({
         type: 'usage.historyResult',
         id: msg.id,
         ok: false,
-        error: `读取用量历史失败：${String((error as Error)?.message || error)}，请确认 KHY_OS_DIR 指向仓库根目录后重启应用`,
+        error: usageErrorMessage(error),
       })
+      return
     }
+    // 下面三个是**可选**导出，各自独立兜底 —— 写在这个 try 之外是刻意的：
+    // 把它们塞进同一个 try，任一缺失/抛错都会把已经取到的 history 连坐掉，
+    // 渲染层因 models 为空而整页落空态（症状：总用量 0 + 每日暂无记录）。
+    let models: ModelUsageRow[] = []
+    let coverage: UsageCostCoverage | null = null
+    let stamp: string | null = null
+    if (typeof tu.getModelUsage === 'function') {
+      try {
+        models = tu.getModelUsage() || []
+      } catch (error) {
+        console.log('[host] usage.history: getModelUsage 失败，模型维度留空:', String((error as Error)?.message || error))
+      }
+    } else {
+      console.log('[host] usage.history: 后端无 getModelUsage 导出（服务版本落后），模型维度留空')
+    }
+    if (typeof tu.getCostCoverage === 'function') {
+      try {
+        coverage = tu.getCostCoverage(days)
+      } catch (error) {
+        console.log('[host] usage.history: getCostCoverage 失败:', String((error as Error)?.message || error))
+      }
+    }
+    if (typeof tu.getUsageFileStamp === 'function') {
+      try {
+        stamp = tu.getUsageFileStamp()
+      } catch (error) {
+        console.log('[host] usage.history: getUsageFileStamp 失败:', String((error as Error)?.message || error))
+      }
+    }
+    console.log(
+      '[host] usage.historyResult: days=', days,
+      '| history=', history.length,
+      '| models=', models.length,
+      '| coverage=', coverage ? `计价 ${coverage.byDay.pricedDays}/${coverage.byDay.daysWithRequests} 天` : '不可用',
+      '| stamp=', stamp || '未知',
+    )
+    send({ type: 'usage.historyResult', id: msg.id, ok: true, history, models, coverage, stamp })
     return
   }
   if (msg.type === 'context.size' && msg.id) {
@@ -788,10 +946,7 @@ function handleMessage(msg: HostMsg): void {
       if (process.send) process.send(m)
       else console.log('[host]', JSON.stringify(m))
     }
-    const adapterKey = typeof (msg as { adapterKey?: string }).adapterKey === 'string'
-      ? (msg as { adapterKey?: string }).adapterKey
-      : undefined
-    listModelOptions(adapterKey).then((models) => {
+    listModelOptions().then((models) => {
       console.log('[host] models.listResult:', models.length, 'options')
       send({ type: 'models.listResult', id: msg.id, ok: true, models })
     }).catch((error) => {

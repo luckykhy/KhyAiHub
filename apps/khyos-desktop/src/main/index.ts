@@ -8,6 +8,7 @@ import { openKeyManagerWindow } from './keyManagerWindow'
 import { registerKeyManagerIpc } from './keyManager/ipc'
 import { ptyCreate, ptyWrite, ptyResize, ptyKill, disposeAllPtys } from './ptyHost'
 import { createRemoteHub, type RemoteHub } from './remote/index'
+import { createAmoonHub, resolveBridgeRoot, type AmoonHub } from './amoon/index'
 import { getSettingsStore, setSetting, getTheme, setTheme } from './settingsStore'
 import { getDataHome, baseHomeFile, _resetDataHomeCache } from './keyManager/keyStore'
 import {
@@ -98,6 +99,8 @@ let schedulerProcess: ReturnType<typeof fork> | null = null
 // 移动端远程控制（ZC-ALIGN-002 M3）：协议与监听都在后端 src/webRemoteControl/，
 // 这里只持有接线实例，退出时显式 stop。
 let remoteHub: RemoteHub | null = null
+// amoo 桥接：HTTP/operator token 全在主进程，渲染层只经 amoon:* 通道拿脱敏状态。
+let amoonHub: AmoonHub | null = null
 // 主窗引用。second-instance（用户重复点图标）要把它恢复/置前，而不是新建一个 ——
 // createWindow 返回的 win 原先没人保存，所以重复启动除了再建一个窗口别无选择。
 let mainWindow: BrowserWindow | null = null
@@ -189,6 +192,12 @@ const pendingUsageHistory = new Map<string, { resolve: (v: unknown) => void }>()
 const pendingContextSize = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending models.list requests: id → resolver.
 const pendingModelList = new Map<string, { resolve: (v: unknown) => void }>()
+// models.list 的 IPC 超时。host 侧这条链路走的是「全量采集 + 逐适配器探测」
+// （collectModelEntries）：gateway.init() 最长 15s + 探测 30s + 抖动重试 + 逐适配器
+// listModels，最坏合计约 60s。原来的 15s 远小于它 → 采集还在跑，IPC 先超时，
+// host 回 {ok:false}，模型选择器于是永远空（useModelCatalog 走 error 分支）。
+// 终端侧对同一采集有 45s 的构建预算（KHY_MODEL_BUILD_TIMEOUT_MS），桌面侧与之对齐。
+const MODELS_LIST_TIMEOUT_MS = 45000
 // Pending desktopGate requests: id → resolver.
 const pendingDesktopGate = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending background.status requests: id → resolver.
@@ -761,6 +770,34 @@ async function createWindow() {
   ipcMain.handle('remote:revoke', (_e, deviceId: string) => remoteHub!.revoke(String(deviceId || '')))
   ipcMain.handle('remote:probeBridge', () => remoteHub!.probeBridge())
 
+  // ── amoo 桥接（桌面端主入口：SidePane 的 amoo 标签）──
+  // 与 remote 同一注册点。状态/发送/回执全部在主进程完成：渲染层拿不到 token，
+  // 也不自己 fetch（bridge 会 403 任何带 Origin 的请求）。
+  // 注意：桌面端退出不 stop daemon —— daemon 是 detached 的，CLI 与桌面端共用。
+  // 从 out/main 上溯到仓库根找桥源码；打包后找不到时 cliFound=false，UI 给提示。
+  amoonHub = createAmoonHub({
+    bridgeRoot: resolveBridgeRoot(process.env, __dirname),
+    logger: (line) => console.log(line),
+  })
+  const amoonSafe = async (fn: () => Promise<unknown>): Promise<unknown> => {
+    try {
+      return await fn()
+    } catch (err) {
+      const message = String((err as Error)?.message || err)
+      console.log('[amoon] 未处理错误:', message)
+      return { ok: false, error: { code: 'internal_error', message } }
+    }
+  }
+  ipcMain.handle('amoon:status', () => amoonSafe(() => amoonHub!.status()))
+  ipcMain.handle('amoon:send', (_e, input?: { text?: unknown; openChat?: unknown }) =>
+    amoonSafe(() => amoonHub!.send({ text: String(input?.text ?? ''), openChat: input?.openChat === true })),
+  )
+  ipcMain.handle('amoon:inbox', (_e, limit?: unknown) =>
+    amoonSafe(() => amoonHub!.inbox(typeof limit === 'number' ? limit : 20)),
+  )
+  ipcMain.handle('amoon:start', () => amoonSafe(() => amoonHub!.start()))
+  ipcMain.handle('amoon:stop', () => amoonSafe(() => amoonHub!.stop()))
+
   // ── 工作空间选择（[DESIGN-ARCH-125] P-01/P-02）──
   // 读：当前根 + 最近打开候选集 + 项目登记。当前值一律经 getWorkspaceRoot() 的唯一真源
   // 给出；desktopRecentWorkspaces 只回答「可切到哪几个」，不参与「当前是谁」。
@@ -773,6 +810,10 @@ async function createWindow() {
       current: await getWorkspaceRoot(),
       recents: await readRecentWorkspaces(),
       projects: Array.isArray(settings.desktopProjects) ? settings.desktopProjects : [],
+      // 系统临时目录根：侧栏判定层据此把 Temp 下的会话归入「未归属」。
+      // 这是**环境事实**（不是按目录名猜形状），所以不违反 177 §3.2 的反模式。
+      // 主进程唯一一处知道 os.tmpdir()，渲染层不自己拼路径。
+      tempRoots: [os.tmpdir()],
     }
   })
   // 切：带 target 就切到它（选择器点「最近打开」），不带就弹系统目录框
@@ -1125,9 +1166,10 @@ async function createWindow() {
     })
   })
 
-  // 用量历史（近 N 日 + 按模型分桶）— 转发给 host，host 读后端
-  // tokenUsageService.getUsageHistory/getModelUsage（CH-2），替代使用统计页的
-  // 自造假数据（ZC-ALIGN-001 P13）。
+  // 用量历史（近 N 日 + 按模型分桶）—转发给 host，host 读后端
+  // tokenUsageService.getUsageHistory/getModelUsage/getCostCoverage/getUsageFileStamp（CH-2）。
+  // 后端真源已兑现这四个导出；host 侧对后端新增导出一律有 typeof 兜底，
+  // 所以本 handler 不做字段白名单（entry.resolve(m) 是整条原样透传）。
   ipcMain.handle('usage:history', async (_e, days?: number) => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, history: null, models: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
@@ -1143,6 +1185,30 @@ async function createWindow() {
       })
       hostProcess!.send({ type: 'usage.history', id, days: typeof days === 'number' && days > 0 ? Math.floor(days) : 30 })
     })
+  })
+
+  // 用量历史导出 CSV。CSV 字符串由渲染层拼（数据已在它内存里），本侧只负责落盘。
+  //
+  // **文件名完全由 main 自拼**（usage-YYYYMMDD-HHmm.csv），忽略渲染层传来的任何内容：
+  // 渲染层能给的只是路径，而 dataHomeFile(name) 只是 path.join(getDataHome(), name)
+  // —— '../../' 会原样出去。health:audit-export(dest) 更宽（path.resolve + mkdir -p
+  // + writeFile 的任意路径写入，见 keyManager/audit.ts:55-64），那是反面先例：
+  // 只抄「main 落盘」这个形状，不抄「渲染层给路径」。
+  ipcMain.handle('usage:exportCsv', async (_e, csv: string) => {
+    if (typeof csv !== 'string' || !csv.trim()) {
+      return { ok: false, error: '导出失败：CSV 内容为空，请先加载用量数据后重试' }
+    }
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const fileName = `usage-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.csv`
+    const dest = path.join(getDataHome(), fileName)
+    try {
+      await fs.promises.mkdir(getDataHome(), { recursive: true })
+      await fs.promises.writeFile(dest, csv, 'utf-8')
+      return { ok: true, fileName, path: dest }
+    } catch (e) {
+      return { ok: false, error: `导出失败（${e instanceof Error ? e.message : String(e)}）：请检查数据目录 ${getDataHome()} 是否可写` }
+    }
   })
 
   // 运行中后台任务计数（P3-6①）— 转发给 host，host 统计在途 ai.generate
@@ -1206,7 +1272,7 @@ async function createWindow() {
 
   // 模型/provider 列表 — 转发给 host，host 用后端 providerPresets.getProviderPresets()
   // （模型选择器真源，CH-2，ZC-ALIGN-001 P3-7）。
-  ipcMain.handle('models:list', async (_e, adapterKey?: string) => {
+  ipcMain.handle('models:list', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, models: [], error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
     }
@@ -1215,11 +1281,11 @@ async function createWindow() {
       const timer = setTimeout(() => {
         pendingModelList.delete(id)
         resolve({ ok: false, models: [], error: '模型列表读取超时：请查看导出日志排查 host 状态' })
-      }, 15000)
+      }, MODELS_LIST_TIMEOUT_MS)
       pendingModelList.set(id, {
         resolve: (v: unknown) => { clearTimeout(timer); resolve(v) },
       })
-      hostProcess!.send({ type: 'models.list', id, adapterKey: typeof adapterKey === 'string' ? adapterKey : undefined })
+      hostProcess!.send({ type: 'models.list', id })
     })
   })
 

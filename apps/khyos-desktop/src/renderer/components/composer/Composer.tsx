@@ -1,14 +1,20 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useAppDispatch, useAppSelector } from '../../state/store'
 import { store } from '../../state/store'
-import { addMessage, updateMessage, setMessageStatus, setStreaming, setAgentWorking, recordLastPrompt } from '../../state/messageSlice'
+import { addMessage, updateMessage, setMessageStatus, setStreaming, setAgentWorking, recordLastPrompt, clearSessionLoadError } from '../../state/messageSlice'
 import { clearExecutions } from '../../state/toolExecutionSlice'
 import { addToast } from '../../state/toastSlice'
 import { useModelCatalog, groupByProvider, getModelOptionLabel, type ModelOption } from '../../utils/useModelCatalog'
 import { ModeSelector, DEFAULT_AGENT_MODE } from './ModeSelector'
+import { Icon } from '../ui/Icon'
+import { Spinner } from '../ui/Spinner'
 
 type MentionType = '@' | '#' | '$' | '/' | null
+
+// 附件以绝对路径进来；chip 只显示文件名，完整路径留给 title（Windows 路径一行
+// 可达 80+ 字符，多个附件叠起来会撑掉输入区上方的两三行）。
+const baseName = (p: string) => p.split(/[\\/]/).pop() || p
 
 // 推理强度档位 — 对齐 i18n chat.toolbar.thoughtLevel.value.* 真源
 const THOUGHT_LEVELS: { id: string; label: string }[] = [
@@ -52,21 +58,19 @@ function AddContextButton({
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen(!open)}
-        className="p-2 rounded-lg text-foreground/50 hover:text-foreground hover:bg-surface-hover transition-colors"
+        className="p-2 rounded-lg text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors"
         title="添加上下文"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path d="M9 4v10M4 9h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <Icon name="plus" size={18} />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute bottom-full mb-2 left-0 w-52 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden z-50"
+          className="absolute bottom-full mb-2 left-0 w-52 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden z-50"
         >
-          <div className="px-3 py-2 text-xs font-semibold text-popover-header border-b border-popover-border">
+          <div className="px-3 py-2 text-xs font-semibold text-foreground-muted border-b border-popover-border">
             添加上下文
           </div>
           {items.map((it) => (
@@ -110,7 +114,7 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="px-2 py-1 rounded-md text-xs text-foreground/60 hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
         title={error || `当前会话上下文已用 ${used.toLocaleString()} tokens`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -118,14 +122,14 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
         上下文已用 {used.toLocaleString()} / 总量 {total.toLocaleString()}
       </button>
       {open && (
-        <div className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden z-50">
-          <div className="px-3 py-2 text-xs font-semibold text-popover-header border-b border-popover-border">
+        <div className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden z-50">
+          <div className="px-3 py-2 text-xs font-semibold text-foreground-muted border-b border-popover-border">
             上下文容量
           </div>
           <div className="px-3 py-2.5">
             <div className="flex items-baseline justify-between text-sm text-popover-foreground">
               <span className="tabular-nums">{pctLabel}</span>
-              <span className="text-xs text-foreground/50 tabular-nums">
+              <span className="text-xs text-foreground-muted tabular-nums">
                 {used.toLocaleString()} / {total.toLocaleString()} tokens
               </span>
             </div>
@@ -138,7 +142,7 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
             {error ? (
               <p className="mt-2 text-xs text-destructive">{error}</p>
             ) : (
-              <p className="mt-2 text-xs text-foreground/40 leading-relaxed">
+              <p className="mt-2 text-xs text-foreground-muted leading-relaxed">
                 分类明细（消息 / 工具 / 系统提示词）与缓存命中率需后端分类统计，当前未接线，因此只显示总量估算。
               </p>
             )}
@@ -208,25 +212,25 @@ function BackgroundTasksButton() {
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="px-2 py-1 rounded-md text-xs text-foreground/60 hover:text-foreground hover:bg-surface-hover transition-colors flex items-center gap-1.5 whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 whitespace-nowrap"
         title={`打开运行中的后台任务：${label}`}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M4.5 4.5l3.5 2.5-3.5 2.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="1.5" y="1.5" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M4.5 4.5l3.5 2.5-3.5 2.5" stroke="currentColor" strokeWidth="0.93" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="1.5" y="1.5" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="0.93" />
         </svg>
         <span>{label}</span>
       </button>
       {open && (
-        <div className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden z-50">
-          <div className="px-3 py-2 text-xs font-semibold text-popover-header border-b border-popover-border">
+        <div className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden z-50">
+          <div className="px-3 py-2 text-xs font-semibold text-foreground-muted border-b border-popover-border">
             运行中的后台任务
           </div>
           <div className="max-h-56 overflow-auto py-1">
             {taskIds.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-foreground/40">没有在途任务。</div>
+              <div className="px-3 py-2 text-xs text-foreground-muted">没有在途任务。</div>
             ) : (
               taskIds.map((id) => (
                 <div key={id} className="px-3 py-1.5 text-xs text-popover-foreground font-mono truncate" title={id}>
@@ -235,7 +239,7 @@ function BackgroundTasksButton() {
               ))
             )}
           </div>
-          <div className="px-3 py-2 border-t border-popover-border text-xs text-foreground/40 leading-relaxed">
+          <div className="px-3 py-2 border-t border-popover-border text-xs text-foreground-muted leading-relaxed">
             Bash 子进程与子智能体计数需后端执行事件流（bash.start/stop），当前恒 0 —— 不计为已连接。
           </div>
         </div>
@@ -244,19 +248,36 @@ function BackgroundTasksButton() {
   )
 }
 
-// 模型选择器 — 数据源为 useModelCatalog（provider 静态 presets + 选中
-// provider 的 adapter.listModels 动态叠加，P3-7/P3-7③），对齐 ZCode「选择
-// 模型」combobox（provider 一级 + 模型二级）。App.tsx 顶层调用
-// useModelCatalog(selectedChannel) 驱动动态拉取，本组件共享同一模块级
-// 缓存直接渲染。
-function ModelSelector({ current, onChange, options }: { current: string; onChange: (id: string) => void; options: ModelOption[] }) {
+// 模型选择器 — **两级**：顶部选提供商，下面列这家提供商的模型。
+//
+// 数据源与终端 `/model` 同一份（host 侧走 collectModelEntries 采集叶），所以
+// 「终端里选得到的这里也有、反之亦然」是构造保证的，不是两套清单对齐出来的。
+// 之前是一屏混列所有提供商的模型，加了几个中转站就找不到自己要的那家。
+function ModelSelector({ current, currentLabel, error, onChange, options }: {
+  // current 是选项表主键（选项 id），不是展示标签：拿标签去比 o.id 恒 miss，
+  // 打勾、光标、一级展开会全部落空。currentLabel 只用于折叠态按钮文案。
+  current: string
+  currentLabel?: string
+  error?: string
+  onChange: (id: string) => void
+  options: ModelOption[]
+}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [providerKey, setProviderKey] = useState('')
+  const [cursor, setCursor] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
+
+  // 关闭即清 providerKey：activeKey 把 providerKey 排在当前选中模型之前，
+  // 不清的话重开面板停在上次点过的那家，而不是当前选中模型所在家。
+  const close = () => {
+    setOpen(false)
+    setProviderKey('')
+  }
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+      if (ref.current && !ref.current.contains(e.target as Node)) close()
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
@@ -265,77 +286,171 @@ function ModelSelector({ current, onChange, options }: { current: string; onChan
   const groups = groupByProvider(options)
   const currentOption = options.find((o) => o.id === current)
 
+  // 当前展开哪家：优先用户点过的那家，否则跟着当前选中模型走，再否则第一家。
+  const activeKey = providerKey || currentOption?.group || groups[0]?.key || ''
+  const activeGroup = groups.find((g) => g.key === activeKey) || groups[0]
+
+  // 搜索命中集即候选集（空搜索词命中全部）。
+  const q = query.trim().toLowerCase()
+  const hitGroups = groups.filter(
+    (g) =>
+      g.label.toLowerCase().includes(q) ||
+      g.options.some((o) => o.label.toLowerCase().includes(q) || (o.model || '').toLowerCase().includes(q))
+  )
+  // 二级栏、标题与一级打勾共用这一个组：命中集里优先当前家，否则第一家。
+  // 各算各的会出现「上面列 A、下面列 B 家的模型」，用户无从判断自己在选谁。
+  const shownGroup = hitGroups.find((x) => x.key === activeGroup?.key) || hitGroups[0]
+
+  // 第二级要显示的条目 = 该提供商的模型 + 当前搜索词下的那批。
+  const rows = useMemo(() => {
+    const g = shownGroup
+    if (!g) return []
+    if (!q) return g.options
+    return g.options.filter(
+      (o) =>
+        g.label.toLowerCase().includes(q) ||
+        o.label.toLowerCase().includes(q) ||
+        (o.model || '').toLowerCase().includes(q)
+    )
+  }, [shownGroup, q])
+
+  useEffect(() => {
+    if (!open) return
+    const at = rows.findIndex((r) => r.id === current)
+    setCursor(at >= 0 ? at : 0)
+  }, [open, activeKey, q]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (id: string) => {
+    onChange(id)
+    close()
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      close()
+      return
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!rows.length) return
+      const delta = e.key === 'ArrowDown' ? 1 : -1
+      setCursor((c) => (c + delta + rows.length) % rows.length)
+      return
+    }
+    if (e.key === 'Enter' && rows[cursor]) {
+      e.preventDefault()
+      pick(rows[cursor].id)
+    }
+  }
+
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => { setOpen(!open); setQuery('') }}
-        className="px-2 py-1 rounded-md text-xs text-foreground/60 hover:text-foreground hover:bg-surface-hover transition-colors flex items-center gap-1 max-w-[180px]"
+        onClick={() => { if (open) close(); else { setOpen(true); setQuery('') } }}
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1 max-w-[180px]"
         title="选择模型"
       >
-        <span className="truncate">{currentOption?.label ?? (current || '选择模型')}</span>
-        <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-          <path d="M1.5 3l2.5 2.5L6.5 3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
+        <span className="truncate">{currentOption?.label ?? (currentLabel || '选择模型')}</span>
+        <Icon name="chevron-down" size={12} className="shrink-0 opacity-70" />
       </button>
       {open && (
-        <div className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden animate-slide-down z-50">
+        <div
+          className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden animate-slide-down z-50"
+          onKeyDown={onKeyDown}
+        >
           <div className="px-3 py-2 border-b border-popover-border">
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); setCursor(0) }}
               placeholder="搜索模型…"
-              className="w-full bg-input border border-input-border rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-foreground/40 focus:outline-none"
+              className="w-full bg-input border border-input-border rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none"
             />
           </div>
-          {options.length === 0 && (
-            <div className="px-3 py-3 text-xs text-foreground/40">加载模型列表…</div>
-          )}
-          <div className="max-h-64 overflow-auto py-1">
-            {groups.map((g) => {
-              const q = query.toLowerCase()
-              const visibleModels = g.models.filter((m) => m.label.toLowerCase().includes(q) || g.provider.label.toLowerCase().includes(q))
-              if (q && g.provider.label.toLowerCase().includes(q) && visibleModels.length === 0 && g.provider.id !== current) return null
-              if (q && g.provider.label.toLowerCase().includes(q) && visibleModels.length === 0) {
+          {/* ── 第一级：提供商 ─────────────────────────────────── */}
+          <div className="border-b border-popover-border py-1">
+            <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">提供商</div>
+            <div className="max-h-24 overflow-auto">
+              {(q ? hitGroups : groups).map((g) => (
+                <button
+                  key={g.key}
+                  onClick={() => { setProviderKey(g.key); setQuery(''); setCursor(0) }}
+                  className={`w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors ${
+                    g.key === shownGroup?.key ? 'bg-surface-hover text-foreground' : 'text-popover-foreground'
+                  }`}
+                >
+                  <span className="w-3 shrink-0 text-brand text-xs">
+                    {g.key === shownGroup?.key ? <Icon name="check" size={12} className="text-brand" /> : null}
+                  </span>
+                  <span className="truncate flex-1">{g.label}</span>
+                  <span className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted">
+                    {credentialBadge(g.options[0]?.adapter || g.key)}
+                  </span>
+                  <span className="shrink-0 text-[10px] text-foreground">{g.options.length}</span>
+                </button>
+              ))}
+              {groups.length === 0 && (
+                <div className="px-3 py-2 text-xs text-foreground-muted">{error || '加载模型列表…'}</div>
+              )}
+            </div>
+          </div>
+
+          {/* ── 第二级：该提供商的模型 ────────────────────────── */}
+          <div className="py-1">
+            <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">
+              {shownGroup ? `${shownGroup.label} 的模型（${rows.length}）` : '模型'}
+            </div>
+            <div className="max-h-56 overflow-auto">
+              {rows.map((m, index) => {
+                const active = current === m.id
                 return (
-                  <div key={g.provider.id}>
-                    <button
-                      onClick={() => { onChange(g.provider.id); setOpen(false) }}
-                      className="w-full text-left px-3 py-2 text-sm text-popover-foreground hover:bg-surface-hover transition-colors"
-                    >
-                      {g.provider.label}
-                    </button>
-                  </div>
-                )
-              }
-              return (
-                <div key={g.provider.id}>
                   <button
-                    onClick={() => { onChange(g.provider.id); setOpen(false) }}
-                    className={`w-full text-left px-3 py-1.5 text-xs font-semibold text-foreground/50 hover:bg-surface-hover transition-colors ${
-                      current === g.provider.id ? 'text-brand' : ''
-                    }`}
+                    key={m.id}
+                    onMouseEnter={() => setCursor(index)}
+                    onClick={() => pick(m.id)}
+                    className={`w-full text-left px-3 py-1.5 text-sm text-popover-foreground transition-colors flex items-center gap-2 ${
+                      cursor === index ? 'bg-surface-hover' : ''
+                    } ${active ? 'text-brand' : ''} ${m.fromUpstream ? '' : 'opacity-60'}`}
                   >
-                    {g.provider.label}
+                    <span className="w-3 shrink-0 text-brand text-xs">
+                      {active ? <Icon name="check" size={12} className="text-brand" /> : null}
+                    </span>
+                    <span className="truncate flex-1">{m.label}</span>
+                    {(m.tags ?? []).map((t) => (
+                      <span
+                        key={t}
+                        className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted"
+                      >
+                        {t}
+                      </span>
+                    ))}
                   </button>
-                  {visibleModels.map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => { onChange(m.id); setOpen(false) }}
-                      className={`w-full text-left px-5 py-1.5 text-sm text-popover-foreground hover:bg-surface-hover transition-colors ${
-                        current === m.id ? 'bg-selected text-foreground' : ''
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+                )
+              })}
+              {options.length > 0 && rows.length === 0 && (
+                <div className="px-3 py-3 text-xs text-foreground-muted">没有匹配的模型</div>
+              )}
+              {/* 静态目录兜底的条目没经上游确认，标出来而不是混在真实模型里。 */}
+              {rows.some((m) => !m.fromUpstream) && (
+                <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">
+                  调暗项来自内置目录，未经该上游确认
                 </div>
-              )
-            })}
+              )}
+            </div>
           </div>
         </div>
       )}
     </div>
   )
+}
+
+// provider 行的凭据形态徽章，与 host 侧 credentialBadgeOf 同一套判定词表
+// （两侧都对齐 ZCode 的 provider 标签语义；桌面拿不到 host 的映射表，按
+// channel 名再判一次，认不出的归 API —— 中转站本来就是 API key）。
+function credentialBadge(channel: string): string {
+  const key = String(channel || '').toLowerCase()
+  if (['ollama', 'lmstudio', 'local'].includes(key)) return '本地'
+  if (['claude', 'codex', 'kiro', 'cursor', 'cursor2api', 'trae', 'qoder', 'gemini-cli'].includes(key)) return '订阅'
+  return 'API'
 }
 
 // 推理强度按钮（对齐 i18n chat.toolbar.thoughtLevel.*，Ctrl+T 循环切换）
@@ -356,16 +471,14 @@ function ThoughtLevelButton({ level, onChange }: { level: string; onChange: (l: 
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="px-2 py-1 rounded-md text-xs text-foreground/60 hover:text-foreground hover:bg-surface-hover transition-colors flex items-center gap-1"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1"
         title="推理强度 (Ctrl+T)"
       >
         <span>{current.label}</span>
-        <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-          <path d="M1.5 3l2.5 2.5L6.5 3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
+        <Icon name="chevron-down" size={12} className="shrink-0 opacity-70" />
       </button>
       {open && (
-        <div className="absolute bottom-full mb-2 right-0 w-36 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden animate-slide-down z-50">
+        <div className="absolute bottom-full mb-2 right-0 w-36 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden animate-slide-down z-50">
           {THOUGHT_LEVELS.map((l) => (
             <button
               key={l.id}
@@ -394,11 +507,11 @@ interface MentionItem {
 // 入口尚未实现）。条目本身不再写死 mock —— 会话来自 host session.list（真实
 // .khy/sessions）、技能/命令来自 agentItemStore（agent:list），在 Composer 内
 // 按需拉取。拉不到就显示空态提示，不拿假数据充数（P3-1/P3-4 同类问题）。
-const MENTION_META: Record<string, { label: string; icon: string }> = {
-  '@': { label: '添加上下文', icon: '·' },
-  '#': { label: '插入会话', icon: '✎' },
-  '$': { label: '选择技能', icon: '❯' },
-  '/': { label: '选择能力', icon: '✱' },
+const MENTION_META: Record<string, { label: string }> = {
+  '@': { label: '添加上下文' },
+  '#': { label: '插入会话' },
+  '$': { label: '选择技能' },
+  '/': { label: '选择能力' },
 }
 
 // 提及空态：问题 + 原因 + 补救入口（规则 2.2 错误/空态模板）。四类数据各有各的
@@ -480,9 +593,9 @@ export function Composer({
   const [ctxUsed, setCtxUsed] = useState(0)
   const [ctxTotal, setCtxTotal] = useState(0)
   const [ctxError, setCtxError] = useState('')
-  // P3-7③：模型选项表（provider 静态 presets + 选中 provider 的
-  // adapter.listModels 动态叠加，经模块级缓存共享）——handleSend 用它把
-  // 选中 provider 的 channel 钉进 options.preferredAdapter。
+  // P3-7③：模型选项表（host 采集的终端同源选项 + presets 静态目录兜底，
+  // 经模块级缓存共享）——handleSend 用它把选中 provider 的 channel 钉进
+  // options.preferredAdapter。
   const catalog = useModelCatalog()
   const catalogOptions = catalog.options
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -690,6 +803,9 @@ export function Composer({
       status: 'complete' as const,
     }
     dispatch(clearExecutions())
+    // 用户已开始新动作 → 上一次会话加载失败的原因作废（错误态优先级高于列表，
+    // 不清除的话新消息与流式回复会被永久挡在错误面板后面）。
+    dispatch(clearSessionLoadError())
     dispatch(addMessage(userMsg))
     const assistantId = `a_${Date.now()}`
     dispatch(addMessage({ id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), status: 'streaming' }))
@@ -727,18 +843,25 @@ export function Composer({
       return
     }
 // P3-7：把当前选中的 provider 透传给 aiGateway（options.preferredAdapter，
-// 与 CLI `khy gateway` 的通道选择同契约）。模型级选项 id 形如
-// `provider/model`，channel 字段是后端池 key；channelKnown=false 时
-// （聚合网关等未注册池）不钉 preferredAdapter，走网关默认通道级联。
-// 选项表查不到时按 id 前缀退化（P3-7③：动态模型并入后 id 形同
-// `<channel>/<model>`，前缀即 channel）。
-    const selId = modelName ?? ''
+    // 与 CLI `khy gateway` 的通道选择同契约）。
+    //
+    // 模型级选项 id 形如 `provider/model`，channel 字段按生产者分：采集路径是
+    // 适配器类型（entry.value.adapter，'api'），presets 兜底路径才是后端池 key；
+    // channelKnown=false 时（聚合网关等未注册池）不钉 preferredAdapter，走网关
+    // 默认通道级联。
+    //
+    // **modelId 而非 modelName**：modelName 是展示标签（含 `provider · model`
+    // 前缀），拿它查选项表必然 miss —— 那样选中的模型压根传不到网关，桌面只
+    // 换通道不换模型。modelId 是选项表主键，查得到就同时钉住 preferredModel。
+    const selId = modelId ?? ''
     const currentOption = catalogOptions.find((o) => o.id === selId)
     const pid = selId ? selId.split('/')[0] : ''
     const providerOpt = currentOption ?? catalogOptions.find((o) => o.id === pid)
     const sendOptions: Record<string, unknown> = {}
     const adapterKey = providerOpt?.channel || (pid && selId.includes('/') ? pid : selId)
     if (adapterKey && providerOpt?.channelKnown !== false) sendOptions.preferredAdapter = adapterKey
+    const selectedModelId = currentOption?.model || (selId.includes('/') ? selId.slice(selId.indexOf('/') + 1) : '')
+    if (selectedModelId) sendOptions.preferredModel = selectedModelId
     api.aiSend({ prompt: text, options: sendOptions }).then((res) => {
       if (res?.ok && res.text) {
         dispatch(updateMessage({ id: assistantId, updates: { content: res.text, status: 'complete' } }))
@@ -814,11 +937,13 @@ export function Composer({
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  // 两种形态：'bottom' 钉在会话底部的输入条（带顶部分隔线）；'card' 居中悬浮输入卡片
-  // （ZCode 空态首页，圆角卡片 + 阴影，无顶部分隔线）——对齐 ZC-ALIGN-005 E3 实测。
+  // 两种形态：'bottom' 钉在会话底部的输入条（顶部分隔线由外层容器给）；'card' 居中悬浮
+  // 输入卡片（ZCode 空态首页，圆角卡片 + 阴影，无顶部分隔线）——对齐 ZC-ALIGN-005 E3 实测。
+  // card 形态用 bg-card（比 bg-panel 亮一档）配 ring-1 + shadow-2xl，在暗底上真正浮起；
+  // bottom 形态沿用 bg-panel 承托输入区，与消息区（--color-background）拉开明度差。
   const outerClass = variant === 'card'
-    ? 'bg-panel rounded-xl border border-border shadow-lg px-4 py-2.5'
-    : 'border-t border-border bg-panel px-4 py-3'
+    ? 'bg-card rounded-xl ring-1 ring-card-border shadow-2xl px-4 py-2.5'
+    : 'bg-panel px-4 py-3'
 
   return (
     <div className={outerClass}>
@@ -830,15 +955,15 @@ export function Composer({
       {mentionType && (
         <div
           ref={mentionRef}
-          className="mb-2 bg-popover border border-popover-border rounded-xl shadow-xl overflow-hidden animate-slide-down"
+          className="mb-2 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden animate-slide-down"
         >
           <div className="px-3 py-2 border-b border-popover-border">
-            <span className="text-xs font-semibold text-popover-header">{MENTION_META[mentionType]?.label}</span>
-            <span className="text-xs text-foreground/40 ml-2">↑↓ 选择 · ↵ 确认 · Esc 关闭</span>
+            <span className="text-xs font-semibold text-foreground-muted">{MENTION_META[mentionType]?.label}</span>
+            <span className="text-xs text-foreground-muted ml-2">↑↓ 选择 · ↵ 确认 · Esc 关闭</span>
           </div>
           <div className="max-h-48 overflow-auto py-1">
             {filteredItems.length === 0 && (
-              <div className="px-3 py-2.5 text-xs text-foreground/40">
+              <div className="px-3 py-2.5 text-xs text-foreground-muted">
                 {mentionQuery ? (
                   '没有匹配的条目：换个关键词，或清空搜索看全部。'
                 ) : (
@@ -876,7 +1001,7 @@ export function Composer({
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-popover-foreground">{item.label}</div>
                   {item.description && (
-                    <div className="text-xs text-foreground/50 mt-0.5 truncate">{item.description}</div>
+                    <div className="text-xs text-foreground-muted mt-0.5 truncate">{item.description}</div>
                   )}
                 </div>
               </button>
@@ -889,29 +1014,42 @@ export function Composer({
       {attachments.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {attachments.map((file, i) => (
-            <div key={i} className="flex items-center gap-2 bg-card border border-card-border rounded-lg px-3 py-2 text-sm">
-              <span>+</span>
-              <span className="text-foreground">{file}</span>
+            <div key={i} className="flex items-center gap-2 bg-card border border-card-border rounded-lg pl-2.5 pr-1.5 py-1.5 text-sm">
+              <Icon name="file" size={14} className="text-foreground-muted shrink-0" />
+              <span className="text-foreground truncate max-w-[220px]" title={file}>{baseName(file)}</span>
               <button
                 onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
-                className="text-foreground/50 hover:text-destructive text-xs ml-1 font-bold"
+                className="w-5 h-5 rounded flex items-center justify-center text-foreground-subtle hover:text-destructive hover:bg-surface-hover transition-colors shrink-0"
+                title={`移除附件：${file}`}
+                aria-label={`移除附件 ${baseName(file)}`}
               >
-                ✕
+                <Icon name="close" size={12} />
               </button>
             </div>
           ))}
         </div>
       )}
 
-      {/* 输入框区域 — 加高加大 */}
-      <div className="rounded-xl border border-input-border bg-input focus-within:border-input-border-focused transition-colors">
-        {(inFlight) && (
-          <div className="px-4 pt-2.5 text-xs text-foreground/50 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand animate-pulse inline-block" />
-            <span>
-              等待 KhyOS 网关回复（多通道重试中）· 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
-            </span>
-          </div>
+      {/* 输入框区域 — 加高加大。relative 只给等待态细条当包含块；这里不能再加
+          overflow-hidden —— 底部工具栏六个向上展开的面板（模型 / 模式 / 推理强度 /
+          上下文用量 / 添加上下文 / 后台任务）全是它的后代，会被裁到容器上沿。
+          细条的圆角裁切改由自己那层壳承担。 */}
+      <div className="relative rounded-xl border border-input-border bg-input focus-within:border-input-border-focused transition-colors">
+        {inFlight && (
+          <>
+            {/* 裁剪壳只为复现细条的圆角弧而存在。高度必须 ≥ 半径 11px（外圆角 12px
+                减去 1px 边框）：壳若也只有 2px 高，CSS 重叠圆角缩放会把 12px 半径
+                压成 2px，等于没裁。pointer-events-none 让这 11px 不吃掉 textarea 顶行点击。 */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-[11px] overflow-hidden rounded-t-[11px]">
+              <div className="h-0.5 bg-brand/40 animate-pulse" />
+            </div>
+            <div className="px-4 pt-3 text-xs text-foreground-muted flex items-center gap-2">
+              <Spinner size="sm" className="shrink-0 text-brand" />
+              <span>
+                等待 KhyOS 网关回复（多通道重试中）· 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
+              </span>
+            </div>
+          </>
         )}
         <textarea
           ref={textareaRef}
@@ -919,14 +1057,17 @@ export function Composer({
           onChange={e => handleInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={inFlight ? '继续输入以排队后续修改' : '向 KhyOS 提问，使用 @ 添加上下文，使用 / 选择命令或能力'}
-          className="w-full bg-transparent px-4 pt-3.5 text-foreground placeholder:text-foreground/35 resize-none focus:outline-none text-sm leading-relaxed"
+          className="w-full bg-transparent px-4 pt-3.5 text-foreground placeholder:text-foreground-muted resize-none focus:outline-none text-sm leading-relaxed"
           style={{ minHeight: '80px', maxHeight: '240px' }}
           rows={3}
         />
 
         {/* 底部工具栏 — 左：添加上下文（ZCode G0 四项菜单）；右：ZCode E5b
             整簇（上下文用量 / 后台任务 / 模式 / 推理强度 / 模型 / 停止 / 发送）。
-            右侧整体 flex-wrap + 各项 whitespace-nowrap，窄窗口下换行而不是把
+            右侧拆成两个子簇：状态簇（字数 / 上下文用量 / 后台任务，纯读数）与
+            动作簇（模式 / 强度 / 模型 / 停止 / 发送，可点）。簇间 gap-2、簇内
+            gap-1，动作簇 shrink-0 —— 窄窗换行时状态簇整体让位到上一行，发送
+            按钮不会被拆散混排。各项 whitespace-nowrap，窄窗口下换行而不是把
             发送按钮挤出卡片（此前无 nowrap 导致提示文字竖排、发送被裁切）。 */}
         <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1.5 border-t border-border/50">
           <div className="flex items-center gap-0.5 shrink-0">
@@ -936,60 +1077,72 @@ export function Composer({
             />
           </div>
 
-          <div className="flex items-center gap-1 flex-wrap justify-end min-w-0">
-            {input.length > 0 && (
-              <span className="text-xs text-foreground/40 tabular-nums">{input.length} 字</span>
-            )}
-            {/* P3-6: 上下文已用/总量 按钮 — 对齐 ZCode 实测 a57
-                「上下文已用 X / 总量 Y」+ G0d 用量弹窗（点开看容量与占比） */}
-            {ctxTotal > 0 && (
-              <ContextUsageButton used={ctxUsed} total={ctxTotal} error={ctxError} />
-            )}
-            {/* P3-6①: 运行中后台任务计数按钮（i18n chat.composer.backgroundWorks；
-                count=0 时隐藏，与 ZCode 空态行为一致） */}
-            <BackgroundTasksButton />
-            {/* 模式选择器（ZCode G0b「切换模式」combobox，四项 mode.description.*） */}
-            {onModeChange && <ModeSelector mode={agentMode} onModeChange={onModeChange} />}
-            {/* P3-8: 推理强度 选择器（对齐 ZCode a259 combobox 高） */}
-            {onThoughtLevelChange && (
-              <ThoughtLevelButton level={thoughtLevel} onChange={onThoughtLevelChange} />
-            )}
-            {/* P3-7: 模型选择器 — 接后端 providerPresets 真源（useModelCatalog），
-                对齐 ZCode「选择模型」combobox；无 onChange 时退化为只读 chip */}
-            {onModelChange ? (
-              <ModelSelector current={modelName ?? ''} onChange={onModelChange} options={catalogOptions} />
-            ) : modelName ? (
+          <div className="flex items-center gap-2 flex-wrap justify-end min-w-0">
+            {/* 状态簇 — 读数型信息，视觉上退到背景（更淡的中性色）。 */}
+            <div className="flex items-center gap-1 min-w-0">
+              {/* 字数最先让位：窗口 <900px 时隐藏（最小窗宽 800，见 desktopUiContract） */}
+              {input.length > 0 && (
+                <span className="hidden min-[900px]:inline text-xs text-foreground-muted tabular-nums">{input.length} 字</span>
+              )}
+              {/* P3-6: 上下文已用/总量 按钮 — 对齐 ZCode 实测 a57
+                  「上下文已用 X / 总量 Y」+ G0d 用量弹窗（点开看容量与占比） */}
+              {ctxTotal > 0 && (
+                <ContextUsageButton used={ctxUsed} total={ctxTotal} error={ctxError} />
+              )}
+              {/* P3-6①: 运行中后台任务计数按钮（i18n chat.composer.backgroundWorks；
+                  count=0 时隐藏，与 ZCode 空态行为一致） */}
+              <BackgroundTasksButton />
+            </div>
+
+            {/* 动作簇 — 可点控件，整体不换行、不压缩。 */}
+            <div className="flex items-center gap-1 shrink-0">
+              {/* 模式选择器（ZCode G0b「切换模式」combobox，四项 mode.description.*） */}
+              {onModeChange && <ModeSelector mode={agentMode} onModeChange={onModeChange} />}
+              {/* P3-8: 推理强度 选择器（对齐 ZCode a259 combobox 高） */}
+              {onThoughtLevelChange && (
+                <ThoughtLevelButton level={thoughtLevel} onChange={onThoughtLevelChange} />
+              )}
+              {/* P3-7: 模型选择器 — 接后端 providerPresets 真源（useModelCatalog），
+                  对齐 ZCode「选择模型」combobox；无 onChange 时退化为只读 chip */}
+              {onModelChange ? (
+                <ModelSelector
+                  current={modelId ?? ''}
+                  currentLabel={modelName}
+                  error={catalog.error}
+                  onChange={onModelChange}
+                  options={catalogOptions}
+                />
+              ) : modelName ? (
+                <button
+                  className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted transition-colors gap-1 whitespace-nowrap"
+                  title={`当前模型 ${modelName}（只读）`}
+                  disabled
+                >
+                  <span>{modelName}</span>
+                </button>
+              ) : null}
+              {inFlight && (
+                <button
+                  onClick={() => {
+                    const api = (window as unknown as { __KHYOS__?: { aiAbort?: () => Promise<{ ok: boolean; aborted?: number }> } }).__KHYOS__
+                    void api?.aiAbort?.()
+                  }}
+                  className="inline-flex items-center h-7 px-2.5 rounded-md border border-border text-xs text-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 whitespace-nowrap"
+                  title="停止等待回复"
+                >
+                  <Icon name="stop" size={11} className="shrink-0" />
+                  <span>停止</span>
+                </button>
+              )}
               <button
-                className="px-2 py-1 rounded-md text-xs text-foreground/60 transition-colors flex items-center gap-1 whitespace-nowrap"
-                title={`当前模型 ${modelName}（只读）`}
-                disabled
+                onClick={() => handleSend()}
+                disabled={inFlight || (!input.trim() && attachments.length === 0)}
+                className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-primary hover:bg-primary-hover active:bg-primary-active transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
               >
-                <span>{modelName}</span>
+                <span>发送</span>
+                <Icon name="send" size={14} className="shrink-0" />
               </button>
-            ) : null}
-            {inFlight && (
-              <button
-                onClick={() => {
-                  const api = (window as unknown as { __KHYOS__?: { aiAbort?: () => Promise<{ ok: boolean; aborted?: number }> } }).__KHYOS__
-                  void api?.aiAbort?.()
-                }}
-                className="px-3 py-1.5 rounded-lg border border-border text-xs text-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                title="停止等待回复"
-              >
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-current inline-block" />
-                <span>停止</span>
-              </button>
-            )}
-            <button
-              onClick={() => handleSend()}
-              disabled={inFlight || (!input.trim() && attachments.length === 0)}
-              className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-90 transition-opacity flex items-center gap-2 shrink-0 whitespace-nowrap"
-            >
-              <span>发送</span>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M2 7h10M7 2l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
+            </div>
           </div>
         </div>
       </div>

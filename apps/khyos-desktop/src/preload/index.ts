@@ -146,11 +146,12 @@ const api = {
   getTokenUsage: () => ipcRenderer.invoke('token:usage'),
   // 用量历史：近 N 日曲线 + 按模型分桶（使用统计页，ZC-ALIGN-001 P13）
   getUsageHistory: (days?: number) => ipcRenderer.invoke('usage:history', days),
+  // 用量历史导出 CSV：只传 CSV 字符串，文件名由 main 自拼（渲染层不给路径）。
+  exportUsageCsv: (csv: string) => ipcRenderer.invoke('usage:exportCsv', csv),
   // 上下文窗口估算（estimateTokens 真源启发式 + 模型上下文窗口真源，P3-5/P3-6）
   estimateContextSize: (text?: string, model?: string) => ipcRenderer.invoke('context:size', text, model),
-  // 模型/provider 列表（providerPresets 真源，P3-7；adapterKey 传入时叠加
-  // 该 adapter 的运行时动态模型，P3-7③）
-  listModels: (adapterKey?: string) => ipcRenderer.invoke('models:list', adapterKey),
+  // 模型/provider 列表（终端同源采集叶 + presets 静态兜底，P3-7）
+  listModels: () => ipcRenderer.invoke('models:list'),
   // 运行中后台任务计数（P3-6①：host 在途 ai.generate 集合，Composer 按钮数据源）
   backgroundStatus: () => ipcRenderer.invoke('background:status'),
   // 电脑控制安全闸生效状态（host env 实读，ZC-ALIGN-002 I11）
@@ -201,6 +202,14 @@ const api = {
     ipcRenderer.on('remote:event', listener)
     return () => ipcRenderer.removeListener('remote:event', listener)
   },
+
+  // ── amoo 桥接（桌面端主入口：SidePane 的 amoo 标签）──
+  // 只有通道映射：token/端口/HTTP 全在 main（bridge 403 任何带 Origin 的请求）。
+  amoonStatus: () => ipcRenderer.invoke('amoon:status'),
+  amoonSend: (input: { text: string; openChat?: boolean }) => ipcRenderer.invoke('amoon:send', input),
+  amoonInbox: (limit?: number) => ipcRenderer.invoke('amoon:inbox', limit),
+  amoonStart: () => ipcRenderer.invoke('amoon:start'),
+  amoonStop: () => ipcRenderer.invoke('amoon:stop'),
 
   // ── 密钥与端点管理 (DESIGN-ARCH-091 §6, P1) ──
   // 入口①（§5.1）：主窗窗口菜单 / Ctrl+Shift+K 打开独立管理窗口
