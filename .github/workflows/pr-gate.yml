@@ -227,6 +227,13 @@ jobs:
       - name: Check feature ownership
         run: node scripts/ci/check-feature-ownership.js
 
+      # 原子能力聚合（DESIGN-ARCH-194）：6 个暴露面 336 个暴露名归一到 117 个
+      # 原子能力。新增工具未归组即红（atomic-orphan-exposure），从机制上阻止
+      # 「二级/三级能力另造一份轮子」。真源工件为
+      # docs/10_规范/registry/ATOMIC-CAPABILITIES.json（生成物，漂移即红）。
+      - name: Check atomic capabilities
+        run: node scripts/ci/check-atomic-capabilities.js
+
       # 弱模型改动护栏（SECURITY-003，P1）：行为断言 classifyChangeRisk /
       # assessWeakModelChange，覆盖「6 类红线分类全覆盖」「弱档+红线必拦、
       # 弱档+敏感须确认」「判定与 bypass/yolo 无关」「拒绝信号有生产消费者」。
