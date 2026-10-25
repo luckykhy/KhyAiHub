@@ -107,6 +107,32 @@ const REMOTE_DEFAULT_PORT = parseInt(process.env.KHY_REMOTE_PORT || '9413', 10);
 // 只有 KHY_REMOTE_BIND_HOST 被显式设置时才按环境值绑定。
 const REMOTE_BIND_HOST = process.env.KHY_REMOTE_BIND_HOST || '';
 
+// ── 手机桥接（khy-os → StepBridge on the phone）默认值 ───────────────────────
+// 单一真源：services/domain/network/phone/phoneBridgeConfig.js 从这里取，
+// 产品代码里不得再出现 8896 / 192.168.2.46:33743 这类字面量。
+// 端口与信箱目录按**实机测得**的 lite 版取值，README 宣称的 8898 与
+// /sdcard/bridge 属于未发布的完整版，不是本默认值的依据。
+const PHONE_BRIDGE_DEFAULT_PORT = parseInt(process.env.KHY_PHONE_BRIDGE_PORT || '8896', 10);
+// 无线调试 connect 端口（不是 pairing 端口）；配对已由用户完成，代码绝不跑 adb pair。
+const PHONE_BRIDGE_DEFAULT_SERIAL = process.env.KHY_PHONE_BRIDGE_SERIAL || '192.168.2.46:33743';
+// adb 可执行名。装好后放进 PATH 即可；不在 PATH 时用 KHY_PHONE_BRIDGE_ADB 指到绝对路径。
+const PHONE_BRIDGE_ADB_FALLBACK = process.platform === 'win32' ? 'adb.exe' : 'adb';
+// 手机侧信箱目录与 token 落点（BridgeService.BRIDGE_DIR）。
+const PHONE_BRIDGE_MAILBOX_DIR = process.env.KHY_PHONE_BRIDGE_MAILBOX_DIR || '/sdcard/bridge-amoobridge';
+const PHONE_BRIDGE_TOKEN_REMOTE_PATH = process.env.KHY_PHONE_BRIDGE_TOKEN_PATH
+  || `${PHONE_BRIDGE_MAILBOX_DIR}/token.txt`;
+// HTTP 单次请求超时（毫秒）。桥是「一连接一响应、Connection: close」，
+// 没有 keep-alive 可续，所以这是**单次**上限，不是可滑动的空闲超时。
+const PHONE_BRIDGE_HTTP_TIMEOUT_MS = parseInt(process.env.KHY_PHONE_BRIDGE_HTTP_TIMEOUT_MS || '10000', 10);
+// adb 子进程超时（毫秒）。connect 走这个值，forward 更短（本机回环，失败就该立刻报）。
+const PHONE_BRIDGE_ADB_TIMEOUT_MS = parseInt(process.env.KHY_PHONE_BRIDGE_ADB_TIMEOUT_MS || '15000', 10);
+// HTTP 主通道失败后重试次数（不含首次）。信箱兜底另算，不计入这里。
+const PHONE_BRIDGE_RETRY_COUNT = parseInt(process.env.KHY_PHONE_BRIDGE_RETRY_COUNT || '1', 10);
+// 信箱兜底：轮询间隔与总 deadline。信箱 worker 是单线程顺序处理，
+// 一个卡死的 exec 会让后面的 cmd_ 全部排队，所以 deadline 必须明显短于 HTTP 路径。
+const PHONE_BRIDGE_MAILBOX_POLL_MS = parseInt(process.env.KHY_PHONE_BRIDGE_MAILBOX_POLL_MS || '500', 10);
+const PHONE_BRIDGE_MAILBOX_TIMEOUT_MS = parseInt(process.env.KHY_PHONE_BRIDGE_MAILBOX_TIMEOUT_MS || '30000', 10);
+
 // ── Cross-platform launcher (crossLauncher.js) local dev ports ───────────────
 // Web/mobile frontend dev-server ports. Env-overridable so a port conflict is a
 // single env change, not a code edit. crossLauncher.js is the ONLY consumer that
@@ -681,6 +707,17 @@ const exported = {
   BRIDGE_DEFAULT_PORT,
   REMOTE_DEFAULT_PORT,
   REMOTE_BIND_HOST,
+  // Phone bridge (khy-os -> StepBridge on the phone) defaults
+  PHONE_BRIDGE_DEFAULT_PORT,
+  PHONE_BRIDGE_DEFAULT_SERIAL,
+  PHONE_BRIDGE_ADB_FALLBACK,
+  PHONE_BRIDGE_MAILBOX_DIR,
+  PHONE_BRIDGE_TOKEN_REMOTE_PATH,
+  PHONE_BRIDGE_HTTP_TIMEOUT_MS,
+  PHONE_BRIDGE_ADB_TIMEOUT_MS,
+  PHONE_BRIDGE_RETRY_COUNT,
+  PHONE_BRIDGE_MAILBOX_POLL_MS,
+  PHONE_BRIDGE_MAILBOX_TIMEOUT_MS,
   // Portable copy root single source of truth (khy portable sync)
   PORTABLE_ROOT_DEFAULT,
   // Geolocation single source of truth (GetLocation tool)

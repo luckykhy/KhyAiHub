@@ -461,6 +461,20 @@ async function _executeWorker(worker, opts = {}) {
       const gateway = require('../services/gateway/aiGateway');
       const result = await gateway.generate(prompt);
       guard.touch();
+      // Honest failure envelope: the gateway returns {success:false, errorType,
+      // content:failure wall} instead of throwing. Record the failure instead of
+      // JSON.stringify-ing the envelope into worker.result as a fake completion.
+      // This path deliberately carries NO approval channel (headless fail-closed
+      // rejections from the delegation gate are the expected behavior).
+      if (result && typeof result === 'object' && (result.success === false || result.errorType)) {
+        worker.status = 'error';
+        worker.errorType = result.errorType || 'unknown';
+        worker.error = String(result.error || result.content || 'AI 请求失败');
+        worker.errorDetail = worker.error;
+        worker.completedAt = Date.now();
+        guard.done();
+        return;
+      }
       worker.result =
         typeof result === 'string' ? result : result.text || result.reply || JSON.stringify(result);
       worker.status = 'completed';
@@ -473,6 +487,9 @@ async function _executeWorker(worker, opts = {}) {
     const chatOpts = {
       _isFollowUp: true,
       effort: 'medium',
+      // Host approval channel (delegation gate inside the gateway funnel asks
+      // through it); absent in headless spawns — the gate then fails closed.
+      ...(opts.onControlRequest ? { onControlRequest: opts.onControlRequest } : {}),
     };
     if (preferredAdapter) {
       chatOpts.preferredAdapter = preferredAdapter;
@@ -525,6 +542,44 @@ async function _executeWorker(worker, opts = {}) {
     const result = await aiModule.chat(prompt, chatOpts);
     guard.touch(); // activity after AI call
 
+    // Honest failure envelope: aiModule.chat reports gateway failures as
+    // {success:false, errorType, reply:failure wall} instead of throwing.
+    // Mirror the catch-path closure below — the worker is NOT completed, the
+    // hallucination gate / taskBoard.completeTask must not run on a failure
+    // wall, and the mailbox loop is skipped by the status condition.
+    if (result && (result.success === false || result.errorType)) {
+      worker.status = 'error';
+      worker.errorType = result.errorType || 'unknown';
+      worker.errorDetail = String(result.reply || result.error || 'AI 请求失败');
+      worker.error = result.error || `AI 请求失败（${worker.errorType}）`;
+      worker.completedAt = Date.now();
+
+      if (worker._taskId) {
+        try {
+          const taskBoard = require('./taskBoard');
+          taskBoard.failTask(worker._taskId, worker.errorDetail.slice(0, 2000));
+        } catch {
+          /* best-effort */
+        }
+      }
+
+      try {
+        const hookSystem = require('../cli/hooks/hookSystem');
+        await hookSystem.trigger('SubAgentEnd', {
+          agentId: worker.id,
+          task: worker.task,
+          status: 'error',
+          error: worker.errorDetail,
+          durationMs: (worker.completedAt || Date.now()) - worker.startedAt,
+        });
+      } catch {
+        /* hooks are best-effort */
+      }
+
+      guard.done();
+      return;
+    }
+
     worker.result = result.reply || result.text || '';
     worker.parsedOutput = parseAgentOutput(worker.result);
     worker.tokens = result.tokenUsage?.totalTokens || 0;
@@ -544,8 +599,45 @@ async function _executeWorker(worker, opts = {}) {
         _isFollowUp: true,
         ...(preferredAdapter ? { preferredAdapter } : {}),
         ...(preferredModel ? { preferredModel } : {}),
+        ...(opts.onControlRequest ? { onControlRequest: opts.onControlRequest } : {}),
       });
       guard.touch();
+      // Honest failure closure for follow-ups, mirroring the initial-chat
+      // branch above: a failure wall must not be appended to worker.result as
+      // if the follow-up had been answered (gateway failure / delegation
+      // denial included — aiModule.chat reports those as envelopes, not throws).
+      if (followUp && (followUp.success === false || followUp.errorType)) {
+        worker.status = 'error';
+        worker.errorType = followUp.errorType || 'unknown';
+        worker.errorDetail = String(followUp.reply || followUp.error || 'AI 请求失败');
+        worker.error = followUp.error || `AI 请求失败（${worker.errorType}）`;
+        worker.completedAt = Date.now();
+
+        if (worker._taskId) {
+          try {
+            const taskBoard = require('./taskBoard');
+            taskBoard.failTask(worker._taskId, worker.errorDetail.slice(0, 2000));
+          } catch {
+            /* best-effort */
+          }
+        }
+
+        try {
+          const hookSystem = require('../cli/hooks/hookSystem');
+          await hookSystem.trigger('SubAgentEnd', {
+            agentId: worker.id,
+            task: worker.task,
+            status: 'error',
+            error: worker.errorDetail,
+            durationMs: (worker.completedAt || Date.now()) - worker.startedAt,
+          });
+        } catch {
+          /* hooks are best-effort */
+        }
+
+        guard.done();
+        return;
+      }
       worker.result += '\n---\n' + (followUp.reply || '');
       entry.acked = true;
       worker.mailbox.ackedSeq = Math.max(worker.mailbox.ackedSeq, entry.seq);
