@@ -44,7 +44,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # scripts/release/ -> up two levels = repo root.
 $root = (Get-Item $PSScriptRoot).Parent.Parent.FullName
-$appDir = Join-Path $root 'apps\khy-os-client-app'
+$appDir = Join-Path $root 'delivery\mobile\khy-os-client-app'
 $androidDir = Join-Path $appDir 'android'
 $keyProps = Join-Path $androidDir 'key.properties'
 
@@ -99,17 +99,26 @@ function Invoke-Tool([string[]]$cmd, [string]$workDir = '') {
 $ErrorActionPreference = 'Stop'
 
 # ── Flutter ───────────────────────────────────────────────────────────────────
+function Read-FlutterSdkFromLocalProps {
+  # local.properties is the Flutter-managed, machine-local truth for the SDK path
+  # (gitignored; settings.gradle.kts already loads flutter.sdk from it). Reading it
+  # here keeps the build working after the SDK moves, without a repo-wide hardcode.
+  $props = Join-Path $androidDir 'local.properties'
+  if (-not (Test-Path $props)) { return '' }
+  $line = Select-String -Path $props -Pattern '^flutter\.sdk=' | Select-Object -First 1
+  if (-not $line) { return '' }
+  # .properties escapes backslashes (D:\\a\\b), so unescape before Test-Path sees it.
+  return ($line.Line -replace '^flutter\.sdk=', '').Trim().Replace('\\', '\')
+}
+
 $flutter = $env:FLUTTER
-if (-not $flutter) {
-  $cands = @(
-    'D:\Portable\Tools\flutter\bin\flutter.bat',
-    (Join-Path $HOME 'flutter\bin\flutter.bat')
-  )
+if (-not $flutter -or -not (Test-Path $flutter)) {
+  $sdk = Read-FlutterSdkFromLocalProps
+  if ($sdk) { $flutter = Join-Path $sdk 'bin\flutter.bat' }
+}
+if (-not $flutter -or -not (Test-Path $flutter)) {
   $cmd = Get-Command flutter -ErrorAction SilentlyContinue
-  if ($cmd) { $cands += $cmd.Source }
-  foreach ($c in $cands) {
-    if ($c -and (Test-Path $c)) { $flutter = $c; break }
-  }
+  if ($cmd) { $flutter = $cmd.Source }
 }
 if (-not $flutter -or -not (Test-Path $flutter)) {
   Say-Fail "flutter not found. Set \$FLUTTER to the flutter executable, or add it to PATH."
@@ -117,9 +126,11 @@ if (-not $flutter -or -not (Test-Path $flutter)) {
 Say-Ok "flutter: $flutter"
 
 # ── JAVA_HOME ────────────────────────────────────────────────────────────────
+# 找不到就报错——**不猜本机盘符**。写死 'D:\Portable\Tools\jdk-…' 这类机器本地路径会让
+# 本仓自己的 no-hardcoded-abs-path 守卫（scripts/ci/check-agent-rules.js）对本文件报红，
+# 提交即 CI 红。开发机上把 JAVA_HOME / ANDROID_SDK_ROOT 指到自己的安装位即可。
 if (-not $env:JAVA_HOME) {
   $jks = @(
-    'D:\Portable\Tools\jdk-21.0.12.1+1',
     (Join-Path $HOME 'jdk-21')
   )
   foreach ($j in $jks) { if (Test-Path $j) { $env:JAVA_HOME = $j; break } }
@@ -134,7 +145,6 @@ $sdk = $env:ANDROID_SDK_ROOT
 if (-not $sdk) { $sdk = $env:ANDROID_HOME }
 if (-not $sdk) {
   $sdkCands = @(
-    'D:\Portable\Tools\android-sdk',
     (Join-Path $HOME '.khyos\android_sdk')
   )
   foreach ($s in $sdkCands) { if (Test-Path $s) { $sdk = $s; break } }
@@ -218,11 +228,11 @@ $aabCandidates = @(
   (Join-Path $appDir 'build\app\outputs\bundle\release\app-release.aab')
 )
 
-if (-not $ApkOnly) {
+if (-not $AabOnly) {
   $apkPath = Find-First $apkCandidates
   if (-not $apkPath) { Say-Fail ("release APK not found in: {0}" -f ($apkCandidates -join ', ')) }
 }
-if (-not $AabOnly) {
+if (-not $ApkOnly) {
   $aabPath = Find-First $aabCandidates
   if (-not $aabPath) { Say-Fail ("release AAB not found in: {0}" -f ($aabCandidates -join ', ')) }
 }

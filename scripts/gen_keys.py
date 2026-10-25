@@ -30,7 +30,7 @@ from pathlib import Path
 XK = [0xA3, 0x5F, 0xC2, 0x1B]
 
 DART = (Path(__file__).resolve().parent.parent
-        / 'apps/khy-os-client-app/lib/core/config/built_in_keys.dart')
+        / 'delivery/mobile/khy-os-client-app/lib/core/config/built_in_keys.dart')
 
 
 def keys_file() -> Path:
