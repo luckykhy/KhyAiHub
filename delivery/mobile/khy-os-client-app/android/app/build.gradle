@@ -1,5 +1,11 @@
 plugins {
     id("com.android.application")
+    // KGP must be applied by THIS module, not borrowed from a plugin that happens
+    // to apply it (flutter_tts did). Without a direct application the Kotlin
+    // compile task is not wired as a dependency of javac's, so Java sources that
+    // reference Kotlin symbols (AmooLoop -> KhyAccessibilityService.Companion)
+    // fail with "cannot find symbol" on a clean build.
+    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -11,6 +17,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // The bridge's pure logic carries Chinese comments and Chinese
+        // user-facing strings. Without this, javac falls back to the platform
+        // default charset — GBK on this Chinese Windows host — and every
+        // non-ASCII literal in the source becomes an "unmappable character"
+        // error or, worse, silent mojibake.
+        encoding = "UTF-8"
     }
 
     // Align Kotlin's JVM target with the Java toolchain. The host JDK is 17
@@ -31,6 +43,15 @@ android {
 
     buildTypes {
         release {
+            // R8 is on by default in AGP 9.x. That is fine for everything the
+            // app itself reaches — but see proguard-rules.pro: the shell
+            // sidecar is started from OUTSIDE the app by adb, so R8 must be
+            // told it exists. Do not remove the proguardFiles line without
+            // reading that file first.
+            proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro"
+            )
             // Use the dedicated release signing config when credentials are
             // available; otherwise fall back to the debug keystore so a
             // local `flutter build apk --release` never breaks. Production
@@ -100,4 +121,20 @@ flutter {
 dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")
+    // Unit tests for the bridge's pure logic (AmooProtocol / LoopModes /
+    // LoopState / LoopVerify / AmooChatText). These run on the JVM via
+    // `gradlew test` with no device attached — which matters because the phone
+    // has no JVM and the interception loop's decision logic must be provable
+    // without hardware.
+    //
+    // org.json is NOT optional. AGP's MockableJarGenerator rewrites the
+    // platform jar for unit tests and org.json is not on its exemption list
+    // (only java.*, javax.*, junit.*, org.xml.*, org.w3c.*,
+    // org.apache.commons.logging are), so `new JSONObject(...)` would throw
+    // RuntimeException("Stub!") — which every pure-logic class swallows in its
+    // catch(Throwable), silently turning jsonValid into a constant false.
+    // Putting the real implementation first on the test classpath is what makes
+    // the JSON assertions mean anything.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
