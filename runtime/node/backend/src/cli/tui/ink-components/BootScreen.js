@@ -44,7 +44,7 @@
 const React = require('react');
 const inkRuntime = require('../inkRuntime');
 const { beats, STATUS } = require('../../startupBeats');
-const { cloverRows, WORDMARK, TAGLINE } = require('../logoArt');
+const { markRows, SHADE_COLOR, WORDMARK, TAGLINE } = require('../logoArt');
 const { plan } = require('../bootLayout');
 const ProgressBar = require('./ProgressBar');
 const { _elapsedMsToStr } = require('../../bootPhaseLine');
@@ -63,10 +63,24 @@ const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '
 const { spinnerFrameMs } = require('../perfTunables');
 const FRAME_MS = spinnerFrameMs();
 
+// 静态硬件档位行（[DESIGN-PERF-007] T1）。只在**非 full** 时渲染：全速档（今天的
+// 8 核/16GB 机器）不新增画面噪声、启动屏逐字节保持原样；降档是能看见的判断，
+// 不是静默行为。模块加载期定一次（tui.json 的 perf.tier 覆盖同口径）。
+const _tierLine = (() => {
+  try {
+    const { detectTier, describeTier } = require('../../../services/perfTier');
+    const cfg = require('../tuiConfig').loadTuiConfig();
+    const tier = detectTier({ override: cfg && cfg.perf ? cfg.perf.tier : undefined });
+    return tier.tier === 'full' ? '' : describeTier(tier);
+  } catch {
+    return '';
+  }
+})();
+
 const OFF_VALUES = ['0', 'false', 'off', 'no', 'legacy'];
 
-// logoArt 的三档明暗 → ink 颜色。`D` = 暗边（green + dim），`M` = 主体，`B` = 高光。
-const SHADE_COLOR = { D: 'green', M: 'green', B: 'greenBright' };
+// logoArt 的三档明暗 → ink 颜色。**唯一一份在 logoArt.SHADE_COLOR**
+// （启动屏与欢迎横幅共用；此前两处各写一份 'green'/'greenBright'，主标换色时会漂移）。
 
 function isBootScreenEnabled(env = process.env) {
   const v = String((env && env.KHY_BOOT_SCREEN) || '').trim().toLowerCase();
@@ -116,12 +130,12 @@ function BootScreen({ tracker, rows, cols }) {
 
   // 品牌块（整块作为一个子元素参与居中，内部左齐）。
   const brandChildren = [];
-  if (layout.clover) {
-    cloverRows().forEach((cells, i) => {
+  if (layout.mark) {
+    markRows().forEach((cells, i) => {
       brandChildren.push(
         h(
           Text,
-          { key: `clover-${i}` },
+          { key: `mark-${i}` },
           ...cells.map((c, j) =>
             c.ch === ' '
               ? h(Text, { key: `c${i}-${j}` }, ' ')
@@ -129,7 +143,7 @@ function BootScreen({ tracker, rows, cols }) {
                   Text,
                   {
                     key: `c${i}-${j}`,
-                    color: SHADE_COLOR[c.shade] || 'green',
+                    color: SHADE_COLOR[c.shade] || SHADE_COLOR.M,
                     dimColor: c.shade === 'D',
                   },
                   c.ch
@@ -140,7 +154,9 @@ function BootScreen({ tracker, rows, cols }) {
     });
   }
   if (layout.wordmark) {
-    brandChildren.push(h(Text, { key: 'wordmark', bold: true, color: 'green' }, WORDMARK));
+    brandChildren.push(
+      h(Text, { key: 'wordmark', bold: true, color: SHADE_COLOR.B }, WORDMARK)
+    );
   }
   if (layout.tagline) {
     brandChildren.push(h(Text, { key: 'tagline', dimColor: true }, TAGLINE));
@@ -224,6 +240,8 @@ function BootScreen({ tracker, rows, cols }) {
       ...stepRows,
       tailRow
     ),
+    // 档位行：尾部的一行透明账（非 full 才渲染，见模块顶部 _tierLine）。
+    _tierLine ? h(Text, { key: 'perf-tier', dimColor: true }, '  ' + _tierLine) : null,
     h(Text, { key: 'tail-gap', dimColor: true }, '')
   );
 }

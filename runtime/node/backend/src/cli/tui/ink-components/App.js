@@ -34,7 +34,7 @@ const Spinner = require('./Spinner');
 const CompactionProgress = require('./CompactionProgress');
 const ProgressBar = require('./ProgressBar');
 const CompletionMenu = require('./CompletionMenu');
-const { wrapCell } = require('../wrapCell');
+const { wrapCellIncremental } = require('../wrapCell');
 // 流式思维链预览行的跟随尾部窗口(纯叶子,与 wrapCell 同族)。
 const { tailWindow: _thinkingTailWindow } = require('../thinkingMarquee');
 // 逐条点击展开的提示文案。刻意与 SSOT 默认值(浮层侧的 Ctrl+O)不同:内联转录区
@@ -297,6 +297,31 @@ function _selectEnabled(env) {
   }
 }
 
+// 菜单悬停预览闸(KHY_MENU_HOVER,默认开):补全菜单/参数面板挂载期追加 1003,
+// 让 onMouseOver 能触发 —— 没有它鼠标与界面没有任何对照(2026-10-10 用户报)。
+let _menuHoverLeaf = null;
+function _menuHoverEnabled(env) {
+  if (_menuHoverLeaf === null) {
+    try {
+      _menuHoverLeaf = require('../menuHover');
+    } catch {
+      _menuHoverLeaf = false;
+    }
+  }
+  if (_menuHoverLeaf && typeof _menuHoverLeaf.menuHoverEnabled === 'function') {
+    return _menuHoverLeaf.menuHoverEnabled(env);
+  }
+  return true; // 叶子缺失时的保守默认:开(与门控默认一致)
+}
+
+// SGR 鼠标序列的不完整前缀判定(ConPTY 会把一次上报拆成两次读,碎片会掉进输入框)。
+let _sgrHold = null;
+try {
+  _sgrHold = require('../sgrHold');
+} catch {
+  _sgrHold = null;
+}
+
 /**
  * 松手自动写剪贴板(默认开)。关掉 → 只画反色不复制。
  * @param {NodeJS.ProcessEnv} [env]
@@ -338,6 +363,39 @@ function _selectDragEnabled(env) {
   } catch {
     return true;
   }
+}
+
+// ── 选区锚点的内容指纹（[DESIGN-ARCH-132] 第二期接线）──────────────────────
+//
+// 为什么需要：锚点存的是**行号**，而取文发生在**松手那一帧** —— 一个数字、两个时刻。
+// 手势期间只要行数组重排（流式插入 / 折行重排），同一行号就指向别的内容，
+// 表现为「复制出来的比选中的少一截 / 整段错位」。
+//
+// 修法（第一期已落地 `selection.js` 的 `relocateLine` / `relocateSelection` /
+// `extractTextRelocated`）：锚点与活动端各带一份**行原文指纹**，松手时按指纹在当帧
+// 行数组里重定位，再切片 ⇒「用户看到什么就复制到什么」。
+//
+// 本文件（调用方）负责算出指纹 —— 叶子 `selection.js` 零 IO、不自己读 lines
+// （[DESIGN-ARCH-132] §3.1 契约要点 1）。
+//
+// 不传指纹 → 行为与改造前**逐字节相同**（第一期的向后兼容承诺），
+// 故本次接线是纯增量：回滚 = 把下面三处调用改回不传 fp，无需新 env 门。
+
+/**
+ * 取某一行在**指定行数组**里的原文（指纹来源）。
+ *
+ * 越界 / 不是数组 → `undefined`（=「无指纹」→ 重定位诚实降级为纯行号）。
+ * 注意这里取的是 **T0（按下那一帧）** 的行数组 —— 指纹的意义就是「用户当时看到的那行」。
+ *
+ * @param {string[]} lines
+ * @param {number} line
+ * @returns {string|undefined}
+ */
+function _lineFpAt(lines, line) {
+  if (!Array.isArray(lines)) return undefined;
+  const i = Number(line);
+  if (!Number.isFinite(i) || i < 0 || i >= lines.length) return undefined;
+  return lines[i];
 }
 
 // ── 视口偏移的「贴底」语义 ────────────────────────────────────────────────────
@@ -448,6 +506,8 @@ const {
 const caretGeometry = require('./caretGeometry');
 const FooterBar = require('./FooterBar');
 const FormFlow = require('./FormFlow');
+// /命令的参数面板(2026-10-10):规格真源同目录 commandParamSpecs.js。
+const ParamPanel = require('./ParamPanel');
 const ModelPicker = require('./ModelPicker');
 const PermissionsPrompt = require('./PermissionsPrompt');
 const QuestionPrompt = require('./QuestionPrompt');
@@ -1094,6 +1154,9 @@ function App({ options = {} }) {
   // 设为 { forest, currentId, degraded } 时挂 TopologyPanel 覆盖层;Esc/Enter 关闭。
   // 只读、不拥有导航,故主 useInput 仅在面板挂载时拦 Esc/Enter 关闭即可(无双重处理)。
   const [topologyView, setTopologyView] = React.useState(null);
+// /命令的参数面板(2026-10-10):{ cmd, specs, resolve }。挂载期间自管 useInput,
+// App 顶层 yield(与 formFlow 同档,见 regionLayout.OWNING_OVERLAYS)。
+const [paramPanel, setParamPanel] = React.useState(null);
   // Transient affordance line ("再按一次 Ctrl-C 退出" / "Esc again to clear"),
   // mirroring Claude Code's double-press hints.
   const [hint, setHint] = React.useState('');
@@ -1169,6 +1232,20 @@ function App({ options = {} }) {
     beats.done('render');
   }, [beats]);
 
+  // ── 首帧后分帧填充任务面板/侧栏（[DESIGN-PERF-007] B4）─────────────────────────
+  // _readMergedTaskLines（taskStore.snapshot 扫盘，历史 profile 占一帧 45%）与
+  // buildSidebar* 四连调原本每帧同步跑在 render 体内 —— App 首帧（冷机 10s+，主线程
+  // 被占死、BootScreen spinner 拿不到调度）与启动屏期都在白付这笔钱，而那两段里任务
+  // 面板/侧栏根本不显示。改为：启动就绪（_bootComplete）后的下一个事件循环分帧填充
+  // 一次，此后每帧照旧（TTL memo / streaming 依赖语义不变）。首帧到填充帧之间面板
+  // 数据为空 —— chrome 行数会二次变化，帧账比对走 KHY_DIAG_H。
+  const [_panelsFilled, setPanelsFilled] = React.useState(false);
+  React.useEffect(() => {
+    if (_panelsFilled || !_bootComplete) return undefined;
+    const id = setImmediate(() => setPanelsFilled(true));
+    return () => clearImmediate(id);
+  }, [_panelsFilled, _bootComplete]);
+
   // 拍 5 `gateway`：真实完成信号 = 页脚解析出活动模型（refreshFooter 在 mount 时即执行，
   // 网关就绪才会写出 footer.model），或 query bridge 离开初始 idle。
   // ⚠️ 不能用 `query.status !== 'idle'` 单独判定：无 turn 时它会一直停在 'idle'，
@@ -1242,6 +1319,15 @@ function App({ options = {} }) {
   // 上一帧的值 —— 而 extractText 必须用**松手那一帧**的行数组,否则刚流式进来的一行
   // 会被漏掉。与 _viewportTotalLinesRef 同一范式(见下方同步点)。
   const _mainContentLinesRef = React.useRef([]);
+  // **按下那一帧**的行数组快照（[DESIGN-ARCH-132] 第二期接线）。
+  // 用途：算出锚点/活动端的**内容指纹**，松手时按指纹在当帧行数组里重定位锚点 ——
+  // 「用户看到什么就复制到什么」。没有它就退化成纯行号 → 手势期间一有行插入就整段错位。
+  // 不传指纹时行为与改造前逐字节相同，故这个 ref 只是**多存一份引用**，不改既有语义。
+  const _selectFromLinesRef = React.useRef(null);
+  // 流式正文增量折行的续扫状态(上一次折到哪、跨行 SGR 开着什么)。放 ref:它是**缓存**
+  // 而不是 UI 状态,进 state 会让每帧多一次无谓 re-render。换 turn / rewind / 缩窗时
+  // 前缀校验不过,wrapCellIncremental 自己退回全量,不需要在这里手动清理。
+  const _streamWrapRef = React.useRef(null);
   // 折叠行 → 思维链锚点的 ref 镜像(与行投影同一帧)。点击 handler 是长生命周期闭包,
   // 读 state 会拿到上一帧的投影 —— 而锚点数组必须与**被点那一帧**的行数组严格同下标,
   // 差一帧就是「点这条展开那条」。范式与 _mainContentLinesRef 完全一致。
@@ -1667,6 +1753,23 @@ function App({ options = {} }) {
   // 为什么不用 `hitTest` 做坐标反查:那是 yoga 树的**实时**几何,而这里的行数组是
   // 按列宽预折好的**视觉行**投影。两者在软换行处不一致,拿 hitTest 的结果去索引
   // lines 数组会整体错位。所以选择层走「视口偏移」这条算术路径,与滚轮同源。
+  //
+  // ── 选区锚点的内容指纹（[DESIGN-ARCH-132] 第二期接线）────────────────────────
+  // 锚点存的是**行号**,而取文发生在**松手那一帧** —— 一个数字、两个时刻。手势期间
+  // 只要行数组重排(流式插入 / 折行重排),同一行号就指向别的内容,表现为「复制出来的
+  // 比选中的少一截 / 整段错位」。
+  // 修法:锚点与活动端各带一份**行原文指纹**,松手时按指纹在当帧行数组里重定位再切片
+  // ⇒「用户看到什么就复制到什么」。第一期已在 `selection.js` 落地
+  // `relocateLine` / `relocateSelection` / `extractTextRelocated`(纯函数、零 IO)；
+  // 本文件(调用方)只负责**算出指纹**并把 T0 快照留下来 —— 叶子不自己读 lines
+  // ([DESIGN-ARCH-132] §3.1 契约要点 1)。
+  // 不传指纹 → 行为与改造前**逐字节相同**(第一期的向后兼容承诺),故本次接线是纯增量:
+  // 回滚 = 把下面三处调用改回不传 fp,无需新 env 门。
+  //
+  // ⚠ 本段说明刻意放在**守卫窗口之外**:`viewportDragEdgeScroll.test.js` 的 T6 会刮
+  //   `onSelectEvent` 起的 6000 字符窗口,并要求 `kind === 'move'` 与 `dragAutoScroll`
+  //   的间距 ≤900 字符。把大段注释写进窗口内部会挤掉那条间距断言 —— 那条守卫的
+  //   本意是抓**接线错误**,不是限制注释长度,故说明放这里(窗口之前)。
   const onSelectEvent = React.useCallback((kind, ev) => {
     const sel = _selectMod;
     if (!sel || !ev) {
@@ -1745,11 +1848,20 @@ function App({ options = {} }) {
       // 不是传一个点对象。这里曾经写成 `beginSelection(sel, pt)`(传点),于是
       // `col` 是 undefined → `_point` 归零 → 选区永远从第 0 列开始。三层单测全绿,
       // 因为各层都自洽;是端到端探针把这条缝抓出来的。
-      setSelectRegion(sel.beginSelection(_selectRegionRef.current, pt.line, pt.col));
+      // 第四参 fp = T0(按下那一帧)的行原文(见本函数上方的指纹说明)。
+      const t0 = _mainContentLinesRef.current;
+      _selectFromLinesRef.current = Array.isArray(t0) ? t0 : null;
+      setSelectRegion(
+        sel.beginSelection(_selectRegionRef.current, pt.line, pt.col, _lineFpAt(t0, pt.line))
+      );
       return;
     }
     if (kind === 'move') {
       if (!_selectingRef.current) {
+        // 没有拖选手势：这一「位移」只是鼠标移过。返回 undefined（未消费）让
+        // dispatcher 把它交给悬停层 —— 菜单开着时要靠它给行高亮（2026-10-10
+        // 用户报「悬停和点击对照不清晰」的根因：旧代码在这里之后仍被
+        // `selectEnabled` 无条件吞掉，onMouseOver 一次都不触发）。
         return;
       }
       // 拖动位移**必到**:1002 每一点都上报(dispatcher 侧不限流)。
@@ -1784,8 +1896,18 @@ function App({ options = {} }) {
         }
         pt = toPoint(drag.line);
       }
-      setSelectRegion(sel.extendSelection(_selectRegionRef.current, pt.line, pt.col));
-      return;
+      // 活动端也带指纹(见上方说明):两端**各自**重定位;指纹取 T0 快照的同一行号。
+      setSelectRegion(
+        sel.extendSelection(
+          _selectRegionRef.current,
+          pt.line,
+          pt.col,
+          _lineFpAt(_selectFromLinesRef.current, pt.line)
+        )
+      );
+      // 拖动进行中 = 这一位移已被选择层消费。dispatcher 靠这个返回值决定是否还要
+      // 把它交给悬停层（菜单期的高亮预览）—— 返回 true 就不会。
+      return true;
     }
     if (kind === 'up') {
       if (!_selectingRef.current) {
@@ -1799,7 +1921,12 @@ function App({ options = {} }) {
       // 「尽力而为」,快速小拖动可能一个 `move` 都没到 —— 那样 head 还停在按下点,
       // 选区零宽,用户看到反色画出来了却复制不出东西(最迷惑的一种「复制失灵」)。
       // 按下点→松手点才是用户的真实意图。
-      const dragged = sel.extendSelection(_selectRegionRef.current, pt.line, pt.col);
+      const dragged = sel.extendSelection(
+        _selectRegionRef.current,
+        pt.line,
+        pt.col,
+        _lineFpAt(_selectFromLinesRef.current, pt.line)
+      );
       const finished = sel.endSelection(dragged);
       // 零宽 = 一次普通点击,不当作选区(否则每次点空白都会留下一个闪烁空选区)。
       // `normalizeSelection` 对零宽返回 null,所以这里用 normalize 的结果做判据 ——
@@ -1825,7 +1952,12 @@ function App({ options = {} }) {
       _selectRegionRef.current = finished;
       // 松手即定稿:提取文本 + 写剪贴板。**这是整条链路唯一的产出点** ——
       // 少了这一步就是「能拖不能复制」,正是用户报的症状。
-      const text = sel.extractText(_mainContentLinesRef.current, finished);
+      // `extractTextRelocated` = 先按内容指纹重定位再切片(见上方说明)。
+      const text = sel.extractTextRelocated(
+        _mainContentLinesRef.current,
+        _selectFromLinesRef.current,
+        finished
+      );
       _selectTextRef.current = text || '';
       if (_selectClipEnabled(process.env) && text) {
         try {
@@ -1892,6 +2024,10 @@ function App({ options = {} }) {
       onSelectEvent: _selectEnabled(process.env) ? onSelectEvent : undefined,
     });
   }
+
+
+
+
 
   // G-A: reflect the TRUE context-window fill in the footer. contextTokens is
   // the latest turn's reported usage (≈ current occupancy); contextLimit is the
@@ -1977,6 +2113,25 @@ function App({ options = {} }) {
     const push = (entry) => {
       if (!entry || typeof entry !== 'object') {
         return;
+      }
+      // B5：驻留/体积自检合并通知（type 'residency'，settleTimer 一次性发射）。
+      // 低档机（~/.khyquant/tui.json perf.tier 覆盖，否则静态定档 lean/minimal）
+      // 降级为页脚单槽瞬显（showHint，1.5s 自清），不占常驻通知槽；高档机进
+      // 侧栏通知槽（渲染时按 TTL 过期淡出）。两者都不落 transcript —— 消除
+      // 随 nowTick 心跳重绘的常驻百分比样行（被探针读成伪进度）。
+      if (entry.type === 'residency') {
+        try {
+          const cfg = require('../tuiConfig').loadTuiConfig();
+          const tier = require('../../../services/perfTier').detectTier({
+            override: cfg && cfg.perf ? cfg.perf.tier : undefined,
+          });
+          if (tier && tier.tier && tier.tier !== 'full') {
+            showHint(entry.detail ? `${entry.title} ${entry.detail}` : entry.title);
+            return;
+          }
+        } catch {
+          /* 定档失败 → 按高档进通知槽 */
+        }
       }
       setNotifications((prev) => {
         // Mirror the port's adjacent same-type merge: a merged emit REPLACES
@@ -4253,6 +4408,69 @@ function App({ options = {} }) {
   });
   const { value, offset } = textInput;
 
+  // ── 补全菜单条目的「接受」单一口径（回车与鼠标点击共用）────────────────────
+  // 2026-10-10 鼠标层接入时抽出：此前只有 Enter 分支内联这份逻辑，点击若另写一份
+  // 必然漂移（菜单两种 kind 的分支不一样）。斜杠命令 → 清空输入并直接执行；
+  // 文件/子命令 → 补全进缓冲区继续编辑（与 Tab 同语义）。
+  const acceptCompletionItem = React.useCallback(
+    (comp, item, menuValue) => {
+      if (!item) return;
+      if (comp && comp.kind === 'slash') {
+        textInput.setText('', 0);
+        setDismissedFor(null);
+        handleSubmit(item.value);
+        return;
+      }
+      const { applyCompletion } = require('../hooks/useCompletions');
+      const { text, offset: off } = applyCompletion(menuValue, comp, item);
+      textInput.setText(text, off);
+      setDismissedFor(null);
+    },
+    [textInput, handleSubmit]
+  );
+
+  // ── /命令的参数面板(2026-10-10)───────────────────────────────────────────
+  // 必须放在 handleSubmit/textInput **之后**：useCallback 的依赖数组在渲染时
+  //  eager 求值，写在它们之前就是一次 TDZ，整个 Ink 树每次都挂（实测
+  //  react-reconciler: Cannot access 'handleSubmit' before initialization）。
+  // openParamPanel(cmd, restoreText) → 有规格就开面板、由调用方清空输入并返回
+  // true（不清就会把 `/gateway` 留在框里，下一条命令接上去变成
+  // `/gateway/instructions` —— 2026-10-10 PTY 实测到的形态）；无规格返回 false，
+  // 调用方按今天的样子直接执行(逐字节回退)。Esc 返回时把 restoreText 放回输入框。
+  const _paramRestoreRef = React.useRef('');
+  const openParamPanel = React.useCallback(
+    (cmd, restoreText) => {
+      let specs = [];
+      try {
+        specs = require('../commandParamSpecs').specsFor(cmd, process.env);
+      } catch {
+        specs = [];
+      }
+      if (!Array.isArray(specs) || specs.length === 0) return false;
+      _paramRestoreRef.current = String(restoreText == null ? '' : restoreText);
+      setParamPanel({ cmd, specs });
+      return true;
+    },
+    []
+  );
+
+  const resolveParamPanel = React.useCallback(
+    (line) => {
+      setParamPanel(null);
+      if (line && String(line).trim()) {
+        // 组装行交回既有提交正门（handleSubmit → route()，与手敲同一条路）。
+        _paramRestoreRef.current = '';
+        handleSubmit(String(line).trim());
+        return;
+      }
+      // Esc 返回：把原命令文本放回输入框（菜单随之重新弹出），不执行。
+      const back = _paramRestoreRef.current;
+      _paramRestoreRef.current = '';
+      if (back) textInput.setText(back, back.length);
+    },
+    [handleSubmit, textInput]
+  );
+
   // ── Conversation+code rewind (double-ESC, Claude Code alignment) ───────
   // Declared here (after `textInput`) so the callbacks can reference it without
   // hitting a temporal-dead-zone error: a useCallback dependency array is read
@@ -4488,7 +4706,7 @@ function App({ options = {} }) {
   // underneath the overlay, which the terminal shows as flicker. A "thinking"
   // spinner is also misleading here — we are blocked waiting for the user, not
   // computing. The spinner returns automatically once the choice resolves.
-  const awaitingUserChoice = !!query.controlRequest || !!modelPicker || !!formFlow || khyosOpen;
+  const awaitingUserChoice = !!query.controlRequest || !!modelPicker || !!formFlow || khyosOpen || !!paramPanel;
 
   // ── Resize handling (缩放时的线条残留) ──────────────────────────────────
   // On terminal resize/zoom the emulator reflows wrapped lines, but two things
@@ -4905,11 +5123,43 @@ function App({ options = {} }) {
   // 修法：订阅身份稳定的转发器，真正的处理器每次渲染换进 ref —— 转发器读的是
   // 「最近一次渲染」的闭包，与订阅何时刷新无关。
   const _keyHandlerRef = React.useRef(null);
+  // SGR 鼠标序列重组（2026-10-10）：ConPTY 会把一次鼠标上报拆成两次读
+  // （`[<` 与 `32;10;28M`），ink 的 pending-escape 刷新把前半段当成独立按键
+  // 发出，后半段就落进输入框（用户报「鼠标一动，输入框多出一串 32;10;28M」，
+  // 悬停/拖拽的连续上报必中、短点击序列碰不到）。这里在按键处理器最前面把
+  // 不完整前缀按住，拼回完整序列再走鼠标分发；60ms 兜底放行（终端半途消失
+  // 也不永久吞字节，放行逐字节落回旧行为）。判定见 ../sgrHold.js。
+  const _sgrHoldRef = React.useRef({ buf: '', timer: null });
   const _keyDispatch = React.useCallback((input, key) => {
     const latest = _keyHandlerRef.current;
     if (latest) latest(input, key);
   }, []);
   _keyHandlerRef.current = function khyKeyHandler(input, key) {
+      // 0) SGR 重组：不完整前缀先拼装（必须在鼠标分发之前，否则碎片会掉进文本编辑）
+      {
+        const _hold = _sgrHoldRef.current;
+        let _in = input;
+        if (_hold.buf) {
+          _in = _hold.buf + _in;
+          _hold.buf = '';
+          if (_hold.timer) {
+            clearTimeout(_hold.timer);
+            _hold.timer = null;
+          }
+        }
+        if (_sgrHold.isPartialSgr(_in)) {
+          _hold.buf = _in;
+          _hold.timer = setTimeout(() => {
+            _hold.timer = null;
+            const _stuck = _hold.buf;
+            _hold.buf = '';
+            // 兜底放行：按旧行为当普通输入处理（绝不永久吞用户的键）。
+            if (_stuck) _keyDispatch(_stuck, key || {});
+          }, _sgrHold.HOLD_MS);
+          return;
+        }
+        input = _in;
+      }
       // 0) Mouse events own the top slot: dispatch clicks/hovers to <Box
       //    onClick/onMouseUp/…> buttons (e.g. the mic voice button) and consume
       //    the sequence so it can NEVER fall through to text editing as literal
@@ -5013,6 +5263,12 @@ function App({ options = {} }) {
         if (key.escape || key.return) {
           setTopologyView(null);
         }
+        return;
+      }
+
+      // 0e) 参数面板(/gateway status、/color blue… 的参数调整)挂载期间自管按键:
+      //     ↑↓ 选参数、←→ 调值、回车执行、Esc 返回。这里整段 yield,绝不双重处理。
+      if (paramPanel) {
         return;
       }
 
@@ -5533,6 +5789,55 @@ function App({ options = {} }) {
           ) * ITEMS_PER_PAGE);
           return;
         }
+        // 左右键（2026-10-10 用户要的「左右键选择」）：
+        //   · 斜杠菜单：多页时 = 上一页/下一页（与 PageUp/PageDown 同落点）；
+        //     单页时不拦 —— 左右键留给光标在命令 token 内移动，逐字节回退旧行为。
+        //   · @文件菜单：左 = 退回上级目录，右 = 进入高亮目录（文件浏览器直觉），
+        //     改的是缓冲区里的 @token，菜单据此重算。
+        if (key.leftArrow || key.rightArrow) {
+          if (menu.kind === 'file') {
+            const item = menu.items[selectedIndex] || menu.items[0];
+            const before = String(menuValue).slice(0, Math.max(0, Number(menu.start) || 0));
+            const token = String(menuValue).slice(
+              Math.max(0, Number(menu.start) || 0),
+              Math.max(0, Number(menu.end) || 0)
+            );
+            if (key.leftArrow) {
+              // `@a/b/` → `@a/`；`@a/b` → `@a/`；`@a` → `@`（回到别名根）。
+              const stripped = token.endsWith('/') ? token.slice(0, -1) : token;
+              const cut = stripped.lastIndexOf('/');
+              const parent = cut <= 0 ? '@' : `${stripped.slice(0, cut)}/`;
+              textInput.setText(before + parent, (before + parent).length);
+              setDismissedFor(null);
+              return;
+            }
+            if (item && item.isDir) {
+              const next = `${token}${item.label || item.value || ''}`;
+              textInput.setText(before + next, (before + next).length);
+              setDismissedFor(null);
+              return;
+            }
+            // 高亮的是文件：右键不拦，落下去让光标右移。
+          } else if (totalPages > 1) {
+            const dir = key.leftArrow ? -1 : 1;
+            setSelectedIndex((i) => {
+              const cur = Math.floor(i / ITEMS_PER_PAGE);
+              const nextPage = Math.max(0, Math.min(totalPages - 1, cur + dir));
+              return nextPage * ITEMS_PER_PAGE;
+            });
+            return;
+          }
+        }
+        // Home/End — 直接跳首/末条。212 条命令一页 10 条时，翻到第一/最后一条
+        // 不再靠 21 次 PageDown；菜单开着时行首/行尾的光标移动让位给这条。
+        if (key.home) {
+          setSelectedIndex(0);
+          return;
+        }
+        if (key.end) {
+          setSelectedIndex(menu.items.length - 1);
+          return;
+        }
         // Tab → complete the highlighted item into the buffer (keep editing).
         if (key.tab) {
           const item = menu.items[selectedIndex] || menu.items[0];
@@ -5551,16 +5856,17 @@ function App({ options = {} }) {
           if (!key.shift && !key.ctrl && !key.meta && imeCommitGuard.shouldSwallowBareEnter()) {
             return;
           }
+          // 与鼠标点击共用同一口径（acceptCompletionItem），两条入口不分叉。
           const item = menu.items[selectedIndex] || menu.items[0];
-          if (menu.kind === 'slash') {
+          // 带可调参数的斜杠命令(规格真源 commandParamSpecs)：先开参数面板，
+          // 让用户 ↑↓ 选参数、←→ 调值后再执行；无规格的命令行为逐字节不变。
+          // 开面板前清空输入：否则 `/gateway` 留在框里，下一条命令会接成
+          // `/gateway/instructions`（PTY 实测形态）；Esc 会把它放回来。
+          if (menu.kind === 'slash' && item && openParamPanel(item.value, menuValue)) {
             textInput.setText('', 0);
-            setDismissedFor(null);
-            handleSubmit(item.value);
             return;
           }
-          const { text, offset: off } = applyCompletion(menuValue, menu, item);
-          textInput.setText(text, off);
-          setDismissedFor(null);
+          acceptCompletionItem(menu, item, menuValue);
           return;
         }
         if (key.escape) {
@@ -6108,6 +6414,31 @@ function App({ options = {} }) {
     [_sidebarOn, _railOut, _mainColsV, _resCols]
   );
 
+  // committed 块的**唯一一次**投影:下面两个 memo(行数组 / 角色+折叠锚点)都从它取。
+  // 此前两个 memo 各自调一次投影函数,于是每帧把整场会话的折行**做两遍**(roles 的
+  // 投影与 lines 逐字节相同,不是两种口径)。折行是这里唯一的大头,重复一遍就是白白
+  // 翻倍的帧预算,所以改成「先投影一次,两边共用」——这也让下面那条「前缀逐行核对」
+  // 从「两个 memo 的 deps 恰好对齐」变成「同一个数组对象」,对齐不再是巧合。
+  const _committedRecords = React.useMemo(() => {
+    if (transcriptOpen || !_transcriptLines) return null;
+    if (typeof _transcriptLines.buildTranscriptLineRecords !== 'function') return null;
+    if (!query.messages || query.messages.length === 0) return null;
+    try {
+      const rec = _transcriptLines.buildTranscriptLineRecords(query.messages, {
+        cols: _mainContentCols,
+        showAll: expanded,
+        renderMarkdown: Transcript.renderMarkdown,
+        summarizeTool: ToolLines.summarizeArgs,
+        expandedThinking,
+        thinkingHint: _THINKING_CLICK_HINT,
+      });
+      if (!rec || !Array.isArray(rec.lines) || !Array.isArray(rec.roles)) return null;
+      return rec;
+    } catch {
+      return null; // 投影失败不该拖垮转录;退化到下面的行路径(无 roles/folds)
+    }
+  }, [transcriptOpen, query.messages, expanded, expandedThinking, _mainContentCols]);
+
   const _mainContentLines = React.useMemo(() => {
     if (transcriptOpen) return [];
     // 排版宽度必须等于**实际渲染列宽**,否则行会在视口里二次软换行:按全宽折好的行落进
@@ -6116,15 +6447,20 @@ function App({ options = {} }) {
     const cols = _mainContentCols;
     const lines = [];
 
-    // 1) committed messages 投影为行(复用 transcriptLines 的渲染逻辑)
-    if (_transcriptLines && query.messages.length > 0) {
+    // 1) committed messages 投影为行(复用 transcriptLines 的渲染逻辑)。
+    //    正常路径直接复用 _committedRecords.lines —— buildTranscriptLines 本就是
+    //    buildTranscriptLineRecords(...).lines,同一份投影、逐字节相同。
+    if (_committedRecords) {
+      for (const ln of _committedRecords.lines) {
+        lines.push(ln);
+      }
+    } else if (_transcriptLines && query.messages.length > 0) {
+      // 兜底:投影函数缺失/抛错时退回行投影,行照常出,只是没有 roles/folds。
       const committedLines = _transcriptLines.buildTranscriptLines(query.messages, {
         cols,
         showAll: expanded,
         renderMarkdown: Transcript.renderMarkdown,
         summarizeTool: ToolLines.summarizeArgs,
-        // ⚠ 这两个 opts 必须与下面 _mainContentRecords 里的**完全同一份**,否则
-        // 「前缀逐行相等」的对齐核对必然失败 → 着色与点击锚点一起静默失效。
         expandedThinking,
         thinkingHint: _THINKING_CLICK_HINT,
       });
@@ -6140,7 +6476,21 @@ function App({ options = {} }) {
         // 按**显示宽度**折行(与 committed 区 buildTranscriptLines 的 cols 口径一致)。
         // 旧实现按 `tl.length`(字符数)切块,而 Viewport 用 overflow:hidden 截断而非
         // 再折行 ⇒ 中文每字≈2 列,切出的块实际≈2×cols 宽,右半被裁掉、看着像丢字。
-        for (const seg of wrapCell(String(query.streaming.text), cols)) {
+        //
+        // **增量折行**:memo 的 deps 含 query.streaming,而 useQueryBridge 每帧给
+        // 新对象 ⇒ 每帧都对本轮**累积全文**重跑一次全量折行,一轮答复因此是 O(N²)。
+        // 这里只扫新增尾巴,已折好的行与跨行 SGR 状态原地续用;换 turn / rewind /
+        // 缩窗时 wrapCellIncremental 的 prefix 校验不过,自动退回全量。
+        // 结果与全量逐字节相同(同一个 _scan),见 wrapCell.test.js 的等价性用例。
+        // state 是一次性的:_streamWrapRef 里那份会被本次调用原地消费掉,取用后立刻
+        // 换成新 state;同一份 state 不可复用于第二个推演。
+        const _sw = wrapCellIncremental(
+          _streamWrapRef.current,
+          String(query.streaming.text),
+          cols
+        );
+        _streamWrapRef.current = _sw.state;
+        for (const seg of _sw.lines) {
           lines.push(seg);
         }
       }
@@ -6197,10 +6547,16 @@ function App({ options = {} }) {
   }, [
     transcriptOpen,
     previewLayoutActiveRef.current,
+    // committed 块取 _committedRecords.lines(省掉一次重复投影),但**兜底分支仍然
+    // 直接读** query.messages / expanded / expandedThinking —— 上面 :6346 的
+    // 「buildTranscriptLineRecords 不存在」与 :6359 的「投影抛错」都与 messages
+    // 内容无关,那时 _committedRecords 恒为 null(引用不变),光靠它当 dep 会让
+    // messages 变了也不重算、兜底分支一直吐旧投影。三项因此照旧留在 deps 里。
+    _committedRecords,
     query.messages,
-    query.streaming,
     expanded,
     expandedThinking,
+    query.streaming,
     busy,
     awaitingUserChoice,
     query.status,
@@ -6222,50 +6578,38 @@ function App({ options = {} }) {
   // 投影算出:再调一次投影就是第三份折叠判据,两次结果在边界上必然分叉。
   //
   // **对齐策略:前缀核对,不等即弃。** committed 块恒在 `_mainContentLines` 的**头部**
-  // (上面 §1),所以拿同一份投影再算一次、逐行核对前缀即可;任一行不等(未来改动重排、
-  // CAP 截断把头部丢掉、transcriptOpen 早退、投影函数缺失)就整份返回 null,Viewport
-  // 于是不着色 —— **绝不按错位下标涂错行**。着色失败只是少了个视觉提示,涂错行才是事故。
+  // (上面 §1),而 `_mainContentLines` 的头部就是 `_committedRecords.lines` 本身 ——
+  // 所以这轮核对守的是「头部有没有被 CAP 截断改写」这一种形态(CAP 会把最老的行从
+  // 前面切掉,那时 rec.lines 与总行数组不再同起点);任一行不等就整份返回 null,
+  // Viewport 于是不着色 —— **绝不按错位下标涂错行**。着色失败只是少了个视觉提示,
+  // 涂错行才是事故。
   const _mainContentRecords = React.useMemo(() => {
     if (transcriptOpen || !_transcriptLines) {
       return null;
     }
-    if (typeof _transcriptLines.buildTranscriptLineRecords !== 'function') {
+    const rec = _committedRecords;
+    if (!rec) {
       return null;
     }
-    try {
-      const rec = _transcriptLines.buildTranscriptLineRecords(query.messages, {
-        cols: _mainContentCols,
-        showAll: expanded,
-        renderMarkdown: Transcript.renderMarkdown,
-        summarizeTool: ToolLines.summarizeArgs,
-        expandedThinking,
-        thinkingHint: _THINKING_CLICK_HINT,
-      });
-      if (!rec || !Array.isArray(rec.lines) || !Array.isArray(rec.roles)) {
-        return null;
-      }
-      // `n !== rec.lines.length` 一并挡住「committed 块比总行数还长」和「两个数组不同长」
-      // 两种错位形态。
-      const n = Math.min(rec.lines.length, rec.roles.length, _mainContentLines.length);
-      if (n !== rec.lines.length) {
-        return null;
-      }
-      for (let i = 0; i < n; i++) {
-        if (rec.lines[i] !== _mainContentLines[i]) {
-          return null;
-        }
-      }
-      const out = new Array(_mainContentLines.length).fill('');
-      const folds = new Array(_mainContentLines.length).fill(null);
-      for (let i = 0; i < n; i++) {
-        out[i] = rec.roles[i];
-        folds[i] = Array.isArray(rec.folds) ? rec.folds[i] || null : null;
-      }
-      return { roles: out, folds };
-    } catch {
-      return null; // 着色与点击锚点都是装饰,绝不拖垮转录
+    // `n !== rec.lines.length` 一并挡住「committed 块比总行数还长」和「两个数组不同长」
+    // 两种错位形态。
+    const n = Math.min(rec.lines.length, rec.roles.length, _mainContentLines.length);
+    if (n !== rec.lines.length) {
+      return null;
     }
-  }, [transcriptOpen, query.messages, expanded, expandedThinking, _mainContentCols, _mainContentLines]);
+    for (let i = 0; i < n; i++) {
+      if (rec.lines[i] !== _mainContentLines[i]) {
+        return null;
+      }
+    }
+    const out = new Array(_mainContentLines.length).fill('');
+    const folds = new Array(_mainContentLines.length).fill(null);
+    for (let i = 0; i < n; i++) {
+      out[i] = rec.roles[i];
+      folds[i] = Array.isArray(rec.folds) ? rec.folds[i] || null : null;
+    }
+    return { roles: out, folds };
+  }, [transcriptOpen, _committedRecords, _mainContentLines]);
   const _mainContentRoles = _mainContentRecords ? _mainContentRecords.roles : null;
   const _mainContentFolds = _mainContentRecords ? _mainContentRecords.folds : null;
 
@@ -6316,7 +6660,7 @@ function App({ options = {} }) {
   }
   const _bannerInLive = _bannerInLiveRef.current === true && query.messages.length === 0;
   const _showStartupBanner = query.messages.length === 0;
-  // Lucky-clover art gate: the banner's right-column art renders only when the
+  // Brand-mark art gate: the banner's right-column art renders only when the
   // banner's OWN column is wide enough. Width inputs reuse THIS frame's
   // sticky-resolved values (_resCols / _mainColsV / _railContentCols) — the
   // banner never self-reads process.stdout (effectiveCols leaf contract).
@@ -6397,7 +6741,9 @@ function App({ options = {} }) {
       Number(_resRows) > 0 ? Number(_resRows) : sidebarLayout.fallbackRows(process.env);
     // Ctrl+T hides the checklist. The inline panel is available at every width;
     // sidebar visibility never suppresses the canonical task data read.
-    const _mergedTaskLines = tasksHidden ? [] : _readMergedTaskLines();
+    // !_panelsFilled → 首帧/启动屏期不读（B4 分帧填充，见上方 effect 注释）。
+    const _mergedTaskLines =
+      tasksHidden || !_panelsFilled ? [] : _readMergedTaskLines();
     const _rawTaskLines = tasksHidden ? [] : _mergedTaskLines;
     if (process.env.KHY_DEBUG_TASK_PANEL === '1') {
       try {
@@ -6650,6 +6996,30 @@ function App({ options = {} }) {
     _completionPage = completion.active
       ? Math.floor(Math.max(0, Number(selectedIndex) || 0) / _cmPerPage)
       : 0;
+  // ── 菜单/面板挂载期开悬停追踪（2026-10-10 用户报「悬停和点击对照不清晰」）────
+  // 默认档只开 1000/1002：1003(any-motion)是 60~120Hz 洪流，常开必然吞掉拖选。
+  // 但补全菜单/参数面板开着的那几秒里，「鼠标悬在哪一行」比「在菜单上拖选文字」
+  // 重要得多 —— 不开 1003 的话 onMouseOver 一次都不触发，用户完全无法预览会选中
+  // 谁，点击自然「对不上」。所以这期间**追加** 1003（与 select 档正交，
+  // tui/AGENTS.md §0.9.4），关闭时只撤 1003，不动 1000/1002。
+  // 门控 KHY_MENU_HOVER 默认开；显式 0/false/off/no → 一个字节都不写。
+  const _menuHoverOn = !!completion.active || !!paramPanel;
+  const _menuHoverWanted = _menuHoverOn && _menuHoverEnabled(process.env);
+  React.useEffect(() => {
+    const disp = mouseDispatcherRef.current;
+    if (!disp || typeof disp.setHover !== 'function') return undefined;
+    if (!process.stdout || !process.stdout.isTTY) return undefined;
+    disp.setHover(_menuHoverWanted);
+    if (!_menuHoverOn) return undefined; // 没开过就不写字节（保持初始档）
+    try {
+      // 只追加/撤销 1003：enableBytes({hover}) 会重写整组，这里要的是「正交追加」。
+      process.stdout.write(_menuHoverWanted ? '\x1b[?1003h' : '\x1b[?1003l');
+    } catch {
+      /* fail-soft — 终端已消失时不该让渲染崩 */
+    }
+    return undefined;
+  }, [_menuHoverOn, _menuHoverWanted]);
+
     _completionMenuProps = completion.active
       ? {
           completion,
@@ -6658,6 +7028,44 @@ function App({ options = {} }) {
           page: _completionPage,
           cols: _overlayCols,
           maxRows: _cmBudget,
+          // 过滤词（触发符到光标处的那一段）→ 菜单按它把标签里的命中段加粗，
+          // 「为什么列出这几条」一眼可见。取不到区间时退化为空串 = 不加粗。
+          query: (() => {
+            try {
+              const s = Math.max(0, Number(completion.start) || 0);
+              const e = Math.max(s, Number(completion.end) || 0);
+              return value.slice(s, e);
+            } catch {
+              return '';
+            }
+          })(),
+          // 右对齐徽标：这条命令带参数面板就挂「⚙ 可调」——用户在按回车前就知道
+          // 会开面板而不是直接执行。hasSpecs 内部带缓存，逐帧问不贵。
+          badgeOf: (it) => {
+            try {
+              const cmd = String((it && (it.value || it.label)) || '').replace(/^\//, '');
+              if (!cmd || completion.kind !== 'slash') return '';
+              return require('../commandParamSpecs').hasSpecs(cmd, process.env)
+                ? require('./CompletionMenu').BADGE
+                : '';
+            } catch {
+              return '';
+            }
+          },
+          // 鼠标层：单击条目 = 对该条目走回车那套接受逻辑；悬停只在高亮（1003
+          // 全开时才有事件）。两个 handler 都不挂时组件逐字节回退旧渲染。
+          onItemPress: (idx) => {
+            const item = completion.items[idx];
+            // 与回车同一道闸：带可调参数的斜杠命令先开参数面板（openParamPanel
+            // 无规格时返回 false，这里就逐字节落回 acceptCompletionItem）。
+            // 同样先清空输入，Esc 会在面板里放回原文。
+            if (completion.kind === 'slash' && item && openParamPanel(item.value, value)) {
+              textInput.setText('', 0);
+              return;
+            }
+            acceptCompletionItem(completion, item, value);
+          },
+          onItemHover: (idx) => setSelectedIndex(idx),
         }
       : null;
     if (completion.active) {
@@ -6886,6 +7294,7 @@ function App({ options = {} }) {
         rollbackPicker: !!rollbackPicker,
         formFlow: !!formFlow,
         topologyView: !!topologyView,
+        paramPanel: !!paramPanel,
       },
       process.env
     );
@@ -6967,6 +7376,14 @@ function App({ options = {} }) {
           fields: formFlow.fields,
           title: formFlow.title,
           onResolve: resolveFormFlow,
+        })
+      : null,
+    // /命令的参数面板(↑↓ 选参数 · ←→ 调值 · 回车执行 · Esc 返回)。
+    paramPanel
+      ? h(ParamPanel, {
+          cmd: paramPanel.cmd,
+          specs: paramPanel.specs,
+          onResolve: resolveParamPanel,
         })
       : null,
     khyosOpen ? h(KhyOsView, { onExit: () => setKhyosOpen(false) }) : null,
@@ -7281,6 +7698,15 @@ function App({ options = {} }) {
             })
           : null,
 
+        // /命令的参数面板(与 legacy 区域同一对 props,宽窄终端不分叉)。
+        paramPanel
+          ? h(ParamPanel, {
+              cmd: paramPanel.cmd,
+              specs: paramPanel.specs,
+              onResolve: resolveParamPanel,
+            })
+          : null,
+
         khyosOpen ? h(KhyOsView, { onExit: () => setKhyosOpen(false) }) : null,
 
         _topologyViewEl,
@@ -7331,6 +7757,11 @@ function App({ options = {} }) {
       // 渲染它,宽终端(>=122 列)下 /菜单整棵不挂载(用户报「最大化后 / 菜单失效」)。
       completionMaxRows: _completionMaxRowsRef.current,
       completionCols: _overlayCols,
+      // 过滤词 + 鼠标回调：与 legacy 区域⑤ 的 `_completionMenuProps` 同一对值
+      // （ PreviewLayout 只转发，不自己造），宽终端与窄终端的菜单交互不分叉。
+      completionQuery: _completionMenuProps ? _completionMenuProps.query : '',
+      onCompletionItemPress: _completionMenuProps ? _completionMenuProps.onItemPress : undefined,
+      onCompletionItemHover: _completionMenuProps ? _completionMenuProps.onItemHover : undefined,
       hint,
       footer: {
         ...footer,
@@ -7348,10 +7779,12 @@ function App({ options = {} }) {
       sidebar: {
         width: 45,
         workDir: process.cwd(),
-        todos: buildSidebarTodos(),
-        mcp: buildSidebarMcp(),
-        lsp: buildSidebarLsp(),
-        tools: buildSidebarTools(query.streaming),
+        // 首帧后分帧填充（B4）：启动屏期/首帧不构建侧栏数据（buildSidebarTodos 走
+        // taskStore.snapshot 扫盘），填充帧起每帧照旧 —— 见 _panelsFilled effect 注释。
+        todos: _panelsFilled ? buildSidebarTodos() : [],
+        mcp: _panelsFilled ? buildSidebarMcp() : [],
+        lsp: _panelsFilled ? buildSidebarLsp() : [],
+        tools: _panelsFilled ? buildSidebarTools(query.streaming) : [],
         queueLen: query.queueLen || 0,
         notifications,
         inputEcho: value || '',
@@ -7429,3 +7862,5 @@ module.exports._liveActivity = _liveActivity;
 module.exports._spinnerProgress = _spinnerProgress;
 module.exports._queuePanelLines = _queuePanelLines;
 module.exports._liveClampBoundaryDecision = _liveClampBoundaryDecision;
+// Exported for unit tests: slash-command output capture (2026-10-10「一闪即过」修复）。
+module.exports._runRoutedCaptured = _runRoutedCaptured;

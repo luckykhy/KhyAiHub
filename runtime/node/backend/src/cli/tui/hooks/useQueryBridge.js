@@ -1873,9 +1873,11 @@ ${history}
         }
         return { emit: full, pending: '' };
       };
-      // Flush the held tail at a stream boundary (tool_use arrival / finalize):
-      // strip tag noise from it and render only surviving non-tag prose; a tail
-      // still looking like a truncated tag at end-of-stream is dead noise.
+      // Flush the held tail at a stream boundary (tool_use arrival / finalize).
+      // settlePendingToolTag drops ONLY a tail provably complete as a one-line
+      // marker; a truncated head comes back byte-identical and goes on screen
+      // (丢字优先于不好看 — the full stripper used to return '' here and the
+      // line was lost for good).
       const flushPendingTag = () => {
         if (!pendingTagBuf) {
           return;
@@ -1884,13 +1886,17 @@ ${history}
         pendingTagBuf = '';
         let cleaned = held;
         try {
-          if (_tcNoise) {
+          if (_tcNoise && typeof _tcNoise.settlePendingToolTag === 'function') {
+            cleaned = _tcNoise.settlePendingToolTag(held, process.env);
+          } else if (_tcNoise) {
+            // Older leaf build without the settle predicate: fall back to the
+            // full stripper, whose behavior was lossy but never worse than
+            // holding the tail forever.
             cleaned = _tcNoise.stripInlineToolCallNoise(held, process.env);
           }
         } catch {
           cleaned = held;
         }
-        cleaned = _splitPendingTag(String(cleaned == null ? '' : cleaned)).emit;
         if (!cleaned || !cleaned.trim()) {
           return;
         }

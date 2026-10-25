@@ -41,6 +41,9 @@ const PromptFrame = require('./PromptFrame');
 const FooterBar = require('./FooterBar');
 const Viewport = require('./Viewport');
 const MemoMessageBlock = Transcript.MessageBlock;
+// 行宽截断复用 legacy 看板的导出叶子 —— 截断规则（CJK 感知 + 尾部 '…'）只有一份，
+// 右栏两个分支不各造一套。
+const { truncateToWidth } = require('./SidebarPanel');
 
 function PreviewLayout(props) {
   const { Box, Text } = inkRuntime.get();
@@ -78,6 +81,11 @@ function PreviewLayout(props) {
     // 补全框可用列数 —— 与 legacy 区域⑤ 同一口径(`_overlayCols`):rail 激活时
     // 是收窄后的宽度,否则全宽。undefined → 组件走 legacy 不钳列。
     completionCols,
+    // 过滤词 + 鼠标回调（2026-10-10 与 legacy 区域⑤ 同形转发）：缺省 = 不加粗、
+    // 不挂命中区，组件逐字节回退旧渲染。
+    completionQuery = '',
+    onCompletionItemPress,
+    onCompletionItemHover,
     hint = '',
     footer = {},
     sidebar = {},
@@ -112,6 +120,9 @@ function PreviewLayout(props) {
           marginLeft: completionMarginLeft,
           cols: completionCols,
           maxRows: completionMaxRows,
+          query: completionQuery,
+          onItemPress: onCompletionItemPress,
+          onItemHover: onCompletionItemHover,
         }
       : null;
 
