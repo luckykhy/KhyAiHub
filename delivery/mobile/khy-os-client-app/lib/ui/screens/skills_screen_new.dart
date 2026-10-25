@@ -3,6 +3,8 @@ import '../../core/tools/skills.dart';
 import '../../core/tools/builtin_tools.dart';
 import '../../core/tools/tool_engine.dart';
 import '../../ui/theme/app_colors.dart';
+import '../../ui/theme/design_tokens.dart';
+import '../../ui/widgets/aurora.dart';
 
 /// Skills grid view
 class SkillsScreenNew extends StatefulWidget {
@@ -24,7 +26,7 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final palette = AppPalette.of(context);
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(
@@ -33,9 +35,11 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
             SliverToBoxAdapter(
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
+                  horizontal: AppSpacing.page,
+                  vertical: AppSpacing.cardGap,
+                ),
                 decoration: BoxDecoration(
-                  color: cs.surface,
+                  color: palette.surface,
                   boxShadow: [
                     BoxShadow(
                         color: Colors.black.withValues(alpha: 0.04),
@@ -45,33 +49,28 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                            colors: [
-                              AppColors.primary,
-                              AppColors.tertiary
-                            ]),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.bolt, size: 18, color: Colors.white),
-                    ),
-                    const SizedBox(width: 10),
+                    const GradientTile(icon: Icons.bolt, size: 36),
+                    const SizedBox(width: AppSpacing.inner),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('技能',
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold)),
-                          Text('${builtinSkills.length} 个可用技能',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: cs.onSurface
-                                      .withValues(alpha: 0.5))),
+                          Text(
+                            '技能',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.title.copyWith(
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${builtinSkills.length} 个可用技能',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.secondary.copyWith(
+                              color: palette.textSecondary,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -81,85 +80,34 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
             ),
             // Grid of skills
             SliverPadding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.cardGap,
+                AppSpacing.page,
+                AppSpacing.section,
+              ),
               sliver: SliverGrid(
                 gridDelegate:
                     const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 1.2),
+                  crossAxisCount: 2,
+                  crossAxisSpacing: AppSpacing.cardGap,
+                  mainAxisSpacing: AppSpacing.cardGap,
+                  // Fixed cell height: childAspectRatio 1.2 left a dead zone
+                  // under every card.
+                  mainAxisExtent: 148,
+                ),
                 delegate: SliverChildBuilderDelegate(
                   (_, i) {
                     final skill = builtinSkills[i];
-                    return _skillCard(skill, cs, _executeSkill);
+                    return _SkillCard(
+                      skill: skill,
+                      icon: _iconForSkill(skill),
+                      color: _colorForSkill(skill),
+                      onExecute: _executeSkill,
+                    );
                   },
                   childCount: builtinSkills.length,
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _skillCard(Skill skill, ColorScheme cs,
-      void Function(Skill) onExecute) {
-    final IconData icon = _iconForSkill(skill);
-    final Color color = _colorForSkill(skill);
-
-    return GestureDetector(
-      onTap: () => onExecute(skill),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.3)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Icon + name
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(icon, size: 20, color: color),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  skill.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurface,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-            // Description
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                skill.description,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurface.withValues(alpha: 0.45),
-                  height: 1.3,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -175,9 +123,14 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
         SnackBar(
           content: Text(
             result.success ? result.message : '失败：${result.message}',
-            style: const TextStyle(fontSize: 13),
+            style: AppText.secondary,
           ),
           backgroundColor: result.success ? AppColors.success : AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(AppSpacing.page),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.medium),
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -224,7 +177,10 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
     if (s.name.contains('calculate') || s.name.contains('math')) {
       return Icons.calculate;
     }
-    if (s.name.contains('screenshot') || s.name.contains('copy')) {
+    if (s.name.contains('screenshot')) {
+      return Icons.screenshot;
+    }
+    if (s.name.contains('copy')) {
       return Icons.content_copy;
     }
     if (s.name.contains('home') || s.name.contains('back')) {
@@ -270,5 +226,109 @@ class _SkillsScreenNewState extends State<SkillsScreenNew> {
       default:
         return AppColors.accent;
     }
+  }
+}
+
+/// One tappable skill cell: press squash, skill-coloured border while
+/// pressed. Holds its own state because the pressed border needs to react
+/// to the same gesture that PressableScale would otherwise swallow.
+class _SkillCard extends StatefulWidget {
+  const _SkillCard({
+    required this.skill,
+    required this.icon,
+    required this.color,
+    required this.onExecute,
+  });
+
+  final Skill skill;
+  final IconData icon;
+  final Color color;
+  final void Function(Skill) onExecute;
+
+  @override
+  State<_SkillCard> createState() => _SkillCardState();
+}
+
+class _SkillCardState extends State<_SkillCard> {
+  bool _down = false;
+
+  void _setDown(bool value) {
+    if (_down != value) setState(() => _down = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    // Reduced motion keeps the border tint but drops the squash and the
+    // 200ms transitions, same contract as PressableScale.
+    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    return GestureDetector(
+      onTap: () => widget.onExecute(widget.skill),
+      onTapDown: (_) => _setDown(true),
+      onTapUp: (_) => _setDown(false),
+      onTapCancel: () => _setDown(false),
+      child: AnimatedScale(
+        scale: _down && !reduced ? 0.97 : 1,
+        duration: reduced ? Duration.zero : AppDuration.press,
+        curve: AppCurves.press,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : AppDuration.micro,
+          curve: AppCurves.standard,
+          padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(AppRadius.medium),
+            border: Border.all(
+              color: _down
+                  ? widget.color.withValues(alpha: 0.45)
+                  : palette.stroke,
+              width: AppStroke.thin,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: widget.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
+                  border: Border.all(
+                    color: widget.color.withValues(alpha: 0.18),
+                    width: AppStroke.thin,
+                  ),
+                ),
+                child: Icon(widget.icon, size: 20, color: widget.color),
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              Text(
+                widget.skill.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+              ),
+              // Expanded instead of a bare Spacer: the fixed 148dp cell must
+              // hold a two-line description, and this fades the text instead
+              // of overflowing when the system font scale grows.
+              Expanded(
+                child: Text(
+                  widget.skill.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+              Text(
+                '执行 →',
+                style: AppText.label.copyWith(color: palette.primary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

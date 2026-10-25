@@ -6,6 +6,7 @@ import '../../core/config/provider_presets.dart';
 import '../../core/gateway/khyos_api.dart';
 import '../screens/connection_screen.dart';
 import '../screens/network_diagnostic_screen.dart';
+import '../widgets/khy_brand_mark.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -270,17 +271,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Center(
-                    child: Text('K', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
-                  ),
-                ),
+                // 品牌块：墨黑底 + 琥珀主标（与 Web / 桌面端 / TUI 同一枚主标）。
+                leading: const KhyBrandTile(size: 48, radius: 12),
                 title: const Text('khy-os'),
                 subtitle: const Text('v0.1.0 · AI Client'),
               ),

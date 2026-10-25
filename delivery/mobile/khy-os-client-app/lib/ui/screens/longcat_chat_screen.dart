@@ -13,6 +13,7 @@ import '../../data/models/models.dart' hide Conversation;
 import '../screens/settings_screen.dart';
 import '../screens/log_viewer_screen.dart';
 import '../screens/network_diagnostic_screen.dart';
+import '../../core/agent/tool_verdict.dart';
 import '../../core/tools/tool_engine.dart';
 import '../../core/tools/builtin_tools.dart';
 import '../../core/tools/skills.dart';
@@ -325,15 +326,16 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
           final result = await _toolEngine.execute(toolName, args);
 
           // Show result
-          final resultIcon = result.success ? '成功' : '失败';
-          _setContent(id, '$content\n\n$resultIcon $toolLabel: ${result.output}');
+          final verdict = ToolVerdictFactory.of(toolName, result);
+          _setContent(id, '$content\n\n${verdict.userLabel} $toolLabel: ${result.output}');
 
-          // Add tool result to messages
-          messages.add({
-            'tool_call_id': tc['id'] ?? '',
-            'role': 'tool',
-            'content': result.jsonOutput,
-          });
+          // Add tool result to messages — 同一条核对收口，见 tool_verdict.dart。
+          messages.add(ToolVerdictFactory.toolMessage(
+            tool: toolName,
+            result: result,
+            useTextProtocol: false,
+            callId: tc['id']?.toString() ?? '',
+          ));
         }
       }
 
@@ -473,10 +475,15 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
           _setContent(id, '$content\n\n执行中：$toolLabel');
 
           final result = await _toolEngine.execute(toolName, args);
-          final resultIcon = result.success ? '成功' : '失败';
-          _setContent(id, '$content\n\n$resultIcon $toolLabel: ${result.output}');
+          final verdict = ToolVerdictFactory.of(toolName, result);
+          _setContent(id, '$content\n\n${verdict.userLabel} $toolLabel: ${result.output}');
 
-          messages.add({'tool_call_id': tc['id'] ?? '', 'role': 'tool', 'content': result.jsonOutput});
+          messages.add(ToolVerdictFactory.toolMessage(
+            tool: toolName,
+            result: result,
+            useTextProtocol: false,
+            callId: tc['id']?.toString() ?? '',
+          ));
         }
       }
     } catch (e) {
