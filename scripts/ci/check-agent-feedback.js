@@ -37,7 +37,7 @@
  *   node scripts/ci/check-agent-feedback.js --changed
  *   node scripts/ci/check-agent-feedback.js --files="A:a.js,D:b.js" --say="帮我删掉旧模块"
  *   node scripts/ci/check-agent-feedback.js --scenario=fix-no-repro
- *   node scripts/ci/check-agent-feedback.js --changed --evidence=.khy/feedback/<task-id>
+ *   node scripts/ci/check-agent-feedback.js --changed --evidence=works/data/khy/feedback/<task-id>
  *   node scripts/ci/check-agent-feedback.js --scenario=delete-mass --explain
  *
  * Exit: 0 无 error（S1 恒 0），1 有 error，2 用法错误。
@@ -185,7 +185,13 @@ function detectMode(changes, statement) {
 
 // ── 存证契约（方案 §6） ────────────────────────────────────────────────
 // 为什么是「文件」而不是「对话」：对话会滚动、被压缩、被转述失真；
-// 文件留在 .khy/feedback/<task-id>/ 里，可被下一个 AI 或人来复核。
+// 文件留在 works/data/khy/feedback/<task-id>/ 里，可被下一个 AI 或人来复核。
+//
+// ⚠ 路径约定（2026-10-24 订正）：本仓数据家在 `works/data/khy/`（CLAUDE.md §二 B8），
+// **仓库根的 `.khy/` 是被明令禁止的影子目录**（守卫 root-shadow-dir 会亮红）。
+// 本文件旧版的用法示例写的是 `.khy/feedback/<task-id>` —— 照着做会造出影子树，
+// 且与本门默认读取的 `works/data/khy/feedback/` 不匹配（实测 2026-10-21 的 T-030
+// 就是照旧示例写的：存证落在根 `.khy/feedback/`，门却仍在读数据家那一份）。
 const EVIDENCE = {
   FIX: [
     { file: 'complaint.md', label: '主诉（条件 + 现象）' },

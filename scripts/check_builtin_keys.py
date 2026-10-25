@@ -49,8 +49,20 @@ import sys
 import zipfile
 from pathlib import Path
 
+# 本脚本的人类可读输出含中文与 ✓/✗/⚠ 等符号，在 Windows 默认 GBK 控制台上
+# 会抛 UnicodeEncodeError——把「扫描通过」变成「扫描崩溃」，守卫一崩就等于没跑。
+# 在任何 stdout 使用前统一切到 UTF-8，并对无法编码的字符降级而不中断。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+    except (AttributeError, ValueError):  # 非 TextIO（重定向到二进制流等）
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / 'apps' / 'khy-os-client-app'
+# Flutter 客户端已从 apps/ 迁到 delivery/mobile/（apps/ 现只剩 khyos-desktop 桌面端）。
+# 路径不跟随迁移就会让本脚本在 DART 不存在时以 exit 2 退出——守卫不是「发现明文」，
+# 而是「跑不起来」，后者更危险：R2 的 0 命中承诺从未被真正验证过。
+CLIENT = ROOT / 'delivery' / 'mobile' / 'khy-os-client-app'
 DART = CLIENT / 'lib' / 'core' / 'config' / 'built_in_keys.dart'
 
 # 与 built_in_keys.dart / gen_keys.py 保持一致
@@ -219,9 +231,12 @@ def main() -> int:
         return 0 if ok else 1
 
     print(f'内置密钥 {len(plains)} 把（从 {DART.name} 解码，自动派生）')
+    # 不打印密钥前缀：本行既非判据所需，又会在 Windows GBK 控制台上抛
+    # UnicodeEncodeError（密钥含非 GBK 码位时）把整个扫描打断——让「扫描通过」
+    # 变成「扫描崩溃」，比多打几个字符危险得多。只报名字与长度。
     for name in sorted(plains):
         v = plains[name]
-        print(f'  _{name:<12} {v[:6]}…(len={len(v)})')
+        print(f'  _{name:<12} (len={len(v)})')
 
     scope = '（仅本次暂存改动）' if only is not None else ''
     print(f'\n[源树] 扫描 {scanned_src} 个文件{scope}'

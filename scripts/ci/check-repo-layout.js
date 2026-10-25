@@ -403,6 +403,8 @@ const ROOT_CATALOG = {
   'khy.sh': { category: 'contract', reason: 'POSIX CLI 入口壳', reviewBy: '2026-12-31' },
   'khy-cli.bat': { category: 'contract', reason: 'Windows CLI 备用入口壳', reviewBy: '2026-12-31' },
   'khy-env.bat': { category: 'contract', reason: 'KHY_* 环境契约单一真源（四个入口共用，止住数据家分叉）', reviewBy: '2026-12-31' },
+  // 2026-10-25 补登：Web UI 双击入口（与 khy.bat 同根，参数透传给 khy web open）。
+  'start-web.cmd': { category: 'contract', reason: 'Web UI 双击入口壳（与 khy.bat 同根，共用 khy-env.bat 环境契约）', reviewBy: '2026-12-31' },
   'KhyOS-Desktop.lnk': { category: 'artifact', reason: '桌面端启动快捷方式（指向 dist-electron 构建产物；无空格，见 root-junk 规则）', reviewBy: '2026-12-31' },
   'install-khy.ps1': { category: 'contract', reason: 'PowerShell 安装脚本', reviewBy: '2026-12-31' },
   'portable-setup.bat': { category: 'contract', reason: '便携版初始化（Win）', reviewBy: '2026-12-31' },
