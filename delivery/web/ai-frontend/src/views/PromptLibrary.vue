@@ -14,6 +14,12 @@
       </template>
     </KhyPageHeader>
 
+    <LoadErrorBanner :message="loadError">
+      <template #action>
+        <el-button size="small" @click="fetchAll">重试</el-button>
+      </template>
+    </LoadErrorBanner>
+
     <!-- 提示词模板 · 内置多角度起步库 -->
     <el-card class="section-card template-card" shadow="hover">
       <template #header>
@@ -90,7 +96,7 @@
         </div>
       </template>
       <KhyEmpty
-        v-if="!filteredPrompts.length"
+        v-if="!filteredPrompts.length && !loadError"
         compact
         icon-props="{ kind: 'guide' }"
         title="还没有保存的提示词"
@@ -171,6 +177,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { usePromptLibrary } from '@/composables/usePromptLibrary';
 import KhyPageHeader from '@/components/KhyPageHeader.vue';
 import KhyEmpty from '@/components/KhyEmpty.vue';
+import LoadErrorBanner from '@/components/LoadErrorBanner.vue';
 
 import { showSuccess, showError, showWarning, showInfo } from '@/api/notify';
 const {
@@ -178,6 +185,7 @@ const {
   pending,
   builtinTemplates,
   loading,
+  loadError,
   fetchAll,
   createPrompt,
   updatePrompt,

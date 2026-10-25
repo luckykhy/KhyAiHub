@@ -93,6 +93,16 @@ export default defineConfig({
         manualChunks: {
           // Core framework layer (framework layer long-term caching).
           vendor: ['vue', 'vue-router', 'pinia', 'axios'],
+          // Icons BEFORE the UI library. src/nav/index.js imports three of them
+          // statically, so mounting the app needs them; without a key of their own
+          // they are folded into the element-plus chunk and "needs the icons" turns
+          // into "download the whole UI library first". Rollup 4.62.4 probe over the
+          // real element-plus 2.14.4 + @element-plus/icons-vue 2.3.2 (entry importing
+          // both, unminified output): with this key the icons land in their own
+          // 33.9 kB chunk importing only vendor; without it they ride inside the
+          // 2.45 MB element-plus chunk. The probe showed key order does not matter —
+          // the key's presence does; it is listed first to match the reference order.
+          icons: ['@element-plus/icons-vue'],
           // UI library split separately: large and versioned independently.
           'element-plus': ['element-plus'],
           // NOTE: object-form manualChunks resolves every listed id as an entry
