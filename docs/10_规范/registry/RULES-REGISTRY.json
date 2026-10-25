@@ -1512,6 +1512,8 @@
         "runtime/node/backend/src/services/externalAgentDirective.js",
         "runtime/node/backend/src/tools/AgentTool/claudeDelegation.js",
         "runtime/node/backend/src/services/domain/collab/proactiveCollaboration/delegationPlanner.js",
+        "runtime/node/backend/src/cli/aiMessageBuilder.js",
+        "runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js",
         "runtime/node/backend/src/services/gateway/adapters/**",
         "docs/10_规范/其它规范/[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md"
       ],
@@ -1525,7 +1527,8 @@
           "delegation-open-ended-permission",
           "delegation-nudge-gate",
           "delegation-boundary-not-called",
-          "delegation-bypass-spawn"
+          "delegation-bypass-spawn",
+          "delegation-cascade-ungated"
         ]
       }
     },

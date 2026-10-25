@@ -119,6 +119,18 @@
       "sunset": "2026-12-31"
     },
     {
+      "id": "electron-builder",
+      "path": "entries/electron/dist-electron",
+      "legacyPath": "apps/khyos-desktop/dist-electron",
+      "group": "build",
+      "producer": "apps/khyos-desktop（electron-builder 打包，build.directories.output=dist-electron）",
+      "rebuild": "npm run electron:build --prefix apps/khyos-desktop",
+      "inBuildAll": true,
+      "status": "migrating",
+      "sunset": "2026-12-31",
+      "note": "端矩阵 desktop 的 artifactOutput 指向本 id；补这条之前它悬空（登记表里只有 electron-out / electron-dist，都是编译产物、不是可分发的 exe）。"
+    },
+    {
       "id": "quant-frontend-dist",
       "path": "entries/quant-frontend",
       "legacyPath": "delivery/channel/khyquant/frontend/dist",
@@ -309,7 +321,7 @@
       "legacyPath": "dist/portable, dist/releases",
       "group": "build",
       "producer": "extensions/scripts/khy-portable/package-portable.js（--out / --artifact-out 默认值）",
-      "rebuild": "node extensions/scripts/khy-portable/package-portable.js --kind runtime",
+      "rebuild": "node delivery/extension/scripts/khy-portable/package-portable.js --kind runtime",
       "inBuildAll": true,
       "status": "registered",
       "sunset": "2026-12-31",
