@@ -6,6 +6,10 @@
 //   - :root / .dark / .theme-zai-dark → dark token set (dark is the default,
 //     so leaving both classes off yields dark)
 //
+// 主题类名就是**全部**主题层（色彩令牌 / 字体栈 / 阴影 / color-scheme）的开关：
+// 令牌值本身全部住在 globals.css，本模块只切类名，不直接写任何 CSS 变量 ——
+// 新增令牌时只改 globals.css 一处即可，不要在这里另开一条覆盖路径。
+//
 // 'system' resolves against the OS prefers-color-scheme media query and re-resolves
 // live when it flips; 'dark'/'light' pin the matching class.
 //

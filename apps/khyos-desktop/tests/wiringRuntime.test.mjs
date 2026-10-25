@@ -9,12 +9,32 @@
 // （r.ok / r.data / r.error），否则用户点了会静默无反应。
 //
 // Run: node --experimental-strip-types --test apps/khyos-desktop/tests/wiringRuntime.test.mjs
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { registerKeyManagerIpc } from '../src/main/keyManager/ipc.ts'
+import os from 'node:os'
+
+// Pin the data home BEFORE the keyManager modules load. The resolver chain is
+// env → portable root → repo root → home; this repo root carries a `.portable`
+// marker, so with nothing pinned the chain lands on `<repo>/.khy` and the
+// handlers below write key_manager_audit.jsonl into the repository root. That
+// is the B8 shadow-dir violation CLAUDE.md §二 B8 forbids, and it makes
+// check-repo-layout's root-shadow-dir check red. Same seam, same reasoning as
+// agentWriters.test.mjs — only the WRITE location moves; backend resolution
+// still sees the real repo, so the assertions below behave exactly as before.
+const tmpHome = mkdtempSync(join(os.tmpdir(), 'khy-wiring-'))
+process.env.KHY_DATA_HOME = join(tmpHome, 'khy')
+after(() => {
+  try {
+    rmSync(tmpHome, { recursive: true, force: true })
+  } catch {
+    /* temp dir left behind in the OS temp area is harmless */
+  }
+})
+
+const { registerKeyManagerIpc } = await import('../src/main/keyManager/ipc.ts')
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => (existsSync(join(projectRoot, p)) ? readFileSync(join(projectRoot, p), 'utf-8') : '')
