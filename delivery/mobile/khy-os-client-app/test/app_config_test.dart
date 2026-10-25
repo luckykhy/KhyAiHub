@@ -161,8 +161,33 @@ void main() {
       expect(BuiltInKeys.getBuiltInKey('https://unknown.com/v1'), '');
     });
 
-    test('defaultProvider has a key', () {
-      expect(BuiltInKeys.defaultProvider.hasKey, true);
+    test('defaultProvider 是 agnes，且永远不返回 null', () async {
+      // 用户明确要求"不要默认智谱，默认 agnes"。这里同时守住另一件事：
+      // 这个 getter 以前写的是"返回第一个有内置 key 的"，而 R2 禁止明文 key
+      // 进 bundle，所以那个循环永远不命中，实际悄悄返回注册表第一项。
+      final def = BuiltInKeys.defaultProvider;
+      expect(def.baseUrl, 'https://apihub.agnes-ai.com/v1');
+      expect(def.defaultModel, isNotEmpty);
+    });
+
+    test('没有任何内置供应商携带明文 key（R2 守卫）', () {
+      // 这不是"功能测试"，是红线守卫：一旦有人把真 key 硬编码进
+      // built_in_keys.dart 并让 hasKey 变 true，这条会亮红。
+      for (final entry in BuiltInKeys.providers.entries) {
+        expect(entry.value.hasKey, false,
+            reason: '${entry.key} 携带了内置 key，违反 R2（禁止明文 key 进 bundle）');
+      }
+    });
+
+    test('没有用户 key 时 effective 不伪造 key', () {
+      // 既然一个内置 key 都没有，effective 必须原样返回而不是编一个出来。
+      const cfg = AppConfigData(
+        baseUrl: 'https://unknown.example.com/v1',
+        apiKey: '',
+        model: 'm',
+      );
+      expect(cfg.effective.apiKey, '');
+      expect(cfg.effective.baseUrl, 'https://unknown.example.com/v1');
     });
   });
 }
