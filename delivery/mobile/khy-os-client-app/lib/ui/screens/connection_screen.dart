@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import '../../core/gateway/khyos_api.dart';
 import '../../core/gateway/pairing.dart';
+import '../widgets/khy_brand_mark.dart';
 import 'qr_scan_screen.dart';
 
 class ConnectionScreen extends StatefulWidget {
@@ -100,35 +101,8 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [cs.primary, cs.tertiary],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: cs.primary.withValues(alpha: 0.3),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'K',
-                      style: TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
+                // 品牌块：墨黑底 + 琥珀主标（与 Web / 桌面端 / TUI 同一枚主标）。
+                const KhyBrandTile(size: 80, radius: 20, markScale: 0.66),
                 const SizedBox(height: 24),
                 Text(
                   'khy-os',

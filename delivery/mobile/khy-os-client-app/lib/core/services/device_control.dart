@@ -104,11 +104,25 @@ class DeviceControl {
   }
 
   /// Get all installed packages with details
+  ///
+  /// 为什么用 `Map<String, dynamic>.from` 而不是 `.cast<Map<String, dynamic>>()`：
+  /// `cast` 是**惰性**的，它只包一层视图，类型检查推迟到每次取值时才做。而
+  /// MethodChannel 的编解码器交回来的是 `List<Map<Object?, Object?>>`——于是
+  /// 取值那一刻才抛 `type '_Map<Object?, Object?>' is not a subtype of ...`，
+  /// 栈顶在调用方的 `.join()` 里，看起来像 UI 的错，实际是这里的错。
+  /// 设备页因此崩过 32 次（见 E601）。
+  ///
+  /// `whereType<Map>()` 再把格式不对的条目剔掉，而不是让整个列表读取失败。
   static Future<List<Map<String, dynamic>>> getInstalledPackages() async {
     try {
       final result = await _channel.invokeMethod('getInstalledPackages');
       if (result['success'] == true) {
-        return (result['packages'] as List).cast<Map<String, dynamic>>();
+        final packages = result['packages'];
+        if (packages is! List) return [];
+        return packages
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(growable: false);
       }
       return [];
     } catch (e) {
@@ -206,11 +220,20 @@ class DeviceControl {
   }
 
   /// List all clickable elements with their bounds
+  /// 可点击元素列表。
+  ///
+  /// 同 [getInstalledPackages]：不能用 `.cast`，理由见那里的注释（32 次 E601
+  /// 崩在设备页的「可点击」按钮上，栈顶在 `items.take(20).map(...).join()`）。
   static Future<List<Map<String, dynamic>>> a11yListClickable() async {
     try {
       final result = await _channel.invokeMethod('a11yListClickable');
       if (result['success'] == true) {
-        return (result['items'] as List).cast<Map<String, dynamic>>();
+        final items = result['items'];
+        if (items is! List) return [];
+        return items
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(growable: false);
       }
       return [];
     } catch (e) {
@@ -303,6 +326,37 @@ class DeviceControl {
       );
     } catch (e) {
       return ShellResult(success: false, stdout: '', stderr: e.toString(), exitCode: -1);
+    }
+  }
+
+  // ==================== APK Install ====================
+
+  /// 安装一个本地 APK。
+  ///
+  /// 为什么单独一条而不是复用 [execShell]：
+  /// [execShell] 跑在 App 自己的 uid 上，没有 INSTALL_PACKAGES——命令会"成功"
+  /// 返回而什么都没装。这条走原生层的 installApk，它经
+  /// `Tools.exec`（sidecar → Shizuku → App uid）逐级尝试，并把实际执行身份
+  /// 回报在 [InstallResult.elevated] 里。
+  static Future<InstallResult> installApk(String path) async {
+    try {
+      final result = await _channel.invokeMethod('installApk', {'path': path});
+      if (result is! Map) {
+        return const InstallResult(
+          ok: false, code: 'unavailable', error: '原生层未返回结果');
+      }
+      return InstallResult(
+        ok: result['ok'] == true,
+        code: result['code']?.toString() ?? '',
+        error: result['error']?.toString() ?? '',
+        stdout: result['stdout']?.toString() ?? '',
+        stderr: result['stderr']?.toString() ?? '',
+        via: result['via']?.toString() ?? '',
+        elevated: result['elevated'] == true,
+      );
+    } catch (e) {
+      return InstallResult(
+        ok: false, code: 'unavailable', error: '调用失败：$e');
     }
   }
 
@@ -418,6 +472,54 @@ class DeviceControl {
   static Future<void> requestAccessibility() async {
     try {
       await _channel.invokeMethod('requestAccessibility');
+    } catch (e) {}
+  }
+
+  // ==================== Bridge（khy-os 桥） ====================
+
+  /// 桥状态快照。令牌只回掩码——完整值只在设备上的
+  /// /sdcard/bridge-amoobridge/token.txt，PC 侧 khy-os 自己读。
+  static Future<BridgeStatus> bridgeStatus() async {
+    try {
+      final result = await _channel.invokeMethod('bridgeStatus');
+      return BridgeStatus(
+        online: result['online'] == true,
+        port: result['port'] is int ? result['port'] as int : 0,
+        tokenMasked: result['tokenMasked']?.toString() ?? '',
+        // 旧版原生侧没有这个字段时判「未知」（null），不判失败。
+        tokenPersisted: result['tokenPersisted'] is bool
+            ? result['tokenPersisted'] as bool
+            : null,
+        uiReady: result['uiReady'] == true,
+        toolCount: result['toolCount'] is int ? result['toolCount'] as int : 0,
+        overlayRunning: result['overlayRunning'] == true,
+        overlayGranted: result['overlayGranted'] == true,
+        allFiles: result['allFiles'] == true,
+        pcReachable: result['pcReachable'] is bool ? result['pcReachable'] as bool : null,
+      );
+    } catch (e) {
+      return const BridgeStatus();
+    }
+  }
+
+  /// 启动桥（连带悬浮框；无悬浮窗权限时悬浮框不画，桥照常）。
+  static Future<void> bridgeStart() async {
+    try {
+      await _channel.invokeMethod('bridgeStart');
+    } catch (e) {}
+  }
+
+  /// 停止桥（连带撤掉悬浮框）。
+  static Future<void> bridgeStop() async {
+    try {
+      await _channel.invokeMethod('bridgeStop');
+    } catch (e) {}
+  }
+
+  /// 打开「所有文件访问」设置页（Android 11+；桥的文件信箱与工作区同步需要）。
+  static Future<void> requestAllFilesAccess() async {
+    try {
+      await _channel.invokeMethod('requestAllFiles');
     } catch (e) {}
   }
 
@@ -618,6 +720,40 @@ class ShizukuInstallOutcome {
 }
 
 /// Permission status for all required permissions
+/// 桥状态快照（设备侧 → Dart）。字段与 MainActivity.bridgeStatus 的 map 对齐。
+class BridgeStatus {
+  final bool online;
+  final int port;
+  final String tokenMasked;
+  /// 令牌是否已落盘（PC 侧才能读到 token.txt）。null = 旧版未上报，判「未知」。
+  final bool? tokenPersisted;
+  final bool uiReady;
+  final int toolCount;
+  final bool overlayRunning;
+  final bool overlayGranted;
+  final bool allFiles;
+  /// PC 侧最近是否在协作（桥只经 adb forward 被访问，见 HttpBridge.notePcSeen）。
+  /// null = 旧版未上报。false 不是故障：手机此时在独立工作。
+  final bool? pcReachable;
+
+  const BridgeStatus({
+    this.online = false,
+    this.port = 0,
+    this.tokenMasked = '',
+    this.tokenPersisted,
+    this.uiReady = false,
+    this.toolCount = 0,
+    this.overlayRunning = false,
+    this.overlayGranted = false,
+    this.allFiles = false,
+    this.pcReachable,
+  });
+
+  /// 桥能不能被 PC 侧用起来：在线 + 令牌已在设备上落盘。落盘状态未知
+  /// （旧版未上报）不算失败——只把明确知道「没落盘」的情形拒掉。
+  bool get usable => online && port > 0 && tokenPersisted != false;
+}
+
 class PermissionStatus {
   final bool notifications;
   final bool overlay;
@@ -645,4 +781,33 @@ class PermissionStatus {
     if (missingList.isEmpty) return '未知';
     return '缺少：${missingList.join('、')}';
   }
+}
+
+/// 安装 APK 的结果。
+///
+/// [elevated] 是这个类存在的理由：`pm install` 在 App 自身 uid 上会"成功"返回
+/// 而什么都没装。不把执行身份回报出来，调用方就无法分辨"装好了"和"根本没装"，
+/// 而这两件事在界面上长得一模一样。
+class InstallResult {
+  final bool ok;
+  final String code;
+  final String error;
+  final String stdout;
+  final String stderr;
+
+  /// 实际执行身份（sidecar / shizuku / app）。
+  final String via;
+
+  /// 是否经提权执行。false 时安装不会生效，无论 stdout 说什么。
+  final bool elevated;
+
+  const InstallResult({
+    required this.ok,
+    this.code = '',
+    this.error = '',
+    this.stdout = '',
+    this.stderr = '',
+    this.via = '',
+    this.elevated = false,
+  });
 }

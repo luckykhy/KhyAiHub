@@ -353,6 +353,62 @@ List<ToolDef> createBuiltinTools() => [
     },
   ),
 
+  // ---- APK Install ----
+  ToolDef(
+    name: 'install_apk',
+    description: '安装一个本地 APK 文件。只接受 /sdcard/Download 和 /sdcard/khy-os 下的 .apk；'
+        '安装前必须先把 apk 下载到本地（pm install 不接受 URL）。'
+        '会经 shell 提权执行，未提权时明确返回而不是假装成功。',
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'path': {
+          'type': 'string',
+          'description': 'APK 的绝对路径，必须以 .apk 结尾，且位于 '
+              '/sdcard/Download 或 /sdcard/khy-os 之下',
+        },
+      },
+      'required': ['path'],
+    },
+    execute: (args) async {
+      final path = (args['path'] ?? '').toString().trim();
+      if (path.isEmpty) return ToolResult.fail('请提供 APK 路径');
+      final r = await DeviceControl.installApk(path);
+      if (!r.ok) {
+        // code 是原生层给的分类，直接透出：调用方要能分辨"路径不对"和"没权限"，
+        // 这两种的处理方式完全不同。
+        return ToolResult.fail('安装被拒（${r.code}）：${r.error}');
+      }
+      if (!r.elevated) {
+        // 最常见也最骗人的一种失败：命令跑通了，但跑在 App 自己的 uid 上，
+        // 于是静悄悄地什么也没装上。必须说清，不能只报 stderr。
+        return ToolResult.fail(
+            '未提权，安装不会生效（当前执行身份：App 自身 uid）。'
+            '需要 shell 提权：重启手机后重跑 PC 侧提权命令，或安装 Shizuku。');
+      }
+      final out = r.stdout.trim();
+      if (out.isEmpty) {
+        // pm install 退出码 0 且无输出。这是一个**成功形态但零验证**的结果：
+        // 退出码 0 也可能来自一个静默失败的安装，而我们这里没有做事后查询
+        // （没有比对安装前的 versionCode/lastUpdateTime）。
+        //
+        // 所以不报成"已装好"，而是在 metadata 里显式声明未验证。
+        // ToolVerdictFactory 会读这个字段，把结论写成"未验证"喂回模型——
+        // 否则模型会把这句话当成安装成功的证据，而 UI 上两者一模一样。
+        return ToolResult.ok('安装命令已执行（无输出）',
+            metadata: <String, dynamic>{
+              'via': r.via,
+              'elevated': r.elevated,
+              'verified': false,
+              'verify_why': 'pm install 退出码为 0 且无输出，'
+                  '但未做事后查询（没有比对安装前的版本信息），无法确认装上',
+            });
+      }
+      return ToolResult.ok(out,
+          metadata: <String, dynamic>{'via': r.via, 'elevated': r.elevated});
+    },
+  ),
+
   // ---- Shizuku Privilege (no-root elevation) ----
   ToolDef(
     name: 'shizuku_status',
@@ -677,9 +733,19 @@ List<ToolDef> createBuiltinTools() => [
       if (result['success'] == true) {
         final rawFiles = (result['files'] as List? ?? []).cast<Map>();
         final files = rawFiles.map((f) => f.map((k, v) => MapEntry(k.toString(), v))).toList();
-        if (files.isEmpty) return ToolResult.ok('目录为空: ${path.isEmpty ? "(根)" : path}');
+        final label = path.isEmpty ? '(根)' : path;
+        if (files.isEmpty) return ToolResult.ok('目录为空: $label');
         final lines = files.map((f) => '  ${f['isDir'] == true ? "[D]" : "[F]"} ${f['name']}').join('\n');
-        return ToolResult.ok('目录 ${path.isEmpty ? "(根)" : path} (${files.length} 项):\n$lines');
+        // 截断必须说出来。原来只说"目录 X (N 项)"，而那 N 项是被砍过的也照样说——
+        // 调用方看到的是一个看起来完整的清单。说清"还有多少没看到"，
+        // 它才知道该换一种问法（指定子目录）而不是把这份当成全部。
+        final truncated = result['truncated'] == true;
+        if (truncated) {
+          final total = result['total'];
+          return ToolResult.ok('目录 $label (显示 ${files.length}/$total 项，已截断；'
+              '要看得更全请指定子目录):\n$lines');
+        }
+        return ToolResult.ok('目录 $label (${files.length} 项):\n$lines');
       }
       return ToolResult.fail(result['error'] ?? 'list failed');
     },
@@ -700,8 +766,27 @@ List<ToolDef> createBuiltinTools() => [
       final result = await FileService.readFile(path);
       if (result['success'] == true) {
         final content = result['content'] as String;
-        final truncated = content.length > 5000 ? content.substring(0, 5000) + '\n... (截断)' : content;
-        return ToolResult.ok(truncated, metadata: {'path': path, 'size': result['size']});
+        // 两层截断要分开说，原来混成一句"(截断)"：
+        //   - 原生层截断（文件 > 256KB）：我们只拿到了一个前缀
+        //   - 本层截断（> 5000 字符）：为了不撑爆上下文又砍了一次
+        // 调用方需要知道是哪一层，否则它无法判断"这文件就这么长"还是"还有更多"。
+        final nativeTruncated = result['truncated'] == true;
+        final shown = content.length > 5000
+            ? content.substring(0, 5000)
+            : content;
+        final body = shown.length < content.length
+            ? '$shown\n... (本层截断，仅显示前 $shown.length 字符)'
+            : shown;
+        return ToolResult.ok(
+          body,
+          metadata: <String, dynamic>{
+            'path': path,
+            'size': result['size'],
+            'truncated': nativeTruncated || shown.length < content.length,
+            'source_truncated': nativeTruncated,
+            'shown_chars': shown.length,
+          },
+        );
       }
       return ToolResult.fail(result['error'] ?? 'read failed');
     },

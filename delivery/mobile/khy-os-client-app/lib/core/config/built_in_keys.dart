@@ -237,10 +237,20 @@ class BuiltInKeys {
 
   static BuiltInProvider? get(String name) => providers[name];
 
+  /// 默认供应商：agnes。
+  ///
+  /// 为什么不是"第一个有内置 key 的"：R2 禁止明文 key 进 bundle，所以
+  /// `hasKey` 对任何内置供应商都是 false——原来那个循环永远不命中，实际返回
+  /// 的是注册表第一项（SupXH），一个谁都没选过的供应商。这个 getter 于是
+  /// 悄悄地说了一句谎。
+  ///
+  /// 改为显式指名 agnes（用户 2026-10 明确要求"不要默认智谱，默认 agnes"）。
+  /// 注意它目前是惰性的：唯一调用方 `AppConfigData.effective` 先用 `hasKey`
+  /// 把关，而没有任何内置供应商带 key，所以这个默认值暂时不改变行为。但一旦
+  /// 将来有供应商经 env 注入 key，这里选谁就是真的了——所以现在就选对。
   static BuiltInProvider get defaultProvider {
-    for (final p in providers.values) {
-      if (p.hasKey) return p;
-    }
+    final agnes = providers['Agnes'];
+    if (agnes != null) return agnes;
     return providers.values.first;
   }
 
