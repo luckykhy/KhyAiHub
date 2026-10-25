@@ -198,3 +198,6 @@
 - [[[DESIGN-ARCH-189] 应用中心方案-参考 RouterCode 的客户端应用清单与一键配置]]([DESIGN-ARCH-189] 应用中心方案-参考 RouterCode 的客户端应用清单与一键配置.md)
 - [[[DESIGN-ARCH-190] SaaS 化对外 API 服务目标形态与落地路径]]([DESIGN-ARCH-190] SaaS 化对外 API 服务目标形态与落地路径.md)
 - [[[DESIGN-ARCH-191] 思维链仲裁与预算闭环方案]]([DESIGN-ARCH-191] 思维链仲裁与预算闭环方案.md)
+- [[[DESIGN-ARCH-192] 四端统一 OAuth2 登录与统一路由管理平面]]([DESIGN-ARCH-192] 四端统一 OAuth2 登录与统一路由管理平面.md)
+- [[[DESIGN-ARCH-193] 手机端职责划界与 amoo 原子能力复用方案]]([DESIGN-ARCH-193] 手机端职责划界与 amoo 原子能力复用方案.md)（核心职责：手机端 khyos 与第三方 amoo 的职责边界、原子能力复用矩阵、悬浮窗过程步骤与三端共享契约；状态：草案 · 待批准）
+- [[[DESIGN-ARCH-194] 原子能力聚合与接口目录]]([DESIGN-ARCH-194] 原子能力聚合与接口目录.md)（核心职责：把 6 个暴露面 336 个暴露名归一到 117 个原子能力，登记唯一 canonical，并规定二级/三级能力复用规则；配套机读注册表 `ATOMIC-CAPABILITIES.json` 与守卫 `check:atomic-capabilities`；状态：已落地）
