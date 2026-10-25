@@ -23,6 +23,14 @@ export interface Message {
   error?: string
 }
 
+/** 一次会话加载失败：针对哪个会话、什么原因（用户可见原文）。 */
+export interface SessionLoadFailure {
+  /** 加载失败针对的会话 id。 */
+  sessionId: string
+  /** 失败原因原文。 */
+  reason: string
+}
+
 interface MessageState {
   messages: Message[]
   currentSessionId: string | null
@@ -33,6 +41,19 @@ interface MessageState {
   isAgentWorking: boolean
   currentThinking: string | null
   error: string | null
+  // 会话内容加载：唯一真源。发起加载时置位，成功与失败两条路径都复位。
+  // 之前消息区的骨架屏靠「指针交互时间戳 + 5 秒兜底」推断加载态（见
+  // components/message/sessionLoad.ts 的历史注释），失败分支不写任何状态，
+  // 结果是「失败后骨架挂满 5 秒再无声切回空态」。加载态必须由发起方
+  // 显式置位/复位，不能由消费方猜。
+  isLoadingSession: boolean
+  // 最近一次会话加载失败的信息（null = 当前没有失败）。用于消息区的
+  // 显式错误态：失败必须让用户看得见，不能只剩空态。
+  sessionLoadError: SessionLoadFailure | null
+  // 当前 messages 数组属于哪个会话（null = 没有会话内容，如新任务首页）。
+  // 用来区分「重载本会话失败」（屏幕上的内容仍然有效，应保留）与
+  // 「切换到别的会话失败」（屏幕上是上一个会话的陈旧内容，应隐藏）。
+  messagesSessionId: string | null
   // Last prompt the user actually sent (retry source) and a monotonically
   // increasing seq the Composer watches to consume retry requests exactly once.
   lastPrompt: string
@@ -47,6 +68,9 @@ const initialState: MessageState = {
   isAgentWorking: false,
   currentThinking: null,
   error: null,
+  isLoadingSession: false,
+  sessionLoadError: null,
+  messagesSessionId: null,
   lastPrompt: '',
   retry: null,
 }
@@ -99,14 +123,20 @@ const messageSlice = createSlice({
       state.isAgentWorking = false
       state.currentThinking = null
       state.error = null
+      state.isLoadingSession = false
+      state.sessionLoadError = null
+      state.messagesSessionId = null
       state.lastPrompt = ''
       state.retry = null
     },
     // Replace the whole stream at once — used when a persisted session is
     // loaded (sidebar task click / 重载会话). Keeps streaming/agent flags at
     // rest so a load never looks like an in-flight generation.
-    setMessages: (state, action: PayloadAction<Message[]>) => {
-      state.messages = action.payload
+    // 带会话 id：消息区要靠它判断「屏幕上的内容属于哪个会话」（失败态下决定
+    // 该不该保留这批内容）。
+    setMessages: (state, action: PayloadAction<{ sessionId: string; messages: Message[] }>) => {
+      state.messages = action.payload.messages
+      state.messagesSessionId = action.payload.sessionId
       state.isStreaming = false
       state.streamingSince = null
       state.isAgentWorking = false
@@ -116,6 +146,31 @@ const messageSlice = createSlice({
     setCurrentSession: (state, action: PayloadAction<string>) => {
       state.currentSessionId = action.payload
     },
+    // 会话加载生命周期：发起 → 成功 / 失败。两条落地路径都必须复位
+    // isLoadingSession，否则消息区会永久停在骨架屏（失败路径尤其致命：
+    // 骨架消失后只剩空态，用户完全看不出「加载失败过」）。
+    sessionLoadStarted: (state) => {
+      state.isLoadingSession = true
+      // 新一轮加载开始 → 上一轮的失败原因作废（否则旧错误会和新骨架并存）
+      state.sessionLoadError = null
+    },
+    sessionLoadSucceeded: (state) => {
+      state.isLoadingSession = false
+      state.sessionLoadError = null
+    },
+    sessionLoadFailed: (state, action: PayloadAction<SessionLoadFailure>) => {
+      state.isLoadingSession = false
+      state.sessionLoadError = {
+        sessionId: action.payload.sessionId,
+        reason: action.payload.reason || '会话内容加载失败',
+      }
+    },
+    // 用户已开始新动作（发送消息）→ 上一次加载失败的原因作废。
+    // 否则错误态（优先级高于列表）会把新发出的用户泡与流式回复一起挡住，
+    // 或在同会话重载失败时让陈旧横幅一直压在活跃对话上方。
+    clearSessionLoadError: (state) => {
+      state.sessionLoadError = null
+    },
   },
 })
 
@@ -124,6 +179,7 @@ export const {
   setStreaming, setAgentWorking, setCurrentThinking, setError,
   clearMessages, setCurrentSession, setMessages,
   recordLastPrompt, requestRetry,
+  sessionLoadStarted, sessionLoadSucceeded, sessionLoadFailed, clearSessionLoadError,
 } = messageSlice.actions
 
 export default messageSlice.reducer
