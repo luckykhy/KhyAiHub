@@ -63,7 +63,7 @@
       "carrier": "裸机内核",
       "path": "runtime/boot/kernel/README.md",
       "relation": "product-version",
-      "note": "独立产品版本（v0.1.0 Genesis），与平台版本互不约束；唯一位置待裁，ADR-207 待裁 1"
+      "note": "独立产品版本（当前值唯一位置待裁，见 ADR-207 待裁 1），与平台版本互不约束"
     },
     {
       "carrier": "Web 管理前端",
