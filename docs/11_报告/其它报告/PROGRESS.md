@@ -38,7 +38,7 @@
 | Phase 0 侦察并记录基线 | 完成 | 见第 3 节 | 基线守卫有存量红，按 finding 身份记录 |
 | Phase 1 元数据与许可草稿 | 部分完成 | 见第 4 节 | About 草稿已交付；LICENSE 因缺商业联系方式阻塞 |
 | Phase 2 精简 AGENTS 并迁移真源 | 完成 | 见第 5 节 | AGENTS 140 行 / 9,272 字节；真源迁入既有规范，三条守卫与基线身份一致 |
-| Phase 3 凭据调查与 README 安全说明 | 未开始 | - | 代码收紧子项预期为部分完成 |
+| Phase 3 凭据调查与 README 安全说明 | 部分完成 | 见第 6 节 | HTTP/daemon 入口生产拒启已实测（RC=1 + 中文指引）；CLI deferred 步骤按既有 best-effort 契约不拦；OS keychain 未动 |
 | Phase 4 真实路径测试与 CI | 未开始 | - | 工作树缺依赖，需先确认安装路径 |
 | Phase 5 双渠道归档校验脚本 | 未开始 | - | 只新增入口，不改发布流程 |
 | Phase 6 三份 ADR | 未开始 | - | 只读分析，只写方案 |
@@ -408,11 +408,80 @@ README 的许可段在 `README.md:223-227`：允许免费下载、运行、学�
 `ERROR_CHANGED_FILE_COUNT=20`，无 env 覆盖）阻断 pre-commit；按该守卫自身的建议
 「reduce the blast radius or split」，把语义文件与派生孪生分两笔，均在 Phase 2 内。
 
-## 6. Phase 3 记录（未开始）
+## 6. Phase 3 记录（部分完成）
 
-- 预期交付：凭据调查、README「生产环境必改的 3 个变量」、现有生产拒启的隔离验证、
-  直接入口现状的证据记录。
-- 预期标记：部分完成（不删除首次启动自生成行为，不声称全环境 fail-fast）。
+### 6.1 改动前的事实（只读调查）
+
+- `ensureJwtSecret` 的解析顺序是 env → canonical `.env` → 生成并写回；**生成从不失败**。
+- 生产模式此前**永远不因缺 `JWT_SECRET` 拒启**：`server.js:95` 先自生成密钥，
+  `server.js:123-126` 的 `validateRequiredEnv` 这时只看到一个已生成的值。
+  三个调用点（`server.js:104`、`src/services/daemonEntry.js`、
+  `scripts/ai-manage-daemon.js`）都用 `catch` 吞掉异常，异常也传不出去。
+- 默认管理员由 `src/services/credentialGenerator.js` 在首启时幂等创建：
+  用户名 env `KHY_ADMIN_USERNAME` > 首登自定义 > OS 用户名；口令 = 机器指纹 + 随机熵；
+  明文只写一次到 `<数据目录>/T1-domains/secrets/credentials/default-admin.json`
+  （`dataHome.js:91` 把 `credentials` 映射到 T1 档；实测路径见 6.3 启动探针），
+  数据库只存 bcrypt 哈希；`KHY_ADMIN_PASSWORD` 设置时纯 env 模式，不写凭据文件。
+- 同一条链上另有硬编码口令回退（`adminService.js:21`），不属本阶段改动，记 D-3-1。
+
+### 6.2 改动清单
+
+| 文件 | 改动 |
+|---|---|
+| `runtime/node/backend/src/bootstrap/ensureAuthSecret.js` | 新增 `_isProductionMode()`（`NODE_ENV=production` 或 `KHY_OS_MODE=true`）与带 `code='JWT_SECRET_MISSING'` 的 `_refusal()`；生产模式下 env/文件缺失或过短直接抛出，不再自生成；开发模式行为不变 |
+| `runtime/node/backend/server.js` | `catch` 只重抛 `JWT_SECRET_MISSING`，其余仍走 `validateRequiredEnv` 兜底 |
+| `runtime/node/backend/src/services/daemonEntry.js` | 同上，拒启错误不再被 `skipped` 日志吞掉 |
+| `runtime/node/backend/scripts/ai-manage-daemon.js` | 同上 |
+| `runtime/node/backend/tests/ensureAuthSecret.test.js` | 环境保存/恢复扩展到 `NODE_ENV`、`KHY_OS_MODE`；新增 4 条生产边界用例 |
+| `README.md` | 新增「生产环境必改的 3 个变量」（`NODE_ENV` / `JWT_SECRET` / `KHY_ADMIN_PASSWORD`）、拒启边界与默认管理员落点；「管理页登录」的凭据路径改为实测落点 |
+
+未动：OS keychain、`~/.khyquant` 目录结构、`publish-dual.sh`、任何真实 `.env`/凭据文件。
+
+### 6.3 验证
+
+复现前（`D:/Temp/probe-jwt-before.js`：生产 + 无密钥，临时 `KHY_ENV_FILE`）：
+
+```
+[log] JWT_SECRET 缺失，已自动生成强随机密钥并写入 …\khy-jwt-probe-lDonBE\.env（重启后保持，登录态不失效）
+OUTCOME: resolved, source=generated, len=64
+ENV_FILE_WRITTEN: true
+```
+
+改后同一模块的四场景（`D:/Temp/probe-jwt-after.js`）：
+
+| 场景 | 结果 |
+|---|---|
+| `NODE_ENV=production` 且无密钥 | `threw code=JWT_SECRET_MISSING envFileWritten=false` |
+| `KHY_OS_MODE=true` 且无密钥 | 同上 |
+| 生产 + 注入 64 位密钥 | `resolved source=env len=64 envFileWritten=false` |
+| 开发模式且无密钥 | `resolved source=generated len=64 envFileWritten=true`（自愈保留） |
+
+| 命令 | 结果 |
+|---|---|
+| jest `tests/ensureAuthSecret.test.js`（NODE_PATH 指向原工作区 `node_modules`） | 9/9 通过（原 5 + 新 4） |
+| `NODE_ENV=production node server.js`（无密钥，PORT=44991，临时 env/data 目录） | RC=1；stderr 为中文拒启消息 + `code: 'JWT_SECRET_MISSING'`，调用栈指向 `server.js:95` |
+| `NODE_ENV=production node -e "require('./src/services/daemonEntry.js')"`（无密钥） | RC=1；同一错误，未开始监听 |
+| `NODE_ENV=production node server.js` + 注入 64 位密钥（PORT=44993） | 2s 后 `GET /health` → `{"status":"ok",...}`；随后 SIGTERM 停止（RC=143） |
+| `node scripts/ci/check-agent-rules.js --changed` | RC=0，5 个文件无违规 |
+
+所有探针/启动都用临时 `KHY_ENV_FILE`、`KHY_DATA_HOME`、`KHY_APP_HOME`，未读写真实
+`.env` 或凭据；启动时自动创建的管理员凭据落在临时目录内，随目录清理。
+
+### 6.4 未覆盖（如实记录）
+
+- CLI 走 `bootstrap/init.js` 的 deferred best-effort 步骤：该步骤契约是「失败不得拒绝」
+  （`init.js:63-68`），所以生产缺密钥时 **CLI 不拒启**。CLI 不对外发 token，本阶段
+  按「HTTP/daemon 入口拒启」收口；是否扩展到 CLI 见 D-3-4。
+- `khy web` 拉起 `server.js` 子进程后，是否把非零退出如实回报给用户，未实测。
+- `validateRequiredEnv` 保留原样（生产同一缺失会再报一条通用消息）；没有删除，
+  避免影响其它环境检查项。
+
+### 6.5 主提交
+
+`bdb7e38c` `fix(phase-3): 生产缺 JWT_SECRET 时拒绝启动`（正文保留原任务名
+`phase-3: fail-fast on missing JWT_SECRET, credential security docs`），6 个文件，
+`SECURITY-001` 未触发（<8）。
+
 
 ## 7. Phase 4 记录（未开始）
 

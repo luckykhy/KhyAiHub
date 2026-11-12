@@ -276,3 +276,86 @@
 - **预估改动量**：小（AGENTS 已删该节，只需确认 OPS-MAN-013 为唯一入口并修 D-2-1）。
 - **风险**：低。
 - **优先级**：P2。
+
+## Phase 3：凭据调查与 README 安全说明
+
+本阶段三问的回答：
+
+1. **清单外问题**：见 D-3-1 至 D-3-5。最要紧的是 `adminService.js` 里的硬编码口令回退
+   （D-3-1）——它和「默认管理员口令由随机熵生成」的叙述正面冲突；其余是 README/注释
+   的路径漂移与 daemon 入口缺失的环境校验。
+2. **暴露架构问题**：同一条「生产必须显式密钥」的承诺由三层各自实现——
+   `docker-entrypoint.js` 自己 `exit(1)`、`@khy/shared` 的 `validateRequiredEnv` 在
+   `NODE_ENV=production` 时抛、`ensureAuthSecret` 则自愈生成。入口选谁，结论就不同。
+   另一个结构性难点是 `bootstrap/init.js` 的 deferred best-effort 契约（「失败不得拒绝」）
+   与 fail-fast 天然冲突：拒启只能是**入口级**决定，不能下沉到共享初始化步骤，
+   否则会连带打断不需要 JWT 的 CLI 命令。
+3. **README/AGENTS 与现实不符**：README 原第 78 行写「生产部署务必覆盖 `JWT_SECRET`」，
+   但改动前的代码在直接入口会自生成并以「重启后保持，登录态不失效」告警，缺失被抹平；
+   README 原「管理页登录」给的 `.khy/credentials/default-admin.json` 与 dataHome 的
+   T1 映射不符；README 第 97/103/112/126 行仍用 `services/backend` 描述已迁移的路径。
+
+### D-3-1：`adminService.js` 用硬编码口令回退，任何未设 `KHY_ADMIN_PASSWORD` 的部署都可用
+
+- **证据**：`runtime/node/backend/src/services/adminService.js:21`
+  `const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || 'khyguanli0203';`，
+  文件头注释第 10 行把这个值直接写成「ALL admin functions require password: …」；
+  `verifyAdminPassword()` 只做 `trim()` 后字符串相等。
+- **类型**：安全缺陷（凭据硬编码 / 默认口令）。
+- **为什么值得做**：默认管理员口令明明是随机生成的，管理函数却另有一条公开常量口令；
+  它的存在使「生产务必改密码」在管理 API 上形同虚设。且该常量已进入提交历史，
+  应视为泄露值。
+- **预估改动量**：小（删回退，改为「仅 env 或已初始化管理员凭据」并补拒绝路径测试）。
+- **风险**：中（改的是鉴权面，需要同时确认没有调用方依赖该常量做内部自动化）。
+- **优先级**：P0。
+
+### D-3-2：README 多处仍以 `services/backend` 描述现有路径
+
+- **证据**：`README.md` 第 97、103、112、126 行分别为
+  `services/backend/src/services/configSyncService.js`、`services/backend/src/constants/serviceDefaults.js`、
+  `services\backend` 下 `npm run cli`、`services/backend/package.json`；
+  实际目录为 `runtime/node/backend/`（Phase 0 侦察与 `package.json` 均证实）。
+- **类型**：文档漂移。
+- **为什么值得做**：三条是开发者会直接执行的路径/命令；照做会 `ENOENT` 或找不到脚本。
+- **预估改动量**：小。
+- **风险**：低。
+- **优先级**：P1。
+
+### D-3-3：`credentialGenerator.js` 注释里的凭据落点与 dataHome 映射不一致
+
+- **证据**：`src/services/credentialGenerator.js` 文件头写
+  “stored ONCE under the portable data home at `.khy/credentials/default-admin.json`”，
+  但同一文件 `getCredentialsDir()` 走 `dataHome.getDataDir('credentials')`，
+  而 `utils/dataHome.js:91` 把 `credentials` 映射为 `T1-domains/secrets/credentials`；
+  实测启动日志为 `<数据目录>\T1-domains\secrets\credentials\default-admin.json`。
+- **类型**：注释漂移（注释引导到不存在的旧路径）。
+- **为什么值得做**：运维按注释去找明文口令会扑空，进而误判「没有生成」。
+- **预估改动量**：小（一句注释 + README 已在本阶段改为实测落点）。
+- **风险**：低。
+- **优先级**：P2。
+
+### D-3-4：CLI 初始化步骤是 deferred best-effort，生产缺密钥时 CLI 不拒启
+
+- **证据**：`src/bootstrap/init.js` 把 `ensureAuthSecret` 放进
+  `_buildDeferredInitSteps()`，`_runDeferredInitStepOnce()` 的 `.catch` 注释为
+  “best-effort: a failed step must never reject the shared promise”；
+  本阶段新增的 `JWT_SECRET_MISSING` 因此不会从 CLI 路径抛出。
+- **类型**：机制边界（拒启覆盖面只到 HTTP/daemon 入口）。
+- **为什么值得做**：需要明确「CLI 是否也属于生产启动面」。若 CLI 会拉起 Web 服务
+  （`khy web`），子进程的 RC=1 是否如实回报决定了用户能否看到拒启原因——本阶段未实测。
+- **预估改动量**：小到中（取决于是否要把该步骤改成「生产必抛」；要避免打断纯 CLI 命令）。
+- **风险**：中（改共享初始化契约会波及所有 CLI 命令）。
+- **优先级**：P1。
+
+### D-3-5：daemon 入口完全不跑 `validateRequiredEnv`
+
+- **证据**：`src/services/daemonEntry.js` 与 `scripts/ai-manage-daemon.js` 只调用
+  `ensureJwtSecret`，全文无 `validateRequiredEnv` / `applyEnvDefaults`；而
+  `server.js:123-126` 两者都调，包含弱值黑名单（`secret`/`changeme`…）与
+  `PORT`、`DB_TYPE` 校验。
+- **类型**：入口校验不一致。
+- **为什么值得做**：同样长度的弱密钥（如 `changeme` 重复到 32 字符）在 HTTP 入口会被拒，
+  在 daemon 入口会被接受；排查时会得到互相矛盾的结论。
+- **预估改动量**：小（daemon 入口补同一校验，或把校验下沉到共享引导函数）。
+- **风险**：中（daemon 的既有部署可能依赖当前宽松行为）。
+- **优先级**：P2。
