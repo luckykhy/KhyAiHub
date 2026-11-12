@@ -29,44 +29,156 @@ const IV_LENGTH = 16;
 const AUTH_TAG_LENGTH = 16;
 const SALT_LENGTH = 32;
 
-// 派生密钥: 用 machine-id + user-id 作为 salt, 确保每用户每机不同
-function _deriveKey(userId) {
-  const salt = crypto
-    .createHash('sha256')
-    .update(`khy-config-sync-${userId}-${os.hostname()}`)
-    .digest();
-  // 用 PBKDF2 派生一个稳定密钥
+// 根密钥 env（operator 显式配置）。未设置时回退到「主机名派生」的旧密钥并打一次
+// warning——旧密钥的边界是诚实的：拿到数据库文件且知道主机名的人就能解出明文。
+// 2026-11 之前写入的密文全是这把旧密钥加密的（v1 信封，无版本前缀），解密必须继续
+// 读得通；新写入一律使用 v2 信封（带版本前缀 + 主密钥派生）。
+const SECRET_ENV = 'KHY_CONFIG_SYNC_SECRET';
+// 轮换过渡期：逗号分隔的退役根密钥，解密按主密钥之后的顺序尝试。
+const SECRET_PREVIOUS_ENV = 'KHY_CONFIG_SYNC_SECRET_PREVIOUS';
+// 拒绝回退开关：备份会离开本机的部署里，主机名派生密钥等于没有密钥。
+const SECRET_STRICT_ENV = 'KHY_REQUIRE_CONFIG_SYNC_SECRET';
+
+const V2_PREFIX = 'v2:';
+const V2_FIELD_COUNT = 4; // v2:<iv>:<authTag>:<ct>
+const V1_FIELD_COUNT = 3; // iv:authTag:ct（旧信封）
+const V2_PBKDF2_ITERATIONS = 100000;
+
+let _fallbackWarned = false;
+// 密钥派生按「根密钥 + userId」缓存：PBKDF2 十万次不适合每次读配置都跑。
+const _keyCache = new Map();
+
+function _isStrict(env) {
+  const v = String((env && env[SECRET_STRICT_ENV]) || '')
+    .trim()
+    .toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
+/** 旧密钥的材料（与 2026-11 之前 _deriveKey 的 salt 完全相同）。 */
+function _legacySecret() {
+  return `khy-config-sync:${os.hostname()}`;
+}
+
+/**
+ * 解析根密钥环：主密钥在前，退役密钥按 env 书写顺序跟在后面。
+ * @param {object} [env=process.env] 注入以便测试
+ * @returns {{primary: string, secrets: string[], fromEnv: boolean}}
+ */
+function resolveSecrets(env = process.env) {
+  const primary = String((env && env[SECRET_ENV]) || '').trim();
+  if (primary) {
+    const previous = String((env && env[SECRET_PREVIOUS_ENV]) || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s && s !== primary);
+    return { primary, secrets: [primary, ...previous], fromEnv: true };
+  }
+  if (_isStrict(env)) {
+    throw new Error(
+      `${SECRET_STRICT_ENV} 已开启，但 ${SECRET_ENV} 未设置：拒绝回退到主机名派生密钥`
+        + '（持有数据库副本且知道主机名者即可解密）。请显式配置该 env，或关闭严格模式以接受降级。'
+    );
+  }
+  if (!_fallbackWarned) {
+    _fallbackWarned = true;
+    try {
+      console.warn(
+        `配置同步加密使用主机名派生密钥（${SECRET_ENV} 未设置）：`
+          + `备份离开本机时请显式配置该 env，并置 ${SECRET_STRICT_ENV}=1 强制要求。`
+      );
+    } catch {
+      /* warning 不能反过来影响功能 */
+    }
+  }
+  const fallback = _legacySecret();
+  return { primary: fallback, secrets: [fallback], fromEnv: false };
+}
+
+function _cacheTag(secret) {
+  return crypto.createHash('sha256').update(String(secret)).digest('hex');
+}
+
+// v2 密钥：salt 只含 userId（不含 hostname），否则同一账号在另一台设备上解不开
+// 同步过去的密文。根密钥负责跨机强度，userId 只做域分离。
+function _deriveKey(userId, secret) {
+  const cacheKey = `${_cacheTag(secret)}:${userId}`;
+  const hit = _keyCache.get(cacheKey);
+  if (hit) return hit;
+  const salt = crypto.createHash('sha256').update(`khy-config-sync-v2-${userId}`).digest();
+  const key = crypto.pbkdf2Sync(secret, salt, V2_PBKDF2_ITERATIONS, 32, 'sha256');
+  _keyCache.set(cacheKey, key);
+  return key;
+}
+
+// 旧密钥派生：逐字保留 2026-11 之前的算法，否则历史密文永远读不回来。
+function _deriveLegacyKey(userId) {
+  const salt = crypto.createHash('sha256').update(`khy-config-sync-${userId}-${os.hostname()}`).digest();
   return crypto.pbkdf2Sync(salt, salt, 10000, 32, 'sha256');
+}
+
+/** 开包，失败（含 tag 校验失败）返回 null，不抛。 */
+function _open(key, parts) {
+  try {
+    const iv = Buffer.from(parts[0], 'base64');
+    const authTag = Buffer.from(parts[1], 'base64');
+    if (iv.length !== IV_LENGTH || authTag.length !== AUTH_TAG_LENGTH) return null;
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(authTag);
+    return decipher.update(parts[2], 'base64', 'utf8') + decipher.final('utf8');
+  } catch {
+    return null;
+  }
 }
 
 function encrypt(plaintext, userId) {
   if (!plaintext) return '';
-  const key = _deriveKey(userId);
+  const key = _deriveKey(userId, resolveSecrets().primary);
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
   let encrypted = cipher.update(String(plaintext), 'utf8', 'base64');
   encrypted += cipher.final('base64');
   const authTag = cipher.getAuthTag();
-  // 格式: iv:authTag:encrypted (全部 base64)
-  return `${iv.toString('base64')}:${authTag.toString('base64')}:${encrypted}`;
+  return `${V2_PREFIX}${iv.toString('base64')}:${authTag.toString('base64')}:${encrypted}`;
+}
+
+/**
+ * 解密并告知信封版本。`legacy: true` 表示这条密文是旧密钥写的，调用方可以
+ * 顺手用 encrypt() 重新落库（迁移），下次读取即走 v2。
+ * @returns {{value: string, legacy: boolean}}
+ */
+function decryptWithMeta(ciphertext, userId) {
+  const raw = String(ciphertext ?? '');
+  if (!raw) return { value: '', legacy: false };
+
+  if (raw.startsWith(V2_PREFIX)) {
+    const parts = raw.split(':');
+    if (parts.length !== V2_FIELD_COUNT) return { value: '', legacy: false };
+    const [iv, authTag, ct] = parts.slice(1);
+    for (const secret of resolveSecrets().secrets) {
+      const value = _open(_deriveKey(userId, secret), [iv, authTag, ct]);
+      if (value !== null) return { value, legacy: false };
+    }
+    return { value: '', legacy: false };
+  }
+
+  const parts = raw.split(':');
+  if (parts.length !== V1_FIELD_COUNT) return { value: '', legacy: false };
+  const value = _open(_deriveLegacyKey(userId), parts);
+  return value === null ? { value: '', legacy: false } : { value, legacy: true };
 }
 
 function decrypt(ciphertext, userId) {
-  if (!ciphertext) return '';
+  return decryptWithMeta(ciphertext, userId).value;
+}
+
+/** 旧信封读出来的值立刻按 v2 重写该行；失败留给下次读取重试。 */
+async function _migrateLegacyRow(row, userId, plaintext) {
+  if (!plaintext || typeof row.update !== 'function') return;
   try {
-    const key = _deriveKey(userId);
-    const parts = String(ciphertext).split(':');
-    if (parts.length !== 3) return '';
-    const iv = Buffer.from(parts[0], 'base64');
-    const authTag = Buffer.from(parts[1], 'base64');
-    const encrypted = parts[2];
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAuthTag(authTag);
-    let decrypted = decipher.update(encrypted, 'base64', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
+    await row.update({ settingValue: encrypt(plaintext, userId) });
   } catch {
-    return ''; // 解密失败返回空, 不抛
+    /* 迁移是尽力而为 */
   }
 }
 
@@ -160,9 +272,12 @@ async function getSetting(userId, key) {
       if (row) {
         let value = row.settingValue;
         if (row.isEncrypted && value) {
-          value = decrypt(value, userId);
+          const opened = decryptWithMeta(value, userId);
+          value = opened.value;
+          if (opened.legacy) {
+            await _migrateLegacyRow(row, userId, value);
+          }
         }
-        // JSON 解析
         try {
           value = JSON.parse(value);
         } catch {
@@ -254,7 +369,11 @@ async function getAllSettings(userId) {
       for (const row of rows) {
         let value = row.settingValue;
         if (row.isEncrypted && value) {
-          value = decrypt(value, userId);
+          const opened = decryptWithMeta(value, userId);
+          value = opened.value;
+          if (opened.legacy) {
+            await _migrateLegacyRow(row, userId, value);
+          }
         }
         try {
           value = JSON.parse(value);
@@ -384,6 +503,11 @@ module.exports = {
   isEnabled,
   encrypt,
   decrypt,
+  decryptWithMeta,
+  resolveSecrets,
+  SECRET_ENV,
+  SECRET_PREVIOUS_ENV,
+  SECRET_STRICT_ENV,
   KEY_NAMESPACE,
   LOCAL_CONFIG_PATH,
   // 实时通知
