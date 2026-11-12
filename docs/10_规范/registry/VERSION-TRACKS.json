@@ -1,0 +1,91 @@
+{
+  "$comment": "版本轨道与真源登记表。用途：把 AGENTS.md §版本同步 / [DESIGN-SEMVER-002] 的『三条轨道、10 个真源』从散文变成机读登记，并回答 2026-11 之前没人回答的问题——每条轨道里谁是唯一真源、其余是不是派生副本、谁的 bump 需要人判断。本表不登记版本数值（数值真源仍是各文件本身），也暂不新增守卫；落地方案见 [DESIGN-ARCH-207] §3 D1/D2/D3。",
+  "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范.md",
+  "ruleId": "PROCESS-002",
+  "generatedBy": "人工登记（2026-11-12，ADR-207 §5 步骤 1）",
+  "guard": "scripts/ci/check-version-sync.js",
+  "tracks": [
+    {
+      "track": "G1",
+      "name": "主 khy-os 包",
+      "source": "pyproject.toml#project.version",
+      "derived": [
+        "works/ship/npm/package.json#version",
+        "runtime/node/backend/package.json#version",
+        "works/ship/modules/modules.json#version"
+      ],
+      "derivedBy": "scripts/release/version-mode.js bump",
+      "guard": "scripts/ci/check-version-sync.js",
+      "bumpCommand": "node scripts/release/version-mode.js bump",
+      "owner": "人类维护者（PATCH 在开发态可按 T4 自动递增；MINOR/MAJOR 必须人批准，AGENTS.md R-2a）"
+    },
+    {
+      "track": "G2",
+      "name": "AI 后端生态",
+      "source": "runtime/node/ai-backend/package.json#version",
+      "derived": [
+        "runtime/substrate/platform/packages/shared/package.json#version",
+        "runtime/substrate/platform/packages/plugin-sdk/package.json#version"
+      ],
+      "derivedBy": "scripts/release/version-mode.js bump（与 G1 同一条命令，数值刻意与 G1 不同）",
+      "guard": "scripts/ci/check-version-sync.js",
+      "bumpCommand": "node scripts/release/version-mode.js bump",
+      "owner": "人类维护者（是否与 G1 同批 bump 属发布节奏裁决，ADR-207 待裁 3）"
+    },
+    {
+      "track": "G3",
+      "name": "浏览器 UI 共享包",
+      "source": "runtime/substrate/platform/packages/ui-shared/package.json#version",
+      "derived": [
+        "delivery/web/ai-frontend/package.json#dependencies.@khy/ui-shared",
+        "delivery/channel/khyquant/frontend/package.json#dependencies.@khy/ui-shared"
+      ],
+      "derivedBy": "scripts/release/version-mode.js bump（依赖声明必须精确等于源版本，禁止 ^/~/区间）",
+      "guard": "scripts/ci/check-version-sync.js",
+      "bumpCommand": "node scripts/release/version-mode.js bump",
+      "owner": "人类维护者"
+    }
+  ],
+  "independent": [
+    {
+      "carrier": "Electron 桌面端",
+      "path": "apps/khyos-desktop/package.json#version",
+      "relation": "independent",
+      "note": "独立安装包，无 CI 版本校验；是否改为 pinned-to-platform 见 ADR-207 待裁 2"
+    },
+    {
+      "carrier": "Flutter 移动端",
+      "path": "delivery/mobile/khy-os-client-app/pubspec.yaml#version",
+      "relation": "independent",
+      "note": "APK 独立发版，无 CI 版本校验；同上待裁 2"
+    },
+    {
+      "carrier": "裸机内核",
+      "path": "runtime/boot/kernel/README.md",
+      "relation": "product-version",
+      "note": "独立产品版本（v0.1.0 Genesis），与平台版本互不约束；唯一位置待裁，ADR-207 待裁 1"
+    },
+    {
+      "carrier": "Web 管理前端",
+      "path": "delivery/web/ai-frontend/package.json#version",
+      "relation": "independent",
+      "note": "自身版本独立；其 @khy/ui-shared 依赖声明受 G3 约束"
+    },
+    {
+      "carrier": "Provider Hub",
+      "path": "delivery/web/provider-hub/package.json#version",
+      "relation": "independent"
+    },
+    {
+      "carrier": "Markdown 扩展",
+      "path": "delivery/extension/tools/khy-markdown/package.json#version",
+      "relation": "independent",
+      "note": "vendor 载荷，随扩展目录分发"
+    }
+  ],
+  "relations": {
+    "independent": "与平台版本无约束，独立发版",
+    "pinned-to-platform": "必须跟随平台 MINOR（本轮无载体采用）",
+    "product-version": "独立产品版本，与平台版本互不约束"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "$comment": "产品范围登记表：仓库里哪些是平台本体、哪些是随平台分发的独立项目载体、哪些是可卸载的伴侣应用，以及同一实体的命名三列与 ~/.khyquant 兼容期口径。判据固定为『删掉它，Khy OS 还是 Khy OS 吗？』（[DESIGN-LAY-005] §1.1），不看目录名猜。本表只登记关系与指针，不登记版本数值（数值真源见 VERSION-TRACKS.json 与各文件），也不改动任何目录。落地依据 [DESIGN-ARCH-209] §3 D1/D2/D3/D5。",
+  "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-209] 产品范围裁剪与命名口径.md",
+  "ruleId": "PROCESS-002",
+  "generatedBy": "人工登记（2026-11-12，ADR-209 §5 步骤 1）",
+  "tiers": {
+    "A": "平台本体（删掉它，Khy OS 不再是 Khy OS）",
+    "B": "独立项目载体（随平台分发，但项目与著作权主体独立）",
+    "C": "伴侣应用（可卸载，独立发版）",
+    "D": "工具与扩展（可删目录即卸载）"
+  },
+  "entries": [
+    {
+      "tier": "A",
+      "path": "runtime/boot/kernel",
+      "versionSource": "runtime/boot/kernel/README.md",
+      "owner": "平台维护者（内核版本是否并入平台轨道见 ADR-209 待裁 1）"
+    },
+    {
+      "tier": "A",
+      "path": "runtime/substrate/platform",
+      "versionSource": "pyproject.toml#project.version（khy_platform 动态解析，禁止硬编码 __version__）",
+      "owner": "平台维护者"
+    },
+    {
+      "tier": "A",
+      "path": "runtime/node/backend",
+      "versionSource": "runtime/node/backend/package.json#version",
+      "owner": "平台维护者"
+    },
+    {
+      "tier": "A",
+      "path": "runtime/node/ai-backend",
+      "versionSource": "runtime/node/ai-backend/package.json#version",
+      "owner": "平台维护者"
+    },
+    {
+      "tier": "A",
+      "path": "delivery/web/ai-frontend",
+      "versionSource": "delivery/web/ai-frontend/package.json#version",
+      "owner": "平台维护者"
+    },
+    {
+      "tier": "B",
+      "path": "delivery/channel/khyquant",
+      "versionSource": "works/ship/modules/modules.json#version（打包事实随 G1；项目自身独立）",
+      "owner": "khyquant 项目所有者（人 2026-09-28 明示其为独立项目，另案申报）",
+      "note": "只改表述、不重建目录；不因『独立项目』给它单独发布号——独立的是项目与著作权主体，不是发布物"
+    },
+    {
+      "tier": "C",
+      "path": "apps/khyos-desktop",
+      "versionSource": "apps/khyos-desktop/package.json#version",
+      "owner": "桌面端维护者（独立发版，不随主包 bump）"
+    },
+    {
+      "tier": "C",
+      "path": "delivery/mobile/khy-os-client-app",
+      "versionSource": "delivery/mobile/khy-os-client-app/pubspec.yaml#version",
+      "owner": "移动端维护者（独立发版，不随主包 bump）"
+    },
+    {
+      "tier": "D",
+      "path": "delivery/extension/tools",
+      "versionSource": "各子包 package.json#version",
+      "owner": "扩展维护者"
+    },
+    {
+      "tier": "D",
+      "path": "delivery/extension/bridges",
+      "versionSource": "各子包 package.json#version",
+      "owner": "扩展维护者"
+    },
+    {
+      "tier": "D",
+      "path": "delivery/extension/scripts",
+      "versionSource": "分发脚本，无独立版本或随主包",
+      "owner": "扩展维护者"
+    },
+    {
+      "tier": "D",
+      "path": "delivery/web/provider-hub",
+      "versionSource": "delivery/web/provider-hub/package.json#version",
+      "owner": "可选渠道维护者"
+    }
+  ],
+  "excluded": [
+    {
+      "path": "delivery/brand",
+      "reason": "品牌几何 / 图标 / 宠物等资产，不参与范围判定，也不该有自己的版本号"
+    },
+    {
+      "path": "delivery/market",
+      "reason": "catalogs/ + index.json 清单资产，不参与范围判定"
+    }
+  ],
+  "naming": {
+    "rule": "同一实体三列取值固定，禁止新增第四种写法（如 khyQuant）；改名只走文档订正，不在代码里顺手改",
+    "entity": "khyquant",
+    "columns": {
+      "product": "khyquant（产品名 / 文档标题，全小写连写；人 2026-09-28 定名）",
+      "packageId": "khy-quant（modules.json id / npm 包名，kebab）",
+      "importName": "khy_quant（Python 包目录与 import，snake）"
+    },
+    "forbidden": ["khyQuant", "khy-Quant", "KHYQUANT"],
+    "kernel": "对外称『混合内核』；[DESIGN-ARCH-007] 的『微内核』是 M1 草案措辞，不追改历史草案，新文档不得再写"
+  },
+  "legacyDataHome": {
+    "path": "~/.khyquant",
+    "resolver": "runtime/node/backend/src/utils/dataHome.js",
+    "legalReadEntry": "getLegacyDataHome()",
+    "writeEntry": "getAppHome() / getBaseHome()",
+    "policy": "三期兼容：A 冻结新增硬编码（只统计不阻断）→ B 人执行 khy storage migrate（可 --rollback）→ C 只读回退 + 警告",
+    "hardConstraints": [
+      "解析器永不移动/复制用户数据",
+      "永不自动迁移（首次启动静默搬迁不可接受）",
+      "established-wins 不改（既有非空数据家原地读写）"
+    ]
+  }
+}

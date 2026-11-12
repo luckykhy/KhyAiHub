@@ -20,9 +20,11 @@
 - `FEATURE-OWNERSHIP.json`
 - `MEMORY-RECORD-SCHEMA.json`
 - `PROPOSAL-ARTIFACT-INDEX.json`
+- `PRODUCT-SCOPE.json` —— **产品范围登记表**（A 本体 / B 独立项目载体 / C 伴侣应用 / D 工具扩展四档 + 命名三列 + `~/.khyquant` 三期兼容口径）；判据固定为「删掉它，Khy OS 还是 Khy OS 吗」，语义真源 `[DESIGN-ARCH-209]`
 - `RULES-REGISTRY.json`
 - `SOURCING-PROVENANCE.json`
 - `VERSION-MODE.json` —— **版本态机读真源**（开发态 / 发布态双态切换），由 `scripts/release/version-mode.js` 消费
+- `VERSION-TRACKS.json` —— **版本轨道与真源登记表**：G1/G2/G3 各指定唯一真源与派生副本，另有 6 个未纳管可交付版本的版本关系（independent / product-version）；不登记版本数值，语义真源 `[DESIGN-ARCH-207]`
 
 ## 跨分类关联指引
 
