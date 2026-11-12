@@ -24,7 +24,7 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>11_报告<span class="sep">›</span>其它报告<span class="sep">›</span>发现记录（improve/audit-batch-1）</div>
       <header class="hero reveal"><h1>发现记录（improve/audit-batch-1）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#发现记录-improve-audit-batch-1">发现记录（improve/audit-batch-1）</a></li><li class="lvl-2"><a href="#phase-0-侦察与验证基线">Phase 0：侦察与验证基线</a></li><li class="lvl-3"><a href="#d-0-1-readme-顶层目录与运行路径整体过期">D-0-1：README 顶层目录与运行路径整体过期</a></li><li class="lvl-3"><a href="#d-0-2-发布链依赖的-works-ship-build-未入仓-新克隆必然构建失败">D-0-2：发布链依赖的 `works/ship/build/*` 未入仓，新克隆必然构建失败</a></li><li class="lvl-3"><a href="#d-0-3-双渠道发布工作流恒带-rehearse">D-0-3：双渠道发布工作流恒带 `--rehearse`</a></li><li class="lvl-3"><a href="#d-0-4-版本真源数量三处仍写-9-claude-版本值也停在-1-1-15">D-0-4：版本真源数量三处仍写 9，CLAUDE 版本值也停在 1.1.15</a></li><li class="lvl-3"><a href="#d-0-5-readme-把国内镜像写成首选安装路径">D-0-5：README 把国内镜像写成首选安装路径</a></li><li class="lvl-3"><a href="#d-0-6-pre-push-钩子未入仓-推送前版本提示只对老克隆有效">D-0-6：`pre-push` 钩子未入仓，推送前版本提示只对老克隆有效</a></li><li class="lvl-3"><a href="#d-0-7-直接入口-node-server-js-在生产模式会先自生成-jwt-secret-生产不拒启">D-0-7：直接入口 `node server.js` 在生产模式会先自生成 JWT_SECRET，生产不拒启</a></li><li class="lvl-3"><a href="#d-0-8-基线守卫存量红-且有一条是新增回归">D-0-8：基线守卫存量红，且有一条是新增回归</a></li><li class="lvl-3"><a href="#d-0-9-任务书要求的提交标题被仓库提交守卫拒绝">D-0-9：任务书要求的提交标题被仓库提交守卫拒绝</a></li><li class="lvl-3"><a href="#d-0-10-11-份-ai-指令文件共同引用一个不存在的种子文档">D-0-10：11 份 AI 指令文件共同引用一个不存在的种子文档</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#发现记录-improve-audit-batch-1">发现记录（improve/audit-batch-1）</a></li><li class="lvl-2"><a href="#phase-0-侦察与验证基线">Phase 0：侦察与验证基线</a></li><li class="lvl-3"><a href="#d-0-1-readme-顶层目录与运行路径整体过期">D-0-1：README 顶层目录与运行路径整体过期</a></li><li class="lvl-3"><a href="#d-0-2-发布链依赖的-works-ship-build-未入仓-新克隆必然构建失败">D-0-2：发布链依赖的 `works/ship/build/*` 未入仓，新克隆必然构建失败</a></li><li class="lvl-3"><a href="#d-0-3-双渠道发布工作流恒带-rehearse">D-0-3：双渠道发布工作流恒带 `--rehearse`</a></li><li class="lvl-3"><a href="#d-0-4-版本真源数量三处仍写-9-claude-版本值也停在-1-1-15">D-0-4：版本真源数量三处仍写 9，CLAUDE 版本值也停在 1.1.15</a></li><li class="lvl-3"><a href="#d-0-5-readme-把国内镜像写成首选安装路径">D-0-5：README 把国内镜像写成首选安装路径</a></li><li class="lvl-3"><a href="#d-0-6-pre-push-钩子未入仓-推送前版本提示只对老克隆有效">D-0-6：`pre-push` 钩子未入仓，推送前版本提示只对老克隆有效</a></li><li class="lvl-3"><a href="#d-0-7-直接入口-node-server-js-在生产模式会先自生成-jwt-secret-生产不拒启">D-0-7：直接入口 `node server.js` 在生产模式会先自生成 JWT_SECRET，生产不拒启</a></li><li class="lvl-3"><a href="#d-0-8-基线守卫存量红-且有一条是新增回归">D-0-8：基线守卫存量红，且有一条是新增回归</a></li><li class="lvl-3"><a href="#d-0-9-任务书要求的提交标题被仓库提交守卫拒绝">D-0-9：任务书要求的提交标题被仓库提交守卫拒绝</a></li><li class="lvl-3"><a href="#d-0-10-11-份-ai-指令文件共同引用一个不存在的种子文档">D-0-10：11 份 AI 指令文件共同引用一个不存在的种子文档</a></li><li class="lvl-2"><a href="#phase-1-元数据与许可">Phase 1：元数据与许可</a></li><li class="lvl-3"><a href="#d-1-1-仓库没有-license-文件-包元数据的许可声明三处不一致">D-1-1：仓库没有 LICENSE 文件，包元数据的许可声明三处不一致</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="发现记录-improve-audit-batch-1">发现记录（improve/audit-batch-1）<a class="anchor" href="#发现记录-improve-audit-batch-1" aria-label="锚点">#</a></h1>
 <blockquote><p>本文件只登记执行中注意到、但不在本轮任务清单内的问题。按约定「发现不执行」：<br>只记录，不顺手修改；是否处理由后续批次决定。状态与证据位置同步记于<br><a href="PROGRESS.html">PROGRESS.md</a>。</p>
@@ -105,6 +105,22 @@
 <ul><li><strong>类型</strong>：文档失真（条件式引用生成源缺失）。</li><li><strong>为什么值得做</strong>：11 份文件重复同一句失效引用，说明它们由同一模板生成且没做</li></ul>
 <p>存在性校验；读者无法判断机器骨架层到底有没有。</p>
 <ul><li><strong>预估改动量</strong>：小（要么补生成该文件，要么删掉条件句并同步 11 份模板）。</li><li><strong>风险</strong>：低。</li><li><strong>优先级</strong>：P2。</li></ul>
+<h2 id="phase-1-元数据与许可">Phase 1：元数据与许可<a class="anchor" href="#phase-1-元数据与许可" aria-label="锚点">#</a></h2>
+<p>本阶段三问的回答：</p>
+<ol><li><strong>清单外问题</strong>：见 D-1-1（没有 LICENSE 文件，三处包元数据的许可声明不一致）。</li></ol>
+<p>这是「许可无法交付」之外的另一层问题：即便人补齐商业联系方式，分发物里仍然<br>   没有任何许可文本。</p>
+<ol><li><strong>暴露架构问题的难点</strong>：本仓库的「许可」只有 README 一段自然语言，没有进入</li></ol>
+<p>PyPI/npm 的打包链；三处 <code>package.json</code> 与 <code>pyproject.toml</code> 各自为政，说明<br>   许可事实没有单一真源。</p>
+<ol><li><strong>README/AGENTS 与现实不符</strong>：README 的 <code>Source-Available</code> 徽章与实际包元数据</li></ol>
+<p>不一致（根与 npm 渠道无 <code>license</code> 字段，pyproject 未声明），见 D-1-1。</p>
+<h3 id="d-1-1-仓库没有-license-文件-包元数据的许可声明三处不一致">D-1-1：仓库没有 LICENSE 文件，包元数据的许可声明三处不一致<a class="anchor" href="#d-1-1-仓库没有-license-文件-包元数据的许可声明三处不一致" aria-label="锚点">#</a></h3>
+<ul><li><strong>证据</strong>：仓库根无 <code>LICENSE*</code> 文件；根 <code>package.json</code> 与</li></ul>
+<p><code>works/ship/npm/package.json</code> 都<strong>没有</strong> <code>license</code> 字段；<br>  <code>runtime/node/backend/package.json</code> 只有非标准引用<br>  <code>&quot;license&quot;: &quot;LicenseRef-Source-Available&quot;</code>；<code>pyproject.toml</code> 未声明 <code>license</code>；<br>  <code>README.md:223-227</code> 是唯一的许可表述（Source-available，复制/修改/再分发/商业<br>  均需书面许可）。</p>
+<ul><li><strong>类型</strong>：分发合规缺口。</li><li><strong>为什么值得做</strong>：pip/npm 安装包里没有任何许可文本，下游无法合规使用；</li></ul>
+<p><code>LicenseRef-Source-Available</code> 不是 SPDX 标准许可，工具链会按未知处理；<br>  三处声明不一致还会让「以哪个为准」无法自动判定。</p>
+<ul><li><strong>预估改动量</strong>：小（新增 LICENSE/许可声明并纳入打包），但内容依赖 4.3 的</li></ul>
+<p>商业联系方式与法律确认。</p>
+<ul><li><strong>风险</strong>：中（许可文本写错的代价高于普通文档）。</li><li><strong>优先级</strong>：P1。</li></ul>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/11_报告/其它报告/2026-09-16_khy-os体积构成分析与瘦身方案.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 体积构成分析与瘦身方案</div></a><a class="next" href="../../../../docs/html/11_报告/其它报告/khyos-任务完成度截断评审-20261013.html"><div class="dir">下一篇 →</div><div class="ttl">Khy-OS 深度代码评审报告：任务完成度截断</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>

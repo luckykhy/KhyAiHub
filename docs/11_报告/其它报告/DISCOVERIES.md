@@ -169,3 +169,33 @@
 - **预估改动量**：小（要么补生成该文件，要么删掉条件句并同步 11 份模板）。
 - **风险**：低。
 - **优先级**：P2。
+
+## Phase 1：元数据与许可
+
+本阶段三问的回答：
+
+1. **清单外问题**：见 D-1-1（没有 LICENSE 文件，三处包元数据的许可声明不一致）。
+   这是「许可无法交付」之外的另一层问题：即便人补齐商业联系方式，分发物里仍然
+   没有任何许可文本。
+2. **暴露架构问题的难点**：本仓库的「许可」只有 README 一段自然语言，没有进入
+   PyPI/npm 的打包链；三处 `package.json` 与 `pyproject.toml` 各自为政，说明
+   许可事实没有单一真源。
+3. **README/AGENTS 与现实不符**：README 的 `Source-Available` 徽章与实际包元数据
+   不一致（根与 npm 渠道无 `license` 字段，pyproject 未声明），见 D-1-1。
+
+### D-1-1：仓库没有 LICENSE 文件，包元数据的许可声明三处不一致
+
+- **证据**：仓库根无 `LICENSE*` 文件；根 `package.json` 与
+  `works/ship/npm/package.json` 都**没有** `license` 字段；
+  `runtime/node/backend/package.json` 只有非标准引用
+  `"license": "LicenseRef-Source-Available"`；`pyproject.toml` 未声明 `license`；
+  `README.md:223-227` 是唯一的许可表述（Source-available，复制/修改/再分发/商业
+  均需书面许可）。
+- **类型**：分发合规缺口。
+- **为什么值得做**：pip/npm 安装包里没有任何许可文本，下游无法合规使用；
+  `LicenseRef-Source-Available` 不是 SPDX 标准许可，工具链会按未知处理；
+  三处声明不一致还会让「以哪个为准」无法自动判定。
+- **预估改动量**：小（新增 LICENSE/许可声明并纳入打包），但内容依赖 4.3 的
+  商业联系方式与法律确认。
+- **风险**：中（许可文本写错的代价高于普通文档）。
+- **优先级**：P1。

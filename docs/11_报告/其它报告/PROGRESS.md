@@ -36,7 +36,7 @@
 | 阶段 | 状态 | 主提交 | 说明 |
 |---|---|---|---|
 | Phase 0 侦察并记录基线 | 完成 | 见第 3 节 | 基线守卫有存量红，按 finding 身份记录 |
-| Phase 1 元数据与许可草稿 | 未开始 | - | LICENSE 子项因缺商业联系方式阻塞 |
+| Phase 1 元数据与许可草稿 | 部分完成 | 见第 4 节 | About 草稿已交付；LICENSE 因缺商业联系方式阻塞 |
 | Phase 2 精简 AGENTS 并迁移真源 | 未开始 | - | 目标 ≤300 行且 ≤15,000 字节 |
 | Phase 3 凭据调查与 README 安全说明 | 未开始 | - | 代码收紧子项预期为部分完成 |
 | Phase 4 真实路径测试与 CI | 未开始 | - | 工作树缺依赖，需先确认安装路径 |
@@ -298,12 +298,53 @@
 因此本轮没有批量重生其它 35 份缺失孪生，也没有产出降级高亮产物。
 8. 基线不是全绿：布局与文档站守卫在 HEAD 即失败，验证时必须区分存量与新增。
 
-## 4. Phase 1 记录（未开始）
+## 4. Phase 1 记录（部分完成）
 
-- 目标：英文 description（≤120 字符）、5–8 个 topics、README 与标准 PolyForm Noncommercial
-  的授权差别说明。
-- 阻塞：商业联系方式未提供，LICENSE 子项不交付，不写占位符或虚构邮箱。
-- 将记录 GitHub 不保证自动识别自定义许可的事实，不假标标准 SPDX。
+### 4.1 GitHub About 草稿（人工填写，未改远端仓库资料）
+
+- **Description**（实测 100 字符，上限 120）：
+  `Self-hostable AI agent platform OS: gateway failover, tool loop, trajectory replay, CLI and desktop.`
+- **Topics**（8 个）：
+  `ai-agents`、`agent-runtime`、`llm-gateway`、`tool-calling`、`trajectory-replay`、
+  `self-hosted`、`cli`、`desktop-app`。
+- **依据**：`runtime/node/backend/src/services/gateway/` 多供应商适配与切换、
+  `runtime/node/backend/src/cli/router.js` 命令路由、`works/data/khy/trajectory_replay/`
+  轨迹回放、`apps/khyos-desktop/` 桌面端、`pyproject.toml` + `works/ship/npm/` 双渠道分发。
+- **边界**：GitHub About 只能由网页或 API 写入，本批次不触碰远端资料，故只交草稿。
+
+### 4.2 README 现行许可与 PolyForm Noncommercial 1.0.0 的差异
+
+README 的许可段在 `README.md:223-227`：允许免费下载、运行、学习与非商业使用；
+**复制、修改、再分发源码及商业使用需作者书面许可**。
+
+| 行为 | README 现行 | PolyForm Noncommercial 1.0.0 |
+|---|---|---|
+| 下载、运行、非商业使用 | 允许 | 允许 |
+| 复制源码 | 需书面许可 | 非商业目的允许，须附许可条款 |
+| 修改源码 | 需书面许可 | 非商业目的允许，须附许可条款 |
+| 非商业再分发 | 需书面许可 | 允许，须附许可条款 |
+| 商业使用 | 需书面许可 | 需另行取得商业授权 |
+
+结论：现行条款在「复制 / 修改 / 再分发」三项上**严于** PolyForm Noncommercial 1.0.0，
+不能直接替换为标准文本，只能保留自定义许可。按用户裁决（保持 README 限制），
+本阶段不改 README 许可段。
+
+### 4.3 LICENSE 子项：阻塞（未交付）
+
+- 缺少的信息：**商业联系方式**（邮箱或合同入口 URL，须由权利人提供）、权利人/法律主体
+  的正式名称确认、对「非商业再分发是否也需书面许可」的最终口径。
+- 处理：不创建 `LICENSE` 文件，不写占位符或虚构邮箱；子项状态记为阻塞。
+- GitHub 识别限制：自定义许可文本不保证被 GitHub 自动识别，仓库页通常显示
+  `Other`/未识别；不在仓库内标注 `PolyForm-Noncommercial-1.0.0` 之类的标准 SPDX，
+  现有 badge 继续保持 `Source-Available`。发现的相关缺口见
+  [DISCOVERIES](DISCOVERIES.md) D-1-1。
+
+### 4.4 验证
+
+- Description 字符数：`node -e "console.log('…'.length)"` → **100**（≤120）。
+- Topics 数量：**8**（在 5–8 区间内）。
+- 与 README 限制一致性：4.2 表逐项对照 `README.md:223-227`，无放宽。
+- 文档链接：本文件与 DISCOVERIES 的 html 孪生均存在，`docs:verify` 问题数不增加。
 
 ## 5. Phase 2 记录（未开始）
 
