@@ -1,0 +1,343 @@
+# 整治批次进度记录（improve/audit-batch-1）
+
+> 本文件记录本轮一次性整治批次的执行状态、证据位置与恢复入口。
+> 状态取值：未开始 / 进行中 / 完成 / 部分完成 / 阻塞 / 跳过。未实测的项写「未验证」，
+> 不用计划中的期望替代结果。本文件只服务本批次，收口后冻结，不充当全项目状态真源。
+
+## 1. 基线与执行边界
+
+| 项 | 值 |
+|---|---|
+| 原工作区 | `D:/Portable/khy-os`（本轮不写入、不清理） |
+| 隔离工作树 | `D:/Temp/khy-audit-batch-1` |
+| 分支 | `improve/audit-batch-1` |
+| 基线 SHA | `4424c00d8234ab953b8878345327c4a9b861dc02` |
+| 基线工作树状态 | 干净（`git status --porcelain` 0 行） |
+| 实际 hooksPath | `works/build/githooks` |
+| 已入仓钩子 | `pre-commit`、`commit-msg`、`post-commit`（`pre-push` 未入仓） |
+| 单次提交用钩子目录 | `D:/Temp/khy-hooks-audit`（仅转发 pre-commit / commit-msg，不含 post-commit） |
+| 工具链 | node v22.18.0；npm 10.9.3（`D:/Portable/Tools/commandcode/npm-global`）；pnpm 未安装、corepack 不可用；Python 仅为 Windows Store 重定向器（不可执行）；git 2.52.0 |
+| 依赖状态 | 隔离工作树无 `node_modules`；原工作区有（含 `highlight.js@11.12.0`） |
+
+执行纪律：
+
+- 只做本地提交，不 push、不打 tag、不发布、不触发远端工作流。
+- 不改持久 Git 配置；每次提交用 `git -c core.hooksPath=D:/Temp/khy-hooks-audit commit`，
+  pre-commit 与 commit-msg 的原有校验全部保留。
+- `scripts/ci/check-commit-message.js:37` 拒绝 `phase-N:` 形式的标题，故采用
+  `docs(phase-N): ...` / `test(phase-N): ...` 等合法标题，原 `phase-N: <任务名>` 保留在正文。
+- 禁删禁移 `runtime/boot/kernel/`、`delivery/channel/khyquant/` 及任何 `kernel/`、`software/`
+  载体；不改 `~/.khyquant` 的目录结构；不动 OS keychain。
+- 清单外问题只记录到 [DISCOVERIES.md](DISCOVERIES.md)，不顺手修改。
+- 每阶段先列改动清单，验证后整体提交；阶段间不混合改动。
+
+## 2. 阶段状态
+
+| 阶段 | 状态 | 主提交 | 说明 |
+|---|---|---|---|
+| Phase 0 侦察并记录基线 | 完成 | 见第 3 节 | 基线守卫有存量红，按 finding 身份记录 |
+| Phase 1 元数据与许可草稿 | 未开始 | - | LICENSE 子项因缺商业联系方式阻塞 |
+| Phase 2 精简 AGENTS 并迁移真源 | 未开始 | - | 目标 ≤300 行且 ≤15,000 字节 |
+| Phase 3 凭据调查与 README 安全说明 | 未开始 | - | 代码收紧子项预期为部分完成 |
+| Phase 4 真实路径测试与 CI | 未开始 | - | 工作树缺依赖，需先确认安装路径 |
+| Phase 5 双渠道归档校验脚本 | 未开始 | - | 只新增入口，不改发布流程 |
+| Phase 6 三份 ADR | 未开始 | - | 只读分析，只写方案 |
+
+## 3. Phase 0 附录：完整只读侦察
+
+### 3.1 阅读覆盖
+
+已完整读取或经只读代理逐文件阅读后汇总：
+
+- 根配置：`package.json`（388 行）、`pnpm-workspace.yaml`（29 行）、`pyproject.toml`（46 行）。
+- AI 指令文件：`AGENTS.md`、`CLAUDE.md`、`.clinerules`、`.cursor/rules/khy-maintainability.mdc`、
+  `.opencode/README.md`、`.opencode/config.json`、`.zcode/plans/plan-sess_ee2d7822-39ad-4bb9-92f9-57196682e483.md`。
+- 维护种子文档：`works/record/ai/MAP.md`、`works/record/ai/CONTEXT.yaml`、`works/record/ai/GUARDS.md`。
+- `scripts/ci/`：119 个脚本文件（49,000 行量级），逐文件头注释复核并按下表登记。
+  规划阶段的「约 119 个脚本 / 39,506 行」口径成立，但 119 个文件不等于 119 条规则：
+  其中包含 3 个 `*.test.js` 自证测试、多个生成/导出/迁移脚本，以及 2 个已知恒 exit 0 的观察器。
+- `.github/workflows/`：12 个 workflow 全量读取。
+- 凭据/JWT 链：`server.js`、`src/bootstrap/ensureAuthSecret.js`、`src/bootstrap/init.js`、
+  `src/services/daemonEntry.js`、`docker-entrypoint.js`、`src/config/env.js`、
+  `packages/shared/src/config/env.js`、`ai-backend/src/routes/auth.js`、
+  `src/services/credentialGenerator.js`、`tests/ensureAuthSecret.test.js`。
+- README 全文（227 行）；许可与生产说明的后续改动以此为准。
+
+### 3.2 `scripts/ci/` 逐文件摘要
+
+| 文件 | 行数 | 职责 |
+|---|---:|---|
+| annotate-patterns.js | 205 | 给源码补 `@pattern` 标注（Visitor / Command 等） |
+| check-aesthetics.js | 531 | 美学执行器：令牌 schema、跨端必需项、WCAG 2.2 对比度 |
+| check-agent-authz.js | 363 | 智能体工具授权一致性（RUNTIME-010，S1 观察者） |
+| check-agent-docs.js | 1230 | AI 指令文件标准（DOCS-003）：预算、路径、锚点、根白名单 |
+| check-agent-feedback.js | 816 | 三模态反馈存证判定（RUNTIME-007~009，S1） |
+| check-agent-rules.js | 1142 | 工程红线静态体检（RUNTIME-001~004） |
+| check-ai-gateway.js | 253 | 网关 / 提示词 / 开关三类门（GW-002、PROMPT-001、FF-001） |
+| check-amoo-package-literals.cjs | 349 | amoo 包级字面量冻结表 |
+| check-api-contracts.js | 216 | API 契约门（API-001~003） |
+| check-atomic-capabilities.js | 280 | 原子能力注册表聚合守卫 |
+| check-auth-session.js | 205 | 认证 / 会话 / CORS 门（AUTH-002、CORS-001） |
+| check-board-lane-map.js | 711 | 任务看板 11 态到 6 列的泳道映射可达性 |
+| check-build-artifacts.js | 92 | 构建产物落点与登记表一致性（LAYOUT-005） |
+| check-build-root.js | 213 | 构建产物单一根守卫 |
+| check-change-safety.js | 672 | 小模型改动安全：敏感路径、明文密钥、内置键 |
+| check-code-standards.js | 338 | 命名 / 注释 / 复杂度门（NAM-001、COM-001、COMP-001） |
+| check-commit-message.js | 127 | Conventional Commits 与 AI 作者署名拦截 |
+| check-commit-timing.js | 508 | 提交时机判据（PROCESS-009 / DESIGN-GIT-004） |
+| check-copyright-readiness.js | 945 | 软件著作权就绪（PROCESS-010，advisory） |
+| check-core-layers.js | 1149 | 洋葱分层契约守卫 |
+| check-core-safety.js | 292 | 核心安全模式探测 |
+| check-data-layout.js | 510 | 三态数据目录立体分层（LAYOUT-007，S1） |
+| check-data-lifecycle.js | 211 | 上传 / 审计 / 迁移 / 死信门（UPLOAD-001 等） |
+| check-debt-ledger.js | 447 | 门禁债务台账棘轮 |
+| check-delegation-boundary.js | 700 | 委派边界决策矩阵（PROCESS-004） |
+| check-delivery-baseline.js | 848 | 可交付性 D1–D10 记分板（PROCESS-014，S1） |
+| check-dependency-size.js | 539 | 依赖体积预算 |
+| check-discoverability.js | 221 | 层级可发现性（LAYOUT-006） |
+| check-doc-claims.js | 273 | 文档可执行主张（DOCS-006，S1） |
+| check-doc-drift.js | 378 | 文档与源码漂移观察（DOCS-005，S1） |
+| check-doc-numbers.js | 206 | 文档数值主张（DOCS-007，S1） |
+| check-docker-context.js | 563 | Docker 构建上下文与镜像内容契约 |
+| check-duplication.js | 194 | 重复代码检测门 |
+| check-env-gateway-pin.js | 345 | 网关环境变量钉选（RUNTIME-006） |
+| check-f2e-spec.js | 187 | 前端规格美化检查（PR 档） |
+| check-f2e-wiring.js | 448 | 前后端三向接线审计 |
+| check-feature-ownership.js | 183 | 能力域归属登记（SOURCING-004） |
+| check-file-ratchet.js | 437 | 逐文件体积棘轮（改前到改后） |
+| check-flag-registry.js | 62 | `KHY_*` 开关集中登记表结构 |
+| check-frontend-design-tokens.js | 219 | 前端设计令牌与无障碍门（FE-004、A11Y-001） |
+| check-frontend-size.js | 188 | 前端产物体积门 |
+| check-frontend-tokens.js | 135 | ai-frontend 设计令牌漂移门 |
+| check-golden-path.js | 590 | 端到端黄金路径（DESIGN-DELIV-001 D9） |
+| check-gov-rules.js | 288 | 治理总纲可机判条款守卫 |
+| check-gov-status.js | 271 | 治理状态看板一致性 |
+| check-incident-dr.js | 110 | 事件响应与灾备门（IR-001、DR-001） |
+| check-leaf-contract.js | 140 | 叶子模块契约 |
+| check-license-tiers.js | 180 | 许可证分级硬门槛（SOURCING-002） |
+| check-lifecycle-policy.js | 151 | 常驻与按需加载边界防漂移 |
+| check-memory-schema.js | 233 | 记忆记录 schema（MEMORY-002 / MEMORY-003） |
+| check-model-hardcoding.js | 155 | 模型名单一真源 |
+| check-model-list-truth.js | 133 | 模型列表真源收口点 |
+| check-moonbit-layout.js | 132 | MoonBit 模块布局（零依赖） |
+| check-native-registry.js | 589 | 依赖来源原生（PROCESS-013，S1） |
+| check-no-emoji.js | 618 | 终端与生成物禁彩色 emoji / 首字头像（S1） |
+| check-node-syntax.js | 108 | Node 语法检查 |
+| check-notify-webhook.js | 177 | 通知 webhook 契约（NOTIFY-001） |
+| check-ops-health.js | 185 | 运维健康契约（OPS-002/003） |
+| check-pattern-coverage.js | 244 | 模式标注覆盖率 |
+| check-permission-invariants.js | 236 | 权限档 fail-closed 不变量（SECURITY-004） |
+| check-prompt-taxonomy.js | 619 | 系统提示词静态 / 动态分层一致性 |
+| check-proposal-index.js | 301 | 提案制品索引完整性（SOURCING-003/006） |
+| check-protocol-conformance.js | 581 | MCP / A2A 协议一致性 |
+| check-protocol-naming.js | 317 | 协议命名（A2A 与 ACP 区分） |
+| check-provenance.js | 216 | 上游到本地溯源台账（SOURCING-001） |
+| check-python-syntax.py | 116 | Python 语法检查 |
+| check-release-triggers.js | 698 | 发布触发链路（PROCESS-005） |
+| check-repo-hygiene.js | 156 | 垃圾文件名形态（按 git 跟踪面） |
+| check-repo-layout.js | 2139 | 层级 / 根目录 / 文档索引 / 任务入口总守卫 |
+| check-rollout-stage.js | 580 | 新机制落地阶段（PROCESS-006，S1） |
+| check-roots-isomorphic.js | 45 | 根层同构观测器（S1，恒 exit 0） |
+| check-rule-scaffold.js | 256 | 规则接线完整性（M1） |
+| check-rules-registry.js | 299 | 规则登记表与真源双向可达（TOOLING-007） |
+| check-runtime-footprint.js | 441 | 运行时重量预算 |
+| check-runtime-placement.js | 171 | 运行时文件放置 |
+| check-secrets-staged.js | 287 | 暂存区高置信密钥形态扫描（离线零依赖） |
+| check-security-headers.js | 254 | 安全头与输入校验门（SEC-001 §8） |
+| check-skill-evals.js | 499 | 技能评测 |
+| check-skill-scenarios.js | 428 | 技能场景 |
+| check-ssot-data.js | 387 | 数据事实单一真源（LAYOUT-008，S1） |
+| check-staged-secrets.js | 151 | 暂存区敏感信息（含豁免表） |
+| check-tool-contract.js | 194 | 工具注册表契约 |
+| check-toplevel-side-effects.js | 283 | 模块顶层副作用（RUNTIME-012） |
+| check-touch-cost.js | 202 | 「改一处的实际代价」守卫 |
+| check-traffic-log.js | 137 | 流量日志模块结构与依赖 |
+| check-tui-cadence.js | 286 | TUI 动画节拍三方一致（RUNTIME-011） |
+| check-tui-gates.js | 136 | TUI 门控令牌预算 |
+| check-unbypassable-gate.js | 173 | 关键门不可绕过（SECURITY-002） |
+| check-upload-safety.js | 310 | 上传安全门（UPLOAD-001） |
+| check-version-bump-approval.js | 149 | MINOR / MAJOR 版本递增批准闸 |
+| check-version-freshness.js | 123 | 「该换版本号了」提示器 |
+| check-version-sync.js | 250 | 三轨 10 处版本声明一致性 |
+| check-weak-model-guard.js | 294 | 弱模型改动护栏（SECURITY-003） |
+| check-wiring.js | 190 | 反孤儿检查器接线（TOOLING-005） |
+| check-workflow-node-parity.js | 340 | 工作流节点目录与执行器 handler 对账 |
+| check-workflow-sanity.js | 434 | workflow 结构 / 触发 / 权限合理性 |
+| check-zcode-baseline.js | 557 | ZCode 级别客观代理指标记分 |
+| codemod-f2e-bridge-mobile.js | 104 | 前端移动桥接 codemod |
+| conformance-runner.mjs | 130 | 官方一致性套件运行器 |
+| discoverability-demo.js | 163 | 可发现性反例矩阵 |
+| export-dimension-health.js | 135 | 导出维度健康 |
+| export-pyproject-dependencies.py | 78 | 导出 pyproject 依赖 |
+| export-quality-dashboard.js | 85 | 导出质量看板 |
+| gen-atomic-capabilities.js | 74 | 生成原子能力注册表 |
+| generate-pattern-registry.js | 385 | 生成模式登记表 |
+| lint-debt-tracker.js | 104 | Lint 债务追踪 |
+| print-maintainer-map.js | 257 | 输出维护者地图 |
+| route-cache-observability.js | 175 | 路由缓存可观测性探针 |
+| route-cache-observability.test.js | 70 | 上述探针的自证测试 |
+| route-overhead-probe.js | 186 | 路由自身开销判据 A3 |
+| route-overhead-probe.test.js | 73 | 上述探针的自证测试 |
+| route-replay.js | 568 | 路由记录离线重放 |
+| route-replay.test.js | 418 | 上述重放器的自证测试 |
+| run-python.js | 34 | Python 解释器发现与运行包装 |
+| security-scan.js | 257 | 安全扫描器 |
+| test-a2a-mcp-server-smoke.js | 120 | A2A 服务端与 MCP 2025-03-26 冒烟 |
+| validate-json-schemas.js | 184 | `.khy/` JSON 与协议 schema 校验 |
+| validate-protocol-contracts.js | 197 | 通信协议契约校验 |
+| validate-reliability.js | 342 | 可靠性契约校验 |
+
+### 3.3 `.github/workflows/` 清单
+
+| 文件 | 触发 | job 数 | 要点 |
+|---|---|---:|---|
+| build-executables.yml | push | 5 | 独立可执行文件构建 |
+| codeowners.yml | pull_request | 3 | CODEOWNERS 校验 |
+| codeql-analysis.yml | push | 4 | CodeQL 扫描 |
+| conformance.yml | release | 4 | 官方一致性套件（独立发布门） |
+| deploy-staging.yml | workflow_dispatch | 3 | 预发布部署 |
+| docker.yml | push | 4 | Docker 镜像 CI |
+| dual-channel-release.yml | push / workflow_dispatch | 3 | pip + npm 发布；引用不存在的 `works/ship/build/esbuild-modules.js:97`，且 `publish-dual.sh` 恒带 `--rehearse:211` |
+| frontend-ci.yml | push | 5 | 前端构建与测试 |
+| labels-sync.yml | workflow_dispatch | 2 | 标签同步 |
+| native-ci.yml | push | 6 | 原生模块 CI |
+| pr-gate.yml | pull_request | 9 | PR 安全门；测试真实执行情况见 3.4 |
+| sync-gitee.yml | push | 3 | Gitee 镜像同步 |
+
+### 3.4 测试框架与 CI 的真实执行
+
+- **Jest**：`runtime/node/backend` 的 `npm test` 即 `jest`；`test:one` 也是 jest。
+- **node:test（tests/）**：`test:node` = `node --test tests/**/*.test.js`。
+- **node:test（src/）**：`test:node:src` = `node --test "src/**/*.test.js"`；
+  jest 配置把 `node:test` 套件排除，故必须有这个独立入口。接线时 383 套件 / 6087 断言全绿。
+- **聚合**：backend `test:all` = `npm test && npm run test:node && npm run test:node:src`；
+  根 `test:all` = `test:scripts && test:docs && test:backend`（不含 `scripts/ci` 下的 route 自证测试）。
+- **CI 真实执行**：
+  - `pr-gate.yml` 的 `test-baseline`（第 500 行）整体 `continue-on-error: true`，
+    其内 Jest / node:test / TUI leak 步骤也各自 report-only；失败不阻断 PR，但日志与 artifact 留档。
+  - `src-suite-baseline`（第 641 行）**阻断**，只跑 `src/**/*.test.js`。
+  - `gift-guards`（第 709 行）阻断，逐条列出 `tests/**` 与 `scripts/tests/**` 的具体文件，
+    未列入的测试不会因此执行。
+  - `python-syntax` job 使用 CI 的 Python 3.x；本机无可用 Python，无法本地复跑该 job。
+- 结论：「仓库没有测试」与事实不符；真实情况是测试入口多、PR 门只对 `src/` 全量阻断，
+  `tests/` 与 Jest 仍是 report-only。
+
+### 3.5 凭据 / JWT 链
+
+1. `runtime/node/backend/server.js:60-63` 以 `KHY_ENV_FILE` 或 backend `.env` 加载 dotenv。
+2. `server.js:92-106` 调用 `ensureJwtSecret()`；异常被 try/catch 吞掉，交给后续 env 校验。
+3. `src/bootstrap/ensureAuthSecret.js:70-105` 解析顺序：`process.env`（≥32）→ 规范 `.env` 文件
+   （≥32）→ 生成 32 字节随机 hex 并持久化。持久化失败只告警，内存密钥仍生效。
+4. `server.js:123-126` 调用 `applyEnvDefaults()` 与 `validateRequiredEnv()`；
+   后者在 `packages/shared/src/config/env.js:50-87`，production 下密钥缺失或短于 32 抛错。
+5. `docker-entrypoint.js:11-22` 在一切 require 之前检查 production 密钥，缺失或过短 `exit 1`。
+6. `ai-backend/src/routes/auth.js:23-33` 在模块加载时对 production 做同样检查并抛错；
+   开发态回退到 38 字符固定字符串。
+7. `credentialGenerator.js:245-294` 默认管理员：`KHY_ADMIN_PASSWORD` / `DEFAULT_ADMIN_PASSWORD`
+   优先；否则读已有凭据文件；否则生成 16 位密码并写 `credentials/default-admin.json`（0600 尽力而为）。
+   数据库只存 bcrypt 哈希；`ensureDefaultAdminPassword()` 会对已存在账号做哈希修复。
+8. 既有测试 `tests/ensureAuthSecret.test.js` 覆盖 env / file / generated / 弱值替换 / 重启稳定五条路径。
+
+关键差异（Phase 3 的证据基础）：容器入口与 ai-backend 会拒启，但直接 `node server.js`
+在 production 下会先自生成密钥，从而使 `validateRequiredEnv()` 通过——
+「全环境缺失 JWT 一律拒启」本轮未实施，Phase 3 只记录与验证现状。
+
+### 3.6 指令文件实测
+
+| 文件 | 行数 | UTF-8 字节 | KiB | 说明 |
+|---|---:|---:|---:|---|
+| AGENTS.md | 1299 | 81107 | 79.21 | compat 层，全量注入、无字符预算 |
+| CLAUDE.md | 335 | 22039 | 21.52 | 项目章程，红线真源 |
+| README.md | 227 | 12638 | 12.34 | 根级 .md，不生成 html 孪生 |
+| .clinerules | 14 | 994 | 0.97 | 仅 metadata 指针块 |
+| .cursor/rules/khy-maintainability.mdc | 18 | - | - | 同一指针块，`alwaysApply: true` |
+| .opencode/README.md | 41 | - | - | 描述 opencode 配置 |
+| .opencode/config.json | 24 | - | - | 一个 MCP 服务器 + 上下文文件清单 |
+| .zcode/plans/plan-sess_ee2d7822....md | 100+ | - | - | 命令自注册迁移方案 |
+
+### 3.7 基线命令与退出码
+
+| 命令 | 退出码 | 结果 |
+|---|---:|---|
+| `node scripts/ci/check-repo-layout.js` | 1 | 2 个 error：`layer-registry`（顶层 `vibe_images` 未登记，已跟踪 9 个文件）；`extension-id-hardcode`（基线 0，实测 1，`amooToolContract.test.js:85`）。warning 计数：dangling-task 101、cross-layer-require 37、domain-direction 199、functional-unit 272、entry-buffer 2406 |
+| `node scripts/ci/check-version-sync.js` | 0 | G1 1.2.2 / G2 1.6.5 / G3 0.1.0 全通过 |
+| `node scripts/ci/check-agent-docs.js --files=AGENTS.md` | 1 | 0 error / 1 warning：`AGENTS.md:1296` 引用不存在的 `works/record/ai/SKELETON.auto.md`。全仓扫描 16 份指令文件时同类 warning 共 11 条（见 [DISCOVERIES](DISCOVERIES.md) D-0-10） |
+| `node scripts/docs/verify_docs_site.js` | 1 | 49 个问题：1400 份 md、1374 份 html、15466 条本地链接；35 处缺 html、14 处断链 |
+| JSON 解析（根 package.json、RULES-REGISTRY、modules.json、ship/npm、两个后端 package.json） | 0 | 全部可解析 |
+| YAML 解析（`pnpm-workspace.yaml`，经原工作区 js-yaml） | 0 | 9 个 workspace |
+
+存量红只记录、不修；Phase 2 验证时按 finding 身份集合比较，不只比较数量。
+
+### 3.8 前提修正（相对任务书与 README）
+
+1. 「仓库没有测试」不成立：存在 Jest、`tests/` node:test、`src/` node:test 三条入口，
+   `src/` 入口已在 PR 门阻断。
+2. 「9 个版本源」是旧口径：`scripts/ci/check-version-sync.js` 当前校验 3 轨共 10 处声明
+   （G1 4 + G2 3 + G3 3），组内一致、组间刻意不同。
+3. README 的仓库结构、配置路径、版本源数量仍是迁移前口径（`services/`、`platform/`、`apps/`、
+   `kernel/`、`packaging/`、`9 个真源`），与 `runtime/`、`delivery/` 现状不符；
+   CLAUDE.md §一 R3 表的当前版本号也停在 1.1.15。
+4. AGENTS.md 实测 1299 行 / 81107 字节，远高于本阶段目标，精简前提成立。
+5. 本机无可用 Python 与 pnpm；依赖只存在于原工作区。涉及 Python 的守卫与 pnpm 安装验证
+   需另找路径或如实标注未验证。
+6. 已入仓钩子只有 3 个，`pre-push` 不在版本控制内；计划中「四个钩子」的描述需按实际修正。
+7. `phase-N:` 标题会被 `check-commit-message.js` 拒绝，已按合法类型前缀适配。
+
+### 3.9 Phase 0 交付后的复测（2026-11-12）
+
+| 命令 | 结果 |
+|---|---|
+| `node scripts/docs/verify_docs_site.js` | exit 1，问题数仍为 49（与基线相同）；源 md 1400→1402、html 1374→1376、链接 15466→15492。两份新报告均生成了孪生，未新增缺件或断链 |
+| `node scripts/ci/check-agent-docs.js`（全仓） | exit 1，0 error / 11 warning，全部为同一 `D3d-path`（见 D-0-10）；AGENTS.md 未改动 |
+| `node scripts/ci/check-repo-layout.js` | exit 1，finding 计数逐项与基线相同（`docs-index-complete` 0、`extension-id-hardcode` 1 等），未引入新 finding |
+| 索引 | `00_INDEX_其它报告-总目录.md` 收录 7→9，两份新报告均已登记并生成 html |
+
+孪生生成方式：在 `D:/Temp/docs-scoped/` 使用构建脚本的副本，仅允许写回上述三份
+目标 html（`KHY_DOCS_ALLOW` 白名单），`NODE_PATH` 指向原工作区依赖以加载
+`highlight.js@11.12.0`；`nav-data.js` 与 `dead-links.json` 未被写入（`git status` 可证）。
+因此本轮没有批量重生其它 35 份缺失孪生，也没有产出降级高亮产物。
+8. 基线不是全绿：布局与文档站守卫在 HEAD 即失败，验证时必须区分存量与新增。
+
+## 4. Phase 1 记录（未开始）
+
+- 目标：英文 description（≤120 字符）、5–8 个 topics、README 与标准 PolyForm Noncommercial
+  的授权差别说明。
+- 阻塞：商业联系方式未提供，LICENSE 子项不交付，不写占位符或虚构邮箱。
+- 将记录 GitHub 不保证自动识别自定义许可的事实，不假标标准 SPDX。
+
+## 5. Phase 2 记录（未开始）
+
+- 目标：AGENTS ≤300 行且 ≤15,000 字节；真源迁入既有规范文档，根文件只留语言策略、
+  速查、真源入口、委派与安全要点。
+- 迁移前在本文建立「原节 / 规则 / 旧锚点 → 目标文档 → 消费者」对账表。
+- 验证须包含 `check-agent-docs.js --files=AGENTS.md`、`check-rules-registry.js`、
+  `check-repo-layout.js`，并与 3.7 的基线 finding 身份比较。
+
+## 6. Phase 3 记录（未开始）
+
+- 预期交付：凭据调查、README「生产环境必改的 3 个变量」、现有生产拒启的隔离验证、
+  直接入口现状的证据记录。
+- 预期标记：部分完成（不删除首次启动自生成行为，不声称全环境 fail-fast）。
+
+## 7. Phase 4 记录（未开始）
+
+- 计划新增：`runtime/node/backend/tests/gateway/failover.contract.test.js`、
+  `tests/cli/parseInput.boundaries.test.js`、`tests/services/tokenPricing.boundaries.test.js`。
+- 依赖：工作树无 `node_modules`；不得修改锁文件。安装与执行路径在本阶段开始时确认，
+  失败则如实记录阻塞，不用跳过依赖的方式伪造通过。
+
+## 8. Phase 5 记录（未开始）
+
+- 计划新增：`scripts/release/verify-dual-channel.sh` 与必要的标准库辅助脚本、夹具。
+- 不运行 `publish-dual.sh --dry-run`；不改 `publish-dual.sh` 的执行流程。
+
+## 9. Phase 6 记录（未开始）
+
+- 三份 ADR：版本单真源、密钥链迁移、范围裁剪与命名。
+- 只读分析，零删除、零搬迁、零版本修改、零凭据读写。
+
+## 10. 恢复入口
+
+1. 读本文件与 [DISCOVERIES.md](DISCOVERIES.md)。
+2. 在隔离工作树执行 `git status --porcelain`、`git log --oneline -5`，核实上次主提交 SHA。
+3. 从「阶段状态」表中第一个未完成阶段继续；不重复主提交，不重放推送。

@@ -1,0 +1,171 @@
+# 发现记录（improve/audit-batch-1）
+
+> 本文件只登记执行中注意到、但不在本轮任务清单内的问题。按约定「发现不执行」：
+> 只记录，不顺手修改；是否处理由后续批次决定。状态与证据位置同步记于
+> [PROGRESS.md](PROGRESS.md)。
+>
+> 字段口径：预估改动量分小/中/大；优先级分 P0（阻断交付/发布）/ P1（应尽快修）/
+> P2（可排期）。所列行号均以基线 `4424c00d` 的隔离工作树为准。
+
+## Phase 0：侦察与验证基线
+
+本阶段三问的回答：
+
+1. **清单外问题**：见 D-0-1 至 D-0-8。最重的一条是双渠道发布链依赖的构建脚本
+   从未入仓（D-0-3）。
+2. **暴露架构问题的难点**：`.gitignore` 的全局 `build/` 规则与「构建脚本放在
+   `works/ship/build/`」的目录选择相冲突，而 LAYOUT-005 迁移目录时只搬了文件、
+   没有搬豁免；这说明「忽略规则」与「层级规范」是两套独立真源，迁移缺一个对账步骤。
+3. **README/AGENTS 与现实不符**：README 的目录树与运行路径整体过期（D-0-1），
+   版本真源数在 README/CLAUDE/规范三处仍写 9（D-0-5）；AGENTS.md 自身的
+   版本真源一节（3 轨道 10 源）与守卫一致，未发现失真。
+
+### D-0-1：README 顶层目录与运行路径整体过期
+
+- **证据**：`README.md:42` 称 `kernel/` 下有手写 C 内核；`README.md:97`、`:103`、
+  `:126`、`:155` 均以 `services/backend/` 为实际路径；`README.md:167-178` 的
+  L0–L6 表写 `kernel/`、`platform/`、`services/`、`software/`、`packaging/`。
+  实测仓库根只有 `apps/ delivery/ docs/ entries/ khy-Trajectory/ runtime/ scripts/
+  vibe_images/ works/`，上述五个目录均不存在。
+- **类型**：文档失真（迁移后未回写）。
+- **为什么值得做**：README 是新用户与外部评审的第一入口，路径全错会直接导致
+  「照文档操作必失败」；也会让 AI 助手按过期路径改代码。
+- **预估改动量**：中（227 行中布局、快速开始、架构速查三节需按 LAYOUT-005 重写）。
+- **风险**：低（纯文档），但需与 `check-repo-layout.js` 的 LAYERS 名册核对，
+  避免二次漂移。
+- **优先级**：P1。
+
+### D-0-2：发布链依赖的 `works/ship/build/*` 未入仓，新克隆必然构建失败
+
+- **证据**：`.github/workflows/dual-channel-release.yml:97` 调用
+  `node works/ship/build/esbuild-modules.js --prod`，`:98` 调用
+  `pack-executable.js --all`；`.gitignore:10` 的全局 `build/` 规则命中该目录，
+  而 `:12-16` 的豁免仍写 `packaging/build/`（LAYOUT-005 已于 2026-09-18 把构建脚本
+  迁到 `works/ship/build/`，豁免未随迁）。`git ls-files works/ship/build` 为空；
+  原工作区 `works/ship/build/` 下实际有 `esbuild-modules.js`、`pack-executable.js`、
+  `build-all.js` 等 7 项，全部处于未跟踪状态。
+  `.gitignore:14` 的注释自己写明「否则 Build Standalone Executables workflow 会以
+  MODULE_NOT_FOUND 失败」——该风险在迁移后已重新成立。
+- **类型**：发布链缺陷 / 忽略规则与目录规范脱节。
+- **为什么值得做**：这是「本机能跑、CI 必挂」的典型形态；tag 发布会直接失败，
+  且 `check-dependency-size.js:464` 等守卫在未构建时只打印「跳过」，不会报警。
+- **预估改动量**：小（改 `.gitignore` 豁免路径并 `git add` 该目录 7 个源文件），
+  但需确认 `shims/` 与 `*.json` 是否同为源。
+- **风险**：中（触碰发布链与忽略规则，需在干净克隆上复跑工作流的构建步骤）。
+- **优先级**：P0。
+
+### D-0-3：双渠道发布工作流恒带 `--rehearse`
+
+- **证据**：`.github/workflows/dual-channel-release.yml:211`
+  `ARGS=( "--version" "$VERSION" "--rehearse" )`，仅在 `workflow_dispatch` 时追加
+  `--tag --push -y`；tag 触发的自动发布路径没有任何分支移除 `--rehearse`。
+- **类型**：发布链缺陷。
+- **为什么值得做**：若 `publish-dual.sh` 的 `--rehearse` 语义为「演练不真发」，
+  则 tag 发布永远不会产出正式包，与 `[DESIGN-SEMVER-002]` §4 「推 v* tag → 全链发布」
+  的承诺相反。需先读脚本确认语义，再决定是删参数还是补条件。
+- **预估改动量**：小（一行条件），但需一次真实发布演练验证。
+- **风险**：中（错误修改可能导致误发，需人工批准后验证）。
+- **优先级**：P1。
+
+### D-0-4：版本真源数量三处仍写 9，CLAUDE 版本值也停在 1.1.15
+
+- **证据**：`README.md:184`「三条独立版本轨道、共 9 个真源」；
+  `CLAUDE.md:29`「三条轨道共 **9 个真源**」，`:33` G1 值写 `1.1.15`；
+  `docs/10_规范/其它规范/[DESIGN-SEMVER-002] 版本管理与发布触发规范.md:11` 与 `:201`
+  同样写「9 源 / 9 个真源」。实际守卫 `check-version-sync.js` 校验 G1 4 + G2 3 + G3 3
+  = 10 个声明，当前值为 1.2.2 / 1.6.5 / 0.1.0（本次实测 exit 0）。
+- **类型**：文档失真（G3 引入后未回写）。
+- **为什么值得做**：G3 是「依赖声明对齐」而非版本号对齐，漏登会让人误以为
+  前端版本也要追 G1；错误版本值会让读者以为仓库停在旧版。
+- **预估改动量**：小（4 处文字 + 1 处版本值）。
+- **风险**：低。
+- **优先级**：P1。
+
+### D-0-5：README 把国内镜像写成首选安装路径
+
+- **证据**：`README.md:31`
+  `python -m pip install -U khy-os -i https://pypi.tuna.tsinghua.edu.cn/simple   # 国内镜像，更快`。
+- **类型**：规范冲突（`PROCESS-013` / 规则 11 的「默认原生」精神写进了用户文档）。
+- **为什么值得做**：守卫只扫构建配置与运行时源码，扫不到 README；但文档推荐
+  会让用户默认走镜像，与「镜像须显式 opt-in」的口径相反。修法是默认命令去掉
+  `-i`，把镜像放成可选备注（或环境变量示例）。
+- **预估改动量**：小。
+- **风险**：低。
+- **优先级**：P2。
+
+### D-0-6：`pre-push` 钩子未入仓，推送前版本提示只对老克隆有效
+
+- **证据**：`works/build/githooks/` 只跟踪 `pre-commit`、`commit-msg`、`post-commit`
+  （`git ls-files works/build/githooks`）；AGENTS.md「该换版本号了」一节承诺
+  `pre-push` 钩子会在推送前报告版本新鲜度。
+- **类型**：机制缺口（承诺有、载体无）。
+- **为什么值得做**：新克隆拿不到该提示，版本 bump 提醒退化为「只有原作者本机有效」。
+- **预估改动量**：小（新增并跟踪 `works/build/githooks/pre-push`，补安装脚本引用）。
+- **风险**：低（钩子恒 exit 0）。
+- **优先级**：P2。
+
+### D-0-7：直接入口 `node server.js` 在生产模式会先自生成 JWT_SECRET，生产不拒启
+
+- **证据**：`runtime/node/backend/server.js:92-106` 在
+  `applyEnvDefaults/validateRequiredEnv`（`:123-126`）之前调用
+  `ensureJwtSecret()`；`src/bootstrap/ensureAuthSecret.js` 的顺序是
+  env → 文件 → `crypto.randomBytes(32)` 生成并写回，失败仅告警。
+  对照：`docker-entrypoint.js:11-22` 与 `ai-backend/src/routes/auth.js:23-33`
+  在 production 缺密钥时确实 `exit(1)` / 抛错。
+- **类型**：安全边界不一致（同一「生产必须显式密钥」的承诺，入口不同结论不同）。
+- **为什么值得做**：容器入口安全，直接入口不安全；攻击面取决于用户怎么启动。
+  Phase 3 只记录并补文档，不改首次启动自生成行为（避免破坏便携版）。
+- **预估改动量**：中（需定义「直接入口生产模式」并决定是拒启还是强制告警，
+  还要处理已有安装的迁移）。
+- **风险**：中（拒启会打断现有直接启动用户）。
+- **优先级**：P1。
+
+### D-0-8：基线守卫存量红，且有一条是新增回归
+
+- **证据**（原始输出存于 `D:/Temp/guard-*-baseline.txt`）：
+  - `check-repo-layout.js` exit 1：`layer-registry` error 1 处（顶层 `vibe_images/`
+    未登记）；`extension-id-hardcode` error 1 处
+    （`runtime/node/backend/src/services/domain/network/amoo/amooToolContract.test.js:85`
+    硬编码 `khy-amoon-bridge`，基线 0，属新增回归）；另有 6 类 warning
+    （dangling-task 101、cross-layer-require 37、domain-direction 199、
+    functional-unit 272、entry-buffer 2406、root-uncatalogued 1）。
+  - `check-agent-docs.js` exit 1：AGENTS.md:1296 一条「D3d 路径」warning。
+  - `docs:verify` exit 1：49 个问题（35 个源 md 缺 html 孪生、14 条断链；
+    1400 源 md / 1374 html / 15466 本地链接）。
+- **类型**：基线债务。
+- **为什么值得做**：本轮所有阶段的验证都只能做「finding 身份集合」比较，
+  不能以 exit 0 为通过标准；不登记清楚就无法判断新改动是否引入新红。
+- **预估改动量**：大（仅 `vibe_images` 登记与 extension-id 修复是小改；
+  docs 孪生与 entry-buffer 是批量工程）。
+- **风险**：低（记录不改）。
+- **优先级**：P1。
+
+### D-0-9：任务书要求的提交标题被仓库提交守卫拒绝
+
+- **证据**：`scripts/ci/check-commit-message.js:37` 要求 Conventional Commits，
+  标题不得为 `phase-N: <任务名>`；本轮改为 `docs(phase-N): ...` /
+  `test(phase-N): ...`，并在正文保留原任务名。
+- **类型**：规范冲突（一次性任务书 vs 仓库长期约定）。
+- **为什么值得做**：后续批次若照抄任务书标题会全部提交失败；应把适配写法
+  写进批次说明。
+- **预估改动量**：小（只改说明，不改守卫）。
+- **风险**：低。
+- **优先级**：P2。
+
+### D-0-10：11 份 AI 指令文件共同引用一个不存在的种子文档
+
+- **证据**：`node scripts/ci/check-agent-docs.js` 全仓扫描 16 份指令文件，得到
+  0 error / 11 warning，全部为同一类 `D3d-path`：`AGENTS.md:1296`、`CLAUDE.md:332`、
+  `.clinerules:11`、`.cursor/rules/khy-maintainability.mdc:15`、
+  `.github/copilot-instructions.md:11`、`runtime/node/backend/{AGENTS,CLAUDE}.md:11`、
+  `runtime/node/backend/.github/copilot-instructions.md:11`、
+  `works/record/{AGENTS,CLAUDE}.md:11`、`works/record/.github/copilot-instructions.md:11`
+  都写「若 `works/record/ai/SKELETON.auto.md` 存在，则以三份人写文档为准」，
+  但该文件在仓库中不存在。只用 `--files=AGENTS.md` 复跑只能看到 1 条，
+  会把它低估为单文件问题。
+- **类型**：文档失真（条件式引用生成源缺失）。
+- **为什么值得做**：11 份文件重复同一句失效引用，说明它们由同一模板生成且没做
+  存在性校验；读者无法判断机器骨架层到底有没有。
+- **预估改动量**：小（要么补生成该文件，要么删掉条件句并同步 11 份模板）。
+- **风险**：低。
+- **优先级**：P2。
