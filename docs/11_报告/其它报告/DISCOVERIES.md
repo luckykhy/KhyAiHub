@@ -431,3 +431,71 @@
   `skip` 条件或修夹具，需要逐个复现）。
 - **风险**：低（只影响本机验证体验，不影响新增测试的有效性）。
 - **优先级**：P2。
+
+## Phase 5：双渠道归档校验
+
+### 三问
+
+1. **清单外问题**：发布链上没有任何一步把 pip 与 npm 的包体放在一起比（D-5-1）；
+   `khy doctor` 的双渠道检查只披露「本机运行版本 + 渠道」，不是一致性校验（D-5-2）。
+2. **意外困难暴露的架构问题**：两条渠道的包体其实同源同构（同一个 `runtimeStaging.js`
+   从同一份 `bundle.mjs` 拷贝），真正的差异只有布局前缀。所以「一致性」校验的难点不在
+   产物本身，而在**归一化**——不做前缀归一就会把两侧各自的目录树差异误报成缺文件（D-5-3）。
+3. **README/AGENTS 主张与真实不符**：`AGENTS.md` 的版本同步一节保证的是「10 个版本声明
+   彼此一致」，`publish-dual.sh` 保证的是「两个 registry 都收到了包」；两句话合在一起很容易
+   被读成「两个渠道装的是同一份东西」，但没有任何机制在验证后者（D-5-1）。
+   另有 `OPS-MAN-139` 补记把 `KHY_DUAL_INSTALL_CHECK` 描述为服务「pip 与 npm 版本号必须一致」
+   的红线，实际输出只是运行版本的单侧披露（D-5-2）。
+
+### D-5-1：发布链无任何一步比较双渠道包体，且 npm 包体不在发布附件里
+
+- **证据**：
+  - `scripts/release/publish-dual.sh:338` 与 `:348` 只有 `npm publish --access public`
+    （`--dry-run` 与真实发布），全程没有 `npm pack`；pip 侧产物在 `entries/pip/`
+    （`build-and-audit-pip-purity.sh:37`），两侧都只被各自的审计脚本看过。
+  - `.github/workflows/dual-channel-release.yml:143-149` 用
+    `npm pack --dry-run` 取一个 tarball **文件名**去签名，不落地文件；
+    真正 `npm pack` 的只有 `.github/workflows/build-executables.yml:195`。
+  - 同文件 `:223-234` 的附件上传是 `gh release upload "$TAG" publish/payloads/* --clobber`；
+    `publish/payloads/` 由 `build-payload-assets.js` 生成，内容是源码快照
+    （`source-snapshot.json` / `.tar.gz.enc`）与 markdown vendor，**不含 wheel/sdist/tgz**。
+- **类型**：发布链缺少「包体内容一致性」这道校验；附件清单与用户预期（发布页可下载两个渠道的包）
+  不一致。
+- **为什么值得做**：渠道间内容分叉不会让任何既有守卫变红——两个 registry 各自发布成功，
+  唯一的症状是用户装完行为不同。本阶段补的 `verify-dual-channel.sh` 只在被调用时生效，
+  目前没有任何 workflow 调用它。
+- **预估改动量**：小（workflow 加两步：真实 `npm pack --pack-destination` + 调脚本），
+  但会改变发布链，需人裁决。
+- **风险**：低（校验失败即中止发布是期望行为；风险在于 pack 出来的 tarball 与
+  `npm publish` 实际内容是否一致，需要一次实测）。
+- **优先级**：P1。
+
+### D-5-2：`khy doctor` 的双渠道检查只披露单侧版本，不构成一致性校验
+
+- **证据**：`OPS-MAN-139` 补记（§「check #6：双渠道版本一致性」）写明
+  `gatherFreshInstallFacts` 产出 `dualInstall={version, channel}`，`version` 缺省惰性读
+  `path.join(root,'package.json')`，check #6 恒 `ok:true`、`level:'info'`。也就是说它回答的是
+  「本次运行的是哪个渠道、什么版本」，而不是「两个渠道装的是否一致」——只有一份
+  `package.json` 被读，没有第二个渠道的产物可对照。
+- **类型**：文档用词把「披露」写成了「一致性检查」。
+- **为什么值得做**：这条 check 名字（`KHY_DUAL_INSTALL_CHECK`）和文档措辞会让维护者以为
+  双渠道分叉会被 doctor 报出来。实际分叉时它照样 `ok:true`。
+- **预估改动量**：小（改文档措辞与 detail 文案），中（真要检测需要读第二个安装点，跨进程/跨前缀，收益有限）。
+- **风险**：低。
+- **优先级**：P2。
+
+### D-5-3：共享载荷只有一个文件，一致性风险集中在打包改写而非组装来源
+
+- **证据**：`works/ship/npm/scripts/assemble.js:37-47` 与
+  `scripts/release/assemble-pip-runtime.js:30-40` 的 `entries` 数组各只有一条
+  `{ from: entries/executables/modules/khy/bundle.mjs, to: runtime/khy/bundle.mjs }`，
+  且都经过同一个 `scripts/release/lib/runtimeStaging.js`；pip 落 `khy_platform/bundled/…`，
+  npm 落 `bundled/…`。本阶段比对时若直接对两个 `bundled/` 目录做全树 diff，会把
+  两侧布局差异误报成缺文件——必须先锚定到 `*/khy_platform/bundled` 与含
+  `"@khy-os/khy-os"` 的 `package.json` 同级 `bundled/`，再以相对路径比对。
+- **类型**：架构观察（单点载荷 + 布局不对称）。
+- **为什么值得做**：后续若 `entries` 增加第二条载荷，比对脚本自动覆盖（按目录遍历），
+  但「只比 bundle.mjs」的简化写法会立刻失真；记录这一点可避免有人把脚本改窄。
+- **预估改动量**：无（已是当前实现）。
+- **风险**：低。
+- **优先级**：P2。

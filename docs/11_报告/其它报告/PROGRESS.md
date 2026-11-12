@@ -40,7 +40,7 @@
 | Phase 2 精简 AGENTS 并迁移真源 | 完成 | 见第 5 节 | AGENTS 140 行 / 9,272 字节；真源迁入既有规范，三条守卫与基线身份一致 |
 | Phase 3 凭据调查与 README 安全说明 | 部分完成 | 见第 6 节 | HTTP/daemon 入口生产拒启已实测（RC=1 + 中文指引）；CLI deferred 步骤按既有 best-effort 契约不拦；OS keychain 未动 |
 | Phase 4 真实路径测试与 CI | 完成 | 见第 7 节 | 新增 4 个 node:test 文件 33/33 通过；既有阻塞作业 `src-suite-baseline` 直接覆盖；完整 src 套件 red 集合不变（50 → 50） |
-| Phase 5 双渠道归档校验脚本 | 未开始 | - | 只新增入口，不改发布流程 |
+| Phase 5 双渠道归档校验脚本 | 完成 | 见第 8 节 | `verify-dual-channel.sh` 10 个用例（3 正 7 负）读数符合预期；只新增入口，未改发布流程 |
 | Phase 6 三份 ADR | 未开始 | - | 只读分析，只写方案 |
 
 ## 3. Phase 0 附录：完整只读侦察
@@ -557,10 +557,92 @@ jest 侧不会误收：`jest.config.js` 会忽略含 `require('node:test')` 的�
 `phase-4: add unit tests for failover/circuit-breaker/CLI/pricing`），4 个文件、
 +648 行；`SECURITY-001` 未触发（<8）。
 
-## 8. Phase 5 记录（未开始）
+## 8. Phase 5 记录（完成）
 
-- 计划新增：`scripts/release/verify-dual-channel.sh` 与必要的标准库辅助脚本、夹具。
-- 不运行 `publish-dual.sh --dry-run`；不改 `publish-dual.sh` 的执行流程。
+只新增 `scripts/release/verify-dual-channel.sh`；`publish-dual.sh` 一行未改。
+
+### 8.1 侦察结论：两条渠道装的是同一份载荷
+
+- npm 侧 `works/ship/npm/scripts/assemble.js:37-47` 与 pip 侧
+  `scripts/release/assemble-pip-runtime.js:30-40` 都调用同一个
+  `scripts/release/lib/runtimeStaging.js`，来源都是
+  `entries/executables/modules/khy/bundle.mjs`，落点相对路径都是
+  `runtime/khy/bundle.mjs`；差别只是 `bundledDir`：
+  pip 为 `runtime/substrate/platform/khy_platform/bundled/`（wheel 内即
+  `khy_platform/bundled/runtime/khy/bundle.mjs`），npm 为
+  `works/ship/npm/bundled/`（tarball 内即 `package/bundled/runtime/khy/bundle.mjs`）。
+  entries 数组各只有一条，故「共享载荷」当前就是**一个文件**。
+- 两侧审计各看自己一半：`audit_pip_artifacts.py` 只审 pip 产物，
+  `works/ship/npm/scripts/audit-purity.js:177` 只在自己包内要求
+  `bundled/runtime/khy/bundle.mjs` 存在。没有任何一步把两个包放在一起比。
+- 版本真源三处：pip 的 `dist-info/METADATA`（sdist 为 `PKG-INFO`）、
+  npm 的 `package.json`、仓库 `pyproject.toml`。
+- 真实产物路径：pip 在 `entries/pip/*.whl|*.tar.gz`
+  （`BUILD-OUTPUTS.json` 的 `pip-dist`，`build-and-audit-pip-purity.sh:37`）；
+  npm tarball 由 `build-executables.yml:195`
+  （`npm pack works/ship/npm --pack-destination artifacts/package`）产出。
+  默认自动发现按这两处走，找不到唯一候选才要求显式传参。
+
+### 8.2 脚本行为
+
+`bash scripts/release/verify-dual-channel.sh [--pip P] [--npm N] [--expect-version X.Y.Z]
+[--no-repo-check] [--keep]`：
+
+1. 解包到 `mktemp -d`（支持目录 / `.whl`/`.zip` / `.tgz`/`.tar.gz`），退出时清理；
+2. 定位 pip 的 `*/khy_platform/bundled` 与 npm 含 `"@khy-os/khy-os"` 的
+   `package.json`，取其同级 `bundled/`；
+3. 版本三向核对 + 可选 `--expect-version`；
+4. 两侧 `bundled/` 归一化到共同前缀后逐文件比清单与 sha256（缺 / 多 / 哈希不同）；
+5. 关键入口 `runtime/khy/bundle.mjs` 两侧同哈希；npm `bin/khy.js`、
+   pip `khy_platform/cli.py` 存在且非空；
+6. 任何一项失败 → 逐条打印原因，`exit 1`；全部通过 → 「双渠道内容一致」`exit 0`。
+
+只读：不写 `entries/`、`works/ship/npm`、`publish/`，不调用 `npm pack`、
+不跑 `publish-dual.sh --dry-run`。
+
+### 8.3 验证记录（模拟产物，原始读数）
+
+夹具在仓库外 `/d/Temp/phase5-sim/`（pip 树 + npm `package/` 树，同一份
+`bundle.mjs`，版本 1.2.2）。wheel 用 Windows bsdtar `--format=zip` 打包，
+tgz/sdist 用 GNU tar 打包，均在本机可解。
+
+| 用例 | 命令要点 | 结果 |
+|---|---|---|
+| A 正常（wheel+tgz） | `--pip khy_os-1.2.2-py3-none-any.whl --npm khy-os-1.2.2.tgz` | 5 条 `[OK]`，sha256 `8968a762…c999`，`RC=0` |
+| B 正常（sdist+tgz） | `--pip khy_os-1.2.2.tar.gz` | 同上，`RC=0`（sdist 嵌套 `khy_os-1.2.2/` 与 `PKG-INFO` 被正确识别） |
+| C 正常（目录模式） | `--pip piproot --npm npmroot/package` | `RC=0` |
+| D 自动发现 | 模拟仓库根：`entries/pip/*.whl` + `artifacts/package/*.tgz`，无参数 | `RC=0`；两个候选同目录时 `RC=2` 且提示候选数 2 |
+| E 哈希漂移 | npm bundle 追加一行 | `[FAIL] 共享载荷哈希不一致` + `[FAIL] 关键入口…哈希不同`（两个 sha256 全打），`RC=1` |
+| F 版本漂移 | npm `version` 改 1.2.3 | `[FAIL] 两渠道版本不一致:pip=1.2.2 npm=1.2.3`，`RC=1` |
+| G 多文件 | npm 侧加 `stray.txt` | `[FAIL] 共享载荷只在 npm 侧存在 1 个文件`，`RC=1` |
+| H 缺关键入口 | 删 npm 侧 bundle.mjs | `[FAIL] 只在 pip 侧存在` + `[FAIL] 关键入口缺失:pip=有 npm=无`，`RC=1` |
+| I 期望版本不符 | `--expect-version 9.9.9` | pip/npm 各一条 `≠ 期望`，`RC=1` |
+| J 产物不存在 | `--pip …/nope.whl` | `[FAIL] 找不到 pip 产物`，`RC=1` |
+
+另跑 `bash -n scripts/release/verify-dual-channel.sh`（通过）与
+`--help`（打印头部说明，不再受行号漂移影响）。
+
+### 8.4 发布附件落点（只说明，未改）
+
+- `.github/workflows/dual-channel-release.yml:107` 生成
+  `publish/payloads/`（`build-payload-assets.js`：源码快照 + markdown vendor，
+  **不含 pip/npm 包体**）。
+- 同文件 `:223-234`：`gh release view || gh release create`，然后
+  `gh release upload "$TAG" publish/payloads/* --clobber`——这是唯一的附件上传点。
+- npm 侧 `:143-149` 只用 `npm pack --dry-run` 得到一个**文件名**去签名，
+  并不产出 tarball；`publish-dual.sh:338/348` 也只有 `npm publish`
+  （`--dry-run` 与真实发布），全程不 `npm pack`。
+- 因此「两渠道包体一致」目前**只在 PyPI/npm registry 上可见**，
+  发布页附件里没有可对照的包体。若将来要把它接成门，最省事的挂点是在
+  这两个包体都已存在时（`entries/pip/*` 与一次真实 `npm pack --pack-destination`
+  之后、`gh release upload` 或 `npm publish` 之前）调用本脚本；
+  本轮按要求只记录，未动 workflow。
+
+### 8.5 主提交
+
+`d06bf08c` `chore(phase-5): 新增双渠道归档内容校验`（正文保留原任务名
+`phase-5: add dual-channel content verification script`），1 个文件、+291 行；
+`SECURITY-001` 未触发。
 
 ## 9. Phase 6 记录（未开始）
 
