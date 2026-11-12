@@ -37,7 +37,7 @@
 |---|---|---|---|
 | Phase 0 侦察并记录基线 | 完成 | 见第 3 节 | 基线守卫有存量红，按 finding 身份记录 |
 | Phase 1 元数据与许可草稿 | 部分完成 | 见第 4 节 | About 草稿已交付；LICENSE 因缺商业联系方式阻塞 |
-| Phase 2 精简 AGENTS 并迁移真源 | 未开始 | - | 目标 ≤300 行且 ≤15,000 字节 |
+| Phase 2 精简 AGENTS 并迁移真源 | 完成 | 见第 5 节 | AGENTS 140 行 / 9,272 字节；真源迁入既有规范，三条守卫与基线身份一致 |
 | Phase 3 凭据调查与 README 安全说明 | 未开始 | - | 代码收紧子项预期为部分完成 |
 | Phase 4 真实路径测试与 CI | 未开始 | - | 工作树缺依赖，需先确认安装路径 |
 | Phase 5 双渠道归档校验脚本 | 未开始 | - | 只新增入口，不改发布流程 |
@@ -346,13 +346,67 @@ README 的许可段在 `README.md:223-227`：允许免费下载、运行、学�
 - 与 README 限制一致性：4.2 表逐项对照 `README.md:223-227`，无放宽。
 - 文档链接：本文件与 DISCOVERIES 的 html 孪生均存在，`docs:verify` 问题数不增加。
 
-## 5. Phase 2 记录（未开始）
+## 5. Phase 2 记录（完成）
 
-- 目标：AGENTS ≤300 行且 ≤15,000 字节；真源迁入既有规范文档，根文件只留语言策略、
-  速查、真源入口、委派与安全要点。
-- 迁移前在本文建立「原节 / 规则 / 旧锚点 → 目标文档 → 消费者」对账表。
-- 验证须包含 `check-agent-docs.js --files=AGENTS.md`、`check-rules-registry.js`、
-  `check-repo-layout.js`，并与 3.7 的基线 finding 身份比较。
+### 5.1 迁移对账表
+
+| 原 AGENTS 节（旧锚点 / 规则 ID） | 目标文档（节） | 消费者 |
+|---|---|---|
+| 工程规则 1–4 正文（含子规则 2.1–2.6、智能体工作流强制、本地检查脚本）（`RUNTIME-001`–`004`） | **新建** `docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md` §1–§6 | `check-agent-rules.js`；`RULES-REGISTRY.json` ssot；`docs/10_规范/规则卡/` |
+| 规则 5–7（修复先复现 / 新增先提问 / 删除先报部位）（`RUNTIME-007`–`009`） | 既有 `[DESIGN-ARCH-113]` | `check-agent-feedback.js`（S1 只记录） |
+| 规则 8 / 9 / 10 / 11 / 12 | 既有 `[DESIGN-PROCESS-002]`、`[DESIGN-IP-001]`+`[DESIGN-IP-002]`、`[DESIGN-AGENT-002]`、`[DESIGN-DEP-001]`+`[DESIGN-DEPLOY-001]`、`[DESIGN-DELIV-001]`+`[DESIGN-DELIV-002]` | `check-rollout-stage.js`、`check-copyright-readiness.js`、`check-agent-authz.js`、`check-native-registry.js`、`check-delivery-baseline.js` |
+| 版本同步（`PROCESS-002`） | `[DESIGN-SEMVER-001]` §5–§6（改写为 3 轨道 10 源） | `check-version-sync.js` |
+| 版本触发、R-2a、bump 提示、分发仓与分支备份（`PROCESS-005`） | `[DESIGN-SEMVER-002]`；`[DESIGN-ARCH-118]` **新增 §3.7** | `version-mode.js`、`check-version-bump-approval.js`、`check-version-freshness.js`、`sync-gitee.yml` |
+| 多机协作自举 | `[DESIGN-ARCH-118]` §3.4（陈旧 `.ai/hq` 六步改写为 `works/record/ai/hq/` + 租约） | `khy hq verify`、`works/record/ai/hq/` |
+| 手搓风格、代码评审清单、CLI/适配器 HOW-TO、代码风格 | `[OPS-MAN-013]` **新增 §13 / §14**；§5 / §6 | 人工评审；`check-agent-rules.js --changed` |
+| 治理总纲、规则遵守保障、产物落盘、数据落点 | 既有 `[DESIGN-GOV-001]`、`[DESIGN-ARCH-111]`、`[DESIGN-LAY-004]`/`[DESIGN-LAY-003]`、`DATA-LOCATIONS.json`、`DATA-SSOT.json`（AGENTS 只留指针） | `check-gov-rules.js`、`rules:gate`、`check:build-root`、`check:layout`、`check:data-layout`、`check:ssot-data` |
+| 语言策略 | **保留在 AGENTS.md（唯一真源）** | `check-agent-docs.js` D7 |
+| 项目概览、架构速查、关键入口、数据目录、维护参考 | 保留在 AGENTS.md（速查，非真源） | — |
+
+### 5.2 关键改写（不只是搬家）
+
+- `[DESIGN-RUNTIME-001]`：新建语义载体并写入 `<!-- RULES-REGISTRY -->` 标记行；
+  `RULES-REGISTRY.json` 中四条 ssot 由 `AGENTS.md#工程规则-…` 锚点改为新文档标题锚点。
+- `[DESIGN-SEMVER-001]`：版本真源由「G1 4 源」改写为「G1 4 + G2 3 + G3 3 = 10 个声明」，
+  补入 `plugin-sdk/package.json`，并写明 G1/G2 刻意不同与 `__version__` 动态解析的理由；
+  `PROCESS-002` 的 scope / constraint / ssot 同步改口。
+- `[DESIGN-SEMVER-002]`、`[DESIGN-GOV-001]`：源数口径统一为「3 轨道 10 源」。
+- `[DESIGN-ARCH-118]`：§3.4 的 `.ai/hq` 六步为陈旧内容，改写为现值（入仓位置、
+  `hq verify`、租约、动态取上游）；新增 §3.7 分发仓 `KhyAiHub` 与分支备份现状。
+- `[OPS-MAN-013]`：新增 §13 手搓风格、§14 代码评审清单；§5/§6 的 `services/backend`
+  路径改为 `runtime/node/backend`；原「相关文档」顺延为 §15。
+- `scripts/docs/gen-rules-cards.js`：`PROCESS-002` 的 ENRICH 计数改为 10 源口径，
+  重生成受影响规则卡。
+- `AGENTS.md`：140 行 / 9,272 字节，为「速查 + 真源入口」，保留语言策略与元数据指针块。
+
+### 5.3 验证
+
+| 命令 | 结果 |
+|---|---|
+| `node scripts/ci/check-agent-docs.js --files=AGENTS.md` | RC=1，0 error / 1 warning（第 137 行 `works/record/ai/SKELETON.auto.md` 不存在），与 Phase 0 基线同一 finding |
+| `node scripts/ci/check-rules-registry.js` | RC=0；TOOLING-007 / TOOLING-008 通过；36 条 `paths` 首段悬空为存量 S1 观察项 |
+| `node scripts/ci/check-repo-layout.js` | RC=1；`counts` 与 Phase 0 基线逐字段一致，唯一 error 仍是未改动文件里的 `extension-id-hardcode` |
+| `node scripts/docs/verify_docs_site.js` | RC=1，49 个问题；与 Phase 0 基线逐行 diff 仅少一条 highlight.js 降级提示；源 md 1402→1403、html 1376→1377 |
+| `git diff --numstat` | 真实内容变化 25 个已跟踪文件 + 2 个新增（新规范与其孪生）；其余 ` M` 规则卡内容 diff 为 0（EOL/过滤器噪声） |
+| `git status --porcelain -- CLAUDE.md .cursorrules .clinerules .opencode .zcode` | 无输出（其他 AI 配置文件字节未变） |
+
+孪生生成用 `scripts/docs/build_docs_site.js` 的 scoped 副本（`KHY_DOCS_ROOT` +
+`KHY_DOCS_ALLOW` 白名单），只写 12 个允许路径，`docs/19_资产/site/nav-data.js` 与
+`dead-links.json` 未被改写；`NODE_PATH` 指向原工作区的 `node_modules` 以获得
+`highlight.js`，避免产出降级 html。
+
+### 5.4 主提交
+
+本阶段拆为两笔同阶段提交（不含跨阶段改动）：
+
+| 提交 | 内容 | 文件数 |
+|---|---|---|
+| `270ba2d4` `docs(phase-2): 精简 AGENTS 并迁移规范正文`（正文保留原任务名 `phase-2: 精简 AGENTS.md，迁移真源到既有规范`） | AGENTS、新建规范、登记表、五份规范正文、五张规则卡、生成器 | 15 |
+| `d46622aa` `docs(phase-2): 同步生成 12 份受影响文档孪生` | `docs/html/` 镜像树产物 | 12 |
+
+拆分原因：单笔 27 个改动集触发 `SECURITY-001`（`check-change-safety.js` 的
+`ERROR_CHANGED_FILE_COUNT=20`，无 env 覆盖）阻断 pre-commit；按该守卫自身的建议
+「reduce the blast radius or split」，把语义文件与派生孪生分两笔，均在 Phase 2 内。
 
 ## 6. Phase 3 记录（未开始）
 
