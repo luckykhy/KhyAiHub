@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: [DESIGN-ARCH-207] 版本单真源与构建期拷贝规范.md -->
+<title>[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范</div>
+      <header class="hero reveal"><h1>[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-207-版本单真源与构建期拷贝规范">[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范</a></li><li class="lvl-2"><a href="#1-现状事实-2026-11-12-实测">1. 现状事实（2026-11-12 实测）</a></li><li class="lvl-3"><a href="#1-1-被守卫的三条轨道-共-10-处声明">1.1 被守卫的三条轨道，共 10 处声明</a></li><li class="lvl-3"><a href="#1-2-构建期真正发生拷贝的位置">1.2 构建期真正发生拷贝的位置</a></li><li class="lvl-3"><a href="#1-3-守卫之外的版本声明-6-处-全部可交付">1.3 守卫之外的版本声明（6 处，全部可交付）</a></li><li class="lvl-2"><a href="#2-问题">2. 问题</a></li><li class="lvl-2"><a href="#3-决策">3. 决策</a></li><li class="lvl-3"><a href="#d1-每条轨道指定唯一真源文件-其余全是派生副本">D1 每条轨道指定唯一真源文件，其余全是派生副本</a></li><li class="lvl-3"><a href="#d2-每个真源在登记表里显式标注-禁止第二份手写副本新增">D2 每个真源在登记表里显式标注，禁止第二份手写副本新增</a></li><li class="lvl-3"><a href="#d3-未纳管的-4-个可交付版本-先-声明关系-再决定是否-并入轨道">D3 未纳管的 4 个可交付版本，先「声明关系」再决定是否「并入轨道」</a></li><li class="lvl-3"><a href="#d4-构建期拷贝必须可复现-失败即红">D4 构建期拷贝必须可复现、失败即红</a></li><li class="lvl-2"><a href="#4-备选方案与取舍">4. 备选方案与取舍</a></li><li class="lvl-2"><a href="#5-落地步骤-提案-按顺序">5. 落地步骤（提案，按顺序）</a></li><li class="lvl-2"><a href="#6-验证与测试-实施后应满足">6. 验证与测试（实施后应满足）</a></li><li class="lvl-2"><a href="#7-风险与非目标">7. 风险与非目标</a></li><li class="lvl-2"><a href="#8-待裁项">8. 待裁项</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="design-arch-207-版本单真源与构建期拷贝规范">[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范<a class="anchor" href="#design-arch-207-版本单真源与构建期拷贝规范" aria-label="锚点">#</a></h1>
+<blockquote><p>状态：<strong>待评审</strong>（只提案，未实施；本文件不修改任何版本号、不改守卫代码）。<br>范围：仓库内所有「会被用户或 CI 读到的版本号」——包清单、wheel/sdist 元数据、<br>npm tarball、可执行产物、桌面端与移动端安装包、内核镜像。<br>上位规范：<code>AGENTS.md</code> §版本同步（= 红线 R3 / <code>PROCESS-002</code>）与<br><code>[DESIGN-SEMVER-002]</code>（= <code>PROCESS-005</code>，何时 bump / 推哪 / 自动触发）。<br>本文<strong>不覆盖</strong>它们，只回答一个它们没回答的问题：<strong>每个轨道里谁是唯一的那个文件，<br>其余是不是拷贝，拷贝发生在哪一步。</strong></p></blockquote>
+<h2 id="1-现状事实-2026-11-12-实测">1. 现状事实（2026-11-12 实测）<a class="anchor" href="#1-现状事实-2026-11-12-实测" aria-label="锚点">#</a></h2>
+<h3 id="1-1-被守卫的三条轨道-共-10-处声明">1.1 被守卫的三条轨道，共 10 处声明<a class="anchor" href="#1-1-被守卫的三条轨道-共-10-处声明" aria-label="锚点">#</a></h3>
+<p><code>scripts/ci/check-version-sync.js:38-82</code>（<code>VERSION_SPECS</code>）与 <code>:91-120</code><br>（<code>VERSION_GROUPS</code>）把版本分成三组，组内必须逐字相等：</p>
+<table><thead><tr><th>组</th><th>轨道</th><th>声明文件</th><th>当前值</th></tr></thead><tbody><tr><td><code>main-khy-os</code></td><td>G1 主包</td><td><code>pyproject.toml</code>、<code>works/ship/npm/package.json</code>、<code>runtime/node/backend/package.json</code>、<code>works/ship/modules/modules.json</code></td><td>1.2.2</td></tr><tr><td><code>ai-backend</code></td><td>G2 AI 后端生态</td><td><code>runtime/node/ai-backend/package.json</code>、<code>runtime/substrate/platform/packages/shared/package.json</code>、<code>runtime/substrate/platform/packages/plugin-sdk/package.json</code></td><td>与 G1 刻意不同</td></tr><tr><td><code>browser-ui</code></td><td>G3 浏览器 UI 共享包</td><td><code>runtime/substrate/platform/packages/ui-shared/package.json</code> 的 <code>version</code>，以及 <code>delivery/web/ai-frontend/package.json</code>、<code>delivery/channel/khyquant/frontend/package.json</code> 两处 <code>@khy/ui-shared</code> 依赖声明</td><td>依赖声明必须精确等于 ui-shared 的 version（不许 <code>^</code>/<code>~</code>）</td></tr></tbody></table>
+<p>守卫做的是<strong>组内相等</strong>，不是「谁是源、谁是拷贝」。于是 G1 的四处声明在语义上<br>是四个平级真源，任何一次手改只改三处，守卫会红——但它红的时候已经落盘了。</p>
+<h3 id="1-2-构建期真正发生拷贝的位置">1.2 构建期真正发生拷贝的位置<a class="anchor" href="#1-2-构建期真正发生拷贝的位置" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>拷贝</th><th>来源</th><th>落点</th><th>机制</th></tr></thead><tbody><tr><td>wheel / sdist 元数据</td><td><code>pyproject.toml</code> 的 <code>[project] version</code></td><td><code>*.dist-info/METADATA</code>、sdist 的 <code>PKG-INFO</code></td><td><code>python -m build</code>，版本由构建后端从 pyproject 读，<strong>不需要人再填</strong></td></tr><tr><td>npm 包版本</td><td><code>works/ship/npm/package.json</code></td><td>tarball 内 <code>package/package.json</code></td><td><code>npm pack</code> 原样打包，无派生</td></tr><tr><td>模块清单版本</td><td><code>works/ship/modules/modules.json</code></td><td>构建期被 <code>esbuild-modules.js</code> 读取（产物 <code>entries/executables/modules/&lt;id&gt;/</code>）</td><td>读取，不注入</td></tr><tr><td>CLI 显示版本</td><td><code>runtime/node/backend/package.json</code></td><td><code>khy --version</code> / banner（<code>src/cli/formatters.js:119</code>、<code>src/cli/handlers/about.js:55</code>、<code>src/cli/bannerDataService.js:55</code> 各自 <code>require</code> 同一个文件）</td><td>运行时读取，无构建期副本</td></tr><tr><td>桌面端</td><td><code>apps/khyos-desktop/package.json</code></td><td>electron-builder 安装包</td><td><strong>完全独立，不在任何组内</strong></td></tr></tbody></table>
+<p>也就是说：G1 的「单一真源」实际是 <code>pyproject.toml</code>——只有它的值会被构建工具<br>自动带进产物；另外三处是<strong>手写副本</strong>，只是被守卫逼着保持一致。G3 的依赖声明同理：<br>两处声明是手写副本，<code>ui-shared</code> 自己是源。</p>
+<h3 id="1-3-守卫之外的版本声明-6-处-全部可交付">1.3 守卫之外的版本声明（6 处，全部可交付）<a class="anchor" href="#1-3-守卫之外的版本声明-6-处-全部可交付" aria-label="锚点">#</a></h3>
+<p><code>grep</code> 全仓 <code>package.json</code> / <code>pubspec.yaml</code> / 内核 README 得到的、<strong>不属于任何轨道</strong>的版本：</p>
+<table><thead><tr><th>载体</th><th>文件</th><th>值</th><th>是否随平台发布</th></tr></thead><tbody><tr><td>Electron 桌面端</td><td><code>apps/khyos-desktop/package.json</code></td><td>0.1.1</td><td>是（独立安装包）</td></tr><tr><td>Electron 品牌壳</td><td><code>delivery/brand/khyos-desktop/</code></td><td>无独立版本，跟随上层</td><td>是</td></tr><tr><td>Flutter 移动端</td><td><code>delivery/mobile/khy-os-client-app/pubspec.yaml</code></td><td><code>1.1.17+2</code></td><td>是（APK）</td></tr><tr><td>Web 前端</td><td><code>delivery/web/ai-frontend/package.json</code></td><td>1.6.5</td><td>是（随 <code>--profile web</code>）</td></tr><tr><td>Provider Hub</td><td><code>delivery/web/provider-hub/package.json</code></td><td>0.1.0</td><td>是（可选渠道）</td></tr><tr><td>Markdown 扩展</td><td><code>delivery/extension/tools/khy-markdown/package.json</code></td><td>1.0.0</td><td>是（vendor 载荷）</td></tr><tr><td>裸机内核</td><td><code>runtime/boot/kernel/README.md</code></td><td>v0.1.0 &quot;Genesis&quot;</td><td>是（ISO，独立）</td></tr></tbody></table>
+<p>这 6 处<strong>没有守卫、也没有真源声明</strong>：<code>AGENTS.md</code> 写「10 个真源」时它们不在册。<br>其中 4 处（桌面端、移动端、内核、Web 前端）是用户直接看到版本号的地方。</p>
+<h2 id="2-问题">2. 问题<a class="anchor" href="#2-问题" aria-label="锚点">#</a></h2>
+<ol><li><strong>「真源」与「副本」没有区分</strong>。守卫只能证明「四个值相等」，不能证明</li></ol>
+<p>「改一处、其余自动跟着变」。实际流程是 <code>version-mode.js bump</code> 一次写 G1 四个文件<br>   （<code>scripts/release/version-mode.js</code>），这是一条代码路径；一旦绕开它手改，<br>   守卫是唯一防线，而它只在提交时报警，不阻止产生不一致的构建产物。</p>
+<ol><li><strong>未纳管轨道会静默漂移</strong>。Electron 0.1.1、Flutter 1.1.17+2、内核 v0.1.0</li></ol>
+<p>都没有任何检查；它们与平台版本的关系（谁该跟着谁）只写在工作习惯里。</p>
+<ol><li><strong>文档口径容易读成「10 个版本一致」</strong>。实际是「3 组内部一致、组间不同、</li></ol>
+<p>另有 6 处不在册」。这个差距目前只体现在 <code>AGENTS.md</code> 的表格里，没有在<br>   发布检查中被陈述。</p>
+<h2 id="3-决策">3. 决策<a class="anchor" href="#3-决策" aria-label="锚点">#</a></h2>
+<h3 id="d1-每条轨道指定唯一真源文件-其余全是派生副本">D1 每条轨道指定唯一真源文件，其余全是派生副本<a class="anchor" href="#d1-每条轨道指定唯一真源文件-其余全是派生副本" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>轨道</th><th>唯一真源</th><th>派生方式</th><th>派生时机</th></tr></thead><tbody><tr><td>G1 主包</td><td><code>pyproject.toml</code></td><td>其余三处由 <code>version-mode.js bump</code> 写入</td><td>bump 时（已实现）；提交门 <code>check-version-sync.js</code> 兜底</td></tr><tr><td>G2 AI 后端</td><td><code>runtime/node/ai-backend/package.json</code></td><td><code>shared</code> 与 <code>plugin-sdk</code> 跟随写入</td><td>bump 时（与 G1 同一条命令，<strong>不改变两者数值不同的现状</strong>）</td></tr><tr><td>G3 浏览器 UI</td><td><code>runtime/substrate/platform/packages/ui-shared/package.json</code></td><td>两个前端的 <code>@khy/ui-shared</code> 依赖声明精确跟随</td><td>bump 时</td></tr><tr><td>桌面端</td><td><code>apps/khyos-desktop/package.json</code></td><td>无（独立节奏）</td><td>—</td></tr><tr><td>移动端</td><td><code>delivery/mobile/khy-os-client-app/pubspec.yaml</code></td><td>无（独立节奏）</td><td>—</td></tr><tr><td>内核</td><td><code>runtime/boot/kernel/README.md</code> + 构建脚本内常量</td><td>需先收敛到一处（见待裁 1）</td><td>—</td></tr></tbody></table>
+<p>「派生」的判据不是「有脚本写过它」，而是：<strong>允许不需要人做判断的自动写入；<br>凡是需要人判断的（比如 MINOR/MAJOR，<code>AGENTS.md</code> R-2a）只在真源上做一次。</strong></p>
+<h3 id="d2-每个真源在登记表里显式标注-禁止第二份手写副本新增">D2 每个真源在登记表里显式标注，禁止第二份手写副本新增<a class="anchor" href="#d2-每个真源在登记表里显式标注-禁止第二份手写副本新增" aria-label="锚点">#</a></h3>
+<p><code>docs/10_规范/registry/</code> 下新增（或并入现有版本登记）一张表，字段：<br><code>track</code> / <code>source</code> / <code>derived[]</code> / <code>guard</code> / <code>bump command</code> / <code>owner</code>。<br>新增任何「用户能看到的版本号」必须先在这里登记；未登记的新版本串视为违规，<br>由 <code>check-doc-numbers.js</code> 之外的一条独立只读检查（可选）扫描 <code>package.json</code> /<br><code>pubspec.yaml</code> / 内核版本常量，发现未登记项时报 warning（S1 观察者起步，<br>按 <code>[DESIGN-PROCESS-002]</code> 四阶段升阶）。</p>
+<h3 id="d3-未纳管的-4-个可交付版本-先-声明关系-再决定是否-并入轨道">D3 未纳管的 4 个可交付版本，先「声明关系」再决定是否「并入轨道」<a class="anchor" href="#d3-未纳管的-4-个可交付版本-先-声明关系-再决定是否-并入轨道" aria-label="锚点">#</a></h3>
+<p>不建议直接把 Electron / Flutter / 内核塞进 G1（它们与平台版本<strong>本来就不是</strong>同一个数，<br>强行对齐等于让版本号说谎）。建议在登记表里声明三种关系之一：</p>
+<ul><li><code>independent</code>：与平台版本无约束（Provider Hub、Markdown 扩展）；</li><li><code>pinned-to-platform</code>：必须跟随平台 MINOR（桌面端、移动端可选）；</li><li><code>product-version</code>：内核这类独立产品版本（v0.1.0），与平台互不约束。</li></ul>
+<p>本轮<strong>只登记关系，不加数值约束</strong>。</p>
+<h3 id="d4-构建期拷贝必须可复现-失败即红">D4 构建期拷贝必须可复现、失败即红<a class="anchor" href="#d4-构建期拷贝必须可复现-失败即红" aria-label="锚点">#</a></h3>
+<ul><li>wheel/sdist 元数据只从 <code>pyproject.toml</code> 来——任何在 <code>setup.py</code> / <code>MANIFEST.in</code></li></ul>
+<p>里手写版本的做法禁止（<code>MANIFEST.in</code> 已是生成物，<code>render_manifest.py</code>）。</p>
+<ul><li>npm tarball 的 <code>package.json</code> 不做二次改写（当前即如此），保证「打包后版本 ==</li></ul>
+<p><code>works/ship/npm/package.json</code>」。</p>
+<ul><li>若将来需要在产物里嵌入版本（例如 bundle 内 <code>KHY_VERSION</code> 常量），</li></ul>
+<p>必须在构建脚本里从真源读取并注入，且由产物自检脚本回读校验——<br>  禁止在源码里手写第二份字面量。</p>
+<h2 id="4-备选方案与取舍">4. 备选方案与取舍<a class="anchor" href="#4-备选方案与取舍" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>方案</th><th>优点</th><th>代价</th><th>结论</th></tr></thead><tbody><tr><td>A. 保持现状（10 处手写 + 守卫）</td><td>零改动</td><td>「真源」语义仍是假的；未纳管 6 处继续漂移</td><td>不采纳为主方案</td></tr><tr><td>B. 单一 <code>version.json</code> 全仓派生</td><td>结构最干净</td><td>要改 10 个文件的本体，<code>python -m build</code> 仍需 pyproject；破坏 <code>PROCESS-002</code> 的既有判据</td><td>不采纳（改动面超过收益）</td></tr><tr><td>C. <strong>每轨道一真源 + 派生 + 登记表</strong>（本提案）</td><td>与现有守卫/发布脚本兼容；可增量落地</td><td>需要一张登记表与一次「关系声明」人工裁决</td><td>采纳</td></tr></tbody></table>
+<h2 id="5-落地步骤-提案-按顺序">5. 落地步骤（提案，按顺序）<a class="anchor" href="#5-落地步骤-提案-按顺序" aria-label="锚点">#</a></h2>
+<ol><li>新增版本登记表（<code>docs/10_规范/registry/VERSION-TRACKS.json</code> 或并入现有登记），</li></ol>
+<p>填入本文 §3 D1 的 6 行。</p>
+<ol><li><code>version-mode.js bump</code> 增加 <code>--track</code> 语义说明（当前只处理 G1；G2/G3 是否同批</li></ol>
+<p>bump 需人裁决）——<strong>不改行为，只补文档与错误提示</strong>。</p>
+<ol><li>把本文 §1.3 的 4 个可交付版本按 D3 标关系（<code>independent</code> 即可先落地）。</li><li>可选：新增只读检查 <code>check-version-registry.js</code>，S1 观察者档，扫未登记版本串。</li></ol>
+<h2 id="6-验证与测试-实施后应满足">6. 验证与测试（实施后应满足）<a class="anchor" href="#6-验证与测试-实施后应满足" aria-label="锚点">#</a></h2>
+<ul><li><code>node scripts/ci/check-version-sync.js</code> 仍 exit 0，且输出中能读到三组各自的唯一值。</li><li>构造一次「只改 <code>pyproject.toml</code>」的假变更：守卫必须报出其余三处不一致</li></ul>
+<p>（现有行为，回归用例已有；新增登记表后仍须通过）。</p>
+<ul><li>登记表自检：每个 <code>derived[]</code> 都能在仓库里找到该文件；每个 <code>source</code> 只出现在</li></ul>
+<p>一行 <code>source</code> 字段里（无重复真源）。</p>
+<ul><li>未登记版本扫描（若落地）：拿掉 Electron 的登记行后，检查应报出一条 warning。</li></ul>
+<h2 id="7-风险与非目标">7. 风险与非目标<a class="anchor" href="#7-风险与非目标" aria-label="锚点">#</a></h2>
+<p><strong>风险</strong></p>
+<ul><li>把 Electron / Flutter 标成 <code>pinned-to-platform</code> 会引入新的 bump 负担；</li></ul>
+<p>如果 CI 不覆盖它们的构建，约束会变成「文档承诺、实际无人执行」——<br>  这正是 <code>[DESIGN-ARCH-111]</code> 批判的模式。故本轮只标 <code>independent</code>。</p>
+<ul><li>G2/G3 是否与 G1 同批 bump 涉及发布节奏，属人的决定，不在本文替人拍板。</li></ul>
+<p><strong>非目标</strong></p>
+<ul><li>不统一 G1/G2/G3 的数值（<code>AGENTS.md</code> 明确要求组间刻意不同）。</li><li>不修改 <code>CHANGELOG</code> 驱动的 MINOR/MAJOR 判据，不修改 T4 开发态 PATCH+1。</li><li>不新增 tag、不推送、不改发布 workflow（Phase 5 已把发布附件落点记在 PROGRESS §8.4）。</li></ul>
+<h2 id="8-待裁项">8. 待裁项<a class="anchor" href="#8-待裁项" aria-label="锚点">#</a></h2>
+<ol><li><strong>内核版本的唯一位置</strong>：README 写 v0.1.0，构建脚本里可能另有常量——</li></ol>
+<p>需要人在「README 作真源」与「构建脚本常量作真源」之间选一个（本轮未改代码，<br>   未展开核实两者是否已分叉）。</p>
+<ol><li><strong>桌面端与移动端是否跟随平台 MINOR</strong>：影响两个独立安装包的发布节奏。</li><li><strong>G2/G3 是否与 G1 同批 bump</strong>：<code>version-mode.js</code> 目前只覆盖 G1，需要人的口径。</li></ol>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-206] Khyos 文件管理器基座重构方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-206] Khyos 文件管理器基座重构 — 「AI + 人工双模」综合型系统工具</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

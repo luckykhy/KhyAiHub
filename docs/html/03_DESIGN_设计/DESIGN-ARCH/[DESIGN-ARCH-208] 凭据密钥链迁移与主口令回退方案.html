@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: [DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案.md -->
+<title>[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案</div>
+      <header class="hero reveal"><h1>[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-208-凭据密钥链迁移与主口令回退方案">[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案</a></li><li class="lvl-2"><a href="#1-现状-2026-11-12-实测-五类凭据-四套保护强度">1. 现状（2026-11-12 实测，五类凭据、四套保护强度）</a></li><li class="lvl-3"><a href="#1-1-已有资产-本方案不重造">1.1 已有资产（本方案不重造）</a></li><li class="lvl-3"><a href="#1-2-结论-不需要新的密码学-需要-把-kek-从弱来源搬到强来源-把明文池纳入信封">1.2 结论：不需要新的密码学，需要「把 KEK 从弱来源搬到强来源」+「把明文池纳入信封」</a></li><li class="lvl-2"><a href="#2-问题陈述">2. 问题陈述</a></li><li class="lvl-2"><a href="#3-决策">3. 决策</a></li><li class="lvl-3"><a href="#d1-引入统一的-credentialkeyservice-按优先级解析根密钥-cmk">D1 引入统一的 `credentialKeyService`，按优先级解析根密钥（CMK）</a></li><li class="lvl-3"><a href="#d2-信封格式不变-覆盖面扩大">D2 信封格式不变，覆盖面扩大</a></li><li class="lvl-3"><a href="#d3-windows-钥匙串实现选择-不引入原生依赖">D3 Windows 钥匙串实现选择（不引入原生依赖）</a></li><li class="lvl-3"><a href="#d4-迁移-幂等-可中断-可回滚">D4 迁移（幂等、可中断、可回滚）</a></li><li class="lvl-3"><a href="#d5-主口令与首次改口令语义">D5 主口令与首次改口令语义</a></li><li class="lvl-2"><a href="#4-备选方案">4. 备选方案</a></li><li class="lvl-2"><a href="#5-测试计划-实施后">5. 测试计划（实施后）</a></li><li class="lvl-2"><a href="#6-风险与非目标">6. 风险与非目标</a></li><li class="lvl-2"><a href="#7-待裁项">7. 待裁项</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="design-arch-208-凭据密钥链迁移与主口令回退方案">[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案<a class="anchor" href="#design-arch-208-凭据密钥链迁移与主口令回退方案" aria-label="锚点">#</a></h1>
+<blockquote><p>状态：<strong>待评审</strong>（只提案，未实施；本文件不读写任何真实凭据、不改任何存储实现）。<br>范围：所有「落盘后可被他人读到、且读到即等于拿到权限」的凭据——<br>渠道 API Key、API Key 池、配置同步中的敏感字段、MCP OAuth token。<br>不在范围：CLI 账号口令（已单向哈希，见 §1.1 第 5 行）、模型文件、日志。<br>上位约束：<code>AGENTS.md</code> §安全须知（API key 存 <code>~/.khyquant/config.json</code>，已 gitignore）、<br>红线 <code>SECURITY-001</code>（密钥防泄露）、<code>RUNTIME-001</code>（零硬编码：密钥不得写进源码）。<br>相关事实记录：<code>[DESIGN-ARCH-207]</code> §1（版本轨道，与本文无关，仅同批交付）。</p></blockquote>
+<h2 id="1-现状-2026-11-12-实测-五类凭据-四套保护强度">1. 现状（2026-11-12 实测，五类凭据、四套保护强度）<a class="anchor" href="#1-现状-2026-11-12-实测-五类凭据-四套保护强度" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>#</th><th>凭据</th><th>落点</th><th>现有保护</th><th>强度判定</th></tr></thead><tbody><tr><td>1</td><td>渠道 API Key</td><td>配置数据库字段</td><td>AES-256-GCM 双层信封（KEK 包 DEK），<code>v2:</code> 格式，支持退役 KEK 与逐条重包（<code>channelApiCrypto.js:41-51</code> <code>KHY_CHANNEL_KEY_SECRET</code> / <code>_PREVIOUS</code> / <code>_STRICT</code>，<code>:120</code> <code>resolveKeyRing</code>，<code>:311-323</code> <code>needsRewrap</code>/<code>reEncryptApiKey</code>）</td><td><strong>可用</strong>，但 KEK 默认来自「主机名派生」（<code>:65</code> <code>_fallbackSecret</code>，盐 <code>khy-channel-api-key:v1</code>）——拿到数据库文件的人在同一台机器上能解出明文；文件头注释已如实承认这一点</td></tr><tr><td>2</td><td>API Key 池</td><td><code>~/.khyquant/api_keys.json</code>（<code>apiKeyPool.js:30</code>）</td><td><strong>明文 JSON</strong>，默认 <code>0600</code>（<code>:49</code>，可用 <code>KHY_CREDENTIALS_FILE_MODE=666</code> 显式回退）；有 legacy 迁移</td><td><strong>弱</strong>：备份、同步盘、误提交、管理员读取都会直接泄露</td></tr><tr><td>3</td><td>配置同步敏感字段</td><td>数据库</td><td>AES-256-GCM（<code>configSyncService.js:27</code>），但 KEK = <code>pbkdf2Sync(salt, salt, 10000, 32, 'sha256')</code>，<code>salt = sha256(&quot;khy-config-sync-&lt;userId&gt;-&lt;hostname&gt;&quot;)</code>（<code>:33-40</code>）</td><td><strong>仅混淆</strong>：密钥不含任何秘密成分，能读库 + 知道 userId/hostname 的人可离线复算</td></tr><tr><td>4</td><td>MCP OAuth token</td><td>默认文件；可选 keychain</td><td>keychain 后端：darwin <code>security</code>、linux <code>secret-tool</code>（<code>oauthTokenStore.js:485-509</code> / <code>:511-535</code>），<strong>win32 走 <code>else</code> 分支回退文件</strong>（<code>:500-506</code>）</td><td><strong>平台不均</strong>：三平台里最主流的 Windows 没有钥匙串支持</td></tr><tr><td>5</td><td>CLI 账号口令</td><td><code>~/.khyquant/credentials.json</code>（<code>cliAuthService.js:38</code>）</td><td>PBKDF2 哈希 + <code>0600</code>（<code>:104-106</code>）；服务端优先</td><td><strong>合规</strong>（单向），无需迁移</td></tr></tbody></table>
+<h3 id="1-1-已有资产-本方案不重造">1.1 已有资产（本方案不重造）<a class="anchor" href="#1-1-已有资产-本方案不重造" aria-label="锚点">#</a></h3>
+<ul><li>信封格式与轮换机制（DEK 每条独立、KEK 环、逐条重包）是<strong>现成的、可复用的</strong>。</li></ul>
+<p><code>channelApiCrypto.js</code> 的 7 段 <code>v2:</code> 格式已经解决了「换钥不丢数据」这个最难的问题。</p>
+<ul><li>平台钥匙串命令已有先例（<code>oauthTokenStore</code> 的 <code>security</code> / <code>secret-tool</code>）。</li><li>端口/平台探测、<code>KHY_DATA_HOME</code>、便携部署判定（<code>utils/dataHome.js</code>）都已存在。</li></ul>
+<h3 id="1-2-结论-不需要新的密码学-需要-把-kek-从弱来源搬到强来源-把明文池纳入信封">1.2 结论：不需要新的密码学，需要「把 KEK 从弱来源搬到强来源」+「把明文池纳入信封」<a class="anchor" href="#1-2-结论-不需要新的密码学-需要-把-kek-从弱来源搬到强来源-把明文池纳入信封" aria-label="锚点">#</a></h3>
+<h2 id="2-问题陈述">2. 问题陈述<a class="anchor" href="#2-问题陈述" aria-label="锚点">#</a></h2>
+<ol><li>主 KEK 的<strong>默认来源</strong>是主机名，不是秘密。<code>KHY_REQUIRE_CHANNEL_KEY_SECRET=1</code></li></ol>
+<p>能强制拒绝弱回退，但默认关——绝大多数安装不会设置它。</p>
+<ol><li><code>api_keys.json</code> 根本不加密，信封机制没覆盖到它。</li><li>配置同步的「加密」在密码学上等于编码（密钥可推导）。</li><li>便携部署是常态（<code>D:\Portable</code>、U 盘），而操作系统钥匙串是<strong>本机用户作用域</strong>：</li></ol>
+<p>U 盘换机器后 DPAPI/Keychain 密文解不开，必须有主口令回退，否则就是把数据锁死。</p>
+<h2 id="3-决策">3. 决策<a class="anchor" href="#3-决策" aria-label="锚点">#</a></h2>
+<h3 id="d1-引入统一的-credentialkeyservice-按优先级解析根密钥-cmk">D1 引入统一的 <code>credentialKeyService</code>，按优先级解析根密钥（CMK）<a class="anchor" href="#d1-引入统一的-credentialkeyservice-按优先级解析根密钥-cmk" aria-label="锚点">#</a></h3>
+<pre><code>OS 钥匙串（win32 DPAPI / darwin Keychain / linux libsecret）
+  → 显式 env（KHY_CHANNEL_KEY_SECRET，operator 握有）
+  → 主口令（用户输入，scrypt 派生）
+  → 拒绝（默认）
+  → 主机名弱回退（仅 KHY_ALLOW_WEAK_KEK=1 时允许，且每次启动打 WARN）</code></pre>
+<ul><li>解析出的 32 字节<strong>主密钥（CMK）</strong>缓存在进程内存，只在启动时解析一次。</li><li>现有 <code>channelApiCrypto</code> 的 KEK 概念与 CMK 合并：<code>resolveKeyRing()</code> 的「主 KEK」</li></ul>
+<p>即 CMK；退役 KEK 列表保持不变，以兼容已加密的存量数据。</p>
+<ul><li>删除「静默弱回退」：默认改为<strong>要求</strong>上述任一来源；解析失败时给出三行中文指引</li></ul>
+<p>（设置 env / 初始化主口令 / 显式允许弱回退），绝不静默用主机名加密。</p>
+<h3 id="d2-信封格式不变-覆盖面扩大">D2 信封格式不变，覆盖面扩大<a class="anchor" href="#d2-信封格式不变-覆盖面扩大" aria-label="锚点">#</a></h3>
+<ul><li>继续使用 <code>v2:&lt;wIv&gt;:&lt;wTag&gt;:&lt;wDek&gt;:&lt;iv&gt;:&lt;tag&gt;:&lt;ct&gt;</code>（7 段）。<strong>不新增 v3</strong>：</li></ul>
+<p>迁移期新旧记录共存，<code>needsRewrap()</code> 已经能识别待重包记录。</p>
+<ul><li>纳入范围：<ul><li><code>api_keys.json</code> 的 <code>key</code> / <code>secret</code> 字段值改为信封串（保留文件与字段名，</li></ul></li></ul>
+<p>值是 <code>v2:</code> 前缀则解密，否则按明文读并标记待迁移）——离线可用性不变；</p>
+<ul><li><code>configSyncService</code> 的 <code>_deriveKey(userId)</code> 改为 <code>credentialKeyService.resolve()</code>，</li></ul>
+<p>存量密文用旧的「可推导密钥」解密一次后重包（一次性迁移，见 D4）；</p>
+<ul><li>MCP OAuth token 的 <code>keychain</code> 后端补 win32 实现，<code>file</code> 后端默认改为信封加密。</li></ul>
+<h3 id="d3-windows-钥匙串实现选择-不引入原生依赖">D3 Windows 钥匙串实现选择（不引入原生依赖）<a class="anchor" href="#d3-windows-钥匙串实现选择-不引入原生依赖" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>方案</th><th>优点</th><th>代价</th><th>结论</th></tr></thead><tbody><tr><td><code>keytar</code> 原生模块</td><td>API 统一</td><td>需要按平台编译，仓库 <code>deliveryValidator.js:24-47</code> 已把 keytar 列为「已知原生模块」；独立可执行产物会多一份二进制</td><td>不采纳</td></tr><tr><td>DPAPI via PowerShell（<code>[System.Security.Cryptography.ProtectedData]</code>）</td><td>零依赖、用户作用域、系统级保护</td><td>每次启动多一次进程调用（约数百毫秒）；脚本需 base64 传参避免引号注入</td><td><strong>采纳</strong>（仅在 win32，且仅在需要读/写 CMK 时调用一次）</td></tr><tr><td><code>cmdkey</code></td><td>系统自带</td><td>只写不读，无法取回密钥</td><td>不采纳</td></tr><tr><td>纯主口令（不做钥匙串）</td><td>实现最简</td><td>每次启动都要用户输入，便携场景可接受但桌面场景打扰</td><td>作为回退，不单独采用</td></tr></tbody></table>
+<p>PowerShell 调用约束：参数一律经 stdin 传 base64，不拼接用户输入；失败只返回<br>「不可用」，由上层按 D1 顺序降级，<strong>不允许 fail-open 成弱密钥</strong>（对齐<br><code>RUNTIME-010</code> A2-3「授权解析禁止 fail-open」的精神）。</p>
+<h3 id="d4-迁移-幂等-可中断-可回滚">D4 迁移（幂等、可中断、可回滚）<a class="anchor" href="#d4-迁移-幂等-可中断-可回滚" aria-label="锚点">#</a></h3>
+<ol><li><strong>准备</strong>：启动时解析 CMK；若不存在，引导用户选择「使用系统钥匙串」或</li></ol>
+<p>「设置主口令」；两者都失败且未显式允许弱 KEK → 拒绝启动加密写入路径<br>   （读取旧明文仍可用，避免把用户锁在门外）。</p>
+<ol><li><strong>扫描</strong>：列出待迁移项——<code>api_keys.json</code> 中非 <code>v2:</code> 的值、配置同步中</li></ol>
+<p><code>needsRewrap()</code> 为真的记录、OAuth 文件后端中的 token。</p>
+<ol><li><strong>重包</strong>：逐条用 <code>reEncryptApiKey()</code> 的同一逻辑写入新信封；每成功一条立即落盘</li></ol>
+<p>（journal 记 <code>id + 旧格式指纹</code>），中断后从 journal 续跑，重复执行无副作用。</p>
+<ol><li><strong>切换</strong>：全部迁移完成后，才允许从 env/钥匙串移除旧 KEK；</li></ol>
+<p>旧 KEK 在 <code>KHY_CHANNEL_KEY_SECRET_PREVIOUS</code> 里保留至少一个发布周期。</p>
+<ol><li><strong>回滚</strong>：把 <code>KHY_CHANNEL_KEY_SECRET</code> 指回旧值 + 保留退役环即可解密；</li></ol>
+<p><strong>任何一步都不删除已迁移数据</strong>，只追加新信封。</p>
+<ol><li><strong>撤销弱回退</strong>：迁移完成后打一条 WARN 提示可移除 <code>KHY_ALLOW_WEAK_KEK</code>。</li></ol>
+<h3 id="d5-主口令与首次改口令语义">D5 主口令与首次改口令语义<a class="anchor" href="#d5-主口令与首次改口令语义" aria-label="锚点">#</a></h3>
+<ul><li><strong>派生</strong>：<code>scrypt(password, perInstallSalt, N=2^15, r=8, p=1, 32B)</code> → 口令密钥（PK）。</li></ul>
+<p>每安装随机盐（32B）与参数一起存于本地 <code>keyring.json</code>（不含口令、不可逆推）。</p>
+<ul><li><strong>包裹</strong>：随机生成 CMK（32B），用 PK 做 AES-256-GCM 包裹后存 <code>keyring.json</code>。</li></ul>
+<p><strong>数据只依赖 CMK</strong>，改口令 = 用新 PK 重包 CMK，<strong>不触碰任何数据密文</strong>。</p>
+<ul><li><strong>首次设置</strong>：用户首次选择主口令时生成 salt + CMK + 包裹体；若此前已有</li></ul>
+<p>弱 KEK 加密的数据，按 D4 迁移到 CMK。</p>
+<ul><li><strong>改口令</strong>：验证旧口令 → 解出 CMK → 用新口令派生 PK' → 写新包裹体（原子替换</li></ul>
+<p><code>keyring.json</code>，旧文件保留为 <code>.bak</code> 一个周期）。<strong>改口令与数据重加密解耦</strong>，<br>  因而不会出现「改到一半断电导致一半数据用旧钥、一半用新钥」。</p>
+<ul><li><strong>忘记口令</strong>：CMK 不可恢复，这是设计选择而非缺陷。如实提示：「已加密的渠道密钥</li></ul>
+<p>无法找回，需要重新填写；未加密的本地文件不受影响。」不得伪造「重置」路径。</p>
+<h2 id="4-备选方案">4. 备选方案<a class="anchor" href="#4-备选方案" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>方案</th><th>说明</th><th>取舍</th></tr></thead><tbody><tr><td>只做 env KEK，不做钥匙串</td><td>现有机制 + 文档要求生产必配</td><td>不解决「默认安装是弱密钥」与便携场景</td></tr><tr><td>全量搬到数据库并统一信封</td><td>单一存储，最干净</td><td>离线/后端未启动时读不到 Key，违反 <code>configSyncService</code> 的离线兜底契约</td></tr><tr><td><strong>本方案：KEK 分层解析 + 信封扩面 + 主口令回退</strong></td><td>兼容存量格式与离线语义</td><td>需要新增一个启动期密钥解析器与一次迁移</td></tr></tbody></table>
+<h2 id="5-测试计划-实施后">5. 测试计划（实施后）<a class="anchor" href="#5-测试计划-实施后" aria-label="锚点">#</a></h2>
+<ol><li><strong>信封</strong>：固定向量（KEK/DEK/IV 注入）验证 <code>v2:</code> 加解密、篡改 tag 返回空、</li></ol>
+<p>v1 三段落仍可读。</p>
+<ol><li><strong>KEK 解析顺序</strong>：注入假适配器，断言六种组合的解析结果与 WARN 文案；</li></ol>
+<p>「全部失败且未允许弱回退」必须抛错而不是返回主机名密钥（回归当前默认行为）。</p>
+<ol><li><strong>钥匙串适配器</strong>：darwin/linux 用假命令桩；win32 用假 PowerShell 桩，</li></ol>
+<p>断言 base64 stdin 传递与失败降级；断言失败不会写出任何密文。</p>
+<ol><li><strong>迁移</strong>：构造 3 条明文 + 2 条旧 KEK 记录，在「第 2 条后中断」再续跑，</li></ol>
+<p>断言终态全部为 CMK 信封、journal 无重复、数据字节可解回原文。</p>
+<ol><li><strong>改口令</strong>：改口令前后所有数据可解；<code>keyring.json.bak</code> 可用旧口令解出 CMK；</li></ol>
+<p>断在「新包裹体已写、旧文件未删」时仍可读。</p>
+<ol><li><strong>便携跨机模拟</strong>：把数据目录复制到另一 <code>KHY_DATA_HOME</code>（模拟换机器），</li></ol>
+<p>钥匙串密文不可用 → 主口令路径可解；弱回退关闭时必须明确报错。</p>
+<h2 id="6-风险与非目标">6. 风险与非目标<a class="anchor" href="#6-风险与非目标" aria-label="锚点">#</a></h2>
+<p><strong>风险</strong></p>
+<ul><li>DPAPI 密文与「当前 Windows 用户」绑定：换用户/换机器即不可解。文档必须写清楚</li></ul>
+<p>「钥匙串 = 本机用户作用域」，并把主口令作为便携场景的一等公民。</p>
+<ul><li>迁移期间两套 KEK 并存，若用户同时用旧版本客户端写入，会产生新的旧格式记录——</li></ul>
+<p>journal 续跑必须能识别并重包，不能假设「一次跑完」。</p>
+<ul><li>配置同步的存量密文由可推导密钥保护，迁移窗口内仍可被离线解出；</li></ul>
+<p>建议在迁移完成的同一版本里删除该派生函数（否则等于留着后门）。</p>
+<p><strong>非目标</strong></p>
+<ul><li>不引入 keytar 或任何需要编译的原生模块。</li><li>不改 CLI 账号口令的 PBKDF2 方案（单向哈希已足够）。</li><li>不在本轮触碰真实用户数据、不写迁移脚本（属实现阶段，需人批准后单独立项）。</li><li>不改 <code>~/.khyquant</code> 目录结构（属 <code>[DESIGN-ARCH-209]</code> 的兼容期方案）。</li></ul>
+<h2 id="7-待裁项">7. 待裁项<a class="anchor" href="#7-待裁项" aria-label="锚点">#</a></h2>
+<ol><li>默认是否要求显式 KEK（即 <code>KHY_REQUIRE_CHANNEL_KEY_SECRET</code> 默认改为开）——</li></ol>
+<p>会影响现有安装的启动行为，必须由人拍板。</p>
+<ol><li>主口令的最小长度/强度策略（是否强制 ≥12 位、是否允许纯数字）。</li><li>Windows 是否接受「每次启动调用一次 PowerShell」的延迟（实测值需在实现阶段测）。</li><li>旧 KEK 在退役环里保留几个发布周期。</li></ol>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-209] 产品范围裁剪与命名口径.html"><div class="dir">下一篇 →</div><div class="ttl">[DESIGN-ARCH-209] 产品范围裁剪与命名口径</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

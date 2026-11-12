@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: [DESIGN-ARCH-209] 产品范围裁剪与命名口径.md -->
+<title>[DESIGN-ARCH-209] 产品范围裁剪与命名口径 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-209] 产品范围裁剪与命名口径</div>
+      <header class="hero reveal"><h1>[DESIGN-ARCH-209] 产品范围裁剪与命名口径</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-209-产品范围裁剪与命名口径">[DESIGN-ARCH-209] 产品范围裁剪与命名口径</a></li><li class="lvl-2"><a href="#1-现状事实-2026-11-12-实测">1. 现状事实（2026-11-12 实测）</a></li><li class="lvl-3"><a href="#1-1-四个范围档位">1.1 四个范围档位</a></li><li class="lvl-3"><a href="#1-2-命名变体">1.2 命名变体</a></li><li class="lvl-3"><a href="#1-3-单一真源-的层级文档有三份-互不一致">1.3 「单一真源」的层级文档有三份，互不一致</a></li><li class="lvl-3"><a href="#1-4-khyquant-引用基线">1.4 `~/.khyquant` 引用基线</a></li><li class="lvl-2"><a href="#2-问题">2. 问题</a></li><li class="lvl-2"><a href="#3-决策">3. 决策</a></li><li class="lvl-3"><a href="#d1-四个档位写进登记表-判据只有一条">D1 四个档位写进登记表，判据只有一条</a></li><li class="lvl-3"><a href="#d2-版本归属按档位分层-不强行并轨">D2 版本归属按档位分层，不强行并轨</a></li><li class="lvl-3"><a href="#d3-命名三列固定-禁止第四种">D3 命名三列固定，禁止第四种</a></li><li class="lvl-3"><a href="#d4-层级真源收敛到守卫-文档改成指针">D4 层级真源收敛到守卫，文档改成指针</a></li><li class="lvl-3"><a href="#d5-khyquant-三期兼容-且-永不自动迁移">D5 `~/.khyquant` 三期兼容，且**永不自动迁移**</a></li><li class="lvl-2"><a href="#4-备选方案与取舍">4. 备选方案与取舍</a></li><li class="lvl-2"><a href="#5-落地步骤-提案-按顺序">5. 落地步骤（提案，按顺序）</a></li><li class="lvl-2"><a href="#6-验证与测试-实施后应满足">6. 验证与测试（实施后应满足）</a></li><li class="lvl-2"><a href="#7-风险与非目标">7. 风险与非目标</a></li><li class="lvl-2"><a href="#8-待裁项">8. 待裁项</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="design-arch-209-产品范围裁剪与命名口径">[DESIGN-ARCH-209] 产品范围裁剪与命名口径<a class="anchor" href="#design-arch-209-产品范围裁剪与命名口径" aria-label="锚点">#</a></h1>
+<blockquote><p>状态：<strong>待评审</strong>（只提案，未实施；本文不改任何代码、不改目录结构、不迁移任何用户数据、<br>不改任何版本号）。<br>范围：回答三件事——<br>① 仓库里哪些东西属于「平台本体」、哪些是<strong>随平台分发的独立项目载体</strong>、哪些是可卸载的<strong>伴侣应用</strong>；<br>② 同一事物在代码 / 清单 / 界面 / 文档里有几种叫法，<strong>以哪一列为准</strong>；<br>③ <code>~/.khyquant</code> 旧数据家给出多长兼容期、以及为什么<strong>不做自动迁移</strong>。<br>上位规范：<code>AGENTS.md</code> 项目概览（khyquant 是独立项目，人 2026-09-28 明示）、<br><code>[DESIGN-LAY-005]</code>（层级）、<code>[DESIGN-ARCH-068]</code>（板块切分）、<br><code>[DESIGN-ARCH-207]</code>（版本轨道）。本文不覆盖它们，只补它们没回答的「范围与名字」问题。</p></blockquote>
+<h2 id="1-现状事实-2026-11-12-实测">1. 现状事实（2026-11-12 实测）<a class="anchor" href="#1-现状事实-2026-11-12-实测" aria-label="锚点">#</a></h2>
+<h3 id="1-1-四个范围档位">1.1 四个范围档位<a class="anchor" href="#1-1-四个范围档位" aria-label="锚点">#</a></h3>
+<p>判据沿用 <code>[DESIGN-LAY-005]</code> §1.1 那一问：<strong>删掉它，Khy OS 还是 Khy OS 吗？</strong><br>是 → 平台本体；不是，但随包发出去 → 载体或伴侣应用。</p>
+<table><thead><tr><th>档位</th><th>目录</th><th>实例</th><th>版本声明</th><th>被哪条轨道守</th></tr></thead><tbody><tr><td>A 平台本体</td><td><code>runtime/boot/kernel/</code></td><td>裸机 x86_64 内核，<code>README.md:3</code> 自称 <strong>v0.1.0 &quot;Genesis&quot;</strong></td><td>无 <code>package.json</code>，版本只在 README</td><td><strong>无</strong>（<code>.github/workflows/native-ci.yml</code> 有 <code>kernel-build</code> 作业，只编译不校版本）</td></tr><tr><td>A 平台本体</td><td><code>runtime/substrate/platform/</code></td><td>Python 启动器 <code>khy_platform/cli.py</code></td><td>动态读 <code>pyproject.toml</code></td><td>G1/G2 间接</td></tr><tr><td>A 平台本体</td><td><code>runtime/node/backend/</code></td><td>Node 后端（CLI / 网关 / 服务 / Web API）</td><td><code>package.json</code> 1.2.2</td><td>G1</td></tr><tr><td>A 平台本体</td><td><code>runtime/node/ai-backend/</code></td><td>AI 后端生态</td><td><code>package.json</code> 1.6.5</td><td>G2</td></tr><tr><td>A 平台本体</td><td><code>delivery/web/ai-frontend/</code></td><td>AI 平台 UI</td><td><code>package.json</code> 1.6.5</td><td>G3（只守它的 <code>@khy/ui-shared</code> 依赖声明）</td></tr><tr><td>B 独立项目载体</td><td><code>delivery/channel/khyquant/</code></td><td>khyquant 量化终端随平台分发的那一份：Python 包目录 <code>khy_quant/</code>、模块清单 <code>id: khy-quant</code>（<code>works/ship/modules/modules.json:48</code>）、前端依赖进 G3</td><td>自身 <code>package.json</code> 与 <code>modules.json</code> 均随 G1 1.2.2</td><td>G1（打包事实）+ G3（前端依赖）</td></tr><tr><td>C 伴侣应用</td><td><code>apps/khyos-desktop/</code></td><td>Electron 桌面端</td><td><code>package.json</code> <strong>0.1.1</strong></td><td><strong>无</strong>（<code>.github/workflows/</code> 里零处引用）</td></tr><tr><td>C 伴侣应用</td><td><code>delivery/mobile/khy-os-client-app/</code></td><td>Flutter 移动端</td><td><code>pubspec.yaml:4</code> <strong>1.1.17+2</strong></td><td><strong>无</strong>（workflows 零处 flutter / pubspec 引用）</td></tr><tr><td>D 工具与扩展</td><td><code>delivery/extension/tools/</code></td><td><code>khy-markdown</code>（包名 <code>khyos-markdown</code>，1.0.0）、<code>khy-dsh-compat</code>、<code>khy-notebook</code></td><td>各自 <code>package.json</code></td><td>无</td></tr><tr><td>D 工具与扩展</td><td><code>delivery/extension/bridges/</code></td><td><code>khy-amoon-bridge</code>、<code>khy-trae-bridge</code></td><td>各自 <code>package.json</code></td><td>无</td></tr><tr><td>D 工具与扩展</td><td><code>delivery/extension/scripts/</code></td><td>portab/installer/iso/diagnostics/qoder-bridge 等分发脚本</td><td>无版本或随主包</td><td>无</td></tr><tr><td>D 工具与扩展</td><td><code>delivery/web/provider-hub/</code></td><td><code>khy-provider-hub</code> <strong>0.1.0</strong></td><td><code>package.json</code></td><td>无</td></tr></tbody></table>
+<p><code>delivery/brand/</code>（品牌几何 / 图标 / 宠物）与 <code>delivery/market/</code>（<code>catalogs/</code> + <code>index.json</code>）<br>是<strong>资产与清单</strong>，不参与范围判定，也不该有自己的版本号。</p>
+<h3 id="1-2-命名变体">1.2 命名变体<a class="anchor" href="#1-2-命名变体" aria-label="锚点">#</a></h3>
+<p>同一实体四种写法，命中文件数（<code>grep -rIl</code>，范围 <code>runtime/ delivery/ works/ship/ scripts/ docs/</code>，<br>排除 <code>node_modules</code> / <code>.git</code> / <code>docs/html</code>，2026-11-12 实测）：</p>
+<table><thead><tr><th>写法</th><th>命中文件</th><th>主要用途</th></tr></thead><tbody><tr><td><code>khyquant</code></td><td>823</td><td>产品名 / 目录名 / 文档叙述</td></tr><tr><td><code>khy-quant</code></td><td>152</td><td>模块清单 <code>id</code>、入口文件名 <code>khy-quant-entry.js</code></td></tr><tr><td><code>khy_quant</code></td><td>44</td><td>Python 包目录 <code>delivery/channel/khyquant/khy_quant/</code> 与 import</td></tr><tr><td><code>khyQuant</code></td><td>1</td><td>历史 camelCase 遗留</td></tr></tbody></table>
+<p>三列（产品名 / 清单 id / import 名）<strong>各有各的语法约束</strong>，不是随意混用：<br>kebab 是 <code>modules.json</code> 的 id 契约，snake 是 Python 的 import 契约。真正需要裁的是<br><strong>禁止新增第四种写法</strong>（<code>khyQuant</code> 这类）。</p>
+<p>内核有一处口径冲突：<code>runtime/boot/kernel/README.md:3</code> 自称「<strong>混合内核</strong>」，<br>而草稿 <code>[DESIGN-ARCH-007]</code>（标题「M1 微内核 + IPC + MoonBit 接口草案」）写的是「微内核」。<br>ARCH-007 是 M1 阶段草案，<strong>当前以代码与 README 为准</strong>（混合内核）；草案不订正，只在此备案。</p>
+<h3 id="1-3-单一真源-的层级文档有三份-互不一致">1.3 「单一真源」的层级文档有三份，互不一致<a class="anchor" href="#1-3-单一真源-的层级文档有三份-互不一致" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>文档</th><th>自称</th><th>实际内容</th></tr></thead><tbody><tr><td><code>scripts/ci/check-repo-layout.js:111-121</code>（<code>LAYERS</code>）</td><td>执行面</td><td><code>runtime/boot/kernel</code>、<code>runtime/substrate/platform</code>、<code>runtime/node</code>、<code>apps</code>、<code>delivery/channel</code>、<code>delivery/extension</code>、<code>delivery/extension/tools</code> —— <strong>与物理树一致</strong></td></tr><tr><td><code>[DESIGN-LAY-005]</code> §一 L0–L6 表</td><td>「单一真源」</td><td>仍写 <code>kernel/</code>、<code>platform/</code>、<code>services/</code>、<code>apps/ai-frontend</code>、<strong><code>software/</code></strong>、<code>extensions/</code>、<code>tools/</code> —— 2026-10 方案 P 物理化<strong>之前</strong>的形态</td></tr><tr><td><code>[DESIGN-ARCH-068]</code></td><td>「单一真源」</td><td>同上，两套口径并存</td></tr></tbody></table>
+<p>物理事实：<code>software/</code> 目录<strong>已不存在</strong>（并入 <code>delivery/channel/</code>，khyquant 是唯一内容）；<br><code>extensions/</code> → <code>delivery/extension/</code>；<code>tools/</code> → <code>delivery/extension/tools/</code>。<br><code>[DESIGN-LAY-005]</code> §1.4b 已按新形态修订过一部分，<strong>但 §一 表没改</strong> —— 同一份文档里<br>上半截和下半截描述的不是同一棵树。</p>
+<p>后果是具体的：按文档去 <code>software/khyquant/</code> 找代码会扑空；而按 <code>check-repo-layout.js</code><br>的 <code>LAYERS</code> 找得到。<strong>执行面真源是守卫，不是任何一篇文档。</strong></p>
+<h3 id="1-4-khyquant-引用基线">1.4 <code>~/.khyquant</code> 引用基线<a class="anchor" href="#1-4-khyquant-引用基线" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>范围</th><th>命中文件</th></tr></thead><tbody><tr><td><code>runtime/node/backend/src/</code> + <code>runtime/substrate/</code></td><td><strong>191</strong></td></tr><tr><td><code>docs/</code></td><td><strong>227</strong></td></tr><tr><td><code>delivery/</code> + <code>apps/</code></td><td><strong>38</strong></td></tr></tbody></table>
+<p>解析器已存在且语义明确（<code>runtime/node/backend/src/utils/dataHome.js</code>）：</p>
+<ul><li><code>:1-32</code> 文件头写明解析顺序与兼容承诺：<code>KHY_DATA_HOME</code> → 指针文件 → established-wins →</li></ul>
+<p>最大非系统盘 → <code>~/.khy</code> 兜底；并明确「<strong>本解析器只选择并创建空目录，绝不复制/移动既有数据</strong>」。</p>
+<ul><li><code>:11-12</code> 旧数据家登记为 <code>~/.khyquant</code>；<code>:20</code> 应用（khyquant）归属「<code>~/.khyquant</code> 或 <code>~/.khy</code>（现状数据家）」。</li><li><code>:148-167</code> <code>getLegacyDataHome()</code> / <code>getLegacyBaseHome()</code>：读旧数据的唯一合法入口。</li><li><code>:720</code> <code>getAppHome()</code>：注释 <code>:172-178</code> 称它是「应用数据家的唯一解析器」，新增写入点必须经它。</li><li><code>:776-787</code> <code>getBaseHome()</code>：底座归属解析，<strong>明确「nothing is migrated here automatically」</strong>。</li><li><code>:331</code> <code>_isEstablished()</code>：既有非空数据家原地钉死。</li></ul>
+<p>已存在的迁移命令 <code>khy storage migrate</code>（<code>src/cli/handlers/storage.js:297</code> 起的显式迁移段）只做<br><strong>「搬到非系统盘 + 写指针文件」</strong>，显式、可回滚（<code>--rollback</code>，<code>:378</code>），且解析器里<br>绝不自动触发（<code>dataHome.js:31</code>）。<strong>它没有「<code>~/.khyquant</code> → 新数据家」的专门动线</strong>。</p>
+<h2 id="2-问题">2. 问题<a class="anchor" href="#2-问题" aria-label="锚点">#</a></h2>
+<ol><li><strong>范围没有登记表。</strong> 四个档位只活在人的记忆和零散文档里；B/C/D 的六个版本号</li></ol>
+<p>（desktop 0.1.1、mobile 1.1.17+2、kernel v0.1.0、ai-frontend 1.6.5、<br>   provider-hub 0.1.0、markdown 1.0.0）<strong>既不在 <code>[DESIGN-ARCH-207]</code> 的三条轨道内，<br>   也没有任何 CI 覆盖</strong>——发不发、什么时候 bump，无人负责。</p>
+<ol><li><strong>命名没有规则。</strong> 四种写法并存，新人（或 AI）按猜选一个，<code>khyQuant</code> 就是这么来的。</li><li><strong>文档真源互相矛盾。</strong> 三份文档两份过时且自称唯一；<code>software/</code> 已不存在仍在表里。</li><li><strong>旧数据家兼容期未定义。</strong> 191 个代码文件、227 篇文档提到 <code>~/.khyquant</code>，</li></ol>
+<p>解析器写好了「不迁移」，但没有说<strong>新增硬编码什么时候停、旧路径什么时候只读、<br>   有没有一天真的搬</strong>。用户数据不可逆，任何自动迁移都必须人来点头。</p>
+<h2 id="3-决策">3. 决策<a class="anchor" href="#3-决策" aria-label="锚点">#</a></h2>
+<h3 id="d1-四个档位写进登记表-判据只有一条">D1 四个档位写进登记表，判据只有一条<a class="anchor" href="#d1-四个档位写进登记表-判据只有一条" aria-label="锚点">#</a></h3>
+<p>新增 <code>docs/10_规范/registry/PRODUCT-SCOPE.json</code>（提案，不随本文创建），每项四字段：<br><code>tier</code>（A 本体 / B 载体 / C 伴侣 / D 工具扩展）、<code>path</code>、<code>versionSource</code>（哪个文件的哪个字段）、<br><code>owner</code>（谁决定它发不发）。判据固定为 LAY-005 §1.1 那一问，<strong>不看目录名猜</strong>。</p>
+<h3 id="d2-版本归属按档位分层-不强行并轨">D2 版本归属按档位分层，不强行并轨<a class="anchor" href="#d2-版本归属按档位分层-不强行并轨" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>档位</th><th>版本策略</th></tr></thead><tbody><tr><td>A 本体</td><td>已由 G1/G2/G3 三条轨道守（<code>[DESIGN-ARCH-207]</code>）；内核单独，见待裁项 1</td></tr><tr><td>B 载体</td><td>随 G1（打包事实：它和主包一起发）；<strong>不因为「独立项目」就给它单独号</strong>——这里独立的是项目与著作权主体，不是发布物</td></tr><tr><td>C 伴侣应用</td><td>各自独立轨道，<strong>独立发版，不随主包 bump</strong>；当前 0.1.1 / 1.1.17+2 保持不动</td></tr><tr><td>D 工具扩展</td><td>独立；只要求「同一个 <code>package.json</code> 内部自洽」，不建轨道</td></tr></tbody></table>
+<p>理由：把伴侣应用并入主包轨道会让「升级桌面端」变成「升级平台」，反之亦然；<br>而载体和主包是<strong>同一份 tarball / wheel 里的同一批文件</strong>，分轨会立刻说谎。</p>
+<h3 id="d3-命名三列固定-禁止第四种">D3 命名三列固定，禁止第四种<a class="anchor" href="#d3-命名三列固定-禁止第四种" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>列</th><th>形态</th><th>约束来源</th><th>例</th></tr></thead><tbody><tr><td>产品名（对用户说 / 文档标题）</td><td>全小写连写</td><td>人 2026-09-28 的定名</td><td><code>khyquant</code></td></tr><tr><td>清单 / 包 id（kebab）</td><td>全小写连字符</td><td><code>modules.json</code> id 契约、npm 包名</td><td><code>khy-quant</code></td></tr><tr><td>语言 import / 目录（snake）</td><td>全小写下划线</td><td>Python</td><td><code>khy_quant</code></td></tr></tbody></table>
+<p>规则：<strong>同一实体三列取值固定</strong>；新增 camelCase（如 <code>khyQuant</code>）禁止；一个实体的产品名<br>不得在同一个文件里写成两种形态（改名一律走 D4 的文档订正，不在代码里顺手改）。</p>
+<p>内核口径同此办理：对外称「混合内核」，<code>[DESIGN-ARCH-007]</code> 的「微内核」是 M1 草案措辞，<br>不追改历史草案，但新文档不得再写「微内核」。</p>
+<h3 id="d4-层级真源收敛到守卫-文档改成指针">D4 层级真源收敛到守卫，文档改成指针<a class="anchor" href="#d4-层级真源收敛到守卫-文档改成指针" aria-label="锚点">#</a></h3>
+<ol><li><code>scripts/ci/check-repo-layout.js</code> 的 <code>LAYERS</code> 是<strong>唯一执行面真源</strong>（它已经在拦人）。</li><li><code>[DESIGN-LAY-005]</code> §一 表按物理树重写（或整表改为「见 <code>LAYERS</code>」指针），§1.4b 已是新形态，向它对齐。</li><li><code>[DESIGN-ARCH-068]</code> 降级为历史方案记录，文首加一行「层级以 <code>[DESIGN-LAY-005]</code> 与 <code>LAYERS</code> 为准」。</li><li><code>software/</code> 在所有在产文档里改为 <code>delivery/channel/khyquant/</code>；<strong>只改表述，不重建目录</strong>。</li></ol>
+<p>这一步只改文档，不改守卫逻辑、不改目录。它需要一次人工裁决（见待裁项 3），因为<br>「哪篇是真源」本质上是编辑决定，不是守卫能自证的。</p>
+<h3 id="d5-khyquant-三期兼容-且-永不自动迁移">D5 <code>~/.khyquant</code> 三期兼容，且<strong>永不自动迁移</strong><a class="anchor" href="#d5-khyquant-三期兼容-且-永不自动迁移" aria-label="锚点">#</a></h3>
+<table><thead><tr><th>期</th><th>行为</th><th>退出条件</th></tr></thead><tbody><tr><td>A 冻结新增</td><td>新代码禁止再拼 <code>os.homedir() + '.khyquant'</code>；写入点一律走 <code>getAppHome()</code> / <code>getBaseHome()</code>；旧数据仍经 <code>getLegacyDataHome()</code> 读</td><td>新增硬编码在评审与守卫里归零（建议 S1 观察者档统计，不阻断）</td></tr><tr><td>B 显式迁移</td><td>需要搬家时人执行 <code>khy storage migrate</code>（已验证、可 <code>--rollback</code>）；<code>~/.khyquant</code> 保持 established-wins 原地钉死</td><td>人明确要求搬</td></tr><tr><td>C 只读回退</td><td>若将来把某类数据搬到新家，旧路径保留<strong>只读回退 + 警告</strong>，不删除、不自动搬</td><td>由人来定，本文不预设日期</td></tr></tbody></table>
+<p>三条硬约束：</p>
+<ol><li><strong>解析器永不移动数据</strong>（<code>dataHome.js:29-31</code> 已有此承诺，本文只是把它升格为规则）。</li><li><strong>不自动迁移</strong>：用户数据不可逆，首次启动静默搬迁是不可接受的失败模式。</li><li><strong>established-wins 不改</strong>：既有非空数据家继续原地读写，避免「升级后找不到数据」。</li></ol>
+<h2 id="4-备选方案与取舍">4. 备选方案与取舍<a class="anchor" href="#4-备选方案与取舍" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>方案</th><th>为什么不做</th></tr></thead><tbody><tr><td>A. 直接把 <code>~/.khyquant</code> 改名为 <code>~/.khy</code> 并批量改代码</td><td>191 个代码文件 + 227 篇文档 + 活体用户数据；一次改名=一次不可逆数据事故。且解析器已明确不搬</td></tr><tr><td>B. 只写命名规范，不建登记表</td><td>没有执行面 → 退化成「建议」。本仓已有 93 条规则的教训：无绑定的规范不算规则</td></tr><tr><td>C. 立刻删掉 <code>software/</code> 相关文档表述</td><td>属 D4 的文档订正，应单独评审；且 <code>[DESIGN-LAY-005]</code> 已有 §1.4b 部分修订，整体重写需要编辑判断</td></tr><tr><td>D. 给伴侣应用也并入 G1</td><td>发布节奏不同，强行同轨会让任何一方 bump 都被另一方拖着走</td></tr></tbody></table>
+<h2 id="5-落地步骤-提案-按顺序">5. 落地步骤（提案，按顺序）<a class="anchor" href="#5-落地步骤-提案-按顺序" aria-label="锚点">#</a></h2>
+<ol><li>建 <code>PRODUCT-SCOPE.json</code>，按 D1 四栏填 A/B/C/D 四档（纯登记，不动代码）。</li><li>新增 <code>scripts/ci/check-scope-registry.js</code>（S1 观察者）：校验每一档 <code>path</code> 存在、</li></ol>
+<p><code>versionSource</code> 可读、命名三列无 camelCase 新变体。</p>
+<ol><li>按 D4 修文档：<code>[DESIGN-LAY-005]</code> §一 表、<code>[DESIGN-ARCH-068]</code> 文首指针、<code>software/</code> 表述。</li><li>按 D5 期 A 统计新增硬编码（只统计不阻断），把 <code>getLegacyDataHome()</code> 登记为唯一合法读入口。</li><li><code>AGENTS.md</code> 项目概览补一句「四档 + 命名三列」，避免每次都要翻本文。</li></ol>
+<h2 id="6-验证与测试-实施后应满足">6. 验证与测试（实施后应满足）<a class="anchor" href="#6-验证与测试-实施后应满足" aria-label="锚点">#</a></h2>
+<ul><li>四档目录与 <code>versionSource</code> 全部可读；删掉任一档目录，登记守卫报红（不是静默通过）。</li><li>命名负例：<code>khyQuant</code>、<code>khy-Quant</code>、<code>KHYQUANT</code> 在登记守卫里判违规；<code>khyquant</code> /</li></ul>
+<p><code>khy-quant</code> / <code>khy_quant</code> 三列各自合法且只在指定列出现。</p>
+<ul><li><code>~/.khyquant</code> 兼容：在临时 data home 建既有数据 → 解析器 established-wins 原地不动；</li></ul>
+<p><code>KHYOS_HOME</code> / <code>KHY_DATA_HOME</code> 覆盖生效；<code>khy storage migrate --dry-run</code> 只打印不改盘；<br>  <code>--rollback</code> 后指针与数据回到原状。</p>
+<ul><li>文档：<code>docs:verify</code> 通过（三篇 ADR 与索引都要有 <code>.html</code> 孪生）。</li></ul>
+<h2 id="7-风险与非目标">7. 风险与非目标<a class="anchor" href="#7-风险与非目标" aria-label="锚点">#</a></h2>
+<p>风险：</p>
+<ul><li><strong>改名风险</strong>：<code>khy-quant</code> 是 <code>modules.json</code> 的 id 与入口文件名，跨包契约；本文只冻结「不新增写法」，</li></ul>
+<p>不发起改名。</p>
+<ul><li><strong>软著一致性</strong>：<code>COPYRIGHT.json</code> 的名称口径与本档位表相关（khyquant 不在本件登记客体内），</li></ul>
+<p>改名前须先过 <code>npm run check:copyright</code>。</p>
+<ul><li><strong>文档订正范围</strong>：D4 会触碰多篇文档，属编辑决策，必须单独提交、单独评审。</li></ul>
+<p>非目标：本文不删任何目录、不移动 <code>kernel/</code> 或 <code>software/</code> 下任何文件、不改 <code>~/.khyquant</code><br>目录结构、不改任何代码、不做自动迁移、不改任何版本号。</p>
+<h2 id="8-待裁项">8. 待裁项<a class="anchor" href="#8-待裁项" aria-label="锚点">#</a></h2>
+<ol><li><strong>内核版本</strong>：<code>v0.1.0 &quot;Genesis&quot;</code> 只写在 README，是否参与平台版本（随 G1）还是独立发版？</li><li><strong>伴侣应用发版节奏</strong>：桌面端 0.1.1 / 移动端 1.1.17+2 当前无 CI、无轨道，是否纳入发布链？</li><li><strong>文档真源收敛</strong>：<code>[DESIGN-LAY-005]</code> §一 表是重写还是改指针？<code>[DESIGN-ARCH-068]</code> 是否降级为历史记录？</li><li><strong><code>~/.khyquant</code> 兼容期长度</strong>：期 A 冻结多久、期 C 是否永久保留只读回退（默认：永久，不设截止日）。</li><li><strong>khyquant 著作权表述</strong>：在材料与文档里如何写「独立项目 + 随平台分发载体」的边界（默认沿 <code>AGENTS.md</code> 现表述）。</li></ol>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/00_INDEX_DESIGN-ARCH-总目录.html"><div class="dir">下一篇 →</div><div class="ttl">DESIGN-ARCH</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-209] 产品范围裁剪与命名口径.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
