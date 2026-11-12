@@ -15,6 +15,11 @@ build/
 !packaging/build/
 !packaging/build/*.js
 !packaging/build/*.json
+# Exception: works/ship/build/ holds the CI build scripts (source, not output).
+# dual-channel-release.yml calls into it directly; without tracking it a fresh
+# clone fails at "Build executables".
+!works/ship/build/
+!works/ship/build/**
 *.iso
 *.db
 *.db-shm
