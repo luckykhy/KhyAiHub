@@ -499,3 +499,105 @@
 - **预估改动量**：无（已是当前实现）。
 - **风险**：低。
 - **优先级**：P2。
+
+## Phase 6：三份 ADR（版本 / 密钥 / 范围）
+
+### 三问
+
+1. **清单外问题**：D-6-1 至 D-6-5。其中 D-6-1 是 Phase 0 已登记的 D-0-2 在
+   Phase 6 复核时补到的四处旁证，**同一缺陷，不另计一次**。
+2. **意外困难暴露的架构问题**：三件事（版本、凭据、范围命名）看起来互不相干，
+   但卡在同一个形状上——**「单一真源」被多份文档各自宣称，而机器只认其中一份**。
+   版本有三条轨道 10 个声明，但 6 个包版本无任何守卫；凭据有一条完整的
+   v2 信封实现（`channelApiCrypto`），但 `configSyncService` 另起一套无密钥 KDF；
+   目录布局有 `check-repo-layout.js` 的 `LAYERS` 名册，但 `[DESIGN-LAY-005]` §一
+   与 `[DESIGN-ARCH-068]` 仍各自描述一套已不存在的 `software/` 层级。
+   这不是「文档没更新干净」，而是**没有一条规则要求「规范声称的真源」必须等于
+   「守卫实际读的那份文件」**——所以三篇 ADR 的 D1 项都收敛到同一个动作：
+   把真源登记成机器可读的 JSON，并让规范只引用它。
+3. **README/AGENTS 主张与真实不符**：AGENTS「数据存储位置」把 `~/.khyquant`
+   写成用户级数据落点，而解析器 `dataHome.js:1-32` 的默认是 `~/.khy`，
+   `~/.khyquant` 只是 legacy（D-6-4）；`buildRootGuard.js:27,94` 的注释
+   声称根 `.gitignore` 已对 `works/ship/build/` 放行，实际豁免行仍写
+   `packaging/build/`（D-6-1）。
+
+### D-6-1：`works/ship/build/` 从未入仓——Phase 6 复核补到的四处旁证（同 D-0-2）
+
+- **证据**（均在基线 `4424c00d`）：隔离工作树 `git ls-files works/ship/build` = 0 行；
+  原工作区该目录实有 7 项（`build-all.js`、`esbuild-modules.js`、`pack-executable.js`、
+  `verify-executable.js`、`dependency-map.json`、`native-modules.json`、`shims/`），
+  `git status --ignored` 整目录显示 `!!`。四处旁证：
+  - `.gitignore:10` `build/` 命中该目录，`:12-17` 的 `!packaging/build/` 三行豁免
+    仍指向迁移前路径（LAYOUT-005 于 2026-09-18 迁入 `works/ship/`，豁免未随迁）。
+  - `.github/workflows/dual-channel-release.yml:97-98` 直接 `node works/ship/build/…`
+    调用其中两个脚本 → 新克隆 / CI 上必然 `MODULE_NOT_FOUND`。
+  - `scripts/maintenance/clean.js:78` 的 `rebuild` 文案仍写
+    `node packaging/build/esbuild-modules.js`，该路径已不存在。
+  - `scripts/lib/buildRootGuard.js:27` 与 `:94` 两处注释都称
+    「根 `.gitignore` 专门 `!` 放行过」，与 `.gitignore` 实际内容相反——
+    守卫据此把该目录列入 `SOURCE_DIR_ALLOWLIST`，即**守卫的保护理由本身是错的**。
+- **类型**：发布链缺陷 / 忽略规则与目录规范脱节（Phase 0 已登记为 D-0-2，P0）。
+- **为什么值得做**：这是「本机能跑、CI 必挂」的形态，且 `buildRootGuard` 的注释会让
+  下一个人相信「已放行」，从而不再核对 `.gitignore`。
+- **预估改动量**：小（豁免路径改为 `works/ship/build/` 并 `git add` 7 项源文件，
+  或把脚本真源移到不受 `build/` 规则命中的目录）；文案与注释 3 处同步。
+- **风险**：中（触碰发布链与忽略规则，需在干净克隆上复跑工作流构建步）。
+- **优先级**：P0（沿用 D-0-2；本条只补证，不改判级）。
+
+### D-6-2：三份「单一真源」层级文档互相冲突，`software/` 已不存在
+
+- **证据**：可执行真源是 `scripts/ci/check-repo-layout.js:111-121` 的 `LAYERS`
+  （`runtime/boot/kernel`、`runtime/substrate/platform`、`runtime/node`、`apps`、
+  `delivery/channel`、`delivery/extension`、`delivery/extension/tools`、`delivery`、`runtime`）。
+  `[DESIGN-LAY-005]` §一仍以 `kernel/ platform/ services/ software/ packaging/` 描述顶层；
+  `[DESIGN-ARCH-068]` 同样；仓库根实测无 `software/`。LAY-005 §1.4b 已补「以 LAYERS 为准」
+  一句，但 §一 未改，读者先撞上的是 §一。
+- **类型**：文档失真 + 三处各自宣称真源。
+- **为什么值得做**：新增顶层目录时的第一份参考就是 §一；它错会让人按旧名建目录，
+  随后被 `check:layout` 拦下，但拦截理由指向的是另一个文件。
+- **预估改动量**：中（两份文档的层级表重写 + 交叉引用），若同时落 ADR-209 的 D4
+  （真源登记进 `PRODUCT-SCOPE.json`）则更省。
+- **风险**：低（纯文档），但需与 `LAYERS` 逐项核对避免二次漂移。
+- **优先级**：P1。
+
+### D-6-3：`configSyncService` 的「加密」没有密钥，只有 userId + hostname
+
+- **证据**：`runtime/node/backend/src/services/configSyncService.js:33-41`
+  `_deriveKey(userId)` 把 `sha256('khy-config-sync-'+userId+'-'+os.hostname())`
+  同时当作 PBKDF2 的 password 与 salt，迭代 10000 次派生 32 字节密钥。两个输入
+  都不保密：userId 可从配置读，hostname 本机任意进程可得。
+- **类型**：安全实现缺陷（混淆而非加密）。
+- **为什么值得做**：同一仓里的 `channelApiCrypto` 已经用 AES-256-GCM 信封 + 密钥环，
+  这条路径却退回「无秘密 KDF」；两套并存会让人以为凭据保护是统一的。
+  与 ADR-208 的 CMK 方案是同一问题的两个面（ADR-208 处理 API key，本条是配置同步）。
+- **预估改动量**：中（接入 ADR-208 的密钥环，保留 v1 密文可读 + 迁移标记）。
+- **风险**：中（涉及已落盘密文的兼容读取）。
+- **优先级**：P1。
+
+### D-6-4：AGENTS「数据存储位置」把 `~/.khyquant` 写成用户级落点，与解析器默认不符
+
+- **证据**：`AGENTS.md`「用户级数据目录（`~/.khyquant/`）」表列 config / token_usage /
+  conversations / models 等；而 `runtime/node/backend/src/utils/dataHome.js:1-32`
+  的解析顺序是 `KHY_DATA_HOME` → 已建立指针（`~/.khy/.location.json`）→
+  established-wins → 最大非系统盘 → `~/.khy`，**默认从不选 `~/.khyquant`**；
+  `getLegacyDataHome` 只用于迁移读取。
+- **类型**：文档失真（解析器默认与文档口径不一致）。
+- **为什么值得做**：按 AGENTS 找数据会落到 legacy 路径，看到的是旧数据或空目录，
+  进而误判「数据丢了」；ADR-209 的 D5 三阶段兼容期正是为这件事定口。
+- **预估改动量**：小（该表改名「legacy 落点」并补一句默认路径 + 解析顺序指针）。
+- **风险**：低（纯文档）。
+- **优先级**：P2。
+
+### D-6-5：ADR 195–206 共 12 份缺 html 孪生，自动「上一篇」把它们变成断链
+
+- **证据**：`docs/html/03_DESIGN_设计/DESIGN-ARCH/` 缺 `195`–`206` 的 12 个 `.html`；
+  而 `scripts/docs/build_docs_site.js` 为每个 md 兄弟无条件生成 prev/next 链接。
+  本阶段新增的 ADR-207 因此指向上不存在的 `[DESIGN-ARCH-206] …html`，
+  使 `npm run docs:verify` 绝对读数由基线 49 升到 50（唯一可归因的新增）。
+- **类型**：构建产物缺件 + 生成器不校验目标存在。
+- **为什么值得做**：每新增一篇 ADR 都会多一条断链，问题随文档数线性增长；
+  要么批量重生孪生，要么让 prev/next 只在目标存在时生成。
+- **预估改动量**：小（跑一次全量构建）到中（给生成器加存在性检查）。
+  本阶段**刻意不做**：属清单外改动，且会一次写入 12 个其他作者的产物。
+- **风险**：低。
+- **优先级**：P2。

@@ -41,7 +41,7 @@
 | Phase 3 凭据调查与 README 安全说明 | 部分完成 | 见第 6 节 | HTTP/daemon 入口生产拒启已实测（RC=1 + 中文指引）；CLI deferred 步骤按既有 best-effort 契约不拦；OS keychain 未动 |
 | Phase 4 真实路径测试与 CI | 完成 | 见第 7 节 | 新增 4 个 node:test 文件 33/33 通过；既有阻塞作业 `src-suite-baseline` 直接覆盖；完整 src 套件 red 集合不变（50 → 50） |
 | Phase 5 双渠道归档校验脚本 | 完成 | 见第 8 节 | `verify-dual-channel.sh` 10 个用例（3 正 7 负）读数符合预期；只新增入口，未改发布流程 |
-| Phase 6 三份 ADR | 未开始 | - | 只读分析，只写方案 |
+| Phase 6 三份 ADR | 完成 | 见第 9 节 | 三篇均「待评审」；设计分类索引 + DESIGN-ARCH 就近总目录各登记 3 篇（`docs-index-complete` 3 → 0）；零代码、零版本号、零目录改动 |
 
 ## 3. Phase 0 附录：完整只读侦察
 
@@ -644,10 +644,84 @@ tgz/sdist 用 GNU tar 打包，均在本机可解。
 `phase-5: add dual-channel content verification script`），1 个文件、+291 行；
 `SECURITY-001` 未触发。
 
-## 9. Phase 6 记录（未开始）
+## 9. Phase 6 记录（完成）
 
-- 三份 ADR：版本单真源、密钥链迁移、范围裁剪与命名。
-- 只读分析，零删除、零搬迁、零版本修改、零凭据读写。
+只读分析阶段：三篇 ADR 均已写入设计目录并登记索引，**没有改任何代码、版本号、
+目录结构或凭据**。
+
+### 9.1 三份 ADR
+
+| 编号 | 文件 | 回答的问题 | 关键决策 | 待裁项 |
+|---|---|---|---|---|
+| `[DESIGN-ARCH-207]` | `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-207] 版本单真源与构建期拷贝规范.md` | 三条版本轨道里谁是唯一源、谁是拷贝、拷贝发生在哪一步 | 每轨指定唯一真源；新增 `VERSION-REGISTRY` 登记 track/source/derived/guard/owner；未纳管版本先声明关系；构建期拷贝可复现、失败即红 | 3 |
+| `[DESIGN-ARCH-208]` | `…[DESIGN-ARCH-208] 凭据密钥链迁移与主口令回退方案.md` | 五处凭据源的密钥从哪来、如何迁到 keychain、主口令忘了怎么办 | CMK 解析顺序 keychain → env → 主口令 → 拒绝（hostname 仅显式开关放行）；复用 v2 信封扩面；DPAPI 不引 keytar；迁移幂等可回滚；主口令 scrypt 包裹随机 CMK | 4 |
+| `[DESIGN-ARCH-209]` | `…[DESIGN-ARCH-209] 产品范围裁剪与命名口径.md` | 谁算平台本体 / 独立项目载体 / 伴侣应用；同一实体叫什么；`~/.khyquant` 兼容多久 | 四档登记表；版本按档分层；命名三列固定（产品名 / kebab / snake）禁第四种；层级真源收敛到 `LAYERS`；`~/.khyquant` 三期兼容且**永不自动迁移** | 5 |
+
+### 9.2 支撑 ADR 的实测读数（2026-11-12）
+
+- **版本**：`scripts/ci/check-version-sync.js:38-82`（`VERSION_SPECS`）与 `:91-120`
+  （`VERSION_GROUPS`）是三条轨道、10 处声明；G1 当前 `1.2.2`。守卫之外的 6 个可交付版本：
+  `ai-frontend` 1.6.5、`khy-provider-hub` 0.1.0、`apps/khyos-desktop` 0.1.1、
+  `khyos-markdown` 1.0.0、Flutter `pubspec.yaml:4` 1.1.17+2、`runtime/boot/kernel/README.md:3`
+  v0.1.0 "Genesis"。
+- **凭据**：`channelApiCrypto.js:41-51`（三个 env 名）与 `:48`（AES-256-GCM）、
+  `:120`（key ring）、`:311`（`needsRewrap`）、`:323`（`reEncryptApiKey`）；
+  `configSyncService.js:33-40` 的 KDF 只吃 `userId + hostname`，无秘密参与；
+  `oauthTokenStore.js` 走 `security` / `secret-tool`，win32 落文件；`cliAuthService.js` 用 PBKDF2。
+- **范围与命名**：`check-repo-layout.js:111-121`（`LAYERS`）与物理树一致；
+  `[DESIGN-LAY-005]` §一 L0–L6 表仍写 `software/`（目录已不存在）；
+  `modules.json:48` 的 id 是 `khy-quant`；四种写法命中文件数 `khyquant` 823 /
+  `khy-quant` 152 / `khy_quant` 44 / `khyQuant` 1（范围 runtime/delivery/works/ship/scripts/docs，
+  排除 `node_modules`、`.git`、`docs/html`）。
+- **数据家**：`~/.khyquant` 命中 `runtime/node/backend/src` + `runtime/substrate` 191 个代码文件、
+  `docs/` 227 篇、`delivery/` + `apps/` 38 个文件；`utils/dataHome.js:1-32` 已承诺
+  「只选择、绝不移动」，`:148-167` 是唯一合法旧数据读入口，`:720` `getAppHome`，
+  `khy storage migrate`（`cli/handlers/storage.js:297` 起）只搬盘且可 `--rollback`。
+- **发布链（D-6-1 的事实基础）**：`works/ship/build/` 在 `HEAD` 里 **0 个文件**，
+  根 `.gitignore:10` 的 `build/` 把它忽略，`:12-17` 的 `!` 例外只写了旧路径 `packaging/build/`；
+  而 `dual-channel-release.yml:97-98` 直接调 `works/ship/build/*.js`。
+
+### 9.3 验证记录（命令 + 原始读数）
+
+- **索引完整性**：`node scripts/ci/check-repo-layout.js --json`
+  的 `docs-index-complete` 由 **3 → 0**（先在 `00_INDEX_设计-分类索引.md` 登记，再按守卫的
+  「就近索引优先」规则在 `DESIGN-ARCH/00_INDEX_DESIGN-ARCH-总目录.md` 补齐）；
+  `docs-index-delegated` 506 → 509。其余计数与基线同：`dangling-task` 101、
+  `cross-layer-require` 37、`extension-id-hardcode` 1、`domain-direction` 199；
+  `functional-unit` 272（基线 290）、`entry-buffer` 2405（基线 2470），均为下降。
+  RC=1 的两个 error 是**工作树既有未跟踪物**：`root-shadow-dir`（`.khyos`）与
+  `layer-registry`（`vibe_images`），非本阶段引入。
+- **孪生生成**：scoped 构建器（`KHY_DOCS_ROOT` + 分号分隔 `KHY_DOCS_ALLOW` +
+  `NODE_PATH` 指到原工作区 `highlight.js@11.12.0`）。读数：生成 1406 页、只写回 5 份
+  （3 份 ADR + 2 份索引），未触碰 `nav-data.js` / `dead-links.json`。
+- **`docs:verify`**：绝对读数 **50**（Phase 0 基线 49 = 35 缺孪生 + 14 断链）。
+  本阶段新增失败**仅 1 条**：ADR-207 的自动「上一篇」指向 ADR-206，而 ADR-206 的孪生
+  属基线缺件；新增三份孪生同时使缺件数下降 3。绝对值仍上升，是因为 Phase 0 之后
+  其它工作流新增的文档（`LAY-009`、`RESEARCH-028`、若干 README）也缺孪生——非本阶段改动。
+  未批量重生 `195–206` 共 12 份孪生：属「发现不执行」范围（D-6-5）。
+- **Emoji 守卫**：`node scripts/ci/check-no-emoji.js --changed` 扫描 **0 个文件**
+  （未跟踪新文件未被纳入），**不构成有效验证**，如实记录。
+
+### 9.4 有意未做（边界）
+
+- 未改 `works/ship/build` 入仓问题（D-6-1）、未收敛三份层级文档（D-6-2）、
+  未把 `configSyncService` 的 KDF 换成真密钥（D-6-3）——三件都已记录，均越出本阶段。
+- 未生成 `195–206` 的 12 份缺失孪生，未用 `--update-baseline` 压任何守卫。
+
+### 9.5 主提交
+
+`a5a58004` `docs(phase-6): 提交版本凭据与范围命名三份 ADR`，10 个文件、+890/−4；
+pre-commit 通过（7 条软著 WARN 与既有 S1 观察者档一致），未触发 `SECURITY-001`。
+
+### 9.6 清单外发现（[DISCOVERIES](DISCOVERIES.md)）
+
+| 编号 | 一句话 | 优先级 | 与既有条目的关系 |
+|---|---|---|---|
+| D-6-1 | `works/ship/build/` 从未入仓，四处旁证（`.gitignore` 豁免旧路径、workflow 直调、`clean.js` 文案、`buildRootGuard` 注释） | P0 | 同 D-0-2，本条只补证，不另计 |
+| D-6-2 | 三份「单一真源」层级文档互相冲突，`software/` 已不存在 | P1 | — |
+| D-6-3 | `configSyncService` 的 KDF 只有 userId + hostname，无秘密参与 | P1 | 与 ADR-208 同一问题的另一面 |
+| D-6-4 | AGENTS「数据存储位置」把 `~/.khyquant` 写成用户级落点，与 `dataHome.js` 默认不符 | P2 | 由 ADR-209 D5 定口 |
+| D-6-5 | ADR 195–206 共 12 份缺孪生，自动 prev/next 变断链（解释 `docs:verify` +1） | P2 | — |
 
 ## 10. 恢复入口
 
