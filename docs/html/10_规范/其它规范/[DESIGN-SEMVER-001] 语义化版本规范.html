@@ -24,10 +24,11 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>10_规范<span class="sep">›</span>其它规范<span class="sep">›</span>[DESIGN-SEMVER-001] 语义化版本规范</div>
       <header class="hero reveal"><h1>[DESIGN-SEMVER-001] 语义化版本规范</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-semver-001-语义化版本规范">[DESIGN-SEMVER-001] 语义化版本规范</a></li><li class="lvl-2"><a href="#1-版本格式">1. 版本格式</a></li><li class="lvl-2"><a href="#2-版本递增规则">2. 版本递增规则</a></li><li class="lvl-3"><a href="#2-1-major">2.1 MAJOR</a></li><li class="lvl-3"><a href="#2-2-minor">2.2 MINOR</a></li><li class="lvl-3"><a href="#2-3-patch">2.3 PATCH</a></li><li class="lvl-2"><a href="#3-预发布版本">3. 预发布版本</a></li><li class="lvl-2"><a href="#4-废弃周期">4. 废弃周期</a></li><li class="lvl-3"><a href="#4-1-废弃流程">4.1 废弃流程</a></li><li class="lvl-3"><a href="#4-2-示例">4.2 示例</a></li><li class="lvl-2"><a href="#5-双轨道版本">5. 双轨道版本</a></li><li class="lvl-2"><a href="#6-版本同步">6. 版本同步</a></li><li class="lvl-3"><a href="#6-1-真源清单">6.1 真源清单</a></li><li class="lvl-3"><a href="#6-2-发布脚本">6.2 发布脚本</a></li><li class="lvl-2"><a href="#7-api-版本与包版本的关系">7. API 版本与包版本的关系</a></li><li class="lvl-2"><a href="#8-版本历史">8. 版本历史</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-semver-001-语义化版本规范">[DESIGN-SEMVER-001] 语义化版本规范</a></li><li class="lvl-2"><a href="#1-版本格式">1. 版本格式</a></li><li class="lvl-2"><a href="#2-版本递增规则">2. 版本递增规则</a></li><li class="lvl-3"><a href="#2-1-major">2.1 MAJOR</a></li><li class="lvl-3"><a href="#2-2-minor">2.2 MINOR</a></li><li class="lvl-3"><a href="#2-3-patch">2.3 PATCH</a></li><li class="lvl-2"><a href="#3-预发布版本">3. 预发布版本</a></li><li class="lvl-2"><a href="#4-废弃周期">4. 废弃周期</a></li><li class="lvl-3"><a href="#4-1-废弃流程">4.1 废弃流程</a></li><li class="lvl-3"><a href="#4-2-示例">4.2 示例</a></li><li class="lvl-2"><a href="#5-三条版本轨道">5. 三条版本轨道</a></li><li class="lvl-2"><a href="#6-版本同步">6. 版本同步</a></li><li class="lvl-3"><a href="#6-1-真源清单">6.1 真源清单</a></li><li class="lvl-3"><a href="#6-2-发布脚本">6.2 发布脚本</a></li><li class="lvl-2"><a href="#7-api-版本与包版本的关系">7. API 版本与包版本的关系</a></li><li class="lvl-2"><a href="#8-版本历史">8. 版本历史</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="design-semver-001-语义化版本规范">[DESIGN-SEMVER-001] 语义化版本规范<a class="anchor" href="#design-semver-001-语义化版本规范" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>用途</strong>：定义 khy-os 项目的语义化版本（SemVer）标准。<br>GIT-001 §5 提到了 SemVer，本文档补全完整规则。</p></blockquote>
+<!-- RULES-REGISTRY: PROCESS-002 -->
+<blockquote><p><strong>用途</strong>：定义 khy-os 项目的语义化版本（SemVer）标准，并持有<strong>版本号一致性</strong>的真源清单。<br>版本号何时变更、推送到哪里、什么自动触发，见 <code>[DESIGN-SEMVER-002]</code>（<code>PROCESS-005</code>）。</p></blockquote>
 <hr>
 <h2 id="1-版本格式">1. 版本格式<a class="anchor" href="#1-版本格式" aria-label="锚点">#</a></h2>
 <pre><code>MAJOR.MINOR.PATCH[-PRERELEASE][+BUILDMETA]</code></pre>
@@ -63,27 +64,34 @@
 <span class="hljs-comment">// v2.0.0: 移除</span>
 <span class="hljs-comment">// validateStrategy() 完全删除</span></code></pre>
 <hr>
-<h2 id="5-双轨道版本">5. 双轨道版本<a class="anchor" href="#5-双轨道版本" aria-label="锚点">#</a></h2>
-<p>khy-os 有两条独立版本轨道（AGENTS.md 定义）：</p>
-<table><thead><tr><th>轨道</th><th>包含</th><th>版本号示例</th></tr></thead><tbody><tr><td>主轨道</td><td>khy-os pip/npm 包、backend、packaging</td><td><code>1.1.x</code></td></tr><tr><td>ai-backend 轨道</td><td>ai-backend、@khy/shared</td><td><code>1.6.x</code></td></tr></tbody></table>
+<h2 id="5-三条版本轨道">5. 三条版本轨道<a class="anchor" href="#5-三条版本轨道" aria-label="锚点">#</a></h2>
+<p>khy-os 有<strong>三条独立版本轨道</strong>，组内必须完全一致，组间<strong>刻意不同</strong>：</p>
+<table><thead><tr><th>轨道</th><th>包含</th><th>版本号示例</th></tr></thead><tbody><tr><td>G1 主包</td><td>khy-os pip/npm 包、backend、模块化打包清单</td><td><code>1.2.x</code></td></tr><tr><td>G2 ai-backend 生态</td><td>ai-backend、<code>@khy/shared</code>、<code>@khy/plugin-sdk</code></td><td><code>1.6.x</code></td></tr><tr><td>G3 浏览器 UI</td><td><code>@khy/ui-shared</code> 及其两个前端的依赖声明</td><td><code>0.1.x</code></td></tr></tbody></table>
 <p><strong>规则</strong>：</p>
-<ul><li>两轨道独立递增，互不影响</li><li>同一轨道内 4 个真源必须完全一致</li><li><code>check-version-sync.js</code> 在 CI 中强制校验</li></ul>
+<ul><li>三轨道独立递增，互不影响（<strong>禁止对齐</strong>三条轨道的版本号）；</li><li>G3 是<strong>依赖声明对齐</strong>而非版本号对齐：两个前端应用各自保留独立发布版本，</li></ul>
+<p>但它们的 <code>@khy/ui-shared</code> 依赖必须精确等于 ui-shared 包版本；</p>
+<ul><li><code>check-version-sync.js</code> 在 CI 中强制校验，代码即真源——文档表述与守卫不一致时以守卫为准。</li></ul>
 <hr>
 <h2 id="6-版本同步">6. 版本同步<a class="anchor" href="#6-版本同步" aria-label="锚点">#</a></h2>
 <h3 id="6-1-真源清单">6.1 真源清单<a class="anchor" href="#6-1-真源清单" aria-label="锚点">#</a></h3>
-<p><strong>轨道 1</strong>（4 源，必须一致）：</p>
-<ol><li><code>pyproject.toml</code> → <code>[project] version</code></li><li><code>packaging/npm/package.json</code> → <code>version</code></li><li><code>services/backend/package.json</code> → <code>version</code></li><li><code>packaging/modules/modules.json</code> → <code>version</code></li></ol>
-<p><strong>轨道 2</strong>（2 源，必须一致）：</p>
-<ol><li><code>services/ai-backend/package.json</code> → <code>version</code></li><li><code>platform/packages/shared/package.json</code> → <code>version</code></li></ol>
+<p>全部 <strong>10 个真源声明</strong>（G1 4 + G2 3 + G3 3）：</p>
+<p><strong>G1 主包（4 源，组内必须完全一致）</strong>：</p>
+<ol><li><code>pyproject.toml</code> → <code>[project] version</code></li><li><code>works/ship/npm/package.json</code> → <code>version</code>（npm 渠道清单）</li><li><code>runtime/node/backend/package.json</code> → <code>version</code></li><li><code>works/ship/modules/modules.json</code> → <code>version</code>（模块化打包清单，各模块构建时继承此版本）</li></ol>
+<p><strong>G2 ai-backend 生态（3 源，组内必须一致）</strong>：</p>
+<ol><li><code>runtime/node/ai-backend/package.json</code> → <code>version</code></li><li><code>runtime/substrate/platform/packages/shared/package.json</code> → <code>version</code>（<code>@khy/shared</code>）</li><li><code>runtime/substrate/platform/packages/plugin-sdk/package.json</code> → <code>version</code>（<code>@khy/plugin-sdk</code>）</li></ol>
+<p><strong>G3 浏览器 UI（3 源，依赖声明必须精确对齐）</strong>：</p>
+<ol><li><code>runtime/substrate/platform/packages/ui-shared/package.json</code> → <code>version</code></li><li><code>delivery/web/ai-frontend/package.json</code> → 其 <code>@khy/ui-shared</code> 依赖声明</li><li><code>delivery/channel/khyquant/frontend/package.json</code> → 其 <code>@khy/ui-shared</code> 依赖声明</li></ol>
+<p>G2 与 G1 的版本<strong>刻意不同</strong>：ai-backend 与 <code>@khy/shared</code> 作为捆绑单元随 pip wheel<br>一起发布、共同开发，因此共享一条独立的版本轨道，脚本将其作为单独分组校验。</p>
+<p>不要编辑 <code>runtime/substrate/platform/khy_platform/__init__.py</code>：它的 <code>__version__</code><br>从 <code>pyproject.toml</code> / 已安装元数据中动态解析。在那里硬编码一个字面量<br><code>__version__ = &quot;1.2.3&quot;</code> 会让 <code>check-version-sync.js</code> 故意失败。</p>
 <h3 id="6-2-发布脚本">6.2 发布脚本<a class="anchor" href="#6-2-发布脚本" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">&lt;!-- IMPL-STATUS: todo --&gt;
-&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
-&gt; **标记依据**：5 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
-<span class="hljs-comment"># 同步主轨道</span>
+<p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
+<blockquote><p><strong>标记依据</strong>：5 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。</p></blockquote>
+<pre><code class="language-bash"><span class="hljs-comment"># 同步主轨道</span>
 node scripts/release/publish-dual.sh --version 1.2.0
 
-<span class="hljs-comment"># 自动更新 4 个真源</span>
+<span class="hljs-comment"># 自动更新 G1 前三源</span>
 <span class="hljs-comment"># 最后由 check-version-sync.js 验证</span></code></pre>
+<p><code>works/ship/modules/modules.json</code> 由构建流程/人工维护，<br>最终由 <code>scripts/ci/check-version-sync.js</code> 统一校验。何时 bump、推到哪里、<br>什么自动触发见 <code>[DESIGN-SEMVER-002]</code>（<code>PROCESS-005</code>）。</p>
 <hr>
 <h2 id="7-api-版本与包版本的关系">7. API 版本与包版本的关系<a class="anchor" href="#7-api-版本与包版本的关系" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>类型</th><th>版本</th><th>示例</th><th>关系</th></tr></thead><tbody><tr><td>包版本</td><td>SemVer</td><td><code>1.2.0</code></td><td>发布节奏</td></tr><tr><td>API 版本</td><td>URL 路径</td><td><code>/api/v1</code></td><td>独立于包版本</td></tr><tr><td>协议版本</td><td>内部</td><td>ACP-001 v1</td><td>独立演进</td></tr></tbody></table>
