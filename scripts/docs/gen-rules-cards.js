@@ -297,6 +297,12 @@ function main() {
 
   let drifted = 0;
   let failed = false;
+  // Line endings are not content: the generator always emits LF, but a
+  // worktree with core.autocrlf can hold the same cards as CRLF. Comparing
+  // raw strings produced 97 fake "stale card" findings (TOOLING-008), which
+  // trains maintainers to ignore the guard. Normalize before comparing, and
+  // do not rewrite (or count) files that differ only by EOL.
+  const normalizeEol = (text) => text.replace(/\r\n/g, '\n');
   for (const [name, content] of files) {
     const file = path.join(outDir, name);
     const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
@@ -310,7 +316,7 @@ function main() {
       }
       continue;
     }
-    if (current === content) continue;
+    if (normalizeEol(current) === normalizeEol(content)) continue;
     drifted += 1;
     if (CHECK_ONLY) {
       console.error(`[rules-cards] --check 产物过期：${OUT_DIR_REL}/${name}（重新运行生成器）`);

@@ -251,4 +251,26 @@ describe('check-rules-registry.js — TOOLING-008 规则卡一致性', () => {
     const result = run(root, ['--changed']);
     assert.equal(result.status, 0, result.output);
   });
+
+  test('规则卡仅行尾为 CRLF 时不判红（行尾不是内容）', () => {
+    const root = fixture();
+    genCards(root);
+    const card = path.join(root, CARD_DIR, '[LAYOUT-001] LAYOUT-001.md');
+    const crlf = fs.readFileSync(card, 'utf8').replace(/\n/g, '\r\n');
+    fs.writeFileSync(card, crlf, 'utf8');
+    const result = run(root);
+    assert.equal(result.status, 0, result.output);
+  });
+
+  test('CRLF 规则卡中的真实内容漂移仍判红', () => {
+    const root = fixture();
+    genCards(root);
+    const card = path.join(root, CARD_DIR, '[LAYOUT-001] LAYOUT-001.md');
+    const crlf = fs.readFileSync(card, 'utf8').replace(/\n/g, '\r\n');
+    fs.writeFileSync(card, crlf.replace('## 约束', '## 约束（被改）'), 'utf8');
+    const result = run(root);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /TOOLING-008/);
+    assert.match(result.output, /LAYOUT-001/);
+  });
 });
