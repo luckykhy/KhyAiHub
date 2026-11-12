@@ -1505,6 +1505,12 @@ if (require.main === module) {
     /* helper unavailable — login will surface a clear error itself */
   }
 
+  // Same startup validation as server.js and daemonEntry: one environment must
+  // not be judged valid by one entry point and invalid by another.
+  const { applyEnvDefaults, validateRequiredEnv } = require('../src/config/env');
+  applyEnvDefaults();
+  validateRequiredEnv();
+
   installProcessHandlers();
 
   main().catch((err) => {

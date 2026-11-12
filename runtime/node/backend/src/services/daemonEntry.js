@@ -53,6 +53,13 @@ try {
   log(`ensureJwtSecret skipped: ${err.message}`);
 }
 
+// Same startup validation as server.js: a daemon that accepts a PORT/DB_TYPE the
+// HTTP entry rejects yields two contradictory verdicts for one environment.
+// Production throws; development warns (vendor/shared/src/config/env.js).
+const { applyEnvDefaults, validateRequiredEnv } = require('../config/env');
+applyEnvDefaults();
+validateRequiredEnv();
+
 let server = null;
 let _actualPort = PORT;
 let _shutdownStarted = false;
