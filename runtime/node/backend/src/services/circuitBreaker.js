@@ -157,8 +157,16 @@ class CircuitBreaker {
     switch (this.state) {
       case STATE.HALF_OPEN:
         this._halfOpenSuccesses++;
+        // A settled probe frees the slot for the next one. Without this, the
+        // default pair (halfOpenMaxProbes: 1, successThreshold: 2) can never
+        // reach the threshold: the admission check is `probes < max`, and a
+        // single success leaves probes at 1, so every later request is denied
+        // while no failure can move the breaker back to OPEN.
+        this._halfOpenProbes = 0;
         if (this._halfOpenSuccesses >= this.opts.successThreshold) {
           this._currentResetTimeout = this.opts.resetTimeoutMs; // reset backoff
+          this._halfOpenSuccesses = 0;
+          this._halfOpenProbes = 0;
           this._transitionTo(STATE.CLOSED);
         }
         break;
@@ -179,6 +187,8 @@ class CircuitBreaker {
     switch (this.state) {
       case STATE.HALF_OPEN:
         // Probe failed — re-open with one more step of the canonical backoff.
+        this._halfOpenProbes = 0;
+        this._halfOpenSuccesses = 0;
         this._currentResetTimeout = computeBackoffMs({
           baseMs: this._currentResetTimeout,
           attempt: 1,

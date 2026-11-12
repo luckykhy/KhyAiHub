@@ -142,6 +142,44 @@ test('状态迁移通知观察者,reset() 清空失败并回到 CLOSED', () =>
     assert.deepStrictEqual(transitions, ['svc-observe:closed->open', 'svc-observe:open->closed']);
   }));
 
+test('默认参数下 HALF_OPEN 连续成功可达 CLOSED（D-4-2 回归）', () =>
+  withClock(6_000_000, async (clock) => {
+    // 只改失败阈值与冷却，保留默认 halfOpenMaxProbes=1 / successThreshold=2。
+    const breaker = new CircuitBreaker('svc-default-recover', {
+      failureThreshold: 1,
+      resetTimeoutMs: 500,
+    });
+    await assert.rejects(breaker.execute(async () => Promise.reject(new Error('boom'))));
+    assert.strictEqual(breaker.getStatus().state, STATE.OPEN);
+
+    clock.advance(500);
+    // 第一次探测成功:1 < 2,应停在 HALF_OPEN。
+    assert.strictEqual(await breaker.execute(async () => 'probe-1'), 'probe-1');
+    assert.strictEqual(breaker.getStatus().state, STATE.HALF_OPEN);
+
+    // 关键回归:单探测槽位不得把后续探测永久锁死,第二次成功应到达 CLOSED。
+    assert.strictEqual(await breaker.execute(async () => 'probe-2'), 'probe-2');
+    assert.strictEqual(breaker.getStatus().state, STATE.CLOSED);
+  }));
+
+test('HALF_OPEN 探测失败后计数归零,下次冷却到期仍可重新探测', () =>
+  withClock(7_000_000, async (clock) => {
+    const breaker = new CircuitBreaker('svc-probe-reset', {
+      failureThreshold: 1,
+      resetTimeoutMs: 500,
+      successThreshold: 2,
+    });
+    await assert.rejects(breaker.execute(async () => Promise.reject(new Error('boom'))));
+
+    clock.advance(500);
+    await assert.rejects(breaker.execute(async () => Promise.reject(new Error('probe-fail'))));
+    assert.strictEqual(breaker.getStatus().state, STATE.OPEN);
+
+    clock.advance(breaker.getStatus().resetTimeoutMs);
+    assert.strictEqual(await breaker.execute(async () => 'probe-ok'), 'probe-ok');
+    assert.strictEqual(breaker.getStatus().state, STATE.HALF_OPEN);
+  }));
+
 test('computeBackoffMs:指数、封顶、步数上界与非有限 maxMs', () => {
   assert.strictEqual(computeBackoffMs({ baseMs: 1000, attempt: 3, multiplier: 2 }), 8000);
   assert.strictEqual(computeBackoffMs({ baseMs: 1000, attempt: 3, maxMs: 5000 }), 5000);
