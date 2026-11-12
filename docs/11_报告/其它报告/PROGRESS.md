@@ -731,18 +731,38 @@ pre-commit 通过（7 条软著 WARN 与既有 S1 观察者档一致），未触
 
 ### 10.1 提交清单
 
-| # | 提交 | 标题 | 对应条目 | 规模 | 验证读数 |
-|---|---|---|---|---|---|
-| 1 | `3bae0040` | fix(admin) 管理员口令回退改为仅 env 或已初始化凭据 | D-3-1 | 3 文件 +111/−9 | `adminService.auth.test.js` 3 例通过；既有惰性 data-home 用例改用测试口令后同绿；比较改用 `timingSafeEqual` |
-| 2 | `8d8f7613` | fix(build) 入仓 works/ship/build 构建脚本并修正迁移后路径 | D-0-2 / D-6-1 | 8 文件 +923 | `git ls-files works/ship/build` = 7 项；4 个脚本 `node --check` 通过；`pack-executable.js` 无参运行到达 `Specify --module <id> or --all`（证明 ROOT 与 modules.json 解析正确） |
-| 3 | `c5124630` | fix(tooling) 规则卡校验忽略行尾差异，消除 97 份假红 | D-2-4 | 2 文件 +29/−1 | `node --test scripts/tests/check-rules-registry.test.js` 16/16；`scripts/ci/check-rules-registry.js` RC=0（此前同一工作树报 97 份） |
-| 4 | `d5bc977c` | fix(gateway) 熔断器半开探测成功后释放槽位，默认参数可达 CLOSED | D-4-2 | 2 文件 +48 | 8/8 通过；变异对照（删成功分支的槽位释放行）新用例转红，恢复后全绿 |
-| 5 | `70a0718a` | fix(release) 双渠道载荷校验接入上传前，pip 产物改读 entries/pip | D-5-1 | 1 文件 +40/−7 | `bash -n` 通过；`verify-dual-channel.sh` 目录模式三态：一致 RC=0、载荷漂移 RC=1、版本不符 RC=1；`npm pack` 段本机无 npm 未端到端跑，失败方向是中止发布 |
-| 6 | `6b27a209` | fix(daemon) 两个守护入口补上与 server.js 同一条环境校验 | D-3-5 / D-3-4 | 3 文件 +71 | `daemonEntryEnv.test.js` 2/2；变异（去掉 `validateRequiredEnv` 调用）后子进程不再退出 1，用例转红 |
-| 7 | `8edefb83` | docs(repo) 订正文档漂移——10 个版本真源、方案 P 路径与镜像来源 | D-0-1 / D-0-4 / D-0-5 / D-2-1 / D-3-2 | 3 文件 +76/−67 | `check-version-sync` 三轨 10 源 exit 0；README 默认命令改回官方 PyPI，镜像降为显式 opt-in |
-| 8 | `1e3fd5a2` | fix(config-sync) 配置同步改用真实根密钥并迁移历史密文 | D-6-3 | 2 文件 +309/−26 | `configSyncServiceKdf.test.js` 11/11；变异（禁用读时迁移调用）1 红 10 skip，恢复字节一致后 11/11 |
-| 9 | `e1be0faf` | docs(registry) 落地 ADR-207/209 的版本轨道与产品范围登记表 | ADR-207/209 §5 步骤 1 | 5 文件 +252/−36 | ruleguard commit 档 14/14 执行器、8 违规 0 阻断；软著 7 WARN 0 error |
-| 10 | `3c8c028d` | test(flagregistry) 壳文件断言忽略行尾差异，CRLF 检出不误报 | D-4-3 复核 | 1 文件 +3/−1 | 该文件 3/4 通过；余下 1 条是既存棘轮越界，见 10.5 |
+| # | 提交 | 标题 | 条目 | 规模 |
+|---|---|---|---|---|
+| 1 | `3bae0040` | fix(admin) 管理员口令回退改为仅 env 或已初始化凭据 | D-3-1 | 3 文件 +111/−9 |
+| 2 | `8d8f7613` | fix(build) 入仓 works/ship/build 构建脚本并修正迁移后路径 | D-0-2 / D-6-1 | 8 文件 +923 |
+| 3 | `c5124630` | fix(tooling) 规则卡校验忽略行尾差异，消除 97 份假红 | D-2-4 | 2 文件 +29/−1 |
+| 4 | `d5bc977c` | fix(gateway) 熔断器半开探测成功后释放槽位，默认参数可达 CLOSED | D-4-2 | 2 文件 +48 |
+| 5 | `70a0718a` | fix(release) 双渠道载荷校验接入上传前，pip 产物改读 entries/pip | D-5-1 | 1 文件 +40/−7 |
+| 6 | `6b27a209` | fix(daemon) 两个守护入口补上与 server.js 同一条环境校验 | D-3-5 / D-3-4 | 3 文件 +71 |
+| 7 | `8edefb83` | docs(repo) 订正文档漂移——10 个版本真源、方案 P 路径与镜像来源 | D-0-1 / D-0-4 / D-0-5 / D-2-1 / D-3-2 | 3 文件 +76/−67 |
+| 8 | `1e3fd5a2` | fix(config-sync) 配置同步改用真实根密钥并迁移历史密文 | D-6-3 | 2 文件 +309/−26 |
+| 9 | `e1be0faf` | docs(registry) 落地 ADR-207/209 的版本轨道与产品范围登记表 | ADR-207/209 §5 步骤 1 | 5 文件 +252/−36 |
+| 10 | `3c8c028d` | test(flagregistry) 壳文件断言忽略行尾差异，CRLF 检出不误报 | D-4-3 复核 | 1 文件 +3/−1 |
+
+**逐条验证读数**（与上表同序）：
+
+1. `3bae0040` —— `adminService.auth.test.js` 3 例通过；既有惰性 data-home 用例改用测试口令后同绿；
+   口令比较改用 `timingSafeEqual`。
+2. `8d8f7613` —— `git ls-files works/ship/build` = 7 项；4 个脚本 `node --check` 通过；
+   `pack-executable.js` 无参运行到达 `Specify --module <id> or --all`（证明 ROOT 与 modules.json 解析正确）。
+3. `c5124630` —— `node --test scripts/tests/check-rules-registry.test.js` 16/16；
+   `scripts/ci/check-rules-registry.js` RC=0（此前同一工作树报 97 份）。
+4. `d5bc977c` —— 8/8 通过；变异对照（删成功分支的槽位释放行）新用例转红，恢复后全绿。
+5. `70a0718a` —— `bash -n` 通过；`verify-dual-channel.sh` 目录模式三态：一致 RC=0、载荷漂移 RC=1、
+   版本不符 RC=1；`npm pack` 段本机无 npm，未端到端跑，失败方向是中止发布。
+6. `6b27a209` —— `daemonEntryEnv.test.js` 2/2；变异（去掉 `validateRequiredEnv` 调用）后
+   子进程不再退出 1，用例转红。
+7. `8edefb83` —— `check-version-sync` 三轨 10 源 exit 0；README 默认命令改回官方 PyPI，
+   镜像降为显式 opt-in。
+8. `1e3fd5a2` —— `configSyncServiceKdf.test.js` 11/11；变异（禁用读时迁移调用）1 红 10 skip，
+   恢复字节一致后 11/11。
+9. `e1be0faf` —— ruleguard commit 档 14/14 执行器、8 违规 0 阻断；软著 7 WARN 0 error。
+10. `3c8c028d` —— 该文件 3/4 通过；余下 1 条是既存棘轮越界，见 10.5。
 
 每次提交都经 `D:/Temp/khy-hooks-audit` 转发的 pre-commit / commit-msg，未改任何持久 Git 配置，
 未 push、未打 tag、未发布。
@@ -810,22 +830,37 @@ CLI 的 deferred best-effort 契约不动。把「缺密钥也不许任何命令
 
 ### 10.6 ADR-207/208/209 落地状态
 
-| ADR | 已落地 | 未落地（原因） |
-|---|---|---|
-| 207 版本单真源 | `docs/10_规范/registry/VERSION-TRACKS.json`：G1/G2/G3 各标唯一 `source` 与 `derived` 副本，另登记 6 个未纳管可交付版本的**关系**（independent / product-version）；**不登记数值**，数值真源仍是各文件本身 | 校验器未建：新增拦截型机制须先按 `PROCESS-008` 登记 S1，属人决定 |
-| 208 凭据密钥链 | 仅 D-6-3（配置同步根密钥与旧密文迁移，见 10.4） | CMK、DPAPI、主口令、`api_keys.json` 纳信封：需先在真实安装上批准一次密钥引入与迁移 |
-| 209 产品范围与命名 | `docs/10_规范/registry/PRODUCT-SCOPE.json`：A/B/C/D 四档 12 项（`tier` / `path` / `versionSource` / `owner`）、命名三列与禁用变体、`~/.khyquant` 三期兼容与三条硬约束 | 范围校验器未建；`[DESIGN-LAY-005]` §一 表与 `[DESIGN-ARCH-068]` 的真源收敛属编辑裁决（ADR-209 §8 待裁 3） |
+**207 版本单真源 · 部分落地**
+
+- 已落地：`docs/10_规范/registry/VERSION-TRACKS.json` —— G1/G2/G3 各标唯一 `source` 与 `derived` 副本，
+  另登记 6 个未纳管可交付版本的**关系**（`independent` / `product-version`）。
+  **不登记数值**，数值真源仍是各文件本身。
+- 未落地：校验器未建——新增拦截型机制须先按 `PROCESS-008` 登记 S1，属人决定。
+
+**208 凭据密钥链 · 仅一环**
+
+- 已落地：D-6-3（配置同步根密钥与旧密文迁移，见 10.4）。
+- 未落地：CMK、DPAPI、主口令、`api_keys.json` 纳信封——需先在真实安装上批准一次密钥引入与迁移。
+
+**209 产品范围与命名 · 部分落地**
+
+- 已落地：`docs/10_规范/registry/PRODUCT-SCOPE.json` —— A/B/C/D 四档 12 项
+  （`tier` / `path` / `versionSource` / `owner`）、命名三列与禁用变体、
+  `~/.khyquant` 三期兼容与三条硬约束。
+- 未落地：范围校验器未建；`[DESIGN-LAY-005]` §一 表与 `[DESIGN-ARCH-068]` 的真源收敛属编辑裁决
+  （ADR-209 §8 待裁 3）。
 
 两份登记表只登记「位置与关系」，不复制任何值——避免制造第二真源（`LAYOUT-008`）。
 ADR 正文的状态行没改：改状态会连带它们的孪生，而这两篇仍是「待评审」。
 
-### 10.7 孪生处理（为什么本轮只提交 3 份 html）
+### 10.7 孪生处理（本轮提交里只有 4 份 html）
 
-- 改 `PROGRESS.md` 与 `DISCOVERIES.md` 会连带它们的 html 孪生；本轮只重生这份记录涉及的孪生，
-  行尾统一为仓库的 CRLF。
-- 全量重建生成器会把另外约 990 份**别的车道的陈旧孪生**写成新内容（`nav-data.js` /
-  `dead-links.json` 随之变），这些不属于本批次，一律恢复为 HEAD、不纳入提交。
-- 因此 `docs:verify` 的基线缺件（`[DESIGN-ARCH] 195–206` 等 12 份）仍在，属 D-6-5。
+- 改 `PROGRESS.md` 与 `DISCOVERIES.md` 会连带它们的 html 孪生；本轮提交的孪生只有 4 份：
+  登记表那次 2 份（`OPS-MAN-013`、registry 索引）+ 本记录 2 份，行尾统一为仓库的 CRLF。
+- 全量重建生成器会把另外 1377 份**别的车道的陈旧孪生**写成新内容（`nav-data.js` /
+  `dead-links.json` 随之变），这些不属于本批次，一律恢复为 HEAD、不纳入提交；
+  26 份新生成的孤儿孪生（含 `[DESIGN-ARCH] 195–206`）移入临时目录，未提交。
+- 因此 `docs:verify` 的基线缺件仍在（本次读取：源 Markdown 1406 / 生成 HTML 1381），属 D-6-5。
 
 ### 10.8 残余风险与待裁
 
