@@ -7,8 +7,9 @@
  * - Export collected interaction data
  * - Monitor system health across deployments
  *
- * ALL admin functions require password: khyguanli0203
- * This module is obfuscated in production builds.
+ * Admin functions require the password from KHY_ADMIN_PASSWORD (or legacy
+ * DEFAULT_ADMIN_PASSWORD), falling back to the persisted default-admin
+ * credentials. There is no built-in password.
  */
 
 const crypto = require('crypto');
@@ -18,7 +19,22 @@ const path = require('path');
 
 const { getAppHome, _appHomeLiveResolveEnabled } = require('../utils/dataHome');
 
-const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || 'khyguanli0203';
+// Resolved lazily: an operator can set the env var after boot, and the
+// persisted credentials file is created by adminAutoInit during startup.
+function _resolveAdminPassword() {
+  const fromEnv = String(
+    process.env.KHY_ADMIN_PASSWORD || process.env.DEFAULT_ADMIN_PASSWORD || ''
+  ).trim();
+  if (fromEnv) {
+    return fromEnv;
+  }
+  try {
+    const creds = require('./credentialGenerator').readDefaultAdminCredentials();
+    return creds ? String(creds.password || '') : '';
+  } catch {
+    return '';
+  }
+}
 
 // 及时同步(admin↔user data):resolve the data home LAZILY per read, not once at
 // require time. adminService is required very early (server boot) — freezing
@@ -51,7 +67,13 @@ function verifyAdminPassword(password) {
   if (!password || typeof password !== 'string') {
     return false;
   }
-  return password.trim() === ADMIN_PASSWORD;
+  const expected = _resolveAdminPassword();
+  if (!expected) {
+    return false;
+  }
+  const provided = Buffer.from(password.trim(), 'utf8');
+  const wanted = Buffer.from(expected, 'utf8');
+  return provided.length === wanted.length && crypto.timingSafeEqual(provided, wanted);
 }
 
 /**

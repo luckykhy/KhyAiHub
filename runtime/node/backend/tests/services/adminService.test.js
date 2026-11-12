@@ -28,7 +28,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     delete process.env.KHYQUANT_PORTABLE_ROOT;
     delete process.env.KHY_PROJECT_DATA_HOME;
     delete process.env.KHYOS_HOME;
-    process.env.KHY_OS_ROOT = path.join(tmpHome, 'install-root');
+    process.env.KHY_ADMIN_PASSWORD = 'khy-test-admin-pw';
   });
 
   afterEach(() => {
@@ -46,7 +46,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
 
     // Require admin FIRST (before any user data exists) — the historical freeze point.
     const admin = require('../../src/services/adminService');
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('khy-test-admin-pw').stats.tokenUsage).toBeUndefined();
 
     // A user-data producer now writes ~/.khyquant/token_usage.json MID-PROCESS.
     const legacy = path.join(tmpHome, '.khyquant');
@@ -57,7 +57,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     );
 
     // Admin now sees the user data without a restart.
-    const stats = admin.getAdminStats('khyguanli0203').stats;
+    const stats = admin.getAdminStats('khy-test-admin-pw').stats;
     expect(stats.tokenUsage).toEqual({ totalTokens: 42, totalCost: 1.5 });
     spy.mockRestore();
   });
@@ -71,7 +71,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
 
     const admin = require('../../src/services/adminService');
     // First access freezes onto the empty unified fallback.
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('khy-test-admin-pw').stats.tokenUsage).toBeUndefined();
 
     const legacy = path.join(tmpHome, '.khyquant');
     fs.mkdirSync(legacy, { recursive: true });
@@ -81,7 +81,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     );
 
     // Historical behavior: still frozen, does not converge.
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('khy-test-admin-pw').stats.tokenUsage).toBeUndefined();
     spy.mockRestore();
   });
 
