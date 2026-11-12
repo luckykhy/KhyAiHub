@@ -12,7 +12,9 @@ const SRC_ROOT = path.join(__dirname, '..', '..');
 const REQUIRE_RE = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 function readSource(absPath) {
-  return fs.readFileSync(absPath, 'utf8');
+  // Line endings are not content: a CRLF checkout otherwise fails the shell-line
+  // assertion below on "\r" alone (same family as TOOLING-008's fake card drift).
+  return fs.readFileSync(absPath, 'utf8').replace(/\r\n/g, '\n');
 }
 
 test('D3 真身与 services/ 壳导出同一模块对象', () => {
