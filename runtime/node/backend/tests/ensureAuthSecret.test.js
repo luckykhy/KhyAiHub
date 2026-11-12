@@ -28,13 +28,16 @@ describe('ensureJwtSecret', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-jwt-secret-'));
     envFile = path.join(tmpDir, '.env');
-    for (const k of ['JWT_SECRET', 'KHY_ENV_FILE', 'KHYQUANT_ROOT']) savedEnv[k] = process.env[k];
+    for (const k of ['JWT_SECRET', 'KHY_ENV_FILE', 'KHYQUANT_ROOT', 'NODE_ENV', 'KHY_OS_MODE']) {
+      savedEnv[k] = process.env[k];
+    }
     process.env.KHY_ENV_FILE = envFile;
     delete process.env.JWT_SECRET;
+    delete process.env.KHY_OS_MODE;
   });
 
   afterEach(() => {
-    for (const k of ['JWT_SECRET', 'KHY_ENV_FILE', 'KHYQUANT_ROOT']) {
+    for (const k of ['JWT_SECRET', 'KHY_ENV_FILE', 'KHYQUANT_ROOT', 'NODE_ENV', 'KHY_OS_MODE']) {
       if (savedEnv[k] === undefined) delete process.env[k];
       else process.env[k] = savedEnv[k];
     }
@@ -100,5 +103,50 @@ describe('ensureJwtSecret', () => {
     const second = again();
     expect(second.source).toBe('file');
     expect(second.secret).toBe(first.secret);
+  });
+
+  test('production refuses to invent a secret when none is configured', () => {
+    process.env.NODE_ENV = 'production';
+    const { ensureJwtSecret } = freshRequire();
+
+    let err = null;
+    try {
+      ensureJwtSecret();
+    } catch (e) {
+      err = e;
+    }
+    expect(err).not.toBeNull();
+    expect(err.code).toBe('JWT_SECRET_MISSING');
+    expect(err.message).toMatch(/JWT_SECRET/);
+
+    // Refusal must not leave a generated secret or write the env file.
+    expect(process.env.JWT_SECRET).toBeUndefined();
+    expect(fs.existsSync(envFile)).toBe(false);
+  });
+
+  test('KHY_OS_MODE=true counts as production for the refusal', () => {
+    process.env.KHY_OS_MODE = 'true';
+    const { ensureJwtSecret } = freshRequire();
+    expect(() => ensureJwtSecret()).toThrow(/JWT_SECRET/);
+    expect(fs.existsSync(envFile)).toBe(false);
+  });
+
+  test('production accepts an injected strong secret (env path unchanged)', () => {
+    process.env.NODE_ENV = 'production';
+    const injected = 'c'.repeat(64);
+    process.env.JWT_SECRET = injected;
+    const { ensureJwtSecret } = freshRequire();
+    const out = ensureJwtSecret();
+    expect(out.source).toBe('env');
+    expect(out.secret).toBe(injected);
+    expect(fs.existsSync(envFile)).toBe(false);
+  });
+
+  test('production refuses a too-short secret instead of silently replacing it', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = 'short';
+    const { ensureJwtSecret } = freshRequire();
+    expect(() => ensureJwtSecret()).toThrow(/32/);
+    expect(process.env.JWT_SECRET).toBe('short');
   });
 });

@@ -1498,7 +1498,10 @@ if (require.main === module) {
         }
       },
     });
-  } catch {
+  } catch (err) {
+    // Production refusal must stop the daemon (logins would fail silently);
+    // helper-unavailable stays best-effort as before.
+    if (err && err.code === 'JWT_SECRET_MISSING') throw err;
     /* helper unavailable — login will surface a clear error itself */
   }
 

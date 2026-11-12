@@ -82,6 +82,29 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 
 ## 配置与数据
 
+### 生产环境必改的 3 个变量
+
+生产部署前必须显式设置以下三个变量；前两个缺失会让后端**拒绝启动**，第三个决定管理页的初始口令。
+
+| 变量 | 要求 | 不设置会怎样 |
+|------|------|--------------|
+| `NODE_ENV` | `production`（容器/OS 服务模式下 `KHY_OS_MODE=true` 亦视为生产） | 按开发模式运行：不校验 JWT、密钥缺失时自动生成 |
+| `JWT_SECRET` | ≥32 字符的随机串，如 `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` | **拒绝启动**（`JWT_SECRET_MISSING`），不会静默生成 |
+| `KHY_ADMIN_PASSWORD` | 管理页管理员口令（可另设 `KHY_ADMIN_USERNAME` 指定用户名） | 使用机器指纹 + 随机熵生成的初始口令 |
+
+拒启行为的三条边界：
+
+- 生产模式下 `JWT_SECRET` 缺失**或短于 32 字符**都会直接失败，并给出生成命令；生成结果只接受环境变量注入或
+  canonical `.env`（默认 `runtime/node/backend/.env`，可用 `KHY_ENV_FILE` 覆盖），不再自行写入密钥。
+- 开发模式维持自愈：缺失时生成强随机密钥并持久化到 canonical `.env`，重启后复用，不会每次轮换。
+- 后端 HTTP 入口、AI 管理 daemon 两个入口的行为一致——都会把拒启错误抛到进程外（非零退出），
+  不会启动一个「所有登录都失败」的服务。
+
+未设置 `KHY_ADMIN_PASSWORD` 时，初始管理员由后端在首次启动时自动创建（幂等，绝不覆盖已有密码），
+口令明文仅存于 `<数据目录>/T1-domains/secrets/credentials/default-admin.json`
+（常规安装 `~/.khy/…`，便携部署在安装根 `.khy/…`，`KHY_DATA_HOME` 可整体改道），
+数据库只保存 bcrypt 哈希；管理员登录后请立即修改口令。
+
 ### 配置文件位置
 
 | 文件 | 位置 |
@@ -114,7 +137,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 ### 管理页登录
 
 后端启动时**自动初始化**默认管理员（幂等，绝不覆盖现有密码）：密码由机器指纹 + 随机熵生成，
-保存于数据目录 `.khy/credentials/default-admin.json`。生产环境**务必修改默认密码**（或设置
+保存于 `<数据目录>/T1-domains/secrets/credentials/default-admin.json`。生产环境**务必修改默认密码**（或设置
 `KHY_ADMIN_PASSWORD`）。入口、免登录桥接、重置与故障排查见
 [`[OPS-MAN-003] ai-管理-访问与登录`](docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003]%20ai-管理-访问与登录.md)。
 

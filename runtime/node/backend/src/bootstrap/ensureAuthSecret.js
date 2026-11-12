@@ -18,6 +18,11 @@
  *      working — and shared by every process that loads that file), and set
  *      process.env.
  *
+ * Production (NODE_ENV=production or KHY_OS_MODE=true) stops at step 3: a
+ * missing/short secret throws `JWT_SECRET_MISSING` instead of being generated,
+ * because a self-healed secret masks a missing deployment variable and rotates
+ * on any read-only/ephemeral filesystem. Development keeps the self-heal.
+ *
  * Persistence reuses gatewayEnvFile.writeEnvMap so the secret is written the
  * same single-source way as every other managed env var (canonical + mirror),
  * and process.env is updated in the same call.
@@ -41,6 +46,25 @@ function _canonicalEnvPath() {
     return path.resolve(process.env.KHY_ENV_FILE);
   }
   return path.resolve(process.env.KHYQUANT_ROOT || path.resolve(__dirname, '../..'), '.env');
+}
+
+// KHY_OS_MODE forces production defaults later in startup (applyEnvDefaults), so
+// it must be honoured here too — otherwise a service launch that only sets the
+// OS flag would still self-provision a secret before NODE_ENV flips.
+function _isProductionMode() {
+  return process.env.NODE_ENV === 'production' || process.env.KHY_OS_MODE === 'true';
+}
+
+function _refusal(reason) {
+  const err = new Error(
+    `JWT_SECRET 未就绪（生产模式拒绝启动）：${reason}。`
+      + '请在 canonical .env（$KHY_ENV_FILE，默认 runtime/node/backend/.env）或环境变量中设置'
+      + '至少 32 字符的随机密钥；生成命令：'
+      + `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"。`
+      + '开发模式（NODE_ENV 非 production 且 KHY_OS_MODE 非 true）仍会自动生成并持久化。'
+  );
+  err.code = 'JWT_SECRET_MISSING';
+  return err;
 }
 
 function _readEnvValueFromFile(file, key) {
@@ -78,6 +102,20 @@ function ensureJwtSecret(opts = {}) {
   const envPath = _canonicalEnvPath();
 
   const fromFile = _readEnvValueFromFile(envPath, 'JWT_SECRET');
+
+  // Production must be configured, not self-healed: a generated secret on an
+  // ephemeral/read-only filesystem silently rotates the signing key on every
+  // restart (all issued tokens die) and hides a missing deployment variable.
+  if (_isProductionMode()) {
+    if (current) {
+      throw _refusal(`process.env.JWT_SECRET 只有 ${current.length} 字符，短于 ${MIN_SECRET_LEN}`);
+    }
+    if (fromFile) {
+      throw _refusal(`${envPath} 中的 JWT_SECRET 只有 ${fromFile.length} 字符，短于 ${MIN_SECRET_LEN}`);
+    }
+    throw _refusal(`环境变量与 ${envPath} 均未找到 JWT_SECRET`);
+  }
+
   if (fromFile.length >= MIN_SECRET_LEN) {
     process.env.JWT_SECRET = fromFile;
     return { secret: fromFile, source: 'file' };

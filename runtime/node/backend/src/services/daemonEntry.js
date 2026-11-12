@@ -46,6 +46,10 @@ log(`Starting KHY daemon on port ${PORT} (PID ${process.pid})`);
 try {
   require('../bootstrap/ensureAuthSecret').ensureJwtSecret({ log: (m) => log(m) });
 } catch (err) {
+  // A production refusal is a configuration error, not an optional-step failure:
+  // continuing would serve a daemon whose logins all fail. Rethrow it; keep the
+  // historical best-effort behavior for every other (helper-unavailable) error.
+  if (err && err.code === 'JWT_SECRET_MISSING') throw err;
   log(`ensureJwtSecret skipped: ${err.message}`);
 }
 

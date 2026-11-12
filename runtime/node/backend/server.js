@@ -101,7 +101,11 @@ try {
       }
     },
   });
-} catch {
+} catch (err) {
+  // A production refusal carries the actionable message (which variable, how to
+  // generate one); swallowing it here would replace it with the generic
+  // "Environment validation failed" from validateRequiredEnv below.
+  if (err && err.code === 'JWT_SECRET_MISSING') throw err;
   /* helper unavailable — validateRequiredEnv below will surface it */
 }
 
