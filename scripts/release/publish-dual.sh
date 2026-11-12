@@ -28,10 +28,10 @@
 #   （脚本自带 `Proceed? [y/N]` 交互确认；非交互环境用 `yes y |` 喂确认。
 #    不带 --tag = 只发包，不 commit / 不打 tag / 不 push——版本红线需人另行点头。）
 #
-# 已知坑：pip 审计报 `[FAIL] No sdist (*.tar.gz) found in .../dist`。
-#   根因不在版本，而在 build-and-audit-pip-purity.sh：它先 `rm -rf dist` 再跑
+# 已知坑：pip 审计报 `[FAIL] No sdist (*.tar.gz) found in .../entries/pip`。
+#   根因不在版本，而在 build-and-audit-pip-purity.sh：它先 `rm -rf` 产物目录再跑
 #   `python3 -m build --sdist --wheel`。**隔离(isolated)构建**要联网取 build 依赖；
-#   离线/无网时 sdist 步静默失败，dist/ 只剩 wheel → 审计找不到 tar.gz 而 FAIL。
+#   离线/无网时 sdist 步静默失败，只剩 wheel → 审计找不到 tar.gz 而 FAIL。
 #   规避：加 --no-isolation 走离线构建，或确保有网络后重跑：
 #     yes y | bash scripts/release/publish-dual.sh --version X.Y.Z --no-isolation
 #   另一历史外部坑：PyPI 单项目 10GB 配额可能挡 pip 上传(非本包超限，是累计配额)；
@@ -64,6 +64,10 @@ fi
 
 INIT_PY="$ROOT_DIR/runtime/substrate/platform/khy_platform/__init__.py"
 PYPROJECT="$ROOT_DIR/pyproject.toml"
+# [LAYOUT-005] pip 产物落 entries/pip（2026-09-29 由根级 dist/ 迁入，
+# BUILD-OUTPUTS.json 的 pip-dist 条目）。build-and-audit-pip-purity.sh 也以它为
+# --outdir，故审计与上传必须读同一个目录，否则上传步对着一个不存在的 dist/ 空跑。
+PIP_DIST_DIR="$ROOT_DIR/entries/pip"
 NPM_PKG="$ROOT_DIR/works/ship/npm/package.json"
 BACKEND_PKG="$ROOT_DIR/runtime/node/backend/package.json"
 
@@ -308,25 +312,54 @@ fi
 
 ok "all audits passed — proceeding to publish"
 
+# ── 2c. Dual-channel parity — both archives must carry the SAME runtime bundle ──
+# Each channel's audit only inspects its own half (audit_pip_artifacts.py /
+# works/ship/npm/scripts/audit-purity.js); nothing compared the shared payload
+# between the wheel and the npm tarball, so the two channels could ship different
+# code under one version number. Only meaningful when both channels ship here.
+if [[ "$SKIP_PIP" == '0' && "$SKIP_NPM" == '0' ]]; then
+  step "Dual-channel parity (wheel vs npm tarball)"
+  PARITY_DIR="$(mktemp -d)"
+  trap 'rm -rf "$PARITY_DIR"' EXIT
+  # `npm pack` re-runs prepack (assemble + audit:purity), i.e. the tarball is
+  # built the way `npm publish` builds it — that is the artifact to compare.
+  ( cd "$ROOT_DIR/works/ship/npm" && npm pack --pack-destination "$PARITY_DIR" >/dev/null ) \
+    || fail "npm pack failed — no tarball to compare (nothing published)"
+  shopt -s nullglob
+  parity_wheels=( "$PIP_DIST_DIR"/*.whl )
+  parity_tarballs=( "$PARITY_DIR"/*.tgz )
+  shopt -u nullglob
+  [[ ${#parity_wheels[@]} -eq 1 ]] \
+    || fail "expected exactly 1 wheel in entries/pip, found ${#parity_wheels[@]}"
+  [[ ${#parity_tarballs[@]} -eq 1 ]] \
+    || fail "expected exactly 1 tarball from npm pack, found ${#parity_tarballs[@]}"
+  bash "$ROOT_DIR/scripts/release/verify-dual-channel.sh" \
+    --pip "${parity_wheels[0]}" \
+    --npm "${parity_tarballs[0]}" \
+    --expect-version "$VERSION" \
+    || fail "dual-channel payload mismatch — aborting BEFORE upload (nothing published)"
+  ok "wheel and npm tarball carry the same bundle (v$VERSION)"
+fi
+
 # ── 3. Publish (pip, then npm) ───────────────────────────────────────────────
 if [[ "$SKIP_PIP" == '0' ]]; then
   step "Publishing pip"
   if [[ "$DRY_RUN" == '1' ]]; then
-    python3 -m twine check "$ROOT_DIR"/dist/*
+    python3 -m twine check "$PIP_DIST_DIR"/*
     ok "dry run: twine check passed (not uploaded)"
   else
     # 先干跑再发布: rehearse the exact artifacts about to ship, then upload.
     if [[ "$REHEARSE" == '1' ]]; then
       info "rehearsing pip upload (twine check) before the real upload…"
-      python3 -m twine check "$ROOT_DIR"/dist/* \
+      python3 -m twine check "$PIP_DIST_DIR"/* \
         || fail "pip rehearsal failed — aborting BEFORE upload (nothing published)"
       ok "pip rehearsal passed — proceeding to real upload"
     fi
     if [[ "$TEST_PYPI" == '1' ]]; then
-      python3 -m twine upload --repository testpypi "$ROOT_DIR"/dist/*
+      python3 -m twine upload --repository testpypi "$PIP_DIST_DIR"/*
       ok "uploaded khy-os $VERSION to TestPyPI"
     else
-      python3 -m twine upload "$ROOT_DIR"/dist/*
+      python3 -m twine upload "$PIP_DIST_DIR"/*
       ok "uploaded khy-os $VERSION to PyPI"
     fi
   fi
