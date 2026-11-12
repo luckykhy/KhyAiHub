@@ -12,7 +12,7 @@ benefit: "用户始终可以向上滚动回看历史输出；状态行不吞输�
 exception: 先切到备用屏幕缓冲区的全屏 TUI 应用例外（守卫检测到 1049h/47h 标志时降级为 warning，需人工确认退出时恢复）。
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "AGENTS.md#工程规则-规则4 / docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.md"
+ssot: "docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#4-规则-4终端渲染--内联-ui-不用滚动区runtime-004 / docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.md"
 formerly: 规则4/终端渲染
 owner: backend-team
 ---
@@ -25,7 +25,7 @@ owner: backend-team
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
 > 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则4 / docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.md。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#4-规则-4终端渲染--内联-ui-不用滚动区runtime-004 / docs/04_IMPL_实现/IMPL-RPT/[IMPL-RPT-015] 修复记录时间线.md。
 
 ## 约束
 

@@ -1,7 +1,9 @@
 # [DESIGN-SEMVER-001] 语义化版本规范
 
-> **用途**：定义 khy-os 项目的语义化版本（SemVer）标准。
-> GIT-001 §5 提到了 SemVer，本文档补全完整规则。
+<!-- RULES-REGISTRY: PROCESS-002 -->
+
+> **用途**：定义 khy-os 项目的语义化版本（SemVer）标准，并持有**版本号一致性**的真源清单。
+> 版本号何时变更、推送到哪里、什么自动触发，见 `[DESIGN-SEMVER-002]`（`PROCESS-005`）。
 
 ---
 
@@ -97,19 +99,21 @@ if (validateStrategy.deprecated) {
 
 ---
 
-## 5. 双轨道版本
+## 5. 三条版本轨道
 
-khy-os 有两条独立版本轨道（AGENTS.md 定义）：
+khy-os 有**三条独立版本轨道**，组内必须完全一致，组间**刻意不同**：
 
 | 轨道 | 包含 | 版本号示例 |
 |------|------|----------|
-| 主轨道 | khy-os pip/npm 包、backend、packaging | `1.1.x` |
-| ai-backend 轨道 | ai-backend、@khy/shared | `1.6.x` |
+| G1 主包 | khy-os pip/npm 包、backend、模块化打包清单 | `1.2.x` |
+| G2 ai-backend 生态 | ai-backend、`@khy/shared`、`@khy/plugin-sdk` | `1.6.x` |
+| G3 浏览器 UI | `@khy/ui-shared` 及其两个前端的依赖声明 | `0.1.x` |
 
 **规则**：
-- 两轨道独立递增，互不影响
-- 同一轨道内 4 个真源必须完全一致
-- `check-version-sync.js` 在 CI 中强制校验
+- 三轨道独立递增，互不影响（**禁止对齐**三条轨道的版本号）；
+- G3 是**依赖声明对齐**而非版本号对齐：两个前端应用各自保留独立发布版本，
+  但它们的 `@khy/ui-shared` 依赖必须精确等于 ui-shared 包版本；
+- `check-version-sync.js` 在 CI 中强制校验，代码即真源——文档表述与守卫不一致时以守卫为准。
 
 ---
 
@@ -117,28 +121,48 @@ khy-os 有两条独立版本轨道（AGENTS.md 定义）：
 
 ### 6.1 真源清单
 
-**轨道 1**（4 源，必须一致）：
-1. `pyproject.toml` → `[project] version`
-2. `packaging/npm/package.json` → `version`
-3. `services/backend/package.json` → `version`
-4. `packaging/modules/modules.json` → `version`
+全部 **10 个真源声明**（G1 4 + G2 3 + G3 3）：
 
-**轨道 2**（2 源，必须一致）：
-1. `services/ai-backend/package.json` → `version`
-2. `platform/packages/shared/package.json` → `version`
+**G1 主包（4 源，组内必须完全一致）**：
+1. `pyproject.toml` → `[project] version`
+2. `works/ship/npm/package.json` → `version`（npm 渠道清单）
+3. `runtime/node/backend/package.json` → `version`
+4. `works/ship/modules/modules.json` → `version`（模块化打包清单，各模块构建时继承此版本）
+
+**G2 ai-backend 生态（3 源，组内必须一致）**：
+1. `runtime/node/ai-backend/package.json` → `version`
+2. `runtime/substrate/platform/packages/shared/package.json` → `version`（`@khy/shared`）
+3. `runtime/substrate/platform/packages/plugin-sdk/package.json` → `version`（`@khy/plugin-sdk`）
+
+**G3 浏览器 UI（3 源，依赖声明必须精确对齐）**：
+1. `runtime/substrate/platform/packages/ui-shared/package.json` → `version`
+2. `delivery/web/ai-frontend/package.json` → 其 `@khy/ui-shared` 依赖声明
+3. `delivery/channel/khyquant/frontend/package.json` → 其 `@khy/ui-shared` 依赖声明
+
+G2 与 G1 的版本**刻意不同**：ai-backend 与 `@khy/shared` 作为捆绑单元随 pip wheel
+一起发布、共同开发，因此共享一条独立的版本轨道，脚本将其作为单独分组校验。
+
+不要编辑 `runtime/substrate/platform/khy_platform/__init__.py`：它的 `__version__`
+从 `pyproject.toml` / 已安装元数据中动态解析。在那里硬编码一个字面量
+`__version__ = "1.2.3"` 会让 `check-version-sync.js` 故意失败。
 
 ### 6.2 发布脚本
 
-```bash
 <!-- IMPL-STATUS: todo -->
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：5 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
+
+```bash
 # 同步主轨道
 node scripts/release/publish-dual.sh --version 1.2.0
 
-# 自动更新 4 个真源
+# 自动更新 G1 前三源
 # 最后由 check-version-sync.js 验证
 ```
+
+`works/ship/modules/modules.json` 由构建流程/人工维护，
+最终由 `scripts/ci/check-version-sync.js` 统一校验。何时 bump、推到哪里、
+什么自动触发见 `[DESIGN-SEMVER-002]`（`PROCESS-005`）。
 
 ---
 

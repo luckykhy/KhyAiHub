@@ -12,7 +12,7 @@ benefit: "用户知道系统在做什么、对谁做、做到哪一步，不必�
 exception: "UI 枚举标签、i18n 翻译键、状态解析正则与字符串常量、数据库 ENUM 值属数据不违规（展示前会被代码进一步处理）；当前 check-agent-rules.js 未对这些做自动豁免，命中即 warning，由人工评审按判断标准放行。"
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "AGENTS.md#工程规则-规则2"
+ssot: "docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#2-规则-2状态透明--不许含糊描述runtime-002"
 formerly: 规则2/状态透明
 owner: backend-team
 enforcement: "scripts/ci/check-agent-rules.js"
@@ -26,7 +26,7 @@ enforcement: "scripts/ci/check-agent-rules.js"
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
 > 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则2。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#2-规则-2状态透明--不许含糊描述runtime-002。
 
 ## 约束
 

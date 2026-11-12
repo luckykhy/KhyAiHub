@@ -8,7 +8,7 @@
 >
 > **与既有规范的关系**（三份互补，无重叠）：
 > - `[DESIGN-SEMVER-001]` 管**版本号本身**（格式、递增语义、预发布、废弃周期、真源清单）；
-> - `PROCESS-002` 管**版本号一致性**（9 源组内相等、组间刻意不同），守卫 `check-version-sync.js`；
+> - `PROCESS-002` 管**版本号一致性**（3 条轨道共 10 个真源声明，组内相等、组间刻意不同；清单见 `[DESIGN-SEMVER-001]` §5–§6），守卫 `check-version-sync.js`；
 > - **本规范管「流转时机与推送触发」** —— 什么时候该动版本号、动完由谁推出去、推完谁自动接手。
 >   三者正交：提问「真源对不对得上」看前两者，提问「何时动、谁触发」看本文。
 >
@@ -198,7 +198,7 @@ git push origin v1.2.0
 
 **四条`触发即阻断`的硬条件（任一不满足，发布链路必须失败而不是静默跳过）**：
 
-1. `node scripts/ci/check-version-sync.js` **exit 0** —— 9 个真源组内一致；
+1. `node scripts/ci/check-version-sync.js` **exit 0** —— 10 个真源声明按 3 条轨道组内一致（清单见 `[DESIGN-SEMVER-001]` §6）；
 2. `node scripts/release/changelog-new.js --check` **exit 0** —— 顶部版本段 == `pyproject.toml`；
 3. `node scripts/release/release-gate.js` **exit 0** —— `tier=must` 全 PASS；
 4. tag 与 `pyproject.toml` **版本号相等**（`GITHUB_REF#refs/tags/v` 去 `v` 后比对）。

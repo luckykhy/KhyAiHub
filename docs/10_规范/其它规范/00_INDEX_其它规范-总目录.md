@@ -2,7 +2,7 @@
 
 > 本夹由 [MGMT-PLAN-009] B9「按标签 `[XXX-YYY-NNN]` 归夹」生成（2026-09-18）。
 > 父目录：[../](../00_INDEX_规范-总目录.md)　就近索引：[00_INDEX_规范-总目录.html](../00_INDEX_规范-总目录.md)
-> 收录 69 篇。
+> 收录 70 篇。
 
 ## 文件清单
 
@@ -64,6 +64,7 @@
 - [[[DESIGN-QUAL-002] 官方一致性套件接入规范]]([DESIGN-QUAL-002] 官方一致性套件接入规范.md)
 - [[[DESIGN-REVIEW-001] 代码审查规范]]([DESIGN-REVIEW-001] 代码审查规范.md)
 - [[[DESIGN-RL-001] Rate Limiting 限流规范]]([DESIGN-RL-001] Rate Limiting 限流规范.md)
+- [[[DESIGN-RUNTIME-001] 工程红线规范]]([DESIGN-RUNTIME-001] 工程红线规范.md)
 - [[[DESIGN-SEC-001] 安全规范]]([DESIGN-SEC-001] 安全规范.md)
 - [[[DESIGN-SEMVER-001] 语义化版本规范]]([DESIGN-SEMVER-001] 语义化版本规范.md)
 - [[[DESIGN-SEMVER-002] 版本管理与发布触发规范]]([DESIGN-SEMVER-002] 版本管理与发布触发规范.md)

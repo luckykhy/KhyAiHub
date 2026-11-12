@@ -12,7 +12,7 @@ benefit: "不必猜测端口/域名；切换部署目标只改 env 不改代码�
 exception: "测试文件、serviceDefaults.js 本身、纯注释/品牌/示例、含 ${} 插值、new URL() 解析、纯主机探测比较、纯邮件地址、localhost+变量拼接。"
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "AGENTS.md#工程规则-规则1"
+ssot: "docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#1-规则-1零硬编码--动态配置runtime-001"
 formerly: 规则1/零硬编码
 owner: backend-team
 enforcement: "scripts/ci/check-agent-rules.js"
@@ -26,7 +26,7 @@ enforcement: "scripts/ci/check-agent-rules.js"
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
 > 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则1。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#1-规则-1零硬编码--动态配置runtime-001。
 
 ## 约束
 

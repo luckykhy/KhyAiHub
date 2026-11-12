@@ -12,7 +12,7 @@ benefit: "长任务不会被误杀，也不需要为每个任务手写一套超�
 exception: "短生命周期网络 fetch 超时与认证握手超时不算违规（防挂死 I/O 而非活跃计算）；<500ms setTimeout、Promise 延迟睡眠、计数器重置、≤5s UI 重置计时器、≤10s 短 I/O 超时、SIGTERM→SIGKILL 优雅期、仅 .abort()、仅 reject 的 Promise 超时。"
 version: "1.0.0 (2026-09-15)"
 status: active
-ssot: "AGENTS.md#工程规则-规则3"
+ssot: "docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#3-规则-3基于活动的超时--不许硬-killruntime-003"
 formerly: 规则3/基于活动的超时
 owner: backend-team
 enforcement: "scripts/ci/check-agent-rules.js"
@@ -26,7 +26,7 @@ enforcement: "scripts/ci/check-agent-rules.js"
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
 > 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：AGENTS.md#工程规则-规则3。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/其它规范/[DESIGN-RUNTIME-001] 工程红线规范.md#3-规则-3基于活动的超时--不许硬-killruntime-003。
 
 ## 约束
 

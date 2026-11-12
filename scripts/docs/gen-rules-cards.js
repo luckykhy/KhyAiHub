@@ -69,8 +69,8 @@ const ENRICH = {
     verify: '人工评审 + 分支保护基线 `[OPS-MAN-009]`；`git log` 提交者审计',
   },
   'PROCESS-002': {
-    counter: '只改 `pyproject.toml` 就发布，`services/backend/package.json` 仍是旧版本。',
-    verify: '`node scripts/ci/check-version-sync.js`（三轨道 9 源，真源即该脚本的 `specs` 数组）',
+    counter: '只改 `pyproject.toml` 就发布，`runtime/node/backend/package.json` 仍是旧版本。',
+    verify: '`node scripts/ci/check-version-sync.js`（三条轨道共 10 个真源声明，真源即该脚本的 `specs` 数组）',
   },
   'PROCESS-003': {
     counter: '改了代码没跑任何验证就说「修好了」。',

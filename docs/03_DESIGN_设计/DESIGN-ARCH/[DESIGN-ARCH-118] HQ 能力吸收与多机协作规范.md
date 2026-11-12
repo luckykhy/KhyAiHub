@@ -123,32 +123,32 @@ Task:  todo → doing → review → done
 | `--clean-only` 要求**两仓都干净** | 单仓判定即可 |
 | 收工：`hq_check` 全绿 → commit HQ →（可选）push khy-os | 收工：`npm run check:structure` 绿 → commit → push |
 
-**新会话协议**（六步，写入 `.ai/hq/CONTEXT.md` 与 `AGENTS.md` 指针节）：
+> **落点更新（B档 W9′）**：HQ 状态真源已从 `<root>/.ai/hq/` 迁入 **`works/record/ai/hq/`**
+> 并**入仓**，多机共享。`works/data/khy/`、`works/data/khyos/`、`.khyquant/` 都被 gitignore
+> （本机态），所以任务/Bug 状态**只能**放 `works/record/ai/`，放别处会导致多机不同步
+> （受 `MEMORY-003` 管辖，守卫 `scripts/ci/check-memory-schema.js`）。
 
-```bash
-# ⓪ 开工
-git pull --ff-only                    # 只拉一个仓库
-khy hq status                         # 看局面（含模型路由建议）
+**在新机器上开始任何开发前**（可把本节原样交给本机任意编码 AI 代为执行）：
 
-# ① 领取任务
-khy hq next                           # 自动选最高优先级 → 渲染自包含提示词
+1. **克隆/更新仓库**：`git clone <本仓库远端>`；已存在则 `git pull --ff-only`
+2. **确认状态真源可读**：`node runtime/node/backend/bin/khy.js hq verify`，
+   应为 `0 error / 0 warning`（校验 `works/record/ai/hq/` 的任务/Bug 计数、`next_id`、提示词占位符）
+3. **同步体检**：`node scripts/sync/sync-status.js` 应显示本仓库的分支 / 领先落后 / 未提交数
+4. **周期拉取（可选）**：注册 Windows 计划任务运行 `.khyos/autopull.js`
+   （只推已提交内容、不 force、快进优先、永不抛；**推送目标跟随实际上游，不硬编码远端名**）
+5. **会话协议**：开工先拉、收工检查全绿后推送
+6. **多机抢占**：同一条任务靠**租约**（`claimed_by` / `claimed_at` / `lease_expires`，
+   默认 120 分钟）协调，租约未到期的任务他人不可抢占 —— 不再需要跨仓库协调。
 
-# ② 执行（在本仓库内），③ 回填
-khy hq task set T-002 done --note "..."
-khy hq bug set BUG-001 pending_verify --root-cause "..." --fix "..."
-
-# ④ 收工门禁
-npm run check:structure
-
-# ⑤ 推送
-git add -A && git commit -m "..." && git push
-```
+> ⚠ **`main` 的实际上游是 `khy-mirror/main`（不是 `origin/main`）**。
+> 任何同步脚本或文档都应用 `git rev-parse --abbrev-ref @{upstream}` **动态取上游**，
+> 不要硬编码远端名。与分发仓 `KhyAiHub` 的远端不是同一套，见 §3.7。
 
 > **顺带根除一个隐患**：此前 `tools/deepseek-eyes` 作为**嵌套 git link** 导致
 > worktree 永久脏，进而使双机 autopull 的 `--clean-only` **永不触发**、任务闭环永不关闭
 > （见 `khy-os/.gitignore` 内该段的原文记录）。**改单仓判定后，这个故障模式从结构上不可能再发生。**
 
-**autopull 计划任务**改为单仓版：在 khy-os 仓库内
+**autopull 计划任务**是单仓版：在 khy-os 仓库内
 `git fetch --quiet` → 判定方向 → `--ff-only` 拉取 → 推送**已提交**内容。
 **不再需要 `--clean-only` 的「两仓都干净」双条件。**
 
@@ -224,6 +224,123 @@ git add -A && git commit -m "..." && git push
 > 步骤 5 建议先 mirror 归档，确认新流程跑顺 2 周后再废弃远端。
 
 ---
+
+### 3.7 分发仓 `KhyAiHub` 与分支备份（多机协作的操作面）
+
+> **作用域**：本小节只管 **`KhyAiHub` 这个分发仓**（`luckykhy/KhyAiHub` ↔
+> `luckyhaoyunkhy/KhyAiHub`）。它与 §3.4 的 `origin` / `khy-mirror`
+> **不是同一套远端**——§3.4 讲的是本开发仓的内部拓扑，本小节讲的是把内容发出去的那一个仓。
+> 别把两处的远端名混用。发布触发与版本流转见 `[DESIGN-SEMVER-002]`。
+
+**拓扑（唯一正确形态）**：
+
+```
+本机 ──push──▶ GitHub  luckykhy/KhyAiHub      ← 真源，唯一推送目标
+                    │ Actions: .github/workflows/sync-gitee.yml
+                    ▼
+                  Gitee  luckyhaoyunkhy/KhyAiHub   ← 派生镜像，不直接推
+```
+
+**规则：本地只推 GitHub，永远不要直接推 Gitee。**
+
+为什么：两边各推一次就有**两条独立失效的凭据路径**（GitHub token + Gitee token），
+任一条断了两边悄悄分叉，而你不知道。mirror 架构下只有**一条**路径会断
+（`GITEE_TOKEN` 这一支 secret），GitHub 侧认证由 Actions 自动处理、没有 key 会过期。
+
+**凭据失效了怎么恢复（这是选这个架构的全部理由）**：
+
+mirror 推的是 `FETCH_HEAD:refs/heads/main`，是 **fast-forward**。所以 Gitee token
+过期只会**延迟**同步，不会破坏同步——历史不需要改写：
+
+1. mirror job **响亮失败**（脚本里 `: "${GITEE_TOKEN:?...}"` 缺凭据即 exit 1，
+   不会静默跳过；2026-10-10 实测 5 次运行全失败，没有一次假装成功）
+2. GitHub 上一笔不少，真源完好
+3. 换新 token → 更新 secret → 在 Actions 页面 **Run workflow**（`workflow_dispatch`，
+   可指定分支）→ Gitee 自动追上
+
+**配套 secret / variable**（缺一个 mirror 就红）：
+
+| 名 | 类型 | 值 |
+|---|---|---|
+| `GITEE_TOKEN` | secret | Gitee 私人令牌（**由人在网页上贴**，不过 AI 的手） |
+| `GITEE_USER` | variable | `luckyhaoyunkhy` |
+| `GITEE_REPOSITORY` | variable | `luckyhaoyunkhy/KhyAiHub` |
+
+**怎么把本地推进度送进分发仓**：
+
+`node scripts/release/sync-dist.js status` 看差多少；`push` 把本地新提交**追加**进
+KhyAiHub 历史并推 GitHub。它逐笔应用本地 diff、保留原消息与作者，并在推送前校验
+「链尖树 == 本地 HEAD 树」——漏一个文件就拦下，不会推出半份。同步点记在
+`docs/10_规范/registry/DIST-SYNC.json`，下次自动续，**不需要第二次 force-push**。
+（首次同步用 `--base <本地commit>` 指明基线；`--dry-run` 只看不推。）
+
+**三条纪律（比架构更重要）**：
+
+1. **绝不 force-push GitHub 的 `main`。** mirror 是 fast-forward，一旦 GitHub 被改写
+   历史而 Gitee 没有，镜像推送会被**拒绝**——那时得手工 reset Gitee 对齐。
+   若确有理由必须改写（本次建仓过程中发生过两次），**两边一起处理**并在报告里说明。
+2. **不要把 `sync-gitee.yml` 的失败改成 `continue-on-error: true`。** 那会把
+   「镜像断了」退化成「镜像建议」——正是 `[DESIGN-ARCH-111]` 全仓批判的无绑定层模式。
+3. **`archive/full-history` 是全历史存档分支，不进 mirror、不作默认分支、不删。**
+   它承载 853 笔治理前全历史（作者仅孔浩原，零 AI 署名、零 dependabot），
+   是软著 `开发过程说明.md` 引用的时序证据 + 便携盘的异地备份。
+   **KhyAiHub 将来若要转公开，这个分支必须先删**——否则治理前的历史会随之公开。
+   （2026-10-10 由已删除的 `luckykhy/khy_os_private` 合并而来；那个仓只剩
+   main + 3 个 dependabot 分支，内容全部本地已有，删除无损失。）
+
+#### 分支备份现状（2026-10-11 实测，2026-11-04 修订）
+
+本地 25 个分支（`refs/heads`）已按下述口径备份到 `KhyAiHub`：
+
+| 落点 | 内容 |
+|---|---|
+| `archive/full-history` | `main` 的 853 笔治理前全历史 |
+| `archive/branch/<原名>` | 15 个本地分支逐一推送 |
+
+**已备份（16 个）**：`main`、`backup/main-r3~r11`（9 个）、`backup/main-ai-polluted-20260927`、
+`backup/main-pre-sanitize-20260927`、`backup/workspace-20261010`、`chore/hygiene-20261010`、
+`chore/repo-layer-taxonomy`、`rebuild/from-scratch`。
+
+**⚠ 未能备份（8 个）——本地对象库损坏，非疏忽**：
+
+`heads/backup-pre-rebuild-20260924`、`backup-workspace-20260918`、`backup/main-old-20260924`、
+`backup/main-pre-r11-devcommits-20260928`、`chore/tui-ux-nightly`、`gitee-sanitized`、
+`rebuild/staged-rebuild`、`workbuddy/chore-tui-ux-nightly-0cb4b970`。
+
+其中 **6 个历史残缺**（`backup-pre-rebuild-20260924`、`backup-workspace-20260918`、
+`backup/main-old-20260924`、`chore/tui-ux-nightly`、`rebuild/staged-rebuild`、
+`workbuddy/chore-tui-ux-nightly-0cb4b970`）；
+`backup/main-pre-r11-devcommits-20260928` 与 `gitee-sanitized` **对象齐全、可推送**。
+
+根因：`git fsck` 报 **22 个对象缺失（9 tree + 3 commit + 10 blob）**，`git push` 生成 pack 时
+要遍历全量对象，缺一个就整包失败。受影响提交集中在 **2026-09-20 14:07–14:18** 一段
+（自动化时代的写入窗口）。已逐一排查的恢复源**全部无果**：
+
+| 源 | 结果 |
+|---|---|
+| `gitee-private`（Gitee 私有仓） | 只有 `main`，缺的对象不在其上 |
+| Gitee `KHY-OS` | 只有 `main` + `feat/bootstrap-packaging/android-apk` |
+| `ghfast.top` 代理（原 `khy_os`/`khy_os_private`） | 两仓已删，代理不再服务 |
+| `khy-os-nightly` | 同一对象库的 worktree，同样缺 |
+| `KhyAiHub` | 16 个分支推送成功即证其可达对象齐全，缺的对象不在其上 |
+| Portable 下其它副本 | 均无 `.git` |
+
+**2026-11-04 修复**：删除 10 个错位 loose 对象文件（2026-09-23 一次失败修复的遗留——
+内容与文件名哈希不符，`fsck` 报 hash-path mismatch）。缺失的 22 个对象无法恢复，且它们
+本身就是「生成 pack 整包失败」的原因：实测 `git gc` 在 repack 遍历 commit `e13045cc`
+的父提交时 `fatal` 退出。本库压缩请走不遍历 refs 的 `git prune-packed` + `git repack -d`，
+**`git gc` 不可用**（每小时的 Git Maintenance 任务也会因此继续失败，无害）。
+备份在 `%TEMP%\zcode-bash-InxfvX\gitobj-backup-20261104\`（含 manifest，可原路拷回）。
+
+**现状**：6 个受损分支的 `git log` 可走——2026-09-23 预设的 4 个 replace 引用
+（`refs/replace/135460c8`→`2313e753` 等）把 3 个缺失 commit 指向替代对象，
+故 `cat-file` 读得到而 `fsck` 报 missing，不是矛盾；
+但触及缺失 tree/blob 的 `git diff` / `git show` 仍会报错。
+`main` 与其余 19 个本地分支连通性完好，日常 commit/push 不受影响。
+**它们没有丢，只是没有异地备份。**
+
+> 恢复路径（若日后再遇）：从任一仍持有这批对象的克隆重新 fetch。当前无此来源。
+> 亦可考虑 `git repair` / 从打包备份中捞对象，但本机无可用的打包备份。
 
 ## 四、诚实代价
 

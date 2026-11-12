@@ -124,21 +124,21 @@ khy gateway manage open --daemon --frontend-dist-dir <apps/ai-frontend/dist 绝�
 
 新增命令时按以下顺序：
 
-1. `services/backend/src/cli/commandSchema.js`：补充命令与子命令
-2. `services/backend/src/cli/aliases.js`：补充中文/拼音/英文别名
-3. `services/backend/src/cli/handlers/`：新增 handler
-4. `services/backend/src/cli/router.js`：在 `route()` 中接入分发
+1. `runtime/node/backend/src/cli/commandSchema.js`：补充命令与子命令
+2. `runtime/node/backend/src/cli/aliases.js`：补充中文/拼音/英文别名
+3. `runtime/node/backend/src/cli/handlers/`：新增 handler
+4. `runtime/node/backend/src/cli/router.js`：在 `route()` 中接入分发
 
 新增命令后至少执行：
 
 ```bash
-npm --prefix services/backend test
+npm --prefix runtime/node/backend test
 ```
 
 ## 6. AI 适配器开发规范（2 步）
 
-1. 在 `services/backend/src/services/gateway/adapters/` 新增 `yourAdapter.js`，实现统一 `generate(prompt, options)` 接口
-2. 在 `services/backend/src/services/gateway/aiGateway.js` 注册适配器
+1. 在 `runtime/node/backend/src/services/gateway/adapters/` 新增 `yourAdapter.js`，实现统一 `generate(prompt, options)` 接口
+2. 在 `runtime/node/backend/src/services/gateway/aiGateway.js` 注册适配器
 
 ## 7. 质量检查与测试
 
@@ -389,7 +389,53 @@ node scripts/release/pin-runtime-binaries.js --verify-layout # 额外解压并�
 
 `runtimeProvisioner` 暴露 `KHY_RUNTIME_ROOT`（覆盖 backend 根）、`KHY_RUNTIME_MANIFEST`（覆盖清单路径）两个环境变量，并支持注入 `downloader` 形参，便于单测在临时目录中以真实 `tar` 解压、零网络验证（见 `services/backend/tests/services/runtimeProvisioner.test.js`）。
 
-## 13. 相关文档
+## 13. 手搓风格约定（让代码读起来像人写的）
+
+AI 生成的代码最容易露馅的不是语法，而是**过度工整**：每个函数都配同等规格的注释、
+每层调用都加防御性校验、为「将来可能需要」提前抽象。本节是约定，不是强制规则（无守卫）。
+
+写代码与注释时：
+
+- 注释只写**为什么**（约束、事故、不能这么改的原因、工单号），不写**是什么**。
+  `// 获取用户列表` 挂在 `getUsers()` 上是禁止的。
+- 不给正常代码写多段式 docstring、不写末尾总结性注释、不写 emoji（含 `✅ TODO`）。
+- 只在**系统边界**（用户输入、外部 API、进程/网络）做校验；内部可信路径不套 try/catch。
+- 当前只有一个实现，就不要建策略类 / 注册表 / feature flag / 兼容 shim。
+- 命名沿用本仓黑话（`真源`、`闸门`、`finding`、`ruleguard`、`hq`、`khy`），
+  不用 `handleData` / `processItems` / `utils` / `manager` 这类通用名。
+- 风格跟随**所改文件的局部约定**（缩进、引号、注释密度、命名），局部一致优先于全局最优。
+- 允许不均匀：核心路径精雕，临时方案如实标注限制与原因，而不是伪装成完备设计。
+- 交付前对本次 diff 做一轮减法：删掉上述 AI 痕迹，**行为保持不变**。
+  （Qoder 侧有 `/deslop` skill 承担同一件事；没有它时人工过一遍即可。）
+
+> 本节原先放在 `AGENTS.md`：它属 **compat 层**，由
+> `runtime/node/backend/src/constants/prompts.js` 的 `_findCompatInstructionFiles()`
+> **全文读取、不设预算、不截断**（`[DESIGN-DOC-002]` §1.2 实测裁决）。8000 字符/文件的
+> `MAX_FILE_CHARS` 只约束 **own 层** `khy.md`/`KHY.md`
+> （`runtime/node/backend/src/services/instructionFileService.js`，超限截断但注入文本里留
+> `[TRUNCATED]` 标记）：约定若挪进 `khy.md`，才必须放在前 8000 字符内。
+
+## 14. 代码评审清单
+
+在批准任何 PR 之前，核对全部六项。任何一项失败 = 需要返工。
+
+> 跨平台等效做法：直接运行 `node scripts/ci/check-agent-rules.js --changed`
+> （涵盖第 1/3/4/5 项的自动化检查；Windows PowerShell 无 grep 时以此为准）。
+
+- [ ] **硬编码扫描**：`grep -rn 'localhost:[0-9]' --include='*.js' --include='*.vue' --include='*.ts'` 在 `serviceDefaults.js` / `.env*` / 注释之外零命中
+- [ ] **端口韧性**：Dev server 启动能以自动探测处理 `EADDRINUSE`
+- [ ] **状态清晰**：`grep -rn '处理中\|Loading\|Connecting\.\.\.' --include='*.js' --include='*.vue'` → 所有匹配都包含「动作+目标+进度」
+- [ ] **超时审计**：每个用于任务截止的 `setTimeout` / `Promise.race` 都有配套的活动重置机制
+- [ ] **滚动区审计**：`grep -rn '\\x1B\[.*r' --include='*.js'` 在全屏备用缓冲区上下文之外返回零个滚动区转义序列
+- [ ] **软著就绪（`PROCESS-010`）**：跑 `node scripts/ci/check-copyright-readiness.js` 须 **0 error**；
+      三问能答上（谁要的 / 为什么 / 怎么验证的）；提交信息无 AI 作者署名；进入登记材料候选的代码人能解释；
+      无第三方代码混入登记材料候选；**改了界面标题 / 产品名 / 版本串 / 增删模块时**，
+      看五处一致是否退化、60 页选材与说明书主要功能是否仍对得上（规则 9 的四动作表）；
+      **改动触及 `scripts/copyright/` 时**看 `copyright-vendored-skill*` / `copyright-overlay-*` 是否翻红
+      （上游 vendored 文件不许改，口径要改只改 `repo-contract.md`，`[DESIGN-IP-002]` C-TOOL）
+- [ ] **可交付性基线（`PROCESS-014`）**：跑 `npm run check:delivery` —— 新增 CLI 命令 / 别名 / 规则前先看棘轮（只降不升）；改了发布链 / 构建脚本 / 边界文档时看 D2–D10 是否退化
+
+## 15. 相关文档
 
 - `docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md`
 - `docs/05_TEST_测试/TEST-RPT/[TEST-RPT-002] khy-os-测试指南.md`
