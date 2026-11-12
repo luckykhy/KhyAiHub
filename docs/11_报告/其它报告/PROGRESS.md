@@ -39,7 +39,7 @@
 | Phase 1 元数据与许可草稿 | 部分完成 | 见第 4 节 | About 草稿已交付；LICENSE 因缺商业联系方式阻塞 |
 | Phase 2 精简 AGENTS 并迁移真源 | 完成 | 见第 5 节 | AGENTS 140 行 / 9,272 字节；真源迁入既有规范，三条守卫与基线身份一致 |
 | Phase 3 凭据调查与 README 安全说明 | 部分完成 | 见第 6 节 | HTTP/daemon 入口生产拒启已实测（RC=1 + 中文指引）；CLI deferred 步骤按既有 best-effort 契约不拦；OS keychain 未动 |
-| Phase 4 真实路径测试与 CI | 未开始 | - | 工作树缺依赖，需先确认安装路径 |
+| Phase 4 真实路径测试与 CI | 完成 | 见第 7 节 | 新增 4 个 node:test 文件 33/33 通过；既有阻塞作业 `src-suite-baseline` 直接覆盖；完整 src 套件 red 集合不变（50 → 50） |
 | Phase 5 双渠道归档校验脚本 | 未开始 | - | 只新增入口，不改发布流程 |
 | Phase 6 三份 ADR | 未开始 | - | 只读分析，只写方案 |
 
@@ -483,12 +483,79 @@ ENV_FILE_WRITTEN: true
 `SECURITY-001` 未触发（<8）。
 
 
-## 7. Phase 4 记录（未开始）
+## 7. Phase 4 记录（真实路径测试与 CI）
 
-- 计划新增：`runtime/node/backend/tests/gateway/failover.contract.test.js`、
-  `tests/cli/parseInput.boundaries.test.js`、`tests/services/tokenPricing.boundaries.test.js`。
-- 依赖：工作树无 `node_modules`；不得修改锁文件。安装与执行路径在本阶段开始时确认，
-  失败则如实记录阻塞，不用跳过依赖的方式伪造通过。
+### 7.1 选点：为什么落在 `src/**` 而不是原计划的 `tests/**`
+
+`runtime/node/backend/package.json` 有两条 node:test 入口：
+
+| 脚本 | 命令 | CI 覆盖 |
+|---|---|---|
+| `test:node:src` | `node --test "src/**/*.test.js"` | `pr-gate.yml:641` 的 `src-suite-baseline`（blocking） |
+| `test:node` | `node --test tests/**/*.test.js` | 无独立阻塞作业 |
+
+原计划写 `tests/...`，实测后改落在 `src/**/*.test.js`：只有这条路径被现有阻塞作业
+直接发现（`node -e fs.globSync` 已确认四个文件全部命中 glob），无需改 workflow。
+jest 侧不会误收：`jest.config.js` 会忽略含 `require('node:test')` 的文件
+（既有 `src/services/modelPricing.test.js` 是同样形态）。
+
+### 7.2 新增文件与钉住的契约
+
+| 文件 | 条数 | 钉住的行为 |
+|---|---|---|
+| `src/services/circuitBreaker.test.js` | 6 | OPEN 期间零下游调用 + `retryAfterMs`；半开探测成功回 CLOSED；探测失败退避翻倍并封顶；滑动窗口剔除旧失败；观察者回调与 `reset()`；`computeBackoffMs` 指数/封顶/步数上界 |
+| `src/services/gateway/failover.contract.test.js` | 10 | 正常一次成功；5xx 退避序列；429 尊重 `Retry-After`；超时/网络码归类；401 一次即抛；换到下一个 provider；熔断零调用与半开恢复；`attempts: 999` 收敛到 `MAX_RETRY_ROUNDS`；abort 不调用下游 |
+| `src/cli/router.parseInput.boundaries.test.js` | 8 | 空输入/裸 `khy`；双引号与单引号、未闭合引号；argv 数组与字符串同构；`--k=v` 与 `--k v`；`--` 终止符；短旗标取值/布尔；负数位置参数；中文别名；斜杠命令与 `flag` |
+| `src/services/modelPricing.edges.test.js` | 9 | 精确条目优先；坏家族声明续查；flat/free 语义；负数 token 不夹取；非有限 token 归零；汇率注入；provider 精确键大小写不敏感；`priceCoverage` 逐态；非字符串入参收敛 |
+
+### 7.3 验证记录（命令 + 原始读数）
+
+1. 四个文件单独跑：
+
+   ```
+   node --test src/services/circuitBreaker.test.js \
+     src/services/gateway/failover.contract.test.js \
+     src/cli/router.parseInput.boundaries.test.js \
+     src/services/modelPricing.edges.test.js
+   # tests 33 / pass 33 / fail 0
+   ```
+
+2. glob 发现（CI 作业用的同一条 glob）：
+
+   ```
+   node -e "fs.globSync('src/**/*.test.js').filter(...)"
+   → src/services/circuitBreaker.test.js
+     src/services/modelPricing.edges.test.js
+     src/services/gateway/failover.contract.test.js
+     src/cli/router.parseInput.boundaries.test.js
+   ```
+
+3. 完整套件对照（同一台机器、同一 Node v22.18.0）：
+
+   | 运行 | tests | pass | fail |
+   |---|---|---|---|
+   | 去掉四个新文件（基线） | 7146 | 7096 | 50 |
+   | 含四个新文件 | 7179 | 7129 | 50 |
+
+   增量恰为新增的 33 条，red 数不变；50 条 red 分布于 16 个既有文件
+   （`vision.test.js`、`ToolExecutionPanel.test.js`、`clientApps/*`、`deepseekHarness.test.js` 等），
+   与本阶段新增文件无关。注意：本机 `RC=1`，说明这个「blocking 基线」在本机不可复现为绿；
+   CI 为 `ubuntu-latest`，未在 CI 环境复测，见 D-4-3。
+
+4. CI 覆盖：`pr-gate.yml:641-671` 的 `src-suite-baseline` 在 `runtime/node/backend`
+   执行 `npm run test:node:src`。本阶段**未改 workflow、未改锁文件**，YAML 无需重新校验。
+
+### 7.4 未覆盖（如实记录）
+
+- `src/services/gateway/ucbRouter.js` 仍无测试（本阶段未新增，属清单外）。
+- 未在 Linux/CI 环境复跑；本机 50 条 red 与 CI 的关系未验证。
+- 熔断器默认参数组合的锁定问题只做记录（D-4-2），未改实现。
+
+### 7.5 主提交
+
+`6e2f82ef` `test(phase-4): 补充网关切换与 CLI/计价边界测试`（正文保留原任务名
+`phase-4: add unit tests for failover/circuit-breaker/CLI/pricing`），4 个文件、
++648 行；`SECURITY-001` 未触发（<8）。
 
 ## 8. Phase 5 记录（未开始）
 

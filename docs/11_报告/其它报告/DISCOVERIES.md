@@ -359,3 +359,75 @@
 - **预估改动量**：小（daemon 入口补同一校验，或把校验下沉到共享引导函数）。
 - **风险**：中（daemon 的既有部署可能依赖当前宽松行为）。
 - **优先级**：P2。
+
+## Phase 4：真实路径测试与 CI
+
+### 三问
+
+1. **清单外问题**：熔断器的状态机基本没接进请求路径（D-4-1），且默认参数组合
+   一旦被半开探测成功即永久锁死（D-4-2）。
+2. **意外困难暴露的架构问题**：网关的容错能力由三套彼此独立的原语拼成
+   （`retryWithBackoff` 的重试策略、`circuitBreaker` 的状态机、`ucbRouter` 的臂统计），
+   本阶段实测只有第一套在请求路径上生效。写「真路径」测试时不能靠模块名假设调用关系，
+   必须回到 `grep` 调用点。
+3. **README/AGENTS 主张与真实不符**：`GW-002` 规则卡声称「熔断器 OPEN 直接降级下一级」，
+   并给出 50%/60s 窗口、`minSampleSize: 10`、`openDuration: 30s`、`halfOpenMaxCalls: 5`
+   这组参数；实测 gateway 请求路径上没有熔断器调用点，`circuitBreaker.js` 的真实默认值
+   也是次数阈值 5、窗口 120s、`halfOpenMaxProbes: 1`、`successThreshold: 2`，与卡片逐项不同。
+   守卫 `scripts/ci/check-ai-gateway.js` 只校验「存在性与形态」，不校验运行时接线。
+
+### D-4-1：`fetchWithCircuitBreaker` 零生产调用，熔断状态机未接入网关请求路径
+
+- **证据**：
+  - `grep -rn "fetchWithCircuitBreaker" runtime/node/backend/src` 在 `fetchTimeout.js`
+    之外零命中（定义在 `src/services/fetchTimeout.js:322`，导出在 `:336`）。
+  - `getBreaker(` 在 `circuitBreaker.js` 之外只有两处：`fetchTimeout.js:328`（就在无人调用的
+    包装里）与 `src/tasks/largeTaskOrchestrator.js:49`（大任务提交路径，不是 AI 请求路径）。
+  - 网关自身的失败切换走 `retryWithBackoff` / `classifyError` / `computeBackoffMs`
+    （`src/services/retryWithBackoff.js`、`src/services/circuitBreaker.js:52`），
+    没有 `breaker.execute` 包住 adapter 调用。
+- **类型**：文档承诺与运行时接线不一致（`GW-002` P1 约束）。
+- **为什么值得做**：`GW-002` 是 P1 约束且 scope 明确写了 `gateway/**`。现状下
+  「熔断器 OPEN 直接降级下一级」不会发生——只有重试次数与退避在起作用，
+  连续失败的 provider 仍会被每个请求打到，直到重试耗尽。
+- **预估改动量**：中（把 `CircuitBreaker` 包进实际 adapter 调用点，或订正 GW-002
+  与规则卡，二选一；两者都要同步卡片与 `RULES-REGISTRY.json`）。
+- **风险**：中（接入熔断会改变失败时的请求时序与用户可见状态，需与前端「正在使用备选模型」
+  提示一起验证）。
+- **优先级**：P1。
+
+### D-4-2：默认参数下熔断器会永久卡在 HALF_OPEN，既不恢复也不重新探测
+
+- **证据**：`src/services/circuitBreaker.js`：
+  - 默认值 `halfOpenMaxProbes: 1`（:36）、`successThreshold: 2`（:37）。
+  - OPEN → HALF_OPEN 时 `_halfOpenProbes = 1`、`_halfOpenSuccesses = 0`（:134-135）。
+  - HALF_OPEN 放行条件是 `_halfOpenProbes < halfOpenMaxProbes`（:142）→ `1 < 1` 恒假。
+  - `_onSuccess` 只把 `_halfOpenSuccesses` 加到 1（:159），达不到 2（:160）→ 状态保持 HALF_OPEN。
+  - `_halfOpenProbes` 除初始化（:89）与 `reset()`（:243）外再无写点。
+  于是：一次成功的半开探测之后，后续请求全部被拒（`retryAfterMs` 为 0），
+  又没有失败事件能把它送回 OPEN —— 只能 `reset()` 人工解开。
+- **类型**：状态机缺陷（默认参数组合不可达 CLOSED）。
+- **为什么值得做**：目前是**潜伏**的——唯一接线消费者 `largeTaskOrchestrator.js:19`
+  显式传了 `successThreshold: 1`，而用默认值的 `fetchWithCircuitBreaker` 零调用（D-4-1）。
+  一旦有人按 D-4-1 把熔断接进网关却不传 options，故障后网关会进入永久拒服，
+  比不熔断更糟。
+- **预估改动量**：小（在 `_onSuccess` 的半开分支清零 `_halfOpenProbes`，或把默认
+  `successThreshold` 调成 1；补一条守该组合的测试）。
+- **风险**：低（当前无默认参数的线上消费者）。
+- **优先级**：P1（若先做 D-4-1 则升为 P0 前置条件）。
+
+### D-4-3：阻塞作业 `src-suite-baseline` 在本机不可复现为绿（50 red / 16 文件）
+
+- **证据**：在隔离工作树执行 CI 同款命令 `node --test "src/**/*.test.js"`：
+  基线（去掉四个新文件）7146 tests / 7096 pass / **50 fail**，`RC=1`；
+  加入新文件后 7179 / 7129 / **50 fail**，red 集合逐条相同。失败集中在
+  `vision.test.js`、`ToolExecutionPanel.test.js`、`clientApps/{catalog,scan,index}.test.js`、
+  `deepseekHarness.test.js`、`webRemoteControl.test.js` 等 16 个文件。
+- **类型**：测试基础设施的环境可移植性（作业名写着 baseline/blocking，但本机读数不是绿）。
+- **为什么值得做**：本轮新增测试只能以「red 集合不变」作为回归证据，而不能以
+  「套件全绿」收口；后续任何人在这台机器上跑同一条命令都会看到 50 条与本次改动无关的红，
+  容易误判为回归。
+- **预估改动量**：中（逐文件定位是 Windows 路径/临时目录/子进程还是快照差异；补齐
+  `skip` 条件或修夹具，需要逐个复现）。
+- **风险**：低（只影响本机验证体验，不影响新增测试的有效性）。
+- **优先级**：P2。
