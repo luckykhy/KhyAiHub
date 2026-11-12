@@ -723,8 +723,120 @@ pre-commit 通过（7 条软著 WARN 与既有 S1 观察者档一致），未触
 | D-6-4 | AGENTS「数据存储位置」把 `~/.khyquant` 写成用户级落点，与 `dataHome.js` 默认不符 | P2 | 由 ADR-209 D5 定口 |
 | D-6-5 | ADR 195–206 共 12 份缺孪生，自动 prev/next 变断链（解释 `docs:verify` +1） | P2 | — |
 
-## 10. 恢复入口
+## 10. 第二轮：排名修复与 ADR 安全落地（2026-11-12）
 
-1. 读本文件与 [DISCOVERIES.md](DISCOVERIES.md)。
+第一轮（§3–§9）按阶段推进；第二轮按「收益 ÷ 代价」排序逐项修，先把排名清单做完，
+再落 ADR-207/209 中不需要人造密钥与真实数据迁移的部分。下表只写实测读数，
+没跑通的步骤如实标注。
+
+### 10.1 提交清单
+
+| # | 提交 | 标题 | 对应条目 | 规模 | 验证读数 |
+|---|---|---|---|---|---|
+| 1 | `3bae0040` | fix(admin) 管理员口令回退改为仅 env 或已初始化凭据 | D-3-1 | 3 文件 +111/−9 | `adminService.auth.test.js` 3 例通过；既有惰性 data-home 用例改用测试口令后同绿；比较改用 `timingSafeEqual` |
+| 2 | `8d8f7613` | fix(build) 入仓 works/ship/build 构建脚本并修正迁移后路径 | D-0-2 / D-6-1 | 8 文件 +923 | `git ls-files works/ship/build` = 7 项；4 个脚本 `node --check` 通过；`pack-executable.js` 无参运行到达 `Specify --module <id> or --all`（证明 ROOT 与 modules.json 解析正确） |
+| 3 | `c5124630` | fix(tooling) 规则卡校验忽略行尾差异，消除 97 份假红 | D-2-4 | 2 文件 +29/−1 | `node --test scripts/tests/check-rules-registry.test.js` 16/16；`scripts/ci/check-rules-registry.js` RC=0（此前同一工作树报 97 份） |
+| 4 | `d5bc977c` | fix(gateway) 熔断器半开探测成功后释放槽位，默认参数可达 CLOSED | D-4-2 | 2 文件 +48 | 8/8 通过；变异对照（删成功分支的槽位释放行）新用例转红，恢复后全绿 |
+| 5 | `70a0718a` | fix(release) 双渠道载荷校验接入上传前，pip 产物改读 entries/pip | D-5-1 | 1 文件 +40/−7 | `bash -n` 通过；`verify-dual-channel.sh` 目录模式三态：一致 RC=0、载荷漂移 RC=1、版本不符 RC=1；`npm pack` 段本机无 npm 未端到端跑，失败方向是中止发布 |
+| 6 | `6b27a209` | fix(daemon) 两个守护入口补上与 server.js 同一条环境校验 | D-3-5 / D-3-4 | 3 文件 +71 | `daemonEntryEnv.test.js` 2/2；变异（去掉 `validateRequiredEnv` 调用）后子进程不再退出 1，用例转红 |
+| 7 | `8edefb83` | docs(repo) 订正文档漂移——10 个版本真源、方案 P 路径与镜像来源 | D-0-1 / D-0-4 / D-0-5 / D-2-1 / D-3-2 | 3 文件 +76/−67 | `check-version-sync` 三轨 10 源 exit 0；README 默认命令改回官方 PyPI，镜像降为显式 opt-in |
+| 8 | `1e3fd5a2` | fix(config-sync) 配置同步改用真实根密钥并迁移历史密文 | D-6-3 | 2 文件 +309/−26 | `configSyncServiceKdf.test.js` 11/11；变异（禁用读时迁移调用）1 红 10 skip，恢复字节一致后 11/11 |
+| 9 | `e1be0faf` | docs(registry) 落地 ADR-207/209 的版本轨道与产品范围登记表 | ADR-207/209 §5 步骤 1 | 5 文件 +252/−36 | ruleguard commit 档 14/14 执行器、8 违规 0 阻断；软著 7 WARN 0 error |
+| 10 | `3c8c028d` | test(flagregistry) 壳文件断言忽略行尾差异，CRLF 检出不误报 | D-4-3 复核 | 1 文件 +3/−1 | 该文件 3/4 通过；余下 1 条是既存棘轮越界，见 10.5 |
+
+每次提交都经 `D:/Temp/khy-hooks-audit` 转发的 pre-commit / commit-msg，未改任何持久 Git 配置，
+未 push、未打 tag、未发布。
+
+### 10.2 D-0-3 是假阳性：`--rehearse` 不是「不发布」
+
+原条目从 workflow 的一行推断「tag 发布恒带 `--rehearse`，所以正式包永不产出」。读被调脚本后实测相反：
+
+- `scripts/release/publish-dual.sh:101-106`：`--rehearse` 的语义是「LIVE 发布时，对即将上传的同一批产物
+  先跑一次渠道自检（`twine check` / `npm publish --dry-run`），失败即中止，通过再真发」。
+- `:351-360`（pip）与 `:374-383`（npm）：两个渠道都是「rehearse 通过 → `twine upload` / `npm publish` 真发」。
+- 真正「不上传」的是 `--dry-run`，而 workflow 没有用它。
+
+结论：不改代码。教训记在此处——判发布链语义必须读脚本实现，不能只看调用行；
+原条目缺的正是「先读被调脚本」这一步。
+
+### 10.3 D-3-4 实测边界：为什么只统一 daemon 入口，不动 CLI
+
+| 场景 | 实测 |
+|---|---|
+| 生产缺 `JWT_SECRET`，`khy --version` | RC=0，正常可用（离线命令不该被启动校验卡住） |
+| 生产缺 `JWT_SECRET`，`node server.js` | RC=1，打印中文拒启原因 |
+| 生产缺 `JWT_SECRET`，`khy server start` | 如实打印子进程 exit code 与错误首行，不假装成功 |
+
+因此本轮只把 `daemonEntry.js` 与 `scripts/ai-manage-daemon.js` 拉到与 `server.js` 同一条校验线上，
+CLI 的 deferred best-effort 契约不动。把「缺密钥也不许任何命令可用」当修法，会拿离线可用性换一致性。
+
+### 10.4 configSync 根密钥：做到哪、没做到哪
+
+已做（`1e3fd5a2`）：
+
+- 密钥来源改为 `KHY_CONFIG_SYNC_SECRET`（主）+ `KHY_CONFIG_SYNC_SECRET_PREVIOUS`（退役环）；
+  `KHY_REQUIRE_CONFIG_SYNC_SECRET=1` 时拒绝弱回退；仍无任何来源时按旧 hostname 派生，并打一次 WARN。
+- 新信封 `v2:iv:tag:ct`，PBKDF2 迭代 100000，盐只含 userId（旧版把 hostname 掺进盐，
+  同一用户换机后解不开）。
+- 旧 `v1` 三段落仍可读（`decryptWithMeta` 返回 `legacy:true`），读到即逐行重包为 v2；
+  重包失败不影响本次读取。
+
+未做（属 ADR-208 的 CMK / 钥匙串 / 主口令，需在真实安装上批准一次密钥引入与数据迁移）：
+统一 `credentialKeyService`、Windows DPAPI 适配、`api_keys.json` 纳信封、主口令包裹 CMK。
+本轮也**没有**把默认路径改成「无密钥即拒启动」——那会让现有便携安装升级后读不到旧配置。
+
+### 10.5 D-4-3 复核：本机 50 条基线红是「缺依赖树」，不是 50 个真缺陷
+
+第一轮 §7.3 的 50 red / 16 文件，是在隔离工作树**没有 `node_modules`** 的条件下测的。
+本轮为跑 jest 在工作树内建了指向便携安装 `node_modules` 的 junction（已被 gitignore，不入仓），
+同一条 `node --test "src/**/*.test.js"` 读数变为：
+
+| 运行 | tests | pass | fail |
+|---|---|---|---|
+| 第一轮（无依赖树） | 7146 | 7096 | 50 |
+| 本轮（依赖树可解析） | 7394 | 7392 | 2 |
+
+多出的 248 条是此前因加载失败而静默缺席的用例回来了。剩余 2 条已逐条判定：
+
+1. **CRLF 假红**（`src/utils/flagRegistry/index.test.js:26`）：已按 10.1 第 10 条修复，
+   该文件现为 3/4。
+2. **D3→D1 反向边棘轮 36 > 35**：越界边是 `src/constants/prompts.js` 里
+   `require('../services/unknownProblemHandler')`，`-S` 定位到 2026-10-04 的 `bc43302f`，
+   已确认它是基线 `4424c00d` 的祖先；`git diff 4424c00d..HEAD -- src/utils src/constants`
+   对 `.js` 为空。**不放宽上限、不删边**——由该文件维护者决定消边还是提请调整棘轮。
+
+结论修正：§7.3 的「阻塞作业在本机不可复现为绿」应读作「本机缺依赖树时不可复现」。
+现在本机（有依赖树）与 CI（装依赖后）只差这 1 条既存越界。
+
+### 10.6 ADR-207/208/209 落地状态
+
+| ADR | 已落地 | 未落地（原因） |
+|---|---|---|
+| 207 版本单真源 | `docs/10_规范/registry/VERSION-TRACKS.json`：G1/G2/G3 各标唯一 `source` 与 `derived` 副本，另登记 6 个未纳管可交付版本的**关系**（independent / product-version）；**不登记数值**，数值真源仍是各文件本身 | 校验器未建：新增拦截型机制须先按 `PROCESS-008` 登记 S1，属人决定 |
+| 208 凭据密钥链 | 仅 D-6-3（配置同步根密钥与旧密文迁移，见 10.4） | CMK、DPAPI、主口令、`api_keys.json` 纳信封：需先在真实安装上批准一次密钥引入与迁移 |
+| 209 产品范围与命名 | `docs/10_规范/registry/PRODUCT-SCOPE.json`：A/B/C/D 四档 12 项（`tier` / `path` / `versionSource` / `owner`）、命名三列与禁用变体、`~/.khyquant` 三期兼容与三条硬约束 | 范围校验器未建；`[DESIGN-LAY-005]` §一 表与 `[DESIGN-ARCH-068]` 的真源收敛属编辑裁决（ADR-209 §8 待裁 3） |
+
+两份登记表只登记「位置与关系」，不复制任何值——避免制造第二真源（`LAYOUT-008`）。
+ADR 正文的状态行没改：改状态会连带它们的孪生，而这两篇仍是「待评审」。
+
+### 10.7 孪生处理（为什么本轮只提交 3 份 html）
+
+- 改 `PROGRESS.md` 与 `DISCOVERIES.md` 会连带它们的 html 孪生；本轮只重生这份记录涉及的孪生，
+  行尾统一为仓库的 CRLF。
+- 全量重建生成器会把另外约 990 份**别的车道的陈旧孪生**写成新内容（`nav-data.js` /
+  `dead-links.json` 随之变），这些不属于本批次，一律恢复为 HEAD、不纳入提交。
+- 因此 `docs:verify` 的基线缺件（`[DESIGN-ARCH] 195–206` 等 12 份）仍在，属 D-6-5。
+
+### 10.8 残余风险与待裁
+
+- `works/ship/npm/bundled/runtime/khy/bundle.mjs` 是发布用快照，仍含**修复前**的管理员口令回退逻辑；
+  下一次发布构建再生才生效（`3bae0040` 正文已注明，未手改生成物）。
+- 本机仍有 1 条红（D3→D1 棘轮越界，见 10.5 第 2 点），所以「本机全绿」这个说法不成立。
+- ADR-207/208/209 的待裁项原样保留：桌面/移动是否并入轨道、内核版本唯一位置、
+  文档真源收敛、`~/.khyquant` 兼容期长度、主口令强度策略。
+
+## 11. 恢复入口
+
+1. 读本文件与 [DISCOVERIES.md](DISCOVERIES.md)；第二轮处置结论见 §10 与 DISCOVERIES 末节。
 2. 在隔离工作树执行 `git status --porcelain`、`git log --oneline -5`，核实上次主提交 SHA。
 3. 从「阶段状态」表中第一个未完成阶段继续；不重复主提交，不重放推送。
