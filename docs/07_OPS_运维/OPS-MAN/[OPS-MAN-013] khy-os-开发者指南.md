@@ -7,22 +7,26 @@
 
 ```text
 Khy-OS/
-├─ platform/                    # 平台层
-│  ├─ khy_platform/             # Python 入口层（CLI 启动器）
-│  └─ packages/shared/          # 共享模块
-├─ services/                    # 后端服务（Node.js）
-│  ├─ backend/                  # 核心运行时（CLI/服务/网关）
-│  └─ ai-backend/               # AI 管理后端
-├─ apps/ai-frontend/            # AI 管理前端（Vue）
-├─ quant/khyquant/              # 默认内置应用（交易前端在 quant/khyquant/frontend/）
-├─ kernel/                      # 操作系统构建树（alpine/boot/iso/moonbit/src）
+├─ runtime/
+│  ├─ boot/kernel/              # 手写操作系统构建树（alpine/boot/iso/moonbit/src）
+│  ├─ substrate/platform/       # 平台层
+│  │  ├─ khy_platform/          # Python 入口层（CLI 启动器）
+│  │  └─ packages/shared/       # 共享模块（另有 ui-shared / plugin-sdk）
+│  └─ node/                     # 后端服务（Node.js）
+│     ├─ backend/               # 核心运行时（CLI/服务/网关）
+│     └─ ai-backend/            # AI 管理后端
+├─ delivery/
+│  ├─ web/ai-frontend/          # AI 管理前端（Vue）
+│  ├─ channel/khyquant/         # 随平台分发的独立项目接入载体（交易前端在其 frontend/）
+│  └─ extension/                # 内置拓展（桥接 / 脚本 / 独立开发者工具）
 ├─ docs/                        # 文档
-└─ scripts/                     # 构建、检查、发布脚本
+├─ scripts/                     # 构建、检查、发布脚本
+└─ works/ship/                  # 发布清单与打包切分
 ```
 
 核心调用链：
 
-`khy` -> `platform/khy_platform/cli.py` -> `services/backend/bin/khy.js` -> `services/backend/src/cli/router.js`
+`khy` -> `runtime/substrate/platform/khy_platform/cli.py` -> `runtime/node/backend/bin/khy.js` -> `runtime/node/backend/src/cli/router.js`
 
 ## 2. 本地开发环境要求
 
@@ -46,28 +50,28 @@ npm --version
 python3 -m pip install -e ".[dev]" --config-settings editable_mode=compat
 ```
 
-`--config-settings editable_mode=compat` 让 editable 安装以“扫描 `platform/` 目录”的方式解析 Python 包，而不是把每个包的绝对路径冻结进查找器。这样目录重构后通常无需重装，原因见 3.3。
+`--config-settings editable_mode=compat` 让 editable 安装以“扫描 `runtime/substrate/platform/` 目录”的方式解析 Python 包，而不是把每个包的绝对路径冻结进查找器。这样目录重构后通常无需重装，原因见 3.3。
 
 ### 3.2 安装 Node 依赖
 
 ```bash
 npm install
-npm --prefix quant/khyquant/frontend install
-npm --prefix apps/ai-frontend install
+npm --prefix delivery/channel/khyquant/frontend install
+npm --prefix delivery/web/ai-frontend install
 ```
 
-说明：根目录 `npm install` 会安装 workspace（含 `services/backend`、`services/ai-backend`、`platform/packages/shared`），`quant/khyquant/frontend` 与 `apps/ai-frontend` 需单独安装。
+说明：根目录 `npm install` 会安装 workspace（含 `runtime/node/backend`、`runtime/node/ai-backend`、`runtime/substrate/platform/packages/shared`），`delivery/channel/khyquant/frontend` 与 `delivery/web/ai-frontend` 需单独安装。
 
 ### 3.3 editable 安装与重构韧性（重要）
 
 `pip install -e .` 会记录 Python 包的物理位置。setuptools 默认的 “lenient” 模式把 `khy_platform`、`khy_os` 的**绝对路径冻结**进 `site-packages` 里的 `__editable__..._finder.py`。一旦目录重构移动了这两个目录，冻结的路径就失效，`khy` 会以 `ModuleNotFoundError: No module named 'khy_platform'` 启动失败。
 
-本项目改用 **compat 模式**：安装时只写一行 `.pth` 指向 `platform/`，由 Python 在导入时扫描该目录。带来的韧性：
+本项目改用 **compat 模式**：安装时只写一行 `.pth` 指向 `runtime/substrate/platform/`，由 Python 在导入时扫描该目录。带来的韧性：
 
-- 移动 `services/`、`apps/`、`quant/`、`kernel/`、`docs/` 等——只要不把两个 Python 包根目录移出 `platform/`——**无需重跑 editable 安装**。
-- 在 `platform/` 下**新增**一个 Python 包，直接可导入，也无需重装。
+- 移动 `runtime/node/`、`delivery/`、`docs/` 等——只要不把两个 Python 包根目录移出 `runtime/substrate/platform/`——**无需重跑 editable 安装**。
+- 在 `runtime/substrate/platform/` 下**新增**一个 Python 包，直接可导入，也无需重装。
 
-唯一仍需重装的情况：把 `khy_platform` / `khy_os` 移出 `platform/`，或整体移动 `platform/`。此时执行：
+唯一仍需重装的情况：把 `khy_platform` / `khy_os` 移出 `runtime/substrate/platform/`，或整体移动该目录。此时执行：
 
 ```bash
 npm run dev:install
@@ -81,7 +85,7 @@ python3 -m pip install -e . --config-settings editable_mode=compat \
   --no-build-isolation --force-reinstall --no-deps
 ```
 
-重构约束：**保持 `khy_platform` 与 `khy_os` 直接位于 `platform/` 下**，即可让绝大多数重构对 editable 安装零影响。
+重构约束：**保持 `khy_platform` 与 `khy_os` 直接位于 `runtime/substrate/platform/` 下**，即可让绝大多数重构对 editable 安装零影响。
 
 ## 4. 常见开发启动方式
 
@@ -96,15 +100,15 @@ khy
 ### 4.2 后端服务
 
 ```bash
-npm --prefix services/backend run dev
+npm --prefix runtime/node/backend run dev
 # 或
-npm --prefix services/backend start
+npm --prefix runtime/node/backend start
 ```
 
 ### 4.3 交易前端
 
 ```bash
-npm --prefix quant/khyquant/frontend run dev
+npm --prefix delivery/channel/khyquant/frontend run dev
 ```
 
 ### 4.4 AI 管理页（推荐走 CLI 管理会话）
@@ -117,7 +121,7 @@ khy gateway manage status
 如果本地前端 dev 服务不稳定，建议直接使用静态构建目录：
 
 ```bash
-khy gateway manage open --daemon --frontend-dist-dir <apps/ai-frontend/dist 绝对路径>
+khy gateway manage open --daemon --frontend-dist-dir <delivery/web/ai-frontend/dist 绝对路径>
 ```
 
 ## 5. CLI 命令开发规范（4 步）
@@ -149,7 +153,7 @@ npm run check:version-sync
 npm run check:node-syntax
 npm run check:python-syntax
 npm run check:agent-rules
-npm --prefix services/backend test
+npm --prefix runtime/node/backend test
 ```
 
 ### 7.2 全量检查（仓库定义）
@@ -161,7 +165,7 @@ npm run check:quality-gates
 
 ### 7.3 低级模型改动保护闸门（变更回归门禁）
 
-为了避免低级模型在修 bug 或新增功能时引入新问题，`services/backend/src/services/changeRegressionGate.js`
+为了避免低级模型在修 bug 或新增功能时引入新问题，`runtime/node/backend/src/services/changeRegressionGate.js`
 实现了统一的变更回归门禁（Change Regression Gate，兼容旧文件 `bugfixRegressionGate.js`）。
 
 优先配置键（新命名空间）：
@@ -181,16 +185,12 @@ npm run check:quality-gates
 建议最小验证：
 
 ```bash
-npm --prefix services/backend test -- services/backend/tests/services/bugfixRegressionGate.test.js services/backend/tests/services/agenticHarnessService.test.js
+npm --prefix runtime/node/backend test -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js
 ```
 
 ## 8. 版本与发布流程
 
-版本号必须三处一致：
-
-1. `platform/khy_platform/__init__.py`
-2. `pyproject.toml`
-3. `services/backend/package.json`
+版本号由 `scripts/ci/check-version-sync.js` 校验：三条独立轨道、共 10 个真源，组内必须完全一致、组间刻意不同（成员清单真源是该脚本的 `specs` 数组）。不要编辑 `runtime/substrate/platform/khy_platform/__init__.py`——它的 `__version__` 从 `pyproject.toml` / 已安装元数据动态解析，硬编码字面量会让校验失败。
 
 发布前先校验：
 
@@ -218,14 +218,14 @@ khy publish self-pypi --version <x.y.z>
 为控制体积与保证 Windows 可安装性，pip 包遵循以下边界：
 
 - 不打包大模型与重型产物：`*.gguf`、`*.safetensors`、`*.iso` 等
-- 不打包依赖大目录：`services/backend/node_modules`、`quant/khyquant/frontend/node_modules`、`apps/ai-frontend/node_modules` 等
+- 不打包依赖大目录：`runtime/node/backend/node_modules`、`delivery/channel/khyquant/frontend/node_modules`、`delivery/web/ai-frontend/node_modules` 等
 
 同时必须保留以下目录结构（目录存在即可，文件可为空）：
 
-- `services/backend/models`
-- `services/backend/ml/models`
-- `apps/ai-frontend/node_modules`
-- `platform/packages/shared/logs`
+- `runtime/node/backend/models`
+- `runtime/node/backend/ml/models`
+- `delivery/web/ai-frontend/node_modules`
+- `runtime/substrate/platform/packages/shared/logs`
 
 这些目录用于运行时路径兼容、日志挂载和模型占位，不代表需要打包真实大文件。
 
@@ -283,7 +283,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 
 1. 若输入为源码：编译 Ollama Windows 运行时（`cpu, ollama`）
 2. 若输入为预编译包：自动定位 `ollama.exe` 与 `lib/ollama`
-3. 回填到 `services/backend/bin/ollama-runner/`：
+3. 回填到 `runtime/node/backend/bin/ollama-runner/`：
    - `bin/ollama.exe`
    - `lib/ollama/*`
 4. 调用 `scripts/release/build-platform-wheel.ps1` 生成平台 wheel
@@ -335,8 +335,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 
 为控制仓库与 wheel 体积，两套本地推理二进制**不再提交到 git，也不随 pip 包分发**：
 
-- `services/backend/bin/ollama-runner/`：`ollama` 多功能二进制 + `lib/ollama/*.so`
-- `services/backend/bin/llama-cpp/llama-b9049/`：`llama-cli`/`llama-quantize`/`llama-server` 等 + 共享库
+- `runtime/node/backend/bin/ollama-runner/`：`ollama` 多功能二进制 + `lib/ollama/*.so`
+- `runtime/node/backend/bin/llama-cpp/llama-b9049/`：`llama-cli`/`llama-quantize`/`llama-server` 等 + 共享库
 
 它们改为**首次使用时按平台从上游下载 + SHA256 校验 + 落到原路径**。打包侧早已排除二者（`setup.py` 的 `EXCLUDE_PATTERNS`、`MANIFEST.in` 的 `prune`），本机已取消 git 跟踪（`git rm -r --cached`，磁盘文件保留，开发机命中快速路径，无需重新下载）。
 
@@ -345,7 +345,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 URL / 文件名 / SHA256 / 解压格式 / 子目录 / chmod 列表全部存于：
 
 ```
-services/backend/config/runtime-binaries.json
+runtime/node/backend/config/runtime-binaries.json
 ```
 
 `platforms` 中某平台为 `null`，或 `sha256` 为空，表示该平台**未固定**：运行时会**无声回退到系统已安装的二进制**，绝不报错中断。
@@ -383,11 +383,11 @@ node scripts/release/pin-runtime-binaries.js --verify-layout # 额外解压并�
 
 ### 12.5 与第 11 节 Windows 构建的关系
 
-第 11 节的 Windows 一键脚本仍可把编译好的 `ollama.exe + lib/ollama` 回填到同一 `services/backend/bin/ollama-runner/` 路径，用于**离线 wheel**场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。
+第 11 节的 Windows 一键脚本仍可把编译好的 `ollama.exe + lib/ollama` 回填到同一 `runtime/node/backend/bin/ollama-runner/` 路径，用于**离线 wheel**场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。
 
 ### 12.6 测试钩子
 
-`runtimeProvisioner` 暴露 `KHY_RUNTIME_ROOT`（覆盖 backend 根）、`KHY_RUNTIME_MANIFEST`（覆盖清单路径）两个环境变量，并支持注入 `downloader` 形参，便于单测在临时目录中以真实 `tar` 解压、零网络验证（见 `services/backend/tests/services/runtimeProvisioner.test.js`）。
+`runtimeProvisioner` 暴露 `KHY_RUNTIME_ROOT`（覆盖 backend 根）、`KHY_RUNTIME_MANIFEST`（覆盖清单路径）两个环境变量，并支持注入 `downloader` 形参，便于单测在临时目录中以真实 `tar` 解压、零网络验证（见 `runtime/node/backend/tests/services/runtimeProvisioner.test.js`）。
 
 ## 13. 手搓风格约定（让代码读起来像人写的）
 

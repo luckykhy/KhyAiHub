@@ -28,10 +28,13 @@
 ## 快速开始
 
 ```powershell
-python -m pip install -U khy-os -i https://pypi.tuna.tsinghua.edu.cn/simple   # 国内镜像，更快；直连 PyPI 亦可
+python -m pip install -U khy-os          # 直连 PyPI（默认源）
 khy preflight                     # 环境体检；每个卡点都给一条修复命令
 khy                               # 进入智能体终端，直接对话
 ```
+
+> 国内网络慢时可自行指定镜像源（`pip install -U khy-os -i <镜像地址>`）；镜像属用户环境选择，
+> 仓库的构建与交付链路只走官方源（`PROCESS-013`），不把镜像写进默认命令。
 
 装完运行 `khy`，你会直接进入流式对话终端（TUI），用自然语言下指令即可；
 `khy about` 随时查看完整产品定位。**首跑 10 分钟承诺**——卡住就提 Issue。
@@ -39,7 +42,7 @@ khy                               # 进入智能体终端，直接对话
 > 首跑会自动补装内置后端的 Node 依赖（`khy` 首次启动时进行，preflight 会明确提示进度与修复命令）。
 > npm 渠道：`npm install -g @khy-os/khy-os`，与 pip 渠道内容一致。
 
-Khy-OS **不是**传统发行版意义上的操作系统：`kernel/` 下的手写 C 内核是实验与教学资产
+Khy-OS **不是**传统发行版意义上的操作系统：`runtime/boot/kernel/` 下的手写 C 内核是实验与教学资产
 （定位裁决见 [INIT-PRD-003]），不在安装/运行链路上。
 
 ## 使用示例
@@ -117,13 +120,13 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 | 命令历史 | `~/.khyquant_history` |
 
 > 归属说明：`~/.khyquant/` 是 khy CLI 与后端的**全局数据目录**（命名属历史沿袭，与量化应用无关），
-> 由 `services/backend/src/services/configSyncService.js` 等数十处 `os.homedir()/.khyquant` 共同消费。
+> 由 `runtime/node/backend/src/services/configSyncService.js` 等数十处 `os.homedir()/.khyquant` 共同消费。
 > API key 存于 `~/.khyquant/config.json`（已 gitignore），Token 用量数据仅存于本地。
 
 ### 本地开发服务与端口
 
 后端与前端各占一个终端窗口；端口全部可用环境变量覆盖，**真源是
-`services/backend/src/constants/serviceDefaults.js`**：
+`runtime/node/backend/src/constants/serviceDefaults.js`**：
 
 | 服务 | 端口环境变量 |
 |------|------|
@@ -132,7 +135,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 | AI 管理后端 daemon | `AI_MGMT_PORT` |
 
 只想用 CLI 而不开 Web 界面时，不需要起前端——直接 `.\khy.bat`（或在
-`services\backend` 下 `npm run cli`）即可。
+`runtime\node\backend` 下 `npm run cli`）即可。
 
 ### 管理页登录
 
@@ -146,7 +149,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 ### 源码运行
 
 要求 Python ≥ 3.8、Node.js ≥ 20.18.1（阈值真源分别是根 `pyproject.toml` 与
-`services/backend/package.json` 的 `engines`）。这是一份 monorepo（npm workspaces + pnpm workspace）：
+`runtime/node/backend/package.json` 的 `engines`）。这是一份 monorepo（npm workspaces + pnpm workspace）：
 
 ```powershell
 npm run install:core        # 只装运行时最小闭包（backend + ai-backend + @khy/shared）
@@ -155,8 +158,8 @@ npm run install:all         # 全量安装（corepack pnpm install --frozen-lock
 .\khy.bat                   # 仓库根目录进入 CLI（Windows；Linux/macOS 用 ./khy.sh）
 ```
 
-各 workspace 可单独起服务：`services\backend` 下 `npm start` / `npm run dev` / `npm run cli`；
-`apps\ai-frontend` 下 `npm run dev` / `npm run build`。便携化开发启动器见
+各 workspace 可单独起服务：`runtime\node\backend` 下 `npm start` / `npm run dev` / `npm run cli`；
+`delivery\web\ai-frontend` 下 `npm run dev` / `npm run build`。便携化开发启动器见
 [PORTABLE.md](docs/06_DEPLOY_部署/DEPLOY/[DEPLOY-0101] PORTABLE.md)。
 
 > 根 `package.json` 只登记 curated 任务入口（`check:` / `docs:` / `rules:` / `gate:` /
@@ -175,7 +178,7 @@ AI 平台操作系统。模型调用被当作系统调用统一收口：**壳**�
 这套运行时上的**可增删单元**——这是名字里「OS」的由来（`khy about` 有完整解释）。
 
 ```text
-User → khy 命令 → Python cli.py → Node.js services/backend/bin/khy.js
+User → khy 命令 → Python cli.py → Node.js runtime/node/backend/bin/khy.js
                                           │
                          ┌────────────────┼────────────────┐
                          ▼                ▼                ▼
@@ -187,26 +190,32 @@ User → khy 命令 → Python cli.py → Node.js services/backend/bin/khy.js
 
 | 层 | 目录 | 一句话定位 |
 |----|------|------------|
-| L0 | `kernel/` | 手写 C 语言 OS 内核（实验/教学资产，需自行 `make` 出 ISO 后 QEMU 引导） |
-| L1 | `platform/` | Python 启动器、`@khy/shared` / `@khy/ui-shared` / plugin-sdk 包、多渠道交付编排 |
-| L2 | `services/` | `backend`（CLI、AI 网关、各类服务、Web API）+ `ai-backend`（独立版本轨道） |
-| L3 | `apps/` | `ai-frontend`（Vue 3 管理 UI）、Electron 桌面端、provider-hub、Flutter Android App |
-| L4 | `software/` | 随平台分发的独立项目接入载体：khyquant 量化终端（**独立项目**，连接 Khy OS 使用，非其内置组成）、akshare_scripts |
-| L5 | `extensions/` | 内置拓展：一个目录一个拓展，删目录即卸载（tools / bridges / scripts） |
-| L6 | `tools/` | 独立开发者工具，不参与运行时 |
+| L0 | `runtime/boot/kernel/` | 手写 C 语言 OS 内核（实验/教学资产，需自行 `make` 出 ISO 后 QEMU 引导） |
+| L1 | `runtime/substrate/platform/` | Python 启动器、`@khy/shared` / `@khy/ui-shared` / plugin-sdk 包、多渠道交付编排 |
+| L2 | `runtime/node/` | `backend`（CLI、AI 网关、各类服务、Web API）+ `ai-backend`（独立版本轨道） |
+| L3 | `apps/` + `delivery/web/` | 桌面端 `apps/khyos-desktop`；管理前端 `delivery/web/ai-frontend`、provider-hub |
+| L4 | `delivery/channel/` | 随平台分发的独立项目接入载体：khyquant 量化终端（**独立项目**，连接 Khy OS 使用，非其内置组成）、akshare_scripts |
+| L5 | `delivery/extension/` | 内置拓展：一个目录一个拓展，删目录即卸载（tools / bridges / scripts） |
+| L6 | `delivery/extension/tools/` | 独立开发者工具，不参与运行时 |
 
-顶层七个业务目录的**层级定位、允许的依赖方向、以及新文件该放哪一层**，真源是
+> 2026-10「方案 P」已把旧顶层名物理迁入两级域目录：`kernel/` → `runtime/boot/kernel`、
+> `platform/` → `runtime/substrate/platform`、`services/` → `runtime/node`、
+> `software/` → `delivery/channel`、`extensions/` → `delivery/extension`、
+> `tools/` → `delivery/extension/tools`、`packaging/` → `works/ship`。
+
+各层目录的**层级定位、允许的依赖方向、以及新文件该放哪一层**，真源是
 [`[DESIGN-LAY-005] 仓库层级板块规范`](docs/10_规范/DESIGN-LAY/[DESIGN-LAY-005]%20仓库层级板块规范.md)，
 由 `npm run check:layout` 强制执行，新增文件或新增顶层目录前先读它。
-横切目录：`scripts/`（CI 守卫与质量门）、`packaging/`（发布清单）、`docs/`（全套中文文档）、
+横切目录：`scripts/`（CI 守卫与质量门）、`works/ship/`（发布清单与打包切分）、`docs/`（全套中文文档）、
 `entries/`（构建产物单一根，登记于 `docs/10_规范/registry/BUILD-OUTPUTS.json`，
-`.gitignore`/`.dockerignore` 由该登记表派生，守卫 `npm run check:build-root`）。
+`.gitignore`/`.dockerignore` 由该登记表派生，守卫 `npm run check:build-root`）、
+`works/`（工程产物区：构建脚本、git 钩子、任务状态与软著底档）。
 
 ### 版本同步
 
-版本号由 `scripts/ci/check-version-sync.js` 强制校验：**三条独立版本轨道、共 9 个真源**
+版本号由 `scripts/ci/check-version-sync.js` 强制校验：**三条独立版本轨道、共 10 个真源**
 （组内必须一致，组间刻意不同）；发布时 `scripts/release/publish-dual.sh` 从单一 `--version`
-输入同步。不要在 `platform/khy_platform/__init__.py` 中硬编码 `__version__`——它从
+输入同步。不要在 `runtime/substrate/platform/khy_platform/__init__.py` 中硬编码 `__version__`——它从
 `pyproject.toml` / 已安装元数据动态解析，硬编码会导致版本同步检查失败。
 
 ## 文档导航

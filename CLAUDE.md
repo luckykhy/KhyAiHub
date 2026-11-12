@@ -26,11 +26,11 @@
 
 ### R3 版本轨道表（真源：`check-version-sync.js` 的 `specs` 数组）
 
-三条轨道共 **9 个真源**，**组内必须完全一致，组间刻意不同**。
+三条轨道共 **10 个真源**，**组内必须完全一致，组间刻意不同**。
 
 | 轨道 | 成员（组内必须一致） | 当前版本 |
 | --- | --- | --- |
-| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`works/ship/npm/package.json`（npm 渠道清单）、`runtime/node/backend/package.json`（`khy --version`）、`works/ship/modules/modules.json`（模块化打包清单） | 1.1.15 |
+| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`works/ship/npm/package.json`（npm 渠道清单）、`runtime/node/backend/package.json`（`khy --version`）、`works/ship/modules/modules.json`（模块化打包清单） | 1.2.2 |
 | **G2 ai-backend 生态**（3 源） | `runtime/node/ai-backend/package.json`、`runtime/substrate/platform/packages/shared/package.json`（`@khy/shared`）、`runtime/substrate/platform/packages/plugin-sdk/package.json`（`@khy/plugin-sdk`） | 1.6.5 |
 | **G3 浏览器 UI 包**（3 源） | `runtime/substrate/platform/packages/ui-shared/package.json`、`delivery/web/ai-frontend/package.json`（其 `@khy/ui-shared` 依赖声明）、`delivery/channel/khyquant/frontend/package.json`（其 `@khy/ui-shared` 依赖声明） | 0.1.0 |
 
