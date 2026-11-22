@@ -52,7 +52,8 @@ function getContainerPythonCandidates() {
 function canRunPython(executable) {
   if (!executable) return false;
   try {
-    execSync(`"${executable}" -c "import sys; sys.exit(0)"`, { stdio: 'pipe' });
+    // 探针保持同步(仅启动期、utils 白名单类),但必须有上限,不允许挂死启动路径
+    execSync(`"${executable}" -c "import sys; sys.exit(0)"`, { stdio: 'pipe', timeout: 10000 });
     return true;
   } catch {
     return false;
@@ -66,6 +67,7 @@ function resolveFromPath(command) {
     const output = execSync(lookup, {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 5000,
     }).trim();
     if (!output) return null;
     return output.split(/\r?\n/)[0].trim() || null;
