@@ -849,7 +849,10 @@ function _similarity(a, b) {
 
 // ─── GitHub Knowledge Sync ──────────────────────────────────────────────────
 
-const { execSync } = require('child_process');
+// 非阻塞 exec 垫片(移植自 backend/src/tools/_execCompat.js):KB 同步链跑 gh/curl/git,
+// 同步 execSync 在子进程期间冻结整个事件循环,HTTP 服务随之停摆。
+// 见 ../utils/_execCompat.js 头注。
+const _execCompat = require('../utils/_execCompat');
 
 const KB_SYNC_CONFIG_FILE = path.join(os.homedir(), '.khyquant', 'kb_sync.json');
 
@@ -913,7 +916,7 @@ function getKBSyncConfig() {
  * Push knowledge base to configured Git platform (GitHub/Gitee/GitLab).
  * Creates/updates a JSON file in the repo with the user's contributed knowledge.
  */
-function syncKBToGitHub(opts = {}) {
+async function syncKBToGitHub(opts = {}) {
   const config = getKBSyncConfig();
   if (!config || !config.repo) {
     return { success: false, error: '未配置同步仓库。使用 knowledge sync config <repo> 配置' };
@@ -950,7 +953,7 @@ function syncKBToGitHub(opts = {}) {
 
   try {
     // Platform-specific API push
-    const result = _pushToPlatform(platform, repoSlug, filename, contribution, config);
+    const result = await _pushToPlatform(platform, repoSlug, filename, contribution, config);
     if (result.success) {
       config.lastSync = new Date().toISOString();
       config._lastSyncCount = userKB.length;
@@ -960,14 +963,14 @@ function syncKBToGitHub(opts = {}) {
   } catch (err) {
     // Fallback: try git clone/push directly
     _logSyncError('push_primary_failed', err.message);
-    return _tryGitFallback(config, contribution, filename, err);
+    return await _tryGitFallback(config, contribution, filename, err);
   }
 }
 
 /**
  * Platform-specific push implementation.
  */
-function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
+async function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
   const content = Buffer.from(JSON.stringify(contribution, null, 2)).toString('base64');
   const message = `[KHY-Quant] Sync knowledge base (${contribution.entryCount} entries)`;
 
@@ -975,7 +978,7 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
     case 'github': {
       // Use gh CLI
       try {
-        execSync('gh --version', { stdio: 'pipe' });
+        await _execCompat.execCompat('gh --version', { stdio: 'pipe', timeout: 5000 });
       } catch {
         return { success: false, error: '需要安装 gh CLI: https://cli.github.com/' };
       }
@@ -983,10 +986,13 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
       // Check existing file SHA
       let sha = null;
       try {
-        sha = execSync(`gh api repos/${repoSlug}/contents/${filename} --jq '.sha'`, {
-          stdio: 'pipe',
-          encoding: 'utf-8',
-        }).trim();
+        sha = (
+          await _execCompat.execCompat(`gh api repos/${repoSlug}/contents/${filename} --jq '.sha'`, {
+            stdio: 'pipe',
+            encoding: 'utf-8',
+            timeout: 15000,
+          })
+        ).trim();
       } catch {
         /* file doesn't exist */
       }
@@ -994,9 +1000,9 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
       const body = { message, content, branch: config.branch };
       if (sha) body.sha = sha;
 
-      execSync(
+      await _execCompat.execCompat(
         `echo '${JSON.stringify(body).replace(/'/g, "'\\''")}' | gh api repos/${repoSlug}/contents/${filename} -X PUT --input -`,
-        { stdio: 'pipe', shell: '/bin/bash' }
+        { stdio: 'pipe', shell: '/bin/bash', timeout: 30000 }
       );
 
       return { success: true, platform: 'github', repo: repoSlug, filename };
@@ -1018,16 +1024,16 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
 
       try {
         // Try PUT (create or update)
-        execSync(
+        await _execCompat.execCompat(
           `curl -s -X PUT "${apiUrl}" -H "Content-Type: application/json" -d '${body.replace(/'/g, "'\\''")}' -o /dev/null -w "%{http_code}"`,
-          { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+          { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
         );
         return { success: true, platform: 'gitee', repo: repoSlug, filename };
       } catch {
         // Try POST (create new)
-        execSync(
+        await _execCompat.execCompat(
           `curl -s -X POST "${apiUrl}" -H "Content-Type: application/json" -d '${body.replace(/'/g, "'\\''")}' -o /dev/null`,
-          { stdio: 'pipe', shell: '/bin/bash' }
+          { stdio: 'pipe', shell: '/bin/bash', timeout: 30000 }
         );
         return { success: true, platform: 'gitee', repo: repoSlug, filename };
       }
@@ -1049,16 +1055,18 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
         });
 
         try {
-          const statusCode = execSync(
-            `curl -s -o /dev/null -w "%{http_code}" -X PUT "${apiUrl}" -H "PRIVATE-TOKEN: ${token}" -H "Content-Type: application/json" -d '${body.replace(/'/g, "'\\''")}' `,
-            { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+          const statusCode = (
+            await _execCompat.execCompat(
+              `curl -s -o /dev/null -w "%{http_code}" -X PUT "${apiUrl}" -H "PRIVATE-TOKEN: ${token}" -H "Content-Type: application/json" -d '${body.replace(/'/g, "'\\''")}' `,
+              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
+            )
           ).trim();
 
           if (statusCode === '404') {
             // File doesn't exist, create it
-            execSync(
+            await _execCompat.execCompat(
               `curl -s -X POST "${apiUrl}" -H "PRIVATE-TOKEN: ${token}" -H "Content-Type: application/json" -d '${body.replace(/'/g, "'\\''")}' `,
-              { stdio: 'pipe', shell: '/bin/bash' }
+              { stdio: 'pipe', shell: '/bin/bash', timeout: 30000 }
             );
           }
           return { success: true, platform: 'gitlab', repo: repoSlug, filename };
@@ -1069,7 +1077,7 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
 
       // Try glab CLI
       try {
-        execSync('glab --version', { stdio: 'pipe' });
+        await _execCompat.execCompat('glab --version', { stdio: 'pipe', timeout: 5000 });
         // glab doesn't have content API, fall through to git fallback
       } catch {
         /* no glab */
@@ -1087,7 +1095,7 @@ function _pushToPlatform(platform, repoSlug, filename, contribution, config) {
  * Pull community knowledge from a public repo (GitHub/Gitee/GitLab).
  * Merges contributed knowledge into the local user KB.
  */
-function pullCommunityKnowledge(repoSlug, platform) {
+async function pullCommunityKnowledge(repoSlug, platform) {
   const config = getKBSyncConfig();
   const repo = repoSlug || config?.repo || 'KHY-Quant/knowledge-base';
   const plat = platform || config?.platform || 'github';
@@ -1097,19 +1105,24 @@ function pullCommunityKnowledge(repoSlug, platform) {
 
     switch (plat) {
       case 'github': {
-        const output = execSync(`gh api repos/${repo}/contents/contributions --jq '.[].name'`, {
-          stdio: 'pipe',
-          encoding: 'utf-8',
-        }).trim();
+        const output = (
+          await _execCompat.execCompat(`gh api repos/${repo}/contents/contributions --jq '.[].name'`, {
+            stdio: 'pipe',
+            encoding: 'utf-8',
+            timeout: 30000,
+          })
+        ).trim();
         files = output ? output.split('\n').filter((f) => f.endsWith('.json')) : [];
         break;
       }
       case 'gitee': {
         const token = config?.token || '';
         const tokenParam = token ? `?access_token=${token}` : '';
-        const output = execSync(
-          `curl -s "https://gitee.com/api/v5/repos/${repo}/contents/contributions${tokenParam}" | node -e "const d=require('fs').readFileSync(0,'utf-8');const j=JSON.parse(d);j.forEach(f=>console.log(f.name))"`,
-          { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+        const output = (
+          await _execCompat.execCompat(
+            `curl -s "https://gitee.com/api/v5/repos/${repo}/contents/contributions${tokenParam}" | node -e "const d=require('fs').readFileSync(0,'utf-8');const j=JSON.parse(d);j.forEach(f=>console.log(f.name))"`,
+            { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
+          )
         ).trim();
         files = output ? output.split('\n').filter((f) => f.endsWith('.json')) : [];
         break;
@@ -1118,9 +1131,11 @@ function pullCommunityKnowledge(repoSlug, platform) {
         const projectId = encodeURIComponent(repo);
         const token = config?.token || '';
         const header = token ? `-H "PRIVATE-TOKEN: ${token}"` : '';
-        const output = execSync(
-          `curl -s ${header} "https://gitlab.com/api/v4/projects/${projectId}/repository/tree?path=contributions" | node -e "const d=require('fs').readFileSync(0,'utf-8');const j=JSON.parse(d);j.forEach(f=>console.log(f.name))"`,
-          { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+        const output = (
+          await _execCompat.execCompat(
+            `curl -s ${header} "https://gitlab.com/api/v4/projects/${projectId}/repository/tree?path=contributions" | node -e "const d=require('fs').readFileSync(0,'utf-8');const j=JSON.parse(d);j.forEach(f=>console.log(f.name))"`,
+            { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
+          )
         ).trim();
         files = output ? output.split('\n').filter((f) => f.endsWith('.json')) : [];
         break;
@@ -1138,17 +1153,17 @@ function pullCommunityKnowledge(repoSlug, platform) {
         let content;
         switch (plat) {
           case 'github':
-            content = execSync(
+            content = await _execCompat.execCompat(
               `gh api repos/${repo}/contents/contributions/${file} --jq '.content' | base64 -d`,
-              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
             );
             break;
           case 'gitee': {
             const token = config?.token || '';
             const tokenParam = token ? `?access_token=${token}` : '';
-            const raw = execSync(
+            const raw = await _execCompat.execCompat(
               `curl -s "https://gitee.com/api/v5/repos/${repo}/contents/contributions/${file}${tokenParam}" | node -e "const d=require('fs').readFileSync(0,'utf-8');console.log(Buffer.from(JSON.parse(d).content,'base64').toString())"`,
-              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
             );
             content = raw;
             break;
@@ -1158,9 +1173,9 @@ function pullCommunityKnowledge(repoSlug, platform) {
             const filePath = encodeURIComponent(`contributions/${file}`);
             const token = config?.token || '';
             const header = token ? `-H "PRIVATE-TOKEN: ${token}"` : '';
-            content = execSync(
+            content = await _execCompat.execCompat(
               `curl -s ${header} "https://gitlab.com/api/v4/projects/${projectId}/repository/files/${filePath}/raw?ref=${config?.branch || 'main'}"`,
-              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash' }
+              { stdio: 'pipe', encoding: 'utf-8', shell: '/bin/bash', timeout: 30000 }
             );
             break;
           }
@@ -1202,7 +1217,7 @@ function pullCommunityKnowledge(repoSlug, platform) {
  * Check if auto-sync threshold is reached.
  * Called after each knowledge extraction.
  */
-function checkAutoSync() {
+async function checkAutoSync() {
   const config = getKBSyncConfig();
   if (!config || !config.autoSync) return;
 
@@ -1213,7 +1228,7 @@ function checkAutoSync() {
   if (newEntries >= config.syncThreshold) {
     // Trigger background sync
     try {
-      const result = syncKBToGitHub();
+      const result = await syncKBToGitHub();
       if (result.success) {
         config._lastSyncCount = userKB.length;
         fs.writeFileSync(KB_SYNC_CONFIG_FILE, JSON.stringify(config, null, 2));
@@ -1228,7 +1243,7 @@ function _isDuplicateContent(entry, existingKB) {
   return existingKB.some((existing) => _similarity(existing.content, entry.content) > 0.7);
 }
 
-function _tryGitFallback(config, contribution, filename, originalErr) {
+async function _tryGitFallback(config, contribution, filename, originalErr) {
   // If user has the repo cloned locally, try git add/commit/push
   const localPath = path.join(os.homedir(), '.khyquant', 'kb-repo');
 
@@ -1236,7 +1251,12 @@ function _tryGitFallback(config, contribution, filename, originalErr) {
     if (!fs.existsSync(localPath)) {
       // Clone the repo (sanitize repo slug to prevent injection)
       const safeRepo = config.repo.replace(/[^a-zA-Z0-9._\-\/]/g, '');
-      execSync(`git clone https://github.com/${safeRepo}.git "${localPath}"`, { stdio: 'pipe' });
+      // clone 时长受网络与仓库体积支配,不设上限会无限冻结事件循环;env 可调
+      const cloneTimeout = Number(process.env.KHYQUANT_GIT_CLONE_TIMEOUT_MS) || 120000;
+      await _execCompat.execCompat(`git clone https://github.com/${safeRepo}.git "${localPath}"`, {
+        stdio: 'pipe',
+        timeout: cloneTimeout,
+      });
     }
 
     // Write the file
@@ -1246,9 +1266,10 @@ function _tryGitFallback(config, contribution, filename, originalErr) {
     fs.writeFileSync(filePath, JSON.stringify(contribution, null, 2));
 
     // Git add, commit, push
-    execSync(`cd "${localPath}" && git add . && git commit -m "[KHY-Quant] Sync KB" && git push`, {
-      stdio: 'pipe',
-    });
+    await _execCompat.execCompat(
+      `cd "${localPath}" && git add . && git commit -m "[KHY-Quant] Sync KB" && git push`,
+      { stdio: 'pipe', timeout: 60000 }
+    );
 
     config.lastSync = new Date().toISOString();
     fs.writeFileSync(KB_SYNC_CONFIG_FILE, JSON.stringify(config, null, 2));

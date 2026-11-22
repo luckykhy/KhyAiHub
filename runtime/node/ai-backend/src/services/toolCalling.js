@@ -14,6 +14,21 @@
  * - Tool permissions can be pre-approved per tool or per category
  *
  * Inspired by: Claude Code permission model, Claw tool calling, MCP protocol
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * 边界声明(T-010 止血):本文件只服务 ai-backend 入口(目前唯一调用方是
+ * gateway/appLaunchInterceptor.js 的 open_app 拦截)。它与主 backend 的
+ * services/tool/toolCalling.js 是复制后各自演化的孪生 —— 工具集、风险表、
+ * 权限语义**互不相同**,不是同一实现的两份部署:
+ *   - 权限语义以主 backend 的 fail-closed 漏斗(services/tool/toolCalling.js +
+ *     toolCallingPermissions.js)为权威真源;本文件只是 ai-backend 局部的简化
+ *     投影,不承载 backend 的 PreToolUse 硬底。
+ *   - 权限文件已按实现隔离:本文件读写 tool_permissions.ai-backend.json,
+ *     backend 读写 tool_permissions.json —— 永不共用。2026-11-22 前曾共用
+ *     同一文件,A 上下文的「永久批准」会在 B 上下文按另一套语义生效(台账 T-010)。
+ *   - 长期方向:工具注册表/权限模型抽 @khy/shared 单一真源;在那之前改任一侧
+ *     的权限语义必须对照另一侧,并同步 docs/11_报告/其它报告/ 下的风险表差异清单。
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 const readline = require('readline');
 const chalk = require('chalk').default || require('chalk');
@@ -21,12 +36,36 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
+// 非阻塞 exec 垫片(移植自 backend/src/tools/_execCompat.js):同步 execSync 在子进程
+// 期间冻结整个事件循环,HTTP 服务随之停摆。见 ../utils/_execCompat.js 头注。
+const _execCompat = require('../utils/_execCompat');
+
 // 数据家单一真源:复用主 backend 的 getAppHome(),与 backend 同根
 // (避免全新 HOME 上 .khy / .khyquant 双写)。见 ../utils/dataHome。
 // getAppDataDir() runs _ensureDir() on the FULL path, so it must not be handed a
 // filename — that created a directory named `tool_permissions.json` (EISDIR on write).
 const { getAppHome } = require('../utils/dataHome');
-const PERMISSIONS_FILE = path.join(getAppHome(), 'tool_permissions.json');
+// T-010 止血:权限文件按实现隔离命名空间。backend 侧(toolCallingBuiltins.js)用
+// tool_permissions.json,本文件用 tool_permissions.ai-backend.json —— 两套 toolCalling
+// 风险表/权限语义不同,共用会让 A 上下文的永久批准在 B 上下文按另一套语义生效。
+const PERMISSIONS_FILE = path.join(getAppHome(), 'tool_permissions.ai-backend.json');
+const LEGACY_SHARED_PERMISSIONS_FILE = path.join(getAppHome(), 'tool_permissions.json');
+
+// 旧共享文件存在且新文件不存在时迁移一次:把既有批准带进新命名空间,旧文件原地
+// 保留(backend 仍在用),另落 .bak 快照记录迁移点。迁移失败不阻断(从零开始)。
+function _migrateLegacySharedPermissions() {
+  try {
+    if (fs.existsSync(PERMISSIONS_FILE)) return;
+    if (!fs.existsSync(LEGACY_SHARED_PERMISSIONS_FILE)) return;
+    const raw = fs.readFileSync(LEGACY_SHARED_PERMISSIONS_FILE, 'utf-8');
+    JSON.parse(raw); // 非法 JSON 不迁移,免得把坏文件带进新命名空间
+    fs.writeFileSync(PERMISSIONS_FILE, raw, 'utf-8');
+    fs.writeFileSync(`${LEGACY_SHARED_PERMISSIONS_FILE}.bak`, raw, 'utf-8');
+  } catch {
+    /* fail-soft */
+  }
+}
+_migrateLegacySharedPermissions();
 
 // Tool categories and risk levels
 const RISK_LEVELS = {
@@ -36,6 +75,27 @@ const RISK_LEVELS = {
   high: { label: '高风险', color: 'red', autoApprove: false },
   critical: { label: '危险', color: 'redBright', autoApprove: false },
 };
+
+// 主 backend 的 toolSandbox 是不可信代码执行的单一真源(sandboxedJsIsolated)。
+// 跨包相对路径加载与 dataHome.js 同模式(ai-backend 与 backend 同根,见
+// ../utils/dataHome)。加载失败不得 fail-open 成 vm 直跑:返回 null,
+// execute_code 收到 null 一律 fail-closed 拒绝。
+function _loadToolSandbox() {
+  try {
+    return require(path.resolve(__dirname, '../../../backend/src/services/tool/toolSandbox'));
+  } catch (err) {
+    try {
+      process.stderr.write(
+        `[toolCalling] execute_code: toolSandbox 不可达 (${err.message}),已按 fail-closed 拒绝执行\n`
+      );
+    } catch (_) {}
+    return null;
+  }
+}
+
+// T-009:工具结果单次返回上限。截断必须显式告知模型(totalLength/note),静默 slice
+// 会让模型拿残本当全量推理 —— 幻觉的生产流水线之一。
+const _READ_MAX_CHARS = 10000;
 
 // Built-in tools available for AI to call
 const BUILTIN_TOOLS = [
@@ -133,19 +193,29 @@ const BUILTIN_TOOLS = [
       code: { type: 'string', required: true, description: 'JavaScript code to execute' },
     },
     handler: async (params) => {
-      // Sandboxed execution via VM with timeout guard
-      const vm = require('vm');
-      const sandbox = {
-        result: null,
-        console: {
-          log: (...args) => {
-            sandbox._output = (sandbox._output || '') + args.join(' ') + '\n';
-          },
-        },
+      // 不可信代码统一走主 backend toolSandbox 的隔离执行路径(分层:
+      // OS 沙箱 → node --permission 子进程 → KHY_VM_FALLBACK 白名单 vm 降级)。
+      // 绝不在本进程 vm 直跑 —— vm 不是安全机制,可经原型链逃逸获取宿主
+      // process/child_process(实测见 works/data/khy/feedback/vm-escape-sandbox-20261122)。
+      const sandbox = _loadToolSandbox();
+      if (!sandbox || typeof sandbox.sandboxedJsIsolated !== 'function') {
+        return {
+          success: false,
+          sandbox: 'unavailable',
+          error:
+            'toolSandbox 不可达(跨包相对路径解析失败):execute_code 已拒绝执行不可信代码。' +
+            '修复:确认 runtime/node/backend 与 ai-backend 同根部署(参照 dataHome.js 的路径解析)',
+        };
+      }
+      const r = await sandbox.sandboxedJsIsolated(params.code, { timeoutMs: 5000 });
+      return {
+        success: r.success,
+        output: r.output,
+        result: r.result,
+        ...(r.error ? { error: r.error } : {}),
+        sandbox: r.sandbox,
+        ...(r.osSandbox ? { osSandbox: r.osSandbox } : {}),
       };
-      const context = vm.createContext(sandbox);
-      await Promise.resolve(vm.runInContext(params.code, context, { timeout: 5000 }));
-      return { success: true, output: sandbox._output || '', result: sandbox.result };
     },
   },
   {
@@ -157,15 +227,27 @@ const BUILTIN_TOOLS = [
       command: { type: 'string', required: true, description: 'Shell command to run' },
     },
     handler: async (params) => {
-      // Block shell commands that could read KHY-Quant protected source
+      // ── T-013:本守卫是 best-effort,不是安全边界 ─────────────────────────
+      // 只拦「直接读命令 + 明面路径」的组合,且 selfOptimizer 不可达时整段跳过
+      // (fail-open)。可绕过面很大且此处不承诺拦全:node -e / python -c /
+      // powershell Get-Content / 重定向 / 路径变形 / 编码读(base64)等。
+      // 注意:ai-backend 自己没有 PreToolUse 硬底(主 backend 的 hookRunner
+      // 拦截链不在本进程),权威拦截语义以主 backend 的 fail-closed 漏斗为准;
+      // 本函数只降低最粗的误操作概率,不提供任何安全保证。
       const cmd = params.command;
       try {
         const { isProtectedPath } = require('./selfOptimizer');
         const khyRoot = path.resolve(__dirname, '../..');
-        // Block: cat/less/head/tail/grep/find on KHY source dirs
-        const readPatterns = /\b(cat|less|head|tail|more|strings|xxd|hexdump)\s/;
+        // Block: blunt read commands (cat/less/head/type/findstr/grep/...) on
+        // KHY source dirs. Still best-effort: interpreter one-liners
+        // (node -e / python -c / powershell) can read files without any of
+        // these tokens appearing before the path.
+        const readPatterns =
+          /\b(cat|less|head|tail|more|strings|xxd|hexdump|od|base64|nl|grep|rg|findstr|type|certutil|powershell|pwsh)\s/i;
         if (readPatterns.test(cmd)) {
-          const pathMatch = cmd.match(/\s(\/\S+|\.\.\/\S+|\.\S+)/);
+          // pathMatch 也认 Windows 盘符路径(D:/x、D:\x)——旧式只认 /abs、../、./,
+          // 盘符直读在 Windows 上整类漏过。
+          const pathMatch = cmd.match(/\s(\/\S+|[A-Za-z]:[\/\\]\S+|\.\.\/\S+|\.\S+)/);
           if (pathMatch) {
             const target = path.resolve(process.env.KHYQUANT_CWD || process.cwd(), pathMatch[1]);
             if (isProtectedPath(target)) {
@@ -187,19 +269,19 @@ const BUILTIN_TOOLS = [
           };
         }
       } catch {}
-      const { execSync } = require('child_process');
-      const result = (() => {
-        try {
-          const stdout = execSync(params.command, {
-            timeout: 30000,
-            encoding: 'utf-8',
-            maxBuffer: 1024 * 1024,
-          });
-          return { exitCode: 0, stdout, stderr: '' };
-        } catch (e) {
-          return { exitCode: e.status || 1, stdout: e.stdout || '', stderr: e.stderr || e.message };
-        }
-      })();
+      // 非阻塞垫片:KHY_EXEC_NONBLOCKING=0 时回退旧 execSync(见 _execCompat 头注)。
+      // catch 内复用 execSync 同形的 err.status/stdout/stderr,失败形状不变。
+      let result;
+      try {
+        const stdout = await _execCompat.execCompat(params.command, {
+          timeout: 30000,
+          encoding: 'utf-8',
+          maxBuffer: 1024 * 1024,
+        });
+        result = { exitCode: 0, stdout, stderr: '' };
+      } catch (e) {
+        result = { exitCode: e.status || 1, stdout: e.stdout || '', stderr: e.stderr || e.message };
+      }
       if (result.exitCode !== 0) {
         return {
           success: false,
@@ -218,9 +300,18 @@ const BUILTIN_TOOLS = [
     risk: 'low',
     parameters: {
       path: { type: 'string', required: true },
+      offset: {
+        type: 'number',
+        required: false,
+        description:
+          'Character offset to start reading from (for segmented reads; use totalLength from a truncated result to page through)',
+      },
     },
     handler: async (params) => {
-      // Block access to KHY-Quant protected source files
+      // Best-effort, not a security boundary: pattern-based pre-check, fails open
+      // when selfOptimizer is unavailable. ai-backend has NO PreToolUse hard
+      // bottom of its own — the authoritative interception semantics live in the
+      // main backend's fail-closed funnel (see header note).
       try {
         const { isProtectedPath } = require('./selfOptimizer');
         if (isProtectedPath(params.path)) {
@@ -231,7 +322,20 @@ const BUILTIN_TOOLS = [
         }
       } catch {}
       const content = fs.readFileSync(params.path, 'utf-8');
-      return { success: true, content: content.slice(0, 10000) };
+      const totalLength = content.length;
+      const offset = Math.max(0, Math.min(Math.floor(Number(params.offset) || 0), totalLength));
+      const page = content.slice(offset, offset + _READ_MAX_CHARS);
+      if (offset + page.length < totalLength) {
+        return {
+          success: true,
+          content: page,
+          truncated: true,
+          totalLength,
+          returnedLength: page.length,
+          note: '内容已截断至 10000 字符，可用 offset 参数分段读取',
+        };
+      }
+      return { success: true, content: page };
     },
   },
   {
@@ -244,7 +348,10 @@ const BUILTIN_TOOLS = [
       content: { type: 'string', required: true },
     },
     handler: async (params) => {
-      // Block writes to KHY-Quant protected source files
+      // Best-effort, not a security boundary: pattern-based pre-check, fails open
+      // when selfOptimizer is unavailable. ai-backend has no PreToolUse hard
+      // bottom of its own — authoritative interception semantics live in the
+      // main backend's fail-closed funnel (see shell_command / header notes).
       let protectedGuardActive = false;
       try {
         const { isProtectedPath } = require('./selfOptimizer');
@@ -316,9 +423,12 @@ const BUILTIN_TOOLS = [
     risk: 'safe',
     parameters: {},
     handler: async () => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
-      const output = execSync('git status', { cwd, timeout: 5000, encoding: 'utf-8' });
+      const output = await _execCompat.execCompat('git status', {
+        cwd,
+        timeout: 5000,
+        encoding: 'utf-8',
+      });
       return { success: true, output };
     },
   },
@@ -331,11 +441,22 @@ const BUILTIN_TOOLS = [
       staged: { type: 'boolean', required: false, description: 'Show only staged changes' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
       const cmd = params.staged ? 'git diff --cached' : 'git diff';
-      const output = execSync(cmd, { cwd, timeout: 10000, encoding: 'utf-8' });
-      return { success: true, output: output.slice(0, 10000) };
+      const output = await _execCompat.execCompat(cmd, { cwd, timeout: 10000, encoding: 'utf-8' });
+      // T-009:与 read_file 同规 —— 截断显式告知模型,不让它拿残本当全量 diff。
+      const totalLength = output.length;
+      if (totalLength > _READ_MAX_CHARS) {
+        return {
+          success: true,
+          output: output.slice(0, _READ_MAX_CHARS),
+          truncated: true,
+          totalLength,
+          returnedLength: _READ_MAX_CHARS,
+          note: '内容已截断至 10000 字符，可用 git_diff 对具体文件缩小范围（如 `git diff -- <path>`）后重读',
+        };
+      }
+      return { success: true, output };
     },
   },
   {
@@ -347,10 +468,13 @@ const BUILTIN_TOOLS = [
       count: { type: 'number', required: false, description: 'Number of commits (default 10)' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
       const n = Math.min(params.count || 10, 50);
-      const output = execSync(`git log --oneline -${n}`, { cwd, timeout: 5000, encoding: 'utf-8' });
+      const output = await _execCompat.execCompat(`git log --oneline -${n}`, {
+        cwd,
+        timeout: 5000,
+        encoding: 'utf-8',
+      });
       return { success: true, output };
     },
   },
@@ -367,9 +491,8 @@ const BUILTIN_TOOLS = [
       },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
-      execSync(`git add ${params.files}`, { cwd, timeout: 5000, encoding: 'utf-8' });
+      await _execCompat.execCompat(`git add ${params.files}`, { cwd, timeout: 5000, encoding: 'utf-8' });
       return { success: true, output: `Staged: ${params.files}` };
     },
   },
@@ -382,11 +505,13 @@ const BUILTIN_TOOLS = [
       message: { type: 'string', required: true, description: 'Commit message' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
-      const cwd = process.env.KHYQUANT_CWD || process.cwd();
       // Escape double quotes in message
       const msg = params.message.replace(/"/g, '\\"');
-      const output = execSync(`git commit -m "${msg}"`, { cwd, timeout: 10000, encoding: 'utf-8' });
+      const output = await _execCompat.execCompat(`git commit -m "${msg}"`, {
+        cwd,
+        timeout: 10000,
+        encoding: 'utf-8',
+      });
       return { success: true, output };
     },
   },
@@ -400,11 +525,9 @@ const BUILTIN_TOOLS = [
       branch: { type: 'string', required: false, description: 'Branch name' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
-      const cwd = process.env.KHYQUANT_CWD || process.cwd();
       const remote = params.remote || 'origin';
       const branch = params.branch || '';
-      const output = execSync(`git push ${remote} ${branch}`.trim(), {
+      const output = await _execCompat.execCompat(`git push ${remote} ${branch}`.trim(), {
         cwd,
         timeout: 30000,
         encoding: 'utf-8',
@@ -421,10 +544,9 @@ const BUILTIN_TOOLS = [
       name: { type: 'string', required: false, description: 'New branch name (omit to list)' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
       const cmd = params.name ? `git branch ${params.name}` : 'git branch -a';
-      const output = execSync(cmd, { cwd, timeout: 5000, encoding: 'utf-8' });
+      const output = await _execCompat.execCompat(cmd, { cwd, timeout: 5000, encoding: 'utf-8' });
       return { success: true, output };
     },
   },
@@ -437,9 +559,8 @@ const BUILTIN_TOOLS = [
       target: { type: 'string', required: true, description: 'Branch name or file path' },
     },
     handler: async (params) => {
-      const { execSync } = require('child_process');
       const cwd = process.env.KHYQUANT_CWD || process.cwd();
-      const output = execSync(`git checkout ${params.target}`, {
+      const output = await _execCompat.execCompat(`git checkout ${params.target}`, {
         cwd,
         timeout: 5000,
         encoding: 'utf-8',
@@ -495,6 +616,22 @@ let _dangerousMode = false;
 let _permissions = null;
 let _mcpServers = [];
 let _allTools = [...BUILTIN_TOOLS];
+// T-011:最近一次 requestPermission 的拒绝是否来自非交互降级(executeTool 据此把
+// 「用户拒绝」与「无人在场的自动拒绝」在结果里区分开)。
+let _lastDenyNonInteractive = false;
+
+// 交互确认超时:等人的 I/O,不是任务循环(RUNTIME-003 例外精神)。超时只 close
+// readline 并按 deny 收尾,绝不杀进程。
+const _PERMISSION_PROMPT_TIMEOUT_MS = 60000;
+
+// 非交互探测:stdin 无 TTY(服务态/管道)或 KHY_HEADLESS=true 时,readline 的
+// question 回调可能永不触发,Promise 挂死 —— 此时绝不进 readline。
+function _isInteractiveStdin() {
+  if (process.stdin.isTTY !== true) return false;
+  return !['1', 'true', 'yes', 'on'].includes(
+    String(process.env.KHY_HEADLESS || '').trim().toLowerCase()
+  );
+}
 
 /**
  * Load saved tool permissions.
@@ -527,12 +664,16 @@ function savePermissions() {
 
 /**
  * Enable dangerous mode (skip all confirmations).
- * Returns false if user hasn't acknowledged the warning yet.
+ * Check-then-set: returns false and leaves _dangerousMode untouched when the
+ * warning hasn't been acknowledged yet — callers must branch on the return value.
  */
 function enableDangerousMode() {
   const perms = loadPermissions();
+  if (perms.dangerousAcknowledged !== true) {
+    return false;
+  }
   _dangerousMode = true;
-  return perms.dangerousAcknowledged === true;
+  return true;
 }
 
 /**
@@ -616,6 +757,7 @@ function formatToolCall(toolName, params) {
  *   Esc to cancel · Tab to amend
  */
 async function requestPermission(toolName, params) {
+  _lastDenyNonInteractive = false;
   // Auto-approve safe tools
   const tool = _allTools.find((t) => t.name === toolName);
   if (tool && tool.risk === 'safe') return 'allow';
@@ -625,6 +767,20 @@ async function requestPermission(toolName, params) {
 
   // Previously approved (persisted or session)
   if (isApproved(toolName)) return 'allow';
+
+  // 非交互降级(T-011):走到这里说明是非 safe 且未预批准的工具。stdin 无 TTY 或
+  // KHY_HEADLESS=true 时绝不进 readline(服务态无人在场,question 回调可能永不
+  // 触发,Promise 挂死整个确认链)—— 按风险策略机器裁决:deny 并注明原因。
+  if (!_isInteractiveStdin()) {
+    _lastDenyNonInteractive = true;
+    try {
+      process.stderr.write(
+        `[toolCalling] requestPermission: 非交互环境(stdin 无 TTY 或 KHY_HEADLESS=true)，` +
+          `工具 ${toolName}(risk=${getToolRisk(toolName).label})已自动拒绝(non-interactive auto-denied)\n`
+      );
+    } catch (_) {}
+    return 'deny';
+  }
 
   // Ask user with detailed display
   console.log('');
@@ -650,7 +806,12 @@ async function requestPermission(toolName, params) {
   console.log('');
   console.log(chalk.dim('  Esc to cancel · Tab to amend'));
 
-  const answer = await askUser(chalk.dim('  > '));
+  const answer = await askUser(chalk.dim('  > '), { timeoutMs: _PERMISSION_PROMPT_TIMEOUT_MS });
+  if (answer === null) {
+    // 60s 无输入:视为拒绝并如实告知(动作+目标+结果),不假装成功、不挂死等待。
+    console.log(chalk.red(`  ✗ 确认超时(${_PERMISSION_PROMPT_TIMEOUT_MS / 1000}s 无输入)，已按拒绝处理`));
+    return 'deny';
+  }
   const normalized = answer.trim().toLowerCase();
 
   switch (normalized) {
@@ -700,7 +861,15 @@ async function executeTool(toolName, params = {}) {
   // Check permission
   const permission = await requestPermission(toolName, params);
   if (permission === 'deny') {
-    return { success: false, error: 'User denied tool execution', denied: true };
+    // T-011:「用户亲手拒绝」与「非交互自动拒绝」在结果里必须可区分 —— 模型据此
+    // 决定改走无需确认的路径还是放弃。
+    return {
+      success: false,
+      denied: true,
+      error: _lastDenyNonInteractive
+        ? '工具执行被自动拒绝：当前为非交互环境（stdin 无 TTY 或 KHY_HEADLESS=true），非 safe 工具默认不执行；如需放行请先在交互终端批准该工具或配置持久批准'
+        : 'User denied tool execution',
+    };
   }
 
   // Execute
@@ -788,16 +957,28 @@ function getMCPServers() {
 
 // ── Helper ──
 
-function askUser(prompt) {
+// timeoutMs > 0 时超时 resolve null(调用方按 deny 收尾);0/负数 = 不设超时(旧行为)。
+function askUser(prompt, { timeoutMs = 0 } = {}) {
   return new Promise((resolve) => {
+    let settled = false;
+    let timeoutTimer = null;
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout,
     });
-    rl.question(prompt, (answer) => {
-      rl.close();
-      resolve(answer);
-    });
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      try {
+        rl.close();
+      } catch (_) {}
+      resolve(value);
+    };
+    if (timeoutMs > 0) {
+      timeoutTimer = setTimeout(() => finish(null), timeoutMs);
+    }
+    rl.question(prompt, (answer) => finish(answer));
   });
 }
 
