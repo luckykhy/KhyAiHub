@@ -7,6 +7,12 @@
  * - Command whitelist/blacklist for shell execution
  * - Memory measurement
  *
+ * UNTRUSTED code (model-generated) must go through sandboxedJsIsolated() —
+ * never through vm.runInContext in-process (vm is not a security mechanism;
+ * see the tier table there). sandboxedExec stays as the KHY_VM_FALLBACK tier
+ * only; vm usage in this repo is confined to this file plus the sanctioned
+ * child runners (tools/executeCode.js), enforced by tests/guard-vm-untrusted.
+ *
  * Extends (does not replace) resourceGuard.js's safeExec.
  */
 const { execSync } = require('child_process');
@@ -231,7 +237,7 @@ function _ensureWindowsJobScript(opts = {}) {
     '$c = $env:KHY_SANDBOX_CMD',
     '$psi = New-Object System.Diagnostics.ProcessStartInfo',
     "$psi.FileName = 'cmd.exe'",
-    '$psi.Arguments = \'/d /s /c "\' + $c + \'"\'',
+    "$psi.Arguments = '/d /s /c \"' + $c + '\"'",
     '$psi.UseShellExecute = $false',
     '$p = [System.Diagnostics.Process]::Start($psi)',
     `try { $p.MaxWorkingSet = [IntPtr]::new(${memoryLimit}) } catch { }`,
@@ -578,6 +584,333 @@ function sandboxedExec(code, limits = {}) {
       elapsed: Date.now() - start,
     };
   }
+}
+
+// ── Unified Isolated JS Execution (untrusted model-generated code) ──
+//
+// sandboxedExec above is a vm wrapper — and vm is NOT a security mechanism
+// (Node docs): the contextified global's prototype chain bridges to the HOST
+// realm, so `this.constructor.constructor('return process')()` reaches host
+// process even with require/process "blocked" (measured: feedback
+// vm-escape-sandbox-20261122 — all three in-repo vm shapes escaped). Real
+// isolation moves the execution OUT of this process's V8 realm, following the
+// in-repo precedent tools/executeCode.js: a fresh `node --permission` child
+// with NO --allow-* grants (Node Permission Model — fs/child_process/worker/
+// addons denied at the syscall boundary, works on every platform incl.
+// Windows), minimal secret-free env, hardened strict-mode vm INSIDE the child
+// as a second layer, and a JSON verdict recovered via stdout sentinel. Where an
+// OS-level sandbox backend exists (bwrap / Seatbelt) the same child is
+// additionally wrapped, closing the Permission Model's documented residual
+// gap (outbound network).
+//
+// Tier table (the `sandbox` field of the result — callers must render it):
+//   'os-sandbox'        bwrap/Seatbelt + permission child
+//   'permission-child'  bare permission child (e.g. Windows): process boundary
+//                       only; outbound network NOT confined (documented
+//                       residual, same as executeCode.js)
+//   'vm-fallback'       in-process vm via sandboxedExec — NOT a security
+//                       boundary; reachable ONLY via KHY_VM_FALLBACK=true, an
+//                       operator's explicit and informed degradation
+//   'refused'           fail-closed: child could not run; we NEVER fall back
+//                       to in-process execution on our own
+
+const JS_RESULT_SENTINEL = '<<<KHY_JSBOX_RESULT>>>';
+const JSBOX_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+
+// Code executed INSIDE the sandboxed child. Reads the untrusted source from the
+// env (a string primitive carries no realm; env size caps snippets at ~32KB, an
+// accepted bound shared with tools/executeCode.js), runs it in a hardened
+// strict-mode vm wrapper, captures console output, and emits a single
+// sentinel-prefixed JSON verdict on stdout. The capture closures handed in as
+// sandbox properties are host-realm functions OF THE CHILD — bridging to them
+// reaches only the child's own powerless process (Node Permission Model), the
+// same documented residual as tools/executeCode.js. Note: Node injects a
+// per-context console into fresh vm contexts, which is why capture must be
+// supplied as sandbox globals rather than by overriding the child's console.
+function _buildJsChildRunner(timeoutMs) {
+  return [
+    'const vm = require("vm");',
+    'const __out = []; const __err = [];',
+    'const __fmt = (a) => a.map((v) => (v && typeof v === "object" ? JSON.stringify(v) : String(v))).join(" ");',
+    'const __sandbox = {',
+    '  console: {',
+    '    log: (...a) => { __out.push(__fmt(a)); },',
+    '    info: (...a) => { __out.push(__fmt(a)); },',
+    '    warn: (...a) => { __err.push(__fmt(a)); },',
+    '    error: (...a) => { __err.push(__fmt(a)); },',
+    '  },',
+    '};',
+    'let __verdict;',
+    'try {',
+    '  const src = process.env.__KHY_SRC__ || "";',
+    '  const r = vm.runInNewContext(\'"use strict";\\n\' + src, __sandbox, { timeout: ' +
+      Number(timeoutMs) +
+      ', contextName: "khy-jsbox" });',
+    '  let s;',
+    '  try { s = r === undefined ? undefined : JSON.parse(JSON.stringify(r)); } catch { s = String(r); }',
+    '  __verdict = { ok: true, result: s, out: __out, err: __err };',
+    '} catch (e) {',
+    '  __verdict = { ok: false, error: (e && e.message) || String(e), out: __out, err: __err };',
+    '}',
+    'process.stdout.write(' + JSON.stringify(JS_RESULT_SENTINEL) + ' + JSON.stringify(__verdict));',
+  ].join('\n');
+}
+
+// Args-based bwrap wrapper for the JS child (execFile — no shell, no quoting).
+// Unlike buildBwrapCommand (shell-string based, used by sandboxedShell), this
+// binds NOTHING read-write: untrusted code must not see the workspace, home or
+// network. /tmp is a fresh tmpfs; the child's own fs accesses are anyway denied
+// by the inner Permission Model — the read-only binds exist only so the node
+// binary and its loader can start at all. opts.bwrapPath is a test seam.
+function _buildJsBwrapArgs(childArgv, opts = {}) {
+  const bwrap = opts.bwrapPath || _detectBwrap();
+  if (!bwrap) {
+    return null;
+  }
+  const args = [bwrap, '--unshare-pid'];
+  if (opts.network !== true) {
+    args.push('--unshare-net');
+  }
+  args.push('--die-with-parent', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp');
+
+  const fs = require('fs');
+  const boundRoots = [];
+  for (const p of ['/usr', '/bin', '/lib', '/lib64', '/sbin', '/etc', '/opt', '/var/lib']) {
+    try {
+      if (fs.existsSync(p)) {
+        args.push('--ro-bind', p, p);
+        boundRoots.push(p);
+      }
+    } catch {
+      /* skip non-existent */
+    }
+  }
+
+  const execPath = childArgv[0];
+  const underAny = (p, roots) => roots.some((r) => p === r || p.startsWith(r + path.sep));
+  if (!underAny(execPath, boundRoots)) {
+    // nvm-style runtimes live under $HOME; portable ones under their own dir.
+    // Read-only on purpose — untrusted code must not write either.
+    const home = os.homedir();
+    const root = execPath.startsWith(home + path.sep) ? home : path.dirname(execPath);
+    try {
+      if (root && fs.existsSync(root)) {
+        args.push('--ro-bind', root, root);
+      }
+    } catch {
+      /* skip */
+    }
+  }
+  args.push('--', ...childArgv);
+  return { bin: bwrap, args, cwd: '/tmp' };
+}
+
+// Seatbelt launch for the JS child. The SBPL policy reuses _buildSeatbeltPolicy
+// with network denied (no (allow network*) line under deny-default ⇒ outbound
+// blocked); the policy file lives in an ephemeral dir the caller disposes after
+// the child exits.
+function _buildJsSeatbeltLaunch(childArgv, opts = {}) {
+  if (process.platform !== 'darwin' || !_detectSeatbelt()) {
+    return null;
+  }
+  const ephemeral = require('../../utils/ephemeralTmp').createEphemeralDir({
+    prefix: 'jsbox-sbpl',
+  });
+  const policyFile = path.join(ephemeral.path, 'policy.sb');
+  require('fs').writeFileSync(
+    policyFile,
+    _buildSeatbeltPolicy({ cwd: os.tmpdir(), network: opts.network === true })
+  );
+  return {
+    bin: 'sandbox-exec',
+    args: ['-f', policyFile, ...childArgv],
+    cwd: os.tmpdir(),
+    ephemeral,
+  };
+}
+
+/**
+ * Execute UNTRUSTED JavaScript (model-generated) under real isolation.
+ * Single entry point for every agent code-execution surface — REPLTool,
+ * ai-backend execute_code, and any future caller. Never run such code through
+ * vm.runInContext in-process again; the guard test (tests/guard-vm-untrusted)
+ * fails the suite if a new path appears.
+ *
+ * @param {string} code - Untrusted JavaScript source
+ * @param {object} [opts]
+ * @param {number} [opts.timeoutMs=10000] - Inner vm timeout; child hard backstop is +2000ms
+ * @param {boolean} [opts.network=false] - Allow outbound network (OS-sandbox tier only)
+ * @returns {Promise<{ success: boolean, result?: any, output?: string, stderr?: string,
+ *   error?: string, elapsed: number, sandbox: string, osSandbox?: string|null, confinement: string }>}
+ */
+async function sandboxedJsIsolated(code, opts = {}) {
+  const timeoutMs = Math.min(
+    Math.max(Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 10000),
+    120000
+  );
+
+  // Tier 0 — the only door to in-process vm. Setting KHY_VM_FALLBACK is an
+  // operator's explicit acceptance that this tier is NOT isolation (Node docs:
+  // vm is not a security mechanism); the marker exists so the result can be
+  // labeled honestly downstream.
+  const fallback = String(process.env.KHY_VM_FALLBACK || '')
+    .trim()
+    .toLowerCase();
+  if (fallback === 'true' || fallback === '1') {
+    const r = sandboxedExec(code, { timeoutMs, maxOutputBytes: opts.maxOutputBytes });
+    return {
+      ...r,
+      sandbox: 'vm-fallback',
+      confinement: 'vm-in-process (NOT a security boundary; enabled by KHY_VM_FALLBACK)',
+    };
+  }
+
+  return _execJsInChildProcess(code, { ...opts, timeoutMs });
+}
+
+async function _execJsInChildProcess(code, opts = {}) {
+  const timeoutMs = opts.timeoutMs || 10000;
+  // Child hard backstop (SIGKILL) for async loops the inner vm timeout cannot
+  // interrupt — same two-tier timeout shape as tools/executeCode.js.
+  const procTimeoutMs = timeoutMs + 2000;
+  const childArgv = [process.execPath, '--permission', '-e', _buildJsChildRunner(timeoutMs)];
+
+  let bin = childArgv[0];
+  let args = childArgv.slice(1);
+  let spawnCwd;
+  let sandboxTier = 'permission-child';
+  let osBackend = null;
+  let ephemeral = null;
+
+  if (process.platform === 'linux') {
+    const w = _buildJsBwrapArgs(childArgv, { network: opts.network === true });
+    if (w) {
+      bin = w.bin;
+      args = w.args;
+      spawnCwd = w.cwd;
+      sandboxTier = 'os-sandbox';
+      osBackend = 'bwrap';
+    }
+  } else if (process.platform === 'darwin') {
+    const w = _buildJsSeatbeltLaunch(childArgv, { network: opts.network === true });
+    if (w) {
+      bin = w.bin;
+      args = w.args;
+      spawnCwd = w.cwd;
+      sandboxTier = 'os-sandbox';
+      osBackend = 'seatbelt';
+      ephemeral = w.ephemeral;
+    }
+  }
+
+  const start = Date.now();
+  return await new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => {
+      if (!settled) {
+        settled = true;
+        resolve(v);
+      }
+    };
+    const finish = () => {
+      if (ephemeral) {
+        try {
+          ephemeral.dispose();
+        } catch {
+          /* best-effort */
+        }
+      }
+    };
+
+    let child;
+    try {
+      child = require('child_process').execFile(
+        bin,
+        args,
+        {
+          env: { __KHY_SRC__: String(code == null ? '' : code) },
+          timeout: procTimeoutMs,
+          killSignal: 'SIGKILL',
+          maxBuffer: JSBOX_MAX_OUTPUT_BYTES,
+          windowsHide: true,
+          ...(spawnCwd ? { cwd: spawnCwd } : {}),
+        },
+        (err, stdout, stderr) => {
+          const elapsed = Date.now() - start;
+          const base = {
+            elapsed,
+            sandbox: sandboxTier,
+            osSandbox: osBackend,
+            confinement: osBackend ? 'os-sandbox+node-permission-model' : 'node-permission-model',
+          };
+          const out = String(stdout || '');
+          const idx = out.indexOf(JS_RESULT_SENTINEL);
+          if (idx >= 0) {
+            let verdict = null;
+            try {
+              verdict = JSON.parse(out.slice(idx + JS_RESULT_SENTINEL.length));
+            } catch {
+              verdict = null;
+            }
+            if (verdict) {
+              finish();
+              return done({
+                ...base,
+                success: verdict.ok === true,
+                result: verdict.result,
+                output: Array.isArray(verdict.out) ? verdict.out.join('\n') : '',
+                stderr:
+                  Array.isArray(verdict.err) && verdict.err.length
+                    ? verdict.err.join('\n')
+                    : undefined,
+                ...(verdict.ok === true ? {} : { error: verdict.error || '沙箱内执行失败' }),
+              });
+            }
+          }
+          finish();
+          // No verdict: the child was hard-killed (timeout) or never started.
+          // Fail closed — never fall back to in-process execution.
+          if (err && err.killed) {
+            return done({
+              ...base,
+              success: false,
+              error: `执行超时 (${procTimeoutMs}ms)：代码未在时限内产出判决，子进程已被强制终止`,
+            });
+          }
+          const detail = (String(stderr || '').trim() || (err && err.message) || 'no output').slice(
+            0,
+            500
+          );
+          return done({
+            ...base,
+            success: false,
+            sandbox: 'refused',
+            error: `沙箱子进程未产出判决 (${detail})：已拒绝回退到进程内执行。若明确接受无隔离 vm 降级，可设 KHY_VM_FALLBACK=true`,
+          });
+        }
+      );
+    } catch (spawnErr) {
+      finish();
+      return done({
+        elapsed: Date.now() - start,
+        sandbox: 'refused',
+        success: false,
+        error: `沙箱子进程启动失败 (${spawnErr.message})：已拒绝执行。若明确接受无隔离 vm 降级，可设 KHY_VM_FALLBACK=true`,
+      });
+    }
+
+    if (child) {
+      child.on('error', (e) => {
+        finish();
+        done({
+          elapsed: Date.now() - start,
+          sandbox: 'refused',
+          success: false,
+          error: `沙箱子进程错误 (${e.message})：已拒绝回退到进程内执行`,
+        });
+      });
+    }
+  });
 }
 
 // ── Sandboxed Shell Execution ───────────────────────────────────────
@@ -1295,6 +1628,7 @@ async function evaluateSandboxEscape(call = {}, io = {}) {
 
 module.exports = {
   sandboxedExec,
+  sandboxedJsIsolated,
   sandboxedShell,
   getToolLimits,
   DEFAULT_LIMITS,
@@ -1314,6 +1648,9 @@ module.exports = {
   // Sandbox-escape gating (safe-by-construction; gateway is the sole escape authority)
   evaluateSandboxEscape,
   _shouldSkipOsSandbox,
+  // Unified isolated JS execution (untrusted code; test seams underscore-prefixed)
+  _buildJsBwrapArgs,
+  _buildJsChildRunner,
   // OS-level sandbox (cross-platform)
   isOsSandboxEnabled,
   buildBwrapCommand,
