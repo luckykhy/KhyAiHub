@@ -11,6 +11,7 @@ recursive-include docs *
 recursive-include delivery/extension *
 recursive-include delivery/channel/web/ai-frontend *
 recursive-include delivery/channel/khyquant *
+recursive-include works/brand *
 recursive-include runtime/boot/kernel/src *
 recursive-include runtime/boot/kernel/boot *
 recursive-include runtime/boot/kernel/moonbit *
@@ -28,7 +29,6 @@ include runtime/substrate/platform/khy_platform/_resources/__init__.py
 include runtime/substrate/platform/khy_platform/_resources/tray-icon.png
 include runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs
 include package-lock.json
-include delivery/channel/web/ai-frontend/package-lock.json
 include delivery/channel/khyquant/frontend/package-lock.json
 include README.md
 include AGENTS.md
@@ -99,13 +99,17 @@ prune runtime/node/backend/bin/llama-cpp
 prune runtime/node/backend/bin/ollama-runner
 prune runtime/node/backend/.khy
 prune runtime/node/backend/src/.khy
+prune runtime/node/backend/Microsoft
+prune runtime/node/backend/works
+prune works/brand/khyos-desktop/node_modules
+prune works/brand/khyos-desktop/out
 prune runtime/node/backend/test-data-criterion-1
 prune runtime/node/backend/test-data-criterion-2
 prune delivery/channel/web/ai-frontend/.vscode
 prune runtime/node/backend/.cursor
 
 # Extension-specific recursive excludes.
-recursive-exclude runtime/node/backend *.db *.db-shm *.db-wal *.sqlite *.sqlite-shm *.sqlite-wal *.sqlite3 *.joblib *.log *.pyc *.ast *.typedtree
+recursive-exclude runtime/node/backend *.db *.db-shm *.db-wal *.sqlite *.sqlite-shm *.sqlite-wal *.sqlite3 *.joblib *.log *.pyc *.ast *.typedtree *.jsonl
 recursive-exclude docs/07_OPS_运维 *进化提示词手册*
 recursive-exclude runtime/boot/kernel *.o *.bin *.elf *.efi *.iso *.img
 recursive-exclude runtime/substrate/platform/packages/moonbit-plugin-sdk *.wasm
@@ -126,6 +130,8 @@ global-exclude *.pth
 global-exclude *.h5
 global-exclude *.pkl
 global-exclude *.pyc
+global-exclude *.cpuprofile
+global-exclude *.bak-*
 global-exclude *.test.js
 global-exclude *.test.cjs
 global-exclude *.test.mjs
