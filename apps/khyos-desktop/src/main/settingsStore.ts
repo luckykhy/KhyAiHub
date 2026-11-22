@@ -56,6 +56,13 @@ const DEFAULTS: Record<string, unknown> = {
   enhancedFindGrep: false,
   terminalShell: 'auto',
   terminalFont: '',
+  // 内置终端的启动目录（设置 → 终端 → 终端工作目录）。「终端开在哪」的真源在
+  // 这里，不在渲染层：新建 PTY 时由 main 侧读它（ptyHost.ts 的 resolveCwd），
+  // 渲染层不再传工作区路径 —— 否则同一个问题会有两个答案，改一处另一处不认。
+  // 默认留空 = 回落到主进程 process.cwd()（应用从哪启动就从哪开）——不把
+  // 任何一台机器的目录树写进源码（RUNTIME-001），要固定开局目录用户在设置里填。
+  // 只影响**新**终端会话：已开的 shell 改不了自己的 cwd，不会热切换。
+  terminalCwd: '',
   inheritTerminalProfile: true,
   optInExperience: false,
   // Appearance: message body font size consumed via --khy-message-font-size

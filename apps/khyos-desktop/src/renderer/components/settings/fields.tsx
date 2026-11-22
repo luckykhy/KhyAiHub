@@ -243,12 +243,16 @@ export function SaveField({ label, description, value, placeholder, onChange }: 
 }
 
 // ── 路径 + 选择文件夹 + 保存 ──
-export function PathField({ label, description, value, placeholder, onChange }: {
+// 保存动作可注入：缺省走数据路径迁移（settings:setDataPath：复制数据 + 写指针），
+// 那是「数据存储路径」专属的重逻辑。普通设置键（例如终端工作目录）要复用同一套
+// 「输入框 + 选择文件夹 + 保存」UI 时传 onSave，避免误触发数据迁移。
+export function PathField({ label, description, value, placeholder, onChange, onSave }: {
   label: string
   description: string
   value: string
   placeholder: string
   onChange: (v: string) => void
+  onSave?: (v: string) => void | Promise<void>
 }) {
   const [localValue, setLocalValue] = useState(value)
   const [dirty, setDirty] = useState(false)
@@ -272,6 +276,19 @@ export function PathField({ label, description, value, placeholder, onChange }: 
   }, [value])
 
   const handleSave = () => {
+    // 注入的保存动作：普通设置键（settings:set）。失败时保持 dirty，
+    // 「保存」按钮留着可以重点，不假装存成功了。
+    if (onSave) {
+      void (async () => {
+        try {
+          await onSave(localValue)
+          setDirty(false)
+        } catch {
+          setDirty(true)
+        }
+      })()
+      return
+    }
     // Data-path changes go through the migration IPC (copy data + write
     // pointer), not the plain settings:set — see main settings:setDataPath.
     const api = (window as unknown as {

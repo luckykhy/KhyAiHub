@@ -1,6 +1,8 @@
 // khy-canary: Khy-20261102-271-CQN8DEJD
 import type { IPty } from '@lydell/node-pty'
 import type { WebContents } from 'electron'
+import { statSync } from 'node:fs'
+import { getSettingsStore } from './settingsStore'
 
 // ptyHost — 桌面端真终端的 PTY 管理器（[DESIGN-ARCH-176] A3，方案 A + 解法②）。
 //
@@ -36,6 +38,31 @@ async function loadPty(): Promise<typeof import('@lydell/node-pty')> {
   return ptyMod
 }
 
+function isDirectory(p: string): boolean {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+// 终端启动目录：显式 opts.cwd（主进程内部调用可指定，IPC 暂不传）>
+// settings.terminalCwd（设置 → 终端 → 终端工作目录，默认留空）>
+// process.cwd()（应用从哪启动就从哪开）。
+// 配置值先验「真的存在且是目录」：盘符没了、目录被删/被移走时静默回落到
+// process.cwd()，不让 spawn 抛错把终端打成一片白（fail-soft，与 shell 选择同策）。
+async function resolveCwd(requested?: string): Promise<string> {
+  if (typeof requested === 'string' && requested.trim()) return requested
+  try {
+    const settings = await getSettingsStore()
+    const configured = typeof settings.terminalCwd === 'string' ? settings.terminalCwd.trim() : ''
+    if (configured && isDirectory(configured)) return configured
+  } catch {
+    /* settings 读不到：走兜底，终端照样能开 */
+  }
+  return process.cwd()
+}
+
 export interface PtyCreateResult {
   ok: boolean
   id?: string
@@ -60,7 +87,7 @@ export async function ptyCreate(
   const file = process.env.KHY_DESKTOP_SHELL || process.env.ComSpec || 'cmd.exe'
   const cols = Math.max(2, Math.floor(opts?.cols ?? 80))
   const rows = Math.max(2, Math.floor(opts?.rows ?? 24))
-  const cwd = opts?.cwd || process.cwd()
+  const cwd = await resolveCwd(opts?.cwd)
   try {
     const pty = mod.spawn(file, [], {
       name: 'xterm-256color',

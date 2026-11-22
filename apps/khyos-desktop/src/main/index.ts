@@ -4,6 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { execFile, fork } from 'child_process'
 import { openKeyManagerWindow } from './keyManagerWindow'
 import { openModelsWindow } from './modelsWindow'
@@ -82,6 +83,23 @@ const resolveKhyOsRoot = (): string =>
 // 允许从桌面端用 http 打开的主机名（只放回环）。URL#hostname 对 IPv6 带方括号。
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 
+// 外链白名单：https 一律放行；http 只放回环（网页版默认同源后端地址就是
+// http://127.0.0.1）。放开整个 http 等于给任意 http 页面一个从桌面端被打开的
+// 入口，仍然只放回环。app:openExternal 与各窗 setWindowOpenHandler 共用这一份，
+// 两类外开入口不许各写一套口径；file:/javascript:/vbscript: 等其余协议不在此列，
+// 走到窗口 open-handler 时一律就地拒绝。
+const isAllowedExternalUrl = (raw: string): boolean => {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    return false
+  }
+  if (parsed.protocol === 'https:') return true
+  if (parsed.protocol === 'http:') return LOOPBACK_HOSTNAMES.has(parsed.hostname)
+  return false
+}
+
 // ── GPU / WebGL ────────────────────────────────────────────────────────────
 //
 // 桌宠的 3D 形态（真 3D Q 版模型、立绘浮雕、写实真人模型）需要 **WebGL 上下文**。
@@ -123,6 +141,20 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) {
   app.quit()
 }
+
+// ── webview guest 边界 ──────────────────────────────────────────────────────
+// BrowserPane / KhyosBackground 的 <webview> guest 调 window.open / 点
+// target=_blank 时，主进程默认会真的长出一个新 BrowserWindow——guest 内容
+// 从此有一条无边界开窗通道。这里在 web-contents-created 一次性封死：guest
+// 一律 deny 开新窗。guest 自身的导航不加 will-navigate 边界：BrowserPane 的
+// 功能就是加载任意站点（src/renderer/components/browser/BrowserPane.tsx），
+// 越界拦截等于砍掉浏览器面板；guest 无 preload、无 nodeIntegration，
+// 不继承宿主 webPreferences。
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() === 'webview') {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  }
+})
 
 // Phase 0a + 0b + 0c: 最小主进程 + IPC handler + host 进程
 // KeyManager (DESIGN-ARCH-091 P1): standalone key/endpoint manager window
@@ -941,7 +973,40 @@ async function createWindow() {
   // port falls back to a variable (zero-hardcoding exemption class)
   const devPort = process.env.VITE_DEV_PORT || '5173'
   const devServerUrl = process.env.VITE_DEV_SERVER_URL || `http://localhost:${devPort}/`
-  if (process.env.VITE_DEV_SERVER_URL || process.env.NODE_ENV === 'development') {
+  // ── 导航边界（绑定先于 loadURL/loadFile，首个文档加载即受约束）──
+  // will-navigate 只放行应用自身页面：dev 是 vite server 的 origin，打包态是
+  // file:// 产物页（比 pathname，hash/query 不参与）。渲染层路由全走 hash——
+  // 同文档导航不触发本事件——正常使用零拦截，跨源文档导航一律拦下。
+  // window.open / target=_blank 默认拒绝开新窗：http/https 过外链白名单后转
+  // 系统浏览器，file:/javascript:/vbscript: 等其余协议一律就地拒绝。
+  const parseUrl = (raw: string): URL | null => {
+    try {
+      return new URL(raw)
+    } catch {
+      return null
+    }
+  }
+  const useDev = Boolean(process.env.VITE_DEV_SERVER_URL) || process.env.NODE_ENV === 'development'
+  // selfDocOrigin 为空（dev 模式但 devServerUrl 不可解析）时退回打包态判据，
+  // 宁可误拦也不放行未知 origin。
+  const selfDocOrigin = useDev ? parseUrl(devServerUrl)?.origin ?? '' : ''
+  const selfPagePathname = pathToFileURL(path.resolve(__dirname, '../renderer/index.html')).pathname
+  win.webContents.on('will-navigate', (e, url) => {
+    const target = parseUrl(url)
+    const isSelfPage =
+      target !== null &&
+      (selfDocOrigin !== ''
+        ? target.origin === selfDocOrigin
+        : target.protocol === 'file:' && target.pathname === selfPagePathname)
+    if (!isSelfPage) e.preventDefault()
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url)) {
+      shell.openExternal(url).catch(() => {})
+    }
+    return { action: 'deny' }
+  })
+  if (useDev) {
     win.loadURL(devServerUrl)
   } else {
     win.loadFile(path.join(__dirname, '../renderer/index.html'))
@@ -1978,19 +2043,7 @@ async function createWindow() {
   })
 
   // ── 窗口菜单动作（L 区对齐：自绘下拉，替代原生菜单栏）──
-  // https 一律放行；http 只放回环（网页版默认同源后端地址就是 http://127.0.0.1）。
-  // 放开整个 http 等于给任意 http 页面一个从桌面端被打开的入口，仍然只放回环。
-  const isAllowedExternalUrl = (raw: string): boolean => {
-    let parsed: URL
-    try {
-      parsed = new URL(raw)
-    } catch {
-      return false
-    }
-    if (parsed.protocol === 'https:') return true
-    if (parsed.protocol === 'http:') return LOOPBACK_HOSTNAMES.has(parsed.hostname)
-    return false
-  }
+  // 外链白名单见模块级 isAllowedExternalUrl（与窗口 open-handler 共用）。
   ipcMain.handle('app:openExternal', async (_e, url: string) => {
     if (typeof url !== 'string' || !isAllowedExternalUrl(url)) {
       return {

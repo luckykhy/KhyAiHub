@@ -287,6 +287,18 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
 
       {/* ── 终端 ── */}
       <SettingSection title="终端">
+        {/* 终端启动目录。真源是 settings.terminalCwd（main/settingsStore.ts），
+            新建 PTY 时由 ptyHost.ts 读它；这里只负责让人能改。此前渲染层把
+            工作区路径传给 pty:create，「终端开在哪」于是有两个答案，且没有
+            任何 UI 能改 —— 现在收敛到这一个字段。 */}
+        <PathField
+          label="终端工作目录"
+          description="新建内置终端时的启动目录，默认 D:\Portable。留空则用应用启动时的目录。只对新开的终端生效，已经开着的终端不会切换。"
+          value={(settings.terminalCwd as string) || ''}
+          placeholder="默认：D:\Portable"
+          onChange={(v) => onChange('terminalCwd', v)}
+          onSave={(v) => onChange('terminalCwd', v)}
+        />
         <ToggleField
           label="增强 Find 和 Grep"
           description="在新建会话或应用重启后恢复的会话中使用增强 Find 和 Grep。当前会话保持现有设置；Windows 的 Find 保持不变。"

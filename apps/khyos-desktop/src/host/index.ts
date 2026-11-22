@@ -165,6 +165,28 @@ async function bootCore(): Promise<void> {
   console.log('[host] core embedded 已就绪:', handle.coreId, 'epoch', handle.epoch, 'dataHome', dataHome)
 }
 
+// RUNTIME-002 规则 2.2：boot 失败不能把裸 MODULE_NOT_FOUND 存进 coreBootError ——
+// loadGateway() 会把它原样抛给每一次 AI 调用，用户看到的是一段 require stack 噪声，
+// 既不说问题也不给修法（loadDependencyStrict 同一先例）。这里在错误收集点归一化
+// （问题 + 识别码 + 修复建议），归一化后的错误经 coreBootError → loadGateway() →
+// ai.result(ok:false) 这条既有通道到达界面，boot 日志同源。
+function toCoreBootError(error: unknown): Error {
+  const raw = String((error as Error)?.message || error)
+  const missing =
+    (error as { code?: string })?.code === 'MODULE_NOT_FOUND' || raw.includes('Cannot find module')
+  const firstLine = raw.split('\n')[0]
+  if (missing && raw.includes('@khy/core')) {
+    return new Error(
+      `核心模块 @khy/core 未找到（${firstLine}）：apps/khyos-desktop 的 node_modules 缺少该链接（仓库改名或重装后丢失），` +
+        '在 apps/khyos-desktop 下重新执行 npm install 重建链接后重启应用',
+    )
+  }
+  if (missing) {
+    return new Error(`核心启动依赖未找到（${firstLine}）：请确认 KHY_OS_DIR 指向仓库根目录后重启应用`)
+  }
+  return new Error(`核心启动失败（${raw}）：请运行 khy doctor 查看核心状态`)
+}
+
 function loadGateway(): GatewayModule {
   if (gateway) return gateway
   if (coreBootError) throw coreBootError
@@ -2053,8 +2075,8 @@ function warmUpHostModules(): void {
       try {
         await bootCore()
       } catch (error) {
-        coreBootError = error as Error
-        console.log('[host] core 启动失败:', String((error as Error)?.message || error))
+        coreBootError = toCoreBootError(error)
+        console.log('[host] core 启动失败:', String(coreBootError.message))
       }
     })()
     try {

@@ -14,7 +14,11 @@
     "行号以 2026-11-19 工作树为准（slashCommandSources 的 449 → 559 是行号漂移，码没变）。",
     "electron.vite.config.ts 的 45 → 54 同理：outDir 迁 entries/ 又回退，文件头加了 9 行",
     "「out/ 为何必须在 app 目录内」的警告注释，把既有的 worker/RendererBuildOptions 那条",
-    "TS2769 挤了下去。错误本身没变，别顺手去修它。"
+    "TS2769 挤了下去。错误本身没变，别顺手去修它。",
+    "",
+    "2026-11-22：主进程导航边界修复（外链白名单 + webview guest 边界）在 index.ts 头部",
+    "插入 32 行，584→616 / 642→674 是同一条错误的行号漂移——tsc 实测错误总数 6 条不变。",
+    "错误本身没变，别顺手去修它。"
   ],
   "known": [
     {
@@ -25,13 +29,13 @@
     },
     {
       "file": "src/main/index.ts",
-      "line": 584,
+      "line": 616,
       "code": "TS2559",
       "message": "Type '{ [k: string]: unknown; type?: string | undefined; id?: string | undefined; }' has no properties in common with type '{ ok?: boolean | undefined; error?: string | undefined; text?: string | undefined; }'."
     },
     {
       "file": "src/main/index.ts",
-      "line": 642,
+      "line": 674,
       "code": "TS2345",
       "message": "Argument of type 'ChildProcess | null' is not assignable to parameter of type '{ stdout?: ReadableStream | undefined; stderr?: ReadableStream | undefined; }'."
     },

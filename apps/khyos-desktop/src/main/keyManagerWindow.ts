@@ -5,8 +5,13 @@
 // 1080×720 (min 880×560), frameless like the main window, same preload.
 // The renderer loads #/key-manager and renders the full-screen manager view.
 
-import { BrowserWindow, app } from 'electron'
+import { BrowserWindow, app, shell } from 'electron'
 import path from 'path'
+import { pathToFileURL } from 'url'
+
+// Loopback-only http hosts for the external-link whitelist — same policy as
+// main/index.ts (URL#hostname keeps brackets for IPv6).
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 
 export interface KeyManagerWindowOptions {
   standalone?: boolean
@@ -34,6 +39,45 @@ export function openKeyManagerWindow(opts: KeyManagerWindowOptions = {}): Browse
   const devPort = process.env.VITE_DEV_PORT || '5173'
   const devServerUrl = process.env.VITE_DEV_SERVER_URL || `http://localhost:${devPort}/`
   const useDev = Boolean(process.env.VITE_DEV_SERVER_URL) || process.env.NODE_ENV === 'development'
+
+  // ── Navigation boundary, bound before loadURL/loadFile so the first
+  // document load is already constrained. will-navigate admits only the app's
+  // own page (dev: the vite server origin; packaged: the file:// product page,
+  // compared by pathname — hash/query excluded). Renderer routing is hash-
+  // based, which never triggers this event; any cross-origin document
+  // navigation is blocked. window.open / target=_blank is denied by default:
+  // http(s) links that pass the external whitelist (https always, http
+  // loopback only) are handed to the system browser, every other scheme
+  // (file:/javascript:/vbscript:…) is rejected outright.
+  const parseUrl = (raw: string): URL | null => {
+    try {
+      return new URL(raw)
+    } catch {
+      return null
+    }
+  }
+  // Empty selfDocOrigin (dev mode with an unparseable devServerUrl) falls back
+  // to the packaged rule — deny-unknown instead of admitting unknown origins.
+  const selfDocOrigin = useDev ? parseUrl(devServerUrl)?.origin ?? '' : ''
+  const selfPagePathname = pathToFileURL(path.resolve(__dirname, '../renderer/index.html')).pathname
+  win.webContents.on('will-navigate', (e, url) => {
+    const target = parseUrl(url)
+    const isSelfPage =
+      target !== null &&
+      (selfDocOrigin !== ''
+        ? target.origin === selfDocOrigin
+        : target.protocol === 'file:' && target.pathname === selfPagePathname)
+    if (!isSelfPage) e.preventDefault()
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const target = parseUrl(url)
+    const openable =
+      target !== null &&
+      (target.protocol === 'https:' || (target.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(target.hostname)))
+    if (openable) shell.openExternal(url).catch(() => {})
+    return { action: 'deny' }
+  })
+
   if (useDev) {
     win.loadURL(`${devServerUrl}#/key-manager`)
   } else {
