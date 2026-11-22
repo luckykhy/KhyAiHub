@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "last_updated": "2026-10-21",
+  "last_updated": "2026-11-22",
   "khy_os_version": "1.1.11",
   "khy_os_path_note": "khy-os 实际位于 Portable 根目录下（scripts/hq_common.py 自动探测，勿在脚本外硬编码盘符）",
   "schema": {
@@ -104,12 +104,12 @@
     },
     {
       "id": "T-004",
-      "title": "同步 AGENTS.md / .ai/MAP.md 与实际目录树的一致性",
+      "title": "同步 AGENTS.md / works/record/ai/MAP.md 与实际目录树的一致性",
       "domain": "cross",
       "type": "docs",
       "priority": "P3",
       "status": "todo",
-      "acceptance": ".ai/MAP.md 目录树、CONTEXT.yaml entry_points 与仓库现状一致；khy metadata refresh 后无 diff 漂移"
+      "acceptance": "works/record/ai/MAP.md 目录树、CONTEXT.yaml entry_points 与仓库现状一致；khy metadata refresh 后无 diff 漂移"
     },
     {
       "id": "T-005",
@@ -259,9 +259,9 @@
       "domain": "cli",
       "type": "refactor",
       "priority": "P2",
-      "status": "doing",
+      "status": "todo",
       "acceptance": "1) 严格按 docs/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-008] replSession与toolUseLoopCore拆分分批计划.md 的批次协议执行（工厂+deps 袋模式、每批独立提交可回滚）；2) 每批全量 jest 四数（suites/tests/passed/failed）不劣化于批次前基线，flaky 白名单除外；3) 新文件 eslint 零告警、replSession 不新增 lint 问题；4) R2b 呈负增长（node services/backend/scripts/archDebtScan.js 输出负值）；5) 终点：services/backend/src/cli/replSession.js ≤800 行且 module.exports 面零改动",
-      "updated": "2026-09-23",
+      "updated": "2026-11-22",
       "notes": [
         "2026-09-19: 2026-09-19 机器侧验收不通过，review→doing：终点判据『replSession.js ≤800 行』实测 13420 行。cli/repl/ 已有 35 个子模块落地，但批次未到终点。",
         "2026-09-23 判据纠错（人工）：当日备注称『_meta/SPLIT-PLAN.md 在仓内已不存在』属**误判** —— 该文件并非丢失，而是**改名搬家**，现位于 docs/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-008] replSession与toolUseLoopCore拆分分批计划.md（105 行，首行仍自称 SPLIT-PLAN.md，含 B1-B11 / C1-C3+ 全批次表）。『文件不存在』与『文件改名了』被混为一谈，导致任务被判成『需从归档救回真源』而停滞 4 天。acceptance 与 title 已改指真实路径，无需再救回归档。"
@@ -273,9 +273,9 @@
       "domain": "services",
       "type": "refactor",
       "priority": "P2",
-      "status": "doing",
+      "status": "todo",
       "acceptance": "1) C1 六个顶层叶子外迁前逐个核对模块私有状态引用（零引用才搬）；2) C2 产出 runToolUseLoop 阶段-依赖矩阵（横幅地图）；3) C3+ 按 [MGMT-PLAN-008] 拆分分批计划的工厂模式逐阶段拆分，每批验收协议同 T-020；4) 终点：services/backend/src/services/tool/toolUseLoopCore.js ≤800 行，runToolUseLoop 对外契约与 jest 全量四数不劣化",
-      "updated": "2026-09-23",
+      "updated": "2026-11-22",
       "notes": [
         "2026-09-19: 2026-09-19 机器侧验收不通过，review→doing：终点判据『toolUseLoopCore.js ≤800 行』实测 12117 行。C1-C3 未达终点。",
         "2026-09-23 判据纠错（人工）：本任务两处判据不可机器核对，已修正 ——（a）『批次计划真源 _meta/SPLIT-PLAN.md 不在仓内』系误判，同 T-020，文件已改名至 docs/08_MGMT_项目管理/MGMT-PLAN/[MGMT-PLAN-008]；（b）终点判据未写明路径，而仓内有**两个** toolUseLoopCore.js —— services/backend/src/services/tool/toolUseLoopCore.js（真源，实测 10313 行）与 services/backend/src/services/toolUseLoopCore.js（2 行转发壳）。不写明路径则『≤800 行』无意义。acceptance 已补全完整路径。"
@@ -385,13 +385,13 @@
       "domain": "cross",
       "type": "quality",
       "priority": "P1",
-      "status": "doing",
+      "status": "todo",
       "acceptance": "1) 全新环境（或 KHY_FIRST_RUN 模拟）pip install khy-os → khy preflight → 首次对话，实测用时 <10 分钟且步骤 ≤3 条命令，耗时报告存档；2) 阻塞首跑的具体问题逐条开 Bug 修复或豁免登记；3) README 首屏改为 INIT-PRD-004 §三定位话术（AI 主机/省钱/随身），架构描述下移；4) khy preflight 输出对「首跑卡点」给出一行修复命令（规则 2.2 错误模板）；5) 验证：khy doctor 全绿；docs:build 通过",
       "scope_guard": [
         "不改安装渠道打包结构（pyproject/npm 清单不动）",
         "README 内核段保留（按 INIT-PRD-003 降级为实验分支措辞，不删除）"
       ],
-      "updated": "2026-09-26",
+      "updated": "2026-11-22",
       "notes": [
         "2026-09-23: 2026-09-23 进度：README 首屏已改用户语言（定位话术/四主张/三步开跑/内核降级实验分支，含国内镜像提示与首跑补装说明）；首跑卡点 BUG-016（preflight 命令不存在）已修并闭单；10 分钟承诺实测未达成（BUG-017 open：慢网 pip 8.8min + bundled node_modules 首跑补装），判据 1 未过，不翻 done",
         "2026-09-23: 2026-09-23 阶段存证补全：works/data/khy/feedback/T-027-firstrun-promise/ 新增 conclusions.md（判据五条对照：1 未达成 / 2·3·4·5 达成；翻 done 前提 = BUG-017 修复后复测首跑全程 <10 分钟）",
