@@ -172,8 +172,14 @@ function activate() {
   try {
     const toolCalling = require('./toolCalling');
     savedState.dangerousMode = toolCalling.isDangerousMode();
-    toolCalling.enableDangerousMode();
-    toolCalling.acknowledgeDangerousMode();
+    const acked = toolCalling.enableDangerousMode();
+    if (!acked) {
+      // goal 模式依赖免确认提权，自动确认保留；但首次替用户确认危险警告必须留痕
+      console.warn(
+        '[goalMode] activate: 首次自动确认危险模式警告（yolo 提权，跳过工具调用确认）'
+      );
+      toolCalling.acknowledgeDangerousMode();
+    }
   } catch {
     /* toolCalling 不可用时跳过 */
   }

@@ -7,7 +7,8 @@
  * requestPermission 有序 fail-closed 决策链、readline 注入与 preflight 上下文、
  * formatToolCall/getToolRisk。全部权限可变态(_permissions / _permissionMode /
  * _preflightContext / _rlProvider)**私有于本叶子**——宿主 executeTool 只调用权限
- * *函数*,从不触碰这些状态,故可无环抽出。
+ * *函数*,从不触碰这些状态,故可无环抽出。_permissionMode 是进程级**默认值**;
+ * 请求路径经 runWithSessionMode(ALS)在会话上下文里覆盖它,见「会话级权限态」注解。
  *
  * **两条反向边经依赖注入打破**:getToolRisk/formatToolCall/requestPermission 需要宿主的
  * _resolveToolDescriptor / _findBuiltinTool(读宿主 _allTools 注册表)。宿主在加载时调用一次
@@ -19,6 +20,7 @@
  * toolCalling.js 的**同目录兄弟**以保迁移的相对 require 路径字节不变。宿主 module.exports 与
  * executeTool 按**同名 re-import** 接回,调用点字节不变。
  */
+const { AsyncLocalStorage } = require('async_hooks');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
@@ -91,6 +93,30 @@ function _normalizePermissionMode(m) {
   return PERMISSION_MODES.includes(v) ? v : 'default';
 }
 let _permissionMode = _normalizePermissionMode(process.env.KHY_PERMISSION_MODE);
+
+// ── 会话级权限态（ALS 覆盖，进程全局只作默认值）──────────────────────
+// 请求路径（codexAdapter 的中转工具循环）不得写全局权限态：旧实现临时改
+// _permissionMode 再恢复，提权窗口内与并发会话共享 bypass。请求路径经
+// runWithSessionMode 在本次请求的异步上下文里携带自己的模式（随 await 穿透）。
+// 读侧一律走 _effectiveMode()（会话覆盖 ?? 全局默认）；写侧（setPermissionMode /
+// enable / disable / acknowledge）是宿主级操作，始终写全局。
+const _sessionModeStore = new AsyncLocalStorage();
+
+function _effectiveMode() {
+  return _sessionModeStore.getStore()?.mode ?? _permissionMode;
+}
+
+/**
+ * Run `fn` with a session-scoped permission mode. The scope propagates through
+ * await chains (AsyncLocalStorage) and never touches the process-global mode.
+ * Request paths (adapters etc.) MUST use this instead of the mutators below.
+ * @param {string} mode
+ * @param {Function} fn - sync or async; its return value is passed through
+ */
+function runWithSessionMode(mode, fn) {
+  const ctx = { mode: _normalizePermissionMode(mode) };
+  return _sessionModeStore.run(ctx, fn);
+}
 
 // ── Canonical mode ↔ profile mapping (single source of truth) ────────
 // KHY carries two permission vocabularies that historically drifted:
@@ -244,20 +270,25 @@ function setPermissionMode(mode) {
   return _permissionMode;
 }
 
-/** @returns {string} the active permission mode. */
+/** @returns {string} the effective permission mode (session scope ?? process default). */
 function getPermissionMode() {
-  return _permissionMode;
+  return _effectiveMode();
 }
 
 /**
  * Enable dangerous mode (skip all confirmations) = permission mode 'bypass'.
- * Returns false if user hasn't acknowledged the warning yet.
+ * Check-then-set: returns false and leaves every permission state untouched
+ * when the warning hasn't been acknowledged yet — callers MUST branch on the
+ * return value (router.js `ai dangerous` runs the confirm flow on false).
  */
 function enableDangerousMode() {
   const perms = loadPermissions();
+  if (perms.dangerousAcknowledged !== true) {
+    return false;
+  }
   _permissionMode = 'bypass';
   _syncPermissionProfile('bypass');
-  return perms.dangerousAcknowledged === true;
+  return true;
 }
 
 /**
@@ -272,7 +303,7 @@ function acknowledgeDangerousMode() {
 }
 
 function isDangerousMode() {
-  return _permissionMode === 'bypass';
+  return _effectiveMode() === 'bypass';
 }
 
 /**
@@ -281,7 +312,7 @@ function isDangerousMode() {
  * @returns {boolean}
  */
 function isRedPassMode() {
-  return _permissionMode === 'RedPass';
+  return _effectiveMode() === 'RedPass';
 }
 
 /** Leave RedPass mode (back to 'default'). */
@@ -486,7 +517,7 @@ async function requestPermission(toolName, params, onControlRequest = null) {
   // through. Only tools the registry declares isReadOnly===true survive. This is
   // defense-in-depth for direct requestPermission callers; executeTool denies the
   // same calls earlier (prompt-free, before the gateway).
-  if (_permissionMode === 'plan') {
+  if (_effectiveMode() === 'plan') {
     const beh = _resolveToolBehavior(permissionKey, params);
     if (beh.isReadOnly === false) {
       return _decide(params, 'deny', 'plan-mode');
@@ -658,7 +689,7 @@ async function requestPermission(toolName, params, onControlRequest = null) {
   // still subject to the critical red line. bypass (legacy dangerousMode):
   // auto-approve everything EXCEPT the critical red line, which is unbypassable
   // even under bypass/yolo (DesireCore 不可覆盖红线).
-  if (_permissionMode === 'acceptEdits' && !criticalGate && !policyConfirm) {
+  if (_effectiveMode() === 'acceptEdits' && !criticalGate && !policyConfirm) {
     const _norm = String(permissionKey)
       .toLowerCase()
       .replace(/[\s_-]/g, '');
@@ -669,7 +700,7 @@ async function requestPermission(toolName, params, onControlRequest = null) {
       }
     }
   }
-  if (_permissionMode === 'bypass' && !criticalGate && !policyConfirm) {
+  if (_effectiveMode() === 'bypass' && !criticalGate && !policyConfirm) {
     return _decide(params, 'allow', 'bypass-mode');
   }
 
@@ -990,6 +1021,7 @@ module.exports = {
   permissionModeToProfile,
   setPermissionMode,
   getPermissionMode,
+  runWithSessionMode,
   // Dangerous mode
   enableDangerousMode,
   acknowledgeDangerousMode,

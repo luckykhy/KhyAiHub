@@ -24,7 +24,8 @@ describe('toolCalling builtin-source schema validation', () => {
     process.env.KHY_SYSCALL_GATEWAY = 'off';
     delete process.env.KHY_CC_VALIDATION_ERROR; // 默认开:断言 CC 分组消息
     toolCalling = require('../src/services/toolCalling');
-    toolCalling.enableDangerousMode();
+    // bypass 作为测试上下文：ack 门（PERM-ACK-SESSION-001）不在本套件被测，直接设模式。
+    toolCalling.setPermissionMode('bypass');
     toolCalling.setPreflightContext(
       new Set(['export_ollama_model', 'optimize_config', 'open_app'])
     );

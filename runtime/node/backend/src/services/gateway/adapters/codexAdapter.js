@@ -2234,23 +2234,22 @@ async function runCodexDirect(prompt, options = {}) {
     const interactive = !!(process.stdin && process.stdin.isTTY);
     const relayProducer = 'codex';
 
-    // 仅在逃生口（隔离闸关闭）下沿用旧的全局自动批准；闸开启时不碰全局 dangerous mode。
+    // 仅在逃生口（隔离闸关闭）下沿用旧的自动批准；闸开启时无任何提权。
     const wasDangerous = toolCalling.isDangerousMode();
     const useLegacyAutoApprove = !gateEnabled;
-    const willEnableDangerous = useLegacyAutoApprove && !wasDangerous;
+    // 提权收窄到本次请求的异步上下文（runWithSessionMode）：旧实现 enable/disable
+    // 成对改写全局 dangerous mode，请求路径写全局态会让并发会话在提权窗口内共享 bypass。
+    const willScopeDangerous = useLegacyAutoApprove && !wasDangerous;
 
-    // 防呆④ 不变式：中转 origin + 隔离闸开启 → 严禁自动开启全局 dangerous mode。
-    // 当前逻辑下 willEnableDangerous 仅在闸关闭时为真，故正常不触发；此断言锁死「日后
-    // 任何改动若让中转调用在闸开启时自动开 dangerous mode」必当场抛错。
+    // 防呆④ 不变式：中转 origin + 隔离闸开启 → 严禁自动提权（全局或会话级）。
+    // 当前逻辑下 willScopeDangerous 仅在闸关闭时为真，故正常不触发；此断言锁死「日后
+    // 任何改动若让中转调用在闸开启时自动提权」必当场抛错。
     if (quarantinePolicy) {
       quarantinePolicy.assertNoAutoDangerous({
         producer: relayProducer,
-        enablingDangerous: willEnableDangerous,
+        enablingDangerous: willScopeDangerous,
         gateEnabled,
       });
-    }
-    if (willEnableDangerous) {
-      toolCalling.enableDangerousMode();
     }
 
     for (const fc of functionCalls) {
@@ -2327,7 +2326,10 @@ async function runCodexDirect(prompt, options = {}) {
       }
       if (!quarantined) {
         try {
-          result = await toolCalling.executeTool(normalized.name, normalized.params);
+          const exec = () => toolCalling.executeTool(normalized.name, normalized.params);
+          result = willScopeDangerous
+            ? await toolCalling.runWithSessionMode('bypass', exec)
+            : await exec();
         } catch (err) {
           result = { success: false, error: err.message || 'tool execution failed' };
         }
@@ -2363,11 +2365,6 @@ async function runCodexDirect(prompt, options = {}) {
         arguments: typeof fc.arguments === 'string' ? fc.arguments : JSON.stringify(fc.arguments),
       });
       input.push({ type: 'function_call_output', call_id: fc.call_id, output: outputStr });
-    }
-
-    // Restore previous permission mode (only if we enabled it on this pass).
-    if (willEnableDangerous) {
-      toolCalling.disableDangerousMode();
     }
   }
 

@@ -16,7 +16,8 @@
 process.env.KHYQUANT_DANGEROUS = 'true';
 process.env.KHY_SYSCALL_GATEWAY = 'off';
 const toolCalling = require('../src/services/toolCalling');
-toolCalling.enableDangerousMode();
+// bypass 作为测试上下文：ack 门（PERM-ACK-SESSION-001）不在本套件被测，直接设模式。
+toolCalling.setPermissionMode('bypass');
 // 一个永�?resolve 的在途工�?模拟长搜�?抓取挂住)+ 一�?30ms 后完成的快工具�?
 let _hangStarted = false;
 toolCalling.registerTool({
