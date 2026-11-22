@@ -153,6 +153,26 @@ SDIST_PRUNE_DIRS = _ordered_unique([
     # escaped because ``*.db`` happens to be excluded below.
     "runtime/node/backend/.khy",
     "runtime/node/backend/src/.khy",
+    # Windows PowerShell 模块分析缓存（Microsoft/Windows/PowerShell/…）。本机
+    # PowerShell 首次解析模块时生成，.gitignore 未覆盖但零跟踪、任何克隆都没有。
+    "runtime/node/backend/Microsoft",
+    # 本机运行时状态误落 backend 树内（storageRoots 一次 cwd 相对解析的产物，
+    # .gitignore:387 已覆盖 runtime/node/backend/works/）。与上面的 .khy 同族：
+    # sdist 不许携带任何一台机器的 state——本次实测它把 delegation-gate.jsonl
+    # 带进了 1.2.2 的 sdist。
+    "runtime/node/backend/works",
+    # works/brand 进 sdist 是为品牌资产（几何/配色单一真源 + 生成物，见上面
+    # SDIST_RECURSIVE_INCLUDES 的注释）；其下 khyos-desktop 的 node_modules 是
+    # 桌面应用自己的开发依赖（puppeteer / esbuild / bare-* 等 4713 个文件），
+    # 与品牌资产无关，且 AUDIT_FORBIDDEN_DIRS 本就禁 node_modules 进任何 pip
+    # 产物。缺这条 prune 时 1.2.2 的 sdist 审计报 1233 个越界文件、其中 1193
+    # 个来自这棵树。
+    "works/brand/khyos-desktop/node_modules",
+    # 品牌短片管线的渲染输出（out/_before、out/_after 帧序列 + out/contact-*.png
+    # 联系表）：220 个文件 / 242.6 MB，.gitignore:381 覆盖、git 零跟踪，由
+    # khyos-desktop/scripts/ 下的 capture/assemble/jumpcut 重建。sdist 不许携带
+    # 仓库里没有的文件——这是 1.2.2 审计剩余 54 个越界的主体。
+    "works/brand/khyos-desktop/out",
     # Output directories of the criterion verification scripts
     # (verify-criterion-*.js). Written on the developer's machine when those
     # scripts run; the scripts recreate them on demand.
@@ -240,6 +260,10 @@ SDIST_RECURSIVE_EXCLUDES = [
         "*.sqlite", "*.sqlite-shm", "*.sqlite-wal", "*.sqlite3",
         "*.joblib", "*.log", "*.pyc",
         "*.ast", "*.typedtree",
+        # 冒烟测试输入与本地台账散文件（smoke_in.tmp.jsonl 等）。无任何
+        # REQUIRED_SDIST_PATHS 依赖 .jsonl；backend/works 下的同后缀文件由
+        # SDIST_PRUNE_DIRS 整树 prune，这条兜住树内其余位置的同类散兵。
+        "*.jsonl",
     ]),
     # Internal-only operations material must not travel in a PUBLIC release.
     # The pattern (rather than the exact path) is deliberate: MANIFEST.in splits
@@ -271,6 +295,12 @@ GLOBAL_EXCLUDES = _ordered_unique([
     "*.h5",
     "*.pkl",
     "*.pyc",
+    # Node --cpu-profile 的性能剖析输出（repl.cpuprofile / status.cpuprofile 等）
+    # 与编辑器或手工留下的备份（*.bak-20261009-fix 形态）。两类都已 gitignore
+    # （.gitignore:394/405），来源发布永不需要，且散落在被 recursive-include 的
+    # 源树里——1.2.2 的 sdist 审计实测各命中 3 处 / 2 处。
+    "*.cpuprofile",
+    "*.bak-*",
     # Test files scattered outside the pruned test trees (e.g. the nested
     # src/**/__tests__/ directories, which sit at arbitrary depth and therefore
     # cannot be reached by a path-specific ``prune``). Basename globs catch all
@@ -623,6 +653,14 @@ SDIST_ALLOWED_BASENAMES = _ordered_unique([
     ".npmrc",
     ".prettierrc",
     ".prettierignore",
+    # git 身份映射表（docs/.mailmap）与前端 docker 构建上下文控制
+    # （delivery/channel/khyquant/frontend/.dockerignore）：均为 git 跟踪的
+    # 仓库文件，无后缀，来源发布随树携带。
+    ".mailmap",
+    ".dockerignore",
+    # khy-amoon 桥接 phone 客户端的版本戳（assets/phone/VERSION，27 字节），
+    # 桥接安装时读它判定要不要更新本地副本。
+    "VERSION",
     "Dockerfile*",
     "Makefile",
     "LICENSE",
@@ -651,6 +689,18 @@ SDIST_ALLOWED_PATHS = _ordered_unique([
     # 41-byte hand-written wasm module exporting `add`, served by the frontend's
     # wasm demo page. Not a compiled payload — it IS the demo.
     "delivery/channel/khyquant/frontend/public/wasm/*.wasm",
+    # khy-amoon 桥接的 phone 客户端脚本（#!/system/bin/sh，10.9 KB，git 跟踪）。
+    # 桥接把手机侧 shell 客户端装到设备上，assets/phone/ 与 phone/ 两份是同一
+    # 客户端的源与安装副本，缺任一份桥接的手机通道就装不起客户端。
+    "delivery/extension/bridges/khy-amoon-bridge/assets/phone/kb",
+    "delivery/extension/bridges/khy-amoon-bridge/phone/kb",
+    # 桌宠 3D 模型（glTF Binary，各约 1.15 MB）。web 前端 public/brand/pet/
+    # 下的运行时资产，页面直接 fetch；同时进 SDIST_LARGE_FILE_PATHS 豁免单文件
+    # 1 MB 上限——超过上限是因为它们是生成物资产，不是漏网的二进制垃圾。
+    # works/brand/pet/models/ 是同一批模型的 SSOT 副本（git 跟踪，前端 public/
+    # 那份由品牌构建同步），两条模式分别放行源与派生物。
+    "delivery/channel/web/ai-frontend/public/brand/pet/models/*.glb",
+    "works/brand/pet/models/*.glb",
 ])
 
 # Single-file size ceiling. Nothing in a source release should be a megabyte of
@@ -664,6 +714,12 @@ SDIST_LARGE_FILE_PATHS = _ordered_unique([
     # assemble-pip-runtime.js: this bundle is the reason `pip install khy-os`
     # works with no network and no npm, so it is load-bearing, not overhead.
     "runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs",
+    # 桌宠 3D 模型，与 SDIST_ALLOWED_PATHS 同路径；生成物资产，见那里的理由。
+    "delivery/channel/web/ai-frontend/public/brand/pet/models/*.glb",
+    "works/brand/pet/models/*.glb",
+    # 写实款桌宠的 turntable 预览图（1.03 / 1.08 MB，贴顶超限）。与 glb 同源的
+    # 品牌生成物，前端 public/ 下另有一份同内容副本随前端树携带。
+    "works/brand/pet/models/*-turntable.png",
 ])
 
 
