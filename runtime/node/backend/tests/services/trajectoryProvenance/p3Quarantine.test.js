@@ -7,7 +7,8 @@
  *   - quarantinePolicy.decide 决策矩阵（本地放行 / 逃生口 / 预批准 / 交互交闸 / 非交互隔离）
  *   - isGateEnabled env 解析（缺省 ON；仅 0/false/off/no 关闭）
  *   - assertNoAutoDangerous 不变式（中转 + 闸开 + 自动开 dangerous → 抛）
- *   - codexAdapter 结构守卫：不再无条件 enableDangerousMode；改经隔离策略裁决
+ *   - codexAdapter 结构守卫：请求路径零 enableDangerousMode；逃生口提权走
+ *     runWithSessionMode 会话级上下文（PERM-ACK-SESSION-001）
  */
 
 const fs = require('fs');
@@ -95,15 +96,21 @@ describe('assertNoAutoDangerous 不变式（防呆④）', () => {
 describe('codexAdapter 结构守卫', () => {
   const src = fs.readFileSync(path.join(__dirname, '../../../src/services/gateway/adapters/codexAdapter.js'), 'utf-8');
 
-  test('不再无条件 enableDangerousMode（旧漏洞模式已移除）', () => {
+  test('请求路径零 enableDangerousMode（旧漏洞模式已移除）', () => {
     // 形态无关：单行 `if (x) call();` 与花括号块 `if (x) { call(); }` 都要查得动。
     // 只匹单行字面量的守卫会因排版变化而静默失效——2026-09-29 实测 codexAdapter.js:2245-2247
     // 正是花括号形态，于是「旧模式不存在」这条恒真（因为新版也匹不上），安全守卫形同虚设。
     const unguarded = /if \(!wasDangerous\)\s*\{?\s*toolCalling\.enableDangerousMode\(\)/;
     assert.equal(unguarded.test(src), false, '旧的无条件自动批准模式不应再出现');
-    // 唯一性比"匹某个反面字面量"更强：整份 adapter 只允许存在一个调用点。
+    // 请求路径不得写全局权限态：adapter 里不允许出现任何 enableDangerousMode 调用点，
+    // 提权一律走 runWithSessionMode 会话级上下文（PERM-ACK-SESSION-001）。
     const calls = src.match(/toolCalling\.enableDangerousMode\(\)/g) || [];
-    assert.equal(calls.length, 1, `enableDangerousMode 调用点必须唯一，实测 ${calls.length} 处`);
+    assert.equal(calls.length, 0, `enableDangerousMode 调用点必须为零，实测 ${calls.length} 处`);
+    assert.equal(
+      /toolCalling\.disableDangerousMode\(\)/.test(src),
+      false,
+      '请求路径同样不得写全局权限态（无写入即无需恢复）'
+    );
   });
 
   test('引入隔离策略并按裁决隔离', () => {
@@ -112,11 +119,11 @@ describe('codexAdapter 结构守卫', () => {
     assert.match(src, /assertNoAutoDangerous/);
   });
 
-  test('开启 dangerous 受 willEnableDangerous 守卫（仅逃生口）', () => {
+  test('逃生口提权走会话级上下文并受 willScopeDangerous 守卫', () => {
     assert.match(
       src,
-      /if \(willEnableDangerous\)\s*\{?\s*toolCalling\.enableDangerousMode\(\);/,
-      '唯一的 enableDangerousMode 调用点必须受 willEnableDangerous 守卫'
+      /willScopeDangerous\s*\?\s*await toolCalling\.runWithSessionMode\('bypass', exec\)/,
+      '逃生口下的提权必须经 runWithSessionMode 会话级上下文，受 willScopeDangerous 守卫'
     );
   });
 });

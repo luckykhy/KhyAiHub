@@ -50,7 +50,8 @@ describe('toolCalling tool-level maxResultSizeChars + execution metrics', () => 
     });
 
     toolCalling = require('../src/services/toolCalling');
-    toolCalling.enableDangerousMode();
+    // bypass 作为测试上下文：ack 门（PERM-ACK-SESSION-001）不在本套件被测，直接设模式。
+    toolCalling.setPermissionMode('bypass');
     toolCalling.setPreflightContext(
       new Set(['mock_capped_result_tool', 'mock_uncapped_result_tool'])
     );

@@ -2839,8 +2839,11 @@ async function startRepl(options = {}) {
           try {
             const toolCalling = require('../services/toolCalling');
             if (next === 'yolo') {
-              toolCalling.enableDangerousMode();
-              toolCalling.acknowledgeDangerousMode();
+              const acked = toolCalling.enableDangerousMode();
+              if (!acked) {
+                // 首次进 yolo：Shift+Tab 是用户的显式动作，按确认处理并落盘
+                toolCalling.acknowledgeDangerousMode();
+              }
             } else {
               toolCalling.disableDangerousMode();
             }

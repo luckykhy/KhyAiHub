@@ -2026,8 +2026,12 @@ async function dispatchOpsCommand(command, _ctx) {
             // Also sync dangerous mode with yolo profile
             const toolCalling = require('../services/toolCalling');
             if (profileName === 'yolo') {
-              toolCalling.enableDangerousMode();
-              toolCalling.acknowledgeDangerousMode();
+              const acked = toolCalling.enableDangerousMode();
+              if (!acked) {
+                // 首次进 yolo：用户显式敲了 profile 命令，按确认处理并落盘
+                printWarn('首次进入 yolo：危险模式警告已确认并持久化');
+                toolCalling.acknowledgeDangerousMode();
+              }
             } else {
               toolCalling.disableDangerousMode();
             }

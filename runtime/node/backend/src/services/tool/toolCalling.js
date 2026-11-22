@@ -24,6 +24,17 @@
  *   3) 要加能力,加在链**末尾**且默认 fail-closed;判定逻辑写成纯叶子(照 goalStopGate.js)。
  * 拿不准这里能不能改 → 调 WeakModelGuidance 工具查该位点的护栏与示范。
  * ─────────────────────────────────────────────────────────────────────────────
+ * 边界声明(T-010):runtime/node/ai-backend/src/services/toolCalling.js 是复制后
+ * 各自演化的孪生,只服务 ai-backend 入口(目前唯一调用方 appLaunchInterceptor),
+ * 工具集/风险表/权限语义与本文件**互不相同**,不是同一实现的两份部署:
+ *   - 权限语义权威真源在本文件(+ toolCallingPermissions.js)的 fail-closed 链;
+ *     ai-backend 侧只是局部简化投影,没有本侧的 PreToolUse 硬底。
+ *   - 权限文件已按实现隔离:本侧 tool_permissions.json(toolCallingBuiltins.js),
+ *     ai-backend 侧 tool_permissions.ai-backend.json —— 永不共用(2026-11-22 前曾
+ *     共用同一文件,A 上下文的永久批准会在 B 上下文按另一套语义生效,台账 T-010)。
+ *   - 长期方向:工具注册表/权限模型抽 @khy/shared 单一真源;在那之前改任一侧的
+ *     权限语义必须对照另一侧,并同步 docs/11_报告/其它报告/ 下的风险表差异清单。
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 const fs = require('fs');
 const os = require('os');
@@ -448,6 +459,7 @@ const {
   permissionModeToProfile,
   setPermissionMode,
   getPermissionMode,
+  runWithSessionMode,
   enableDangerousMode,
   acknowledgeDangerousMode,
   isDangerousMode,
@@ -3676,6 +3688,7 @@ module.exports = {
   acknowledgeDangerousMode,
   setPermissionMode,
   getPermissionMode,
+  runWithSessionMode,
   permissionModeToProfile,
   PERMISSION_MODES,
   approveTool,

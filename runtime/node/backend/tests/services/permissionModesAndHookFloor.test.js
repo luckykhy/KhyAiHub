@@ -23,6 +23,13 @@ const os = require('os');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+// Pin the permissions file to a throwaway dir: the legacy-API test below acknowledges
+// the dangerous warning, and PERMISSIONS_FILE resolves at leaf load — without this pin
+// getAppHome() may resolve to the real data home (legacy established-wins) and the
+// test would persist ack into the real tool_permissions.json.
+const PERM_TMP = path.join(os.tmpdir(), `khy-permfloor-${process.pid}`);
+fs.mkdirSync(PERM_TMP, { recursive: true });
+process.env.KHY_APP_HOME = PERM_TMP;
 const tc = require('../../src/services/toolCalling');
 const { HOOKS_EVALUATED, EXEC_APPROVED } = require('../../src/services/execApproval');
 const hookSystem = require('../../src/services/domain/extensions/hooks/hookSystem.js');
@@ -51,7 +58,11 @@ describe('Permission Modes And Hook Floor', () => {
       { source: 'test-floor', priority: 1 },
     );
   });
-  afterAll(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* best effort */ } });
+  afterAll(() => {
+    try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* best effort */ }
+    try { fs.rmSync(PERM_TMP, { recursive: true, force: true }); } catch { /* best effort */ }
+    delete process.env.KHY_APP_HOME;
+  });
   test('HOOKS_EVALUATED is a distinct Symbol from EXEC_APPROVED', async () => {
         expect(typeof HOOKS_EVALUATED).toBe('symbol');
         expect(typeof EXEC_APPROVED).toBe('symbol');
@@ -109,10 +120,16 @@ describe('Permission Modes And Hook Floor', () => {
         expect(d).toBe('deny');
   });
 
-  test('legacy dangerousMode API maps onto mode=bypass', async () => {
+  test('legacy dangerousMode API maps onto mode=bypass (check-then-set ack gate)', async () => {
         tc.setPermissionMode('default');
         expect(tc.isDangerousMode()).toBe(false);
-        tc.enableDangerousMode();
+        // 未确认警告：enable 返回 false 且权限态不得被改写（PERM-ACK-SESSION-001）。
+        expect(tc.enableDangerousMode()).toBe(false);
+        expect(tc.getPermissionMode()).not.toBe('bypass');
+        expect(tc.isDangerousMode()).toBe(false);
+        // 确认警告后：enable 才真正进入 bypass。
+        tc.acknowledgeDangerousMode();
+        expect(tc.enableDangerousMode()).toBe(true);
         expect(tc.getPermissionMode()).toBe('bypass');
         expect(tc.isDangerousMode()).toBe(true);
         tc.disableDangerousMode();

@@ -149,8 +149,11 @@ function applyPermissionMode(mode) {
     }
     // setDangerousMode was never exported (silent no-op); use the real toggles.
     if (mode === 'bypass') {
-      toolCalling.enableDangerousMode();
-      toolCalling.acknowledgeDangerousMode();
+      const acked = toolCalling.enableDangerousMode();
+      if (!acked) {
+        // 首次进 bypass：Shift+Tab 循环是用户的显式选择，按确认处理并落盘
+        toolCalling.acknowledgeDangerousMode();
+      }
     } else if (mode === 'RedPass') {
       toolCalling.disableDangerousMode();
     } else {
