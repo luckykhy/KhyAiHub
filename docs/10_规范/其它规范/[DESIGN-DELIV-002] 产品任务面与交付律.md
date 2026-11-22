@@ -245,7 +245,11 @@ khyquant 量化交易终端：`quote` `data` `backtest` `market` `watch` `accoun
     "sectionAnchor": "§3 边界声明",
     "requiresUnsupportedList": true
   },
-  "artifactRoot": { "path": "dist", "requiredFiles": ["wheel", "sdist"] }
+  "artifactRoot": {
+    "path": "entries/pip",
+    "requiredFiles": ["wheel", "sdist"],
+    "note": "2026-11-22 对齐：原值 dist 是 2026-09-29 迁移（[DESIGN-LAY-008] §12.55，方案 R-R2）前的旧口径——pip 产物的登记落点早在 BUILD-OUTPUTS.json（pip-dist / pip-build / pip-egg-info 三条）、构建脚本 scripts/release/build-pip-dist.js 与 CI（.github/workflows/dual-channel-release.yml 读 entries/pip/*.whl 与 *.tar.gz）三处就已改为 entries/pip，唯独本阈值没跟着改，导致 D2 长期对着一个空目录报 GAP（『红着的门等于没有门』）。判据本身不变：仍是『该目录下 wheel + sdist 均存在且非零字节』。"
+  }
 }
 ```
 

@@ -425,6 +425,10 @@ const ROOT_CATALOG = {
   'khy-env.bat': { category: 'contract', reason: 'KHY_* 环境契约单一真源（四个入口共用，止住数据家分叉）', reviewBy: '2026-12-31' },
   // 2026-10-25 补登：Web UI 双击入口（与 khy.bat 同根，参数透传给 khy web open）。
   'start-web.cmd': { category: 'contract', reason: 'Web UI 双击入口壳（与 khy.bat 同根，共用 khy-env.bat 环境契约）', reviewBy: '2026-12-31' },
+  // 2026-11-22 补登：khy-os 独立启动入口。%~dp0 自定位项目根 + bin/khy.js 存在性
+  // 校验 + node 不在 PATH 时回退 runtime/node/bin/node.exe；ASCII-only 是该文件的
+  // 硬约束（cmd.exe 按本机码页读 .cmd，非 ASCII 注释会被啃成乱命命令）。
+  'khy-standalone.cmd': { category: 'contract', reason: 'khy-os 独立启动入口壳（自定位项目根 + 入口校验 + node 回退）', reviewBy: '2026-12-31' },
   'KhyOS-Desktop.lnk': { category: 'artifact', reason: '桌面端启动快捷方式（指向 dist-electron 构建产物；无空格，见 root-junk 规则）', reviewBy: '2026-12-31' },
   'install-khy.ps1': { category: 'contract', reason: 'PowerShell 安装脚本', reviewBy: '2026-12-31' },
   'portable-setup.bat': { category: 'contract', reason: '便携版初始化（Win）', reviewBy: '2026-12-31' },
