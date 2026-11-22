@@ -22,7 +22,6 @@ interface PtyApi {
   ptyKill?: (id: string) => Promise<void>
   onPtyData?: (cb: (payload: { id: string; data: string }) => void) => () => void
   onPtyExit?: (cb: (payload: { id: string; code: number }) => void) => () => void
-  getWorkspacePath?: () => Promise<string>
 }
 
 function getPtyApi(): PtyApi {
@@ -82,11 +81,12 @@ export function TerminalPanel() {
     }
 
     const spawn = async () => {
-      let cwd: string | undefined
-      try { cwd = (await api.getWorkspacePath?.()) || undefined } catch { /* main 侧兜底 process.cwd */ }
+      // 启动目录不在这里决定：main 侧按 settings.terminalCwd 解析（ptyHost.ts
+      // 的 resolveCwd），渲染层只报终端尺寸。传工作区路径会让「终端开在哪」
+      // 有两个答案，设置页改了也不生效。
       let res: { ok: boolean; id?: string; error?: string } | undefined
       try {
-        res = await api.ptyCreate?.({ cols: term.cols, rows: term.rows, cwd })
+        res = await api.ptyCreate?.({ cols: term.cols, rows: term.rows })
       } catch (e) {
         res = { ok: false, error: (e as Error)?.message || String(e) }
       }

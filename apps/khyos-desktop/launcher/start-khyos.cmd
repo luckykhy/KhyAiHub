@@ -12,9 +12,18 @@ set "ROOT="
 for %%d in ("%APP_DIR%..\..\..") do set "ROOT=%%~fd"
 rem the electron app itself lives one level up (package.json + out/), not in launcher
 for %%d in ("%APP_DIR%..") do set "APP_DIR=%%~fd"
-rem electron.exe: pnpm virtual store first, then a plain node_modules
+rem electron.exe: exact pnpm version, then the app's own node_modules, then a
+rem pnpm wildcard, then the root node_modules
 set "ELECTRON="
 for /d %%p in ("%ROOT%\node_modules\.pnpm\electron@44.2.0") do if exist "%%~p\node_modules\electron\dist\electron.exe" set "ELECTRON=%%~p\node_modules\electron\dist\electron.exe"
+rem The app's own node_modules outranks the pnpm wildcard: .pnpm\electron@44.2.0
+rem ships metadata only (no dist\), so without this the wildcard below lands on
+rem electron@32.3.3, which GPU-FATALs this app - "Validating command decoder is
+rem not supported", bare frame, main never finishes init. 44.2.0 is what
+rem devDependencies pins, and it is the one with a real dist\electron.exe here.
+if not defined ELECTRON (
+    for /d %%p in ("%ROOT%\apps\khyos-desktop\node_modules\electron") do if exist "%%~p\dist\electron.exe" set "ELECTRON=%%~p\dist\electron.exe"
+)
 if not defined ELECTRON (
     for /d %%p in ("%ROOT%\node_modules\.pnpm\electron@*") do if exist "%%~p\node_modules\electron\dist\electron.exe" set "ELECTRON=%%~p\node_modules\electron\dist\electron.exe"
 )
