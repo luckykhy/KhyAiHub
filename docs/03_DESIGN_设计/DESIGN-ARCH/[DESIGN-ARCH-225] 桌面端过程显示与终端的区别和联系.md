@@ -20,7 +20,7 @@
 | C2 | **真正共享的过程显示代码只有一处** | 红绿 diff 行模型 `writeDiffRows.js` 的 `buildWriteDiffRows`，桌面端运行时 require（`src/host/index.ts:804-819`，注释自陈"四端看到的是同一份『改了什么』"） |
 | C3 | **终端有显式阶段机，桌面端没有** | 终端 `turnPhaseTracker.js:26-42,244-254` 定义 15 个 phase code + trail；桌面端 host 协议里**没有任何 phase/stage/percent 字段**，过程显示只能靠 chunk 与 toolCall/toolResult 反推 |
 | C4 | **两端都拒绝给走马灯挂假百分比，且桌面端的确定进度车道已接上消费方** | 终端 `progressiveProgress.js:59-63` 明写"走马灯不是进度条，挂百分比等于编造分母"；桌面端 `ToolExecutionPanel.tsx:129-130` 同样明写"不编假百分比"。桌面端 `ProgressBar` 一度零消费方（G2），**2026-11-23 第二轮已接上**队列任务的 `progressPct`（见 §10.5） |
-| C5 | **当前唯一真实可用的过程显示在桌面端** | 终端 CC 模式（预览态）过程显示为零——`CcApp.js` 全文 `Spinner\|Progress\|thinking\|phase\|stage` 零命中；桌面端接的是 host 真事件流。这是两端今天最实质的差别 |
+| C5 | **当前唯一真实可用的过程显示在桌面端** | 终端 CC 模式（预览态）过程显示为零——`CcApp.js` 全文 `Spinner\|Progress\|thinking\|phase\|stage` 零命中；桌面端接的是 host 真事件流。这是两端今天最实质的差别。<br>**订正（2026-11-23，[DESIGN-ARCH-223] §9 落地后）**：C5 的「终端过程显示为零」**只对 CC 模式成立**。默认 Ink TUI（`App.js` 路径）已补上折叠式过程披露：仪式链 `onStatus` 事件折成一条 `· 本轮过程 N 条 … (+N 行)` notice，`Ctrl+O`+`Ctrl+E` 展开。⇒ 本条按 D-4 待裁是否改写 |
 
 
 ---
@@ -170,7 +170,7 @@
 |---|---|---|
 | **Q1** | 桌面端要不要阶段机？ | **已裁 = (a)**（2026-11-23，人裁决）：要，走 S1 的 `ai.turn` IPC 广播。依据见 §7.1 |
 | **Q2** | 两端过程显示要不要统一到同一个组件库？ | (a) 统一（成本高，终端是字符网格）；(b) 不统一 UI、只统一契约（本文倾向）；(c) 只统一 diff/词表/pacedProgress 三类底层 |
-| **Q3** | CC 模式的过程显示算不算本期范围？ | `CcApp.js:933-944` 是 500ms 回声桩，`isCcPreview()` 恒 true（`utils/ccMode.js:35-37`）。在 CC 接上真 AI 网关之前，给它做过程显示等于给回声桩做 UI |
+| **Q3** | CC 模式的过程显示算不算本期范围？ | `CcApp.js:933-944` 是 500ms 回声桩，`isCcPreview()` 恒 true（`utils/ccMode.js:35-37`）。在 CC 接上真 AI 网关之前，给它做过程显示等于给回声桩做 UI。<br>**2026-11-23 补充（[DESIGN-ARCH-223] §9 落地后）**：共享叶子已就位（`cli/processDisclosure.js` + `cli/tui/processLedgerNotice.js`），CC 侧只差一个外观变体与一行接线。接线前置条件三条，缺一不动：① 本条裁为「本期做」② [DESIGN-ARCH-223] Q4（命令面板/手机联动归属）裁完 ③ CC 真接 `ai().chat`。<br>⚠ 另有一个字节锁：`CcApp.js` 的 `busyText` 投影被 `ccMessageProjection.oracle.test.js` 用 ink `renderToString` 对拍，改文案必须同步改投影，否则立刻红 |
 | **Q5** | 终端裁剪标记（G4）由哪端先做？ | 桌面端没有行帽，先做等于凭空造需求；终端先做更自然，但会加 `KHY_*` 门控（`check-tui-gates` 余量需先数） |
 
 

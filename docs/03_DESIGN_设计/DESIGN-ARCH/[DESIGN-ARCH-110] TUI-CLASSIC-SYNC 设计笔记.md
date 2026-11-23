@@ -1,6 +1,6 @@
 # [DESIGN-ARCH-110] TUI 与经典模式同步指南
 
-> **隶属**：本文属 **TUI 设计族**（20 编号 / 21 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
+> **隶属**：本文属 **TUI 设计族**（23 编号 / 24 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
 
 **日期**：2026-09-05（更新）
 **目的**：确保 TUI 模式和经典模式的修复同步，避免一个模式修复了另一个没修复。
@@ -127,10 +127,33 @@ async function handleCommand(args) {
     │
     ├── KHY_FULL_TUI=0 或 非 TTY → 经典模式 (readline + inquirer)
     │
+    ├── 带 prompt 的一次性 CLI（-p / khy ai -p / khy ai run <model> -p / khy ai "…"）
+    │       └── 一律真正一次性：出结果即退出，不进 REPL、不碰 Ink
+    │           （TTY 下亦然——2026-11-22 Q1=(a) 裁决后，`khy ai "…"` 不再被 TUI 分支抢先）
+    │
     └── 默认 (TTY + 未 opt-out) → TUI 模式 (Ink + React)
 ```
 
-决策代码：`replSession.js` `startRepl()` 约 388-642 行
+一次性 CLI 的四个出口（均在 `bin/khy.js`，2026-11-22 实测）：
+
+| 入口 | 落点 | 说明 |
+|------|------|------|
+| 顶层 `-p` / `--print` | `bin/khy.js:1941` 起 | `:1946` require `printOutputFormat`，输出 `text` / `json` / `stream-json`；**不经 `startRepl`**，直接 `process.exit` |
+| `khy ai -p` | `bin/khy.js:1873-1886` | 裸 chat（require `src/cli/ai` 后 `process.exit`），不经 `printOutputFormat` 也不经 `startRepl` |
+| `khy ai run <model> -p` | `bin/khy.js:1843-1853` | 同款裸 chat |
+| `khy ai "…"` / `khy ai run <model> "…"` | `bin/khy.js:1890-1895` / `:1858` | `startRepl({ oneShot: true })` → `replSession.js:1126` 的 one-shot 分支（不碰 Ink；Ink 预加载门 `tuiPlanned` 在 `replSession.js:553-559` 显式排除 `oneShot`） |
+
+⚠ 只有最后一行的两项**经过 `startRepl`**；前三行各有各的出口，从不进入 `startRepl`。
+因此 `replSession.js` 里的 "one-shot" 专指 `ai` 系带 prompt 的调用，不涵盖 `-p`。
+
+Q1=(a) 落地记录（2026-11-22，人已裁决）：`replSession.js:915` 的 TUI 分支判据由
+`tuiRequested && process.stdout.isTTY` 改为 `tuiSession`（`:491` 定义为
+`tuiRequested && process.stdout.isTTY && !oneShotPrompt`），使 `khy ai "问题"` 在 TTY 下
+与 `-p` 同契约——出一次性结果即退出，不再拉起 Ink。非 one-shot 路径的 `tuiSession`
+与原判据逐字等价，故启动帧/启动窗行为一个字节未动。
+
+决策代码：`src/cli/replSession.js` 的 `startRepl()`（2026-11-22 重测：`:434`–`:14048`，整个
+REPL 主体都在这一个函数里；TTY 分支 `:915`，one-shot 早返 `:1126`，形态谓词 `:490-491`）
 
 ---
 
@@ -150,10 +173,40 @@ async function handleCommand(args) {
 | **Auth** | `services/cliAuthService.js` | 认证、会话管理 |
 | **Router** | `cli/router.js` | 命令路由、分派 |
 | **Shim** | `services/*/index.js` | domain 重导出（需排除 test） |
+| **Banner 数据** | `cli/bannerDataService.js` | 横幅数据单一真源（`formatters.js:110` 与 `tui/ink-components/WelcomeBanner.js:58` 共用） |
+| **阶段文案** | `cli/renderTheme.js` `PHASE_LABELS` | 经典 `spinner.js:12` / `steps.js:17` 与 Ink `appHostHelpers.js` 共用 |
+| **live activity** | `cli/repl/statusLiveActivity.js` `deriveLiveActivity` | 「现在到底在干嘛」SSOT；经典 spinner 与 Ink `appHostHelpers.js:300` 共用 |
+| **折叠状态判据** | `cli/repl/statusLabels.js` + `cli/repl/foldedErrorHelpers.js` | 失败信号 / 指标噪声 / 低价值网关 / 动态进度判据；归一化键 / 理由中文词表 / 记录上限 |
+| **过程披露账本** | `cli/processDisclosure.js` + `cli/tui/processLedgerNotice.js` | 仪式链 `onStatus` 事件的三档分类与折叠（`[DESIGN-ARCH-223]` §9）。纯叶子，**两端都不直接画屏** |
+| **时长/token 格式** | `cli/ccFormat.js` | `renderTheme.js:193` / `Spinner.js:52` / `FooterBar.js:22` 共用 |
+| **spinner meta 阈值** | `cli/spinnerMeta.js` | 30s 阈值 + `KHY_SPINNER_META_GATE`；`spinner.js` 与 `Spinner.js` 共用 |
+| **agent 树** | `cli/agentTreeView.js` | `agentRenderer.js` 与 `tui/ink-components/AgentTree.js` 共用 |
+| **恢复提示** | `cli/resumeHint.js` | 经典 `printResumeRecoveryHints` 与 `tui/app.js:533` 共用 |
+| **剪贴板** | `tui/utils/ccClipboard.js` | 文件头自述「legacy(ink TUI) 与 CC 共用」 |
 
 **同步规则**：修改共享代码时，无需额外操作，两个模式自动获得修复。
 
 **注意**：shim 文件必须排除 `*.test.js`，否则测试代码会在生产环境执行。
+
+### 让位机制：为什么共享层的信息不会自动流到 TUI
+
+三层模型容易给人一个错误印象——「共享层修好了，两个模式自动都有」。对**逻辑**成立，
+对**渲染**不成立。经典侧有一整套渲染器，TUI 活跃时它们**主动不渲染**：
+
+| 静音点 | 判据 |
+|---|---|
+| `cli/steps.js:83-85 _isInkTuiActive()` | `process.env.KHY_INK_TUI_ACTIVE === '1'` 时 `:191`/`:256` 提前 return |
+| `services/domain/extensions/hooks/hookSystem.js:71` | 同一 flag gate 掉 `[Hooks] Loaded N hook(s)` |
+| `bootstrap/prefetch.js:247` | 同一 flag 决定 residency 通知走 `notificationPort` 还是直写 stdout |
+| 标志置点 / 删点 | `tui/app.js:136` 置 `'1'`、`:462` 删 |
+
+⇒ **经典侧不是「渲染了但 TUI 看不到」，而是主动不渲染。** 想把某条信息搬进 TUI，
+不能去打开经典的 gate（会双写），**必须在 TUI 侧新写一个消费者**。
+
+这条机制是 `[DESIGN-ARCH-223]` §9「信息密度对齐」的根因：默认 Ink TUI 与经典订阅的是
+同一个 `onStatus`，但经典每个事件打一行、Ink 把所有事件压成 spinner 的一行 detail，
+且 `useQueryBridge` 的 `onStatus` 没有 `'init'` 分支 ⇒ 仪式链事件落不到转录区。
+解法见 `cli/processDisclosure.js` 头注。
 
 ### uiPrompt.js 兼容层（现有）
 
