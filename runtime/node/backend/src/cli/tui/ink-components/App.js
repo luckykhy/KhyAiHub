@@ -7530,6 +7530,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
     streaming: query.streaming,
     queueLen: query.queueLen || 0,
     notifications: _visibleNotifications,
+    // 过程披露账本（[DESIGN-ARCH-223] §9）：右栏「过程」段数据源。SidebarPanel 的
+    // 该段在 prop 缺席时不渲染 ⇒ 删掉这一行即逐字节回退今日看板。
+    // ⚠ 这是本方案唯一往 App.js 新增的一行（R2b 存量巨石只许减不许增，见 ARCH-223 §9.6 D-2）。
+    processLedger: query.processLedger,
     nowTick,
     now: _notifyNow,
     notifyTtl: _notifyTtl,

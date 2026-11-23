@@ -4381,6 +4381,9 @@ ${history}
     status,
     statusDetail,
     turnPhase,
+    // 过程披露账本（[DESIGN-ARCH-223] §9）：右栏「过程」段的数据源。是可变对象的活引用，
+    // 不触发按事件重渲染 —— 只在回合结束等既有状态变化时随帧读到最新内容。
+    processLedger: processLedgerRef.current,
     compaction,
     contextPlan,
     controlRequest,
