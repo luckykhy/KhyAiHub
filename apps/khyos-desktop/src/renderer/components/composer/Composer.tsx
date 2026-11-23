@@ -3,7 +3,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useAppDispatch, useAppSelector } from '../../state/store'
 import { store } from '../../state/store'
-import { addMessage, updateMessage, setMessageStatus, setStreaming, setAgentWorking, recordLastPrompt, clearSessionLoadError, setCurrentSession } from '../../state/messageSlice'
+import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPrompt, clearSessionLoadError, setCurrentSession } from '../../state/messageSlice'
 import { beginToolTurn } from '../../state/toolExecutionSlice'
 import { addToast } from '../../state/toastSlice'
 import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, type ModelOption } from '../../utils/useModelCatalog'
@@ -130,7 +130,7 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
         title={error || `当前会话上下文已用 ${formatCompactNumber(used)} tokens`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -228,7 +228,7 @@ function BackgroundTasksButton() {
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 tabular-nums whitespace-nowrap"
         title={`打开运行中的后台任务：${label}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -628,6 +628,9 @@ export function Composer({
   )
   const retryRequest = useAppSelector((s) => s.message.retry)
   const inFlight = sending || globalStreaming
+  // 发送按钮禁用态单一真源：disabled 与 aria-disabled 共用同一个表达式，
+  // 避免两处各写一份、日后只改一处导致语义漂移。
+  const sendDisabled = inFlight || (!input.trim() && attachments.length === 0)
   // 已等待秒数（纯 UI 计时器，1s 心跳，非任务截止 —— 规则 3 合规）
   const [elapsedSec, setElapsedSec] = useState(0)
   useEffect(() => {
@@ -1087,7 +1090,6 @@ export function Composer({
     dispatch(beginToolTurn({ messageId: assistantId }))
     dispatch(addMessage({ id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), status: 'streaming' }))
     dispatch(setStreaming(true))
-    dispatch(setAgentWorking(true))
     dispatch(recordLastPrompt(displayText))
     setSending(true)
     setInput('')
@@ -1116,7 +1118,6 @@ export function Composer({
     if (!api?.aiSend) {
       dispatch(updateMessage({ id: assistantId, updates: { content: '', status: 'error', error: 'preload 未注入：__KHYOS__ 不可用，请重启应用' } }))
       dispatch(setStreaming(false))
-      dispatch(setAgentWorking(false))
       setSending(false)
       return
     }
@@ -1174,12 +1175,10 @@ export function Composer({
         }))
       }
       dispatch(setStreaming(false))
-      dispatch(setAgentWorking(false))
       setSending(false)
     }).catch((err: unknown) => {
       dispatch(updateMessage({ id: assistantId, updates: { content: `AI 请求失败：${String(err)}，请稍后重试`, status: 'error', error: String(err) } }))
       dispatch(setStreaming(false))
-      dispatch(setAgentWorking(false))
       setSending(false)
     })
   }
@@ -1368,11 +1367,17 @@ export function Composer({
               整簇（上下文用量 / 后台任务 / 模式 / 推理强度 / 模型 / 停止 / 发送）。
               **这里不画分隔线**（2026-10-26 人定）：框内零线条，工具栏与正文靠
               留白隔开。
-              右侧拆成两个子簇：状态簇（字数 / 上下文用量 / 后台任务，纯读数）与
-              动作簇（模式 / 强度 / 模型 / 停止 / 发送，可点）。簇间 gap-2、簇内
-              gap-1，动作簇 shrink-0 —— 窄窗换行时状态簇整体让位到上一行，发送
-              按钮不会被拆散混排。各项 whitespace-nowrap，窄窗口下换行而不是把
-              发送按钮挤出卡片（此前无 nowrap 导致提示文字竖排、发送被裁切）。 */}
+              右侧拆成两个子簇，靠**色阶 + 间距**分层而不是画线（P1-3）：
+                · 状态簇（字数 / 上下文用量 / 后台任务）是读数 —— 只反映当前状态、
+                  不改变任何设置，用 --color-foreground-subtle 退到背景，
+                  tabular-nums 防数字刷新时跳动；其中上下文用量 / 后台任务本身
+                  可点开弹窗，保留 hover 提亮的可点 affordance，但常态仍按读数渲染。
+                · 动作簇（模式 / 强度 / 模型 / 停止 / 发送）是可点控件 —— 用
+                  --color-foreground-muted，比读数高一档，与读数一眼分开。
+              簇间 gap-3（12px）、簇内 gap-1，动作簇 shrink-0 —— 窄窗换行时状态
+              簇整体让位到上一行，发送按钮不会被拆散混排。各项 whitespace-nowrap，
+              窄窗口下换行而不是把发送按钮挤出卡片（此前无 nowrap 导致提示文字
+              竖排、发送被裁切）。 */}
           <div className={`flex items-center justify-between gap-2 ${barPadClass}`}>
             <div className={`flex items-center gap-0.5 shrink-0 ${leftGroupClass}`}>
             <AddContextButton
@@ -1381,12 +1386,12 @@ export function Composer({
             />
           </div>
 
-            <div className="flex items-center gap-2 flex-wrap justify-end min-w-0">
-              {/* 状态簇 — 读数型信息，视觉上退到背景（更淡的中性色）。 */}
+            <div className="flex items-center gap-3 flex-wrap justify-end min-w-0">
+              {/* 状态簇 — 读数：foreground-subtle 退到背景，比动作簇的 muted 差一档。 */}
               <div className="flex items-center gap-1 min-w-0">
                 {/* 字数最先让位：窗口 <900px 时隐藏（最小窗宽 800，见 desktopUiContract） */}
                 {input.length > 0 && (
-                  <span className="hidden min-[900px]:inline text-xs text-foreground-muted tabular-nums">{input.length} 字</span>
+                  <span className="hidden min-[900px]:inline text-xs text-foreground-subtle tabular-nums">{input.length} 字</span>
                 )}
                 {/* P3-6: 上下文已用/总量 按钮 — 对齐 ZCode 实测 a57
                     「上下文已用 X / 总量 Y」+ G0d 用量弹窗（点开看容量与占比） */}
@@ -1398,7 +1403,7 @@ export function Composer({
                 <BackgroundTasksButton />
               </div>
 
-              {/* 动作簇 — 可点控件，整体不换行、不压缩。 */}
+              {/* 动作簇 — 可点控件：foreground-muted，整体不换行、不压缩。 */}
               <div className="flex items-center gap-1 shrink-0">
                 {/* 模式选择器（ZCode G0b「切换模式」combobox，四项 mode.description.*） */}
                 {onModeChange && <ModeSelector mode={agentMode} onModeChange={onModeChange} />}
@@ -1440,8 +1445,9 @@ export function Composer({
                 )}
                 <button
                   onClick={() => handleSend()}
-                  disabled={inFlight || (!input.trim() && attachments.length === 0)}
-                  className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-primary hover:bg-primary-hover active:bg-primary-active transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
+                  disabled={sendDisabled}
+                  aria-disabled={sendDisabled}
+                  className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
                 >
                   <span>发送</span>
                   <Icon name="send" size={14} className="shrink-0" />
@@ -1454,4 +1460,3 @@ export function Composer({
     </div>
   )
 }
-

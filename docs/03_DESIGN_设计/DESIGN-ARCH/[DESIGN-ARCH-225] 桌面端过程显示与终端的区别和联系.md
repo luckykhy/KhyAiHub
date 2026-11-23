@@ -146,7 +146,7 @@
 | **G2** | ~~`ProgressBar`/`usePacedPercent`/`pacedProgress` 整条车道零消费方~~ **已关闭（2026-11-23 第二轮）** | 三者曾只互相引用，全仓（排除 `out/`）无 `<ProgressBar` 渲染点；唯一有百分比的是 `task.progress_pct`，而 `TaskMonitorDialog.tsx:213` 用纯文本渲染 | 一段完整的"1% 1% 渐进加载"实现只活在 `tests/pacedProgress.test.mjs:41-149` 里。现已接上，并有测试钉住"不许再退化成零消费方" |
 | **G3** | 桌面端「在跑」的表达分散在六处，各写一套 | `MessageBubble.tsx:296-324`（WaitingCard）、`Composer.tsx:1337-1349`（在途条）、`ToolExecutionPanel.tsx:312-317`（面板头）、`AgentbusSection.tsx:111-121`、`AmooSecretaryPane.tsx:305-312`、`EnvironmentsPage.tsx:474-476` | 六套秒心跳、六套 ≥60s 文案、`env.progress` 甚至是自由文本字符串 |
 | **G4** | 终端裁剪标记无任何端侧渲染 | `toolExecutionSink.js:248-251` 白纸黑字："`view.truncatedZones` 记录了哪一区被裁，但目前没有任何端侧渲染这个标记" | 指令区被裁在屏幕上是隐式的，用户以为看到了全部 |
-| **G5** | 桌面端死字段/死状态/不可达状态 | `message.trajectory`/`message.toolCalls`（`MessageBubble.tsx:53-54`、`messageSlice.ts:22`）全仓无写入方；`isAgentWorking`/`currentThinking`（`messageSlice.ts:51-52,130-134`）无 UI 读取方；`pending` 态（`toolExecutionSlice.ts:5`）因 `startToolExecution` 恒置 `'running'`（`:82`）而不可达 | 类型系统在说谎，读代码的人会按声明推理 |
+| **G5** | ~~桌面端死字段/死状态/不可达状态~~ **已关闭（2026-11-23 第四轮）** | 五项：`trajectory`/`toolCalls`/`toolCallIds`（0 写入）、`isAgentWorking`（4 写入 0 读取）、`currentThinking`（0 写 0 读）、`pending` 工具态（不可达） | 类型系统在说谎，读代码的人会按声明推理。已全部删除，见 §10.7 |
 | **G6** | webRemoteHub 下发丢字段 | `src/main/remote/index.ts:272-275` 的 `tool_result` 帧只带 `{tool, ok}`，丢 input/result/diff/elapsed/affectedFiles | 手机端看不到工具细节，与桌面端契约不一致 |
 | **G7** | 跨进程汇总未实现 | `TaskMonitorDialog.tsx:7-8` 与 `src/host/index.ts:878-879` 均注明"跨进程工具调用汇总不在首版范围"；`Composer.tsx:259` Bash 子进程计数恒 0 | 任务监控面板的数字是局部真值，容易被当成全局真值 |
 
@@ -171,7 +171,6 @@
 | **Q1** | 桌面端要不要阶段机？ | **已裁 = (a)**（2026-11-23，人裁决）：要，走 S1 的 `ai.turn` IPC 广播。依据见 §7.1 |
 | **Q2** | 两端过程显示要不要统一到同一个组件库？ | (a) 统一（成本高，终端是字符网格）；(b) 不统一 UI、只统一契约（本文倾向）；(c) 只统一 diff/词表/pacedProgress 三类底层 |
 | **Q3** | CC 模式的过程显示算不算本期范围？ | `CcApp.js:933-944` 是 500ms 回声桩，`isCcPreview()` 恒 true（`utils/ccMode.js:35-37`）。在 CC 接上真 AI 网关之前，给它做过程显示等于给回声桩做 UI |
-| **Q4** | 死字段 G5 是接还是删？ | 五项各有取舍；`trajectory`/`toolCalls` 看着像给 `MessageBubble.tsx:148-232,234-274` 那条死渲染路径准备的 |
 | **Q5** | 终端裁剪标记（G4）由哪端先做？ | 桌面端没有行帽，先做等于凭空造需求；终端先做更自然，但会加 `KHY_*` 门控（`check-tui-gates` 余量需先数） |
 
 
@@ -209,7 +208,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 1. 桌面端任一"在跑"表达都能回答"第几步、在等谁、已等多久"，且答案来自单一状态源（G3 关闭）。
 2. `ai.turn` 广播落地后，桌面端与终端的阶段词汇在同一张表里可逐项对齐（L1）。
 3. ~~pacedProgress 对拍守卫存在，三处常量任一漂移即 CI 红（L3）~~ **已满足（§10.6）**。
-4. 死字段五项全部有明确归属（接了或删了），无 TODO 悬挂超过一个迭代（G5）。
+4. ~~死字段五项全部有明确归属（接了或删了）~~ **已满足（§10.7）：五项全删。**
 5. 不新增 `KHY_*` 门控；若必须新增，先跑 `node scripts/ci/check-tui-gates.js` 报数。
 6. `node scripts/ci/check-repo-layout.js` 的 `docs-index-complete` 不因本文上升（基线 0）；其余 finding 与既有基线逐项比对，不用 exit code 判断。
 
@@ -277,7 +276,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 - **S2**（六处收敛为 `<ProcessIndicator>` 组件）：三处已统一到单一真源，但没抽共用组件；另三处按 §10.2 不接。
 - **S3**（pacedProgress 三处对拍守卫）：**已做，见 §10.6**，L3 关闭。
 - **S4**（ProgressBar 死车道接上或删掉）：**已做，见 §10.5**，G2 关闭。
-- **S5**（G5 死字段接或删）：未做。`isAgentWorking`/`currentThinking` 现在与 `turnPhase` 并存，更明显地暴露为死状态。
+- **S5**（G5 死字段接或删）：**已做，见 §10.7**，G5 关闭。
 - **G6**（webRemoteHub 的 `tool_result` 丢字段）：未做。
 - **G7**（跨进程汇总）：未做。
 - 并发风险：落地期间（13:16–13:40）仓库内有另一代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 decisionLine 一线），与本次落点无重叠；`runtime/node/backend/` 根目录另有三个 bash 重定向事故垃圾文件（`0)`、`console.log(JSON.stringify(l`、`l.slice(4))…`）未处理。
@@ -340,4 +339,42 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 **验证**：`pacedProgress.test.mjs` 13/13 通过（原 11 例 + 新增 2 例）；
 第一组全量 378/378 通过（此前 376）；改动为 95 行纯新增，`git diff` 无行尾噪音。
+---
+
+## 10.7 S5 落地记录（2026-11-23 第四轮）
+
+**G5 关闭：五项全部删除，没有留中间态。**
+
+裁决前逐条核实（文档原指控有两处不准，已订正）：
+
+| 项 | 文档原指控 | 实测 | 处置 |
+|---|---|---|---|
+| `Message.trajectory` | 0 写入 | ✅ 属实 | **删** |
+| `Message.toolCalls` / `toolCallIds` | 0 写入 | ✅ 属实 | **删** |
+| `isAgentWorking` | 「无 UI 读取方」 | ✅ 属实，但比指控更糟：**4 个写入点、0 个读取点**（Composer 每次发送/停止都在白写） | **删**（连 4 处 dispatch 一起） |
+| `currentThinking` | 无 UI 读取方 | ✅ 属实，且 0 写入 0 读取 | **删** |
+| `pending` 工具态 | 不可达 | ✅ 属实（`startToolExecution` 落库即 `running`） | **从联合类型删** |
+
+删除范围：`messageSlice.ts`（`TrajectoryStep` 接口、`trajectory`/`toolCallIds` 字段、
+`isAgentWorking`/`currentThinking` 字段与两个 reducer 与全部复位点与导出）、
+`MessageBubble.tsx`（`ToolCall`/`TrajectoryStep` 两个局部接口、`TrajectoryTimeline` 85 行、
+`ToolCallCard` 41 行、两个死渲染块，共 **-160 行**）、
+`Composer.tsx`（4 处 `dispatch(setAgentWorking(...))` 与 import）、
+`toolExecutionSlice.ts`（`'pending'` 出联合类型）。
+
+**没有动的**：`--color-trajectory-*` CSS 色 token。它们被 `ThinkingBlock.tsx`、
+`MessageBubble` 用户名/助手名、`usageCharts.tsx` 真实消费，与死掉的 trajectory 字段同名但无关。
+
+**顺带订正测试**：`thinkingBlockState.test.cjs` 原先断言「ThinkingBlock 渲染在
+`TrajectoryTimeline` 之前」，锚点已删。不变式「思考 → 动作 → 答复」仍然成立，
+锚点改成活着的 `<ToolExecutionPanel`（「动作」那一档）。
+
+**验证**：第一组 378/378；第二组 327/334，7 个失败全是存量 `Cannot find module jsdom`
+（jsdom 既没装也没在 devDependencies 声明），其中 `toolExecutionPlacement` 单独复核过，
+确证只是 jsdom；我改的 `thinkingBlockState` 18/18。两侧 typecheck 均 exit 0、无新增错误。
+
+**过程中的环境插曲**：本轮多次遇到瞬时 I/O 失败（`Test-Path` 对确已存在的路径报不存在、
+同一字面量的 node.exe 报 not recognized），根因是机器内存压力（空闲物理 2.18 GB、
+空闲虚拟 1.46 GB、页面文件峰值 2150 MB）叠加并发代理在跑重活。所有「通过」结论均已重跑确认，
+不接受单次读数。
 *落稿 2026-11-23。事实基线全部来自同日两轮只读侦察，未改动任何源码；文中所有 `文件:行号` 为侦察时读数，动手前需按 §8 复核。*

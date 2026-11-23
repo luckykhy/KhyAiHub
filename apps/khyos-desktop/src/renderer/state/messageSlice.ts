@@ -4,23 +4,12 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'sending' | 'streaming' | 'complete' | 'error'
 
-export interface TrajectoryStep {
-  type: 'user' | 'assistant' | 'reasoning' | 'tool-call' | 'tool-result'
-  content: string
-  toolName?: string
-  toolInput?: Record<string, unknown>
-  toolResult?: string
-  timestamp: number
-}
-
 export interface Message {
   id: string
   role: MessageRole
   content: string
   timestamp: number
   status: MessageStatus
-  trajectory?: TrajectoryStep[]
-  toolCallIds?: string[]
   /**
    * Full reasoning text (assistant messages only). Accumulated chunk by chunk
    * during streaming via appendMessageReasoning; the finishing paths
@@ -61,8 +50,6 @@ interface MessageState {
   // Wall-clock time of the in-flight request start (null at rest) — lets any
   // component show an elapsed counter without owning the send itself.
   streamingSince: number | null
-  isAgentWorking: boolean
-  currentThinking: string | null
   // 当前回合阶段（[DESIGN-ARCH-225] S1）。单一真源是后端 turnPhaseTracker 的
   // snapshot()，经 host ai.turn 广播到这里。六处「在跑」表达（WaitingCard /
   // Composer 在途条 / 工具面板头 / agentbus / 秘书 / env）都读这一个字段，
@@ -94,8 +81,6 @@ const initialState: MessageState = {
   currentSessionId: null,
   isStreaming: false,
   streamingSince: null,
-  isAgentWorking: false,
-  currentThinking: null,
   turnPhase: null,
   error: null,
   isLoadingSession: false,
@@ -147,12 +132,6 @@ const messageSlice = createSlice({
     requestRetry: (state, action: PayloadAction<string>) => {
       state.retry = { prompt: action.payload, seq: (state.retry?.seq ?? 0) + 1 }
     },
-    setAgentWorking: (state, action: PayloadAction<boolean>) => {
-      state.isAgentWorking = action.payload
-    },
-    setCurrentThinking: (state, action: PayloadAction<string | null>) => {
-      state.currentThinking = action.payload
-    },
     // 回合阶段：整包替换（快照语义，不做字段级 merge —— 半新半旧的阶段比没有
     // 阶段更糟）。clearTurnPhase 只在会话级复位时用，单轮结束不清：终态
     // （已完成 / 已中断）要留在屏幕上，直到下一轮把它覆盖掉。
@@ -169,8 +148,6 @@ const messageSlice = createSlice({
       state.messages = []
       state.isStreaming = false
       state.streamingSince = null
-      state.isAgentWorking = false
-      state.currentThinking = null
       state.turnPhase = null
       state.error = null
       state.isLoadingSession = false
@@ -180,8 +157,8 @@ const messageSlice = createSlice({
       state.retry = null
     },
     // Replace the whole stream at once — used when a persisted session is
-    // loaded (sidebar task click / 重载会话). Keeps streaming/agent flags at
-    // rest so a load never looks like an in-flight generation.
+    // loaded (sidebar task click / 重载会话). Keeps streaming flags at rest so
+    // a load never looks like an in-flight generation.
     // 带会话 id：消息区要靠它判断「屏幕上的内容属于哪个会话」（失败态下决定
     // 该不该保留这批内容）。
     setMessages: (state, action: PayloadAction<{ sessionId: string; messages: Message[] }>) => {
@@ -189,8 +166,6 @@ const messageSlice = createSlice({
       state.messagesSessionId = action.payload.sessionId
       state.isStreaming = false
       state.streamingSince = null
-      state.isAgentWorking = false
-      state.currentThinking = null
       state.turnPhase = null
       state.error = null
     },
@@ -227,7 +202,7 @@ const messageSlice = createSlice({
 
 export const {
   addMessage, updateMessage, appendMessageContent, appendMessageReasoning, setMessageStatus,
-  setStreaming, setAgentWorking, setCurrentThinking, setError,
+  setStreaming, setError,
   setTurnPhase, clearTurnPhase,
   clearMessages, setCurrentSession, setMessages,
   recordLastPrompt, requestRetry,
