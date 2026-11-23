@@ -87,3 +87,35 @@ test('对话框是只读轮询（1s）：只读快照、可展开、ESC 关闭�
   assert.doesNotMatch(dialogSrc, /ipcRenderer|invoke\(/, '渲染进程只能经 preload 暴露的 API，不得直接碰 IPC');
   assert.doesNotMatch(dialogSrc, /abort|cancelRun|retryRun|\.post\(|\.delete\(/, '首版不提供中止/重试');
 });
+
+// [DESIGN-ARCH-225] G2：ProgressBar / usePacedPercent / pacedProgress 三者曾经只互相
+// 引用，全仓（排除 out/）搜不到任何渲染点 —— 一整套「1% 1% 渐进加载」只活在
+// tests/pacedProgress.test.mjs 里。这里钉住它至少有一个真实消费方，并且节拍开关
+// 按「是否终值」判，不手抄后端的状态词表。
+test('队列任务的百分比接上了 ProgressBar（G2：确定进度车道不许再退化成零消费方）', () => {
+  assert.match(dialogSrc, /import \{ ProgressBar \} from '\.\.\/ui\/ProgressBar'/, '必须真的 import，而不是本地再画一个');
+  assert.match(
+    dialogSrc,
+    /task\.progressPct !== null && \(\s*<div[^>]*>\s*<ProgressBar/,
+    '有百分比就要渲染进度条'
+  );
+  assert.match(
+    dialogSrc,
+    /active=\{task\.completedAt === null\}\s*\n\s*pace=\{task\.completedAt === null\}/,
+    '节拍与定时器都按 completedAt 判：未完成的可能还在走，已完成的是终值'
+  );
+  // 数字仍是事实：原有的纯文本百分比不许被进度条替掉。
+  assert.match(dialogSrc, /\$\{task\.progressPct\}%/, '百分比文本要保留，条是动画、数字才是事实');
+});
+
+test('ProgressBar 至少有一个仓内渲染点（不许只剩定义）', () => {
+  const consumers = [
+    'renderer/components/layout/TaskMonitorDialog.tsx',
+  ];
+  for (const rel of consumers) {
+    assert.ok(existsSync(join(root, 'src', rel)), `missing ${rel}`);
+    assert.match(read(rel), /<ProgressBar\b/, `${rel} 必须渲染 <ProgressBar>`);
+  }
+  // 组件自身与它的测试不算消费方。
+  assert.doesNotMatch(read('renderer/components/ui/ProgressBar.tsx'), /<ProgressBar\b/);
+});

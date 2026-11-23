@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { ProgressBar } from '../ui/ProgressBar'
 
 // 任务监控（窗口菜单 → 任务监控，与进程监视器并列）。
 // 数据两段：本进程在跑的会话/工具（host 进程内存登记）+ 文件真源里的队列任务
@@ -213,6 +214,21 @@ function TaskRow({ task }: { task: MonitorTask }) {
             {task.progressPct === null ? '' : `${task.progressPct}%`}
           </span>
         </div>
+        {/* 队列任务的百分比此前只有一行纯文本，ProgressBar 整条车道因此零消费方
+            （[DESIGN-ARCH-225] G2）。这里接上：数字仍是事实，条是 1%/帧 的渐进动画。
+            节拍开关用 completedAt 判，不手抄后端的状态词表 —— 没有完成时间的任务
+            百分比还可能往前走，已完成的报的是终值，挂定时器反而是编造"还在动"。 */}
+        {task.progressPct !== null && (
+          <div className="mt-1.5">
+            <ProgressBar
+              value={task.progressPct}
+              max={100}
+              size="sm"
+              active={task.completedAt === null}
+              pace={task.completedAt === null}
+            />
+          </div>
+        )}
         <div className="mt-1 flex items-center gap-3 text-xs text-foreground-subtle">
           <span>{task.id}</span>
           {task.source && <span>来源 {task.source}</span>}
