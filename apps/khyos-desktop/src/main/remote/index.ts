@@ -74,6 +74,31 @@ function nextId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${rpcSeq}`
 }
 
+// 工具结果 → 手机帧里的一段有界预览。桌面端自己的卡片给 4000/600 字，
+// 手机页是纯文本流，再收紧一档；超长截断并标注，不静默吞掉尾部。
+// 认不出的形状退回 JSON，仍失败就退回空串 —— 绝不为了有东西可看而编内容。
+const REMOTE_PREVIEW_MAX = 300
+
+function remoteResultPreview(result: unknown): string | undefined {
+  let text: string
+  if (typeof result === 'string') {
+    text = result
+  } else if (result && typeof result === 'object') {
+    try {
+      text = JSON.stringify(result)
+    } catch {
+      return undefined
+    }
+  } else if (result === undefined || result === null) {
+    return undefined
+  } else {
+    text = String(result)
+  }
+  const flat = text.replace(/\s+/g, ' ').trim()
+  if (!flat) return undefined
+  return flat.length > REMOTE_PREVIEW_MAX ? `${flat.slice(0, REMOTE_PREVIEW_MAX)}…` : flat
+}
+
 export function createRemoteHub(deps: Deps): RemoteHub {
   const pending = new Map<string, (m: HostMessage) => void>()
   let server: any = null
@@ -270,7 +295,21 @@ export function createRemoteHub(deps: Deps): RemoteHub {
         return false
       }
       if (m.type === 'ai.toolResult') {
-        server.broadcastStream({ kind: 'tool_result', tool: String(m.tool || ''), ok: m.ok !== false })
+        // 手机端此前只拿得到 {tool, ok}，而 ok 还是手机页唯一没消费的字段 ——
+        // 失败与成功在手机上长得一模一样（[DESIGN-ARCH-225] G6）。这里补上
+        // 成败、耗时与一段有界的结果预览。
+        //
+        // 刻意**不**下发 input / diff.rows / affectedFiles：手机页是纯文本流，
+        // 红绿 diff 在它上面没有对应形态，而 diff.rows 动辄上千行、input 可能
+        // 带整份文件内容 —— 那会把一条 WS 帧撑爆，也会把本该留在桌面端的
+        // 细节推到手机上。要详情请用桌面端。
+        server.broadcastStream({
+          kind: 'tool_result',
+          tool: String(m.tool || ''),
+          ok: m.ok !== false,
+          elapsed: Number.isFinite(m.elapsed as number) ? Number(m.elapsed) : undefined,
+          preview: remoteResultPreview(m.result),
+        })
         return false
       }
       if (m.type === 'ai.controlRequest') {

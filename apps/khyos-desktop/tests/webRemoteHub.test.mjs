@@ -85,12 +85,48 @@ test('手机的任务/会话/发消息请求映射到 host IPC 协议', async ()
   assert.equal(gen.options.sessionId, 's1', 'ai.generate 应带上手机选中的 sessionId')
   hub.consume({ type: 'ai.chunk', id: gen.id, chunk: { text: '第一段' } })
   hub.consume({ type: 'ai.toolCall', id: gen.id, tool: 'readFile' })
+  hub.consume({
+    type: 'ai.toolResult',
+    id: gen.id,
+    tool: 'readFile',
+    ok: true,
+    elapsed: 1234,
+    result: { success: true, path: 'main.ts' },
+  })
   hub.consume({ type: 'ai.result', id: gen.id, ok: true, text: '完成', sessionId: 's1' })
   await new Promise((res) => setTimeout(res, 200))
   const streams = got.filter((m) => m.type === 'khy_stream')
-  assert.deepEqual(streams.map((m) => m.event.kind), ['chunk', 'tool_call', 'end'])
+  assert.deepEqual(streams.map((m) => m.event.kind), ['chunk', 'tool_call', 'tool_result', 'end'])
   assert.equal(streams[0].event.text, '第一段')
-  assert.equal(streams[2].event.sessionId, 's1', '结束帧应把会话 id 回给手机')
+  assert.equal(streams[3].event.sessionId, 's1', '结束帧应把会话 id 回给手机')
+
+  // [DESIGN-ARCH-225] G6：tool_result 帧此前只带 {tool, ok}，而 ok 还是手机页
+  // 唯一没消费的字段 —— 失败与成功在手机上长得一模一样。现在必须带上成败、
+  // 耗时与一段有界预览；超长要截断标注，不静默吞尾部。
+  const tr = streams[2].event
+  assert.equal(tr.tool, 'readFile')
+  assert.equal(tr.ok, true)
+  assert.equal(tr.elapsed, 1234)
+  assert.ok(typeof tr.preview === 'string' && tr.preview.length > 0, '应有结果预览')
+  assert.ok(tr.preview.length <= 301, `预览必须有界（实际 ${tr.preview.length}）`)
+  assert.ok(!('diff' in tr) && !('input' in tr) && !('affectedFiles' in tr),
+    '不得把 diff/input/affectedFiles 下发到手机：会把 WS 帧撑爆，详情归桌面端')
+
+  // 失败必须与成功可区分：ok=false 时帧里就是 false，不能默认成 true。
+  hub.consume({ type: 'ai.toolResult', id: gen.id, tool: 'shell', ok: false, elapsed: 90, result: 'EACCES' })
+  await new Promise((res) => setTimeout(res, 200))
+  const failed = got.filter((m) => m.type === 'khy_stream').pop()
+  assert.equal(failed.event.ok, false, '失败必须如实送达')
+  assert.equal(failed.event.preview, 'EACCES')
+
+  // 没有 elapsed / result 时（旧 host 或纯工具轮）不得崩，字段缺省即可。
+  hub.consume({ type: 'ai.toolResult', id: gen.id, tool: 'noop' })
+  await new Promise((res) => setTimeout(res, 200))
+  const bare = got.filter((m) => m.type === 'khy_stream').pop()
+  assert.equal(bare.event.tool, 'noop')
+  assert.equal(bare.event.ok, true)
+  assert.equal(bare.event.elapsed, undefined)
+  assert.equal(bare.event.preview, undefined)
 
   // 手机转达审批 → host ai.controlResponse
   toHost.length = 0
