@@ -26,6 +26,15 @@ try {
 } catch {
   _tcNoise = null;
 }
+// Process-disclosure ledger ([DESIGN-ARCH-223] information-density alignment).
+// Fail-soft like _tcNoise: missing leaf → nothing disclosed, byte-identical to
+// today's behavior where each ritual event just overwrote the spinner detail.
+let _processLedger;
+try {
+  _processLedger = require('../processLedgerNotice');
+} catch {
+  _processLedger = null;
+}
 // Adapter-status payload contract + footer identity equality (single source of
 // truth, pure). `khy:adapter:status` carries a STRING; normalizing it here (and
 // short-circuiting unchanged updates) kills the adapterInfo identity-thrash that
@@ -540,6 +549,9 @@ function useQueryBridge(hostHandlers = {}) {
     }
   }
   const _tpTracker = turnPhaseTrackerRef.current;
+  // Per-turn process-disclosure ledger. A ref, not state: onStatus mutates it in
+  // place and it is only read at turn end, so it must not re-render per event.
+  const processLedgerRef = useRef(null);
   const [adapterInfo, setAdapterInfo] = useState({});
   // Latest turn's reported token usage, used to show a TRUE context-window fill
   // in the footer (previously the footer pinned contextPct to 0 — a fake 0%).
@@ -1622,6 +1634,9 @@ ${history}
       // web-search `notice` emitted after the promise resolved) so they cannot
       // revive the spinner to "思考中…" after the answer is already shown.
       const myTurn = ++turnSeqRef.current;
+      // Fresh disclosure ledger per turn: ritual-chain events fold within a turn
+      // and never leak into the next one.
+      if (_processLedger) _processLedger.ensureProcessLedger(processLedgerRef, process.env);
       let settled = false;
       const safeSetStatus = (s) => {
         if (!settled && turnSeqRef.current === myTurn) {
@@ -2303,6 +2318,14 @@ ${history}
             contextBudget: p.contextBudget || 0,
             autoCompactAt: p.autoCompactAt || 0,
           });
+          return;
+        }
+        // Process disclosure: ritual-chain narration (step N/5, task self-check,
+        // intent assurance, codebase prefetch…) folds into the per-turn ledger
+        // instead of overwriting the spinner's detail line. 'key' events (failure
+        // signals, elapsed heartbeats, channel switches) return false and keep
+        // flowing down below, so folding can never hide a problem.
+        if (_processLedger && _processLedger.noteProcessEvent(processLedgerRef.current, evt)) {
           return;
         }
         // Retain the human-readable detail (message). A bare string that is itself a
@@ -3402,7 +3425,7 @@ ${history}
         // merged. Pure & total: returns the same array on no-op, so React
         // skips a re-render. Gate KHY_TUI_DEDUP_WINDOW_MS (0/false/off/no →
         // entire sweep off), semantics locked by queryBridgeTimelineLeaf.
-        setMessages((m) => _withCascadeNotice(dedupAdjacentAssistantBursts(m, process.env), result));
+        setMessages((m) => _plNotice(_withCascadeNotice(dedupAdjacentAssistantBursts(m, process.env), result), processLedgerRef.current));
         // Record context occupancy from the turn's reported usage so the footer
         // shows a real fill percentage instead of a hardcoded 0%.
         const usage = result && result.tokenUsage;
@@ -4411,6 +4434,19 @@ function _withCascadeNotice(messages, result) {
     return list;
   }
 }
+/**
+ * 回合结束的过程披露：把本回合折起来的仪式链事件合成**一条** notice。
+ *
+ * 落点说明（与棘轮共存）：调用点在 useQueryBridge 最大的函数块内部，L1 文件棘轮的
+ * HARD 指标（最长块）不允许新增行，故这里只放一行转发，逻辑全住
+ * src/cli/tui/processLedgerNotice.js。同 _withCascadeNotice 的做法。
+ *
+ * @param {Array} messages 既有消息数组（dedup 后）
+ * @param {object|null} ledger 本回合的过程披露账本
+ * @returns {Array}
+ */
+const _plNotice = (messages, ledger) =>
+  _processLedger ? _processLedger.withProcessLedgerNotice(messages, ledger) : messages;
 
 /**
  * 有界自动续跑 —— TUI 侧的循环骨架（[DESIGN-ARCH-135] 三期）。
