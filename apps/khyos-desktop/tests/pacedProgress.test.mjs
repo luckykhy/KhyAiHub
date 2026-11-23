@@ -13,6 +13,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const {
   PACED_STEP_MS,
@@ -148,4 +150,97 @@ test('输入非法一律收敛，绝不抛异常', () => {
 
 test('无 matchMedia 环境（Node / SSR）不主张减少动效', () => {
   assert.equal(prefersReducedMotion(), false);
+});
+
+// ── 跨端对拍（[DESIGN-ARCH-225] L3）──────────────────────────────────────────
+//
+// pacedProgress 有三份各自为政的实现（桌面端 / 浏览器 ui-shared / 后端 CLI），
+// 注释里三处都写着「改动请几处一起改」，但**没有任何机械守卫**——上面那个
+// 「节拍常量与浏览器/CLI 侧同一套口径」只把桌面端的值跟字面量比，后端或浏览器
+// 侧漂移了它照样绿。这里真的把那两个模块 require 进来逐值对拍。
+//
+// 桌面端按设计只有**确定进度**一条车道，所以没有 CAP / 尾巴档（那是「分母未知、
+// 只能逼近天花板」的车道用的）—— 这不属于漂移，是既定的范围差。
+test('三处实现逐值一致：桌面端 ⊂ 后端 = 浏览器（L3 对拍守卫）', async () => {
+  const repoRoot = new URL('../../..', import.meta.url);
+  const backend = await import(
+    new URL('runtime/node/backend/src/services/progressiveProgress.js', repoRoot)
+  );
+  const browser = await import(
+    new URL('runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js', repoRoot)
+  );
+
+  // 后端与浏览器必须七项全同（那一份是给「不确定进度」用的完整车道）。
+  const full = {
+    stepMs: backend.STEP_MS,
+    easeAfter: backend.EASE_AFTER,
+    slowStepMs: backend.SLOW_STEP_MS,
+    cap: backend.CAP,
+    tailStepMs: backend.TAIL_STEP_MS,
+    tailCap: backend.TAIL_CAP,
+    renderMs: backend.RENDER_MS,
+  };
+  assert.deepEqual(
+    {
+      stepMs: browser.STEP_MS,
+      easeAfter: browser.EASE_AFTER,
+      slowStepMs: browser.SLOW_STEP_MS,
+      cap: browser.CAP,
+      tailStepMs: browser.TAIL_STEP_MS,
+      tailCap: browser.TAIL_CAP,
+      renderMs: browser.RENDER_MS,
+    },
+    full,
+    '后端与浏览器的节拍常量必须逐值一致'
+  );
+
+  // 桌面端必须与后端在共有四项上一致。
+  const shared = {
+    stepMs: PACED_STEP_MS,
+    easeAfter: PACED_EASE_AFTER,
+    slowStepMs: PACED_SLOW_STEP_MS,
+    renderMs: PACED_RENDER_MS,
+  };
+  assert.deepEqual(
+    shared,
+    {
+      stepMs: backend.STEP_MS,
+      easeAfter: backend.EASE_AFTER,
+      slowStepMs: backend.SLOW_STEP_MS,
+      renderMs: backend.RENDER_MS,
+    },
+    '桌面端与后端的共有节拍常量必须逐值一致'
+  );
+
+  // 「一帧最多 +1%」是三处共同的硬不变式。后端与桌面端都导出了常量，可直接对拍；
+  // 浏览器侧（ui-shared）在 pacedProgress.js:53 有同一个 const 但**没有导出**，
+  // 所以那一侧只能行为验证 —— 见下一个 test。
+  assert.equal(PACED_MAX_STEPS_PER_CALL, backend.MAX_STEPS_PER_CALL);
+  assert.equal(backend.MAX_STEPS_PER_CALL, 1);
+});
+
+test('浏览器侧同守「一次采样最多 +1%」（它不导出该常量，只能行为验证）', () => {
+  const repoRoot = new URL('../../..', import.meta.url);
+  const browserPath = fileURLToPath(
+    new URL('runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js', repoRoot)
+  );
+  // .js CJS 模块，在 ESM 测试里经 createRequire 载入。
+  const browser = createRequire(import.meta.url)(browserPath);
+
+  const T0 = 1_700_000_000_000;
+  const pacer = browser.createPacer({
+    now: () => T0,
+    startedAt: T0,
+    determinate: false, // 不确定进度 → 目标 TAIL_CAP，会持续前进
+  });
+
+  const first = pacer.percent(T0 + browser.STEP_MS);
+  assert.equal(first, 1, '第一个节拍走一格');
+  // 中间隔了整整 60 秒：攒下的时间债必须被丢弃，仍然只 +1%。
+  const afterLongGap = pacer.percent(T0 + 60_000);
+  assert.equal(
+    afterLongGap - first,
+    1,
+    `一次采样最多 +1%（实际 +${afterLongGap - first}）—— 时间债一次性吐出就是「跳」`
+  );
 });

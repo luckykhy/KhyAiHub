@@ -208,7 +208,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 1. 桌面端任一"在跑"表达都能回答"第几步、在等谁、已等多久"，且答案来自单一状态源（G3 关闭）。
 2. `ai.turn` 广播落地后，桌面端与终端的阶段词汇在同一张表里可逐项对齐（L1）。
-3. pacedProgress 对拍守卫存在，三处常量任一漂移即 CI 红（L3）。
+3. ~~pacedProgress 对拍守卫存在，三处常量任一漂移即 CI 红（L3）~~ **已满足（§10.6）**。
 4. 死字段五项全部有明确归属（接了或删了），无 TODO 悬挂超过一个迭代（G5）。
 5. 不新增 `KHY_*` 门控；若必须新增，先跑 `node scripts/ci/check-tui-gates.js` 报数。
 6. `node scripts/ci/check-repo-layout.js` 的 `docs-index-complete` 不因本文上升（基线 0）；其余 finding 与既有基线逐项比对，不用 exit code 判断。
@@ -275,7 +275,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 ### 10.4 未做 / 遗留
 
 - **S2**（六处收敛为 `<ProcessIndicator>` 组件）：三处已统一到单一真源，但没抽共用组件；另三处按 §10.2 不接。
-- **S3**（pacedProgress 三处对拍守卫）：未做。
+- **S3**（pacedProgress 三处对拍守卫）：**已做，见 §10.6**，L3 关闭。
 - **S4**（ProgressBar 死车道接上或删掉）：**已做，见 §10.5**，G2 关闭。
 - **S5**（G5 死字段接或删）：未做。`isAgentWorking`/`currentThinking` 现在与 `turnPhase` 并存，更明显地暴露为死状态。
 - **G6**（webRemoteHub 的 `tool_result` 丢字段）：未做。
@@ -316,4 +316,28 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 
 ---
+---
+
+## 10.6 S3 落地记录（2026-11-23 第三轮）
+
+**L3 关闭：pacedProgress 三处实现有了机械对拍守卫。**
+
+对拍加在**已登记**的 `tests/pacedProgress.test.mjs` 里（不新增文件，因此不必碰
+`package.json` 的 test 脚本 —— 那一行正被并发代理改动，见 §10.4）。两段：
+
+1. **常量逐值对拍**：把后端 `runtime/node/backend/src/services/progressiveProgress.js` 与
+   浏览器 `runtime/substrate/platform/packages/ui-shared/src/progress/pacedProgress.js`
+   真的 import 进来，七项（`STEP_MS / EASE_AFTER / SLOW_STEP_MS / CAP / TAIL_STEP_MS /
+   TAIL_CAP / RENDER_MS`）必须全同；桌面端 `pacedProgress.ts` 与后端在共有四项上必须全同。
+   桌面端按设计没有 `CAP` / 尾巴档（它只有确定进度一条车道），这是**既定的范围差，不是漂移**。
+2. **行为对拍**：「一帧最多 +1%」这条不变式，后端与桌面端都导出常量可直接比；
+   浏览器侧在 `pacedProgress.js:53` 有同一个 const 但**没有导出**，所以那一侧只能
+   行为验证 —— 用 `createPacer` 配注入时钟，隔 60 秒再采样，断言只 +1%。
+
+**这条守卫第一次运行就抓到一个真问题**：浏览器侧不导出 `MAX_STEPS_PER_CALL`，
+导致该不变式在那一侧**无法对拍**。不是值漂移（实测内部就是 1），是**不可验证** ——
+已按「常量能比就比、不能比就行为验证」分别处理，并在测试里写明原因。
+
+**验证**：`pacedProgress.test.mjs` 13/13 通过（原 11 例 + 新增 2 例）；
+第一组全量 378/378 通过（此前 376）；改动为 95 行纯新增，`git diff` 无行尾噪音。
 *落稿 2026-11-23。事实基线全部来自同日两轮只读侦察，未改动任何源码；文中所有 `文件:行号` 为侦察时读数，动手前需按 §8 复核。*
