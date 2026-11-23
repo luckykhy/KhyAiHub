@@ -5,6 +5,25 @@ All notable changes to khy OS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.0
+
+khy OS 1.3.0:终端过程披露——仪式链中间事件从「压成 spinner 一行」变为「可折叠、可展开」。
+
+### Highlights
+
+- **回合结束出一条过程摘要，而不是每个中间事件各占一行**（`src/cli/processDisclosure.js` 新建纯叶子 + `useQueryBridge` 接线）：RAG 检索、任务自检、意图保护、代码库预取等仪式链 `onStatus` 事件折成一条 `· 本轮过程 N 条 … (+N 行)` notice，`Ctrl+O` 开会话视图 + `Ctrl+E` 逐条展开。复用 `transcriptLines.js` 既有的 `{gateway:true}` 折叠原语 —— **零新快捷键、零新 env 门控**。
+- **右栏看板新增「过程」段**（`ink-components/SidebarPanel.js`）：一行摘要 + 点击就地展开明细。账本缺席 / 为空 / 畸形时整段不渲染，看板与此前逐字节相同。
+- **一处有意的可见性变化**：spinner 不再闪现 ritual 明细（此前 `步骤 3/5: RAG 检索 — …` 会一闪而过），改为回合结束折叠块 + `Ctrl+O` / `Ctrl+E` 展开。这是渐进式披露的代价，已由人确认。
+- **折叠判据刻意收窄，永不可能遮住问题**：失败信号、耗时心跳、通道切换一律留在既有渲染路径；只有仪式链叙述与 `intent_assurance_debug` 折叠。同 reason 30s 窗内重复合并为 `×N`，折叠计数是真实数不是估算。
+- **不新造一本账**：归一化键 / 理由中文词表 / 记录上限复用 `repl/foldedErrorHelpers.js`，失败信号与动态进度判据复用 `repl/statusLabels.js`，明细行格式复用 `repl/errorReporting.js`。经典侧启动静默窗与 exact-dedup 窗**刻意不移植**（那是抑制渲染的装置，这里「不渲染」是构造前提）。
+- **真渲染守卫**（`tests/tui/processLedgerLive.test.js`）：子进程挂**真** `App`、经真 stdin 提交、桩驱动 5 条真实 ritual 事件，断言折叠块出现、`Ctrl+O`+`Ctrl+E` 可展开、全程无 ReferenceError。本文件已有两次同类渲染期崩溃（`_spin` TDZ、`_menuHoverOn` 作用域）被形状锁放过的前科，故必须真挂载。
+- **设计真源回写**：`[DESIGN-ARCH-110]` 补「让位机制」一节（`KHY_INK_TUI_ACTIVE` 让经典渲染器**主动不渲染**——这是信息不会自动流到 TUI 的根因，三层同步模型原本没覆盖它）与 11 项共享层纯叶子；`[DESIGN-ARCH-225]` 的 C5 / Q3 按实现订正。
+
+### Compatibility
+
+- 安装 / 升级:`pip install -U khy-os` 或 `npm install -g @khy-os/khy-os`;`khy --version` 应报告 `1.3.0`。
+
+---
 ## 1.2.2
 
 khy OS 1.2.2:开发态批次收口——思维链与工具执行在三端成块可读、分发仓迁到 KhyAiHub、文档主张首次变成可机检的事实。
