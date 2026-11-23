@@ -29,6 +29,15 @@ const { wrapCell } = require('../wrapCell');
 const { countTaskLinesByStatus, taskLineStatus } = require('./taskPanelLines');
 // 失败严重度三档的呈现词汇单一真源。
 const { NOTICE_COLOR, NOTICE_GLYPH } = require('../../../services/tool/toolOutcomeSeverity');
+// 过程披露账本（[DESIGN-ARCH-223] §9）：把本回合折起来的仪式链 onStatus 事件显示成
+// 右栏一行摘要，点击就地展开成明细。fail-soft 同 _liveBudget 模式：叶子缺失 ⇒ 整段
+// 不渲染 ⇒ 看板行为与今日逐字节一致。文案与折叠语义全住该叶子，此处不重造。
+let _processDisclosure;
+try {
+  _processDisclosure = require('../../processDisclosure');
+} catch {
+  _processDisclosure = null;
+}
 
 // 看板侧状态符号/颜色(确认规格):待办 灰 ○、进行中 高亮 ●、完成 绿 ✓。
 // error 是 khy 额外状态,保留 ✗ 红(失败必须被看见,绝不静默归错类)。
@@ -357,6 +366,40 @@ function buildSidebarLines(props = {}) {
           nline.dim = true;
         }
         lines.push(nline);
+      }
+    }
+
+    // 4.5 过程披露（[DESIGN-ARCH-223] §9）：本回合折起来的仪式链事件（步骤 N/5、
+    //     任务自检、意图保护、代码库预取…）在看板里给一行摘要，点击就地展开成明细行。
+    //     props.processLedger 缺席或空 ⇒ 整段不渲染，与 tools/queue/notify 同契约
+    //     （既有测试零回归）。展开复用行内展开原语（full → wrapCell → 多行），
+    //     不新造交互、不新开 env 门。
+    const ledger = _processDisclosure && props.processLedger;
+    if (ledger && Array.isArray(ledger.records) && ledger.records.length > 0) {
+      let summary = '';
+      let detail = [];
+      try {
+        summary = String(_processDisclosure.foldSummary(ledger, ledger.env) || '');
+        detail = _processDisclosure.foldDetailLines(ledger, ledger.env) || [];
+      } catch {
+        summary = '';
+        detail = [];
+      }
+      if (summary) {
+        if (lines.length > 0) {
+          lines.push({ ...divider });
+        }
+        lines.push({ text: t('过程'), bold: true });
+        const fitted = t(summary);
+        // full 带「摘要 + 明细」：展开后先看到未被宽度裁掉的摘要，再逐条明细。
+        // 摘要被裁时用户仍能从这里拿到全文，不靠第二次点击。
+        const fullText = [summary, ...(Array.isArray(detail) ? detail : [])].join('\n');
+        lines.push({
+          text: fitted,
+          color: 'gray',
+          dim: true,
+          ...(fullText ? { full: fullText } : null),
+        });
       }
     }
 
