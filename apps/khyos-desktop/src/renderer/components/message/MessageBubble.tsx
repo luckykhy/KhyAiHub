@@ -21,14 +21,6 @@ import {
   describeSessionLoadError,
 } from './sessionLoad'
 
-interface ToolCall {
-  id: string
-  name: string
-  input: Record<string, unknown>
-  status: 'pending' | 'running' | 'success' | 'error'
-  result?: string
-}
-
 // 工具执行块按归属消息渲染在消息内部：它是本轮提问的过程证据，不能做成
 // 挂在消息列表上方的全局块 —— 那样它既不在对应提问下面，切换会话后还会
 // 跟着显示。仍走动态 import：没有工具执行的消息不渲染它。
@@ -36,22 +28,11 @@ const ToolExecutionPanel = lazy(() =>
   import('./ToolExecutionPanel').then((m) => ({ default: m.ToolExecutionPanel }))
 )
 
-interface TrajectoryStep {
-  type: 'user' | 'assistant' | 'reasoning' | 'tool-call' | 'tool-result'
-  content: string
-  toolName?: string
-  toolInput?: Record<string, unknown>
-  toolResult?: string
-  timestamp: number
-}
-
 interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: number
-  trajectory?: TrajectoryStep[]
-  toolCalls?: ToolCall[]
   isStreaming?: boolean
   failed?: boolean
   /** 思维链全文（assistant 消息）；空 = 不渲染折叠块。 */
@@ -141,134 +122,6 @@ function ErrorCard({ message }: { message: Message }) {
           </pre>
         )}
       </div>
-    </div>
-  )
-}
-
-function TrajectoryTimeline({ steps, userName, assistantName }: {
-  steps: TrajectoryStep[]
-  userName: string
-  assistantName: string
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const [selectedStep, setSelectedStep] = useState<number | null>(null)
-
-  // 只有颜色与文案被渲染消费，图标字段是死配置（不保留装饰字符）
-  const typeConfig = {
-    user: { color: 'var(--color-trajectory-user)', label: userName },
-    assistant: { color: 'var(--color-trajectory-assistant)', label: assistantName },
-    reasoning: { color: 'var(--color-trajectory-reasoning)', label: '思考' },
-    'tool-call': { color: 'var(--color-trajectory-tool-call)', label: '工具调用' },
-    'tool-result': { color: 'var(--color-trajectory-tool-result)', label: '工具结果' },
-  }
-
-  return (
-    <div className="mb-3 bg-surface rounded-xl border border-border overflow-hidden">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors"
-      >
-        <span className={`transition-transform duration-200 text-xs ${expanded ? 'rotate-90' : ''}`}>
-          <Icon name="chevron-right" size={12} />
-        </span>
-        <span className="font-medium">思考轨迹</span>
-        <span className="text-foreground-muted mx-1">·</span>
-        <span className="text-xs text-foreground-muted">{steps.length} 步</span>
-        <span className="text-xs text-foreground-muted ml-auto">{expanded ? '收起' : '展开'}</span>
-      </button>
-
-      {expanded && (
-        <div className="px-3 pb-3 space-y-1 animate-slide-down">
-          {steps.map((step, index) => {
-            const config = typeConfig[step.type]
-            return (
-              <div
-                key={index}
-                onClick={() => setSelectedStep(selectedStep === index ? null : index)}
-                className={`flex items-start gap-2.5 p-2.5 rounded-lg cursor-pointer transition-colors ${
-                  selectedStep === index ? 'bg-surface-hover' : 'hover:bg-surface-hover/50'
-                }`}
-              >
-                <div
-                  className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0"
-                  style={{ backgroundColor: config.color }}
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold" style={{ color: config.color }}>
-                      {config.label}
-                    </span>
-                    <span className="text-xs text-foreground-muted">
-                      {new Date(step.timestamp).toLocaleTimeString()}
-                    </span>
-                  </div>
-                  <div className="text-sm text-foreground/80 mt-1 leading-relaxed">
-                    {step.content}
-                  </div>
-                  {selectedStep === index && step.toolName && (
-                    <div className="mt-2 p-3 bg-card rounded-lg border border-card-border text-xs font-mono text-foreground-muted animate-fade-in">
-                      <div className="text-foreground-muted mb-1 font-sans font-medium">Tool: {step.toolName}</div>
-                      {step.toolInput && (
-                        <pre className="whitespace-pre-wrap break-all leading-relaxed">
-                          {JSON.stringify(step.toolInput, null, 2)}
-                        </pre>
-                      )}
-                      {step.toolResult && (
-                        <div className="mt-2 pt-2 border-t border-card-border">
-                          <div className="text-foreground-muted mb-1 font-sans font-medium">Result:</div>
-                          <pre className="whitespace-pre-wrap break-all leading-relaxed">{step.toolResult}</pre>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ToolCallCard({ tool }: { tool: ToolCall }) {
-  const [expanded, setExpanded] = useState(false)
-
-  // icon 字段此前无消费方（渲染只用 color/bg/label），已随装饰字符一并删除
-  const statusConfig = {
-    pending: { color: 'text-foreground-muted', bg: 'bg-foreground/20', label: '等待中' },
-    running: { color: 'text-warning', bg: 'bg-warning/20', label: '运行中' },
-    success: { color: 'text-success', bg: 'bg-success/20', label: '完成' },
-    error: { color: 'text-destructive', bg: 'bg-destructive/20', label: '失败' },
-  }
-
-  const status = statusConfig[tool.status]
-
-  return (
-    <div className="bg-card border border-card-border rounded-xl overflow-hidden mb-2">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-surface-hover transition-colors"
-      >
-        <span className={`w-2.5 h-2.5 rounded-full ${status.bg} ${status.color} ${tool.status === 'running' ? 'animate-pulse' : ''}`} />
-        <span className="font-medium text-foreground flex-1 text-left">{tool.name}</span>
-        <span className={`text-xs font-medium ${status.color}`}>{status.label}</span>
-        <span className={`text-foreground-subtle transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
-          <Icon name="chevron-down" size={12} />
-        </span>
-      </button>
-      {expanded && (
-        <div className="px-3 pb-3 animate-slide-down">
-          <div className="text-xs font-mono text-foreground-muted bg-input rounded-lg p-3 mb-2 max-h-32 overflow-auto">
-            <pre className="whitespace-pre-wrap break-all leading-relaxed">{JSON.stringify(tool.input, null, 2)}</pre>
-          </div>
-          {tool.result && (
-            <div className="text-xs font-mono text-foreground/70 bg-input rounded-lg p-3 max-h-32 overflow-auto">
-              <pre className="whitespace-pre-wrap break-all leading-relaxed">{tool.result}</pre>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   )
 }
@@ -416,20 +269,6 @@ export function MessageBubble({ message }: { message: Message }) {
         <Suspense fallback={null}>
           <ToolExecutionPanel messageId={message.id} />
         </Suspense>
-      )}
-
-      {/* 思考轨迹 */}
-      {message.trajectory && message.trajectory.length > 0 && (
-        <TrajectoryTimeline steps={message.trajectory} userName={userName} assistantName={assistantName} />
-      )}
-
-      {/* 工具调用 */}
-      {message.toolCalls && message.toolCalls.length > 0 && (
-        <div className="mb-3 space-y-1">
-          {message.toolCalls.map(tool => (
-            <ToolCallCard key={tool.id} tool={tool} />
-          ))}
-        </div>
       )}
 
       {/* 消息内容 — 助手轮是终端正文（左对齐、无底板），用户轮是聊天气泡

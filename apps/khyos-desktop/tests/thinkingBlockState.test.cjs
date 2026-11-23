@@ -11,7 +11,7 @@
 //   (f) enabled 为 false 早退 —— return null，不是渲染成空壳
 //   (g) 视觉契约           —— bg-reasoning-surface 底色 + border-l-trajectory-reasoning 左侧强调边
 //   (h) 四个 i18n 键各消费一次 —— chat.reasoning.thinking / .thought / chat.message.expand / .collapse
-//   集成 —— MessageBubble 的渲染门控（role=assistant 且 reasoning 非空）与位置（先于 TrajectoryTimeline）
+//   集成 —— MessageBubble 的渲染门控（role=assistant 且 reasoning 非空）与位置（先于工具执行面板）
 //
 // 风格说明（照 sessionLoadState.test.cjs 的成例）：本仓库是 Electron 应用，
 // 没有 jsdom / testing-library，也不允许为此新增依赖，因此交互契约用**源码级断言**
@@ -194,12 +194,12 @@ test('集成：MessageBubble 的渲染门控是 role=assistant 且 reasoning 非
   assert.equal(count(listSrc, '<ThinkingBlock'), 1, 'ThinkingBlock 只允许有一个渲染入口');
 });
 
-test('集成：ThinkingBlock 的渲染位置在 TrajectoryTimeline 之前（思考 → 动作 → 答复）', () => {
+test('集成：ThinkingBlock 的渲染位置先于工具执行面板（思考 → 动作 → 答复）', () => {
   const blockAt = listSrc.indexOf('<ThinkingBlock');
-  const trajAt = listSrc.indexOf('<TrajectoryTimeline');
+  const actionAt = listSrc.indexOf('<ToolExecutionPanel');
   assert.ok(blockAt > -1, '必须渲染 ThinkingBlock');
-  assert.ok(trajAt > -1, '必须渲染 TrajectoryTimeline');
-  assert.ok(blockAt < trajAt, '思维链必须先于轨迹时间线渲染');
+  assert.ok(actionAt > -1, '必须渲染 ToolExecutionPanel');
+  assert.ok(blockAt < actionAt, '思维链必须先于工具执行面板渲染');
 });
 
 test('集成：showReasoning 经 MessageList → MessageBubble 下传到 enabled', () => {

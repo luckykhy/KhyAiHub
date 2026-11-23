@@ -2,7 +2,10 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import type { ToolDiff } from '../../shared/toolDiff'
 
-export type ToolExecutionStatus = 'pending' | 'running' | 'success' | 'error' | 'cancelled'
+// 没有 'pending'：startToolExecution 落库即 'running'，收敛只写 success / error /
+// cancelled，'pending' 是不可达态 —— 留着它等于向读代码的人谎报存在一种
+// 「已登记未开始」的状态（[DESIGN-ARCH-225] G5）。
+export type ToolExecutionStatus = 'running' | 'success' | 'error' | 'cancelled'
 
 export interface ToolExecution {
   id: string
