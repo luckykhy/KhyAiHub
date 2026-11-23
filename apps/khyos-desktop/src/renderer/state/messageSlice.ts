@@ -1,4 +1,4 @@
-﻿// khy-canary: Khy-20261102-344-YW3R43FS
+﻿﻿// khy-canary: Khy-20261102-344-YW3R43FS
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 
 export type MessageRole = 'user' | 'assistant' | 'system'
@@ -41,6 +41,19 @@ export interface SessionLoadFailure {
   reason: string
 }
 
+/**
+ * 当前回合的阶段快照。字段与 host `ai.turn` 广播逐字对应，最终来源是后端
+ * turnPhaseTracker.snapshot()（16 态冻结中文词表的可显示子集）。
+ */
+export interface TurnPhase {
+  phase: string
+  label: string
+  iteration: number
+  maxIterations: number
+  toolCalls: number
+  toolResults: number
+}
+
 interface MessageState {
   messages: Message[]
   currentSessionId: string | null
@@ -50,6 +63,12 @@ interface MessageState {
   streamingSince: number | null
   isAgentWorking: boolean
   currentThinking: string | null
+  // 当前回合阶段（[DESIGN-ARCH-225] S1）。单一真源是后端 turnPhaseTracker 的
+  // snapshot()，经 host ai.turn 广播到这里。六处「在跑」表达（WaitingCard /
+  // Composer 在途条 / 工具面板头 / agentbus / 秘书 / env）都读这一个字段，
+  // 不再各自推断 —— 之前那六处正是没有单一阶段源的直接症状。
+  // null = 当前没有进行中的回合。
+  turnPhase: TurnPhase | null
   error: string | null
   // 会话内容加载：唯一真源。发起加载时置位，成功与失败两条路径都复位。
   // 之前消息区的骨架屏靠「指针交互时间戳 + 5 秒兜底」推断加载态（见
@@ -77,6 +96,7 @@ const initialState: MessageState = {
   streamingSince: null,
   isAgentWorking: false,
   currentThinking: null,
+  turnPhase: null,
   error: null,
   isLoadingSession: false,
   sessionLoadError: null,
@@ -133,6 +153,15 @@ const messageSlice = createSlice({
     setCurrentThinking: (state, action: PayloadAction<string | null>) => {
       state.currentThinking = action.payload
     },
+    // 回合阶段：整包替换（快照语义，不做字段级 merge —— 半新半旧的阶段比没有
+    // 阶段更糟）。clearTurnPhase 只在会话级复位时用，单轮结束不清：终态
+    // （已完成 / 已中断）要留在屏幕上，直到下一轮把它覆盖掉。
+    setTurnPhase: (state, action: PayloadAction<TurnPhase>) => {
+      state.turnPhase = action.payload
+    },
+    clearTurnPhase: (state) => {
+      state.turnPhase = null
+    },
     setError: (state, action: PayloadAction<string | null>) => {
       state.error = action.payload
     },
@@ -142,6 +171,7 @@ const messageSlice = createSlice({
       state.streamingSince = null
       state.isAgentWorking = false
       state.currentThinking = null
+      state.turnPhase = null
       state.error = null
       state.isLoadingSession = false
       state.sessionLoadError = null
@@ -161,6 +191,7 @@ const messageSlice = createSlice({
       state.streamingSince = null
       state.isAgentWorking = false
       state.currentThinking = null
+      state.turnPhase = null
       state.error = null
     },
     setCurrentSession: (state, action: PayloadAction<string>) => {
@@ -197,6 +228,7 @@ const messageSlice = createSlice({
 export const {
   addMessage, updateMessage, appendMessageContent, appendMessageReasoning, setMessageStatus,
   setStreaming, setAgentWorking, setCurrentThinking, setError,
+  setTurnPhase, clearTurnPhase,
   clearMessages, setCurrentSession, setMessages,
   recordLastPrompt, requestRetry,
   sessionLoadStarted, sessionLoadSucceeded, sessionLoadFailed, clearSessionLoadError,

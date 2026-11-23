@@ -621,6 +621,11 @@ export function Composer({
   // 底部输入条看不到在途请求，导致无横幅、无停止按钮的无限等待）。
   const globalStreaming = useAppSelector((s) => s.message.isStreaming)
   const streamingSince = useAppSelector((s) => s.message.streamingSince)
+  // 当前回合阶段标签（[DESIGN-ARCH-225] S1 单一真源）。在途条此前写死
+  // 「等待 KhyOS 网关回复」，模型已经在跑工具时这句话是错的。
+  const turnPhaseLabel = useAppSelector(
+    (s: { message: { turnPhase: { label: string } | null } }) => s.message.turnPhase?.label
+  )
   const retryRequest = useAppSelector((s) => s.message.retry)
   const inFlight = sending || globalStreaming
   // 已等待秒数（纯 UI 计时器，1s 心跳，非任务截止 —— 规则 3 合规）
@@ -1342,7 +1347,7 @@ export function Composer({
               <div className="pb-1 text-xs text-foreground-muted flex items-center gap-2">
                 <Spinner size="sm" className="shrink-0 text-brand" />
                 <span>
-                  等待 KhyOS 网关回复（多通道重试中）· 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
+                  {turnPhaseLabel || '等待 KhyOS 网关回复（多通道重试中）'} · 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
                 </span>
               </div>
             </>
