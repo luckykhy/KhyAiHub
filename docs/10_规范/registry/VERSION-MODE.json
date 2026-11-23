@@ -1,7 +1,7 @@
 {
   "$schemaNote": "版本态机读真源 —— 开发态 / 发布态双态切换。由 scripts/release/version-mode.js 消费，check-version-sync.js 与此文件无关（后者只校验版本号本身一致）。",
   "version": 1,
-  "updated": "2026-11-21",
+  "updated": "2026-11-23",
   "mode": "dev",
   "modeNote": "dev = AI 迭代期，版本号随每个工作批次自动 PATCH+1，不打 v* tag（不触发发布链）。release = 正式发布态，版本号冻结，打 v<X.Y.Z> tag 触发 A1 全链发布。",
   "batchesSinceRelease": 3,
