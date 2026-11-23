@@ -110,3 +110,32 @@ test('非 X.Y.Z → 放行不误伤（归 check-version-sync 管）', () => {
   assert.equal(r.code, 0, '非 semver 不是本守卫的管辖范围');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ── 钩子接线回归（2026-09-24 commit-message 搬迁的漏网之鱼，2026-11-23 补）────
+//
+// 这道闸曾在 pre-commit 里、且没传 --message-file。而 git 对 pre-commit 的契约是
+// 「在**取得**提交信息**之前**」运行（githooks(5)），那时 .git/COMMIT_EDITMSG
+// 里装的是**上一次**的提交信息，批准标记永远不可能被识别，双向失效：
+//   ① fail-closed：人已批准的合法 MINOR/MAJOR bump 被永久拦死
+//      （2026-11-23 实测：1.2.2 → 1.3.0 经 qiqiaoban 批准仍被拒）；
+//   ② fail-open：未批准的 bump 只要上一条提交信息凑巧带过合法标记即可蒙混。
+//
+// 正确位置是 commit-msg —— git 把**本次**消息文件路径作为 $1 传给它。
+// check-commit-message.js 当年已按同一理由搬走，这项是漏网的。
+test('钩子接线：版本批准闸须在 commit-msg 且传 --message-file，pre-commit 不得有活调用', () => {
+  const preCommit = fs.readFileSync(path.join(REPO, 'works/build/githooks/pre-commit'), 'utf8');
+  const commitMsg = fs.readFileSync(path.join(REPO, 'works/build/githooks/commit-msg'), 'utf8');
+
+  // 活调用 = 非注释行里的 node ... check-version-bump-approval.js。
+  // 注释里提它不算（pre-commit 现在留了一段搬迁说明）。
+  const activeCall = (src) =>
+    src.split('\n').some((l) => /^\s*(if\s+!\s+)?node\s+.*check-version-bump-approval\.js/.test(l));
+
+  assert.equal(activeCall(preCommit), false, 'pre-commit 不得活调用版本批准闸（它读不到本次消息）');
+  assert.equal(activeCall(commitMsg), true, 'commit-msg 必须活调用版本批准闸');
+  assert.match(
+    commitMsg,
+    /check-version-bump-approval\.js[^\n]*--message-file/,
+    '必须传 --message-file，否则就是退回读上一条消息的老 bug'
+  );
+});
