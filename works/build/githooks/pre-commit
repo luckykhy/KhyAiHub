@@ -152,19 +152,25 @@ if git diff --cached --name-only | grep -qE '^\.github/workflows/.*\.ya?ml$'; th
   fi
 fi
 
-# 4.6 版本递增批准闸（R-2a / CLAUDE.md B7）
-#      工具无关：另一个 AI（Codex/Cursor/ZCode/CodeArts）或人直接编辑
-#      pyproject.toml 时，version-mode.js 的 --approved-by 闸拦不住。
-#      这里比对「暂存区 + 工作区」与 HEAD，只要 MAJOR/MINOR 动了就要批准标记。
-#      PATCH 不受限——开发态批次 bump 已由 T4 预授权，逐次审批会废掉自动 bump。
-#      与 4.2 拦 AI 署名同一思路：判据放在会执行的地方。
-echo "🔢 检查版本递增批准..."
-if ! node "$ROOT/scripts/ci/check-version-bump-approval.js"; then
-  echo ""
-  echo "❌ 小版本/大版本递增未获批准。要么补批准标记，要么用正规入口："
-  echo "    node scripts/release/version-mode.js bump --minor|--major --approved-by <批准人>"
-  exit 1
-fi
+# 4.6 版本递增批准闸 —— **已搬到 commit-msg**（2026-11-23）
+#
+# 原因（与 5. commit message 同型，2026-09-24 那次搬迁的漏网之鱼）：
+#   git 对 pre-commit 的契约是「在**取得**提交信息**之前**」运行
+#   （githooks(5)："invoked before obtaining the proposed commit log message"），
+#   所以本钩子执行时 `.git/COMMIT_EDITMSG` 里装的还是**上一次**的提交信息。
+#   而 check-version-bump-approval.js 的批准判据是「提交正文含
+#   `version-bump-approved-by: <批准人>`」，在 pre-commit 里它因此**永远读不到
+#   本次的标记**，双向失效：
+#     ① fail-closed：人已批准的合法 MINOR/MAJOR bump 被永久拦死
+#        （2026-11-23 实测：1.2.2 → 1.3.0 经 qiqiaoban 批准仍被拒）；
+#     ② fail-open：未批准的 bump 只要**上一条**提交信息凑巧带过合法标记即可蒙混。
+#
+#   commit-msg 由 git 把**本次**消息文件路径作为 $1 传入，是唯一能校验
+#   「真正要写进历史的那条消息」的位置。判据本身（暂存区+工作区 vs HEAD 的
+#   MINOR/MAJOR 移动）不变，只是换到了会执行的地方。
+#
+# 工具无关性保持不变：另一个 AI 或人直接手改 pyproject.toml 时，
+# version-mode.js 的 --approved-by 闸仍拦不住，靠的就是这道闸。
 
 # 4.7 目录结构锁（S1 观察者档，恒 exit 0，**不阻断提交**）
 #     判据 = docs/10_规范/registry/STRUCTURE-LOCK.json 的清单快照 diff：

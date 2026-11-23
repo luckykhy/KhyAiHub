@@ -52,3 +52,26 @@ if ! node "$ROOT/scripts/ci/check-commit-message.js" "$MSG_FILE"; then
   exit 1
 fi
 echo "  ✅ commit message 合规"
+
+# ── 版本递增批准闸（R-2a / CLAUDE.md B7）──────────────────────────────────
+# 2026-11-23 从 pre-commit §4.6 搬来。原位置读的是 `.git/COMMIT_EDITMSG`，
+# 而 pre-commit 的 git 契约是「在取得提交信息之前」运行 ⇒ 那里装的是**上一次**
+# 的消息 ⇒ 批准标记永远不可能被识别：既把人已批准的合法 bump 永久拦死
+# （fail-closed），也让未批准的 bump 能靠上一条消息里的标记蒙混（fail-open）。
+# 本钩子由 git 把**本次**消息文件路径作为 $1 传入，是唯一正确的位置。
+#
+# 判据不变：比对「暂存区 + 工作区」与 HEAD，只要 MAJOR/MINOR 动了就要求提交正文含
+# `version-bump-approved-by: <批准人>`。PATCH 不受限（开发态批次 bump 已由 T4
+# 预授权，逐次审批会把自动 bump 废掉）。
+#
+# 工具无关性：另一个 AI（Codex/Cursor/ZCode/CodeArts）或人直接手改 pyproject.toml
+# 时，version-mode.js 的 --approved-by 闸拦不住，靠的就是这道闸。
+echo "🔢 检查版本递增批准..."
+if ! node "$ROOT/scripts/ci/check-version-bump-approval.js" --message-file "$MSG_FILE"; then
+  echo ""
+  echo "❌ 小版本/大版本递增未获批准。要么补批准标记，要么用正规入口："
+  echo "    node scripts/release/version-mode.js bump --minor|--major --approved-by <批准人>"
+  echo ""
+  echo "  补标记：在提交正文加一行 version-bump-approved-by: <批准人>"
+  exit 1
+fi
