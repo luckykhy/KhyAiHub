@@ -201,7 +201,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   const collapsed = stdout.getBuffer().includes('本轮过程');
-  const hasPlus = /\\(\\+\\d+ 行\\)/.test(stdout.getBuffer());
+  // 折叠后缀 (+N 行)：**轮询等待**而非一次性采样。一次性采样在并行跑多个重负载
+  // 测试文件时实测偶发失配（notice 已推送但那一帧还没重绘完），轮询与
+  // collapsed / expanded 同构，消除该偶发。抗折行：去掉所有空白后再匹配，
+  // 后缀被 _wrap 断在中间也仍然算命中。
+  const plusDeadline = Date.now() + 10000;
+  while (
+    !/\\(\\+\\d+行\\)/.test(stdout.getBuffer().replace(/\\s+/g, '')) &&
+    Date.now() < plusDeadline
+  ) {
+    await sleep(200);
+  }
+  const hasPlus = /\\(\\+\\d+行\\)/.test(stdout.getBuffer().replace(/\\s+/g, ''));
 
   // Ctrl+O 开会话视图，Ctrl+E 展开 —— 两条都是既有肌肉记忆，本测试不新造键。
   // 展开态判据必须特异：步骤 3/5 今天就会作为 spinner detail 闪现在帧里，
@@ -213,7 +224,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   while (!stdout.getBuffer().includes('[初始化噪声]') && Date.now() < expandDeadline) {
     await sleep(200);
   }
-  const expanded = stdout.getBuffer().includes('[初始化噪声]');
+  // 同样抗折行：明细行超宽时 [初始化噪声] 也可能被断开。
+  const expanded = stdout.getBuffer().replace(/\\s+/g, '').includes('[初始化噪声]');
 
   const frame = stdout.getBuffer();
   try { instance.unmount(); } catch { /* best-effort */ }
@@ -223,6 +235,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('VERDICT: ' + (pass ? 'PASS' : 'FAIL') +
     ' refError=' + refError + ' collapsed=' + collapsed +
     ' hasPlusSuffix=' + hasPlus + ' expanded=' + expanded + ' chatCalls=' + chatCalls);
+  if (!pass) {
+    // 现场取证：把含「本轮过程」的那几行原样打出，便于判断后缀到底在不在、被什么裁掉。
+    // ⚠ 本段跑在模板字符串里，任何反斜杠加 n 都会被外层模板求值成真实换行、把子进程
+    //   脚本变成语法错误（2026-11-23 实测踩过两次），故此处一律用双反斜杠。
+    const around = stdout.getBuffer().split('\\n').filter((l) => l.includes('本轮过程') || l.includes('过程'));
+    console.log('FRAME-EXCERPT(' + around.length + ' lines):');
+    for (const l of around.slice(0, 12)) console.log('  |' + l + '|');
+    const det = stdout.getBuffer().split('\\n').filter((l) => l.includes('初始化噪声'));
+    console.log('DETAIL-LINES(' + det.length + '):');
+    for (const l of det.slice(0, 4)) console.log('  |' + l + '|');
+  }
   if (errors.length) console.log('ERRORS:\\n' + errors.join('\\n---\\n'));
   process.exit(pass ? 0 : 2);
 })().catch((e) => {
