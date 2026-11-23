@@ -20,7 +20,7 @@
 | C2 | **真正共享的过程显示代码只有一处** | 红绿 diff 行模型 `writeDiffRows.js` 的 `buildWriteDiffRows`，桌面端运行时 require（`src/host/index.ts:804-819`，注释自陈"四端看到的是同一份『改了什么』"） |
 | C3 | **终端有显式阶段机，桌面端没有** | 终端 `turnPhaseTracker.js:26-42,244-254` 定义 15 个 phase code + trail；桌面端 host 协议里**没有任何 phase/stage/percent 字段**，过程显示只能靠 chunk 与 toolCall/toolResult 反推 |
 | C4 | **两端都拒绝给走马灯挂假百分比，且桌面端的确定进度车道已接上消费方** | 终端 `progressiveProgress.js:59-63` 明写"走马灯不是进度条，挂百分比等于编造分母"；桌面端 `ToolExecutionPanel.tsx:129-130` 同样明写"不编假百分比"。桌面端 `ProgressBar` 一度零消费方（G2），**2026-11-23 第二轮已接上**队列任务的 `progressPct`（见 §10.5） |
-| C5 | **当前唯一真实可用的过程显示在桌面端** | 终端 CC 模式（预览态）过程显示为零——`CcApp.js` 全文 `Spinner\|Progress\|thinking\|phase\|stage` 零命中；桌面端接的是 host 真事件流。这是两端今天最实质的差别。<br>**订正（2026-11-23，[DESIGN-ARCH-223] §9 落地后）**：C5 的「终端过程显示为零」**只对 CC 模式成立**。默认 Ink TUI（`App.js` 路径）已补上折叠式过程披露：仪式链 `onStatus` 事件折成一条 `· 本轮过程 N 条 … (+N 行)` notice，`Ctrl+O`+`Ctrl+E` 展开。⇒ 本条按 D-4 待裁是否改写 |
+| C5 | **实时过程显示只有桌面端是全量的；终端默认 Ink TUI 是折叠式，CC 模式仍为零** | 三档现状（2026-11-23 复核）：① **桌面端**接 host 真事件流，`ai.turn` 广播 + `turnPhaseTracker.snapshot()`，过程显示全量实时；② **终端默认 Ink TUI**（`App.js` 路径）已补上折叠式过程披露（`[DESIGN-ARCH-223]` §9）：仪式链 `onStatus` 事件折成一条 `· 本轮过程 N 条 … (+N 行)` notice，`Ctrl+O`+`Ctrl+E` 展开，右栏另有「过程」段可点击展开；③ **终端 CC 模式**（预览态）仍为零——`CcApp.js` 全文 `Spinner\|Progress\|thinking\|phase\|stage` 零命中。<br>**本条原写「唯一真实可用的过程显示在桌面端」，2026-11-23 起不再准确**（默认 Ink TUI 也已有可用的过程显示），故按事实改写为三档口径。<br>**D-4 已裁定（2026-11-23）**：改写而非删除。理由——原判断对 CC 模式依然为真，且「全量实时 vs 折叠披露」正是两端最实质的差别，删掉会丢掉这个区分；折叠档是渐进式披露的必然形态，不是缺陷。**术语纪律**：不得把终端折叠档说成「等同桌面端」——它是字符网格行帽逼出来的形态（见 §3 输出介质行） |
 
 
 ---
