@@ -18,7 +18,13 @@
     "",
     "2026-11-22：主进程导航边界修复（外链白名单 + webview guest 边界）在 index.ts 头部",
     "插入 32 行，584→616 / 642→674 是同一条错误的行号漂移——tsc 实测错误总数 6 条不变。",
-    "错误本身没变，别顺手去修它。"
+    "错误本身没变，别顺手去修它。",
+    "",
+    "2026-11-22（同日第二次）：.md 文件关联接线在 index.ts 导入区插 1 行",
+    "（fileAssociation import），616→617 / 674→675 继续下移一格——还是同两条错误，",
+    "tsc 实测总数仍 6 条。错误本身没变，别顺手去修它。",
+    "",
+    "2026-11-23（三）：[DESIGN-ARCH-225] S1 在 index.ts 插入 3 行（ai.turn 映射 2 行 + 协议中继条件 1 行），617→619 / 675→678 再次下移。错误本身没变，tsc 实测总数仍 6 条。"
   ],
   "known": [
     {
@@ -29,13 +35,13 @@
     },
     {
       "file": "src/main/index.ts",
-      "line": 616,
+      "line": 619,
       "code": "TS2559",
       "message": "Type '{ [k: string]: unknown; type?: string | undefined; id?: string | undefined; }' has no properties in common with type '{ ok?: boolean | undefined; error?: string | undefined; text?: string | undefined; }'."
     },
     {
       "file": "src/main/index.ts",
-      "line": 674,
+      "line": 678,
       "code": "TS2345",
       "message": "Argument of type 'ChildProcess | null' is not assignable to parameter of type '{ stdout?: ReadableStream | undefined; stderr?: ReadableStream | undefined; }'."
     },

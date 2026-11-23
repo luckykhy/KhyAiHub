@@ -1,8 +1,9 @@
-﻿// khy-canary: Khy-20261102-274-2KNQ50Q7
+﻿﻿// khy-canary: Khy-20261102-274-2KNQ50Q7
 import { contextBridge, ipcRenderer } from 'electron'
 import { createAmooSecretaryApi } from './amooSecretary'
 import { createAgentbusApi } from './agentbus'
 import { createEditorApi } from './editor'
+import { createFileAssociationApi } from './fileAssociation'
 
 // Phase 0b: 暴露首批 20 个高频 RPC 方法（stub 实现）
 
@@ -98,6 +99,15 @@ const api = {
     const listener = (_e: unknown, data: unknown) => cb(data)
     ipcRenderer.on('ai:controlRequest', listener)
     return () => ipcRenderer.removeListener('ai:controlRequest', listener)
+  },
+  // 回合阶段（[DESIGN-ARCH-225] S1）：host 把后端 turnPhaseTracker 的 snapshot 广播
+  // 出来，六处「在跑」表达都读它，不再各自推断。字段
+  // { id, phase, label, iteration, maxIterations, toolCalls, toolResults }；
+  // 快照不变则 host 不發，渲染层不会因此多渲染。
+  onAiTurn: (cb: (data: unknown) => void) => {
+    const listener = (_e: unknown, data: unknown) => cb(data)
+    ipcRenderer.on('ai:turn', listener)
+    return () => ipcRenderer.removeListener('ai:turn', listener)
   },
   aiControlResponse: (payload: { id: string; requestId: string; response: unknown }) =>
     ipcRenderer.invoke('ai:controlResponse', payload),
@@ -297,10 +307,11 @@ const api = {
   amoonInbox: (limit?: number) => ipcRenderer.invoke('amoon:inbox', limit),
   amoonStart: () => ipcRenderer.invoke('amoon:start'),
   amoonStop: () => ipcRenderer.invoke('amoon:stop'),
-  // 秘书、「电脑端 AI」与内建编辑器工作台的 API 片段各自随自己的模块走，这里只留三次 spread。
+  // 秘书、「电脑端 AI」与内建编辑器工作台的 API 片段各自随自己的模块走，这里只留四次 spread。
   ...createAmooSecretaryApi(ipcRenderer),
   ...createAgentbusApi(ipcRenderer),
   ...createEditorApi(ipcRenderer),
+  ...createFileAssociationApi(ipcRenderer),
 
   // ── 密钥与端点管理 (DESIGN-ARCH-091 §6, P1) ──
   // 入口①（§5.1）：主窗窗口菜单 / Ctrl+Shift+K 打开独立管理窗口

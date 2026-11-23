@@ -293,7 +293,10 @@ function formatElapsedSec(sec: number): string {
 // 首字未到时的等待卡：请求已发出，模型还没吐出第一个字（也还没有思维链 /
 // 工具动作），消息区此前是一片空白 —— 用户分不清「在跑」还是「卡死」。
 // 时间从消息落下的时刻算起，秒数每秒刷新；不定长进度条只表达「仍在前推」。
-function WaitingCard({ startedAt }: { startedAt: number }) {
+// label 来自 message.turnPhase（后端 turnPhaseTracker 的单一真源），
+// [DESIGN-ARCH-225] S1 之前这里写死「等待模型响应」——网关重试、视觉模型识图、
+// 压缩全都显示成同一句话，用户无从判断到底卡在哪一步。
+function WaitingCard({ startedAt, label }: { startedAt: number; label?: string }) {
   const now = useTicker(true, 1000)
   const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000))
 
@@ -301,7 +304,7 @@ function WaitingCard({ startedAt }: { startedAt: number }) {
     <div className="rounded-xl border border-card-border bg-card overflow-hidden animate-fade-in">
       <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-foreground-muted">
         <Spinner size="sm" className="shrink-0 text-brand" />
-        <span className="text-foreground">等待模型响应</span>
+        <span className="text-foreground">{label || '等待模型响应'}</span>
         <span className="text-xs tabular-nums">已等 {formatElapsedSec(elapsed)}</span>
         <span className="inline-flex items-center gap-1" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -330,6 +333,10 @@ export function MessageBubble({ message }: { message: Message }) {
   // 任何一条消息的工具事件都会让整串消息重渲染。
   const hasToolExecutions = useAppSelector((s) =>
     s.toolExecution.executions.some((e) => e.messageId === message.id)
+  )
+  // 当前回合阶段标签（单一真源，见 state/messageSlice 的 turnPhase）。
+  const turnPhaseLabel = useAppSelector(
+    (s: { message: { turnPhase: { label: string } | null } }) => s.message.turnPhase?.label
   )
 
   const handleCopy = async () => {
@@ -435,7 +442,7 @@ export function MessageBubble({ message }: { message: Message }) {
       {expanded && (
         <div className={`text-sm text-foreground pl-10 ${isUser ? 'flex justify-end' : ''}`}>
           {waitingFirstToken ? (
-            <WaitingCard startedAt={message.timestamp} />
+            <WaitingCard startedAt={message.timestamp} label={turnPhaseLabel} />
           ) : hideEmptyStreamingBody ? null : message.role === 'assistant' && (message.failed || /^API Error:/i.test(message.content)) ? (
             <ErrorCard message={message} />
           ) : (

@@ -12,7 +12,8 @@ import { store, useAppSelector } from './state/store'
 import {
   appendMessageContent, appendMessageReasoning, clearMessages, setMessages,
   sessionLoadStarted, sessionLoadSucceeded, sessionLoadFailed,
-  type Message,
+  setTurnPhase,
+  type Message, type TurnPhase,
 } from './state/messageSlice'
 import { sanitizeUserContent } from './utils/stripSystemInjects'
 import { addToast } from './state/toastSlice'
@@ -603,9 +604,37 @@ export default function App() {
         onAiToolCall?: (cb: (d: unknown) => void) => () => void
         onAiToolResult?: (cb: (d: unknown) => void) => () => void
         onAiResult?: (cb: (d: unknown) => void) => () => void
+        onAiTurn?: (cb: (d: unknown) => void) => () => void
       }
     }).__KHYOS__
     if (!api?.onAiToolCall || !api?.onAiToolResult) return
+
+    // 回合阶段（[DESIGN-ARCH-225] S1）→ message.turnPhase。这是六处「在跑」表达的
+    // 单一真源；整包替换，不做字段 merge（半新半旧的阶段比没有阶段更糟）。
+    // 缺 onAiTurn（旧 preload）时静默跳过，其余通道不受影响。
+    const offTurn = api.onAiTurn
+      ? api.onAiTurn((data: unknown) => {
+          const d = data as {
+            phase?: string
+            label?: string
+            iteration?: number
+            maxIterations?: number
+            toolCalls?: number
+            toolResults?: number
+          }
+          if (!d?.phase || !d?.label) return
+          store.dispatch(
+            setTurnPhase({
+              phase: d.phase,
+              label: d.label,
+              iteration: Number(d.iteration) || 0,
+              maxIterations: Number(d.maxIterations) || 0,
+              toolCalls: Number(d.toolCalls) || 0,
+              toolResults: Number(d.toolResults) || 0,
+            })
+          )
+        })
+      : () => {}
 
     const offCall = api.onAiToolCall((data: unknown) => {
       const d = data as { callId?: string; tool?: string; input?: Record<string, unknown> }
@@ -681,6 +710,7 @@ export default function App() {
       offCall()
       offResult()
       offEnd()
+      offTurn()
     }
   }, [])
 

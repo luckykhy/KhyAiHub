@@ -68,6 +68,7 @@ import {
   setIndexEnabled,
   deleteIndex,
 } from './indexStore'
+import { queryMdAssociation, applyMdAssociation } from './fileAssociation'
 
 // ZCode has a frameless window with NO native menu bar: all actions live in a
 // custom top-right "窗口菜单" dropdown (ZC-ALIGN-002 L 区实测 12 项). The native
@@ -403,6 +404,8 @@ const HOST_EVENT_TO_RENDERER_CHANNEL: Record<string, string> = {
   'ai.toolResult': 'ai:toolResult',
   'ai.controlRequest': 'ai:controlRequest',
   'ai.result': 'ai:result',
+  // 回合阶段广播（[DESIGN-ARCH-225] S1）：phase/label 出自后端 turnPhaseTracker。
+  'ai.turn': 'ai:turn',
   // 开发环境任务流（盘点/安装/导入的进度与收尾，无 id 广播）
   'env.progress': 'env:progress',
   'env.jobDone': 'env:jobDone',
@@ -627,7 +630,8 @@ function handleHostMessage(msg: unknown): void {
       m.type === 'ai.toolCall' ||
       m.type === 'ai.toolResult' ||
       m.type === 'ai.controlRequest' ||
-      m.type === 'ai.result') &&
+      m.type === 'ai.result' ||
+      m.type === 'ai.turn') &&
     m.id
   ) {
     const rendererChannel = HOST_EVENT_TO_RENDERER_CHANNEL[m.type]
@@ -1081,6 +1085,14 @@ async function createWindow() {
   ipcMain.handle('remote:reject', (_e, pairingId: string) => remoteHub!.reject(String(pairingId || '')))
   ipcMain.handle('remote:revoke', (_e, deviceId: string) => remoteHub!.revoke(String(deviceId || '')))
   ipcMain.handle('remote:probeBridge', () => remoteHub!.probeBridge())
+
+  // ── .md 文件关联（设置页「文件关联」页；与 CLI / 网页共用后端 mdAssociation 服务）──
+  // 注册语义不在这里实现（reg add 的第三份拷贝是本仓刚修掉的事故形态），
+  // 这里只 require 后端服务并包成 IPC 形状，见 fileAssociation.ts 文件头。
+  const mdAssocDeps = () => ({ nodeRequire, repoRoot: resolveKhyOsRoot() })
+  ipcMain.handle('mdAssoc:status', async () => queryMdAssociation(mdAssocDeps()))
+  ipcMain.handle('mdAssoc:register', async () => applyMdAssociation('register', mdAssocDeps()))
+  ipcMain.handle('mdAssoc:unregister', async () => applyMdAssociation('unregister', mdAssocDeps()))
 
   // ── amoo 桥接（桌面端主入口：SidePane 的 amoo 标签）──
   // 与 remote 同一注册点。状态/发送/回执全部在主进程完成：渲染层拿不到 token，

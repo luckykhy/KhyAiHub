@@ -7,6 +7,9 @@
 //   ← { type: 'ai.generate', id, prompt, options? }
 //   → { type: 'ai.chunk',   id, chunk }          (流式，best effort)
 //   → { type: 'ai.result',  id, ok, text?, model?, tokenUsage?, error? }
+//   → { type: 'ai.turn',    id, phase, label, iteration?, maxIterations?, toolCalls?, toolResults? }
+//     回合阶段广播（[DESIGN-ARCH-225] S1）：phase/label 来自后端单一真源
+//     turnPhaseTracker 的 snapshot()，桌面端不重造状态机。快照引用不变则不发。
 //   ← { type: 'session.list', id, limit? }
 //   → { type: 'session.listResult', id, ok, sessions?, error? }
 //   ← { type: 'session.create', id, cwd }
@@ -826,6 +829,80 @@ function loadDiffRows(): DiffRowsModule | null {
   return diffRowsModule
 }
 
+// ── 回合阶段（桌面端）────────────────────────────────────────
+// 阶段划分不在桌面端重造：直接复用后端单一真源 turnPhaseTracker（纯叶子零依赖，
+// 16 态中文词表冻结，设计原则见该文件头「不发明新状态机，消费既有的影子 FSM」）。
+// toolUseLoopCore 已逐事件 fire onPhase，桌面端此前没接这个钩子，于是「第几步 /
+// 在等谁」这类问题在桌面上结构上答不了（[DESIGN-ARCH-225] G1）。
+// 加载机制与 loadDiffRows 同款（KHY_OS_DIR 定位 + nodeRequire）：失败返回 null，
+// 阶段广播静默降级，既有通道一个字节都不受影响。
+type TurnPhaseSnapshot = {
+  phase: string
+  label: string
+  iteration: number
+  maxIterations: number
+  toolCalls: number
+  toolResults: number
+  loopBacks: number
+  retries: number
+  startedAt: number
+  updatedAt: number
+}
+
+type TurnPhaseTrackerLike = {
+  snapshot(): TurnPhaseSnapshot
+  reset(): void
+  onLoopEvent(e: Record<string, unknown>): void
+  noteShellPhase(state: string): void
+  noteToolStart(): void
+  noteToolResult(): void
+}
+
+type TurnPhaseModule = {
+  TURN_PHASES: Record<string, { code: string; label: string }>
+  createTurnPhaseTracker: (opts?: { maxIterations?: number }) => TurnPhaseTrackerLike
+}
+
+let turnPhaseModule: TurnPhaseModule | null | undefined
+
+function loadTurnPhaseTracker(): TurnPhaseModule | null {
+  if (turnPhaseModule !== undefined) return turnPhaseModule
+  try {
+    const mod = nodeRequire(
+      path.join(
+        resolveKhyOsDir(),
+        'runtime',
+        'node',
+        'backend',
+        'src',
+        'services',
+        'domain',
+        'state',
+        'stateMachine',
+        'turnPhaseTracker.js'
+      )
+    ) as Partial<TurnPhaseModule>
+    turnPhaseModule = typeof mod?.createTurnPhaseTracker === 'function' ? (mod as TurnPhaseModule) : null
+    if (!turnPhaseModule) console.log('[host] 后端 turnPhaseTracker 缺少 createTurnPhaseTracker，阶段广播不可用')
+  } catch (err) {
+    console.log('[host] 后端 turnPhaseTracker 加载失败，阶段广播不可用:', String(err))
+    turnPhaseModule = null
+  }
+  return turnPhaseModule
+}
+
+/** 新建一个回合追踪器；后端模块不可用时返回 null（调用方按「无阶段」降级）。 */
+function newTurnPhaseTracker(): TurnPhaseTrackerLike | null {
+  const mod = loadTurnPhaseTracker()
+  if (!mod) return null
+  try {
+    return mod.createTurnPhaseTracker()
+  } catch (err) {
+    console.log('[host] turnPhaseTracker 初始化失败，阶段广播不可用:', String(err))
+    return null
+  }
+}
+
 // 后端行模型顺着终端口径给的是英文（stat 行 / "⋯ N unchanged lines"）。桌面卡片
 // 面向用户用中文：统计行直接丢掉（卡片头已经显示 +N/-N，不重复），gap 文案翻成中文；
 // 认不出的文案原样透传，不猜。
@@ -1000,6 +1077,31 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
   const monitor = loadTaskMonitor()
   const monitorKey = monitor ? monitor.beginRun({ scope: 'desktop', id, title: prompt }) : null
   let monitorOutcome: { ok?: boolean; status?: string; error?: string } = { ok: false }
+  // 回合阶段：reset 后先喂一个 shell 侧「已接收输入」，让界面在第一件工具起飞前
+  // 就有话可说；之后的每一次 FSM 转移由 onPhase 推进。
+  const turn = newTurnPhaseTracker()
+  let lastTurnSnap: unknown = null
+  const emitTurn = (force = false): void => {
+    if (!turn) return
+    const snap = turn.snapshot()
+    // snapshot() 无变化时返回同一引用 —— 只在这一层做去重，渲染层因此不会
+    // 每收到一个工具事件就重绘一次。
+    if (!force && snap === lastTurnSnap) return
+    lastTurnSnap = snap
+    send({
+      type: 'ai.turn',
+      id,
+      phase: snap.phase,
+      label: snap.label,
+      iteration: snap.iteration,
+      maxIterations: snap.maxIterations,
+      toolCalls: snap.toolCalls,
+      toolResults: snap.toolResults,
+    })
+  }
+  turn?.reset()
+  turn?.noteShellPhase('input_active')
+  emitTurn(true)
   try {
     loadGatewayEnvFile()
     const chat = loadAiChat()
@@ -1046,6 +1148,8 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         // FIFO 条目照旧登记：执行引擎路径播报带 id、回结果不带，那条路仍靠 FIFO 配对。
         const fifoCallId = registerToolCall(id, name)
         if (toolUseId) registerToolUseId(id, toolUseId)
+        turn?.noteToolStart()
+        emitTurn()
         if (monitor && monitorKey) {
           monitor.beginToolCall(monitorKey, { callId: toolUseId || fifoCallId, tool: name, input: params })
         }
@@ -1066,6 +1170,8 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         toolUseId?: string | null
       ) => {
         const diff = buildToolDiff(toolResult)
+        turn?.noteToolResult()
+        emitTurn()
         // 有 diff 时以回读到的真实路径登记改动文件 —— 它已解析成绝对路径，
         // 与「本轮改动」面板匹配得上；参数里的相对路径只作没有 diff 时的回退。
         const affectedFiles = diff?.filePath ? [diff.filePath] : affectedFilesOf(name, params)
@@ -1111,6 +1217,12 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
           send({ type: 'ai.controlRequest', id, requestId, request })
         })
       },
+      // 循环 FSM 的每一次转移 → 阶段追踪 → ai.turn 广播。onLoopEvent 的入参形状
+      // （{from,to,event,iteration,at}）与 onPhase 的出参一致，直接透传即可。
+      onPhase: (e: Record<string, unknown>) => {
+        turn?.onLoopEvent(e)
+        emitTurn()
+      },
     })
     const replyText = String((result && result.finalResponse) || '')
     const toolCallLog = Array.isArray(result?.toolCallLog) ? result.toolCallLog : []
@@ -1142,6 +1254,13 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
     })
   } catch (error) {
     monitorOutcome = { ok: false, error: String((error as Error)?.message || error) }
+    // 收口阶段：用户主动停 = 已中断，其余 = 处理错误。两个终态都取自
+    // turnPhaseTracker 既有的 _LOOP_STATE_MAP，不新造词。
+    turn?.onLoopEvent({
+      to: controller.signal.aborted ? 'interrupted' : 'error_handling',
+      at: Date.now(),
+    })
+    emitTurn(true)
     // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
     send({
       type: 'ai.result',
@@ -1150,6 +1269,9 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       error: `AI 调用失败：${String((error as Error)?.message || error)}，请运行 khy gateway status 检查通道配置`,
     })
   } finally {
+    // 兜底再发一次：循环自己的 final_response 事件可能已被去重吃掉，
+    // 这里保证渲染层拿到的最后一个阶段一定是最新的。
+    emitTurn()
     if (monitor && monitorKey) {
       monitor.endRun(
         monitorKey,

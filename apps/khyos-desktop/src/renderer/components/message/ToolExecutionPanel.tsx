@@ -289,6 +289,11 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
 export function ToolExecutionPanel({ messageId }: { messageId: string }) {
   const all = useAppSelector(state => state.toolExecution.executions)
   const activeIds = useAppSelector(state => state.toolExecution.activeIds)
+  // 当前回合阶段标签（[DESIGN-ARCH-225] S1 单一真源）：面板头此前写死「正在执行」，
+  // 模型其实在压缩 / 识图 / 等审批时这句话是错的。
+  const turnPhaseLabel = useAppSelector(
+    (s: { message: { turnPhase: { label: string } | null } }) => s.message.turnPhase?.label
+  )
   const [collapsed, setCollapsed] = useState(false)
 
   // 只渲染属于本条消息（= 本轮提问）的执行。归属由 Composer 在发送时登记、
@@ -310,7 +315,7 @@ export function ToolExecutionPanel({ messageId }: { messageId: string }) {
         className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-surface-hover transition-colors"
       >
         <span className={`w-2 h-2 rounded-full ${running > 0 ? 'bg-warning animate-pulse' : 'bg-success'}`} />
-        <span className="font-medium text-foreground">{running > 0 ? '正在执行' : '工具执行'}</span>
+        <span className="font-medium text-foreground">{running > 0 ? (turnPhaseLabel || '正在执行') : '工具执行'}</span>
         <span className="text-xs text-foreground-muted">
           {running > 0 ? `${running} 个进行中` : `${executions.length} 个`}
         </span>
