@@ -23,7 +23,10 @@ const COPY = {
   sendDisabledHint: '当前是 viewer 角色，只能查看；需要发消息请在桌面端设备列表改为 operator',
   sending: '已发送 · 等待模型回复',
   toolCall: '工具 {name} 执行中',
-  toolResult: '工具 {name} 返回',
+  toolResultOk: '工具 {name} 完成（{ms}）',
+  toolResultFail: '工具 {name} 失败（{ms}）',
+  toolResultNoMs: '工具 {name} 完成',
+  toolResultFailNoMs: '工具 {name} 失败',
   reconnecting: '正在自动重连… 第 {attempt}/{max} 次',
   stopped: '桌面端已断开，远程控制结束。',
   approve: '同意',
@@ -64,6 +67,9 @@ footer input{flex:1;min-width:0;background:var(--card);border:1px solid var(--li
 .msg{white-space:pre-wrap;word-break:break-word;padding:9px 11px;border-left:2px solid var(--line);margin:0 0 8px}
 .msg.user{border-left-color:var(--brand)}
 .msg.tool{color:var(--mut);font-size:13px}
+/* 工具失败：与 .err 同一支红，但保持 msg 的左边界形态（它仍是对话流里的一行）。 */
+.msg.tool.fail{color:#ff7b72;border-left-color:#ff7b72}
+.msg.tool small{display:block;color:var(--mut);font-size:12px;margin-top:3px;white-space:pre-wrap;word-break:break-word}
 .err{color:#ff7b72;font-size:13px;padding:9px 11px;border-left:2px solid #ff7b72}
 .hide{display:none}
 </style>
@@ -160,7 +166,19 @@ function onStream(ev){
   if(!live){clear();live=el('div','msg');live.id='live';view.appendChild(live)}
   if(ev.kind==='chunk'){live.textContent+=ev.text||''}
   else if(ev.kind==='tool_call'){view.appendChild(el('div','msg tool',COPY.toolCall.replace('{name}',ev.tool||'?')));view.appendChild(live)}
-  else if(ev.kind==='tool_result'){view.appendChild(el('div','msg tool',COPY.toolResult.replace('{name}',ev.tool||'?')));view.appendChild(live)}
+  else if(ev.kind==='tool_result'){
+    // ok 一直就在帧里，只是从没被消费 —— 失败与成功在手机上长得一模一样。
+    // elapsed / preview 是桌面端后补的（[DESIGN-ARCH-225] G6），缺省时静默降级，
+    // 不许因为字段不在就把整行渲染崩掉。
+    var ok=ev.ok!==false;
+    var ms=(typeof ev.elapsed==='number'&&ev.elapsed>=0)?(' '+Math.round(ev.elapsed)+'ms'):'';
+    var line=ok
+      ?(ms?COPY.toolResultOk:COPY.toolResultNoMs).replace('{name}',esc(ev.tool||'?')).replace('{ms}',ms.trim())
+      :(ms?COPY.toolResultFail:COPY.toolResultFailNoMs).replace('{name}',esc(ev.tool||'?')).replace('{ms}',ms.trim());
+    var row=el('div','msg tool'+(ok?'':' fail'),line);
+    if(ev.preview){var p=el('small',null,esc(ev.preview));row.appendChild(p)}
+    view.appendChild(row);view.appendChild(live)
+  }
   else if(ev.kind==='end'){
     // 新任务的第一轮由桌面 host 铸会话 id：认领它，下一条消息才续在同一会话上。
     if(ev.sessionId)window.__sid=ev.sessionId;

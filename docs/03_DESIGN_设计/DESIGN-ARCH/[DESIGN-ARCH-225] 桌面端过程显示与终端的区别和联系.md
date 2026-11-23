@@ -1,5 +1,5 @@
 <!-- IMPL-STATUS: partial -->
-<!-- IMPL-DRIFT-AUDIT: 2026-11-23 · 落稿 · 事实基线来自同日两轮只读侦察（桌面端一轮、终端一轮，共 183 次工具调用，零文件改动）；Q1 裁决前的补取证与裁决记录见 §7.1；S1 与 S4 已落地，落地记录见 §10 / §10.5 -->
+<!-- IMPL-DRIFT-AUDIT: 2026-11-23 · 落稿 · 事实基线来自同日两轮只读侦察（桌面端一轮、终端一轮，共 183 次工具调用，零文件改动）；Q1 裁决前的补取证与裁决记录见 §7.1；S1 / S3 / S4 / S5 / G6 均已落地，记录见 §10 / §10.5 / §10.6 / §10.7 / §10.8 -->
 
 # [DESIGN-ARCH-225] 桌面端过程显示与终端的区别和联系
 
@@ -147,7 +147,7 @@
 | **G3** | 桌面端「在跑」的表达分散在六处，各写一套 | `MessageBubble.tsx:296-324`（WaitingCard）、`Composer.tsx:1337-1349`（在途条）、`ToolExecutionPanel.tsx:312-317`（面板头）、`AgentbusSection.tsx:111-121`、`AmooSecretaryPane.tsx:305-312`、`EnvironmentsPage.tsx:474-476` | 六套秒心跳、六套 ≥60s 文案、`env.progress` 甚至是自由文本字符串 |
 | **G4** | 终端裁剪标记无任何端侧渲染 | `toolExecutionSink.js:248-251` 白纸黑字："`view.truncatedZones` 记录了哪一区被裁，但目前没有任何端侧渲染这个标记" | 指令区被裁在屏幕上是隐式的，用户以为看到了全部 |
 | **G5** | ~~桌面端死字段/死状态/不可达状态~~ **已关闭（2026-11-23 第四轮）** | 五项：`trajectory`/`toolCalls`/`toolCallIds`（0 写入）、`isAgentWorking`（4 写入 0 读取）、`currentThinking`（0 写 0 读）、`pending` 工具态（不可达） | 类型系统在说谎，读代码的人会按声明推理。已全部删除，见 §10.7 |
-| **G6** | webRemoteHub 下发丢字段 | `src/main/remote/index.ts:272-275` 的 `tool_result` 帧只带 `{tool, ok}`，丢 input/result/diff/elapsed/affectedFiles | 手机端看不到工具细节，与桌面端契约不一致 |
+| **G6** | ~~webRemoteHub 下发丢字段~~ **已关闭（2026-11-23 第五轮）** | `src/main/remote/index.ts` 的 `tool_result` 帧只发 `{tool, ok}`，丢 input/result/diff/elapsed；且 `ok` 是手机页**唯一没有消费**的字段 | 手机端看不到工具细节，且失败与成功长得一模一样。已补字段 + 手机页消费，见 §10.8 |
 | **G7** | 跨进程汇总未实现 | `TaskMonitorDialog.tsx:7-8` 与 `src/host/index.ts:878-879` 均注明"跨进程工具调用汇总不在首版范围"；`Composer.tsx:259` Bash 子进程计数恒 0 | 任务监控面板的数字是局部真值，容易被当成全局真值 |
 
 
@@ -377,4 +377,29 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 同一字面量的 node.exe 报 not recognized），根因是机器内存压力（空闲物理 2.18 GB、
 空闲虚拟 1.46 GB、页面文件峰值 2150 MB）叠加并发代理在跑重活。所有「通过」结论均已重跑确认，
 不接受单次读数。
+---
+
+## 10.8 G6 落地记录（2026-11-23 第五轮）
+
+**G6 关闭：`tool_result` 帧补齐字段，手机页开始消费成败。**
+
+调查发现比文档记载的多一层：帧里**本来就有 `ok`**，而手机页是唯一没有消费它的地方 ——
+所以「失败与成功在手机上长得一模一样」不是字段缺失，是**字段发了没人用**。两侧都改：
+
+| 侧 | 文件 | 改动 |
+|---|---|---|
+| 桌面 | `apps/khyos-desktop/src/main/remote/index.ts` | `tool_result` 帧补 `elapsed` 与有界 `preview`；新增模块级 `remoteResultPreview()` |
+| 手机 | `runtime/node/backend/src/webRemoteControl/mobilePage.js` | `tool_result` 分支改用 `ok` 区分成败（红字 + 左边界同色），渲染 `elapsed` 与 `preview`；补 `.msg.tool.fail` 与 `.msg.tool small` 两条 CSS |
+| 测试 | `apps/khyos-desktop/tests/webRemoteHub.test.mjs` | 该用例补 `ai.toolResult` 消费，断言帧带 `tool/ok/elapsed/preview`、预览有界、**不下发** diff/input/affectedFiles、失败如实送达、缺省字段不崩 |
+
+**`broadcastStream` 是纯透传**（`server.js:524` 直接 `send(browser, {type, seq, event})`），
+所以桌面端加字段不需要动后端协议。
+
+**刻意不下发的**：`input` / `diff.rows` / `affectedFiles`。手机页是纯文本流，红绿 diff
+在它上面没有对应形态；而 diff.rows 动辄上千行、input 可能带整份文件内容 —— 那会把一条
+WS 帧撑爆，也把本该留在桌面端的细节推到手机上。预览收紧到 300 字（桌面端自己的卡片
+给 4000/600），超长截断并标注，不静默吞尾部。
+
+**向后兼容**：`elapsed` / `preview` 缺省时手机页静默降级（退回无毫秒文案、不渲染预览行），
+不会因为字段不在就把整行崩掉。
 *落稿 2026-11-23。事实基线全部来自同日两轮只读侦察，未改动任何源码；文中所有 `文件:行号` 为侦察时读数，动手前需按 §8 复核。*
