@@ -1,5 +1,5 @@
 <!-- IMPL-STATUS: partial -->
-<!-- IMPL-DRIFT-AUDIT: 2026-11-23 · 落稿 · 事实基线来自同日两轮只读侦察（桌面端一轮、终端一轮，共 183 次工具调用，零文件改动）；Q1 裁决前的补取证与裁决记录见 §7.1；S1 已落地，落地记录见 §10 -->
+<!-- IMPL-DRIFT-AUDIT: 2026-11-23 · 落稿 · 事实基线来自同日两轮只读侦察（桌面端一轮、终端一轮，共 183 次工具调用，零文件改动）；Q1 裁决前的补取证与裁决记录见 §7.1；S1 与 S4 已落地，落地记录见 §10 / §10.5 -->
 
 # [DESIGN-ARCH-225] 桌面端过程显示与终端的区别和联系
 
@@ -8,6 +8,7 @@
 > 约束硬安到另一端上）。
 >
 > 本文**零代码改动**。交付物是三样：实测地图（§2）、必须一致/必须不同的判据（§3 §4）、7 项缺口与 5 个待裁问题（§5 §7）。
+
 
 ---
 
@@ -18,8 +19,9 @@
 | C1 | **两端消费的是同一份事件流，但投影方式完全不同** | 桌面端走 host IPC `ai.chunk/ai.toolCall/ai.toolResult`（`apps/khyos-desktop/src/host/index.ts:6-54`）；终端走 `useQueryBridge` 的 `status/compaction/statusDetail/streaming`（`runtime/node/backend/src/cli/tui/hooks/useQueryBridge.js:514-534`）。两者最终都源自 `runToolUseLoop` 的同一组回调 |
 | C2 | **真正共享的过程显示代码只有一处** | 红绿 diff 行模型 `writeDiffRows.js` 的 `buildWriteDiffRows`，桌面端运行时 require（`src/host/index.ts:804-819`，注释自陈"四端看到的是同一份『改了什么』"） |
 | C3 | **终端有显式阶段机，桌面端没有** | 终端 `turnPhaseTracker.js:26-42,244-254` 定义 15 个 phase code + trail；桌面端 host 协议里**没有任何 phase/stage/percent 字段**，过程显示只能靠 chunk 与 toolCall/toolResult 反推 |
-| C4 | **两端都拒绝给走马灯挂假百分比，但桌面端的确定进度车道整条是死的** | 终端 `progressiveProgress.js:59-63` 明写"走马灯不是进度条，挂百分比等于编造分母"；桌面端 `ToolExecutionPanel.tsx:129-130` 同样明写"不编假百分比"。但桌面端 `ui/ProgressBar.tsx:21-64` + `usePacedPercent.ts:36-82` + `pacedProgress.ts:33-139` **三者只互相引用，全仓无任何渲染点** |
+| C4 | **两端都拒绝给走马灯挂假百分比，且桌面端的确定进度车道已接上消费方** | 终端 `progressiveProgress.js:59-63` 明写"走马灯不是进度条，挂百分比等于编造分母"；桌面端 `ToolExecutionPanel.tsx:129-130` 同样明写"不编假百分比"。桌面端 `ProgressBar` 一度零消费方（G2），**2026-11-23 第二轮已接上**队列任务的 `progressPct`（见 §10.5） |
 | C5 | **当前唯一真实可用的过程显示在桌面端** | 终端 CC 模式（预览态）过程显示为零——`CcApp.js` 全文 `Spinner\|Progress\|thinking\|phase\|stage` 零命中；桌面端接的是 host 真事件流。这是两端今天最实质的差别 |
+
 
 ---
 
@@ -36,6 +38,7 @@
 | 终端 | `runtime/node/backend/src/cli` | A. Ink TUI（`KHY_FULL_TUI` 默认开）B. 经典 readline REPL C. one-shot / 非 TTY / 管道 / CI D. CC 模式（`KHY_CC_TUI=1`） |
 
 **不在范围**：khyquant；`delivery/channel/web`（Web 前端）只在对拍时作为第三方参照——它是 pacedProgress 三份实现中的一个源头，不参与 Agent 过程显示的设计。
+
 
 ---
 
@@ -102,6 +105,7 @@
 | 工具 family 归一化 | **手抄** | `ToolExecutionPanel.tsx:23-27` 注释"口径照后端 `cli/renderTheme.js` 的 normalizeToolKind"，别名表 `:29-62` |
 | `@khy/core` | 声明未用 | `package.json:25-26` 有依赖，但只用于定位核心 node（`src/host/index.ts:152-180`），无任何过程显示逻辑；`ui-shared` 根本不是桌面端依赖 |
 
+
 ---
 
 ## 3. 区别（必须不同的部分）
@@ -118,6 +122,7 @@
 | **人在环** | `ElicitationPanel` 三态卡 + 5 分钟未响应显式 deny | `CcPermissionPrompt` / `QuestionPrompt` / `FormFlow` | 同一语义两种载体；桌面端多一个超时兜底 |
 | **手机车道** | 有（agentbus / amooSecretary 的 ProgressLine） | 无 | 手机桥是桌面端独有通道 |
 
+
 ---
 
 ## 4. 联系（必须一致的部分）
@@ -130,6 +135,7 @@
 | L4 | **工具 family 词表** | 桌面端手抄后端别名表 | 手抄即漂移起点。要么提共享包，要么加守卫比对 |
 | L5 | **「不编假百分比」原则** | 两端都有明文注释（`ToolExecutionPanel.tsx:129-130` / `progressiveProgress.js:59-63`） | 这是唯一一条两端已经自觉对齐的原则，**写进规范防止回退** |
 
+
 ---
 
 ## 5. 缺口清单（7 项，按危害排序）
@@ -137,12 +143,13 @@
 | ID | 缺口 | 证据 | 危害 |
 |---|---|---|---|
 | **G1** | 桌面端 host 协议无阶段/百分比字段 | `src/host/index.ts:6-54` 全表无 phase/stage/percent | 过程显示只能靠 chunk + toolCall/toolResult 反推；「第几步/共几步」这类问题桌面端**结构上答不了** |
-| **G2** | `ProgressBar`/`usePacedPercent`/`pacedProgress` 整条车道零消费方 | 三者只互相引用，全仓（排除 `out/`）无 `<ProgressBar` 渲染点；唯一有百分比的是 `task.progress_pct`，而 `TaskMonitorDialog.tsx:213` 用纯文本渲染 | 一段完整的"1% 1% 渐进加载"实现只活在 `tests/pacedProgress.test.mjs:41-149` 里 |
+| **G2** | ~~`ProgressBar`/`usePacedPercent`/`pacedProgress` 整条车道零消费方~~ **已关闭（2026-11-23 第二轮）** | 三者曾只互相引用，全仓（排除 `out/`）无 `<ProgressBar` 渲染点；唯一有百分比的是 `task.progress_pct`，而 `TaskMonitorDialog.tsx:213` 用纯文本渲染 | 一段完整的"1% 1% 渐进加载"实现只活在 `tests/pacedProgress.test.mjs:41-149` 里。现已接上，并有测试钉住"不许再退化成零消费方" |
 | **G3** | 桌面端「在跑」的表达分散在六处，各写一套 | `MessageBubble.tsx:296-324`（WaitingCard）、`Composer.tsx:1337-1349`（在途条）、`ToolExecutionPanel.tsx:312-317`（面板头）、`AgentbusSection.tsx:111-121`、`AmooSecretaryPane.tsx:305-312`、`EnvironmentsPage.tsx:474-476` | 六套秒心跳、六套 ≥60s 文案、`env.progress` 甚至是自由文本字符串 |
 | **G4** | 终端裁剪标记无任何端侧渲染 | `toolExecutionSink.js:248-251` 白纸黑字："`view.truncatedZones` 记录了哪一区被裁，但目前没有任何端侧渲染这个标记" | 指令区被裁在屏幕上是隐式的，用户以为看到了全部 |
 | **G5** | 桌面端死字段/死状态/不可达状态 | `message.trajectory`/`message.toolCalls`（`MessageBubble.tsx:53-54`、`messageSlice.ts:22`）全仓无写入方；`isAgentWorking`/`currentThinking`（`messageSlice.ts:51-52,130-134`）无 UI 读取方；`pending` 态（`toolExecutionSlice.ts:5`）因 `startToolExecution` 恒置 `'running'`（`:82`）而不可达 | 类型系统在说谎，读代码的人会按声明推理 |
 | **G6** | webRemoteHub 下发丢字段 | `src/main/remote/index.ts:272-275` 的 `tool_result` 帧只带 `{tool, ok}`，丢 input/result/diff/elapsed/affectedFiles | 手机端看不到工具细节，与桌面端契约不一致 |
 | **G7** | 跨进程汇总未实现 | `TaskMonitorDialog.tsx:7-8` 与 `src/host/index.ts:878-879` 均注明"跨进程工具调用汇总不在首版范围"；`Composer.tsx:259` Bash 子进程计数恒 0 | 任务监控面板的数字是局部真值，容易被当成全局真值 |
+
 
 ---
 
@@ -153,6 +160,7 @@
 - **S3 pacedProgress 三处加一道值级对拍守卫。** 不合并实现（桌面端不引 `ui-shared` 是既有决定），但让常量漂移在 CI 里红掉。若将来桌面端要接不确定进度，连尾巴档（`pacedProgress.js:36-38,108-111`）一起接。
 - **S4 ProgressBar 车道二选一：接上或删掉。** 最自然的接法是 `TaskMonitorDialog.tsx:213` 的 `progressPct`（后端 `taskMonitorService.js:239` 已有真值）；若本期不接，应把死车道降级为「仅测试引用」并注释说明，别让它看起来随时可用。
 - **S5 死字段按「接或删」处理，不要留中间态。** `trajectory`/`toolCalls`/`isAgentWorking`/`currentThinking`/`pending` 五项，各自标注 `TODO(ARCH-225)` 并给出判定截止时间；`G5` 的代价是类型系统说谎。
+
 
 ---
 
@@ -165,6 +173,7 @@
 | **Q3** | CC 模式的过程显示算不算本期范围？ | `CcApp.js:933-944` 是 500ms 回声桩，`isCcPreview()` 恒 true（`utils/ccMode.js:35-37`）。在 CC 接上真 AI 网关之前，给它做过程显示等于给回声桩做 UI |
 | **Q4** | 死字段 G5 是接还是删？ | 五项各有取舍；`trajectory`/`toolCalls` 看着像给 `MessageBubble.tsx:148-232,234-274` 那条死渲染路径准备的 |
 | **Q5** | 终端裁剪标记（G4）由哪端先做？ | 桌面端没有行帽，先做等于凭空造需求；终端先做更自然，但会加 `KHY_*` 门控（`check-tui-gates` 余量需先数） |
+
 
 ---
 
@@ -192,6 +201,7 @@
 **遗留风险**：裁决时（2026-11-23 13:30）仓库内有并发代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 的 decisionLine 一线）。
 S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只读**引用，不重叠；动手前需再探一次最近修改。
 
+
 ---
 
 ## 8. 验收判据（将来动手时）
@@ -203,6 +213,7 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 5. 不新增 `KHY_*` 门控；若必须新增，先跑 `node scripts/ci/check-tui-gates.js` 报数。
 6. `node scripts/ci/check-repo-layout.js` 的 `docs-index-complete` 不因本文上升（基线 0）；其余 finding 与既有基线逐项比对，不用 exit code 判断。
 
+
 ---
 
 ## 9. 与其它文档的关系
@@ -210,8 +221,6 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 - `[DESIGN-ARCH-223] 终端形态唯一化方案`：本文不参与"留哪种终端界面"的裁决，只提供过程显示这一维度的实测输入。223 若走向"只留 Ink TUI"，本文 §2.2 的 A 路径就是唯一需要继续维护的终端路径。
 - `[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统`：与本文的"渐进式披露"是同一原则在不同层的两次落地——224 管 CLI 卡片，本文管桌面端/终端的中间态披露。
 - `apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
-
----
 
 ---
 
@@ -267,12 +276,43 @@ S1 的落点全在 `apps/khyos-desktop/` 与对 `turnPhaseTracker.js` 的**只�
 
 - **S2**（六处收敛为 `<ProcessIndicator>` 组件）：三处已统一到单一真源，但没抽共用组件；另三处按 §10.2 不接。
 - **S3**（pacedProgress 三处对拍守卫）：未做。
-- **S4**（ProgressBar 死车道接上或删掉）：未做，G2 仍开着。
+- **S4**（ProgressBar 死车道接上或删掉）：**已做，见 §10.5**，G2 关闭。
 - **S5**（G5 死字段接或删）：未做。`isAgentWorking`/`currentThinking` 现在与 `turnPhase` 并存，更明显地暴露为死状态。
 - **G6**（webRemoteHub 的 `tool_result` 丢字段）：未做。
 - **G7**（跨进程汇总）：未做。
 - 并发风险：落地期间（13:16–13:40）仓库内有另一代理在改 `src/cli/tui/` 与 `tests/tui/`（ARCH-224 decisionLine 一线），与本次落点无重叠；`runtime/node/backend/` 根目录另有三个 bash 重定向事故垃圾文件（`0)`、`console.log(JSON.stringify(l`、`l.slice(4))…`）未处理。
 - 按 R1 **未提交**，全部改动留在工作树。
+
+
+
+---
+
+## 10.5 S4 落地记录（2026-11-23 第二轮）
+
+**G2 关闭：`ProgressBar` 车道接上了真实消费方。**
+
+| 文件 | 改动 |
+|---|---|
+| `src/renderer/components/layout/TaskMonitorDialog.tsx` | `import { ProgressBar }`；`TaskRow` 在 `progressPct !== null` 时渲染 `<ProgressBar size="sm" />` |
+| `tests/taskMonitorUiContract.test.cjs` | 新增 2 例：钉住接线（import + 渲染 + 节拍开关），以及「`ProgressBar` 至少有一个仓内渲染点，组件自身与它的测试不算消费方」 |
+
+**节拍开关为什么用 `completedAt` 而不是手抄后端状态词表**：`active`/`pace` 都取
+`task.completedAt === null`。没有完成时间的任务百分比还可能往前走；已完成的报的是终值，
+挂定时器反而是编造「还在动」。若照 `taskMonitorService.js:21` 的
+`RUNNING_TASK_STATUSES` 抄一份到渲染层，就是 §2.4 已经批评过的那种手抄词表——多一处、
+就会多一处漂移。
+
+**原有的纯文本百分比保留**（`${task.progressPct}%`）：条是 1%/帧 的渐进动画，数字才是事实，
+这与 `ProgressBar` 组件自己的口径一致（`ui/ProgressBar.tsx:50-53`：`aria-valuenow` 报真实值）。
+
+**验证**：`taskMonitorUiContract` 8/8 通过；`desktopUiContract` / `toolExecutionTurn` /
+`turnPhaseBroadcast` 合计 58/58 通过；两个 typecheck 均无新增错误。
+
+
+
+- `[DESIGN-ARCH-223] 终端形态唯一化方案`：本文不参与"留哪种终端界面"的裁决，只提供过程显示这一维度的实测输入。223 若走向"只留 Ink TUI"，本文 §2.2 的 A 路径就是唯一需要继续维护的终端路径。
+- `[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统`：与本文的"渐进式披露"是同一原则在不同层的两次落地——224 管 CLI 卡片，本文管桌面端/终端的中间态披露。
+- `apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档`：桌面端过程显示的外观真源；本文只谈与终端的契约关系，不改 092 的任何视觉决定。
 
 
 ---
