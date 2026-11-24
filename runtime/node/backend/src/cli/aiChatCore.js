@@ -74,6 +74,16 @@ const {
 } = require('./aiTaskClassifier');
 const { formatStatusMessage } = require('./statusMessageFormatter');
 
+// ── Local constants ─────────────────────────────────────────────────────
+
+// 强化二次压缩的**目标预算比例**（压到本轮预算的 82%，压得更狠）。
+// 注意：这**不是**压缩触发阈值。触发阈值真源：
+//   - services/contextRouter.TOOL_LOOP_COMPACT_RATIO —— 无预算/无有效窗口时的退化比例线
+//   - services/contextRouter.autoCompactTriggerTokens(budget) —— 有预算时的绝对 token 线
+//   - services/contextCompressor.resolveCompactTriggerTokens —— 压缩器的 min(比例线, effective window)
+// 本常量只描述「压到多少」，与「何时开始压」语义不同，故独立命名以免混淆。
+const STRICT_COMPACT_BUDGET_RATIO = 0.82;
+
 // ── Sub-module imports (decomposed from this file) ──
 
 // Relocated block-only state (was ai.js `let _autoTuneAnnouncement` @27; referenced only inside this band).
@@ -338,6 +348,77 @@ function _getStableEstFn() {
   return _stableEstFn;
 }
 
+/**
+ * T-050 模块一/三：每趟 generate 的紧急提示 + auto 选择播报监听，置/复成对。
+ *
+ * 为什么走网关状态而不是把 urgency/onSelection 塞进 options：aiMessageBuilder 的
+ * `gw.generate(prompt, {…})` 是**白名单装配**，自定义键到不了 generate() 的 options
+ * （该文件属他批禁改，且 generateMethod 目标是零编辑）。autoSelectModel 已收 options
+ * 但选项在途中被白名单剥掉，故在紧贴 `_generateWithStreamIntercept` 的前后把这两个
+ * 信号置到网关单例上，finally 复置——fallback 顺序与 wire 字节零影响。
+ *
+ * 门控关时不置复（逐字节回退今日：无 hint、无监听）。并发 chat 轮次会互相覆盖 hint，
+ * REPL 串行提交故可接受；监听器同理（后到者覆盖，finally 复置前任）。
+ *
+ * @param {object} [passOpts] 本趟 generate 的 opts（第 5 个 genArg）
+ * @returns {{ dispose: () => void }}
+ */
+function _beginAutoRoutingTurnBracket(passOpts) {
+  let gw = null;
+  try {
+    gw = typeof getGateway === 'function' ? getGateway() : null;
+  } catch {
+    gw = null;
+  }
+  if (!gw) {
+    return { dispose() {} };
+  }
+  let methods = null;
+  try {
+    methods = require('../services/gateway/aiGatewayModelMethods');
+  } catch {
+    methods = null;
+  }
+  const urgencyOn = !methods || methods.isUrgencyRoutingEnabled() !== false;
+  const noticeOn = !methods || methods.isSwitchNoticeEnabled() !== false;
+  const wantUrgency = urgencyOn && !!passOpts && passOpts.urgency === true;
+  const onSelection =
+    noticeOn && passOpts && typeof passOpts.onSelection === 'function'
+      ? passOpts.onSelection
+      : null;
+  let prevUrgency = false;
+  let prevListener = null;
+  const applied = { urgency: false, listener: false };
+  try {
+    if (wantUrgency && typeof gw.setUrgencyHint === 'function') {
+      prevUrgency = gw.getUrgencyHint();
+      gw.setUrgencyHint(true);
+      applied.urgency = true;
+    }
+    if (onSelection && typeof gw.setSelectionListener === 'function') {
+      prevListener = gw.getSelectionListener();
+      gw.setSelectionListener(onSelection);
+      applied.listener = true;
+    }
+  } catch {
+    /* 接线失败 → 本趟无紧急/无播报，绝不影响请求 */
+  }
+  return {
+    dispose() {
+      try {
+        if (applied.urgency) {
+          gw.setUrgencyHint(prevUrgency);
+        }
+        if (applied.listener) {
+          gw.setSelectionListener(prevListener);
+        }
+      } catch {
+        /* best-effort 复置 */
+      }
+    },
+  };
+}
+
 async function chat(userMessage, opts = {}) {
   const startTime = Date.now();
   if (opts && typeof opts === 'object') {
@@ -352,6 +433,20 @@ async function chat(userMessage, opts = {}) {
     }
   }
   const onStatus = opts.onStatus || (() => {});
+  // 件1 ACK 帧（KHY_MSG_ACK_FRAME 默认开）：提交后立即本地渲染一帧「已收到 · 准备中」，
+  // 不等任何 IO —— 此处到函数尾零 await，纯同步直发；REPL/TUI 经瞬态通道原地显示。
+  // 只在顶层用户轮发（follow-up / 旁路探针不发）。注意不能用 !_agentContext 当「子代理」
+  // 判据：主 REPL 轮经 agenticHarnessService 同样携带 _agentContext（实测 agent=true）。
+  if (
+    _msgGateOn('KHY_MSG_ACK_FRAME') &&
+    typeof opts.onStatus === 'function' &&
+    !opts._isFollowUp &&
+    !isSideChannelCall(opts)
+  ) {
+    onStatus({ phase: 'request', message: '已收到 · 准备中', elapsed: 0 });
+  }
+  // 件4 单行进度：仪式链阶段事件门控换相（phase 'request' 原位滚动 / 'init' 逐字节回退）。
+  const _ritualStatus = _makeRitualStatusEmitter(onStatus, startTime, process.env);
   const runtimeIsKhy =
     String(process.env.KHY_RUNTIME_MODE || '')
       .trim()
@@ -447,11 +542,7 @@ async function chat(userMessage, opts = {}) {
     });
   };
 
-  onStatus({
-    phase: 'init',
-    message: '步骤 1/5: 初始化 AI 对话管线',
-    elapsed: Date.now() - startTime,
-  });
+  _ritualStatus('步骤 1/5: 初始化 AI 对话管线');
 
   // 会话作用域(ilink/daemon 多用户修复)在通道层完成:
   //   ilinkDispatcher 每轮 chat 前调用 ai.scopeSession(`ilink:${userId}`),
@@ -497,11 +588,9 @@ async function chat(userMessage, opts = {}) {
       }
     })
     .catch(() => {});
-  onStatus({
-    phase: 'init',
-    message: `步骤 2/5: 任务规模识别 — ${requestTaskScale}${lightweightConversation ? '（轻量对话，优先首包速度）' : ''}`,
-    elapsed: Date.now() - startTime,
-  });
+  _ritualStatus(
+    `步骤 2/5: 任务规模识别 — ${requestTaskScale}${lightweightConversation ? '（轻量对话，优先首包速度）' : ''}`
+  );
 
   const greetingFastPathEnabled =
     String(process.env.KHY_GREETING_FASTPATH || 'false')
@@ -739,6 +828,10 @@ async function chat(userMessage, opts = {}) {
       ? opts.preferredAdapter
       : process.env.GATEWAY_PREFERRED_ADAPTER || ''
   ).trim();
+  // T-003:记录钉选来源。TUI 每请求把 env 钉选快照进 options.preferredAdapter —— 不标注的
+  // 话网关会把它误判为「调用方显式指定」,env 钉选租约(KHY_ENV_PIN_LEASE)对 TUI 用户
+  // 恒为死代码,坏钉选永不自愈。'env' = 值来自 env 快照;'caller' = 调用方显式传入。
+  const requestPinFromEnv = opts.preferredAdapter === undefined && !!requestPreferredAdapter;
   let requestPreferredModel = String(
     opts.preferredModel !== undefined
       ? opts.preferredModel
@@ -1475,7 +1568,10 @@ async function chat(userMessage, opts = {}) {
   const _generateWithChatIdleGuard = async (...genArgs) => {
     _lastChunkActivityAt = Date.now();
     _chatIdleAborted = false;
-    const passPromise = _generateWithStreamIntercept(...genArgs);
+    // T-050 模块一/三：紧急 hint + auto 选择监听，随本趟 generate 置/复（见函数头）。
+    const _autoRoutingBracket = _beginAutoRoutingTurnBracket(genArgs[4]);
+    try {
+      const passPromise = _generateWithStreamIntercept(...genArgs);
     // The inner pass catches internally and normally never rejects; handle a late
     // rejection anyway so an idle-abort win never leaves it unhandled. Don't
     // swallow it silently: when idleAbort wins the race the real cause (auth 失效 /
@@ -1540,6 +1636,9 @@ async function chat(userMessage, opts = {}) {
         idleTimer = null;
       }
     }
+    } finally {
+      _autoRoutingBracket.dispose();
+    }
   };
 
   const baseChatOpts = {
@@ -1573,6 +1672,7 @@ async function chat(userMessage, opts = {}) {
     preferredAdapter: requestPreferredAdapter,
     preferredModel: requestPreferredModel,
     preferredStrict: requestPreferredStrict,
+    _pinSource: requestPinFromEnv ? 'env' : 'caller',
     taskScale: requestTaskScale,
     // 轻量对话标记 → aiMessageBuilder 据此把 160 个工具定义裁到核心集(省 ~45k token/轮)。
     _lightweightConversation: lightweightConversation,
@@ -1603,39 +1703,34 @@ async function chat(userMessage, opts = {}) {
   const chatOpts = _applyVisionRouting(baseChatOpts, onStatus, startTime);
   const effectivePreferredAdapter = String(chatOpts.preferredAdapter || '').trim();
 
+  // 件2 三线并行仪式链（KHY_MSG_RITUAL_PARALLEL 默认开）：安检是同步纯计算（在下方先行
+  // 跑完、拒绝路径零延迟不变），真正并行的是 RAG ×（阻塞档）网关预检 × 代码库预取；
+  // RAG 线带软 deadline（KHY_RAG_SOFT_DEADLINE_MS，默认 300ms），超时诚实降级不注入。
+  // 门关 → 保持今日串行 await 序列逐字节回退（deadline 旋钮仍独立生效，0/off 关闭上限）。
+  const _ritualParallel = _msgGateOn('KHY_MSG_RITUAL_PARALLEL');
+  const _ragDeadlineMs = _ragSoftDeadlineMs(process.env);
+  let _ragLine = null;
+  let _preflightLine = null;
+  let _prefetchLine = null;
+
   try {
     const nonBlockingPreflight =
       String(process.env.KHY_PREFLIGHT_NON_BLOCKING || 'true').toLowerCase() === 'true';
-    if (nonBlockingPreflight) {
-      onStatus({
-        phase: 'init',
-        message: '步骤 4/5: 预检 — 检查网关通道可用性',
-        elapsed: Date.now() - startTime,
-      });
+    const _preflightCall = () =>
       _preflightGatewayAvailability({
         preferredAdapter: effectivePreferredAdapter,
         onProgress: (text) =>
-          onStatus({
-            phase: 'init',
-            message: String(text || '步骤 4/5: 预检中...'),
-            elapsed: Date.now() - startTime,
-          }),
-      }).catch(() => {});
+          _ritualStatus(String(text || '步骤 4/5: 预检中...')),
+      });
+    if (nonBlockingPreflight) {
+      _ritualStatus('步骤 4/5: 预检 — 检查网关通道可用性');
+      _preflightCall().catch(() => {});
+    } else if (_ritualParallel) {
+      _ritualStatus('步骤 4/5: 预检 — 检查网关通道可用性');
+      _preflightLine = _preflightCall();
     } else {
-      onStatus({
-        phase: 'init',
-        message: '步骤 4/5: 预检 — 检查网关通道可用性',
-        elapsed: Date.now() - startTime,
-      });
-      await _preflightGatewayAvailability({
-        preferredAdapter: effectivePreferredAdapter,
-        onProgress: (text) =>
-          onStatus({
-            phase: 'init',
-            message: String(text || '步骤 4/5: 预检中...'),
-            elapsed: Date.now() - startTime,
-          }),
-      });
+      _ritualStatus('步骤 4/5: 预检 — 检查网关通道可用性');
+      await _preflightCall();
     }
   } catch {
     /* best effort */
@@ -1653,11 +1748,7 @@ async function chat(userMessage, opts = {}) {
     console.error('[ai] securityGuardService 不可用，跳过输入安全检查:', e?.message);
   }
   if (_securityGuard && typeof _securityGuard.analyzeInput === 'function') {
-    onStatus({
-      phase: 'init',
-      message: '步骤 5/5: 安全检查 — 输入安全审查',
-      elapsed: Date.now() - startTime,
-    });
+    _ritualStatus('步骤 5/5: 安全检查 — 输入安全审查');
     let _securityCheck = null;
     try {
       _securityCheck = _securityGuard.analyzeInput(userMessage);
@@ -1732,6 +1823,7 @@ async function chat(userMessage, opts = {}) {
   let processedMessage = purified.purified;
   let ragContext = '';
   let ragMeta = null;
+  let ragTimedOut = false;
 
   const skipRagForSmallTask =
     String(process.env.KHY_SKIP_RAG_FOR_SMALL_TASK || 'true')
@@ -1739,39 +1831,57 @@ async function chat(userMessage, opts = {}) {
       .toLowerCase() !== 'false';
   const shouldSkipRag = skipRagForSmallTask && requestTaskScale === 'small';
   if (shouldSkipRag) {
-    onStatus({
-      phase: 'init',
-      message: '轻量任务优化: 跳过 RAG 检索以降低首包延迟',
-      elapsed: Date.now() - startTime,
-    });
+    _ritualStatus('轻量任务优化: 跳过 RAG 检索以降低首包延迟');
   }
+  // RAG 结果处理（串行/并行两路共用文案）。timedOut 是件2 的诚实降级新路径：
+  // 不注入、上下文里显式标注（见下方 [RAG_CONTEXT] 注入点），绝不假装检索成功。
+  const _handleRagRetrieval = (retrieval, timedOut) => {
+    if (timedOut) {
+      ragTimedOut = true;
+      ragMeta = { timedOut: true, selectedCount: 0 };
+      _ritualStatus(
+        `步骤 3/5: RAG 检索 — 本轮检索超时未注入（软截止 ${_ragDeadlineMs}ms，本轮无知识库上下文）`
+      );
+      return;
+    }
+    ragMeta = retrieval?.meta || null;
+    if (retrieval && retrieval.used && retrieval.context) {
+      ragContext = String(retrieval.context || '').trim();
+      _ritualStatus(
+        `步骤 3/5: RAG 检索完成 — 已注入 ${ragMeta?.selectedCount || 0} 条上下文${ragMeta?.vectorRerank ? '（嵌入重排）' : ''}`
+      );
+    } else {
+      _ritualStatus('步骤 3/5: RAG 检索 — 未命中可用上下文');
+    }
+  };
   if (!opts._isFollowUp && !shouldSkipRag) {
     try {
       const rag = require('../services/ragRetrievalService');
       if (rag && typeof rag.isEnabled === 'function' && rag.isEnabled()) {
-        onStatus({
-          phase: 'init',
-          message: '步骤 3/5: RAG 检索 — 正在召回知识库与历史会话上下文',
-          elapsed: Date.now() - startTime,
-        });
-        const retrieval =
-          typeof rag.buildRetrievalContext === 'function'
-            ? await rag.buildRetrievalContext(processedMessage, { isFollowUp: false })
-            : null;
-        ragMeta = retrieval?.meta || null;
-        if (retrieval && retrieval.used && retrieval.context) {
-          ragContext = String(retrieval.context || '').trim();
-          onStatus({
-            phase: 'init',
-            message: `步骤 3/5: RAG 检索完成 — 已注入 ${ragMeta?.selectedCount || 0} 条上下文${ragMeta?.vectorRerank ? '（嵌入重排）' : ''}`,
-            elapsed: Date.now() - startTime,
-          });
+        _ritualStatus('步骤 3/5: RAG 检索 — 正在召回知识库与历史会话上下文');
+        if (typeof rag.buildRetrievalContext === 'function') {
+          if (_ritualParallel) {
+            // 并行档：立即起跑不 await，拒绝标记成 { thrown } 以区分「抛错静默」（今日 catch
+            // 行为）与「检索返回空」（今日未命中文案）。
+            _ragLine = rag
+              .buildRetrievalContext(processedMessage, { isFollowUp: false })
+              .then(
+                (r) => ({ retrieval: r }),
+                () => ({ thrown: true })
+              );
+          } else {
+            const retrieval = await _raceRagDeadline(
+              rag.buildRetrievalContext(processedMessage, { isFollowUp: false }),
+              _ragDeadlineMs
+            );
+            if (retrieval === _RITUAL_RAG_TIMEOUT) {
+              _handleRagRetrieval(null, true);
+            } else {
+              _handleRagRetrieval(retrieval, false);
+            }
+          }
         } else {
-          onStatus({
-            phase: 'init',
-            message: '步骤 3/5: RAG 检索 — 未命中可用上下文',
-            elapsed: Date.now() - startTime,
-          });
+          _handleRagRetrieval(null, false);
         }
       }
     } catch {
@@ -1783,61 +1893,83 @@ async function chat(userMessage, opts = {}) {
   // before the main model call, injecting results alongside RAG context.
   let codebaseContext = '';
   let _prefetchFiles = [];
+  const _handlePrefetchResult = (prefetchResult, prefetchTimeoutToken, prefetchSoftTimeoutMs) => {
+    if (prefetchResult === prefetchTimeoutToken) {
+      _ritualStatus(`代码库预取：超时（>${Math.round(prefetchSoftTimeoutMs / 1000)}s），跳过`);
+    } else if (prefetchResult?.success && prefetchResult?.data) {
+      const d = prefetchResult.data;
+      const parts = [];
+      if (d.files_found?.length > 0) {
+        parts.push(`Relevant files: ${d.files_found.join(', ')}`);
+      }
+      if (d.file_previews?.length > 0) {
+        for (const fp of d.file_previews) {
+          if (fp.preview && !fp.preview.startsWith('[')) {
+            parts.push(`${fp.path} (${fp.lines || '?'} lines)\n${fp.preview}`);
+          }
+        }
+      }
+      codebaseContext = parts.join('\n\n');
+      _prefetchFiles = d.files_found || [];
+      _ritualStatus(`代码库预取：找到 ${d.files_found?.length || 0} 个相关文件`);
+    }
+  };
   if (!opts._isFollowUp && !shouldSkipRag && !opts._agentContext) {
     try {
       const { isCodebaseQuery } = require('../services/codebaseIntentClassifier');
       const codeIntent = isCodebaseQuery(processedMessage);
       if (codeIntent.isCodebase) {
-        onStatus({
-          phase: 'init',
-          message: `代码库预取：搜索相关文件 (${codeIntent.type})`,
-          elapsed: Date.now() - startTime,
-        });
+        _ritualStatus(`代码库预取：搜索相关文件 (${codeIntent.type})`);
         const exploreTool = require('../tools/exploreTool');
         const prefetchSoftTimeoutMs = Math.max(
           800,
           parseInt(process.env.KHY_PREFETCH_MAX_MS || '1200', 10) || 1200
         );
         const prefetchTimeoutToken = Symbol('prefetch-timeout');
-        const prefetchResult = await Promise.race([
-          exploreTool.execute({ query: processedMessage, max_results: 8 }),
-          new Promise((resolve) => {
-            const t = setTimeout(() => resolve(prefetchTimeoutToken), prefetchSoftTimeoutMs);
-            if (t.unref) {
-              t.unref();
-            }
-          }),
-        ]);
-        if (prefetchResult === prefetchTimeoutToken) {
-          onStatus({
-            phase: 'init',
-            message: `代码库预取：超时（>${Math.round(prefetchSoftTimeoutMs / 1000)}s），跳过`,
-            elapsed: Date.now() - startTime,
-          });
-        } else if (prefetchResult?.success && prefetchResult?.data) {
-          const d = prefetchResult.data;
-          const parts = [];
-          if (d.files_found?.length > 0) {
-            parts.push(`Relevant files: ${d.files_found.join(', ')}`);
-          }
-          if (d.file_previews?.length > 0) {
-            for (const fp of d.file_previews) {
-              if (fp.preview && !fp.preview.startsWith('[')) {
-                parts.push(`${fp.path} (${fp.lines || '?'} lines)\n${fp.preview}`);
+        const _prefetchOnce = () =>
+          Promise.race([
+            exploreTool.execute({ query: processedMessage, max_results: 8 }),
+            new Promise((resolve) => {
+              const t = setTimeout(() => resolve(prefetchTimeoutToken), prefetchSoftTimeoutMs);
+              if (t.unref) {
+                t.unref();
               }
-            }
-          }
-          codebaseContext = parts.join('\n\n');
-          _prefetchFiles = d.files_found || [];
-          onStatus({
-            phase: 'init',
-            message: `代码库预取：找到 ${d.files_found?.length || 0} 个相关文件`,
-            elapsed: Date.now() - startTime,
-          });
+            }),
+          ]);
+        if (_ritualParallel) {
+          // 并行档：与 RAG/预检同时起跑，join 时收结果（自带软超时，语义与今日一致）。
+          _prefetchLine = _prefetchOnce().then(
+            (r) => ({ result: r, timeoutToken: prefetchTimeoutToken, softMs: prefetchSoftTimeoutMs }),
+            () => ({ result: null, timeoutToken: prefetchTimeoutToken, softMs: prefetchSoftTimeoutMs })
+          );
+        } else {
+          _handlePrefetchResult(await _prefetchOnce(), prefetchTimeoutToken, prefetchSoftTimeoutMs);
         }
       }
     } catch {
       /* codebase pre-fetch is non-blocking */
+    }
+  }
+
+  // ── 件2 汇合（并行档）：Promise.all 墙钟取三线最慢者；RAG 线软 deadline 超时 → 诚实降级。
+  if (_ritualParallel && (_ragLine || _preflightLine || _prefetchLine)) {
+    const joined = await _joinRitualLines({
+      rag: _ragLine,
+      preflight: _preflightLine,
+      prefetch: _prefetchLine,
+      ragDeadlineMs: _ragDeadlineMs,
+    });
+    if (_ragLine) {
+      const _ragSettled = joined.rag;
+      if (_ragSettled?.thrown) {
+        // 检索抛错：与今日 catch 行为一致 —— 静默降级，无状态行
+        ragMeta = null;
+      } else {
+        _handleRagRetrieval(_ragSettled?.retrieval ?? null, joined.ragTimedOut);
+      }
+    }
+    if (_prefetchLine && joined.prefetch) {
+      _handlePrefetchResult(joined.prefetch.result, joined.prefetch.timeoutToken, joined.prefetch.softMs);
     }
   }
 
@@ -2138,6 +2270,7 @@ async function chat(userMessage, opts = {}) {
     // 而 _gatewayGenerate 收到的是 chatOpts；写在 opts 上到不了 wire（实测踩过）。
     const _ctxWindow = _resolveModelContextLimit(_guessModelHint(chatOpts));
     chatOpts._contextWindow = _ctxWindow;
+    const _spAssemblyT0 = Date.now();
     let sp = await runtime.makeSystemPrompt(getSecurityDir(), _getModelInfo(), [], {
       userMessage,
       taskScale: taskScaleForPrompt,
@@ -2154,6 +2287,7 @@ async function chat(userMessage, opts = {}) {
       // AgentTool spawn site.
       omitProjectInstructions: chatOpts.omitProjectInstructions === true,
     });
+    _lastPromptAssemblyMs = Date.now() - _spAssemblyT0;
     // Let the spinner tick after the (cached but still non-trivial) base
     // prompt assembly before the directive/memory segments run.
     await _yieldLoop();
@@ -3044,7 +3178,14 @@ async function chat(userMessage, opts = {}) {
         // 强化二次压缩:此前不传 onPhase,故这一趟在 TUI 里完全静默(用户只看到卡住)。
         // 新起一趟(重算 before/耗时),压缩后由主路径的 _wasCompacted 汇总发终止符。
         _beginCompactPass(compactMessages);
-        const strictBudget = Math.max(4096, Math.floor(contextBudget * 0.82));
+        // 强化二次压缩的目标预算比例（**不是触发阈值**）。
+        // 触发阈值真源在 services/contextRouter.TOOL_LOOP_COMPACT_RATIO（退化比例线）
+        // 与 autoCompactTriggerTokens(budget)（有预算时的绝对 token 线）；
+        // 本常量只描述「压到预算的百分之多少」，与触发线语义不同，故独立命名避免混淆。
+        const strictBudget = Math.max(
+          4096,
+          Math.floor(contextBudget * STRICT_COMPACT_BUDGET_RATIO)
+        );
         compactMessages = await runtime.buildSlidingWindow(compactMessages, strictBudget, {
           onPhase: _compactOnPhase,
         });
@@ -3119,7 +3260,7 @@ async function chat(userMessage, opts = {}) {
   } catch {
     /* memory recall is best-effort */
   }
-  if ((ragContext || codebaseContext || memoryContext) && compactMessages.length > 0) {
+  if ((ragContext || codebaseContext || memoryContext || ragTimedOut) && compactMessages.length > 0) {
     const lastIndex = compactMessages.length - 1;
     promptMessages = compactMessages.map((msg, idx) => {
       if (idx !== lastIndex) {
@@ -3139,6 +3280,16 @@ async function chat(userMessage, opts = {}) {
       }
       if (ragContext) {
         parts.push('', '[RAG_CONTEXT]', ragContext, '[/RAG_CONTEXT]');
+      }
+      // 件2 诚实降级标注：RAG 软 deadline 超时的轮次必须让模型知道「本轮没有知识库上下文」，
+      // 防它把无检索当有检索臆测（防幻觉纪律）。
+      if (ragTimedOut) {
+        parts.push(
+          '',
+          '[RAG_CONTEXT]',
+          `（检索降级：本轮检索超时未注入，软截止 ${_ragDeadlineMs}ms 内未返回——本轮没有知识库上下文，不要臆测检索命中）`,
+          '[/RAG_CONTEXT]'
+        );
       }
       if (codebaseContext) {
         parts.push('', '[CODEBASE_CONTEXT]', codebaseContext, '[/CODEBASE_CONTEXT]');
@@ -3639,6 +3790,11 @@ async function chat(userMessage, opts = {}) {
             failureDetails,
             resumable: _gwResumable0,
             continueHint: _gwResumable0 ? _gwHint0 : null,
+            // [T-054 收尾] 失败 return 补挂 routeFact：finishResult 在每一次 generate
+            // 出口（含本失败分支的 result）统一挂载的路由事实单一真源，此处只传播不解析
+            // （与成功 return 的 routeFact 同字段同形状），使 replSession 回合末「实际应答」
+            // 补充在失败轮也能拿到事实源（此前只有成功轮带，失败轮补充沉默）。
+            routeFact: result.routeFact || null,
           };
         }
       }
@@ -3689,6 +3845,10 @@ async function chat(userMessage, opts = {}) {
       failureDetails,
       resumable: _gwResumable,
       continueHint: _gwResumable ? _gwHint : null,
+      // [T-054 收尾] 失败 return 补挂 routeFact（旧散文失败路径）：与上方信封分支同一
+      // 取数纪律——finishResult 挂载的单一真源只传播不解析，失败轮也带得上事实源，
+      // replSession 回合末「实际应答」补充据此在失败轮必补（失败即歧义）。
+      routeFact: result.routeFact || null,
     };
   }
 
@@ -3886,922 +4046,45 @@ async function chat(userMessage, opts = {}) {
 
   const effectiveTaskScale = _resolveTaskScale(userMessage, opts);
   // Function-scoped: the execution-plan snapshot save at end-of-chat runs
-  // OUTSIDE the disableNaturalToolLoop block below, so this must outlive it.
-  // The natural tool loop populates it; a skipped loop leaves it null (snapshot
+  // OUTSIDE the (now retired) natural tool loop block below, so this must outlive it.
+  // The natural tool loop used to populate it; a skipped loop leaves it null (snapshot
   // is then a no-op). Previously declared inside the block -> ReferenceError.
   let executionPlan = null;
   let _dreamTurnCounter = 0;
+  // ── 自然语言工具循环退役后的遗留声明（单循环路径归一 · 阶段2）──────────────
+  // `collectedToolResults` 原本声明在已退役的自然循环块**内部**，但块外有两处消费：
+  //   - 轨迹 provenance 的动作声称核对（下方 _khyProvenance IIFE）
+  //   - 回合末的 toolActivity 计数（_ra.reconcileTurn）
+  // 两处都写成了「防御式读取」（`(x || [])` / `typeof x !== 'undefined'`），
+  // 正是为了容忍「块被跳过时该变量不存在」。退役后声明随块消失，若不补回，
+  // `collectedToolResults || []` 会因**未声明标识符**抛 ReferenceError
+  // （`||` 只挡 undefined 值，挡不住 ReferenceError）。
+  // 故在此补一个函数级空数组：统一循环路径下它恒为空 → 核对日志为空 → 无矛盾注入，
+  // 与「自然循环被跳过」时的原行为等价。
+  const collectedToolResults = [];
   // 首轮纯问候不进工具执行回路:上面已经不注入任何工具,但模型仍可能凭记忆吐出文本协议
   // 的工具调用。真去执行就又变成截图里那样——一句「你好」跑起 Bash。这里只依据请求级快照
   // (_pureFirstTurnGreeting),不做内容匹配:用户正常发的「你好」在后续轮仍照常拥有工具。
-  if (!opts.disableNaturalToolLoop && !_pureFirstTurnGreeting) {
-    // Intent-aware inner loop boost
-    let intentInnerBoost = 0;
-    try {
-      const { detectModes, getLoopLimitBoost } = require('../services/intentGate');
-      const detected = detectModes(userMessage);
-      intentInnerBoost = getLoopLimitBoost(detected.modes).innerBoost;
-    } catch {
-      /* intentGate not available */
-    }
-
-    // Natural language tool gateway loop (max turns, with timeout + retry)
-    // 复杂任务可交付性: large/normal 默认轮数上调(12→20 / 8→12),让多文件
-    // 重构类任务跑得完。small 保持 4 轮(对话型任务无需长循环)。env 均可覆盖。
-    const TOOL_LOOP_MAX =
-      (effectiveTaskScale === 'large'
-        ? Math.max(8, parseInt(String(process.env.KHY_TOOL_LOOP_MAX_LARGE || '20'), 10) || 20)
-        : effectiveTaskScale === 'small'
-          ? Math.max(3, parseInt(String(process.env.KHY_TOOL_LOOP_MAX_SMALL || '4'), 10) || 4)
-          : Math.max(5, parseInt(String(process.env.KHY_TOOL_LOOP_MAX || '12'), 10) || 12)) +
-      intentInnerBoost;
-    const TOOL_LOOP_TIMEOUT_MS =
-      effectiveTaskScale === 'large'
-        ? Math.max(
-            600000,
-            parseInt(String(process.env.KHY_TOOL_LOOP_TIMEOUT_LARGE_MS || '900000'), 10) || 900000
-          )
-        : Math.max(
-            120000,
-            parseInt(String(process.env.KHY_TOOL_LOOP_TIMEOUT_MS || '300000'), 10) || 300000
-          );
-    let loopCount = 0;
-    let consecutiveErrors = 0;
-    // Track all tool results so we can fall back to them if follow-up generation fails
-    const collectedToolResults = [];
-    // Dedup: prevent model from calling same tool+params repeatedly
-    const seenToolCalls = new Set();
-
-    // ── Phase 1: Plan extraction ──
-    // Extract [Plan] from the model's first response before entering the tool loop
-    let workPlan = null;
-    {
-      const planInfo = _extractPlan(reply);
-      if (planInfo.plan) {
-        workPlan = planInfo.plan;
-        reply = planInfo.cleaned;
-        onStatus({ phase: 'plan', message: `计划：${workPlan}`, elapsed: Date.now() - startTime });
-      }
-    }
-
-    // ── Phase 1.5: Structured execution-plan tracking ──
-    // Parse the <execution_plan> block (injected by injectPlanningPrompt above,
-    // or produced by the model voluntarily) so the tool loop can report
-    // "步骤 X/Y" progress and the model's tool calls stay aligned to the plan —
-    // "学会拆解任务步骤" 的可交付性保障。
-    executionPlan = null;
-    try {
-      const { parseExecutionPlan } = require('../services/taskComplexity');
-      executionPlan = parseExecutionPlan(reply);
-      if (executionPlan && executionPlan.steps && executionPlan.steps.length > 0) {
-        onStatus({
-          phase: 'plan',
-          message: `执行计划：共 ${executionPlan.steps.length} 步`,
-          stepCount: executionPlan.steps.length,
-          elapsed: Date.now() - startTime,
-        });
-        // Strip the plan block from the reply so the loop only sees tool calls.
-        reply = reply.replace(/<execution_plan>[\s\S]*?<\/execution_plan>/g, '').trim();
-      }
-    } catch {
-      /* plan parsing best-effort — never breaks the loop */
-    }
-    let currentPlanStep = 0;
-
-    // ── Cycle boundary check (256K auto-compress trigger) ──────────────────
-    // Before each tool-loop iteration, check if context has grown beyond the
-    // cycle threshold. If so, archive the current session and carry forward
-    // only the essential context (system prompt + last user message + brief).
-    let _cycleBoundaryTriggered = false;
-    try {
-      const cc = require('../services/contextCompressor');
-      const estFn = _getStableEstFn();
-      // Per-message memo (messageTokenTally, gate KHY_MSG_TOKEN_MEMO default on):
-      // surviving messages keep their token estimate; only new ones compute →
-      // O(N²)→O(N)/turn on this blocking cycle-boundary path. Fail-soft to the
-      // original inline reduce (byte-identical) on any error.
-      let totalTokens;
-      try {
-        totalTokens = require('../services/messageTokenTally').sumMessageTokens(
-          _chatState.messages,
-          estFn,
-          process.env
-        );
-      } catch {
-        totalTokens = _chatState.messages.reduce(
-          (sum, m) =>
-            sum + estFn(typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')),
-          0
-        );
-      }
-      const cycleThreshold = cc.CYCLE_THRESHOLD_TOKENS || 192000;
-      if (totalTokens >= cycleThreshold) {
-        const result = await cc.triggerCycleBoundary(_chatState.messages, {
-          estimateTokensFn: estFn,
-          archiveDir: _getArchiveDir(),
-        });
-        if (result.cycleTriggered) {
-          _chatState.messages = result.messages;
-          _cycleBoundaryTriggered = true;
-          onStatus({
-            phase: 'init',
-            message: `上下文已归档（${Math.round(totalTokens / 1000)}k → ${Math.round(result.messages.reduce((s, m) => s + estFn(typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')), 0) / 1000)}k），将继续当前任务`,
-            elapsed: Date.now() - startTime,
-          });
-        }
-      }
-    } catch {
-      /* cycle boundary best-effort — never break the loop */
-    }
-
-    // ── 截断自动续跑(KHY_REPLY_TRUNCATION_RECOVERY·默认开)───────────────────
-    // 现象:自然循环的回复被 max_tokens 截断(长故事/长文/多步任务)时,旧逻辑对
-    // 非空截断只追加「说『继续』」提示,把续写甩给用户。这里把 toolUseLoopCore 已
-    // 验证的恢复范式搬进自然循环:shouldRecover 升级输出预算 → 尾锚续写
-    // (buildContinuationPrompt) → 收益递减守卫(isNegligible/isRepetitive) → 耗尽时
-    // 用单一真源文案诚实提示。每轮续跑都是独立网关调用,只受轮数上限(复用
-    // KHY_LENGTH_RECOVERY_MAX_ATTEMPTS)与收益递减约束,绝无固定时长 kill(规则 3)。
-    let _truncAttempts = 0;
-    let _truncNegligible = 0;
-    const _truncRecoveryOn = !['0', 'false', 'off', 'no'].includes(
-      String(process.env.KHY_REPLY_TRUNCATION_RECOVERY || '')
-        .trim()
-        .toLowerCase()
-    );
-    const _runTruncationRecovery = async () => {
-      if (!_truncRecoveryOn) {
-        return false;
-      }
-      let progressed = false;
-      try {
-        const mr = require('../services/query').maxTokensRecovery;
-        const maxAttempts = mr.resolveMaxRecoveryAttempts();
-        while (
-          _truncAttempts < maxAttempts &&
-          mr.isTruncationStop(_lastStopReason) &&
-          String(reply || '').trim()
-        ) {
-          // 动态上限:模型输出预算 / 上下文窗口 / 当前 prompt 估算(全部 best-effort,
-          // 任一未知 → shouldRecover 内部退回静态天花板)。
-          const _bounds = {};
-          try {
-            const _modelId = String(chatOpts.preferredModel || _getModelInfo().model || '');
-            const _gw = getGateway();
-            const _mo =
-              typeof _gw.getModelMaxOutputTokens === 'function'
-                ? Number(_gw.getModelMaxOutputTokens(_modelId))
-                : 0;
-            if (Number.isFinite(_mo) && _mo > 0) {
-              _bounds.maxOutputTokens = _mo;
-            }
-            const _cw = Number(_resolveModelContextLimit(_guessModelHint(chatOpts))) || 0;
-            if (_cw > 0) {
-              _bounds.contextWindow = _cw;
-            }
-            const _pe = Number(_estimateContextTokens(_chatState.messages, fullSystemPrompt, ''));
-            if (Number.isFinite(_pe) && _pe > 0) {
-              _bounds.promptEstimate = _pe;
-            }
-          } catch {
-            /* unknown bounds → static ceiling applies */
-          }
-          const _currentMax = Number(chatOpts.maxTokens) || preset.maxTokens;
-          const recovery = mr.shouldRecover(_lastStopReason, _truncAttempts, _currentMax, _bounds);
-          if (!recovery) {
-            break;
-          }
-          _truncAttempts += 1;
-          // 续写轮使用放宽后的输出预算(只作用于本轮,不污染 EFFORT_PRESETS 原表)
-          const _contPreset = recovery.shouldEscalate
-            ? Object.assign({}, preset, { maxTokens: recovery.nextMax })
-            : preset;
-          onStatus({
-            phase: 'request',
-            message: `回复被输出上限截断，正在自动续写（第 ${_truncAttempts}/${maxAttempts} 次）...`,
-            elapsed: Date.now() - startTime,
-          });
-          const contPrompt = mr.buildContinuationPrompt(reply);
-          // 结构化通道也要拿到续写指令:扁平 prompt 只是 fallback,消息数组里以
-          // user 角色追加(截断的助手正文尚未入史,尾部锚点已携带断点上下文)。
-          const contBase = [..._chatState.messages];
-          try {
-            const {
-              routeContextStrategy,
-              truncateToolResults,
-            } = require('../services/contextRouter');
-            const route = routeContextStrategy(contBase, fullSystemPrompt, '', contextBudget);
-            if (route.route === 'truncate_tool_results_only') {
-              truncateToolResults(contBase, route.overflow);
-            }
-            /* 其余 overflow 路由交由网关自身的溢出保护;续写轮不做重型压缩 */
-          } catch {
-            /* fail-soft */
-          }
-          contBase.push({ role: 'user', content: contPrompt });
-          const contPass = await _generateWithChatIdleGuard(
-            contPrompt,
-            fullSystemPrompt,
-            contBase,
-            userMessage,
-            chatOpts,
-            _contPreset
-          );
-          const contRes = contPass && contPass.result;
-          _markStopReason(contRes);
-          const chunk = String((contRes && contRes.content) || '');
-          if (!chunk.trim()) {
-            break; // 续写无产出 → 走下方耗尽提示,不再空转
-          }
-          // 收益递减守卫(与 toolUseLoopCore 同语义):连续「几乎没写什么/复读」的
-          // 续写轮达到上限 → 停止,交由下方诚实提示收尾,不烧完剩余轮数。
-          if (mr.isNegligibleContinuation(chunk) || mr.isRepetitiveContinuation(chunk)) {
-            _truncNegligible += 1;
-            reply += chunk;
-            if (_truncNegligible >= mr.MAX_NEGLIGIBLE_CONTINUATIONS) {
-              break;
-            }
-          } else {
-            _truncNegligible = 0;
-            reply += chunk;
-          }
-          progressed = true;
-        }
-        // 轮数/收益耗尽仍截断 → 单一真源诚实提示(与交付层 _annotateTruncation 幂等)
-        if (
-          mr.isTruncationStop(_lastStopReason) &&
-          String(reply || '').trim() &&
-          !/输出已达长度上限被截断/.test(String(reply))
-        ) {
-          reply += mr.buildTruncationNotice(_truncAttempts);
-        }
-      } catch {
-        /* fail-soft: 恢复异常 → 保留原回复,由交付层 _annotateTruncation 兜底 */
-      }
-      return progressed;
-    };
-
-    // 第二套工具循环（本文件的文本协议路径）过去既不写轨迹也不写回执，走这条路的回合
-    // 对达成率完全不可见。这里复用 runToolUseLoop 的同一组原语，口径不分叉。
-    let _tlRunId = null;
-    let _tlReqId = null;
-    try {
-      const _tlJ = require('../services/tool/toolLoopJournal');
-      _tlRunId = _tlJ.generateRunId();
-      _tlReqId = String(opts.requestId || opts._diagTraceId || _tlRunId);
-      _tlJ.appendJournal(
-        _tlRunId,
-        _tlJ.buildStartRecord({
-          runId: _tlRunId,
-          sessionId: opts.sessionId || null,
-          turnId: opts.turnId || null,
-          requestId: _tlReqId,
-          traceId: opts._diagTraceId || _tlReqId,
-          maxIterations: TOOL_LOOP_MAX,
-          source: require("../services/turnProvenance").resolveTurnSource(opts.turnSource),
-          userMessage: String(userMessage || ''),
-        })
-      );
-      require('../services/receiptService').startReceipt({
-        sessionId: opts.sessionId || null,
-        traceId: opts._diagTraceId || _tlReqId,
-        requestId: _tlReqId,
-        goal: String(userMessage || ''),
-        source: require("../services/turnProvenance").resolveTurnSource(opts.turnSource),
-      });
-    } catch {
-      /* 插桩 fail-soft：绝不因记账能力影响本轮交付 */
-      _tlRunId = null;
-    }
-
-    while (loopCount < TOOL_LOOP_MAX) {
-      const call = runtime.extractNaturalToolCall(reply);
-      if (!call) {
-        // 截断续跑:上一轮生成确实被 max_tokens 截断且当前回复抽不出完整工具调用
-        // 时,先自动续写补全,再回循环顶部重试抽取(补出完整调用 → 继续执行)。
-        // 续写不消耗工具循环轮数(loopCount 不变),仅受续写轮数上限约束。
-        if (await _runTruncationRecovery()) {
-          continue;
-        }
-        break;
-      }
-
-      // Duplicate detection: same tool + same args = skip and force reply from results
-      const callKey = JSON.stringify({ a: call.action, p: call.arg });
-      if (seenToolCalls.has(callKey)) {
-        // Model is repeating itself — stop the loop and summarize
-        reply = _buildToolFallbackReply(collectedToolResults);
-        if (!reply) {
-          reply = 'Tool loop detected a repeated call. Stopping.';
-        }
-        break;
-      }
-      seenToolCalls.add(callKey);
-
-      loopCount += 1;
-
-      // ── Phase 2: Progress reporting ──
-      const progressLabel = _toolProgressLabel(call.action, call.arg);
-      onStatus({
-        phase: 'tool_progress',
-        message: `[${loopCount}/${TOOL_LOOP_MAX}] ${progressLabel}`,
-        toolName: call.action,
-        // Structured arg ({file_path, pattern, command, …}) so the REPL can derive
-        // the same "正在 … 里搜索" live target the TUI shows (shared statusLabels).
-        toolArg: call.arg,
-        step: loopCount,
-        elapsed: Date.now() - startTime,
-      });
-
-      let toolResult;
-      let toolSuccess = false;
-      try {
-        const executed = await _runNaturalToolCallWithIdleTimeout(call, {
-          idleTimeoutMs: TOOL_LOOP_TIMEOUT_MS,
-          onActivity: () => {
-            onStatus({
-              phase: 'tool_progress',
-              message: `[${loopCount}/${TOOL_LOOP_MAX}] 执行 ${call.action}`,
-              toolName: call.action,
-              step: loopCount,
-              elapsed: Date.now() - startTime,
-            });
-          },
-          onProgress: (payload) => {
-            // Use the specific progress text from the tool if available;
-            // otherwise show action + target (file path, command, etc.)
-            const msg =
-              typeof payload === 'string' && payload.trim()
-                ? payload.trim().slice(0, 120)
-                : `执行 ${call.action}`;
-            onStatus({
-              phase: 'tool_progress',
-              message: `[${loopCount}/${TOOL_LOOP_MAX}] ${msg}`,
-              toolName: call.action,
-              step: loopCount,
-              elapsed: Date.now() - startTime,
-            });
-          },
-        });
-        if (executed && executed.success) {
-          toolResult = `[Tool:${call.action}] ${executed.text}`;
-          toolSuccess = true;
-          consecutiveErrors = 0;
-          // 结构化 diff 原件（Write/Edit 的 before/after）在这个执行点之后就被拍平
-          // 进 toolResult 文本了；传输层要渲染红绿 ± 行，必须在这里取走。
-          if (executed._khyWriteDiff && typeof opts.onToolDiff === 'function') {
-            try {
-              opts.onToolDiff({ tool: call.action, input: call.arg, diff: executed._khyWriteDiff });
-            } catch {
-              /* best effort */
-            }
-          }
-          // 执行计划步骤进度：把本次工具调用匹配到拆解出的步骤，更新「步骤 X/Y」。
-          let stepProgressMsg = `[${loopCount}/${TOOL_LOOP_MAX}] ${call.action} ✓`;
-          if (executionPlan && executionPlan.steps && executionPlan.steps.length > 0) {
-            try {
-              const { matchToolCallToStep } = require('../services/taskComplexity');
-              const stepIdx = matchToolCallToStep(
-                call.action,
-                call.arg,
-                executionPlan,
-                currentPlanStep
-              );
-              if (stepIdx >= 0 && stepIdx < executionPlan.steps.length) {
-                const step = executionPlan.steps[stepIdx];
-                if (step && step.status !== 'completed') {
-                  step.status = 'completed';
-                  currentPlanStep = stepIdx + 1;
-                  const desc = String(step.description || '').slice(0, 40);
-                  stepProgressMsg = `[步骤 ${stepIdx + 1}/${executionPlan.steps.length}] ${desc || call.action} ✓`;
-                }
-              }
-            } catch {
-              /* plan tracking best-effort */
-            }
-          }
-          onStatus({
-            phase: 'tool_progress',
-            message: stepProgressMsg,
-            toolName: call.action,
-            step: loopCount,
-            planStep: executionPlan ? currentPlanStep : undefined,
-            planStepCount:
-              executionPlan && executionPlan.steps ? executionPlan.steps.length : undefined,
-            success: true,
-            elapsed: Date.now() - startTime,
-          });
-        } else {
-          toolResult = `[Tool:${call.action}] ERROR: ${(executed && executed.text) || 'failed'}`;
-          consecutiveErrors += 1;
-          // 步骤失败修复:把本次失败的工具调用匹配到执行计划步骤,标记为 failed,
-          // 供步骤驱动提示显示「✗ 步骤 X 已失败」并让后续轮次跳过它。
-          if (executionPlan && executionPlan.steps && executionPlan.steps.length > 0) {
-            try {
-              const { matchToolCallToStep } = require('../services/taskComplexity');
-              const failIdx = matchToolCallToStep(
-                call.action,
-                call.arg,
-                executionPlan,
-                currentPlanStep
-              );
-              if (failIdx >= 0 && failIdx < executionPlan.steps.length) {
-                const step = executionPlan.steps[failIdx];
-                if (step && step.status !== 'completed') {
-                  step.status = 'failed';
-                  step.attempts = (step.attempts || 0) + 1;
-                  step.lastError = String((executed && executed.text) || '').slice(0, 200);
-                  // Y-code pattern: block blind retry after 2+ failures.
-                  // Force model to analyze root cause before retrying.
-                  if (step.attempts >= 2 && step.status === 'failed') {
-                    step.status = 'blocked';
-                  }
-                }
-              }
-            } catch {
-              /* plan tracking best-effort */
-            }
-          }
-          onStatus({
-            phase: 'tool_progress',
-            message: `[${loopCount}/${TOOL_LOOP_MAX}] ${call.action} ✗`,
-            toolName: call.action,
-            step: loopCount,
-            planStep: executionPlan ? currentPlanStep : undefined,
-            planStepCount:
-              executionPlan && executionPlan.steps ? executionPlan.steps.length : undefined,
-            success: false,
-            elapsed: Date.now() - startTime,
-          });
-        }
-      } catch (e) {
-        toolResult = `[Tool:${call.action}] ERROR: ${e.message}`;
-        consecutiveErrors += 1;
-        if (executionPlan && executionPlan.steps && executionPlan.steps.length > 0) {
-          try {
-            const { matchToolCallToStep } = require('../services/taskComplexity');
-            const failIdx = matchToolCallToStep(
-              call.action,
-              call.arg,
-              executionPlan,
-              currentPlanStep
-            );
-            if (failIdx >= 0 && failIdx < executionPlan.steps.length) {
-              const step = executionPlan.steps[failIdx];
-              if (step && step.status !== 'completed') {
-                step.status = 'failed';
-                step.attempts = (step.attempts || 0) + 1;
-                step.lastError = String(e.message || '').slice(0, 200);
-                if (step.attempts >= 2 && step.status === 'failed') {
-                  step.status = 'blocked';
-                }
-              }
-            }
-          } catch {
-            /* plan tracking best-effort */
-          }
-        }
-        onStatus({
-          phase: 'tool_progress',
-          message: `[${loopCount}/${TOOL_LOOP_MAX}] ${call.action} ✗ ${e.message.slice(0, 60)}`,
-          toolName: call.action,
-          step: loopCount,
-          planStep: executionPlan ? currentPlanStep : undefined,
-          planStepCount:
-            executionPlan && executionPlan.steps ? executionPlan.steps.length : undefined,
-          success: false,
-          elapsed: Date.now() - startTime,
-        });
-      }
-
-      collectedToolResults.push({
-        action: call.action,
-        arg: call.arg,
-        result: toolResult,
-        success: toolSuccess,
-      });
-
-      // 失败后的「修复回到正文」处理:
-      // 用户诉求:「某一个步骤出错怎么修复回到正文」。连续失败达到上限时,若存在
-      // 执行计划且还有剩余步骤,不直接放弃整个任务 —— 而是标记当前步骤失败、
-      // 重置失败计数,注入修复提示(换一种方式重试该步骤),让模型在下一轮尝试
-      // 修复或继续后续步骤(回到正文/主线)。仅当无剩余步骤时才真正停止。
-      // 双推修复:达到失败上限时本分支已把 [Tool Result] 入队,下面通用 push 必须
-      // 跳过 —— 否则 pending-plan 分支(不 break,继续下一轮)会让同一条工具结果
-      // 重复入队两次,污染上下文并浪费 token。这里用标记而非 continue:continue
-      // 会连带跳过压缩与本轮的后续生成(loopPass),模型就看不到刚注入的修复提示,
-      // reply 不变 → 下一轮抽到同一 tool call → 被去重逻辑 break,恢复直接失效。
-      let _toolResultRecorded = false;
-      if (consecutiveErrors >= 2) {
-        _chatState.messages.push({ role: 'user', content: `[Tool Result]\n${toolResult}` });
-        _toolResultRecorded = true;
-        const _hasPendingPlanSteps =
-          executionPlan &&
-          Array.isArray(executionPlan.steps) &&
-          executionPlan.steps.some((s) => s.status !== 'completed' && s.status !== 'failed');
-        if (_hasPendingPlanSteps) {
-          // 回到正文:标记本轮工具对应步骤失败(已在失败分支标记),重置失败计数,
-          // 注入修复提示,让模型换一种方式重试或继续后续步骤 —— 单个步骤的失败
-          // 不拖垮整个任务。
-          consecutiveErrors = 0;
-          try {
-            const _recovery = _buildStepRecoveryPrompt(
-              call,
-              String(toolResult || '')
-                .replace(/^\[Tool:\S+\]\s*/, '')
-                .slice(0, 300),
-              2,
-              2
-            );
-            _chatState.messages.push({ role: 'system', content: _recovery });
-            onStatus({
-              phase: 'tool_progress',
-              message: `步骤 ${call.action} 连续失败，已标记失败并注入修复指导；继续剩余步骤（回到正文）`,
-              toolName: call.action,
-              step: loopCount,
-              success: false,
-              elapsed: Date.now() - startTime,
-            });
-          } catch {
-            /* recovery best-effort */
-          }
-          // 不 break —— 让循环继续，模型在下一轮看到修复提示 + 步骤驱动，可换法重试或前进。
-        } else {
-          // 无剩余计划步骤或失败已达计划边界:停止循环并给出修复建议。
-          reply = _buildToolFallbackReply(collectedToolResults);
-          const _lastToolAction = String(call.action || '').toLowerCase();
-          const _toolFixHint =
-            _lastToolAction === 'shellcommand' ||
-            _lastToolAction === 'bash' ||
-            _lastToolAction === 'shell_command'
-              ? '若为命令执行失败：可检查命令/路径/权限后让我重试，或用其他命令实现相同目标'
-              : _lastToolAction === 'read' || _lastToolAction === 'readfile'
-                ? '若为文件读取失败：可检查文件路径/权限后让我重试，或换一个文件'
-                : _lastToolAction === 'web_search' || _lastToolAction === 'websearch'
-                  ? '若为网络搜索失败：可稍后重试，或换一个查询词'
-                  : '可检查参数后让我重试，或换一种实现方式';
-          reply += `\n\n⚠ 工具 ${call.action} 连续失败 ${consecutiveErrors} 次，已停止工具循环（避免无效循环）。\n> 建议：${_toolFixHint}`;
-          break;
-        }
-      }
-
-      if (!_toolResultRecorded) {
-        _chatState.messages.push({ role: 'user', content: `[Tool Result]\n${toolResult}` });
-      }
-
-      // Intent-aware nudge: if user asked to modify/edit and model only Read so far,
-      // append a system hint to guide the model to call Edit next.
-      if (toolSuccess && call.action === 'Read' && loopCount === 1) {
-        const modifyIntent =
-          /修改|改|编辑|添加|加一个|增加|替换|重构|重写|更新|删除|移除/i.test(userMessage) ||
-          /modify|edit|add|change|update|refactor|replace|remove|delete/i.test(userMessage);
-        if (modifyIntent) {
-          _chatState.messages.push({
-            role: 'system',
-            content:
-              'Reminder: The user asked you to MODIFY this file. You have read it — now call the Edit tool with exact old_string from the content above to make the change.',
-          });
-        }
-      }
-
-      // Preemptive context routing for loop path (Phase 5)
-      // 这一整段此前不传 onPhase → 工具循环里的压缩在 TUI 里完全静默。每次迭代
-      // 都可能压缩,故每趟单独 _beginCompactPass(重算 before/耗时)并在末尾发终止符;
-      // 缺终止符时 useQueryBridge 只在 phase==='compacted' 才清进度条,会永久留屏。
-      let compactLoopMessages;
-      // 降损:工具循环每轮新产生的大工具结果(>50K 字符)在截断前先持久化到磁盘,
-      // 只留 <persisted-output> 标记 —— 与主路径(1957 行)对称,避免循环内压缩把
-      // 真实数据硬截断丢弃。幂等:已含标记的跳过。
-      try {
-        const { persistOversizedToolResults } = require('../services/query').compactPipeline;
-        persistOversizedToolResults(_chatState.messages);
-      } catch {
-        /* best effort — persistence must never break the loop */
-      }
-      try {
-        const { routeContextStrategy, truncateToolResults } = require('../services/contextRouter');
-        const loopRoute = routeContextStrategy(
-          _chatState.messages,
-          fullSystemPrompt,
-          '',
-          contextBudget
-        );
-        if (loopRoute.route === 'fits') {
-          compactLoopMessages = [..._chatState.messages];
-        } else if (loopRoute.route === 'truncate_tool_results_only') {
-          compactLoopMessages = _chatState.messages.map((m) => ({ ...m }));
-          truncateToolResults(compactLoopMessages, loopRoute.overflow);
-        } else if (loopRoute.route === 'compact_only') {
-          _beginCompactPass(_chatState.messages);
-          compactLoopMessages = await runtime.buildSlidingWindow(
-            _chatState.messages,
-            contextBudget,
-            { onPhase: _compactOnPhase }
-          );
-        } else {
-          _beginCompactPass(_chatState.messages);
-          compactLoopMessages = await runtime.buildSlidingWindow(
-            _chatState.messages,
-            contextBudget,
-            { onPhase: _compactOnPhase }
-          );
-          truncateToolResults(compactLoopMessages, loopRoute.overflow);
-        }
-      } catch {
-        _beginCompactPass(_chatState.messages);
-        compactLoopMessages = await runtime.buildSlidingWindow(_chatState.messages, contextBudget, {
-          onPhase: _compactOnPhase,
-        });
-      }
-
-      try {
-        const estimatedLoop = _estimateContextTokens(compactLoopMessages, fullSystemPrompt, '');
-        if (estimatedLoop > contextBudget) {
-          _beginCompactPass(compactLoopMessages);
-          compactLoopMessages = await runtime.buildSlidingWindow(
-            compactLoopMessages,
-            Math.max(4096, Math.floor(contextBudget * 0.82)),
-            { onPhase: _compactOnPhase }
-          );
-          onStatus({
-            phase: 'compacted',
-            message: `工具循环上下文过大，已强化压缩（预算 ${Math.round(contextBudget / 1000)}k）`,
-            elapsed: Date.now() - startTime,
-          });
-        }
-      } catch {
-        /* best effort */
-      }
-      // 终止符:上面任一趟真的发过 'compacting' 就必须配一个 'compacted',否则进度条留屏。
-      // _endCompactPass 内部按 _compactStartEmitted 判重,没压缩过时是 no-op。
-      _endCompactPass(compactLoopMessages);
-
-      if (!compactLoopMessages || compactLoopMessages.length === 0) {
-        _beginCompactPass(_chatState.messages);
-        compactLoopMessages = await runtime.buildSlidingWindow(
-          _chatState.messages,
-          Math.max(4096, Math.floor(contextBudget * 0.82)),
-          { onPhase: _compactOnPhase }
-        );
-        _endCompactPass(compactLoopMessages);
-      }
-
-      // 步骤驱动(小任务聚合闭环):有执行计划时,在每轮循环提示里明确告诉模型
-      // 「已完成哪些步骤 + 下一步做什么 + 全部完成如何收尾」,避免模型跳步/重复/
-      // 提前收尾 —— 「拆解 → 逐步执行 → 聚合完成最终目标」的执行保障。
-      let stepDriverPrompt = '';
-      try {
-        if (executionPlan && Array.isArray(executionPlan.steps) && executionPlan.steps.length > 0) {
-          stepDriverPrompt = _buildStepDriverPrompt(executionPlan.steps, currentPlanStep);
-        }
-      } catch {
-        /* step-driver best-effort — never breaks the loop */
-      }
-
-      const loopPrompt = stepDriverPrompt
-        ? `${runtime.buildFlatConversation(fullSystemPrompt, compactLoopMessages)}\n\n${stepDriverPrompt}`
-        : runtime.buildFlatConversation(fullSystemPrompt, compactLoopMessages);
-
-      const loopPass = await _generateWithChatIdleGuard(
-        loopPrompt,
-        fullSystemPrompt,
-        compactLoopMessages,
-        userMessage,
-        chatOpts,
-        preset
-      );
-      let loopRes = loopPass.result;
-
-      if (!loopRes || !loopRes.success) {
-        // Retry once on generation failure
-        try {
-          loopRes = await _directGenerate(loopPrompt, userMessage, opts, preset);
-        } catch {
-          // Follow-up generation failed — fall back to tool results summary
-          reply = _buildToolFallbackReply(collectedToolResults);
-          break;
-        }
-        if (!loopRes || !loopRes.success) {
-          reply = _buildToolFallbackReply(collectedToolResults);
-          break;
-        }
-      }
-
-      reply = String(loopRes.content || '').trim();
-      _markStopReason(loopRes); // tool-loop generation may itself be truncated at max_tokens
-      if (!reply) {
-        reply = _buildToolFallbackReply(collectedToolResults);
-        break;
-      }
-    }
-
-    // 终点与裁决：交给 runToolUseLoop 用的同一条漏斗（写回执 outcome + agent.delivery.final），
-    // 两套循环的回合才进得了同一个分母。
-    try {
-      const _tlExhausted = loopCount >= TOOL_LOOP_MAX;
-      if (_tlRunId) {
-        const _tlJ = require('../services/tool/toolLoopJournal');
-        _tlJ.appendJournal(
-          _tlRunId,
-          _tlJ.buildEndRecord({
-            reason: _tlExhausted ? 'max-iterations' : 'conclude',
-            ok: !_tlExhausted,
-            iterations: loopCount,
-            maxIterations: TOOL_LOOP_MAX,
-            totalToolCalls: collectedToolResults.length,
-          })
-        );
-      }
-      const _tlHelpers = require('../services/tool/toolUseLoopHelpers');
-      _tlHelpers._emitDeliveryFinalEvent(
-        require('../services/traceAuditService'),
-        opts.sessionId || null,
-        opts._diagTraceId || _tlReqId,
-        _tlReqId,
-        {
-          requestId: _tlReqId,
-          success: !_tlExhausted,
-          totalToolCalls: collectedToolResults.length,
-          finalText: reply,
-          finalReplyLength: String(reply || '').trim().length,
-          hasConclusion: _tlHelpers._looksLikeDeliveryConclusion(reply),
-          stoppedByLimit: _tlExhausted,
-        }
-      );
-    } catch {
-      /* 记账 fail-soft */
-    }
-
-    // If loop exhausted: use collected tool results as the reply foundation
-    if (loopCount >= TOOL_LOOP_MAX) {
-      const hasRemainingCall = runtime.extractNaturalToolCall(reply);
-      if (hasRemainingCall || !reply.trim()) {
-        // Model was still trying to call tools — synthesize a deliverable wrap-up
-        // from the accumulated results instead of dumping raw tool output.
-        if (collectedToolResults.length > 0 && _wrapUpEnabled()) {
-          try {
-            onStatus({
-              phase: 'tool_progress',
-              message: `工具循环达到上限（${loopCount}/${TOOL_LOOP_MAX}），正在汇总结果生成最终交付...`,
-              elapsed: Date.now() - startTime,
-            });
-            // 任务聚合:把执行计划步骤传给收尾综合,让模型按步骤回顾 → 综合成
-            // 最终交付(「拆解步骤 → 逐步执行 → 聚合完成最终目标」闭环)。
-            const wrapUpPlanSteps =
-              executionPlan && Array.isArray(executionPlan.steps) ? executionPlan.steps : null;
-            const wrapUpPrompt = _buildWrapUpPrompt(
-              collectedToolResults,
-              userMessage,
-              wrapUpPlanSteps
-            );
-            const wrapUpPass = await _generateWithChatIdleGuard(
-              wrapUpPrompt,
-              fullSystemPrompt,
-              compactLoopMessages,
-              userMessage,
-              chatOpts,
-              preset
-            );
-            const wrapUpReply = String(wrapUpPass?.result?.content || '').trim();
-            if (wrapUpReply) {
-              reply = wrapUpReply;
-              _markStopReason(wrapUpPass?.result); // wrap-up may also hit max_tokens
-            } else {
-              reply = _buildToolFallbackReply(collectedToolResults);
-            }
-          } catch {
-            reply = _buildToolFallbackReply(collectedToolResults);
-          }
-        } else {
-          reply = _buildToolFallbackReply(collectedToolResults);
-        }
-      }
-    }
-
-    // 收尾兜底:wrap-up / 工具循环最后一段生成若仍被 max_tokens 截断,在预算内
-    // 同样自动续跑补全(与循环内共用同一份续写轮数预算)。
-    await _runTruncationRecovery();
-
-    // Final safety: strip any remaining raw <tool_call> tags from the reply
-    reply = reply.replace(/<tool_call>[\s\S]*?<\/tool_call>/g, '').trim();
-    if (!reply && collectedToolResults.length > 0) {
-      reply = _buildToolFallbackReply(collectedToolResults);
-    }
-
-    // ── Phase 3: Work Summary ──
-    // Extract model-provided [Summary] or generate one from tool results.
-    // Emit as a status event but keep summary text in the reply if stripping
-    // would leave it empty.
-    if (collectedToolResults.length > 0) {
-      let workSummary = null;
-      const summaryMatch = reply.match(/\[Summary\]\s*(.+)$/m);
-      if (summaryMatch) {
-        workSummary = summaryMatch[1].trim();
-        const stripped = reply.replace(summaryMatch[0], '').trim();
-        // Only strip [Summary] tag from reply if there is other content left;
-        // otherwise keep the summary text as the reply body (without the tag prefix).
-        reply = stripped || workSummary;
-      } else if (
-        executionPlan &&
-        Array.isArray(executionPlan.steps) &&
-        executionPlan.steps.length > 0
-      ) {
-        // 任务聚合(切合心意):执行了拆解步骤但模型没给 [Summary] 时,用计划感知的
-        // 收尾综合把各步骤结果聚合到最终目标 —— 而不是只输出干巴巴的「Used Read, Edit」。
-        // 仅当回复偏短(疑似未完整总结)时才补一次模型往返,避免每次都拖慢交付。
-        const _replyLen = String(reply || '').replace(/\s/g, '').length;
-        const _shouldAggregate = _replyLen < 160 && _wrapUpEnabled();
-        if (_shouldAggregate) {
-          try {
-            const _wrapUpSteps = executionPlan.steps;
-            const _aggPrompt = _buildWrapUpPrompt(collectedToolResults, userMessage, _wrapUpSteps);
-            onStatus({
-              phase: 'summary',
-              message: `执行计划完成，正在聚合各步骤结果生成最终交付...`,
-              elapsed: Date.now() - startTime,
-            });
-            const _aggPass = await _generateWithChatIdleGuard(
-              _aggPrompt,
-              fullSystemPrompt,
-              compactLoopMessages,
-              userMessage,
-              chatOpts,
-              preset
-            );
-            const _aggReply = String(_aggPass?.result?.content || '').trim();
-            if (_aggReply) {
-              reply = _aggReply;
-              _markStopReason(_aggPass?.result);
-            }
-          } catch {
-            /* aggregation best-effort — keep the raw reply */
-          }
-        }
-        workSummary = _buildWorkSummary(collectedToolResults);
-      } else {
-        // Model didn't provide a summary — generate one from tool results
-        workSummary = _buildWorkSummary(collectedToolResults);
-      }
-      if (workSummary) {
-        onStatus({
-          phase: 'summary',
-          message: `摘要：${workSummary}`,
-          plan: workPlan,
-          toolCount: collectedToolResults.length,
-          elapsed: Date.now() - startTime,
-        });
-      }
-    }
-
-    // Strip [Plan] tags from reply but preserve content if it would be empty
-    {
-      const planLine = reply.match(/^\[Plan\]\s*.+$/m);
-      if (planLine) {
-        const stripped = reply.replace(planLine[0], '').trim();
-        if (stripped) {
-          reply = stripped;
-        } else {
-          reply = reply.replace(/^\[Plan\]\s*/, '').trim();
-        }
-      }
-    }
-
-    // Detect degenerate reply: model just echoed plan steps (e.g. "1) Read 2) Edit 3) Done")
-    // instead of providing actual results. Replace with tool fallback.
-    if (collectedToolResults.length > 0) {
-      const trimmed = reply.trim();
-      const looksLikePlanEcho =
-        /^\d\)\s/.test(trimmed) && trimmed.split('\n').length <= 4 && trimmed.length < 200;
-      if (looksLikePlanEcho) {
-        reply = _buildToolFallbackReply(collectedToolResults);
-      }
-    }
-
-    // Incomplete action detection: if user wanted modification but model only Read
-    // and never called Edit/Write, append a diagnostic hint to the reply.
-    if (collectedToolResults.length > 0) {
-      const actionNames = collectedToolResults.map((t) => t.action).filter(Boolean);
-      const onlyRead = actionNames.length > 0 && actionNames.every((a) => a === 'Read');
-      const modifyIntent =
-        /修改|改[成为]|编辑|添加|加一个|增加|替换|重构|重写|更新|删除|移除/i.test(userMessage) ||
-        /modify|edit|add.*param|change|update|refactor|replace|remove|delete/i.test(userMessage);
-      if (onlyRead && modifyIntent) {
-        reply +=
-          '\n\n> 提示：文件已读取，但修改尚未自动应用。你可以让我重试编辑，或根据上面的文件内容手动修改。';
-      }
-    }
-
-    // ── 工具点名诚实性校验(KHY_TOOL_MENTION_GUARD·默认开)───────────────────
-    // 2026-09 会话 2deaa521 的缺陷:弱模型在收尾汇总里点名从未调用过的工具并宣称其
-    // 产出(「通过 dataFetch 拉取到 30 条日线数据」,本轮并无 dataFetch 调用)。
-    // 确定性核对正文点名 vs 本轮真实调用记录,发现缺口就在回复末尾追加一条诚实
-    // 纠错注释(只追加,不改写正文);核对/拼接任一异常 → 静默跳过,绝不阻断交付。
-    const _mentionNotice = _buildToolMentionNotice(reply, collectedToolResults);
-    if (_mentionNotice) {
-      reply += _mentionNotice;
-    }
-  } else if (_pureFirstTurnGreeting) {
-    // 跳过工具回路也就跳过了回路末尾那次 <tool_call> 清理。模型偶尔会凭记忆吐出协议文本,
-    // 既然本轮不执行它,就别把原始标签显示给用户——只留自然语言。
+  //
+  // ── 自然语言工具循环已退役（单循环路径归一 · 阶段2）─────────────────────
+  // 原此处是一整套**自然语言工具循环**（内联 while 循环，轮数 4/12/20，超时 300s/900s），
+  // 与统一循环 services/tool/toolUseLoopCore.js 的 runToolUseLoop 平行。
+  //
+  // 退役依据（取证结论）：
+  //   - 统一循环内部已同时服务 native tool_use 与 text 协议两种协议
+  //     （services/domain/catalog/toolUseLoop/protocolContext.js:102-106，靠
+  //      options.toolCallProtocol 分流），弱本地模型不再需要这条旁路；
+  //   - 默认路径本就不执行本块：KHY_TOOL_LOOP 默认开 → 调用方传
+  //     disableNaturalToolLoop:true（replSession.js:10870 / useQueryBridge.js:3051）；
+  //   - 唯一仍会点着本块的活跃调用点（AgentTool 的 no-tool-loop 降级路径）
+  //     已在阶段1 归一到统一循环（src/tools/AgentTool/index.js:1486 起）。
+  //
+  // 由此消除「三套阈值体系并存」（自然循环 4/12/20 vs 统一循环 100/200）。
+  // 统一循环是唯一的工具执行所有者。
+  //
+  // 保留项：首轮纯问候场景不进入任何工具回路，模型偶尔凭记忆吐出文本协议的
+  // 工具调用标签；本轮不执行它，就别把原始标签显示给用户——只留自然语言。
+  if (_pureFirstTurnGreeting) {
     reply = String(reply || '')
       .replace(/<tool_call>[\s\S]*?<\/tool_call>/g, '')
       .trim();
@@ -5023,6 +4306,37 @@ async function chat(userMessage, opts = {}) {
   }
 
   const elapsed = Date.now() - startTime;
+
+  // ── 件3 稳定前缀预建（KHY_PROMPT_PREFIX_WARM 默认开）────────────────────────
+  // 上条回复落定后 setImmediate 空闲预组装系统提示词：用「刚结束这轮」的真实入参再调
+  // 一次 makeSystemPrompt，把 per-section cacheKey 缓存预热到热态——下回合组装静态段
+  // 全部命中、只重算动态尾。失效沿用既有 cacheKey 机制（cwd/model/工具面/新鲜度戳任一
+  // 变 → key 变 → 重算），promptFreshness 语义原样，不引入第二份缓存键。
+  // 轻量/问候轮的提示词本身就是几行静态串，预热无收益，跳过。
+  if (
+    _msgGateOn('KHY_PROMPT_PREFIX_WARM') &&
+    !opts._isFollowUp &&
+    !_sideChannel &&
+    !_isGreeting &&
+    !(lightweightConversation && !_chatState.studyMode)
+  ) {
+    const _warmUserMessage = userMessage;
+    const _warmChatOpts = chatOpts;
+    const _warmTaskScale = taskScaleForPrompt;
+    setImmediate(() => {
+      _warmPromptPrefixNow({
+        securityDir: getSecurityDir(),
+        modelInfo: _getModelInfo(),
+        userMessage: _warmUserMessage,
+        taskScale: _warmTaskScale,
+        contextWindow: _warmChatOpts._contextWindow,
+        effectiveToolNames: _effectiveToolSurface.effectiveToolNames(
+          _effectiveToolSurface.computeEffectiveToolDefs(_warmChatOpts)
+        ),
+        omitProjectInstructions: _warmChatOpts.omitProjectInstructions === true,
+      }).catch(() => {});
+    });
+  }
 
   // Synthetic lifecycle events for Codex adapter (which bypasses natural tool loop)
   if (String(result.adapter || '').toLowerCase() === 'codex' && result.toolSummary) {
@@ -5257,6 +4571,127 @@ function isSideChannelCall(opts) {
   return !!(opts && (opts._verificationProbe === true || opts._sideChannel === true));
 }
 
+// ── 首字延迟五件套（T-038，第九批）───────────────────────────────────────────
+// 每消息仪式链（预检→安检→RAG→组装）原先逐行打印、串行 await，用户实测「显示好久」。
+// 门控统一 CANON 四词判定（{0,false,off,no} 关，缺省开），与 KHY_LIGHT_SYSTEM_PROMPT
+// 的本地惯用式一致（本文件既有门均为本地判定，不引 flagRegistry）。
+const _MSG_GATE_OFF_WORDS = new Set(['0', 'false', 'off', 'no']);
+
+function _msgGateOn(name, env) {
+  const e = env || process.env;
+  const v = e[name];
+  return !(v !== undefined && _MSG_GATE_OFF_WORDS.has(String(v).trim().toLowerCase()));
+}
+
+// 件2 RAG 软 deadline 哨兵：race 语义，超时只是「本轮不等它」，底层检索不取消不吞错。
+const _RITUAL_RAG_TIMEOUT = Symbol('ritual-rag-soft-deadline');
+
+function _ragSoftDeadlineMs(env) {
+  const e = env || process.env;
+  const raw = String(e.KHY_RAG_SOFT_DEADLINE_MS == null ? '' : e.KHY_RAG_SOFT_DEADLINE_MS)
+    .trim()
+    .toLowerCase();
+  if (_MSG_GATE_OFF_WORDS.has(raw)) {
+    return 0; // 显式 off → 不设上限（逐字节回退今日无 deadline 行为）
+  }
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : 300; // 未设置/非法 → 缺省 300
+}
+
+function _raceRagDeadline(promise, deadlineMs) {
+  if (!promise || !(deadlineMs > 0)) {
+    return promise || Promise.resolve(null);
+  }
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      const t = setTimeout(() => resolve(_RITUAL_RAG_TIMEOUT), deadlineMs);
+      if (t.unref) {
+        t.unref();
+      }
+    }),
+  ]);
+}
+
+// 件2 三线并行汇合叶子：每条线都是**已起跑**的 Promise（或空——该线本轮不在场），
+// Promise.all 墙钟取最慢者。纯编排，延迟源全部来自参数 → 测试可 mock 三线延迟对拍。
+// RAG 线超时 → ragTimedOut 标记（诚实降级）；预检/预取线失败按今日 best-effort 吞掉。
+async function _joinRitualLines({ rag, preflight, prefetch, ragDeadlineMs, env } = {}) {
+  const t0 = Date.now();
+  const deadline = ragDeadlineMs === undefined ? _ragSoftDeadlineMs(env) : ragDeadlineMs;
+  const asP = (v) => (v && typeof v.then === 'function' ? v : Promise.resolve(v));
+  const ragSettled = _raceRagDeadline(asP(rag).catch(() => null), deadline);
+  const [ragResult, preflightResult, prefetchResult] = await Promise.all([
+    ragSettled,
+    asP(preflight).catch(() => null),
+    asP(prefetch).catch(() => null),
+  ]);
+  return {
+    rag: ragResult === _RITUAL_RAG_TIMEOUT || ragResult == null ? null : ragResult,
+    ragTimedOut: ragResult === _RITUAL_RAG_TIMEOUT,
+    preflight: preflightResult == null ? null : preflightResult,
+    prefetch: prefetchResult == null ? null : prefetchResult,
+    wallMs: Date.now() - t0,
+  };
+}
+
+// 件4 单行进度发射器工厂：仪式链阶段事件门控换相 —— 单行开 → phase 'request'（REPL
+// _writeOnStatusTransient 原地覆盖一行滚动更新，真实内容 chunk 到达时由 replSession flush）；
+// 关 → phase 'init'，文案一字节不变（逐字节回今日多行行为）。
+function _makeRitualStatusEmitter(onStatus, startTime, env) {
+  const single = _msgGateOn('KHY_MSG_STATUS_SINGLE_LINE', env);
+  return (message, extra) => {
+    const evt = {
+      phase: single ? 'request' : 'init',
+      message,
+      elapsed: Date.now() - startTime,
+      ...(extra || {}),
+    };
+    try {
+      onStatus(evt);
+    } catch {
+      /* status 渲染方异常不影响主链路 */
+    }
+    return evt;
+  };
+}
+
+// 件3 稳定前缀预建：以「刚结束这轮」的真实入参再调一次 makeSystemPrompt，把
+// getSystemPrompt 的 per-section cacheKey 缓存（constants/systemPromptSections）预热到热态
+// —— 下回合组装静态段全部缓存命中，只重算动态尾。失效完全沿用既有 cacheKey 机制：
+// cwd/model/工具面/新鲜度戳任一变 → key 变 → 重算，promptFreshness「内容变才变」原样。
+let _promptPrefixWarmStats = null;
+let _lastPromptAssemblyMs = -1;
+
+async function _warmPromptPrefixNow(args, env) {
+  if (!args || !_msgGateOn('KHY_PROMPT_PREFIX_WARM', env)) {
+    return null;
+  }
+  const t0 = Date.now();
+  let ok = true;
+  try {
+    await runtime.makeSystemPrompt(args.securityDir, args.modelInfo, [], {
+      userMessage: args.userMessage,
+      taskScale: args.taskScale,
+      contextWindow: args.contextWindow,
+      effectiveToolNames: args.effectiveToolNames,
+      omitProjectInstructions: args.omitProjectInstructions === true,
+    });
+  } catch {
+    ok = false;
+  }
+  _promptPrefixWarmStats = { at: Date.now(), durationMs: Date.now() - t0, ok };
+  return _promptPrefixWarmStats;
+}
+
+function getPromptPrefixWarmStats() {
+  return _promptPrefixWarmStats;
+}
+
+function getLastPromptAssemblyMs() {
+  return _lastPromptAssemblyMs;
+}
+
 module.exports = {
   chat,
   isSideChannelCall,
@@ -5268,6 +4703,15 @@ module.exports = {
   _clearStaleExecutionAnchorForLightweightConversation,
   checkModelCapability,
   setAiChatCoreDeps,
+  _msgGateOn,
+  _ragSoftDeadlineMs,
+  _RITUAL_RAG_TIMEOUT,
+  _raceRagDeadline,
+  _joinRitualLines,
+  _makeRitualStatusEmitter,
+  _warmPromptPrefixNow,
+  getPromptPrefixWarmStats,
+  getLastPromptAssemblyMs,
 };
 
 // ── Cycle boundary archive dir ──────────────────────────────────────────────
