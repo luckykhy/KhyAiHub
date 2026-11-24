@@ -10,21 +10,37 @@
  * Key features:
  *   1. findCompressSplitPoint — 4-phase fallback for clean message splits
  *   2. slimForCompression — base64 image stripping + oversized result truncation
+ *      (T-041: error results get an extended budget, see ERROR_TOOL_RESULT_CHARS)
  *   3. buildConversationBridge — role alternation repair after split
  *   4. compress — unified entry point orchestrating all steps
+ *      (T-039: tries the zero-model-call microcompact tier first —
+ *       services/contextMicrocompact.js, gate KHY_CONTEXT_MICROCOMPACT)
+ *      (T-043: resume-critical force — a session resumed at/over the trigger
+ *       line compresses on the first call instead of deferring, gate
+ *       KHY_COMPACT_RESUME_CRITICAL_FORCE)
  *
  * Constants:
- *   COMPRESSION_TOKEN_THRESHOLD = 0.70 (trigger at 70% usage)
+ *   COMPRESSION_TOKEN_THRESHOLD = 0.70 (trigger at 70% usage — the degenerate
+ *                                      path when no window info / gate off)
  *   COMPRESSION_PRESERVE_RATIO  = 0.30 (keep last 30%)
  *   MIN_COMPRESSION_FRACTION    = 0.05 (at least 5% must be compressed)
  *   TOOL_ROUND_RETAIN_COUNT     = 2    (keep last 2 tool call rounds intact)
  *   IMAGE_DATA_ESTIMATE_CHARS   = 6400 (flat estimate per stripped image)
  *   MAX_TOOL_RESULT_CHARS       = 5000 (truncate tool results beyond this)
+ *   COMPACT_OUTPUT_RESERVE_CAP  = 21000 (T-040 output reserve cap)
+ *   COMPACT_BUFFER_TOKENS_DEFAULT = 13000 (T-040 trigger-line buffer)
+ *   ERROR_TOOL_RESULT_CHARS     = 20000 (T-041 error-result truncation budget)
  */
 
 // ── Constants ───────────────────────────────────────────────────────────
 
-const COMPRESSION_TOKEN_THRESHOLD = 0.7;
+// 退化路径的压缩触发比例线（占上下文窗口）。
+// 单一真源：contextRouter.TOOL_LOOP_COMPACT_RATIO（两者语义相同 —— 都是「拿不到
+// 预算/有效窗口时的退化比例线」）。此前本文件自定 0.7、contextRouter.js:61 自定
+// 0.7，两处各自漂移；现在只从 contextRouter 取值，改一处即改两处。
+// 依赖方向安全：contextRouter 仅依赖 contextWasm（零 require 环）。
+const { TOOL_LOOP_COMPACT_RATIO } = require('./contextRouter');
+const COMPRESSION_TOKEN_THRESHOLD = TOOL_LOOP_COMPACT_RATIO;
 const COMPRESSION_PRESERVE_RATIO = 0.3;
 const MIN_COMPRESSION_FRACTION = 0.05;
 const TOOL_ROUND_RETAIN_COUNT = 2;
@@ -43,6 +59,16 @@ const MIN_INCREMENTAL_FOLD_COUNT = 2;
 // Char budget for each half of the incremental-update prompt (existing summary
 // and newly-added turns). Was a bare `.slice(0, 12000)` repeated twice.
 const INCREMENTAL_PROMPT_CHARS = 12000;
+
+// ── T-040: effective window 数学（对标 zai-org/ZCode compact/policy.ts）────
+// 触发线不再只有 70% 比例：窗口 − 输出预留 − 缓冲。「输出预留」把压缩后模型
+// 仍要作答的空间显式定价（cap 21K，与 ZCode 同值），缓冲是触发线的安全垫。
+// 二者均可经 env 覆盖（KHY_COMPACT_OUTPUT_RESERVE / KHY_COMPACT_BUFFER_TOKENS）；
+// 70% 比例保留为无窗口信息时的退化路径，语义不变。
+const COMPACT_OUTPUT_RESERVE_CAP = 21000;
+const COMPACT_BUFFER_TOKENS_DEFAULT = 13000;
+// T-041: 错误结果的截断额度。普通结果仍是 MAX_TOOL_RESULT_CHARS。
+const ERROR_TOOL_RESULT_CHARS = MAX_TOOL_RESULT_CHARS * 4;
 
 // A5: 反抖动常量
 const COMPRESSION_COOLDOWN_MS = 30000; // 两次压缩最小间隔 30s
@@ -263,6 +289,363 @@ function _pct(part, whole) {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
+// ── T-040: effective window helpers ─────────────────────────────────────
+
+/** Gate: KHY_COMPACT_EFFECTIVE_WINDOW（默认开）。关 → 阈值数学整体旁路，70% 比例逐字节回退。 */
+function _effectiveWindowEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_EFFECTIVE_WINDOW, true);
+}
+
+function _envInt(name, fallback, { min = 0 } = {}) {
+  const raw = Number(process.env[name]);
+  if (!Number.isFinite(raw) || raw < min) {
+    return fallback;
+  }
+  return Math.floor(raw);
+}
+
+/** 输出预留：env 显式覆盖优先；否则 min(maxOutputTokens, 21000)，maxOutputTokens 缺席按 cap。 */
+function computeOutputReserveTokens(maxOutputTokens) {
+  const envReserve = _envInt('KHY_COMPACT_OUTPUT_RESERVE', NaN, { min: 1 });
+  if (Number.isFinite(envReserve)) {
+    return envReserve;
+  }
+  const mot = Number(maxOutputTokens);
+  const base = Number.isFinite(mot) && mot > 0 ? mot : COMPACT_OUTPUT_RESERVE_CAP;
+  return Math.floor(Math.min(base, COMPACT_OUTPUT_RESERVE_CAP));
+}
+
+/** 触发线缓冲（默认 13000，env KHY_COMPACT_BUFFER_TOKENS 可调）。 */
+function computeBufferTokens() {
+  return _envInt('KHY_COMPACT_BUFFER_TOKENS', COMPACT_BUFFER_TOKENS_DEFAULT, { min: 0 });
+}
+
+/**
+ * effective window（ZCode policy.ts 对齐的纯公式）：窗口 − 输出预留 − 缓冲。
+ * 窗口非法 → null（无窗口信息，调用方退化走 70% 比例路径）。
+ */
+function computeEffectiveWindowTokens(contextWindowTokens, maxOutputTokens) {
+  const w = Number(contextWindowTokens);
+  if (!Number.isFinite(w) || w <= 0) {
+    return null;
+  }
+  return w - computeOutputReserveTokens(maxOutputTokens) - computeBufferTokens();
+}
+
+/**
+ * compress 编排用的触发阈值（绝对 token）：取 legacy 70% 比例线与 effective window
+ * 的**较早者**（min）。为什么不全量采用纯公式：外部触发点不可动（toolUseLoopCore 走
+ * autoCompactTriggerTokens(budget)=budget×0.75，见其 ：3005 注释的「分母错位即 BUG
+ * 形态」），大窗口下纯公式（b−34K）会**晚于** 0.75b 触发，会复刻「触发点与门槛错位
+ * → 每轮空跳一次压缩 + 刷跳过通知」；min 保证门槛 ≤ 今日 70% 线。而在 0.7b 触发时
+ * 剩余余量 0.3b ≥ 预留+缓冲 34K（b ≥ 113K）本就满足预留不变式——大窗口行为与今日
+ * 一致；小/中窗口（公式早于比例线）才真正前移触发点，这正是 T-040 要的方向。
+ * 退化路径：门关 / 窗口非法 / 公式退化（effective ≤ 0）→ null → 调用方走 70% 比例。
+ */
+function resolveCompactTriggerTokens(contextWindowTokens, maxOutputTokens) {
+  const w = Number(contextWindowTokens);
+  if (!Number.isFinite(w) || w <= 0) {
+    return null;
+  }
+  if (!_effectiveWindowEnabled()) {
+    return null;
+  }
+  const effective = computeEffectiveWindowTokens(w, maxOutputTokens);
+  if (effective == null || effective <= 0) {
+    return null;
+  }
+  return Math.min(w * COMPRESSION_TOKEN_THRESHOLD, effective);
+}
+
+/** 触发线参数（skip 通知与审计行用）：{ outputReserve, bufferTokens }。 */
+function _compactReserveParams(maxOutputTokens) {
+  return {
+    outputReserve: computeOutputReserveTokens(maxOutputTokens),
+    bufferTokens: computeBufferTokens(),
+  };
+}
+
+// ── T-041: 错误结果判定 ─────────────────────────────────────────────────
+
+/** 消息级错误字段：isError / is_error / exitCode≠0 / error 非空（与 contextMicrocompact 的同名判定语义一致，slim 热路径自持一份免跨模块依赖）。 */
+function _hasMessageLevelError(msg) {
+  if (!msg) {
+    return false;
+  }
+  if (msg.isError === true || msg.is_error === true) {
+    return true;
+  }
+  const ec = Number(msg.exitCode);
+  if (Number.isFinite(ec) && ec !== 0) {
+    return true;
+  }
+  return msg.error !== undefined && msg.error !== null && msg.error !== '';
+}
+
+/**
+ * 结构化错误结果判定（T-041）。字符串结果的条目级错误启发（首行 Error:/[ERROR:]）
+ * 在微压缩叶子（contextMicrocompact._entryBodyIsError）覆盖；slim 层只认结构化
+ * 字段 —— 字符串结果无结构化错误标记时维持普通额度，避免把正文里提到 "error"
+ * 的正常结果误判成错误而放开截断。
+ */
+function isErrorToolResultMessage(msg) {
+  if (!msg) {
+    return false;
+  }
+  if (_hasMessageLevelError(msg)) {
+    return true;
+  }
+  if (Array.isArray(msg.content)) {
+    return msg.content.some((b) => b && (b.is_error === true || b.isError === true));
+  }
+  return false;
+}
+
+// ── T-039: 微压缩编排（compress 前置档） ────────────────────────────────
+
+/** Gate: KHY_CONTEXT_MICROCOMPACT（默认开）。关 → 微压缩档整体跳过，逐字节回退今日行为。 */
+function _microcompactEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_CONTEXT_MICROCOMPACT, true);
+}
+
+// ── T-043: 恢复后临界强压 ────────────────────────────────────────────────────────────────
+
+/**
+ * Gate: KHY_COMPACT_RESUME_CRITICAL_FORCE（默认开）。关 → 恢复后首压缩一律照旧顺延，
+ * 行为逐字节回退（临界探针整块短路，连一次额外的 token 估算都不发生）。
+ */
+function _resumeCriticalForceEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_RESUME_CRITICAL_FORCE, true);
+}
+
+/**
+ * T-043 判定与消费：「恢复后首压缩顺延」的反抖动对短会话合理，对临界长会话恰好反了
+ * ——恢复一条已接近/超过触发线的会话时首压缩被顺延 → 首条请求携带全量历史 → 上游
+ * 超限失败。占用已达触发线（resolveCompactTriggerTokens 的 min 线 = T-040 effective
+ * 线与 70% 比例线中更严格者；门关/窗口非法退化 70% 线）时：清恢复标志（一次性语义
+ * 保持，消费动作从「顺延」变「强压」）并发如实通知，调用方按 force 语义放行本次压缩；
+ * 未达临界 → 标志保持原状，落回 compress() 既有恢复跳过分支（行为与今日逐字节一致）。
+ * 返回 true 表示本次 compress 应视同手动压缩（旁路冷却/低效/恢复跳过/占用阈值四道
+ * 统计门）。抽成模块函数只为 compress() 的 maxFuncLines 不再膨胀（file-ratchet 棘轮），
+ * 同 _gateBelowThreshold 先例。
+ */
+function _resumeCriticalForceActive(
+  force,
+  messages,
+  estimateTokensFn,
+  contextWindowTokens,
+  maxOutputTokens,
+  logger
+) {
+  if (force || !_sessionJustResumed) {
+    return false;
+  }
+  if (typeof estimateTokensFn !== 'function' || !_resumeCriticalForceEnabled()) {
+    return false;
+  }
+  let totalTokens = 0;
+  for (const msg of messages) {
+    totalTokens += estimateTokensFn(msg.content || '');
+  }
+  const line = resolveCompactTriggerTokens(contextWindowTokens, maxOutputTokens);
+  const critical =
+    line == null
+      ? contextWindowTokens > 0 &&
+        totalTokens / contextWindowTokens >= COMPRESSION_TOKEN_THRESHOLD
+      : totalTokens >= line;
+  if (!critical) {
+    return false;
+  }
+  _sessionJustResumed = false;
+  _notice(
+    'info',
+    `[上下文压缩] 恢复后临界强压：会话恢复且占用 ${totalTokens} tokens 已达触发线 ${
+      line == null
+        ? `${Math.round(contextWindowTokens * COMPRESSION_TOKEN_THRESHOLD)}（70% 退化线）`
+        : Math.round(line)
+    }（${messages.length} 条消息），取消顺延，本次按手动压缩语义直接压缩`,
+    logger
+  );
+  return true;
+}
+
+/**
+ * 压缩前先试微压缩。成功（节省 ≥ 最小节省）→ 返回可应用的压缩结果，调用方跳过
+ * 一次模型摘要往返；未触发/无可清/低于最小节省 → null，落回既有全量链路。
+ * fail-soft：微压缩的任何异常都不能打断压缩主链路。
+ */
+function _tryMicrocompact(messages, opts, startedAt) {
+  try {
+    const mc = require('./contextMicrocompact');
+    const {
+      estimateTokensFn,
+      logger,
+      force,
+      maxOutputTokens,
+      lastAssistantCompletedAt,
+      nowMs,
+      microcompact: mcOpts,
+    } = opts;
+    if (typeof estimateTokensFn !== 'function') {
+      return null;
+    }
+    const totalTokens = messages.reduce((s, m) => s + estimateTokensFn(m.content || ''), 0);
+    // 双触发（ZCode 对齐）：token 压力 = T-040 的**纯公式** effective window（不是
+    // 上方 min 钳位后的摘要触发线——微压缩是零模型调用的便宜动作，早于摘要线触发
+    // 只是让它更早尽力而为；不达标会原样落回全量链路）。窗口非法 → 不判定压力，
+    // 避免在没有窗口语义时抢跑；闲时触发由 lastAssistantCompletedAt 承载，调用方
+    // 未接线时恒不触发。force（/compact）也先试微压缩——清旧结果本来就是压缩的
+    // 一部分，不达标自动落回模型摘要。
+    const w = Number(opts.contextWindowTokens);
+    let mcThreshold = null;
+    if (Number.isFinite(w) && w > 0) {
+      const eff = computeEffectiveWindowTokens(w, maxOutputTokens);
+      if (eff != null && eff > 0) {
+        mcThreshold = eff;
+      }
+    }
+    const pressure = mc.evaluateTokenPressure({ totalTokens, thresholdTokens: mcThreshold });
+    const idle = mc.evaluateIdleTrigger({ lastAssistantCompletedAt, nowMs, env: process.env });
+    const trigger = force ? 'manual' : pressure.reason || idle.reason || null;
+    if (!force && !pressure.triggered && !idle.triggered) {
+      return null;
+    }
+    const plan = mc.computeMicrocompactPlan(messages, {
+      estimateTokensFn,
+      env: process.env,
+      nowMs,
+      trigger,
+      ...(mcOpts && typeof mcOpts === 'object' ? mcOpts : {}),
+    });
+    if (!plan.changed) {
+      return null; // below_min_savings / nothing_clearable → 全量链路照旧
+    }
+    const compressed = mc.applyMicrocompactPlan(messages, plan);
+    const newTokens = compressed.reduce((s, m) => s + estimateTokensFn(m.content || ''), 0);
+    const freedTokens = Math.max(0, totalTokens - newTokens);
+
+    _notice(
+      'info',
+      `[上下文压缩] 微压缩生效：清除 ${plan.groupsCleared} 组旧工具结果（${plan.clearedEntries} 条，call_id ${plan.clearedCallIds.length} 个），释放 ${freedTokens} tokens，本轮跳过模型摘要（触发：${trigger}）`,
+      logger
+    );
+    _audit(
+      AUDIT_TOOL,
+      {
+        mode: 'microcompact',
+        trigger,
+        beforeTokens: totalTokens,
+        afterTokens: newTokens,
+        freedTokens,
+        savedTokens: plan.savedTokens,
+        clearedCallCount: plan.clearedCallIds.length,
+        clearedEntries: plan.clearedEntries,
+        groupsCleared: plan.groupsCleared,
+        keptRecentGroups: plan.keepRecentGroups,
+        messageCount: messages.length,
+      },
+      { success: true },
+      Date.now() - startedAt
+    );
+    // 微压缩成功也盖冷却戳：它是一次真实的压缩动作，30s 内不必再试。
+    // 刻意不动 _consecutiveLowEff —— 那是模型摘要效率的统计；微压缩省的是
+    // 确定性旧结果，与「摘要质量差导致低效」的暂停语义无关。
+    _lastCompressionTs = Date.now();
+
+    try {
+      require('./compactionUiPort').emitCompactionResult({
+        beforeTokens: totalTokens,
+        afterTokens: newTokens,
+        durationMs: Math.max(0, Date.now() - startedAt),
+      });
+    } catch {
+      /* renderer optional */
+    }
+
+    return {
+      compressed,
+      // 调用方契约：summaryGenerated=true = 「结果可应用」。微压缩没生成摘要，
+      // 真相记录在 usedMicrocompact / microcompact boundary / 审计行 mode 上。
+      summaryGenerated: true,
+      freedTokens,
+      splitIndex: 0,
+      strippedImages: 0,
+      usedMicrocompact: true,
+      microcompact: {
+        strategy: plan.strategy,
+        trigger,
+        clearedCallIds: plan.clearedCallIds,
+        groupsCleared: plan.groupsCleared,
+        clearedEntries: plan.clearedEntries,
+        keptRecentGroups: plan.keepRecentGroups,
+        tokensBefore: plan.tokensBefore,
+        tokensAfter: plan.tokensAfter,
+        savedTokens: plan.savedTokens,
+        minSavingsTokens: plan.minSavingsTokens,
+      },
+    };
+  } catch {
+    return null; // fail-soft：微压缩绝不打断压缩主链路
+  }
+}
+
+
+/**
+ * 占用阈值门（T-040 + legacy 70% 双路径）。返回 { skip, usageRatio }：
+ * skip=true 表示已由本函数发出跳过通知，调用方直接 return noOp。
+ * 抽成模块函数只为 compress() 的 maxFuncLines 不因双路径报告分支继续膨胀
+ * （file-ratchet 棘轮），判定与报告内容与内联版逐字节一致。
+ *
+ * @param {object} args
+ * @returns {{ skip: boolean, usageRatio: number }}
+ */
+function _gateBelowThreshold(args) {
+  const {
+    totalTokens,
+    contextWindowTokens,
+    maxOutputTokens,
+    messageCount,
+    force,
+    logger,
+    startedAt,
+  } = args;
+  const usageRatio = totalTokens / contextWindowTokens;
+  // effective window 触发线（窗口 − 输出预留 − 缓冲，与 70% 比例线取较早者，
+  // 见 resolveCompactTriggerTokens）。门关/窗口非法/公式退化 → null → 用原 70%
+  // 比例表达式，行为逐字节不变。
+  const cwThreshold = resolveCompactTriggerTokens(contextWindowTokens, maxOutputTokens);
+  const belowThreshold =
+    cwThreshold == null ? usageRatio < COMPRESSION_TOKEN_THRESHOLD : totalTokens < cwThreshold;
+  // 手动压缩（force）无视占用阈值 —— 用户点名 /compact 就是要压缩，与自动压缩的
+  // 「低于触发线不折腾」语义无关；统计门只属于自动链路。
+  if (belowThreshold && !force) {
+    const cwParams = cwThreshold == null ? null : _compactReserveParams(maxOutputTokens);
+    _reportSkip(
+      'below-threshold',
+      cwThreshold == null
+        ? `[上下文压缩] 跳过压缩，当前占用 ${_pct(totalTokens, contextWindowTokens)}%，未达触发线 ${Math.round(COMPRESSION_TOKEN_THRESHOLD * 100)}%（${messageCount} 条消息）`
+        : `[上下文压缩] 跳过压缩，当前 ${totalTokens}/${Math.round(cwThreshold)} tokens（占用 ${_pct(totalTokens, contextWindowTokens)}%），未达触发线 ${Math.round(cwThreshold)} tokens（窗口 − 输出预留 ${cwParams.outputReserve} − 缓冲 ${cwParams.bufferTokens}，${messageCount} 条消息）`,
+      {
+        totalTokens,
+        contextWindowTokens,
+        usagePercent: _pct(totalTokens, contextWindowTokens),
+        thresholdPercent: Math.round(COMPRESSION_TOKEN_THRESHOLD * 100),
+        messageCount,
+        ...(cwThreshold == null
+          ? {}
+          : {
+              thresholdTokens: Math.round(cwThreshold),
+              outputReserve: cwParams.outputReserve,
+              bufferTokens: cwParams.bufferTokens,
+            }),
+      },
+      logger,
+      Date.now() - startedAt
+    );
+    return { skip: true, usageRatio };
+  }
+  return { skip: false, usageRatio };
+}
 
 // ── Base64 data URL pattern ──────────────────────────────────────────────
 
@@ -445,6 +828,13 @@ function _retainTrailingToolRounds(messages, splitIdx, retainCount) {
  *
  * - Replaces base64 data URLs with [image: mime/type] placeholders
  * - Truncates oversized tool results to MAX_TOOL_RESULT_CHARS
+ *   (T-041: error results get ERROR_TOOL_RESULT_CHARS — a 4× extended budget —
+ *    instead of the flat cap, because error output is usually the most
+ *    information-dense content in a folding slice. Not a full skip: the summary
+ *    input is bounded downstream (CHUNK_CHARS × MAX_CHUNKS ≈ 24K chars), and one
+ *    unbounded error dump would crowd every other message out of that window;
+ *    20K retains the exception type / message / stack head of realistic failures.
+ *    Gate KHY_COMPACT_KEEP_ERROR_RESULTS restores the flat cap when off.)
  *
  * @param {Array} messages - Messages to slim (typically the "old" slice)
  * @returns {{ slimmed: Array, strippedImageCount: number, freedChars: number }}
@@ -452,6 +842,10 @@ function _retainTrailingToolRounds(messages, splitIdx, retainCount) {
 function slimForCompression(messages) {
   let strippedImageCount = 0;
   let freedChars = 0;
+  const errorKeepEnabled = require('../utils/envFlagEnabled')(
+    process.env.KHY_COMPACT_KEEP_ERROR_RESULTS,
+    true
+  );
 
   const slimmed = messages.map((msg) => {
     if (typeof msg.content !== 'string') {
@@ -467,16 +861,18 @@ function slimForCompression(messages) {
       return `[image: ${mime}]`;
     });
 
-    // Truncate oversized tool results
+    // Truncate oversized tool results (error results: extended budget, T-041)
+    const isErrorResult = errorKeepEnabled && isErrorToolResultMessage(msg);
+    const toolResultLimit = isErrorResult ? ERROR_TOOL_RESULT_CHARS : MAX_TOOL_RESULT_CHARS;
     if (
-      content.length > MAX_TOOL_RESULT_CHARS &&
+      content.length > toolResultLimit &&
       (msg.role === 'tool' ||
         msg.role === 'function' ||
         content.includes('[Tool execution results]'))
     ) {
       content =
-        content.slice(0, MAX_TOOL_RESULT_CHARS) +
-        `\n... (truncated from ${originalLen} chars for compression)`;
+        content.slice(0, toolResultLimit) +
+        `\n... (truncated from ${originalLen} chars for compression${isErrorResult ? '; error result kept at extended budget' : ''})`;
     }
 
     if (content.length < originalLen) {
@@ -612,9 +1008,13 @@ async function compress(messages, opts) {
     return noOp;
   }
 
+  // ── T-043: 恢复后临界强压（判定/消费见 _resumeCriticalForceActive）：临界时视同手动压缩，未达临界照旧顺延
+  const _resumeForce = _resumeCriticalForceActive(force, messages, estimateTokensFn, contextWindowTokens, opts.maxOutputTokens, logger);
+
   // ── A5: 反抖动 — 冷却期内跳过 ─────────────────────────────────────
+  // （T-043：恢复后临界强压放行时 _resumeForce=true，与 force 同样旁路本门）
   const now = Date.now();
-  if (!force && _lastCompressionTs && now - _lastCompressionTs < COMPRESSION_COOLDOWN_MS) {
+  if (!(force || _resumeForce) && _lastCompressionTs && now - _lastCompressionTs < COMPRESSION_COOLDOWN_MS) {
     const waitedMs = now - _lastCompressionTs;
     _reportSkip(
       'cooldown',
@@ -626,7 +1026,7 @@ async function compress(messages, opts) {
     return noOp;
   }
   // A5: 连续低效跳过
-  if (!force && _consecutiveLowEff >= MAX_CONSECUTIVE_LOW_EFF) {
+  if (!(force || _resumeForce) && _consecutiveLowEff >= MAX_CONSECUTIVE_LOW_EFF) {
     const streak = _consecutiveLowEff;
     _consecutiveLowEff = 0; // 重置后下次允许尝试
     _reportDegrade(
@@ -644,7 +1044,8 @@ async function compress(messages, opts) {
   }
 
   // ── A5: session 恢复后跳过首次压缩 ────────────────────────────────
-  if (!force && _sessionJustResumed) {
+  // （T-043：临界时已在上方探针消费标志并置 _resumeForce，本分支只剩非临界路径）
+  if (!(force || _resumeForce) && _sessionJustResumed) {
     _sessionJustResumed = false;
     _reportSkip(
       'session-just-resumed',
@@ -654,6 +1055,21 @@ async function compress(messages, opts) {
       Date.now() - _compressStartedAt
     );
     return noOp;
+  }
+
+  // ── T-039: 微压缩先行（KHY_CONTEXT_MICROCOMPACT，默认开） ─────────────
+  // 压缩前先试零模型调用的微压缩档：把旧工具结果本地换成占位符（保角色/工具
+  // ID/结构）。双触发 = token 压力（T-040 纯公式 effective window）或闲时
+  // （opts.lastAssistantCompletedAt，调用方未接线时恒不触发）；force（/compact）
+  // 也先试。节省达标（KHY_MICROCOMPACT_MIN_SAVINGS，默认 256 token）→ 直接返回、
+  // 跳过一次模型摘要往返；不达标/无可清 → 落回下方既有全量链路。门关时本块
+  // 整体跳过，后续行为逐字节不变。
+  if (_microcompactEnabled()) {
+    // T-043：临界强压时微压缩档同样按 force 语义触发（与 /compact 一致：force 也先试）。
+    const _mcResult = _tryMicrocompact(messages, _resumeForce ? { ...opts, force: true } : opts, _compressStartedAt);
+    if (_mcResult) {
+      return _mcResult;
+    }
   }
 
   // ── A4: 双重压缩检测 ─────────────────────────────────────────────
@@ -668,7 +1084,8 @@ async function compress(messages, opts) {
     if (logger) {
       logger.info('[contextCompressor] 检测到已有摘要，使用增量更新');
     }
-    const result = await _incrementalUpdate(messages, opts);
+    // T-043：临界强压透传增量路径（其下方占用阈值门的 force 旁路依赖这里）。
+    const result = await _incrementalUpdate(messages, _resumeForce ? { ...opts, force: true } : opts);
     _lastCompressionTs = Date.now();
     return result;
   }
@@ -679,25 +1096,20 @@ async function compress(messages, opts) {
     totalTokens += estimateTokensFn(msg.content || '');
   }
 
-  const usageRatio = totalTokens / contextWindowTokens;
-  // 手动压缩（force）无视占用阈值 —— 用户点名 /compact 就是要压缩，与自动压缩的
-  // 「低于触发线不折腾」语义无关；统计门只属于自动链路。
-  if (usageRatio < COMPRESSION_TOKEN_THRESHOLD && !force) {
-    _reportSkip(
-      'below-threshold',
-      `[上下文压缩] 跳过压缩，当前占用 ${_pct(totalTokens, contextWindowTokens)}%，未达触发线 ${Math.round(COMPRESSION_TOKEN_THRESHOLD * 100)}%（${messages.length} 条消息）`,
-      {
-        totalTokens,
-        contextWindowTokens,
-        usagePercent: _pct(totalTokens, contextWindowTokens),
-        thresholdPercent: Math.round(COMPRESSION_TOKEN_THRESHOLD * 100),
-        messageCount: messages.length,
-      },
-      logger,
-      Date.now() - _compressStartedAt
-    );
+  // 占用阈值门（T-040 + legacy 70% 双路径，判定与报告见 _gateBelowThreshold）
+  const _gate = _gateBelowThreshold({
+    totalTokens,
+    contextWindowTokens,
+    maxOutputTokens: opts.maxOutputTokens,
+    messageCount: messages.length,
+    force: force || _resumeForce,
+    logger,
+    startedAt: _compressStartedAt,
+  });
+  if (_gate.skip) {
     return noOp;
   }
+  const usageRatio = _gate.usageRatio;
 
   if (logger) {
     logger.info(
@@ -1015,6 +1427,9 @@ async function compress(messages, opts) {
       // samples.observed 从审计台账统计(clue-vault 机制毕业判据)。
       clueCount: _clueLedgerLineCount(clueDigest),
       mode: 'full',
+      // T-043: 本次压缩由「恢复后临界强压」放行时如实入账；门关/非临界不写字段，
+      // 审计行与今日逐字节一致。
+      ...(_resumeForce ? { resumeCriticalForce: true } : {}),
     },
     { success: true },
     Date.now() - _compressStartedAt
@@ -1133,15 +1548,32 @@ async function _incrementalUpdate(messages, opts) {
   // 计算 token
   const totalTokens = messages.reduce((s, m) => s + estimateTokensFn(m.content || ''), 0);
   const usageRatio = totalTokens / contextWindowTokens;
-  if (usageRatio < COMPRESSION_TOKEN_THRESHOLD && !force) {
+  // T-040: 增量路径与全量路径共用同一根触发线（见 resolveCompactTriggerTokens）。
+  // 门关/窗口非法/公式退化 → null → 原 70% 比例表达式，行为逐字节不变。
+  const _incThreshold = resolveCompactTriggerTokens(contextWindowTokens, opts.maxOutputTokens);
+  const _incBelow =
+    _incThreshold == null
+      ? usageRatio < COMPRESSION_TOKEN_THRESHOLD
+      : totalTokens < _incThreshold;
+  if (_incBelow && !force) {
+    const _incParams = _incThreshold == null ? null : _compactReserveParams(opts.maxOutputTokens);
     _reportSkip(
       'incremental-below-threshold',
-      `[上下文压缩] 跳过增量更新，当前占用 ${_pct(totalTokens, contextWindowTokens)}%，未达触发线 ${Math.round(COMPRESSION_TOKEN_THRESHOLD * 100)}%`,
+      _incThreshold == null
+        ? `[上下文压缩] 跳过增量更新，当前占用 ${_pct(totalTokens, contextWindowTokens)}%，未达触发线 ${Math.round(COMPRESSION_TOKEN_THRESHOLD * 100)}%`
+        : `[上下文压缩] 跳过增量更新，当前 ${totalTokens}/${Math.round(_incThreshold)} tokens（占用 ${_pct(totalTokens, contextWindowTokens)}%），未达触发线 ${Math.round(_incThreshold)} tokens（窗口 − 输出预留 ${_incParams.outputReserve} − 缓冲 ${_incParams.bufferTokens}）`,
       {
         totalTokens,
         usagePercent: _pct(totalTokens, contextWindowTokens),
         thresholdPercent: Math.round(COMPRESSION_TOKEN_THRESHOLD * 100),
         mode: 'incremental',
+        ...(_incThreshold == null
+          ? {}
+          : {
+              thresholdTokens: Math.round(_incThreshold),
+              outputReserve: _incParams.outputReserve,
+              bufferTokens: _incParams.bufferTokens,
+            }),
       },
       logger,
       Date.now() - _incStartedAt
@@ -1297,7 +1729,8 @@ async function _incrementalUpdate(messages, opts) {
 // ── A5: Session 恢复标记 API ────────────────────────────────────────
 
 /**
- * 标记 session 刚恢复，下次 compress() 调用将跳过。
+ * 标记 session 刚恢复，下次 compress() 调用将跳过一次（T-043：占用已达触发线时改为
+ * 按 force 语义当场强压，见 KHY_COMPACT_RESUME_CRITICAL_FORCE；一次性语义不变）。
  */
 function markSessionResumed() {
   _sessionJustResumed = true;
@@ -1723,6 +2156,16 @@ module.exports = {
   MIN_COMPRESSIBLE_MESSAGES,
   MIN_AI_SUMMARY_CHARS,
   BASE64_DATA_RE,
+  // T-040: effective window 阈值数学（无窗口信息 → null → 调用方退化 70% 比例）
+  computeOutputReserveTokens,
+  computeBufferTokens,
+  computeEffectiveWindowTokens,
+  resolveCompactTriggerTokens,
+  COMPACT_OUTPUT_RESERVE_CAP,
+  COMPACT_BUFFER_TOKENS_DEFAULT,
+  // T-041: 错误结果保留
+  isErrorToolResultMessage,
+  ERROR_TOOL_RESULT_CHARS,
   // Transparency layer, shared with khyUpgradeRuntime so the compression chain
   // reports every skip/degrade through one seam instead of two divergent ones.
   reportCompactionSkip: _reportSkip,

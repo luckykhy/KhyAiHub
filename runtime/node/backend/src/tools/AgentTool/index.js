@@ -1483,13 +1483,35 @@ Tips:
         };
       }
 
-      // Fallback: simple single-shot AI chat (no tool loop)
-      const ai = require('../../cli/ai');
-      const result = await ai.chat(`[Agent Task — ${subagentType}] ${prompt}`, {
-        disableNaturalToolLoop: false,
-        ...(preferredAdapter ? { preferredAdapter } : {}),
-        ...(preferredModel ? { preferredModel } : {}),
-      });
+      // ── Fallback: 统一循环降级路径（单循环路径归一 · 阶段1）────────────────
+      // 原实现走 cli/ai 的**自然语言工具循环**（cli/aiChatCore.js 的内联 while 循环），
+      // 是除统一循环 runToolUseLoop 之外的第二条路径。该路径退役后本降级分支改走
+      // 统一循环，从而消除「三套阈值体系并存」。
+      //
+      // 语义对齐（与迁移前保持一致，勿擅改）：
+      //   - 仍然**具备工具能力**：原路径传 disableNaturalToolLoop:false → 自然循环会执行工具；
+      //     改走统一循环后工具同样可用（统一循环是工具执行的所有者）。
+      //   - 仍然**是降级**：主循环已抛异常才落到这里 → 给**最小迭代预算**（2 轮），
+      //     避免在已失败的场景里再跑长任务。
+      //   - 返回契约不变：output / iterations / toolCalls / elapsed / message 字段形状一致。
+      const _fallbackLoopOpts = {
+        chat: _chatWithFallback,
+        chatOpts: {
+          _isSubagent: true,
+          ...(onControlRequest ? { onControlRequest } : {}),
+          ...(preferredAdapter ? { preferredAdapter } : {}),
+          ...(preferredModel ? { preferredModel } : {}),
+        },
+        onControlRequest,
+        abortSignal: _parentAbortSignal,
+        // 降级路径：最多 2 轮。统一循环的迭代解析器会把该值 clamp 到
+        // [minSafe, 100]（services/tool/loop/iterations.js:59-71），下限随上下文窗口自适应。
+        maxIterations: 2,
+      };
+      const result = await toolUseLoop.runToolUseLoop(
+        `[Agent Task — ${subagentType}] ${prompt}`,
+        _fallbackLoopOpts
+      );
       const elapsed = Date.now() - startTime;
       return {
         success: true,
@@ -1497,9 +1519,9 @@ Tips:
         role,
         preferredAdapter: preferredAdapter || null,
         preferredModel: preferredModel || null,
-        output: result.reply || '',
-        iterations: 1,
-        toolCalls: 0,
+        output: result.finalResponse || result.reply || '',
+        iterations: Number.isFinite(result.iterations) ? result.iterations : 1,
+        toolCalls: Array.isArray(result.toolCallLog) ? result.toolCallLog.length : 0,
         ..._delegationFields,
         elapsed: _fmtElapsed(elapsed),
         message: `Agent (${subagentType}) completed in ${_fmtElapsed(elapsed)}.`,
