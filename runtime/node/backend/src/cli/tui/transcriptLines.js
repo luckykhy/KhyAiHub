@@ -126,9 +126,13 @@ function inlineGroupsEnabled(env) {
 const _ZONE_OFF = new Set(['0', 'false', 'off', 'no']);
 
 // 六个分区的展示标签(单一真源:App.js 的 live 区分标签也行取这里,不另写一份)。
+// T-046 增 'qa':AskUserQuestion 的问答回显。它**不是**权限决定——提问卡走的是同一条
+// onControlRequest 控制请求路径,但语义是"问用户要一个答案",不是"请求一个授权"。
+// 早先把它并进 decision 区,标签就念成「权限决定」,用户每答一次题就被误标一次。
 const ZONE_LABELS = {
   notice: '通知',
   decision: '权限决定',
+  qa: '问答',
   'turn-stats': '回合统计',
   thinking: '思考',
   tool: '工具',
@@ -667,13 +671,16 @@ function _messageLines(msg, ctx, keyBase) {
       // 结果是：用户在卡片上选完，默认路径下那个选择**看不见**，与 committed 侧
       // 「让决定在浮层消失后仍可见」的意图正好相反。
       //
-      // 归到 decision 区而非新开第七个区：AskUserQuestion 与权限卡走同一条
-      // onControlRequest 控制请求路径（toolUseLoopCore.js:9142-9226），语义同族；
-      // 新开 zone 要动 ZONE_LABELS 与 App.js 的取用处，收益不抵成本。
+      // 归到独立的 `qa` 区：AskUserQuestion 与权限卡走同一条 onControlRequest
+      // 控制请求路径（toolUseLoopCore.js:9142-9226），但语义是"问用户要一个答案"，
+      // 不是"请求一个授权"。早先并进 decision 区，标签念成「权限决定」，用户每答
+      // 一次题就被误标一次——那是我这行修复自己引入的标注缺陷（T-046 修）。
+      // 新开 zone 不消耗门控预算：ZONE_LABELS 是纯数据表，加一个键即可，
+      // App.js 的 live 区分标签取的是同一份真源。
       // 文案与 committed 侧逐字节对齐（`? ` / `   → ` / `✗ 已取消提问`），两套渲染
       // 不说两种话。
       if (msg.cancelled) {
-        return plain(['✗ 已取消提问'], 'decision');
+        return plain(['✗ 已取消提问'], 'qa');
       }
       {
         const rows = [];
@@ -687,7 +694,7 @@ function _messageLines(msg, ctx, keyBase) {
             rows.push(..._wrap('   → ' + a, Math.max(20, cols - 2)));
           }
         });
-        return rows.length > 0 ? plain(rows, 'decision') : plain([]);
+        return rows.length > 0 ? plain(rows, 'qa') : plain([]);
       }
     default: {
       // 未知/展示型角色(expansion / qa / 未来新增)统一走保守文本投影,

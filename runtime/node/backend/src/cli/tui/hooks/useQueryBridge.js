@@ -847,8 +847,18 @@ function useQueryBridge(hostHandlers = {}) {
             const prompts = require('../../../constants/prompts');
             if (typeof prompts.getSystemPrompt === 'function') {
               const cwd = process.env.KHYQUANT_CWD || process.cwd();
+              // 自我画像 provider 与正式装配路径同源（D3 prompts.js 不反向 require
+              // services/，由调用方注入）—— 预热段与正式段因此内容一致。
+              const selfAwarenessProvider = (opts) => {
+                try {
+                  const selfProfile = require('../../../services/selfProfile');
+                  return selfProfile.formatForSystemPrompt(selfProfile.getFullProfile(opts));
+                } catch {
+                  return '';
+                }
+              };
               Promise.resolve()
-                .then(() => prompts.getSystemPrompt({ cwd }))
+                .then(() => prompts.getSystemPrompt({ cwd, selfAwarenessProvider }))
                 .catch(() => {});
             }
           } catch {
@@ -984,6 +994,11 @@ function useQueryBridge(hostHandlers = {}) {
   // 而非每次逐字复述「我先补一下…再回来收口」。回合开始清零(随 _runSubmit/turn-start
   // reset),纯 UI 计数器、绝不影响 loop 行为。
   const prefaceCountsRef = useRef(new Map());
+  // 会话内同类权限压缩（T-045，门控 KHY_TUI_PERMISSION_COMPACT 默认开）：已见过的
+  // (level:action:scope) 归一键集合（口径与网关 permissionCache._key 一致）。**会话级**，
+  // 刻意不随回合清零（prefaceCountsRef 那类 per-turn ref 语义不同）；只活内存，
+  // 进程结束即清零 —— 与 permissionCache 的「绝不落盘」铁律同一纪律。
+  const permSeenKeysRef = useRef(new Set());
   // 连续同类工具 preface 抑制(修「刷屏」):记本回合内**上一条已发出** preface 的工具类别键。
   // 当前工具与之同类 → 抑制(一串同类工具只在首个开口);出现不同类工具 → 更新为它。回合开始清空。
   // 详见 toolPrefaceVoice.suppressConsecutivePreface。
@@ -2417,6 +2432,28 @@ ${history}
             (req && req.requestId) ||
             (r && r.requestId) ||
             `ctrl-${Date.now()}-${Math.floor(startTime % 100000)}`;
+          // 会话内同类权限压缩（T-045）：门控 KHY_TUI_PERMISSION_COMPACT 默认开。
+          // 同 (level:action:scope) 第二次起 → notice 记录降为信任回执、overlay 卡
+          // 压成单行确认（旗标挂内层 request 副本，PermissionsPrompt 只见那一份）。
+          // 门关 → 不记键、不挂旗标，三件套全量逐字节回退。压缩是旁路：判错按首次走。
+          let _permCompact = false;
+          if (!isQuestion) {
+            try {
+              const _pn = require('../permissionNotice');
+              if (_pn.compactRepeatEnabled(process.env)) {
+                const _k = _pn.sessionKey((r && r.input) || {});
+                if (_k) {
+                  if (permSeenKeysRef.current.has(_k)) {
+                    _permCompact = true;
+                  } else {
+                    permSeenKeysRef.current.add(_k);
+                  }
+                }
+              }
+            } catch {
+              _permCompact = false;
+            }
+          }
           if (!isQuestion) {
             bcast({
               type: 'approval_request',
@@ -2444,7 +2481,9 @@ ${history}
               } catch {
                 cols = 0;
               }
-              const record = pn.buildRecord((r && r.input) || {}, tool, cols);
+              const record = pn.buildRecord((r && r.input) || {}, tool, cols, {
+                sessionRepeat: _permCompact,
+              });
               if (record) {
                 setMessages((m) => [...m, { role: 'notice', content: record, timestamp: Date.now() }]);
               }
@@ -2453,6 +2492,11 @@ ${history}
             /* 记录是旁路:推不进去也绝不挡住这次授权 */
           }
           const ctrl = { ...req, resolve, _bridgeRequestId: isQuestion ? null : bridgeRequestId };
+          if (_permCompact) {
+            // 内层 request 浅副本挂旗标：App 渲染 PermissionsPrompt 只传
+            // query.controlRequest.request，旗标必须住在它看得到的那一层。
+            ctrl.request = { ...(r && typeof r === 'object' ? r : {}), _permCompact: true };
+          }
           controlRequestRef.current = ctrl;
           setControlRequest(ctrl);
         });
@@ -3425,6 +3469,33 @@ ${history}
         // merged. Pure & total: returns the same array on no-op, so React
         // skips a re-render. Gate KHY_TUI_DEDUP_WINDOW_MS (0/false/off/no →
         // entire sweep off), semantics locked by queryBridgeTimelineLeaf.
+        // CC 风格回合收尾统计行 `✓ 1m30s · 3 工具 · 1.2k tokens` — 全部绑真实后端态:
+        // 墙钟 elapsed、后端权威 toolCallLog 长度、上报 tokenUsage。门控关 / trivial 抑噪
+        // → buildTurnStatsLine 返 null → 不追加(逐字节回退)。display-only role,绝不回灌模型。
+        //
+        // T-046 顺序:「回合结束了」这个标记必须**紧贴答案**，而不是被夹在两排机器噪音
+        // （跨通道级联 / UCB bandit / 仪式链过程披露）之后、再被缓存命中率和会话花费
+        // 两条诊断 notice 追过去。原来的装配序是
+        //    答案 → 级联notice → bandit notice → 过程notice → **统计行** → 缓存notice → …
+        // 用户读到的收尾是"一堆内部机制在解释自己，最后一行才说这轮完了"。
+        // 改为先落统计行，再把机器噪音排在它后面——答案之后第一眼就是"这轮结束"。
+        // 只挪 setMessages 的先后，不改任何数据、不改任何判据。
+        try {
+          const _statsLine = buildTurnStatsLine({
+            elapsedMs: Date.now() - Number(startTime || Date.now()),
+            tokens: _statsTokens,
+            toolCount: Array.isArray(result && result.toolCallLog) ? result.toolCallLog.length : 0,
+          });
+          if (_statsLine) {
+            setMessages((m) => [
+              ...m,
+              { role: 'turn-stats', content: _statsLine, timestamp: Date.now() },
+            ]);
+          }
+        } catch {
+          /* 统计行是 display-only 装饰，失败不影响回合收尾 */
+        }
+        // 机器噪音（级联 / bandit / 仪式链过程披露）排在统计行之后。
         setMessages((m) => _plNotice(_withCascadeNotice(dedupAdjacentAssistantBursts(m, process.env), result), processLedgerRef.current));
         // Record context occupancy from the turn's reported usage so the footer
         // shows a real fill percentage instead of a hardcoded 0%.
@@ -3447,24 +3518,8 @@ ${history}
         // CC 后端口径对齐:回合统计行的 token 走 pickTurnStatsTokens —— CC REPL.tsx:3762 用
         // `getTurnOutputTokens()`(仅输出增量),不是输入+输出总量。门控见该纯助手。
         const _statsTokens = pickTurnStatsTokens(usage, _turnTokens);
-        // CC 风格回合收尾统计行 `✓ 1m30s · 3 工具 · 1.2k tokens` — 全部绑真实后端态:
-        // 墙钟 elapsed、后端权威 toolCallLog 长度、上报 tokenUsage。门控关 / trivial 抑噪
-        // → buildTurnStatsLine 返 null → 不追加(逐字节回退)。display-only role,绝不回灌模型。
-        try {
-          const _statsLine = buildTurnStatsLine({
-            elapsedMs: Date.now() - Number(startTime || Date.now()),
-            tokens: _statsTokens,
-            toolCount: Array.isArray(result && result.toolCallLog) ? result.toolCallLog.length : 0,
-          });
-          if (_statsLine) {
-            setMessages((m) => [
-              ...m,
-              { role: 'turn-stats', content: _statsLine, timestamp: Date.now() },
-            ]);
-          }
-        } catch {
-          /* stats line is cosmetic; never disrupt a turn's terminal transition */
-        }
+        // 回合统计行已在此前落过（T-046：紧贴答案，排在机器噪音之前）。此处不再重复追加
+        // —— 同一行出两次比顺序错更糟。持久化用的 elapsedMs 仍就地取，与统计行同源。
         // Persist the turn's structured data onto the authoritative history's
         // last assistant message as OPTIONAL fields (_timeline/_toolCalls/
         // _turnStats — see buildTurnArtifacts). Present-only + honest: any
@@ -4437,6 +4492,7 @@ function _withCascadeNotice(messages, result) {
     return list;
   }
 }
+
 /**
  * 回合结束的过程披露：把本回合折起来的仪式链事件合成**一条** notice。
  *
