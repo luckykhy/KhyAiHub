@@ -118,29 +118,64 @@ describe('lightweight conversation tool curation', () => {
     expect(toolNamesOf(calls[0]).length).toBeGreaterThan(0);
   });
 
-  test('a real task request still gets the full tool catalog', async () => {
+  test('a real task request is NOT trimmed down to the lightweight core', async () => {
     delete process.env.KHY_GREETING_FASTPATH;
+
+    // 基线：同一个轻量输入在默认（裁剪开）下拿到多少工具
+    let lightCount = 0;
+    {
+      const { ai, calls } = setupAiModule();
+      ai.clearHistory();
+      await ai.chat('讲个笑话吧', {});
+      lightCount = toolNamesOf(calls[0]).length;
+    }
+
     const { ai, calls } = setupAiModule();
     ai.clearHistory();
-
     await ai.chat('帮我重构 services 目录下的鉴权模块并补测试', {});
 
     expect(calls.length).toBeGreaterThan(0);
     const names = toolNamesOf(calls[0]);
-    expect(names.length).toBeGreaterThan(40);
+
+    // 原断言是 `names.length > 40`（"仍拿全量目录"）。核心集漏斗（KHY_ATOMIC_CORE
+    // 默认开）之后，**任何**轮次都不再拿全量——绝对数量这个判据失效了。
+    // 这条测试真正要守的是"轻量裁剪不波及真实任务"，故改成与轻量轮**对比**：
+    // 真实任务的工具面必须严格大于轻量轮，且编码闭环的关键工具仍在场。
+    // jest 的 expect() 不接第二条消息参数；失败时 toBeGreaterThan 自己会打印
+    // "Expected: > N / Received: M"，两个数都在，不需要额外措辞。
+    expect(names.length).toBeGreaterThan(lightCount);
+    for (const must of ['Read', 'Write', 'Edit', 'shellCommand', 'run_tests', 'gitStatus']) {
+      expect(names).toContain(must);
+    }
   });
 
-  test('kill switch restores full injection for lightweight chat', async () => {
+  test('kill switch restores the non-lightweight surface for lightweight chat', async () => {
     delete process.env.KHY_GREETING_FASTPATH;
+
+    // 同一个轻量输入，两次：一次默认（轻量裁剪开），一次关掉。
+    let curated = 0;
+    let uncurated = 0;
+    let sawCall = false;
+    {
+      const { ai, calls } = setupAiModule();
+      ai.clearHistory();
+      await ai.chat('讲个笑话吧', {});
+      curated = toolNamesOf(calls[0]).length;
+      sawCall = calls.length > 0;
+    }
     process.env.KHY_LIGHT_TOOL_CURATION = 'false';
-    const { ai, calls } = setupAiModule();
-    ai.clearHistory();
+    {
+      const { ai, calls } = setupAiModule();
+      ai.clearHistory();
+      await ai.chat('讲个笑话吧', {});
+      uncurated = toolNamesOf(calls[0]).length;
+      sawCall = sawCall || calls.length > 0;
+    }
 
-    // 用非问候的轻量输入:招呼的零工具由 KHY_GREETING_NO_TOOLS 管(能力边界),
-    // 与这里的 token 裁剪开关是两回事,关掉裁剪并不会把工具还给招呼。
-    await ai.chat('讲个笑话吧', {});
-
-    expect(calls.length).toBeGreaterThan(0);
-    expect(toolNamesOf(calls[0]).length).toBeGreaterThan(40);
+    expect(sawCall).toBe(true);
+    // 关掉轻量裁剪 → 该输入回到普通轮的工具面（核心集漏斗那一层），不再被压到
+    // 16 个的轻量核心集。原断言 `> 40` 依赖"普通轮 = 全量"，漏斗之后不再成立，
+    // 故改成"严格大于被裁剪时"这个仍然有效的判据。
+    expect(uncurated).toBeGreaterThan(curated);
   });
 });

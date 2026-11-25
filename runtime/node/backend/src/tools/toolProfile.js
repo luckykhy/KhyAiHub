@@ -172,6 +172,105 @@ const PROFILES = {
     ],
   },
 
+  // Atomic core — the default surface for a NORMAL turn.
+  //
+  // Why this exists: the main chat path (`effectiveToolSurface._computeGovernedDefs`)
+  // used to hand the model the whole registry (~200 defs, ~59k tokens/turn). The
+  // token problem was already papered over by `toolTableBudget.trimToBudget`, but
+  // that trims by REGISTRY ORDER — an arbitrary cut, not a semantic one, so which
+  // 25 of 191 tools survived depended on load order. This profile names the set
+  // explicitly so the cut is a decision instead of an accident.
+  //
+  // Design constraints (all verified against the live registry, not guessed):
+  //   - Every name below resolves to a real registry entry; case twins
+  //     (Glob/glob, Grep/grep, WebSearch/webSearch, PowerShell/powershell) are
+  //     both listed because `getToolDefinitions`' normalizing dedup collapses
+  //     them to one def — listing only one would depend on iteration order.
+  //   - `toolSearch` is here and must stay: it is the escape hatch that makes the
+  //     cut recoverable. `toolTableBudget.priorityOf` already treats it as
+  //     keep-at-any-cost; without it a trimmed list is a permanent capability loss.
+  //   - NO tool is renamed and no `action` umbrella is introduced here. Folding
+  //     git/task/fs-edit families into one parameterized tool looks attractive but
+  //     silently bypasses the guard regexes in `services/tool/toolGuards.js` and
+  //     `toolUseLoopCore.js` (they enumerate the old names verbatim, and no test
+  //     goes red when they stop matching), and collapses tools that span
+  //     risk:'safe' → risk:'high' into a single risk value. Deferred.
+  //   - `shouldDefer: true` + 已有专属意图簇的工具**不进**核心集（WebBrowser / REPL /
+  //     LSP / compile_file）：它们本来的设计就是"按需揭示"，而 toolClusterActivation
+  //     各有对应簇（web-browse / repl-eval / lsp / compile），一轮就能带回来。放在
+  //     常驻集里与 shouldDefer 自相矛盾，还白占 1.4K+ token。
+  //   - `WebSearch` 收、`webSearch` 不收：两者归一化同名，`getToolDefinitions` 的
+  //     `_normalize` 去重只留先加载的那个；小写那个是 shouldDefer 的孪生体，写进
+  //     allow-list 只会让人以为两个都在场。
+  //   - `createTool` 在表里但常不在场：它的 `isEnabled()` 要求元工具系统启用，
+  //     未启用时被注册表正确排除（不是漏收）。
+  //
+  // Measured (2026-11-25, live registry): 46 declared names → 42 defs on the wire
+  // / 17,652 tokens, vs 200 defs / 62,704 tokens unfiltered. The budget trim drops
+  // ZERO of them — see `effectiveToolSurface.isAlwaysOnCore` for why that matters.
+  //   - git WRITE ops (gitCommit/gitSwitch/gitPush/gitClone) are deliberately
+  //     excluded: they are revealed on demand, not carried by default.
+  atomic: {
+    description:
+      'Atomic core: one canonical tool per capability + composition primitives (default for normal turns)',
+    tools: [
+      // ── read / write / search ───────────────────────────────────────
+      'Read',
+      'Write',
+      'Edit',
+      'MultiEdit',
+      'replaceAtLocation',
+      'Glob',
+      'glob',
+      'Grep',
+      'grep',
+      'ListDir',
+      'search',
+      // ── execution ───────────────────────────────────────────────────
+      'shellCommand',
+      'bash',
+      'powershell',
+      'PowerShell',
+      'cmd',
+      'executeCode',
+      'BashOutput',
+      'KillShell',
+      // ── network ─────────────────────────────────────────────────────
+      'WebFetch',
+      'WebSearch',
+      'httpRequest',
+      // ── composition primitives (how complex tasks get assembled) ────
+      'Agent',
+      'Workflow',
+      'toolSearch',
+      'createTool',
+      'Batch',
+      // ── interaction / progress ──────────────────────────────────────
+      'AskUserQuestion',
+      'TodoWrite',
+      'Skill',
+      'DiscoverSkills',
+      'KhySelf',
+      // ── engineering loop ────────────────────────────────────────────
+      'build_project',
+      'run_tests',
+      'lint_code',
+      'verify_artifact',
+      'unpack',
+      // ── git (READ-ONLY family only) ─────────────────────────────────
+      'gitStatus',
+      'gitDiff',
+      'gitLog',
+      'gitBlame',
+      'gitBranch',
+      // ── task board ──────────────────────────────────────────────────
+      'TaskCreate',
+      'TaskGet',
+      'TaskList',
+      'TaskUpdate',
+    ],
+  },
+
   full: {
     description: 'All available tools (default)',
     tools: null, // null = no filtering
@@ -241,7 +340,7 @@ function _resolve(profileId) {
 
 /**
  * Get the list of tool names allowed by a profile.
- * @param {string} profileId  One of: minimal, coding, analysis, verification, explore, full
+ * @param {string} profileId  One of: minimal, coding, analysis, verification, explore, atomic, full
  * @returns {string[]|null}   null means all tools are allowed (only for `full`);
  *                            an unknown profile returns [] (deny-all, not allow-all)
  */

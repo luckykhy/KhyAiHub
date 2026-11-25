@@ -37,15 +37,66 @@ test('budget is clamp(window × RATIO, FLOOR, CEIL)', () => {
 });
 
 test('KHY_TOOL_TABLE_BUDGET=0 disables trimming entirely (byte-identical to today)', () => {
-  const prev = process.env.KHY_TOOL_TABLE_BUDGET;
+  // 两个门都要关才是"今日行为"：KHY_TOOL_TABLE_BUDGET 管预算裁剪，KHY_ATOMIC_CORE 管
+  // 核心集漏斗（effectiveToolSurface 默认只上线 toolProfile 'atomic' 的那几十个）。
+  // 本测试要隔离的是**预算**这一个变量，所以把漏斗一并关掉。
+  const prevBudget = process.env.KHY_TOOL_TABLE_BUDGET;
+  const prevCore = process.env.KHY_ATOMIC_CORE;
   process.env.KHY_TOOL_TABLE_BUDGET = '0';
+  process.env.KHY_ATOMIC_CORE = '0';
   try {
     assert.strictEqual(B.resolveBudget(64000), Infinity);
     const kept = E.computeEffectiveToolDefs({ _contextWindow: 64000 });
     assert.strictEqual(kept.length, FULL.length, 'gate off → full table');
   } finally {
-    if (prev === undefined) delete process.env.KHY_TOOL_TABLE_BUDGET;
-    else process.env.KHY_TOOL_TABLE_BUDGET = prev;
+    if (prevBudget === undefined) delete process.env.KHY_TOOL_TABLE_BUDGET;
+    else process.env.KHY_TOOL_TABLE_BUDGET = prevBudget;
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
+  }
+});
+
+test('KHY_ATOMIC_CORE=0 restores the pre-funnel surface byte-for-byte', () => {
+  // 漏斗自己的回归闸：关掉核心集，本轮工具面必须与加漏斗之前逐字节相同。
+  // 不断言具体数量——只断言"等于不传 nameFilter 的全量过同一道预算裁剪"，
+  // 这样工具表将来增删都不必回来改这个数。
+  const prevCore = process.env.KHY_ATOMIC_CORE;
+  process.env.KHY_ATOMIC_CORE = '0';
+  try {
+    const withFunnelOff = E.computeEffectiveToolDefs({ _contextWindow: 64000 });
+    const expected = B.trimToBudget(getToolDefinitions(), {
+      window: 64000,
+      isCore: E.isWeakCoreTool,
+      env: {},
+    }).kept;
+    assert.deepStrictEqual(withFunnelOff, expected);
+  } finally {
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
+  }
+});
+
+test('KHY_ATOMIC_CORE is default-on: a normal turn gets the atomic core, not the registry', () => {
+  const prevCore = process.env.KHY_ATOMIC_CORE;
+  delete process.env.KHY_ATOMIC_CORE; // 默认开
+  try {
+    assert.strictEqual(E.resolveAtomicCore({}).atomicCore, true, 'the funnel must be on by default');
+    // 1M 窗口：预算不裁，kept 就是核心集本身（再扣掉 isEnabled() 为假的——createTool
+    // 要元工具系统启用才在场，属正确排除不是漏收）。
+    const kept = E.computeEffectiveToolDefs({ _contextWindow: 1048576 }).map(nameOf);
+    assert.ok(
+      kept.length > 0 && kept.length < FULL.length / 2,
+      `expected the atomic core set, got ${kept.length} of ${FULL.length}`
+    );
+    for (const must of ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'shellCommand', 'toolSearch']) {
+      assert.ok(kept.includes(must), `atomic core must keep ${must}`);
+    }
+    for (const absent of ['ComputerUse', 'DesktopControl', 'import_model', 'image_generate', 'gitCommit']) {
+      assert.ok(!kept.includes(absent), `atomic core must not carry ${absent} by default`);
+    }
+  } finally {
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
   }
 });
 

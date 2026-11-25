@@ -32,7 +32,12 @@ test('no window supplied → the repo\'s documented fallback (128K) drives the b
 
 test('gate off (KHY_TOOL_TABLE_BUDGET=0) → the FULL governed list, byte-identical to before', () => {
   const prev = process.env.KHY_TOOL_TABLE_BUDGET;
+  const prevCore = process.env.KHY_ATOMIC_CORE;
+  // 预算门与核心集漏斗门是两个独立变量。这条测试要隔离的是**预算**，所以把漏斗一并关掉；
+  // 漏斗自己的字节回退闸在 toolTableBudget.test.js 的
+  // "KHY_ATOMIC_CORE=0 restores the pre-funnel surface byte-for-byte"。
   process.env.KHY_TOOL_TABLE_BUDGET = '0';
+  process.env.KHY_ATOMIC_CORE = '0';
   try {
     const { getToolDefinitions } = require('../src/services/toolCalling');
     const defs = E.computeEffectiveToolDefs({});
@@ -40,6 +45,30 @@ test('gate off (KHY_TOOL_TABLE_BUDGET=0) → the FULL governed list, byte-identi
   } finally {
     if (prev === undefined) delete process.env.KHY_TOOL_TABLE_BUDGET;
     else process.env.KHY_TOOL_TABLE_BUDGET = prev;
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
+  }
+});
+
+test('atomic core is default-on: a normal turn is trimmed to the semantic core, not the registry', () => {
+  const prevCore = process.env.KHY_ATOMIC_CORE;
+  delete process.env.KHY_ATOMIC_CORE;
+  try {
+    const { getToolDefinitions } = require('../src/services/toolCalling');
+    const full = getToolDefinitions().length;
+    const defs = E.computeEffectiveToolDefs({});
+    assert.strictEqual(E.resolveAtomicCore({}).atomicCore, true);
+    assert.ok(defs.length > 0 && defs.length < full, `core set expected, got ${defs.length}/${full}`);
+    const n = names(defs);
+    for (const must of ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'toolSearch']) {
+      assert.ok(n.includes(must), `core set must keep ${must}`);
+    }
+    for (const absent of ['ComputerUse', 'DesktopControl', 'import_model', 'download_model']) {
+      assert.ok(!n.includes(absent), `core set must drop ${absent}`);
+    }
+  } finally {
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
   }
 });
 
@@ -66,8 +95,21 @@ test('weak-model curation is not silently disabled by a broken require path', ()
   assert.ok(curated.length < full.length, 'curated must be strictly smaller than full');
 });
 
-test('a model that is NOT weak keeps the full list', () => {
-  assert.strictEqual(E.computeEffectiveToolDefs({ preferredModel: 'deepseek-chat' }).length, E.computeEffectiveToolDefs({}).length);
+test('a model that is NOT weak is NOT curated down to the weak core', () => {
+  // 原断言是"非弱模型保持全量"。核心集漏斗（KHY_ATOMIC_CORE 默认开）之后，"全量"这个
+  // 说法对任何轮次都不成立了——但那不是本测试要守的东西。它要守的是：**弱模型裁剪这一道
+  // 不波及非弱模型**。故改成与显式关掉漏斗时的同一请求比：关漏斗后两边都走全量+预算，
+  // 非弱模型不该被再砍一刀。
+  const prevCore = process.env.KHY_ATOMIC_CORE;
+  process.env.KHY_ATOMIC_CORE = '0';
+  try {
+    const notWeak = E.computeEffectiveToolDefs({ preferredModel: 'deepseek-chat' }).length;
+    const baseline = E.computeEffectiveToolDefs({}).length;
+    assert.strictEqual(notWeak, baseline, 'a capable model must not be curated by the weak-model rule');
+  } finally {
+    if (prevCore === undefined) delete process.env.KHY_ATOMIC_CORE;
+    else process.env.KHY_ATOMIC_CORE = prevCore;
+  }
 });
 
 test('first-turn pure greeting → undefined (explicitly "no tools"), not []', () => {

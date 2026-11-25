@@ -485,11 +485,43 @@ const DIRECT_SIMPLE_MAX_ROUNDS = Math.max(
   parseInt(process.env.GATEWAY_CLAUDE_DIRECT_SIMPLE_MAX_ROUNDS || '2', 10) || 2
 );
 
-// Known Claude Code models (detected dynamically where possible)
+// Known Claude Code models — offline fallback table. 探测（../anthropicModelProbe.js）
+// 成功时整表被上游真实列表替换（T-029 幽灵模型治理），探测失败 / 无 key / 门控关
+// 时仍是这里的硬编码候选池，来源标 'builtin'（[未证实·内置]）。
 // contextWindow 不在这里写死 —— 窗口值已收敛到 constants/modelContextWindows.js
 // （全仓单一真源），下方 post-pass 统一回填，避免这里与真源各自漂移。
+// legacy: true 是 2026-11 新增的代际标注（5-5 上线后 4.x 家族），只标不改既有字段语义。
 const KNOWN_MODELS = [
-  // Claude 5 family (latest)
+  // Claude 5.5 family (latest)
+  {
+    id: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5',
+    isDefault: false,
+    tier: 'ultra',
+    category: 'reasoning',
+  },
+  {
+    id: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
+    isDefault: false,
+    tier: 'high',
+    category: 'general',
+  },
+  {
+    id: 'claude-haiku-5-5',
+    name: 'Claude Haiku 5.5',
+    isDefault: false,
+    tier: 'medium',
+    category: 'fast',
+  },
+  {
+    id: 'claude-fable-5-1',
+    name: 'Claude Fable 5.1',
+    isDefault: false,
+    tier: 'medium',
+    category: 'fast',
+  },
+  // Claude 5.0 family
   {
     id: 'claude-opus-5',
     name: 'Claude Opus 5.0',
@@ -516,6 +548,7 @@ const KNOWN_MODELS = [
     id: 'claude-opus-4-8',
     name: 'Claude Opus 4.8',
     isDefault: false,
+    legacy: true,
     tier: 'ultra',
     category: 'reasoning',
   },
@@ -523,6 +556,7 @@ const KNOWN_MODELS = [
     id: 'claude-opus-4-7',
     name: 'Claude Opus 4.7',
     isDefault: false,
+    legacy: true,
     tier: 'ultra',
     category: 'reasoning',
   },
@@ -530,6 +564,7 @@ const KNOWN_MODELS = [
     id: 'claude-opus-4-6',
     name: 'Claude Opus 4.6',
     isDefault: false,
+    legacy: true,
     tier: 'ultra',
     category: 'reasoning',
   },
@@ -537,6 +572,7 @@ const KNOWN_MODELS = [
     id: 'claude-sonnet-4-6',
     name: 'Claude Sonnet 4.6',
     isDefault: false,
+    legacy: true,
     tier: 'high',
     category: 'general',
   },
@@ -544,6 +580,7 @@ const KNOWN_MODELS = [
     id: 'claude-haiku-4-5-latest',
     name: 'Claude Haiku 4.5',
     isDefault: false,
+    legacy: true,
     tier: 'medium',
     category: 'fast',
   },
@@ -902,17 +939,139 @@ async function detectAsync(forceRefresh = false) {
 }
 
 /**
+ * Resolve the credential/base-url/header spec for the /v1/models probe.
+ * Mirrors detectAsync's credential resolution (env first, then apiKeyPool).
+ * Returns null when no Anthropic credential is available — caller stays on
+ * the hardcoded table. Never throws.
+ */
+function _resolveProbeSpec() {
+  const cred = _resolveAnthropicCredentialFromEnv(process.env);
+  let apiKey = cred.apiKey;
+  let credSource = cred.source;
+  let endpoint = process.env.ANTHROPIC_BASE_URL || '';
+  if (!apiKey) {
+    try {
+      const pool = require('../../apiKeyPool');
+      pool.init();
+      const picked = pool.pick('anthropic');
+      if (picked) {
+        apiKey = picked.key;
+        endpoint = picked.endpoint || '';
+        credSource = 'pool';
+      }
+    } catch {
+      /* pool unavailable */
+    }
+  }
+  if (!apiKey) {
+    return null;
+  }
+  return {
+    baseUrl: _resolveDirectBaseUrl(endpoint),
+    headers: {
+      ..._buildAnthropicAuthHeaders(apiKey, _resolveAnthropicAuthScheme(credSource, process.env)),
+      'anthropic-version': '2024-10-22',
+    },
+  };
+}
+
+// Probed-only ids get a tier/category profile by family, mirroring the
+// KNOWN_MODELS conventions so downstream tier consumers see the same shapes.
+function _deriveProbedProfile(id) {
+  const s = String(id || '').toLowerCase();
+  if (s.includes('opus')) {
+    return { tier: 'ultra', category: 'reasoning' };
+  }
+  if (s.includes('sonnet')) {
+    return { tier: 'high', category: 'general' };
+  }
+  if (s.includes('haiku') || s.includes('fable')) {
+    return { tier: 'medium', category: 'fast' };
+  }
+  return { tier: 'high', category: 'general' };
+}
+
+/**
+ * Build the model table from a successful probe. The upstream list REPLACES
+ * the hardcoded table — ids it doesn't carry are ghosts for this account
+ * (选中即 model_not_found 的病根) and must not resurface. KNOWN_MODELS metadata
+ * (tier/category/legacy/isDefault) is merged in by id so familiar entries keep
+ * their display profile. Never returns empty: probe output empty/unreadable
+ * → fall back to KNOWN_MODELS.
+ */
+function _probedModelTable(probed) {
+  const knownById = new Map(KNOWN_MODELS.map((m) => [m.id, m]));
+  const table = [];
+  const seen = new Set();
+  for (const p of Array.isArray(probed) ? probed : []) {
+    const id = String((p && p.id) || '').trim();
+    if (!id || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const known = knownById.get(id);
+    table.push({
+      ...(known || {}),
+      id,
+      name: String((p && p.name) || '').trim() || (known ? known.name : id),
+      discoverySource: 'probed',
+      ...(known ? {} : _deriveProbedProfile(id)),
+      // 探测成功但已知默认型号缺席 → 首条顶上，保住「列表永远有默认」不变式
+      isDefault: known ? !!known.isDefault : table.length === 0,
+    });
+  }
+  if (table.length === 0) {
+    return KNOWN_MODELS;
+  }
+  if (!table.some((m) => m.isDefault)) {
+    table[0].isDefault = true;
+  }
+  return table;
+}
+
+/**
+ * Resolve the table listModels expands: fresh probed upstream list when the
+ * probe cache has one, else KNOWN_MODELS. With a key present but no cache yet,
+ * kicks the probe off fire-and-forget — the picker's listModels budget is
+ * ~4s (modelEntryCollection probeTimeoutMs 默认 4000) < 探测超时 6s, 内联 await
+ * 会把整个 claude 通道判死；当次回硬编码表，缓存落地后下一次调用切 probed 表。
+ */
+function _resolveModelTable(hasKey) {
+  if (!hasKey) {
+    return KNOWN_MODELS;
+  }
+  try {
+    const probe = require('../anthropicModelProbe');
+    if (!probe.isEnabled(process.env)) {
+      return KNOWN_MODELS;
+    }
+    const cached = probe.getCachedModels(process.env);
+    if (cached && cached.length > 0) {
+      return _probedModelTable(cached);
+    }
+    const spec = _resolveProbeSpec();
+    if (spec) {
+      probe.probeAndCache(spec, process.env).catch(() => {});
+    }
+    return KNOWN_MODELS;
+  } catch {
+    return KNOWN_MODELS;
+  }
+}
+
+/**
  * List available models.
  */
 async function listModels() {
   const hasKey = _hasAnthropicKey();
+  const modelTable = _resolveModelTable(hasKey);
   const out = [];
-  for (const m of KNOWN_MODELS) {
+  for (const m of modelTable) {
     const base = {
       ...m,
       provider: 'claude',
       description: '',
-      discoverySource: 'builtin',
+      discoverySource: m.discoverySource || 'builtin',
     };
     // Auto entry — picks direct if key present, else bridge
     out.push({
@@ -2072,7 +2231,12 @@ function buildDirectToolDefs(opts = {}) {
     _deferralActive() && require('./_anthropicToolWire').isOfficialAnthropicBase(opts.baseUrl);
   try {
     const registry = require('../../../tools/index');
-    const pool = registry.assembleToolPool(undefined, 'coding');
+    // 'atomic' 而非 'coding'：与主路径（effectiveToolSurface 的核心集漏斗）同一份
+    // 语义核心集，否则两条路径各发一批不同的工具——正是 _directToolSurface 头部注释
+    // 记载的那个"提示词与 wire 两份真源"病。附带效果：'atomic' !== 'full' 使
+    // `_buildToolPool` 的 `_filterDeferred` 分支第一次真正生效（此前 'coding' 池里
+    // 没有任何 shouldDefer 工具，deferral 配了却空转）。
+    const pool = registry.assembleToolPool(undefined, 'atomic');
     const defs = [];
     const revealed = registry.getRevealedDeferred ? registry.getRevealedDeferred() : new Set();
 
@@ -3507,5 +3671,9 @@ module.exports = {
     resolveAnthropicCredentialFromEnv: (env) => _resolveAnthropicCredentialFromEnv(env),
     resolveAnthropicAuthScheme: (source, env) => _resolveAnthropicAuthScheme(source, env),
     buildAnthropicAuthHeaders: (apiKey, scheme) => _buildAnthropicAuthHeaders(apiKey, scheme),
+    // T-029 模型表治理：探测表解析与 probed 合并都是纯函数，测试直调锁行为。
+    resolveModelTable: (hasKey) => _resolveModelTable(hasKey),
+    probedModelTable: (probed) => _probedModelTable(probed),
+    knownModels: () => KNOWN_MODELS,
   },
 };
