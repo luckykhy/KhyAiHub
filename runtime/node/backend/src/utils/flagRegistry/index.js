@@ -37,6 +37,8 @@
 
 // ── 方言词表(单一真源,消除近百处复制的分歧)──────────────────────────────
 // 每个词表是一档「关闭词」集合。per-flag 通过 `off:` 指名引用,保留各自历史方言不被抹平。
+// `off:` 也接受**显式词表数组**——用于关闭词不足/超出三个命名档的 flag
+// （例如只有 '0'、或 '1'/'true' 双开启词）。数组形态逐字照抄,不增不减关闭词。
 const OFF_WORDS = {
   CANON: ['0', 'false', 'off', 'no'], // 71 文件 / goalStopGate / rewindScope 父
   EXTENDED: ['0', 'false', 'off', 'no', 'disable', 'disabled'], // toolContract / rewindScope 子
@@ -3802,7 +3804,14 @@ function isFlagEnabled(name, env = process.env, _seen) {
     }
 
     // default-on:不在 off 词表即开。
-    const words = OFF_WORDS[spec.off] || OFF_WORDS.CANON;
+    // `off` 历史上只能是命名方言（CANON/EXTENDED/MINIMAL）。但仓里有大量 flag 的
+    // 关闭词**只有一个**（如 `process.env.X !== '0'` 只有 '0'、`!== 'off'` 只有 'off'），
+    // 套最近的命名方言会给它**悄悄加**关闭词（CANON 会多加 false/off/no），
+    // 那是静默行为变更。故补上数组形态：显式词表，逐字照抄，不增不减。
+    // 数组元素按小写存（与命名方言一致）；`normalize:false` 的条目自行提供精确大小写。
+    const words = Array.isArray(spec.off)
+      ? spec.off.map((w) => String(w).trim().toLowerCase())
+      : OFF_WORDS[spec.off] || OFF_WORDS.CANON;
     if (spec.normalize === false) {
       // 精确复现 priorityTaxonomy 的裸 `===`:不 trim、不 lowercase(大写 OFF 读成「开」)。
       return !words.includes(raw);
