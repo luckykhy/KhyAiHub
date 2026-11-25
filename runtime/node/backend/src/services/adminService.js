@@ -9,14 +9,18 @@
  *
  * ALL admin functions require the admin password, resolved in this order:
  *   1. `KHY_ADMIN_PASSWORD` env var (preferred — never persisted);
- *   2. the factory built-in default compiled below.
+ *   2. the factory built-in default, shipped in XOR-obfuscated form below.
  *
- * The literal default value is intentionally NOT written in this comment: this
- * file is tracked in git, and a plaintext credential in a comment is exactly the
- * exposure R2 (SECURITY-001) forbids. See the R2 finding recorded in
- * docs/17_AI协作预设包/给AI看/整改任务卡-架构债.md — the factory-credential
- * channel (mandatory env vs. obfuscated built-in vs. first-run generated) still
- * needs a human decision before the value itself is removed from source.
+ * R2 (SECURITY-001) forbids the plaintext form in source, so the built-in
+ * default is stored as a byte array under the same 4-byte-rotation XOR that
+ * `scripts/check_builtin_keys.py` and `built_in_keys.dart` use, and decoded at
+ * module load. **This is obfuscation, not secrecy** — it satisfies the shipping
+ * rule; it does not protect the value from anyone who reads this file.
+ *
+ * The literal value is deliberately not written anywhere in this file. To
+ * change it: set `KHY_ADMIN_PASSWORD` (preferred, never persisted). If the
+ * factory default itself must change, regenerate the byte array with a script
+ * kept OUTSIDE the repo — do not paste the plaintext back in here.
  */
 
 const crypto = require('crypto');
@@ -31,7 +35,24 @@ const {
   resolveDataPath,
 } = require('../utils/dataHome');
 
-const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || 'khyguanli0203';
+// 出厂内置口令以 XOR 混淆形态随包分发（R2 / SECURITY-001：明文形态严禁出现）。
+// 与 scripts/check_builtin_keys.py 的 XOR_KEY、built_in_keys.dart 的 _decode
+// 同一套算法：KEY = 0xA3,0x5F,0xC2,0x1B（4 字节轮转），s[i] = bytes[i] ^ KEY[i % 4]。
+// **这是混淆不是保密**：它满足发包口径，不防任何能读到本文件的人解出原值。
+// 改口令首选 env KHY_ADMIN_PASSWORD（绝不落盘）；若必须改出厂值，
+// 用留在仓库外的脚本重生成本数组，别把明文抄回本文件。
+const _ADMIN_PW_XOR_KEY = [0xA3, 0x5F, 0xC2, 0x1B];
+const _ADMIN_PW_BYTES = [
+  200, 55, 187, 124, 214, 62, 172, 119,
+  202, 111, 240, 43, 144,
+];
+const _decodeAdminPassword = () =>
+  _ADMIN_PW_BYTES
+    .map((b, i) => String.fromCharCode(b ^ _ADMIN_PW_XOR_KEY[i % 4]))
+    .join('');
+
+// 解析顺序（真源见文件头注释）：env 优先（绝不落盘）→ 出厂内置（混淆形态）。
+const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || _decodeAdminPassword();
 
 // 及时同步(admin↔user data):resolve the data home LAZILY per read, not once at
 // require time. adminService is required very early (server boot) — freezing
