@@ -29,6 +29,11 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     delete process.env.KHY_PROJECT_DATA_HOME;
     delete process.env.KHYOS_HOME;
     process.env.KHY_OS_ROOT = path.join(tmpHome, 'install-root');
+    // 用测试专用口令，不要把出厂默认口令的明文抄进测试。
+    // adminService 在 require 时读 process.env.KHY_ADMIN_PASSWORD，而本文件每个 test
+    // 都在 beforeEach 之后才 require（见各 test 内的 jest.resetModules + require），
+    // 故在此设置即生效；afterEach 会还原 env，不会外泄到其他测试文件。
+    process.env.KHY_ADMIN_PASSWORD = 'test-only-admin-password-not-a-real-secret';
   });
 
   afterEach(() => {
@@ -46,7 +51,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
 
     // Require admin FIRST (before any user data exists) — the historical freeze point.
     const admin = require('../../src/services/adminService');
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('test-only-admin-password-not-a-real-secret').stats.tokenUsage).toBeUndefined();
 
     // A user-data producer now writes ~/.khyquant/token_usage.json MID-PROCESS.
     const legacy = path.join(tmpHome, '.khyquant');
@@ -57,7 +62,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     );
 
     // Admin now sees the user data without a restart.
-    const stats = admin.getAdminStats('khyguanli0203').stats;
+    const stats = admin.getAdminStats('test-only-admin-password-not-a-real-secret').stats;
     expect(stats.tokenUsage).toEqual({ totalTokens: 42, totalCost: 1.5 });
     spy.mockRestore();
   });
@@ -71,7 +76,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
 
     const admin = require('../../src/services/adminService');
     // First access freezes onto the empty unified fallback.
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('test-only-admin-password-not-a-real-secret').stats.tokenUsage).toBeUndefined();
 
     const legacy = path.join(tmpHome, '.khyquant');
     fs.mkdirSync(legacy, { recursive: true });
@@ -81,7 +86,7 @@ describe('adminService — lazy data-home resolution (timely admin↔user sync)'
     );
 
     // Historical behavior: still frozen, does not converge.
-    expect(admin.getAdminStats('khyguanli0203').stats.tokenUsage).toBeUndefined();
+    expect(admin.getAdminStats('test-only-admin-password-not-a-real-secret').stats.tokenUsage).toBeUndefined();
     spy.mockRestore();
   });
 
