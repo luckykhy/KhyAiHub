@@ -146,6 +146,7 @@ const DDL = Object.freeze([
      provider TEXT NOT NULL DEFAULT '',
      note TEXT NOT NULL DEFAULT '',
      configure_hint TEXT NOT NULL DEFAULT '',
+     console_url TEXT NOT NULL DEFAULT '',
      ordinal INTEGER NOT NULL DEFAULT 0,
      enabled INTEGER NOT NULL DEFAULT 1,
      source TEXT NOT NULL DEFAULT 'builtin_seed',
