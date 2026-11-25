@@ -903,6 +903,8 @@ async function maybeAutoSyncSwitchCenterForGateway(source = 'gateway') {
 
 // 收敛到 utils/maskToken 单一真源(逐字节委托,调用点不变)
 const maskTokenValue = require('../../utils/maskToken');
+// ZCode catalog import 已下沉到同级叶子（P0-B 拆巨石，R-A3 只搬不移逻辑）。
+const { handleGatewayImportZcodeCatalog } = require("./gatewayZcodeCatalogImport");
 
 function parseProviderFromModelId(modelId, adapter = '') {
   const raw = String(modelId || '').trim();
@@ -2727,6 +2729,7 @@ async function handleGatewayResetFailures(args = [], options = {}) {
   return result;
 }
 
+
 module.exports = {
   handleGatewayStatus,
   handleGatewayDebugPrompt,
@@ -2760,6 +2763,7 @@ module.exports = {
   handleGatewayModels,
   handleGatewayAdd,
   handleGatewayPool,
+  handleGatewayImportZcodeCatalog,
   listBuiltinProviders,
   getProviderKeyChoices,
   applyProviderKey,
