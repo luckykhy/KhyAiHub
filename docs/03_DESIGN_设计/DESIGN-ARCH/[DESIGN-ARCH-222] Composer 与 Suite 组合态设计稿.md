@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-ARCH-222] Composer 与 Suite 组合态设计稿 v2 —— 八项点名问题关闭 + D1–D10 对齐
 
 - 生成：2026-11-17（v1 = `composer-suite.md`，2026-11-16，保留不动）。作者：Composer 与 Suite 设计修订者（工作流子代理）。

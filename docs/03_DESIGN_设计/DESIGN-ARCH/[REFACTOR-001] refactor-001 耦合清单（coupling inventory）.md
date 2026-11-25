@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # refactor-001 耦合清单（coupling inventory）
 状态：设计稿，待人工评审；本次未改动生产代码。
 
