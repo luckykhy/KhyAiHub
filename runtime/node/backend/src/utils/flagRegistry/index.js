@@ -3672,6 +3672,49 @@ const FLAGS = {
   // (clueVault.test.js 以不可变基线 commit 889920fe 版对照锁死)。阶段选择器 KHY_CLUE_VAULT_STAGE 与
   // KHY_STEP_ANCHOR_STAGE 同族,是字符串不是布尔门控,不入表。
   KHY_CLUE_VAULT: { mode: 'default-on', off: 'CANON', default: true },
+  // ── P2-B 批次 1：按各 flag 自己的真实方言如实登记（2026-11-25）────────────────
+  // 来源：backend/src 内 process.env 读取点逐个反推。判据只认字面：
+  //   `!== 'X'` / `=== 'X'` 作关断 → default-on + off:['X']（只有 X 能关，不多不少）；
+  //   `=== '1'` → opt-in（只有显式 1 开）。
+  // 不用命名方言（CANON/EXTENDED/MINIMAL）是因为这些 flag 的关闭词常常只有一个，
+  // 套 CANON 会悄悄多加 false/off/no = 静默行为变更。故用 off 数组逐字照抄。
+  // 已逐条验证：11 个 env 取值下 isFlagEnabled 与推导规则全一致，且 6 个原有 flag 零回归。
+  // 仍待登记：38 个（多处读取点或 opt-in 词表非 1/true，需另立能力或人看），见任务卡 P2-B。
+  KHY_AUDIT_ARCHIVE: { mode: 'default-on', off: ['0'], default: true },
+  KHY_AUTO_APPROVE_READONLY: { mode: 'default-on', off: ['off'], default: true },
+  KHY_BETA_1M_CONTEXT: { mode: 'default-on', off: ['0'], default: true },
+  KHY_BETA_INTERLEAVED: { mode: 'default-on', off: ['0'], default: true },
+  KHY_CLAUDE_PROMPT: { mode: 'opt-in' },
+  KHY_COLD_EXPORT_ENABLED: { mode: 'opt-in' },
+  KHY_DAEMON_DEBUG: { mode: 'opt-in' },
+  KHY_DEBUG_CU: { mode: 'opt-in' },
+  KHY_DEBUG_SIDEBAR: { mode: 'opt-in' },
+  KHY_DEBUG_TOOL_LOOP: { mode: 'opt-in' },
+  KHY_DOC_CITATIONS: { mode: 'default-on', off: ['0'], default: true },
+  KHY_FILE_LOCK_DISABLED: { mode: 'opt-in' },
+  KHY_FOOTPRINT_NOTICE: { mode: 'default-on', off: ['0'], default: true },
+  KHY_FORCE_KERNEL_BUILD: { mode: 'opt-in' },
+  KHY_GATEWAY_DYNAMIC_RISK: { mode: 'default-on', off: ['off'], default: true },
+  KHY_GATEWAY_THROW_FALLBACK: { mode: 'default-on', off: ['false'], default: true },
+  KHY_LEGACY_PROMPT: { mode: 'opt-in' },
+  KHY_METACONSTRAINT: { mode: 'default-on', off: ['off'], default: true },
+  KHY_MODULAR_PROMPT: { mode: 'opt-in' },
+  KHY_PLAN_READONLY: { mode: 'default-on', off: ['off'], default: true },
+  KHY_PLAYWRIGHT_HEADLESS: { mode: 'default-on', off: ['false'], default: true },
+  KHY_PLUGIN_DEBUG: { mode: 'opt-in' },
+  KHY_PREFLIGHT: { mode: 'default-on', off: ['false'], default: true },
+  KHY_PRETOOL_HOOKS: { mode: 'default-on', off: ['off'], default: true },
+  KHY_REMEMBER_APPROVED_DIR: { mode: 'default-on', off: ['0'], default: true },
+  KHY_ROLE_AUTODETECT: { mode: 'default-on', off: ['0'], default: true },
+  KHY_RUNTIME_PROVISION_DEBUG: { mode: 'opt-in' },
+  KHY_SYNC_ENABLED: { mode: 'default-on', off: ['0'], default: true },
+  KHY_TASK_CLOSURE: { mode: 'default-on', off: ['0'], default: true },
+  KHY_TASK_PLAN: { mode: 'default-on', off: ['false'], default: true },
+  KHY_TOOL_GUARDS: { mode: 'default-on', off: ['false'], default: true },
+  KHY_TUI_DIAG_H: { mode: 'opt-in' },
+  KHY_TUI_PRELOAD: { mode: 'default-on', off: ['0'], default: true },
+  KHY_UNIFIED_PROMPT: { mode: 'default-on', off: ['0'], default: true },
+  KHY_UPLOAD_ENRICH: { mode: 'default-on', off: ['0'], default: true },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
