@@ -28,7 +28,7 @@ const FOOTER_IDENTITY_KEYS = ['model', 'adapter', 'effort', 'contextLimit', 'con
 //   若守卫漏掉它,钉选通道不可用的预警就不会重绘。
 //   2026-11-25:routeMismatch 同理——它是「上一回合实际打了别的模型」的回合面真相,
 //   漏掉它则页脚永远停在偏好链投影值(用户实测挂了四小时没人看出为什么)。
-const FOOTER_VALUE_KEYS = ['modelStatus', 'pinnedSkip', 'routeMismatch'];
+const FOOTER_VALUE_KEYS = ['modelStatus', 'pinnedSkip', 'routeMismatch', 'modelSource'];
 
 /**
  * 把对象型身份字段归一为稳定摘要字符串。

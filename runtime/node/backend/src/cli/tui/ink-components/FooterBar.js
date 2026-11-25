@@ -153,6 +153,7 @@ function FooterBar({
   modelStatus,
   pinnedSkip,
   routeMismatch,
+  modelSource,
   cols,
 }) {
   const { Box, Text } = inkRuntime.get();
@@ -251,8 +252,20 @@ function FooterBar({
   // Auto 是模式名，不是模型 slug；formatModelLabel 的契约是「未知 slug 原样返回」，
   // 直接交给它会在页脚留下一个小写 `auto`，与模型列表里的 `★ Auto` 对不上。
   const rawModel = String(model == null ? '' : model).trim();
+  // 模型来源标记：只有**不是**用户显式钉选（env）时才标。
+  // 「不再出现成功全靠猜」——模型名光摆出来不够，得让人一眼看出这一个
+  // 是「上次会话记忆」还是「适配器默认」捡回来的，而不是自己选的那一个。
+  // 与 routeMismatch 段分工：那段讲「本轮实际打了谁」，这段讲「这个模型怎么来的」。
+  const _srcMarker = {
+    lastVerified: '(记忆)',
+    adapterDefault: '(默认)',
+  };
+  const _srcText = _srcMarker[String(modelSource || '')] || '';
   const modelLabel =
-    modelWarning + (rawModel.toLowerCase() === 'auto' ? '★ Auto' : formatModelLabel(model));
+    modelWarning +
+    (rawModel.toLowerCase() === 'auto'
+      ? '★ Auto'
+      : formatModelLabel(model) + (_srcText ? ` ${_srcText}` : ''));
   const leftParts = [modelLabel, effortStr].filter(Boolean).join(' · ');
 
   // 钉选通道被跳过（2026-09-17「页脚 agnes / 报错 windsurf」事故）：

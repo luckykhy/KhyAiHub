@@ -1858,9 +1858,20 @@ const AIGatewayGenerateMethod = {
         // Persist the last VERIFIED (model, adapter) pair so the next startup
         // prefers a channel proven to complete a generation over the blind
         // first-available default (see lastVerifiedModelStore). Fail-soft.
+        //
+        // [DESIGN-ARCH-228] 记**真正应答的那个模型**，不是 `result.model`。
+        // `result.model` 是 `requestedModel || provider.model`（multiFreeService:1266），
+        // 即「请求的那一个」；而 `result.actualAdapter` 是「应答的通道」。池级级联换过池时
+        // 这两半来自不同的池——实测存下来的是 {step-5-preview, api}，而 step-5-preview
+        // 在那个池上 400。下次启动 `_getLastVerifiedActiveAdapter()` 只校验 adapter 可用、
+        // 不校验 model，就照这个从未工作过的组合启动 ⇒ 「成功全靠猜」。
+        // 成功 attempt 上带的 model 才是事实（multiFreeService 在成功分支已留）。
         try {
+          const _answered = (Array.isArray(result.attempts) ? result.attempts : []).find(
+            (a) => a && a.success === true && a.model
+          );
           require('./lastVerifiedModelStore').recordLastVerifiedModel({
-            model: usedModel || null,
+            model: (_answered && _answered.model) || usedModel || null,
             adapter: result.actualAdapter || result.adapter || null,
           });
         } catch {
