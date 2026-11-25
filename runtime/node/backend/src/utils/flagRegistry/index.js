@@ -1242,6 +1242,37 @@ const FLAGS = {
   // 输出与今日逐字节一致。纯叶子零 IO 绝不抛。
   KHY_FAILURE_HUMAN_TEXT: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── api 密钥池 HTTP statusCode 透传(apiPoolStatusPassthrough)────────────
+  // 断桥(2026-11-25 实测):api 密钥池路径**整链丢掉 HTTP 状态码**——
+  // multiFreeService 的 attemptEntry 不带 statusCode，apiAdapter 的 return 也不带，
+  // 于是 aiGatewayGenerateMethod 永久记 `sc = 0`。后果不是"少个数字":cliFailureEnvelope 的
+  // _isActionableCause 在 sc=0 时只能靠**文本正则**触发，而 _isEnvironmentNoise 有个未锚定
+  // 正则含 `not found|unavailable|未启用` —— 上游 404 自己的措辞("model not found")正好命中，
+  // 把真实的「模型已下线」降级成「本机没装 IDE」，首屏 headline 于是指向 kiro/cursor/trae
+  // 这些从未服务本次请求的级联适配器。让诊断出错的是上游错误信息里的用词。
+  // 所有原生适配器(trae/cursor/vscode/…)都传 statusCode,唯独真正服务请求的 api 池不传。
+  //
+  // ⚠ 这不是纯显示层修复:statusCode 还喂 _resolveResultErrorType 的 404 分类、
+  // pool.markFailure 的 401/403/429 冷却键、以及失败墙的分组 sig。故必须可回退。
+  // 开 → attemptEntry / 顶层 return / apiAdapter return 三处带上 statusCode;
+  // 关 → 三个字段不出现,下游逐字节回到今日(sc 恒 0)行为。
+  KHY_API_POOL_STATUS_PASSTHROUGH: { mode: 'default-on', off: 'CANON', default: true },
+
+  // ── 环境噪声判据收紧(failureNoiseStrict)──────────────────────────────
+  // 断桥(2026-11-25 实测):_isEnvironmentNoise 的文本正则**未锚定**且含 `not found`,
+  // 于是上游 404 自己的措辞("model not_found" / "model not found")会命中它 ——
+  // 一个真实的「模型已下线」被判成「本机没装 IDE」。叠加 _tierAttempts 的
+  // 「可行动 && !环境噪声」判据,真因被整个踢出可行动档,首屏 headline 退化成 kiro/cursor/trae。
+  // **让诊断出错的是上游错误信息里的用词**,换个措辞的 404 就不触发——这类 bug 最危险,
+  // 因为它看起来像"通道没配",排查方向被彻底带偏。
+  // 开该门 → _isEnvironmentNoise 加两条硬闸(任一条即判"不是环境事实"):
+  //   ① Number(statusCode) > 0:真的打过上游,不可能是本机安装事实
+  //      (恒定缺席的适配器一律 statusCode 0,见 aiGatewayGenerateMethod 的 5011/4598/4627)
+  //   ② 有结构化上游 errorType 且非 'unknown':上游自己说明了原因,
+  //      不该用它的措辞反推本机环境
+  // 关 → 函数体逐字节回到今日(只有 type==='unavailable' 早返 + 原正则)。
+  KHY_FAILURE_NOISE_STRICT: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 人肉中转不作自动兜底(manualRelayAutoFallbackPolicy;排障「为什么出现剪贴板中转模式」收尾修)──
   // 剪贴板中转(clipboardRelayAdapter)本质是人肉复制粘贴 + 监听剪贴板(最长等人 5 分钟),网页中转
   // (webRelayAdapter)同样要人把提示词粘进网页再贴回。旧行为:generate 级联遍历整份 _adapters,manual

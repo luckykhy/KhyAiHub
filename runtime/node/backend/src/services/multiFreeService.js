@@ -183,6 +183,29 @@ function _sameUpstreamSkipEnabled() {
 }
 
 /**
+ * api 密钥池是否把 HTTP statusCode 透传给下游(门控 KHY_API_POOL_STATUS_PASSTHROUGH,
+ * 默认开)。flagRegistry 优先(集中真源),不可用则退本地 CANON 四词判定——与仓内其它
+ * 叶子同款 fail-soft 形状。绝不计抛。
+ *
+ * 为什么值得一个门:补上 statusCode 不只是多一个数字,它会改变 _resolveResultErrorType 的
+ * 404 分类、pool.markFailure 的 401/403/429 冷却键、以及失败墙的分组 sig。可回退是硬要求。
+ */
+function _poolStatusPassthroughOn() {
+  try {
+    const fr = require('../utils/flagRegistry');
+    if (fr && typeof fr.isRegistryEnabled === 'function' && fr.isRegistryEnabled(process.env)) {
+      return fr.isFlagEnabled('KHY_API_POOL_STATUS_PASSTHROUGH', process.env);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const v = String(process.env.KHY_API_POOL_STATUS_PASSTHROUGH ?? '')
+    .trim()
+    .toLowerCase();
+  return !(v === '0' || v === 'false' || v === 'off' || v === 'no');
+}
+
+/**
  * resolved 上游端点(仅 OpenAI 兼容族,与 callOpenAI 的 baseUrl 推导逐字同口径);
  * 其它族 → null(不参与同上游去重,也不参与稳定度记账)。
  */
@@ -688,6 +711,24 @@ function _hoistSystemFromRaw(rawMessages, system) {
  * opts.images 注入（见 callOpenAI 内的注入分支），不走这里。
  * 没有图片块 → 原样返回同一对象（零分配）。
  */
+// [T-049] 门控 KHY_API_POOL_CASCADE(默认开;显式 0/false/off/no 关)。flagRegistry
+// 优先(集中真源),不可用 → 本地 CANON。绝不抛。
+function _apiPoolCascadeEnabled() {
+  try {
+    const reg = require('./flagRegistry');
+    if (reg && typeof reg.isFlagEnabled === 'function') {
+      return reg.isFlagEnabled('KHY_API_POOL_CASCADE', process.env);
+    }
+  } catch {
+    /* 本地 CANON */
+  }
+  const raw = process.env.KHY_API_POOL_CASCADE;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
 function _anthropicImageBlocksToOpenAI(content) {
   if (!Array.isArray(content)) {
     return content;
@@ -725,6 +766,29 @@ function _extractOpenAIThinking(source) {
     return raw;
   }
   return '';
+}
+
+/**
+ * 剥掉 khy 网关内部三段式路由 id 的池段,取出裸模型名。
+ *
+ * [T-056] 硬标准的最后一道闸:`api:<pool>:<model>` 是网关**内部**路由 id(供 apiAdapter
+ * 解析池/端点),上游 HTTP body 里的 model 字段只能是裸模型名 —— 用户实测把三段式
+ * 原样发到 stepfun step_plan 端点,上游 404 model_invalid,而裸名直探 200 OK。
+ * 正常路径上 apiAdapter.generate 已剥过(parseProviderModel 单一真源),这里是纵深防御:
+ * 任何调用方把路由 id 漏进本层,都在这里剥成裸名,绝不上线。与 relay_api 的
+ * KHY_RELAY_COMPOSITE_MODEL_STRIP 同款纪律(那个剥给 relay 端点,这个剥给 OpenAI 兼容族)。
+ * 只剥三段式 `api:` 形态;两段式 `provider:model` 与裸名原样返回(前者可能是某些
+ * 通道的合法模型写法,不归本函数管)。
+ * @param {string} raw
+ * @returns {string}
+ */
+function _stripInternalCompositeModel(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) {
+    return s;
+  }
+  const m = s.match(/^api[:/][a-z0-9_-]+[:/](.+)$/i);
+  return m ? m[1].trim() : s;
 }
 
 class MultiFreeService {
@@ -975,7 +1039,8 @@ class MultiFreeService {
     const requestedProvider = String(options.provider || '')
       .trim()
       .toLowerCase();
-    const requestedModel = String(options.model || '').trim();
+    // [T-056] 入口即剥内部路由 id(见 _stripInternalCompositeModel):本层及上游只认裸模型名。
+    const requestedModel = _stripInternalCompositeModel(options.model);
 
     if (!prompt || !prompt.trim()) {
       return {
@@ -990,8 +1055,8 @@ class MultiFreeService {
     let providers = allProviders;
 
     if (requestedProvider) {
-      providers = allProviders.filter((p) => p.key === requestedProvider);
-      if (providers.length === 0) {
+      const primary = allProviders.filter((p) => p.key === requestedProvider);
+      if (primary.length === 0) {
         return {
           success: false,
           content: `Provider not configured: ${requestedProvider}`,
@@ -1000,6 +1065,19 @@ class MultiFreeService {
           availableProviders: allProviders.map((p) => p.key),
         };
       }
+      // [T-049] 请求内跨 provider 兜底(门控 KHY_API_POOL_CASCADE 默认开):主
+      // provider 失败后按 priority 落下一启用 provider,不再「只留一个、失败即
+      // 整体失败」。门关 → 逐字节回退今日的只留主 provider(金帧对比见测试)。
+      // 诚实边界:循环里每个 attempt 都如实记录实际应答/失败的 provider 名;主
+      // provider 始终排第一(下方排序比较器钉死),不被模型匹配分挤到后面。
+      providers = _apiPoolCascadeEnabled()
+        ? [
+            ...primary,
+            ...allProviders
+              .filter((p) => p.key !== requestedProvider)
+              .sort((a, b) => a.priority - b.priority),
+          ]
+        : primary;
     }
 
     if (requestedModel && providers.length > 1) {
@@ -1016,6 +1094,11 @@ class MultiFreeService {
         return 0;
       };
       providers = [...providers].sort((a, b) => {
+        // 主 provider 钉死在首位:模型匹配分只用来排「备胎」之间的次序。
+        if (requestedProvider) {
+          if (a.key === requestedProvider) return -1;
+          if (b.key === requestedProvider) return 1;
+        }
         const diff = scoreByModel(b) - scoreByModel(a);
         if (diff !== 0) {
           return diff;
@@ -1159,14 +1242,20 @@ class MultiFreeService {
           /* ignore */
         }
         let errorType;
+        // HTTP 状态码在本文件里被算了三次(error.status / error.statusCode /
+        // error.response.status), hoist 成一处,顺带喂给 attemptEntry 与顶层 return。
+        // 缺它会让 cliFailureEnvelope 的 _isActionableCause 只能靠文本正则触发 ——
+        // 而 _isEnvironmentNoise 的未锚定正则含 `not found`,上游 404 自己的措辞会命中,
+        // 把「模型已下线」降级成「没装 IDE」。详见 flagRegistry 的
+        // KHY_API_POOL_STATUS_PASSTHROUGH 注释。
+        const _poolStatusCode = Number(
+          error.status || error.statusCode || (error.response && error.response.status) || 0
+        );
         try {
           const { classifyAdapterError } = require('./gateway/adapters/_errorClassifiers');
           errorType = classifyAdapterError(
             { message: detailedMsg || error.message },
-            {
-              statusCode:
-                error.status || error.statusCode || (error.response && error.response.status) || 0,
-            }
+            { statusCode: _poolStatusCode }
           );
         } catch {
           /* classification unavailable */
@@ -1176,6 +1265,8 @@ class MultiFreeService {
           success: false,
           error: detailedMsg || error.message,
           ...(errorType ? { errorType } : {}),
+          // 门控关 → 不出现该字段,下游逐字节回到 sc 恒 0 的今日行为。
+          ...(_poolStatusPassthroughOn() ? { statusCode: _poolStatusCode } : {}),
         };
         // Debug: log raw errors from providers so we can improve classification.
         // Remove or gate behind KHY_DEBUG_PROVIDER_ERRORS=1 once stable.
@@ -1258,6 +1349,11 @@ class MultiFreeService {
       provider: 'local-fallback',
       error: lastFailedAttempt?.error || 'All providers failed',
       errorType: allEmpty ? 'empty' : lastFailedAttempt?.errorType || 'unknown',
+      // 顶层也带上,供 apiAdapter:762 的 `Number(lastAttempt && lastAttempt.statusCode)`
+      // 取用——它已经在那儿算了,只是上游从来没喂过。门控关 → 字段不出现,行为不变。
+      ...(_poolStatusPassthroughOn()
+        ? { statusCode: Number(lastFailedAttempt && lastFailedAttempt.statusCode) || 0 }
+        : {}),
       attempts,
       availableProviders: providers.map((p) => p.name),
     };

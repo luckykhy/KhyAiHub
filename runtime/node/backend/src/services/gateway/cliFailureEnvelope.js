@@ -32,6 +32,23 @@
  * 通道侧或请求侧的**具体事实**,照实报,不被环境级覆盖 —— 与码序(契约②)同一条纪律。
  * 不新增判码(保 114 单射互斥);`showPromoPanel` 亦不动(D5 三期事项,一期刻意不扩面)。
  *
+ * [T-027] 额度耗尽的可用通道建议(2026-11-22):上游免费额度用尽(free usage limit /
+ * quota exceeded / insufficient_quota 词族,transient:false,重试无用)时,hint 首位追加
+ * 一条**数据驱动**的建议——列出当前已配 key 且 detect/status 可用的通道 + `/model`
+ * 一步切换操作。数据只取调用方已有的状态,绝不发起新探测:
+ *   - key 池级:apiKeyPool.hasAvailableKeys()(内存读;额度失败的 key 已被 markFailure
+ *     打入冷却,天然出局);
+ *   - 适配器级:gateway.health()(契约:只读缓存快照,detect 缓存 available +
+ *     getStatus configured 双真才算可用)。
+ * 两个模块只在**已在本进程 require.cache 里**时才读(防把网关大图拽进纯叶子);
+ * 取不到 → 降级不追加。也可经 `input.channelSnapshot` 注入(单测/未来调用方)。
+ * 门控 KHY_QUOTA_HINT_PAID_CHANNELS(默认开);关 → hint 逐字节回退。
+ *
+ * [T-049] 池级候选的判据已抽成单一真源 `enumerateUsableApiPools`(本文件导出),供
+ * **路由级联**(aiGatewayGenerateMethod 的 api 池候选构造)与**本信封**共用——治
+ * 「信封说可用、级联说没这门」的两面声明。门控仍各在调用方(路由侧
+ * KHY_API_POOL_CASCADE),本函数只回答「哪些池健康」,不决定谁消费。
+ *
  * 契约:纯叶子——零副作用、绝不抛(任何异常 → 返回 CHANNEL_EXHAUSTED 兜底信封)、
  * 只吃 { result, env }。门控 KHY_CLI_FAILURE_ENVELOPE(默认开);关门 →
  * `{ enabled:false }`,调用方逐字节回退今日的 `errorMsg` 拼接路径。
@@ -165,6 +182,12 @@ function _pickPrimaryCause(attempts, env = process.env) {
       // 复用 honestFailureReason.sanitizeCause（既有脱敏单一真源，含 SECRET_PATTERNS
       // + 现代密钥 sk-proj-/sk-svcacct-/sk-admin- 那一套），故与老墙路径**同款**脱敏口径。
       detail: _redactDetail(detailSource),
+      // [T-056] 失败归因三件套（网关 attempt 记录透传，缺省为空串——老调用方不带这些
+      // 字段时信封逐字节回退今日形态）。model_not_found 的诊断据此点名「哪个池/端点的
+      // 哪个模型」，不再说指代不明的「该通道」。
+      model: String((a && a.model) || '').trim(),
+      poolProvider: String((a && a.poolProvider) || '').trim(),
+      endpoint: String((a && a.endpoint) || '').trim(),
       // [DESIGN-ARCH-198] W8：人话叙事。用**未截断**的 attempt.error 算（300 字截断会把
       // JSON 体腰斩、破坏解析）；门 H 关 / 本笔不可转述 → null，首屏逐字节回落 detail。
       human,
@@ -221,8 +244,42 @@ function _vendorView(detailSource) {
 }
 
 /**
+ * 「缺席 / 不可用」类的 errorType 词表。`_isEnvironmentNoise` 的 `type === 'unavailable'`
+ * 早返已覆盖本表唯一在用的值；显式列出来是为了**将来别处若用了别的缺席类型**，不会被
+ * 下面的闸②误判成「上游真因」——那会把一个没装的适配器推成首屏主因，正是本轮要修的病
+ * 的反方向。当前 aiGatewayGenerateMethod 推 unavailable 的共 6 处（4604/4620/4633/4649/
+ * 5017/5046），一律 statusCode 0。
+ */
+const _ABSENCE_ERR_TYPES = new Set([
+  'unavailable',
+  'not_installed',
+  'not_configured',
+  'not_enabled',
+  'disabled',
+  'channel_absent',
+]);
+
+/**
  * 「本机未安装 / 未启用」类**环境事实**的判据 —— 这类失败**不是本次请求的失败原因**，
  * 而是恒定的本机状态（装了 IDE 才可能相关）。故单列一档、排在可行动真因之后。
+ *
+ * 2026-11-25 修（门控 KHY_FAILURE_NOISE_STRICT，默认开）：下面的文本正则**未锚定**且含
+ * `not found`，上游 404 自己的措辞("model not found" / "model_not_found")会命中它。
+ * 叠加 `_tierAttempts` 的「可行动 && !环境噪声」判据，一个真实的「模型已下线」被整个踢出
+ * 可行动档，首屏 headline 退化成 kiro/cursor/trae 这些从未服务本次请求的级联适配器。
+ * 让诊断出错的是上游错误信息里的用词——最危险的那类 bug，因为它看起来像"通道没配"。
+ *
+ * 两条硬闸（任一条即判「不是环境事实」）：
+ *   ① `Number(statusCode) > 0` —— 真的打过上游就不可能同时是本机安装事实。恒定缺席的
+ *      适配器一律 statusCode 0（上面 6 处都推 0），所以这条不会误放宽。
+ *   ② 有结构化上游 errorType、非 'unknown'、且不属缺席词表 —— 上游自己说明了原因，
+ *      不该用它的措辞反推本机。
+ *
+ * ⚠ 诚实记账：承重的是 STEP 1（KHY_API_POOL_STATUS_PASSTHROUGH 给 api 池补 statusCode）。
+ * 只有 STEP 1 落了，api  attempt 才带得上 statusCode，闸①才拦得住。单上本门对
+ * 「既无 statusCode 又无 errorType」的降级 attempt 无效——实测过，别以为本门自己够。
+ *
+ * 门关 → 函数体与今日逐字节相同（只有 `type === 'unavailable'` 早返 + 原正则）。
  */
 function _isEnvironmentNoise(a) {
   if (!a) {
@@ -233,9 +290,44 @@ function _isEnvironmentNoise(a) {
   if (type === 'unavailable') {
     return true;
   }
+  if (_noiseStrictEnabled()) {
+    try {
+      if (Number(a.statusCode) > 0) {
+        return false;
+      }
+    } catch {
+      /* 坏状态码 → 继续走下面的判据，不因一个脏字段放过真因 */
+    }
+    if (type && type !== 'unknown' && !_ABSENCE_ERR_TYPES.has(type)) {
+      return false;
+    }
+  }
   return /not installed|not found|未安装|未配置|未启用|no such file|enoent|is not available|unavailable/.test(
     text
   );
+}
+
+/** 门控 KHY_FAILURE_NOISE_STRICT（默认开）。flagRegistry 优先，不可用 → 本地 CANON。绝不抛。 */
+function _noiseStrictEnabled(env = process.env) {
+  const e = env || {};
+  try {
+    const reg = require('../flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled('KHY_FAILURE_NOISE_STRICT', e);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const raw = e.KHY_FAILURE_NOISE_STRICT;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
 }
 
 /**
@@ -488,6 +580,409 @@ function _withRegistryFacts(hint, code, registryFacts) {
   }
 }
 
+// ── [T-027] 额度耗尽 → 已配 key 且当前可用通道的建议 ──────────────────────────
+
+/** 额度耗尽类上游错误词族(与 upstreamTruthLabel.js 的免费额度规则同一词族,transient:false)。 */
+const QUOTA_EXHAUSTED_RE =
+  /freeusage limite?rror|free usage limit|quota exceeded|insufficient_quota|usage limit reached/i;
+
+/** 门 KHY_QUOTA_HINT_PAID_CHANNELS(默认开)。注册表优先(未登记名 → 显式值 CANON 解析),失败 → 本地 CANON。 */
+function _quotaHintEnabled(env = process.env) {
+  const e = env || {};
+  try {
+    const reg = require('../flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled('KHY_QUOTA_HINT_PAID_CHANNELS', e);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const raw = e.KHY_QUOTA_HINT_PAID_CHANNELS;
+  const v = String(raw === undefined || raw === null ? 'true' : raw)
+    .trim()
+    .toLowerCase();
+  return !['0', 'false', 'off', 'no'].includes(v);
+}
+
+/**
+ * 取模块 exports——**仅当它已被本进程加载**(require.cache 命中)。与
+ * cli/handlers/state.js 的 _loadedModule 同款:绝不 fresh require,防纯叶子把
+ * 网关/适配器大图拽进来。绝不抛。
+ */
+function _loadedModule(relPath) {
+  try {
+    const resolved = require.resolve(relPath);
+    if (!require.cache[resolved]) {
+      return null;
+    }
+    return require(resolved);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 扫描失败记录里的「上游额度用尽」事实(transient:false 词族,重试无用)。
+ * 主因 detail 优先,其余失败 attempts 兜底(各限 20 条,防超长级联拖慢首屏)。
+ * 命中 → { adapter, text };未命中/异常 → null。
+ */
+function _quotaExhaustion(result, primaryCause) {
+  try {
+    const probes = [];
+    if (primaryCause && primaryCause.detail) {
+      probes.push({
+        text: String(primaryCause.detail),
+        adapter: String((primaryCause && primaryCause.adapter) || ''),
+      });
+    }
+    const attempts = Array.isArray(result && result.attempts) ? result.attempts : [];
+    for (const a of attempts.slice(0, 20)) {
+      if (!a || a.success !== false) continue;
+      probes.push({
+        text: String(a.error || a.message || ''),
+        adapter: String((a && (a.adapterKey || a.adapter || a.provider)) || ''),
+      });
+    }
+    for (const p of probes) {
+      if (p.text && QUOTA_EXHAUSTED_RE.test(p.text)) {
+        return { adapter: p.adapter.trim().toLowerCase(), text: p.text };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 适配器级候选:gateway.health() 只读快照(detect 缓存 available + configured 双真、未冷却)。 */
+function _gatewayAdapterCandidates(quotaAdapter) {
+  const out = [];
+  try {
+    const gw = _loadedModule('./aiGateway');
+    if (!gw || typeof gw.health !== 'function') {
+      return out;
+    }
+    const h = gw.health();
+    const adapters = h && Array.isArray(h.adapters) ? h.adapters : [];
+    for (const a of adapters) {
+      if (!a || typeof a !== 'object') continue;
+      const key = String(a.key || '').trim().toLowerCase();
+      if (!key || key === quotaAdapter) continue;
+      if (a.enabled === false) continue;
+      if (a.configured !== true || a.available !== true) continue;
+      if (a.cooldown && a.cooldown.active === true) continue;
+      out.push({
+        kind: 'adapter',
+        key,
+        name: String(a.name || key).trim() || key,
+        proven: Number(a.lastSuccessAt) > 0,
+      });
+    }
+  } catch {
+    /* 快照不可用 → 降级不追加 */
+  }
+  return out;
+}
+
+/**
+ * [T-049] 可用 key 池的**单一真源枚举**——路由级联（aiGatewayGenerateMethod 池候选）与
+ * 失败信封（_paidChannelNames 的「你已配置且当前可用的通道」）共用同一判据，
+ * 治「提示说可用、级联说没这门」的两面声明（T-049 根因 3）。
+ *
+ * 判据（与昔日 _poolProviderCandidates 逐字同源，本次抽出来供两方共用）：
+ *   ① apiKeyPool.getProviders() 全量枚举——候选空间先于截断（治「级联到不了池级资源」）；
+ *   ② hasAvailableKeys 为真（冷却/占槽/占位 key 天然出局）；
+ *   ③ 池内**全部** key 的 lastError 落额度词族 → 整池剔除（额度死者，冷却过期也不推荐）；
+ *   ④ proven（存在 totalRequests>totalFailures 的 key）排前，同 proven 保持原相对次序
+ *      （稳定排序）——路由侧据此优先挑有成功史的池。
+ *
+ * 选项：
+ *   - pool：调用方**已加载**的 apiKeyPool 模块（网关路由侧传活实例，保证同输入同输出）；
+ *     不传则按纯叶子纪律只读 require.cache 里已加载的模块（信封自供路径，绝不 fresh
+ *     require 把大图拽进纯叶子）。
+ *
+ * 门控**不在此处**：本函数只回答「哪些池健康」。是否拿它做级联由调用方自己的门控决定
+ * （路由侧 KHY_API_POOL_CASCADE，默认开；信封侧 KHY_QUOTA_HINT_PAID_CHANNELS）——
+ * 同一判据、两种消费，互不绑架（治 T-049 期望①：判据抽单一真源）。
+ *
+ * 绝不抛；任何异常 → 已积累部分（与昔日 _poolProviderCandidates 同构，调用方降级不追加）。
+ *
+ * @param {{pool?: object}} [options]
+ * @returns {Array<{kind:'pool',key:string,name:string,proven:boolean}>}
+ */
+function enumerateUsableApiPools(options = {}) {
+  const out = [];
+  try {
+    const pool = options && options.pool ? options.pool : _loadedModule('../apiKeyPool');
+    if (
+      !pool ||
+      typeof pool.getProviders !== 'function' ||
+      typeof pool.hasAvailableKeys !== 'function'
+    ) {
+      return out;
+    }
+    let providers = [];
+    try {
+      providers = pool.getProviders();
+    } catch {
+      providers = [];
+    }
+    if (!Array.isArray(providers) || !providers.length) {
+      return out;
+    }
+    const nameMap = {};
+    try {
+      const cpr = _loadedModule('../customProviderRegistry');
+      if (cpr && typeof cpr.listProviders === 'function') {
+        for (const cp of cpr.listProviders()) {
+          if (cp && cp.poolKey) {
+            nameMap[String(cp.poolKey).toLowerCase()] = String(cp.name || '').trim();
+          }
+        }
+      }
+    } catch {
+      /* 名称映射不可用 → 回落 poolKey */
+    }
+    for (const p of providers) {
+      const key = String(p || '').trim();
+      if (!key) continue;
+      let hasKeys = false;
+      try {
+        hasKeys = pool.hasAvailableKeys(key) === true;
+      } catch {
+        hasKeys = false;
+      }
+      if (!hasKeys) continue;
+      let proven = false;
+      try {
+        if (typeof pool.getPoolStatus === 'function') {
+          const st = pool.getPoolStatus(key);
+          // 全部 key 的 lastError 都落在额度词族 → 该池就是额度死者(冷却过期也不推荐)。
+          if (
+            Array.isArray(st) &&
+            st.length &&
+            st.every((e) =>
+              /quota|usage limit|insufficient|free ?usage/i.test(String((e && e.lastError) || ''))
+            )
+          ) {
+            continue;
+          }
+          proven =
+            Array.isArray(st) &&
+            st.some((e) => Number(e && e.totalRequests) > Number(e && e.totalFailures));
+        }
+      } catch {
+        proven = false;
+      }
+      out.push({ kind: 'pool', key, name: nameMap[key.toLowerCase()] || key, proven });
+    }
+    // proven 排前（稳定排序：同 proven 保持 getProviders 原次序）。信封侧 _paidChannelNames
+    // 之后还会按同一比较器排一次（幂等），故信封输出逐字节不变。
+    out.sort((x, y) => (y.proven === true) - (x.proven === true));
+  } catch {
+    /* 池状态不可用 → 降级不追加（返回已积累部分，与昔日同构） */
+  }
+  return out;
+}
+
+/**
+ * key 池级候选（信封自供路径）。判据单一真源在 enumerateUsableApiPools（T-049 共用）：
+ * 本函数只剩「自供」二字——不传 pool，按纯叶子纪律读已加载模块。
+ */
+function _poolProviderCandidates() {
+  return enumerateUsableApiPools();
+}
+
+/**
+ * 汇总「已配 key 且当前可用」的通道名,已证实的(proven)排前,最多 3 个。
+ * injected(调用方注入快照,单测/未来调用方)优先,否则 self-serve。
+ * 本轮真失败过的适配器(非「未安装」类环境噪音)绝不再推荐 —— 零假阳性。
+ * 绝不抛;无候选 → 空数组(调用方降级不追加)。
+ */
+function _paidChannelNames({ injected, quotaAdapter, quotaText, result } = {}) {
+  try {
+    let cands = [];
+    if (injected && typeof injected === 'object') {
+      const pools = Array.isArray(injected.poolProviders) ? injected.poolProviders : [];
+      const adapters = Array.isArray(injected.adapters) ? injected.adapters : [];
+      for (const p of pools) {
+        if (!p || typeof p !== 'object') continue;
+        const key = String(p.key || '').trim();
+        if (!key || p.hasKeys !== true) continue;
+        cands.push({
+          kind: 'pool',
+          key,
+          name: String(p.name || '').trim() || key,
+          proven: p.provenOk === true,
+        });
+      }
+      for (const a of adapters) {
+        if (!a || typeof a !== 'object') continue;
+        const key = String(a.key || '').trim().toLowerCase();
+        if (!key || a.available !== true || a.configured !== true) continue;
+        if (a.enabled === false || a.cooldownActive === true) continue;
+        cands.push({
+          kind: 'adapter',
+          key,
+          name: String(a.name || '').trim() || key,
+          proven: Number(a.lastSuccessAt) > 0,
+        });
+      }
+    } else {
+      cands = [..._poolProviderCandidates(), ..._gatewayAdapterCandidates(quotaAdapter)];
+    }
+    // 上游错误文本点名了这个 provider(它就是刚被额度打死的那个)→ 不推荐。
+    const hay = String(quotaText || '').toLowerCase();
+    // 本轮真失败过的适配器(非「未安装」类环境噪音)——逐条排除。
+    const reallyFailed = new Set();
+    const attempts = Array.isArray(result && result.attempts) ? result.attempts : [];
+    for (const a of attempts) {
+      if (!a || a.success !== false || _isEnvironmentNoise(a)) continue;
+      const k = String((a && (a.adapterKey || a.adapter || a.provider)) || '')
+        .trim()
+        .toLowerCase();
+      if (k) reallyFailed.add(k);
+    }
+    const seen = new Set();
+    const names = [];
+    cands
+      .sort((x, y) => (y.proven === true) - (x.proven === true))
+      .forEach((c) => {
+        if (reallyFailed.has(String(c.key).toLowerCase())) return;
+        if (c.kind === 'pool' && hay) {
+          const label = String(c.name || c.key).toLowerCase();
+          if (hay.includes(String(c.key).toLowerCase()) || (label && hay.includes(label))) return;
+        }
+        const shown = String(c.name || c.key).trim();
+        const lk = shown.toLowerCase();
+        if (!shown || seen.has(lk)) return;
+        seen.add(lk);
+        names.push(shown);
+      });
+    return names.slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 额度耗尽时把「已配 key 且当前可用」通道建议插到 hint 首位(环境级变体行之后)。
+ * 门关 / 非额度类 / 无候选 → 原数组原样返回(逐字节回退)。绝不抛。
+ */
+function _withQuotaPaidChannelHint(hint, ctx) {
+  try {
+    if (!Array.isArray(hint)) return hint;
+    const { result, primaryCause, env, envVariant, injected } = ctx || {};
+    if (!_quotaHintEnabled(env)) return hint;
+    const q = _quotaExhaustion(result, primaryCause);
+    if (!q) return hint;
+    const names = _paidChannelNames({
+      injected,
+      quotaAdapter: q.adapter,
+      quotaText: q.text,
+      result,
+    });
+    if (!names.length) return hint;
+    const line = `你已配置且当前可用的通道: ${names.join('、')} — 运行 /model 切换到其中任一通道即可恢复`;
+    const out = hint.slice();
+    out.splice(envVariant ? 1 : 0, 0, line);
+    return out;
+  } catch {
+    return hint;
+  }
+}
+
+// ── [T-056] model_not_found 的点名诊断 + 可换模型 ──────────────────────────
+// 病灶(2026-11-23 用户实测):信封/诊断只说「目标模型 X 在该通道不存在或未启用」——
+// 「该通道」指代不明(是哪个池/端点?),而模型串往往是网关内部三段式路由 id,用户照着
+// 去厂商控制台查一个根本不存在于那边的复合串,完全被引偏(裸名直探 200 OK)。
+//
+// 修法:主因 attempt 现在带归因三件套(model/poolProvider/endpoint,T-056 网关侧透传),
+// model_not_found 时首条 hint 直接点名「哪个池/端点 + 哪个模型串」,并在**该池之外**
+// 的可用池里列出「可换:api:<pool>:<默认模型>」。数据全部来自池登记(env 默认模型表 /
+// custom_providers.json / apiKeyPool 可用性),零编造;取不到 → 不追加(逐字节回退)。
+
+/**
+ * 「可换」候选:enumerateUsableApiPools 里排除刚失败的池,逐个取其默认模型,
+ * 组成可直接粘贴的三段式 `api:<pool>:<model>`。判据与路由级联同源
+ * (T-049:_collectApiPoolCascadeCandidates 用同一个 enumerateUsableApiPools +
+ * 同一个 defaultModelFor 解析器)——信封说的池,级联一定够得着(治两面声明)。
+ *
+ * @param {object}  [opts]
+ * @param {string}  [opts.excludePool] 刚失败/要排除的池名
+ * @param {(pool:string)=>string|null} [opts.defaultModelFor] 池默认模型解析器
+ *   (缺省 → 自供:从已加载的 aiGateway.__test__ 取,拿不到则返回空数组)
+ * @param {object}  [opts.pool] 已 init 的 apiKeyPool(活实例优先)
+ * @param {number}  [opts.limit] 最多几条(默认 3,与 _paidChannelNames 同口径)
+ * @returns {string[]} 三段式候选串;无 → 空数组
+ */
+function poolModelSuggestions(options = {}) {
+  const out = [];
+  try {
+    const o = options && typeof options === 'object' ? options : {};
+    const limit = Number.isFinite(Number(o.limit)) && Number(o.limit) > 0 ? Number(o.limit) : 3;
+    let defaultModelFor = o.defaultModelFor;
+    if (typeof defaultModelFor !== 'function') {
+      // 自供:只读已加载模块(纯叶子纪律)。路由侧的真实解析器在 aiGateway 里,
+      // 经 __test__ 舱门暴露;模块未加载 → 无候选(降级不追加,绝不 fresh require)。
+      const gw = _loadedModule('./aiGateway');
+      const fn = gw && gw.__test__ && gw.__test__._defaultModelForApiPoolProvider;
+      defaultModelFor = typeof fn === 'function' ? fn : null;
+    }
+    if (typeof defaultModelFor !== 'function') {
+      return out;
+    }
+    const exclude = String(o.excludePool || '')
+      .trim()
+      .toLowerCase();
+    for (const cand of enumerateUsableApiPools({ pool: o.pool })) {
+      const key = String((cand && cand.key) || '').trim();
+      if (!key || key.toLowerCase() === exclude) continue;
+      const model = String(defaultModelFor(key) || '').trim();
+      if (!model) continue; // 没有已知默认模型的池不推荐(级联也不会试它,治两面声明)
+      out.push(`api:${key}:${model}`);
+      if (out.length >= limit) break;
+    }
+  } catch {
+    /* 判据不可用 → 无候选(降级不追加) */
+  }
+  return out;
+}
+
+/**
+ * model_not_found 时把「点名池/端点/模型 + 可换」插到 hint 首位(环境级变体行之后)。
+ * 主因没带归因三件套(老调用方/非池路径) → 原数组原样返回(逐字节回退)。绝不抛。
+ */
+function _withModelNotFoundHint(hint, ctx) {
+  try {
+    if (!Array.isArray(hint)) return hint;
+    const { primaryCause, envVariant, defaultModelFor, pool } = ctx || {};
+    const cause = primaryCause && typeof primaryCause === 'object' ? primaryCause : null;
+    const model = String((cause && cause.model) || '').trim();
+    const poolName = String((cause && cause.poolProvider) || '').trim();
+    const endpoint = String((cause && cause.endpoint) || '').trim();
+    if (!model || !poolName) {
+      return hint; // 缺池名/模型名 → 不点名(回退今日通用 hint),绝不猜
+    }
+    const where = endpoint ? `密钥池 ${poolName}（端点 ${endpoint}）` : `密钥池 ${poolName}`;
+    let line = `模型 ${model} 在${where}不存在（上游返回 404 / model_not_found）`;
+    const alts = poolModelSuggestions({ excludePool: poolName, defaultModelFor, pool });
+    if (alts.length) {
+      line += `；可换：${alts.join('、')}`;
+    }
+    const out = hint.slice();
+    out.splice(envVariant ? 1 : 0, 0, line);
+    return out;
+  } catch {
+    return hint;
+  }
+}
+
 /**
  * 判定一条 attempt 是否「通道根本不存在/未启用」——即钉选元原因的证据。
  * 判据:errorType==='unavailable' 且 statusCode 为 0/缺失(非 HTTP 拒绝,而是路由层直接判死),
@@ -638,6 +1133,25 @@ function buildCliFailureEnvelope(input) {
     // [DESIGN-ARCH-181] D3-3:环境级命中且主码无具体信号 → 标题/hint 首条换环境级变体。
     const envVariant = _envVariant(r, code);
     hint = _applyEnvVariant(_withRegistryFacts(hint, code, r.registryFacts), envVariant);
+    // [T-027] 额度耗尽 → 追加「已配 key 且当前可用」通道的一步切换建议(数据驱动、只读、降级不追加)。
+    hint = _withQuotaPaidChannelHint(hint, {
+      result: r,
+      primaryCause,
+      env: e,
+      envVariant,
+      injected: input && typeof input === 'object' ? input.channelSnapshot : null,
+    });
+    // [T-056] model_not_found → 首条 hint 点名「哪个池/端点 + 哪个模型串」+ 可换模型
+    // (归因三件套来自 attempt 透传;缺池名/模型名 → 逐字节回退今日通用 hint)。
+    if (code === 'MODEL_NOT_FOUND') {
+      hint = _withModelNotFoundHint(hint, {
+        primaryCause,
+        envVariant,
+        defaultModelFor:
+          input && typeof input === 'object' ? input.defaultModelFor : undefined,
+        pool: input && typeof input === 'object' ? input.pool : undefined,
+      });
+    }
 
     // 静态推广清单只在「确实没有任何可执行建议」时才允许占首屏(ARCH-114 §2.2 红线 R-GW-1)。
     const showPromoPanel = hint.length === 0 || code === 'CHANNEL_EXHAUSTED';
@@ -779,4 +1293,14 @@ module.exports = {
   _resolveCode,
   _resolveRouting,
   _pickPrimaryCause,
+  _quotaHintEnabled,
+  _quotaExhaustion,
+  _paidChannelNames,
+  _withQuotaPaidChannelHint,
+  // [T-056] model_not_found 点名诊断(池/端点/模型串)与「可换」候选的判据。
+  // 路由侧(failureExplainer 调用点)与信封共用同一函数,治两面声明。
+  poolModelSuggestions,
+  _withModelNotFoundHint,
+  // [T-049] 池级候选单一真源（路由级联与信封共用；门控在调用方，不在此处）。
+  enumerateUsableApiPools,
 };
