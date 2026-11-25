@@ -1,9 +1,10 @@
+<!-- IMPL-STATUS: done -->
 # [DESIGN-ARCH-204] 统一开发环境管理器 — 盘点、清单与一键恢复
 
 > 状态：v1 已实现（后端 + CLI 终端通道；网页/桌面通道各自实施）。
 > 真源范围：本文档是「开发环境盘点/清单/一键恢复」功能的设计真源；依赖自愈底座的真源仍是
 > `[DESIGN-ARCH-027]`。用户痛点原话与需求五问存证：
-> `works/data/khy/feedback/devenv-manager-20261107/requirement-5q.md`（`RUNTIME-008`）。
+> 需求五问的原始记录落在**运行时数据目录** `works/data/khy/feedback/...`（由 `khy` 运行时生成，不在版本控制内，故仓库里看不到该文件；`RUNTIME-008`）。
 
 ## 1. 需求与 v1 取舍
 
