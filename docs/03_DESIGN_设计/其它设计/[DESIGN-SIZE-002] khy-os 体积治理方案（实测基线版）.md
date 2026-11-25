@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-SIZE-002] khy-os 体积治理方案（实测基线版）
 
 > **状态**: Draft
