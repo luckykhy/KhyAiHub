@@ -59,9 +59,27 @@ function isEnabled(env = process.env) {
 const normalizeId = require('./_modelIdParse').normalizeModelIdCompact;
 
 // ── 来源分级 ────────────────────────────────────────────────────────────
-// 刻意只把「确定是猜测」的四类列入 UNTRUSTED:欠拦安全(漏标的来源按可信处理,不会误杀),
-// 过拦危险(把真实列表清空)。新增静态目录时**必须**打 'builtin' 标记才能被本律覆盖。
-const UNTRUSTED_SOURCES = new Set(['builtin', 'local', 'hint', 'static', 'preset', 'guess', 'fallback']);
+// 刻意只把「确定是猜测」的类别列入 UNTRUSTED:欠拦安全(漏标的来源按可信处理,不会误杀),
+// 过拦危险(把真实列表清空)。新增静态目录时**必须**打 UNTRUSTED 里的标记才能被本律覆盖。
+//
+// 2026-11-25 [DESIGN-ARCH-228] Phase 3a 补 'baseline' 与 'injected':
+//   kiroAdapter 的 KIRO_BASELINE_MODELS(11 条) 与 KIRO_INJECTED_CLAUDE_MODELS(9 条)、
+//   traeAdapter 的 TRAE_INJECTED_MODELS(5 条) 打的是这两个标记,而它们此前**不在**本集合里
+//   ⇒ 上游权威覆盖律对这三个静态目录完全失效:只要适配器还产出 ≥1 条 remote 记录,
+//   这些硬编码猜测就会被当作已证实事实展示,选中即 model_not_found(T-029 幽灵模型)。
+//   补标是**行为变更不是纯重构**:补进去后,这三个目录在上游有返回时开始被过滤/隐藏。
+//   不补的代价更高——模型数据迁库后这个绕过会被永久固化进 DB,且无人说得清回落路径。
+const UNTRUSTED_SOURCES = new Set([
+  'builtin',
+  'local',
+  'hint',
+  'static',
+  'preset',
+  'guess',
+  'fallback',
+  'baseline',
+  'injected',
+]);
 
 /** 权威来源:上游亲口返回。命中即触发上游权威覆盖律。 */
 const AUTHORITATIVE_SOURCES = new Set(['remote', 'remote+local']);
