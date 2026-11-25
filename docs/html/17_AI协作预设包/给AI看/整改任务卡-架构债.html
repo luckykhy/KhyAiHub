@@ -1294,6 +1294,49 @@ P2-B = flag 退役清单的执行）。`prompt.md` 自己的速查表反而是�
 （注意这与 P1-A 的 3,186 全 token / 1,275 env 读名又是不同口径——**再次说明分母必须先定**）。
 原卡依赖的「登记 58 个」与「index.js 4,363 行」里，行数随外部改动漂移、项数错 9.4 倍。
 
+**✅ 2026-11-25 前置条件已满足，且发现三个必须先知道的事实。**
+
+  ① **本卡前置已解锁**：P1-A 已出收敛路线（分母定案 B：1,274 个互异 env 读取名，
+     1,222 个未登记，23 批）。「按 P1-A 出的收敛路线分批」现在有路线可依。
+
+  ② **R2b 头腔只有 163 行——这是硬墙。**
+     `flagRegistry/index.js` 现为 **3,879 行**，而 `arch-debt-baseline.json` 的
+     `godFiles` 登记它是 **4,042 行**——即它比基线**低 163 行**，还有头腔。
+     但 Phase 1 压平后每条登记是**一行**
+     （`KHY_GOAL: { mode:'default-on', off:'CANON', default:true },`），
+     所以 1,222 条全登记 = **+1,222 行**，会把文件推到约 5,100 行、
+     **超基线约 1,058 行**，R2b 红灯。
+     ⇒ **能安全登记的只有约 163 条（≈3 批）**，之后必须改注册表的物理形态
+        （例如搬成 JSON 数据文件 + 薄加载器，让增长落在数据而不是 JS 上）。
+        这个结构决策卡里没有，需人拍板。
+
+  ③ **登记不是行为中立的——卡没写这点，但会直接咬人。**
+     注册表自己的注释写明：「未登记的 name → isFlagEnabled **保守放行(true)**」。
+     ⇒ 未登记 flag 今天被当「开」。若登记时写成 `default-off`，
+        **它的行为就从开变成关**——正是卡红线说的「静默行为变更」。
+     所以每条都必须先从代码反推当前真实行为、再照原样登记，不能按名字猜。
+
+  ④ 批次 1 只读分析已做（前 50 个按字母序）：**40 条可机械判定**
+     （backend/src 内唯一读取点，且默认值就写在读表达式里，如
+      `KHY_ACCOUNT_BALANCE_POLICY || 'p2c'`、`KHY_ACTION_ATTRIBUTION || 'true'`）、
+     **10 条需人看**（多处读取点：KHY_ACTIVE_MODEL 4 处、KHY_ACTIVE_MODEL_PATH 3 处）。
+     明细在仓库外 `3-tmp/p2b-batch1-analysis.json`。
+
+     ⚠ 分析时先犯了一个错并已修：第一版按全仓扫，读取点被
+     `entries/executables/modules/khy/bundle.mjs`（19.6 MB 构建产物）里的
+     `process.env.KHY_*` 字样灌脏，得出「1,710 未登记 / 42 需人看」。
+     限定到 `runtime/node/backend/src` 后才是 **1,222 / 10**——
+     与当初否掉分母 C 是同一个理由：构建产物里的字符串不是开关。
+
+  ⑤ **顺带发现一个 R2 疑点（本次不修，已单独报）**：
+     `runtime/node/backend/src/services/adminService.js:26`
+       const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || 'khyguanli0203';
+     源码里硬编码了管理后台密码默认值。R2 要求真 key/token 不以明文进源码。
+     不在本卡范围，但比 flag 登记更该先处理。
+
+  **未做实际登记**：③ 的行为中性风险 + ② 的 163 行硬墙 + flagRegistry 正被并发进程编辑，
+  三者叠加，登记前需人先定「注册表的物理形态」。
+
 做法：
   A. 每批 ≤50 个 flag。每一批：
        · 登记进 flagRegistry（含默认值、方言、父门控）；
@@ -1317,8 +1360,7 @@ P2-B = flag 退役清单的执行）。`prompt.md` 自己的速查表反而是�
 验收：每批后 check:flag-registry 绿；khy doctor 绿；
      已登记 flag 数与实际读取点数的差值单调下降。
      **注意 check:flag-registry 覆盖面太窄**（只查注册表自身形状与环，不查覆盖率），
-     要它真起门禁作用需实现 assessSources 的 unregistered-child/novel-dialect，
-     或加「已登记/读取点」覆盖率指标——那属于改守卫语义，需人点头。
+     要它真起门禁作用需实现 assessSources 的 unregistered-child/novel-dialect，     或加「已登记/读取点」覆盖率指标——那属于改守卫语义，需人点头。
 风险：低-中（删多了会静默改行为，这是本卡唯一的真风险）。</code></pre>
 <hr>
 <h2 id="卡-p2-c-claude-md-agents-md-数字校准-持续">卡 P2-C · CLAUDE.md / AGENTS.md 数字校准（持续）<a class="anchor" href="#卡-p2-c-claude-md-agents-md-数字校准-持续" aria-label="锚点">#</a></h2>
