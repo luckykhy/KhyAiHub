@@ -37,6 +37,41 @@ function isEnabled(env) {
 const _GENERIC_TYPES = new Set(['', 'network', 'unknown', 'server_error']);
 const _RULE_ONLY_TYPES = new Set(['auth', 'bad_request']);
 
+/**
+ * 「上游免费额度用尽」词族——**单一真源**，别处在判定同一语义时 require 它，
+ * 不要在原处再打一遍正则（两处「几乎一样」的字面量正是漂移的开始）。
+ *
+ * 已知消费者：
+ *   · 本文件 _RULES 的展示规则（:QUOTA_RULE）
+ *   · services/zenModelStability.js 的 'exhausted' 判级（抖动账本要把
+ *     「18/18 全失败的配额墙」与「30% 失败率的真抖动」分开）
+ */
+const QUOTA_EXHAUSTED_RE =
+  /freeusage limite?rror|free usage limit|quota exceeded|insufficient_?quota|usage limit reached/i;
+
+/**
+ * 一段上游文本是否宣告「免费额度用尽」。纯函数、零 IO、绝不抛。
+ * @param {*} text 上游错误文本（任意形态，非字符串安全）
+ * @returns {boolean}
+ */
+function isQuotaExhaustedMessage(text) {
+  try {
+    if (text == null) {
+      return false;
+    }
+    if (typeof text === 'object') {
+      // 上游错误体常是 { type, message, code }：type 与 message 都要看。
+      // 只匹配 message 会在上游只给 type（FreeUsageLimitError）时漏判。
+      return QUOTA_EXHAUSTED_RE.test(String(text.type || '')) ||
+        QUOTA_EXHAUSTED_RE.test(String(text.message || '')) ||
+        QUOTA_EXHAUSTED_RE.test(JSON.stringify(text));
+    }
+    return QUOTA_EXHAUSTED_RE.test(String(text));
+  } catch {
+    return false;
+  }
+}
+
 // 已知上游语义 → 中文标签 + 一句可操作建议。顺序敏感：更具体的在前。
 //
 // ⚠ [DESIGN-ARCH-198] §2.3（W4）：补「上游免费额度用尽」「缺少 API Key」两类。
@@ -57,7 +92,7 @@ const _RULES = [
   },
   {
     // 上游免费额度用尽（按出口 IP 计，2026-10-24 实测）→ 非瞬态，重试无用。
-    re: /freeusage limite?rror|free usage limit|quota exceeded|insufficient_quota|usage limit reached/i,
+    re: QUOTA_EXHAUSTED_RE,
     label: '上游免费额度用尽',
     transient: false,
     advice: '额度按出口 IP 计，重试无用；请等配额恢复，或 /model 换用付费/其它通道',
@@ -222,4 +257,6 @@ module.exports = {
   isEnabled,
   describeUpstream,
   describeFromAttempts,
+  QUOTA_EXHAUSTED_RE,
+  isQuotaExhaustedMessage,
 };

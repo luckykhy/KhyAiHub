@@ -237,6 +237,24 @@ function _isOpenAICompatibleZenUpstream(provider) {
 }
 
 /**
+ * 从上游错误里取「配额墙到几点解除」的 epoch ms；上游没给 / 已过期 / 解析不了 → 0。
+ *
+ * 复用 retryWithBackoff.parseRetryAfter（未钳制的原始时长，数字秒与 HTTP-date 都吃），
+ * 不自己写第二份解析器，也不用 utils/parseRetryAfterCooldown——后者为 key 池冷却
+ * 钳到 MAX_RETRY_AFTER_MS(默认 10min)，会把 17.3h 的墙少算 17 小时。
+ * 绝不抛。
+ */
+function _quotaResetAtOf(error) {
+  try {
+    const ms = require('./retryWithBackoff').parseRetryAfter(error);
+    const n = Number(ms);
+    return Number.isFinite(n) && n > 0 ? Date.now() + n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Zen 免费模型稳定度记账:只在这次真的会打到 Zen 免费端点时记,key 用裸模型 id
  * (与 apiAdapter 列表打标同键)。绝不抛;门控 KHY_ZEN_MODEL_STABILITY。
  */
@@ -252,11 +270,46 @@ function _noteZenStability(provider, modelId, ok, meta = {}) {
 }
 
 /**
- * 选中抖动模型的提前告知(P3.1 选型时提示):真正发请求前,把近期失败率与更稳的
- * 替代端到用户面前——走 onChunk notice,与 callOpenAI 的 tools 剥离提示同一条既有通道。
- * 只对真实 Zen 端点、flappy 判级生效;门关 / 无样本 / 无 onChunk → 静默,绝不挡请求。
+ * 该 provider+model 是否正处于「免费配额墙」上——是则返回一行给用户看的原因,否则 ''。
+ *
+ * 只拦**免费层**哨兵 key('public'/空):用户自己往池里放了真 zen key 时,那条路有自己的
+ * 账户与配额,不能被匿名墙误伤。门控随 zenModelStability 的 KHY_ZEN_QUOTA_WALL
+ * (classify 内部判),这里只负责把「判成 exhausted」翻译成一行文案。绝不抛。
  */
-function _noteZenFlappyNotice(provider, modelId, options) {
+function _zenQuotaWallBlocked(provider, modelId) {
+  try {
+    if (!provider || !modelId) {
+      return '';
+    }
+    const key = String(provider.apiKey || '').trim();
+    if (key && key !== 'public') {
+      return ''; // 非免费层 key:不拦
+    }
+    if (!_isOpenAICompatibleZenUpstream(provider)) {
+      return '';
+    }
+    const d = require('./zenModelStability').classify(modelId);
+    if (!d || d.tier !== 'exhausted') {
+      return '';
+    }
+    return `${modelId}：${d.label}——额度按出口 IP 计，重试无用；本次跳过，请 /model 换用付费或其它通道`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 选中不稳定 Zen 免费模型的提前告知:真正发请求前,把近期失败率与更稳的替代端到用户
+ * 面前——走 onChunk notice,与 callOpenAI 的 tools 剥离提示同一条既有通道。
+ * 只对真实 Zen 端点生效;门关 / 无样本 / 无 onChunk → 静默,绝不挡请求。
+ *
+ * 三档各有各的说法,别混:
+ *   · exhausted —— 配额墙(按出口 IP 计)。说真因 + ETA + 「重试无用,请 /model 换通道」,
+ *     **不写「仍继续尝试」**,也**不给免费替代**:墙按 IP 共享,同池的 *-free 一样打不通
+ *     (2026-11-25 实测 mimo 与 deepseek-v4.1-flash-free 同时 429),推荐了就是骗人。
+ *   · flappy —— 真抖动(同日 429/200 交替),等一会可能自愈 → 照旧告知并给替代。
+ */
+function _noteZenStabilityNotice(provider, modelId, options) {
   try {
     if (!options || typeof options.onChunk !== 'function') {
       return;
@@ -266,7 +319,18 @@ function _noteZenFlappyNotice(provider, modelId, options) {
     }
     const stab = require('./zenModelStability');
     const d = stab.classify(modelId);
-    if (!d || d.tier !== 'flappy') {
+    if (!d) {
+      return;
+    }
+    if (d.tier === 'exhausted') {
+      // ETA 已由 classify 现算并只在未到时才写进 label;这里不重复算一遍。
+      options.onChunk({
+        type: 'notice',
+        text: `${modelId}：${d.label}——额度按出口 IP 计，重试无用；请 /model 换用付费或其它通道`,
+      });
+      return;
+    }
+    if (d.tier !== 'flappy') {
       return;
     }
     const alt = stab.suggestStableAlternative(modelId);
@@ -1134,9 +1198,32 @@ class MultiFreeService {
         continue;
       }
 
-      // 选中抖动模型的提前告知(P3.1 选型时提示):发请求前把近期失败率与更稳的替代
-      // 端到用户面前。只对真实 Zen 端点 + flappy 判级生效,门关/无样本 → 静默。
-      _noteZenFlappyNotice(provider, requestedModel || provider.model, options);
+      // ── 免费配额墙跨请求跳过 ────────────────────────────────────────────
+      // 同一个免费模型上次撞的是「配额用尽」(retry-after 以小时计,按出口 IP 共享)时,
+      // 本次不再真发请求:省掉 1-2s 与一句误导人的「仍继续尝试」,且立刻把真因送到用户
+      // 面前。墙有 ETA,到点账本里的 lastQuotaResetAt 过期 → 自动恢复探测,无需人工干预。
+      // 判据取**本次请求的那个模型**而非整个 provider:墙虽按 IP 共享,逐模型判更保守,
+      // 不会因为一个模型墙了就把用户自己配了真 key 的路由也一并拦掉。
+      const _wallHit = _zenQuotaWallBlocked(provider, requestedModel || provider.model);
+      if (_wallHit) {
+        if (options && typeof options.onChunk === 'function') {
+          options.onChunk({ type: 'notice', text: _wallHit });
+        }
+        attempts.push({
+          provider: provider.name,
+          success: false,
+          error: _wallHit,
+          // rate_limit 是 request-scoped(fallbackEligibilityPolicy 按 HTTP 码硬判 429→request):
+          // 不甩远端、不凑跨通道网络证据、不进熔断。
+          errorType: 'rate_limit',
+          virtualSkip: true,
+        });
+        continue;
+      }
+
+      // 选中不稳定模型的提前告知:发请求前把近期失败率/配额墙与更稳的替代端到用户面前。
+      // 只对真实 Zen 端点生效,门关/无样本 → 静默。
+      _noteZenStabilityNotice(provider, requestedModel || provider.model, options);
 
       try {
         const result = await this.callProvider(provider, prompt, {
@@ -1222,6 +1309,11 @@ class MultiFreeService {
       } catch (error) {
         // Extract detailed API error from response body (axios stores in error.response.data)
         let detailedMsg = error.message || '';
+        // 上游错误体的 `type` 与 `message` 是**两个字段**,都要带下来:
+        // 「免费额度用尽」的词族同时匹配 type(FreeUsageLimitError) 与 message
+        // (Free usage limit reached…),而有些上游只给 type、message 是泛泛一句。
+        // 只取 message 会让 zenModelStability 的配额判据**换个措辞就失效**。
+        let apiErrType = '';
         try {
           const respData = error.response && error.response.data;
           if (respData) {
@@ -1236,6 +1328,9 @@ class MultiFreeService {
               detailedMsg = `${apiMsg} (${apiCode})`;
             } else if (apiMsg) {
               detailedMsg = apiMsg;
+            }
+            if (apiErr && typeof apiErr === 'object' && apiErr.type) {
+              apiErrType = String(apiErr.type);
             }
           }
         } catch {
@@ -1295,6 +1390,12 @@ class MultiFreeService {
           errorType: errorType || 'unknown',
           statusCode:
             error.status || error.statusCode || (error.response && error.response.status) || 0,
+          // 配额墙判据的原料:上游原文(type + message)与「墙到几点解除」。
+          // retryWithBackoff.parseRetryAfter 是**未钳制**的原始时长(数字秒/HTTP-date),
+          // 返回 undefined 表示上游没给或已过期——刻意不用 utils/parseRetryAfterCooldown,
+          // 那个为 key 池冷却而钳到 10 分钟,会把 17.3h 的墙少算 17 小时。
+          errorMsg: [apiErrType, detailedMsg].filter(Boolean).join(' '),
+          ...(_quotaResetAtOf(error) > 0 ? { quotaResetAt: _quotaResetAtOf(error) } : {}),
         });
       }
     }

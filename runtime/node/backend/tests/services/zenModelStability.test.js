@@ -99,6 +99,165 @@ test('4 成功 + 1 失败（率 0.2）→ stable', () => {
   assert.ok(Math.abs(d.failRate - 0.2) < 1e-9);
 });
 
+// ── 配额墙档 'exhausted'（2026-11-25 断桥）──────────────────────────────────
+//
+// 断桥：OpenCode Zen 匿名免费额度按出口 IP 计，mimo-v2.6-flash-free 与
+// deepseek-v4.1-flash-free 同时 429 FreeUsageLimitError（retry-after ≈ 62337s ≈ 17.3h）。
+// 那是**配额墙**不是抖动，但 classify 只看 ok/at → 18/18 全失败仍报「（抖动）」。
+// 本组锁死：配额墙单独一档、真抖动不受影响、ETA 只在未到时才说、门关逐字节回退。
+
+/** 上游免费额度用尽的真实错误体（探针实录，勿改成泛泛一句——判据认的是这个词族）。 */
+const QUOTA_BODY =
+  'FreeUsageLimitError Free usage limit reached. Free models work in OpenCode (https://opencode.ai)';
+
+test('连续 5 次全失败且末次带免费额度语义 → exhausted + 恢复 ETA', () => {
+  _fresh({ name: 'exhausted' });
+  const now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('mimo-v2.6-flash-free', false, {
+      env: process.env,
+      statusCode: 429,
+      errorType: 'network',
+      errorMsg: QUOTA_BODY,
+      quotaResetAt: now + 62337 * 1000,
+    });
+  }
+  const d = classify('mimo-v2.6-flash-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'exhausted');
+  assert.strictEqual(d.failRate, 1);
+  assert.strictEqual(d.samples, 5);
+  assert.ok(/免费额度已用尽/.test(d.label), 'label 应点名真因: ' + d.label);
+  assert.ok(/5\/5 次全失败/.test(d.label), 'label 应给出样本: ' + d.label);
+  assert.ok(/约 17 小时后恢复/.test(d.label), 'label 应给出 ETA: ' + d.label);
+  assert.ok(d.quotaResetAt > now, 'quotaResetAt 应为 epoch ms 而非字符串');
+});
+
+test('反假阳：5 次全失败但是「Endpoint is unavailable」→ 仍 flappy（不是 exhausted）', () => {
+  _fresh({ name: 'notquota' });
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('step-5-preview-free', false, {
+      env: process.env,
+      statusCode: 429,
+      errorType: 'network',
+      errorMsg: 'server_error Upstream request failed: Endpoint is unavailable.',
+    });
+  }
+  const d = classify('step-5-preview-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'flappy', '瞬态 429 必须留在 flappy，不能被误报成配额墙');
+  assert.ok(/抖动/.test(d.label));
+});
+
+test('4 成功 + 1 次额度失败 → stable（「全失败」合取生效）', () => {
+  _fresh({ name: 'mixed' });
+  for (let i = 0; i < 4; i++) {
+    recordOutcome('mimo-v2.6-flash-free', true, { env: process.env });
+  }
+  recordOutcome('mimo-v2.6-flash-free', false, {
+    env: process.env,
+    errorMsg: QUOTA_BODY,
+    quotaResetAt: Date.now() + 62337 * 1000,
+  });
+  const d = classify('mimo-v2.6-flash-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'stable');
+});
+
+test('retry-after 缺失 → exhausted 但 label 不含 ETA 子句', () => {
+  _fresh({ name: 'noeta' });
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('mimo-v2.6-flash-free', false, { env: process.env, errorMsg: QUOTA_BODY });
+  }
+  const d = classify('mimo-v2.6-flash-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'exhausted');
+  assert.ok(!/小时后恢复/.test(d.label), '没有 ETA 就不该印: ' + d.label);
+  assert.ok(!/约 -\d+/.test(d.label), '绝不印负时长: ' + d.label);
+});
+
+test('quotaResetAt 已过期 → 仍 exhausted 但不印 ETA 子句', () => {
+  _fresh({ name: 'staleeta' });
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('mimo-v2.6-flash-free', false, {
+      env: process.env,
+      errorMsg: QUOTA_BODY,
+      quotaResetAt: Date.now() - 60 * 60 * 1000,
+    });
+  }
+  const d = classify('mimo-v2.6-flash-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'exhausted');
+  assert.ok(!/小时后恢复/.test(d.label), '过期 ETA 应整个省掉: ' + d.label);
+});
+
+test('成功后清空配额证据：1 次成功即可退出 exhausted', () => {
+  _fresh({ name: 'recover' });
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('mimo-v2.6-flash-free', false, {
+      env: process.env,
+      errorMsg: QUOTA_BODY,
+      quotaResetAt: Date.now() + 62337 * 1000,
+    });
+  }
+  assert.strictEqual(classify('mimo-v2.6-flash-free', { env: process.env }).tier, 'exhausted');
+  recordOutcome('mimo-v2.6-flash-free', true, { env: process.env });
+  const d = classify('mimo-v2.6-flash-free', { env: process.env });
+  // 5 失败 + 1 成功 ⇒ failRate 5/6 ≈ 0.83,仍 ≥ FLAPPY_FAIL_RATE ⇒ 落 flappy 是对的
+  // (要多几次成功才洗干净)。本条要钉的是「**离开了 exhausted**」,不是「一步回到 stable」。
+  assert.notStrictEqual(d.tier, 'exhausted', '恢复后不该背着上一堵墙过日子');
+  assert.strictEqual(d.tier, 'flappy');
+});
+
+test('门关 KHY_ZEN_QUOTA_WALL=0 → 逐字节回退：同样 5 次额度失败仍判 flappy', () => {
+  _fresh({ name: 'walloff' });
+  process.env.KHY_ZEN_QUOTA_WALL = '0';
+  try {
+    for (let i = 0; i < 5; i++) {
+      recordOutcome('mimo-v2.6-flash-free', false, {
+        env: process.env,
+        errorMsg: QUOTA_BODY,
+        quotaResetAt: Date.now() + 62337 * 1000,
+      });
+    }
+    const d = classify('mimo-v2.6-flash-free', { env: process.env });
+    assert.ok(d);
+    assert.strictEqual(d.tier, 'flappy', '门关必须回到今日行为');
+    assert.ok(/抖动/.test(d.label));
+  } finally {
+    delete process.env.KHY_ZEN_QUOTA_WALL;
+  }
+});
+
+test('旧账本（无 errorMsg 字段）→ 不会因新代码误判 exhausted', () => {
+  // 兼容性契约:recordOutcome 的 schema 是增量的,老账本没有 errorMsg/quotaResetAt,
+  // classify 必须把它们当「无配额证据」处理,否则升级后所有人的免费模型一起变 exhausted。
+  _fresh({ name: 'legacy' });
+  const state = { 'legacy-free': { outcomes: Array.from({ length: 6 }, () => ({ ok: false, at: Date.now() })) } };
+  require('fs').writeFileSync(process.env.KHY_ZEN_STABILITY_FILE, JSON.stringify(state), 'utf-8');
+  _reset();
+  const d = classify('legacy-free', { env: process.env });
+  assert.ok(d);
+  assert.strictEqual(d.tier, 'flappy');
+});
+
+test('suggestStableAlternative: exhausted 候选不被推荐', () => {
+  // 注:这一条**今天也通过**(exhausted 的 failRate 恒 1,本来就不可能是 stable),
+  // 它是把「不推荐配额墙模型」钉成不变量,不是修复。
+  _fresh({ name: 'altexhausted' });
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('walled-free', false, {
+      env: process.env,
+      errorMsg: QUOTA_BODY,
+      quotaResetAt: Date.now() + 62337 * 1000,
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    recordOutcome('good-free', true, { env: process.env });
+  }
+  assert.strictEqual(suggestStableAlternative('walled-free', { env: process.env }), 'good-free');
+});
+
 test('24h 窗口外的旧样本不参与判级', () => {
   const file = _fresh({ name: 'window' });
   const stale = { 'old-free': { outcomes: [{ ok: false, at: Date.now() - 25 * 60 * 60 * 1000 }] } };
