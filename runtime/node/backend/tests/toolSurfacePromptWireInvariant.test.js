@@ -118,9 +118,16 @@ test('WIRING LOCK: aiChatCore must feed chatOpts (not opts) to both sides', () =
     /chatOpts\._contextWindow\s*=/.test(src),
     'aiChatCore must set _contextWindow on chatOpts (the object _gatewayGenerate receives)'
   );
+  // 形参从 `computeEffectiveToolDefs(chatOpts)` 变成展开式，是因为核心集漏斗要额外带一个
+  // `_toolIntentText`。不变量本身没变：仍然必须是 **chatOpts** 展开出来的那份（同一个对象、
+  // 同一批键），不能是 opts 副本、也不能是另起的空对象。
   assert.ok(
-    /computeEffectiveToolDefs\(chatOpts\)/.test(src),
+    /computeEffectiveToolDefs\(\s*\{\s*\.\.\.chatOpts\s*,/.test(src),
     'prompt side must compute the tool surface from the same chatOpts the wire side reads'
+  );
+  assert.ok(
+    /_toolIntentText:\s*userMessage/.test(src),
+    'prompt side must feed the same userMessage as the intent text the wire side reads'
   );
   assert.ok(
     !/opts\._contextWindow\s*=/.test(src),
@@ -129,6 +136,21 @@ test('WIRING LOCK: aiChatCore must feed chatOpts (not opts) to both sides', () =
   assert.ok(
     !/computeEffectiveToolDefs\(opts\)/.test(src),
     'computing the prompt surface from opts (a stale copy) desyncs prompt from wire'
+  );
+  // wire 侧（aiMessageBuilder）必须同源：同一个 userMessage 喂同一个治理函数。
+  // 核心集漏斗下 toolClusterActivation 按本轮用户输入把命中簇的工具加回清单；两侧若用不同
+  // 的文本，提示词与 wire 会算出不同的工具面——正是本测试文件立起来要防的那个病。
+  const mbSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'cli', 'aiMessageBuilder.js'),
+    'utf8'
+  );
+  assert.ok(
+    /computeToolSurface\(\s*\{\s*\.\.\.opts\s*,/.test(mbSrc),
+    'wire side must compute the surface from the same opts it received'
+  );
+  assert.ok(
+    /_toolIntentText:\s*userMessage/.test(mbSrc),
+    'wire side must feed the same userMessage as the prompt side'
   );
 });
 

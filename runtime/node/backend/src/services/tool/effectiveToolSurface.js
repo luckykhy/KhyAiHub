@@ -89,6 +89,122 @@ function _gateOff(envName) {
   );
 }
 
+// ── 原子核心集（普通轮次的默认工具面）─────────────────────────────────
+// 为什么立这一层：本模块此前只有**弱模型**和**轻量轮**才裁到 16 工具核心集
+// (`isWeakCoreTool`)，普通轮一律全量注入 ~200 个定义。token 那一面由
+// `toolTableBudget.trimToBudget` 兜着，但它是**按注册表原序任意截断**——64K 窗口
+// 下活下来哪 25 个取决于加载顺序，不是语义。本层把这次裁剪变成一次显式决策：
+// 默认只上线 `toolProfile` 的 `atomic` 集（47 个规范工具，已逐个核对存在），
+// 其余能力经三条既有通道按需取回，不新增任何机制：
+//   ① `toolSearch`（本地、端点无关、`alwaysLoad`，且 `toolTableBudget.priorityOf`
+//      已把它列为"顶爆预算也保留"）——主通道；
+//   ② `toolClusterActivation.selectToolsToActivate`（15 个意图簇，实测只覆盖
+//      18 个工具，且刻意不用"做/跑/看"这类通用动词）——锦上添花；
+//   ③ 官方 Anthropic 端点的 `defer_loading` 存根（`_directToolSurface`）。
+//
+// 三个"不改"的边界（都是实测出来的，不是谨慎）：
+//   - 不改任何工具名、不加 `action` 伞形参数。真折叠 git/task/fs-edit 族会让
+//     `services/tool/toolGuards.js` 与 `toolUseLoopCore.js` 里逐字枚举旧名的守卫
+//     正则静默失效（没有测试会红，行为直接消失），并把跨 risk:'safe'→'high' 的
+//     工具压成单一 risk 值。
+//   - agent profile（`opts._agentContext.toolFilter`）优先：子代理已有自己的
+//     allow-list，不被核心集二次收窄。
+//   - 问候轮不碰（`isGreetingNoTools` 已经清零，见该函数注释）。
+//
+// 门控 `KHY_ATOMIC_CORE`（默认开，仅 0/false/off/no 关；关 → 逐字节回退今日全量）。
+
+let _atomicCoreSet = null;
+/**
+ * 原子核心集的名字集合（懒加载 + 记忆）。真源是 toolProfile 的 `atomic` profile。
+ */
+function _atomicCoreNames() {
+  if (_atomicCoreSet) return _atomicCoreSet;
+  try {
+    const { getProfileTools } = require('../../tools/toolProfile');
+    _atomicCoreSet = new Set(getProfileTools('atomic'));
+  } catch {
+    _atomicCoreSet = new Set();
+  }
+  return _atomicCoreSet;
+}
+
+/**
+ * "永远保留"判定：弱模型核心集 ∪ 原子核心集。
+ *
+ * 为什么核心集要进 priority 0（`toolTableBudget.priorityOf`）：预算裁剪是**按体积
+ * 贪婪**的——实测 128K 窗口上它留着 2081 token 的 Agent，却把 74 token 的 gitStatus
+ * 和 151 token 的 run_tests 丢掉了。核心集的意义就在于"这些是普通轮真正要用的"，
+ * 让它们和 `Agent` 按同一个尺度竞价等于把刚做的语义选择又交回给体积。
+ *
+ * 代价（诚实记账）：核心集实测 42 个工具 / 17,652 token，超过 64K 与 128K 窗口的
+ * 15,360 预算约 15%。`priorityOf` 的契约本来就允许 priority 0 顶爆预算（原注释：
+ * "即便把预算顶爆"），且 17.6K 仍远低于全量的 62.7K。若将来认为这个代价值不得，
+ * 正确的修法是缩小核心集本身，不是把核心集重新交给体积排序。
+ *
+ * 只在漏斗生效时用这个判定：门关时仍用 `isWeakCoreTool`，保证回退路径逐字节不变。
+ */
+function isAlwaysOnCore(name) {
+  const n = String(name || '');
+  return isWeakCoreTool(n) || _atomicCoreNames().has(n);
+}
+
+/**
+ * 普通轮次的原子核心集名字过滤器。
+ *
+ * 与 `resolveLightCuration` 同构：判定在**构建之前**做，把名字过滤器下推到
+ * 注册表，让约 150 个不被收录的工具连 `isEnabled()` 都不跑——那些探测要起
+ * `python --version`×6 / `where ffmpeg` / `git rev-parse`，实测约 1.4s 阻塞
+ * 子进程（见 `tools/index.js` 的 getEnabled 注释）。
+ *
+ * @returns {{atomicCore:boolean, nameFilter:(function|null)}}
+ */
+function resolveAtomicCore(opts = {}) {
+  let enabled = true;
+  try {
+    enabled = !_gateOff('KHY_ATOMIC_CORE');
+  } catch {
+    enabled = true; /* fail-soft: 判定失败 → 今日全量行为 */
+  }
+  if (!enabled) {
+    return { atomicCore: false, nameFilter: null };
+  }
+  // agent profile 与问候轮都不被核心集收窄
+  if (opts._agentContext && opts._agentContext.toolFilter) {
+    return { atomicCore: false, nameFilter: null };
+  }
+  if (isGreetingNoTools(opts)) {
+    return { atomicCore: false, nameFilter: null };
+  }
+
+  let core;
+  let revealed;
+  let intent;
+  try {
+    const { getProfileTools } = require('../../tools/toolProfile');
+    core = new Set(getProfileTools('atomic'));
+  } catch {
+    return { atomicCore: false, nameFilter: null }; /* 真源不可用 → 全量，不猜 */
+  }
+  try {
+    const registry = require('../../tools/index');
+    revealed =
+      typeof registry.getRevealedDeferred === 'function'
+        ? registry.getRevealedDeferred()
+        : new Set();
+  } catch {
+    revealed = new Set();
+  }
+  try {
+    const { selectToolsToActivate } = require('../toolClusterActivation');
+    intent = new Set(selectToolsToActivate(opts._toolIntentText));
+  } catch {
+    intent = new Set();
+  }
+
+  const nameFilter = (name) => core.has(name) || revealed.has(name) || intent.has(name);
+  return { atomicCore: true, nameFilter };
+}
+
 /**
  * 轻量对话裁剪的事前判定。判定必须**在构建之前**做:留到构建之后再 filter,160 个工具的
  * isEnabled() 已经跑完了(python --version×6 / where ffmpeg / where pwsh / git
@@ -153,7 +269,8 @@ function computeEffectiveToolDefs(opts = {}) {
  * @returns {{kept:Array<object>|undefined, dropped:Array<object>, tokensBefore:number, tokensAfter:number, budget:number}}
  */
 function computeToolSurface(opts = {}) {
-  const defs = _computeGovernedDefs(opts);
+  const resolved = resolveAtomicCore(opts);
+  const defs = _computeGovernedDefs(opts, resolved);
   if (!Array.isArray(defs)) {
     return { kept: defs, dropped: [], tokensBefore: 0, tokensAfter: 0, budget: 0 };
   }
@@ -161,7 +278,9 @@ function computeToolSurface(opts = {}) {
     const { trimToBudget } = require('./toolTableBudget');
     const _r = trimToBudget(defs, {
       window: opts._contextWindow,
-      isCore: isWeakCoreTool,
+      // 漏斗生效 → 核心集整体进 priority 0（不被体积贪婪裁掉）；门关 → 只用弱模型
+      // 核心集，回退路径与加漏斗之前逐字节相同。
+      isCore: resolved.atomicCore ? isAlwaysOnCore : isWeakCoreTool,
     });
     if (_r.dropped.length > 0 && process.env.KHY_DEBUG_TOOLS === '1') {
       // 不静默截断：丢掉的工具名必须可查（无声截断读起来像「全都覆盖到了」）。
@@ -171,7 +290,15 @@ function computeToolSurface(opts = {}) {
           `${_r.dropped.map((d) => d.name || (d.function && d.function.name)).join(',')}`
       );
     }
-    return _r;
+    // 漏斗丢掉的也要进 dropped。`_directToolSurface._appendDeferralStubs` 只消费
+    // `d.name`（不消费 schema），所以这里只需要名字，零额外成本。
+    //
+    // 为什么必须补：原子核心集把 ~200 裁到 47 之后，预算裁剪那一步的 dropped 会是
+    // 空数组（47 个装得下预算）→ 官方 Anthropic 端点的 `defer_loading` 存根一条都
+    // 不补，服务端 tool_search 随之失效。不补的话模型只剩本地 toolSearch 一条恢复
+    // 通道（那条任何端点都能用，是主通道；但没理由把官方端点的增强白白丢掉）。
+    const funnelDropped = _funnelDroppedDefs(opts, defs, resolved);
+    return { ..._r, dropped: [...funnelDropped, ..._r.dropped] };
   } catch {
     /* fail-soft: 预算裁剪失败 → 全量注入(今日行为) */
     return {
@@ -185,20 +312,82 @@ function computeToolSurface(opts = {}) {
 }
 
 /**
- * 治理链本体：问候轮清零 / agent profile / deny / 弱模型 curated / 轻量 curated。
- * **不含**预算裁剪——那一步在 computeToolSurface 里做，因为它要同时交出 dropped 清单。
- * 内部依赖注册表/toolProfile 失败时抛给调用方（由 aiMessageBuilder 记 authz 账本）。
+ * 原子核心集漏斗**有意** withhold 的工具（只给名字，不给 schema）。
+ *
+ * 只统计核心集漏斗这一道：agent profile 的排除、`disallowedTools` 的拒绝都**不**
+ * 算——那些是授权判定，不该被存根重新广告回 wire 上。
+ *
+ * 归一化 + 别名双向核对：`readFile` 这类已被 `collapseRedundant` 折进 `Read` 的
+ * 名字不算"被 withhold"（它仍在，只是不单列），折进去只会让存根列表噪声变大。
+ *
+ * @returns {Array<{name:string}>}
  */
-function _computeGovernedDefs(opts = {}) {
+function _funnelDroppedDefs(opts, keptDefs, resolved) {
+  const atomic = resolved || resolveAtomicCore(opts);
+  if (!atomic.atomicCore) {
+    return []; // 漏斗没生效（门关 / agent profile / 问候轮）→ 无漏斗性 withhold
+  }
+  const deny = new Set(
+    (opts._agentContext && Array.isArray(opts._agentContext.disallowedTools)
+      ? opts._agentContext.disallowedTools
+      : []
+    ).map((n) => String(n))
+  );
+  const _norm = (n) =>
+    String(n || '')
+      .trim()
+      .toLowerCase()
+      .replace(/_/g, '');
+  // 在线集合：kept defs 的名字 + 它们的别名（归一化后）
+  const keptNorms = new Set();
+  try {
+    const registry = require('../../tools/index');
+    const all = registry.getAll();
+    const byName = new Map(all);
+    for (const d of keptDefs) {
+      const name = d && (d.name || (d.function && d.function.name));
+      if (name) keptNorms.add(_norm(name));
+      const tool = byName.get(name);
+      if (tool && Array.isArray(tool.aliases)) {
+        for (const a of tool.aliases) keptNorms.add(_norm(a));
+      }
+    }
+    const out = [];
+    for (const [name, tool] of all) {
+      if (keptNorms.has(_norm(name))) continue;
+      if (deny.has(name)) continue;
+      // 别名命中任一在线工具 → 不算 withhold
+      if (Array.isArray(tool.aliases) && tool.aliases.some((a) => keptNorms.has(_norm(a)))) {
+        continue;
+      }
+      out.push({ name: String(name) });
+    }
+    return out;
+  } catch {
+    return []; /* fail-soft: 注册表不可用 → 不补存根，本地 toolSearch 仍是恢复通道 */
+  }
+}
+
+/**
+ * 治理链本体：问候轮清零 / 原子核心集 / agent profile / deny / 弱模型 curated /
+ * 轻量 curated。**不含**预算裁剪——那一步在 computeToolSurface 里做，因为它要同时
+ * 交出 dropped 清单。内部依赖注册表/toolProfile 失败时抛给调用方（由 aiMessageBuilder
+ * 记 authz 账本）。
+ */
+function _computeGovernedDefs(opts = {}, resolved) {
   const { lightNameFilter } = resolveLightCuration(opts);
+  const atomic = resolved || resolveAtomicCore(opts);
+  // 两个名字过滤器互不重叠地叠：轻量轮更窄（16 个），命中时它说了算；
+  // 否则用原子核心集。两者都无 → 今日全量行为。
+  const nameFilter = lightNameFilter || atomic.nameFilter;
   if (isGreetingNoTools(opts)) {
     return undefined;
   }
   const { getToolDefinitions } = require('../toolCalling');
-  let toolDefs = getToolDefinitions(lightNameFilter ? { nameFilter: lightNameFilter } : {});
+  let toolDefs = getToolDefinitions(nameFilter ? { nameFilter } : {});
   if (process.env.KHY_DEBUG_TOOLS === '1') {
     console.error(
-      `[DEBUG-PROFILE] BEFORE filter: ${toolDefs.length} defs, CU=${toolDefs.some((t) => (t.name || t.function?.name) === 'ComputerUse')}, DC=${toolDefs.some((t) => (t.name || t.function?.name) === 'DesktopControl')}, toolFilter=${opts._agentContext?.toolFilter || '(none)'}`
+      `[DEBUG-PROFILE] BEFORE filter: ${toolDefs.length} defs, CU=${toolDefs.some((t) => (t.name || t.function?.name) === 'ComputerUse')}, DC=${toolDefs.some((t) => (t.name || t.function?.name) === 'DesktopControl')}, toolFilter=${opts._agentContext?.toolFilter || '(none)'}, atomicCore=${atomic.atomicCore}, light=${!!lightNameFilter}`
     );
   }
   // Apply tool profile filter from agent context (e.g. 'explore' → read-only tools)
@@ -288,9 +477,11 @@ function effectiveToolNames(toolDefs) {
 
 module.exports = {
   isWeakCoreTool,
+  isAlwaysOnCore,
   isLightweightConversationTool,
   isNonMutatingLightTool,
   resolveLightCuration,
+  resolveAtomicCore,
   isGreetingNoTools,
   computeEffectiveToolDefs,
   computeToolSurface,

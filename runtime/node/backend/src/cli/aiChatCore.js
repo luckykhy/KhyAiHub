@@ -2279,8 +2279,13 @@ async function chat(userMessage, opts = {}) {
       contextWindow: _ctxWindow,
       // 本次请求真实上线的工具（与 wire 同一个治理函数、同一份 chatOpts）→ 提示词只广告
       // 这些，不再按全注册表 185 个名字命令模型去调线上并不存在的 Agent/Skill/TodoWrite。
+      // `_toolIntentText` 与 wire 侧同源（同一个 userMessage）：意图簇命中要同时反映在
+      // 提示词与 wire 上，否则又是一次两份真源。
       effectiveToolNames: _effectiveToolSurface.effectiveToolNames(
-        _effectiveToolSurface.computeEffectiveToolDefs(chatOpts)
+        _effectiveToolSurface.computeEffectiveToolDefs({
+          ...chatOpts,
+          _toolIntentText: userMessage,
+        })
       ),
       // Read-only sub-agents (agentDef.omitClaudeMd, agents/types.js:46) drop
       // the project-instructions block; the flag arrives on chatOpts from the
@@ -4331,7 +4336,10 @@ async function chat(userMessage, opts = {}) {
         taskScale: _warmTaskScale,
         contextWindow: _warmChatOpts._contextWindow,
         effectiveToolNames: _effectiveToolSurface.effectiveToolNames(
-          _effectiveToolSurface.computeEffectiveToolDefs(_warmChatOpts)
+          _effectiveToolSurface.computeEffectiveToolDefs({
+            ..._warmChatOpts,
+            _toolIntentText: _warmUserMessage,
+          })
         ),
         omitProjectInstructions: _warmChatOpts.omitProjectInstructions === true,
       }).catch(() => {});

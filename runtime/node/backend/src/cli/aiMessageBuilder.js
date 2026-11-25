@@ -272,14 +272,21 @@ async function _gatewayGenerate(
   const lockedTopP = runtime.lockTopP(userMessage);
 
   // Inject tool definitions so the model knows what tools are available.
-  // 治理逻辑（问候轮清零 / agent profile / deny / 弱模型 curated / 轻量 curated）已抽取为
-  // 单一真源叶子 ../services/tool/effectiveToolSurface.js —— wire 与系统提示词调同一个
-  // 函数，杜绝「提示词按全注册表下指令、wire 发另一批工具」的两份真源病。
+  // 治理逻辑（问候轮清零 / 原子核心集 / agent profile / deny / 弱模型 curated /
+  // 轻量 curated）已抽取为单一真源叶子 ../services/tool/effectiveToolSurface.js
+  // —— wire 与系统提示词调同一个函数，杜绝「提示词按全注册表下指令、wire 发另一批
+  // 工具」的两份真源病。
   let toolDefs;
   let _droppedToolDefs = [];
   let _authzFailed = false;
   try {
-    const _surface = _effectiveToolSurface.computeToolSurface(opts);
+    // `_toolIntentText` 喂给 toolClusterActivation 的意图门：核心集漏斗生效时，
+    // 命中簇的工具按需加回本轮清单（该机制覆盖 18 个工具，是恢复通道里的锦上添花，
+    // 主通道是本地 toolSearch）。缺省 → 空文本 → 无命中，行为与不传一致。
+    const _surface = _effectiveToolSurface.computeToolSurface({
+      ...opts,
+      _toolIntentText: userMessage,
+    });
     toolDefs = _surface.kept;
     _droppedToolDefs = Array.isArray(_surface.dropped) ? _surface.dropped : [];
   } catch (err) {
@@ -704,6 +711,8 @@ async function _gatewayGenerate(
       preferredAdapter: opts.preferredAdapter,
       preferredModel: opts.preferredModel,
       preferredStrict: opts.preferredStrict,
+      userPinnedAdapter: opts.userPinnedAdapter,
+      _pinSource: opts._pinSource,
       _intentDirective: opts._intentDirective,
       userMessage,
       onChunk: guardCallback(opts.onChunk, { mark: true }),
