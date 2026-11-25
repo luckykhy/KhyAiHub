@@ -240,3 +240,145 @@ test('R-15 formatCascadeNotice:reason 中文映射与未知回退', () => {
   assert.ok(rf.formatCascadeNotice({ ...base, switchReason: 'NETWORK' }).includes('因网络异常'), '大小写不敏感');
   assert.ok(rf.formatCascadeNotice({ ...base, switchReason: '' }).includes('因异常'));
 });
+
+// ── R-16~R-21 失败回合的切换披露（formatCascadeFailureNotice）───────────────
+//
+// 断桥（2026-11-25 用户实测）：页脚显示 `step-5-preview(claude 桥)`，请求却打在
+// `mimo-v2.6-flash-free` 上，四小时无人看得出为什么。成因是级联把钉选模型换成池
+// 默认模型（cascadeModelScope + apiAdapter 的 defaultModelForPoolProvider），
+// 而失败时 formatCascadeNotice 恒返 ''、switchedFrom 也因无 served 而为空
+// ⇒ 持久记录一行都没有。本组锁死：失败回合也说得清「模型被谁换成了什么」。
+
+const PIN_ENV = {
+  GATEWAY_PREFERRED_ADAPTER: 'claude',
+  GATEWAY_PREFERRED_MODEL: 'step-5-preview',
+  GATEWAY_PREFERRED_STRICT: 'false',
+};
+
+test('R-16 hop 带上 [T-056] 的 model/poolProvider；无值时不挂（老形状逐字节不变）', () => {
+  const fact = rf.buildRouteFact(
+    {
+      success: false,
+      actualAdapter: 'api',
+      attempts: [
+        fail('claude', 'process'),
+        {
+          adapter: 'api',
+          success: false,
+          errorType: 'network',
+          model: 'api:opencode-zen:mimo-v2.6-flash-free',
+          poolProvider: 'opencode-zen',
+        },
+      ],
+    },
+    { env: PIN_ENV },
+  );
+  assert.deepStrictEqual(fact.cascade[0], {
+    adapter: 'claude',
+    errorType: 'process',
+    cause: '',
+    decision: 'failed',
+  });
+  assert.strictEqual(fact.cascade[1].model, 'api:opencode-zen:mimo-v2.6-flash-free');
+  assert.strictEqual(fact.cascade[1].poolProvider, 'opencode-zen');
+  assert.deepStrictEqual(rf._assertCoherent(fact), []);
+});
+
+test('R-17 用户那一轮：失败也点名「钉选模型被换成池默认模型」', () => {
+  const fact = rf.buildRouteFact(
+    {
+      success: false,
+      actualAdapter: 'api',
+      errorType: 'rate_limit',
+      attempts: [
+        fail('claude', 'process', 'claude CLI exited with code 1'),
+        {
+          adapter: 'api',
+          success: false,
+          errorType: 'network',
+          model: 'api:opencode-zen:mimo-v2.6-flash-free',
+          poolProvider: 'opencode-zen',
+        },
+      ],
+    },
+    { env: PIN_ENV },
+  );
+  const line = rf.formatCascadeFailureNotice(fact, { displayName: (k) => (k === 'claude' ? 'Claude 桥' : k) });
+  assert.ok(line.includes('首选 Claude 桥（step-5-preview）因进程异常未成功'), line);
+  assert.ok(line.includes('后续 api 改用默认模型 mimo-v2.6-flash-free'), line);
+  assert.ok(line.includes('（免费层）'), '换上来的是免费层模型，必须点明: ' + line);
+  assert.ok(!line.includes('仍继续尝试'), '重试无用时不许写这句');
+  // 成功契约在失败回合必须仍然静默（两个函数不互相抢）
+  assert.strictEqual(rf.formatCascadeNotice(fact), '');
+});
+
+test('R-18 成功回合 → 失败契约静默（不与成功契约重复播报）', () => {
+  const fact = rf.buildRouteFact(
+    {
+      success: true,
+      actualAdapter: 'api',
+      model: 'mimo-v2.6-flash-free',
+      attempts: [
+        fail('claude', 'process'),
+        { adapter: 'api', success: true, model: 'api:opencode-zen:mimo-v2.6-flash-free' },
+      ],
+    },
+    { env: PIN_ENV },
+  );
+  assert.strictEqual(rf.formatCascadeFailureNotice(fact), '');
+  assert.ok(rf.formatCascadeNotice(fact).length > 0, '成功契约照旧播报');
+});
+
+test('R-19 attempts 无 model 字段（老形状）→ 降级为「后续 N 个通道也未成功」', () => {
+  const fact = rf.buildRouteFact(
+    {
+      success: false,
+      actualAdapter: 'api',
+      attempts: [fail('claude', 'network'), fail('api', 'server_error'), fail('relay_api', 'timeout')],
+    },
+    { env: PIN_ENV },
+  );
+  const line = rf.formatCascadeFailureNotice(fact);
+  assert.ok(line.includes('首选 claude（step-5-preview）因网络异常未成功'), line);
+  assert.ok(line.includes('后续 2 个通道也未成功'), line);
+  assert.ok(!line.includes('改用默认模型'), '没有 model 证据就不许断言换过模型');
+});
+
+test('R-20 未钉选（GATEWAY_PREFERRED_ADAPTER 空）→ 不编「首选」，也不自相矛盾', () => {
+  const fact = rf.buildRouteFact(
+    {
+      success: false,
+      actualAdapter: 'api',
+      attempts: [
+        fail('api', 'network'),
+        {
+          adapter: 'opencode-zen',
+          success: false,
+          errorType: 'network',
+          model: 'api:opencode-zen:mimo-v2.6-flash-free',
+        },
+      ],
+    },
+    { env: {} },
+  );
+  const line = rf.formatCascadeFailureNotice(fact);
+  assert.ok(!line.includes('首选'), '没钉选就没有首选: ' + line);
+  assert.ok(!/后续 api/.test(line), '不能把首跳自己说成「后续」: ' + line);
+  assert.ok(line.includes('改用默认模型 mimo-v2.6-flash-free'), line);
+});
+
+test('R-21 畸形/垃圾输入 → 空串，绝不抛', () => {
+  for (const bad of [null, undefined, {}, 42, 'x', { outcome: 'failed' }, { outcome: 'failed', cascade: 'x' }, { outcome: 'ok', cascade: [{ adapter: 'a', decision: 'failed' }] }]) {
+    assert.doesNotThrow(() => rf.formatCascadeFailureNotice(bad));
+  }
+  assert.strictEqual(rf.formatCascadeFailureNotice(null), '');
+  assert.strictEqual(rf.formatCascadeFailureNotice({ outcome: 'ok', cascade: [{ adapter: 'a' }] }), '');
+  // virtualSkip 没出网，不计入「试过」
+  assert.strictEqual(
+    rf.formatCascadeFailureNotice({
+      outcome: 'failed',
+      cascade: [{ adapter: 'a', decision: 'skip', cause: 'virtualSkip' }],
+    }),
+    '',
+  );
+});

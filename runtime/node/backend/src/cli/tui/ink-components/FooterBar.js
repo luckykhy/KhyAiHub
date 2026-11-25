@@ -63,6 +63,79 @@ function formatModelLabel(model, env = process.env) {
   return String(model == null ? '' : model).trim();
 }
 
+// T-044:钉选跳过段文案组装(T-002 双语义 + 模型维度/回退目标追加)。
+// 旧形状(无 modelUnroutable/fallbackModel 字段的历史数据/测试桩)不追加,
+// 基础文案逐字节回退;宽度预算仍由 footerWidthBudget 统一兜底(超宽降级短标记)。
+function buildSkipTextFull(pinnedSkip) {
+  const skipAdapter = pinnedSkip && pinnedSkip.active ? String(pinnedSkip.adapter || '') : '';
+  if (!skipAdapter) {
+    return '';
+  }
+  const skipSyncFallback = !!pinnedSkip && pinnedSkip.requestTriesFirst === false;
+  const skipModelName =
+    pinnedSkip && pinnedSkip.modelUnroutable ? String(pinnedSkip.model || '').trim() : '';
+  const skipFallbackModel =
+    pinnedSkip && pinnedSkip.fallbackModel ? String(pinnedSkip.fallbackModel).trim() : '';
+  return [
+    `⟲ ${skipAdapter} 通道不可用`,
+    skipModelName ? `且模型 ${skipModelName} 未在路由表注册` : '',
+    skipSyncFallback
+      ? skipFallbackModel
+        ? `已自动回退到 ${skipFallbackModel}`
+        : '已自动回退'
+      : '请求仍会先试该通道',
+  ]
+    .filter(Boolean)
+    .join('，');
+}
+
+/**
+ * 「本轮实际没用你选的那个模型」段的文案 + 宽度预算（模块级，独立于 FooterBar 本体）。
+ *
+ * 为什么必须是模块级函数：页脚函数已在 L1 棘轮的 maxFuncLines 基线上沿，内联会把
+ * 最长函数推过基线（2026-11-25 实测内联版 225→272，HARD 指标回归）。
+ *
+ * prop `routeMismatch` 是 App 侧纯叶子 footerRouteMismatch 算好的
+ * `{fullText, shortMark}` —— **不在此处重新推导**（再喂进叶子会被当成 fact 而返 null）。
+ *
+ * @param {object|null} routeMismatch 段描述 { fullText, shortMark }
+ * @param {Array<{text:string}>} leftSegs 左侧各段（用于量其余宽）
+ * @param {Array<{text:string}>} rightSegs 右侧各段（用于量其余宽）
+ * @param {number} cols 可用列数（0 = 不预算）
+ * @param {Function} displayWidth 显示宽度函数
+ * @returns {{text:string,color:string}|null} 无需渲该段 → null
+ */
+function _buildRouteMismatchSeg(routeMismatch, leftSegs, rightSegs, cols, displayWidth) {
+  try {
+    const mm = routeMismatch && typeof routeMismatch === 'object' ? routeMismatch : null;
+    const fullText = mm ? String(mm.fullText || '').trim() : '';
+    if (!fullText) {
+      return null;
+    }
+    let text = fullText;
+    if (cols > 0) {
+      try {
+        const otherWidth = leftSegs
+          .concat(rightSegs)
+          .reduce((acc, seg) => acc + displayWidth(seg.text), 0);
+        const budgeted = require('../footerWidthBudget').skipSegment({
+          fullText,
+          shortMark: String(mm.shortMark || '').trim() || fullText,
+          otherWidth,
+          cols,
+        });
+        text = budgeted.text;
+      } catch {
+        /* fail-soft：预算叶子不可用 → 不截断，回退完整文案 */
+      }
+    }
+    return text ? { text: `  ${text}`, color: 'yellow' } : null;
+  } catch {
+    /* 路由 mismatch 提示是 optional 段，绝不影响页脚渲染 */
+    return null;
+  }
+}
+
 function FooterBar({
   model,
   effort,
@@ -79,6 +152,7 @@ function FooterBar({
   cooldownUntilMs,
   modelStatus,
   pinnedSkip,
+  routeMismatch,
   cols,
 }) {
   const { Box, Text } = inkRuntime.get();
@@ -185,18 +259,24 @@ function FooterBar({
   // 页脚原本只显示 getActiveAdapter() 给出的「能用」通道，于是出现「页脚说 agnes、
   // 报错说 windsurf」的上下矛盾。此处把「意图通道」也渲出来，形成
   // `windsurf→agnes-3.0-flash` 的双段标签 —— 两个名字同时在屏，用户一眼可对上报错。
-  //   strict 时它是「下次请求必然失败」的硬预警（红）；非 strict 时只是「已回退」的
-  //   中性提示（黄），语义不同故着色不同。
+  //   T-002：按请求路径实情渲染两种语义并着色区分 —— requestTriesFirst=false 表示
+  //   请求路径也会同步跳过死钉选通道（黄，「已自动回退」此时才为真）；true/缺省
+  //   （旧形状或状态读不到）表示请求仍会先试该通道再级联（红，不得宣称「已回退」）。
+  //   strict 的硬预警由 App.js 的 modelStatus ⚠ 层承担，本段只渲染时序真相。
   //   截断保护（BUG-012 落地）：本段是页脚唯一可变长的段，App 传入 cols 时按
   //   「总宽 − 其余各段实测宽」的预算截断；预算不足以放下完整文案时降级为
   //   `⟲ <通道名>` 短标记（保住「哪个通道出事」这个最关键的信息），仍放不下才整段让位。
   const skipAdapter = pinnedSkip && pinnedSkip.active ? String(pinnedSkip.adapter || '') : '';
-  const skipColor = pinnedSkip && pinnedSkip.strict ? 'red' : 'yellow';
-  const skipTextFull = skipAdapter
-    ? pinnedSkip.strict
-      ? `⟲ ${skipAdapter} 通道已停用回退：请求失败将直接报错`
-      : `⟲ ${skipAdapter} 通道不可用，已自动回退`
-    : '';
+  const skipSyncFallback = !!pinnedSkip && pinnedSkip.requestTriesFirst === false;
+  const skipColor = skipSyncFallback ? 'yellow' : 'red';
+  const skipTextFull = buildSkipTextFull(pinnedSkip);
+  // 本轮实际没用你选的那个模型（2026-11-25：页脚只投影偏好链，级联把钉选模型换成
+  // 池默认模型这件事它永远不知道）。与 pinnedSkip 分工：那段讲「钉选通道不可用」
+  // （状态面），本段讲「通道活着但这轮实际发了别的模型」（回合面）。
+  // prop 由 App 从纯叶子 footerRouteMismatch 算好传入（叶子要读会话级事实仓库，
+  // 页脚不碰它）；这里只做宽度预算与降级（BUG-012 那套：不足则降短标记，再不让位）。
+  // ⚠ 必须放在 leftSegs/rightSegs **之后**算：预算要量其余各段实测宽，
+  // 放前面会读未声明的 const（TDZ 抛错被 catch 吞成「永远不显示」）。
 
   // CC 对齐:页脚左侧常驻一段「进程内存(RSS)· pid」,按阈值上色(512MB→warning,1GB→error)。
   // 判定在纯叶子 footerMemory 里;这里只读 process.memoryUsage().rss/pid(IO)并把 level 映射成
@@ -277,6 +357,12 @@ function FooterBar({
       skipSeg = { text: `  ${skipText}`, color: skipColor };
       rightSegs.splice(1, 0, skipSeg); // 紧跟 [model·effort] 之后,与其余右段同序
     }
+  }
+  // 路由 mismatch 段（判据与预算都在模块级 _buildRouteMismatchSeg，见其 JSDoc）。
+  const routeMismatchSeg = _buildRouteMismatchSeg(routeMismatch, leftSegs, rightSegs, _cols, _displayWidth);
+  // 排在 pinnedSkip 之后（同族「真相 ≠ 意图」提示，相邻成对）。
+  if (routeMismatchSeg) {
+    rightSegs.splice(skipSeg ? 2 : 1, 0, routeMismatchSeg);
   }
 
   // DESIGN-ARCH-102 C11:页脚恒 1 行(旧实现 2 行)。左侧:权限 + 模式徽标 +
