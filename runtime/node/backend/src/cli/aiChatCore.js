@@ -3787,12 +3787,35 @@ async function chat(userMessage, opts = {}) {
           if (_gwResumable0 && !/继续/.test(msg)) {
             msg = `${msg}\n\n${_gwHint0}`;
           }
+          // ── 失败卡片（门 KHY_FAILURE_CARD，默认开）────────────────────
+          // 上面那一大段拼接（信封 + 旧诊断 + 失败墙 + 推广清单过滤 + 恢复注记）
+          // 是「错误混乱」的现场：三层各自挑主因，唯一三条可行动 hint 被噪音挤到末位。
+          // 卡片把信封**已经算出来**的结论收成一张：什么失败了 → 为什么（真因，
+          // 绝不拿级联噪音充数）→ 下一步做什么。
+          //
+          // 边界：卡片**不替代**恢复注记（_rec）与继续 hint（_gwHint0）——那两个是
+          // 状态性的、卡片字段表里没有。故卡片落在 msg 之上，这两个仍按原样追加。
+          // 门关 / 叶子不可用 / 渲染不出东西 → msg 保持上面那段拼接，逐字节不变。
+          try {
+            const _card = require('./failureCardModel');
+            const _rows = _card.renderFailureCard(
+              _card.buildFailureCard({ envelope: _env0, result, env: process.env }),
+              process.env
+            );
+            if (Array.isArray(_rows) && _rows.length > 0) {
+              const _tail = [_rec, _gwResumable0 ? _gwHint0 : ''].filter(Boolean).join('\n\n');
+              msg = _rows.join('\n') + (_tail ? `\n\n${_tail}` : '');
+            }
+          } catch {
+            /* 卡片是增益：任何异常都保留上面那段拼接，绝不让失败路径本身坏掉 */
+          }
           return {
             reply: msg,
             commands: [],
             errorType: _gwErrType0,
             failureCode: _env0.code,
             failureDetails,
+            failureEnvelope: _env0,
             resumable: _gwResumable0,
             continueHint: _gwResumable0 ? _gwHint0 : null,
             // [T-054 收尾] 失败 return 补挂 routeFact：finishResult 在每一次 generate
