@@ -1302,6 +1302,19 @@ const FLAGS = {
   KHY_BANNER_ADAPTER_COUNT: { mode: 'default-on', off: 'CANON', default: true },
   KHY_TUI_BANNER_AUTH_METHOD: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── 失败卡片(failureCardModel)────────────────────────────────────
+  // 断桥(2026-11-25 用户报障「错误混乱不直中要害」):一次失败在屏幕上印**三层各自独立
+  // 推导**的东西——信封首屏、「诊断（确定性）」块、「真实失败原因」墙——各层自己挑
+  // 主因，于是同一块屏幕上可以一边说 kiro 是原因、一边说 step-5-preview 是原因；
+  // 唯一三条可行动 hint 被墙的噪音挤到末位再被截断。
+  // failureCardModel 是纯叶子，把那三层已经算出来的结论收成一张卡：什么失败了 →
+  // 为什么（真因，绝不拿级联噪音充数）→ 下一步做什么。四个消费面（一次性打印 /
+  // 经典 REPL 面板 / TUI 转录 / errorSummary 紧凑卡）从此读同一份字段。
+  // 它**不改**那三层的判据（各自有测试锁着），只改呈现。
+  // 开 → 消费面渲染卡片；关 → 逐字节回落今日的扁平拼接。
+  // ⚠ 门关时必须连 dropped/存根那套一起回落——调用方按 enabled 分支走。
+  KHY_FAILURE_CARD: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 人肉中转不作自动兜底(manualRelayAutoFallbackPolicy;排障「为什么出现剪贴板中转模式」收尾修)──
   // 剪贴板中转(clipboardRelayAdapter)本质是人肉复制粘贴 + 监听剪贴板(最长等人 5 分钟),网页中转
   // (webRelayAdapter)同样要人把提示词粘进网页再贴回。旧行为:generate 级联遍历整份 _adapters,manual
