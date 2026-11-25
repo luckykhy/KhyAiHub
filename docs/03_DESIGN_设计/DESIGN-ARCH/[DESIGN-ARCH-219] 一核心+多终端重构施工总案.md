@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-ARCH-219] 一核心 + 多终端重构施工总案（refactor-master v2 收口稿）
 
 - 生成：2026-11-17 · 角色：总案编写员（工作流子代理，「总案 v2 编写员」）

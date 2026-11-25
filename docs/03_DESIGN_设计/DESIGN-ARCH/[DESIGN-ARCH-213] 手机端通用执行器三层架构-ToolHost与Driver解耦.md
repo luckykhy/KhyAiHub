@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-ARCH-213] 手机端通用执行器三层架构 —— Tool Host 与 Driver 解耦
 
 > 状态：设计稿（待评审）；修订 r2——定量基线全部锚定 commit `4424c00d` + 工作区改动，判据去文档字面值化（§0 锚定声明、§7 T1），补 amoo HTTP 主路径与 pc-bridge 的请求层区分（§2.5），T2 加白名单外文件缓冲条款

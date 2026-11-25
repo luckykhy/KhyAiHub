@@ -1,4 +1,7 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-ARCH-221] 终端清单与能力词表规范（khy.terminal.json 设计稿 v2）
+
+> **⚠ 部分条款已被 `[DESIGN-ARCH-226]` §4.2 反向裁决（2026-11-25）**——本稿是**设计稿**，其中 §0.3「`entries.json` 降为生成投影」、§5 校验器、§6.3 的 `khy.terminal.json` × 7 方案**不执行**；实测 `khy.terminal.json` 全仓 0 命中、`scripts/ci/check-manifests.js` 不存在，而 `entries/entries.json`（7 条）在用且被 `registry.js` 校验。裁决与理由见 226 §4.2，**待人拍板项 P4**。**本文的「能力词表」（§3）仍然有效**，按 226 §4.2 落到 `docs/10_规范/registry/CAPABILITY-VOCAB.json`。
 
 > 产出：2026-11-17 · 角色：终端清单规范修订者（工作流子任务）
 > 关系：**v1 `terminal-manifest.md` 原样保留**（不改、不删），本稿是它的修订稿，
