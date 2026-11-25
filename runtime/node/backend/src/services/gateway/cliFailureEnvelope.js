@@ -921,6 +921,56 @@ function _withQuotaPaidChannelHint(hint, ctx) {
  * @param {number}  [opts.limit] 最多几条(默认 3,与 _paidChannelNames 同口径)
  * @returns {string[]} 三段式候选串;无 → 空数组
  */
+/** 门控 KHY_POOL_SUGGEST_DEDUP（默认开）。flagRegistry 优先，不可用 → 本地 CANON。绝不抛。 */
+function _poolSuggestDedupEnabled(env = process.env) {
+  const e = env || {};
+  try {
+    const reg = require('../flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled('KHY_POOL_SUGGEST_DEDUP', e);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const raw = e.KHY_POOL_SUGGEST_DEDUP;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+/**
+ * 「可换」候选：枚举可用 api 池，逐个取其默认模型，产 `api:<pool>:<model>` 复合串。
+ *
+ * 2026-11-25 修（门控 KHY_POOL_SUGGEST_DEDUP，默认开）：实测截图里的「可换」行是
+ *   api:opencode-zen:mimo-v2.6-flash-free、api:stepfun-step-plan:step-5-preview、
+ *   api:stepfun-step-plan:step-5-preview
+ * —— **刚刚失败的那个模型被推荐了两次**。
+ *
+ * 成因与修法（**只修成因，不动既定产品规则**）：
+ *   ① 按复合串去重（保序 Set）。多个池共享默认模型时可能产出完全相同的串。
+ *   ② 真正的根因是 `excludePool` 在降级路径下为空串——attempt 不带 T-056 归因三件套时
+ *      调用方传不进来。那由「归因三件套改从 primary cause 取」那一步修（见
+ *      aiGatewayGenerateMethod 的 T-056 归因点），不在这里按裸名猜。
+ *
+ * ⚠ 认真考虑过并**否决**的做法：按裸模型名排除候选（`excludeModel`）。
+ *   `tests/gateway/t056ModelStringLeak.test.js:648-649` 锁死了既定产品规则——
+ *   「刚失败的**池**不得出现在可换里（零假阳性）」，同时 :647 **明确断言**
+ *   `api:t056-main:main-model` 应该被推荐：另一个池、同一个模型名，跨池是合理候选
+ *   （不同池 = 不同上游/不同 key，同一个模型名在别处完全可能跑得通）。
+ *   按裸名排除会静默违背这条有测试的依据，且把「跨池试试同名模型」这条活路堵死。
+ *   已实现并实测后回退——留下这段记录，免得下一个人再想一次。
+ *
+ * 门关 → 与今日逐字节相同（不去重）。
+ *
+ * ⚠ 本叶子被信封路径（_withModelNotFoundHint）与路由侧（failureExplainer）共用，
+ * 改这里两边一起动——所以必须有门控。
+ */
 function poolModelSuggestions(options = {}) {
   const out = [];
   try {
@@ -940,12 +990,19 @@ function poolModelSuggestions(options = {}) {
     const exclude = String(o.excludePool || '')
       .trim()
       .toLowerCase();
+    const dedupOn = _poolSuggestDedupEnabled();
+    const seen = new Set();
     for (const cand of enumerateUsableApiPools({ pool: o.pool })) {
       const key = String((cand && cand.key) || '').trim();
       if (!key || key.toLowerCase() === exclude) continue;
       const model = String(defaultModelFor(key) || '').trim();
       if (!model) continue; // 没有已知默认模型的池不推荐(级联也不会试它,治两面声明)
-      out.push(`api:${key}:${model}`);
+      const composite = `api:${key}:${model}`;
+      if (dedupOn) {
+        if (seen.has(composite)) continue;
+        seen.add(composite);
+      }
+      out.push(composite);
       if (out.length >= limit) break;
     }
   } catch {
