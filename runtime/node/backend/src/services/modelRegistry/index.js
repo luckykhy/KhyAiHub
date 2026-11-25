@@ -23,6 +23,27 @@
 const schema = require('./schema');
 const db = require('./db');
 const migrate = require('./migrate');
+const resolver = require('./resolver');
+
+// D3 钩子装配：constants/modelRegistryHooks.js 是零 IO 的 bind 接收端，
+// 在这里（D1 装配点）把 resolver 交给它，D3 消费方就能经钩子取值而不产生
+// D3→D1 的 require 边。仓内先例：services/management/index.js:1-4。
+// 绝不在 require 期做 IO —— 冷启动路径上本模块可能被 require 但不使用。
+let _hookBound = false;
+function _bindHook() {
+  if (_hookBound) return;
+  try {
+    require('../../constants/modelRegistryHooks').bind({
+      resolveDefaultBindingMap: resolver.resolveDefaultBindingMap,
+      resolveContextWindowExact: resolver.resolveContextWindowExact,
+      resolveContextWindowPrefixes: resolver.resolveContextWindowPrefixes,
+      resolveCapabilityAnalysis: resolver.resolveCapabilityAnalysis,
+    });
+    _hookBound = true;
+  } catch {
+    /* 钩子不可用 → D3 消费方会在取值时拿到显式错误，不静默 */
+  }
+}
 
 const repos = {
   meta: require('./repos/meta'),
@@ -43,7 +64,9 @@ function ensureReady() {
   const handle = db.getDb();
   if (!handle) return false;
   const r = migrate.ensureSchema(handle);
-  return !!r.ok;
+  if (!r.ok) return false;
+  _bindHook();
+  return true;
 }
 
 /** 库是否可用（已建表）。 */
@@ -81,6 +104,8 @@ module.exports = {
   isReady,
   close,
   status,
+  // 优先级链唯一组装点（D3 经钩子拿这些的已解析结果）
+  resolver,
   // 数据层（按表）
   repos,
   // 纯数据（DDL/契约/词表）——给导入器与守卫用，不给业务消费方用
@@ -88,4 +113,5 @@ module.exports = {
   // 测试缝
   _db: db,
   _migrate: migrate,
+  _bindHook,
 };
