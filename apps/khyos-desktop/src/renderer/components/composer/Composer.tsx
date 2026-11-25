@@ -6,7 +6,7 @@ import { store } from '../../state/store'
 import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPrompt, clearSessionLoadError, setCurrentSession } from '../../state/messageSlice'
 import { beginToolTurn } from '../../state/toolExecutionSlice'
 import { addToast } from '../../state/toastSlice'
-import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, type ModelOption } from '../../utils/useModelCatalog'
+import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, refreshModelCatalog, type ModelOption } from '../../utils/useModelCatalog'
 import { ModeSelector, DEFAULT_AGENT_MODE } from './ModeSelector'
 import { Icon } from '../ui/Icon'
 import { ATTACHMENT_ICON, attachmentKind, attachmentTint, extensionsOf, type AttachmentKind } from './attachmentKind'
@@ -14,6 +14,7 @@ import { AttachmentList, type ComposerAttachment } from './AttachmentList'
 import { preparePastedImage } from './imagePaste'
 import { Spinner } from '../ui/Spinner'
 import { formatCompactNumber } from '../../shared/compactNumber'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 import {
   runSlashToSession,
   callSlashRun,
@@ -130,7 +131,7 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors tabular-nums whitespace-nowrap"
         title={error || `当前会话上下文已用 ${formatCompactNumber(used)} tokens`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -228,7 +229,7 @@ function BackgroundTasksButton() {
     <div ref={ref} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 tabular-nums whitespace-nowrap"
+        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1.5 tabular-nums whitespace-nowrap"
         title={`打开运行中的后台任务：${label}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -283,6 +284,11 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   const [providerKey, setProviderKey] = useState('')
   const [cursor, setCursor] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
+  // 就地订阅同一份模块级目录：catalogOptions 是 useModelCatalog 的模块级单例，
+  // 由 Composer 与首屏面板共享，所以这里再订阅一次不产生第二次采集，只是多一个
+  // 订阅者。重试按钮要的是 loading 态——父组件把 options/error 当 props 传下来，
+  // 但 loading 不在其中，而按钮必须在采集中禁用，否则连点会打出并发采集。
+  const catalog = useModelCatalog()
 
   // 关闭即清 providerKey：activeKey 把 providerKey 排在当前选中模型之前，
   // 不清的话重开面板停在上次点过的那家，而不是当前选中模型所在家。
@@ -405,7 +411,22 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
                 </button>
               ))}
               {groups.length === 0 && (
-                <div className="px-3 py-2 text-xs text-foreground-muted">{error || '加载模型列表…'}</div>
+                <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
+                  <span className="flex-1">{error || '加载模型列表…'}</span>
+                  {/* 逃生舱本来就有（refreshModelCatalog，useModelCatalog.ts:373，
+                      注释 :191-193 明写「用户可点的刷新路径」），但一直没有 UI 调用方。
+                      于是首次采集失败（host 冷启慢于 45s IPC 超时）后，这个错误态会被
+                      catalogAttempted 冻住整个运行周期——host 早恢复了，界面仍说
+                      「host 进程无响应，请重启应用」，而重启并不是真的必要。 */}
+                  <button
+                    type="button"
+                    disabled={catalog.loading}
+                    onClick={() => void refreshModelCatalog()}
+                    className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:opacity-50"
+                  >
+                    {catalog.loading ? '重试中…' : '重试'}
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -1206,6 +1227,17 @@ export function Composer({
     onPrefillConsumed?.()
   }, [prefillText, onPrefillConsumed])
 
+  // P2-11: 发送后焦点交接。底部形态挂载即聚焦 textarea —— 它只在「有消息」时
+  // 存在，主要挂载时机正是发送后那一刻（卡片版 → 底部版的实例切换发生在同一
+  // 提交，焦点若无人接管会掉到 document.body，用户得再点一次输入框才能接着
+  // 打字）。切换到历史会话时焦点同样落进输入区，与占位符「继续输入以排队后续
+  // 修改」的在途语义一致。卡片版不自动聚焦：空态首页不抢焦点，保持既有行为
+  // （只有 quick-action / prefill 显式聚焦）。
+  useEffect(() => {
+    if (variant !== 'bottom') return
+    textareaRef.current?.focus()
+  }, [])
+
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
@@ -1223,6 +1255,34 @@ export function Composer({
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
+  // P2-11（发送后输入框硬跳变）：卡片版（variant='card'，嵌在 MessageList 的
+  // 空态里）与底部版（variant='bottom'，App flex-col 底部条）是两个实例、跨
+  // 不同父容器 —— 发送使 messageCount 0→1，React 必然卸载前者、挂载后者。
+  // 保留同一个实例做容器位置过渡（FLIP）需要把两个挂载点统一到一个父容器，
+  // 那要改 MessageBubble.tsx / EmptyState.tsx（超出本任务文件归属），故选
+  // 「换实例 + 位置过渡」路线：底部版挂载时播仓库既有的 animate-slide-up
+  // （globals.css 150–200ms 入场档，只动 transform/opacity，不引动画库）。
+  //
+  // prefers-reduced-motion 分支：该偏好下**不挂动画类、直接切换**。globals.css
+  // 的全局降级（动画/过渡时长压到 0.01ms）另有时长兜底；这里在类名层面直接
+  // 不挂，语义更直白，也便于契约测试在源码级断言这条分支存在。读取口径与
+  // components/ui/pacedProgress.ts 的 prefersReducedMotion() 是同一 media
+  // query 串；不 import 它 —— 避免给 App 首屏冷闭包新增静态边
+  // （check-core-layers 的 visual-budget 管这个）。
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches === true
+  )
+  // 运行时偏好变更同步（与 AppearanceSettings 的主题监听同一模式）：用户在
+  // 系统设置里改「减少动态效果」不必重启应用即生效。
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReducedMotion(mq.matches)
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
   // 两种形态：'bottom' 钉在会话底部的输入条（顶部分隔线由外层容器给）；'card' 居中悬浮
   // 输入卡片（ZCode 空态首页，圆角卡片 + 阴影，无顶部分隔线）——对齐 ZC-ALIGN-005 E3 实测。
   // card 形态用 bg-card（比 bg-panel 亮一档）配 ring-1 + shadow-2xl，在暗底上真正浮起；
@@ -1236,7 +1296,9 @@ export function Composer({
   const isCard = variant === 'card'
   const outerClass = isCard
     ? 'bg-card rounded-xl ring-1 ring-card-border shadow-2xl px-4 py-2.5 focus-within:ring-input-border-focused transition-colors'
-    : 'bg-panel px-4 py-3'
+    // P2-11：底部形态挂载即入场（reduced-motion 分支见上方注释）—— 输入区从
+    // 空态卡片位「落位」到底部条，而不是瞬间跳变。
+    : `bg-panel px-4 py-3${reducedMotion ? '' : ' animate-slide-up'}`
   // 框内留白：card 的框自带 px-4/py-2.5，内容不再各留一层；bottom 的框是内容容器，
   // 正文与工具栏自己留内边距（与改前一致）。
   const frameClass = isCard
@@ -1346,7 +1408,7 @@ export function Composer({
               <div className="pb-1 text-xs text-foreground-muted flex items-center gap-2">
                 <Spinner size="sm" className="shrink-0 text-brand" />
                 <span>
-                  {turnPhaseLabel || '等待 KhyOS 网关回复（多通道重试中）'} · 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
+                  {turnPhaseLabel || `等待 ${APP_BRAND_NAME} 网关回复（多通道重试中）`} · 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
                 </span>
               </div>
             </>
@@ -1357,7 +1419,7 @@ export function Composer({
             onChange={e => handleInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={inFlight ? '继续输入以排队后续修改' : '向 KhyOS 提问，使用 @ 添加上下文，使用 / 选择命令或能力'}
+            placeholder={inFlight ? '继续输入以排队后续修改' : `向 ${APP_BRAND_NAME} 提问，使用 @ 添加上下文，使用 / 选择命令或能力`}
             className={`w-full bg-transparent text-foreground placeholder:text-foreground-muted resize-none focus:outline-none text-sm leading-relaxed pb-2 ${textPadClass}`}
             style={{ minHeight: '44px', maxHeight: '240px' }}
             rows={1}
@@ -1367,13 +1429,24 @@ export function Composer({
               整簇（上下文用量 / 后台任务 / 模式 / 推理强度 / 模型 / 停止 / 发送）。
               **这里不画分隔线**（2026-10-26 人定）：框内零线条，工具栏与正文靠
               留白隔开。
-              右侧拆成两个子簇，靠**色阶 + 间距**分层而不是画线（P1-3）：
+              右侧拆成两个子簇，分层**不靠色阶**（P1-3 修正轮，2026-11-23）：
                 · 状态簇（字数 / 上下文用量 / 后台任务）是读数 —— 只反映当前状态、
-                  不改变任何设置，用 --color-foreground-subtle 退到背景，
-                  tabular-nums 防数字刷新时跳动；其中上下文用量 / 后台任务本身
-                  可点开弹窗，保留 hover 提亮的可点 affordance，但常态仍按读数渲染。
-                · 动作簇（模式 / 强度 / 模型 / 停止 / 发送）是可点控件 —— 用
-                  --color-foreground-muted，比读数高一档，与读数一眼分开。
+                  不改变任何设置。读数是**信息性文字**（「上下文已用 X / 总量 Y」
+                  「Bash N 个」），按 globals.css 自己的文字阶梯（信息性文字门槛
+                  4.5:1；装饰级 subtle 的 3:1 只给纯图形 / 纯标点，占位符都按 muted
+                  不给豁免 —— 见 theme/globals.css 的文字阶梯注释与
+                  works/ui-beautify/specs/text-contrast-spec.md §1）走
+                  --color-foreground-muted。上一轮曾把读数降到 foreground-subtle，
+                  用 check-contrast.mjs 同一套公式实测：input 底 暗 4.03 / 浅 3.63、
+                  card 底 暗 3.67 / 浅 4.03，全部低于 4.5:1，故改回 muted
+                  （同些底色实算 5.92~6.63:1，全部达标）。读数带 tabular-nums 防
+                  数字刷新跳动、不带 chevron；其中上下文用量 / 后台任务本身可点开
+                  弹窗，保留 hover 提亮的可点 affordance，常态仍按读数渲染。
+                · 动作簇（模式 / 强度 / 模型 / 停止 / 发送）是可点控件 —— 同样用
+                  --color-foreground-muted（信息性文字同档，4.5:1），带 chevron
+                  揭示下拉属性。两簇的区分**不靠对比度**，靠：簇间距 gap-3 vs
+                  簇内 gap-1、读数 tabular-nums、读数无 chevron（可点读数的可点性
+                  由 hover 提亮揭示）。
               簇间 gap-3（12px）、簇内 gap-1，动作簇 shrink-0 —— 窄窗换行时状态
               簇整体让位到上一行，发送按钮不会被拆散混排。各项 whitespace-nowrap，
               窄窗口下换行而不是把发送按钮挤出卡片（此前无 nowrap 导致提示文字
@@ -1387,11 +1460,13 @@ export function Composer({
           </div>
 
             <div className="flex items-center gap-3 flex-wrap justify-end min-w-0">
-              {/* 状态簇 — 读数：foreground-subtle 退到背景，比动作簇的 muted 差一档。 */}
+              {/* 状态簇 — 读数：信息性文字，与动作簇同用 foreground-muted（4.5:1 档；
+                  判据与实测见上方工具栏注释）。层次靠间距 / tabular-nums / 无
+                  chevron，不靠降对比度。 */}
               <div className="flex items-center gap-1 min-w-0">
                 {/* 字数最先让位：窗口 <900px 时隐藏（最小窗宽 800，见 desktopUiContract） */}
                 {input.length > 0 && (
-                  <span className="hidden min-[900px]:inline text-xs text-foreground-subtle tabular-nums">{input.length} 字</span>
+                  <span className="hidden min-[900px]:inline text-xs text-foreground-muted tabular-nums">{input.length} 字</span>
                 )}
                 {/* P3-6: 上下文已用/总量 按钮 — 对齐 ZCode 实测 a57
                     「上下文已用 X / 总量 Y」+ G0d 用量弹窗（点开看容量与占比） */}

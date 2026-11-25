@@ -19,6 +19,8 @@ import {
   type EnvOverlayView
 } from '../../keyManager/api'
 import { Icon, type IconName } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
+import { invalidateModelCatalog } from '../../utils/useModelCatalog'
 
 type Tab = 'providers' | 'endpoints' | 'agents' | 'health'
 
@@ -49,12 +51,25 @@ export function KeyManagerPage({
   const [reloadTick, setReloadTick] = useState(0)
   // T1 动线状态条跳 T2 时携带的端点预填（DESIGN-ARCH-150 §3.3）
   const [t2Prefill, setT2Prefill] = useState('')
-  const bump = () => setReloadTick((t) => t + 1)
+  // 每次成功变更都走 bump（三个 tab 的 onChange 全指向它，调用点都在成功分支之后）。
+  // 除了抬 reloadTick 重拉密钥表，还要**失效模型目录**：
+  // catalogOptions 是 useModelCatalog 的模块级单例，跨组件重挂也活着——所以在
+  // Key Manager 里加了 key、删了 key、停用 key，或改了下游端点之后，聊天页 Composer
+  // 的模型下拉毫无变化：新 provider 的模型永远不出现，已下架的仍可被选中（选中后
+  // 请求才失败），直到把整个桌面端退出重开。
+  //
+  // 为什么不改 invalidate 的位置：11 个成功点逐个调 invalidate 太碎，漏一个就复发；
+  // 而 bump 是它们唯一的公共出口，且语义正是「密钥集合变了」。代价是 brower 只看不改
+  // 也会抬一次 tick——那本来就会重拉密钥表，不增加新的请求。
+  const bump = () => {
+    setReloadTick((t) => t + 1)
+    invalidateModelCatalog()
+  }
 
   if (!api) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-foreground-muted bg-panel">
-        密钥管理模块不可用：preload 未就绪，请重启 KhyOS 桌面端
+        密钥管理模块不可用：preload 未就绪，请重启 {APP_BRAND_NAME} 桌面端
       </div>
     )
   }
@@ -65,7 +80,7 @@ export function KeyManagerPage({
         <div className="flex items-center justify-between px-4 h-11 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-1.5 text-sm font-semibold">
             <Icon name="settings" size={14} className="text-foreground-muted" />
-            KhyOS 密钥与端点管理
+            {APP_BRAND_NAME} 密钥与端点管理
           </div>
           <button
             onClick={() => api.closeWindow()}
@@ -805,8 +820,13 @@ function T2Endpoints({
                     setValidateState({ reachable: false, latencyMs: 0, error: '先选择预设或填写端点' })
                     return
                   }
-                  const r = await api.endpointsValidate({ endpoint: url, protocol: preset ? preset.apiFormat : fProtocol })
+                  const r = await api.endpointsValidate({
+                    endpoint: url,
+                    protocol: preset ? preset.apiFormat : fProtocol,
+                    keyId: fKeyId || undefined
+                  })
                   if (r.ok && r.data) setValidateState(r.data)
+                  else setValidateState({ reachable: false, latencyMs: 0, error: r.error || '端点验证失败' })
                 }}
                 className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-card-border hover:bg-surface-hover"
               >
@@ -817,8 +837,12 @@ function T2Endpoints({
               </button>
             </div>
             {validateState && (
-              <div className="text-xs text-foreground-muted">
-                {validateState.reachable ? `端点可达 (HTTP ${validateState.status}，${validateState.latencyMs}ms)` : `端点不可达：${validateState.error || '网络错误'}`}
+              <div className={`text-xs ${validateState.error ? 'text-destructive' : 'text-foreground-muted'}`}>
+                {validateState.error
+                  ? validateState.error
+                  : validateState.reachable
+                    ? `端点与模型目录可达 (HTTP ${validateState.status}，${validateState.latencyMs}ms)${fKeyId ? '' : '；未验证鉴权'}`
+                    : '端点不可达：网络错误'}
               </div>
             )}
           </div>
