@@ -1265,15 +1265,58 @@ function runChangedGate(argv = []) {
  */
 const READ_ONLY_SUBCOMMANDS = [
   { flag: '--drift', collect: scanDriftR4, key: 'drift', format: formatDriftReport },
-  { flag: '--scc', collect: analyzeGiantScc, key: 'scc', format: formatSccReport },
+  { flag: '--scc', collect: analyzeGiantScc, key: 'scc', format: formatSccReport, gate: gateSccGiantSize },
   { flag: '--god-report', collect: scanGodReport, key: 'godReport', format: formatGodReport },
 ];
 
 /**
- * 处理只读子命令；命中并已输出时返回 true（调用方直接退码 0）。
+ * 巨型环切点杠杆分析（P2-A）的「单边杠杆」排序表——它是下一个接缝的发现器，
+ * 无论是否开 --gate 都必须原样打印。
+ */
+
+/**
+ * 巨型环（最大强连通分量）的节点数棘轮。
+ *
+ * 为什么在 R3 之外再要一道：R3 按**成员清单**登记阻断（基线 197 个成员），
+ * 而成员数与节点数是两个口径——成员漏登记时 R3 会假绿，节点数兜住这半边。
+ *
+ * 初值 = P0-A 完成后的实测值（2026-11-25：214 → 213）。**只许降不许升**；
+ * 调它等于改架构红线，需人点头并写明批准人（整改任务卡 P2-A 红线）。
+ *
+ * 为什么不进 arch-debt-baseline.json：那份基线由 `--update-baseline` 以**固定形状**
+ * 重写（_comment/_generated/layering/godFiles/cycles），手加的键会在下次刷新时被静默
+ * 丢掉——那会让这道门在某天无声失效，比没有门更坏。故放脚本里并在此注明来源与口径。
+ */
+const SCC_GIANT_SIZE_CEILING = 213;
+
+/**
+ * `--scc --gate` 的退码判定：巨型环节点数超过棘轮即退 1。
+ * 纯函数之外的唯一副作用是打印一行判定结论（便于 CI 日志与人读）。
+ *
+ * @param {object} scc analyzeGiantScc() 的返回值
+ * @returns {number} 0 = 在棘轮内，1 = 超限
+ */
+function gateSccGiantSize(scc) {
+  const size = Number(scc && scc.giantSize) || 0;
+  if (size > SCC_GIANT_SIZE_CEILING) {
+    process.stdout.write(
+      `✗ 巨型环 ${size} 节点，超过棘轮上限 ${SCC_GIANT_SIZE_CEILING}` +
+        `（只许降不许升；调整需人点头）。\n`
+    );
+    return 1;
+  }
+  process.stdout.write(`✓ 巨型环 ${size} 节点 ≤ 棘轮上限 ${SCC_GIANT_SIZE_CEILING}。\n`);
+  return 0;
+}
+
+/**
+ * 处理只读子命令；命中并已输出时返回**退码**（0 或 gate 判定值），未命中返回 null。
  * 判定顺序与原实现一致：先表内三个子命令，再 `--baseline-stale`。
  * `--baseline-stale` 的回答是「基线还诚不诚实」：有悬空条目时**显式报出并给出刷新指引**，
  * 不静默假绿、也不阻断（刷新前它必然存在）。
+ *
+ * `--gate`（P2-A）：打印完报告后按该子命令自带的棘轮判退码。**不加 `--gate` 时
+ * 契约完全不变**——仍是无条件退 0 的只读分析，既有 CI 调用方不受影响。
  */
 function runReadOnlySubcommand(argv) {
   const sub = READ_ONLY_SUBCOMMANDS.find((s) => argv.includes(s.flag));
@@ -1284,7 +1327,8 @@ function runReadOnlySubcommand(argv) {
         ? JSON.stringify({ [sub.key]: items }, null, 2)
         : sub.format(items)) + '\n'
     );
-    return true;
+    if (sub.gate && argv.includes('--gate')) return sub.gate(items);
+    return 0;
   }
   if (argv.includes('--baseline-stale')) {
     const stale = findStaleBaselineEntries(loadBaseline());
@@ -1293,13 +1337,14 @@ function runReadOnlySubcommand(argv) {
         ? JSON.stringify({ baselineStale: stale, count: stale.length }, null, 2)
         : formatStaleBaselineReport(stale)) + '\n'
     );
-    return true;
+    return 0;
   }
-  return false;
+  return null;
 }
 
 function main(argv = process.argv.slice(2)) {
-  if (runReadOnlySubcommand(argv)) return 0;
+  const subCode = runReadOnlySubcommand(argv);
+  if (subCode !== null) return subCode;
 
   // --changed：改动文件体积分级（有退码门禁，故置于只读子命令之后、默认全量扫描之前）。
   if (argv.includes('--changed')) {
