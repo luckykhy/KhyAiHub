@@ -1602,6 +1602,11 @@ function App({ options = {} }) {
           // 打的模型可以不一致而无人告知（2026-11-25 实测挂了四小时）。
           // 取不到 / 无 mismatch → null（该段不渲，逐字节回退今日页脚）。
           routeMismatch: _footerRouteMismatch(activeModel),
+          // 这个模型**从哪来**：'env'（用户显式钉选）/ 'lastVerified'（上次会话记忆）/
+          // 'adapterDefault'（适配器默认）。用户问「不再出现成功全靠猜」——
+          // 光把模型名显示出来不够，得让人看出它不是自己选的那一个。
+          // 取不到 → null（页脚不加标记，逐字节回退今日形态）。
+          modelSource: active && active.modelSource ? String(active.modelSource) : null,
           // 实际优先、声明兜底（原实现反了：env 优先会让页脚把「声明」当「实际」显示）。
           // active.key 是网关真正解析出的通道；env 只在拿不到 active 时才作为退化信息。
           // Auto 例外：由 autoIntent 保持「auto」而不是解析出的具体通道 —— 成对显示，

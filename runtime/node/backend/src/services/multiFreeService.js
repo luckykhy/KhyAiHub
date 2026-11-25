@@ -1257,7 +1257,16 @@ class MultiFreeService {
           (typeof content === 'string' && content.trim()) ||
           (Array.isArray(toolUseBlocks) && toolUseBlocks.length > 0)
         ) {
-          attempts.push({ provider: provider.name, success: true });
+          attempts.push({
+            provider: provider.name,
+            success: true,
+            // [DESIGN-ARCH-228] 真正应答的模型串。没有它，上层只能拿
+            // `requestedModel || provider.model`（= 请求的那一个）当「谁答的」——
+            // 池级级联换过池时，请求的模型与应答的通道来自不同的池，拼出来的
+            // (model, adapter) 是一个从未同时工作过的组合，下次启动照着它启动
+            // 就是「成功全靠猜」。这里把事实留在线上。
+            model: requestedModel || provider.model,
+          });
           _noteZenStability(provider, requestedModel || provider.model, true);
           return {
             success: true,
