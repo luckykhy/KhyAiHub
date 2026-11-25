@@ -787,9 +787,14 @@ export default function App() {
       //
       // 匹配执行记录时**不按 status 过滤**：AskUserQuestion 到这一步已经是 success，
       // 按 running 匹配会找不到。取同名执行的最后一条（逆序找）。
+      //
+      // 用 store.getState() 而不是 useAppSelector 的 executions：后者在本函数下方才声明
+      // （TS2448/TS2454），而把 hook 提到这里会改变整个组件的 hook 顺序。回显读一次
+      // 快照就够，不需要订阅。
       try {
         const echo = buildControlEcho(head.request, response as never)
-        const target = [...executions].reverse().find((e) => e.name === echo.toolName)
+        const current = store.getState().toolExecution.executions
+        const target = [...current].reverse().find((e) => e.name === echo.toolName)
         if (target) {
           store.dispatch(
             updateToolExecution({
@@ -810,7 +815,7 @@ export default function App() {
       }).__KHYOS__
       void api?.aiControlResponse?.({ id: head.id, requestId: head.requestId, response })
     },
-    [controlQueue, executions]
+    [controlQueue]
   )
 
   // 本轮文件改动（P2）：host 在 tool_result 事件里对编辑类工具附带目标文件，

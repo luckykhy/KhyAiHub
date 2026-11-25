@@ -1,6 +1,9 @@
 // khy-canary: Khy-20261102-321-54JC3FPS
 import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from './Icon'
+import { chooseModel, groupByProvider, useModelCatalog, useSelectedModel, refreshModelCatalog, type ModelOption } from '../../utils/useModelCatalog'
 
 interface EmptyStateProps {
   icon?: IconName
@@ -67,6 +70,17 @@ export function ChatEmptyState({
   greeting?: string
   subtitle?: string
 }) {
+  const { t } = useTranslation()
+  // P0-2：首屏模型引导。真源是 useModelCatalog 的模块级选项表 + 选中态镜像
+  // （useSelectedModel，App 与 composer 的模型下拉共用同一份）——不写死分支：
+  // 只要「未加载中且未选中」就给一步指引。两个分支各有归宿：
+  //   · 有选项未选中：App 的首屏自动选择（pickDefaultModelId）随即使之消失，
+  //     这里是它生效前的瞬时态，指引文案与可用的 picker 兜底；
+  //   · 确实没有可用模型：稳定态，文案走 chat.error.noAvailableModel 如实告知
+  //     （含采集失败时 host 给出的具体原因），不许假装就绪。
+  const catalog = useModelCatalog()
+  const selectedId = useSelectedModel()
+  const needsModelPrompt = !catalog.loading && !selectedId
   const hour = new Date().getHours()
   const textGreeting =
     greeting ?? (
@@ -88,17 +102,55 @@ export function ChatEmptyState({
     }
   }
 
+  // P2-10：快捷动作 pill 渲染函数。两组（填入提示词 / 跳转页面）共用同一份
+  // 既有 pill 样式，不另造控件；点击都走 handleCard，交互语义不变。跳转类
+  // 尾缀去处提示「→ 自动化」（与侧边导航该路由同词汇），同排也不再被误判
+  // 成「填进输入框」。
+  const renderActionPill = (item: QuickAction) => (
+    <button
+      key={item.id}
+      onClick={() => handleCard(item)}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card/60 text-xs text-foreground/80 hover:bg-surface-hover hover:border-border-strong hover:text-foreground transition-colors"
+    >
+      <span className="text-foreground-muted"><Icon name={item.icon} size={14} /></span>
+      <span className="font-medium">{item.label}</span>
+      {item.toAutomations && <span className="text-foreground-muted">→ 自动化</span>}
+    </button>
+  )
+
   return (
     <div className="relative flex-1 overflow-auto">
-      {/* ZCode 首页的大号水印 logo：右上角一个淡淡的斜杠形（纯装饰，pointer-events 关闭） */}
-      <div className="pointer-events-none absolute right-8 top-10 text-[120px] leading-none text-foreground/[0.04] select-none font-sans">
-        ／
-      </div>
+      {/* P1-7：右上角斜杠水印已移除。判据以真源为准（非观感）：
+          品牌几何真源 works/brand/khy-brand-geometry.js 的主标是「内核环」
+          （四段弧叶 + 菱形内核 + K 形负槽，组件副本见 ui/BrandMark.tsx），
+          没有任何斜杠笔画；该字符是 ZCode 首页的装饰习惯，不属 Khy OS 品牌形。
+          旧形态（120px 字符 + 0.04 档透明度叠加）「既像装饰又像 bug」，本条目不
+          接受该中间态：不属品牌形 → 移除，而非调透明度保留。若日后要右上角
+          品牌装饰，复用 <BrandMark> 并取一眼可辨为刻意标识的透明度；
+          契约见 tests/uiEmptyStateWatermark.test.cjs。 */}
 
       <div className="flex flex-col items-center justify-center h-full min-h-full px-8 py-10 animate-fade-in">
         <h2 className="text-2xl font-medium text-foreground mb-2">{textGreeting}</h2>
+        {/* P2-10：副标题容器宽度。max-w-sm(384px) 装不下默认副标题单行——
+            31 个全角字符 × text-sm(14px) ≈ 434px，中文按字换行被拦腰斩断，
+            实测断成「…调试问题、重」/「构项目。」，「重构」拆到两行。放宽到
+            max-w-lg(512px)（仍窄于下方输入卡的 560px，视觉同列）留约 5 个
+            全角字符的余量，常规窗宽下一行放得下；真窄到必须换行的视口由
+            text-balance 均分两行，不把某个词单独甩出孤儿行。文案未动。 */}
         {textSubtitle && (
-          <p className="text-sm text-foreground-muted max-w-sm mb-5 text-center">{textSubtitle}</p>
+          <p className="text-sm text-foreground-muted max-w-lg mb-5 text-center text-balance">{textSubtitle}</p>
+        )}
+
+        {/* P0-2：未选模型时的一步引导 —— 放在输入卡上方；「选择模型」是
+            主行动（primary 按钮），不是工具栏里那个普通视觉重量的下拉。
+            两个分支的归宿见上方 needsModelPrompt 注释。 */}
+        {needsModelPrompt && (
+          <div className="w-full max-w-[560px] mb-4 flex flex-col items-center gap-2">
+            <p className="text-sm text-foreground-muted max-w-sm text-center">
+              {catalog.options.length > 0 ? '先选一个模型即可开始' : t('chat.error.noAvailableModel')}
+            </p>
+            <ModelPromptPicker options={catalog.options} error={catalog.error} />
+          </div>
         )}
 
         {/* 输入卡片 — 居中，宽度对齐 ZCode 实测 (~560px)，卡片内含 composer */}
@@ -106,20 +158,101 @@ export function ChatEmptyState({
           <div className="w-full max-w-[560px] mb-4">{composer}</div>
         )}
 
-        {/* 快捷动作 — 紧凑 pill 行，单色线性图标，无副文本（ZC-ALIGN-005 E3） */}
-        <div className="flex flex-wrap justify-center gap-2">
-          {QUICK_ACTIONS.map(item => (
-            <button
-              key={item.id}
-              onClick={() => handleCard(item)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card/60 text-xs text-foreground/80 hover:bg-surface-hover hover:border-border-strong hover:text-foreground transition-colors"
-            >
-              <span className="text-foreground-muted"><Icon name={item.icon} size={14} /></span>
-              <span className="font-medium">{item.label}</span>
-            </button>
-          ))}
+        {/* 快捷动作 — 紧凑 pill 行，单色线性图标，无副文本（ZC-ALIGN-005 E3）。
+            P2-10：按点击后果分两组，同款 pill + 组间距区隔，不另造控件、不改交互：
+            · 填入提示词组（有 prompt）：点了把预设提示词填进输入框；
+            · 跳转页面组（toAutomations）：点了离开当前页去自动化页，pill 尾缀
+              去处提示。外层 gap-4 大于组内 gap-2，两组不会混排成同一排语义。 */}
+        <div className="flex flex-wrap justify-center gap-4">
+          <div className="flex flex-wrap justify-center gap-2">
+            {QUICK_ACTIONS.map((item) =>
+              item.toAutomations ? null : renderActionPill(item)
+            )}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {QUICK_ACTIONS.filter((item) => item.toAutomations).map(renderActionPill)}
+          </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+// P0-2 空态主行动：「选择模型」。无可用模型时它是首屏唯一行动点——composer
+// 工具栏里那个同功能下拉是普通视觉重量（h-7 淡色文字钮），用户第一眼指不到
+// 它，首屏才会「看起来不能用」。选项表与 composer 的 ModelSelector 同一份
+// （useModelCatalog 模块级缓存 + groupByProvider 分组），选中经 chooseModel
+// 走既有持久化通道（settingsStore）落盘，两侧选中态不分叉。
+function ModelPromptPicker({ options, error }: { options: ModelOption[]; error: string }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  // 就地订阅同一份模块级目录（理由同 Composer 的 ModelSelector）：options/error 是父
+  // 组件传下来的 props，loading 不在其中，而重试按钮必须在采集中禁用。
+  const catalog = useModelCatalog()
+
+  // 与 ModelSelector 同款：点外面收起。监听只挂在自己展开期间，不常驻。
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
+
+  const groups = groupByProvider(options)
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary-hover active:bg-primary-active transition-colors"
+      >
+        <span>{t('chat.toolbar.model.label')}</span>
+        <Icon name="chevron-down" size={14} className="shrink-0 opacity-70" />
+      </button>
+      {open && (
+        <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-72 max-h-72 overflow-auto bg-popover border border-popover-border rounded-lg shadow-xl animate-slide-down z-50">
+          {options.length === 0 ? (
+            // 诚实边界：确实没有可选模型时说清原因（采集错误）或事实本身，
+            // 不许给一个空面板让用户以为是自己没点对。
+            <div className="flex items-center gap-2 px-3 py-3 text-xs text-foreground-muted">
+              <span className="flex-1">{error || t('chat.error.noAvailableModel')}</span>
+              {/* 逃生舱（refreshModelCatalog）此前只有 Composer 那一处有 UI，
+                  首屏选模型面板没有——而首屏恰恰是采集失败时用户唯一能看到的面。
+                  host 恢复后这里仍冻在「请重启应用」，重启并不是真的必要。 */}
+              <button
+                type="button"
+                disabled={catalog.loading}
+                onClick={() => void refreshModelCatalog()}
+                className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:opacity-50"
+              >
+                {catalog.loading ? '重试中…' : '重试'}
+              </button>
+            </div>
+          ) : (
+            groups.map((g) => (
+              <div key={g.key} className="py-1">
+                <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground-muted">{g.label}</div>
+                {g.options.map((o) => (
+                  <button
+                    key={o.id}
+                    onClick={() => { chooseModel(o.id); setOpen(false) }}
+                    className="w-full text-left px-3 py-1.5 text-sm text-popover-foreground hover:bg-surface-hover transition-colors flex items-center gap-2"
+                  >
+                    <span className="truncate flex-1">{o.label}</span>
+                    {/* 静态目录兜底条目未经上游确认，标出来（同 ModelSelector 的调暗约定） */}
+                    {!o.fromUpstream && (
+                      <span className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted">内置目录</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   )
 }
