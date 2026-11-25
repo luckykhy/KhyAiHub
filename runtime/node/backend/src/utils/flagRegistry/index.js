@@ -3743,6 +3743,18 @@ const FLAGS = {
   KHY_PLAN_TASK_PANEL: { mode: 'default-on', off: ['0'], default: true },
   KHY_TASK_PANEL: { mode: 'default-on', off: ['0'], default: true },
   KHY_TOOL_POLICY: { mode: 'default-on', off: ['false'], default: true },
+  // ── P2-B 批次 1d：剔除测试文件污染后定案的 8 个（2026-11-25）────────────────
+  // 上一批把它们判成「语义分歧」，原因是把 .test.js 里的 process.env.X = ... 当成了读取点。
+  // 测试文件是写入不是读取，混进来会把分歧率灌高。排除后 8 个全部可精确定案。
+  // 判据只认字面：`return env !== 'X'` / `=== 'X'`→return 等形式，逐条回原处取证。
+  KHY_HUMAN_GATE: { mode: 'default-on', off: ['off'], default: true },
+  KHY_DEP_HEALING: { mode: 'default-on', off: ['off'], default: true },
+  KHY_GATEWAY_BREAKER_SMART: { mode: 'default-on', off: ['off'], default: true },
+  KHY_SYSCALL_GATEWAY: { mode: 'default-on', off: ['off'], default: true },
+  KHY_MCP_DISCLOSURE: { mode: 'default-on', off: ['0'], default: true },
+  KHY_TOOL_LOOP: { mode: 'default-on', off: ['false'], default: true },
+  KHY_PERMISSION_STORE: { mode: 'default-on', off: ['false'], default: true },
+  KHY_STATE_DEBUG: { mode: 'opt-in', on: ['1'] },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
