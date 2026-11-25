@@ -1273,6 +1273,20 @@ const FLAGS = {
   // 关 → 函数体逐字节回到今日(只有 type==='unavailable' 早返 + 原正则)。
   KHY_FAILURE_NOISE_STRICT: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── 「可换」候选去重 + 排除肇模型(poolSuggestDedup)──────────────────────
+  // 断桥(2026-11-25 用户截图实测):诊断块的「可换」行是
+  //   api:opencode-zen:mimo-v2.6-flash-free、api:stepfun-step-plan:step-5-preview、
+  //   api:stepfun-step-plan:step-5-preview
+  // —— **刚刚失败的那个模型被推荐了两次**。两个独立成因:
+  //   ① poolModelSuggestions 只按池 key 去重,不按产出的复合串去重。多个池共享同一个
+  //      默认模型时就产出视觉上完全相同的串(实测 zai-api/zai-standard-api/bigmodel-api/
+  //      bigmodel-standard-api 四池默认模型都是 GLM-5.3 → 会推四次)。
+  //   ② 没有排除"肇事的模型"。降级路径下 attempt 不带 T-056 归因三件套 → excludePool
+  //      为空串 → 连肇事的池都不排除。
+  // 开 → 按裸名排除肇模型 + 按复合串去重(保序 Set);关 → 与今日逐字节相同。
+  // ⚠ 该叶子被信封(_withModelNotFoundHint)与路由侧(failureExplainer)共用,改它两边一起动。
+  KHY_POOL_SUGGEST_DEDUP: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 人肉中转不作自动兜底(manualRelayAutoFallbackPolicy;排障「为什么出现剪贴板中转模式」收尾修)──
   // 剪贴板中转(clipboardRelayAdapter)本质是人肉复制粘贴 + 监听剪贴板(最长等人 5 分钟),网页中转
   // (webRelayAdapter)同样要人把提示词粘进网页再贴回。旧行为:generate 级联遍历整份 _adapters,manual
