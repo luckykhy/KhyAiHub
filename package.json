@@ -161,6 +161,7 @@
     "check:frontend-size": "node scripts/ci/check-frontend-size.js",
     "check:dep-size": "node scripts/ci/check-dependency-size.js",
     "check:repo-size": "node scripts/ci/check-repo-size.js",
+    "check:repo-scale": "node scripts/lib/repoScale.js",
     "check:repo-size:strict": "node scripts/ci/check-repo-size.js --strict",
     "check:core-layers": "node scripts/ci/check-core-layers.js",
     "check:core-layers:report": "node scripts/ci/check-core-layers.js --report",

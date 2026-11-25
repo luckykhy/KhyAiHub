@@ -26,11 +26,13 @@
 
 ### R3 版本轨道表（真源：`check-version-sync.js` 的 `specs` 数组）
 
-三条轨道共 **9 个真源**，**组内必须完全一致，组间刻意不同**。
+三条轨道共 **10 个真源**，**组内必须完全一致，组间刻意不同**。
+（2026-11-25 由 9 校正为 10：`scripts/ci/check-version-sync.js:38-82` 的 `VERSION_SPECS`
+实为 10 项；该脚本 :16 自己的注释 "Nine sources" 同样过期。）
 
 | 轨道 | 成员（组内必须一致） | 当前版本 |
 | --- | --- | --- |
-| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`works/ship/npm/package.json`（npm 渠道清单）、`runtime/node/backend/package.json`（`khy --version`）、`works/ship/modules/modules.json`（模块化打包清单） | 1.1.15 |
+| **G1 主 khy-os 包**（4 源） | `pyproject.toml`（pip）、`works/ship/npm/package.json`（npm 渠道清单）、`runtime/node/backend/package.json`（`khy --version`）、`works/ship/modules/modules.json`（模块化打包清单） | 1.3.0 |
 | **G2 ai-backend 生态**（3 源） | `runtime/node/ai-backend/package.json`、`runtime/substrate/platform/packages/shared/package.json`（`@khy/shared`）、`runtime/substrate/platform/packages/plugin-sdk/package.json`（`@khy/plugin-sdk`） | 1.6.5 |
 | **G3 浏览器 UI 包**（3 源） | `runtime/substrate/platform/packages/ui-shared/package.json`、`delivery/channel/web/ai-frontend/package.json`（其 `@khy/ui-shared` 依赖声明）、`delivery/channel/khyquant/frontend/package.json`（其 `@khy/ui-shared` 依赖声明） | 0.1.0 |
 
@@ -62,8 +64,8 @@
 
 ### B4 引导式搜索（禁止无目标全量读取）
 
-**本仓规模让「全量读」字面不可行**：`docs/` 有 189 份设计文档与 189 份规范（2026-09-18 实测），
-`AGENTS.md` 900+ 行，`runtime/node/backend/src/services/tool/toolUseLoopCore.js` 12,100+ 行（单文件即占约 1/4 可用上下文）。
+**本仓规模让「全量读」字面不可行**：`docs/` 有 265 份设计文档与 234 份规范（2026-11-25 实测），
+`AGENTS.md` 1,352 行，`runtime/node/backend/src/services/tool/toolUseLoopCore.js` 10,799 行（单文件即占约 1/4 可用上下文）。
 
 处理多文件任务时**必须**按此序，禁止跳步直接 Read：
 
@@ -242,6 +244,12 @@ khy doctor                                                # 系统健康总检
 CC 模式 TUI 是 Khy 品牌化的 Claude Code 风格终端界面，以 `KHY_CC_TUI=1` 门控，
 Legacy 模式默认不变。
 
+> **当前状态：预览态（2026-11-22 实测）** —— `runtime/node/backend/src/cli/tui/utils/ccMode.js:35-37`
+> 的 `isCcPreview()` 恒返回 `true`：`CcApp` 的 AI 回应是 `收到: <文本>` 回声桩（未连接 AI 网关），
+> slash 命令只回显「预览模式：未执行」。真正接线的只有 `/copy`、Ctrl+E、Ctrl+R、鼠标选择/复制，
+> 以及手机联动命令桥（`ink-components/CcApp.js:898-928`）。
+> 因此本节所有条目都只能按「预览态」理解，不得据此宣称 CC 已是可用会话。
+
 ### 必读文件（按优先级）
 
 1. **`runtime/node/backend/src/cli/tui/AGENTS.md`** — CC TUI 工程约束（红线、门控、渲染、性能）
@@ -290,7 +298,7 @@ const color = isCcMode ? '#00D4D4' : '#00BCD4'; // 禁止在组件内判断
 
 ### 验收标准
 
-- `KHY_CC_TUI=1 khy` 启动后显示 CC 风格 UI
+- `KHY_CC_TUI=1 khy` 启动后显示 CC 风格 UI —— 预览态下这是**回声界面**（AI 回应为 `收到: <文本>` 回声桩、slash 命令回显「预览模式：未执行」），**不是**可用会话；判定预览态看 `ccMode.js:35-37` 的 `isCcPreview()`
 - Legacy 模式（无门控）行为与修改前逐字节相同
 - 冷启动 < 100ms
 - Resize 无残影
@@ -313,7 +321,7 @@ const color = isCcMode ? '#00D4D4' : '#00BCD4'; // 禁止在组件内判断
 *最后更新：2026-09-18（v2.2.1：文档归夹链接维修——[DESIGN-ARCH-079/081/071/111/113/118] 与
 [IMPL-RPT-015] 移入 DESIGN-ARCH/ 与 IMPL-RPT/ 子目录后，修正本文件与 AGENTS.md 共 7 处入站路径；
 孪生 HTML 经 npm run docs:build 重生成。v2.2.0：§二 新增 **B4 引导式搜索** 与 **B5 压缩保留清单**——
-本仓 230+ 设计文档 / 796 行 AGENTS.md / 12,105 行 toolUseLoopCore.js 使「全量读」字面不可行；
+本仓 265 份设计文档 / 1,352 行 AGENTS.md / 10,799 行 toolUseLoopCore.js 使「全量读」字面不可行；
 B5 实测已具备机制通路（`contextCompressor.js:745` 任务锚点 + `:624` `PreCompact` hook 支持
 `additionalContext`），故非纯文档约定。v2.1.0 / 2026-09-17：§六 由「限期任务（完成后删除）」
 更正为「长期工作焦点」——CC TUI 已成长为 163 文件的子系统，补登 079 界面规范、
