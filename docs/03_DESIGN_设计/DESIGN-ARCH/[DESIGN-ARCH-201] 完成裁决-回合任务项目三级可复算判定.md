@@ -101,7 +101,7 @@ khy hq task set T-030 done                         # 门读裁决：只有 done 
 `khy hq close` 把任务面与交付面**分成两条轴报，绝不合并成一个布尔**：
 
 - 任务面：done / review 任务逐条算四值，其余算未结，再由 `rollupTasks` 折叠 —— 任一 failed → failed；还有任务没到 done（含 review）→ partial（「阶段性完成」）；全部 done 但有条目 partial/unknown → partial/unknown；全部 done 且全部可复算 → done。
-- 交付面：D1–D10 记分板（默认读 `works/data/khy/reports/delivery-baseline.json` 缓存，`--run-delivery` 现跑），GAP 不许被「任务全绿」遮住。
+- 交付面：D1–D10 记分板（默认读**运行时缓存**，该缓存由 `scripts/ci/check-delivery-baseline.js --json` 生成；本机未跑过该检查，故缓存文件不在仓库里，`--run-delivery` 可现跑生成），GAP 不许被「任务全绿」遮住。
 
 输出同时落 `works/data/khy/reports/PROJECT-STATUS.json`，供后续复核。总裁决非 done/partial 时 `khy hq close` 退出码 1。
 

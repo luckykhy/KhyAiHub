@@ -31,20 +31,20 @@
 <h2 id="目标">目标<a class="anchor" href="#目标" aria-label="锚点">#</a></h2>
 <p>给任何 AI 一个统一入口，用最少上下文先理解 KHY 项目，避免每次任务都全仓扫描。</p>
 <h2 id="60-秒认知">60 秒认知<a class="anchor" href="#60-秒认知" aria-label="锚点">#</a></h2>
-<ol><li>启动入口是 <code>khy</code>，Python 启动器在 <code>platform/khy_platform/cli.py</code>。</li><li>业务核心在 Node.js：<code>services/backend/</code>。</li><li>命令分发在 <code>services/backend/src/cli/router.js</code>，具体逻辑在 <code>services/backend/src/cli/handlers/*</code>。</li><li>AI 网关与管理页主链路在：<ul><li><code>services/backend/src/cli/handlers/gateway.js</code></li><li><code>services/backend/src/services/aiManagementServer.js</code></li><li><code>services/backend/scripts/ai-manage-daemon.js</code></li><li><code>services/backend/src/services/changeRegressionGate.js</code>（低级模型改动回归门禁入口，兼容旧 <code>bugfixRegressionGate.js</code>）</li></ul></li><li>管理前端在 <code>apps/ai-frontend/</code>（Vue + Vite），入口桥接在：<ul><li><code>apps/ai-frontend/src/main.js</code></li><li><code>apps/ai-frontend/src/router/index.js</code></li></ul></li></ol>
+<ol><li>启动入口是 <code>khy</code>，Python 启动器在 <code>platform/khy_platform/cli.py</code>。</li><li>业务核心在 Node.js：<code>services/backend/</code>。</li><li>命令分发在 <code>runtime/node/backend/src/cli/router.js</code>，具体逻辑在 <code>runtime/node/backend/src/cli/handlers/*</code>。</li><li>AI 网关与管理页主链路在：<ul><li><code>runtime/node/backend/src/cli/handlers/gateway.js</code></li><li><code>runtime/node/backend/src/services/aiManagementServer.js</code></li><li><code>runtime/node/backend/scripts/ai-manage-daemon.js</code></li><li><code>runtime/node/backend/src/services/changeRegressionGate.js</code>（低级模型改动回归门禁入口，兼容旧 <code>bugfixRegressionGate.js</code>）</li></ul></li><li>管理前端在 <code>apps/ai-frontend/</code>（Vue + Vite），入口桥接在：<ul><li><code>apps/ai-frontend/src/main.js</code></li><li><code>apps/ai-frontend/src/router/index.js</code></li></ul></li></ol>
 <h2 id="ai-最小必读路径-按顺序">AI 最小必读路径（按顺序）<a class="anchor" href="#ai-最小必读路径-按顺序" aria-label="锚点">#</a></h2>
-<ol><li><code>AGENTS.md</code></li><li><code>README.md</code></li><li><code>platform/khy_platform/cli.py</code></li><li><code>services/backend/bin/khy.js</code></li><li><code>services/backend/src/cli/router.js</code></li><li><code>services/backend/src/cli/handlers/gateway.js</code></li><li><code>services/backend/src/services/aiManagementServer.js</code></li><li><code>services/backend/scripts/ai-manage-daemon.js</code></li><li><code>apps/ai-frontend/src/main.js</code></li><li><code>apps/ai-frontend/src/router/index.js</code></li></ol>
+<ol><li><code>AGENTS.md</code></li><li><code>README.md</code></li><li><code>platform/khy_platform/cli.py</code></li><li><code>runtime/node/backend/bin/khy.js</code></li><li><code>runtime/node/backend/src/cli/router.js</code></li><li><code>runtime/node/backend/src/cli/handlers/gateway.js</code></li><li><code>runtime/node/backend/src/services/aiManagementServer.js</code></li><li><code>runtime/node/backend/scripts/ai-manage-daemon.js</code></li><li><code>apps/ai-frontend/src/main.js</code></li><li><code>apps/ai-frontend/src/router/index.js</code></li></ol>
 <h2 id="常见任务快速定位">常见任务快速定位<a class="anchor" href="#常见任务快速定位" aria-label="锚点">#</a></h2>
-<ul><li>命令不生效 / 走错分支：<code>services/backend/src/cli/router.js</code></li><li>网关模型选择 / 管理页启动失败：<code>services/backend/src/cli/handlers/gateway.js</code></li><li>管理 API / WebSocket / 登录态：<code>services/backend/src/services/aiManagementServer.js</code></li><li>守护进程超时 / 空闲回收 / 前端进程：<code>services/backend/scripts/ai-manage-daemon.js</code></li><li>管理页闪烁 / 路由异常 / 保活桥接：<code>apps/ai-frontend/src/main.js</code>, <code>apps/ai-frontend/src/router/index.js</code></li><li>低级模型修复/新增后质量变差：<code>services/backend/src/services/changeRegressionGate.js</code>, <code>services/backend/src/services/agenticHarnessService.js</code></li></ul>
+<ul><li>命令不生效 / 走错分支：<code>runtime/node/backend/src/cli/router.js</code></li><li>网关模型选择 / 管理页启动失败：<code>runtime/node/backend/src/cli/handlers/gateway.js</code></li><li>管理 API / WebSocket / 登录态：<code>runtime/node/backend/src/services/aiManagementServer.js</code></li><li>守护进程超时 / 空闲回收 / 前端进程：<code>runtime/node/backend/scripts/ai-manage-daemon.js</code></li><li>管理页闪烁 / 路由异常 / 保活桥接：<code>apps/ai-frontend/src/main.js</code>, <code>apps/ai-frontend/src/router/index.js</code></li><li>低级模型修复/新增后质量变差：<code>runtime/node/backend/src/services/changeRegressionGate.js</code>, <code>runtime/node/backend/src/services/agenticHarnessService.js</code></li></ul>
 <h2 id="标准交接模板-复制给-ai">标准交接模板（复制给 AI）<a class="anchor" href="#标准交接模板-复制给-ai" aria-label="锚点">#</a></h2>
 <pre><code class="language-text">你现在维护 KHY-OS。
 先阅读以下文件（按顺序）再开始改动：
 1) AGENTS.md
 2) docs/07_OPS_运维/OPS-MAN/[OPS-MAN-001] ai-快速通道.md
-3) services/backend/src/cli/router.js
-4) services/backend/src/cli/handlers/gateway.js
-5) services/backend/src/services/aiManagementServer.js
-6) services/backend/scripts/ai-manage-daemon.js
+3) runtime/node/backend/src/cli/router.js
+4) runtime/node/backend/src/cli/handlers/gateway.js
+5) runtime/node/backend/src/services/aiManagementServer.js
+6) runtime/node/backend/scripts/ai-manage-daemon.js
 7) apps/ai-frontend/src/main.js
 8) apps/ai-frontend/src/router/index.js
 

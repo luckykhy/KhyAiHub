@@ -43,7 +43,7 @@
 ├─ docs/                        # 文档
 └─ scripts/                     # 构建、检查、发布脚本</code></pre>
 <p>核心调用链：</p>
-<p><code>khy</code> -&gt; <code>platform/khy_platform/cli.py</code> -&gt; <code>services/backend/bin/khy.js</code> -&gt; <code>services/backend/src/cli/router.js</code></p>
+<p><code>khy</code> -&gt; <code>platform/khy_platform/cli.py</code> -&gt; <code>runtime/node/backend/bin/khy.js</code> -&gt; <code>runtime/node/backend/src/cli/router.js</code></p>
 <h2 id="2-本地开发环境要求">2. 本地开发环境要求<a class="anchor" href="#2-本地开发环境要求" aria-label="锚点">#</a></h2>
 <ul><li>Python <code>&gt;=3.8</code></li><li>Node.js <code>&gt;=18</code></li><li>npm 可用</li></ul>
 <p>建议先执行：</p>
@@ -88,11 +88,11 @@ khy gateway manage status</code></pre>
 <pre><code class="language-bash">khy gateway manage open --daemon --frontend-dist-dir &lt;apps/ai-frontend/dist 绝对路径&gt;</code></pre>
 <h2 id="5-cli-命令开发规范-4-步">5. CLI 命令开发规范（4 步）<a class="anchor" href="#5-cli-命令开发规范-4-步" aria-label="锚点">#</a></h2>
 <p>新增命令时按以下顺序：</p>
-<ol><li><code>services/backend/src/cli/commandSchema.js</code>：补充命令与子命令</li><li><code>services/backend/src/cli/aliases.js</code>：补充中文/拼音/英文别名</li><li><code>services/backend/src/cli/handlers/</code>：新增 handler</li><li><code>services/backend/src/cli/router.js</code>：在 <code>route()</code> 中接入分发</li></ol>
+<ol><li><code>runtime/node/backend/src/constants/commandSchema.js</code>：补充命令与子命令</li><li><code>runtime/node/backend/src/cli/aliases.js</code>：补充中文/拼音/英文别名</li><li><code>runtime/node/backend/src/cli/handlers/</code>：新增 handler</li><li><code>runtime/node/backend/src/cli/router.js</code>：在 <code>route()</code> 中接入分发</li></ol>
 <p>新增命令后至少执行：</p>
 <pre><code class="language-bash">npm --prefix services/backend <span class="hljs-built_in">test</span></code></pre>
 <h2 id="6-ai-适配器开发规范-2-步">6. AI 适配器开发规范（2 步）<a class="anchor" href="#6-ai-适配器开发规范-2-步" aria-label="锚点">#</a></h2>
-<ol><li>在 <code>services/backend/src/services/gateway/adapters/</code> 新增 <code>yourAdapter.js</code>，实现统一 <code>generate(prompt, options)</code> 接口</li><li>在 <code>services/backend/src/services/gateway/aiGateway.js</code> 注册适配器</li></ol>
+<ol><li>在 <code>runtime/node/backend/src/services/gateway/adapters/</code> 新增 <code>yourAdapter.js</code>，实现统一 <code>generate(prompt, options)</code> 接口</li><li>在 <code>runtime/node/backend/src/services/gateway/aiGateway.js</code> 注册适配器</li></ol>
 <h2 id="7-质量检查与测试">7. 质量检查与测试<a class="anchor" href="#7-质量检查与测试" aria-label="锚点">#</a></h2>
 <h3 id="7-1-推荐最小检查集">7.1 推荐最小检查集<a class="anchor" href="#7-1-推荐最小检查集" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash">npm run check:version-sync
@@ -104,16 +104,16 @@ npm --prefix services/backend <span class="hljs-built_in">test</span></code></pr
 <pre><code class="language-bash">npm run check:quality-gates
 ./run_tests.sh</code></pre>
 <h3 id="7-3-低级模型改动保护闸门-变更回归门禁">7.3 低级模型改动保护闸门（变更回归门禁）<a class="anchor" href="#7-3-低级模型改动保护闸门-变更回归门禁" aria-label="锚点">#</a></h3>
-<p>为了避免低级模型在修 bug 或新增功能时引入新问题，<code>services/backend/src/services/changeRegressionGate.js</code><br>实现了统一的变更回归门禁（Change Regression Gate，兼容旧文件 <code>bugfixRegressionGate.js</code>）。</p>
+<p>为了避免低级模型在修 bug 或新增功能时引入新问题，<code>runtime/node/backend/src/services/changeRegressionGate.js</code><br>实现了统一的变更回归门禁（Change Regression Gate，兼容旧文件 <code>bugfixRegressionGate.js</code>）。</p>
 <p>优先配置键（新命名空间）：</p>
 <ul><li><code>KHY_CHANGE_REGRESSION_GATE</code></li><li><code>KHY_CHANGE_LOW_TIER_ONLY</code></li><li><code>KHY_CHANGE_GATE_INCLUDE_FEATURE</code></li><li><code>KHY_CHANGE_MIN_REQUIRED_STEPS</code></li><li><code>KHY_CHANGE_GATE_BASELINE</code></li><li><code>KHY_CHANGE_GATE_FAIL_OPEN</code></li><li><code>KHY_CHANGE_FAIL_ON_MISSING_REQUIRED_STEPS</code></li></ul>
 <p>兼容配置键（旧命名空间）：</p>
 <ul><li><code>KHY_BUGFIX_*</code>（仅作回退，建议逐步迁移到 <code>KHY_CHANGE_*</code>）</li></ul>
 <p>建议最小验证：</p>
-<pre><code class="language-bash">npm --prefix services/backend <span class="hljs-built_in">test</span> -- services/backend/tests/services/bugfixRegressionGate.test.js services/backend/tests/services/agenticHarnessService.test.js</code></pre>
+<pre><code class="language-bash">npm --prefix services/backend <span class="hljs-built_in">test</span> -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js</code></pre>
 <h2 id="8-版本与发布流程">8. 版本与发布流程<a class="anchor" href="#8-版本与发布流程" aria-label="锚点">#</a></h2>
 <p>版本号必须三处一致：</p>
-<ol><li><code>platform/khy_platform/__init__.py</code></li><li><code>pyproject.toml</code></li><li><code>services/backend/package.json</code></li></ol>
+<ol><li><code>platform/khy_platform/__init__.py</code></li><li><code>pyproject.toml</code></li><li><code>runtime/node/backend/package.json</code></li></ol>
 <p>发布前先校验：</p>
 <pre><code class="language-bash">npm run check:version-sync</code></pre>
 <p>构建与上传（标准 Python 流程）：</p>
@@ -125,7 +125,7 @@ khy publish build
 khy publish self-pypi --version &lt;x.y.z&gt;</code></pre>
 <h2 id="9-pip-打包边界与目录约束">9. pip 打包边界与目录约束<a class="anchor" href="#9-pip-打包边界与目录约束" aria-label="锚点">#</a></h2>
 <p>为控制体积与保证 Windows 可安装性，pip 包遵循以下边界：</p>
-<ul><li>不打包大模型与重型产物：<code>*.gguf</code>、<code>*.safetensors</code>、<code>*.iso</code> 等</li><li>不打包依赖大目录：<code>services/backend/node_modules</code>、<code>quant/khyquant/frontend/node_modules</code>、<code>apps/ai-frontend/node_modules</code> 等</li></ul>
+<ul><li>不打包大模型与重型产物：<code>*.gguf</code>、<code>*.safetensors</code>、<code>*.iso</code> 等</li><li>不打包依赖大目录：<code>runtime/node/backend/node_modules</code>、<code>quant/khyquant/frontend/node_modules</code>、<code>apps/ai-frontend/node_modules</code> 等</li></ul>
 <p>同时必须保留以下目录结构（目录存在即可，文件可为空）：</p>
 <ul><li><code>services/backend/models</code></li><li><code>services/backend/ml/models</code></li><li><code>apps/ai-frontend/node_modules</code></li><li><code>platform/packages/shared/logs</code></li></ul>
 <p>这些目录用于运行时路径兼容、日志挂载和模型占位，不代表需要打包真实大文件。</p>
@@ -181,7 +181,7 @@ powershell <span class="hljs-literal">-ExecutionPolicy</span> Bypass <span class
 <p>它们改为<strong>首次使用时按平台从上游下载 + SHA256 校验 + 落到原路径</strong>。打包侧早已排除二者（<code>setup.py</code> 的 <code>EXCLUDE_PATTERNS</code>、<code>MANIFEST.in</code> 的 <code>prune</code>），本机已取消 git 跟踪（<code>git rm -r --cached</code>，磁盘文件保留，开发机命中快速路径，无需重新下载）。</p>
 <h3 id="12-1-清单-数据驱动-零硬编码">12.1 清单（数据驱动，零硬编码）<a class="anchor" href="#12-1-清单-数据驱动-零硬编码" aria-label="锚点">#</a></h3>
 <p>URL / 文件名 / SHA256 / 解压格式 / 子目录 / chmod 列表全部存于：</p>
-<pre><code>services/backend/config/runtime-binaries.json</code></pre>
+<pre><code>runtime/node/backend/config/runtime-binaries.json</code></pre>
 <p><code>platforms</code> 中某平台为 <code>null</code>，或 <code>sha256</code> 为空，表示该平台<strong>未固定</strong>：运行时会<strong>无声回退到系统已安装的二进制</strong>，绝不报错中断。</p>
 <h3 id="12-2-触发方式">12.2 触发方式<a class="anchor" href="#12-2-触发方式" aria-label="锚点">#</a></h3>
 <ul><li>惰性（自动）：首次启动 ollama-runner（<code>localLLMService.startOllamaRunner</code>）或导入 gguf 模型（<code>modelImportService.importFromPath</code>）前自动调用 <code>runtimeProvisioner.ensureRuntime(name)</code>。</li><li>显式（手动预拉取 / 查看状态）：</li></ul>
@@ -201,7 +201,7 @@ node scripts/release/pin-runtime-binaries.js --verify-layout <span class="hljs-c
 <h3 id="12-5-与第-11-节-windows-构建的关系">12.5 与第 11 节 Windows 构建的关系<a class="anchor" href="#12-5-与第-11-节-windows-构建的关系" aria-label="锚点">#</a></h3>
 <p>第 11 节的 Windows 一键脚本仍可把编译好的 <code>ollama.exe + lib/ollama</code> 回填到同一 <code>services/backend/bin/ollama-runner/</code> 路径，用于<strong>离线 wheel</strong>场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。</p>
 <h3 id="12-6-测试钩子">12.6 测试钩子<a class="anchor" href="#12-6-测试钩子" aria-label="锚点">#</a></h3>
-<p><code>runtimeProvisioner</code> 暴露 <code>KHY_RUNTIME_ROOT</code>（覆盖 backend 根）、<code>KHY_RUNTIME_MANIFEST</code>（覆盖清单路径）两个环境变量，并支持注入 <code>downloader</code> 形参，便于单测在临时目录中以真实 <code>tar</code> 解压、零网络验证（见 <code>services/backend/tests/services/runtimeProvisioner.test.js</code>）。</p>
+<p><code>runtimeProvisioner</code> 暴露 <code>KHY_RUNTIME_ROOT</code>（覆盖 backend 根）、<code>KHY_RUNTIME_MANIFEST</code>（覆盖清单路径）两个环境变量，并支持注入 <code>downloader</code> 形参，便于单测在临时目录中以真实 <code>tar</code> 解压、零网络验证（见 <code>runtime/node/backend/tests/services/runtimeProvisioner.test.js</code>）。</p>
 <h2 id="13-相关文档">13. 相关文档<a class="anchor" href="#13-相关文档" aria-label="锚点">#</a></h2>
 <ul><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-015] khy-os-用户指南.md</code></li><li><code>docs/05_TEST_测试/TEST-RPT/[TEST-RPT-002] khy-os-测试指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-011] khy-os-学习指南.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003] ai-管理-访问与登录.md</code></li><li><code>docs/07_OPS_运维/OPS-MAN/[OPS-MAN-022] pip-安装布局参考.md</code></li><li><code>docs/06_DEPLOY_部署/[DEPLOY-MAN-011] pip-docker-打包部署.md</code></li></ul>
       </article>

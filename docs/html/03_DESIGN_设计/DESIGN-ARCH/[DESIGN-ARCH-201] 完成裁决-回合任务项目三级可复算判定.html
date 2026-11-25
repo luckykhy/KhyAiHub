@@ -76,7 +76,7 @@ khy hq task <span class="hljs-built_in">set</span> T-030 <span class="hljs-keywo
 <p><code>review → done</code> 的阻断项按「先证据、后判据」排列：缺 evidence 声明 / 目录不存在 / 目录为空 / 没有可机器核对的判据 / 任一 required 判据 fail·skip·unknown。放行时把 <code>{at, verdict, source, counts, total, verdicts}</code> 写入 <code>acceptance_audit</code> 入账。</p>
 <h3 id="5-3-项目">5.3 项目<a class="anchor" href="#5-3-项目" aria-label="锚点">#</a></h3>
 <p><code>khy hq close</code> 把任务面与交付面<strong>分成两条轴报，绝不合并成一个布尔</strong>：</p>
-<ul><li>任务面：done / review 任务逐条算四值，其余算未结，再由 <code>rollupTasks</code> 折叠 —— 任一 failed → failed；还有任务没到 done（含 review）→ partial（「阶段性完成」）；全部 done 但有条目 partial/unknown → partial/unknown；全部 done 且全部可复算 → done。</li><li>交付面：D1–D10 记分板（默认读 <code>works/data/khy/reports/delivery-baseline.json</code> 缓存，<code>--run-delivery</code> 现跑），GAP 不许被「任务全绿」遮住。</li></ul>
+<ul><li>任务面：done / review 任务逐条算四值，其余算未结，再由 <code>rollupTasks</code> 折叠 —— 任一 failed → failed；还有任务没到 done（含 review）→ partial（「阶段性完成」）；全部 done 但有条目 partial/unknown → partial/unknown；全部 done 且全部可复算 → done。</li><li>交付面：D1–D10 记分板（默认读<strong>运行时缓存</strong>，该缓存由 <code>scripts/ci/check-delivery-baseline.js --json</code> 生成；本机未跑过该检查，故缓存文件不在仓库里，<code>--run-delivery</code> 可现跑生成），GAP 不许被「任务全绿」遮住。</li></ul>
 <p>输出同时落 <code>works/data/khy/reports/PROJECT-STATUS.json</code>，供后续复核。总裁决非 done/partial 时 <code>khy hq close</code> 退出码 1。</p>
 <p><code>done</code> 任务在项目面按「已作出的决定」处理：仍校验 <code>checkHash</code> 与路径漂移，但不按 24h 保鲜重算 —— 否则做完一天的项目会自动退回 unknown。</p>
 <h2 id="6-已知限制-明说-不假装完备">6. 已知限制（明说，不假装完备）<a class="anchor" href="#6-已知限制-明说-不假装完备" aria-label="锚点">#</a></h2>

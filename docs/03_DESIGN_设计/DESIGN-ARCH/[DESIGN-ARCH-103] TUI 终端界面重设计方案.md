@@ -1,7 +1,7 @@
 <!-- IMPL-STATUS: done -->
 # [DESIGN-ARCH-103] TUI 终端界面重设计方案
 
-> **隶属**：本文属 **TUI 设计族**（20 编号 / 21 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
+> **隶属**：本文属 **TUI 设计族**（23 编号 / 24 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
 
 > ## ⚠ 本文档的规则部分已并入 [DESIGN-ARCH-102] Khy TUI 统一规则手册
 >
@@ -562,7 +562,7 @@ assert(require('ccLayout').sidebarWidth === undefined);
 | **P0-3** | `PromptFrame` 重写：宽度从 props；`fitBorder()` 双边框同函数；MIC 移出行；dev 断言 | `ink-components/PromptFrame.js` | 断言 `visWidth(top) === visWidth(bottom) === width`，覆盖 `cols ∈ {40,79,80,119,120,121,200} × 输入长度 {0,1,79,80,1000} × {纯 ASCII, CJK, emoji, 混合}`（28×4×4 组） |
 | **P0-4** | `wrapCell.js`：折行 + `visualRows()` 单一真源；`ToolLines.estimateLiteralRows` 改为调用它；软换行默认开启 | `tui/wrapCell.js`（新）、`ink-components/ToolLines.js`、`StreamingBlock.js` | 单测：`visualRows(text, w) === wrapCell(text, w).length`（属性测试）；随机 1000 组文本宽组合；CJK/emoji 双宽正确 |
 | **P0-5** | `chromeBudget.js`：chrome 账本单一真源；帧高 ≤ `rows-1` | `tui/chromeBudget.js`（新）、`utils/ccLayout.js`、`liveRegionBudget.js`、`railLayout.js` | 单测：所有调用点的 chrome 算出一致；属性测试断言任意 shares 组合下 `frameHeight ≤ rows-1` |
-| **P0-6** | 鼠标三档 `KHY_MOUSE`；修 `autoDetectTerminal` 兜底；探测结果入 `terminalCapabilities` | `tui/mouseButtons.js`、`runtime/terminalCapabilities.js` | 单测：`KHY_MOUSE` 三档的字节序列；未知终端下默认**不接管**（回归断言）；滚轮事件必走 `fireNative()` |
+| **P0-6** | 鼠标三档 `KHY_MOUSE`；修 `autoDetectTerminal` 兜底；探测结果入 `terminalCapabilities` | `tui/mouseButtons.js`、`runtime/node/backend/src/utils/terminal/terminalCapabilities.js` | 单测：`KHY_MOUSE` 三档的字节序列；未知终端下默认**不接管**（回归断言）；滚轮事件必走 `fireNative()` |
 
 ### Phase P1 —— 交互（依赖 P0）
 

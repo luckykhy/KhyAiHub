@@ -9,7 +9,7 @@ trigger: 在一个目录里新增第 N 个直接条目时；把一个平铺目�
 constraint: 任何目录的直接条目数不得超过其「可发现性预算」（顶层 50 / 分类 50 / 实现 40 / 文档 30，见 §2）；超预算的目录必须按「前缀家族」拆分为子目录，或（仅文档目录）提供一个**真编组**的 `00_INDEX_*`（单个分组块内条目数 ≤ 80，见 §3）；拆分必须整族一次移动，不得逐文件迁移；`.zcode` / `node_modules` / `vendor` / 产物目录 / 一切点目录不计入
 grants: 授权任何人在不询问维护者的前提下，对超预算目录执行「整族拆分子目录 + 留 re-export 壳」的标准动作（§4 给出精确步骤与代价模型）；授权对平铺目录的大规模 `git mv`（判定依据是可发现性预算，不是主观审美）；授权维护者按 §7 分层分批推进而不必一次做完
 benefit: 新人第一次进仓就能凭目录名预判内容，不必先 `ls | grep`；把「这个函数在哪」的检索成本从「全仓 grep + 人眼筛」压到「按层走一次路径」；同时**顺带修掉**一类长期潜伏 bug——实测本仓有 24 处深层 require 因历史搬迁时 `../` 级数算错而指向不存在的路径（`[DESIGN-LAY-005]` §2.1 已登记），本规范的「整族一次移动 + 出边计数」正是该缺陷的根因疗法
-exception: 见 §5 例外节——`migrations/`、`assets/`、`规则卡/`（生成物，禁手改）、工具约定目录（`.github/` 等点目录）、以及 `services/backend/src/services` 的存量基线（进 §8 基线台账，只降不升）
+exception: 见 §5 例外节——`migrations/`、`assets/`、`规则卡/`（生成物，禁手改）、工具约定目录（`.github/` 等点目录）、以及 `runtime/node/backend/src/services` 的存量基线（进 §8 基线台账，只降不升）
 version: "1.1.0 (2026-09-18) 步骤2.1 tool* 示范批实迁后订正代价模型（§1.3.1：`./` 边按目标解析判定、留壳使父目录 +1）；初版 1.0.0 本文配套原型 scripts/ci/discoverability-demo.js 14 场景实测；实测存量 40 error + 3 warning 全部逐条核验为真"
 status: draft
 ssot: docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] 仓库层级可发现性规范.md
@@ -27,7 +27,7 @@ owner: architecture-team
 
 > **定位**：管「**东西放在哪个目录里、找不找得到**」。`[DESIGN-LAY-005]` 已经把「顶层七个板块是哪几层、能不能跨层」讲清楚了（纵向轴），`[DESIGN-LAY-002]` 已经把「层内文件该叫什麼名、别的包能不能依赖它」讲清楚了（横向可见性）。但**「层内一个目录里塞了 808 个东西」这件事，三篇 LAY-* 都管不到**——布局守卫只看顶层目录登没登记（`layer-registry`），不看层内有多深多宽。本文补的就是这一段。
 >
-> **结论**：① 「找不到东西」不是主观抱怨，而是一条**可测量的不等式**——一个目录的直接条目数超过它所属档位的预算，读者就无法凭目录名预判内容；② 拆目录的最大风险不是拆错，而是**改动爆炸**：实测单是 `services/backend/src` 就有 **2979 处相对 require**，任何 naive 搬迁都会连带制造一批新的 `unresolved-require`（本仓已有 24 处这种历史伤疤）；③ 因此本规范强制「**整族一次移动 + 留 re-export 壳**」，并用 §4 的代价模型把「要改几行」在动手前算清楚。
+> **结论**：① 「找不到东西」不是主观抱怨，而是一条**可测量的不等式**——一个目录的直接条目数超过它所属档位的预算，读者就无法凭目录名预判内容；② 拆目录的最大风险不是拆错，而是**改动爆炸**：实测单是 `runtime/node/backend/src` 就有 **2979 处相对 require**，任何 naive 搬迁都会连带制造一批新的 `unresolved-require`（本仓已有 24 处这种历史伤疤）；③ 因此本规范强制「**整族一次移动 + 留 re-export 壳**」，并用 §4 的代价模型把「要改几行」在动手前算清楚。
 >
 > **守卫**：`scripts/ci/check-discoverability.js`（`npm run check:discoverability`）。判定逻辑在纯叶子 `scripts/lib/discoverabilityGuard.js`（零 IO、确定性、绝不抛、可单测）。本文的预算值、豁免名单在该叶子内以常量落地；改本文须同步改叶子。
 >
@@ -49,24 +49,24 @@ owner: architecture-team
 
 | 直接条目 | 档位预算 | 目录 | 性质 |
 | --- | --- | --- | --- |
-| **808** | 40 | `services/backend/src/services/` | 661 文件 + 148 目录平铺；同一件事既有 `a2a/` 目录又有 `a2aFacade.js`/`a2aRegistry.js` 旁置 |
-| **745** | 40 | `services/backend/tests/` | 测试与源码同构性完全丢失 |
-| **638** | 40 | `services/backend/tests/services/` | 上一条的下钻层，同样平铺 |
+| **808** | 40 | `runtime/node/backend/src/services/` | 661 文件 + 148 目录平铺；同一件事既有 `a2a/` 目录又有 `a2aFacade.js`/`a2aRegistry.js` 旁置 |
+| **745** | 40 | `runtime/node/backend/tests/` | 测试与源码同构性完全丢失 |
+| **638** | 40 | `runtime/node/backend/tests/services/` | 上一条的下钻层，同样平铺 |
 | **370** | 30 | `docs/07_OPS_运维/` | 366 份 `OPS-MAN-*.md` 平铺 |
-| **267** | 40 | `services/backend/tests/cli/` | |
+| **267** | 40 | `runtime/node/backend/tests/cli/` | |
 | **256** | 30 | `docs/03_DESIGN_设计/` | 222 份 `DESIGN-ARCH-*.md` 平铺 |
-| **224** | 40 | `services/backend/src/tools/` | 122 文件 + 102 目录 |
-| **191** | 40 | `services/backend/src/cli/` | |
+| **224** | 40 | `runtime/node/backend/src/tools/` | 122 文件 + 102 目录 |
+| **191** | 40 | `runtime/node/backend/src/cli/` | |
 | **188** | 30 | `docs/10_规范/` | 含 158 个 `规则卡/` 子条目 |
 | **158** | 30 | `docs/10_规范/规则卡/` | 生成物，见 §5 例外 |
-| **153** | 40 | `services/backend/src/cli/handlers/` | |
-| **133** | 40 | `services/backend/src/services/gateway/` | |
+| **153** | 40 | `runtime/node/backend/src/cli/handlers/` | |
+| **133** | 40 | `runtime/node/backend/src/services/gateway/` | |
 
 **判据不是「文件多」**，而是**「读者能否凭目录名预判内容」**。`toolCalling.js` 与 `toolUseLoopCore.js` 并排躺在 808 个兄弟里，读者无法预判「tool 相关的东西都在一起」——因为它们**确实不在一起**，是散在 661 个文件里的 33 个。
 
 ### 1.2 「前缀家族」证明拆分是**低 churn** 的
 
-同一份实测数据里，`services/backend/src/services/` 的 661 个文件可归出 **18 个前缀家族**：
+同一份实测数据里，`runtime/node/backend/src/services/` 的 661 个文件可归出 **18 个前缀家族**：
 
 ```text
   33  tool*      e.g. toolAccessGateway.js, toolCallCorrection.js, toolGuards.js
@@ -86,7 +86,7 @@ owner: architecture-team
 
 ### 1.3 代价模型：为什么必须「整族一次移动」
 
-实测 `tool*` 家族 33 个文件的真实代价（`node docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] move-cost.js --dir=services/backend/src/services --prefix=tool`）：
+实测 `tool*` 家族 33 个文件的真实代价（`node docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] move-cost.js --dir=runtime/node/backend/src/services --prefix=tool`）：
 
 | 边类型 | 处数 | 留下 re-export 壳后 | 说明 |
 | --- | --- | --- | --- |
@@ -138,7 +138,7 @@ owner: architecture-team
 ⇒ 父目录条目净变化 = (N + 1) − N = +1
 ```
 
-**实测**：`services/backend/src/services` `808 → 809`（**+1**），与上式一致。
+**实测**：`runtime/node/backend/src/services` `808 → 809`（**+1**），与上式一致。
 
 > **推论（对步骤 3 有决定性影响）**：**在 §4.2 的壳清理完成之前，
 > 「整族迁移」并不降低父目录的可发现性读数**，反而 +1。
@@ -188,7 +188,7 @@ errors: 40    warnings: 3    超预算目录: 40
 | `implementation` | **40** | `src/**`、`tests/**`、`scripts/**` | 靠 grep / IDE 跳转，容忍度中 |
 | `docs` | **30** | `docs/NN_*/` 本身 | **靠人眼扫索引**，容忍度最低 |
 
-**为什么文档档最严**：代码目录有 Ctrl+P / go-to-definition 兜底；文档目录**没有**——读者只能一个个点。所以 `docs/07_OPS_运维` 的 370 比 `services/backend/src/services` 的 808 更阻碍检索，尽管数字更小。
+**为什么文档档最严**：代码目录有 Ctrl+P / go-to-definition 兜底；文档目录**没有**——读者只能一个个点。所以 `docs/07_OPS_运维` 的 370 比 `runtime/node/backend/src/services` 的 808 更阻碍检索，尽管数字更小。
 
 ### 2.2 预算是「预算」不是「禁令」
 
@@ -203,9 +203,9 @@ errors: 40    warnings: 3    超预算目录: 40
 **判据（可机器判）**：同目录里存在 ≥ 6 个共享同一文件名前缀（首个驼峰边界或 `-`/`_` 之前）的文件 → 该家族应移入同名子目录。
 
 ```text
-services/backend/src/services/toolAccessGateway.js   →  services/backend/src/services/tool/accessGateway.js
-services/backend/src/services/toolGuards.js          →  services/backend/src/services/tool/guards.js
-services/backend/src/services/toolSpec.js            →  services/backend/src/services/tool/spec.js
+runtime/node/backend/src/services/toolAccessGateway.js   →  runtime/node/backend/src/services/tool/accessGateway.js
+runtime/node/backend/src/services/toolGuards.js          →  runtime/node/backend/src/services/tool/guards.js
+runtime/node/backend/src/services/toolSpec.js            →  runtime/node/backend/src/services/tool/spec.js
 ```
 
 > **两种落点，各有代价**（必须二选一并写进迁移批次表）：
@@ -313,7 +313,7 @@ docs/07_OPS_运维/
 | `vendor/`、`node_modules/` | 第三方代码落点，不是本仓的层级设计 | 叶子层 `EXEMPT_NAMES` |
 | `dist/build/out/release/coverage/_build/dist-electron` | 已由 `[DESIGN-LAY-004]` 管（产物单一根） | 叶子层 `EXEMPT_NAMES`，与 004 共用名单 |
 | **一切点目录**（`.github/`、`.claude/`、`.zcode/`…） | 按**工具约定**命名，改它们等于改工具契约 | `isDotDir` |
-| `services/backend/src/services` 等 40 处存量 | 存量债务，见 §8 | 进基线，**只降不升** |
+| `runtime/node/backend/src/services` 等 40 处存量 | 存量债务，见 §8 | 进基线，**只降不升** |
 
 > **例外不是豁免权，是登记义务**。每条例外必须在 §5 表格里说明「为什么不能归入正常判据」，且必须在叶子常量里同步落地。**只改本文不改叶子，或只改叶子不改本文，同样视为违规。**
 
@@ -363,10 +363,10 @@ docs/07_OPS_运维/
 
 | 批 | 目标 | 文件数 | 须改边（实测/预估） | 收益（迁移后 → 壳清理后） |
 | --- | --- | --- | --- | --- |
-| **2.1 ✓ 已完成** | `services/backend/src/services` 的 `tool*` → `tool/` | 33 | **407 = 98 出边 + 309 `./` 边**（初版误估 98） | 808 → **809**（含壳） → **776**（清壳后） |
+| **2.1 ✓ 已完成** | `runtime/node/backend/src/services` 的 `tool*` → `tool/` | 33 | **407 = 98 出边 + 309 `./` 边**（初版误估 98） | 808 → **809**（含壳） → **776**（清壳后） |
 | 2.2 | `docs/07_OPS_运维` 建真编组索引 | 0（只改索引） | 0 | 消除 1 条 `no-grouping` |
 | 2.3 | `docs/03_DESIGN_设计`、`docs/10_规范` 建真编组索引 | 0 | 0 | 消除 2 条 `no-grouping` |
-| 2.4 | `services/backend/tests/**` 镜像源码的族划分 | ~200 | 待测 | 745 / 638 两处 |
+| 2.4 | `runtime/node/backend/tests/**` 镜像源码的族划分 | ~200 | 待测 | 745 / 638 两处 |
 | 2.5 | 其余 `services/backend/**` 热点 | — | 待测 | — |
 
 > ⚠ **收益栏必须写两个数**（见 §4.2）：含壳的「迁移后读数」与「壳清理后读数」。
@@ -467,7 +467,7 @@ node scripts/ci/check-discoverability.js --top=12
 node docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] family-probe.js
 
 # 迁移代价（动手前必算）
-node docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] move-cost.js --dir=services/backend/src/services --prefix=tool
+node docs/10_规范/DESIGN-LAY/[DESIGN-LAY-006] move-cost.js --dir=runtime/node/backend/src/services --prefix=tool
 
 # 反例矩阵
 node scripts/ci/discoverability-demo.js --all
