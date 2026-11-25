@@ -1125,4 +1125,7 @@ module.exports = {
   parseProviderModel,
   getRuntimeDiagnostics,
   getPoolDefaultModelMap,
+  // [DESIGN-ARCH-228] 静态默认模型表（**不含** env 合并结果，getPoolDefaultModelMap 那个是合并后的）。
+  // 模型注册播种器要的是「代码自己声明的那些」，把 env 也种进去等于让 DB 冒充最高优先级层。
+  DEFAULT_POOL_DEFAULT_MODEL_MAP,
 };

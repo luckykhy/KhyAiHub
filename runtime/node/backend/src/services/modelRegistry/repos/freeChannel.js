@@ -19,13 +19,14 @@ function upsertChannel(row) {
   try {
     db.prepare(
       `INSERT INTO model_free_channel
-         (channel_key, display_name, provider, note, configure_hint, ordinal, enabled, source, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (channel_key, display_name, provider, note, configure_hint, console_url, ordinal, enabled, source, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(channel_key) DO UPDATE SET
          display_name = excluded.display_name,
          provider = excluded.provider,
          note = excluded.note,
          configure_hint = excluded.configure_hint,
+         console_url = excluded.console_url,
          ordinal = excluded.ordinal,
          enabled = excluded.enabled,
          source = excluded.source,
@@ -36,6 +37,7 @@ function upsertChannel(row) {
       String(row.provider || ''),
       String(row.note || ''),
       String(row.configureHint || ''),
+      String(row.consoleUrl || ''),
       Number(row.ordinal) || 0,
       row.enabled === false ? 0 : 1,
       String(row.source || 'builtin_seed'),
@@ -138,6 +140,7 @@ function _mapChannel(r) {
     provider: String(r.provider || ''),
     note: String(r.note || ''),
     configureHint: String(r.configure_hint || ''),
+    consoleUrl: String(r.console_url || ''),
     ordinal: Number(r.ordinal) || 0,
     enabled: !!r.enabled,
     source: String(r.source || 'builtin_seed'),
