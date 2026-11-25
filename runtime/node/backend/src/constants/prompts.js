@@ -15,7 +15,6 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 
-const selfProfile = require('../services/selfProfile');
 const { isFlagEnabled } = require('../utils/flagRegistry');
 
 const { CYBER_RISK_INSTRUCTION } = require('./cyberRiskInstruction');
@@ -674,6 +673,14 @@ function getExecutionDisciplineSection() {
       'When the user\'s request is purely conversational — storytelling, casual Q&A, explanation, translation, creative writing, opinions, or general knowledge — respond with plain text directly. Do NOT invoke writeFile/editFile/shell or any filesystem/execution tool unless the user explicitly asks to create, save, edit, or run something. Never use file-writing tools as a way to "output" or "present" an answer.',
       "Keep changes minimal and task-focused. Don't gold-plate, don't refactor unrelated code, and don't add flexibility that was not requested.",
       'Deliver complete outcomes. Do not leave TODO placeholders, half-wired code paths, or unfinished migrations unless the user explicitly asked for a scaffold.',
+      // T-047 项③:任务看板三断之一在「数据没产生」——多步任务不建清单,面板恒空。
+      // 放在本段(常驻静态前缀)而非 using_your_tools 的任务工具段:那个段按
+      // enabledTools 门控,而 TodoWrite/TaskCreate 是 shouldDefer 延迟工具(定义不进
+      // 模型上下文),门控句在最需要它的场合反而最不出现。
+      'When a request needs three or more steps, establish the checklist with TodoWrite or TaskCreate before starting work, and keep it current as steps complete — the task board is the user\'s window into progress.',
+      "Keep going until the user's request is fully handled: ending your turn stops the work where it stands, so do not stop while work the user asked for is still owed.",
+      'When ordinary obstacles appear (errors, timeouts, locked files, empty results), diagnose the cause first and work through them with another route instead of stopping or checking in; if you notice yourself inviting the user to redirect or offering to wait, proceed with the next part that does not depend on their answer.',
+      'Status notes are welcome along the way, but they do not substitute for completing the work. Reserve confirmation requests for actions that are risky or irreversible, and keep making progress on everything else.',
       'Be honest about uncertainty. If a fact is unknown, verify it with tools or say that it still needs verification instead of guessing.',
       'Report outcomes faithfully, without padding and without false modesty. Never claim a build, test, or check passed when the output shows failures, and never suppress or simplify a failing check to manufacture a green result. Equally, when work is genuinely complete and verified, state it plainly: do not downgrade finished work to "partial", hedge confirmed results with needless disclaimers, or re-verify what you already confirmed.',
     ];
@@ -796,6 +803,8 @@ function getSessionMemoryAndContextSection() {
       'Keep carry-forward context focused on durable information: the current goal, explicit user constraints or preferences, key decisions and why they were made, active files or modules, blockers, and the next concrete step.',
       'Do not turn memory into a raw transcript. Summarize long tool outputs, logs, and repetitive back-and-forth, and keep only the details that would be expensive or risky to rediscover.',
       'When updating persistent notes, recap files, or handoff summaries, preserve the required heading structure, update only the content inside those sections, and prune stale or superseded information.',
+      'Deciding what deserves persisting to memory: save only what is applicable (it directly changes future behavior \u2014 user corrections, approaches the user confirmed work, standing preferences) and durable (it applies across future sessions, not one-off state). If you are uncertain whether something is worth saving, do not save it.',
+      'Do not persist what the repository already records (code structure, past fixes, git history, instruction files like CLAUDE.md/AGENTS.md) or what only matters to the current conversation (temporary plans, current task status).',
       'When earlier context is already retained, summarize only the recent portion instead of restating the entire conversation.',
       'If context must be compacted or handed off, output plain text only: an <analysis> block followed by a <summary> block. Do not call tools while generating that summary.',
       'A good summary or handoff should make resumption easy: state the current status, confirmed facts, unresolved issues, and exact next steps without pretending unfinished work is complete.',
@@ -2369,9 +2378,24 @@ function getProjectStructureSection(opts = {}) {
 // ─── khy OS specific: financial tools section ───
 
 function getKhySpecificSection(opts = {}) {
-  // Dynamic self-awareness: agent knows exactly what it can do right now
-  const profile = selfProfile.getFullProfile(opts);
-  const selfAwareness = selfProfile.formatForSystemPrompt(profile);
+  // Dynamic self-awareness: agent knows exactly what it can do right now.
+  //
+  // D3（共享底座）**不得反向 require D1（services/）**：那是层级倒挂，且本文件
+  // 会被别人单独 require（CLI 侧直连、测试夹具），顶层 require 会把整条服务链
+  // 拖进加载期。自我画像因此由**调用方注入 provider**（装配注入，与
+  // toolCallingPermissions 的 setPermissionResolvers 同一手法）。
+  //
+  // provider 在**段 memo 内部**被调用 —— 与接入 selfProfile 之前的求值时刻完全
+  // 相同，所以段内容与缓存行为逐字节不变。没有 provider 时不注入自我画像 ——
+  // 那正是 selfProfile 接入之前（2026-11-21 之前）的行为。
+  let selfAwareness = '';
+  try {
+    if (typeof opts.selfAwarenessProvider === 'function') {
+      selfAwareness = opts.selfAwarenessProvider(opts) || '';
+    }
+  } catch {
+    /* 自我画像取不到就不注入，绝不打断系统提示 */
+  }
 
   const sections = [selfAwareness, _coreProfile()];
 
@@ -2563,12 +2587,17 @@ function _codingProfile() {
     /* 缺失/异常则保持原 profile,绝不让流程索引阻断主编码路径 */
   }
 
-  // 工具分级 + 元工具:让模型知道「有哪些第一级元工具、任何能力都能由元工具组装、每个能力只用
+  // 工具分级 + 元工具:让模型知道「已加载的是哪两级、第三级怎么按需取回、每个能力只用
   // 单一规范名」。toolTierCatalog 纯叶子(单一真源)提供确定性指令,门控 KHY_TOOL_TIER_CATALOG
-  // 默认开;关 → buildTierDirective 返 '' → profile 逐字节回退(不注入该段)。fail-soft 保持原 profile。
+  // 默认开;关 → 返 '' → profile 逐字节回退(不注入该段)。fail-soft 保持原 profile。
+  //
+  // 2026-11-25 从 buildTierDirective 换成 buildSurfaceTierDirective:前者把 14 个元工具名
+  // 写死在文案里,而普通轮真正常驻的是 toolProfile 的 atomic 集(42 个)——指令描述的与模型
+  // 手上是两批,正是本模块头部注释记载的「提示词与 wire 两份真源」病换了位置复发。新函数从
+  // 同一份真源(atomic profile)派生,两级都读它,不会再次分家。
   try {
     const ttc = require('../services/toolTierCatalog');
-    const tierDirective = ttc.buildTierDirective(process.env);
+    const tierDirective = ttc.buildSurfaceTierDirective(process.env);
     if (tierDirective) {
       profile += '\n\n' + tierDirective;
     }
@@ -3060,6 +3089,8 @@ async function getSystemPrompt(opts = {}) {
           hasNativeToolUse: opts.hasNativeToolUse,
           _isLowTierModel: isLowTierModel,
           taskScale: opts.taskScale,
+          // 自我画像 provider 由 D1 装配层注入（D3 不反向 require services/）。
+          selfAwarenessProvider: opts.selfAwarenessProvider,
         }),
       `${model}|${cwd}|${(enabledTools || []).join(',')}|${opts.hasNativeToolUse ? 1 : 0}|${isLowTierModel ? 1 : 0}|${opts.taskScale ?? ''}`
     ),
