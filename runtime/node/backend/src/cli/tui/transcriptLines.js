@@ -43,6 +43,146 @@ const { buildThinkingSummary, buildThinkingHeader } = require('../thinkingDurati
 const TOOL_BODY_LINE_CAP = 200;
 // 单行硬截断宽度兜底(cols 非法时用)。
 const DEFAULT_COLS = 80;
+// 过程组合并(T-045,门控 KHY_TUI_INLINE_TOOL_GROUPS 默认开):把 ProcessGroup 的
+// groupTimeline 接进内联投影 —— 单条 {type:'tool'} 条目(直播 tlPushTool 产的正是它)
+// 并入相邻工具成组;此前内联投影不认单条条目,回合结束后工具行整段消失(Static 路径
+// 靠 ProcessGroup 兜底,内联没有)。fail-soft require:缺叶子 → 不合并,历史平铺路径。
+let _processGroup = null;
+try {
+  _processGroup = require('./ink-components/ProcessGroup');
+} catch {
+  _processGroup = null;
+}
+// 决策行逐条展开的门控判据(T-048,cardClick.js 是「门控与命中纯逻辑」单一真源)。
+// fail-soft require 与 _processGroup 同款理由:叶子取不到时行为必须与今天逐字节相同
+// (不产锚点、不加提示),「叶子加载不了」也必须落到同一条路上。
+let _cardClick = null;
+try {
+  _cardClick = require('./ink-components/cardClick');
+} catch {
+  _cardClick = null;
+}
+// T-048 项2(点击展开)门控 KHY_DECISION_LINE_EXPAND(默认开)的投影期求值。
+// 叶子缺失 ⇒  false ⇒ 不产 decision 折叠锚点、不加展开提示(逐字节回退今日)——
+// 默认开的语义只在叶子在场时成立,缺叶子时选择「与今天一致」而不是「凭空开新功能」。
+function _decisionExpandOn(env) {
+  if (_cardClick && typeof _cardClick.decisionLineExpandEnabled === 'function') {
+    return _cardClick.decisionLineExpandEnabled(env);
+  }
+  return false;
+}
+// 决策行折叠态的点击提示。与 App.js 的 _THINKING_CLICK_HINT 同一文案(App 经
+// ctx.thinkingHint 注入);缺省用本常量 —— thinkingDuration.DEFAULT_EXPAND_HINT 是
+// 「（Ctrl+O 展开）」(committed 侧口径),内联可点区域的口径是「（点击展开）」。
+const _DECISION_CLICK_HINT = '（点击展开）';
+// 卡片注册表的合并策略(取策略叶子:注册表缺失/损坏/校验不过 ⇒ null ⇒ 不传策略)。
+// fail-soft require 与 _processGroup 同款理由:叶子本身取不到策略时行为必须与今天逐字节
+// 相同,而「叶子加载不了」也必须落到同一条路上,不许把 TUI 拖崩。
+// 懒加载 + 模块级记忆化在叶子内部(渲染路径禁 IO,见其头部);这里只做「取不到就 null」。
+let _cardTimelinePolicy = null;
+try {
+  _cardTimelinePolicy = require('../cardRegistryPolicy').cardTimelinePolicy;
+} catch {
+  _cardTimelinePolicy = null;
+}
+// 取合并策略:叶子缺失 ⇒ 恒 null(等价于今日「只传 1 参」)。
+function _mergePolicy() {
+  if (typeof _cardTimelinePolicy !== 'function') {
+    return null;
+  }
+  try {
+    return _cardTimelinePolicy();
+  } catch {
+    return null;
+  }
+}
+const _IG_OFF = new Set(['0', 'false', 'off', 'no']);
+
+function inlineGroupsEnabled(env) {
+  const e = env || process.env || {};
+  const v = String(e.KHY_TUI_INLINE_TOOL_GROUPS == null ? '' : e.KHY_TUI_INLINE_TOOL_GROUPS)
+    .trim()
+    .toLowerCase();
+  return !_IG_OFF.has(v);
+}
+// ── T-045 主动线分区(门控 KHY_ACTIVE_LINE_ZONES 默认开)────────────────────
+// 用户实测「TUI 执行过程散乱」的最后一块:live 区(committed + streaming +
+// activity 统一投影成的 _mainContentLines)里 notice / decision / turn-stats /
+// 思考 / 工具 / 活动行全平铺,用户分不出「哪段是权限、哪段是思考、哪段是工具」。
+// 分区在**投影层**做:每一行归类进六个 zone 之一,连续同类行的区间前插一行
+// dim 标签行(`── 标签 ──`,沿用 splitTaskLinesBySource 的 dim 标签先例与
+// CcPhoneLinkPanel._pushSection 的 `── label ──` 文案)。
+//
+// 纪律(治 T-045 的边界,改动前必读):
+//   - 分区是**呈现层聚合**,不改数据层行对象契约:标签行只是 lines 里多出来的
+//     一行,roles 为空、folds 带 {kind:'zone'} 锚点(Viewport 据它上 dimColor,
+//     见 Viewport.js 的 linePropsAt)。原行全部保留、原序不动。
+//   - **绝不吞行**:既有折叠/展开管线照旧够到每一行 —— Ctrl+O 的 showAll、
+//     expandedThinking / expandedOverflow / expandedDecision 与 T-048 的
+//     decision 锚点都不受分区影响(标签行不带 key、不带 body,lineClickAt 的
+//     三类判据 thinking/overflow/decision 永不命中它)。
+//   - 门控关 ⇒ 一个标签行都不插,逐字节回退今日平铺。
+//   - 平行数组恒同长:插标签行时 lines/roles/folds 三数组同步增长。
+const _ZONE_OFF = new Set(['0', 'false', 'off', 'no']);
+
+// 六个分区的展示标签(单一真源:App.js 的 live 区分标签也行取这里,不另写一份)。
+const ZONE_LABELS = {
+  notice: '通知',
+  decision: '权限决定',
+  'turn-stats': '回合统计',
+  thinking: '思考',
+  tool: '工具',
+  activity: '活动',
+};
+
+// 分区总闸(默认开)。=0/false/off/no → 关 → 逐字节回退今日平铺。
+function activeLineZonesEnabled(env) {
+  const e = env || process.env || {};
+  const v = String(e.KHY_ACTIVE_LINE_ZONES == null ? '' : e.KHY_ACTIVE_LINE_ZONES)
+    .trim()
+    .toLowerCase();
+  return !_ZONE_OFF.has(v);
+}
+
+// 分区标签行的文本形态。取不到标签(未知 zone)→ '' ⇒ 调用方不插行
+// (绝不为未知类别造文案)。
+function zoneLabelLine(zone) {
+  const label = ZONE_LABELS[zone];
+  return label ? `── ${label} ──` : '';
+}
+
+/**
+ * T-045 主动线分区:把一行归入区间(需要时先插 dim 标签行)。
+ *
+ * 抽成模块级是为了 buildTranscriptLineRecords 的括号跨度不因本功能增长
+ * (check-file-ratchet 的 maxFuncLines 棘轮 —— 与 _decisionProjection 抽出去
+ * 同一条理由)。sink = {lines, roles, folds, zones, runZone}:
+ *   - lines/roles/folds/zones 是装配期的四个平行数组(推进行即推进全部四个,
+ *     恒同长不变量因此只有一处维护点);
+ *   - runZone 是「当前打开的区间」,与行数组同行携带 ⇒ 上一态绝不猜。
+ *
+ * 区间语义(治「哪段是权限/思考/工具」):
+ *   - 行带 zone 且与当前区间不同 ⇒ 先插标签行再算本行(新区间起点);
+ *   - 行带 zone 且相同 ⇒ 并入当前区间(同类连续行/跨消息同类只一个标签);
+ *   - 行未归类(null:用户话/答复正文/错误…) ⇒ 关闭当前区间 —— 之后的同类行
+ *     重新开标签,绝不把隔着用户消息的两段工具算成同一个区。
+ */
+function _zoneEmitRow(sink, z) {
+  if (!z) {
+    sink.runZone = null;
+    return;
+  }
+  if (z !== sink.runZone) {
+    const label = zoneLabelLine(z);
+    if (label) {
+      sink.lines.push(label);
+      sink.roles.push('');
+      sink.folds.push(null);
+      sink.zones.push(z);
+    }
+  }
+  sink.runZone = z;
+}
 // 「不裁剪」预算:传给 summarizeTool 的 capOverride。用 MAX_SAFE_INTEGER 而不是
 // Infinity —— 下游 truncateToWidth / truncatePathMiddle 都对**非有限数**另有分支
 // (前者可能返回空串),有限大数才保证「原样返回」。
@@ -215,7 +355,19 @@ function _toolLines(tools, ctx, keyBase) {
       marks.push(null);
     }
   }
-  return { lines: out, marks };
+  // T-045 主动线分区:本函数产出的每一行都是工具行(摘要头/溢出锚点/展开正文),
+  // zone 恒 'tool' —— 分区标签行的插入点由 buildTranscriptLineRecords 统一裁决,
+  // 这里只做归类(门控关时整个数组被忽略,逐字节回退今日)。
+  return { lines: out, marks, zones: new Array(out.length).fill('tool') };
+}
+
+// 段间分隔空行(text / thinking / tools 三个分支共用)。抽成模块级一是少写三遍,
+// 二是让三个分支的头部形状保持可辨(缩进同款的六行重复块会撞上 check-file-ratchet
+// 的 dupBlock 探测器 —— 归一化后注释是被剥掉的,只有代码形状能区分它们)。
+function _pushSep(out, marks, zones) {
+  out.push('');
+  marks.push(null);
+  zones.push(null);
 }
 
 // 助手消息的 timeline 条目(text / thinking / tools)。这里逐条投影,连续 tools
@@ -230,15 +382,34 @@ function _toolLines(tools, ctx, keyBase) {
 function _timelineLines(timeline, ctx, keyBase) {
   const out = [];
   const marks = [];
+  // T-045 主动线分区:与 lines 同长同序的 zone 归类(思考段行 → 'thinking',
+  // 工具段行 → 'tool',答复正文/空行 → null)。由 buildTranscriptLineRecords
+  // 消费来插 dim 标签行;门控关时整个数组被忽略,逐字节回退今日平铺。
+  const zones = [];
   const _mark = (line, key, isAnchor = true) => {
     out.push(line);
     // `body` 区分「可点的折叠/展开头行」与「展开后的思维链正文行」:正文行同样带
     // 锚点信息(供 Viewport 画整块底色),但 App.js 的 lineClickAt 会跳过它们 ——
     // 否则展开态下每一行都变成折叠按钮,点正文会误收起。
     marks.push(key ? { kind: 'thinking', key, body: !isAnchor } : null);
+    zones.push('thinking');
   };
+  // 门控开 → ProcessGroup.groupTimeline 先行:单条 {type:'tool'} 条目并入相邻工具
+  // 成组(缺口 A 的修复),thinking/text 逐段合并保持答复连续。叶子缺失/门关 →
+  // 原数组直进(逐字节回退,单条 tool 条目按今日行为丢弃)。
+  // 第二参 mergePolicy 取自卡片注册表(_mergePolicy:取不到 ⇒ null ⇒ 不传策略 ⇒ 走
+  // ProcessGroup 的既有内联实现,逐字节回到今日行为)。
+  // ⚠ 注册表就绪时会按 family 细分:同一相里的 Read + Edit 从「1 个 tools 组」变成
+  // 「2 个组」。这是 [DESIGN-ARCH-224] 的既定语义,是**用户可见的默认路径变化**,
+  // 机理与受影响路径见 cardRegistryPolicy.js 头部。
+  const segs =
+    ctx.inlineToolGroups &&
+    _processGroup &&
+    typeof _processGroup.groupTimeline === 'function'
+      ? _processGroup.groupTimeline(timeline, _mergePolicy())
+      : timeline;
   let seg = -1;
-  for (const e of timeline) {
+  for (const e of segs) {
     seg += 1;
     if (!e || typeof e !== 'object') {
       continue;
@@ -248,20 +419,19 @@ function _timelineLines(timeline, ctx, keyBase) {
         continue;
       }
       if (out.length > 0) {
-        out.push('');
-        marks.push(null);
+        _pushSep(out, marks, zones);
       }
       for (const ln of _wrap(ctx.renderMarkdown(_str(e.text), ctx.cols), ctx.cols)) {
         out.push(ln);
         marks.push(null);
+        zones.push(null);
       }
     } else if (e.type === 'thinking') {
       if (!e.text) {
         continue;
       }
       if (out.length > 0) {
-        out.push('');
-        marks.push(null);
+        _pushSep(out, marks, zones);
       }
       const key = `${keyBase}:${seg}`;
       // 展开来源有二:全局 showAll(Ctrl+O)与**逐条点击**。后者只放开这一条。
@@ -276,21 +446,95 @@ function _timelineLines(timeline, ctx, keyBase) {
         _mark(buildThinkingSummary({ chars, durationMs: e.durationMs, hint: ctx.thinkingHint }), key);
       }
     } else if (e.type === 'tools') {
-      const rec = _toolLines(e.tools, ctx, `${keyBase}:${seg}`);
+      const list = Array.isArray(e.tools) ? e.tools : [];
+      // 同一回合连续工具 >1 → 分组头 + 折叠投影(门控开);单工具保持既有单行形态
+      // (与 ProcessGroup 的「单步不套壳」同一裁决)。
+      const rec =
+        ctx.inlineToolGroups && list.length > 1
+          ? _toolGroupLines(list, ctx, `${keyBase}:${seg}`)
+          : _toolLines(list, ctx, `${keyBase}:${seg}`);
       if (rec.lines.length === 0) {
         continue;
       }
       if (out.length > 0) {
-        out.push('');
-        marks.push(null);
+        _pushSep(out, marks, zones);
       }
       for (let i = 0; i < rec.lines.length; i++) {
         out.push(rec.lines[i]);
         marks.push(rec.marks[i] || null);
+        zones.push(rec.zones ? rec.zones[i] || null : 'tool');
       }
     }
   }
-  return { lines: out, marks };
+  return { lines: out, marks, zones };
+}
+
+// 内联分组头:⚙ N 个工具 · 状态 · 总耗时 (Ctrl+O 展开)。状态只说事实:
+// 全成 → 「全部完成」;有失败 → ✓N ✗M(失败步骤在头行下仍可见);还在跑 → 已完成计数。
+// 耗时只在工具对象真实携带 durationMs 时给(缺就省略,不编数)。
+function _toolGroupHeadLine(tools, showAll) {
+  let ok = 0;
+  let err = 0;
+  let pending = 0;
+  let durMs = 0;
+  let haveDur = false;
+  for (const t of tools) {
+    const r = t && t.result;
+    if (!r) {
+      pending += 1;
+      continue;
+    }
+    if (r.isError || r.is_error || r.error || r.success === false) {
+      err += 1;
+    } else {
+      ok += 1;
+    }
+    const d = Number(t && t.durationMs != null ? t.durationMs : r.durationMs);
+    if (Number.isFinite(d) && d > 0) {
+      durMs += d;
+      haveDur = true;
+    }
+  }
+  const parts = [`⚙ ${tools.length} 个工具`];
+  if (pending > 0) {
+    parts.push(`${ok + err}/${tools.length} 完成${err ? ` · ✗${err}` : ''}`);
+  } else if (err > 0) {
+    parts.push(`✓${ok} ✗${err}`);
+  } else {
+    parts.push('全部完成');
+  }
+  if (haveDur) {
+    parts.push(`总耗时 ${(durMs / 1000).toFixed(1)}s`);
+  }
+  return '  ' + parts.join(' · ') + (showAll ? '' : ' (Ctrl+O 展开)');
+}
+
+// 分组投影:头行 + 可见步骤行。折叠态只放**失败步骤**出列(红线:坏消息不许折进
+// 计数里),成功步骤由头行的 ✓/⚙ 计数代表;展开态(Ctrl+O)逐条平铺。marks 沿用
+// _toolLines 的 overflow 锚点(点击被裁的参数行就地展开)。
+function _toolGroupLines(tools, ctx, key) {
+  const out = [];
+  const marks = [];
+  const open = !!ctx.showAll;
+  out.push(_toolGroupHeadLine(tools, open));
+  marks.push(null);
+  const visible = open
+    ? tools
+    : tools.filter(
+        (t) =>
+          t &&
+          t.result &&
+          (t.result.isError || t.result.is_error || t.result.error || t.result.success === false)
+      );
+  if (visible.length > 0) {
+    const rec = _toolLines(visible, ctx, key);
+    for (let i = 0; i < rec.lines.length; i++) {
+      out.push(rec.lines[i]);
+      marks.push(rec.marks[i] || null);
+    }
+  }
+  // T-045 主动线分区:分组头与步骤行同属 tool 区(与 _toolLines 同口径)。
+  return { lines: out, marks, zones: new Array(out.length).fill('tool') };
 }
 
 // 附件 chip 行的纯文本形态。空串 = 本条消息没有 chip 行(调用方退回 `×N`)。
@@ -308,9 +552,16 @@ function _attachmentChipsLine(msg) {
 // 可逐条展开的行」,调用方按 lines.length 补 null。
 function _messageLines(msg, ctx, keyBase) {
   if (!msg || typeof msg !== 'object') {
-    return { lines: [], marks: [] };
+    return { lines: [], marks: [], zones: [] };
   }
-  const plain = (lines) => ({ lines, marks: null });
+  // T-045 主动线分区:zone 参数给「整条消息同属一个区」的角色(notice /
+  // turn-stats)用;不传 ⇒ zones 为 null(调用方按「本消息无分区信息」处理,
+  // 其行在装配期按未归类行处理 —— 会关闭当前区间,见 buildTranscriptLineRecords)。
+  const plain = (lines, zone) => ({
+    lines,
+    marks: null,
+    zones: zone ? new Array(lines.length).fill(zone) : null,
+  });
   const cols = ctx.cols;
   switch (msg.role) {
     case 'user': {
@@ -333,7 +584,7 @@ function _messageLines(msg, ctx, keyBase) {
       const timeline =
         Array.isArray(msg.timeline) && msg.timeline.length > 0 ? msg.timeline : null;
       if (timeline) {
-        const { lines, marks } = _timelineLines(timeline, ctx, keyBase);
+        const { lines, marks, zones } = _timelineLines(timeline, ctx, keyBase);
         // Non-streaming adapter fallback:timeline 只带工具时,可见答复在 content 里。
         const hasText = timeline.some((e) => e && e.type === 'text' && e.text);
         if (!hasText && msg.content) {
@@ -341,9 +592,11 @@ function _messageLines(msg, ctx, keyBase) {
           return {
             lines: [...head, ...lines],
             marks: new Array(head.length).fill(null).concat(marks),
+            // 答复正文行未归类(null),timeline 行的归类原样带上。
+            zones: new Array(head.length).fill(null).concat(zones || []),
           };
         }
-        return { lines, marks };
+        return { lines, marks, zones };
       }
       const lines = [];
       if (msg.content) {
@@ -353,7 +606,12 @@ function _messageLines(msg, ctx, keyBase) {
         const rec = _toolLines(msg.tools, ctx, `${keyBase}:plain`);
         // 正文行没有可展开锚点,摘要行才有 → 前面补齐 null 保持同长。
         const pad = new Array(lines.length).fill(null);
-        return { lines: lines.concat(rec.lines), marks: pad.concat(rec.marks) };
+        return {
+          lines: lines.concat(rec.lines),
+          marks: pad.concat(rec.marks),
+          // 正文行未归类,工具行进 tool 区(与 timeline 路径同口径)。
+          zones: pad.concat(rec.zones || []),
+        };
       }
       return plain(lines);
     }
@@ -375,41 +633,130 @@ function _messageLines(msg, ctx, keyBase) {
         const summary = typeof c.content === 'string' ? c.content : detail[0] || '';
         if (!ctx.showAll || detail.length <= 1) {
           const extra = detail.length > 1 ? '  (+' + (detail.length - 1) + ' 行)' : '';
-          return plain(_wrap('· ' + summary + extra, cols));
+          return plain(_wrap('· ' + summary + extra, cols), 'notice');
         }
         const out = _wrap('· ' + summary, cols);
         for (const ln of detail.slice(1)) {
           out.push(..._wrap('  ' + ln, cols));
         }
-        return plain(out);
+        return plain(out, 'notice');
       }
-      return plain(_wrap('· ' + _str(c), cols));
+      return plain(_wrap('· ' + _str(c), cols), 'notice');
     }
     case 'turn-stats':
-      return plain(msg.content ? _wrap(_str(msg.content), cols) : []);
+      // 回合统计行进 turn-stats 区(与 notice 同族:整条消息一个区)。
+      return plain(msg.content ? _wrap(_str(msg.content), cols) : [], 'turn-stats');
     // 授权决定的**判词**(useQueryBridge.buildDecisionRecord 写、此前只有 committed 侧
     // 的 Transcript.MessageBlock 画 ⇒ 应用内 Viewport 里那条决定是隐形的,与它自己的注释
     // 「让决定在浮层消失后仍可见」正好相反)。判词与 committed 侧共用 permissionNotice
     // 的同一份 decisionVerdict,两套渲染不会各说各话。
-    case 'decision': {
-      const v = _permissionNotice.decisionVerdict(msg.decision);
-      const tool = _str(msg.tool);
-      const arg = _str(msg.argSummary);
-      return plain(
-        _wrap(
-          `  ${v.mark}${v.label}${tool ? `：${tool}` : ''}${arg ? `(${_truncate(arg, 60)})` : ''}`,
-          cols
-        )
-      );
-    }
+    case 'decision':
+      // T-048:决策行的折叠/展开投影整体抽到模块级 _decisionProjection(见其头注)。
+      // 抽出去的收益不只是可读:_messageLines 的括号跨度不再因本功能增长
+      // (check-file-ratchet 的 maxFuncLines 棘轮),判词/锚点/展开逻辑仍在一处。
+      // T-045 主动线分区:决定行(折叠态头行 + 展开态参数正文)整条进 decision 区。
+      return (() => {
+        const rec = _decisionProjection(msg, ctx, keyBase, cols, plain);
+        return { ...rec, zones: new Array(rec.lines.length).fill('decision') };
+      })();
+    case 'qa':
+      // AskUserQuestion 的问答回显。此前**只有** committed 侧（Transcript.js:752-765）
+      // 画它，应用内 Viewport（KHY_INLINE_TRANSCRIPT 默认开 ⇒ 这是默认路径）的
+      // `_messageLines` 没有对应 case，落 `default` 去读 `msg.content`——而 qa 记录带的是
+      // `{qa:[{question,choice}]}`，没有 content ⇒ `plain([])` ⇒ 整条被跳过。
+      // 结果是：用户在卡片上选完，默认路径下那个选择**看不见**，与 committed 侧
+      // 「让决定在浮层消失后仍可见」的意图正好相反。
+      //
+      // 归到 decision 区而非新开第七个区：AskUserQuestion 与权限卡走同一条
+      // onControlRequest 控制请求路径（toolUseLoopCore.js:9142-9226），语义同族；
+      // 新开 zone 要动 ZONE_LABELS 与 App.js 的取用处，收益不抵成本。
+      // 文案与 committed 侧逐字节对齐（`? ` / `   → ` / `✗ 已取消提问`），两套渲染
+      // 不说两种话。
+      if (msg.cancelled) {
+        return plain(['✗ 已取消提问'], 'decision');
+      }
+      {
+        const rows = [];
+        (Array.isArray(msg.qa) ? msg.qa : []).forEach((item, i) => {
+          const q = _str(item && item.question);
+          const a = _str(item && item.choice);
+          if (q) {
+            rows.push(..._wrap('? ' + q, Math.max(20, cols - 2)));
+          }
+          if (a) {
+            rows.push(..._wrap('   → ' + a, Math.max(20, cols - 2)));
+          }
+        });
+        return rows.length > 0 ? plain(rows, 'decision') : plain([]);
+      }
     default: {
-      // 未知/展示型角色(decision / expansion / qa / 未来新增)统一走保守文本投影,
+      // 未知/展示型角色(expansion / qa / 未来新增)统一走保守文本投影,
       // 拿不到文本就整条跳过 —— 前向兼容 fail-soft,绝不因新角色抛错。
       const c = msg.content;
       const text = _str(c && typeof c === 'object' ? c.text || c.content : c);
       return plain(text ? _wrap(text, cols) : []);
     }
   }
+}
+
+/**
+ * 授权决定行的投影(T-048)。返回 `{lines, marks}`(与 _messageLines 各分支同口径)。
+ *
+ * 治 T-048 的两项:
+ *   项1 全文透显 —— 完整 input 由数据层 argFull 携带(未截断),渲染层**不再**二次
+ *     截断:旧代码 `_truncate(argSummary, 60)` 是恒空的第二判据(argSummary 在数据层
+ *     summarizeControlInput 已 ≤60 且空白规整,见该函数注释),删掉它字节不变、截断
+ *     判据归一到数据层一处。argFull 缺省(旧记录/无完整 input)⇒ 回退 argSummary,
+ *     与今日逐字节一致。
+ *   项2 点击展开 —— argSummary 确实被裁(argFull 更长)且门控
+ *     KHY_DECISION_LINE_EXPAND(ctx.decisionLineExpand)开 ⇒ 产 decision 折叠锚点;
+ *     门控关/没被裁 ⇒ 今日形态逐字节回退,一个锚点都不挂。
+ *   项4 键盘可达 —— 展开来源有二:全局 showAll(Ctrl+O)与逐条点击(expandedDecision),
+ *     两者等价(同一份完整 input、同一套缩进)。
+ */
+function _decisionProjection(msg, ctx, keyBase, cols, plain) {
+  const v = _permissionNotice.decisionVerdict(msg.decision);
+  const tool = _str(msg.tool);
+  const argSummary = _str(msg.argSummary);
+  const argFull = _str(msg.argFull);
+  const truncated = !!ctx.decisionLineExpand && !!argFull && argFull !== argSummary;
+  const head = `  ${v.mark}${v.label}${tool ? `：${tool}` : ''}`;
+  if (!truncated) {
+    return plain(_wrap(`${head}${argSummary ? `(${argSummary})` : ''}`, cols));
+  }
+  // 锚点 key = 消息 keyBase(与 thinking 的 `${keyBase}:${seg}` 同一命名空间,
+  // expandedDecision 是独立的 Set,不会与思考/工具摘要的展开态串味)。
+  const key = keyBase;
+  const anchor = { kind: 'decision', key, full: argFull };
+  const open = ctx.showAll || (ctx.expandedDecision && ctx.expandedDecision.has(key));
+  if (!open) {
+    // 折叠态:今日头部行 + 点击提示(门控开时唯一的可见增量;关时本分支整体不执行)。
+    const hint = ctx.thinkingHint || _DECISION_CLICK_HINT;
+    const headLines = _wrap(`${head}(${argSummary})${hint}`, cols);
+    // 折成多行时**每一行**都挂锚点:整条决定是一个可点单元,点折行的续行同样
+    // 能展开(overflow 先例只挂首行,决策行按「整条可点」裁决 —— 续行不带锚点
+    // 会让用户点第二行毫无反应)。
+    return { lines: headLines, marks: headLines.map(() => anchor) };
+  }
+  // 展开态:完整 input 缩进多行(参考 _toolLines 工具正文的 4 列缩进与宽度预算,
+  // 不撑爆宽度)。行数硬上限同 TOOL_BODY_LINE_CAP,超限诚实标注丢了多少 ——
+  // 绝不静默丢内容(本文件头部的上限纪律)。
+  const headLines = _wrap(head, cols);
+  const bodyAll = _wrap(argFull, Math.max(20, cols - 4)).map((ln) => '    ' + ln);
+  const shown = bodyAll.slice(0, TOOL_BODY_LINE_CAP);
+  const hidden = bodyAll.length - shown.length;
+  const bodyLines = shown.concat(
+    hidden > 0
+      ? [`    … 完整参数还有 ${hidden} 行未展开(单条上限 ${TOOL_BODY_LINE_CAP} 行)`]
+      : []
+  );
+  // 头行保留锚点(可点 = 再点一次收起,与 overflow「展开即无锚点」不同 —— 决策行
+  // 要的是 toggle);正文行 body:true(带锚点供 Viewport hover 上色,但
+  // lineClickAt 跳过它们,否则展开态每一行都变成收起按钮,那是行为回退)。
+  return {
+    lines: headLines.concat(bodyLines),
+    marks: headLines.map(() => anchor).concat(bodyLines.map(() => ({ ...anchor, body: true }))),
+  };
 }
 
 /**
@@ -425,14 +772,23 @@ function _messageLines(msg, ctx, keyBase) {
  *
  * `folds[i]` 是第三个同长同序数组 —— **行 → 可折叠条目**的锚点:思维链行带
  * `{ kind:'thinking', key, body }`(`body` 为真 = 展开后的正文行:带底色但不可点),
- * 工具摘要的溢出行带 `{ kind:'overflow', key, full }`,其余行为 `null`。
+ * 工具摘要的溢出行带 `{ kind:'overflow', key, full }`,被截断的授权决定行带
+ * `{ kind:'decision', key, full, body? }`(T-048;`body` 为真 = 展开后的参数正文行:
+ * 可 hover 上色但不可点),其余行为 `null`。
+ *
+ * T-045 主动线分区新增**第四个**平行数组 `zones`:与 lines 同长同序,分区**标签行**
+ * (dim 的 `── 标签 ──`)处放该区键名(notice/decision/turn-stats/thinking/tool/
+ * activity),其余行 null。它刻意不进 folds(那会污染「可折叠锚点」的口径——
+ * lineClickAt 与既有测试都按 folds 数锚点):呈现归呈现,交互归交互。App.js 的
+ * `_mainContentRecords` 把它与 live 侧标签一起转换成 Viewport 的 dim 样式。
  * 它存在的唯一理由是「屏幕行 == lines
  * 下标」这条不变量不许被破坏:要逐条展开就只能再挂一个平行数组,绝不把元数据混进
  * `lines[i]`,也绝不靠文本前缀反推是哪一条(那是第二份折叠判据)。
  *
  * @param {Array} messages 会话消息(useQueryBridge 的 messages)
- * @param {{cols?:number, showAll?:boolean, renderMarkdown?:Function, summarizeTool?:Function, thinkingHint?:string, expandedThinking?:{has:Function}}} opts
- * @returns {{lines:string[], roles:string[], folds:(object|null)[]}} 三个数组**恒同长**。
+ * @param {{cols?:number, showAll?:boolean, renderMarkdown?:Function, summarizeTool?:Function, thinkingHint?:string, expandedThinking?:{has:Function}, expandedOverflow?:{has:Function}, expandedDecision?:{has:Function}, env?:object}} opts
+ * @returns {{lines:string[], roles:string[], folds:(object|null)[], zones:(string|null)[]}}
+ *   四个数组**恒同长**(zones 为 T-045 分区标签行标记,见上)。
  */
 function buildTranscriptLineRecords(messages, opts) {
   try {
@@ -454,22 +810,45 @@ function buildTranscriptLineRecords(messages, opts) {
         o.expandedOverflow && typeof o.expandedOverflow.has === 'function'
           ? o.expandedOverflow
           : null,
+      // 逐条展开的**决策行** key 集合(T-048,门控 KHY_DECISION_LINE_EXPAND)。与
+      // 上面两条同一契约;null → 全部折叠。
+      expandedDecision:
+        o.expandedDecision && typeof o.expandedDecision.has === 'function'
+          ? o.expandedDecision
+          : null,
+      // T-048 项2 门控在**投影期**求值一次(env 可由调用方注入,测试同 inlineToolGroups):
+      // 关 ⇒ 决策行不产折叠锚点、不加展开提示,逐字节回退今日。
+      decisionLineExpand: _decisionExpandOn(o.env),
       renderMarkdown: typeof o.renderMarkdown === 'function' ? o.renderMarkdown : (t) => _str(t),
       summarizeTool:
         typeof o.summarizeTool === 'function' ? o.summarizeTool : defaultSummarizeTool,
+      // 过程组合并(T-045):env 可由调用方注入(测试),缺省读 process.env。门控关 →
+      // 单条 tool 条目按今日行为丢弃、多工具逐条平铺。
+      inlineToolGroups: inlineGroupsEnabled(o.env),
+      // T-045 主动线分区总闸(默认开):关 ⇒ 装配期一个标签行都不插,逐字节回退
+      // 今日平铺。投影期求值一次,与 inlineToolGroups 同一注入口径。
+      activeLineZones: activeLineZonesEnabled(o.env),
     };
     const lines = [];
     const roles = [];
     const folds = [];
+    // T-045 主动线分区:第四个平行数组 —— 分区**标签行**处放区键,其余行 null。
+    // 刻意不进 folds(那会污染「可折叠锚点」口径:lineClickAt 与既有测试都按
+    // folds 数锚点);App.js 的 _mainContentRecords 把它转成 Viewport 的 dim 样式。
+    // 区间状态(runZone)与四个数组同装一个 sink,见 _zoneEmitRow。
+    const zones = [];
+    const _zoneSink = { lines, roles, folds, zones, runZone: null };
     let mi = -1;
     for (const msg of list) {
       mi += 1;
       let msgLines = [];
       let msgMarks = null;
+      let msgZones = null;
       try {
         const rec = _messageLines(msg, ctx, _str(msg && msg.uuid) || `i${mi}`);
         msgLines = rec.lines;
         msgMarks = rec.marks;
+        msgZones = Array.isArray(rec.zones) ? rec.zones : null;
       } catch {
         msgLines = []; // 单条消息投影失败不拖垮整个视图
       }
@@ -481,11 +860,16 @@ function buildTranscriptLineRecords(messages, opts) {
         lines.push(''); // 消息之间恰一空行(对齐 committed 区的 marginTop:1)
         roles.push('');
         folds.push(null);
+        zones.push(null); // 分隔空行对分区透明(不关区间,也不归区)
       }
       for (let j = 0; j < msgLines.length; j++) {
+        if (ctx.activeLineZones) {
+          _zoneEmitRow(_zoneSink, msgZones && j < msgZones.length ? msgZones[j] : null);
+        }
         lines.push(msgLines[j]);
         roles.push(role);
         folds.push(msgMarks && msgMarks.length === msgLines.length ? msgMarks[j] : null);
+        zones.push(null);
       }
     }
     if (lines.length > TOTAL_LINE_CAP) {
@@ -499,11 +883,13 @@ function buildTranscriptLineRecords(messages, opts) {
         roles: ['', ...roles.slice(dropped)],
         // 提示行同样不是任何思维链 → 锚点 null,保持三个数组同长。
         folds: [null, ...folds.slice(dropped)],
+        // T-045:提示行同样不是分区标签 → null,保持第四个数组同长。
+        zones: [null, ...zones.slice(dropped)],
       };
     }
-    return { lines, roles, folds };
+    return { lines, roles, folds, zones };
   } catch {
-    return { lines: [], roles: [], folds: [] };
+    return { lines: [], roles: [], folds: [], zones: [] };
   }
 }
 
@@ -576,6 +962,12 @@ module.exports = {
   buildTranscriptLineRecords,
   buildStreamThinkingExpansion,
   defaultSummarizeTool,
+  inlineGroupsEnabled,
+  // T-045 主动线分区:门控判据 / 标签文案 / 标签行构造(单一真源,App.js 的 live
+  // 区分标签也行复用这三个,不另写一份判据或文案)。
+  activeLineZonesEnabled,
+  zoneLabelLine,
+  ZONE_LABELS,
   TOTAL_LINE_CAP,
   TOOL_BODY_LINE_CAP,
   STREAM_THINKING_BODY_CAP,
