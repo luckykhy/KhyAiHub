@@ -34,6 +34,10 @@ const keySelector = require('./keySelector');
 // 外部智能体委派：key 集合与剔除/静默判定的单一真源（RUNTIME-010 A2-5）。
 const delegationGate = require('./delegationGate');
 const { shouldSkipManualRelayInAutoCascade } = require('./manualRelayAutoFallbackPolicy');
+// T-003:env 钉选租约的纯计数/到期判定(IO 留在 _maybeRelaxEnvPinnedUnavailable 内)。
+const { recordEnvPinUnavailable: _recordEnvPinUnavailable } = require('./envPinLease');
+// 防幻觉两叶收尾合并已下沉到同级叶子（P0-B 拆巨石，R-A3 只搬不移逻辑）。
+const { _mergeAntiHallucinationNote } = require("./factCheckNote");
 // [DESIGN-ARCH-181] 二期:兜底资格纯叶子(判据单一真源 + 环境级跳过规划/判定/重置)。
 // 回滚面:options.fallbackOwnership=false 时各消费点逐字节回退(见各调用点注释)。
 const {
@@ -534,6 +538,182 @@ function _shouldResetIdleForProgress(isRealProgress) {
   }
 }
 
+// ── [T-049] 池级级联候选(治「auto 级联断在池一级」)────────────────────────────
+// 病灶:api 条目的池候选此前只有「单主池 + 手工 env GATEWAY_API_POOL_FALLBACK」,而
+// cc-switch / OpenCode-Zen 等通道本身就是 api 适配器**内部的 key 池**(apiKeyPool 命名
+// 空间)——适配器级 19 项候选表物理上永远到不了它们;免费池额度(按出口 IP)耗尽后请求
+// 直接失败,错误信封却列着「你已配置且当前可用的通道」,提示与路由两张嘴(T-049 根因1/3)。
+//
+// 本函数把池候选从「单主池 + 手工 fallback」扩为「按池健康枚举的可用池有序清单」:
+// 判据**单一真源**是 cliFailureEnvelope.enumerateUsableApiPools(getProviders +
+// hasAvailableKeys + 全 key lastError 落额度词族整池剔除 + proven 排前),路由与信封
+// 共用同一函数、同一输入同一输出——信封说可用的池,级联一定够得着。
+//
+// 门控 KHY_API_POOL_CASCADE **默认开**(undefined → 开;显式 0/false/off/no → 关)。
+// 关 → 返回空数组 → 候选清单逐字节回退今日「单主池 + env fallback」行为(金帧对比见
+// 测试)。strict/userPinned 请求由调用方根本不进本函数(T-005 fail-fast 不让步)。
+// 只换「哪个池 + 该池默认模型」,不改写用户显式指定的模型;fail-soft:任何异常 → 空
+// 数组(今日单池行为),绝不抛。
+//
+// @param {object}  opts
+// @param {object}  opts.pool            已 init 的 apiKeyPool 模块(活实例)
+// @param {string[]} opts.exclude        已在候选清单里的池名(主池 + env fallback),去重
+// @param {(poolKey:string)=>string|null} opts.defaultModelFor 池默认模型解析器
+// @param {boolean}  [opts.allowCascade] false → 直接返回空(strict/userPinned 不让步)
+// @param {object}   [opts.env]          默认 process.env
+// @returns {string[]} 追加的池名有序清单(proven 排前;无默认模型的池跳过——
+//   没有默认模型就构造不出合法的 api:<pool>:<model> 串,硬塞只会 404)
+function _collectApiPoolCascadeCandidates({
+  pool,
+  exclude,
+  defaultModelFor,
+  allowCascade,
+  env,
+}) {
+  if (allowCascade === false || !pool) {
+    return [];
+  }
+  try {
+    if (!_isFlagEnabled('KHY_API_POOL_CASCADE', env || process.env)) {
+      return [];
+    }
+    const envelope = require('./cliFailureEnvelope');
+    if (!envelope || typeof envelope.enumerateUsableApiPools !== 'function') {
+      return [];
+    }
+    const seen = new Set(
+      (Array.isArray(exclude) ? exclude : [])
+        .map((s) => String(s || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const out = [];
+    for (const cand of envelope.enumerateUsableApiPools({ pool })) {
+      const key = String((cand && cand.key) || '').trim();
+      if (!key) continue;
+      const lk = key.toLowerCase();
+      if (seen.has(lk)) continue;
+      if (typeof defaultModelFor !== 'function' || !defaultModelFor(key)) continue;
+      seen.add(lk);
+      out.push(key);
+    }
+    return out;
+  } catch {
+    /* 判据叶不可用 → 今日单池行为 */
+    return [];
+  }
+}
+
+// ── [T-056] 换池时的模型重切(治「模型串漏上游」)─────────────────────────────
+// 病灶(2026-11-23 用户实测 + 直探定论):.env 钉 api:stepfun-step-plan:step-5-preview,
+// 主池失败后级联/换池时,若新池取不到默认模型(cc-switch 等池 gateway status 显示「—」),
+// 旧代码**不重切模型串** —— 旧 composite 原样复用到新池端点,其模型段属于上一个池,
+// 发过去就是「把不是这个池的模型发给这个池」→ 上游 404 model_not_found,而诊断却拿
+// 旧 composite 说「该通道不存在」,把用户引向错误的方向(模型完全可用,裸名直探 200)。
+//
+// 修法(硬标准):任何池只收**它自己拥有的**模型。重切判据全部来自池登记数据,零编造:
+//   ① 池默认模型(env GATEWAY_API_POOL_DEFAULT_MODEL_MAP > 登记 defaultModel > 静态表);
+//   ② 当前裸模型已登记在该池 models 清单里 → 沿用(用户选的模型这个池也有,最理想);
+//   ③ 池登记 models 清单首个(登记顺序即用户声明顺序,确定性);
+//   ④ 都没有 → null:调用方**跳过该池**(没有已知模型的池不配承接任意模型)并如实播报,
+//      绝不静默复用旧模型(静默复用正是本案病因)。
+function _bareModelFromRoutingId(modelStr) {
+  // 与 adapters/apiAdapter.parseProviderModel / aiGateway._resolveApiPoolProviderForRequest
+  // / capabilityModelKey 同源约定:三段式 `api:<pool>:<model>` 取第三段;非复合串原样返回。
+  // 仅用于换池重切判定,绝不用于上线(上线裸名由 apiAdapter 解析,单一真源)。
+  const s = String(modelStr == null ? '' : modelStr).trim();
+  if (!s) {
+    return '';
+  }
+  const m = s.match(/^api[:/][a-z0-9_-]+[:/](.+)$/i);
+  return m ? m[1].trim() : s;
+}
+
+function _pickModelForCascadePool(poolProvider, currentBareModel) {
+  const pool = String(poolProvider || '').trim();
+  if (!pool) {
+    return null;
+  }
+  let registered = [];
+  try {
+    const registry = require('../customProviderRegistry');
+    const entry =
+      registry && typeof registry.getProvider === 'function' ? registry.getProvider(pool) : null;
+    const models = Array.isArray(entry && entry.models) ? entry.models : [];
+    registered = models
+      .map((mm) => String((mm && typeof mm === 'object' ? mm.id : mm) || '').trim())
+      .filter(Boolean);
+  } catch {
+    // 登记不可用 → 不猜(调用方跳过该池),绝不用别池的模型顶替。
+    return null;
+  }
+  const bare = String(currentBareModel || '').trim();
+  if (bare && registered.some((mm) => mm.toLowerCase() === bare.toLowerCase())) {
+    return bare;
+  }
+  return registered[0] || null;
+}
+
+// ── [T-058] 池「无可用 key」跳过的留痕与播报（只增可观测，跳过决策零变化）────────
+// 病灶（2026-11-23 批34 破案附带发现）：池级循环里 `!pool.hasAvailableKeys(poolProvider)
+// → continue` 是**零尝试零留痕零播报**的静默跳过——relay_api 等池无 key 时，信封与
+// attempts 里该池「从来没出现过」，故障诊断呈现「通道从来没被试过」的谜网（今日
+// 「钉选 0 尝试」11 例假红的放大器）。本函数只做两件事：往 allAttempts 记一条
+// virtualSkip 留痕（adapterKey/poolProvider/errorType 'no_available_key'），以及该池
+// 被跳过时播一条状态行（"跳过密钥池 X: 无可用 key"，与 T-056 换池播报同口径）。
+// **跳过决策本身不许变**：调用方的 continue/break 原地保留，行为零变化，只增可观测。
+// virtualSkip 是全仓公认的「非真实尝试」标记：健康计数 incrFailure 与熔断判定均
+// .filter(!virtualSkip)（failureReasonRanking），_pickPrimaryCause 把 virtualSkip
+// 排在实失败之后，不毒化诊断与熔断。
+// 门控 KHY_POOL_SKIP_TRACE 默认开；显式 0/false/off/no 关 → 逐字节回退今日静默。
+// 去重：同一 (adapterKey, poolProvider) 一轮只记一条（键循环里可能二次触达无 key）。
+// fail-soft：任何异常 → 静默返回，绝不影响跳过决策。
+//
+// @param {string} poolProvider 被跳过的密钥池名
+// @param {object} [ctx]
+// @param {string} [ctx.adapterKey]        适配器 key（attempts 归因用）
+// @param {string} [ctx.adapterDisplayName] 适配器展示名（attempts.provider 用）
+// @param {Array}  [ctx.allAttempts]       本轮 attempts 数组（留痕落点）
+// @param {Function} [ctx.emitStatus]      状态行播报回调
+function _tracePoolNoKeySkip(poolProvider, ctx = {}) {
+  try {
+    if (!_isFlagEnabled('KHY_POOL_SKIP_TRACE', process.env)) {
+      return;
+    }
+    const pool = String(poolProvider || '').trim();
+    if (!pool) {
+      return;
+    }
+    const adapterKey = String(ctx.adapterKey || '').trim();
+    const allAttempts = Array.isArray(ctx.allAttempts) ? ctx.allAttempts : null;
+    if (allAttempts) {
+      const already = allAttempts.some(
+        (a) =>
+          a &&
+          a.adapterKey === adapterKey &&
+          a.poolProvider === pool &&
+          a.errorType === 'no_available_key'
+      );
+      if (!already) {
+        allAttempts.push({
+          provider: ctx.adapterDisplayName || adapterKey,
+          adapterKey,
+          poolProvider: pool,
+          success: false,
+          error: `密钥池 ${pool} 无可用 key，本轮跳过（未发起任何请求）`,
+          statusCode: 0,
+          errorType: 'no_available_key',
+          virtualSkip: true,
+        });
+      }
+    }
+    if (typeof ctx.emitStatus === 'function') {
+      ctx.emitStatus(`跳过密钥池 ${pool}: 无可用 key`);
+    }
+  } catch {
+    /* 留痕 best-effort：异常绝不影响跳过决策 */
+  }
+}
+
 /**
  * 调用 MCP 视觉工具（如 deepseek-eyes）识别图片，返回文字描述。
  * 将内存中的图片写入临时文件后传给支持文件路径的 MCP 工具。
@@ -659,6 +839,61 @@ async function _callMcpVisionTool(mcpServerName, images) {
 }
 
 const AIGatewayGenerateMethod = {
+  /**
+   * T-044:env 死钉选的一次性通知 + 租约计数(env 继承钉选降级时的落点)。
+   * 每进程每死钉选(adapter|model)只播报一次(this._envPinInvalidNotified 去重);
+   * 通道维度不可用才计租约(与级联内 _maybeRelaxEnvPinnedUnavailable 同一状态袋
+   * this._envPinLeaseState,到期写回 .env adapter=auto —— 机器默认值本就可被自动解钉)。
+   * 模型维度无效不动租约:通道活着,只是它不认识这个模型名。fail-soft:任何异常静默。
+   */
+  _noteEnvPinInvalid({ emitStatus, adapter, model, verdict, fallbackTarget }) {
+    try {
+      const key = `${String(adapter || '')}|${String(model || '')}`;
+      if (!this._envPinInvalidNotified) {
+        this._envPinInvalidNotified = new Set();
+      }
+      const _firstNotice = !this._envPinInvalidNotified.has(key);
+      if (_firstNotice) {
+        this._envPinInvalidNotified.add(key);
+        // 原因文案单一真源 = 叶子的 reason(通道/模型两维度分开说)。
+        const _why = (verdict && verdict.reason) || '钉选无效';
+        const _where = fallbackTarget
+          ? `本次已回退到上次可用的 ${fallbackTarget}`
+          : '本次已回退到默认级联';
+        if (typeof emitStatus === 'function') {
+          emitStatus(`env 钉选无效：${_why}；${_where}（/model 可改写钉选）`);
+        }
+      }
+      // 租约:通道维度才计;验证时已确证通道死,计数是「连续 N 次不可用」语义的合法来源。
+      if (verdict && verdict.adapterOk === false) {
+        const _leaseEnabled = !['0', 'false', 'off', 'no'].includes(
+          String(process.env.KHY_ENV_PIN_LEASE || 'true').trim().toLowerCase()
+        );
+        if (_leaseEnabled) {
+          const _lease =
+            this._envPinLeaseState || (this._envPinLeaseState = { key: '', count: 0, at: 0 });
+          const _leaseResult = _recordEnvPinUnavailable({
+            state: _lease,
+            adapter,
+            limit: process.env.KHY_ENV_PIN_LEASE_LIMIT || '2',
+          });
+          if (_leaseResult.expired) {
+            const { writeEnvPatch } = require('../gatewayEnvFile');
+            writeEnvPatch({ GATEWAY_PREFERRED_ADAPTER: 'auto', GATEWAY_PREFERRED_STRICT: 'false' });
+            if (typeof emitStatus === 'function') {
+              emitStatus(
+                `钉选租约到期:env 钉选 ${adapter} 已连续 ${_leaseResult.limit} 次不可用,` +
+                  `已自动解钉写回 .env(adapter=auto, strict=false)。要固定通道请用 khy provider use <key>`
+              );
+            }
+          }
+        }
+      }
+    } catch {
+      /* 通知/租约失败不影响本次降级 */
+    }
+  },
+
   /**
    * Generate a response by cascading through adapters.
    * Returns the same shape as MultiFreeService.generateResponse().
@@ -1650,11 +1885,43 @@ const AIGatewayGenerateMethod = {
       // 解释器自身异常打断失败返回路径。
       if (result && result.success === false) {
         try {
+          // [T-056] 取「最后一条真实失败」的归因三件套(模型串/池/端点)——诊断要点名
+          // 具体是哪个池/端点的哪个模型撞了 404,而不是拿请求侧的模型串说「该通道」
+          // (用户实测:请求串是三段式路由 id,照着它查完全被引偏,裸名直探 200)。
+          // attempts 老形态不带这些字段 → 全部回落 undefined,诊断文案逐字节回退今日。
+          const _failedAttempts = Array.isArray(result.attempts)
+            ? result.attempts.filter((a) => a && a.success === false && !a.virtualSkip)
+            : [];
+          const _lastFailed = _failedAttempts[_failedAttempts.length - 1] || null;
+          const _diagModel =
+            (_lastFailed && String(_lastFailed.model || '').trim()) ||
+            result.model ||
+            options.model ||
+            '';
+          const _diagPool = _lastFailed ? String(_lastFailed.poolProvider || '').trim() : '';
+          const _diagEndpoint = _lastFailed ? String(_lastFailed.endpoint || '').trim() : '';
+          // 「可换」候选判据单一真源:信封与路由共用 cliFailureEnvelope.poolModelSuggestions
+          // (enumerateUsableApiPools + 同一个 _defaultModelForApiPoolProvider 解析器)。
+          let _diagAlternatives = [];
+          try {
+            const _env = require('./cliFailureEnvelope');
+            if (typeof _env.poolModelSuggestions === 'function') {
+              _diagAlternatives = _env.poolModelSuggestions({
+                excludePool: _diagPool,
+                defaultModelFor: _defaultModelForApiPoolProvider,
+              });
+            }
+          } catch {
+            /* 信封叶不可用 → 无可换行(降级不编造) */
+          }
           const explanation = failureExplainer.buildFailureExplanation({
-            model: result.model || options.model,
+            model: _diagModel,
             attempts: Array.isArray(result.attempts) ? result.attempts : [],
             hasImage: hasImageInput,
             env: process.env,
+            pool: _diagPool,
+            endpoint: _diagEndpoint,
+            alternatives: _diagAlternatives,
           });
           if (explanation && !/诊断（确定性）/.test(String(result.content || ''))) {
             const body = String(result.content || '').trim();
@@ -1748,23 +2015,42 @@ const AIGatewayGenerateMethod = {
         }
       }
       // 不轻信模型自报(KHY_ANSWER_VERIFIER 默认开):纯聊天答复无工具上下文,只做算式
-      // 真值复核——把模型在正文里写出的等式用精确有理数运算复核,写错处如实追加到末尾。
-      // actions:false(此处无 toolCallLog)。APPEND + VERIFY_MARKER 去重。门控关→note=null
-      // →result.content 逐字节不变。fail-soft。(agentic 答复的复核在 toolUseLoop 收尾处。)
+      // 真值复核(actions:false,此处无 toolCallLog)。防幻觉两叶(T-016~019/022)的
+      // findings 由 _mergeAntiHallucinationNote 并入同一条 VERIFY_MARKER 注记(单锚,
+      // 不双开同头注记段)。APPEND + VERIFY_MARKER 去重;各门控关→对应段为空,全关→
+      // result.content 逐字节不变。fail-soft。(agentic 答复的复核在 toolUseLoop 收尾处。)
+      // T-021 复核拦截化:硬确定性失败(数学散文代入不成立 / groundTruth 算式与
+      // deterministicFacts 单位换算矛盾 / factualClaimChecker DEFINITE 档)时,警告块
+      // 由 answerVerifier.buildInterceptWarning 产出并**前置到正文最前**(用户第一眼
+      // 即见警告),末尾注记原样保留作审计痕迹(只前置、不改写正文)。门控
+      // KHY_VERIFY_INTERCEPT 默认开;关 → _warn 为 null → 本块逐字节回退上方今日
+      // APPEND 行为。软信号(confidenceSpotCheck)不升级,仍只进末尾注记。
       if (result && result.success === true) {
         try {
           const _av = require('../answerVerifier');
-          if (
-            _av.isEnabled(process.env) &&
-            !String(result.content || '').includes(_av.VERIFY_MARKER)
-          ) {
-            const _verdict = _av.verifyAnswer({
+          if (!String(result.content || '').includes(_av.VERIFY_MARKER)) {
+            const _vd = _av.isEnabled(process.env)
+              ? _av.verifyAnswer({ answer: result.content, actions: false, env: process.env })
+              : null;
+            const _merged = _mergeAntiHallucinationNote(
+              _av,
+              _vd && _vd.note,
+              result.content,
+              null,
+              process.env
+            );
+            const _note = _merged && _merged.note;
+            const _warn = _av.buildInterceptWarning({
               answer: result.content,
-              actions: false,
+              arithmetic: _vd && _vd.arithmetic,
+              math: _vd && _vd.math,
+              factualDefinite: _merged && _merged.definite,
               env: process.env,
             });
-            if (_verdict && _verdict.note) {
-              result.content = `${String(result.content || '')}${_verdict.note}`;
+            if (_warn) {
+              result.content = `${_warn}\n\n${String(result.content || '')}${_note || ''}`;
+            } else if (_note) {
+              result.content = `${String(result.content || '')}${_note}`;
             }
           }
         } catch {
@@ -2150,6 +2436,17 @@ const AIGatewayGenerateMethod = {
     // 字面值 'user-command' 只由用户亲手敲 `khy <agent>` 的入口写入
     // （cli/handlers/ide.js startChat）；任何其他值都会被闸当作未批准处理。
     // GATEWAY_ROUTING_MODE 四档只管模型 tier 选型，与本闸无关。
+    // T-044:钉选来源快照(env 继承 vs 调用方显式),供下方 Tier1 有效性校验分流。
+    // aiChatCore 快照 env 钉选时带 _pinSource='env';其余 options 传参(proxyServer/
+    // 子代理等)与 userPinnedAdapter 一律按调用方显式对待(与 _maybeRelaxEnvPinnedUnavailable
+    // 的 _callerExplicitPin 判据同一口径)。
+    const _pinSourceNow = preferredAdapterFromOptions
+      ? String(options._pinSource || '') === 'env'
+        ? 'env'
+        : 'caller'
+      : 'env';
+    // GLM 视觉改钉(api)是机器裁决,自带 fail-soft 契约与 OCR 兜底,不进 T-044 校验分流。
+    let _glmVisionPinned = false;
     // ── GLM 视觉外层请求:强制钉 `api` 适配器(glmVisionApiPin)──────────────
     // 背景/实测根因:模型本身就是 GLM 视觉模型(glm/glm-4.6v-flash、glm-4v-flash)时,
     // decideVisionRouting 走 `keep` 分支 → 不进 describe 级联 → 从不钉 api;且用户常有一个
@@ -2181,6 +2478,7 @@ const AIGatewayGenerateMethod = {
             })
           ) {
             preferredAdapter = 'api';
+            _glmVisionPinned = true;
           }
         }
       } catch {
@@ -2614,10 +2912,26 @@ const AIGatewayGenerateMethod = {
       // api→api→claude→windsurf→api)。非 strict 下调用点 true/false 都落到同一个
       // continue(见 4441/4489 现场),行为仅差在租约计数,故放宽为不依赖 strict;
       // strict 的解除与状态播报保持原语义,用户显式钉选仍然永不自动解除。
-      if (userPinnedAdapter || preferredAdapterFromOptions) {
+      // [T-003 修复 2026-11-22] 豁免判据从「options 传了 preferredAdapter」收窄为
+      // 「调用方显式指定」:aiChatCore 每请求把 env 钉选快照进 options.preferredAdapter
+      // (带 _pinSource='env'),旧判据把 env 钉选一并豁免 → 租约对 TUI 用户恒死代码。
+      // _pinSource!=='env' 的 options 传参(proxyServer/子代理等)仍是调用方显式指定,
+      // 豁免语义不变;userPinnedAdapter 豁免不变。
+      const _callerExplicitPin = preferredAdapterFromOptions && options._pinSource !== 'env';
+      if (userPinnedAdapter || _callerExplicitPin) {
         return false;
       }
       if (!preferredAdapter || preferredAdapter === 'auto' || entryKey !== preferredAdapter) {
+        return false;
+      }
+      // [T-003] 租约只对「env 钉选原值仍在本轮生效」计数:GLM 视觉等机器改钉(上方
+      // preferredAdapter='api' 覆盖)之后,失败不得拿 env 钉选抵命写回 .env —— 那会把
+      // 用户钉的通道 A 因无关通道 B 的失败而误清。env 已被并发改写/租约刚写回 auto 时
+      // 同样不计数(保守)。
+      const _envPinNow = String(process.env.GATEWAY_PREFERRED_ADAPTER || '')
+        .trim()
+        .toLowerCase();
+      if (!_envPinNow || _envPinNow !== String(preferredAdapter).toLowerCase()) {
         return false;
       }
       const _wasStrict = strictPreferredOnly;
@@ -2630,38 +2944,30 @@ const AIGatewayGenerateMethod = {
       // 现有 _maybeRelax 只放宽当次请求,下次照样钉回 —— 改值不改机制 = 必复发
       // (已复发 6 次:codex→windsurf→windsurf→api→api→claude)。
       // 用户显式钉选(userPinnedAdapter)不走此处,语义不变。KHY_ENV_PIN_LEASE=off 关闭。
+      // 纯计数/到期判定在 gateway/envPinLease.js;此处只做 IO(写 .env + 播报)。
       try {
         const _leaseEnabled = !['0', 'false', 'off', 'no'].includes(
           String(process.env.KHY_ENV_PIN_LEASE || 'true').trim().toLowerCase()
         );
         if (_leaseEnabled) {
-          const _leaseLimit = Math.max(
-            1,
-            parseInt(process.env.KHY_ENV_PIN_LEASE_LIMIT || '2', 10) || 2
-          );
-          const _leaseWindowMs = 10 * 60 * 1000;
-          const _now = Date.now();
-          const _lease = this._envPinLeaseState || (this._envPinLeaseState = { key: '', count: 0, at: 0 });
-          if (_lease.key !== preferredAdapter || _now - _lease.at > _leaseWindowMs) {
-            _lease.key = preferredAdapter;
-            _lease.count = 0;
-          }
-          _lease.count += 1;
-          _lease.at = _now;
-          if (_lease.count >= _leaseLimit) {
+          const _lease =
+            this._envPinLeaseState || (this._envPinLeaseState = { key: '', count: 0, at: 0 });
+          const _leaseResult = _recordEnvPinUnavailable({
+            state: _lease,
+            adapter: preferredAdapter,
+            limit: process.env.KHY_ENV_PIN_LEASE_LIMIT || '2',
+          });
+          if (_leaseResult.expired) {
             const { writeEnvPatch } = require('../gatewayEnvFile');
             writeEnvPatch({ GATEWAY_PREFERRED_ADAPTER: 'auto', GATEWAY_PREFERRED_STRICT: 'false' });
             emitStatus(
-              `钉选租约到期:env 钉选 ${preferredAdapter} 已连续 ${_lease.count} 次不可用,` +
+              `钉选租约到期:env 钉选 ${preferredAdapter} 已连续 ${_leaseResult.limit} 次不可用,` +
                 `已自动解钉写回 .env(adapter=auto, strict=false)。要固定通道请用 khy provider use <key>`
             );
-            _lease.key = '';
-            _lease.count = 0;
-            _lease.at = 0;
           } else {
             emitStatus(
-              `钉选租约:env 钉选 ${preferredAdapter} 不可用已计 ${_lease.count}/${_leaseLimit} 次,` +
-                `再 ${_leaseLimit - _lease.count} 次将自动解钉`
+              `钉选租约:env 钉选 ${preferredAdapter} 不可用已计 ${_leaseResult.count}/${_leaseResult.limit} 次,` +
+                `再 ${_leaseResult.limit - _leaseResult.count} 次将自动解钉`
             );
           }
         }
@@ -2961,32 +3267,166 @@ const AIGatewayGenerateMethod = {
         /* 观测失败绝不影响路由 */
       }
     } else if (preferredAdapter) {
-      const preferredModelForAdapter = resolvePreferredModelForAdapter(
-        preferredAdapter,
-        preferredModel
-      );
-      if (!options.model && preferredModelForAdapter) {
-        options = { ...options, model: preferredModelForAdapter };
+      // ── T-044:env/调用方钉选有效性校验(Tier1 准入闸,KHY_ENV_PIN_VALIDATION 默认开)──
+      // env 继承钉选是机器写的默认值,本就可被租约自动解钉:无效 → 本请求解钉降级到
+      // Tier2 last_verified(其自带「adapter 仍在用」校验)+ 每进程每死钉选一次明确通知;
+      // 调用方显式钉选受「重试绝不擅自级联到用户未选渠道」契约保护:无效 → 首轮快速失败
+      // +精确诊断(通道/模型/请 /model 重选),不再跑完 12 次级联才甩免费池额度错误。
+      // 门控关 / 校验器异常 → _pinVerdict=null → 下方既有钉选分支逐字节回退。
+      let _pinVerdict = null;
+      if (!_glmVisionPinned) {
+        // 未注册的钉选值不进校验分流:保持上方 2136 起的既有裁决 —— unknown 值必须
+        // 可见,strict 下走「not registered」快速失败墙,不静默吞掉拼写错误。T-044 的
+        // 校验降级针对的是**已注册但死**的通道(未启用 / registry available=false /
+        // detect false;codex 未安装正是此形态)。
+        const _pinEntry = this._adapters.find((a) => a && a.key === preferredAdapter);
+        if (_pinEntry) {
+          try {
+            const _envPinValidator = require('./envPinValidator');
+            if (_envPinValidator.isEnabled(process.env)) {
+              _pinVerdict = _envPinValidator.validateEnvPin({
+                adapter: preferredAdapter,
+                model: preferredModel,
+                pinSource: _pinSourceNow,
+                // 判准与级联准入一致:未启用/registry available=false 即死;
+                // 失败冷却不算死(瞬态,那是租约的领域),与 pinnedRequestTriesFirst 同口径。
+                isAdapterAvailable: () => {
+                  if (!_pinEntry.enabled) {
+                    return false;
+                  }
+                  if (_pinEntry.available === false) {
+                    return false;
+                  }
+                  return true;
+                },
+                resolveModel:
+                  this._envPinModelResolver ||
+                  (this._envPinModelResolver = _envPinValidator.buildDefaultModelResolver()),
+              });
+            }
+          } catch {
+            _pinVerdict = null; // 校验器异常 → 既有钉选分支照旧
+          }
+        }
       }
-      protocolHintLockedAdapter = preferredAdapter;
-      orderedAdapters = [
-        ...orderedAdapters.filter((a) => a.key === preferredAdapter),
-        ...orderedAdapters.filter((a) => a.key !== preferredAdapter),
-      ];
-      // R1：钉了渠道 ⇒ 上面整个 auto 分支（模式轴、四道 pass、样本、路由状态行）都不执行。
-      // 这在此前是**零说明**的：用户只能从 /model 画面的置灰猜。只发状态，不改路由、不产生样本，
-      // 也就不污染 §5.6 的软失败计数（实测钉选时 observeSelection 根本没被调用）。
-      try {
-        const _rm = require('./routingMode');
-        const _envForPin = options.env || process.env;
-        if (_rm.isEnabled(_envForPin) && _rm.pinnedBypass(_envForPin)) {
-          emitStatus(
-            `模式轴未参与：已钉选渠道/模型（${preferredModel || preferredAdapter}）` +
-            '｜改档无效，需在 /model 选 Auto 才按档路由'
+      let _envPinDegraded = false;
+      if (_pinVerdict && !_pinVerdict.valid) {
+        const _isEnvInheritedPin = _pinSourceNow === 'env' && !userPinnedAdapter;
+        if (!_isEnvInheritedPin) {
+          // 调用方显式钉选无效:首轮快速失败(结构化 env_pin_invalid),不级联不替换。
+          const _pinFailParts = [];
+          if (!_pinVerdict.adapterOk) {
+            _pinFailParts.push(`钉选通道 ${preferredAdapter} 未注册/未启用或当前不可用`);
+          }
+          if (preferredModel && !_pinVerdict.modelOk) {
+            _pinFailParts.push(`钉选模型 ${preferredModel} 未在路由表/通道清单注册`);
+          }
+          const _pinFailMsg =
+            _pinFailParts.join('，且') || `钉选通道 ${preferredAdapter} 不可用`;
+          const _content = [
+            `钉选无效: ${_pinFailMsg}。`,
+            '',
+            '本次未执行级联（显式钉选不擅自换道）。请运行 /model 重选可用模型，或 khy gateway status 查看通道状态。',
+          ].join('\n');
+          return finishResult(
+            {
+              success: false,
+              content: _content,
+              provider: 'none',
+              adapter: 'none',
+              preferredAdapter,
+              actualAdapter: null,
+              attempts: [],
+              fallbackReason: _pinFailMsg,
+              errorType: 'env_pin_invalid',
+              pinInvalid: {
+                adapter: preferredAdapter,
+                model: preferredModel || '',
+                pinSource: _pinSourceNow,
+                adapterOk: _pinVerdict.adapterOk,
+                modelOk: _pinVerdict.modelOk,
+                reason: _pinVerdict.reason,
+              },
+            },
+            { error: _pinFailMsg }
           );
         }
-      } catch {
-        /* 状态行失败不影响路由 */
+        // env 继承钉选无效 → 本请求解钉降级(不再是 Tier1)。
+        _envPinDegraded = true;
+        strictPreferredOnly = false;
+        // ① 通道已死 → 从候选中移除死通道,请求不再撞它(移除后级联循环看不到它,
+        //    _maybeRelaxEnvPinnedUnavailable 不会双计;租约计数挪到 _noteEnvPinInvalid)。
+        if (!_pinVerdict.adapterOk) {
+          orderedAdapters = orderedAdapters.filter((a) => a && a.key !== preferredAdapter);
+        }
+        // ② Tier2 last_verified:有 → 提头直走,无显式模型时挂它的模型(即"直接走
+        //    step-5-preview"的请求侧落地);无 → 默认级联(Tier3)。
+        let _lvTarget = '';
+        try {
+          const _lv = this._getLastVerifiedActiveAdapter();
+          if (_lv && _lv.key && _lv.key !== preferredAdapter) {
+            const _lvEntry = orderedAdapters.find((a) => a && a.key === _lv.key);
+            if (_lvEntry) {
+              orderedAdapters = [
+                _lvEntry,
+                ...orderedAdapters.filter((a) => a && a.key !== _lv.key),
+              ];
+              if (!options.model && _lv.activeModel) {
+                options = { ...options, model: _lv.activeModel };
+              }
+              _lvTarget = String(_lv.activeModel || _lv.key);
+            }
+          }
+        } catch {
+          /* Tier2 读不到 → 默认级联 */
+        }
+        // ③ 每进程每死钉选一次通知 + 租约计数(仅通道维度计,模型维度不动租约)。
+        this._noteEnvPinInvalid({
+          emitStatus,
+          adapter: preferredAdapter,
+          model: preferredModel,
+          verdict: _pinVerdict,
+          fallbackTarget: _lvTarget,
+        });
+        // ④ 本请求彻底解钉:清空 preferredAdapter,级联循环按**非钉选**语义走 ——
+        //    cascadeModelScope 不再把 Tier2 模型名当「首选通道专属模型」丢弃(否则
+        //    step-5-preview 挂不到 api 上,降级白降);循环内租约也不会双计(验证时已计)。
+        //    aiChatCore 若把 env 钉选模型快照进了 options.model(同值),一并丢弃,
+        //    让 Tier2 模型接管,否则死模型名会被递给新通道。
+        if (options.model && String(options.model) === String(preferredModel)) {
+          options = { ...options, model: '' };
+        }
+        preferredAdapter = '';
+        // env 死钉选分支到此为止:不做 pin 重排、不挂 env 模型、不发 pinnedBypass 提示。
+      }
+      if (!_envPinDegraded) {
+        const preferredModelForAdapter = resolvePreferredModelForAdapter(
+          preferredAdapter,
+          preferredModel
+        );
+        if (!options.model && preferredModelForAdapter) {
+          options = { ...options, model: preferredModelForAdapter };
+        }
+        protocolHintLockedAdapter = preferredAdapter;
+        orderedAdapters = [
+          ...orderedAdapters.filter((a) => a.key === preferredAdapter),
+          ...orderedAdapters.filter((a) => a.key !== preferredAdapter),
+        ];
+        // R1：钉了渠道 ⇒ 上面整个 auto 分支（模式轴、四道 pass、样本、路由状态行）都不执行。
+        // 这在此前是**零说明**的：用户只能从 /model 画面的置灰猜。只发状态，不改路由、不产生样本，
+        // 也就不污染 §5.6 的软失败计数（实测钉选时 observeSelection 根本没被调用）。
+        try {
+          const _rm = require('./routingMode');
+          const _envForPin = options.env || process.env;
+          if (_rm.isEnabled(_envForPin) && _rm.pinnedBypass(_envForPin)) {
+            emitStatus(
+              `模式轴未参与：已钉选渠道/模型（${preferredModel || preferredAdapter}）` +
+              '｜改档无效，需在 /model 选 Auto 才按档路由'
+            );
+          }
+        } catch {
+          /* 状态行失败不影响路由 */
+        }
       }
     } else {
       // Habit-based preference: if no env override, use learned preference
@@ -4893,22 +5333,104 @@ const AIGatewayGenerateMethod = {
             } catch {
               /* ignore fallback parse errors */
             }
+            // [T-049] 池级级联候选:以上「主池 + env fallback」是今日行为,逐字节保留;
+            // 门控 KHY_API_POOL_CASCADE 默认开时,按池健康枚举追加可用池有序清单
+            // (判据单一真源 cliFailureEnvelope.enumerateUsableApiPools,与失败信封共用,
+            // 治「信封说可用、级联说没这门」的两面声明)。strict/userPinned 不让步
+            // (T-005 fail-fast 语义不动);仅 api 条目享受——relay_api/relay 的 relay 池是
+            // 另一类通道,不并入 api 池清单。_legacyPoolCandidateCount 是「今日行为区间」
+            // 的下界:门控关时没有级联池入列,后续换池播报据此逐字节回退静默切换。
+            const _poolCascadeOn =
+              entry.key === 'api' &&
+              !strictPreferredOnly &&
+              !userPinnedAdapter &&
+              _isFlagEnabled('KHY_API_POOL_CASCADE', process.env);
+            const _legacyPoolCandidateCount = poolProvidersToTry.length;
+            if (_poolCascadeOn) {
+              for (const _cascadePool of _collectApiPoolCascadeCandidates({
+                pool,
+                exclude: poolProvidersToTry,
+                defaultModelFor: _defaultModelForApiPoolProvider,
+                allowCascade: true,
+                env: process.env,
+              })) {
+                poolProvidersToTry.push(_cascadePool);
+              }
+            }
+            // [T-049] 真实尝试过的池有序清单:换池播报与耗尽播报只列实际撞过的池(零编造)。
+            const _attemptedPoolProviders = [];
             // Try each pool provider in order (primary first, then fallbacks)
             for (let pIdx = 0; pIdx < poolProvidersToTry.length; pIdx++) {
               poolProvider = poolProvidersToTry[pIdx];
               if (!pool.hasAvailableKeys(poolProvider)) {
+                // [T-058] 无 key 跳过：留痕 + 播报（判据/门控/回退见 _tracePoolNoKeySkip 头注）；决策不变仍 continue。
+                _tracePoolNoKeySkip(poolProvider, {
+                  adapterKey: entry.key,
+                  adapterDisplayName,
+                  allAttempts,
+                  emitStatus,
+                });
                 continue;
               }
               // 回退到后备 provider 时，自动切换模型为后备 provider 的默认模型
               if (pIdx > 0) {
                 const fbDefaultModel = _defaultModelForApiPoolProvider(poolProvider);
-                if (fbDefaultModel) {
-                  adapterOptions.model = `api:${poolProvider}:${fbDefaultModel}`;
-                  // 刷新本轮模型串:冷却按池放行与失败归因需据此识别已切到后备池,
-                  // 否则仍拿着主池模型串比对 → 同池判定 → 后备池被主池冷却 virtualSkip。
-                  _currentAttemptModel = String(adapterOptions.model || '').trim();
+                // [T-056] 取不到默认模型时绝不静默复用旧 composite:旧复合串的模型段属于
+                // **上一个**池,原样发到新池端点即「把不是这个池的模型发给这个池」
+                // (用户实测 404 model_not_found 的病因,cc-switch 等池默认模型为「—」)。
+                // 改为从该池登记数据里选一个它真实拥有的模型;一个都选不出 → 跳过该池
+                // (没有已知模型的池不配承接任意模型)并如实播报,绝不静默。
+                const cascadeModel =
+                  fbDefaultModel ||
+                  _pickModelForCascadePool(
+                    poolProvider,
+                    _bareModelFromRoutingId(adapterOptions.model)
+                  );
+                if (!cascadeModel) {
+                  emitStatus(
+                    `跳过密钥池 ${poolProvider}: 无默认模型且无登记模型清单，不默认复用其它池的模型`
+                  );
+                  continue;
+                }
+                adapterOptions.model = `api:${poolProvider}:${cascadeModel}`;
+                // 刷新本轮模型串:冷却按池放行与失败归因需据此识别已切到后备池,
+                // 否则仍拿着主池模型串比对 → 同池判定 → 后备池被主池冷却 virtualSkip。
+                _currentAttemptModel = String(adapterOptions.model || '').trim();
+                // [T-049] 换池播报(仅门控开的级联池;env fallback 在 legacy 区间内,
+                // 不播——逐字节回退今日静默切换)。emitStatus 进 TUI 状态行;onFallback
+                // 让 TUI 打「通道不可用 → 准备切换」步骤行并撤回已流出草稿。
+                // [T-056] 默认模型走既有文案(逐字节不变);登记清单选出的模型用
+                // 「模型 X」措辞,不冒充「默认」。
+                if (pIdx >= _legacyPoolCandidateCount) {
+                  const _modelSeg = fbDefaultModel
+                    ? `（默认模型 ${fbDefaultModel}）`
+                    : `（模型 ${cascadeModel}）`;
+                  const _poolFrom =
+                    _attemptedPoolProviders[_attemptedPoolProviders.length - 1] ||
+                    poolProvidersToTry[0];
+                  emitStatus(
+                    `密钥池不可用，切换密钥池: ${_poolFrom} → ${poolProvider}${_modelSeg}`
+                  );
+                  emitAdapterFallbackReset();
+                  if (options.onFallback) {
+                    try {
+                      options.onFallback({
+                        failedAdapter: `${adapterDisplayName} [密钥池 ${_poolFrom}]`,
+                        failedError: `密钥池 ${_poolFrom} 不可用，切换到下一可用池`,
+                        failedErrorType: 'pool_exhausted',
+                        nextAdapter: `${adapterDisplayName} [密钥池 ${poolProvider}]`,
+                        fromPool: _poolFrom,
+                        nextPool: poolProvider,
+                      });
+                    } catch (fallbackErr) {
+                      emitStatus(
+                        `Fallback callback warning: ${fallbackErr.message || 'onFallback failed'}`
+                      );
+                    }
+                  }
                 }
               }
+              _attemptedPoolProviders.push(poolProvider);
               // Pool-based multi-key retry loop
               const maxPoolRetries = Math.max(
                 1,
@@ -4923,6 +5445,13 @@ const AIGatewayGenerateMethod = {
                     ? pool.listAvailableKeys(poolProvider)
                     : [];
                 if (candidates.length === 0) {
+                  // [T-058] 同类无 key 路径（进池后键冷却/占满）：同一留痕（同池去重），决策仍 break 不变。
+                  _tracePoolNoKeySkip(poolProvider, {
+                    adapterKey: entry.key,
+                    adapterDisplayName,
+                    allAttempts,
+                    emitStatus,
+                  });
                   break;
                 }
 
@@ -5288,6 +5817,11 @@ const AIGatewayGenerateMethod = {
                     error: resolvedErrMsg,
                     statusCode: sc,
                     errorType: errType,
+                    // [T-056] 失败归因三件套:实际发出的模型串 + 池 + 端点。信封与
+                    // 确定性诊断据此点名「哪个池/端点的哪个模型」,不再说「该通道」。
+                    model: result.model || _currentAttemptModel,
+                    poolProvider,
+                    endpoint: picked.endpoint || '',
                   });
                   _maybeBoostRetryBudgetForNetworkJitter(errType, resolvedErrMsg, sc, entry.key);
                   await _recordAdapterFailureWithAttachment(entry.key, errType, resolvedErrMsg);
@@ -5391,6 +5925,10 @@ const AIGatewayGenerateMethod = {
                     error: err.message,
                     statusCode: sc,
                     errorType: errType,
+                    // [T-056] 失败归因三件套(同上):模型串 + 池 + 端点。
+                    model: _currentAttemptModel,
+                    poolProvider,
+                    endpoint: picked.endpoint || '',
                   });
                   _maybeBoostRetryBudgetForNetworkJitter(errType, err.message, sc, entry.key);
                   await _recordAdapterFailureWithAttachment(
@@ -5484,18 +6022,29 @@ const AIGatewayGenerateMethod = {
               const nextEntry = orderedAdapters.find(
                 (a) => a.key !== entry.key && a.enabled && (a.available || a.key === 'relay')
               );
+              // [T-049] 播报带池名:这一条 api 通道里死过哪些池(真实尝试清单,零编造)。
+              // 门控 KHY_API_POOL_CASCADE 关(或 strict/userPinned/relay 条目)→ 不追加池名,
+              // 播报文本与 onFallback 载荷逐字节回退今日形态(金帧对比见测试)。
+              const _exhaustedPools = _poolCascadeOn ? _attemptedPoolProviders.join('、') : '';
               emitStatus(
-                `密钥池耗尽，切换通道: ${adapterDisplayName}${nextEntry ? ` → ${nextEntry.adapter.getStatus().name}` : ''}`
+                `密钥池耗尽，切换通道: ${adapterDisplayName}${_exhaustedPools ? `（已尝试密钥池: ${_exhaustedPools}）` : ''}${nextEntry ? ` → ${nextEntry.adapter.getStatus().name}` : ''}`
               );
               // Retract any visible draft this adapter streamed before switching.
               emitAdapterFallbackReset();
               try {
-                options.onFallback({
+                // [T-049] 载荷键集门控关时与今日逐字节一致(failedPools 只在级联开时追加)。
+                const _poolFallbackPayload = {
                   failedAdapter: adapterDisplayName,
-                  failedError: 'all pool keys exhausted',
+                  failedError: _exhaustedPools
+                    ? `all pool keys exhausted: ${_exhaustedPools}`
+                    : 'all pool keys exhausted',
                   failedErrorType: 'pool_exhausted',
                   nextAdapter: nextEntry ? nextEntry.adapter.getStatus().name : null,
-                });
+                };
+                if (_poolCascadeOn) {
+                  _poolFallbackPayload.failedPools = _attemptedPoolProviders.slice();
+                }
+                options.onFallback(_poolFallbackPayload);
               } catch (fallbackErr) {
                 emitStatus(
                   `Fallback callback warning: ${fallbackErr.message || 'onFallback failed'}`
@@ -6277,6 +6826,11 @@ const AIGatewayGenerateMethod = {
               error: resolvedErrMsg,
               statusCode: result.statusCode,
               errorType: errType,
+              // [T-056] 失败归因:实际发出的模型串(适配器自报的裸名优先,否则本轮路由串)。
+              // api 条目无池 key 时也走这里,信封照样能点名模型(池/端点为空则只说模型)。
+              model: result.model || _currentAttemptModel,
+              poolProvider: poolProvider || '',
+              endpoint: '',
             });
             _maybeBoostRetryBudgetForNetworkJitter(
               errType,
@@ -7041,5 +7595,6 @@ const AIGatewayGenerateMethod = {
     );
   },
 };
+
 
 module.exports = { AIGatewayGenerateMethod, setAiGatewayGenerateMethodDeps };
