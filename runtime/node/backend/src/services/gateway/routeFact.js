@@ -37,8 +37,12 @@
  *   strictPinned  是否被 GATEWAY_PREFERRED_STRICT 硬钉（true 时禁止回退）
  *   pinnedUnavailable  pinned 通道是否不可用（strictPinned 下即硬失败原因）
  *   cascade    逐跳链（[DESIGN-ARCH-181] D3-1，由 result.attempts 派生）：
- *              [{ adapter, errorType, cause, decision:'fallback'|'skip'|'failed' }]；
- *              虚拟跳过也计入（cause 标 virtualSkip）；「首跳即成功」无切换 → 空数组
+ *              [{ adapter, errorType, cause, decision:'fallback'|'skip'|'failed',
+ *                 model?, poolProvider? }]；
+ *              虚拟跳过也计入（cause 标 virtualSkip）；「首跳即成功」无切换 → 空数组。
+ *              model/poolProvider 是 [T-056] 归因三件套的另外两件，**只在真有值时挂**，
+ *              故无 model 的老 attempts 派生结果逐字节不变。失败时本链**仍有数据**——
+ *              formatCascadeFailureNotice 靠它在失败回合也说得清「模型被谁换成了什么」。
  *   switchedFrom 与 served 不同的首跳来源（无切换或失败时为 ''）
  *   switchReason 首跳失败类别（归一化 errorType，非原始消息；无切换时为 ''）
  *   environmental 环境级不通结论（D2 证据聚合透出；判据见 fallbackEligibilityPolicy）
@@ -295,7 +299,16 @@ function _deriveCascade(attempts) {
   }
 }
 
-/** 单条尝试记录 → 一跳（对象构造独立成函数：把 for 循环内的嵌套压回 ≤3）。 */
+/**
+ * 单条尝试记录 → 一跳（对象构造独立成函数：把 for 循环内的嵌套压回 ≤3）。
+ *
+ * model / poolProvider 是 [T-056] 的失败归因三件套的另外两件——网关在
+ * allAttempts 里**早就记了实际发出的模型串**（见 aiGatewayGenerateMethod 的
+ * `model: result.model || _currentAttemptModel`），此处只是把它读出来。
+ * 为什么必须读：级联把钉选模型换成池默认模型这件事发生在**适配器内部**
+ * （apiAdapter.js:678 的 `parsed.model || defaultModelForPoolProvider(...)`），
+ * 网关级只看 adapter 是看不出「我选的 step-5-preview 怎么变成 mimo 的」。
+ */
 function _hopOf(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const adapter = _str(
@@ -303,12 +316,18 @@ function _hopOf(raw) {
   );
   if (!adapter) return null;
   const isSkip = raw.virtualSkip === true;
-  return {
+  const hop = {
     adapter,
     errorType: _str(raw.errorType),
     cause: isSkip ? 'virtualSkip' : '',
     decision: isSkip ? 'skip' : raw.success === true ? 'fallback' : 'failed',
   };
+  // 只在真有值时才挂：保持「首跳即成功」等既有形状逐字节不变（无 model 的老 attempts 不变）。
+  const model = _str(raw.model);
+  if (model) hop.model = model;
+  const poolProvider = _str(raw.poolProvider);
+  if (poolProvider) hop.poolProvider = poolProvider;
+  return hop;
 }
 
 /** 首跳切换来源：cascade 里第一条与 served 不同的条目（无 served / 无切换 → 空）。 */
@@ -394,6 +413,117 @@ function formatCascadeNotice(fact, options = {}) {
 }
 
 /**
+ * 失败回合的切换 notice（formatCascadeNotice 的失败分支，独立成函数）。
+ *
+ * 为什么必须单独一个：formatCascadeNotice 的成功契约是 [DESIGN-ARCH-181] D3-2
+ * 明文规定且有测试钉死的（`outcome!=='ok' → ''`），不该为本次需求改它的语义。
+ * 而**恰恰是失败回合最需要这句话**——2026-11-25 用户实测：页脚显示
+ * `step-5-preview(claude 桥)`，请求却打在 `mimo-v2.6-flash-free` 上，四小时无人
+ * 看得出为什么。成因是级联把钉选模型换成池默认模型（cascadeModelScope +
+ * apiAdapter 的 `defaultModelForPoolProvider`），这件事只活在适配器内部，
+ * 而失败时 formatCascadeNotice 返 ''、routeFact.switchedFrom 也因无 served 而为空
+ * ⇒ **持久记录一行都没有**，只剩一条瞬态 spinner 明细。
+ *
+ * 判据全部来自既有字段，不新增任何状态面：
+ *   · fact.cascade 在失败时**是有数据的**（由 result.attempts 派生，与成败无关）
+ *   · hop.model 是 [T-056] 早已记在 allAttempts 上的「实际发出的模型串」
+ *
+ * 纯字符串拼装，不读主题/env；绝不抛。渲染方不得注入回复正文。
+ *
+ * @param {object} fact buildRouteFact 的产物
+ * @param {object} [options] { displayName:(key)=>string }
+ * @returns {string} 无内容时 ''（调用方据此免渲染）
+ */
+function formatCascadeFailureNotice(fact, options = {}) {
+  try {
+    const f = fact && typeof fact === 'object' ? fact : {};
+    if (_str(f.outcome) !== 'failed') return '';
+    const cascade = Array.isArray(f.cascade) ? f.cascade : [];
+    if (cascade.length === 0) return '';
+    const o = options && typeof options === 'object' ? options : {};
+    const name = typeof o.displayName === 'function' ? o.displayName : null;
+    const parts = _cascadeFailureParts(f, cascade, name);
+    if (parts.length === 0) return '';
+    return `⚑ 本轮未成功：${parts.join('；')}。如非所愿：khy gateway model 改选通道/模型`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 失败回合 notice 的分段（独立成函数：把 formatCascadeFailureNotice 的 brace-span
+ * 与嵌套压回棘轮基线内——本仓 L1 棘轮的 HARD 指标看最长函数与嵌套）。
+ * 只吃已读入的字段，零 IO、绝不抛（异常由调用方的 catch 收）。
+ */
+function _cascadeFailureParts(f, cascade, name) {
+  const parts = [];
+  const reqAdapter = _str(f.requested && f.requested.adapter);
+  const reqModel = _str(f.requested && f.requested.model);
+  // 首跳 = 用户钉选那个通道（网关把它强制排在级联首位）；没有 requested 时退首条。
+  const first = cascade[0];
+  const firstAdapter = _str(first && first.adapter);
+  const firstReason = _switchReasonLabel(first);
+  // 真正发过请求的跳（virtualSkip 没出网，不计入「试过」）。
+  const tried = cascade.filter((h) => _str(h && h.decision) !== 'skip');
+  if (tried.length === 0) return parts;
+  if (reqAdapter && firstAdapter && firstAdapter !== reqAdapter) {
+    parts.push(`首选 ${_safeLabel(name, reqAdapter)} 未参与，实际首跳 ${_safeLabel(name, firstAdapter)}`);
+  } else if (firstAdapter) {
+    const who = reqAdapter ? `首选 ${_safeLabel(name, firstAdapter)}` : _safeLabel(name, firstAdapter);
+    parts.push(`${who}${reqModel ? `（${reqModel}）` : ''}因${firstReason}未成功`);
+  }
+  // 模型被换掉的跳：只看**首跳之后**的跳——首跳就是主尝试，拿它跟自己比永远成立。
+  const swapped = _findModelSwap(tried.slice(1), reqModel);
+  if (swapped) {
+    parts.push(_modelSwapClause(swapped, name));
+  } else if (tried.length > 1) {
+    parts.push(`后续 ${tried.length - 1} 个通道也未成功`);
+  }
+  return parts;
+}
+
+/** 一跳的失败类别 → 中文标签（与 formatCascadeNotice 的 SWITCH_REASON_LABELS 同一张表）。 */
+function _switchReasonLabel(hop) {
+  const raw = _str(hop && hop.errorType);
+  return SWITCH_REASON_LABELS[raw.toLowerCase()] || raw || '异常';
+}
+
+/** 「后续 X 改用默认模型 Y」子句；换上来的是免费层时点明（付费钉选被免费默认值顶掉）。 */
+function _modelSwapClause(swapped, name) {
+  const model = _bareModel(_str(swapped.model));
+  const freeTag = isFreeTierModel(model) ? '（免费层）' : '';
+  return `后续 ${_safeLabel(name, _str(swapped.adapter))} 改用默认模型 ${model}${freeTag}，也未成功`;
+}
+
+/**
+ * 首跳之后的跳里，第一个「实际模型 ≠ 钉选模型」的跳（没有 → null）。
+ * 只看首跳之后：首跳就是主尝试，拿它跟自己比永远成立（未钉选时会误报成
+ * 「后续 X 改用默认模型」，而 X 其实就是首跳本身）。
+ */
+function _findModelSwap(laterHops, reqModel) {
+  const want = _str(reqModel).toLowerCase();
+  for (const h of Array.isArray(laterHops) ? laterHops : []) {
+    const got = _bareModel(_str(h && h.model));
+    if (!got) continue;
+    if (!want) return h; // 没钉选模型时，后续第一个带模型的跳就是全部信息
+    if (got.toLowerCase() !== want) return h;
+  }
+  return null;
+}
+
+/**
+ * 把适配器内部用的复合模型串剥成裸模型名（`api:pool:model` → `model`）。
+ * 与网关 _bareModelFromRoutingId 同口径，但这里是纯叶子、不 require 网关——
+ * 只做展示，剥不动就原样返回，绝不抛。
+ */
+function _bareModel(raw) {
+  const s = _str(raw);
+  if (!s) return '';
+  const m = s.match(/^api[:/][a-z0-9_-]+[:/](.+)$/i) || s.match(/^[a-z0-9_-]+[:/](.+)$/i);
+  return m ? _str(m[1]) : s;
+}
+
+/**
  * UCB 选路读数 notice（块 B2）：把「这条选路有多少样本」说到用户能看见。
  *
  * 与 formatCascadeNotice 分开：切换通知只在「成功且真切换」时出现，而选路读数
@@ -470,12 +600,39 @@ function formatRouteFactLabel(fact) {
   return `${intentA} ${failed ? '✗ →' : '→'} ${tail}`;
 }
 
+/**
+ * 「免费层模型」判据。`-free` 后缀是权威信号——customProviderRegistrar.js:463 明文
+ * 「Only the *-free suffix models pass the free-tier 401 gate without a paid key」。
+ *
+ * 为什么值得一个导出判据：级联把付费钉选模型换成池默认模型时，如果换上来的是免费层
+ * 模型，用户该知道「我的付费选择被一个免费默认值顶掉了」（2026-11-25 实测正是如此：
+ * step-5-preview → mimo-v2.6-flash-free）。没有这个判据，通知里只会说「改用默认模型」，
+ * 分不出换上来的是付费还是免费——而这两者的后续动作完全不同（前者大概率为 404，
+ * 后者是配额墙）。纯函数、零 IO、绝不抛。
+ *
+ * @param {*} raw 模型 id（任意形态，非字符串安全）
+ * @returns {boolean}
+ */
+function isFreeTierModel(raw) {
+  try {
+    const s = String(raw == null ? '' : raw).trim().toLowerCase();
+    if (!s) return false;
+    // 取裸模型名再判：复合串 `api:pool:mimo-v2.6-flash-free` 的后缀同样成立。
+    const bare = s.replace(/^api[:/][a-z0-9_-]+[:/]/, '').replace(/^[a-z0-9_-]+[:/]/, '');
+    return /(?:^|[-_])free$/.test(bare) || /-free(?:[-_.]|$)/.test(bare);
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   createEmptyRouteFact,
   buildRouteFact,
   formatRouteFactLabel,
   formatCascadeNotice,
+  formatCascadeFailureNotice,
   formatBanditNotice,
+  isFreeTierModel,
   isPinnedAdapter,
   isStrictPinned,
   OUTCOMES,

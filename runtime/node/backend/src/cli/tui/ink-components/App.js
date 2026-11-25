@@ -767,6 +767,24 @@ function _resolveFooterFromActive(active) {
   }
 }
 /**
+ * 上一回合的路由 mismatch（供页脚渲染「本轮实际打 X，非 Y」）。
+ * 判据全在纯叶子 footerRouteMismatch 里；这里只负责取事实 + 喂当前显示值。
+ * 绝抛不了：任一层缺失 → null（页脚不渲该段）。
+ * @param {string} displayedModel 页脚当前显示的模型名
+ * @returns {object|null}
+ */
+function _footerRouteMismatch(displayedModel) {
+  try {
+    const store = require('../lastRouteFactStore');
+    return require('../footerRouteMismatch').buildRouteMismatch(store.get().fact, {
+      displayedModel,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
  * T-054 项①：通知侧取页脚同源解析值。与 refreshFooter 的差别只是**时机**——这里在
  * applyGatewayModelSelection 落定之后自取 active 再走 _resolveFooterFromActive，拿到
  * 「这一下选择之后」的真实活跃模型；FooterBar 每次 refreshFooter 重算。绝抛不了：
@@ -1579,6 +1597,11 @@ function App({ options = {} }) {
         const next = {
           ...f,
           model: activeModel,
+          // 上一回合的路由事实：级联把钉选模型换成池默认模型时，页脚据此显示
+          // 「本轮实际打 X，非 Y」——否则页脚只投影偏好链，用户选的模型与实际
+          // 打的模型可以不一致而无人告知（2026-11-25 实测挂了四小时）。
+          // 取不到 / 无 mismatch → null（该段不渲，逐字节回退今日页脚）。
+          routeMismatch: _footerRouteMismatch(activeModel),
           // 实际优先、声明兜底（原实现反了：env 优先会让页脚把「声明」当「实际」显示）。
           // active.key 是网关真正解析出的通道；env 只在拿不到 active 时才作为退化信息。
           // Auto 例外：由 autoIntent 保持「auto」而不是解析出的具体通道 —— 成对显示，

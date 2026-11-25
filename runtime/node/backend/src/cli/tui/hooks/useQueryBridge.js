@@ -4467,8 +4467,14 @@ updateContextTokens,
  * [DESIGN-ARCH-181] D3-2：回合结束后把「发生过跨通道兜底」作为**独立 notice 行**追加。
  * 块 B2：UCB 选路读数（routeFact.bandit）同样走这里，各自独立成行。
  *
+ * 成功回合走 formatCascadeNotice（D3-2 原契约，`outcome!=='ok' → ''`）；
+ * **失败回合走 formatCascadeFailureNotice**——2026-11-25 用户实测：页脚显示
+ * `step-5-preview(claude 桥)`，请求却打在 `mimo-v2.6-flash-free` 上，四小时无人
+ * 看得出为什么。失败时成功契约那句恒为 ''、switchedFrom 也因无 served 而为空，
+ * 于是持久记录一行都没有。两个函数分开而不改前者的语义：前者的成功契约有测试钉死。
+ *
  * 只读 `result.routeFact`（网关在 finishResult 挂载的路由事实单一真源）；文案由
- * routeFact 叶子的 `formatCascadeNotice` / `formatBanditNotice` 提供（无内容时为空串）。
+ * routeFact 叶子提供（无内容时为空串）。
  * **不注入回复正文** —— notice 是独立行，避免污染复制/解析（设计红线）。
  * fail-soft：任何异常 → 原样返回入参数组，绝不因披露失败影响回合。
  *
@@ -4483,9 +4489,20 @@ function _withCascadeNotice(messages, result) {
   const list = Array.isArray(messages) ? messages : [];
   try {
     const fact = result && typeof result === 'object' ? result.routeFact : null;
+    // 顺手把事实交给页脚（2026-11-25：页脚只投影偏好链，级联换模型它永远不知道）。
+    // 写在模块级函数里而非调用点：调用点位于本文件最大函数块内，棘轮不许加行。
+    require('../lastRouteFactStore').set(fact);
     if (!fact) return list;
-    const { formatCascadeNotice, formatBanditNotice } = require('../../../services/gateway/routeFact');
-    const texts = [formatCascadeNotice(fact), formatBanditNotice(fact)].filter(Boolean);
+    const {
+      formatCascadeNotice,
+      formatCascadeFailureNotice,
+      formatBanditNotice,
+    } = require('../../../services/gateway/routeFact');
+    const texts = [
+      formatCascadeNotice(fact),
+      formatCascadeFailureNotice(fact),
+      formatBanditNotice(fact),
+    ].filter(Boolean);
     if (texts.length === 0) return list;
     return [...list, ...texts.map((content) => ({ role: 'notice', content, timestamp: Date.now() }))];
   } catch {

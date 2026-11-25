@@ -26,7 +26,9 @@ const FOOTER_IDENTITY_KEYS = ['model', 'adapter', 'effort', 'contextLimit', 'con
 // (决定是否画告警),不能不看。故单独做「摘要字符串」比较。
 //   2026-09-17:「页脚 agnes / 报错 windsurf」事故里,告警信息正是靠 modelStatus 传达的,
 //   若守卫漏掉它,钉选通道不可用的预警就不会重绘。
-const FOOTER_VALUE_KEYS = ['modelStatus', 'pinnedSkip'];
+//   2026-11-25:routeMismatch 同理——它是「上一回合实际打了别的模型」的回合面真相,
+//   漏掉它则页脚永远停在偏好链投影值(用户实测挂了四小时没人看出为什么)。
+const FOOTER_VALUE_KEYS = ['modelStatus', 'pinnedSkip', 'routeMismatch'];
 
 /**
  * 把对象型身份字段归一为稳定摘要字符串。
