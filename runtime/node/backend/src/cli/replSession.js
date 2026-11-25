@@ -394,6 +394,96 @@ function _kickoffGatewayPinStartupCheck({ toTui = false } = {}) {
 }
 
 /**
+ * [T-054 三值分裂·第二部分/块1] 回合末「实际应答」补充——纯函数，零 IO、绝不抛。
+ *
+ * 病灶（T-054）：通知（初始选择一次性快照）/ 页脚（getActiveAdapter 三级解析）/
+ * 真实路由（generate 每请求）三个 resolver 三个值。第一部分（批30）在通知区做
+ * 「初始选择」双标注；本块补另一半：回合结束时把**实际**应答的那一对
+ * (adapter, model) 也说到用户眼前。
+ *
+ * 取数纪律（治「三值分裂」反被放大成「四值分裂」）：
+ *   只读 `routeFact` —— 网关 finishResult 在**每一次 generate 出口**（成功+20 余处
+ *   失败 return）统一挂载的路由事实单一真源（services/gateway/routeFact.js，
+ *   「所有展示点只读它，禁止自行推导」）。本函数与当轮失败/成功信封消费的是
+ *   **同一个对象、同一批字段**，绝不做二次解析。
+ *
+ * 规则（与批30 的双标注规则对齐，一致时不补、降噪音）：
+ *   - 门控 KHY_SELECTION_NOTICE_DUAL 关（0/false/off/no）→ null（逐字节回退今日）；
+ *   - fact 缺失 / 无实际 adapter → null（没有事实源就不说话，绝不猜）；
+ *   - 失败轮（outcome !== 'ok'）→ **必补**：用户要能看到「嘴上说 step-5-preview、
+ *     实际打在哪个池」（T-054/T-056 事故形态，失败信封只给主因通道，这里给出
+ *     adapter·model 全对）；
+ *   - 成功轮 → 仅当实际 (adapter 或 model) 与初始选择 fact.requested 不一致才补。
+ *
+ * 门控语义复用批30 那枚（语义同族，不新建门控；TUI 门控预算 233/242 同名单占一格）。
+ *
+ * @param {object|null} fact  result.routeFact（finishResult 挂载）
+ * @param {object} [env]      注入 env（可测；默认 process.env）
+ * @returns {{adapter:string, model:string}|null} null = 本条不补
+ */
+function buildActualResponseSupplement(fact, env = process.env) {
+  try {
+    if (!_selectionNoticeDualEnabled(env)) {
+      return null;
+    }
+    const f = fact && typeof fact === 'object' ? fact : null;
+    if (!f) {
+      return null;
+    }
+    // 成功轮读 served（真正应答的那个）；失败轮读 attempted（实际打上去的那个）。
+    // 两者都是 routeFact 从 result.actualAdapter/adapter/model 派生的原值，不再解析。
+    const ok = String(f.outcome || '') === 'ok';
+    const actual = ok ? f.served : f.attempted;
+    const adapter = String((actual && actual.adapter) || '').trim();
+    if (!adapter) {
+      return null;
+    }
+    const model = String((actual && actual.model) || '').trim();
+    if (ok) {
+      // 成功且与初始选择逐字一致 → 不补（降噪音，与批30 同规则）。
+      const req = f.requested && typeof f.requested === 'object' ? f.requested : {};
+      const reqAdapter = String(req.adapter || '').trim();
+      const reqModel = String(req.model || '').trim();
+      if (adapter === reqAdapter && model === reqModel) {
+        return null;
+      }
+    }
+    return { adapter, model };
+  } catch {
+    return null; // 披露是 best-effort，绝不拖垮回合
+  }
+}
+
+/**
+ * KHY_SELECTION_NOTICE_DUAL 门控（T-054 块1/块2 共用，与批30 同名单）。
+ * 默认开；仅显式 0/false/off/no 关。flagRegistry 优先（未登记名 → 显式值按
+ * CANON 解析，与 cliFailureEnvelope._enabled 同款模式），不可用 → 本地 CANON。
+ * 绝不抛。
+ * @param {object} [env]
+ * @returns {boolean}
+ */
+function _selectionNoticeDualEnabled(env = process.env) {
+  try {
+    const reg = require('../utils/flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(env) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled('KHY_SELECTION_NOTICE_DUAL', env);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const raw = env && env.KHY_SELECTION_NOTICE_DUAL;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+/**
  * Whether this invocation is "machine-readable output" — `--output-format json` /
  * `--output-format stream-json` (including the `--output-format=<v>` form), plus a
  * bare `--json` (same rule as bin/khy.js's _isMachineReadableInvocation).
@@ -431,6 +521,223 @@ function _isMachineReadableOneShot(argv) {
   return false;
 }
 
+// ── 非 TTY 契约（R-1 前置）：管道/CI 下 stdin 就是 prompt ──────────────────────
+// 今天裸 `khy` / `khy ai` 在管道或 CI 里（stdout 非 TTY、stdin 非 TTY）落的是经典
+// readline REPL：inquirer 在非 TTY 下无声挂起（r199 实测 rc=124、零输出），readline
+// 又一上来就 EOF 退出，用户既拿不到回复也拿不到原因。本块就是那条路径的替代契约：
+//   stdin 有内容   → 原样当 prompt，走下方 one-shot 分支（同一 renderer、同一退出路径）；
+//   stdin 空/已关闭 → stderr 明确报错 + 退出码 1，绝不建 readline。
+// 只覆盖「非 TTY 且无 options.prompt」这一种情形：TTY 路径与 -p 路径一律不碰。
+//
+// 判据为什么是「stdout 与 stdin 都非 TTY」而不是只看 stdout：`khy ai > log` 是真人在
+// 终端里打字、只把输出重定向，经典 REPL 对它合法可用（Legacy 渲染路径零破坏红线）；
+// 管道/CI 的特征是两端都不是 TTY，与 bin/khy.js isInteractiveTerminal() 同口径。
+//
+// 为什么拆成模块级纯函数/可注入 reader：startRepl 只做接线，四个分支因此能在不起 khy、
+// 不加载 ink、不联网的前提下被 node:test 直接驱动（tests/nonTtyStdinContract.test.js）。
+
+/** 默认 stdin 读取超时（ms）。`KHY_NON_TTY_STDIN_TIMEOUT_MS` 可覆盖；0 = 禁用（旧行为，可能永久挂起）。 */
+const NON_TTY_STDIN_TIMEOUT_MS_DEFAULT = 30000;
+
+/**
+ * 解析非 TTY stdin 读取超时。纯函数：只读传入的 env，不碰 process。
+ * @param {Object} [env]
+ * @returns {number} 毫秒；0 表示禁用超时
+ */
+function resolveNonTtyStdinTimeoutMs(env) {
+  const raw =
+    env && env.KHY_NON_TTY_STDIN_TIMEOUT_MS != null
+      ? String(env.KHY_NON_TTY_STDIN_TIMEOUT_MS).trim()
+      : '';
+  if (!raw) return NON_TTY_STDIN_TIMEOUT_MS_DEFAULT;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return NON_TTY_STDIN_TIMEOUT_MS_DEFAULT;
+  return Math.floor(n);
+}
+
+/**
+ * 非 TTY 契约的入口判据。纯函数，三个分支各自可测。
+ * fail-safe：没有「两端都不是 TTY」的明确证据就 skip —— 应用本契约会吃掉 stdin 甚至
+ * 以非零码退出，属破坏性动作，未知状态一律不动作。调用点必须显式传两个 isTTY。
+ * @param {{stdoutIsTTY?: boolean, stdinIsTTY?: boolean, hasPrompt?: boolean}} [input]
+ * @returns {{kind: 'read-stdin'|'skip'}}
+ */
+function decideNonTtyStdinContract(input = {}) {
+  if (input.hasPrompt) return { kind: 'skip' }; // `khy -p` / `khy ai "问题"` 自有契约
+  if (input.stdoutIsTTY !== false || input.stdinIsTTY !== false) return { kind: 'skip' }; // 有真人在终端前 / 状态未知
+  return { kind: 'read-stdin' };
+}
+
+/** stdin 字节上限默认值：1 MiB。一个 prompt 不该比这更大，超了按超时同款路径收尾。 */
+const NON_TTY_STDIN_MAX_BYTES_DEFAULT = 1024 * 1024;
+
+/**
+ * stdin 字节上限。脏值 / 非法值一律回退默认（与超时旋钮同口径：宁可保守也不要静默放开）。
+ * @param {Object} env
+ * @returns {number}
+ */
+function resolveNonTtyStdinMaxBytes(env = {}) {
+  const raw = env && env.KHY_NON_TTY_STDIN_MAX_BYTES;
+  if (!raw) return NON_TTY_STDIN_MAX_BYTES_DEFAULT;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return NON_TTY_STDIN_MAX_BYTES_DEFAULT;
+  return Math.floor(n);
+}
+
+/**
+ * 把整个 stdin 读成一段文本。事件驱动 + 超时，绝不永久挂起：
+ *   'end' / 'close'      → 正常收尾（空 stdin 走到这里得到 ''）；
+ *   'error'（EBADF/EAGAIN/EOF）→ 用已读到的内容收尾，不抛；
+ *   readableEnded（读取前就已关闭）→ 立即空串；
+ *   超时                 → { timedOut: true }，且不带半截内容（截断的 prompt 比明确的错更糟）。
+ * 有进展就续期超时：慢速上游（`slow | khy`）不该被判死，只有真停滞才算。
+ * **但「有进展就续期」不能没有字节上限**：`yes | khy ai`、`tail -f x | khy ai` 这类
+ * 永不结束的上游会一直喂 chunk、一直续期，于是既不超时也不退出、chunks 无界增长。
+ * 故另有 maxBytes 闸门：累计超限立即按超时同款路径收尾（tooLarge: true），
+ * 并把流摘掉、停止消费——超限的「半截 prompt」同样比明确的错更糟。
+ * @param {Object} stdin 任意带 on/removeListener/resume 的流（测试可直接塞 PassThrough）
+ * @param {{timeoutMs?: number, maxBytes?: number}} [opts]
+ * @returns {Promise<{text: string, timedOut: boolean, tooLarge?: boolean}>}
+ */
+function readStdinFully(stdin, opts = {}) {
+  const timeoutMs = Number.isFinite(opts.timeoutMs)
+    ? Math.max(0, Math.floor(opts.timeoutMs))
+    : NON_TTY_STDIN_TIMEOUT_MS_DEFAULT;
+  const maxBytes = Number.isFinite(opts.maxBytes)
+    ? Math.max(1, Math.floor(opts.maxBytes))
+    : NON_TTY_STDIN_MAX_BYTES_DEFAULT;
+  return new Promise((resolve) => {
+    if (!stdin || typeof stdin.on !== 'function') {
+      resolve({ text: '', timedOut: false });
+      return;
+    }
+    if (stdin.readableEnded) {
+      resolve({ text: '', timedOut: false });
+      return;
+    }
+    let settled = false;
+    let timer = null;
+    const chunks = [];
+    let total = 0;
+    const join = () =>
+      Buffer.concat(
+        chunks.map((c) => (Buffer.isBuffer(c) ? c : Buffer.from(String(c))))
+      ).toString('utf8');
+    const arm = () => {
+      if (timeoutMs <= 0) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => finish({ text: '', timedOut: true }), timeoutMs);
+    };
+    function onData(chunk) {
+      if (settled || chunk == null) return;
+      total += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk));
+      if (total > maxBytes) {
+        // 超限：不等 EOF、不续期，直接按超时同款路径收尾并停止消费。
+        chunks.length = 0;
+        finish({ text: '', timedOut: true, tooLarge: true });
+        return;
+      }
+      chunks.push(chunk);
+      arm(); // 收到字节就续期
+    }
+    function onEnd() {
+      finish({ text: join(), timedOut: false });
+    }
+    function onError() {
+      finish({ text: join(), timedOut: false });
+    }
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try {
+        stdin.removeListener('data', onData);
+        stdin.removeListener('end', onEnd);
+        stdin.removeListener('close', onEnd);
+        stdin.removeListener('error', onError);
+      } catch {
+        /* 摘监听本身绝不让读取失败 */
+      }
+      // 提前收尾（超时/超限）时把流停掉：否则 resume() 开着的流动模式会继续吞上游，
+      // `yes | khy ai` 这类永不结束的上游会把进程一直吊着。
+      try {
+        if (typeof stdin.pause === 'function') stdin.pause();
+      } catch {
+        /* 拒绝 pause 的流也只是多吞几字节，不影响结论 */
+      }
+      resolve(result);
+    }
+    stdin.on('data', onData);
+    stdin.on('end', onEnd);
+    stdin.on('close', onEnd);
+    stdin.on('error', onError);
+    arm();
+    try {
+      if (typeof stdin.resume === 'function') stdin.resume();
+    } catch {
+      /* 拒绝 resume 的流仍会靠 end/close/超时收尾 */
+    }
+  });
+}
+
+/**
+ * 非 TTY 且 stdin 为空时的报错文案。纯函数（便于断言「可执行」：必须给原因 + 下一步）。
+ * @param {{timedOut?: boolean, timeoutMs?: number}} [input]
+ * @returns {string}
+ */
+function buildNonTtyStdinErrorMessage(input = {}) {
+  const hint = '请改用: khy -p "你的问题"（或 echo "你的问题" | khy ai）';
+  if (input.tooLarge) {
+    const mb = Number.isFinite(input.maxBytes)
+      ? Math.floor(input.maxBytes)
+      : NON_TTY_STDIN_MAX_BYTES_DEFAULT;
+    return [
+      `khy: 非交互模式下 stdin 输入超过 ${mb} 字节上限——上游管道在不结束地写（如 yes | khy）。`,
+      'khy 不会把超限的半截内容当 prompt；已停止读取。',
+      hint,
+      '如确需更大输入，设置 KHY_NON_TTY_STDIN_MAX_BYTES=<字节数>。',
+    ].join('\n');
+  }
+  if (input.timedOut) {
+    const ms = Number.isFinite(input.timeoutMs)
+      ? Math.floor(input.timeoutMs)
+      : NON_TTY_STDIN_TIMEOUT_MS_DEFAULT;
+    return [
+      `khy: 非交互模式下等待 stdin 输入超时（${ms}ms）——上游管道既没有写入也没有关闭。`,
+      hint,
+      '如确需等待更久，设置 KHY_NON_TTY_STDIN_TIMEOUT_MS=<毫秒>（0 = 一直等）。',
+    ].join('\n');
+  }
+  return [
+    'khy: 当前是非交互环境（stdout 不是 TTY），但既没有 prompt 参数，stdin 也是空的/已关闭。',
+    'khy 不会在这种环境里启动交互界面；请把要问的内容喂给 stdin，或显式给出 prompt。',
+    hint,
+  ].join('\n');
+}
+
+/**
+ * stderr 报错 + 非零退出码。写-退-兜底三连：Windows 上管道型 stderr 是异步的，
+ * 写完立刻 process.exit 会把消息吞掉，故用 write 回调退出，再挂一个 unref 定时器
+ * 兜底（回调永不落地时也保证退出码生效）。
+ * @param {number} code
+ * @param {string} message
+ */
+function exitWithStderrMessage(code, message) {
+  process.exitCode = code;
+  let exited = false;
+  const bye = () => {
+    if (exited) return;
+    exited = true;
+    process.exit(code);
+  };
+  try {
+    process.stderr.write(`${message}\n`, () => bye());
+    setTimeout(bye, 250).unref();
+  } catch {
+    bye();
+  }
+}
+
 async function startRepl(options = {}) {
   // ── 清除 boot indicator（"⌛ khy 正在启动..."）────────────
   // bin/khy.js main() 在引导阶段向 stderr 输出了启动提示；
@@ -463,16 +770,32 @@ async function startRepl(options = {}) {
   // bootPhaseLine.openBootWindow's docs (this file is a monolith; the rationale is
   // not repeated). phase('初始化界面') and close() timing stay with the TUI branch
   // below; classic mode (KHY_FULL_TUI=0 / non-TTY) opens no line and needs no teardown.
-  // The one-shot early-return branch is further down (`if (options.oneShot && options.prompt)`)
-  // and the TUI branch sits BEFORE it with its own return — so under a TTY
-  // `khy ai "…"` takes the TUI branch, and only non-TTY falls to the one-shot return.
-  // In both cases someone closes the line (the TUI branch's close, or it was never
-  // opened), which is why oneShot must NOT be excluded here: excluding it hands the
-  // "TTY + one-shot" case a null handle inside the TUI branch and phase()/close()
-  // blow up on the spot. The condition is therefore word-for-word the TUI branch's,
-  // which preserves the invariant "_bootWindow is never null inside that branch".
+  // Which CLI forms reach startRepl({ oneShot: true, prompt }): only
+  // `khy ai "问题"` (bin/khy.js:1893) and `khy ai run <model> "问题"` (:1858).
+  // `khy -p "…"` never gets here at all — it is served by the printOutputFormat
+  // branch at bin/khy.js:1941 and process.exit()s, and `khy ai -p` /
+  // `khy ai run <m> -p` / `khy --lite "…"` take their own bare-chat exits
+  // (:1873 / :1843). So one-shot here means exactly "an `ai`-family prompt",
+  // and it is served by the early-return branch further down
+  // (`if (options.oneShot && options.prompt)`), which prints once and returns.
+  // Q1=(a): that branch is now reached under a TTY too — tuiSession below is the
+  // "Ink will actually take over" predicate and it excludes one-shot, so a
+  // one-shot run opens no boot line at all and never touches _bootWindow.
+  // The invariant "_bootWindow is never null inside the TUI branch" survives for
+  // the same reason as before: the branch's condition and the handle's condition
+  // are the same expression (tuiSession), so the one place that could hand the
+  // branch a null handle is the one place that also skips it.
   const tuiOptOut = process.env.KHY_FULL_TUI === '0' || options.fullTui === false;
   const tuiRequested = !tuiOptOut && (options.fullTui || process.stdout.isTTY);
+  // ── One-shot vs TUI: who owns the terminal ──
+  // Q1=(a): `khy ai "问题"` under a TTY has the same contract as `khy -p "问题"` —
+  // one formatted answer, then exit. The bare TTY test used to hand it to the TUI
+  // branch below, which returns after startInkApp, so the one-shot branch was only
+  // reachable when stdout was NOT a TTY. tuiSession folds the exclusion in once so
+  // the boot frame, the boot window, the post-mount prewarm hook and the TUI branch
+  // cannot disagree about who is driving.
+  const oneShotPrompt = Boolean(options.oneShot && options.prompt);
+  const tuiSession = tuiRequested && process.stdout.isTTY && !oneShotPrompt;
   // ── Ink 之前的那一帧：裸 ANSI 品牌字标 ──
   // 首帧的品牌图由 Ink 画，而 import('ink') 的求值约 1s 且压不掉（实测
   // module.enableCompileCache 无效——那是求值不是解析，见 works/data/khy/perf/README.md）。
@@ -480,7 +803,7 @@ async function startRepl(options = {}) {
   // 交接给 Ink 之前必须擦掉（_eraseBootFrame）：Ink 走备用屏，退出时还原主缓冲区，
   // 未擦的帧会在用户退出后冒充 prompt 留在屏幕上。
   const _bootFrameLines = (() => {
-    if (!(tuiRequested && process.stdout.isTTY)) return 0;
+    if (!tuiSession) return 0;
     try {
       const bootFrame = require('./tui/bootFrameAnsi');
       if (!bootFrame.isEnabled(process.env)) return 0;
@@ -503,10 +826,9 @@ async function startRepl(options = {}) {
     }
   };
 
-  const _bootWindow =
-    tuiRequested && process.stdout.isTTY
-      ? require('./bootPhaseLine').openBootWindow('加载渲染引擎', process.env)
-      : null;
+  const _bootWindow = tuiSession
+    ? require('./bootPhaseLine').openBootWindow('加载渲染引擎', process.env)
+    : null;
 
   // ── Ink TUI fast path: kick off the ESM import as early as possible ──
   // The dynamic `import('ink')` (react + react-reconciler + yoga graph) is the
@@ -890,12 +1212,32 @@ async function startRepl(options = {}) {
   // handlers that previously forced Ink to exit (the "/model quits KHY" bug)
   // are either ported to native overlays (/model, /login, /register, /passwd)
   // or intercepted in App.runRouted with a "use classic mode" notice, so the
-  // crash class no longer reaches the user. The legacy readline REPL remains
-  // available via KHY_FULL_TUI=0 for the not-yet-ported interactive handlers
-  // (e.g. /apikey, /init, /forgot, /pool import).
+  // crash class no longer reaches the user.
+  //
+  // 【2026-11-22 订正：此前的「not-yet-ported (e.g. /apikey, /init, /forgot,
+  //   /pool import)」清单已整体陈旧，是 `appHostHelpers.js` 与本注释长期互相
+  //   矛盾的源头。逐行走码 + 双反对者复核的结论：
+  //   - `/init`    已移植：handlers/init.js 全部提问走 uiPrompt.promptCompat，
+  //                  type 全在 SUPPORTED_TYPES 内、零 when/filter/transformer。
+  //   - `/pool import` 已移植：handlers/pool.js 唯一交互走 promptCompat；
+  //                  poolImporter 本身零交互。
+  //   - `/apikey`  已移植：App.js 原生 askForm 拦截（非 uiPrompt 桥）。
+  //   - `/forgot`  **确未移植**：routerDispatchTail.js 5 处裸 inquirer.prompt，
+  //                 目前仅靠 appHostHelpers.js:210-211 的文字标签挡在 route() 外。
+  //   - `/learn`   **不是 inquirer 缺口**：learn.js 全文零 inquirer.prompt。
+  //   真正未接线的另有 4 族（tuiUnsupportedReason() 一条都没列）：
+  //   /cloud login、/cloud register（router.js 裸 inquirer，无桥无拦截）、
+  //   /onboarding trust（trustGate.js，薄壳注入真 inquirer 实例）、
+  //   /onboarding full（onboarding.js 4 处，无桥无拦截且无 TTY 守卫）。
+  //   权威清单见 [DESIGN-ARCH-223] §6.2；本注释不再维护清单，只留指针。】
+  // The legacy readline REPL is now a degradation target, not a feature surface:
+  // non-TTY is served by the one-shot contract above (stdin becomes the prompt),
+  // and TTY-only opt-out remains available via KHY_FULL_TUI=0.
   // tuiOptOut / tuiRequested moved up to the first thing startRepl does (the
   // progress line must light before any pre-work; see the P1-9 step 2 note above).
-  if (tuiRequested && process.stdout.isTTY) {
+  // tuiSession additionally excludes one-shot, so `khy ai "问题"` under a TTY falls
+  // through to the one-shot early-return branch below instead of mounting Ink.
+  if (tuiSession) {
     // The progress line was already lit at the function entry (see above); this
     // branch only reuses the handle. Timing is unchanged:
     // after loadInk the label switches to 初始化界面; close() before handing over to
@@ -1105,6 +1447,55 @@ async function startRepl(options = {}) {
   const { DOT_PENDING, DOT_INDICATOR, DOT_SUCCESS, DOT_ERROR } = require('./aiRenderer');
   const TREE_LAST = '└';
 
+  // ── 非 TTY 契约（R-1 前置）：管道/CI 下，stdin 就是 prompt ──
+  // 只处理「stdout 与 stdin 都不是 TTY 且没有 prompt」这一种情形；TTY 路径与 -p 路径
+  // 一律不碰（判据见 decideNonTtyStdinContract）。
+  // 为什么插在这里而不是更高：上方整段预检（trust gate / onboarding / 各类 prewarm /
+  // boot 帧）全部以 process.stdout.isTTY 为门，非 TTY 下一个都不执行，所以插在这儿对
+  // 非 TTY 是零额外成本，对 TTY 则因判据先返回而完全不执行。
+  // 也刻意不插在 readline.createInterface 之后——本契约的硬要求是「绝不建 readline」，
+  // 而 readline.createInterface 在下方「Setup readline」一节（本函数的经典 REPL 入口）。
+  if (
+    decideNonTtyStdinContract({
+      stdoutIsTTY: !!(process.stdout && process.stdout.isTTY),
+      stdinIsTTY: !!(process.stdin && process.stdin.isTTY),
+      hasPrompt: !!options.prompt,
+    }).kind === 'read-stdin'
+  ) {
+    const _nonTtyTimeoutMs = resolveNonTtyStdinTimeoutMs(process.env);
+    const _nonTtyMaxBytes = resolveNonTtyStdinMaxBytes(process.env);
+    const _nonTtyRead = await readStdinFully(process.stdin, {
+      timeoutMs: _nonTtyTimeoutMs,
+      maxBytes: _nonTtyMaxBytes,
+    });
+    const _nonTtyPrompt = String(_nonTtyRead.text || '').trim();
+    if (!_nonTtyPrompt) {
+      // 机器可读模式（--json / --output-format json|stream-json）的 stdout 契约是
+      // 「一个字节都不许多」，连 stderr 也不行（既有不变量，见 _isMachineReadableOneShot）；
+      // 那种情况下只留退出码，不写任何解释。
+      const _nonTtyErrMsg = _isMachineReadableOneShot(process.argv)
+        ? ''
+        : buildNonTtyStdinErrorMessage({
+            timedOut: !!_nonTtyRead.timedOut,
+            tooLarge: !!_nonTtyRead.tooLarge,
+            timeoutMs: _nonTtyTimeoutMs,
+            maxBytes: _nonTtyMaxBytes,
+          });
+      if (_nonTtyErrMsg) {
+        exitWithStderrMessage(1, _nonTtyErrMsg);
+      } else {
+        process.exitCode = 1;
+        process.exit(1);
+      }
+      return; // 只有 exit 被 stub 时才走到这里
+    }
+    // 复用下方 one-shot 分支本体：同一个 renderer、同一种退出路径（它的 return）。
+    // 做法是重绑本函数的 options 参数（不动调用方传进来的对象），好让
+    // `if (options.oneShot && options.prompt)` 那一行保持逐字节不变——
+    // oneShotPathsNoInk.test.js 正拿它当切片锚点。
+    options = { ...options, oneShot: true, prompt: _nonTtyPrompt };
+  }
+
   // ── One-shot mode: formatted single query then return ──
   if (options.oneShot && options.prompt) {
     const renderer = require('./aiRenderer');
@@ -1239,6 +1630,13 @@ async function startRepl(options = {}) {
       printLines(renderer.renderAiResponse(result.reply), '  ');
     } else {
       printError('AI 未返回有效回复');
+      // 一次性路径的失败必须让退出码说话：与顶层 `khy -p` 的 exit 2 同价
+      // （见 bin/khy.js:1852 的 `result.errorType ? 2 : 0`）。
+      // 此前这里只 printError + return，而 `khy ai` 无参入口之后没有 process.exit，
+      // 于是管道/CI 里靠退出码判成败的脚本会把失败误判成成功（rc=0）。
+      // 只设 exitCode、不在此处 process.exit：由调用方决定何时退，
+      // 使 `khy ai "x"`(:1894)/`khy ai run <m> "x"`(:1859)/stdin 契约三条路一致。
+      process.exitCode = 2;
     }
     console.log('');
     return;
@@ -1478,7 +1876,8 @@ async function startRepl(options = {}) {
   // semantics identical across the boundary — no ref-object conversion needed).
   const _flushDeferredStatuses = _createDeferredStatusFlush(_deferredStatuses);
   let _planMode = false;
-  let _fastMode = false;
+  let _fastMode = false; // T-050 模块一:会话级紧急选路(/fast on|off;旧的无参 toggle 语义已重定义)
+  let _fastThisTurn = false; // T-050 模块一:本轮紧急(/fast 无参;下一轮开头消费并清零)
   let _localMode = false; // force local-only processing (Tier 1 + Tier 2, no AI model)
   // Single source for the /local toggle so the command path and the slash-menu
   // path stay in lockstep (avoids two drifting copies of the message).
@@ -1488,6 +1887,39 @@ async function startRepl(options = {}) {
       `本地模式 ${_localMode ? '已开启 — 所有请求将使用本地能力处理' : '已关闭 — 恢复 AI 模型调用'}`
     );
   };
+
+  // ── T-050 模块一/三:紧急信号解析 + auto 选择播报消费 ──────────────────────
+  // busyInputClassifiers 的 /fast 解析与关键词推断(单一真源,与 TUI 输入分类同源)。
+  const _bicClassifiers = require('./repl/busyInputClassifiers');
+  const _parseFastCommand = (text) => _bicClassifiers.parseFastCommand(text);
+
+  /**
+   * auto 本轮首次选择播报(模块三)。网关 autoSelectModel 经 setSelectionListener 触发,
+   * aiChatCore 在每趟 generate 前置复该监听(把 options.onSelection 透传过来)。
+   * 降噪音判据在网关侧(仅当与上轮不同、或 urgency/能力路由生效才播);这里只负责上屏,
+   * 且对播抛异常完全 best-effort——绝不影响本轮回复。
+   */
+  function _handleAutoSelectionNotice(sel) {
+    try {
+      if (!sel || typeof sel !== 'object') {
+        return;
+      }
+      const { buildAutoSelectionNotice } = require('../services/gateway/aiGatewayModelMethods');
+      const notice = buildAutoSelectionNotice(sel);
+      if (!notice) {
+        return;
+      }
+      const renderer = require('./aiRenderer');
+      renderer.printStepLine(
+        notice.kind === 'capability_gap' ? 'error' : 'active',
+        notice.title,
+        notice.target,
+        notice.detail
+      );
+    } catch {
+      /* 播报 best-effort:失败绝不影响请求 */
+    }
+  }
   let _effortLevel = 'medium'; // low/medium/high/max
   let _lastCheckpointAt = 0; // Auto-checkpoint cooldown tracker
   const _sessionStart = Date.now();
@@ -4977,7 +5409,7 @@ async function startRepl(options = {}) {
               );
               if (aiResult.reply) {
                 if (aiResult.errorType) {
-                  _renderAiErrorCompact(aiResult.reply);
+                  _renderAiErrorCompact(aiResult.reply, aiResult.failureEnvelope || null);
                   printInfo('提示: 可用 /model 切换到支持视觉的模型后重试');
                 } else {
                   renderer.printStepLine('success', 'AI 图片分析', aiResult.provider || 'vision');
@@ -7093,10 +7525,22 @@ async function startRepl(options = {}) {
       return;
     }
 
-    // /fast — toggle fast mode
-    if (trimmed === '/fast') {
-      _fastMode = !_fastMode;
-      printSuccess(`快速模式已${_fastMode ? '开启' : '关闭'}`);
+    // /fast — T-050 模块一紧急入口。无参 = 本轮紧急(一次性);/fast on|off = 会话级
+    // (显式关闭才停)。旧形态是无参 toggle 且 _fastMode 无任何消费者;新语义保留
+    // _fastMode 作会话级标志,新增 _fastThisTurn 作一次性标志(下一轮开头消费并清零)。
+    // 为什么不新增命令名:/fast 已注册在 commandSchema 且无同名冲突,语义重定义比
+    // 新增别名对用户更省(输入提示/菜单都不用动)。
+    if (trimmed === '/fast' || /^\/fast\s+(on|off)$/i.test(trimmed)) {
+      const _fastCmd = _parseFastCommand(trimmed) || { kind: 'turn', value: null };
+      if (_fastCmd.kind === 'session') {
+        _fastMode = _fastCmd.value === true;
+        printSuccess(
+          `紧急选路已${_fastMode ? '开启' : '关闭'}（auto 模式按实测延迟选最快可用通道）`
+        );
+      } else {
+        _fastThisTurn = true;
+        printSuccess('本轮紧急：auto 将按实测延迟选最快可用通道（/fast off 关闭会话级）');
+      }
       rl.prompt();
       return;
     }
@@ -7728,7 +8172,7 @@ async function startRepl(options = {}) {
 
         if (aiResult.reply) {
           if (aiResult.errorType) {
-            const rendered = _renderAiErrorCompact(aiResult.reply);
+            const rendered = _renderAiErrorCompact(aiResult.reply, aiResult.failureEnvelope || null);
             if (!rendered?.merged) {
               printInfo('提示: 可用 /model 切换到支持视觉的模型后重试');
             }
@@ -8215,6 +8659,29 @@ async function startRepl(options = {}) {
       } catch (imgErr) {
         printInfo(`图片读取失败: ${imgErr.message}，将作为文本发送`);
       }
+
+      // ── T-050 模块一:本轮紧急信号(单一汇总点)────────────────────────────
+      // 三源合一:/fast 无参(一次性,此处消费即清零) | 会话级 /fast on | 关键词软推断
+      // (busyInputClassifiers 单一真源,带"不急"类否定保护)。算好的布尔随本 turn 的
+      // chatOpts 下发,由 aiChatCore 置到网关 hint 上(autoSelectModel 直读)——不经过
+      // generateMethod,也不动 fallback 顺序。
+      let _turnUrgency = false;
+      try {
+        _turnUrgency =
+          _fastThisTurn === true ||
+          _fastMode === true ||
+          _bicClassifiers.detectUrgencyKeywords(aiInput) === true;
+      } catch {
+        /* 分类器缺失 → 无紧急信号,逐字节回退今日行为 */
+      }
+      _fastThisTurn = false;
+      // 本 turn 所有 generate 趟共用的 opts(工具循环/harness/cooperative 都走它):
+      // urgency 让 auto 选最快可用通道;onSelection 收 auto 本轮选择播报(模块三)。
+      const _turnChatOpts = {
+        ...(_inlineImageOpts || {}),
+        urgency: _turnUrgency,
+        onSelection: _handleAutoSelectionNotice,
+      };
 
       // Detect file paths in input (drag-and-drop support)
       // Strips quotes, resolves paths. Supports files, directories, and archives.
@@ -10077,6 +10544,12 @@ async function startRepl(options = {}) {
           // Reset streaming state for each iteration
           _busyStreaming = false;
           _flushDeferredStatuses(); // 上一轮流式输出已结束，重置
+          // T-050 模块三:本请求的钉选键(钉选通道被迫切换的显著提示判据)。auto/空 = 未钉选。
+          const _turnPinKey = String(
+            opts.preferredAdapter || process.env.GATEWAY_PREFERRED_ADAPTER || ''
+          )
+            .trim()
+            .toLowerCase();
           streamState = {
             phase: 'idle',
             thinkingStarted: false,
@@ -10512,6 +10985,24 @@ async function startRepl(options = {}) {
                   if (!text) {
                     return;
                   }
+                  // T-050 模块三:换模型升级统一 step line(带新模型名)。既有文案是裸
+                  // emitStatus 文本(无步骤行),这里认三种既有措辞归一成一步;不命中 →
+                  // null,走下方原分类。门控 KHY_AUTO_SWITCH_NOTICE 关 → 恒 null,字节回退。
+                  try {
+                    const { matchModelSwitchStatus } = require('../services/gateway/aiGatewayModelMethods');
+                    const _modelSwitch = matchModelSwitchStatus(status);
+                    if (_modelSwitch) {
+                      renderer.printStepLine(
+                        'active',
+                        '模型切换',
+                        _phaseTargetLabel('request', text),
+                        _buildStatusDetail('request', _modelSwitch)
+                      );
+                      return;
+                    }
+                  } catch {
+                    /* 模型切换归一 best-effort */
+                  }
                   _setStatusContext(phase || _currentPhase, text);
                   // 记忆召回「过程态」([DESIGN-MEM-008])：让 spinner **本身**改文案继续转
                   // —— 不停 spinner、不落持久行 ⇒ 用户看到「正在回忆相关记忆…」的进行时。
@@ -10844,6 +11335,23 @@ async function startRepl(options = {}) {
                   if (wd) {
                     wd.touch();
                   }
+                  // T-050 模块三:同池换 key = 静默(降噪音;只记 debug 日志)。retryWithBackoff
+                  // 在门控开时改送 {type:'key_rotation'|'last_attempt',…} 对象载荷,这里按类型
+                  // 分流:key 轮换不上步骤行。门控 KHY_AUTO_SWITCH_NOTICE 关 → 载荷仍是 2 参旧
+                  // 形态,本分支恒不命中,既有播报逐字节回退今日。
+                  if (info && typeof info === 'object' && info.type) {
+                    if (info.type === 'key_rotation' || info.type === 'last_attempt') {
+                      try {
+                        console.error(
+                          '[gateway] 密钥轮换/重试耗尽(静默):',
+                          String((info.error && info.error.message) || info.kind || '').slice(0, 160)
+                        );
+                      } catch {
+                        /* best effort */
+                      }
+                      return;
+                    }
+                  }
                   _maybeEscalateToDetailed(
                     'fallback',
                     info && info.failedError ? info.failedError : '',
@@ -10884,6 +11392,27 @@ async function startRepl(options = {}) {
                       info.nextAdapter,
                       _buildStatusDetail('request', switchText)
                     );
+                  }
+                  // T-050 模块三:钉选通道被迫切换 = 显著提示。钉选判定在这做(比对失败
+                  // 通道与本请求的 pin),不经 generateMethod;门控关 → 判据恒 null。
+                  try {
+                    const { buildPinnedSwitchNotice } = require('../services/gateway/aiGatewayModelMethods');
+                    const pinNotice = buildPinnedSwitchNotice({
+                      failedAdapter: info.failedAdapter,
+                      nextAdapter: info.nextAdapter,
+                      pinKey: _turnPinKey,
+                      statuses: require('../services/gateway/aiGateway').getStatus(),
+                    });
+                    if (pinNotice) {
+                      renderer.printStepLine(
+                        'error',
+                        pinNotice.title,
+                        pinNotice.target,
+                        pinNotice.detail
+                      );
+                    }
+                  } catch {
+                    /* 钉选特例 best-effort */
                   }
                   spinner.start('request');
                   showBusyInterjectPrompt();
@@ -11764,7 +12293,7 @@ async function startRepl(options = {}) {
             const _coopModelPromise = (async () => {
               if (toolUseLoop.isEnabled()) {
                 const _coopChatFn = chatFn;
-                const r = await _coopChatFn(finalAiInput, _inlineImageOpts || {});
+                const r = await _coopChatFn(finalAiInput, _turnChatOpts);
                 return {
                   finalResponse: r.reply,
                   provider: r.provider,
@@ -11774,7 +12303,7 @@ async function startRepl(options = {}) {
                   toolCallLog: [],
                 };
               } else {
-                const r = await chatFn(finalAiInput, _inlineImageOpts || {});
+                const r = await chatFn(finalAiInput, _turnChatOpts);
                 return {
                   finalResponse: r.reply,
                   provider: r.provider,
@@ -11905,7 +12434,7 @@ async function startRepl(options = {}) {
             _activeToolLoopAbort = _toolAbortWiring ? new AbortController() : null;
             const loopOptions = {
               chat: chatFn,
-              chatOpts: _inlineImageOpts || {},
+              chatOpts: _turnChatOpts,
               maxIterations: loopMaxIterations,
               ...(_activeToolLoopAbort ? { abortSignal: _activeToolLoopAbort.signal } : {}),
               // 自维护顾问人面(§2 工具路径):AI 面已由 loop 注入 currentMessage,这里把给人看
@@ -12469,7 +12998,7 @@ async function startRepl(options = {}) {
                 loopResult = await harness.run({
                   userMessage: finalAiInput,
                   chat: chatFn,
-                  chatOpts: _inlineImageOpts || {},
+                  chatOpts: _turnChatOpts,
                   loopOptions,
                   recentFiles: [],
                   taskLabel: 'repl-tool-loop',
@@ -12592,7 +13121,7 @@ async function startRepl(options = {}) {
             // Flush any remaining collapse group
             _flushCollapseGroup();
           } else {
-            const r = await chatFn(finalAiInput, _inlineImageOpts || {});
+            const r = await chatFn(finalAiInput, _turnChatOpts);
             loopResult = {
               finalResponse: r.reply,
               provider: r.provider,
@@ -12600,6 +13129,9 @@ async function startRepl(options = {}) {
               errorType: r.errorType || null,
               iterations: 1,
               toolCallLog: [],
+              // [T-054] 直连 chat 路径同样透传 routeFact（aiChatCore 成功 return 带它），
+              // 供回合末「实际应答」补充与工具循环路径共用同一判据。
+              routeFact: r.routeFact || null,
             };
           }
         }
@@ -12627,6 +13159,12 @@ async function startRepl(options = {}) {
           toolSummary: loopResult?.toolSummary || undefined,
           errorType: loopResult?.errorType || null,
           elapsed: 0,
+          // [T-054] 路由事实单一真源透传：finishResult 每次 generate 出口挂载的
+          // routeFact（成功+失败都挂）经 toolUseLoopCore 自然收尾 return 带回，
+          // 这里原样带进 aiResult，供回合末「实际应答」补充读取（与当轮信封同源，
+          // 零二次解析）。失败轮若上游未带回（aiChatCore 失败 return 不挂它）→ null，
+          // 补充判据据此闭嘴，绝不猜。
+          routeFact: loopResult?.routeFact || null,
         };
 
         // ═══ DIAGNOSTIC — gated by KHY_DEBUG_TOOL_LOOP=1 ═══
@@ -13570,6 +14108,23 @@ async function startRepl(options = {}) {
           elapsedMs: Date.now() - toolCallStats.startTime,
         });
       }
+
+      // ── [T-054 三值分裂·第二部分/块1] 回合末「实际应答」补充 ──────────────────
+      // 落点在主 try 块末尾：无论成败，本回合渲染已全部收尾，此处补一条独立 notice
+      // 行（与 T-050 模块三的 auto 选择播报同一呈现通道，不注入回复正文）。
+      // 判据全在纯函数 buildActualResponseSupplement 里：值只读 aiResult.routeFact
+      // （finishResult 挂载的路由事实单一真源，与当轮失败/成功信封同一个对象），
+      // 绝不做二次解析；仅当实际应答与初始选择不一致时补，失败轮必补；门控
+      // KHY_SELECTION_NOTICE_DUAL 关 → 整块不执行（逐字节回退今日）。
+      // best-effort：任何异常都不得影响回合收尾。
+      try {
+        const _actual = buildActualResponseSupplement(aiResult && aiResult.routeFact, process.env);
+        if (_actual) {
+          renderer.printStepLine('active', '实际应答', _actual.adapter, _actual.model);
+        }
+      } catch {
+        /* 披露 best-effort：失败绝不影响回合 */
+      }
     } catch (err) {
       // 刀106:经典 REPL 主消息路径的 abort 兜底,补记中断标记(承刀105 honest-deferred)。
       // ESC/Ctrl+C/`/interrupt` → 网关 createAbortError 抛出(name==='AbortError' /
@@ -14031,4 +14586,20 @@ async function startRepl(options = {}) {
   });
 }
 
-module.exports = { startRepl, setReplSessionDeps, getReplFsm };
+module.exports = {
+  startRepl,
+  setReplSessionDeps,
+  getReplFsm,
+  // 非 TTY 契约的可测面（R-1 前置）。startRepl 只做接线，这四颗是纯函数/可注入
+  // reader，故测试能在不起 khy、不加载 ink 的前提下直接驱动。
+  NON_TTY_STDIN_TIMEOUT_MS_DEFAULT,
+  resolveNonTtyStdinTimeoutMs,
+  resolveNonTtyStdinMaxBytes,
+  NON_TTY_STDIN_MAX_BYTES_DEFAULT,
+  decideNonTtyStdinContract,
+  readStdinFully,
+  buildNonTtyStdinErrorMessage,
+  exitWithStderrMessage,
+  // [T-054] 回合末「实际应答」补充的判据（纯函数，值只读 routeFact 单一真源）。
+  buildActualResponseSupplement,
+};
