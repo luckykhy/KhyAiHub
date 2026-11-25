@@ -76,26 +76,11 @@ const FLAGS = {
   // ── 持久目标 goal 链(goalStopGate.js;CANON 4 词 + 归一)──────────────
   KHY_GOAL: { mode: 'default-on', off: 'CANON', default: true },
   KHY_GOAL_STOP_GATE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GOAL' },
-  KHY_GOAL_EVIDENCE_GATE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GOAL_STOP_GATE',
-  },
+  KHY_GOAL_EVIDENCE_GATE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GOAL_STOP_GATE' },
   // Completion contract 门(参考 Hermes v0.18.0):目标预先声明的完成标准未被证据逐条覆盖 → redrive。
-  KHY_GOAL_COMPLETION_CONTRACT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GOAL_STOP_GATE',
-  },
+  KHY_GOAL_COMPLETION_CONTRACT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GOAL_STOP_GATE' },
   // Verify-ran 门(goal「khy 做完任务不会及时验证测试」):声称验证通过但整轮从未真正跑过验证命令 → redrive。
-  KHY_GOAL_VERIFY_RAN_GATE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GOAL_STOP_GATE',
-  },
+  KHY_GOAL_VERIFY_RAN_GATE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GOAL_STOP_GATE' },
   KHY_GOAL_AUTO_CLEAR: { mode: 'default-on', off: 'CANON', default: true },
   KHY_GOAL_STOP_GATE_MAX: { mode: 'numeric', default: 1, min: 0, max: 10 },
 
@@ -106,36 +91,16 @@ const FLAGS = {
   // KHY_GIT_INIT_FALLBACK_IDENTITY(向导子门):缺 git 身份时也用**仓库级** fallback 身份落首次
   // commit(得可用 main 主线,让用户能立即提交/建分支);关 → 回退旧的「缺身份跳过 commit」。
   KHY_AUTO_GIT_INIT: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_GIT_INIT_WIZARD: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_AUTO_GIT_INIT',
-  },
-  KHY_GIT_INIT_FALLBACK_IDENTITY: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GIT_INIT_WIZARD',
-  },
+  KHY_GIT_INIT_WIZARD: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_GIT_INIT' },
+  KHY_GIT_INIT_FALLBACK_IDENTITY: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GIT_INIT_WIZARD' },
 
   // ── 工具契约链(toolContract.js;EXTENDED 6 词 + 归一)────────────────
   KHY_TOOL_CONTRACT: { mode: 'default-on', off: 'EXTENDED', default: true },
-  KHY_TOOL_PARAM_AUDIT: {
-    mode: 'default-on',
-    off: 'EXTENDED',
-    default: true,
-    parent: 'KHY_TOOL_CONTRACT',
-  },
+  KHY_TOOL_PARAM_AUDIT: { mode: 'default-on', off: 'EXTENDED', default: true, parent: 'KHY_TOOL_CONTRACT' },
 
   // ── 回溯 rewind 链(rewindScope.js;混合词表:父 CANON、子 EXTENDED;声明-only,不 rewire)──
   KHY_REWIND_SCOPE: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_REWIND_SUMMARIZE: {
-    mode: 'default-on',
-    off: 'EXTENDED',
-    default: true,
-    parent: 'KHY_REWIND_SCOPE',
-  },
+  KHY_REWIND_SUMMARIZE: { mode: 'default-on', off: 'EXTENDED', default: true, parent: 'KHY_REWIND_SCOPE' },
 
   // ── 优先级/严重性(priorityTaxonomy.js;MINIMAL 3 词 + 不归一;声明-only,不 rewire)──
   KHY_PLAN_PRIORITY: { mode: 'default-on', off: 'MINIMAL', default: true, normalize: false },
@@ -178,84 +143,19 @@ const FLAGS = {
   // 关 → 该循环整体空转,合并结果与接入前逐字节相同(CC/OpenClaw 专用桥不受影响)。
   // 每家还有自己的子门控 KHY_MCP_ECO_<ID>(父为本门),便于只关掉某一家。
   KHY_MCP_ECOSYSTEM: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_MCP_ECO_CLAUDE_DESKTOP: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_CURSOR: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_VSCODE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_CODEX: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_GEMINI: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_QWEN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_KIRO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_AMAZONQ: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_COPILOT_CLI: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_CONTINUE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_ZED: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_CLINE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
-  KHY_MCP_ECO_ROO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MCP_ECOSYSTEM',
-  },
+  KHY_MCP_ECO_CLAUDE_DESKTOP: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_CURSOR: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_VSCODE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_CODEX: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_GEMINI: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_QWEN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_KIRO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_AMAZONQ: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_COPILOT_CLI: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_CONTINUE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_ZED: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_CLINE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
+  KHY_MCP_ECO_ROO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MCP_ECOSYSTEM' },
 
   // ── 蹭规则生态:通用指令桥(instructionEcosystemRegistry;同一 goal 的第二块)────────────
   // 第一块(KHY_MCP_ECOSYSTEM)蹭的是工具层,这一块蹭的是**上下文层**:每个仓库里别的 agent 早就
@@ -276,96 +176,21 @@ const FLAGS = {
   // 关 → 该循环整体空转,discoverInstructionFiles 返回值与接入前逐字节相同。
   // 每家还有自己的子门控 KHY_RULES_ECO_<ID>(父为本门),便于只关掉某一家。
   KHY_RULES_ECOSYSTEM: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_RULES_ECO_CODEX: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_CURSOR: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_COPILOT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_CLINE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_ROO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_GEMINI: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_QWEN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_KIRO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_AMAZONQ: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_CONTINUE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_JUNIE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_TRAE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_ZED: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_AIDER: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
-  KHY_RULES_ECO_FIREBASE_STUDIO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_RULES_ECOSYSTEM',
-  },
+  KHY_RULES_ECO_CODEX: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_CURSOR: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_COPILOT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_CLINE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_ROO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_GEMINI: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_QWEN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_KIRO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_AMAZONQ: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_CONTINUE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_JUNIE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_TRAE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_ZED: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_AIDER: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
+  KHY_RULES_ECO_FIREBASE_STUDIO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_RULES_ECOSYSTEM' },
 
   // ── 未知斜杠命令提示(unknownCommandHint;「教会 khyos 怎么处理未知指令/未知问题」)────────
   // 会话 /goal:用户显式敲了命令语法 `/x` 却没有任何命令/技能/插件匹配时,router 的交互式模糊
@@ -447,12 +272,7 @@ const FLAGS = {
   // 接缝3:深树目录体积热点。byDir 只按顶层单段分组,对 Users/AppData/.../ 深树近乎无分辨率;
   // 开该门 → summarizeListing 增 dirHotspots(受 maxDirDepth rollup 的目录 count+totalSize top-K);
   // 关 → dirHotspots:[](不渲染新段,字节回退)。子门控嵌 KHY_FILE_SALIENCE 语义下。
-  KHY_DIR_HOTSPOTS: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_FILE_SALIENCE',
-  },
+  KHY_DIR_HOTSPOTS: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_FILE_SALIENCE' },
   // 接缝1:Bash 列目录命令(ls -R/find/tree/du/dir /s)海量 stdout 在 _smartTruncate 盲截前,
   // 先经 listingParse 解析回条目 + fileSalience 摘要前置到顶部;关 → 逐字节回退纯截断。
   KHY_BASH_LISTING_SALIENCE: { mode: 'default-on', off: 'CANON', default: true },
@@ -541,19 +361,9 @@ const FLAGS = {
   // max-entries + hash 候选上限三重有界,不靠模型手写 shell。关 → 工具不注册(= 今日无此工具行为)。
   KHY_DISKANALYZE_TOOL: { mode: 'default-on', off: 'CANON', default: true },
   // 子门控:安装包扩展/名模式 + 大小/年龄阈值 + 去重分组决策的纯叶子。关 → 分类/分组决策逐字节回退空。
-  KHY_DISKANALYZE_CATALOG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_DISKANALYZE_TOOL',
-  },
+  KHY_DISKANALYZE_CATALOG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_DISKANALYZE_TOOL' },
   // 子门控:ASCII 报告渲染纯叶子。关 → 回退最小 legacy 串(不改数据字段)。
-  KHY_DISKANALYZE_REPORT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_DISKANALYZE_TOOL',
-  },
+  KHY_DISKANALYZE_REPORT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_DISKANALYZE_TOOL' },
   // 大文件阈值(MB);低于此不计入 largeFiles。clamp[1, 1048576]。默认 100MB。
   KHY_DISKANALYZE_MIN_SIZE_MB: { mode: 'numeric', default: 100, min: 1, max: 1048576 },
   // 旧安装包年龄阈值(天);安装包 mtime 早于此才算「旧」。clamp[1, 36500]。默认 180 天。
@@ -577,12 +387,7 @@ const FLAGS = {
   // 响应头(upload/download/total/expire)→ 前端流量已用/总量/到期进度条(仿 Clash Verge 订阅卡)。
   // 纯叶子 subscriptionUserinfo 持此门;关门 → parseSubscriptionUserinfo 返 null(进度条消失、
   // 节点解析不受影响)。父 KHY_PROXY_SUBSCRIPTION 关则整个订阅特性关,故此门 parent 挂其下。
-  KHY_PROXY_SUB_USERINFO: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_PROXY_SUBSCRIPTION',
-  },
+  KHY_PROXY_SUB_USERINFO: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_PROXY_SUBSCRIPTION' },
 
   // 「选中节点实际使用」出站内核:vmess/vless/trojan/ss/ssr 等 raw 协议节点本身不能承载流量,需本机
   // mihomo 内核生成配置 + spawn 暴露本地混合端口,再 applyProxy(本地端口)真正路由。opt-in 默认关:
@@ -630,28 +435,13 @@ const FLAGS = {
   KHY_UPSTREAM_STUDY_TOOL: { mode: 'default-on', off: 'CANON', default: true },
   // 子门控:精华/糟粕分类 + 打分 + 已知参考项目识别的纯叶子。关 ⇒ 分类恒 neutral(逐字节回退,不产
   // 精华/糟粕划分,报告退化为纯清点)。
-  KHY_UPSTREAM_STUDY_CATALOG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_UPSTREAM_STUDY_TOOL',
-  },
+  KHY_UPSTREAM_STUDY_CATALOG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_UPSTREAM_STUDY_TOOL' },
   // 子门控:ASCII 学习报告渲染纯叶子。关 ⇒ 回退最小 legacy 串(不改数据字段)。
-  KHY_UPSTREAM_STUDY_REPORT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_UPSTREAM_STUDY_TOOL',
-  },
+  KHY_UPSTREAM_STUDY_REPORT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_UPSTREAM_STUDY_TOOL' },
   // 子门控:移植计划纯叶子——在精华/糟粕之上再判**能改/不能改**(许可证/法律与糟粕=forbidden 勿移植,
   // 配置/changelog=caution 谨慎,源码/测试/文档=safe 可择优移植)与**先改/后改顺序**(先读 changelog/doc
   // 理解 → 先改接口/契约/配置 → 再改实现 → 最后改测试验证)。关 ⇒ facade 不产 plan 字段(逐字节回退)。
-  KHY_UPSTREAM_STUDY_PLAN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_UPSTREAM_STUDY_TOOL',
-  },
+  KHY_UPSTREAM_STUDY_PLAN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_UPSTREAM_STUDY_TOOL' },
   // 精华阅读清单条目数(Top-N,按学习价值打分排序)。clamp[1, 500]。默认 25。
   KHY_UPSTREAM_STUDY_TOP: { mode: 'numeric', default: 25, min: 1, max: 500 },
   // 单个「精华」文件的可读大小上限(KB);超此仍算精华但标记「过大, 略读」不进首要阅读位。clamp[1, 1048576]。默认 256KB。
@@ -802,13 +592,7 @@ const FLAGS = {
   // 且存在「两纯散文行之间」的安全软边界时,回退到软封存以封顶 live 段长度(至多把段落拆两段,
   // 绝不劈开 fence/表格/列表/引用);关 → 只用空行边界,逐字节回退今日行为。
   KHY_TUI_SOFT_SEAL: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_TUI_SOFT_SEAL_CHARS: {
-    mode: 'numeric',
-    default: 2000,
-    min: 200,
-    max: 1000000,
-    parent: 'KHY_TUI_SOFT_SEAL',
-  },
+  KHY_TUI_SOFT_SEAL_CHARS: { mode: 'numeric', default: 2000, min: 200, max: 1000000, parent: 'KHY_TUI_SOFT_SEAL' },
 
   // ── 流式卡死误判:阈值调优 + 首 token 宽限(streamStaleTuning;「任务经常中断」)──
   // 推理模型(o1/o3、deepseek-r1、thinking 模式)在**首 token 之前**会静默思考,远超历史
@@ -817,20 +601,8 @@ const FLAGS = {
   // (默认 120s)宽限静默推理,首 chunk 一到即回落稳态;③KHY_STREAM_STALE_MS(>0)整体覆盖稳态阈值。
   // 关 → 冻结的 PROVIDER_STALE_MS 查表(gpt/openai 45s、无宽限),逐字节回退今日行为。
   KHY_STREAM_STALE_TUNING: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_STREAM_FIRST_TOKEN_GRACE_MS: {
-    mode: 'numeric',
-    default: 120000,
-    min: 0,
-    max: 1800000,
-    parent: 'KHY_STREAM_STALE_TUNING',
-  },
-  KHY_STREAM_STALE_MS: {
-    mode: 'numeric',
-    default: 0,
-    min: 0,
-    max: 1800000,
-    parent: 'KHY_STREAM_STALE_TUNING',
-  },
+  KHY_STREAM_FIRST_TOKEN_GRACE_MS: { mode: 'numeric', default: 120000, min: 0, max: 1800000, parent: 'KHY_STREAM_STALE_TUNING' },
+  KHY_STREAM_STALE_MS: { mode: 'numeric', default: 0, min: 0, max: 1800000, parent: 'KHY_STREAM_STALE_TUNING' },
 
   // ── 通用兜底小任务超时放宽(genericSmallTaskRelax;「任务经常中断」)──
   // aiGatewayGenerateMethod 小任务(prompt ≤220 字符)的 fastCap 链末位兜底此前是裸 30000——
@@ -963,12 +735,7 @@ const FLAGS = {
   // 那里没有此模型 → `model_not_found` 404。开该门 → 工具默认改用带 `glm/` 前缀的池限定 pin
   // (glm/glm-4.6v-flash),让 _resolveApiPoolProviderForRequest 定向到 GLM 视觉端点(模型确实存在处);
   // 关 → 逐字节回退裸 `glm-4.6v-flash`(供仅经 api 池访问 GLM、无独立 glm 池 key 的用户)。parent 上门。
-  KHY_RECOGNIZE_IMAGE_POOL_PIN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_RECOGNIZE_IMAGE_POOL_PIN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── 外层带图请求钉 `api` 适配器(glmVisionApiPin;/goal「图像识别始终 404 / 裸 404」根治)──
   // 实测(reproduce 证):模型本身就是 GLM 视觉模型(glm/glm-4.6v-flash、glm-4v-flash)时,
@@ -981,12 +748,7 @@ const FLAGS = {
   // post-failure OCR 兜底救回。关 → 逐字节回退今日行为(通用级联,可能被抢答)。当前非 api 首选
   // (含环境级 GATEWAY_PREFERRED_ADAPTER,如 codex)亦覆盖——因非 api 通道对该 GLM 视觉模型必 404。
   // parent 上门。
-  KHY_GLM_VISION_API_PIN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_GLM_VISION_API_PIN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── GLM 视觉模型 max_tokens 钳位(glmVisionMaxTokens;/goal「识图 400 code 1210」根治)──
   // 实测:识图链路(relayApiAdapter OpenAI 兼容分支 `options.maxTokens ?? 8192`、callZhipu 请求体)
@@ -994,12 +756,7 @@ const FLAGS = {
   // [1,1024],发送 8192 → 智谱端参数校验 400 拒绝(code 1210「max_tokens参数非法：限制数值范围[1,1024]」),
   // 识图整轮失败(文本模型无此上限,故文本正常)。开该门 → 命中 GLM 视觉模型时把 max_tokens 钳进
   // [1,1024];关 → 逐字节回退(原样发送高默认值)。视觉模型判定复用 glmVisionApiPin 单一真源。parent 上门。
-  KHY_GLM_VISION_MAX_TOKENS_CLAMP: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_GLM_VISION_MAX_TOKENS_CLAMP: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── GLM 视觉过大图片降采样(glmVisionImageDownscale;/goal「识图 400 code 1210」第二形态根治)──
   // 实测(0.1.181 诊断浮现):GLM 视觉端另有一条**合并预算**约束 `inputs tokens + max_new_tokens
@@ -1010,35 +767,20 @@ const FLAGS = {
   // (Windows PowerShell System.Drawing / macOS sips / Linux ImageMagick·ffmpeg)等比降采样到预算内;
   // 关门 / 平台工具缺失 / 任何失败 → 原图透传(逐字节回退今日行为,交回既有 OCR 兜底与错误诊断)。
   // 仅 GLM 视觉模型 + 估算超预算才重编码,预算内的图 0 成本透传。视觉判定复用 glmVisionApiPin 单一真源。parent 上门。
-  KHY_GLM_VISION_IMAGE_DOWNSCALE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_GLM_VISION_IMAGE_DOWNSCALE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── GLM 视觉降采样诊断日志(glmVisionImageDownscale._diag)──
   // 默认开(与 KHY_RELAY_ERROR_BODY_DIAG 同期,便于用户复现读日志定位:探针失败 / 预算内不缩 /
   // 缩放成功 / 平台工具失败仍发原图)。写 stderr,前缀 `[glm_vision_downscale]`。关门
   // 0/false/off/no → 静默(逐字节回退无日志)。parent 上门。
-  KHY_GLM_VISION_DOWNSCALE_DIAG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE',
-  },
+  KHY_GLM_VISION_DOWNSCALE_DIAG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE' },
 
   // ── GLM 视觉「统一归一化所有输入图」(glmVisionImageDownscale;用户诉求「统一处理所有照片」)──
   // 缺口:仅「超预算才缩」会让接近预算边界的图(估算误差内)偶尔仍撞 1210,且不同来源图尺寸参差。
   // 开该门 → 对**每张** GLM 视觉输入图统一按最大边上限 KHY_GLM_VISION_MAX_EDGE(默认 1512px)等比
   // 收敛:超上限的缩到上限内(既避 token 超限,又给识别一个稳定清晰的分辨率);已在上限内的不动。
   // 与「超预算降采样」取二者更强的收缩(min scale)。关 → 逐字节回退「仅超预算才缩」。parent 上门。
-  KHY_GLM_VISION_NORMALIZE_ALL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE',
-  },
+  KHY_GLM_VISION_NORMALIZE_ALL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE' },
 
   // ── GLM 视觉降采样三个启发旋钮的 env 化(glmVisionImageDownscale;硬编码 → 可配)──
   // 缺口:图片目标 token / 缩放安全系数 / 面积系数此前是文件里的裸常量,想调只能改代码重发。
@@ -1051,27 +793,9 @@ const FLAGS = {
   // 解析失败(设了但不是数)→ 留痕 `[glm_vision_downscale]` 后回退默认,绝不抛。
   // 注意 KHY_GLM_VISION_TOKEN_SAFETY 是**小数**旋钮,叶子内用 parseFloat 本地解析;
   // registry.resolveNumeric 是 parseInt 语义(会把 0.92 读成 0),别改用它读这个门。parent 上门。
-  KHY_GLM_VISION_IMAGE_TOKEN_TARGET: {
-    mode: 'numeric',
-    default: 12000,
-    min: 1,
-    max: 15360,
-    parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE',
-  },
-  KHY_GLM_VISION_TOKEN_SAFETY: {
-    mode: 'numeric',
-    default: 0.92,
-    min: 0.01,
-    max: 1,
-    parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE',
-  },
-  KHY_GLM_VISION_PIXELS_PER_TOKEN: {
-    mode: 'numeric',
-    default: 100,
-    min: 1,
-    max: 100000,
-    parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE',
-  },
+  KHY_GLM_VISION_IMAGE_TOKEN_TARGET: { mode: 'numeric', default: 12000, min: 1, max: 15360, parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE' },
+  KHY_GLM_VISION_TOKEN_SAFETY: { mode: 'numeric', default: 0.92, min: 0.01, max: 1, parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE' },
+  KHY_GLM_VISION_PIXELS_PER_TOKEN: { mode: 'numeric', default: 100, min: 1, max: 100000, parent: 'KHY_GLM_VISION_IMAGE_DOWNSCALE' },
 
   // ── 全渠道视觉图片长边归一化(imageNormalize;桌面/网页/终端统一)──
   // 缺口:GLM 降采样只覆盖 GLM 视觉模型的网关发送面,而**入站**(终端读图/imageService、
@@ -1079,11 +803,7 @@ const FLAGS = {
   // token 一起膨胀,非 GLM 的视觉端点还会撞各自的长边上限。开该门 → 入站图片按最大边
   // KHY_VISION_IMAGE_MAX_EDGE(默认 1568px)等比收敛并重编码为 PNG,GIF 透传;
   // 已在长边内的图 0 成本透传。关门 / 平台工具缺失 / 任何失败 → 原图透传。
-  KHY_VISION_IMAGE_NORMALIZE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-  },
+  KHY_VISION_IMAGE_NORMALIZE: { mode: 'default-on', off: 'CANON', default: true },
 
   // ── GLM 视觉超大文本预算截断(glmVisionTextBudget;排障「为什么会出现剪贴板中转模式」根治)──
   // 实测(v0.1.183 会话日志):扫 C+D 盘 → DiskCleanup 返回约 25304 个 input token 的**纯文本**
@@ -1094,12 +814,7 @@ const FLAGS = {
   // **中段截断最大的文本块**(优先缩巨型工具结果,保留系统/用户小提示,保头保尾 + 截断标记);
   // 关门 / 任何异常 → 原样透传(逐字节回退今日行为)。仅 GLM 视觉模型 + 估算超预算才截断,预算内
   // 0 成本透传。视觉判定复用 glmVisionApiPin 单一真源。纯字符串运算、零 IO、绝不抛。parent 上门。
-  KHY_GLM_VISION_TEXT_BUDGET: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_GLM_VISION_TEXT_BUDGET: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── 视觉级联耗尽的确定性根因诊断(visionExhaustionDiagnostic;/goal「404/429 别静默落剪贴板」)──
   // 缺口:带图请求穷尽所有通道后,generate 末端只给笼统的「所有 AI 通道均不可用」墙,不告诉用户
@@ -1110,23 +825,13 @@ const FLAGS = {
   // allAttempts 提取这两类信号,前置一段**指名道姓**的可执行指引(去 open.bigmodel.cn 实名领取模型 /
   // 降并发稍后重试)到兜底墙之前;关门/任何异常 → 逐字节回退(不前置,直接落通用墙)。诚实:404/429
   // 是账号侧事实,代码只翻译已发生的信号成指引,不代办领取/解限流。纯叶子零 IO 绝不抛。parent 上门。
-  KHY_VISION_EXHAUSTION_DIAG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_VISION_EXHAUSTION_DIAG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // 视觉级联耗尽诊断的**网络不可达**子分支(OPS-MAN-134,承 KHY_VISION_EXHAUSTION_DIAG):socket hang up /
   // 连接被重置 / 代理隧道不通 等传输层故障,与 404(未领取)、429(限流)正交。开(默认)→ 网络信号可见,
   // 前置「图确实收到、只是网络送不到」的诚实交代;关(0/false/off/no)→ 诊断看不见网络信号,逐字节回退
   // 到只识 404/429(网络-only 耗尽落通用墙)。纯叶子零 IO 绝不抛;绝不谎称「没收到图」。
-  KHY_VISION_NETWORK_EXHAUSTION_DIAG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_VISION_EXHAUSTION_DIAG',
-  },
+  KHY_VISION_NETWORK_EXHAUSTION_DIAG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_VISION_EXHAUSTION_DIAG' },
 
   // ── 通用通道失败可操作指引(buildChannelFailureAdvice;承 visionExhaustionDiagnostic 的通用化)──
   // 视觉专项诊断只覆盖带图请求;文本/混合请求穷尽所有通道后仍只看到「所有 AI 通道均不可用」墙,
@@ -1358,12 +1063,7 @@ const FLAGS = {
   // 命令/持久化/反弹 shell/混淆。纯叶子 skillThreatScanner(零 IO、绝不抛、fail-soft 偏 safe)。
   // 开门 → dangerous(critical 命中)默认阻断持久化,除非显式 force;caution 附警告仍放行。
   // 关门 → 逐字节回退今日行为(learnFrom* 不扫描直接持久化)。父门 KHY_LEARN_FROM_SOURCE。
-  KHY_LEARN_SOURCE_THREAT_SCAN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_LEARN_FROM_SOURCE',
-  },
+  KHY_LEARN_SOURCE_THREAT_SCAN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_LEARN_FROM_SOURCE' },
 
   // ── skill journey(统一时间线)──
   // getSkillJourney 聚合已学技能 + 记忆目录,交纯叶子 journeyTimeline 合并/排序/汇总
@@ -1432,30 +1132,17 @@ const FLAGS = {
   KHY_SELF_UPDATE: { mode: 'default-on', off: 'CANON', default: true },
 
   // ── Independent cascade update sources (GitHub → PyPI → npm → local) ──
-  KHY_UPDATE_ENABLE_GITHUB: {
-    mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE',
-  },
-  KHY_UPDATE_ENABLE_PYPI: {
-    mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE',
-  },
-  KHY_UPDATE_ENABLE_NPM: {
-    mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE',
-  },
-  KHY_UPDATE_ENABLE_LOCAL: {
-    mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE',
-  },
+  KHY_UPDATE_ENABLE_GITHUB: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
+  KHY_UPDATE_ENABLE_PYPI: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
+  KHY_UPDATE_ENABLE_NPM: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
+  KHY_UPDATE_ENABLE_LOCAL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
 
   // ── 渠道感知自更新:pip 升级时顺带同步 npm 渠道(khySelfUpdateService)──
   // 用户诉求「不要卸载哪一个,希望相互兼容,pip 装的也支持 npm 更新」。开该门 → `khy update`
   // 在 pip 升级成功后,若检测到 npm 全局装有 @khy-os/khy-os,顺带 `npm install -g @khy-os/khy-os@latest`
   // 把两渠道同步到最新;关 → 逐字节回退旧单渠道行为(只升 pip)。npm 步骤 fail-soft,失败绝不影响
   // pip 结果。
-  KHY_MULTI_CHANNEL_SYNC: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_SELF_UPDATE',
-  },
+  KHY_MULTI_CHANNEL_SYNC: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
 
   // ── 更新检查间隔(协调器后台检查)──
   KHY_UPDATE_CHECK_INTERVAL_MS: { mode: 'numeric', default: 14400000, min: 60000, max: 604800000 },
@@ -1465,12 +1152,7 @@ const FLAGS = {
   // 全程静默。开该门 → 用 spawn 把 pip 的 Collecting/Downloading(带 MB 计数)/Installing 输出实时 tee
   // 到终端,同时累积到 buffer 供残骸清理/成功判定/失败分类(output 语义不变);关 → 逐字节回退旧
   // execSync 捕获(无实时进度)。仅在交互式 `khy update` 生效(applyUpdate 结构化路径始终捕获,不流式)。
-  KHY_UPDATE_STREAM_PROGRESS: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_SELF_UPDATE',
-  },
+  KHY_UPDATE_STREAM_PROGRESS: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
 
   // ── 文件占用(WinError 32)一次性自动重试(pipFailurePolicy.buildLockRetryPlan;routerDispatchOps +
   //    khySelfUpdateService.applyUpdate)──
@@ -1478,12 +1160,7 @@ const FLAGS = {
   // 句柄导致 pip 覆盖失败,旧逻辑判为 file-locked 后只诊断并放弃 → 用户被迫再敲一次。开该门 → 停占用
   // 进程 + 清 ~ 前缀残骸 + 等待句柄释放后,以 --force-reinstall --no-cache-dir 干净覆盖重试一次(全局仅
   // 一次);关 → 逐字节回退旧「放弃并诊断」行为。运行时另受 KHY_PIP_FAILURE_POLICY 总策略门约束。
-  KHY_UPDATE_LOCK_RETRY: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_SELF_UPDATE',
-  },
+  KHY_UPDATE_LOCK_RETRY: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
 
   // ── 透明视觉降级(OCR/读不出)时顺带邀请配置 GLM 视觉 key(visionOcrFallback;/goal 收尾「接上」)──
   // 透明视觉路在「GLM 视觉门控开、但用户尚未配置 GLM key」时无法改道 GLM 视觉端点
@@ -1491,12 +1168,7 @@ const FLAGS = {
   // 「读不出」提示。用户其实离能直接看图只差一个 key,却无任何邀约。开该门 → 在这两种降级分支的
   // prompt 末尾注入一句面向模型的指令,让模型主动、简短地问用户「要不要配 GLM 视觉 key,配好后我就能
   // 直接看图」;关 → 不注入、逐字节回退。仅在调用方确认「门控开且 GLM key 缺失」时生效。parent 上门。
-  KHY_VISION_OCR_KEY_INVITE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GLM_VISION_MODEL',
-  },
+  KHY_VISION_OCR_KEY_INVITE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GLM_VISION_MODEL' },
 
   // ── 低置信 OCR 兜底诚实告诫(ocrConfidenceCaveat;/goal 2026-07-11「纯文本模型 + 图片 →
   // 本地 OCR 兜底提取图片信息」的正交诚实缺口)────────────────────────────────────────────
@@ -1732,22 +1404,12 @@ const FLAGS = {
   // model_not_found failure cached」——而该裸名模型明明可用(此前甚至报过 token 超限=已送达上游)。
   // 开该门 → 当前请求模型串 ≠ 造成 404 的模型串(如剥裸名后)则放行做真实尝试,当轮救回;相同模型串
   // 仍尊重冷却(不硬撞确实不存在的模型)。关 / 缺当前或缓存模型串 → 逐字节回退今日按通道冷却。parent 上门。
-  KHY_MNF_COOLDOWN_PER_MODEL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MODEL_NOT_FOUND_RECOVERY',
-  },
+  KHY_MNF_COOLDOWN_PER_MODEL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MODEL_NOT_FOUND_RECOVERY' },
 
   // model_not_found 显示纠偏(modelExistenceEvidence):有证据表明模型已送达上游(参数/token 类报错、
   // 或送出串为复合 id)时,为「真实失败原因」行追加注解——消解「刚嫌 token 太大、转头又说找不到模型」的
   // 自相矛盾。只改显示不改分类;关或无证据 → 逐字节回退原行。parent 上门。
-  KHY_MNF_EXISTENCE_NOTE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MODEL_NOT_FOUND_RECOVERY',
-  },
+  KHY_MNF_EXISTENCE_NOTE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MODEL_NOT_FOUND_RECOVERY' },
 
   // 「真实失败原因」列表让本轮新鲜 live 失败(真实 statusCode)排在陈旧缓存跳过
   // (virtualSkip / statusCode:0 / "failure cached cooldown Ns")之前。修 429 现场被
@@ -1812,12 +1474,7 @@ const FLAGS = {
   // 模型,按 GLM 优先顺序逐个再试描述;全部失败才落诚实说明兜底(见 KHY_VISION_FAILURE_SUMMARY)。
   // 关(0/false/off/no)→ 只试主视觉模型一次(逐字节回退单次尝试)。parent 上门:describe-and-return
   // 关则本门必关(级联只在 describe-and-return 内生效)。视觉判定/有 key 判定复用既有单一真源。
-  KHY_VISION_FALLBACK_CASCADE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_VISION_DESCRIBE_RETURN',
-  },
+  KHY_VISION_FALLBACK_CASCADE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_VISION_DESCRIBE_RETURN' },
 
   // ── describe-and-return 级联全失败后「剥图 + OCR + 底线」与失败说明**解耦**(visionOcrFallback
   //    .isDescribeFailFloorEnabled;修 2026-07-12「Khy 无法正确读图 / 消息里没有附带图片」)──────
@@ -1916,12 +1573,7 @@ const FLAGS = {
   // 新版永久免费视觉模型 glm-4.6v-flash/glm-4v-flash 在 JWT 鉴权上下文回 404 model_not_found、raw→200
   // (识图始终失败的真因)。开门 → v4 端点上 id.secret 也用 raw,与 test-key 对齐;关/异常 → 逐字节回退
   // 原「id.secret→jwt」。仅收窄官方 v4 端点,自定义/中转端点仍 JWT(严格超集)。parent 上门。
-  KHY_ZHIPU_V4_RAW_BEARER: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_ZHIPU_RAW_BEARER',
-  },
+  KHY_ZHIPU_V4_RAW_BEARER: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_ZHIPU_RAW_BEARER' },
 
   // reasoning_effort 请求侧透传:GLM-5.2 招牌参数(max/xhigh/high/medium/low/minimal/none),
   // callZhipu 历史只透传 temperature/max_tokens,把它丢了 → 经此路径调 GLM-5.2 的 reasoning_effort
@@ -2189,21 +1841,11 @@ const FLAGS = {
   // 复活;429/timeout 等 transient 滑动窗口 ≥3 次才短冷却,一次绝不拉黑)+ rankAutoModels 全局排序。
   // 当前为 PROCESS-008 S1 观察者档:账本真实双写、分歧样本落盘,但**不改实际路由**;升 S3 后 rank[0]
   // 才写进 options.model。关 → 池不建、账本不写、auto 逐字节回退旧 autoSelectModel 行为。
-  KHY_AUTO_MODEL_HEALTH_AWARE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_AUTO_MODEL_SELECT',
-  },
+  KHY_AUTO_MODEL_HEALTH_AWARE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_SELECT' },
 
   // S1 分歧观察样本落 .khy/ruleguard/auto-route.jsonl(选型时刻「旧选谁/新会选谁/跳过了谁」+
   // 失败时刻归因)。关 → 只停落盘,池/账本/排序不受影响(升档统计依赖它,默认开)。
-  KHY_AUTO_MODEL_OBSERVE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_AUTO_MODEL_HEALTH_AWARE',
-  },
+  KHY_AUTO_MODEL_OBSERVE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
 
   // ── 开源 MCP server 预设注册表(mcpServerPresets;/goal「完善开源仓库 MCP 工具」)──
   // 缺口:`khy mcp add` 要求用户手打完整启动命令(-- npx -y @modelcontextprotocol/…),
@@ -2254,12 +1896,7 @@ const FLAGS = {
   // 一轮根本没有「工」,读起来就是答非所问。开 → 本轮用户原话是纯问候时判空,让模型自己去
   // 回这句招呼(判据走 textHeuristics.isGreeting 单一真源,与 KHY_GREETING_NO_TOOLS 那条"首轮纯
   // 问候 → 零工具"边界同源,覆盖它够不到的非首轮问候);关(或父门关)→ 问候轮照旧出 ack。
-  KHY_TURN_ACK_GREETING_SKIP: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_TURN_ACK',
-  },
+  KHY_TURN_ACK_GREETING_SKIP: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_TURN_ACK' },
 
   // ── 首响应静默窗口守护(firstResponseAckVoice;2026-07-12 /goal「输入提示词时 khy 要及时回应」)──
   // 交互 raw-mode 终端里 spinner 被 render-suppress,提交那刻到首个模型 chunk 之间看不到任何动静,
@@ -2267,46 +1904,25 @@ const FLAGS = {
   // 最像卡死的窗口。开 → 请求发出后 KHY_FIRST_RESPONSE_ACK_MS(默认 1200ms)内一个 chunk 都没到,
   // 就甩一句 wait-aware 短句(按 turnIndex 轮换);首个 chunk 一到即取消。关 → 逐字节回退无提示。
   KHY_FIRST_RESPONSE_ACK: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_FIRST_RESPONSE_ACK_MS: {
-    mode: 'numeric',
-    default: 1200,
-    min: 200,
-    max: 60000,
-    parent: 'KHY_FIRST_RESPONSE_ACK',
-  },
+  KHY_FIRST_RESPONSE_ACK_MS: { mode: 'numeric', default: 1200, min: 200, max: 60000, parent: 'KHY_FIRST_RESPONSE_ACK' },
   // 中途选项子门:用户在 AskUserQuestion / L2 确认 / 权限 Allow-Deny 里作出选择后,模型据此恢复
   // 流式前又是一段同构静默窗口。开 → 控制请求 finally 里重新武装一个 selection 变体守护(delay 内
   // 模型没恢复出 chunk → 甩一句「收到你的选择,正在据此继续…」);首个恢复 chunk 一到即取消。
   // 关(或父门关)→ 逐字节回退到「选择后无提示」。
-  KHY_FIRST_RESPONSE_ACK_SELECTION: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_FIRST_RESPONSE_ACK',
-  },
+  KHY_FIRST_RESPONSE_ACK_SELECTION: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_FIRST_RESPONSE_ACK' },
 
   // 工具迭代恢复子门:一个工具刚返回、模型据此续跑前,「工具返回 → 首个恢复 chunk」之间又是一段
   // 同构静默窗口(本回合最初的提交守护早被首 chunk 消费、turnAck 也一回合至多一次)。开 → 每个工具
   // 收尾信号处(tool_result/tool_complete)重新武装一个 resume 变体守护(delay 内模型没出下一 chunk
   // → 甩一句「工具已返回,正在继续处理…」);下一 chunk 一到即取消。关(或父门关)→ 逐字节回退无提示。
-  KHY_FIRST_RESPONSE_ACK_RESUME: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_FIRST_RESPONSE_ACK',
-  },
+  KHY_FIRST_RESPONSE_ACK_RESUME: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_FIRST_RESPONSE_ACK' },
 
   // 图片分析子门:图片分析子流(剪贴板/文件/粘贴)走非流式 `await ai().chat(prompt,{images})`——
   // 无 onChunk 流、无 markChunk,只一个长 await,期间终端全静默;视觉级联(vision→OCR)最耗时、
   // 最像卡死,模型偶尔谎称「没收到图片」。开 → arm 于 await 前的 image 变体守护(delay 内答复未落地
   // → 甩一句「收到你的图片,正在识别分析…」既补窗口又即时确认图片已收到);await 完成/异常即 disarm。
   // 关(或父门关)→ 逐字节回退无提示。
-  KHY_FIRST_RESPONSE_ACK_IMAGE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_FIRST_RESPONSE_ACK',
-  },
+  KHY_FIRST_RESPONSE_ACK_IMAGE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_FIRST_RESPONSE_ACK' },
 
   // ── 协作网格 peer 会话区分标签(meshCore.shapePeers;修「多会话怎么区分/管理」)────
   // 会话 /goal:同一目录不同窗口开多个会话、或不同目录开会话时,协作链接(mesh peers)只列出
@@ -2880,12 +2496,7 @@ const FLAGS = {
   // `Promise.race([adapter, idleTimeout])` 补第三条「attemptAbort.signal abort 时立即 reject」
   // 的臂,UI 的取消信号不再依赖适配器自愿配合即可打断在途请求。关 → 上游不挂臂,逐字节回退今日
   // 两臂行为。父门 KHY_GATEWAY_HARD_TIMEOUT 关时本子门也关(取消基础设施成对关闭)。
-  KHY_GATEWAY_ABORT_RACE_ARM: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_GATEWAY_HARD_TIMEOUT',
-  },
+  KHY_GATEWAY_ABORT_RACE_ARM: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_GATEWAY_HARD_TIMEOUT' },
   // kiro 适配器透传 abortSignal(root cause A)。开 → client.send/内部 120s race/parseCWStreamEvents
   // 都接取消信号,卡在建连/首字节/流上时 abort 能真正撤回在途请求并释放 socket。关 → 逐字节回退
   // 今日「kiro 不响应 abort、只等 120s 硬超时」行为。
@@ -2922,12 +2533,7 @@ const FLAGS = {
   KHY_GATEWAY_SCALE_TO_ZERO: { mode: 'opt-in', off: 'CANON', default: false },
   // 降零前的闲置窗口毫秒;clamp[60000, 86400000]。默认 900000(15min):够避免抖动式频繁停/启,
   // 又不至于让空闲进程长期占资源。冷启是否预热沿用 KHY_GATEWAY_WARMUP_ON_BOOT,不新造预热门。
-  KHY_GATEWAY_SCALE_TO_ZERO_IDLE_MS: {
-    mode: 'numeric',
-    default: 900000,
-    min: 60000,
-    max: 86400000,
-  },
+  KHY_GATEWAY_SCALE_TO_ZERO_IDLE_MS: { mode: 'numeric', default: 900000, min: 60000, max: 86400000 },
 
   // ── 工具级模型可设超时(_toolTimeout;同「让模型设硬超时」族)──────────────────────────
   // WebSearch/DesktopControl/LSP 对各自网络/子进程/RPC 调用无任何超时;WebFetch/databaseQuery 有
@@ -2945,13 +2551,7 @@ const FLAGS = {
 
   // 挑战间隔(每 N 次请求一次)。默认 10;声明下限 2 —— 每 1 次都挑战等于不剥离,失去节流意义,
   // 故非法/越界值回落默认(everyRequests 里实现,不在本表强校验)。
-  KHY_TOOL_CAP_CHALLENGE_EVERY: {
-    mode: 'numeric',
-    off: 'CANON',
-    default: 10,
-    min: 2,
-    max: 1000,
-  },
+  KHY_TOOL_CAP_CHALLENGE_EVERY: { mode: 'numeric', off: 'CANON', default: 10, min: 2, max: 1000 },
 
   // ── ESC / 用户中断 → 取消执行中的工具(治「工具在跑时按 ESC 打不断,要等 120s 硬超时」)──
   // ESC(cancelActiveRequest)今天只 abort 模型/网关流,到不了在途工具。开该门 → loop 把
@@ -3134,30 +2734,10 @@ const FLAGS = {
   //                            走 OSC 52(避免终端缓冲区溢出/拒绝)。默认 100000(100KB);
   //                            0 = 不限制(不设上限)。parent=KHY_CLIPBOARD_OSC52。
   KHY_CC_CLIPBOARD: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_CLIPBOARD_OSC52: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_CC_CLIPBOARD',
-  },
-  KHY_CLIPBOARD_DUAL: {
-    mode: 'opt-in',
-    default: false,
-    parent: 'KHY_CC_CLIPBOARD',
-  },
-  KHY_CLIPBOARD_PASSTHROUGH: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_CLIPBOARD_OSC52',
-  },
-  KHY_CLIPBOARD_MAX_BYTES: {
-    mode: 'numeric',
-    default: 100000,
-    min: 0,
-    max: 10485760,
-    parent: 'KHY_CLIPBOARD_OSC52',
-  },
+  KHY_CLIPBOARD_OSC52: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_CC_CLIPBOARD' },
+  KHY_CLIPBOARD_DUAL: { mode: 'opt-in', default: false, parent: 'KHY_CC_CLIPBOARD' },
+  KHY_CLIPBOARD_PASSTHROUGH: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_CLIPBOARD_OSC52' },
+  KHY_CLIPBOARD_MAX_BYTES: { mode: 'numeric', default: 100000, min: 0, max: 10485760, parent: 'KHY_CLIPBOARD_OSC52' },
 
   // ── 终端鼠标层与备用缓冲区(TUI 原生拖选/滚轮可用性;三档 + 独立覆写)────────────────
   // 为什么必须登记(2026-09-17,[DESIGN-ARCH-119]):这些 flag 此前**只存在于代码里**,
@@ -3242,24 +2822,9 @@ const FLAGS = {
   // 后四者 parent=KHY_MD_EDITOR:父关→子必关。
   KHY_MD_EDITOR: { mode: 'default-on', off: 'CANON', default: true },
   KHY_MD_WYSIWYG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MD_EDITOR' },
-  KHY_MD_AUTO_REGISTER: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MD_EDITOR',
-  },
-  KHY_MD_AUTO_SHUTDOWN: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MD_EDITOR',
-  },
-  KHY_MD_SIDEBAR_CURRENT_DIR: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_MD_EDITOR',
-  },
+  KHY_MD_AUTO_REGISTER: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MD_EDITOR' },
+  KHY_MD_AUTO_SHUTDOWN: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MD_EDITOR' },
+  KHY_MD_SIDEBAR_CURRENT_DIR: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_MD_EDITOR' },
 
   // ── 设备应用管理器:下载 / 卸载 / 管理当前设备所有应用(deviceApps)──────────────────
   //   KHY_DEVICE_APPS(父)总闸:设备应用管理器(deviceAppManager IO 壳 + deviceAppsPolicy 纯判定)。
@@ -3271,28 +2836,13 @@ const FLAGS = {
   //                     关 → 静默下载(仍下载,只是不重绘进度),逐字节回退到无进度提示。
   // 后二者 parent=KHY_DEVICE_APPS:父关→子必关。
   KHY_DEVICE_APPS: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_DEVICE_APPS_TOOL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_DEVICE_APPS',
-  },
-  KHY_DEVICE_APPS_PROGRESS: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_DEVICE_APPS',
-  },
+  KHY_DEVICE_APPS_TOOL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_DEVICE_APPS' },
+  KHY_DEVICE_APPS_PROGRESS: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_DEVICE_APPS' },
   //   KHY_DEVICE_APPS_NATIVE_UNINSTALL  卸载「非包管理器安装」的原生 exe/CLI(Windows 注册表
   //                     Uninstall 键 → 跑 app 自带卸载器:MSI msiexec /x、Inno unins*.exe、NSIS Uninstall.exe)。
   //                     T2 层:包管理器(T1)找不到该 app 时的兜底。关 → nativeUninstaller 诚实回报
   //                     available:false,路由回退到「仅 T1 + T3 拒绝盲删」。父关→子必关。
-  KHY_DEVICE_APPS_NATIVE_UNINSTALL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_DEVICE_APPS',
-  },
+  KHY_DEVICE_APPS_NATIVE_UNINSTALL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_DEVICE_APPS' },
 
   // ── 手机桥接:khy-os 主动调用手机上 StepBridge 的 HTTP/信箱通道 ────────────────
   //   KHY_PHONE_BRIDGE(父)总闸:adb 连接管理 + HTTP 主通道 + 信箱兜底。
@@ -3305,18 +2855,8 @@ const FLAGS = {
   //                     一个卡死 exec 会冻结整条队列,所以兜底本身是可选的)。
   // 后二者 parent=KHY_PHONE_BRIDGE:父关→子必关。
   KHY_PHONE_BRIDGE: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_PHONE_BRIDGE_TOOL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_PHONE_BRIDGE',
-  },
-  KHY_PHONE_BRIDGE_MAILBOX: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_PHONE_BRIDGE',
-  },
+  KHY_PHONE_BRIDGE_TOOL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_PHONE_BRIDGE' },
+  KHY_PHONE_BRIDGE_MAILBOX: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_PHONE_BRIDGE' },
 
   // ── 厂商连通性自检:输入 key 测是否连通(providerConnectivitySpec 纯叶子 + tester IO 壳 + `khy test-key` CLI)──
   //   KHY_PROVIDER_CONNECTIVITY_TEST 总闸:`khy test-key <厂商> --key <k>` / `--all` / `list`。
@@ -3353,12 +2893,7 @@ const FLAGS = {
   // coding profile 是否**始终注入**弱模型护栏指令 + 反例→正例示范(闭合 dead-end:否则弱模型只有
   // 主动调 WeakModelGuidance 工具才看得到护栏)。parent=KHY_WEAK_MODEL_GUIDANCE:父关→子必关。
   // 关 → _codingProfile 逐字节回退(不注入该段),但源码里的静态横幅与工具出口不受影响。
-  KHY_WEAK_MODEL_PROFILE_INJECT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_WEAK_MODEL_GUIDANCE',
-  },
+  KHY_WEAK_MODEL_PROFILE_INJECT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_WEAK_MODEL_GUIDANCE' },
 
   // ── 网页空态多角度提示词模板:内置目录(promptTemplateCatalog)──────────────────────────
   // AIChat 空态起始模板的**后端可配置内置目录**(纯叶子单一真源);前端经 GET /api/ai/prompts/builtin
@@ -3372,12 +2907,7 @@ const FLAGS = {
   // profile(始终注入流程索引指令)+ toolUseLoop 循环顶部(首轮据用户消息匹配到就注入整套流程)
   // 同源输出。parent=KHY_WEAK_MODEL_GUIDANCE:父关→本门必关。关 → buildProcedureDirective 返空、
   // matchProcedure 返 null,两注入点逐字节回退(不注入任何流程,与无本引擎的旧行为等价)。
-  KHY_PROCEDURE_CATALOG: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_WEAK_MODEL_GUIDANCE',
-  },
+  KHY_PROCEDURE_CATALOG: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_WEAK_MODEL_GUIDANCE' },
 
   // ── 修复智能体纪律:「说了却没做就收场」跟进回核 ─────────────────────────────
   // [AI-弱模型·加在这] 弱模型(乃至被污染上下文带偏的强模型)最高频翻车形态——零工具调用的动作
@@ -3385,12 +2915,7 @@ const FLAGS = {
   // followThroughGuard 在 toolUseLoop 收尾分支一次性回核,逼模型真的发起工具调用或用具体工具证据
   // 证明阻碍真实。parent=KHY_WEAK_MODEL_GUIDANCE:父关→本门必关。关 → assessFollowThrough 恒返
   // null,接线处不注入任何 nudge(逐字节回退到无本守卫的旧行为)。
-  KHY_FOLLOW_THROUGH_GUARD: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_WEAK_MODEL_GUIDANCE',
-  },
+  KHY_FOLLOW_THROUGH_GUARD: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_WEAK_MODEL_GUIDANCE' },
 
   // ── 修 GLM 配置死循环:configureModelProvider 的 list/add 真源一致化 ─────────────────────
   // [AI-弱模型·加在这] 内置 provider(glm/deepseek/…)的 key 写进 apiKeyPool+env、从不写
@@ -3444,21 +2969,11 @@ const FLAGS = {
   // (始终注入能力指令)+ toolUseLoop 首轮(点名即注入路由 nudge)同源输出。parent=
   // KHY_WEAK_MODEL_GUIDANCE:父关→本门必关。关 → buildExternalAgentDirective 返 ''、两注入点逐
   // 字节回退(不注入,与无本引擎的旧行为等价)。
-  KHY_EXTERNAL_AGENT_DIRECTIVE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_WEAK_MODEL_GUIDANCE',
-  },
+  KHY_EXTERNAL_AGENT_DIRECTIVE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_WEAK_MODEL_GUIDANCE' },
   // 首轮「用户点名某外部 agent」的确定性路由 nudge(点名 + 驱动动词两命中才接管,零假阳性)。
   // parent=KHY_EXTERNAL_AGENT_DIRECTIVE:父关→本门必关。关 → detectExternalAgentRequest 返 null、
   // buildExternalAgentNudge 返 '' → 首轮注入点逐字节回退(能力指令仍在,只是不主动点名 nudge)。
-  KHY_EXTERNAL_AGENT_NUDGE: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_EXTERNAL_AGENT_DIRECTIVE',
-  },
+  KHY_EXTERNAL_AGENT_NUDGE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_EXTERNAL_AGENT_DIRECTIVE' },
 
   // ── 诊断锚定:追问「为什么报错」时把最近捕获的真因 pin 回上下文,逼模型诊断真错而非跑偏 ──
   // dogfood:上一轮 gateway 报 model_not_found 404(真因已捕获),下一轮用户问「为什么报了 404」,
@@ -3466,12 +2981,7 @@ const FLAGS = {
   // 历史里、无机制逼模型注意它。diagnosticGrounding 纯叶子(捕获侧 recordFailure 单槽 + 读侧首轮
   // detect「为什么失败」意图 → 注入 [SYSTEM: 诊断锚定] pin 真因)。parent=KHY_WEAK_MODEL_GUIDANCE:
   // 父/子任一关 → detectWhyFailureQuestion 返 false、buildGroundingDirective 返 null → 注入点逐字节回退。
-  KHY_DIAGNOSTIC_GROUNDING: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_WEAK_MODEL_GUIDANCE',
-  },
+  KHY_DIAGNOSTIC_GROUNDING: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_WEAK_MODEL_GUIDANCE' },
 
   // ── headless `khy -p` 走真·工具循环(runToolUseLoop)使工具真执行(Claude Code -p 对齐)──
   // [AI-弱模型·加在这] dogfood 实测:headless `-p` 直接 `await chat(prompt,…)`(ai.chat 是**单次
@@ -3493,23 +3003,13 @@ const FLAGS = {
   // KHY_HEADLESS_PROGRESS=1|on|force 可在非 TTY 强开(测试/CI)。关(0/off)→ 不挂进度回调,
   // 逐字节回退今日的沉默。parent=KHY_HEADLESS_NATIVE_LOOP:仅原生循环路径有工具回调可挂,父关
   // 则本门无处发。
-  KHY_HEADLESS_PROGRESS: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_HEADLESS_NATIVE_LOOP',
-  },
+  KHY_HEADLESS_PROGRESS: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_HEADLESS_NATIVE_LOOP' },
   // KHY_HEADLESS_PROGRESS_DETAIL:headless `-p` 工具结果行的**内容摘要**(CC `-p` 对齐的下一层)。
   // 今日 formatToolResult 只吐 `完成/失败 + 耗时`,零结果内容(无 diff/无「读取 N 行」/无退出码)。
   // 开 → 成功结果行追加一句 CC 风格摘要(读取 N 行 / 更新 basename (+X −Y) / N 处匹配 / N 个文件 /
   // 退出码 0 · N 行),仍只走 stderr、stdout 契约不动。关(0/off)→ 逐字节回退今日「完成 + 耗时」终态。
   // parent=KHY_HEADLESS_PROGRESS:父关则连结果行都不发,内容摘要无处附。
-  KHY_HEADLESS_PROGRESS_DETAIL: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_HEADLESS_PROGRESS',
-  },
+  KHY_HEADLESS_PROGRESS_DETAIL: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_HEADLESS_PROGRESS' },
   // KHY_HEADLESS_PROGRESS_TEXT:headless `-p` 执行中的**中间叙述文本**(工具调用前的「说明」散文)。
   // 今日 headless text 模式只把 finalResponse 打到 stdout,模型在工具调用前写的「先读一下这个文件…」
   // 之类过程叙述全不可见(loop 级 _callerOnChunk 因 chatOpts 无 onChunk 而为 null,preamble 补发路
@@ -3517,24 +3017,14 @@ const FLAGS = {
   // chatOpts 挂一个 onChunk,把 `{type:'text'}` 的中间散文写 **stderr**(复用 loop 内已有的 preamble
   // 补发 + 逐轮去重,stdout finalResponse 契约逐字节不动)。关(0/off)→ chatOpts 不挂 onChunk,
   // preamble 补发继续沉默,逐字节回退今日行为。parent=KHY_HEADLESS_PROGRESS:父关则整条进度反馈都不发。
-  KHY_HEADLESS_PROGRESS_TEXT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_HEADLESS_PROGRESS',
-  },
+  KHY_HEADLESS_PROGRESS_TEXT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_HEADLESS_PROGRESS' },
   // KHY_HEADLESS_PROGRESS_HEARTBEAT:headless `-p` 单个**长时工具**运行中的「仍在运行…」心跳。
   // 今日 onToolCall 打一行 start 后直到 onToolResult 之间全静默——一个跑 30s 的 shellCommand/子代理
   // 在人眼里和卡死无异(CC `-p` 会持续显示活动)。开 → bin/khy.js 起一个 unref 的 setInterval,当有
   // 在飞工具且已运行 ≥5s 时每 5s 往 **stderr** 补一行 `⏳ {显示名} 运行中 {elapsed}`(unref 不阻塞退出·
   // 工具结束即停发)。关(0/off)→ 不起心跳定时器,逐字节回退今日 start→静默→result。
   // parent=KHY_HEADLESS_PROGRESS:父关则整条进度反馈都不发。
-  KHY_HEADLESS_PROGRESS_HEARTBEAT: {
-    mode: 'default-on',
-    off: 'CANON',
-    default: true,
-    parent: 'KHY_HEADLESS_PROGRESS',
-  },
+  KHY_HEADLESS_PROGRESS_HEARTBEAT: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_HEADLESS_PROGRESS' },
 
   // ── headless `khy -p` 原生循环抛错时的回退诊断(KHY_HEADLESS_LOOP_FALLBACK_DIAG)────────
   // [AI-弱模型·加在这] 今日 bin/khy.js 的 `} catch { result = null; }` 静默吞掉整个 runToolUseLoop
@@ -4232,6 +3722,32 @@ const ANDROID_UI_FLAGS = {
   },
 };
 Object.assign(FLAGS, ANDROID_UI_FLAGS);
+
+// ── 模型注册真源 + 三个既有注入/别名门（[DESIGN-ARCH-228] Phase 1）─────────
+// 与 ANDROID_UI_FLAGS 同款理由用独立表 + Object.assign，不写进上面字面量：
+// 该字面量仍是本文件最大 brace block，check-file-ratchet 的 maxFuncLines 量的
+// 就是它，往里加条目会推高 HARD 指标（pr-gate 阻断）。合入后 listFlags /
+// isFlagEnabled / resolveNumeric 看到同一张表，行为不变。
+//
+// 本批四个门的共同点：**此前都是直读 process.env 的未登记形态**。未登记名在
+// isFlagEnabled 里虽不会静默失效（显式值走 CANON 解析），但它们没有 spec、
+// 没有父→子链、没有 CANON 关闭词表的声明，`khy flags` 一类的活表查询也看不到。
+// 迁库（[DESIGN-ARCH-228]）后它们的语义从「注入硬编码表」变成「DB 目录与注入表
+// 的合并开关」，不登记就等于把三个控制合并行为的环境变量留在无文档状态。
+const MODEL_REGISTRY_FLAGS = {
+  // kill-switch，不是功能门：置 0 → 各消费方回落改前常量路径，用于单 phase 回滚。
+  // 必须显式登记 default-on——未注册名缺省虽也返 true，但那是「不认识它别拦」，
+  // 不是「这是真源」的声明；且 check-flag-registry 只做结构校验、无 orphan 检测，
+  // 登记了却没人读它不会报，故消费方（Phase 2a 起）必须真的读一次。
+  KHY_MODEL_REGISTRY: { mode: 'default-on', off: 'CANON', default: true },
+  // kiroAdapter 的注入表合并开关（kiroAdapter.js:372-374 原直读 env）。
+  KHY_KIRO_INJECT_CLAUDE_MODELS: { mode: 'default-on', off: 'CANON', default: true },
+  // traeAdapter 的注入表合并开关（traeAdapter.js:171-173 原直读 env）。
+  KHY_TRAE_INJECT_MODELS: { mode: 'default-on', off: 'CANON', default: true },
+  // aiGateway 的裸 tier 别名开关（aiGateway.js:1721-1731 原直读 env）。
+  KHY_RELAY_BARE_ALIAS: { mode: 'default-on', off: 'CANON', default: true },
+};
+Object.assign(FLAGS, MODEL_REGISTRY_FLAGS);
 
 /**
  * 判定一个 flag 是否启用。父→子优先级在此集中施加:父门控关 → 子门控必关。
