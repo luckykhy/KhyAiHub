@@ -475,6 +475,75 @@ function effectiveToolNames(toolDefs) {
   return out;
 }
 
+/**
+ * 本轮**未上线**的工具全集（名 → 工具对象），供召回段广告用。
+ *
+ * 为什么需要它（2026-11-25 实测发现的洞）：核心集漏斗把 ~200 裁到 42，但召回段
+ * (`deferredRecallIndex` 的 `# Additional Tools`) 的来源是 `registry.getDeferredTools()`
+ * —— 那只有 **41 个** `shouldDefer: true` 的工具。剩下约 110 个既不在 wire 上、也不在
+ * 任何召回面里：没有名字、没有召回词，模型连"还有这些能力"都不知道。功能上 toolSearch
+ * 仍搜得到（它扫 `getAll()`），但模型无从猜起 —— 相对改动前"200 个 schema 全在场"是
+ * 一次实打实的能力倒退。
+ *
+ * 更要紧的是：工具分级段明写了「第 3 级领域工具按族分组列在 `# Additional Tools` 段」。
+ * 只列 41 个，这句话就是假的 —— 正是本模块头部注释记载的「提示词承诺线上没有的东西」
+ * 那类病。所以这里补的不是优化，是兑现自己刚写下的承诺。
+ *
+ * 门关/无漏斗时返 null：调用方回退到既有的 `getDeferredTools()` 口径，逐字节不变。
+ * 已 reveal 的不列（它们已在 wire 上）。
+ *
+ * @param {object} [opts] 与 computeToolSurface 同一份 opts
+ * @returns {{names:string[], tools:Map<string,object>}|null}
+ */
+function getWithheldToolSurface(opts = {}) {
+  let resolved;
+  try {
+    resolved = resolveAtomicCore(opts);
+  } catch {
+    return null;
+  }
+  if (!resolved.atomicCore) {
+    return null;
+  }
+  try {
+    const registry = require('../../tools/index');
+    const all = registry.getAll();
+    if (!all || typeof all.values !== 'function') {
+      return null;
+    }
+    const kept = new Set();
+    try {
+      const surface = computeToolSurface(opts);
+      for (const d of Array.isArray(surface.kept) ? surface.kept : []) {
+        const n = d && (d.name || (d.function && d.function.name));
+        if (n) kept.add(n);
+      }
+    } catch {
+      /* 取不到 wire 实况就只按核心集算 —— 宁可多广告，不可少广告 */
+    }
+    const revealed =
+      typeof registry.getRevealedDeferred === 'function' ? registry.getRevealedDeferred() : new Set();
+    const names = [];
+    const tools = new Map();
+    const seen = new Set();
+    for (const [name, tool] of all) {
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      if (kept.has(name) || revealed.has(name)) continue;
+      // 别名命中任一已上线工具 → 它其实在场（只是不单列），不算未上线
+      if (Array.isArray(tool.aliases)) {
+        const hit = tool.aliases.some((a) => kept.has(a) || revealed.has(a));
+        if (hit) continue;
+      }
+      names.push(name);
+      tools.set(name, tool);
+    }
+    return { names, tools };
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   isWeakCoreTool,
   isAlwaysOnCore,
@@ -482,6 +551,7 @@ module.exports = {
   isNonMutatingLightTool,
   resolveLightCuration,
   resolveAtomicCore,
+  getWithheldToolSurface,
   isGreetingNoTools,
   computeEffectiveToolDefs,
   computeToolSurface,

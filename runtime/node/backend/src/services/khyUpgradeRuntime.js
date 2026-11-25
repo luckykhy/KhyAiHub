@@ -1026,10 +1026,11 @@ async function buildContextSummary(droppedMessages, opts = {}) {
         ? `${instruction}\n\n[已有摘要]\n${summary}\n\n[新增对话]\n${chunkText}`
         : `${instruction}\n\n[对话历史]\n${chunkText}`;
 
-      const result = await gateway.generate(prompt, {
+      const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+      const result = await gateway.generate(prompt, withAuxiliaryOptions({
         maxTokens: 800,
         temperature: 0.1,
-      });
+      }));
 
       if (result.success) {
         summary = result.content;
@@ -1050,9 +1051,10 @@ async function buildContextSummary(droppedMessages, opts = {}) {
           )
           .join('\n');
 
+        const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
         const result = await gateway.generate(
           `${instruction}\n\n[对话历史]\n${compactText}`,
-          { maxTokens: 600, temperature: 0.1 }
+          withAuxiliaryOptions({ maxTokens: 600, temperature: 0.1 })
         );
 
         if (result.success) {
@@ -2041,6 +2043,25 @@ const {
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
 } = require('../constants/prompts');
 
+/**
+ * 自我画像 provider —— D1 装配层注入给 D3 的 prompts.js（装配注入，与
+ * toolCallingPermissions 的 setPermissionResolvers 同一手法）。
+ *
+ * 为什么不能由 prompts.js 自己 require services/selfProfile：那是 D3→D1 的
+ * 层级倒挂（旗标的 D3 反向边棘轮只降不升），而且 prompts.js 会被 CLI 侧直连
+ * require，顶层依赖会把整条服务链拖进加载期。provider 在**段 memo 内部**被
+ * 调用，求值时刻与原实现完全一致 ⇒ 段内容与缓存行为逐字节不变。
+ */
+const _selfAwarenessProvider = (opts) => {
+  try {
+    const selfProfile = require('./selfProfile');
+    return selfProfile.formatForSystemPrompt(selfProfile.getFullProfile(opts));
+  } catch {
+    /* 自我画像取不到就不注入，绝不打断系统提示 */
+    return '';
+  }
+};
+
 const _promptCache = new Map();
 const PROMPT_CACHE_MAX = 32;
 
@@ -2211,6 +2232,12 @@ async function makeSystemPrompt(
 
       // Deferred-tools hint: list deferred tools available via ToolSearch. Built
       // here because it depends on the live tools-module reveal state.
+      //
+      // 2026-11-25：来源从 `getDeferredTools()`（41 个 shouldDefer 工具）扩到
+      // `getWithheldToolSurface()` —— 核心集漏斗会把 ~110 个非 shouldDefer 的工具也从
+      // wire 上拿走，那些工具在旧口径下既不上线也不被广告，模型连名字都看不到；而工具
+      // 分级段承诺「第 3 级按族分组列在 # Additional Tools」，只列 41 个那句话就是假的。
+      // 漏斗没开（门关 / agent profile / 问候轮）时该函数返 null，回退旧口径逐字节不变。
       let deferredToolsHint = '';
       try {
         const toolModule = require('../tools');
@@ -2218,14 +2245,21 @@ async function makeSystemPrompt(
           typeof toolModule.getDeferredTools === 'function' &&
           typeof toolModule.getRevealedDeferred === 'function'
         ) {
-          const deferred = toolModule.getDeferredTools();
           const revealed = toolModule.getRevealedDeferred();
-          const unrevealed = [];
-          for (const [name] of deferred) {
-            if (!revealed.has(name)) {
-              unrevealed.push(name);
-            }
-          }
+          const withheld = require('../services/tool/effectiveToolSurface').getWithheldToolSurface(
+            {}
+          );
+          const names = withheld ? withheld.names : null;
+          const tools = withheld
+            ? withheld.tools
+            : (() => {
+                const d = toolModule.getDeferredTools();
+                const out = new Map();
+                for (const [n, t] of d) if (!revealed.has(n)) out.set(n, t);
+                return out;
+              })();
+          const unrevealed =
+            names || [...tools.keys()].filter((n) => !revealed.has(n));
           if (unrevealed.length > 0) {
             // 召回词表(自审 #4 残余面):裸名清单没有模型可搜的词——toolSearch 按词命中
             // (scoreTool 的别名 +8 / searchHint +4),模型却看不到这些词,于是「想到要用的能力
@@ -2233,7 +2267,7 @@ async function makeSystemPrompt(
             // KHY_TOOL_RECALL_INDEX 关 → 叶子返历史裸名清单(逐字节,接缝无需第二份模板);
             // 叶子不可用 → 外层 catch → 不注入该块(与 selfProfile 侧各指令块同款 fail-soft)。
             const { buildDeferredToolsHint } = require('../services/tool/deferredRecallIndex');
-            deferredToolsHint = buildDeferredToolsHint(unrevealed, deferred, { env: process.env });
+            deferredToolsHint = buildDeferredToolsHint(unrevealed, tools, { env: process.env });
           }
         }
       } catch {
@@ -2245,6 +2279,8 @@ async function makeSystemPrompt(
         model: modelId,
         adapter,
         cwd: uCwd,
+        // 自我画像由 D1 装配注入（prompts.js 是 D3，不得反向 require services/）。
+        selfAwarenessProvider: _selfAwarenessProvider,
         userMessage: promptRuntimeOpts.userMessage,
         taskScale: promptRuntimeOpts.taskScale,
         promptFeatures: promptRuntimeOpts.promptFeatures,
@@ -2391,24 +2427,30 @@ async function makeSystemPrompt(
     sections.push(getUsingYourToolsSection(enabledTools));
 
     // Deferred tools hint: list tools available via ToolSearch
+    // 同统一路径的扩口径：漏斗生效时广告「未上线全集」而非仅 shouldDefer 的 41 个，
+    // 否则核心集扣下的 ~110 个工具既不上线也不被召回段提及。门关时返 null → 旧口径。
     try {
       const toolModule = require('../tools');
       if (
         typeof toolModule.getDeferredTools === 'function' &&
         typeof toolModule.getRevealedDeferred === 'function'
       ) {
-        const deferred = toolModule.getDeferredTools();
         const revealed = toolModule.getRevealedDeferred();
-        const unrevealed = [];
-        for (const [name] of deferred) {
-          if (!revealed.has(name)) {
-            unrevealed.push(name);
-          }
-        }
+        const withheld = require('../services/tool/effectiveToolSurface').getWithheldToolSurface({});
+        const names = withheld ? withheld.names : null;
+        const tools = withheld
+          ? withheld.tools
+          : (() => {
+              const d = toolModule.getDeferredTools();
+              const out = new Map();
+              for (const [n, t] of d) if (!revealed.has(n)) out.set(n, t);
+              return out;
+            })();
+        const unrevealed = names || [...tools.keys()].filter((n) => !revealed.has(n));
         if (unrevealed.length > 0) {
           // 召回词表(同统一路径;见上方 deferredToolsHint 注释与 services/tool/deferredRecallIndex.js)
           const { buildDeferredToolsHint } = require('../services/tool/deferredRecallIndex');
-          const hint = buildDeferredToolsHint(unrevealed, deferred, { env: process.env });
+          const hint = buildDeferredToolsHint(unrevealed, tools, { env: process.env });
           if (hint) {
             sections.push(hint);
           }
@@ -2559,6 +2601,8 @@ async function makeSystemPrompt(
         hasNativeToolUse,
         _isLowTierModel,
         taskScale: promptRuntimeOpts.taskScale,
+        // 自我画像由 D1 装配注入（prompts.js 是 D3，不得反向 require services/）。
+        selfAwarenessProvider: _selfAwarenessProvider,
       })
     );
 

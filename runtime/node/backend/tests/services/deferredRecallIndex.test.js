@@ -161,6 +161,99 @@ test('块形态:标记行 + 使用行(点掉手搓退路) + select: 精确取用
   assert.ok(block.includes('select:<ToolName>'), '应给出 select: 精确取用');
 });
 
+// ── ⑥ 第三级分组行：让层级在模型可见的这一侧也成立 ─────────────────────────
+test('分组行:按 category 收成「族(计数)」，置于使用行之后、逐行词表之前', () => {
+  const tools = new Map();
+  const names = [];
+  const spec = [
+    ['Alpha', 'data'],
+    ['Beta', 'data'],
+    ['Gamma', 'multimodal'],
+    ['Delta', 'system'],
+  ];
+  for (const [n, cat] of spec) {
+    names.push(n);
+    tools.set(n, { name: n, category: cat, aliases: [], searchHint: 'x' });
+  }
+  const groups = mod.formatTierGroups(names, tools);
+  assert.strictEqual(
+    groups,
+    'Tier 3 groups (not loaded): data(2) · multimodal(1) · system(1)',
+    `分组行不符: ${groups}`
+  );
+
+  // 位置：标记 → preamble → 使用行 → 分组行 → 逐行词表
+  const block = mod.buildDeferredToolsHint(names, tools, { env: {} });
+  const lines = block.split('\n');
+  assert.strictEqual(lines[0], '# Additional Tools');
+  assert.ok(lines[1].startsWith('The following tools are available'));
+  assert.ok(lines[2].startsWith('Each line is'), '第三行仍是使用行');
+  assert.strictEqual(lines[3], groups, '第四行必须是分组行');
+  assert.ok(lines[4].startsWith('- Alpha'), '第五行起才是逐行词表');
+});
+
+test('分组行:确定性(与输入顺序无关)且同数按类名字母序', () => {
+  const tools = new Map();
+  const spec = [
+    ['Zeta', 'system'],
+    ['Yankee', 'ai'],
+    ['Xray', 'ai'],
+    ['Whiskey', 'system'],
+  ];
+  for (const [n, cat] of spec) tools.set(n, { name: n, category: cat, aliases: [] });
+  const a = mod.formatTierGroups(
+    spec.map((s) => s[0]),
+    tools
+  );
+  const b = mod.formatTierGroups(
+    spec
+      .map((s) => s[0])
+      .slice()
+      .reverse(),
+    tools
+  );
+  assert.strictEqual(a, b, '名字顺序不该影响分组行');
+  // ai(2) 与 system(2) 同数 → 按类名字母序，ai 在前
+  assert.strictEqual(a, 'Tier 3 groups (not loaded): ai(2) · system(2)', a);
+});
+
+test('分组行:缺 category 归入 other，不丢计数', () => {
+  const tools = new Map();
+  tools.set('NoCat', { name: 'NoCat', aliases: [] });
+  tools.set('HasCat', { name: 'HasCat', category: 'data', aliases: [] });
+  const groups = mod.formatTierGroups(['NoCat', 'HasCat'], tools);
+  assert.ok(groups.includes('other(1)'), groups);
+  assert.ok(groups.includes('data(1)'), groups);
+});
+
+test('分组行:无名字 / 坏输入 → 空串(调用方据此不插行)', () => {
+  assert.strictEqual(mod.formatTierGroups([], new Map()), '');
+  assert.strictEqual(mod.formatTierGroups(null, null), '');
+  assert.doesNotThrow(() => mod.formatTierGroups(undefined, undefined, undefined));
+  // 无元数据时仍要有一行（other），不能静默消失
+  const block = mod.buildDeferredToolsHint(['GhostTool'], new Map(), { env: {} });
+  assert.ok(block.includes('Tier 3 groups (not loaded): other(1)'), block);
+});
+
+test('分组行不破坏既有有界契约:bodyLines 仍只数 "- " 开头的逐行词表', () => {
+  const tools = new Map();
+  const names = [];
+  for (let i = 0; i < 5; i++) {
+    const n = `Tool${i}`;
+    names.push(n);
+    tools.set(n, {
+      name: n,
+      category: 'data',
+      aliases: [],
+      searchHint: 'alpha beta gamma delta epsilon zeta eta',
+    });
+  }
+  const block = mod.buildDeferredToolsHint(names, tools, { env: {}, maxTools: 2, maxTokens: 3 });
+  const bodyLines = block.split('\n').filter((l) => l.startsWith('- '));
+  assert.strictEqual(bodyLines.length, 2, '分组行不是 "- " 前缀，不该被算进逐行词表');
+  assert.ok(block.includes('Tier 3 groups (not loaded): data(5)'), block);
+});
+
 // ── 阶段常量(executorStage 权威,check-rollout-stage 读源码比对)────────────
 test('落地阶段:S1(只加词、不拦截)', () => {
   assert.strictEqual(mod.KHY_TOOL_RECALL_INDEX_STAGE, 'S1');

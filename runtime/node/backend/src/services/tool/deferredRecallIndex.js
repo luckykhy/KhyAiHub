@@ -56,6 +56,52 @@ const LEGACY_PREAMBLE =
 const INDEX_USAGE_LINE =
   'Each line is `<ToolName>: <recall keywords>` — search toolSearch with those keywords (or `select:<ToolName>` to load one exactly). Before hand-rolling a one-off script for any capability listed below, check this list first.';
 
+/**
+ * 第三级分组行：把扁平的未加载工具清单按 category 收成一行「有几族、各多少」。
+ *
+ * 为什么加：`formatRecallIndex` 原本把未揭示的延迟工具逐行平铺，且有 `DEFAULT_MAX_TOOLS`
+ * (60) 上限 —— 原子核心集漏斗上线后未加载的有 ~150 个，平铺要么截断成 60 行、要么把
+ * 提示撑爆，两种情况模型看到的都只是一个**被砍过的扁平名单**，没有"这里有几族能力"
+ * 的导航感。本行用工具自带的 `category`（真源 `tools/_toolCategories.js` 的 15 类）收成
+ * 一行计数，让层级在模型可见的这一侧也成立：第 1/2 级已加载（见工具分级段），第 3 级
+ * 按族分组、未加载、可发现。
+ *
+ * 刻意不做的事：不在这里列出每族的工具名（那会重复下面的逐行词表，且重新引入膨胀），
+ * 也不引入新的分组表 —— category 是工具自己声明的，新增工具自动归族，不会漂移。
+ *
+ * 纯函数：不碰 registry、不 IO。工具缺 category 时归入 `other`，不丢计数。
+ *
+ * @param {string[]} names  未揭示的延迟工具名
+ * @param {Map|object|Array} tools  名字 → 工具对象
+ * @returns {string} 形如 `Tier 3 groups (not loaded): data(12) · multimodal(14) · …`；
+ *                   无名字或取不到 category → ''（调用方据此不插行）
+ */
+function formatTierGroups(names, tools) {
+  try {
+    const list = _nameList(names);
+    if (list.length === 0) {
+      return '';
+    }
+    const byName = _toolLookup(tools);
+    const counts = new Map();
+    for (const name of list) {
+      const t = byName.get(name);
+      const cat = (t && typeof t.category === 'string' && t.category.trim()) || 'other';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    if (counts.size === 0) {
+      return '';
+    }
+    // 计数降序、同数按类名字母序 —— 确定性，与插入顺序无关。
+    const parts = [...counts.entries()]
+      .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+      .map(([cat, n]) => `${cat}(${n})`);
+    return `Tier 3 groups (not loaded): ${parts.join(' · ')}`;
+  } catch {
+    return '';
+  }
+}
+
 // ── 有界压缩参数(默认值,调用方可覆写)──────────────────────────────────────
 const DEFAULT_MAX_TOKENS_PER_TOOL = 6;
 const DEFAULT_MAX_TOKEN_CHARS = 16;
@@ -259,7 +305,14 @@ function buildDeferredToolsHint(names, tools, opts = {}) {
     if (lines.length === 0) {
       return legacyHint(list);
     }
-    return `${MARKER}\n${LEGACY_PREAMBLE}\n${INDEX_USAGE_LINE}\n${lines.join('\n')}`;
+    // 分组行插在使用行之后、逐行词表之前：先给「有几族」的导航，再给逐工具的召回词。
+    // 取不到 category（合成工具/缺元数据）时 formatTierGroups 返 ''，不插行 ——
+    // 块形态对老调用方保持逐字节一致。
+    const groups = formatTierGroups(list, tools);
+    const head = groups
+      ? `${MARKER}\n${LEGACY_PREAMBLE}\n${INDEX_USAGE_LINE}\n${groups}`
+      : `${MARKER}\n${LEGACY_PREAMBLE}\n${INDEX_USAGE_LINE}`;
+    return `${head}\n${lines.join('\n')}`;
   } catch {
     return '';
   }
@@ -337,5 +390,6 @@ module.exports = {
   legacyHint,
   vocabularyForTool,
   formatRecallIndex,
+  formatTierGroups,
   buildDeferredToolsHint,
 };
