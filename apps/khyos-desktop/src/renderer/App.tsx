@@ -22,7 +22,8 @@ import type { ToolExecution } from './state/toolExecutionSlice'
 import type { ToolDiff } from '../shared/toolDiff'
 import { loadTheme, subscribeToTheme, loadMessageFontSize } from './theme/theme'
 import { loadBackground } from './theme/background'
-import { getModelOptionLabel, loadPersistedModelSelection, persistModelSelection, reconcileModelSelection, useModelCatalog } from './utils/useModelCatalog'
+import { getModelOptionLabel, loadPersistedModelSelection, reconcileModelSelection, useModelCatalog, chooseModel, pickDefaultModelId, selectModel, useSelectedModel } from './utils/useModelCatalog'
+import { buildControlEcho } from './utils/controlEcho'
 import { AGENT_MODES, DEFAULT_AGENT_MODE } from './components/composer/ModeSelector'
 import { openWorkspace } from './utils/openWorkspace'
 import { resolveDesktopAction } from './shared/keymap'
@@ -178,7 +179,10 @@ export default function App() {
   // P3-7：当前选中模型（providerPresets 真源选项 id，如 `agnes` / `agnes/<model>`）。
   // P3-7②：启动时经 settingsStore 恢复持久化选中态，未持久化时为空
   // （不再静态兜底品牌模型名）。
-  const [selectedModel, setSelectedModel] = useState('')
+  // P0-2：真源上移到 useModelCatalog 的模块级存储（useSelectedModel）——
+  // composer 的模型下拉与空态引导的主行动按钮共用同一份选中态，任一侧
+  // 改选另一侧立刻可见；不再在 App 里持有第二份 useState。
+  const selectedModel = useSelectedModel()
   // 模式选择器（ZCode G0b「切换模式」）：启动时从 settings 恢复，切换即落盘。
   const [agentMode, setAgentMode] = useState(DEFAULT_AGENT_MODE)
   // 空态（新任务首页）快捷卡片填入 composer 的预置 prompt；
@@ -190,9 +194,17 @@ export default function App() {
   // P3-7②：启动时恢复持久化的模型选中态（settingsStore）。旧 id 对应的
   // provider 已不存在时保留该 id——AppHeader/Composer 的 label 解析（
   // getModelOptionLabel）会退化到占位符，不会出现裸 id 或品牌残留。
+  // P0-2：恢复结果同时进 persistedIdRef / persistedModelLoaded——首屏自动
+  // 选择要等它落地，否则会在持久化恢复前抢先选中清单首项，把用户的旧偏好
+  // 冲掉（竞态：选项表采集与 settings 恢复是两条独立的异步链）。
+  const persistedIdRef = useRef<string | null>(null)
+  const [persistedModelLoaded, setPersistedModelLoaded] = useState(false)
   useEffect(() => {
     void loadPersistedModelSelection().then((id) => {
-      if (id) setSelectedModel(id)
+      persistedIdRef.current = id
+      setPersistedModelLoaded(true)
+      // 只置状态不回写：值本来就在 settings.json 里（selectModel 不落盘）
+      if (id) selectModel(id)
     })
     // 模式恢复（settings.desktopAgentMode）——P3-9① 兼容性：旧落盘值
     // 'default'（表外 id，渲染时退化首项「变更前确认」）与当前 4 项表
@@ -229,13 +241,34 @@ export default function App() {
       description: '上游可能改名或下架，或本次探测未返回它。请点底部模型按钮重新选择；原选择已保留，不会写入其他模型。',
     }))
   }, [catalog.loading, catalog.options, selectedModel])
+  // P0-2：首屏自动选择。持久化已恢复 + 选项表就绪 + **从未选中**时，选一个
+  // 默认模型并落盘——首屏不再停在「选择模型」占位、面对一个不能用的输入框。
+  // 只补「未选中」这一态：持久化 id 失效（上游改名/下架）时 selectedModel 非空，
+  // 走上面的 stale 对账（保留原值 + toast 说明），不自动改选——自动落到首项
+  // 正是「下次跳到其他不可用模型」的成因。选择依据见 pickDefaultModelId：
+  // 已存偏好优先，否则清单第一项；落盘走 chooseModel（settingsStore 既有通道，
+  // fail-soft）。toast 只提示一次（info，自洽成句）。
+  const autoSelectNotifiedRef = useRef(false)
+  useEffect(() => {
+    if (autoSelectNotifiedRef.current) return
+    if (!persistedModelLoaded || catalog.loading || selectedModel || catalog.options.length === 0) return
+    const id = pickDefaultModelId(persistedIdRef.current, catalog.options)
+    if (!id) return
+    autoSelectNotifiedRef.current = true
+    const label = getModelOptionLabel(id, catalog.options) || id
+    chooseModel(id)
+    store.dispatch(addToast({
+      type: 'info',
+      title: `已自动选择模型「${label}」，可随时点击模型按钮更换`,
+    }))
+  }, [persistedModelLoaded, catalog.loading, catalog.options, selectedModel])
   // P3-7④：选中模型展示名 = 选项表 label 解析；未选中时退化为占位符。
   const modelDisplayName = getModelOptionLabel(selectedModel, catalog.options) || '选择模型'
 
-  // 选中模型变更：更新状态 + 持久化（P3-7②，settingsStore 原子写 fail-soft）。
+  // 选中模型变更：chooseModel = 模块存储状态 + 持久化（P3-7②，settingsStore
+  // 原子写 fail-soft）。空态引导的主行动按钮走同一个入口，选中态不分叉。
   const handleModelChange = useCallback((id: string) => {
-    setSelectedModel(id)
-    persistModelSelection(id)
+    chooseModel(id)
   }, [])
 
   // 模式变更：状态 + 持久化（settings.desktopAgentMode）
@@ -737,6 +770,38 @@ export default function App() {
     (response: unknown) => {
       const head = controlQueue[0]
       if (!head) return
+      // 答案回显：卡片是消息流上方的临时 overlay，出队即卸载。若不在这里把结论写进
+      // store，用户选完「允许本次/始终允许/拒绝」或提交问题答案后，消息区一个字都不
+      // 新增——没法确认自己那下点着了没；而 AskUserQuestion 的工具卡结果还被后端占位符
+      // 永久钉在 'Question queued for user'（问题其实已经答了）。
+      //
+      // 覆写被审批/被提问的那条工具执行记录的 result，两个分支都因此有了回显：
+      //   审批类 → 该工具卡显示「已允许本次执行 X（目标：…）/ 已始终允许 / 已拒绝」
+      //   提问类 → AskUserQuestion 卡显示「你的回答：Q → A」，替掉永久假的排队占位符
+      // ToolExecutionPanel 把 execution.result 渲染成 <pre>（:240-243/:267-273），
+      // 所以覆写在当前轮与回滚里都看得见。
+      //
+      // 判词口径对齐 TUI 既有基线（useQueryBridge.buildDecisionRecord +
+      // permissionNotice.decisionVerdict），不发明第二套；纯叶子 controlEcho 负责判词，
+      // 这里只负责写 store。
+      //
+      // 匹配执行记录时**不按 status 过滤**：AskUserQuestion 到这一步已经是 success，
+      // 按 running 匹配会找不到。取同名执行的最后一条（逆序找）。
+      try {
+        const echo = buildControlEcho(head.request, response as never)
+        const target = [...executions].reverse().find((e) => e.name === echo.toolName)
+        if (target) {
+          store.dispatch(
+            updateToolExecution({
+              id: target.id,
+              status: target.status,
+              result: echo.lines.join('\n'),
+            })
+          )
+        }
+      } catch {
+        /* 回显是增益，绝不因它挡住真正的应答下行 */
+      }
       setControlQueue((q) => q.slice(1))
       const api = (window as unknown as {
         __KHYOS__?: {
@@ -745,7 +810,7 @@ export default function App() {
       }).__KHYOS__
       void api?.aiControlResponse?.({ id: head.id, requestId: head.requestId, response })
     },
-    [controlQueue]
+    [controlQueue, executions]
   )
 
   // 本轮文件改动（P2）：host 在 tool_result 事件里对编辑类工具附带目标文件，
@@ -855,9 +920,9 @@ export default function App() {
         {/* 会话头部 */}
         <AppHeader
           sessionId={currentSessionId || ''}
+          sessionTitle={sessionTitle}
           sessionJsonlPath={sessionJsonlPath}
           workspacePath={workspacePath}
-          modelName={modelDisplayName}
           onReload={handleReload}
         />
         {/* Goal 横幅 */}
@@ -933,7 +998,13 @@ export default function App() {
 
         {/* 底部区域 — 仅在进入对话（有消息）后显示；空态首页 composer 嵌入居中卡片。
             P3-8：模式/推理强度选择器已并入 Composer 工具行右下角同簇（对齐 ZCode
-            实测 a48/a51 形态），不再在 Composer 上方单独成行。 */}
+            实测 a48/a51 形态），不再在 Composer 上方单独成行。
+            P2-11：messageCount 0→1 时卡片版卸载、本底部版挂载 —— 两个实例跨
+            不同父容器（卡片在 MessageList 空态内，本区在 App flex-col 底部），
+            保留同一实例做 FLIP 需改 MessageBubble/EmptyState 的挂载点（归属
+            外），故选「换实例 + 位置过渡」路线：位移动画、prefers-reduced-motion
+            分支与发送后焦点交接都在 Composer.tsx 的 variant='bottom' 分支里，
+            此处只做条件切换。 */}
         {messageCount > 0 && (
         <div className="border-t border-border bg-panel">
           {/* 内容列：与消息行、上面几张面板同一档口，宽屏下居中不铺满 */}
