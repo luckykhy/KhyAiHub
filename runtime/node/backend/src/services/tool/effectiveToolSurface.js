@@ -113,39 +113,86 @@ function _gateOff(envName) {
 //
 // 门控 `KHY_ATOMIC_CORE`（默认开，仅 0/false/off/no 关；关 → 逐字节回退今日全量）。
 
-let _atomicCoreSet = null;
 /**
- * 原子核心集的名字集合（懒加载 + 记忆）。真源是 toolProfile 的 `atomic` profile。
+ * "永远保留"判定的名字集合：弱模型核心集 ∪ 本轮常驻集。
+ *
+ * 本轮常驻集有两个来源，按 `KHY_CORE_DERIVE` 选：
+ *   - 门开 → `coreDerivation` 的派生结果（Tier A ∪ H）
+ *   - 门关 → `toolProfile` 的 `atomic` profile（手工表，历史行为）
+ *
+ * memo 键是 `getAll()` 返回的 **Map 身份**，不是一个模块级变量。模块级变量没有失效机制——
+ * 这里原来就是那么写的（`let _atomicCoreSet`），静态字面量时无害，一旦常驻集变成动态派生
+ * 它就会把首个值冻住，而派生结果变了预算裁剪的 keep-set 不会跟着变， silently 产出错集合。
+ * `getAll()` 在 `_toolsVersion` 不变时返回同一个 Map（`tools/index.js:308-320`），注册表
+ * 一变就是新对象 → 自动重算，不需要手工失效。
  */
-function _atomicCoreNames() {
-  if (_atomicCoreSet) return _atomicCoreSet;
+let _coreMemo = new WeakMap();
+
+function _coreNames() {
+  let registry;
   try {
-    const { getProfileTools } = require('../../tools/toolProfile');
-    _atomicCoreSet = new Set(getProfileTools('atomic'));
+    registry = require('../../tools/index');
   } catch {
-    _atomicCoreSet = new Set();
+    return null;
   }
-  return _atomicCoreSet;
+  if (!registry || typeof registry.getAll !== 'function') return null;
+  const map = registry.getAll();
+  if (!map || typeof map.values !== 'function') return null;
+
+  const hit = _coreMemo.get(map);
+  if (hit) return hit;
+
+  let set;
+  try {
+    const fr = require('../../utils/flagRegistry');
+    const deriveOn =
+      fr && typeof fr.isFlagEnabled === 'function'
+        ? fr.isFlagEnabled('KHY_CORE_DERIVE', process.env)
+        : false;
+    if (deriveOn) {
+      const { deriveAlwaysOnCore } = require('./coreDerivation');
+      const derived = deriveAlwaysOnCore(map, { env: process.env });
+      set = derived.enabled ? new Set(derived.names) : null;
+    }
+  } catch {
+    set = null; /* fail-soft：派生不可用 → 回落手工表，不猜 */
+  }
+  if (!set) {
+    try {
+      const { getProfileTools } = require('../../tools/toolProfile');
+      set = new Set(getProfileTools('atomic'));
+    } catch {
+      set = new Set();
+    }
+  }
+  _coreMemo.set(map, set);
+  return set;
 }
 
 /**
- * "永远保留"判定：弱模型核心集 ∪ 原子核心集。
+ * "永远保留"判定：弱模型核心集 ∪ 本轮常驻集。
  *
  * 为什么核心集要进 priority 0（`toolTableBudget.priorityOf`）：预算裁剪是**按体积
  * 贪婪**的——实测 128K 窗口上它留着 2081 token 的 Agent，却把 74 token 的 gitStatus
  * 和 151 token 的 run_tests 丢掉了。核心集的意义就在于"这些是普通轮真正要用的"，
  * 让它们和 `Agent` 按同一个尺度竞价等于把刚做的语义选择又交回给体积。
  *
- * 代价（诚实记账）：核心集实测 42 个工具 / 17,652 token，超过 64K 与 128K 窗口的
- * 15,360 预算约 15%。`priorityOf` 的契约本来就允许 priority 0 顶爆预算（原注释：
- * "即便把预算顶爆"），且 17.6K 仍远低于全量的 62.7K。若将来认为这个代价值不得，
- * 正确的修法是缩小核心集本身，不是把核心集重新交给体积排序。
+ * 代价（诚实记账，2026-11-25 实测）：
+ *   手工 atomic 集        42 defs / 17,652 token → 超 128K 预算 12%、超 32K/64K 26%
+ *   补上 alwaysLoad 闭包  48 defs / 19,585 token → 超 128K 25%、超 32K/64K 40%
+ *   仅 Tier A 规则前缀    27 defs / 14,791 token → 128K 装得下，32K/64K 超 6%
+ * 也就是说：**可计算的那一半装得下，超预算的全部来自人工尾部**。`priorityOf` 的契约本来
+ * 就允许 priority 0 顶爆预算（原注释："即便把预算顶爆"），且 17.6K 仍远低于全量的 62.7K。
+ * 若将来认为这个代价值不得，正确的修法是缩小人工尾部或缩 schema，不是把核心集重新交给
+ * 体积排序——那正是我们花两轮修掉的东西。硬门见 scripts/ci/check-core-derivation.js。
  *
  * 只在漏斗生效时用这个判定：门关时仍用 `isWeakCoreTool`，保证回退路径逐字节不变。
  */
 function isAlwaysOnCore(name) {
   const n = String(name || '');
-  return isWeakCoreTool(n) || _atomicCoreNames().has(n);
+  if (isWeakCoreTool(n)) return true;
+  const set = _coreNames();
+  return set ? set.has(n) : false;
 }
 
 /**
@@ -179,9 +226,34 @@ function resolveAtomicCore(opts = {}) {
   let core;
   let revealed;
   let intent;
+  // 常驻集的两个来源：KHY_CORE_DERIVE 开 → 受治理派生（Tier A ∪ H）；关 → 手工 atomic
+  // profile（历史行为）。派生失败一律回落手工表——不猜、不半份。
+  let derived = null;
   try {
-    const { getProfileTools } = require('../../tools/toolProfile');
-    core = new Set(getProfileTools('atomic'));
+    const fr = require('../../utils/flagRegistry');
+    const deriveOn =
+      fr && typeof fr.isFlagEnabled === 'function'
+        ? fr.isFlagEnabled('KHY_CORE_DERIVE', process.env)
+        : false;
+    if (deriveOn) {
+      const registry = require('../../tools/index');
+      const map = typeof registry.getAll === 'function' ? registry.getAll() : null;
+      if (map && typeof map.values === 'function') {
+        const { deriveAlwaysOnCore } = require('./coreDerivation');
+        const d = deriveAlwaysOnCore(map, { env: process.env });
+        if (d.enabled) derived = d;
+      }
+    }
+  } catch {
+    derived = null; /* fail-soft */
+  }
+  try {
+    if (derived) {
+      core = new Set(derived.names);
+    } else {
+      const { getProfileTools } = require('../../tools/toolProfile');
+      core = new Set(getProfileTools('atomic'));
+    }
   } catch {
     return { atomicCore: false, nameFilter: null }; /* 真源不可用 → 全量，不猜 */
   }
@@ -523,6 +595,25 @@ function getWithheldToolSurface(opts = {}) {
     }
     const revealed =
       typeof registry.getRevealedDeferred === 'function' ? registry.getRevealedDeferred() : new Set();
+
+    // 已上线工具声明过的**别名**（归一化）。方向很重要：要查的是「本工具是不是某个已上线
+    // 工具的别名」，不是「本工具的别名里有没有已上线的」。后者会把 editFile/readFile/
+    // writeFile 漏掉——它们是 Edit/Read/Write 的别名，自己的别名表里并没有 Edit。
+    // 漏掉的后果：召回段把这三个广告成「可用但未加载」，而它们其实随 Edit/Read/Write
+    // 已经在场、可直接调用。2026-11-25 check-core-derivation 的 recall-leak 门抓出来的。
+    const _normName = (n) =>
+      String(n || '')
+        .trim()
+        .toLowerCase()
+        .replace(/_/g, '');
+    const keptAliasNorms = new Set();
+    for (const keptName of kept) {
+      const t = all.get(keptName);
+      if (t && Array.isArray(t.aliases)) {
+        for (const a of t.aliases) keptAliasNorms.add(_normName(a));
+      }
+    }
+
     const names = [];
     const tools = new Map();
     const seen = new Set();
@@ -530,7 +621,9 @@ function getWithheldToolSurface(opts = {}) {
       if (!name || seen.has(name)) continue;
       seen.add(name);
       if (kept.has(name) || revealed.has(name)) continue;
-      // 别名命中任一已上线工具 → 它其实在场（只是不单列），不算未上线
+      // 本工具是某个已上线工具的别名 → 它其实在场（只是不单列），不算未上线
+      if (keptAliasNorms.has(_normName(name))) continue;
+      // 反向再查一次：本工具的别名里若有已上线的，同理
       if (Array.isArray(tool.aliases)) {
         const hit = tool.aliases.some((a) => kept.has(a) || revealed.has(a));
         if (hit) continue;
