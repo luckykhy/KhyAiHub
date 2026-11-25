@@ -3715,6 +3715,17 @@ const FLAGS = {
   KHY_TUI_PRELOAD: { mode: 'default-on', off: ['0'], default: true },
   KHY_UNIFIED_PROMPT: { mode: 'default-on', off: ['0'], default: true },
   KHY_UPLOAD_ENRICH: { mode: 'default-on', off: ['0'], default: true },
+  // ── P2-B 批次 1b：opt-in 词表能力补齐后补登（2026-11-25）──────────────────
+  // 上一批（35 条）跳过的「开启词不是 1/true」形态，在 opt-in 支持 on: 数组后即可精确表达。
+  // 判据同样只认字面：`=== 'X'` → opt-in + on:['X']；`!== 'X'` → default-on + off:['X']。
+  // 每条都已回原处取证：全仓 backend/src 内唯一读取点，且表达式形态与推导一致。
+  KHY_LIGHTWEIGHT: { mode: 'opt-in', on: ['true'] },
+  KHY_QUERY_ENGINE: { mode: 'opt-in', on: ['true'] },
+  KHY_USE_EXEC_ENGINE: { mode: 'opt-in', on: ['true'] },
+  KHY_VIRUS_SCAN_ENABLED: { mode: 'opt-in', on: ['true'] },
+  KHY_INTENT_ARBITER: { mode: 'opt-in', on: ['on'] },
+  KHY_KHYOS_OFFLINE: { mode: 'default-on', off: ['1'], default: true },
+  KHY_LEGACY_PERMISSION_UI: { mode: 'default-on', off: ['true'], default: true },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
@@ -3838,7 +3849,13 @@ function isFlagEnabled(name, env = process.env, _seen) {
     const raw = env && env[name];
 
     if (spec.mode === 'opt-in') {
-      // KHY_FEATURE_* 方言:仅显式开
+      // KHY_FEATURE_* 方言:仅显式开。默认开启词是 'true'/'1'（历史语义，逐字节不变）。
+      // `on:` 可给显式词表数组——用于开启词不是这两个的 flag（如只认 'true'、或只认 'on'）。
+      // 不给 on 就走原分支，既有条目行为完全不变。
+      if (Array.isArray(spec.on)) {
+        const onWords = spec.on.map((w) => String(w).trim().toLowerCase());
+        return onWords.includes(String(raw).trim().toLowerCase());
+      }
       return raw === 'true' || raw === '1';
     }
     if (spec.mode === 'numeric') {
