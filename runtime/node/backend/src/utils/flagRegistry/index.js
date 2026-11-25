@@ -1204,6 +1204,25 @@ const FLAGS = {
   // (分类是熔断语义,不能动)。门关 → 逐字节回退今日行为。
   KHY_UPSTREAM_QUOTA_TRUTH: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── Zen 免费额度墙判级(与抖动分开)──────────────────────────────────────
+  // 断桥(2026-11-25 实测):OpenCode Zen 匿名免费额度**按出口 IP 计**,mimo-v2.6-flash-free
+  // 与 deepseek-v4.1-flash-free 同时 429 FreeUsageLimitError(retry-after ≈ 62337s ≈ 17.3h)
+  // —— 是**配额墙**,不是抖动。而 zenModelStability.classify 只按 ok/at 判级
+  // (recordOutcome 早存了 lastErrorType/lastStatusCode,却**全仓无人读取**),于是 18/18
+  // 全失败仍报「近期失败 18/18(抖动)」,文案还说「仍继续尝试」;更糟的是「更稳的免费模型」
+  // 推荐的是另一个 *-free,共享同一份额度 ⇒ 建议必然无效。
+  // 开该门 → 窗口内全失败且末次失败带免费额度语义时判 'exhausted'(附恢复 ETA);
+  // notice 点名真因 + ETA + 「重试无用,请 /model 换通道」,不再推荐免费替代;
+  // 且该模型在墙未解除前不再真发请求(省掉每次 1-2s 与误导提示)。
+  // 门关 → 逐字节回退今日行为(仍判 flappy、仍推荐免费替代、仍写「仍继续尝试」、仍真打 zen)。
+  //
+  // 为什么不复用现成的两个:KHY_ZEN_MODEL_STABILITY 是**整个账本**的主门(读写全停),
+  // 复用它会顺带关掉记账;KHY_UPSTREAM_QUOTA_TRUTH 管的是 upstreamTruthLabel 的展示
+  // 规则表,语义比「额度用尽」宽(还含缺 Key / 免费层指纹 / 模型不支持)。
+  // 也不加 parent:KHY_ZEN_MODEL_STABILITY 不在 FLAGS 里(只在 zenModelStability 本地读),
+  // 悬空 parent 会让 check-flag-registry 的 flagRegistryGuard 直接判红。
+  KHY_ZEN_QUOTA_WALL: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── loop 侧旁白 occurrence 接线([DESIGN-ARCH-198] W5)─────────────────────
   // 断桥(2026-11-01 实测):toolUseLoopCore._buildOutcomeReflectionHint 调 toolOutcomeNarration
   // 时**没传** options.occurrence → occurrence undefined → _voice 恒取 occ=0 → 一批并行
