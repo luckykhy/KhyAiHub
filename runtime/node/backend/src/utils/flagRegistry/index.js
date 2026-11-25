@@ -3774,6 +3774,17 @@ const FLAGS = {
   // 注：KHY_PLUGINS 故意不登记——它一身二用（plugin 名逗号列表 + 'off' kill-switch），
   // 没有单一 (mode, off/on) 能同时忠实描述两者；且它同样 0 个 isFlagEnabled 调用方，
   // 不登记不丢信息。待注册表支持「值型 + 关闭词」混合形态后再补。
+  // ── P2-B 最后一项：KHY_PLUGINS（2026-11-25）──────────────────────────────
+  // ⚠ 这个 flag 一身二用，本条**只登记其门控面**，值型面不适用：
+  //   · 门控面：toolCalling.js:1607 `env !== 'off'`、:3530 `env === 'off' → return base`
+  //     —— 即默认开、唯一关闭词 'off'。
+  //   · 值型面：plugin-loader/index.js:666 `const envVal = env; if (!envVal) return;
+  //     names = envVal.split(',')` —— 它是**逗号分隔的 plugin 名列表**，
+  //     `KHY_PLUGINS=a,b` 的语义是"启用 a、b 两个"，不是布尔开。
+  // 注册表现有 mode（default-on / opt-in / numeric）表达不了"列表 + 关闭词"的混合形态，
+  // 故本条只覆盖门控面；读到本条的人**不得**据此推断该 flag 是纯布尔。
+  // 该 flag 0 个 isFlagEnabled 调用方，本条纯描述、零行为变更。
+  KHY_PLUGINS: { mode: 'default-on', off: ['off'], default: true },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
