@@ -76,10 +76,11 @@ test('assistant timeline: thinking summary, tool head, answer text', () => {
 });
 
 test('assistant legacy path (no timeline): content then tools', () => {
+  // T-045 主动线分区:工具行归 tool 区,首行是 dim 标签(门控默认开)。
   const out = build([
     { role: 'assistant', content: '好的', tools: [{ name: 'bash', input: { command: 'ls' } }] },
   ]);
-  assert.deepStrictEqual(out, ['好的', '  ◆ bash(ls)']);
+  assert.deepStrictEqual(out, ['好的', '── 工具 ──', '  ◆ bash(ls)']);
 });
 
 test('assistant timeline carrying only tools falls back to content for the answer', () => {
@@ -114,7 +115,11 @@ test('bash command / output / empty output', () => {
 test('error and turn-stats', () => {
   assert.deepStrictEqual(build([{ role: 'error', content: 'boom' }]), ['✗ 错误：boom']);
   // turn-stats 原样透传 content(不做任何包装)
-  assert.deepStrictEqual(build([{ role: 'turn-stats', content: '✓ 1m 30s' }]), ['✓ 1m 30s']);
+  // T-045 主动线分区:回合统计行归 turn-stats 区,首行是 dim 标签(门控默认开)。
+  assert.deepStrictEqual(build([{ role: 'turn-stats', content: '✓ 1m 30s' }]), [
+    '── 回合统计 ──',
+    '✓ 1m 30s',
+  ]);
   assert.deepStrictEqual(build([{ role: 'turn-stats', content: '' }]), []);
 });
 
@@ -123,18 +128,59 @@ test('gateway notice: collapsed counts hidden lines, showAll expands them', () =
     role: 'notice',
     content: { gateway: true, content: '网关就绪', detail: '网关就绪\nA\nB' },
   };
-  assert.deepStrictEqual(build([msg]), ['· 网关就绪  (+2 行)']);
-  assert.deepStrictEqual(build([msg], { showAll: true }), ['· 网关就绪', '  A', '  B']);
+  // T-045 主动线分区:notice 行进 notice 区,首行是 dim 标签(门控默认开)。
+  assert.deepStrictEqual(build([msg]), ['── 通知 ──', '· 网关就绪  (+2 行)']);
+  assert.deepStrictEqual(build([msg], { showAll: true }), [
+    '── 通知 ──',
+    '· 网关就绪',
+    '  A',
+    '  B',
+  ]);
 });
 
 test('plain notice', () => {
-  assert.deepStrictEqual(build([{ role: 'notice', content: '已切换模型' }]), ['· 已切换模型']);
+  assert.deepStrictEqual(build([{ role: 'notice', content: '已切换模型' }]), [
+    '── 通知 ──',
+    '· 已切换模型',
+  ]);
 });
 
 test('unknown roles degrade to a text projection and are skipped when empty', () => {
-  assert.deepStrictEqual(build([{ role: 'qa', content: { text: '问答' } }]), ['问答']);
   assert.deepStrictEqual(build([{ role: 'expansion', content: '展开的旧段落' }]), ['展开的旧段落']);
   assert.deepStrictEqual(build([{ role: 'brand-new-role-2099' }]), []);
+});
+
+// 'qa' 与 'decision' 同族:两者早年都落在上面的 default 分支里,被当成「未知角色」的
+// 样本。现在它们都是**一等角色**——transcriptLines.js 各有专门的 case。
+// 修之前 qa 只在 committed 侧(Transcript.js:752-765)画,应用内 Viewport
+// (KHY_INLINE_TRANSCRIPT 默认开 ⇒ 默认路径)没有 case,落 default 读 msg.content,
+// 而 qa 记录带的是 {qa:[…]} 没有 content ⇒ plain([]) ⇒ 整条跳过:用户在卡片上选完,
+// 默认路径下那个选择看不见。
+test('qa role renders the question/answer echo, not the unknown-role fallback', () => {
+  assert.deepStrictEqual(
+    build([{ role: 'qa', qa: [{ question: '用哪个包管理器？', choice: 'pnpm' }] }]),
+    ['── 权限决定 ──', '? 用哪个包管理器？', '   → pnpm']
+  );
+  // 多问多答逐对出
+  assert.deepStrictEqual(
+    build([
+      {
+        role: 'qa',
+        qa: [
+          { question: '用哪个包管理器？', choice: 'pnpm' },
+          { question: '要写测试吗？', choice: '是' },
+        ],
+      },
+    ]),
+    ['── 权限决定 ──', '? 用哪个包管理器？', '   → pnpm', '? 要写测试吗？', '   → 是']
+  );
+  // 取消走取消判词，与 committed 侧同文案
+  assert.deepStrictEqual(build([{ role: 'qa', cancelled: true }]), [
+    '── 权限决定 ──',
+    '✗ 已取消提问',
+  ]);
+  // 空 qa 不印占位（没有可显示的内容就不占行）
+  assert.deepStrictEqual(build([{ role: 'qa', qa: [] }]), []);
 });
 
 // 'decision' 曾经落在上面的 default 分支里(所以本文件早年的版本拿它当「未知角色」
@@ -143,22 +189,29 @@ test('unknown roles degrade to a text projection and are skipped when empty', ()
 // 记录什么都不画,那条决定在应用内 Viewport 里是隐形的,与 buildDecisionRecord 自己
 // 「让决定在浮层消失后仍可见」的意图正好相反。判词口径属 SSOT,不在这里另写一份。
 test('decision role renders the shared verdict, not the unknown-role fallback', () => {
+  // T-045 主动线分区:决定行归 decision 区,首行是 dim 标签(门控默认开)。
   assert.deepStrictEqual(build([{ role: 'decision', decision: 'allow', tool: 'bash' }]), [
+    '── 权限决定 ──',
     '  ✓ 已批准：bash',
   ]);
   assert.deepStrictEqual(build([{ role: 'decision', decision: 'deny', tool: 'rm' }]), [
+    '── 权限决定 ──',
     '  ✗ 已拒绝：rm',
   ]);
   // 判词缺失时如实回显「未记录」,绝不假装「已批准」。
-  assert.deepStrictEqual(build([{ role: 'decision', content: '已批准' }]), ['  • 决定 未记录']);
+  assert.deepStrictEqual(build([{ role: 'decision', content: '已批准' }]), [
+    '── 权限决定 ──',
+    '  • 决定 未记录',
+  ]);
 });
 
 // ── showAll ───────────────────────────────────────────────────────────────
 
 test('showAll expands thinking in full instead of a char summary', () => {
   const msgs = [{ role: 'assistant', timeline: [{ type: 'thinking', text: '一\n二' }] }];
-  assert.deepStrictEqual(build(msgs), ['思考 · 2 字（Ctrl+O 展开）']);
-  assert.deepStrictEqual(build(msgs, { showAll: true }), ['思考', '一', '二']);
+  // T-045 主动线分区:思考行进 thinking 区,首行是 dim 标签(门控默认开)。
+  assert.deepStrictEqual(build(msgs), ['── 思考 ──', '思考 · 2 字（Ctrl+O 展开）']);
+  assert.deepStrictEqual(build(msgs, { showAll: true }), ['── 思考 ──', '思考', '一', '二']);
 });
 
 // 折叠行文案的 SSOT 是 cli/thinkingDuration.js —— 内联转录区此前自己拼字符串,
@@ -167,11 +220,14 @@ test('folded thinking line carries the real duration and the caller hint', () =>
   const msgs = [
     { role: 'assistant', timeline: [{ type: 'thinking', text: '一\n二', durationMs: 12000 }] },
   ];
-  assert.deepStrictEqual(build(msgs), ['思考 12s · 2 字（Ctrl+O 展开）']);
+  // T-045 主动线分区:思考区 dim 标签是首行(门控默认开),摘要行进序不变。
+  assert.deepStrictEqual(build(msgs), ['── 思考 ──', '思考 12s · 2 字（Ctrl+O 展开）']);
   assert.deepStrictEqual(build(msgs, { thinkingHint: '（点击展开）' }), [
+    '── 思考 ──',
     '思考 12s · 2 字（点击展开）',
   ]);
-  assert.deepStrictEqual(build(msgs, { showAll: true })[0], '思考 12s');
+  assert.equal(build(msgs, { showAll: true })[0], '── 思考 ──');
+  assert.equal(build(msgs, { showAll: true })[1], '思考 12s');
 });
 
 test('showAll expands the tool result body, indented under its head', () => {
