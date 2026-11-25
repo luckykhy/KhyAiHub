@@ -243,8 +243,11 @@ function deferredPrefetch(options = {}) {
       // 渲染时过期过滤 —— 不进 transcript、不随心跳重发。低档机的页脚单槽瞬显降级
       // 在 App 通知接线区做(cli 层才读得动 ~/.khyquant/tui.json,本层不反向依赖)。
       // 经典 REPL 无端口渲染器,保留原单行 emit;KHY_INK_TUI_ACTIVE 在 startInkApp
-      // 同步段置位(app.js:130),早于本模块被 App mount effect 调度。
-      if (process.env.KHY_INK_TUI_ACTIVE) {
+      // 同步段置位(app.js:136),早于本模块被 App mount effect 调度。
+      // 判定与其余 12 处读取点保持一致(=== '1'):本 flag 全仓唯一赋值就是 '1'
+      // (app.js:136),另两处是 delete,故读到此处时取值只可能是 '1' 或 undefined——
+      // 裸真值判断与 === '1' 在可达状态上等价,此处改为显式以消除分歧。
+      if (process.env.KHY_INK_TUI_ACTIVE === '1') {
         try {
           require('../services/notificationPort').emitNotification({
             type: 'residency',
