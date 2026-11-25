@@ -64,7 +64,9 @@ const ALLOWED_REVERSE_EDGES = [
   // cli/ 的"共享内核"。切断方式=整文件归位 D3 + 原路径留再导出壳（壳不被扫描器跟随，
   // 所以只有消费者改指真身时边才会少）。逐条见 [RESEARCH-018] §3.1 P2 批次表。
   { from: 'aiManagementChatHttp.js', to: '../cli/toolResultSummary' },
-  { from: 'healEscalationService.js', to: '../cli/handlers/publish' },
+  // healEscalationService.js -> ../cli/handlers/publish 已于 2026-11-25 拆除：
+  // restore 实现下沉到 services/domain/deploy/restore/restoreSnapshot.js，
+  // 该反向边不再存在（见整改任务卡 P0-A）。
 ];
 
 const REVERSE_EDGE_RE = /require\(\s*['"]((?:\.\.\/)+cli\/[^'"]*)['"]\s*\)/g;

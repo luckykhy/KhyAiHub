@@ -484,7 +484,10 @@ async function _runRestore(ctx = {}, deps = {}) {
   }
   const os = require('os');
   const heal = require('./sourceHealService');
-  const { handleRestore } = require('../cli/handlers/publish');
+  // restore 实现已下沉到 services 层（domain/deploy/restore/restoreSnapshot.js），
+  // 与原 cli/handlers/publish.js 里的实现逐字节等价（除 require 路径与 logger 注入）。
+  // 这里走同层向下依赖，不再构成 services→cli 反向边。
+  const { handleRestore } = require('./domain/deploy/restore/restoreSnapshot');
 
   const dest =
     ctx.restoreDir || path.join(os.tmpdir(), `khy-heal-restore-${process.pid}-${Date.now()}`);
