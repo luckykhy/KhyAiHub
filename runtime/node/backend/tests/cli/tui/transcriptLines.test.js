@@ -159,7 +159,7 @@ test('unknown roles degrade to a text projection and are skipped when empty', ()
 test('qa role renders the question/answer echo, not the unknown-role fallback', () => {
   assert.deepStrictEqual(
     build([{ role: 'qa', qa: [{ question: '用哪个包管理器？', choice: 'pnpm' }] }]),
-    ['── 权限决定 ──', '? 用哪个包管理器？', '   → pnpm']
+    ['── 问答 ──', '? 用哪个包管理器？', '   → pnpm']
   );
   // 多问多答逐对出
   assert.deepStrictEqual(
@@ -172,11 +172,11 @@ test('qa role renders the question/answer echo, not the unknown-role fallback', 
         ],
       },
     ]),
-    ['── 权限决定 ──', '? 用哪个包管理器？', '   → pnpm', '? 要写测试吗？', '   → 是']
+    ['── 问答 ──', '? 用哪个包管理器？', '   → pnpm', '? 要写测试吗？', '   → 是']
   );
   // 取消走取消判词，与 committed 侧同文案
   assert.deepStrictEqual(build([{ role: 'qa', cancelled: true }]), [
-    '── 权限决定 ──',
+    '── 问答 ──',
     '✗ 已取消提问',
   ]);
   // 空 qa 不印占位（没有可显示的内容就不占行）
@@ -190,6 +190,7 @@ test('qa role renders the question/answer echo, not the unknown-role fallback', 
 // 「让决定在浮层消失后仍可见」的意图正好相反。判词口径属 SSOT,不在这里另写一份。
 test('decision role renders the shared verdict, not the unknown-role fallback', () => {
   // T-045 主动线分区:决定行归 decision 区,首行是 dim 标签(门控默认开)。
+  // 注意与 qa 区是两个标签:权限决定 ≠ 问答(T-046)。
   assert.deepStrictEqual(build([{ role: 'decision', decision: 'allow', tool: 'bash' }]), [
     '── 权限决定 ──',
     '  ✓ 已批准：bash',
