@@ -174,6 +174,18 @@
       "note": "无 JSON 源，权威库；禁止与 sessions.db 在备份脚本里同等对待（§6.6）。裁决见 §10 Q3。"
     },
     {
+      "id": "model-registry-db",
+      "name": "model-registry.db",
+      "home": "khy",
+      "tier": "T0-authoritative",
+      "domain": "state",
+      "kind": "file",
+      "regenerable": false,
+      "backup": "home-user",
+      "delete": "never",
+      "note": "[DESIGN-ARCH-228] 模型注册真源：默认绑定/上下文窗口/能力/退役的单一真源，取代散落在源码里的 107 处硬编码。与 taskboard.db 同档：丢了不能从代码重建（代码里已无常量可回退），只能从 config/models/registry.snapshot.json 重新播种，而 snapshot 是快照不是真源。播种前库不存在，故备份资产清单里 required=false。"
+    },
+    {
       "id": "session-images-dir",
       "name": "images/",
       "home": "khy",

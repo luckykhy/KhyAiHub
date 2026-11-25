@@ -51,6 +51,10 @@ const DATA_PATHS = {
   turn_checkpoints: 'T1-domains/sessions/turn_checkpoints',
   'sessions.db': 'T2-regenerable/sessions.db',
   'taskboard.db': 'T0-authoritative/state/taskboard.db',
+  // 模型注册真源（[DESIGN-ARCH-228]）：默认绑定 / 上下文窗口 / 能力 / 退役的单一真源。
+  // 与 taskboard.db 同档（T0-authoritative/state）：丢了不能从代码重建，只能从
+  // bundled snapshot 重新播种，而 snapshot 是快照不是真源。
+  'model-registry.db': 'T0-authoritative/state/model-registry.db',
   khyquant: 'T1-domains/_unsorted/khyquant',
   memory: 'T1-domains/memory/memory',
   cognitive_snapshots: 'T1-domains/memory/cognitive_snapshots',
@@ -383,6 +387,18 @@ function _warnPointerTargetMissing(missingPath, fallback) {
 
 /**
  * Get the khy OS data home directory path.
+ *
+ * 不变式（T-061 批44 补记，改动本函数前必读）：**每个分支都在返回前 _ensureDir
+ * 建目录**（1/2/2b 直接 ensure，3/4/5 经 _pinDataHome，1.5 经 getProjectDataHome
+ * 的同构保证）—— 首次解析永不返回不存在的路径。副作用即契约：上百处方按
+ * 「getDataHome() 返回的目录已存在」书写（apiKeyPool/baseSelfCheckService 等在
+ * 模块加载期解析后直接往里面写文件）。唯一例外是 `_cached` 命中分支：缓存路径
+ * 不重复 ensure——若目录在首次解析后被外部删除，后续解析不会重建它，需要目录
+ * 的调用方应经 getDataDir()（自带 ensure）或自行 mkdir。
+ * 该不变式的一个下游后果：envRepair._repairConfigHome 的「全新缺失 → 创建」
+ * 分支在任何单次解析内都被本函数抢先（详见该函数 REACHABILITY 注释）——拆分
+ * 「解析/建目录」职责前必须评估这条不变式的全部依赖方。
+ *
  * @returns {string} Absolute path to data directory (created if necessary)
  */
 function getDataHome() {

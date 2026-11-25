@@ -36,11 +36,18 @@ describe('分级与家目录角色常量', () => {
   });
 
   test('SQLite 资产清单逐条冻结且 rel 用平台分隔符拼接', () => {
-    assert.equal(SQLITE_ASSETS.length, 2);
+    assert.equal(SQLITE_ASSETS.length, 3);
     assert.equal(SQLITE_ASSETS[0].rel, path.join('khyquant', 'data', 'khy-quant.db'));
     assert.equal(SQLITE_ASSETS[1].rel, 'taskboard.db');
+    // 模型注册真源（[DESIGN-ARCH-228] Phase 0）：rel 必须带 T 档全路径，
+    // 否则 path.join(h.dir, rel) 会落到数据家根、热备永远找不到它。
+    assert.equal(
+      SQLITE_ASSETS[2].rel,
+      path.join('T0-authoritative', 'state', 'model-registry.db')
+    );
     assert.equal(Object.isFrozen(SQLITE_ASSETS), true);
     assert.equal(Object.isFrozen(SQLITE_ASSETS[0]), true);
+    assert.equal(Object.isFrozen(SQLITE_ASSETS[2]), true);
     assert.throws(() => {
       SQLITE_ASSETS[0].required = true;
     }, TypeError);
@@ -48,6 +55,13 @@ describe('分级与家目录角色常量', () => {
       SQLITE_ASSETS.every((a) => a.required === false && typeof a.label === 'string'),
       true
     );
+  });
+
+  test('模型注册真源 required=false——库未播种(Phase 2a 才建)不算失败', () => {
+    const asset = SQLITE_ASSETS.find((a) => String(a.rel).includes('model-registry'));
+    assert.ok(asset, 'model-registry.db 必须在热备资产清单里');
+    assert.equal(asset.required, false);
+    assert.ok(String(asset.label).length > 0);
   });
 
   test('sessions.db 不在资产清单里——它是可重建的派生副本', () => {
