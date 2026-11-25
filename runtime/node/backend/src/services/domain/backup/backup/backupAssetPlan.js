@@ -66,6 +66,16 @@ const SQLITE_ASSETS = Object.freeze([
     label: '任务看板(权威状态,无 JSON 源)',
     required: false,
   }),
+  // 模型注册真源（[DESIGN-ARCH-228] Phase 0）。rel 用 T 档全路径而非裸名：
+  // 裸名会被 path.join(h.dir, rel) 解析到数据家根，而库实际经 DATA_PATHS 落在
+  // T0-authoritative/state/ 下（上面 taskboard.db 那条 rel 就是裸名，指向的位置
+  // 与库真实位置不一致——那是存量问题，不在本 phase 修，此处不再复制它）。
+  // required=false ⇒ 库尚未播种(Phase 2a 才建)时不算失败。
+  Object.freeze({
+    rel: path.join('T0-authoritative', 'state', 'model-registry.db'),
+    label: '模型注册真源(默认绑定/窗口/能力/退役)',
+    required: false,
+  }),
 ]);
 
 // ── 排除:目录名(在数据家目录内任意深度命中即整棵剪掉)────────────────
