@@ -255,7 +255,7 @@ function _printLastAiError() {
   console.log('');
 }
 
-function _renderAiErrorCompact(raw = '') {
+function _renderAiErrorCompact(raw = '', envelope = null) {
   const text = String(raw || '').trim();
   if (!text) {
     _flushMergedErrorHintLine();
@@ -270,11 +270,18 @@ function _renderAiErrorCompact(raw = '') {
     return { merged: false, inline: false };
   }
 
-  const compacted = compactAiErrorReply(text, {
-    maxSummaryLen: 170,
-    maxSuggestionLines: 2,
-    maxFailurePreview: 1,
-  });
+  // 第三参信封：aiChatCore 的失败 return 已带 failureEnvelope（buildCliFailureEnvelope
+  // 的产物）。有它就从结构读主因/hint，不再用正则从拼接文本里刮——旧路径刮出来的
+  // failurePreview 有相当概率是条「没装 IDE」的噪音。缺省 → 旧路径，逐字节不变。
+  const compacted = compactAiErrorReply(
+    text,
+    {
+      maxSummaryLen: 170,
+      maxSuggestionLines: 2,
+      maxFailurePreview: 1,
+    },
+    envelope
+  );
 
   const summary = compacted.summary || 'AI 请求失败';
   const mergeWindowMs = _getErrorMergeWindowMs();

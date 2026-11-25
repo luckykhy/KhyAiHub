@@ -152,12 +152,129 @@ function _extractSuggestionItems(raw = '', lines = []) {
   return [];
 }
 
-function compactAiErrorReply(raw = '', options = {}) {
+/**
+ * 「本机没装/没启用」的 attempt 判据——与 gateway/failureCardModel.js 的同名判据同口径。
+ *
+ * 本地复刻是因为本叶子要零 require（它被 replSession / errorReporting 在早春路径加载）。
+ * **判据的副本必须和原件一起修**：2026-11-25 当天在 cliFailureEnvelope.js:250 修过
+ * 「未锚定正则把上游 404 的措辞误判成本机噪音」这个坑，failureCardModel 写第二份时
+ * 又踩进去过一次。改这里前先看那两个文件。
+ */
+const _ABSENCE_ERR_TYPES = new Set([
+  'unavailable',
+  'not_installed',
+  'not_configured',
+  'not_enabled',
+  'disabled',
+  'channel_absent',
+]);
+
+function _isEnvNoiseAttempt(a) {
+  if (!a) {
+    return false;
+  }
+  try {
+    if (Number(a.statusCode) > 0) {
+      return false;
+    }
+  } catch {
+    /* 坏状态码 → 继续走下面的判据 */
+  }
+  const type = _normalizeSpace(a.errorType).toLowerCase();
+  if (type && type !== 'unknown' && !_ABSENCE_ERR_TYPES.has(type)) {
+    return false;
+  }
+  if (type === 'unavailable') {
+    return true;
+  }
+  const text = _normalizeSpace(a.error || a.message).toLowerCase();
+  return /not installed|not found|未安装|未配置|未启用|no such file|enoent|is not available|unavailable/.test(
+    text
+  );
+}
+
+/** 人话字段归一：信封的 cause.human 可能是 humanizeFailure 的对象（见 failureCardModel）。 */
+function _humanTextOf(v) {
+  if (v == null) {
+    return '';
+  }
+  if (typeof v === 'string') {
+    return v.trim();
+  }
+  if (typeof v === 'object') {
+    for (const k of ['sentence', 'reason', 'label', 'text', 'message']) {
+      const s = typeof v[k] === 'string' ? v[k].trim() : '';
+      if (s) {
+        return s;
+      }
+    }
+    return '';
+  }
+  return String(v).trim();
+}
+
+/**
+ * 信封存在时，从**结构**里取摘要/失败项/建议项，而不是用正则从拼接文本里刮。
+ *
+ * 为什么值得：旧路径 `_extractFailureItems` 按 `真实失败原因` 段落刮，而那段是墙的
+ * 原始输出——里面 kiro/cursor/trae 三条"没装 IDE"和真因平级罗列，刮出来的
+ * `failurePreview` 有相当概率是条噪音。用户报障原话「错误混乱不直中要害」。
+ *
+ * 信封侧：主因、判词、hint 都是 `buildCliFailureEnvelope` 已经算出来的，本函数只是读。
+ *
+ * @returns {{summary:string, failureItems:string[], suggestionItems:string[]}|null}
+ *          null = 信封不可用或形状不符 → 调用方走原有正则路径（逐字节不变）
+ */
+function _fromEnvelope(envelope) {
+  try {
+    if (!envelope || typeof envelope !== 'object' || envelope.enabled !== true) {
+      return null;
+    }
+    const cause = envelope.cause && typeof envelope.cause === 'object' ? envelope.cause : null;
+    if (!cause) {
+      return null;
+    }
+    const attempts = Array.isArray(envelope.attempts) ? envelope.attempts : [];
+    const sc = Number(cause.statusCode) || 0;
+    const title = _normalizeSpace(envelope.title) || '请求未能完成';
+    const human = _humanTextOf(cause.human) || _humanTextOf(cause.detail);
+    const summary = _normalizeSpace(
+      [title, human].filter(Boolean).join('：') + (sc > 0 ? ` (${sc})` : '')
+    );
+
+    // 失败项只收**非噪音**的 attempt——噪音由卡片归拢成一行，不该再占预览位。
+    const failureItems = attempts
+      .filter((a) => a && a.success === false && !_isEnvNoiseAttempt(a))
+      .map((a) => {
+        const who = _normalizeSpace(a.adapterKey || a.provider) || '未知通道';
+        const why = _humanTextOf(a.error || a.message) || _normalizeSpace(a.errorType) || '失败';
+        return `${who}: ${why}`;
+      })
+      .filter(Boolean);
+
+    const suggestionItems = Array.isArray(envelope.hint)
+      ? envelope.hint.map((h) => _normalizeSpace(h)).filter(Boolean)
+      : [];
+
+    if (!summary && failureItems.length === 0 && suggestionItems.length === 0) {
+      return null;
+    }
+    return { summary, failureItems, suggestionItems };
+  } catch {
+    return null;
+  }
+}
+
+function compactAiErrorReply(raw = '', options = {}, envelope = null) {
   const text = String(raw || '').trim();
   const lines = _toLines(text);
-  const primary = _extractPrimaryReason(text, lines);
-  const failures = _extractFailureItems(text, lines);
-  const suggestions = _extractSuggestionItems(text, lines);
+
+  // 信封优先：结构比正则刮得准。拿不到 → 原有路径，逐字节不变。
+  const fromEnv = envelope ? _fromEnvelope(envelope) : null;
+  const primary = fromEnv ? fromEnv.summary : _extractPrimaryReason(text, lines);
+  const failures = fromEnv ? fromEnv.failureItems : _extractFailureItems(text, lines);
+  const suggestions = fromEnv ? fromEnv.suggestionItems : _extractSuggestionItems(text, lines);
+
   const hasStructuredDetails =
     failures.length > 0 || suggestions.length > 0 || /真实失败原因|建议下一步/.test(text);
   const maxSummaryLen = Math.max(60, parseInt(String(options.maxSummaryLen || 160), 10) || 160);
@@ -178,6 +295,7 @@ function compactAiErrorReply(raw = '', options = {}) {
     failurePreview,
     hiddenFailureCount: Math.max(0, failures.length - failurePreview.length),
     hiddenSuggestionCount: Math.max(0, suggestions.length - suggestionPreview.length),
+    fromEnvelope: !!fromEnv,
     raw: text,
   };
 }
