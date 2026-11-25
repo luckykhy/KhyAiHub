@@ -3755,6 +3755,15 @@ const FLAGS = {
   KHY_TOOL_LOOP: { mode: 'default-on', off: ['false'], default: true },
   KHY_PERMISSION_STORE: { mode: 'default-on', off: ['false'], default: true },
   KHY_STATE_DEBUG: { mode: 'opt-in', on: ['1'] },
+  // ── P2-B 批次 1e：修正「只取第一个比较词」后定案的 5 个（2026-11-25）────────
+  // 上一版分析每行只取第一个 (===|!==) 词，多词条件因此被误判为分歧。
+  // 本版吸收整条条件再抽全部比较词，并要求「推导词全部出现、且不出现别的开关词」。
+  // 每条都已回原处取证（站点数 + 逐条条件文本比对）。
+  KHY_FULL_TUI: { mode: 'default-on', off: ['0'], default: true },
+  KHY_DISABLE_BUILTIN_AGENTS: { mode: 'default-on', off: ['1', 'true'], default: true },
+  KHY_DISABLE_SESSION_PERSIST: { mode: 'default-on', off: ['1', 'true'], default: true },
+  KHY_STRUCTURED_OUTPUT: { mode: 'default-on', off: ['0', 'false'], default: true },
+  KHY_REPL_ACTIVE: { mode: 'opt-in', on: ['1'] },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
