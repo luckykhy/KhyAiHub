@@ -1328,11 +1328,24 @@ P2-B = flag 退役清单的执行）。`prompt.md` 自己的速查表反而是�
      限定到 `runtime/node/backend/src` 后才是 **1,222 / 10**——
      与当初否掉分母 C 是同一个理由：构建产物里的字符串不是开关。
 
-  ⑤ **顺带发现一个 R2 疑点（本次不修，已单独报）**：
-     `runtime/node/backend/src/services/adminService.js:26`
-       const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || 'khyguanli0203';
-     源码里硬编码了管理后台密码默认值。R2 要求真 key/token 不以明文进源码。
-     不在本卡范围，但比 flag 登记更该先处理。
+  ⑤ **R2 疑点：管理后台密码明文硬编码（已实测，比 flag 登记更该先处理）。**
+     位置：`runtime/node/backend/src/services/adminService.js` 的 `:10`（文件头注释）
+     与 `:26`（`const ADMIN_PASSWORD = process.env.KHY_ADMIN_PASSWORD || '&lt;明文&gt;'`）。
+     **值不在本卡重复**——本卡自己就因抄录它而多制造了一处泄露，已改为一律指位置不抄值。
+
+     实测严重度（2026-11-25）：
+       · 全仓 git 跟踪内容里该字符串 **11 处命中**，含 adminService.js 两处；
+       · **构建产物 `entries/executables/modules/khy/bundle.mjs` 里是明文**——
+         即 R2「出厂内置密钥仅允许 XOR 混淆形态随包分发，明文形态严禁出现」
+         在**随包分发的产物上已经被违反**；
+       · 而 adminService.js:11 的注释自称 &quot;This module is obfuscated in production
+         builds&quot;——**这句不成立**，实测产物里就是明文；
+       · git 历史里 5 个提交触及该字符串（最早 6b567f0c，早于本次整改）。
+     另：`docs/08_MGMT_项目管理/MGMT-RPT/[MGMT-RPT-018] 项目矛盾审计-2026-05-21.md`
+     早已把这一条记进矛盾审计表（adminService.js / 该密码）——**是一个悬了约 6 个月的已知项**。
+
+     处置不在本卡范围，且改 admin 认证行为需人点头，故只报不做。
+     建议顺序：先定「这个默认密码是出厂凭证还是应被强制改掉」，再谈从源码/产物里摘除。
 
   **未做实际登记**：③ 的行为中性风险 + ② 的 163 行硬墙 + flagRegistry 正被并发进程编辑，
   三者叠加，登记前需人先定「注册表的物理形态」。
