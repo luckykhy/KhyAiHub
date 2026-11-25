@@ -22,7 +22,7 @@ Khy-OS/
 
 核心调用链：
 
-`khy` -> `platform/khy_platform/cli.py` -> `services/backend/bin/khy.js` -> `services/backend/src/cli/router.js`
+`khy` -> `platform/khy_platform/cli.py` -> `runtime/node/backend/bin/khy.js` -> `runtime/node/backend/src/cli/router.js`
 
 ## 2. 本地开发环境要求
 
@@ -124,10 +124,10 @@ khy gateway manage open --daemon --frontend-dist-dir <apps/ai-frontend/dist 绝�
 
 新增命令时按以下顺序：
 
-1. `services/backend/src/cli/commandSchema.js`：补充命令与子命令
-2. `services/backend/src/cli/aliases.js`：补充中文/拼音/英文别名
-3. `services/backend/src/cli/handlers/`：新增 handler
-4. `services/backend/src/cli/router.js`：在 `route()` 中接入分发
+1. `runtime/node/backend/src/constants/commandSchema.js`：补充命令与子命令
+2. `runtime/node/backend/src/cli/aliases.js`：补充中文/拼音/英文别名
+3. `runtime/node/backend/src/cli/handlers/`：新增 handler
+4. `runtime/node/backend/src/cli/router.js`：在 `route()` 中接入分发
 
 新增命令后至少执行：
 
@@ -137,8 +137,8 @@ npm --prefix services/backend test
 
 ## 6. AI 适配器开发规范（2 步）
 
-1. 在 `services/backend/src/services/gateway/adapters/` 新增 `yourAdapter.js`，实现统一 `generate(prompt, options)` 接口
-2. 在 `services/backend/src/services/gateway/aiGateway.js` 注册适配器
+1. 在 `runtime/node/backend/src/services/gateway/adapters/` 新增 `yourAdapter.js`，实现统一 `generate(prompt, options)` 接口
+2. 在 `runtime/node/backend/src/services/gateway/aiGateway.js` 注册适配器
 
 ## 7. 质量检查与测试
 
@@ -161,7 +161,7 @@ npm run check:quality-gates
 
 ### 7.3 低级模型改动保护闸门（变更回归门禁）
 
-为了避免低级模型在修 bug 或新增功能时引入新问题，`services/backend/src/services/changeRegressionGate.js`
+为了避免低级模型在修 bug 或新增功能时引入新问题，`runtime/node/backend/src/services/changeRegressionGate.js`
 实现了统一的变更回归门禁（Change Regression Gate，兼容旧文件 `bugfixRegressionGate.js`）。
 
 优先配置键（新命名空间）：
@@ -181,7 +181,7 @@ npm run check:quality-gates
 建议最小验证：
 
 ```bash
-npm --prefix services/backend test -- services/backend/tests/services/bugfixRegressionGate.test.js services/backend/tests/services/agenticHarnessService.test.js
+npm --prefix services/backend test -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js
 ```
 
 ## 8. 版本与发布流程
@@ -190,7 +190,7 @@ npm --prefix services/backend test -- services/backend/tests/services/bugfixRegr
 
 1. `platform/khy_platform/__init__.py`
 2. `pyproject.toml`
-3. `services/backend/package.json`
+3. `runtime/node/backend/package.json`
 
 发布前先校验：
 
@@ -218,7 +218,7 @@ khy publish self-pypi --version <x.y.z>
 为控制体积与保证 Windows 可安装性，pip 包遵循以下边界：
 
 - 不打包大模型与重型产物：`*.gguf`、`*.safetensors`、`*.iso` 等
-- 不打包依赖大目录：`services/backend/node_modules`、`quant/khyquant/frontend/node_modules`、`apps/ai-frontend/node_modules` 等
+- 不打包依赖大目录：`runtime/node/backend/node_modules`、`quant/khyquant/frontend/node_modules`、`apps/ai-frontend/node_modules` 等
 
 同时必须保留以下目录结构（目录存在即可，文件可为空）：
 
@@ -345,7 +345,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 URL / 文件名 / SHA256 / 解压格式 / 子目录 / chmod 列表全部存于：
 
 ```
-services/backend/config/runtime-binaries.json
+runtime/node/backend/config/runtime-binaries.json
 ```
 
 `platforms` 中某平台为 `null`，或 `sha256` 为空，表示该平台**未固定**：运行时会**无声回退到系统已安装的二进制**，绝不报错中断。
@@ -387,7 +387,7 @@ node scripts/release/pin-runtime-binaries.js --verify-layout # 额外解压并�
 
 ### 12.6 测试钩子
 
-`runtimeProvisioner` 暴露 `KHY_RUNTIME_ROOT`（覆盖 backend 根）、`KHY_RUNTIME_MANIFEST`（覆盖清单路径）两个环境变量，并支持注入 `downloader` 形参，便于单测在临时目录中以真实 `tar` 解压、零网络验证（见 `services/backend/tests/services/runtimeProvisioner.test.js`）。
+`runtimeProvisioner` 暴露 `KHY_RUNTIME_ROOT`（覆盖 backend 根）、`KHY_RUNTIME_MANIFEST`（覆盖清单路径）两个环境变量，并支持注入 `downloader` 形参，便于单测在临时目录中以真实 `tar` 解压、零网络验证（见 `runtime/node/backend/tests/services/runtimeProvisioner.test.js`）。
 
 ## 13. 相关文档
 

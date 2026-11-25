@@ -18,11 +18,11 @@
 |---|---|---|---|
 | 启动层 | Python、pip、setuptools | 启动 CLI、处理首次初始化、打包分发 | `platform/khy_platform/`、`setup.py`、`pyproject.toml` |
 | 核心运行时 | Node.js、Express | CLI 分发、HTTP 服务、后台逻辑 | `services/backend/` |
-| 数据层 | Sequelize、SQLite、PostgreSQL | ORM、数据库访问、迁移与 seed | `services/backend/src/config/`、`services/backend/src/models/` |
-| AI 网关 | axios、ws、jsonwebtoken、bcryptjs、ioredis、node-cron | 统一模型适配、认证、会话、调度 | `services/backend/src/services/gateway/` |
+| 数据层 | Sequelize、SQLite、PostgreSQL | ORM、数据库访问、迁移与 seed | `runtime/node/backend/src/config/`、`runtime/node/backend/src/models/` |
+| AI 网关 | axios、ws、jsonwebtoken、bcryptjs、ioredis、node-cron | 统一模型适配、认证、会话、调度 | `runtime/node/backend/src/services/gateway/` |
 | 主前端 | Vue 3、Vite、Pinia、Vue Router、Element Plus、Axios | 交易 UI、管理界面、交互层 | `software/khyquant/frontend/` |
 | AI 管理前端 | Vue 3、Vite、Pinia、Element Plus、Axios | AI 管理页、网关控制台 | `apps/ai-frontend/` |
-| 部署 | Docker、docker compose、Bash、PowerShell | 本地/容器部署、验收与发布 | `docker-compose.yml`、`services/backend/Dockerfile`、`software/khyquant/frontend/Dockerfile`、`services/ai-backend/Dockerfile`、`apps/ai-frontend/Dockerfile` |
+| 部署 | Docker、docker compose、Bash、PowerShell | 本地/容器部署、验收与发布 | `docker-compose.yml`、`runtime/node/backend/Dockerfile`、`software/khyquant/frontend/Dockerfile`、`services/ai-backend/Dockerfile`、`apps/ai-frontend/Dockerfile` |
 | 测试 | Jest、curl、Shell 脚本 | 单元测试、冒烟测试、质量检查 | `unit_tests/`、`API_tests/`、`scripts/ci/` |
 
 ## 3. 推荐学习顺序
@@ -37,16 +37,16 @@
 
 1. `platform/khy_platform/_bootstrap.py`
 2. `platform/khy_platform/cli.py`
-3. `services/backend/bin/khy.js`
-4. `services/backend/src/cli/router.js`
-5. `services/backend/src/cli/aliases.js`
+3. `runtime/node/backend/bin/khy.js`
+4. `runtime/node/backend/src/cli/router.js`
+5. `runtime/node/backend/src/cli/aliases.js`
 
 ### 3.3 再看业务核心
 
-1. `services/backend/src/services/gateway/aiGateway.js`
-2. `services/backend/src/services/gateway/adapters/`
-3. `services/backend/src/services/aiManagementServer.js`
-4. `services/backend/src/routes/`
+1. `runtime/node/backend/src/services/gateway/aiGateway.js`
+2. `runtime/node/backend/src/services/gateway/adapters/`
+3. `runtime/node/backend/src/services/aiManagementServer.js`
+4. `runtime/node/backend/src/routes/`
 
 ### 3.4 再看前端与部署
 
@@ -83,10 +83,10 @@
 
 对应目录：
 
-- `services/backend/src/cli/commandSchema.js`
-- `services/backend/src/cli/aliases.js`
-- `services/backend/src/cli/handlers/`
-- `services/backend/src/cli/router.js`
+- `runtime/node/backend/src/constants/commandSchema.js`
+- `runtime/node/backend/src/cli/aliases.js`
+- `runtime/node/backend/src/cli/handlers/`
+- `runtime/node/backend/src/cli/router.js`
 
 ### 5.2 AI 适配器扩展
 
@@ -94,8 +94,8 @@
 
 对应目录：
 
-- `services/backend/src/services/gateway/adapters/`
-- `services/backend/src/services/gateway/aiGateway.js`
+- `runtime/node/backend/src/services/gateway/adapters/`
+- `runtime/node/backend/src/services/gateway/aiGateway.js`
 
 ### 5.3 前端页面扩展
 
