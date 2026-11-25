@@ -2663,6 +2663,25 @@ const FLAGS = {
   // 关 → buildDeferredToolsHint 返历史裸名清单(逐字节),接缝无需第二份模板。
   KHY_TOOL_RECALL_INDEX: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── 常驻工具集受治理派生(coreDerivation)──────────────────────────────
+  // 普通轮的常驻集原先是一份**手工挑的** atomic profile。2026-11-25 用三个范式各设计过
+  // 一个选集算法并各自实现到 live registry 上，三个全被驳倒，共同死因是这个仓里没有可
+  // 计算的「必要性」信号（使用遥测不是运行时输入；risk 与常驻性实测负相关；category
+  // 分不出常用与领域；「5 方 profile 共识」是 1 票重复加一个 extends 层级）。
+  // 受治理派生的形态因此是两半：Tier A 机械前缀（toolSearch ∪ alwaysLoad ∪ META_TOOLS
+  // ∪ 守卫耦合名——全是仓库自己已声明过的语义）+ H 人工尾部（明确承认是人工，带实测
+  // 成本与理由，一张可审的表）。
+  //
+  // **必须显式注册**：flagRegistry.isFlagEnabled 对未登记的名字在 env 缺省时返 **true**
+  // （index.js:4145-4154）。不注册就等于默认开，而这是一个要人看着才敢开的行为切换——
+  // 价值密度设计当年 invented 一个不存在的 'default-off' 模式，把"opt-in"做成了默认开，
+  // 然后被自己的怀疑者抓住。故此处登记 {mode:'opt-in'}：只有字面 'true'/'1' 开启，
+  // 未设与其它一切值（0/false/off/no/yes/空/乱码）全关。
+  //
+  // 它嵌在既有 KHY_ATOMIC_CORE（CANON 四词、默认开）之内：KHY_ATOMIC_CORE=0 时更早短路，
+  // 本门根本读不到。两层门都要honour才能逐字节回退（见 effectiveToolSurface 的两处）。
+  KHY_CORE_DERIVE: { mode: 'opt-in', off: 'CANON', default: false },
+
   // ── 命令替换 shell 感知(commandSubstitutionContext;修「PowerShell $() 被当 bash 注入硬拒」)──
   // execApproval 有一条 bash 视角硬拒:检出 `$(`/反引号且非 FULL 档即 allowed:false 且不带
   // requestId(无审批通道)。但 `$(...)`/反引号是 PowerShell 原生语法 → Windows 上每条含子表达式
