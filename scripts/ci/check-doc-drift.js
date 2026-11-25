@@ -379,5 +379,27 @@ if (jsonMode) {
 }
 
 // S1/S2 观察者恒 exit 0；升阶后按 severity 决定退出码（升阶是人的决定）。
-if (OBSERVER_STAGES.has(STAGE)) process.exit(0);
+//
+// P1-C 步骤 E（2026-11-25）：**不升阶**（STAGE 仍为 S1，故不动登记表与
+// FEATURE-OWNERSHIP.json，遵守本文件上方「升阶是人的决定」），但把唯一一类
+// 欺骗性漂移升级为阻断——「IMPL-STATUS: done 且实现路径在仓库中不存在」。
+// 这一类是文档对用户宣称"已落地"而路径是死的，属于零静默失败红线要抓的东西。
+// 其余各项（superseded 历史路径 / todo 规划路径 / 未标注）**仍只报告**，观察口径不变。
+//
+// 阻断前的历史命中数（2026-11-25 实测）：**3 处**，全部来自
+// [DESIGN-PERF-002] 的 dist/ 构建产物（dist/khy.cjs/mjs/cli.cjs、dist/cli.mjs ×2）。
+// 该文档自称「定稿 / 不动现状代码」，其 done 指的是调研定稿而非实现落地——
+// 修法见整改任务卡 P1-C 步骤 C 的收尾说明（需人定 IMPL-STATUS 语义后结案）。
+if (OBSERVER_STAGES.has(STAGE)) {
+  const blocking = findings.filter((f) => f.id === 'impl-status-done-but-missing');
+  if (blocking.length > 0) {
+    process.stdout.write(
+      `\n[阻断] ${blocking.length} 处「IMPL-STATUS: done」的文档所指实现在仓库中不存在` +
+        `（P1-C 步骤 E；其余项仍只报告，S1 观察口径不变）。\n` +
+        `  修法：把路径改成真实的，或把状态改成 superseded / todo——不要留着假的 done。\n`,
+    );
+    process.exit(1);
+  }
+  process.exit(0);
+}
 process.exit(findings.some((f) => f.severity === 'error') ? 1 : 0);

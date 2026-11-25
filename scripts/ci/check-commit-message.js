@@ -124,3 +124,46 @@ if (AI_ATTRIBUTION_PATTERNS.some((re) => re.test(msg))) {
 }
 
 console.log('✓ Commit message 格式正确');
+
+// ── commit trailer 约定（P2-D）—— **当前只 warn，不阻断** ────────────────────
+// 为什么只 warn：卡的「需人拍板」明写「trailer 缺失即红」的**作用域与过渡期**是人定的
+// （一刀切立即 block 会让此后每次提交都要手写三行；先 warn 若干周再升 block、
+//   还是只对触及某类目录/某规模的提交强制，是成本与检索价值的权衡）。
+// 所以在人定过渡期之前，这里只提示、不改退出码。要升 block：
+//   把下面那段 `if (missing.length)` 的 console.warn 换成 console.error + process.exit(1)。
+//
+// layer 词表**不自造**：直接用 docs/10_规范/registry/DOMAIN-DEPS.json 的 domains——
+//   D1 运行时内核 / D2 业务上下文 / D3 共享底座 / D4 交付与接入 / D5 工程与档案。
+// 卡自己警告过：若 P2-D 自造第三套 layer 词表，就是在制造「同一个词两个数」，
+// 而那正是同批 P2-C 要治的病。STRUCTURE-LOCK.json 的 tiers 只有 2 条且是**目录形状**
+// 匹配器（数据家 T0–T4 / docs 编号轴），不是代码分层词表，故不采用。
+const TRAILER_LAYERS = ['D1', 'D2', 'D3', 'D4', 'D5'];
+const trailerLines = msg
+  .split('\n')
+  .map((l) => l.trim())
+  .filter((l) => /^(layer|reason|blast):/i.test(l));
+const hasTrailer = (k) => trailerLines.some((l) => new RegExp(`^${k}:`, 'i').test(l));
+const missing = ['layer', 'reason', 'blast'].filter((k) => !hasTrailer(k));
+const layerVal = (trailerLines.find((l) => /^layer:/i.test(l)) || '').replace(/^layer:\s*/i, '').trim();
+const badLayer = layerVal && !TRAILER_LAYERS.includes(layerVal);
+
+// layer 值合法性独立于「有没有写 trailer」——三项齐全但 layer 写错，也要提示。
+if (badLayer) {
+  console.warn('');
+  console.warn(`⚠ trailer layer 值 "${layerVal}" 不在 D1–D5 里（只提示，不阻断）`);
+  console.warn('  请改用 docs/10_规范/registry/DOMAIN-DEPS.json 的 domain 编号：');
+  console.warn('    D1 运行时内核 · D2 业务上下文 · D3 共享底座 · D4 交付与接入 · D5 工程与档案');
+}
+
+if (missing.length > 0) {
+  console.warn('');
+  console.warn(`⚠ 缺 commit trailer：${missing.join(' / ')}（只提示，不阻断）`);
+  console.warn('');
+  console.warn('约定（P2-D，让 git log 可检索「哪次改动动了哪层、为什么」）：');
+  console.warn('  layer: D1|D2|D3|D4|D5   ← DOMAIN-DEPS.json 的 domains，勿自造');
+  console.warn('       D1 运行时内核 · D2 业务上下文 · D3 共享底座 · D4 交付与接入 · D5 工程与档案');
+  console.warn('  reason: <一句话>');
+  console.warn('  blast: <受影响的对外契约 | 无>');
+  console.warn('');
+  console.warn('只对新提交生效，老提交不追溯（不 rebase）。升阻断需人定过渡期，见本段上方注释。');
+}
