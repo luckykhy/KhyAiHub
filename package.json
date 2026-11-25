@@ -21,6 +21,7 @@
     "//check": "── CI 守卫：会亮红灯的检查（scripts/ci/*）──",
     "check:layout": "node scripts/ci/check-repo-layout.js",
     "check:cycle-deps": "node runtime/node/backend/scripts/archDebtScan.js --scc",
+    "check:scc-gate": "node runtime/node/backend/scripts/archDebtScan.js --scc --gate",
     "check:gov-rules": "node scripts/ci/check-gov-rules.js",
     "check:gov-status": "node scripts/ci/check-gov-status.js",
     "check:rules": "node scripts/ci/check-rules-registry.js",
