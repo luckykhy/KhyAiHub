@@ -7,8 +7,16 @@
  * - Export collected interaction data
  * - Monitor system health across deployments
  *
- * ALL admin functions require password: khyguanli0203
- * This module is obfuscated in production builds.
+ * ALL admin functions require the admin password, resolved in this order:
+ *   1. `KHY_ADMIN_PASSWORD` env var (preferred — never persisted);
+ *   2. the factory built-in default compiled below.
+ *
+ * The literal default value is intentionally NOT written in this comment: this
+ * file is tracked in git, and a plaintext credential in a comment is exactly the
+ * exposure R2 (SECURITY-001) forbids. See the R2 finding recorded in
+ * docs/17_AI协作预设包/给AI看/整改任务卡-架构债.md — the factory-credential
+ * channel (mandatory env vs. obfuscated built-in vs. first-run generated) still
+ * needs a human decision before the value itself is removed from source.
  */
 
 const crypto = require('crypto');
