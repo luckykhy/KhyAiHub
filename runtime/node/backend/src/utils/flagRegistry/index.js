@@ -3726,6 +3726,23 @@ const FLAGS = {
   KHY_INTENT_ARBITER: { mode: 'opt-in', on: ['on'] },
   KHY_KHYOS_OFFLINE: { mode: 'default-on', off: ['1'], default: true },
   KHY_LEGACY_PERMISSION_UI: { mode: 'default-on', off: ['true'], default: true },
+  // ── P2-B 批次 1c：多处读取点但语义一致的 12 个（2026-11-25）────────────────
+  // 判据：同一 flag 的全部读取点（注释行已剔除）比较形态完全一致，才用一条登记描述。
+  // ⚠ 关键：代码通篇是 `=== '1'` 的，必须写 on:['1'] 而不能用裸 opt-in——
+  //   裸 opt-in 还认 'true'，那会给它悄悄加一个开启词 = 静默行为变更。
+  // 每条都已回原处取证（站点数 + 形态逐条比对）。
+  KHY_DEBUG_TASK_PANEL: { mode: 'opt-in', on: ['1'] },
+  KHY_DEBUG_TOOLS: { mode: 'opt-in', on: ['1'] },
+  KHY_GATEWAY_DEBUG: { mode: 'opt-in', on: ['1'] },
+  KHY_REDUCED_MOTION: { mode: 'opt-in', on: ['1'] },
+  KHY_STABLE_PREFIX: { mode: 'opt-in', on: ['1'] },
+  KHY_DEBUG_SQLITE: { mode: 'opt-in', on: ['1', 'true'] },
+  KHY_DISABLE_MEMORY: { mode: 'opt-in', on: ['1', 'true'] },
+  KHY_DEFER_TOOLS: { mode: 'default-on', off: ['0'], default: true },
+  KHY_EXEC_APPROVAL: { mode: 'default-on', off: ['off'], default: true },
+  KHY_PLAN_TASK_PANEL: { mode: 'default-on', off: ['0'], default: true },
+  KHY_TASK_PANEL: { mode: 'default-on', off: ['0'], default: true },
+  KHY_TOOL_POLICY: { mode: 'default-on', off: ['false'], default: true },
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
