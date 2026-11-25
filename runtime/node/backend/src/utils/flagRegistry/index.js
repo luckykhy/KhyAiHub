@@ -1287,6 +1287,21 @@ const FLAGS = {
   // ⚠ 该叶子被信封(_withModelNotFoundHint)与路由侧(failureExplainer)共用,改它两边一起动。
   KHY_POOL_SUGGEST_DEDUP: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── TUI 启动横幅两处硬编码(bannerAdapterCount / authMethodLabel)─────────
+  // 断桥(2026-11-25 用户截图实测「前端显示的后端数据有的是假的」):
+  //   · ink-components/App.js 的 bannerProps 把「网关：N 个适配器就绪」写成**字面量 9**，
+  //     且全仓无调用方覆写（overrides 只支持 pkg/updateLine/bridge）。实测真值 18 注册 /
+  //     6 可用——无论用户机器上装了什么，横幅恒说 9，对排障有直接误导。
+  //   · 同函数把「认证方式」写成字面量 'API 密钥'，而 bannerDataService.js:157-163 与
+  //     repl/startupHeader.js:239-253 早就按适配器分档（relay/clipboard→中继、oauth→OAuth、
+  //     ollama/local→本地）。三处各写一份且横幅这份是硬编码 ⇒ ollama/localLLM/relay/
+  //     relay_api/clipboard/oauth 用户看到自相矛盾的启动横幅。
+  // 两个新叶子都不在渲染路径做 IO：bannerAdapterCount 的 readyAdapterCount() 是纯内存读，
+  // 取数走异路的 warmBannerAdapterCount()；authMethodLabel 是纯字符串函数。
+  // 门关 → 两个叶子都回落今日字面量（9 / 'API 密钥'），横幅逐字节不变。
+  KHY_BANNER_ADAPTER_COUNT: { mode: 'default-on', off: 'CANON', default: true },
+  KHY_TUI_BANNER_AUTH_METHOD: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 人肉中转不作自动兜底(manualRelayAutoFallbackPolicy;排障「为什么出现剪贴板中转模式」收尾修)──
   // 剪贴板中转(clipboardRelayAdapter)本质是人肉复制粘贴 + 监听剪贴板(最长等人 5 分钟),网页中转
   // (webRelayAdapter)同样要人把提示词粘进网页再贴回。旧行为:generate 级联遍历整份 _adapters,manual

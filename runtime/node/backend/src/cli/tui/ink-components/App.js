@@ -324,6 +324,68 @@ function _menuHoverEnabled(env) {
   return true; // 叶子缺失时的保守默认:开(与门控默认一致)
 }
 
+// ── T-048 项3:决策行悬浮高亮的运行时开关(门控 KHY_DECISION_LINE_HOVER 默认开)────
+// 两条同时成立才真:
+//   ① 门控未显式 falsy(cardClick.decisionLineHoverEnabled);
+//   ② 鼠标档位允许按键(_mouse.mouseButtonsEnabled)—— 主屏 / 未识别终端 / 用户显式
+//      关掉鼠标档位时追踪本就没开,此时**静默无高亮**(点击展开不受影响)。
+// 抽成模块级函数(与 _menuHoverEnabled 同款)是为了让单测能离线求值;渲染期只调一次。
+function _decisionHoverWanted(env) {
+  if (!_cardClick || typeof _cardClick.decisionLineHoverEnabled !== 'function') {
+    return false; // 叶子缺失 ⇒ 不开(逐字节回退今日事件流量)
+  }
+  if (!_cardClick.decisionLineHoverEnabled(env)) {
+    return false;
+  }
+  if (!_mouse || typeof _mouse.mouseButtonsEnabled !== 'function') {
+    return false;
+  }
+  return _mouse.mouseButtonsEnabled(env);
+}
+
+// T-048 项3:决策行的 per-row 悬浮 handler(纯装配,无闭包外状态)。判据只有一条 ——
+// 该行带 decision 折叠锚点(folds 是行类型的唯一真源,不靠文本前缀反推)。无锚点 ⇒
+// null ⇒ Viewport 一个 prop 都不挂(collectLayout 不收它,逐字节回退)。
+// onMouseOut 用「只清自己那一行」的谓词:指针从 A 行直接跳到 B 行时 out(A) 与
+// over(B) 的到达顺序不定,无条件清会把 B 的高亮抹掉。
+function _decisionHoverHandler(rowIdx, folds, setHoveredLine) {
+  const anchor = Array.isArray(folds) ? folds[rowIdx] : null;
+  if (!anchor || anchor.kind !== 'decision') {
+    return null;
+  }
+  return {
+    onMouseOver: () => setHoveredLine(rowIdx),
+    onMouseOut: () => setHoveredLine((cur) => (cur === rowIdx ? null : cur)),
+  };
+}
+
+// T-048 项3:1003 追踪的运行时开闭(照补全菜单 KHY_MENU_HOVER 先例)。
+// 为什么必须自己写字节:启动流程(app.js)与 _reEnableTrackingBytes 都只按
+// mouseHoverEnabled(full 档)决定写不写 1003,默认 click 档没有 motion 事件 ⇒
+// dispatcher 的 onMouseOver 一次都不触发。门控开且档位允许按键时**追加** 1003
+// (只此一个 bit,1000/1002 不动 —— tui/AGENTS.md §0.9.4 同档纪律)。
+// 与菜单悬停的协调:菜单 effect 在菜单关闭那一帧会 setHover(false)(它只看自己的
+// 门控);App 里调用本 runner 的 effect 定义在它**之后**、deps 又含两个菜单量 ⇒
+// 每轮菜单状态跳变后,联合口径(菜单悬停或决策行悬停)都由本 runner 收尾重申,
+// 菜单关掉不会带走决策行的 1003。写 1003h 是同比特冗余,零副作用。
+// 返回 cleanup(空):门控关时调用方整体不调本函数 ⇒ 一个字节都不写、一次 setHover
+// 都不调 ⇒ 鼠标事件流量逐字节回退今日(点击展开不受影响)。
+function _runDecisionHoverBytes(disp) {
+  if (!disp || typeof disp.setHover !== 'function') {
+    return undefined;
+  }
+  if (!process.stdout || !process.stdout.isTTY) {
+    return undefined;
+  }
+  disp.setHover(true);
+  try {
+    process.stdout.write('\x1b[?1003h');
+  } catch {
+    /* fail-soft — 终端已消失时不该让渲染崩 */
+  }
+  return undefined;
+}
+
 // SGR 鼠标序列的不完整前缀判定(ConPTY 会把一次上报拆成两次读,碎片会掉进输入框)。
 let _sgrHold = null;
 try {
@@ -489,6 +551,348 @@ function _transcriptViewEnabled(env) {
     return true;
   }
 }
+// ── T-054 项①：模型选择通知的双标注（门控 KHY_SELECTION_NOTICE_DUAL，默认开）──────────
+//
+// 背景（2026-11-23 用户实测「三处三个值」）：启动通知打「已选择: step-5-preview (claude)」，
+// 同一屏页脚是「opencode-zen:minimax-m3.1-flash-free」，错误信封证明请求实际走
+// api→opencode-zen 免费池。病因是通知只打 picker value 的一次性快照、且只打裸 adapter key：
+//   · agentModelProjection 把 claudecode 固定映射 adapter:'claude'，模型名 step-5-preview
+//     又在 api 池与 claude 投影间撞名 → 「阶跃模型标了 claude 通道」的错觉；
+//   · 通知与页脚各解析各的，分裂被藏到用户面前才暴露。
+// 修法（本批只做通知侧；回合结束补「实际应答: Y」要动 replSession/aiChatCore，留给批26 交还）：
+//   ①「已选择」后面跟**选择器里展示的那个标签**（投影行含 (来源·池) 后缀），不是裸 adapter key；
+//   ② 值与页脚解析值不一致时追加「· 当前活跃: {footer 解析值}」——footer 解析值走
+//     footerModelIntent.resolveFooterModel **同一叶子**（与 FooterBar 同源），两显示位
+//     从此不许静默分叉；
+//   ③ 门控 KHY_SELECTION_NOTICE_DUAL 默认开；显式 0/false/off/no 关 → 逐字节回退今日单标注。
+const _SELECTION_NOTICE_FALSY = new Set(['0', 'false', 'off', 'no']);
+function _selectionNoticeDualEnabled(env) {
+  // flagRegistry 优先(集中真源)，不可用再退本地 CANON 解析。绝不抛——门控自身出错
+  // 不能把通知打没，所以最终兜底是 true(默认开)。
+  try {
+    return require('../../../services/flagRegistry').isFlagEnabled(
+      'KHY_SELECTION_NOTICE_DUAL',
+      env || process.env
+    );
+  } catch {
+    /* fall through to local */
+  }
+  try {
+    const raw = (env || process.env).KHY_SELECTION_NOTICE_DUAL;
+    const v = String(raw === undefined || raw === null ? 'true' : raw)
+      .trim()
+      .toLowerCase();
+    return !_SELECTION_NOTICE_FALSY.has(v);
+  } catch {
+    return true;
+  }
+}
+/**
+ * T-054 项①：选择器显示标签的**命中部分**——在最近一次构建出的 choices 里按
+ * (adapter, model) 找回原条目，取其 primary（投影行即
+ * `step-5-preview(claudecode·api.stepfun.com)` 这种带来源·池消歧的形态）。
+ * 与 _pickerDisplayLabel 的区别：找不到 → null（不带旧形态兜底），好让调用方
+ * 继续走下一级回退。纯叶子，绝不抛。
+ * @param {{adapter?:string, model?:string|null}} value
+ * @param {Array<object>} [choices] ModelPicker 的 choices 快照
+ * @returns {string|null}
+ */
+function _pickerPrimaryLabel(value, choices) {
+  const adapter = String((value && value.adapter) || '')
+    .trim()
+    .toLowerCase();
+  const model = String((value && value.model) || '').trim();
+  if (!model || !Array.isArray(choices)) {
+    return null;
+  }
+  for (const c of choices) {
+    if (!c || !c.value) {
+      continue;
+    }
+    if (
+      String(c.value.adapter || '')
+        .trim()
+        .toLowerCase() === adapter &&
+      String(c.value.model || '').trim() === model
+    ) {
+      const primary = String(c.primary || (c.display && c.display.primary) || '').trim();
+      if (primary) {
+        return primary;
+      }
+    }
+  }
+  return null;
+}
+/**
+ * T-054 项①：选择器显示标签回填——通知用「选择器里展示的那个标签」，不是裸 adapter key。
+ * 纯叶子：命中 choices → 投影行 primary；找不到（F2/自然语言直选不经过选择器，
+ * recent_models.json 旧条目也不存标签）→ 保持旧的 `${model} (${adapter})` 形态：
+ * 只加信息、不减信息，也保证门控关时逐字节可回退。
+ * @param {{adapter?:string, model?:string|null}} value
+ * @param {Array<object>} [choices] ModelPicker 的 choices 快照
+ * @returns {string}
+ */
+function _pickerDisplayLabel(value, choices) {
+  const model = String((value && value.model) || '').trim();
+  if (!model) {
+    return '默认模型';
+  }
+  return _pickerPrimaryLabel(value, choices) || `${model} (${(value && value.adapter) || ''})`;
+}
+/**
+ * T-054 项② 收尾：recent_models.json 存档标签反查——F2/自然语言直选路径没有
+ * choices 快照，就从最近模型列表里按 (adapter, model) 找回该条目**存档的展示
+ * 标签**（pushRecentModel 时随条目落盘的那个）。旧文件无 label 字段 → null
+ * （调用方回退旧形态，只加信息不减信息）。匹配口径与 store 的 recordKey 一致
+ * （adapter/model 都小写）。纯叶子，绝不抛。
+ * @param {Array<{adapter?:string, model?:string|null, label?:string}>} [recentList]
+ * @param {{adapter?:string, model?:string|null}} value
+ * @returns {string|null}
+ */
+function _storedRecentLabel(recentList, value) {
+  if (!Array.isArray(recentList)) {
+    return null;
+  }
+  const adapter = String((value && value.adapter) || '')
+    .trim()
+    .toLowerCase();
+  const model = String((value && value.model) || '')
+    .trim()
+    .toLowerCase();
+  if (!adapter || !model) {
+    return null;
+  }
+  for (const rec of recentList) {
+    if (!rec) {
+      continue;
+    }
+    if (
+      String(rec.adapter || '')
+        .trim()
+        .toLowerCase() === adapter &&
+      String(rec.model || '')
+        .trim()
+        .toLowerCase() === model
+    ) {
+      const label = String(rec.label || '').trim();
+      if (label) {
+        return label;
+      }
+    }
+  }
+  return null;
+}
+/**
+ * T-054 项② 收尾：选择通知的展示标签三级回退（纯叶子，供单测）——
+ *   ① 选择器 choices 里的投影行标签（最新 catalog，(来源·池) 后缀）；
+ *   ② recent_models.json 里该条目存档的展示标签（F2/自然语言直选的同源反查）；
+ *   ③ 旧形态 `${model} (${adapter})`（model 为空 → '默认模型'）。
+ * 前两级都拿不到才落第三级：只加信息、不减信息；门控关时调用方整体不走这里，
+ * 逐字节回退今日单标注。
+ * @param {{adapter?:string, model?:string|null}} value
+ * @param {Array<object>} [choices]
+ * @param {Array<object>} [recentList]
+ * @returns {string}
+ */
+function _selectionNoticeLabel(value, choices, recentList) {
+  const model = String((value && value.model) || '').trim();
+  if (!model) {
+    return '默认模型';
+  }
+  return (
+    _pickerPrimaryLabel(value, choices) ||
+    _storedRecentLabel(recentList, value) ||
+    `${model} (${(value && value.adapter) || ''})`
+  );
+}
+/**
+ * T-054 项①：模型选择通知文案（纯叶子，供单测；footerModel 由调用方经
+ * footerModelIntent.resolveFooterModel 同一叶子算出，与 FooterBar 同源）。
+ *   · dual=true（门控开）：`已选择: {picker 标签} · Token: {src} → {detail}`，且当页脚
+ *     解析出的活跃模型与所选模型不一致时追加 ` · 当前活跃: {活跃模型}`；
+ *   · dual=false（门控关）：与今日单标注逐字节一致。
+ * 'auto' 是页脚的兜底显示而非「另一个具体值」，不算分歧，不追加。
+ * @returns {string}
+ */
+function _selectionNoticeText({ value, tokenInfo, pickerLabel, footerModel, dual }) {
+  const model = (value && value.model) || '默认模型';
+  if (!dual) {
+    // 门控关 → 与今日单标注逐字节一致（value.adapter 缺省时同样打 undefined，不粉饰）。
+    return `已选择: ${model} (${value && value.adapter}) · Token: ${tokenInfo.source} → ${tokenInfo.detail}`;
+  }
+  const label = pickerLabel || `${model} (${(value && value.adapter) || ''})`;
+  let text = `已选择: ${label} · Token: ${tokenInfo.source} → ${tokenInfo.detail}`;
+  const active = typeof footerModel === 'string' ? footerModel.trim() : '';
+  if (active && active !== 'auto' && active !== model) {
+    text += ` · 当前活跃: ${active}`;
+  }
+  return text;
+}
+/**
+ * T-054 项①：页脚模型名 + Auto 意图的**唯一**活解析（FooterBar 与选择通知共用一次输出）。
+ *
+ * 旧形态：refreshFooter 内联算 autoIntent、再调 footerModelIntent.resolveFooterModel；
+ * 通知侧自己又算一遍——两处代码逐字相同（check-file-ratchet 的 dupBlock 正是抓这个），
+ * 且任一处漂移都会让「通知说的模型」与「页脚显示的模型」静默分叉（T-054 的病根）。
+ * 现在两边都走这一个函数：refreshFooter 传它已取到的 active，通知侧经
+ * _footerModelFromLive 自取 active 后再调同一个函数。叶子仍是
+ * footerModelIntent.resolveFooterModel（与 FooterBar 同源），输入仍是同一组
+ * （active.activeModel / preferredModel / autoIntent）。
+ *
+ * @param {object|null} active gateway.getActiveAdapter() 的结果
+ * @returns {{model:string, autoIntent:boolean}|null} 解析失败 → null（调用方按旧行为放弃）
+ */
+function _resolveFooterFromActive(active) {
+  try {
+    let autoIntent = false;
+    try {
+      const autoSelect = require('../../../services/gateway/autoModelSelect');
+      autoIntent =
+        autoSelect.isEnabled() &&
+        autoSelect.isAutoSelection({
+          adapter: process.env.GATEWAY_PREFERRED_ADAPTER,
+          model: process.env.GATEWAY_PREFERRED_MODEL,
+        });
+    } catch {
+      /* fail-soft: 叶子不可用 → 保持旧口径 */
+    }
+    const model = require('../../footerModelIntent').resolveFooterModel({
+      activeModel: active && active.activeModel,
+      preferredModel: process.env.GATEWAY_PREFERRED_MODEL,
+      autoIntent,
+    });
+    return { model, autoIntent };
+  } catch {
+    return null;
+  }
+}
+/**
+ * T-054 项①：通知侧取页脚同源解析值。与 refreshFooter 的差别只是**时机**——这里在
+ * applyGatewayModelSelection 落定之后自取 active 再走 _resolveFooterFromActive，拿到
+ * 「这一下选择之后」的真实活跃模型；FooterBar 每次 refreshFooter 重算。绝抛不了：
+ * 任一环缺失 → null（调用方据此不追加「当前活跃」，而不是编一个值）。
+ * @returns {string|null}
+ */
+function _footerModelFromLive() {
+  try {
+    const gateway = require('../../../services/gateway/aiGateway');
+    const active = gateway.getActiveAdapter ? gateway.getActiveAdapter() : null;
+    const live = _resolveFooterFromActive(active);
+    return live ? live.model : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * T-054 项②：F2「最近模型」key 的拆分——只按**第一道**斜杠拆。recent key 形如
+ * `adapter/model`，而 opencode 投影的 model 本身就是 `provider/model`
+ * （agentModelProjection 的 callableModel），整串 split('/') 会把模型名截成半截，
+ * apply 出去的就是一个被改写的 (adapter, model)。返回 [adapter, model]；无斜杠 → model 为 ''。
+ * 纯叶子、绝不抛。
+ * @param {string} key
+ * @returns {[string, string]}
+ */
+function _splitRecentKey(key) {
+  const k = String(key == null ? '' : key);
+  const i = k.indexOf('/');
+  if (i === -1) {
+    return [k, ''];
+  }
+  return [k.slice(0, i), k.slice(i + 1)];
+}
+/**
+ * T-054 项②：F2「最近模型」轮换的下一项 + 对账闸判定（纯叶子，供单测）。
+ *
+ * 为什么在 F2 站点上再过一道闸：recent_models.json 记的是「用户曾选过什么」，不是
+ * 「什么现在还存在」。F2 不经过列表构建，会把陈旧投影/撞名/池不可见的 (adapter, model)
+ * 直接 apply 并覆写偏好——用户看到「TUI 莫名跳到不存在的模型，下一次生成才报
+ * model_not_found」。这里只读调用 isSelectableNow（gatewayModelChoices.js:109-128 的
+ * 快照对账；那文件正被批26 修改，本批只读不写）：
+ *   · 不在快照 → { ok:false, reason:'stale' }，调用方播说明、不应用、不落盘；
+ *   · 无快照/无闸函数/闸抛 → 放行（fail-open，与 resolveModelPicker 内同一道闸同口径）。
+ * key 拆分只按第一道斜杠（opencode 投影的 model 自带 `provider/model`），整串 split('/')
+ * 会把模型名截成半截、apply 出一个被改写的 (adapter, model)。
+ *
+ * @param {{recentModels?:Array<{adapter:string,model:string|null}>, footer?:{adapter?:string,model?:string}, isSelectableNow?:(selected:{adapter:string,model:string})=>boolean}} input
+ * @returns {{ok:true, adapter:string, model:string} | {ok:false, reason:'too-few'|'stale', adapter?:string, model?:string}}
+ */
+function _f2NextSelection({ recentModels, footer, isSelectableNow } = {}) {
+  const list = Array.isArray(recentModels) ? recentModels : [];
+  if (list.length < 2) {
+    return { ok: false, reason: 'too-few' };
+  }
+  const fa = String((footer && footer.adapter) || '').toLowerCase();
+  const fm = String((footer && footer.model) || '').toLowerCase();
+  const keys = list.map((m) => `${m.adapter}/${m.model}`);
+  let currentIdx = -1;
+  for (let i = 0; i < keys.length; i++) {
+    const kv = _splitRecentKey(keys[i]);
+    if (kv[0].toLowerCase() === fa && (kv[1] || '').toLowerCase() === fm) {
+      currentIdx = i;
+      break;
+    }
+  }
+  const nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % keys.length;
+  const pair = _splitRecentKey(keys[nextIdx]);
+  const adapter = pair[0];
+  const model = pair[1];
+  let selectable = true;
+  if (typeof isSelectableNow === 'function') {
+    try {
+      selectable = isSelectableNow({ adapter, model }) !== false;
+    } catch {
+      selectable = true; // fail-open: 对账层故障不阻断轮换
+    }
+  }
+  if (!selectable) {
+    return { ok: false, reason: 'stale', adapter, model };
+  }
+  return { ok: true, adapter, model };
+}
+/**
+ * T-054 遗留①（批38 收官）：F2 闸判定陈旧后的清理动作。
+ *
+ * 批30 只做「拒绝应用并播说明」——陈旧条目仍躺在 recent_models.json 里，用户连按
+ * F2 会反复看到同一条说明（它永远排在下一站）。这里经 recentModelsStore 的**正规
+ * 写口** removeRecentModel 把该条清出去（绝不直写文件），并给出播报文案：
+ *   · 清理成功 → {removed:true, list:剪枝后的列表, notice:'已移除失效的最近模型…'}，
+ *     调用方据此更新 React 状态（同轮生效：F2 列表立即不含它）并落一条耐久通知
+ *     （清用户数据不许静默）；
+ *   · store 不可用 / 无此条 / 写盘失败 → {removed:false, list:null, notice:'已跳过…'}，
+ *     调用方照旧只播说明，与批30 行为逐字节一致。
+ * 绝不抛。
+ *
+ * @param {string} adapter
+ * @param {string|null} model
+ * @returns {{removed:boolean, list:Array|null, notice:string}}
+ */
+function _f2StaleCleanup(adapter, model) {
+  const label = `「${model}」(${adapter})`;
+  const skipNotice = `已跳过${label}：它不在当前可用模型列表中（陈旧投影或池已不可见）。请用 /model 重新选择。`;
+  let store = null;
+  try {
+    store = require('../../../services/gateway/recentModelsStore');
+  } catch {
+    store = null;
+  }
+  if (!store || typeof store.removeRecentModel !== 'function') {
+    return { removed: false, list: null, notice: skipNotice };
+  }
+  let res = null;
+  try {
+    res = store.removeRecentModel({ adapter, model });
+  } catch {
+    res = null;
+  }
+  if (res && res.removed > 0) {
+    return {
+      removed: true,
+      list: Array.isArray(res.list) ? res.list : null,
+      notice: `已移除失效的最近模型${label}：它已不在当前可用模型列表中，F2 不再轮换到它。请用 /model 重新选择。`,
+    };
+  }
+  return { removed: false, list: null, notice: skipNotice };
+}
 // ── App.js 模块作用域助手（已抽取为叶子 ./appHostHelpers.js）────────────────────────
 // 权限模式应用 + 任务面板行 + 状态行/spinner/队列面板派生,皆 React 闭包无关。完整实现见该
 // 叶子(降上帝文件·DESIGN-ARCH-051 lineage,范式同 queryBridgeTimeline)。此处以 **同名
@@ -513,6 +917,115 @@ const {
   _renderQueuePanel,
   _liveClampBoundaryDecision,
 } = require('./appHostHelpers');
+
+// ── T-047 项②:任务面板版本化拉取（门控 KHY_TASK_PANEL_VERSIONED_POLL 默认开）─────────
+//
+// 背景:_readMergedTaskLines() 每个 heartbeat(1s)都重扫 _taskStore(snapshot→list→
+// statSync + readdir,实测占一帧 45%),而任务状态在绝大多数帧里根本没变。appHostHelpers
+// 的 250ms TTL memo 把扫盘率压到 ≤4/s,但按**时间窗**粗粒度缓存:写入后最多迟钝 250ms,
+// 且窗口内每次渲染仍要跑一遍 snapshot 字符串构建 + merge 解析。
+//
+// 本刀换成**版本号**精确失效:_taskStore.snapshotVersion() 是写入时自增的内存计数器,
+// 计划侧(taskPanelState)用一份 cheap 签名覆盖(updateTask 原地改状态,引用不变)。
+//  - 版本 + 签名都不变且未过新鲜度窗 → 直接复用上帧 lines(零扫盘、零合并);
+//  - 任一变化 → 本函数**自己扫**(不经 appHostHelpers 的 TTL memo——那层会在版本已变时
+//    仍旧吐旧行,把「写入下一帧立即可见」拖成永久陈旧),保证同进程写入即时反映;
+//  - 版本不变但过了新鲜度窗 → 照旧全量读一次:另一进程直写 large_task_runtime.json
+//    (Web 看板)不 bump 我们的版本号,靠这个窗兜底(≤ taskSnapshotTtlMs 反映),
+//    与今日行为一致,不引入新的永久陈旧面。
+// 门控关 / 旧 store 无 snapshotVersion → 直接走 _readMergedTaskLines()(逐字节回退今日)。
+//
+// ⚠ 缓存是模块级单槽:TUI 全局只有一个 App / 一个任务面板,任务状态是进程级单例,
+// 与 taskLinesMemo 的单槽假设同族。
+let _taskPollCache = null; // { storeVersion, planSig, at, lines }
+
+function _taskPanelVersionedPollEnabled(env) {
+  const flag = String((env && env.KHY_TASK_PANEL_VERSIONED_POLL) || '')
+    .trim()
+    .toLowerCase();
+  return !(flag === '0' || flag === 'false' || flag === 'off' || flag === 'no');
+}
+
+/** 新鲜度窗(ms):复用 perfTunables 的 taskSnapshotTtlMs(SSOT),取不到回落 250。 */
+function _taskPollTtlMs(env) {
+  try {
+    const tunables = require('../perfTunables');
+    if (tunables && typeof tunables.taskSnapshotTtlMs === 'function') {
+      const n = Number(tunables.taskSnapshotTtlMs(env));
+      if (Number.isFinite(n) && n >= 0) {
+        return n;
+      }
+    }
+  } catch {
+    /* 叶子不可用 → 回落默认 */
+  }
+  return 250;
+}
+
+/**
+ * 计划侧 cheap 签名:无计划 → 'n';否则 长度 + 逐条 status。
+ * taskPanelState.updateTask 原地改状态(数组引用不变),故必须展开 status;
+ * description 仅在 setTasks 换数组时变,签名不覆盖它——计划步骤文案在执行期不动。
+ * @param {Array<{description:string,status:string}>|null} planTasks
+ * @returns {string}
+ */
+function _planTasksSignature(planTasks) {
+  if (!Array.isArray(planTasks) || planTasks.length === 0) {
+    return 'n';
+  }
+  return `${planTasks.length}:${planTasks.map((t) => (t && t.status) || '').join(',')}`;
+}
+
+/**
+ * 版本化拉取:见上方块注释。输出与 _readMergedTaskLines() 逐字节一致
+ * (mergeTaskLines 是同一纯函数;taskLinesMemo 只是它的记忆层,绕过不改变值)。
+ * @returns {string[]}
+ */
+function _readMergedTaskLinesPolled() {
+  try {
+    if (process.env.KHY_TASK_PANEL === '0') {
+      return [];
+    }
+    if (!_taskPanelVersionedPollEnabled(process.env)) {
+      return _readMergedTaskLines();
+    }
+    const taskStore = require('../../../tools/_taskStore');
+    const version =
+      taskStore && typeof taskStore.snapshotVersion === 'function'
+        ? taskStore.snapshotVersion()
+        : null;
+    if (!Number.isFinite(version)) {
+      return _readMergedTaskLines(); // 旧 store 无版本号 → 逐字节回退今日
+    }
+    const _planOn = process.env.KHY_PLAN_TASK_PANEL !== '0';
+    let planTasks = null;
+    if (_planOn) {
+      const panelState = require('../../../services/taskPanelState');
+      planTasks =
+        panelState && typeof panelState.getTasks === 'function'
+          ? panelState.getTasks()
+          : null;
+    }
+    const planSig = _planTasksSignature(planTasks);
+    const now = Date.now();
+    if (
+      _taskPollCache &&
+      _taskPollCache.storeVersion === version &&
+      _taskPollCache.planSig === planSig &&
+      now - _taskPollCache.at < _taskPollTtlMs(process.env)
+    ) {
+      return _taskPollCache.lines;
+    }
+    const snap = typeof taskStore.snapshot === 'function' ? taskStore.snapshot() : '';
+    const { mergeTaskLines } = require('./taskPanelLines');
+    const lines = mergeTaskLines(snap, planTasks);
+    _taskPollCache = { storeVersion: version, planSig, at: now, lines };
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
 const caretGeometry = require('./caretGeometry');
 const FooterBar = require('./FooterBar');
 const FormFlow = require('./FormFlow');
@@ -690,9 +1203,21 @@ function _resolveBannerProps(footer = {}, overrides = {}) {
     props.version = pkg.version;
     props.model = bannerModel;
     props.adapter = footer.adapter || process.env.GATEWAY_PREFERRED_ADAPTER || 'auto';
-    props.authMethod = 'API 密钥';
+    // 认证方式：原为字面量 'API 密钥'。ollama / localLLM / relay / relay_api /
+    // clipboard / oauth 用户会看到自相矛盾的启动横幅（状态栏与经典 REPL 早就按适配器
+    // 分档，见 bannerDataService.js:157-163 与 repl/startupHeader.js:239-253）。
+    // 判据顺序与那两处逐字节一致，否则同一台机器上两处说出两种话。纯字符串函数，
+    // 渲染路径零 IO；门关 → 回落原字面量。
+    props.authMethod = require('../utils/authMethodLabel').resolveAuthMethodLabel(
+      props.adapter
+    );
     props.contextWindow = bannerWindow;
-    props.gatewayAdapters = 9;
+    // 可用适配器数：原为字面量 9（全仓无调用方覆写 overrides）。实测真值 18 注册 /
+    // 6 可用——无论用户装了什么横幅恒说 9。数 available 而非 registered：registered
+    // 含一堆"装了才相关"的 IDE 通道，算进"就绪"正是原字面量误导人的方式。
+    // 纯内存读；取数走 refreshFooter 里的 warmBannerAdapterCount（异路、且那里
+    // 本来就在 require aiGateway）。门关 / 从未 warm → 回落 9，逐字节回到今天。
+    props.gatewayAdapters = require('../utils/bannerAdapterCount').readyAdapterCount();
     props.updateLine = overrides.updateLine || '';
   } catch {
     /* bannerProps 组装失败不影响 App 主体 */
@@ -987,27 +1512,31 @@ function App({ options = {} }) {
     try {
       const aiMod = require('../../ai');
       const gateway = require('../../../services/gateway/aiGateway');
-      const active = gateway.getActiveAdapter ? gateway.getActiveAdapter() : null;
-      // Auto 意图 × getActiveAdapter 的解析结果：后者是「当前能用的具体通道」，不是
-      // 用户的偏好。直接取 activeModel 会让页脚把 Auto 显示成上一次成功的模型，
-      // 用户下次启动看到另一个模型名，以为选择被改掉了（偏好仍是 auto）。
-      let autoIntent = false;
+      // 启动横幅的「N 个适配器就绪」：横幅那一项原是字面量 9（全仓无调用方覆写），
+      // 这里顺手把真实计数暖进缓存。放在 refreshFooter 里是因为它本来就在 require
+      // aiGateway（命中 require 缓存，零额外 IO），且由 effect / 事件驱动而非渲染路径
+      // （tui/AGENTS.md §0.2 禁止渲染路径 IO）。渲染侧只读
+      // readyAdapterCount() 的内存缓存。门关 → warm 直接返回，横幅逐字节不变。
       try {
-        const autoSelect = require('../../../services/gateway/autoModelSelect');
-        autoIntent =
-          autoSelect.isEnabled() &&
-          autoSelect.isAutoSelection({
-            adapter: process.env.GATEWAY_PREFERRED_ADAPTER,
-            model: process.env.GATEWAY_PREFERRED_MODEL,
-          });
+        void require('../utils/bannerAdapterCount').warmBannerAdapterCount();
       } catch {
-        /* fail-soft: 叶子不可用 → 保持旧口径 */
+        /* 叶子不可用 → 横幅回落字面量 9，不影响页脚 */
       }
-      const activeModel = require('../../footerModelIntent').resolveFooterModel({
-        activeModel: active?.activeModel,
-        preferredModel: process.env.GATEWAY_PREFERRED_MODEL,
-        autoIntent,
-      });
+      const active = gateway.getActiveAdapter ? gateway.getActiveAdapter() : null;
+      // T-054 项①：Auto 意图 × getActiveAdapter 的解析结果抽成模块级唯一实现
+      // （_resolveFooterFromActive），选择通知（resolveModelPicker 的 notice）经
+      // _footerModelFromLive 走同一个函数——「通知说的模型」与「页脚显示的模型」
+      // 从此是同一份代码，不许静默分叉。语义注释见该函数头。
+      // 解析失败（gateway/ai 未就绪）→ 与旧行为一致：本次 refresh 整体不落 footer。
+      const footerLive = _resolveFooterFromActive(active);
+      if (!footerLive) {
+        return;
+      }
+      // Auto 是用户的**选择**，getActiveAdapter 返回的具体通道只是「现在能用的通道」：
+      // 直接取 activeModel 会让页脚把 Auto 显示成上一次成功的模型，用户会以为偏好
+      // 被改掉了（偏好仍是 auto）。
+      const autoIntent = footerLive.autoIntent;
+      const activeModel = footerLive.model;
       // 钉选通道被跳过（2026-09-17「页脚 agnes / 报错 windsurf」事故）：
       // getActiveAdapter() 在 Tier1 不可用时静默回落到可用通道，页脚因此显示
       // agnes-3.0-flash，而请求会被 GATEWAY_PREFERRED_STRICT 硬钉在 windsurf 上
@@ -1148,6 +1677,12 @@ function App({ options = {} }) {
   // 摘要被裁成 `…` 时那一行可点,展开态换成不裁剪的同一份摘要真源 —— 与
   // expandedThinking 完全同构(只存 key、内容现算),两条互不干涉。
   const [expandedOverflow, setExpandedOverflow] = React.useState(() => new Set());
+  // 逐条展开的**决策行** key 集合(T-048 项2,folds 的 `kind:'decision'` 锚点,门控
+  // KHY_DECISION_LINE_EXPAND 默认开):被裁的决定行可点,展开态换成数据层透传的完整
+  // input(argFull,缩进多行)。与上面两条同构(只存 key、内容现算),三条互不干涉。
+  const [expandedDecision, setExpandedDecision] = React.useState(() => new Set());
+  // T-048 项3:被悬浮的行下标(只驱动**被 hover 那一行**的 Viewport props)。
+  const [hoveredLine, setHoveredLine] = React.useState(null);
   // A committed <Static> row cannot re-render, so its Ctrl+O detail lives in the
   // removable live region. null = folded; an expansion view model = open.
   const [committedExpansion, setCommittedExpansion] = React.useState(null);
@@ -1161,6 +1696,10 @@ function App({ options = {} }) {
     // 位移后旧 key 会指到**另一条**思考上,正是「点这条展开那条」。清空 = 宁可收起,
     // 不可错展开。代价:新一轮 commit 会把你上一轮点开的收回去,这是有意的。
     setExpandedThinking((prev) => (prev.size === 0 ? prev : new Set()));
+    // T-048:决策行展开键(同为消息下标 key)与悬浮行下标走同一条判据 —— messages
+    // 位移后旧 key/旧行号会指到别条上,一并清空(宁可收起/无高亮,不可错展开)。
+    setExpandedDecision((prev) => (prev.size === 0 ? prev : new Set()));
+    setHoveredLine((prev) => (prev === null ? prev : null));
   }, [query.messages]);
   // 流式思考合成 key 的清空点。上面那条 effect 的 dep 是 `query.messages`,而中断 /
   // 报错收尾的那一轮**不产生新 message**(useQueryBridge 的 interrupt 路径只
@@ -1440,6 +1979,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // `anchor.body` 区分两者,所以两套下标必须分开记、分开平移,漏记任一套都会让
   // 展开态的底色涂到别的行上,或让正文行变成收起按钮。
   const _streamThinkingBodyRowsRef = React.useRef([]);
+  // T-045 主动线分区:live 区(流式思考预览 / 流式工具行 / 活动指示)dim **标签行**
+  // 的行下标(CAP 之后,与上面两个 ref 同一口径)。committed 侧的分区标签由投影层
+  // (transcriptLines.buildTranscriptLineRecords)放在第四个平行数组 `zones` 里
+  // (刻意不进 folds —— 那会污染「可折叠锚点」口径),由 _mainContentRecords 转成
+  // folds 的 {kind:'zone'};而这三类 live 行不在投影里,故在此记下标、同一处转换
+  // —— Viewport 于是对两处标签用同一套 dim 样式。标签行不带 key ⇒ lineClickAt
+  // 不认(不可点),hover 也只认 decision。
+  const _liveZoneRowsRef = React.useRef([]);
   // 本轮流式思考段是否已经出现过(`query.streaming.thinking` 由空转非空的**一次**跳变)。
   // 用途见下面的清空 effect:中断/报错未产生新 message 的那轮不会触发 messages 清空,
   // 合成 key 会残留到下一轮,于是下一轮的流式思考一出现就是展开态(sticky)。
@@ -1827,6 +2374,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
     }
   }, []);
 
+  // T-048:决策行悬浮开关,渲染期求值一次。dispatcher 初始悬停档、lineHoverAt 门控、
+  // 1003 字节 effect 三处共用这一个结论 —— 门控关时三者同时静默(逐字节回退)。
+  const _decisionHoverOn = _decisionHoverWanted(process.env);
+
   // Single mouse-dispatcher instance for the session (holds hover state).
   //
   // 折叠行逐条点击展开。**行下标由闭包携带,不做任何坐标反查** —— 与 cardClick.js
@@ -1838,11 +2389,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
       return null;
     }
     const anchor = folds[rowIdx];
-    // 两类可点行:思维链折叠行(thinking)、被裁成 `…` 的工具摘要行(overflow)。
-    // `anchor.body` 是展开后的**思维链正文行** —— 它同样带底色,但**不可点**:
-    // 否则展开态下每一行都变成折叠按钮,用户点正文会误收起,那是行为回退而不是新增。
+    // 三类可点行:思维链折叠行(thinking)、被裁成 `…` 的工具摘要行(overflow)、
+    // T-048 新增的被裁决策行(decision)。`anchor.body` 是展开后的**正文行** ——
+    // 它同样带底色,但**不可点**(否则展开态每一行都变成折叠按钮,点正文会误收起)。
     const kind =
-      anchor && (anchor.kind === 'thinking' || anchor.kind === 'overflow') && !anchor.body
+      anchor &&
+      (anchor.kind === 'thinking' || anchor.kind === 'overflow' || anchor.kind === 'decision') &&
+      !anchor.body
         ? anchor.kind
         : '';
     if (!kind || !anchor.key) {
@@ -1854,7 +2407,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
       return null;
     }
     const key = anchor.key;
-    const toggle = kind === 'thinking' ? setExpandedThinking : setExpandedOverflow;
+    const toggle =
+      kind === 'thinking'
+        ? setExpandedThinking
+        : kind === 'decision'
+          ? setExpandedDecision
+          : setExpandedOverflow;
     return () => {
       toggle((prev) => {
         const next = new Set(prev);
@@ -1867,6 +2425,16 @@ const [paramPanel, setParamPanel] = React.useState(null);
       });
     };
   }, []);
+
+  // T-048 项3:决策行悬浮的 per-row handler(与 lineClickAt 同一范式 —— 行下标由闭包
+  // 携带)。判据/谓词在模块级 _decisionHoverHandler;门控关 ⇒ 每行返 null。
+  const lineHoverAt = React.useCallback(
+    (rowIdx) =>
+      _decisionHoverOn
+        ? _decisionHoverHandler(rowIdx, _mainContentFoldsRef.current, setHoveredLine)
+        : null,
+    [_decisionHoverOn]
+  );
 
   // ── onSelectEvent:把物理鼠标事件翻译成选区操作(§4.2 第二层核心接线)────────
   // 坐标换算的关键不变量:**屏幕行 == `_mainContentLines` 的下标**。
@@ -2139,7 +2707,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
   const mouseDispatcherRef = React.useRef(null);
   if (!mouseDispatcherRef.current && _mouse && typeof _mouse.createMouseDispatcher === 'function') {
     mouseDispatcherRef.current = _mouse.createMouseDispatcher({
-      hover: _mouse.mouseHoverEnabled(process.env),
+      // T-048 项3:默认 click 档没有 motion 事件 ⇒ onMouseOver 不触发;门控开且档位
+      // 允许按键时,dispatcher 初始即带悬停状态机(1003 字节由下方 effect 照菜单先例
+      // 写)。门控关 / 终端探测不支持 ⇒ 不并这个条件,与今日逐字节一致。
+      hover: _mouse.mouseHoverEnabled(process.env) || _decisionHoverOn,
       onNative: enterNativePassthrough,
       // 门控关 → 不传 onWheel → dispatcher 回退 fireNative()(与修改前逐字节一致)。
       onWheel: _wheelScrollEnabled(process.env) ? onWheelScroll : undefined,
@@ -2520,8 +3091,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
 
   // Resolve the model picker: apply the selection (persist + sync + refresh) and
   // mirror the new model/adapter into the footer, or report cancellation.
+  // choicesSnapshot（第二参，可选）：自然语言直选路径（openModelPickerForVendor 的
+  // directPick）不挂 ModelPicker、modelPicker 状态为 null，调用方把刚构建的 catalog
+  // 透传进来，通知标签才能查到「选择器里展示的那个标签」；ModelPicker 的 onResolve
+  // 只传 value（第二参缺省 → 用 modelPicker 闭包里的 choices）。
   const resolveModelPicker = React.useCallback(
-    async (value) => {
+    async (value, choicesSnapshot) => {
       setModelPicker(null);
       setGatewayProgress(null);
       // Flush the gateway probe notice deferred by openModelPicker now that the
@@ -2571,21 +3146,60 @@ const [paramPanel, setParamPanel] = React.useState(null);
       } catch {
         /* fail-open: 对账层故障不阻断用户选择 */
       }
+      // T-054 项② 收尾：标签真源的 choices 快照。选择器开着（ModelPicker onResolve）→
+      // 闭包里本次构建的 choices；自然语言直选（openModelPickerForVendor 的 directPick）
+      // 不挂选择器、modelPicker 为 null → 调用方把刚构建的 catalog 透传为第二参
+      // （choicesSnapshot）。都没有 → null，由 _selectionNoticeLabel 的回退链兜底。
+      const choices = (modelPicker && modelPicker.choices) || choicesSnapshot || null;
       // Record selection to recent models store
       try {
         const store = require('../../../services/gateway/recentModelsStore');
-        store.pushRecentModel({ adapter: value.adapter, model: value.model });
+        // T-054 项② 收尾：把「选择器里展示的那个标签」随条目落进 recent_models.json
+        // （choices 命中才算数；没命中则继承该条目已存档的标签——F2 重复应用同一条时
+        // 不能把标签冲掉；两者都没有才不存，通知回退链会用旧形态——只加信息不减信息）。
+        // 之后 F2/自然语言直选路径的通知据此反查到同源标签，与经过选择器时同形态。
+        const label =
+          _pickerPrimaryLabel(value, choices) || _storedRecentLabel(recentModels, value);
+        store.pushRecentModel({ adapter: value.adapter, model: value.model, label });
         setRecentModels(store.readRecentModels());
       } catch {
         /* store unavailable */
       }
       try {
-        const { tokenInfo } = await gw.applyGatewayModelSelection(value);
+        // [T-054 收尾] 把 leaf 留的 onNotice 路由位接进通知区：picker 覆写 .env 的告知
+        // （gatewayModelChoices._announceEnvOverwrite）在 Ink TUI 下（KHY_INK_TUI_ACTIVE=1）
+        // 不传 onNotice 时闭嘴防污染，须由 TUI 调用方路由。落点是 role:'notice' 消息，
+        // 与下方 T-054 项① 双标注同一通道同一形态；picker 已在回调开头 setModelPicker(null)
+        // 关闭，此刻推 notice 不触发 openModelPicker 注释里的滚动抖动。
+        const { tokenInfo } = await gw.applyGatewayModelSelection(value, {
+          onNotice: (msg) => {
+            query.setMessages((m) => [
+              ...m,
+              { role: 'notice', content: String(msg), timestamp: Date.now() },
+            ]);
+          },
+        });
+        // T-054 项①：通知双标注。标签用「选择器里展示的那个标签」（投影行含 (来源·池)
+        // 后缀，治 (claude) 错觉）；页脚解析值与 FooterBar 同源（resolveFooterModel
+        // 同一叶子），值不一致时追加「当前活跃」。门控关 → 逐字节回退今日单标注
+        // （连活解析都不跑，回退路径零副作用）。
+        // modelPicker 进过 resolveModelPicker 的 deps：选择器开着时闭包里就是本次构建的
+        // choices，标签查得到；F2/自然语言直选不经过选择器 → 经 choicesSnapshot /
+        // recent_models.json 存档标签反查（T-054 项② 收尾），仍查不到才回退旧形态
+        // （只加信息不减信息）。
+        const noticeDual = _selectionNoticeDualEnabled(process.env);
+        const noticeText = _selectionNoticeText({
+          value,
+          tokenInfo,
+          pickerLabel: _selectionNoticeLabel(value, choices, recentModels),
+          footerModel: noticeDual ? _footerModelFromLive() : null,
+          dual: noticeDual,
+        });
         query.setMessages((m) => [
           ...m,
           {
             role: 'notice',
-            content: `已选择: ${value.model || '默认模型'} (${value.adapter}) · Token: ${tokenInfo.source} → ${tokenInfo.detail}`,
+            content: noticeText,
             timestamp: Date.now(),
           },
         ]);
@@ -2604,7 +3218,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
         ]);
       }
     },
-    [query, refreshFooter]
+    // T-054 项①②：modelPicker 与 recentModels 进 deps——选择器开着时 onResolve 传来的
+    // 闭包里带着本次构建的 choices，通知才能查到「选择器里展示的那个标签」；关闭/未开
+    // （F2、自然语言直选）时 choices 走 choicesSnapshot 透传或 recent_models.json 存档
+    // 标签反查（_selectionNoticeLabel 的回退链）。这两个依赖不改变回调的调用点，只保证
+    // 闭包里的快照是新的。
+    [query, refreshFooter, modelPicker, recentModels]
   );
 
   // Natural-language model switch ("切换模型到 deepseek"): reuse the SAME catalog
@@ -2677,8 +3296,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
       // Uniquely-named model → apply directly (reuse resolveModelPicker: persist +
       // sync + refresh + footer + notice, with a null-safe cancel path).
+      // T-054 项② 收尾：第二参透传本次构建的 catalog —— 直选路径不挂 ModelPicker，
+      // 没有它通知标签就反查不到「选择器里展示的那个标签」，只能回退旧形态。
       if (built.directPick) {
-        await resolveModelPicker(built.directPick);
+        await resolveModelPicker(built.directPick, built.modelChoices);
         return;
       }
       setGatewayProgress(null);
@@ -5833,16 +6454,49 @@ const [paramPanel, setParamPanel] = React.useState(null);
       // is mounted and not busy; Meta+P still opens the full picker.
       if (key.name === 'f2' && !key.ctrl && !key.meta && !key.shift && !busy) {
         if (recentModels.length >= 2) {
-          const fa = (footer.adapter || '').toLowerCase();
-          const fm = (footer.model || '').toLowerCase();
-          const recentKeys = recentModels.map((m) => `${m.adapter}/${m.model}`);
-          const currentIdx = recentKeys.findIndex((k) => {
-            const [a, m] = k.split('/');
-            return a.toLowerCase() === fa && (m || '').toLowerCase() === fm;
+          // T-054 项②：F2 站点上的对账闸。isSelectableNow 是 gatewayModelChoices 的
+          // 只读快照对账（那文件正被批26 修改，这里只读调用、不写它）；取不到 → 不传闸，
+          // 由纯叶子 fail-open 放行（与 resolveModelPicker 内同一道闸同口径）。
+          let gwF2 = null;
+          try {
+            gwF2 = require('../../handlers/gateway');
+          } catch {
+            gwF2 = null;
+          }
+          const f2Next = _f2NextSelection({
+            recentModels,
+            footer,
+            isSelectableNow:
+              gwF2 && typeof gwF2.isSelectableNow === 'function' ? gwF2.isSelectableNow : null,
           });
-          const nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % recentKeys.length;
-          const [adapter, model] = recentKeys[nextIdx].split('/');
-          resolveModelPicker({ adapter, model });
+          if (!f2Next.ok) {
+            // 陈旧条目：拒绝应用。T-054 遗留①（批38 收官）：批30 到此为止——陈旧条目
+            // 仍留在 recent_models.json 里，用户连按 F2 会反复看到同一条说明。现在经
+            // 存储模块正规写口把它清出去并播报（清用户数据不许静默）；清理成功后
+            // recentModels 状态同轮更新，F2 列表立即不含它。store 不可用/条目已不在
+            // → 退回批30 的瞬态说明（showHint），不新增噪音。
+            if (f2Next.reason === 'stale') {
+              const staleCleanup = _f2StaleCleanup(f2Next.adapter, f2Next.model);
+              if (staleCleanup.removed) {
+                if (Array.isArray(staleCleanup.list)) {
+                  setRecentModels(staleCleanup.list);
+                }
+                // 清掉了用户数据 → 落一条耐久通知，与 resolveModelPicker 的通知同通道。
+                query.setMessages((m) => [
+                  ...m,
+                  {
+                    role: 'notice',
+                    content: staleCleanup.notice,
+                    timestamp: Date.now(),
+                  },
+                ]);
+              } else {
+                showHint(staleCleanup.notice);
+              }
+            }
+            return;
+          }
+          resolveModelPicker({ adapter: f2Next.adapter, model: f2Next.model });
         }
         return;
       }
@@ -6562,6 +7216,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
         summarizeTool: ToolLines.summarizeArgs,
         expandedThinking,
         expandedOverflow,
+        // T-048:决策行逐条展开的 key 集合(点被裁的决定行时写入;与另两条同一契约)。
+        expandedDecision,
         thinkingHint: _THINKING_CLICK_HINT,
       });
       if (!rec || !Array.isArray(rec.lines) || !Array.isArray(rec.roles)) return null;
@@ -6569,7 +7225,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     } catch {
       return null; // 投影失败不该拖垮转录;退化到下面的行路径(无 roles/folds)
     }
-  }, [transcriptOpen, query.messages, expanded, expandedThinking, expandedOverflow, _mainContentCols]);
+  }, [transcriptOpen, query.messages, expanded, expandedThinking, expandedOverflow, expandedDecision, _mainContentCols]);
 
   const _mainContentLines = React.useMemo(() => {
     if (transcriptOpen) return [];
@@ -6584,6 +7240,31 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // 展开态下流式思考**正文行**的下标(同样只在本 memo 内存活)。与上面那个数组
     // 一对:anchor 行可点切换折叠,正文行不可点但带底色 —— 两套下标必须分开记。
     const _streamThinkingBodyRows = [];
+    // T-045 主动线分区(live 侧):门控判据 + 标签行推送助手。判据取投影层的单一真源
+    // (transcriptLines.activeLineZonesEnabled,默认开);叶子缺失 ⇒ false ⇒ 一个标签
+    // 都不插(与今日逐字节一致 —— 「叶子加载不了」也落到同一条路上)。
+    // 文案同样取投影层 zoneLabelLine(六个区的标签单一真源,不另写一份)。
+    const _zonesOn =
+      _transcriptLines && typeof _transcriptLines.activeLineZonesEnabled === 'function'
+        ? _transcriptLines.activeLineZonesEnabled(process.env)
+        : false;
+    // 标签行只记下标、不参与任何点击/hover(纯呈现分隔)。下标在 push 时记绝对値,
+    // 与 _streamThinkingRows 同一口径(CAP 平移在下面统一做)。
+    const _liveZoneRows = [];
+    const _pushZoneLabel = (zone) => {
+      if (!_zonesOn) {
+        return;
+      }
+      const label =
+        _transcriptLines && typeof _transcriptLines.zoneLabelLine === 'function'
+          ? _transcriptLines.zoneLabelLine(zone)
+          : '';
+      if (!label) {
+        return; // 未知区不造文案
+      }
+      _liveZoneRows.push(lines.length);
+      lines.push(label);
+    };
 
     // 1) committed messages 投影为行(复用 transcriptLines 的渲染逻辑)。
     //    正常路径直接复用 _committedRecords.lines —— buildTranscriptLines 本就是
@@ -6601,6 +7282,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
         summarizeTool: ToolLines.summarizeArgs,
         expandedThinking,
         expandedOverflow,
+        expandedDecision,
         thinkingHint: _THINKING_CLICK_HINT,
       });
       for (const ln of committedLines) {
@@ -6635,6 +7317,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
       // 思考段
       if (query.streaming.thinking) {
+        // T-045 主动线分区:流式思考(折叠预览 / 展开态整块)归 thinking 区,
+        // 标签行在块外第一行之前 —— 与 committed 侧投影层插的标签同文案同样式。
+        _pushZoneLabel('thinking');
         // 展开态由 `expandedThinking` 驱动(lineClickAt 点这一行时写入同一个 Set),
         // 合成 key 见 `_STREAM_THINKING_KEY`。它是本 memo 的 dep,所以点一下就会
         // 重算本块 —— 这正是「点击流式思考行画面真的切换」的那根线。
@@ -6705,6 +7390,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
       // 工具调用
       if (query.streaming.tools && query.streaming.tools.length > 0) {
+        // T-045 主动线分区:直播工具行归 tool 区(与 committed 侧「── 工具 ──」
+        // 同一标签;直播侧一条一行,commit 后由投影层的分组头接管)。
+        _pushZoneLabel('tool');
         for (const tool of query.streaming.tools) {
           const name = tool.name || tool.toolName || 'tool';
           const summary = ToolLines.summarizeArgs ? ToolLines.summarizeArgs(tool) : '';
@@ -6721,16 +7409,27 @@ const [paramPanel, setParamPanel] = React.useState(null);
     }
 
     // 3) 活动指示(spinner / 队列 / 中断提示)
+    // T-045 主动线分区:spinner 与队列提示同属 activity 区,共用**一个**标签行
+    // (同一帧里这两行是同一活动的两行,插两个标签反而是噪声)。
+    let _activityLabeled = false;
     if (busy && !awaitingUserChoice) {
       const spinnerLabel = _turnPhaseLabel(
         query.turnPhase,
         _getStatusLabel(query.status, _liveActivity(query.status, query.streaming, query.statusDetail) || _taskActivity())
       );
       if (spinnerLabel) {
+        if (!_activityLabeled) {
+          _activityLabeled = true;
+          _pushZoneLabel('activity');
+        }
         lines.push('  ◎ ' + spinnerLabel);
       }
     }
     if (query.queueLen > 0) {
+      if (!_activityLabeled) {
+        _activityLabeled = true;
+        _pushZoneLabel('activity');
+      }
       lines.push(`  ⋯ 已排 ${query.queueLen} 条待发`);
     }
 
@@ -6755,10 +7454,16 @@ const [paramPanel, setParamPanel] = React.useState(null);
       _streamThinkingBodyRowsRef.current = _streamThinkingBodyRows
         .map((r) => r - dropped + 1)
         .filter((r) => r >= 1);
+      // T-045 主动线分区:live 标签行走同一条 CAP 平移/过滤线(与上面两套同口径,
+      // 漏平移 ⇒ 分区标签的 dim 底色盖到无关行上)。
+      _liveZoneRowsRef.current = _liveZoneRows.map((r) => r - dropped + 1).filter((r) => r >= 1);
       return tail;
     }
     _streamThinkingRowsRef.current = _streamThinkingRows;
     _streamThinkingBodyRowsRef.current = _streamThinkingBodyRows;
+    // T-045 主动线分区:live 标签行的下标镜像(与行投影同一帧,供 _mainContentRecords
+    // 补 zone 锚点 —— 与 _streamThinkingRowsRef 完全同范式)。
+    _liveZoneRowsRef.current = _liveZoneRows;
     return lines;
   }, [
     transcriptOpen,
@@ -6773,6 +7478,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
     expanded,
     expandedThinking,
     expandedOverflow,
+    // T-048:决策行展开 key 是 _committedRecords 的 dep(点一下就要重算本块),
+    // 兜底分支也直接读它 —— 与 expandedOverflow 同一条理由。
+    expandedDecision,
     query.streaming,
     busy,
     awaitingUserChoice,
@@ -6811,8 +7519,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // 依旧没有底色块。
     const stRows = _streamThinkingRowsRef.current;
     const hasSt = Array.isArray(stRows) && stRows.length > 0;
-    if (!rec && !hasSt) {
-      return null; // 既无 committed 投影、也无流式思考 ⇒ 不着色(与改动前一致)
+    // T-045 主动线分区:live 标签行(流式思考/工具/活动的 dim 分隔行)也要 folds
+    // 锚点才能上 dim 色 ⇒ 早退条件同样得把它算进去(首轮无 committed 投影时,
+    // 直播工具/活动的标签正是唯一需要着色的行)。
+    const liveZoneRows = _liveZoneRowsRef.current;
+    const hasLiveZones = Array.isArray(liveZoneRows) && liveZoneRows.length > 0;
+    if (!rec && !hasSt && !hasLiveZones) {
+      return null; // 既无 committed 投影、也无流式思考/分区标签 ⇒ 不着色(与改动前一致)
     }
     // `n !== rec.lines.length` 一并挡住「committed 块比总行数还长」和「两个数组不同长」
     // 两种错位形态。
@@ -6837,6 +7550,18 @@ const [paramPanel, setParamPanel] = React.useState(null);
       out[i] = rec.roles[i];
       folds[i] = Array.isArray(rec.folds) ? rec.folds[i] || null : null;
     }
+    // T-045 主动线分区(committed 侧):投影层把分区标签行的区键放在第四个平行数组
+    // `zones` 里(刻意不进 folds —— 那会污染「可折叠锚点」口径,decision/overflow
+    // 的锚点计数与 lineClickAt 都按 folds 走)。这里才把它转成 Viewport 的 dim
+    // 样式(folds 的 {kind:'zone'} 分支,不带 key ⇒ 不可点、不参与 hover)。
+    // 标签行在 committed 前缀内 ⇒ 与 roles/folds 同一次核对过的区间,下标不会错位。
+    if (rec && Array.isArray(rec.zones)) {
+      for (let i = 0; i < n && i < rec.zones.length; i++) {
+        if (rec.zones[i]) {
+          folds[i] = { kind: 'zone', zone: rec.zones[i] };
+        }
+      }
+    }
     // 流式思考行 → thinking 锚点。`body` 缺省(false)= 可点的头行,与 committed
     // 折叠行同一口径,`lineClickAt` 因此直接放行;合成 key 见 `_STREAM_THINKING_KEY`。
     if (hasSt) {
@@ -6854,6 +7579,17 @@ const [paramPanel, setParamPanel] = React.useState(null);
           if (r >= 0 && r < folds.length) {
             folds[r] = { kind: 'thinking', key: _STREAM_THINKING_KEY, body: true };
           }
+        }
+      }
+    }
+    // T-045 主动线分区:live 标签行(流式思考/工具/活动)补 zone 锚点 —— 与
+    // committed 侧投影层插的标签同一 kind,Viewport 因此同一套 dim 样式
+    // (见 Viewport.js linePropsAt 的 kind:'zone' 分支)。标签行不可点
+    // (不带 key,lineClickAt 三类判据都不命中)、不参与 hover(只 decision 上色)。
+    if (hasLiveZones) {
+      for (const r of liveZoneRows) {
+        if (r >= 0 && r < folds.length) {
+          folds[r] = { kind: 'zone' };
         }
       }
     }
@@ -6994,8 +7730,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // Ctrl+T hides the checklist. The inline panel is available at every width;
     // sidebar visibility never suppresses the canonical task data read.
     // !_panelsFilled → 首帧/启动屏期不读（B4 分帧填充，见上方 effect 注释）。
-    const _mergedTaskLines =
-      tasksHidden || !_panelsFilled ? [] : _readMergedTaskLines();
+    // T-047 项①:把「本帧不画任务行」的两个理由（用户 Ctrl+T / 首帧未填充）命成一个
+    // 名字——空态占位与右栏 coordination 都按它判定，不再各写一遍 tasksHidden||!_panelsFilled。
+    const _taskPanelUserHidden = tasksHidden || !_panelsFilled;
+    const _mergedTaskLines = _taskPanelUserHidden ? [] : _readMergedTaskLinesPolled();
     const _rawTaskLines = tasksHidden ? [] : _mergedTaskLines;
     if (process.env.KHY_DEBUG_TASK_PANEL === '1') {
       try {
@@ -7007,7 +7745,21 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
     }
     const _capped = _liveBudget.capTaskLines(_rawTaskLines, _termRows, process.env);
-    _taskProps = { lines: _capped.lines, hidden: _capped.hidden, hiddenLines: _capped.hiddenLines };
+    // T-047 项①:空态占位行（门控 KHY_TASK_PANEL_EMPTY_HINT 默认开，判据从
+    // TaskListPanel 取——面板与 coordination 必须同一个判据）。仅当本帧既不主动隐藏、
+    // 清单又为空时放行：「没有任务」要成为可见事实，而不是与「看板坏了」无法区分的空白。
+    // 关 / 主动隐藏 → false → 面板逐字节回退今日返 null。
+    const _taskPlaceholderRow =
+      !_taskPanelUserHidden &&
+      TaskListPanel.emptyHintEnabled(process.env) &&
+      _capped.lines.length === 0;
+    _taskProps = {
+      lines: _capped.lines,
+      hidden: _capped.hidden,
+      hiddenLines: _capped.hiddenLines,
+      // 供 TaskListPanel(coordinated)与右栏 coordination 消费:占位是否放行。
+      placeholder: _taskPlaceholderRow,
+    };
     // 语义分区(缺口②)会在 TaskListPanel 里为「本会话清单 / 项目任务」各插一行 dim 标签。
     // 把标签行数前馈进 reserve,使 anti-scroll-jump 高度账本包含它们(SSOT:同一 splitTaskLinesBySource
     // 叶子;门控关 / 单一来源 → null → 0 行,面板亦不分区,口径一致)。
@@ -7023,7 +7775,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
       {
         rows: _termRows,
         toolCount: (query.streaming && query.streaming.tools && query.streaming.tools.length) || 0,
-        taskLineCount: _capped.lines.length + _splitLabelRows,
+        // T-047 项①:空态占位行也是画出来的 1 行,必须前馈进 reserve——账本漏算 ⇒
+        // live 区多 1 行 ⇒ 触顶 ⇒ ink fullscreen 清屏（规则 4）。
+        taskLineCount: _capped.lines.length + _splitLabelRows + (_taskPlaceholderRow ? 1 : 0),
         taskHasHiddenNotice: _capped.hidden > 0,
         planActive:
           planPhase === 'generating' || planPhase === 'reviewing' || planPhase === 'executing',
@@ -7188,8 +7942,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // 2026-10-02 移除 round 边框(DESIGN-ARCH-176 §3.1「去线条、用底色分层」)⇒ 2 行不再计入。
     // ⚠ 这里与 `chromeRegistry.js` 的 `taskPanel` 块是**同一公式的两份实现**(并行真源),
     //   两处必须同改;漏改其一会让 reserve 虚高 ⇒ StreamingBlock 每帧被压矮。
+    // T-047 项①:空态占位行同样是画出来的 1 行(门控开且未被 tasksHidden/首帧隐藏),
+    // 必须记进 taskH——漏记 ⇒ live 区多 1 行 ⇒ 触顶 ⇒ ink fullscreen 清屏(规则 4)。
+    // chromeRegistry 的 taskPanel 块不在本批允许面内,它只服务 framePlan 诊断
+    // (无 CI 门),空态那一行的分歧记在台账 T-047 遗留风险里。
     const taskLines = Array.isArray(_taskProps.lines) ? _taskProps.lines.length : 0;
-    const taskH = taskLines > 0 ? 1 + taskLines + (_taskProps.hidden > 0 ? 1 : 0) : 0;
+    const taskPlaceholderH = taskLines === 0 && _taskProps.placeholder === true ? 1 : 0;
+    const taskH = taskLines > 0 ? 1 + taskLines + (_taskProps.hidden > 0 ? 1 : 0) : taskPlaceholderH;
     // 忙态 spinner 块:两套布局都是 **1 行**。
     // · PreviewLayout:`Box{paddingX:2,paddingY:1}` 包一行 Spinner → 1+1+1 = 3;(历史形态)
     // · legacy:该处 Box 曾写 `borderBottom: true` + `borderStyle:'single'`,而 ink 的边框
@@ -7278,6 +8037,16 @@ const [paramPanel, setParamPanel] = React.useState(null);
     }
     return undefined;
   }, [_menuHoverOn, _menuHoverWanted]);
+
+  // T-048 项3:决策行悬浮高亮的 1003 追踪运行时开闭。**必须与上方菜单 effect
+  // 同块**（deps 急切求值 _menuHoverOn/_menuHoverWanted，这两个 const 只在本
+  // 块内可见——组件层引用会 ReferenceError 崩掉整个 TUI，2026-11-23 实测）。
+  // 声明序即运行序：菜单 effect 先跑（关闭帧可能 setHover(false)），本 effect
+  // 收尾重申联合口径。门控关 ⇒ 整体不跑 ⇒ 一个字节都不写（逐字节回退今日）。
+  React.useEffect(() => {
+    if (!_decisionHoverOn) return undefined;
+    return _runDecisionHoverBytes(mouseDispatcherRef.current);
+  }, [_decisionHoverOn, _menuHoverOn, _menuHoverWanted]);
 
     _completionMenuProps = completion.active
       ? {
@@ -7523,9 +8292,17 @@ const [paramPanel, setParamPanel] = React.useState(null);
       return { total: 0, mcp: 0 };
     }
   })();
+  // T-047 项① coordination:全宽面板本帧画得出任务行时,右栏任务段照旧隐藏
+  // (清单 canonical 在全宽,防重复);全宽为空(只剩占位行)时放行右栏自己的空态占位,
+  // 两处不会同时空白——这正是用户实测「右栏只有 cwd+工具计数」的修法。
+  // ⚠ taskLines 恒 []:真清单永远只在全宽面板,右栏只放行**空态占位**,不分流清单。
+  // Ctrl+T 主动隐藏 / 首帧未填充 / 门控关 / 无 liveBudget(standalone 自读)时
+  // placeholder 不为 true ⇒ 保持今日 hideTaskSection=true:那是用户显式要空白,
+  // 且此刻右栏画「暂无任务」会对其实有任务的用户说谎。
+  const _fullWidthTaskRows = Array.isArray(_taskProps.lines) && _taskProps.lines.length > 0;
   const _sidebarProps = {
     taskLines: [],
-    hideTaskSection: true,
+    hideTaskSection: _fullWidthTaskRows || _taskProps.placeholder !== true,
     currentLine: _sidebarCurrent,
     streaming: query.streaming,
     queueLen: query.queueLen || 0,
@@ -7636,28 +8413,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
     _overlayOwnsLive = !!modelPicker;
   }
 
-  // ── Three-column layout mode ──────────────────────────────────────────────
-  // ⚠️ NOT WIRED (2026-09-16 audit). This block only *computes* the flag — the
-  // value is never consumed anywhere in this file, so there is no branch that
-  // delegates to `ThreeColumnLayout`. Consequences, all verified by grep:
-  //   · `ink-components/ThreeColumnLayout.js` and `ChatColumn.js` have no live
-  //     entry point (they only require each other);
-  //   · the `require('./StreamingBlock')` at the top of this file is a DEAD
-  //     IMPORT — `<StreamingBlock` appears zero times in this file (the
-  //     transcript now goes through `_mainContentLines` → <Viewport>).
-  // The intent was: enable (env KHY_THREE_COLUMN / auto wide-terminal) →
-  // delegate to ThreeColumnLayout (left-sidebar | center-chat | right-panel),
-  // keeping the legacy return below as the fallback — zero regression risk.
-  // Per repo rule "planned but unwired code with design backing must not be
-  // silently deleted", this is reported, not removed. **Do not assume the
-  // branch below exists — wiring it is a behaviour change, not a rename.**
-  const threeColumnMode = (() => {
-    const v = String(process.env.KHY_THREE_COLUMN || '').trim().toLowerCase();
-    if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
-    if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
-    // Auto: enable on wide terminals (>= 120 cols) when not explicitly disabled.
-    return Number(_resCols) >= 120;
-  })();
+  // ── KHY_THREE_COLUMN / three-column mode: RETIRED 2026-11-22 ───────────────
+  // Verdict [DESIGN-ARCH-223] (human): retire, do not wire. The flag was only
+  // computed here and never consumed; `previewLayoutMode` (:7049) is the live
+  // wide-screen split (≥122 cols) — this was a 2nd impl of the same need.
+  // `ink-components/ThreeColumnLayout.js` + `ChatColumn.js` lose their entry
+  // point with it: kept as unwired/design-backed code, disposal in 222 batch.
 
   // Overlay nodes — extracted so both layout paths can render them on top.
   const overlayNodes = h(
@@ -7804,6 +8565,17 @@ const [paramPanel, setParamPanel] = React.useState(null);
     query.streaming
   );
 
+  // ── T-048 项3:决策行悬浮高亮的 1003 追踪运行时开闭 ──────────────────────
+  // ⚠ 位置是根因级的（2026-11-23 用户实测「Ink TUI init failed: _menuHoverOn is
+  // not defined」）：本 effect 原在组件层（约 :8033），deps 数组急切求值
+  // `_menuHoverOn/_menuHoverWanted` —— 而这两个 const 声明在**上方条件块内**
+  //（菜单/面板挂载期那段，:7499-7500），组件层看不见 ⇒ 每次渲染 TUI 必崩，
+  // 靠"降级经典命令行"把 crash 藏住了，单测没渲染到这条路径所以全绿。
+  // 修法：effect 本体下移到与菜单 consts **同一个块内**、紧挨菜单 effect 之后
+  // （effect 声明序即运行序：菜单 effect 先跑、本 effect 收尾重申联合口径，
+  // 与原设计一致）。主体在模块级 _runDecisionHoverBytes；门控关 ⇒ 整体不跑
+  // ⇒ 一个字节都不写，鼠标事件流量逐字节回退今日。
+
   // Pre-compute the live region element outside h() args. The inline ternary
   // `inputActive ? h(innerBox, ...) : null` confuses the parser when nested
   // inside h(outerBox, props, child1, ternary, child3, child4) because the
@@ -7852,6 +8624,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
                         // 思维链折叠块底色(与 lineRoles 同长同帧的 folds 数组);
                         // null → 不加底色,逐字节回退。
                         lineFolds: _mainContentFolds,
+                        // T-048 项3:悬浮行下标 + per-row hover handler。两者都自带
+                        // 门控 ⇒ 门控关时 Viewport 一个 prop 都不挂(逐字节回退)。
+                        hoveredLine,
+                        lineHoverAt,
                         // 折叠行逐条点击;null → 一行 handler 都不挂,逐字节回退。
                         lineClickAt,
                         scroll: mainViewportScroll,
@@ -8217,5 +8993,28 @@ module.exports._liveActivity = _liveActivity;
 module.exports._spinnerProgress = _spinnerProgress;
 module.exports._queuePanelLines = _queuePanelLines;
 module.exports._liveClampBoundaryDecision = _liveClampBoundaryDecision;
+// Exported for unit tests: T-047 项② 版本化拉取(与 _readMergedTaskLines 输出逐字节一致,
+// 版本/计划签名不变时跳过扫盘)。_resetTaskPollCacheForTest 清模块级单槽,避免跨用例串味。
+module.exports._readMergedTaskLinesPolled = _readMergedTaskLinesPolled;
+module.exports._resetTaskPollCacheForTest = () => {
+  _taskPollCache = null;
+};
 // Exported for unit tests: slash-command output capture (2026-10-10「一闪即过」修复）。
 module.exports._runRoutedCaptured = _runRoutedCaptured;
+// Exported for unit tests: T-054 项①② 的选择通知/页脚同源/F2 对账叶组（纯函数 + 门控）。
+module.exports._selectionNoticeText = _selectionNoticeText;
+module.exports._pickerDisplayLabel = _pickerDisplayLabel;
+module.exports._pickerPrimaryLabel = _pickerPrimaryLabel;
+module.exports._storedRecentLabel = _storedRecentLabel;
+// Exported for unit tests: T-054 项② 收尾（批38）——选择通知标签的三级回退
+// （choices 投影行 → recent_models.json 存档标签 → 旧形态），F2/自然语言直选
+// 路径据此与经过选择器时同形态。
+module.exports._selectionNoticeLabel = _selectionNoticeLabel;
+module.exports._footerModelFromLive = _footerModelFromLive;
+module.exports._resolveFooterFromActive = _resolveFooterFromActive;
+module.exports._selectionNoticeDualEnabled = _selectionNoticeDualEnabled;
+module.exports._splitRecentKey = _splitRecentKey;
+module.exports._f2NextSelection = _f2NextSelection;
+// Exported for unit tests: T-054 遗留①（批38）——F2 陈旧条目经存储模块正规写口的
+// 清理动作 + 播报文案（removed=false 时退回批30 的「只播说明」）。
+module.exports._f2StaleCleanup = _f2StaleCleanup;
