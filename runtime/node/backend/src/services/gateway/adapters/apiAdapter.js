@@ -417,6 +417,44 @@ function withBaseUrl(rawEndpoint = '') {
   return endpoint.replace(/\/+$/, '');
 }
 
+// [T-049] 门控 KHY_API_POOL_CASCADE(默认开;显式 0/false/off/no 关)。flagRegistry
+// 优先(集中真源),不可用 → 本地 CANON。绝不抛。
+function _apiPoolCascadeEnabled() {
+  try {
+    const reg = require('../../flagRegistry');
+    if (reg && typeof reg.isFlagEnabled === 'function') {
+      return reg.isFlagEnabled('KHY_API_POOL_CASCADE', process.env);
+    }
+  } catch {
+    /* 本地 CANON */
+  }
+  const raw = process.env.KHY_API_POOL_CASCADE;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
+// 门控 KHY_API_POOL_STATUS_PASSTHROUGH(默认开;显式 0/false/off/no 关)。与
+// _apiPoolCascadeEnabled 同款形状。缺它时 api 池是唯一不传 statusCode 的适配器,
+// 于是 cliFailureEnvelope 只能靠文本正则判「有真实 HTTP 拒绝」,而上游 404 的措辞
+// ("model not found")会命中 _isEnvironmentNoise 的未锚定正则 → 误报成「没装 IDE」。
+function _poolStatusPassthroughOn() {
+  try {
+    const reg = require('../../flagRegistry');
+    if (reg && typeof reg.isFlagEnabled === 'function') {
+      return reg.isFlagEnabled('KHY_API_POOL_STATUS_PASSTHROUGH', process.env);
+    }
+  } catch {
+    /* 本地 CANON */
+  }
+  const raw = process.env.KHY_API_POOL_STATUS_PASSTHROUGH;
+  if (raw === undefined || raw === null) {
+    return true;
+  }
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+
 function buildOverriddenService(providerKey, options = {}) {
   if (!providerKey) {
     return null;
@@ -460,14 +498,30 @@ function buildOverriddenService(providerKey, options = {}) {
   }
 
   svc.providers[providerKey] = next;
-  for (const key of Object.keys(svc.providers || {})) {
-    if (key === providerKey) {
-      continue;
+  // [T-049] 池注入请求的单 provider 隔离此前是无条件的:其余 provider 一律
+  // enabled:false,把 multiFreeService 自带的请求内跨 provider 兜底(:1031 循环)
+  // 折叠成单池——池 key 失败即整体失败,用户自己配的其他 key 永远接不上。
+  // 门控 KHY_API_POOL_CASCADE 默认开时不再无差别关停:保留其余 provider 的本来
+  // 面貌,让它们按 priority 作请求内兜底(见 multiFreeService.generateResponse 的
+  // 同门改动)。门关/异常 → 逐字节回退今日的无条件关停(金帧对比见测试)。
+  // 诚实边界:池 key 只注入到 providerKey 上;其余 provider 用自己配置的 key/
+  // endpoint,实际应答者由 multiFreeService 如实记进 attempts/result.provider。
+  // An explicit user pin must never be relaxed by this inner cascade.
+  const requestPinned =
+    options.userPinnedAdapter === true ||
+    (options.preferredAdapter &&
+      options.preferredAdapter !== 'auto' &&
+      options.strictPreferred === true);
+  if (!_apiPoolCascadeEnabled() || requestPinned) {
+    for (const key of Object.keys(svc.providers || {})) {
+      if (key === providerKey) {
+        continue;
+      }
+      svc.providers[key] = {
+        ...svc.providers[key],
+        enabled: false,
+      };
     }
-    svc.providers[key] = {
-      ...svc.providers[key],
-      enabled: false,
-    };
   }
   return svc;
 }
@@ -695,14 +749,25 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
       }
     }
 
+    // HTTP 状态码。提到 if 之前是因为两处都要用:下面的 _poolMark(失败分支)与
+    // return 的透传字段。此前它只声明在 else 块里,return 处不可见 —— 也正是这个
+    // 「算得出却传不出」的形状,让 api 池成了唯一不透传 statusCode 的适配器。
+    const statusCode = Number(lastAttempt && lastAttempt.statusCode) || 0;
     if (result.success) {
       recordRuntimeRecovery(
         options,
         `API request succeeded (${resolvedProvider || 'auto'} / ${result.model || resolvedModel || 'default'})`,
         `api adapter request completed via ${result.provider || resolvedProvider || 'auto'}`
       );
-      // 成功 → 记一次 pool 成功(若命中了 pool key)。让 round-robin/健康状态反映真实可用性。
-      _poolMark(poolKey, 'markSuccess');
+      const answeredProvider = String(result.provider || '').trim().toLowerCase();
+      const requestedProviderName = String(
+        svc.providers?.[resolvedProvider]?.name || ''
+      ).trim().toLowerCase();
+      const sameProvider =
+        answeredProvider === resolvedProvider ||
+        (!!requestedProviderName && answeredProvider === requestedProviderName);
+      // Only the selected upstream can restore the original pool's health.
+      if (sameProvider) _poolMark(poolKey, 'markSuccess');
     } else {
       recordRuntimeFailure(options, {
         trigger: resolvedErrorType === 'timeout' ? 'request_timeout' : 'request_failed',
@@ -714,11 +779,6 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
           : `api adapter returned a failed result via ${resolvedProvider || 'auto'}`,
         lastError: resolvedError,
       });
-      // ── 失败 → 记入 key 池(markFailure):让失败 key 进入 cooldown/backoff,避免同一把
-      //    抖动/失效 key 被无限重试(曾造成「卡死 1 小时」:agnes 502 时 totalFailures 恒 0,
-      //    key 永不降级,网关反复重试同一 key)。markFailure 对 429/401/403 加 cooldown;
-      //    502/server_error 记失败计数 + lastError(连续失败由网关级 fast-fail 熔断)。
-      const statusCode = Number(lastAttempt && lastAttempt.statusCode) || 0;
       // 'no_provider' = 一把 key 都没被用上(env 无裸 key 且没解析出 pool provider)。
       // 把它记到某把 key 的 totalFailures 上是错误归因:那把 key 这一轮根本没出手,
       // 之后 `khy key list` 会显示一堆莫名失败,排障时把人引向错误方向。
@@ -738,6 +798,12 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
       thinking: result.thinking || null,
       error: resolvedError || undefined,
       errorType: resolvedErrorType || undefined,
+      // HTTP 状态码透传(门控 KHY_API_POOL_STATUS_PASSTHROUGH,默认开)。
+      // 缺它会让 cliFailureEnvelope 的 _isActionableCause 只能靠文本正则触发,而上游 404
+      // 的措辞("model not found")会命中 _isEnvironmentNoise 的未锚定正则 → 真实的
+      // 「模型已下线」被误判成「本机没装 IDE」,首屏 headline 指向 kiro/cursor/trae。
+      // 关 → 字段不出现,下游逐字节回到今日(sc 恒 0)行为。
+      ...(_poolStatusPassthroughOn() ? { statusCode } : {}),
       toolUseBlocks:
         Array.isArray(result.toolUseBlocks) && result.toolUseBlocks.length > 0
           ? result.toolUseBlocks
