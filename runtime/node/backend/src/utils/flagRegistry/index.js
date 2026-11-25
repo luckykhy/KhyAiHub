@@ -3764,6 +3764,16 @@ const FLAGS = {
   KHY_DISABLE_SESSION_PERSIST: { mode: 'default-on', off: ['1', 'true'], default: true },
   KHY_STRUCTURED_OUTPUT: { mode: 'default-on', off: ['0', 'false'], default: true },
   KHY_REPL_ACTIVE: { mode: 'opt-in', on: ['1'] },
+  // ── P2-B 收尾：KHY_INK_TUI_ACTIVE（2026-11-25）────────────────────────────
+  // 13 个读取点（已排除 4 个写入点与注释行）里 12 个是 `=== '1'` 或其反向 `!== '1'`，
+  // 一致表明「仅显式 1 开」。余 1 处（bootstrap/prefetch.js）用裸真值判断 if (env)，
+  // 对 env='true' 会与其余 12 处行为不同——这是代码分歧，不是登记能表达的，
+  // 已单独记录待人裁；本条按主流语义登记。
+  // 该 flag 目前 0 个 isFlagEnabled 调用方，故本条纯描述、零行为变更。
+  KHY_INK_TUI_ACTIVE: { mode: 'opt-in', on: ['1'] },
+  // 注：KHY_PLUGINS 故意不登记——它一身二用（plugin 名逗号列表 + 'off' kill-switch），
+  // 没有单一 (mode, off/on) 能同时忠实描述两者；且它同样 0 个 isFlagEnabled 调用方，
+  // 不登记不丢信息。待注册表支持「值型 + 关闭词」混合形态后再补。
 };
 
 // ── Android GUI loop: 4 gates (androidRef service + AndroidUiTool) ──────────
