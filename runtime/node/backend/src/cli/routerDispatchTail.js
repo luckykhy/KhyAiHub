@@ -33,6 +33,261 @@ function setRouterDispatchTailDeps(deps = {}) {
     chk = deps.chk;
   }
 }
+// printMemoryMap — the single authoritative memory hierarchy map (the human
+// entry: "one table, one entry"). Deliberately a TOP-LEVEL function, not nested
+// inside dispatchTailCommand, so check-file-ratchet's maxBlockLines growth lands
+// on this small leaf instead of further inflating the giant dispatch block.
+//
+// Pure read: only readdirSync/statSync. It must never call a write-side entry
+// such as ensureProjectMemoryIndex (that mkdirs + rewrites the project index);
+// the same discipline bars any capture-ledger write on this read path.
+//
+// All output goes through the injected notice printers (printInfo/printSuccess/
+// printWarn) so this change adds zero new stdout call sites — that is what keeps
+// the file's stdout-call-count metric flat under the ratchet.
+//
+// Content truth: works/design/memory-scheme/记忆方案-一表一入口-2026-11-26.md §3.
+//
+// @param {{printInfo:Function, printSuccess:Function, printWarn:Function}} io
+// @returns {{memoryDir:string, l1:{count:number,bytes:number},
+//   l6:{t1Path:string,t1Count:number,rootPath:string,rootCount:number}}}
+//   Live stats, returned so the `layers` branch can restate the L6 broken link
+//   without sweeping the disk a second time.
+function printMemoryMap(io) {
+  const { printInfo, printSuccess, printWarn } = io;
+  const fs = require('fs');
+  const path = require('path');
+  const paths = require('../memdir/paths');
+  const dataHome = require('../utils/dataHome');
+  const memdir = require('../memdir');
+
+  const memoryDir = paths.getMemoryDir();
+
+  // Recursive count+bytes over files matching `match` (every file when omitted).
+  // Fail-soft: a missing/unreadable directory contributes nothing.
+  const walkStat = (dir, match) => {
+    let count = 0;
+    let bytes = 0;
+    const step = (d) => {
+      let entries;
+      try {
+        entries = fs.readdirSync(d, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) {
+          step(p);
+        } else if (!match || match(e.name)) {
+          count += 1;
+          try {
+            bytes += fs.statSync(p).size;
+          } catch {
+            /* raced deletion — skip this file */
+          }
+        }
+      }
+    };
+    step(dir);
+    return { count, bytes };
+  };
+  const fileBytes = (p) => {
+    try {
+      return fs.statSync(p).size;
+    } catch {
+      return 0;
+    }
+  };
+  const human = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+
+  // L1: the four-tier + flat-root frontmatter bodies (the only hand-editable
+  // memory files). listMemories() already reflects the post-BP2 one-level walk.
+  const l1 = memdir.listMemories();
+  const l1Bytes = l1.reduce((s, m) => s + (m.size || 0), 0);
+  const l0Path = paths.getMemoryIndexPath();
+  const l3Path = dataHome.resolveDataPath('cognitive_snapshots', 'offload');
+  const l3 = walkStat(l3Path, (n) => n.endsWith('.json'));
+  const l4Dir = path.join(memoryDir, '.archive');
+  const l4 = walkStat(l4Dir);
+  const l5Logs = walkStat(path.join(memoryDir, 'logs'), (n) => n.endsWith('.md'));
+  const l5State = fileBytes(path.join(memoryDir, '.distill.json'));
+  // L6 is a known broken link: appendProjectProgress + opening recall read/write
+  // the ROOT projects tree, while the real PROGRESS.md files live in the T1
+  // agents/projects tree. Count both so the human sees the split.
+  const l6T1Path = dataHome.resolveDataPath('projects');
+  const l6RootPath = path.join(dataHome.getProjectDataHome(), 'projects');
+  const l6T1 = walkStat(l6T1Path, (n) => n === 'PROGRESS.md');
+  const l6Root = walkStat(l6RootPath, (n) => n === 'PROGRESS.md');
+  const orphanDir = path.join(dataHome.getProjectDataHome(), 'memory');
+  const orphan = walkStat(orphanDir, (n) => n.endsWith('.md'));
+  const deadDb = path.join(dataHome.getProjectDataHome(), 'sessions.db');
+  const htmlTwins = walkStat(memoryDir, (n) => n.endsWith('.html'));
+
+  printSuccess('记忆层级图（唯一权威 · 一表一入口；内容真源：works/design/memory-scheme 记忆方案 §3）');
+  printInfo(`L0 索引层     MEMORY.md（禁手改，可重建）    ${l0Path}  ·  ${human(fileBytes(l0Path))}`);
+  printInfo(`L1 持久记忆层 四类 .md 本体（唯一允许人手改） ${memoryDir}  ·  ${l1.length} 条 / ${human(l1Bytes)}`);
+  printInfo('L2 短期会话层 进程内单例（无文件，退出即焚）  （无落盘路径）');
+  printInfo(`L3 冷卸载层   offload/*.json                  ${l3Path}  ·  ${l3.count} 条 / ${human(l3.bytes)}`);
+  printInfo(`L4 归档层     .archive/（忘记=归档，可恢复）   ${l4Dir}  ·  ${l4.count} 条 / ${human(l4.bytes)}`);
+  printInfo(`L5 派生层     logs/ + .distill.json（人只读）  ${memoryDir}  ·  ${l5Logs.count} 条日志 / ${human(l5Logs.bytes + l5State)}`);
+  printInfo(`L6 每项目层   PROGRESS.md（已知断链）         实际 T1 树 ${l6T1.count} 个 / root 树 ${l6Root.count} 个`);
+  printWarn(
+    `N 非层禁地（勿当层用/勿手改）：①孤儿 ${orphanDir}（${orphan.count} .md）②越级 projects 树 ${l6RootPath} ` +
+      `③死桩 ${deadDb}（${fileBytes(deadDb)} B）④仓根 .khy/memory（B8 禁造，实测不存在）⑤.html 孪生 ${htmlTwins.count} 个（归属待裁决，勿清）`
+  );
+  printSuccess(
+    `手改入口（唯一允许人手改的记忆文件）= ${memoryDir}　用 khy memory list 看条目 · khy memory path <name> 取绝对路径`
+  );
+
+  return {
+    memoryDir,
+    l1: { count: l1.length, bytes: l1Bytes },
+    l6: { t1Path: l6T1Path, t1Count: l6T1.count, rootPath: l6RootPath, rootCount: l6Root.count },
+  };
+}
+
+// One-line summary for an index row: frontmatter description/name first, then
+// the first meaningful body line, so a frontmatter-less file (an autoDream
+// artifact, say) still yields a sentence instead of a blank cell.
+function _memoryIndexOneLiner(memdir, record) {
+  const fm = record.frontmatter || {};
+  const direct = String(fm.description || fm.name || '').trim();
+  if (direct) {
+    return direct;
+  }
+  try {
+    const full = memdir.readMemory(record.filename);
+    const line = String(full.body || '')
+      .split('\n')
+      .map((l) => l.replace(/^[#>\s*-]+/, '').trim())
+      .find((l) => l.length > 0);
+    if (line) {
+      return line.slice(0, 80);
+    }
+  } catch {
+    /* unreadable body — fall through to the placeholder */
+  }
+  return '（无摘要）';
+}
+
+// rebuildMemoryIndex — deterministic rebuild of the L0 MEMORY.md index from the
+// live L1 listing (`khy memory layers --rebuild-index`, design §5.1 "改（手改）").
+//
+// Why it exists: L0 is demoted to a regenerated derived index ("禁手改"), and the
+// model-side memory section is keyed on getMemoryIndexPath() mtime:size, so a
+// hand-edited L1 body stays invisible to the model until the index is rewritten.
+// It is also the only repair for stale rows — entries whose file now lives in
+// .archive/ survive every merge-style update forever.
+//
+// Reuse (no second traversal, no second row format): `listMemories()` enumerates
+// L1 through the same one-level walk the recall surface uses, `readMemory()`
+// supplies the fallback one-liner, and `updateMemoryIndex()` writes the rows
+// through the single memdir seam. The index is first reset to its non-row header
+// lines because updateMemoryIndex() only adds/updates by filename — a plain call
+// would be a merge, not a rebuild.
+//
+// Dream content is never folded in: the index is derived from the L1 listing
+// alone (autoDream's appended summary section is a separate concern).
+//
+// Idempotent: the expected content is compared before any write, so a second run
+// reports "no rebuild needed" and leaves mtime (hence the prompt cache key) alone.
+//
+// @param {{printInfo:Function, printSuccess:Function, printWarn:Function}} io
+// @returns {{rebuilt:boolean, before:number, after:number, indexPath:string, backup:string|null}}
+function rebuildMemoryIndex(io) {
+  const { printInfo, printSuccess, printWarn } = io;
+  const fs = require('fs');
+  const paths = require('../memdir/paths');
+  const memdir = require('../memdir');
+
+  const indexPath = paths.getMemoryIndexPath();
+  // A row is `- [title](relative/path.md) — one liner`; every other line is the
+  // human-facing scaffold (title / prose / section header) and is preserved.
+  const ROW = /^\s*-\s*\[[^\]]+\]\([^)]+\)/;
+  const DEFAULT_HEADER = [
+    '# 记忆索引',
+    '> 本文件由记忆系统自动维护，记录所有持久化记忆的索引。',
+    '## 记忆列表',
+  ];
+
+  const listed = memdir.listMemories();
+  // Sorted by filename rather than listMemories()' mtime order so the rebuild is
+  // byte-stable: editing one body must not reshuffle unrelated rows.
+  const ordered = listed
+    .slice()
+    .sort((a, b) => String(a.filename).localeCompare(String(b.filename)));
+  const entries = ordered.map((m) => ({
+    title: String((m.frontmatter || {}).name || m.filename),
+    filename: m.filename,
+    description: _memoryIndexOneLiner(memdir, m),
+  }));
+
+  let header = DEFAULT_HEADER.slice();
+  let beforeText = null;
+  try {
+    if (fs.existsSync(indexPath)) {
+      beforeText = fs.readFileSync(indexPath, 'utf8');
+      const kept = beforeText.split('\n').filter((l) => l.trim() && !ROW.test(l));
+      if (kept.length > 0) {
+        header = kept;
+      }
+    }
+  } catch {
+    header = DEFAULT_HEADER.slice();
+  }
+  const rows = entries.map((e) => `- [${e.title}](${e.filename}) — ${e.description}`);
+  // Same join updateMemoryIndex() performs; used only for the no-op probe.
+  const expected = header.concat(rows).join('\n') + '\n';
+  const before = beforeText === null ? 0 : beforeText.split('\n').filter((l) => ROW.test(l)).length;
+
+  if (beforeText === expected) {
+    printInfo(
+      `MEMORY.md 索引无需重建：${before} 条已与 L1 实际列举一致（listMemories() ${listed.length} 条）`
+    );
+    return { rebuilt: false, before, after: entries.length, indexPath, backup: null };
+  }
+
+  // Back up before touching the only human-visible L0 artifact. The suffix is
+  // not `.md`, so the backup stays invisible to every *.md scan. The stamp
+  // carries a time component: a date-only name would be silently overwritten by
+  // a second rebuild on the same day, destroying the only pre-rebuild snapshot.
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(
+    now.getHours()
+  )}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const backupPath = `${indexPath}.before-rebuild-${stamp}`;
+  let backup = null;
+  if (beforeText !== null) {
+    try {
+      fs.writeFileSync(backupPath, beforeText, 'utf-8');
+      backup = backupPath;
+    } catch (e) {
+      printWarn(`改前索引备份失败（仍继续重建）: ${e.message}`);
+    }
+  }
+
+  // mkdir first: on a fresh install the memory root may not exist yet, and the
+  // header-only seed below would otherwise ENOENT before updateMemoryIndex()
+  // (which ensures the dir itself) ever runs.
+  paths.ensureMemoryDirExists();
+  memdir._safeWriteFileSync(indexPath, `${header.join('\n')}\n`);
+  memdir.updateMemoryIndex(entries);
+
+  printSuccess(
+    `已重建 MEMORY.md 索引：改前 ${before} 条 → 改后 ${entries.length} 条（等于 listMemories() ${listed.length} 条）`
+  );
+  printInfo(`索引路径: ${indexPath}`);
+  if (backup) {
+    printInfo(`改前备份: ${backup}`);
+  } else if (beforeText !== null) {
+    printWarn('未生成改前备份，请从别处恢复改前索引。');
+  } else {
+    printInfo('改前不存在索引文件，故无备份。');
+  }
+  return { rebuilt: true, before, after: entries.length, indexPath, backup };
+}
 
 async function dispatchTailCommand(command, _ctx) {
   const {
@@ -294,14 +549,26 @@ async function dispatchTailCommand(command, _ctx) {
 
     // ── Memory / khy.md ──
     case 'memory': {
+      // Verb resolution (regression #1 fix): SUB_COMMANDS.memory registers
+      // layers/list/show/path/forget/distill/project, so parseInput shifts a
+      // known verb out of `args` into `subCommand`. Reading args[0] here would
+      // therefore always see '' and every verb would fall through to the
+      // default branch (the layer map + instruction files). Same idiom as the
+      // `gitignore` case below: subCommand wins, args[0] is only the fallback
+      // for verbs that are NOT registered.
+      const memSub = String(subCommand || args[0] || '').toLowerCase();
+      // subCommand already peeled → args is the remainder; otherwise args[0] is
+      // the verb and the remainder starts at [1].
+      const memRest = subCommand ? args : args.slice(1);
+
       // /memory distill — periodic memory distillation (Module 3).
       //   /memory distill                 — analyze + report (dry-run, nothing changes)
       //   /memory distill --apply         — ARCHIVE the forget set (reversible)
       //   /memory distill archived        — list archived memories
       //   /memory distill restore [file]  — restore one (or all) archived memories
-      if ((args[0] || '').toLowerCase() === 'distill') {
+      if (memSub === 'distill') {
         const distiller = require('../services/domain/memory/memoryEngine/distiller');
-        const sub = (args[1] || '').toLowerCase();
+        const sub = (memRest[0] || '').toLowerCase();
 
         if (sub === 'archived') {
           const archived = distiller.listArchived();
@@ -320,7 +587,7 @@ async function dispatchTailCommand(command, _ctx) {
         }
 
         if (sub === 'restore') {
-          const target = args[2] ? String(args[2]).trim() : null;
+          const target = memRest[1] ? String(memRest[1]).trim() : null;
           const res = distiller.restore(target ? { filename: target } : {});
           if (res.restored.length) {
             printSuccess(`已恢复 ${res.restored.length} 条记忆: ${res.restored.join(', ')}`);
@@ -357,7 +624,7 @@ async function dispatchTailCommand(command, _ctx) {
       // /memory project — 项目级记忆的人类可读入口 + 可维护 MEMORY.md 契约。
       //   /memory project          — 显示项目记忆目录/契约状态;若缺失则种下 MEMORY.md 契约
       //   /memory project --show   — 同上但额外打印契约种子全文(只读预览)
-      if ((args[0] || '').toLowerCase() === 'project' || (args[0] || '').toLowerCase() === 'proj') {
+      if (memSub === 'project' || memSub === 'proj') {
         const memdir = require('../memdir');
         const contract = require('../memdir/projectMemoryContract');
         const ensured = memdir.ensureProjectMemoryIndex(process.cwd());
@@ -390,6 +657,112 @@ async function dispatchTailCommand(command, _ctx) {
         return true;
       }
 
+      // ── 记忆人类入口（一表一入口）：layers / list / show / path / forget ──
+      // 动词与余参在 case 顶部一次性解出（memSub / memRest），此处不再重复读 args[0]。
+
+      // layers：唯一权威层级图 + L6 已知断链明细 + clear-memory 覆写 MEMORY.md 警告。
+      if (memSub === 'layers') {
+        // `khy memory layers --rebuild-index` — 手改 L1 本体后重建 L0 索引
+        // （设计 §5.1「改（手改）」；memory 段缓存键是索引 mtime:size，不重建
+        // 则模型在手改后仍看旧索引）。先重建再打层级图，图上 L0 字节数即改后值。
+        const rebuildFlag = options['rebuild-index'] || options.rebuildIndex;
+        if (rebuildFlag === true || rebuildFlag === 'true') {
+          try {
+            rebuildMemoryIndex({ printInfo, printSuccess, printWarn });
+          } catch (e) {
+            printError(`MEMORY.md 索引重建失败: ${e.message}`);
+          }
+        }
+        const stats = printMemoryMap({ printInfo, printSuccess, printWarn });
+        printInfo(
+          `L6 断链详情：项目进度文件 PROGRESS.md 当前实际落在 T1 树 ${stats.l6.t1Path}（共 ${stats.l6.t1Count} 个），` +
+            `而 appendProjectProgress/开场召回读写的 root 树 ${stats.l6.rootPath} 只有 ${stats.l6.rootCount} 个 —— 已知断链（works/design/memory-scheme 记忆方案 §8-Q13）。`
+        );
+        printWarn(
+          'clear-memory.js --apply 会把 MEMORY.md 一键覆写成「暂无记忆」模板（其扁平过滤当前命中 0 个文件却仍重置索引）；清空记忆请用 khy memory forget <name> 逐条归档（可恢复），不要跑 clear-memory.js。'
+        );
+        return true;
+      }
+
+      // list：列 L1 全部记忆（名称 + 相对路径 + 一句话摘要）。
+      if (memSub === 'list') {
+        const list = require('../memdir').listMemories();
+        if (!list.length) {
+          printInfo('L1 暂无记忆（用 /remember --type <user|feedback|project|reference> --name "标题" <内容> 添加）');
+          return true;
+        }
+        for (const m of list) {
+          const fm = m.frontmatter || {};
+          const oneLine = fm.description || fm.name || '（无摘要）';
+          printInfo(`${fm.name || m.filename}  ·  ${m.filename}  ·  ${oneLine}`);
+        }
+        return true;
+      }
+
+      // show <name>：打一条记忆全文。
+      if (memSub === 'show') {
+        const name = memRest[0];
+        if (!name) {
+          printWarn('用法: khy memory show <name>（<name> 见 khy memory list）');
+          return true;
+        }
+        const rec = require('../memdir').readMemory(name);
+        if (!rec.exists) {
+          printWarn(`未找到记忆: ${name}（用 khy memory list 查看可用名称）`);
+          return true;
+        }
+        printInfo(rec.body ? rec.body : '（空正文）');
+        return true;
+      }
+
+      // path <name>：打绝对路径（人拿它去编辑器里改——唯一允许人手改的落点）。
+      if (memSub === 'path') {
+        const name = memRest[0];
+        if (!name) {
+          printWarn('用法: khy memory path <name>（<name> 见 khy memory list）');
+          return true;
+        }
+        printInfo(require('../memdir/paths').getMemoryFilePath(name));
+        return true;
+      }
+
+      // forget <name>：归档（走 distiller 的 manifest，可 restore），绝不硬删。
+      // feedback 类记忆属协作偏好/软著证据链，要求 --yes（或交互确认）后才归档。
+      if (memSub === 'forget') {
+        const name = memRest[0];
+        if (!name) {
+          printWarn('用法: khy memory forget <name>（<name> 见 khy memory list；feedback 类需 --yes）');
+          return true;
+        }
+        const memdir = require('../memdir');
+        const distiller = require('../services/domain/memory/memoryEngine/distiller');
+        const rec = memdir.readMemory(name);
+        if (!rec.exists) {
+          printWarn(`未找到记忆: ${name}（用 khy memory list 查看可用名称）`);
+          return true;
+        }
+        const type = String((rec.frontmatter || {}).type || '').toLowerCase();
+        const yes = options.yes === true || options.yes === 'true';
+        if (type === 'feedback' && !yes) {
+          printWarn(
+            'feedback 类记忆属协作偏好/软著证据链，归档需确认：重试并加 --yes（归档可恢复：khy memory distill restore）。'
+          );
+          return true;
+        }
+        const res = distiller.applyPlan({
+          forget: [{ filename: name, type, reason: 'manual', detail: 'khy memory forget 手动归档' }],
+        });
+        if (res.archived.length) {
+          printSuccess(`已归档 ${res.archived.join(', ')}（可恢复：khy memory distill restore）`);
+        }
+        for (const f of res.failed) {
+          printError(`归档失败 ${f.filename}: ${f.error}`);
+        }
+        return true;
+      }
+
+      // 默认分支：最前面打唯一权威层级图，再落既有指令文件段。
+      printMemoryMap({ printInfo, printSuccess, printWarn });
       const instructionSvc = require('../services/instructionFileService');
       const fullSummary = instructionSvc.getInstructionSummary();
       // 生态层(蹭来的第三方规则)单独成段:混在 [KHY] 里会让人以为是自己写的。

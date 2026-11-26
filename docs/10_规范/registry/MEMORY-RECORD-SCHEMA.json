@@ -4,14 +4,15 @@
   "$registry": "docs/10_规范/registry/RULES-REGISTRY.json",
   "$ruleIds": [
     "MEMORY-002",
-    "MEMORY-003"
+    "MEMORY-003",
+    "MEMORY-005"
   ],
   "$consumedBy": [
     "scripts/ci/check-memory-schema.js",
     "scripts/ruleguard/lib/externalRules.js"
   ],
   "$status": "active",
-  "$updated": "2026-09-16",
+  "$updated": "2026-11-26",
   "ssot": {
     "doc": "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md",
     "sections": [
@@ -172,6 +173,88 @@
       "line": 17
     }
   },
+  "memoryLayersContract": {
+    "rule": "where 列只放数据家相对路径（分号分隔）或字面量「无文件」；散文与 file:line 代码引用放其余六列",
+    "contentSource": "works/design/memory-scheme/记忆方案-一表一入口-2026-11-26.md §3 唯一权威层级表（单点维护，两端同源）",
+    "enforcedBy": "scripts/ci/check-memory-schema.js 的 checkMemoryLayers（MEMORY-005 段）",
+    "assertionLevels": "形态无关四断言（.khy/ 前缀禁地 / 单根 / 不重叠 / L1 carrier 登记）为 ERROR；where 存在性与「MEMORY.md 索引条数 == 磁盘可召回条数」为 WARN——jest 临时数据家 / pip 形态 / KHY_OS_ROOT 外置三种形态未测，不能把本机形态导出成 CI error 判据",
+    "nonLayerRow": "N 行是禁地清单而非层，必须能点名 .khy/memory/ 才能禁它，故形态断言只跑在 L0–L6 七行上"
+  },
+  "memoryLayers": [
+    {
+      "layer": "L0 索引层",
+      "whatLivesHere": "MEMORY.md：人类可读索引，每条一行（标题 + 相对路径 + 一句话）。只放指针，不放事实本体",
+      "where": "T1-domains/memory/memory/MEMORY.md",
+      "whoReads": "人；memdir.loadMemoryPrompt() 每轮注入给模型（prompts.js getMemorySection）",
+      "whoWrites": "memdir.updateMemoryIndex（过 memdir._safeWriteFileSync 单点）；distiller；khy memory layers --rebuild-index；autoDream 自 BP8 起只准追加 dream 摘要段，禁整篇覆写",
+      "retention": "永久，随库共存；确定性可重建的派生索引",
+      "humanEditable": "否（禁手改）。改 L1 本体后须跑 khy memory layers --rebuild-index 重建，否则模型侧 memory 段缓存（MEMORY.md 的 mtime:size）在进程重启前仍是旧索引"
+    },
+    {
+      "layer": "L1 持久记忆层",
+      "whatLivesHere": "四类 frontmatter .md：user / feedback / project / reference，必带 name/description/type（+tier/updated）。事实本体只住这里；同根下扁平 .md 为存量布局，不搬移",
+      "where": "T1-domains/memory/memory/{user,feedback,project,reference}/*.md; T1-domains/memory/memory/*.md",
+      "whoReads": "memoryEngine 召回四层；人",
+      "whoWrites": "memdir.saveMemory（过 _safeWriteFileSync → memoryWriteSafety.planWrite）；memoryEngine.addStructuredMemory；memoryKairos LLM 整理",
+      "retention": "permanent=永久；cross_session=30 天半衰后降权（scoring.js BASE_HALFLIFE_DAYS_DEFAULT=30）；short_term 不落此层",
+      "humanEditable": "是（唯一允许人手改的记忆文件）。改内容不改索引",
+      "carrier": "runtime/node/backend/src/memdir/memdir.js"
+    },
+    {
+      "layer": "L2 短期会话层",
+      "whatLivesHere": "进程内单例数组：本次会话的临时事实与话题切换上下文。明确登记「无文件」，防止人去找一个不存在的路径（services/domain/memory/memoryEngine/sessionMemory.js 的 _store）",
+      "where": "无文件",
+      "whoReads": "同进程召回层",
+      "whoWrites": "同进程 addStructuredMemory（tier=short_term 路由）",
+      "retention": "进程退出即焚，零保留",
+      "humanEditable": "否（无文件可改）"
+    },
+    {
+      "layer": "L3 冷卸载层",
+      "whatLivesHere": "认知快照 offload：offload/<taskId>/<key>.<sha>.json，L1 装不下的冷数据",
+      "where": "T1-domains/memory/cognitive_snapshots/offload/",
+      "whoReads": "offloadStore 按 key 取回",
+      "whoWrites": "cognitiveSnapshot/offloadStore.js",
+      "retention": "任务结束 + 保留期后可清，不影响 L1 任何事实",
+      "humanEditable": "否"
+    },
+    {
+      "layer": "L4 归档层",
+      "whatLivesHere": ".archive/ + manifest.json：遗忘集，可恢复，「忘记=归档」的物理落点。.archive 下现存 8 个文件 = 4 条旧 .archived-<ISO> 后缀机制落的归档（无 manifest.json）+ 4 个 .html 孪生产物；2026-11-27 起 listArchived() 只读枚举把它们 surfaced 为 legacy-archive（来源不可考、暂不可 restore），不再零感知；不外迁不删除，其中 feedback 历史记忆属软著证据链",
+      "where": "T1-domains/memory/memory/.archive/",
+      "whoReads": "distiller.listArchived()；scripts/memory/restore-memory.js",
+      "whoWrites": "distiller.applyPlan（manifest 写）；khy memory forget 复用同一 manifest 格式",
+      "retention": "超保留期才真删",
+      "humanEditable": "否"
+    },
+    {
+      "layer": "L5 派生层",
+      "whatLivesHere": "logs/<YYYY>/<MM>/<date>.md 每日回合日志、.distill.json 蒸馏状态、.vectors.json 向量侧车。全是缓存/状态，不是记忆；logs 下的 .html 孪生同属本层历史残留，作者未定、归属待裁决前视同禁地不得清理",
+      "where": "T1-domains/memory/memory/logs/<YYYY>/<MM>/<date>.md; T1-domains/memory/memory/.distill.json; T1-domains/memory/memory/.vectors.json",
+      "whoReads": "各自引擎；人只读",
+      "whoWrites": "memoryKairos（logs）；distiller（.distill.json，BP7 起仅 apply 或 report 推进）；vectorStore（.vectors.json）",
+      "retention": "可重建，删了不丢任何 L1 事实",
+      "humanEditable": "否（人只读排查）"
+    },
+    {
+      "layer": "L6 每项目层",
+      "whatLivesHere": "某 cwd 的会话痕迹与 PROGRESS.md 跨会话检查点。默认按现状冻结 + 登记为已知断链：读写实际落在 root 树 projects/<sha256(cwd)[:16]>/memory/（2026-11-26 实测 60 目录 / 50 MEMORY.md / 0 PROGRESS.md），而 projectMemoryService 写 T1-domains/agents/projects/<hash>/memory/（同日实测 317 目录 / 218 MEMORY.md / 2 PROGRESS.md）",
+      "where": "projects/<sha256(cwd)[:16]>/memory/; T1-domains/agents/projects/<hash>/memory/",
+      "whoReads": "progressLog 开场召回；人",
+      "whoWrites": "projectMemoryService；progressLog.appendProgress；prompts.js 开场召回打同一棵 root 树",
+      "retention": "项目结束归档。注意 cwd 路径分隔符形态不同会落到不同 hash（实测正/反斜杠两个哈希）",
+      "humanEditable": "否"
+    },
+    {
+      "layer": "N 非层（禁地）",
+      "whatLivesHere": "五个「看起来像记忆层但其实不是」的位置：① memory/ 孤儿（实测仅 .distill.json 及其 BP1 前备份，0 个 .md）② projects/<hash>/memory 越级树（旧格式种子，0 个 PROGRESS.md）③ sessions.db 0 字节死桩 ④ 仓根 .khy/memory/ 只存在于文档，CLAUDE.md §二 B8 禁造 ⑤ .html 孪生产物，归属待裁决，裁决前视同禁地、不得清理",
+      "where": "memory/; projects/<sha256(cwd)[:16]>/memory/; sessions.db; .khy/memory/; T1-domains/memory/memory/**/*.html",
+      "whoReads": "无人（除排查）",
+      "whoWrites": "paths.js 便携特判删除后应无人",
+      "retention": "本表宣判后一次性清空/冻结，不再写入",
+      "humanEditable": "否"
+    }
+  ],
   "designatedEntries": [
     {
       "id": "khy-metadata",
@@ -226,13 +309,38 @@
         "line": 36
       },
       "notImplementedReason": "DESIGN-MEM-006 §6 守卫计划将「persistent 五字段 + 无凭据校验」列为待工具化项（line 56）；且 §3 未点名 context.share 的实现文件，本仓尚无检查器能证明调用方确实走了 context.share 而非直写持久记忆文件。故 implemented=false，检查器不对此条报 ERROR。"
+    },
+    {
+      "id": "memdir-markdown-memory",
+      "storage": "T1-domains/memory/memory（L0 索引 + L1 持久记忆 + L4 归档）",
+      "entry": "memdir.saveMemory / updateMemoryIndex / deleteMemory（一律过 _safeWriteFileSync 单点）",
+      "entryKind": "module-api",
+      "carrier": "runtime/node/backend/src/memdir/memdir.js",
+      "protectedPaths": [
+        "T1-domains/memory/memory/MEMORY.md",
+        "T1-domains/memory/memory/{user,feedback,project,reference}/*.md",
+        "T1-domains/memory/memory/.archive/"
+      ],
+      "forbidden": "绕过 memdir._safeWriteFileSync 直写 L0/L1/L4；整篇覆写 MEMORY.md 索引（BP8 起 autoDream 只准追加 dream 摘要段，权威重建交 khy memory layers --rebuild-index）",
+      "implemented": true,
+      "implementationEvidence": {
+        "doc": "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md",
+        "lines": [
+          38
+        ],
+        "note": "2026-11-26 补登记：实测唯一记忆写入单点即本 carrier。本条落地后 check-memory-schema.js 的 seam-unregistered 存量 WARN 消除；bypassWrites 登记的两处裸写（autoDream / distiller）仍是已知绕过点，照旧报 seam-bypass-write。"
+      },
+      "docSource": {
+        "doc": "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md",
+        "line": 38
+      }
     }
   ],
   "entryRegistrationRule": {
     "rule": "新增记忆持久化模块：先在本表加行登记，再动码",
     "docSource": {
       "doc": "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md",
-      "line": 38
+      "line": 40
     }
   },
   "enforcementPlan": {
@@ -270,27 +378,31 @@
     ]
   },
   "observed": {
-    "note": "以下为实测（非文档摘录）。路径均于 2026-09-16 在仓库根验证存在。",
-    "measuredAt": "2026-09-16",
+    "note": "以下为实测（非文档摘录）。路径均于 2026-11-26 在仓库根验证存在；runtimeStorageDir/runtimeStorageObserved 已按同日复测重列（旧值 .khy/memory/ 是文档口径，仓根 .khy 实测不存在）。",
+    "measuredAt": "2026-11-26",
     "memoryWriteSites": [
       "runtime/node/backend/src/services/domain/memory/cognitiveSnapshot/offloadStore.js",
       "runtime/node/backend/src/services/domain/memory/cognitiveSnapshot/snapshotManager.js"
     ],
-    "runtimeStorageDir": ".khy/memory/",
+    "runtimeStorageDir": "T1-domains/memory/memory",
     "runtimeStorageObserved": [
-      ".khy/memory/MEMORY.md",
-      ".khy/memory/feedback_system----_1c477a3f.md",
-      ".khy/memory/feedback_tool-execution-results_a3d9521e.md",
-      ".khy/memory/feedback/",
-      ".khy/memory/logs/",
-      ".khy/memory/.archive/",
-      ".khy/memory/.distill.json"
+      "T1-domains/memory/memory/MEMORY.md",
+      "T1-domains/memory/memory/MEMORY.html",
+      "T1-domains/memory/memory/user/zlibrary-access.md",
+      "T1-domains/memory/memory/user/zlibrary-access.html",
+      "T1-domains/memory/memory/{feedback,project,reference}/（三目录实测均为空）",
+      "T1-domains/memory/memory/logs/<YYYY>/<MM>/<date>.md",
+      "T1-domains/memory/memory/.archive/（8 条目 / 19,355 字节）",
+      "T1-domains/memory/memory/.distill.json",
+      "T1-domains/memory/cognitive_snapshots/offload/",
+      "memory/（孤儿：仅 .distill.json 187B 及其 BP1 前备份 187B，0 个 .md）",
+      "sessions.db（0 字节死桩）"
     ],
     "recordShapeOnDisk": null,
-    "recordShapeNote": "实测 .khy/memory/ 下为 Markdown 散文 + 目录，未发现带五字段的结构化记录文件；故本 schema 当前约束的是**写入方必须提供的字段契约**，而非磁盘上已存在的记录形状。checker 不得因磁盘无结构化记录而误报全库。",
+    "recordShapeNote": "实测 T1-domains/memory/memory 下为 Markdown 散文 + 目录（旧表述 .khy/memory/ 是文档口径，仓根 .khy 实测不存在），未发现带五字段的结构化记录文件；故本 schema 当前约束的是**写入方必须提供的字段契约**，而非磁盘上已存在的记录形状。checker 不得因磁盘无结构化记录而误报全库。",
     "canonicalWriteSeam": {
       "file": "runtime/node/backend/src/memdir/memdir.js",
-      "note": "实测（2026-09-16，非文档摘录）：仓库实际存在的记忆写入单点。DESIGN-MEM-006 §3 未把它登记为「指定入口」，而 §3 明写「新增记忆持久化模块：先在本表加行登记，再动码」——现有实现属未登记状态。",
+      "note": "实测（2026-09-16 首测，2026-11-26 复核，非文档摘录）：仓库实际存在的记忆写入单点。2026-11-26 起已按 DESIGN-MEM-006 §3「新增记忆持久化模块：先在本表加行登记，再动码」补登为 designatedEntries 的 memdir-markdown-memory 条目，未登记状态就此消除。",
       "api": [
         {
           "fn": "saveMemory(type, name, content, options)",
@@ -318,26 +430,26 @@
       {
         "file": "runtime/node/backend/src/assistant/autoDream.js",
         "lines": [
-          214,
-          248,
-          256
+          330,
+          364,
+          184
         ],
-        "what": "fs.writeFileSync 直接覆写 dream_*.md、记忆文件与 MEMORY.md 索引",
-        "flag": "绕过 memdir._safeWriteFileSync 裸写，AI 直接产出整个 MEMORY.md 内容"
+        "what": "fs.writeFileSync 写 dream_*.md 与记忆文件；fs.appendFileSync 追加 MEMORY.md 的 dream 摘要段",
+        "flag": "绕过 memdir._safeWriteFileSync 裸写；MEMORY.md 自 BP8 起只追加，不再整篇覆写"
       },
       {
         "file": "runtime/node/backend/src/services/domain/memory/memoryEngine/distiller.js",
         "lines": [
           304,
           320,
-          468
+          559
         ],
         "what": "fs.writeFileSync 写 .archive/manifest.json、MEMORY.md 索引、state 文件",
         "flag": "同样绕过 memdir seam 直写 MEMORY.md 索引"
       }
     ],
     "entryRegistrationGap": {
-      "note": "实测绕过点：见 bypassWrites。登记状态：memdir.js seam 尚未出现在 designatedEntries 中。",
+      "note": "实测绕过点：见 bypassWrites。登记状态：memdir.js seam 已于 2026-11-26 补登为 designatedEntries 的 memdir-markdown-memory 条目（此前为未登记状态）；bypassWrites 的两处裸写仍是已知绕过点，未登记亦未消除。",
       "assertion": "新增记忆持久化模块：先在本表 designatedEntries 加行登记，再动码（DESIGN-MEM-006 §3）"
     }
   }

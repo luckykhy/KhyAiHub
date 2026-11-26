@@ -266,6 +266,9 @@ const ROUTER_COMMANDS = [
 ];
 
 const ROUTER_SUB_COMMANDS = {
+  // 记忆人类入口（一表一入口，works/design/memory-scheme 记忆方案 §5.3）：
+  // layers/list/show/path/forget 为命令面新增，distill/project 为既有子命令，一并登记使 `khy memory <TAB>` 补全可见。
+  memory: ['layers', 'list', 'show', 'path', 'forget', 'distill', 'project'],
   data: ['fetch', 'list'],
   // 与 handlers/vision.js 的 manifest.subCommands 双保险：预扫描缓存冷启动时
   // getRouterSubCommands() 的自动补充拿不到 manifest，这一行保证补全仍可见。
@@ -322,6 +325,7 @@ const ROUTER_SUB_COMMANDS = {
     'key',
     'add',
     'pool',
+    'import-zcode-catalog',
   ],
   plugin: ['list', 'reload', 'gateway', 'init', 'dev', 'doctor', 'link', 'unlink'],
   pool: [
@@ -1494,7 +1498,12 @@ const BUILTIN_SLASH_COMMANDS = [
   {
     cmd: '/init',
     label: '初始化项目',
-    desc: '为当前项目生成/刷新项目记忆与元数据脚手架,对齐 Claude Code /init',
+    // 2026-11-22 订正（[DESIGN-ARCH-223] §6.2 仲裁）：原 desc 写的是
+    // 「为当前项目生成/刷新项目记忆与元数据脚手架,对齐 Claude Code /init」——
+    // 那描述的是 init-project **技能**的职责，不是本命令的。本命令的 route 命中
+    // handlers/init.js 的 khy OS 初始化向导（数据库/端口/.env/种子/khy.md/AI 网关）。
+    // 另注：环境检测无 issue 且未传 --force 时它只打印一行「无需初始化」，一个提问都不出。
+    desc: 'khy OS 初始化向导：数据库类型与端口、.env、种子数据、khy.md、AI 网关配置（环境无 issue 时需 --force）',
     route: 'init',
     category: 'dev',
   },
