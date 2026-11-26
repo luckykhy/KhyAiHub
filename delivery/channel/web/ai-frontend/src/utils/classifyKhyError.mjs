@@ -13,6 +13,7 @@ const CODES = Object.freeze({
   PERMISSION_DENIED:         { hint: '该操作需要你显式授权，重新执行并选择允许', category: 'auth',     severity: 'error',  recoverable: false, retryable: false },
   AUTH_REQUIRED:             { hint: '请先登录或配置 API Key',      category: 'auth',     severity: 'error',  recoverable: true,  retryable: true  },
   AUTH_INVALID:              { hint: 'API Key 或凭据失效，重新填写后再试', category: 'auth',     severity: 'error',  recoverable: true,  retryable: false },
+  AUTH_USER_NOT_FOUND:       { hint: '该账号尚未注册：检查拼写或改用邮箱，或先注册一个账号', category: 'auth',     severity: 'warn',   recoverable: true,  retryable: false },
   PAIRING_EXPIRED:           { hint: '配对码已过期，在主端生成新码后重新配对', category: 'auth',     severity: 'warn',   recoverable: true,  retryable: true  },
   TIMEOUT:                   { hint: '目标端长时间无响应，稍后重试或换用更快的模型/端点', category: 'network',  severity: 'warn',   recoverable: true,  retryable: true  },
   NETWORK_UNREACHABLE:       { hint: '检查端点地址与本机网络，或改用本地模型', category: 'network',  severity: 'error',  recoverable: true,  retryable: true  },
@@ -160,7 +161,7 @@ function _mkEnv(code, message, extra = {}) {
   const spec = CODES[key] || CODES.UNKNOWN;
   const err = new Error(String(message || spec.hint || key));
   err.code = key;
-  err.hint = spec.hint;
+  err.hint = extra.hint || spec.hint;
   err.recoverable = !!spec.recoverable;
   err.retryable = !!spec.retryable;
   err.category = extra.category || spec.category;
@@ -171,12 +172,64 @@ function _mkEnv(code, message, extra = {}) {
   return err;
 }
 
+/**
+ * Envelope first.
+ *
+ * The backend's `apiResponse.fail()` emits `{ success:false, error:{ code, message,
+ * hint, category, severity, … } }` — **with no top-level message**. That error
+ * object is the server's own already-classified verdict, which beats re-guessing
+ * it from the HTTP status on the frontend.
+ *
+ * Why the order is load-bearing: `routes/passwordReset.js:153` uses AUTH_INVALID to
+ * say 「当前密码错误」 (401). Going through STATUS_TABLE first would rewrite that
+ * 401 into AUTH_REQUIRED — turning "wrong password" into "please log in", which
+ * misleads more than the English boilerplate it replaced.
+ *
+ * This module is a zero-dependency leaf (see the file header), so the read is
+ * inlined rather than importing any envelope helper. It also catches errorHandler's
+ * flat shape `{ success:false, message }` on the way.
+ */
+function _fromEnvelope(err) {
+  const data = err && err.response && err.response.data;
+  const env = data && data.error;
+  let code = '';
+  let message = '';
+  let hint;
+  let category;
+  let severity;
+  if (env && typeof env === 'object') {
+    code = typeof env.code === 'string' ? env.code.trim() : '';
+    message = typeof env.message === 'string' ? env.message.trim() : '';
+    hint = typeof env.hint === 'string' && env.hint.trim() ? env.hint.trim() : undefined;
+    category = env.category;
+    severity = env.severity;
+  } else if (typeof env === 'string' && env.trim()) {
+    // A few routes (routes/wx.js, ai-backend's aiGatewayAdmin) send error as a string.
+    message = env.trim();
+  } else if (data && typeof data.message === 'string' && data.message.trim()) {
+    // errorHandler's fallback envelope: top-level message, no error object.
+    message = data.message.trim();
+  }
+  if (!code && !message) return null;
+  return _mkEnv(code || 'UNKNOWN', message || code, { cause: err, hint, category, severity });
+}
+
 export function classifyKhyError(err, opts = {}) {
   const fallbackCode = typeof opts.fallbackCode === 'string' ? opts.fallbackCode : 'UNKNOWN';
   if (err && err.isKhyError === true && typeof err.code === 'string') return err;
 
-  const rawMessage = (err && err.message) ? String(err.message)
-    : (err == null ? '' : String(err));
+  // Envelope first: the server already classified this; do not re-derive it with
+  // the status table.
+  const fromEnvelope = _fromEnvelope(err);
+  if (fromEnvelope) return fromEnvelope;
+
+  // Only take text when err really is a string, or carries a string message.
+  // The old `err == null ? '' : String(err)` stringified any plain object into
+  // "[object Object]" (a view-thrown {response:{…}} is exactly that shape), so the
+  // status-table branch's message became gibberish.
+  const rawMessage = err && typeof err.message === 'string' && err.message
+    ? err.message
+    : (typeof err === 'string' ? err : '');
   const status = _extractStatus(err);
   const nodeCode = _extractNodeCode(err);
 

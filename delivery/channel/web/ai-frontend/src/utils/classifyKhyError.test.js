@@ -164,3 +164,50 @@ describe('枚举常量', () => {
     expect(Object.isFrozen(CODES)).toBe(true);
   });
 });
+
+// Envelope first: the backend's apiResponse.fail has already classified the
+// failure, so the frontend must not re-derive it from the status table — a 401
+// would be rewritten to AUTH_REQUIRED, turning 「当前密码错误」
+// (routes/passwordReset.js:153) into 「请先登录」. These cases pin that order.
+describe('信封优先于状态表', () => {
+  const httpError = (status, data) => ({ response: { status, data } });
+
+  it('Khy 信封的 code/message 原样透出，不被状态表改写', () => {
+    const err = classifyKhyError(httpError(401, { error: { code: 'AUTH_INVALID', message: '当前密码错误', category: 'auth', severity: 'error' } }));
+    expect(err.code).toBe('AUTH_INVALID');
+    expect(err.message).toBe('当前密码错误');
+    expect(err.category).toBe('auth');
+  });
+
+  it('401 + AUTH_USER_NOT_FOUND 不会被降级成 AUTH_REQUIRED', () => {
+    const err = classifyKhyError(httpError(401, { error: { code: 'AUTH_USER_NOT_FOUND', message: '用户名不存在' } }));
+    expect(err.code).toBe('AUTH_USER_NOT_FOUND');
+    expect(err.message).toBe('用户名不存在');
+  });
+
+  it('信封自带的 hint 优先于本地 CODES 表的 hint', () => {
+    const err = classifyKhyError(httpError(400, { error: { code: 'INVALID_ARGUMENT', message: 'x', hint: '服务端给的更具体的提示' } }));
+    expect(err.hint).toBe('服务端给的更具体的提示');
+  });
+
+  it('字符串形 error 也读得到', () => {
+    const err = classifyKhyError(httpError(400, { error: '该密钥已存在' }));
+    expect(err.message).toBe('该密钥已存在');
+  });
+
+  it('扁平兜底信封 {message} 也读得到', () => {
+    const err = classifyKhyError(httpError(400, { message: 'Invalid credentials' }));
+    expect(err.message).toBe('Invalid credentials');
+  });
+
+  it('没有信封时仍然走状态表（回归保护）', () => {
+    const err = classifyKhyError(httpError(503, {}));
+    expect(err.code).toBe('MODEL_OVERLOADED');
+  });
+
+  it('error 是空对象时不误判为有信封', () => {
+    const err = classifyKhyError(httpError(400, { error: {} }));
+    expect(err.code).toBe('INVALID_ARGUMENT');
+    expect(err.message).not.toContain('[object Object]');
+  });
+});
