@@ -179,7 +179,9 @@ const buildQrLoginPage = (token) => `<!doctype html>
         });
         const data = await response.json();
         if (!response.ok || !data.success) {
-          throw new Error(data.message || '确认失败');
+          // Khy 信封把 message 嵌在 error 下，顶层 message 是 errorHandler 的兜底形状。
+          // 只读 data.message 会把 apiResponse.fail 产出的真话全部吞掉，永远显示兜底文案。
+          throw new Error(data.error?.message || data.message || '确认失败');
         }
         statusEl.className = 'status ok';
         statusEl.textContent = '登录成功！请返回桌面浏览器继续操作。';
@@ -306,6 +308,18 @@ router.post(
         },
       });
 
+      // 安全取舍（用户 2026-11-26 明示）：本分支对外承认「账号不存在」。
+      // 这让 /login 成为一个用户枚举 oracle —— 攻击者可凭 401 的 error.code 区分
+      // AUTH_USER_NOT_FOUND 与 AUTH_INVALID 来探测已注册的账号名。接受它的理由：
+      //   ① 本机自托管产品，注册是邀请/局域网场景，账号名不是秘密；
+      //   ② 真实用户最高频的求助是「我到底有没有账号」，旧文案（两种情况同一句
+      //      「用户名或密码错误」）逼他们去翻本机凭据文件，而那个文件的位置并不显眼；
+      //   ③ HTTP 状态码仍统一 401，server.js 挂的 authLimiter 不变 —— 爆破一个
+      //      已知账号与枚举全部账号的成本没有数量级变化。
+      // 若将来要收回这个 oracle：把下面两个分支合并回同一个 code + 同一条文案即可，
+      // 前端 mapLoginError 已按 code 分支，改回单分支不需要动 UI。
+      // 注意：日志侧的 details.reason（user_not_found / invalid_password）本来就是如实的，
+      // 撒谎的只有线上报文——本改动只是让报文跟上日志。
       if (!user) {
         // 记录登录失败日志
         await UserLogService.logUserAction({
@@ -322,7 +336,7 @@ router.post(
           },
         });
 
-        return apiResponse.fail(res, 'AUTH_INVALID', '用户名或密码错误', {status:401});
+        return apiResponse.fail(res, 'AUTH_USER_NOT_FOUND', '用户名不存在：请检查拼写或改用邮箱登录；没有账号请先注册', {status:401});
       }
 
       // 验证密码
@@ -523,8 +537,11 @@ router.post(
         },
       });
 
+      // 与 POST /login 同一套区分（见上方的安全取舍注释）：账号不存在与密码错误
+      // 是两条不同的真话。文案用英文是因为本 QR 段其余文案都是英文。
+      // 只有 code 是契约：前端与扫码页都按 code 分支，改文案不会打断它们。
       if (!user) {
-        return apiResponse.fail(res, 'AUTH_INVALID', 'Invalid username or password', {status:401});
+        return apiResponse.fail(res, 'AUTH_USER_NOT_FOUND', 'Invalid username or password: no such account', {status:401});
       }
 
       const validPassword = await user.comparePassword(password);
