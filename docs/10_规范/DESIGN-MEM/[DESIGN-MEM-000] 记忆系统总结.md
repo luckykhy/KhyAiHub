@@ -32,7 +32,7 @@ khy-os 记忆系统存在大量垃圾记忆，需要：
 - 确认了所有记忆存储位置
 
 **关键发现**：
-- 核心记忆：`.khy/memory/` 目录
+- 核心记忆：`works/data/khy/T1-domains/memory/memory/` 目录
 - 成长数据：`.khy/growth/` 目录
 - 学习缓存：`.khy/skills/` 目录
 - 训练数据：`.khy/training/` 目录
@@ -249,7 +249,7 @@ khy memory distill --apply
 **问题 1：记忆丢失**
 ```bash
 # 检查归档目录
-ls .khy/memory/.archive/
+ls works/data/khy/T1-domains/memory/memory/.archive/
 
 # 恢复记忆
 npm run memory:restore:all
@@ -264,7 +264,7 @@ khy memory distill --apply
 **问题 3：记忆过期**
 ```bash
 # 检查记忆保鲜期
-cat .khy/memory/.distill.json
+cat works/data/khy/T1-domains/memory/memory/.distill.json
 
 # 更新过期记忆
 /remember --type project --name "项目架构" --desc "更新后的架构" 新的架构内容
@@ -277,7 +277,7 @@ cat .khy/memory/.distill.json
 export KHY_DISABLE_MEMORY=1
 
 # 2. 从备份恢复
-cp -r /backup/.khy/memory/* .khy/memory/
+cp -r /backup/works/data/khy/T1-domains/memory/memory/* works/data/khy/T1-domains/memory/memory/
 
 # 3. 重建索引
 khy memory project

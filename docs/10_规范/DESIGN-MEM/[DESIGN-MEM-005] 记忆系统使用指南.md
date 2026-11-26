@@ -94,7 +94,7 @@ echo $KHY_MEMORY_TIERS
 **查看记忆索引**：
 ```bash
 # 查看记忆索引
-cat .khy/memory/MEMORY.md
+cat works/data/khy/T1-domains/memory/memory/MEMORY.md
 
 # 查看记忆状态
 khy memory project
@@ -103,13 +103,13 @@ khy memory project
 **查看特定记忆**：
 ```bash
 # 查看用户记忆
-ls .khy/memory/user/
+ls works/data/khy/T1-domains/memory/memory/user/
 
 # 查看项目记忆
-ls .khy/memory/project/
+ls works/data/khy/T1-domains/memory/memory/project/
 
 # 查看反馈记忆
-ls .khy/memory/feedback/
+ls works/data/khy/T1-domains/memory/memory/feedback/
 ```
 
 ### 2.3 更新记忆
@@ -120,7 +120,7 @@ ls .khy/memory/feedback/
 /remember --type feedback --name "回复风格" --desc "新的回复风格偏好" 更新后的内容
 
 # 方法 2：直接编辑文件
-vim .khy/memory/feedback_response-style_*.md
+vim works/data/khy/T1-domains/memory/memory/feedback_response-style_*.md
 ```
 
 **更新记忆索引**：
@@ -240,10 +240,10 @@ export KHY_MEMORY_DISTILL_AUTO=report  # 或 archive
 **手动检索**：
 ```bash
 # 查看记忆索引
-cat .khy/memory/MEMORY.md
+cat works/data/khy/T1-domains/memory/memory/MEMORY.md
 
 # 搜索记忆内容
-grep -r "关键词" .khy/memory/
+grep -r "关键词" works/data/khy/T1-domains/memory/memory/
 ```
 
 ### 4.3 记忆备份
@@ -251,7 +251,7 @@ grep -r "关键词" .khy/memory/
 **备份记忆**：
 ```bash
 # 备份整个记忆目录
-cp -r .khy/memory/ /backup/memory_$(date +%Y%m%d)/
+cp -r works/data/khy/T1-domains/memory/memory/ /backup/memory_$(date +%Y%m%d)/
 
 # 备份成长数据
 cp -r .khy/growth/ /backup/growth_$(date +%Y%m%d)/
@@ -260,7 +260,7 @@ cp -r .khy/growth/ /backup/growth_$(date +%Y%m%d)/
 **恢复备份**：
 ```bash
 # 恢复记忆目录
-cp -r /backup/memory_20260904/ .khy/memory/
+cp -r /backup/memory_20260904/ works/data/khy/T1-domains/memory/memory/
 
 # 恢复成长数据
 cp -r /backup/growth_20260904/ .khy/growth/
@@ -300,7 +300,7 @@ cp -r /backup/growth_20260904/ .khy/growth/
 **问题 1：记忆丢失**
 ```bash
 # 检查归档目录
-ls .khy/memory/.archive/
+ls works/data/khy/T1-domains/memory/memory/.archive/
 
 # 恢复记忆
 npm run memory:restore:all
@@ -315,7 +315,7 @@ khy memory distill --apply
 **问题 3：记忆过期**
 ```bash
 # 检查记忆保鲜期
-cat .khy/memory/.distill.json
+cat works/data/khy/T1-domains/memory/memory/.distill.json
 
 # 更新过期记忆
 /remember --type project --name "项目架构" --desc "更新后的架构" 新的架构内容
@@ -336,7 +336,7 @@ export KHY_DISABLE_MEMORY=1
 
 **步骤 2：从备份恢复**
 ```bash
-cp -r /backup/.khy/memory/* .khy/memory/
+cp -r /backup/works/data/khy/T1-domains/memory/memory/* works/data/khy/T1-domains/memory/memory/
 ```
 
 **步骤 3：重建索引**
@@ -363,7 +363,7 @@ khy memory project
 khy memory distill
 
 # 检查记忆目录大小
-du -sh .khy/memory/
+du -sh works/data/khy/T1-domains/memory/memory/
 ```
 
 ### 7.2 性能监控
@@ -377,13 +377,13 @@ du -sh .khy/memory/
 **监控命令**：
 ```bash
 # 查看记忆统计
-find .khy/memory -name "*.md" | wc -l
+find works/data/khy/T1-domains/memory/memory -name "*.md" | wc -l
 
 # 查看各类型记忆数量
-find .khy/memory/user -name "*.md" | wc -l
-find .khy/memory/feedback -name "*.md" | wc -l
-find .khy/memory/project -name "*.md" | wc -l
-find .khy/memory/reference -name "*.md" | wc -l
+find works/data/khy/T1-domains/memory/memory/user -name "*.md" | wc -l
+find works/data/khy/T1-domains/memory/memory/feedback -name "*.md" | wc -l
+find works/data/khy/T1-domains/memory/memory/project -name "*.md" | wc -l
+find works/data/khy/T1-domains/memory/memory/reference -name "*.md" | wc -l
 ```
 
 ### 7.3 定期维护
@@ -397,7 +397,7 @@ khy memory distill --apply
 khy memory project
 
 # 3. 备份记忆
-cp -r .khy/memory/ /backup/memory_$(date +%Y%m%d)/
+cp -r works/data/khy/T1-domains/memory/memory/ /backup/memory_$(date +%Y%m%d)/
 
 # 4. 清理过期记忆
 npm run memory:clear:p2 --apply

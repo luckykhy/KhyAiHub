@@ -251,7 +251,7 @@ updated: 2026-09-04T00:00:00.000Z
 /remember --type feedback --name "回复风格" --desc "新的回复风格偏好" 更新后的内容
 
 # 或者直接编辑记忆文件
-编辑 .khy/memory/feedback_response-style_xxxxxxxx.md
+编辑 works/data/khy/T1-domains/memory/memory/feedback_response-style_xxxxxxxx.md
 ```
 
 ### 5.3 记忆清理时机

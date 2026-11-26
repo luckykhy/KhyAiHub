@@ -364,7 +364,7 @@ updated: 2026-09-04T00:00:00.000Z
 1. **选择模板**：根据记忆类型选择合适模板
 2. **复制模板**：复制模板内容到新文件
 3. **填写信息**：替换 `[占位符]` 为实际信息
-4. **保存文件**：保存到 `.khy/memory/` 目录
+4. **保存文件**：保存到 `works/data/khy/T1-domains/memory/memory/` 目录
 
 ### 6.2 命名规范
 
@@ -404,10 +404,10 @@ updated: 2026-09-04T00:00:00.000Z
 <!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
 > **标记依据**：文中无根锚定路径主张，无从判定是否落码；保守标 todo 待人工复核。
 # 1. 复制模板
-cp docs/03_DESIGN_设计/\[DESIGN-MEM-003\]\ 记忆模板库.md .khy/memory/user_basic-profile_$(uuidgen | cut -c1-8).md
+cp docs/03_DESIGN_设计/\[DESIGN-MEM-003\]\ 记忆模板库.md works/data/khy/T1-domains/memory/memory/user_basic-profile_$(uuidgen | cut -c1-8).md
 
 # 2. 编辑文件
-vim .khy/memory/user_basic-profile_*.md
+vim works/data/khy/T1-domains/memory/memory/user_basic-profile_*.md
 
 # 3. 填写信息
 # 替换 [用户称呼] 为实际称呼
@@ -421,7 +421,7 @@ vim .khy/memory/user_basic-profile_*.md
 /remember --type project --name "khy-os 架构" --desc "khy-os 项目架构约定" 使用 L0-L6 分层架构，2 空格缩进，单引号
 
 # 2. 或手动创建
-cat > .khy/memory/project_khy-os-architecture_$(uuidgen | cut -c1-8).md << EOF
+cat > works/data/khy/T1-domains/memory/memory/project_khy-os-architecture_$(uuidgen | cut -c1-8).md << EOF
 ---
 name: project-khy-os-architecture
 description: khy-os 项目架构约定

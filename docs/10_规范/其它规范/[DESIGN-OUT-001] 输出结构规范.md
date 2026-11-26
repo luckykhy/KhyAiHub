@@ -122,7 +122,7 @@ combined-2026-09-04.log
 | 用户配置 | `.khy/config.json` | ✓ | ✓ |
 | 数据库 | `.khy/sessions.db` | ✓ | ✓ |
 | 日志 | `.khy/logs/` | ✓ | ✗ |
-| 记忆 | `.khy/memory/` | ✓ | ✓ |
+| 记忆 | `works/data/khy/T1-domains/memory/memory/` | ✓ | ✓ |
 | 模型 | `.khy/models/` | ✓ | ✗ |
 
 ---

@@ -27,7 +27,7 @@ v0.1.82 之前，KHY 存在多处无限制追加日志和归档的问题。典�
 | telemetry audit.log | `~/.khy/audit.log` | 遥测审计事件 | **5 MB 轮转** |
 | interaction_records.jsonl | `~/.khyquant/training/interaction_records.jsonl` | 训练数据记录 | **10,000 行 / 50 MB** |
 | interaction_quarantine.jsonl | `~/.khy/training/interaction_quarantine.jsonl` | 隔离记录 | **5,000 行 / 20 MB** |
-| 每日记忆日志 | `~/.khy/memory/logs/YYYY/MM/*.md` | 每天一个文件 | **90 天自动清除** |
+| 每日记忆日志 | `works/data/khy/T1-domains/memory/memory/logs/YYYY/MM/*.md` | 每天一个文件 | **90 天自动清除** |
 | 会话文件 | `~/.khy/sessions/*.jsonl` | 每会话一个文件 | **7 天自动清除** |
 | 任务输出 | `~/.khy/tmp/tasks/*.output` | 每任务一个文件 | **24 小时自动清除** |
 | checkpoint 归档 | `~/.khyquant/checkpoints/` | 保存检查点时 | **10 个/项目, 单文件 200 MB, 总量 500 MB** |
@@ -91,7 +91,7 @@ v0.1.82 之前，KHY 存在多处无限制追加日志和归档的问题。典�
 | `KHY_FOOTPRINT_NOTICE` | 开 | 设 `0` 只算不提示 |
 | `KHY_LIFECYCLE_RUNTIMEFOOTPRINTNOTICE` | 开 | 设 `off` 整条关掉（轻量模式的滚动 + 自检） |
 
-真源在 `services/backend/src/constants/serviceDefaults.js` 的 `AUDIT` / `LOGS` / `RUNTIME_FOOTPRINT` 三张冻结表。
+真源在 `runtime/node/backend/src/constants/serviceDefaults.js` 的 `AUDIT` / `LOGS` / `RUNTIME_FOOTPRINT` 三张冻结表。
 
 ---
 
