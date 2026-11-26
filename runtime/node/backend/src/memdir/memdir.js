@@ -27,10 +27,57 @@ const {
   getMemoryIndexPath,
   getMemoryFilePath,
   ensureMemoryDirExists,
+  MEMORY_SUBDIRS,
   MAX_ENTRYPOINT_LINES,
   MAX_ENTRYPOINT_BYTES,
   MEMORY_INDEX_NAME,
 } = require('./paths');
+
+// ── Memory file enumeration ────────────────────────────────────────────
+
+/**
+ * Enumerate every loadable memory file, as subdirectory-relative filenames.
+ *
+ * Two shapes coexist by design (see updateMemoryIndex):
+ *   - flat root files ('feedback_tool-execution-results_a3d9521e.md')
+ *   - one-level tiered files ('user/zlibrary-access.md')
+ *
+ * The walk is deliberately bounded: the memory root plus exactly one level of
+ * each canonical tier subdirectory (MEMORY_SUBDIRS). It does NOT recurse, so
+ * `.archive/` (already-forgotten memories) and `logs/` (dreaming transcripts)
+ * never enter the recall surface, and no second-level nesting is reachable.
+ *
+ * @returns {string[]} Filenames relative to the memory directory
+ */
+function _collectMemoryFiles() {
+  const memoryDir = getMemoryDir();
+  const out = [];
+
+  const scan = (dir, prefix) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // Missing or unreadable directory contributes nothing.
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isFile()) {
+        continue;
+      }
+      if (!entry.name.endsWith('.md') || entry.name === MEMORY_INDEX_NAME) {
+        continue;
+      }
+      out.push(prefix ? `${prefix}/${entry.name}` : entry.name);
+    }
+  };
+
+  scan(memoryDir, '');
+  for (const sub of MEMORY_SUBDIRS) {
+    scan(path.join(memoryDir, sub), sub);
+  }
+  return out;
+}
 
 // ── Frontmatter parsing ────────────────────────────────────────────────
 
@@ -499,9 +546,7 @@ function searchMemories(query) {
       return [];
     }
 
-    const files = fs
-      .readdirSync(memoryDir)
-      .filter((f) => f.endsWith('.md') && f !== MEMORY_INDEX_NAME);
+    const files = _collectMemoryFiles();
 
     for (const filename of files) {
       try {
@@ -553,9 +598,7 @@ function listMemories() {
       return [];
     }
 
-    const files = fs
-      .readdirSync(memoryDir)
-      .filter((f) => f.endsWith('.md') && f !== MEMORY_INDEX_NAME);
+    const files = _collectMemoryFiles();
 
     for (const filename of files) {
       try {
@@ -925,9 +968,7 @@ function _findExistingMemoryFilename(type, name) {
     if (!fs.existsSync(memoryDir)) {
       return null;
     }
-    const files = fs
-      .readdirSync(memoryDir)
-      .filter((f) => f.endsWith('.md') && f !== MEMORY_INDEX_NAME);
+    const files = _collectMemoryFiles();
     for (const filename of files) {
       try {
         const content = fs.readFileSync(path.join(memoryDir, filename), 'utf-8');

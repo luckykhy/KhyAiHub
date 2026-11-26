@@ -25,6 +25,12 @@ const MEMORY_INDEX_NAME = 'MEMORY.md';
 const MAX_ENTRYPOINT_LINES = 200;
 const MAX_ENTRYPOINT_BYTES = 25_000;
 
+// Canonical one-level subdirectories a memory .md may live in. Memories used to
+// be written flat into the memory root; the tiered layout keeps them one level
+// deep under a name matching their `type`. Anything else found in the root
+// (`.archive/`, `logs/`, …) is deliberately NOT part of this set.
+const MEMORY_SUBDIRS = ['user', 'feedback', 'project', 'reference'];
+
 // ── Path resolution ────────────────────────────────────────────────────
 
 let _cachedMemoryDir = null;
@@ -54,20 +60,16 @@ try {
 }
 
 /**
- * Resolve the DURABLE memory home. For regular installs this is
- * resolveDataPath('memory') — same root as getDataDir('memory') (DATA_PATHS
- * sends it to <dataHome>/T1-domains/memory/memory, off the compatibility
- * junction) — the root the dreaming/consolidation side writes to. For PORTABLE
- * deployments (.portable marker or KHYQUANT_PORTABLE_ROOT) it resolves to
- * getProjectDataHome()/memory so memory travels with the portable directory
- * instead of being pinned to the system-drive user home.
+ * Resolve the DURABLE memory home. Portable and regular installs resolve to the
+ * SAME address: resolveDataPath('memory') — the DATA_PATHS root
+ * <dataHome>/T1-domains/memory/memory, off the compatibility junction — the root
+ * the dreaming/consolidation side writes to. Memory therefore never drifts with
+ * the install directory: relocating or reinstalling the portable package cannot
+ * orphan the memory tree.
  * @returns {string}
  */
 function _dataHomeMemory() {
   const dataHome = require('../utils/dataHome');
-  if (typeof dataHome.isPortableDeployment === 'function' && dataHome.isPortableDeployment()) {
-    return path.join(dataHome.getProjectDataHome(), MEMORY_DIR_NAME);
-  }
   // Resolver, not getDataDir: callers probe existence and build candidate
   // lists (aiSession's MEMORY.md candidates, prompts.js statSync), and
   // creating the dir here would make "does it exist" always true. Same
@@ -147,13 +149,26 @@ function getMemoryIndexPath() {
 
 /**
  * Get the full path for a memory file.
- * @param {string} filename - File name (e.g., 'user_role.md')
+ *
+ * Accepts either a flat filename ('feedback_x.md') or a one-level tiered
+ * filename ('user/zlibrary-access.md'). Only the four canonical tier
+ * subdirectories are honored as a prefix; every other shape — including any
+ * `..` / `.` segment — is flattened to its leaf, so directory traversal stays
+ * impossible.
+ *
+ * @param {string} filename - File name (e.g., 'user_role.md' or 'user/role.md')
  * @returns {string}
  */
 function getMemoryFilePath(filename) {
   // Security: prevent directory traversal
-  const sanitized = path.basename(filename);
-  return path.join(getMemoryDir(), sanitized);
+  const raw = (filename == null ? '' : String(filename)).replace(/[/\\]+$/, '');
+  const parts = raw.split(/[/\\]+/);
+  const hasDotSegment = parts.some((p) => p === '.' || p === '..');
+  let rel = parts.length > 0 ? parts[parts.length - 1] : '';
+  if (!hasDotSegment && parts.length === 2 && MEMORY_SUBDIRS.includes(parts[0])) {
+    rel = `${parts[0]}/${rel}`;
+  }
+  return path.join(getMemoryDir(), rel);
 }
 
 /**
@@ -330,6 +345,7 @@ function _resetCache() {
 module.exports = {
   MEMORY_DIR_NAME,
   MEMORY_INDEX_NAME,
+  MEMORY_SUBDIRS,
   MAX_ENTRYPOINT_LINES,
   MAX_ENTRYPOINT_BYTES,
   getMemoryDir,
