@@ -121,10 +121,23 @@ const api = {
   // 进程监视器数据（窗口菜单 → 进程监视器）
   processInfo: () => ipcRenderer.invoke('app:processInfo'),
   getBrandingLinks: () => ipcRenderer.invoke('app:brandingLinks'),
-  // 网页版地址（设置优先，默认本机后端同源地址）与安装包入口（本机产物亮出文件，
-  // 没有产物则开发布页）。四端互跳都走这两条，渲染层不拼地址、不读文件系统。
-  webVersion: (): Promise<{ ok: boolean; url?: string; source?: 'settings' | 'default'; error?: string }> =>
-    ipcRenderer.invoke('app:webVersion'),
+  // 网页版地址与安装包入口（本机产物亮出文件，没有产物则开发布页）。四端互跳都走
+  // 这两条，渲染层不拼地址、不读文件系统。
+  //
+  // source 的四种取值对应四种真实来历，渲染层据此把话说清楚（见 TitleBar.openWebVersion）：
+  //   settings —— 设置里填的地址，主进程原样返回，不探测不启动（可能是远端机器）
+  //   running  —— 本机服务已经在跑（运行时文件或端口身份探测发现，含 vite 漂移后的真实端口）
+  //   started  —— 本机服务原本没跑，本次由主进程拉起来了
+  //   default  —— 保留的旧取值，当前实现已不再产出
+  webVersion: (): Promise<{
+    ok: boolean
+    url?: string
+    source?: 'settings' | 'running' | 'started' | 'default'
+    note?: string
+    hint?: string
+    logFile?: string
+    error?: string
+  }> => ipcRenderer.invoke('app:webVersion'),
   downloadArtifact: (
     platform: 'android' | 'windows'
   ): Promise<{ ok: boolean; state?: 'local' | 'release' | 'missing'; fileName?: string; filePath?: string; url?: string; error?: string }> =>
@@ -222,7 +235,12 @@ const api = {
   exportUsageCsv: (csv: string) => ipcRenderer.invoke('usage:exportCsv', csv),
   // 上下文窗口估算（estimateTokens 真源启发式 + 模型上下文窗口真源，P3-5/P3-6）
   estimateContextSize: (text?: string, model?: string) => ipcRenderer.invoke('context:size', text, model),
-  // 模型/provider 列表（终端同源采集叶 + presets 静态兜底，P3-7）
+  // 模型/provider 列表（终端同源采集叶 + presets 静态兜底，P3-7）。
+  // T-053：回包带 diagnostics —— 本次采集「隐藏了哪些适配器、为什么」（ notices/
+  // hiddenAdapters）、投影合并的重复 id（duplicateIds）、采集失败原因
+  // （collectError）、Auto 决策数据（auto，mode-axis 四档明细在这）、host 进程
+  // PATH 注入记录（pathInjected）。渲染层经 useModelCatalog 消费；main↔host 的
+  // models.listResult 整条透传，无需逐字段接线。
   listModels: () => ipcRenderer.invoke('models:list'),
   // 运行中后台任务计数（P3-6①：host 在途 ai.generate 集合，Composer 按钮数据源）
   backgroundStatus: () => ipcRenderer.invoke('background:status'),
@@ -335,7 +353,7 @@ const api = {
   providersRemove: (id: string) => ipcRenderer.invoke('providers:remove', id),
   // endpoints / models
   endpointsPresets: () => ipcRenderer.invoke('endpoints:presets'),
-  endpointsValidate: (input: { endpoint: string; protocol?: string; key?: string }) =>
+  endpointsValidate: (input: { endpoint: string; protocol?: string; keyId?: string }) =>
     ipcRenderer.invoke('endpoints:validate', input),
   modelsFetch: (input: { endpoint: string; protocol?: string; key?: string }) =>
     ipcRenderer.invoke('models:fetch', input),

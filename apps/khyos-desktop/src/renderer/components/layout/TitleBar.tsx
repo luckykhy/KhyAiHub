@@ -7,6 +7,7 @@ import { openWorkspace } from '../../utils/openWorkspace'
 import { keyLabelFor } from '../../shared/keymap'
 import { Icon, type IconName } from '../ui/Icon'
 import { BrandMark } from '../ui/BrandMark'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 const TITLEBAR_HEIGHT = 48
 const CAPTION_BUTTON_WIDTH = 46
@@ -110,7 +111,7 @@ export function TitleBar({
         openDirectoryPicker?: () => Promise<string | null>
         setSetting?: (k: string, v: unknown) => Promise<void>
         getBrandingLinks?: () => Promise<{ ok: boolean; feedback?: string; docs?: string; community?: string; issues?: string; error?: string }>
-        webVersion?: () => Promise<{ ok: boolean; url?: string; source?: 'settings' | 'default'; error?: string }>
+        webVersion?: () => Promise<{ ok: boolean; url?: string; source?: 'settings' | 'running' | 'started' | 'default'; note?: string; hint?: string; error?: string }>
         downloadArtifact?: (platform: 'android' | 'windows') =>
           Promise<{ ok: boolean; state?: 'local' | 'release' | 'missing'; fileName?: string; url?: string; error?: string }>
         closeWindow?: () => void
@@ -135,16 +136,27 @@ export function TitleBar({
   }
 
   // 四端互跳：桌面 → 网页版 / APK / 桌面安装包。地址与产物位置全在 main 侧解析
-  // （设置 + serviceDefaults + downloadsCatalog），渲染层只负责把结果如实说出来。
+  // （设置 + serviceDefaults + 起服务），渲染层只负责把结果如实说出来。
+  // main 侧保证返回的 url 是**真的在监听**的那个：服务没在跑时会先把它拉起来，
+  // 所以这里不再需要（也不该）自己拼一个本机端口地址。
   const openWebVersion = async () => {
     const w = await api?.webVersion?.()
     if (!w?.ok || !w.url) {
-      toast(w?.error || '网页版地址不可用', 'error')
+      const detail = w?.hint ? `${w.error || '网页版不可用'}；${w.hint}` : w?.error
+      toast(detail || '网页版地址不可用', 'error')
       return
     }
     const res = await api?.openExternal?.(w.url)
     if (res && !res.ok) { toast(res.error || '网页版打开失败', 'error'); return }
-    toast(`已打开网页版：${w.url}${w.source === 'default' ? '（本机网页版端口，可在设置里改）' : ''}`)
+    const origin =
+      w.source === 'running'
+        ? '（本机网页版已在运行）'
+        : w.source === 'started'
+          ? `（${w.note || '已为你启动本机网页版'}）`
+          : w.source === 'settings'
+            ? '（设置里配置的地址）'
+            : '（本机网页版端口，可在设置里改）'
+    toast(`已打开网页版：${w.url}${origin}`)
   }
   const download = async (platform: 'android' | 'windows') => {
     const label = platform === 'android' ? 'Android 安装包' : 'Windows 安装包'
@@ -175,10 +187,14 @@ export function TitleBar({
     // 摘掉 —— 独立管理窗口因此只剩 `--key-manager` 启动一条路（入口③），入口① 名存实亡。
     // menu.ts 退役后入口迁到这里：自绘窗口菜单才是当前形态下唯一活着的菜单面。
     { kind: 'action', label: '密钥与端点管理', icon: 'settings', shortcut: keyLabelFor('openKeyManager'), run: () => { void api?.openKeyManagerWindow?.() } },
-    // 模型管理：与上一条同形态（同 hash 的第二个独立窗，frame:false）。键位徽章从
-    // keymap 单一真源取（Ctrl+Shift+M）—— 桌面端此前只有 Ctrl+Shift+M 一条路能到
-    // 模型管理页，窗口菜单是第二个入口（S5⑤⑥）。
-    { kind: 'action', label: '模型管理', icon: 'plugins', shortcut: keyLabelFor('openModels'), run: () => { void api?.openModelsWindow?.() } },
+    // 侧栏不再承载应用页面入口（侧栏主题 = 会话列表）。自动化 / 插件市场 /
+    // 开发环境 / 模型管理 收敛到窗口菜单这一处；命令面板（Ctrl+K）另有同样
+    // 四条，两处互为备份。模型管理仍是独立无框窗（与上一条同形态）；其余三条
+    // 是主窗 hash 整屏页，页面顶栏自带返回工作区出口。
+    { kind: 'action', label: '自动化', icon: 'automation', run: () => { window.location.hash = '#/automations' } },
+    { kind: 'action', label: '插件市场', icon: 'plugins', run: () => { window.location.hash = '#/settings/plugins' } },
+    { kind: 'action', label: '开发环境', icon: 'code', run: () => { window.location.hash = '#/environments' } },
+    { kind: 'action', label: '模型管理', icon: 'models', shortcut: keyLabelFor('openModels'), run: () => { void api?.openModelsWindow?.() } },
     { kind: 'separator' },
     // 键位标签取自 shared/keymap.ts 单一真源（[DESIGN-ARCH-125] P-03）：菜单里
     // 写死 'Ctrl+N' 而加速键没人实现，是命令面板与窗口菜单双双骗人的根源。
@@ -212,7 +228,7 @@ export function TitleBar({
     { kind: 'action', label: '下载 Android 版', icon: 'download', run: () => { void download('android') } },
     { kind: 'action', label: '下载桌面版', icon: 'download', run: () => { void download('windows') } },
     { kind: 'separator' },
-    { kind: 'action', label: '关于 KhyOS', icon: 'info', run: () => toast('KhyOS Desktop（开发构建）') },
+    { kind: 'action', label: `关于 ${APP_BRAND_NAME}`, icon: 'info', run: () => toast(`${APP_BRAND_NAME} Desktop（开发构建）`) },
     { kind: 'action', label: '检查更新', icon: 'arrow-up', run: () => toast('当前为开发构建：自动更新通道未配置，跳过检查') },
     { kind: 'action', label: '进程监视器', icon: 'report', run: () => setProcessOpen(true) },
     { kind: 'action', label: '任务监控', icon: 'report', run: () => setTaskMonitorOpen(true) },
