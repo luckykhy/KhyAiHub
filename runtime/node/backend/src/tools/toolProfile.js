@@ -210,6 +210,10 @@ const PROFILES = {
   // ZERO of them — see `effectiveToolSurface.isAlwaysOnCore` for why that matters.
   //   - git WRITE ops (gitCommit/gitSwitch/gitPush/gitClone) are deliberately
   //     excluded: they are revealed on demand, not carried by default.
+  //   - 2026-11-26 (BP4): +3 memory tools → 49 declared names / 45 defs /
+  //     18,540 tokens (+888). This set is NOT budget-trimmed (priority 0), so
+  //     every name appended below is resident tokens on every normal turn —
+  //     the price is paid deliberately, see the memory block's own note.
   atomic: {
     description:
       'Atomic core: one canonical tool per capability + composition primitives (default for normal turns)',
@@ -268,6 +272,34 @@ const PROFILES = {
       'TaskGet',
       'TaskList',
       'TaskUpdate',
+      // ── memory (the WRITE side has to be resident, not recallable) ────
+      // Why these three are pinned here instead of being left to the recall
+      // path: this profile is the DEFAULT surface of a normal turn, and until
+      // now the write half of memory was withheld from it entirely — SaveMemory
+      // and SaveInstruction resolved to `isAlwaysOnCore() === false` and were
+      // reachable only through the `# Additional Tools` recall block, i.e. the
+      // model had to already guess that a "save memory" capability existed
+      // before it could ask for it. A tool the model cannot see is a tool it
+      // never calls, so "remember this" silently degraded into prose that
+      // nobody persisted.
+      //
+      // All three travel together on purpose: SaveInstruction (rules) and
+      // SaveMemory (facts) are the two write entry points, and
+      // LocalMemoryRecall is their read-back counterpart. Keeping recall
+      // without the writers would let the model read a store it can never
+      // grow, which is the exact asymmetry the memory visibility spec calls
+      // out ([DESIGN-MEM-008]).
+      //
+      // Cost, stated honestly: the block above records that this set is NOT
+      // budget-trimmed (priority 0 in `toolTableBudget.priorityOf`), so these
+      // three names are resident tokens on every normal turn — measured
+      // +888 tokens (SaveMemory 405 / SaveInstruction 287 / LocalMemoryRecall
+      // 199) for 17,652 → 18,540. If that price is ever judged too high the
+      // correct fix is shrinking the schemas or the hand-maintained tail, not
+      // handing the core set back to the volume-based trim.
+      'SaveMemory',
+      'SaveInstruction',
+      'LocalMemoryRecall',
     ],
   },
 

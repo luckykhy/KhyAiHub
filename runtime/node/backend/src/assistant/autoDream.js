@@ -77,6 +77,114 @@ function _archiveMemoryFile(memDir, filename) {
   }
 }
 
+// ── Dream summary append (append-only MEMORY.md contract) ───────────
+
+// Header seeded when MEMORY.md does not exist yet. Kept identical to the shape
+// already on disk so a freshly created index is indistinguishable from a
+// hand-created one.
+const MEMORY_INDEX_HEADER = '# 记忆索引\n> 本文件由记忆系统自动维护，记录所有持久化记忆的索引。\n## 记忆列表';
+
+/** Matches the machine-owned dream summary heading inside an index text. */
+const DREAM_SUMMARY_HEADING_RE = /^#{1,6}\s*Auto-Dream Summary\b.*$/im;
+
+/**
+ * Pull the dream summary section out of an AI-produced index payload.
+ *
+ * The consolidation prompt asks the model for `indexUpdates`, and that payload
+ * may be a whole MEMORY.md. Only the `## Auto-Dream Summary …` section of it is
+ * machine-owned. The `- [Title](file.md)` pointer lines are a *derived* index:
+ * they are deterministically rebuildable from the memory files themselves by
+ * memdir.updateMemoryIndex, so they are deliberately NOT copied over — copying
+ * them is what used to turn this write into a whole-file replacement.
+ *
+ * @param {string} text - Raw `indexUpdates` payload
+ * @returns {string|null} Heading + body, trimmed; null when no such section
+ */
+function _extractDreamSummarySection(text) {
+  const raw = String(text || '');
+  const match = raw.match(DREAM_SUMMARY_HEADING_RE);
+  if (!match) {
+    return null;
+  }
+  const rest = raw.slice(match.index + match[0].length);
+  // The section ends at the next heading so a sibling section never leaks in.
+  const nextHeading = rest.search(/\n#{1,6}\s/);
+  const body = nextHeading === -1 ? rest : rest.slice(0, nextHeading);
+  // `body` keeps the newline that terminated the heading line, so it is
+  // concatenated as-is — inserting another one would double the blank line.
+  return `${match[0].trim()}${body}`.trim();
+}
+
+/**
+ * Build the section to append: the model's own summary when it supplied one,
+ * otherwise a deterministic fallback carrying the date, its `summary` text and
+ * the number of memory files it touched.
+ *
+ * @param {string} indexUpdates - Raw `indexUpdates` payload
+ * @param {string} summary - The model's `summary` field
+ * @param {Array} memories - The memory changes the model asked for
+ * @returns {string}
+ */
+function _buildDreamSummarySection(indexUpdates, summary, memories) {
+  const extracted = _extractDreamSummarySection(indexUpdates);
+  if (extracted) {
+    return extracted;
+  }
+  const date = new Date().toISOString().split('T')[0];
+  const lines = [`## Auto-Dream Summary (${date})`, ''];
+  const text = String(summary || '').trim();
+  if (text) {
+    lines.push(text, '');
+  }
+  lines.push(`${Array.isArray(memories) ? memories.length : 0} memory file(s) reviewed.`, '');
+  return lines.join('\n').trim();
+}
+
+/**
+ * Append the dream summary section to MEMORY.md. This NEVER rewrites the file.
+ *
+ * Why a whole-file replacement is forbidden: MEMORY.md's own first line says it
+ * is maintained by the memory system, yet people hand-edit the L1 pointer lines
+ * in it anyway. Overwriting it with the model's `indexUpdates` silently dropped
+ * every line the model did not happen to reproduce — no backup, no warning, the
+ * hand-written context simply gone on the next dream. MEMORY.md is therefore
+ * treated as a deterministically rebuildable derived index that humans may
+ * annotate: the only machine-owned delta is the dated dream summary section,
+ * and it is only ever appended.
+ *
+ * Growth is bounded by construction — one section per consolidation date, and
+ * memdir.truncateEntrypoint warns once the entrypoint caps are exceeded.
+ *
+ * @param {string} indexPath - Absolute path to MEMORY.md
+ * @param {string} section - Section text to append
+ * @returns {{ appended: boolean, reason: string }}
+ */
+function _appendDreamSummary(indexPath, section) {
+  const block = String(section || '').trim();
+  if (!block) {
+    return { appended: false, reason: 'empty-section' };
+  }
+
+  let existing = '';
+  try {
+    existing = fs.readFileSync(indexPath, 'utf-8');
+  } catch {
+    /* no index yet — it is created by this append */
+  }
+
+  // Idempotence: the section is keyed by its heading line, which carries the
+  // consolidation date, so re-running the same dream (or a retry after a
+  // partial failure) is a no-op instead of stacking duplicate sections.
+  const heading = block.split('\n')[0].trim();
+  if (existing.includes(heading)) {
+    return { appended: false, reason: 'already-appended' };
+  }
+
+  const prefix = existing === '' ? `${MEMORY_INDEX_HEADER}\n\n` : existing.endsWith('\n') ? '\n' : '\n\n';
+  fs.appendFileSync(indexPath, `${prefix}${block}\n`, 'utf-8');
+  return { appended: true, reason: 'appended' };
+}
+
 // ── Gate Check ─────────────────────────────────────────────────────
 
 /**
@@ -150,10 +258,18 @@ async function runDream(aiModule) {
     phases.push('orient');
     const existingFiles = [];
     try {
-      const files = fs.readdirSync(memDir).filter((f) => f.endsWith('.md') && f !== 'MEMORY.md');
-      for (const f of files) {
-        const content = fs.readFileSync(path.join(memDir, f), 'utf-8');
-        existingFiles.push({ name: f, preview: content.slice(0, 200) });
+      // Enumerate through memdir's collector instead of a flat readdirSync here.
+      // Since BP2 a memory may live one level down under user/ feedback/
+      // project/ reference/, and the old root-only scan made every tiered memory
+      // invisible to consolidation — it could never be merged, pruned or
+      // archived. The bounded walk (memory root + one level of the four tier
+      // subdirs, never .archive/ or logs/) lives in memdir._collectMemoryFiles
+      // and is surfaced by listMemories(); reimplementing it here would fork a
+      // second, drifting copy of the recall surface.
+      const memdir = require('../memdir/memdir');
+      for (const entry of memdir.listMemories()) {
+        const { body } = memdir.readMemory(entry.filename);
+        existingFiles.push({ name: entry.filename, preview: body.slice(0, 200) });
       }
     } catch {
       /* empty memory dir */
@@ -197,7 +313,7 @@ ${logSummary || '(no recent logs)'}
 
 Output a JSON object with:
 - "memories": [{ "filename": "topic.md", "content": "markdown content", "action": "create|update|delete" }]
-- "indexUpdates": "new MEMORY.md content (keep under 200 lines)"
+- "indexUpdates": "optional MEMORY.md content that contains a '## Auto-Dream Summary' section (append-only: only that section is appended, MEMORY.md is never replaced)"
 - "summary": "brief description of what was consolidated"
 
 Respond ONLY with valid JSON.`;
@@ -251,9 +367,16 @@ Respond ONLY with valid JSON.`;
           }
         }
 
-        // Update index
+        // Update index — APPEND ONLY. `indexUpdates` used to be written straight
+        // over MEMORY.md, which is forbidden: see _appendDreamSummary for why a
+        // whole-file replacement destroys hand-written L1 lines. Only the dated
+        // dream summary section is appended; pointer lines are derived data that
+        // memdir.updateMemoryIndex rebuilds from the memory files themselves.
         if (parsed.indexUpdates) {
-          fs.writeFileSync(indexPath, parsed.indexUpdates, 'utf-8');
+          _appendDreamSummary(
+            indexPath,
+            _buildDreamSummarySection(parsed.indexUpdates, parsed.summary, parsed.memories)
+          );
         }
       }
     } catch {
