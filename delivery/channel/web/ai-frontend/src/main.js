@@ -16,6 +16,7 @@ import router from './router';
 import './composables/useTheme';
 import { notifyError, deriveErrorMessage } from '@/api/notify';
 import { TOKEN_KEY } from '@/utils/safeStorage';
+import { startDaemonHeartbeat } from '@/composables/useDaemonHealth';
 
 const USER_STORAGE_KEY = 'khy_ai_user';
 
@@ -250,6 +251,17 @@ function mountApp() {
   app.use(createPinia());
   app.use(router);
   app.mount('#app');
+  // Daemon heartbeat: alive for the whole SPA lifetime.
+  //
+  // Why here and not in AIChat.vue: initManageLifecycleBridge above is the real
+  // mechanism that refreshes the daemon's last-activity, but it requires the URL to
+  // carry khy_manage_ctl / khy_manage_token (:64-69 returns outright without them) —
+  // when a user types 127.0.0.1:8090 directly or opens a bookmark, not a single
+  // heartbeat is sent and the daemon kills the whole stack as idle after the
+  // default 10 minutes. The heartbeat used to hang off the AIChat view only, so
+  // onUnmounted stopped it and leaving the chat page zeroed it just the same.
+  // /api/daemon/keepalive needs no URL parameter, so any open page can use it.
+  startDaemonHeartbeat();
 }
 
 async function bootstrapAndMount() {

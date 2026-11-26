@@ -75,6 +75,9 @@
     <!-- 流量列表 -->
     <div class="traffic-list">
       <div v-if="loading" class="empty-state">加载流量记录…</div>
+      <div v-else-if="wsUnavailable" class="empty-state">
+        实时流量不可用：本机没有 /ws/traffic 服务端。已停止重连——继续每 5 秒空连只会让本页永远转圈。
+      </div>
       <div v-else-if="entries.length === 0" class="empty-state">
         暂无流量记录
       </div>
@@ -192,6 +195,7 @@ const entries = ref([]);
 const stats = ref({});
 const providers = ref([]);
 const loading = ref(true);
+const wsUnavailable = ref(false);
 const captureEnabled = ref(true);
 const filterProvider = ref('');
 const searchQuery = ref('');
@@ -238,6 +242,17 @@ function truncate(str, maxLen = 60) {
 }
 
 // ── WebSocket 连接 ──────────────────────────────────────────────
+// /ws/traffic 在本机两个后端上都没有服务端（实测 9090 与 3000 均无该升级路由）。
+// 旧实现 onclose 里无条件 setTimeout(connectWebSocket, 5000)，于是：
+//   · onopen 永远不来，loading 永远为 true，页面停在「加载流量记录…」转圈；
+//   · 每 5 秒一次空连，离开页面后那个 setTimeout 链还在跑（僵尸重连）；
+//   · 「降级轮询」走的也是 ws?.send()，对从未打开的 socket 是空操作。
+// 即：一个不存在的端点被显示成「正在加载」。这里有界重试 + 如实说明。
+const WS_MAX_RECONNECT = 3;
+const WS_RECONNECT_DELAY_MS = 5000;
+let wsReconnectTimer = null;
+let wsReconnectAttempts = 0;
+
 function connectWebSocket() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/ws/traffic`;
@@ -246,6 +261,8 @@ function connectWebSocket() {
     ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
+      wsReconnectAttempts = 0;
+      wsUnavailable.value = false;
       if (import.meta.env.DEV) { console.log('[TrafficMonitor] WebSocket 已连接'); }
     };
 
@@ -259,15 +276,23 @@ function connectWebSocket() {
     };
 
     ws.onclose = () => {
+      if (wsReconnectAttempts >= WS_MAX_RECONNECT) {
+        // 有界重试用尽：端点不存在时再连也是白连。把「没有这个服务」说出来，
+        // 并让 loading 收尾，别让页面永远停在转圈。
+        wsUnavailable.value = true;
+        loading.value = false;
+        return;
+      }
+      wsReconnectAttempts += 1;
       if (import.meta.env.DEV) { console.log('[TrafficMonitor] WebSocket 断开，5s 后重连...'); }
-      setTimeout(connectWebSocket, 5000);
+      wsReconnectTimer = setTimeout(connectWebSocket, WS_RECONNECT_DELAY_MS);
     };
 
     ws.onerror = () => {
       ws?.close();
     };
   } catch {
-    /* WebSocket 不可用，降级到轮询 */
+    /* WebSocket 不可用 */
   }
 }
 
@@ -346,13 +371,16 @@ function selectEntry(entry) {
 }
 
 function refreshStats() {
-  ws?.send(JSON.stringify({ type: 'getStats' }));
+  // socket 没打开时 send 是空操作，旧代码每个 5s 白调一次还让人以为在降级轮询。
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ type: 'getStats' }));
 }
 
 // ── 生命周期 ────────────────────────────────────────────────────
 onMounted(() => {
   connectWebSocket();
-  // 降级轮询（WebSocket 不可用时）
+  // 降级轮询（WebSocket 不可用时）——只在 socket 真的打开时才有意义，
+  // 见 refreshStats 的守卫。
   refreshTimer = setInterval(() => {
     if (!ws || ws.readyState !== 1) {
       refreshStats();
@@ -362,6 +390,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (refreshTimer) clearInterval(refreshTimer);
+  // 旧实现漏了这一条：onclose 里排的 5s 重连在离开页面后继续跑，
+  // 形成一个永远不死的僵尸连接循环。
+  if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+  wsReconnectTimer = null;
   if (ws) ws.close();
 });
 </script>
