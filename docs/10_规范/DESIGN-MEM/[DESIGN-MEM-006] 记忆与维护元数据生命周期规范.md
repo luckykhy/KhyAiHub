@@ -37,6 +37,7 @@ cleanup:   清理条件（触发事件；无条件则写 永久）
 |---|---|---|
 | `.ai/` 维护元数据 | `khy metadata gen / refresh / link` | 手写过 `.ai/MAP.md`；绕过 `projectMetadataService` 改机器文件 |
 | 会话/持久上下文 | ACP `context.share`（scope，见 `[DESIGN-ACP-001]`） | 路由/服务层直写持久记忆文件 |
+| Markdown 持久记忆（L1 四类 `.md` 本体 + L0 `MEMORY.md` 索引） | `memdir.js`（`saveMemory` / `updateMemoryIndex` / `deleteMemory`，均经 `memoryWriteSafety.planWrite`）；人类入口 `khy memory list/show/path/forget` | 绕过 `memdir._safeWriteFileSync` 直写记忆 `.md` 或 `MEMORY.md`；在仓库根造 `.khy/` 影子树（CLAUDE.md §二 B8） |
 
 新增记忆持久化模块：先在本表加行登记，再动码。
 
