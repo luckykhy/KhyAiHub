@@ -14,6 +14,8 @@
 
 import { reactive, onMounted, onUnmounted } from 'vue';
 import request from '@/api/request';
+import { errorText } from '@/utils/serverErrorText';
+import { safeGet, TOKEN_KEY } from '@/utils/safeStorage';
 
 const SYNC_TIMEOUT = 5000;
 const PUSH_DEBOUNCE_MS = 1000;
@@ -106,7 +108,9 @@ export function useConfigSync(opts = {}) {
       // 拉云端最新
       await getAll();
     } catch (err) {
-      state.error = err.message;
+      // 旧写法 state.error = err.message —— 拿到的是 axios 英文样板
+      // "Request failed with status code 503"，后端的中文真话在 data.error.message 里。
+      state.error = errorText(err, '同步失败：请确认服务可用后重试');
     } finally {
       state.syncing = false;
     }
@@ -214,8 +218,12 @@ async function _pushToCloud() {
 
 function _startSSE() {
   try {
-    // EventSource 不支持自定义 header, 用 cookie/token query 传递
-    const token = localStorage.getItem('khy_token') || '';
+    // EventSource 不支持自定义 header, 用 cookie/token query 传递。
+    //
+    // 键名必须是 safeStorage 的 TOKEN_KEY（'token'）——旧代码读的是 'khy_token'，
+    // 全仓没有任何地方写那个键，所以拼进 URL 的 token 永远是空串，这条 SSE
+    // 从来就是一个匿名连接。它是死代码所以一直没被发现。
+    const token = safeGet(TOKEN_KEY) || '';
     _eventSource = new EventSource(
       `/api/config-sync/stream?token=${encodeURIComponent(token)}`
     );

@@ -88,6 +88,7 @@ import PublicLayout from '@/layouts/PublicLayout.vue';
 import KhyLogo from '@/components/KhyLogo.vue';
 import { splitAccount } from '@/api/auth';
 import request from '@/api/request';
+import { serverMessageOf } from '@/utils/serverErrorText';
 
 defineOptions({ name: 'ForgotPassword' });
 
@@ -104,9 +105,10 @@ const form = reactive({
 
 function mapResetError(err, phase) {
   const status = err?.response?.status;
-  const serverMsg = String(
-    err?.response?.data?.message || err?.response?.data?.error || ''
-  ).trim();
+  // The old String(data?.message || data?.error) read "[object Object]" under the
+  // Khy envelope (no top-level message, error is an object). One reader for all
+  // three envelope shapes lives in utils/serverErrorText.js.
+  const serverMsg = serverMessageOf(err?.response?.data);
   const localMsg = String(err?.message || '').trim();
 
   if (status === 429) {
