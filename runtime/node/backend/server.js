@@ -224,6 +224,15 @@ let authSessionService = null;
 
 const authRoutes = require('./src/routes/auth');
 
+// 守护进程生命周期路由。**同时挂在 daemon(9090) 与本服务(3000) 上**，这是有意的：
+// /api/daemon/ensure 的语义是「把 daemon 拉起来」，把它只挂在 daemon 自己身上，
+// daemon 真死时这个请求物理上不可达——复活路径成了自指的，前端 3 次重试预算
+// 全打在死端口上，然后永久停在「已停止重试」。
+// 挂到这里之后，只要 3000 还活着，浏览器就有了一条能真正 spawn daemon 的路。
+// 该 router 自带 requireLoopback + originGuard（见 routes/daemon.js 头部），
+// 不会因为多挂一处而扩大对外面。
+const daemonRoutes = require('./src/routes/daemon');
+
 const userRoutes = require('./src/routes/user');
 
 const strategyRoutes = require('./src/routes/strategy');
@@ -253,6 +262,8 @@ const tradingAgentsRoutes = require('./src/routes/tradingAgents');
 const announcementRoutes = require('./src/routes/announcement');
 
 const commandCatalogRoutes = require('./src/routes/commands');
+
+const mdEditorRoutes = require('./src/routes/mdEditor'); // .md 文件关联状态与控制（CLI / 桌面端共用同一服务，路由内部自门禁 admin）
 
 const feedbackRoutes = require('./src/routes/feedback');
 
@@ -450,6 +461,12 @@ app.use('/api/auth/sso', require('./src/routes/sso'));
 app.use('/api/auth', authLimiter, authRoutes); // 登录、注册、Token刷新
 // 生态 SSO：浏览器授权跳转页（同源，读 localStorage 登录态）
 app.use('/sso', require('./src/routes/sso'));
+
+// 守护进程生命周期（/api/daemon/ensure|status|keepalive|shutdown）。
+// 刻意**不套 authLimiter**：登录页要在用户拿到任何凭据之前就能把 daemon 拉起来，
+// 而限流会把「打不开网页」升级成「打不开网页且被限流」。router 自身已有
+// requireLoopback + originGuard 两道正交防线（见 routes/daemon.js 头部注释）。
+app.use('/api/daemon', daemonRoutes);
 
 app.use('/api/users', userRoutes); // 用户信息增删改查
 
@@ -685,6 +702,7 @@ app.use('/api/channel-apis', require('./src/routes/channelApis')); // 渠道 API
 app.use('/api/cc-switch', require('./src/routes/ccSwitch')); // CC-Switch 供应商卡片（GET cards/status + POST use，路由内部自门禁 admin）
 app.use('/api/client-apps', require('./src/routes/clientApps')); // 客户端应用目录 + 扫描（[DESIGN-ARCH-189] S1 只读：GET catalog + POST scan，路由内部自门禁 admin；无写路由，RUNTIME-010 由执行面保证）
 app.use('/api/dev-env', require('./src/routes/devEnv')); // 开发环境盘点/安装/清单（[DESIGN-ARCH-204]：auth 在路由内部 use，挂载处不加，防双重鉴权）
+app.use('/api/md-editor', mdEditorRoutes); // .md 文件关联：GET status + POST register/unregister（改本机「打开方式」，路由内部自门禁 admin）
 app.use('/api/downloads', require('./src/routes/downloads')); // 安装包下载（Windows/APK）
 app.use('/api/ai-gateway-admin', require('./src/routes/aiGatewayAdmin')); // AI 网关管理（本地 Key Pool 管理，需 Admin 认证）
 app.use('/api/ai-gateway/payments', authMiddleware, aiGatewayPaymentsRoutes); // 支付订单（本地实现，避免落到通用 AI 代理）

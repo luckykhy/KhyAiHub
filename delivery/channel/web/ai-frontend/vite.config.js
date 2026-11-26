@@ -45,7 +45,6 @@ const DAEMON_ONLY_NAMESPACES = [
   '/api/web-frontend-eval',
   '/gui-eval-screenshots',
   '/api/wx',
-  '/api/daemon',
   // 任务监控：在跑会话/工具事件只存在于守护进程的内存里（聊天走守护进程的 /ws），
   // 兜底转给 web 后端会让「会话在跑」永远为空。两个后端都挂了同名端点，
   // 但只有守护进程能看到聊天这一半，所以开发代理必须优先给守护进程。
@@ -57,6 +56,12 @@ const DAEMON_ONLY_NAMESPACES = [
   // 出站桥由守护进程实现（aiManagementServer → aiManagementProxyEgress）。
   // 不在名单里就会被 '/api' 兜底转给 web 后端，得到 404「接口不存在」。
   '/api/proxy-egress',
+  // ⚠ `/api/daemon` **刻意不在这份名单里**，别「顺手补全」。
+  // 它的语义是「把 daemon 拉起来」（ensure/keepalive/shutdown）。放进名单就意味着
+  // 这些请求只通往 9090——而 9090 正是要被复活的那个进程，它一死请求就不可达，
+  // 复活路径随之自指。走 '/api' 兜底转给 web 后端 3000，由 server.js 挂载的同一
+  // router 应答（routes/daemon.js 自带回环 + origin 防线），浏览器才真的有一条
+  // 能 spawn daemon 的路。
 ]
 
 export default defineConfig({

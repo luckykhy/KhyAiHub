@@ -94,6 +94,11 @@ function _runtimeFile() {
   return path.resolve(path.join(baseDir, DEFAULT_RUNTIME_FILE));
 }
 
+/** 数据家目录——日志与 spawn cwd 都用它（与运行时文件同源，便携部署下不是 ~/.khy）。 */
+function _runtimeFileDir() {
+  return path.dirname(_runtimeFile());
+}
+
 function _scriptPath() {
   if (process.env.KHY_DAEMON_SCRIPT) {
     return path.resolve(process.env.KHY_DAEMON_SCRIPT);
@@ -166,13 +171,90 @@ function probeControl(runtime) {
 // ── Spawn ───────────────────────────────────────────────────────────────
 
 /**
+ * 前端目录/产物目录解析。
+ *
+ * 与 `cli/handlers/gatewayManageDaemon.js` 的 `_resolveAiFrontendDir` /
+ * `_resolveAiFrontendDistDir` 是**同一套候选、同一个主候选**，但这里是独立实现。
+ * 为什么没有抽成共享 service：那两个函数读 `__dirname`（CLI handler 的位置）与
+ * `process.cwd()`，抽出来要参数化三个来源，等于改动一个 1841 行的 god file 的
+ * 公开面——为两行解析逻辑冒那个险不值得。
+ * 防漂移的办法是测试而不是抽象：`tests/aiManageDaemonLifecycle.frontendArgs.test.js`
+ * 断言两边解析到同一个路径，布局再迁一次会先红在那里。
+ *
+ * 候选顺序与 CLI 版一致：env 显式 → forest 布局 → legacy 布局。
+ */
+function _resolveFrontendPaths() {
+  const backendRoot = path.resolve(__dirname, '..', '..');
+  const candidates = [
+    process.env.KHY_AI_FRONTEND_DIR,
+    process.env.AI_FRONTEND_DIR,
+    // forest 布局：delivery/channel/web/ai-frontend 在 backend 上三级。
+    path.resolve(backendRoot, '..', '..', '..', 'delivery', 'channel', 'web', 'ai-frontend'),
+    // legacy 布局（迁移前的 apps/ai-frontend）。
+    path.resolve(backendRoot, '..', '..', 'apps', 'ai-frontend'),
+    path.resolve(backendRoot, '..', 'ai-frontend'),
+  ];
+  for (const dir of candidates) {
+    if (!dir) continue;
+    try {
+      if (fs.existsSync(path.join(dir, 'package.json'))) return { dir, dist: path.join(dir, 'dist') };
+    } catch {
+      /* try next */
+    }
+  }
+  return { dir: null, dist: null };
+}
+
+/**
+ * 复活的 daemon 该带的命令行参数。
+ *
+ * 为什么必须有：守护进程自己不解析前端目录（`resolveFrontend` 只用 argv 里的
+ * `frontendDir`，见 ai-manage-daemon.js 的 `if (autoFrontend && frontendDir)`）。
+ * 旧实现 `spawn(nodeBin, [script])` 一个参数都不传，于是复活出来的是**纯 API
+ * 模式**的 daemon —— API 回来了，8090 照样是死的，用户看到的现象就是
+ * 「重启成功了但网页还是打不开」。
+ *
+ * 同时补上 --idle-ms：不传的话复活 daemon 用默认 10 分钟熔断，刚复活又在十分钟后
+ * 被回收，构成「复活→再断线→再复活」的循环。
+ */
+function _daemonArgs(script) {
+  const args = [script];
+  const apiPort = _defaultPort('KHY_DAEMON_PORT', 9090);
+  const frontendPort = _defaultPort('AI_FRONTEND_PORT', 8090);
+  const frontendHost = String(process.env.AI_FRONTEND_HOST || process.env.KHY_DAEMON_FRONTEND_HOST || '127.0.0.1').trim() || '127.0.0.1';
+  const idleMs = Math.max(
+    10000,
+    parseInt(process.env.KHY_DAEMON_IDLE_MS || '7200000', 10) || 7200000
+  );
+  const { dir, dist } = _resolveFrontendPaths();
+
+  args.push('--api-port', String(apiPort));
+  args.push('--frontend-port', String(frontendPort));
+  args.push('--frontend-host', frontendHost);
+  args.push('--idle-ms', String(idleMs));
+  if (dir) args.push('--frontend-dir', dir);
+  if (dist && fs.existsSync(path.join(dist, 'index.html'))) args.push('--frontend-dist-dir', dist);
+  return args;
+}
+
+function _defaultPort(envName, fallback) {
+  const n = parseInt(String(process.env[envName] || ''), 10);
+  return Number.isFinite(n) && n > 0 && n <= 65535 ? n : fallback;
+}
+
+/**
  * Spawn the daemon as a detached child. The child must outlive us (the
  * caller is often a one-shot HTTP handler or a CLI command), so:
  *   - detached: true
- *   - stdio: 'ignore' (the daemon owns its own log files)
  *   - windowsHide: true (re-applied here defensively even though
  *     bin/khy.js already installs the global patch — keeps this leaf
  *     safe when imported from a non-bin path)
+ *
+ * stdio used to be 'ignore', which threw away every line the daemon wrote to
+ * its own stdout/stderr — so a revived daemon that failed to boot was
+ * undebuggable. It now inherits an append fd on
+ * `<dataHome>/logs/ai_manage_daemon.log`, the same file the CLI spawner uses
+ * (gatewayManageDaemon.js). Falls back to 'ignore' if the log cannot be opened.
  *
  * Returns { ok, pid } or { ok: false, error }.
  */
@@ -182,20 +264,44 @@ function spawnDaemon() {
     return { ok: false, error: `daemon script not found: ${script}` };
   }
   const nodeBin = process.env.KHY_DAEMON_NODE || process.execPath;
+  const args = _daemonArgs(script);
+
+  let fd = null;
+  let stdio = 'ignore';
+  try {
+    const logDir = path.join(_runtimeFileDir(), 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fd = fs.openSync(path.join(logDir, 'ai_manage_daemon.log'), 'a');
+    stdio = ['ignore', fd, fd];
+  } catch {
+    stdio = 'ignore';
+  }
+
   let child;
   try {
-    child = spawn(nodeBin, [script], {
+    child = spawn(nodeBin, args, {
       detached: true,
-      stdio: 'ignore',
+      stdio,
       windowsHide: true,
-      cwd: path.dirname(_scriptPath()),
+      // cwd 迁出站点包目录：运行中的进程会把 cwd 锁住，pip 升级时撞 WinError 32。
+      // 与 gatewayManageDaemon.js 经 daemonSpawnLocation 做的是同一件事。
+      cwd: _runtimeFileDir(),
     });
   } catch (e) {
     return { ok: false, error: (e && e.message) || 'spawn_failed' };
+  } finally {
+    // fd 只在本进程这边用，交给子进程后立刻关掉父进程这一份。
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* already closed */
+      }
+    }
   }
   // Allow the parent to exit without taking the daemon with it.
   if (typeof child.unref === 'function') child.unref();
-  return { ok: true, pid: child.pid || 0 };
+  return { ok: true, pid: child.pid || 0, args };
 }
 
 /**
@@ -429,4 +535,8 @@ module.exports = {
   _scriptPath,
   _runtimeFile,
   _isAutoSpawnEnabled,
+  // 复活的 daemon 该带的命令行参数。导出是为了让测试能钉住「复活出来的 daemon
+  // 不是纯 API 模式」——旧实现一个参数都不传，那个缺陷正是这样悄悄存在的。
+  _daemonArgs,
+  _resolveFrontendPaths,
 };
