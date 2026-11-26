@@ -45,6 +45,23 @@ const DAEMON_ONLY_NAMESPACES = [
   '/api/web-frontend-eval',
   '/gui-eval-screenshots',
   '/api/wx',
+  // ── /api/daemon 家族按端点拆开，这不是疏漏 ──────────────────────────────
+  // 两类端点需求相反，混在一个前缀里必然错一边：
+  //
+  //  keepalive / status  → 必须给**守护进程(9090)**。守护进程的空闲时钟是
+  //    `inactiveMs = now - max(lastActiveAt, lastRequestAt)`（ai-manage-daemon.js:1126），
+  //    而 lastRequestAt 只由「打到 9090 的请求」刷新。改指 3000 的话 keepalive
+  //    照样返回 200，但 daemon 的时钟没人刷——实测这样起死循环：22:09 复活、
+  //    22:19:41 墓碑写下 startup-timeout，正好一个 startGraceMs。
+  //  ensure / shutdown  → 必须给 **web 后端(3000)**。它的语义是「把 daemon 拉起来」，
+  //    只挂在 daemon 自己身上时，daemon 真死这个请求物理上不可达，复活路径自指。
+  //    3000 活着，浏览器才有一条真能 spawn 的路（server.js 挂了同一个 router）。
+  //
+  //  于是 keepalive/status 进下面这份名单（走 9090），ensure/shutdown 留在名单外
+  //  （被 '/api' 兜底转给 3000）。daemon 真死时 keepalive 失败 → 前端标记断开 →
+  //  再打 ensure 走 3000 把它拉起来，正是期望的时序。
+  '/api/daemon/keepalive',
+  '/api/daemon/status',
   // 任务监控：在跑会话/工具事件只存在于守护进程的内存里（聊天走守护进程的 /ws），
   // 兜底转给 web 后端会让「会话在跑」永远为空。两个后端都挂了同名端点，
   // 但只有守护进程能看到聊天这一半，所以开发代理必须优先给守护进程。
@@ -56,12 +73,8 @@ const DAEMON_ONLY_NAMESPACES = [
   // 出站桥由守护进程实现（aiManagementServer → aiManagementProxyEgress）。
   // 不在名单里就会被 '/api' 兜底转给 web 后端，得到 404「接口不存在」。
   '/api/proxy-egress',
-  // ⚠ `/api/daemon` **刻意不在这份名单里**，别「顺手补全」。
-  // 它的语义是「把 daemon 拉起来」（ensure/keepalive/shutdown）。放进名单就意味着
-  // 这些请求只通往 9090——而 9090 正是要被复活的那个进程，它一死请求就不可达，
-  // 复活路径随之自指。走 '/api' 兜底转给 web 后端 3000，由 server.js 挂载的同一
-  // router 应答（routes/daemon.js 自带回环 + origin 防线），浏览器才真的有一条
-  // 能 spawn daemon 的路。
+  // ⚠ `/api/daemon`（裸前缀）**刻意不在这份名单里**，别「顺手补全」。
+  // 它兜住 ensure / shutdown，必须能落到 3000 才有意义（理由见上一段）。
 ]
 
 export default defineConfig({

@@ -1122,6 +1122,21 @@ function startGcLoop({ idleMs, sessionTtlMs, startupGraceMs, tickMs = GC_TICK_MS
     // Serve-side activity counts as liveness too: a request answered by the API
     // server means the daemon is doing real work, whatever the browser-side
     // session bridge is doing. See lastRequestAt.
+    //
+    // ⚠ 三把时钟，别混（2026-11-26 实测踩过，墓碑救的场）：
+    //   · startupGraceMs —— seenAnySession 为 false 时的上限，**不看 --idle-ms**。
+    //     也就是说从没开过聊天会话的 daemon，传 --idle-ms 7200000 也只在
+    //     startGraceMs（默认 10 分钟）后被杀，墓碑写 startup-timeout。
+    //     实测：22:09 带 --idle-ms 7200000 复活的 daemon，22:19:41 仍以
+    //     startup-timeout 死掉，正好一个 startGraceMs。
+    //   · idleMs —— seenAnySession 为 true 后才启用的空闲窗口。
+    //   · lastActiveAt / lastRequestAt —— 两个「最近活跃」来源，取 max。
+    // 请求钩子（noteRequestActivity）刷 lastRequestAt，**只延迟时钟、不换尺子**：
+    // 见 tests/aiManageDaemonGc.test.js 的
+    // 「served HTTP traffic delays startup-timeout, but does not disable reaping」
+    // ——那条契约是有意的，别为了让 --idle-ms 显得有效而去改它。
+    // 页面开着时 daemon 不死，靠的是 keepalive 真的打到 9090（前端 vite 代理把
+    // /api/daemon/keepalive 单独指给守护进程，见 ai-frontend/vite.config.js）。
     const limit = seenAnySession ? idleMs : startupGraceMs;
     const inactiveMs = now - Math.max(lastActiveAt, lastRequestAt);
     if (inactiveMs >= limit) {
