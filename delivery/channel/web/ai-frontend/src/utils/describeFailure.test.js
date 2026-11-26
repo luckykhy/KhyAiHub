@@ -69,3 +69,47 @@ describe('describeFailure', () => {
     }
   });
 });
+
+// The Khy envelope nests the truth under `error` and has NO top-level `message`.
+// `String(body?.error)` on that shape yields "[object Object]", which is what the
+// user used to see. No test in this file ever fed an object-shaped `error`, which
+// is exactly why the defect survived — these cases close that hole.
+describe('describeFailure against the Khy envelope', () => {
+  it('surfaces the server sentence instead of [object Object]', () => {
+    const out = describeFailure(httpError(400, { error: { code: 'INVALID_ARGUMENT', message: '用户名不能为空' } }), '补齐字段');
+    expect(out).toContain('用户名不能为空');
+    expect(out).not.toContain('[object Object]');
+  });
+
+  it('reads the string-error shape too', () => {
+    const out = describeFailure(httpError(400, { error: '该密钥已存在' }), '换一个');
+    expect(out).toContain('该密钥已存在');
+    expect(out).not.toContain('[object Object]');
+  });
+
+  it('keeps the server code in parentheses for the 403 branch', () => {
+    const out = describeFailure(httpError(403, { error: { code: 'PERMISSION_DENIED', message: '需要管理员权限' } }));
+    expect(out).toContain('PERMISSION_DENIED');
+    expect(out).toContain('403');
+    expect(out).not.toContain('[object Object]');
+  });
+
+  it('tells a missing account apart from a wrong password', () => {
+    const missing = describeFailure(httpError(401, { error: { code: 'AUTH_USER_NOT_FOUND', message: '用户名不存在' } }));
+    const wrong = describeFailure(httpError(401, { error: { code: 'AUTH_INVALID', message: '用户名或密码错误' } }));
+    expect(missing).toContain('账号不存在');
+    expect(missing).toContain('AUTH_USER_NOT_FOUND');
+    expect(missing).not.toBe(wrong);
+  });
+
+  it('orders AUTH_USER_NOT_FOUND ahead of the generic 401 branch', () => {
+    const out = describeFailure(httpError(401, { error: { code: 'AUTH_USER_NOT_FOUND', message: '用户名不存在' } }));
+    expect(out).toContain('账号不存在');
+    expect(out).not.toContain('重新登录');
+  });
+
+  it('still reads the flat fallback envelope', () => {
+    const out = describeFailure(httpError(400, { message: 'Invalid credentials' }), '检查输入');
+    expect(out).toContain('Invalid credentials');
+  });
+});

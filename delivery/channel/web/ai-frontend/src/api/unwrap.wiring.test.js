@@ -23,7 +23,10 @@ function read(rel) {
   return readFileSync(join(appRoot, rel), 'utf8');
 }
 
-// 全部 13 个消费方(12 composable + 1 view)。
+// 全部 14 个消费方(12 composable + 1 view + useDaemonHealth)。
+// useDaemonHealth 2026-11-26 补登：它此前直接读 res.data.state 而没解包，
+// 于是 daemonState 恒为 null、重启成功也被报成「已断开」——正因为不在这张
+// 名单里，那个信封退化没有任何守卫覆盖。
 const CONSUMERS = [
   'composables/usePromptLibrary.js',
   'composables/useGateway.js',
@@ -37,6 +40,7 @@ const CONSUMERS = [
   'composables/useProxies.js',
   'composables/useChatConversations.js',
   'composables/useMarketplace.js',
+  'composables/useDaemonHealth.js',
   'views/admin/AIMonitor.vue',
 ];
 
@@ -48,10 +52,12 @@ test('SSOT api/unwrap.js re-exports the browser shared implementation', () => {
     'unwrap.js must re-export the shared implementation'
   );
 
-  // SSOT 真源在共享包源码里：src → ai-frontend → web → delivery → 仓库根，
-  // 再进 runtime/substrate/platform/packages/ui-shared。
+  // SSOT 真源在共享包源码里：src → ai-frontend → web → channel → delivery → 仓库根，
+  // 再进 runtime/substrate/platform/packages/ui-shared。**五层** '..'，不是四层——
+  // 四层只到 delivery，读出来是 ENOENT，于是这个守卫从来没真正跑过，
+  // 它声称在守的「mirror 与 SSOT 一致」实际上是空的。
   const shared = readFileSync(
-    join(appRoot, '..', '..', '..', '..', 'runtime', 'substrate', 'platform', 'packages', 'ui-shared', 'src', 'http', 'response.js'),
+    join(appRoot, '..', '..', '..', '..', '..', 'runtime', 'substrate', 'platform', 'packages', 'ui-shared', 'src', 'http', 'response.js'),
     'utf8'
   );
   assert.match(shared, /hasOwnProperty\.call\(payload, 'success'\)/, 'must gate on success key');
