@@ -249,7 +249,7 @@ trace-events.jsonl            — 全局追踪流
 | **项目文档** | 根目录、`docs/` | `README.md`, `AGENTS.md`, `CONCEPT-*.md` |
 | **架构决策** | `docs/` | `DESIGN-ARCH-*.md` |
 | **变更日志** | 根目录 | `CHANGELOG.md` |
-| **用户记忆** | `.khy/memory/` | `MEMORY.md`, 各类 memory 文件 |
+| **用户记忆** | `works/data/khy/T1-domains/memory/memory/` | `MEMORY.md`, 各类 memory 文件 |
 | **扩展文档** | `extensions/`, `tools/` | `README.md` |
 
 **协议约束：**

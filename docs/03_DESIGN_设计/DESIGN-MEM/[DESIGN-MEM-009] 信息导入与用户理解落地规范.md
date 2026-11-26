@@ -1,3 +1,4 @@
+<!-- IMPL-STATUS: todo -->
 # [DESIGN-MEM-009] 信息导入与用户理解落地规范
 
 <!-- RULES-REGISTRY-NONE: 本文件当前不承载规则 ID（纯设计方案，无执行器） -->
@@ -36,7 +37,7 @@
 |---|---|
 | 记忆文件 IO 的单一真源是 `memdir/memdir.js`，对外 7 个操作：加载提示段、写、读、删、更新索引、搜索、列举 | `runtime/node/backend/src/memdir/memdir.js:1-12`、`:1202-1228` |
 | 索引名与体量上限是常量：`MEMORY.md` / 200 行 / 25 000 字节 | `runtime/node/backend/src/memdir/paths.js:24-26` |
-| 记忆家解析器：`KHY_MEMORY_DIR` → 统一家（门控 `KHY_MEMORY_UNIFIED_HOME`，便携态 = `getProjectDataHome()/memory`）→ 旧 `<dataHome>/memory` → `~/.claude/memory` 迁移回退 | `paths.js:109-149`、`:92-102` |
+| 记忆家解析器：`KHY_MEMORY_DIR` → 统一家（门控 `KHY_MEMORY_UNIFIED_HOME`，默认开）= `resolveDataPath('memory')` → `<dataHome>/T1-domains/memory/memory`；便携态由 `getDataHome()` 自身落在 `getProjectDataHome()`，记忆家随之留在包内（2026-11-26 起便携与常规装同一地址，扁平 `getProjectDataHome()/memory` 特判已删）→ 门控关 → 项目数据家下 `memory/` → `~/.claude/memory` 迁移回退 | `paths.js:86-126`、`:71-79`；`utils/dataHome.js:416-424`、`:156-158` |
 | 落盘真源在 `utils/dataHome.js`：`memory → T1-domains/memory/memory`、`sessions → T1-domains/sessions/sessions`、`conversations → T1-domains/sessions/conversations` | `runtime/node/backend/src/utils/dataHome.js:46-47`、`:53` |
 | 便携态下 `works/data/khy/memory` 与 `works/data/khy/T1-domains/memory/memory` **是同一份物理目录**（前者是 Junction） | 实测 `powershell -NoProfile -Command "Get-Item 'works\data\khy\memory' \| Select-Object LinkType,Target"` → `LinkType: Junction`，`Target: ...\T1-domains\memory\memory` |
 | 三条正交轴：`type`（语义种类）/ `tier`（保留层）/ `stage`（衰减状态机） | `services/memoryTier.js:25-32`（tier）、`services/memoryLifecycle.js:26-56`（stage）、`memdir.js:333`（type 注释） |

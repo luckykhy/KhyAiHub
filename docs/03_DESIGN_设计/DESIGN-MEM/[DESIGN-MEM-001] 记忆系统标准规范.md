@@ -95,8 +95,8 @@ active → recent → archived → dream → compressed → pruned
 
 | 位置 | 用途 | 文件类型 |
 |------|------|---------|
-| `.khy/memory/` | 核心记忆文件 | `.md`（frontmatter 格式） |
-| `.khy/memory/MEMORY.md` | 索引入口 | Markdown |
+| `works/data/khy/T1-domains/memory/memory/` | 核心记忆文件 | `.md`（frontmatter 格式） |
+| `works/data/khy/T1-domains/memory/memory/MEMORY.md` | 索引入口 | Markdown |
 | `.khy/growth/` | 成长/学习数据 | `.json` |
 | `.khy/skills/` | 学习缓存 | `.md` |
 | `.khy/training/` | 训练数据 | `.jsonl` |
@@ -133,8 +133,8 @@ active → recent → archived → dream → compressed → pruned
 
 | 优先级 | 位置 | 操作 | 说明 |
 |--------|------|------|------|
-| **P0** | `.khy/memory/*.md` | 归档到 `.archive/` | 核心记忆文件 |
-| **P0** | `.khy/memory/MEMORY.md` | 重置为模板 | 索引入口 |
+| **P0** | `works/data/khy/T1-domains/memory/memory/*.md` | 归档到 `.archive/` | 核心记忆文件 |
+| **P0** | `works/data/khy/T1-domains/memory/memory/MEMORY.md` | 重置为模板 | 索引入口 |
 | **P0** | `.khy/growth/agent_memory.json` | 重置为初始结构 | 最大记忆体 |
 | **P1** | `.khy/growth/*.json`（其余） | 重置为初始值 | 知识/偏好/习惯/技能 |
 | **P1** | `.khy/skills/learn-*.md` | 归档 | 学习缓存 |
@@ -152,7 +152,7 @@ active → recent → archived → dream → compressed → pruned
 const fs = require('fs');
 const path = require('path');
 
-const MEMORY_DIR = path.resolve('.khy/memory');
+const MEMORY_DIR = path.resolve('works/data/khy/T1-domains/memory/memory');
 const ARCHIVE_DIR = path.join(MEMORY_DIR, '.archive');
 const GROWTH_DIR = path.resolve('.khy/growth');
 
@@ -233,7 +233,7 @@ function clearMemory(options = {}) {
   
   if (dryRun) {
     console.log('将执行以下操作:');
-    console.log('1. 归档 .khy/memory/*.md 文件');
+    console.log('1. 归档 works/data/khy/T1-domains/memory/memory/*.md 文件');
     console.log('2. 重置 MEMORY.md 为模板');
     console.log('3. 重置 .khy/growth/*.json 为初始结构');
     console.log('\n使用 --apply 参数执行实际操作');
@@ -418,7 +418,7 @@ khy memory distill restore [filename]
 export KHY_DISABLE_MEMORY=1
 
 # 2. 从备份恢复
-cp -r /backup/.khy/memory/* .khy/memory/
+cp -r /backup/works/data/khy/T1-domains/memory/memory/* works/data/khy/T1-domains/memory/memory/
 
 # 3. 重建索引
 khy memory project

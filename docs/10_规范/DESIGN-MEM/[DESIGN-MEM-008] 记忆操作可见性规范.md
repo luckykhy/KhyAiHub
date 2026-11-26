@@ -31,7 +31,7 @@
 | F3 | 告知语经 `onStatus({phase:'init'})` 发出 | `aiChatCore.js:2333-2335` |
 | F4 | **但 `init` 在 REPL 是「瞬时行」** | `replSession.js:10354` `_writeOnStatusTransient` 用 `\r\x1b[K` 原地覆盖 ⇒ 后随的 `步骤 2/5`、`步骤 3/5` **毫秒级擦除** |
 | F5 | **在 TUI 只是 spinner 后缀** | `useQueryBridge.js:2246` `safeSetDetail` → `App.js:6903` `detail: query.statusDetail`，渲染成 `思考中… · 召回…`；`deriveLiveActivity` 对 `streaming` 返回 `''` ⇒ 一开流即清空 |
-| F6 | **本地记忆库近乎为空** | `.khy/memory/` 仅 3 条；`user/`、`feedback/`、`project/`、`reference/` 中 3 个目录为空 |
+| F6 | **本地记忆库近乎为空** | `works/data/khy/T1-domains/memory/memory/` 仅 3 条；`user/`、`feedback/`、`project/`、`reference/` 中 3 个目录为空 |
 | F7 | **「正在记忆」进行时态完全不存在** | `formatWriteNotice` 措辞是「已写入」（完成时）；无任何过程播报 |
 
 **结论**：不是「没接线」，而是**接线了但没有用户可见的落点**。`[OPS-MAN-103]` 自己的
@@ -114,10 +114,10 @@ memoryOpsNotice.formatRecallNotice(filenames, ctx)   ← 纯叶（已有，扩�
 >
 > | 事实 | 证据 |
 > |---|---|
-> | 存储是**扁平**的，写入**不建 type 子目录** | `memdir.js:508/562` `path.join(memoryDir, filename)`；真源 `memdir/paths.js`（`<root>/.khy/memory/`） |
+> | 存储是**扁平**的，写入**不建 type 子目录** | `memdir.js:508/562` `path.join(memoryDir, filename)`；真源 `memdir/paths.js`（`<root>/works/data/khy/T1-domains/memory/memory/`） |
 > | 召回结果**同时带 filename 与 frontmatter** | `memdir.js:689` `scored.push({ filename, frontmatter, body, score })` |
 > | `filename` 是**纯文件名**（不含路径） | `memdir.js:382` `return { filename, filepath }` 两者分离 |
-> | 实测存在**目录与 type 不一致**的存量：`user/zlibrary-access.md` 在 `user/` 子目录，而 `feedback_*.md` 两个文件在**根目录**、`feedback/` 反为空 | `.khy/memory/` 实况 |
+> | 实测存在**目录与 type 不一致**的存量：`user/zlibrary-access.md` 在 `user/` 子目录，而 `feedback_*.md` 两个文件在**根目录**、`feedback/` 反为空 | `works/data/khy/T1-domains/memory/memory/` 实况 |
 >
 > ⇒ **按目录推断 type 会得到 `unknown`**（根目录文件）或**错型**（`user/` 例外）。
 > **`deriveIntentClause` 不接收路径**，只接收已汇总的 `types` 数组。
@@ -156,7 +156,7 @@ memoryOpsNotice.formatRecallNotice(filenames, ctx)   ← 纯叶（已有，扩�
 > 后者第二参 `ctx` **可选**，缺省即走原路径。
 
 > ⚠⚠ **已知的系统性失真（2026-09-24 实测，非本规范引入）—— 这是本规范的阻塞性前置**：
-> `.khy/memory/` 根目录下的两条 `type: feedback` 记录，其正文是**系统内部事件**
+> `works/data/khy/T1-domains/memory/memory/` 根目录下的两条 `type: feedback` 记录，其正文是**系统内部事件**
 > （`feedback_system----_1c477a3f.md` 是发给模型的纠错提示；`feedback_tool-execution-results_a3d9521e.md`
 > 是工具循环拦截日志），**并不是用户偏好**。
 >
@@ -176,7 +176,7 @@ memoryOpsNotice.formatRecallNotice(filenames, ctx)   ← 纯叶（已有，扩�
 > **全部是非递归的 `readdirSync(memoryDir).filter(f => f.endsWith('.md') …)`**，
 > 且写入用 `path.join(memoryDir, filename)`（`:508`/`:562`，**扁平、不建 type 子目录**）。
 >
-> ⇒ **只有 `.khy/memory/` 根目录下的 `.md` 参与召回**。逐个核对该目录后：
+> ⇒ **只有 `works/data/khy/T1-domains/memory/memory/` 根目录下的 `.md` 参与召回**。逐个核对该目录后：
 >
 > | 条目 | 参与召回？ | 说明 |
 > |---|---|---|
@@ -320,7 +320,7 @@ REPL 侧的**最小改动**：`replSession.js:10340` 分类链中，`init` 阶�
 
 | # | 文件 | 改动 | 性质 |
 |---|---|---|---|
-| **0** | **`.khy/memory/` 记忆库卫生（**须先定位根因，不能只归档**）** | **阻塞前置**。实测 2 条噪声：`feedback_system----_1c477a3f.md`、`feedback_tool-execution-results_a3d9521e.md`。⚠ **它们会再生**（`.archive/` 已有 Sep-3 同名归档，根目录 Sep-24 又出现）⇒ 只归档治不了。**根因在写入侧，须另立条目**（见下方根因说明） | 数据卫生（**先于 1–4**） |
+| **0** | **`works/data/khy/T1-domains/memory/memory/` 记忆库卫生（**须先定位根因，不能只归档**）** | **阻塞前置**。实测 2 条噪声：`feedback_system----_1c477a3f.md`、`feedback_tool-execution-results_a3d9521e.md`。⚠ **它们会再生**（`.archive/` 已有 Sep-3 同名归档，根目录 Sep-24 又出现）⇒ 只归档治不了。**根因在写入侧，须另立条目**（见下方根因说明） | 数据卫生（**先于 1–4**） |
 | 1 | `runtime/node/backend/src/services/memoryOpsNotice.js` | 扩展 `formatRecallNotice(filenames, ctx)` 加意图子句；新增 `deriveIntentClause(ctx)`；新增 `formatRecallNoticePayload` 返回 `{kind,text}` | 纯叶扩展（**照抄 §3.2.1 原型结构**） |
 | 2 | `runtime/node/backend/src/cli/aiChatCore.js:2333` | 改为：先试 `noticeInbox.push`，未认领回落 `onStatus({...,kind:'memory-notice'})` | 接线 |
 | 3 | `runtime/node/backend/src/cli/replSession.js:10340` | `kind==='memory-notice'` → 走 `_printOnStatusTerminal` | 接线 |
@@ -369,7 +369,7 @@ REPL 侧的**最小改动**：`replSession.js:10340` 分类链中，`init` 阶�
 #### 4.1 第 0 项的**正确处置路径**（2026-09-24 实测核定；2026-09-27 已执行）
 
 > ✓ **已执行（2026-09-27）**：两条噪声已按下方「最小干预」做法归档到
-> `.khy/memory/.archive/`（带时间戳后缀，未覆盖 Sep-3 的既有同名归档）：
+> `works/data/khy/T1-domains/memory/memory/.archive/`（带时间戳后缀，未覆盖 Sep-3 的既有同名归档）：
 >
 > | 原文件 | 归档为 |
 > |---|---|
@@ -454,7 +454,7 @@ node scripts/memory/restore-memory.js --type feedback   # 按类型恢复
 而是**整个可见召回面只有那两条噪声**。这使第 0 项从"卫生"升级为**硬阻塞**。
 
 > ⚠ **此前的一处误判（本规范 v0.1.3–0.1.4）**：曾把
-> `.khy/memory/logs/2026/09/2026-09-24.md` 的 `[Turn]` 记录写成噪声的「落库路径」——
+> `works/data/khy/T1-domains/memory/memory/logs/2026/09/2026-09-24.md` 的 `[Turn]` 记录写成噪声的「落库路径」——
 > **该写法误导**：`logs/` 是**目录**，**不参与召回**；它只说明"这些文本在某处被记过"，
 > 与"进入召回面"是两件事。已在 v0.1.6 订正。
 > ⚠ 同理，§7 曾把 `user/zlibrary-access.md` 标为「✓ 唯一真实用户记忆」——
@@ -633,13 +633,13 @@ node .khyos/diag/probe-recall-e2e-material.js
    # PowerShell
    $env:KHY_MEMORY_RECALL_MIN_MS=2000
    ```
-6. **⚠ 验收后必须清理临时种子**（`.khy/memory/reference_seed-*.md`，3 条）：
+6. **⚠ 验收后必须清理临时种子**（`works/data/khy/T1-domains/memory/memory/reference_seed-*.md`，3 条）：
    ```bash
-   rm -f .khy/memory/reference_seed-deploy-upstream_a1b2c3d4.md \
-         .khy/memory/reference_seed-test-runner_b2c3d4e5.md \
-         .khy/memory/reference_seed-memory-layout_c3d4e5f6.md
+   rm -f works/data/khy/T1-domains/memory/memory/reference_seed-deploy-upstream_a1b2c3d4.md \
+         works/data/khy/T1-domains/memory/memory/reference_seed-test-runner_b2c3d4e5.md \
+         works/data/khy/T1-domains/memory/memory/reference_seed-memory-layout_c3d4e5f6.md
    # 确认清理干净（应只剩 MEMORY.md）
-   ls .khy/memory/*.md
+   ls works/data/khy/T1-domains/memory/memory/*.md
    ```
    ⚠ 这些种子是**为验收临时写入**的，正文带 `[SEED]` 标记；不清理会让后续每轮
    召回都命中它们（召回面非空是好事，但内容不是真实记忆）。
@@ -649,7 +649,7 @@ node .khyos/diag/probe-recall-e2e-material.js
 ## 7. 依赖与前置
 
 - ⚠⚠ **前置 1（阻塞）：记忆库卫生**。见 §4 第 0 项。**不做则 V2 每轮播报错误意图**。
-- ⚠ **前置 2：验收素材（F6 精确化）**。2026-09-24 实测 `.khy/memory/` 存量，
+- ⚠ **前置 2：验收素材（F6 精确化）**。2026-09-24 实测 `works/data/khy/T1-domains/memory/memory/` 存量，
   **并标注是否参与召回**（口径见 §4.2）：
 
   | 位置 | 内容 | **参与召回？** | 可用性 |
@@ -726,8 +726,8 @@ node .khyos/diag/probe-recall-e2e-material.js
 | 0.1.6 | 2026-09-24 | **召回面核定（决定性取证）+ 两处自纠**：① 查实 `memdir.js` **三处扫描全部非递归**（`:503-504`/`:557-558`/`:929-930`）+ 写入扁平（`:508`/`:562`）⇒ **只有根目录 `.md` 参与召回**；据此 §3.2 失真声明从「混入 2 条噪声」升级为「**召回面 100% 噪声、有效记忆 0 条**」，并附逐条参与召回核对表；② 订正 §4.2 误导写法（曾把 `logs/**/[Turn]` 当"落库噪声" ⇒ 实为**目录、不参与召回**）；③ 订正 §7 前置 2（`user/zlibrary-access.md` 曾标「✓ 唯一真实用户记忆」⇒ 实为**子目录、召回不到**），结论从「3 条里 2 条脏」改为「整个召回面只有那 2 条噪声」 |
 | **0.2.0** | **2026-09-27** | **按方案落地（生产代码首次改动）**：① **第 0 项已执行**（2 条噪声归档到 `.archive/`，召回面清空；**根因未修 ⇒ 会再生**）；② **● 根因定位成功（机制级、受控实验）** —— 触发词是 `EXPLICIT_RE` 里的 **`不要再`**，而 `deliverableClosure.js:168` 的 `[SYSTEM 收尾保障]` 与 `deliveryFormatter.js:56` 等的 `[Tool execution results]` 正文**恰好都含它** ⇒ **系统提示词被当作"用户偏好"存进记忆库**；**推翻了 v0.1.x「分类器本身是对的、写入绕过了 classify()」的旧判断**（旧判断只在**截断文本**上测过，测全文即复现）；③ 新增 §4.0 落地状态表（含**两处清单外必需项**：`types` 取数缺失会让功能**静默不生效而测试全绿**；REPL `_printOnStatusTerminal` 的 **TDZ 陷阱**）；④ 纯叶扩至 `deriveIntentClause` / `formatRecallNotice(f,ctx)` / `formatRecallNoticePayload` / 字符串加固；⑤ `memoryEngine._formatMemoryBlock` 补 `types`；⑥ `aiChatCore` 接 noticeInbox 主通道 + `onStatus({kind})` 回落；⑦ `replSession` / `useQueryBridge` 双前端按 `kind` 分流；⑧ `test:memory-notice` 落地，测试 11 → **22 例**；⑨ `[OPS-MAN-103]` 升格指针 + 假 script 引用订正 |
 | **0.3.0** | **2026-09-27** | **新增 V5「过程态」判据**（用户诉求：主动记忆要**有过程 + spinner**，不能只有事后一行）：① 新增 §3.5 —— 范式复用 `compacting`/`compacted` 的「**过程态 + 终止符**」对；六条硬约束 **C1–C6**（两态成对 / 起点在 `require` 成功后 / 终点在 `finally` / 过程态不停 spinner 不落持久行 / 文案单一真源 / 按字段判别）；② §3.5.3 **最短可视窗口**是**最易漏的一条**：REPL spinner `_render()` 每 **120ms** 才重绘一帧，而召回常**几十毫秒** ⇒ 不等下限则过程态在下一帧前就被切走 ⇒ **代码全对、测试全绿、用户一帧都看不到**；门 `KHY_MEMORY_RECALL_MIN_MS`（默认 400、上限 2000、`0` 关），且**仅当 `_memSurfaced.size > 0` 才等** ⇒ 无召回零延迟；③ §4 清单补第 **9–13** 项 + §4.0 落地状态（7 文件实改）；④ §5 反模式补三条（发过程态却不发终止符 / 只做结果态不做过程态 / 三处各写一份文案）；⑤ §6 验收：`test:memory-notice` **22 → 28 例**（新增 6 例过程态：两态载荷形状、`stage` 归一、门关返 `null`、**文案诚实断言**（含「正在」、不含数字、不含 `.md`、与结果态可区分）、绝不抛），语法检查扩至 7 文件（**7/7 通过**），人工验收加第 5 条（含 `KHY_MEMORY_RECALL_MIN_MS=2000` 拉长观察窗口的调试技巧）；⑥ **跨文件接线测试另立文件**（`memoryRecallProcessWiring.test.js`）—— 纯叶单测证明不了「消费点真认这个 phase」（标签表少一个 key 单测照样全绿）⇒ 接线测试改调**消费点真函数**；并做**反向验证**：删掉 `renderTheme.js` 的 `'memory-recall'` 行 ⇒ 实测用例 #33 立刻变红（36 pass / 1 fail），恢复后回 **37/37** ⇒ 证明非恒真断言（测试 **28 → 37**）；⑦ **受控实验**探针（`probe-recall-e2e-material.js`）证明「**召回面为空 ⇒ 看不到告知」是正常现象、非接线失败**（换 `KHY_MEMORY_DIR` 造 2 条素材 ⇒ 2 条具名召回），并**证实上一轮补的 `types` 字段真实存在** |
-| **0.4.0** | **2026-09-27** | **三项收尾（用户指令）**：① **种子数据**：写入 3 条 `reference` 型**临时**种子（`.khy/memory/reference_seed-*.md`），召回面由空 → 3 条，实测告知语 `召回 3 条相关记忆（为了查证外部资料）：…`；观察窗口用 `KHY_MEMORY_RECALL_MIN_MS=2000`（**命令行注入**，**未建 `.env`** —— 项目只有 `.env.example`、无 dotenv 加载点，建文件会改整个后端配置加载，风险不符比例）；⚠ **验收后须删除种子**（清理命令见 §6）。② ● **根因根治**（§4.2，推翻「须另立条目、本规范不负责修」的旧判断）：新增 `SYSTEM_INJECT_RE` 护栏（`memoryTrigger.js:88` 定义、`:191` 拦截）⇒ 系统/工具注入文本**一律不捕获**；**刻意保留** `EXPLICIT_RE` 里的「不要再」（它是真实用户意图「以后不要再给我看这些日志」的捕获词，删了会丢功能）⇒ 治「**送进来的东西不对**」而非「匹配词太宽」；受控实验 6 组修前/修后对照 + 写入路径端到端（**零文件落盘**）+ 对照组仍落盘（通道未坏）+ jest **12/12**。③ **第 7 项拍板并落地**：结论是**不再等 007**（007 MR-R4① 已明定「同 topic key 原地 supersede」是既有行为）；实测修前 `addStructuredMemory` **只取 `decision.tier`、丢弃 `action`** ⇒ 上层永远拿不到 `'supersede'` ⇒ 补透传（`index.js:502/519/600`）；告知语**复用既有 `formatWriteNotice` 通道**加 `supersede` 分支（`memoryOpsNotice.js:136`，不新造函数）；**措辞订正**：是「**已被替换**」**不是**「已归档」（supersede 不改文件名、不归档旧记录，归档只发生在 forget 路径）；端到端实测 `已更新既有身份记忆（原记录已被替换）：user-name` 且不堆叠；测试 **37 → 39** |
-| **0.5.0** | **2026-09-27** | **补第三层「交付路径」测试 + 删种子**：① 新增 `memoryNoticeDelivery.test.js`（8 例）—— 前两层测试都证明不了「`kind` 字段真的穿过传输层到两个消费点」（字段名写错 ⇒ **两个前端都静默而前两层照样全绿**）⇒ 补：payload 键集恒为 `{kind,text}`、REPL/TUI 各自分支判据、**三处字面量一致性**（把 producer 实际产出的 kind 串回两个 consumer 源码核对）、反模式护栏（**禁按 `` 前缀判别**）、门关返 `null`；② **双反向验证**：删 `renderTheme.js` 的 `'memory-recall'` ⇒ #33 红；改 `useQueryBridge.js` 的 `'memory-notice'` ⇒ #4/#5 红（43 pass / 2 fail）；恢复后均**逐字节一致**、回 **45/45**（28+9+8）；③ **REPL 分支真驱动**（探针 `probe-repl-notice-branch.js`，受控替换 `const renderer = require('./aiRenderer')` 为 spy，跑完**逐字节还原** 590344 bytes 一致）⇒ 证明 `payload.kind === 'memory-notice'` 与分支判据同源；④ **删除 3 条临时种子**（`.khy/memory/reference_seed-*.md`），召回面回到空（**这是数据条件，非缺陷** —— 探针已加 skip 语义） |
+| **0.4.0** | **2026-09-27** | **三项收尾（用户指令）**：① **种子数据**：写入 3 条 `reference` 型**临时**种子（`works/data/khy/T1-domains/memory/memory/reference_seed-*.md`），召回面由空 → 3 条，实测告知语 `召回 3 条相关记忆（为了查证外部资料）：…`；观察窗口用 `KHY_MEMORY_RECALL_MIN_MS=2000`（**命令行注入**，**未建 `.env`** —— 项目只有 `.env.example`、无 dotenv 加载点，建文件会改整个后端配置加载，风险不符比例）；⚠ **验收后须删除种子**（清理命令见 §6）。② ● **根因根治**（§4.2，推翻「须另立条目、本规范不负责修」的旧判断）：新增 `SYSTEM_INJECT_RE` 护栏（`memoryTrigger.js:88` 定义、`:191` 拦截）⇒ 系统/工具注入文本**一律不捕获**；**刻意保留** `EXPLICIT_RE` 里的「不要再」（它是真实用户意图「以后不要再给我看这些日志」的捕获词，删了会丢功能）⇒ 治「**送进来的东西不对**」而非「匹配词太宽」；受控实验 6 组修前/修后对照 + 写入路径端到端（**零文件落盘**）+ 对照组仍落盘（通道未坏）+ jest **12/12**。③ **第 7 项拍板并落地**：结论是**不再等 007**（007 MR-R4① 已明定「同 topic key 原地 supersede」是既有行为）；实测修前 `addStructuredMemory` **只取 `decision.tier`、丢弃 `action`** ⇒ 上层永远拿不到 `'supersede'` ⇒ 补透传（`index.js:502/519/600`）；告知语**复用既有 `formatWriteNotice` 通道**加 `supersede` 分支（`memoryOpsNotice.js:136`，不新造函数）；**措辞订正**：是「**已被替换**」**不是**「已归档」（supersede 不改文件名、不归档旧记录，归档只发生在 forget 路径）；端到端实测 `已更新既有身份记忆（原记录已被替换）：user-name` 且不堆叠；测试 **37 → 39** |
+| **0.5.0** | **2026-09-27** | **补第三层「交付路径」测试 + 删种子**：① 新增 `memoryNoticeDelivery.test.js`（8 例）—— 前两层测试都证明不了「`kind` 字段真的穿过传输层到两个消费点」（字段名写错 ⇒ **两个前端都静默而前两层照样全绿**）⇒ 补：payload 键集恒为 `{kind,text}`、REPL/TUI 各自分支判据、**三处字面量一致性**（把 producer 实际产出的 kind 串回两个 consumer 源码核对）、反模式护栏（**禁按 `` 前缀判别**）、门关返 `null`；② **双反向验证**：删 `renderTheme.js` 的 `'memory-recall'` ⇒ #33 红；改 `useQueryBridge.js` 的 `'memory-notice'` ⇒ #4/#5 红（43 pass / 2 fail）；恢复后均**逐字节一致**、回 **45/45**（28+9+8）；③ **REPL 分支真驱动**（探针 `probe-repl-notice-branch.js`，受控替换 `const renderer = require('./aiRenderer')` 为 spy，跑完**逐字节还原** 590344 bytes 一致）⇒ 证明 `payload.kind === 'memory-notice'` 与分支判据同源；④ **删除 3 条临时种子**（`works/data/khy/T1-domains/memory/memory/reference_seed-*.md`），召回面回到空（**这是数据条件，非缺陷** —— 探针已加 skip 语义） |
 
 
 ---

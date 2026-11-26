@@ -115,7 +115,7 @@ SDK 时这个区分会直接影响封装边界。
 | 5 级记忆体系 | 兼容 15 种 AI 工具生态指令文件：Codex / Cursor / Copilot / Cline / Roo / Gemini / Qwen / Kiro / Amazon Q / Continue / Junie / Trae / Zed / Aider / Firebase Studio，各分 home 与 project | `services/backend/src/services/instructionEcosystemRegistry.js` |
 | 层级覆盖语义 | **section 级覆盖**（非文件级）：khy.md 定义语言行为时，剥掉低优先级文件的 Language 段，其余段落保留 | `_hasKhyLanguageDirective` + `_stripCompatLanguageSections`（`prompts.js:1763` 起） |
 | 改配置即时生效 | 鲜度键折入全部已发现指令文件的 `mtime:size`，改文件**当轮即生效** | `constants/promptSectionTaxonomy.js:226`；原始 bug 记录于 `constants/promptFreshness.js:11` |
-| 个人长期记忆 | `.khy/memory/MEMORY.md` + `feedback/` `project/` `reference/` `user/` + `services/memoryEngine/` + `memoryDreaming.js` / `memoryCompressor.js` / `memoryContentDedup.js` | 目录实测 |
+| 个人长期记忆 | `works/data/khy/T1-domains/memory/memory/MEMORY.md` + `feedback/` `project/` `reference/` `user/` + `services/memoryEngine/` + `memoryDreaming.js` / `memoryCompressor.js` / `memoryContentDedup.js` | 目录实测 |
 | 规则登记 | `docs/10_规范/registry/RULES-REGISTRY.json`，67 条 | 实测 |
 
 **section 级覆盖比书的模型更细**：书里「每一级覆盖上一级」通常理解为整文件覆盖。

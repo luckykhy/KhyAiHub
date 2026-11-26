@@ -60,7 +60,7 @@
 ### A. 写入触发（何时写）
 
 **MR-W0（禁写门控，先于一切触发判定）**
-一条信息命中以下任一情形，**禁止**进入任何持久记忆（含 `.khy/memory/` 与 `.ai/`）：
+一条信息命中以下任一情形，**禁止**进入任何持久记忆（含 `works/data/khy/T1-domains/memory/memory/` 与 `.ai/`）：
 - 一次性命令输出、临时 diff、调试过程细节（真源：`[DESIGN-MEM-006]` §1 禁止行 + `MEMORY-RECORD-SCHEMA.json` `prohibitedWrites`）；
 - 含凭据**值**（key/密码/token —— 只允许引用存放位置，真源：006 §2 凭据条款）；
 - 无可溯来源（给不出 source：文档编号 / 文件路径 / 命令输出引用，同 006 §2 五字段要求）；
@@ -77,7 +77,7 @@
 同一偏好、同一问题模式、同一纠正**出现 ≥3 次**而未被前两条捕获 ⇒ 写入，description 里注明「依据 N 次重复归纳」。不足 3 次不写（保守偏向，对齐 `memoryTrigger.js` proactive 层的零假阳性纪律）。
 
 **MR-W4（关键进度节点 → 不进个人记忆）**
-任务完成、方案拍板、版本定名、决策变更等进度节点 ⇒ **路由规则见 MR-T3**：落 `.ai/hq/PROGRESS.json` 或决策文档，不落 `.khy/memory/`。触发判定属于本条，落点判定属于 MR-T。
+任务完成、方案拍板、版本定名、决策变更等进度节点 ⇒ **路由规则见 MR-T3**：落 `.ai/hq/PROGRESS.json` 或决策文档，不落 `works/data/khy/T1-domains/memory/memory/`。触发判定属于本条，落点判定属于 MR-T。
 
 **MR-W5（工作标准/项目约定 → 指令文件或规范，不进个人记忆）**
 内容属于「项目级长期约定 / 规范 / 构建/提交/测试命令 / 协作方式」（对齐 `memoryTrigger.js:89-101` `INSTRUCTION_RE` 白名单）⇒ 写入指令文件（khy.md / agent.md）或 `docs/10_规范/`，让它们注入系统提示或被守卫执行；个人记忆文件最多存**指针**（MR-T2）。
@@ -87,12 +87,12 @@
 ### B. 记忆方式（格式、组织、写入流程）
 
 **MR-F1（两套格式的适用边界，互斥）**
-- 记录给 **AI 日常回忆**用、存 `.khy/memory/` ⇒ 用 001 §2 frontmatter 五项（`name` / `description` / `type` / `tier` / `updated`）；
+- 记录给 **AI 日常回忆**用、存 `works/data/khy/T1-domains/memory/memory/` ⇒ 用 001 §2 frontmatter 五项（`name` / `description` / `type` / `tier` / `updated`）；
 - 记录是**治理/协作事实凭证**、落 `.ai/` 或跨机共享存储 ⇒ 用 006 §2 治理五字段（`subject` / `source` / `writtenAt` / `scope` / `cleanup`）。
 判据一句话：**「回忆用 frontmatter，凭证用五字段」**。一份记录不得同时只带半套字段；两边都不是的（纯过程数据）回 MR-W0 拒绝。
 
 **MR-F2（写入必经指定入口，禁止裸写）**
-- `.khy/memory/` 读写删：一律经 `memdir.js` seam（`saveMemory:344` / `deleteMemory:414` / `updateMemoryIndex:440`），享受原子写（`memoryWriteSafety`）；
+- `works/data/khy/T1-domains/memory/memory/` 读写删：一律经 `memdir.js` seam（`saveMemory:344` / `deleteMemory:414` / `updateMemoryIndex:440`），享受原子写（`memoryWriteSafety`）；
 - `.ai/` 机器文件：一律经 `khy metadata gen / refresh / link`（006 §3 指定入口表）；
 - 新增记忆持久化模块：先在 `MEMORY-RECORD-SCHEMA.json` `designatedEntries` 加行登记，再动码（006 §3 登记规则）。
 已知违例 `autoDream.js` / `distiller.js` 裸写为**存量债**，处置见 §4 分期 S3，不因存量违例放松本条。
@@ -104,7 +104,7 @@
 ④ 经 `updateMemoryIndex` 更新索引。跳步不得写。
 
 **MR-F4（「忘记」= 归档，不是删除）**
-任何清理/遗忘动作都走归档（`.khy/memory/.archive/`），persistent 治理记录的删除另留一行台账（006 §4「禁止静默删」）。恢复用既有 `npm run memory:restore`。
+任何清理/遗忘动作都走归档（`works/data/khy/T1-domains/memory/memory/.archive/`），persistent 治理记录的删除另留一行台账（006 §4「禁止静默删」）。恢复用既有 `npm run memory:restore`。
 
 ### C. 记忆类型与落点路由
 
@@ -129,7 +129,7 @@
 | 任务进度、里程碑 | `.ai/hq/PROGRESS.json`（多机共享真源，AGENTS.md「多机协作自举」节） | 进度要跨机器同步，个人记忆目录不在 `.ai/` 共享面内 |
 | 决策、方案拍板 | `docs/03_DESIGN_设计/` 提案文档（先提案后编码惯例） | 决策要可评审可追溯，散文记忆守卫管不了 |
 | 工作标准、项目约定 | 指令文件（khy.md/agent.md）或 `docs/10_规范/` + RULES-REGISTRY | 标准要被守卫执行；记忆里的规则**没有任何门能执行**（并行真源，见 §6 反模式 2） |
-| 用户偏好、明确要求 | `.khy/memory/`（MR-T1/T2） | 只服务于个人交互回忆 |
+| 用户偏好、明确要求 | `works/data/khy/T1-domains/memory/memory/`（MR-T1/T2） | 只服务于个人交互回忆 |
 | 一次性/临时 | 不落任何持久位（MR-W0/MR-L1） | — |
 
 ### D. 记忆层级（映射，不扩枚举）
@@ -144,7 +144,7 @@
 Layer 3 `permanent` 只收两类：① 用户显式要求（MR-W1/MR-T2）；② 稳定身份事实（`IDENTITY_RE` 同口径）。它**不是**「重要内容停车场」——进入需出处，退出需显式 `cleanup` 触发（006 §4），蒸馏对它几乎不自动过期（001 §3.3）。
 
 **MR-L4（治理轴与持久化轴正交）**
-006 的 session/persistent 二分管「是否是协作凭证」，001 的三层管「是否落盘、活多久」。两条轴独立判定，先 MR-L1–L3 定持久化层，再按 MR-F1 决定要不要带治理五字段。典型组合：`.ai/hq` 进度 = persistent + 治理五字段；`.khy/memory` 偏好 = cross_session + frontmatter；会话内草稿 = short_term + 什么都不落。
+006 的 session/persistent 二分管「是否是协作凭证」，001 的三层管「是否落盘、活多久」。两条轴独立判定，先 MR-L1–L3 定持久化层，再按 MR-F1 决定要不要带治理五字段。典型组合：`.ai/hq` 进度 = persistent + 治理五字段；`works/data/khy/T1-domains/memory/memory` 偏好 = cross_session + frontmatter；会话内草稿 = short_term + 什么都不落。
 
 **过期与清理（D 系列汇总）**：short_term 会话末清除 → cross_session 超保鲜天数经蒸馏归档（001 §3 三阶段做梦/蒸馏）→ permanent 仅显式 cleanup。全程归档不硬删（MR-F4）。
 
@@ -208,10 +208,10 @@ Layer 3 `permanent` 只收两类：① 用户显式要求（MR-W1/MR-T2）；②
 回滚纪律：校验走可选参数 `options.validate`（缺省 = 现行为逐字节相同），**不新增 env 门**（§6.1 棘轮）；翻转默认值前用 `strictEqual(旧行为, 新函数旧参)` 钉住。
 
 **MR-E2（deleteMemory 归档化 —— E1 + R4 的实现修正）**
-现状裸 unlink（§1 #10）与 MR-F4 矛盾，以实现为准改实现：`deleteMemory` 先将文件移入 `.khy/memory/.archive/` 再删索引条目；确需硬删由调用方显式传 `options.hardDelete`。归档文件名带时间戳防碰撞。本条是**修实现向规则对齐**，不是改规则迁就实现。
+现状裸 unlink（§1 #10）与 MR-F4 矛盾，以实现为准改实现：`deleteMemory` 先将文件移入 `works/data/khy/T1-domains/memory/memory/.archive/` 再删索引条目；确需硬删由调用方显式传 `options.hardDelete`。归档文件名带时间戳防碰撞。本条是**修实现向规则对齐**，不是改规则迁就实现。
 
 **MR-E3（绕过 seam 检测进 CI —— E2）**
-新增 `scripts/ci/check-memory-rules.js`（或并入 `check-memory-schema.js`）：扫 `services/backend/src/**` 中对 `.khy/memory` 路径的 `writeFileSync/unlinkSync` 调用点，必须落在 memdir seam carrier 内 —— 与 `enforcementPlan.items[1]`（`.ai/` 保护路径检测）同构，把 schema `observed.bypassWrites`（autoDream/distiller）从「人工观测记录」升级为「CI 报红」。登记进 RULES-REGISTRY 时按 `[DESIGN-ARCH-111]` 绑定层模式挂 gate，不入 `&&` 硬链。
+新增 `scripts/ci/check-memory-rules.js`（或并入 `check-memory-schema.js`）：扫 `services/backend/src/**` 中对 `works/data/khy/T1-domains/memory/memory` 路径的 `writeFileSync/unlinkSync` 调用点，必须落在 memdir seam carrier 内 —— 与 `enforcementPlan.items[1]`（`.ai/` 保护路径检测）同构，把 schema `observed.bypassWrites`（autoDream/distiller）从「人工观测记录」升级为「CI 报红」。登记进 RULES-REGISTRY 时按 `[DESIGN-ARCH-111]` 绑定层模式挂 gate，不入 `&&` 硬链。
 
 **MR-E4（测试基线归绿并钉住语义 —— E3）**
 - 先还债：将 `tests/services/memoryTier.test.js` 与 `tests/services/memoryTrigger.test.js` 整文件改写为 `require('node:test')` 风格（裸 `beforeEach` → `t.before`/局部装配），消除落地即红；**不得**在 jest 风格文件里追加 node:test 用例（两套 runner 双扫）。
