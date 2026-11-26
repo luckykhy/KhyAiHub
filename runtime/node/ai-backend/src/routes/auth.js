@@ -61,6 +61,18 @@ router.get('/default-admin', async (req, res) => {
 // POST /api/auth/login
 // ARCH-074: username 字段现在统一为「login key」——可以是 username / email / alias。
 // 解析顺序由 services/loginKeyResolver.resolveLoginKey 决定。
+//
+// ⚠ 本路由与 `runtime/node/backend/src/routes/auth.js` 的 /login 是两个不同实现，
+//    且**刻意保持现状，不要盲目「对齐」**：
+//      · 信封形状不同：本文件不用 apiResponse，发的是顶层 {success,message,hint}；
+//        而 web 后端发的是 Khy 信封 {success:false, error:{code,message,…}}。
+//        改成其中任何一种都会破坏该形状的现有消费方。
+//      · 浏览器到不了这里：dev 代理（delivery/channel/web/ai-frontend/vite.config.js 的
+//        DAEMON_ONLY_NAMESPACES 不含 /api/auth）把 /api/auth 交给 web 后端 3000，
+//        所以网页登录页看到的失败文案来自 web 后端那份，不是这份。
+//      · 「账号不存在 / 密码错误」的区分只落在 web 后端那份（code: AUTH_USER_NOT_FOUND）。
+//        将来若把 /api/auth 挪进 DAEMON_ONLY_NAMESPACES，必须同时给这里补上同一套 code，
+//        否则网页端的真话会静默退化成同一句。
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body;

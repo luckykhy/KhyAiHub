@@ -33,6 +33,14 @@
  * 后端：services/backend/src/middleware/errorHandler.js 调用 `toEnvelope(err, req)` 出 JSON。
  * 前端：apps/ai-frontend/src/api/notify.js + apps/khy-mobile/src/stores/errorNotify.js
  *       调用 `fromEnvelope(json)` 或直接 `classifyKhyError(rawError)` 把任意输入规整。
+ *
+ * ⚠ 本文件有一份 vendor 孪生：`runtime/node/backend/vendor/shared/src/errorEnvelope.js`，
+ * 两者必须保持**字节一致**（CODES 表与下文注释逐字相同，仅本段说明的指向不同）。
+ * 原因：`runtime/node/backend/node_modules/@khy/shared` 是指向 `vendor/shared` 的 junction，
+ * 线上 HTTP 实际读的是 vendor 那份；而上游这份只被 `scripts/prepack.js:111` 在打包时复制过去——
+ * **没有任何同步守卫**。只改本文件，线上 HTTP 响应零效果（code 会静默回退到 CODES.UNKNOWN，
+ * 表现为 category 变 'unknown'、recoverable 变 false、hint 变成错的）。
+ * 新增/修改错误码时两份一起改。
  */
 
 const CODES = Object.freeze({
@@ -44,6 +52,9 @@ const CODES = Object.freeze({
   PERMISSION_DENIED:         { hint: '该操作需要你显式授权，重新执行并选择允许', category: 'auth',     severity: 'error',  recoverable: false, retryable: false },
   AUTH_REQUIRED:             { hint: '请先登录或配置 API Key',      category: 'auth',     severity: 'error',  recoverable: true,  retryable: true  },
   AUTH_INVALID:              { hint: 'API Key 或凭据失效，重新填写后再试', category: 'auth',     severity: 'error',  recoverable: true,  retryable: false },
+  // 登录专用：与 AUTH_INVALID 分开，是为了让「账号不存在」与「密码错误」在报文中成为两条不同的真话。
+  // 二者 HTTP 状态码都仍是 401（见 routes/auth.js 的安全取舍注释），只有 code 与文案不同。
+  AUTH_USER_NOT_FOUND:       { hint: '该账号尚未注册：检查拼写或改用邮箱，或先注册一个账号', category: 'auth',     severity: 'warn',   recoverable: true,  retryable: false },
   PAIRING_EXPIRED:           { hint: '配对码已过期，在主端生成新码后重新配对', category: 'auth',     severity: 'warn',   recoverable: true,  retryable: true  },
   TIMEOUT:                   { hint: '目标端长时间无响应，稍后重试或换用更快的模型/端点', category: 'network',  severity: 'warn',   recoverable: true,  retryable: true  },
   NETWORK_UNREACHABLE:       { hint: '检查端点地址与本机网络，或改用本地模型', category: 'network',  severity: 'error',  recoverable: true,  retryable: true  },
