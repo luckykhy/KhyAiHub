@@ -1025,6 +1025,7 @@ import {
   QuestionFilled,
 } from '@element-plus/icons-vue';
 import request from '@/api/request';
+import { errorText } from '@/utils/serverErrorText';
 import { resolveWsUrl } from '@/utils/ws';
 import { authedFetch } from '@/api/authedFetch';
 import { useUserStore } from '@/stores/user';
@@ -1208,8 +1209,10 @@ const {
 } = useGeolocation();
 
 // ── Daemon health monitor (keep-alive + auto-restart) ──────────────────────
-// Keeps the khychat daemon alive while this page is open, prevents the 30-min
-// WS idle timeout, and auto-restarts the daemon if it crashes.
+// Daemon status chip. The heartbeat itself is owned by startDaemonHeartbeat() in
+// main.js (alive for the whole SPA lifetime); this only reads the same module-level
+// singleton state instead of starting its own timers — otherwise it would zero out
+// on leaving the chat page and the daemon would be idled out from under an open stack.
 const {
   connectionStatus,
   daemonState,
@@ -1912,7 +1915,10 @@ async function triggerVoiceInput() {
     await request.post('/api/system/trigger-voice-input', null, { silent: true });
     showSuccess('已开启语音输入，请开始说话');
   } catch (e) {
-    showError('开启语音输入失败：' + (e?.response?.data?.error || e?.message || e));
+    // The old `'…' + (e?.response?.data?.error || e?.message || e)` concatenated an
+    // object under the Khy envelope into "[object Object]", dropping the server's
+    // own sentence on the floor.
+    showError('开启语音输入失败：' + errorText(e, '请重试'));
   }
 }
 
@@ -4097,7 +4103,7 @@ async function savePromptToLibrary(msg) {
     });
     showSuccess('已保存到提示词库');
   } catch (err) {
-    showError(err?.response?.data?.message || '保存失败');
+    showError(errorText(err, '保存失败'));
   }
 }
 // Human-readable labels for the timeline stages traceAuditService emits.

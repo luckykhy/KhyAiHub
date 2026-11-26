@@ -181,6 +181,7 @@ import KhyEmpty from '@/components/KhyEmpty.vue';
 import LoadErrorBanner from '@/components/LoadErrorBanner.vue';
 
 import { showSuccess, showError, showWarning, showInfo } from '@/api/notify';
+import { errorText } from '@/utils/serverErrorText';
 const {
   prompts,
   pending,
@@ -345,7 +346,10 @@ async function handleSave() {
     showSuccess('已保存');
     dialogVisible.value = false;
   } catch (err) {
-    showError(err?.response?.data?.message || '保存失败');
+    // The old err?.response?.data?.message read nothing here: this route fails with
+    // an error string (or a Khy envelope) and no top-level message, so the server's
+    // own sentence was dropped for the fixed 「保存失败」.
+    showError(errorText(err, '保存失败'));
   } finally {
     saving.value = false;
   }

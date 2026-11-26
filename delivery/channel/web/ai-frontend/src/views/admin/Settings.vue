@@ -1,5 +1,5 @@
 <!--
-  Settings.vue — Unified 6-Tab settings page (cc-switch SettingsPage inspired).
+  Settings.vue — Unified 7-Tab settings page (cc-switch SettingsPage inspired).
 
   Aggregates KHY's already-scattered settings entries into one tabbed surface:
     General  — appearance (theme) + sidebar/layout preferences
@@ -7,11 +7,14 @@
     Auth     — OAuth providers status + token refresh
     Advanced — local preference reset + quick links to gateway/pricing config
     Usage    — billing summary totals (read-only snapshot)
+    Cross    — cross-device four-end sync status and controls
+    Markdown — .md 文件关联（本机「打开方式」注册表）状态 + 注册/注销
     About    — app version, runtime adapter status, links
 
   Zero-hardcoding: every value is fetched at runtime from existing composables /
-  endpoints (useTheme, useGateway, useGatewayBilling). No new backend route is
-  introduced; this view only re-composes existing admin data into one place.
+  endpoints (useTheme, useGateway, useGatewayBilling, /api/md-editor). This view
+  only re-composes existing data into one place — the Markdown tab is the sole
+  consumer of the new /api/md-editor route (shared with CLI and the desktop app).
   State transparency: each tab shows the live "current" snapshot it acts on.
 -->
 <template>
@@ -388,6 +391,90 @@
         </el-card>
       </el-tab-pane>
 
+      <!-- ── Markdown ── -->
+      <el-tab-pane name="markdown">
+        <template #label>
+          <span class="tab-label"
+            ><el-icon><Document /></el-icon> Markdown</span
+          >
+        </template>
+        <el-card shadow="never" class="block-card">
+          <template #header>
+            <div class="block-head">
+              <span class="block-title">Markdown 文件关联</span>
+              <el-tag :type="mdTag.type" effect="plain" size="small">
+                {{ mdTag.text }}
+              </el-tag>
+            </div>
+          </template>
+          <el-descriptions :column="2" border size="small" class="meta-desc">
+            <el-descriptions-item label="平台">{{ md?.platform || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="覆盖扩展名">
+              <template v-if="md?.exts?.length">
+                <el-tag v-for="e in md.exts" :key="e" size="small" class="target-tag">{{
+                  e
+                }}</el-tag>
+              </template>
+              <span v-else class="form-hint">—</span>
+            </el-descriptions-item>
+            <el-descriptions-item label=".md 默认打开方式">
+              {{ md?.defaultFor?.['.md'] ? 'KhyOS Markdown' : '未指向' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="双击启动器 node">
+              {{
+                md?.nodeReady === true ? '可发现' : md?.nodeReady === false ? '未找到' : '—'
+              }}
+            </el-descriptions-item>
+            <el-descriptions-item label="拓展目录" :span="2">
+              {{ md?.toolsDir || '—' }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="block-actions">
+            <el-button
+              v-if="!md?.registered"
+              type="primary"
+              :loading="busy.md"
+              :disabled="!mdActionable"
+              @click="handleMdRegister"
+              >注册</el-button
+            >
+            <el-button
+              v-else
+              type="danger"
+              :loading="busy.md"
+              :disabled="!mdActionable"
+              @click="handleMdUnregister"
+              >注销</el-button
+            >
+            <el-button :loading="loading" @click="loadMdStatus">刷新状态</el-button>
+          </div>
+          <el-alert
+            v-if="md?.reason"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="md.reason"
+            class="block-alert"
+          />
+          <el-alert
+            v-else-if="md?.registered && md?.nodeReady === false"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="双击 .md 暂时打不开：启动器找不到 node"
+            class="block-alert"
+          >
+            <!-- 注册表已就绪但 KhyosMarkdown.exe 找不到 node 时会静默失败
+                 （异常只写 %TEMP%\KhyosMarkdown.log），故在此如实告知出路。 -->
+            <p class="dl-note">
+              KhyosMarkdown.exe 只在 fnm 别名目录、Program Files
+              nodejs 和 PATH 三处找 node。把 node 目录加进用户 PATH
+              后重开资源管理器即可；终端里也可用 <b>khy md 文件名</b> 直接打开。
+            </p>
+          </el-alert>
+        </el-card>
+      </el-tab-pane>
+
       <!-- ── About ── -->
       <el-tab-pane name="about">
         <template #label>
@@ -446,8 +533,11 @@ import {
   Platform,
   Iphone,
   SwitchButton,
+  Document,
 } from '@element-plus/icons-vue';
 import request from '@/api/request';
+import { errorText } from '@/utils/serverErrorText';
+import { mdAssociationApi } from '@/api/mdAssociation';
 import { useUserStore } from '@/stores/user';
 import { safeSet, safeRemove } from '@/utils/safeStorage';
 import { useTheme } from '@/composables/useTheme';
@@ -494,7 +584,8 @@ async function handleStartPlatform(platform) {
     const { data } = await request.post('/api/cross-platform/start-platform', { platform }, { silent: true });
     startResult.value = { success: !!data.success, message: data.message || `${platform} 已启动` };
   } catch (err) {
-    startResult.value = { success: false, message: err.message || `启动 ${platform} 失败` };
+    // 旧写法 err.message —— axios 英文样板。服务端原话在 data.error.message。
+    startResult.value = { success: false, message: errorText(err, `启动 ${platform} 失败`) };
   } finally {
     starting[platform] = false;
   }
@@ -516,7 +607,7 @@ async function handleStartAll() {
       startResult.value = { success: true, message: `所有 ${results.length} 个平台已启动` };
     }
   } catch (err) {
-    startResult.value = { success: false, message: err.message || '批量启动失败' };
+    startResult.value = { success: false, message: errorText(err, '批量启动失败') };
   } finally {
     starting.all = false;
   }
@@ -540,7 +631,7 @@ function formatTime(ts) {
 const TAB_STORAGE_KEY = 'khy_ai_settings_tab';
 const THEME_STORAGE_KEY = 'khy_ai_theme';
 const SIDEBAR_STORAGE_KEY = 'khy_ai_sidebar_collapsed';
-const VALID_TABS = ['general', 'proxy', 'auth', 'advanced', 'usage', 'crossPlatform', 'about'];
+const VALID_TABS = ['general', 'proxy', 'auth', 'advanced', 'usage', 'crossPlatform', 'markdown', 'about'];
 
 const userStore = useUserStore();
 const { theme, setTheme } = useTheme();
@@ -550,7 +641,54 @@ const billing = useGatewayBilling();
 const appVersion = import.meta.env.VITE_APP_VERSION || '1.6.5';
 
 const loading = ref(false);
-const busy = reactive({ tls: false, oauth: '' });
+const busy = reactive({ tls: false, oauth: '', md: false });
+
+// ── Markdown 文件关联 ──
+// 读的是本机注册表（后端 /api/md-editor，admin 门禁），不是用户数据。
+const md = ref(null);
+const mdActionable = computed(() => !!md.value?.supported && !!md.value?.toolsDir);
+const mdTag = computed(() => {
+  if (!md.value) return { type: 'info', text: '读取中' };
+  if (!md.value.supported) return { type: 'warning', text: '当前平台不支持' };
+  if (md.value.reason) return { type: 'warning', text: '不可用' };
+  return md.value.registered ? { type: 'success', text: '已注册' } : { type: 'info', text: '未注册' };
+});
+
+// 绝不 reject：reloadAll 的 Promise.all 里挂着一个会抛的 promise 会连坐其它取数。
+async function loadMdStatus() {
+  try {
+    const res = await mdAssociationApi.status();
+    md.value = res?.data || null;
+  } catch (err) {
+    md.value = { supported: false, reason: err.response?.data?.message || err.message || '状态读取失败' };
+  }
+}
+
+async function handleMdRegister() {
+  busy.md = true;
+  try {
+    await mdAssociationApi.register();
+    await loadMdStatus();
+    showSuccess('已注册到系统「打开方式」，右键 .md 即可选择');
+  } catch (err) {
+    showError(err.response?.data?.message || err.message);
+  } finally {
+    busy.md = false;
+  }
+}
+
+async function handleMdUnregister() {
+  busy.md = true;
+  try {
+    await mdAssociationApi.unregister();
+    await loadMdStatus();
+    showSuccess('关联已移除');
+  } catch (err) {
+    showError(err.response?.data?.message || err.message);
+  } finally {
+    busy.md = false;
+  }
+}
 
 function readStoredTab() {
   try {
@@ -728,6 +866,7 @@ async function reloadAll() {
       gateway.fetchOAuth(),
       gateway.fetchOAuthProviders(),
       billing.fetchSummary(),
+      loadMdStatus(),
     ]);
   } finally {
     loading.value = false;
