@@ -232,7 +232,7 @@ describe('distiller periodic gate + maybeDistill', () => {
   test('intervalElapsed is true on a fresh store and false right after a run', () => {
     const d = distiller();
     expect(d.intervalElapsed(NOW)).toBe(true);
-    d.distill({ nowMs: NOW }); // stamps the run
+    d.distill({ nowMs: NOW, stamp: true }); // the periodic path owns the clock
     expect(d.intervalElapsed(NOW)).toBe(false);
     // After the interval, it elapses again.
     process.env.KHY_MEMORY_DISTILL_INTERVAL_DAYS = '7';
@@ -254,7 +254,7 @@ describe('distiller periodic gate + maybeDistill', () => {
 
   test('maybeDistill respects the interval gate (skips when not elapsed)', () => {
     const d = distiller();
-    d.distill({ nowMs: NOW });
+    d.distill({ nowMs: NOW, stamp: true });
     const run = d.maybeDistill({ nowMs: NOW });
     expect(run.skipped).toBe(true);
     expect(run.reason).toBe('interval-not-elapsed');
@@ -279,6 +279,64 @@ describe('distiller periodic gate + maybeDistill', () => {
     delete process.env.KHY_MEMORY_DISTILL_AUTO;
     process.env.KHY_DISABLE_MEMORY = '1';
     expect(d.maybeDistill({ nowMs: NOW }).reason).toBe('memory-disabled');
+  });
+});
+
+describe('distiller.distill — a dry-run must not advance the periodic clock', () => {
+  // BP7: distill() used to stamp unconditionally, so a mere preview moved
+  // lastRunMs — the only input intervalElapsed() reads — and silently postponed
+  // the next scheduled cycle for the whole interval. The clock now moves only
+  // for apply runs and for the periodic report entry point (explicit stamp:true).
+  const STATE_PATH = () => path.join(tmp, '.distill.json');
+
+  function seedState(nowMs) {
+    fs.writeFileSync(STATE_PATH(),
+      JSON.stringify({ lastRunMs: nowMs, lastRunAt: new Date(nowMs).toISOString(), lastStats: null }) + '\n',
+      'utf8');
+  }
+
+  test('dry-run leaves the state file byte-identical and the gate open', () => {
+    seedState(NOW - 30 * DAY);
+    const before = fs.readFileSync(STATE_PATH(), 'utf8');
+    const d = distiller();
+    const out = d.distill({ nowMs: NOW }); // the CLI dry-run path
+    expect(out.applied).toBe(false);
+    expect(fs.readFileSync(STATE_PATH(), 'utf8')).toBe(before);
+    // The preview did not postpone the next cycle.
+    expect(d.intervalElapsed(NOW)).toBe(true);
+  });
+
+  test('explicit stamp:true advances the clock', () => {
+    seedState(NOW - 30 * DAY);
+    const d = distiller();
+    d.distill({ nowMs: NOW, stamp: true });
+    const st = JSON.parse(fs.readFileSync(STATE_PATH(), 'utf8'));
+    expect(st.lastRunMs).toBe(NOW);
+    expect(st.lastRunAt).toBe(new Date(NOW).toISOString());
+    expect(d.intervalElapsed(NOW)).toBe(false);
+  });
+
+  test('an apply run advances the clock', () => {
+    seedState(NOW - 30 * DAY);
+    writeMemory('empty.md', { name: 'stub', description: '', type: 'project' }, 'x', NOW);
+    const d = distiller();
+    const out = d.distill({ nowMs: NOW, apply: true });
+    expect(out.applied).toBe(true);
+    expect(JSON.parse(fs.readFileSync(STATE_PATH(), 'utf8')).lastRunMs).toBe(NOW);
+  });
+
+  test('maybeDistill in report mode still advances the clock', () => {
+    seedState(NOW - 30 * DAY);
+    writeMemory('empty.md', { name: 'stub', description: '', type: 'project' }, 'x', NOW);
+    const d = distiller();
+    const run = d.maybeDistill({ nowMs: NOW });
+    expect(run.skipped).toBe(false);
+    expect(run.mode).toBe('report');
+    expect(run.applied).toBe(false);
+    const st = JSON.parse(fs.readFileSync(STATE_PATH(), 'utf8'));
+    expect(st.lastRunMs).toBe(NOW);
+    // Report mode archives nothing.
+    expect(fs.existsSync(path.join(tmp, '.archive'))).toBe(false);
   });
 });
 
