@@ -351,6 +351,9 @@ function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
+// 最后写过的运行态，退出时拿它做墓碑（见 clearRuntime）。
+let lastRuntimePayload = null;
+
 function writeRuntime(extra = {}) {
   const payload = {
     pid: process.pid,
@@ -378,6 +381,8 @@ function writeRuntime(extra = {}) {
     ...extra,
   };
   const json = JSON.stringify(payload, null, 2);
+  // 留一份最后写过的内容，退出时拿它做墓碑（见 clearRuntime）。
+  lastRuntimePayload = payload;
   for (const filePath of _runtimeFiles()) {
     try {
       ensureDir(path.dirname(filePath));
@@ -388,10 +393,34 @@ function writeRuntime(extra = {}) {
   }
 }
 
-function clearRuntime() {
+/**
+ * 退出时留下墓碑，而不是把运行时文件删掉。
+ *
+ * 旧实现直接 unlink。删除对「判断 daemon 在不在」没有影响——所有消费方都带
+ * pid 存活性守卫（aiFrontendLocator.readFrontendRuntime、backendDiscovery 的
+ * readApiPortCandidates、lifecycle.waitForRuntime 都是），墓碑里的 pid 是死的，
+ * 一律被当成「没在跑」。
+ *
+ * 但它让「怎么死的」彻底不可观测：文件没了，就分不清「从来没起过」和
+ * 「起了之后死了」。实测本机 21:24 三口全无监听、运行时文件不存在，只能靠
+ * 时间线反推。墓碑把 reason/时间/临终 phase 留在原处，排查时一眼可见。
+ *
+ * 墓碑是**覆盖写**，下一个 daemon 起来会写成新的运行态，不会残留假状态。
+ */
+function clearRuntime(reason = 'exit') {
+  const tombstone = {
+    ...lastRuntimePayload,
+    pid: process.pid,
+    phase: 'stopped',
+    phaseDetail: String(reason),
+    stoppedAt: Date.now(),
+    stoppedReason: String(reason),
+  };
+  const json = JSON.stringify(tombstone, null, 2);
   for (const filePath of _runtimeFiles()) {
     try {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      ensureDir(path.dirname(filePath));
+      fs.writeFileSync(filePath, json, 'utf-8');
     } catch {
       // best effort
     }
@@ -1067,7 +1096,9 @@ async function shutdown(reason = 'unknown') {
     }
   }
 
-  clearRuntime();
+  // 墓碑带上退出原因：idle GC、显式 shutdown、启动失败三者过去的表象完全一样
+  // （运行时文件消失），排查时只能靠时间线反推。
+  clearRuntime(reason);
 
   _log(`[ai-manage-daemon] shutdown: ${reason}`);
   process.exit(0);
@@ -1509,7 +1540,7 @@ if (require.main === module) {
       '[ai-manage-daemon] start failed: 启动 AI 管理守护进程失败:',
       describeSystemError(err)
     );
-    clearRuntime();
+    clearRuntime('start-failed');
     process.exit(1);
   });
 }

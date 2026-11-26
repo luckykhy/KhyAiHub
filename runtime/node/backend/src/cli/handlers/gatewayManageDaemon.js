@@ -1616,9 +1616,15 @@ async function handleGatewayManage(args = [], options = {}) {
   if (!runtime) {
     const frontendPort = _defaultFrontendPort(options);
     const apiPort = _parsePort(options['api-port'] ?? process.env.AI_MGMT_PORT, AI_BACKEND_DEFAULT_PORT);
+    // 空闲熔断默认 2 小时（用户 2026-11-26 定），不再是 daemon 脚本里的 10 分钟。
+    // 为什么：10 分钟窗口下，用户离开聊天页或合上笔记本再回来，整栈已经被
+    // shutdown() 树杀（8090/3000/9090 一起没），表现出来是「网页版打不开」。
+    // start-web.cmd:30 早就传 7200000，但 khy web / ai-manage.cmd 走的是这条默认值，
+    // 于是同一台机器上两种起法一个 2 小时一个 10 分钟。
+    // 仍然可用 --idle-ms / AI_MANAGE_IDLE_MS 覆盖。
     const idleMs = _parseIntWithMin(
       options['idle-ms'] ?? process.env.AI_MANAGE_IDLE_MS,
-      10 * 60 * 1000,
+      2 * 60 * 60 * 1000,
       10000
     );
     const frontendHost =
@@ -1952,4 +1958,12 @@ module.exports = {
   // [DESIGN-ARCH-169] P1b test seams: phase-aware wait + precheck selector
   _waitAiManageRuntimeReady,
   _precheckRuntimeAction,
+  // 前端目录解析导出给桌面端（apps/khyos-desktop/src/main/webStack.ts）复用：
+  // 守护进程自己不解析 --frontend-dir / --frontend-dist-dir（resolveFrontend 只用
+  // argv），所以任何「自己起 daemon」的调用方都必须自己算出这两个路径。导出的理由
+  // 是避免出现第三份实现——本仓的目录布局已经迁过三轮（apps/ai-frontend →
+  // delivery/channel/web/ai-frontend，forest 布局又多两级），多一份实现就等于多一个
+  // 下次迁移时被漏掉的地方。两者都是纯函数、零 IO 副作用。
+  _resolveAiFrontendDir,
+  _resolveAiFrontendDistDir,
 };
