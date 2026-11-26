@@ -278,6 +278,17 @@ function _manifestPath() {
   return path.join(_archiveDir(), 'manifest.json');
 }
 
+/**
+ * Archive-relative location of an archived file, always '/'-separated so the
+ * manifest reads identically on every platform. Used for `archivedAs`: the
+ * basename alone is lossy for tiered filenames (see applyPlan).
+ * @param {string} dest - absolute path inside .archive/
+ * @returns {string}
+ */
+function _archiveRel(dest) {
+  return path.relative(_archiveDir(), dest).split(path.sep).join('/');
+}
+
 function _readManifest() {
   try {
     const raw = fs.readFileSync(_manifestPath(), 'utf8');
@@ -345,10 +356,20 @@ function applyPlan(plan, opts = {}) {
         const base = item.filename.slice(0, item.filename.length - ext.length);
         dest = path.join(archiveDir, `${base}.${archived.length}_${manifest.length}${ext}`);
       }
+      // `item.filename` may carry a one-level tier prefix ('user/x.md'), so the
+      // destination parent (<archiveDir>/user) does not exist yet — renameSync
+      // would fail with ENOENT. Built after dest is final (the collision branch
+      // above may have rewritten it) and immediately before the rename.
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.renameSync(src, dest);
       manifest.push({
         filename: item.filename,
-        archivedAs: path.basename(dest),
+        // Archive-relative path, NOT path.basename: a tiered filename
+        // ('user/x.md') archives to '.archive/user/x.md', and the basename
+        // ('x.md') is both lossy (restore would look in the wrong place) and
+        // ambiguous (two tiers sharing a leaf name). Flat names are unchanged,
+        // since for them basename === relative path.
+        archivedAs: _archiveRel(dest),
         reason: item.reason,
         detail: item.detail,
         type: item.type,
@@ -403,6 +424,10 @@ function restore(opts = {}) {
         remaining.push(rec);
         continue;
       }
+      // Mirror of applyPlan: restoring 'user/x.md' needs <memoryDir>/user, and
+      // the tier directory may have been removed since the archive was written
+      // (renameSync would ENOENT). mkdirSync is a no-op when it already exists.
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.renameSync(src, dest);
       restored.push(rec.filename);
     } catch (err) {
@@ -461,10 +486,27 @@ function intervalElapsed(nowMs) {
   return now - last >= intervalMs;
 }
 
-function _stampRun(nowMs, plan) {
+/**
+ * Advance the periodic clock for this distillation cycle.
+ *
+ * A dry-run must NOT advance it: `distill()` calls itself a "just look at it"
+ * report, yet stamping moves `lastRunMs`, which is the only input
+ * `intervalElapsed()` reads. A single preview would therefore silence the next
+ * scheduled cycle for the whole configured interval — the report changed the
+ * schedule it was only supposed to describe. Callers that really did act (an
+ * apply run, or the periodic report entry point that owns the clock) opt in
+ * explicitly via `opts.stamp` / `opts.apply`.
+ *
+ * @param {object} [opts] - { stamp?: boolean, apply?: boolean, nowMs?: number }
+ * @param {object} plan
+ */
+function _stampRun(opts = {}, plan) {
+  const acted = Boolean(opts.apply) || opts.stamp === true;
+  if (!acted) return;
+  const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
   _writeState({
-    lastRunMs: Number.isFinite(nowMs) ? nowMs : Date.now(),
-    lastRunAt: _isoStamp(Number.isFinite(nowMs) ? nowMs : null),
+    lastRunMs: nowMs,
+    lastRunAt: _isoStamp(nowMs),
     lastStats: plan ? plan.stats : null,
   });
 }
@@ -476,6 +518,10 @@ function _stampRun(nowMs, plan) {
  *
  * @param {object} [opts]
  * @param {boolean} [opts.apply=false] - when true, ARCHIVE the forget set
+ * @param {boolean} [opts.stamp=false] - advance the periodic clock; only the
+ *   callers that own the schedule (apply runs and maybeDistill's report mode)
+ *   set it. A plain dry-run leaves `.distill.json` untouched so that a preview
+ *   cannot postpone the next real cycle.
  * @param {number}  [opts.nowMs]
  * @returns {{plan, applied: boolean, result: object|null}}
  */
@@ -487,7 +533,7 @@ function distill(opts = {}) {
     result = applyPlan(plan, { nowMs: opts.nowMs });
     applied = true;
   }
-  _stampRun(opts.nowMs, plan);
+  _stampRun(opts, plan);
   return { plan, applied, result };
 }
 
@@ -515,7 +561,10 @@ function maybeDistill(opts = {}) {
     if (!opts.force && !intervalElapsed(opts.nowMs)) {
       return { skipped: true, reason: 'interval-not-elapsed' };
     }
-    const out = distill({ apply: mode === 'archive', nowMs: opts.nowMs });
+    // The periodic path owns the schedule, so it advances the clock even when it
+    // only reports (no archive). Without `stamp:true` here, auto-distillation in
+    // the default report mode would never advance lastRunMs and would stall.
+    const out = distill({ apply: mode === 'archive', stamp: true, nowMs: opts.nowMs });
     return { skipped: false, ...out, mode };
   } catch (err) {
     return {

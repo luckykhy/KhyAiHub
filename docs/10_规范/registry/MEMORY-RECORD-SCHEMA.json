@@ -328,9 +328,9 @@
       {
         "file": "runtime/node/backend/src/services/domain/memory/memoryEngine/distiller.js",
         "lines": [
-          293,
-          309,
-          443
+          304,
+          320,
+          468
         ],
         "what": "fs.writeFileSync 写 .archive/manifest.json、MEMORY.md 索引、state 文件",
         "flag": "同样绕过 memdir seam 直写 MEMORY.md 索引"
