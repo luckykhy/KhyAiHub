@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { resolveCapabilities, splitAccount, getAuthCapabilities, resetAuthCapabilities } from './auth.js';
+import {
+  resolveCapabilities,
+  splitAccount,
+  getAuthCapabilities,
+  resetAuthCapabilities,
+  mapLoginError,
+} from './auth.js';
 
 const mockGet = vi.fn();
 vi.mock('./request', () => ({ default: { get: (...args) => mockGet(...args) } }));
@@ -83,5 +89,53 @@ describe('getAuthCapabilities', () => {
     mockGet.mockResolvedValueOnce({ data: { data: { registration: true } } });
     expect((await getAuthCapabilities()).registration).toBe(true);
     expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The whole point of this mapper is that the login page never guesses. The
+// assertions below pin the two halves of that contract: a missing account and a
+// wrong password are two different truths, and BOTH envelope shapes the backend
+// can emit are read — the Khy `error:{code,message}` nest and the flat
+// `message` fallback. Reading only the flat field is the bug that made
+// "账号不存在" render as "用户名或密码错误".
+describe('mapLoginError', () => {
+  const nested = (code, message) => ({
+    response: { status: 401, data: { success: false, error: { code, message, category: 'auth' } } },
+  });
+
+  it('says the account does not exist when the backend says so', () => {
+    const msg = mapLoginError(nested('AUTH_USER_NOT_FOUND', '用户名不存在：请检查拼写或改用邮箱登录；没有账号请先注册'));
+    expect(msg).toContain('账号不存在');
+    expect(msg).toContain('AUTH_USER_NOT_FOUND');
+  });
+
+  it('does not collapse a missing account into the wrong-password answer', () => {
+    const missing = mapLoginError(nested('AUTH_USER_NOT_FOUND', '用户名不存在'));
+    const wrong = mapLoginError(nested('AUTH_INVALID', '用户名或密码错误'));
+    expect(missing).not.toBe(wrong);
+    expect(missing).not.toContain('用户名或密码错误');
+  });
+
+  it('keeps the wrong-password answer byte-identical', () => {
+    const msg = mapLoginError(nested('AUTH_INVALID', '用户名或密码错误'));
+    expect(msg).toBe('认证失败 (401)：用户名或密码错误，请核对后重试；默认管理员初始密码见本机凭据文件');
+  });
+
+  it('still reads the flat fallback envelope (errorHandler / ai-backend shape)', () => {
+    const msg = mapLoginError({ response: { status: 401, data: { message: 'Invalid credentials' } } });
+    expect(msg).toBe('认证失败 (401)：用户名或密码错误，请核对后重试；默认管理员初始密码见本机凭据文件');
+  });
+
+  it('orders AUTH_USER_NOT_FOUND ahead of the generic 401 branch', () => {
+    // Both arrive as 401; only the code separates them.
+    const msg = mapLoginError(nested('AUTH_USER_NOT_FOUND', '用户名不存在'));
+    expect(msg).toContain('账号不存在');
+    expect(msg).not.toContain('认证失败 (401)');
+  });
+
+  it('preserves the 403 / 429 / network branches', () => {
+    expect(mapLoginError({ response: { status: 403, data: {} } })).toContain('账户不可用 (403)');
+    expect(mapLoginError({ response: { status: 429, data: {} } })).toContain('限流 (429)');
+    expect(mapLoginError(new Error('Network Error'))).toContain('网络连接失败');
   });
 });

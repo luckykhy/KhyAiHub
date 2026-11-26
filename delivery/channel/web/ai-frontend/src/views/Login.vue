@@ -76,7 +76,7 @@ import PublicLayout from '@/layouts/PublicLayout.vue';
 import KhyIcon from '@/components/KhyIcon.vue';
 import KhyLogo from '@/components/KhyLogo.vue';
 import { useUserStore } from '@/stores/user';
-import { getAuthCapabilities } from '@/api/auth';
+import { getAuthCapabilities, mapLoginError } from '@/api/auth';
 import request from '@/api/request';
 import { safeRedirectPath } from '@/utils/safeRedirect';
 
@@ -131,33 +131,14 @@ async function fillDefaultAdmin() {
 // Every answer follows the repo's error contract (规则 2.2):
 // {问题一句话}：{识别码}，{用户能做的具体动作}. The old versions returned bare
 // "登录失败" style strings, which forced the user to guess.
-function mapLoginError(err) {
-  const status = err?.response?.status;
-  const serverMsg = String(err?.response?.data?.message || '').trim();
-  const localMsg = String(err?.message || '').trim();
-
-  if (status === 429) {
-    return '限流 (429)：登录请求过多，请稍后重试或稍等 1 分钟';
-  }
-  if (status === 401 || /invalid username or password/i.test(serverMsg)) {
-    return '认证失败 (401)：用户名或密码错误，请核对后重试；默认管理员初始密码见本机凭据文件';
-  }
-  if (status === 403) {
-    return '账户不可用 (403)：账号可能已被禁用或未激活，请联系管理员';
-  }
-  if (status === 400) {
-    return `输入不合法 (400)：${serverMsg || '请确认用户名和密码都已填写'}`;
-  }
-  if (/jwt_secret|not configured/i.test(serverMsg + localMsg)) {
-    return '认证配置缺失 (JWT_SECRET)：请检查 .env 后重启后端服务';
-  }
-  if (
-    /network error|econnrefused|failed to fetch|网络连接异常/i.test(serverMsg + localMsg)
-  ) {
-    return '网络连接失败：后端服务不可达，请确认服务已启动后刷新页面';
-  }
-  return serverMsg || localMsg || '登录失败：请重试，或运行 khy doctor 检查后端';
-}
+//
+// The mapper itself lives in @/api/auth so it is unit-testable without a DOM. It
+// reads BOTH the Khy envelope (`data.error.{code,message}`) and the flat fallback
+// shape (`data.message`) — the old local copy read only the flat field, so on the
+// Khy envelope the server's specific answer never reached the user, which is why
+// "账号不存在" used to render as "用户名或密码错误". Branch order inside it is
+// load-bearing: AUTH_USER_NOT_FOUND must be tested before the generic 401.
+// (definition moved to @/api/auth; this file only calls it.)
 
 async function handleLogin() {
   loading.value = true;
