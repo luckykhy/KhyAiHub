@@ -443,9 +443,100 @@ function restore(opts = {}) {
   return { restored, failed };
 }
 
-/** List currently archived memories (from the manifest). */
+/**
+ * Strip the `.archived-<ISO>` stamp an older archiving tool appended when it
+ * moved a memory into `.archive/`, recovering the original memory filename.
+ * Names without the stamp are returned unchanged.
+ * @param {string} name
+ * @returns {string}
+ */
+function _legacyOriginalName(name) {
+  return String(name).replace(/\.archived-[^./\\]*(?=\.[^./\\]*$)/, '');
+}
+
+/**
+ * Read-only sweep for archived `.md` files that carry NO manifest record.
+ *
+ * Before `.archive/manifest.json` existed, the archiving tool stamped every
+ * moved file `<name>.archived-<ISO>.md`. `listArchived()` read the manifest
+ * only, so those files were invisible: an operator asking "what is archived?"
+ * got an empty list while real memories were sitting in the directory.
+ *
+ * Strictly read-only by contract — it never creates `.archive/` and never
+ * writes, nor back-fills, a manifest. Minting records for files this module
+ * did not archive would make `restore()` believe they are reversible when
+ * their reason, type and original location are unrecoverable, so they are
+ * surfaced as `restorable: false` and the caller can say so honestly.
+ *
+ * @param {Set<string>} recorded - archive-relative paths already in the manifest
+ * @returns {Array<object>} synthetic entries shaped like manifest records
+ */
+function _listUnmanifested(recorded) {
+  const archiveDir = _archiveDir();
+  const found = [];
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // missing/unreadable: nothing to report, and no mkdir either
+    }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else if (ent.isFile() && /\.md$/i.test(ent.name)) {
+        found.push(full);
+      }
+    }
+  };
+  walk(archiveDir);
+
+  const out = [];
+  for (const full of found) {
+    const rel = path.relative(archiveDir, full).split(path.sep).join('/');
+    if (recorded.has(rel)) {
+      continue; // already described by a manifest record
+    }
+    const name = path.basename(rel);
+    const stamp = (name.match(/\.archived-([^./\\]*)(?=\.[^./\\]*$)/) || [])[1] || null;
+    let bytes = null;
+    try {
+      bytes = fs.statSync(full).size;
+    } catch {
+      /* best effort */
+    }
+    out.push({
+      filename: _legacyOriginalName(name),
+      archivedAs: rel,
+      reason: 'legacy-archive',
+      detail: '旧归档（无 manifest 记录，来源不可考，暂不可恢复）',
+      type: null,
+      archivedAt: stamp,
+      bytes,
+      noManifest: true,
+      restorable: false,
+    });
+  }
+  return out;
+}
+
+/**
+ * List currently archived memories: the manifest records, PLUS every archived
+ * `.md` file that predates the manifest (read-only sweep, see
+ * `_listUnmanifested`). Never writes.
+ * @returns {Array<object>}
+ */
 function listArchived() {
-  return _readManifest();
+  const manifest = _readManifest();
+  const recorded = new Set(
+    manifest.map((rec) =>
+      String((rec && (rec.archivedAs || rec.filename)) || '')
+        .split(path.sep)
+        .join('/')
+    )
+  );
+  return manifest.concat(_listUnmanifested(recorded));
 }
 
 // ── periodic gating ──────────────────────────────────────────────────────
