@@ -69,6 +69,7 @@ import {
   deleteIndex,
 } from './indexStore'
 import { queryMdAssociation, applyMdAssociation } from './fileAssociation'
+import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 // ZCode has a frameless window with NO native menu bar: all actions live in a
 // custom top-right "窗口菜单" dropdown (ZC-ALIGN-002 L 区实测 12 项). The native
@@ -366,7 +367,7 @@ function askEnvHost(
   timeoutError: string,
 ): Promise<{ ok?: boolean; error?: string; [k: string]: unknown }> {
   if (!hostProcess || !hostProcess.connected) {
-    return Promise.resolve({ ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' })
+    return Promise.resolve({ ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` })
   }
   const resultMap = ENV_PENDING_BY_RESULT_TYPE[`${payload.type}Result`]
   if (!resultMap) {
@@ -727,7 +728,7 @@ const KEY_MANAGER_STANDALONE = process.argv.includes('--key-manager')
 // 报类型错 —— 运行时本就返回，是契约没写全。
 async function fireAutomation(id: string, trigger: 'manual' | 'schedule'): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   if (!hostProcess || !hostProcess.connected) {
-    return { ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+    return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
   }
   const list = await getAutomations()
   const a = list.find((x) => x.id === id)
@@ -1525,7 +1526,7 @@ async function createWindow() {
       return { ok: false, error: '请求缺少 prompt：请输入要发送的内容后重试' }
     }
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `ai_${Date.now()}_${++aiSeq}`
     const senderWin = BrowserWindow.fromWebContents(e.sender)
@@ -1561,7 +1562,7 @@ async function createWindow() {
   // 现在：超时后自动重试一次（host 已热身时第二次必然秒回），仍失败才报失败。
   ipcMain.handle('session:list', async (e, limit?: number) => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, sessions: [], error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, sessions: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const runOnce = (): Promise<{ ok: boolean; sessions?: unknown[]; error?: string }> => {
       const id = `sess_list_${Date.now()}_${++aiSeq}`
@@ -1584,7 +1585,7 @@ async function createWindow() {
     if (second.ok) return second
     return {
       ...second,
-      error: '会话列表读取失败：host 进程连续两次无响应，请重启 KhyOS Desktop 后重试',
+      error: `会话列表读取失败：host 进程连续两次无响应，请重启 ${APP_BRAND_NAME} Desktop 后重试`,
     }
   })
 
@@ -1596,7 +1597,7 @@ async function createWindow() {
     timeoutMs = SESSION_GROUP_TIMEOUT_MS,
   ): Promise<{ ok: boolean; result?: unknown; error?: string }> => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `sess_group_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1630,7 +1631,7 @@ async function createWindow() {
   // （CH-2），空消息 + cwd/projectDir 元数据落盘，返回新 sessionId。
   ipcMain.handle('session:create', async (e, workspacePath?: string) => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `sess_create_${Date.now()}_${++aiSeq}`
     const cwd = typeof workspacePath === 'string' && workspacePath ? workspacePath : process.cwd()
@@ -1658,7 +1659,7 @@ async function createWindow() {
       return { ok: false, messages: [], error: '会话 ID 为空：请先在左侧任务列表中选择一个会话' }
     }
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, messages: [], error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, messages: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `sess_msgs_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1682,7 +1683,7 @@ async function createWindow() {
   // tokenUsageService（CH-2），替代 UI 侧的自造假数据（ZC-ALIGN-001 P3-3）。
   ipcMain.handle('token:usage', async (e) => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, usage: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, usage: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `token_usage_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1703,7 +1704,7 @@ async function createWindow() {
   // 所以本 handler 不做字段白名单（entry.resolve(m) 是整条原样透传）。
   ipcMain.handle('usage:history', async (_e, days?: number) => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, history: null, models: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, history: null, models: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `usage_history_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1748,7 +1749,7 @@ async function createWindow() {
   // 与 ZCode 实测空态行为一致（i18n chat.composer.backgroundWorks 模板）。
   ipcMain.handle('background:status', async () => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, status: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, status: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `bg_status_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1766,7 +1767,7 @@ async function createWindow() {
   // 任务监控快照（窗口菜单 → 任务监控）：host 进程内登记 + 文件真源队列。
   ipcMain.handle('taskMonitor:snapshot', async () => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, snapshot: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, snapshot: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `task_monitor_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1785,7 +1786,7 @@ async function createWindow() {
   // 实际生效的 mode/预算/白名单，而非渲染进程自报的写入值）。
   ipcMain.handle('desktopGate:get', async () => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, gate: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, gate: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `desktop_gate_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1870,7 +1871,7 @@ async function createWindow() {
   // （与 /cost 同源启发式）估算当前会话 token 数 + 上下文窗口上限（ZC-ALIGN-001 P3-5/P3-6）。
   ipcMain.handle('context:size', async (_e, text?: string, model?: string) => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, estimate: null, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, estimate: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `ctx_size_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -1889,7 +1890,7 @@ async function createWindow() {
   // （模型选择器真源，CH-2，ZC-ALIGN-001 P3-7）。
   ipcMain.handle('models:list', async () => {
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, models: [], error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, models: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     const id = `models_list_${Date.now()}_${++aiSeq}`
     return new Promise((resolve) => {
@@ -2066,10 +2067,24 @@ async function createWindow() {
     await shell.openExternal(url)
     return { ok: true }
   })
-  // 网页版地址：设置里填了就用设置，否则用本机网页版端口。网页 UI 不在后端
-  // 端口上 —— 它由 `khy gateway manage start` 的 daemon 在 WEB_FRONTEND_PORT
-  // 托管 delivery/channel/web/ai-frontend/dist 并反代 API；后端 3000 只服务 API 与
-  // （已不存在的）runtime/node/frontend/dist。端口读 serviceDefaults，不写死。
+  // 网页版地址：设置里填了就用设置（那可能是远端/另一台机器，本机栈起没起与它无关，
+  // 原样返回、不探测不启动）；否则**确保本机网页版服务在跑**，再把真实地址交出去。
+  //
+  // 网页 UI 不在后端端口上 —— 它由 ai-manage daemon 托管
+  // delivery/channel/web/ai-frontend/dist 并反代 API；后端 3000 只服务 API。
+  // 端口经 serviceDefaults 解析，不写死。
+  //
+  // 过去这里只返回 URL、从不探测也从不启动，于是服务栈没在跑时用户拿到的是浏览器的
+  // ERR_CONNECTION_REFUSED（实测 2026-11-26：8090/9090/3000 三个口全无监听，两个
+  // runtime 文件的 pid 分别死于 11-16 与 11-23）。「找到它，找不到就起它」的全部逻辑
+  // 在 ./webStack，那里有自己的单测（本文件顶部 import 了 electron，无法被
+  // node --experimental-strip-types 导入，逻辑写在里面等于没有单测）。
+  //
+  // 为什么用动态 import 而不是文件头 import：tsconfig.node-baseline.json 按
+  // (file, line, code) 钉了本文件 620/679 两条既有类型错误，在头部插入任何一行都会
+  // 让它们移位、被 typecheck 门禁判成「新增错误」而翻红。动态 import 还把模块加载
+  // 推迟到用户真点的那一刻；模块系统会缓存首次结果，后续点击零成本。
+  let webStackService: { ensure: () => Promise<import('./webStack').WebVersionResult> } | null = null
   ipcMain.handle('app:webVersion', async () => {
     let configured = ''
     try {
@@ -2079,14 +2094,11 @@ async function createWindow() {
       /* fail-soft：读不到设置就退默认地址 */
     }
     if (configured) return { ok: true, url: configured, source: 'settings' as const }
-    try {
-      const sd = nodeRequire(
-        path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'constants', 'serviceDefaults.js')
-      )
-      return { ok: true, url: `http://127.0.0.1:${sd.WEB_FRONTEND_PORT}`, source: 'default' as const }
-    } catch (err) {
-      return { ok: false, error: `网页版地址不可用：serviceDefaults 加载失败（${String((err as Error)?.message || err)}）` }
+    if (!webStackService) {
+      const { createWebStackService } = await import('./webStack')
+      webStackService = createWebStackService({ nodeRequire, repoRoot: resolveKhyOsRoot() })
     }
+    return webStackService.ensure()
   })
   // 下载入口：本机有产物就直接把文件亮出来（不执行安装器），没有产物就打开
   // 发布页；两样都没有就如实说清楚缺什么、怎么补。绝不打开一个假地址。
@@ -2206,7 +2218,7 @@ async function createWindow() {
       return { ok: false, error: '应答缺少 id 或 requestId：请重试' }
     }
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' }
+      return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
     hostProcess.send({ type: 'ai.controlResponse', id, requestId, response: payload?.response })
     return { ok: true }
