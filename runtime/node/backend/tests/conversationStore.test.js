@@ -156,3 +156,75 @@ test('project filter: update can move a conversation into and out of a project',
   const cleared = await store.update(uid, c.id, { projectId: null });
   assert.strictEqual(cleared.projectId, null, 'update can clear projectId back to ungrouped');
 });
+
+// ── Conversation groups (sidebar folders) ────────────────────────────────────
+// 这组用例正是 vendor/shared 缺 ConversationGroup 时全挂的那一类：模型不在
+// @khy/shared/models 的导出里 → ensureGroupsTable() 抛
+// `TypeError: Cannot read properties of undefined (reading 'sync')` →
+// 每个 /api/ai/conversation-groups* 请求 500。Conversation 少 groupId/sortOrder
+// 属性时更隐蔽：create/list 都返 200，但 groupId 永远是 null、patch 被静默丢弃。
+
+test('group CRUD: create → list → rename', async () => {
+  const uid = 501;
+  const g = await store.createGroup(uid, { name: '工作' });
+  assert.ok(g.id, 'created group has id');
+  assert.strictEqual(g.name, '工作');
+  assert.strictEqual(g.sortOrder, null, 'absent sortOrder → null');
+
+  const listed = await store.listGroups(uid);
+  assert.ok(listed.find((x) => x.id === g.id), 'new group is listed');
+
+  const renamed = await store.updateGroup(uid, g.id, { name: '工作台' });
+  assert.strictEqual(renamed.name, '工作台', 'updateGroup renames');
+});
+
+test('a conversation filed into a group carries groupId through BOTH projections', async () => {
+  const uid = 502;
+  const g = await store.createGroup(uid, { name: '工作' });
+  // The summary projection is what regressed silently when the attribute was
+  // missing: create/list still answered 200, only groupId came back null.
+  const filed = await store.create(uid, { messages: [userMsg('组内对话')], groupId: g.id });
+  assert.strictEqual(filed.groupId, g.id, 'create persists groupId');
+  assert.strictEqual((await store.get(uid, filed.id)).groupId, g.id, 'full projection carries groupId');
+  const summary = (await store.list(uid)).find((c) => c.id === filed.id);
+  assert.strictEqual(summary.groupId, g.id, 'list projection carries groupId');
+});
+
+test('deleting a group keeps its conversations and clears the dangling group_id', async () => {
+  const uid = 503;
+  const g = await store.createGroup(uid, { name: '工作' });
+  const filed = await store.create(uid, { messages: [userMsg('组内对话')], groupId: g.id });
+
+  const removed = await store.removeGroup(uid, g.id);
+  assert.strictEqual(removed.deleted, true);
+  const after = await store.get(uid, filed.id);
+  assert.strictEqual(after.groupId, null, 'dangling group_id cleared, conversation survives');
+  assert.strictEqual((await store.listGroups(uid)).find((x) => x.id === g.id), undefined,
+    'group is gone from the list');
+});
+
+test('group isolation: another user cannot list/update/delete your groups', async () => {
+  const owner = 502;
+  const intruder = 503;
+  const g = await store.createGroup(owner, { name: '私有分组' });
+
+  assert.strictEqual((await store.listGroups(intruder)).find((x) => x.id === g.id), undefined,
+    'intruder does not see the group');
+  await assert.rejects(() => store.updateGroup(intruder, g.id, { name: 'x' }), /not found/i);
+  await assert.rejects(() => store.removeGroup(intruder, g.id), /not found/i);
+
+  assert.ok((await store.listGroups(owner)).find((x) => x.id === g.id),
+    'owner still has the group intact');
+});
+
+test('reorder: only the calling user\'s conversations are touched', async () => {
+  const uid = 504;
+  const a = await store.create(uid, { messages: [userMsg('a')] });
+  const b = await store.create(uid, { messages: [userMsg('b')] });
+  const res = await store.reorder(uid, [{ id: a.id, sortOrder: 2 }, { id: b.id, sortOrder: 1 }]);
+  assert.strictEqual(res.updated, 2, 'both rows reordered');
+  const list = await store.list(uid);
+  assert.strictEqual(list.find((c) => c.id === b.id).sortOrder, 1);
+  assert.strictEqual(list.find((c) => c.id === a.id).sortOrder, 2);
+  await assert.rejects(() => store.reorder(uid, 'nope'), /array/i);
+});

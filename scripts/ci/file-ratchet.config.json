@@ -11,5 +11,16 @@
   },
   "softMetrics": ["lines", "dupBlock"],
   "window": 6,
-  "exceptions": []
+  "exceptions": [
+    {
+      "path": "runtime/node/backend/vendor/shared/src/models/Conversation.js",
+      "by": "2026-12-31",
+      "reason": "maxFuncLines 39→72 不是手改改脏，是把过期快照同步回源：vendor/shared 由 scripts/prepack.js 的 vendorShared() 每次 npm pack 从 runtime/substrate/platform/packages/shared rmSync+cpSync 重新生成，本文件改后与源逐字节相等（各 100 行，仅行尾 CRLF/LF 之差，已实测）。棘轮量的最大花括号块是 sequelize.define('Conversation', {…}) 的属性字面量，字段只能长在那一层，无法在不制造与源的分歧的前提下压缩。本次提交落地后 HEAD 即成为新基线，该 FAIL 自动消失；例外只需覆盖「以 origin/main 为 base 的 CI 读数」这一段时间窗。到期未合并就删掉这条、重新裁决，别续。"
+    },
+    {
+      "path": "runtime/node/backend/vendor/shared/src/models/index.js",
+      "by": "2026-12-31",
+      "reason": "maxFuncLines 36→37：同上，本文件改后与源逐字节相等（各 230 行）。被量的块是 module.exports = {…}，多导出一个 ConversationGroup 就 +1 行；把两个导出合并成一行能骗过计数器，但会立刻制造与源的分歧，下次 pack 又被冲掉。同属一次性桥接例外。"
+    }
+  ]
 }

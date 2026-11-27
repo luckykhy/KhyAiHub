@@ -44,6 +44,12 @@ async function ensureTable() {
 // missing TABLES, never missing COLUMNS). Purely additive: add nullable columns
 // when absent, never alter or drop. Fail-soft: a failure degrades to pre-column
 // behaviour (groups disabled) rather than breaking the chat history routes.
+//
+// message_count / preview are the denormalized sidebar projection (see the model).
+// They exist so `list()` can select them instead of the `messages` TEXT column,
+// whose getter JSON.parses the whole transcript on every read — over MAX_PER_USER
+// rows that is O(rows × transcript bytes) per sidebar refresh, and persisting tool
+// steps / thinking makes each row grow by orders of magnitude.
 async function ensureConversationColumns() {
   const qi = Conversation.sequelize.getQueryInterface();
   const schema = await qi.describeTable('ai_conversations');
@@ -59,6 +65,8 @@ async function ensureConversationColumns() {
   };
   await addColumnIfMissing('group_id', { type: 'INTEGER', allowNull: true });
   await addColumnIfMissing('sort_order', { type: 'INTEGER', allowNull: true });
+  await addColumnIfMissing('message_count', { type: 'INTEGER', allowNull: true });
+  await addColumnIfMissing('preview', { type: 'VARCHAR(120)', allowNull: true });
 }
 
 let groupsTableReady = null;
@@ -143,10 +151,11 @@ function deriveTitle(messages) {
   return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX)}…` : text;
 }
 
-// Lightweight list projection — no heavy transcript payload.
+// Sidebar projection. Reads ONLY the denormalized columns — it must never touch
+// `row.messages`, because that getter JSON.parses the entire transcript. Rows that
+// predate the columns (or were last written before this change) read back 0 / '';
+// nothing renders either field, and the next write backfills them.
 function toSummary(row) {
-  const messages = row.messages || [];
-  const lastUser = [...messages].reverse().find((m) => m && m.role === 'user');
   return {
     id: row.id,
     title: row.title || '新对话',
@@ -155,7 +164,22 @@ function toSummary(row) {
     sortOrder: row.sortOrder ?? null,
     createdAt: row.createdAt || null,
     updatedAt: row.updatedAt || null,
-    messageCount: messages.length,
+    messageCount: row.messageCount ?? 0,
+    preview: row.preview ?? '',
+  };
+}
+
+// The transcript-derived write patch: the messages column plus the two
+// denormalized fields the sidebar reads. One function so the three can never be
+// written out of step — that coupling is the whole reason `list()` may select
+// them instead of the messages TEXT column. Kept next to toSummary so the
+// writer and the reader cannot drift on what "count" and "preview" mean.
+function transcriptPatch(messages) {
+  const list = normMessages(messages);
+  const lastUser = [...list].reverse().find((m) => m && m.role === 'user');
+  return {
+    messages: list,
+    messageCount: list.length,
     preview: messageText(lastUser).trim().slice(0, 60),
   };
 }
@@ -198,11 +222,19 @@ async function list(userId, options = {}) {
   if (projectId != null) {
     where.projectId = projectId;
   }
+  // Deliberately NOT `messages`: that TEXT column JSON.parses on read (see the
+  // model's getter), so `SELECT *` here made every sidebar refresh pay
+  // O(rows × transcript bytes). `pruneOld` below sets the same precedent.
   const rows = await Conversation.findAll({
     where,
     order: [
       ['updatedAt', 'DESC'],
       ['id', 'DESC'],
+    ],
+    // The denormalized sidebar projection only — the transcript is fetched by get().
+    attributes: [
+      'id', 'title', 'projectId', 'groupId', 'sortOrder',
+      'createdAt', 'updatedAt', 'messageCount', 'preview',
     ],
   });
   return rows.map(toSummary);
@@ -227,7 +259,7 @@ async function create(userId, body = {}) {
     projectId: normProjectId(body.projectId),
     groupId: normGroupId(body.groupId),
     sortOrder: normSortOrder(body.sortOrder),
-    messages,
+    ...transcriptPatch(messages),
   });
   await pruneOld(userId);
   return toFull(row);
@@ -242,7 +274,7 @@ async function update(userId, id, body = {}) {
 
   const patch = {};
   if (body.messages != null) {
-    patch.messages = normMessages(body.messages);
+    Object.assign(patch, transcriptPatch(body.messages));
   }
   if (body.projectId !== undefined) {
     patch.projectId = normProjectId(body.projectId);
