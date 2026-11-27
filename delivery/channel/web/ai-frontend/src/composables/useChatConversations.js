@@ -16,6 +16,34 @@ import { unwrap } from '@/api/unwrap';
  * conversation is opened.
  */
 
+// Map a full/created record down to the lightweight summary shape used by the
+// sidebar list, so create/update can patch the list without an extra fetch.
+// Preserves projectId/groupId/sortOrder so the foldered sidebar view stays
+// correct after a create/update without a full re-fetch.
+// Module-level on purpose: it reads nothing from the composable's closure, and
+// keeping it out of useChatConversations() is what holds that function's brace
+// span under check-file-ratchet's maxFuncLines.
+function summaryOf(data) {
+  const messages = Array.isArray(data.messages) ? data.messages : null;
+  const lastUser = messages ? [...messages].reverse().find((m) => m && m.role === 'user') : null;
+  return {
+    id: data.id,
+    title: data.title || '新对话',
+    projectId: data.projectId ?? null,
+    groupId: data.groupId ?? null,
+    sortOrder: data.sortOrder ?? null,
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+    messageCount: data.messageCount != null ? data.messageCount : messages ? messages.length : 0,
+    preview:
+      data.preview != null
+        ? data.preview
+        : lastUser
+          ? String(lastUser.content || '').slice(0, 60)
+          : '',
+  };
+}
+
 export function useChatConversations() {
   const conversations = ref([]);
   const groups = ref([]);
@@ -46,9 +74,16 @@ export function useChatConversations() {
 
   // Fetch the user's custom sidebar folders ("分组"). Best-effort: a failure leaves
   // the folder list empty so the flat conversation list still renders.
+  //
+  // silent: true is required for that contract to actually hold: request.js's
+  // response interceptor calls notifyError() BEFORE the promise rejects, so the
+  // caller's catch below cannot suppress the toast — it only suppresses the
+  // throw. Without the flag, one transient failure here re-toasts on every mount
+  // and every project switch. Same reasoning (and the same flag) as
+  // useBehaviorTracking.js's httpTransport.
   async function fetchGroups() {
     try {
-      const res = await request.get('/api/ai/conversation-groups');
+      const res = await request.get('/api/ai/conversation-groups', { silent: true });
       groups.value = unwrap(res) || [];
     } catch {
       groups.value = [];
@@ -173,31 +208,6 @@ export function useChatConversations() {
       if (c) c.sortOrder = it.sortOrder;
     }
     await request.post('/api/ai/conversations/reorder', { items: payload });
-  }
-
-  // Map a full/created record down to the lightweight summary shape used by the
-  // sidebar list, so create/update can patch the list without an extra fetch.
-  // Preserves projectId/groupId/sortOrder so the foldered sidebar view stays
-  // correct after a create/update without a full re-fetch.
-  function summaryOf(data) {
-    const messages = Array.isArray(data.messages) ? data.messages : null;
-    const lastUser = messages ? [...messages].reverse().find((m) => m && m.role === 'user') : null;
-    return {
-      id: data.id,
-      title: data.title || '新对话',
-      projectId: data.projectId ?? null,
-      groupId: data.groupId ?? null,
-      sortOrder: data.sortOrder ?? null,
-      createdAt: data.createdAt || null,
-      updatedAt: data.updatedAt || null,
-      messageCount: data.messageCount != null ? data.messageCount : messages ? messages.length : 0,
-      preview:
-        data.preview != null
-          ? data.preview
-          : lastUser
-            ? String(lastUser.content || '').slice(0, 60)
-            : '',
-    };
   }
 
   // Compact relative-time label for list rows ("刚刚 / 几分钟前 / 昨天 / 日期").

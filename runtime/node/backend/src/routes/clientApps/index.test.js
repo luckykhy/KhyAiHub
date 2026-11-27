@@ -9,8 +9,10 @@
  *   2. 门禁强度对齐 ccSwitch（authMiddleware + adminMiddleware，裁决 D5 = ①）；
  *   3. POST /scan 对未知 appId 报 400，而不是静默返回一个变短的清单——
  *      「看起来扫描成功了但其实漏了几项」比报错更难排查；
- *   4. **没有任何写路由**。S1 的「只读」由执行面保证（RUNTIME-010），不靠 UI 置灰，
- *      所以 /configure 与 /restore 必须 404。这一条是本文件的核心。
+ *   4. **写路由范围受控**。S1 时这里断言「无写路由」（RUNTIME-010 由执行面保证只读）；
+ *      S2 开了 /preview /configure /restore，那条断言随之失效，取而代之的是更强的约束：
+ *      /configure 对备不了文件的 app 必须拒绝、备份失败必须在写之前中止，
+ *      且 /preview 作为只读查询必须恒定 200（业务拒绝不是 409）。
  *
  * HTTP 层用真实 express app + listen；门禁 mock 成放行以聚焦语义，
  * 门禁自身的接线用源码文本断言钉住（同 ccSwitch.route.test.js 范式）。
@@ -68,6 +70,27 @@ test('write endpoints reject unknown appId (no silent shortening)', async () => 
   assert.equal(res.status, 409);
   assert.equal(res.body.success, false);
   assert.match(res.body.message, /__no_such_app__|无此 appId/);
+});
+
+// /preview 是只读查询，「本期不接」是这次查询的成功答案而不是写冲突，所以它恒定 200。
+// 曾经返 409：axios 先 reject → unwrap 永不执行 → 前端 `p.ok === false` 分支成死代码，
+// 7 个 blocked app 全落 catch 显示成无理由的「未开放」，且每次载入在 console 留 7 条红。
+test('POST /preview answers 200 with {ok:false, reason} for a write-blocked app', async () => {
+  const app = makeApp();
+  // codex 在 configure.js 的 WRITE_BLOCKED 里（写者在 D1 侧，externalApps 无对应模块）。
+  const res = await req(app, 'POST', '/api/client-apps/preview', { appId: 'codex', card: { id: 'c1' } });
+  assert.equal(res.status, 200, 'preview 必须 200：拒绝是查询结果，不是 409 冲突');
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.data.ok, false);
+  assert.ok(res.body.data.reason, 'data.reason 必须非空，否则前端只能显示光秃秃的「未开放」');
+  assert.equal(res.body.data.appId, 'codex');
+});
+
+test('POST /preview still requires appId (400), never a silent 200', async () => {
+  const app = makeApp();
+  const res = await req(app, 'POST', '/api/client-apps/preview', { card: { id: 'c1' } });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.success, false);
 });
 
 // --- HTTP 行为 -----------------------------------------------------------------

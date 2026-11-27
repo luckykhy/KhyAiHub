@@ -15,9 +15,15 @@ import { unwrap } from '@/api/unwrap';
  * `r.ok` would silently get `undefined` (the envelope's outer layer), and the
  * whole page degrades to "no apps registered" instead of failing loudly.
  *
- * This slice is read-only by construction — the backend mounts no write route
- * (RUNTIME-010), so there is nothing here to call for "configure" or "restore".
- * The UI therefore shows those actions as unavailable rather than disabled.
+ * Write routes exist since S2 (/preview /configure /restore), so this client does
+ * expose configure()/restore(). The scope limit is enforced server-side instead:
+ * /configure refuses apps whose managed files cannot be backed up
+ * (configure.js WRITE_BLOCKED) and aborts before writing a single byte when a
+ * backup fails. Both write endpoints answer 409 for "not applied this time" —
+ * a business result carrying `restored`, not a server fault.
+ *
+ * /preview answers 200 even when it refuses: it is a pure read-only query, so
+ * "not wired this cycle" is a successful answer, not a conflict.
  *
  * Scan results never carry a gateway token: `scanAll()` strips it before the
  * payload is built, so nothing sensitive crosses the wire (R2).

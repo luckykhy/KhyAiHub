@@ -536,6 +536,8 @@ async function caFetchAll() {
 
 // 并行问一遍 preview，把每个 app 的写姿态收进 caWritePosture。
 // 单个失败只让那个 app 退化成 unknown，不影响其余。
+// /preview 恒定返 200（业务拒绝也在 200 里带 {ok:false, reason}），所以 p.ok === false
+// 这条分支真能走到——字段名是 previewConfigure 返回的 reason，不是 message。
 async function caLoadWritePosture() {
   const apps = (caCatalog.value && caCatalog.value.apps) || [];
   const results = await Promise.all(
@@ -544,7 +546,7 @@ async function caLoadWritePosture() {
         const p = await clientAppsApi.preview(a.appId, {});
         return [a.appId, p.ok
           ? { state: 'ready', reason: '', short: '' }
-          : { state: 'blocked', reason: p.message || '本期不接', short: '未开放' }];
+          : { state: 'blocked', reason: p.reason || '本期不接', short: '未开放' }];
       } catch {
         return [a.appId, { state: 'unknown', reason: '', short: '未开放' }];
       }
