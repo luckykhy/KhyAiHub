@@ -53,7 +53,7 @@
         type="primary"
         aria-label="发送消息"
         @click="onSendClick"
-        :loading="loading"
+        :loading="loading && !stopping"
         >发送</el-button
       >
       <el-button
@@ -81,6 +81,10 @@ import { Paperclip, Microphone } from '@element-plus/icons-vue';
 const props = defineProps({
   // 发送中/加载态：禁用输入与各按钮、发送按钮转 loading、显示停止按钮。
   loading: { type: Boolean, default: false },
+  // 已请求停止（父组件 stopping）：流还在后台结算，但用户已经看到「正在停止」。
+  // 只用来给发送按钮的 spinner 熄火——若继续转，用户会以为又在生成。
+  // 不禁用输入、不藏停止按钮：这一轮还没真正结束。
+  stopping: { type: Boolean, default: false },
   // 定位开关状态（来自父组件 useGeolocation），仅用于按钮视觉与标题。
   locationEnabled: { type: Boolean, default: false },
   locationPermission: { type: String, default: '' },
