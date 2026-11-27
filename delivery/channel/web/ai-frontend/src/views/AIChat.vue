@@ -424,6 +424,9 @@
                 </div>
               </div>
             </div>
+            <!-- 体积预算丢最老消息的提示。放在 v-for 之前：被丢掉的恰是最早那几条，
+                 提示要出现在它们本该在的位置，而不是堆在当前最新一条下面。 -->
+            <div v-if="persistDropNote" class="chat-drop-note">{{ persistDropNote }}</div>
             <div
               v-for="(msg, i) in displayMessages"
               :key="msg.id || i"
@@ -732,6 +735,29 @@
                 </div>
                 </template>
                 <!-- /经典视图 -->
+                <!-- 过程被体积预算裁过时的诚实提示。放在两个视图门之外（chat-parts-view
+                     的 v-if 在 :447、经典视图在 :465），所以结构化视图的重放消息也看得到；
+                     也不塞进 chat-tool-steps（:494 的门）——被第 2 级剥光 steps 的那批
+                     恰是唯一需要提示的，会因那个 v-if 为假而永不显示。 -->
+                <div
+                  v-if="describeProcessTruncation(msg)"
+                  class="chat-process-note"
+                >{{ describeProcessTruncation(msg) }}</div>
+                <!-- 断网 / 429 / token 不够：后端已判定可续接并给出提示。文案必须是
+                      continuation.js:81-89 认得的命令词——那正则只匹配固定词组且 ≤30 字，
+                      「回滚到上一步」这类句子不匹配，会落到 aiChatCore 的 else 分支把
+                     lastSubstantivePrompt 覆写掉，反而毁掉断点锚点。所以按钮文案就是
+                     「继续」本身，不是描述句。 -->
+                <div v-if="msg.resumable" class="chat-resume-note">
+                  <span>{{ msg.resumeHint || '输入「继续」即可从断点续写未完成的内容。' }}</span>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    plain
+                    @click="resumeFromBreakpoint(msg)"
+                    >继续</el-button
+                  >
+                </div>
                 <!-- 每轮汇总：两种视图共用，避免用户逐张工具卡翻红绿行。 -->
                 <ToolDiffSummary
                   v-if="msg.role === 'assistant' && collectRoundDiffs(msg).length"
@@ -739,10 +765,17 @@
                 />
               </div>
             </div>
-            <div v-if="loading" class="chat-loading-row" role="status">
+            <!-- RUNTIME-002 读数三要素（哪条链路/等了多久/最后收到什么）在两种态各一份：
+                 waiting 显示实测值，stopping 明确告知「已收到指令、正在收尾」。 -->
+            <div v-if="loading && !stopping" class="chat-loading-row" role="status">
               <el-tag type="info" size="small"
                 >等待回复 · {{ transportLabel }} · 已等待 {{ waitSeconds }}s · 最后事件
                 {{ lastEventAt || '（暂无）' }}</el-tag
+              >
+            </div>
+            <div v-else-if="stopping" class="chat-loading-row" role="status">
+              <el-tag type="warning" size="small"
+                >正在停止 · 已发出停止指令 · 最后事件 {{ lastEventAt || '（暂无）' }}</el-tag
               >
             </div>
           </div>
@@ -750,7 +783,7 @@
           <div v-if="thinkingLogs.length" class="thinking-panel">
             <div class="thinking-header">
               <el-tag type="warning" size="small">{{
-                loading ? '执行过程（实时）' : '执行过程（最近一次）'
+                stopping ? '执行过程（正在停止）' : (loading ? '执行过程（实时）' : '执行过程（最近一次）')
               }}</el-tag>
               <el-button text size="small" @click="clearThinkingLogs">清空</el-button>
             </div>
@@ -850,6 +883,7 @@
           <ChatInputBar
             ref="chatInputBarRef"
             :loading="loading"
+            :stopping="stopping"
             :location-enabled="locationEnabled"
             :location-permission="locationPermission"
             :location-btn-title="locationBtnTitle"
@@ -1064,6 +1098,10 @@ import {
   summarizeToolProgress,
   toolResultOutcome,
   settleOrphanSteps,
+  buildPersistMessages,
+  hydrateMessageFromStore,
+  isPersistableMessage,
+  describeProcessTruncation,
 } from './aiChatEventUtils';
 import {
   kindLabel,
@@ -1101,6 +1139,9 @@ import { showSuccess, showError, showWarning, showInfo } from '@/api/notify';
 // 内容变更通过 _bumpMsgContentVersion 递增 ref 来驱动。
 // displayMessages 把两者合并为一个 v-for 可用的响应式源。
 const messages = shallowRef([]);
+// 「最早 N 条记录因体积限制未保存」的 UI 提示。由 persistActiveOnce 写入；
+// 放在消息流之前，因为被丢掉的恰是最早那几条，提示要出现在它们本该在的位置。
+const persistDropNote = ref('');
 const _msgContentVersionRef = ref(0);
 const displayMessages = computed(() => {
   // 追踪 ref 依赖：_bumpMsgContentVersion 递增此 ref → computed 重新求值 → v-for 重渲染
@@ -1330,27 +1371,29 @@ async function persistActiveOnce() {
   // rather than left holding the stale prior content. A brand-new, never-saved
   // conversation still does not create an empty row.
   if (!messages.value.length && activeId.value == null) return;
-  // An assistant bubble that arrived empty (stream interrupted by navigation,
-  // or a failed turn that produced no content) is an orphan: persisting it would
-  // save a dangling half-turn. Keep the user message that triggered it, drop the
-  // empty assistant bubble so the transcript reads as "user asked, no reply yet".
-  const payload = messages.value
-    .filter((m) => !(m.role === 'assistant' && !String(m.content || '').trim()))
-    .map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      model: m.model,
-      attachments: m.attachments,
-    }));
+  // isPersistableMessage 而不是「assistant 且 content 为空」：旧判据会把只产生
+  // 工具调用、最终没有可见文本的轮次整条删掉，那一步的过程记录连库都进不去。
+  // buildPersistMessages 负责投影 + 脱敏 + 按字节降级，且**绝不整条删消息**。
+  const built = buildPersistMessages(messages.value.filter(isPersistableMessage));
+  // 丢最老消息这件事必须让人看见：它意味着「更早的对话记录不在库里了」。
+  // 只写一行日志的话，用户重开会发现历史短了却毫无解释。
+  persistDropNote.value = built.dropped > 0
+    ? `最早 ${built.dropped} 条记录因体积限制未保存`
+    : '';
+  // 压缩与丢弃都只走用户可见的两条通路（chat-process-note / chat-drop-note，
+  // 由 describeProcessTruncation 生成），不在这里另写一行诊断日志：本文件既有的
+  // 三条告警全在 catch 里，成功路径每回合打一行只会淹掉真失败。
   try {
     if (activeId.value == null) {
-      await createConversation({ messages: payload, projectId: activeProjectId.value });
+      await createConversation({ messages: built.messages, projectId: activeProjectId.value });
     } else {
-      await updateConversation(activeId.value, { messages: payload });
+      await updateConversation(activeId.value, { messages: built.messages });
     }
   } catch (err) {
+    // 不能只写一行日志了事：撞上 aiManagementServer 的 MAX_BODY_BYTES 时
+    // parseBody 是 req.destroy() 不是 413，静默的后果是「历史不再更新」。
     console.warn('[chat] persist conversation failed:', err?.message || err);
+    showError(`对话记录保存失败：${err?.message || err}。过程记录可能不会在重新打开后保留。`);
   }
 }
 
@@ -1472,7 +1515,9 @@ async function onProjectChange(id) {
     await fetchAll(activeProjectId.value);
     if (conversations.value.length) {
       messages.value = markRaw(
-        (await openConversation(conversations.value[0].id)).map((m) => markRaw(m))
+        (await openConversation(conversations.value[0].id)).map((m) =>
+          markRaw(hydrateMessageFromStore(m))
+        )
       );
       nextTick(scrollToBottom);
       refreshContextStats();
@@ -1489,7 +1534,9 @@ async function selectConversation(id) {
     return;
   }
   try {
-    messages.value = markRaw((await openConversation(id)).map((m) => markRaw(m)));
+    messages.value = markRaw(
+      (await openConversation(id)).map((m) => markRaw(hydrateMessageFromStore(m)))
+    );
     thinkingLogs.value = [];
     nextTick(scrollToBottom);
     refreshContextStats();
@@ -2077,6 +2124,14 @@ function normalizePastedFile(file, i) {
 
 // C2 — digital-human status panel state
 const orbState = ref('idle');
+// 独立于 loading 的「已请求停止」态。
+//
+// 为什么不能再复用 loading：loading 由流的 finally 清零（runAssistantTurn 的 finally），
+// 而 WS 路径按 ESC 后本地什么都不 abort，只能等服务器回应或 WS_STOP_FALLBACK_MS(2500ms)
+// 兜底关 socket——那期间 spinner（v-if="loading"）会一直转。stopping 由**用户意图**置位，
+// 不等流结算，所以 spinner 能立刻停；流在后台继续跑，finally 照旧收尾。
+// 注意 loading 还门着发送/重做/切对话/撤回，所以不能一按 ESC 就把 loading 放掉。
+const stopping = ref(false);
 const persona = ref({ present: false, sections: [] });
 // 人格档案没读到时，面板不能显示「未设置人格档案」——那是把一次 500 说成用户的配置。
 const personaLoadError = useLoadError();
@@ -2087,6 +2142,9 @@ const toolCalls = ref([]);
 const activity = ref([]);
 
 function setOrbState(channel, payload) {
+  // 已请求停止时，入站事件不许把 orb 从 'stopping' 覆写回 speaking/thinking——
+  // 否则用户看到球还在动，以为没停掉。
+  if (stopping.value) return;
   const next = mapEventToOrbState(channel, payload);
   if (!next || next === orbState.value) return;
   orbState.value = next;
@@ -2869,6 +2927,14 @@ function togglePartsView(msg) {
  * 这是 Generative UI 的基础：每种 part 类型由专用组件渲染。
  */
 function deriveParts(msg) {
+  // 收口必须早于下面那个短路：从库里 hydrate 出来的 steps 可能整体停在 running
+  // （那一轮是在别处断的），若不先收口，短路分支会把转圈的状态原样带进 UI。
+  // 幂等：无孤儿时零改动。live 侧 persistActiveOnce 之前已经收口过一次，这里是
+  // 重放侧的第二道（也是唯一一道对老数据生效的）。
+  if (Array.isArray(msg.steps) && msg.steps.length) {
+    settleOrphanSteps(msg.steps);
+  }
+
   // 如果消息已有原生 parts 数组，直接使用
   if (Array.isArray(msg.parts) && msg.parts.length) {
     return msg.parts;
@@ -3189,7 +3255,7 @@ function handleStreamEvent(rawEvent, assistantMessage) {
     if (payload.model) {
       assistantMessage.model = String(payload.model);
     }
-    addThinkingLog('done', `步骤 3/3：生成完成，来源=${payload.model || payload.adapter || 'AI'}`);
+    applyResumeHint(assistantMessage, payload); addThinkingLog('done', `步骤 3/3：生成完成，来源=${payload.model || payload.adapter || 'AI'}`);
     _bumpMsgContentVersion();
     return;
   }
@@ -3681,9 +3747,19 @@ async function sendMessageByStream(text, assistantMessage, attachmentIds = []) {
       if (Array.isArray(assistantMessage.steps)) assistantMessage.steps = [];
       _lastStreamPiece = '';
       _bumpMsgContentVersion();
-      await new Promise((r) => setTimeout(r, backoffMs));
+      // 可中断退避：旧代码等完整个 backoffMs 才检查 manualAbortRequested，
+      // 于是退避期中按 ESC 还要白等最多数秒。race 之后 :3732 那道检查立即生效。
+      await Promise.race([
+        new Promise((r) => setTimeout(r, backoffMs)),
+        new Promise((r) => {
+          if (manualAbortRequested) r();
+        }),
+      ]);
       if (manualAbortRequested) throw new Error('用户已取消');
     }
+
+    // attempt 0 也要设防：否则 WS 兜底/建连失败分支在按过 ESC 后调进来时会整轮重发。
+    if (manualAbortRequested) throw new Error('用户已取消');
 
     currentStreamAbortController = new AbortController();
     if (attempt === 0) {
@@ -3847,6 +3923,13 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       try {
         transportResult = await sendMessageByWebSocket(text, assistantMessage, attachmentIds);
       } catch (wsErr) {
+        // 先判停止，再擦内容：WS 建连失败时按过 ESC 的话，旧代码会先把半截答案
+        // 抹掉、再整轮重发（sendMessageByStream attempt 0 不查 manualAbortRequested），
+        // 于是「停止」变成「重问一遍」。
+        if (manualAbortRequested) {
+          addThinkingLog('done', '已按用户请求停止生成');
+          return;
+        }
         addThinkingLog(
           'error',
           `WebSocket 模式失败，正在回退到 HTTP 流式：${wsErr?.message || '未知异常'}`
@@ -3864,6 +3947,19 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
     }
 
     if (transportResult?.cancelled) {
+      if (!assistantMessage.content.trim()) {
+        assistantMessage.content = '已停止生成。';
+      }
+      addThinkingLog('done', '已按用户请求停止生成');
+      return;
+    }
+
+    // 用户按过停止时，wsClosed 是**我们自己的兜底定时器**关的（stopGeneration 里
+    // WS_STOP_FALLBACK_MS 到期后的 ws.close()），不是网络故障。若不在这里拦一道，
+    // 下面会走「WS 断线 → 擦掉已生成内容 → 整轮重发」，表现为：按一次 ESC，
+    // 答案被清空、同一个问题重新问一遍模型、spinner 转满整整两轮。
+    // （sendMessageByStream 在 attempt 0 不检查 manualAbortRequested，所以重发不会被拒。）
+    if (manualAbortRequested) {
       if (!assistantMessage.content.trim()) {
         assistantMessage.content = '已停止生成。';
       }
@@ -3955,6 +4051,11 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
     }
   } finally {
     loading.value = false;
+    // 只加不减：下面 8 项原有收尾一个都不动。stopping 与兜底定时器在这里统一收，
+    // 因为「提前停」只是让 UI 先变，流的结算与该收的尾一件都不能少。
+    stopping.value = false;
+    clearTimeout(_wsStopFallbackTimer);
+    _wsStopFallbackTimer = null;
     _stopWaitClock();
     currentStreamAbortController = null;
     orbState.value = 'idle';
@@ -3973,6 +4074,39 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
   }
 }
 
+// 断点续接入口（按钮）。
+//
+// 发出去的必须是 continuation.js:81-89 认得的那几个命令词之一。**绝不能**发
+// 「从第 3 步继续」这类句子：它不匹配那条正则，会落到 aiChatCore 的
+// `else if (processedMessage.trim().length > 5)` 分支，把 `lastSubstantivePrompt`
+// 覆写成这句废话——于是真正的断点锚点被毁，下一次「继续」再也找不到原任务。
+// 发「继续」时，aiChatCore.js:2051 的 isContinuationCommand 会重注入原始任务 +
+// `_buildResumePlanPrompt(lastExecutionPlan.steps)`，模型因此知道已完成哪些步骤。
+async function resumeFromBreakpoint() {
+  if (loading.value) {
+    showWarning('上一轮回复还在生成中，请先停止或等它结束');
+    return;
+  }
+  await sendMessage('继续');
+}
+
+// 把后端透传出来的续接提示落到消息上。
+//
+// 抽成模块级函数是硬约束：handleStreamEvent 落在 AIChat.vue 3023–3642 那个由
+// exportAsHtml 的 HTML 模板串造出来的 618 行幻影函数里，往里加一行都会推高
+// check-file-ratchet 的 maxFuncLines（实测加 9 行即从 618 变 627、新增一条 HARD FAIL）。
+//
+// 提示内容来自后端 toolUseLoopCore → continuation.js：断网 / 429 / token 不够时它
+// 已经判定「可续接」并给出 continueHint。以前 SSE 的 done 事件不转发这两个字段，
+// 用户只看到一堵散文，于是手动重问——那才是「前面的工作白费」。
+function applyResumeHint(assistantMessage, payload) {
+  if (!payload || !payload.resumable) return;
+  assistantMessage.resumable = true;
+  assistantMessage.resumeHint = String(
+    payload.continueHint || '输入「继续」即可从断点续写未完成的内容。'
+  );
+}
+
 async function sendMessage(rawText) {
   const text = String(rawText ?? '').trim();
   // 消息快照只存服务器可回源的描述符：输入区的本地 objectURL 在此回收并剥离，
@@ -3988,7 +4122,16 @@ async function sendMessage(rawText) {
     return rest;
   });
   const attachmentIds = attachments.map((a) => a.id);
-  if ((!text && !attachmentIds.length) || loading.value) return;
+  // 空内容与「回合进行中」必须分开报：旧代码把两者塞进同一个
+  // `if ((!text && !attachmentIds.length) || loading.value) return;`，于是用户在回合
+  // 进行中打字回车时**什么都不会发生**——没有提示、没有排队，连输入框都不清
+  // （clear() 在本 return 之后），消息凭空消失。空内容静默 return 是对的（没东西可发），
+  // 但「正在生成」必须给一句人能看懂的话。
+  if (!text && !attachmentIds.length) return;
+  if (loading.value) {
+    showWarning('上一轮回复还在生成中，请先停止或等它结束再发送');
+    return;
+  }
   if (uploadingCount.value > 0) {
     showWarning(`附件上传中（剩余 ${uploadingCount.value} 个），完成后即可发送`);
     return;
@@ -4215,13 +4358,35 @@ function retract(msg) {
   persistActive();
 }
 
+// WS 停止兜底定时器的句柄。原实现没有保存它、全仓也没有 clearTimeout：即使服务器
+// 秒回 cancelled、这一轮立刻正常结束，2.5s 后它仍会把那条健康的持久 socket 关掉。
+let _wsStopFallbackTimer = null;
+
 function stopGeneration() {
   if (!loading.value) return;
+  // 连按两次不停两次：第一次已经把 stopping 置上，第二次直接退出。
+  if (stopping.value) return;
   manualAbortRequested = true;
+  // 用户意图立刻生效，不等流结算——这是 spinner 能马上停的唯一原因。
+  stopping.value = true;
+  // SSE abort 无条件先行：WS 模式下那两条 SSE 兜底腿（runAssistantTurn 里的
+  // catch(wsErr) 与 wsClosed 分支）按 ESC 也必须能中断，所以不按 transportMode 分流。
+  if (currentStreamAbortController) {
+    try {
+      currentStreamAbortController.abort();
+    } catch {
+      /* noop */
+    }
+  }
+  _stopWaitClock();
+  orbState.value = 'stopping';
+  addThinkingLog('status', '收到停止指令：正在停止…');
+
   // 持久 WebSocket：通过 _wsInstance 发送 stop（同 session 复用）。
-  const ws = transportMode.value === 'ws' ? _wsInstance : null;
+  const ws = _wsInstance;
   if (ws && ws.readyState === WebSocket.OPEN) {
     addThinkingLog('status', '收到停止指令：正在通过 WebSocket 终止当前生成');
+    clearTimeout(_wsStopFallbackTimer);
     try {
       ws.send(JSON.stringify({ type: 'stop' }));
     } catch {
@@ -4230,7 +4395,8 @@ function stopGeneration() {
     // Fallback: if the server ignores the stop frame, close the socket so the
     // existing onclose handler settles the promise (manualAbortRequested →
     // cancelled) instead of hanging on `loading` until the idle watchdog fires.
-    setTimeout(() => {
+    _wsStopFallbackTimer = setTimeout(() => {
+      _wsStopFallbackTimer = null;
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         try {
           ws.close();
@@ -4242,13 +4408,11 @@ function stopGeneration() {
     return;
   }
 
-  addThinkingLog('status', '收到停止指令：正在终止当前生成');
-  if (currentStreamAbortController) {
-    try {
-      currentStreamAbortController.abort();
-    } catch {
-      /* noop */
-    }
+  // 重连窗口里 _wsInstance 为 null 或 CONNECTING：旧行为什么都不 abort，spinner 最多
+  // 再转到 WS_WATCHDOG_MS。改为直接结算这一轮。
+  if (ws) {
+    _stopWsHeartbeat();
+    _cleanupWsTurn('用户已停止');
   }
 }
 
@@ -4341,7 +4505,9 @@ onMounted(async () => {
     fetchGroups().catch(() => {});
     if (conversations.value.length) {
       messages.value = markRaw(
-        (await openConversation(conversations.value[0].id)).map((m) => markRaw(m))
+        (await openConversation(conversations.value[0].id)).map((m) =>
+          markRaw(hydrateMessageFromStore(m))
+        )
       );
       nextTick(scrollToBottom);
       refreshContextStats();
@@ -4358,6 +4524,13 @@ function handleGlobalKeyDown(e) {
       e.preventDefault();
       cycleRecentModel();
     }
+  }
+  // Esc = 停止生成。焦点在输入框里也要认——用户打字时最常想按的就是 Esc，
+  // 而旧代码只在非 INPUT/TEXTAREA 时才处理快捷键，于是聊天中按 Esc 完全无用。
+  // （Claude Code 的 Esc 同样是全局的。）
+  if (e.key === 'Escape' && loading.value) {
+    e.preventDefault();
+    stopGeneration();
   }
 }
 
@@ -4391,6 +4564,11 @@ onBeforeUnmount(() => {
     _ctxStatsDebounceTimer = null;
   }
   _stopWaitClock();
+  // 路由切换后不留残影：stopping 与兜底定时器都要清，否则下次进页面
+  // 可能带着一个已置位的 stopping（球卡在 stopping）或一个待关 socket 的定时器。
+  stopping.value = false;
+  clearTimeout(_wsStopFallbackTimer);
+  _wsStopFallbackTimer = null;
   if (currentStreamAbortController) {
     try {
       currentStreamAbortController.abort();
@@ -5701,6 +5879,25 @@ html.dark .chat-bubble-user {
   margin-bottom: 8px;
   border-left: 2px solid var(--el-color-primary-light-5, var(--khy-primary-soft));
   padding-left: 8px;
+}
+/* 过程记录被体积预算裁过的提示。形态逐字对齐 ToolDiffView.vue 的 tool-diff-note；
+   hex 只出现在 var() 的回退位（designTokenCompliance 的 hasBareHex 会剥掉回退位）。 */
+.chat-process-note,
+.chat-drop-note {
+  margin: 4px 0 8px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--el-color-warning, #d97706);
+}
+/* 断点续接提示：左侧人话 + 右侧一个「继续」按钮。 */
+.chat-resume-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--el-color-info, #409eff);
 }
 .chat-thinking-toggle {
   display: inline-flex;

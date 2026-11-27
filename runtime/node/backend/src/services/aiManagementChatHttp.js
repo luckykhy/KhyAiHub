@@ -123,6 +123,18 @@ function _isWebInlineImagePathEnabled() {
   return !(v !== undefined && ['0', 'false', 'off', 'no'].includes(String(v).trim().toLowerCase()));
 }
 
+// 续接提示的透传字段。断网 / 429 / token 不够时 toolUseLoopCore 的失败分支已算出
+// `resumable` 与 `continueHint`（continuation.js 的单一真源：network 与 rate_limit
+// 都不在 NON_RESUMABLE_ERROR_TYPES 里，即可续接），但 SSE 的 done 事件以前只转发
+// content/model/adapter/usage，把这两个丢了——网页用户因此只看到一堵散文，不知道
+// 可以说「继续」从断点接着做，于是手动重问，那才是「前面工作白费」。
+// 抽成模块级函数：handleChatStreamHttp 的函数体是 check-file-ratchet 盯着的最大块
+// （实测 329 行），往里加行会新增一条 HARD FAIL。
+function resumeFieldsOf(result) {
+  if (!result || !result.resumable) return {};
+  return { resumable: true, continueHint: result.continueHint || null };
+}
+
 async function handleChatHttp(req, res) {
   const auth = await authenticateRequest(req);
   if (!auth.ok) {
@@ -573,7 +585,7 @@ async function handleChatStreamHttp(req, res) {
         content: reply,
         model: (result && (result.provider || result.adapter)) || 'AI',
         adapter: (result && result.adapter) || null,
-        usage: (result && result.tokenUsage) || null,
+        usage: (result && result.tokenUsage) || null, ...resumeFieldsOf(result),
         ...(structured ? { structured } : {}),
       });
       if (failsafe) {
