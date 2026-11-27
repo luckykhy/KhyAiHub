@@ -19,7 +19,7 @@
 
 | ID | 红线 | 一句话 | 强制真源 / 守卫 |
 | --- | --- | --- | --- |
-| **R1**<br>`PROCESS-001` | **分支纪律** | 禁止直接在主干开发；**禁止 AI 自动 `commit`/`push`**，必须用户明确点头 | 本文件 §一 R1；分支保护基线见 `[OPS-MAN-009]` |
+| **R1**<br>`PROCESS-001` | **分支纪律** | 禁止直接在主干开发。AI 可在分支上、门禁全绿时自行 `commit`；**`push` 必须用户明确点头** | 本文件 §一 R1；分支保护基线见 `[OPS-MAN-009]`；提交信息禁 AI 署名由 `scripts/ci/check-commit-message.js` 硬拦 |
 | **R2**<br>`SECURITY-001` | **密钥防泄露** | 真 key/token **永不以明文进 bundle / 源码 / 提交**（出厂内置密钥仅允许 XOR 混淆形态随包分发，明文形态严禁出现），只经 env 变量瞬时注入、绝不落盘；发包前 `wheel` 对已知泄露 key **0 命中**；占位 key 必须一眼假 | 本文件 §一 R2；密钥注入真源 `runtime/node/backend/src/services/customProviderRegistrar.js`；密钥家族见 `[OPS-MAN-169]` §4.6 与 `[OPS-MAN-058]`「密钥/凭证」；出厂件明文形态由 `scripts/ci/check-change-safety.js`（`builtin-key-plaintext`，判据委托 `scripts/check_builtin_keys.py`）执行 |
 | **R3**<br>`PROCESS-002` | **多轨道版本同步** | 三条版本轨道各内部完全一致，组间刻意不同（详见下方版本轨道表） | 本文件 §一 R3；守卫 `scripts/ci/check-version-sync.js` |
 | **R4**<br>`LAYOUT-002` | **上帝文件门** | 任何文件不得**新增**超过 2500 行（`KHY_ARCH_GOD_FILE_LOC` 可调）；拆解走 god-file governance（同名 re-export + DI 保字节等价） | 本文件 §一 R4；阈值真源 `runtime/node/backend/src/services/domain/project/projectHygiene/thresholds.js` 的 `godFileLoc()`（回退 env `KHY_ARCH_GOD_FILE_LOC`，默认 2500）；扫描 `runtime/node/backend/scripts/archDebtScan.js` 的 R2 |
@@ -152,8 +152,9 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 --approved-by <批准人>`。缺 `--approved-by` 脚本直接拒绝执行并一个字节都不写。
 判据真源 `[DESIGN-SEMVER-002]` §2.2 R-2a。
 
-> 与 R1 同一思路：R1 说「禁止 AI 自动 commit/push」，这条说「禁止 AI 自动决定版本语义」。
-> 都是**对外可见的判断归人，机械执行归 AI**。
+> 与 R1 同一思路：R1 说「AI 可自行 commit，但 push 必须用户明确点头」，这条说「禁止 AI 自动决定版本语义」。
+> 都是**对外可见的判断归人，机械执行归 AI**。commit 落在本机、可 `reset` 回退，属机械执行；
+> push 会发布到远端、不可撤回，属对外可见，故仍归人。
 
 ### B8 数据家只有一个，临时文件不进仓库根
 
