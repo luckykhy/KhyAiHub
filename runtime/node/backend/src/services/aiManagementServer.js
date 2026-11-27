@@ -71,7 +71,7 @@ const _lastGatewayAssetsSnapshot = null;
 const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 min idle timeout
 const AUTH_TIMEOUT_MS = 30 * 1000; // 30s to authenticate
 const GC_INTERVAL_MS = 30 * 1000; // 30s heartbeat / GC sweep
-const MAX_BODY_BYTES = 1 * 1024 * 1024; // 1 MB body limit
+const MAX_BODY_BYTES = require('./aiBodyLimit').resolveAiBodyLimitBytes(); // 默认 16mb、env KHY_AI_BODY_LIMIT_BYTES 可配；为什么抬、为什么仍是闸，见 ./aiBodyLimit.js。抽成叶子是为了一对一替换而不给本文件加行（R2b 只许减不许增）
 const CONVO_DIR = getDataDir('conversations');
 // 读探测(fs.existsSync)与写入(原子改名)共用同一条路径:写侧自己 mkdir 父目录,
 // 所以这里走纯解析 —— 末级是文件,交给 getDataDir 会被当成目录建出来。
@@ -844,7 +844,16 @@ function gatewayCacheTtl() {
 // Read-through: return the cached payload for `key`, else run `producer()`,
 // store its result, and return it. Cache faults never break the request — on
 // any error we fall through to a live produce.
-async function cachedGatewayPayload(key, producer, ttl = gatewayCacheTtl()) {
+//
+// T-053: `shouldCache` (optional predicate over the fresh value) lets a caller
+// refuse to cache a degenerate payload. The models:all route uses it so an
+// EMPTY all-adapters result is never frozen into the cache: right after
+// startup (or while the gateway is still initializing) listAllAdapterModels
+// legitimately returns [], and caching that would pin a 60s stale empty list
+// on the 可用模型 card — the desktop-side "list looks complete but is empty"
+// class of bug. Re-fan-out on the next request is cheap (disabled adapters
+// cost nothing) and self-heals within one request.
+async function cachedGatewayPayload(key, producer, ttl = gatewayCacheTtl(), shouldCache = null) {
   if (!gatewayCacheEnabled()) {
     return producer();
   }
@@ -857,8 +866,10 @@ async function cachedGatewayPayload(key, producer, ttl = gatewayCacheTtl()) {
     /* fall through to live produce */
   }
   const value = await producer();
-  // Only cache real payloads, never null/undefined (which would mask misses).
-  if (value != null) {
+  // Only cache real payloads, never null/undefined (which would mask misses),
+  // and only when the caller's predicate admits the value (default: admit all).
+  const cacheable = value != null && (typeof shouldCache !== 'function' || shouldCache(value));
+  if (cacheable) {
     try {
       await _gatewayCache.set(key, value, ttl);
     } catch {
@@ -1645,9 +1656,18 @@ async function handleListModels(req, res, adapterKey, searchParams) {
   // All adapters, default (no-probe) path: this fans out one listModels()
   // round-trip per enabled adapter, so serve it read-through from cache. The
   // probe variant reflects live connectivity health and is never cached.
+  //
+  // T-053: an EMPTY result is never cached (shouldCache predicate). A fresh
+  // process whose gateway has not finished init would otherwise freeze an
+  // empty 可用模型 list for the whole TTL; ?probe=1 already bypasses the cache
+  // entirely (live health), and the no-probe path now self-heals on the very
+  // next request instead of serving stale-nothing for 60s.
   if (!wantProbe) {
-    const data = await cachedGatewayPayload(`${_GATEWAY_CACHE_PREFIX}models:all`, () =>
-      listAllAdapterModels(gw, false)
+    const data = await cachedGatewayPayload(
+      `${_GATEWAY_CACHE_PREFIX}models:all`,
+      () => listAllAdapterModels(gw, false),
+      undefined,
+      (v) => Array.isArray(v) && v.length > 0
     );
     sendJson(res, 200, { success: true, data });
     return;
