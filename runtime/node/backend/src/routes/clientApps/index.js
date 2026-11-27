@@ -87,6 +87,16 @@ router.post('/scan', (req, res) => {
 
 // POST /api/client-apps/preview -- 返回将要写入什么，不落盘。
 // 「不静默」的一半：用户先看到 diff 再确认。
+//
+// **恒定 200，业务拒绝也走 200**：preview 是纯只读查询（只算路径、不探测、不落盘），
+// 「本期不接」是这次查询的**成功答案**，不是写冲突——409 的语义是「与目标资源当前状态
+// 冲突」，用在这里是把查询结果误报成冲突。实测代价：409 让 axios 先 reject，
+// `unwrap` 永不执行，前端 `p.ok === false` 那条分支变成死代码，7 个 blocked app 全落
+// catch 显示成无理由的「未开放」，且每次载入在 console 留 7 条红。
+//
+// /configure 与 /restore 的 409 **不动**：那两者是「本次没写成」的真实业务结果
+// （被拒 / 备份失败 / 写失败），restored 里还带了已回退的文件，409 才让前端分开展示。
+// configureApp() 内部调的是 previewConfigure 函数而非本路由，故不受本改动影响。
 router.post('/preview', (req, res) => {
   try {
     const { appId, cardId } = req.body || {};
@@ -97,9 +107,7 @@ router.post('/preview', (req, res) => {
     // 不碰卡片内容，故此处不取 card 也能给出有意义的预览。
     const { previewConfigure } = require('../../services/domain/config/clientApps/configure');
     const prev = previewConfigure({ appId, card: req.body.card || { id: cardId || null } });
-    if (!prev.ok) {
-      return res.status(409).json({ success: false, message: prev.reason, code: prev.code, data: prev });
-    }
+    // prev.ok === false 时 prev 自带 { reason, code }，由前端展示，不在这里改写成错误。
     res.json({ success: true, data: prev });
   } catch (err) {
     res.status(500).json({ success: false, message: (err && err.message) || String(err), code: (err && err.code) || 'CLIENT_APPS_PREVIEW_ERROR' });
