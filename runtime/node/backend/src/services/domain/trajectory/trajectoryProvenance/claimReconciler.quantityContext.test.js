@@ -28,6 +28,57 @@ test('数量语境的动词不构成动作声称（git status 汇报）', () => 
   assert.deepStrictEqual(mod.reconcile(text, NO_LOG, ON).contradictions, []);
 });
 
+test('数量在后的计数标签也不构成动作声称（表格/清单行）', () => {
+  // 实测第二形态：模型把计数放进表格行，「已删除（未暂存） | 11」——动词在前、计数紧随
+  // 其后。只看动词前面抓不到这种，必须同时看动词后面。
+  for (const t of [
+    '| 已删除（未暂存） | 11 |',
+    '| 已修改（未暂存） | 756 |',
+    '已修改: 756\n已删除: 11',
+    '已删除 11 项，已修改 756 项',
+  ]) {
+    assert.deepStrictEqual(mod.reconcile(t, NO_LOG, ON).contradictions, [], t);
+  }
+});
+
+test('名词用法的动词不构成动作声称（表格行里的「未暂存的删除」）', () => {
+  // 实测第三形态：模型把表格写成「| `D` 已删除 | 11 | 未暂存的删除 |」。
+  // 第一处「已删除」由计数在后的闸拦下；第二处「删除」是**名词用法**
+  // （"deletions"），必须由前置结构助词闸拦下——否则 _firstActionClaim 会
+  // 跳过第一处后在第二处命中，照样报一条假矛盾。
+  for (const t of [
+    '| `D` 已删除 | 11 | 未暂存的删除 |',
+    '| `M` 已修改 | 758 | 未暂存的修改 |',
+    '本次的修改、上次的写入都还没提交',
+  ]) {
+    assert.deepStrictEqual(mod.reconcile(t, NO_LOG, ON).contradictions, [], t);
+  }
+});
+
+test('名词豁免不误伤动作声称', () => {
+  for (const [text, tool] of [
+    ['我已经删除了旧文件', 'Delete'],
+    ['删除了仓库里那个临时目录。', 'Delete'],
+    ['这些文件我已经全部删除了。', 'Delete'],
+  ]) {
+    const c = mod.reconcile(text, NO_LOG, ON).contradictions;
+    assert.strictEqual(c.length, 1, JSON.stringify(c));
+    assert.strictEqual(c[0].expectedTool, tool, text);
+  }
+});
+
+test('数量在后的标签豁免不误伤第一人称动作声称', () => {
+  // 「我删除了 3 个文件」同样是"动词 + 数量"，但有第一人称主语 → 必须仍算动作声称。
+  for (const [text, tool] of [
+    ['我删除了 3 个文件。', 'Delete'],
+    ['我修改了 2 个文件。', 'Edit'],
+  ]) {
+    const c = mod.reconcile(text, NO_LOG, ON).contradictions;
+    assert.strictEqual(c.length, 1, JSON.stringify(c));
+    assert.strictEqual(c[0].expectedTool, tool, text);
+  }
+});
+
 test('数量语境的动词不构成动作声称（测试/文件计数汇报）', () => {
   for (const t of [
     '测试结果：12 个测试通过，0 个失败。',
