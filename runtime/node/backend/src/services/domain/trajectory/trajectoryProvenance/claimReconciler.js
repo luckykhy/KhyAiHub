@@ -76,6 +76,49 @@ const CLAIM_FAMILIES = Object.freeze([
   },
 ]);
 
+/**
+ * 动词紧前面是「数字 + 量词（可再跟 已/被/有）」时，判为**数量/统计语境**。
+ * 例："756 项已修改"、"11 项已删除"、"12 个测试通过"、"3 个文件已创建"。
+ * 这类短语描述的是被观测到的状态/计数，不是智能体执行过的动作。
+ */
+const _QUANTITY_BEFORE_RE =
+  /(?:^|[\s,，、;；(（:：])\d+\s*(?:项|个|条|次|处|块|行|种|类|文件|代码|分支|提交|变更|改动|测试|用例)\s*(?:文件|代码|分支|测试|用例|提交|变更|改动)?\s*(?:已|被|有|共|计)?\s*$/;
+
+/** 该匹配点是否处于数量/统计语境（取匹配前 32 字尾判定）。 */
+function _isQuantityDescribed(text, idx) {
+  const before = text.slice(Math.max(0, idx - 32), idx);
+  return _QUANTITY_BEFORE_RE.test(before);
+}
+
+/**
+ * 找该族第一处**既是动作声称、又不在数量/统计语境**的匹配。
+ *
+ * 数量语境的匹配必须**跳过并继续往后扫**，不能把整个族放弃：同一段里
+ * 「3 处已删除」后面很可能跟着一句真正的「我已删除那个临时数据库」，
+ * 遇到前者就 continue 掉整个族会把后者漏掉（实测踩过这个坑）。
+ * 全局克隆迭代，绝不改动 CLAIM_FAMILIES 里被冻结的原正则状态。
+ */
+function _firstActionClaim(fam, text, negOn) {
+  const g = new RegExp(
+    fam.claim.source,
+    fam.claim.flags.includes('g') ? fam.claim.flags : `${fam.claim.flags}g`
+  );
+  let m;
+  while ((m = g.exec(text)) !== null) {
+    if (m.index === g.lastIndex) {
+      g.lastIndex += 1;
+    } // 防零宽匹配死循环
+    if (negOn && _isNegatedClaim(text, m.index)) {
+      continue;
+    }
+    if (_isQuantityDescribed(text, m.index)) {
+      continue;
+    }
+    return m;
+  }
+  return null;
+}
+
 /** 取一条日志的成功标志（兼容 `entry.success` 与 `entry.result.success` 两种形状）。 */
 function _isSuccess(entry) {
   if (!entry || typeof entry !== 'object') {
@@ -148,7 +191,7 @@ function reconcile(proseText, toolCallLog = [], opts = {}) {
 
     const contradictions = [];
     for (const fam of CLAIM_FAMILIES) {
-      const m = _firstUnnegatedMatch(fam.claim, text, negOn);
+      const m = _firstActionClaim(fam, text, negOn);
       if (!m) {
         continue;
       }
