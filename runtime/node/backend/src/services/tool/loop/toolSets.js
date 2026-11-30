@@ -84,7 +84,10 @@ const READ_ONLY_SHELL_CMDS = new Set([
 // (Ch2「不要每轮重建可复用结构」). Each was formerly a `new Set([...literals])`
 // rebuilt on every call; all are consumed read-only via `.has`, never mutated,
 // never escape — safe to build once at module load.
-const _AUTO_WEB_SEARCH_MODES = new Set(['auto', 'news', 'docs', 'academic', 'general']);
+// 'off' / 'none' / 'disabled' are honoured as "disable auto-web-search": without them
+// _resolveAutoWebSearchMode silently fell back to 'auto' and then re-classified by
+// message content into 'general', so KHY_AUTO_WEBSEARCH_MODE=off did nothing.
+const _AUTO_WEB_SEARCH_MODES = new Set(['auto', 'news', 'docs', 'academic', 'general', 'off', 'none', 'disabled']);
 
 const _DELIVERY_NUDGE_STOPWORDS = new Set([
   'please',

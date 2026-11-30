@@ -37,7 +37,12 @@ function resolveAutoWebSearchMode(userMessage, requestedMode = 'auto') {
   const normalizedRequested = String(requestedMode || 'auto')
     .trim()
     .toLowerCase();
-  const allowed = new Set(['auto', 'news', 'docs', 'academic', 'general']);
+  // 'off'/'none'/'disabled' mean "disable auto-web-search". Without them here the
+  // value fell through to 'auto' and was then re-classified by message content into
+  // 'general', so KHY_AUTO_WEBSEARCH_MODE=off silently did nothing and searches were
+  // injected anyway. (This copy is the one that wins: toolUseLoopCore:10733 overrides
+  // its own local resolver with this export.)
+  const allowed = new Set(['auto', 'news', 'docs', 'academic', 'general', 'off', 'none', 'disabled']);
   const safeRequested = allowed.has(normalizedRequested) ? normalizedRequested : 'auto';
   if (safeRequested !== 'auto') {
     return safeRequested;
@@ -79,6 +84,12 @@ function buildSearchQueryCandidates(userMessage, maxCandidates = 3, mode = 'auto
   }
 
   const resolvedMode = resolveAutoWebSearchMode(source, mode);
+  // Explicit off-state → no candidates, so the caller injects nothing. This is the
+  // copy that actually runs (toolUseLoopCore:10734 overrides its own local helper
+  // with this export); without the guard, 'off' produced candidates anyway.
+  if (resolvedMode === 'off' || resolvedMode === 'none' || resolvedMode === 'disabled') {
+    return [];
+  }
   const limit = Math.min(Math.max(1, Math.floor(maxCandidates) || 3), 8);
   const candidates = [];
   const terms = [];
