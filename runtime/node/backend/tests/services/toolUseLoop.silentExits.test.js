@@ -159,6 +159,24 @@ test('每个函数级出口都已收口：_finalExit 包裹或自带 _jEnd', () 
   );
 });
 
+test('preflight-all-denied 不被「循环自己注入的调用」触发（结构断言）', () => {
+  // 语义：auto-web-search / auto-scaffold / proactive-collaboration 注入的调用若在
+  // preflight 全被拒，不该把整轮任务带崩——那些调用是循环 speculatively 加的，
+  // 不是用户的请求失败；且 headless 运行没有审批器。
+  // 这是**结构**断言（判据在源码里），不是行为证明：行为面需要真实通道回归，
+  // 见 taskCompletion.e2e.test.js 的 E2E-6 注释里记的实测边界。
+  const gate = LINES.find(
+    (l) => /pfResult\.denied\.size > 0 && pfResult\.approved\.size === 0/.test(l)
+  );
+  assert.ok(gate, 'preflight-all-denied 的判定行没找到');
+  for (const flag of ['autoWebSearchInjected', 'autoScaffoldInjected', 'autoCollaborationInjected']) {
+    assert.ok(
+      gate.includes(flag),
+      `preflight-all-denied 的门必须排除自行注入的 ${flag}，否则注入调用被拒会熔断整轮`
+    );
+  }
+});
+
 test('_finalExit 的 reason 全部是非空 kebab-case，且 ok 是布尔字面量', () => {
   const seen = new Map();
   LINES.forEach((l, i) => {

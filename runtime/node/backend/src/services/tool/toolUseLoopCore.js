@@ -6899,8 +6899,8 @@ async function runToolUseLoop(userMessage, options = {}) {
             /* non-critical */
           }
 
-          // If all tools denied, stop early
-          if (pfResult.denied.size > 0 && pfResult.approved.size === 0) {
+          // All-denied is fatal only for the model's own calls: self-injected ones (auto-web-search / scaffold / collaboration) failing approval is not the user's request failing, and headless runs have no approver at all — fall through and let the model answer, the per-tool denial still lands in the log.
+          if (pfResult.denied.size > 0 && pfResult.approved.size === 0 && !(autoWebSearchInjected || autoScaffoldInjected || autoCollaborationInjected)) {
             return _finalExit('preflight-all-denied', false, {
               finalResponse:
                 _stripToolCalls(aiResult.reply) +

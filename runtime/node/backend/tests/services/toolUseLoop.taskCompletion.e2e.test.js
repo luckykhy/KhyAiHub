@@ -361,6 +361,61 @@ test('E2E-5: 反向对照 —— 若回复已是终态交付，零工具回合�
   assert.match(String(result.finalResponse), /已确认/);
 }, 120000);
 
+test('E2E-6: 零工具的信息检索回合不会以 preflight-all-denied 熔断', async () => {
+  // 诚实边界：本用例只锁「这一轮不熔断」这个可观察结果，**不能**单独证明
+  // 「自行注入的调用被拒不该熔断」那条守卫——实测（把守卫临时改回 && true 重跑）
+  // 本用例两种情况下都通过，因为 auto-web-search 的注入链在本 harness 里没走到
+  // preflight（announced/toolCallLog 均为空）。那条守卫的语义由
+  // toolUseLoop.silentExits.test.js 做结构断言，行为面留待真实通道回归。
+  const TASK = '帮我查一下最新的 Node.js LTS 版本是多少，顺便看看有什么变化。';
+
+  let turn = 0;
+  const chat = async () => {
+    turn++;
+    if (turn === 1) {
+      // 不调工具，直接给一段基于自身知识的回答。
+      return {
+        reply:
+          '根据我已有的知识：Node.js 的 LTS 线在 2024-2025 年间主力是 20.x 与 22.x，' +
+          '22.x 是较新的 LTS。我不联网，以上可能不是最新值，建议以 nodejs.org 为准。',
+        stopReason: 'end_turn',
+        provider: 'mock',
+      };
+    }
+    return {
+      reply: '联网查询未被批准，以上基于我自身知识的答复即为结论：请以 nodejs.org 的实时页面为准。',
+      stopReason: 'end_turn',
+      provider: 'mock',
+    };
+  };
+
+  const opts = { ...BASE_OPTS, chat, sessionId: 'e2e-s6', requestId: 'e2e-r6' };
+  const result = await toolUseLoop.runToolUseLoop(TASK, opts);
+
+  const end = readEndRecord(opts._loopRunId);
+  assert.ok(end, 'journal 里必须有一条 end 记录');
+  assert.notEqual(end.reason, 'preflight-all-denied', '零工具检索回合不该熔断');
+  assert.ok(String(result.finalResponse).length > 0, 'finalResponse 不能为空');
+}, 180000);
+
+test('E2E-7: KHY_AUTO_WEBSEARCH_MODE=off 真的关掉自动搜索注入', async () => {
+  // 修复前 'off' 不在 _AUTO_WEB_SEARCH_MODES 里，被退回 'auto' 再按消息内容判成
+  // 'general'，于是照样注入 web_search。真正生效的是这份 intentHeuristics 的副本
+  // （toolUseLoopCore:10733/:10734 用自己的本地实现覆盖了导出）。
+  const core = require(path.join(BACKEND_ROOT, 'src/services/tool/toolUseLoopCore'));
+  const TASK = '帮我查一下最新的 Node.js LTS 版本是多少，顺便看看有什么变化。';
+  for (const off of ['off', 'none', 'disabled']) {
+    assert.equal(core._resolveAutoWebSearchMode(TASK, off), off, `${off} 应被识别为关闭态`);
+    assert.deepEqual(
+      core._buildSearchQueryCandidates(TASK, 3, off),
+      [],
+      `${off} 时不该产出任何搜索候选`
+    );
+  }
+  // 对照：auto 仍然照旧产出候选（没有把功能关死）。
+  assert.ok(core._buildSearchQueryCandidates(TASK, 3, 'auto').length > 0, 'auto 仍应产出候选');
+}, 60000);
+
 test('E2E-3: 回归对照 —— planSteps 传 null 时同样的提前宣称会直接收尾', async () => {
   // 这是 E2E-1 的反向对照，用纯叶子复现修复前的判定，证明缺口真实存在过。
   taskStore.clear();
