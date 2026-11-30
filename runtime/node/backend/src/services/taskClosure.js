@@ -40,8 +40,14 @@ const _FINAL_SIGNAL_RE =
   /(已完成|已全部完成|已达成|已实现|已交付|已整理|已创建|已修改|已启动|已打开|已执行|已运行|已验证|已发送|已部署|已安装|大功告成|完成|成功|无需|不需要|没有.*需要|已经.*整理|看起来.*整洁|桌面.*干净|结果|总结|结论|以上|如下|本次|done|completed|finished|accomplished|summary|result|launched|opened|executed|verified|started|no.*needed|already.*clean|organized)/i;
 
 // 否定完成（优先级最高，出现即判「未收尾」）。
+// 2026-11-30 补强：原表只认「尚未/还没/未完成/没有完成」这类直接否定，漏掉模型**自述
+// 没做到**的常见写法——真实任务里出现过一段 800+ 字的道歉（「这几点我没接住…我一个文件
+// 都没有真正打开过…没有任何一次成功的工具调用…还停留在计划里…空转」），正文里因为出现了
+// 「完成」二字（「我不会再声称某一项已经完成」）就被 _FINAL_SIGNAL_RE 判成终态交付，
+// 于是循环以 ok:true 收尾而 totalToolCalls=0、任务原地不动。
+// 补的判据全是「自述未达成」的高精度信号，不引入宽泛否定词，避免把正当结论误判成未完成。
 const _NEGATED_RE =
-  /(尚未|还没|还未|仍未|未能完成|未完成|没(?:有)?完成|不能.*(?:确认|视为)|not\s+(?:yet\s+)?(?:done|complete(?:d)?|finished)|nothing\s+(?:left\s+)?is\s+(?:done|complete)|incomplete|still\s+(?:working|pending))/i;
+  /(尚未|还没|还未|仍未|未能|未完成|没(?:有)?完成|无法完成|并未(?:真正)?完成|未真正完成|不能算|算不上|没(?:有)?能(?:完成|做到|落地|执行)|停留(?:在|于).{0,8}计划|空转|没(?:有)?(?:真正 )?(?:打开|执行|调用)|没有任何.{0,12}(?:成功|完成|打开|执行)|不能.*(?:确认|视为)|not\s+(?:yet\s+|actually\s+)?(?:done|complete(?:d)?|finished)|nothing\s+(?:left\s+)?is\s+(?:done|complete)|incomplete|still\s+(?:working|pending))/i;
 
 // 未来时/计划腔 + 阶段进度信号 —— 与完成态并存时抑制「收尾」（表示只是推进中途、还有下一步）。
 const _FUTURE_DOMINANT_RE =

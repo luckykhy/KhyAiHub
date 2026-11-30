@@ -4257,10 +4257,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           // Plan-exit turns may carry ONLY a tool_use block (empty prose): fall
           // back to the honest end-of-loop reply instead of returning silence.
           if (!String(_planProse || '').trim()) {
-            _planProse = _buildLoopEndFallbackReply(toolCallLog, {
-              iterations: iteration,
-              userMessage: originalUserMessage,
-            });
+            _planProse = _buildLoopEndFallbackReply(toolCallLog, { iterations: iteration, userMessage: originalUserMessage });
           }
           return _finalExit('plan-exit', true, {
             finalResponse: _planProse,
@@ -5270,12 +5267,20 @@ async function runToolUseLoop(userMessage, options = {}) {
         // ("让我访问这些页面…") is not a finished answer regardless of length — deny
         // the >=400-char short-circuit while the bounded nudge budget lasts.
         const _unfulfilledTail = endsWithUnfulfilledIntent(strippedReply);
+        // ── 零工具回合不再是「完成」（silent-interrupt fix）────────────────────
+        // actionTask 且本轮零工具调用时，回复再长也不算完成：一段 >=400 字的道歉（「这 4 个点
+        // 我没接住，一个文件都没真打开过」）能清掉下面 400 字门槛并短路掉所有完成类 nudge，
+        // 最终以 ok:true 收尾而任务原地不动（2026-11-30 真实任务实测：3 轮 / 0 次工具 / conclude:true）。
+        // 判据用「无终态交付信号」而非字数——长道歉与长答案的区别在语义不在长度。
+        const _noWorkNoConclusion =
+          totalToolCalls === 0 && actionTask && !_looksConcluded(strippedReply);
         const concludeNow =
           _uphInfoRequestActive ||
           _circuitBrokenHandled || // post-breaker tools-free turn: take its text as final, never re-nudge (绕圈子 guard)
           (!placeholder &&
             strippedReply.replace(/\s/g, '').length >= 400 &&
-            !(_unfulfilledTail && _unfulfilledIntentNudges < _UNFULFILLED_INTENT_NUDGE_MAX));
+            !(_unfulfilledTail && _unfulfilledIntentNudges < _UNFULFILLED_INTENT_NUDGE_MAX) &&
+            !_noWorkNoConclusion);
         if (concludeNow) {
           _loopBreadcrumb('conclude-now-shortcircuit', {
             iteration,
@@ -5825,7 +5830,10 @@ async function runToolUseLoop(userMessage, options = {}) {
         ) {
           const replyClean = strippedReply.replace(/\s/g, '');
           const hasConclusion = _looksConcluded(strippedReply);
-          if (replyClean.length < 200 && !hasConclusion) {
+          // 200 字门槛只为「别打扰实质回答」；零工具回合没有实质回答可打扰，
+          // 故 _noWorkNoConclusion 时不受该门槛限制（否则长道歉既短路 concludeNow
+          // 又通不过本 nudge，两处一起放过它）。
+          if ((replyClean.length < 200 || _noWorkNoConclusion) && !hasConclusion) {
             noToolNudgeUsed = true;
             _loopBreadcrumb('nudge-continue', {
               iteration,
@@ -10403,11 +10411,7 @@ async function runToolUseLoop(userMessage, options = {}) {
     if (!_lastProse.trim()) {
       // No prose survived the whole loop (e.g. grace turn kept calling tools) —
       // deliver the honest end-of-loop fallback instead of a bare limit warning.
-      _lastProse = _buildLoopEndFallbackReply(toolCallLog, {
-        iterations: effectiveMaxIterations,
-        userMessage: originalUserMessage,
-        strayMalformedToolCall: _strayMalformedCallDropped,
-      });
+      _lastProse = _buildLoopEndFallbackReply(toolCallLog, { iterations: effectiveMaxIterations, userMessage: originalUserMessage, strayMalformedToolCall: _strayMalformedCallDropped });
     }
     const finalWarningText = _lastProse + warning;
     _emitDeliveryFinalEvent(traceAudit, traceSessionId, diagTraceId, requestId, {
