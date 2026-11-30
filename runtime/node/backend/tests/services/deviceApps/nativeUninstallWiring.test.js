@@ -10,7 +10,12 @@
 const fs = require('fs');
 const path = require('path');
 const SRC = path.resolve(__dirname, '../../../src');
-const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
+const read = (rel) => {
+  const p = path.join(SRC, rel);
+  // 归位壳的再导出目标可能是目录(如 '../utils/flagRegistry')——按 Node 解析规则落到 index.js。
+  const fp = fs.statSync(p).isDirectory() ? path.join(p, 'index.js') : p;
+  return fs.readFileSync(fp, 'utf8');
+};
 
 describe('Native Uninstall Wiring', () => {
   test('device.js wires uninstall through decideUninstallRoute + native uninstaller', async () => {
@@ -32,7 +37,11 @@ describe('Native Uninstall Wiring', () => {
   });
 
   test('flagRegistry declares KHY_DEVICE_APPS_NATIVE_UNINSTALL under parent KHY_DEVICE_APPS', async () => {
-      const s = read('services/flagRegistry.js');
+      // services/flagRegistry.js 是「归位壳」(2026-09-28 P2 第 17 批,真身 utils/flagRegistry/),
+      // 只保留路径兼容、不载荷任何逻辑。跟随壳的再导出目标再断言，否则读到空壳会误判「声明缺失」。
+      const shell = read('services/flagRegistry.js');
+      const m = shell.match(/module\.exports\s*=\s*require\('([^']+)'\)/);
+      const s = m ? read(path.join('services', m[1])) : shell;
       expect(s).toMatch(/KHY_DEVICE_APPS_NATIVE_UNINSTALL:\s*\{[^}]*parent:\s*'KHY_DEVICE_APPS'/);
   });
 
