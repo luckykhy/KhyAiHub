@@ -25,6 +25,15 @@ const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-g2-work-'));
 process.env.KHY_WRITE_EXTRA_ROOTS = WORK;
 const replayEngine = require('../../../src/services/domain/trajectory/trajectoryReplay/replayEngine.js');
 const artifactHash = require('../../../src/services/domain/trajectory/trajectoryReplay/artifactHash.js');
+// The FILE-tier case below is the only one in this suite that drives the real
+// executeTool funnel (the other five stop at the NETWORK_AI skip/halt paths).
+// Its first call pays a one-time cold cost: babel-jest compiling the whole
+// toolCalling/src/tools module graph plus the ToolRegistry scan (measured
+// 14-27s across runs on this machine; warm calls are ~5-16ms and the registry
+// is memoized by src/tools/index.js's `_loaded`). That exceeds Jest's 5s
+// default per-test timeout, so pin the suite budget explicitly instead of
+// letting the one real-funnel case time out and take the whole suite red.
+jest.setTimeout(120000);
 /** Build a single-FILE-step manifest whose artifact is `content` at `target`. */
 function fileManifest(target, content, tier = 'FILE') {
   const sha256 = artifactHash.sha256Hex(content);
