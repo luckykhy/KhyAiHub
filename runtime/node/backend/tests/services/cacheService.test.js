@@ -9,12 +9,21 @@
  */
 
 // Stub out redis before loading the module so it falls back to in-memory cache.
-jest.mock('redis', () => ({
-  createClient: () => ({
-    on: () => {},
-    connect: () => Promise.reject(new Error('no redis in test')),
+// `virtual: true` is required because redis is an optional dependency of
+// @khy/shared that is NOT installed in the backend workspace (pnpm strict
+// node_modules) — without it jest.mock throws "Cannot find module 'redis'"
+// before any test body runs. The module-under-test only ever requires redis
+// inside its lazy initRedis(), whose failure is caught and degrades to memory.
+jest.mock(
+  'redis',
+  () => ({
+    createClient: () => ({
+      on: () => {},
+      connect: () => Promise.reject(new Error('no redis in test')),
+    }),
   }),
-}));
+  { virtual: true }
+);
 
 // The backend module re-exports from shared; resolve directly to avoid
 // workspace resolution issues in test environments.
