@@ -416,6 +416,37 @@ test('E2E-7: KHY_AUTO_WEBSEARCH_MODE=off 真的关掉自动搜索注入', async 
   assert.ok(core._buildSearchQueryCandidates(TASK, 3, 'auto').length > 0, 'auto 仍应产出候选');
 }, 60000);
 
+test('E2E-8: 反向对照 —— 模型自己请求的调用被全拒，仍然熔断（守卫是精准的）', async () => {
+  // E2E-6 证明了「不熔断」这一侧。这一例锁另一侧：被拒的调用是**模型自己**发的，
+  // 不是循环注入的，preflight-all-denied 必须照旧触发——否则守卫就把权限闸门
+  // 整个拆了。两个方向都钉住，才说明改动是精准收窄而不是放宽。
+  const TASK = '请运行 git status 和 git log --oneline -5，把结果汇总给我。';
+
+  const chat = async () => ({
+    reply: '先看仓库状态和最近提交。',
+    stopReason: 'tool_use',
+    provider: 'mock',
+    toolUseBlocks: [
+      { type: 'tool_use', name: 'shell_command', input: { command: 'git status' }, id: 'g1' },
+      { type: 'tool_use', name: 'shell_command', input: { command: 'git log --oneline -5' }, id: 'g2' },
+    ],
+  });
+
+  const opts = { ...BASE_OPTS, chat, sessionId: 'e2e-s8', requestId: 'e2e-r8' };
+  const result = await toolUseLoop.runToolUseLoop(TASK, opts);
+
+  const end = readEndRecord(opts._loopRunId);
+  assert.ok(end, 'journal 里必须有一条 end 记录');
+  // 模型自请的两个调用全被拒 → 必须照旧熔断（守卫只排除自注入，不排除模型的请求）。
+  assert.equal(
+    end.reason,
+    'preflight-all-denied',
+    `模型自己请求的调用被全拒仍应熔断，实际 ${end.reason}`
+  );
+  assert.equal(end.ok, false);
+  assert.match(String(result.finalResponse), /All tools denied/);
+}, 120000);
+
 test('E2E-3: 回归对照 —— planSteps 传 null 时同样的提前宣称会直接收尾', async () => {
   // 这是 E2E-1 的反向对照，用纯叶子复现修复前的判定，证明缺口真实存在过。
   taskStore.clear();
