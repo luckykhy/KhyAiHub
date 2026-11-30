@@ -154,7 +154,7 @@ function _applyDataPaths(segments) {
  * 永远为真，探测失去意义。
  */
 function resolveDataPath(...segments) {
-  return path.join(getDataHome(), ..._applyDataPaths(segments));
+  return _resolveUnder(getDataHome(), segments);
 }
 
 let _cached = null;
@@ -178,7 +178,12 @@ function getLegacyBaseHome() {
   // data home (works/data/khy/T1-domains/base), so anchor on works/data/
   // instead of the base home's parent there; non-portable keeps the ~/.khyos
   // sibling resolution.
-  if (isPortableDeployment()) {
+  //
+  // KHYOS_HOME wins unconditionally over the base home (see getBaseHome), so
+  // when it IS set the legacy territory must sit beside THAT home — otherwise
+  // the uniform-override contract above breaks and an isolated run (jest temp
+  // data home) would read the real install tree instead of its own fixture.
+  if (isPortableDeployment() && !process.env.KHYOS_HOME) {
     return path.join(getAppRoot(), 'works', 'data', '.khyquant');
   }
   return path.join(path.dirname(getBaseHome()), '.khyquant');
@@ -485,7 +490,8 @@ function _pinDataHome(dir, reason, source) {
  * @returns {string} Absolute path (directory created)
  */
 function getDataDir(...segments) {
-  const dir = path.join(getDataHome(), ..._applyDataPaths(segments));
+  const home = getDataHome();
+  const dir = _resolveUnder(home, segments);
   _ensureDir(dir);
   return dir;
 }
@@ -593,6 +599,106 @@ function _pinProjectDataHome(dir, reason, source) {
   return dir;
 }
 
+/* ── 档位根外迁：T3 归档 / T4 暂存可移出仓库（2026-11-26 用户裁决）──────────
+ *
+ * 背景：仓库体积治理的实测结论是——**膨胀的主因不是「产物没清」，而是数据家
+ * 长在仓库里**（T3 归档 + T4 暂存实测 451 MB）。T0/T1 是活体数据
+ * （session / memory / credentials），搬动风险高，本轮不动；T3/T4 语义上
+ * 是「归档」与「暂存」，搬出去不影响活体读写。
+ *
+ * 解析顺序（从高到低）：
+ *   1. env 覆盖：KHY_ARCHIVE_HOME / KHY_TRANSIENT_HOME
+ *   2. **仓内标记文件** `<projectDataHome>/tier-roots.json`（主机制）
+ *   3. 系统盘指针：~/.khy/.location.json 的 archiveHome / transientHome 键
+ *   4. 默认：项目数据家内的 T3-archives / T4-transient
+ *
+ * 为什么标记文件是主机制而不是 env：env 的生效时刻取决于 dotenv 何时加载，
+ * 而本仓有模块在**导入期**就解析数据家（见 getDataHome() 的不变式注释）——
+ * 顺序一旦错开，就会出现「旧路径在写、新路径在读」的分脑。标记文件是
+ * 同步读取的，与进程启动顺序无关。
+ *
+ * **关键不变量**：默认解析值与改动前逐字节同值，所以「不迁出」= 零行为变化；
+ * 只有显式登记了外部落点时，T3/T4 才改指别处。
+ *
+ * 注意：应用数据家（getDataHome）与项目数据家同源时（便携模式，实测本机即如此）
+ * 才一起改指；两者分离时应用家保持原样——否则用户级与应用级归档会混到一处。
+ */
+
+/** 仓内标记文件：记录 T3/T4 的（可能仓外的）落点。 */
+function _tierRootsMarker() {
+  return path.join(getProjectDataHome(), 'tier-roots.json');
+}
+
+/** 读仓内标记文件（不存在 / 解析失败 → 空对象，不抛）。 */
+function _readTierRootsMarker() {
+  try {
+    const raw = fs.readFileSync(_tierRootsMarker(), 'utf8').replace(/^﻿/, '');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 档位根解析：env → 仓内标记 → 系统盘指针 → 项目数据家内的默认落点。 */
+function _tierHome(envKey, markerKey, pointerKey, fallbackRel) {
+  const override = process.env[envKey];
+  if (override) return path.resolve(override);
+  const marker = _readTierRootsMarker();
+  if (typeof marker[markerKey] === 'string' && marker[markerKey]) {
+    return path.resolve(marker[markerKey]);
+  }
+  const pointer = _readPointer();
+  if (pointer && typeof pointer[pointerKey] === 'string' && _exists(pointer[pointerKey])) {
+    return pointer[pointerKey];
+  }
+  return path.join(getProjectDataHome(), fallbackRel);
+}
+
+/** T3 归档根（logs / backups / db_backup / audit-trajectory …）。 */
+function getArchiveHome() {
+  return _tierHome('KHY_ARCHIVE_HOME', 'archiveHome', 'archiveHome', 'T3-archives');
+}
+
+/** T4 暂存根（tmp / diag / r231-sb …）。 */
+function getTransientHome() {
+  return _tierHome('KHY_TRANSIENT_HOME', 'transientHome', 'transientHome', 'T4-transient');
+}
+
+/**
+ * 把 T3/T4 档位根改指到（可能仓外的）归档根 / 暂存根。
+ * 默认解析到项目数据家内——与旧实现同值，故未外迁时行为逐字节不变。
+ *
+ * 注意 DATA_PATHS 的值是**带斜杠的单串**（'T3-archives/logs'），所以档位名要
+ * 按第一个 '/' 切出来，不能直接拿 segments[0] 比。
+ */
+function _applyTierRoots(segments) {
+  if (segments.length === 0) return segments;
+  const first = segments[0];
+  const slash = first.indexOf('/');
+  const tier = slash === -1 ? first : first.slice(0, slash);
+  const tail = slash === -1 ? [] : [first.slice(slash + 1)];
+  if (tier === 'T3-archives') return [getArchiveHome(), ...tail, ...segments.slice(1)];
+  if (tier === 'T4-transient') return [getTransientHome(), ...tail, ...segments.slice(1)];
+  return segments;
+}
+
+/** 档位根可能是绝对路径（仓外落点），此时不能拼在 home 底下。 */
+function _joinHome(home, segments) {
+  if (segments.length && path.isAbsolute(segments[0])) return path.join(...segments);
+  return path.join(home, ...segments);
+}
+
+/**
+ * 统一的落点解析：逻辑名 → 档位相对路径 → 必要时改指档位根 → 绝对路径。
+ * @param home 该调用方所属的数据家
+ */
+function _resolveUnder(home, segments) {
+  const mapped = _applyDataPaths(segments);
+  const rooted = home === getProjectDataHome() ? _applyTierRoots(mapped) : mapped;
+  return _joinHome(home, rooted);
+}
+
 /* ── 可见别名已废除（2026-11-19 用户裁决）────────────────────────────────────
  * 仓库不再使用 junction/symlink：khy-Trajectory 可见别名机制
  * （_ensureVisibleAlias / _linkTargetOf）已整体拆除。项目数据家就是
@@ -606,7 +712,7 @@ function _pinProjectDataHome(dir, reason, source) {
  * @returns {string} Absolute path (directory created)
  */
 function getProjectDataDir(...segments) {
-  const dir = path.join(getProjectDataHome(), ..._applyDataPaths(segments));
+  const dir = _resolveUnder(getProjectDataHome(), segments);
   _ensureDir(dir);
   return dir;
 }
@@ -624,7 +730,7 @@ function getProjectDataDir(...segments) {
  * @returns {string} Absolute path (parent directory ensured, target not created)
  */
 function getProjectDataPath(...segments) {
-  const target = path.join(getProjectDataHome(), ..._applyDataPaths(segments));
+  const target = _resolveUnder(getProjectDataHome(), segments);
   try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
   } catch {
@@ -934,6 +1040,9 @@ module.exports = {
   getProjectDataHome,
   getProjectDataDir,
   getProjectDataPath,
+  // 档位根外迁（T3 归档 / T4 暂存）—— 见文件内「档位根外迁」段
+  getArchiveHome,
+  getTransientHome,
   getMemoryDataDir,
   isPortableDeployment,
   getBaseHome,
