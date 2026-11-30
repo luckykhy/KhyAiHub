@@ -1740,7 +1740,13 @@ async function main() {
     if (process.env.KHY_SELF_CHECK_ENABLED === undefined) process.env.KHY_SELF_CHECK_ENABLED = 'false';
     if (process.env.KHY_PLUGIN_AUTOLOAD === undefined) process.env.KHY_PLUGIN_AUTOLOAD = 'false';
     if (process.env.KHY_TOOL_LOOP === undefined) process.env.KHY_TOOL_LOOP = 'true';
-    if (process.env.KHY_TOOL_LOOP_MAX_ITERATIONS === undefined) process.env.KHY_TOOL_LOOP_MAX_ITERATIONS = '8';
+    // 工具循环迭代上限：不在此钉默认值。原为 '8'，与三份设计文档口径不符
+    // （RESEARCH-007 / IMPL-DOC-001 / DESIGN-MATH-006 均记默认 100，clamp 到
+    // [minSafe,100]，minSafe 由上下文窗口动态算出 5-15）。钉 8 的实测后果：
+    // 多步任务在第 9 轮必被截断（2026-11-30 九个真实任务里已有一个用满 8+grace
+    // 才勉强收尾）。删掉后由 loop/iterations.js 的 _resolveMaxIterations 决定：
+    // 无显式传入 → base=MAX_ITERATIONS(100) → 按上下文窗口 clamp，仍是自适应的，
+    // 并不会无条件跑到 100。要调回 8：--max-turns 8 或 KHY_TOOL_LOOP_MAX_ITERATIONS=8。
     if (process.env.KHY_INTENT_LOOP_MAX_CAP === undefined) process.env.KHY_INTENT_LOOP_MAX_CAP = '16';
   }
 
@@ -1856,7 +1862,9 @@ async function main() {
         if (_startupFsm) _startupFsm.fire('skip_to_running', { step: 'ai_run_oneshot' }); // one-shot, skips repl
         const { startRepl } = require('../src/cli/repl');
         await startRepl({ oneShot: true, prompt });
-        process.exit(0);
+        // 尊重 startRepl 内部设的 exitCode：one-shot 失败时它是 2（与 `khy -p` 同价）。
+        // 硬写 0 会把管道/CI 里的失败误判成成功。
+        process.exit(process.exitCode || 0);
       }
 
       if (_startupFsm) _startupFsm.fire('advance', { step: 'ai_run_repl_init' }); // -> repl_init
@@ -1891,7 +1899,9 @@ async function main() {
       if (_startupFsm) _startupFsm.fire('skip_to_running', { step: 'ai_oneshot' }); // one-shot, skips repl
       const { startRepl } = require('../src/cli/repl');
       await startRepl({ oneShot: true, prompt: aiArgs.join(' ') });
-      process.exit(0);
+      // 尊重 startRepl 内部设的 exitCode：one-shot 失败时它是 2（与 `khy -p` 同价）。
+      // 硬写 0 会把管道/CI 里的失败误判成成功。
+      process.exit(process.exitCode || 0);
     }
 
     // ── khy ai / khy --lite（无附加参数）→ 进入 AI REPL ────────────
