@@ -1747,7 +1747,10 @@ async function main() {
     // 才勉强收尾）。删掉后由 loop/iterations.js 的 _resolveMaxIterations 决定：
     // 无显式传入 → base=MAX_ITERATIONS(100) → 按上下文窗口 clamp，仍是自适应的，
     // 并不会无条件跑到 100。要调回 8：--max-turns 8 或 KHY_TOOL_LOOP_MAX_ITERATIONS=8。
-    if (process.env.KHY_INTENT_LOOP_MAX_CAP === undefined) process.env.KHY_INTENT_LOOP_MAX_CAP = '16';
+    // 同理不钉 KHY_INTENT_LOOP_MAX_CAP：原为 '16'，而 replSession.js:12419 读它时
+    // 代码默认是 60。base 已是 100 之后，这个 16 会把整条公式掐成
+    // Math.min(16, 100+boost)=16——交互式 REPL 停在 16 而 headless -p 是 100，
+    // 两边不一致。删掉后走代码默认 60，与上一行的文档口径对齐。
   }
 
   if (_bootPhaseWrite) _bootPhaseWrite('准备运行环境', 2, 5);
