@@ -797,10 +797,16 @@ describe('mtime 重载：长驻进程读得到盘上更新', () => {
 
   test('盘上文件形状不全时不炸读路径（老文件只有 daily / 只有 monthlyTotals）', () => {
     resetUsage();
+    // 日键必须动态取「今天」：getUsageHistory(1) 只投影今天那一行，写死的
+    // 历史日期会让这行的数据落进投影永远读不到的桶（用例自身过期，不是缺陷）。
+    const dayKey = new Date().toISOString().slice(0, 10);
     fs.existsSync.mockReturnValue(true);
     fs.statSync.mockReturnValue({ mtimeMs: 42 });
-    fs.readFileSync.mockReturnValue('{"daily":{"2026-10-11":{"totalTokens":3,"requests":1}}}');
+    fs.readFileSync.mockReturnValue(JSON.stringify({
+      daily: { [dayKey]: { totalTokens: 3, requests: 1 } },
+    }));
     expect(getUsageHistory(1)[0].totalTokens).toBe(3);
+    expect(getUsageHistory(1)[0].requests).toBe(1);
     fs.statSync.mockReturnValue({ mtimeMs: 43 });
     fs.readFileSync.mockReturnValue('{"monthlyTotals":{}}');
     expect(() => getUsageHistory(1)).not.toThrow();
