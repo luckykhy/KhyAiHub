@@ -371,7 +371,7 @@ describe('Session Watchdog', () => {
 
     test('a repeated burst collapses into exactly one merged line', async () => {
       resetForTest();
-      const { inst, lines } = installStall();
+      const { inst, lines, hangs } = installStall();
       try {
         await stallOnce(200);
         await stallOnce(200);
@@ -379,7 +379,20 @@ describe('Session Watchdog', () => {
         const observed = inst.stats().stalls.count;
         expect(observed >= 3).toBeTruthy();
         expect(lines.length).toBe(1);
-        expect(lines[0]).toContain(`阻塞 ${observed} 次`);
+        // The merged line is a SNAPSHOT taken the moment the repeat threshold
+        // was crossed, and its own tail promises that later same-window stalls
+        // are not narrated. So a stall observed AFTER the merge - on a loaded
+        // box even the sleeps between the blocks can exceed `stallMs` (50 ms
+        // here) without any real block - grows `stats().stalls.count` but not
+        // the line. The only count the line can be held to is the one reported
+        // at emission time, which is `onHang`'s `count`.
+        const merged = hangs
+          .filter((h) => h.kind === 'stall' && h.reported)
+          .map((h) => h.count);
+        expect(merged.length).toBe(1);
+        expect(merged[0] >= 3).toBeTruthy();
+        expect(lines[0]).toContain(`阻塞 ${merged[0]} 次`);
+        expect(observed >= merged[0]).toBeTruthy();
         expect(lines[0]).toContain('最长');
         expect(lines[0]).toContain('均已自动恢复调度');
         expect(inst.stats().stalls.reported).toBe(1);
