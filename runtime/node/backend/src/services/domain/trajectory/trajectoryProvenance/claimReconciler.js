@@ -84,10 +84,39 @@ const CLAIM_FAMILIES = Object.freeze([
 const _QUANTITY_BEFORE_RE =
   /(?:^|[\s,，、;；(（:：])\d+\s*(?:项|个|条|次|处|块|行|种|类|文件|代码|分支|提交|变更|改动|测试|用例)\s*(?:文件|代码|分支|测试|用例|提交|变更|改动)?\s*(?:已|被|有|共|计)?\s*$/;
 
-/** 该匹配点是否处于数量/统计语境（取匹配前 32 字尾判定）。 */
-function _isQuantityDescribed(text, idx) {
+// 计数**紧随其后**的标签形态（表格/清单行）：「已删除（未暂存） | 11」「已修改: 756」
+// 「已删除 11 项」。实测 git status 汇报就是第一种，光看动词前面不够。
+const _COUNT_AFTER_RE =
+  /^(?:\s*\d+\s*(?:项|个|条|次|处|块|行|种|类|文件|代码|分支|提交|变更|改动|测试|用例)|[^|:：\n]{0,12}[|:：]\s*\d+)/;
+
+// 动词附近出现第一人称主语 → 是智能体的动作声称，不被计数形态豁免。
+// 例：「我已删除那个数据库」的 before 是「我已」，「我删除了 3 个文件」的 before 是「我」。
+const _AGENT_SUBJECT_NEAR_RE = /(?:我|我们|咱|咱们|we|I)/;
+
+// 紧跟在前置结构助词/量词后面的动词是**名词用法**，不是动作：
+// 「未暂存的**删除**」「一次**写入**」「这些**修改**」。实测 git status 汇报的表格行
+// 「| `D` 已删除 | 11 | 未暂存的删除 |」第二处就是这么被误判的。
+const _NOUN_FORM_BEFORE_RE = /(?:的|之|些|个|种|次|项|这|那|各|每)\s*$/;
+
+/** 该匹配点是否处于数量/统计语境（取匹配前 32 字尾 + 动词后 28 字判定）。 */
+function _isQuantityDescribed(text, idx, matchLen = 0) {
   const before = text.slice(Math.max(0, idx - 32), idx);
-  return _QUANTITY_BEFORE_RE.test(before);
+  if (_QUANTITY_BEFORE_RE.test(before)) {
+    return true;
+  }
+  // 计数在后的标签形态：只在**没有第一人称主语**时才豁免，否则会漏掉
+  // 「我删除了 3 个文件」这类真声称。
+  if (_AGENT_SUBJECT_NEAR_RE.test(before.slice(-8))) {
+    return false;
+  }
+  const after = text.slice(idx + matchLen, idx + matchLen + 28);
+  return _COUNT_AFTER_RE.test(after);
+}
+
+/** 该匹配点是否是动词的名词用法（「未暂存的删除」），名词用法不构成动作声称。 */
+function _isNounForm(text, idx) {
+  const before = text.slice(Math.max(0, idx - 6), idx);
+  return _NOUN_FORM_BEFORE_RE.test(before);
 }
 
 /**
@@ -111,7 +140,10 @@ function _firstActionClaim(fam, text, negOn) {
     if (negOn && _isNegatedClaim(text, m.index)) {
       continue;
     }
-    if (_isQuantityDescribed(text, m.index)) {
+    if (_isQuantityDescribed(text, m.index, m[0].length)) {
+      continue;
+    }
+    if (_isNounForm(text, m.index)) {
       continue;
     }
     return m;
