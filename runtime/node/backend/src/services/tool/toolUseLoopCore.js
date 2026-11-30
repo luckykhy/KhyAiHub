@@ -75,6 +75,14 @@ const {
   _enabledNameSetMemoSize,
   _resetEnabledNameSetMemo,
 } = toolNames;
+// T-012:一次性待发载荷收拢进 LoopTurnState(见 loop/turnState.js 头注)。
+// 取代原先散落各处的 _pending* 局部变量;字段名/初值/清空时机一一对应。
+const { LoopTurnState } = require('./loop/turnState');
+// T-012 第二步:熔断块与 chat 意外异常处理块的判定/文案/编排抽至 loop/ 同级模块
+// (loop/circuitBreaker.js 纯函数;loop/chatGuardFlow.js 依赖注入编排),接线处只留
+// 闭包状态翻转与 continue 控制流。
+const { _buildCircuitBreakerBailResult, _buildCircuitBreakerArmText } = require('./loop/circuitBreaker');
+const { _handleUnexpectedChatError } = require('./loop/chatGuardFlow');
 const {
   extractErrorSignals,
   assessErrorCoverage,
@@ -135,12 +143,6 @@ const _syntheticLayer = _tryOr(() => require('../syntheticToolLayer'), null);
 // KHY_TOKEN_BUDGET (the ceiling) doubles as the gate: unset/0 ⇒ disabled ⇒
 // byte-identical legacy behavior. See services/tokenBudget.js.
 const _tokenBudget = _tryOr(() => require('../tokenBudget'), null);
-
-// Single-source narration voice (shared with the REPL + ink-TUI render paths).
-// Used here ONLY to build a non-invasive "context reference" hint the model may
-// adopt / rewrite / ignore — never to render fixed text (see
-// _buildOutcomeReflectionHint). Fail-soft: a missing module degrades to no hint.
-const _toolPrefaceVoice = _tryOr(() => require('../../cli/toolPrefaceVoice'), null);
 
 // ── 关键节点主动汇报（key-findings reporter）─────────────────────────────────
 // Milestone-level findings the loop surfaces DURING execution instead of going
@@ -246,123 +248,12 @@ const _fpfGuard = _tryOr(() => require('../falsePositiveFixGuard'), null);
 // 纯叶子、粘性窗口(变更→只读探查→叙述);fail-soft:模块缺失则退化为「不引导」原行为。
 const _actionAttribution = _tryOr(() => require('../actionAttribution'), null);
 
-// ── 非侵入式结果反思提示（goal 2026-06-24）────────────────────────────────
-// Turn the single-source outcome narration into a CONTEXT REFERENCE the model
-// receives alongside the tool results, rather than forcing a fixed string into
-// the UI. The model is free to adopt it verbatim, rewrite it in its own voice,
-// or ignore it entirely — this avoids the mechanical "fixed ✓ 完成 stamp" feel
-// while still giving silent/weak models something to react to.
-//
-// This is the PRIMARY path; the ink-TUI's flushPendingOutcome (Stage D) is the
-// FALLBACK that only renders when the model stays silent even after this hint.
-// They are non-conflicting by construction: once the model narrates (it now has
-// this reference in context), the TUI's segment gate clears the pending synthetic
-// outcome, so there is never a double. 批2: failure / non-zero-exit steps now also
-// yield a recovery beat from toolOutcomeNarration by default (KHY_TOOL_OUTCOME_FAIL),
-// so the reference can nudge the model to acknowledge a failure and state its next
-// move rather than going silent; set KHY_TOOL_OUTCOME_FAIL=0 to keep failures silent.
-//
-// Returns '' (no hint) when: the voice module is unavailable, KHY_OUTCOME_HINT is
-// disabled, there are no results, or nothing concrete can be said.
-function _buildOutcomeReflectionHint(toolResults, env = process.env) {
-  if (!_toolPrefaceVoice || typeof _toolPrefaceVoice.toolOutcomeNarration !== 'function') {
-    return '';
-  }
-  const flag = env && env.KHY_OUTCOME_HINT;
-  if (flag === '0' || flag === 'false' || flag === 'off') {
-    return '';
-  }
-  if (!Array.isArray(toolResults) || toolResults.length === 0) {
-    return '';
-  }
-  // ── [DESIGN-ARCH-198] W5：旁白 occurrence 接线 ──────────────────────────────
-  // 断桥(2026-11-01 实测):此处调 toolOutcomeNarration 时**没传** options.occurrence
-  // → occurrence undefined → _voice 恒取 occ=0 → 一批并行同类工具拿到**同一句**旁白
-  // (实测 3 路 webSearch → 3 句逐字相同,截图可见「外部查到 10 条… 外部查到 7 条…」
-  // 重复三遍)。而 TUI 侧 (queryBridgeTimeline.computeToolOutcome) **传了** occurrence,
-  // 轮换正常 —— 同一件事两处实现、两处行为。
-  // 修法:按**本批次**内同类工具的出现次数传 occurrence(与 TUI 侧同口径:同工具类共享一个计数,
-  // 第一次 0=首发句,之后 1/2/… 轮换续接句)。
-  //
-  // ── W7：逐字相同的旁白折叠为计数（兜底,不是替代 W5）───────────────────────
-  // W5 治「为什么重复」(occurrence 接线),W7 治「万一又重复」。
-  const _flagOn = (name) => {
-    try {
-      const _reg = require('../../utils/flagRegistry');
-      if (typeof _reg.isRegistryEnabled === 'function' && _reg.isRegistryEnabled(env)) {
-        return _reg.isFlagEnabled(name, env);
-      }
-    } catch {
-      /* 注册表不可用 → 本地 CANON */
-    }
-    const _raw = String((env && env[name]) ?? 'true').trim().toLowerCase();
-    return !(_raw === '0' || _raw === 'false' || _raw === 'off' || _raw === 'no');
-  };
-  const _occEnabled = _flagOn('KHY_LOOP_NARRATION_OCCURRENCE');
-  const _dedupEnabled = _flagOn('KHY_OUTCOME_HINT_DEDUP');
-  const _occCounts = new Map();
-  const _occKeyOf = (name) => {
-    try {
-      return _toolPrefaceVoice && typeof _toolPrefaceVoice.occurrenceKey === 'function'
-        ? _toolPrefaceVoice.occurrenceKey(name)
-        : String(name || '').toLowerCase();
-    } catch {
-      return String(name || '').toLowerCase();
-    }
-  };
-  const lines = [];
-  const seenLines = new Map(); // 逐字相同 → 出现次数
-  for (const tr of toolResults) {
-    if (!tr) {
-      continue;
-    }
-    let line = '';
-    try {
-      const _key = _occKeyOf(tr.tool);
-      const _occ = _occCounts.get(_key) || 0;
-      _occCounts.set(_key, _occ + 1);
-      line = _occEnabled
-        ? _toolPrefaceVoice.toolOutcomeNarration(
-            tr.tool,
-            tr.result || {},
-            tr.params || {},
-            { occurrence: _occ }
-          ) || ''
-        : _toolPrefaceVoice.toolOutcomeNarration(tr.tool, tr.result || {}, tr.params || {}) || '';
-    } catch {
-      line = '';
-    }
-    if (line) {
-      if (_dedupEnabled) {
-        const _n = (seenLines.get(line) || 0) + 1;
-        seenLines.set(line, _n);
-        if (_n > 1) {
-          continue; // 重复的那条不再单独成行（末尾如实标出合并数）
-        }
-      }
-      lines.push(line);
-    }
-  }
-  if (lines.length === 0) {
-    return '';
-  }
-  let _tail = lines.join(' ');
-  if (_dedupEnabled) {
-    // 把被折叠的重复条数如实标出来（不静默丢弃）。
-    const _extra = Array.from(seenLines.values()).reduce((acc, n) => acc + (n - 1), 0);
-    if (_extra > 0) {
-      _tail += `（另有 ${_extra} 条同类旁白已合并，避免重复）`;
-    }
-  }
-  // Framed as an explicit SUGGESTION so the model treats it as reference, not a
-  // line to echo. Mirrors the existing [SYSTEM: …] continuation-signal channel.
-  return (
-    '[SYSTEM: 以下为可选的参考旁白，你可以自然地采用、改写或忽略，用你自己的话' +
-    '承接这一步的结果并点出下一步；不要逐字照搬，也不要提及本提示：' +
-    _tail +
-    ']'
-  );
-}
+// ── loop/outcomeReflection.js (T-012 第二十八批 pure-leaf slice) ──
+// _buildOutcomeReflectionHint(非侵入式结果反思提示)relocated verbatim to
+// ./loop/outcomeReflection.js;随函数带走仅它消费的 _toolPrefaceVoice fail-soft
+// require(本文件不再加载该模块)。rebound here so the in-loop call site + the
+// module.exports re-export below are unchanged (public surface unchanged)。
+const { _buildOutcomeReflectionHint } = require('./loop/outcomeReflection');
 
 // ── loop/diagnostics.js (T-021 pure-leaf slice) ──
 // _loopBreadcrumb (+ _loopDebugFile cache), _getHookSystem (+ _hookSystem cache) and
@@ -445,38 +336,10 @@ const {
 // dispatch dedup site and re-exported); inject it once so steering.js stays a leaf.
 steering.setSteeringDeps({ DEDUP_READ_ONLY_TOOLS });
 
-/**
- * Thread-safe iteration budget with grace call support.
- * When depleted, allows one final "grace" iteration for the model to summarize.
- */
-class IterationBudget {
-  constructor(max) {
-    this._max = max;
-    this._used = 0;
-    this._graceUsed = false;
-  }
-  get remaining() {
-    return Math.max(0, this._max - this._used);
-  }
-  get depleted() {
-    return this._used >= this._max;
-  }
-  get graceAvailable() {
-    return this.depleted && !this._graceUsed;
-  }
-  consume() {
-    this._used++;
-  }
-  useGrace() {
-    this._graceUsed = true;
-  }
-  get used() {
-    return this._used;
-  }
-  get max() {
-    return this._max;
-  }
-}
+// ── loop/loopPrimitives.js (T-012 第二十八批 pure-leaf slice) ──
+// IterationBudget + _canonicalizeToolCall relocated verbatim to
+// ./loop/loopPrimitives.js;rebound here so the in-loop call sites are unchanged.
+const { IterationBudget, _canonicalizeToolCall } = require('./loop/loopPrimitives');
 const JSON_TOOL_CALL_REGEX = /<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g;
 const NATURAL_ACTION_TO_TOOL = require('./loop/naturalActions');
 
@@ -488,38 +351,6 @@ toolNames.setToolNamesDeps({ NATURAL_ACTION_TO_TOOL });
 // _resolveKnownToolNames) moved verbatim to loop/toolNames.js (it requires normalizeToolKey
 // directly); re-required at top + re-exported below. Public surface unchanged.
 
-function _canonicalizeToolCall(call) {
-  if (!call || call.legacy) {
-    return call;
-  }
-  try {
-    let rawName = String(call.name || '');
-    let rawParams = call.params || {};
-    const fnLike = rawName.match(/^([A-Za-z_][\w-]*)\s*\(([\s\S]*)\)$/);
-    if (fnLike) {
-      rawName = fnLike[1];
-      const inlineArg = String(fnLike[2] || '').trim();
-      if (inlineArg && Object.keys(rawParams).length === 0) {
-        if (/^(shell_command|shellCommand|bash|powershell|cmd|pwsh|sh)$/i.test(rawName)) {
-          rawParams = { command: inlineArg };
-        } else if (/^(open_app|openApp)$/i.test(rawName)) {
-          rawParams = { name: inlineArg };
-        }
-      }
-    }
-    const normalized = normalizeToolCall(rawName, rawParams);
-    if (normalized && normalized.name) {
-      return {
-        ...call,
-        name: normalized.name,
-        params: normalized.params || {},
-      };
-    }
-  } catch {
-    /* keep original call */
-  }
-  return call;
-}
 
 // ── loop/iterations.js (T-021 pure-leaf slice) ──
 // _parsePositiveInt / _resolveMinSafeIterations / _clampInt / _resolveMaxIterations /
@@ -544,70 +375,16 @@ function isStreamingExecEnabled(env = process.env) {
 // setRecoveryDeps({ seamlessResume }) injected right after _seamlessResume (public
 // surface unchanged). _resolveTaskScale is leaf-private (only used by the family).
 
-// ── Unfulfilled-intent tail detection (fake-completion guard) ────────────
-// Detects a reply whose ENDING is a first-person promise to act ("让我访问
-// 这些页面…" / "Let me fetch those pages…") while the turn issued zero tool
-// calls. Such a promise is not a finished answer no matter how long the text
-// is — without this guard the >=400-char concludeNow short-circuit finalized
-// the promise as the answer and the user got nothing (fake completion).
-// Only the tail (last ~2 sentences, after stripping trailing bare-URL/list
-// lines) is examined, so mid-text narrative like「让我们看…」inside a genuine
-// final answer is never flagged. Pure + fail-soft: never throws.
-const _UNFULFILLED_INTENT_NUDGE_MAX = 2; // bounded re-drives, then conclude honestly
-// Lead-in: first-person immediate commitment.「让我们」is excluded — that is
-// inclusive narration ("let us look at…"), not a personal action promise.
-const _INTENT_LEAD_RE =
-  /(让我(?!们)|我来|我将|我会|我先|我这就|接下来我|下面我|现在我|我打算|\blet me\b|\bi'?ll\b|\bi will\b|\bi'?m going to\b|\bi am going to\b|\bnext,? i\b|\bnow i\b)/i;
-// Action-verb continuation that implies a tool call (fetch/visit/check/…).
-const _INTENT_VERB_RE =
-  /(访问|获取|查询|查看|查找|搜索|检索|抓取|读取|打开|尝试|调用|执行|运行|检查|核实|\bfetch\b|\bvisit\b|\bcheck\b|\bsearch\b|\bbrowse\b|\bretrieve\b|\blook ?up\b|\bopen\b|\bread\b|\baccess\b|\bquery\b|\bverify\b|\btry\b)/i;
+// bounded re-drives of the fake-completion nudge, then conclude honestly.
+// Consumed ONLY by the loop body (3 sites below) — stays here with its consumer.
+const _UNFULFILLED_INTENT_NUDGE_MAX = 2;
 
-function endsWithUnfulfilledIntent(text) {
-  try {
-    if (typeof text !== 'string') {
-      return false;
-    }
-    const trimmed = text.trim();
-    if (!trimmed) {
-      return false;
-    }
-    // Strip trailing bare-URL / link-list lines so a promise sentence followed
-    // by pasted links ("让我访问这些页面…\n1. https://…") still counts as the tail.
-    const lines = trimmed.split('\n');
-    while (
-      lines.length &&
-      /^\s*(?:[-*•]\s*|\d+[.)、:：]\s*)?(?:\[[^\]]*\]\()?https?:\/\/\S+\)?\s*$/i.test(
-        lines[lines.length - 1].trim()
-      )
-    ) {
-      lines.pop();
-    }
-    const body = lines.join('\n').trim();
-    if (!body) {
-      return false;
-    }
-    // Examine only the last two sentences within the final 240 chars.
-    const tail = body.slice(-240);
-    const sentences = tail
-      .split(/[。！？!?\n]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!sentences.length) {
-      return false;
-    }
-    return sentences.slice(-2).some((s) => {
-      const m = _INTENT_LEAD_RE.exec(s);
-      if (!m) {
-        return false;
-      }
-      // The action verb must follow the lead-in closely (same sentence, near).
-      const rest = s.slice(m.index + m[0].length, m.index + m[0].length + 40);
-      return _INTENT_VERB_RE.test(rest);
-    });
-  } catch {
-    return false; // fail-soft: detection must never break the loop
-  }
-}
+// ── loop/unfulfilledIntent.js (T-012 第二十八批 pure-leaf slice) ──
+// endsWithUnfulfilledIntent(假收尾守卫)+ 其两条尾句正则 relocated verbatim to
+// ./loop/unfulfilledIntent.js;rebound here so the in-loop call sites + the
+// module.exports re-export below are unchanged (public surface unchanged)。
+// _UNFULFILLED_INTENT_NUDGE_MAX(上面的有界再驱动上限)留在本文件:它只被循环体消费。
+const { endsWithUnfulfilledIntent } = require('./loop/unfulfilledIntent');
 
 // ── Salvage + end-of-loop honest fallback ───────────────────────────────────────────
 // _salvageToolResults + _buildLoopEndFallbackReply moved verbatim to
@@ -1101,6 +878,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       /* journal 绝不阻断主循环 */
     }
   };
+  const _finalExit = (reason, ok, obj) => { _jEnd(reason, ok, obj && obj.iterations); return obj; }; // 哑出口收口：忘调 _jEnd 的 return 会被 finally 记成无信息的 exit-unrecorded（2026-11 实测 1776 run 里 634 个=35.7%）；幂等，绝不覆盖已写过的真实终点
 
   const toolCallLog = [];
   let currentMessage = gatedInput.message;
@@ -1345,7 +1123,8 @@ async function runToolUseLoop(userMessage, options = {}) {
   // 断线惯性（goal 2026-06-25）：检测到断线惯性回合时,置「重连提示」待下一次 chat()
   // 前注入(无感衔接 + 告知模型已断开);_inertiaEvents 累积每次惯性回合的执行/丢弃计数,
   // 用于返回对象的 inertia 摘要与重连失败时的用户软提示。
-  let _pendingInertiaReconnectHint = '';
+  // 提示本体在 _turn(LoopTurnState)里,由 Seam 0 在循环顶部 pull-clear。
+  const _turn = new LoopTurnState();
   const _inertiaEvents = [];
   // 五个每任务 auxiliary monitor 句柄的一次性(循环前)创建,抽到
   // services/domain/catalog/toolUseLoop/monitorState.js。行为保真;叶子零静态 require,
@@ -1446,14 +1225,14 @@ async function runToolUseLoop(userMessage, options = {}) {
     // block reasons into warnings so the model still sees them via the prompt
     // injection below, and proceed.
     if (_harnessProfile.capabilityGate === 'hard') {
-      return {
+      return _finalExit('capability-gate-block', false, {
         finalResponse: _formatCapabilityFailureResponse(capabilityAssessment),
         toolCallLog,
         iterations: 0,
         stopped: true,
         capabilityAssessment,
         errorType: 'capability',
-      };
+      });
     }
     if (_harnessProfile.capabilityGate === 'warn' && Array.isArray(capabilityAssessment.reasons)) {
       capabilityAssessment.warnings = [
@@ -1895,13 +1674,13 @@ async function runToolUseLoop(userMessage, options = {}) {
           });
 
           if (!preflight.canProceed) {
-            return {
+            return _finalExit('goal-mode-preflight-failure', false, {
               finalResponse: goalModeService.formatPreflightFailure(preflight),
               toolCallLog: [],
               iterations: 0,
               stopped: true,
               errorType: 'goal_preflight',
-            };
+            });
           }
         }
 
@@ -1934,18 +1713,12 @@ async function runToolUseLoop(userMessage, options = {}) {
     // several times"). Because that duplicate user turn was persisted, `khy
     // resume` replays it. Holding the payload in locals consumed by exactly one
     // call makes the leak structurally impossible.
-    let _pendingStructuredBlocks = null;
-    let _pendingAssistantToolUseBlocks = null;
-    let _pendingAssistantThinkingBlocks = null;
-    // 'tool_result' vs 'instruction': tells aiChatCore whether a block-less
-    // follow-up turn is tool output or a plain instruction, so a nudge is never
-    // handed to the model mislabelled as "[Tool Result]".
-    let _pendingFollowUpKind = null;
+    // (T-012:这些局部已收拢进 _turn = LoopTurnState,见 loop/turnState.js。)
 
     // ── LSP diagnostics accumulator ────────────────────────────────────
     // Collected during tool execution, flushed into currentMessage for the
     // next AI round so the model can self-correct based on compiler errors.
-    let _pendingLspDiagnostics = [];
+    // (T-012:已收拢进 _turn.lspDiagnostics。)
 
     // B2: 绝对超时 — 活跃执行保护上限（可通过环境变量配置）
     // Set KHY_TOOL_LOOP_ABSOLUTE_TIMEOUT_MS=0 to disable the absolute cap entirely
@@ -2163,6 +1936,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         budget.useGrace();
       }
       const iteration = budget.used;
+      const toolResults = []; // hoisted to loop-top: :2013/:2060 exits read it before tool-exec populates it (avoids TDZ when no tool ran, e.g. PrePrompt block on iteration 1)
       // ── G-B: external-cancel phase-boundary settle (gate KHY_TURN_CANCEL_PHASE_BOUNDARY, on) ──
       // Remaining in-batch tools already release via parentAbort break; this closes the last gap
       // before the outer while re-enters: an external abortSignal/ESC no longer re-issues a model
@@ -2238,7 +2012,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       if (_hookStopRequested) {
         const stoppedText =
           _stripToolCalls(_stripExecutionPlan(lastResult?.reply || '')) ||
-          _buildToolResultMessage(toolResults).text;
+          (toolResults.length ? _buildToolResultMessage(toolResults).text : '') || _hookStopReason;
         _loopBreadcrumb('posttool-hook-stop', { iteration, reason: _hookStopReason });
         _jEnd('posttool-hook-stop', true, iteration);
         _emitDeliveryFinalEvent(traceAudit, traceSessionId, diagTraceId, requestId, {
@@ -2474,7 +2248,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           ? `\n\n${chalk.yellow(`⚠ AI 已 ${limitText} 无新进展，返回已收集到的信息。如需继续请重新发送请求。`)}`
           : `\n\n${chalk.yellow(`⚠ 抱歉，AI 在 ${limitText} 内未能取得进展。`)}` +
             `\n${chalk.dim('建议：1) 将问题拆分为更小的步骤  2) 提供更具体的上下文  3) 尝试换一种问法')}`;
-        return {
+        return _finalExit('idle-timeout', false, {
           finalResponse:
             (hasSubstantiveContent ? collected : '很抱歉，处理过程中未能取得进展。') + timeWarning,
           toolCallLog,
@@ -2482,7 +2256,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           provider: lastResult?.provider,
           timeLimitReached: true,
           maxElapsedMs: IDLE_TIMEOUT_MS,
-        };
+        });
       }
 
       // Read-only guardrail: if AI keeps reading without acting, nudge it forward
@@ -2588,7 +2362,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             iteration,
           });
           if (promptHr.blocked) {
-            break;
+            _hookStopRequested = true; _hookStopReason = promptHr.reason || promptHr.context?.stopReason || 'PrePrompt'; continue; // route through the :2010 graceful hook-stop exit (hookStopped:true); a bare break falls to :10411 and mislabels the stop as max-iterations
           }
           if (promptHr.context?.prompt) {
             currentMessage = promptHr.context.prompt;
@@ -2844,9 +2618,9 @@ async function runToolUseLoop(userMessage, options = {}) {
       // 断线惯性 · Seam 0(无感衔接）：上一轮检测到断线惯性回合并完成了已下达的工具调用,
       // 这次模型调用就是「重连」——在循环顶部唯一 chokepoint 把重连提示前置注入 currentMessage,
       // 让重连后的模型显式知道「刚断过线、以上结果由惯性完成」从而据此续跑、勿重复。pull-clear。
-      if (_pendingInertiaReconnectHint) {
-        currentMessage = `${_pendingInertiaReconnectHint}\n\n${currentMessage || ''}`;
-        _pendingInertiaReconnectHint = '';
+      const _reconnectHint = _turn.takeInertiaReconnectHint();
+      if (_reconnectHint) {
+        currentMessage = `${_reconnectHint}\n\n${currentMessage || ''}`;
       }
 
       // [AI-弱模型·照抄] 不信任弱模型:多套「照着做」的确定性流程注入(判定在 procedureCatalog 纯叶子,
@@ -3017,6 +2791,9 @@ async function runToolUseLoop(userMessage, options = {}) {
                 estimateTokensFn: _ccEstFn,
                 callModelFn: chat,
                 contextWindowTokens: _ccBudget > 0 ? _ccBudget : _ccCtxWindow,
+                // 压缩期搬走的图片/大输出落进「本会话的 reports/tool-outputs/<sid>/」；
+                // 不传则落 _unsessioned 桶（不变量仍成立，但按会话检索会散）。
+                sessionId: traceSessionId || undefined,
                 // compress() 内部里程碑（pruning 分割/瘦身 → summarizing 模型往返）
                 // 转发到宿主的压缩事件通道，REPL/TUI 的进度条才有真实地板可画。
                 onPhase: (p) => {
@@ -3045,13 +2822,18 @@ async function runToolUseLoop(userMessage, options = {}) {
               }
               if (
                 _ccResult.compressed &&
-                _ccResult.compressed.length < conversationMessages.length
+                (_ccResult.usedMicrocompact ||
+                  _ccResult.compressed.length < conversationMessages.length)
               ) {
                 const _before = conversationMessages.length;
+                // 微压缩（T-039）条数不变、只把旧工具结果换成占位符：最近一组恒保留
+                // （keep≥1），末条 user 内容逐字节不变，无需重建 currentMessage——
+                // 本轮已加的前缀（诊断 grounding :2925）重建反而会丢。
+                const _micro = _ccResult.usedMicrocompact === true;
                 conversationMessages = _ccResult.compressed;
                 // 重建 currentMessage 为压缩后的最后一条用户消息
                 const _lastUser = [...conversationMessages].reverse().find((m) => m.role === 'user');
-                if (_lastUser) {
+                if (_lastUser && !_micro) {
                   currentMessage = _lastUser.content;
                 }
                 if (context && typeof context.onActivity === 'function') {
@@ -3094,14 +2876,12 @@ async function runToolUseLoop(userMessage, options = {}) {
         _loopFsm.fire('send', { iteration });
       }
       let aiResult;
-      // The batch payload rides THIS call only — it is moved out of the loop
-      // locals and cleared immediately, so no later iteration can re-send it.
+      // The batch payload rides THIS call only — beginChatCall() moves it out of
+      // the turn state and clears it immediately, so no later iteration can
+      // re-send it.
       const _callOpts = {
         ...effectiveChatOpts,
-        _structuredToolResultBlocks: _pendingStructuredBlocks,
-        _assistantToolUseBlocks: _pendingAssistantToolUseBlocks,
-        _assistantThinkingBlocks: _pendingAssistantThinkingBlocks,
-        _followUpTextKind: _pendingFollowUpKind || 'instruction',
+        ..._turn.beginChatCall(),
         // Force tool use only on the FIRST iteration so the model actually
         // starts acting. On later iterations relax to 'auto' so it can narrate
         // between tool calls and write a natural-language closing summary —
@@ -3119,10 +2899,6 @@ async function runToolUseLoop(userMessage, options = {}) {
       // Capture THIS turn's tools-free intent before the one-shot reset below
       // clears _forceNoToolsNext; resolveToolCalls reads it to suppress dispatch.
       const _turnForceNoTools = _callOpts._forceNoTools;
-      _pendingStructuredBlocks = null;
-      _pendingAssistantToolUseBlocks = null;
-      _pendingAssistantThinkingBlocks = null;
-      _pendingFollowUpKind = null;
       try {
         aiResult = await chat(currentMessage, _callOpts);
       } catch (chatErr) {
@@ -3131,79 +2907,32 @@ async function runToolUseLoop(userMessage, options = {}) {
         // 会从这里穿透到调用方,杀掉整个多日无人值守 run。把它归一成「诚实的本轮结束」
         // 并 return——本轮优雅收尾、会话继续下一步,而不是让一次意外抛出中断连续几天的运行。
         // 门关 → 逐字节回退:重新抛出,恢复今日「异常穿透到调用方」的行为。
-        const _chatGuard = require('../chatErrorGuard');
-        if (!_chatGuard.isEnabled(process.env)) {
+        // (T-012 第二步:门判定/重试/返回形状抽至 loop/chatGuardFlow.js,此处只做
+        // 裁决落地——重抛同一对象、置位 _parseErrorRetried、赋回 aiResult。)
+        const _guardVerdict = await _handleUnexpectedChatError({
+          chatErr,
+          iteration,
+          chat,
+          currentMessage,
+          callOpts: _callOpts,
+          streamingExec: _streamingExec,
+          loopFsm: _loopFsm,
+          toolCallLog,
+          parseErrorRetried: _parseErrorRetried,
+        });
+        if (_guardVerdict.action === 'rethrow') {
           throw chatErr;
         }
-        try {
-          _loopBreadcrumb('chat-unexpected-error', {
-            iteration,
-            message: _chatGuard._messageOf(chatErr),
-          });
-        } catch {
-          /* breadcrumb best-effort */
-        }
-        const _honest = _chatGuard.buildUnexpectedChatErrorResult(chatErr, { iteration });
-        // Self-heal: parse errors are transient — retry once before giving up
-        if (_honest.retryable && !_parseErrorRetried) {
+        if (_guardVerdict.parseErrorRetried) {
           _parseErrorRetried = true;
-          try {
-            _loopBreadcrumb('chat-parse-error-retry', {
-              iteration,
-              message: _honest.message,
-            });
-          } catch {
-            /* breadcrumb best-effort */
-          }
-          // Retry the chat call once
-          try {
-            aiResult = await chat(currentMessage, {
-              ..._callOpts,
-              _parseErrorRetry: true,
-            });
-            // Retry succeeded — continue normal flow
-            _forceNoToolsNext = false;
-            if (_streamingExec) {
-              try {
-                await _streamingExec.awaitAll();
-              } catch {
-                /* non-critical */
-              }
-            }
-            lastActivityTime = Date.now();
-            if (_loopFsm) {
-              _loopFsm.fire('ai_replied', { iteration, errorType: undefined });
-            }
-          } catch (retryErr) {
-            // Retry also failed — return the original error result
-            const _retryHonest = _chatGuard.buildUnexpectedChatErrorResult(retryErr, { iteration });
-            return {
-              finalResponse: _retryHonest.finalResponse,
-              toolCallLog,
-              iterations: iteration,
-              provider: 'none',
-              tokenUsage: null,
-              errorType: _retryHonest.errorType,
-              error_code: _retryHonest.errorCode,
-              resumable: true,
-              continueHint: _retryHonest.continueHint,
-              unexpectedChatError: true,
-            };
-          }
-        } else {
-          return {
-            finalResponse: _honest.finalResponse,
-            toolCallLog,
-            iterations: iteration,
-            provider: 'none',
-            tokenUsage: null,
-            errorType: _honest.errorType,
-            error_code: _honest.errorCode,
-            resumable: true,
-            continueHint: _honest.continueHint,
-            unexpectedChatError: true,
-          };
         }
+        if (_guardVerdict.action === 'return') {
+          return _guardVerdict.result;
+        }
+        if (_guardVerdict.touchedActivity) {
+          lastActivityTime = Date.now();
+        }
+        aiResult = _guardVerdict.aiResult;
       }
       _forceNoToolsNext = false;
 
@@ -3274,7 +3003,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           const _names = executable
             .map((b) => (b && (b.name || (b.function && b.function.name))) || '')
             .filter(Boolean);
-          _pendingInertiaReconnectHint = _inertia.buildModelReconnectHint({
+          _turn.inertiaReconnectHint = _inertia.buildModelReconnectHint({
             executedTools: _names,
             droppedCount: dropped.length,
           });
@@ -3338,7 +3067,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             { sessionId: traceSessionId, traceId: diagTraceId, requestId }
           );
           if (_earlyAppLaunch) {
-            return {
+            return _finalExit('app-launch-recovered', true, {
               finalResponse: _earlyAppLaunch,
               toolCallLog,
               iterations: iteration,
@@ -3348,7 +3077,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               errorType: aiResult.errorType,
               stopped: true,
               recoveredFromInterruptedChannel: true,
-            };
+            });
           }
         }
         // Cooldown failures are deterministic — retrying immediately will hit
@@ -3428,12 +3157,8 @@ async function runToolUseLoop(userMessage, options = {}) {
         // end-of-loop fallback instead of re-requesting (replyGuard grace seam).
         if (_graceTurnUsed && replyGuard.isEmptyReply(aiResult)) {
           _loopBreadcrumb('grace-empty-fallback', { iteration, totalToolCalls });
-          return {
-            finalResponse: _buildLoopEndFallbackReply(toolCallLog, {
-              iterations: iteration,
-              userMessage: originalUserMessage,
-              strayMalformedToolCall: _strayMalformedCallDropped,
-            }),
+          return _finalExit('grace-empty-fallback', false, {
+            finalResponse: _buildLoopEndFallbackReply(toolCallLog, { iterations: iteration, userMessage: originalUserMessage, strayMalformedToolCall: _strayMalformedCallDropped }),
             toolCallLog,
             iterations: iteration,
             provider: aiResult?.provider,
@@ -3441,7 +3166,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             conversationMessages,
             harnessProfile: _harnessProfile,
             graceFallback: true,
-          };
+          });
         }
         if (
           replyGuard.shouldDiscardAndRerequest({
@@ -3544,7 +3269,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           { sessionId: traceSessionId, traceId: diagTraceId, requestId }
         );
         if (appLaunchFallback) {
-          return {
+          return _finalExit('app-launch-fallback', true, {
             finalResponse: appLaunchFallback,
             toolCallLog,
             iterations: iteration,
@@ -3554,7 +3279,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             errorType: aiResult.errorType,
             stopped: true,
             recoveredFromInterruptedChannel: true,
-          };
+          });
         }
         const totalExecuted = toolCallLog.length;
         const succeededExecuted = toolCallLog.filter(
@@ -3663,7 +3388,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         } catch {
           /* fail-soft: 保持 finalOnError 原样 */
         }
-        return {
+        return _finalExit('ai-error', false, {
           finalResponse: finalOnError,
           toolCallLog,
           iterations: iteration,
@@ -3689,7 +3414,12 @@ async function runToolUseLoop(userMessage, options = {}) {
             : {}),
           ...(_fpfState ? { _fpfState } : {}),
           ...(_promptRound > 1 ? { promptRound: _promptRound } : {}),
-        };
+          // [T-054 收尾] 失败 return 补挂 routeFact：aiResult 由 aiChatCore.chat() 的
+          // 失败 return 带出（finishResult 挂载的路由事实单一真源经它传播进来），此处
+          // 只透传不解析，与上方自然收尾 return 的 routeFact 同字段同形状；replSession
+          // 回合末「实际应答」补充据此在失败轮也拿得到事实源（此前只有成功轮带）。
+          ...(aiResult.routeFact ? { routeFact: aiResult.routeFact } : {}),
+        });
       }
 
       // A tool-use turn legitimately carries no assistant text (many non-Claude
@@ -3744,12 +3474,8 @@ async function runToolUseLoop(userMessage, options = {}) {
         // end-of-loop fallback right away (same builder as the other exits).
         if (_graceTurnUsed) {
           _loopBreadcrumb('grace-empty-fallback', { iteration, totalToolCalls });
-          return {
-            finalResponse: _buildLoopEndFallbackReply(toolCallLog, {
-              iterations: iteration,
-              userMessage: originalUserMessage,
-              strayMalformedToolCall: _strayMalformedCallDropped,
-            }),
+          return _finalExit('grace-empty-fallback', false, {
+            finalResponse: _buildLoopEndFallbackReply(toolCallLog, { iterations: iteration, userMessage: originalUserMessage, strayMalformedToolCall: _strayMalformedCallDropped }),
             toolCallLog,
             iterations: iteration,
             provider: aiResult?.provider,
@@ -3757,7 +3483,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             conversationMessages,
             harnessProfile: _harnessProfile,
             graceFallback: true,
-          };
+          });
         }
 
         // ── Forced-summarization turn (Fix #3) — runs BEFORE generic recovery ──
@@ -3865,14 +3591,14 @@ async function runToolUseLoop(userMessage, options = {}) {
           ? _salvageToolResults(toolCallLog, originalUserMessage)
           : null;
         if (_salvaged) {
-          return {
+          return _finalExit('salvaged-results', true, {
             finalResponse: _salvaged,
             toolCallLog,
             iterations: iteration,
             provider: aiResult?.provider,
             tokenUsage: _cumulativeUsage(_usageTotals, aiResult?.tokenUsage),
             salvaged: true,
-          };
+          });
         }
 
         // ── 无感衔接保底轻推（Goal：无感顺滑）────────────────────────────────
@@ -3935,7 +3661,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           );
           _inertialCarryover = '';
           if (_mergedInertial.trim()) {
-            return {
+            return _finalExit('inertial-merged', true, {
               finalResponse: _mergedInertial,
               toolCallLog,
               iterations: iteration,
@@ -3943,7 +3669,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               tokenUsage: _cumulativeUsage(_usageTotals, aiResult?.tokenUsage),
               salvaged: true,
               inertialContinued: true,
-            };
+            });
           }
         }
 
@@ -4013,7 +3739,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         if (_emptyHint && !/继续/.test(finalResponse)) {
           finalResponse += `\n\n${_emptyHint}`;
         }
-        return {
+        return _finalExit('empty-reply', false, {
           finalResponse,
           toolCallLog,
           iterations: iteration,
@@ -4024,7 +3750,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           attribution: attribution || undefined,
           resumable: attribution ? !!attribution.resumable : true,
           continueHint: _emptyHint,
-        };
+        });
       }
 
       lastResult = aiResult;
@@ -4404,7 +4130,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             } catch {
               /* 缓冲端回收;REPL 无害 no-op */
             }
-            return {
+            return _finalExit('answer-echo', true, {
               finalResponse: _stripToolCalls(_stripExecutionPlan(aiResult.reply)),
               terminalNotice: '',
               toolCallLog,
@@ -4414,7 +4140,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               effort: aiResult.effort,
               conversationMessages,
               harnessProfile: _harnessProfile,
-            };
+            });
           }
           // 记录本轮 substantive 且已流式过的答案指纹,供后续轮次比对(仅在真流式过时入历史)。
           if (_sawStreamedText && _answerEchoGuard.isSubstantive(aiResult.reply)) {
@@ -4536,7 +4262,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               userMessage: originalUserMessage,
             });
           }
-          return {
+          return _finalExit('plan-exit', true, {
             finalResponse: _planProse,
             terminalNotice: '',
             toolCallLog,
@@ -4546,7 +4272,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             conversationMessages,
             harnessProfile: _harnessProfile,
             planExit: { action: _exitParams.action || 'approve' },
-          };
+          });
         }
       }
 
@@ -5983,7 +5709,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // → close_partial：记诚实标注「未能完整闭环」，收尾汇合处随 finalText 交付，绝不假装
         // 任务成功（AGENTS.md 规则 3）。有界计数 _taskClosureRedrives + 有界 redrive 预算
         // （默认 1，KHY_TASK_CLOSURE_REDRIVE_MAX）+ 同句签名死循环 break（复用 responseDebounce）。
-        // fail-soft：仲裁器缺失/抛错 → 逐字节回退到今日行为（无本门），绝不阻断交付。
+        // fail-soft：仲裁器缺失/抛错 → 逐字节回退到今日行为（无本门），绝不阻断交付。planSteps 由 collectPlanSteps **现场收集**（本轮执行计划 + 任务看板），不再硬编码 null——否则「还有 N 个 todo 没做」这个事实从未进入完成判定，模型一句「已完成」即可收尾；看板跨会话持久化，故只采信 taskBoardLiveThisTurn 认出的**本轮真写过**的条目，绝不让上个会话遗留的 pending 污染本轮判定。
         {
           const _tcEnabled = _taskClosure && _taskClosure.decideClosure;
           if (
@@ -6007,7 +5733,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             try {
               _tcVerdict = _taskClosure.decideClosure({
                 reply: strippedReply,
-                planSteps: null,
+                planSteps: _taskClosure.collectPlanSteps(executionPlan, toolCallLog, () => { try { return require('../../tools/_taskStore').list(); } catch { return []; } }),
                 toolCallLog,
                 redriveCount: _taskClosureRedrives,
                 maxRedrives: process.env.KHY_TASK_CLOSURE_REDRIVE_MAX,
@@ -6986,20 +6712,43 @@ async function runToolUseLoop(userMessage, options = {}) {
         }
         // 不轻信模型自报（KHY_ANSWER_VERIFIER 默认开）：把模型实际写出的可证伪声称
         // ——算式真值(精确有理数复核) + 动作声称(与本次工具日志对账)——用确定性代码
-        // 复核,被证伪处如实追加到交付末尾。对所有模型(含本地)都跑。APPEND(非 prepend)
-        // 以便经下方 _terminalNotice 机制必达用户;以 VERIFY_MARKER 去重;fail-soft 绝不
-        // 阻断交付。门控关 → 返回 null → finalText 逐字节不变。
+        // 复核,被证伪处如实追加到交付末尾;防幻觉两叶(T-016~019/022)的 findings 由
+        // _mergeAntiHallucinationNote 并入同一条 VERIFY_MARKER 注记(单锚,不双开)。
+        // APPEND(非 prepend)以便经下方 _terminalNotice 机制必达用户;各门控关→对应段
+        // 为空,全关→finalText 逐字节不变。fail-soft 绝不阻断交付。
+        // T-021 复核拦截化:硬确定性失败(数学散文代入不成立/groundTruth 算式与
+        // deterministicFacts 单位换算矛盾/factualClaimChecker DEFINITE 档)时,警告块
+        // **前置到正文最前**(用户第一眼即见警告),末尾注记保留作审计痕迹;前置部分
+        // 记入 _interceptPrefix,经下方 _terminalNotice 分支并入「未流式送达」尾巴,
+        // 确保流式路径下警告与注记同样必达(零静默失败)。门控 KHY_VERIFY_INTERCEPT
+        // 默认开;关 → _warn 为 null → 逐字节回退上方今日 APPEND 行为。
+        let _interceptPrefix = '';
         try {
           const _av = require('../answerVerifier');
-          if (_av.isEnabled(process.env) && !String(finalText || '').includes(_av.VERIFY_MARKER)) {
-            const _verdict = _av.verifyAnswer({
-              answer: finalText,
+          if (!String(finalText || '').includes(_av.VERIFY_MARKER)) {
+            const _vd = _av.isEnabled(process.env)
+              ? _av.verifyAnswer({ answer: finalText, toolCallLog, actions: true, env: process.env })
+              : null;
+            const _merged = _mergeAntiHallucinationNote(
+              _av,
+              _vd && _vd.note,
+              finalText,
               toolCallLog,
-              actions: true,
+              process.env
+            );
+            const _note = _merged && _merged.note;
+            const _warn = _av.buildInterceptWarning({
+              answer: finalText,
+              arithmetic: _vd && _vd.arithmetic,
+              math: _vd && _vd.math,
+              factualDefinite: _merged && _merged.definite,
               env: process.env,
             });
-            if (_verdict && _verdict.note) {
-              finalText += _verdict.note;
+            if (_warn) {
+              _interceptPrefix = `${_warn}\n\n`;
+              finalText = `${_interceptPrefix}${finalText}${_note || ''}`;
+            } else if (_note) {
+              finalText += _note;
             }
           }
         } catch {
@@ -7013,10 +6762,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // Never conclude the loop with a blank final reply — build the honest
         // end-of-loop fallback from the tool log (AGENTS.md rule 2, 状态透明).
         if (!String(finalText || '').trim()) {
-          finalText = _buildLoopEndFallbackReply(toolCallLog, {
-            iterations: iteration,
-            userMessage: originalUserMessage,
-          });
+          finalText = _buildLoopEndFallbackReply(toolCallLog, { iterations: iteration, userMessage: originalUserMessage });
           _loopBreadcrumb('empty-final-fallback', { iteration, totalToolCalls });
         }
         let _terminalNotice = '';
@@ -7028,6 +6774,15 @@ async function runToolUseLoop(userMessage, options = {}) {
               _terminalNotice = _ft.slice(_prose.length);
             } else if (!_prose) {
               _terminalNotice = _ft;
+            } else if (_interceptPrefix && _ft.startsWith(_interceptPrefix)) {
+              // T-021: 警告块前置后正文不再位于串首（startsWith 判失败 → 尾巴会被
+              // 静默丢弃）。把「未流式送达的部分」= 前置警告 + 末尾注记整体并入
+              // terminalNotice，保零静默失败；无拦截时 _interceptPrefix 为空串，
+              // 不走此支，逐字节维持今日行为。
+              const _rest = _ft.slice(_interceptPrefix.length);
+              _terminalNotice =
+                _interceptPrefix +
+                (_prose && _rest.startsWith(_prose) ? _rest.slice(_prose.length) : _rest);
             }
           }
         }
@@ -7138,7 +6893,7 @@ async function runToolUseLoop(userMessage, options = {}) {
 
           // If all tools denied, stop early
           if (pfResult.denied.size > 0 && pfResult.approved.size === 0) {
-            return {
+            return _finalExit('preflight-all-denied', false, {
               finalResponse:
                 _stripToolCalls(aiResult.reply) +
                 `\n\n${chalk.yellow('⚠ All tools denied in preflight check, stopping.')}`,
@@ -7146,7 +6901,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               iterations: iteration,
               provider: aiResult.provider,
               stopped: true,
-            };
+            });
           }
         } catch {
           /* preflight not available — continue with individual approval */
@@ -7158,7 +6913,6 @@ async function runToolUseLoop(userMessage, options = {}) {
         _loopFsm.fire('tools_found', { iteration, count: toolCalls.length });
       }
       _loopBreadcrumb('tool-exec-start', { iteration, count: toolCalls.length });
-      const toolResults = [];
 
       // ── Feature-gated ToolExecutionEngine (Phase 4B) ──
       // When KHY_USE_EXEC_ENGINE=true, delegate to the unified engine.
@@ -7310,7 +7064,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           if (er.result && er.result.denied) {
             const _df = _handleDenyFallback(er.tool, er.params, er.result);
             if (_df.stop) {
-              return {
+              return _finalExit('deny-fallback-stop', false, {
                 finalResponse:
                   _stripToolCalls(aiResult.reply) +
                   `\n\n${_df.message != null ? _df.message : chalk.yellow('⚠ Tool execution denied by user, stopping.')}`,
@@ -7318,7 +7072,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                 iterations: iteration,
                 provider: aiResult.provider,
                 stopped: true,
-              };
+              });
             }
             // _df.stop === false: 引导已注入 er.result.hint, 不 return, 继续循环让模型换方法。
           }
@@ -8224,7 +7978,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                 toolCallLog.push({ iteration, ...s.value });
                 // G1: Inject LSP diagnostics from parallel tool results
                 if (s.value.result?._lspDiagnostics) {
-                  _pendingLspDiagnostics.push(s.value.result._lspDiagnostics);
+                  _turn.pushLspDiagnostics(s.value.result._lspDiagnostics);
                 }
                 // Plan progress for parallel calls
                 if (executionPlan && onPlanProgress) {
@@ -8246,7 +8000,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                 if (s.value.result && s.value.result.denied) {
                   const _df = _handleDenyFallback(s.value.tool, s.value.params, s.value.result);
                   if (_df.stop) {
-                    return {
+                    return _finalExit('deny-fallback-stop', false, {
                       finalResponse:
                         _stripToolCalls(aiResult.reply) +
                         `\n\n${_df.message != null ? _df.message : chalk.yellow('⚠ Tool execution denied by user, stopping.')}`,
@@ -8254,7 +8008,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                       iterations: iteration,
                       provider: aiResult.provider,
                       stopped: true,
-                    };
+                    });
                   }
                   // _df.stop === false: 引导已注入 hint, 不 return, 继续循环让模型换方法。
                 }
@@ -9112,7 +8866,7 @@ async function runToolUseLoop(userMessage, options = {}) {
 
             // G1: Inject LSP diagnostics as synthetic message for AI self-correction
             if (result?._lspDiagnostics) {
-              _pendingLspDiagnostics.push(result._lspDiagnostics);
+              _turn.pushLspDiagnostics(result._lspDiagnostics);
             }
 
             if (onToolResult) {
@@ -9263,7 +9017,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             if (result && result.denied) {
               const _df = _handleDenyFallback(call.name, call.params, result);
               if (_df.stop) {
-                return {
+                return _finalExit('deny-fallback-stop', false, {
                   finalResponse:
                     _stripToolCalls(aiResult.reply) +
                     `\n\n${_df.message != null ? _df.message : chalk.yellow('⚠ Tool execution denied by user, stopping.')}`,
@@ -9271,7 +9025,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                   iterations: iteration,
                   provider: aiResult.provider,
                   stopped: true,
-                };
+                });
               }
               // _df.stop === false: 引导已注入 result.hint, 不 return, 继续循环让模型换方法。
             }
@@ -9613,11 +9367,11 @@ async function runToolUseLoop(userMessage, options = {}) {
       }
       // Pass structured tool_result data for native API adapters (Claude/OpenAI)
       effectiveChatOpts._pendingToolResults = toolResultMsg.structuredToolResults || null;
-      // Batch payload for the NEXT chat() call only — held in loop locals (see
-      // their declaration) rather than on effectiveChatOpts, which every
+      // Batch payload for the NEXT chat() call only — held on the turn state (see
+      // loop/turnState.js) rather than on effectiveChatOpts, which every
       // iteration spreads into chat() and nothing ever cleared.
-      _pendingStructuredBlocks = toolResultMsg.structuredBlocks || null;
-      _pendingFollowUpKind = 'tool_result';
+      _turn.structuredBlocks = toolResultMsg.structuredBlocks || null;
+      _turn.followUpKind = 'tool_result';
       // Pass assistant's tool_use blocks so ai.js can build proper structured assistant message.
       // When tools were auto-injected (no native tool_use from model), synthesize matching
       // tool_use blocks so the API sees proper assistant(tool_use) → user(tool_result) pairing.
@@ -9625,17 +9379,17 @@ async function runToolUseLoop(userMessage, options = {}) {
       // continuous across tool rounds (Anthropic requires them in the assistant turn).
       // Empty/absent for non-thinking models → no change downstream.
       if (Array.isArray(aiResult.thinkingBlocks) && aiResult.thinkingBlocks.length > 0) {
-        _pendingAssistantThinkingBlocks = aiResult.thinkingBlocks;
+        _turn.assistantThinkingBlocks = aiResult.thinkingBlocks;
       }
       if (Array.isArray(aiResult.toolUseBlocks) && aiResult.toolUseBlocks.length > 0) {
-        _pendingAssistantToolUseBlocks = aiResult.toolUseBlocks;
+        _turn.assistantToolUseBlocks = aiResult.toolUseBlocks;
       } else if (
         toolResultMsg.structuredToolResults &&
         toolResultMsg.structuredToolResults.length > 0
       ) {
         // Auto-injected tools (web_search, scaffold, etc.) — no native tool_use blocks from model.
         // Synthesize tool_use blocks to satisfy API pairing requirements.
-        _pendingAssistantToolUseBlocks = toolResultMsg.structuredToolResults.map(
+        _turn.assistantToolUseBlocks = toolResultMsg.structuredToolResults.map(
           (tr) => ({
             type: 'tool_use',
             id: tr.tool_use_id,
@@ -9651,29 +9405,16 @@ async function runToolUseLoop(userMessage, options = {}) {
       // arm a one-shot tools-free turn and replace the "call the next tool"
       // continuation with a terminal instruction. If it already fired once this
       // loop and tripped again, the model never converges → bail with salvage.
+      // (T-012 第二步:判定与文案构造抽至 loop/circuitBreaker.js;此处只留状态
+      // 翻转、message 装配与 continue 控制流。)
       if (_circuitBroken) {
         if (_circuitBrokenHandled) {
-          const collected = _stripToolCalls(_stripExecutionPlan(lastResult?.reply || ''));
-          const hasContent = collected.replace(/\s/g, '').length >= 40;
-          return {
-            finalResponse:
-              (hasContent ? collected : '抱歉，我反复尝试但没有取得进展，无法完成这个请求。') +
-              `\n\n${chalk.yellow('⚠ 已多次触发循环保护，停止重试。建议把问题拆小或换一种问法。')}`,
-            toolCallLog,
-            iterations: iteration,
-            provider: lastResult?.provider,
-            stopped: true,
-            loopDetected: true,
-          };
+          return _buildCircuitBreakerBailResult({ lastResult, toolCallLog, iteration });
         }
         _circuitBrokenHandled = true;
         _circuitBroken = false;
         _forceNoToolsNext = true; // next chat() turn suppresses function-calling
-        currentMessage +=
-          '\n\n[SYSTEM: 循环保护已触发——你已多次调用工具但没有进展。' +
-          '本轮禁止再调用任何工具。请只根据上方已经获取到的信息，直接用自然语言' +
-          '给出最终答案；如果信息确实不足以完成，就如实、简洁地说明无法完成及原因。' +
-          '不要复述计划、不要说“让我使用工具”之类的话。]';
+        currentMessage += _buildCircuitBreakerArmText();
         currentMessage = _injectSteerIfPresent(currentMessage, getSteerMessages);
         if (aiResult.reply) {
           conversationMessages.push({ role: 'assistant', content: aiResult.reply });
@@ -9688,9 +9429,8 @@ async function runToolUseLoop(userMessage, options = {}) {
       // 故放在 KHY_LOOP_CONTINUATION 块之外；子 agent 抑制。
       // 测试发现解析一次,既喂关键节点汇报(onKeyFinding),又喂开发过程在途纠偏的回归基线。
       const _testFindings = [];
-      let _pendingCourseHint = null;
-      let _pendingFpfHint = null;
-      let _pendingReflectHint = null;
+      // T-012:三个执行中提示收敛进 _turn(LoopTurnState),每轮重置(对应旧块级三行声明)。
+      _turn.resetRoundHints();
       if (_keyFindings && !effectiveChatOpts._isSubagent) {
         try {
           for (const tr of toolResults) {
@@ -9733,7 +9473,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             }
             // 注入待下方续接块统一发出(仅原生协议;文本协议弱模型不依赖主动取用)。
             if (!_isTextProtocol) {
-              _pendingCourseHint = _course.directive;
+              _turn.courseHint = _course.directive;
             }
           }
         } catch (e) {
@@ -9761,7 +9501,7 @@ async function runToolUseLoop(userMessage, options = {}) {
               });
             }
             if (!_isTextProtocol) {
-              _pendingReflectHint = _reflect.directive;
+              _turn.reflectHint = _reflect.directive;
             }
           }
         } catch (e) {
@@ -9790,7 +9530,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             }
             // 仅原生协议注入(文本协议弱模型不依赖主动取用);弱档真正的硬拦在 harness finalize。
             if (!_isTextProtocol) {
-              _pendingFpfHint = _fpf.directive;
+              _turn.fpfHint = _fpf.directive;
             }
           }
         } catch (e) {
@@ -9827,8 +9567,8 @@ async function runToolUseLoop(userMessage, options = {}) {
           : continuationSignal;
         currentMessage += '\n\n' + continuationSignalWithHint;
         // Also inject continuation signal into structured blocks so both paths see it
-        if (Array.isArray(_pendingStructuredBlocks)) {
-          _pendingStructuredBlocks.push({
+        if (Array.isArray(_turn.structuredBlocks)) {
+          _turn.structuredBlocks.push({
             type: 'text',
             text: continuationSignalWithHint,
           });
@@ -9854,8 +9594,8 @@ async function runToolUseLoop(userMessage, options = {}) {
             if (_escDirective) {
               _execComplexityEscalated = true;
               currentMessage += '\n\n' + _escDirective;
-              if (Array.isArray(_pendingStructuredBlocks)) {
-                _pendingStructuredBlocks.push({
+              if (Array.isArray(_turn.structuredBlocks)) {
+                _turn.structuredBlocks.push({
                   type: 'text',
                   text: _escDirective,
                 });
@@ -9874,40 +9614,40 @@ async function runToolUseLoop(userMessage, options = {}) {
           const _outcomeHint = _buildOutcomeReflectionHint(toolResults, process.env);
           if (_outcomeHint) {
             currentMessage += '\n\n' + _outcomeHint;
-            if (Array.isArray(_pendingStructuredBlocks)) {
-              _pendingStructuredBlocks.push({
+            if (Array.isArray(_turn.structuredBlocks)) {
+              _turn.structuredBlocks.push({
                 type: 'text',
                 text: _outcomeHint,
               });
             }
           }
           // 开发过程在途纠偏提示:与结果反思同样作为上下文参考注入,让模型及早修正航向。
-          if (_pendingCourseHint) {
-            currentMessage += '\n\n' + _pendingCourseHint;
-            if (Array.isArray(_pendingStructuredBlocks)) {
-              _pendingStructuredBlocks.push({
+          if (_turn.courseHint) {
+            currentMessage += '\n\n' + _turn.courseHint;
+            if (Array.isArray(_turn.structuredBlocks)) {
+              _turn.structuredBlocks.push({
                 type: 'text',
-                text: _pendingCourseHint,
+                text: _turn.courseHint,
               });
             }
           }
           // 复现先行提示:同样作为上下文参考注入,提醒模型先复现再修、别改坏正确代码。
-          if (_pendingFpfHint) {
-            currentMessage += '\n\n' + _pendingFpfHint;
-            if (Array.isArray(_pendingStructuredBlocks)) {
-              _pendingStructuredBlocks.push({
+          if (_turn.fpfHint) {
+            currentMessage += '\n\n' + _turn.fpfHint;
+            if (Array.isArray(_turn.structuredBlocks)) {
+              _turn.structuredBlocks.push({
                 type: 'text',
-                text: _pendingFpfHint,
+                text: _turn.fpfHint,
               });
             }
           }
           // 边做边想提示:同样作为上下文参考注入,促模型对照最初设想、必要时就地修订计划。
-          if (_pendingReflectHint) {
-            currentMessage += '\n\n' + _pendingReflectHint;
-            if (Array.isArray(_pendingStructuredBlocks)) {
-              _pendingStructuredBlocks.push({
+          if (_turn.reflectHint) {
+            currentMessage += '\n\n' + _turn.reflectHint;
+            if (Array.isArray(_turn.structuredBlocks)) {
+              _turn.structuredBlocks.push({
                 type: 'text',
-                text: _pendingReflectHint,
+                text: _turn.reflectHint,
               });
             }
           }
@@ -9917,11 +9657,11 @@ async function runToolUseLoop(userMessage, options = {}) {
       currentMessage = _injectSteerIfPresent(currentMessage, getSteerMessages);
 
       // Flush pending LSP diagnostics into the follow-up message
-      if (_pendingLspDiagnostics.length > 0) {
+      const _lspDiagnosticsText = _turn.takeLspDiagnostics();
+      if (_lspDiagnosticsText) {
         currentMessage +=
           '\n\n[LSP Diagnostics — compiler/linter errors detected after your edits:]\n' +
-          _pendingLspDiagnostics.join('\n');
-        _pendingLspDiagnostics = [];
+          _lspDiagnosticsText;
       }
 
       // ── Post-edit syntax verification ─────────────────────────────────
@@ -10289,22 +10029,19 @@ async function runToolUseLoop(userMessage, options = {}) {
                 'Task completed successfully.'
               : 'All tool calls were duplicates of previous successful calls. Task is complete.';
             const _exitStr = typeof exitMsg === 'string' ? exitMsg : JSON.stringify(exitMsg);
-            return {
+            return _finalExit('all-dedup', true, {
               // Whitespace-only previous output would end the session in silence —
               // fall back to the honest end-of-loop summary in that case.
               finalResponse: _exitStr.trim()
                 ? _exitStr
-                : _buildLoopEndFallbackReply(toolCallLog, {
-                    iterations: iteration,
-                    userMessage: originalUserMessage,
-                  }),
+                : _buildLoopEndFallbackReply(toolCallLog, { iterations: iteration, userMessage: originalUserMessage }),
               toolCallLog,
               iterations: iteration,
               provider: aiResult?.provider,
               tokenUsage: _cumulativeUsage(_usageTotals, aiResult?.tokenUsage),
               conversationMessages,
               executedCallKeys,
-            };
+            });
           }
         } else {
           consecutiveDedupIterations = 0;
@@ -10392,8 +10129,8 @@ async function runToolUseLoop(userMessage, options = {}) {
             currentMessage += '\n\n' + _directive;
             // 原生模型只吃结构化 blocks(aiChatCore 在 blocks 存在时忽略 currentMessage 正文),
             // 必须同步镜像一份——否则这段强制兜底决策对原生模型完全不可见。
-            if (Array.isArray(_pendingStructuredBlocks)) {
-              _pendingStructuredBlocks.push({ type: 'text', text: _directive });
+            if (Array.isArray(_turn.structuredBlocks)) {
+              _turn.structuredBlocks.push({ type: 'text', text: _directive });
             }
             // 逐引擎成因与替代路径回灌(信号存在时;纯失败无信号 → 沿用既有概括文案)。
             if (_roundSignals.length) {
@@ -10403,8 +10140,8 @@ async function runToolUseLoop(userMessage, options = {}) {
                 .join('\n\n');
               if (_inline) {
                 currentMessage += '\n\n' + _inline;
-                if (Array.isArray(_pendingStructuredBlocks)) {
-                  _pendingStructuredBlocks.push({ type: 'text', text: _inline });
+                if (Array.isArray(_turn.structuredBlocks)) {
+                  _turn.structuredBlocks.push({ type: 'text', text: _inline });
                 }
               }
             }
@@ -10622,7 +10359,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             _accumUsage(_usageTotals, summaryResult.tokenUsage);
           }
           const summaryText = summaryResult?.reply || 'Tool calls failed repeatedly.';
-          return {
+          return _finalExit('consecutive-failure', false, {
             finalResponse: _stripToolCalls(_stripExecutionPlan(summaryText)),
             toolCallLog,
             iterations: iteration,
@@ -10631,7 +10368,7 @@ async function runToolUseLoop(userMessage, options = {}) {
             consecutiveFailureBailout: true,
             conversationMessages,
             executedCallKeys,
-          };
+          });
         }
       } else {
         consecutiveFailureIterations = 0;
@@ -10885,6 +10622,14 @@ require('./toolUseLoopHelpers').setToolUseLoopHelpersDeps({
 // The 4-function interrupt family + its fallback const moved verbatim to
 // loop/interrupt.js (T-021 C3-P10); re-required + re-exported at the top of this
 // file and near the tail exports (public surface unchanged).
+
+// ── loop/factCheck.js (T-012 第二十八批 pure-leaf slice) ──
+// 防幻觉两叶收尾合并家族(_FACT_CHECK_MAX_READS/_FACT_CHECK_MAX_FILE_BYTES 护栏常量、
+// _factCheckVersionSet 惰性缓存、_factCheckPathRoots/_factCheckVersionCatalog/
+// _factCheckMakeFileReader/_factCheckNoteBody/_mergeAntiHallucinationNote)relocated
+// verbatim to ./loop/factCheck.js;rebound here so the two answerVerifier wiring call
+// sites above are unchanged.孪生副本(gateway/aiGatewayGenerateMethod.js 内联份)不动。
+const { _mergeAntiHallucinationNote } = require('./loop/factCheck');
 
 module.exports = {
   // Core loop (remains in this file)

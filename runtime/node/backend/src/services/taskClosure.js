@@ -111,6 +111,108 @@ function verificationCommandRan(toolCallLog) {
   return _goalVerifyRan(toolCallLog);
 }
 
+// ── 未完成步骤收集（CC TodoWrite 对齐）──────────────────────────────────────────
+// 任务/todo 写入型工具名：出现在本轮 toolCallLog 里即证明「任务看板本轮是活的」。
+// 看板是**跨会话持久化**的（largeTaskRuntimeStore 落盘），所以绝不能让上一个
+// 会话遗留的 pending 条目污染本轮的完成判定 —— 只有本轮真写过看板时才采信它。
+const _TASK_WRITE_TOOLS = new Set(['taskcreate', 'taskupdate', 'todowrite', 'taskstop']);
+
+// 归一到 incompleteSteps 认得的三个词表值，避免第二套状态词漂移。
+const _DONE_STATUSES = new Set(['completed', 'done', 'complete', 'finished', 'succeeded']);
+const _SKIP_STATUSES = new Set([
+  'skipped',
+  'n-a',
+  'na',
+  'not-applicable',
+  'cancelled',
+  'failed',
+  'error',
+  'dead_letter',
+]);
+
+/**
+ * 本轮是否写过任务看板。纯函数、绝不抛。
+ * @param {Array<object>} [toolCallLog]
+ * @returns {boolean}
+ */
+function taskBoardLiveThisTurn(toolCallLog) {
+  if (!Array.isArray(toolCallLog)) {
+    return false;
+  }
+  for (const _e of toolCallLog) {
+    // 归一时剥掉分隔符：canonical 名是 PascalCase（TaskUpdate），历史形状可能带
+    // 下划线/连字符（task_update / task-update），三者必须命中同一个键。
+    const _name = _str(_e && (_e.tool || _e.name))
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    if (_TASK_WRITE_TOOLS.has(_name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 收集本轮的未完成步骤（执行计划 + 任务看板），供 {@link decideClosure} 的 planSteps 用。
+ *
+ * 为什么存在：toolUseLoopCore 此前把 planSteps **硬编码成 null**，decideClosure
+ * 结构上看不到任何未完成步骤 ——「还有 N 个 todo 没做」这个事实从未进入完成判定，
+ * 模型一句「已完成」即可收尾。这是「任务没真做完就中断」的根因之一。
+ *
+ * 只做**收集 + 归一 + 去重**，不做完成性判定：哪些算未完成由 {@link incompleteSteps}
+ * 单一裁决（本函数把状态归一成它认得的 completed / skipped / pending 三档），
+ * 避免第二套状态词表漂移。
+ *
+ * @param {object|null} [executionPlan] `{steps:[{label|title|name|text|step,status}]}`
+ * @param {Array<object>} [toolCallLog] 本轮工具执行记录（判看板是否本轮存活）
+ * @param {Function} [listTasks] 取任务看板（IO 由调用方注入，本叶子零 IO）
+ * @returns {Array<{label:string,status:string}>}
+ */
+function collectPlanSteps(executionPlan, toolCallLog, listTasks) {
+  const _out = [];
+  const _seen = new Set();
+  const _push = (label, status) => {
+    const _text = _str(label).trim().slice(0, 140);
+    const _key = _text.toLowerCase();
+    if (!_key || _seen.has(_key)) {
+      return;
+    }
+    _seen.add(_key);
+    const _raw = _str(status).trim().toLowerCase();
+    _out.push({
+      label: _text,
+      status: _DONE_STATUSES.has(_raw)
+        ? 'completed'
+        : _SKIP_STATUSES.has(_raw)
+          ? 'skipped'
+          : 'pending',
+    });
+  };
+  const _steps = executionPlan && Array.isArray(executionPlan.steps) ? executionPlan.steps : [];
+  for (const _s of _steps) {
+    if (_s) {
+      _push(_s.label || _s.title || _s.name || _s.text || _s.step, _s.status);
+    }
+  }
+  if (taskBoardLiveThisTurn(toolCallLog) && typeof listTasks === 'function') {
+    let _tasks = [];
+    try {
+      _tasks = listTasks() || [];
+    } catch {
+      /* 看板读取失败 → 视作无待办，绝不阻断收尾判定 */
+    }
+    if (Array.isArray(_tasks)) {
+      for (const _t of _tasks) {
+        if (_t) {
+          _push(_t.activeForm || _t.subject || _t.description || _t.id, _t.status);
+        }
+      }
+    }
+  }
+  return _out;
+}
+
 /**
  * 计划步骤中**未完成**的条目。step.status ∈ completed/skipped/n-a/pending…；
  * 判定为「已完成」的只有 completed；其余（含 pending/undefined/in_progress）都算未完成（保守）。
@@ -293,6 +395,8 @@ module.exports = {
   claimsVerificationWithoutEvidence,
   verificationCommandRan,
   incompleteSteps,
+  taskBoardLiveThisTurn,
+  collectPlanSteps,
   resolveMaxRedrives,
   buildRedriveMessage,
   buildPartialDeliveryNote,
