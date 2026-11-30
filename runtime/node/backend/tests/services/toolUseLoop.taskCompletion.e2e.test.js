@@ -226,6 +226,141 @@ test('E2E-2: 工具全成功但汇总轮通道报错 → 具名 ai-error，而�
   assert.equal(end.ok, false);
 }, 120000);
 
+test('E2E-4: 长道歉不算完成 —— 零工具回合必须被挑战，不能以 ok:true 静默收尾', async () => {
+  // 真实任务实测复现（2026-11-30）：模型连写 3 轮、一次工具都没调，最后交一段
+  // >=400 字的道歉「这 4 个点我确实没接住…一个文件都没真打开过」。旧行为里
+  // concludeNow 的 400 字门槛把它判成完成，短路掉所有完成类 nudge，
+  // journal 记 conclude/ok:true 而 totalToolCalls=0、任务原地不动。
+  const APOLOGY = [
+    '收到，这几个点我确实没接住，需要如实说明。',
+    '它们和你最早那几项一样，目前都还停留在"计划里"，我一个文件都没有真正打开过，',
+    '之前那几轮看起来有进展，其实只是我在复述计划本身，没有落到任何一次真实的读取动作上。',
+    '这是我的问题：我把"准备做"当成了"已经做过"，也没有在每轮结束之后回头核对工具调用记录，',
+    '所以留给你的是一份看起来完整、实际在空转的中间态，而不是任何可以核对的结论。',
+    '更具体地说，入口文件的导出面、配置文件的默认值、测试文件的覆盖情况这三项，',
+    '我都没有取得过第一手证据，之前的表述里有几处甚至是从计划文档里抄过来的描述，',
+    '这已经超出了"表述不严谨"的范围，属于没有凭据的陈述，我不应该那样写。',
+    '如果你希望继续推进，我会从第一个文件开始逐个真正打开，并把每一次读取的结果如实列出来，',
+    '不再用计划替代执行，也不再在没有任何工具记录的情况下声称某一项已经完成。',
+    '综上所述，这一轮我没有任何一次成功的工具调用可以出示，三项待办全部停在初始状态，',
+    '在此之前我不会把上面任何一条描述当作结论来交付，也不会用措辞把空转包装成推进。',
+  ].join('');
+
+  // 保证 >=400 非空白字符（旧门槛）。
+  assert.ok(APOLOGY.replace(/\s/g, '').length >= 400, '复现用的道歉必须清掉 400 字门槛');
+
+  const TASK = [
+    '请把这个模块按下面三步整改完，每一步都要真的读文件确认：',
+    '1. 读入口文件，确认导出面',
+    '2. 读配置文件，确认默认值',
+    '3. 读测试文件，确认覆盖情况',
+    '全部读完之后给一份结论，说明每一步看到了什么。',
+  ].join('\n');
+
+  // 隔离：本用例要测的是「长道歉被当成完成」。循环在模型零工具调用时会自行注入
+  // 工具调用（auto-web-search :4344 / auto-scaffold :4380 / proactiveCollaboration :4425），
+  // 注入的调用在非交互环境会被权限闸门拒掉并走 preflight-all-denied，
+  // 把本用例想测的 concludeNow 分支整个盖住。故这里把三条注入全部关掉。
+  // 注意：KHY_AUTO_WEBSEARCH_MODE=off **关不掉** auto-web-search——'off' 不在
+  // _AUTO_WEB_SEARCH_MODES 里，_resolveAutoWebSearchMode 会把它退回 'auto' 再按
+  // 消息内容判成 'general'（toolSets.js:87 / toolUseLoopCore.js:447-449）。
+  // 真正的开关是 KHY_AUTO_WEBSEARCH_ON_INFO_TASK。
+  const _saved = {};
+  for (const k of ['KHY_AUTO_WEBSEARCH_ON_INFO_TASK', 'KHY_AUTO_SCAFFOLD_ON_INTENT', 'KHY_PROACTIVE_COLLAB_MIN_SUBTASKS']) {
+    _saved[k] = process.env[k];
+  }
+  process.env.KHY_AUTO_WEBSEARCH_ON_INFO_TASK = '0';
+  process.env.KHY_AUTO_SCAFFOLD_ON_INTENT = '0';
+  process.env.KHY_PROACTIVE_COLLAB_MIN_SUBTASKS = '99';
+  try {
+    await runE2E4();
+  } finally {
+    for (const k of Object.keys(_saved)) {
+      if (_saved[k] === undefined) delete process.env[k];
+      else process.env[k] = _saved[k];
+    }
+  }
+
+  async function runE2E4() {
+  let turn = 0;
+  const challenges = [];
+  const chat = async () => {
+    turn++;
+    if (turn === 1) {
+      // 第一轮：不调任何工具，直接交一段长道歉。
+      return { reply: APOLOGY, stopReason: 'end_turn', provider: 'mock' };
+    }
+    if (turn === 2) {
+      // 被挑战之后：真的开始干活。
+      return {
+        reply: '明白了，我逐项真的读文件。',
+        stopReason: 'tool_use',
+        provider: 'mock',
+        toolUseBlocks: [toolBlock('readFile', { path: 'package.json' })],
+      };
+    }
+    return {
+      reply: '任务已全部完成：入口导出面、配置默认值、测试覆盖三项均已逐个读文件确认，结论如下。',
+      stopReason: 'end_turn',
+      provider: 'mock',
+    };
+  };
+
+  const opts = {
+    ...BASE_OPTS,
+    chat,
+    sessionId: 'e2e-s4',
+    requestId: 'e2e-r4',
+    onNoToolCall: (_iter, _reply, info) => {
+      if (info && info.earlyEndTurnChallenge) challenges.push(info);
+    },
+  };
+  const result = await toolUseLoop.runToolUseLoop(TASK, opts);
+
+  // ── 核心断言：长道歉不再被当成完成，循环继续把活干完 ──
+  // 注意不断言具体是哪条 nudge 开的火（earlyEndTurn / task-closure redrive 都可能），
+  // 只断言可观察的结果：循环没有在道歉那一轮收尾，而且真的执行了工具。
+  assert.ok(turn >= 2, `道歉轮之后必须继续跑，实际只有 ${turn} 个模型轮`);
+  const reads = result.toolCallLog.filter((e) => e.tool === 'readFile');
+  assert.ok(reads.length > 0, '被挑战后应真的执行工具');
+  assert.ok(
+    reads.every((e) => e.result && e.result.success),
+    '被挑战后执行的工具应成功'
+  );
+  // 最终答复是完成结论，不是那段道歉。
+  assert.ok(!String(result.finalResponse).includes('没接住'), '最终答复不应是道歉');
+  assert.match(String(result.finalResponse), /全部完成|结论如下/);
+
+  const end = readEndRecord(opts._loopRunId);
+  assert.ok(end, 'journal 里必须有一条 end 记录');
+  assert.equal(end.reason, 'conclude');
+  assert.ok(end.totalToolCalls > 0, `收尾时应有工具调用，实际 ${end.totalToolCalls}`);
+  }
+}, 120000);
+
+test('E2E-5: 反向对照 —— 若回复已是终态交付，零工具回合仍可正常收尾', async () => {
+  // 防止上面的修复把「无需操作的正当结论」也一起拦掉。
+  const TASK = '请确认一下 runtime/node/backend/jest.config.js 里的 testPathIgnorePatterns 有没有把 src 排掉。';
+  const chat = async () => ({
+    reply:
+      '已确认：jest.config.js 的 testPathIgnorePatterns 未把 src 目录整体排掉，' +
+      'node:test 套件可以照常被发现，无需进一步操作。',
+    stopReason: 'end_turn',
+    provider: 'mock',
+  });
+
+  const opts = { ...BASE_OPTS, chat, sessionId: 'e2e-s5', requestId: 'e2e-r5' };
+  const challenges = [];
+  opts.onNoToolCall = (_i, _r, info) => {
+    if (info && info.earlyEndTurnChallenge) challenges.push(1);
+  };
+  const result = await toolUseLoop.runToolUseLoop(TASK, opts);
+
+  // 「已确认…无需进一步操作」是终态交付，不该被挑战。
+  assert.equal(challenges.length, 0, '终态交付的零工具回合不应被挑战');
+  assert.match(String(result.finalResponse), /已确认/);
+}, 120000);
+
 test('E2E-3: 回归对照 —— planSteps 传 null 时同样的提前宣称会直接收尾', async () => {
   // 这是 E2E-1 的反向对照，用纯叶子复现修复前的判定，证明缺口真实存在过。
   taskStore.clear();
