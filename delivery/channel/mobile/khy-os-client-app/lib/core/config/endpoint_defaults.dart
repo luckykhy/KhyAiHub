@@ -66,6 +66,9 @@ const String kDefaultVisionModel = 'gelab-zero-4b';
 /// 端点与门控分开，改镜像时只动这一个值，不会漏掉另一处。
 const String kOpencodeZenBaseUrl = 'https://opencode.ai/zen/v1';
 
+/// OpenCode 官网登录 / Console 入口。账号 Key 只在这里生成，客户端不代登录。
+const String kOpencodeAuthUrl = 'https://opencode.ai/auth';
+
 /// Amoo 对话记录镜像的内置 mock 服务端地址（仅开发/验证用）。
 ///
 /// 为什么落在这里而不是真实地址：本仓没有 Amoo 侧数据服务，接口契约也只定了
