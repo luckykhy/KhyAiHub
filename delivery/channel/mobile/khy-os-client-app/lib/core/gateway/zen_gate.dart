@@ -18,14 +18,13 @@ import 'zen_errors.dart';
 /// 回 403 FreeTierError（can only be used from within OpenCode）——而这与
 /// key 填错、网络不通看起来一模一样。
 ///
-/// 上游的三道门（2026-10-24 实测 + 2026-11-17 复测，见 docs/opencode-provider-keys.md §9）：
+/// 上游的三道门（实测记录见 docs/opencode-provider-keys.md §9）：
 ///   · UA 必须是 `opencode/<channel>/<version>/<client>` 形态；
 ///   · 请求体必须 stream:true 且 tools[] 里同时有 bash 和 read；
-///   · **免费额度按客户端凭据发放，不按 IP / 设备 / 模型**。2026-11-17 实测：
-///     换 session/project、换模型、换 IPv4/IPv6、换设备、换网段仍是 429；而真正的
-///     opencode 客户端在同一台机器、同一网络、未登录时能正常回答。未登录的请求
-///     （`Bearer public` 或不带 Authorization）落进一个共享匿名池，池子空了就 429。
-///     填入账号 Key（官网登录后只勾免费模型生成）才走账号额度。
+///   · **免费额度按公网出口 IP（或网段）分桶**。同一出口下的设备共享匿名额度，
+///     `Bearer public` 或不带 Authorization 落进匿名池，池子空了就 429。换设备、
+///     换 session/project、换模型都不会改变额度；换公网出口或绑定账号 Key 才会
+///     进入另一个额度桶。填入账号 Key（官网登录后只勾免费模型生成）才走账号额度。
 ///
 /// 因此身份仍然是「这台设备一份、跨重启稳定」：进程级随机 id 每重启换一次，正是
 /// 上游反滥用模型里最像批量刷量的形态。身份由原生层交来的设备种子**纯函数派生**
@@ -381,7 +380,7 @@ class ZenGate {
         if (includeContentType) 'Content-Type': 'application/json',
       };
     }
-    final h = await headers();
+    final h = await headers(bearer: apiKey);
     if (includeContentType) h['Content-Type'] = 'application/json';
     return h;
   }
@@ -502,7 +501,7 @@ class ZenGate {
         data: body,
         options: Options(
           headers: {
-            ...await headers(),
+            ...await headers(bearer: apiKey),
             'Content-Type': 'application/json',
           },
           responseType: ResponseType.stream,

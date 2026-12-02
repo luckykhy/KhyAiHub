@@ -62,6 +62,16 @@ class AppDriverRegistry {
         _ => driverId,
       };
 
+  /// chip 与顶栏副标题用的短名。picker 可以写 [displayName] 那么长，
+  /// chip 只有几十 dp，塞进去只会被截断成两截谁也认不出的字。
+  static String shortName(String driverId) => switch (driverId) {
+        'amoo' => 'Amoo',
+        'local' => '本机模型',
+        'pc-bridge' => '电脑桥',
+        'script' => '本地脚本',
+        _ => displayName(driverId),
+      };
+
   /// 这个 driver 是否有独立状态面（目前只有 amoo 有任务卡）。
   static bool hasStatusCard(String driverId) => driverId == 'amoo';
 }

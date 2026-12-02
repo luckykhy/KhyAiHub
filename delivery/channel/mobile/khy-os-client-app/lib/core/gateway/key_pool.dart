@@ -66,6 +66,7 @@ class KeyEntry {
   final String keyId;
   final String provider;
   final String key;
+  final String? familyKeyId;
   final String endpoint;
   int priority;
   String label;
@@ -81,6 +82,7 @@ class KeyEntry {
     required this.keyId,
     required this.provider,
     required this.key,
+    this.familyKeyId,
     this.endpoint = '',
     this.priority = 0,
     this.label = '',
@@ -99,12 +101,14 @@ class KeySelection {
   final String key;
   final String endpoint;
   final String label;
+  final String? familyKeyId;
 
   const KeySelection({
     required this.keyId,
     required this.key,
     required this.endpoint,
     required this.label,
+    this.familyKeyId,
   });
 }
 
@@ -206,6 +210,7 @@ class KeyPool {
   final DateTime Function() _clock;
   final Future<String?> Function() _read;
   final Future<void> Function(String) _write;
+  final Future<String?> Function(String familyKeyId)? _resolveFamilyKey;
 
   static const _storage = FlutterSecureStorage();
 
@@ -215,9 +220,11 @@ class KeyPool {
     DateTime Function()? clock,
     Future<String?> Function()? read,
     Future<void> Function(String)? write,
+    Future<String?> Function(String familyKeyId)? resolveFamilyKey,
   })  : _clock = clock ?? (() => DateTime.now()),
         _read = read ?? _secureRead,
-        _write = write ?? _secureWrite;
+        _write = write ?? _secureWrite,
+        _resolveFamilyKey = resolveFamilyKey;
 
   static Future<String?> _secureRead() => _storage.read(key: kKeyPoolStorageKey);
 
@@ -251,11 +258,13 @@ class KeyPool {
       if (list is! List) continue;
       for (final item in list) {
         if (item is! Map) continue;
+        final familyKeyId = item['familyKeyId']?.toString();
         final key = item['key']?.toString() ?? '';
-        if (key.isEmpty) continue;
+        if (key.isEmpty && (familyKeyId == null || familyKeyId.isEmpty)) continue;
         _register(
           group.key,
           key: key,
+          familyKeyId: familyKeyId,
           endpoint: item['endpoint']?.toString() ?? '',
           priority: (item['priority'] as num?)?.toInt() ?? 0,
           label: item['label']?.toString() ?? '',
@@ -282,6 +291,33 @@ class KeyPool {
     final entry = _register(
       provider,
       key: trimmed,
+      endpoint: endpoint,
+      priority: priority,
+      label: label,
+    );
+    await _persist();
+    return entry;
+  }
+
+  /// Adds a reference to a family-vault Key. Only the opaque keyId is persisted;
+  /// the secret remains in the unlocked family runtime.
+  Future<KeyEntry> addFamilyKeyReference(
+    String provider, {
+    required String familyKeyId,
+    String endpoint = '',
+    int priority = kUserKeyPriority,
+    String label = '',
+  }) async {
+    final id = familyKeyId.trim();
+    if (id.isEmpty) throw ArgumentError('familyKeyId 不能为空');
+    final existing = _pool[provider] ?? const [];
+    if (existing.any((entry) => entry.familyKeyId == id)) {
+      throw KeyPoolException('该家庭 Key 已存在于这个供应商的密钥池');
+    }
+    final entry = _register(
+      provider,
+      key: '',
+      familyKeyId: id,
       endpoint: endpoint,
       priority: priority,
       label: label,
@@ -335,7 +371,30 @@ class KeyPool {
       key: entry.key,
       endpoint: entry.endpoint,
       label: entry.label,
+      familyKeyId: entry.familyKeyId,
     );
+  }
+
+  /// Resolves a family reference at request time. A locked/missing family key
+  /// fails closed; callers must not fall back to sending the empty placeholder.
+  Future<KeySelection> resolveSelection(KeySelection selection) async {
+    final familyKeyId = selection.familyKeyId;
+    if (familyKeyId == null || familyKeyId.isEmpty) return selection;
+    final resolver = _resolveFamilyKey;
+    if (resolver == null) throw KeyPoolException('家庭保险库未解锁或未配置');
+    final secret = await resolver(familyKeyId);
+    if (secret == null || secret.isEmpty) throw KeyPoolException('家庭保险库已锁定或 Key 不可用');
+    return KeySelection(
+      keyId: selection.keyId,
+      key: secret,
+      endpoint: selection.endpoint,
+      label: selection.label,
+    );
+  }
+
+  Future<KeySelection?> pickResolved(String provider) async {
+    final selection = pick(provider);
+    return selection == null ? null : resolveSelection(selection);
   }
 
   /// 请求成功：退避级数衰减一级。桌面 markSuccess 不同步清 cooldownUntil
@@ -397,7 +456,7 @@ class KeyPool {
       }
       return KeyStatusView(
         keyId: e.keyId,
-        keyPreview: maskKey(e.key),
+        keyPreview: e.familyKeyId == null ? maskKey(e.key) : '家庭 Key ${e.familyKeyId}',
         label: e.label,
         priority: e.priority,
         status: e.status,
@@ -426,14 +485,23 @@ class KeyPool {
   KeyEntry _register(
     String provider, {
     required String key,
+    String? familyKeyId,
     String endpoint = '',
     int priority = 0,
     String label = '',
   }) {
+    // The lookup handle is runtime-only (never persisted), so it can carry the
+    // provider namespace without changing the storage format. Keep the opaque
+    // family id visible for diagnostics; the provider digest prevents two
+    // providers referencing the same family key from sharing one _byId entry.
+    final familyLookupId = familyKeyId == null
+        ? null
+        : 'family:${keyIdFor(provider, familyKeyId)}:$familyKeyId';
     final entry = KeyEntry(
-      keyId: keyIdFor(provider, key),
+      keyId: familyLookupId ?? keyIdFor(provider, key),
       provider: provider,
       key: key,
+      familyKeyId: familyKeyId,
       endpoint: endpoint,
       priority: priority,
       label: label,
@@ -452,6 +520,7 @@ class KeyPool {
         group.key: group.value
             .map((e) => {
                   'key': e.key,
+                  if (e.familyKeyId != null) 'familyKeyId': e.familyKeyId,
                   'endpoint': e.endpoint,
                   'priority': e.priority,
                   'label': e.label,

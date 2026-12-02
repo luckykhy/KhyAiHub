@@ -266,7 +266,7 @@ class OpenAIAdapter implements ProviderAdapter {
         data: body,
         options: Options(
           headers: zen
-              ? await ZenGate.headers()
+              ? await ZenGate.headers(bearer: apiKey)
               : {
                   'Authorization': 'Bearer $apiKey',
                   'Content-Type': 'application/json',

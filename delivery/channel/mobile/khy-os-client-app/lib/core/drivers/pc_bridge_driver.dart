@@ -5,6 +5,8 @@ import 'package:khy_os_client/core/config/app_config.dart';
 import 'package:khy_os_client/core/drivers/driver.dart';
 import 'package:khy_os_client/core/drivers/driver_event.dart';
 import 'package:khy_os_client/core/gateway/khyos_api.dart';
+import 'package:khy_os_client/core/family_vault/profile/family_vault_runtime.dart';
+import 'package:khy_os_client/core/family_vault/sync/family_vault_sync_client.dart';
 
 /// pc-bridge 的网关缝。
 ///
@@ -15,6 +17,7 @@ abstract class PcBridgeGateway {
     required String question,
     required List<Map<String, String>> history,
     String? sessionId,
+    String? profileId,
   });
 }
 
@@ -28,8 +31,37 @@ class KhyOsApiGateway implements PcBridgeGateway {
     required String question,
     required List<Map<String, String>> history,
     String? sessionId,
-  }) =>
-      _api.streamChat(question: question, history: history, sessionId: sessionId);
+    String? profileId,
+  }) async* {
+    final runtime = FamilyVaultRuntime.instance;
+    final vault = await runtime.status();
+    if (vault.activeProfileId.isNotEmpty) {
+      final connection = await _api.loadConnection();
+      final deviceId = connection?.deviceId ?? '';
+      if (deviceId.isEmpty) {
+        throw const RemoteVaultReadyException(RemoteVaultDenyReason.unpaired, '可信节点未连接');
+      }
+      final client = FamilyVaultSyncClient(
+        baseUrl: connection!.apiBaseUrl,
+        token: connection.accessToken ?? '',
+        deviceId: runtime.store.deviceId,
+      );
+      runtime.configureRemote(
+        client: client,
+        gate: RemoteVaultGate(
+          probe: HttpRemoteVaultStatusProbe(client),
+          isTrustedDevice: (candidate) => candidate == deviceId,
+        ),
+      );
+      await runtime.assertRemoteNodeReady(deviceId);
+    }
+    yield* _api.streamChat(
+      question: question,
+      history: history,
+      sessionId: sessionId,
+      profileId: vault.activeProfileId.isEmpty ? null : vault.activeProfileId,
+    );
+  }
 }
 
 /// pc-bridge driver（§2.4）：既有 127.0.0.1 桥的 SSE 流 → DriverEvent。
