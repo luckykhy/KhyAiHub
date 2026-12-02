@@ -148,6 +148,22 @@
             </intent-filter>
         </service>
 
+        <!-- Amoo MITM：默认关闭、无开机Receiver、START_NOT_STICKY。
+             只有用户在设置里明确同意后才允许 MainActivity 拉起；VPN 白名单
+             只包含 com.stepos.ailauncher。API 34+ 用 specialUse 前台服务。 -->
+        <service
+            android:name=".bridge.amoo.AmooMitmVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService"/>
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user-consented Amoo-only TLS inspection and relay"/>
+        </service>
+
         <!-- 微信 bot 通道的保活壳（dataSync）：只 hold 进程，ilink 长轮询跑在
              Dart 侧。权限复用桥已声明的 FOREGROUND_SERVICE(_DATA_SYNC) /
              POST_NOTIFICATIONS / WAKE_LOCK，不新增。 -->

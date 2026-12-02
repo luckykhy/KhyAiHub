@@ -1,26 +1,22 @@
 // khy-canary: Khy-20261101-076-6PEXK67M
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
+
 import '../../data/models/models.dart';
 import '../config/endpoint_defaults.dart';
 import 'zen_gate.dart';
 
 /// AI Provider 能力
-enum Capability {
-  chat,
-  vision,
-  toolCall,
-  streaming,
-  imageGeneration,
-}
+enum Capability { chat, vision, toolCall, streaming, imageGeneration }
 
 /// 路由策略
 enum RoutingStrategy {
-  cost,       // 成本优先
+  cost, // 成本优先
   performance, // 性能优先
-  capability,  // 能力优先
-  specific,    // 指定模型
+  capability, // 能力优先
+  specific, // 指定模型
 }
 
 /// 聊天请求
@@ -104,10 +100,7 @@ Future<List<Map<String, dynamic>>> buildWireMessages(
 ) async {
   final out = <Map<String, dynamic>>[];
   for (final m in messages) {
-    out.add({
-      'role': m.role.name,
-      'content': await _wireContent(m),
-    });
+    out.add({'role': m.role.name, 'content': await _wireContent(m)});
   }
   return out;
 }
@@ -198,10 +191,14 @@ class OpenAIAdapter implements ProviderAdapter {
     required this.apiKey,
     required this.model,
     Dio? dio,
-  }) : _dio = dio ?? Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 60),
-        ));
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 30),
+               receiveTimeout: const Duration(seconds: 60),
+             ),
+           );
 
   @override
   bool supports(List<Capability> capabilities) {
@@ -265,12 +262,11 @@ class OpenAIAdapter implements ProviderAdapter {
         '$baseUrl/chat/completions',
         data: body,
         options: Options(
-          headers: zen
-              ? await ZenGate.headers(bearer: apiKey)
-              : {
-                  'Authorization': 'Bearer $apiKey',
-                  'Content-Type': 'application/json',
-                },
+          headers: await ZenGate.requestHeaders(
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            includeContentType: true,
+          ),
           responseType: ResponseType.stream,
         ),
       );
@@ -296,22 +292,22 @@ class OpenAIAdapter implements ProviderAdapter {
         .transform(const LineSplitter())
         .where((line) => line.startsWith('data: ') && line != 'data: [DONE]')
         .map((line) {
-      final json = jsonDecode(line.substring(6));
-      final choice = json['choices'][0];
-      final delta = choice['delta'];
+          final json = jsonDecode(line.substring(6));
+          final choice = json['choices'][0];
+          final delta = choice['delta'];
 
-      return ChatResponse(
-        id: json['id'] ?? '',
-        content: delta['content'] ?? '',
-        // 思维链走的是 delta 里的另一个键，不是一个带 type 标签的 chunk 类型。
-        // 老写法只读 delta['content']，于是 reasoning_content / thinking
-        // 被静默丢掉——上游明明发了，屏幕上什么都没有。
-        reasoning: reasoningTextOf(delta),
-        role: MessageRole.assistant,
-        done: choice['finish_reason'] != null,
-        model: json['model'],
-      );
-    });
+          return ChatResponse(
+            id: json['id'] ?? '',
+            content: delta['content'] ?? '',
+            // 思维链走的是 delta 里的另一个键，不是一个带 type 标签的 chunk 类型。
+            // 老写法只读 delta['content']，于是 reasoning_content / thinking
+            // 被静默丢掉——上游明明发了，屏幕上什么都没有。
+            reasoning: reasoningTextOf(delta),
+            role: MessageRole.assistant,
+            done: choice['finish_reason'] != null,
+            model: json['model'],
+          );
+        });
   }
 }
 
@@ -323,9 +319,7 @@ class DeepSeekAdapter extends OpenAIAdapter {
     required super.apiKey,
     required super.model,
     super.dio,
-  }) : super(
-          baseUrl: 'https://api.deepseek.com/v1',
-        );
+  }) : super(baseUrl: 'https://api.deepseek.com/v1');
 }
 
 /// Anthropic Claude 适配器
@@ -347,11 +341,15 @@ class AnthropicAdapter implements ProviderAdapter {
     required this.apiKey,
     this.model = 'claude-sonnet-4-20250514',
     Dio? dio,
-  }) : _dio = dio ?? Dio(BaseOptions(
-          baseUrl: 'https://api.anthropic.com/v1',
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 120),
-        ));
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: 'https://api.anthropic.com/v1',
+               connectTimeout: const Duration(seconds: 30),
+               receiveTimeout: const Duration(seconds: 120),
+             ),
+           );
 
   @override
   bool supports(List<Capability> capabilities) => true;
@@ -365,11 +363,13 @@ class AnthropicAdapter implements ProviderAdapter {
         'max_tokens': request.maxTokens ?? 4096,
         'messages': await buildWireMessages(request.messages),
       },
-      options: Options(headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
-      }),
+      options: Options(
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+        },
+      ),
     );
 
     final data = response.data;
@@ -382,7 +382,8 @@ class AnthropicAdapter implements ProviderAdapter {
           ? TokenUsage(
               promptTokens: data['usage']['input_tokens'] ?? 0,
               completionTokens: data['usage']['output_tokens'] ?? 0,
-              totalTokens: (data['usage']['input_tokens'] ?? 0) +
+              totalTokens:
+                  (data['usage']['input_tokens'] ?? 0) +
                   (data['usage']['output_tokens'] ?? 0),
             )
           : null,
@@ -417,36 +418,36 @@ class AnthropicAdapter implements ProviderAdapter {
         .transform(const LineSplitter())
         .where((line) => line.startsWith('data: '))
         .map((line) {
-      final json = jsonDecode(line.substring(6));
-      // 思维链在 Anthropic 协议里是**另一种 block**，不是 content 的另一种
-      // 形状：content_block_start 先报一个 type=thinking 的块，随后每个
-      // content_block_delta 带 type=thinking_delta 与 delta.thinking。
-      //
-      // 所以这里必须按 delta 自己的 type 分派，而不能像老写法那样对每个
-      // content_block_delta 都读 json['delta']['text']——thinking_delta 的
-      // delta 里没有 text 键，且 message_start / content_block_start /
-      // message_stop 这些事件根本没有 delta，老写法在它们上面会抛。
-      String content = '';
-      String? reasoning;
-      final type = json['type'];
-      final delta = json['delta'];
-      if (type == 'content_block_delta' && delta is Map) {
-        if (delta['type'] == 'thinking_delta') {
-          reasoning = reasoningTextOf(delta.cast<String, dynamic>());
-        } else {
-          content = delta['text'] ?? '';
-        }
-      }
-      return ChatResponse(
-        // 老写法是 json['message?']['id'] —— 键名多个问号，永远取不到值，
-        // 取到 null 后再下标还会抛。改成安全取法：message 段只在
-        // message_start / message_delta 上有，其余事件本来就没有 id。
-        id: (json['message'] as Map?)?['id'] ?? '',
-        content: content,
-        reasoning: reasoning,
-        done: type == 'message_stop',
-      );
-    });
+          final json = jsonDecode(line.substring(6));
+          // 思维链在 Anthropic 协议里是**另一种 block**，不是 content 的另一种
+          // 形状：content_block_start 先报一个 type=thinking 的块，随后每个
+          // content_block_delta 带 type=thinking_delta 与 delta.thinking。
+          //
+          // 所以这里必须按 delta 自己的 type 分派，而不能像老写法那样对每个
+          // content_block_delta 都读 json['delta']['text']——thinking_delta 的
+          // delta 里没有 text 键，且 message_start / content_block_start /
+          // message_stop 这些事件根本没有 delta，老写法在它们上面会抛。
+          String content = '';
+          String? reasoning;
+          final type = json['type'];
+          final delta = json['delta'];
+          if (type == 'content_block_delta' && delta is Map) {
+            if (delta['type'] == 'thinking_delta') {
+              reasoning = reasoningTextOf(delta.cast<String, dynamic>());
+            } else {
+              content = delta['text'] ?? '';
+            }
+          }
+          return ChatResponse(
+            // 老写法是 json['message?']['id'] —— 键名多个问号，永远取不到值，
+            // 取到 null 后再下标还会抛。改成安全取法：message 段只在
+            // message_start / message_delta 上有，其余事件本来就没有 id。
+            id: (json['message'] as Map?)?['id'] ?? '',
+            content: content,
+            reasoning: reasoning,
+            done: type == 'message_stop',
+          );
+        });
   }
 }
 
@@ -469,10 +470,14 @@ class OllamaAdapter implements ProviderAdapter {
     this.baseUrl = kDefaultOllamaBaseUrl,
     this.model = kDefaultOllamaModel,
     Dio? dio,
-  }) : _dio = dio ?? Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 120),
-        ));
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 120),
+             ),
+           );
 
   @override
   bool supports(List<Capability> capabilities) {
@@ -487,13 +492,9 @@ class OllamaAdapter implements ProviderAdapter {
         'model': request.model ?? model,
         'messages': await buildWireMessages(request.messages),
         'stream': false,
-        'options': {
-          'temperature': request.temperature,
-        },
+        'options': {'temperature': request.temperature},
       },
-      options: Options(headers: {
-        'Content-Type': 'application/json',
-      }),
+      options: Options(headers: {'Content-Type': 'application/json'}),
     );
 
     final data = response.data;
@@ -517,14 +518,10 @@ class OllamaAdapter implements ProviderAdapter {
         'model': request.model ?? model,
         'messages': await buildWireMessages(request.messages),
         'stream': true,
-        'options': {
-          'temperature': request.temperature,
-        },
+        'options': {'temperature': request.temperature},
       },
       options: Options(
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: {'Content-Type': 'application/json'},
         responseType: ResponseType.stream,
       ),
     );
@@ -536,15 +533,15 @@ class OllamaAdapter implements ProviderAdapter {
         .transform(const LineSplitter())
         .where((line) => line.isNotEmpty)
         .map((line) {
-      final json = jsonDecode(line);
-      return ChatResponse(
-        id: '',
-        content: json['message']['content'] ?? '',
-        reasoning: reasoningTextOf(json['message']),
-        done: json['done'] ?? false,
-        model: json['model'],
-      );
-    });
+          final json = jsonDecode(line);
+          return ChatResponse(
+            id: '',
+            content: json['message']['content'] ?? '',
+            reasoning: reasoningTextOf(json['message']),
+            done: json['done'] ?? false,
+            model: json['model'],
+          );
+        });
   }
 
   /// 检查 Ollama 是否运行

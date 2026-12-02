@@ -745,7 +745,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                     ? '当前构建没有内置密钥：选择提供商后，在下方 API 配置里填写 Key 即可使用'
                     : BuiltInKeys.providers.values.any((p) => p.hasKey)
                     ? '带绿点的提供商已内置密钥，选择即可用；其余选择后在下方 API 配置里填写 Key'
-                    : '本构建没有内置账号密钥；标记「免费档」的提供商无需密钥，其余需在下方填写 Key',
+                    : '本构建没有内置账号密钥；「免费档」无需密钥，「Amoo · 本机助手」使用设备本地令牌，其余需在下方填写 Key',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppText.secondary.copyWith(color: palette.textSecondary),
@@ -767,6 +767,39 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   onOpenConsole: _openOpencodeConsole,
                   onTest: _test,
                   onClear: _clearZenKey,
+                ),
+              // Amoo runtime credential indicator. The bearer itself never
+              // enters AppConfig or this widget tree.
+              if (_config != null &&
+                  _config!.isAmooLocalProvider &&
+                  !_config!.hasUserKey)
+                Container(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.dense),
+                  padding: const EdgeInsets.all(AppSpacing.dense),
+                  decoration: BoxDecoration(
+                    color: palette.success.withValues(alpha: AppAlpha.weakFill),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    border: Border.all(
+                      color: palette.success.withValues(
+                        alpha: AppAlpha.strokeWeak,
+                      ),
+                      width: AppStroke.thin,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock, size: 16, color: palette.success),
+                      const SizedBox(width: AppSpacing.dense),
+                      Expanded(
+                        child: Text(
+                          '本机助手使用设备本地令牌，无需远程 API Key；令牌不写入配置',
+                          style: AppText.secondary.copyWith(
+                            color: palette.success,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               // Built-in key indicator
               if (_config != null &&
@@ -804,6 +837,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
               if (_config != null &&
                   !_config!.hasUserKey &&
                   !_config!.hasBuiltInKey &&
+                  !_config!.isAmooLocalProvider &&
                   _config!.baseUrl.isNotEmpty)
                 Container(
                   margin: const EdgeInsets.only(bottom: AppSpacing.dense),
@@ -849,7 +883,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 _labeledFieldWithToggle(
                   'API Key',
                   _apiKey,
-                  hint: '粘贴服务商提供的 API Key',
+                  hint: _config?.isAmooLocalProvider == true
+                      ? '本机助手无需远程 Key；填写后优先使用'
+                      : '粘贴服务商提供的 API Key',
                   palette: palette,
                   visible: _showKey,
                   onToggle: () => setState(() => _showKey = !_showKey),
@@ -2139,7 +2175,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
               final noEndpoint = !p.endpointConfigured;
               return ListTile(
                 dense: true,
-                leading: !isActive && p.hasKey
+                leading: !isActive && (p.hasKey || p.runtimeCredential)
                     ? Container(
                         width: 8,
                         height: 8,
@@ -2171,6 +2207,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                       ? '端点未配置（本机跑 scripts/gen_keys.py 贴回后生效）'
                       : p.keyless
                       ? '免费档 · 无需密钥 · ${p.models.length} 个模型'
+                      : p.runtimeCredential
+                      ? '本机凭证 · 无需远程 Key · ${p.models.length} 个模型'
                       : p.hasKey
                       ? '内置密钥 · ${p.models.length} 个模型'
                       : '无内置密钥 · ${p.models.length} 个模型',
@@ -2179,7 +2217,12 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   style: AppText.secondary.copyWith(
                     // 端点没配是唯一需要用户马上动手的事；选中了却还没有 key
                     // （且不是免费档）同样值得提醒。其余保持中性。
-                    color: noEndpoint || (isActive && !p.hasKey && !p.keyless)
+                    color:
+                        noEndpoint ||
+                            (isActive &&
+                                !p.hasKey &&
+                                !p.keyless &&
+                                !p.runtimeCredential)
                         ? palette.warning
                         : palette.textSecondary,
                   ),
@@ -2196,8 +2239,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   setState(() {
                     _baseUrl.text = p.baseUrl;
                     _model.text = p.defaultModel;
-                    if (p.hasKey) {
-                      _apiKey.text = ''; // Clear user key → use built-in
+                    if (p.hasKey || p.runtimeCredential) {
+                      _apiKey.text = ''; // Clear stale user key → use built-in/runtime credential
                     }
                   });
                   // 选中即落盘。以前只填表单不保存，用户选完直接去聊天页换模型，

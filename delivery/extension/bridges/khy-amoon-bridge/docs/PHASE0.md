@@ -94,3 +94,15 @@ node scripts\probe-amoon.js show --state-dir <state>
 
 `phone khy_ask` 还额外要求 `capability.json` 的 `http: true`；只有 `status=verified` 而没有
 `http:true` 仍然保持关闭。
+
+## APK AgentBus artifact 旁路（2026-12-02）
+
+KhyAiHub APK 的 Amoo/AgentBus 适配器会把 `write` 工具调用发布到：
+
+```text
+/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json
+```
+
+本扩展的 `amoo_local` 已真机验证可拉取该 manifest、校验 SHA-256 并同步到 PC 工作区
+（当前 `D:\Portable`）。这证明 **APK AgentBus → 扩展 → PC 文件落地** 可用，但它不等于上面
+三项 amoon 应用自探测，因此不自动把 `capability.json` 改成 `verified`。
