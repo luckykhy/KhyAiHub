@@ -7,6 +7,7 @@
  *
  *   khy md <file>            用 muya 打开某 .md（等同 open）
  *   khy md open <file>       同上
+ *   khy md status            查 .md 关联的权威状态（注册表实读，含双击启动器 node 探测）
  *   khy md register          把 khyosMarkdown 注册进系统「打开方式」(.md 关联)
  *   khy md unregister        移除该关联
  *
@@ -170,66 +171,67 @@ async function openEditor(targetPath) {
   return true;
 }
 
-/** 注册/注销系统「打开方式」关联（平台脚本 spawn，fail-soft）。 */
-function runRegisterScript(action) {
-  const { printInfo, printError, printWarn, printSuccess } = fmt();
-  const toolsDir = resolveToolsDir();
-  if (!toolsDir) {
-    printError('未找到 khy-markdown 拓展（delivery/extension/tools/khy-markdown）。');
-    printInfo('可设置 KHY_MD_TOOLS_DIR 指向该目录后重试。');
-    return true;
-  }
+/** 注册/注销系统「打开方式」关联（委托 mdAssociation 服务，fail-soft）。 */
+async function runRegisterScript(action) {
+  const { printError, printInfo, printSuccess } = fmt();
+  const svc = require('../../services/mdAssociation');
+  const verb = action === 'register' ? '注册' : '注销';
 
-  const plat = process.platform;
-  let cmd, scriptArgs, scriptFile;
-  if (plat === 'win32') {
-    scriptFile = action === 'register' ? 'register-windows.ps1' : 'unregister-windows.ps1';
-    cmd = 'powershell';
-    scriptArgs = [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      path.join(toolsDir, scriptFile),
-    ];
-  } else if (plat === 'linux') {
-    scriptFile = action === 'register' ? 'register-linux.sh' : 'unregister-linux.sh';
-    cmd = 'bash';
-    scriptArgs = [path.join(toolsDir, scriptFile)];
-  } else {
-    // darwin 及其他：暂无脚本（既有注册脚本仅覆盖 Linux/Windows）。
-    printWarn('当前平台（' + plat + '）暂不支持自动注册「打开方式」。');
-    printInfo('可手动将 ' + path.join(toolsDir, 'khyos-md-bridge.js') + ' 关联到 .md 文件。');
-    return true;
-  }
-
-  const scriptPath = path.join(toolsDir, scriptFile);
-  if (!fs.existsSync(scriptPath)) {
-    printError('注册脚本缺失：' + scriptPath);
-    return true;
-  }
-
-  const { spawnSync } = require('child_process');
-  let r;
+  let out;
   try {
-    r = spawnSync(cmd, scriptArgs, { cwd: toolsDir, stdio: 'inherit' });
+    out = await svc[action]();
   } catch (e) {
-    printError((action === 'register' ? '注册' : '注销') + '失败：' + e.message);
+    printError(`${verb}失败：${e.message}`);
     return true;
   }
-  if (r && r.status === 0) {
+  if (out.ok) {
     printSuccess(
       action === 'register'
         ? 'khyosMarkdown 已注册到系统「打开方式」——右键 .md 即可选择。'
         : 'khyosMarkdown 关联已移除。'
     );
+    return true;
+  }
+  // 消息组装（问题 + 识别码 + 修复）在服务层，三端共用一份措辞。
+  printError(svc.describeFailure(action, out));
+  return true;
+}
+
+/** `khy md status` — 权威关联状态（注册表实读，不读 sentinel：那东西撒过谎）。 */
+function printMdStatus() {
+  const { printInfo, printSuccess, printWarn } = fmt();
+  const st = require('../../services/mdAssociation').getStatus();
+
+  if (!st.supported) {
+    printWarn(`.md 文件关联：当前平台（${st.platform}）不支持自动注册（现覆盖 Windows / Linux）。`);
+    return true;
+  }
+  if (!st.gate) {
+    printWarn('.md 文件关联：Markdown 工作台已禁用（KHY_MD_EDITOR=0）。');
+    return true;
+  }
+  if (!st.toolsDir) {
+    printWarn('.md 文件关联：未找到 khy-markdown 拓展，无法注册。');
+    printInfo('可设置 KHY_MD_TOOLS_DIR 指向该拓展目录后重试。');
+    return true;
+  }
+
+  if (st.registered) {
+    printSuccess(`.md 文件关联：已注册（${st.exts.join(' ')}）`);
   } else {
-    printWarn(
-      (action === 'register' ? '注册' : '注销') +
-        '脚本返回非零（status=' +
-        (r ? r.status : 'n/a') +
-        '）；请检查上方输出。'
-    );
+    printWarn(`.md 文件关联：未注册（运行 khy md register 注册）`);
+  }
+  if (st.platform === 'win32') {
+    const def = st.defaultFor || {};
+    const notDefault = st.exts.filter((e) => !def[e]);
+    if (notDefault.length) {
+      printInfo(`未设为默认打开方式的扩展名：${notDefault.join(' ')}`);
+    }
+    if (st.nodeReady) {
+      printInfo('双击启动器 node：可发现');
+    } else {
+      printWarn('双击启动器 node：未找到——双击 .md 无法启动（把 node 加进 PATH，或用 khy md <文件>）');
+    }
   }
   return true;
 }
@@ -245,7 +247,7 @@ async function handleMd(parsed = {}) {
   const rawArgs = Array.isArray(parsed.args) ? parsed.args.slice() : [];
   let sub = String(parsed.subCommand || '').toLowerCase();
   let rest = rawArgs;
-  const KNOWN = new Set(['open', 'register', 'unregister']);
+  const KNOWN = new Set(['open', 'register', 'unregister', 'status']);
   if (!KNOWN.has(sub)) {
     if (rawArgs.length && KNOWN.has(String(rawArgs[0]).toLowerCase())) {
       sub = String(rawArgs[0]).toLowerCase();
@@ -256,8 +258,12 @@ async function handleMd(parsed = {}) {
     }
   }
 
+  if (sub === 'status') {
+    return printMdStatus();
+  }
+
   if (sub === 'register' || sub === 'unregister') {
-    return runRegisterScript(sub);
+    return await runRegisterScript(sub);
   }
 
   // --ai 选项：启用 AI 辅助写作（设置环境变量让 bridge 知道 AI 可用）
@@ -299,9 +305,9 @@ module.exports = {
   [MANIFEST_EXPORT_KEY]: {
     name: 'md',
     aliases: ['markdown', 'mdeditor'],
-    description: 'Muya WYSIWYG Markdown 工作台：打开/注册/取消注册 .md 文件关联',
-    usage: 'md <file> | open <file> | register | unregister',
-    subCommands: ['open', 'register', 'unregister'],
+    description: 'Muya WYSIWYG Markdown 工作台：打开/查状态/注册/取消注册 .md 文件关联',
+    usage: 'md <file> | open <file> | status | register | unregister',
+    subCommands: ['open', 'status', 'register', 'unregister'],
     category: 'dev',
     handler: handleMd,
   },

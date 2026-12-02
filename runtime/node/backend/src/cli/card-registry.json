@@ -1,0 +1,315 @@
+{
+  "meta": {
+    "id": "card-registry",
+    "title": "实体卡片 + 渐进式披露 输出系统注册表",
+    "version": "1.0.0",
+    "schemaVersion": 1,
+    "updated": "2026-11-23",
+    "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统.md",
+    "loadMode": "read-json-by-path",
+    "loadModeNote": "运行时按 path 读本 JSON，不 require 它（先例 src/services/entrypoints/registry.js:34）。读到的对象必须通过 cardRegistry.validateCardRegistry 才被消费。",
+    "failSoft": "加载失败（文件缺失 / JSON 损坏 / 校验不过）⇒ 消费方根本不查本表：tool/reasoning/note/task 的渲染路径逐字节回到今日行为。本表只对今日零渲染的 kind（skill/mcp/error）增加渲染。",
+    "failSoftForbidden": "禁止把 fail-soft 实现成「退回 defaults 简化子集」：那会让注册表损坏时静默渲染出一套第二形态的卡片，比不渲染更糟。",
+    "consumers": [
+      "runtime/node/backend/src/cli/cardRegistry.js（加载/校验/查询叶子）",
+      "runtime/node/backend/src/cli/cardRegistryPolicy.js（取合并策略叶子：注册表 → ProcessGroup.groupTimeline 第二参）",
+      "runtime/node/backend/scripts/ci/check-card-registry.js（注册表守卫）"
+    ],
+    "scope": "v1 地基：SSOT + 加载/校验叶子 + 注册表守卫。合并策略（cardMerge.js）已实现并经 merge.injectionPoints 接进三个 groupTimeline 调用点（2026-11-23）；TUI 卡片组件、OSC 8 叶子仍不在本版范围内，其占位字段 implemented 为 false。"
+  },
+  "vocabulary": {
+    "kinds": [
+      "tool",
+      "skill",
+      "mcp",
+      "error",
+      "reasoning",
+      "note",
+      "task"
+    ],
+    "kindsNote": "冻结 7 种，数组次序即渲染次序。新增 kind 必须同步 cardRegistry.js 的期望集与 check-card-registry.js 的 lockstep 判据。",
+    "kindAliases": {
+      "notice": "note",
+      "gateway": "note",
+      "approval": "self"
+    },
+    "kindAliasesNote": "notice/gateway → note（后者另加性字段 channel:'gateway'）；approval → 'self' 是哨兵值：保留原 kind 不变，只加 lifecycle:'pendingApproval' 与加性字段 approval。绝不为 approval 单立 kind。",
+    "lifecycle": [
+      "inputStreaming",
+      "pendingApproval",
+      "running",
+      "success",
+      "error",
+      "cancelled"
+    ],
+    "lifecycleNote": "逐字复刻 src/services/domain/catalog/toolUseLoop/toolExecutionGroups.js 的 TOOL_RUN_STATUS 六态（该文件 72-74 行）。",
+    "statusAliases": {
+      "running": "running",
+      "run": "running",
+      "inprogress": "running",
+      "succeeded": "success",
+      "success": "success",
+      "ok": "success",
+      "completed": "success",
+      "done": "success",
+      "failed": "error",
+      "failure": "error",
+      "error": "error",
+      "inputstreaming": "inputStreaming",
+      "streaming": "inputStreaming",
+      "pendingapproval": "pendingApproval",
+      "awaitingapproval": "pendingApproval",
+      "approval": "pendingApproval",
+      "pending": "pendingApproval",
+      "cancelled": "cancelled",
+      "canceled": "cancelled",
+      "aborted": "cancelled",
+      "paused": "running",
+      "pause": "running",
+      "interrupted": "running"
+    },
+    "statusAliasesNote": "逐字复刻 src/services/domain/catalog/toolUseLoop/toolExecutionGroups.js 的 STATUS_ALIASES（该文件 82-94 行）。",
+    "severity": [
+      "ok",
+      "notice",
+      "error"
+    ],
+    "severityNote": "逐字复刻 src/services/tool/toolOutcomeSeverity.js 的 SEVERITY 三档（该文件 32-36 行）。warning 终态不新造第五态：lifecycle:'success' + severity:'notice'。",
+    "glyphs": {
+      "ok": {
+        "char": "✓",
+        "source": "src/services/tool/toolOutcomeSeverity.js:149",
+        "when": "lifecycle:'success' 且 severity:'ok'"
+      },
+      "err": {
+        "char": "✗",
+        "source": "src/services/tool/toolOutcomeSeverity.js:147",
+        "when": "severity:'error'"
+      },
+      "notice": {
+        "char": "•",
+        "source": "src/services/tool/toolOutcomeSeverity.js:40",
+        "when": "severity:'notice'（非成功但属可预期的边界情况）"
+      },
+      "warn": {
+        "char": "⚠",
+        "source": "src/cli/ui.js:22",
+        "when": "lifecycle:'pendingApproval' 或需要人介入的加性状态"
+      },
+      "info": {
+        "char": "ℹ",
+        "source": "src/cli/doctorReport.js:146",
+        "when": "中性说明行（note kind 的说明位）"
+      },
+      "focus": {
+        "char": "▸",
+        "source": "src/cli/commandCatalogUi.js:58",
+        "when": "焦点徽标前缀（§0.8 已核准）。禁用 `>`（无先例）；`❯` 仅在有 PermissionsPrompt.js:58 先例的场合用。"
+      },
+      "disclosureClosed": {
+        "char": "▸",
+        "source": "src/cli/tui/ink-components/CcCollapsible.js:50",
+        "when": "渐进式披露：折叠态指示"
+      },
+      "disclosureOpen": {
+        "char": "▾",
+        "source": "src/cli/tui/ink-components/CcCollapsible.js:60",
+        "when": "渐进式披露：展开态指示"
+      },
+      "next": {
+        "char": "→",
+        "source": "src/cli/handlers/codexAdopt.js:155",
+        "when": "流向/下一步提示"
+      },
+      "ellipsis": {
+        "char": "⋯",
+        "source": "src/cli/writeDiffRows.js:154",
+        "when": "截断，或「没有结果」的两态（inputStreaming / cancelled）"
+      },
+      "spinner0": {
+        "char": "⠋",
+        "source": "src/cli/tui/theme/ccTheme.js:105",
+        "when": "lifecycle:'running' 的旋转帧 0（帧序列由渲染点循环，本表只登记首帧）"
+      },
+      "spinner1": {
+        "char": "⠙",
+        "source": "src/cli/tui/theme/ccTheme.js:105",
+        "when": "旋转帧 1"
+      },
+      "spinner2": {
+        "char": "⠹",
+        "source": "src/cli/tui/theme/ccTheme.js:105",
+        "when": "旋转帧 2"
+      },
+      "spinner3": {
+        "char": "⠸",
+        "source": "src/cli/tui/theme/ccTheme.js:105",
+        "when": "旋转帧 3"
+      },
+      "running": {
+        "char": "◆",
+        "source": "src/cli/toolDisplayLine.js:39",
+        "when": "carve-out：既有 GLYPHS.running。工具行头由 describeToolLine 自带字形，本项只登记不另渲染。"
+      },
+      "thinking": {
+        "char": "💭",
+        "source": "src/cli/thinkingDuration.js:73",
+        "when": "carve-out：思考行既有发货文。"
+      }
+    },
+    "glyphsNote": "字形只取有出处的，每项带 source 文件:行，且按状态/焦点出现、不得常驻（§0.7 禁每行都有 ▸）。• 与 ◆、💭 是三个带 carve-out 的既有字形。"
+  },
+  "glyphMatrix": {
+    "success|ok": "ok",
+    "success|notice": "notice",
+    "error|*": "err",
+    "pendingApproval|*": "warn",
+    "running|*": "spinner0",
+    "inputStreaming|*": "ellipsis",
+    "cancelled|*": "ellipsis",
+    "$note": "键为 `<lifecycle>|<severity>`，severity 位 `*` = 任意。取不到组合时 getGlyph 返回 ''（无字形），绝不猜。"
+  },
+  "summaryTemplates": [
+    {
+      "kind": "tool",
+      "producer": "src/cli/toolDisplayLine.js#describeToolLine",
+      "line": "单次工具调用行",
+      "notes": "内容由该生产者给出，本表不复制其文案（[DESIGN-ARCH-155] §5 逐字段对齐的动词句唯一真源）。"
+    },
+    {
+      "kind": "tool",
+      "toolType": "group",
+      "producer": "src/cli/toolDisplayLine.js#describeGroupLine",
+      "line": "连续多工具合并的组行",
+      "notes": "内容由该生产者给出，本表不复制其文案。该函数的时长位不显示（§3 R7 禁耗时求和），只有思考时长可求和。"
+    },
+    {
+      "kind": "reasoning",
+      "producer": "src/cli/thinkingDuration.js#buildThinkingSummary",
+      "line": "已提交折叠思考行摘要",
+      "notes": "内容由该生产者给出，本表不复制其文案。"
+    },
+    {
+      "kind": "note",
+      "producer": "src/services/tool/toolOutcomeSeverity.js#noticeText",
+      "line": "中性说明文本",
+      "notes": "内容由该生产者给出，本表不复制其文案。severity 为 notice 时取 noticeReason/error/reason/message。"
+    },
+    {
+      "kind": "task",
+      "producer": "src/cli/toolExecutionStats.js#renderStatsText",
+      "line": "结构化汇总计数行",
+      "notes": "内容由该生产者给出，本表不复制其文案。计数纪律：if (n) 才 push，禁空计数。"
+    },
+    {
+      "kind": "skill",
+      "producer": null,
+      "producerStatus": "no-existing-producer",
+      "line": "（v1 无）",
+      "notes": "今日 TUI 对 skill 零渲染，仓内不存在既有的 skill 显示生产者。v1 据实登记为无生产者，绝不指一个不相干的函数充数；skill 卡片文案待下轮与 CcSkillCard 一起定稿。"
+    },
+    {
+      "kind": "mcp",
+      "producer": null,
+      "producerStatus": "no-existing-producer",
+      "line": "（v1 无）",
+      "notes": "同上：mcp 今日零渲染且无既有显示生产者，v1 不为它编造 producer。"
+    },
+    {
+      "kind": "error",
+      "producer": null,
+      "producerStatus": "no-existing-producer",
+      "line": "（v1 无）",
+      "notes": "同上：error 作为独立 kind 今日零渲染；v1 只登记 kind 与字形，不指假 producer。"
+    }
+  ],
+  "summaryTemplatesNote": "锁步机制如实收窄：机器判据管字形集 / kind 集 / 次序 / 别名闭合 / producer 路径存在性；模板「内容」靠 producer 字段点名既有函数 + 守卫断言该路径（与 #符号）存在来绑，不做字符串比对。设计文档必须写明这条限制，不许宣称全锁步。",
+  "merge": {
+    "implemented": true,
+    "strategy": "inject-into-existing-loops",
+    "failSoft": "加载失败（本表缺失 / JSON 损坏 / 校验不过 / merge.implemented 不为 true / timelinePolicy 取不到可用形状）⇒ 取策略叶子 cardRegistryPolicy.js 返回 null ⇒ 三个调用点都不传策略 ⇒ ProcessGroup.groupTimeline 走它自己那份未改动的内联实现，渲染路径逐字节回到今日行为。这是唯一的真回退路径。",
+    "timelinePolicy": {
+      "kinds": [
+        "tool",
+        "skill",
+        "mcp",
+        "error",
+        "reasoning",
+        "note",
+        "task",
+        "text",
+        "agent"
+      ],
+      "familySplit": false,
+      "countFailed": false,
+      "annotate": false,
+      "source": "src/cli/cardMerge.js#CARD_TIMELINE_POLICY（三个布尔位已按 2026-11-23 裁决全关，见 timelinePolicyNote）"
+    },
+    "timelinePolicyNote": "kind 启用集与 cardMerge.CARD_TIMELINE_POLICY 一致；**三个布尔位 2026-11-23 裁决全关**（familySplit / countFailed / annotate 均为 false），故本策略与「不传策略」等价。理由三条——① 注册表不随 npm/pip 分发（runtime/node/backend/package.json 的 files 无 docs/ 条目、pyproject.toml packages=[khy_platform] 也不含它），安装形态下本策略恒取不到；默认开启一个用户看不见的变更，只换来 tests/tui/transcriptLinesInlineGroups.test.js 三条断言变红。② 实测：三个布尔位**任何一个**为 true 都会改渲染文本——familySplit 拆组；annotate 给段加 kind/count，而 transcriptLines 的渲染器读 count（输出多出「· 0/2 完成」）；countFailed 同理。要「默认路径逐字节相同」就得三个全关。③ 管道接续（注册表→策略→三调用点→cardMerge→groupTimeline）已端到端验证，与布尔位是否打开无关；打开卡片语义应是一次有意识的注册表编辑，不是静默的默认变更。",
+    "injectionPoints": [
+      {
+        "id": "process-group-timeline",
+        "target": "ProcessGroup.groupTimeline",
+        "mode": "opts 注入合并策略，禁止搬走循环、禁止删既有实现体",
+        "implemented": true,
+        "implementedNote": "注入点本身（第二参 mergePolicy）v1 就已落地；本轮起它第一次被真实调用方传参，故改为 true。判据形式（mergePolicy && _cardMerge && typeof _cardMerge.groupTimeline === 'function'）与 try/catch fail-soft 均未改动。"
+      },
+      {
+        "id": "transcript-lines-inline",
+        "target": "cli/tui/transcriptLines.js 的 _timelineLines（内联投影，门控 KHY_TUI_INLINE_TOOL_GROUPS 默认开）",
+        "file": "runtime/node/backend/src/cli/tui/transcriptLines.js",
+        "line": 292,
+        "form": "groupTimeline(timeline, _mergePolicy()) —— 策略经 fail-soft require 的 cardRegistryPolicy.cardTimelinePolicy 取；返回 null 时不传策略",
+        "implemented": true
+      },
+      {
+        "id": "transcript-message-block-assistant",
+        "target": "cli/tui/ink-components/Transcript.js 的 MessageBlock assistant 分支（<Static> committed 区）",
+        "file": "runtime/node/backend/src/cli/tui/ink-components/Transcript.js",
+        "line": 411,
+        "form": "groupTimeline(timeline, _mergePolicy()) —— 与内联投影同一个取策略叶子；返回 null 时不传策略",
+        "implemented": true
+      },
+      {
+        "id": "transcript-message-block-expansion",
+        "target": "cli/tui/ink-components/Transcript.js 的 MessageBlock expansion 分支（Ctrl+O 全量展开浮层）",
+        "file": "runtime/node/backend/src/cli/tui/ink-components/Transcript.js",
+        "line": 581,
+        "form": "groupTimeline(timeline, _mergePolicy()) —— 与上一条同一个取策略叶子；返回 null 时不传策略",
+        "implemented": true
+      },
+      {
+        "id": "project-tool-execution",
+        "target": "toolExecutionGroups.projectToolExecution",
+        "mode": "opts 注入合并策略，禁止搬走循环、禁止删既有实现体",
+        "implemented": false,
+        "implementedNote": "本轮未触及：仍无调用方给 input.mergePolicy / input.mergeRuns，该注入点保持不可达。"
+      }
+    ],
+    "injectionPointsNote": "line 是 2026-11-23 接线时的定位提示，不是机器判据；机器判据是 file + form。三个调用点的取策略逻辑只有一份（src/cli/cardRegistryPolicy.js），不抄三遍。",
+    "behaviorChange": "**当前（2026-11-23 起）：默认路径与今日逐字节相同。** 三个布尔位全关，故真注册表就绪时的渲染与「不传策略」逐字节相同（由 src/cli/cardRegistryPolicy.test.js 的 call-sites 用例与 tests/cli/defaultPathUnchanged.test.js 钉住）。若把任一布尔位改回 true：familySplit 把同一相里的 Read+Edit 从「1 个 tools 组」拆成「2 个组」；annotate 在段上加性 kind/family/count/failed，而 transcriptLines 的渲染器读 count，故分组头会多出完成/失败计数——两者都是用户可见变化，且 tests/tui/transcriptLinesInlineGroups.test.js的既有断言会随之变红（那是预期，不是回归）。受影响路径：内联投影（transcriptLines → TranscriptView）、<Static> committed 区、Ctrl+O 全量展开浮层。没有 env 逃生门（硬约束：零新增 KHY_* 门控）。",
+    "notes": "v1 只登记注入点，不实现 cardMerge.js。tui/AGENTS.md §0.1：新增文件优先于修改现有文件。【接线状态】三个调用点已真实传参（transcriptLines.js / Transcript.js 两处），但策略三布尔位全关 ⇒ 接线是**可证明的管道**而非行为变更。下一步若要真启用卡片语义，先解决「注册表不随包分发」：把它加进"
+  },
+  "interactions": {
+    "implemented": false,
+    "v1": {
+      "click": false,
+      "jumpToError": false,
+      "focusHook": false,
+      "panelAppToolType": false
+    },
+    "reuseGates": [
+      "KHY_CARD_CLICK",
+      "KHY_INLINE_TRANSCRIPT",
+      "KHY_CC_TUI",
+      "KHY_SELECT"
+    ],
+    "notes": "v1 不新增交互、不新增 KHY_* env 门控；开关一律走 options/props 注入（先例 frameBudget.js 的 opts.env）或 tui/tuiConfig.js。"
+  },
+  "degrade": {
+    "nonTty": "非 TTY：不渲染卡片交互层，只输出既有文本行；注册表查询结果不参与非 TTY 路径。",
+    "noColor": "去色后信息不丢：字形与文案必须独立成立，颜色仅作增强（toolDisplayLine.js §3 R2 同口径）。",
+    "narrow": "窄列：既有 wrapCell.js / utils/text/width.js 已把 OSC 8 当零宽，可依赖；卡片行窄列裁切走既有裁切函数，不新增第二套。",
+    "osc8": "始终写入 hyperlink 元数据；terminalCapabilities.js 的 supportsHyperlinks（今日零消费者）由本系统消费；不支持时静默剥离、退化为 text (dim url)、不报错。v1 只服务 markdownLink 这一条既有链接路径，不做卡内链接 helper。"
+  }
+}

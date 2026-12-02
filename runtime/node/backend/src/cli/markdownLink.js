@@ -19,9 +19,17 @@
 // 逐字节回退到历史的 `text (url)` 渲染。
 //
 // 诚实边界(刻意不纳入):
-//   - CC 用 OSC 8 终端超链接(createHyperlink)在文本≠URL 时让链接可点击;khy 的
-//     设计是显式 `text (dim url)`(在任何终端都能看清真实目标,不依赖 OSC 8 能力),
-//     这是有意的渲染选择而非缺陷,故**不**引入 OSC 8(那是行为变更非显示对齐)。
+//   - ⚠ **本条已于 2026-11-23 被人裁决覆盖**：下方「不引入 OSC 8」的决定作废，
+//     OSC 8 已引入。覆盖留痕见 [DESIGN-ARCH-224] §5.2；实现在 `src/cli/osc8.js`，
+//     生产调用点是 `src/cli/markdownRenderer.js` 的链接 replace（组合次序：
+//     planLinkDisplay 先定形态 → renderLink 只负责 text-url 的成帧）。
+//     **原文留存备查**：「CC 用 OSC 8 终端超链接(createHyperlink)在文本≠URL 时让链接
+//     可点击;khy 的设计是显式 `text (dim url)`(在任何终端都能看清真实目标,不依赖
+//     OSC 8 能力),这是有意的渲染选择而非缺陷,故**不**引入 OSC 8(那是行为变更非显示对齐)。」
+//     覆盖理由：任务书把 OSC 8 列为硬约束，且「点击 affordance 由 in-process 派发器提供、
+//     不依赖终端自身链接渲染」与本仓既有的 collectLayout/createMouseDispatcher 兼容。
+//     回退方式：删掉 markdownRenderer.js 里那一个 if (_renderOsc8On) 分支即可；
+//     osc8.js 是无副作用纯叶子，本身不用改。
 //   - 空展示文本 `[](url)` 在 khy 永不命中既有正则(`[^\]]+` 要求至少一字符),
 //     叶子仍防御性处理(并入 url-only),但 call-site 不会触发该分支。
 //   - 着色/下划线/dim 归 call-site 样式层;mailto 裸邮箱按 CC 走纯文本(不着色)。

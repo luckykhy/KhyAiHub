@@ -17,7 +17,13 @@ const {
   stripAnsi,
   getTerminalColumns,
 } = require('./formatters');
-const { planLinkDisplay } = require('./markdownLink');
+const { planLinkDisplay, markdownLinkDisplayEnabled } = require('./markdownLink');
+// OSC 8 超链接（R-7，人 2026-11-23 裁决，覆盖 markdownLink.js 头部「不引入 OSC 8」的既有
+// 决定；留痕见 [DESIGN-ARCH-224] §5.2）。组合次序照 osc8.js 头部的约定：planLinkDisplay
+// 先定展示形态，renderLink 只负责 text-url 这一种的成帧。本叶子只返回字符串、不写屏
+// （tui/AGENTS.md §0.9.7 单写者），零新增 KHY_* 门控（复用 KHY_MARKDOWN_LINK_DISPLAY）。
+const osc8 = require('./osc8');
+const terminalCapabilities = require('../utils/terminal/terminalCapabilities');
 const { wrapCellLines, tableCellWrapEnabled } = require('./markdownTableWrap');
 // 软换行门控 SSOT（[DESIGN-ARCH-079] §14 Phase 1）：KHY_SOFT_WRAP（默认 off）显式
 // 声明「全宽散文段落交由终端原生软折行，不应用层预插硬换行符」。当前渲染管线对
@@ -806,6 +812,10 @@ let _mdCacheLastTheme = '';
 // every caller that does not pass a width. Rendering is synchronous, so a
 // module-level slot set/reset around the inner render is race-free.
 let _renderColsOverride = 0;
+// OSC 8 支持态（R-7）。外层 renderMarkdownLite 算一次（要进缓存键），经这个模块级
+// 变量递给内层 _renderMarkdownLiteInner——照本文件既有的 _renderColsOverride 惯例
+// （set / 用 / finally 还原），不新造第二套跨层传参机制。探测是纯 env 读。
+let _renderOsc8On = false;
 function _effectiveCols() {
   return _renderColsOverride > 0 ? _renderColsOverride : getTerminalColumns();
 }
@@ -825,7 +835,19 @@ function renderMarkdownLite(text, colsOverride) {
   // clear-on-width-change would thrash the cache when the two alternate, and a
   // text-only key would serve wrong-width hits. NUL separator keeps the numeric
   // prefix unambiguous. Old-width entries age out via normal LRU eviction.
-  const cacheKey = cols + '\u0000' + text;
+  // OSC 8 支持态也进键（R-7）：链接渲染结果依赖它，不进键就会在能力变化后 serve 到
+  // 带帧/不带帧的陈旧结果。探测是纯 env 读，每个渲染调用一次，不进热路径。
+  // ⚠ detectCapabilities 的签名是 (stdout)，**不是 (env)**——传 env 进去会把 env 当成
+  // stdout 对象，out.isTTY 恒 undefined ⇒ supportsHyperlinks 恒 false，还会把它的
+  // 单例缓存绑到 env 上。不传参即默认 process.stdout。
+  // ⚠ 链接展示门控也进键：`markdownLinkDisplayEnabled` 是纯 env 读，而链接渲染结果
+  //   同样依赖它。第一版只加了能力位，结果「门控关 + 能力开」渲染出的无帧结果被缓存进
+  //   o8 键，随后开门控就命中它——被 markdownLinkOsc8Wiring.test.js 抓到的真 bug。
+  const linkDisplayOn = markdownLinkDisplayEnabled(process.env);
+  const osc8On = linkDisplayOn
+    && osc8.supportsOsc8(process.env, terminalCapabilities.detectCapabilities());
+  const cacheKey = cols + '\u0000' + (linkDisplayOn ? 'L1' : 'L0')
+    + (osc8On ? 'o8' : 'o0') + '\u0000' + text;
   const cached = _mdCache.get(cacheKey);
   if (cached !== undefined) {
     return cached;
@@ -833,11 +855,14 @@ function renderMarkdownLite(text, colsOverride) {
 
   const prevOverride = _renderColsOverride;
   _renderColsOverride = ov;
+  const prevOsc8 = _renderOsc8On;
+  _renderOsc8On = osc8On;
   let rendered;
   try {
     rendered = _renderMarkdownLiteInner(text);
   } finally {
     _renderColsOverride = prevOverride;
+    _renderOsc8On = prevOsc8;
   }
   _mdCache.set(cacheKey, rendered);
   return rendered;
@@ -1295,6 +1320,16 @@ function _renderMarkdownLiteInner(text) {
       } // mailto 裸邮箱:纯文本,不着色(对齐 CC)
       if (plan.kind === 'url-only') {
         return `${c().hex(THEME.link)(plan.url)}`;
+      }
+      // OSC 8（R-7）：终端支持时把 text-url 包成可点击超链接，链接色保留在帧内文本上
+      // （帧是零宽的，见 osc8.js 头部对 width.js / wrapCell.js 两个账本的论证）。
+      // 刻意**不**无条件委派 osc8.renderLink：它的降级串是 `${text} (${url})` 无着色，
+      // 直接采用会丢掉 chalk 的链接色与 dim 括号——那不是零破坏。故显式分支，
+      // 不支持时走下方既有形态，逐字节回到今日行为。
+      if (_renderOsc8On) {
+        return osc8.renderLink(plan.url, c().hex(THEME.link)(plan.text), {
+          env: process.env,
+        });
       }
       return `${c().hex(THEME.link)(plan.text)} ${c().dim(`(${plan.url})`)}`;
     })
