@@ -3,6 +3,7 @@ package com.khyos.khy_os_client.shell
 
 import java.io.BufferedInputStream
 import java.io.Closeable
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -57,6 +58,104 @@ class AdbClient(
     /** Whether the client certificate carries basicConstraints and keyUsage. */
     private val withExtensions: Boolean = true,
 ) : Closeable {
+
+    /** A persistent adbd service stream with adb WRTE/OKAY flow control. */
+    class AdbStream(
+        private val client: AdbClient,
+        private val localId: Int,
+        private val remoteId: Int,
+    ) : Closeable {
+        private val incoming = StreamInputStream()
+        private var closed = false
+
+        init {
+            val reader = Thread({
+                try {
+                    while (true) {
+                        val packet = client.readPacket()
+                        when (packet.header.command) {
+                            AdbProtocol.CMD_WRTE -> {
+                                if (packet.header.arg0 == remoteId || packet.header.arg1 == localId) {
+                                    incoming.write(packet.payload)
+                                    client.send(AdbProtocol.encode(
+                                        AdbProtocol.CMD_OKAY, localId, remoteId,
+                                    ))
+                                }
+                            }
+                            AdbProtocol.CMD_CLSE -> {
+                                incoming.finish()
+                                return@Thread
+                            }
+                            else -> Unit
+                        }
+                    }
+                } catch (_: Throwable) {
+                    incoming.finish()
+                }
+            }, "adb-service-reader")
+            reader.isDaemon = true
+            reader.start()
+        }
+
+        fun input(): InputStream = incoming
+        fun output(): OutputStream = object : OutputStream() {
+            override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+            override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                val chunk = buffer.copyOfRange(offset, offset + length)
+                client.send(AdbProtocol.encode(
+                    AdbProtocol.CMD_WRTE, localId, remoteId, chunk,
+                ))
+            }
+            override fun flush() = Unit
+        }
+
+        @Synchronized
+        override fun close() {
+            if (closed) return
+            closed = true
+            try {
+                client.send(AdbProtocol.encode(AdbProtocol.CMD_CLSE, localId, remoteId))
+            } catch (_: Throwable) {
+                // The peer may already have closed the stream.
+            }
+            incoming.finish()
+            client.close()
+        }
+    }
+
+    private class StreamInputStream : InputStream() {
+        private val buffer = ArrayDeque<Byte>()
+        private val monitor = Object()
+        private var finished = false
+
+        fun write(bytes: ByteArray) = synchronized(monitor) {
+            if (finished) return
+            for (byte in bytes) buffer.addLast(byte)
+            monitor.notifyAll()
+        }
+
+        fun finish() = synchronized(monitor) {
+            finished = true
+            monitor.notifyAll()
+        }
+
+        override fun read(): Int = synchronized(monitor) {
+            while (buffer.isEmpty() && !finished) monitor.wait()
+            if (buffer.isEmpty()) -1 else buffer.removeFirst().toInt() and 0xFF
+        }
+
+        override fun read(target: ByteArray, offset: Int, length: Int): Int = synchronized(monitor) {
+            if (length == 0) return 0
+            while (buffer.isEmpty() && !finished) monitor.wait()
+            if (buffer.isEmpty()) return -1
+            var count = 0
+            while (count < length && buffer.isNotEmpty()) {
+                target[offset + count] = buffer.removeFirst()
+                count++
+            }
+            count
+        }
+    }
 
     /** What a shell command produced. */
     data class ExecResult(
@@ -147,6 +246,34 @@ class AdbClient(
             }
         }
         send(AdbProtocol.encodeAuthSignature(key.signChallenge(challenge)))
+    }
+
+    /**
+     * Open a service stream exactly as an adb server does for a forward.
+     * Host forwarding is an adb-server feature; adbd itself exposes the target
+     * service (here localabstract:agentbus) as an ordinary OPEN stream.
+     */
+    fun openStream(service: String, timeoutMs: Int = 5000): AdbStream {
+        val localId = nextLocalId++
+        send(AdbProtocol.encodeOpen(localId, service))
+        val previousTimeout = socket.soTimeout
+        try {
+            socket.soTimeout = timeoutMs
+            while (true) {
+                val packet = readPacket()
+                if (packet.header.command == AdbProtocol.CMD_CLSE) {
+                    throw IOException("adb_service_rejected:$service")
+                }
+                if (packet.header.command == AdbProtocol.CMD_OKAY && packet.header.arg1 == localId) {
+                    socket.soTimeout = 0
+                    return AdbStream(this, localId, packet.header.arg0)
+                }
+            }
+        } catch (error: Throwable) {
+            socket.soTimeout = previousTimeout
+            close()
+            throw error
+        }
     }
 
     /**

@@ -61,7 +61,7 @@ public class NetRuleSplitTest {
     public void toolSurfaceCountsMoveByExactlyThree() {
         // 拆分前 63（含 elevate/tools），拆 1 合 4 → 66。+3 与任务书一致；
         // 绝对值差 1 来自 elevate（见类注释），不是拆分本身。
-        assertEquals("NAMES 规模：拆分后应为 63 - 1 + 4 = 66", 66, Tools.NAMES.length);
+        assertEquals("NAMES 规模：拆分后应为 63 - 1 + 4 = 66，2026-12-01 新增 wechat_send 后为 67", 67, Tools.NAMES.length);
         assertEquals("ROUTING 必须与 NAMES 等长（ToolCatalogTest 也钉这条）",
                 Tools.NAMES.length, Tools.ROUTING.length);
     }

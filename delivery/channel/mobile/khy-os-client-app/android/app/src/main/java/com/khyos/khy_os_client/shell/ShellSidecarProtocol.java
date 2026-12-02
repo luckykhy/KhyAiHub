@@ -64,6 +64,39 @@ public final class ShellSidecarProtocol {
         return "RESULT\t" + exit + "\t" + b64(out) + "\t" + b64(err);
     }
 
+    /** The command reserved for the authenticated virtual-display backend. */
+    public static final String CMD_DISPLAY = "DISPLAY";
+
+    /** Commands handled by the Android display bridge, never by a shell. */
+    public static final String ACTION_CREATE = "create";
+    public static final String ACTION_LAUNCH = "launch";
+    public static final String ACTION_HEARTBEAT = "heartbeat";
+    public static final String ACTION_RELEASE = "release";
+    public static final String ACTION_STATUS = "status";
+
+    /** Display request: {@code DISPLAY <b64 action> <b64 json>}. */
+    public static String displayRecord(String action, String json) {
+        return "DISPLAY\t" + b64(action) + "\t" + b64(json);
+    }
+
+    /** Display reply: {@code DISPLAY_RESULT <b64 json>}. */
+    public static String displayResultRecord(String json) {
+        return "DISPLAY_RESULT\t" + b64(json);
+    }
+
+    /** Authenticated Amoo AgentBus chat request. */
+    public static final String CMD_AGENTBUS = "AGENTBUS";
+
+    /** {@code AGENTBUS <b64 prompt> <timeoutSec>}. */
+    public static String agentBusRecord(String prompt, int timeoutSec) {
+        return CMD_AGENTBUS + "\t" + b64(prompt) + "\t" + clampTimeout(timeoutSec);
+    }
+
+    /** {@code AGENTBUS_RESULT <b64 json>}. */
+    public static String agentBusResultRecord(String json) {
+        return "AGENTBUS_RESULT\t" + b64(json);
+    }
+
     /** A timeout outside the allowed window is clamped, never dropped. */
     public static int clampTimeout(int timeoutSec) {
         return Math.max(1, Math.min(timeoutSec, MAX_TIMEOUT_SEC));

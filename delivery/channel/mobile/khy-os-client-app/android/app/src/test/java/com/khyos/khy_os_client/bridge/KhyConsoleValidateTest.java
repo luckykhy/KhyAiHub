@@ -238,6 +238,11 @@ public class KhyConsoleValidateTest {
                 new JSONObject().put("name", "k").put("value", "v")).contains("code"));
         assertTrue(ToolSchema.validate("secret_del",
                 new JSONObject().put("name", "k")).contains("code"));
+        assertTrue(ToolSchema.validate("wechat_send",
+                new JSONObject().put("contact", "文件传输助手")).contains("text"));
+        assertTrue(ToolSchema.validate("wechat_send",
+                new JSONObject().put("contact", "文件传输助手")
+                        .put("text", "hi").put("allow_create", "yes")).contains("allow_create"));
         // The catalogue tool takes nothing at all.
         assertEquals(null, ToolSchema.validate("tools", new JSONObject()));
     }

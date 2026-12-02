@@ -100,8 +100,8 @@ public class KhyAppFunctionsTest {
         // 不是漂移——所以把全集钉死，改动必须显式。
         Set<String> exposed = new LinkedHashSet<String>();
         for (String t : KhyAppFunctions.EXPOSED) exposed.add(t);
-        assertEquals(17, exposed.size());
-        for (String t : new String[]{"ping", "info", "tools", "ui_dump", "ui_click",
+        assertEquals(18, exposed.size());
+        for (String t : new String[]{"ping", "info", "tools", "wechat_send", "ui_dump", "ui_click",
                 "ui_tap", "ui_swipe", "ui_type", "ui_back", "ui_home", "shot",
                 "record_audio", "camera_open",
                 "secret_code", "secret_put", "secret_list", "secret_del"}) {
