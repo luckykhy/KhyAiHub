@@ -368,14 +368,21 @@ function _ensureSeeded() {
   _seedBuiltins();
 }
 
-// Wrap public methods with lazy seeding
-const _wrapped = {};
-for (const fn of [getAll, getByCategory, getCompletions, toSlashCommands, count]) {
-  _wrapped[fn.name] = function (...args) {
-    _ensureSeeded();
-    return fn(...args);
-  };
-}
+// Wrap public methods with lazy seeding. 键名必须写死：standalone-bundle 走 esbuild
+// 压缩，函数声明会被改名（getAll → Qpo），`_wrapped[fn.name]` 于是键在压缩名上，
+// 发行体里 `exports.getAll` 取到 undefined → 聊天路径 `BD().getAll()` 崩
+// "BD(...).getAll is not a function"（2026-11-25 实测，源码直跑不复现）。
+const _wrapSeeded = (fn) => function (...args) {
+  _ensureSeeded();
+  return fn(...args);
+};
+const _wrapped = {
+  getAll: _wrapSeeded(getAll),
+  getByCategory: _wrapSeeded(getByCategory),
+  getCompletions: _wrapSeeded(getCompletions),
+  toSlashCommands: _wrapSeeded(toSlashCommands),
+  count: _wrapSeeded(count),
+};
 
 // ── Exports ───────────────────────────────────────────────────────
 

@@ -130,9 +130,16 @@ function _guessModelHint(opts = {}) {
   }
   try {
     const gw = _gateway || require('../services/gateway/aiGateway');
-    const status = gw && typeof gw.getStatus === 'function' ? gw.getStatus() : null;
-    const active = Array.isArray(status) ? status.find((s) => s && s.active) : null;
-    return String(active?.activeModel || active?.model || '').trim();
+    const instance = typeof gw.getInstance === 'function' ? gw.getInstance() : gw;
+    // getStatus() 的条目不带 active/activeModel 字段(对真实网关实测 18 条目 union
+    // keys 无此二者),find(s=>s.active) 恒 undefined —— 这一档曾是死代码,真 auto
+    // (无钉选)下 hint 落空回 128000 兜底,滑杆拖过 128k 就再也抬不上去。与
+    // cli/ai.js _getModelInfo 同款:活动模型只在 getActiveAdapter() 上。
+    const active =
+      instance && typeof instance.getActiveAdapter === 'function'
+        ? instance.getActiveAdapter()
+        : null;
+    return String((active && active.activeModel) || '').trim();
   } catch {
     return '';
   }
@@ -206,6 +213,13 @@ function _resolveContextBudget(opts = {}, preset = EFFORT_PRESETS.medium, userMe
   let contextWindow = modelLimit;
   if (Number.isFinite(configuredLimit) && configuredLimit > 0) {
     contextWindow = Math.min(contextWindow, configuredLimit);
+  }
+  // 客户端每请求透传的上限(web 滑杆),与 configuredLimit 同构:只降不升。
+  // 200k 模型被撑到 1M 不会变出大窗,只会把压缩触发点算晚 → 运行时 400/413,
+  // 故模型真实窗口仍是硬顶。
+  const clientLimit = Math.floor(Number(opts.contextWindowLimit));
+  if (Number.isFinite(clientLimit) && clientLimit > 0) {
+    contextWindow = Math.min(contextWindow, clientLimit);
   }
   // 理性天花板:上游/静态表若谎报一个不可能的窗口,这里钳回。宁可写小不可写大 ——
   // 窗口写小只多压缩一次(可恢复),写大则运行时 400/413 直接失败(不可恢复)。

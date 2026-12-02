@@ -27,6 +27,80 @@ const MIN_GROUP_FOR_SECTION = 2;
 // ⇒ 页脚在 60 列折成 2 行 ⇒ 帧高 +1）。实测见 [DESIGN-ARCH-167] §9-12。
 const MIN_DISTINCT_GROUPS = 2;
 
+// ── 已验证优先（T-029 步骤 3）─────────────────────────────────────────────
+// 「[未证实·内置]」这类本地猜测条目沉到实测条目之后（置灰由渲染侧按同一门控 +
+// choice.unverified 结构化字段决定，本叶子只管次序）。门控
+// KHY_MODEL_PICKER_VERIFIED_FIRST 默认开；关 → 恒等置换，逐字节回退今日行为。
+// 本叶子保持零 require：门控解析用本地 CANON off-words，不引 flagRegistry。
+const _FALSY = new Set(['0', 'false', 'off', 'no']);
+
+function verifiedFirstEnabled(env = process.env) {
+  try {
+    const src = env || {};
+    const raw = String(
+      src.KHY_MODEL_PICKER_VERIFIED_FIRST === undefined || src.KHY_MODEL_PICKER_VERIFIED_FIRST === null
+        ? 'true'
+        : src.KHY_MODEL_PICKER_VERIFIED_FIRST
+    )
+      .trim()
+      .toLowerCase();
+    return !_FALSY.has(raw);
+  } catch {
+    return true;
+  }
+}
+
+// ── 模型级健康沉尾（[DESIGN-ARCH-228] 配套）────────────────────────────────
+// 与 verified-first 是**两根不同的轴**，别混：
+//   · unverified —— 「这个模型号是不是本地猜的」（真源疑问）
+//   · degraded   —— 「这个模型实测还在失败」（可用性疑问）
+// 一根管「它存在吗」，一根管「它现在能用吗」。2026-11-25 实测：411 行里 338 行
+// （82%）来自 api 通道旗下 4 个 opencode-zen 协议池，该通道实测绿 ⇒ 全部打着
+// 绿色 [可用]，而账本里 mimo-v2.6-flash-free 已 22/22 全失败（配额墙）。
+// 不沉尾就是「一片绿里埋着一堵墙」，用户只能靠试。
+//
+// 判据只认**结构化字段** `choice.healthTier`（数据层由 zenModelStability.classify()
+// 判好透传），绝不从展示串反解析 [未证实·内置] 之类（§12-Q8 同律）。
+// 门控 KHY_MODEL_PICKER_HEALTH_SINK 默认开；关 → 恒等置换，逐字节回退今日行为。
+const _DEGRADED_TIERS = new Set(['exhausted', 'flappy']);
+
+function healthSinkEnabled(env = process.env) {
+  try {
+    const src = env || {};
+    const raw = String(
+      src.KHY_MODEL_PICKER_HEALTH_SINK === undefined || src.KHY_MODEL_PICKER_HEALTH_SINK === null
+        ? 'true'
+        : src.KHY_MODEL_PICKER_HEALTH_SINK
+    )
+      .trim()
+      .toLowerCase();
+    return !_FALSY.has(raw);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * choice → 'ok' | 'degraded' | null（无字段/垃圾值 → null，即「不知道」）。
+ *
+ * ⚠ `choice` 本身为 null/undefined 时必须先挡掉：判据写成
+ * `choice && choice.healthTier == null` 时，`==` 优先级高于 `&&`，三元组的**else 分支**
+ * 仍会求值 `choice.healthTier` —— `stableGroupOrder` 对每个元素都调它，一个 null 条目
+ * 就能把整个选择器炸掉（2026-11-25 实测踩到，报错指向本函数而非调用方）。
+ */
+function healthTierOf(choice) {
+  if (!choice) {
+    return null;
+  }
+  const raw = String(choice.healthTier == null ? '' : choice.healthTier)
+    .trim()
+    .toLowerCase();
+  if (!raw) {
+    return null;
+  }
+  return _DEGRADED_TIERS.has(raw) ? 'degraded' : 'ok';
+}
+
 /**
  * 分组键：**结构化字段优先，展示串永不参与**。
  *
@@ -64,9 +138,57 @@ function groupFoldOf(choice) {
  *
  * ⚠ 归并是**纯置换**（不丢、不重、组内保序）—— 消费方若拿它当「显示序」，
  * 必须把所有依赖模型下标的路径（光标/数字键/选中值）一起改绑到同一份数组。
+ *
+ * T-029：`verifiedFirstEnabled(env)` 开（默认）且表里混有 unverified 条目时，
+ * 先对实测/未实测两个分区各自做组聚拢，再把未验证分区整体排在实测之后 ——
+ * 两个分区内部仍遵守上面的聚拢语义；没有任何 unverified 条目或门控关时，
+ * 行为与改前逐字节一致（同一置换）。choice.unverified 是 gatewayModelChoices
+ * 透传 modelListTruth 结论的结构化字段，展示串不参与判定（§12-Q8 同律）。
+ *
+ * [DESIGN-ARCH-228]：`healthSinkEnabled(env)` 开（默认）时，在上面每个分区**内部**
+ * 再把实测异常（healthTier ∈ {exhausted, flappy}）的条目沉到该分区之末。
+ * 两条轴串联 ⇒ 最多 4 个分区：[实测·健康] [实测·异常] [未证实·健康] [未证实·异常]，
+ * 每个分区各自组聚拢后顺序拼接。分区在聚拢**之前**切，这样沉尾不会把组打散
+ * （先聚拢再沉会把 degraded 行从组里抽出来，组标题与内容就对不上了）。
+ * 任一门关、或没有任何 degraded 条目 ⇒ 同一置换，逐字节回退。
  */
-function stableGroupOrder(models) {
+function stableGroupOrder(models, env = process.env) {
   const list = Array.isArray(models) ? models : [];
+  const healthSink = healthSinkEnabled(env);
+  const buckets = [];
+  if (verifiedFirstEnabled(env)) {
+    const verified = [];
+    const unverified = [];
+    for (const choice of list) {
+      (choice && choice.unverified === true ? unverified : verified).push(choice);
+    }
+    if (verified.length > 0 && unverified.length > 0) {
+      buckets.push(verified, unverified);
+    } else {
+      buckets.push(list);
+    }
+  } else {
+    buckets.push(list);
+  }
+  const out = [];
+  for (const bucket of buckets) {
+    if (healthSink) {
+      const ok = [];
+      const degraded = [];
+      for (const choice of bucket) {
+        (healthTierOf(choice) === 'degraded' ? degraded : ok).push(choice);
+      }
+      if (ok.length > 0 && degraded.length > 0) {
+        out.push(..._clusterByGroup(ok), ..._clusterByGroup(degraded));
+        continue;
+      }
+    }
+    out.push(..._clusterByGroup(bucket));
+  }
+  return out;
+}
+
+function _clusterByGroup(list) {
   const rank = new Map();
   const tagged = list.map((choice, i) => {
     const fold = groupFoldOf(choice);
@@ -162,6 +284,9 @@ module.exports = {
   groupKeyOf,
   groupFoldOf,
   stableGroupOrder,
+  verifiedFirstEnabled,
+  healthSinkEnabled,
+  healthTierOf,
   buildEntries,
   layeredTextOf,
 };

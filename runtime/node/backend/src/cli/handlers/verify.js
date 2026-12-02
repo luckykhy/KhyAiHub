@@ -218,8 +218,9 @@ async function _runAiProbe(gateway, adapterKey, label, prompt, timeoutMs, expect
   let lastStatus = '';
   const prevStrictRelax = process.env.GATEWAY_STRICT_AUTO_RELAX_ON_PROCESS;
   process.env.GATEWAY_STRICT_AUTO_RELAX_ON_PROCESS = 'false';
+  const { withAuxiliaryOptions } = require('../../services/auxiliaryModelOptions');
   try {
-    const result = await gateway.generate(prompt, {
+    const result = await gateway.generate(prompt, withAuxiliaryOptions({
       preferredAdapter: adapterKey,
       preferredStrict: true,
       strictPreferred: true,
@@ -235,7 +236,7 @@ async function _runAiProbe(gateway, adapterKey, label, prompt, timeoutMs, expect
         lastStatus = normalized;
         printInfo(`[${adapterKey}] ${normalized}`);
       },
-    });
+    }));
 
     const durationMs = Date.now() - startedAt;
     const text = String(result?.content || '').trim();

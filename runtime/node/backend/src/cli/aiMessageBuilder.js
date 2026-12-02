@@ -255,6 +255,11 @@ function _buildStructuredMessages(systemPrompt, messages) {
 
 // ── Gateway Generation ──
 
+/**
+ * Own the one canonical request controller and link the caller's signal to it.
+ * The listener covers initialization, synchronous failures, timeouts and normal
+ * completion; provider adapters only ever see the internal controller.
+ */
 async function _gatewayGenerate(
   conversationPrompt,
   fullSystemPrompt,
@@ -262,6 +267,52 @@ async function _gatewayGenerate(
   userMessage,
   opts,
   effortPreset
+) {
+  const externalSignal = opts?.abortSignal || opts?.signal || null;
+  const { createAbortError } = require('../services/gateway/adapters/_abortHelpers');
+  if (externalSignal?.aborted) {
+    throw createAbortError(externalSignal.reason, 'AI request cancelled');
+  }
+
+  const abortController = new AbortController();
+  const onExternalAbort = () => {
+    if (!abortController.signal.aborted) {
+      abortController.abort(externalSignal?.reason);
+    }
+  };
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+  try {
+    const result = await _gatewayGenerateWithController(
+      conversationPrompt,
+      fullSystemPrompt,
+      messages,
+      userMessage,
+      opts,
+      effortPreset,
+      abortController
+    );
+    if (externalSignal?.aborted) {
+      throw createAbortError(externalSignal.reason, 'AI request cancelled');
+    }
+    return result;
+  } catch (err) {
+    if (externalSignal?.aborted) {
+      throw createAbortError(externalSignal.reason, 'AI request cancelled');
+    }
+    throw err;
+  } finally {
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function _gatewayGenerateWithController(
+  conversationPrompt,
+  fullSystemPrompt,
+  messages,
+  userMessage,
+  opts,
+  effortPreset,
+  abortController
 ) {
   const gw = getGateway();
   if (!gw.isInitialized()) {
@@ -510,7 +561,6 @@ async function _gatewayGenerate(
     }
   }
 
-  const abortController = new AbortController();
   let settled = false;
   let lastActivityTs = Date.now();
   let lastHeartbeatSec = -1;
@@ -544,7 +594,7 @@ async function _gatewayGenerate(
       return undefined;
     }
     return (...args) => {
-      if (settled) {
+      if (settled || abortController.signal.aborted) {
         return undefined;
       }
       if (mark) {
@@ -623,6 +673,11 @@ async function _gatewayGenerate(
           }
         );
 
+        if (abortController.signal.aborted) {
+          const { createAbortError } = require('../services/gateway/adapters/_abortHelpers');
+          throw createAbortError(abortController.signal.reason, 'AI request cancelled');
+        }
+
         // Save to Desktop and auto-open for easy viewing
         const imagePaths = (imgResult.images || [])
           .map((img) => _saveImageToDesktop(img.base64 || img.dataUrl, 'image/png'))
@@ -698,6 +753,9 @@ async function _gatewayGenerate(
     adapter: opts.preferredAdapter || preferredAdapter,
   });
   let generatePromise;
+  const activeFamily = opts.profileId
+    ? {}
+    : require('../services/familyRequestContext').getActiveFamilyContext();
   try {
     generatePromise = gw.generate(conversationPrompt, {
       temperature: runtime.lockTemperature(userMessage),
@@ -706,6 +764,16 @@ async function _gatewayGenerate(
       taskScale: opts.taskScale,
       sessionId: opts.sessionId,
       requestId: opts.requestId,
+      // Request identity is allow-listed: no arbitrary opts object or secrets
+      // cross into gateway diagnostics or cross-family state keys.
+      familyId: opts.familyId || activeFamily.familyId,
+      profileId: opts.profileId || activeFamily.profileId,
+      profileRevision: opts.profileRevision ?? activeFamily.profileRevision,
+      traceId: opts.traceId,
+      userId: opts.userId,
+      deviceId: opts.deviceId || activeFamily.deviceId,
+      executorNodeId: opts.executorNodeId,
+      profile: opts.profile,
       _diagTraceId: opts._diagTraceId,
       strictPreferred: opts.strictPreferred,
       preferredAdapter: opts.preferredAdapter,

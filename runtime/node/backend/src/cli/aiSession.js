@@ -189,7 +189,25 @@ function getLiveSessionId() {
  *   why nothing was written, or 'persisted'. Callers use it to stay honest in the
  *   status line; the legacy behaviour of returning nothing is preserved on error.
  */
-function _persistLiveSession() {
+/**
+ * 从会话历史里取首轮用户话的纯文本（content 可能是字符串或 content 块数组）。
+ * 取不到返回空串——调用方据此不写标题，而不是写一个占位符。
+ */
+function _firstUserText(messages) {
+  if (!Array.isArray(messages)) return '';
+  for (const m of messages) {
+    if (!m || m.role !== 'user') continue;
+    const c = m.content;
+    if (typeof c === 'string' && c.trim()) return c;
+    if (Array.isArray(c)) {
+      const t = c.find((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim());
+      if (t) return t.text;
+    }
+  }
+  return '';
+}
+
+function _persistLiveSession(opts = {}) {
   if (
     process.env.KHY_DISABLE_SESSION_PERSIST === '1' ||
     process.env.KHY_DISABLE_SESSION_PERSIST === 'true'
@@ -218,10 +236,20 @@ function _persistLiveSession() {
     const source = consumePendingSessionSource();
     const metadata = { cwd: process.cwd(), adapter: info.adapter || '' };
     if (source) metadata.source = source;
+    // **标题**：本函数是会话的创建者（_ensureLiveSessionId 铸 raw-UUID），此前一个
+    // title 都不给。后果实测（2026-11-30，245 条会话）：raw-UUID 会话 222 条里
+    // 214 条标题为空，而侧栏按标题搜索 → 这些会话永远搜不到，用户只能靠翻列表找。
+    // 桌面端 persistTurn 的 composePersistState 只在 sessionId 为空时派生标题，
+    // 而 id 在这里已经铸好，所以它那一层永远不触发——必须在创建处补。
+    // 用 sessionTitleService 的启发式：纯本地、无 AI 调用、零延迟（generateTitleAI
+    // 才走网关，且内部也会 fallback 到同一个启发式）。
+    const title = _firstUserText(_chatState.messages);
     sp.persistSession(_ensureLiveSessionId(), {
       messages: _chatState.messages,
       model: info.model || '',
+      ...(title ? { title: require('../services/sessionTitleService').generateTitle(title) } : {}),
       metadata,
+      ...(opts.syncSnapshot === true ? { syncSnapshot: true } : {}),
     });
     return 'persisted';
   } catch {
@@ -277,8 +305,12 @@ function attachTurnArtifacts(artifacts) {
         m._turnStats = artifacts._turnStats;
         attached = true;
       }
+      if (artifacts._desktopTranscript && typeof artifacts._desktopTranscript === 'object') {
+        m._desktopTranscript = artifacts._desktopTranscript;
+        attached = true;
+      }
       if (attached) {
-        _persistLiveSession();
+        _persistLiveSession({ syncSnapshot: true });
       }
       return attached;
     }
@@ -1266,7 +1298,7 @@ function _restoreScopedState(sessionId) {
  * @param {string} [sessionId] 稳定的会话作用域 id(如 `ilink:<userId>`)
  * @returns {{ok:boolean, changed?:boolean, restored?:boolean, reason?:string}}
  */
-function scopeSession(sessionId) {
+function scopeSession(sessionId, opts = {}) {
   _chatState._scopeSwitching = true;
   _chatState._scopeSwitchStart = Date.now();
   try {
@@ -1274,7 +1306,7 @@ function scopeSession(sessionId) {
     if (!target) {
       return { ok: true, changed: false, reason: 'EMPTY_ID' };
     }
-    if (_localState.liveSessionId === target) {
+    if (_localState.liveSessionId === target && opts.reload !== true) {
       // Already in this session scope; do not rebuild even if messages are empty.
       return { ok: true, changed: false, reason: 'SAME_ID' };
     }
@@ -1306,6 +1338,7 @@ module.exports = {
   clearPendingSessionSource,
   consumePendingSessionSource,
   _generateSessionId,
+  createSessionId: _generateSessionId,
   _ensureLiveSessionId,
   scopeSession,
   _persistLiveSession,

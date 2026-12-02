@@ -530,13 +530,41 @@ async function _push(parsed) {
  * @returns {Promise<boolean>}
  */
 /**
+ * phone-collect 的落点：经数据家解析器取址，不再锚在 process.cwd()。
+ *
+ * 为什么改：原先是 `path.join(process.cwd(),'works','data','khy','phone-collect',…)`。
+ * 它拼的是 works/data/khy 而不是 .khy，所以 check-data-layout 的 L-3 正则看不见它，
+ * B8「数据家只有一个、一律经 utils/dataHome 解析」在这个类别上一直是漏的——
+ * 从仓库根以外的目录敲 `khy phone`，采下来的媒体会落进那个 cwd 下另造的一棵树，
+ * 主数据家里看不到（同款分叉在 runtime/node/backend/works/data/khy/ 已有实证）。
+ *
+ * 行为不变的部分：phone-collect **未**登记进 DATA_PATHS，_applyDataPaths 是纯首段
+ * 查找、原样透传；cwd = 仓库根时解析结果与旧字面量逐字节相同。变的是「随 cwd 分叉」
+ * 这个缺陷，以及它从此可被 KHY_DATA_HOME / KHY_PROJECT_DATA_HOME 外置。
+ *
+ * 刻意**不**把 phone-collect 登记进 DATA_PATHS：那会搬移已落地的存量目录，
+ * 与本次「只改解析、不迁数据」不是同一件事，混在一起做会让回退变复杂。
+ *
+ * @param {...string} segments phone-collect 之下的段
+ * @returns {string} 绝对路径
+ */
+function _collectDir(...segments) {
+  try {
+    return require('../../utils/dataHome').getProjectDataDir('phone-collect', ...segments);
+  } catch {
+    // 解析器不可用：回退旧字面量，绝不让采集因为取址失败而死。
+    return path.join(process.cwd(), 'works', 'data', 'khy', 'phone-collect', ...segments);
+  }
+}
+
+/**
  * 采集的默认落点：works/data/khy/phone-collect/<类型>/<日期>/。
  * 机器本地运行时数据（gitignored），按类型与日期分桶，方便按批取用与清理。
  */
 function _defaultCollectDir(types, now = Date.now()) {
   const typeLabel = Array.isArray(types) && types.length > 0 ? types.join('-') : 'all';
   const day = new Date(now).toISOString().slice(0, 10);
-  return path.join(process.cwd(), 'works', 'data', 'khy', 'phone-collect', typeLabel, day);
+  return _collectDir(typeLabel, day);
 }
 
 /**
@@ -558,7 +586,7 @@ async function _capture(parsed) {
   const mode = String(parsed.mode || 'photo');
   const waitSeconds = Number(parsed.seconds) > 0 ? Number(parsed.seconds) : 30;
   const localDir = !parsed.localDir || parsed.localDir === '-'
-    ? path.join(process.cwd(), 'works', 'data', 'khy', 'phone-collect', 'camera', new Date().toISOString().slice(0, 10))
+    ? _collectDir('camera', new Date().toISOString().slice(0, 10))
     : parsed.localDir;
   printInfo(`开相机拍一张（${mode}），落盘后拉回 ${localDir}`);
   const opened = await client.call(
@@ -619,7 +647,7 @@ async function _collectMedia(parsed) {
   const { PHONE_BRIDGE_MEDIA_ROOTS } = require('../../constants/serviceDefaults');
   const since = String(parsed.since || '');
   const localDir = !parsed.localDir || parsed.localDir === '-'
-    ? path.join(process.cwd(), 'works', 'data', 'khy', 'phone-collect', new Date().toISOString().slice(0, 10))
+    ? _collectDir(new Date().toISOString().slice(0, 10))
     : parsed.localDir;
   printInfo(
     `采集手机媒体目录（${PHONE_BRIDGE_MEDIA_ROOTS.length} 个根）→ ${localDir}`
