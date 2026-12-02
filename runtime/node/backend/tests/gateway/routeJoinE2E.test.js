@@ -20,6 +20,19 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const BE = path.resolve(__dirname, '..', '..');
+// [T-059 批43 收尾] 数据家钉选：本文件驱动真实 generate() 且只把观测账本
+// （KHY_AUTO_MODEL_OBSERVE_FILE）重定向到临时文件，routeLatencyStore /
+// eventLog 仍会经 getDataDir() 落 getDataHome()——单文件裸跑（无 --require
+// 预置）时写进真实数据家（本机便携部署下 = 仓内 works/data/khy，
+// route_latency.json 的 adaper:textonly 2269 条夹具键污染铁证，见
+// tests/nodeTestEntryGuard.test.js 头注）。必须先于下面 harness/aiGateway 的
+// require：其加载链上的模块级单例（taskStore 一类）在 require 时即解析数据家。
+// 手法同 t057EnvPinWriteGuard.test.js:39-43；本钉选同时是
+// tests/gateway/envFileImmutability.test.js 数据家 guard（批43）在全绿前提下
+// 的成员前提——该锁的子 runner 不带 --require，成员套件必须自钉。
+const TMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'route-join-data-'));
+process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
 const REPLAY = path.resolve(BE, '..', '..', '..', 'scripts', 'ci', 'route-replay.js');
 const h = require('./_ocrGatewayHarness');
 const gw = require(BE + '/src/services/gateway/aiGateway');

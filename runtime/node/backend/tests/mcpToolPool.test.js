@@ -14,9 +14,12 @@
  *      partition is rebuilt on every sync so disconnected tools disappear.
  *
  * Everything runs against fakes — no subprocess, no network.
+ *
+ * 2026-11-22 (T-036①): 裸 jest 方言(describe/test/afterEach)迁 node:test 原生写法。
  */
 
-const assert = require('assert');
+const { describe, test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
 
 const { normalizeMcpName, serializeTool } = require('../src/services/domain/messaging/mcp/types');
 const { syncMcpToolsToRegistry, annotateDescription, refreshMcpToolPool } = require('../src/services/domain/messaging/mcp/toolPool');

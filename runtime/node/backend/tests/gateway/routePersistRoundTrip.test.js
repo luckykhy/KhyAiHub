@@ -18,6 +18,14 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const BE = path.resolve(__dirname, '..', '..');
+// [T-059 批43] 数据家钉选（.env 写目标侧本文件靠 writeEnvPatch 的显式 envPath
+// 早已隔离，批36 遗留的是数据家侧）：_roundTrip 会 spawn 子进程 require
+// routingMode 链，子进程原样继承本进程环境；钉上后单文件裸跑（无 --require
+// 预置）时加载链上任何 getDataDir 解析都落临时目录（本机便携部署下真实落点
+// = 仓内 works/data/khy）。手法同 t057EnvPinWriteGuard.test.js:39-43。
+const TMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'p185-data-'));
+process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
 const envFile = require(path.join(BE, 'src/services/gatewayEnvFile'));
 
 function _roundTrip(modeKey) {

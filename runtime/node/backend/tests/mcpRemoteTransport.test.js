@@ -14,27 +14,68 @@
  *
  * Everything runs against a mocked global.fetch and a faked oauthTokenStore —
  * no subprocess, no network, no disk.
+ *
+ * 2026-11-22 (T-036①): jest 方言(jest.mock/jest.fn/expect)迁 node:test 原生写法。
+ * 原 jest.mock('../src/services/domain/messaging/mcp/oauthTokenStore', factory)
+ * 由「require index.js 前往 require.cache 注入假模块」等价替代——index.js 对
+ * oauthTokenStore 的 require 是惰性的(index.js:963/:1688),解析路径相同 → 命中同一
+ * cache key;jest.fn 由「普通 async 桩 + 显式调用记录数组」替代。
  */
 
-const assert = require('assert');
+const { describe, test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
-// ── Fake OAuth token store (module mock) ─────────────────────────────────────
+// ── 数据主目录隔离：require index.js 前钉住(MCP 单元测试惯例) ──
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-mcp-remote-'));
+const savedEnv = {
+  KHY_DATA_HOME: process.env.KHY_DATA_HOME,
+  KHY_PROJECT_DATA_HOME: process.env.KHY_PROJECT_DATA_HOME,
+  HOME: process.env.HOME,
+  KHY_MCP_ECOSYSTEM: process.env.KHY_MCP_ECOSYSTEM,
+};
+process.env.KHY_DATA_HOME = TMP;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP, 'proj');
+process.env.HOME = TMP;
+process.env.KHY_MCP_ECOSYSTEM = '0'; // 桥接探测不进本套件的断言面,关掉避免读真实 ~/.claude.json 等
+
+// ── Fake OAuth token store (module mock via require.cache injection) ──────────
+const storePath = require.resolve('../src/services/domain/messaging/mcp/oauthTokenStore');
+const storeCalls = { store: [], device: [] };
 const mockStore = {
   _tokens: new Map(),
-  store: jest.fn(async (id, set) => { mockStore._tokens.set(id, set); }),
-  getToken: jest.fn(async (id) => {
+  store: async (id, set) => {
+    storeCalls.store.push({ id, set });
+    mockStore._tokens.set(id, set);
+  },
+  getToken: async (id) => {
     const e = mockStore._tokens.get(id);
     return e ? e.accessToken : null;
-  }),
-  startDeviceCodeFlow: jest.fn(async () => ({ flow: 'device', userCode: 'WXYZ' })),
-  startAuthCodeFlow: jest.fn(() => ({ flow: 'authcode', authorizeUrl: 'https://idp/authorize' })),
+  },
+  startDeviceCodeFlow: async () => {
+    storeCalls.device.push(1);
+    return { flow: 'device', userCode: 'WXYZ' };
+  },
+  startAuthCodeFlow: () => ({ flow: 'authcode', authorizeUrl: 'https://idp/authorize' }),
 };
-jest.mock('../src/services/domain/messaging/mcp/oauthTokenStore', () => ({
-  getTokenStore: () => mockStore,
-  McpOAuthTokenStore: class {},
-}));
+require.cache[storePath] = {
+  id: storePath,
+  filename: storePath,
+  loaded: true,
+  exports: { getTokenStore: () => mockStore, McpOAuthTokenStore: class {} },
+};
 
 const mcp = require('../src/services/domain/messaging/mcp/index');
+
+test.after(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* 尽力而为 */ }
+});
 
 // ── Fake Response helpers ────────────────────────────────────────────────────
 
@@ -98,10 +139,22 @@ function resultFor(method) {
   }
 }
 
+// fetch 桩工厂:包一层调用记录,替代原 jest.fn 的 .mock.calls 断言面。
+function stubFetch(fn) {
+  const calls = [];
+  const impl = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    return fn(url, opts);
+  };
+  impl.calls = calls;
+  return impl;
+}
+
 afterEach(async () => {
   await mcp.disconnectAll();
   mockStore._tokens.clear();
-  jest.clearAllMocks();
+  storeCalls.store.length = 0;
+  storeCalls.device.length = 0;
   delete global.fetch;
 });
 
@@ -109,7 +162,7 @@ afterEach(async () => {
 
 describe('MCP Streamable HTTP transport', () => {
   function installHttpFetch({ sse = false, capture } = {}) {
-    global.fetch = jest.fn(async (url, opts = {}) => {
+    global.fetch = stubFetch(async (url, opts = {}) => {
       if (opts.method === 'DELETE') return jsonResponse({});
       if (capture) capture.push({ url, opts });
       const body = opts.body ? JSON.parse(opts.body) : {};
@@ -162,7 +215,7 @@ describe('MCP Streamable HTTP transport', () => {
   });
 
   test('surfaces JSON-RPC errors from a tool call', async () => {
-    global.fetch = jest.fn(async (url, opts = {}) => {
+    global.fetch = stubFetch(async (url, opts = {}) => {
       const body = opts.body ? JSON.parse(opts.body) : {};
       if (body.id == null) return { ok: true, status: 202, headers: headers({ 'content-length': '0' }) };
       if (body.method === 'tools/call') {
@@ -181,7 +234,7 @@ describe('MCP legacy SSE transport', () => {
   function installSseFetch() {
     let controller = null;
     const enc = new TextEncoder();
-    global.fetch = jest.fn(async (url, opts = {}) => {
+    global.fetch = stubFetch(async (url, opts = {}) => {
       const method = opts.method || 'GET';
       if (method === 'GET') {
         const stream = new ReadableStream({
@@ -221,7 +274,7 @@ describe('MCP legacy SSE transport', () => {
 
 describe('MCP manager facade', () => {
   function installHttpFetch() {
-    global.fetch = jest.fn(async (url, opts = {}) => {
+    global.fetch = stubFetch(async (url, opts = {}) => {
       if (opts.method === 'DELETE') return jsonResponse({});
       const body = opts.body ? JSON.parse(opts.body) : {};
       if (body.id == null) return { ok: true, status: 202, headers: headers({ 'content-length': '0' }) };
@@ -267,14 +320,14 @@ describe('MCP manager facade', () => {
   test('authenticate(api_key) stores a static bearer in the token store', async () => {
     const out = await mcp.authenticate('remote', { method: 'api_key', credentials: { token: 'AK-1' } });
     assert.deepStrictEqual(out, { method: 'api_key', stored: true });
-    assert.strictEqual(mockStore.store.mock.calls[0][0], 'remote');
-    assert.strictEqual(mockStore.store.mock.calls[0][1].accessToken, 'AK-1');
+    assert.strictEqual(storeCalls.store[0].id, 'remote');
+    assert.strictEqual(storeCalls.store[0].set.accessToken, 'AK-1');
   });
 
   test('authenticate(device) delegates to the device-code flow', async () => {
     const out = await mcp.authenticate('remote', { method: 'device', credentials: {} });
     assert.strictEqual(out.flow, 'device');
-    assert.ok(mockStore.startDeviceCodeFlow.mock.calls.length === 1);
+    assert.strictEqual(storeCalls.device.length, 1);
   });
 
   test('authenticate default delegates to the authorization-code flow', async () => {
