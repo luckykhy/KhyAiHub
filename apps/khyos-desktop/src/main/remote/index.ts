@@ -14,6 +14,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { APP_BRAND_NAME } from '../../shared/brand.ts'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -28,6 +29,7 @@ export type RemoteHub = {
   reject: (pairingId: string) => Promise<Record<string, unknown>>
   revoke: (deviceId: string) => Promise<Record<string, unknown>>
   consume: (m: HostMessage) => boolean
+  failActive: (error: string) => void
   running: () => boolean
   probeBridge: (opts?: { basePort?: number }) => Promise<Record<string, unknown>>
 }
@@ -105,10 +107,16 @@ export function createRemoteHub(deps: Deps): RemoteHub {
   let lanEnabled = false
   let activeGeneration: string | null = null
 
+  function failActive(error: string): void {
+    if (!activeGeneration) return
+    activeGeneration = null
+    server?.broadcastStream({ kind: 'end', ok: false, text: '', error })
+  }
+
   function askHost(type: string, fields: Record<string, unknown>, timeoutMs: number): Promise<HostMessage> {
     return new Promise((resolve) => {
       if (!deps.hostAlive()) {
-        resolve({ ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' })
+        resolve({ ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` })
         return
       }
       const id = nextId('remote')
@@ -157,23 +165,42 @@ export function createRemoteHub(deps: Deps): RemoteHub {
           return askHost('session.messages', { sessionId }, 30000)
         },
         async sendMessage({ sessionId, text }: { sessionId?: string; text: string }) {
-          if (!deps.hostAlive()) throw new Error('host 进程未启动：请重启 KhyOS Desktop 后重试')
+          if (activeGeneration) {
+            const error = new Error('当前已有远程请求正在处理：请等待结束后重试') as Error & { code?: string }
+            error.code = 'request_busy'
+            throw error
+          }
+          if (!deps.hostAlive()) throw new Error(`host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试`)
           const id = nextId('remote_gen')
+          // Claim ownership before awaiting workspace resolution so concurrent
+          // phone sends cannot both enter the host bridge.
           activeGeneration = id
           // sessionId 必须透传：手机选的是哪条任务，这一轮就得续在哪条 .khy/sessions
           // 链上；丢掉它会在桌面侧另开一条新会话，手机与电脑各看各的。
           const sid = typeof sessionId === 'string' ? sessionId.trim() : ''
-          deps.sendToHost({
-            type: 'ai.generate',
-            id,
-            prompt: text,
-            options: { cwd: await deps.getWorkspaceRoot(), ...(sid ? { sessionId: sid } : {}) },
-          })
-          return { ok: true, generationId: id }
+          try {
+            const cwd = await deps.getWorkspaceRoot()
+            if (activeGeneration !== id) {
+              return { ok: false, code: 'host_exit', error: 'host 进程已退出：请重试' }
+            }
+            if (!deps.hostAlive()) throw new Error(`host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试`)
+            deps.sendToHost({
+              type: 'ai.generate',
+              id,
+              prompt: text,
+              options: { cwd, ...(sid ? { sessionId: sid } : {}) },
+            })
+            return { ok: true, generationId: id }
+          } catch (error) {
+            if (activeGeneration === id) activeGeneration = null
+            throw error
+          }
         },
         async abort() {
-          if (!activeGeneration) return { ok: false, error: '当前没有在途任务：无需中止' }
-          deps.sendToHost({ type: 'ai.abort', id: activeGeneration })
+          const id = activeGeneration
+          if (!id) return { ok: false, error: '当前没有在途任务：无需中止' }
+          deps.sendToHost({ type: 'ai.abort', id })
+          if (activeGeneration === id) activeGeneration = null
           return { ok: true }
         },
         async respondControl({ requestId, response }: { requestId: string; response: unknown }) {
@@ -271,6 +298,7 @@ export function createRemoteHub(deps: Deps): RemoteHub {
         error: `未发现运行中的 CLI 会话（探测端口 ${base}-${base + 3}）：请先在终端执行 khy bridge start 后重新探测`,
       }
     },
+    failActive,
     running() {
       return Boolean(server && server.getStatus().status !== 'idle')
     },
@@ -284,6 +312,8 @@ export function createRemoteHub(deps: Deps): RemoteHub {
         return true
       }
       if (!server || !String(m.id).startsWith('remote_gen')) return false
+      const generationId = String(m.id)
+      if (activeGeneration !== generationId) return false
       if (m.type === 'ai.chunk') {
         const raw = m.chunk
         const text = typeof raw === 'string' ? raw : ((raw as any)?.text ?? (raw as any)?.content ?? '')

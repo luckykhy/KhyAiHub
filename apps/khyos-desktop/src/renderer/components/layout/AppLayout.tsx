@@ -1,5 +1,5 @@
 // khy-canary: Khy-20261102-286-HRB86W5S
-import { useState, useCallback, useEffect, useRef, Suspense, lazy } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense, lazy } from 'react'
 import { TitleBar } from './TitleBar'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
 import { SidePane } from './SidePane'
@@ -11,8 +11,9 @@ import {
   SESSION_LIST_TIMEOUT_MS,
   nextRetryDelay,
   resolveSessionTitle,
+  buildInFlightTask,
 } from './sessionListLoad'
-import { useAppDispatch } from '../../state/store'
+import { useAppDispatch, useAppSelector } from '../../state/store'
 import { setCurrentSession } from '../../state/messageSlice'
 import { resolveDesktopAction } from '../../shared/keymap'
 
@@ -106,9 +107,10 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   // Workspace switch epoch: 打开工作区 成功后自增，用于重挂载文件树视图
   // （FileTree 挂载时按当前工作区根拉树，换根必须重新挂载才会重新拉取）
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0)
-  // ZCode 实测侧栏视图 tab 为「项目/分组」：项目 = 按项目浏览（时间线），
-  // 分组 = 按分组浏览。默认「项目」（ZC-ALIGN-001 P3-2，第八轮）。
-  const [viewMode, setViewMode] = useState<'grouped' | 'chronological'>('chronological')
+  // 侧栏主题是会话列表（2026-11-26 第二轮侧栏治理）：默认落在「分组」，
+  // 进来先看到会话；「项目」作为第二个 tab 保留（按项目浏览）。此前默认
+  // 项目视图，折叠的项目文件夹会把会话全部挡在名字后面。
+  const [viewMode, setViewMode] = useState<'grouped' | 'chronological'>('grouped')
   const [searchQuery, setSearchQuery] = useState('')
   // 主区视图：聊天 / 代码编辑器工作台。工作台一旦打开就保持挂载（visible 切
   // 换只改 CSS），否则切回聊天会丢标签、未保存缓冲区与 undo 栈。
@@ -141,6 +143,12 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   const [sessionLoading, setSessionLoading] = useState(false)
   // 自动重试的调度句柄 + 当前尝试次数。手动「重试」会把次数归零重来。
   const retryTimerRef = useRef<number | null>(null)
+  // 当轮对话的活状态（messageSlice 是真源）：用来在侧栏补「正在进行的对话」一行。
+  const isStreaming = useAppSelector((s: { message: { isStreaming: boolean } }) => s.message.isStreaming)
+  const streamingSince = useAppSelector((s: { message: { streamingSince: number | null } }) => s.message.streamingSince)
+  const lastPrompt = useAppSelector((s: { message: { lastPrompt: string } }) => s.message.lastPrompt)
+  const currentSessionId = useAppSelector((s: { message: { currentSessionId: string | null } }) => s.message.currentSessionId)
+  const messageCount = useAppSelector((s: { message: { messages: unknown[] } }) => s.message.messages.length)
   const attemptRef = useRef(0)
   // loadTasks 自引用（重试链要能再调自己）：用 ref 打断 useCallback 的循环依赖。
   const loadTasksRef = useRef<(attempt: number) => void>(() => {})
@@ -476,6 +484,7 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           createdAt: s.createdAt,
           updatedAt: s.updatedAt,
           archived: false,
+          firstUserMessage: s.firstUserMessage || '',
         }))
         if (mapped.length > 0) {
           setTasks(mapped)
@@ -501,6 +510,28 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   useEffect(() => {
     loadTasksRef.current = loadTasks
   }, [loadTasks])
+
+  // ── 正在进行的对话：列表里必须看得见它 ─────────────────────────────
+  //
+  // 新会话的快照要等这一轮收尾（host persistTurn）才落盘。在那之前列表里没有
+  // 这条会话：用户在左边搜「github」，右边聊的正是「github上自动选择模型的
+  // 智能体有哪些」，结果是没有匹配的任务（2026-11-30 人报障）。
+  //
+  // 判定与派生都在纯叶子 sessionListLoad.buildInFlightTask 里（可单测），这里只
+  // 负责把活状态喂进去；轮次收尾后 khy:sessions-changed 触发刷新，真会话进列表，
+  // 这一行自然退场。
+  const inFlightTask = useMemo<WorkspaceSidebarTask | null>(() => {
+    const built = buildInFlightTask({
+      streaming: isStreaming,
+      lastPrompt,
+      messageCount,
+      currentSessionId: currentSessionId || '',
+      knownIds: tasks.map((t) => t.id),
+      streamingSince,
+    })
+    if (!built) return null
+    return { ...built, workspacePath: '', archived: false }
+  }, [isStreaming, lastPrompt, messageCount, currentSessionId, tasks, streamingSince])
 
   // 手动重试：把尝试次数归零，立刻重来一次（不等自动退避）。
   const reloadTasks = useCallback(() => {
@@ -580,6 +611,7 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
               width={sidebar.width}
               onOpenFile={openFileInEditor}
               workspaceEpoch={workspaceEpoch}
+              inFlightTask={inFlightTask}
             />
             {/* 右缘拖拽条（workspaceSidebar.resizeSidebar）— 4px 热区 + hover 高亮握把，
                 双击恢复默认宽。加宽命中区让「悬浮选中调整」更易触发。
@@ -740,6 +772,12 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   )
 }
 
+/**
+ * 「正在进行的对话」那一行的占位 id。新会话的 id 要等 host 收尾才铸出来，
+ * 在那之前侧栏用这个 id 把当前这轮聊的内容显示出来（不可点、不可拖）。
+ */
+export const IN_FLIGHT_TASK_ID = '__in_flight__'
+
 // Task shape consumed by WorkspaceSidebar (subset of the slice interface).
 interface WorkspaceSidebarTask {
   id: string
@@ -748,4 +786,15 @@ interface WorkspaceSidebarTask {
   createdAt: number
   updatedAt: number
   archived: boolean
+  /**
+   * 首条用户消息。标题字段常常不是用户真正问的那句话（快照 title 为空时回退到它，
+   * 但 title 是注入提示词或旧标题时就完全不沾边）—— 搜索据此多一条命中路径，
+   * 否则「搜 github」找不到一条标题写着「[结构化提示词] …」的会话。
+   */
+  firstUserMessage?: string
+  /**
+   * 正在进行的对话：它的快照要等这一轮收尾才落盘，在那之前列表里没有它。
+   * 侧栏据此把这行画成「进行中」，并且刷新后用真会话把它换掉。
+   */
+  inFlight?: boolean
 }

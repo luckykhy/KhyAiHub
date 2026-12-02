@@ -80,6 +80,9 @@ const DEFAULTS: Record<string, unknown> = {
   // Model selection (P3-7②): option id (`<provider>` or `<provider>/<model>`)
   // persisted by the renderer via setSetting; empty string = no selection yet.
   selectedModel: '',
+  // Device-local family profile selection. Empty = legacy gateway behavior;
+  // only the non-secret profileId crosses IPC (credentials stay in host vault).
+  familyProfileId: '',
   // Workspace root chosen via 窗口菜单 → 打开工作区 / 侧栏 添加项目. Empty
   // string = no explicit choice yet, main falls back to process.cwd()
   // (getWorkspaceRoot in index.ts). Single source for the workspace chip, the
@@ -106,7 +109,13 @@ const DEFAULTS: Record<string, unknown> = {
   // P3-9①：默认对齐 ZCode 实测「完全访问」（mode.label.glm.yolo）；
   // 用户显式切换后经 setSetting 落盘覆盖此默认值。
   desktopAgentMode: 'fullAccess',
-  // 桌宠角色（设置 → 常规 → 桌宠 的二选一）：'female' | 'male'。
+  // 桌宠总开关（设置 → 常规 → 桌宠 → 显示桌宠）：false = 桌宠从界面彻底消失，
+  // **不再留角标**——2026-11-27 起 × 从「收成 32px 角标」改为完全关闭，角标那套
+  // 只有半个「隐藏」，用户要的是「让它没有」。卡片上的 × 与设置页开关写同一个键，
+  // 两边永远不会各说各话。位置记忆仍在 localStorage（khy_pet_pos）：重新打开后
+  // 桌宠回到上次停留的位置，不会跳回默认锚点。
+  desktopPetEnabled: true,
+  // 桌宠角色（设置 → 常规 → 桌宠 的三选一）：'female' | 'male' | 'koi'。
   // 真源在这里，不在渲染层的 localStorage —— 否则设置页与桌宠各存一份，
   // 就是 settingsStore 文件头警告的「第二个真源」。
   // 消费方：renderer/components/pet/KhyPet.tsx（角色图、台词、抽签内容）。
@@ -139,6 +148,12 @@ const DEFAULTS: Record<string, unknown> = {
   // 网页版地址（窗口菜单 → 打开网页版）。空 = 本机后端同源地址，端口取自
   // backend serviceDefaults，不在渲染层写死。
   webVersionUrl: '',
+  // 干净仓库也显示分支切换入口（设置 → 常规 → 分支）：审查面板头部的
+  // BranchSwitcher 原本只在有改动（phase==='ready'）时渲染，干净工作树里用户
+  // 看得见分支名却换不了。true = empty 态也渲染（非 git 目录仍只显示空态，
+  // 不假装能切）。纯渲染层开关，真源就在本文件；git 面板的 cwd 跟随是另一个
+  // 开关（KHY_GIT_PANEL_WORKSPACE_CWD，真源 backend/.env），不在这里。
+  gitBranchSwitcherAlwaysVisible: true,
   // Window geometry
   desktopWindowSize: { width: 1216, height: 808, maximized: false },
 }

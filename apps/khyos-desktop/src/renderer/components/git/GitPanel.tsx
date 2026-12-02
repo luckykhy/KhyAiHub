@@ -124,6 +124,10 @@ function Section({ title, changes }: { title: string; changes: GitChange[] }) {
 export function GitPanel() {
   const [state, setState] = useState<PanelState>({ phase: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
+  // 干净仓库也显示分支切换入口（设置 → 常规 → 分支；真源 settings.json 的
+  // gitBranchSwitcherAlwaysVisible，默认开）。读一次兜底：读不到按默认开，
+  // 与 settingsStore.DEFAULTS 同一口径。
+  const [branchSwitcherAlways, setBranchSwitcherAlways] = useState(true)
 
   const load = useCallback(async () => {
     const api = (window as unknown as {
@@ -147,16 +151,31 @@ export function GitPanel() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    const api = (window as unknown as {
+      __KHYOS__?: { getSettings?: () => Promise<Record<string, unknown>> }
+    }).__KHYOS__
+    void api?.getSettings?.().then((s) => {
+      setBranchSwitcherAlways(s?.gitBranchSwitcherAlwaysVisible !== false)
+    }).catch(() => {
+      /* fail-soft：读不到按默认开 */
+    })
+  }, [])
+
+  // ready 与 empty 两态都带 data（classify :66），开关打开时干净仓库也渲染分支
+  // 切换入口；关 → 只有 ready，逐字节回退今日行为。
+  const branchData = state.phase === 'ready' || state.phase === 'empty' ? state.data : null
+
   return (
     <div className="h-full flex flex-col">
       {/* 头部：分支选择器 + 刷新（git.action.refresh） */}
       <div className="flex items-center gap-2 px-3 h-11 border-b border-border shrink-0">
-        {state.phase === 'ready' && (
+        {branchSwitcherAlways && branchData?.branch && (
           <>
             {/* 分支名可点击 → 打开分支选择器（此前只是只读文字，用户看得见
                 分支却换不了；分支判据由后端 git 领域服务承担）。 */}
             <BranchSwitcher
-              currentBranch={state.data.branch}
+              currentBranch={branchData.branch}
               onSwitched={() => {
                 setRefreshing(true)
                 void load()
@@ -164,9 +183,9 @@ export function GitPanel() {
             />
             {/* ↑/↓ 计数标记按设计方案 §3.1 豁免表保留字符（与数字并排的记号，
                 换成图标反而读不成 "领先几个/落后几个"）。 */}
-            {state.data.ahead !== undefined && state.data.behind !== undefined && (
+            {state.phase === 'ready' && branchData.ahead !== undefined && branchData.behind !== undefined && (
               <span className="text-xs tabular-nums text-foreground-muted">
-                (↑{state.data.ahead} ↓{state.data.behind})
+                (↑{branchData.ahead} ↓{branchData.behind})
               </span>
             )}
           </>

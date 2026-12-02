@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-277-WYVZBW7X
 import { useState } from 'react'
 import { Icon, type IconName } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 interface LoginPageProps {
   onLogin: () => void
@@ -34,9 +35,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <div className="w-20 h-20 rounded-3xl bg-brand/10 flex items-center justify-center text-5xl mx-auto mb-6">
             ❯
           </div>
-          <h1 className="text-3xl font-bold text-foreground mb-3">Welcome to KhyOS</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-3">Welcome to {APP_BRAND_NAME}</h1>
           <p className="text-base text-foreground-muted leading-relaxed">
-            KhyOS 桌面端 — 围绕 AI 深度调优的 Agentic Development Environment
+            {APP_BRAND_NAME} 桌面端 — 围绕 AI 深度调优的 Agentic Development Environment
           </p>
           <div className="mt-8 grid grid-cols-2 gap-3 text-left">
             {([

@@ -19,6 +19,19 @@ const api = {
   // 设置读写
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSetting: (key: string, value: unknown) => ipcRenderer.invoke('settings:set', key, value),
+  // Family vault: passphrases/secrets are forward-only request fields. Only the
+  // create/recover response can contain a one-time recovery code.
+  familyVaultSnapshot: () => ipcRenderer.invoke('familyVault:snapshot'),
+  familyVaultCreate: (passphrase: string) => ipcRenderer.invoke('familyVault:create', { passphrase }),
+  familyVaultUnlock: (passphrase: string) => ipcRenderer.invoke('familyVault:unlock', { passphrase }),
+  familyVaultRecover: (recoveryCode: string) => ipcRenderer.invoke('familyVault:recover', { recoveryCode }),
+  familyVaultPersistWrap: () => ipcRenderer.invoke('familyVault:persistWrap'),
+  familyVaultLock: () => ipcRenderer.invoke('familyVault:lock'),
+  familyVaultSaveProfile: (profile: unknown) => ipcRenderer.invoke('familyVault:saveProfile', { profile }),
+  familyVaultSaveKey: (key: unknown) => ipcRenderer.invoke('familyVault:saveKey', { key }),
+  familyVaultDeleteRecord: (kind: string, id: string) => ipcRenderer.invoke('familyVault:deleteRecord', { kind, id }),
+  familyVaultSetActiveProfile: (id: string) => ipcRenderer.invoke('familyVault:setActiveProfile', { id }),
+  familyVaultSync: () => ipcRenderer.invoke('familyVault:sync'),
   // 数据存储路径变更（复制数据 + 写指针，见 main settings:setDataPath）
   setDataPath: (newPath: string) => ipcRenderer.invoke('settings:setDataPath', newPath),
 
@@ -99,6 +112,13 @@ const api = {
     const listener = (_e: unknown, data: unknown) => cb(data)
     ipcRenderer.on('ai:controlRequest', listener)
     return () => ipcRenderer.removeListener('ai:controlRequest', listener)
+  },
+  // canonical collaboration 事件（plan.updated / interaction.resolved / task.completed 等）。
+  // 当前只负责可靠广播；没有对应 UI 状态的事件不得被伪装成已展示。
+  onAiCollaboration: (cb: (data: unknown) => void) => {
+    const listener = (_e: unknown, data: unknown) => cb(data)
+    ipcRenderer.on('ai:collaboration', listener)
+    return () => ipcRenderer.removeListener('ai:collaboration', listener)
   },
   // 回合阶段（[DESIGN-ARCH-225] S1）：host 把后端 turnPhaseTracker 的 snapshot 广播
   // 出来，六处「在跑」表达都读它，不再各自推断。字段
@@ -248,6 +268,14 @@ const api = {
   taskMonitorSnapshot: () => ipcRenderer.invoke('taskMonitor:snapshot'),
   // 电脑控制安全闸生效状态（host env 实读，ZC-ALIGN-002 I11）
   desktopGateGet: () => ipcRenderer.invoke('desktopGate:get'),
+  // 命令沙箱（设置 → 电脑控制 → 命令沙箱）：生效态 host 实读消费侧判定；
+  // 写入与 CLI /sandbox-toggle 同一个 backend/.env 真源，再推 host 活进程 env
+  sandboxGet: () => ipcRenderer.invoke('sandbox:state'),
+  sandboxSet: (patch: { mode?: string; vmFallback?: boolean }) =>
+    ipcRenderer.invoke('sandbox:set', patch),
+  // git 面板跟随工作区（设置 → 常规 → 分支）：真源同为 backend/.env，不落 settings.json
+  gitPanelGet: () => ipcRenderer.invoke('gitPanel:state'),
+  gitPanelSet: (follow: boolean) => ipcRenderer.invoke('gitPanel:set', follow),
 
   // ── 开发环境（khy devenv 同源；通道名与 main 的 env:* handle 配对，desktopUiContract D6）──
   // 六组经 host 桥（CH-2）直调后端 dependency 门面；envLastScan 由 main 直读数据家快照。
@@ -385,6 +413,13 @@ const api = {
   // proxy
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
   proxyStart: () => ipcRenderer.invoke('proxy:start'),
+  // upstream (Amoo native + phone bridge + OpenClaw gateway)
+  upstreamStatus: () => ipcRenderer.invoke('upstream:status'),
+  upstreamStart: (input?: { target?: 'local' | 'phone' | 'gateway' | 'all' }) =>
+    ipcRenderer.invoke('upstream:start', input || {}),
+  upstreamStop: (input?: { target?: 'local' | 'phone' | 'gateway' | 'all' }) =>
+    ipcRenderer.invoke('upstream:stop', input || {}),
+  upstreamDiagnose: () => ipcRenderer.invoke('upstream:diagnose'),
   // health / audit
   healthProbe: (input?: { keyId?: string }) => ipcRenderer.invoke('health:probe', input || {}),
   healthAuditList: (limit?: number) => ipcRenderer.invoke('health:audit-list', limit),

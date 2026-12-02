@@ -1,21 +1,38 @@
 // khy-canary: Khy-20261102-293-13PMERCA
 import { useEffect, useRef, useState } from 'react'
-import { useAppDispatch } from '../../state/store'
+import { useAppDispatch, useAppSelector } from '../../state/store'
 import { addToast } from '../../state/toastSlice'
+import type { Message } from '../../state/messageSlice'
+import { sanitizeSessionTitle } from '../../../shared/desktopDisplaySafety'
 
 interface AppHeaderProps {
   sessionId?: string
+  // 选中会话的标题（App 层状态；host loadSession 的 res.title 是真源，空 = 未命名/新任务）
+  sessionTitle?: string
   // 会话落盘 JSONL 的真实路径（后端 jsonlPathFor 解析结果）
   sessionJsonlPath?: string
   workspacePath?: string
-  modelName?: string
   onReload?: () => void
 }
 
-export function AppHeader({ sessionId = '', sessionJsonlPath = '', workspacePath = '', modelName, onReload }: AppHeaderProps) {
-  // Display-only: App.tsx passes the catalog-resolved label of the selected
-  // model (P3-7④) or the '选择模型' placeholder; never a brand literal.
-  const modelLabel = modelName ?? ''
+// 标题位取名（P1-5）：纯函数，自包含无模块级依赖 —— 契约测试
+// tests/uiSessionTitle.test.cjs 直接从本文件抽块转译求值，故此处不得引用
+// 模块级常量或 import。
+// 优先级：host 会话标题 → 首条用户消息前若干字（≤20 字，截断加省略号）→
+// 中性文案。函数不接收 sessionId，结构上不可能把裸 id 当标题返回。
+export function resolveSessionHeaderTitle(sessionTitle: string, firstUserText: string): string {
+  const FALLBACK_MAX_CHARS = 20
+  const titled = (sessionTitle || '').trim()
+  if (titled) return titled
+  const firstUser = (firstUserText || '').replace(/\s+/g, ' ').trim()
+  if (!firstUser) return '未命名会话'
+  const chars = Array.from(firstUser)
+  return chars.length > FALLBACK_MAX_CHARS
+    ? `${chars.slice(0, FALLBACK_MAX_CHARS - 1).join('')}…`
+    : firstUser
+}
+
+export function AppHeader({ sessionId = '', sessionTitle = '', sessionJsonlPath = '', workspacePath = '', onReload }: AppHeaderProps) {
   const [copied, setCopied] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
   // 低频操作收进溢出菜单：此前 6 个等权文字按钮全时可见 + flex-wrap，窄窗口下
@@ -24,6 +41,15 @@ export function AppHeader({ sessionId = '', sessionJsonlPath = '', workspacePath
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const dispatch = useAppDispatch()
+  // 首条用户消息（redux messageSlice）：会话标题缺失时的兜底取材。用户内容
+  // 入 redux 前已过 sanitizeUserContent（剥系统注入块），兜底标题不会带上
+  // 内部实现细节或本机路径。
+  const messages = useAppSelector((s: { message: { messages: Message[] } }) => s.message.messages)
+  const firstUserText = messages.find((m) => m.role === 'user' && m.content.trim())?.content ?? ''
+  const headerTitle = resolveSessionHeaderTitle(
+    sessionTitle ? sanitizeSessionTitle(sessionTitle, firstUserText) : '',
+    firstUserText,
+  )
 
   useEffect(() => {
     if (!menuOpen) return
@@ -102,16 +128,17 @@ export function AppHeader({ sessionId = '', sessionJsonlPath = '', workspacePath
 
   return (
     <div className="bg-panel border-b border-border px-4 py-2 flex items-center gap-2">
-      {/* 会话信息：模型 + 会话 ID（工作区路径只在 TitleBar 出现一次） */}
+      {/* 会话标题位（P1-5）：只放标题。模型选择是动作而非标题，归位输入区
+          工具栏（Composer 的模型选择器）；原始会话 id 不再当标题，收进二级
+          信息（短显 + hover 全量，title 属性）。 */}
       <div className="flex items-center gap-2 text-xs text-foreground-muted mr-2 min-w-0">
-        {modelLabel && (
-          <>
-            <span className="font-medium text-foreground/80">{modelLabel}</span>
-            <span className="text-foreground-subtle">·</span>
-          </>
-        )}
+        <span className="font-medium text-foreground/80 truncate max-w-[360px]" title={headerTitle}>
+          {headerTitle}
+        </span>
         {sessionId && (
-          <span className="truncate max-w-[220px]" title={sessionId}>会话 {sessionId.slice(0, 8)}</span>
+          <span className="text-foreground-subtle shrink-0" title={`会话 ID：${sessionId}`}>
+            #{sessionId.slice(0, 8)}
+          </span>
         )}
       </div>
 

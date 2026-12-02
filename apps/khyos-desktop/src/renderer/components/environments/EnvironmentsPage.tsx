@@ -7,6 +7,7 @@
 // 进页重读，不缓存第二份。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 type EnvKind = 'installable' | 'manual' | 'informational'
 
@@ -240,7 +241,7 @@ export function EnvironmentsPage() {
         } else if (r?.ok && r.verified) {
           flash(`${r.label || depId} 安装完成并已校验就绪${r.version ? `：${r.version}` : ''}。建议重新盘点刷新状态`)
         } else if (r?.needsReopenHint) {
-          flash(`${r.label || depId} 安装命令已执行，但尚未探测到就绪：可能需重启 KhyOS Desktop 刷新 PATH 后重新盘点`, true)
+          flash(`${r.label || depId} 安装命令已执行，但尚未探测到就绪：可能需重启 ${APP_BRAND_NAME} Desktop 刷新 PATH 后重新盘点`, true)
         } else {
           flash(`${entry.label || depId} 安装未完成：${r?.installError || '请查看导出日志排查 host 状态'}`, true)
         }
@@ -357,7 +358,7 @@ export function EnvironmentsPage() {
       {/* Top bar — same frame as AutomationsPage (返回工作区 back entry) */}
       <div className="flex items-center justify-between h-[60px] px-4 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-foreground">KhyOS</span>
+          <span className="text-sm font-semibold text-foreground">{APP_BRAND_NAME}</span>
         </div>
         <button
           onClick={() => {
@@ -488,7 +489,7 @@ export function EnvironmentsPage() {
               <p className="text-xs text-foreground-muted mb-3">
                 安装命令来自 khy 的内置 curated 安装表（本机 winget）。系统级安装需要管理员权限时会弹出
                 UAC 确认窗 —— khy 不会静默提权。安装完成后若探测不到就绪，多为 PATH 未刷新：
-                重启 KhyOS Desktop 后重新盘点即可。
+                重启 {APP_BRAND_NAME} Desktop 后重新盘点即可。
               </p>
               <div className="flex items-center gap-3">
                 <button
@@ -598,7 +599,7 @@ export function EnvironmentsPage() {
               <span className="text-3xl mb-3 block">⌗</span>
               <p className="text-sm font-medium text-foreground/70 mb-1">还没有可展示的工具链</p>
               <p className="text-xs text-foreground-muted mb-5">
-                后端目录为空或读取失败：请确认 KhyOS 后端已部署，然后点「开始盘点」。
+                后端目录为空或读取失败：请确认 {APP_BRAND_NAME} 后端已部署，然后点「开始盘点」。
               </p>
               <button
                 onClick={() => {

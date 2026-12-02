@@ -14,6 +14,8 @@ import {
   type Preset,
   type ProviderView,
   type ProxyState,
+  type UpstreamStatus,
+  type UpstreamTarget,
   type HealthResult,
   type AuditEntry,
   type EnvOverlayView
@@ -161,6 +163,123 @@ function Notice({ kind, children }: { kind: 'ok' | 'err' | 'info'; children: Rea
   return <div className={`text-xs rounded-lg border px-3 py-2 my-2 ${cls}`}>{children}</div>
 }
 
+// ── Upstream service card ────────────────────────────────────────────────────
+
+function UpstreamServiceCard({
+  api,
+  tick,
+  onChange
+}: {
+  api: NonNullable<ReturnType<typeof khyosApi>>
+  tick: number
+  onChange: () => void
+}) {
+  const [status, setStatus] = useState<UpstreamStatus | null>(null)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  const load = useCallback(async () => {
+    const r = await api.upstreamStatus()
+    if (r.ok && r.data) setStatus(r.data)
+    else setMsg({ kind: 'err', text: r.error || '上游状态读取失败' })
+  }, [api])
+
+  useEffect(() => {
+    void load()
+  }, [tick, load])
+
+  async function run(action: 'start' | 'stop', target: UpstreamTarget) {
+    setBusy(`${action}:${target}`)
+    setMsg(null)
+    const r = action === 'start'
+      ? await api.upstreamStart({ target })
+      : await api.upstreamStop({ target })
+    setBusy('')
+    if (!r.ok) {
+      setMsg({ kind: 'err', text: r.error || `${action} ${target} failed` })
+      return
+    }
+    setStatus(r.data?.status || null)
+    setMsg({ kind: 'ok', text: action === 'start' ? '上游启动操作完成' : '上游停止操作完成' })
+    onChange()
+  }
+
+  async function diagnose() {
+    setBusy('diagnose')
+    setMsg(null)
+    const r = await api.upstreamDiagnose()
+    setBusy('')
+    if (!r.ok || !r.data) {
+      setMsg({ kind: 'err', text: r.error || '诊断失败' })
+      return
+    }
+    setStatus(r.data)
+    const openClaw = r.data.openClawUpstream as { reachable?: boolean; detail?: string } | undefined
+    setMsg({
+      kind: r.data.modelUpstream.reachable ? 'ok' : 'err',
+      text: `Amoo 原生上游：${r.data.modelUpstream.detail}；OpenClaw 上游：${openClaw?.detail || '未探测'}`
+    })
+  }
+
+  const rows: { key: UpstreamTarget; label: string; running: boolean; detail: string }[] = status ? [
+    { key: 'local', label: '本机 Amoo 入口', running: status.localProxy.running && status.localProxy.forwardHealthy, detail: status.localProxy.detail },
+    { key: 'phone', label: '手机 Khy OS Bridge', running: status.phoneBridge.running, detail: status.phoneBridge.detail },
+    { key: 'gateway', label: 'StepClaw OpenClaw 网关', running: status.gateway.running, detail: status.gateway.detail },
+  ] : []
+
+  return (
+    <div className="rounded-xl border border-card-border bg-card px-4 py-3 mb-4">
+      <div className="flex items-center gap-3 mb-2">
+        <div className="flex-1">
+          <div className="text-sm font-medium">上游服务 / Amoo</div>
+          <div className="text-xs text-foreground-muted mt-0.5">
+            本机 ADB 入口、手机桥接与 OpenClaw 网关的统一状态和启动入口
+          </div>
+        </div>
+        <button onClick={() => void load()} className="px-2 py-1 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover">
+          刷新
+        </button>
+        <button onClick={() => void diagnose()} disabled={!!busy} className="px-2 py-1 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover disabled:opacity-50">
+          {busy === 'diagnose' ? '诊断中…' : '诊断'}
+        </button>
+        <button onClick={() => void run('start', 'all')} disabled={!!busy} className="px-2 py-1 text-xs rounded-lg bg-primary text-primary-foreground disabled:opacity-50">
+          {busy === 'start:all' ? '启动中…' : '启动全部'}
+        </button>
+        <button onClick={() => void run('stop', 'all')} disabled={!!busy} className="px-2 py-1 text-xs rounded-lg border border-destructive/40 text-destructive hover:bg-destructive/10 disabled:opacity-50">
+          {busy === 'stop:all' ? '停止中…' : '停止全部'}
+        </button>
+      </div>
+      {rows.map((row) => (
+        <div key={row.key} className="flex items-center gap-3 py-2 border-t border-card-border">
+          <span className={`w-2 h-2 rounded-full ${row.running ? 'bg-success' : 'bg-warning'}`} />
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-medium text-foreground">{row.label}</div>
+            <div className="text-[11px] text-foreground-muted truncate">{row.detail}</div>
+          </div>
+          <span className={`text-[11px] ${row.running ? 'text-success' : 'text-warning'}`}>{row.running ? '运行中' : '未运行'}</span>
+          {!row.running && (
+            <button onClick={() => void run('start', row.key)} disabled={!!busy} className="px-2 py-1 text-[11px] rounded border border-card-border text-foreground/70 hover:bg-surface-hover disabled:opacity-50">
+              启动
+            </button>
+          )}
+          {row.running && (
+            <button onClick={() => void run('stop', row.key)} disabled={!!busy} className="px-2 py-1 text-[11px] rounded border border-card-border text-foreground/70 hover:bg-surface-hover disabled:opacity-50">
+              停止
+            </button>
+          )}
+        </div>
+      ))}
+      {status && (
+        <div className="flex items-center gap-2 pt-2 border-t border-card-border text-[11px]">
+          <span className={status.modelUpstream.reachable ? 'text-success' : 'text-destructive'}>模型上游：{status.modelUpstream.detail}</span>
+          {status.modelUpstream.models?.length ? <span className="text-foreground-muted">· {status.modelUpstream.models.join(', ')}</span> : null}
+        </div>
+      )}
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+    </div>
+  )
+}
+
 // ── T1 Provider 与密钥 ───────────────────────────────────────────────────────
 
 function T1Providers({
@@ -181,6 +300,7 @@ function T1Providers({
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [zenTest, setZenTest] = useState<string | null>(null)
   // add-key form（DESIGN-ARCH-150 §3.2：常驻表单收成「添加密钥」展开式纵向单列）
   const [showAdd, setShowAdd] = useState(false)
   const [fProvider, setFProvider] = useState('')
@@ -256,6 +376,9 @@ function T1Providers({
   }, [tick])
 
   const sel = providers.find((p) => p.id === selected)
+  const zenProvider = providers.find((p) => p.id === 'opencode-zen')
+  const zenKey = zenProvider?.keys.find((k) => k.enabled)
+  const zenBound = Boolean(zenKey)
 
   // 动线状态条（DESIGN-ARCH-150 §3.3）：数据全部来自已加载的 providers/cards/agentMode
   const nextStep: { text: string; goto?: 'endpoints' | 'agents'; done?: boolean; prefill?: string } | null = (() => {
@@ -327,6 +450,77 @@ function T1Providers({
       )}
 
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+
+      {/* OpenCode Zen 账号额度：复用 T1 密钥 CRUD，不新建存储。 */}
+      <div className={`mb-4 rounded-xl border p-4 ${zenBound ? 'border-success/40 bg-success/10' : 'border-warning/40 bg-warning/10'}`}>
+        <div className="flex items-start gap-3">
+          <Icon name={zenBound ? 'check' : 'key'} size={16} />
+          <div className="flex-1 min-w-0">
+            <div className={`text-sm font-medium ${zenBound ? 'text-success' : 'text-warning'}`}>
+              OpenCode Zen · {zenBound ? '已绑定账号 Key' : '匿名免费档'}
+            </div>
+            <div className="mt-1 text-xs text-foreground-muted">
+              {zenBound
+                ? `${zenKey?.mask || ''} · 请求走账号额度；清除密钥后恢复匿名档。`
+                : '当前使用公网出口的共享匿名额度。绑定自己的账号 Key 可隔离额度，避免被其它设备用完。'}
+            </div>
+            <div className="mt-1 text-xs text-foreground-muted">
+              官网登录后只勾免费模型生成 Key；每台设备保存自己的 Key，不云同步。
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  void api.openExternal('https://opencode.ai/auth').then((r) => {
+                    if (!r.ok) setMsg({ kind: 'err', text: r.error || '无法打开浏览器' })
+                  })
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg border border-brand/40 text-brand hover:bg-brand/10"
+              >
+                <Icon name="external-link" size={12} />
+                打开 Console
+              </button>
+              <button
+                onClick={async () => {
+                  const r = await api.endpointsPresets()
+                  const preset = r.data?.find((p) => p.id === 'opencode-zen' || p.label.includes('OpenCode Zen'))
+                  if (!preset) {
+                    setMsg({ kind: 'err', text: '未找到 OpenCode Zen 端点预设' })
+                    return
+                  }
+                  setFProvider('opencode-zen')
+                  setFEndpoint(preset.baseUrl)
+                  setSelected('opencode-zen')
+                  setShowAdd(true)
+                }}
+                className="px-3 py-1.5 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover"
+              >
+                {zenBound ? '更新 Key' : '绑定 Key'}
+              </button>
+              {zenBound && (
+                <button
+                  onClick={async () => {
+                    if (!zenKey) return
+                    const r = await api.endpointsValidate({
+                      endpoint: zenKey.endpoint,
+                      protocol: 'openai',
+                      keyId: zenKey.keyId,
+                    })
+                    setZenTest(
+                      r.ok && r.data?.reachable
+                        ? '连接成功'
+                        : `连接失败：${r.data?.error || r.error || '未知错误'}`,
+                    )
+                  }}
+                  className="px-3 py-1.5 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover"
+                >
+                  测试连接
+                </button>
+              )}
+            </div>
+            {zenTest && <div className="mt-2 text-xs text-foreground-muted">{zenTest}</div>}
+          </div>
+        </div>
+      </div>
 
       {/* 动线状态条：点击跳转对应 tab（DESIGN-ARCH-150 §3.3） */}
       {nextStep && (
@@ -961,6 +1155,8 @@ function T3Agents({
           )}
         </div>
       )}
+
+      <UpstreamServiceCard api={api} tick={tick} onChange={onChange} />
 
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 

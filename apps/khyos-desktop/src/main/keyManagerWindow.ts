@@ -8,6 +8,7 @@
 import { BrowserWindow, app, shell } from 'electron'
 import path from 'path'
 import { pathToFileURL } from 'url'
+import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 // Loopback-only http hosts for the external-link whitelist — same policy as
 // main/index.ts (URL#hostname keeps brackets for IPv6).
@@ -25,7 +26,7 @@ export function openKeyManagerWindow(opts: KeyManagerWindowOptions = {}): Browse
     minHeight: 560,
     frame: false,
     show: false,
-    title: 'KhyOS 密钥与端点管理',
+    title: `${APP_BRAND_NAME} 密钥与端点管理`,
     webPreferences: {
       // Preload built as CJS — see src/main/index.ts / electron.vite.config.ts (P0-6)
       preload: path.join(__dirname, '../preload/index.js'),
@@ -43,7 +44,9 @@ export function openKeyManagerWindow(opts: KeyManagerWindowOptions = {}): Browse
   // ── Navigation boundary, bound before loadURL/loadFile so the first
   // document load is already constrained. will-navigate admits only the app's
   // own page (dev: the vite server origin; packaged: the file:// product page,
-  // compared by pathname — hash/query excluded). Renderer routing is hash-
+  // compared by protocol+hostname+pathname — hash/query excluded, hostname
+  // must be empty: file://evil.com/D:/…/index.html has a byte-identical
+  // pathname and would otherwise be admitted). Renderer routing is hash-
   // based, which never triggers this event; any cross-origin document
   // navigation is blocked. window.open / target=_blank is denied by default:
   // http(s) links that pass the external whitelist (https always, http
@@ -66,7 +69,7 @@ export function openKeyManagerWindow(opts: KeyManagerWindowOptions = {}): Browse
       target !== null &&
       (selfDocOrigin !== ''
         ? target.origin === selfDocOrigin
-        : target.protocol === 'file:' && target.pathname === selfPagePathname)
+        : target.protocol === 'file:' && target.hostname === '' && target.pathname === selfPagePathname)
     if (!isSelfPage) e.preventDefault()
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
