@@ -280,9 +280,18 @@ function createAmooLocal(options = {}) {
           await ensureForward();
           health = await probeModels({ port: local.port, token: resolveAmooToken(env), request });
         }
-        if (!health.ok) throw new C.BridgeError('daemon_unavailable', `Amoo OpenAI 不可用：${health.code}`);
+        // The APK may use a per-install bearer that is intentionally not shared
+        // with the PC. A 401 must not block artifact pulling; report external
+        // health separately while keeping file landing operational.
         const artifacts = await syncArtifacts();
-        result = { ok: true, port: local.port, modelCount: health.modelCount, artifacts };
+        result = {
+          ok: artifacts.ok,
+          code: artifacts.ok ? (health.ok ? null : `external_${health.code}`) : 'artifact_sync_failed',
+          port: local.port,
+          modelCount: health.ok ? health.modelCount : null,
+          external_health: health,
+          artifacts,
+        };
       }
     } catch (error) {
       result = { ok: false, code: error && error.code ? error.code : 'amoo_local_failed' };
@@ -292,7 +301,8 @@ function createAmooLocal(options = {}) {
       running,
       healthy: result.ok,
       last_check_at: new Date(clock()).toISOString(),
-      last_error: result.ok ? null : result.code,
+      last_error: result.code || null,
+      external_health: result.external_health || null,
       consecutive_failures: failures,
       artifacts_synced: result.artifacts ? result.artifacts.synced.length : 0,
       artifact_dir: local.artifactDir,
