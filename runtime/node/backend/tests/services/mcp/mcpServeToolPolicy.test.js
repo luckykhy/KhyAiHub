@@ -1,14 +1,19 @@
 'use strict';
 /**
- * mcpServeToolPolicy �?pure-leaf tool-exposure policy tests (node:test).
+ * mcpServeToolPolicy — pure-leaf tool-exposure policy tests (node:test).
  *
  * Deterministic, no IO. Verifies: resolveExposeMode (default all, readonly/safe
  * mapping, unknown→all), selectExposedTools (all keeps everything, readonly
  * keeps only isReadOnly, safe keeps readonly + low/safe-risk writes),
  * summarizeExposure (counts by risk + hasDestructive).
+ *
+ * 2026-11-22 (T-036①): 裸 jest 方言(describe/test/expect)迁 node:test 原生写法。
  */
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+
 const pol = require('../../../src/services/domain/messaging/mcp/mcpServeToolPolicy.js');
-const assert = require('node:assert');
+
 // Stub tools: minimal shape the policy reads (name, risk, isReadOnly, isDestructive).
 function tool(name, risk, readOnly, destructive) {
   return {
@@ -27,52 +32,50 @@ const ALL = [READ, GREP, EDIT, WRITE, BASH];
 
 describe('Mcp Serve Tool Policy', () => {
   test('resolveExposeMode: default all; readonly/safe map; unknown→all', () => {
-      expect(pol.resolveExposeMode({})).toBe('all');
-      expect(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'readonly' })).toBe('readonly');
-      expect(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'safe' })).toBe('safe');
-      expect(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'ALL' })).toBe('all');
-      expect(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'bogus' })).toBe('all');
+    assert.strictEqual(pol.resolveExposeMode({}), 'all');
+    assert.strictEqual(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'readonly' }), 'readonly');
+    assert.strictEqual(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'safe' }), 'safe');
+    assert.strictEqual(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'ALL' }), 'all');
+    assert.strictEqual(pol.resolveExposeMode({ KHY_MCP_SERVE_EXPOSE: 'bogus' }), 'all');
   });
 
-  test('selectExposedTools: all �?everything (user decision: expose all)', () => {
-      const sel = pol.selectExposedTools(ALL, 'all');
-      expect(sel.length).toBe(5);
+  test('selectExposedTools: all — everything (user decision: expose all)', () => {
+    const sel = pol.selectExposedTools(ALL, 'all');
+    assert.strictEqual(sel.length, 5);
   });
 
-  test('selectExposedTools: readonly �?only isReadOnly tools', () => {
-      const sel = pol.selectExposedTools(ALL, 'readonly').map((t) => t.name);
-      assert.deepEqual(sel.sort(), ['Grep', 'Read']);
+  test('selectExposedTools: readonly — only isReadOnly tools', () => {
+    const sel = pol.selectExposedTools(ALL, 'readonly').map((t) => t.name);
+    assert.deepEqual(sel.sort(), ['Grep', 'Read']);
   });
 
-  test('selectExposedTools: safe �?readonly + low/safe-risk writes (no medium+ writes)', () => {
-      const sel = pol.selectExposedTools(ALL, 'safe').map((t) => t.name);
-      expect(sel).toContain('Read');
-      expect(sel).toContain('Grep');
-      expect(sel.includes('Edit')).toBeTruthy();
-      expect(!sel.includes('Write')).toBeTruthy();
-      expect(!sel.includes('Bash')).toBeTruthy();
+  test('selectExposedTools: safe — readonly + low/safe-risk writes (no medium+ writes)', () => {
+    const sel = pol.selectExposedTools(ALL, 'safe').map((t) => t.name);
+    assert.ok(sel.includes('Read'));
+    assert.ok(sel.includes('Grep'));
+    assert.ok(sel.includes('Edit'));
+    assert.ok(!sel.includes('Write'));
+    assert.ok(!sel.includes('Bash'));
   });
 
-  test('selectExposedTools: junk input �?[] (never throws)', () => {
-      assert.deepEqual(pol.selectExposedTools(null, 'all'), []);
-      assert.deepEqual(pol.selectExposedTools([null, undefined], 'all'), []);
+  test('selectExposedTools: junk input — [] (never throws)', () => {
+    assert.deepEqual(pol.selectExposedTools(null, 'all'), []);
+    assert.deepEqual(pol.selectExposedTools([null, undefined], 'all'), []);
   });
 
   test('summarizeExposure: counts by risk + hasDestructive', () => {
-      const s = pol.summarizeExposure(ALL);
-      expect(s.total).toBe(5);
-      expect(s.byRisk.safe).toBe(1);
-      expect(s.byRisk.low).toBe(2);
-      expect(s.byRisk.medium).toBe(1);
-      expect(s.byRisk.high).toBe(1);
-      expect(s.hasDestructive).toBe(true);
+    const s = pol.summarizeExposure(ALL);
+    assert.strictEqual(s.total, 5);
+    assert.strictEqual(s.byRisk.safe, 1);
+    assert.strictEqual(s.byRisk.low, 2);
+    assert.strictEqual(s.byRisk.medium, 1);
+    assert.strictEqual(s.byRisk.high, 1);
+    assert.strictEqual(s.hasDestructive, true);
   });
 
-  test('summarizeExposure: readonly-only set �?hasDestructive false', () => {
-      const s = pol.summarizeExposure([READ, GREP]);
-      expect(s.total).toBe(2);
-      expect(s.hasDestructive).toBe(false);
+  test('summarizeExposure: readonly-only set — hasDestructive false', () => {
+    const s = pol.summarizeExposure([READ, GREP]);
+    assert.strictEqual(s.total, 2);
+    assert.strictEqual(s.hasDestructive, false);
   });
-
 });
-

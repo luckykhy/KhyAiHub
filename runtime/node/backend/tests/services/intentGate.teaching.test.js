@@ -108,4 +108,59 @@ describe('intentGate.detectTeaching', () => {
       expect(d.target).toBe('persona');
     }
   });
+
+  // ── KHY_TEACH_QUESTION_VETO: STRONG-tier veto scope is gated ──
+  describe('KHY_TEACH_QUESTION_VETO gate', () => {
+    const prevVeto = process.env.KHY_TEACH_QUESTION_VETO;
+
+    afterEach(() => {
+      if (prevVeto === undefined) {
+        delete process.env.KHY_TEACH_QUESTION_VETO;
+      } else {
+        process.env.KHY_TEACH_QUESTION_VETO = prevVeto;
+      }
+    });
+
+    test('gate on (default): strong questions veto every target', () => {
+      delete process.env.KHY_TEACH_QUESTION_VETO;
+      // persona / memory / principles targets all get vetoed
+      expect(detectTeaching('你是怎么记住的？').isTeaching).toBe(false);
+      expect(detectTeaching('以后都用中文回答吗？').isTeaching).toBe(false);
+      expect(detectTeaching('绝不允许泄露密钥吗？').isTeaching).toBe(false);
+    });
+
+    test('gate off: strong questions veto persona only (pre-extension behavior)', () => {
+      process.env.KHY_TEACH_QUESTION_VETO = '0';
+      // persona target keeps vetoing
+      expect(detectTeaching('你是怎么记住的？').isTeaching).toBe(false);
+      // WH tier untouched: wh-word question still vetoes persona
+      expect(detectTeaching('你是什么模型').isTeaching).toBe(false);
+      // non-persona targets are no longer vetoed by the STRONG tier alone
+      const d = detectTeaching('以后都用中文回答吗？');
+      expect(d.isTeaching).toBe(true);
+      expect(d.target).toBe('memory');
+      // an explicit particle question stays a question even under a constraint
+      expect(detectTeaching('绝不允许泄露密钥吗？').isTeaching).toBe(false);
+    });
+
+    test('gate off: "绝不要问我为什么" stays teaching (constraint exception not gated)', () => {
+      process.env.KHY_TEACH_QUESTION_VETO = 'off';
+      const d = detectTeaching('绝不要问我为什么');
+      expect(d.isTeaching).toBe(true);
+      expect(d.target).toBe('principles');
+    });
+
+    test('declarative teaching survives both gate states', () => {
+      for (const value of [undefined, '0']) {
+        if (value === undefined) {
+          delete process.env.KHY_TEACH_QUESTION_VETO;
+        } else {
+          process.env.KHY_TEACH_QUESTION_VETO = value;
+        }
+        const d = detectTeaching('记住这个');
+        expect(d.isTeaching).toBe(true);
+        expect(d.target).toBe('memory');
+      }
+    });
+  });
 });

@@ -3,6 +3,7 @@
  * latestVersionResolver.test.js — 回归「最新已发布版本」跨仓库判定�? *
  * 覆盖:三源取最高版本、取胜源标注、单源失败仍出结论、全源失败诚�?indeterminate�? * 渠道门控跳过探测、GitHub 草稿/预发布不算已发布、tag 里的 `v` 前缀归一�? * 全部走注入的 probes / fetch,零真实网络�? */
 const resolver = require('../../src/services/latestVersionResolver');
+const { UPDATE } = require('../../src/constants/serviceDefaults');
 const assert = require('node:assert');
 describe('latestVersionResolver', () => {
   test('every source failing is indeterminate, never a false "up to date"', async () => {
@@ -115,7 +116,7 @@ describe('Latest Version Resolver', () => {
           if (url === 'https://api.github.com/repos/luckykhy/khy_os') {
             return { ok: true, status: 200, async json() { return { default_branch: 'main' }; } };
           }
-          if (url.endsWith('/luckykhy/khy_os/main/services/backend/package.json')) {
+          if (url.endsWith(`/luckykhy/khy_os/main/${UPDATE.GITHUB_VERSION_MANIFEST_PATH}`)) {
             return { ok: true, status: 200, async json() { return { version: '1.1.10' }; } };
           }
           throw new Error(`unexpected URL: ${url}`);
@@ -134,17 +135,26 @@ describe('Latest Version Resolver', () => {
         expect(probed.error).toMatch(/没有已发布\s*Release/);
   });
 
-  test('no update source configured says so instead of fetching a malformed URL', async () => {
-        // 原默认仓 luckykhy/khy_os 已于 2026-10-10 删除，默认值改为空串。
-        // 这条锁住「不许再把某个具体仓写死成默认值」：空配置必须明确报未配置，
-        // 而不是拼出 https://api.github.com/repos//releases 然后把配置问题
-        // 报成「端点必须使用 HTTPS」。
-        let fetched = null;
-        const fetch = async (url) => { fetched = url; throw new Error('should not fetch'); };
+  test('bare install uses the default distribution repository instead of a malformed URL', async () => {
+        // 方案 §2.5 #1：裸装必须能拿到更新源，所以默认仓不再是空串（默认分发仓
+        // luckykhy/KhyAiHub）。仍锁住不拼坏地址：默认分支清单这一路能给出结论，
+        // 且请求里不出现 repos// 或 github.com// 这类空段。
+        // releases API 端点没有默认值，release 列表这条探针在裸装下仍会失败，
+        // 属另一处缺口，本用例只断言默认分支这一路。
+        const requested = [];
+        const fetch = async (url) => {
+          requested.push(url);
+          if (url === `https://api.github.com/repos/${UPDATE.GITHUB_REPOSITORY}`) {
+            return { ok: true, status: 200, async json() { return { default_branch: 'main' }; } };
+          }
+          return { ok: true, status: 200, async json() { return { version: '1.3.0' }; } };
+        };
         const probed = await resolver._probeGithub({ env: {}, fetch });
-        expect(fetched).toBe(null);
-        expect(probed.version).toBe(null);
-        expect(probed.error).toMatch(/未配置更新源/);
+        expect(requested).toContain(
+          `https://raw.githubusercontent.com/${UPDATE.GITHUB_REPOSITORY}/main/${UPDATE.GITHUB_VERSION_MANIFEST_PATH}`);
+        expect(requested.some((url) => url.includes('repos//') || url.includes('github.com//'))).toBe(false);
+        expect(probed.repository).toBe(UPDATE.GITHUB_REPOSITORY);
+        expect(probed.version).toBe('1.3.0');
   });
 
   test('npm probe reads the latest dist-tag of the scoped package', async () => {

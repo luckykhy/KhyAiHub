@@ -338,7 +338,9 @@ test('isRegistered linux: honors XDG_DATA_HOME override', () => {
     existsSync: (p) => { probed = String(p); return true; },
   });
   assert.strictEqual(ok, true);
-  assert.ok(probed.startsWith('/custom/xdg/applications'));
+  // 分隔符随宿主平台变（win32 上 path.join 出反斜杠），按段匹配而非 '/' 前缀，
+  // 否则这条用例在 Windows 开发机上恒红——那是测试的平台 bug，不是代码问题。
+  assert.match(probed, /custom[\\/]xdg[\\/]applications[\\/]khyosMarkdown\.desktop$/);
   assert.ok(probed.endsWith('khyosMarkdown.desktop'));
 });
 

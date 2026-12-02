@@ -103,11 +103,31 @@ test('contract: register-windows.ps1 writes Applications SupportedTypes for each
   assert.ok(/FriendlyAppName/.test(src), 'register 须写 FriendlyAppName');
   assert.ok(/Applications[\s\S]*shell\\open\\command/.test(src),
     'register 须为 Applications 写 shell\\open\\command');
+  // 键名防漂移：PS1 用 $progId 变量拼 Applications 键，故钉字面量赋值而非拼好的路径。
+  // 2026-11 实测漂移过一次——plan 的 APP_KEY 停在 vbs 启动器名，PS1 早已换编译 exe。
+  assert.ok(new RegExp(`\\$progId\\s*=\\s*'${p.appKey.replace(/\./g, '\\.')}'`).test(src),
+    `register 的 $progId 须与计划 appKey 一致（${p.appKey}）`);
 });
 
 test('contract: unregister-windows.ps1 removes the Applications key (zero residue)', () => {
   const src = readTool('unregister-windows.ps1');
+  const p = plan.buildSuggestedAppsPlan({ command: CMD });
   assert.ok(/Applications\\/.test(src), 'unregister 须清除 Applications 键');
   assert.ok(/Remove-Item[\s\S]*Applications\\/.test(src) || /Applications\\[\s\S]*Remove-Item/.test(src),
     'unregister 须 Remove-Item 掉 Applications\\<app>（与 register 对称）');
+  assert.ok(new RegExp(`\\$appKey\\s*=\\s*'${p.appKey.replace(/\./g, '\\.')}'`).test(src),
+    `unregister 的 $appKey 须与计划 appKey 一致（${p.appKey}）——否则 register 建的键卸不掉`);
+});
+
+// 键名三角：计划 SSOT ↔ 服务唯一真源 ↔ 两个 PS1。历史上三方各写各的，漂移过两次
+//（探测键 KhyOS.Markdown 对空气、APP_KEY 停在废弃的 vbs 名），故在此钉死。
+test('contract: PROGID is one source across plan / service / both PS1', () => {
+  const svc = require('../../src/services/mdAssociation');
+  assert.strictEqual(svc.PROGID, plan.APP_KEY,
+    '服务 PROGID 与计划 APP_KEY 必须同源（mdEditorRegister 的探测键也从服务取）');
+  const reg = readTool('register-windows.ps1');
+  const unreg = readTool('unregister-windows.ps1');
+  const escaped = plan.APP_KEY.replace(/\./g, '\\.');
+  assert.ok(new RegExp(`\\$progId\\s*=\\s*'${escaped}'`).test(reg), 'register PS1 的 $progId 须一致');
+  assert.ok(new RegExp(`\\$appKey\\s*=\\s*'${escaped}'`).test(unreg), 'unregister PS1 的 $appKey 须一致');
 });

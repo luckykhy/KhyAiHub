@@ -160,3 +160,171 @@ test('markRegistered:写 sentinel 幂等且绝不抛（隔离 KHY_DATA_HOME）',
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ── md handler:status / register / unregister 委托 mdAssociation ────────────
+// 服务与 formatters 都走 require.cache 替身（handler 内部懒 require，装缓存即生效）。
+// 不真起 powershell、不真读注册表——测的是「委托到服务 + 输出按规则 2 可读」。
+const ASSOC_PATH = require.resolve('../../src/services/mdAssociation');
+const FMT_PATH = require.resolve('../../src/cli/formatters');
+// 真身（REG 的 require 链已把它装进缓存）——桩只控返回值，describeFailure 用真身措辞。
+const REAL_ASSOC = require('../../src/services/mdAssociation');
+
+function stubAssoc(overrides) {
+  const calls = [];
+  const lines = [];
+  const stub = Object.assign(
+    {
+      getStatus: () => {
+        calls.push('getStatus');
+        return {
+          platform: 'win32',
+          supported: true,
+          gate: true,
+          exts: ['.md', '.markdown', '.mdown', '.mkd'],
+          toolsDir: 'T',
+          registered: true,
+          defaultFor: { '.md': true, '.markdown': true, '.mdown': true, '.mkd': true },
+          nodeReady: true,
+        };
+      },
+      register: async () => {
+        calls.push('register');
+        return { ok: true, exitCode: 0, reason: null, output: '[5/5] done' };
+      },
+      unregister: async () => {
+        calls.push('unregister');
+        return { ok: true, exitCode: 0, reason: null, output: 'done' };
+      },
+      describeFailure: (action, out) => REAL_ASSOC.describeFailure(action, out),
+    },
+    overrides
+  );
+  require.cache[ASSOC_PATH] = { id: ASSOC_PATH, filename: ASSOC_PATH, loaded: true, children: [], paths: [], exports: stub };
+  require.cache[FMT_PATH] = {
+    id: FMT_PATH,
+    filename: FMT_PATH,
+    loaded: true,
+    children: [],
+    paths: [],
+    exports: {
+      printInfo: (s) => lines.push(`info: ${s}`),
+      printWarn: (s) => lines.push(`warn: ${s}`),
+      printError: (s) => lines.push(`error: ${s}`),
+      printSuccess: (s) => lines.push(`success: ${s}`),
+    },
+  };
+  return { calls, lines };
+}
+
+function unstub() {
+  delete require.cache[ASSOC_PATH];
+  delete require.cache[FMT_PATH];
+}
+
+test('md status:已注册 + node 可发现 → 两行都打印', async () => {
+  const { calls, lines } = stubAssoc();
+  try {
+    const r = await HANDLER.handleMd({ subCommand: 'status', args: [] });
+    assert.equal(r, true);
+    assert.deepEqual(calls, ['getStatus']);
+    const text = lines.join('\n');
+    assert.match(text, /已注册（\.md \.markdown \.mdown \.mkd）/);
+    assert.match(text, /双击启动器 node：可发现/);
+    assert.doesNotMatch(text, /未设为默认打开方式/, '全默认时不该刷那句');
+  } finally {
+    unstub();
+  }
+});
+
+test('md status:未注册 + node 缺失 → 警告含修复动作（规则 2.2）', async () => {
+  const { lines } = stubAssoc({
+    getStatus: () => ({
+      platform: 'win32',
+      supported: true,
+      gate: true,
+      exts: ['.md'],
+      toolsDir: 'T',
+      registered: false,
+      defaultFor: { '.md': false },
+      nodeReady: false,
+    }),
+  });
+  try {
+    await HANDLER.handleMd({ subCommand: 'status', args: [] });
+    const text = lines.join('\n');
+    assert.match(text, /未注册（运行 khy md register 注册）/);
+    assert.match(text, /未设为默认打开方式的扩展名：\.md/);
+    assert.match(text, /把 node 加进 PATH/, 'node 缺失必须给修复动作');
+  } finally {
+    unstub();
+  }
+});
+
+test('md status:平台不支持 / 门控关 / 拓展缺失 → 各自给 reason，不抛', async () => {
+  // 断言的是 handler 自己的措辞（服务给 reason，终端文案由 handler 组织）。
+  const cases = [
+    {
+      st: { platform: 'darwin', supported: false, reason: '平台 darwin 暂无注册脚本（现覆盖 win32 / linux）' },
+      expect: /当前平台（darwin）不支持自动注册/,
+    },
+    {
+      st: { platform: 'win32', supported: true, gate: false, reason: 'Markdown 工作台已禁用（KHY_MD_EDITOR=0）' },
+      expect: /KHY_MD_EDITOR=0/,
+    },
+    {
+      st: { platform: 'win32', supported: true, gate: true, toolsDir: null, reason: '未找到 khy-markdown 拓展' },
+      expect: /未找到 khy-markdown 拓展[\s\S]*KHY_MD_TOOLS_DIR/,
+    },
+  ];
+  for (const c of cases) {
+    const { lines } = stubAssoc({ getStatus: () => c.st });
+    try {
+      const r = await HANDLER.handleMd({ subCommand: 'status', args: [] });
+      assert.equal(r, true);
+      assert.match(lines.join('\n'), c.expect);
+    } finally {
+      unstub();
+    }
+  }
+});
+
+test('md register/unregister:委托服务，成功打印成功行', async () => {
+  const { calls, lines } = stubAssoc();
+  try {
+    assert.equal(await HANDLER.handleMd({ subCommand: 'register', args: [] }), true);
+    assert.equal(await HANDLER.handleMd({ subCommand: 'unregister', args: [] }), true);
+    assert.deepEqual(calls, ['register', 'unregister']);
+    assert.match(lines.join('\n'), /已注册到系统「打开方式」/);
+    assert.match(lines.join('\n'), /关联已移除/);
+  } finally {
+    unstub();
+  }
+});
+
+test('md register:服务失败 → error 行带识别码与修复建议，仍返回 true（fail-soft）', async () => {
+  const { lines } = stubAssoc({
+    register: async () => ({ ok: false, exitCode: null, reason: 'tools-missing', output: '未找到 khy-markdown 拓展' }),
+  });
+  try {
+    const r = await HANDLER.handleMd({ subCommand: 'register', args: [] });
+    assert.equal(r, true, '失败也不能把 CLI 搞崩');
+    const text = lines.join('\n');
+    assert.match(text, /注册失败（tools-missing）/);
+    assert.match(text, /KHY_MD_TOOLS_DIR/, '建议要可动手');
+  } finally {
+    unstub();
+  }
+});
+
+test('md register:服务抛错 → 捕获为 error 行，不向上抛', async () => {
+  const { lines } = stubAssoc({
+    register: async () => { throw new Error('boom'); },
+  });
+  try {
+    const r = await HANDLER.handleMd({ subCommand: 'register', args: [] });
+    assert.equal(r, true);
+    assert.match(lines.join('\n'), /注册失败：boom/);
+  } finally {
+    unstub();
+  }
+});
