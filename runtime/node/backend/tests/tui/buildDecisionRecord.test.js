@@ -8,6 +8,9 @@
  */
 
 const { buildDecisionRecord, summarizeControlInput, formatCompactionResult } = require('../../src/cli/tui/hooks/useQueryBridge');
+// T-048: 全文透传的探针挂在真源模块上（useQueryBridge 的再导出面保持原样，
+// 不为本批新增再导出行）。
+const { fullControlInput } = require('../../src/cli/tui/hooks/queryBridgeTimeline');
 
 const NOW = 1700000000000;
 
@@ -25,6 +28,8 @@ describe('buildDecisionRecord', () => {
         decision: 'allow',
         tool: 'writeFile',
         argSummary: 'note.md',
+        // T-048: 完整 input 与摘要并存（未被裁时两者同值；截断时 argSummary 是 60 字帽）。
+        argFull: 'note.md',
         timestamp: NOW,
       });
     });
@@ -91,6 +96,8 @@ describe('buildDecisionRecord', () => {
 });
 
 describe('summarizeControlInput', () => {
+  const GATE = 'KHY_TUI_PERMISSION_COMPACT';
+
   test('prefers descriptive keys', () => {
     expect(summarizeControlInput({ command: 'ls -la', other: 1 })).toBe('ls -la');
     expect(summarizeControlInput({ file_path: '/a/b.js' })).toBe('/a/b.js');
@@ -106,6 +113,134 @@ describe('summarizeControlInput', () => {
   test('truncates to 60 chars', () => {
     const long = 'x'.repeat(200);
     expect(summarizeControlInput({ command: long }).length).toBe(60);
+  });
+
+  // T-045: gateway control input (syscall contract keys tool/level/action/scope/
+  // resource/explanation) hits none of the descriptive keys — the legacy fallback
+  // printed the FIELD-NAME list. Now it renders the semantic action·scope·resource.
+  test('gateway control input → 语义提取 "action · scope · resource"', () => {
+    expect(
+      summarizeControlInput({
+        tool: 'shellCommand',
+        level: 'L1',
+        action: 'process',
+        scope: 'process',
+        resource: 'Get-MpComputerStatus',
+        explanation: { text: '…' },
+      })
+    ).toBe('process · process · Get-MpComputerStatus');
+    expect(summarizeControlInput({ level: 'L1', action: 'write', scope: 'project' })).toBe(
+      'write · project'
+    );
+  });
+
+  test('gateway input 超 60 字符截断带省略号', () => {
+    const rec = summarizeControlInput({ level: 'L1', action: 'write', scope: 'project', resource: 'x'.repeat(120) });
+    expect(rec.length).toBe(60);
+    expect(rec.endsWith('…')).toBe(true);
+  });
+
+  test('网关形态但门关 → 逐字节回退字段名串(keys.join 兜底)', () => {
+    const prev = process.env[GATE];
+    process.env[GATE] = '0';
+    try {
+      expect(
+        summarizeControlInput({ tool: 'shellCommand', level: 'L1', action: 'process', scope: 'process' })
+      ).toBe('tool, level, action, scope');
+    } finally {
+      if (prev === undefined) delete process.env[GATE];
+      else process.env[GATE] = prev;
+    }
+  });
+
+  test('classic 未知键兜底不受网关分支影响', () => {
+    expect(summarizeControlInput({ foo: 1, bar: 2 })).toBe('foo, bar');
+    // action+scope 都在但全为空 → 走 keys.join,语义分支不给空段
+    expect(summarizeControlInput({ action: '', scope: '' })).toBe('action, scope');
+  });
+
+  test('buildDecisionRecord 的 argSummary 随之语义化', () => {
+    const req = {
+      request: {
+        tool_name: 'shellCommand',
+        input: { tool: 'shellCommand', level: 'L1', action: 'process', scope: 'process', resource: 'Get-MpComputerStatus' },
+      },
+    };
+    expect(buildDecisionRecord(req, 'always', NOW).argSummary).toBe(
+      'process · process · Get-MpComputerStatus'
+    );
+  });
+});
+
+// T-048 项1（全文透传）：argFull 与 argSummary 并存，完整 input 沿行对象下行。
+// 三条契约：
+//   ① 被裁时 argSummary 是 60 字帽（带 …），argFull 是未截断原文；
+//   ② 无完整 input（input 为 null/undefined）⇒ 不加 argFull 字段（旧记录形状不变）；
+//   ③ summarizeControlInput 的 60 字帽是**唯一**截断判据 —— cap 参数化后两种口径
+//      同源，渲染层不再二次截断（见 transcriptLines 的 decision 分支）。
+describe('T-048 argFull 全文透传', () => {
+  // 网关 control input 的语义拼接是 action · scope · resource（三段全带 ' · '），
+  // 所以完整全文 = 两段前缀 + resource 原文。
+  const RESOURCE = 'Get-ChildItem -Path "D:\\Portable\\2-tools" -Directory | Select-Object -First 5';
+  const LONG = `process · process · ${RESOURCE}`;
+
+  const reqWith = (input) => ({ request: { tool_name: 'PowerShell', input } });
+
+  test('被裁的网关 control input：argSummary 60 字帽 + argFull 未截断原文', () => {
+    const rec = buildDecisionRecord(
+      reqWith({ tool: 'shellCommand', level: 'L1', action: 'process', scope: 'process', resource: RESOURCE }),
+      'always',
+      NOW
+    );
+    expect(rec.argSummary.length).toBe(60);
+    expect(rec.argSummary.endsWith('…')).toBe(true);
+    expect(rec.argFull).toBe(LONG);
+    expect(rec.argFull.length).toBeGreaterThan(60);
+  });
+
+  test('描述性键同样透传全文（command 形态，与用户截图同一家族）', () => {
+    const cmd = 'git commit -m "' + '很长的提交信息'.repeat(20) + '"';
+    const rec = buildDecisionRecord(reqWith({ command: cmd }), true, NOW);
+    expect(rec.argSummary).toBe(cmd.slice(0, 60)); // 硬截，无省略号（历史口径不变）
+    expect(rec.argFull).toBe(cmd);
+  });
+
+  test('未被裁时 argFull === argSummary（同值并存，展开态无额外信息）', () => {
+    const rec = buildDecisionRecord(reqWith({ command: 'ls -la' }), true, NOW);
+    expect(rec.argSummary).toBe('ls -la');
+    expect(rec.argFull).toBe('ls -la');
+  });
+
+  test('无完整 input ⇒ 不加 argFull 字段（形状逐字节不变）', () => {
+    for (const input of [null, undefined, {}]) {
+      const rec = buildDecisionRecord(reqWith(input), true, NOW);
+      expect('argFull' in rec).toBe(false);
+    }
+  });
+
+  test('qa / cancelled 记录不受影响（argFull 只属于 decision）', () => {
+    const qReq = { request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion' } };
+    const rec = buildDecisionRecord(qReq, { behavior: 'deny' }, NOW);
+    expect('argFull' in rec).toBe(false);
+  });
+
+  test('fullControlInput 与 summarizeControlInput 同源：只有 cap 不同', () => {
+    const input = { action: 'write', scope: 'project', resource: 'x'.repeat(120) };
+    expect(summarizeControlInput(input).length).toBe(60);
+    expect(summarizeControlInput(input).endsWith('…')).toBe(true);
+    expect(fullControlInput(input)).toBe('write · project · ' + 'x'.repeat(120));
+    // 空输入两个口径都返 ''（不加字段的依据）
+    expect(fullControlInput(null)).toBe('');
+    expect(fullControlInput(undefined)).toBe('');
+  });
+
+  test('summarizeControlInput 的 cap 参数不影响历史默认口径（逐字节回退）', () => {
+    const long = 'x'.repeat(200);
+    expect(summarizeControlInput({ command: long }).length).toBe(60);
+    expect(summarizeControlInput({ command: long })).not.toContain('…'); // 描述性键是硬截
+    expect(summarizeControlInput('  hello   world ')).toBe('hello world');
+    expect(summarizeControlInput({ foo: 1, bar: 2 })).toBe('foo, bar');
+    expect(summarizeControlInput(null)).toBe('');
   });
 });
 

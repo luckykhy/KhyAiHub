@@ -205,6 +205,36 @@ const CASES = {
     title: 'Login',
     onResolve: noop,
   },
+  CollaborationPrompt: {
+    request: {
+      requestId: 'req-batch',
+      request: {
+        subtype: 'can_use_tool',
+        tool_name: '_batch',
+        input: {
+          kind: 'batch',
+          stage: 'assist',
+          correlationId: { turnId: 'turn-1', runId: 'run-1' },
+          target: 'D:/repo',
+          argsDigest: 'a'.repeat(64),
+          risk: 'mixed',
+          irreversible: false,
+          policyVersion: 'v1',
+          title: '确认本批 2 项操作',
+          summary: 'a.js；b.js',
+          actions: [{ id: 'allow-all', label: '允许本批', decision: 'allow', scope: 'once' }],
+          items: [
+            { itemId: 'i1', callId: 'c1', toolName: 'Write', action: 'write', resource: 'a.js', risk: 'medium', redlines: [], fingerprint: 'b'.repeat(64) },
+            { itemId: 'i2', callId: 'c2', toolName: 'Edit', action: 'write', resource: 'b.js', risk: 'medium', redlines: [], fingerprint: 'c'.repeat(64) },
+          ],
+          questions: [],
+        },
+      },
+    },
+    onResolve: noop,
+    cols: 80,
+    rows: 24,
+  },
   App: { options: {} },
 };
 
@@ -236,6 +266,57 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     await rt.loadInk();
     ink = rt.get();
   }, COLD_RENDER_BUDGET_MS);
+
+  test('CollaborationPrompt typed v2 clarification renders stable option labels', async () => {
+    const { buildQuestionRequestV2 } = require('../../src/services/tool/loop/interaction');
+    const request = buildQuestionRequestV2({
+      requestId: 'req-tui-v2-question',
+      input: {
+        title: '选择范围',
+        questions: [{ questionId: 'q-tui', header: '范围', question: '选择范围？', options: [{ id: 'o-core', label: 'Core' }], multiSelect: true, allowCustom: true }],
+      },
+      correlationId: { sessionId: 's1', turnId: 't1', runId: 'r1' },
+    });
+    const previous = process.env.KHY_COLLABORATION_CONTROL_V2;
+    const onResolve = jest.fn();
+    process.env.KHY_COLLABORATION_CONTROL_V2 = '1';
+    let instance;
+    try {
+      const Comp = require('../../src/cli/tui/ink-components/CollaborationPrompt');
+      const stdout = fakeStdout();
+      const stdin = new (require('stream').PassThrough)();
+      stdin.isTTY = true;
+      stdin.setRawMode = () => stdin;
+      stdin.ref = () => {};
+      stdin.unref = () => {};
+      instance = ink.render(React.createElement(Comp, { request, onResolve, cols: 90, rows: 30 }), {
+        stdout,
+        stdin,
+        exitOnCtrlC: false,
+        patchConsole: false,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const frame = stdout.getBuffer();
+      expect(frame).toContain(request.questions[0].options[0].label);
+      expect(frame).toContain('自定义');
+      stdin.write(' ');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      stdin.write('\r');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(onResolve).toHaveBeenCalledTimes(1);
+      expect(onResolve.mock.calls[0][0]).toMatchObject({
+        version: 2,
+        decision: 'answer',
+        requestId: request.requestId,
+        correlationId: request.correlationId,
+        answers: { 'q-tui': ['o-core'] },
+      });
+    } finally {
+      if (instance && instance.unmount) instance.unmount();
+      if (previous === undefined) delete process.env.KHY_COLLABORATION_CONTROL_V2;
+      else process.env.KHY_COLLABORATION_CONTROL_V2 = previous;
+    }
+  });
 
   test('ink runtime resolves with a render() function', () => {
     expect(typeof ink.render).toBe('function');
@@ -1802,6 +1883,79 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
       expect(over).toEqual([]);
     });
   }, 20000);
+
+  // ── T-051 收官：裸挂 App 必跑锚点 ────────────────────────────────────────────
+  // T-051-GATE（scripts/ci/check-tui-gates.js 断言本标记与 CASES 的 App 挂载
+  // 夹具仍在；backend package.json 的 test:all 把 test:tui 排在链首。删/改此处
+  // = PR 门红）。
+  //
+  // 治的两起事故同型：渲染期**急切求值**读到块外不可见的 const ——
+  //   · T-051（2026-11-23 用户实测「Ink TUI init failed: _menuHoverOn is not
+  //     defined」）：决策行悬停 effect 的 deps 数组急切求值 _menuHoverOn /
+  //     _menuHoverWanted，而两者声明在 _viewportHeight IIFE 内（App.js:8002-8003），
+  //     组件层看不见 ⇒ 每次渲染必崩；生产侧靠「降级经典命令行」把 crash 藏住，
+  //     单测没渲染到这条路径所以全绿（档案：App.js:8546-8555）。
+  //   · _spin TDZ（2026-09-23「Cannot access '_spin' before initialization」）：
+  //     _liveRegionEl 的 h() 参数急切求值读到声明在后的 _spin（档案：App.js:8533-8538）。
+  // 共同点：错误在**挂载渲染时**炸，不在 effect 回调里炸。故裸挂完整 App 即判据 ——
+  // 任何组件层引用块内 const 的错误必在此现形，叶子单测各自自洽拦不住。
+  //
+  // 与 CASES 循环里那条 App 用例的区别：那条是逐组件冒烟批量生成的一条，无名无文档、
+  // 被顺手改掉无人知晓；本条是**具名的门禁锚点**，check-tui-gates 守着它。
+  //
+  // isTTY 桩：鼠标 dispatcher 相关 effect（菜单悬停 App.js:8004 / 决策行悬停
+  // App.js:8024）的 deps 数组在挂载渲染时照常求值（T-051 的炸点正在那里），
+  // 但其**本体**在 process.stdout.isTTY 为真时才走到 disp.setHover 与写 1003
+  // 字节那步 —— 非 TTY 的 jest 里只会在 isTTY 检查处空转。故临时打桩让 effect
+  // 本体也执行（setHover 是 dispatcher 内的纯标志位，mouseButtons.js:659-664），
+  // write 一并收住不进测试输出，finally 原样还原。topicBar / sidebarRail 同门限，
+  // 用两个逐字节回退的 off 开关隔离掉，本用例只放大鼠标 effect 这一个面。
+  test('T-051 gate: bare App mount — mouse dispatcher effects run, scope escapes explode', async () => {
+    const App = require('../../src/cli/tui/ink-components/App');
+    const stdout = fakeStdout();
+    const savedEnv = {
+      KHY_NO_TOPIC_BAR: process.env.KHY_NO_TOPIC_BAR,
+      KHY_SIDEBAR_RAIL: process.env.KHY_SIDEBAR_RAIL,
+    };
+    const isTTYDesc = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+    const savedWrite = process.stdout.write;
+    let isTTYStubbed = false;
+    try {
+      // 隔离面：topicBar 写窗口标题（OSC）、sidebarRail 是带外画笔，都与鼠标
+      // effect 无关；各自门控的 off 开关是文档化的逐字节回退路径，不改变被测面。
+      process.env.KHY_NO_TOPIC_BAR = '1';
+      process.env.KHY_SIDEBAR_RAIL = '0';
+      try {
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+        isTTYStubbed = true;
+      } catch {
+        /* 环境不许打桩时退化为普通裸挂 —— deps 求值路径仍全覆盖，只是 effect 本体空转 */
+      }
+      process.stdout.write = () => true;
+      const instance = ink.render(React.createElement(App, { options: {} }), {
+        stdout,
+        stdin: fakeStdin(),
+        exitOnCtrlC: false,
+        patchConsole: false,
+      });
+      // Let mount effects — including the mouse-dispatcher ones whose bodies the
+      // isTTY stub just let through — flush a first frame.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const frame = stdout.getBuffer();
+      instance.unmount();
+      expect(frame.length).toBeGreaterThan(0);
+    } finally {
+      process.stdout.write = savedWrite;
+      if (isTTYStubbed) {
+        if (isTTYDesc) Object.defineProperty(process.stdout, 'isTTY', isTTYDesc);
+        else delete process.stdout.isTTY;
+      }
+      for (const k of Object.keys(savedEnv)) {
+        if (savedEnv[k] === undefined) delete process.env[k];
+        else process.env[k] = savedEnv[k];
+      }
+    }
+  }, COLD_RENDER_BUDGET_MS);
 
   // ── 启动横幅的「更新时间 + 来源」行 ──────────────────────────────────────
   describe('WelcomeBanner 更新行', () => {

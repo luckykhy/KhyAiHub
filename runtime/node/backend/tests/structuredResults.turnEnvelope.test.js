@@ -36,6 +36,31 @@ describe('turnEnvelope — tool classification (alias-insensitive)', () => {
 });
 
 describe('turnEnvelope — status derivation', () => {
+  test('taskClosure close_partial maps to partial and is carried additively', () => {
+    const taskClosure = { action: 'close_partial', reason: 'steps-incomplete', redrives: 1 };
+    const env = buildTurnEnvelope({ finalResponse: '部分完成', taskClosure });
+    assert.equal(env.status, 'partial');
+    assert.deepEqual(env.taskClosure, taskClosure);
+  });
+
+  test('stronger top-level error outranks taskClosure close_partial', () => {
+    const env = buildTurnEnvelope({
+      finalResponse: '失败',
+      error_code: 'E01',
+      taskClosure: { action: 'close_partial', reason: 'steps-incomplete', redrives: 1 },
+    });
+    assert.equal(env.status, 'error');
+  });
+
+  test('taskClosure close preserves normal ok status', () => {
+    const env = buildTurnEnvelope({
+      finalResponse: '完成',
+      taskClosure: { action: 'close', reason: 'concluded', redrives: 0 },
+    });
+    assert.equal(env.status, 'ok');
+    assert.equal(env.taskClosure.action, 'close');
+  });
+
   test('pure Q&A turn (no tools) is structured: status ok, empty artifacts', () => {
     const env = buildTurnEnvelope({ finalResponse: '北京是中国的首都。', iterations: 1, provider: 'p' });
     assert.equal(env.status, 'ok');

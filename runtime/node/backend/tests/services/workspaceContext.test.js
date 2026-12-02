@@ -85,6 +85,15 @@ describe('collectWorkspaceContext — 非 git 目录降级', () => {
   let tmp;
   beforeAll(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-ws-'));
+    // 「非仓库」这个前置条件在磁盘上不总成立：TMPDIR 也可能躺在一个 git 工作树里
+    // （本机 TMPDIR=D:\Portable\3-assets\app-data\Temp，其祖先 D:/Portable/.git 是仓库），
+    // 此时光建空目录，`git rev-parse --show-toplevel` 会向上发现那个仓库，
+    // isGitRepo 恒为 true，本块永远测不到降级分支。
+    // 放一个指向不存在 gitdir 的 .git gitfile，让 git 自己把该目录判为不可用仓库
+    // （fatal: gitfile does not point to a valid repository，退出码 128）。
+    // 采集侧看到的仍是 collectGitContext → isGitRepo:false——正是本块要覆盖的降级路径，
+    // 断言一字未改。
+    fs.writeFileSync(path.join(tmp, '.git'), 'gitdir: khy-ws-no-such-gitdir\n');
   });
   afterAll(() => {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }

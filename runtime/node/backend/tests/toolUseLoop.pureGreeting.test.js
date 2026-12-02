@@ -55,14 +55,17 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
   let _savedGate;
   let _savedApproval;
   let _savedGreetingGate;
+  let _savedLocalReply;
 
   before(() => {
     _savedGate = process.env.KHY_TASK_CAPABILITY_GATE;
     _savedApproval = process.env.KHY_EXEC_APPROVAL;
     _savedGreetingGate = process.env.KHY_GREETING_NO_TOOLS;
+    _savedLocalReply = process.env.KHY_GREETING_LOCAL_REPLY;
     process.env.KHY_TASK_CAPABILITY_GATE = 'false';
     process.env.KHY_EXEC_APPROVAL = 'off';
     delete process.env.KHY_GREETING_NO_TOOLS; // 默认开
+    delete process.env.KHY_GREETING_LOCAL_REPLY; // 默认本地回复
   });
 
   after(() => {
@@ -72,6 +75,8 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
     else process.env.KHY_EXEC_APPROVAL = _savedApproval;
     if (_savedGreetingGate === undefined) delete process.env.KHY_GREETING_NO_TOOLS;
     else process.env.KHY_GREETING_NO_TOOLS = _savedGreetingGate;
+    if (_savedLocalReply === undefined) delete process.env.KHY_GREETING_LOCAL_REPLY;
+    else process.env.KHY_GREETING_LOCAL_REPLY = _savedLocalReply;
   });
 
   // 门控状态由每个测试在自己体内显式设定(beforeEach 先归位到「默认开」),afterEach 不再
@@ -80,12 +85,38 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
   beforeEach(() => {
     _origExecute = toolCalling.executeTool;
     delete process.env.KHY_GREETING_NO_TOOLS;
+    delete process.env.KHY_GREETING_LOCAL_REPLY;
   });
   afterEach(() => {
     toolCalling.executeTool = _origExecute;
   });
 
-  test('「你好」+ 模型吐 Bash tool_use → 一个工具都不执行,只回自然语言', async () => {
+  test('「你好」默认走本地极速回复，不请求模型也不派发工具', async () => {
+    const executed = [];
+    toolCalling.executeTool = async (name, params) => {
+      executed.push({ name, params });
+      return { success: true, output: 'should never run' };
+    };
+
+    const seenOpts = [];
+    const chat = async (_msg, chatOpts = {}) => {
+      seenOpts.push(chatOpts);
+      return { reply: '模型不应被调用', stopReason: 'stop', provider: 'mock' };
+    };
+
+    const result = await toolUseLoop.runToolUseLoop('你好', { chat, maxIterations: 5 });
+
+    assert.deepEqual(executed, [], '首轮纯问候绝不派发工具');
+    assert.equal(seenOpts.length, 0, '本地回复不请求模型，上游卡死也不影响问候');
+    assert.match(result.finalResponse, /你好/, '用户拿到的是一句招呼');
+    assert.deepEqual(result.toolCallLog, [], '工具调用日志为空');
+    assert.equal(result.iterations, 1, '一轮结束');
+    assert.equal(result.provider, 'khy-fastpath');
+    assert.equal(result.pureGreeting, true);
+  });
+
+  test('KHY_GREETING_LOCAL_REPLY=false → 保留一次 chat、零工具派发的旧路径', async () => {
+    process.env.KHY_GREETING_LOCAL_REPLY = 'false';
     const executed = [];
     toolCalling.executeTool = async (name, params) => {
       executed.push({ name, params });
@@ -165,6 +196,7 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
   });
 
   test('招呼那一轮网关报错 → 仍走主循环的诚实错误文案,不被捷径吞成空白', async () => {
+    process.env.KHY_GREETING_LOCAL_REPLY = 'false';
     toolCalling.executeTool = async () => ({ success: false, error: 'boom' });
 
     const chat = async () => ({ reply: '', errorType: 'auth', stopReason: 'error', provider: 'mock' });
