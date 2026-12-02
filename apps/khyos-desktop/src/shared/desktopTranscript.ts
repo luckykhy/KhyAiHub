@@ -1,0 +1,901 @@
+// khy-canary: Khy-20261201-DESKTOP-TRANSCRIPT
+/**
+ * Canonical desktop turn transcript shared by host, renderer and persistence.
+ *
+ * Display-only contract: context events are metadata allowlists. Raw system
+ * prompts, tool schemas, memory bodies and retrieved content never enter here.
+ */
+
+import {
+  classifyDesktopUserMessage,
+  sanitizeDesktopToolInput,
+  sanitizeDesktopToolResultText,
+  stripModelOnlyControlText,
+} from './desktopDisplaySafety.ts'
+
+export const DESKTOP_TRANSCRIPT_VERSION = 1 as const
+
+export type DesktopNarrationSource =
+  | 'status'
+  | 'assistant_preface'
+  | 'assistant_message'
+  | 'decision'
+  | 'iteration_summary'
+  | 'compaction'
+  | 'key_finding'
+  | 'tool_progress'
+  | 'task'
+  | 'error'
+
+export type DesktopToolStatus = 'running' | 'success' | 'error' | 'cancelled'
+
+export interface DesktopTokenUsage {
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  cacheReadInputTokens?: number
+  cacheWriteInputTokens?: number
+}
+
+export interface DesktopContextMetadata {
+  model?: string
+  provider?: string
+  adapter?: string
+  contextWindow?: number
+  contextBudget?: number
+  autoCompactAt?: number
+  systemPromptPresent?: boolean
+  categories?: Array<{ name: string; tokens: number; isDeferred?: boolean }>
+  sources?: Array<{
+    kind: 'system_prompt' | 'tools' | 'messages' | 'memory' | 'rag' | 'codebase' | 'skills'
+    present: boolean
+    count?: number
+    tokens?: number
+  }>
+  usage?: DesktopTokenUsage
+}
+
+interface DesktopEventBase {
+  id: string
+  turnId: string
+  seq: number
+  at: number
+}
+
+export type DesktopTranscriptEvent =
+  | (DesktopEventBase & { kind: 'text'; text: string })
+  | (DesktopEventBase & { kind: 'thinking'; text: string })
+  | (DesktopEventBase & { kind: 'reset'; target: 'content'; reason?: string })
+  | (DesktopEventBase & {
+      kind: 'narration'
+      source: DesktopNarrationSource
+      text: string
+      phase?: string
+      toolCallId?: string
+      taskId?: string
+      ok?: boolean
+      detail?: string
+      summary?: string
+    })
+  | (DesktopEventBase & {
+      kind: 'tool'
+      toolCallId: string
+      name: string
+      input: unknown
+      status: DesktopToolStatus
+      result?: string
+      error?: string
+      startedAt: number
+      completedAt?: number
+      authoritative?: boolean
+    })
+  | (DesktopEventBase & { kind: 'context'; context: DesktopContextMetadata })
+  | (DesktopEventBase & {
+      kind: 'turn_phase'
+      phase: string
+      label: string
+      iteration?: number
+      maxIterations?: number
+      toolCalls?: number
+      toolResults?: number
+    })
+  | (DesktopEventBase & {
+      kind: 'finalize'
+      ok: boolean
+      text: string
+      terminalNotice?: string
+      error?: string
+      usage?: DesktopTokenUsage
+      model?: string
+      provider?: string
+      adapter?: string
+    })
+
+export interface DesktopTurnTranscript {
+  version: typeof DESKTOP_TRANSCRIPT_VERSION
+  turnId: string
+  sessionId: string
+  startedAt: number
+  endedAt?: number
+  sourceMessageUuids?: string[]
+  events: DesktopTranscriptEvent[]
+}
+
+export function isMachineOnlyDesktopMessage(message: unknown): boolean {
+  const kind = classifyDesktopUserMessage(message)
+  return kind === 'tool' || kind === 'compact-summary' || kind === 'control'
+}
+
+/** Revalidate and sanitize a persisted transcript before it crosses the display IPC boundary. */
+export function sanitizeDesktopTranscriptForDisplay(value: unknown): DesktopTurnTranscript | null {
+  const rec = asRecord(value)
+  if (!rec || rec.version !== DESKTOP_TRANSCRIPT_VERSION || !Array.isArray(rec.events)) return null
+  const turnId = typeof rec.turnId === 'string' ? rec.turnId : ''
+  const sessionId = typeof rec.sessionId === 'string' ? rec.sessionId : ''
+  if (!turnId) return null
+  const events: DesktopTranscriptEvent[] = []
+  for (const raw of rec.events) {
+    const event = asRecord(raw)
+    if (!event || typeof event.kind !== 'string') continue
+    const base = {
+      id: typeof event.id === 'string' ? event.id : `${turnId}:${events.length + 1}`,
+      turnId,
+      seq: numberOrUndefined(event.seq) ?? events.length + 1,
+      at: numberOrUndefined(event.at) ?? 0,
+    }
+    if (event.kind === 'text' || event.kind === 'thinking') {
+      const text = cleanDisplayText(event.text)
+      if (text) events.push({ ...base, kind: event.kind, text })
+    } else if (event.kind === 'reset') {
+      events.push({ ...base, kind: 'reset', target: 'content', ...(event.reason ? { reason: cleanDisplayText(event.reason) } : {}) })
+    } else if (event.kind === 'narration' && NARRATION_SOURCES.has(event.source as DesktopNarrationSource)) {
+      const text = cleanDisplayText(event.text)
+      if (text) {
+        events.push({
+          ...base,
+          kind: 'narration',
+          source: event.source as DesktopNarrationSource,
+          text: clip(text, NARRATION_TEXT_MAX),
+          ...(event.phase ? { phase: cleanDisplayText(event.phase) } : {}),
+          ...(event.toolCallId ? { toolCallId: cleanDisplayText(event.toolCallId) } : {}),
+          ...(event.taskId ? { taskId: cleanDisplayText(event.taskId) } : {}),
+          ...(typeof event.ok === 'boolean' ? { ok: event.ok } : {}),
+        })
+      }
+    } else if (event.kind === 'tool' && typeof event.toolCallId === 'string' && typeof event.name === 'string') {
+      events.push({
+        ...base,
+        kind: 'tool',
+        toolCallId: cleanDisplayText(event.toolCallId),
+        name: cleanDisplayText(event.name) || '工具',
+        input: sanitizeDesktopToolInput(event.name, event.input),
+        status: ['running', 'success', 'error', 'cancelled'].includes(String(event.status))
+          ? event.status as DesktopToolStatus
+          : 'cancelled',
+        ...(event.result ? { result: clip(sanitizeDesktopToolResultText(event.result), TOOL_RESULT_MAX) } : {}),
+        ...(event.error ? { error: clip(sanitizeDesktopToolResultText(event.error), TOOL_ERROR_MAX) } : {}),
+        startedAt: numberOrUndefined(event.startedAt) ?? base.at,
+        ...(numberOrUndefined(event.completedAt) !== undefined ? { completedAt: numberOrUndefined(event.completedAt) } : {}),
+      })
+    } else if (event.kind === 'context') {
+      const context = sanitizeDesktopContextMetadata(event.context)
+      if (context) events.push({ ...base, kind: 'context', context })
+    } else if (event.kind === 'turn_phase' && typeof event.phase === 'string' && typeof event.label === 'string') {
+      events.push({
+        ...base,
+        kind: 'turn_phase',
+        phase: cleanDisplayText(event.phase),
+        label: cleanDisplayText(event.label),
+        ...(numberOrUndefined(event.iteration) !== undefined ? { iteration: numberOrUndefined(event.iteration) } : {}),
+        ...(numberOrUndefined(event.maxIterations) !== undefined ? { maxIterations: numberOrUndefined(event.maxIterations) } : {}),
+        ...(numberOrUndefined(event.toolCalls) !== undefined ? { toolCalls: numberOrUndefined(event.toolCalls) } : {}),
+        ...(numberOrUndefined(event.toolResults) !== undefined ? { toolResults: numberOrUndefined(event.toolResults) } : {}),
+      })
+    } else if (event.kind === 'finalize') {
+      events.push({
+        ...base,
+        kind: 'finalize',
+        ok: event.ok !== false,
+        text: cleanDisplayText(event.text),
+        ...(event.terminalNotice ? { terminalNotice: clip(cleanDisplayText(event.terminalNotice), NARRATION_TEXT_MAX) } : {}),
+        ...(event.error ? { error: clip(cleanDisplayText(event.error), TOOL_ERROR_MAX) } : {}),
+      })
+    }
+  }
+  return {
+    version: DESKTOP_TRANSCRIPT_VERSION,
+    turnId,
+    sessionId,
+    startedAt: numberOrUndefined(rec.startedAt) ?? 0,
+    ...(numberOrUndefined(rec.endedAt) !== undefined ? { endedAt: numberOrUndefined(rec.endedAt) } : {}),
+    events,
+  }
+}
+
+/** Intermediate assistant/tool rows already represented by a canonical turn transcript. */
+export function desktopTranscriptHiddenIndices(messages: unknown[]): Set<number> {
+  const hidden = new Set<number>()
+  for (let i = 0; i < messages.length; i += 1) {
+    const rec = asRecord(messages[i])
+    if (!rec || !rec._desktopTranscript || typeof rec._desktopTranscript !== 'object') continue
+    let userIndex = -1
+    for (let j = i - 1; j >= 0; j -= 1) {
+      const candidate = asRecord(messages[j])
+      if (!candidate || candidate.role !== 'user' || isMachineOnlyDesktopMessage(candidate)) continue
+      userIndex = j
+      break
+    }
+    for (let k = userIndex + 1; k < i; k += 1) {
+      const candidate = asRecord(messages[k])
+      if (!candidate) continue
+      if (candidate.role === 'assistant' || isMachineOnlyDesktopMessage(candidate)) hidden.add(k)
+    }
+  }
+  return hidden
+}
+
+export interface DesktopTranscriptProjection {
+  content: string
+  reasoning: string
+  context?: DesktopContextMetadata
+  narration: Array<{
+    id: string
+    source: DesktopNarrationSource
+    text: string
+    at: number
+    phase?: string
+    toolCallId?: string
+    taskId?: string
+  }>
+  tools: Array<{
+    id: string
+    name: string
+    input: unknown
+    status: DesktopToolStatus
+    result?: string
+    error?: string
+    startedAt: number
+    completedAt?: number
+  }>
+}
+
+export interface DesktopFinalizeInput {
+  ok: boolean
+  text?: string
+  terminalNotice?: string
+  error?: string
+  usage?: DesktopTokenUsage
+  model?: string
+  provider?: string
+  adapter?: string
+}
+
+const NARRATION_MAX = 240
+const NARRATION_DISPLAY_MAX = 80
+const NARRATION_TEXT_MAX = 2000
+const TOOL_RESULT_MAX = 4000
+const TOOL_ERROR_MAX = 600
+const CONTEXT_SOURCE_KINDS = new Set([
+  'system_prompt',
+  'tools',
+  'messages',
+  'memory',
+  'rag',
+  'codebase',
+  'skills',
+])
+const NARRATION_SOURCES = new Set<DesktopNarrationSource>([
+  'status',
+  'assistant_preface',
+  'assistant_message',
+  'decision',
+  'iteration_summary',
+  'compaction',
+  'key_finding',
+  'tool_progress',
+  'task',
+  'error',
+])
+
+function clip(value: unknown, max: number): string {
+  const text = typeof value === 'string' ? value : value == null ? '' : String(value)
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+function cleanDisplayText(value: unknown): string {
+  return stripModelOnlyControlText(value)
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+function numberOrUndefined(value: unknown): number | undefined {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : undefined
+}
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function sanitizeUsage(value: unknown): DesktopTokenUsage | undefined {
+  const rec = asRecord(value)
+  if (!rec) return undefined
+  const out: DesktopTokenUsage = {}
+  for (const key of [
+    'inputTokens',
+    'outputTokens',
+    'totalTokens',
+    'cacheReadInputTokens',
+    'cacheWriteInputTokens',
+  ] as const) {
+    const n = numberOrUndefined(rec[key])
+    if (n !== undefined) out[key] = n
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/** Allowlist projector: unknown fields (including prompt bodies) are discarded. */
+export function sanitizeDesktopContextMetadata(value: unknown): DesktopContextMetadata | null {
+  const rec = asRecord(value)
+  if (!rec) return null
+  const out: DesktopContextMetadata = {}
+  for (const key of ['model', 'provider', 'adapter'] as const) {
+    const s = stringOrUndefined(cleanDisplayText(rec[key]))
+    if (s) out[key] = s
+  }
+  for (const key of ['contextWindow', 'contextBudget', 'autoCompactAt'] as const) {
+    const n = numberOrUndefined(rec[key])
+    if (n !== undefined) out[key] = n
+  }
+  if (typeof rec.systemPromptPresent === 'boolean') {
+    out.systemPromptPresent = rec.systemPromptPresent
+  }
+  if (Array.isArray(rec.categories)) {
+    const categories: NonNullable<DesktopContextMetadata['categories']> = []
+    for (const item of rec.categories) {
+      const c = asRecord(item)
+      const name = stringOrUndefined(cleanDisplayText(c?.name))
+      const tokens = numberOrUndefined(c?.tokens)
+      if (!name || tokens === undefined) continue
+      categories.push({ name, tokens, ...(c?.isDeferred === true ? { isDeferred: true } : {}) })
+    }
+    if (categories.length > 0) out.categories = categories
+  }
+  if (Array.isArray(rec.sources)) {
+    const sources: NonNullable<DesktopContextMetadata['sources']> = []
+    for (const item of rec.sources) {
+      const s = asRecord(item)
+      const kind = stringOrUndefined(s?.kind)
+      if (!kind || !CONTEXT_SOURCE_KINDS.has(kind) || typeof s?.present !== 'boolean') continue
+      const count = numberOrUndefined(s.count)
+      const tokens = numberOrUndefined(s.tokens)
+      sources.push({
+        kind: kind as NonNullable<DesktopContextMetadata['sources']>[number]['kind'],
+        present: s.present as boolean,
+        ...(count !== undefined ? { count } : {}),
+        ...(tokens !== undefined ? { tokens } : {}),
+      })
+    }
+    if (sources.length > 0) out.sources = sources
+  }
+  const usage = sanitizeUsage(rec.usage)
+  if (usage) out.usage = usage
+  return Object.keys(out).length > 0 ? out : null
+}
+
+function resultText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value == null) return ''
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+function toolFailed(value: unknown): boolean {
+  const rec = asRecord(value)
+  if (!rec) return false
+  return rec.success === false || rec.isError === true || rec.is_error === true
+}
+
+export function createDesktopEventBase(
+  turnId: string,
+  seq: number,
+  at: number,
+): DesktopEventBase {
+  return { id: `${turnId}:${seq}`, turnId, seq, at }
+}
+
+function baseEvent(
+  turnId: string,
+  seq: number,
+  at: number,
+): DesktopEventBase {
+  return createDesktopEventBase(turnId, seq, at)
+}
+
+export interface NormalizeDesktopChunkContext {
+  turnId: string
+  seq: number
+  at: number
+  authoritativeTool?: boolean
+}
+
+/** Normalize one backend/host chunk into the canonical display event. */
+export function normalizeDesktopChunk(
+  chunk: unknown,
+  ctx: NormalizeDesktopChunkContext,
+): DesktopTranscriptEvent | null {
+  const base = baseEvent(ctx.turnId, ctx.seq, ctx.at)
+  if (typeof chunk === 'string') {
+    const text = cleanDisplayText(chunk)
+    return text ? { ...base, kind: 'text', text } : null
+  }
+  const rec = asRecord(chunk)
+  if (!rec) return null
+  const type = String(rec.type || '').trim().toLowerCase()
+
+  if (type === 'text' || (!type && typeof rec.text === 'string')) {
+    const text = cleanDisplayText(rec.text)
+    return text ? { ...base, kind: 'text', text } : null
+  }
+  if (type === 'thinking') {
+    const text = typeof rec.text === 'string' ? rec.text : String(rec.thinking || '')
+    const clean = stripModelOnlyControlText(text)
+    return clean ? { ...base, kind: 'thinking', text: clean } : null
+  }
+  if (type === 'reset') {
+    return {
+      ...base,
+      kind: 'reset',
+      target: 'content',
+      ...(typeof rec.reason === 'string' ? { reason: rec.reason } : {}),
+    }
+  }
+  if (type === 'context' || (type === 'status' && rec.phase === 'context-metadata')) {
+    const context = sanitizeDesktopContextMetadata(rec.context || rec)
+    return context ? { ...base, kind: 'context', context } : null
+  }
+  if (type === 'model') {
+    const context = sanitizeDesktopContextMetadata({
+      model: rec.model,
+      provider: rec.provider,
+      adapter: rec.adapter,
+    })
+    return context ? { ...base, kind: 'context', context } : null
+  }
+  if (type === 'turn_phase') {
+    const phase = stringOrUndefined(rec.phase)
+    const label = stringOrUndefined(rec.label)
+    if (!phase || !label) return null
+    return {
+      ...base,
+      kind: 'turn_phase',
+      phase,
+      label,
+      iteration: numberOrUndefined(rec.iteration),
+      maxIterations: numberOrUndefined(rec.maxIterations),
+      toolCalls: numberOrUndefined(rec.toolCalls),
+      toolResults: numberOrUndefined(rec.toolResults),
+    }
+  }
+  if (type === 'cost') {
+    const context = sanitizeDesktopContextMetadata({ usage: rec.usage || rec })
+    return context ? { ...base, kind: 'context', context } : null
+  }
+  if (type === 'tool_use' || type === 'tool_use_end') {
+    const toolCallId = stringOrUndefined(rec.id) || stringOrUndefined(rec.toolUseId)
+    const name = stringOrUndefined(rec.name) || stringOrUndefined(rec.tool)
+    if (!toolCallId || !name) return null
+    return {
+      ...base,
+      kind: 'tool',
+      toolCallId,
+      name,
+      input: sanitizeDesktopToolInput(name, rec.input ?? rec.params ?? {}),
+      status: 'running',
+      startedAt: ctx.at,
+      ...(ctx.authoritativeTool ? { authoritative: true } : {}),
+    }
+  }
+  if (type === 'tool_result') {
+    const toolCallId = stringOrUndefined(rec.id) || stringOrUndefined(rec.toolUseId)
+    const name = stringOrUndefined(rec.name) || stringOrUndefined(rec.tool)
+    if (!toolCallId || !name) return null
+    const failed = toolFailed(rec) || toolFailed(rec.result)
+    const text = sanitizeDesktopToolResultText(rec.result ?? rec.content ?? rec.error)
+    return {
+      ...base,
+      kind: 'tool',
+      toolCallId,
+      name,
+      input: sanitizeDesktopToolInput(name, rec.input ?? rec.params ?? {}),
+      status: failed ? 'error' : 'success',
+      startedAt: numberOrUndefined(rec.startedAt) ?? ctx.at,
+      completedAt: ctx.at,
+      ...(failed ? { error: clip(text, TOOL_ERROR_MAX) } : { result: clip(text, TOOL_RESULT_MAX) }),
+      ...(ctx.authoritativeTool ? { authoritative: true } : {}),
+    }
+  }
+
+  const requestedNarrationSource = stringOrUndefined(rec.narrationSource)
+  const narrationSource: DesktopNarrationSource | null =
+    requestedNarrationSource && NARRATION_SOURCES.has(requestedNarrationSource as DesktopNarrationSource)
+      ? (requestedNarrationSource as DesktopNarrationSource)
+      : type === 'status'
+        ? 'status'
+        : type === 'assistant_preface'
+          ? 'assistant_preface'
+          : type === 'assistant_message'
+            ? 'assistant_message'
+            : type === 'tool_progress'
+              ? 'tool_progress'
+              : type === 'task_started' || type === 'task_progress' || type === 'task_notification'
+                ? 'task'
+                : type === 'error'
+                  ? 'error'
+                  : null
+  if (narrationSource) {
+    const text = cleanDisplayText(
+      rec.text || rec.message || rec.content || rec.detail || rec.summary || rec.action,
+    )
+    if (!text) return null
+    return {
+      ...base,
+      kind: 'narration',
+      source: narrationSource,
+      text: clip(text, NARRATION_TEXT_MAX),
+      ...(typeof rec.phase === 'string' ? { phase: rec.phase } : {}),
+      ...(typeof rec.toolCallId === 'string' ? { toolCallId: rec.toolCallId } : {}),
+      ...(typeof rec.taskId === 'string' ? { taskId: rec.taskId } : {}),
+      ...(typeof rec.ok === 'boolean' ? { ok: rec.ok } : {}),
+      ...(typeof rec.detail === 'string' ? { detail: cleanDisplayText(rec.detail) } : {}),
+      ...(typeof rec.summary === 'string' ? { summary: cleanDisplayText(rec.summary) } : {}),
+    }
+  }
+  return null
+}
+
+export function createDesktopTurnTranscript(input: {
+  turnId: string
+  sessionId: string
+  startedAt?: number
+}): DesktopTurnTranscript {
+  return {
+    version: DESKTOP_TRANSCRIPT_VERSION,
+    turnId: input.turnId,
+    sessionId: input.sessionId,
+    startedAt: input.startedAt ?? Date.now(),
+    events: [],
+  }
+}
+
+function mergeContext(
+  current: DesktopContextMetadata | undefined,
+  next: DesktopContextMetadata,
+): DesktopContextMetadata {
+  return {
+    ...(current || {}),
+    ...(next || {}),
+    ...(next.categories ? { categories: next.categories } : {}),
+    ...(next.sources ? { sources: next.sources } : {}),
+    ...(next.usage ? { usage: { ...(current?.usage || {}), ...next.usage } } : {}),
+  }
+}
+
+/** Mutating reducer for Redux drafts and plain objects. */
+export function reduceDesktopTranscriptEvent(
+  transcript: DesktopTurnTranscript,
+  event: DesktopTranscriptEvent,
+): DesktopTurnTranscript {
+  if (event.kind === 'text' || event.kind === 'thinking') {
+    const last = transcript.events[transcript.events.length - 1]
+    if (last && last.kind === event.kind && last.turnId === event.turnId) {
+      last.text += event.text
+      return transcript
+    }
+  }
+  if (event.kind === 'tool') {
+    const existing = [...transcript.events]
+      .reverse()
+      .find((e) => e.kind === 'tool' && e.toolCallId === event.toolCallId)
+    if (existing && existing.kind === 'tool') {
+      if (event.authoritative === true) existing.authoritative = true
+      if (event.input !== undefined) existing.input = event.input
+      if (event.status !== 'running') existing.status = event.status
+      if (event.result !== undefined) existing.result = event.result
+      if (event.error !== undefined) existing.error = event.error
+      if (event.completedAt !== undefined) existing.completedAt = event.completedAt
+      return transcript
+    }
+  }
+  if (event.kind === 'context') {
+    const existing = [...transcript.events].reverse().find((e) => e.kind === 'context')
+    if (existing && existing.kind === 'context') {
+      existing.context = mergeContext(existing.context, event.context)
+      return transcript
+    }
+  }
+  if (event.kind === 'narration') {
+    const last = transcript.events[transcript.events.length - 1]
+    if (
+      last &&
+      last.kind === 'narration' &&
+      last.source === event.source &&
+      last.text === event.text
+    ) {
+      return transcript
+    }
+  }
+  transcript.events.push(event)
+  if (event.kind === 'narration') {
+    let count = 0
+    for (let i = transcript.events.length - 1; i >= 0; i -= 1) {
+      if (transcript.events[i].kind !== 'narration') continue
+      count += 1
+      if (count > NARRATION_MAX) {
+        transcript.events.splice(i, 1)
+        break
+      }
+    }
+  }
+  return transcript
+}
+
+function normalizeNarrationText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function narrationPriority(source: DesktopNarrationSource): number {
+  if (source === 'error' || source === 'key_finding') return 0
+  if (source === 'decision' || source === 'iteration_summary' || source === 'assistant_message' || source === 'assistant_preface') return 1
+  if (source === 'compaction') return 2
+  if (source === 'tool_progress' || source === 'task') return 3
+  return 4
+}
+
+function shouldKeepNarration(
+  entry: DesktopTranscriptProjection['narration'][number],
+  content: string,
+): boolean {
+  const text = entry.text.trim()
+  if (!text) return false
+  const normalized = normalizeNarrationText(text)
+  const normalizedContent = normalizeNarrationText(content)
+  if (normalizedContent && (normalized === normalizedContent || normalizedContent.includes(normalized))) {
+    return false
+  }
+  if (entry.source === 'error' || entry.source === 'key_finding') return true
+  if (entry.source === 'decision') {
+    return !/^第\s*\d+\s*轮[：:]\s*\d+\s*个工具调用/.test(text)
+  }
+  if (entry.source === 'iteration_summary') {
+    return /失败\s*[1-9]\d*|拒绝\s*[1-9]\d*|去重|dedup|修改|写入|写盘|modified|write|停滞|空转|未推进|stall/i.test(text)
+  }
+  if (entry.source === 'compaction') {
+    return entry.phase === 'compacted' || /已|完成|result|done/i.test(text)
+  }
+  if (entry.source === 'tool_progress' || entry.source === 'task') {
+    return /失败|错误|取消|阻止|拒绝|完成|终态|failed|error|cancel|blocked|denied|done|terminal/i.test(text)
+  }
+  if (entry.source === 'status') {
+    return /失败|错误|重试|回退|取消|阻止|拒绝|异常|超时|恢复|failed|error|retry|fallback|cancel|blocked|denied|timeout|recover/i.test(text)
+  }
+  return true
+}
+
+function curateNarration(
+  entries: DesktopTranscriptProjection['narration'],
+  content: string,
+): DesktopTranscriptProjection['narration'] {
+  const seen = new Set<string>()
+  const kept = entries.filter((entry) => {
+    const key = normalizeNarrationText(entry.text)
+    if (!key || seen.has(key) || !shouldKeepNarration(entry, content)) return false
+    seen.add(key)
+    return true
+  })
+  while (kept.length > NARRATION_DISPLAY_MAX) {
+    let lowestPriority = -1
+    let dropIndex = -1
+    for (let i = 0; i < kept.length; i += 1) {
+      const priority = narrationPriority(kept[i].source)
+      if (priority > lowestPriority) {
+        lowestPriority = priority
+        dropIndex = i
+      }
+    }
+    if (dropIndex < 0) break
+    kept.splice(dropIndex, 1)
+  }
+  return kept
+}
+
+export function projectDesktopTranscript(
+  transcript: DesktopTurnTranscript,
+): DesktopTranscriptProjection {
+  let content = ''
+  let reasoning = ''
+  let context: DesktopContextMetadata | undefined
+  const narration: DesktopTranscriptProjection['narration'] = []
+  const tools = new Map<string, DesktopTranscriptProjection['tools'][number]>()
+  let finalText = ''
+  let terminalNotice = ''
+  let previousKind: DesktopTranscriptEvent['kind'] | null = null
+
+  for (const event of transcript.events) {
+    if (event.kind === 'reset') {
+      content = ''
+      reasoning = ''
+    } else if (event.kind === 'text') {
+      content += cleanDisplayText(event.text)
+    } else if (event.kind === 'thinking') {
+      const incoming = stripModelOnlyControlText(event.text)
+      if (incoming) {
+        if (reasoning && incoming.startsWith(reasoning)) {
+          reasoning = incoming
+        } else if (!(incoming.length >= 20 && reasoning.endsWith(incoming))) {
+          if (reasoning && previousKind !== 'thinking' && !reasoning.endsWith('\n\n')) reasoning += '\n\n'
+          reasoning += incoming
+        }
+      }
+    } else if (event.kind === 'context') {
+      const safeContext = sanitizeDesktopContextMetadata(event.context)
+      if (safeContext) context = mergeContext(context, safeContext)
+    } else if (event.kind === 'narration') {
+      const text = cleanDisplayText(event.text)
+      if (text) {
+        narration.push({
+          id: event.id,
+          source: event.source,
+          text: clip(text, NARRATION_TEXT_MAX),
+          at: event.at,
+          ...(event.phase ? { phase: event.phase } : {}),
+          ...(event.toolCallId ? { toolCallId: event.toolCallId } : {}),
+          ...(event.taskId ? { taskId: event.taskId } : {}),
+        })
+      }
+    } else if (event.kind === 'tool') {
+      const prior = tools.get(event.toolCallId)
+      tools.set(event.toolCallId, {
+        id: event.toolCallId,
+        name: cleanDisplayText(event.name) || '工具',
+        input: sanitizeDesktopToolInput(event.name, event.input),
+        status: event.status,
+        result: event.result ? clip(sanitizeDesktopToolResultText(event.result), TOOL_RESULT_MAX) : undefined,
+        error: event.error ? clip(sanitizeDesktopToolResultText(event.error), TOOL_ERROR_MAX) : undefined,
+        startedAt: event.startedAt,
+        completedAt: event.completedAt,
+      })
+      if (prior?.status === 'running' && event.status !== 'running' && !event.completedAt) {
+        const current = tools.get(event.toolCallId)
+        if (current) current.completedAt = event.at
+      }
+    } else if (event.kind === 'finalize') {
+      finalText = cleanDisplayText(event.text)
+      terminalNotice = cleanDisplayText(event.terminalNotice)
+      const safeContext = sanitizeDesktopContextMetadata({
+        ...(event.model ? { model: event.model } : {}),
+        ...(event.provider ? { provider: event.provider } : {}),
+        ...(event.adapter ? { adapter: event.adapter } : {}),
+        ...(event.usage ? { usage: event.usage } : {}),
+      })
+      if (safeContext) context = mergeContext(context, safeContext)
+    }
+    previousKind = event.kind
+  }
+
+  if (finalText) {
+    if (tools.size === 0) {
+      // A no-tool turn has one authoritative answer. Streamed text may contain
+      // an earlier draft or redrive response; keep it out of the final body.
+      content = finalText
+    } else if (!content) content = finalText
+    else if (finalText.startsWith(content)) content = finalText
+    else if (!content.startsWith(finalText) && !content.includes(finalText)) {
+      content = `${content}\n\n${finalText}`
+    }
+  }
+  if (
+    terminalNotice &&
+    terminalNotice !== finalText &&
+    !narration.some((entry) => entry.text === terminalNotice)
+  ) {
+    narration.push({
+      id: `${transcript.turnId}:terminal-notice`,
+      source: 'status',
+      text: terminalNotice,
+      at: transcript.endedAt || Date.now(),
+    })
+  }
+
+  return {
+    content,
+    reasoning,
+    context,
+    narration: curateNarration(narration, content),
+    tools: [...tools.values()],
+  }
+}
+
+export function finalizeDesktopTranscript(
+  transcript: DesktopTurnTranscript,
+  input: DesktopFinalizeInput,
+): DesktopTurnTranscript {
+  const last = transcript.events[transcript.events.length - 1]
+  if (last && last.kind === 'finalize') return transcript
+  transcript.endedAt = Date.now()
+  transcript.events.push({
+    ...baseEvent(transcript.turnId, transcript.events.length + 1, transcript.endedAt),
+    kind: 'finalize',
+    ok: input.ok,
+    text: cleanDisplayText(input.text),
+    ...(input.terminalNotice ? { terminalNotice: clip(cleanDisplayText(input.terminalNotice), NARRATION_TEXT_MAX) } : {}),
+    ...(input.error ? { error: clip(cleanDisplayText(input.error), TOOL_ERROR_MAX) } : {}),
+    ...(input.usage ? { usage: input.usage } : {}),
+    ...(input.model ? { model: cleanDisplayText(input.model) } : {}),
+    ...(input.provider ? { provider: cleanDisplayText(input.provider) } : {}),
+    ...(input.adapter ? { adapter: cleanDisplayText(input.adapter) } : {}),
+  })
+  return transcript
+}
+
+/** Compact adjacent deltas and cap evidence before persistence. */
+export function compactDesktopTranscript(
+  transcript: DesktopTurnTranscript,
+): DesktopTurnTranscript {
+  const events: DesktopTranscriptEvent[] = []
+  for (const event of transcript.events) {
+    const last = events[events.length - 1]
+    if (
+      (event.kind === 'text' || event.kind === 'thinking') &&
+      last &&
+      last.kind === event.kind
+    ) {
+      last.text += event.text
+      continue
+    }
+    events.push({ ...event } as DesktopTranscriptEvent)
+  }
+  return { ...transcript, events }
+}
+
+export function desktopTranscriptToLegacyArtifacts(transcript: DesktopTurnTranscript): {
+  _timeline?: unknown[]
+  _toolCalls?: unknown[]
+  _turnStats?: { elapsedMs: number; toolCount: number }
+} {
+  const timeline: unknown[] = []
+  const toolCalls: unknown[] = []
+  for (const event of compactDesktopTranscript(transcript).events) {
+    if (event.kind === 'text' || event.kind === 'thinking') {
+      timeline.push({ type: event.kind, text: event.text })
+    } else if (event.kind === 'tool') {
+      const summary = {
+        seq: toolCalls.length + 1,
+        name: event.name,
+        paramsSummary: clip(resultText(event.input), 200),
+        status: event.status === 'running' ? 'running' : event.status === 'success' ? 'done' : event.status,
+        ...(event.completedAt && event.completedAt > event.startedAt
+          ? { durationMs: event.completedAt - event.startedAt }
+          : {}),
+        ...(event.error ? { error: clip(event.error, 200) } : {}),
+      }
+      toolCalls.push(summary)
+      const last = timeline[timeline.length - 1] as { type?: string; tools?: unknown[] } | undefined
+      if (last && last.type === 'tools' && Array.isArray(last.tools)) last.tools.push(summary)
+      else timeline.push({ type: 'tools', tools: [summary] })
+    }
+  }
+  const elapsedMs = Math.max(0, (transcript.endedAt || Date.now()) - transcript.startedAt)
+  return {
+    ...(timeline.length > 0 ? { _timeline: timeline } : {}),
+    ...(toolCalls.length > 0 ? { _toolCalls: toolCalls } : {}),
+    _turnStats: { elapsedMs, toolCount: toolCalls.length },
+  }
+}

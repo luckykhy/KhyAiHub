@@ -1,5 +1,17 @@
 ﻿﻿// khy-canary: Khy-20261102-344-YW3R43FS
-import { createSlice, PayloadAction } from '@reduxjs/toolkit'
+import { createSlice } from '@reduxjs/toolkit'
+import type { PayloadAction } from '@reduxjs/toolkit'
+import {
+  createDesktopTurnTranscript,
+  finalizeDesktopTranscript,
+  projectDesktopTranscript,
+  reduceDesktopTranscriptEvent,
+} from '../../shared/desktopTranscript.ts'
+import type {
+  DesktopFinalizeInput,
+  DesktopTranscriptEvent,
+  DesktopTurnTranscript,
+} from '../../shared/desktopTranscript.ts'
 
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'sending' | 'streaming' | 'complete' | 'error'
@@ -19,6 +31,8 @@ export interface Message {
    * Never set on user messages.
    */
   reasoning?: string
+  /** Canonical live/resumed process evidence; content/reasoning are projections. */
+  transcript?: DesktopTurnTranscript
   error?: string
 }
 
@@ -90,6 +104,13 @@ const initialState: MessageState = {
   retry: null,
 }
 
+function syncMessageProjection(message: Message | undefined): void {
+  if (!message?.transcript) return
+  const projection = projectDesktopTranscript(message.transcript)
+  message.content = projection.content
+  message.reasoning = projection.reasoning
+}
+
 const messageSlice = createSlice({
   name: 'message',
   initialState,
@@ -116,6 +137,38 @@ const messageSlice = createSlice({
       const { id, text } = action.payload
       const message = state.messages.find(m => m.id === id)
       if (message) message.reasoning = (message.reasoning ?? '') + text
+    },
+    applyDesktopTranscriptEvent: (state, action: PayloadAction<{ id: string; event: DesktopTranscriptEvent; sessionId?: string }>) => {
+      const { id, event, sessionId } = action.payload
+      const message = state.messages.find(m => m.id === id)
+      if (!message) return
+      if (!message.transcript) {
+        message.transcript = createDesktopTurnTranscript({
+          turnId: event.turnId,
+          sessionId: sessionId || state.currentSessionId || '',
+        })
+      }
+      if (sessionId && !message.transcript.sessionId) message.transcript.sessionId = sessionId
+      reduceDesktopTranscriptEvent(message.transcript, event)
+      syncMessageProjection(message)
+    },
+    finalizeDesktopTranscriptTurn: (state, action: PayloadAction<{ id: string; result: DesktopFinalizeInput; sessionId?: string }>) => {
+      const { id, result, sessionId } = action.payload
+      const message = state.messages.find(m => m.id === id)
+      if (!message) return
+      if (!message.transcript) {
+        message.transcript = createDesktopTurnTranscript({
+          turnId: id,
+          sessionId: sessionId || state.currentSessionId || '',
+        })
+      }
+      if (sessionId) message.transcript.sessionId = sessionId
+      finalizeDesktopTranscript(message.transcript, result)
+      syncMessageProjection(message)
+    },
+    setDesktopTranscriptSessionId: (state, action: PayloadAction<{ id: string; sessionId: string }>) => {
+      const message = state.messages.find(m => m.id === action.payload.id)
+      if (message?.transcript) message.transcript.sessionId = action.payload.sessionId
     },
     setMessageStatus: (state, action: PayloadAction<{ id: string; status: MessageStatus }>) => {
       const { id, status } = action.payload
@@ -202,6 +255,7 @@ const messageSlice = createSlice({
 
 export const {
   addMessage, updateMessage, appendMessageContent, appendMessageReasoning, setMessageStatus,
+  applyDesktopTranscriptEvent, finalizeDesktopTranscriptTurn, setDesktopTranscriptSessionId,
   setStreaming, setError,
   setTurnPhase, clearTurnPhase,
   clearMessages, setCurrentSession, setMessages,

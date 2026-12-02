@@ -39,14 +39,26 @@
 
 /** 后端 control request 的最小形状（只取本叶子用到的字段）。 */
 export interface ControlRequestLike {
+  version?: unknown;
+  kind?: unknown;
   tool_name?: unknown;
   input?: unknown;
+  subject?: { tool?: unknown; target?: unknown };
+  binding?: { tool?: unknown; target?: unknown };
+  questions?: unknown;
 }
 
 /** 用户在卡片上给出的应答的最小形状。 */
 export interface ControlResponseLike {
+  version?: unknown;
+  requestId?: unknown;
   behavior?: unknown;
+  decision?: unknown;
+  scope?: unknown;
+  typed?: unknown;
   updatedInput?: unknown;
+  answers?: unknown;
+  itemDecisions?: unknown;
   message?: unknown;
 }
 
@@ -65,6 +77,15 @@ function _str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
+function _resourceText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  const resource = value as { kind?: unknown; path?: unknown; command?: unknown; url?: unknown };
+  if (resource.kind === 'command') return _str(resource.command);
+  if (resource.kind === 'url') return _str(resource.url);
+  return _str(resource.path);
+}
+
 /**
  * 从 answers 里取「问题 → 答案」的有序列表。
  *
@@ -72,11 +93,13 @@ function _str(v: unknown): string {
  * 的产出）与数组 `[{question, choice}]`（TUI buildDecisionRecord 的产出）。
  * 绝不抛、绝不多猜——拿不到就返空数组，由调用方走「已取消/已记录」分支。
  */
-function _collectAnswers(updatedInput: unknown): { question: string; choice: string }[] {
+function _collectAnswers(response: ControlResponseLike | null | undefined): { question: string; choice: string }[] {
   const out: { question: string; choice: string }[] = [];
   try {
-    const answers =
-      updatedInput && typeof updatedInput === 'object'
+    const updatedInput = response && response.updatedInput;
+    const answers = response && response.answers
+      ? response.answers
+      : updatedInput && typeof updatedInput === 'object'
         ? (updatedInput as { answers?: unknown }).answers
         : undefined;
     if (!answers) return out;
@@ -117,6 +140,7 @@ function _collectAnswers(updatedInput: unknown): { question: string; choice: str
  */
 function _isQuestion(request: ControlRequestLike | null | undefined): boolean {
   if (!request) return false;
+  if (request.version === 1 || request.version === 2) return request.kind === 'clarification';
   if (_str(request.tool_name) !== 'AskUserQuestion') return false;
   const input = request.input;
   return !!input && typeof input === 'object' && Array.isArray((input as { questions?: unknown }).questions);
@@ -128,8 +152,11 @@ function _isQuestion(request: ControlRequestLike | null | undefined): boolean {
  * 两处各写一份是因为本叶子要能在没有 App.tsx 的上下文里被单测；规则若变，
  * `tests/controlEcho.test.cjs` 会红。
  */
-function _targetOf(input: unknown): string {
+function _targetOf(input: unknown, request?: ControlRequestLike | null): string {
   try {
+    const canonicalTarget = _str(request && request.subject && request.subject.target).trim()
+      || _resourceText(request && request.binding && request.binding.target).trim();
+    if (canonicalTarget) return canonicalTarget;
     if (!input || typeof input !== 'object') return '';
     const command = (input as { command?: unknown }).command;
     if (typeof command === 'string' && command.trim()) return command.trim();
@@ -150,12 +177,15 @@ export function buildControlEcho(
   request: ControlRequestLike | null | undefined,
   response: ControlResponseLike | null | undefined
 ): ControlEcho {
-  const toolName = _str(request && request.tool_name).trim() || '未知工具';
+  const canonical = !!request && (request.version === 1 || request.version === 2);
+  const subject = canonical && request && (request.subject || request.binding);
+  const toolName = _str(subject && subject.tool).trim() || _str(request && request.tool_name).trim() || '未知工具';
   const input = request && request.input;
-  const behavior = _str(response && response.behavior).trim();
+  const behavior = _str(response && (response.decision || response.behavior)).trim();
+  const scope = _str(response && response.scope).trim();
 
   if (_isQuestion(request)) {
-    const answers = _collectAnswers(response && (response as ControlResponseLike).updatedInput);
+    const answers = _collectAnswers(response);
     if (behavior === 'deny') {
       return {
         toolName,
@@ -183,18 +213,32 @@ export function buildControlEcho(
   }
 
   // 审批分支：判词口径对齐 TUI permissionNotice.decisionVerdict。
-  const target = _targetOf(input);
+  const target = _targetOf(input, request);
   const withTarget = (verb: string) =>
     target ? `${verb} ${toolName}（目标：${target}）` : `${verb} ${toolName}`;
 
+  if (behavior === 'allow' && scope === 'always') {
+    return {
+      toolName,
+      summary: `已始终允许 ${toolName}（本会话内免审）`,
+      lines: [`已始终允许 ${toolName}（本会话内免审）`],
+    };
+  }
   if (behavior === 'allow') {
+    if (scope === 'task') {
+      return {
+        toolName,
+        summary: `已允许本任务继续执行 ${toolName}`,
+        lines: [`已允许本任务继续执行 ${toolName}`],
+      };
+    }
     return {
       toolName,
       summary: withTarget('已允许本次执行'),
       lines: [withTarget('已允许本次执行')],
     };
   }
-  if (behavior === 'allow-always' || behavior === 'always') {
+  if (behavior === 'allow-always' || behavior === 'always' || scope === 'always') {
     return {
       toolName,
       summary: `已始终允许 ${toolName}（本会话内免审）`,
