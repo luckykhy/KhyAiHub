@@ -189,6 +189,12 @@ heal 审计——`khy doctor` 的结论也随你从哪个目录敲而变。前�
 
 收工清理义务（落位、收工三问、定期清理）见 `AGENTS.md` §智能体卫生契约；操作规程真源 `[DESIGN-LAY-011]`。
 
+### B9 人机协作（指针）
+
+工具审批、澄清、计划审批与跨端展示的唯一语义真源是
+`docs/10_规范/其它规范/[DESIGN-AGENT-003] 人在环交互与工具审批统一契约.md`（规则 `AGENT-003`）。
+本节只做指针：preflight 不能执行，最终裁决归 `executeTool` / `requestPermission`；红线不可记住，Unknown 按 R2 fail-closed。
+
 ---
 
 ## 三、验收门禁
@@ -204,12 +210,18 @@ node scripts/ci/check-repo-layout.js                      # 三守卫之三：�
 node scripts/ci/check-gov-rules.js                        # 治理总纲十板块 + 规则登记表
 node scripts/ci/check-copyright-readiness.js              # 软著就绪（改动触及界面标题/产品名/版本串/模块增删时必跑，0 error）
 npm run arch:god --workspace runtime/node/backend             # 改动文件不得新增超限
+node scripts/ci/check-style-refs.js                        # 五端样式引用：桌面三层同登记/类名可生成/var() 有定义（**全量跑，勿按 --changed**）
 khy doctor                                                # 系统健康总检
 ```
 
 > 三守卫须在**仓库根**跑；untracked 新叶子须**显式**传路径扫描。
 > `arch:god` 只定义在 `runtime/node/backend/package.json`，须带 `--workspace runtime/node/backend`
 > 或先 `cd runtime/node/backend`。
+> `check-style-refs.js` **只能全量跑**（仓根约 2.3s）。它不读 `GIT_BASE_REF`，且 `--changed`
+> 模式下改动集里没有 `apps/khyos-desktop/src/renderer` 下的 `.ts/.tsx` 时，G-B 会验 0 个类名
+> 却仍 exit 0 —— 正是该守卫要消灭的「把没检查报成通过」形态，故不接入 `--changed` 链路。
+> 它的 G-A/G-B/G-C 三条判据是 `check-aesthetics.js`（只读 6 个主题文件、只做单向校验、
+> 不断言类名可生成、`CONTRAST_ENDS` 仅含 web/khyquant）的结构性补强，两者并存不互相替代。
 
 ---
 

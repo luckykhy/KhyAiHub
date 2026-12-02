@@ -155,10 +155,14 @@ _bs3_prebuild.tar.gz
 # 可再生构建产物：committed 副本一律由源码重建，不进 git。
 #   bundled/runtime/khy/bundle.mjs —— esbuild 产物，发布前由 assemble 脚本重建：
 #     pip: scripts/release/assemble-pip-runtime.js（先 rmSync 整树再重建）
-#     npm: packaging/npm/scripts/assemble.js（prepack 每次发包前跑）
+#     npm: works/ship/npm/scripts/assemble.js（prepack 每次发包前跑）
 #   git checkout 下 platform/khy_platform/cli.py 优先走源码树，从不读这两个文件。
+#   2026-11-28 订正：npm 侧的旧路径 packaging/npm/ 是方案 P 搬迁前的写法，压根罩不住
+#   现行落点 works/ship/npm/ —— 于是这份 18.9 MB 的 esbuild 产物一直被 git 跟踪，
+#   与本段「committed 副本不进 git」的自述正好相反。补上现行路径。
 platform/khy_platform/bundled/
 packaging/npm/bundled/
+works/ship/npm/bundled/
 #   apps/ai-frontend/public/vendor/ —— extensions/tools/khy-markdown/vendor/ 的字节级镜像，
 #   由 apps/ai-frontend 的 predev/prebuild 钩子调 sync-md-vendor.mjs 自动同步。
 apps/ai-frontend/public/vendor/
@@ -175,6 +179,31 @@ extensions/tools/khy-dsh-compat/vendor/
 #   源码是 scripts/docs/mermaid-embed/；由 npm run docs:build 的 ensure 步骤重建。
 #   同目录的 docs-site.css / docs-site.js / hljs-*.css 是手写源码，继续跟踪。
 docs/_assets/mermaid.min.js
+#   docs/html/ —— 文档站的 html 渲染孪生树（2026-11-28 实测 1065 文件 / 31.0 MB）。
+#   它是 docs/ 下 .md 的**镜像产物**，不是源文件：生成器 scripts/docs/build_docs_site.js，
+#   校验器 scripts/docs/verify_docs_site.js（走盘扫描 fs.readdirSync，不依赖 git 跟踪）。
+#   此前 1043 份孪生被提交进版本库，等于把「每次改一句 md 都要重渲 1609 页」的产物
+#   一起存进 git —— 克隆体积凭空多 31 MB，且与 md 源必然漂移。
+#   重建：npm run docs:build（确定性输出，1609 页）。校验：npm run docs:verify。
+#   注意：docs 外 .md 的旁置孪生（如 .github/CONTRIBUTING.html）仍入库，与本条无关。
+docs/html/
+#   works/design/khy-mascot/pet/512/ —— 吉祥物 512 缩略图**暂存产物**：
+#   母版是 works/design/khy-mascot/pet/khy-pet-*.png（2048），
+#   由 scripts/brand/build-pet-assets.ps1 重采样生成到本目录。
+#   三端实际下发的同一批缩略图另有 4 份活副本（works/brand/pet、
+#   apps/khyos-desktop/src/renderer/assets/pet、移动端 assets/brand/pet、
+#   web ai-frontend public/brand/pet），本目录是第 5 份拷贝。
+works/design/khy-mascot/pet/512/
+#   吉祥物资产的三份手工副本（2026-11-28 实测：仓内同一批文件被复制了四份）。
+#   真源 = works/brand/pet/（唯一入库的那份）。产出方 = scripts/brand/sync-pet-assets.mjs
+#   （逐字节复制 + 幂等 + fail-closed），由三端各自在构建/开发/测试前调用：
+#     桌面端 apps/khyos-desktop/package.json 的 dev/build/watch/electron:dev/pretest
+#     web 端  delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest
+#     移动端  scripts/release/build-android.ps1（flutter build 之前）
+#   ⚠ 只罩 pet/ 这一层：同级的 assets/background/ 是被跟踪的壁纸素材，不许连带忽略。
+apps/khyos-desktop/src/renderer/assets/pet/
+delivery/channel/mobile/khy-os-client-app/assets/brand/pet/
+delivery/channel/web/ai-frontend/public/brand/pet/
 
 
 # Debug/test artifacts
@@ -218,6 +247,11 @@ docs/_ref/
 # Windows device-name redirection artifacts (PowerShell `> NUL` creates literal files)
 NUL
 nul
+# `null`（四字母）是同一类事故的另一形态：PowerShell 下 `> null` 不被当成设备名，
+# 而是**新建一个名为 null 的普通文件**。实测 2026-11-25 有一次架构债扫描把 36 KB 的
+# JSON 报告写进了 runtime/node/backend/null —— 它没被任何规则罩住，于是被 sdist 收进去，
+# 直接把 pip 产物纯净度审计打红（audit_pip_artifacts.py 判越界文件）。
+null
 
 # khy portable sync 在目标根生成的运行时记录（含机器本地 sourceRoot），不应入库
 .sync-manifest.json
