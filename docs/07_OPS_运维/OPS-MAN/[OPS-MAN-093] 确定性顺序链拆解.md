@@ -25,13 +25,13 @@ finally）把消息拆成**有序步骤**，每步发 `dependencies: [<前一步
 
 **深挖缺陷（铁证 file:line，producer/consumer 断桥）：**
 
-- **Consumer**：`services/backend/src/services/orchestrator/dependencyWaveScheduler.js`
+- **Consumer**：`runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`
   的 `planWaves`——它的头部注释（第 6-18 行）**亲口写明**这个缺口：
   "taskDecomposer's deterministic strategies emit only {prompt, role, originIndex}
   — no deps ... So the field `_llmDecomposer` spends tokens to produce has NO
   consumer"。`_normalizeDeps`（第 95 行）已接受 1-based 数字索引引用，只等一个
   producer 供给 `dependencies`。
-- **缺失的 Producer**：`services/backend/src/services/taskDecomposer.js` 的四个确定性
+- **缺失的 Producer**：`runtime/node/backend/src/services/taskDecomposer.js` 的四个确定性
   策略（`_splitNumberedList` / `_splitParenNumbering` / `_splitParallelMarkers` /
   `_splitMultiFileTargets`）**从不**发 `dependencies`。唯一发它的 `_llmDecomposer`
   在离机路径不触发（`agenticHarnessService.decompose` 无 `callModel`）。

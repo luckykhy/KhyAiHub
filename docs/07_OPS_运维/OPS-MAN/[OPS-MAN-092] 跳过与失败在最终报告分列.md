@@ -19,10 +19,10 @@ khy 已能有序拆波、并行执行、依赖失败则跳过下游并如实汇�
 
 **深挖缺陷（铁证 file:line，producer/consumer 断桥）：**
 
-- **Producer**：`services/backend/src/services/agenticHarnessService.js:1176`
+- **Producer**：`runtime/node/backend/src/services/agenticHarnessService.js:1176`
   （OPS-MAN-087）为被上游失败牵连的子任务合成
   `{ success:false, skipped:true, error:'依赖失败，已跳过' }`。
-- **Consumer（唯一渲染路径）**：`services/backend/src/services/taskDecomposer.js`
+- **Consumer（唯一渲染路径）**：`runtime/node/backend/src/services/taskDecomposer.js`
   的 `mergeResults`——它逐项只读 `result.success` / `result.error`，**从不看
   `result.skipped`**。跳过项 `success !== false` 为假 → 落进 `failCount` → 渲成
   `**状态**: 失败: 依赖失败，已跳过`，并计进 footer 的 `失败: N 项`。
@@ -39,7 +39,7 @@ wave-scheduler，不测 merge 的 skip 行为）。
 
 ## 单一真源与分层
 
-- `mergeResults`（`services/backend/src/services/taskDecomposer.js`）是所有
+- `mergeResults`（`runtime/node/backend/src/services/taskDecomposer.js`）是所有
   子任务结果折叠成用户报告的**唯一**入口。本条只在此单函数内加消费逻辑：
   - 新增计数器 `skipCount`（与 `successCount` / `failCount` 并列）。
   - 逐项判定 `const isSkipped = _skipDistinctEnabled() && result.skipped === true;`

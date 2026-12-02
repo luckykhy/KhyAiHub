@@ -20,11 +20,11 @@ producer（`agenticHarnessService.js:1016` `success: result.success !== false`�
 
 **深挖缺陷（铁证 file:line，producer / consumer / 断桥）：**
 
-- **Producer**：`services/backend/src/services/agenticHarnessService.js:1016-1021`
+- **Producer**：`runtime/node/backend/src/services/agenticHarnessService.js:1016-1021`
   `_extractSubAgentSummaries` → `success: result.success !== false`、
   `output: (result.output||'').slice(0,500)`、`filesModified: result.filesModified||[]`、
   `toolCalls: result.toolCalls||0`。任何 `success` 非显式 `false` 都算成功。
-- **Consumer（渲染最后一公里）**：`services/backend/src/services/taskDecomposer.js`
+- **Consumer（渲染最后一公里）**：`runtime/node/backend/src/services/taskDecomposer.js`
   的 `mergeResults`（:387-392）：`const success = result.success !== false; if (success)
   successCount++;`，`const status = success ? '完成' : ...`，`const body = result.text ||
   result.output || '(无输出)';`。
@@ -44,7 +44,7 @@ producer（`agenticHarnessService.js:1016` `success: result.success !== false`�
 
 ## 单一真源与形状
 
-- `isEmptySuccess(result)`（`services/backend/src/services/orchestrator/mergeEmptySuccess.js`）
+- `isEmptySuccess(result)`（`runtime/node/backend/src/services/domain/state/orchestrator/mergeEmptySuccess.js`）
   是唯一的空成功判定函数，纯、零 IO、绝不抛。返回 `true` 当且仅当：门开 且 `result`
   是对象 且 `success !== false` 且 `skipped !== true` 且 无有效 body（text/output trim
   后皆空）且 无 filesModified 且 无 toolCalls。

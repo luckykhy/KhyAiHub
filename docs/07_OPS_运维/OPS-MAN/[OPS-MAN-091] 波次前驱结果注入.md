@@ -19,7 +19,7 @@ fork 出的每个子智能体仍在**盲跑**——`implement` 看不到 `explor
 子任务的 prompt 只含它自己的任务描述，**从不携带前驱波的产出**。波次按序跑了、
 失败也诚实跳过了，但下游子智能体拿到的**信息**和单波盲跑时完全一样。
 
-**印证设计意图的死代码：** `services/backend/src/services/subAgentOrchestrator.js:352-382`
+**印证设计意图的死代码：** `runtime/node/backend/src/services/subAgentOrchestrator.js:352-382`
 的 `executeDependencyAware` 早已完整实现本条要补的语义——把每个前驱的结果文本
 以 `[Predecessor <id> result]: <text>` 注入下游 agent 上下文，4000 字在末换行处
 截断。但它**零调用者** = 纯死代码。本条**不唤醒那段死代码**（会碰 72KB god-file /
@@ -28,7 +28,7 @@ orchestrator，违反外科手术式改动 B3），而是在**已拥有的波次
 
 ## 单一真源与分层
 
-- 纯叶子 `services/backend/src/services/orchestrator/dependencyWaveScheduler.js`
+- 纯叶子 `runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`
   新增四个纯函数（零 IO、绝不抛、确定性）：
   - `buildPredecessorContext(subtask, edges, globalIdx, priorResultsByGlobalIdx)`
     → 上下文块字符串（或 `''`）。对全局索引 `g` 遍历 `edges[g]`（**升序**）的每个

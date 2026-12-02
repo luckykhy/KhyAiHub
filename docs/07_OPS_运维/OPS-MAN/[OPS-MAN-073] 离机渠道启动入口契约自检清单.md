@@ -39,7 +39,7 @@ npm 背书。本契约是**发布之前**、**逐渠道**的更强不变量，�
   **原文文本**，算出各渠道各缺哪些。
 - 数据真源 `scripts/release/pip_packaging_rules.py`：`REQUIRED_WHEEL_PATHS`
   （前缀 `khy_os/bundled/`）与 `REQUIRED_SDIST_PATHS`（无前缀）——已补上
-  `services/backend/bin/khy.js` 与 `services/backend/server.js`。
+  `runtime/node/backend/bin/khy.js` 与 `runtime/node/backend/server.js`。
 - 数据真源 `packaging/npm/scripts/audit-purity.js`：`REQUIRED_PATHS`
   （前缀 `package/bundled/`）——早已含两者。
 - 真正读盘的 IO 在配套测试里（解析磁盘上三份清单再喂进纯叶子）。
@@ -47,9 +47,9 @@ npm 背书。本契约是**发布之前**、**逐渠道**的更强不变量，�
 ## 启动地板清单（`LAUNCH_CRITICAL_BUNDLE_PATHS`）
 
 | bundle 相对路径 | 来源 |
-| `services/backend/bin/khy.js` | pip 壳 `cli.py:2304` 直接 exec；缺失即 `cli.py:2307` 致命退出 |
-| `services/backend/server.js` | 管理后端服务入口 |
-| `services/backend/src/models/index.js` | 后端启动早期即 require 的数据模型入口 |
+| `runtime/node/backend/bin/khy.js` | pip 壳 `cli.py:2304` 直接 exec；缺失即 `cli.py:2307` 致命退出 |
+| `runtime/node/backend/server.js` | 管理后端服务入口 |
+| `runtime/node/backend/src/models/index.js` | 后端启动早期即 require 的数据模型入口 |
 | `services/ai-backend/src/middleware/auth.js` | 缺它曾让 bundled 安装的每条 proxy/user-gateway 路由 500 |
 | `apps/ai-frontend/src/main.js` | 前端 SPA 入口，缺则管理页白屏 |
 | `software/khyquant/frontend/src/main.js` | khyquant 前端入口 |

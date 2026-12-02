@@ -17,9 +17,9 @@ OPS-094 建好了纯叶 `roleToolScope(role)` / `mergeRoleScopeInto(base, role)`
 
 ## 为什么现在接线（透镜十：停止造死叶，接活已有的）
 
-- **死代码铁证**：`roleToolScope.js`（OPS-094 落盘）在整个 `services/backend/src`
+- **死代码铁证**：`roleToolScope.js`（OPS-094 落盘）在整个 `runtime/node/backend/src`
   生产路径下**零 require**——只有它自己的 node:test 引用它。Explore 全量核实。
-- **arch:god 是只读门**：`services/backend/scripts/archDebtScan.js` 的 `--god-report`
+- **arch:god 是只读门**：`runtime/node/backend/scripts/archDebtScan.js` 的 `--god-report`
   在 727-733 行无条件 `return 0`。因此编辑 8027 行的 god-file `AgentTool/index.js`
   **不会**让 `npm run arch:god` 变红——这解除了 094 当时的接线阻塞。
 - **god-file 红线仍守**：红线禁的是**新增** > 2500 行文件 + 抽取须字节等价。本条只往
@@ -59,13 +59,13 @@ role 作用域对 verify 是冗余的（union 后去重，逐字节等价）。
 ## 怎么验证
 
 ```
-node --check services/backend/src/tools/AgentTool/index.js
+node --check runtime/node/backend/src/tools/AgentTool/index.js
 npm run test:role-tool-scope            # 18/18(12 叶单测 + 6 条 live-wire 直调 buildSubagentDenylist)
 # 3-参调用者字节等价:
-npx jest services/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
+npx jest runtime/node/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
 # 编排回归未动:
-npx jest services/backend/tests/services/agenticHarnessService.test.js \
-         services/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
+npx jest runtime/node/backend/tests/services/agenticHarnessService.test.js \
+         runtime/node/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
 npm run arch:god                        # 只读门,恒 0(编辑 god-file 不触红)
 npm run check:maintainer:safety
 ```

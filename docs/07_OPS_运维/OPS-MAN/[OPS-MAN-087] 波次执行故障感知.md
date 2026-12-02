@@ -23,7 +23,7 @@ khy 已能把目标拆成有序波次并行执行、收结果。但当上游某�
 3. 后果：结果被「收回来」了，但**不诚实**——一个立在坍塌地基上的子任务被当成
    正常 run 汇报，而非「因依赖失败而跳过」。
 
-**印证设计意图的死代码：** `services/backend/src/services/subAgentOrchestrator.js:296`
+**印证设计意图的死代码：** `runtime/node/backend/src/services/subAgentOrchestrator.js:296`
 的 `executeDependencyAware(tasks)` **早已完整实现**本条要补的语义——拓扑分层 +
 **故障传播**（依赖失败 → `{status:'skipped', reason:'dependency X failed'}`）+
 前驱结果注入下游上下文。但它**零调用者**（src / bundled / tests 全无）= 纯死代码；
@@ -33,7 +33,7 @@ khy 已能把目标拆成有序波次并行执行、收结果。但当上游某�
 
 ## 单一真源与分层
 
-- 纯叶子 `services/backend/src/services/orchestrator/dependencyWaveScheduler.js`：
+- 纯叶子 `runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`：
   - `planWaves` 追加两个 additive 返回键：
     - `edges: Set<number>[]`——按 0-based 全局位置的**已解析**依赖边集（悬空引用早被
       `_normalizeDeps` 丢弃，故 edges 只含真实边）。

@@ -21,10 +21,10 @@ Set**，footer 渲成 `- 修改文件: a.js, b.js`。Set 去重把「同一文�
 
 **深挖缺陷（铁证 file:line，producer / consumer / 断桥）：**
 
-- **Producer**：`services/backend/src/services/agenticHarnessService.js:1018`
+- **Producer**：`runtime/node/backend/src/services/agenticHarnessService.js:1018`
   `filesModified: result.filesModified || []`——每个子智能体结果带「改了哪些文件」。
   同一波次（wave）内多个子任务**真并行执行**（`planWaves` 波内并行，OPS-083）。
-- **Consumer（渲染最后一公里）**：`services/backend/src/services/taskDecomposer.js`
+- **Consumer（渲染最后一公里）**：`runtime/node/backend/src/services/taskDecomposer.js`
   的 `mergeResults` 把所有 `filesModified` 无条件 `allFilesModified.add(f)` 折进一个
   **去重 Set**，footer 渲成一行「修改文件」。
 - **断桥**：Set 去重使「同一文件被 ≥2 个并行子任务改过」**坍缩成一条**，用户报告
@@ -43,7 +43,7 @@ Set**，footer 渲成 `- 修改文件: a.js, b.js`。Set 去重把「同一文�
 
 ## 单一真源与形状
 
-- `detectFileConflicts(subtaskFiles)`（`services/backend/src/services/orchestrator/mergeFileConflicts.js`）
+- `detectFileConflicts(subtaskFiles)`（`runtime/node/backend/src/services/domain/state/orchestrator/mergeFileConflicts.js`）
   是唯一的冲突检测策略函数，纯、零 IO、绝不抛。入参 `[{label, files}]`，返回被
   ≥`_CONFLICT_MIN`(=2) 个**不同**子任务改过的文件 `[{file, labels}]`。
 - `formatConflictWarning(conflicts)` 渲成一行 footer 告警字符串，空 → `''`。

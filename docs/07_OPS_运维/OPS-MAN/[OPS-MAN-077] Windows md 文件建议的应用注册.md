@@ -41,7 +41,7 @@ HKCU:\Software\Classes\Applications\khyos-md-launch.vbs
 
 ## 分层与 SSOT
 
-- **纯核心 SSOT** `services/backend/src/services/mdSuggestedAppsPlan.js`：零 IO、绝不抛，
+- **纯核心 SSOT** `runtime/node/backend/src/services/mdSuggestedAppsPlan.js`：零 IO、绝不抛，
   `buildSuggestedAppsPlan()` 枚举「该写哪些注册项」，`suggestedAppsUninstallKeys()` 给卸载
   要移除的顶层键。
 - **IO** 在 `register-windows.ps1` / `unregister-windows.ps1`（真正 `reg` 写入，仅 HKCU）。
@@ -51,7 +51,7 @@ HKCU:\Software\Classes\Applications\khyos-md-launch.vbs
 
 ## 触发路径
 
-首启幂等自动注册 `services/backend/src/services/mdEditorRegister.js`
+首启幂等自动注册 `runtime/node/backend/src/services/mdEditorRegister.js`
 （门控 `KHY_MD_EDITOR ∧ KHY_MD_AUTO_REGISTER`，均 default-on）在 win32 上 detached spawn
 `register-windows.ps1`；用户亦可 `khy md register` / `khy md unregister` 手动增删。
 卸载经安装台账 `unregister-md-editor` → `khy md unregister` 覆盖，故本段随之清干净。
@@ -67,11 +67,11 @@ HKCU:\Software\Classes\Applications\khyos-md-launch.vbs
 ```bash
 npm run test:md-suggested-apps
 # 或
-node --test services/backend/tests/services/mdSuggestedAppsPlan.test.js
+node --test runtime/node/backend/tests/services/mdSuggestedAppsPlan.test.js
 ```
 
 ## 相关
 
-- `services/backend/src/services/mdEditorRegister.js`（首启幂等注册，spawn 本 PS1）
+- `runtime/node/backend/src/services/mdEditorRegister.js`（首启幂等注册，spawn 本 PS1）
 - [OPS-MAN-047] 代理服务器深度指南 / `khy md` 桥接器
 - Microsoft：How to Include an Application on the Open With Dialog Box
