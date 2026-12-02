@@ -393,36 +393,24 @@ test('forward 是 tcp:<local> -> tcp:<remote>，绑定后不重复 spawn', async
   assert.equal(adb.calls.length, 2);
 });
 
-test('Amoo forward 固定使用 8899 且重复执行是幂等重建', async () => {
-  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok('8899\n')]);
-  const c = makeClient({ adb });
-  const res = await c.ensureAmooForward();
-  assert.equal(res.ok, true);
-  assert.deepEqual(adb.calls[1].argv, [
-    '-s', SERIAL, 'forward', 'tcp:8899', 'tcp:8899',
+test('Amoo MITM reverse 固定 8443，并与 OpenClaw reverse 分开缓存', async () => {
+  const adb = scriptedAdb([
+    ok(`${SERIAL}\tdevice\n`),
+    ok(''),
+    ok(''),
   ]);
-});
-
-test('Amoo artifact manifest 读取只经 adb，不拉取文件内容', async () => {
-  const manifest = { version: 1, files: [{ path: '2048.html', size: 10, sha256: 'a'.repeat(64) }] };
-  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok(JSON.stringify(manifest))]);
   const c = makeClient({ adb });
-  const res = await c.readAmooArtifactManifest();
-  assert.equal(res.ok, true);
-  assert.deepEqual(res.manifest, manifest);
-  assert.equal(adbSub(adb.calls[1].argv), 'shell');
-  assert.match(adb.calls[1].argv.join(' '), /amoo-artifacts\/manifest\.json/);
-});
-
-test('Amoo workspace path 通过 adb 推送，不进入日志', async () => {
-  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok(''), ok('')]);
-  const c = makeClient({ adb });
-  const res = await c.ensureAmooWorkspacePath('D:\\Portable');
-  assert.equal(res.ok, true);
-  assert.equal(adb.calls.length, 3);
-  assert.equal(adbSub(adb.calls[1].argv), 'shell');
-  assert.equal(adbSub(adb.calls[2].argv), 'push');
-  assert.match(adb.calls[2].argv.join(' '), /amoo-artifacts\/workspace\.txt/);
+  const first = await c.ensureAmooMitmReverse();
+  assert.equal(first.ok, true);
+  assert.deepEqual(adb.calls[1].argv,
+    ['-s', SERIAL, 'reverse', 'tcp:8443', 'tcp:8443']);
+  const second = await c.ensureAmooMitmReverse();
+  assert.equal(second.reused, true);
+  assert.equal(adb.calls.length, 2);
+  const openclaw = await c.ensureReverse();
+  assert.equal(openclaw.ok, true);
+  assert.deepEqual(adb.calls[2].argv,
+    ['-s', SERIAL, 'reverse', 'tcp:8899', 'tcp:8899']);
 });
 
 test('forward 失败时不再往下发 HTTP', async () => {
