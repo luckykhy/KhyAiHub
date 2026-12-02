@@ -208,7 +208,10 @@ public final class AmooMitmVpnService extends VpnService {
         if (header + 8 > total) return;
         int srcPort = AmooPacketCodec.u16(packet, header);
         int dstPort = AmooPacketCodec.u16(packet, header + 2);
-        if (dstPort != 53) return;
+        if (dstPort != 53) {
+            METRICS.udpDropped();
+            return;
+        }
         int length = AmooPacketCodec.u16(packet, header + 4);
         if (length < 8 || header + length > total) return;
         byte[] query = Arrays.copyOfRange(packet, header + 8, header + length);
@@ -217,6 +220,7 @@ public final class AmooMitmVpnService extends VpnService {
         String host = AmooPacketCodec.dnsQuestionName(query);
         int qtype = AmooPacketCodec.dnsQuestionType(query);
         if (!host.isEmpty() && qtype == 1 && AmooPacketCodec.isHijackHost(host)) {
+            METRICS.dnsHijacked();
             String fakeIp = assignFakeIp(host);
             byte[] response = AmooPacketCodec.buildDnsAResponse(query, fakeIp);
             writeTun(AmooPacketCodec.buildUdp(AmooPacketCodec.ipBytes(fakeIp), srcIp,
@@ -273,7 +277,10 @@ public final class AmooMitmVpnService extends VpnService {
         int dstPort = AmooPacketCodec.u16(packet, ipHeader + 2);
         byte[] srcIp = AmooPacketCodec.sourceIp(packet);
         byte[] dstIp = AmooPacketCodec.destinationIp(packet);
-        if (dstPort != 443 || !AmooPacketCodec.isFakeIp(dstIp)) return;
+        if (dstPort != 443 || !AmooPacketCodec.isFakeIp(dstIp)) {
+            METRICS.tcpUnhandled();
+            return;
+        }
         long key = connectionKey(srcIp, srcPort);
         int flags = packet[ipHeader + 13] & 0xFF;
         TcpConn connection = connections.get(key);
@@ -282,6 +289,7 @@ public final class AmooMitmVpnService extends VpnService {
             return;
         }
         if ((flags & TCP_SYN) != 0) {
+            METRICS.tcpOpened();
             if (connection != null) connection.close();
             String host = hostByFakeIp.get(AmooPacketCodec.ipString(dstIp));
             if (host == null) return;
@@ -430,6 +438,11 @@ public final class AmooMitmVpnService extends VpnService {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    @Override
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter writer, String[] args) {
+        writer.println(AmooMitmController.status(this).toString());
     }
 
     @Override

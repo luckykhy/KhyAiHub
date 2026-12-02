@@ -57,7 +57,7 @@ function probeHttp(url, options = {}) {
     }, (res) => {
       let body = '';
       res.on('data', (chunk) => { body += chunk; if (body.length > 65536) req.destroy(); });
-      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 500, status: res.statusCode, body }));
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 400, status: res.statusCode, body }));
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', (error) => resolve({ ok: false, error: error.code || error.message }));

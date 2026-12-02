@@ -13,6 +13,10 @@ public final class AmooMitmMetrics {
     private final AtomicLong bytesOut = new AtomicLong();
     private final AtomicLong lastStatus = new AtomicLong();
     private final AtomicLong lastDurationMs = new AtomicLong();
+    private final AtomicLong dnsHijacked = new AtomicLong();
+    private final AtomicLong tcpOpened = new AtomicLong();
+    private final AtomicLong udpDropped = new AtomicLong();
+    private final AtomicLong tcpUnhandled = new AtomicLong();
 
     public void connectionOpened() {
         connections.incrementAndGet();
@@ -33,6 +37,22 @@ public final class AmooMitmMetrics {
         lastDurationMs.set(Math.max(0, durationMs));
     }
 
+    public void dnsHijacked() {
+        dnsHijacked.incrementAndGet();
+    }
+
+    public void tcpOpened() {
+        tcpOpened.incrementAndGet();
+    }
+
+    public void udpDropped() {
+        udpDropped.incrementAndGet();
+    }
+
+    public void tcpUnhandled() {
+        tcpUnhandled.incrementAndGet();
+    }
+
     public JSONObject snapshot() {
         JSONObject out = new JSONObject();
         try {
@@ -43,6 +63,10 @@ public final class AmooMitmMetrics {
             out.put("bytes_out", bytesOut.get());
             out.put("last_status", lastStatus.get());
             out.put("last_duration_ms", lastDurationMs.get());
+            out.put("dns_hijacked", dnsHijacked.get());
+            out.put("tcp_opened", tcpOpened.get());
+            out.put("udp_dropped", udpDropped.get());
+            out.put("tcp_unhandled", tcpUnhandled.get());
         } catch (Exception ignored) {
         }
         return out;
