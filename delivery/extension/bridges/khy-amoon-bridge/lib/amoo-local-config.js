@@ -153,7 +153,16 @@ function ensureZcodeProvider(options = {}) {
   }
   const tmp = `${file}.tmp-amoon`;
   fs.writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  try {
+    fs.renameSync(tmp, file);
+  } catch (error) {
+    // Windows may deny replacing an existing file even though the temp file is
+    // writable. Preserve atomic-write semantics where supported and fall back
+    // to an in-place copy only for that platform limitation.
+    if (process.platform !== 'win32' || !error || error.code !== 'EPERM') throw error;
+    fs.copyFileSync(tmp, file);
+    fs.unlinkSync(tmp);
+  }
   return { ok: true, repaired: true, providerId: DEFAULTS.providerId, backup };
 }
 
