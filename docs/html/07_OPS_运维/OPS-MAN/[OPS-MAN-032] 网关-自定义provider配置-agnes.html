@@ -33,7 +33,7 @@
 <h2 id="0-这是什么">0. 这是什么<a class="anchor" href="#0-这是什么" aria-label="锚点">#</a></h2>
 <p>KHY 网关支持把任意「OpenAI-Compatible」服务作为一个<strong>自定义 Provider</strong> 接入密钥池<br>（<code>apiAdapter</code> + <code>apiKeyPool</code> + <code>customProviderRegistry</code> 路径）。接入后：</p>
 <ul><li>模型以 <code>api:&lt;poolKey&gt;:&lt;model&gt;</code> 形式自动出现在 <code>/v1/models</code>，无需静态注册；</li><li>可与其它 Provider（deepseek/qwen/relay…）并存，支持多模型；</li><li>三个入口（Web / TUI / CLI）共用<strong>同一套注册逻辑</strong>，行为一致、互通。</li></ul>
-<p>注册核心是单一真源 <code>services/backend/src/services/customProviderRegistrar.js</code>；<br>env 读写集中在 <code>services/backend/src/services/gatewayEnvFile.js</code>。CLI 与后端实时 API 都复用它们。</p>
+<p>注册核心是单一真源 <code>runtime/node/backend/src/services/customProviderRegistrar.js</code>；<br>env 读写集中在 <code>runtime/node/backend/src/services/gatewayEnvFile.js</code>。CLI 与后端实时 API 都复用它们。</p>
 <h3 id="agnes-连接参数">Agnes 连接参数<a class="anchor" href="#agnes-连接参数" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>Base URL</td><td><code>https://apihub.agnes-ai.com/v1</code></td></tr><tr><td>默认模型</td><td><code>agnes-2.0-flash</code></td></tr><tr><td>鉴权</td><td>API Key（标准 OpenAI <code>Authorization: Bearer</code>）</td></tr><tr><td>协议</td><td>OpenAI Chat Completions 兼容</td></tr></tbody></table>
 <p>Agnes 已作为<strong>内置预设</strong>提供，三个入口选「Agnes」即自动 prefill base URL / 模型 / 显示名，<br>只需补 API Key。</p>
@@ -76,7 +76,7 @@ curl http://&lt;gateway&gt;/v1/models | grep agnes   <span class="hljs-comment">
 <p>也可直接手改 <code>.env</code>，无需重注册——<code>KHY_MODEL_TIER_MAP</code> 即时生效。</p>
 <hr>
 <h2 id="5-写入的环境变量">5. 写入的环境变量<a class="anchor" href="#5-写入的环境变量" aria-label="锚点">#</a></h2>
-<p>注册成功后，下列变量被合并写入 <code>.env</code>（规范文件 <code>services/backend/.env</code>，<br>并镜像到 <code>services/.env</code>，除非 <code>KHY_ENV_SYNC_ROOT=false</code>）：</p>
+<p>注册成功后，下列变量被合并写入 <code>.env</code>（规范文件 <code>runtime/node/backend/.env</code>，<br>并镜像到 <code>services/.env</code>，除非 <code>KHY_ENV_SYNC_ROOT=false</code>）：</p>
 <table><thead><tr><th>变量</th><th>作用</th><th>示例片段</th></tr></thead><tbody><tr><td><code>GATEWAY_API_POOL_SERVICE_MAP</code></td><td>poolKey → 适配器类型</td><td><code>{&quot;agnes&quot;:&quot;openai&quot;}</code></td></tr><tr><td><code>GATEWAY_API_POOL_DEFAULT_MODEL_MAP</code></td><td>poolKey → 默认模型</td><td><code>{&quot;agnes&quot;:&quot;agnes-2.0-flash&quot;}</code></td></tr><tr><td><code>PROXY_MODEL_ROUTE_MAP</code></td><td>模型 → 路由目标</td><td><code>{&quot;agnes-2.0-flash&quot;:{&quot;target&quot;:&quot;api:agnes:agnes-2.0-flash&quot;,&quot;strict&quot;:true}}</code></td></tr><tr><td><code>KHY_MODEL_TIER_MAP</code></td><td>模型 → 能力档位（仅声明 tier 时）</td><td><code>{&quot;agnes-2.0-flash&quot;:&quot;T1&quot;}</code></td></tr></tbody></table>
 <p>Provider 元数据（显示名 / endpoint / 默认模型 / 可选 tier）另存于<br><code>~/.khyquant/custom_providers.json</code>（<code>customProviderRegistry</code>）。</p>
 <blockquote><p>覆盖锚点可用 <code>KHY_ENV_FILE</code> 改写规范 .env 路径，<code>KHY_ENV_SYNC_ROOT=false</code> 关闭根镜像。</p></blockquote>
@@ -84,7 +84,7 @@ curl http://&lt;gateway&gt;/v1/models | grep agnes   <span class="hljs-comment">
 <h2 id="5-5-不止-agnes-内置预设目录与自定义覆盖-api-key-模式通用机制">5.5 不止 Agnes：内置预设目录与自定义覆盖（API-Key 模式通用机制）<a class="anchor" href="#5-5-不止-agnes-内置预设目录与自定义覆盖-api-key-模式通用机制" aria-label="锚点">#</a></h2>
 <p>Agnes 只是<strong>内置预设目录</strong>里的一条。本文的所有步骤对任意 OpenAI 兼容服务都通用——这正是网关「四类配置模式」中的<strong>模式 ③（API-Key 直连）</strong>（四类总览见 [OPS-MAN-003] §8）。</p>
 <p>预设的来源是两层单一真源：</p>
-<ul><li><strong>内置 provider 目录</strong> <code>services/backend/src/services/builtinProviderConfig.js</code>（<code>BUILTIN_PROVIDERS</code>，<code>:33-43</code>）——决定哪些 provider 默认可被网关识别。</li><li><strong>预设清单</strong> <code>services/backend/src/services/providerPresets.js</code>（<code>:49-62</code>）——为每个预设提供 prefill 字段。Agnes 即其中一条（<code>:55</code>，<code>id:'agnes'</code> / <code>baseUrl: https://apihub.agnes-ai.com/v1</code> / <code>apiFormat:'openai'</code>），同目录还内置了 moonshot、zhipu 等常见服务。选预设时这些字段被自动填好，你只需补 API Key。</li></ul>
+<ul><li><strong>内置 provider 目录</strong> <code>runtime/node/backend/src/services/gateway/builtinProviderConfig.js</code>（<code>BUILTIN_PROVIDERS</code>，<code>:33-43</code>）——决定哪些 provider 默认可被网关识别。</li><li><strong>预设清单</strong> <code>runtime/node/backend/src/services/gateway/providerPresets.js</code>（<code>:49-62</code>）——为每个预设提供 prefill 字段。Agnes 即其中一条（<code>:55</code>，<code>id:'agnes'</code> / <code>baseUrl: https://apihub.agnes-ai.com/v1</code> / <code>apiFormat:'openai'</code>），同目录还内置了 moonshot、zhipu 等常见服务。选预设时这些字段被自动填好，你只需补 API Key。</li></ul>
 <p><strong>自定义/覆盖预设</strong>：用环境变量 <code>KHY_PROVIDER_PRESETS</code> 注入或覆盖预设（JSON），无需改源码即可让 <code>khy gateway add</code> 的预设下拉出现你自己的服务：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 追加一个自定义预设（按目标服务的 id / baseUrl / 默认模型填）</span>
 <span class="hljs-built_in">export</span> KHY_PROVIDER_PRESETS=<span class="hljs-string">&#x27;[{&quot;id&quot;:&quot;myllm&quot;,&quot;displayName&quot;:&quot;My LLM&quot;,&quot;baseUrl&quot;:&quot;https://api.example.com/v1&quot;,&quot;defaultModel&quot;:&quot;my-model-1&quot;,&quot;apiFormat&quot;:&quot;openai&quot;}]&#x27;</span>

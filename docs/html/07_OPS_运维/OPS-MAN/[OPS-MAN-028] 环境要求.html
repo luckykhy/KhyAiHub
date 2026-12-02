@@ -35,7 +35,7 @@
 <h2 id="一-用户最低运行要求">一、用户最低运行要求<a class="anchor" href="#一-用户最低运行要求" aria-label="锚点">#</a></h2>
 <p>纯 <code>pip install khy-os</code> 的用户，只需满足下面这些就能启动。</p>
 <h3 id="1-1-软件门槛">1.1 软件门槛<a class="anchor" href="#1-1-软件门槛" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>项目</th><th>要求</th><th>说明 / 权威源</th></tr></thead><tbody><tr><td>Python</td><td><code>&gt;= 3.8</code></td><td>pip 安装门槛，权威源 <code>pyproject.toml</code> 的 <code>requires-python</code></td></tr><tr><td>Node.js</td><td><code>&gt;= 20</code></td><td>后端运行时硬性 engines 约束，权威源 <code>services/backend/package.json</code>。<strong>缺失时会自动下载便携版</strong>（见下）</td></tr><tr><td>npm</td><td>PATH 中可用</td><td>首次启动用它安装后端依赖</td></tr></tbody></table>
+<table><thead><tr><th>项目</th><th>要求</th><th>说明 / 权威源</th></tr></thead><tbody><tr><td>Python</td><td><code>&gt;= 3.8</code></td><td>pip 安装门槛，权威源 <code>pyproject.toml</code> 的 <code>requires-python</code></td></tr><tr><td>Node.js</td><td><code>&gt;= 20</code></td><td>后端运行时硬性 engines 约束，权威源 <code>runtime/node/backend/package.json</code>。<strong>缺失时会自动下载便携版</strong>（见下）</td></tr><tr><td>npm</td><td>PATH 中可用</td><td>首次启动用它安装后端依赖</td></tr></tbody></table>
 <blockquote><p><strong>Node 缺失会自动补齐</strong>：如果系统没有 Node ≥ 20，启动器会自动下载便携版<br><strong>Node 22.12.0</strong> 到 <code>~/.khyquant/node</code>（Windows 为 <code>%LOCALAPPDATA%\khy\node</code>，回退<br><code>~/.khyquant/node</code>），不污染系统全局环境。</p>
 <ul><li>想换版本：设置 <code>KHY_NODE_VERSION=22.12.0</code>（取你需要的版本号）。</li><li>想禁用自动下载（例如离线、受控环境）：设置 <code>KHY_AUTO_INSTALL_NODE=0</code>，</li></ul>
 <p>此时你需要自己事先装好 Node ≥ 20。</p></blockquote>

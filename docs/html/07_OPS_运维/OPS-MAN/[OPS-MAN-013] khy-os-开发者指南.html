@@ -58,7 +58,7 @@ npm --version</code></pre>
 <pre><code class="language-bash">npm install
 npm --prefix quant/khyquant/frontend install
 npm --prefix apps/ai-frontend install</code></pre>
-<p>说明：根目录 <code>npm install</code> 会安装 workspace（含 <code>services/backend</code>、<code>services/ai-backend</code>、<code>platform/packages/shared</code>），<code>quant/khyquant/frontend</code> 与 <code>apps/ai-frontend</code> 需单独安装。</p>
+<p>说明：根目录 <code>npm install</code> 会安装 workspace（含 <code>runtime/node/backend</code>、<code>services/ai-backend</code>、<code>platform/packages/shared</code>），<code>quant/khyquant/frontend</code> 与 <code>apps/ai-frontend</code> 需单独安装。</p>
 <h3 id="3-3-editable-安装与重构韧性-重要">3.3 editable 安装与重构韧性（重要）<a class="anchor" href="#3-3-editable-安装与重构韧性-重要" aria-label="锚点">#</a></h3>
 <p><code>pip install -e .</code> 会记录 Python 包的物理位置。setuptools 默认的 “lenient” 模式把 <code>khy_platform</code>、<code>khy_os</code> 的<strong>绝对路径冻结</strong>进 <code>site-packages</code> 里的 <code>__editable__..._finder.py</code>。一旦目录重构移动了这两个目录，冻结的路径就失效，<code>khy</code> 会以 <code>ModuleNotFoundError: No module named 'khy_platform'</code> 启动失败。</p>
 <p>本项目改用 <strong>compat 模式</strong>：安装时只写一行 <code>.pth</code> 指向 <code>platform/</code>，由 Python 在导入时扫描该目录。带来的韧性：</p>
@@ -76,9 +76,9 @@ npm --prefix apps/ai-frontend install</code></pre>
 <span class="hljs-comment"># 或</span>
 khy</code></pre>
 <h3 id="4-2-后端服务">4.2 后端服务<a class="anchor" href="#4-2-后端服务" aria-label="锚点">#</a></h3>
-<pre><code class="language-bash">npm --prefix services/backend run dev
+<pre><code class="language-bash">npm --prefix runtime/node/backend run dev
 <span class="hljs-comment"># 或</span>
-npm --prefix services/backend start</code></pre>
+npm --prefix runtime/node/backend start</code></pre>
 <h3 id="4-3-交易前端">4.3 交易前端<a class="anchor" href="#4-3-交易前端" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash">npm --prefix quant/khyquant/frontend run dev</code></pre>
 <h3 id="4-4-ai-管理页-推荐走-cli-管理会话">4.4 AI 管理页（推荐走 CLI 管理会话）<a class="anchor" href="#4-4-ai-管理页-推荐走-cli-管理会话" aria-label="锚点">#</a></h3>
@@ -90,7 +90,7 @@ khy gateway manage status</code></pre>
 <p>新增命令时按以下顺序：</p>
 <ol><li><code>runtime/node/backend/src/constants/commandSchema.js</code>：补充命令与子命令</li><li><code>runtime/node/backend/src/cli/aliases.js</code>：补充中文/拼音/英文别名</li><li><code>runtime/node/backend/src/cli/handlers/</code>：新增 handler</li><li><code>runtime/node/backend/src/cli/router.js</code>：在 <code>route()</code> 中接入分发</li></ol>
 <p>新增命令后至少执行：</p>
-<pre><code class="language-bash">npm --prefix services/backend <span class="hljs-built_in">test</span></code></pre>
+<pre><code class="language-bash">npm --prefix runtime/node/backend <span class="hljs-built_in">test</span></code></pre>
 <h2 id="6-ai-适配器开发规范-2-步">6. AI 适配器开发规范（2 步）<a class="anchor" href="#6-ai-适配器开发规范-2-步" aria-label="锚点">#</a></h2>
 <ol><li>在 <code>runtime/node/backend/src/services/gateway/adapters/</code> 新增 <code>yourAdapter.js</code>，实现统一 <code>generate(prompt, options)</code> 接口</li><li>在 <code>runtime/node/backend/src/services/gateway/aiGateway.js</code> 注册适配器</li></ol>
 <h2 id="7-质量检查与测试">7. 质量检查与测试<a class="anchor" href="#7-质量检查与测试" aria-label="锚点">#</a></h2>
@@ -99,7 +99,7 @@ khy gateway manage status</code></pre>
 npm run check:node-syntax
 npm run check:python-syntax
 npm run check:agent-rules
-npm --prefix services/backend <span class="hljs-built_in">test</span></code></pre>
+npm --prefix runtime/node/backend <span class="hljs-built_in">test</span></code></pre>
 <h3 id="7-2-全量检查-仓库定义">7.2 全量检查（仓库定义）<a class="anchor" href="#7-2-全量检查-仓库定义" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash">npm run check:quality-gates
 ./run_tests.sh</code></pre>
@@ -110,7 +110,7 @@ npm --prefix services/backend <span class="hljs-built_in">test</span></code></pr
 <p>兼容配置键（旧命名空间）：</p>
 <ul><li><code>KHY_BUGFIX_*</code>（仅作回退，建议逐步迁移到 <code>KHY_CHANGE_*</code>）</li></ul>
 <p>建议最小验证：</p>
-<pre><code class="language-bash">npm --prefix services/backend <span class="hljs-built_in">test</span> -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js</code></pre>
+<pre><code class="language-bash">npm --prefix runtime/node/backend <span class="hljs-built_in">test</span> -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js</code></pre>
 <h2 id="8-版本与发布流程">8. 版本与发布流程<a class="anchor" href="#8-版本与发布流程" aria-label="锚点">#</a></h2>
 <p>版本号必须三处一致：</p>
 <ol><li><code>platform/khy_platform/__init__.py</code></li><li><code>pyproject.toml</code></li><li><code>runtime/node/backend/package.json</code></li></ol>
@@ -152,7 +152,7 @@ powershell <span class="hljs-literal">-ExecutionPolicy</span> Bypass <span class
   <span class="hljs-literal">-OllamaSource</span> <span class="hljs-string">&quot;C:\path\ollama-main.zip&quot;</span> `
   <span class="hljs-literal">-Arch</span> amd64</code></pre>
 <p>该脚本会自动完成：</p>
-<ol><li>若输入为源码：编译 Ollama Windows 运行时（<code>cpu, ollama</code>）</li><li>若输入为预编译包：自动定位 <code>ollama.exe</code> 与 <code>lib/ollama</code></li><li>回填到 <code>services/backend/bin/ollama-runner/</code>：<ul><li><code>bin/ollama.exe</code></li><li><code>lib/ollama/*</code></li></ul></li><li>调用 <code>scripts/release/build-platform-wheel.ps1</code> 生成平台 wheel</li></ol>
+<ol><li>若输入为源码：编译 Ollama Windows 运行时（<code>cpu, ollama</code>）</li><li>若输入为预编译包：自动定位 <code>ollama.exe</code> 与 <code>lib/ollama</code></li><li>回填到 <code>runtime/node/backend/bin/ollama-runner/</code>：<ul><li><code>bin/ollama.exe</code></li><li><code>lib/ollama/*</code></li></ul></li><li>调用 <code>scripts/release/build-platform-wheel.ps1</code> 生成平台 wheel</li></ol>
 <h3 id="11-3-仅回填预编译包-不走源码编译">11.3 仅回填预编译包（不走源码编译）<a class="anchor" href="#11-3-仅回填预编译包-不走源码编译" aria-label="锚点">#</a></h3>
 <p>如果你已经有 <code>Ollama.zip</code>（内含 <code>ollama.exe</code> 和 <code>lib/ollama</code>），可直接执行：</p>
 <pre><code class="language-powershell"><span class="hljs-built_in">cd</span> &lt;Khy<span class="hljs-literal">-OS</span> 根目录&gt;
@@ -177,7 +177,7 @@ powershell <span class="hljs-literal">-ExecutionPolicy</span> Bypass <span class
 <ul><li><code>khy_os/bundled/backend/bin/ollama-runner/bin/ollama.exe</code></li><li><code>khy_os/bundled/backend/bin/ollama-runner/lib/ollama/*</code></li></ul>
 <h2 id="12-本地推理运行时按需拉取-ollama-llama-cpp">12. 本地推理运行时按需拉取（ollama / llama.cpp）<a class="anchor" href="#12-本地推理运行时按需拉取-ollama-llama-cpp" aria-label="锚点">#</a></h2>
 <p>为控制仓库与 wheel 体积，两套本地推理二进制<strong>不再提交到 git，也不随 pip 包分发</strong>：</p>
-<ul><li><code>services/backend/bin/ollama-runner/</code>：<code>ollama</code> 多功能二进制 + <code>lib/ollama/*.so</code></li><li><code>services/backend/bin/llama-cpp/llama-b9049/</code>：<code>llama-cli</code>/<code>llama-quantize</code>/<code>llama-server</code> 等 + 共享库</li></ul>
+<ul><li><code>runtime/node/backend/bin/ollama-runner/</code>：<code>ollama</code> 多功能二进制 + <code>lib/ollama/*.so</code></li><li><code>runtime/node/backend/bin/llama-cpp/llama-b9049/</code>：<code>llama-cli</code>/<code>llama-quantize</code>/<code>llama-server</code> 等 + 共享库</li></ul>
 <p>它们改为<strong>首次使用时按平台从上游下载 + SHA256 校验 + 落到原路径</strong>。打包侧早已排除二者（<code>setup.py</code> 的 <code>EXCLUDE_PATTERNS</code>、<code>MANIFEST.in</code> 的 <code>prune</code>），本机已取消 git 跟踪（<code>git rm -r --cached</code>，磁盘文件保留，开发机命中快速路径，无需重新下载）。</p>
 <h3 id="12-1-清单-数据驱动-零硬编码">12.1 清单（数据驱动，零硬编码）<a class="anchor" href="#12-1-清单-数据驱动-零硬编码" aria-label="锚点">#</a></h3>
 <p>URL / 文件名 / SHA256 / 解压格式 / 子目录 / chmod 列表全部存于：</p>
@@ -199,7 +199,7 @@ node scripts/release/pin-runtime-binaries.js --check         <span class="hljs-c
 node scripts/release/pin-runtime-binaries.js --verify-layout <span class="hljs-comment"># 额外解压并确认 sentinel 子目录</span></code></pre>
 <p>该脚本同样识别 <code>KHY_RUNTIME_MIRROR_BASE</code> 与 <code>HTTPS_PROXY</code>。固定后提交清单即生效。</p>
 <h3 id="12-5-与第-11-节-windows-构建的关系">12.5 与第 11 节 Windows 构建的关系<a class="anchor" href="#12-5-与第-11-节-windows-构建的关系" aria-label="锚点">#</a></h3>
-<p>第 11 节的 Windows 一键脚本仍可把编译好的 <code>ollama.exe + lib/ollama</code> 回填到同一 <code>services/backend/bin/ollama-runner/</code> 路径，用于<strong>离线 wheel</strong>场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。</p>
+<p>第 11 节的 Windows 一键脚本仍可把编译好的 <code>ollama.exe + lib/ollama</code> 回填到同一 <code>runtime/node/backend/bin/ollama-runner/</code> 路径，用于<strong>离线 wheel</strong>场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。</p>
 <h3 id="12-6-测试钩子">12.6 测试钩子<a class="anchor" href="#12-6-测试钩子" aria-label="锚点">#</a></h3>
 <p><code>runtimeProvisioner</code> 暴露 <code>KHY_RUNTIME_ROOT</code>（覆盖 backend 根）、<code>KHY_RUNTIME_MANIFEST</code>（覆盖清单路径）两个环境变量，并支持注入 <code>downloader</code> 形参，便于单测在临时目录中以真实 <code>tar</code> 解压、零网络验证（见 <code>runtime/node/backend/tests/services/runtimeProvisioner.test.js</code>）。</p>
 <h2 id="13-相关文档">13. 相关文档<a class="anchor" href="#13-相关文档" aria-label="锚点">#</a></h2>

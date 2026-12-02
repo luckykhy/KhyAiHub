@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-048 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-048] 本地模型微调-khy-train.md --&gt;</p>
 <h1 id="本地模型微调-khy-train">本地模型微调（<code>khy train</code>）<a class="anchor" href="#本地模型微调-khy-train" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy train</code> 把你和 KHY 的交互记录整理成训练集，用 <strong>LoRA / PEFT</strong> 在<strong>本地</strong>对开源基座做轻量微调——全程生成并运行 Python 脚本，模型与数据都留在本机。本文讲清全部子命令、取值范围与前置条件，并<strong>如实标注半实现部分</strong>。</p>
-<p>实现：<code>services/backend/src/services/modelTrainingService.js</code>，dispatch 在 <code>router.js:2371</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/services/modelTrainingService.js</code>，dispatch 在 <code>router.js:2371</code>。</p></blockquote>
 <hr>
 <h2 id="一-它是什么-不是什么">一、它是什么 / 不是什么<a class="anchor" href="#一-它是什么-不是什么" aria-label="锚点">#</a></h2>
 <ul><li><strong>是</strong>：本地轻量微调流水线——收集交互记录 → 导出数据集 → LoRA 微调 → 导出 GGUF/safetensors → 可选上传 Git 仓库。</li><li><strong>不是</strong>：云端训练平台。<code>train cloud</code> 当前是<strong>占位</strong>（见 §六诚实边界）。</li></ul>

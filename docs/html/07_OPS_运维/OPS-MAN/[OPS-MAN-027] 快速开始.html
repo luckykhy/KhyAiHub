@@ -52,7 +52,7 @@ khy doctor        <span class="hljs-comment"># 尝试自动修复（会启动后
 <h1 id="第一部分-windows-2">第一部分：Windows<a class="anchor" href="#第一部分-windows-2" aria-label="锚点">#</a></h1>
 <h2 id="a1-环境准备-windows">A1. 环境准备（Windows）<a class="anchor" href="#a1-环境准备-windows" aria-label="锚点">#</a></h2>
 <h3 id="node-js-20">Node.js（&gt;= 20）<a class="anchor" href="#node-js-20" aria-label="锚点">#</a></h3>
-<blockquote><p>khy 后端基于 Ink 6 的 TUI，<strong>要求 Node.js ≥ 20</strong>（这是 <code>services/backend/package.json</code> 的硬性 engines 约束）。</p></blockquote>
+<blockquote><p>khy 后端基于 Ink 6 的 TUI，<strong>要求 Node.js ≥ 20</strong>（这是 <code>runtime/node/backend/package.json</code> 的硬性 engines 约束）。</p></blockquote>
 <ol><li>从 https://nodejs.org/ 下载（推荐 LTS 版本，确保 ≥ 20）</li><li>运行安装程序，勾选 &quot;Add to PATH&quot;</li><li>打开 <strong>PowerShell</strong> 并验证：</li></ol>
 <pre><code class="language-powershell">node <span class="hljs-literal">-v</span>    <span class="hljs-comment"># Should show v20.x or higher</span>
 npm <span class="hljs-literal">-v</span>     <span class="hljs-comment"># Should show 10.x or higher</span></code></pre>
@@ -530,7 +530,7 @@ khy &gt; gateway manage stop      # 停止</code></pre>
 khy plugin doctor ./khy-myplugin --strict
 khy plugin <span class="hljs-built_in">link</span> ./khy-myplugin  <span class="hljs-comment"># 链入后即可在 khy 里调用你的命令</span></code></pre>
 <blockquote><p>注意区分：上面是<strong>写插件</strong>（作者工具链）。网关侧还有一个 <code>khy plugin gateway</code>（请求/响应拦截器链，<code>pluginChain</code>），那是<strong>运行期网关</strong>概念，和写插件不是一回事。</p></blockquote>
-<p>实现定位：<code>services/backend/src/cli/handlers/plugin-dev.js</code>；SDK 在 <code>platform/packages/plugin-sdk/</code>。</p>
+<p>实现定位：<code>runtime/node/backend/src/cli/handlers/plugin-dev.js</code>；SDK 在 <code>platform/packages/plugin-sdk/</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-026] 会话恢复-按id.html"><div class="dir">← 上一篇</div><div class="ttl">按 ID 恢复会话</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-028] 环境要求.html"><div class="dir">下一篇 →</div><div class="ttl">环境要求</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
