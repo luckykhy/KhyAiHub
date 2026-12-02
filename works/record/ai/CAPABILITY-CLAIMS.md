@@ -116,3 +116,18 @@ cd runtime/node/backend && npx jest tests/themeRegistry.test.js tests/services/c
 | 「先查机械等价物再判断是否真缺」的方法论 | [MGMT-RPT-029] |
 | 一核多终端的能力状态判据（available/degraded/missing） | `docs/10_规范/registry/CAPABILITY-VOCAB.json`（本文三级口径的范式来源） |
 | 仓库结构 / 契约 / 红线（AI 必读三件套） | `works/record/ai/{MAP,CONTEXT.yaml,GUARDS}.md` |
+
+---
+
+## 六、社区资源 API（2026-12-02）
+
+| 能力 | 状态 | 证据 |
+|---|---|---|
+| 资源创建、查询、编辑、删除 | 实现 | `runtime/node/backend/src/routes/community.js`；`server.js` 挂载 `/api/community` |
+| 成员与角色权限 | 实现 | `CommunityMember` + 路由 `canView` / `canEdit`；仅 owner 可删除和管理成员 |
+| 收藏与克隆 | 实现 | `CommunityFavorite`；`POST /resources/:id/favorite` / `clone` |
+| 公开/私有/分享隔离 | 实现 | `visibility` + `membershipFor`；无成员时私有/分享资源拒绝读取 |
+| live 验收 | 未测 | 无专项测试、迁移验证或 HTTP smoke 记录 |
+
+结论：记为**实现级**，不得据此宣称“社区功能已上线”。完整契约与验收门槛见 [IMPL-DOC-005]。
+
