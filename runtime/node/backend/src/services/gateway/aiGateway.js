@@ -231,10 +231,27 @@ function _buildFailureReasonSection(attempts = [], maxLines = 8) {
     /* fail-soft:排序不可用则用原插入序 */
   }
 
+  // 墙只列**真实发起过请求**的失败。没装/没启用的通道与失败冷却跳过(virtualSkip)
+  // 从未服务本次请求,逐条上墙会把真因埋掉——2026-11-30 用户实测 15 条墙里 12 条是
+  // 这类记录,每条还重复一段相同建议。归拢成末尾一行(判据与措辞的单一真源在
+  // failureReasonRanking);一条真实失败都没有时(零配置机器)按今日行为全量展示——
+  // 那时跳过记录就是故事本身。叶子不可用 → 全量展示,逐字节回退今日行为。
+  let shown = failed;
+  let skipNote = '';
+  try {
+    const { real, skipped } = require('./failureReasonRanking').partitionRealAndSkipped(failed);
+    if (real.length > 0) {
+      shown = real;
+      skipNote = require('./failureReasonRanking').summarizeSkipped(skipped);
+    }
+  } catch {
+    /* 叶子不可用 → 全量展示（今日行为） */
+  }
+
   const lines = [];
   const seen = new Set();
   let uniqueFailedCount = 0;
-  for (const attempt of failed) {
+  for (const attempt of shown) {
     const adapter = String(attempt.adapterKey || attempt.provider || 'adapter').trim() || 'adapter';
     const adapterSig = _normalizeAdapterSig(attempt.adapterKey || attempt.provider || 'adapter');
     const statusCode = attempt.statusCode || attempt.status || attempt.code;
@@ -334,6 +351,10 @@ function _buildFailureReasonSection(attempts = [], maxLines = 8) {
   if (uniqueFailedCount > lines.length) {
     lines.push(`- ... 还有 ${uniqueFailedCount - lines.length} 条失败记录`);
   }
+  // 归拢行置于末行：它说的是「哪些通道没参与」，不是失败记录，不进上面的计数。
+  if (skipNote) {
+    lines.push(skipNote);
+  }
   return `真实失败原因:\n${lines.join('\n')}`;
 }
 
@@ -429,8 +450,16 @@ function _parseFloat01(raw, fallback, min = 0, max = 1) {
   return parsed;
 }
 
+// 入参是**错误类型字符串**(rate_limit / timeout / network / server_error …),
+// 不是 Error 对象。这里曾经直接委托 retryWithBackoff.isRetryableError —— 那个判据
+// 读 err.status / err.message,喂字符串恒得 false。于是 generate() 里
+// 「非抛错型瞬态失败也重试」整条分支对每个 errorType 都是死代码:一次 429 **结果**
+// (api 适配器不走 throw)连同适配器重试都不会发生,直接 break 去下一个适配器,
+// 级联耗尽即甩「所有 AI 通道均不可用」墙——这正是「限流时也不该直接失败」的根因。
+// 改走 errorClassifier 的 RETRYABLE_KINDS 字符串真源(与 _aiGatewayHelpers 同源,
+// 也与 tests/services/gateway/_aiGatewayHelpers.test.js 既有契约一致)。
 function _isRetryableResultErrorType(errorType = '') {
-  return _ecIsRetryable(
+  return errorClassifier.isRetryable(
     String(errorType || '')
       .trim()
       .toLowerCase()
@@ -1773,6 +1802,12 @@ function normalizeModelForAdapter(adapterKey, model) {
     }
   }
 
+  // [T-056] 内部三段式路由 id 只允许存在于网关路由解析层:除 `api`(需复合 id 解析池,
+  // parseProviderModel 是唯一真源)外一律剥成裸模型名——复合串漏上游即 404,裸名直探 200。
+  if (adapterKey !== 'api' && _relayCompositeStripEnabled()) {
+    const m3 = m.match(/^api[:/][a-z0-9_-]+[:/](.+)$/i);
+    if (m3 && m3[1]) return m3[1].trim();
+  }
   // relay_api / api: 将简短模型名映射为 Anthropic 完整 model ID
   if (adapterKey === 'relay_api' || adapterKey === 'api') {
     // relay_api 把 model 原样写进 HTTP 请求体发往上游(如 bigmodel /chat/completions)。若 khy
@@ -1780,12 +1815,6 @@ function normalizeModelForAdapter(adapterKey, model) {
     // 模型名(`glm-4.7-flash`)→ **所有模型**都回 400 code 1211「模型不存在」(实测:文本 4.7 与
     // 识图 4.6v 同因)。`api` 适配器自身经 parseProviderModel 剥前缀解析 pool,绝不能在此剥;仅
     // relay_api 需在发线前剥成裸模型。门控 KHY_RELAY_COMPOSITE_MODEL_STRIP 默认开,关 → 原样透传。
-    if (adapterKey === 'relay_api' && _relayCompositeStripEnabled()) {
-      const m3 = m.match(/^api[:/][a-z0-9_-]+[:/](.+)$/i);
-      if (m3 && m3[1]) {
-        return m3[1].trim();
-      }
-    }
     const aliased = _RELAY_MODEL_ALIASES[m.toLowerCase()];
     if (aliased) {
       return aliased;
@@ -2714,6 +2743,9 @@ module.exports.__test__ = {
   _isProcessSensitiveAdapter,
   _isDeadEndpointErrorType,
   _resolveApiPoolProviderForRequest,
+  // [T-056] 池默认模型解析器:信封的「可换」候选与路由级联换池共用同一个解析器
+  // (cliFailureEnvelope.poolModelSuggestions 自供时经此舱门只读取用),治两面声明。
+  _defaultModelForApiPoolProvider,
   // [DESIGN-ARCH-198] W8：网关 content 墙（result.content → aiChatCore 状态行 →
   // failureDetails → 散文层，二次消费）的人话化挂点，供单测直接覆盖。
   _buildFailureReasonSection,

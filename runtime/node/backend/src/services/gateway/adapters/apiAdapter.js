@@ -6,6 +6,8 @@ const { fetchWithTimeout } = require('../../fetchTimeout');
 const urlSafety = require('../../urlSafety');
 const { createAdapterRuntimeDiagnosticsStore } = require('../runtimeDiagnosticsStore');
 const { fetchUpstreamModels, buildProxyDispatcher } = require('../upstreamModelProbe');
+const { createRequestContext } = require('../../familyRequestContext');
+const { allowsModel, allowsProvider } = require('../familyCandidatePolicy');
 
 const DEFAULT_API_TIMEOUT_MS = 120_000; // 2 minutes default
 let _service = null;
@@ -193,6 +195,22 @@ function recordRuntimeRecovery(options = {}, summary = '', diagnosis = '') {
       fallbackTrigger: 'request_recovered',
     }
   );
+}
+
+function retryAfterHeaders(headers) {
+  if (!headers) return null;
+  let value = null;
+  if (typeof headers.get === 'function') {
+    value = headers.get('retry-after');
+  } else {
+    const key = Object.keys(headers).find((name) => name.toLowerCase() === 'retry-after');
+    if (key) value = headers[key];
+  }
+  return value === null || value === undefined ? null : { 'retry-after': String(value) };
+}
+
+function retryAfterHeadersFromResult(result, lastAttempt) {
+  return retryAfterHeaders(result.responseHeaders || lastAttempt?.responseHeaders || null);
 }
 
 /**
@@ -512,7 +530,7 @@ function buildOverriddenService(providerKey, options = {}) {
     (options.preferredAdapter &&
       options.preferredAdapter !== 'auto' &&
       options.strictPreferred === true);
-  if (!_apiPoolCascadeEnabled() || requestPinned) {
+  if (!_apiPoolCascadeEnabled() || requestPinned || options.__familyRequestScope === true) {
     for (const key of Object.keys(svc.providers || {})) {
       if (key === providerKey) {
         continue;
@@ -534,29 +552,24 @@ function buildOverriddenService(providerKey, options = {}) {
  * 本 helper 用 pool.pick() 拿到当前 keyId(失败后 key 即进 cooldown,round-robin 副作用可控),
  * 再调 markSuccess/markFailure。pool 不可用 / 无 key → 静默跳过(非关键,绝不抛)。
  *
+ * @param {string} keyId - the exact key selected for this attempt (never re-pick)
  * @param {string|null} poolKey - apiKeyPool 的 provider 名(如 'agnes'),无则跳过
  * @param {'markSuccess'|'markFailure'} action
  * @param {number} [statusCode]
  * @param {string} [errorMsg]
+ * @param {object} [options]
  * @returns {void}
  */
-function _poolMark(poolKey, action, statusCode, errorMsg) {
-  if (!poolKey) {
+function _poolMark(keyId, poolKey, action, statusCode, errorMsg, options = {}, responseHeaders = null) {
+  if (!poolKey || !keyId) {
     return;
   }
   try {
     const pool = require('../../apiKeyPool');
-    if (typeof pool.pick !== 'function') {
-      return;
-    }
-    const picked = pool.pick(poolKey);
-    if (!picked || !picked.keyId) {
-      return;
-    }
     if (action === 'markSuccess' && typeof pool.markSuccess === 'function') {
-      pool.markSuccess(picked.keyId);
+      pool.markSuccess(keyId, options);
     } else if (action === 'markFailure' && typeof pool.markFailure === 'function') {
-      pool.markFailure(picked.keyId, Number(statusCode) || 0, String(errorMsg || ''), null);
+      pool.markFailure(keyId, Number(statusCode) || 0, String(errorMsg || ''), responseHeaders, options);
     }
   } catch {
     /* pool 不可用 → 跳过(非关键) */
@@ -567,7 +580,7 @@ function _poolMark(poolKey, action, statusCode, errorMsg) {
  * 决定一次 zen 请求走「本机直连」还是「服务端代理」。见 services/zenLocalRoute.js。
  * 任何异常都回退代理（绝不因为判据本身出错就让免费渠道不可用）。
  */
-function _zenRouteDecision(poolKey, resolvedModel, options = {}) {
+function _zenRouteDecision(poolKey, resolvedModel, options = {}, poolApiKey) {
   try {
     const route = require('../../zenLocalRoute');
     if (!route || typeof route.decide !== 'function') {
@@ -584,6 +597,7 @@ function _zenRouteDecision(poolKey, resolvedModel, options = {}) {
       poolKey,
       model: resolvedModel,
       localAvailable: available,
+      hasBoundKey: Boolean(poolApiKey && String(poolApiKey).trim() !== 'public'),
       env: options.env || process.env,
     });
   } catch {
@@ -618,7 +632,15 @@ async function _delegateToLocalOpencode(prompt, options, decision) {
 /**
  * Generate a response through cloud API providers.
  */
-async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS === '1') {
+async function generate(prompt, rawOptions = {}) {
+  const requestContext = createRequestContext(rawOptions);
+  const profile = rawOptions.profile && typeof rawOptions.profile === 'object' ? rawOptions.profile : null;
+  const profileId = requestContext.profileId || '';
+  const poolOptions = profileId ? { profileId, keyRefs: profile && profile.keyRefs } : {};
+  const options = profileId
+    ? { ...rawOptions, __familyRequestScope: true, profileId }
+    : rawOptions;
+  if (process.env.KHY_DEBUG_TOOLS === '1') {
     console.error(
       `[DEBUG-ADAPTER] apiAdapter.generate tools=${Array.isArray(options.tools) ? options.tools.length : 0}`
     );
@@ -630,6 +652,15 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
 
   // Pool provider 路由：从 apiKeyPool 取 key + endpoint 注入
   const poolKey = scope.poolProvider || parsed.poolProvider || null;
+  if (poolKey && !allowsProvider(poolKey, { ...options, profile })) {
+    return { success: false, content: '', provider: '', adapter: 'api', model: options.model || null,
+      error: 'Profile provider not allowed', errorType: 'profile_policy_denied', attempts: [] };
+  }
+  if (!allowsModel(options.model, { ...options, profile })) {
+    return { success: false, content: '', provider: '', adapter: 'api', model: options.model || null,
+      error: 'Profile model not allowed', errorType: 'profile_policy_denied', attempts: [] };
+  }
+  let selectedKeyId = rawOptions.__familyKeyId || null;
   let poolApiKey = String(options.apiKey || '').trim();
   let poolEndpoint = String(options.apiEndpoint || '').trim();
   // per-provider 代理：优先取 api_keys.json 条目的 proxy，其次 custom_providers.json 元数据。
@@ -638,8 +669,9 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
     try {
       const pool = require('../../apiKeyPool');
       pool.init();
-      const keyEntry = pool.pick(poolKey);
+      const keyEntry = pool.pick(poolKey, poolOptions);
       if (keyEntry) {
+        selectedKeyId = keyEntry.keyId || null;
         if (!poolApiKey && keyEntry.key) {
           poolApiKey = keyEntry.key;
         }
@@ -695,15 +727,17 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
   // 上游免费层的配额**按出口 IP 计**（2026-10-24 实测：本机 IP 直连 → 429
   // FreeUsageLimitError；共享代理 IP → 403 abusive traffic）。故服务端代发时，
   // 所有用户共用一份配额 —— 一个人吃完全员 429，再全员被封。
-  // 本机有 opencode CLI 时交回本机 opencode 发出：用它自己的机器码 + 本机 IP，
-  // 且免费层的指纹门控与 body 门控由本机 opencode 自己满足，网关不必伪造。
+  // 本机有 opencode CLI 时，未绑定账号 Key 的匿名请求交回本机 opencode 发出：
+  // 用它自己的机器码 + 本机 IP。已绑定用户 Key 时必须走 Khy 代理，才能使用
+  // key 池里的账号额度；委派本机 CLI 会绕过 Khy key 池。
   // 判据见 services/zenLocalRoute.js（纯叶子，可单测）；显式 KHY_ZEN_ROUTE=proxy
   // 可随时改回代理，KHY_ZEN_LOCAL_ROUTE 关则整体回退现状。
-  const zenRoute = _zenRouteDecision(poolKey, resolvedModel, options);
+  const zenRoute = _zenRouteDecision(poolKey, resolvedModel, options, poolApiKey);
   if (zenRoute.mode === 'local') {
     const local = await _delegateToLocalOpencode(prompt, options, zenRoute);
     if (local) {
-      return local;
+      return { ...local, keyId: selectedKeyId, profileId: profileId || null,
+        zenRouteReason: zenRoute.reason || null };
     }
     // 本机委派失败 → 落回代理路（保持现状行为，不让免费渠道整体不可用）
   }
@@ -711,7 +745,9 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
   try {
     const result = await fetchWithTimeout(
       (signal) =>
-        svc.generateResponse(prompt, {
+        require('../../traceAuditService').runWithContext(
+          { keyId: selectedKeyId, profileId: profileId || null },
+          () => svc.generateResponse(prompt, {
           ...options,
           provider: resolvedProvider,
           model: resolvedModel,
@@ -721,7 +757,8 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
           // 在这里补上,不让身份在这一跳丢掉 —— 身份丢失正是当初把负向结论扩散成
           // 「所有模型都不支持」的机制之一。
           adapterKey: 'api',
-        }),
+        })
+        ),
       {
         timeoutMs,
         signal: upstreamSignal,
@@ -753,6 +790,13 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
     // return 的透传字段。此前它只声明在 else 块里,return 处不可见 —— 也正是这个
     // 「算得出却传不出」的形状,让 api 池成了唯一不透传 statusCode 的适配器。
     const statusCode = Number(lastAttempt && lastAttempt.statusCode) || 0;
+    const responseHeaders = retryAfterHeadersFromResult(result, lastAttempt);
+    const attributedAttempts = attempts.map((attempt) => ({
+      ...attempt,
+      keyId: attempt.keyId || selectedKeyId || null,
+      profileId: attempt.profileId || profileId || null,
+      zenRouteReason: attempt.zenRouteReason || zenRoute.reason || null,
+    }));
     if (result.success) {
       recordRuntimeRecovery(
         options,
@@ -767,7 +811,7 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
         answeredProvider === resolvedProvider ||
         (!!requestedProviderName && answeredProvider === requestedProviderName);
       // Only the selected upstream can restore the original pool's health.
-      if (sameProvider) _poolMark(poolKey, 'markSuccess');
+      if (sameProvider) _poolMark(selectedKeyId, poolKey, 'markSuccess', 0, '', poolOptions);
     } else {
       recordRuntimeFailure(options, {
         trigger: resolvedErrorType === 'timeout' ? 'request_timeout' : 'request_failed',
@@ -783,7 +827,11 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
       // 把它记到某把 key 的 totalFailures 上是错误归因:那把 key 这一轮根本没出手,
       // 之后 `khy key list` 会显示一堆莫名失败,排障时把人引向错误方向。
       if (resolvedErrorType !== 'no_provider') {
-        _poolMark(poolKey, 'markFailure', statusCode, resolvedError);
+        const answeredProvider = String(result.provider || lastAttempt?.provider || '').trim().toLowerCase();
+        const requestedProviderName = String(svc.providers?.[resolvedProvider]?.name || '').trim().toLowerCase();
+        if (answeredProvider === resolvedProvider || answeredProvider === requestedProviderName) {
+          _poolMark(selectedKeyId, poolKey, 'markFailure', statusCode, resolvedError, poolOptions, responseHeaders);
+        }
       }
     }
 
@@ -793,7 +841,11 @@ async function generate(prompt, options = {}) {  if (process.env.KHY_DEBUG_TOOLS
       provider: result.provider || '',
       adapter: 'api',
       model: result.model || resolvedModel || null,
-      attempts: result.attempts || [],
+      attempts: attributedAttempts,
+      keyId: result.keyId || lastAttempt?.keyId || selectedKeyId || null,
+      profileId: result.profileId || profileId || null,
+      zenRouteReason: result.zenRouteReason || zenRoute.reason || null,
+      responseHeaders,
       tokenUsage: result.tokenUsage || null,
       thinking: result.thinking || null,
       error: resolvedError || undefined,

@@ -24,6 +24,7 @@
 
 const { spawn } = require('child_process');
 const path = require('path');
+const { AsyncLocalStorage } = require('async_hooks');
 
 const { PRIMARY: MODELS } = require('../../constants/models');
 const { diagnostics } = require('../diagnosticEvents');
@@ -96,6 +97,351 @@ function _resolveExplicitSyntaxPredicate() {
   }
 }
 
+// ── T-050 auto 任务感知路由：三门控 + 纯通知构造 ──────────────────────────────
+// 治 T-050 三模块（用户 2026-11-23 诉求：「紧要工作选快的、做图片选有生图能力的、
+// 什么时候切换需要提示」）：
+//   模块一 KHY_AUTO_URGENCY_ROUTING  紧急延迟优先（/fast + 关键词 → EWMA 升序）
+//   模块二 KHY_AUTO_CAPABILITY_ROUTING 能力路由（带图→vision、生图关键词→image_gen）
+//   模块三 KHY_AUTO_SWITCH_NOTICE    切换播报分级（本轮选择播报 / 钉选显著 / 换 key 静默）
+// 门控语义与 routeLatencyPenalty.js 同型：默认开；显式 0/false/off/no 关
+// （flagRegistry 未登记名走 CANON 回退，绝不吞关闭词）。三门控逐一关闭时各自
+// 逐字节回退今日行为（见各消费点注释）。
+const _T050_FALSY = new Set(['0', 'false', 'off', 'no']);
+function _t050GateOn(name, env = process.env) {
+  try {
+    if (typeof _isFlagEnabled === 'function') {
+      return _isFlagEnabled(name, env || process.env);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON 回退 */
+  }
+  const raw = env && env[name];
+  return !(raw !== undefined && raw !== null && _T050_FALSY.has(String(raw).trim().toLowerCase()));
+}
+function isUrgencyRoutingEnabled(env) {
+  return _t050GateOn('KHY_AUTO_URGENCY_ROUTING', env);
+}
+function isCapabilityRoutingEnabled(env) {
+  return _t050GateOn('KHY_AUTO_CAPABILITY_ROUTING', env);
+}
+function isSwitchNoticeEnabled(env) {
+  return _t050GateOn('KHY_AUTO_SWITCH_NOTICE', env);
+}
+
+// 半自动通道集合（剪贴板中继/cli 桥）——紧急候选的排除判据唯一真源，
+// 与默认路由罚分器 DEFAULT_ROUTE_MANUAL_FALLBACK_KEYS 同一份数据，不新造防漂移。
+let _T050_MANUAL_FALLBACK_KEYS = null;
+function _t050ManualFallbackKeys() {
+  if (_T050_MANUAL_FALLBACK_KEYS) {
+    return _T050_MANUAL_FALLBACK_KEYS;
+  }
+  try {
+    _T050_MANUAL_FALLBACK_KEYS = require('./gatewayConstants').DEFAULT_ROUTE_MANUAL_FALLBACK_KEYS;
+  } catch {
+    _T050_MANUAL_FALLBACK_KEYS = new Set(['relay', 'clipboard']);
+  }
+  return _T050_MANUAL_FALLBACK_KEYS;
+}
+
+/**
+ * Request-local auto-routing signals. AsyncLocalStorage keeps concurrent chat turns
+ * isolated without mutating the shared gateway singleton.
+ */
+const _autoRoutingContext = new AsyncLocalStorage();
+
+function withAutoRoutingContext(context, fn) {
+  const value = Object.freeze({
+    urgency: context && context.urgency === true,
+    onSelection: context && typeof context.onSelection === 'function' ? context.onSelection : null,
+    state: { lastAutoSelection: null },
+  });
+  return _autoRoutingContext.run(value, fn);
+}
+
+function getAutoRoutingContext() {
+  return _autoRoutingContext.getStore() || null;
+}
+
+/**
+ * 紧急信号两源合一：per-request `options.urgency`（/fast 无参 + 关键词软推断，
+ * 由 busyInputClassifiers 判定、replSession 置入）或请求局部 context
+ * （aiChatCore 在每趟 generate 外包裹——aiMessageBuilder 的 gw.generate 是
+ * 白名单装配，自定义键到不了 generate() 的 options，且该文件属他批禁改）。
+ * 旧 gateway hint 仅作无 context 调用方的兼容回退。绝抛：任何异常按「无紧急信号」处理。
+ */
+function _t050UrgencySignal(options, self) {
+  if (options && options.urgency === true) {
+    return true;
+  }
+  try {
+    const context = getAutoRoutingContext();
+    if (context) {
+      return context.urgency === true;
+    }
+    return !!(self && self._urgencyHint === true);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 模块二的能力需求解析（声明式数据，表外不猜）：
+ *   带图提问（options.images 非空）→ { vision:3, text:2 }（与 routeDemand.admit 的
+ *   rejectWithoutVision 硬闸同口径：admission 继续当硬闸，这里管「选哪个」）；
+ *   请求文本过 capabilityRegistry.inferRequirements 得 image_gen → { image_gen:3 }。
+ * 门控关 / 无信号 / 注册表不可用 → null（回退今日的 taskType 查表行为）。
+ * @param {object} options generate() 的 options（userMessage/prompt/images）
+ * @param {object} [registry] capabilityRegistry 实例（缺省取模块单例）
+ * @returns {{taskType:string, reqs:object, label:string, gapText:string}|null}
+ */
+function _t050CapabilityDemand(options, registry) {
+  if (!isCapabilityRoutingEnabled()) {
+    return null;
+  }
+  try {
+    const hasImages = Array.isArray(options && options.images) && options.images.length > 0;
+    if (hasImages) {
+      return {
+        taskType: 'vision',
+        reqs: { vision: 3, text: 2 },
+        label: '视觉',
+        gapText: '当前通道均无视觉能力（/model 切换）',
+      };
+    }
+    const text = String((options && (options.userMessage || options.prompt)) || '');
+    if (!text.trim()) {
+      return null;
+    }
+    // inferRequirements 是**实例方法**（不是模块导出），故必须经实例调；实例缺失时
+    // 取无 gateway 的模块单例（inferRequirements 不依赖 gateway，只读词表）。
+    let reg = registry;
+    if (!reg || typeof reg.inferRequirements !== 'function') {
+      reg = require('./capabilityRegistry').getCapabilityRegistry();
+    }
+    const inferred = reg.inferRequirements(text);
+    if (inferred && Number(inferred.image_gen) >= 3) {
+      return {
+        taskType: 'image_gen',
+        reqs: { image_gen: 3 },
+        label: '生图',
+        gapText: '当前通道均无生图能力（/model 切换）',
+      };
+    }
+  } catch {
+    /* 能力表不可用 → 无需求，逐字节回退 */
+  }
+  return null;
+}
+
+/**
+ * 模块一的紧急候选排序：有效样本（样本≥3 且 30 分钟内，判据复用
+ * routeLatencyPenalty.classifyLatency）按 EWMA 升序；样本不足/陈旧的按
+ * basePriority 插在有效样本之后（冷启动不假装有数据）。
+ * @returns {Array<{key:string, ewmaMs:number|null, base:number, verdict:string}>}
+ */
+function _t050RankUrgencyCandidates(entries, self) {
+  const valid = [];
+  const stale = [];
+  for (const entry of entries || []) {
+    const key = String((entry && entry.key) || '').trim();
+    if (!key) {
+      continue;
+    }
+    let stats = { ewmaMs: null, samples: 0, ageMs: Infinity };
+    try {
+      stats = require('./routeLatencyStore').getStats(`adapter:${key.toLowerCase()}`);
+    } catch {
+      /* store 缺失 → 全部按冷启动处理 */
+    }
+    let verdict = 'insufficient_data';
+    try {
+      verdict = require('./routeLatencyPenalty').classifyLatency(stats, process.env);
+    } catch {
+      /* 判罚叶子缺失 → 冷启动 */
+    }
+    let base = 99;
+    try {
+      base = Number(self && self._getDefaultRouteBasePriority(key)) || 99;
+    } catch {
+      /* 基础优先级取不到 → 排最后 */
+    }
+    const ewmaMs = Number(stats && stats.ewmaMs);
+    const rec = {
+      key,
+      ewmaMs: Number.isFinite(ewmaMs) && ewmaMs > 0 ? ewmaMs : null,
+      base,
+      verdict,
+    };
+    if (verdict !== 'insufficient_data' && rec.ewmaMs) {
+      valid.push(rec);
+    } else {
+      stale.push(rec);
+    }
+  }
+  valid.sort((a, b) => a.ewmaMs - b.ewmaMs || a.base - b.base || a.key.localeCompare(b.key));
+  stale.sort((a, b) => a.base - b.base || a.key.localeCompare(b.key));
+  return [...valid, ...stale];
+}
+
+/** 候选的「configured」判据：adapter 自报 available 显式为 false 才排除；取不到不设卡。 */
+function _t050AdapterConfigured(entry) {
+  try {
+    const st =
+      entry && entry.adapter && typeof entry.adapter.getStatus === 'function'
+        ? entry.adapter.getStatus()
+        : null;
+    if (st && typeof st.available === 'boolean') {
+      return st.available;
+    }
+  } catch {
+    /* status best-effort */
+  }
+  return true;
+}
+
+// ── 模块三：纯通知构造（replSession 播报层与单测共用，绝 IO） ──────────────────
+const _T050_REASON_LABELS = {
+  user_preference: '用户偏好',
+  learned_habit: '学习习惯',
+  urgency_latency_first: '紧急延迟优先',
+  capability_match_vision: '视觉能力匹配',
+  capability_match_image_gen: '生图能力匹配',
+  priority_order: '默认优先级',
+  priority_order_no_protocol_match: '默认优先级',
+  fallback: '兜底通道',
+};
+
+/**
+ * 把一次 auto 选择转成播报载荷。降噪音判据在网关侧（_notifyAutoSelection），
+ * 这里只负责文案形状：kind ∈ urgency | capability_gap | selection。
+ * @param {{adapter:string, model:string|null, reason:string, urgencyLatencyMs?:number|null,
+ *          capabilityGap?:{text:string}|null}} sel
+ * @returns {{kind:string, title:string, target:string, detail:string}|null}
+ */
+function buildAutoSelectionNotice(sel) {
+  try {
+    if (!sel || typeof sel !== 'object') {
+      return null;
+    }
+    const adapter = String(sel.adapter || '').trim();
+    if (!adapter) {
+      return null;
+    }
+    if (sel.capabilityGap && sel.capabilityGap.text) {
+      return {
+        kind: 'capability_gap',
+        title: '能力缺口',
+        target: adapter,
+        detail: String(sel.capabilityGap.text),
+      };
+    }
+    if (sel.reason === 'urgency_latency_first') {
+      const ms = Number(sel.urgencyLatencyMs);
+      const measured = Number.isFinite(ms) && ms > 0 ? `（实测 ${Math.round(ms)}ms）` : '';
+      return {
+        kind: 'urgency',
+        title: '⚡ 紧急',
+        target: adapter,
+        detail: `延迟优先 → ${adapter}${measured}`,
+      };
+    }
+    const model = sel.model ? ` (${String(sel.model)})` : '';
+    const label = _T050_REASON_LABELS[String(sel.reason || '')] || String(sel.reason || '自动选择');
+    return {
+      kind: 'selection',
+      title: '本轮选择',
+      target: adapter,
+      detail: `${adapter}${model}（${label}）`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 模块三：换 key 的新载荷判据。retryWithBackoff 的 key 轮换调用点在门控开时改送
+ * `{ type:'key_rotation', error, kind }` 对象（旧形态是 2 参 (err, kind)，TUI 解构不到
+ * 对象 → 占位文案）；门控关时载荷逐字节回退旧形态，本判据恒 false。
+ */
+function isKeyRotationPayload(info) {
+  return !!info && typeof info === 'object' && info.type === 'key_rotation';
+}
+
+/**
+ * 模块三：钉选通道被迫切换的显著提示。钉选判定在这做（比对失败通道名与本请求的
+ * pin），不经 generateMethod。失败通道名可能是 "API 聚合通道 [密钥池 x]" 形态，
+ * 故用「包含该 pin 的展示名」命中，不用全等。
+ * @returns {{title:string, target:string, detail:string}|null} 未钉选/未命中/门控关 → null
+ */
+function buildPinnedSwitchNotice({ failedAdapter, nextAdapter, pinKey, statuses } = {}) {
+  try {
+    if (!isSwitchNoticeEnabled()) {
+      return null;
+    }
+    const pin = String(pinKey || '')
+      .trim()
+      .toLowerCase();
+    if (!pin || pin === 'auto') {
+      return null;
+    }
+    const failedName = String(failedAdapter || '').trim();
+    if (!failedName) {
+      return null;
+    }
+    const hit = (Array.isArray(statuses) ? statuses : []).some((s) => {
+      const type = String((s && s.type) || '')
+        .trim()
+        .toLowerCase();
+      const name = String((s && s.name) || '').trim();
+      return type === pin && name && failedName.includes(name);
+    });
+    if (!hit) {
+      return null;
+    }
+    const to = nextAdapter ? ` → ${String(nextAdapter)}` : '';
+    return {
+      title: '⚠ 钉选通道被切换',
+      target: pin,
+      detail: `你钉选了 ${pin}，本轮失败被切换：${failedName}${to}。要固定通道请检查其状态，或 /model 改选`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 模块三：换模型升级统一 step line。既有文案是裸 emitStatus 文本（无 step line），
+ * 这里认三种既有措辞并归一成「已切换模型」一步；不命中 → null（走原分类）。
+ */
+function matchModelSwitchStatus(status) {
+  try {
+    if (!isSwitchNoticeEnabled()) {
+      return null;
+    }
+    const text = String((status && (status.message || status.text)) || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) {
+      return null;
+    }
+    let m = /模型替换[\s—\-:：]*改选视觉模型\s+(\S+)/.exec(text);
+    if (m) {
+      return `已切换模型 → ${m[1]}`;
+    }
+    m = /已改选视觉模型\s+([^\s（(]+)/.exec(text);
+    if (m) {
+      return `已切换模型 → ${m[1]}`;
+    }
+    m = /切换模型[：:]\s*(\S+)\s*→\s*(\S+)/.exec(text);
+    if (m) {
+      return `已切换 ${m[1]} → ${m[2]}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const AIGatewayModelMethods = {
   /**
    * Auto-select the best available model.
@@ -104,6 +450,99 @@ const AIGatewayModelMethods = {
    * @returns {{ adapter: string, model: string|null, reason: string }}
    */
   autoSelectModel(taskType = 'conversation', options = {}) {
+    // T-050：唯一出口壳。核心选择逻辑原样留在 _autoSelectModelCore（字节不变），
+    // 本壳只做三件事：透出能力缺口（模块二「全不满足明示」，core 内同步执行故无竞态）、
+    // 播报「本轮选择」（模块三，监听器来自请求局部 context 或兼容 setter）、维持返回形状。
+    // 门控全关时监听器不会被注入（aiChatCore 只在门控开时包裹 context），行为与今日一致。
+    const result = this._autoSelectModelCore(taskType, options);
+    let gap = null;
+    try {
+      gap = this._lastCapabilityGap || null;
+      this._lastCapabilityGap = null;
+    } catch {
+      gap = null;
+    }
+    const out = result && typeof result === 'object' ? { ...result } : result;
+    if (out && gap && !out.capabilityGap) {
+      out.capabilityGap = gap;
+    }
+    this._notifyAutoSelection(out, options);
+    return out;
+  },
+
+  /**
+   * T-050 模块三：auto 本轮首次选择播报（降噪音）。
+   * 仅当「与上轮不同」或「urgency/能力路由生效」时才送监听器——否则每轮都播会成为
+   * 骚扰。监听器优先取请求局部 context（aiChatCore 每趟 generate 包裹），旧
+   * setSelectionListener 仅作无 context 调用方的兼容回退；播抛异常绝不影响选路返回。
+   */
+  _notifyAutoSelection(sel, _options) {
+    try {
+      const context = getAutoRoutingContext();
+      const listener = context ? context.onSelection : this._autoSelectionListener;
+      if (typeof listener !== 'function' || !sel || typeof sel !== 'object') {
+        return;
+      }
+      const adapter = String(sel.adapter || '');
+      const model = sel.model == null ? null : String(sel.model);
+      const reason = String(sel.reason || '');
+      const special =
+        reason === 'urgency_latency_first' ||
+        reason === 'capability_match_vision' ||
+        reason === 'capability_match_image_gen' ||
+        !!sel.capabilityGap;
+      const last = context ? context.state.lastAutoSelection : this._lastAutoSelection || null;
+      const changed = !last || last.adapter !== adapter || (last.model || null) !== model;
+      if (context) {
+        context.state.lastAutoSelection = { adapter, model };
+      } else {
+        this._lastAutoSelection = { adapter, model };
+      }
+      if (!special && !changed) {
+        return;
+      }
+      listener({
+        adapter,
+        model,
+        reason,
+        changed,
+        capabilityGap: sel.capabilityGap || null,
+        urgencyLatencyMs:
+          sel.urgencyLatencyMs == null ? null : Number(sel.urgencyLatencyMs) || null,
+      });
+    } catch {
+      /* 播报失败绝不影响选路 */
+    }
+  },
+
+  /**
+   * T-050 模块一：旧 per-turn 紧急提示 setter，保留给无请求局部 context 的调用方。
+   * aiChatCore 现已改用 withAutoRoutingContext，不再写入这个网关单例。
+   */
+  setUrgencyHint(value) {
+    this._urgencyHint = value === true;
+    return this._urgencyHint;
+  },
+  getUrgencyHint() {
+    return this._urgencyHint === true;
+  },
+
+  /** T-050 模块三：auto 选择监听器（replSession 经 aiChatCore 透传安装）。 */
+  setSelectionListener(fn) {
+    this._autoSelectionListener = typeof fn === 'function' ? fn : null;
+    return this._autoSelectionListener;
+  },
+  getSelectionListener() {
+    return typeof this._autoSelectionListener === 'function' ? this._autoSelectionListener : null;
+  },
+
+  /**
+   * T-050：autoSelectModel 核心（原方法体，字节不变；唯一出口壳见 autoSelectModel）。
+   * @param {string} [taskType] - 'conversation', 'analysis', 'code', 'reasoning'
+   * @returns {{ adapter: string, model: string|null, reason: string }}
+   */
+  _autoSelectModelCore(taskType = 'conversation', options = {}) {
+    this._lastCapabilityGap = null;
     if (!this._initialized) {
       // Quick sync check
       for (const entry of this._adapters) {
@@ -171,6 +610,59 @@ const AIGatewayModelMethods = {
       }
     }
 
+    // 1b. T-050 模块一:紧急延迟优先。置于 learned_habit 之前——紧急是用户显式发出的
+    // per-turn 信号,应盖过学习习惯;能力仍是硬约束(见下方 demand 过滤,模块二优先于
+    // 模块一)。候选 = available && enabled && configured && 非 manual_fallback_only
+    // (剪贴板中继/cli 桥这类半自动通道不进紧急候选——快但不是全自动)。按 EWMA 升序,
+    // 样本不足按 basePriority 插在有效样本之后。**只改首次选择,不动 fallback 顺序**
+    // (紧急通道失败了,后面照今天的级联走——不增加切换频率)。
+    // 门控 KHY_AUTO_URGENCY_ROUTING 关或无紧急信号 → 本分支不存在,逐字节回退今日。
+    if (isUrgencyRoutingEnabled() && _t050UrgencySignal(options, this)) {
+      const manualKeys = _t050ManualFallbackKeys();
+      let urgentPool = healthRankedAdapters.filter(
+        (e) =>
+          e &&
+          e.enabled &&
+          e.available &&
+          !manualKeys.has(String(e.key || '').trim().toLowerCase()) &&
+          _t050AdapterConfigured(e)
+      );
+      const demand = _t050CapabilityDemand(options, this._capabilityRegistry);
+      if (demand) {
+        // 能力硬约束优先于速度:紧急轮也只在「声明了该能力」的候选里挑最快的。
+        // 一个都不满足 → 本分支弃权(不拿紧急换能力),落 capability_match 明示/常规选路。
+        const capableKeys = new Set(
+          (this._capabilityRegistry
+            ? this._capabilityRegistry.bestAdaptersFor(demand.reqs, {
+                onlyAvailable: false,
+                limit: 50,
+              })
+            : []
+          ).map((c) => c.key)
+        );
+        const capable = urgentPool.filter((e) => capableKeys.has(e.key));
+        if (capable.length > 0) {
+          urgentPool = capable;
+        } else {
+          urgentPool = [];
+        }
+      }
+      if (urgentPool.length > 0) {
+        const rankedUrgent = _t050RankUrgencyCandidates(urgentPool, this);
+        if (rankedUrgent.length > 0) {
+          const pick = rankedUrgent[0];
+          const measured =
+            pick.verdict !== 'insufficient_data' && pick.ewmaMs ? Math.round(pick.ewmaMs) : null;
+          return {
+            adapter: pick.key,
+            model: null,
+            reason: 'urgency_latency_first',
+            urgencyLatencyMs: measured,
+          };
+        }
+      }
+    }
+
     // 2. Check habit-based preference
     try {
       const { getPreferredModel } = require('../usageHabitService');
@@ -193,19 +685,34 @@ const AIGatewayModelMethods = {
     // 3. Capability-based matching via registry
     try {
       const { TASK_REQUIREMENTS } = require('./capabilityRegistry');
-      const reqs = TASK_REQUIREMENTS[taskType];
+      // T-050 模块二:聊天热路径补 capability 需求 plumbing。带图提问 → vision 需求;
+      // 请求文本过 inferRequirements 得 image_gen → 生图需求。门控关/无信号 → null,
+      // reqs 逐字节回退今日的 TASK_REQUIREMENTS[taskType] 查表。
+      const demand = _t050CapabilityDemand(options, this._capabilityRegistry);
+      const reqs = demand ? demand.reqs : TASK_REQUIREMENTS[taskType];
+      const effectiveTaskType = demand ? demand.taskType : taskType;
       if (reqs && this._capabilityRegistry) {
         const ranked = this._capabilityRegistry.bestAdaptersFor(reqs, {
           onlyAvailable: false,
           limit: 10,
         });
+        let matchedKey = '';
         for (const candidate of ranked) {
           const entry = this._adapters.find(
             (a) => a.key === candidate.key && a.enabled && a.available
           );
           if (entry) {
-            return { adapter: candidate.key, model: null, reason: `capability_match_${taskType}` };
+            matchedKey = candidate.key;
+            break;
           }
+        }
+        if (matchedKey) {
+          return { adapter: matchedKey, model: null, reason: `capability_match_${effectiveTaskType}` };
+        }
+        // 模块二:全不满足 → 不静默失败。缺口挂到返回上(autoSelectModel 壳透出),
+        // 由播报层明示「当前通道均无该能力(/model 切换)」。无 demand 时不挂(与今日一致)。
+        if (demand) {
+          this._lastCapabilityGap = { text: demand.gapText, taskType: demand.taskType };
         }
       }
     } catch {
@@ -470,6 +977,50 @@ const AIGatewayModelMethods = {
     // 标记由 routeFact 统一消费，页脚据此叠加「钉选通道 X 不可用」告警。
     // 注意：本函数只读进程内存与已有 detect 缓存，绝不额外触发网络/进程探测。
     const pinnedSkipped = { active: false, adapter: '' };
+    // T-044:钉选模型维度裁决(通道不可用 vs 模型未路由 分开说)。懒执行一次:
+    // 只有真正走到 annotate(即 Tier1 已落空)才花这一次路由表/目录查询,
+    // 与同函数约束一致——只读进程内存与已有状态,绝不额外触发网络/进程探测。
+    let _pinModelUnroutable = null;
+    const _computePinModelUnroutable = () => {
+      if (_pinModelUnroutable !== null) {
+        return _pinModelUnroutable;
+      }
+      _pinModelUnroutable = false;
+      try {
+        const _validator = require('./envPinValidator');
+        const _model = String(preferredModel || '').trim();
+        if (
+          _validator.isEnabled(process.env) &&
+          _model &&
+          preferredAdapter &&
+          preferredAdapter !== 'auto'
+        ) {
+          const _verdict = _validator.validateEnvPin({
+            adapter: preferredAdapter,
+            model: _model,
+            pinSource: 'env',
+            // 与 generate() 准入同口径:未注册/未启用/registry available=false 即死。
+            isAdapterAvailable: () => {
+              const _entry = this._adapters.find((a) => a && a.key === preferredAdapter);
+              if (!_entry || !_entry.enabled) {
+                return false;
+              }
+              if (_entry.available === false) {
+                return false;
+              }
+              return true;
+            },
+            resolveModel:
+              this._envPinModelResolver ||
+              (this._envPinModelResolver = _validator.buildDefaultModelResolver()),
+          });
+          _pinModelUnroutable = !_verdict.modelOk;
+        }
+      } catch {
+        _pinModelUnroutable = false; // 诊断字段是 best-effort
+      }
+      return _pinModelUnroutable;
+    };
     const annotatePinnedSkip = (skippedKey, statusObj) => {
       if (!statusObj || typeof statusObj !== 'object' || !skippedKey) {
         return statusObj;
@@ -478,7 +1029,24 @@ const AIGatewayModelMethods = {
         active: true,
         adapter: skippedKey,
         strict: String(process.env.GATEWAY_PREFERRED_STRICT || '').toLowerCase() !== 'false',
+        // T-002:请求路径实判。页脚「已自动回退」此前只是展示层事实,不承诺请求路径
+        // 同步 —— generate() 会把钉选通道无条件排 orderedAdapters 第一位,页脚按实情
+        // 渲染(同步回退=黄 vs 仍先试死通道=红)。实判口径见 _pinnedRequestTriesFirst。
+        requestTriesFirst: this._pinnedRequestTriesFirst(skippedKey),
       };
+      // T-044:跳过原因细分 + 回退目标披露。走到本行即 Tier1 已落空(通道维度不满足),
+      // 模型维度是否也无效(未在路由表/通道清单)单独裁决;statusObj 就是本次实际
+      // 接管的通道(其 key/activeModel 即回退目标),页脚据此追加「回退到 X」。
+      try {
+        const _ps = statusObj.pinnedSkipped;
+        _ps.adapterUnavailable = true;
+        _ps.model = String(preferredModel || '').trim();
+        _ps.modelUnroutable = !!_ps.model && _computePinModelUnroutable();
+        _ps.fallbackAdapter = String(statusObj.key || '');
+        _ps.fallbackModel = String(statusObj.activeModel || '');
+      } catch {
+        /* 诊断字段是 best-effort,绝不影响主返回 */
+      }
       return statusObj;
     };
     const isPinnedName = (key) => !!preferredAdapter && preferredAdapter !== 'auto' && key === preferredAdapter;
@@ -569,6 +1137,21 @@ const AIGatewayModelMethods = {
       }
     }
     return null;
+  },
+
+  /**
+   * T-002:钉选通道在请求路径是否仍会被先试(generate() 级联准入的实判投影)。
+   * 纯判定在 gateway/pinnedRequestTriesFirst.js;与 getActiveAdapter 同约束:
+   * 只读进程内存与已有状态,绝不触发网络/进程探测。
+   */
+  _pinnedRequestTriesFirst(adapterKey) {
+    const { pinnedRequestTriesFirst } = require('./pinnedRequestTriesFirst');
+    return pinnedRequestTriesFirst({
+      adapters: this._adapters,
+      adapterKey,
+      recentFastFail: (key) =>
+        typeof this._getRecentFastFail === 'function' ? this._getRecentFastFail(key) : null,
+    });
   },
 
   /**
@@ -865,7 +1448,8 @@ const AIGatewayModelMethods = {
     );
     const t0 = Date.now();
     try {
-      const probe = await this.generate('Reply with exactly: OK', {
+      const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+      const probe = await this.generate('Reply with exactly: OK', withAuxiliaryOptions({
         preferredAdapter: key,
         preferredModel: model,
         model,
@@ -880,7 +1464,7 @@ const AIGatewayModelMethods = {
         firstResponseTimeoutMs: timeoutMs,
         disableProviderFallback: true,
         strictAutoRelaxOnProcess: false,
-      });
+      }));
       const text = String(probe?.content || probe?.thinking || '').trim();
       if (probe?.success && text) {
         const out = { status: 'verified', latencyMs: Date.now() - t0 };
@@ -954,7 +1538,8 @@ const AIGatewayModelMethods = {
     );
     const t0 = Date.now();
     try {
-      const result = await this.generate(probe.PROBE_PROMPT, {
+      const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+      const result = await this.generate(probe.PROBE_PROMPT, withAuxiliaryOptions({
         preferredAdapter: adapterKey,
         preferredModel: model,
         model,
@@ -974,7 +1559,7 @@ const AIGatewayModelMethods = {
         disableProviderFallback: true,
         strictAutoRelaxOnProcess: false,
         _visionCapProbe: true,
-      });
+      }));
       const verdict = probe.interpretProbeResult(result);
       const latencyMs = Date.now() - t0;
       if (verdict.verdict !== 'unknown') {
@@ -1005,7 +1590,8 @@ const AIGatewayModelMethods = {
     );
     const t0 = Date.now();
     try {
-      const groupA = await this.generate(probe.PROBE_PROMPT, {
+      const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+      const groupA = await this.generate(probe.PROBE_PROMPT, withAuxiliaryOptions({
         preferredAdapter: key,
         preferredModel: model,
         model,
@@ -1024,7 +1610,7 @@ const AIGatewayModelMethods = {
         strictAutoRelaxOnProcess: false,
         tools: [probe.TRIVIAL_TOOL],
         _toolCapProbe: true,
-      });
+      }));
 
       // 判据必须用与运行时**同一个**解析器(toolCallParser)来认「显式调用语法」——
       // 另写一套正则就会与方言漂移:解析器认识的方言,判据不认 → 该模型被误判为不支持。
@@ -1035,7 +1621,8 @@ const AIGatewayModelMethods = {
       let groupB = null;
       if (probe.needsControlGroup(groupA, syntaxOpts)) {
         try {
-          groupB = await this.generate(probe.PROBE_PROMPT, {
+          const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+          groupB = await this.generate(probe.PROBE_PROMPT, withAuxiliaryOptions({
             preferredAdapter: key,
             preferredModel: model,
             model,
@@ -1051,7 +1638,7 @@ const AIGatewayModelMethods = {
             disableProviderFallback: true,
             strictAutoRelaxOnProcess: false,
             _toolCapProbe: true,
-          });
+          }));
         } catch {
           /* 对照组失败 → 与「未跑」同义,不下结论 */
           groupB = null;
@@ -1334,7 +1921,8 @@ const AIGatewayModelMethods = {
               result.models.list[0] &&
               (result.models.list[0].id || result.models.list[0].name)) ||
             MODELS.codexProbe;
-        const probe = await this.generate(CODEX_GENERATION_PROBE_PROMPT, {
+        const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+        const probe = await this.generate(CODEX_GENERATION_PROBE_PROMPT, withAuxiliaryOptions({
           preferredAdapter: 'codex',
           preferredStrict: true,
           preferredModel: probeModel,
@@ -1349,7 +1937,7 @@ const AIGatewayModelMethods = {
           firstResponseTimeoutMs: timeoutMs,
           disableProviderFallback: true,
           strictAutoRelaxOnProcess: false,
-        });
+        }));
 
         if (probe?.success && String(probe?.content || '').trim()) {
           result.generation = {
@@ -1580,13 +2168,14 @@ const AIGatewayModelMethods = {
         const probeModel = preferredProbeModel
           ? preferredProbeModel.id || preferredProbeModel.name || ''
           : '';
-        const probePromise = entry.adapter.generate('Reply with exactly: OK', {
+        const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+        const probePromise = entry.adapter.generate('Reply with exactly: OK', withAuxiliaryOptions({
           model: probeModel || undefined,
           maxTokens: 32,
           temperature: 0,
           top_p: 1,
           think: false,
-        });
+        }));
         let probeTimer2 = null;
         const timeoutPromise = new Promise((_, reject) => {
           probeTimer2 = setTimeout(
@@ -1642,7 +2231,8 @@ const AIGatewayModelMethods = {
           modelList[0] ||
           null;
         const probeModel = remotePreferred ? remotePreferred.id || remotePreferred.name || '' : '';
-        const probePromise = entry.adapter.generate('Reply with exactly: OK', {
+        const { withAuxiliaryOptions } = require('../auxiliaryModelOptions');
+        const probePromise = entry.adapter.generate('Reply with exactly: OK', withAuxiliaryOptions({
           model: probeModel || undefined,
           maxTokens: 24,
           temperature: 0,
@@ -1652,7 +2242,7 @@ const AIGatewayModelMethods = {
           // misconfigured endpoint (e.g. RELAY_API_ENDPOINT pointed at a
           // non-OpenAI host) must not spam the console on every probe.
           _probe: true,
-        });
+        }));
         let probeTimer3 = null;
         const timeoutPromise = new Promise((_, reject) => {
           probeTimer3 = setTimeout(
@@ -1698,4 +2288,17 @@ const AIGatewayModelMethods = {
   },
 };
 
-module.exports = { AIGatewayModelMethods, setAiGatewayModelMethodsDeps };
+module.exports = {
+  AIGatewayModelMethods,
+  setAiGatewayModelMethodsDeps,
+  // T-050 三门控 + 纯通知构造（replSession / aiChatCore / retryWithBackoff / 单测共用）。
+  isUrgencyRoutingEnabled,
+  isCapabilityRoutingEnabled,
+  isSwitchNoticeEnabled,
+  withAutoRoutingContext,
+  getAutoRoutingContext,
+  buildAutoSelectionNotice,
+  isKeyRotationPayload,
+  buildPinnedSwitchNotice,
+  matchModelSwitchStatus,
+};

@@ -351,6 +351,25 @@ function cleanupOldSessions(keepSessions = 5) {
   }
 }
 
+/**
+ * Get the snapshot directory for an explicit session id.
+ *
+ * Exported so consumers that need to *tell the model where snapshots live*
+ * (contextCompressor's post-compression asset footer) resolve the path through
+ * the ONE owner of HISTORY_BASE_DIR instead of re-deriving it. A second copy of
+ * that path is exactly the kind of drift this repo keeps paying for.
+ *
+ * Read-only by design: it does NOT create the directory and does NOT touch the
+ * process-wide current session id, so calling it never changes which session a
+ * later takeSnapshot() writes into.
+ *
+ * @param {string} [sessionId] - defaults to the current session
+ * @returns {string} absolute path (may not exist yet)
+ */
+function getSessionDir(sessionId) {
+  return path.join(HISTORY_BASE_DIR, sessionId || getSessionId());
+}
+
 module.exports = {
   takeSnapshot,
   getHistory,
@@ -362,6 +381,7 @@ module.exports = {
   getSessionId,
   setSessionId,
   resetSession,
+  getSessionDir,
   // Constants for testing
   MAX_SNAPSHOTS_PER_FILE,
   MAX_FILE_SIZE_BYTES,

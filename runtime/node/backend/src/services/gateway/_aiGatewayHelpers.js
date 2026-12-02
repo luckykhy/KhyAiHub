@@ -7,7 +7,7 @@
  * 使其无需 mock 整个网关依赖树即可测试。
  */
 
-const { isRetryableError: _ecIsRetryable } = require('../retryWithBackoff');
+const { isRetryable: _isRetryableKind } = require('../errorClassifier');
 
 // ── 常量 ──────────────────────────────────────────────────────────────
 
@@ -35,8 +35,16 @@ function shouldUseFastFail(errorType = '') {
   return t === 'auth' || t === 'permission' || t === 'unavailable' || t === 'process';
 }
 
+// 入参是**错误类型字符串**,不是 Error 对象。曾经委托 retryWithBackoff.isRetryableError
+// (读 err.status / err.message 的对象判据),喂字符串恒得 false —— 单测里那句
+// jest.mock 把依赖换成了字符串判据,于是测试全绿而线上整条重试分支是死代码。
+// 真源改用 errorClassifier 的 RETRYABLE_KINDS(与 aiGateway.js 注入的那份同源)。
 function isRetryableResultErrorType(errorType = '') {
-  return _ecIsRetryable(String(errorType || '').trim().toLowerCase());
+  return _isRetryableKind(
+    String(errorType || '')
+      .trim()
+      .toLowerCase()
+  );
 }
 
 // ── 数值解析 ──────────────────────────────────────────────────────────
