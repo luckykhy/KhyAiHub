@@ -59,7 +59,7 @@
 <p>须比原方向高 ≥20 分（当原本有文本时）且绝对 ≥60 才接受——专门挡住无谓放大。</p>
 <ul><li><strong>门关即回退</strong>：<code>KHY_OCR_UPSCALE=off</code> → 单趟 OCR 原始结果，逐字节还原，<code>upscaledFactor=0</code>。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶：<code>node --test services/backend/tests/gateway/ocrResolutionNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrResolutionWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrResolutionRecovery.test.js</code>（3/3，0 skip），</li></ul>
+<ul><li>纯叶：<code>node --test runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrResolutionWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrResolutionRecovery.test.js</code>（3/3，0 skip），</li></ul>
 <p>用 PIL 渲染 &quot;INVOICE ACME 2026&quot; 再硬缩到约 92×24，在<strong>无多模态模型</strong>的纯 OCR 路径上：</p>
 <ul><li>门关 + 低分辨率图：原尺寸读不出（<code>success:false</code>，不含 <code>/INVOICE/</code>），<code>upscaledFactor===0</code>；</li></ul>
 <p>这与方向轴不同——低分辨率图读出的是<strong>空</strong>而非乱码。</p>

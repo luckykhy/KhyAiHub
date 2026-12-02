@@ -38,7 +38,7 @@
 <p>[RELEVANT_MEMORY] 块把它们注入提示词，但<strong>注入完就结束</strong>——名字从不回流给用户，<br>  用户看不到「这轮回答基于哪几条记忆」。</p>
 <ul><li><strong>用户明确点名</strong>：<code>/goal</code> 原话「写记忆和回忆时明确告知用户」是显式需求，不是推断。</li></ul>
 <h2 id="怎么做的-外科式-门控-纯叶">怎么做的（外科式 + 门控 + 纯叶）<a class="anchor" href="#怎么做的-外科式-门控-纯叶" aria-label="锚点">#</a></h2>
-<p><strong>纯叶</strong> <code>services/backend/src/services/memoryOpsNotice.js</code>（零 IO、确定性、绝不抛、SSOT）：</p>
+<p><strong>纯叶</strong> <code>runtime/node/backend/src/services/memoryOpsNotice.js</code>（零 IO、确定性、绝不抛、SSOT）：</p>
 <ul><li><code>isNoticeEnabled()</code>：门 <code>KHY_MEMORY_NOTICE</code>，default-on；CANON falsy</li></ul>
 <p><code>['0','false','off','no']</code>（大小写/空白归一）才关闭。<strong>不进 flagRegistry</strong>（sibling 门各自读 env）。</p>
 <ul><li><code>formatWriteNotice(result)</code>：只对 <code>{kind:'memory', success:true}</code> 且有非空 <code>name</code> 的富描述符</li></ul>
@@ -64,11 +64,11 @@
 <p>本叶只把<strong>已发生</strong>的动作渲染出来。门关 → 两处通知恒 <code>''</code> = 逐字节回退到原静默行为。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
 <pre><code>npm run test:memory-notice                  # 纯叶 22/22（含 008 的意图派生 / V4 回退 / payload）
-node --check services/backend/src/services/memoryOpsNotice.js
-node --check services/backend/src/cli/ai.js
-node --check services/backend/src/cli/aiChatCore.js
+node --check runtime/node/backend/src/services/memoryOpsNotice.js
+node --check runtime/node/backend/src/cli/ai.js
+node --check runtime/node/backend/src/cli/aiChatCore.js
 npm run check:arch-debt                     # 改动文件无新增超限（全量；见下方订正记录）</code></pre>
-<blockquote><p>⚠ <strong>订正记录（2026-09-27）</strong>：本条此前写的 <code>npm run test:memory-notice</code> <strong>当时并不存在</strong><br>（<code>package.json</code> 零命中）⇒ <strong>该验收步骤本身不可执行</strong>。已按<br><code>[DESIGN-MEM-008]</code> §4 第 5 项补上该 script（<code>node --test …/memoryOpsNotice.test.js</code>）。<br>同族失真还有两处：① <code>npm run arch:god</code> <strong>同样不存在</strong>（真名 <code>npm run check:arch-debt</code>，<br>执行器 <code>services/backend/scripts/archDebtScan.js</code>；<code>package.json</code> 零命中 <code>arch:god</code>）；<br>② <code>scripts/memory/clear-memory.js</code> 尾注写的 <code>khy memory distill restore</code><br><strong>同样不存在</strong>（真实恢复手段是 <code>npm run memory:restore</code>）。</p>
+<blockquote><p>⚠ <strong>订正记录（2026-09-27）</strong>：本条此前写的 <code>npm run test:memory-notice</code> <strong>当时并不存在</strong><br>（<code>package.json</code> 零命中）⇒ <strong>该验收步骤本身不可执行</strong>。已按<br><code>[DESIGN-MEM-008]</code> §4 第 5 项补上该 script（<code>node --test …/memoryOpsNotice.test.js</code>）。<br>同族失真还有两处：① <code>npm run arch:god</code> <strong>同样不存在</strong>（真名 <code>npm run check:arch-debt</code>，<br>执行器 <code>runtime/node/backend/scripts/archDebtScan.js</code>；<code>package.json</code> 零命中 <code>arch:god</code>）；<br>② <code>scripts/memory/clear-memory.js</code> 尾注写的 <code>khy memory distill restore</code><br><strong>同样不存在</strong>（真实恢复手段是 <code>npm run memory:restore</code>）。</p>
 <p>⚠ 注意 <code>check:arch-debt</code> <strong>当前本就报红</strong>（存量巨石只许减不许增，<code>R2b</code>），<br>且该红<strong>早于本条改动存在</strong>；用它当验收门时必须<strong>先做算术归属</strong><br>（<code>当前行数 − 本次插入 &gt; 基线</code> ⇒ 非本次引入），否则会把别人的债算成自己的。</p></blockquote>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-102] 卡住任务的强制终止逃生舱.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-102] 卡住任务的强制终止逃生舱（busy 分支 Ctrl+C/Esc 三次升级结束会话）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-104] 纯文本模型图片 OCR 兜底与低置信诚实告诫.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-104] 纯文本模型图片 OCR 兜底与低置信诚实告诫</div></a></nav>

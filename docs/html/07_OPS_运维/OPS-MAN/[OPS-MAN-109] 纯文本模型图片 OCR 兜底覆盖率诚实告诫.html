@@ -24,7 +24,7 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫</div>
       <header class="hero reveal"><h1>[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-109-纯文本模型图片-ocr-兜底覆盖率诚实告诫">[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫</a></li><li class="lvl-2"><a href="#一-背景与缺口-goal-2026-07-12">一、背景与缺口(/goal 2026-07-12)</a></li><li class="lvl-2"><a href="#二-修复-全-additive-逐字节可回退">二、修复(全 additive,逐字节可回退)</a></li><li class="lvl-3"><a href="#纯叶-services-backend-src-services-gateway-ocrcoveragenotice-js">纯叶 `services/backend/src/services/gateway/ocrCoverageNotice.js`</a></li><li class="lvl-3"><a href="#接线-services-backend-src-services-gateway-aigatewaygeneratemethod-js">接线 `services/backend/src/services/gateway/aiGatewayGenerateMethod.js`</a></li><li class="lvl-2"><a href="#三-诚实边界-b2-b3">三、诚实边界(B2/B3)</a></li><li class="lvl-2"><a href="#四-验收">四、验收</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-109-纯文本模型图片-ocr-兜底覆盖率诚实告诫">[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫</a></li><li class="lvl-2"><a href="#一-背景与缺口-goal-2026-07-12">一、背景与缺口(/goal 2026-07-12)</a></li><li class="lvl-2"><a href="#二-修复-全-additive-逐字节可回退">二、修复(全 additive,逐字节可回退)</a></li><li class="lvl-3"><a href="#纯叶-runtime-node-backend-src-services-gateway-ocrcoveragenotice-js">纯叶 `runtime/node/backend/src/services/gateway/ocrCoverageNotice.js`</a></li><li class="lvl-3"><a href="#接线-runtime-node-backend-src-services-gateway-aigatewaygeneratemethod-js">接线 `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`</a></li><li class="lvl-2"><a href="#三-诚实边界-b2-b3">三、诚实边界(B2/B3)</a></li><li class="lvl-2"><a href="#四-验收">四、验收</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-109-纯文本模型图片-ocr-兜底覆盖率诚实告诫">[OPS-MAN-109] 纯文本模型图片 OCR 兜底覆盖率诚实告诫<a class="anchor" href="#ops-man-109-纯文本模型图片-ocr-兜底覆盖率诚实告诫" aria-label="锚点">#</a></h1>
 <blockquote><p><strong>隶属</strong>：本文属 <strong>OCR 兜底族</strong>（17 篇，3 组：兜底能力 / 告知透明 / 纠正降噪），总纲与 scope 裁决见 <code>[OPS-MAN-208] OCR 兜底族总纲</code>。</p></blockquote>
@@ -36,14 +36,14 @@
 <p>于是模型收到 <code>【图片1】【图片2】【图片3】</code> 三块并被告知「以下为图片 OCR 识别文本,请据此作答」,<br>却以为这就是全部。用户发了 5 张、其中 2 张读不出时,模型基于<strong>残缺</strong>输入自信作答而毫不知情——<br>这正是「silent truncation reads as covered everything」反模式:上限已在代码里生效,却从不向作答的<br>模型披露被截断 / 被丢弃了什么。</p>
 <p><strong>与 OPS-104 的正交关系</strong>:OPS-104(<code>ocrConfidenceCaveat</code>)管<strong>准确性</strong>——识别出的字可能是错的;<br>本条(<code>ocrCoverageNotice</code>)管<strong>完整性</strong>——注入的文本可能没覆盖全部图片。二者是同一 consumer<br>(OCR 注入点)上两条互相独立的诚实轴,可同时出现、互不替代。</p>
 <h2 id="二-修复-全-additive-逐字节可回退">二、修复(全 additive,逐字节可回退)<a class="anchor" href="#二-修复-全-additive-逐字节可回退" aria-label="锚点">#</a></h2>
-<h3 id="纯叶-services-backend-src-services-gateway-ocrcoveragenotice-js">纯叶 <code>services/backend/src/services/gateway/ocrCoverageNotice.js</code><a class="anchor" href="#纯叶-services-backend-src-services-gateway-ocrcoveragenotice-js" aria-label="锚点">#</a></h3>
+<h3 id="纯叶-runtime-node-backend-src-services-gateway-ocrcoveragenotice-js">纯叶 <code>runtime/node/backend/src/services/gateway/ocrCoverageNotice.js</code><a class="anchor" href="#纯叶-runtime-node-backend-src-services-gateway-ocrcoveragenotice-js" aria-label="锚点">#</a></h3>
 <ul><li><code>computeCoverage({ totalImages, ocrTextCount, maxImages })</code> → 纯算术推出</li></ul>
 <p><code>{ total, cap, attempted, withText, omitted, unreadable }</code>;非法输入一律夹紧到 0,绝不抛。</p>
 <ul><li><code>attempted = cap&gt;0 ? min(total, cap) : total</code></li><li><code>omitted = cap&gt;0 ? max(0, total - attempted) : 0</code>(超上限、从未尝试的图)</li><li><code>unreadable = max(0, attempted - withText)</code>(已尝试但无文字的图)</li></ul>
 <p>诚实告诫,否则返回 <code>null</code>。门关 / 无缺口(<code>omitted&lt;1 &amp;&amp; unreadable&lt;1</code>)/ 异常 → <code>null</code>。</p>
 <ul><li>门 <code>KHY_OCR_COVERAGE_NOTICE</code>(default-on),登记于 <code>flagRegistry.js</code>(与 sibling</li></ul>
 <p><code>KHY_OCR_LOW_CONFIDENCE_CAVEAT</code> 并列)。</p>
-<h3 id="接线-services-backend-src-services-gateway-aigatewaygeneratemethod-js">接线 <code>services/backend/src/services/gateway/aiGatewayGenerateMethod.js</code><a class="anchor" href="#接线-services-backend-src-services-gateway-aigatewaygeneratemethod-js" aria-label="锚点">#</a></h3>
+<h3 id="接线-runtime-node-backend-src-services-gateway-aigatewaygeneratemethod-js">接线 <code>runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js</code><a class="anchor" href="#接线-runtime-node-backend-src-services-gateway-aigatewaygeneratemethod-js" aria-label="锚点">#</a></h3>
 <p>新增助手 <code>_appendOcrCoverageNotice(prompt, { totalImages, ocrTextCount, maxImages })</code>(fail-soft),<br>在<strong>三处</strong> OCR 注入点、紧随 <code>_appendOcrLowConfidenceCaveat</code> 之后、<code>_appendVisionKeyOffer</code> 之前追加:</p>
 <ol><li>失败总结分支(全部视觉候选失败后剥图 + OCR 兜底);</li><li><code>ocr-fallback</code> 分支(当前 provider 无任何视觉候选);</li><li>adapter 级联分支(适配器不支持图像时的 OCR 辅助)。</li></ol>
 <p><code>totalImages</code> 取注入时仍完整的输入图片数(<code>options.images.length</code> / <code>adapterOptions.images.length</code>,<br>均在清图之前读取),<code>ocrTextCount</code> 取已提取到文字的条数,<code>maxImages</code> 为该处字面量 <code>3</code>。<br><strong>不改</strong> <code>extractImageOcrDetails</code> 本身。</p>
@@ -53,8 +53,8 @@
 <ul><li>纯装饰:不改成败归属、不改剥图 / 清图不变量;任何异常 fail-safe 视为「不告诫」,绝不抛。</li></ul>
 <h2 id="四-验收">四、验收<a class="anchor" href="#四-验收" aria-label="锚点">#</a></h2>
 <pre><code>npm run test:ocr-coverage-notice     # 叶 15/15 + 接线 4/4
-node --check services/backend/src/services/gateway/ocrCoverageNotice.js
-node --check services/backend/src/services/gateway/aiGatewayGenerateMethod.js</code></pre>
+node --check runtime/node/backend/src/services/gateway/ocrCoverageNotice.js
+node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js</code></pre>
 <p>接线端到端(真实 <code>gateway.generate</code>,DI 解耦 totalImages 与 ocrTextCount):</p>
 <ul><li>发 5 张、仅 3 张有文本 → prompt 含「共 5 张 / 另有 2 张未做识别 / 并未覆盖全部图片」;</li><li>发 3 张、仅 2 张有文本 → prompt 含「1 张图片未能提取到文字」,无 omitted 段;</li><li>干净单图 → <strong>无</strong>覆盖告诫(无误报);</li><li>门关 → 逐字节回退,即便超上限也不注入。</li></ul>
       </article>

@@ -32,14 +32,14 @@
 <p>khy 已能有序拆波、并行执行、依赖失败则跳过下游并如实汇报、下游波携带前驱产出。<br>但<strong>最终把所有子任务结果折叠成用户可读报告</strong>的那一步（<code>mergeResults</code>）此前<br><strong>从不消费</strong> <code>skipped</code> 标记——一个「因上游失败被跳过」的子任务，和一个「真的跑起来<br>然后失败」的子任务，在报告里长得一模一样（同一句 <code>失败:</code>、同一个 <code>失败: N 项</code><br>计数）。本条让 <code>mergeResults</code> 消费 <code>skipped</code>：跳过项渲成独立状态<br><code>跳过（依赖失败）</code>，footer 拆出独立的 <code>跳过（依赖失败）: N 项</code> 计数，与 <code>失败: N 项</code><br>分列。用户一眼看清「谁真失败、谁是被牵连」。</p>
 <h2 id="为什么需要它-真实缺口-一个跨轮次产出的字段在最后一公里无消费者">为什么需要它（真实缺口 = 一个跨轮次产出的字段在最后一公里无消费者）<a class="anchor" href="#为什么需要它-真实缺口-一个跨轮次产出的字段在最后一公里无消费者" aria-label="锚点">#</a></h2>
 <p><strong>深挖缺陷（铁证 file:line，producer/consumer 断桥）：</strong></p>
-<ul><li><strong>Producer</strong>：<code>services/backend/src/services/agenticHarnessService.js:1176</code></li></ul>
+<ul><li><strong>Producer</strong>：<code>runtime/node/backend/src/services/agenticHarnessService.js:1176</code></li></ul>
 <p>（OPS-MAN-087）为被上游失败牵连的子任务合成<br>  <code>{ success:false, skipped:true, error:'依赖失败，已跳过' }</code>。</p>
-<ul><li><strong>Consumer（唯一渲染路径）</strong>：<code>services/backend/src/services/taskDecomposer.js</code></li></ul>
+<ul><li><strong>Consumer（唯一渲染路径）</strong>：<code>runtime/node/backend/src/services/taskDecomposer.js</code></li></ul>
 <p>的 <code>mergeResults</code>——它逐项只读 <code>result.success</code> / <code>result.error</code>，<strong>从不看<br>  <code>result.skipped</code></strong>。跳过项 <code>success !== false</code> 为假 → 落进 <code>failCount</code> → 渲成<br>  <code>**状态**: 失败: 依赖失败，已跳过</code>，并计进 footer 的 <code>失败: N 项</code>。</p>
 <p><strong>后果：</strong> 用户看最终报告无法区分「3 项失败」与「1 项真失败、2 项因它被跳过」。<br>OPS-MAN-087 在上游辛苦建立的<strong>因果区分</strong>，在最后一公里的 merge 步被抹平。且<br><code>mergeResults</code> 此前<strong>零直接测试覆盖</strong>（唯一 require <code>taskDecomposer</code> 的测试是<br>wave-scheduler，不测 merge 的 skip 行为）。</p>
 <p><strong>与前三发的区别（换透镜）：</strong> 083/087/091 都收割同一段零调用者死代码<br><code>subAgentOrchestrator.js</code> 的 <code>executeDependencyAware</code>（透镜二：死代码印证设计意图）。<br>本条改用<strong>透镜一</strong>——追一条数据字段从产出到消费的全链，找断桥。<code>skipped</code> 就是一个<br><strong>跨轮次产出、但在渲染层无消费者的死字段</strong>。</p>
 <h2 id="单一真源与分层">单一真源与分层<a class="anchor" href="#单一真源与分层" aria-label="锚点">#</a></h2>
-<ul><li><code>mergeResults</code>（<code>services/backend/src/services/taskDecomposer.js</code>）是所有</li></ul>
+<ul><li><code>mergeResults</code>（<code>runtime/node/backend/src/services/taskDecomposer.js</code>）是所有</li></ul>
 <p>子任务结果折叠成用户报告的<strong>唯一</strong>入口。本条只在此单函数内加消费逻辑：</p>
 <ul><li>新增计数器 <code>skipCount</code>（与 <code>successCount</code> / <code>failCount</code> 并列）。</li><li>逐项判定 <code>const isSkipped = _skipDistinctEnabled() &amp;&amp; result.skipped === true;</code><ul><li>跳过项：<code>skipCount++</code>，渲 <code>**状态**: 跳过（依赖失败）</code> + <code>result.error</code></li></ul></li></ul>
 <p>（<strong>不</strong>渲 <code>(无输出)</code> 噪声），<strong>不</strong>计入 <code>failCount</code>、<strong>不</strong>采集<br>      <code>filesModified</code>（跳过项没跑、无产出）。</p>
