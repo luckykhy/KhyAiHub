@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.Key;
 import java.security.KeyStore;
@@ -246,7 +247,11 @@ public final class AmooAuthStore {
 
     private static SecretKey getOrCreateKey() throws GeneralSecurityException {
         KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
-        keyStore.load(null);
+        try {
+            keyStore.load(null);
+        } catch (IOException error) {
+            throw new GeneralSecurityException("keystore_load_failed", error);
+        }
         Key key = keyStore.getKey(KEY_ALIAS, null);
         if (key instanceof SecretKey) return (SecretKey) key;
 

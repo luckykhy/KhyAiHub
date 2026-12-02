@@ -109,7 +109,7 @@ object AmooApexLink {
             if (pre != null && pre.optString("pkg") == ApexHost.AMOO_PKG && pre.optBoolean("ok", false)) {
                 val value = pre.optString("reply", "").trim()
                 if (value.isNotEmpty()) baseline.add(value)
-                if (i == 0) Log.i(TAG, "apex read shape: " + pre.toString().take(400))
+                if (i == 0) Log.i(TAG, "apex read shape: pkg=${pre.optString("pkg")} ok=${pre.optBoolean("ok", false)} replyChars=${value.length}")
             }
         }
         var sent = tick("amoo_send", text)
