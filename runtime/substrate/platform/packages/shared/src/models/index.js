@@ -54,6 +54,9 @@ const FamilyVaultDevice = require('./family/FamilyVaultDevice');
 const FamilyVaultRecord = require('./family/FamilyVaultRecord');
 const FamilyUsageEvent = require('./family/FamilyUsageEvent');
 const FamilyProfileDailyUsage = require('./family/FamilyProfileDailyUsage');
+const CommunityResource = require('./CommunityResource');
+const CommunityMember = require('./CommunityMember');
+const CommunityFavorite = require('./CommunityFavorite');
 
 // 定义关联关系
 User.hasMany(Strategy, { foreignKey: 'user_id', as: 'strategies' });
@@ -190,6 +193,15 @@ WebFrontendEvalTask.belongsTo(User, { foreignKey: 'created_by', as: 'author', co
 WebFrontendEvalTask.hasMany(WebFrontendEvalRun, { foreignKey: 'task_id', as: 'runs', constraints: false });
 WebFrontendEvalRun.belongsTo(WebFrontendEvalTask, { foreignKey: 'task_id', as: 'task', constraints: false });
 
+User.hasMany(CommunityResource, { foreignKey: 'owner_id', as: 'communityResources', constraints: false });
+CommunityResource.belongsTo(User, { foreignKey: 'owner_id', as: 'owner', constraints: false });
+CommunityResource.hasMany(CommunityMember, { foreignKey: 'resource_id', as: 'members', constraints: false });
+CommunityMember.belongsTo(CommunityResource, { foreignKey: 'resource_id', as: 'resource', constraints: false });
+CommunityMember.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+CommunityResource.hasMany(CommunityFavorite, { foreignKey: 'resource_id', as: 'favorites', constraints: false });
+CommunityFavorite.belongsTo(CommunityResource, { foreignKey: 'resource_id', as: 'resource', constraints: false });
+CommunityFavorite.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+
 // ── 渠道 API 文档 ───────────────────────────────────────────────────
 // channel_apis 是系统级注册表（各 AI 渠道的端点 + 加密 Key + 配置方式），不是
 // 每用户资源，故刻意不建 User 关联——单机/可信网络旁路模式下没有稳定的归属用户。
@@ -238,4 +250,7 @@ module.exports = {
   FamilyVaultRecord,
   FamilyUsageEvent,
   FamilyProfileDailyUsage,
+  CommunityResource,
+  CommunityMember,
+  CommunityFavorite,
 };
