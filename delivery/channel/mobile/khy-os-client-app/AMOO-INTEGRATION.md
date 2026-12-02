@@ -6,6 +6,8 @@
 > 真源原则：本文只记录**已验证**的事实。每条都标了验证方式（真机 / 单测 / 读码）。
 > 未验证的一律进「未验证」节，不混进结论。
 
+> **2026-12-02 更新**：Amoo 正在收进 Khyaihub 单 APK：内置本机提供商、PC relay/on-device 双 MITM、Apex 内迁与旧 APK 移除。当前实施状态与真机门槛见 [DESIGN-ARCH-237](../../../../docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20单%20APK%20双后端与%20Apex%20内迁.md) 与 [IMPL-DOC-004](../../../../docs/04_IMPL_实现/其它实现/[IMPL-DOC-004]%20Amoo%20MITM%20单%20APK%20实施记录.md)。下文保留历史链路证据，但涉及独立 `com.khyos.amoomitm` 的段落描述的是迁移前形态。
+
 ---
 
 ## 一、两边的真实形态（这是所有设计的前提）

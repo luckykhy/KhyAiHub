@@ -5,6 +5,8 @@ import org.json.JSONObject;
 
 import android.content.Context;
 
+import com.khyos.khy_os_client.bridge.amoo.AmooAuthStore;
+
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -27,7 +29,6 @@ import java.util.concurrent.Executors;
  */
 public final class AmooOpenAiServer {
     public static final int PORT = 8899;
-    public static final String LOCAL_TOKEN = "sk-real-token";
     private static final int MAX_HEADER_BYTES = 64 * 1024;
     private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
     private static final long SOCKET_TIMEOUT_MS = 300_000L;
@@ -39,6 +40,7 @@ public final class AmooOpenAiServer {
 
     private final Object lock = new Object();
     private Context appContext;
+    private AmooAuthStore authStore;
     private ServerSocket serverSocket;
     private ExecutorService executor;
     private Thread acceptThread;
@@ -64,6 +66,10 @@ public final class AmooOpenAiServer {
         ServerSocket bound = null;
         ExecutorService pool = null;
         try {
+            if (appContext == null) throw new IllegalStateException("app_context_unavailable");
+            AmooAuthStore store = AmooAuthStore.get(appContext);
+            store.localToken(); // Fail closed before exposing the loopback port.
+            authStore = store;
             bound = new ServerSocket();
             bound.setReuseAddress(true);
             bound.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 50);
@@ -175,7 +181,7 @@ public final class AmooOpenAiServer {
         try {
             Request request = readRequest(socket.getInputStream());
             String auth = request.headers.get("authorization");
-            if (!("Bearer " + LOCAL_TOKEN).equals(auth)) {
+            if (authStore == null || !authStore.validateLocalToken(auth)) {
                 writeJson(socket, 401, new JSONObject().put("ok", false).put("code", "invalid_token"));
                 return;
             }

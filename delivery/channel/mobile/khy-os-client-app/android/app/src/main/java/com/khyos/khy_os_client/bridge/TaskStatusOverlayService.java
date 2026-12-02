@@ -1136,6 +1136,7 @@ public class TaskStatusOverlayService extends Service {
 
     /** 显式返回：先登记延后返回，再沿用原 openStatus + Activity 契约。 */
     private void explicitReturn() {
+        setExpanded(false, "explicitReturn");
         writeTerminalNavigation("deferReturn", "explicitReturn");
         String inboxLine = openStatusLine();
         if (!appendInboxLine(inboxLine)) return;
@@ -1385,6 +1386,10 @@ public class TaskStatusOverlayService extends Service {
     private void shareStatus() {
         String text = statusForSharing();
         if (text.trim().isEmpty()) return;
+        // Release overlay focus before entering the system chooser so Back and
+        // chooser touches are handled by the chooser, not the expanded overlay.
+        setExpanded(false, "share");
+        writeTerminalNavigation("deferReturn", "share");
         // Only invoked from the visible share button's click listener.
         com.khyos.khy_os_client.MainActivity.shareTaskStatus(this, text);
     }
@@ -1517,7 +1522,8 @@ public class TaskStatusOverlayService extends Service {
                 w, h,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 (focusable ? 0 : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = x;
