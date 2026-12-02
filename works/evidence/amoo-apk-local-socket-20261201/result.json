@@ -1,0 +1,101 @@
+{
+  "at": "2026-12-01T14:34:14.226Z",
+  "directApp": {
+    "result": "Permission denied"
+  },
+  "sidecarV3": {
+    "result": "Permission denied"
+  },
+  "nativeHelper": {
+    "packaged": true,
+    "shellExecuted": true,
+    "result": "Permission denied"
+  },
+  "toyboxNc": {
+    "abstractSocket": false
+  },
+  "rejectedApproach": {
+    "authorized": true,
+    "endpoint": "192.168.2.56:33865",
+    "tlsAuthenticated": true,
+    "hostTport": "adb_service_rejected",
+    "hostForward": "adb_service_rejected",
+    "listenerObserved": false,
+    "reason": "host:forward belongs to the desktop adb server, not adbd"
+  },
+  "workingApkPath": {
+    "pcNodeRequired": false,
+    "backend": "apk-adbd-service-stream",
+    "service": "localabstract:agentbus",
+    "models": 200,
+    "chat": 200,
+    "repeatedChat": [200, 200],
+    "stream": 200,
+    "doneMarker": true,
+    "missingBearer": 401,
+    "wrongBearer": 401,
+    "validBearer": 200,
+    "model": "deepseek-v4.1-flash-adaptive",
+    "lastError": ""
+  },
+  "zcodeProvider": {
+    "providerId": "amoo-api-8899",
+    "previousProvider": {
+      "providerId": "amoo-api",
+      "baseUrl": "http://127.0.0.1:8787/v1"
+    },
+    "baseUrl": "http://127.0.0.1:8899/v1",
+    "supportsToolCall": true,
+    "toolDefinitionsRequest": 200,
+    "backupCreated": true,
+    "restartRequired": true
+  },
+  "keepalive": {
+    "verifiedAt": "2026-12-02",
+    "apkHealthyField": true,
+    "hostDaemonRunning": true,
+    "hostIntervalMs": 15000,
+    "deletedForwardRestored": true,
+    "forceStoppedApkRevived": true,
+    "chatAfterRevival": 200,
+    "streamAfterRevival": 200,
+    "doneMarkerAfterRevival": true,
+    "windowsStartupInstalled": true,
+    "zcode8899ProviderAutoRepair": true,
+    "zcode8787ProviderPreserved": true,
+    "startupFile": "C:\\Users\\25789\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\khy-amoo-keepalive.cmd",
+    "tests": {
+      "keepalive": 9,
+      "phoneBridgeClient": 127,
+      "amooAdapter": 2
+    }
+  },
+  "streamingAndArtifacts": {
+    "verifiedAt": "2026-12-02",
+    "sseHeadersMs": 93,
+    "sseFirstChunkMs": 7564,
+    "sseTotalMs": 8172,
+    "sseChunks": 5,
+    "doneMarker": true,
+    "toolCallCaptured": "write",
+    "artifactManifest": true,
+    "artifactHashVerified": true,
+    "workspaceDir": "D:\\Portable",
+    "testFile": "amoo-sync-test.html",
+    "testFileBytes": 3584,
+    "testFileLandedLocally": true,
+    "unmanagedConflictPreserved": true,
+    "pathTraversalRejected": true
+  },
+  "zcodeToolCallBridge": {
+    "verifiedAt": "2026-12-02",
+    "amooWriteToZcodeWrite": true,
+    "absoluteWorkspacePath": "D:\\Portable",
+    "nonStreamFinishReason": "tool_calls",
+    "streamToolCallChunk": true,
+    "streamDoneMarker": true,
+    "duplicateExecutedCallSuppressed": true,
+    "toolResultContinuation": "DONE"
+  },
+  "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
+}

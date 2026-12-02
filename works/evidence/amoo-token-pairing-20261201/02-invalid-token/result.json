@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-01T12:51:32.102Z",
+  "ok": false,
+  "code": "amoo_token_invalid",
+  "error": "Amoo/OpenClaw API token 无效或已过期 Amoo/OpenClaw API token 无效或已过期。",
+  "credential_exists": false,
+  "calls": [
+    "http://127.0.0.1:8896/pair/token"
+  ]
+}

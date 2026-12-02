@@ -1,0 +1,12 @@
+{
+  "at": "2026-12-01T12:52:37.107Z",
+  "patterns": [
+    "amoo_token",
+    "cert_serial",
+    "cert_sig",
+    "private_key_prefix"
+  ],
+  "logcat_hits": 0,
+  "sdcard_hits": 0,
+  "sdcard_files": []
+}

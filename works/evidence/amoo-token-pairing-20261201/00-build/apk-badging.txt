@@ -1,0 +1,2 @@
+package: name='com.khyos.khy_os_client' versionCode='44' versionName='1.1.54' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+application-debuggable

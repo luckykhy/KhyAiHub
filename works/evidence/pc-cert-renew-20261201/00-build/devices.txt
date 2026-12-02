@@ -1,0 +1,7 @@
+List of devices attached
+192.168.1.2:38463      offline transport_id:1
+192.168.2.56:33865     device product:pandora model:PZ261A device:pandora transport_id:5
+adb-ZYPZ261A01M6870010L-R9QdlL (2)._adb-tls-connect._tcp device product:pandora model:PZ261A device:pandora transport_id:3
+adb-ZYPZ261A01M6870010L-R9QdlL (3)._adb-tls-connect._tcp device product:pandora model:PZ261A device:pandora transport_id:4
+adb-ZYPZ261A01M6870010L-R9QdlL._adb-tls-connect._tcp device product:pandora model:PZ261A device:pandora transport_id:2
+

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>记忆方案导读（一页纸） · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>design<span class="sep">›</span>memory-scheme<span class="sep">›</span>记忆方案导读（一页纸）</div>
+      <header class="hero reveal"><h1>记忆方案导读（一页纸）</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#记忆方案导读-一页纸">记忆方案导读（一页纸）</a></li><li class="lvl-2"><a href="#你要解决的三件事-根因是同一个">你要解决的三件事，根因是同一个</a></li><li class="lvl-2"><a href="#方案-一表一入口-三句话">方案「一表一入口」三句话</a></li><li class="lvl-2"><a href="#唯一权威层级表-缩略-完整七列见文档-3">唯一权威层级表（缩略；完整七列见文档 §3）</a></li><li class="lvl-2"><a href="#今天就能跑的第-0-步-纯只读-不改任何东西">今天就能跑的第 0 步（纯只读，不改任何东西）</a></li><li class="lvl-2"><a href="#最卡的四件事-需要你拍板-全文共-19-项-见-8">最卡的四件事，需要你拍板（全文共 19 项，见 §8）</a></li><li class="lvl-2"><a href="#纪律声明-分两段-设计阶段与实施阶段">纪律声明（分两段：设计阶段与实施阶段）</a></li><li class="lvl-2"><a href="#环境注记-2026-11-26-收尾时发现-务必先读">环境注记（2026-11-26 收尾时发现，务必先读）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="记忆方案导读-一页纸">记忆方案导读（一页纸）<a class="anchor" href="#记忆方案导读-一页纸" aria-label="锚点">#</a></h1>
+<blockquote><p>落款 2026-11-26。本文是提案的<strong>导读</strong>，全部结论、证据、复现命令在<br><strong><code>记忆方案-一表一入口-2026-11-26.md</code></strong>（同目录，88,883 字符 / 633 行 / 10 章；2026-11-27 已补「实施后更正」段）。<br>该数字设计稿原文写 87,301，是转述 agent 自报值，实测为 88,883——已按实测更正。<br>本文与那份文档<strong>只读不改码</strong>：本轮没有修改仓库里任何一行代码，没有 commit，没有 push。</p></blockquote>
+<h2 id="你要解决的三件事-根因是同一个">你要解决的三件事，根因是同一个<a class="anchor" href="#你要解决的三件事-根因是同一个" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>你的话</th><th>真相（实测）</th></tr></thead><tbody><tr><td>不会主动记忆</td><td><strong>假象。</strong> 捕获侧是活的：<code>memoryTrigger.classify</code> 四样本全中，<code>aiSession.js:425</code> 经 <code>addStructuredMemory</code> 真落盘（799 条 <code>[Turn]</code> 日志为证）</td></tr><tr><td>记忆层级混乱</td><td>四套状态轴互不感知：type（四类子目录）/ tier / stage（六段状态机全仓唯一 require 点是 <code>memoryDreaming.js:20</code>，只写本机不存在的 <code>dream-store.json</code>）/ staleness；再加两个默认 ON 的开关在便携下把统一关系倒过来</td></tr><tr><td>人找不到阅读和修改位置</td><td>两层：① 读写裂成两棵树；② 权威设计文档教人去一个<strong>不存在的目录</strong>——<code>docs/</code> 全树 <strong>100 处</strong> <code>.khy/memory</code> 路径（≥13 个文件、两棵并行的 DESIGN-MEM 文档树），而仓根 <code>.khy</code>/<code>.khyos</code>/<code>.khy-runtime</code> 实测都不存在</td></tr></tbody></table>
+<p><strong>根因一行</strong>：<code>runtime/node/backend/src/memdir/paths.js:68-70</code> 的便携特判让 <code>getMemoryDir()</code> 解析到<br><code>works/data/khy/memory/</code>（实测只有 <code>.distill.json</code>，0 个 <code>.md</code>），而写入侧走 <code>getDataDir('memory')</code> 指向<br><code>T1-domains/memory/memory</code>（40 个 <code>.md</code> / 106,479 字节）。<strong><code>SAME=false</code>。</strong></p>
+<p>连带后果（全部实测）：<code>listMemories()=0</code>；<code>loadMemoryPrompt()</code> 253 字符含 <code>currently empty</code>，模型每轮被告知记忆为空；<br><code>SaveMemory</code> 连工具面都进不去（atomic 常驻集 46 个工具 0 个 memory 工具，还被 60 行字母序上限裁掉，排序 idx=64）；<br><code>khy memory</code> 无参数只打印协作指令清单，零 <code>listMemories</code>；<code>getRouterSubCommands()</code> 129 个键里没有 <code>memory</code>，TAB 补不出来。</p>
+<h2 id="方案-一表一入口-三句话">方案「一表一入口」三句话<a class="anchor" href="#方案-一表一入口-三句话" aria-label="锚点">#</a></h2>
+<ol><li><strong>层级</strong>：不新增第四套模型、不造新树。删掉那一行便携特判让两棵树合一，把<strong>已经存在</strong>的那棵树写成唯一权威层级表（L0–L6 + N 非层禁地）。</li><li><strong>主动记忆</strong>：修&quot;写下去读不回来&quot;。顺序铁律 <strong>BP7 → BP1 → BP2 → BP8 → BP4 → 人类入口 → BP5/BP6</strong>；BP7 必须提到 BP1 之前，否则任何一次 dry-run 都会把蒸馏时钟刷成当天，&quot;后移 3 天&quot;当场变 0 天。</li><li><strong>人类入口</strong>：一个命令 <code>khy memory layers</code>（读/改/删 = <code>list</code>/<code>show</code>/<code>path</code>/<code>forget</code>）+ 一类文件——<strong>L1 的四类 frontmatter <code>.md</code> 本体是唯一允许人手改的记忆文件</strong>。<code>MEMORY.md</code> 降级为<strong>确定性可重建的派生索引、禁手改</strong>（它已被实测是 <code>autoDream.js:256</code> 的整篇覆写目标）。</li></ol>
+<h2 id="唯一权威层级表-缩略-完整七列见文档-3">唯一权威层级表（缩略；完整七列见文档 §3）<a class="anchor" href="#唯一权威层级表-缩略-完整七列见文档-3" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>层</th><th>放什么</th><th>位置（相对 <code>works/data/khy</code>）</th><th>人手可改</th></tr></thead><tbody><tr><td>L0 索引</td><td><code>MEMORY.md</code>，只放指针不放事实</td><td><code>T1-domains/memory/memory/MEMORY.md</code></td><td><strong>否（禁手改）</strong>，改完跑 <code>khy memory layers --rebuild-index</code></td></tr><tr><td>L1 持久记忆</td><td>四类 frontmatter <code>.md</code>：<code>user</code>/<code>feedback</code>/<code>project</code>/<code>reference</code></td><td><code>T1-domains/memory/memory/{user,feedback,project,reference}/*.md</code> + 同根扁平 <code>*.md</code>（存量，不搬移）</td><td><strong>是（唯一）</strong></td></tr><tr><td>L2 短期会话</td><td>进程内单例数组，<strong>明确登记&quot;无文件&quot;</strong></td><td>无文件（<code>sessionMemory.js:25</code>）</td><td>否</td></tr><tr><td>L3 冷卸载</td><td>认知快照 offload JSON</td><td><code>T1-domains/memory/cognitive_snapshots/offload/</code></td><td>否</td></tr><tr><td>L4 归档</td><td><code>.archive/</code> + <code>manifest.json</code>，忘记=归档、可恢复</td><td><code>T1-domains/memory/memory/.archive/</code></td><td>否（feedback 历史记忆属软著证据链，不外迁不删除）</td></tr><tr><td>L5 派生</td><td><code>logs/&lt;YYYY&gt;/&lt;MM&gt;/&lt;date&gt;.md</code>、<code>.distill.json</code>、<code>.vectors.json</code>，<strong>是缓存不是记忆</strong></td><td>同根</td><td>否（人只读排查）</td></tr><tr><td>L6 每项目</td><td><code>PROGRESS.md</code> 跨会话检查点</td><td><strong>默认按现状冻结 + 登记为已知断链</strong>：读写落 root 树（48 目录 / 40 <code>MEMORY.md</code> / <strong>0 <code>PROGRESS.md</code></strong>），写入方写 T1 树（317 目录 / 218 <code>MEMORY.md</code> / <strong>2</strong>）</td><td>否</td></tr><tr><td>N 非层禁地</td><td>① 孤儿 <code>memory/</code>（仅 <code>.distill.json</code>）② 越级 <code>projects/&lt;hash&gt;/memory</code> ③ <code>sessions.db</code>（0 字节死桩）④ 仓根 <code>.khy/memory/</code>（只存在于文档）⑤ <code>.html</code> 孪生 12 个 / 328 <code>[Turn]</code>（归属待裁决，清理前视同禁地）</td><td>—</td><td>否</td></tr></tbody></table>
+<h2 id="今天就能跑的第-0-步-纯只读-不改任何东西">今天就能跑的第 0 步（纯只读，不改任何东西）<a class="anchor" href="#今天就能跑的第-0-步-纯只读-不改任何东西" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash"><span class="hljs-comment"># 1. 亲眼看到两棵树合一（BP1 已落地，此命令现在是「证明已修」而非「证明有病」）</span>
+node -e <span class="hljs-string">&quot;const p=require(&#x27;./runtime/node/backend/src/memdir/paths&#x27;);const d=require(&#x27;./runtime/node/backend/src/utils/dataHome&#x27;);const n=require(&#x27;path&#x27;);
+const a=p.getMemoryDir(), b=d.getDataDir(&#x27;memory&#x27;);
+console.log(&#x27;memdir  =&#x27;,a);console.log(&#x27;dataHome=&#x27;,b);
+console.log(&#x27;SAME&#x27;,a===b, &#x27;| 归一化后&#x27;, n.normalize(a)===n.normalize(b))&quot;</span>
+<span class="hljs-comment"># 期望：SAME true，两侧同为 works/data/khy/T1-domains/memory/memory</span>
+<span class="hljs-comment"># 注意：直接比字符串可能因尾分隔符（memory vs memory\）得到 false，那是伪影不是裂脑；</span>
+<span class="hljs-comment">#       判裂脑要看归一化后的结果。设计稿原写的「SAME false（memory\ vs T1-domains/memory/memory）」</span>
+<span class="hljs-comment">#       是 BP1 实施前的旧闻，照它跑会误判没修。</span>
+
+<span class="hljs-comment"># 2. 亲眼看到读侧不再是空的、模型不再被告知空</span>
+node -e <span class="hljs-string">&quot;const m=require(&#x27;./runtime/node/backend/src/memdir/memdir&#x27;);
+console.log(&#x27;listMemories=&#x27;,m.listMemories().length, JSON.stringify(m.listMemories().map(x=&gt;x.filename)));
+const p=m.loadMemoryPrompt();
+console.log(&#x27;promptLen=&#x27;,p.length,&#x27;hasEmpty=&#x27;,/currently empty/.test(p))&quot;</span>
+<span class="hljs-comment"># 期望：listMemories= 2（含 user/zlibrary-access.md）/ promptLen=407 hasEmpty= false</span>
+
+<span class="hljs-comment"># 2b. 人类入口（BP1/BP2/命令面 已落地）</span>
+node runtime/node/backend/bin/khy.js memory layers          <span class="hljs-comment"># 七行层级表 + L6 断链 + clear-memory 警告</span>
+node runtime/node/backend/bin/khy.js memory list            <span class="hljs-comment"># L1 全部条目</span>
+node runtime/node/backend/bin/khy.js memory path &lt;name&gt;     <span class="hljs-comment"># 绝对路径（拿去编辑器改）</span>
+node runtime/node/backend/bin/khy.js memory show &lt;name&gt;     <span class="hljs-comment"># 全文</span>
+node runtime/node/backend/bin/khy.js memory layers --rebuild-index   <span class="hljs-comment"># 确定性重建索引（动前自动备份、幂等）</span>
+
+<span class="hljs-comment"># 3. 建立数据无损对拍基线（任何一步之后只许不变或增加）</span>
+Get-ChildItem works/data/khy/T1-domains/memory/memory -Recurse -Filter *.md |
+  Measure-Object -Sum Length
+<span class="hljs-comment"># 期望（2026-11-27 实测）：Count 41 / Sum 106889（40 个存量 + 1 个 MEMORY.md.before-rebuild-* 备份）</span>
+<span class="hljs-comment"># .html 13 个 / 90,868 字节；.archive 8 个文件 / 19,355 字节；works/record/evidence 62 文件 / 2,374,940 字节</span></code></pre>
+<h2 id="最卡的四件事-需要你拍板-全文共-19-项-见-8">最卡的四件事，需要你拍板（全文共 19 项，见 §8）<a class="anchor" href="#最卡的四件事-需要你拍板-全文共-19-项-见-8" aria-label="锚点">#</a></h2>
+<ul><li><strong>Q1 项目记忆两棵树</strong>：root 树 48 目录 / 0 个 <code>PROGRESS.md</code>，写入方写 T1 树。48 个旧目录怎么处置（冻结/清空/搬移）必须你定——本方案不自行处置任何既有目录。</li><li><strong>Q2 <code>MEMORY.md</code> 降级</strong>为&quot;禁手改的派生索引&quot;是对原方案的语义反转。若坚持让人手改它，必须同时给 <code>autoDream.js:256</code> 加互斥锁，否则人的修改会被 dream consolidation 静默冲掉。</li><li><strong>Q3 token 代价</strong>：把 <code>SaveMemory</code>/<code>SaveInstruction</code>/<code>LocalMemoryRecall</code> 提进 atomic 常驻集换来&quot;模型看得见写入口&quot;，现记账 42 defs / 17,652 token，增量未测。接受到多少？</li><li><strong>Q18 <code>routerDispatchTail.js</code> 门禁红</strong>：该文件 2120 行 / 244 个 console / 单函数，<code>check-file-ratchet.js</code> 对它任何加行必新增一条 error（该守卫当前已因工作树脏报 618 error / exit 1，本就零信号）。接受为已知代价吗？</li></ul>
+<h2 id="纪律声明-分两段-设计阶段与实施阶段">纪律声明（分两段：设计阶段与实施阶段）<a class="anchor" href="#纪律声明-分两段-设计阶段与实施阶段" aria-label="锚点">#</a></h2>
+<p><strong>设计阶段（2026-11-26）</strong>：只读，未改一行码、未 commit、未 push；本文与提案均为 untracked 新文件。<br>提案里每一条代码断言都带 <code>file:line</code>，经过两轮对抗式核验（claimsChecked=42 与 88，均 pass-with-fixes）；<br>9 处需改断言与 15 处门禁风险已逐条应用回文档，修正记录见提案 §9，复测命令与输出见 §10；<br>未测量的判断一律进提案 §2.3「未测清单」，没有写成结论。</p>
+<p><strong>实施阶段（2026-11-26 深夜 ~ 11-27，已获人授权逐批 commit，不含 push）</strong>：</p>
+<ul><li>已提交 2 批：<code>f2465506b</code>（BP7 + BP2 修复 + schema 工件行号）、<code>ecb83ecee</code>（BP1 + BP2）。</li><li>已实现未提交：BP8、BP4、命令面（<code>khy memory layers/list/show/path/forget</code> + 守卫 MEMORY-005 + README 口径）、</li></ul>
+<p>docs 全树路径修正、BP5/6，以及三轮回归修复（含 <code>permissions</code> case 被误改的阻断级回归）。</p>
+<ul><li>分支 <code>feat/terminal-form-unification</code> 上<strong>有并发会话的提交</strong>（gateway / desktop 那几条不是本线的），提交前必须核对。</li><li>提交铁律：显式列路径 → <code>git add</code> → 数一遍 <code>--cached</code> → 才 commit；<strong>绝不 <code>git add -A</code></strong>；提交信息不带 AI 署名。</li><li>本文与提案这两个文件本身<strong>仍是 untracked</strong>，从未提交。</li></ul>
+<hr>
+<h2 id="环境注记-2026-11-26-收尾时发现-务必先读">环境注记（2026-11-26 收尾时发现，务必先读）<a class="anchor" href="#环境注记-2026-11-26-收尾时发现-务必先读" aria-label="锚点">#</a></h2>
+<p><strong>本仓工作树里有并发未提交改动，与本文无关但会影响落地。</strong> 近 3 小时被改动的文件里有一批属于<strong>体积治理</strong>那条线<br>（<code>src/utils/dataHome.js</code> +108/-4、<code>scripts/lib/tierRoots.js</code>、<code>scripts/maintenance/migrate-tier-roots.js</code>、<br><code>scripts/ci/check-litter.js</code>、<code>docs/其它设计/[DESIGN-SIZE-002] khy-os 体积治理方案（实测基线版）.md</code>、<br><code>docs/10_规范/registry/DATA-LOCATIONS.json</code>）。其中 <code>dataHome.js</code> 的改动把 <code>resolveDataPath</code> / <code>getDataDir</code><br>从 <code>path.join(getDataHome(), ..._applyDataPaths(segments))</code> 改为 <code>_resolveUnder(...)</code>，并新增 <strong>T3/T4 档位根外迁</strong><br>（<code>KHY_ARCHIVE_HOME</code> / <code>KHY_TRANSIENT_HOME</code> → 仓内 <code>tier-roots.json</code> 标记文件 → 系统盘指针 → 默认）。</p>
+<p>对本文的三点影响：</p>
+<ol><li><strong>本文所有实测数字都是在含这批改动的工作树上测的</strong>（<code>dataHome.js</code> mtime 16:50，本文首轮复测在其后），</li></ol>
+<p>不是对 HEAD 测的。行号口径 = 工作树 <code>fs.readFileSync(...).split(/\r?\n/)</code> 定位。</p>
+<ol><li><strong>BP1 与它有交集</strong>：BP1 的修法是让记忆改走 <code>dataHome.resolveDataPath(MEMORY_DIR_NAME)</code>，</li></ol>
+<p>而该函数现在经 <code>_resolveUnder</code> 解析。落地 BP1 前必须确认 <code>_resolveUnder</code> 对 <code>memory</code> 段<br>   <strong>不套用 T3/T4 外迁规则</strong>（按语义它只动 <code>T3-archives</code> / <code>T4-transient</code>，但这是推断，未实测）。</p>
+<ol><li><code>git status</code> 现有约 900 个 modified 跟踪文件（含并发会话的改动）。提交时绝不许 <code>git add -A</code>；</li></ol>
+<p>本文与提案这两个文件本身是 untracked（<code>?? works/design/memory-scheme/</code>），从未提交。</p>
+<ol><li><strong>本条的两处推断已被实测证实或推翻</strong>：<code>_resolveUnder</code> 对 <code>memory</code> 段确实不套用 T3/T4 外迁规则</li></ol>
+<p>（实测 <code>resolveDataPath('memory')</code> = <code>T1-domains/memory/memory</code>，而 <code>T3-archives</code>/<code>T4-transient</code><br>   已改指仓外）——BP1 因此安全落地。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/design/memory-scheme/记忆方案-一表一入口-2026-11-26.html"><div class="dir">← 上一篇</div><div class="ttl">khyaihub 记忆方案：一表一入口 —— 把三个记忆根压回一棵树</div></a><a class="next" href="../../../works/record/.github/copilot-instructions.html"><div class="dir">下一篇 →</div><div class="ttl">Maintainability metadata — read works/record/ai/ first</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/design/memory-scheme/README.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

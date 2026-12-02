@@ -1,0 +1,48 @@
+{
+  "at": "2026-12-01T11:39:13.234Z",
+  "before": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "serial": "3890f0d7f9b0e8dab756790137159fbf",
+    "issuedAt": 1796125106071,
+    "expiresAt": 1796211506071,
+    "ttlMs": 86400000,
+    "expiresInMs": 86356502,
+    "renewalDue": false,
+    "lastRenewAt": 0,
+    "lastRenewError": "",
+    "renewCount": 0
+  },
+  "shortened": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "serial": "26cbdabff98b33437f0f3b3a75c6f70d",
+    "issuedAt": 1796039350784,
+    "expiresAt": 1796125750784,
+    "ttlMs": 86400000,
+    "expiresInMs": 601115,
+    "renewalDue": true,
+    "lastRenewAt": 1796125149667,
+    "lastRenewError": "",
+    "renewCount": 1
+  },
+  "after": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "serial": "7595d89e02fe227611e01c85600b9b22",
+    "issuedAt": 1796125152421,
+    "expiresAt": 1796211552421,
+    "ttlMs": 86400000,
+    "expiresInMs": 86399297,
+    "renewalDue": false,
+    "lastRenewAt": 1796125152813,
+    "lastRenewError": "",
+    "renewCount": 1
+  },
+  "renew_count_before_auto": 4,
+  "renew_count_after_auto": 5,
+  "renewed": true
+}

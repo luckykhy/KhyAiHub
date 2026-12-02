@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-01T13:24:05.561Z",
+  "transport": "adb-forward -> phone @agentbus",
+  "models": [
+    "openclaw/default",
+    "openclaw/main",
+    "openclaw/proactive",
+    "openclaw/task-bot"
+  ],
+  "chat": {
+    "status": 200,
+    "model": "deepseek-v4.1-flash-adaptive",
+    "content": "你好，有什么需要我帮忙的？"
+  },
+  "streaming": {
+    "status": 200,
+    "finished": true
+  },
+  "stepPlanUsed": false,
+  "mockUsed": false
+}
