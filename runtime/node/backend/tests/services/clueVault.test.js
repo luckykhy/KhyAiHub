@@ -68,6 +68,79 @@ const FIXTURE = () => [
 
 const EST = (text) => Math.ceil(String(text || '').length / 4);
 
+/**
+ * 2026-11-26（[DESIGN-ARCH-229] P1）起 compress() 的摘要末尾会附一块
+ * 「会话资产目录说明」（被折叠的图片/大输出已落盘到会话的 reports/tool-outputs/，
+ * 摘要末尾写明 snapshots/ 与该目录，模型才找得回原文）。它与 clueVault 是**两个
+ * 独立机制**，因此「门控关 → 与 clueVault 落地前的基线逐字节一致」这条对照必须把
+ * 该块从两侧都剥掉，才是在比 clueVault 自己。
+ *
+ * 剥的同时必须断言它**确实在**（见下面两处 `资产说明块必须在`）—— 否则归一化会把
+ * 「块莫名消失」一起藏掉，那是把判据改成永远绿。基线 SHA 不因此改动：它仍然是
+ * 不含 clueVault 的不可变 commit，改的只是「比之前先剥掉另一个机制那块」。
+ */
+const ASSET_FOOTER_HEAD = '[Session artifact directories';
+function stripAssetFooter(value) {
+  if (typeof value === 'string') {
+    const cut = value.indexOf(`\n\n${ASSET_FOOTER_HEAD}`);
+    return cut >= 0 ? value.slice(0, cut) : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(stripAssetFooter);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) {
+      out[key] = stripAssetFooter(value[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** 从压缩结果里取出资产说明块原文（用于把它的 token 成本算清楚）。 */
+function assetFooterText(result) {
+  const messages = (result && result.compressed) || [];
+  for (const msg of messages) {
+    const content = msg && typeof msg.content === 'string' ? msg.content : '';
+    const cut = content.indexOf(`\n\n${ASSET_FOOTER_HEAD}`);
+    if (cut >= 0) {
+      return content.slice(cut);
+    }
+  }
+  return '';
+}
+
+/**
+ * 「门控关 → 与基线逐字节一致」的完整判据（2026-11-26 起多两项修正）：
+ *   1. 输出**消息数组**剥掉资产说明块后逐字节一致；
+ *   2. 标量字段除 freedTokens 外逐字节一致；
+ *   3. freedTokens 的差值**恰好**等于资产说明块在该用例的 estimateTokens 下的成本 ——
+ *      这一条把「块让摘要变长」变成可复算的账，而不是悄悄少释放几个 token。
+ *      （增量用例的估计器是常量函数，成本自然是 0，判据同样成立。）
+ * 三项同时成立才叫「除了那个新块，别的什么都没动」。
+ */
+function assertByteRevertExceptAssetFooter(offNew, offOld, estFn) {
+  assert.deepStrictEqual(
+    stripAssetFooter(offNew.result.compressed),
+    stripAssetFooter(offOld.result.compressed),
+    '门控关：压缩输出消息必须逐字节回退（已剥离 2026-11-26 新增的资产目录说明块，见文件头）'
+  );
+  for (const key of ['summaryGenerated', 'splitIndex', 'strippedImages']) {
+    assert.strictEqual(offNew.result[key], offOld.result[key], `门控关：result.${key} 必须回退`);
+  }
+  const footer = assetFooterText(offNew.result);
+  assert.ok(footer.length > 0, '资产说明块必须真的在输出里（否则归一化会把它的消失一起藏掉）');
+  const sumEst = (msgs) => msgs.reduce((s, m) => s + estFn(m.content || ''), 0);
+  const footerCost =
+    sumEst(offNew.result.compressed) - sumEst(stripAssetFooter(offNew.result.compressed));
+  assert.strictEqual(
+    offOld.result.freedTokens - offNew.result.freedTokens,
+    footerCost,
+    'freedTokens 的差值必须恰好等于资产说明块的 token 成本（没有别的暗改）'
+  );
+}
+
 // ── ① 门控 ────────────────────────────────────────────────────────────────
 test('KHY_CLUE_VAULT 默认开，仅 CANON 4 词关；坏 env 绝不抛', () => {
   assert.strictEqual(cv.isEnabled({}), true);
@@ -375,7 +448,7 @@ test('gate off → 与基线版 compress() 逐字节一致；gate on → 注入�
     const offNew = await run(cc, FIXTURE());
     assert.strictEqual(offNew.prompts.length, 1, '对照必须真的走到摘要模型调用（否则空跑）');
     assert.deepStrictEqual(offNew.prompts, offOld.prompts, '门控关：摘要提示必须逐字节回退');
-    assert.deepStrictEqual(offNew.result, offOld.result, '门控关：压缩输出必须逐字节回退');
+    assertByteRevertExceptAssetFooter(offNew, offOld, EST);
     assert.ok(!offNew.prompts[0].includes('[CLUE-LEDGER'), '门控关：提示里不得有台账');
 
     // ── 门控开：注入真实出现（证明机制非空转）──
@@ -469,7 +542,9 @@ test('增量摘要路径：gate off 与 HEAD 逐字节一致；gate on 注入线
     const offNew = await run(cc, mkIncrementalFixture());
     assert.strictEqual(offNew.prompts.length, 1, '对照必须真的走到增量摘要模型调用（否则空跑）');
     assert.deepStrictEqual(offNew.prompts, offOld.prompts, '门控关：增量提示逐字节回退');
-    assert.deepStrictEqual(offNew.result, offOld.result, '门控关：增量输出逐字节回退');
+    // 本用例的估计器是常量函数（() => 2000），所以资产说明块的 token 成本天然是 0 ——
+    // 把同一个估计器传进去，判据在这条路径上同样成立（差值为 0 而不是被绕过）。
+    assertByteRevertExceptAssetFooter(offNew, offOld, () => 2000);
 
     delete process.env.KHY_CLUE_VAULT;
     const onNew = await run(cc, mkIncrementalFixture());
