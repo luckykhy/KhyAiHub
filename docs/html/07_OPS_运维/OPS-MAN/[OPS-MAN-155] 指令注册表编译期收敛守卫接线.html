@@ -28,7 +28,7 @@
       <article class="doc-body">
 <h1 id="ops-man-155-指令注册表编译期收敛守卫接线">[OPS-MAN-155] 指令注册表编译期收敛守卫接线<a class="anchor" href="#ops-man-155-指令注册表编译期收敛守卫接线" aria-label="锚点">#</a></h1>
 <h2 id="背景与缺口-能力存在但没接线">背景与缺口(能力存在但没接线)<a class="anchor" href="#背景与缺口-能力存在但没接线" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/directiveRegistryAudit.js</code> 是一枚<strong>全实现的纯审计原语</strong>,<br>其文件头明确写道:</p>
+<p><code>runtime/node/backend/src/services/directiveRegistryAudit.js</code> 是一枚<strong>全实现的纯审计原语</strong>,<br>其文件头明确写道:</p>
 <blockquote><p>契约(纯叶子):零 IO、确定性、绝不抛。无门控——这是<strong>审计原语</strong>(被守卫测试消费),<br>不改任何运行时行为,故无需逃生阀。</p></blockquote>
 <p>它导出三个纯函数:</p>
 <ul><li><code>auditDirectiveRegistry(registry, composedKeys)</code> → <code>{ unregistered[], orphaned[], duplicates[], ok }</code></li><li><code>auditRegistryShape(registry, allowedTiers=['guard','protocol'])</code> → <code>{ badTier[], emptyLabel[], ok }</code></li><li><code>extractComposedKeys(source)</code> → 从 <code>composeDirectives(...)</code> 实参块纯文本解析 <code>key:'xxx'</code></li></ul>
@@ -39,7 +39,7 @@
 <p>本接线把 <code>directiveRegistryAudit</code> 变成它设计意图里的那个<strong>编译期收敛机制</strong>:在 CI/提交期<br>断言「注册表 vs aiChatCore.js 实际 compose 的 key 集合」双向一致。</p>
 <h2 id="改动-全-additive-零运行时行为变更">改动(全 additive,零运行时行为变更)<a class="anchor" href="#改动-全-additive-零运行时行为变更" aria-label="锚点">#</a></h2>
 <p>新增守卫测试并登记进 CI 安全套件——<strong>不改任何运行时代码</strong>(审计原语无门控,不需要):</p>
-<ol><li>新增 <code>services/backend/tests/services/directiveRegistryAudit.guard.test.js</code>(node:test 风格):<ul><li>叶纯函数单元:一致→ok;检出 unregistered/orphaned/duplicates;shape 检出非法 tier/空 label;</li></ul></li></ol>
+<ol><li>新增 <code>runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js</code>(node:test 风格):<ul><li>叶纯函数单元:一致→ok;检出 unregistered/orphaned/duplicates;shape 检出非法 tier/空 label;</li></ul></li></ol>
 <p><code>extractComposedKeys</code> 仅在 compose 块内抽取、无调用→空数组不抛。</p>
 <ul><li><strong>接线守卫</strong>:require 真 <code>directiveComposer.DIRECTIVE_REGISTRY</code>,读真 <code>cli/aiChatCore.js</code> 源,</li></ul>
 <p><code>extractComposedKeys</code> → <code>auditDirectiveRegistry</code> 断言 <code>ok===true</code>(unregistered/orphaned/<br>     duplicates 皆空);<code>auditRegistryShape</code> 断言 <code>ok===true</code>。</p>
@@ -47,9 +47,9 @@
 <p>让审计原语第一次拥有真正的生产消费者,在 CI 每次跑。</p>
 <p>现场审计结果(接线时):<code>DIRECTIVE_REGISTRY</code> 登记 21 key == <code>aiChatCore.js</code> compose 21 key,<br><code>unregistered:[], orphaned:[], duplicates:[], ok:true</code>,shape <code>ok:true</code>——不变量当场成立,<br>守卫锁定绿线。21 个 compose key:intentAssurance, intent, multimodalIntent, promptIntentRepair,<br>clarification, diskCleanupClarify, searchNecessity, groundTruth, mathSolve, testWriting,<br>inlineImageOcrGuard, deterministicFacts, errorEnumeration, changeWatch, nlConfig, nlAction,<br>philosophyDesign, laziness, installConfigGuard, goal, deliverySummaryFormat。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node --test services/backend/tests/services/directiveRegistryAudit.guard.test.js   # 7/7 绿
+<pre><code>node --test runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js   # 7/7 绿
 npm run test:maintainer:safety                                                     # 聚合 908 pass / 0 fail / 8 skip
-node --check services/backend/src/services/directiveRegistryAudit.js
+node --check runtime/node/backend/src/services/directiveRegistryAudit.js
 npm run check:maintainer:safety                                             # 映射表 + 元数据一致</code></pre>
 <h2 id="未来如何维护-给弱智用户-小模型">未来如何维护(给弱智用户/小模型)<a class="anchor" href="#未来如何维护-给弱智用户-小模型" aria-label="锚点">#</a></h2>
 <ul><li>在 <code>aiChatCore.js</code> 新增/删除一路 <code>composeDirectives</code> 的 <code>key:'xxx'</code> 时,<strong>必须</strong>同步在</li></ul>

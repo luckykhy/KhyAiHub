@@ -28,7 +28,7 @@
       <article class="doc-body">
 <h1 id="ops-man-153-会话快照损坏兜底修复接线">[OPS-MAN-153] 会话快照损坏兜底修复接线<a class="anchor" href="#ops-man-153-会话快照损坏兜底修复接线" aria-label="锚点">#</a></h1>
 <h2 id="背景-能力存在但没接线">背景（能力存在但没接线）<a class="anchor" href="#背景-能力存在但没接线" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/sessionFileRepair.js</code> 是一枚<strong>全实现且有单测</strong>的叶子<br>（<code>repairSessionFile</code> / <code>tryParsePartialJson</code> / <code>extractValidMessages</code> / <code>validateSession</code><br>/ <code>validateSessionFile</code>），但此前<strong>唯一的消费者是它自己的单测</strong>——生产代码里没有任何<br>路径调用它。这正是送别礼要清理的「能力存在，但没接线」孤儿叶。</p>
+<p><code>runtime/node/backend/src/services/sessionFileRepair.js</code> 是一枚<strong>全实现且有单测</strong>的叶子<br>（<code>repairSessionFile</code> / <code>tryParsePartialJson</code> / <code>extractValidMessages</code> / <code>validateSession</code><br>/ <code>validateSessionFile</code>），但此前<strong>唯一的消费者是它自己的单测</strong>——生产代码里没有任何<br>路径调用它。这正是送别礼要清理的「能力存在，但没接线」孤儿叶。</p>
 <p>同时，<code>sessionPersistence.restoreSession</code> 的「退回 JSON 快照」兜底路径此前是：</p>
 <pre><code class="language-js"><span class="hljs-keyword">try</span> {
   <span class="hljs-keyword">const</span> raw = fs.<span class="hljs-title function_">readFileSync</span>(<span class="hljs-title function_">_filePath</span>(sessionId), <span class="hljs-string">&#x27;utf-8&#x27;</span>);
@@ -50,13 +50,13 @@
 <ul><li><code>KHY_SESSION_FILE_REPAIR</code>（<code>flagRegistry</code>，<code>mode: default-on</code>，off: CANON）。</li><li>关（env ∈ <code>{0,false,off,no}</code>）→ <strong>完全跳过</strong>修复分支，逐字节回退到旧的</li></ul>
 <p>checkpoint/null 兜底；不 require 修复叶、不生成 <code>.bak</code>。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node services/backend/tests/services/sessionFileRepairWiring.test.js   # 8/8 接线+门控+源级断言
-node --check services/backend/src/services/sessionPersistence.js
-node --check services/backend/src/services/flagRegistry.js</code></pre>
+<pre><code>node runtime/node/backend/tests/services/sessionFileRepairWiring.test.js   # 8/8 接线+门控+源级断言
+node --check runtime/node/backend/src/services/sessionPersistence.js
+node --check runtime/node/backend/src/services/flagRegistry.js</code></pre>
 <p><code>sessionFileRepairWiring.test.js</code> 覆盖：</p>
 <ul><li>叶基线（<code>repairSessionFile</code> 重写+<code>.bak</code>；<code>tryParsePartialJson</code> salvage）；</li><li><code>restoreSession</code> 修复重写路径 → <code>_source:'json-repaired'</code>、<code>.bak</code> 生成；</li><li><code>restoreSession</code> partial-salvage 路径（<code>repaired:false</code> → <code>tryParsePartialJson</code>）；</li><li><strong>门控关</strong>（<code>KHY_SESSION_FILE_REPAIR=0</code>）→ 损坏快照返回 <code>null</code>、绝不生成 <code>.bak</code>（byte-revert）；</li><li>合法快照不受影响 → <code>_source:'json'</code>（零回归）；</li><li>源级接线断言（require 叶、调 <code>repairSessionFile</code>、用 <code>tryParsePartialJson</code>、读门控、</li></ul>
 <p>off-word 模式）+ 门控 default-on 登记。</p>
-<p>叶自身的既有单测 <code>services/backend/tests/services/sessionFileRepair.test.js</code>（jest）<br>继续覆盖叶行为。</p>
+<p>叶自身的既有单测 <code>runtime/node/backend/tests/services/sessionFileRepair.test.js</code>（jest）<br>继续覆盖叶行为。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-152] 交付门人类可读报告落盘接线.html"><div class="dir">← 上一篇</div><div class="ttl">OPS-MAN-152 交付门人类可读报告落盘接线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-154] 任务模板执行手册注入接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-154] 任务模板执行手册注入接线</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>

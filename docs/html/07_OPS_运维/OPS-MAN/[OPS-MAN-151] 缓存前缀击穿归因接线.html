@@ -28,7 +28,7 @@
       <article class="doc-body">
 <h1 id="ops-man-151-缓存前缀击穿归因接线-promptprefixshape-cachewarning-repl">[OPS-MAN-151] 缓存前缀击穿归因接线（promptPrefixShape → cacheWarning → REPL）<a class="anchor" href="#ops-man-151-缓存前缀击穿归因接线-promptprefixshape-cachewarning-repl" aria-label="锚点">#</a></h1>
 <h2 id="背景-能力存在但没接线">背景 — 「能力存在但没接线」<a class="anchor" href="#背景-能力存在但没接线" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/constants/promptPrefixShape.js</code> 是一枚<strong>完整实现且带契约测试</strong>的纯叶子<br>（<code>captureShape</code> / <code>compareShape</code> / <code>describeReasons</code> / <code>isPrefixShapeEnabled</code>，门控<br><code>KHY_CACHE_PREFIX_SHAPE</code> 默认开），对标 Reasonix <code>cache_shape.go</code>：把「provider 前缀缓存<br>命中率低」从一个数字变成<strong>可定位</strong>——直接告诉你「这一轮为什么没命中」（系统提示 / 工具集 /<br>工具顺序变了）。</p>
+<p><code>runtime/node/backend/src/constants/promptPrefixShape.js</code> 是一枚<strong>完整实现且带契约测试</strong>的纯叶子<br>（<code>captureShape</code> / <code>compareShape</code> / <code>describeReasons</code> / <code>isPrefixShapeEnabled</code>，门控<br><code>KHY_CACHE_PREFIX_SHAPE</code> 默认开），对标 Reasonix <code>cache_shape.go</code>：把「provider 前缀缓存<br>命中率低」从一个数字变成<strong>可定位</strong>——直接告诉你「这一轮为什么没命中」（系统提示 / 工具集 /<br>工具顺序变了）。</p>
 <p>但它<strong>此前零消费者</strong>（<code>grep -rl promptPrefixShape src</code> 只命中自身与其测试），<code>flagRegistry</code><br>里 <code>KHY_CACHE_PREFIX_SHAPE</code> 亦是登记却无人读的孤儿门。既有 <code>cacheWarning.js</code> 只报一个百分比，<br>命中低时不知道是谁击穿了前缀——正是本叶子要补的洞。本轮把它接线。</p>
 <h2 id="修改-全-additive-与既有装饰性-footer-同构">修改（全 additive，与既有装饰性 footer 同构）<a class="anchor" href="#修改-全-additive-与既有装饰性-footer-同构" aria-label="锚点">#</a></h2>
 <ol><li><strong>capture（发送侧）</strong> — <code>aiGatewayGenerateMethod.js</code> 的 <code>finishResult</code> 终局（成功分支，</li></ol>

@@ -29,7 +29,7 @@
 <h1 id="ops-man-162-cli-web-管理面平价守卫接线">[OPS-MAN-162] CLI/Web 管理面平价守卫接线<a class="anchor" href="#ops-man-162-cli-web-管理面平价守卫接线" aria-label="锚点">#</a></h1>
 <blockquote><p>送别礼系列·「能力存在但没接线 → 负责接线」第 N 枚孤儿。<br>同 OPS-MAN-155(directiveRegistryAudit)模式:纯审计/守卫原语接进 CI 安全套件,零运行时改动、零门控。</p></blockquote>
 <h2 id="一句话">一句话<a class="anchor" href="#一句话" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/management/parityGuard.js</code> 的 <code>checkParity()</code> 是一枚<strong>全实现的纯只读平价核验器</strong>——证明 CLI 与 Web 通过同一 <code>registry</code> 漏斗管理同一批资源、两个面永不矛盾——但此前<strong>仓库零生产消费者</strong>(只有自身单测),能力完全休眠。本次给它接上设计意图里缺失的那个消费者:一道 CI/提交期守卫,把三条平价不变量锁死。</p>
+<p><code>runtime/node/backend/src/services/domain/project/management/parityGuard.js</code> 的 <code>checkParity()</code> 是一枚<strong>全实现的纯只读平价核验器</strong>——证明 CLI 与 Web 通过同一 <code>registry</code> 漏斗管理同一批资源、两个面永不矛盾——但此前<strong>仓库零生产消费者</strong>(只有自身单测),能力完全休眠。本次给它接上设计意图里缺失的那个消费者:一道 CI/提交期守卫,把三条平价不变量锁死。</p>
 <h2 id="孤儿判据">孤儿判据<a class="anchor" href="#孤儿判据" aria-label="锚点">#</a></h2>
 <ul><li><code>checkParity</code> 全仓零 <code>require</code>(除自身可能的单测外),grep 确认无任何生产调用点。</li><li>文件头自称「proves CLI and Web manage the same resources through the same funnel」——声明了消费场景(CLI/Web 平价)却无人调用 = 典型休眠守卫。</li></ul>
 <h2 id="缺口为何重要">缺口为何重要<a class="anchor" href="#缺口为何重要" aria-label="锚点">#</a></h2>
@@ -37,11 +37,11 @@
 <ol><li><strong>Source 唯一性</strong> — 没有两个资源绑定同一 source-of-truth(物理阻断 dataHome 式双根漂移)。</li><li><strong>CLI 子命令平价</strong> — <code>commandSchema</code> 里静态 <code>manage</code> 子命令列表 == 注册表资源 id 集合(外加 <code>list</code>)。任一面单方面增删资源 → 红灯。</li><li><strong>Op 可达性</strong> — 每个资源声明的能力都有 <code>ops</code> 实现,且 CLI 与 Web 都经 <code>registry.invoke</code> / <code>registry.describe</code> 消费同一份能力契约。</li></ol>
 <p>没有守卫时,未来任何一面(新增 manage 子命令、注册表改资源、能力声明了却漏实现)都能悄悄漂移,直到用户在某一个面上撞见「另一个面能做但这个面做不了 / 结果不一致」。</p>
 <h2 id="改动-全-additive-零运行时改动-零门控">改动(全 additive·零运行时改动·零门控)<a class="anchor" href="#改动-全-additive-零运行时改动-零门控" aria-label="锚点">#</a></h2>
-<ul><li>新增 <code>services/backend/tests/services/management/parityGuardWiring.test.js</code>(node:test):<ul><li><strong>叶纯函数单元</strong>(deps 注入伪 registry/schema):证明每类违例都被检出(守卫有牙)——一致→ok / <code>SOURCE_CONFLICT</code> / <code>CLI_PARITY</code> 子命令集合不等 / 缺 <code>list</code> / <code>NO_IMPL</code> / <code>NO_CAPABILITIES</code> / <code>MISSING_CONTRACT</code>。</li><li><strong>接线守卫</strong>(真 <code>management/index</code> registry + 真 <code>constants/commandSchema</code>):<code>checkParity().ok === true</code> 锁死当前 live 不变量。</li></ul></li><li><code>package.json</code> 的 <code>test:maintainer:safety</code> 聚合套件追加该测试 = 首个真生产消费者,CI 每跑。</li></ul>
+<ul><li>新增 <code>runtime/node/backend/tests/services/management/parityGuardWiring.test.js</code>(node:test):<ul><li><strong>叶纯函数单元</strong>(deps 注入伪 registry/schema):证明每类违例都被检出(守卫有牙)——一致→ok / <code>SOURCE_CONFLICT</code> / <code>CLI_PARITY</code> 子命令集合不等 / 缺 <code>list</code> / <code>NO_IMPL</code> / <code>NO_CAPABILITIES</code> / <code>MISSING_CONTRACT</code>。</li><li><strong>接线守卫</strong>(真 <code>management/index</code> registry + 真 <code>constants/commandSchema</code>):<code>checkParity().ok === true</code> 锁死当前 live 不变量。</li></ul></li><li><code>package.json</code> 的 <code>test:maintainer:safety</code> 聚合套件追加该测试 = 首个真生产消费者,CI 每跑。</li></ul>
 <p>纯审计原语无运行时分支、无门控,故不新增 flag、不动 <code>flagRegistry</code>。</p>
 <h2 id="验收-全绿">验收(全绿)<a class="anchor" href="#验收-全绿" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/tests/services/management/parityGuardWiring.test.js   # OK
-node --test  services/backend/tests/services/management/parityGuardWiring.test.js   # 8/8 pass
+<pre><code>node --check runtime/node/backend/tests/services/management/parityGuardWiring.test.js   # OK
+node --test  runtime/node/backend/tests/services/management/parityGuardWiring.test.js   # 8/8 pass
 npm run check:maintainer:safety                                              # EXIT0
 node scripts/check-change-safety.js &lt;本次切片文件…&gt;                                  # no findings</code></pre>
 <h2 id="教训">教训<a class="anchor" href="#教训" aria-label="锚点">#</a></h2>

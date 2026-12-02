@@ -39,7 +39,7 @@
 emitStatus(`${entry.adapter.getStatus().name} 失败: ${resolvedErrMsg}`);</code></pre>
 <p><code>entry.adapter.getStatus().name</code> = <code>visionpool</code>;<code>options._ocrImageTextRead</code> 在 OCR 兜底路径<br>(Site1 ~1685 / Site2 ~1835)已置 <code>true</code>,两发射站均在作用域内。</p>
 <h2 id="修-全-additive-纯叶-门控-fail-soft-逐字节回退">修(全 additive · 纯叶 · 门控 · fail-soft · 逐字节回退)<a class="anchor" href="#修-全-additive-纯叶-门控-fail-soft-逐字节回退" aria-label="锚点">#</a></h2>
-<p>新纯叶 <code>services/backend/src/services/gateway/visionPoolFailStatus.js</code>:</p>
+<p>新纯叶 <code>runtime/node/backend/src/services/gateway/visionPoolFailStatus.js</code>:</p>
 <pre><code>buildVisionPoolFailStatus({ poolName, ocrRescued, env }):
   门关(KHY_VISION_POOL_FAIL_STATUS_HUMANIZE=off)      → null
   ocrRescued !== true(严格)                          → null   // 真失败保留诊断
