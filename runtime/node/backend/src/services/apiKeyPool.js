@@ -125,6 +125,34 @@ const _stateMap = new Map();
 
 /** @type {Object<string, number>} provider → cursor index */
 const _cursors = {};
+// Profile-local runtime health. Credentials remain shared; cooldown/backoff and
+// request counters must not be shared between families using the same keyRef.
+const _profileStates = new Map();
+const _profileCursorKey = (provider, profileId) => `${profileId || ''}|${provider}`;
+
+function _profileState(entry, profileId) {
+  const mapKey = `${profileId}|${entry.id}`;
+  let state = _profileStates.get(mapKey);
+  if (!state) {
+    state = {
+      ...entry,
+      status: 'active',
+      cooldownUntil: 0,
+      backoffLevel: 0,
+      totalRequests: 0,
+      totalFailures: 0,
+      lastUsedAt: 0,
+      lastError: null,
+    };
+    _profileStates.set(mapKey, state);
+  }
+  return state;
+}
+
+function _profileOptions(options = {}) {
+  const profileId = String(options.profileId || '').trim();
+  return profileId ? { profileId, keyRefs: options.keyRefs } : null;
+}
 
 let _initialized = false;
 
@@ -646,9 +674,12 @@ function enableKey(provider, keyId) {
  * @param {string} provider - Provider name (e.g. 'deepseek', 'relay')
  * @returns {{ key: string, endpoint: string, keyId: string, label: string } | null}
  */
-function pick(provider) {
+function pick(provider, options = {}) {
   init();
-  const available = _collectAvailableEntries(provider);
+  const scoped = _profileOptions(options);
+  const available = scoped
+    ? listAvailableKeys(provider, options)
+    : _collectAvailableEntries(provider);
   if (available.length === 0) {
     return null;
   }
@@ -660,12 +691,18 @@ function pick(provider) {
   const topPriority = available[0].priority;
   const topGroup = available.filter((e) => e.priority === topPriority);
 
-  // Round-robin within top group
-  const cursor = (_cursors[provider] || 0) % topGroup.length;
-  _cursors[provider] = (cursor + 1) % topGroup.length;
+  // Legacy keys stay byte-identical; profile cursors have their own namespace.
+  const cursorKey = scoped ? _profileCursorKey(provider, scoped.profileId) : provider;
+  const cursor = (_cursors[cursorKey] || 0) % topGroup.length;
+  _cursors[cursorKey] = (cursor + 1) % topGroup.length;
 
   const selected = topGroup[cursor];
   return _touchAndFormatSelection(selected);
+}
+
+/** Pick from a profile's allowed keyRefs view; never re-picks during marking. */
+function pickScoped(provider, options = {}) {
+  return pick(provider, _profileOptions(options) || {});
 }
 
 /**
@@ -697,10 +734,21 @@ function pickById(provider, keyId) {
  * @param {string} provider
  * @returns {Array<{ keyId, key, endpoint, label, priority, status, backoffLevel, totalRequests, totalFailures, lastUsedAt, lastError }>}
  */
-function listAvailableKeys(provider) {
+function listAvailableKeys(provider, options = {}) {
   init();
-  const available = _collectAvailableEntries(provider);
-  return available.map((e) => ({
+  const scoped = _profileOptions(options);
+  let available;
+  if (scoped) {
+    const raw = _poolProviderAliases(provider)
+      .map((name) => _pool.get(name))
+      .find((entries) => Array.isArray(entries)) || [];
+    available = raw.map((entry) => _profileState(entry, scoped.profileId));
+    available = _filterAvailableEntries(available);
+  } else {
+    available = _collectAvailableEntries(provider);
+  }
+  const { filterEntriesByKeyRefs } = require('./gateway/familyCooldownScope');
+  return filterEntriesByKeyRefs(available, scoped ? scoped.keyRefs : null).map((e) => ({
     keyId: e.id,
     key: e.key,
     endpoint: e.endpoint,
@@ -719,11 +767,13 @@ function listAvailableKeys(provider) {
  * Mark a key as successfully used. Reduces backoff level gradually.
  * @param {string} keyId
  */
-function markSuccess(keyId) {
-  const entry = _stateMap.get(keyId);
-  if (!entry) {
+function markSuccess(keyId, options = {}) {
+  const base = _stateMap.get(keyId);
+  if (!base) {
     return;
   }
+  const scoped = _profileOptions(options);
+  const entry = scoped ? _profileState(base, scoped.profileId) : base;
 
   if (entry.backoffLevel > 0) {
     entry.backoffLevel--;
@@ -749,11 +799,13 @@ const parseRetryAfter = (value) =>
  * @param {string} [errorMsg] - Error message
  * @param {object|null} [responseHeaders] - Response headers (for Retry-After parsing)
  */
-function markFailure(keyId, statusCode, errorMsg = '', responseHeaders = null) {
-  const entry = _stateMap.get(keyId);
-  if (!entry) {
+function markFailure(keyId, statusCode, errorMsg = '', responseHeaders = null, options = {}) {
+  const base = _stateMap.get(keyId);
+  if (!base) {
     return;
   }
+  const scoped = _profileOptions(options);
+  const entry = scoped ? _profileState(base, scoped.profileId) : base;
 
   entry.totalFailures++;
   entry.lastError = errorMsg || `HTTP ${statusCode}`;
@@ -842,8 +894,11 @@ function getProviders() {
  * @param {string} provider
  * @returns {boolean}
  */
-function hasAvailableKeys(provider) {
+function hasAvailableKeys(provider, options = {}) {
   init();
+  if (_profileOptions(options)) {
+    return listAvailableKeys(provider, options).length > 0;
+  }
   return _collectAvailableEntries(provider).length > 0;
 }
 
@@ -917,7 +972,7 @@ function _touchAndFormatSelection(entry) {
   return {
     key: entry.key,
     endpoint: entry.endpoint,
-    keyId: entry.id,
+    keyId: entry.keyId || entry.id,
     label: entry.label,
     // per-provider 代理地址（空串 = 直连），随选中条目一起交给请求层。
     proxy: entry.proxy || '',
@@ -1014,6 +1069,7 @@ module.exports = {
   disableKey,
   enableKey,
   pick,
+  pickScoped,
   pickById,
   listAvailableKeys,
   markSuccess,

@@ -23,6 +23,115 @@ const {
   userMsgFgColor,
   userMsgWhiteBgEnabled,
 } = require('../userMessageStyle');
+// 卡片注册表的合并策略(取策略叶子:注册表缺失/损坏/校验不过 ⇒ null ⇒ 不传策略)。
+// fail-soft require 与 transcriptLines.js 的 _processGroup 同款理由:取不到策略时行为
+// 必须与今天逐字节相同,「叶子加载不了」也要落到同一条路上,不许把 TUI 拖崩。
+// 懒加载 + 模块级记忆化在叶子内部(渲染路径禁 IO,见其头部);这里只做「取不到就 null」。
+let _cardTimelinePolicy = null;
+try {
+  _cardTimelinePolicy = require('../../cardRegistryPolicy').cardTimelinePolicy;
+} catch {
+  _cardTimelinePolicy = null;
+}
+// 取合并策略:叶子缺失 ⇒ 恒 null(等价于今日「只传 1 参」)。
+// ⚠ 注册表就绪时策略会按 family 细分:同一相里的 Read + Edit 从「1 个工具组」变成
+// 「2 个组」。这是 [DESIGN-ARCH-224] 的既定语义,是**用户可见的默认路径变化**,
+// 机理与受影响路径见 cardRegistryPolicy.js 头部。
+function _mergePolicy() {
+  if (typeof _cardTimelinePolicy !== 'function') {
+    return null;
+  }
+  try {
+    return _cardTimelinePolicy();
+  } catch {
+    return null;
+  }
+}
+// ── skill 卡片挂载（[DESIGN-ARCH-224] kind:'skill'）─────────────────────────
+// 一条工具条目只要 CcSkillCard 认得它是技能调用、且拿得到真技能名，就画技能卡
+// 而不是通用工具卡片；其余一律走今天的 ProcessGroup，节点与 key 逐字节不变。
+// 取色/取字形全在卡片内部经 resolvePalette 解算，本文件不传 hex、不读 env、
+// 不新增门控（卡片启用由「有没有真技能数据」驱动）。
+// 懒加载 + 一次性记忆化：渲染路径禁 IO（§0.2），与 renderMarkdown 对
+// markdownRenderer 的懒 require 同款先例。
+let _CcSkillCard = null;
+let _CcSkillCardTried = false;
+function _skillCardMod() {
+  if (!_CcSkillCardTried) {
+    _CcSkillCardTried = true;
+    try {
+      const m = require('./CcSkillCard');
+      _CcSkillCard = m && typeof m === 'function' ? m : null;
+    } catch {
+      _CcSkillCard = null;
+    }
+  }
+  return _CcSkillCard;
+}
+/**
+ * 这一组工具里有没有**画得出卡片**的技能条目 —— 没有 ⇒ 走今天的单过程组路径，
+ * 节点与 key 逐字节不变（这是零破坏的真判据：认不出技能名就不该改路径）。
+ * 判据直接问卡片要 props，而不是只问「是不是 Skill 工具」：后者会把
+ * 「Skill 工具但拿不到技能名」也算成有，那条今天本就走通用卡片。
+ */
+function hasSkillToolEntry(tools) {
+  const mod = _skillCardMod();
+  if (!mod || !Array.isArray(tools)) {
+    return false;
+  }
+  for (let i = 0; i < tools.length; i += 1) {
+    if (_skillCardPropsOf(tools[i], false)) return true;
+  }
+  return false;
+}
+/** 技能条目 → 卡片 props；拿不到真技能名 ⇒ null（⇒ 继续画通用工具卡片）。 */
+function _skillCardPropsOf(tool, expanded) {
+  const mod = _skillCardMod();
+  if (!mod || typeof mod.skillCardPropsOfTool !== 'function') return null;
+  try {
+    return mod.skillCardPropsOfTool(tool, { expanded: expanded === true }) || null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * 把一个 tools 段拆成「技能卡片 + 通用过程组」两混节点，**保持原有相对次序**
+ * （连续的普通工具仍合成一个 ProcessGroup，与今天同义）。
+ * 只有 `hasSkillToolEntry()` 为真时才会被调用 —— 那一组里没有技能条目时，调用
+ * 方走下方原路径，节点与 key 与今天逐字节相同。
+ *
+ * @param {object[]} tools
+ * @param {boolean} expanded
+ * @param {string} keyBase 调用方的段 key（`g${i}`），子 key 由它派生
+ * @param {Function} h React.createElement（由 MessageBlock 传入，避免本文件
+ *        在模块级持有第二份 createElement 引用）
+ * @returns {object[]}
+ */
+function skillToolSectionNodes(tools, expanded, keyBase, h) {
+  const nodes = [];
+  let run = null;
+  for (let ti = 0; ti < tools.length; ti += 1) {
+    const tool = tools[ti];
+    const props = _skillCardPropsOf(tool, expanded);
+    if (props) {
+      if (run) {
+        nodes.push(
+          h(ProcessGroup, { key: `${keyBase}p${nodes.length}`, tools: run, expanded })
+        );
+        run = null;
+      }
+      const mod = _skillCardMod();
+      nodes.push(h(mod, { key: `${keyBase}s${ti}`, ...props }));
+    } else {
+      if (!run) run = [];
+      run.push(tool);
+    }
+  }
+  if (run) {
+    nodes.push(h(ProcessGroup, { key: `${keyBase}p${nodes.length}`, tools: run, expanded }));
+  }
+  return nodes;
+}
 // 有效列宽单一真源:右栏(railLayout)激活时 ink 只能画到 cols - 栏宽,committed 消息
 // 的白底框若仍按全宽排版就会溢出到槽位里。门控关 → 返回真实列宽 → 逐字节 legacy。
 // 折叠思考行的真实时长(纯叶子 SSOT):把 CC 的「Thought for Ns」绑到 timeline 条目的
@@ -294,6 +403,53 @@ function buildAttachmentEcho(msg, h, Box, Text) {
   return count > 0 ? h(Text, { color: 'blue' }, `  ×${count}`) : null;
 }
 
+/**
+ * committed(<Static>)区的授权决定行(T-048)。
+ *
+ * 治 T-048 的两项:
+ *   项1 全文透显 + 项4 键盘可达 —— 数据层(queryBridgeTimeline.buildDecisionRecord)
+ *     把完整 input 沿行对象下行(argFull);Ctrl+O(`expanded` 全局态)为真且该行确实
+ *     被裁 ⇒ 渲染全文而非 60 字摘要,与内联 Viewport 的鼠标展开等价(committed 区
+ *     物理上点不到,键盘是它的可达路径)。
+ *   项2 展开提示 —— 被裁的行追加「（Ctrl+O 展开）」后缀;这里只提示键盘键,不给
+ *     点击幻想(<Static> 行点不到,见 App.js lineClickAt 的边界注释)。
+ * 门控 KHY_DECISION_LINE_EXPAND(默认开,cardClick.decisionLineExpandEnabled)关 ⇒
+ * 两个增量都不执行,逐字节回退今日(arg = argSummary,无提示)。叶子缺失 ⇒ 同样回退
+ * (不猜默认值)。
+ *
+ * @param {object} msg decision 消息
+ * @param {boolean} expanded Ctrl+O 全局展开态(MessageBlock 的既有 prop)
+ * @param {Function} h React.createElement
+ * @param {object} Box ink Box
+ * @param {object} Text ink Text
+ */
+function _decisionBlock(msg, expanded, h, Box, Text) {
+  const v = require('../permissionNotice').decisionVerdict(msg.decision);
+  const summary = msg.argSummary == null ? '' : String(msg.argSummary);
+  const full = msg.argFull == null ? '' : String(msg.argFull);
+  let expandOn = false;
+  try {
+    const cc = require('./cardClick');
+    expandOn =
+      typeof cc.decisionLineExpandEnabled === 'function'
+        ? cc.decisionLineExpandEnabled(process.env)
+        : false;
+  } catch {
+    expandOn = false; // 叶子缺失 ⇒ 回退今日形态(不猜默认值)
+  }
+  const truncated = expandOn && !!full && full !== summary;
+  const open = truncated && !!expanded;
+  const argText = open ? full : summary;
+  return h(
+    Box,
+    { marginTop: 1 },
+    h(Text, { color: v.color }, v.mark + v.label + '：'),
+    h(Text, { bold: true }, msg.tool || 'tool'),
+    argText ? h(Text, { dimColor: true }, `(${argText})`) : null,
+    truncated && !open ? h(Text, { dimColor: true }, '（Ctrl+O 展开）') : null
+  );
+}
+
 function MessageBlock({ msg, expanded }) {
   const { Box, Text } = inkRuntime.get();
   const h = React.createElement;
@@ -381,7 +537,10 @@ function MessageBlock({ msg, expanded }) {
       if (!hasText && msg.content) {
         pushSection(h(Text, { key: 'content' }, render(msg.content)));
       }
-      ProcessGroup.groupTimeline(timeline).forEach((e, i) => {
+      // 合并策略取自卡片注册表(_mergePolicy:取不到 ⇒ null ⇒ 不传策略 ⇒ 走
+      // ProcessGroup 的既有内联实现,逐字节回到今日行为)。注册表就绪时同一相里的
+      // Read + Edit 会按 family 拆成两个工具组 —— [DESIGN-ARCH-224] 的既定语义。
+      ProcessGroup.groupTimeline(timeline, _mergePolicy()).forEach((e, i) => {
         if (e.type === 'text') {
           if (e.text) {
             pushSection(h(Text, { key: `t${i}` }, render(e.text)));
@@ -418,7 +577,16 @@ function MessageBlock({ msg, expanded }) {
             );
           }
         } else if (e.type === 'tools' && e.tools.length > 0) {
-          pushSection(h(ProcessGroup, { key: `g${i}`, tools: e.tools, expanded }));
+          // [DESIGN-ARCH-224] 这一组里有技能条目 ⇒ 技能画 CcSkillCard、其余照旧
+          // 合成过程组；没有技能条目 ⇒ 下方原路径，节点与 key 逐字节不变。
+          if (hasSkillToolEntry(e.tools)) {
+            const skillNodes = skillToolSectionNodes(e.tools, expanded, `g${i}`, h);
+            for (let n = 0; n < skillNodes.length; n += 1) {
+              pushSection(skillNodes[n]);
+            }
+          } else {
+            pushSection(h(ProcessGroup, { key: `g${i}`, tools: e.tools, expanded }));
+          }
         }
       });
     } else {
@@ -529,16 +697,10 @@ function MessageBlock({ msg, expanded }) {
   // the history shows what was authorized. The wording lives in
   // permissionNotice.decisionVerdict so the in-app Viewport projection
   // (transcriptLines) says exactly the same thing here.
+  // T-048:决策行渲染抽到模块级 _decisionBlock(见其头注)—— MessageBlock 的括号
+  // 跨度不因本功能增长(check-file-ratchet 棘轮),行为不变。
   if (msg.role === 'decision') {
-    const v = require('../permissionNotice').decisionVerdict(msg.decision);
-    const arg = msg.argSummary ? `(${msg.argSummary})` : '';
-    return h(
-      Box,
-      { marginTop: 1 },
-      h(Text, { color: v.color }, v.mark + v.label + '：'),
-      h(Text, { bold: true }, msg.tool || 'tool'),
-      arg ? h(Text, { dimColor: true }, arg) : null
-    );
+    return _decisionBlock(msg, expanded, h, Box, Text);
   }
 
   // Expansion view — a fully-expanded copy of the most recent foldable turn.
@@ -549,7 +711,9 @@ function MessageBlock({ msg, expanded }) {
     const children = [h(Text, { key: 'hdr', color: 'cyan', dimColor: true }, '⤷ 展开上一步详情')];
     const timeline = Array.isArray(msg.timeline) ? msg.timeline : null;
     if (timeline && timeline.length > 0) {
-      ProcessGroup.groupTimeline(timeline).forEach((e, i) => {
+      // 合并策略同 committed 区(_mergePolicy):取不到 ⇒ null ⇒ 不传策略 ⇒ 走
+      // ProcessGroup 的既有内联实现,逐字节回到今日行为。
+      ProcessGroup.groupTimeline(timeline, _mergePolicy()).forEach((e, i) => {
         if (e.type === 'thinking' && e.text) {
           children.push(
             h(
@@ -564,7 +728,15 @@ function MessageBlock({ msg, expanded }) {
             )
           );
         } else if (e.type === 'tools' && e.tools && e.tools.length > 0) {
-          children.push(h(ProcessGroup, { key: `g${i}`, tools: e.tools, expanded: true }));
+          // 同 committed 区：有技能条目 ⇒ 画 CcSkillCard（展开态），否则原路径。
+          if (hasSkillToolEntry(e.tools)) {
+            const skillNodes = skillToolSectionNodes(e.tools, true, `g${i}`, h);
+            for (let n = 0; n < skillNodes.length; n += 1) {
+              children.push(skillNodes[n]);
+            }
+          } else {
+            children.push(h(ProcessGroup, { key: `g${i}`, tools: e.tools, expanded: true }));
+          }
         }
       });
     } else if (Array.isArray(msg.tools) && msg.tools.length > 0) {
@@ -620,6 +792,10 @@ Transcript.adaptPersistedTimeline = adaptPersistedTimeline;
 Transcript.userMsgWhiteBgEnabled = userMsgWhiteBgEnabled;
 Transcript.userMsgBgColor = userMsgBgColor;
 Transcript.userMsgFgColor = userMsgFgColor;
+// skill 卡片挂载的两个纯判据（渲染体本身要 ink 才能跑，这两个不需要；
+// 与 buildUserMessageBox / adaptPersistedTimeline 同属「可测孪生」导出）。
+Transcript.hasSkillToolEntry = hasSkillToolEntry;
+Transcript.skillToolSectionNodes = skillToolSectionNodes;
 // TranscriptView(Ctrl+O 全量视图)用同一个渲染器投影文本行,这样视图里的排版与
 // <Static> committed 区逐字一致 —— 两处各自 require markdownRenderer 会在门控/
 // fail-soft 状态不同时排出两种版式。

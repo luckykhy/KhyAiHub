@@ -265,6 +265,34 @@ async function handleAiContextStats(req, res) {
       } catch {
         /* gateway unavailable → keep env/default fallback chain */
       }
+    } else if (Number(contextWindow) > 0) {
+      // Explicit window (the web slider) may only tighten, never exceed, the
+      // active model's real window — a 200k pick showing a 1M denominator lies
+      // about the percentage and 400/413s when the request is actually sent.
+      // Auto mode sends no model → mirror _getModelInfo (cli/ai.js:252): env pin
+      // first, then the gateway's active pick. getStatus() entries carry NO
+      // active/activeModel field (verified against the live gateway), so that
+      // shape can never resolve a hint here.
+      try {
+        const gw = require('./gateway/aiGateway');
+        const instance = typeof gw.getInstance === 'function' ? gw.getInstance() : gw;
+        let hint = model;
+        if (!hint) {
+          hint = String(process.env.GATEWAY_PREFERRED_MODEL || '').trim();
+        }
+        if (!hint && typeof instance.getActiveAdapter === 'function') {
+          const active = instance.getActiveAdapter();
+          hint = String((active && active.activeModel) || '').trim();
+        }
+        if (hint && typeof instance.getModelContextWindow === 'function') {
+          const resolved = instance.getModelContextWindow(hint);
+          if (resolved > 0 && Number(contextWindow) > resolved) {
+            contextWindow = resolved;
+          }
+        }
+      } catch {
+        /* gateway unavailable → keep the client value, analyze falls through env/default */
+      }
     }
     const isAutoCompactEnabled =
       body && typeof body.isAutoCompactEnabled === 'boolean'
@@ -292,7 +320,16 @@ async function handleAiContextStats(req, res) {
     );
 
     // Gate off (null) → honest empty envelope so the frontend hides the indicator.
-    sendJson(res, 200, { success: true, data: stats || null });
+    // maxKnownContextWindow sits at the envelope TOP level so it stays readable
+    // even when data is null: the largest window across the known-model catalog
+    // (constants/modelContextWindows.js) is the web slider's max — tracked
+    // dynamically instead of a hardcoded literal drifting behind the catalog.
+    const { getMaxKnownContextWindow } = require('../constants/modelContextWindows');
+    sendJson(res, 200, {
+      success: true,
+      data: stats || null,
+      maxKnownContextWindow: getMaxKnownContextWindow(),
+    });
   } catch (err) {
     sendError(res, err.statusCode || 500, err.message || 'Failed to compute context stats');
   }

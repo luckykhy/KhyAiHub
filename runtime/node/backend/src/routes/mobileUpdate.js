@@ -49,13 +49,15 @@ function readCurrent(req) {
 }
 
 /**
- * 发布页地址。只在配了更新源时给，没配就返回 null——手机端对 null 的文案是
+ * 发布页地址。仓库为空才返回 null——手机端对 null 的文案是
  * 「没有可打开发布页的地址」，不是「打开失败」。
  *
- * 拼法沿用 services/domain/network/updateAdapters/portableAdapter.js:52,58：
+ * 拼法沿用 services/domain/network/updateAdapters/portableAdapter.js:55,61：
  * 同一份 `KHY_UPDATE_GITHUB_REPOSITORY` / `UPDATE.GITHUB_REPOSITORY` 派生、同一
- * 个 `https://github.com/${repository}/releases` 形状、空仓库时同样走「未配置」
- * 分支（该仓已于 2026-10-10 删除，拼空串只会得到坏地址）。不在这里立第二个默认仓。
+ * 个 `https://github.com/${repository}/releases` 形状。`UPDATE.GITHUB_REPOSITORY`
+ * 自 2026-11-28 起已是默认分发仓（非空串），所以裸装这里给得出地址，null 分支
+ * 只在默认值被清空时可达（见 serviceDefaults.js 的 UPDATE 块注释）。
+ * 不在这里立第二个默认仓。
  */
 function releasePageUrl(env) {
   const repository = env.KHY_UPDATE_GITHUB_REPOSITORY || UPDATE.GITHUB_REPOSITORY;

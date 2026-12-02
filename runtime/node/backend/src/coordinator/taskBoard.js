@@ -62,6 +62,68 @@ let _db = null;
 const _stmts = {};
 let _available = false;
 
+// ── 单写者租约（ownerLease，对标 mcode runtime-owner-leases/）─────────────
+// 为什么要它：`_initDb` 下面的有界重试只为「启动瞬间的短暂锁」而设；两个进程
+// **长时间**同开 taskboard.db 时，3 次 SQLITE_BUSY 重试耗尽后整块禁用，且期间
+// 两边都在写同一个库。租约把「能不能开库」这个判断前移到 `new Database()` 之前：
+// 拿不到租约的进程**一次都不尝试开库**（重试次数 0），并拿到一条可读的拒绝原因。
+//
+// 只做仲裁，不动存储形态：SQLite / WAL / 文件回退全部保持原样。
+let _lease = null;
+let _leaseRefusal = null;
+
+/** 取任务库的单写者租约。幂等；返回 {ok, degraded?}。 */
+function _acquireBoardLease() {
+  if (_lease) {
+    return { ok: true };
+  }
+  try {
+    const ownerLease = require('../services/ownerLease');
+    const r = ownerLease.acquire(ownerLease.LEASE_NAMES.TASKBOARD_WRITER, {
+      processLabel: 'taskboard',
+    });
+    if (r.ok && r.lease) {
+      _lease = r.lease;
+      _leaseRefusal = null;
+      return { ok: true };
+    }
+    if (r.degraded) {
+      return { ok: true, degraded: true }; // 门控关 → 无租约，行为与今日一致
+    }
+    _leaseRefusal = r.reason || '租约获取失败';
+    return { ok: false, reason: _leaseRefusal };
+  } catch (err) {
+    // 租约模块不可用 → 不静默放行：记下原因并按「拿不到」处理（fail-closed），
+    // 与「模块可用但租约被占」走同一条拒绝路径。
+    _leaseRefusal = `租约模块不可用（${(err && err.message) || err}）——按 fail-closed 拒绝开库`;
+    return { ok: false, reason: _leaseRefusal };
+  }
+}
+
+/** 释放租约（closeDb 时调）。幂等。 */
+function _releaseBoardLease() {
+  if (!_lease) {
+    return;
+  }
+  try {
+    _lease.release();
+  } catch {
+    /* best-effort */
+  }
+  _lease = null;
+}
+
+/** 租约现状（供 /status 与测试观测）。 */
+function getLeaseStatus() {
+  return {
+    held: !!_lease,
+    owner: _lease
+      ? { pid: _lease.pid, instanceId: _lease.instanceId, acquiredAt: _lease.acquiredAt }
+      : null,
+    refusal: _leaseRefusal,
+  };
+}
+
 // ── Database ──
 
 function _dbPath() {
@@ -113,9 +175,19 @@ function _initDb() {
     return false;
   }
 
+  // 单写者租约前置于开库：拿不到就不 new Database（于是 SQLITE_BUSY 重试次数为 0，
+  // 而不是「重试 3 次后禁用」）。拒绝原因经 getLeaseStatus() 可读。
+  const leaseGate = _acquireBoardLease();
+  if (!leaseGate.ok) {
+    _available = false;
+    return false;
+  }
+
   // Bounded retry: two processes opening the shared taskboard.db at the same
   // time can hit SQLITE_BUSY on open/DDL. Retry a bounded number of times so a
   // brief startup lock succeeds instead of permanently disabling the board.
+  // （租约生效后这条只剩「启动瞬间的短暂锁」一种触发场景；长时间双开已被租约挡在
+  //  上面，根本走不到这里。）
   const MAX_OPEN_ATTEMPTS = 3;
   for (let attempt = 1; attempt <= MAX_OPEN_ATTEMPTS; attempt += 1) {
     try {
@@ -988,6 +1060,8 @@ function closeDb() {
   }
   _db = null;
   _available = false;
+  // 租约随关库一起释放：正常退出不得给下一任留阻塞（D）。
+  _releaseBoardLease();
 }
 
 /**
@@ -1026,6 +1100,7 @@ module.exports = {
   // Test / ops hooks
   initDb: _initDb,
   closeDb,
+  getLeaseStatus,
   _resetForTests,
 };
 
@@ -1035,4 +1110,6 @@ function _resetForTests() {
   _db = null;
   _available = false;
   for (const k of Object.keys(_stmts)) delete _stmts[k];
+  _releaseBoardLease();
+  _leaseRefusal = null;
 }

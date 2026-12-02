@@ -28,6 +28,8 @@ const VIRUS_SCAN_ENABLED = process.env.KHY_VIRUS_SCAN_ENABLED === 'true';
 // (env OLLAMA_MODEL still overrides first).
 const { PRIMARY: MODELS } = require('../constants/models');
 const { OLLAMA_HOST: _OLLAMA_HOST_DEFAULT, AI_BACKEND_DEFAULT_PORT } = require('../constants/serviceDefaults');
+const { modelPickOf } = require('./gateway/routeModeOf'); // 透传字段收敛（与 chatHttp(SSE/非流式)共用同一份；窗口守卫收口在 constants 真源层）
+const routeModeChannel = require('./gateway/routeModeChannel'); // routeMode 侧载：白名单装配不透传（aiChatCore.js:357 批注裁决不授权加键）
 const { getDataDir, resolveDataPath } = require('../utils/dataHome');
 const { resolveAnthropicBaseUrl } = require('../utils/proxyBaseUrl');
 
@@ -257,6 +259,7 @@ function getDaemonApp() {
   const a = express();
   a.use(express.json({ limit: '64kb' }));
   a.use('/api/daemon', require('../routes/daemon'));
+  a.use('/api/upstream', require('../routes/upstream'));
   return (_daemonApp = a);
 }
 
@@ -1597,7 +1600,11 @@ async function handleStatus(req, res) {
 const {
   handleChatHttp,
   handleChatStreamHttp,
+  handleControlResponse,
   handlePersonaHttp,
+  createControlTurn,
+  resolveControlResponse,
+  closeAllControlTurns,
   _resolveChatAttachments,
   _isWebInlineImagePathEnabled,
   _summarizeToolResultForStream,
@@ -1611,6 +1618,7 @@ require('./aiManagementChatHttp').setChatHttpDeps({
   parseBody,
   sendJson,
 });
+const collaborationLedgerHttp = require('./collaborationLedgerHttp').createCollaborationLedgerHttp({ parseBody });
 
 async function handleListModels(req, res, adapterKey, searchParams) {
   const gw = getGateway();
@@ -2488,6 +2496,13 @@ async function routeRequest(req, res, pathname, searchParams) {
     return getAiUploadApp()(req, res);
   }
 
+  // Collaboration ledger inspection/maintenance. Authentication is applied by
+  // the server before route dispatch; these endpoints never authorize tools.
+  if (pathname.startsWith('/api/ai/collaboration/')) {
+    const result = await collaborationLedgerHttp.handle(req, res, pathname, searchParams);
+    if (result.status !== 404) return sendJson(res, result.status, result.body);
+  }
+
   // Static routes
   if (method === 'GET' && pathname === '/api/health') {
     return handleHealth(req, res);
@@ -2503,6 +2518,9 @@ async function routeRequest(req, res, pathname, searchParams) {
   }
   if (method === 'POST' && pathname === '/api/ai/chat/stream') {
     return handleChatStreamHttp(req, res);
+  }
+  if (method === 'POST' && pathname === '/api/ai/control-response') {
+    return handleControlResponse(req, res);
   }
   if (method === 'POST' && pathname === '/api/ai/chat') {
     return handleChatHttp(req, res);
@@ -2903,6 +2921,9 @@ function handleWsConnection(ws, req) {
         case 'chat':
           await handleWsChat(session, msg);
           break;
+        case 'control_response':
+          handleWsControlResponse(session, msg);
+          break;
         case 'stop':
           handleWsStop(session);
           break;
@@ -3025,6 +3046,14 @@ async function handleWsChat(session, msg) {
   // so traceAudit stamps every stage under it, and echoed on the structured
   // `error` event so the frontend can drill down to the server-side timeline.
   const requestId = _genChatRequestId();
+  if (session.controlTurn) session.controlTurn.close('replaced');
+  const controlTurn = createControlTurn({
+    sessionId: session.id,
+    runId: requestId,
+    userId: session.user && session.user.id,
+    send: (event) => wsSend(session, event),
+  });
+  session.controlTurn = controlTurn;
   // 任务监控：本轮运行登记在 session 上，stop/断连时由 handleWsStop/cleanupSession
   // 立即收尾；正常出口在 finally 兜底，任何路径都不会留下永远的「在跑」。
   const monitor = getTaskMonitorService();
@@ -3045,12 +3074,39 @@ async function handleWsChat(session, msg) {
   const _REPLY_DEDUP_THRESHOLD = 2; // same text ≥2 times → inject forward directive
 
   try {
-    const result = await getAi().chat(message, {
-      effort,
-      requestId,
-      images: images && images.length ? images : undefined,
-      preferredAdapter: msg.preferredAdapter || undefined,
-      preferredModel: msg.preferredModel || msg.model || undefined,
+    const collaboration = {
+      enabled: true,
+      stage: require('./tool/loop/collaborationStage').resolveCollaborationStage(process.env.KHY_HUMAN_AGENT_STAGE),
+      mode: ['confirm', 'autoEdit', 'plan', 'fullAccess'].includes(String(msg.agentMode || '')) ? msg.agentMode : 'confirm',
+      userId: controlTurn.owner.userId,
+      sessionId: controlTurn.owner.sessionId,
+      runId: requestId,
+      turnId: requestId,
+      ...(typeof msg.taskId === 'string' && msg.taskId.trim() ? { taskId: msg.taskId.trim() } : {}),
+      cwd: msg.cwd || process.cwd(),
+      workspaceRoot: msg.workspaceRoot || msg.cwd || process.cwd(),
+      recorder: controlTurn.recorder,
+      ...(Number(msg.collaboration?.wireVersion || msg.collaborationContext?.wireVersion) === 2 ? { wireVersion: 2 } : {}),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    };
+    const collaborationTraceContext = {
+      collaboration,
+      cwd: collaboration.cwd,
+      workspaceRoot: collaboration.workspaceRoot,
+      runId: requestId,
+      turnId: requestId,
+      userId: controlTurn.owner.userId,
+      sessionId: controlTurn.owner.sessionId,
+    };
+    const result = await controlTurn.broker.runWithContext(controlTurn.owner, () =>
+      routeModeChannel.run(requestId, msg, () => getAi().chat(message, {
+        effort,
+        requestId,
+        approvalBroker: controlTurn.broker,
+        collaboration,
+        collaborationTraceContext,
+        images: images && images.length ? images : undefined,
+        ...modelPickOf(msg),
       onChunk: (chunk) => {
         if (!session.isGenerating) {
           return;
@@ -3109,6 +3165,8 @@ async function handleWsChat(session, msg) {
           });
         } else if (chunk.type === 'cost') {
           wsSend(session, { type: 'cost', data: chunk });
+        } else if (chunk.type === 'status') {
+          wsSend(session, { type: 'status', text: String(chunk.text || ''), timestamp: Date.now() }); // 与 SSE 通道同形；此前 WS 丢网关路由状态行（模式轴定带/改道播报）
         }
       },
       onToolDiff: (payload) => {
@@ -3118,17 +3176,7 @@ async function handleWsChat(session, msg) {
         const ev = _buildToolDiffEvent(payload);
         if (ev) wsSend(session, ev);
       },
-      onControlRequest: ({ requestId, request } = {}) => {
-        if (!session.isGenerating) {
-          return undefined;
-        }
-        wsSend(session, {
-          type: 'control_request',
-          requestId: String(requestId || '').trim(),
-          request: request && typeof request === 'object' ? request : {},
-        });
-        return undefined;
-      },
+      onControlRequest: (payload) => controlTurn.onControlRequest(payload),
       onFallback: (info) => {
         wsSend(session, {
           type: 'fallback',
@@ -3138,7 +3186,7 @@ async function handleWsChat(session, msg) {
           errorType: info.failedErrorType,
         });
       },
-    });
+    })));
 
     // Send tool calls if any
     if (result.commands?.length > 0) {
@@ -3208,7 +3256,10 @@ async function handleWsChat(session, msg) {
       wsSend(session, { type: 'error', message: `Chat failed: ${err.message}` });
     }
   } finally {
+    const wasCancelled = !session.isGenerating;
     session.isGenerating = false;
+    controlTurn.close(wasCancelled ? 'cancelled' : 'completed');
+    if (session.controlTurn === controlTurn) session.controlTurn = null;
     // endRun 对已收尾的运行返回 false（stop/断连已提前收尾），这里只兜底正常出口。
     monitor.endRun(monitorKey, monitorOutcome);
     if (session.taskMonitorKey === monitorKey) session.taskMonitorKey = null;
@@ -3253,8 +3304,39 @@ function _wsSendStructuredFailure(session, input, ctx, requestId) {
   return true;
 }
 
+function handleWsControlResponse(session, msg) {
+  if (!session.authenticated) {
+    return wsSend(session, { type: 'error', code: 'AUTH_REQUIRED', message: 'Not authenticated' });
+  }
+  const body = {
+    requestId: String(msg && msg.requestId || '').trim(),
+    sessionId: String(msg && msg.sessionId || session.id).trim(),
+    runId: String(msg && msg.runId || '').trim(),
+    response: msg && msg.response,
+  };
+  const result = resolveControlResponse(body, session.user);
+  if (!result.ok) {
+    return wsSend(session, {
+      type: 'control_response_ack',
+      requestId: body.requestId,
+      success: false,
+      code: result.code,
+    });
+  }
+  wsSend(session, {
+    type: 'control_response_ack',
+    requestId: body.requestId,
+    success: true,
+    duplicate: result.duplicate === true,
+  });
+}
+
 function handleWsStop(session) {
   session.isGenerating = false;
+  if (session.controlTurn) {
+    session.controlTurn.close('cancelled');
+    session.controlTurn = null;
+  }
   if (session.taskMonitorKey) {
     getTaskMonitorService().endRun(session.taskMonitorKey, {
       status: 'cancelled',
@@ -3284,6 +3366,10 @@ function cleanupSession(sessionId) {
   const session = _sessions.get(sessionId);
   if (session) {
     session.isGenerating = false;
+    if (session.controlTurn) {
+      session.controlTurn.close('disconnected');
+      session.controlTurn = null;
+    }
     if (session.taskMonitorKey) {
       // 断连后 onChunk 全部丢弃（首行 isGenerating 闸门），这轮不会再有可见产出。
       getTaskMonitorService().endRun(session.taskMonitorKey, {
@@ -3525,7 +3611,7 @@ function start(port, hooks = {}) {
       // Daemon control routes — public (no auth). Login.vue calls /api/daemon/ensure
       // on mount before the user has any credential; /api/daemon/keepalive is called
       // every 30 s by useDaemonHealth to prevent the idle-timeout kill.
-      if (pathname.startsWith('/api/daemon')) {
+      if (pathname.startsWith('/api/daemon') || pathname.startsWith('/api/upstream')) {
         return getDaemonApp()(req, res);
       }
 
@@ -3771,6 +3857,7 @@ function stop() {
     }
 
     // Notify all sessions
+    closeAllControlTurns('server-stopped');
     for (const [id, session] of _sessions) {
       wsSend(session, { type: 'error', message: 'Server shutting down' });
       try {
@@ -3879,6 +3966,9 @@ module.exports = {
     // human-readable card + trace). Exposed for unit tests with mocked req/res.
     handleAttributionDetail,
     _wsSendStructuredFailure,
+    handleWsControlResponse,
+    createControlTurn,
+    resolveControlResponse,
     _genChatRequestId,
     // Gateway read-through cache helpers (Redis-backed, memory fallback).
     cachedGatewayPayload,

@@ -55,12 +55,45 @@
  *   在屏幕上是一小块有边界的区域,而不是几条和答复混在一起的 dim 文字。
  *   **不传 / 传 null 时逐字节不变**:`linePropsAt` 的第四参缺省即走回 `base`,
  *   节点数、prop 数都不变(与 lineRoles 同一条硬承诺)。
+ *
+ * ── hoveredLine + lineHoverAt props(T-048 决策行悬浮高亮,可选)────────────────
+ *   `hoveredLine` = 当前被悬浮的行下标(null = 无);`lineHoverAt(rowIdx)` 返回该行
+ *   的 `{onMouseOver,onMouseOut}` 或 null。两者都**不传 / 返回 null 时逐字节不变**
+ *   (同 lineRoles/lineFolds 的硬承诺):命中判据只有「该行带 decision 折叠锚点」这
+ *   一条(锚点是行类型的唯一真源),由 App 侧的 lineHoverAt  closure 携带行下标给出,
+ *   Viewport 不做任何坐标反查。高亮样式取仓内既有 hover 色先例的 token(蓝)。
  */
 
 const React = require('react');
 
 const inkRuntime = require('../inkRuntime');
 const { userLineTextProps, thinkingLineTextProps } = require('../userMessageStyle');
+
+// T-048 项3:决策行悬浮高亮的 ink props。色 token 取仓内既有 hover 先例
+// (ToolLines 的 TOOL_CARD_COLOR.hover = 'blue');字色用白保对比 —— 蓝底上的默认
+// 前景在多数终端偏暗。与思考块的暗紫底(#241f38)刻意分叉:两者对比方向不同,且决策
+// 行与思维链行永不同时出现(前者是 decision 消息、后者是 assistant timeline 段)。
+const DECISION_HOVER_BG = 'blue';
+const DECISION_HOVER_TEXT_PROPS = { backgroundColor: DECISION_HOVER_BG, color: 'white' };
+
+/**
+ * 一行的交互 props(点击 + 悬浮 handler,T-048 新增悬浮那一半)。
+ *
+ * 抽成模块级函数的收益:Viewport 本体的括号跨度不因本功能增长
+ * (check-file-ratchet 的 maxFuncLines 棘轮),且「两个回调都返 null ⇒ 一个 prop
+ * 都不挂」这条逐字节回退承诺只有一个实现处。行下标由两个回调的闭包各自携带,
+ * 本函数不做任何坐标反查(与 cardClick.js 同一判据)。
+ *
+ * @param {Function|null} lineClickAt `lineClickAt(rowIdx)` → fn|null
+ * @param {Function|null} lineHoverAt `lineHoverAt(rowIdx)` → {onMouseOver,onMouseOut}|null
+ * @param {number} rowIdx
+ * @returns {object} 该行 Box 要 spread 的 props(无 handler 时为 {})
+ */
+function _rowInteractProps(lineClickAt, lineHoverAt, rowIdx) {
+  const clickFn = lineClickAt ? lineClickAt(rowIdx) : null;
+  const hoverFn = lineHoverAt ? lineHoverAt(rowIdx) : null;
+  return { ...(clickFn ? { onClick: clickFn } : null), ...(hoverFn || null) };
+}
 
 /**
  * 一行该带的 ink `<Text>` props(纯函数,供单测与渲染两侧共用)。
@@ -73,9 +106,12 @@ const { userLineTextProps, thinkingLineTextProps } = require('../userMessageStyl
  * @param {Array|null} [lineFolds] 与 `lines` **同长同序**的折叠锚点数组
  *   (`…Records` 的 `folds`)。不传 / null → 不加任何思维链底色(与 lineRoles 同一条
  *   逐字节回退承诺)。
+ * @param {number|null} [hoverRow] T-048:当前被悬浮的行下标。不传 / null → 不加任何
+ *   悬浮高亮(同上的逐字节回退硬承诺);等于 `rowIdx` 且该行带 decision 锚点 →
+ *   整行上 hover 底色。**只作用于被 hover 的那一行**,绝不影响其他行。
  * @returns {{backgroundColor:string,color:string,bold:boolean}|null}
  */
-function linePropsAt(lineRoles, rowIdx, env = process.env, lineFolds = null) {
+function linePropsAt(lineRoles, rowIdx, env = process.env, lineFolds = null, hoverRow = null) {
   const base = Array.isArray(lineRoles) ? userLineTextProps(lineRoles[rowIdx], env) : null;
   if (!Array.isArray(lineFolds)) {
     return base;
@@ -83,7 +119,21 @@ function linePropsAt(lineRoles, rowIdx, env = process.env, lineFolds = null) {
   const think = thinkingLineTextProps(lineFolds[rowIdx], env);
   // 合并而不是替换:思维链行恒非 user 行(两者判据不相交),但保持 `base` 在前可让
   // 将来的行类型既带角色样式又带底色时,底色后到并覆盖 —— 与直觉一致。
-  return think ? { ...(base || {}), ...think } : base;
+  const merged = think ? { ...(base || {}), ...think } : base;
+  // T-045 主动线分区:分区标签行(folds 的 `{kind:'zone'}`)整行 dim 化 —— 与
+  // splitTaskLinesBySource 的 dim 标签先例同一观感,只是那条走在 Ink 组件里,
+  // 这条走在「纯文本行 + 平行锚点数组」上(元数据仍不塞进行文本)。标签行不带
+  // key ⇒ lineClickAt 的三类判据永不命中它(分区纯呈现,不可点)。
+  if (lineFolds[rowIdx] && lineFolds[rowIdx].kind === 'zone') {
+    return { ...(merged || {}), dimColor: true };
+  }
+  // T-048 项3(悬浮高亮):判据 = 行下标相等 + 该行带 decision 折叠锚点。锚点是
+  // 「这是决策行」的唯一真源(folds 与 lines 同长同序),不靠文本前缀反推 —— 那是
+  // 第二份判据,改文案就静默失效。hoverRow 缺省即整个分支不执行。
+  if (hoverRow === rowIdx && lineFolds[rowIdx] && lineFolds[rowIdx].kind === 'decision') {
+    return { ...(merged || {}), ...DECISION_HOVER_TEXT_PROPS };
+  }
+  return merged;
 }
 
 function Viewport({
@@ -103,12 +153,20 @@ function Viewport({
   // 与 `lines` 同长同序的折叠锚点数组(`…Records` 的 `folds`);null → 不加思维链
   // 底色(与 lineRoles 同一条逐字节回退承诺)。
   lineFolds = null,
+  // T-048:当前被悬浮的行下标(决策行悬浮高亮)。null → 不加任何悬浮底色
+  // (逐字节回退硬承诺,见文件头)。
+  hoveredLine = null,
   // 逐行点击命中(可选)。**唯一**用途是给「折叠成一行、点击可展开」的行挂 handler:
   // `lineClickAt(rowIdx)` 返回函数 → 该行 Box 带 onClick;返回 null → 该行**完全不挂**
   // 任何 handler,collectLayout 不会把它收进命中区。rowIdx 是 `lines` 的**绝对下标**,
   // 由闭包携带 —— 因此调用方**不需要**做任何「屏幕行 → 数组下标」的坐标反查
   // (那条算术只有选区层需要,见 App.js onSelectEvent 与 cardClick.js 的同一判据)。
   lineClickAt = null,
+  // T-048:逐行悬浮 handler(可选)。与 lineClickAt 同一范式:`lineHoverAt(rowIdx)`
+  // 返回 `{onMouseOver,onMouseOut}` → 该行 Box 挂上;返回 null → 一个 prop 都不挂
+  // (collectLayout 不收它,逐字节回退)。dispatcher 的 hover 状态机(1003)经这两个
+  // handler 把「指针在哪一行」喂给 App 的 hoveredLine state。
+  lineHoverAt = null,
   autoScroll = false,
   showIndicator = true,
   emptyText = '',
@@ -162,17 +220,17 @@ function Viewport({
       const rowIdx = start + i;
       // 本行的角色样式。`lineRoles` 不传 → 恒 null → 下面的 `h(Text, null, …)` /
       // `{ inverse: true }` 与改动前**逐字节一致**(硬承诺,见文件头)。
-      const lineProps = linePropsAt(lineRoles, rowIdx, process.env, lineFolds);
-      // 点击 handler:不传 lineClickAt / 该行不可点 → `null` → 下面三处 Box 的 props
-      // 与改动前**逐字节一致**(硬承诺,同 lineRoles)。
-      const clickFn = lineClickAt ? lineClickAt(rowIdx) : null;
-      const clickProps = clickFn ? { onClick: clickFn } : null;
+      // 第五参 hoveredLine(T-048):不传/传 null → 不加任何悬浮底色(同一硬承诺)。
+      const lineProps = linePropsAt(lineRoles, rowIdx, process.env, lineFolds, hoveredLine);
+      // 本行的交互 props(点击 + 悬浮 handler)。两个回调都不传 / 该行不可点不可悬
+      // → `{}` → 下面三处 Box 的 props 与改动前**逐字节一致**(硬承诺,同 lineRoles)。
+      const interactProps = _rowInteractProps(lineClickAt, lineHoverAt, rowIdx);
       // ── 无反色路径:单 Text,props 只可能来自 lineRoles ──────────────────
       if (!hasSelection) {
         rows.push(
           h(
             Box,
-            { key: `vl-${rowIdx}`, ...clickProps },
+            { key: `vl-${rowIdx}`, ...interactProps },
             h(Text, lineProps, line || ' ')
           )
         );
@@ -183,7 +241,7 @@ function Viewport({
         rows.push(
           h(
             Box,
-            { key: `vl-${rowIdx}`, ...clickProps },
+            { key: `vl-${rowIdx}`, ...interactProps },
             h(Text, lineProps, seg.head || ' ')
           )
         );
@@ -195,7 +253,7 @@ function Viewport({
       rows.push(
         h(
           Box,
-          { key: `vl-${rowIdx}`, ...clickProps },
+          { key: `vl-${rowIdx}`, ...interactProps },
           h(Text, lineProps, seg.head),
           h(Text, lineProps ? { ...lineProps, inverse: true } : { inverse: true }, seg.mid),
           h(Text, lineProps, seg.tail)

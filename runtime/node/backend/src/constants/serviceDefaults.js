@@ -136,9 +136,20 @@ const OPENCLAW_GATEWAY_CONNECT_TIMEOUT_MS = parseInt(
   10,
 );
 const OPENCLAW_GATEWAY_REQUEST_TIMEOUT_MS = parseInt(
-  process.env.KHY_OPENCLAW_GATEWAY_REQUEST_TIMEOUT_MS || '60000',
+  process.env.KHY_OPENCLAW_GATEWAY_REQUEST_TIMEOUT || '60000',
   10,
 );
+
+// ── 本机 OpenClaw/Amoo OpenAI 兼容反代（token → PC 证书）────────────────────
+// 与上面的 SSH/WebSocket 网关是两条不同传输；这里只服务 127.0.0.1:8899/v1。
+const OPENCLAW_LOCAL_DEFAULT_PORT = parseInt(process.env.KHY_OPENCLAW_LOCAL_PORT || '8899', 10);
+const OPENCLAW_LOCAL_DEFAULT_BASE_URL = process.env.KHY_OPENCLAW_LOCAL_BASE_URL
+  || `http://127.0.0.1:${OPENCLAW_LOCAL_DEFAULT_PORT}/v1`;
+const OPENCLAW_LOCAL_TOKEN_TIMEOUT_MS = parseInt(
+  process.env.KHY_OPENCLAW_LOCAL_TOKEN_TIMEOUT_MS || '3000',
+  10,
+);
+
 
 // ── 手机桥接（khy-os → StepBridge on the phone）默认值 ───────────────────────
 // 单一真源：services/domain/network/phone/phoneBridgeConfig.js 从这里取，
@@ -726,19 +737,39 @@ const CPA_SERVICE = Object.freeze({
 //
 // 2026-10-10：这里原先硬编码默认仓 `luckykhy/khy_os`，该**公共仓已删除**
 // （它只有 1 个 Release —— v1.1.8 / 2026-07-26，而工程版本早已到 1.2.0，
-// 也就是说这个默认值从 7 月底起就一直在报错答案）。删除后三个默认值全部改为空串：
-// 没有更新源时，探针应明确报「未配置」，而不是去请求一个拼出来的坏 URL。
-// 部署侧用 KHY_UPDATE_GITHUB_REPOSITORY / KHY_UPDATE_GITHUB_RELEASES_API /
-// KHY_UPDATE_GITHUB_REPOSITORY_API 指定真实源。
+// 也就是说这个默认值从 7 月底起就一直在报错答案）。当时把三个默认值全部清空，
+// 代价是裸装永远报「未配置更新源」——没有一个安装能在不设 env 时检查更新。
+// 分发仓现在有固定落点（luckykhy/KhyAiHub，见 AGENTS.md「分发仓」拓扑），
+// 所以只有 repository 重新有了默认值，两个 API 端点仍是空串。
+//
+// 别把「未配置」当裸装的读数：那三处判定都要求 repository 为空
+// （latestVersionResolver.js:121、portableAdapter.js:58 及其 :96 的 throw），
+// 有了默认值就不可达。裸装实测（2026-11-28，桩 fetch 记 URL）：
+//   · 仓库元数据探针真发 https://api.github.com/repos/<repository>，取到默认分支
+//     后再发 raw 上的 package.json；
+//   · release 列表探针不发请求 —— updateChannelRouter.js:82 在 repository 等于默认仓
+//     时返回本条空串，fetchJson 报「版本查询端点必须使用 HTTPS」，把配置缺口说成协议
+//     错误，正是 latestVersionResolver.js:115-117 警告过的那种误报；
+//   · preview 轨道同样落到那条空串，仍抛「未配置更新源」；
+//   · stable/dev 索引地址由 repository 派生并实发请求，资产未发布时（实测
+//     releases/latest/download/update-index-stable.json = HTTP 404）报的是
+//     「update index request failed: HTTP 404」。闭合它靠 [DESIGN-ARCH-232] §8 M1-4
+//     把索引发出去，不是靠改这里的默认值。
+// 派生副作用：PAYLOAD.GITHUB_REPOSITORY / RELEASE_DOWNLOAD_BASE_URL（本文件下方）不再是
+// 空串；downloadsCatalog.js:71 与 mobileUpdate.js:52 的发布页地址在裸装下不再是 null。
+// 部署侧仍可用 KHY_UPDATE_GITHUB_REPOSITORY / KHY_UPDATE_GITHUB_RELEASES_API /
+// KHY_UPDATE_GITHUB_REPOSITORY_API 覆盖。
 const UPDATE = Object.freeze({
-  GITHUB_REPOSITORY: process.env.KHY_UPDATE_GITHUB_REPOSITORY || '',
+  GITHUB_REPOSITORY: process.env.KHY_UPDATE_GITHUB_REPOSITORY || 'luckykhy/KhyAiHub',
   GITHUB_RELEASES_API: process.env.KHY_UPDATE_GITHUB_RELEASES_API || '',
   GITHUB_REPOSITORY_API: process.env.KHY_UPDATE_GITHUB_REPOSITORY_API || '',
   GITHUB_RAW_BASE_URL: process.env.KHY_UPDATE_GITHUB_RAW_BASE_URL || 'https://raw.githubusercontent.com',
   // The runnable backend manifest on GitHub's default branch is also a release surface:
   // it may advance before a GitHub Release/tag is created.
+  // 原值 services/backend/package.json 在本仓不存在（services/ 整层已并入 runtime/），
+  // 于是这条 path 的 raw 请求永远 404。
   GITHUB_VERSION_MANIFEST_PATH:
-    process.env.KHY_UPDATE_GITHUB_VERSION_MANIFEST_PATH || 'services/backend/package.json',
+    process.env.KHY_UPDATE_GITHUB_VERSION_MANIFEST_PATH || 'runtime/node/backend/package.json',
   GITHUB_TAG_PATTERN: 'v<version>',
   PROBE_TIMEOUT_MS: parseInt(process.env.KHY_UPDATE_PROBE_TIMEOUT_MS || '8000', 10),
   PROBE_TOTAL_TIMEOUT_MS: parseInt(process.env.KHY_UPDATE_PROBE_TOTAL_TIMEOUT_MS || '10000', 10),
@@ -750,6 +781,17 @@ const UPDATE = Object.freeze({
   NPM_REGISTRY_URL: process.env.KHY_UPDATE_NPM_REGISTRY_URL || 'https://registry.npmjs.org',
   // Published PyPI package names, in priority order. Update allowlist — never from model input.
   PACKAGE_CANDIDATES: Object.freeze(['khy-os', 'khy-quant']),
+
+  // 成员级增量（zip range 下载）阈值。M2 的 fetcher 从这里读，不在下载路径里重复字面量。
+  // 全部是待真包校准的初始值（方案 [arch232] §7.1），校准即改本处。
+  ZIP_MEMBER_MERGE_GAP_BYTES: 262144,
+  ZIP_MEMBER_MAX_REQUEST_BYTES: 8388608,
+  ZIP_MEMBER_FALLBACK_RATIO: 0.6,
+  ZIP_MEMBER_FALLBACK_COUNT: 2000,
+  ZIP_MEMBER_MAX_SINGLE_BYTES: 16777216,
+  // 磁盘前置检查的固定余量：要求 free ≥ 2 × assemblyBytes + 本值。
+  // 它不是绝对下限——余量之外的 2 倍组装树由 assemblyBytes 算，别直接拿去比。
+  ZIP_MEMBER_MIN_FREE_BYTES: 67108864,
 });
 
 // Runtime assets excluded from install packages live beside their immutable
@@ -945,6 +987,9 @@ const exported = {
   OPENCLAW_GATEWAY_SSH_READY_TIMEOUT_MS,
   OPENCLAW_GATEWAY_CONNECT_TIMEOUT_MS,
   OPENCLAW_GATEWAY_REQUEST_TIMEOUT_MS,
+  OPENCLAW_LOCAL_DEFAULT_PORT,
+  OPENCLAW_LOCAL_DEFAULT_BASE_URL,
+  OPENCLAW_LOCAL_TOKEN_TIMEOUT_MS,
   // Portable copy root single source of truth (khy portable sync)
   PORTABLE_ROOT_DEFAULT,
   // Geolocation single source of truth (GetLocation tool)

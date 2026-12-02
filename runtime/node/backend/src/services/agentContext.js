@@ -22,6 +22,28 @@ const crypto = require('crypto');
 const fs = require('fs');
 
 const { UNKNOWN_MODEL_CONTEXT_WINDOW } = require('../constants/contextWindowDefaults');
+const { matchesToolName } = require('../utils/toolNameVariants');
+
+function copyToolList(value) {
+  return Array.isArray(value) ? [...value] : null;
+}
+
+function intersectAllowedTools(parentTools, childTools) {
+  const parent = copyToolList(parentTools);
+  const child = copyToolList(childTools);
+  if (!parent) return child;
+  if (!child) return parent;
+  if (parent.includes('*')) return child;
+  if (child.includes('*')) return parent;
+
+  let registry = null;
+  try {
+    registry = require('../tools');
+  } catch {
+    /* normalized-name intersection still applies without the registry */
+  }
+  return parent.filter((name) => matchesToolName(name, child, registry));
+}
 
 // Symbol-keyed flag to prevent duplicate tool-pool rebuilds within a single context
 const BUILT = Symbol('agentContext.built');
@@ -36,6 +58,7 @@ class AgentContext {
    * @param {object} [opts.config] - Own config overrides
    * @param {Iterable<string>} [opts.inheritRevealed] - Revealed tools from parent
    * @param {string|null} [opts.toolFilter] - Tool profile filter name
+   * @param {Array<string>|null} [opts.allowedTools] - Allowlist of tool names this agent may use
    * @param {Array<string>|null} [opts.disallowedTools] - Denylist of tool names this agent must not use
    * @param {string} [opts.role] - Agent role (explore, coder, reviewer, general)
    * @param {Array} [opts.systemPromptPrefix] - Shared system prompt prefix for cache reuse
@@ -101,8 +124,11 @@ class AgentContext {
     /** @type {string|null} Tool profile filter name */
     this.toolFilter = opts.toolFilter || null;
 
+    /** @type {Array<string>|null} Allowlist of tool names this agent may use */
+    this.allowedTools = copyToolList(opts.allowedTools);
+
     /** @type {Array<string>|null} Denylist of tool names this agent must not use */
-    this.disallowedTools = opts.disallowedTools || null;
+    this.disallowedTools = copyToolList(opts.disallowedTools);
 
     // Symbol-keyed flag to prevent double rebuild
     this[BUILT] = false;
@@ -250,7 +276,10 @@ class AgentContext {
       parentConfig: this.config,
       inheritRevealed: [...this.revealedDeferred],
       toolFilter: childOpts.toolFilter || this.toolFilter,
-      disallowedTools: childOpts.disallowedTools || this.disallowedTools,
+      allowedTools: intersectAllowedTools(this.allowedTools, childOpts.allowedTools),
+      disallowedTools: [
+        ...new Set([...(this.disallowedTools || []), ...(childOpts.disallowedTools || [])]),
+      ],
       role: childOpts.role || this.role,
       config: childOpts.config,
       sharedFileCache: shareFileCache ? this.fileReadCache : null,
@@ -273,6 +302,8 @@ class AgentContext {
       depth: this.depth,
       role: this.role,
       toolFilter: this.toolFilter,
+      allowedTools: copyToolList(this.allowedTools),
+      disallowedTools: copyToolList(this.disallowedTools),
       revealedCount: this.revealedDeferred.size,
       fileCacheSize: this.fileReadCache.size,
       built: this[BUILT],
@@ -299,6 +330,8 @@ class AgentContext {
       depth: this.depth,
       role: this.role,
       toolFilter: this.toolFilter,
+      allowedTools: copyToolList(this.allowedTools),
+      disallowedTools: copyToolList(this.disallowedTools),
       config: flatConfig,
       revealedDeferred: [...this.revealedDeferred],
       systemPromptPrefix: this.systemPromptPrefix,
@@ -323,6 +356,8 @@ class AgentContext {
       depth: json.depth,
       role: json.role,
       toolFilter: json.toolFilter,
+      allowedTools: json.allowedTools,
+      disallowedTools: json.disallowedTools,
       config: json.config || {},
       inheritRevealed: json.revealedDeferred || [],
       systemPromptPrefix: json.systemPromptPrefix || null,
