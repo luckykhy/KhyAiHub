@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-01T12:52:18.096Z",
+  "before": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "authMode": "amoo-token",
+    "tokenFingerprint": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+    "serial": "f59acc1aa2dff62415e307b15ed731fc",
+    "issuedAt": 1796129469391,
+    "expiresAt": 1796215869391,
+    "ttlMs": 86400000,
+    "expiresInMs": 86331983,
+    "renewalDue": false,
+    "lastRenewAt": 0,
+    "lastRenewError": "",
+    "renewCount": 0
+  },
+  "shortened": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "authMode": "amoo-token",
+    "tokenFingerprint": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+    "serial": "ae2b07688dc3d8e3d499ada3b52f5a9d",
+    "issuedAt": 1796043738597,
+    "expiresAt": 1796130138597,
+    "ttlMs": 86400000,
+    "expiresInMs": 601077,
+    "renewalDue": true,
+    "lastRenewAt": 1796129537518,
+    "lastRenewError": "",
+    "renewCount": 1
+  },
+  "after": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "authMode": "amoo-token",
+    "tokenFingerprint": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+    "serial": "38d7bef1345682bb01df63acca9b8994",
+    "issuedAt": 1796129539012,
+    "expiresAt": 1796215939012,
+    "ttlMs": 86400000,
+    "expiresInMs": 86400944,
+    "renewalDue": false,
+    "lastRenewAt": 1796129537921,
+    "lastRenewError": "",
+    "renewCount": 1
+  },
+  "renewed": true
+}

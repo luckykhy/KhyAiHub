@@ -1,0 +1,3 @@
+SHA256 的 D:\Portable\1-code\Khyaihub\delivery\channel\mobile\khy-os-client-app\build\app\outputs\flutter-apk\app-debug-signed.apk 哈希:
+4a616bc87fadbedd4a8f1e5218d8393f17a9dbecbe45c5a0b3b4d45963f7bd79
+CertUtil: -hashfile 命令成功完成。

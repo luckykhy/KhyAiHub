@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-01T13:02:12.337Z",
+  "providerId": "amoo-api",
+  "providerName": "Amoo API",
+  "baseUrl": "http://127.0.0.1:8899/v1",
+  "models": [
+    "openclaw/default",
+    "openclaw/main",
+    "openclaw/proactive",
+    "openclaw/task-bot"
+  ],
+  "inOrder": true,
+  "hasKey": true
+}

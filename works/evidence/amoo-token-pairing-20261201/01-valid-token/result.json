@@ -1,0 +1,37 @@
+{
+  "at": "2026-12-01T12:51:08.354Z",
+  "token_source": "acceptance-fixture",
+  "paired": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "authMode": "amoo-token",
+    "tokenFingerprint": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+    "serial": "f59acc1aa2dff62415e307b15ed731fc",
+    "issuedAt": 1796129469391,
+    "expiresAt": 1796215869391,
+    "ttlMs": 86400000,
+    "expiresInMs": 86401038,
+    "renewalDue": false,
+    "lastRenewAt": 0,
+    "lastRenewError": "",
+    "renewCount": 0
+  },
+  "cert": {
+    "ok": true,
+    "v": 2,
+    "device_id": "ab63ab1370c84f98",
+    "cert_serial": "f59acc1aa2dff62415e307b15ed731fc",
+    "not_before": 1796129469391,
+    "not_after": 1796215869391,
+    "sig_present": true
+  },
+  "calls": [
+    "http://127.0.0.1:8896/pair/token"
+  ],
+  "ping": {
+    "status": 200,
+    "ok": true,
+    "body": "{\"ok\":true,\"pong\":1796129469463,\"pid\":20893,\"heartbeat_seq\":378,\"heartbeat_age_ms\":50,\"heartbeat_stale\":false}"
+  }
+}

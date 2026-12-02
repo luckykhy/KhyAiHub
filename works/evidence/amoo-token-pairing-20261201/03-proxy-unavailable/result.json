@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-01T12:51:59.769Z",
+  "ok": false,
+  "code": "amoo_token_validation_unavailable",
+  "error": "本机 OpenClaw 反代不可达或响应异常；请确认 8899 已启动 本机 OpenClaw 8899 反代未启动或不可达；请先启动反代。",
+  "credential_exists": false,
+  "calls": [
+    "http://127.0.0.1:8896/pair/token"
+  ]
+}
