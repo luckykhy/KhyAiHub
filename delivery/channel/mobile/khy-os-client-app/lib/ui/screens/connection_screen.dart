@@ -103,7 +103,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         _progress = '连接 $address（第 $attempt/$maxAttempts 次）…';
       });
       try {
-        await widget.api.verifyAndSave(address);
+        final existing = await widget.api.loadConnection();
+        await widget.api.verifyAndSave(
+          address,
+          deviceId: existing?.apiBaseUrl == address ? existing?.deviceId : null,
+        );
         if (!mounted) return;
         setState(() => _progress = null);
         widget.onConnected();
@@ -200,7 +204,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       // Payload is `{"apiBaseUrl": "..."}` from `khy mobile app`, not a query
       // string — see PairingPayloadParser for the full contract.
       final pairing = PairingPayloadParser.parse(payload);
-      await widget.api.verifyAndSave(pairing.apiBaseUrl);
+      await widget.api.verifyAndSave(pairing.apiBaseUrl, deviceId: pairing.deviceId);
       if (mounted) {
         widget.onConnected();
       }

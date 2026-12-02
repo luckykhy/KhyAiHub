@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import '../../core/config/app_config.dart';
 import '../../core/gateway/khyos_api.dart';
+import '../../core/family_vault/crypto/family_vault_crypto.dart';
+import '../../core/family_vault/profile/family_vault_runtime.dart';
+import '../../core/family_vault/sync/family_vault_sync_client.dart';
 import '../../core/network/dns_resolver.dart';
 import '../../core/network/network_autofix.dart';
 import '../../core/network/smart_dns.dart';
@@ -52,6 +55,8 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
   /// 路由，思维链不会因为是"旧屏"而 silently 缺席。
   final Map<String, String> _reasoningById = {};
   AppConfigData? _cfg;
+  FamilyStandaloneCredential? _familyCredential;
+  String _familyProfileId = '';
   KhyOsApi? _api;
   AppMode _mode = AppMode.standalone;
   String? _connStatus;
@@ -232,13 +237,53 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
   Future<void> _sendMessage() async {
     final text = _input.text.trim();
     if (!_canSend || text.isEmpty) return;
-    if (_mode == AppMode.remote && (_api == null || !_api!.isAuthenticated)) {
-      _showError('未连接', '请先连接到 khy-os 后端');
-      return;
+    _familyCredential = null;
+    _familyProfileId = '';
+    final familyRuntime = FamilyVaultRuntime.instance;
+    final vault = await familyRuntime.status();
+    _familyProfileId = vault.activeProfileId;
+    if (_mode == AppMode.remote) {
+      if (_api == null || !_api!.isAuthenticated) {
+        _showError('未连接', '请先连接到 khy-os 后端');
+        return;
+      }
+      if (_familyProfileId.isNotEmpty) {
+        final connection = await _api!.loadConnection();
+        final deviceId = connection?.deviceId ?? '';
+        if (deviceId.isEmpty) {
+          _showError('可信节点未连接', '请重新配对支持家庭保险库的可信节点。');
+          return;
+        }
+        try {
+          await familyRuntime.assertRemoteNodeReady(deviceId);
+        } on RemoteVaultReadyException catch (error) {
+          _showError('远程家庭保险库不可用', error.message);
+          return;
+        } catch (_) {
+          _showError('远程家庭保险库不可用', '可信节点未连接');
+          return;
+        }
+      }
     }
-    if (_mode == AppMode.standalone && (_cfg == null || !_cfg!.isConfigured)) {
-      _showError('API 未配置', '请在设置中配置 API Key');
-      return;
+    if (_mode == AppMode.standalone) {
+      if (_familyProfileId.isNotEmpty) {
+        try {
+          _familyCredential = await familyRuntime.resolveStandaloneCredential();
+        } on FamilyVaultException catch (error) {
+          _showError('家庭保险库不可用', error.message);
+          return;
+        } catch (_) {
+          _showError('家庭保险库不可用', '请先解锁家庭保险库并绑定可用 Key。');
+          return;
+        }
+        if (_familyCredential!.endpoint.isEmpty || _familyCredential!.model.isEmpty) {
+          _showError('家庭 Profile 未配置完整', '请设置 Endpoint 与默认模型。');
+          return;
+        }
+      } else if (_cfg == null || !_cfg!.isConfigured) {
+        _showError('API 未配置', '请在设置中配置 API Key');
+        return;
+      }
     }
     _logger.i(LogCategory.ui, '用户发送消息', details: {'text_length': text.length, 'mode': _mode.name});
     _updateTitleFromFirstMessage(text);
@@ -263,7 +308,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
   Future<void> _sendRemote(String text, String id) async {
     try {
       final h = _msgs.where((m) => m.content.isNotEmpty && m.id != id).map((m) => {'role': m.role == MessageRole.user ? 'user' : 'assistant', 'content': m.content}).toList();
-      await for (final ev in _api!.streamChat(question: text, history: h)) {
+      await for (final ev in _api!.streamChat(question: text, history: h, profileId: _familyProfileId.isEmpty ? null : _familyProfileId)) {
         final t = ev['type'];
         if (t == 'chunk') { _appendContent(id, (ev['content'] ?? '').toString()); }
         else if (t == 'thinking_content') { _appendReasoning(id, (ev['text'] ?? '').toString()); }
@@ -280,10 +325,15 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
 
   Future<void> _sendStandalone(String text, String id) async {
     final startTime = DateTime.now();
+    final familyCredential = _familyCredential;
+    final requestConfig = familyCredential == null
+        ? _cfg!
+        : _cfg!.copyWith(baseUrl: familyCredential.endpoint, model: familyCredential.model);
+    final requestKey = familyCredential?.secret ?? _cfg!.effectiveApiKey;
     try {
       final h = _msgs.where((m) => m.content.isNotEmpty && m.id != id).map((m) => {'role': m.role == MessageRole.user ? 'user' : 'assistant', 'content': m.content}).toList();
-      final basePrompt = _cfg!.systemPrompt.isNotEmpty
-          ? _cfg!.systemPrompt
+      final basePrompt = requestConfig.systemPrompt.isNotEmpty
+          ? requestConfig.systemPrompt
           : '你是 khy-os AI 助手，运行在用户的 Android 手机上。你可以帮用户打开应用、管理剪贴板、计算数学表达式、执行无障碍操作等。使用工具完成用户请求。';
       // Append skills summary for AI awareness
       final skillsSummary = _buildSkillsSummary();
@@ -299,17 +349,17 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
 
       for (var loop = 0; loop < 5; loop++) {
         final requestData = {
-          'model': _cfg!.model,
+          'model': requestConfig.model,
           'messages': messages,
           'temperature': 0.7,
           'max_tokens': 4096,
         };
         if (tools.isNotEmpty) requestData['tools'] = tools;
 
-        final resp = await dio.post('${_cfg!.baseUrl}/chat/completions',
+        final resp = await dio.post('${requestConfig.baseUrl}/chat/completions',
           data: requestData,
           options: Options(
-            headers: {'Authorization': 'Bearer ${_cfg!.effectiveApiKey}', 'Content-Type': 'application/json'},
+            headers: {'Authorization': 'Bearer $requestKey', 'Content-Type': 'application/json'},
           ),
         );
 
@@ -333,7 +383,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
         if (toolCalls == null || toolCalls.isEmpty) {
           if (content.isEmpty) _setError(id, '无响应内容');
           final duration = DateTime.now().difference(startTime).inMilliseconds;
-          _logger.api(provider: _cfg!.baseUrl, model: _cfg!.model, action: 'chat', success: true, durationMs: duration, tokensOut: content.length);
+          _logger.api(provider: requestConfig.baseUrl, model: requestConfig.model, action: 'chat', success: true, durationMs: duration, tokensOut: content.length);
           return;
         }
 
@@ -379,18 +429,23 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
 
       // Max loops reached
       final duration = DateTime.now().difference(startTime).inMilliseconds;
-      _logger.api(provider: _cfg!.baseUrl, model: _cfg!.model, action: 'chat', success: true, durationMs: duration);
+      _logger.api(provider: requestConfig.baseUrl, model: requestConfig.model, action: 'chat', success: true, durationMs: duration);
     } on DioException catch (e) {
-      if (e.type == DioExceptionType.connectionError && e.message?.contains('Failed host lookup') == true) {
+      if (e.type == DioExceptionType.connectionError && e.message?.contains('Failed host lookup') == true && familyCredential == null) {
         _logger.i(LogCategory.dns, 'DNS 失败，尝试 IP 直连');
         await _sendWithIpDirect(text, id, startTime);
         return;
       }
-      _handleDioErr(e, id);
+      if (familyCredential != null) {
+        _setError(id, '家庭 Key 请求失败，请检查网络或节点状态');
+      } else {
+        _handleDioErr(e, id);
+      }
     } catch (e) {
-      _logger.e(LogCategory.api, '独立模式请求失败', error: e);
-      _setError(id, '错误: $e');
+      if (familyCredential == null) _logger.e(LogCategory.api, '独立模式请求失败', error: e);
+      _setError(id, familyCredential == null ? '错误: $e' : '家庭 Key 请求失败');
     } finally {
+      _familyCredential = null;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -438,6 +493,12 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
   }
 
   Future<void> _sendWithIpDirect(String text, String id, DateTime startTime) async {
+    if (_familyCredential != null) {
+      _setError(id, '家庭 Key 不允许通过 IP 直连降级发送，请检查 DNS 后重试');
+      return;
+    }
+    final requestConfig = _cfg!;
+    final requestKey = _cfg!.effectiveApiKey;
     try {
       final hostname = extractHostname(_cfg!.baseUrl);
       final ip = await _smartDns.resolveBest(hostname);
@@ -448,8 +509,8 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
       _logger.i(LogCategory.dns, '使用 IP 直连: $ip');
 
       final h = _msgs.where((m) => m.content.isNotEmpty && m.id != id).map((m) => {'role': m.role == MessageRole.user ? 'user' : 'assistant', 'content': m.content}).toList();
-      final basePrompt = _cfg!.systemPrompt.isNotEmpty
-          ? _cfg!.systemPrompt
+      final basePrompt = requestConfig.systemPrompt.isNotEmpty
+          ? requestConfig.systemPrompt
           : '你是 khy-os AI 助手，运行在用户的 Android 手机上。你可以帮用户打开应用、管理剪贴板、计算数学表达式、执行无障碍操作等。使用工具完成用户请求。';
       final skillsSummary = _buildSkillsSummary();
       final sysPrompt = '$basePrompt\n\n$skillsSummary';
@@ -467,7 +528,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
 
       for (var loop = 0; loop < 5; loop++) {
         final requestData = {
-          'model': _cfg!.model,
+          'model': requestConfig.model,
           'messages': messages,
           'temperature': 0.7,
           'max_tokens': 4096,
@@ -477,7 +538,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
         final resp = await dio.post('https://$ip/chat/completions',
           data: requestData,
           options: Options(headers: {
-            'Authorization': 'Bearer ${_cfg!.effectiveApiKey}',
+            'Authorization': 'Bearer $requestKey',
             'Content-Type': 'application/json',
             'Host': hostname,
           }),
@@ -494,7 +555,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
         if (toolCalls == null || toolCalls.isEmpty) {
           if (content.isEmpty) _setError(id, '无响应内容');
           final duration = DateTime.now().difference(startTime).inMilliseconds;
-          _logger.api(provider: '$ip ($hostname)', model: _cfg!.model, action: 'chat', success: true, durationMs: duration, tokensOut: content.length);
+          _logger.api(provider: '$ip ($hostname)', model: requestConfig.model, action: 'chat', success: true, durationMs: duration, tokensOut: content.length);
           return;
         }
 

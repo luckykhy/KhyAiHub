@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../core/services/battery_guard.dart';
 import '../../core/services/device_control.dart';
 import '../screens/battery_guide_screen.dart';
-import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
 
 /// 电池白名单的非阻断式底部提示面板。

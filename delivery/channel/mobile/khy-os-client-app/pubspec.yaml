@@ -43,6 +43,9 @@ dependencies:
   # server certificate's DER for the built-in pin. Already in the lock as a
   # transitive dep; same rationale as `http` above.
   crypto: ^3.0.7
+  # Family vault KDF + AES-GCM. Already present transitively through encrypt;
+  # declared directly because the vault protocol must pin the implementation.
+  pointycastle: 3.9.1
 
   # Security
   flutter_secure_storage: ^9.2.4
@@ -78,6 +81,8 @@ dependencies:
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   # 真机集成测试（跑在设备上的真 App 里，通过 VM service 驱动 widget 树）。
   #

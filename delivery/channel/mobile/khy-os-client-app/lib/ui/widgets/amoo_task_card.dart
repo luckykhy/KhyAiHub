@@ -11,6 +11,8 @@ import '../../core/services/chat_target.dart';
 import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
 
+typedef AmooTaskCompletion = void Function({String? error, bool unknown});
+
 /// amoo 反代卡片：在 khy-os 首页直接和 amoo 对话。
 ///
 /// 为什么不放在 amoo_composer 那个 bottom sheet 里：那个 sheet 是「把文本投递给
@@ -48,7 +50,7 @@ class AmooTaskCard extends StatefulWidget {
   final ValueChanged<String>? onReply;
 
   /// 这一轮结束（成功/失败/中断）时回调一次，让调用方收尾（清忙态等）。
-  final VoidCallback? onFinished;
+  final AmooTaskCompletion? onFinished;
 
   AmooTaskCard({
     super.key,
@@ -57,8 +59,8 @@ class AmooTaskCard extends StatefulWidget {
     GlobalKey<AmooTaskCardState>? cardKey,
     this.onReply,
     this.onFinished,
-  })  : target = target ?? _fallback,
-        cardKey = cardKey ?? GlobalKey<AmooTaskCardState>();
+  }) : target = target ?? _fallback,
+       cardKey = cardKey ?? GlobalKey<AmooTaskCardState>();
 
   static final ChatTargetNotifier _fallback = ChatTargetNotifier();
 
@@ -71,8 +73,9 @@ class AmooTaskCardState extends State<AmooTaskCard> {
 
   late final ChatTargetNotifier _target = widget.target;
 
-  late final TextEditingController _input =
-      TextEditingController(text: widget.initialText);
+  late final TextEditingController _input = TextEditingController(
+    text: widget.initialText,
+  );
 
   AmooAskState _state = AmooAskState.idle;
   String _status = '空闲';
@@ -80,6 +83,8 @@ class AmooTaskCardState extends State<AmooTaskCard> {
   String _recoveryHint = '';
   bool _needsOpenAmoo = false;
   bool _sending = false;
+  bool _pollInFlight = false;
+  int _turnSeq = 0;
   Timer? _poller;
 
   /// 当前这笔提问在库里的行 id。-1 = 库不可用，这一笔没有本地记录。
@@ -151,9 +156,10 @@ class AmooTaskCardState extends State<AmooTaskCard> {
     final text = raw.trim();
     if (text.isEmpty || _sending || _running) {
       // 被拒也要让调用方收尾：它已经建好了消息对，不收尾就会一直显示忙态。
-      widget.onFinished?.call();
+      widget.onFinished?.call(error: 'amoo 拒绝了这次提问', unknown: true);
       return false;
     }
+    _turnSeq++;
     setState(() {
       _sending = true;
       _failureHint = '';
@@ -184,13 +190,14 @@ class AmooTaskCardState extends State<AmooTaskCard> {
         // 但 apex 路径读不到窗口时（聊天页被清出返回栈）给的建议同样是"去开一次"，
         // 文案里点了这个按钮名却不把它画出来，等于让用户去找一个不存在的控件。
         // 判据改成"失败原因是否在原生侧就建议去开 amoo"——两边保持同一个事实来源。
-        _needsOpenAmoo = outcome.code == AmooAskFailure.amooNotForeground ||
+        _needsOpenAmoo =
+            outcome.code == AmooAskFailure.amooNotForeground ||
             outcome.message.contains('打开 amoo') ||
             outcome.failureDetail.contains('打开 amoo');
       });
       // 必须通知调用方收尾。少了这一句，_busy 会一直停在 true——发送按钮从此
       // 再也点不动，而用户看到的是"没反应"，不是"失败了"。上一轮就是这么卡住的。
-      widget.onFinished?.call();
+      widget.onFinished?.call(error: outcome.failureDetail);
       return false;
     }
     await AmooTurnStore.instance.markRunning(_rowId, outcome.job);
@@ -210,47 +217,62 @@ class AmooTaskCardState extends State<AmooTaskCard> {
   }
 
   Future<void> _pollOnce() async {
-    final outcome = await AmooChatService.poll();
-    if (!mounted) return;
-    if (!outcome.ok) {
-      // 轮询失败不等于 amoo 失败：可能是通道抖动。保留 running 态继续轮，
-      // 但状态行要说清是「问不到状态」，不能假装还在等 amoo。
-      setState(() => _status =
-          '${amooWaitingLabel(askedAtMs: _askedAtMs)}（状态读取失败，重试中）');
-      return;
-    }
-    setState(() {
-      _state = outcome.state;
-      _status = outcome.statusLine;
-      if (outcome.state == AmooAskState.failed) {
-        _failureHint = outcome.error;
-        // 同 sendWith：原生说"去开 amoo"时，按钮必须真的在。
-        _needsOpenAmoo = outcome.code == AmooAskFailure.amooNotForeground ||
-            outcome.message.contains('打开 amoo') ||
-            outcome.error.contains('打开 amoo');
+    if (_pollInFlight) return;
+    _pollInFlight = true;
+    final turnSeq = _turnSeq;
+    final rowId = _rowId;
+    try {
+      final outcome = await AmooChatService.poll();
+      if (!mounted || turnSeq != _turnSeq || rowId != _rowId) return;
+      if (!outcome.ok) {
+        // 轮询失败不等于 amoo 失败：可能是通道抖动。保留 running 态继续轮，
+        // 但状态行要说清是「问不到状态」，不能假装还在等 amoo。
+        setState(
+          () => _status =
+              '${amooWaitingLabel(askedAtMs: _askedAtMs)}（状态读取失败，重试中）',
+        );
+        return;
       }
-    });
-    // 长回复是流式写进同一个气泡的，所以 running 期间每次读到新文本都要推出去，
-    // 不能等 done——等的话用户要盯着"正在思考"干等 6 分钟才看见第一行字。
-    if (outcome.reply.trim().isNotEmpty) widget.onReply?.call(outcome.reply);
-    if (outcome.state != AmooAskState.running) {
-      _poller?.cancel();
-      _poller = null;
-      widget.onFinished?.call();
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      await AmooTurnStore.instance.settle(
-        _rowId,
-        state: outcome.state == AmooAskState.done
-            ? AmooTurnState.done
-            : AmooTurnState.failed,
-        reply: outcome.state == AmooAskState.done ? outcome.reply : null,
-        error: outcome.error,
-        settledAt: stamp,
-      );
+      setState(() {
+        _state = outcome.state;
+        _status = outcome.statusLine;
+        if (outcome.state == AmooAskState.failed) {
+          _failureHint = outcome.error;
+          // 同 sendWith：原生说"去开 amoo"时，按钮必须真的在。
+          _needsOpenAmoo =
+              outcome.code == AmooAskFailure.amooNotForeground ||
+              outcome.message.contains('打开 amoo') ||
+              outcome.error.contains('打开 amoo');
+        }
+      });
+      // 长回复是流式写进同一个气泡的，所以 running 期间每次读到新文本都要推出去，
+      // 不能等 done——等的话用户要盯着"正在思考"干等 6 分钟才看见第一行字。
+      if (outcome.reply.trim().isNotEmpty) widget.onReply?.call(outcome.reply);
+      if (outcome.state != AmooAskState.running) {
+        _poller?.cancel();
+        _poller = null;
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        await AmooTurnStore.instance.settle(
+          rowId,
+          state: outcome.state == AmooAskState.done
+              ? AmooTurnState.done
+              : AmooTurnState.failed,
+          reply: outcome.state == AmooAskState.done ? outcome.reply : null,
+          error: outcome.error,
+          settledAt: stamp,
+        );
+        if (!mounted || turnSeq != _turnSeq || rowId != _rowId) return;
+        widget.onFinished?.call(
+          error: outcome.state == AmooAskState.done ? null : outcome.error,
+        );
+      }
+    } finally {
+      _pollInFlight = false;
     }
   }
 
   Future<void> _stop() async {
+    _turnSeq++;
     final ok = await AmooChatService.stop();
     final stamp = DateTime.now().millisecondsSinceEpoch;
     await AmooTurnStore.instance.settle(
@@ -266,7 +288,10 @@ class AmooTaskCardState extends State<AmooTaskCard> {
     });
     _poller?.cancel();
     _poller = null;
-    widget.onFinished?.call();
+    widget.onFinished?.call(
+      error: ok ? '已请求中断，amoo 可能仍在回答' : '中断请求失败',
+      unknown: true,
+    );
     _poller = null;
     _state = AmooAskState.failed;
   }
@@ -292,7 +317,9 @@ class AmooTaskCardState extends State<AmooTaskCard> {
 
     return Card(
       margin: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.page, vertical: AppSpacing.dense),
+        horizontal: AppSpacing.page,
+        vertical: AppSpacing.dense,
+      ),
       // 输入框直接贴在卡上：主题卡自带 1px 描边（app_theme.dart cardTheme 的
       // side），叠上 OutlineInputBorder 就是双线，所以这里去掉 side 留 surface 底。
       shape: RoundedRectangleBorder(
@@ -360,7 +387,9 @@ class AmooTaskCardState extends State<AmooTaskCard> {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 10),
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: cs.primary.withValues(alpha: AppAlpha.weakFill),
                   borderRadius: BorderRadius.circular(AppRadius.small),
@@ -402,30 +431,33 @@ class AmooTaskCardState extends State<AmooTaskCard> {
             if (_failureHint.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.inner),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: cs.error.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(AppRadius.small),
                   border: Border.all(
-                      color: cs.error.withValues(alpha: AppAlpha.strokeWeak)),
+                    color: cs.error.withValues(alpha: AppAlpha.strokeWeak),
+                  ),
                 ),
-                child: Text(
-                  _failureHint,
-                  style: const TextStyle(fontSize: 12),
-                ),
+                child: Text(_failureHint, style: const TextStyle(fontSize: 12)),
               ),
             ],
             if (_recoveryHint.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.inner),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: cs.error.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(AppRadius.small),
                   border: Border.all(
-                      color: cs.error.withValues(alpha: AppAlpha.strokeWeak)),
+                    color: cs.error.withValues(alpha: AppAlpha.strokeWeak),
+                  ),
                 ),
                 child: Text(
                   _recoveryHint,

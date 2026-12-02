@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
+
 import 'ui/theme/app_theme.dart';
 import 'ui/theme/app_colors.dart';
 import 'ui/theme/design_tokens.dart';
@@ -24,6 +25,9 @@ import 'ui/screens/settings_screen_new.dart';
 import 'ui/screens/task_status_screen.dart';
 import 'core/gateway/khyos_api.dart';
 import 'core/floating/floating_task_hub.dart';
+import 'core/floating/task_state.dart';
+import 'core/floating/terminal_handoff.dart';
+import 'core/floating/terminal_navigation_coordinator.dart';
 import 'core/ilink/ilink_wechat_gate.dart';
 import 'core/services/app_logger.dart';
 import 'core/services/bridge_link.dart';
@@ -31,6 +35,11 @@ import 'core/services/device_control.dart';
 import 'core/workspace/workspace_store.dart';
 
 final khyOsApiProvider = Provider<KhyOsApi>((ref) => KhyOsApi());
+
+final GlobalKey<KhyOsHomeState> khyHomeKey = GlobalKey<KhyOsHomeState>();
+final GlobalKey<ChatScreenNewState> chatScreenKey =
+    GlobalKey<ChatScreenNewState>();
+TerminalNavigationCoordinator? _terminalNavigator;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,15 +57,38 @@ void main() async {
   // 微信 bot 通道冷启动恢复：读到已确认凭据且用户开关还开着，才拉起
   // 轮询 + 前台服务。通道是可选能力，任何失败不得拖住 App 启动。
   unawaited(IlinkWeChatGate.instance.resumeFromDisk());
-  // 悬浮状态层冷启动：开关开着才真正起（内部自读配置）。它管 task_state.json
-  // 的写入与悬浮信箱的消费——没有它，悬浮窗输入会在重启后石沉大海。
+  // 悬浮状态层冷启动：运行时常驻，是否画胶囊由保存的开关决定。它管
+  // task_state.json 的写入与悬浮信箱的消费——没有它，悬浮窗输入会在重启后石沉大海。
   unawaited(FloatingTaskHub.instance.ensureStarted());
   // 出向链路（断点一）：设备主动连服务端。不监听任何端口，不依赖 adb。
   // 没有 link_target.txt 时它安静地什么都不做（link=file），启动路径不受影响。
   unawaited(BridgeLink.instance.ensureStarted());
   // 悬浮窗页脚「打开任务副屏」：导航必须由 UI 层做（core 不 import ui），
   // 这里把导航句柄交给 hub 的信箱分派。副屏热路径见 _openTaskStatus。
-  FloatingTaskHub.instance.openStatusHandler = _openTaskStatus;
+  FloatingTaskHub.instance.openStatusHandler = (request) =>
+      _openTaskStatus(request);
+  _terminalNavigator = TerminalNavigationCoordinator(
+    hub: FloatingTaskHub.instance,
+    isForeground: () async =>
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        await DeviceControl.isAppForeground(),
+    navigate: _openTaskStatus,
+  );
+  unawaited(
+    FloatingTaskHub.instance.ensureStarted().then((_) {
+      _terminalNavigator?.start();
+    }),
+  );
+  DeviceControl.onPendingTaskOpen.listen((raw) async {
+    await _openTaskStatus(
+      OpenStatusRequest(
+        source: 'tap',
+        taskId: raw['taskId'],
+        runId: raw['runId'],
+        terminalEventId: raw['terminalEventId'],
+      ),
+    );
+  });
   runZonedGuarded(
     () => runApp(const ProviderScope(child: KhyOsApp())),
     (error, stack) => AppLogger().recordError(
@@ -140,19 +172,152 @@ class KhyOsApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
-      home: const KhyOsHome(),
+      home: KhyOsHome(key: khyHomeKey),
     );
   }
 }
 
-/// 悬浮信箱 openStatus 的导航动作。导航器还没起来（启动进行中）时不消费
-/// pending——resume / 下一次信箱分派会再来。
-Future<void> _openTaskStatus() async {
+/// 悬浮信箱 openStatus 与前台终态自动返回共用的导航动作。
+final Map<String, DateTime> _claimedTaskOpens = <String, DateTime>{};
+final Set<String> _inFlightTaskOpens = <String>{};
+
+Future<bool> _openTaskStatus(OpenStatusRequest request) async {
+  final key =
+      request.terminalEventId != null && request.terminalEventId!.isNotEmpty
+      ? request.terminalEventId!
+      : '${request.taskId ?? ''}|${request.runId ?? ''}';
+  final now = DateTime.now();
+  _claimedTaskOpens.removeWhere(
+    (_, at) => now.difference(at) > const Duration(seconds: 5),
+  );
+  if (request.source != 'retry' &&
+      key.length > 1 &&
+      _claimedTaskOpens.containsKey(key)) {
+    return true;
+  }
+  if (key.length > 1 && _inFlightTaskOpens.contains(key)) return true;
+  if (key.length > 1) {
+    _claimedTaskOpens[key] = now;
+    _inFlightTaskOpens.add(key);
+  }
+  bool ok;
+  try {
+    ok = await _openTaskStatusOnce(request);
+  } finally {
+    if (key.length > 1) _inFlightTaskOpens.remove(key);
+  }
+  if (!ok && key.length > 1) _claimedTaskOpens.remove(key);
+  return ok;
+}
+
+Future<bool> _openTaskStatusOnce(OpenStatusRequest request) async {
+  final nav = KhyOsApp.navigatorKey.currentState;
+  if (nav == null) return false;
+  final hub = FloatingTaskHub.instance;
+  var handoff = request.handoff;
+  if (handoff == null &&
+      (request.taskId != null ||
+          request.runId != null ||
+          request.terminalEventId != null)) {
+    handoff = hub.handoffs.consume(
+      taskId: request.taskId,
+      runId: request.runId,
+      eventId: request.terminalEventId,
+    );
+  }
+  var snapshot = handoff?.snapshot;
+  if (snapshot == null) {
+    final current = hub.controller?.current;
+    final hasIdentity =
+        request.taskId != null ||
+        request.runId != null ||
+        request.terminalEventId != null;
+    if (hasIdentity &&
+        current != null &&
+        ((request.taskId != null && current.taskId != request.taskId) ||
+            (request.runId != null && current.runId != request.runId) ||
+            (request.terminalEventId != null &&
+                current.terminalEventId != request.terminalEventId))) {
+      return false;
+    }
+    snapshot = current;
+  }
+  if (snapshot == null) return false;
+  final targetSnapshot = snapshot;
+  final conversationId =
+      handoff?.conversationId ?? targetSnapshot.conversationId;
+  final chatOrigin = handoff?.origin != null
+      ? const <TaskEntrypoint>{
+          TaskEntrypoint.chat,
+          TaskEntrypoint.remote,
+          TaskEntrypoint.driver,
+          TaskEntrypoint.amoo,
+        }.contains(handoff!.origin)
+      : const <TaskEntrypoint>{
+          TaskEntrypoint.chat,
+          TaskEntrypoint.remote,
+          TaskEntrypoint.driver,
+          TaskEntrypoint.amoo,
+        }.contains(targetSnapshot.origin);
+  if (chatOrigin &&
+      conversationId != null &&
+      conversationId.isNotEmpty &&
+      (handoff != null || targetSnapshot.isTerminal)) {
+    final opened =
+        await chatScreenKey.currentState?.openConversation(
+          conversationId,
+          revealMessageId: handoff?.messageId ?? targetSnapshot.messageId,
+        ) ??
+        false;
+    if (!opened) {
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => TaskStatusScreen(
+            initialSnapshot: targetSnapshot,
+            taskId: targetSnapshot.taskId,
+            runId: targetSnapshot.runId,
+            onReturn: () => _openTaskStatus(
+              OpenStatusRequest(
+                source: 'retry',
+                taskId: targetSnapshot.taskId,
+                runId: targetSnapshot.runId,
+                terminalEventId: targetSnapshot.terminalEventId,
+                handoff: TerminalHandoff(
+                  snapshot: targetSnapshot,
+                  outcome: targetSnapshot.phase,
+                ),
+              ),
+            ),
+            onNewTask: _startNewTaskFromStatus,
+          ),
+        ),
+      );
+      return true;
+    }
+    nav.popUntil((route) => route.isFirst);
+    khyHomeKey.currentState?.showChat();
+    return true;
+  }
+  nav.push(
+    MaterialPageRoute(
+      builder: (_) => TaskStatusScreen(
+        initialSnapshot: targetSnapshot.isTerminal ? targetSnapshot : null,
+        taskId: targetSnapshot.taskId,
+        runId: targetSnapshot.runId,
+        onNewTask: _startNewTaskFromStatus,
+      ),
+    ),
+  );
+  return true;
+}
+
+Future<void> _startNewTaskFromStatus() async {
   final nav = KhyOsApp.navigatorKey.currentState;
   if (nav == null) return;
-  if (!FloatingTaskHub.instance.takePendingOpenStatus()) return;
-  unawaited(nav.push(
-      MaterialPageRoute(builder: (_) => const TaskStatusScreen())));
+  final started = await chatScreenKey.currentState?.startNewTask() ?? false;
+  if (!started) return;
+  nav.popUntil((route) => route.isFirst);
+  khyHomeKey.currentState?.showChat();
 }
 
 /// App 外入口（悬浮窗「点此恢复」）的页内路由请求：路由名暂存在原生侧
@@ -165,9 +330,25 @@ Future<void> _openPendingRoute() async {
   if (nav == null) return;
   final route = await DeviceControl.consumePendingRoute();
   if (route == 'permission-center') {
-    unawaited(nav.push(
-        MaterialPageRoute(builder: (_) => const PermissionCenterScreen())));
+    unawaited(
+      nav.push(
+        MaterialPageRoute(builder: (_) => const PermissionCenterScreen()),
+      ),
+    );
   }
+}
+
+Future<void> _openNativePendingTask() async {
+  final raw = await DeviceControl.consumePendingTaskOpen();
+  if (raw == null) return;
+  await _openTaskStatus(
+    OpenStatusRequest(
+      source: 'tap',
+      taskId: raw['taskId'],
+      runId: raw['runId'],
+      terminalEventId: raw['terminalEventId'],
+    ),
+  );
 }
 
 /// Main home screen with bottom navigation
@@ -175,10 +356,10 @@ class KhyOsHome extends ConsumerStatefulWidget {
   const KhyOsHome({super.key});
 
   @override
-  ConsumerState<KhyOsHome> createState() => _KhyOsHomeState();
+  ConsumerState<KhyOsHome> createState() => KhyOsHomeState();
 }
 
-class _KhyOsHomeState extends ConsumerState<KhyOsHome>
+class KhyOsHomeState extends ConsumerState<KhyOsHome>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _tabIndex = 0;
   final KhyOsApi _api = KhyOsApi();
@@ -204,13 +385,17 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
   static final Animatable<double> _tabBounce = TweenSequence<double>(
     <TweenSequenceItem<double>>[
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0, end: 1)
-            .chain(CurveTween(curve: Curves.easeOut)),
+        tween: Tween<double>(
+          begin: 0,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 40,
       ),
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 1, end: 0)
-            .chain(CurveTween(curve: Curves.easeOutBack)),
+        tween: Tween<double>(
+          begin: 1,
+          end: 0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
         weight: 60,
       ),
     ],
@@ -288,10 +473,14 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final nav = KhyOsApp.navigatorKey.currentState;
       if (nav == null) return;
-      final ctx = nav.context;
-      if (ctx == null) return;
-      await BatteryPromptSheet.maybeShow(ctx);
+      await BatteryPromptSheet.maybeShow(nav.context);
     });
+  }
+
+  void showChat() {
+    if (!mounted || _tabIndex == 2) return;
+    setState(() => _tabIndex = 2);
+    AppLogger().setScreen(_tabTitles[_tabIndex]);
   }
 
   @override
@@ -300,7 +489,9 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
     // 这里负责落标记与切换主界面）。
     if (state == AppLifecycleState.resumed) {
       // 悬浮窗点过「打开任务副屏」但当时导航器还没就绪的请求，回来补上。
-      unawaited(_openTaskStatus());
+      final pendingOpen = FloatingTaskHub.instance.takePendingOpenStatus();
+      if (pendingOpen != null) unawaited(_openTaskStatus(pendingOpen));
+      unawaited(_openNativePendingTask());
       // 悬浮窗「点此恢复」的页内路由请求（权限中心），同一条 resumed 通道。
       unawaited(_openPendingRoute());
       _recheckGate();
@@ -342,10 +533,7 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
     }
 
     if (!_gateDone) {
-      return _GateChecklistScreen(
-        onGranted: _completeGate,
-        onSkip: _skipGate,
-      );
+      return _GateChecklistScreen(onGranted: _completeGate, onSkip: _skipGate);
     }
 
     final screens = [
@@ -363,7 +551,7 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
       // visibleTick：授权位（无障碍）在别处被改过的话，控制台要靠「变成可见」
       // 这个信号复测——否则授权后横幅永远挂着（用户实测踩过）。
       ConsoleScreen(visibleTick: _tabIndex),
-      ChatScreenNew(api: _api, visibleTick: _tabIndex),
+      ChatScreenNew(key: chatScreenKey, api: _api, visibleTick: _tabIndex),
       // 原来是 SkillsScreenNew（一个技能网格）。换成工具与智能体总览：
       // 技能只是能力的一种，而用户真正问的是"这 App 到底能干什么、谁干的、
       // 要不要先做点什么"——那需要工具清单、桥状态、智能体可用性一起答。
@@ -379,9 +567,10 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
       SettingsScreenNew(
         visibleTick: _tabIndex,
         onExit: () {
-        if (!mounted) return;
-        setState(() => _tabIndex = 0);
-      }),
+          if (!mounted) return;
+          setState(() => _tabIndex = 0);
+        },
+      ),
     ];
 
     return Scaffold(
@@ -392,10 +581,7 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
         // 仍然铺满整屏，桌宠层是 Positioned，不受这个 fit 影响。
         fit: StackFit.expand,
         children: [
-          IndexedStack(
-            index: _tabIndex,
-            children: screens,
-          ),
+          IndexedStack(index: _tabIndex, children: screens),
           // 桌宠浮层：Positioned 只让它占自己那个盒子，不铺满屏幕，
           // 因此不会吞掉页面的触摸。层级在内容之上、玻璃底栏之下。
           const Positioned(
@@ -477,8 +663,9 @@ class _KhyOsHomeState extends ConsumerState<KhyOsHome>
                 const SizedBox(height: AppSpacing.dense),
                 Text(
                   '文件管理器 · AI 助手',
-                  style:
-                      AppText.secondary.copyWith(color: palette.textSecondary),
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.section),
                 const _DotLoader(),
@@ -556,8 +743,10 @@ class _DotLoader extends StatefulWidget {
 
 class _DotLoaderState extends State<_DotLoader>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: AppDuration.dots);
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: AppDuration.dots,
+  );
 
   @override
   void didChangeDependencies() {
@@ -739,10 +928,7 @@ class _GateChecklistScreenState extends State<_GateChecklistScreen>
               children: [
                 for (var i = 0; i < items.length; i++) ...[
                   if (i > 0) const SizedBox(width: AppSpacing.dense),
-                  _GateProgressSegment(
-                    lit: i < grantedCount,
-                    palette: palette,
-                  ),
+                  _GateProgressSegment(lit: i < grantedCount, palette: palette),
                 ],
               ],
             ),

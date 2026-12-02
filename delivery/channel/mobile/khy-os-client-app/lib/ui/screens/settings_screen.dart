@@ -7,6 +7,7 @@ import '../widgets/project_info_card.dart';
 import '../../core/config/provider_presets.dart';
 import '../../core/gateway/khyos_api.dart';
 import '../screens/connection_screen.dart';
+import 'family_vault_screen.dart';
 import '../screens/network_diagnostic_screen.dart';
 import '../widgets/khy_brand_mark.dart';
 
@@ -260,6 +261,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (!mounted) return;
                   messenger.showSnackBar(
                     SnackBar(content: const Text('已断开连接')),
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildSectionCard(
+            title: '家庭保险库',
+            icon: Icons.shield_outlined,
+            color: cs.primary,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('家庭成员 Profile / E2EE Vault'),
+                subtitle: const Text('Key 加密保存、每日预算与可信节点同步'),
+                leading: const Icon(Icons.family_restroom),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const FamilyVaultScreen()),
                   );
                 },
               ),

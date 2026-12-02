@@ -17,17 +17,17 @@ class AppTheme {
     final scheme = ColorScheme(
       brightness: p.brightness,
       primary: p.primary,
-      onPrimary: Colors.white,
+      onPrimary: AppColors.brandInk,
       // Container tones are derived rather than stored: the 14% tint has to
       // follow whichever primary the brightness picked.
       primaryContainer: p.primary.withValues(alpha: 0.14),
       onPrimaryContainer: p.primary,
       secondary: p.accent,
-      onSecondary: Colors.white,
+      onSecondary: AppColors.brandInk,
       secondaryContainer: p.accent.withValues(alpha: 0.14),
       onSecondaryContainer: p.accent,
       tertiary: p.hot,
-      onTertiary: Colors.white,
+      onTertiary: AppColors.brandInk,
       tertiaryContainer: p.hot.withValues(alpha: 0.14),
       onTertiaryContainer: p.hot,
       error: p.error,
@@ -81,7 +81,7 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surfaceHigh,
-        hintStyle: AppText.body.copyWith(color: p.textFaint),
+        hintStyle: AppText.body.copyWith(color: p.textSecondary),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.page,
           vertical: AppSpacing.cardPadNarrow,
@@ -94,7 +94,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: p.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.brandInk,
           elevation: 0,
           shadowColor: Colors.transparent,
           textStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
@@ -111,7 +111,7 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: p.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.brandInk,
           textStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -203,7 +203,7 @@ class AppTheme {
 
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: p.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.brandInk,
         elevation: 0,
         shape: const CircleBorder(),
       ),
