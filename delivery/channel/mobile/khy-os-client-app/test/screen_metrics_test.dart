@@ -82,8 +82,13 @@ void main() {
       // effective scale, different key names — the pixel answers must match
       // to within the rounding the two paths do.
       final p = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 0, 'setup_rotation': 0, 'stale': false,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+        'rotation': 0,
+        'setup_rotation': 0,
+        'stale': false,
         'source': 'projection',
       });
       final a = ScreenMetrics.fromMap(a11y);
@@ -97,8 +102,13 @@ void main() {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
         'success': true,
         'metrics': <String, dynamic>{
-          'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-          'rotation': 0, 'setup_rotation': 0, 'stale': false,
+          'disp_w': 1080,
+          'disp_h': 2400,
+          'img_w': 540,
+          'img_h': 1200,
+          'rotation': 0,
+          'setup_rotation': 0,
+          'stale': false,
           'source': 'projection',
         },
       });
@@ -110,7 +120,10 @@ void main() {
       // KhyUi.shot hands back a flat object; the caller should not have to
       // know which wrapper it arrived in.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
       });
       expect(m.usable, true);
     });
@@ -139,8 +152,13 @@ void main() {
 
     test('nulls are tolerated', () {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': null, 'disp_h': null, 'img_w': null, 'img_h': null,
-        'rotation': null, 'setup_rotation': null, 'stale': null,
+        'disp_w': null,
+        'disp_h': null,
+        'img_w': null,
+        'img_h': null,
+        'rotation': null,
+        'setup_rotation': null,
+        'stale': null,
       });
       expect(m.usable, false);
     });
@@ -149,14 +167,20 @@ void main() {
   group('each unusable state names its own fix', () {
     test('no projection yet — the fix is to start screen capture', () {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'source': 'none', 'img_w': 0, 'img_h': 0, 'stale': true,
+        'source': 'none',
+        'img_w': 0,
+        'img_h': 0,
+        'stale': true,
       });
       expect(m.whyUnusable, contains('屏幕捕获'));
     });
 
     test('projection up but no frame yet — the fix is to capture', () {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'source': 'projection', 'img_w': 0, 'img_h': 0, 'stale': false,
+        'source': 'projection',
+        'img_w': 0,
+        'img_h': 0,
+        'stale': false,
       });
       expect(m.whyUnusable, contains('截图'));
       expect(m.whyUnusable, isNot(contains('屏幕捕获')));
@@ -166,8 +190,13 @@ void main() {
       // The dangerous one. Converting anyway would tap the wrong place with
       // nothing in any log to explain it.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 2400, 'disp_h': 1080, 'img_w': 1600, 'img_h': 720,
-        'rotation': 1, 'setup_rotation': 0, 'stale': true,
+        'disp_w': 2400,
+        'disp_h': 1080,
+        'img_w': 1600,
+        'img_h': 720,
+        'rotation': 1,
+        'setup_rotation': 0,
+        'stale': true,
         'source': 'projection',
       });
       expect(m.usable, false);
@@ -181,8 +210,12 @@ void main() {
       // accessibility path gets the guard too, without that path having to
       // learn about it.
       final rotated = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 1, 'setup_rotation': 0,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+        'rotation': 1,
+        'setup_rotation': 0,
       });
       expect(rotated.stale, true);
       expect(rotated.usable, false);
@@ -190,8 +223,12 @@ void main() {
 
     test('matching rotation is not stale', () {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 3, 'setup_rotation': 3,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+        'rotation': 3,
+        'setup_rotation': 3,
       });
       expect(m.stale, false);
       expect(m.usable, true);
@@ -201,8 +238,13 @@ void main() {
       // The projection path knows something the derived rule does not — it
       // re-reads the rotation itself. When it says not stale, believe it.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 1, 'setup_rotation': 0, 'stale': false,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+        'rotation': 1,
+        'setup_rotation': 0,
+        'stale': false,
       });
       expect(m.stale, false);
       expect(m.usable, true);
@@ -215,8 +257,13 @@ void main() {
       // devices. The model answering "top edge" as 0 is not wrong; sending 0
       // is.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 0, 'setup_rotation': 0, 'stale': false,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+        'rotation': 0,
+        'setup_rotation': 0,
+        'stale': false,
       });
       final top = m.clampPixels(0, 0);
       expect(top.x, 1);
@@ -226,18 +273,26 @@ void main() {
       expect(bottom.y, 2399);
     });
 
-    test('NaN and infinity fall back to the centre rather than propagating', () {
-      // A model occasionally returns a non-finite coordinate. Tapping the
-      // centre of the screen is a better outcome than an exception, and far
-      // better than NaN reaching the platform channel, where it becomes 0 or
-      // a crash depending on the build.
-      final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1200,
-        'rotation': 0, 'setup_rotation': 0, 'stale': false,
-      });
-      expect(m.clampPixels(double.nan, double.infinity).x, 540);
-      expect(m.clampPixels(double.nan, double.infinity).y, 1200);
-    });
+    test(
+      'NaN and infinity fall back to the centre rather than propagating',
+      () {
+        // A model occasionally returns a non-finite coordinate. Tapping the
+        // centre of the screen is a better outcome than an exception, and far
+        // better than NaN reaching the platform channel, where it becomes 0 or
+        // a crash depending on the build.
+        final m = ScreenMetrics.fromMap(const <String, dynamic>{
+          'disp_w': 1080,
+          'disp_h': 2400,
+          'img_w': 540,
+          'img_h': 1200,
+          'rotation': 0,
+          'setup_rotation': 0,
+          'stale': false,
+        });
+        expect(m.clampPixels(double.nan, double.infinity).x, 540);
+        expect(m.clampPixels(double.nan, double.infinity).y, 1200);
+      },
+    );
   });
 
   group('display metrics', () {
@@ -245,8 +300,13 @@ void main() {
       // Without these, "the model pointed at the wrong place" and "we
       // converted with the wrong ratio" look identical from the outside.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 720, 'img_h': 1600,
-        'rotation': 0, 'setup_rotation': 0, 'stale': false,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 720,
+        'img_h': 1600,
+        'rotation': 0,
+        'setup_rotation': 0,
+        'stale': false,
       });
       expect(m.scaleX, closeTo(1.5, 0.001));
       expect(m.scaleY, closeTo(1.5, 0.001));
@@ -254,7 +314,10 @@ void main() {
 
     test('a zero image size does not divide by zero', () {
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 0, 'img_h': 0,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 0,
+        'img_h': 0,
       });
       expect(m.scaleX, 0);
       expect(m.scaleY, 0);
@@ -265,12 +328,62 @@ void main() {
       // ratios genuinely differ. Treating them as one ratio is the classic
       // off-by-a-few-pixels bug.
       final m = ScreenMetrics.fromMap(const <String, dynamic>{
-        'disp_w': 1080, 'disp_h': 2400, 'img_w': 540, 'img_h': 1199,
-        'rotation': 0, 'setup_rotation': 0, 'stale': false,
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1199,
+        'rotation': 0,
+        'setup_rotation': 0,
+        'stale': false,
       });
       expect(m.scaleX, closeTo(2.0, 0.001));
       expect(m.scaleY, closeTo(2400 / 1199, 0.001));
       expect(m.scaleX, isNot(closeTo(m.scaleY, 0.001)));
+    });
+  });
+
+  group('display identity', () {
+    test('defaults to the unidentified display for legacy metrics', () {
+      final m = ScreenMetrics.fromMap(const <String, dynamic>{
+        'disp_w': 1080,
+        'disp_h': 2400,
+        'img_w': 540,
+        'img_h': 1200,
+      });
+      expect(m.displayId, -1);
+      expect(m.usable, true);
+      expect(m.toJson()['display_id'], -1);
+    });
+
+    test('reads both native spellings and keeps identity when usable', () {
+      for (final key in const ['display_id', 'displayId']) {
+        final m = ScreenMetrics.fromMap(<String, dynamic>{
+          'disp_w': 1080,
+          'disp_h': 2400,
+          'img_w': 540,
+          'img_h': 1200,
+          key: '42',
+        });
+        expect(m.displayId, 42);
+        expect(m.usable, true);
+        expect(m.toJson()['display_id'], 42);
+        expect(m.toString(), contains('display=42'));
+      }
+    });
+
+    test('nested metrics retain the display identity', () {
+      final m = ScreenMetrics.fromMap(const <String, dynamic>{
+        'success': true,
+        'metrics': {
+          'disp_w': 1080,
+          'disp_h': 2400,
+          'img_w': 540,
+          'img_h': 1200,
+          'displayId': 42,
+        },
+      });
+      expect(m.displayId, 42);
+      expect(m.usable, true);
     });
   });
 

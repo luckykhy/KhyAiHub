@@ -70,6 +70,35 @@ void main() {
     expect(find.text('claude-sonnet-4-5'), findsOneWidget);
   });
 
+  testWidgets('选择 OpenCode Zen：端点与默认模型正确，账号 Key 保持为空', (tester) async {
+    await tester.pumpWidget(asTab());
+    await settleFrames(tester);
+
+    await tester.tap(providerField());
+    await settleFrames(tester);
+    final list = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(ListView),
+    );
+    for (var i = 0;
+        i < 25 && find.text('OpenCode Zen').evaluate().isEmpty;
+        i++) {
+      await tester.drag(list, const Offset(0, -100));
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    await tester.tap(find.text('OpenCode Zen'));
+    await settleFrames(tester);
+
+    final baseUrl = tester.widget<TextField>(baseUrlField());
+    expect(baseUrl.controller?.text, 'https://opencode.ai/zen/v1');
+    expect(find.text('mimo-v2.6-flash-free'), findsOneWidget);
+
+    final apiKey = tester.widget<TextField>(find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == '粘贴服务商提供的 API Key',
+    ));
+    expect(apiKey.controller?.text, isEmpty);
+  });
+
   testWidgets('端点未配置的项：先说明原因，不写 Base URL', (tester) async {
     await tester.pumpWidget(asTab());
     await settleFrames(tester);
