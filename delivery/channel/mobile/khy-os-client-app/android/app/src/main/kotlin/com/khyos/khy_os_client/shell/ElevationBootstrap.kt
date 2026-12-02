@@ -128,6 +128,9 @@ object ElevationBootstrap {
      */
     const val LOOPBACK_PORT = 5555
 
+    @Volatile
+    private var agentBusForwardError = ""
+
     /** The prefs file that remembers the endpoint and the key. */
     private const val PREFS = "khy_elevation"
 
@@ -234,7 +237,19 @@ object ElevationBootstrap {
         // 1. Is it already up? A bootstrap that starts a second sidecar would
         //    fight the first one for the port, and the loser fails silently.
         ShellSidecarClient.probe()
-        if (ShellSidecarClient.ready()) {
+        if (ShellSidecarClient.staleVersion()) {
+            // The APK was upgraded while the old uid-2000 process stayed alive.
+            // Ask that authenticated process to stop itself, then continue the
+            // normal bootstrap. Do not toggle the user's elevation switch.
+            ShellSidecarClient.exec(
+                "kill \$(cat $SIDECAR_PID) 2>/dev/null",
+                "/sdcard",
+                5,
+            )
+            Thread.sleep(400)
+            ShellSidecarClient.probe()
+        }
+        if (ShellSidecarClient.online() && !ShellSidecarClient.staleVersion()) {
             return Result(true, "提权代理已经在运行。")
         }
 
@@ -292,6 +307,69 @@ object ElevationBootstrap {
             "重开一次「使用配对码配对设备」再配一次即可。"
         return Result(false, withAuthHint, (failures + loopback.detail).joinToString("；"))
     }
+
+    /**
+     * Open @agentbus as an ordinary adbd service stream. This mirrors what a
+     * desktop adb server does after accepting a forward; host:forward itself is
+     * not an adbd service.
+     */
+    @JvmStatic
+    @Synchronized
+    fun ensureAgentBusStream(context: Context): AdbClient.AdbStream? {
+        agentBusForwardError = ""
+        if (ElevationState.deviceAuth(context) != ElevationState.AUTH_PAIRED) {
+            agentBusForwardError = "adb_not_paired"
+            return null
+        }
+        val remembered = endpoint(context)
+        val discovered = discoverEndpoints(context)
+        if (remembered.isEmpty() && discovered.isNotEmpty()) {
+            setEndpoint(context, discovered.first())
+        }
+        val candidates = (listOf(remembered) + discovered)
+            .filter { it.isNotEmpty() }
+            .distinct()
+        for (candidate in candidates) {
+            val separator = candidate.lastIndexOf(':')
+            if (separator <= 0) continue
+            val host = candidate.substring(0, separator).trim()
+            val port = candidate.substring(separator + 1).trim().toIntOrNull()
+            if (host.isEmpty() || port == null || port !in 1..65535) continue
+            val stream = openAgentBusStream(context, host, port, true)
+            if (stream != null) return stream
+        }
+        return openAgentBusStream(context, "127.0.0.1", LOOPBACK_PORT, false)
+    }
+
+    private fun openAgentBusStream(
+        context: Context,
+        host: String,
+        port: Int,
+        tls: Boolean,
+    ): AdbClient.AdbStream? {
+        val label = "$host:$port"
+        val client = try {
+            AdbClient.connect(host, port, key(context), CONNECT_TIMEOUT_MS, tls = tls)
+        } catch (e: Throwable) {
+            agentBusForwardError = appendError(agentBusForwardError, "connect($label):" + causeChain(e))
+            return null
+        }
+        return try {
+            client.openStream("localabstract:agentbus").also {
+                agentBusForwardError = ""
+            }
+        } catch (e: Throwable) {
+            agentBusForwardError = appendError(agentBusForwardError, "open($label):" + causeChain(e))
+            client.close()
+            null
+        }
+    }
+
+    @JvmStatic
+    fun lastAgentBusForwardError(): String = agentBusForwardError
+
+    private fun appendError(prior: String, next: String): String =
+        if (prior.isEmpty()) next else "$prior; $next"
 
     /**
      * Turn the elevation switch OFF and stop the sidecar.
@@ -398,6 +476,10 @@ object ElevationBootstrap {
         if (callerKey.isNotEmpty()) {
             start.append(" --pub '").append(callerKey).append("'")
         }
+        val agentBusHelper = File(context.applicationInfo.sourceDir)
+        if (agentBusHelper.isFile) {
+            start.append(" --agentbus-helper '").append(agentBusHelper.absolutePath).append("'")
+        }
         start.append(" >>").append(SIDECAR_LOG).append(" 2>&1 </dev/null &")
         start.append(" echo $! > ").append(SIDECAR_PID)
         // One second later, leave a liveness marker in the log. Measured
@@ -433,7 +515,7 @@ object ElevationBootstrap {
         // Wait for the sidecar to say it is listening. The log is the sidecar's
         // own word, not our guess.
         var log = ""
-        for (i in 0 until 12) {
+        for (i in 0 until 60) {
             Thread.sleep(500)
             log = client.exec("cat " + SIDECAR_LOG + " 2>/dev/null", EXEC_TIMEOUT_MS).output
             if (log.contains("listening")) break

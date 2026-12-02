@@ -120,8 +120,8 @@ public class AccessibilitySetupTest {
     // 2026-10-28：BridgeService 的无障碍看守自己拼了一条
     //   settings put secure enabled_accessibility_services <本服务>
     // 那是整体赋值——用户同时开着 TalkBack 时，这一次巡检就把 TalkBack 关掉，
-    // 而且没有任何提示。修法是让看守改走 AccessibilitySetup.revive()，由
-    // addToList 做读-改-写。
+    // 而且没有任何提示。修法是让看守改走 AccessibilitySetup 的读-改-写入口，由
+    // addToList 做合并。现在的系统启用态恢复仍走同一条字符串逻辑。
     //
     // 下面这条锁的是「看守最终写进去的那个值」。它测不到「看守有没有走这条路」
     // （那需要设备或源码形状断言），但能保证一旦走了，别人的服务都在。
@@ -154,6 +154,59 @@ public class AccessibilitySetupTest {
         assertNull(AccessibilitySetup.addToList(OTHER + ":a/b`id`", SVC));
     }
 
+    // ── 系统启用态恢复策略 ──
+
+    @Test
+    public void systemEnabledButFrameworkUnboundNeedsRecovery() {
+        assertTrue(AccessibilitySetup.shouldReviveForSystemState(
+                true, true, true, true, false, false, false));
+    }
+
+    @Test
+    public void systemDisabledNeverRecovers() {
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                true, false, true, true, false, false, false));
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                true, true, false, true, false, false, false));
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                false, false, false, false, false, false, false));
+    }
+
+    @Test
+    public void healthyServiceDoesNotRecover() {
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                true, true, true, true, true, true, true));
+        // 框架读数失败但对象与主动探测都正常时，不能仅凭读数缺失判失联。
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                true, true, true, false, false, true, true));
+    }
+
+    @Test
+    public void unresponsiveObjectRecoversOnlyWhileSystemEnabled() {
+        assertTrue(AccessibilitySetup.shouldReviveForSystemState(
+                true, true, true, true, true, true, false));
+        assertFalse(AccessibilitySetup.shouldReviveForSystemState(
+                true, false, true, true, true, true, false));
+    }
+
+    @Test
+    public void policyNeverTurnsOnAMissingOrMasterOffService() {
+        for (boolean settingReadOk : new boolean[] {true, false})
+            for (boolean settingListsUs : new boolean[] {true, false})
+                for (boolean masterOn : new boolean[] {true, false})
+                    for (boolean frameworkReadOk : new boolean[] {true, false})
+                        for (boolean frameworkListsUs : new boolean[] {true, false})
+                            for (boolean ready : new boolean[] {true, false})
+                                for (boolean responsive : new boolean[] {true, false}) {
+                                    boolean allowed = AccessibilitySetup.shouldReviveForSystemState(
+                                            settingReadOk, settingListsUs, masterOn,
+                                            frameworkReadOk, frameworkListsUs, ready, responsive);
+                                    if (!settingReadOk || !settingListsUs || !masterOn) {
+                                        assertFalse("关闭/未知状态绝不能自动重开", allowed);
+                                    }
+                                }
+    }
+
     // ── removeFromList ──
 
     @Test
@@ -166,6 +219,15 @@ public class AccessibilitySetupTest {
     @Test
     public void removeOfTheOnlyEntryLeavesAnEmptyList() {
         assertEquals("", AccessibilitySetup.removeFromList(SVC, SVC));
+    }
+
+    @Test
+    public void rebindToggleRestoresTheOriginalSharedListVerbatim() {
+        String original = OTHER + ":" + SVC + ":com.third/.Svc";
+        String merged = AccessibilitySetup.addToList(original, SVC);
+        String withoutUs = AccessibilitySetup.removeFromList(merged, SVC);
+        assertEquals(OTHER + ":com.third/.Svc", withoutUs);
+        assertEquals(original, merged);
     }
 
     @Test

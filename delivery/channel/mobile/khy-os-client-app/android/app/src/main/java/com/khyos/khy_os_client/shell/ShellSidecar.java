@@ -109,7 +109,8 @@ public final class ShellSidecar {
     /** Connection budget: a flood must not fork-bomb a uid-2000 process. */
     private static final int MAX_CONCURRENT = 4;
 
-    private static final String VERSION = "1";
+    /** Version 3 adds the authenticated Amoo AgentBus RPC. */
+    private static final String VERSION = "3";
 
     private ShellSidecar() {}
 
@@ -236,6 +237,14 @@ public final class ShellSidecar {
     }
 
     public static void main(String[] args) throws Exception {
+        // VirtualDisplay has a cold system-context/resource initialization cost.
+        // Finish it before advertising the socket so the first app call is bounded.
+        try {
+            Class.forName("com.khyos.khy_os_client.shell.ShellDisplayBridge")
+                    .getMethod("initialize").invoke(null);
+        } catch (Throwable bad) {
+            log("display backend unavailable: " + bad);
+        }
         int port = DEFAULT_PORT;
         java.security.PublicKey callerKey = null;
         for (int i = 0; i < args.length - 1; i++) {
@@ -247,6 +256,8 @@ public final class ShellSidecar {
                 }
             } else if ("--pub".equals(args[i])) {
                 callerKey = parseCallerKey(args[i + 1]);
+            } else if ("--agentbus-helper".equals(args[i])) {
+                System.setProperty("khy.agentbus.helper", args[i + 1]);
             }
         }
 
@@ -344,6 +355,35 @@ public final class ShellSidecar {
                         continue;
                     }
                     write(out, exec(b64d(f[1]), b64d(f[2]), b64d(f[3]), parseInt(f[4], 20)));
+                } else if (ShellSidecarProtocol.CMD_DISPLAY.equals(head)) {
+                    if (!authed) {
+                        write(out, "DENY");
+                        continue;
+                    }
+                    write(out, display(f));
+                } else if (ShellSidecarProtocol.CMD_AGENTBUS.equals(head)) {
+                    if (!authed) {
+                        write(out, "DENY");
+                        continue;
+                    }
+                    if (f.length < 3) {
+                        write(out, ShellSidecarProtocol.agentBusResultRecord(
+                                "{\"ok\":false,\"code\":\"bad_agentbus_request\"}"));
+                        continue;
+                    }
+                    try {
+                        String prompt = b64d(f[1]);
+                        int timeoutSec = parseInt(f[2], 60);
+                        Class<?> bridge = Class.forName(
+                                "com.khyos.khy_os_client.shell.ShellAgentBusBridge");
+                        Object reply = bridge.getMethod("dispatch", String.class, int.class)
+                                .invoke(null, prompt, timeoutSec);
+                        write(out, ShellSidecarProtocol.agentBusResultRecord((String) reply));
+                    } catch (Throwable bad) {
+                        log("agentbus dispatch failed: " + bad.getClass().getSimpleName());
+                        write(out, ShellSidecarProtocol.agentBusResultRecord(
+                                "{\"ok\":false,\"code\":\"agentbus_unavailable\"}"));
+                    }
                 } else if ("INFO".equals(head)) {
                     if (!authed) {
                         write(out, "DENY");
@@ -359,6 +399,45 @@ public final class ShellSidecar {
             // surfacing through the one line of log we are allowed.
         } finally {
             close(s);
+        }
+    }
+
+    /**
+     * Reflect into the Android-only display implementation. Keeping this class
+     * Android-free lets app_process start it without an Application runtime.
+     * Only the five fixed operations and JSON object payloads are admitted.
+     */
+    private static String display(String[] fields) {
+        if (fields.length != 3) {
+            return ShellSidecarProtocol.displayResultRecord(
+                    "{\"ok\":false,\"code\":\"bad_display_request\",\"message\":\"显示请求格式错误\"}");
+        }
+        try {
+            String action = b64d(fields[1]);
+            String json = b64d(fields[2]);
+            boolean known = ShellSidecarProtocol.ACTION_CREATE.equals(action)
+                    || ShellSidecarProtocol.ACTION_LAUNCH.equals(action)
+                    || ShellSidecarProtocol.ACTION_HEARTBEAT.equals(action)
+                    || ShellSidecarProtocol.ACTION_RELEASE.equals(action)
+                    || ShellSidecarProtocol.ACTION_STATUS.equals(action);
+            String trimmed = json.trim();
+            if (!known || trimmed.length() < 2 || trimmed.charAt(0) != '{'
+                    || trimmed.charAt(trimmed.length() - 1) != '}') {
+                return ShellSidecarProtocol.displayResultRecord(
+                        "{\"ok\":false,\"code\":\"bad_display_request\",\"message\":\"显示请求格式错误\"}");
+            }
+            Class<?> bridge = Class.forName(
+                    "com.khyos.khy_os_client.shell.ShellDisplayBridge");
+            Object reply = bridge.getMethod("dispatch", String.class, String.class)
+                    .invoke(null, action, json);
+            if (!(reply instanceof String)) {
+                throw new IllegalStateException("display bridge returned no JSON");
+            }
+            return ShellSidecarProtocol.displayResultRecord((String) reply);
+        } catch (Throwable bad) {
+            log("display dispatch failed: " + bad.getClass().getSimpleName());
+            return ShellSidecarProtocol.displayResultRecord(
+                    "{\"ok\":false,\"code\":\"display_unavailable\",\"message\":\"虚拟显示后端不可用\"}");
         }
     }
 

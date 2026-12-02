@@ -3,21 +3,27 @@ package com.khyos.khy_os_client
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -60,6 +66,40 @@ class KhyAccessibilityService : AccessibilityService() {
         /** 多久没收到事件就算"可疑"。 */
         private const val STALE_AFTER_MS = 120_000L
 
+        /** 最近一次主动健康探测成功的时间（epoch ms）。 */
+        @Volatile
+        var lastProbeAt: Long = 0L
+            private set
+
+        /**
+         * A read-only liveness check for the watchdog.
+         *
+         * A quiet screen can go 120s without an accessibility event while the
+         * service is still perfectly usable. Asking for the active window proves
+         * the binder path answers without generating input or changing UI state.
+         */
+        fun probe(): Boolean {
+            val svc = instance ?: return false
+            return try {
+                val root = svc.rootInActiveWindow
+                if (root != null) {
+                    root.recycle()
+                    lastProbeAt = System.currentTimeMillis()
+                    true
+                } else {
+                    val windows = svc.windows
+                    if (!windows.isNullOrEmpty()) {
+                        lastProbeAt = System.currentTimeMillis()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         /** 服务是否还在正常收事件。 */
         fun isAlive(): Boolean {
             val last = lastEventAt
@@ -94,6 +134,30 @@ class KhyAccessibilityService : AccessibilityService() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val accessibilityGenerations = ConcurrentHashMap<Int, AtomicLong>()
+
+    internal fun currentGeneration(): Long = currentGeneration(Display.DEFAULT_DISPLAY)
+
+    internal fun currentGeneration(displayId: Int): Long =
+        accessibilityGenerations.computeIfAbsent(displayId) { AtomicLong(1L) }.get()
+
+    internal fun readDisplayMetrics(displayId: Int): DisplayMetrics? {
+        if (displayId < 0) return null
+        if (Build.VERSION.SDK_INT < 30) {
+            return if (displayId == Display.DEFAULT_DISPLAY) resources.displayMetrics else null
+        }
+        val manager = getSystemService(DisplayManager::class.java) ?: return null
+        val display = manager.getDisplay(displayId) ?: return null
+        val context = try { createDisplayContext(display) } catch (_: Throwable) { return null }
+        val metrics = DisplayMetrics()
+        return try {
+            val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            windowManager?.defaultDisplay?.getRealMetrics(metrics)
+            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) metrics else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -115,20 +179,38 @@ class KhyAccessibilityService : AccessibilityService() {
 
     // --- Gesture dispatch ---
 
-    fun tap(x: Int, y: Int): Boolean = dispatchGesture(x, y, x, y, 50)
+    @JvmOverloads
+    fun tap(x: Int, y: Int, displayId: Int = Display.DEFAULT_DISPLAY): Boolean =
+        dispatchGesture(x, y, x, y, 50, displayId)
 
-    fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int): Boolean =
-        dispatchGesture(x1, y1, x2, y2, maxOf(50, durationMs))
+    @JvmOverloads
+    fun swipe(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMs: Int,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Boolean = dispatchGesture(x1, y1, x2, y2, maxOf(50, durationMs), displayId)
 
-    private fun dispatchGesture(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int): Boolean {
+    private fun dispatchGesture(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMs: Int,
+        displayId: Int,
+    ): Boolean {
         val svc = instance ?: return false
+        if (displayId < 0 || (Build.VERSION.SDK_INT < 30 && displayId != Display.DEFAULT_DISPLAY)) return false
         val path = Path().apply {
             moveTo(x1.toFloat(), y1.toFloat())
             lineTo(x2.toFloat(), y2.toFloat())
         }
-        val desc = GestureDescription.Builder()
+        val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.toLong()))
-            .build()
+        if (Build.VERSION.SDK_INT >= 30) builder.setDisplayId(displayId)
+        val desc = builder.build()
 
         val latch = CountDownLatch(1)
         val result = booleanArrayOf(false)
@@ -337,6 +419,26 @@ class KhyAccessibilityService : AccessibilityService() {
         // 每一次事件都是"我还活着"的心跳。见 lastEventAt 的注释：系统冻结进程时
         // 对象还在但事件停收，isReady() 会一直撒谎，只有时间戳能看出来。
         lastEventAt = System.currentTimeMillis()
+        if (event != null && isGenerationEvent(event.eventType)) {
+            val displayId = if (Build.VERSION.SDK_INT >= 30) event.displayId else Display.DEFAULT_DISPLAY
+            if (displayId >= 0) {
+                accessibilityGenerations.computeIfAbsent(displayId) { AtomicLong(1L) }.incrementAndGet()
+            }
+        }
+    }
+
+    private fun isGenerationEvent(type: Int): Boolean = when (type) {
+        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+        AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+        AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
+        AccessibilityEvent.TYPE_VIEW_SCROLLED,
+        AccessibilityEvent.TYPE_VIEW_FOCUSED,
+        AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
+        AccessibilityEvent.TYPE_VIEW_CLICKED,
+        AccessibilityEvent.TYPE_VIEW_SELECTED -> true
+        else -> false
     }
 
     // --- Screenshot ---
@@ -357,16 +459,22 @@ class KhyAccessibilityService : AccessibilityService() {
      * @param quality JPEG 质量 1-100。
      * @return null 表示服务没连上或截图失败——调用方应当降级，不要把"没截到"当错误。
      */
-    fun screenshotB64(maxLongSide: Int, quality: Int): Map<String, Any>? {
+    @JvmOverloads
+    fun screenshotB64(
+        maxLongSide: Int,
+        quality: Int,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Map<String, Any>? {
         val svc = instance ?: return null
-        if (Build.VERSION.SDK_INT < 30) return null
+        if (Build.VERSION.SDK_INT < 30 || displayId < 0) return null
+        if (svc.readDisplayMetrics(displayId) == null) return null
 
         val latch = CountDownLatch(1)
         val out = AtomicReference<Map<String, Any>?>(null)
 
         try {
             svc.takeScreenshot(
-                Display.DEFAULT_DISPLAY,
+                displayId,
                 java.util.concurrent.Executor { it.run() },
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
@@ -377,17 +485,21 @@ class KhyAccessibilityService : AccessibilityService() {
                             if (bmp == null) return
                             val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
                             bmp.recycle()
+                            val originalWidth = copy.width
+                            val originalHeight = copy.height
                             val scaled = if (maxLongSide > 0 &&
-                                Math.max(copy.width, copy.height) > maxLongSide
+                                Math.max(originalWidth, originalHeight) > maxLongSide
                             ) {
                                 val s = maxLongSide.toDouble() /
-                                    Math.max(copy.width, copy.height)
-                                val w = Math.max(1, Math.round(copy.width * s).toInt())
-                                val h = Math.max(1, Math.round(copy.height * s).toInt())
+                                    Math.max(originalWidth, originalHeight)
+                                val w = Math.max(1, Math.round(originalWidth * s).toInt())
+                                val h = Math.max(1, Math.round(originalHeight * s).toInt())
                                 Bitmap.createScaledBitmap(copy, w, h, true)
                             } else {
                                 copy
                             }
+                            val encodedWidth = scaled.width
+                            val encodedHeight = scaled.height
                             val bo = ByteArrayOutputStream()
                             scaled.compress(
                                 Bitmap.CompressFormat.JPEG,
@@ -401,13 +513,12 @@ class KhyAccessibilityService : AccessibilityService() {
                                     "b64" to Base64.encodeToString(
                                         bo.toByteArray(), Base64.NO_WRAP,
                                     ),
-                                    "w" to scaled.width,
-                                    "h" to scaled.height,
-                                    // 原图尺寸也要给：换算坐标用的是屏幕空间，不是
-                                    // 缩小后的 JPEG 空间。少了这两个数，调用方只能
-                                    // 猜一个比例，而猜错的症状是"点偏了"且无从查起。
-                                    "orig_w" to copy.width,
-                                    "orig_h" to copy.height,
+                                    "display_id" to displayId,
+                                    "w" to encodedWidth,
+                                    "h" to encodedHeight,
+                                    // Original geometry is required to map image coordinates back.
+                                    "orig_w" to originalWidth,
+                                    "orig_h" to originalHeight,
                                 ),
                             )
                         } catch (t: Throwable) {

@@ -139,6 +139,7 @@ public class NetCaptureCoreTest {
                 .put("Cookie", "sid=1")
                 .put("Set-Cookie", "sid=1; HttpOnly")
                 .put("X-Khy-Sig", "sig")
+                .put("x-auth-token", "auth-token")
                 .put("Content-Type", "application/json")
                 .put("X-Request-Id", "req-1");
         JSONObject out = c.redactHeaders(h);
@@ -148,11 +149,12 @@ public class NetCaptureCoreTest {
         assertEquals(NetCaptureCore.mask("sid=1"), out.optString("Cookie"));
         assertEquals(NetCaptureCore.mask("sid=1; HttpOnly"), out.optString("Set-Cookie"));
         assertEquals(NetCaptureCore.mask("sig"), out.optString("X-Khy-Sig"));
+        assertEquals(NetCaptureCore.mask("auth-token"), out.optString("x-auth-token"));
         assertEquals("application/json", out.optString("Content-Type"));
         assertEquals("req-1", out.optString("X-Request-Id"));
         // 原表不动：调用方还要拿它去转发。
         assertEquals(secret, h.optString("Authorization"));
-        assertEquals(4L, c.counters().get("redacted_fields").longValue());
+        assertEquals(5L, c.counters().get("redacted_fields").longValue());
     }
 
     @Test
@@ -182,6 +184,48 @@ public class NetCaptureCoreTest {
         // 长度保留：打码值里看得见原文有多长。
         assertTrue(out.contains("\"api_key\":\"" + NetCaptureCore.mask("sk-abcdefgh1234") + "\""));
         assertTrue(out.contains("\"password\":\"" + NetCaptureCore.mask("p@ss") + "\""));
+    }
+
+    @Test
+    public void redactsPemPrivateKeysAndCertificates() throws Exception {
+        NetCaptureCore c = new NetCaptureCore();
+        String pem = "-----BEGIN PRIVATE KEY-----\nSEKRET\n-----END PRIVATE KEY-----\n"
+                + "-----BEGIN CERTIFICATE-----\nQ0VSVA==\n-----END CERTIFICATE-----";
+        String out = c.redactBody(pem);
+        assertFalse(out.contains("SEKRET"));
+        assertFalse(out.contains("Q0VSVA=="));
+        assertTrue(out.contains(NetCaptureCore.MASK_PREFIX));
+    }
+
+    @Test
+    public void redactsWholeDeviceCertificateJson() throws Exception {
+        NetCaptureCore c = new NetCaptureCore();
+        String cert = "{\"v\":2,\"device_id\":\"dev\",\"pc_key\":\"cHVi\","
+                + "\"cert_serial\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+                + "\"not_before\":1,\"not_after\":2,\"sig\":\"c2ln\"}";
+        String out = c.redactBody(cert);
+        assertFalse(out.contains("cHVi"));
+        assertFalse(out.contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        assertFalse(out.contains("c2ln"));
+        assertTrue(out.contains(NetCaptureCore.MASK_PREFIX));
+    }
+
+    @Test
+    public void redactsStringsInsideJsonArrays() throws Exception {
+        NetCaptureCore c = new NetCaptureCore();
+        String out = c.redactBody("[\"Bearer abcdefghijklmnop\",\"ok\"]");
+        assertFalse(out.contains("abcdefghijklmnop"));
+        assertTrue(out.contains("ok"));
+    }
+
+    @Test
+    public void redactsAmooTokenExchangePayloads() throws Exception {
+        NetCaptureCore c = new NetCaptureCore();
+        String body = "{\"token\":\"sk-amoo-secret-value\",\"pc_key\":\"cHVi\"}";
+        String out = c.redactBody(body);
+        assertFalse(out.contains("sk-amoo-secret-value"));
+        assertTrue(out.contains("\"token\":\"" + NetCaptureCore.mask("sk-amoo-secret-value") + "\""));
+        assertFalse(c.redactBody("curl -H 'Authorization: Bearer sk-amoo-secret-value'").contains("sk-amoo-secret-value"));
     }
 
     @Test

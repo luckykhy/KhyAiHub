@@ -1,5 +1,6 @@
 package com.khyos.khy_os_client
 
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
@@ -11,7 +12,10 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.Display
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -42,6 +46,7 @@ import com.khyos.khy_os_client.terminal.TerminalShell
 import com.khyos.khy_os_client.vfs.VfsBridge
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.khyos.khy_os_client/device"
@@ -104,6 +109,17 @@ class MainActivity : FlutterActivity() {
     @Volatile
     private var sharedText: String? = null
 
+    @Volatile
+    private var activityResumed = false
+
+    // Explicit capsule/notification taps survive process death via launch extras.
+    // Consuming clears the event so a later resume cannot replay stale navigation.
+    @Volatile
+    private var pendingTaskOpen: Map<String, String>? = null
+
+    @Volatile
+    private var deviceChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -124,7 +140,9 @@ class MainActivity : FlutterActivity() {
         // 自己不画、桥照常工作——两者可各自存活。
         BridgeService.start(this)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        val deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        this.deviceChannel = deviceChannel
+        deviceChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 // --- App / URL ---
                 "openApp" -> openApp(call.argument<String>("packageName") ?: "", result)
@@ -135,6 +153,8 @@ class MainActivity : FlutterActivity() {
                 // --- Shared text (system share sheet / 选中文字菜单) ---
                 "consumeSharedText" -> consumeSharedText(result)
                 "consumePendingRoute" -> result.success(consumePendingRoute())
+                "consumePendingTaskOpen" -> result.success(consumePendingTaskOpen())
+                "isAppForeground" -> result.success(isAppForeground())
                 "processTextEntryEnabled" -> processTextEntryEnabled(result)
                 "setProcessTextEntryEnabled" -> setProcessTextEntryEnabled(
                     call.argument<Boolean>("enabled") == true, result)
@@ -145,11 +165,15 @@ class MainActivity : FlutterActivity() {
                 // tried first by the caller because it needs no extra consent;
                 // this one is the MediaProjection fallback for devices where
                 // takeScreenshot is unavailable or fails.
-                "a11yScreenshot" -> a11yScreenshot(result)
+                "a11yScreenshot" -> a11yScreenshot(
+                    call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+                    result,
+                )
 
                 // --- Clipboard ---
                 "getClipboard" -> getClipboard(result)
                 "setClipboard" -> setClipboard(call.argument<String>("text") ?: "", result)
+                "shareTaskStatus" -> shareTaskStatus(call.argument<String>("text") ?: "", result)
 
                 // --- Device ---
                 "getDeviceInfo" -> getDeviceInfo(result)
@@ -203,11 +227,19 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf("ok" to ok))
                 }
                 "openDirectory" -> openDirectory(call.argument<String>("path") ?: "", result)
-                "a11yTap" -> a11yTap(call.argument<Int>("x") ?: 0, call.argument<Int>("y") ?: 0, result)
+                "a11yTap" -> a11yTap(
+                    call.argument<Int>("x") ?: 0,
+                    call.argument<Int>("y") ?: 0,
+                    call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+                    result,
+                )
                 "a11ySwipe" -> a11ySwipe(
                     call.argument<Int>("x1") ?: 0, call.argument<Int>("y1") ?: 0,
                     call.argument<Int>("x2") ?: 0, call.argument<Int>("y2") ?: 0,
-                    call.argument<Int>("durationMs") ?: 300, result)
+                    call.argument<Int>("durationMs") ?: 300,
+                    call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+                    result,
+                )
                 "a11yFindAndClick" -> a11yFindAndClick(call.argument<String>("query") ?: "", result)
                 "a11yFindAndLongClick" -> a11yFindAndLongClick(call.argument<String>("query") ?: "", result)
                 "a11yFindWithBounds" -> a11yFindWithBounds(call.argument<String>("query") ?: "", result)
@@ -215,6 +247,13 @@ class MainActivity : FlutterActivity() {
                 "a11yListClickable" -> a11yListClickable(result)
                 "a11yTypeText" -> a11yTypeText(call.argument<String>("text") ?: "", result)
                 "a11yGlobalAction" -> a11yGlobalAction(call.argument<Int>("action") ?: 1, result)
+                "a11ySnapshot" -> a11ySnapshot(
+                    call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+                    result,
+                )
+                "bringAppToForeground" -> bringAppToForeground(result)
+                "a11ySetTextAndReadback" -> a11ySetTextAndReadback(call, result)
+                "a11yClickNode" -> a11yClickNode(call, result)
 
                 // --- Permissions ---
                 "checkPermissions" -> checkPermissions(result)
@@ -301,6 +340,23 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf("ok" to true))
                 }
                 "localVisionStatus" -> result.success(localVisionStatus())
+
+                // --- Task-owned WeChat virtual display ---
+                "taskDisplayAcquire" -> exec.execute {
+                    val payload = TaskDisplayController.acquire(this,
+                        call.argument<String>("packageName") ?: "",
+                        call.argument<String>("component"))
+                    runOnUiThread { result.success(payload) }
+                }
+                "taskDisplayRelease" -> exec.execute {
+                    val payload = TaskDisplayController.release(this,
+                        call.argument<String>("token") ?: "")
+                    runOnUiThread { result.success(payload) }
+                }
+                "taskDisplayStatus" -> exec.execute {
+                    val payload = TaskDisplayController.status(this)
+                    runOnUiThread { result.success(payload) }
+                }
 
                 // --- Shell ---
                 "shell" -> shell(
@@ -653,6 +709,17 @@ class MainActivity : FlutterActivity() {
 
     // --- Clipboard ---
 
+    // --- Clipboard / explicit share ---
+
+    /** Device-channel entry; Dart must call this only from a user tap. */
+    private fun shareTaskStatus(text: String, result: MethodChannel.Result) {
+        if (text.isBlank()) {
+            result.success(mapOf("success" to false, "message" to "分享内容为空"))
+            return
+        }
+        result.success(shareTaskStatus(this, text))
+    }
+
     private fun getClipboard(result: MethodChannel.Result) {
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -784,21 +851,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun a11yTap(x: Int, y: Int, result: MethodChannel.Result) {
+    private fun a11yTap(x: Int, y: Int, displayId: Int, result: MethodChannel.Result) {
         if (!KhyAccessibilityService.isReady()) {
             result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
             return
         }
-        val ok = KhyAccessibilityService.instance?.tap(x, y) ?: false
+        val ok = KhyAccessibilityService.instance?.tap(x, y, displayId) ?: false
         result.success(mapOf("success" to ok, "message" to (if (ok) "已点击 ($x, $y)" else "点击失败")))
     }
 
-    private fun a11ySwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int, result: MethodChannel.Result) {
+    private fun a11ySwipe(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMs: Int,
+        displayId: Int,
+        result: MethodChannel.Result,
+    ) {
         if (!KhyAccessibilityService.isReady()) {
             result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
             return
         }
-        val ok = KhyAccessibilityService.instance?.swipe(x1, y1, x2, y2, durationMs) ?: false
+        val ok = KhyAccessibilityService.instance?.swipe(x1, y1, x2, y2, durationMs, displayId) ?: false
         result.success(mapOf("success" to ok, "message" to (if (ok) "已滑动" else "滑动失败")))
     }
 
@@ -881,6 +956,57 @@ class MainActivity : FlutterActivity() {
         }
         val ok = KhyAccessibilityService.instance?.performGlobal(action) ?: false
         result.success(mapOf("success" to ok, "message" to (if (ok) "全局动作已执行" else "全局动作失败")))
+    }
+
+    // Flutter delivers MethodChannel calls on the platform thread. Keep the new
+    // structured primitives there as well; readback polling posts back to main.
+    private fun bringAppToForeground(result: MethodChannel.Result) {
+        try {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(intent)
+            result.success(mapOf("success" to true))
+        } catch (t: Throwable) {
+            result.success(mapOf("success" to false, "message" to "无法返回 khy-os：${t.javaClass.simpleName}"))
+        }
+    }
+
+    private fun a11ySnapshot(displayId: Int, result: MethodChannel.Result) {
+        result.success(AccessibilityPrimitives.snapshot(KhyAccessibilityService.instance, displayId))
+    }
+
+    private fun a11ySetTextAndReadback(call: MethodCall, result: MethodChannel.Result) {
+        val request = AccessibilityPrimitives.SetTextRequest(
+            generation = (call.argument<Number>("generation"))?.toLong() ?: 0L,
+            windowId = call.argument<Int>("windowId") ?: -1,
+            packageName = call.argument<String>("packageName") ?: "",
+            nodeId = call.argument<String>("nodeId") ?: "",
+            fingerprint = call.argument<String>("fingerprint") ?: "",
+            text = call.argument<String>("text"),
+            timeoutMs = (call.argument<Number>("timeoutMs"))?.toInt() ?: 1_000,
+            displayId = call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+        )
+        val replied = AtomicBoolean(false)
+        AccessibilityPrimitives.setTextAndReadback(
+            KhyAccessibilityService.instance,
+            request,
+            Handler(Looper.getMainLooper()),
+        ) { payload ->
+            if (replied.compareAndSet(false, true)) result.success(payload)
+        }
+    }
+
+    private fun a11yClickNode(call: MethodCall, result: MethodChannel.Result) {
+        val request = AccessibilityPrimitives.ClickRequest(
+            generation = (call.argument<Number>("generation"))?.toLong() ?: 0L,
+            windowId = call.argument<Int>("windowId") ?: -1,
+            packageName = call.argument<String>("packageName") ?: "",
+            nodeId = call.argument<String>("nodeId") ?: "",
+            fingerprint = call.argument<String>("fingerprint") ?: "",
+            displayId = call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+        )
+        result.success(AccessibilityPrimitives.clickNode(KhyAccessibilityService.instance, request))
     }
 
     // --- Screen Capture ---
@@ -1033,6 +1159,45 @@ class MainActivity : FlutterActivity() {
         return r ?: ""
     }
 
+    private fun consumePendingTaskOpen(): Map<String, String>? {
+        val pending = pendingTaskOpen
+        pendingTaskOpen = null
+        return pending
+    }
+
+    private fun isAppForeground(): Boolean {
+        if (!activityResumed) return false
+        return try {
+            val manager = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            manager.isKeyguardLocked.not()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Capture only an explicit task-open tap; terminal snapshots never call this. */
+    private fun capturePendingTaskOpen(intent: Intent?) {
+        if (intent == null) return
+        val taskId = intent.getStringExtra(EXTRA_TASK_ID)?.takeIf { it.isNotBlank() } ?: return
+        val runId = intent.getStringExtra(EXTRA_RUN_ID).orEmpty()
+        val terminalEventId = intent.getStringExtra(EXTRA_TERMINAL_EVENT_ID).orEmpty()
+        pendingTaskOpen = mapOf(
+            "taskId" to taskId,
+            "runId" to runId,
+            "terminalEventId" to terminalEventId,
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
+    }
+
     /**
      * Whether the 「选中文字后」 menu entry is currently installed.
      *
@@ -1126,7 +1291,7 @@ class MainActivity : FlutterActivity() {
      * "accessibility not enabled" is a normal state the caller can act on, and
      * the message has to name the fix.
      */
-    private fun a11yScreenshot(result: MethodChannel.Result) {
+    private fun a11yScreenshot(displayId: Int, result: MethodChannel.Result) {
         if (!KhyAccessibilityService.isReady()) {
             result.success(mapOf(
                 "success" to false,
@@ -1138,6 +1303,7 @@ class MainActivity : FlutterActivity() {
             val shot = KhyAccessibilityService.instance?.screenshotB64(
                 maxLongSide = 1280,
                 quality = 85,
+                displayId = displayId,
             )
             runOnUiThread {
                 if (shot == null) {
@@ -1170,6 +1336,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         capturePendingConsoleCmd(intent)
+        capturePendingTaskOpen(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1179,6 +1346,11 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         captureIncomingText(intent)
         capturePendingConsoleCmd(intent)
+        val previousTaskOpen = pendingTaskOpen
+        capturePendingTaskOpen(intent)
+        if (pendingTaskOpen != null && pendingTaskOpen != previousTaskOpen) {
+            deviceChannel?.invokeMethod("onPendingTaskOpen", pendingTaskOpen)
+        }
     }
 
     // ── 控制台：本地命令通道 ────────────────────────────────────────────────
@@ -3195,6 +3367,27 @@ class MainActivity : FlutterActivity() {
         private const val REQ_NOTIF = 1002
         private const val REQ_VPN = 1003
 
+        /**
+         * Also used by the native overlay's share button. The chooser is never
+         * opened by polling, a terminal snapshot, or an automatic retry.
+         */
+        @JvmStatic
+        fun shareTaskStatus(context: Context, text: String): Map<String, Any> {
+            return try {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                val chooser = Intent.createChooser(send, "分享任务状态").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+                mapOf("success" to true)
+            } catch (e: Exception) {
+                mapOf("success" to false, "message" to "分享失败: ${e.message}")
+            }
+        }
+
         // VPN 授权弹窗返回时要用的 ttl。放静态字段是因为授权是跨 Activity
         // 生命周期的：弹窗期间本 Activity 可能被重建，实例字段会丢。
         @JvmField
@@ -3216,6 +3409,11 @@ class MainActivity : FlutterActivity() {
         private const val AMOON_SHARE_ACTIVITY = "com.stepos.ailauncher.chat.activity.ShareActivity"
         private const val AMOON_CHAT_ACTIVITY = "com.stepos.ailauncher.chat.activity.ChatMainActivity"
         private const val AMOON_OPEN_CHAT = "com.stepos.ailauncher.action.OPEN_CHAT"
+
+        // Keep below the frozen AMOON_* literal block above.
+        private const val EXTRA_TASK_ID = "khy_task_id"
+        private const val EXTRA_RUN_ID = "khy_run_id"
+        private const val EXTRA_TERMINAL_EVENT_ID = "khy_terminal_event_id"
 
         // 悬浮窗等 App 外入口发来的「接下来要开哪一页」。事件不是状态：consume
         // 即清空（同 consumeSharedText 的契约），重放旧路由会把用户拽回他不想去
