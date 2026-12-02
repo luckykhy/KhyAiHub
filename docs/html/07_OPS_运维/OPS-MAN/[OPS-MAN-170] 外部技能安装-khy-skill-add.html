@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-170 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-170] 外部技能安装-khy-skill-add.md --&gt;</p>
 <h1 id="外部技能安装-khy-skill-add">外部技能安装（<code>khy skill add</code>）<a class="anchor" href="#外部技能安装-khy-skill-add" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy skill add &lt;源&gt;</code> 从 GitHub 等仓库把一个技能（skill）拉取并落盘到 khy 的技能目录，对齐 <code>npx skills add &lt;repo&gt;</code> 的体验。khy 原生就认识 <code>SKILL.md</code> / <code>manifest.json</code> 并在 <code>&lt;dataHome&gt;/skills</code> 下自动发现，本命令补上「从仓库拉取」这一步。</p>
-<p>实现依据（核实来源）：源写法解析见 <code>services/backend/src/skills/skillSourceSpec.js</code>；拉取/落盘 IO 见 <code>services/backend/src/services/skillInstallService.js</code>；落盘复制见 <code>services/backend/src/services/skillPackageService.js</code>；自动发现与加载见 <code>services/backend/src/skills/skillLoader.js</code> 与 <code>services/backend/src/skills/index.js</code>。</p></blockquote>
+<p>实现依据（核实来源）：源写法解析见 <code>runtime/node/backend/src/skills/skillSourceSpec.js</code>；拉取/落盘 IO 见 <code>runtime/node/backend/src/services/skillInstallService.js</code>；落盘复制见 <code>runtime/node/backend/src/services/skillPackageService.js</code>；自动发现与加载见 <code>runtime/node/backend/src/skills/skillLoader.js</code> 与 <code>runtime/node/backend/src/skills/index.js</code>。</p></blockquote>
 <hr>
 <h2 id="一-命令与流程">一、命令与流程<a class="anchor" href="#一-命令与流程" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">khy skill add &lt;源&gt; [--skill &lt;名称|子路径&gt;]</code></pre>
@@ -61,7 +61,7 @@ khy skill add https://github.com/acme/skill-collection/tree/main/skills/translat
 <ul><li><code>&lt;dataHome&gt;</code> 为便携感知的数据根，非便携安装等价于 <code>~/.khy</code>。</li><li><code>&lt;name&gt;</code> 优先取 <code>manifest.json</code> 的 <code>name</code>，其次取 <code>SKILL.md</code> frontmatter 的 <code>name</code>，最后兜底用目录名（核实自 <code>skillPackageService._folderSkillName</code>）。</li><li>复制走 <code>_copyTreeSafe</code>，对每个条目做路径逃逸校验（防 path-traversal）。</li></ul>
 <h3 id="自动发现">自动发现<a class="anchor" href="#自动发现" aria-label="锚点">#</a></h3>
 <p>khy 启动时按优先级链发现技能（核实自 <code>skillLoader.discoverSkillsDeep</code> 与 <code>index.js discoverAllSkills</code>，「首个匹配胜出」）：</p>
-<ol><li>项目级：<code>&lt;项目&gt;/.khy/skills/</code>，其次遗留 <code>&lt;项目&gt;/.khyquant/skills/</code></li><li>用户级：<code>&lt;dataHome&gt;/skills/</code>、<code>~/.khy/skills/</code>，其次遗留 <code>~/.khyquant/skills/</code></li><li>内置：<code>services/backend/src/skills/</code></li><li>Claude Code 桥接（门控 <code>KHY_CC_SKILL_BRIDGE</code>，默认开）：追加在最后，保证 khy 原生 <code>SKILL.md</code> 始终优先。</li></ol>
+<ol><li>项目级：<code>&lt;项目&gt;/.khy/skills/</code>，其次遗留 <code>&lt;项目&gt;/.khyquant/skills/</code></li><li>用户级：<code>&lt;dataHome&gt;/skills/</code>、<code>~/.khy/skills/</code>，其次遗留 <code>~/.khyquant/skills/</code></li><li>内置：<code>runtime/node/backend/src/skills/</code></li><li>Claude Code 桥接（门控 <code>KHY_CC_SKILL_BRIDGE</code>，默认开）：追加在最后，保证 khy 原生 <code>SKILL.md</code> 始终优先。</li></ol>
 <p><code>index.js</code> 走 <code>manifest.json</code> 为主的加载；<code>skillLoader</code> 兜底加载遗留的 <code>SKILL.md</code> 格式，两者合并（manifest 优先）。</p>
 <h3 id="在-repl-调用">在 REPL 调用<a class="anchor" href="#在-repl-调用" aria-label="锚点">#</a></h3>
 <ul><li>用户可调用的技能（<code>user_invocable: true</code>）会以 <code>trigger</code>（如 <code>/my-skill</code>）出现在 REPL 的技能目录里，可直接用斜杠命令触发；也支持 <code>aliases</code> 里的别名。</li><li>执行逻辑（核实自 <code>index.js executeSkill</code>）：<ul><li>有 <code>handler.js</code> 且导出 <code>execute(args, context)</code> 或本身是函数 → 走自定义处理器，返回其结果。</li><li>否则 → 返回 <code>prompt.md</code> 内容作为提示词注入（AI 驱动执行）。</li><li>二者都没有 → 报错「没有 prompt.md 也没有 handler.js」。</li></ul></li></ul>

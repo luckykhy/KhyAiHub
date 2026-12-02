@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-171 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-171] 技能包规范-manifest与prompt模板.md --&gt;</p>
 <h1 id="技能包规范-manifest-json-skill-md">技能包规范（<code>manifest.json</code> / <code>SKILL.md</code>）<a class="anchor" href="#技能包规范-manifest-json-skill-md" aria-label="锚点">#</a></h1>
 <blockquote><p>本文说明 khy 技能包（skill package）的目录结构与字段规范，并给出可直接复制的模板。khy 支持两种等价的技能描述方式：<strong>目录式（<code>manifest.json</code> + <code>prompt.md</code>）</strong> 与 <strong>单文件式（<code>SKILL.md</code> + YAML frontmatter）</strong>。</p>
-<p>实现依据（核实来源）：目录式加载与字段归一见 <code>services/backend/src/skills/index.js</code>（<code>_buildSkill</code>）；单文件式解析见 <code>services/backend/src/skills/skillLoader.js</code>（<code>parseSkillFile</code> / <code>_parseYamlSimple</code> / <code>validateSkill</code>）；发现优先级见两者的发现函数；落盘命名见 <code>services/backend/src/services/skillPackageService.js</code>。</p></blockquote>
+<p>实现依据（核实来源）：目录式加载与字段归一见 <code>runtime/node/backend/src/skills/index.js</code>（<code>_buildSkill</code>）；单文件式解析见 <code>runtime/node/backend/src/skills/skillLoader.js</code>（<code>parseSkillFile</code> / <code>_parseYamlSimple</code> / <code>validateSkill</code>）；发现优先级见两者的发现函数；落盘命名见 <code>runtime/node/backend/src/services/skillPackageService.js</code>。</p></blockquote>
 <hr>
 <h2 id="一-两种技能包形态">一、两种技能包形态<a class="anchor" href="#一-两种技能包形态" aria-label="锚点">#</a></h2>
 <h3 id="形态-a-目录式-推荐-cc-对齐">形态 A：目录式（推荐，CC 对齐）<a class="anchor" href="#形态-a-目录式-推荐-cc-对齐" aria-label="锚点">#</a></h3>

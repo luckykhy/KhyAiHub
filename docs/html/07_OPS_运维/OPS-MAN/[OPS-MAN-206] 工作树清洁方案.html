@@ -33,7 +33,7 @@
 <p>分析时 <code>git status --porcelain</code> 共 <strong>3466</strong> 条待处理项：</p>
 <table><thead><tr><th>状态</th><th>数量</th><th>含义</th></tr></thead><tbody><tr><td><code> M</code> 已跟踪改动</td><td>2115</td><td>含真实工作 + 生成物漂移</td></tr><tr><td><code>??</code> 未跟踪</td><td>852</td><td>含噪声目录 + 新文件</td></tr><tr><td><code> D</code> 已跟踪删除</td><td>499</td><td><strong>全部可从 HEAD 恢复</strong>（已验证）</td></tr></tbody></table>
 <p>按目录与行数拆分，可清晰看到<strong>真实工作</strong>与<strong>噪声</strong>并存：</p>
-<table><thead><tr><th>分组</th><th>文件数</th><th>行数变化</th><th>性质</th></tr></thead><tbody><tr><td><code>services/backend</code></td><td>1410</td><td>+67,456 / −75,725</td><td><strong>真实在途工作，必须保留</strong></td></tr><tr><td><code>*.html</code>（孪生）</td><td>697</td><td>+3,767 / −16,783</td><td><strong>生成物漂移，噪声</strong></td></tr><tr><td>其余</td><td>642</td><td>+70,582 / −315,978</td><td>真实工作为主</td></tr></tbody></table>
+<table><thead><tr><th>分组</th><th>文件数</th><th>行数变化</th><th>性质</th></tr></thead><tbody><tr><td><code>runtime/node/backend</code></td><td>1410</td><td>+67,456 / −75,725</td><td><strong>真实在途工作，必须保留</strong></td></tr><tr><td><code>*.html</code>（孪生）</td><td>697</td><td>+3,767 / −16,783</td><td><strong>生成物漂移，噪声</strong></td></tr><tr><td>其余</td><td>642</td><td>+70,582 / −315,978</td><td>真实工作为主</td></tr></tbody></table>
 <blockquote><p>关键安全事实：499 个 <code>D</code> 条目经 <code>git status --porcelain -z</code> 与 <code>git ls-tree -r HEAD</code> 交叉验证，<strong>100% 可从 HEAD 恢复</strong>，无一例是「本地新建后误删」的不可逆损失。</p></blockquote>
 <hr>
 <h2 id="二-四条根因">二、四条根因<a class="anchor" href="#二-四条根因" aria-label="锚点">#</a></h2>
@@ -61,11 +61,11 @@
 <h2 id="三-方案思路-四层分离">三、方案思路：四层分离<a class="anchor" href="#三-方案思路-四层分离" aria-label="锚点">#</a></h2>
 <p>核心原则：<strong>按「这堆改动该不该进版本库」把 3466 条项分成四层，各用各的手段，绝不一把梭。</strong></p>
 <pre><code>工作树脏 (3466)
-├── L1 真实在途工作 (services/backend 等)  → 保留，走正常提交
+├── L1 真实在途工作 (runtime/node/backend 等)  → 保留，走正常提交
 ├── L2 生成物漂移 (html 孪生)              → 重生成后提交（或调设计）
 ├── L3 应忽略的运行时目录 (8 类)           → 补 .gitignore
 └── L4 根目录渣 + 已跟踪误删               → 清理 / 恢复</code></pre>
-<p><strong>为什么不能一把梭</strong>：<code>git checkout .</code> 会<strong>连同 L1 一起丢掉</strong>（<code>services/backend</code> 有 +67k 行未提交工作）；<code>git clean -fd</code> 会删掉未跟踪的<strong>新测试文件</strong>（如 <code>apps/ai-frontend/src/composables/useGateway.test.js</code>）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。</p>
+<p><strong>为什么不能一把梭</strong>：<code>git checkout .</code> 会<strong>连同 L1 一起丢掉</strong>（<code>runtime/node/backend</code> 有 +67k 行未提交工作）；<code>git clean -fd</code> 会删掉未跟踪的<strong>新测试文件</strong>（如 <code>apps/ai-frontend/src/composables/useGateway.test.js</code>）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。</p>
 <hr>
 <h2 id="四-具体措施">四、具体措施<a class="anchor" href="#四-具体措施" aria-label="锚点">#</a></h2>
 <h3 id="m1-补全-gitignore-解决-l3-一次性">M1 · 补全 <code>.gitignore</code>（解决 L3，一次性）<a class="anchor" href="#m1-补全-gitignore-解决-l3-一次性" aria-label="锚点">#</a></h3>
@@ -138,7 +138,7 @@ RESIDUE=$(git status --porcelain --untracked-files=normal \
 <span class="hljs-keyword">else</span>
   <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;  ✓ 工作树干净&quot;</span>
 <span class="hljs-keyword">fi</span></code></pre>
-<p><strong>为什么是 advisory 而非硬门</strong>：<code>services/backend</code> 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 <code>--no-verify</code>，让整套守卫失效。</p>
+<p><strong>为什么是 advisory 而非硬门</strong>：<code>runtime/node/backend</code> 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 <code>--no-verify</code>，让整套守卫失效。</p>
 <h3 id="m5-定位并修掉-裸-markdown-输出-脚本-防根因-3-复发">M5 · 定位并修掉「裸 Markdown 输出」脚本（防根因 3 复发）<a class="anchor" href="#m5-定位并修掉-裸-markdown-输出-脚本-防根因-3-复发" aria-label="锚点">#</a></h3>
 <pre><code class="language-bash"><span class="hljs-built_in">cd</span> /d/Portable/khy-os
 grep -rln <span class="hljs-string">&#x27;定位\*\*：登记当前已知失败的测试套件&#x27;</span> --include=<span class="hljs-string">&#x27;*.js&#x27;</span> --include=<span class="hljs-string">&#x27;*.sh&#x27;</span> --include=<span class="hljs-string">&#x27;*.mjs&#x27;</span> .</code></pre>
@@ -149,7 +149,7 @@ grep -rln <span class="hljs-string">&#x27;定位\*\*：登记当前已知失败�
 <p>输出示意：</p>
 <pre><code>工作树体检报告
 ────────────────────────────────────
-L1 真实在途工作   services/backend 等      1410 项   ← 请正常提交
+L1 真实在途工作   runtime/node/backend 等      1410 项   ← 请正常提交
 L2 生成物漂移     *.html 孪生               697 项   ← 跑 npm run docs:build
 L3 应忽略残留     .ai/hq, .zcode, ...        xxx 项   ← 见 M1 补 .gitignore
 L4 根目录渣       0 字节怪文件                4 项   ← 见 M2
@@ -216,7 +216,7 @@ git status --porcelain=v1 -z | ...   <span class="hljs-comment"># 取 D 条目</
 <span class="hljs-comment"># 交叉比对后：499 项全部命中 HEAD</span>
 
 <span class="hljs-comment"># 分组规模</span>
-git diff --numstat -- services/backend   <span class="hljs-comment"># +67,456 / -75,725</span>
+git diff --numstat -- runtime/node/backend   <span class="hljs-comment"># +67,456 / -75,725</span>
 git diff --numstat -- <span class="hljs-string">&#x27;*.html&#x27;</span>           <span class="hljs-comment"># +3,767 / -16,783</span>
 
 <span class="hljs-comment"># 忽略缺口逐项实测</span>
