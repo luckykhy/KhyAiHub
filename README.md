@@ -94,13 +94,13 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 | 命令历史 | `~/.khyquant_history` |
 
 > 归属说明：`~/.khyquant/` 是 khy CLI 与后端的**全局数据目录**（命名属历史沿袭，与量化应用无关），
-> 由 `services/backend/src/services/configSyncService.js` 等数十处 `os.homedir()/.khyquant` 共同消费。
+> 由 `runtime/node/backend/src/services/configSyncService.js` 等数十处 `os.homedir()/.khyquant` 共同消费。
 > API key 存于 `~/.khyquant/config.json`（已 gitignore），Token 用量数据仅存于本地。
 
 ### 本地开发服务与端口
 
 后端与前端各占一个终端窗口；端口全部可用环境变量覆盖，**真源是
-`services/backend/src/constants/serviceDefaults.js`**：
+`runtime/node/backend/src/constants/serviceDefaults.js`**：
 
 | 服务 | 端口环境变量 |
 |------|------|
@@ -109,7 +109,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 | AI 管理后端 daemon | `AI_MGMT_PORT` |
 
 只想用 CLI 而不开 Web 界面时，不需要起前端——直接 `.\khy.bat`（或在
-`services\backend` 下 `npm run cli`）即可。
+`runtime\node\backend` 下 `npm run cli`）即可。
 
 ### 管理页登录
 
@@ -123,7 +123,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 ### 源码运行
 
 要求 Python ≥ 3.8、Node.js ≥ 20.18.1（阈值真源分别是根 `pyproject.toml` 与
-`services/backend/package.json` 的 `engines`）。这是一份 monorepo（npm workspaces + pnpm workspace）：
+`runtime/node/backend/package.json` 的 `engines`）。这是一份 monorepo（npm workspaces + pnpm workspace）：
 
 ```powershell
 npm run install:core        # 只装运行时最小闭包（backend + ai-backend + @khy/shared）
@@ -132,8 +132,8 @@ npm run install:all         # 全量安装（corepack pnpm install --frozen-lock
 .\khy.bat                   # 仓库根目录进入 CLI（Windows；Linux/macOS 用 ./khy.sh）
 ```
 
-各 workspace 可单独起服务：`services\backend` 下 `npm start` / `npm run dev` / `npm run cli`；
-`apps\ai-frontend` 下 `npm run dev` / `npm run build`。便携化开发启动器见
+各 workspace 可单独起服务：`runtime\node\backend` 下 `npm start` / `npm run dev` / `npm run cli`；
+`delivery\channel\web\ai-frontend` 下 `npm run dev` / `npm run build`。便携化开发启动器见
 [PORTABLE.md](docs/06_DEPLOY_部署/DEPLOY/[DEPLOY-0101] PORTABLE.md)。
 
 > 根 `package.json` 只登记 curated 任务入口（`check:` / `docs:` / `rules:` / `gate:` /
@@ -184,16 +184,16 @@ User → khy 命令 → Python cli.py → Node.js runtime/node/backend/bin/khy.j
 
 ### 版本同步
 
-版本号由 `scripts/ci/check-version-sync.js` 强制校验：**三条独立版本轨道、共 9 个真源**
+版本号由 `scripts/ci/check-version-sync.js` 强制校验：**三条独立版本轨道、共 10 个真源**
 （组内必须一致，组间刻意不同）；发布时 `scripts/release/publish-dual.sh` 从单一 `--version`
-输入同步。不要在 `platform/khy_platform/__init__.py` 中硬编码 `__version__`——它从
+输入同步。不要在 `runtime/substrate/platform/khy_platform/__init__.py` 中硬编码 `__version__`——它从
 `pyproject.toml` / 已安装元数据动态解析，硬编码会导致版本同步检查失败。
 
 ## 文档导航
 
 - 文档总索引：[docs/00_INDEX_文档索引.md](docs/00_INDEX_文档索引.md)
 - 概念入门（Agent / Tool Calling / MCP / LLM 等）：`docs/02_CONCEPTS_概念入门/`
-- 设计与实现记录：`docs/03_DESIGN_设计/`、`docs/04_IMPL_实现/`
+- 设计与实现记录：`docs/03_DESIGN_设计/`、`docs/04_IMPL_实现/`；社区资源 API 见 [IMPL-DOC-005](docs/04_IMPL_实现/其它实现/%5BIMPL-DOC-005%5D%20社区资源%20API%20实施记录.md)
 - 部署与运维手册：`docs/06_DEPLOY_部署/`、`docs/07_OPS_运维/`
 - 规范与规则登记表：`docs/10_规范/`（`RULES-REGISTRY.json` 是规则真源）
 
