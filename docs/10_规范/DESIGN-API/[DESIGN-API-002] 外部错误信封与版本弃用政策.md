@@ -87,7 +87,8 @@
 
 | 面 | 端点/通道 | 认证 | 现行错误形状 | 目标 |
 |---|---|---|---|---|
-| 管理 REST | `services/backend` Express 路由 | JWT | 分裂（逐路由自带） | §2 信封 |
+| 管理 REST | `runtime/node/backend` Express 路由 | JWT | 分裂（逐路由自带） | §2 信封 |
+| 社区 REST | `/api/community/resources` | Bearer，可选认证用于公开读取 | `apiResponse` 信封；含 `VALIDATION_ERROR` / `PERMISSION_DENIED` / `NOT_FOUND` | §2 信封；补机器码登记与 live 验收 |
 | 网关 SSE | 流式完成通道 | session | 分裂（v1 `stop` 语义） | §3 四终态 |
 | 网关 WS | 实时共享（9222 bridge 等） | session | 失败被吞 | §3 四终态 |
 | 兼容 API | OpenAI 协议兼容端点 | API key | 200 + 内嵌 error | §2 表（兼容面保留 200+error 双形态，文档标注） |

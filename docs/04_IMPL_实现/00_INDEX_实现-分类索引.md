@@ -12,6 +12,7 @@
 | --- | --- | --- |
 |[IMPL-DOC-001] 任务完成判断地图.md|任务完成判断架构地图|在产|
 |[IMPL-DOC-002] README 内容规范落地记录.md|README 规范证据与落地|在产|
+|[IMPL-DOC-005] 社区资源 API 实施记录.md|社区资源契约与权限|在产|
 |[IMPL-RPT-001] executeCode-进程级真隔离-2026-06-10.md|进程级真隔离|在产|
 |[IMPL-RPT-002] kiro-连接修复-2026-06-05.md|Kiro连接修复|在产|
 |[IMPL-RPT-003] tui-inquirer闪退修复-2026-06-05.md|TUI闪退修复|在产|
