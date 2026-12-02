@@ -98,7 +98,8 @@ function _titleGateway() {
   return {
     query: async (prompt, opts = {}) => {
       const gateway = require('../../../services/gateway/aiGateway');
-      const res = await gateway.generate(prompt, {
+      const { withAuxiliaryOptions } = require('../../../services/auxiliaryModelOptions');
+      const res = await gateway.generate(prompt, withAuxiliaryOptions({
         taskScale: 'small',
         maxTokens: opts.maxTokens || 20,
         temperature: opts.temperature != null ? opts.temperature : 0.3,
@@ -106,7 +107,7 @@ function _titleGateway() {
         // titling is fire-and-forget background work by default (fast-fail
         // on overload instead of retrying, see KHY_BG_FAST_FAIL).
         requestSource: opts.requestSource || 'background',
-      });
+      }));
       return (res && (res.content || res.text)) || '';
     },
   };

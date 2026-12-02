@@ -21,7 +21,9 @@
  * 设计约束:
  *  - fault isolation:任何异常(store 未就绪/抛错/终端能力探测失败)一律 try/catch 吞掉,
  *    退回「无底色」安全档,清单是辅助显示,绝不能拖垮整个 TUI。
- *  - 空清单返 null(不占屏)。
+ *  - 空清单默认画一行 dim 占位(T-047 项①,门控 KHY_TASK_PANEL_EMPTY_HINT 默认开):
+ *    「没有任务」必须是可见事实,而不是与「看板坏了」无法区分的一片空白;关 →
+ *    逐字节回退今日「返 null(不占屏)」。
  *  - 纯展示,无副作用,无订阅泄漏。
  *
  * 高度账本（改动本文件渲染时**必须**同步 App.js:6501 与 chromeRegistry.js 的
@@ -51,6 +53,25 @@ const {
   taskPriorityCapEnabled,
   splitTaskLinesBySource,
 } = require('./taskPanelLines');
+
+/**
+ * 空态占位行(T-047 项①)。用户实测「右栏只有 cwd+工具计数,无任务清单」——空清单裸返
+ * null 时,用户分不清「没有任务」还是「看板坏了」。一行 dim 占位把空态变成可见事实。
+ */
+const EMPTY_HINT_TEXT = '· 暂无任务（多步任务进行时会显示在这里）';
+
+/**
+ * 子门控:空态占位(默认开,值为 0/false/off/no 时关)。
+ * 关 → 空清单逐字节回退今日「返 null」。
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {boolean}
+ */
+function emptyHintEnabled(env = process.env) {
+  const flag = String((env && env.KHY_TASK_PANEL_EMPTY_HINT) || '')
+    .trim()
+    .toLowerCase();
+  return !(flag === '0' || flag === 'false' || flag === 'off' || flag === 'no');
+}
 
 /**
  * 算本帧要用的底色 token。**故障隔离**：任何异常都退回「无底色」这一安全档
@@ -142,6 +163,20 @@ function TaskListPanel(props = {}) {
   const { Box, Text } = inkRuntime.get();
   const h = React.createElement;
   if (!lines.length) {
+    // T-047 项①:空态占位。coordinated 模式下 App 是 SSOT —— 它同时管右栏 coordination
+    // 与高度账本,只有它确认「本帧不画任务行、且未被 tasksHidden/首帧未填充主动隐藏」
+    // (props.placeholder===true)时才放行;standalone 自读路径没有 tasksHidden 概念,
+    // 门控开即画。门控关 / 未 opt-in → 保持今日返 null(逐字节回退)。
+    const _hintWanted = coordinated
+      ? props.placeholder === true
+      : emptyHintEnabled(process.env);
+    if (_hintWanted && emptyHintEnabled(process.env)) {
+      return h(
+        Box,
+        { flexDirection: 'column', paddingX: 1 },
+        h(Text, { key: 'task-empty-hint', dimColor: true }, EMPTY_HINT_TEXT)
+      );
+    }
     if (process.env.KHY_DEBUG_TASK_PANEL === '1') {
       try {
         process.stderr.write(
@@ -251,3 +286,7 @@ function TaskListPanel(props = {}) {
 }
 
 module.exports = TaskListPanel;
+// T-047 项①:空态占位的门控判定与文案。App 的 coordination(右栏 hideTaskSection、
+// 高度账本)必须与面板用**同一个**判据 —— 从组件模块取,不在这两个文件各写一份。
+module.exports.EMPTY_HINT_TEXT = EMPTY_HINT_TEXT;
+module.exports.emptyHintEnabled = emptyHintEnabled;

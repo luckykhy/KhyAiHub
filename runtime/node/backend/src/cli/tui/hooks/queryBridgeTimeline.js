@@ -566,7 +566,11 @@ function resolveSelfRender() {
 }
 
 // Brief one-line summary of a tool's input for the decision history entry.
-function summarizeControlInput(input) {
+//
+// cap 是**唯一的截断参数**(T-048):60 = 摘要口径(默认,所有既有调用方逐字节不变),
+// Number.MAX_SAFE_INTEGER = 全文口径。截断判据因此只有这一处 —— 渲染层不许再截
+// 第二次(旧 transcriptLines 的 `_truncate(argSummary,60)` 是恒空的第二判据)。
+function summarizeControlInput(input, cap = 60) {
   if (input == null) {
     return '';
   }
@@ -575,19 +579,70 @@ function summarizeControlInput(input) {
     try {
       obj = JSON.parse(input);
     } catch {
-      return String(input).replace(/\s+/g, ' ').trim().slice(0, 60);
+      return _capText(String(input).replace(/\s+/g, ' ').trim(), cap);
     }
   }
   if (typeof obj !== 'object') {
-    return String(obj).slice(0, 60);
+    return _capText(String(obj), cap);
   }
   for (const k of ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'description']) {
     if (obj[k]) {
-      return String(obj[k]).replace(/\s+/g, ' ').trim().slice(0, 60);
+      return _capText(String(obj[k]).replace(/\s+/g, ' ').trim(), cap);
     }
   }
+  // 网关 control input（syscall 权限契约：tool/level/action/scope/resource/explanation）
+  // 不含上面任何描述性键，历史兜底把**字段名列表**印给用户（"(tool, level, action, …)"）。
+  // 决定行要说的是「请求了什么」，故认出 action+scope 对时走语义提取。门骑
+  // KHY_TUI_PERMISSION_COMPACT（默认开，T-045 权限回显新形态族总闸）：关 → 逐字节
+  // 回退 keys.join 兜底。
+  if (obj.action && obj.scope && _compactGateOn()) {
+    return _summarizeGatewayControlInput(obj, cap);
+  }
   const keys = Object.keys(obj);
-  return keys.length ? keys.join(', ').slice(0, 60) : '';
+  return _capText(keys.length ? keys.join(', ') : '', cap);
+}
+
+// 硬截断(无省略号):字符串 / 描述性键 / keys.join 三条历史路径的口径。
+// cap 非有限数(全文口径)⇒ 原样返回,一个字符都不切。
+function _capText(s, cap) {
+  const t = String(s == null ? '' : s);
+  return Number.isFinite(cap) && t.length > cap ? t.slice(0, cap) : t;
+}
+
+function _compactGateOn() {
+  try {
+    const pn = require('../permissionNotice');
+    return typeof pn.compactRepeatEnabled === 'function'
+      ? pn.compactRepeatEnabled(process.env)
+      : true;
+  } catch {
+    return true;
+  }
+}
+
+function _summarizeGatewayControlInput(obj, cap = 60) {
+  const clean = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const parts = [];
+  const action = clean(obj.action);
+  const scope = clean(obj.scope);
+  const resource = clean(obj.resource);
+  if (action) parts.push(action);
+  if (scope) parts.push(scope);
+  if (resource) parts.push(resource);
+  if (!parts.length) {
+    return '';
+  }
+  const one = parts.join(' · ');
+  // 省略号口径:59 + '…' = 60 列(与摘要 cap 对齐);cap 非有限数 ⇒ 全文原样。
+  return Number.isFinite(cap) && one.length > cap ? `${one.slice(0, cap - 1)}…` : one;
+}
+
+// 决策行的**完整** input 单行文本(T-048 全文透传的第一断):与 argSummary 同一份
+// 提取逻辑、同一个空白规整口径,只是不截断。渲染层的展开态取它现算/现折,数据层
+// 与渲染层因此只有一份截断判据( summarizeControlInput 的 cap 参数)。
+// 拿不到完整 input( input 为 null )⇒ '' ⇒ 调用方不加 argFull 字段,形状不变。
+function fullControlInput(input) {
+  return summarizeControlInput(input, Number.MAX_SAFE_INTEGER);
 }
 
 // Build a committed-history record from a settled control request so the
@@ -632,13 +687,22 @@ function buildDecisionRecord(req, answer, now) {
         : answer === 'always'
           ? 'always'
           : 'allow';
-  return {
+  const rec = {
     role: 'decision',
     decision,
     tool: String(tool),
     argSummary: summarizeControlInput(r && r.input),
     timestamp: now,
   };
+  // T-048 项1(全文透传):完整 input 沿行对象下行,与 argSummary 并存。截断发生在
+  // 数据层这一处( summarizeControlInput 的 60 字帽);渲染层不再二次截断,展开态
+  // (点击 / Ctrl+O)直接取本字段现折。无完整 input ⇒ 不加字段 ⇒ 旧记录形状与旧
+  // 会话逐字节不变(调用方一律按「argFull 缺省 = 无可展开全文」处理)。
+  const argFull = fullControlInput(r && r.input);
+  if (argFull) {
+    rec.argFull = argFull;
+  }
+  return rec;
 }
 
 // Attach a result to the FIRST unresolved tool entry matching `predicate`
@@ -1143,6 +1207,7 @@ module.exports = {
   tlStampThinkingDuration,
   resolveSelfRender,
   summarizeControlInput,
+  fullControlInput,
   buildDecisionRecord,
   tlResolveTool,
   computeToolPreface,

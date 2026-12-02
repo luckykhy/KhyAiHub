@@ -1912,6 +1912,8 @@ async function route(parsed, context = {}) {
           await gw.handleGatewayAdd(options);
         } else if (subCommand === 'pool') {
           await gw.handleGatewayPool(args, options);
+        } else if (subCommand === 'import-zcode-catalog') {
+          await gw.handleGatewayImportZcodeCatalog(args, options);
         } else if (_gwSub === 'reset-failures') {
           await gw.handleGatewayResetFailures(args, options);
         } else {

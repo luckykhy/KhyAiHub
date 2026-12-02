@@ -40,6 +40,15 @@ try {
 } catch {
   _classifyMemo = null;
 }
+// [v1 卡片系统] 合并策略叶子（cli/cardMerge.js，D1 纯叶子，零 IO 绝不抛）。
+// 只在 groupTimeline 的调用方**显式传入 mergePolicy** 时被 consult；缺失/抛错 → 直接走
+// 下方既有内联实现（逐字节回退）。不传参时本变量根本不被读 —— 今日路径零改动。
+let _cardMerge = null;
+try {
+  _cardMerge = require('../../cardMerge');
+} catch {
+  _cardMerge = null;
+}
 // Same shell-family rule ToolLines uses to fold command/third-party-app stdout —
 // reused so the collapse decision and the per-step fold stay in lockstep.
 const { isShellResult } = ToolLines;
@@ -367,9 +376,29 @@ function groupConsecutiveTools(timeline) {
  * the deliverable shows as one block while thinking stays folded above it.
  *
  * @param {Array<{type:string,text?:string,tool?:object}>} timeline
+ * @param {object} [mergePolicy] [v1 卡片系统] 可选合并策略。**不传 ⇒ 本函数根本不 consult
+ *        cardMerge，走下方那份未改动的内联实现**——零破坏靠的是「这个分支不可达」，
+ *        不是「两条路等价」。v1 无调用方传参，故该分支默认不可达。
+ *        传了才把分组判据（类族细分 / 失败计数 / 加性元数据）交给 cardMerge 叶子裁决，
+ *        且叶子抛错也会 fail-soft 回落到下方内联实现。
+ *        ⚠ cardMerge 的缺省策略是内联实现的重新实现而非同一份代码；二者只在「今日实际
+ *        出现的 timeline 形状」上逐元素相等（黄金判据见 cli/cardMerge.test.js），
+ *        不要把它当成「任意输入都相等」来依赖。
  * @returns {Array<{type:'thinking',text:string}|{type:'text',text:string}|{type:'tools',tools:object[]}>}
  */
-function groupTimeline(timeline) {
+function groupTimeline(timeline, mergePolicy) {
+  // [v1 卡片系统] 注入点：仅当调用方显式给了策略且叶子就绪时才改走合并策略；
+  // 任何一步不满足都逐字节回落到下方既有内联实现（v1 无调用方传参 ⇒ 本分支默认不可达）。
+  if (mergePolicy && _cardMerge && typeof _cardMerge.groupTimeline === 'function') {
+    try {
+      const merged = _cardMerge.groupTimeline(timeline, mergePolicy);
+      if (Array.isArray(merged)) {
+        return merged;
+      }
+    } catch {
+      // fail-soft：策略叶子异常不得改变今日渲染
+    }
+  }
   const out = [];
   if (!Array.isArray(timeline)) {
     return out;

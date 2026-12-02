@@ -136,6 +136,47 @@ function routeBusyInput(text) {
 }
 
 /**
+ * T-050 模块一入口①：`/fast` 命令解析。
+ *   `/fast`        → { kind:'turn',  value:null }  本轮紧急（一次性）
+ *   `/fast on`     → { kind:'session', value:true }  会话级开，直到显式关闭
+ *   `/fast off`    → { kind:'session', value:false } 会话级关
+ * 纯函数；不匹配 → null。为什么不复用 `!` 前缀：该前缀已被 shell 逃逸占用
+ * （TUI 输入提示有 "! shell"），紧急信号不许用 `!`。
+ */
+const FAST_COMMAND_RE = /^\/fast(?:\s+(on|off))?\s*$/i;
+function parseFastCommand(text) {
+  const m = FAST_COMMAND_RE.exec(String(text || '').trim());
+  if (!m) {
+    return null;
+  }
+  const arg = m[1] ? m[1].toLowerCase() : '';
+  if (arg === 'on' || arg === 'off') {
+    return { kind: 'session', value: arg === 'on' };
+  }
+  return { kind: 'turn', value: null };
+}
+
+/**
+ * T-050 模块一入口②：紧急关键词软推断（词表可调）。
+ * 否定优先：句中出现「不急/不着急/不用急/别急/不要急/无需着急/不紧急/慢一点/慢慢来」
+ * 一律判不紧急——「我不急」这类否定句若被关键词误伤，用户会被莫名切到快通道。
+ * 纯函数，绝不抛。
+ */
+const URGENCY_KEYWORD_RE = /(紧急|快点|赶快|赶紧|着急)/;
+const URGENCY_NEGATION_RE =
+  /(不急|不着急|不用急|不要急|无需着急|不紧急|别急|慢一点|慢慢来|不着急)/;
+function detectUrgencyKeywords(text) {
+  const t = String(text || '');
+  if (!t) {
+    return false;
+  }
+  if (URGENCY_NEGATION_RE.test(t)) {
+    return false;
+  }
+  return URGENCY_KEYWORD_RE.test(t);
+}
+
+/**
  * Find the earliest occurrence among `markers` within `text`. Returns
  * `{ idx, marker }` for the first-appearing marker, or null when none match.
  */
@@ -170,4 +211,7 @@ module.exports = {
   routeBusyInput,
   findFirstMarker,
   stripBracketArtifacts,
+  // T-050 模块一信号入口（/fast 解析 + 关键词软推断，单一真源）。
+  parseFastCommand,
+  detectUrgencyKeywords,
 };
