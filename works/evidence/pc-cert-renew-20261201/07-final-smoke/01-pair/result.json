@@ -1,0 +1,32 @@
+{
+  "at": "2026-12-01T12:04:32.328Z",
+  "paired": {
+    "paired": true,
+    "usable": true,
+    "deviceId": "ab63ab1370c84f98",
+    "serial": "7882fc65f8a8487c3e78d3dc978d2c39",
+    "issuedAt": 1796126673398,
+    "expiresAt": 1796213073398,
+    "ttlMs": 86400000,
+    "expiresInMs": 86401071,
+    "renewalDue": false,
+    "lastRenewAt": 0,
+    "lastRenewError": "",
+    "renewCount": 0
+  },
+  "cert": {
+    "ok": true,
+    "v": 2,
+    "device_id": "ab63ab1370c84f98",
+    "cert_serial": "7882fc65f8a8487c3e78d3dc978d2c39",
+    "not_before": 1796126673398,
+    "not_after": 1796213073398,
+    "pc_key_fingerprint": "aa7fa89d6ac2469ef2830d534bd5f948888981a243f4c258dc7f614d666444f4",
+    "sig_present": true
+  },
+  "ping": {
+    "status": 200,
+    "ok": true,
+    "body": "{\"ok\":true,\"pong\":1796126673442,\"pid\":7117,\"heartbeat_seq\":43,\"heartbeat_age_ms\":5,\"heartbeat_stale\":false}"
+  }
+}

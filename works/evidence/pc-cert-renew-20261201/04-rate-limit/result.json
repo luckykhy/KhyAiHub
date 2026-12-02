@@ -1,0 +1,46 @@
+{
+  "at": "2026-12-01T11:41:18.803Z",
+  "attempts": [
+    {
+      "attempt": 1,
+      "ok": true,
+      "renewed": true,
+      "serial": "a7bb68ca35748db2e06e60886b7732a3"
+    },
+    {
+      "attempt": 2,
+      "ok": true,
+      "renewed": true,
+      "serial": "bb8c96b43dc9c1947a9684ed0aec763b"
+    },
+    {
+      "attempt": 3,
+      "ok": true,
+      "renewed": true,
+      "serial": "544c8f7b4d964f7c80ea01278df7dbdb"
+    },
+    {
+      "attempt": 4,
+      "ok": true,
+      "renewed": true,
+      "serial": "8c5eb787514bae9ce431a84b0c65b316"
+    },
+    {
+      "attempt": 5,
+      "ok": true,
+      "renewed": true,
+      "serial": "952a7b6cbf0f13927cb968c1dd5b70c8"
+    },
+    {
+      "attempt": 6,
+      "ok": true,
+      "renewed": false,
+      "code": "renewal_rate_limited",
+      "http_status": 429,
+      "error": "同一 pc_key 滚动 24 小时最多续签 5 次",
+      "retry_after_ms": 86399856,
+      "retry_at": 1796211679781,
+      "serial": "952a7b6cbf0f13927cb968c1dd5b70c8"
+    }
+  ]
+}

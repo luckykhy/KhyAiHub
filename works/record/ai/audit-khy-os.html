@@ -376,7 +376,7 @@
 <h3 id="7-7-总体结论">7.7 总体结论<a class="anchor" href="#7-7-总体结论" aria-label="锚点">#</a></h3>
 <p>这个仓库的<strong>治理设计投入与工程实现质量之间存在巨大落差</strong>：118 个守卫、101 条登记规则、152 个 check 脚本、三轨道版本同步、D1–D10 交付记分板构成了一个看起来完备的治理体系，但真正在每个 PR 上被强制执行的只有 35 个执行器，总门 report-only，债务台账自报数与实测脱钩，文档数字与代码事实大面积漂移，四个实守卫全红的同时治理仪表盘报「绿灯（可进入发布门）」。<strong>安全面</strong>的缺口集中在最高危处：提权持久化、SSRF、跨用户隔离、WS 无认证、限流可绕五条 P1 同时成立，且多数已被本会话以只读方式复现。<strong>发布链</strong>在三个渠道上都是断的（pip 上传路径、npm 签名对象、Docker 版本），golden-path 的 D9 永远 SKIP 而记分板显示 PASS。<strong>核心业务</strong>（AI 网关密钥池）存在槽泄漏与 fast-fail 自锁两条 P1，数据层零事务零乐观锁。<strong>可执行的建设路径</strong>是清晰的：第一批 18 项（安全 + 发布链 + 依赖 + jest 门禁）都有明确的行号级修法与可执行验收；后续三批按「可靠性 → 架构 → 治理」推进，且第四批的多数动作（基线绑定拆分、continue-on-error 带到期日、--remeasure 进门）成本极低、能立即让门禁开始说真话。本次审计未修改任何源代码、配置与数据库结构，唯一新增文件即本报告。</p>
       </article>
-      <nav class="pager"><a class="prev" href="../../../works/record/AGENTS.html"><div class="dir">← 上一篇</div><div class="ttl">Maintainability metadata — read works/record/ai/ first</div></a><a class="next" href="../../../works/record/ai/GOVERNANCE-LEDGER.html"><div class="dir">下一篇 →</div><div class="ttl">Khy-OS 治理台账 (Governance Ledger)</div></a></nav>
+      <nav class="pager"><a class="prev" href="../../../works/record/AGENTS.html"><div class="dir">← 上一篇</div><div class="ttl">Maintainability metadata — read works/record/ai/ first</div></a><a class="next" href="../../../works/record/ai/CAPABILITY-CLAIMS.html"><div class="dir">下一篇 →</div><div class="ttl">CAPABILITY-CLAIMS — 能力自评三级清单</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
     </div>
   </main>

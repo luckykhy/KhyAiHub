@@ -1,0 +1,7 @@
+{
+  "at": "2026-12-01T11:39:29.606Z",
+  "http_status": 401,
+  "response_code": "pop_invalid",
+  "renew_count_before": 5,
+  "renew_count_after": 5
+}

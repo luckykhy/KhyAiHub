@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-01T11:42:32.824Z",
+  "patterns": [
+    "cert_serial",
+    "cert_sig",
+    "private_key_prefix"
+  ],
+  "logcat_hits": 0,
+  "sdcard_hits": 0,
+  "sdcard_files": []
+}
