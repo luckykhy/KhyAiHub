@@ -14,7 +14,7 @@
  * WHY the grammar is deliberately NOT the upstream one. Upstream gelab-zero
  * ships several parser generations and its shipped config pairs the 4B model
  * with the OLD one (a nine-action variant reached through a confusingly named
- * alias). This module implements the superset — eleven actions — and is
+ * alias). This module implements the superset — twelve actions — and is
  * tolerant of both prompt shapes, so switching prompt generations is an env
  * change rather than a code change. Actions the old model never emits (BACK,
  * CALL_USER) simply never appear; nothing breaks.
@@ -48,7 +48,7 @@ const GELAB_ACTIONS = Object.freeze([
  * parser_factory.py maps to copilot_tools/parser_0920_summary — the NINE-action
  * generation. That alias is a trap: the name says 0922, the class is 0920. So
  * the required-field table below follows 0920's own documentation, and the
- * eleven-action superset is kept only so a future prompt-generation switch does
+ * twelve-action superset is kept only so a future prompt-generation switch does
  * not need a code change.
  *
  * Two 0920 rules that differ from the newer generation and are honoured here:
@@ -287,7 +287,7 @@ function describeAction(dict) {
     case 'SLIDE':
       return `从 ${fmt(dict.point1)} 滑到 ${fmt(dict.point2)}`;
     case 'TYPE':
-      return `输入「${truncate(dict.value, 30)}」`;
+      return `输入文本（${typeof dict.value === 'string' ? dict.value.length : 0} 字符）`;
     case 'AWAKE':
       return `打开应用「${truncate(dict.value, 30)}」`;
     case 'BACK':

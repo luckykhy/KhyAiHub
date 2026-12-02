@@ -23,6 +23,7 @@
  */
 
 const { findPhoneBridgeTool, isPhoneBridgeUiToolName } = require('../phoneBridgeCatalog');
+const { encodeTextToKeycodes } = require('../androidRef/androidUiPolicy');
 
 /** Actions that stop the loop rather than touch the device. */
 const CONTROL_ACTIONS = Object.freeze({
@@ -348,8 +349,11 @@ function typePlan(action, geo, backend, ctx) {
   if (text.length === 0) {
     return refuse('missing_field', 'TYPE 没有给出要输入的文字。');
   }
-  // Where to tap first. A live dump's EditText centre beats the model's
-  // normalized guess: it is the real node geometry, not an inference about it.
+  if (text.length > 80) {
+    return refuse('text_too_long', 'TYPE 单次最多输入 80 个 ASCII 字符。');
+  }
+  // A caller with a trusted focused-field geometry may supply it. The visual
+  // agent does not need a UI dump; without one it uses the model's point.
   const focus = ctx.lastInputBox && Number.isFinite(ctx.lastInputBox.x) && Number.isFinite(ctx.lastInputBox.y)
     ? { x: Math.round(ctx.lastInputBox.x), y: Math.round(ctx.lastInputBox.y), note: '' }
     : (Array.isArray(action.point) ? convertPoint(action.point, geo) : null);
@@ -371,15 +375,18 @@ function typePlan(action, geo, backend, ctx) {
   // escaping, no trimming beyond what the grammar already did: every one of
   // those transformations silently corrupts what the user asked to type.
   if (backend === 'adb') {
-    // Over adb the only CJK-safe route is clipboard + paste, because
-    // `input text` rejects non-ASCII. The bridge path needs none of that.
-    steps.push(step('clipboard', { op: 'set', text }, 'bridge', 'actuate', 200, 'type'));
-    steps.push(step('shell', { argv: ['input', 'keyevent', '279'] }, 'adb', 'actuate', 200));
+    const encoded = encodeTextToKeycodes(text);
+    if (!encoded.ok) {
+      return refuse('text_not_supported', `${encoded.message}；通用 ADB 首期只支持小写 ASCII 键事件。`);
+    }
+    for (const code of encoded.codes) {
+      steps.push(step('shell', { argv: ['input', 'keyevent', String(code)] }, 'adb', 'actuate', 20, 'type'));
+    }
     return {
       ok: true,
       steps,
       access: 'actuate',
-      observation: `${focusNote}输入「${truncate(text, 30)}」（经剪贴板粘贴，因为 adb 的 input text 不收中文）。`,
+      observation: `${focusNote}输入 ${encoded.codes.length} 个数字键事件。`,
     };
   }
   steps.push(step('ui_type', { text }, 'bridge', 'actuate', 200, 'type'));
@@ -387,7 +394,7 @@ function typePlan(action, geo, backend, ctx) {
     ok: true,
     steps,
     access: 'actuate',
-    observation: `${focusNote}输入「${truncate(text, 30)}」。`,
+    observation: `${focusNote}输入 ${text.length} 个字符。`,
   };
 }
 

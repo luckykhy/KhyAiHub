@@ -13,41 +13,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { resolveGelabConfig, DEFAULT_MODEL } = require('./gelabConfig');
-const { OLLAMA_OPENAI_BASE_URL } = require('../../../../../constants/serviceDefaults');
 
-test('baseUrl comes from serviceDefaults and contains no localhost literal', () => {
-  const cfg = resolveGelabConfig({});
-  assert.equal(cfg.model.baseUrl, OLLAMA_OPENAI_BASE_URL);
-  // The point is not that localhost is forbidden in the value — serviceDefaults
-  // may well resolve to one — but that this file does not write the literal.
-  assert.equal(cfg.model.baseUrl, OLLAMA_OPENAI_BASE_URL);
-  assert.ok(cfg.model.baseUrl.length > 0);
-});
-
-test('apiKey appears only when env provides it and defaults to null', () => {
-  assert.equal(resolveGelabConfig({}).model.apiKey, null);
-  assert.equal(resolveGelabConfig({}).model.keyFromEnv, false);
-  const withKey = resolveGelabConfig({ KHY_GELAB_API_KEY: 'sk-test-123' });
-  assert.equal(withKey.model.apiKey, 'sk-test-123');
-  assert.equal(withKey.model.keyFromEnv, true);
-  // Whitespace-only is not a key.
-  assert.equal(resolveGelabConfig({ KHY_GELAB_API_KEY: '   ' }).model.apiKey, null);
-});
-
-test('apiKey never appears in any returned log-facing field', () => {
-  const KEY = 'sk-super-secret-do-not-log';
-  const cfg = resolveGelabConfig({ KHY_GELAB_API_KEY: KEY });
-  const dumped = JSON.stringify(cfg);
-  // The key IS in the config (the model client needs it), but nothing else may
-  // carry a second copy: `status`, the plan text and the step log are all
-  // built from this object and are expected to be printable.
-  const occurrences = dumped.split(KEY).length - 1;
-  assert.equal(occurrences, 1, `key appeared ${occurrences} times, expected exactly 1`);
-  assert.equal(cfg.model.apiKey, KEY);
-  // And the agent/gates blocks, which are the ones most likely to be logged,
-  // must be clean.
-  assert.doesNotMatch(JSON.stringify(cfg.agent), /sk-super-secret/);
-  assert.doesNotMatch(JSON.stringify(cfg.gates), /sk-super-secret/);
+test('gateway-only config does not own endpoints or credentials', () => {
+  const cfg = resolveGelabConfig({ KHY_GELAB_API_KEY: 'sk-test-123' });
+  assert.equal(cfg.model.baseUrl, undefined);
+  assert.equal(cfg.model.apiKey, undefined);
+  assert.doesNotMatch(JSON.stringify(cfg), /sk-test-123/);
 });
 
 test('maxTokens defaults to 4096 not 512', () => {
@@ -56,17 +27,17 @@ test('maxTokens defaults to 4096 not 512', () => {
   assert.equal(resolveGelabConfig({}).model.maxTokens, 4096);
 });
 
-test('env overrides win for model maxSteps deadlineMs', () => {
+test('env overrides win for model maxSteps idleTimeoutMs', () => {
   const cfg = resolveGelabConfig({
     KHY_GELAB_MODEL: 'my-gui-model',
     KHY_GELAB_MAX_STEPS: '7',
-    KHY_GELAB_DEADLINE_MS: '12345',
+    KHY_GELAB_IDLE_TIMEOUT_MS: '12345',
     KHY_GELAB_IMAGE_WIDTH: '512',
     KHY_GELAB_TEMPERATURE: '0.7',
   });
   assert.equal(cfg.model.model, 'my-gui-model');
   assert.equal(cfg.agent.maxSteps, 7);
-  assert.equal(cfg.agent.deadlineMs, 12345);
+  assert.equal(cfg.agent.idleTimeoutMs, 12345);
   assert.equal(cfg.model.imageWidth, 512);
   assert.equal(cfg.model.temperature, 0.7);
 });
@@ -85,10 +56,14 @@ test('gates default to enabled and honour KHY_GELAB_AGENT=off', () => {
   assert.equal(resolveGelabConfig({ KHY_GELAB_AGENT: 'maybe' }).gates.enabled, true);
 });
 
-test('the default model name appears in exactly one place', () => {
-  // check-model-hardcoding enforces this across the repo. The test makes the
-  // intent local: move the literal and this file is the only thing to update.
-  assert.equal(DEFAULT_MODEL, 'gelab-zero-4b');
+test('parent phone bridge gate disables the agent and tool', () => {
+  const cfg = resolveGelabConfig({ KHY_PHONE_BRIDGE: '0', KHY_GELAB_AGENT: '1', KHY_GELAB_AGENT_TOOL: '1' });
+  assert.equal(cfg.gates.enabled, false);
+  assert.equal(cfg.gates.toolEnabled, false);
+});
+
+test('the default model delegates selection to the gateway', () => {
+  assert.equal(DEFAULT_MODEL, 'auto');
   assert.equal(resolveGelabConfig({}).model.model, DEFAULT_MODEL);
 });
 
