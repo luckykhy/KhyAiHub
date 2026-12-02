@@ -623,7 +623,7 @@ test('GET /v1/tools filters by scope (12 operator, 4 phone)', async (t) => {
   const { base, token, app } = await start(t, { tools });
   const operator = await get(base, '/v1/tools', token);
   assert.equal(operator.status, 200);
-  assert.equal(operator.json.data.tools.length, 12);
+  assert.equal(operator.json.data.tools.length, 15);
   const names = operator.json.data.tools.map((tool) => tool.name);
   assert.ok(names.includes('phone_exec'));
   assert.ok(!names.includes('exec'), 'PC local tools must not be exposed');

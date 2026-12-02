@@ -40,6 +40,9 @@ const PHASE1 = [
   'amoon_send',
   'amoon_inbox',
   'mailbox_status',
+  'amoon_artifact_sync',
+  'amoon_artifact_status',
+  'amoon_artifact_list',
 ];
 
 function readJson(file) {

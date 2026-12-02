@@ -1,8 +1,8 @@
 {
   "name": "khy-amoon-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "KhyOS 与手机 amoon 之间的桥（Phase 1 垂直切片骨架，零第三方依赖）",
+  "description": "KhyOS 与手机 amoon 之间的桥，含文件落地与 8899 保活扩展",
   "type": "commonjs",
   "main": "extension.js",
   "bin": {

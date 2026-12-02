@@ -38,6 +38,9 @@ const PHASE1 = [
   'amoon_send',
   'amoon_inbox',
   'mailbox_status',
+  'amoon_artifact_sync',
+  'amoon_artifact_status',
+  'amoon_artifact_list',
 ];
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -58,10 +61,10 @@ function capture() {
   };
 }
 
-test('contracts expose exactly the 12 Phase 1 tools', () => {
+test('contracts expose exactly the 15 Phase 1 tools', () => {
   assert.deepEqual([...C.listToolNames()].sort(), [...PHASE1].sort());
-  assert.equal(new Set(C.listToolNames()).size, 12);
-  assert.equal(C.TOOLS.length, 12);
+  assert.equal(new Set(C.listToolNames()).size, 15);
+  assert.equal(C.TOOLS.length, 15);
 
   for (const tool of C.TOOLS) {
     assert.equal(tool.phase, 1, `${tool.name} must be Phase 1`);
@@ -236,7 +239,7 @@ test('MCP initialize/tools/list/tools/call behave like a skeleton', () => {
   assert.ok(init.result.capabilities.tools);
 
   const list = mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, ctx);
-  assert.equal(list.result.tools.length, 12);
+  assert.equal(list.result.tools.length, 15);
   assert.deepEqual(list.result.tools.map((t) => t.name).sort(), [...PHASE1].sort());
 
   const call = mcp.handleMessage(
@@ -282,6 +285,6 @@ test('MCP stdio emits protocol frames only (no logs on stdout)', async () => {
     const frame = JSON.parse(line); // throws if any log line leaked
     assert.equal(frame.jsonrpc, '2.0');
   }
-  assert.equal(lines[1] && JSON.parse(lines[1]).result.tools.length, 12);
+  assert.equal(lines[1] && JSON.parse(lines[1]).result.tools.length, 15);
   assert.equal(errText, '', 'silent logger should keep stderr empty');
 });

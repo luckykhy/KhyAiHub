@@ -39,6 +39,7 @@ const { createTaskQueue } = require('./tasks');
 const { createRegistry } = require('./registry');
 const { createServer } = require('./server');
 const { findKhyOsInstallation } = require('./khy-tools');
+const { createAmooLocal } = require('./amoo-local');
 
 const LOCK_RETRY_MS = 12000;
 const TERM_WAIT_MS = 6000;
@@ -462,6 +463,14 @@ async function startDaemon(options = {}) {
   const audit = createAudit({ config, logger });
   const clock = Date.now;
   const transport = createAdbTransport({ config, logger });
+  let amooLocal = createAmooLocal({
+    config,
+    localConfig: config.amooLocal,
+    adb: transport,
+    logger,
+    audit,
+    clock,
+  });
 
   // khy_ask needs an explicit khy.js; discover the portable install when the
   // environment did not provide one. Discovery is file-existence only.
@@ -533,6 +542,7 @@ async function startDaemon(options = {}) {
       getWireless: () => wireless,
       getTasks: () => tasks,
       getRuntime: () => runtimeInfo,
+      getAmooLocal: () => amooLocal,
       logger,
       clock,
     },
@@ -636,6 +646,10 @@ async function startDaemon(options = {}) {
     }
   };
 
+  // Amoo OpenAI keepalive/artifact landing is extension-owned. It retries
+  // independently while wireless discovery is still resolving a serial.
+  amooLocal.start();
+
   // Wireless discovery/keepalive is background work: HTTP /health is available
   // immediately even when the phone is offline.
   wireless
@@ -663,6 +677,11 @@ async function startDaemon(options = {}) {
     if (shuttingDown) return shuttingDown;
     shuttingDown = (async () => {
       logger.info('daemon shutting down', { reason });
+      try {
+        if (amooLocal) amooLocal.stop();
+      } catch (err) {
+        logger.warn('amoo local stop failed', { error: err && err.message });
+      }
       try {
         if (mailbox) mailbox.dispose();
       } catch (err) {
@@ -702,6 +721,7 @@ async function startDaemon(options = {}) {
     mailbox,
     tasks,
     transport,
+    amooLocal,
     audit,
     port: bound.port,
     pid: process.pid,
@@ -715,6 +735,7 @@ async function startDaemon(options = {}) {
         serial: runtimeInfo.serial,
         mailbox: mailbox.status(),
         tasks: tasks.status(),
+        amoo_local: amooLocal.status(),
       };
     },
   };

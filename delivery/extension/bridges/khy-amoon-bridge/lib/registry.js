@@ -102,6 +102,7 @@ function createRegistry(options = {}) {
     getWireless: deps.getWireless,
     getTasks: deps.getTasks,
     getRuntime: deps.getRuntime,
+    getAmooLocal: deps.getAmooLocal,
     logger,
     clock,
   });

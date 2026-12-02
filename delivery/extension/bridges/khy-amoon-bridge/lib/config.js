@@ -19,6 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const C = require('./contracts');
+const { resolveAmooLocalConfig } = require('./amoo-local-config');
 
 const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
 
@@ -70,6 +71,7 @@ function buildPaths(stateDir) {
     log: path.join(stateDir, C.STATE_FILES.log),
     mailboxIndex: path.join(stateDir, C.STATE_FILES.mailboxIndex),
     capability: path.join(stateDir, C.STATE_FILES.capability),
+    amooArtifacts: path.join(stateDir, 'amoo-artifacts.json'),
     dirs,
   };
 }
@@ -193,6 +195,7 @@ function loadConfig(options = {}) {
       js: options.khyJs || env[C.ENV.khyJs] || null,
     },
     cwdAllowlist: parseCwdAllowlist(env[C.ENV.cwdAllowlist]),
+    amooLocal: resolveAmooLocalConfig({ env }),
 
     enabled: String(env[C.ENV.enabled] || '1') !== '0',
     allowPhoneAsk: String(env[C.ENV.phoneAsk] || '0') === '1',

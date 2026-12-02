@@ -1,13 +1,14 @@
 # khy-amoon-bridge
 
-KhyOS 与手机 amoon 之间的桥。Phase 1 交付 8 个核心工具 + 4 个受限只读手机工具：
+KhyOS 与手机 amoon 之间的桥。Phase 1 交付 12 个桥/手机工具 + 3 个 Amoo 文件落地工具：
 `ping`、`bridge_status`、`khy_ask`、`phone_screenshot`、`phone_ui_dump`、`phone_info`、
-`phone_app_list`、`phone_ls`、`phone_exec`、`amoon_send`、`amoon_inbox`、`mailbox_status`。
+`phone_app_list`、`phone_ls`、`phone_exec`、`amoon_send`、`amoon_inbox`、`mailbox_status`、
+`amoon_artifact_sync`、`amoon_artifact_status`、`amoon_artifact_list`。
 
 > **先读这一段：当前状态。**
 >
 > - **四个模块已经接起来**：`lib/daemon.js` 负责单例装配，启动 HTTP server、ADB 无线生命周期、
->   文件信箱 poller 和任务队列；`lib/registry.js` 只注册 12 个 wire 工具（本地 PC 工具不暴露，
+>   文件信箱 poller 和任务队列；`lib/registry.js` 只注册 15 个 wire 工具（本地 PC 工具不暴露，
 >   仅作为 khy_ask 的内部 runner）；
 >   `lib/bridge-tools.js` 实现 ping / bridge_status / khy_ask / amoon_send / amoon_inbox / mailbox_status。
 > - MCP stdio 前端（`lib/mcp.js`）、KhyOS 发现与注册助手（`lib/khy-tools.js`）、manifest、
@@ -21,7 +22,7 @@ KhyOS 与手机 amoon 之间的桥。Phase 1 交付 8 个核心工具 + 4 个受
 
 ## 1. 它能做什么（以及不做什么）
 
-### Phase 1 的 12 个工具（8 核心 + 4 受限只读）
+### Phase 1 的 15 个工具（12 桥/手机 + 3 文件落地）
 
 | 工具 | side | risk | scope | 说明 |
 | --- | --- | --- | --- | --- |
@@ -37,6 +38,9 @@ KhyOS 与手机 amoon 之间的桥。Phase 1 交付 8 个核心工具 + 4 个受
 | `amoon_send` | amoon | medium | operator | 先写本地 spool，再 push 到手机 outbox（tmp+mv）；任一通道成功后把 spool 移入 `outbox/sent/`（失败则删除），返回 `spool_retired`，后续 flush 不会重发；intent 只报告启动成功 |
 | `amoon_inbox` | amoon | low | operator | 读取本地 replies/ack 索引；文件来源一律 `unverified` |
 | `mailbox_status` | mailbox | low | operator / phone / file | 信箱状态、当前 inbox/working 深度、累计扫描数、上次轮询、adb 可用性、能力状态 |
+| `amoon_artifact_sync` | amoon | medium | operator | 立即同步 APK 发布的 Amoo artifact manifest 到本机目录，校验 SHA-256，未托管同名文件不覆盖 |
+| `amoon_artifact_status` | amoon | low | operator | 8899 保活、forward、ZCode provider 与文件同步状态 |
+| `amoon_artifact_list` | amoon | low | operator | 列出本机已托管文件的路径、大小、SHA-256 与同步时间 |
 
 Phase 2 名称（`phone_ui_tap`、`phone_ui_swipe`、`phone_key`、`phone_text`、
 `phone_file_push`、`phone_file_pull`、`amoon_ui_send`、`amoon_read_chat`）**不在 Phase 1 注册**，
@@ -64,7 +68,7 @@ Phase 2 名称（`phone_ui_tap`、`phone_ui_swipe`、`phone_key`、`phone_text`�
 - 不提供 `phone_shell` 或任意手机/PC shell。
 - 不把 KhyOS 的任意 MCP/内置工具透传给手机；file scope 不包含 `khy_ask`。
 - 不做 LAN 监听、TLS、多用户/OAuth；只绑 `127.0.0.1` + `adb reverse`。
-- 不做开机自启/Windows 服务；daemon 按需启动。
+- 默认不安装 Windows 登录自启；需要时可选用扩展自有 `scripts/autostart.ps1`。
 - Phase 1 不做文件信箱 HMAC（手机缺 `openssl`/`sha256hmac`），ack/reply 一律不可信。
 - 不把审计哈希链说成防篡改；它只让本机管理员篡改可见。
 
@@ -84,6 +88,7 @@ amoon-bridge daemon（模块 A；单例，per Windows user）
   ├─ registry：schema → scope/risk → 幂等 → 审计 → handler（模块 C）
   ├─ mailbox poller：adb exec-out ls/cat/mv，worker pool=2（模块 C）
   ├─ adb lifecycle：resolve → connect → 校验 serial → reverse → keepalive（模块 B）
+  ├─ amoo local：8899 forward / health / REVIVE / artifact pull / ZCode provider repair
   └─ khy runner：spawn node khy.js -p（sentinel/system-prompt/depth guard）（模块 C）
         │ adb.exe（永远 -s <serial>）
         ▼
@@ -92,6 +97,7 @@ Android adbd（无线 TLS）
   ├─ shell：curl / uiautomator / screencap / am / dumpsys（无 phone_shell 工具）
   ├─ amoon com.stepos.ailauncher（ChatMainActivity / ShareActivity）
   └─ /sdcard/khy-amoon-bridge/{inbox,outbox,working,done,failed,tmp,blobs}
+     └─ /sdcard/bridge-amoobridge/amoo-artifacts/{manifest.json,workspace.txt,<files>}
 ```
 
 两条通道：
@@ -123,14 +129,15 @@ HTTP 端点（`/v1/*` 与 `/health` 等价短路径）：
 
 | 文件 | 作用 | 归属 |
 | --- | --- | --- |
-| `lib/contracts.js` | **冻结契约**：12 个工具、错误码、路径、限制、模块接口 | A（只增不改） |
+| `lib/contracts.js` | **冻结契约**：15 个工具、错误码、路径、限制、模块接口 | A（只增不改） |
 | `lib/config.js` / `lib/logger.js` | per-user 配置、fail-closed token 读取、JSON 日志 | A |
 | `lib/mcp.js` | **MCP stdio 前端 + daemon HTTP 客户端**（initialize/tools/list/tools/call/ping） | D（本模块） |
 | `lib/khy-tools.js` | KhyOS 发现、`getMcpServerEntry`、`khy mcp add/remove` argv、mcp.json 只读检查 | D（本模块） |
 | `bin/mcp-server.js` | 极薄入口：argv + 启动 `lib/mcp.js` | D（本模块） |
 | `bin/cli.js` | 命令分发（start/stop/status/doctor/call/phone/install/uninstall） | A |
 | `lib/daemon.js` / `bin/daemon.js` | 单例锁、装配 HTTP+wireless+mailbox+tasks、runtime.json、PID 身份停止 | A（集成） |
-| `lib/registry.js` / `lib/bridge-tools.js` | 12 个 wire 工具、scope 门禁、phone/amoon/mailbox 适配 | A/C（集成） |
+| `lib/registry.js` / `lib/bridge-tools.js` | 15 个 wire 工具、scope 门禁、phone/amoon/mailbox 适配 | A/C（集成） |
+| `lib/amoo-local.js` / `lib/amoo-local-config.js` | 扩展自有 8899 保活、artifact 同步、ZCode provider 修复 | A（本扩展） |
 | `lib/server.js` / `lib/local-tools.js` | loopback HTTP 前端、鉴权/审计/限流；本地工具仅供 khy_ask 内部使用，**不注册到 registry** | A |
 | `lib/auth.js`、`lib/audit.js` | 鉴权、审计哈希链、日志 | A |
 | `lib/errors.js` / `lib/ids.js` | 错误码表/BridgeError 再导出；id 生成与校验 | A |
@@ -140,6 +147,7 @@ HTTP 端点（`/v1/*` 与 `/health` 等价短路径）：
 | `lib/adb/*`、`lib/tools/*`、`lib/mailbox/*`、`lib/mcp/*`、`lib/http/*` | 契约路径的薄 re-export shim（见 `contracts.SHIMS`） | 集成 |
 | `lib/bootstrap.js`、`phone/**`（`README.md`/`tools.json`/`kb`）、`scripts/deploy-phone.js`、`docs/PHASE0.md` | 手机侧资产与部署（bootstrap 额外写 `port.txt`，提供 token 时写 `token.txt`） | D（其它任务） |
 | `scripts/install.ps1` / `start.ps1` / `doctor.ps1` | 安装、启动、只读诊断 | D（本模块） |
+| `scripts/autostart.ps1` | 扩展自有 Windows 登录自启 install/uninstall/status | D（本模块） |
 | `test/mcp.test.js` / `test/manifest.test.js` / `test/registry.test.js` | MCP 握手、工具表、manifest、scope/kill-switch 校验（不需要真机） | D（本模块） |
 
 跨模块只通过 `lib/contracts.js` 的 `MODULES[*].exports` 调用。`lib/mcp.js` 不碰 ADB、信箱或
@@ -297,6 +305,34 @@ node bin\cli.js start --foreground --state-dir "$env:TEMP\amoon-debug"
 `stop` 会先用 `Get-CimInstance Win32_Process` 核对 `runtime.json` 里的 pid 确实是
 `bin/daemon.js`；身份不符时拒绝停止（`--force` 才跳过）。daemon 正常退出时会
 `adb reverse --remove tcp:<port>`，只管理自己的端口，绝不使用 `--remove-all`。
+
+### Amoo 文件落地与 8899 保活
+
+扩展 daemon 会每 15 秒执行一次 `amoo_local` 周期：
+
+1. 幂等建立 `adb forward tcp:8899 tcp:8899`；
+2. 带 Bearer 请求 `GET /v1/models`，失败时发送 APK `REVIVE` 广播；
+3. 把 `KHY_AMOON_ARTIFACT_DIR` 写入手机 `workspace.txt`；
+4. 读取 `/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json`；
+5. 拉取文件、校验 SHA-256、原子落盘；未托管同名文件不覆盖；
+6. 自动修复 ZCode `amoo-api-8899` provider，绝不修改 `amoo-api`（8787）。
+
+```powershell
+# 当前工作区落地目录
+$env:KHY_AMOON_ARTIFACT_DIR = 'D:\Portable'
+node bin\cli.js start
+node bin\cli.js call amoon_artifact_status --json
+node bin\cli.js call amoon_artifact_sync --json
+node bin\cli.js call amoon_artifact_list --json
+
+# Windows 登录自启（扩展自有，不使用注册表 Run 键或计划任务）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autostart.ps1 install -ArtifactDir 'D:\Portable'
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autostart.ps1 status
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autostart.ps1 uninstall
+```
+
+本地状态位于 `%LOCALAPPDATA%\khy-amoon-bridge\amoo-artifacts.json`。日志只记录路径、大小、
+SHA-256 与错误类别，不记录 token、文件内容、prompt 或证书。
 
 ---
 
