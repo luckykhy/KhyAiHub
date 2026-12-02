@@ -112,13 +112,71 @@ function createUpstreamService(options = {}) {
     });
   }
 
-  async function resolveDevice() {
+  function watchdogPaths() {
+    const base = env.LOCALAPPDATA
+      ? path.join(env.LOCALAPPDATA, 'KhyAIHub', 'upstream-watchdog')
+      : path.join(os.homedir(), '.khyaihub', 'upstream-watchdog');
+    return {
+      dir: base,
+      stopFile: path.join(base, 'intentional-stop.json'),
+      statusFile: path.join(base, 'status.json'),
+      logFile: path.join(base, 'watchdog.log'),
+    };
+  }
+
+  function isIntentionallyStopped() {
+    try { return JSON.parse(fs.readFileSync(watchdogPaths().stopFile, 'utf8')).stopped === true; }
+    catch { return false; }
+  }
+
+  function setIntentionalStop(stopped) {
+    const file = watchdogPaths().stopFile;
+    try {
+      if (!stopped) {
+        fs.unlinkSync(file);
+        return;
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ stopped: true, at: now().toISOString() }, null, 2) + '\n', { mode: 0o600 });
+    } catch { /* best-effort latch */ }
+  }
+
+  async function ensureDevice() {
     const proxy = getXiaoyue();
-    const result = await runAdb(['devices', '-l']);
-    const rows = proxy.parseAdbDevices(result.stdout);
     const preferred = env.KHY_PHONE_BRIDGE_SERIAL || env.XIAOYUE_ANDROID_SERIAL || env.ANDROID_SERIAL || '';
-    const serial = proxy.selectAdbSerial(rows, preferred);
-    return { serial, config: { serial } };
+    const readRows = async () => {
+      const result = await runAdb(['devices', '-l']);
+      return proxy.parseAdbDevices(result.stdout);
+    };
+    let rows = await readRows();
+    if (rows.some((row) => row.state === 'device')) {
+      return { serial: proxy.selectAdbSerial(rows, preferred), config: { serial: proxy.selectAdbSerial(rows, preferred) } };
+    }
+    const mdns = await runAdb(['mdns', 'services']);
+    const candidates = [];
+    for (const line of String(mdns.stdout || '').split(/\r?\n/)) {
+      if (!line.includes('_adb-tls-connect._tcp')) continue;
+      const match = line.match(/([\d.]+:\d+)\s*$/);
+      if (match) candidates.push(match[1]);
+    }
+    let lastError = null;
+    for (const endpoint of candidates) {
+      try {
+        await runAdb(['connect', endpoint], 6000);
+        rows = await readRows();
+        if (rows.some((row) => row.state === 'device')) {
+          const serial = proxy.selectAdbSerial(rows, preferred);
+          return { serial, config: { serial } };
+        }
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error('没有在线的 Android 设备，且 mDNS 未发现可连接的 StepX 调试端口');
+  }
+
+  async function resolveDevice() {
+    return ensureDevice();
   }
 
   async function readPhoneBridge() {
@@ -420,6 +478,7 @@ function createUpstreamService(options = {}) {
     return {
       ok: true,
       checkedAt: now().toISOString(),
+      intentionalStop: isIntentionallyStopped(),
       localProxy,
       phoneBridge,
       gateway,
@@ -490,6 +549,7 @@ function createUpstreamService(options = {}) {
 
   async function start(target = 'all') {
     if (!TARGETS.has(target)) throw new Error(`未知上游目标：${target}`);
+    if (target === 'all') setIntentionalStop(false);
     const result = { ok: true, target, actions: {} };
     if (target === 'all' || target === 'phone') result.actions.phoneBridge = await startPhoneBridge();
     if (target === 'all' || target === 'gateway') result.actions.gateway = await startGateway();
@@ -504,6 +564,7 @@ function createUpstreamService(options = {}) {
 
   async function stop(target = 'all') {
     if (!TARGETS.has(target)) throw new Error(`未知上游目标：${target}`);
+    if (target === 'all') setIntentionalStop(true);
     const result = { ok: true, target, actions: {} };
     if (target === 'all' || target === 'local') result.actions.localProxy = await stopLocalProxy();
     if (target === 'all' || target === 'gateway') result.actions.gateway = await stopGateway();
@@ -512,12 +573,35 @@ function createUpstreamService(options = {}) {
     return result;
   }
 
+  async function keepalive() {
+    if (isIntentionallyStopped()) {
+      return { ok: true, skipped: true, reason: 'intentional_stop', status: await status() };
+    }
+    const before = await status();
+    const actions = {};
+    const errors = {};
+    if (!before.phoneBridge.running) {
+      try { actions.phoneBridge = await startPhoneBridge(); } catch (error) { errors.phoneBridge = redactSecrets(error.message || String(error)); }
+    }
+    if (!before.gateway.running) {
+      try { actions.gateway = await startGateway(); } catch (error) { errors.gateway = redactSecrets(error.message || String(error)); }
+    }
+    if (!before.localProxy.running || !before.modelUpstream.reachable) {
+      try { actions.localProxy = await ensureLocalProxy(); } catch (error) { errors.localProxy = redactSecrets(error.message || String(error)); }
+    }
+    const current = await status();
+    if (!current.modelUpstream.reachable && !errors.localProxy) {
+      try { actions.modelUpstreamRecovery = await recoverModelUpstream(); } catch (error) { errors.modelUpstream = redactSecrets(error.message || String(error)); }
+    }
+    return { ok: Object.keys(errors).length === 0, actions, errors, status: await status() };
+  }
+
   async function diagnose() {
     const [current, openClawUpstream] = await Promise.all([status(), readOpenClawUpstream()]);
     return { ok: true, checkedAt: current.checkedAt, ...current, openClawUpstream };
   }
 
-  return { status, start, stop, diagnose };
+  return { status, start, stop, diagnose, keepalive, isIntentionallyStopped };
 }
 
 module.exports = {
