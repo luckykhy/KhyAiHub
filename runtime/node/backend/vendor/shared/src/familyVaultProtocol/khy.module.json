@@ -1,0 +1,15 @@
+{
+  "name": "family-vault-protocol",
+  "domain": "D3",
+  "mayDependOn": ["D3"],
+  "fanIn": 2,
+  "tests": [
+    "runtime/substrate/platform/packages/shared/src/familyVaultProtocol/index.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：协议为纯函数，已有同名测试；保留 staged 等待跨端真实使用期。"
+}

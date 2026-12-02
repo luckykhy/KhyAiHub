@@ -14,7 +14,7 @@ const { EventEmitter } = require('events');
 
 const svc = require('./mdAssociation');
 
-const TOOLS = 'D:\\fake\\khy-markdown';
+const TOOLS = 'D:\\fake\\markdown-tools';
 
 function regHit(value) {
   return { status: 0, stdout: `HKEY_CURRENT_USER\\X\n    (默认)    REG_SZ    ${value}\n` };
