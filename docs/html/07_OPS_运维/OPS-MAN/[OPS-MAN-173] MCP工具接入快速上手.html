@@ -30,7 +30,7 @@
 <h1 id="mcp-工具接入快速上手">MCP 工具接入快速上手<a class="anchor" href="#mcp-工具接入快速上手" aria-label="锚点">#</a></h1>
 <blockquote><p>用 <code>khy mcp</code> 从命令行把外部 MCP（Model Context Protocol）server 接进 khy：一键预设安装、增删改查、连通性验证、启用/禁用。本文含 18 条内置开源预设一览、缺失 <code>env</code> 提示机制，以及 stdio / SSE / HTTP 三种传输的 <code>mcp.json</code> 配置示例模板。</p>
 <p>实现依据（核实来源）：</p>
-<ul><li>CLI 入口：<code>services/backend/src/cli/handlers/mcp.js</code></li><li>预设单一真源（18 条）：<code>services/backend/src/services/mcp/mcpServerPresets.js</code></li><li>配置读写与启用/禁用：<code>services/backend/src/services/mcp/mcpConfigStore.js</code></li><li>配置加载与自动连接：<code>services/backend/src/services/mcp/index.js</code></li><li>配置文件：<code>.khy/mcp.json</code>（用户级），项目级为 <code>./.khy/mcp.json</code></li></ul></blockquote>
+<ul><li>CLI 入口：<code>runtime/node/backend/src/cli/handlers/mcp.js</code></li><li>预设单一真源（18 条）：<code>runtime/node/backend/src/services/domain/messaging/mcp/mcpServerPresets.js</code></li><li>配置读写与启用/禁用：<code>runtime/node/backend/src/services/domain/messaging/mcp/mcpConfigStore.js</code></li><li>配置加载与自动连接：<code>runtime/node/backend/src/services/mcp/index.js</code></li><li>配置文件：<code>.khy/mcp.json</code>（用户级），项目级为 <code>./.khy/mcp.json</code></li></ul></blockquote>
 <hr>
 <h2 id="一-命令总览">一、命令总览<a class="anchor" href="#一-命令总览" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">khy mcp add &lt;名&gt; [--scope user|project] [--<span class="hljs-built_in">env</span> K=V] [--transport sse|http --url &lt;地址&gt;] -- &lt;命令&gt; [参数…]
