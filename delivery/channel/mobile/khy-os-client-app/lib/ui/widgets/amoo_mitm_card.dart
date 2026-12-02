@@ -317,8 +317,8 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
           ),
           const SizedBox(height: AppSpacing.dense),
           Text(
-            '默认关闭，仅覆盖 com.stepos.ailauncher。本机 TLS 解密 + 可选 PC 中继；'
-            '不会自动安装证书或自启。',
+            '默认关闭，覆盖 Amoo 及其 StepOS 网络服务。本机 TLS 解密 + 可选 PC 中继；'
+            '只解密 Amoo 域名，不会自动安装证书或自启。',
             style: AppText.micro.copyWith(color: palette.textFaint),
           ),
           const SizedBox(height: AppSpacing.dense),
