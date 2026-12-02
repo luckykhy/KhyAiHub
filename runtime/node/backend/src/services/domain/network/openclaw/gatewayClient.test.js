@@ -75,8 +75,12 @@ function startFakeGateway({ scopes = ['operator.read', 'operator.write'], signCh
             signedAt: device.signedAt,
             token: (frame.params.auth || {}).token || '',
             nonce: device.nonce,
+            // The gateway rebuilds the signed payload from params.client —
+            // platform and deviceFamily included. They have to travel in the
+            // frame; a family that is signed but never sent can never be
+            // reproduced over there.
             platform: frame.params.client.platform,
-            deviceFamily: '',
+            deviceFamily: frame.params.client.deviceFamily,
           });
           const ok = crypto.verify(
             null, Buffer.from(payload, 'utf8'),
@@ -291,6 +295,191 @@ test('handshake: no challenge in time fails cleanly', async () => {
     client.close();
     await new Promise((r) => wss.close(() => server.close(r)));
   }
+});
+
+test('handshake: a challenge delivered in the same tick as the socket open is not lost', async () => {
+  // The gateway pushes connect.challenge in the same TCP read as the 101
+  // handshake response, so ws delivers 'open' and 'message' back to back
+  // inside one I/O tick — the 'message' handler runs BEFORE the `await
+  // opened` continuation gets to arm a waiter. A waiter armed after that
+  // await misses a frame that has already been delivered, and the handshake
+  // waits for a challenge that is never coming: challenge_timeout, always.
+  //
+  // This fake socket makes that ordering deterministic instead of leaving it
+  // to TCP timing.
+  const { identity } = makeIdentity();
+  const client = createGatewayClient();
+  const nonce = 'nonce-delivered-early';
+  let sentFrame = null;
+
+  class EarlyChallengeSocket {
+    constructor() {
+      this.readyState = 1;
+      this.handlers = new Map();
+      this.sent = [];
+      setTimeout(() => {
+        this.emit('open');
+        // same tick, right behind 'open' — exactly what ws does
+        this.emit('message', JSON.stringify({
+          type: 'event', event: 'connect.challenge', payload: { nonce, ts: Date.now() },
+        }));
+      }, 0);
+    }
+
+    on(name, fn) {
+      if (!this.handlers.has(name)) this.handlers.set(name, []);
+      this.handlers.get(name).push(fn);
+    }
+
+    emit(name, ...args) {
+      for (const fn of this.handlers.get(name) || []) fn(...args);
+    }
+
+    send(text) {
+      this.sent.push(text);
+      const frame = JSON.parse(text);
+      if (frame.method === 'connect') {
+        sentFrame = frame;
+        setTimeout(() => this.emit('message', JSON.stringify({
+          type: 'res', id: frame.id, ok: true,
+          payload: {
+            type: 'hello-ok', protocol: 3,
+            server: { version: 'test.0.0', connId: 'c-1' },
+            features: { methods: ['health'], events: [] },
+            auth: { role: 'operator', scopes: ['operator.read'], hasDeviceToken: true },
+          },
+        })), 0);
+      }
+    }
+
+    close() {
+      this.readyState = 3;
+    }
+  }
+
+  try {
+    const res = await client.connect(configFor(1, { KHY_OPENCLAW_GATEWAY_CONNECT_TIMEOUT_MS: '800' }), identity, {
+      ensureTunnelImpl: tunnelStub(1),
+      WebSocketImpl: EarlyChallengeSocket,
+      signChallengeImpl: signChallenge,
+      authToken: 'shared-token',
+    });
+
+    assert.equal(res.ok, true, JSON.stringify(res));
+    // the nonce that arrived early is the one that got signed and sent
+    assert.ok(sentFrame, 'the connect frame must have been sent');
+    assert.equal(sentFrame.params.device.nonce, nonce);
+  } finally {
+    client.close();
+  }
+});
+
+test('handshake: the signed payload can be rebuilt from the frame that goes on the wire', async () => {
+  // The gateway rebuilds the signed payload out of the connect frame. So a
+  // field that is signed but never sent (deviceFamily used to be exactly
+  // that) can never be reproduced over there — the signature is rejected as
+  // invalid no matter how good the key is. This test pins the invariant:
+  // what we sign === what the peer can rebuild from the frame.
+  const { identity } = makeIdentity();
+  const client = createGatewayClient();
+  let signedPayload = null;
+  let sentFrame = null;
+
+  class CapturingSocket {
+    constructor() {
+      this.readyState = 1;
+      this.handlers = new Map();
+      setTimeout(() => {
+        this.emit('open');
+        this.emit('message', JSON.stringify({
+          type: 'event', event: 'connect.challenge', payload: { nonce: 'nonce-invariant', ts: Date.now() },
+        }));
+      }, 0);
+    }
+
+    on(name, fn) {
+      if (!this.handlers.has(name)) this.handlers.set(name, []);
+      this.handlers.get(name).push(fn);
+    }
+
+    emit(name, ...args) {
+      for (const fn of this.handlers.get(name) || []) fn(...args);
+    }
+
+    send(text) {
+      const frame = JSON.parse(text);
+      if (frame.method === 'connect') {
+        sentFrame = frame;
+        setTimeout(() => this.emit('message', JSON.stringify({
+          type: 'res', id: frame.id, ok: true,
+          payload: {
+            type: 'hello-ok', protocol: 3,
+            server: { version: 'test.0.0', connId: 'c-1' },
+            features: { methods: ['health'], events: [] },
+            auth: { role: 'operator', scopes: ['operator.read'], hasDeviceToken: true },
+          },
+        })), 0);
+      }
+    }
+
+    close() {
+      this.readyState = 3;
+    }
+  }
+
+  try {
+    const res = await client.connect(configFor(1, { KHY_OPENCLAW_GATEWAY_CONNECT_TIMEOUT_MS: '800' }), identity, {
+      ensureTunnelImpl: tunnelStub(1),
+      WebSocketImpl: CapturingSocket,
+      signChallengeImpl: (id, fields) => {
+        const r = signChallenge(id, fields);
+        signedPayload = r.payload;
+        return r;
+      },
+      authToken: 'shared-token',
+    });
+
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.ok(sentFrame, 'the connect frame must have been sent');
+
+    // the device family is part of the signature, so it has to travel
+    assert.equal(sentFrame.params.client.deviceFamily, 'khyos');
+
+    const rebuilt = protocol.buildDeviceAuthPayloadV3({
+      deviceId: sentFrame.params.device.id,
+      clientId: sentFrame.params.client.id,
+      clientMode: sentFrame.params.client.mode,
+      role: sentFrame.params.role,
+      scopes: sentFrame.params.scopes,
+      signedAt: sentFrame.params.device.signedAt,
+      token: (sentFrame.params.auth || {}).token || '',
+      nonce: sentFrame.params.device.nonce,
+      platform: sentFrame.params.client.platform,
+      deviceFamily: sentFrame.params.client.deviceFamily,
+    });
+    assert.equal(rebuilt, signedPayload);
+  } finally {
+    client.close();
+  }
+});
+
+test('protocol: the signed metadata is normalised the way the gateway normalises it', () => {
+  // The gateway rebuilds the payload after normalising what it received
+  // (trim, then ASCII-only lowercase), so the client has to normalise the
+  // same way before it signs — a case difference alone would otherwise
+  // break a perfectly good signature.
+  assert.equal(protocol.normalizeDeviceMetadataForAuth(' IOS '), 'ios');
+  assert.equal(protocol.normalizeDeviceMetadataForAuth(' MAC '), 'mac');
+  assert.equal(protocol.normalizeDeviceMetadataForAuth(undefined), '');
+  assert.equal(protocol.normalizeDeviceMetadataForAuth(''), '');
+  // ASCII-only folding: a non-ASCII capital is left as it is
+  assert.equal(protocol.normalizeDeviceMetadataForAuth('İOS'), 'İos');
+
+  const payload = protocol.buildDeviceAuthPayloadV3({
+    deviceId: 'd', clientId: 'c', clientMode: 'probe', role: 'operator',
+    scopes: ['a'], signedAt: 1, token: 'tk', nonce: 'n', platform: 'IOS', deviceFamily: ' iPhone ',
+  });
+  assert.equal(payload, 'v3|d|c|probe|operator|a|1|tk|n|ios|iphone');
 });
 
 test('protocol: the v3 payload field order is the contract', () => {

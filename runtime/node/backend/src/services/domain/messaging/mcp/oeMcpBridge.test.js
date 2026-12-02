@@ -27,16 +27,31 @@ test('oeBridge: 导出面', () => {
   assert.deepStrictEqual(Object.keys(leaf).sort(), ['extractMcpServers', 'isOeMcpBridgeEnabled', 'oeMcpConfigSources', 'parseConfig']);
 });
 
-test('oeBridge: 门控 KHY_MCP_ECODE_BRIDGE —— 注意键名是 ECODE 不是 OPENCODE', () => {
+test('oeBridge: 门控 KHY_MCP_ECO_OPENCODE_BRIDGE —— B30-M6 规约化改名(原 ECODE_BRIDGE)', () => {
+  // 新名正路:CANON 关词 + 默认开
   for (const off of ['0', 'false', 'off', 'no', ' No']) {
-    assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECODE_BRIDGE: off }), false, off);
+    assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECO_OPENCODE_BRIDGE: off }), false, off);
   }
-  for (const on of [undefined, null, '', '1', 'FALSE ']) {
-    // 'FALSE ' trim 后是 false → 关！单独钉：trim+lower 宽容
-    if (String(on).trim().toLowerCase() === 'false') continue;
-    assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECODE_BRIDGE: on }), true, JSON.stringify(on));
+  for (const on of [undefined, null, '', '1']) {
+    assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECO_OPENCODE_BRIDGE: on }), true, JSON.stringify(on));
   }
-  assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECODE_BRIDGE: 'FALSE ' }), false); // trim+lower 关词仍生效
+  assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECO_OPENCODE_BRIDGE: 'FALSE ' }), false); // trim+lower 关词仍生效
+  // 迁移期兼容壳:旧名 KHY_MCP_ECODE_BRIDGE 仅在新名未给值时被读取
+  for (const off of ['0', 'false', 'off', 'no']) {
+    assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECODE_BRIDGE: off }), false, `legacy ${off}`);
+  }
+  assert.equal(leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECODE_BRIDGE: '1' }), true, 'legacy on');
+  // 新名一旦给值即完全接管(新旧同给冲突 → 新名赢)
+  assert.equal(
+    leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECO_OPENCODE_BRIDGE: '1', KHY_MCP_ECODE_BRIDGE: '0' }),
+    true,
+    'new name wins over legacy'
+  );
+  assert.equal(
+    leaf.isOeMcpBridgeEnabled({ KHY_MCP_ECO_OPENCODE_BRIDGE: '0', KHY_MCP_ECODE_BRIDGE: '1' }),
+    false,
+    'new name wins over legacy (off)'
+  );
   assert.equal(leaf.isOeMcpBridgeEnabled({}), true);
 });
 

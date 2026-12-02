@@ -177,7 +177,8 @@ function signChallenge(identity, fields) {
   try {
     const key = _toPrivateKeyObject(identity.privateKeyRaw);
     const signature = crypto.sign(null, Buffer.from(payload, 'utf8'), key);
-    return { ok: true, problems: [], signature: signature.toString('base64'), payload };
+    // Upstream key format: base64url without padding.
+    return { ok: true, problems: [], signature: signature.toString('base64url'), payload };
   } catch (err) {
     return { ok: false, problems: [{ code: 'sign_failed', message: `签名失败：${err.message}` }], signature: null };
   }

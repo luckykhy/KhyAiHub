@@ -21,7 +21,8 @@
  *   }
  *
  * 契约:零 IO(homedir / env / 已读文件 TEXT 由壳注入)、确定性、绝不抛错
- * 门控 KHY_MCP_ECODE_BRIDGE 默认开;关 → 生态注册表整体跳过 opencode。
+ * 门控 KHY_MCP_ECO_OPENCODE_BRIDGE 默认开(旧名 KHY_MCP_ECODE_BRIDGE 迁移期仍被读取,
+ * B30-M6 规约化改名,新名给值即接管);关 → 生态注册表整体跳过 opencode。
  *
  * @module services/mcp/oeMcpBridge
  */
@@ -30,9 +31,21 @@ const _FALSY = new Set(['0', 'false', 'off', 'no']);
 
 // ── 门控 ────────────────────────────────────────────────────────────────────
 
-/** KHY_MCP_ECODE_BRIDGE 门控:默认开,{0,false,off,no} 关。 */
+/**
+ * KHY_MCP_ECO_OPENCODE_BRIDGE 门控:默认开,{0,false,off,no} 关。
+ * B30-M6 迁移期兼容壳:新名未给值且旧名 KHY_MCP_ECODE_BRIDGE 给了值 → 按旧名解析;
+ * 新名一旦给值即完全接管。旧名分支随迁移期收口删除。
+ */
 function isOeMcpBridgeEnabled(env = process.env) {
-  const raw = env && env.KHY_MCP_ECODE_BRIDGE;
+  const e = env || {};
+  let raw = e.KHY_MCP_ECO_OPENCODE_BRIDGE;
+  if (
+    (raw === undefined || raw === null) &&
+    e.KHY_MCP_ECODE_BRIDGE !== undefined &&
+    e.KHY_MCP_ECODE_BRIDGE !== null
+  ) {
+    raw = e.KHY_MCP_ECODE_BRIDGE; // legacy 兼容读取(B30-M6 迁移期)
+  }
   const v = String(raw === undefined || raw === null ? 'true' : raw)
     .trim()
     .toLowerCase();

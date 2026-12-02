@@ -24,6 +24,13 @@
  * 8. 裸 url 的类型由 remoteDefault 决定（gemini/qwen/cline/roo=sse，其余=http）；
  *    httpUrl 键出现即强制 http；非 http(s) url → null。
  * 9. declared type 为 sse/http 时 command 被无视（同一条目双字段时远端赢）。
+ * 10. legacyGate 迁移期兼容壳（B30-M6）：opencode 是唯一带 legacyGate 的表项，
+ *     新名 KHY_MCP_ECO_OPENCODE 给值即完全接管；仅新名未给值而旧名 KHY_MCP_ECODE
+ *     给了值时才走回退分支（本地 _FALSY 解析，与 flagRegistry CANON 四词等价）。
+ *     两者都未给 → 默认开，与无 legacyGate 的表项逐字节同行为。
+ *     回退分支的真实价值在「注册表整体关闭」那一态：KHY_FLAG_REGISTRY=0 时
+ *     reg.isFlagEnabled 不被调用，新名只剩本地 _FALSY，旧名**只有**走 legacyGate
+ *     分支才不会被静默开启 —— 这一态此前零覆盖。
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -60,6 +67,90 @@ test('eco: 门控链 —— 总闸四词 + 每家门控 + 未知 id false', () =
   assert.equal(leaf.getEcosystems({}).length, 14);
   assert.deepEqual(leaf.getEcosystems({ KHY_MCP_ECOSYSTEM: 'no' }), []);
   assert.equal(leaf.getEcosystems({ KHY_MCP_ECO_ZED: '0' }).length, 13);
+});
+
+/** opencode 生态在给定 env 下应启用（带 label 便于定位）。 */
+function ocOn(env, label) {
+  assert.equal(leaf.isEcosystemEnabled('opencode', env), true, label);
+}
+
+/** opencode 生态在给定 env 下应被关（带 label 便于定位）。 */
+function ocOff(env, label) {
+  assert.equal(leaf.isEcosystemEnabled('opencode', env), false, label);
+}
+
+test('eco: legacyGate 表项形状 —— opencode 是唯一带旧名的表项', () => {
+  const withLegacy = leaf.ECOSYSTEMS.filter((e) => e.legacyGate);
+  assert.deepStrictEqual(withLegacy.map((e) => e.id), ['opencode']);
+  assert.equal(withLegacy[0].gate, 'KHY_MCP_ECO_OPENCODE');
+  assert.equal(withLegacy[0].legacyGate, 'KHY_MCP_ECODE');
+  for (const e of leaf.ECOSYSTEMS) {
+    if (e.id !== 'opencode') assert.equal(e.legacyGate, undefined, e.id);
+  }
+});
+
+test('eco: legacyGate 新名正路 —— CANON 四词关、缺省/空串/garbage 开', () => {
+  for (const off of ['0', 'false', 'off', 'no', ' OFF ', 'False']) {
+    ocOff({ KHY_MCP_ECO_OPENCODE: off }, `new off ${off}`);
+  }
+  for (const on of [undefined, null, '', '1', 'true', 'xyz']) {
+    ocOn({ KHY_MCP_ECO_OPENCODE: on }, `new on ${JSON.stringify(on)}`);
+  }
+});
+
+test('eco: legacyGate 旧名兼容路径 —— 仅新名未给值时被读取', () => {
+  for (const off of ['0', 'false', 'off', 'no', ' OFF ']) {
+    ocOff({ KHY_MCP_ECODE: off }, `legacy off ${off}`);
+  }
+  for (const on of ['1', '', 'true', 'xyz']) {
+    ocOn({ KHY_MCP_ECODE: on }, `legacy on ${JSON.stringify(on)}`);
+  }
+});
+
+test('eco: legacyGate 两者都未设置 —— 默认开，与无旧名的表项同', () => {
+  ocOn({}, 'nothing set');
+  ocOn(null, 'null env');
+  assert.equal(leaf.getEcosystems({}).length, 14);
+  assert.ok(leaf.getEcosystems({}).some((e) => e.id === 'opencode'));
+});
+
+test('eco: legacyGate 新名给值即接管 —— 新旧冲突新名赢', () => {
+  ocOn({ KHY_MCP_ECO_OPENCODE: '1', KHY_MCP_ECODE: '0' }, 'new on beats legacy off');
+  ocOff({ KHY_MCP_ECO_OPENCODE: '0', KHY_MCP_ECODE: '1' }, 'new off beats legacy on');
+  ocOn({ KHY_MCP_ECO_OPENCODE: 'true', KHY_MCP_ECODE: 'off' }, 'new non-off beats legacy off');
+  ocOn({ KHY_MCP_ECO_OPENCODE: 'xyz', KHY_MCP_ECODE: 'off' }, 'new garbage beats legacy off');
+});
+
+test('eco: legacyGate 注册表关闭时仍生效 —— 回退分支的存在理由', () => {
+  ocOff({ KHY_FLAG_REGISTRY: '0', KHY_MCP_ECODE: 'off' }, 'legacy off + registry down');
+  ocOff({ KHY_FLAG_REGISTRY: '0', KHY_MCP_ECO_OPENCODE: 'off' }, 'new off + registry down');
+  ocOn({ KHY_FLAG_REGISTRY: '0', KHY_MCP_ECODE: '1' }, 'legacy on + registry down');
+  ocOn({ KHY_FLAG_REGISTRY: '0' }, 'registry down + nothing set = default on');
+  ocOff({ KHY_FLAG_REGISTRY: '0', KHY_MCP_ECOSYSTEM: '0', KHY_MCP_ECODE: '1' }, 'parent gate still wins');
+});
+
+test('eco: legacyGate 上游可见性 —— getEcosystems / mcpEcosystemSources 同态', () => {
+  const gone = (env) => !leaf.getEcosystems(env).some((e) => e.id === 'opencode');
+  assert.ok(gone({ KHY_MCP_ECODE: 'off' }), 'legacy off');
+  assert.ok(gone({ KHY_MCP_ECO_OPENCODE: 'off' }), 'new off');
+  assert.ok(!gone({ KHY_MCP_ECO_OPENCODE: '1', KHY_MCP_ECODE: 'off' }), 'new wins');
+  const args = { homedir: '/h', projectDir: '/p', platform: 'linux' };
+  const srcs = (env) => leaf.mcpEcosystemSources({ ...args, env }).filter((s) => s.ecosystem === 'opencode');
+  assert.equal(srcs({}).length, 4, '未设置 → 4 条');
+  assert.equal(srcs({ KHY_MCP_ECODE: 'off' }).length, 0, 'legacy 关 → 0 条');
+  assert.equal(srcs({ KHY_MCP_ECO_OPENCODE: 'off' }).length, 0, '新名关 → 0 条');
+  assert.equal(srcs({ KHY_MCP_ECODE: '1' }).length, 4, 'legacy 开 → 4 条');
+  assert.equal(srcs({ KHY_MCP_ECO_OPENCODE: '1', KHY_MCP_ECODE: '0' }).length, 4, '新名赢 → 4 条');
+  assert.equal(srcs({ KHY_MCP_ECO_OPENCODE: '0', KHY_MCP_ECODE: '1' }).length, 0, '新名赢 → 0 条');
+  // 父闸压制：legacy 开启也救不回总闸关闭。
+  assert.deepEqual(leaf.mcpEcosystemSources({ ...args, env: { KHY_MCP_ECOSYSTEM: '0', KHY_MCP_ECODE: '1' } }), []);
+});
+
+test('eco: legacyGate 关闭词表与 CANON 等价 —— disable/disabled 两路都不关', () => {
+  for (const w of ['disable', 'disabled']) {
+    ocOn({ KHY_MCP_ECODE: w }, `legacy ${w} not an off word`);
+    ocOn({ KHY_MCP_ECO_OPENCODE: w }, `new ${w} not an off word`);
+  }
 });
 
 test('eco: userAppConfigDir/resolveBase —— 平台三分支与空段守卫', () => {

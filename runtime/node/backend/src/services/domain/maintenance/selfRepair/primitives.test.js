@@ -3,18 +3,23 @@
 /**
  * primitives.js contract tests — the IO-primitive factory of the self-repair
  * transaction. Hermetic by construction: validateFiles runs against throwaway files
- * under .khyos/tmp (never the repo's own sources), and no case triggers a git
+ * under the OS temp dir (never the repo's own sources), and no case triggers a git
  * snapshot/stash on the real worktree.
  */
 
-const test = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { create } = require('./primitives');
 
-const TMP = path.join(process.cwd(), '.khyos', 'tmp', 'b25-selfrepair-primitives');
+// The scratch tree lives in the OS temp dir, NOT under the repo. A cwd-relative
+// `.khyos/tmp` lands inside the checkout whenever the suite runs from the package
+// root — that is the B8 anti-pattern (shadow state dirs must never be created
+// inside the repo) and it left a `runtime/node/backend/.khyos/` tree behind.
+const TMP = path.join(os.tmpdir(), 'khy-selfrepair-primitives-b25');
 function freshDir() {
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(TMP, { recursive: true });
@@ -111,4 +116,9 @@ test('the IO surface is confined to this factory (worktree safety)', () => {
   assert.ok(!/git stash (push|save)/.test(src) && !/'stash', 'push'/.test(src),
     'never stash push/save — that would move the user worktree');
   assert.ok(!/'checkout',\s*'--'/.test(src), 'never bare git checkout -- (would discard other work)');
+});
+
+// Leave nothing behind: the scratch tree is thrown away with the suite.
+after(() => {
+  fs.rmSync(TMP, { recursive: true, force: true });
 });

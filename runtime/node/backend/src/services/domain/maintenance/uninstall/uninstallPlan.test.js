@@ -49,14 +49,13 @@ test('门关 / homedir 非法 → 空清单（handler 据此回退「命令不�
   assert.deepEqual(U.buildUninstallTargets(null, {}), []);
 });
 
-test('默认家目录画像：同路径静默去重，只剩 6 条；data 全 irreversible、runtime/alias/pointer 可逆', () => {
+test('默认家目录画像：同路径静默去重，只剩 5 条；data 全 irreversible、runtime/pointer 可逆', () => {
   const t = U.buildUninstallTargets({ homedir: HOME }, {});
   assert.deepEqual(ids(t), [
     'data-home',
     'legacy-app-home',
     'base-home',
     'runtime-home',
-    'visible-alias-home',
     'location-pointer',
   ]);
   assert.equal(byId(t, 'data-home').path, P('.khy'));
@@ -65,8 +64,11 @@ test('默认家目录画像：同路径静默去重，只剩 6 条；data 全 ir
   assert.equal(byId(t, 'runtime-home').kind, U.KIND.RUNTIME);
   assert.equal(byId(t, 'runtime-home').reversible, true);
   assert.equal(byId(t, 'data-home').reversible, false);
-  assert.equal(byId(t, 'visible-alias-home').kind, 'alias');
   assert.equal(byId(t, 'location-pointer').path, path.join(P('.khy'), '.location.json'));
+  // 2026-11-19 用户裁决：仓库不再使用 junction/symlink，dataHome 的 khy-Trajectory
+  // 可见别名机制已整体拆除 —— 程序不再生成该别名，故按「只声明已知由本程序生成的
+  // 位置」原则不再枚举它（存量磁盘别名属名单之外，一律不碰）。
+  assert.equal(byId(t, 'visible-alias-home'), undefined, '可见别名机制已拆除，清单里不得再有它');
 });
 
 test('homes 覆盖产生 *-default 孪生（解析位与默认位都列），且覆盖项优先落位', () => {
