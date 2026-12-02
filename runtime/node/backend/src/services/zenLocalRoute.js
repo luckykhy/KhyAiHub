@@ -102,6 +102,7 @@ function isFreeZenModel(modelId) {
  * @param {string} input.poolKey      池名（'opencode-zen' 才适用）
  * @param {string} input.model        裸模型 id（不含 'api:opencode-zen:' 前缀）
  * @param {boolean} input.localAvailable 本机 opencode CLI 是否可用
+ * @param {boolean} [input.hasBoundKey] 当前池是否已绑定用户账号 Key（public 不算）
  * @param {Record<string,string>} [input.env]
  * @returns {{mode:string, reason:string, model:string}}
  */
@@ -125,6 +126,11 @@ function decide(input = {}) {
     }
     if (!localRouteEnabled(env)) {
       return { mode: MODE_PROXY, reason: 'gate-off', model };
+    }
+    if (inp.hasBoundKey === true) {
+      // 已绑账号 Key 时必须走 Khy 代理，才能使用 key 池里的账号额度；
+      // 委派本机 CLI 会绕过 Khy key 池，退回 OpenCode 自己的匿名配置。
+      return { mode: MODE_PROXY, reason: 'bound-key', model };
     }
     if (explicit === MODE_LOCAL) {
       // 用户显式要求本机直连:即使探测不到本机 opencode 也照走（由调用方负责报错/回退），

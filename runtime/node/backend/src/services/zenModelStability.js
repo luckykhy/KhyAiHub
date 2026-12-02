@@ -81,6 +81,12 @@ function _quotaWallEnabled(env = process.env) {
 
 let _cache = null;
 let _cacheMtimeMs = -1;
+let _outcomeVersion = 0;
+
+/** Monotonic local revision; cross-process changes are covered by the consumer TTL. */
+function getOutcomeVersion() {
+  return _outcomeVersion;
+}
 
 function _file() {
   const override = process.env.KHY_ZEN_STABILITY_FILE;
@@ -191,6 +197,7 @@ function recordOutcome(modelId, ok, opts = {}) {
     }
     state[key] = rec;
     _write(state);
+    _outcomeVersion += 1;
   } catch {
     /* fail-soft */
   }
@@ -319,6 +326,7 @@ function suggestStableAlternative(excludeId, opts = {}) {
 function _reset() {
   _cache = null;
   _cacheMtimeMs = -1;
+  _outcomeVersion += 1;
 }
 
 module.exports = {
@@ -328,6 +336,7 @@ module.exports = {
   FLAPPY_FAIL_RATE,
   isEnabled,
   recordOutcome,
+  getOutcomeVersion,
   classify,
   suggestStableAlternative,
   _file,

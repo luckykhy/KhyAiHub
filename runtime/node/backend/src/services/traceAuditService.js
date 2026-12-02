@@ -460,7 +460,12 @@ function _normalizeContext(ctx = {}) {
   const sessionId = ctx.sessionId ? String(ctx.sessionId) : null;
   const traceId = ctx.traceId ? String(ctx.traceId) : null;
   const requestId = ctx.requestId ? String(ctx.requestId) : traceId || null;
-  return { sessionId, traceId, requestId, role };
+  const normalized = { sessionId, traceId, requestId, role };
+  for (const field of ['familyId', 'profileId', 'profileRevision', 'userId', 'deviceId', 'executorNodeId', 'keyId']) {
+    const value = ctx[field] ? String(ctx[field]).trim() : '';
+    if (value) normalized[field] = value;
+  }
+  return normalized;
 }
 
 function getContext() {
@@ -475,6 +480,13 @@ function getContext() {
       _defaultContext.traceId ||
       null,
     role: active.role || _defaultContext.role || null,
+    familyId: active.familyId || null,
+    profileId: active.profileId || null,
+    profileRevision: active.profileRevision || null,
+    userId: active.userId || null,
+    deviceId: active.deviceId || null,
+    executorNodeId: active.executorNodeId || null,
+    keyId: active.keyId || null,
   };
 }
 

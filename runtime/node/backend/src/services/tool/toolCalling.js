@@ -1596,6 +1596,18 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
   let normalizedParams = require('./toolParamNaming').expandParamAliases(
     _normalizePathLikeParams(normalizeToolParams(normalizedName, params))
   );
+  if (traceContext?.collaboration?.enabled) {
+    normalizedParams[Symbol.for('khy.collaboration.context')] = {
+      ...traceContext.collaboration,
+      cwd: traceContext.collaboration.cwd || traceContext.cwd || process.cwd(),
+      workspaceRoot: traceContext.collaboration.workspaceRoot || traceContext.workspaceRoot || traceContext.cwd || process.cwd(),
+      callId: traceContext.callId || traceContext.collaboration.callId,
+      turnId: traceContext.turnId || traceContext.collaboration.turnId,
+      runId: traceContext.runId || traceContext.collaboration.runId,
+      taskId: traceContext.taskId || traceContext.collaboration.taskId,
+      abortSignal: traceContext.abortSignal || traceContext.signal || traceContext.collaboration.abortSignal || traceContext.collaboration.signal || null,
+    };
+  }
 
   // [Plugin marketplace] Coze-compatible plugin tools (`plugin__<slug>__<op>`)
   // are dynamic + per-user, so they live outside the static registry. Dispatch
@@ -1995,6 +2007,38 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
   // 故只有「明确的 block 决策」是硬的，加载异常不致卡死工具。
   if (process.env.KHY_PRETOOL_HOOKS !== 'off') {
     try {
+      const collaborationContextSymbol = Symbol.for('khy.collaboration.context');
+      const currentCollaborationContext = normalizedParams[collaborationContextSymbol];
+      const trustedCollaborationContext = currentCollaborationContext && typeof currentCollaborationContext === 'object'
+        ? { ...currentCollaborationContext }
+        : currentCollaborationContext;
+      // Hook output is untrusted input. Keep the execution funnel's collaboration
+      // context authoritative so a rewrite cannot drop the enforce floor or forge
+      // a weaker/stronger context. If the symbol cannot be restored, keep the
+      // original params (the outer fault isolation never upgrades permissions).
+      const adoptHookParams = (nextParams) => {
+        if (!nextParams || typeof nextParams !== 'object' || Array.isArray(nextParams)) {
+          throw new Error('PreToolUse returned invalid params');
+        }
+        if (trustedCollaborationContext !== undefined) {
+          Object.defineProperty(nextParams, collaborationContextSymbol, {
+            value: trustedCollaborationContext,
+            enumerable: false,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          // Shadow any prototype-provided symbol as well; hook output must never
+          // be able to introduce a collaboration context of its own.
+          Object.defineProperty(nextParams, collaborationContextSymbol, {
+            value: undefined,
+            enumerable: false,
+            configurable: true,
+            writable: true,
+          });
+        }
+        normalizedParams = nextParams;
+      };
       let alreadyHooked = false;
       try {
         const { HOOKS_EVALUATED } = require('../execApproval');
@@ -2029,7 +2073,7 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
                   onControlRequest: onCtrlHook,
                 });
                 if (verdict && verdict.allowed) {
-                  normalizedParams = verdict.params || normalizedParams;
+                  adoptHookParams(verdict.params || normalizedParams);
                   released = true;
                 }
               } catch {
@@ -2065,7 +2109,7 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
           }
           // 钩子改写了 params（脱敏 / 重写路径等）→ 采纳（与主循环 hr.context.params 一致）。
           if (hr && hr.context && hr.context.params) {
-            normalizedParams = hr.context.params;
+            adoptHookParams(hr.context.params);
           }
         }
       }
@@ -2556,6 +2600,20 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
 
   // Execute
   const start = Date.now();
+  const _collabRecorder = traceContext?.collaboration?.recorder
+  const _executionId = `exec_${require('crypto').randomUUID()}`
+  const _executionCallId = traceContext?.callId || traceContext?.collaboration?.callId || _executionId
+  if (_collabRecorder && typeof _collabRecorder.recordExecution === 'function') {
+    _collabRecorder.recordExecution('started', {
+      executionId: _executionId,
+      callId: _executionCallId,
+      requestId: traceContext?.collaboration?.requestId,
+      grantId: traceContext?.collaboration?.grantId,
+      tool: permissionKey,
+      target: normalizedParams?.file_path || normalizedParams?.filePath || normalizedParams?.path || normalizedParams?.command || '',
+      status: 'running',
+    }, traceContext?.collaboration)
+  }
   emitActivity({ phase: 'execute_start', tool: permissionKey });
   emitProgress(`Executing ${permissionKey}`);
 
@@ -2995,7 +3053,14 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
         result &&
         typeof result === 'object'
       ) {
-        result = maybePersistLargeResult(result, permissionKey, { maxChars: _toolMaxChars });
+        // sessionId 串到落盘目的地：大输出进「本会话的 reports/tool-outputs/<sid>/」而非
+        // 系统 tmpdir（后者会话结束即可能被清掉，模型拿到的是一条会过期的路径）。
+        // 只能取本函数内已解析好的 traceCtx.sessionId —— 写成未声明符号会被下面 catch 吞掉，
+        // 表现为「持久化静默不生效」（2026-11-26 实测踩过，见 tests/contextCompressionAssetPreservation.test.js）。
+        result = maybePersistLargeResult(result, permissionKey, {
+          maxChars: _toolMaxChars,
+          sessionId: traceCtx.sessionId || undefined,
+        });
       }
     } catch {
       /* persistence is best-effort — never break the tool result path */
@@ -3043,11 +3108,18 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
         const wrapped = ToolError.fromGenericError(new Error(result.error));
         const structured = wrapped.toStructuredResult();
         // Preserve extra fields from original result (output, exitCode, etc.)
+        // **诊断字段必须原样带过去，只搬 output/exitCode 会把它们抹平**：httpRequest
+        // 失败时已把 HTTP 状态码与响应体放在 status/body/content 上（GitHub 403 的
+        // 响应体原文 "Please make sure your request has a User-Agent header" 就是
+        // 真正的修法）。此前全丢，模型与遥测只剩一句通用 hint（2026-11-30 实测
+        // resultSize 183、diag 里 error 退化成 "[object Object]"）。清单在
+        // toolErrorCodes（错误分类单一真源），这里只调它。
         Object.assign(structured, {
           output: result.output,
           exitCode: result.exitCode,
           denied: result.denied,
         });
+        require('./toolErrorCodes').carryDiagnosticFields(result, structured);
         // Audit
         try {
           const { logToolExecution } = require('../auditLog');
@@ -3154,6 +3226,17 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
       elapsedMs: Date.now() - start,
       result,
     });
+    if (_collabRecorder && typeof _collabRecorder.recordExecution === 'function') {
+      _collabRecorder.recordExecution('finished', {
+        executionId: _executionId,
+        callId: _executionCallId,
+        requestId: traceContext?.collaboration?.requestId,
+        grantId: traceContext?.collaboration?.grantId,
+        tool: permissionKey,
+        target: normalizedParams?.file_path || normalizedParams?.filePath || normalizedParams?.path || normalizedParams?.command || '',
+        status: result?.success ? 'ok' : 'error',
+      }, traceContext?.collaboration)
+    }
     emitWrapper('end', {
       tool: permissionKey,
       success: !!result?.success,
@@ -3302,6 +3385,17 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
       result: structuredResult,
       errorType: err && err.name,
     });
+    if (_collabRecorder && typeof _collabRecorder.recordExecution === 'function') {
+      _collabRecorder.recordExecution('finished', {
+        executionId: _executionId,
+        callId: _executionCallId,
+        requestId: traceContext?.collaboration?.requestId,
+        grantId: traceContext?.collaboration?.grantId,
+        tool: permissionKey,
+        target: normalizedParams?.file_path || normalizedParams?.filePath || normalizedParams?.path || normalizedParams?.command || '',
+        status: 'error',
+      }, traceContext?.collaboration)
+    }
     emitWrapper('end', {
       tool: permissionKey,
       success: false,
@@ -3665,9 +3759,18 @@ function getMCPServers() {
   return _mcpServers;
 }
 
+function assessCollaborationRisk(toolName, params = {}, descriptor = null) {
+  try {
+    return require('../riskGate').assess(toolName, params, descriptor);
+  } catch {
+    return { riskLevel: 'high', isReadOnly: false, isDestructive: false, stepType: 'human-gate', reason: 'risk gate unavailable' };
+  }
+}
+
 module.exports = {
   // Core
   executeTool,
+  assessCollaborationRisk,
   getToolDefinitions,
   getToolDefinitionsForUser,
   listTools,

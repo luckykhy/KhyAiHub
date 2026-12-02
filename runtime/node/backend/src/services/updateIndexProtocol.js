@@ -36,6 +36,36 @@ function isHttpsUrl(value) {
   }
 }
 
+function urlOrigin(value) {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return '';
+  }
+}
+
+// files/members are optional v1 blocks; an index without them validates exactly as
+// before. Both are generator output, so the digest is compared as written: accepting
+// uppercase here would only defer the mismatch to the client's byte comparison.
+// `originLabel` names the baseline the caller actually had: an index URL resolves to
+// 'index', the sibling zip fallback to 'artifact'. Reporting 'index' while comparing
+// against the zip would claim a check that never ran (plan §6.2 L1).
+function validatePortableAsset(block, label, baselineOrigin, originLabel, errors) {
+  if (block === undefined) return;
+  if (!isPlainObject(block)) {
+    errors.push(`${label} must be an object`);
+    return;
+  }
+  if (!isHttpsUrl(block.url)) errors.push(`${label}.url must use HTTPS`);
+  else if (baselineOrigin && urlOrigin(block.url) !== baselineOrigin) {
+    errors.push(`${label}.url must share the ${originLabel} origin`);
+  }
+  if (!Number.isSafeInteger(block.size) || block.size <= 0) {
+    errors.push(`${label}.size must be a positive integer`);
+  }
+  if (!SHA256.test(String(block.sha256 || ''))) errors.push(`${label}.sha256 is missing or invalid`);
+}
+
 function validatePackageArtifact(artifact, label, errors) {
   if (!isPlainObject(artifact)) {
     errors.push(`${label} must be an object`);
@@ -61,6 +91,15 @@ function pathBasename(value) {
 
 function validateUpdateIndex(index, expected = {}) {
   const errors = [];
+  // L1 (plan §6.2/§6.5): files.url / members.url must be served by the same origin as
+  // the index. The index bytes do not carry their own URL, so whoever fetched one passes
+  // it in as expected.indexUrl — that is the baseline the client applies before reading
+  // the member table (zipMemberFetcher.js:59-68), and using anything else lets an index
+  // pass --verify and then fall back to the whole zip in the field. With no index URL the
+  // sibling zip of the same entry is the only available baseline; both are release assets
+  // of one release, so it is weaker but never mislabelled (see originLabel).
+  const declaredOrigin = isHttpsUrl(expected.indexUrl) ? urlOrigin(expected.indexUrl) : '';
+  const originLabel = declaredOrigin ? 'index' : 'artifact';
   if (!isPlainObject(index)) return { ok: false, errors: ['index must be an object'] };
   if (index.schemaVersion !== SCHEMA_VERSION) errors.push(`schemaVersion must be ${SCHEMA_VERSION}`);
   if (!CHANNELS.has(index.channel)) errors.push(`unsupported channel: ${index.channel}`);
@@ -126,6 +165,9 @@ function validateUpdateIndex(index, expected = {}) {
       if (!isHttpsUrl(artifact.url)) errors.push(`${label}.url must use HTTPS`);
       if (!Number.isSafeInteger(artifact.size) || artifact.size <= 0) errors.push(`${label}.size must be a positive integer`);
       if (!SHA256.test(String(artifact.sha256 || '').toLowerCase())) errors.push(`${label}.sha256 is missing or invalid`);
+      const assetOrigin = declaredOrigin || (isHttpsUrl(artifact.url) ? urlOrigin(artifact.url) : '');
+      validatePortableAsset(artifact.files, `${label}.files`, assetOrigin, originLabel, errors);
+      validatePortableAsset(artifact.members, `${label}.members`, assetOrigin, originLabel, errors);
     }
   }
   return { ok: errors.length === 0, errors };

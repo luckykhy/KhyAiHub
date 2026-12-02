@@ -172,6 +172,8 @@ async function probeGithub(context, opts = {}) {
   const index = await fetchJson(asset.browser_download_url, { ...opts, channel: 'github' });
   const validation = require('./updateIndexProtocol').validateUpdateIndex(index, {
     channel: context.releaseChannel,
+    // L1 的基准必须是索引自己的 URL（§6.2）——这里手里就有，别退回用 zip 地址。
+    indexUrl: asset.browser_download_url,
   });
   if (!validation.ok) throw new Error(`更新索引校验失败: ${validation.errors.join('; ')}`);
   const targetVersion = index.release.version;

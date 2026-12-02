@@ -198,6 +198,12 @@ function _decide(params, decision, rule) {
   return decision;
 }
 
+function shouldUsePreflight(params, toolName, permissionKey) {
+  if (params?.[Symbol.for('khy.permission.require-fresh')] === true) return false;
+  return Boolean(_preflightContext
+    && (_preflightContext.has(toolName) || _preflightContext.has(permissionKey)));
+}
+
 /**
  * The rule that produced the most recent permission decision for `params`
  * (or, without params, the most recent decision in this process).
@@ -475,6 +481,45 @@ function _resolveToolBehavior(permissionKey, params) {
 }
 
 async function requestPermission(toolName, params, onControlRequest = null) {
+  const descriptor = _resolveToolDescriptor(toolName);
+  const permissionKey = descriptor?.resolvedName || toolName;
+
+  // Product-level collaboration floor. It runs before legacy approval tokens,
+  // persisted grants and mode auto-approvals so new red lines cannot be bypassed.
+  // observe/assist deliberately fall through to the unchanged legacy pipeline.
+  const collaboration = params && params[Symbol.for('khy.collaboration.context')];
+  if (collaboration && collaboration.enabled && collaboration.stage === 'enforce') {
+    const { classify } = require('./loop/collaborationPolicy');
+    const assessment = classify(permissionKey, params, {
+      ...collaboration,
+      assessRisk: (name, args, descriptor) => require('../riskGate').assess(name, args, descriptor),
+    });
+    assessment.onCollaborationEvent = collaboration.onCollaborationEvent;
+    if (assessment.decision === 'deny') return _decide(params, 'deny', 'collaboration-plan-mode');
+    if (assessment.decision === 'ask') {
+      const { makeBinding, requestCollaborationApproval } = require('./loop/interaction');
+      const binding = makeBinding(permissionKey, params, assessment, collaboration);
+      const owner = {
+        userId: collaboration.userId,
+        sessionId: collaboration.sessionId,
+        runId: collaboration.runId,
+        taskId: collaboration.taskId,
+      };
+      const granted = collaboration.broker && collaboration.broker.redeem(binding, 'task', owner);
+      if (granted && granted.allowed) return _decide(params, 'allow', 'collaboration-grant');
+      if (collaboration.broker && collaboration.broker.isDenied(binding, owner)) return _decide(params, 'deny', 'collaboration-denied');
+      const requestId = `collab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const ask = () => requestCollaborationApproval({ requestId, assessment, binding, broker: collaboration.broker, onControlRequest, owner, expiresAt: collaboration.expiresAt, signal: collaboration.abortSignal || collaboration.signal || null });
+      const result = collaboration.broker
+        ? await collaboration.broker.runWithContext(collaboration, ask)
+        : await ask();
+      if (result.decision === 'allow' && result.scope === 'once' && collaboration.broker) {
+        collaboration.broker.redeem(binding, 'once', owner);
+      }
+      return _decide(params, result.decision === 'allow' ? 'allow' : 'deny', result.reason || 'collaboration-approval');
+    }
+  }
+
   // Dedup short-circuit: execApproval already resolved (approved) this command
   // and stamped a Symbol token onto params. Honor it to avoid double-prompting.
   // A Symbol key cannot be forged by the model through JSON params.
@@ -486,9 +531,6 @@ async function requestPermission(toolName, params, onControlRequest = null) {
   } catch {
     /* execApproval optional */
   }
-
-  const descriptor = _resolveToolDescriptor(toolName);
-  const permissionKey = descriptor?.resolvedName || toolName;
 
   // ── Critical red line (人闸门, learned from DesireCore) ───────────
   // An unbypassable human-gate step — anything IRREVERSIBLE (destructive: rm,
@@ -524,11 +566,10 @@ async function requestPermission(toolName, params, onControlRequest = null) {
     }
   }
 
-  // Preflight batch approval — if tool was already approved in a batch, skip prompt
-  if (
-    _preflightContext &&
-    (_preflightContext.has(toolName) || _preflightContext.has(permissionKey))
-  ) {
+  // Preflight batch approval — composite agents can require a fresh decision for
+  // each internal action. The Symbol cannot arrive through JSON, so a batch grant
+  // cannot become a blanket grant for steps the user never saw.
+  if (shouldUsePreflight(params, toolName, permissionKey)) {
     return _decide(params, 'allow', 'preflight-batch');
   }
 

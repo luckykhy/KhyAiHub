@@ -208,6 +208,105 @@ function summarizeToolOutput(text, opts = {}) {
 }
 
 /**
+ * 从工具输出里取出**人能读**的那一部分。
+ *
+ * 工具回给模型的是机器信封(`{"success":true,"results":[…],"_rrfScore":0.1,…}`),
+ * 不是给用户看的文本。收尾兜底(salvage / summarizeToolData)过去把这段信封当正文
+ * 直接回贴,于是终端里出现「上面工具卡片已经展示过、下面又裸露一堆 JSON」——
+ * 2026-11-30 用户报告的复发。这里在归纳/回贴之前先把信封拆开:
+ *   - 非 JSON 原文(dir / ls / Bash 输出) → 原样返回,一字不改;
+ *   - `results[]` → 编号的「标题 — 摘要」+ 链接;
+ *   - `content` / `text` / `message` / `summary` / `output` / `stdout` / `data`(字符串) → 该字符串;
+ *   - 其余(纯状态字段,如 {"success":true,"anchorStatus":"verified"}) → '' ,
+ *     由调用方整条跳过——卡片里已经看过,不该再回贴一遍。
+ *
+ * 纯函数、零外部依赖。解析失败一律视为普通文本原样返回(绝不把原文吃掉)。
+ *
+ * @param {string|Array|object} rawOutput
+ * @returns {string} 可读文本;'' 表示这条结果没有可回贴的人话
+ */
+function extractHumanToolText(rawOutput) {
+  if (rawOutput == null) {
+    return '';
+  }
+  if (typeof rawOutput !== 'string') {
+    return _humanTextFromParsed(rawOutput);
+  }
+  const body = rawOutput.trim();
+  if (!body) {
+    return '';
+  }
+  // 只有首字符就是 JSON 结构符时才解析:dir / ls / Bash 输出不以 { 或 [ 开头,
+  // 直接原样返回——零解析开销,也零误判(一段以 { 开头的人话极少见)。
+  if (!(body.startsWith('{') || body.startsWith('['))) {
+    return rawOutput;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return rawOutput; // 解析失败 → 就是普通文本
+  }
+  return _humanTextFromParsed(parsed);
+}
+
+// 人话字段候选(按优先级)。只取字符串值;数组/对象形态交给 results 分支或判空。
+const _HUMAN_TEXT_KEYS = ['content', 'text', 'message', 'summary', 'output', 'stdout', 'data'];
+
+function _humanTextFromParsed(parsed) {
+  if (parsed == null) {
+    return '';
+  }
+  if (typeof parsed === 'string') {
+    return parsed.trim();
+  }
+  if (typeof parsed === 'number' || typeof parsed === 'boolean') {
+    return String(parsed);
+  }
+  if (Array.isArray(parsed)) {
+    return _renderResultItems(parsed);
+  }
+  if (typeof parsed !== 'object') {
+    return '';
+  }
+  for (const key of _HUMAN_TEXT_KEYS) {
+    const v = parsed[key];
+    if (typeof v === 'string' && v.trim()) {
+      return v.trim();
+    }
+  }
+  if (Array.isArray(parsed.results) && parsed.results.length) {
+    return _renderResultItems(parsed.results);
+  }
+  // 认不出人话(纯状态/指标字段)→ 空,让调用方跳过整条。
+  return '';
+}
+
+function _renderResultItems(items) {
+  return items
+    .map((it, i) => {
+      if (it == null) {
+        return '';
+      }
+      if (typeof it === 'string') {
+        return `${i + 1}. ${it}`;
+      }
+      if (typeof it !== 'object') {
+        return `${i + 1}. ${String(it)}`;
+      }
+      const title = it.title || it.name || it.headline || '';
+      const url = it.url || it.link || '';
+      const snippet = it.snippet || it.summary || it.description || '';
+      if (!title && !snippet && !url) {
+        return '';
+      }
+      return `${i + 1}. ${title}${snippet ? ` — ${snippet}` : ''}${url ? `\n   ${url}` : ''}`.trim();
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
  * 汇总整轮工具台账为一段总结。供收尾兜底（salvage）使用：成功结果各归纳一段。
  * @param {Array} toolCallLog
  * @param {object} [opts] { query }
@@ -223,27 +322,21 @@ function summarizeToolData(toolCallLog, opts = {}) {
     if (!r || r.success !== true) {
       continue;
     }
-    let text = '';
+    // 人话提取统一走 extractHumanToolText(机器信封拆封)。此处原先自写一份
+    // output/results/content 三分支(与 salvage.js 重复),且拿到的是原始 JSON 信封,
+    // 直接送进 localNlp 会抽出 `","source":"live"` 这类碎片当「总结」。
+    let source;
     if (typeof r.output === 'string' && r.output.trim()) {
-      text = r.output.trim();
+      source = r.output;
     } else if (Array.isArray(r.results) && r.results.length) {
-      text = r.results
-        .map((it, i) => {
-          if (it == null) {
-            return '';
-          }
-          if (typeof it === 'string') {
-            return `${i + 1}. ${it}`;
-          }
-          const title = it.title || it.name || it.headline || '';
-          const snippet = it.snippet || it.summary || it.description || '';
-          return `${i + 1}. ${title}${snippet ? ` — ${snippet}` : ''}`.trim();
-        })
-        .filter(Boolean)
-        .join('\n');
+      source = r.results;
     } else if (typeof r.content === 'string' && r.content.trim()) {
-      text = r.content.trim();
+      source = r.content;
     }
+    if (source === undefined) {
+      continue;
+    }
+    const text = extractHumanToolText(source);
     if (!text) {
       continue;
     }
@@ -263,4 +356,5 @@ module.exports = {
   summarizeDirectoryListing,
   summarizeToolOutput,
   summarizeToolData,
+  extractHumanToolText,
 };

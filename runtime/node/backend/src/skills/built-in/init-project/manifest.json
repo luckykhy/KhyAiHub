@@ -2,8 +2,9 @@
   "name": "init-project",
   "description": "Initialize a new project with best practices: git, linting, testing, CI/CD, and documentation",
   "user_invocable": true,
-  "trigger": "/init",
-  "aliases": ["/init-project", "/scaffold"],
+  "_triggerNote": "2026-11-22 ([DESIGN-ARCH-223] §6.2 arbitration): trigger was '/init', which is UNREACHABLE — the bare /init token is claimed by commandAutoRegistry at router.js:1243, before the switch whose skill-trigger lookup lives at router.js:3188. So /init has always run handlers/init.js (the khy OS init wizard), never this skill. Corrected to the skill's own name; /scaffold remains an alias. No reachable invocation changed.",
+  "trigger": "/init-project",
+  "aliases": ["/scaffold"],
   "category": "devops",
   "tags": ["init", "project", "scaffold", "setup", "new"],
   "platforms": ["khy-os"]

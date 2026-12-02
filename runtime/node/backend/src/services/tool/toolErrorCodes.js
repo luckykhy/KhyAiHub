@@ -74,6 +74,21 @@ const CODE_TO_CLASS = Object.freeze({
 const RETRYABLE_CLASSES = Object.freeze(new Set([ERROR_CLASS.SERVICE_UNAVAILABLE]));
 
 /**
+ * 工具的失败结果里、被上层 ToolError 包装时会丢掉的诊断字段。
+ * 只列"工具确实可能带、且丢了就再也看不到了"的键。
+ */
+const DIAGNOSTIC_FIELDS = Object.freeze([
+  'code', // 工具自制的扁平 code(如 UPSTREAM_ERROR),与 error.code 是两层
+  'status', // HTTP 状态码(403 vs 404 的处置完全不同)
+  'body', // 上游响应体——"下一步该怎么办"几乎只写在这里
+  'content', // 同上,部分工具只给 content
+  'meta', // url/method/redirects 等现场
+  'depId', // 依赖自愈标识
+  'errorClass', // 本叶子判定的语义分类
+  'retryable', // 本叶子判定的可重试性
+]);
+
+/**
  * 把一个失败的 `code`(及可选 `depId`)归到语义分类。
  *
  * @param {string} [code]      工具就地返回的扁平 code
@@ -145,11 +160,43 @@ function enrich(result) {
   }
 }
 
+/**
+ * 把工具失败结果里的诊断字段搬到上层结构上（只搬有值的键，undefined 不落键）。
+ *
+ * 为什么需要它：toolCalling 会把工具返回的 `{success:false, error:'HTTP 403 ...'}`
+ * 重包成 ToolError 结构。此前只搬 output/exitCode/denied，于是 httpRequest 已经
+ * 拿到的 status 与响应体全被抹平——2026-11-30 实测 GitHub 403 的响应体原文
+ * （"Please make sure your request has a User-Agent header"，真正的修法）就此
+ * 消失，模型与用户只剩一句通用 EXECUTION_ERROR + 通用 hint，遥测里 error 字段
+ * 退化成 "[object Object]"（resultSize 183）。
+ *
+ * @param {object} result     工具的失败结果
+ * @param {object} structured 上层要补全的对象（原地改）
+ * @returns {object} structured（同引用）
+ */
+function carryDiagnosticFields(result, structured) {
+  try {
+    if (!result || typeof result !== 'object' || !structured || typeof structured !== 'object') {
+      return structured;
+    }
+    for (const k of DIAGNOSTIC_FIELDS) {
+      if (result[k] !== undefined) {
+        structured[k] = result[k];
+      }
+    }
+    return structured;
+  } catch {
+    return structured; // fail-soft:绝不阻断工具返回
+  }
+}
+
 module.exports = {
   ERROR_CLASS,
   CODE_TO_CLASS,
+  DIAGNOSTIC_FIELDS,
   classify,
   isRetryable,
   enrich,
+  carryDiagnosticFields,
   _enabled,
 };
