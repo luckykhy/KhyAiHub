@@ -284,6 +284,8 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
         : <String, dynamic>{};
     final requests = metrics['requests'] ?? 0;
     final failures = metrics['failures'] ?? 0;
+    final dnsHijacked = metrics['dns_hijacked'] ?? 0;
+    final tcpOpened = metrics['tcp_opened'] ?? 0;
     final fingerprint = _status['ca_fingerprint']?.toString() ?? '';
     final relayReady = _status['relay_auth_ready'] == true;
 
@@ -344,7 +346,8 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
           if (running) ...[
             const SizedBox(height: AppSpacing.dense),
             Text(
-              '状态 $state · 请求 $requests · 失败 $failures',
+              '状态 $state · 请求 $requests · 失败 $failures\n'
+              'DNS 劫持 $dnsHijacked · TCP $tcpOpened',
               style: AppText.micro.copyWith(color: palette.textFaint),
             ),
           ],
