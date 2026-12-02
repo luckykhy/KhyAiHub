@@ -137,7 +137,7 @@ test('tick restores forward and revives after failed health probe', async (t) =>
     return req;
   };
   const service = createAmooLocal({
-    env: {}, config: { stateDir: f.stateDir },
+    env: { KHY_AMOO_API_TOKEN: 'test-token' }, config: { stateDir: f.stateDir },
     localConfig: f.service.config, adb: f.adb, logger: silent, request,
   });
   const result = await service.tick();

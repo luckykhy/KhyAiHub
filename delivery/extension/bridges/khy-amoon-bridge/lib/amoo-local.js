@@ -10,6 +10,7 @@ const C = require('./contracts');
 const {
   resolveAmooLocalConfig,
   resolveAmooToken,
+  hasExternalToken,
   ensureZcodeProvider,
 } = require('./amoo-local-config');
 
@@ -274,8 +275,10 @@ function createAmooLocal(options = {}) {
         result = { ok: false, code: 'disabled' };
       } else {
         await ensureForward();
-        let health = await probeModels({ port: local.port, token: resolveAmooToken(env), request });
-        if (!health.ok) {
+        let health = hasExternalToken(env)
+          ? await probeModels({ port: local.port, token: resolveAmooToken(env), request })
+          : { ok: false, code: 'not_configured', skipped: true };
+        if (hasExternalToken(env) && !health.ok) {
           await revive();
           await ensureForward();
           health = await probeModels({ port: local.port, token: resolveAmooToken(env), request });

@@ -2,7 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const {
   createUpstreamService,
@@ -13,13 +15,16 @@ const {
   STEPCLAW_STOP_ACTION,
 } = require('../../runtime/node/backend/src/services/upstreamService');
 
+const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-upstream-service-'));
+process.on('exit', () => { try { fs.rmSync(tempHome, { recursive: true, force: true }); } catch { /* best-effort */ } });
+
 function fixture(overrides = {}) {
   const calls = [];
   const localCalls = [];
   let phoneRunning = overrides.phoneRunning !== false;
   const xiaoyue = {
     resolveAdbPath: () => 'adb',
-    parseAdbDevices: () => [{ serial: 'test-phone', state: 'device' }],
+    parseAdbDevices: (stdout) => stdout.includes('test-phone') ? [{ serial: 'test-phone', state: 'device' }] : [],
     selectAdbSerial: () => 'test-phone',
   };
   const runAdb = async (args) => {
@@ -49,7 +54,7 @@ function fixture(overrides = {}) {
     return { stdout: '', stderr: '' };
   };
   const service = createUpstreamService({
-    env: {},
+    env: { LOCALAPPDATA: tempHome },
     repoRoot: path.resolve(__dirname, '../..'),
     xiaoyue,
     runAdb,
@@ -118,4 +123,39 @@ test('invalid targets fail closed', async () => {
   const { service } = fixture();
   await assert.rejects(() => service.start('bogus'), /未知上游目标/);
   await assert.rejects(() => service.stop('bogus'), /未知上游目标/);
+});
+
+test('stop all latches intentional stop and start all clears it', async () => {
+  const { service } = fixture();
+  await service.stop('all');
+  assert.equal(service.isIntentionallyStopped(), true);
+  await service.start('all');
+  assert.equal(service.isIntentionallyStopped(), false);
+});
+
+test('mDNS reconnect is attempted when no device is online', async () => {
+  const calls = [];
+  let connected = false;
+  const xiaoyue = {
+    resolveAdbPath: () => 'adb',
+    parseAdbDevices: (stdout) => connected && stdout.includes('test-phone') ? [{ serial: 'test-phone', state: 'device' }] : [],
+    selectAdbSerial: () => 'test-phone',
+  };
+  const service = createUpstreamService({
+    env: { LOCALAPPDATA: tempHome },
+    repoRoot: path.resolve(__dirname, '../..'),
+    xiaoyue,
+    runAdb: async (args) => {
+      calls.push(args);
+      if (args[0] === 'devices') return { stdout: connected ? 'test-phone device product:pandora model:PZ261A\n' : 'List of devices attached\n', stderr: '' };
+      if (args[0] === 'mdns') return { stdout: 'adb-test _adb-tls-connect._tcp 192.168.1.2:35615\n', stderr: '' };
+      if (args[0] === 'connect') { connected = true; return { stdout: 'connected\n', stderr: '' }; }
+      return { stdout: '', stderr: '' };
+    },
+    probeHostPort: () => true,
+    modelUpstreamReader: async () => ({ reachable: true }),
+  });
+  const status = await service.status();
+  assert.equal(status.phoneBridge.serial, 'test-phone');
+  assert.ok(calls.some((args) => args[0] === 'connect' && args[1] === '192.168.1.2:35615'));
 });
