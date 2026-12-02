@@ -1,7 +1,8 @@
 <!-- IMPL-STATUS: done -->
+<!-- 2026-11-25 收编标注：本文的「七核两层」已被 [DESIGN-ARCH-226] §4.3 收编为「职责核心 K1–K6」，本文降格为职责核心清单的来源；「主张核」一层取消（判据「产品主张塌一角」不可证伪）。本文条目与 226 §3.2 有出入处，以 226 为准。 -->
 # [DESIGN-ARCH-097] KhyOS 核心边界定稿 —— 一词一解
 
-> **定位**：把散落各处的核心定义收成一张可查表。回答「KhyOS 的核心到底是哪几块、每块一句话」。
+> **⚠ 本稿已被 `[DESIGN-ARCH-226]` 收编（2026-11-25）**——本文的**职责视角**（核心有哪些能力）仍然成立，但「七核两层」的组织方式已改为 **K1–K6 六项职责核心**，**「主张核」一层取消**（工作流、记忆降为拓展），详见 226 §3.2 与 §4.3。**「物理视角」（核心在哪个包）不在本文范围**，见 226 §3.2 末段：**核心 ≠ core 包**。待人拍板项 P5。
 > **上位法**：三件套（壳/漏斗/网关）契约见 [DESIGN-TOOL-002] §1.1，六类拓展见 §1.2，任务闭环契约见 [DESIGN-ARCH-077]；本文只做「一词一解」的收口，不重述契约。
 > **判据**：运行核用 [DESIGN-TOOL-002] §1.1 的删除判据——「删掉它，还能启动并跑通一次工具调用吗？」不能 → 核。主张核的判据——删掉它系统仍能跑（fail-soft），但「稳定交付的 AI 平台操作系统」这一产品主张塌掉一角。
 
@@ -29,10 +30,10 @@
 | 壳 | `platform/khy_platform/` + `src/cli/`（router/aliases/repl + tui/） | `khy doctor` 实测命令链通 |
 | 漏斗 | `src/services/tool*`（toolSpec/toolCalling/permissionBroker/toolSandbox/shellSafetyValidator 等 30+ 文件） | doctor 实测 203 工具注册 |
 | 网关 | `src/services/gateway/`（adapters/ 50+ 文件）+ `services/ai-backend/` | doctor 实测 api:agnes 通道 |
-| 智能体 | `toolUseLoopCore.js`（11,557 行）+ `agenticHarnessService.js` + `src/agents/built-in/`（27 个） | 循环契约 [DESIGN-ARCH-077] + doctor 清点 |
+| 智能体 | `toolUseLoopCore.js`（10,432 行，2026-11-25 实测）+ `agenticHarnessService.js` + `src/agents/built-in/`（34 个，2026-11-25 实测） | 循环契约 [DESIGN-ARCH-077] + doctor 清点 |
 | 工作流 | `taskClosure.js` + `backgroundTaskManager.js`（咽喉）+ `deliveryLedger.js`（台账）+ `taskboard.db` | 台账实文件验证；20 门 env 默认全开 |
 | 记忆 | `domain/memory/memoryEngine/`（vectorRecall/vectorStore/distiller）+ `memoryBridge.js` + `ragRetrievalService.js` | vectorRecall 实文件验证（走网关 embedding、侧车落盘、词法降级） |
-| 拓展契约 | `domain/extensions/` + `extensionRoots.js` + 磁盘 10 个 `khy.extension.json` | 069 §1.7 登记比对（10/15–25 已落） |
+| 拓展契约 | `domain/extensions/` + `extensionRoots.js` + 磁盘 11 个 `khy.extension.json`（2026-11-25 实测） | 069 §1.7 登记比对（10/15–25 已落） |
 
 ## 与「五核」提法的对应
 

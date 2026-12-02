@@ -580,6 +580,17 @@ export type CoreEventType =
   ③ 上述 7 个模块**本体留在 backend**（任务编排/任务板/观测采样的**具体模块实现**属宿主职责；
   core 的「统筹」体现为经事件与能力面协调各终端，不靠搬运这些模块——§13.1 同步收窄为点名式）。
   v1 :493-496 的「三块本体随 S5 一起搬」删除。
+- **迁移状态（2026-11-25 实测订正，第 2 段）**：①**已完成**——本体在
+  `packages/core/src/server/events/`（`eventBus.js` / `eventLog.js` / `index.js`），backend 侧门面
+  `observability/eventLog.js` 已承接 7 个写者，写点与上文逐条对得上（实测行号：
+  `coordinator/processAgent.js:347`、`coordinator/taskBoard.js:323`、`observability/cpuProfiler.js:167`、
+  `observability/eventLoopMonitor.js:160`、`observability/slowRequest.js:230`、
+  `services/usageTracker.js:177`、`tasks/largeTaskRuntimeStore.js:1812`）。
+  ②**两件没做，别当成已完成**：门面走 `require('@khy/core/server/events')` **子路径**
+  （`observability/eventLog.js:16`），**绕过成员面**——`server/index.js` 的 `events` 成员仍是 `pendingMember`；
+  且 `packages/core/src/server/events/eventLog.js:142-144` 的 seq 仍是 `let _seq = 0` 的进程内计数
+  （注释自陈「B4 的后续项」），attached 下两进程各自从 0 起。这两件归第 4 段成员接线，不在第 2 段范围。
+
 - **fail-soft 必须替换**：现状 `eventBus.js:43-53` 的 `publish()` 用 try/catch 吞掉
   订阅者异常且无返回值校验、`:62-83` 的 `subscribe()` 同样静默丢弃、无队列上限（仅 :31
   `setMaxListeners(500)`）。这与 §9「禁止静默」互斥。core 事件面改为：有界队列 + 逐订阅者失败计数 +
@@ -798,6 +809,14 @@ khyquant 交易业务）、**任务编排与任务板的模块本体（`coordina
 
 > v2 的措辞收窄为**点名式**：与 §6.1 的 7 个写者处置逐条对得上（CH-3），也不与产品意图 1「core 负责统筹」相抵
 > ——「统筹」落在事件/能力协调，不落在承接任务板与采样模块。
+
+> **2026-11-25 补款（生态核心施工第 2 段：只补条款，不改该稿其余部分）**：本节原措辞把安全整体归宿主职责，
+> 与实测不符——**core 已承载安全内核实现**。实测 `src/server/` 下 5 个源文件共 **1037 行**：
+> `securityKernel.js`(137) / `actionAuthority.js`(303) / `matrixPolicy.js`(192) / `matrixStore.js`(204) /
+> `securityAudit.js`(201)，各有同名同目录测试。**启用方式是宿主注入**：`createCoreServer({ security })`，
+> 不传即不建（`server/index.js:173`）；停核心时随 `close()` 一起收（`:203-205`）；
+> `createSecurityAudit` 由 server 面常驻导出（`:222`）。据此把「安全内核实现」补进上面的「负责」清单；
+> **终端侧安全 UX**（KeyManager reveal UX 等）仍属宿主职责，本条款不放宽这一半。
 
 ### 13.3 机判（四条判据 + 机判子档；执行器 = 新增独立守卫 `scripts/ci/check-core-boundary.js`）
 
