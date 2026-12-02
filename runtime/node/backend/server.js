@@ -243,6 +243,7 @@ const daemonRoutes = require('./src/routes/daemon');
 const upstreamRoutes = require('./src/routes/upstream');
 
 const userRoutes = require('./src/routes/user');
+const communityRoutes = require('./src/routes/community');
 
 const strategyRoutes = require('./src/routes/strategy');
 
@@ -479,6 +480,7 @@ app.use('/api/daemon', daemonRoutes);
 app.use('/api/upstream', upstreamRoutes);
 
 app.use('/api/users', userRoutes); // 用户信息增删改查
+app.use('/api/community', communityRoutes); // 社区资源、成员、收藏与私有/分享权限
 
 // ============================================================
 // 第2组：策略管理（策略适配层）
