@@ -34,7 +34,8 @@ public class ApexBridgePolicyTest {
     }
 
     @Test
-    public void hostTargetAndCallbackStayInTheHostIdentity() {
+    public void facadeExposesThePortedHostContract() {
+        assertEquals(ApexHost.TARGET_CLASS, ApexBridge.class.getPackage().getName() + ".ApexTarget");
         assertEquals("com.khyos.khy_os_client.apex.ApexTarget", ApexHost.TARGET_CLASS);
         assertEquals("com.khyos.khy_os_client.apex.IApexCallback", ApexTarget.CALLBACK_DESCRIPTOR);
         assertEquals(1, ApexTarget.CALLBACK_TRANSACTION);
