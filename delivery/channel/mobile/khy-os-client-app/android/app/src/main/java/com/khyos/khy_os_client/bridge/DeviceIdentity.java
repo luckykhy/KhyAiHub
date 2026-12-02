@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.AlgorithmParameters;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -17,7 +18,9 @@ import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
@@ -214,6 +217,47 @@ public final class DeviceIdentity {
         }
     }
 
+    /** 规范化 PC SPKI：只接受 EC P-256，返回无换行 base64；非法返回 null。 */
+    public static String normalizePcKeyB64(String value) {
+        try {
+            String text = value == null ? "" : value.trim();
+            if (text.isEmpty()) return null;
+            byte[] der = Base64.decode(text, Base64.DEFAULT);
+            PublicKey pub = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(der));
+            if (!(pub instanceof ECPublicKey)) return null;
+            ECPublicKey ec = (ECPublicKey) pub;
+            if (ec.getParams().getCurve().getField().getFieldSize() != 256
+                    || ec.getParams().getOrder().bitLength() < 250) return null;
+            AlgorithmParameters params = AlgorithmParameters.getInstance("EC");
+            params.init(new ECGenParameterSpec("secp256r1"));
+            ECParameterSpec expected = params.getParameterSpec(ECParameterSpec.class);
+            if (!ec.getParams().getCurve().equals(expected.getCurve())
+                    || !ec.getParams().getGenerator().equals(expected.getGenerator())
+                    || !ec.getParams().getOrder().equals(expected.getOrder())
+                    || ec.getParams().getCofactor() != expected.getCofactor()) return null;
+            return Base64.encodeToString(der, Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static String pcKeyFingerprint(String pcKeyB64) {
+        try {
+            byte[] der = Base64.decode(pcKeyB64, Base64.DEFAULT);
+            return PcCertificatePolicy.fingerprintDer(der);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    static String certSerial(JSONObject cert) {
+        if (cert == null) return "";
+        if (cert.optInt("v", 0) == PcCertificatePolicy.CERT_VERSION_V2) {
+            return cert.optString("cert_serial", "");
+        }
+        return PcCertificatePolicy.legacySerial(cert.optString("sig", ""));
+    }
+
     // ── PC 证书：设备签发、设备校验 ───────────────────────────────────────
 
     static String canonical(String deviceId, String pcKey, long issuedAt, long expiresAt) {
@@ -266,6 +310,41 @@ public final class DeviceIdentity {
         }
     }
 
+    /** 签发 v2 PC 证书；serial 与有效期由登记表在同一个临界区内决定。 */
+    public static JSONObject issuePcCertV2(Context ctx, String pcKeyB64, String serial,
+                                           long notBefore, long notAfter) {
+        JSONObject out = new JSONObject();
+        try {
+            KeyPair kp = ensureKeyPair(ctx);
+            if (kp == null) return out.put("ok", false).put("code", "identity_unavailable");
+            String key = normalizePcKeyB64(pcKeyB64);
+            if (key == null) return out.put("ok", false).put("code", "invalid_pc_key");
+            if (!PcCertificatePolicy.validSerial(serial)) {
+                return out.put("ok", false).put("code", "invalid_cert_serial");
+            }
+            if (notBefore <= 0 || notAfter <= notBefore) {
+                return out.put("ok", false).put("code", "invalid_validity");
+            }
+            String sig = signB64(ctx, PcCertificatePolicy.canonicalV2(
+                    deviceId, key, serial, notBefore, notAfter));
+            if (sig.isEmpty()) return out.put("ok", false).put("code", "sign_failed");
+            return out.put("ok", true)
+                    .put("v", PcCertificatePolicy.CERT_VERSION_V2)
+                    .put("device_id", deviceId)
+                    .put("pc_key", key)
+                    .put("cert_serial", serial)
+                    .put("not_before", notBefore)
+                    .put("not_after", notAfter)
+                    .put("issued_at", notBefore)
+                    .put("expires_at", notAfter)
+                    .put("sig", sig);
+        } catch (Throwable t) {
+            try { out.put("ok", false).put("code", "encode_failed"); }
+            catch (Throwable ignored) {}
+            return out;
+        }
+    }
+
     /**
      * 校验一张 PC 证书。
      *
@@ -278,6 +357,12 @@ public final class DeviceIdentity {
      *         {@link #ERR_CREDENTIAL_EXPIRED}。
      */
     public static JSONObject verifyPcCert(Context ctx, JSONObject cert, long now) {
+        return verifyPcCert(ctx, cert, now, false);
+    }
+
+    /** allowExpired 只用于 renew：普通 API 仍必须在过期时拒绝。 */
+    public static JSONObject verifyPcCert(Context ctx, JSONObject cert, long now,
+                                          boolean allowExpired) {
         JSONObject out = new JSONObject();
         // 同 issuePcCert：put 的受检异常兜成 {ok:false,code}，早退路径语义不变。
         try {
@@ -291,8 +376,33 @@ public final class DeviceIdentity {
             long issued = cert.optLong("issued_at", 0L);
             long expires = cert.optLong("expires_at", 0L);
             String sig = cert.optString("sig", "");
-            if (v != CERT_VERSION || did.isEmpty() || key.isEmpty() || issued <= 0
-                    || expires <= issued || sig.isEmpty()) {
+            String canonical;
+            String serial = "";
+            long notBefore = issued;
+            long notAfter = expires;
+            if (v == 1) {
+                if (did.isEmpty() || key.isEmpty() || issued <= 0
+                        || expires <= issued || sig.isEmpty()) {
+                    return out.put("ok", false).put("code", ERR_CERT_INVALID);
+                }
+                canonical = canonical(did, key, issued, expires);
+                serial = PcCertificatePolicy.legacySerial(sig);
+            } else if (v == PcCertificatePolicy.CERT_VERSION_V2) {
+                serial = cert.optString("cert_serial", "");
+                notBefore = cert.optLong("not_before", 0L);
+                notAfter = cert.optLong("not_after", 0L);
+                if (did.isEmpty() || key.isEmpty() || !PcCertificatePolicy.validSerial(serial)
+                        || notBefore <= 0 || notAfter <= notBefore || sig.isEmpty()) {
+                    return out.put("ok", false).put("code", ERR_CERT_INVALID);
+                }
+                if ((cert.has("issued_at") && cert.optLong("issued_at", 0L) != notBefore)
+                        || (cert.has("expires_at") && cert.optLong("expires_at", 0L) != notAfter)) {
+                    return out.put("ok", false).put("code", ERR_CERT_INVALID);
+                }
+                issued = notBefore;
+                expires = notAfter;
+                canonical = PcCertificatePolicy.canonicalV2(did, key, serial, notBefore, notAfter);
+            } else {
                 return out.put("ok", false).put("code", ERR_CERT_INVALID);
             }
             if (!did.equals(deviceId)) {
@@ -302,20 +412,23 @@ public final class DeviceIdentity {
             }
             Signature s = Signature.getInstance("SHA256withECDSA");
             s.initVerify(kp.getPublic());
-            s.update(canonical(did, key, issued, expires).getBytes(StandardCharsets.UTF_8));
+            s.update(canonical.getBytes(StandardCharsets.UTF_8));
             if (!s.verify(Base64.decode(sig, Base64.DEFAULT))) {
                 return out.put("ok", false).put("code", ERR_CERT_INVALID);
             }
-            if (now >= expires) {
+            if (!allowExpired && now >= expires) {
                 return out.put("ok", false).put("code", ERR_CREDENTIAL_EXPIRED);
             }
-            return out.put("ok", true).put("pc_key", key);
+            if (now < notBefore) {
+                return out.put("ok", false).put("code", ERR_CERT_INVALID);
+            }
+            return out.put("ok", true).put("pc_key", key).put("cert_serial", serial)
+                    .put("not_before", notBefore).put("not_after", notAfter).put("v", v);
         } catch (Throwable t) {
             // 同上：catch 内的 put 也要兜一层。
             try {
                 out.put("ok", false).put("code", ERR_CERT_INVALID);
-            } catch (Throwable ignored) {
-            }
+            } catch (Throwable ignored) {}
             return out;
         }
     }
@@ -342,6 +455,12 @@ public final class DeviceIdentity {
                     .put("key_bytes", exists ? kf.length() : 0)
                     .put("public_key_b64", kp == null ? "" : publicKeyB64(ctx))
                     .put("cert_ttl_ms", PC_CERT_TTL_MS);
+            JSONObject renew = PcCertificateRegistry.getInstance().status();
+            java.util.Iterator<String> it = renew.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                out.put(k, renew.opt(k));
+            }
         } catch (Throwable t) {
             try {
                 out.put("ok", false).put("code", "identity_unavailable").put("why", String.valueOf(t));

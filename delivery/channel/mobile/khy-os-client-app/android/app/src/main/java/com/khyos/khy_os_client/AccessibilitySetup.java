@@ -5,8 +5,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.provider.Settings;
 
 import com.khyos.khy_os_client.bridge.ShellSidecarClient;
+import com.khyos.khy_os_client.shell.ElevationBootstrap;
+import com.khyos.khy_os_client.shell.ElevationState;
 
 import org.json.JSONObject;
 
@@ -47,12 +50,12 @@ import java.util.regex.Pattern;
  * WHY IT IS NOT SILENT, AND WHY THAT IS THE WHOLE DESIGN. Writing
  * {@code enabled_accessibility_services} is the one thing Android deliberately
  * keeps out of an app's hands, because it grants screen reading and synthetic
- * input over every app on the device — the stalkerware primitive. This class
- * therefore never grants anything the user has not already agreed to: a NEW
- * grant only happens after the Dart layer has shown a dialog that says in plain
- * Chinese what is about to be written and where to undo it, and every other
- * caller restores a choice that is already on record (see {@link #PREF_NAME}).
- * The entry point for a new grant is a tap on a switch, and nothing else.
+ * input over every app on the device — the stalkerware primitive. A NEW grant
+ * only happens after the Dart layer has shown a dialog that says in plain
+ * Chinese what is about to be written and where to undo it. Runtime recovery may
+ * also act while the system setting still lists this service: that is an
+ * existing grant, not a new one. When the setting no longer lists us, only the
+ * consent-gated reinstall path may restore it.
  *
  * WHY READ-MODIFY-WRITE. {@code enabled_accessibility_services} is a
  * colon-separated list that other apps share. Assigning to it would silently
@@ -363,6 +366,16 @@ public final class AccessibilitySetup {
         return r[1].trim();
     }
 
+    /** Secure settings are readable without elevation; recovery checks must not wait for a sidecar. */
+    private static String readSecure(Context c, String key) {
+        try {
+            String value = Settings.Secure.getString(c.getContentResolver(), key);
+            return value == null ? null : value.trim();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** Single-quote a value that has already passed {@link #SAFE}. */
     private static String q(String value) {
         return "'" + value + "'";
@@ -471,77 +484,133 @@ public final class AccessibilitySetup {
     }
 
     /**
-     * 看守专用：无障碍服务被系统冻结（对象还在、事件停收）时，把用户的选择恢复回去。
-     *
-     * WHY THIS IS NOT {@link #enable}. Two differences, both deliberate:
-     *
-     *   1. It does not take the {@code already} shortcut. When the service is
-     *      frozen the setting still lists it, so {@code enable} would only force
-     *      {@code accessibility_enabled=1} and report success — and a revive
-     *      that reports success without rebinding is exactly the silent failure
-     *      the watchdog exists to catch. So the whole list is rewritten.
-     *   2. It is consent-gated. The bridge-side implementation it replaces was
-     *      not: a user who switched the service off through this app had
-     *      {@link #disable} clear the consent, and the watchdog re-enabled it
-     *      thirty seconds later anyway.
-     *
-     * The write is read-modify-write through {@link #addToList} — the rule the
-     * class header calls the whole reason this class exists. The implementation
-     * this replaces assigned the key outright with its own component, which
-     * silently switched off every other accessibility service on the device.
-     *
-     * WHAT THE CONSENT GATE BUYS HERE. A user who switches this off through the
-     * app runs {@link #disable}, which clears the setting AND the consent flag.
-     * The framework then unbinds the service — but not instantly, and
-     * {@link com.khyos.khy_os_client.KhyAccessibilityService} only nulls its
-     * instance in {@code onUnbind}/{@code onDestroy}. Inside that window the
-     * object is still alive with events stopped, which is exactly the watchdog's
-     * trigger. Without the gate the watchdog would re-enable a switch the user
-     * had just turned off, up to thirty seconds later.
-     *
-     * WHAT IT DOES NOT NEED TO COVER. A user disabling from SYSTEM settings also
-     * unbinds, so the instance is null and the watchdog's {@code wasReady} guard
-     * never passes — that path cannot reach here at all. (The real "system
-     * settings is invisible to us" blind spot is in
-     * {@link #restoreIfConsented}, where a reinstall can resurrect a choice
-     * withdrawn from system settings. Recorded there, not here.)
-     *
-     * @return the attempt, or null when there is no consent (nothing touched).
-     *         Never throws.
+     * Pure policy: recover only while the system still records this service as
+     * enabled. A missing setting is a user/ROM withdrawal, not a bind failure.
      */
-    public static Attempt revive(Context c) {
+    public static boolean shouldReviveForSystemState(
+            boolean settingReadOk, boolean settingListsUs, boolean masterOn,
+            boolean frameworkReadOk, boolean frameworkListsUs,
+            boolean ready, boolean responsive) {
+        return settingReadOk && settingListsUs && masterOn
+                && (!ready || !responsive || (frameworkReadOk && !frameworkListsUs));
+    }
+
+    private static boolean masterIsOn(String value) {
+        return value != null && !value.trim().isEmpty() && !"0".equals(value.trim());
+    }
+
+    /**
+     * Restore a service the system still lists as enabled, but has not bound.
+     *
+     * Unlike {@link #revive(Context)}, this path does not require the app-local
+     * consent flag: the user's current system setting is the authorization. It
+     * never turns a missing setting back on.
+     */
+    public static Attempt reviveIfSystemEnabled(Context c) {
         try {
-            if (!hasConsent(c)) {
-                return null;
-            }
             String svc = component(c);
             if (svc.isEmpty()) {
                 return new Attempt(false, "", false, "找不到本 App 的无障碍服务声明");
             }
-            String merged = addToList(get(c, KEY_SERVICES), svc);
-            if (merged == null) {
-                return new Attempt(false, "", false,
-                        "现有无障碍服务列表含无法安全改写的字符，已放弃（不改动他人服务）");
+            String current = readSecure(c, KEY_SERVICES);
+            if (!listContains(current, svc) || !masterIsOn(readSecure(c, KEY_ENABLED))) {
+                return null;
             }
-            String[] w1 = run(c, "settings put secure " + KEY_SERVICES + " " + q(merged));
-            if (w1 == null || !"0".equals(w1[3])) {
-                return new Attempt(false, w1 == null ? "" : w1[0], false,
-                        "写入无障碍服务列表失败：" + errOf(w1));
-            }
-            String[] w2 = run(c, "settings put secure " + KEY_ENABLED + " 1");
-            if (w2 == null || !"0".equals(w2[3])) {
-                return new Attempt(false, w2 == null ? "" : w2[0], false,
-                        "写入 accessibility_enabled 失败：" + errOf(w2));
-            }
-            // Verify rather than assume: exit 0 does not prove the framework
-            // rebound the service, and a watchdog that cannot tell the
-            // difference between "wrote it" and "it works" is worthless.
-            if (!listContains(get(c, KEY_SERVICES), svc)) {
-                return new Attempt(false, w1[0], false, "写入后仍未生效，服务没有真正打开");
-            }
-            return new Attempt(true, w1[0], false, "");
+            return rewriteAndRebind(c);
         } catch (Throwable t) {
             return new Attempt(false, "", false, String.valueOf(t));
+        }
+    }
+
+    /**
+     * Consent-gated restore for callers that intentionally re-enable a cleared
+     * setting (for example after a reinstall). Runtime watchdog recovery uses
+     * {@link #reviveIfSystemEnabled(Context)} so a user withdrawal stays off.
+     */
+    public static Attempt revive(Context c) {
+        try {
+            if (!hasConsent(c)) return null;
+            return rewriteAndRebind(c);
+        } catch (Throwable t) {
+            return new Attempt(false, "", false, String.valueOf(t));
+        }
+    }
+
+    /** Rewrite only our entry, then restore the original shared list verbatim. */
+    private static Attempt rewriteAndRebind(Context c) {
+        String svc = component(c);
+        if (svc.isEmpty()) {
+            return new Attempt(false, "", false, "找不到本 App 的无障碍服务声明");
+        }
+        String original = readSecure(c, KEY_SERVICES);
+        String merged = addToList(original, svc);
+        if (merged == null) {
+            return new Attempt(false, "", false,
+                    "现有无障碍服务列表含无法安全改写的字符，已放弃（不改动他人服务）");
+        }
+        String withoutUs = removeFromList(merged, svc);
+        if (withoutUs == null) {
+            return new Attempt(false, "", false,
+                    "现有无障碍服务列表含无法安全改写的字符，已放弃（不改动他人服务）");
+        }
+
+        String channelProblem = ensureRecoveryChannel(c);
+        if (!channelProblem.isEmpty()) {
+            return new Attempt(false, "", false, channelProblem);
+        }
+
+        String[] off = withoutUs.isEmpty()
+                ? run(c, "settings delete secure " + KEY_SERVICES)
+                : run(c, "settings put secure " + KEY_SERVICES + " " + q(withoutUs));
+        if (off == null || !"0".equals(off[3])) {
+            return new Attempt(false, off == null ? "" : off[0], false,
+                    "暂时解绑无障碍服务失败：" + errOf(off));
+        }
+
+        String[] on = run(c, "settings put secure " + KEY_SERVICES + " " + q(merged));
+        if (on == null || !"0".equals(on[3])) {
+            // Best-effort rollback: never leave the user's service removed just
+            // because the second half of a rebind failed.
+            run(c, "settings put secure " + KEY_SERVICES + " " + q(merged));
+            return new Attempt(false, on == null ? "" : on[0], false,
+                    "恢复无障碍服务列表失败：" + errOf(on));
+        }
+        String[] master = run(c, "settings put secure " + KEY_ENABLED + " 1");
+        if (master == null || !"0".equals(master[3])) {
+            return new Attempt(false, master == null ? "" : master[0], false,
+                    "写入 accessibility_enabled 失败：" + errOf(master));
+        }
+
+        // Verify the setting, not the binder. BridgeService waits for the
+        // framework to actually reconnect before it reports recovery.
+        if (!listContains(readSecure(c, KEY_SERVICES), svc)
+                || !masterIsOn(readSecure(c, KEY_ENABLED))) {
+            return new Attempt(false, on[0], false, "写入后仍未生效，服务没有真正打开");
+        }
+        return new Attempt(true, on[0], false, "");
+    }
+
+    /**
+     * Reuse the user's existing elevation choice. Bootstrap is allowed only
+     * after the user turned elevation on and paired this device; otherwise the
+     * caller gets an honest failure instead of a silent app-uid write attempt.
+     */
+    private static String ensureRecoveryChannel(Context c) {
+        try {
+            if (!ShellSidecarClient.online()) ShellSidecarClient.probe();
+            if (ShellSidecarClient.online()) return "";
+            if (!ElevationState.isEnabled(c)) {
+                return "提权开关未打开，无法自动重绑无障碍；请先在 App 内启用提权";
+            }
+            if (!ElevationState.AUTH_PAIRED.equals(ElevationState.deviceAuth(c))) {
+                return "设备未配对，无法自动重绑无障碍；请先完成一次设备配对";
+            }
+            ElevationBootstrap.Result result = ElevationBootstrap.bootstrap(c);
+            if (result.ok && ShellSidecarClient.online()) return "";
+            return result.message == null || result.message.trim().isEmpty()
+                    ? "提权代理拉起失败" : result.message;
+        } catch (Throwable t) {
+            return "提权通道不可用：" + t;
         }
     }
 

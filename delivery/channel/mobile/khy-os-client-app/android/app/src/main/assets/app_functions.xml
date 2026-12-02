@@ -66,6 +66,33 @@ ui=false 时所有界面工具会失败，那时先修无障碍，不要反复�
 ok=true 给 pong。</description>
   </appfunction>
   <appfunction>
+    <function_id>com.khyos.khy_os_client.bridge.KhyAppFunctions#wechat_send</function_id>
+    <enabled_by_default>true</enabled_by_default>
+    <description># description
+发微信的**唯一入口**。一次完成：拉起微信 → 搜索联系人 → 进入会话 →
+输入正文 → 点发送 → 回读消息气泡。优先使用无障碍/VirtualDisplay；
+节点不可用时自动切换截图 OCR + shell 点击/剪贴板粘贴。
+不要再用 ui_* 手工拼发送流程。
+
+参数：contact 是联系人精确名称；text 是正文；allow_create 默认 false。
+只有用户明确允许创建新聊天时才传 allow_create=true。
+
+**动词归一化**：给某人发微信 / 微信告诉某人 / 发消息给某人 → 本函数。
+
+# positive_samples
+- 给文件传输助手发送：明天下午三点开会
+- 微信告诉张三我到了
+
+# negative_samples
+- 查看微信 / 打开微信 → start_app 或 ui_dump
+- 只往输入框写字不发送 → ui_type
+
+# return
+ok=true 且 code=send_verified 表示回读到请求正文。
+失败统一给 ok/stage/code/hint/dump/shot；stage 表示失败阶段，
+hint 只陈述观察事实。send_not_confirmed 时不要自动重发。</description>
+  </appfunction>
+  <appfunction>
     <function_id>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_dump</function_id>
     <enabled_by_default>true</enabled_by_default>
     <description># description
@@ -162,9 +189,12 @@ ok=true 已派发。横滑条（ViewPager 一类）必须点**垂直中心**，�
     <function_id>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_type</function_id>
     <enabled_by_default>true</enabled_by_default>
     <description># description
-往当前获得焦点的输入框写文字，**写完会回读校验**。空字符串表示清空。
+往当前获得焦点的输入框写文字，**只写不发送**。空字符串表示清空。
+推荐先 ui_dump {targeted:true}，把返回的 packageName/windowId/generation/
+nodeId/fingerprint 原样连同 text 传入；此时会拒绝错误窗口、错误节点和过期界面，
+并回读校验。未带节点身份时兼容旧行为：写焦点输入框或第一个 EditText。
 
-参数：text 是要写入的文字，不能为空。
+参数：text 是要写入的文字；targeted 模式另需上述节点身份。
 
 **动词归一化**：输入 X / 打字 / 写上 X / 填 X / 搜索 X → 本函数。
 

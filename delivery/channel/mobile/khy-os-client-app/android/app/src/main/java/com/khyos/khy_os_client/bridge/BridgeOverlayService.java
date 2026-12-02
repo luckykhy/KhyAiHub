@@ -573,17 +573,17 @@ public class BridgeOverlayService extends Service {
     }
 
     /**
-     * L4 输入行（[DESIGN-ARCH-208] 期 3）。两颗按钮都不碰执行链语义：
-     * 「输入提示词」只拉起 App 内的输入页，「发送下一笔」只消费队首。
+     * L4 Amoo 输入行。本地 Agent 的内联 composer 归 TaskStatusOverlayService；
+     * 本面板只保留 Amoo 的独立输入页与待发队列，按钮文案明确写出 Amoo。
      */
     private LinearLayout promptRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(6), 0, 0);
-        row.addView(actionButton("输入提示词", new View.OnClickListener() {
+        row.addView(actionButton("Amoo 输入", new View.OnClickListener() {
             public void onClick(View v) { openPromptInput(); }
         }, false));
-        row.addView(actionButton("发送下一笔", new View.OnClickListener() {
+        row.addView(actionButton("发送 Amoo", new View.OnClickListener() {
             public void onClick(View v) {
                 // 入口判定：队首是一条 JSON 命令，还是一句给 amoo 的话。
                 //

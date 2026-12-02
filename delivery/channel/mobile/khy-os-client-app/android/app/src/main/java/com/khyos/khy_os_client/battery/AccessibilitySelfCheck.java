@@ -28,7 +28,7 @@ import android.widget.Toast;
  *     还是系统冻结导致的。要区分还得看 App 内的开关状态，因此 UI 提示里写的是
  *     "已停止 / 被系统限制"，而不是"被系统偷偷关了"。
  *   - 本类只发通知、给一键跳转，<b>不</b>去替用户把开关写回去——那件事由
- *     {@code AccessibilitySetup} 负责，而且必须由用户点一下确认。
+ *     {@code AccessibilitySetup} 的系统启用态恢复或用户确认路径负责。
  */
 public final class AccessibilitySelfCheck {
 
@@ -71,6 +71,10 @@ public final class AccessibilitySelfCheck {
             boolean enabled = AccessibilityState.isEnabledInSystem(c);
             Boolean prev = lastEnabled;
             lastEnabled = Boolean.valueOf(enabled);
+            if (enabled) {
+                cancelLostNotification(c);
+                return false;
+            }
             if (!shouldNotify(prev, enabled)) return false;
             // 这里**不**要求 AccessibilitySetup.hasConsent()。那个 consent 记的是
             // "用户通过本 App 的开关开过无障碍"，而用户完全可能是在系统设置里
@@ -95,6 +99,16 @@ public final class AccessibilitySelfCheck {
     /** 重置观察状态（仅测试用）。 */
     public static void resetForTest() {
         lastEnabled = null;
+    }
+
+    /** 恢复成功后撤掉旧掉线通知，避免用户看到与现状矛盾的提示。 */
+    public static void cancelLostNotification(Context c) {
+        try {
+            NotificationManager nm =
+                    (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIF_ID);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void notifyLost(Context c) {
