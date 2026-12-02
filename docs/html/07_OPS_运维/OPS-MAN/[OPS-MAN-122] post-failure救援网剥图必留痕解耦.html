@@ -72,7 +72,7 @@
 <p>· <code>KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR</code>（OPS-118，prep 期底线路径是否执行）<br>  · <code>KHY_VISION_STRIP_IMAGE_FLOOR</code>（OPS-120，prep 期 OCR 说明缺席时最小底线）<br>  · <code>KHY_VISION_RESCUE_STRIP_FLOOR</code>（OPS-122，post-failure 救援网 OCR 无文本时剥图 + 留痕）。</p>
 <ul><li><strong>门关即回退</strong>：证明本轮改动是纯 additive 的解耦。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶 + 接线：<code>node --test services/backend/tests/gateway/visionRescueStripFloorWiring.test.js</code>（4/4）：<ul><li>A) 救援网触发 + OCR 无文本 + 底线门<strong>开</strong>（默认）→ 剥图 + 注入底线（<code>[图像无法读取]</code> +</li></ul></li></ul>
+<ul><li>纯叶 + 接线：<code>node --test runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js</code>（4/4）：<ul><li>A) 救援网触发 + OCR 无文本 + 底线门<strong>开</strong>（默认）→ 剥图 + 注入底线（<code>[图像无法读取]</code> +</li></ul></li></ul>
 <p>「绝不能说没有收到图片」）+ 下游文本适配器据实作答；</p>
 <ul><li>B) 底线门<strong>关</strong>（<code>KHY_VISION_RESCUE_STRIP_FLOOR=off</code>）→ <strong>逐字节回退</strong>（裸图存活到下游、无痕）；</li><li>C) OCR <strong>有文本</strong> → 走既有 OCR 文本注入，救援底线不登场（无回归）。</li></ul>
 <p>tesseract/eng/Pillow 或空白图意外出字时干净 skip）：PIL 渲染真 PNG（无字渐变，让<strong>真 tesseract</strong><br>  读空），模型 <code>gpt-4o</code>（视觉可用 → keep → 图保留到主级联），DI 一个<strong>逐字节镜像生产实现</strong><br>  （base64 → <code>saveBase64ToTemp</code> → 真 tesseract）的 <code>extractImageOcrDetails</code>，双适配器级联<br>  （#1 运行时 404 拒图触发 <code>_visionFallback</code>，#2 记录型文本适配器承接续跑），断言：修复点剥图 + 留痕<br>  （<code>[图像无法读取]</code>），下游文本适配器据实作答；并附门关逐字节回退分支（裸图存活到下游）。</p>

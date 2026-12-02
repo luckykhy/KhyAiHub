@@ -37,7 +37,7 @@
 <p>判据:找到「一条应当确定性触达用户的真相,却只靠一条模型可忽略的指令(OPS-124)传达」的断桥。</p>
 <h2 id="二-修复-b3-外科手术式改动-全-additive">二、修复(B3 外科手术式改动,全 additive)<a class="anchor" href="#二-修复-b3-外科手术式改动-全-additive" aria-label="锚点">#</a></h2>
 <p>独立 default-on 门 <code>KHY_OCR_USAGE_FOOTNOTE</code>,与 <code>KHY_OCR_USAGE_DISCLOSURE</code> 正交、可各自独立开关。</p>
-<ol><li><strong>纯叶</strong> <code>services/backend/src/services/gateway/ocrUsageFootnote.js</code>:<ul><li><code>isFootnoteEnabled(env)</code> — 门控,default-on,仅 CANON off-words <code>{0,false,off,no}</code> 关。</li><li><code>answerAlreadyDisclosesOcr(content)</code> — 正文是否<strong>已经</strong>披露 OCR(命中拉丁 <code>OCR</code> 大小写不敏感 /</li></ul></li></ol>
+<ol><li><strong>纯叶</strong> <code>runtime/node/backend/src/services/gateway/ocrUsageFootnote.js</code>:<ul><li><code>isFootnoteEnabled(env)</code> — 门控,default-on,仅 CANON off-words <code>{0,false,off,no}</code> 关。</li><li><code>answerAlreadyDisclosesOcr(content)</code> — 正文是否<strong>已经</strong>披露 OCR(命中拉丁 <code>OCR</code> 大小写不敏感 /</li></ul></li></ol>
 <p>中文「光学字符识别 / 光学识别 / 文字识别」)。命中 → 模型已合规 → 无需脚注(保持无感)。</p>
 <ul><li><code>buildOcrUsageFootnote({count,env})</code> — 门开且 <code>count</code> 为正整数 → 返回用户可见脚注(单/复数按 count);</li></ul>
 <p>门关 / 缺失 / 畸形 → <code>null</code>(逐字节回退)。零 IO,绝不抛。</p>
@@ -50,9 +50,9 @@
 <h3 id="与-ops-124-的分工-belt-and-suspenders-直击-无感-且-明显">与 OPS-124 的分工(belt-and-suspenders,直击「无感<em>且</em>明显」)<a class="anchor" href="#与-ops-124-的分工-belt-and-suspenders-直击-无感-且-明显" aria-label="锚点">#</a></h3>
 <table><thead><tr><th></th><th>OPS-124(<code>KHY_OCR_USAGE_DISCLOSURE</code>)</th><th>OPS-126(<code>KHY_OCR_USAGE_FOOTNOTE</code>)</th></tr></thead><tbody><tr><td>机制</td><td>面向<strong>模型</strong>的 prompt 指令</td><td><code>finishResult</code> 成功侧<strong>确定性</strong>脚注</td></tr><tr><td>生效条件</td><td>OCR 成功注入文本时无条件注入指令</td><td>OCR 文本读出 + 作答成功 + 正文<strong>未提</strong> OCR</td></tr><tr><td>达成目标</td><td>模型合规时<strong>无感</strong>(披露融进正文)</td><td>模型忽略时兜底<strong>明显</strong>(保证触达)</td></tr><tr><td>去重协同</td><td>—</td><td>正文已提 OCR → <strong>不追加</strong>(不重复披露,保持无感)</td></tr></tbody></table>
 <h2 id="三-验收门禁-b2-目标驱动-全绿才回报">三、验收门禁(B2 目标驱动,全绿才回报)<a class="anchor" href="#三-验收门禁-b2-目标驱动-全绿才回报" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/services/gateway/ocrUsageFootnote.js
-node --check services/backend/src/services/gateway/aiGatewayGenerateMethod.js
-node --check services/backend/src/services/flagRegistry.js
+<pre><code>node --check runtime/node/backend/src/services/gateway/ocrUsageFootnote.js
+node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 npm run test:ocr-usage-footnote          # 21/21(纯叶 13 + wiring 6 + 真图 2)
 npm run test:maintainer:safety           # 聚合并入,全绿
 npm run arch:god                         # 改动文件不得新增超限(aiGatewayGenerateMethod 为 pre-existing 超限,additive 允许)
