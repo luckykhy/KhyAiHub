@@ -30,8 +30,10 @@
 // 用户级 Applications 根（红线：HKCU，不写 HKLM）。用 PowerShell 驱动器前缀，便于契约测
 // 直接与 PS1 源字符串对齐。
 const APPS_ROOT = 'HKCU:\\Software\\Classes\\Applications';
-// Applications 键名（app 标识）。与 khyos-md 启动器同名，语义清晰。
-const APP_KEY = 'khyos-md-launch.vbs';
+// Applications 键名（app 标识）。Win11 25H2 要求文件关联指向真正的 .exe，启动器已从
+// khyos-md-launch.vbs 换成编译的 KhyosMarkdown.exe；本常量须与 register-windows.ps1 的
+// $progId 逐字一致（曾漂移：这里停在 vbs、PS1 已是 exe，契约测的模糊断言没拦住）。
+const APP_KEY = 'KhyosMarkdown.exe';
 // 建议的应用里显示的名字（与既有 ProgID FriendlyAppName 一致）。
 const FRIENDLY_NAME = 'KhyOS Markdown';
 // 默认声明支持的扩展名。

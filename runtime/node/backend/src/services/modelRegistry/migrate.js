@@ -50,6 +50,13 @@ function ensureSchema(db) {
     for (const stmt of schema.DDL) {
       db.exec(stmt);
     }
+    // 加列迁移（「只加不改」的可执行形态）。必须排在 DDL 之后、setMeta(schema_ver)
+    // 之前：先有表才加得了列，先补列才写得了新版本号——顺序反了就会留下
+    // 「schema_ver=2 但 int_value 不存在」的半迁移库，随后每一读都炸。
+    // ensureColumn 自带 PRAGMA table_info 守卫 → 重复调用是 no-op（幂等）。
+    for (const m of schema.COLUMN_MIGRATIONS || []) {
+      ensureColumn(db, m.table, m.column, m.definition);
+    }
     const created = before === 0;
     setMeta(db, 'schema_ver', schema.SCHEMA_VERSION);
     setMeta(db, 'last_import_at', Date.now());

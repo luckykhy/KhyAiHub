@@ -13,6 +13,14 @@ const {
   toAnthropicImageBlocks,
 } = require('./gateway/adapters/_imageCompat');
 const { convertMessagesAnthropicToOpenAI } = require('./gateway/adapters/_toolSchemaConverter');
+const { arbitrateTurn } = require('./reasoning/artifactArbiter');
+const {
+  requestSignal: _requestSignal,
+  cancelledResult: _cancelledResult,
+  throwIfAborted: _throwIfAborted,
+  waitForCallerAbort: _waitForCallerAbort,
+  isAbortLikeError,
+} = require('./multiFreeAbort');
 
 function createProxyAgent(proxyUrl) {
   const { HttpsProxyAgent } = require('https-proxy-agent');
@@ -55,6 +63,7 @@ async function nativeJsonRequest(method, url, data, config = {}) {
     headers: config.headers,
     body,
     timeoutMs: config.timeout || 30000,
+    signal: config.signal,
     agent: new URL(url).protocol === 'https:' ? config.httpsAgent : config.httpAgent,
   };
   if (config.responseType === 'stream') {
@@ -552,12 +561,14 @@ function _announceRetry(line) {
 // 同样绕开池内死 socket)。不带该字段的请求走原共享 agent 路径,行为逐字节不变。
 async function postWithDeadConnRetry(url, data, config, label) {
   const { _providerProxyUrl, ...restConfig } = config || {};
+  _throwIfAborted(restConfig.signal);
   const providerProxyUrl = String(_providerProxyUrl || '').trim();
   if (providerProxyUrl) {
     const proxied = { ...restConfig, httpsAgent: _agentForProviderProxy(providerProxyUrl, label) };
     try {
       return await axios.post(url, data, withKeepAliveAgents(proxied));
     } catch (err) {
+      _throwIfAborted(restConfig.signal);
       // 代理进程未监听/不可达 → 先明确这是本地代理的问题（不是上游、不是 apikey），
       // 再回退直连重试一次。此前该分支缺这一步，错误原样冒泡成一条裸的
       // connect ECONNREFUSED，与上面「已绑定代理」的日志连起来极具误导性。
@@ -576,6 +587,7 @@ async function postWithDeadConnRetry(url, data, config, label) {
             httpAgent: sharedHttpAgent,
           });
         } catch (directErr) {
+          _throwIfAborted(restConfig.signal);
           // 直连也失败且同样没拿到响应 → 把「代理未监听」这个真实起因写进 message，
           // 否则用户在「真实失败原因」里只看到 connect ECONNREFUSED，无从判断是本地
           // 代理没起。已拿到响应（如 401/429）时不追加，避免把上游错误混淆成代理问题。
@@ -611,6 +623,7 @@ async function postWithDeadConnRetry(url, data, config, label) {
   try {
     return await axios.post(url, data, withKeepAliveAgents(restConfig));
   } catch (err) {
+    _throwIfAborted(restConfig.signal);
     // 代理不可用(连接拒绝/超时) → 回退直连
     if (_proxyAgent && !_proxyFailedOnce && isProxyConnectError(err)) {
       _proxyFailedOnce = true;
@@ -1098,6 +1111,10 @@ class MultiFreeService {
   }
 
   async generateResponse(prompt, options = {}) {
+    const signal = _requestSignal(options);
+    if (signal?.aborted) {
+      return _cancelledResult();
+    }
     const temperature = options.temperature ?? 0.4;
     const maxTokens = options.maxTokens ?? 1024;
     const requestedProvider = String(options.provider || '')
@@ -1176,6 +1193,9 @@ class MultiFreeService {
     const failedUpstreams = new Map();
 
     for (const provider of providers) {
+      if (signal?.aborted) {
+        return _cancelledResult();
+      }
       // Skip non-vision providers when images are present
       if (options.images && options.images.length > 0 && !provider.supportsVision) {
         attempts.push({ provider: provider.name, success: false, error: 'No vision support' });
@@ -1245,7 +1265,11 @@ class MultiFreeService {
           // 采样/控制参数透传：tool_choice 决定「必须/只能调某个工具」，
           // 少了它 Claude Code 的 forced tool_use 到不了 OpenAI 上游。
           toolChoice: options.toolChoice,
+          signal,
         });
+        if (signal?.aborted) {
+          return _cancelledResult();
+        }
         // callProvider now returns { content, tokenUsage, thinking?, toolUseBlocks?, finishReason? } or a plain string (legacy)
         const content = typeof result === 'string' ? result : result?.content;
         const tokenUsage = typeof result === 'object' ? result?.tokenUsage : null;
@@ -1253,10 +1277,9 @@ class MultiFreeService {
         const toolUseBlocks = typeof result === 'object' ? result?.toolUseBlocks : null;
         const finishReason = typeof result === 'object' ? result?.finishReason || null : null;
 
-        if (
-          (typeof content === 'string' && content.trim()) ||
-          (Array.isArray(toolUseBlocks) && toolUseBlocks.length > 0)
-        ) {
+        // 判据见 services/reasoning/artifactArbiter.js：只产出思考过程的回合不是传输失败。
+        const _turn = arbitrateTurn({ content, thinking, toolUseBlocks, finishReason });
+        if (_turn.kind !== 'empty') {
           attempts.push({
             provider: provider.name,
             success: true,
@@ -1270,14 +1293,15 @@ class MultiFreeService {
           _noteZenStability(provider, requestedModel || provider.model, true);
           return {
             success: true,
-            content: (content || '').trim(),
+            content: _turn.product,
             provider: provider.name,
             model: requestedModel || provider.model,
             tokenUsage: tokenUsage || null,
-            thinking: thinking || undefined,
+            // 过程通道：思考原文照常上行（reasoning-only 回合时它是本轮唯一产出）。
+            thinking: _turn.process || undefined,
             toolUseBlocks:
               Array.isArray(toolUseBlocks) && toolUseBlocks.length > 0 ? toolUseBlocks : undefined,
-            finishReason: finishReason || undefined,
+            finishReason: _turn.stopReason || undefined,
             attempts,
             availableProviders: providers.map((p) => p.name),
           };
@@ -1316,6 +1340,9 @@ class MultiFreeService {
           },
         });
       } catch (error) {
+        if (signal?.aborted || isAbortLikeError(error)) {
+          return _cancelledResult();
+        }
         // Extract detailed API error from response body (axios stores in error.response.data)
         let detailedMsg = error.message || '';
         // 上游错误体的 `type` 与 `message` 是**两个字段**,都要带下来:
@@ -1407,6 +1434,10 @@ class MultiFreeService {
           ...(_quotaResetAtOf(error) > 0 ? { quotaResetAt: _quotaResetAtOf(error) } : {}),
         });
       }
+    }
+
+    if (signal?.aborted) {
+      return _cancelledResult();
     }
 
     // 一个 provider 都没被尝试过(attempts 为空)= **配置/可用性**问题,不是通道健康问题。
@@ -1525,6 +1556,7 @@ class MultiFreeService {
       {
         headers: { 'Content-Type': 'application/json' },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -1558,6 +1590,7 @@ class MultiFreeService {
           'Content-Type': 'application/json',
         },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -1594,6 +1627,7 @@ class MultiFreeService {
           'X-Title': 'khy OS',
         },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -2152,6 +2186,7 @@ class MultiFreeService {
         {
           headers: _chatHeaders(),
           timeout: 30000,
+          signal: opts.signal,
           ..._proxyCfg,
         },
         provider.name
@@ -2169,6 +2204,7 @@ class MultiFreeService {
           {
             headers: _chatHeaders(),
             timeout: 30000,
+        signal: opts.signal,
             ..._proxyCfg,
           },
           provider.name
@@ -2524,6 +2560,7 @@ class MultiFreeService {
             'Content-Type': 'application/json',
           },
           timeout: 30000,
+        signal: opts.signal,
         },
         provider.name
       );
@@ -2545,6 +2582,7 @@ class MultiFreeService {
               'Content-Type': 'application/json',
             },
             timeout: 30000,
+            signal: opts.signal,
           },
           provider.name
         );
@@ -2710,6 +2748,7 @@ class MultiFreeService {
             'Content-Type': 'application/json',
           },
           timeout: 60000,
+          signal: opts.signal,
         },
         provider.name
       );
@@ -2785,6 +2824,7 @@ class MultiFreeService {
           'Content-Type': 'application/json',
         },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -2841,6 +2881,7 @@ class MultiFreeService {
             'Content-Type': 'application/json',
           },
           timeout: 60000,
+          signal: opts.signal,
         },
         provider.name
       );
@@ -2878,6 +2919,7 @@ class MultiFreeService {
           'Content-Type': 'application/json',
         },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -2953,7 +2995,13 @@ class MultiFreeService {
   }
 
   async callBaidu(provider, prompt, opts) {
-    const accessToken = await this.getBaiduAccessToken(provider);
+    _throwIfAborted(opts.signal);
+    // OAuth refresh is shared: cancel only this caller's wait, never the token promise.
+    const accessToken = await _waitForCallerAbort(
+      this.getBaiduAccessToken(provider),
+      opts.signal
+    );
+    _throwIfAborted(opts.signal);
     const baseUrl = (
       provider.baseUrl || 'https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop'
     ).replace(/\/+$/, '');
@@ -2973,6 +3021,7 @@ class MultiFreeService {
           Authorization: `Bearer ${accessToken}`,
         },
         timeout: 30000,
+        signal: opts.signal,
       },
       provider.name
     );
@@ -3007,6 +3056,7 @@ class MultiFreeService {
           'Content-Type': 'application/json',
         },
         timeout: 45000,
+        signal: opts.signal,
       },
       provider.name
     );

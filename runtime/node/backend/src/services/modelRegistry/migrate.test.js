@@ -77,6 +77,40 @@ test('ensureColumn：加列成功，重复加返回 false，坏标识符拒绝',
   assert.strictEqual(migrate.ensureColumn(handle, 'model_catalog', 'x y', 'TEXT'), false);
 });
 
+test('升级：v1 形状的库（无 int_value）经 ensureSchema 补列且不丢行', () => {
+  // 忠实模拟 v1：把 model_capability 的 DDL 退回到加 int_value 之前的形状，
+  // 灌一行数据，再跑 ensureSchema —— 必须补上列、保留行、版本升到当前。
+  freshDb({ name: 'upgrade' });
+  const handle = db.getDb();
+  const v1Ddl = schema.DDL.map((s) =>
+    /model_capability/.test(s) ? s.replace(/\n\s*int_value INTEGER,/, '') : s
+  );
+  assert.ok(!/int_value/.test(v1Ddl.find((s) => /model_capability/.test(s))), '夹具必须真是 v1 形状');
+  for (const stmt of v1Ddl) {
+    handle.exec(stmt);
+  }
+  handle
+    .prepare(
+      `INSERT INTO model_capability (scope, model_id, label, enabled, source, updated_at)
+       VALUES ('vision_exact', 'some-model', NULL, 1, 'builtin_seed', 1)`
+    )
+    .run();
+
+  const r = migrate.ensureSchema(handle);
+  assert.strictEqual(r.ok, true, r.error || '');
+  const cols = handle.prepare('PRAGMA table_info(model_capability)').all().map((c) => c.name);
+  assert.ok(cols.includes('int_value'), 'v1 库必须被补上 int_value 列');
+  assert.strictEqual(migrate.readSchemaVersion(handle), schema.SCHEMA_VERSION);
+  // 升级不许丢数据
+  assert.strictEqual(
+    handle.prepare('SELECT COUNT(*) n FROM model_capability').get().n,
+    1,
+    '补列不能把已有行弄丢'
+  );
+  // 补列本身幂等：再跑一次不炸
+  assert.strictEqual(migrate.ensureSchema(handle).ok, true);
+});
+
 test('无 handle → ensureSchema 返 false 不抛', () => {
   const r = migrate.ensureSchema(null);
   assert.strictEqual(r.ok, false);

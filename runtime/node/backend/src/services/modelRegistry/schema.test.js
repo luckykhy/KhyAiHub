@@ -74,8 +74,20 @@ test('铁律③：scope 词表封闭——每个有 scope 列的表都声明了�
 
 test('列契约：vision/text_only 的分数列必须 NULL，exact 的 priority 必须 0', () => {
   const cap = schema.COLUMN_CONTRACTS.model_capability;
-  assert.deepStrictEqual(cap.mustBeNullByScope.vision_exact, ['code', 'reasoning', 'creative', 'label']);
-  assert.deepStrictEqual(cap.mustBeNullByScope.text_only_exact, ['code', 'reasoning', 'creative', 'label']);
+  assert.deepStrictEqual(cap.mustBeNullByScope.vision_exact, [
+    'code',
+    'reasoning',
+    'creative',
+    'label',
+    'int_value',
+  ]);
+  assert.deepStrictEqual(cap.mustBeNullByScope.text_only_exact, [
+    'code',
+    'reasoning',
+    'creative',
+    'label',
+    'int_value',
+  ]);
   assert.deepStrictEqual(schema.COLUMN_CONTRACTS.model_context_window.mustBeNullByScope.exact, ['priority']);
   assert.deepStrictEqual(schema.COLUMN_CONTRACTS.model_retirement.mustBeNullByScope.retired, [
     'first_party',
@@ -83,6 +95,52 @@ test('列契约：vision/text_only 的分数列必须 NULL，exact 的 priority 
     'vertex',
     'foundry',
   ]);
+});
+
+// ── SCHEMA_VERSION 2 增补：媒体预算 / 窗口档位 / 思考档位的显式声明 scope ──────────
+test('铁律④：新增的 5 个声明型 scope 都在词表里且各有列契约', () => {
+  const cap = schema.COLUMN_CONTRACTS.model_capability;
+  for (const s of [
+    'max_images_per_request',
+    'max_request_body_bytes',
+    'context_window_options',
+    'effort_options',
+    'default_effort',
+  ]) {
+    assert.ok(cap.scopes.includes(s), `${s} 必须进 model_capability 的 scope 词表`);
+    const nn = cap.mustBeNullByScope[s];
+    assert.ok(Array.isArray(nn), `${s} 必须声明 mustBeNullByScope`);
+    assert.ok(new Set(nn).size === nn.length, `${s} 的 mustBeNull 不许重复`);
+  }
+});
+
+test('数值型 scope 只用 int_value，JSON/字符串型 scope 只用 label（不混用）', () => {
+  const cap = schema.COLUMN_CONTRACTS.model_capability;
+  // 整数值落 int_value → label 必须 NULL
+  assert.ok(cap.mustBeNullByScope.max_images_per_request.includes('label'));
+  assert.ok(cap.mustBeNullByScope.max_request_body_bytes.includes('label'));
+  // JSON/字符串落 label → int_value 必须 NULL
+  for (const s of ['context_window_options', 'effort_options', 'default_effort']) {
+    assert.ok(cap.mustBeNullByScope[s].includes('int_value'), `${s} 的 int_value 必须 NULL`);
+  }
+});
+
+test('铁律④：COLUMN_MIGRATIONS 的 table/column 与 DDL 对得上，since 不超前', () => {
+  const migrations = schema.COLUMN_MIGRATIONS;
+  assert.ok(Array.isArray(migrations) && migrations.length > 0, '清单不许为空');
+  for (const m of migrations) {
+    assert.ok(schema.TABLES.includes(m.table), `迁移目标表 ${m.table} 不在 TABLES 里`);
+    const ddl = schema.DDL.find((s) => new RegExp(`CREATE TABLE[^]*?${m.table}\\b`).test(s));
+    assert.ok(ddl, `${m.table} 的 DDL 找不到`);
+    assert.ok(
+      new RegExp(`\\b${m.column}\\b`).test(ddl),
+      `迁移声称给 ${m.table} 加 ${m.column}，但 DDL 里没有这一列（清单与 DDL 分叉）`
+    );
+    assert.ok(
+      Number.isInteger(m.since) && m.since <= schema.SCHEMA_VERSION,
+      `${m.table}.${m.column} 的 since=${m.since} 超前于 SCHEMA_VERSION=${schema.SCHEMA_VERSION}`
+    );
+  }
 });
 
 test('来源分级含四级，dynamic_refresh 永不覆盖 manual 的语义有处可查', () => {
