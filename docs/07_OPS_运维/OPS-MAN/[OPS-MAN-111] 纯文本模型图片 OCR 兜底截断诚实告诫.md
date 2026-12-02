@@ -36,19 +36,19 @@ extractImageOcrDetails(images, { maxImages: 3, maxChars: 1200 })
 
 ## 二、修复(全 additive,逐字节可回退)
 
-### 暴露死字段 `services/backend/src/services/ocrSnippetService.js`
+### 暴露死字段 `runtime/node/backend/src/services/ocrSnippetService.js`
 
 新增 `_truncateInfo(text, maxChars)`:与既有 `_truncate` 产出**逐字节等价**的 text,但额外返回
 `{ text, truncated }` 的 `truncated` 布尔。`extractImageOcrSnippet`(同步)与 `extractImageOcrSnippetAsync`
 (异步)两个输出点改用它,在结果对象里补 `truncated` 字段。PDF OCR 路径
 (`extractScannedPdfOcrSnippet*`)**刻意不动**——不在 gateway 图片热路径上,遵守外科手术式改动。
 
-### 转发 `services/backend/src/services/gateway/aiGateway.js`
+### 转发 `runtime/node/backend/src/services/gateway/aiGateway.js`
 
 `extractImageOcrDetails` 推入明细时补 `truncated: ocrResult.truncated === true`;向后兼容包装
 `extractImageOcrTexts` 仍 `.map((d) => d.text)` 不受影响。
 
-### 纯叶 `services/backend/src/services/gateway/ocrTruncationNotice.js`
+### 纯叶 `runtime/node/backend/src/services/gateway/ocrTruncationNotice.js`
 
 - `countTruncated(details)` → 统计 `d.truncated === true` 的条数(严格布尔;非数组 / 含 null / 标量 → 0,绝不抛)。
 - `buildTruncationNotice({ count, total, env })` → `count >= 1` 时渲染一句诚实告诫,否则 `null`。
@@ -56,7 +56,7 @@ extractImageOcrDetails(images, { maxImages: 3, maxChars: 1200 })
 - 门 `KHY_OCR_TRUNCATION_NOTICE`(default-on),登记于 `flagRegistry.js`(与 sibling
   `KHY_OCR_LOW_CONFIDENCE_CAVEAT` / `KHY_OCR_COVERAGE_NOTICE` 并列)。
 
-### 接线 `services/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+### 接线 `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
 
 新增助手 `_appendOcrTruncationNotice(prompt, ocrDetails)`(fail-soft),在**三处** OCR 注入点、
 紧随 `_appendOcrCoverageNotice` 之后、`_appendVisionKeyOffer` 之前追加:

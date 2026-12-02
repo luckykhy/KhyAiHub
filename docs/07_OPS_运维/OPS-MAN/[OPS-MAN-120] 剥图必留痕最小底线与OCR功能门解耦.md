@@ -78,7 +78,7 @@
 
 ## 验证
 
-- 纯叶 + 接线：`node --test services/backend/tests/gateway/visionStripImageFloorWiring.test.js`（8/8）：
+- 纯叶 + 接线：`node --test runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js`（8/8）：
   - A) OCR 功能门**关** + 空 OCR + 底线门**开** → **仍**剥图 + 注入最小底线 + 原**文本模型**作答
     ——精确复现并堵死「消息里没有附带图片」幻觉；
   - B) 底线门**关** → **逐字节回退**（剥图无痕，不注入底线）；

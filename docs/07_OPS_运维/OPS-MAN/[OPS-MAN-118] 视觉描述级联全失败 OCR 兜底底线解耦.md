@@ -69,7 +69,7 @@
 
 ## 验证
 
-- 纯叶：`node --test services/backend/tests/visionOcrFallback.test.js`（25/25，含新门默认开 /
+- 纯叶：`node --test runtime/node/backend/tests/visionOcrFallback.test.js`（25/25，含新门默认开 /
   仅显式关闭 / 畸形不抛 3 例）。
 - 接线（断桥闭合）：`visionDescribeFailFloorWiring.test.js`（4/4，自带录制 adapter + DI，
   `KHY_VISION_FALLBACK_MODEL` 钉视觉模型逼出 switch-model、describe-pass 恒返 404）：

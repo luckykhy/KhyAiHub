@@ -90,7 +90,7 @@ OCR 干净成功 → 六条条件型告诫全静默
 
 ## 验证
 
-- 纯叶单测：`node --test services/backend/tests/gateway/ocrUsageNotice.test.js`（8/8）：FLAG 名、
+- 纯叶单测：`node --test runtime/node/backend/tests/gateway/ocrUsageNotice.test.js`（8/8）：FLAG 名、
   `isEnabled` 门控（默认开 / off-words 关）、`buildUsageDisclosure` 的**无条件**渲染（`count>0` 即注入、
   单复数措辞）与门关 / `count` 缺失或畸形 / 无参兜底的抑制。
 - 端到端接线：`ocrUsageDisclosureWiring.test.js`（4/4，复用 OPS-122 双适配器 harness——视觉可用模型

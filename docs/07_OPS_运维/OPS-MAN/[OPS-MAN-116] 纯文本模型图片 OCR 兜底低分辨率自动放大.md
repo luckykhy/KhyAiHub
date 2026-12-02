@@ -68,7 +68,7 @@ tesseract 想要约 300 DPI。一张分辨率过低的小图（例如把 460×12
 
 ## 验证
 
-- 纯叶：`node --test services/backend/tests/gateway/ocrResolutionNotice.test.js`（13/13）。
+- 纯叶：`node --test runtime/node/backend/tests/gateway/ocrResolutionNotice.test.js`（13/13）。
 - 接线（断桥闭合）：`imageOcrResolutionWiring.test.js`（3/3，自带录制 adapter + DI）。
 - **真实图片核验（`/goal` 要求）**：`ocrResolutionRecovery.test.js`（3/3，0 skip），
   用 PIL 渲染 "INVOICE ACME 2026" 再硬缩到约 92×24，在**无多模态模型**的纯 OCR 路径上：

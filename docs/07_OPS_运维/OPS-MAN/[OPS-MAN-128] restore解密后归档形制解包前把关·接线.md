@@ -1,12 +1,12 @@
 # [OPS-MAN-128] restore 解密后内层归档形制解包前把关 · 接线（让陌生机器上盲目 `tar -xzf` 变成「请升级 khy」精确成因）
 
 > 本文件为手写维护文档（此层是死能力接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-119（解密前预检接线）/ OPS-MAN-117（还原完整性对账接线）——同属「dev 侧已建好裁决逻辑 + 验证过、却只被 dev CLI 消费、从未接进运行时命令」的死能力接线家族。
-> 判定逻辑在 bundled 运行时纯叶 `services/backend/src/services/restoreArchiveExtractCheck.js`（零 IO · 绝不抛）；
-> 接线改在 `services/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
+> 判定逻辑在 bundled 运行时纯叶 `runtime/node/backend/src/services/restoreArchiveExtractCheck.js`（零 IO · 绝不抛）；
+> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
 
 ## 这一层闭合什么：plaintextFormat / layout 是运行时死字段
 
-快照构建期 `services/backend/scripts/makeSourceSnapshot.js` 给每个快照头（`snapshot.json`）盖两枚
+快照构建期 `runtime/node/backend/scripts/makeSourceSnapshot.js` 给每个快照头（`snapshot.json`）盖两枚
 **内层归档**印章：
 
 - `plaintextFormat: 'tar.gz'`（第 244 行）——「密文解密后是一团 tar.gz，请用 gzip+tar 解包」；

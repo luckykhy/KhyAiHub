@@ -73,14 +73,14 @@ isLowConfidence = needsAiFallback===true  OR  (有限 confidence ∈ (0, 60))
 
 ```
 npm run test:ocr-confidence-caveat                                   # 叶子 12/12 + 接线 4/4
-node --test services/backend/tests/gateway/imageOcrFallbackRealImage.test.js  # 真图端到端,高置信不误报
+node --test runtime/node/backend/tests/gateway/imageOcrFallbackRealImage.test.js  # 真图端到端,高置信不误报
 python3 -m unittest tests.unit.test_dochelper_ocr_confidence          # _mean_tsv_confidence 数学 6/6
 ```
 
 ## 相关文件
 
-- `services/backend/src/services/gateway/ocrConfidenceCaveat.js`(纯叶子)
-- `services/backend/src/services/gateway/aiGatewayGenerateMethod.js`(接线 + `_appendOcrLowConfidenceCaveat`)
-- `services/backend/src/services/gateway/aiGateway.js`(`extractImageOcrDetails` + 委托)
-- `services/backend/src/services/ocrSnippetService.js`(透传 `needsAiFallback`)
-- `services/backend/src/services/docHelper.py`(CLI 路径诚实置信度)
+- `runtime/node/backend/src/services/gateway/ocrConfidenceCaveat.js`(纯叶子)
+- `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`(接线 + `_appendOcrLowConfidenceCaveat`)
+- `runtime/node/backend/src/services/gateway/aiGateway.js`(`extractImageOcrDetails` + 委托)
+- `runtime/node/backend/src/services/ocrSnippetService.js`(透传 `needsAiFallback`)
+- `runtime/node/backend/src/services/docHelper.py`(CLI 路径诚实置信度)

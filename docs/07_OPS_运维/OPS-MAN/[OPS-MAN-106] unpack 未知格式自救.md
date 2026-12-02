@@ -23,14 +23,14 @@
 
 ## 架构
 
-- **SSOT 叶子** `services/backend/src/services/reverseEngineer/genericExtractor.js`
+- **SSOT 叶子** `runtime/node/backend/src/services/domain/data/reverseEngineer/genericExtractor.js`
   （确定性只读解析器 + 解包驱动，**非零 IO 纯叶**：做 `which/where` 探测并驱动子进程）：
   - `GENERIC_FORMATS`：扩展名 → 候选解包器优先序（7z 覆盖面最广优先）+ 推荐安装包。
   - `PKG_INSTALL` / `PM_CMD` / `_PM_ORDER`：逻辑包名 → 各包管理器真实包名 → 装包命令构造。
   - `detectGenericFormat` / `pickExtractor` / `detectPackageManager` / `buildInstallCommand`：
     纯映射/选择逻辑，平台与可执行探测都可**注入**（`opts.platform` / `opts.has`）以确定性单测。
   - `extractWith` / `listWith`：数组式 argv 驱动子进程，fail-closed（任何失败 → `{ok:false}`）。
-- **接线** `services/backend/src/tools/unpackTool.js`：
+- **接线** `runtime/node/backend/src/tools/unpackTool.js`：
   - `_detectFormat` 末尾：门开且 `detectGenericFormat` 命中 → 返回 `'generic'`；门关 → 逐字节回退 `null`（旧 Unsupported 行为）。
   - `_extractGeneric`：探测器 → 解包 / 列举 / 指路 / 受控安装重试。
   - **安全护栏**（外部解包器绕过了逐条 entry 检查，故解包后补做）：
@@ -54,8 +54,8 @@
 ## 验证
 
 ```
-node --check services/backend/src/services/reverseEngineer/genericExtractor.js
-node --check services/backend/src/tools/unpackTool.js
+node --check runtime/node/backend/src/services/domain/data/reverseEngineer/genericExtractor.js
+node --check runtime/node/backend/src/tools/unpackTool.js
 npm run test:unpack-generic   # 纯函数确定性 + 门关回退 + 真实 7z 端到端往返（无 7z 则跳过，不假绿）
 ```
 
