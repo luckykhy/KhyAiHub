@@ -21,6 +21,11 @@ const MIXIN_METHODS = [
   'getActiveAdapter', '_getLastVerifiedActiveAdapter', 'getRelayAdapter', 'getAdapter', 'getChannelHealthSnapshot', 'resetChannel',
   'getFailoverOrder', 'setFailoverOrder', 'clearFailoverOrder', 'generateWithAdapter', 'listModels',
   'verifyModel', 'verifyVisionCapability', 'verifyToolCalling', '_maybeBackgroundProbeToolCalling', 'destroy', 'testAdapter',
+  // T-002(他批,已在工作树):钉选请求路径实判投影。
+  '_pinnedRequestTriesFirst',
+  // T-050 模块一/三:autoSelectModel 出口壳 + 核心 + 紧急 hint + 选择播报监听。
+  '_autoSelectModelCore', '_notifyAutoSelection',
+  'setUrgencyHint', 'getUrgencyHint', 'setSelectionListener', 'getSelectionListener',
 ];
 
 describe('Ai Gateway Model Methods Leaf', () => {
