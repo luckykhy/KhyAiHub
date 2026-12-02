@@ -24,6 +24,8 @@
 const { buildCatalogPrompt } = require('@khy/shared/workflow/catalogPrompt');
 const workflowService = require('./workflowService');
 const userGateway = require('./userGatewayConfigService');
+// Authorization-boundary notice (twin of backend cyberRiskInstruction; sync duty noted there).
+const { CYBER_RISK_INSTRUCTION } = require('../constants/cyberRiskInstruction');
 // Built-in provider presets (single source of truth, key-less): map a provider
 // id → its public baseUrl / keyField / default model. Lets a custom provider the
 // user added with ONLY a key (relying on the preset for the endpoint) still
@@ -35,6 +37,8 @@ const { validateGraph, httpError } = workflowService;
 const SYSTEM_PROMPT = [
   'You are a workflow architect. Given a natural-language task description, design',
   'the smallest correct automation as a directed graph of nodes.',
+  '',
+  CYBER_RISK_INSTRUCTION,
   '',
   buildCatalogPrompt(),
 ].join('\n');

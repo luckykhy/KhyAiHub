@@ -906,14 +906,31 @@ function getToolDefinitions() {
 
 /**
  * Register an MCP server connection.
+ *
+ * Idempotent per server name (T-034: 与 backend 版 services/tool/toolCalling.js 同步的
+ * 语义——此前直接 push,重连同一台 server 会堆叠重复 function 名与 server 条目)。
+ * Re-registering first drops the prior server entry and its previously exposed
+ * `mcp_<server>_*` tools; cross-server naming stays collision-free because each
+ * tool is namespaced by the unique server name (`mcp_<server>_<tool>`).
  */
 function registerMCPServer(server) {
+  if (!server || !server.name) {
+    throw new Error('MCP server must have a name');
+  }
+  const serverName = String(server.name);
+  const toolPrefix = `mcp_${serverName}_`;
+  // Drop any prior registration for this server (idempotent re-register).
+  _mcpServers = _mcpServers.filter((s) => s && s.name !== serverName);
+  _allTools = _allTools.filter(
+    (t) =>
+      !(t && t.category === 'mcp' && typeof t.name === 'string' && t.name.startsWith(toolPrefix))
+  );
   _mcpServers.push(server);
   // Register MCP tools into the tool registry
   if (server.tools) {
     for (const tool of server.tools) {
       _allTools.push({
-        name: `mcp_${server.name}_${tool.name}`,
+        name: `mcp_${serverName}_${tool.name}`,
         description: `[MCP:${server.name}] ${tool.description}`,
         category: 'mcp',
         risk: 'medium',

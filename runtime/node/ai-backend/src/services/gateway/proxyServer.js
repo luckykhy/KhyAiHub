@@ -136,6 +136,36 @@ function sendEnforcementRejection(res, verdict) {
   );
 }
 
+function streamFailureMessage(result) {
+  if (result?.error) return result.error;
+  const attempts = Array.isArray(result?.attempts) ? result.attempts : [];
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    if (attempts[i]?.error) return attempts[i].error;
+  }
+  return 'Generation failed';
+}
+
+function sendStreamError(res, protocol, message) {
+  if (protocol === PROTOCOLS.ANTHROPIC) {
+    res.write(`event: error\ndata: ${JSON.stringify({
+      type: 'error',
+      error: { type: 'api_error', message },
+    })}\n\n`);
+    return;
+  }
+  if (protocol === PROTOCOLS.CODEX) {
+    res.write(`event: error\ndata: ${JSON.stringify({
+      type: 'error',
+      code: 'server_error',
+      message,
+      param: null,
+      sequence_number: 0,
+    })}\n\n`);
+    return;
+  }
+  res.write(`data: ${JSON.stringify({ error: { message } })}\n\n`);
+}
+
 /**
  * Route model ID to adapter key.
  * Format: "kiro/claude-sonnet-4" → { adapterKey: 'kiro', modelId: 'claude-sonnet-4' }
@@ -240,6 +270,21 @@ async function handleChatCompletions(req, res) {
           ? await gw.generateWithAdapter(adapterKey, prompt, { model: modelId, onChunk })
           : await gw.generate(prompt, { onChunk });
 
+      if (!result.success) {
+        const message = streamFailureMessage(result);
+        const usage = enforcer.deriveUsage(ctx, result, fullText);
+        sendStreamError(res, PROTOCOLS.OPENAI, message);
+        res.end();
+        enforcer.settleOutbound(ctx, {
+          ...usage,
+          model: model || usage.model,
+          status: 'error',
+          httpStatus: 500,
+          error: message,
+        });
+        return;
+      }
+
       sendSSE({
         id: responseId,
         object: 'chat.completion.chunk',
@@ -258,7 +303,8 @@ async function handleChatCompletions(req, res) {
         httpStatus: 200,
       });
     } catch (err) {
-      res.write(`data: ${JSON.stringify({ error: { message: err.message } })}\n\n`);
+      const message = err.message || 'Generation failed';
+      sendStreamError(res, PROTOCOLS.OPENAI, message);
       res.end();
       enforcer.settleOutbound(ctx, {
         inputTokens: ctx.estInput,
@@ -267,7 +313,7 @@ async function handleChatCompletions(req, res) {
         model: model || '',
         status: 'error',
         httpStatus: 500,
-        error: err.message,
+        error: message,
       });
     }
   } else {
@@ -411,6 +457,21 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
           })
         : await gw.generate(prompt, { onChunk });
 
+      if (!result.success) {
+        const message = streamFailureMessage(result);
+        const usage = enforcer.deriveUsage(ctx, result, fullContent);
+        sendStreamError(res, outputProtocol, message);
+        res.end();
+        enforcer.settleOutbound(ctx, {
+          ...usage,
+          model: canonical.model || usage.model,
+          status: 'error',
+          httpStatus: 500,
+          error: message,
+        });
+        return;
+      }
+
       const usage = enforcer.deriveUsage(ctx, result, fullContent);
       // Build canonical response and convert to output protocol
       const canonicalResp = {
@@ -438,7 +499,8 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
         httpStatus: 200,
       });
     } catch (err) {
-      res.write(`data: ${JSON.stringify({ error: { message: err.message } })}\n\n`);
+      const message = err.message || 'Generation failed';
+      sendStreamError(res, outputProtocol, message);
       res.end();
       enforcer.settleOutbound(ctx, {
         inputTokens: ctx.estInput,
@@ -447,7 +509,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
         model: canonical.model || '',
         status: 'error',
         httpStatus: 500,
-        error: err.message,
+        error: message,
       });
     }
   } else {

@@ -1615,6 +1615,13 @@ async function main() {
   checkpoint('main:start');
   if (_startupFsm) _startupFsm.fire('advance', { step: 'bootstrap_init_done' }); // -> modules_load
 
+  // Paired-PC certificate renewal: non-blocking, never initiates pairing.
+  try {
+    require('../src/services/domain/network/phone').startPhoneBridgeCredentialRenewal(process.env);
+  } catch {
+    /* phone bridge renewal is best-effort */
+  }
+
   const invokedAs = getInvokedBinary();       // 检测是 khy 还是 khyquant 调用
   process.env.KHY_RUNTIME_MODE = invokedAs === 'khy' ? 'khy' : 'khyquant';
   if (invokedAs === 'khy') {
@@ -2119,8 +2126,17 @@ async function main() {
           } catch { _hpCallbacks = {}; _hpOnChunk = null; if (_hbTimer) { try { clearInterval(_hbTimer); } catch { /* noop */ } _hbTimer = null; } }
           let loopResult;
           try {
+            const _collabRuntime = require('../src/services/collaborationLedgerService').getCollaborationRuntime()
+            const _collabBroker = new (require('../src/services/tool/loop/approvalBroker').ApprovalBroker)({ persistAlways: true, recorder: _collabRuntime.recorder })
+            const _collabStage = require('../src/services/tool/loop/collaborationStage').resolveCollaborationStage(process.env.KHY_HUMAN_AGENT_STAGE)
+            const _collabMode = process.env.KHY_PERMISSION_MODE === 'plan' ? 'plan' : process.env.KHY_PERMISSION_MODE === 'acceptEdits' ? 'autoEdit' : process.env.KHY_PERMISSION_MODE === 'bypass' || process.env.KHY_PERMISSION_MODE === 'auto' ? 'fullAccess' : 'confirm'
+            const _collabRunId = `headless-${Date.now()}`
+            const _collab = { enabled: true, stage: _collabStage, mode: _collabMode, cwd: process.cwd(), workspaceRoot: process.cwd(), runId: _collabRunId, turnId: _collabRunId, sessionId: 'headless', broker: _collabBroker, recorder: _collabRuntime.recorder }
             loopResult = await toolUseLoop.runToolUseLoop(prompt, {
               chat: chatFn,
+              approvalBroker: _collabBroker,
+              collaboration: _collab,
+              collaborationTraceContext: { collaboration: _collab, cwd: _collab.cwd, workspaceRoot: _collab.workspaceRoot, runId: _collabRunId, turnId: _collabRunId, sessionId: 'headless' },
               chatOpts: {
                 systemPrompt,
                 appendSystemPrompt,

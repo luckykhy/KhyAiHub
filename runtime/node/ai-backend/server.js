@@ -73,6 +73,10 @@ app.use('/api/ai-gateway', require('./src/routes/aiGatewayAdmin'));
 // ── User-domain Gateway (per-user, auth only — multi-tenant) ──
 app.use('/api/user-gateway', require('./src/routes/userGateway'));
 
+// ── Family ciphertext vault + global usage ledger (auth + active device) ──
+app.use('/api/family-vault', require('./src/routes/familyVault'));
+app.use('/api/family-usage', require('./src/routes/familyUsage'));
+
 // ── Visual Workflows (per-user, auth only — drag-and-drop editor) ──
 app.use('/api/workflow', require('./src/routes/workflow'));
 

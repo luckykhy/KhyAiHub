@@ -3,9 +3,14 @@
  * 支持在线AI、本地模型和智能规则三种模式
  */
 
+// Authorization-boundary notice (twin of backend cyberRiskInstruction; sync duty noted there).
+const { CYBER_RISK_INSTRUCTION } = require('../constants/cyberRiskInstruction');
+
 class SmartAIService {
   constructor() {
     this.systemPrompt = `你是小K，一个专业的金融量化分析助手。
+
+${CYBER_RISK_INSTRUCTION}
 
 你的职责：
 1. 基于智能体团队的分析结果，回答用户关于股票投资的问题

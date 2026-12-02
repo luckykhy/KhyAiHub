@@ -1,0 +1,18 @@
+{
+  "name": "backend-bin",
+  "domain": "D1",
+  "mayDependOn": ["D1", "D2", "D3"],
+  "fanIn": 0,
+  "fanInEvidence": [],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-01",
+    "provenance": "recorded-after-the-fact",
+    "enteredVia": null
+  },
+  "contract": {
+    "purpose": "Backend operator entry points invoked directly by Node or shell.",
+    "ioOwner": "Commands delegate to services and never create a second data home.",
+    "gates": "State-changing commands require explicit confirmation flags."
+  }
+}

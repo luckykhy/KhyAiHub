@@ -5,6 +5,8 @@ const path = require('path');
 const stockAnalysisEngine = require('../services/stockAnalysisEngine');
 // Model-name SSOT: direct-call model ids flow from backend constants/models.js.
 const { PRIMARY: MODELS } = require('../constants/models');
+// Authorization-boundary notice (twin of backend cyberRiskInstruction; sync duty noted there).
+const { CYBER_RISK_INSTRUCTION } = require('../constants/cyberRiskInstruction');
 
 // Format the optional browser-provided geolocation into a system prompt line.
 // Validates latitude ∈ [-90, 90] and longitude ∈ [-180, 180] as finite numbers;
@@ -203,6 +205,8 @@ async function callCloudAI(stockCode, analysisContext, question, tokens, clientL
 
   // 构建系统Prompt
   let systemPrompt = `你是小K，一个智能AI助手，擅长量化交易分析，也能回答各类问题。
+
+${CYBER_RISK_INSTRUCTION}
 
 你的职责：
 1. 回答用户的各类问题，包括但不限于金融、编程、知识、生活等
