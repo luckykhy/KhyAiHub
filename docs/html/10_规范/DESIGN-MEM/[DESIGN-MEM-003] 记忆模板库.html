@@ -334,7 +334,7 @@
 <hr>
 <h2 id="6-记忆创建快速指南">6. 记忆创建快速指南<a class="anchor" href="#6-记忆创建快速指南" aria-label="锚点">#</a></h2>
 <h3 id="6-1-使用模板">6.1 使用模板<a class="anchor" href="#6-1-使用模板" aria-label="锚点">#</a></h3>
-<ol><li><strong>选择模板</strong>：根据记忆类型选择合适模板</li><li><strong>复制模板</strong>：复制模板内容到新文件</li><li><strong>填写信息</strong>：替换 <code>[占位符]</code> 为实际信息</li><li><strong>保存文件</strong>：保存到 <code>.khy/memory/</code> 目录</li></ol>
+<ol><li><strong>选择模板</strong>：根据记忆类型选择合适模板</li><li><strong>复制模板</strong>：复制模板内容到新文件</li><li><strong>填写信息</strong>：替换 <code>[占位符]</code> 为实际信息</li><li><strong>保存文件</strong>：保存到 <code>works/data/khy/T1-domains/memory/memory/</code> 目录</li></ol>
 <h3 id="6-2-命名规范">6.2 命名规范<a class="anchor" href="#6-2-命名规范" aria-label="锚点">#</a></h3>
 <p><strong>文件命名</strong>：</p>
 <pre><code>&lt;type&gt;_&lt;name&gt;_&lt;hash&gt;.md</code></pre>
@@ -352,10 +352,10 @@
 &lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;
 &gt; **标记依据**：文中无根锚定路径主张，无从判定是否落码；保守标 todo 待人工复核。
 <span class="hljs-comment"># 1. 复制模板</span>
-<span class="hljs-built_in">cp</span> docs/03_DESIGN_设计/\[DESIGN-MEM-003\]\ 记忆模板库.md .khy/memory/user_basic-profile_$(uuidgen | <span class="hljs-built_in">cut</span> -c1-8).md
+<span class="hljs-built_in">cp</span> docs/03_DESIGN_设计/\[DESIGN-MEM-003\]\ 记忆模板库.md works/data/khy/T1-domains/memory/memory/user_basic-profile_$(uuidgen | <span class="hljs-built_in">cut</span> -c1-8).md
 
 <span class="hljs-comment"># 2. 编辑文件</span>
-vim .khy/memory/user_basic-profile_*.md
+vim works/data/khy/T1-domains/memory/memory/user_basic-profile_*.md
 
 <span class="hljs-comment"># 3. 填写信息</span>
 <span class="hljs-comment"># 替换 [用户称呼] 为实际称呼</span>
@@ -365,7 +365,7 @@ vim .khy/memory/user_basic-profile_*.md
 /remember --<span class="hljs-built_in">type</span> project --name <span class="hljs-string">&quot;khy-os 架构&quot;</span> --desc <span class="hljs-string">&quot;khy-os 项目架构约定&quot;</span> 使用 L0-L6 分层架构，2 空格缩进，单引号
 
 <span class="hljs-comment"># 2. 或手动创建</span>
-<span class="hljs-built_in">cat</span> &gt; .khy/memory/project_khy-os-architecture_$(uuidgen | <span class="hljs-built_in">cut</span> -c1-8).md &lt;&lt; <span class="hljs-string">EOF
+<span class="hljs-built_in">cat</span> &gt; works/data/khy/T1-domains/memory/memory/project_khy-os-architecture_$(uuidgen | <span class="hljs-built_in">cut</span> -c1-8).md &lt;&lt; <span class="hljs-string">EOF
 ---
 name: project-khy-os-architecture
 description: khy-os 项目架构约定

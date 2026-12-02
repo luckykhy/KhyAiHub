@@ -41,7 +41,7 @@
 <p><strong>分析内容</strong>：</p>
 <ul><li>识别了 6 大类存储区域</li><li>分析了记忆文件格式和结构</li><li>确认了所有记忆存储位置</li></ul>
 <p><strong>关键发现</strong>：</p>
-<ul><li>核心记忆：<code>.khy/memory/</code> 目录</li><li>成长数据：<code>.khy/growth/</code> 目录</li><li>学习缓存：<code>.khy/skills/</code> 目录</li><li>训练数据：<code>.khy/training/</code> 目录</li><li>会话数据：<code>.khy/sessions/</code> 目录</li><li>侧记忆：<code>.khyos/</code> 目录</li></ul>
+<ul><li>核心记忆：<code>works/data/khy/T1-domains/memory/memory/</code> 目录</li><li>成长数据：<code>.khy/growth/</code> 目录</li><li>学习缓存：<code>.khy/skills/</code> 目录</li><li>训练数据：<code>.khy/training/</code> 目录</li><li>会话数据：<code>.khy/sessions/</code> 目录</li><li>侧记忆：<code>.khyos/</code> 目录</li></ul>
 <h3 id="2-2-记忆清空">2.2 记忆清空<a class="anchor" href="#2-2-记忆清空" aria-label="锚点">#</a></h3>
 <p><strong>清空操作</strong>：</p>
 <ul><li>归档核心记忆文件（2 个）</li><li>重置 MEMORY.md 为模板</li><li>重置成长数据文件（10 个）</li><li>归档学习缓存文件（65 个）</li><li>清空训练数据文件（2 个）</li><li>清理会话数据文件（20 个）</li><li>重置 profile.json</li></ul>
@@ -132,7 +132,7 @@ khy memory distill --apply</code></pre>
 <h3 id="6-1-常见问题">6.1 常见问题<a class="anchor" href="#6-1-常见问题" aria-label="锚点">#</a></h3>
 <p><strong>问题 1：记忆丢失</strong></p>
 <pre><code class="language-bash"><span class="hljs-comment"># 检查归档目录</span>
-<span class="hljs-built_in">ls</span> .khy/memory/.archive/
+<span class="hljs-built_in">ls</span> works/data/khy/T1-domains/memory/memory/.archive/
 
 <span class="hljs-comment"># 恢复记忆</span>
 npm run memory:restore:all</code></pre>
@@ -141,7 +141,7 @@ npm run memory:restore:all</code></pre>
 khy memory distill --apply</code></pre>
 <p><strong>问题 3：记忆过期</strong></p>
 <pre><code class="language-bash"><span class="hljs-comment"># 检查记忆保鲜期</span>
-<span class="hljs-built_in">cat</span> .khy/memory/.distill.json
+<span class="hljs-built_in">cat</span> works/data/khy/T1-domains/memory/memory/.distill.json
 
 <span class="hljs-comment"># 更新过期记忆</span>
 /remember --<span class="hljs-built_in">type</span> project --name <span class="hljs-string">&quot;项目架构&quot;</span> --desc <span class="hljs-string">&quot;更新后的架构&quot;</span> 新的架构内容</code></pre>
@@ -150,7 +150,7 @@ khy memory distill --apply</code></pre>
 <span class="hljs-built_in">export</span> KHY_DISABLE_MEMORY=1
 
 <span class="hljs-comment"># 2. 从备份恢复</span>
-<span class="hljs-built_in">cp</span> -r /backup/.khy/memory/* .khy/memory/
+<span class="hljs-built_in">cp</span> -r /backup/works/data/khy/T1-domains/memory/memory/* works/data/khy/T1-domains/memory/memory/
 
 <span class="hljs-comment"># 3. 重建索引</span>
 khy memory project
