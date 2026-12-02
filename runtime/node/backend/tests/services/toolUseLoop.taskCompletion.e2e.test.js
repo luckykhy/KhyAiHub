@@ -39,7 +39,7 @@ process.env.KHY_TEST_USE_REAL_DATA_HOME = '0';
 // 关掉与本题无关的自动增强，让循环行为可推理。
 process.env.KHY_AUTO_WEBSEARCH_MODE = 'off';
 process.env.KHY_PROMPT_STRUCTURING = '0';
-process.env.KHY_TASK_CLOSURE = '1';
+process.env.KHY_TASK_CLOSURE = process.env.KHY_TASK_CLOSURE || '1';
 
 const BACKEND_ROOT = path.resolve(__dirname, '../..');
 const toolUseLoop = require(path.join(BACKEND_ROOT, 'src/services/toolUseLoop'));
@@ -445,6 +445,145 @@ test('E2E-8: 反向对照 —— 模型自己请求的调用被全拒，仍然�
   );
   assert.equal(end.ok, false);
   assert.match(String(result.finalResponse), /All tools denied/);
+}, 120000);
+
+test('E2E-9: 工具路径看板仍有 pending → 必须 redrive，耗尽后诚实 partial', async () => {
+  taskStore.clear();
+  let turn = 0;
+  let taskId = null;
+  let sawClosureRedrive = false;
+  const chat = async () => {
+    turn += 1;
+    if (turn === 1) {
+      return {
+        reply: '先建立待办。',
+        stopReason: 'tool_use',
+        provider: 'mock',
+        toolUseBlocks: [toolBlock('TaskCreate', { subject: '读取配置文件' })],
+      };
+    }
+    taskId = taskStore.list()[0].id;
+    if (turn === 2) {
+      return { reply: '任务已完成，全部搞定。', stopReason: 'end_turn', provider: 'mock' };
+    }
+    if (turn === 3) {
+      // Repeated premature conclusion exhausts the bounded redrive budget.
+      return { reply: '任务已完成，全部搞定。', stopReason: 'end_turn', provider: 'mock' };
+    }
+    return { reply: '任务已全部完成，配置文件已读取并确认。', stopReason: 'end_turn', provider: 'mock' };
+  };
+  const opts = {
+    ...BASE_OPTS,
+    chat,
+    sessionId: 'e2e-s9',
+    requestId: 'e2e-r9',
+    onNoToolCall: (_i, _r, info) => {
+      if (info && info.taskClosureRedrive) sawClosureRedrive = true;
+    },
+  };
+  const result = await toolUseLoop.runToolUseLoop('读取配置文件并总结默认值', opts);
+  assert.equal(taskStore.list()[0].status, 'pending');
+  assert.equal(sawClosureRedrive, true, '看板 pending 必须触发共享 closure redrive');
+  assert.equal(result.taskClosure.action, 'close_partial');
+  assert.match(result.finalResponse, /未能完整闭环/);
+  assert.equal(readEndRecord(opts._loopRunId).ok, false);
+}, 120000);
+
+test('E2E-10: echo + 未完成看板 → 不执行回声里的工具、不加模型轮、partial + ok:false', async () => {
+  taskStore.clear();
+  const answer = '任务已完成，全部搞定。配置文件已经逐项读取并确认，最终结论如下。';
+  let turn = 0;
+  const chat = async (_message, chatOptions = {}) => {
+    turn += 1;
+    if (turn === 1) {
+      if (typeof chatOptions.onChunk === 'function') chatOptions.onChunk({ type: 'text', text: answer });
+      return {
+        reply: answer,
+        stopReason: 'tool_use',
+        provider: 'mock',
+        toolUseBlocks: [toolBlock('TaskCreate', { subject: '尚未读取配置文件' })],
+      };
+    }
+    return {
+      reply: answer,
+      stopReason: 'tool_use',
+      provider: 'mock',
+      // Must be discarded by echo finalization, never dispatched.
+      toolUseBlocks: [toolBlock('readFile', { path: 'jest.config.js' }, 'echo-must-not-run')],
+    };
+  };
+  const opts = {
+    ...BASE_OPTS,
+    chat,
+    chatOpts: { ...BASE_OPTS.chatOpts, onChunk: () => {} },
+    sessionId: 'e2e-s10',
+    requestId: 'e2e-r10',
+  };
+  const result = await toolUseLoop.runToolUseLoop('读取配置文件并总结默认值', opts);
+  assert.equal(turn, 2, 'echo 不得触发额外模型轮');
+  assert.equal(result.toolCallLog.filter((e) => e.tool === 'readFile').length, 0);
+  assert.equal(result.taskClosure.action, 'close_partial');
+  assert.match(result.finalResponse, /未能完整闭环/);
+  assert.match(result.finalResponse, /尚未读取配置文件/);
+  const end = readEndRecord(opts._loopRunId);
+  assert.equal(end.ok, false, 'partial 自然收尾必须记 ok:false');
+}, 120000);
+
+test('E2E-11: echo + 真完成 → 正常 close，verifier 仍走自然收尾', async () => {
+  taskStore.clear();
+  const answer = '任务已全部完成，配置文件内容已经逐项读取并确认，无需进一步操作，结论如下。';
+  let turn = 0;
+  const chat = async (_message, chatOptions = {}) => {
+    turn += 1;
+    if (turn === 1) {
+      if (typeof chatOptions.onChunk === 'function') chatOptions.onChunk({ type: 'text', text: answer });
+      return {
+        reply: answer,
+        stopReason: 'tool_use',
+        provider: 'mock',
+        toolUseBlocks: [toolBlock('readFile', { path: 'package.json' })],
+      };
+    }
+    return { reply: answer, stopReason: 'end_turn', provider: 'mock' };
+  };
+  const opts = {
+    ...BASE_OPTS,
+    chat,
+    chatOpts: { ...BASE_OPTS.chatOpts, onChunk: () => {} },
+    sessionId: 'e2e-s11',
+    requestId: 'e2e-r11',
+  };
+  const result = await toolUseLoop.runToolUseLoop('读取配置文件并总结默认值', opts);
+  assert.equal(turn, 2);
+  assert.equal(result.taskClosure.action, 'close');
+  assert.doesNotMatch(result.finalResponse, /未能完整闭环/);
+  assert.equal(readEndRecord(opts._loopRunId).ok, true);
+}, 120000);
+
+test('E2E-12: 普通信息工具回答不会被新增 completion gate 误卡', async () => {
+  taskStore.clear();
+  let turn = 0;
+  const chat = async () => {
+    turn += 1;
+    if (turn === 1) {
+      return {
+        reply: '读取配置文件。',
+        stopReason: 'tool_use',
+        provider: 'mock',
+        toolUseBlocks: [toolBlock('readFile', { path: 'package.json' })],
+      };
+    }
+    return {
+      reply: '已确认：package.json 中存在测试脚本，无需进一步操作。',
+      stopReason: 'end_turn',
+      provider: 'mock',
+    };
+  };
+  const opts = { ...BASE_OPTS, chat, sessionId: 'e2e-s12', requestId: 'e2e-r12' };
+  const result = await toolUseLoop.runToolUseLoop('请确认 package.json 里有没有测试脚本', opts);
+  assert.equal(turn, 2);
+  assert.equal(result.taskClosure.action, 'close');
+  assert.equal(readEndRecord(opts._loopRunId).ok, true);
 }, 120000);
 
 test('E2E-3: 回归对照 —— planSteps 传 null 时同样的提前宣称会直接收尾', async () => {

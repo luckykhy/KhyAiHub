@@ -41,9 +41,10 @@ describe('1. 门控', () => {
 
 describe('2. required — 时效 / 实时 / 显式联网(零漏判)', () => {
   test('显式联网请求', () => {
-    for (const q of ['帮我搜索一下 Node 22', '查一下这个报错', '联网看看', 'search for the latest react', 'look it up']) {
+    for (const q of ['帮我搜索一下 Node 22', '联网看看', 'search for the latest react', 'look it up']) {
       const a = sn.assessSearchNeed(q);
       assert.equal(a.need, 'required', q);
+      assert.equal(a.source, 'web-research', q);
       assert.equal(a.directiveKind, 'required', q);
     }
   });
@@ -68,6 +69,7 @@ describe('3. skip — 知识库可答', () => {
     for (const q of ['什么是闭包', '解释一下 TCP 三次握手', 'JS 的原型链原理', 'what is a monad', 'why is the sky blue']) {
       const a = sn.assessSearchNeed(q);
       assert.equal(a.need, 'skip', q);
+      assert.equal(a.source, 'model-knowledge', q);
       assert.equal(a.directiveKind, 'skip', q);
     }
   });
@@ -80,6 +82,67 @@ describe('3. skip — 知识库可答', () => {
     for (const q of ['把这句翻译成英文', '帮我算一下 23*47', '写一首关于秋天的诗', 'brainstorm names for a cat']) {
       assert.equal(sn.assessSearchNeed(q).need, 'skip', q);
     }
+  });
+});
+
+describe('3.1 local sources — 本地读取 / 本地调研优先,不自动联网', () => {
+  test('已知文件 / 直接读取意图', () => {
+    for (const q of [
+      '读取 README.md，总结安装参数',
+      '查看项目里的配置',
+      '项目里的 API 文档',
+      'read the local config file',
+    ]) {
+      const a = sn.assessSearchNeed(q);
+      assert.equal(a.need, 'skip', q);
+      assert.equal(a.source, 'local-read', q);
+      assert.equal(a.reason, 'local-read', q);
+    }
+  });
+
+  test('本地项目调研是工具获取本地证据,不是联网', () => {
+    for (const q of [
+      '解释一下这段代码',
+      '搜索本地代码里的 foo',
+      '查一下这个报错',
+      '调研本地项目的模块边界',
+      'investigate the local project structure',
+    ]) {
+      const a = sn.assessSearchNeed(q);
+      assert.equal(a.need, 'skip', q);
+      assert.equal(a.source, 'local-research', q);
+      assert.equal(a.reason, 'local-research', q);
+    }
+  });
+
+  test('外部 API 用法仍走文档调研', () => {
+    const a = sn.assessSearchNeed('这个 API 怎么用');
+    assert.equal(a.need, 'required');
+    assert.equal(a.source, 'web-research');
+  });
+
+  test('明确联网信号仍压过本地报错', () => {
+    const a = sn.assessSearchNeed('联网查一下这个报错');
+    assert.equal(a.need, 'required');
+    assert.equal(a.source, 'web-research');
+    assert.equal(a.reason, 'explicit-web');
+  });
+
+  test('本地读取指令引导先用 Read,定位时再用 Glob / Grep', () => {
+    const a = sn.assessSearchNeed('读取 README.md，总结安装参数');
+    const d = sn.buildNecessityDirective(a);
+    assert.match(d, /Read/);
+    assert.match(d, /Glob \/ Grep/);
+    assert.match(d, /不要自动联网/);
+  });
+
+  test('本地调研指令明确工具数据不是联网数据', () => {
+    const a = sn.assessSearchNeed('调研本地项目的模块边界');
+    const d = sn.buildNecessityDirective(a);
+    assert.match(d, /本地项目/);
+    assert.match(d, /不是联网数据/);
+    assert.match(d, /Glob \/ Grep \/ Read/);
+    assert.match(d, /不要自动联网/);
   });
 });
 

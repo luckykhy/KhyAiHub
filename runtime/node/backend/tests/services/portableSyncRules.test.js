@@ -35,7 +35,9 @@ describe('portableSyncRules', () => {
 
   it('should export DEP_LOCK_FILES as array', () => {
     expect(Array.isArray(DEP_LOCK_FILES)).toBe(true);
-    expect(DEP_LOCK_FILES).toContain('runtime/node/backend/package-lock.json');
+    // backend/package-lock.json 已于 2026-10-19 随 workspace 锁文件收敛被删，
+    // 依赖锁收敛到仓根 pnpm-lock.yaml（见 portableSyncRules.js 的 DEP_LOCK_FILES 注释）。
+    expect(DEP_LOCK_FILES).toContain('pnpm-lock.yaml');
   });
 
   it('should export CRITICAL_ENTRY_FILES as array', () => {

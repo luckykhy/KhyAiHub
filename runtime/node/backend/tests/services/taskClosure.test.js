@@ -53,6 +53,47 @@ test('否定完成 → false（明说没完成）', () => {
   assert.equal(isFinalDelivery('未完成，仍有两个步骤。'), false);
 });
 
+test('次要事项未能完成但主任务已交付且有补位 → true', () => {
+  assert.equal(
+    isFinalDelivery('已完成重构；未能访问付费文档，已用公开资料补充。'),
+    true
+  );
+  assert.equal(
+    isFinalDelivery('文档已完成。部分链接未能打开，已改用公开资料补齐相关内容。'),
+    true
+  );
+  assert.equal(
+    isFinalDelivery('任务已完成；远程接口未能连接，改用本地缓存完成验证。'),
+    true
+  );
+});
+
+test('未能仍拦截真正未完成交付或无补位的次要缺口 → false', () => {
+  assert.equal(isFinalDelivery('未能完成任务，请再给我一次机会。'), false);
+  assert.equal(isFinalDelivery('任务未能完成，目前只完成了一半。'), false);
+  assert.equal(isFinalDelivery('已完成重构；未能完成测试。'), false);
+  assert.equal(isFinalDelivery('结果如下：未能访问付费文档，已用公开资料补充。'), false);
+  assert.equal(
+    isFinalDelivery('已完成重构；未能访问文档A，已用公开资料补充；未能完成测试。'),
+    false
+  );
+  assert.equal(
+    isFinalDelivery('已完成重构，未能访问文档A，已用公开资料补充，但未能完成测试。'),
+    false
+  );
+  assert.equal(isFinalDelivery('已完成主任务，但尚未验证。'), false);
+});
+
+test('decideClosure：主任务完成且次要缺口已补位 → close', () => {
+  const verdict = decideClosure({
+    reply: '已完成重构；未能访问付费文档，已用公开资料补充。',
+    planSteps: [],
+    redriveCount: 0,
+  });
+  assert.equal(verdict.action, 'close');
+  assert.equal(verdict.reason, 'concluded');
+});
+
 test('空回复 / 无信号 → false', () => {
   assert.equal(isFinalDelivery(''), false);
   assert.equal(isFinalDelivery(null), false);
@@ -177,8 +218,8 @@ test('确定性：同输入 → 同输出', () => {
 
 // ── wiring grep ─────────────────────────────────────────────────────
 test('wiring：toolUseLoopCore 已将收尾判定路由到 taskClosure.isFinalDelivery', () => {
-  const loop = fs.readFileSync(path.join(BACKEND_ROOT, 'src/services/toolUseLoopCore.js'), 'utf8');
-  assert.ok(loop.includes("require('./taskClosure')"), '懒加载叶子');
+  const loop = fs.readFileSync(path.join(BACKEND_ROOT, 'src/services/tool/toolUseLoopCore.js'), 'utf8');
+  assert.ok(loop.includes("require('../taskClosure')"), '懒加载叶子');
   assert.ok(loop.includes('_looksConcluded'), 'fail-soft 判定 helper');
   assert.ok(loop.includes('const hasConclusion = _looksConcluded(strippedReply)'), '两处接线');
   const count = loop.split('const hasConclusion = _looksConcluded(strippedReply)').length - 1;
