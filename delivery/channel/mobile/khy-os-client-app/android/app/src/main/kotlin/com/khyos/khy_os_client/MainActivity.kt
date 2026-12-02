@@ -11,6 +11,7 @@ import android.util.Log
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,7 @@ import org.json.JSONObject
 import com.khyos.khy_os_client.bridge.KhyConsole
 import com.khyos.khy_os_client.bridge.LoopModes
 import com.khyos.khy_os_client.bridge.AmooLoop
+import com.khyos.khy_os_client.bridge.AmooOpenAiServer
 import com.khyos.khy_os_client.bridge.BridgeOverlayService
 import com.khyos.khy_os_client.bridge.BridgeService
 import com.khyos.khy_os_client.bridge.BridgeLinkState
@@ -38,6 +40,7 @@ import com.khyos.khy_os_client.bridge.NetCapture
 import com.khyos.khy_os_client.bridge.ShellLevelPolicy
 import com.khyos.khy_os_client.bridge.ShellSidecarClient
 import com.khyos.khy_os_client.bridge.Tools
+import com.khyos.khy_os_client.bridge.amoo.AmooAuthStore
 import com.khyos.khy_os_client.engine.LocalVisionServer
 import com.khyos.khy_os_client.shell.ElevationBootstrap
 import com.khyos.khy_os_client.shell.ElevationState
@@ -486,6 +489,7 @@ class MainActivity : FlutterActivity() {
 
                 // --- amoo（本机 Intent；与 PC 的 khy-amoon-bridge 无关） ---
                 "amooStatus" -> amooStatus(result)
+                "getAmooLocalToken" -> getAmooLocalToken(result)
 
                 // 屏幕常亮手动开关。与反代提问期间自动加的那个 flag 是同一个
                 // flag——所以手动开、提问期间自动保持、提问结束手动仍然有效，
@@ -2735,6 +2739,26 @@ class MainActivity : FlutterActivity() {
     // --- amoo（本机 Intent；主路径不是 PC 桥） ---
 
     /**
+     * Returns the per-install Amoo bearer to Dart memory only.
+     *
+     * Keystore work runs off the platform thread. The token is deliberately not
+     * logged, persisted in AppConfig, or included in status/diagnostic payloads.
+     */
+    private fun getAmooLocalToken(result: MethodChannel.Result) {
+        exec.execute {
+            try {
+                AmooOpenAiServer.getInstance().ensureRunning(this)
+                val token = AmooAuthStore.get(this).localToken()
+                runOnUiThread { result.success(mapOf("ok" to true, "token" to token)) }
+            } catch (_: Throwable) {
+                runOnUiThread {
+                    result.success(mapOf("ok" to false, "code" to "amoo_auth_unavailable"))
+                }
+            }
+        }
+    }
+
+    /**
      * amoo 安装/可解析状态。只读：resolveActivity 不启动任何东西。
      *
      * 与 PC 侧 bridge-tools.js:24-27 使用同一组常量。ShareActivity 声明了
@@ -2916,7 +2940,8 @@ class MainActivity : FlutterActivity() {
         val apexJob = if (route == "screen") null else AmooApexLink.ask(this, trimmed, timeoutMs)
         val job = apexJob ?: AmooLoop.ask(trimmed, timeoutMs)
         if (job != null) {
-            result.success(mapOf("ok" to true, "job" to job, "state" to "running"))
+            result.success(mapOf("ok" to true, "job" to job, "state" to "running",
+                "via" to if (apexJob != null) "direct" else "screen"))
             return
         }
         val why = AmooLoop.askResult().optString("error", "")
