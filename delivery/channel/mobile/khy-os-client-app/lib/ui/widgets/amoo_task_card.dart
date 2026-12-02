@@ -52,6 +52,10 @@ class AmooTaskCard extends StatefulWidget {
   /// 这一轮结束（成功/失败/中断）时回调一次，让调用方收尾（清忙态等）。
   final AmooTaskCompletion? onFinished;
 
+  /// 直连 Provider 发送入口。非空时完全绕过旧无障碍读屏/apex 反代链路，
+  /// 由调用方把这句话送进 APK 8899，并负责消息列表与任务状态。
+  final Future<bool> Function(String text)? onDirectSend;
+
   AmooTaskCard({
     super.key,
     this.initialText = '',
@@ -59,6 +63,7 @@ class AmooTaskCard extends StatefulWidget {
     GlobalKey<AmooTaskCardState>? cardKey,
     this.onReply,
     this.onFinished,
+    this.onDirectSend,
   }) : target = target ?? _fallback,
        cardKey = cardKey ?? GlobalKey<AmooTaskCardState>();
 
@@ -158,6 +163,17 @@ class AmooTaskCardState extends State<AmooTaskCard> {
       // 被拒也要让调用方收尾：它已经建好了消息对，不收尾就会一直显示忙态。
       widget.onFinished?.call(error: 'amoo 拒绝了这次提问', unknown: true);
       return false;
+    }
+    final directSend = widget.onDirectSend;
+    if (directSend != null) {
+      setState(() => _sending = true);
+      try {
+        final accepted = await directSend(text);
+        if (accepted && mounted) _input.clear();
+        return accepted;
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
     }
     _turnSeq++;
     setState(() {

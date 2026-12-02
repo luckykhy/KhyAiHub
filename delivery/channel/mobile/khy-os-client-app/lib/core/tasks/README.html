@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>P2 task runtime core · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../../docs/index.html">首页</a><span class="sep">›</span>delivery<span class="sep">›</span>channel<span class="sep">›</span>mobile<span class="sep">›</span>khy-os-client-app<span class="sep">›</span>lib<span class="sep">›</span>core<span class="sep">›</span>tasks<span class="sep">›</span>P2 task runtime core</div>
+      <header class="hero reveal"><h1>P2 task runtime core</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#p2-task-runtime-core">P2 task runtime core</a></li><li class="lvl-2"><a href="#ownership-and-storage-authority">Ownership and storage authority</a></li><li class="lvl-2"><a href="#state-and-safety-contracts">State and safety contracts</a></li><li class="lvl-2"><a href="#cross-store-atomicity-limitation">Cross-store atomicity limitation</a></li><li class="lvl-2"><a href="#non-goals">Non-goals</a></li><li class="lvl-2"><a href="#tests">Tests</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="p2-task-runtime-core">P2 task runtime core<a class="anchor" href="#p2-task-runtime-core" aria-label="锚点">#</a></h1>
+<p>This directory is a testable foundation for the ARCH-232 unified mobile task<br>runtime. It is not wired into <code>AgentLoop</code>, <code>ToolEngine</code>, the existing B+<br><code>ApprovalGatedToolEngine</code>, Android services, or UI entry points. Adding those<br>connections is a later slice.</p>
+<h2 id="ownership-and-storage-authority">Ownership and storage authority<a class="anchor" href="#ownership-and-storage-authority" aria-label="锚点">#</a></h2>
+<ul><li><code>ConversationDB</code> remains the sole authority for conversation messages. A</li></ul>
+<p><code>TaskRecord</code> references <code>sessionId</code>; task tables do not duplicate message<br>  bodies. Tool raw arguments are not stored either: <code>CallRecord</code> and approvals<br>  carry an arguments digest.</p>
+<ul><li><code>SqliteTaskRepository</code> is the authority for task, run, call, effect,</li></ul>
+<p>checkpoint, lease, approval and inbox state. Mandatory writes throw on<br>  failure; they must not be converted into best-effort UI mirrors.</p>
+<ul><li><code>TrajectoryStore</code> and <code>AuditLog</code> remain evidence projections, not state</li></ul>
+<p>authorities. <code>task_projection.dart</code> returns DTOs only and writes nothing.</p>
+<ul><li>Each task has <code>ownerId</code> and <code>ownerEpoch</code>. Route is delivery information, not</li></ul>
+<p>identity or authorization. The P2 execution context accepts only<br>  <code>local_agent</code>; remote/Amoo/WeChat/script/plugin execution needs adapters.</p>
+<ul><li><code>saveCallWithEffect</code> commits the call and <code>may_have_occurred</code> boundary in one</li></ul>
+<p>transaction before dispatch. A later adapter must use it for external<br>  effects. <code>acquireLease</code> performs atomic resource-key admission.</p>
+<h2 id="state-and-safety-contracts">State and safety contracts<a class="anchor" href="#state-and-safety-contracts" aria-label="锚点">#</a></h2>
+<p>Execution state and business verdict are separate. Settling requires an<br>explicit <code>done</code>, <code>partial</code>, <code>failed</code> or <code>unknown</code> verdict. Max-step exhaustion,<br>stream closure and process death never imply <code>done</code>. Unresolved calls/effects<br>block <code>done</code> and <code>partial</code>. Unknown recovered state can settle only as<br><code>unknown</code>.</p>
+<p>There is no exactly-once external-effect promise. Lost receipts enter<br><code>outcome_uncertain</code>/<code>reconciling</code>; external actions are never blindly replayed.<br>Compensation is a new action requiring its own call, authorization and effect<br>record.</p>
+<p>The inbox dedupes by <code>eventId</code> plus canonical content. Reuse with changed<br>content or target is a conflict. The ack is written in the same transaction as<br>the envelope and becomes observable only after commit. An untargeted prompt is<br>bound to a task at admission without rewriting its original canonical bytes.</p>
+<p>Cancellation distinguishes requested, confirmed and unknown. A lease expiry<br>withdraws admission authority but does not prove that the old action stopped;<br>the resource remains blocked until explicit reconciliation evidence arrives.</p>
+<p>Approvals bind task/run/call/tool/arguments digest/target/policy version and<br>expiry. Redemption is atomic and one-time. Changed bindings, expiry and replay<br>fail closed. The existing memory-only <code>ApprovalGate</code> is not used as a durable<br>store, and ARCH-216's B+ decorator is unchanged.</p>
+<h2 id="cross-store-atomicity-limitation">Cross-store atomicity limitation<a class="anchor" href="#cross-store-atomicity-limitation" aria-label="锚点">#</a></h2>
+<p>SQLite transactions cover only this repository's tables. Conversation writes,<br>inbox transport delivery, trajectory/audit files, native bridges and external<br>systems do not participate in those transactions. Therefore:</p>
+<ol><li>Commit task/inbox state before acknowledging a transport event.</li><li>Persist the call/effect boundary before external dispatch.</li><li>Reconcile uncertain external outcomes from receipts or explicit evidence.</li><li>Project trajectory/audit records idempotently after task commits; a missing</li></ol>
+<p>projection is recoverable, but a missing task/effect write is not.</p>
+<p>This slice does not claim crash-safe exactly-once delivery across those stores.</p>
+<h2 id="non-goals">Non-goals<a class="anchor" href="#non-goals" aria-label="锚点">#</a></h2>
+<p>No Flutter UI, Android dependencies, model loop, tool registry changes,<br>background-display work, remote owner handoff, automatic external replay, or<br>production entry-point wiring. <code>TaskEvent.sequence</code> is carried and projected;<br>the transport adapter is still responsible for assigning monotonic per-owner<br>sequences.</p>
+<h2 id="tests">Tests<a class="anchor" href="#tests" aria-label="锚点">#</a></h2>
+<p>Tests live in <code>test/tasks/</code> and use <code>flutter_test</code> with an in-memory<br><code>TaskRepository</code>. They cover transition legality/verdict separation, codecs and<br>unknown defaults, inbox dedupe/conflict/routes/binding, lease exclusion and<br>expiry reconciliation, cancellation confirmation, one-time approvals, and<br>projections that refuse to invent <code>done</code>.</p>
+<p>Flutter/Dart SDK availability must be checked before running:</p>
+<pre><code class="language-sh">flutter <span class="hljs-built_in">test</span> <span class="hljs-built_in">test</span>/tasks/</code></pre>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../../delivery/channel/mobile/khy-os-client-app/HANDOFF.html"><div class="dir">← 上一篇</div><div class="ttl">khy-os 控制台改造 · 当前状态交接（2026-11-16 21:00）</div></a><a class="next" href="../../../../../../../delivery/channel/mobile/khy-os-client-app/README.html"><div class="dir">下一篇 →</div><div class="ttl">khyosclient</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../../";window.__KHY_CUR__="delivery/channel/mobile/khy-os-client-app/lib/core/tasks/README.html";</script>
+<script src="../../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
