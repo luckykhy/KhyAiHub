@@ -229,6 +229,22 @@ jobs:
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # 候选包整安装清单（D5 的下载侧独立校验）。刻意放在 publish-dual.sh 之后：
+      # entries/pip 由该脚本内部构建，早于它目录还不存在。signing-state unsigned 是
+      # 当前链上的事实——上面的 sigstore 步面对的是彼时尚未构建的 entries/pip，
+      # for 循环全 continue，pip 产物此刻未签名。SKIP(78) 只可能是 pip 产物没出来，
+      # 如实报告，不冒充已生成。
+      - name: Build candidate manifest
+        if: ${{ inputs.skip_pip != 'true' }}
+        run: |
+          code=0
+          node scripts/release/build-candidate-manifest.js --from entries/pip --signing-state unsigned || code=$?
+          if [ "$code" -eq 78 ]; then
+            echo "::notice::entries/pip 无产物 —— 候选清单未生成（SKIP，不等于已生成）"
+            exit 0
+          fi
+          exit "$code"
+
       - name: Upload on-demand payloads to GitHub Release
         if: ${{ inputs.test_pypi != 'true' }}
         run: |
@@ -240,6 +256,11 @@ jobs:
           TAG="v${VERSION}"
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "khy OS ${VERSION}" --notes "khy OS ${VERSION} release assets"
-          gh release upload "$TAG" publish/payloads/* --clobber
+          ASSETS=(publish/payloads/*)
+          # 候选清单与产物同源发布：缺它就不上传，不把「没有清单」伪装成上传成功。
+          if [ -f "entries/candidates/${VERSION}/manifest.json" ]; then
+            ASSETS+=("entries/candidates/${VERSION}/manifest.json")
+          fi
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

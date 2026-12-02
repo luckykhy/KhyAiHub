@@ -101,13 +101,23 @@ jobs:
             scripts/tests/portableHealthCheck.artifact.test.js \
             scripts/tests/packPortableArtifact.test.js \
             scripts/tests/portableHostIsolation.test.js \
-            scripts/tests/packagePortable.test.js
+            scripts/tests/packagePortable.test.js \
+            scripts/tests/zipMemberTable.test.js \
+            scripts/tests/updateIndex.members.test.js
 
       - name: Build and package portable artifact
         shell: bash
         run: |
           KIND=dev
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then KIND=runtime; fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            KIND=runtime
+          else
+            # package-portable.js 只在 runtime kind 下建前端，而
+            # build-portable-artifact.js 的 validateInputs 对两种 kind 都硬要
+            # 两份 dist/index.html（[DESIGN-ARCH-232] §9 D1b 推荐路：CI 里补）。
+            npm run build --prefix delivery/channel/web/ai-frontend
+            npm run build --prefix delivery/channel/khyquant/frontend
+          fi
           node delivery/extension/scripts/khy-portable/package-portable.js --kind "$KIND" --keep-artifact
 
       - name: Upload artifacts
@@ -117,6 +127,8 @@ jobs:
           path: |
             entries/portable/portable-*-${{ matrix.platform }}/
             entries/portable/releases/portable-*-${{ matrix.platform }}.zip
+            entries/portable/releases/members-*.json.gz
+            entries/portable/releases/manifest-*.json
           retention-days: 30
 
   # Android 签名发布链（dist/android）。
@@ -245,9 +257,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p publish
-          while IFS= read -r -d '' archive; do
-            cp "$archive" "publish/$(basename "$archive")"
-          done < <(find artifacts -type f -name 'portable-dev-*.zip' -print0)
+          while IFS= read -r -d '' asset; do
+            cp "$asset" "publish/$(basename "$asset")"
+          done < <(find artifacts -type f \( -name 'portable-dev-*.zip' -o -name 'members-*.json.gz' -o -name 'manifest-*.json' \) -print0)
           BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/dev-channel"
           node scripts/release/update-index.js \
             --artifacts artifacts \
@@ -259,7 +271,8 @@ jobs:
           node scripts/release/update-index.js \
             --verify publish/update-index-dev.json \
             --channel dev \
-            --commit "$GITHUB_SHA"
+            --commit "$GITHUB_SHA" \
+            --index-url "$BASE_URL/update-index-dev.json"
 
       - name: Publish dev channel assets
         env:
@@ -329,13 +342,16 @@ jobs:
             --verify "artifacts/update-index-${CHANNEL}.json" \
             --channel "$CHANNEL" \
             --version "$VERSION" \
-            --commit "$GITHUB_SHA"
+            --commit "$GITHUB_SHA" \
+            --index-url "$BASE_URL/update-index-${CHANNEL}.json"
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             artifacts/**/portable-runtime-*.zip
+            artifacts/**/members-*.json.gz
+            artifacts/**/manifest-*.json
             artifacts/package/*.whl
             artifacts/package/*.tar.gz
             artifacts/package/*.tgz
