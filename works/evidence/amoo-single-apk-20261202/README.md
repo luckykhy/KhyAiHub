@@ -11,8 +11,8 @@
 - [x] 默认关闭，无 VPN/CA 自启
 - [x] Amoo-only VPN scope
 - [ ] PC relay 模式（自动测试通过，真机未测）
-- [ ] On-device 模式（服务启动通过，实际抓包未通过）
-- [ ] Amoo CA 信任结果（未安装 CA）
+- [ ] On-device 模式（TLS 直连探针通过；Amoo 实际流量绕过 VPN）
+- [x] Amoo CA 信任结果（用户 CA 已安装）
 - [x] 内置 Amoo 提供商聊天冒烟（SSE/工具调用未单独真机验证）
 - [ ] Apex target-36 隐藏 API与回退（未单独判定）
 - [x] 旧 APK 移除后的功能对照（提供商聊天通过）

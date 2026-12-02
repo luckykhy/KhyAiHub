@@ -244,4 +244,15 @@ final class AmooPacketCodec {
         System.arraycopy(ipBytes(ip), 0, answer, end + 12, 4);
         return answer;
     }
+
+    static byte[] buildDnsEmptyResponse(byte[] query) {
+        int end = dnsQuestionEnd(query);
+        if (end < 0) throw new IllegalArgumentException("invalid DNS query");
+        byte[] answer = Arrays.copyOf(query, end);
+        answer[2] = (byte) 0x81;
+        answer[3] = (byte) 0x80;
+        answer[6] = 0;
+        answer[7] = 0;
+        return answer;
+    }
 }

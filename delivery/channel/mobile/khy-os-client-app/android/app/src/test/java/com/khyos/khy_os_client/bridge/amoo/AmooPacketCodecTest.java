@@ -41,6 +41,18 @@ public class AmooPacketCodecTest {
     }
 
     @Test
+    public void aaaaQueryGetsEmptyNoErrorResponse() {
+        byte[] query = dnsQuery("api.stepos.com", 28);
+        byte[] response = AmooPacketCodec.buildDnsEmptyResponse(query);
+        assertEquals(0, response[6] << 8 | response[7] & 0xFF);
+        assertEquals(0x81, response[2] & 0xFF);
+        assertEquals(0x80, response[3] & 0xFF);
+        int questionEnd = AmooPacketCodec.dnsQuestionEnd(query);
+        assertArrayEquals(Arrays.copyOfRange(query, 12, questionEnd),
+                Arrays.copyOfRange(response, 12, questionEnd));
+    }
+
+    @Test
     public void fakeIpPoolAndSuffixScopeAreStable() {
         assertEquals(AmooPacketCodec.fakeIpForHost("API.STEPOS.COM"),
                 AmooPacketCodec.fakeIpForHost("api.stepos.com"));
@@ -62,6 +74,10 @@ public class AmooPacketCodecTest {
     }
 
     private static byte[] dnsQuery(String host) {
+        return dnsQuery(host, 1);
+    }
+
+    private static byte[] dnsQuery(String host, int type) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         out.write(0x12);
         out.write(0x34);
@@ -84,8 +100,8 @@ public class AmooPacketCodecTest {
             }
         }
         out.write(0);
-        out.write(0);
-        out.write(1);
+        out.write(type >> 8);
+        out.write(type & 0xFF);
         out.write(0);
         out.write(1);
         return out.toByteArray();
