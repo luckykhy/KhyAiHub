@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/ci/pin-npm-island-binaries.js",
+  "description": "两棵 npm 岛（apps/khyos-desktop 与 works/brand/khyos-desktop，均不在 pnpm workspace 内、各有自己的 package-lock.json）里的二进制出处台账。动机：这些二进制此前没有任何统一记录，其中最不透明的 ffmpeg-static 连锁文件的 resolved/integrity 都没有。本清单给每条记录路径、字节数、SHA256、来源包与版本、锁文件校验状态、以及一条恢复命令。只读 node_modules、只写本文件，不联网。",
+  "binaries": [
+    {
+      "class": "electron-runtime",
+      "path": "apps/khyos-desktop/node_modules/electron/dist/electron.exe",
+      "present": true,
+      "bytes": 246201856,
+      "sha256": "07b043bf9b0a0ac14a82fac0b612b7b7ed13cde727d706d74e41a45278ab51f1",
+      "hardLinks": 1,
+      "source": {
+        "package": "electron",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "44.2.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/electron/-/electron-44.2.0.tgz",
+        "lockfileIntegrity": "sha512-oK1icjhapp3xsUZycO9WZaLmd3hJnA7ieobC4mpdtO1pEN+PPGWpA3m1Mgzzuc1wzSD2Wai4zcH4yfpGJqxFMA==",
+        "provenancePinned": true
+      },
+      "note": "Chromium+Node 运行时，本产品就是跑在它上面。不可用代码替代（换成 Tauri/WebView2 等于重写产品）。",
+      "restore": "cd apps/khyos-desktop && npm install electron@44.2.0 --force"
+    },
+    {
+      "class": "electron-runtime",
+      "path": "apps/khyos-desktop/node_modules/electron/dist/resources.pak",
+      "present": true,
+      "bytes": 12435436,
+      "sha256": "cdbcf9a043ddf01b0ac30d63c257131248406c3e4fe9eddc182ef6ef49a34dc5",
+      "hardLinks": 1,
+      "source": {
+        "package": "electron",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "44.2.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/electron/-/electron-44.2.0.tgz",
+        "lockfileIntegrity": "sha512-oK1icjhapp3xsUZycO9WZaLmd3hJnA7ieobC4mpdtO1pEN+PPGWpA3m1Mgzzuc1wzSD2Wai4zcH4yfpGJqxFMA==",
+        "provenancePinned": true
+      },
+      "note": "Chromium+Node 运行时，本产品就是跑在它上面。不可用代码替代（换成 Tauri/WebView2 等于重写产品）。",
+      "restore": "cd apps/khyos-desktop && npm install electron@44.2.0 --force"
+    },
+    {
+      "class": "electron-runtime",
+      "path": "apps/khyos-desktop/node_modules/electron/dist/icudtl.dat",
+      "present": true,
+      "bytes": 10876560,
+      "sha256": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe",
+      "hardLinks": 1,
+      "source": {
+        "package": "electron",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "44.2.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/electron/-/electron-44.2.0.tgz",
+        "lockfileIntegrity": "sha512-oK1icjhapp3xsUZycO9WZaLmd3hJnA7ieobC4mpdtO1pEN+PPGWpA3m1Mgzzuc1wzSD2Wai4zcH4yfpGJqxFMA==",
+        "provenancePinned": true
+      },
+      "note": "Chromium+Node 运行时，本产品就是跑在它上面。不可用代码替代（换成 Tauri/WebView2 等于重写产品）。",
+      "restore": "cd apps/khyos-desktop && npm install electron@44.2.0 --force"
+    },
+    {
+      "class": "electron-runtime",
+      "path": "apps/khyos-desktop/node_modules/electron/dist/dxcompiler.dll",
+      "present": true,
+      "bytes": 25745408,
+      "sha256": "d3d1e235dd33811bc5073cc451510c5ef550ebacce74b4f4cbe1d164e9c84de6",
+      "hardLinks": 1,
+      "source": {
+        "package": "electron",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "44.2.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/electron/-/electron-44.2.0.tgz",
+        "lockfileIntegrity": "sha512-oK1icjhapp3xsUZycO9WZaLmd3hJnA7ieobC4mpdtO1pEN+PPGWpA3m1Mgzzuc1wzSD2Wai4zcH4yfpGJqxFMA==",
+        "provenancePinned": true
+      },
+      "note": "Chromium+Node 运行时，本产品就是跑在它上面。不可用代码替代（换成 Tauri/WebView2 等于重写产品）。",
+      "restore": "cd apps/khyos-desktop && npm install electron@44.2.0 --force"
+    },
+    {
+      "class": "electron-runtime",
+      "path": "apps/khyos-desktop/node_modules/electron/dist/vk_swiftshader.dll",
+      "present": true,
+      "bytes": 5520384,
+      "sha256": "2108602059eb529119ed7eaf89f5de96f96b1b22c805fc6c49482cdf77de0e60",
+      "hardLinks": 1,
+      "source": {
+        "package": "electron",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "44.2.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/electron/-/electron-44.2.0.tgz",
+        "lockfileIntegrity": "sha512-oK1icjhapp3xsUZycO9WZaLmd3hJnA7ieobC4mpdtO1pEN+PPGWpA3m1Mgzzuc1wzSD2Wai4zcH4yfpGJqxFMA==",
+        "provenancePinned": true
+      },
+      "note": "Chromium+Node 运行时，本产品就是跑在它上面。不可用代码替代（换成 Tauri/WebView2 等于重写产品）。",
+      "restore": "cd apps/khyos-desktop && npm install electron@44.2.0 --force"
+    },
+    {
+      "class": "node-pty-conpty",
+      "path": "apps/khyos-desktop/node_modules/@lydell/node-pty-win32-x64/prebuilds/win32-x64/conpty.node",
+      "present": true,
+      "bytes": 291328,
+      "sha256": "ec2fd8545c30e051ee3fa17d26127f7e615919814879c7f746cf4c80845226e0",
+      "hardLinks": 1,
+      "source": {
+        "package": "@lydell/node-pty-win32-x64",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "1.2.0-beta.15",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmmirror.com/@lydell/node-pty-win32-x64/-/node-pty-win32-x64-1.2.0-beta.15.tgz",
+        "lockfileIntegrity": "sha512-2f8twEmDVxZ7drchAXjtevpmSPhFok0avAnzXro4t5gmz0xsPNKkoZvymwtuIS3xo7PzQqZOPQ/YzwEMb7oIzQ==",
+        "provenancePinned": true
+      },
+      "note": "Windows ConPTY 原生插件。11.71 MB 的包里 86.5% 是 PDB 调试符号（已裁），真正的原生内容只有 0.41 MB。无纯 JS 替代。",
+      "restore": "cd apps/khyos-desktop && npm install @lydell/node-pty-win32-x64"
+    },
+    {
+      "class": "node-pty-conpty",
+      "path": "apps/khyos-desktop/node_modules/@lydell/node-pty-win32-x64/prebuilds/win32-x64/conpty_console_list.node",
+      "present": true,
+      "bytes": 134656,
+      "sha256": "d46800643f90fc56b9fd67398f04a04a871521de0e825211c8382d187859d3ed",
+      "hardLinks": 1,
+      "source": {
+        "package": "@lydell/node-pty-win32-x64",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "1.2.0-beta.15",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmmirror.com/@lydell/node-pty-win32-x64/-/node-pty-win32-x64-1.2.0-beta.15.tgz",
+        "lockfileIntegrity": "sha512-2f8twEmDVxZ7drchAXjtevpmSPhFok0avAnzXro4t5gmz0xsPNKkoZvymwtuIS3xo7PzQqZOPQ/YzwEMb7oIzQ==",
+        "provenancePinned": true
+      },
+      "note": "Windows ConPTY 原生插件。11.71 MB 的包里 86.5% 是 PDB 调试符号（已裁），真正的原生内容只有 0.41 MB。无纯 JS 替代。",
+      "restore": "cd apps/khyos-desktop && npm install @lydell/node-pty-win32-x64"
+    },
+    {
+      "class": "build-tool-natives",
+      "path": "apps/khyos-desktop/node_modules/@esbuild/win32-x64/esbuild.exe",
+      "present": true,
+      "bytes": 10617344,
+      "sha256": "cae1bbc86f4df800b01d99e28aea0a154b02243de6797e98f48a9b88a64a7be0",
+      "hardLinks": 1,
+      "source": {
+        "package": "@esbuild/win32-x64 + @rollup/rollup-win32-x64-msvc + lightningcss-win32-x64-msvc + @tailwindcss/oxide-win32-x64-msvc",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "0.25.12",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.25.12.tgz",
+        "lockfileIntegrity": "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA==",
+        "provenancePinned": true
+      },
+      "note": "构建期原生二进制，只进 dev node_modules，从不进打包产物。WASM 替代品逐个实测都更大更慢（esbuild-wasm 12.85 MB vs 原生 10.62 MB，净 +4.44 MB），已全部否决。",
+      "restore": "cd apps/khyos-desktop && npm install"
+    },
+    {
+      "class": "build-tool-natives",
+      "path": "apps/khyos-desktop/node_modules/@rollup/rollup-win32-x64-msvc/rollup.win32-x64-msvc.node",
+      "present": true,
+      "bytes": 2681344,
+      "sha256": "41c70cb8a18e7c576ffa5e8304c790225258e874d6bbd1476c8666ba270d7d63",
+      "hardLinks": 1,
+      "source": {
+        "package": "@esbuild/win32-x64 + @rollup/rollup-win32-x64-msvc + lightningcss-win32-x64-msvc + @tailwindcss/oxide-win32-x64-msvc",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "4.63.1",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/@rollup/rollup-win32-x64-msvc/-/rollup-win32-x64-msvc-4.63.1.tgz",
+        "lockfileIntegrity": "sha512-at8QVep6S3h5Y6gSbdGU06bRY5WJkf6WUduM9YtvYMbYhB1MOFfUgc6kehitQXzOtMSaT70q7f9ydPhpqu821w==",
+        "provenancePinned": true
+      },
+      "note": "构建期原生二进制，只进 dev node_modules，从不进打包产物。WASM 替代品逐个实测都更大更慢（esbuild-wasm 12.85 MB vs 原生 10.62 MB，净 +4.44 MB），已全部否决。",
+      "restore": "cd apps/khyos-desktop && npm install"
+    },
+    {
+      "class": "build-tool-natives",
+      "path": "apps/khyos-desktop/node_modules/lightningcss-win32-x64-msvc/lightningcss.win32-x64-msvc.node",
+      "present": true,
+      "bytes": 9497600,
+      "sha256": "83e7e838ef1bbf5454c651103574fec31a1cec0b453b999d1173365cbc6c7841",
+      "hardLinks": 1,
+      "source": {
+        "package": "@esbuild/win32-x64 + @rollup/rollup-win32-x64-msvc + lightningcss-win32-x64-msvc + @tailwindcss/oxide-win32-x64-msvc",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "1.32.0",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/lightningcss-win32-x64-msvc/-/lightningcss-win32-x64-msvc-1.32.0.tgz",
+        "lockfileIntegrity": "sha512-Amq9B/SoZYdDi1kFrojnoqPLxYhQ4Wo5XiL8EVJrVsB8ARoC1PWW6VGtT0WKCemjy8aC+louJnjS7U18x3b06Q==",
+        "provenancePinned": true
+      },
+      "note": "构建期原生二进制，只进 dev node_modules，从不进打包产物。WASM 替代品逐个实测都更大更慢（esbuild-wasm 12.85 MB vs 原生 10.62 MB，净 +4.44 MB），已全部否决。",
+      "restore": "cd apps/khyos-desktop && npm install"
+    },
+    {
+      "class": "build-tool-natives",
+      "path": "apps/khyos-desktop/node_modules/@tailwindcss/oxide-win32-x64-msvc/tailwindcss-oxide.win32-x64-msvc.node",
+      "present": true,
+      "bytes": 3190272,
+      "sha256": "abdc655d7f9f413e2da0c97c90852fa476bcac3f2659e9ad51901cf58cb7eac4",
+      "hardLinks": 1,
+      "source": {
+        "package": "@esbuild/win32-x64 + @rollup/rollup-win32-x64-msvc + lightningcss-win32-x64-msvc + @tailwindcss/oxide-win32-x64-msvc",
+        "tree": "apps/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "4.3.3",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": "https://registry.npmjs.org/@tailwindcss/oxide-win32-x64-msvc/-/oxide-win32-x64-msvc-4.3.3.tgz",
+        "lockfileIntegrity": "sha512-yJ0pwIVc/nYeGoV02WtsN8KYyLQv7kyI2wDnkezyJlGGjkd4QLwDGAwl47YpPJeuI0M0ObaXGSPjvWDPeTPggw==",
+        "provenancePinned": true
+      },
+      "note": "构建期原生二进制，只进 dev node_modules，从不进打包产物。WASM 替代品逐个实测都更大更慢（esbuild-wasm 12.85 MB vs 原生 10.62 MB，净 +4.44 MB），已全部否决。",
+      "restore": "cd apps/khyos-desktop && npm install"
+    },
+    {
+      "class": "ffmpeg-static",
+      "path": "works/brand/khyos-desktop/node_modules/ffmpeg-static/ffmpeg.exe",
+      "present": true,
+      "bytes": 82797568,
+      "sha256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
+      "hardLinks": 1,
+      "source": {
+        "package": "ffmpeg-static",
+        "tree": "works/brand/khyos-desktop",
+        "lockfileKind": "npm",
+        "lockfilePresent": true,
+        "lockfileVersion": "5.3.0",
+        "lockfileDev": true,
+        "lockfileHasInstallScript": true,
+        "lockfileResolved": null,
+        "lockfileIntegrity": null,
+        "provenancePinned": false
+      },
+      "note": "**最不透明的一个**：79.08 MB 的 ffmpeg.exe 由安装脚本下载，锁文件条目没有 resolved 也没有 integrity，安装脚本自身不做校验，下载 URL 可被环境变量改写。本清单的 SHA256 是它当前唯一的出处凭据。",
+      "restore": "cd works/brand/khyos-desktop && npm install ffmpeg-static@5.3.0"
+    },
+    {
+      "class": "better-sqlite3-native",
+      "path": "node_modules/.pnpm/better-sqlite3@12.11.1/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+      "present": false,
+      "source": {
+        "package": "better-sqlite3",
+        "tree": ".",
+        "lockfileKind": "pnpm",
+        "lockfilePresent": true,
+        "lockfileVersion": "12.11.1",
+        "lockfileDev": false,
+        "lockfileHasInstallScript": true,
+        "lockfileResolved": "(pnpm-lock.yaml)",
+        "lockfileIntegrity": "sha512-dq9AtApgg5PGFtBzPFSBl3HZQjHok5gaQCM6zh2Yk0aSmDCs1CbnVI8/HgASQkNKsWFpseIO9beg5xxpYhbIfA==}",
+        "provenancePinned": true
+      },
+      "note": "当前不在盘上。**二进制→代码替换已执行**。它在 runtime/node/backend/package.json 里是 peerDependencies ^12.8.0 + peerDependenciesMeta.optional=true，仓内文档明写「默认安装刻意不带它」。代码侧早已替换：vendor/shared/src/config/sqlite-adapter.js 优先 require node:sqlite，只有缺失才回落 better-sqlite3。实测 Node 24.19.0（后端）与 Electron 44.2.0 内置的 Node 24.20.0 都可用 node:sqlite，__driverInfo 恒为 {type:\"node:sqlite\"}，原生插件从不加载。三个消费方全部有 guard：taskStore 回退 JsonTaskStore、uploadRoute.test.js 跳过、inspect-ccswitch.js 打印中文提示。2026-11-25 已删 .pnpm 真身（11.74 MB / 53 文件 / 0 硬链接，是真字节）与 backend 下的 junction；删除后 adapter 功能实测完整（exec/prepare/run/get/pragma/重开持久化）。",
+      "restore": "cd runtime/node/backend && npm install --no-save better-sqlite3@12.11.1"
+    },
+    {
+      "class": "better-sqlite3-native",
+      "path": "runtime/node/backend/node_modules/better-sqlite3",
+      "present": false,
+      "source": {
+        "package": "better-sqlite3",
+        "tree": ".",
+        "lockfileKind": "pnpm",
+        "lockfilePresent": false,
+        "lockfileVersion": null,
+        "lockfileDev": false,
+        "lockfileHasInstallScript": false,
+        "lockfileResolved": null,
+        "lockfileIntegrity": null,
+        "provenancePinned": false
+      },
+      "note": "当前不在盘上。**二进制→代码替换已执行**。它在 runtime/node/backend/package.json 里是 peerDependencies ^12.8.0 + peerDependenciesMeta.optional=true，仓内文档明写「默认安装刻意不带它」。代码侧早已替换：vendor/shared/src/config/sqlite-adapter.js 优先 require node:sqlite，只有缺失才回落 better-sqlite3。实测 Node 24.19.0（后端）与 Electron 44.2.0 内置的 Node 24.20.0 都可用 node:sqlite，__driverInfo 恒为 {type:\"node:sqlite\"}，原生插件从不加载。三个消费方全部有 guard：taskStore 回退 JsonTaskStore、uploadRoute.test.js 跳过、inspect-ccswitch.js 打印中文提示。2026-11-25 已删 .pnpm 真身（11.74 MB / 53 文件 / 0 硬链接，是真字节）与 backend 下的 junction；删除后 adapter 功能实测完整（exec/prepare/run/get/pragma/重开持久化）。",
+      "restore": "cd runtime/node/backend && npm install --no-save better-sqlite3@12.11.1"
+    }
+  ],
+  "summary": {
+    "classes": 5,
+    "entries": 14,
+    "present": 12,
+    "missing": 2,
+    "totalBytes": 409989756,
+    "provenancePinned": 11,
+    "provenanceUnpinned": 1
+  }
+}

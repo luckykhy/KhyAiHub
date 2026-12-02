@@ -45,12 +45,11 @@ const DEFAULT_TARGETS = {
 
 // M1 扫描的源目录（仅这些顶层目录下的 JS 计入「架构表面积」）。
 const SCAN_DIRS = ['runtime/boot/kernel', 'runtime/substrate/platform', 'runtime/node', 'apps', 'delivery/channel', 'delivery/channel/web', 'delivery/extension', 'tools'];
-// 排除路径片段（构建产物 / 依赖 / 打包资产 / 测试）。
-const EXCLUDE_SEGMENTS = [
-  'node_modules', path.sep + 'out' + path.sep, path.sep + 'dist' + path.sep,
-  path.sep + 'build' + path.sep, '.git' + path.sep, 'coverage',
-  path.join('entries', ''), path.join('_产物', ''), '.next', 'assets',
-];
+// 排除的目录名（构建产物 / 依赖 / 打包资产）。按**路径段精确匹配**，见 isExcluded。
+const EXCLUDE_DIR_NAMES = new Set([
+  'node_modules', 'out', 'dist', 'build', '.git', 'coverage',
+  'entries', '_产物', '.next', 'assets',
+]);
 const EXCLUDE_NAME_SUFFIX = ['.test.js', '.spec.js', '.bundle.js', '.min.js', '_gen.js', 'generated.js'];
 
 function resolveRepoRoot() {
@@ -68,14 +67,33 @@ function parseArgs(argv) {
   return out;
 }
 
-function isExcluded(absPath) {
-  const norm = absPath.split(path.sep).join('/');
-  for (const seg of EXCLUDE_SEGMENTS) {
-    if (!seg) continue;
-    if (norm.includes(seg.split(path.sep).join('/'))) return true;
+/**
+ * 该路径是否落在扫描范围外。
+ *
+ * 排除只认**相对仓库根的目录段名**（精确匹配），不再对绝对路径做子串匹配。
+ * 子串匹配有两个实测后果：
+ *   1. 仓库只要被放在含这些词的祖先目录下（例如 D:\...\3-assets\...、
+ *      ~/coverage/...），整棵树会被排掉，扫描恒为 0 个文件 —— 观察者档从
+ *      「没扫出问题」滑成「根本没扫」，报出来的 PASS 是假的（fail-open）。
+ *      仓库放在哪儿不该改变度量结果。
+ *   2. 'coverage' / 'entries' / 'assets' 做子串匹配还会顺带排掉
+ *      coverage-report、entries-backup 这类与产物无关的目录。
+ *
+ * @param {string} relPath 相对仓库根的路径（'/' 分隔）
+ * @param {boolean} isDir   该路径本身是不是目录（文件只看它所在的目录段）
+ */
+function isExcluded(relPath, isDir) {
+  const segs = relPath.split('/');
+  const dirSegs = isDir ? segs : segs.slice(0, -1);
+  for (const seg of dirSegs) {
+    if (EXCLUDE_DIR_NAMES.has(seg)) return true;
   }
-  const base = path.basename(absPath);
-  for (const suf of EXCLUDE_NAME_SUFFIX) if (base.endsWith(suf)) return true;
+  return false;
+}
+
+/** 文件名后缀排除（测试 / 打包产物 / 生成物）：只看 basename，与目录段无关。 */
+function isExcludedFileName(name) {
+  for (const suf of EXCLUDE_NAME_SUFFIX) if (name.endsWith(suf)) return true;
   return false;
 }
 
@@ -86,28 +104,6 @@ function countLines(buffer) {
   // 末字节非换行 → 存在一个不带结尾换行的尾行，计 +1（对齐 wc -l 的行数语义）。
   if (buffer[buffer.length - 1] !== 0x0a) n++;
   return n;
-}
-
-function walkJs(dir, acc) {
-  let entries;
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return acc;
-  }
-  for (const e of entries) {
-    const abs = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!isExcluded(abs)) walkJs(abs, acc);
-    } else if (e.isFile() && e.name.endsWith('.js') && !isExcluded(abs)) {
-      try {
-        acc.push({ abs, lines: countLines(fs.readFileSync(abs)) });
-      } catch {
-        /* unreadable file: skip, must not crash the observer */
-      }
-    }
-  }
-  return acc;
 }
 
 function percentile(sortedAsc, p) {
@@ -190,8 +186,12 @@ function scanScopedFiles(root) {
     for (const e of entries) {
       const abs = path.join(dir, e.name);
       const rel = relDir ? relDir + '/' + e.name : e.name;
-      if (e.isDirectory()) { if (!isExcluded(abs)) collectFiles(abs, rel); }
-      else if (e.isFile() && e.name.endsWith('.js') && !isExcluded(abs)) found.push({ abs, rel });
+      if (e.isDirectory()) {
+        if (!isExcluded(rel, true)) collectFiles(abs, rel);
+      } else if (e.isFile() && e.name.endsWith('.js')
+        && !isExcluded(rel, false) && !isExcludedFileName(e.name)) {
+        found.push({ abs, rel });
+      }
     }
   };
   for (const d of SCAN_DIRS) {

@@ -1,17 +1,26 @@
 'use strict';
 
 /**
- * check-tui-gates.js — CI gate for the KHY TUI gate-token budget (DESIGN-ARCH-102 H7).
+ * check-tui-gates.js — CI gate for the KHY TUI gate-token budget (DESIGN-ARCH-102 H7)
+ * AND for the App-mount smoke wiring (T-051 finale, 2026-11-24).
  *
- * Counts the UNIQUE `KHY_*` env-gate tokens actually read under
- * `runtime/node/backend/src/cli/tui/` (non-test source) and asserts the count does
- * not exceed BUDGET. The 103/P2 target is ≤ 40; this ships at the current
- * measured baseline so the check passes today and only *regresses* when someone
- * adds new gates. To tighten, run with `--baseline N` (N ≤ 40) to pin the new
- * cap into MAX_GATES.
+ * Two invariants, one gate:
+ *   1. Gate-token budget: counts the UNIQUE `KHY_*` env-gate tokens actually read
+ *      under `runtime/node/backend/src/cli/tui/` (non-test source) and asserts the
+ *      count does not exceed BUDGET. The 103/P2 target is ≤ 40; this ships at the
+ *      current measured baseline so the check passes today and only *regresses*
+ *      when someone adds new gates. To tighten, run with `--baseline N` (N ≤ 40)
+ *      to pin the new cap into MAX_GATES.
+ *   2. App-mount smoke wiring (checkAppMountWiring below): the "full App mount"
+ *      render case in tests/tui/inkRenderSmoke.test.js is the ONLY suite path that
+ *      mounts the whole App — the exact path that caught nothing for T-051
+ *      (2026-11-23 startup crash `_menuHoverOn is not defined`) and the _spin TDZ
+ *      (2026-09-23) because it was in no mandatory chain. This invariant keeps the
+ *      wiring itself from silently rotting: the anchor case is deleted/renamed, or
+ *      test:tui is dropped from backend test:all → this gate goes red.
  *
  * Usage:
- *   node scripts/ci/check-tui-gates.js            # assert <= MAX_GATES
+ *   node scripts/ci/check-tui-gates.js            # assert <= MAX_GATES + wiring intact
  *   node scripts/ci/check-tui-gates.js --list     # print the token list
  *   node scripts/ci/check-tui-gates.js --baseline 40   # tighten MAX_GATES
  */
@@ -84,6 +93,66 @@ function collectTokens() {
   return { tokens: [...tokens].sort(), count: tokens.size, fileCount: files.length };
 }
 
+// ── App 挂载冒烟接线 rot-guard（T-051 收官，2026-11-24）──────────────────────
+//
+// 为什么挂在个门里：T-051（2026-11-23 用户实测 TUI 启动即崩 `_menuHoverOn is
+// not defined`）的窟窿不是「没有测试」—— tests/tui/inkRenderSmoke.test.js 的
+// App 挂载用例一直都在——而是「没有任何机制强制这条路径在提交前必跑」：
+// 无 --experimental-vm-modules 时 jest 把该套件整体自跳跳过，test:tui 又不在
+// 任何必跑链里，批21 的「476 全绿」读数还早于最后一个 hunk 落盘。同族事故
+// _spin TDZ（2026-09-23）在 App.js:8533 留有注释档案，门禁依然没长牙。
+//
+// 本段**不执行**套件（执行是 backend package.json 的 test:tui / test:all 的
+// 事，实跑要 --experimental-vm-modules 与完整依赖），它守的是接线本身不许
+// 悄悄腐烂：App 挂载锚点用例被删/改名、或 test:tui 被从 test:all 摘掉，本门
+// 即红。执行面的 CI 接线（pr-gate 增加实跑 test:tui 的 step）不在本批允许
+// 面内，登记为遗留债务，见 tui/AGENTS.md §7.3。
+const BACKEND_PKG_REL = path.join('runtime', 'node', 'backend', 'package.json');
+const SMOKE_REL = path.join('runtime', 'node', 'backend', 'tests', 'tui', 'inkRenderSmoke.test.js');
+const APP_MOUNT_MARKER = 'T-051-GATE';
+const APP_MOUNT_FIXTURE = 'App: { options: {} }';
+
+function checkAppMountWiring() {
+  const problems = [];
+  let pkg = null;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, BACKEND_PKG_REL), 'utf8'));
+  } catch (e) {
+    problems.push(`读不到 backend package.json（${BACKEND_PKG_REL}）：${e.message}`);
+  }
+  const testAll =
+    pkg && pkg.scripts && typeof pkg.scripts['test:all'] === 'string'
+      ? pkg.scripts['test:all']
+      : '';
+  if (!/(^|[&\s])npm run test:tui(\s|$)/.test(testAll) && !/(^|[&\s])test:tui(\s|$)/.test(testAll)) {
+    problems.push(
+      'backend package.json 的 test:all 未包含 test:tui —— App 挂载冒烟因此不在必跑链上。'
+      + ' T-051 的漏网成因正是「没有机制强制这条路径在提交前必跑」；请把 test:tui'
+      + ' 排在链首（npm test 带登记债务，排后会因 && 短路永远跑不到）。'
+    );
+  }
+  let smoke = null;
+  try {
+    smoke = fs.readFileSync(path.join(REPO_ROOT, SMOKE_REL), 'utf8');
+  } catch (e) {
+    problems.push(`读不到 App 挂载冒烟套件（${SMOKE_REL}）：${e.message}`);
+  }
+  if (smoke !== null) {
+    if (!smoke.includes(APP_MOUNT_MARKER)) {
+      problems.push(
+        `${SMOKE_REL} 里找不到 ${APP_MOUNT_MARKER} 标记 —— 裸挂 App 的必跑锚点被删或改名了。`
+        + ' 该用例是 T-051 / _spin 两起「启动即崩」事故唯一能炸出的套件路径，删它 = 门禁失效。'
+      );
+    }
+    if (!smoke.includes(APP_MOUNT_FIXTURE)) {
+      problems.push(
+        `${SMOKE_REL} 的 CASES 里找不到 ${APP_MOUNT_FIXTURE} —— 完整 App 挂载用例不在了。`
+      );
+    }
+  }
+  return problems;
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const list = argv.includes('--list');
@@ -105,26 +174,39 @@ function main() {
     return;
   }
 
+  const wiringProblems = checkAppMountWiring();
   const { tokens, count, fileCount } = collectTokens();
+  const overLimit = count > MAX_GATES;
   // 机读输出：给 check-debt-ledger.js 回调实测用（同 check-delivery-baseline.js 的 --json）。
+  // appMountWiring 是新增的附加键（T-051 收官 rot-guard）；既有键形状不变，
+  // 消费方（check-debt-ledger 的 GUARD_EXTRACTORS 只读 uniqueGateTokens）不受影响。
+  // 本分支先写 JSON 再退出，非零退出时 stdout 仍是合法 JSON（下游容错解析）。
   if (argv.includes('--json')) {
     process.stdout.write(JSON.stringify({
       uniqueGateTokens: count,
       fileCount,
       limit: MAX_GATES,
-      overLimit: count > MAX_GATES,
+      overLimit,
+      appMountWiring: { ok: wiringProblems.length === 0, problems: wiringProblems },
     }, null, 2) + '\n');
-    process.exit(count > MAX_GATES ? 1 : 0);
+    process.exit(overLimit || wiringProblems.length > 0 ? 1 : 0);
+  }
+  if (wiringProblems.length > 0) {
+    console.error('check-tui-gates: FAIL — App 挂载冒烟接线腐烂（T-051 收官门禁）：');
+    for (const p of wiringProblems) console.error('  - ' + p);
   }
   if (list) {
     tokens.forEach((t) => console.log('  ' + t));
     console.log(`\n${count} unique KHY_* tokens across ${fileCount} tui source files`);
   }
-  if (count > MAX_GATES) {
+  if (overLimit) {
     console.error(`check-tui-gates: FAIL — ${count} unique KHY_* tokens (limit ${MAX_GATES})`);
     console.error('  New user preferences must go in ~/.khyquant/tui.json, not env (DESIGN-ARCH-102 H7).');
     console.error('  To accept the current count as the new baseline:');
     console.error(`    node scripts/ci/check-tui-gates.js --baseline ${count}`);
+    process.exit(1);
+  }
+  if (wiringProblems.length > 0) {
     process.exit(1);
   }
   console.log(

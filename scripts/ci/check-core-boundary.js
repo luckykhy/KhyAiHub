@@ -26,11 +26,12 @@ const REPO_ROOT = process.env.KHY_REPO_ROOT
   : path.resolve(__dirname, '..', '..');
 const CORE_PKG_DIR = 'runtime/substrate/platform/packages/core';
 
-// 24 键：23 个 finding id + checks-run（[DESIGN-ARCH-219] §11.3）。新增 finding id
+// 25 键：24 个 finding id + checks-run（[DESIGN-ARCH-219] §11.3）。新增 finding id
 // 必须同批在这里加键，否则 --json 契约与登记表的 key 对不上。
 const FINDING_IDS = [
   'core-boundary-import',
   'terminal-direct-gateway-import',
+  'terminal-capability-gap',
   'core-not-in-entry-closure',
   'core-skin-into-server',
   'core-client-node-free',
@@ -617,6 +618,52 @@ function checkMetering() {
   }
 }
 
+// ── 终端 ↔ 能力接线表（[DESIGN-ARCH-226] §4.2 裁决一） ─────────────────────────────
+// 两份真源：能力词表（docs/10_规范/registry/CAPABILITY-VOCAB.json）+ 端清单
+//（entries/entries.json 各端的 capabilities 字段）。本判据只回答「哪端缺哪能力」，
+// 不判能力本身好不好——那是 S5 逐块迁移的进度，不是边界问题。
+function checkTerminalCapabilityGap() {
+  const vocabPath = path.join(REPO_ROOT, 'docs/10_规范/registry/CAPABILITY-VOCAB.json');
+  const entriesPath = path.join(REPO_ROOT, 'entries/entries.json');
+  let vocab = null;
+  let entriesDoc = null;
+  try {
+    vocab = JSON.parse(fs.readFileSync(vocabPath, 'utf8'));
+  } catch (_) {
+    vocab = null; // 词表缺失 = 接线表不存在，不猜、不报一堆假缺
+  }
+  try {
+    entriesDoc = JSON.parse(fs.readFileSync(entriesPath, 'utf8'));
+  } catch (_) {
+    entriesDoc = null;
+  }
+  if (!vocab || !entriesDoc) return;
+  checksRun += 1;
+  const stateOf = new Map();
+  for (const cap of Array.isArray(vocab.capabilities) ? vocab.capabilities : []) {
+    if (cap && typeof cap.id === 'string') stateOf.set(cap.id, cap.state);
+  }
+  const entries = Array.isArray(entriesDoc.entries) ? entriesDoc.entries : [];
+  for (const entry of entries) {
+    checksRun += 1;
+    const id = entry && typeof entry.id === 'string' ? entry.id : '(unknown)';
+    const declared = Array.isArray(entry.capabilities) ? entry.capabilities : [];
+    if (declared.length === 0) {
+      addFinding('terminal-capability-gap', entriesPath, 0, `端 ${id} 未声明消费任何 core 能力：一核多终端要求端经 CoreHandle 消费能力，端清单的 capabilities 字段是唯一接线表（[DESIGN-ARCH-226] §4.2 裁决一）`);
+      continue;
+    }
+    for (const capId of declared) {
+      const state = stateOf.get(capId);
+      if (state === undefined) {
+        addFinding('terminal-capability-gap', vocabPath, 0, `端 ${id} 声明了词表外的能力 ${capId}：能力 id 以 CAPABILITY-VOCAB.json 为唯一真源，先加词条再改端声明`);
+        continue;
+      }
+      if (state === 'missing') {
+        addFinding('terminal-capability-gap', vocabPath, 0, `端 ${id} 声明消费 ${capId}，但该能力当前 missing（packages/core 内仍是 pendingMember）：先接线成员，再改端声明`);
+      }
+    }
+  }
+}
 // ── 运行 ────────────────────────────────────────────────────────────────────────
 checksRun += 1;
 checkCoreBoundaryImport();
@@ -642,6 +689,10 @@ if (lanMode) {
 {
   checksRun += 1;
   checkMetering();
+}
+{
+  checksRun += 1;
+  checkTerminalCapabilityGap();
 }
 
 counts['checks-run'] = checksRun;
