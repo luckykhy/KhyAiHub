@@ -13,6 +13,8 @@
  *   - network URL/domain whitelist (glob)
  *   - code-execution allowed languages + resource limits
  *   - sensitive operations that always force confirmation
+ *   - v2 三段式规则 `rules: {version:2, allow[], ask[], deny[]}`（permissionJson
+ *     契约；空三段 = 不改变任何行为，见 defaultPolicy 内注释）
  *
  * Design rules honored:
  *   - Zero hardcoded home dir: the file path is resolved via utils/dataHome.
@@ -74,6 +76,10 @@ function defaultPolicy() {
         '批量删除',
       ],
     },
+    // v2 三段式规则（permissionJson 契约，对标 mcode 的 permission.json v2）。
+    // **默认为空三段**：空数组 ⇒ 没有任何规则命中 ⇒ evaluate() 的行为与加这个键之前
+    // 逐字节一致。要启用需同时把 KHY_PERMISSION_JSON 打开（默认关）。
+    rules: { version: 2, allow: [], ask: [], deny: [] },
   };
 }
 

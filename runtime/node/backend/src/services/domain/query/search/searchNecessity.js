@@ -10,12 +10,13 @@
  *     既慢,又容易被劣质抓取结果带偏;
  *   - 反过来对「最新 / 今天 / 股价 / 天气」这类时效问题又偷懒凭记忆回答,给出陈旧答案。
  *
- * 本叶子给出确定性的三档判定 need ∈ required | optional | skip,并据此生成一段系统指令
- * (注入系统提示词而非用户消息,不发起任何工具调用,最终是否搜索仍由模型执行):
- *   - required:时效 / 实时 / 显式联网请求 → 命令模型「先搜再答,不得凭记忆」。
+ * 本叶子先判定来源 local-read | local-research | web-research | model-knowledge | unknown,
+ * 再给出确定性的三档联网必要性 need ∈ required | optional | skip,并据此生成一段系统指令
+ * (注入系统提示词而非用户消息,不发起任何工具调用):
+ *   - required:时效 / 实时 / 显式联网 / 外部文档 → 命令模型「先搜再答,不得凭记忆」。
  *     **零漏判是底线**:任何时效信号(复用 searchFreshness 的时间意图判定)都不会被判成 skip。
- *   - skip:稳定知识(定义 / 概念 / 原理)、写代码 / 调试、数学计算、翻译、创作、纯推理,
- *     且无任何时效 / 联网信号 → 提示模型「先用知识库直接作答,确实不确定再联网核实」。
+ *   - skip:已知本地文件 → 先用 Read;本地项目调研 → 用 Glob / Grep / Read 取本地证据;
+ *     稳定知识、写代码、数学计算、翻译、创作、纯推理 → 先用知识库直接作答。
  *   - optional:其余 / 拿不准 → 不注入(系统提示词字节不变),完全交给模型。
  *
  * 这是「是否搜索」第一次有程序化、确定性的判据,与 searchConvergence(搜索循环收口)、
@@ -66,25 +67,41 @@ const CODE_TASK_RE =
 const SELF_CONTAINED_RE =
   /(翻译|译成|译为|帮我算|计算一下|算一下|等于多少|求解|解方程|写(一?首|一?篇|一?个)?[^,，。!?！？\n]{0,12}?(诗|文章|故事|作文|文案|邮件|信|周报|日报|总结|提纲|大纲|脚本)|起个?名字?|取个?名字?|润色|改写(?!代码)|续写|出个?主意|头脑风暴|想几个|translate|calculate|compute|solve\s+(for|the)|write\s+(a\s+)?(poem|essay|story|email|letter|article)|brainstorm|come\s+up\s+with)/i;
 
-/**
- * 判定一次查询是否需要联网搜索。
- * @param {string} query
- * @param {object} [opts]
- * @param {object} [opts.env]
- * @returns {{ need:'required'|'optional'|'skip', reason:string, freshness?:string, directiveKind:('required'|'skip'|null) }}
- */
-function assessSearchNeed(query, opts = {}) {
-  const env = opts.env;
-  if (!isEnabled(env)) {
-    return { need: 'optional', reason: 'disabled', directiveKind: null };
-  }
+// 明确指向网页/外部来源的信号;裸「搜索/查一下」不在此列,避免盖过本地读取意图。
+const EXPLICIT_WEB_RE =
+  /(联网|上网|网上|互联网|网站|网页|官网|官方文档|外部资料|外部信息|web\s*search|web\s*fetch|search\s+(the\s+)?web|online|google\s+(it|for)|bing\s+(it|for))/i;
+const WEB_DOCS_RE =
+  /(文档|接口|参数|说明|readme|manual|documentation|api|reference|error\s*code)/i;
 
+const LOCAL_FILE_RE =
+  /(?:[\w@.-]+\.(?:md|markdown|js|jsx|ts|tsx|py|json|jsonc|ya?ml|toml|ini|cfg|conf|env|txt|log|csv|sql|html|css|scss|vue|svelte|go|rs|java|kt|c|h|cpp|hpp|sh|ps1|bat|cmd))\b/i;
+const LOCAL_READ_RE =
+  /(读取|阅读|通读|逐行读|读一下|读一读|读懂|查看|看一眼|打开).{0,32}(文件|代码|源码|仓库|项目|本地|目录|配置|日志|报错|堆栈|异常|readme|文档)/i;
+const LOCAL_RESEARCH_RE =
+  /(调研|研究|探索|排查|定位|分析|梳理|解释|说明|总结|搜索|查找|查询|检索|查一下|查查|查下).{0,32}(本地|项目|仓库|代码|源码|文件|配置|日志|报错|堆栈|异常|模块|函数)/i;
+const LOCAL_DEBUG_RE = /(这个|该|本地|项目|仓库|代码|源码).{0,16}(报错|堆栈|异常|日志|配置)/i;
+const LOCAL_DOC_REF_RE =
+  /(本地|项目|仓库|代码|源码).{0,16}(文档|readme|api|接口|参数|配置)/i;
+const LOCAL_CODE_RE =
+  /(调试|修复|重构|修改|debug|refactor|fix\s+(this|the|my)\s+(code|bug|error))/i;
+const EN_LOCAL_READ_RE =
+  /(read|open|inspect|review).{0,48}(file|code|source|repo|repository|project|local|config|log|error|stack\s*trace|readme)/i;
+const EN_LOCAL_RESEARCH_RE =
+  /(research|investigate|explore|search|find|locate|analy[sz]e|trace|summari[sz]e|explain).{0,48}(local|project|repo|repository|code|source|file|config|log|error|stack\s*trace|module|function)/i;
+const EN_LOCAL_DEBUG_RE =
+  /(this|the|local|project|repo|repository|code|source).{0,24}(error|exception|stack\s*trace|log|config)/i;
+
+/**
+ * 判定答案应从哪类来源取得。与 env 门控无关,供自动搜索、SOP 与提示词共用。
+ * @param {string} query
+ * @returns {{ source:'local-read'|'local-research'|'web-research'|'model-knowledge'|'unknown', reason:string, freshness?:string }}
+ */
+function assessInformationSource(query) {
   const q = String(query || '');
   if (!q.trim()) {
-    return { need: 'optional', reason: 'empty', directiveKind: null };
+    return { source: 'unknown', reason: 'empty' };
   }
 
-  // 1) 时效窗口(复用 searchFreshness 的意图判定)。任何窗口命中 → 时效问题。
   let freshWindow = null;
   try {
     if (_freshness && typeof _freshness.detectFreshness === 'function') {
@@ -94,29 +111,100 @@ function assessSearchNeed(query, opts = {}) {
     /* ignore */
   }
 
-  const explicit = EXPLICIT_SEARCH_RE.test(q);
-  const realtime = REALTIME_RE.test(q);
+  if (EXPLICIT_WEB_RE.test(q) || freshWindow || REALTIME_RE.test(q)) {
+    return {
+      source: 'web-research',
+      reason: EXPLICIT_WEB_RE.test(q)
+        ? 'explicit-web'
+        : freshWindow
+          ? 'time-sensitive'
+          : 'realtime-state',
+      freshness: freshWindow || (REALTIME_RE.test(q) ? 'auto' : undefined),
+    };
+  }
 
-  // ── required:必须联网 ─────────────────────────────────────────────
-  // 任何时效 / 实时 / 显式联网信号优先命中 → required。这一分支排在 skip 之前,
-  // 是「零漏判时效」的保证:哪怕同时含「解释一下」,只要带时效信号也判 required。
-  if (freshWindow || realtime || explicit) {
+  if (
+    LOCAL_FILE_RE.test(q) ||
+    LOCAL_READ_RE.test(q) ||
+    LOCAL_DOC_REF_RE.test(q) ||
+    EN_LOCAL_READ_RE.test(q)
+  ) {
+    return { source: 'local-read', reason: 'local-file' };
+  }
+
+  if (
+    LOCAL_RESEARCH_RE.test(q) ||
+    LOCAL_DEBUG_RE.test(q) ||
+    LOCAL_CODE_RE.test(q) ||
+    EN_LOCAL_RESEARCH_RE.test(q) ||
+    EN_LOCAL_DEBUG_RE.test(q)
+  ) {
+    return { source: 'local-research', reason: 'local-investigation' };
+  }
+
+  if (STABLE_KNOWLEDGE_RE.test(q) || CODE_TASK_RE.test(q) || SELF_CONTAINED_RE.test(q)) {
+    return { source: 'model-knowledge', reason: 'self-contained' };
+  }
+
+  if (WEB_DOCS_RE.test(q)) {
+    return { source: 'web-research', reason: 'documentation' };
+  }
+
+  if (EXPLICIT_SEARCH_RE.test(q)) {
+    return { source: 'web-research', reason: 'explicit-search' };
+  }
+
+  return { source: 'unknown', reason: 'undecided' };
+}
+
+/**
+ * 判定一次查询是否需要联网搜索。
+ * @param {string} query
+ * @param {object} [opts]
+ * @param {object} [opts.env]
+ * @returns {{ need:'required'|'optional'|'skip', source:'local-read'|'local-research'|'web-research'|'model-knowledge'|'unknown', reason:string, freshness?:string, directiveKind:('required'|'skip'|null) }}
+ */
+function assessSearchNeed(query, opts = {}) {
+  const env = opts.env;
+  if (!isEnabled(env)) {
+    return { need: 'optional', source: 'unknown', reason: 'disabled', directiveKind: null };
+  }
+
+  const q = String(query || '');
+  if (!q.trim()) {
+    return { need: 'optional', source: 'unknown', reason: 'empty', directiveKind: null };
+  }
+
+  const info = assessInformationSource(q);
+  if (info.source === 'web-research') {
     return {
       need: 'required',
-      reason: explicit ? 'explicit-search' : freshWindow ? 'time-sensitive' : 'realtime-state',
-      freshness: freshWindow || (realtime ? 'auto' : undefined),
+      source: info.source,
+      reason: info.reason,
+      freshness: info.freshness,
       directiveKind: 'required',
     };
   }
 
-  // ── skip:知识库可答 ───────────────────────────────────────────────
-  // 仅在确认是稳定知识 / 自足任务、且上面已确认无任何时效信号时。
-  if (STABLE_KNOWLEDGE_RE.test(q) || CODE_TASK_RE.test(q) || SELF_CONTAINED_RE.test(q)) {
-    return { need: 'skip', reason: 'stable-knowledge', directiveKind: 'skip' };
+  if (info.source === 'local-read' || info.source === 'local-research') {
+    return {
+      need: 'skip',
+      source: info.source,
+      reason: info.source,
+      directiveKind: 'skip',
+    };
   }
 
-  // ── optional:拿不准 → 交给模型 ────────────────────────────────────
-  return { need: 'optional', reason: 'undecided', directiveKind: null };
+  if (info.source === 'model-knowledge') {
+    return {
+      need: 'skip',
+      source: info.source,
+      reason: 'stable-knowledge',
+      directiveKind: 'skip',
+    };
+  }
+
+  return { need: 'optional', source: 'unknown', reason: 'undecided', directiveKind: null };
 }
 
 /**
@@ -130,6 +218,20 @@ function buildNecessityDirective(assessment, env) {
     return '';
   }
   if (assessment.directiveKind === 'skip') {
+    if (assessment.source === 'local-read') {
+      return [
+        '[搜索必要性] 这个请求指向已知的本地文件或代码。',
+        '请先用 Read 读取目标文件;需要定位时再用 Glob / Grep,不要自动联网搜索。',
+        '只有本地资料不足、且用户明确允许外部查证时,才使用 WebSearch / WebFetch。',
+      ].join('\n');
+    }
+    if (assessment.source === 'local-research') {
+      return [
+        '[搜索必要性] 这个请求需要调研本地项目,工具获取的是本地证据,不是联网数据。',
+        '请用 Glob / Grep / Read 先查仓库、代码、配置、日志或报错,基于本地证据作答。',
+        '不要自动联网搜索;只有本地证据不足、且用户明确允许外部查证时,才使用 WebSearch / WebFetch。',
+      ].join('\n');
+    }
     return [
       '[搜索必要性] 这个问题大概率你的知识库就能直接回答。',
       '请优先基于你已有的知识直接作答 —— 不要贸然联网搜索(搜索更慢,且劣质抓取结果可能把你带偏)。',
@@ -176,6 +278,7 @@ function routeSearchNecessity({ text, hasMedia = false, env } = {}) {
 
 module.exports = {
   isEnabled,
+  assessInformationSource,
   assessSearchNeed,
   buildNecessityDirective,
   routeSearchNecessity,

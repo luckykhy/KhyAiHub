@@ -84,9 +84,11 @@ async function maybePolish(skeleton, opts = {}) {
     if (!llmGenerate) {
       return { text: skeleton, polished: false, reason: 'no-provider' };
     }
-    const result = await llmGenerate(PROMPT + skeleton, {
-      maxTokens: Number(opts.maxTokens) || 2000,
-    });
+    const { withAuxiliaryOptions } = require('../../../auxiliaryModelOptions');
+    const result = await llmGenerate(
+      PROMPT + skeleton,
+      withAuxiliaryOptions({ maxTokens: Number(opts.maxTokens) || 2000 })
+    );
     if (!result || !result.success || !result.content) {
       return { text: skeleton, polished: false, reason: 'error' };
     }
