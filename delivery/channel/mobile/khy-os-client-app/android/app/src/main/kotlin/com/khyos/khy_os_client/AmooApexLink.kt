@@ -3,6 +3,7 @@ package com.khyos.khy_os_client
 import android.content.Context
 import android.util.Log
 
+import com.khyos.khy_os_client.apex.ApexBridge
 import com.khyos.khy_os_client.apex.ApexFallback
 import com.khyos.khy_os_client.apex.ApexHiddenApiGate
 import com.khyos.khy_os_client.apex.ApexHost
@@ -48,7 +49,7 @@ object AmooApexLink {
         if (!isInstalled(ctx)) return null
         if (!running.compareAndSet(false, true)) return null
         appContext = ctx.applicationContext
-        ApexHost.init(ctx)
+        ApexBridge.init(ctx)
         val id = "khy-" + UUID.randomUUID()
         job = id
         apexActive = true
@@ -173,7 +174,7 @@ object AmooApexLink {
             fail(ApexFallback.unavailableError(gate))
             return null
         }
-        return ApexHost.tick(op, text)
+        return ApexBridge.tick(op, text)
     }
 
     private fun bringAmooForeground(ctx: Context) {

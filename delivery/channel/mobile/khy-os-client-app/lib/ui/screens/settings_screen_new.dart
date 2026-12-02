@@ -20,6 +20,7 @@ import '../../core/services/device_control.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/design_tokens.dart';
 import '../../ui/widgets/amoo_mirror_config_section.dart';
+import '../../ui/widgets/amoo_mitm_card.dart';
 import '../../ui/widgets/local_model_section.dart';
 import '../../ui/widgets/vision_config_section.dart';
 import '../../ui/widgets/zen_key_binding_section.dart';
@@ -1375,6 +1376,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 onChanged: _toggleAmooDriver,
                 switchKey: const Key('amoo-driver-switch'),
               ),
+              const SizedBox(height: AppSpacing.dense),
+              const AmooMitmCard(),
               const SizedBox(height: AppSpacing.section),
               // ── Section: 微信 bot ──
               //

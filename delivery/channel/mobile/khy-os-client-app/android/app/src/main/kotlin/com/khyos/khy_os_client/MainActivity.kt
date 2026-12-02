@@ -2988,8 +2988,7 @@ class MainActivity : FlutterActivity() {
         val apexJob = if (route == "screen") null else AmooApexLink.ask(this, trimmed, timeoutMs)
         val job = apexJob ?: AmooLoop.ask(trimmed, timeoutMs)
         if (job != null) {
-            result.success(mapOf("ok" to true, "job" to job, "state" to "running",
-                "via" to if (apexJob != null) "direct" else "screen"))
+            result.success(mapOf("ok" to true, "job" to job, "state" to "running", "via" to if (apexJob != null) "direct" else "screen"))
             return
         }
         val why = AmooLoop.askResult().optString("error", "")
