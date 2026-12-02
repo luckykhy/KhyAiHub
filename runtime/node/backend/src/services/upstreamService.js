@@ -11,6 +11,7 @@
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -26,7 +27,8 @@ const STEPCLAW_GATEWAY_COMPONENT = `${STEPCLAW_PACKAGE}/.GatewayForegroundServic
 const STEPCLAW_SERVICE_COMPONENT = `${STEPCLAW_PACKAGE}/.service.StepClawService`;
 const STEPCLAW_STOP_ACTION = 'com.stepos.stepclaw.action.STOP';
 const GATEWAY_PORT = 18789;
-const AMOO_LOCAL_PORT = 8899;
+const AMOO_LOCAL_PORT = 8897;
+const AMOO_AGENTBUS_PORT = 18795;
 const TARGETS = new Set(['local', 'phone', 'gateway', 'all']);
 const MAX_ADB_OUTPUT = 64 * 1024;
 
@@ -44,6 +46,7 @@ function createUpstreamService(options = {}) {
   const adbRunner = options.runAdb || null;
   const portProbe = options.probeHostPort || null;
   const modelUpstreamReader = options.modelUpstreamReader || null;
+  const localProxyController = options.localProxyController || null;
   const logger = options.logger || (() => {});
   const now = options.now || (() => new Date());
   let xiaoyue = options.xiaoyue || null;
@@ -181,47 +184,95 @@ function createUpstreamService(options = {}) {
     });
   }
 
-  async function readLocalProxy() {
-    const forwardHealthy = await probeHostPort(AMOO_LOCAL_PORT);
+  function adapterRuntimePaths() {
+    const base = env.LOCALAPPDATA
+      ? path.join(env.LOCALAPPDATA, 'KhyAIHub', 'amoo-agentbus-proxy')
+      : path.join(os.homedir(), '.khyaihub', 'amoo-agentbus-proxy');
     return {
-      running: forwardHealthy,
-      forwardHealthy,
-      port: AMOO_LOCAL_PORT,
-      baseUrl: `http://127.0.0.1:${AMOO_LOCAL_PORT}/v1`,
-      detail: forwardHealthy
-        ? '本机 Amoo OpenAI 入口运行中（ADB forward）'
-        : '本机 Amoo OpenAI 入口未建立',
+      dir: base,
+      file: path.join(base, 'runtime.json'),
+      log: path.join(base, 'proxy.log'),
     };
   }
 
-  async function ensureAmooForward() {
-    const { config } = await resolveDevice();
-    await runAdb(buildAdbArgv(config, ['forward', `tcp:${AMOO_LOCAL_PORT}`, `tcp:${AMOO_LOCAL_PORT}`]));
+  function readAdapterRuntime() {
+    try { return JSON.parse(fs.readFileSync(adapterRuntimePaths().file, 'utf8')); }
+    catch { return null; }
   }
 
-  async function removeAmooForward() {
-    try {
-      const { config } = await resolveDevice();
-      await runAdb(buildAdbArgv(config, ['forward', '--remove', `tcp:${AMOO_LOCAL_PORT}`]), 5000);
-    } catch { /* best-effort cleanup */ }
+  async function readLocalProxy() {
+    const running = await probeHostPort(AMOO_LOCAL_PORT);
+    const runtime = readAdapterRuntime();
+    return {
+      running,
+      forwardHealthy: running,
+      port: AMOO_LOCAL_PORT,
+      pid: runtime?.pid || null,
+      baseUrl: `http://127.0.0.1:${AMOO_LOCAL_PORT}/v1`,
+      detail: running
+        ? '本机 Amoo AgentBus OpenAI 适配器运行中'
+        : '本机 Amoo AgentBus OpenAI 适配器未运行',
+    };
   }
 
   async function ensureLocalProxy() {
+    if (localProxyController) return localProxyController.ensure();
     const current = await readLocalProxy();
-    if (current.running && current.forwardHealthy) return { alreadyRunning: true, ...current };
-    await ensureAmooForward();
-    const deadline = Date.now() + 5000;
+    if (current.running) return { alreadyRunning: true, ...current };
+    const { serial } = await resolveDevice();
+    const script = path.join(repoRoot, 'scripts', 'amoo-agentbus-openai.cjs');
+    if (!fs.existsSync(script)) throw new Error(`未找到 Amoo AgentBus 适配器：${script}`);
+    const paths = adapterRuntimePaths();
+    fs.mkdirSync(paths.dir, { recursive: true });
+    const logFd = fs.openSync(paths.log, 'a');
+    const spawnEnv = {
+      ...env,
+      KHY_OPENCLAW_LOCAL_PORT: String(AMOO_LOCAL_PORT),
+      KHY_AMOO_AGENTBUS_PORT: String(AMOO_AGENTBUS_PORT),
+      KHY_PHONE_BRIDGE_ADB: resolveAdbPath(),
+      KHY_PHONE_BRIDGE_SERIAL: serial,
+      KHY_AMOO_API_TOKEN: amooToken,
+    };
+    if (process.versions.electron) spawnEnv.ELECTRON_RUN_AS_NODE = '1';
+    let child;
+    try {
+      child = spawnImpl(process.execPath, [script], {
+        detached: true,
+        windowsHide: true,
+        env: spawnEnv,
+        stdio: ['ignore', logFd, logFd],
+      });
+    } finally {
+      fs.closeSync(logFd);
+    }
+    child.unref();
+    fs.writeFileSync(paths.file, JSON.stringify({
+      pid: child.pid,
+      port: AMOO_LOCAL_PORT,
+      agentBusPort: AMOO_AGENTBUS_PORT,
+      serial,
+      startedAt: now().toISOString(),
+    }, null, 2) + '\n', { mode: 0o600 });
+    const deadline = Date.now() + 12000;
     while (Date.now() < deadline) {
       const next = await readLocalProxy();
       if (next.running) return { alreadyRunning: false, ...next };
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    throw new Error('本机 Amoo ADB 转发建立后仍未就绪');
+    throw new Error('Amoo AgentBus 适配器启动超时，请检查日志');
   }
 
   async function stopLocalProxy() {
-    await removeAmooForward();
-    return { ok: true, wasRunning: true };
+    if (localProxyController) return localProxyController.stop();
+    const runtime = readAdapterRuntime();
+    if (!runtime?.pid) return { ok: true, wasRunning: false, managed: false };
+    try { process.kill(runtime.pid); } catch { /* already gone */ }
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && await probeHostPort(AMOO_LOCAL_PORT)) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    try { fs.unlinkSync(adapterRuntimePaths().file); } catch { /* already gone */ }
+    return { ok: true, wasRunning: true, managed: true };
   }
 
   function probeLoopbackUrl(rawUrl) {
@@ -377,6 +428,8 @@ function createUpstreamService(options = {}) {
   }
 
   async function startPhoneBridge() {
+    const current = await readPhoneBridge();
+    if (current.running) return { alreadyRunning: true, ...current };
     const { config } = await resolveDevice();
     await runAdb(buildReviveArgv(config));
     const deadline = Date.now() + 12000;
@@ -398,6 +451,8 @@ function createUpstreamService(options = {}) {
   }
 
   async function startGateway() {
+    const current = await readGateway();
+    if (current.running) return { alreadyRunning: true, ...current };
     const { config } = await resolveDevice();
     try {
       await runAdb(buildAdbArgv(config, ['shell', 'am', 'start-service', '-n', STEPCLAW_GATEWAY_COMPONENT]));
