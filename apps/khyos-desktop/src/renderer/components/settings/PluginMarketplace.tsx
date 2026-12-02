@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 export interface EcoMarketSource {
   name?: string
@@ -923,13 +924,13 @@ function entriesCommands(
           </code>
           <span className="flex items-center gap-2 flex-wrap mt-1 text-foreground-muted">
             <CopyCommand command={entry.command} onError={onError} />
-            <span>写入上游自己的目录；KhyOS 不读取该目录</span>
+            <span>写入上游自己的目录；{APP_BRAND_NAME} 不读取该目录</span>
           </span>
         </div>
       )}
       {command && (
         <div>
-          <p className="text-foreground/70">{entry.khyCommand ? 'KhyOS 侧接入命令' : '接入命令'}</p>
+          <p className="text-foreground/70">{entry.khyCommand ? `${APP_BRAND_NAME} 侧接入命令` : '接入命令'}</p>
           <code className="block break-all rounded bg-foreground/5 px-2 py-1 font-mono text-foreground-muted mt-1">
             {command}
           </code>
@@ -1456,7 +1457,7 @@ export function PluginMarketplace({ search }: { search: string }) {
               VS Code（Open VSX）扩展市场、Kimi Code 公开插件市场、官方 MCP Registry 为实时检索；
               所有条目都经 <span className="font-mono">khy-market/1</span> 翻译协议归一到技能 / MCP / 拓展三个安装面。
               技能与 MCP 可直接安装或卸载，写入终端同一存储（「技能」「MCP 服务器」页同步出现）；
-              点条目看详情、填必填项、复制上游与 KhyOS 两侧命令；拓展类仍需终端{' '}
+              点条目看详情、填必填项、复制上游与 {APP_BRAND_NAME} 两侧命令；拓展类仍需终端{' '}
               <span className="font-mono">khy ext install</span>。
             </p>
             {payload && !degraded && (

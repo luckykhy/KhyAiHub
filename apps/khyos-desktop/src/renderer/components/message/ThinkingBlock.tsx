@@ -1,45 +1,48 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
+import {
+  filterEchoThinkingSteps,
+  isTraceEchoOfProduct,
+  selectThinkingPreview,
+  splitThinkingSteps,
+} from './thinkingStructure'
 
 /**
  * 思维链折叠块（assistant 消息专用）。
  * 默认收起，整条头部是唯一切换入口；text 为空时整体不渲染。
  *
- * enabled 来自设置项 settings.showReasoning（缺省 true，即不传时一律显示）。
- * 单一真源在主进程 settings.json，经 App → MessageList → MessageBubble 下传，
- * Redux 里不放副本；关闭时本块整体不渲染（不是渲染成空壳）。
- *
- * 收起态不等于「什么都看不见」：流式中头部带转圈 + 最后一句实时尾巴，
- * 展开后内容逐字长出并贴底滚动。默认收起是用户拍板的阅读密度，不因加动效而改。
+ * 主阅读路径只展示关键步骤；完整原始思考放进二级折叠，避免内心独白噪声。
+ * `showReasoning` 关闭时本块整体不渲染，但 MessageProcess 的关键步骤仍独立保留。
  */
 export function ThinkingBlock({
   text,
   isStreaming = false,
   enabled = true,
+  productText = '',
 }: {
   text: string
   isStreaming?: boolean
   enabled?: boolean
+  productText?: string
 }) {
-  // 空思维链不渲染空壳；settings.showReasoning 关闭时同样不渲染
   if (!text || enabled === false) return null
 
   const { t } = useTranslation()
-  // 默认收起 —— 用户要的「收取」态
   const [expanded, setExpanded] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
-  // 展开 + 流式时贴底：思考链每帧都在长，不贴底就永远停在第一段。
   useEffect(() => {
     if (!expanded || !isStreaming) return
     const el = bodyRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [expanded, isStreaming, text])
 
+  const rawSteps = useMemo(() => splitThinkingSteps(text), [text])
+  const steps = useMemo(() => filterEchoThinkingSteps(rawSteps, productText), [rawSteps, productText])
+  const echo = isTraceEchoOfProduct(text, productText)
+  const preview = selectThinkingPreview(steps, isStreaming)
   const title = isStreaming ? t('chat.reasoning.thinking') : t('chat.reasoning.thought')
-  // 收起来时给一行「最后在想什么」：整段不铺开，但用户能确认它确实在推进。
-  const tail = isStreaming ? text.trim().split(/\r?\n/).filter(Boolean).pop() || '' : ''
 
   return (
     <div className="mb-3 rounded-xl border border-border border-l-2 border-l-trajectory-reasoning bg-reasoning-surface overflow-hidden">
@@ -55,8 +58,11 @@ export function ThinkingBlock({
         </span>
         <span className="font-medium shrink-0">{title}</span>
         {isStreaming && <Spinner size="sm" className="shrink-0 text-trajectory-reasoning" />}
-        {!expanded && tail && (
-          <span className="min-w-0 flex-1 truncate text-xs font-normal text-foreground-muted">{tail}</span>
+        {!expanded && !echo && steps.length > 0 && (
+          <span className="min-w-0 flex-1 truncate text-xs font-normal text-foreground-muted">{preview}</span>
+        )}
+        {steps.length > 0 && (
+          <span className="shrink-0 text-xs text-foreground-muted">{steps.length}</span>
         )}
         <span className="text-xs text-foreground-muted ml-auto shrink-0">
           {expanded ? t('chat.message.collapse') : t('chat.message.expand')}
@@ -64,13 +70,51 @@ export function ThinkingBlock({
       </button>
       {expanded && (
         <div className="px-3 pb-3 animate-slide-down">
-          <div
-            ref={bodyRef}
-            className="text-xs leading-relaxed text-foreground-muted whitespace-pre-wrap break-words max-h-60 overflow-auto"
-          >
-            {text}
-            {isStreaming && <span className="khy-stream-caret" aria-hidden="true" />}
-          </div>
+          {echo ? (
+            <div className="text-xs text-foreground-muted" data-testid="chat-reasoning-echo">
+              {t('chat.reasoning.sameAsContent')}
+            </div>
+          ) : (
+            <>
+              {steps.length > 0 && (
+                <div className="mb-3" data-testid="chat-reasoning-key-steps">
+                  <div className="mb-1.5 text-[11px] font-medium text-foreground-muted">
+                    {t('chat.reasoning.keySteps')}
+                  </div>
+                  <ol className="space-y-2">
+                    {steps.map((step) => (
+                      <li key={step.index} className="flex gap-2">
+                        <span className="shrink-0 w-4 text-right tabular-nums text-[11px] opacity-70">
+                          {step.index}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium text-foreground/80">{step.headline}</span>
+                          {step.explanation && step.explanation !== step.headline ? (
+                            <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-muted">
+                              {step.explanation}
+                            </span>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              <details className="rounded-lg border border-border/50 bg-surface/40 px-3 py-2 text-xs">
+                <summary className="cursor-pointer select-none text-foreground-muted">
+                  {t('chat.reasoning.fullThinking')}
+                </summary>
+                <div
+                  ref={bodyRef}
+                  className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-muted max-h-60 overflow-auto"
+                  data-testid="chat-reasoning-full-text"
+                >
+                  {text}
+                  {isStreaming && <span className="khy-stream-caret" aria-hidden="true" />}
+                </div>
+              </details>
+            </>
+          )}
         </div>
       )}
     </div>

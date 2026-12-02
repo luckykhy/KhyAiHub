@@ -13,6 +13,7 @@ import {
   PathField,
   TextField,
 } from './fields'
+import { useEffect, useState } from 'react'
 import femaleIdle from '@/assets/pet/khy-pet-female-idle-cutout.png'
 import maleIdle from '@/assets/pet/khy-pet-male-idle-cutout.png'
 import koiIdle from '@/assets/pet/khy-pet-koi-idle-cutout.png'
@@ -24,6 +25,7 @@ import {
   DEFAULT_ACCOUNT_NAME,
   broadcastIdentity,
 } from '../../shared/chatIdentity'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 interface GeneralSettingsProps {
   settings: Record<string, unknown>
@@ -31,6 +33,57 @@ interface GeneralSettingsProps {
 }
 
 export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
+  // git 面板跟随工作区（B2）：真源是 backend/.env 的 KHY_GIT_PANEL_WORKSPACE_CWD，
+  // 与 CLI 同一份、不落 settings.json —— 所以这个开关的值经 IPC 直读 .env，不像
+  // 本页其它控件那样从 settings props 取。
+  const [gitPanelFollow, setGitPanelFollow] = useState(true)
+  const [gitPanelCwd, setGitPanelCwd] = useState('')
+  const [gitPanelError, setGitPanelError] = useState('')
+
+  useEffect(() => {
+    const api = (window as unknown as {
+      __KHYOS__?: { gitPanelGet?: () => Promise<{ ok: boolean; follow?: boolean; cwd?: string; error?: string }> }
+    }).__KHYOS__
+    void api?.gitPanelGet?.().then((res) => {
+      if (res?.ok) {
+        setGitPanelFollow(res.follow !== false)
+        setGitPanelCwd(typeof res.cwd === 'string' ? res.cwd : '')
+        setGitPanelError('')
+      } else {
+        setGitPanelError(res?.error || '读取失败')
+      }
+    }).catch(() => {
+      setGitPanelError('读取失败：请重启应用后重试')
+    })
+  }, [])
+
+  const writeGitPanelFollow = (v: boolean) => {
+    const api = (window as unknown as {
+      __KHYOS__?: {
+        gitPanelSet?: (follow: boolean) => Promise<{ ok: boolean; follow?: boolean; cwd?: string; error?: string }>
+        gitPanelGet?: () => Promise<{ ok: boolean; follow?: boolean; cwd?: string; error?: string }>
+      }
+    }).__KHYOS__
+    if (!api?.gitPanelSet) {
+      setGitPanelError('开关不可用：preload 未注入 __KHYOS__，请重启应用')
+      return
+    }
+    api.gitPanelSet(v).then((res) => {
+      if (res?.ok) {
+        setGitPanelFollow(res.follow !== false)
+        setGitPanelError('')
+        // 回读一次拿新 cwd（开关翻动的下一秒，面板作用的目录就换了）
+        void api.gitPanelGet?.().then((s: { ok: boolean; follow?: boolean; cwd?: string; error?: string }) => {
+          if (s?.ok && typeof s.cwd === 'string') setGitPanelCwd(s.cwd)
+        }).catch(() => {})
+      } else {
+        setGitPanelError(res?.error || '写入失败，请重试')
+      }
+    }).catch(() => {
+      setGitPanelError('写入失败：请重启应用后重试')
+    })
+  }
+
   return (
     <div className="max-w-3xl">
       {/* ── 引导 (ZCode s-7: first section on the General page) ── */}
@@ -68,11 +121,48 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
         />
       </SettingSection>
 
+      {/* ── 分支 ── */}
+      {/* 两个开关一个纯渲染（干净仓库也显示分支切换入口，真源 settings.json）、
+          一个跨进程（git 面板跟随工作区，真源 backend/.env，与 CLI 同一份）——
+          所以前者走 onChange，后者走本地 IPC 状态，不混。 */}
+      <SettingSection title="分支">
+        <ToggleField
+          label="干净仓库也显示分支切换入口"
+          description="审查面板头部默认只在有改动时显示分支切换。开启后，工作树干净（无改动）时也能列出、切换、新建分支。"
+          enabled={settings.gitBranchSwitcherAlwaysVisible !== false}
+          onChange={(v) => onChange('gitBranchSwitcherAlwaysVisible', v)}
+        />
+        <ToggleField
+          label="git 面板跟随工作区"
+          description="审查面板的 Git 状态与分支操作作用于设置里的当前工作区；关闭则用应用启动目录（历史行为）。与 CLI 是同一份配置。"
+          enabled={gitPanelFollow}
+          onChange={writeGitPanelFollow}
+        />
+        {gitPanelError && (
+          <div className="px-5 py-3 text-sm text-destructive">{gitPanelError}</div>
+        )}
+        {gitPanelCwd && (
+          <div className="py-3 text-xs text-foreground-muted break-all">当前目录：{gitPanelCwd}</div>
+        )}
+      </SettingSection>
+
       {/* ── 桌宠 ── */}
       {/* 角色真源是 settings.json 的 desktopPetCharacter（见 main/settingsStore.ts
           的 DEFAULTS），渲染层不再另存一份。选完顺手广播一个窗口事件，
           万一桌宠此刻挂在工作区里，它能立刻换人，不必等重挂载。 */}
+      {/* 桌宠总开关：false 时卡片彻底消失（角标也没有，2026-11-27 起 × 就是
+           「完全关闭」）。真源是 settings.json 的 desktopPetEnabled，卡片上的 ×
+           写的也是这一个键；改完广播 khy:pet-enabled，挂着的桌宠立刻生效。 */}
       <SettingSection title="桌宠">
+        <ToggleField
+          label="显示桌宠"
+          description="关闭后桌宠从界面完全消失，不留角标；重新打开后它会回到上次停留的位置。桌宠卡片上的 × 与此开关等效。"
+          enabled={settings.desktopPetEnabled !== false}
+          onChange={(v) => {
+            onChange('desktopPetEnabled', v)
+            window.dispatchEvent(new CustomEvent('khy:pet-enabled', { detail: v }))
+          }}
+        />
         <RadioField
           label="桌宠角色"
           description="选择悬浮在工作区左下角的桌宠形象。三位角色的性格不同：澪负责引导和陪伴，凯负责疑难和兜底，锦鲤负责好运和每日抽签。随时可以在桌宠卡片上直接切换。"
@@ -200,7 +290,7 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
         />
         <SelectField
           label="交互行为"
-          description="在 KhyOS 运行时将后续操作加入队列，或引导至下一轮工具调用后运行。"
+          description={`在 ${APP_BRAND_NAME} 运行时将后续操作加入队列，或引导至下一轮工具调用后运行。`}
           value={(settings.interactionBehavior as string) || 'queue'}
           onChange={(v) => onChange('interactionBehavior', v)}
           options={[
@@ -318,7 +408,7 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
         />
         <SaveField
           label="终端字体"
-          description="留空时自动探测系统终端配置；填写后作为 KhyOS 终端的字体覆盖。"
+          description={`留空时自动探测系统终端配置；填写后作为 ${APP_BRAND_NAME} 终端的字体覆盖。`}
           value={(settings.terminalFont as string) || ''}
           placeholder="留空自动继承，例如 MesloLGS NF, monospace"
           onChange={(v) => onChange('terminalFont', v)}

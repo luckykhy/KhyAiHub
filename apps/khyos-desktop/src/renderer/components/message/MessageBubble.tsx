@@ -1,8 +1,12 @@
 // khy-canary: Khy-20261102-299-VS1CK7JM
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { ThinkingBlock } from './ThinkingBlock'
+import { MessageProcess } from './MessageProcess'
+import type { DesktopTurnTranscript } from '../../../shared/desktopTranscript'
+import { parseFailureCard } from './failureCard'
+import type { FailureCardFields } from './failureCard'
 import { ChatEmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { SkeletonBubble } from '../ui/Skeleton'
@@ -37,6 +41,8 @@ interface Message {
   failed?: boolean
   /** 思维链全文（assistant 消息）；空 = 不渲染折叠块。 */
   reasoning?: string
+  /** Canonical process evidence shared by live and resumed turns. */
+  transcript?: DesktopTurnTranscript
   /** 思维链折叠块是否显示（settings.showReasoning；缺省 true = 显示）。 */
   showReasoning?: boolean
   error?: string
@@ -60,6 +66,143 @@ function describeGatewayError(content: string): { title: string; hint: string } 
     if (p.re.test(content)) return { title: p.title, hint: p.hint }
   }
   return null
+}
+
+// 提示文案里的 `命令` 段转行内代码章（后端 hint 表带反引号，直排会被当正文）。
+function renderHintText(hint: string, keyPrefix: string): ReactNode[] {
+  return hint
+    .split(/`([^`]+)`/g)
+    .map((seg, i) =>
+      i % 2 === 1 ? (
+        <code
+          key={`${keyPrefix}-${i}`}
+          className="px-1 py-0.5 rounded bg-input font-mono text-[11px] text-foreground"
+        >
+          {seg}
+        </code>
+      ) : seg ? (
+        <span key={`${keyPrefix}-${i}`}>{seg}</span>
+      ) : null
+    )
+}
+
+// 网关失败卡片：后端 failureCardModel 渲染的框线文本（为终端对齐设计）进聊天
+// 气泡会被 Markdown 揉碎——单换行不换行、宽体字符撑歪边框。渲染层把同一张卡
+// 解析回结构化字段（parseFailureCard），用真卡片呈现；解析失败走原有正文渲染。
+function FailureCardView({ card, raw }: { card: FailureCardFields; raw: string }) {
+  const dispatch = useAppDispatch()
+  const lastPrompt = useAppSelector((s: { message: { lastPrompt: string } }) => s.message.lastPrompt)
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(raw)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  const canRetry = Boolean(lastPrompt)
+
+  return (
+    <div className="rounded-xl border border-destructive/40 bg-destructive/5 overflow-hidden">
+      <div className="px-4 py-3 space-y-2.5">
+        <div className="flex items-start gap-2">
+          <Icon name="warning" size={14} className="text-destructive mt-0.5 shrink-0" />
+          <span className="flex-1 min-w-0 text-sm font-medium text-destructive leading-relaxed break-words">
+            {card.title}
+          </span>
+          <span className="shrink-0 px-1.5 py-0.5 rounded border border-destructive/40 font-mono text-[10px] leading-none text-destructive/80">
+            {card.code}
+          </span>
+        </div>
+
+        <div className="pl-6 min-w-0 space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap text-sm">
+            <span className="font-mono text-destructive">{card.channel || '未知通道'}</span>
+            {card.statusCode > 0 && (
+              <span className="px-1.5 rounded bg-destructive/15 font-mono text-[10px] text-destructive/80">
+                HTTP {card.statusCode}
+              </span>
+            )}
+            {card.virtualSkip && (
+              <span className="text-xs text-warning leading-relaxed">
+                该通道此前失败，处于冷却中——这是缓存跳过，不是新的上游拒绝
+              </span>
+            )}
+          </div>
+          {card.reason && (
+            <div className="text-sm text-foreground/80 leading-relaxed break-words">{card.reason}</div>
+          )}
+          {card.source && (card.source.pool || card.source.endpoint || card.source.model) && (
+            <div className="text-xs font-mono text-foreground-muted leading-relaxed break-all">
+              {[card.source.pool, card.source.endpoint, card.source.model]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          )}
+        </div>
+
+        {card.actions.length > 0 && (
+          <div className="pl-6">
+            <div className="text-xs font-semibold text-foreground-muted mb-1">下一步</div>
+            <ol className="space-y-1">
+              {card.actions.map((a, i) => (
+                <li key={i} className="flex gap-1.5 text-sm leading-relaxed break-words">
+                  <span className="text-foreground-muted tabular-nums shrink-0">{i + 1}.</span>
+                  <span className="min-w-0 text-foreground/80">{renderHintText(a, `action-${i}`)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {card.alternatives.length > 0 && (
+          <div className="pl-6 flex items-start gap-1.5 flex-wrap">
+            <span className="text-xs text-foreground-muted leading-5 shrink-0">可换</span>
+            {card.alternatives.map((alt, i) => (
+              <code
+                key={i}
+                className="px-1.5 py-0.5 rounded bg-input font-mono text-[11px] text-foreground/80 break-all"
+              >
+                {alt}
+              </code>
+            ))}
+          </div>
+        )}
+
+        {card.noiseCount > 0 && (
+          <div className="pl-6 text-xs text-foreground-muted leading-relaxed break-words">
+            另有 {card.noiseCount} 个通道未安装/未启用
+            {card.noiseNames.length > 0 ? `（${card.noiseNames.join(', ')}）` : ''}——与本轮失败无关
+          </div>
+        )}
+
+        {card.resumable && (
+          <div className="pl-6 text-xs text-foreground-muted leading-relaxed">
+            本轮可恢复：重试或说「继续」即可，不必重新开始
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 pt-0.5">
+          {canRetry && (
+            <button
+              onClick={() => dispatch(requestRetry(lastPrompt))}
+              className="px-3 py-1.5 rounded-lg border border-destructive/40 text-xs text-destructive hover:bg-destructive/10 transition-colors inline-flex items-center gap-1.5"
+              title="用出错前的提问重新发送"
+            >
+              <Icon name="rotate-ccw" size={12} />
+              <span>重试</span>
+            </button>
+          )}
+          <button
+            onClick={handleCopy}
+            className="px-3 py-1.5 rounded-lg border border-border text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors inline-flex items-center gap-1.5"
+          >
+            {copied && <Icon name="check" size={12} />}
+            <span>{copied ? '已复制' : '复制错误信息'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // 错误卡片：AI 请求失败时替代普通正文渲染。红边卡片 + 映射后的中文诊断 +
@@ -216,6 +359,10 @@ export function MessageBubble({ message }: { message: Message }) {
   // 助手轮显示桌宠名 —— 「助手」是产品内角色词，用户认的是他自己那只桌宠。
   const { userName, assistantName } = useChatIdentity()
 
+  // 网关失败卡片：正文里带框线卡片块时改走结构化卡片渲染（解析不出走原路，
+  // 模型自己画的 ASCII 框不会被劫持——判据见 parseFailureCard 的标题签名）。
+  const parsedCard = !isUser ? parseFailureCard(message.content) : null
+
   return (
     // 消息流去表格化：此前每条消息一条通栏分隔线（border-b），读感像表格行
     // 而非对话。改为靠 py-4 的垂直间距分隔，层级由间距与用户轮的底板承担。
@@ -255,12 +402,19 @@ export function MessageBubble({ message }: { message: Message }) {
         </div>
       </div>
 
-      {/* 思维链（assistant 消息）—— 先于轨迹时间线，符合「思考 → 动作 → 答复」阅读序 */}
+      {message.role === 'assistant' && message.transcript ? (
+        <MessageProcess transcript={message.transcript} />
+      ) : null}
+
+      {/* 思维链（assistant 消息）—— 先于轨迹时间线，符合「思考 → 动作 → 答复」阅读序。
+          productText 传正文：正文已完整覆盖思维链时（模型只输出了思考过程），
+          同一段文本不在两个通道里各显示一遍。 */}
       {message.role === 'assistant' && message.reasoning ? (
         <ThinkingBlock
           text={message.reasoning}
           isStreaming={message.isStreaming}
           enabled={message.showReasoning !== false}
+          productText={message.content}
         />
       ) : null}
 
@@ -282,7 +436,14 @@ export function MessageBubble({ message }: { message: Message }) {
         <div className={`text-sm text-foreground pl-10 ${isUser ? 'flex justify-end' : ''}`}>
           {waitingFirstToken ? (
             <WaitingCard startedAt={message.timestamp} label={turnPhaseLabel} />
-          ) : hideEmptyStreamingBody ? null : message.role === 'assistant' && (message.failed || /^API Error:/i.test(message.content)) ? (
+          ) : hideEmptyStreamingBody ? null : message.role === 'assistant' && parsedCard ? (
+            <div className="space-y-2 max-w-[85%]">
+              <FailureCardView card={parsedCard.card} raw={message.content} />
+              {parsedCard.rest ? (
+                <MarkdownRenderer content={parsedCard.rest} isStreaming={message.isStreaming} />
+              ) : null}
+            </div>
+          ) : message.role === 'assistant' && (message.failed || /^API Error:/i.test(message.content)) ? (
             <ErrorCard message={message} />
           ) : (
             <MarkdownRenderer
@@ -297,7 +458,7 @@ export function MessageBubble({ message }: { message: Message }) {
   )
 }
 
-export function MessageList({ onQuickAction, composer, onRetryLoad, showReasoning = true }: {
+export function MessageList({ onQuickAction, composer, onRetryLoad, showReasoning = true, controlCard, controlPending = false }: {
   onQuickAction?: (prompt: string) => void
   // 空态首页把居中悬浮 composer 卡片嵌入问候语下方（ZC-ALIGN-005 E3）；
   // 非空态走底部固定 composer，此时传 undefined。
@@ -308,11 +469,25 @@ export function MessageList({ onQuickAction, composer, onRetryLoad, showReasonin
   // 离开设置页时重读主进程 settings.json 后下传；缺省 true 与设置开关的
   // `showReasoning !== false` 同口径，读不到设置时一律显示。
   showReasoning?: boolean
+  // 阻塞式「人在环」卡（审批 / 提问，App 层持有队列与 IPC）。渲染在消息流末尾 ——
+  // 那正是被它挂起的那次工具调用所在的位置；不放在列表上方：那个位置会先从内容区
+  // 扣掉一块高度，正文轨迹被挤成一条（2026-11-30 人报障）。toolExecutionPlacement
+  // 回归测试对「过程块不得压在列表最上方」的断言是同一个缺陷形态。
+  controlCard?: ReactNode
+  // 卡是否正在等待应答。只在它出现的瞬间把视图带到流末尾：轮次被它挂起，
+  // 卡片在视口外等于「看起来卡死了」；用户之后往上翻着读轨迹不被打断。
+  controlPending?: boolean
 }) {
   // Live messages from Redux — Composer dispatches addMessage / updateMessage,
   // App.tsx feeds host ai:chunk streams via appendMessageContent. The previous
   // static quicksort demo violated "state transparency" (fake chat content).
   const messages = useAppSelector((s: { message: { messages: StoreMessage[] } }) => s.message.messages)
+  // 滚动容器：审批/提问卡出现时把视图带到它面前（见下方 effect）。
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (controlPending && el) el.scrollTop = el.scrollHeight
+  }, [controlPending])
   // 会话加载状态：唯一真源在 messageSlice（发起置位、成功/失败都复位）。
   // 加载中 → 骨架；加载失败 → 显式错误态；都优先于空态判断。
   const sessionLoading = useSessionLoadSignal()
@@ -326,18 +501,21 @@ export function MessageList({ onQuickAction, composer, onRetryLoad, showReasonin
   // 消息行（正常列表与「重载失败但内容仍属本会话」的失败态共用一份渲染）
   // ⚠ messageRows 用 `as Message` 强转，新字段漏传不会报 TS 错、只会静默不生效
   // —— 思维链显隐必须在这里显式传下去（见 Message.showReasoning）。
-  const messageRows = messages.map((msg) => (
+  const messageRows = messages
+    .filter((msg) => msg.role !== 'system')
+    .map((msg) => (
     <MessageBubble
       key={msg.id}
       message={{
         id: msg.id,
-        role: msg.role === 'system' ? 'assistant' : msg.role,
+        role: msg.role,
         content: msg.content,
         timestamp: msg.timestamp,
         isStreaming: msg.status === 'streaming' || msg.status === 'sending',
         failed: msg.status === 'error',
         error: msg.error,
         reasoning: selectMessageReasoning({ message: { messages } }, msg.id),
+        transcript: msg.transcript,
         showReasoning,
       } as Message}
     />
@@ -422,10 +600,14 @@ export function MessageList({ onQuickAction, composer, onRetryLoad, showReasonin
   }
 
   return (
-    <div className="flex-1 overflow-auto khy-tui">
+    <div className="flex-1 overflow-auto khy-tui" ref={scrollRef}>
       {/* 行宽约束：滚动容器保持全宽（终端底色整条贯通），正文行收进居中内容列 */}
       <div className="khy-content-col space-y-1">
         {messageRows}
+        {/* 阻塞式审批/提问卡：跟在本轮轨迹之后，即在被它挂起的那次工具调用后面。
+            包一层 px-5 与消息行同槽：卡片自带的 khy-content-col 会再收 32px，
+            宽出来正好与同轮工具执行面板齐宽。 */}
+        {controlCard && <div className="px-5">{controlCard}</div>}
       </div>
     </div>
   )

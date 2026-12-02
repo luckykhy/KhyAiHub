@@ -28,16 +28,17 @@ import {
   type ProxyState
 } from '../../keyManager/api'
 import { Icon } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
-// 探针结果徽标：status 分类与 main 侧 health.ts classify 同口径
-// （2xx→ok；401/403→auth；429→rate；5xx→upstream；另有 timeout）。
+// A 2xx response only counts as usable when it contains non-empty generated text.
 // 纯内存态（不落盘）：刷新页面即重新探测，不假装「历史上通过」。
 const PROBE_LABEL: Record<ModelsProbeResult['status'], string> = {
-  ok: '连通',
+  ok: '已生成文本',
   auth: '鉴权失败',
   rate: '限流',
   upstream: '上游错误',
-  timeout: '超时'
+  timeout: '超时',
+  empty: '响应无文本'
 }
 
 const PROBE_CLS: Record<ModelsProbeResult['status'], string> = {
@@ -45,7 +46,8 @@ const PROBE_CLS: Record<ModelsProbeResult['status'], string> = {
   auth: 'border-destructive/30 text-destructive bg-destructive/10',
   rate: 'border-warning/30 text-warning bg-warning/10',
   upstream: 'border-warning/30 text-warning bg-warning/10',
-  timeout: 'border-card-border text-foreground-muted bg-input'
+  timeout: 'border-card-border text-foreground-muted bg-input',
+  empty: 'border-warning/30 text-warning bg-warning/10'
 }
 
 // 非 anthropic 线卡片禁「应用（直连）」时附的文案：与 agentWriters.ts
@@ -92,7 +94,7 @@ export function ModelsPage({ standalone = false }: { standalone?: boolean }) {
   if (!api) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-foreground-muted bg-panel">
-        模型管理模块不可用：preload 未就绪，请重启 KhyOS 桌面端
+        模型管理模块不可用：preload 未就绪，请重启 {APP_BRAND_NAME} 桌面端
       </div>
     )
   }

@@ -1,5 +1,17 @@
 // khy-canary: Khy-20261102-296-79MZ89V2
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { CollaborationAction, CollaborationRequest, CollaborationResponse } from '../../../shared/collaboration'
+import {
+  buildBatchItemDecisions,
+  buildCollaborationResponse,
+  collaborationDiffPreview,
+  collaborationRemainingSeconds,
+  collaborationRequestView,
+  collaborationResourceText,
+  collaborationTypedPhrase,
+  collaborationTypedRequired,
+  formatCollaborationCountdown,
+} from '../../../shared/collaboration'
 
 interface ElicitationQuestion {
   id: string
@@ -9,54 +21,187 @@ interface ElicitationQuestion {
 }
 
 interface ElicitationPanelProps {
-  questions: ElicitationQuestion[]
-  onSubmit: (answers: Record<string, string>) => void
+  /** 旧宿主兼容形状。 */
+  questions?: ElicitationQuestion[]
+  /** 新 canonical 形状；存在时优先于 questions。 */
+  request?: CollaborationRequest
+  onSubmit?: (answers: Record<string, string>) => void
+  onRespond?: (response: CollaborationResponse) => void
   onDismiss?: () => void
+  submitting?: boolean
+  expired?: boolean
+  submitError?: string
 }
 
-export function ElicitationPanel({ questions, onSubmit, onDismiss }: ElicitationPanelProps) {
+const SCOPE_LABEL: Record<string, string> = {
+  once: '仅本次',
+  task: '本任务',
+  always: '始终允许',
+}
+
+function actionLabel(action: CollaborationAction): string {
+  if (action.scope !== 'once' && action.decision === 'allow') {
+    return `${action.label}（${SCOPE_LABEL[action.scope] || action.scope}）`;
+  }
+  return action.label;
+}
+
+function previewText(value: unknown): string {
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDismiss, submitting = false, expired = false, submitError }: ElicitationPanelProps) {
+  const legacyQuestions = questions || []
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<Record<string, unknown>>({})
   const [customAnswer, setCustomAnswer] = useState('')
+  const [customActive, setCustomActive] = useState(false)
   const [expanded, setExpanded] = useState(true)
+  const [selectedActionId, setSelectedActionId] = useState('')
+  const [typed, setTyped] = useState('')
+  const [allowedItemIds, setAllowedItemIds] = useState<string[]>([])
+  const [now, setNow] = useState(() => Date.now())
+  const expiredRef = useRef(false)
 
-  const current = questions[currentIndex]
-  const isLast = currentIndex === questions.length - 1
+  const canonicalQuestions = request?.questions || []
+  const isClarification = request?.kind === 'clarification'
+  const isBatch = request?.kind === 'batch'
+  const canonicalCurrent = isClarification ? canonicalQuestions[currentIndex] : undefined
+  const legacyCurrent = !isClarification ? legacyQuestions[currentIndex] : undefined
+  const isLast = currentIndex >= (isClarification ? canonicalQuestions.length : legacyQuestions.length) - 1
+  const remaining = request ? collaborationRemainingSeconds(request.expiresAt, now) : null
+  const requestView = request ? collaborationRequestView(request) : null
+  const typedPhrase = request ? collaborationTypedPhrase(request) : 'YES'
 
-  const handleSelect = (questionId: string, answer: string) => {
-    setAnswers(prev => ({ ...prev, [questionId]: answer }))
+  useEffect(() => {
+    if (!request) return
+    const preferred = request.actions.find((action) => action.recommended) || request.actions[0]
+    setSelectedActionId(preferred?.id || '')
+    setAllowedItemIds([])
+    setTyped('')
+    setAnswers({})
+    setCurrentIndex(0)
+    setCustomAnswer('')
+    setCustomActive(false)
+    expiredRef.current = false
+  }, [request])
+
+  useEffect(() => {
+    if (!request?.expiresAt) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [request?.expiresAt])
+
+  useEffect(() => {
+    if (remaining !== 0 || expiredRef.current || submitting || expired) return
+    expiredRef.current = true
+    onDismiss?.()
+  }, [remaining, onDismiss, submitting, expired])
+
+  const selectedAction = request?.actions.find((action) => action.id === selectedActionId)
+    || request?.actions.find((action) => action.recommended)
+    || request?.actions[0]
+  const typedRequired = !!request && collaborationTypedRequired(request, selectedAction)
+  const typedReady = !typedRequired || selectedAction?.decision !== 'allow' || typed === typedPhrase
+
+  const respondAction = (action: CollaborationAction, answerOverride?: Record<string, unknown>, itemIdsOverride?: string[]) => {
+    if (!request || !onRespond || submitting) return
+    const response = buildCollaborationResponse(request, {
+      actionId: action.id,
+      typed: typedRequired && action.decision === 'allow' ? typed : undefined,
+      answers: isClarification ? (answerOverride || answers) : undefined,
+      // 动作按钮的「允许本批」是明确全批授权；主提交按钮仍按勾选项精确提交。
+      itemDecisions: isBatch ? buildBatchItemDecisions(request, itemIdsOverride ?? allowedItemIds) : undefined,
+    })
+    if (response) onRespond(response)
   }
 
-  const handleSubmit = () => {
-    // 自定义回答必须并入本次提交的快照：handleSelect 走 setState 是异步的，
-    // 旧实现直接 onSubmit(answers) 会把刚输入的自定义答案丢掉（单题卡必现）。
-    const merged =
-      current.allowCustom && customAnswer.trim()
-        ? { ...answers, [current.id]: customAnswer.trim() }
-        : answers
-    if (current.allowCustom && customAnswer.trim()) {
-      handleSelect(current.id, customAnswer.trim())
+  const selectCanonicalOption = (questionId: string, optionId: string, multiSelect: boolean) => {
+    setCustomActive(false)
+    setCustomAnswer('')
+    setAnswers((previous) => {
+      if (!multiSelect) return { ...previous, [questionId]: optionId }
+      const prior = Array.isArray(previous[questionId]) ? previous[questionId] as unknown[] : []
+      return {
+        ...previous,
+        [questionId]: prior.includes(optionId) ? prior.filter((entry) => entry !== optionId) : [...prior, optionId],
+      }
+    })
+  }
+
+  const currentCustomAnswer = (): string | null => {
+    if (!canonicalCurrent) return null
+    if (customActive || (isClarification && canonicalCurrent.allowCustom && customAnswer.trim())) return customAnswer.trim() || null
+    return null
+  }
+
+  const submitCanonical = () => {
+    if (!request || !selectedAction || !typedReady || submitting) return
+    if (isClarification) {
+      const merged = { ...answers }
+      const custom = currentCustomAnswer()
+      if (canonicalCurrent && custom) merged[canonicalCurrent.questionId] = custom
+      const complete = canonicalQuestions.every((question) => {
+        const value = merged[question.questionId]
+        return Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.length > 0
+      })
+      if (!complete) return
+      respondAction(selectedAction, merged)
+      return
     }
-    onSubmit(merged)
+    respondAction(selectedAction)
+  }
+
+  const handleLegacySelect = (questionId: string, answer: string) => {
+    setAnswers((previous) => ({ ...previous, [questionId]: answer }))
+  }
+
+  const handleLegacySubmit = () => {
+    if (!legacyCurrent || !onSubmit || submitting) return
+    const merged = legacyCurrent.allowCustom && customAnswer.trim()
+      ? { ...answers, [legacyCurrent.id]: customAnswer.trim() }
+      : answers
+    onSubmit(merged as Record<string, string>)
   }
 
   const handleNext = () => {
     if (isLast) {
-      handleSubmit()
+      if (isClarification) submitCanonical()
+      else handleLegacySubmit()
     } else {
-      setCurrentIndex(i => i + 1)
+      setCurrentIndex((index) => index + 1)
       setCustomAnswer('')
+      setCustomActive(false)
     }
   }
 
+  if (!request && legacyQuestions.length === 0) return null
+
+  const title = request?.presentation.title || '需要确认'
+  const summary = request?.presentation.summary || ''
+  const headerKind = isBatch ? '批次确认' : isClarification ? '需要你选择' : '需要确认'
+
   return (
     <div className="khy-content-col my-3 rounded-xl border border-border bg-interaction-ask-surface overflow-hidden animate-slide-down">
-      {/* 头部 */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
-        <span className="text-sm">?</span>
-        <span className="text-sm font-medium text-interaction-ask-foreground">需要确认</span>
+        <span className="text-sm">{isClarification ? '?' : '!'}</span>
+        <span className="text-sm font-medium text-interaction-ask-foreground">{request ? headerKind : '需要确认'}</span>
+        {request?.stage && request.stage !== 'enforce' && (
+          <span className="rounded bg-surface-hover px-2 py-0.5 text-xs text-foreground-muted">协作预览</span>
+        )}
+        {remaining !== null && (
+          <span className={`text-xs tabular-nums ${remaining <= 30 ? 'text-warning' : 'text-foreground-muted'}`}>
+            {remaining > 0 ? `剩余 ${formatCollaborationCountdown(remaining)}` : '已到期'}
+          </span>
+        )}
         <span className="text-xs text-foreground-muted ml-auto">
-          {currentIndex + 1} / {questions.length}
+          {isClarification ? `${currentIndex + 1} / ${canonicalQuestions.length}` : request?.kind === 'batch' ? `${request.items.length} 项` : ''}
         </span>
         <button
           onClick={() => setExpanded(!expanded)}
@@ -66,20 +211,197 @@ export function ElicitationPanel({ questions, onSubmit, onDismiss }: Elicitation
         </button>
       </div>
 
-      {expanded && current && (
-        <div className="p-4">
-          {/* 问题 */}
-          <div className="text-sm text-foreground mb-3">{current.question}</div>
+      {expanded && request && (
+        <div className="p-4 space-y-3">
+          <div>
+            <div className="text-sm font-medium text-foreground">{title}</div>
+            {summary && <div className="text-xs text-foreground-muted mt-1 leading-relaxed">{summary}</div>}
+          </div>
 
-          {/* 选项 */}
-          {current.options && current.options.length > 0 && (
-            <div className="space-y-1.5 mb-3">
-              {current.options.map((option, i) => (
+          {isClarification && canonicalCurrent && (
+            <div className="space-y-3">
+              <div className="text-xs font-semibold text-foreground-muted">{canonicalCurrent.header}</div>
+              {canonicalCurrent.description && <div className="text-xs text-foreground-muted">{canonicalCurrent.description}</div>}
+              <div className="text-sm text-foreground">{canonicalCurrent.question}</div>
+              <div className="space-y-1.5">
+                {canonicalCurrent.options.map((option) => {
+                  const selected = customActive
+                    ? false
+                    : canonicalCurrent.multiSelect
+                      ? Array.isArray(answers[canonicalCurrent.questionId]) && (answers[canonicalCurrent.questionId] as unknown[]).includes(option.id)
+                      : answers[canonicalCurrent.questionId] === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      disabled={submitting}
+                      onClick={() => selectCanonicalOption(canonicalCurrent.questionId, option.id, canonicalCurrent.multiSelect)}
+                      className={`w-full text-left px-3 py-2.5 rounded-lg border transition-all text-sm ${
+                        selected
+                          ? 'border-brand bg-selected text-foreground'
+                          : 'border-card-border bg-card hover:bg-surface-hover text-foreground/80'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span>{option.label}</span>
+                        {option.id === canonicalCurrent.recommendedOptionId && (
+                          <span className="text-[10px] text-brand border border-brand/30 rounded px-1 py-px">推荐</span>
+                        )}
+                      </span>
+                      {option.description && <span className="block text-xs text-foreground-muted mt-1">{option.description}</span>}
+                      {option.preview !== undefined && (
+                        <span className="block whitespace-pre-wrap text-xs text-foreground-muted mt-1 font-mono">{previewText(option.preview)}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+              {canonicalCurrent.allowCustom && (
+                <div>
+                  <button
+                    disabled={submitting}
+                    onClick={() => { setCustomActive(true); setAnswers((previous) => ({ ...previous, [canonicalCurrent.questionId]: '' })) }}
+                    className={`w-full text-left px-3 py-2.5 rounded-lg border text-sm ${
+                      customActive ? 'border-brand bg-selected text-foreground' : 'border-card-border bg-card hover:bg-surface-hover text-foreground/80'
+                    }`}
+                  >
+                    Other（自定义回答）
+                  </button>
+                  {customActive && (
+                    <input
+                      value={customAnswer}
+                      disabled={submitting}
+                      onChange={(event) => setCustomAnswer(event.target.value)}
+                      placeholder="输入你的回答…"
+                      className="mt-2 w-full bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {isBatch && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs text-foreground-muted">
+                <button onClick={() => setAllowedItemIds(request.items.map((item) => item.itemId))} className="text-brand hover:underline">全选</button>
+                <button onClick={() => setAllowedItemIds([])} className="text-brand hover:underline">清空</button>
+                <span>可只批准部分项目；未勾选项目将拒绝。</span>
+              </div>
+              {request.items.map((item) => (
+                <label key={item.itemId} className="flex items-start gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    disabled={submitting}
+                    checked={allowedItemIds.includes(item.itemId)}
+                    onChange={() => setAllowedItemIds((previous) => previous.includes(item.itemId)
+                      ? previous.filter((id) => id !== item.itemId)
+                      : [...previous, item.itemId])}
+                    className="mt-1 accent-brand"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-medium text-foreground">{item.toolName} · {item.action}</span>
+                    <span className="block text-xs text-foreground-muted break-all">{collaborationResourceText(item.resource)}</span>
+                    {item.diffSummary && <span className="block text-xs text-foreground-muted mt-1">{item.diffSummary}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+
+          {!isClarification && !isBatch && (
+            <div className="rounded-lg border border-card-border bg-card px-3 py-2 text-xs space-y-1">
+              <div><span className="text-foreground-muted">工具：</span>{requestView?.tool}</div>
+              <div><span className="text-foreground-muted">目标：</span><span className="break-all">{requestView?.target}</span></div>
+              <div><span className="text-foreground-muted">风险：</span>{requestView?.risk}{requestView?.irreversible ? ' · 不可逆' : ''}</div>
+              {request && collaborationDiffPreview(request) !== undefined && (
+                <pre className="whitespace-pre-wrap break-all text-foreground-muted mt-1">{previewText(collaborationDiffPreview(request))}</pre>
+              )}
+            </div>
+          )}
+
+          {!isClarification && (
+            <div className="flex flex-wrap gap-2">
+              {request.actions.map((action) => (
                 <button
-                  key={i}
-                  onClick={() => handleSelect(current.id, option)}
+                  key={action.id}
+                  disabled={submitting}
+                  onClick={() => {
+                    if (isBatch && action.decision === 'allow') {
+                      respondAction(action, undefined, request.items.map((item) => item.itemId))
+                    } else {
+                      setSelectedActionId(action.id)
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs transition-colors ${
+                    selectedActionId === action.id
+                      ? 'border-brand bg-selected text-foreground'
+                      : 'border-card-border bg-card hover:bg-surface-hover text-foreground-muted'
+                  }`}
+                >
+                  {actionLabel(action)}{action.recommended ? '（推荐）' : ''}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {typedRequired && selectedAction?.decision === 'allow' && (
+            <div>
+              <label className="block text-xs text-foreground-muted mb-1">此操作需要精确输入 {typedPhrase} 才能批准</label>
+              <input
+                value={typed}
+                disabled={submitting}
+                onChange={(event) => setTyped(event.target.value)}
+                placeholder={typedPhrase}
+                className="w-full bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused"
+              />
+            </div>
+          )}
+
+          {(submitting || submitError || expired) && (
+            <div className={`text-xs ${submitError ? 'text-warning' : 'text-foreground-muted'}`} role="status">
+              {submitting ? '正在提交，等待宿主确认…' : submitError || '该确认已过期，可重新提交查询状态。'}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-2">
+              {currentIndex > 0 && isClarification && (
+                <button disabled={submitting} onClick={() => { setCurrentIndex((index) => index - 1); setCustomAnswer(''); setCustomActive(false) }} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">上一题</button>
+              )}
+              {!isLast && isClarification && (
+                <button disabled={submitting} onClick={handleNext} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">下一题</button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {request.actions.filter((action) => isClarification ? action.decision !== 'answer' : action.decision === 'deny' || action.decision === 'discuss').map((action) => (
+                <button key={action.id} disabled={submitting} onClick={() => respondAction(action)} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">
+                  {action.label}
+                </button>
+              ))}
+              <button
+                onClick={submitCanonical}
+                disabled={submitting || !selectedAction || !typedReady || (remaining === 0 && !expired) || (isBatch && selectedAction.decision === 'allow' && allowedItemIds.length === 0)}
+                className="px-4 py-1.5 bg-interaction-ask-fill text-interaction-ask-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isBatch && selectedAction?.decision === 'allow' ? `允许所选 ${allowedItemIds.length} 项` : isClarification ? (isLast ? '提交' : '继续') : '确认'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {expanded && !request && legacyCurrent && (
+        <div className="p-4">
+          <div className="text-sm text-foreground mb-3">{legacyCurrent.question}</div>
+          {legacyCurrent.options && legacyCurrent.options.length > 0 && (
+            <div className="space-y-1.5 mb-3">
+              {legacyCurrent.options.map((option, index) => (
+                <button
+                  key={index}
+                  disabled={submitting}
+                  onClick={() => handleLegacySelect(legacyCurrent.id, option)}
                   className={`w-full text-left px-3 py-2.5 rounded-lg border transition-all text-sm ${
-                    answers[current.id] === option
+                    answers[legacyCurrent.id] === option
                       ? 'border-brand bg-selected text-foreground'
                       : 'border-card-border bg-card hover:bg-surface-hover text-foreground/80'
                   }`}
@@ -89,61 +411,36 @@ export function ElicitationPanel({ questions, onSubmit, onDismiss }: Elicitation
               ))}
             </div>
           )}
-
-          {/* 自定义回答 */}
-          {current.allowCustom && (
+          {legacyCurrent.allowCustom && (
             <div className="mb-3">
               <input
                 value={customAnswer}
-                onChange={e => setCustomAnswer(e.target.value)}
+                disabled={submitting}
+                onChange={(event) => setCustomAnswer(event.target.value)}
                 placeholder="输入你的回答…"
                 className="w-full bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused"
               />
             </div>
           )}
-
-          {/* 操作按钮 */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {currentIndex > 0 && (
-                <button
-                  onClick={() => setCurrentIndex(i => i - 1)}
-                  className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover"
-                >
-                  上一题
-                </button>
+                <button disabled={submitting} onClick={() => setCurrentIndex((index) => index - 1)} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">上一题</button>
               )}
               {!isLast && (
-                <button
-                  onClick={handleNext}
-                  className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover"
-                >
-                  下一题
-                </button>
+                <button disabled={submitting} onClick={handleNext} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">下一题</button>
               )}
             </div>
             <div className="flex items-center gap-2">
               {onDismiss && (
-                <button
-                  onClick={onDismiss}
-                  className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover"
-                >
-                  忽略
-                </button>
+                <button disabled={submitting} onClick={onDismiss} className="px-3 py-1.5 text-sm text-foreground-muted hover:text-foreground rounded-lg hover:bg-surface-hover">忽略</button>
               )}
-              <button
-                onClick={handleSubmit}
-                className="px-4 py-1.5 bg-interaction-ask-fill text-interaction-ask-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
-              >
+              <button disabled={submitting} onClick={handleLegacySubmit} className="px-4 py-1.5 bg-interaction-ask-fill text-interaction-ask-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity">
                 {isLast ? '提交' : '继续'}
               </button>
             </div>
           </div>
-
-          {/* 键盘提示 */}
-          <div className="mt-3 text-xs text-foreground-muted">
-            使用 Tab / 上下键选择，回车或空格选中
-          </div>
+          <div className="mt-3 text-xs text-foreground-muted">使用 Tab / 上下键选择，回车或空格选中</div>
         </div>
       )}
     </div>

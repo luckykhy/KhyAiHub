@@ -7,7 +7,12 @@
  *     workspace keeps every click it had before the pet existed;
  *   · it sits at z-40, below the app's own overlays (modals and the command
  *     center use z-50) and above the regular content;
- *   · it can be dragged, collapsed to a 32px brand badge, and put away.
+ *   · it never crosses the app's own chrome: the card is `fixed`, so its top
+ *     is geometrically clamped below the title bar (CONTENT_TOP) — on mount,
+ *     on drag, on resize and on every automatic-avoidance hop;
+ *   · it can be dragged and closed for good — × is a real close (the pet
+ *     disappears entirely, no badge left behind); reopen it from
+ *     设置 → 常规 → 桌宠 → 显示桌宠.
  *
  * The character is a real 3D model (GLB, Blender-built) rendered by
  * KhyPetModel on a native WebGL canvas — not a flat picture:
@@ -18,14 +23,15 @@
  *   · tap the character  → an idle line from that character, bubble auto-hides
  *   · tap the charm      → the daily fortune draw (same result all day)
  *   · tap the name       → switch between 澪 (female), 凯 (male) and 锦鲤 (koi)
- *   · tap ×              → collapse to the brand badge
+ *   · tap ×              → close the pet (reopen from 设置 → 桌宠)
  *
  * State lives in two places, each with a single owner:
- *   · position / collapsed → localStorage (khy_pet_pos / khy_pet_hidden);
- *     these are window-local UI state, not app settings.
- *   · character → settings.json (settings.desktopPetCharacter). The settings
- *     page owns the choice (设置 → 常规 → 桌宠), this card can also flip it,
- *     and both write the same key so they never disagree.
+ *   · position → localStorage (khy_pet_pos / khy_pet_home); these are
+ *     window-local UI state, not app settings.
+ *   · character / form / enabled → settings.json (settings.desktopPetCharacter
+ *     / desktopPetForm / desktopPetEnabled). The settings page owns the choice
+ *     (设置 → 常规 → 桌宠), this card can also flip it, and both write the same
+ *     key so they never disagree.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
@@ -62,7 +68,6 @@ import {
 import { collectTextSpans, isPetOnTop, type Rect, type TextSpan } from './petTextProbe'
 
 const POS_KEY = 'khy_pet_pos'
-const HIDDEN_KEY = 'khy_pet_hidden'
 /** Where the pet goes back to once the text it was avoiding is gone. */
 const HOME_KEY = 'khy_pet_home'
 
@@ -78,6 +83,24 @@ const PET_CHARACTER_SETTING = 'desktopPetCharacter'
  *  Same single-source rule as the character: it lives in settings.json,
  *  not in localStorage. */
 const PET_FORM_SETTING = 'desktopPetForm'
+
+/** 总开关：false = 桌宠彻底消失。× 与设置页的「显示桌宠」写同一个键，
+ *  所以「从哪关的」不重要，「在哪开的」只有一个答案。 */
+const PET_ENABLED_SETTING = 'desktopPetEnabled'
+
+/**
+ * What each form actually is, in Chinese, for the header button's tooltip.
+ * The button itself keeps the short label (立绘 / 3D / 真人) because that is
+ * the shared vocabulary with the settings page — but a bare form name tells
+ * the user nothing about what will happen when they tap it, so the tooltip
+ * spells out the form and the click action (the aria-label carries the
+ * action alone).
+ */
+const PET_FORM_EXPLANATIONS: Record<PetForm, string> = {
+  relief: '立绘浮雕：把角色定妆照烘成带厚度的 2.5D 造型，最接近原设',
+  model: '3D 模型：程序化 Q 版造型，可以整圈旋转查看',
+  realistic: '写实真人 3D：真人比例的写实模型（资产未就绪时显示立绘，并会标注）',
+}
 
 type PetApi = {
   getSettings?: () => Promise<Record<string, unknown>>
@@ -112,6 +135,16 @@ const DEFAULT_LEFT = 24
 const DEFAULT_BOTTOM = 24
 /** Gap between the card's edge and the viewport edge when it parks itself. */
 const PARK_MARGIN = 12
+/**
+ * Top edge of the content area, in viewport coordinates: the title bar's
+ * height. The card is `fixed`, so without this bound it could be dragged (or
+ * restored / auto-moved) across the title bar and sit on the app's own
+ * chrome. This is a geometric clamp, not a z-index trick — raising the card
+ * above the title bar would only hide the problem, not remove it.
+ * Mirrors TITLEBAR_HEIGHT in layout/TitleBar.tsx; the uiKhyPetOverlay
+ * contract test fails when the two drift apart.
+ */
+const CONTENT_TOP = 48
 
 interface PetPosition {
   left: number
@@ -180,18 +213,20 @@ function clamp(value: number, min: number, max: number): number {
 function clampIntoView(position: PetPosition): PetPosition {
   // 窗口尺寸变了（缩放、换屏、分辨率变化）之后，之前存的位置可能落在视口外，
   // 桌宠就「找不到了」。这里把它拉回可见范围内。
+  // top's lower bound is the content area's top edge (below the title bar):
+  // restoring a persisted position must not cross the app chrome either.
   const maxLeft = Math.max(EDGE_MARGIN, window.innerWidth - CARD_WIDTH - EDGE_MARGIN)
-  const maxTop = Math.max(EDGE_MARGIN, window.innerHeight - CARD_HEIGHT - EDGE_MARGIN)
+  const maxTop = Math.max(CONTENT_TOP, window.innerHeight - CARD_HEIGHT - EDGE_MARGIN)
   return {
     left: Math.min(Math.max(position.left, EDGE_MARGIN), maxLeft),
-    top: Math.min(Math.max(position.top, EDGE_MARGIN), maxTop),
+    top: Math.min(Math.max(position.top, CONTENT_TOP), maxTop),
   }
 }
 
 export function KhyPet() {
   const fortune = useMemo(() => fortuneJson as unknown as PetFortuneData, [])
   const [position, setPosition] = useState<PetPosition | null>(null)
-  const [hidden, setHidden] = useState(false)
+  const [enabled, setEnabled] = useState(true)
   const [characterId, setCharacterId] = useState<PetCharacterId>('female')
   const [form, setForm] = useState<PetForm>('relief')
   const [bubble, setBubble] = useState<string | null>(null)
@@ -207,7 +242,6 @@ export function KhyPet() {
   /** Mirrors of the state the avoid-check needs to read without re-binding
    *  the interval on every render. */
   const positionRef = useRef<PetPosition | null>(null)
-  const hiddenRef = useRef(false)
   /** Where the user last parked the pet. The pet walks back here once the
    *  text it dodged is gone. */
   const homeRef = useRef<PetPosition | null>(null)
@@ -225,14 +259,16 @@ export function KhyPet() {
   // size, so it cannot be computed during the first render.
   useEffect(() => {
     const saved = readPosition()
-    const savedHidden = readString(HIDDEN_KEY)
     if (saved) {
       setPosition(clampIntoView(saved))
     } else {
-      setPosition({
+      const anchor: PetPosition = {
         left: DEFAULT_LEFT,
         top: Math.max(EDGE_MARGIN, window.innerHeight - DEFAULT_BOTTOM - CARD_HEIGHT),
-      })
+      }
+      // The default anchor goes through the same geometric gate: on a short
+      // window the bottom anchor could otherwise land behind the title bar.
+      setPosition(clampIntoView(anchor))
     }
     // 「家」= 用户上次停放桌宠的位置。没有记录时以恢复出来的位置为准，
     // 这样自动避让走开之后还有地方可回。
@@ -240,7 +276,6 @@ export function KhyPet() {
     homeRef.current = savedHome
       ? clampIntoView(savedHome)
       : (saved ? clampIntoView(saved) : null)
-    if (savedHidden === '1') setHidden(true)
     setReady(true)
     // The character comes from settings.json, not from localStorage — one
     // source of truth, the same one the settings page writes.
@@ -250,6 +285,8 @@ export function KhyPet() {
         if (isCharacterId(value)) setCharacterId(value)
         const formValue = s?.[PET_FORM_SETTING]
         if (isPetForm(formValue)) setForm(formValue)
+        // 关过的桌宠保持关着：不读这一项，× 关掉的重开应用又回来了。
+        if (s?.[PET_ENABLED_SETTING] === false) setEnabled(false)
       })
       .catch(() => {})
   }, [])
@@ -270,11 +307,17 @@ export function KhyPet() {
       const value = (event as CustomEvent<unknown>).detail
       if (isPetForm(value)) setForm(value)
     }
+    // 总开关也走广播：设置页关掉桌宠，挂着的卡片立刻消失（不是等重开应用）。
+    const onEnabled = (event: Event) => {
+      setEnabled((event as CustomEvent<unknown>).detail === true)
+    }
     window.addEventListener('khy:pet-character', onPick)
     window.addEventListener('khy:pet-form', onForm)
+    window.addEventListener('khy:pet-enabled', onEnabled)
     return () => {
       window.removeEventListener('khy:pet-character', onPick)
       window.removeEventListener('khy:pet-form', onForm)
+      window.removeEventListener('khy:pet-enabled', onEnabled)
     }
   }, [])
 
@@ -305,10 +348,6 @@ export function KhyPet() {
     positionRef.current = position
   }, [position])
 
-  useEffect(() => {
-    hiddenRef.current = hidden
-  }, [hidden])
-
   // ── 自动避让：挡住字就自己换个位置 ─────────────────────────────
   //
   // 桌宠是浮在工作区之上的，所以它确实会盖住下方的文字（聊天消息、文件名、
@@ -323,13 +362,13 @@ export function KhyPet() {
   //   · **只在明显更好时才挪**——目标位必须「空得多」（chooseEscapeSlot 里
   //     的 IMPROVE_FACTOR），否则它会在两个一样挤的角落之间来回蹦。
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !enabled) return
     const card = cardRef.current
     if (!card) return
 
     const check = () => {
       const current = positionRef.current
-      if (!current || hiddenRef.current) return
+      if (!current) return
       // 用户正在拖：别插手。
       if (dragRef.current) return
       const now = Date.now()
@@ -392,7 +431,10 @@ export function KhyPet() {
       awayRef.current = true
       clearStreakRef.current = 0
       autoMovedAtRef.current = now
-      const next: PetPosition = { left: target.left, top: target.top }
+      // candidateSlots' top slots hug the viewport top (margin 12 <
+      // CONTENT_TOP), so an automatic-avoidance hop must pass the same
+      // geometric gate — otherwise dodging text could dodge onto the title bar.
+      const next = clampIntoView({ left: target.left, top: target.top })
       setPosition(next)
       // 只持久化「当前在哪」，不持久化「家」——家是用户的意图，自动挪动
       // 只是临时避让，下次启动该回哪儿还得回哪儿。
@@ -401,7 +443,7 @@ export function KhyPet() {
 
     const timer = window.setInterval(check, CHECK_INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [ready])
+  }, [ready, enabled])
 
   const showBubble = useCallback((text: string) => {
     setBubble(text)
@@ -457,14 +499,13 @@ export function KhyPet() {
     })
   }, [])
 
-  const handleCollapse = useCallback(() => {
-    setHidden(true)
-    writeString(HIDDEN_KEY, '1')
-  }, [])
-
-  const handleRestore = useCallback(() => {
-    setHidden(false)
-    writeString(HIDDEN_KEY, '0')
+  const handleClose = useCallback(() => {
+    setEnabled(false)
+    // 写设置真源：关掉的状态要跨重启存活，只藏本地 state 的话重开应用又回来了。
+    void petApi()?.setSetting?.(PET_ENABLED_SETTING, false)?.catch(() => {})
+    // 自己广播一份：设置页此刻开着的话，它的开关要跟着灭（与 khy:pet-character
+    // 同一条规矩——卡片改的，设置页立刻知道）。
+    window.dispatchEvent(new CustomEvent('khy:pet-enabled', { detail: false }))
   }, [])
 
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
@@ -489,7 +530,7 @@ export function KhyPet() {
     drag.moved = true
     const next = {
       left: clamp(drag.originLeft + dx, EDGE_MARGIN, window.innerWidth - CARD_WIDTH - EDGE_MARGIN),
-      top: clamp(drag.originTop + dy, EDGE_MARGIN, window.innerHeight - CARD_HEIGHT - EDGE_MARGIN),
+      top: clamp(drag.originTop + dy, CONTENT_TOP, window.innerHeight - CARD_HEIGHT - EDGE_MARGIN),
     }
     setPosition(next)
   }, [])
@@ -522,23 +563,13 @@ export function KhyPet() {
 
   if (!ready) return null
 
+  // 关掉了就是什么都没有：不再留角标。重新打开走 设置 → 常规 → 桌宠 →
+  // 显示桌宠，位置记忆（khy_pet_pos）还在，回来时落在上次的地方。
+  if (!enabled) return null
+
   const style: CSSProperties = position
     ? { left: `${position.left}px`, top: `${position.top}px` }
     : { left: `${DEFAULT_LEFT}px`, bottom: `${DEFAULT_BOTTOM}px` }
-
-  if (hidden) {
-    return (
-      <button
-        type="button"
-        aria-label={`唤出桌宠（${character?.name ?? 'Khy OS'}）`}
-        onClick={handleRestore}
-        style={style}
-        className="fixed z-40 flex h-8 w-8 items-center justify-center rounded-full border border-brand/40 bg-background/90 shadow-md backdrop-blur transition-opacity hover:opacity-80"
-      >
-        <BrandMark size={18} />
-      </button>
-    )
-  }
 
   return (
     <div
@@ -557,15 +588,16 @@ export function KhyPet() {
       >
         <span className="flex min-w-0 items-center gap-1">
           <BrandMark size={14} />
-          <span className="truncate text-[10px] leading-none text-brand">{fortune.brand.name}</span>
+          <span className="truncate text-[11px] leading-none text-brand">{fortune.brand.name}</span>
         </span>
         {/* 三个按钮都不换行：多字角色名（锦鲤）曾把「立绘/锦鲤」挤成竖排。 */}
         <span className="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
           <button
             type="button"
             aria-label={PET_FORM_NEXT_LABELS[form]}
+            title={`${PET_FORM_EXPLANATIONS[form]}（点击${PET_FORM_NEXT_LABELS[form]}）`}
             onClick={handleToggleForm}
-            className="rounded px-1 text-[10px] leading-none text-brand/80 hover:bg-brand/15"
+            className="rounded px-1 text-[11px] leading-none text-brand/80 hover:bg-brand/15"
           >
             {PET_FORM_LABELS[form]}
           </button>
@@ -573,15 +605,16 @@ export function KhyPet() {
             type="button"
             aria-label="切换桌宠角色"
             onClick={handleSwitch}
-            className="whitespace-nowrap rounded px-1 text-[10px] leading-none text-brand/80 hover:bg-brand/15"
+            className="whitespace-nowrap rounded px-1 text-[11px] leading-none text-brand/80 hover:bg-brand/15"
           >
             {character?.name ?? '换装'}
           </button>
           <button
             type="button"
-            aria-label="收起桌宠"
-            onClick={handleCollapse}
-            className="rounded px-1 text-[10px] leading-none text-brand/80 hover:bg-brand/15"
+            aria-label="关闭桌宠"
+            title="关闭桌宠；在 设置 → 常规 → 桌宠 重新打开"
+            onClick={handleClose}
+            className="rounded px-1 text-[11px] leading-none text-brand/80 hover:bg-brand/15"
           >
             ×
           </button>
@@ -592,21 +625,21 @@ export function KhyPet() {
         <KhyPetModel characterId={characterId} form={form} lucky={lucky} onActivate={handleGreet} />
         {form === 'model' && !hasModelAssets(characterId) && (
           // 锦鲤还没有 Q 版 3D 模型：这一形态画的是立绘，卡片得说清楚。
-          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-background/85 px-1 text-[9px] leading-tight text-foreground/70">
+          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-background/85 px-1 text-[11px] leading-tight text-foreground/70">
             3D 模型待生成
           </span>
         )}
         {form === 'realistic' && !hasRealisticAssets(characterId) && (
           // 诚实提示：真人形态的资产是外部 AI 3D 服务出的模，还没进仓。
           // 桌宠此时画的是立绘（不能凭空消失），但必须说清楚它不是真人模型。
-          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-background/85 px-1 text-[9px] leading-tight text-foreground/70">
+          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-background/85 px-1 text-[11px] leading-tight text-foreground/70">
             真人模型待生成
           </span>
         )}
         {bubble && (
           <div
             role="status"
-            className="pointer-events-none absolute inset-x-0 top-0 rounded-lg border border-brand/30 bg-background/95 px-1.5 py-1 text-[10px] leading-tight text-foreground shadow-sm"
+            className="pointer-events-none absolute inset-x-0 top-0 rounded-lg border border-brand/30 bg-background/95 px-1.5 py-1 text-[11px] leading-tight text-foreground shadow-sm"
           >
             {bubble}
           </div>

@@ -150,6 +150,26 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
       { id: 'switch-theme-light', label: '切换主题到浅色', description: '浅色主题', icon: 'theme-light', category: '应用', action: () => applyTheme('light') },
     )
 
+    // ── 页面（侧栏已收掉这四个入口：窗口菜单 + 命令面板是仅有的两条路）──
+    list.push(
+      {
+        id: 'page-automations', label: '自动化', description: '打开自动化编排页',
+        icon: 'automation', category: '页面', action: () => { window.location.hash = '#/automations' },
+      },
+      {
+        id: 'page-plugins', label: '插件市场', description: '打开插件市场（设置 · 插件）',
+        icon: 'plugins', category: '页面', action: () => { window.location.hash = '#/settings/plugins' },
+      },
+      {
+        id: 'page-environments', label: '开发环境', description: '盘点已装工具链与版本、一键安装缺失项',
+        icon: 'code', category: '页面', action: () => { window.location.hash = '#/environments' },
+      },
+      {
+        id: 'page-models', label: '模型管理', description: '在主窗打开模型管理页（独立窗入口在窗口菜单）',
+        icon: 'models', category: '页面', action: () => { window.location.hash = '#/model-manager' },
+      },
+    )
+
     // ── Khy 命令（slash:list 真源，桌面不复制命令字面量）──
     // 只收 routed 行：prompt 类（技能/CC）在 Composer 的 / 菜单里接 aiSend 管线，
     // none 类没有执行通道 —— 两类都不进面板（不渲染点了没反应的项，诚实红线）。
@@ -194,13 +214,13 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
     return groups
   }, [filtered])
 
-  // 组序：静态四组在前，其后按 main 目录序，目录外的键按出现序补后。组头保持非交互
+  // 组序：静态五组在前，其后按 main 目录序，目录外的键按出现序补后。组头保持非交互
   // div（不折叠）：折叠会把面板里全部 khy 命令的键盘可达性交给鼠标，而今日的箭头
   // 导航本来就能到达每一行。
   const groupOrder = useMemo(() => {
     const present = Object.keys(grouped)
     const order: string[] = []
-    for (const key of ['任务', '视图', '文件', '应用']) {
+    for (const key of ['任务', '视图', '文件', '应用', '页面']) {
       if (present.includes(key)) order.push(key)
     }
     for (const g of khyGroups) {

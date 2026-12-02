@@ -42,6 +42,7 @@ import {
   Image as ImageIcon,
   Info,
   Key,
+  Layers,
   ListFilter,
   Menu,
   MessageSquare,
@@ -80,6 +81,9 @@ export type IconName =
   | 'search'
   | 'automation'
   | 'plugins'
+  // 模型管理：与「插件市场」共用 Puzzle 时两行并排分不开，层叠形（模型多层
+  // 编排）与拼图形是同一份 24 网格上的不同轮廓。
+  | 'models'
   // 账户区
   | 'remote-mobile'
   | 'settings'
@@ -300,6 +304,8 @@ export function Icon({ name, size = 15, className }: IconProps) {
       return <AutomationGlyph size={size} className={className} />
     case 'plugins':
       return <Puzzle size={size} strokeWidth={STROKE} className={className} aria-hidden="true" />
+    case 'models':
+      return <Layers size={size} strokeWidth={STROKE} className={className} aria-hidden="true" />
     case 'remote-mobile':
       return <RemoteMobileGlyph size={size} className={className} />
     case 'settings':

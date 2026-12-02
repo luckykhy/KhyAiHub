@@ -11,9 +11,11 @@ export type SettingsNavIconId =
   | 'general'
   | 'appearance'
   | 'models'
+  | 'familyVault'
   | 'browser'
   | 'cua'
   | 'remote'
+  | 'fileAssociation'
   | 'memory'
   | 'subagents'
   | 'plugins'
@@ -54,6 +56,14 @@ const GLYPHS: Record<SettingsNavIconId, ReactNode> = {
       <path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3" />
     </>
   ),
+  // 家庭保险库：盾牌 + 锁孔，与模型芯片明确区分。
+  familyVault: (
+    <>
+      <path d="M12 3.2 19 6v5.6c0 4.2-2.8 7.5-7 9.2-4.2-1.7-7-5-7-9.2V6z" />
+      <rect x="9.2" y="10.2" width="5.6" height="4.6" rx="1" />
+      <path d="M10.4 10.2V8.9a1.6 1.6 0 0 1 3.2 0v1.3" />
+    </>
+  ),
   // 浏览器控制：窗口 + 地址栏；左上三颗实心点表示窗口按钮。
   browser: (
     <>
@@ -79,6 +89,16 @@ const GLYPHS: Record<SettingsNavIconId, ReactNode> = {
       <path d="M9.7 10.6a3.5 3.5 0 0 1 4.6 0M10.9 12.2a1.8 1.8 0 0 1 2.2 0" />
       <circle cx="12" cy="13.9" r="0.9" fill="currentColor" stroke="none" />
       <path d="M10.5 17.8h3" />
+    </>
+  ),
+  // 文件关联：左侧文档页 + 箭头 + 右侧程序框，读作「这类文件交给哪个程序」。
+  // 与 commands 的终端方框、index 的放大镜刻意错开：三者都带框，但只有这枚是「两框一箭」。
+  fileAssociation: (
+    <>
+      <path d="M4 4h6l2 2v14H4z" />
+      <path d="M10 4v2h2" />
+      <path d="M12.4 12h1.2M13.6 12l-1.1-1.1M13.6 12l-1.1 1.1" />
+      <rect x="14.8" y="9" width="5.2" height="6" rx="1.2" />
     </>
   ),
   // 记忆：中心节点连三条分支，读作跨会话的关联记忆。
