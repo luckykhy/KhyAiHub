@@ -78,7 +78,7 @@ core-missing 指引**。但**无头 / 离机用户没有 Web UI**——他们唯
 =孤儿门。本轮把它接成 doctor 的一条 **info 级** check，直接服务送别礼首诉求（离机简单还原）
 与红线「pip `khy-os` 与 npm `@khy-os/khy-os` 版本号必须一致」。
 
-**判据来源**：运行版本 SSOT = `services/backend/package.json`（`khy --version` 同源，现 1.0.0）。
+**判据来源**：运行版本 SSOT = `runtime/node/backend/package.json`（`khy --version` 同源，现 1.0.0）。
 
 **接线（全 additive，与 OPS-139 主体同构）**：
 - 子门 `_dualInstallCheckEnabled(env)`：`default-on` + `_FALSY` off-words 回退；与父门 `KHY_DOCTOR_FRESH_INSTALL` 正交，可单独静默。

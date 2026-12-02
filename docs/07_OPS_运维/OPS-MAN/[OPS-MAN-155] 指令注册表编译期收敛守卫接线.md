@@ -2,7 +2,7 @@
 
 ## 背景与缺口(能力存在但没接线)
 
-`services/backend/src/services/directiveRegistryAudit.js` 是一枚**全实现的纯审计原语**,
+`runtime/node/backend/src/services/directiveRegistryAudit.js` 是一枚**全实现的纯审计原语**,
 其文件头明确写道:
 
 > 契约(纯叶子):零 IO、确定性、绝不抛。无门控——这是**审计原语**(被守卫测试消费),
@@ -35,7 +35,7 @@
 
 新增守卫测试并登记进 CI 安全套件——**不改任何运行时代码**(审计原语无门控,不需要):
 
-1. 新增 `services/backend/tests/services/directiveRegistryAudit.guard.test.js`(node:test 风格):
+1. 新增 `runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js`(node:test 风格):
    - 叶纯函数单元:一致→ok;检出 unregistered/orphaned/duplicates;shape 检出非法 tier/空 label;
      `extractComposedKeys` 仅在 compose 块内抽取、无调用→空数组不抛。
    - **接线守卫**:require 真 `directiveComposer.DIRECTIVE_REGISTRY`,读真 `cli/aiChatCore.js` 源,
@@ -54,9 +54,9 @@ philosophyDesign, laziness, installConfigGuard, goal, deliverySummaryFormat。
 ## 验证
 
 ```
-node --test services/backend/tests/services/directiveRegistryAudit.guard.test.js   # 7/7 绿
+node --test runtime/node/backend/tests/services/directiveRegistryAudit.guard.test.js   # 7/7 绿
 npm run test:maintainer:safety                                                     # 聚合 908 pass / 0 fail / 8 skip
-node --check services/backend/src/services/directiveRegistryAudit.js
+node --check runtime/node/backend/src/services/directiveRegistryAudit.js
 npm run check:maintainer:safety                                             # 映射表 + 元数据一致
 ```
 

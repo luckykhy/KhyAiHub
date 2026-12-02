@@ -4,8 +4,8 @@
 
 > 本文件为手写维护文档（此层是运行时接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-107（dev 侧
 > 来源可溯性对账 `scripts/lib/restoreProvenance.js`）。
-> 运行时判定改在 `services/backend/src/services/restoreProvenanceCheck.js`（bundled 纯叶·零 IO·绝不抛），
-> 接线改在 `services/backend/src/cli/handlers/publish.js` 的 `handleRestore` 成功横幅。
+> 运行时判定改在 `runtime/node/backend/src/services/restoreProvenanceCheck.js`（bundled 纯叶·零 IO·绝不抛），
+> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `handleRestore` 成功横幅。
 
 ## 这一层闭合什么：captureMode / includesUncommitted / dirty 是运行时死三字段
 
@@ -28,7 +28,7 @@ dev 侧早已写好纯叶 `scripts/lib/restoreProvenance.js`（`assessRestorePro
 共 4312 个文件 · commit 44a491fb · 目录布局原样
 ```
 
-`grep captureMode` / `grep includesUncommitted` 在 `services/backend/src/` 的还原代码里**零消费者**
+`grep captureMode` / `grep includesUncommitted` 在 `runtime/node/backend/src/` 的还原代码里**零消费者**
 = 死三字段（断桥）。
 
 ## 离机场景为什么最毒

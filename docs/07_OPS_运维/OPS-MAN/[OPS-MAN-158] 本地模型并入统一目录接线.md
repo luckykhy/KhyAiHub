@@ -2,7 +2,7 @@
 
 ## 背景 / 断桥
 
-`services/backend/src/services/gateway/localOllamaProbe.js` 是一个 never-throw、非阻塞的
+`runtime/node/backend/src/services/gateway/localOllamaProbe.js` 是一个 never-throw、非阻塞的
 适配器:复用 `ollamaModelManager` 的 `isOllamaRunning()` / `listModels()`(单一真源 `OLLAMA_HOST`,
 不重造 HTTP、不硬编端口),发现本地 Ollama 正在服务的模型,返回
 `{ running, models:[{id, source:'local'}], error }`。Ollama 未运行 / 未安装 / 探测超时 → 返回
@@ -58,9 +58,9 @@ if (live && _localModelCatalogEnabled()) {
 ## 验证
 
 ```
-node --check services/backend/src/services/gateway/modelCatalogGraph.js
-node --test services/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js   # 8/8
-node node_modules/jest/bin/jest.js services/backend/tests/modelCatalogGraph.test.js  # 32/32 既有回归
+node --check runtime/node/backend/src/services/gateway/modelCatalogGraph.js
+node --test runtime/node/backend/tests/gateway/localOllamaProbeCatalogWiring.test.js   # 8/8
+node node_modules/jest/bin/jest.js runtime/node/backend/tests/modelCatalogGraph.test.js  # 32/32 既有回归
 ```
 
 覆盖矩阵(见 `localOllamaProbeCatalogWiring.test.js`,require.cache 桩使 hermetic 零网络):

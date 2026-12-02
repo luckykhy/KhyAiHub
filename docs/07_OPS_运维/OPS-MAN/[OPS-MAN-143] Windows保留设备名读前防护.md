@@ -16,10 +16,10 @@
 ## 本次改动(全 additive · 门 `KHY_READFILE_WIN_DEVICE_GUARD` default-on · 门关字节回退历史行为)
 | 文件 | 改动 |
 | --- | --- |
-| `services/backend/src/tools/winDeviceReadGuard.js` | **新叶**(纯路径 · 零 IO · 绝不抛)。`classifyWindowsDevice(path, platform)` → `'reserved-name'` / `'device-namespace'` / `null`;`winDeviceGuardEnabled(env)`;`buildWinDeviceRefusal(info)`。 |
-| `services/backend/src/tools/readFile.js` | 在 `path.resolve` 之后、**`fs.statSync` 之前**接线(必须在触碰设备前拦下);fail-soft。 |
-| `services/backend/src/tools/FileReadTool/index.js` | **主读工具 `Read`**(面向模型 · `file_path` 形参 · `alwaysLoad`)。与 readFile.js 是**并行两条读路径**,模型多按 `Read` 惯例调用。其自有 `execute()` 走独立 `fs.existsSync`/`fs.statSync`,`validateInput` 只有 `validateNotDevicePath`(POSIX /dev/* 精确集)+ `validateNotUNCPath`(`\\` 前缀,拦得住 `\\.\COM1` 但**拦不住裸保留名**)→ win-device 卡死缺口在主路径**仍活着**。在 `path.resolve` 之后、`existsSync`/`statSync` 之前接同一守卫(同门 · fail-soft · 门关字节回退)。 |
-| `services/backend/tests/tools/winDeviceReadGuard.test.js` | 16 例:门控 / win32 正例(裸名 · 带扩展名 · 带目录 · 命名空间前缀)/ win32 反例(`CONFIG`/`COM10`/`foo.con`)/ 非 win32 平台门 / null-safe / 拒绝消息 / 源级接线(readFile.js **与** FileReadTool 均 require 守卫且排在 `statSync` 前)。 |
+| `runtime/node/backend/src/tools/winDeviceReadGuard.js` | **新叶**(纯路径 · 零 IO · 绝不抛)。`classifyWindowsDevice(path, platform)` → `'reserved-name'` / `'device-namespace'` / `null`;`winDeviceGuardEnabled(env)`;`buildWinDeviceRefusal(info)`。 |
+| `runtime/node/backend/src/tools/readFile.js` | 在 `path.resolve` 之后、**`fs.statSync` 之前**接线(必须在触碰设备前拦下);fail-soft。 |
+| `runtime/node/backend/src/tools/FileReadTool/index.js` | **主读工具 `Read`**(面向模型 · `file_path` 形参 · `alwaysLoad`)。与 readFile.js 是**并行两条读路径**,模型多按 `Read` 惯例调用。其自有 `execute()` 走独立 `fs.existsSync`/`fs.statSync`,`validateInput` 只有 `validateNotDevicePath`(POSIX /dev/* 精确集)+ `validateNotUNCPath`(`\\` 前缀,拦得住 `\\.\COM1` 但**拦不住裸保留名**)→ win-device 卡死缺口在主路径**仍活着**。在 `path.resolve` 之后、`existsSync`/`statSync` 之前接同一守卫(同门 · fail-soft · 门关字节回退)。 |
+| `runtime/node/backend/tests/tools/winDeviceReadGuard.test.js` | 16 例:门控 / win32 正例(裸名 · 带扩展名 · 带目录 · 命名空间前缀)/ win32 反例(`CONFIG`/`COM10`/`foo.con`)/ 非 win32 平台门 / null-safe / 拒绝消息 / 源级接线(readFile.js **与** FileReadTool 均 require 守卫且排在 `statSync` 前)。 |
 
 > 注:本守卫家族的门控**不登记进 flagRegistry**(与 `KHY_READFILE_SPECIAL_GUARD` 等四个兄弟一致);
 > 门语义与 HOW-TO-EXTEND 全写在叶子头注释里。

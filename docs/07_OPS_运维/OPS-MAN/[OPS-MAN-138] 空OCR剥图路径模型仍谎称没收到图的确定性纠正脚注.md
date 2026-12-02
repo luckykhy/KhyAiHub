@@ -41,7 +41,7 @@
 
 独立 default-on 门 `KHY_VISION_DENIAL_CORRECTION`。
 
-1. **纯叶** `services/backend/src/services/gateway/visionDenialCorrection.js`:
+1. **纯叶** `runtime/node/backend/src/services/gateway/visionDenialCorrection.js`:
    - `isEnabled(env)` — 门控(经 `flagRegistry`),default-on,仅 CANON off-words `{0,false,off,no}` 关。
    - `detectImageDenial(content)` — 正文是否在**否认收到图**:命中保守否认正则(`没有…图片` /
      `当前对话中没有…图片` / `无法描述不存在的内容` / `图片并未成功上传` 等,取自实测语料)**且未**同时命中

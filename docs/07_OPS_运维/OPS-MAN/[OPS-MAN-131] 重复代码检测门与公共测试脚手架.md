@@ -9,14 +9,14 @@
 用户诉求（逐字）：**「第一，把所有重复的函数提取成公共库，统一维护。第二，在 CI 里加了
 重复代码检测，超过三行相同就报警。」**
 
-OCR 网关测试族（`services/backend/tests/gateway/` 下 20 个 `.test.js`）在过去十几轮送别礼
+OCR 网关测试族（`runtime/node/backend/tests/gateway/` 下 20 个 `.test.js`）在过去十几轮送别礼
 里反复复制粘贴同一套测试脚手架（`_wireGateway` / `_makeRecordingAdapter` /
 `_makeRejectAdapter` / `_realExtractImageOcrDetails` / `_haveTesseract` / `_findPython` /
 PIL 渲图 / env 存还原）。人肉盯梢挡不住复制粘贴；本次把它一次性抽成公共库并加机器门。
 
 ## 两件事
 
-### 1) 公共测试脚手架 `services/backend/tests/gateway/_ocrGatewayHarness.js`
+### 1) 公共测试脚手架 `runtime/node/backend/tests/gateway/_ocrGatewayHarness.js`
 
 **参数化工厂**，一处实现吸收 20 个文件的差异（最终 content 串、单/级联适配器形态、
 是否捕获图、describe 分支、prompt 文案、env key 列表、渲染文字），与各文件原地 harness
@@ -59,7 +59,7 @@ imageService），头注释**不作**「纯叶子/零 IO」声明（否则 `chec
 ## 命令
 
 ```
-npm run check:duplication            # warn 扫默认 scope（services/backend/tests/gateway）
+npm run check:duplication            # warn 扫默认 scope（runtime/node/backend/tests/gateway）
 npm run check:duplication:strict     # 有 warning 即 exit 1
 npm run check:duplication:gate       # 硬门:∉基线 → error
 npm run check:duplication:baseline   # 生成/刷新 .duplication-baseline.json

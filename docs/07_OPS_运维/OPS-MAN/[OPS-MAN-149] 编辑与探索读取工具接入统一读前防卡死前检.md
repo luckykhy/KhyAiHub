@@ -54,7 +54,7 @@ check:maintainer:safety                       # exit0(map 条目已扩 editFile/
 
 ## 补记 — `unpack`(流式读取)execute-chokepoint 防御平价
 
-`grep -rlE "createReadStream" services/backend/src/tools/*.js` 只剩 `unpackTool.js` 一个流式读工具未接。
+`grep -rlE "createReadStream" runtime/node/backend/src/tools/*.js` 只剩 `unpackTool.js` 一个流式读工具未接。
 它经 `createReadStream → gunzip` 管道解包,对 FIFO/阻塞伪文件会**永久卡死**(实测直调 execute 卡死 = exit 124)。
 
 **可达性诚实甄别:** `unpack` 的特殊文件防护此前**只在 `validateInput.isFile()`**。而框架
@@ -68,7 +68,7 @@ exploreTool / replaceAtLocation)一致的**防御平价** —— 它们的守卫
 使其对未来 builtin 暴露 / 直调 execute 亦稳,并把「~2min 超时才结束的卡死」变为「1ms 干净拒绝」。全 additive、
 复用现有合成叶与族门(**无新门**)、族门关 `KHY_READFILE_SPECIAL_GUARD=0` → byte-revert(实测关门后重新卡死 = 证明改动即守卫本身)。
 
-验证:`node --test services/backend/tests/tools/filePreReadHangGuard.test.js` **19/19 绿**
+验证:`node --test runtime/node/backend/tests/tools/filePreReadHangGuard.test.js` **19/19 绿**
 (新增:源级接线断言 + execute 直调 FIFO 拒绝 `special:fifo` + 正常 `.gz` 往返非回归)。
 
 **教训补充:** ①「已被 validateInput 挡住」不等于「防御到位」——框架的 validateInput 强制是

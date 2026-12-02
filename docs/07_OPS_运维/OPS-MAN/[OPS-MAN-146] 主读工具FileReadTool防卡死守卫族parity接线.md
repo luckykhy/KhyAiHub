@@ -21,8 +21,8 @@
 
 | 文件 | 变更 |
 |---|---|
-| `services/backend/src/tools/FileReadTool/index.js` | `execute()` 内接三块守卫(与 readFile.js 同门、同叶函数):**special**(`KHY_READFILE_SPECIAL_GUARD`)在 `isDirectory` 后、图片检测前,用已算好的 `stat` 类型谓词拦 FIFO/设备;**pseudo**(`KHY_READFILE_PSEUDO_GUARD`)紧随其后,对 `/proc`·`/sys` 走可被 timeout 杀掉的子进程有界读;**binary + format**(`KHY_READFILE_BINARY_GUARD` / `KHY_READFILE_FORMAT_ROUTE`)包在 `if (!isImage)` 内、文本读取前,命中二进制先按格式路由到提取器、否则 OPS-121 拒绝。全部 fail-soft。 |
-| `services/backend/tests/tools/fileReadToolGuardParity.test.js` | **新测**(9 例):源级接线断言(三块 require + 门控消费 + 顺序:special/pseudo 排在图片检测与文本读取前、binary 仅对非图片生效)+ execute 行为断言(纯文本无回归 / 二进制被拒不解码 / .png 不被二进制守卫拦仍走图片路 / FIFO 瞬时拦下不卡死)。 |
+| `runtime/node/backend/src/tools/FileReadTool/index.js` | `execute()` 内接三块守卫(与 readFile.js 同门、同叶函数):**special**(`KHY_READFILE_SPECIAL_GUARD`)在 `isDirectory` 后、图片检测前,用已算好的 `stat` 类型谓词拦 FIFO/设备;**pseudo**(`KHY_READFILE_PSEUDO_GUARD`)紧随其后,对 `/proc`·`/sys` 走可被 timeout 杀掉的子进程有界读;**binary + format**(`KHY_READFILE_BINARY_GUARD` / `KHY_READFILE_FORMAT_ROUTE`)包在 `if (!isImage)` 内、文本读取前,命中二进制先按格式路由到提取器、否则 OPS-121 拒绝。全部 fail-soft。 |
+| `runtime/node/backend/tests/tools/fileReadToolGuardParity.test.js` | **新测**(9 例):源级接线断言(三块 require + 门控消费 + 顺序:special/pseudo 排在图片检测与文本读取前、binary 仅对非图片生效)+ execute 行为断言(纯文本无回归 / 二进制被拒不解码 / .png 不被二进制守卫拦仍走图片路 / FIFO 瞬时拦下不卡死)。 |
 
 ## 顺序不变量(为何这样排)
 

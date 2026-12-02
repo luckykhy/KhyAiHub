@@ -3,8 +3,8 @@
 > 本文件为手写维护文档（此层是运行时接线，无 `--gen-doc` 生成器）。承接还原诊断族
 > OPS-MAN-119（解密前预检 `restorePreflightCheck`）、OPS-MAN-128（解密后归档形制
 > `restoreArchiveExtractCheck`）、OPS-MAN-130（成功横幅来源可溯性 `restoreProvenanceCheck`）。
-> 判定叶：`services/backend/src/services/restorePathPortabilityCheck.js`（bundled 纯叶·零 IO·绝不抛）。
-> 接线：`services/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`（解包前枚举）
+> 判定叶：`runtime/node/backend/src/services/restorePathPortabilityCheck.js`（bundled 纯叶·零 IO·绝不抛）。
+> 接线：`runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`（解包前枚举）
 > 与 `handleRestore`（诚实横幅）。
 
 ## 这一层闭合什么：snapshot 是 path-blind，跨 OS 还原会「悄悄少文件」却只事后猜
@@ -107,8 +107,8 @@ Linux 开发者随手建的 `Foo.js` / `foo.js` 并存、或某个含冒号的�
 ## 验证
 
 ```
-node --check services/backend/src/services/restorePathPortabilityCheck.js
-node --check services/backend/src/cli/handlers/publish.js
+node --check runtime/node/backend/src/services/restorePathPortabilityCheck.js
+node --check runtime/node/backend/src/cli/handlers/publish.js
 npm run test:restore-path-portability          # 纯叶单测 25/25 全绿
 npm run test:maintainer:safety                 # 聚合无回归
 npm run arch:god                               # 改动文件不得新增超限
