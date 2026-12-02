@@ -40,7 +40,6 @@ function resolveRepoRoot(env = process.env) {
 
 function createUpstreamService(options = {}) {
   const env = options.env || process.env;
-  const amooToken = String(env.KHY_AMOO_API_TOKEN || 'sk-real-token');
   const repoRoot = options.repoRoot || resolveRepoRoot(env);
   const spawnImpl = options.spawnImpl || spawn;
   const adbRunner = options.runAdb || null;
@@ -121,8 +120,21 @@ function createUpstreamService(options = {}) {
       stopFile: path.join(base, 'intentional-stop.json'),
       statusFile: path.join(base, 'status.json'),
       logFile: path.join(base, 'watchdog.log'),
+      tokenFile: path.join(base, 'amoo-token.txt'),
     };
   }
+
+  function resolveAmooToken() {
+    const explicit = String(env.KHY_AMOO_API_TOKEN || '').trim();
+    if (explicit) return explicit;
+    try {
+      const stored = fs.readFileSync(watchdogPaths().tokenFile, 'utf8').trim();
+      if (stored) return stored;
+    } catch { /* fall through to legacy local token */ }
+    return 'sk-real-token';
+  }
+
+  const amooToken = resolveAmooToken();
 
   function isIntentionallyStopped() {
     try { return JSON.parse(fs.readFileSync(watchdogPaths().stopFile, 'utf8')).stopped === true; }
@@ -282,6 +294,9 @@ function createUpstreamService(options = {}) {
     if (!fs.existsSync(script)) throw new Error(`未找到 Amoo AgentBus 适配器：${script}`);
     const paths = adapterRuntimePaths();
     fs.mkdirSync(paths.dir, { recursive: true });
+    const tokenPaths = watchdogPaths();
+    fs.mkdirSync(tokenPaths.dir, { recursive: true });
+    fs.writeFileSync(tokenPaths.tokenFile, amooToken + '\n', { mode: 0o600 });
     const logFd = fs.openSync(paths.log, 'a');
     const spawnEnv = {
       ...env,
@@ -587,7 +602,10 @@ function createUpstreamService(options = {}) {
       try { actions.gateway = await startGateway(); } catch (error) { errors.gateway = redactSecrets(error.message || String(error)); }
     }
     if (!before.localProxy.running || !before.modelUpstream.reachable) {
-      try { actions.localProxy = await ensureLocalProxy(); } catch (error) { errors.localProxy = redactSecrets(error.message || String(error)); }
+      try {
+        if (before.localProxy.running && !before.modelUpstream.reachable) await stopLocalProxy();
+        actions.localProxy = await ensureLocalProxy();
+      } catch (error) { errors.localProxy = redactSecrets(error.message || String(error)); }
     }
     const current = await status();
     if (!current.modelUpstream.reachable && !errors.localProxy) {

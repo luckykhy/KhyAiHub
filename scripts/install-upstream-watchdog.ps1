@@ -14,6 +14,8 @@ $RepoRoot = Split-Path $PSScriptRoot -Parent
 $PortableRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
 $TaskName = 'Portable-KhyUpstreamWatch'
 $Watchdog = Join-Path $PSScriptRoot 'upstream-watchdog.cjs'
+$StateDir = Join-Path $env:LOCALAPPDATA 'KhyAIHub\upstream-watchdog'
+$TokenFile = Join-Path $StateDir 'amoo-token.txt'
 $LogDir = Join-Path $PortableRoot '4-output\logs'
 $LogFile = Join-Path $LogDir 'install-upstream-watchdog.log'
 
@@ -63,6 +65,14 @@ if ($Uninstall) {
 $node = Resolve-Node
 if (-not $node) { throw 'No Node runtime found (tried nodejs-runtime-22, nodejs-runtime, PATH).' }
 if (-not (Test-Path -LiteralPath $Watchdog)) { throw "Watchdog script not found: $Watchdog" }
+
+if (-not (Test-Path -LiteralPath $TokenFile)) {
+  New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
+  $token = 'sk-amoo-local-' + [guid]::NewGuid().ToString('N')
+  Set-Content -LiteralPath $TokenFile -Value $token -Encoding ASCII -NoNewline
+}
+$amooToken = (Get-Content -LiteralPath $TokenFile -Raw).Trim()
+Write-Log "Amoo local token ready (length=$($amooToken.Length))"
 
 $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($existing) {
