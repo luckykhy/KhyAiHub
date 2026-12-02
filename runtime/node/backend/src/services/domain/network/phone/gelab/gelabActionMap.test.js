@@ -130,12 +130,36 @@ test('TYPE emits a focus tap then a type step', () => {
   assert.equal(p.steps[1].verify, 'type');
 });
 
-test('TYPE prefers a live dump input box over the model guess', () => {
+test('TYPE prefers a trusted focused-field geometry over the model guess', () => {
   const p = plan('action: TYPE\nexplain: x\nvalue: hi\npoint: 500,900', {
     lastInputBox: { x: 1031, y: 1360 },
   });
   assert.deepEqual(p.steps[0].args, { x: 1031, y: 1360 });
   assert.equal(p.steps[0].tool, 'ui_tap');
+});
+
+test('adb TYPE uses numeric keyevents and never emits a bridge clipboard step', () => {
+  const p = plan('action: TYPE\nexplain: x\nvalue: hi 9\npoint: 500,900', { backend: 'adb' });
+  assert.equal(p.ok, true);
+  assert.equal(p.steps[0].tool, 'shell');
+  assert.deepEqual(p.steps[0].args.argv, ['input', 'tap', '600', '2403']);
+  assert.deepEqual(p.steps.slice(1).map((s) => s.args.argv), [
+    ['input', 'keyevent', '36'],
+    ['input', 'keyevent', '37'],
+    ['input', 'keyevent', '62'],
+    ['input', 'keyevent', '16'],
+  ]);
+  assert.ok(p.steps.every((s) => s.backend === 'adb'));
+  assert.doesNotMatch(p.observation, /hi 9/);
+});
+
+test('adb TYPE rejects unsupported text before emitting any step', () => {
+  for (const value of ['你好', 'Hello', 'a`b', 'a$b', 'a\nb']) {
+    const p = map.translateAction({ action: 'TYPE', explain: 'x', value }, { geometry: GEO, backend: 'adb' });
+    assert.equal(p.ok, false, value);
+    assert.equal(p.code, 'text_not_supported', value);
+    assert.equal(p.steps.length, 0, value);
+  }
 });
 
 test('BACK and HOME map to the global actions', () => {

@@ -163,7 +163,7 @@ test('empty and action-less output are coded, never thrown', () => {
   assert.equal(grammar.str2action('just some prose, no fields').code, 'no_action');
 });
 
-test('the action list is the full eleven and is frozen', () => {
+test('the action list is the full twelve and is frozen', () => {
   assert.equal(grammar.GELAB_ACTIONS.length, 12);
   assert.throws(() => { grammar.GELAB_ACTIONS.push('NOPE'); });
 });
@@ -188,7 +188,9 @@ test('describeAction renders one Chinese line per action', () => {
   assert.equal(grammar.describeAction({ action: 'HOME' }), '回到桌面');
   assert.equal(grammar.describeAction({ action: 'COMPLETE', return: 'done' }), '完成：done');
   assert.match(grammar.describeAction({ action: 'CALL_USER', value: 'pay', tag: 'confirm_action' }), /需要人介入/);
-  assert.match(grammar.describeAction({ action: 'TYPE', value: 'hello' }), /输入/);
+  const typed = grammar.describeAction({ action: 'TYPE', value: 'hello' });
+  assert.match(typed, /输入/);
+  assert.doesNotMatch(typed, /hello/);
   assert.equal(grammar.describeAction(null), '（无法描述的动作）');
 });
 
