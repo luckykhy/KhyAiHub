@@ -19,7 +19,7 @@ function mkTasks(n) {
 test('inferRole 按桶顺序判定角色', () => {
   assert.equal(inferRole('审计代码找漏洞'), 'audit');
   assert.equal(inferRole('跑测试'), 'verify');
-  assert.equal(inferRole('调研依赖'), 'explore');
+  assert.equal(inferRole('调研依赖'), 'research');
   assert.equal(inferRole('通读代码文件'), 'reading');
   assert.equal(inferRole('梳理项目结构'), 'map');
   assert.equal(inferRole('分析现有方案'), 'planner');
@@ -116,7 +116,7 @@ test('planDelegation roles 数组逐条镜像 subtasks 的推断角色', () => {
     { task: '跑测试 C' },
   ].concat(mkTasks(Math.max(0, LIMITS.MIN_SUBTASKS - 3)));
   const r = planDelegation({ subtasks });
-  assert.deepEqual(r.roles.slice(0, 3), ['implement', 'explore', 'verify']);
+  assert.deepEqual(r.roles.slice(0, 3), ['implement', 'research', 'verify']);
   assert.deepEqual(r.toolCall.params.subtasks.slice(0, 3).map((s) => s.role), r.roles.slice(0, 3));
 });
 

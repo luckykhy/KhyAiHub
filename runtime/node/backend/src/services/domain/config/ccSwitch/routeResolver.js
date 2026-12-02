@@ -123,8 +123,8 @@ function resolveCardRoute(route, ctx = {}) {
     adapterKey: 'api',
     preferredAdapter: 'api',
     preferredModel: route.modelId || card.defaultModel || null,
-    strictPreferred: false, // keep cascade fallback for robustness
-    userPinned: false,
+    strictPreferred: true,
+    userPinned: true,
     ccSwitchCardId: card.id,
     ccSwitchCardName: card.name,
     apiPoolProvider: poolProvider,

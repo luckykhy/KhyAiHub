@@ -367,6 +367,16 @@ const HUMAN_SENTENCES = Object.freeze({
     reason: '该通道的端点当前不可用，属瞬态故障',
     fix: '稍后重试即可自愈；仍失败请运行 /model 换一个更稳的通道',
   },
+  // 与 endpoint_unavailable 分两族：上游措辞是「Model is unavailable」（点名模型，不点名端点），
+  // 而通用规则 `/upstream request failed/` 会把带此前缀的模型级报错一并吃进来 → 误报成
+  // 「端点瞬态·稍后重试可自愈」。实测（2026-11-25，OpenCode Zen 400）正文正是
+  // `{"error":{"type":"server_error","message":"Upstream request failed: Model is unavailable."}}`。
+  // 模型级不可用对「重试」无感，用户该做的是换模型，不能被引去反复重试。
+  model_unavailable: {
+    label: '该模型当前不可用',
+    reason: '上游当前不提供这个模型（与本机网络/通道无关）',
+    fix: '重试无法自行恢复，请运行 /model 换一个模型',
+  },
   free_usage_limit: {
     label: '上游免费额度用尽',
     reason: '额度按出口 IP 计算，重试无用',
@@ -500,6 +510,10 @@ const _KIND_RULES = [
   { kind: 'free_tier', re: /freetiererror|free tier can only be used/i },
   { kind: 'region_error', re: /regionerror|not available in your (?:country|region)/i },
   { kind: 'model_unsupported', re: /modelerror|is not supported|unsupported model/i },
+  // 必须排在 endpoint_unavailable 之前：「upstream request failed: model is unavailable」
+  // 同时命中两条，模型级措辞更具体，先判它。反向不成立——「endpoint is unavailable」不含
+  // 「model is unavailable」，不会互相抢。
+  { kind: 'model_unavailable', re: /model is unavailable/i },
   { kind: 'endpoint_unavailable', re: /endpoint is unavailable|upstream request failed/i },
   // 上游私有 type 只进机器通道；这两个结构化族要转述成中文。
   { kind: 'bad_param', vendorType: 'invalidrequesterror', hasParam: true },

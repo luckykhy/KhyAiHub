@@ -136,6 +136,11 @@ function buildModelList(defaultModel, extraModels) {
  * @param {string} [input.service]    wire-format service for the pool key (default 'openai';
  *                                    must be one of VALID_SERVICES, e.g. 'anthropic')
  * @param {boolean} [input.ensureInit] when true, call pool.init() first (HTTP entry)
+ * @param {boolean} [input.allowKeyless] when true, zero parsed keys register a
+ *                                       keyless, catalog-visible provider instead
+ *                                       of throwing (zcodeCatalogImporter imports
+ *                                       a catalog the user fills keys into later;
+ *                                       existing pool keys are never touched)
  * @returns {{poolKey:string, displayName:string, endpoint:string, defaultModel:string,
  *            models:string[], keyCount:number, tier:string, service:string}}
  */
@@ -178,9 +183,10 @@ function registerCustomProvider(input = {}) {
     }
   }
 
-  // 1. add key(s) to the pool
+  // 1. add key(s) to the pool (zero keys is fine for allowKeyless catalog import:
+  //    registration only ever APPENDS to a pool, so existing keys survive)
   const parsedEntries = parseApiKeyEntries(input.keyInput, { endpoint, priority: 10 });
-  if (parsedEntries.length === 0) {
+  if (parsedEntries.length === 0 && !input.allowKeyless) {
     throw new Error('未解析到有效 API Key');
   }
   for (const entry of parsedEntries) {
@@ -245,7 +251,9 @@ function registerCustomProvider(input = {}) {
     keyCount: parsedEntries.length,
     tier,
     service,
-    firstKey: parsedEntries[0].key, // for the optional connection test
+    // absent (not undefined-string) when keyless — callers only use it for the
+    // optional connection test, which a keyless provider cannot run anyway
+    ...(parsedEntries.length > 0 ? { firstKey: parsedEntries[0].key } : {}),
   };
 }
 

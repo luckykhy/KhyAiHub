@@ -671,6 +671,7 @@ const LOOP_UNFINISHED_SIGNALS = [
 function buildHarnessDeliveryVerdict(input = {}) {
   const runtimeStopSignal =
     input.loopResult?.errorType ||
+    (input.loopResult?.taskClosure?.action === 'close_partial' ? 'close_partial' : null) ||
     LOOP_UNFINISHED_SIGNALS.find((signal) => !!input.loopResult?.[signal]) ||
     (input.loopResult?.stopped ? 'stop signal' : null);
   const runtimeFailed = !!runtimeStopSignal;
@@ -749,6 +750,7 @@ function buildHarnessDeliveryVerdict(input = {}) {
       runtime: {
         passed: !runtimeFailed,
         errorType: input.loopResult?.errorType || null,
+        taskClosure: input.loopResult?.taskClosure || null,
         stopped: !!input.loopResult?.stopped,
       },
       deliveryGate: input.deliveryGateReport

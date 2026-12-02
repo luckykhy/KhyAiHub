@@ -488,6 +488,12 @@ function _decodeRow(raw, index) {
  * @param {Row[]} [input.rows]          已排序的行
  * @param {(steps: ToolStep[]) => string} [input.describeGroup] 注入的组头生产者；
  *        本叶子不重算动词句，缺省则 title 留空由调用方回填
+ * @param {(steps: ToolStep[], policy?: object) => Array<{family:string, members:ToolStep[]}>} [input.mergeRuns]
+ *        [v1 卡片系统] 注入的「相邻聚合判据」（D1 纯叶子 `cli/cardMerge.js` 的 planStepRuns）。
+ *        **不传 ⇒ 走下方既有内联 Pass 2，输出与今日逐字节相同**（黄金判据见
+ *        `cli/cardMerge.test.js`）。D2 不 require D1（DOMAIN-DEPS），故策略只能由调用方注入
+ *        —— 只给 mergePolicy 而不给 mergeRuns 等于未注入，仍走内联判据。
+ * @param {object} [input.mergePolicy] 随 mergeRuns 传递的策略数据（粒度 / 类族细分开关）
  * @param {string} [input.defaultGroupId] 首个 step 之前的 narration/divider 挂点
  * @returns {ToolExecutionProjection}
  */
@@ -513,6 +519,26 @@ function projectToolExecution(input) {
   let groups;
   if (rawGroups.length) {
     groups = rawGroups.map((g) => buildToolGroup(g));
+  } else if (typeof bag.mergeRuns === 'function') {
+    // [v1 卡片系统] 注入点：调用方经 input.mergeRuns 把「相邻聚合判据」交给 D1 纯叶子
+    // cli/cardMerge.js 覆写（bag.mergePolicy 是随行的策略数据）。不传 mergeRuns ⇒ 本分支
+    // 不可达，下方既有 Pass 2 内联判据逐字节不变。本叶子绝不抛，这里再兜一层。
+    let runs;
+    try {
+      runs = bag.mergeRuns([...stepById.values()], bag.mergePolicy);
+    } catch {
+      runs = [];
+    }
+    if (!Array.isArray(runs)) runs = [];
+    const describe = typeof bag.describeGroup === 'function' ? bag.describeGroup : null;
+    groups = runs.map((run, i) =>
+      buildToolGroup({
+        id: `group-${i}`,
+        kind: bag.groupKind,
+        title: describe ? _str(describe(run.members)) : '',
+        steps: run.members,
+      })
+    );
   } else {
     // Pass 2：只合并在数组里相邻、且 family 相同的 step。
     const describe = typeof bag.describeGroup === 'function' ? bag.describeGroup : null;

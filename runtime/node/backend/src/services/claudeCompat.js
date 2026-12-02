@@ -429,6 +429,12 @@ function normalizeToolParams(toolName, params = {}) {
     if (!src.path && typeof src.file_path === 'string') {
       src.path = src.file_path;
     }
+    if (!src.path && typeof src.absolute_path === 'string') {
+      src.path = src.absolute_path;
+    }
+    if (!src.path && typeof src.absolutePath === 'string') {
+      src.path = src.absolutePath;
+    }
     if (!src.path && typeof src.filePath === 'string') {
       src.path = src.filePath;
     }
@@ -447,6 +453,12 @@ function normalizeToolParams(toolName, params = {}) {
     if (!src.path && typeof src.file_path === 'string') {
       src.path = src.file_path;
     }
+    if (!src.path && typeof src.absolute_path === 'string') {
+      src.path = src.absolute_path;
+    }
+    if (!src.path && typeof src.absolutePath === 'string') {
+      src.path = src.absolutePath;
+    }
     if (!src.path && typeof src.filePath === 'string') {
       src.path = src.filePath;
     }
@@ -458,6 +470,12 @@ function normalizeToolParams(toolName, params = {}) {
   if (normalizedTool === 'editFile' || normalizedTool === 'notebookEdit') {
     if (!src.file_path && typeof src.path === 'string') {
       src.file_path = src.path;
+    }
+    if (!src.file_path && typeof src.absolute_path === 'string') {
+      src.file_path = src.absolute_path;
+    }
+    if (!src.file_path && typeof src.absolutePath === 'string') {
+      src.file_path = src.absolutePath;
     }
     if (!src.file_path && typeof src.filePath === 'string') {
       src.file_path = src.filePath;
