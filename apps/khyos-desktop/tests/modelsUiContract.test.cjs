@@ -16,7 +16,7 @@
 //   M3 按钮响应        —— 结构判据（照 wiringRuntime 口径，指向 ModelsPage）
 //   M4 出口语义        —— standalone 与主窗整屏分支的出口不能互相错位
 //   M5 首次使用路径    —— 零卡片时必须有可点的下一步（不许卡死）
-//   M6 三个入口        —— Ctrl+Shift+M / 窗口菜单 / 侧栏按钮
+//   M6 三个入口        —— Ctrl+Shift+M / 窗口菜单 / 命令面板（侧栏入口已于 2026-11-26 迁出）
 //   M7 App.tsx 传参    —— standalone 必须是真值，不能硬编码
 //   M8 脱敏            —— keyId 只显示前 8 位
 //
@@ -225,10 +225,13 @@ test('M6: 入口② 窗口菜单项（TitleBar）', () => {
   assert.ok(/openModelsWindow\?:/.test(titleBarSrc), 'TitleBar 的 api 类型必须声明 openModelsWindow');
 });
 
-test('M6: 入口③ 侧栏按钮（WorkspaceSidebar，走主窗 hash 整屏分支）', () => {
-  assert.ok(/#\/model-manager/.test(sidebarSrc), '侧栏必须有 #/model-manager 入口');
-  const btn = sidebarSrc.match(/#\/model-manager[\s\S]{0,400}/);
-  assert.ok(/模型管理/.test(btn[0]), '侧栏入口必须标「模型管理」');
+test('M6: 入口③ 命令面板（CommandCenter，走主窗 hash 整屏分支）', () => {
+  // 2026-11-26 侧栏治理：侧栏入口迁到命令面板（Ctrl+K），三条活路 = 快捷键 /
+  // 窗口菜单 / 命令面板。断言跟着搬家，但「模型管理必须有主窗入口」这条契约不变。
+  const commandCenterSrc = read('src/renderer/components/message/CommandCenter.tsx');
+  assert.ok(/#\/model-manager/.test(commandCenterSrc), '命令面板必须有 #/model-manager 入口');
+  const row = commandCenterSrc.match(/[\s\S]{0,300}#\/model-manager/);
+  assert.ok(/模型管理/.test(row[0]), '命令面板入口必须标「模型管理」');
 });
 
 // ── M7 App.tsx 传参 ───────────────────────────────────────────────────────

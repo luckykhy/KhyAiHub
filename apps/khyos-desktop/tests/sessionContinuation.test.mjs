@@ -79,6 +79,64 @@ test('composePersistState：首轮铸标题，续写原样带回标题与创建�
   assert.equal(next.messages.length, 4)
 })
 
+// 回归（2026-11-30）：原标题为空时，旧实现在续写轮把它抹成 ''——
+// `title: input.title || (input.sessionId ? '' : titleForPrompt(input.prompt))`，
+// 而 sessionId 几乎从不为空（会话由后端 aiSession._persistLiveSession 先铸好
+// raw-UUID 再落盘），于是"首轮铸标题"那个分支是死代码。实测 245 条会话里 222 条
+// raw-UUID 会话中 214 条标题为空，侧栏按标题搜索永远搜不到它们。
+// 现在：标题为空就从 prior 里首轮用户话派生；用户改过名的仍原样带回。
+test('composePersistState：原标题为空时从首轮用户话派生，不抹空', () => {
+  const source = { type: 'manual', id: '' }
+  const recovered = composePersistState({
+    prior: [
+      { role: 'user', content: 'github上自动选择模型的智能体有哪些' },
+      { role: 'assistant', content: '旧答' },
+    ],
+    prompt: '继续',
+    reply: '新答',
+    sessionId: '94c7f81a-6447-4827-a129-be820127fcb1',
+    title: '',
+    cwd: 'D:/ws',
+    source,
+  })
+  assert.equal(recovered.title, 'github上自动选择模型的智能体有哪些')
+  assert.equal(recovered.messages.length, 4)
+
+  const renamed = composePersistState({
+    prior: [{ role: 'user', content: 'github上自动选择模型的智能体有哪些' }],
+    prompt: '继续',
+    reply: '新答',
+    sessionId: '94c7f81a',
+    title: '用户改的名',
+    cwd: 'D:/ws',
+    source,
+  })
+  assert.equal(renamed.title, '用户改的名', '用户改过名的会话不被覆盖')
+
+  const noUser = composePersistState({
+    prior: [{ role: 'assistant', content: '只有助手' }],
+    prompt: '本轮的问题',
+    reply: '答',
+    sessionId: 'x',
+    title: '',
+    cwd: 'D:/ws',
+    source,
+  })
+  assert.equal(noUser.title, '本轮的问题', '历史里没有 user 时退回当前 prompt')
+
+  const structuredUser = composePersistState({
+    prior: [{ role: 'user', content: [{ type: 'text', text: '结构化用户话' }] }],
+    prompt: '继续',
+    reply: '答',
+    sessionId: 'x',
+    title: '',
+    cwd: 'D:/ws',
+    source,
+  })
+  // content 是块数组（非字符串）时取不到文本，退回当前 prompt，而不是写进 [object Object]
+  assert.equal(structuredUser.title, '继续')
+})
+
 test('续写同一会话：消息接在链上，标题与创建时间不被重写', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-session-cont-'))
   process.env.KHY_PROJECT_DATA_HOME = path.join(home, 'khy')

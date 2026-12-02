@@ -19,6 +19,7 @@ const ts = require('typescript');
 
 const projectRoot = join(__dirname, '..');
 const listPath = join(projectRoot, 'src', 'renderer', 'components', 'layout', 'sessionListLoad.ts');
+const displaySafetyPath = join(projectRoot, 'src', 'shared', 'desktopDisplaySafety.ts');
 const appLayoutPath = join(projectRoot, 'src', 'renderer', 'components', 'layout', 'AppLayout.tsx');
 const sidebarPath = join(projectRoot, 'src', 'renderer', 'components', 'layout', 'WorkspaceSidebar.tsx');
 const preloadPath = join(projectRoot, 'src', 'preload', 'index.ts');
@@ -43,13 +44,17 @@ function loadCjs(src, stubs) {
   return module.exports;
 }
 
-const list = loadCjs(read(listPath));
+const displaySafety = loadCjs(read(displaySafetyPath));
+const list = loadCjs(read(listPath), { '../../../shared/desktopDisplaySafety': displaySafety });
 const {
   resolveSessionListView,
   describeSessionListError,
   describeSessionListEmpty,
   nextRetryDelay,
   resolveSessionTitle,
+  sessionMatchesQuery,
+  buildInFlightTask,
+  IN_FLIGHT_TASK_ID,
   SESSION_LIST_RETRY_DELAYS_MS,
   SESSION_LIST_TIMEOUT_MS,
 } = list;
@@ -164,6 +169,85 @@ test('resolveSessionTitle：空白的占位标题也要被当成未命名', () =
   );
 });
 
+// ── D2. 搜索口径：标题 + 首条用户消息 ────────────────────────────────
+//
+// 2026-11-30 人报障「左边搜不到右侧的对话」：用户拿自己刚问的话（github上自动
+// 选择模型的智能体有哪些）去搜，侧栏那一行的 title 是注入提示词/旧标题，
+// 只匹配标题就永远搜不到。首条用户消息才是这轮对话的主题。
+
+test('sessionMatchesQuery：空搜索词命中全部', () => {
+  assert.strictEqual(sessionMatchesQuery({ title: '随便' }, ''), true);
+  assert.strictEqual(sessionMatchesQuery({ title: '随便' }, '   '), true);
+});
+
+test('sessionMatchesQuery：标题命中（大小写不敏感）', () => {
+  assert.strictEqual(
+    sessionMatchesQuery({ title: 'GitHub 上的智能体', firstUserMessage: '别的' }, 'github'),
+    true
+  );
+});
+
+test('sessionMatchesQuery：标题不沾边时按首条用户消息命中', () => {
+  // 真实形状：快照 title 是注入的结构化提示词，用户问的是 github。
+  const row = {
+    title: '[结构化提示词] 下面是对你请求的结构解析(帮你快速抓意图);任何冲突以「## 内容」原文为准',
+    firstUserMessage: 'github上自动选择模型的智能体有哪些',
+  };
+  assert.strictEqual(sessionMatchesQuery(row, 'github'), true, '用户真正问的那句话必须能命中');
+  assert.strictEqual(sessionMatchesQuery(row, '结构化'), false, '内部脚手架文本不再可搜索');
+});
+
+test('sessionMatchesQuery：两条路都不沾边时不命中', () => {
+  assert.strictEqual(
+    sessionMatchesQuery({ title: '行测题型', firstUserMessage: '时间怎么分配' }, 'github'),
+    false
+  );
+});
+
+// ── D3. 正在进行的对话：列表里必须看得见它 ──────────────────────────
+
+const inFlightBase = {
+  streaming: true,
+  lastPrompt: 'github上自动选择模型的智能体有哪些',
+  messageCount: 2,
+  currentSessionId: '',
+  knownIds: [],
+  streamingSince: 1796002933747,
+};
+
+test('buildInFlightTask：流式中的新会话补一行，标题走首条用户消息回退', () => {
+  const row = buildInFlightTask(inFlightBase);
+  assert.ok(row, '新会话的快照还没落盘，侧栏必须补这一行');
+  assert.strictEqual(row.id, IN_FLIGHT_TASK_ID, '没有会话 id 时用占位 id');
+  assert.strictEqual(row.title, 'github上自动选择模型的智能体有哪些');
+  assert.strictEqual(row.firstUserMessage, inFlightBase.lastPrompt);
+  assert.strictEqual(row.inFlight, true);
+  assert.strictEqual(row.updatedAt, inFlightBase.streamingSince, '时间戳吃流式开始时刻，不吃 Date.now()');
+});
+
+test('buildInFlightTask：三种情况下不补（没在流式 / 消息区空 / 会话已在列表里）', () => {
+  assert.strictEqual(buildInFlightTask({ ...inFlightBase, streaming: false }), null, '没在流式不补');
+  assert.strictEqual(buildInFlightTask({ ...inFlightBase, messageCount: 0 }), null, '新建任务清空消息区后不补幽灵行');
+  assert.strictEqual(buildInFlightTask({ ...inFlightBase, lastPrompt: '  ' }), null, '没有提示词不补');
+  assert.strictEqual(
+    buildInFlightTask({ ...inFlightBase, currentSessionId: 'sess-abc', knownIds: ['sess-abc'] }),
+    null,
+    '续写老会话时那一行本来就在列表里'
+  );
+});
+
+test('buildInFlightTask：有会话 id 时用它（刷新后能被真会话原地换掉）', () => {
+  const row = buildInFlightTask({ ...inFlightBase, currentSessionId: 'sess-abc', knownIds: ['别的'] });
+  assert.ok(row);
+  assert.strictEqual(row.id, 'sess-abc');
+});
+
+test('buildInFlightTask：streamingSince 缺失时退到 0，不编时间', () => {
+  const row = buildInFlightTask({ ...inFlightBase, streamingSince: null });
+  assert.ok(row);
+  assert.strictEqual(row.updatedAt, 0);
+});
+
 // ── E. 接线契约（源码级）────────────────────────────────────────────
 
 test('AppLayout：失败后自动重试，且提供手动重试入口', () => {
@@ -209,6 +293,31 @@ test('WorkspaceSidebar：新建分组对话框必须讲清「分组是干什么�
   assert.match(sidebarSrc, /新建分组/, '对话框标题');
   assert.match(sidebarSrc, /手动归类/, '必须说明自建分组是手动归类');
   assert.match(sidebarSrc, /拖到分组/, '必须说明怎么往分组里放会话');
+});
+
+// ── E2. 「左边搜不到右侧的对话」接线契约（源码级）───────────────────
+
+test('WorkspaceSidebar：搜索必须同时匹配标题与首条用户消息', () => {
+  assert.match(sidebarSrc, /sessionMatchesQuery/, '搜索判据必须走纯叶子（单一真源）');
+  assert.doesNotMatch(
+    sidebarSrc,
+    /t\.title\.toLowerCase\(\)\.includes\(q\)/,
+    '不得再只匹配标题——那正是「搜不到自己刚问的话」的根因'
+  );
+});
+
+test('WorkspaceSidebar：进行中的对话那行要置顶渲染，且不过空态', () => {
+  assert.match(sidebarSrc, /inFlightTask/, '侧栏必须接收进行中的对话');
+  assert.match(sidebarSrc, /visibleInFlight/, '搜索时必须把它一起过滤');
+  assert.match(sidebarSrc, /filteredOrdered\.length === 0 && searchQuery && !visibleInFlight/, '空态判定必须把它算进去');
+  assert.match(sidebarSrc, /进行中/, '必须标注它在进行中');
+});
+
+test('AppLayout：进行中的对话由活状态派生，判定在纯叶子里', () => {
+  assert.match(appLayoutSrc, /buildInFlightTask/, '判定与派生必须走纯叶子（可单测）');
+  assert.match(appLayoutSrc, /inFlightTask=\{inFlightTask\}/, '必须传给侧栏');
+  assert.match(appLayoutSrc, /s\.message\.isStreaming/, '流式状态从 messageSlice 读');
+  assert.match(appLayoutSrc, /s\.message\.lastPrompt/, '当轮提示词从 messageSlice 读');
 });
 
 test('preload：分组 API 必须全部暴露', () => {

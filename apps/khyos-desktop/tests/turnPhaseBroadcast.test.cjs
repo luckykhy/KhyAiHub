@@ -32,6 +32,7 @@ const trackerPath = join(
 );
 const slicePath = join(projectRoot, 'src', 'renderer', 'state', 'messageSlice.ts');
 const hostPath = join(projectRoot, 'src', 'host', 'index.ts');
+const hostCollaborationPath = join(projectRoot, 'src', 'host', 'collaboration.ts');
 const mainPath = join(projectRoot, 'src', 'main', 'index.ts');
 const preloadPath = join(projectRoot, 'src', 'preload', 'index.ts');
 const appPath = join(projectRoot, 'src', 'renderer', 'App.tsx');
@@ -69,6 +70,7 @@ const reducer = slice.default;
 const { setTurnPhase, clearTurnPhase, clearMessages, setMessages } = slice;
 
 const hostSrc = stripComments(read(hostPath));
+const hostCollaborationSrc = stripComments(read(hostCollaborationPath));
 const mainSrc = stripComments(read(mainPath));
 const preloadSrc = stripComments(read(preloadPath));
 const appSrc = stripComments(read(appPath));
@@ -207,6 +209,29 @@ test('App.tsx：派发 setTurnPhase，且缺 onAiTurn 时不影响其它通道',
   assert.match(appSrc, /offTurn\(\)/, 'cleanup 必须退订');
 });
 
+test('人机协作：宿主传会话级模式、broker、trace context，并广播 canonical 事件', () => {
+  assert.match(hostSrc, /buildDesktopCollaboration\(/, '宿主必须构造 collaboration 上下文');
+  assert.match(hostSrc, /runWithSessionMode\(/, '权限模式必须包在请求级 AsyncLocalStorage 作用域');
+  assert.match(hostSrc, /collaborationTraceContext:/, 'trace context 必须进入 tool loop');
+  assert.match(hostSrc, /approvalBroker,/, 'ApprovalBroker 必须进入 tool loop');
+  assert.match(hostSrc, /onCollaborationEvent:/, 'canonical 事件回调必须进入 tool loop');
+  assert.match(hostSrc, /encodeLegacyResponse\(canonical\)/, '应答回传后端时保留 legacy 兼容镜像');
+  assert.match(hostCollaborationSrc, /wireVersion:\s*2 as const/, 'Desktop 必须协商 typed v2 wire');
+  assert.match(hostSrc, /codec\.upgradeRequestToV2\(/, 'v2 请求不能被 downgrade 成 v1');
+  assert.match(hostSrc, /type:\s*'control_response_ack'/, '宿主必须回报受理状态');
+  assert.match(hostSrc, /type:\s*'ai\.collaboration'/, '宿主必须广播 ai.collaboration');
+  assert.doesNotMatch(hostSrc, /CONTROL_RESPONSE_TIMEOUT_MS/, '不得再用 5 分钟静默定时器代替回合收尾');
+  assert.match(hostSrc, /failAllControls\(msg\.id\)/, 'abort 必须立即收口等待中的控制请求');
+});
+
+test('人机协作：main/preload 的 ai.collaboration 广播链路完整', () => {
+  assert.match(mainSrc, /'ai\.collaboration':\s*'ai:collaboration'/);
+  assert.match(mainSrc, /m\.type === 'ai\.collaboration'/);
+  assert.match(preloadSrc, /onAiCollaboration:/);
+  assert.match(preloadSrc, /ipcRenderer\.on\('ai:collaboration', listener\)/);
+  assert.match(preloadSrc, /removeListener\('ai:collaboration', listener\)/);
+});
+
 test('三处 UI 读单一真源，且旧写死文案不得残留', () => {
   for (const [name, src] of [['MessageBubble', bubbleSrc], ['ToolExecutionPanel', panelSrc], ['Composer', composerSrc]]) {
     assert.match(src, /turnPhase/, `${name} 必须读 message.turnPhase`);
@@ -214,7 +239,10 @@ test('三处 UI 读单一真源，且旧写死文案不得残留', () => {
   // 写死的旧文案只允许以「兜底默认值」的形态出现（label 为空时），
   // 不允许再作为唯一表达。
   assert.match(bubbleSrc, /\{label \|\| '等待模型响应'\}/, 'WaitingCard 的兜底文案要保留，但不能是唯一表达');
-  assert.match(composerSrc, /\{turnPhaseLabel \|\| '等待 KhyOS 网关回复（多通道重试中）'\}/);
+  assert.match(composerSrc, /\{turnPhaseLabel \|\| `等待 \$\{APP_BRAND_NAME\} 网关回复（多通道重试中）`\}/,
+    '等待态兜底文案必须引用品牌单一真源 APP_BRAND_NAME（模板串），不得手写字面量');
+  assert.match(composerSrc, /import\s*\{\s*APP_BRAND_NAME\s*\}\s*from\s*['"][^'"]*brand['"]/,
+    'Composer 必须 import APP_BRAND_NAME，否则模板串里的标识符没有来源');
   assert.match(panelSrc, /running > 0 \? \(turnPhaseLabel \|\| '正在执行'\)/);
   assert.doesNotMatch(bubbleSrc, /<span className="text-foreground">等待模型响应<\/span>/,
     'WaitingCard 不得再写死阶段文案');

@@ -372,6 +372,38 @@ test('⑥ probe：2xx + text 块 → status ok 且带回样例', async () => {
   }
 })
 
+test('⑥ probe：2xx 但没有非空文本 → empty，不能报可用', async () => {
+  writeFlatRuntime()
+  const cardId = await makeCard('PbEmpty', 'openai', { models: ['m'], defaultModel: 'm' })
+  const bodies = [
+    { content: [] },
+    { content: [{ type: 'text', text: '   ' }] },
+    null,
+  ]
+  for (const body of bodies) {
+    const restore = stubFetch((url) =>
+      url.endsWith('/health')
+        ? Promise.resolve(jsonRes(200, { ok: true }))
+        : Promise.resolve({
+            status: 200,
+            ok: true,
+            json: async () => {
+              if (body === null) throw new SyntaxError('invalid json')
+              return body
+            },
+          })
+    )
+    try {
+      const r = await models.probeManagedModel({ cardId, model: 'm' })
+      assert.ok(r.ok, r.error)
+      assert.equal(r.data.status, 'empty')
+      assert.match(r.data.detail, /文本/)
+    } finally {
+      restore()
+    }
+  }
+})
+
 test('⑥ probe：401/403 → auth；429 → rate；5xx → upstream', async () => {
   writeFlatRuntime()
   const cardId = await makeCard('PbCls', 'openai', { models: ['m'], defaultModel: 'm' })
