@@ -1,12 +1,57 @@
 {
-  "$comment": "仓库体积预算基线（[DESIGN-SIZE-002] §3.2 P1-b）。tracked/workdir/bundle 走容差报告，residueCount 走硬预算（必须为 0）。用 --update 重写。",
+  "$comment": "仓库体积预算基线（[DESIGN-SIZE-002] §3.2 P1-b）。tracked 走容差报告，workdir 仅观察，residue/residue-island/bundle/bundle-copies 走硬预算。bundleLocations 逐副本登记发行 bundle（2026-11-25 实测磁盘上共 4 份、合计 75.08 MB，而旧口径只读 canonical 一份 = 少算 4.01 倍）。residueCountIsland 是只降不升棘轮：基线钉 2026-11-25 实测的 124 个 npm 岛暂存残留（桌面端 70.74 MB，根树与 brand 树为 0），涨了才红，清掉一批后由人 --update 降基线。用 --update 重写；--update 只刷新已登记副本的字节，不会顺手登记新副本。2026-11-25 体积治理批次新增 projectCeilingBytes：项目体积（工作树排掉依赖 node_modules、.git 与数据家 works/data）硬天花板 1 GiB，来源是用户裁决的验收口径（DESIGN-SIZE-002 §3.4 P3-b），--update 不会改它。 2026-11-26 追加 productPathSizes：产物路径逐条棘轮（path → bytes），任一路径超过基线即红——指名道姓哪个路径在长（如 2026-11-25 的 android/app/.cxx 单点 995 MB）。--update 对本表只许降不许升。 2026-11-28 追加 productPathModes：产物路径分两类——①内容稳定的（dist/android 签名件、docs 站 mermaid.min.js、vendor 镜像）保持零容差；②内容随源码变的（entries/executables 的 bundle、桌面端 out/、web dist/）走 10% 容差。实测一次会话里②类三条路径全部因源码改动字节级翻红（+1.8 KB / +38.9 KB / +0.1 MB），字节级比较对这类路径不成立；真事故仍由 size-project（1 GiB 硬顶）与 size-bundle（120 MB 硬顶）兜住，红线未丢。",
   "tolerancePct": 10,
   "budgets": {
-    "trackedBytes": 426007031,
-    "trackedFiles": 13856,
-    "workdirBytes": 11952515913,
+    "trackedBytes": 344585754,
+    "trackedFiles": 12637,
+    "workdirBytes": 3503781213,
+    "projectBytes": 804211582,
+    "projectCeilingBytes": 1073741824,
     "residueCount": 0,
-    "bundleBytes": 0,
-    "measuredAt": "2026-11-20"
+    "residueCountIsland": 0,
+    "bundleCeilingBytes": 125829120,
+    "bundleCopiesBudget": 0,
+    "bundleLocations": {
+      "entries/executables/modules/khy/bundle.mjs": 19879121,
+      "entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs": 19879121,
+      "runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs": 19879121,
+      "works/ship/npm/bundled/runtime/khy/bundle.mjs": 19804431
+    },
+    "measuredAt": "2026-11-28",
+    "productPathSizes": {
+      "apps/khyos-desktop/out": 45987976,
+      "delivery/channel/mobile/khy-os-client-app/release": 0,
+      "delivery/channel/web/ai-frontend/dist": 17476287,
+      "delivery/channel/web/ai-frontend/public/vendor": 11033299,
+      "delivery/extension/tools/khy-markdown/vendor": 11029173,
+      "dist": 0,
+      "dist/android": 0,
+      "docs/19_资产/site/mermaid.min.js": 3312967,
+      "entries/executables": 23609027,
+      "runtime/boot/kernel/moonbit/_build": 0,
+      "entries/pip/build": 20266986,
+      "entries/pip/egg-info": 346142,
+      "entries/pip": 50882180,
+      "delivery/channel/mobile/khy-os-client-app/assets/brand/pet": 3314099,
+      "delivery/channel/web/ai-frontend/public/brand/pet": 3314099,
+      "apps/khyos-desktop/src/renderer/assets/pet": 15660851,
+      "entries/electron/dist-electron": 499337892
+    },
+    "productPathBytes": 120566209,
+    "productPathModes": {
+      "entries/executables": "tolerance",
+      "apps/khyos-desktop/out": "tolerance",
+      "delivery/channel/web/ai-frontend/dist": "tolerance"
+    }
+  },
+  "lineModes": {
+    "size-tracked": "tolerance",
+    "size-workdir": "report",
+    "size-project": "hard",
+    "size-residue": "hard",
+    "size-residue-island": "hard",
+    "size-bundle": "hard",
+    "size-bundle-copies": "hard",
+    "size-product-path": "hard"
   }
 }

@@ -79,6 +79,16 @@ const TARGETS = [
     what: 'Gradle 本地缓存（依赖解析与增量状态）',
     rebuild: 'cd delivery/channel/mobile/khy-os-client-app/android && ./gradlew assembleRelease（自动重建）',
   },
+  {
+    // 2026-11-25 体积治理补登：此前 android/build、android/app/build、android/.gradle
+    // 三条都在表里，唯独漏了 CMake/Ninja 的原生中间产物——实测它是全仓最大单笔
+    // （~995 MB，3 个 ABI 各 ~331 MB，其中 llama.cpp 一个就 200 MB），却既不在本表
+    // 也不在 BUILD-OUTPUTS.json，等于谁都不管。rebuild 路径与上面三条同源。
+    rel: 'delivery/channel/mobile/khy-os-client-app/android/app/.cxx',
+    group: 'native',
+    what: 'CMake/Ninja 原生构建中间产物（llama.cpp 等，3 个 ABI 各 ~331 MB）',
+    rebuild: 'cd delivery/channel/mobile/khy-os-client-app/android && ./gradlew assembleRelease（自动重编译，llama.cpp 三 ABI 耗时较长）',
+  },
   // ── 前端（delivery/channel/web 与 khyquant）─────────────────────────────
   {
     rel: 'delivery/channel/web/ai-frontend/dist',
@@ -91,6 +101,13 @@ const TARGETS = [
     group: 'build',
     what: 'ai-frontend 的 Vitest 覆盖率报告',
     rebuild: 'npm run test --prefix delivery/channel/web/ai-frontend -- --coverage',
+  },
+  // ── 后端测试产物（runtime/node/backend）─────────────────────────────
+  {
+    rel: 'runtime/node/backend/coverage',
+    group: 'build',
+    what: 'backend 的 Jest 覆盖率报告',
+    rebuild: 'npm run test --prefix runtime/node/backend -- --coverage',
   },
   {
     rel: 'delivery/channel/web/provider-hub/dist',
@@ -106,12 +123,36 @@ const TARGETS = [
   },
   // ── 桌面端（apps/khyos-desktop）────────────────────────────────────────
   {
+    rel: 'apps/khyos-desktop/src/renderer/assets/pet',
+    group: 'build',
+    what: '吉祥物资产（桌面端副本，由 scripts/brand/sync-pet-assets.mjs 从 works/brand/pet/ 逐字节重建）',
+    rebuild: 'npm run sync:pet-assets --prefix apps/khyos-desktop',
+  },
+  {
+    rel: 'delivery/channel/mobile/khy-os-client-app/assets/brand/pet',
+    group: 'build',
+    what: '吉祥物资产（移动端副本，由 scripts/brand/sync-pet-assets.mjs 从 works/brand/pet/ 逐字节重建）',
+    rebuild: 'node scripts/brand/sync-pet-assets.mjs --target=mobile',
+  },
+  {
+    rel: 'delivery/channel/web/ai-frontend/public/brand/pet',
+    group: 'build',
+    what: '吉祥物资产（web 端副本，由 scripts/brand/sync-pet-assets.mjs 从 works/brand/pet/ 逐字节重建）',
+    rebuild: 'node scripts/brand/sync-pet-assets.mjs --target=web',
+  },
+  {
     rel: 'apps/khyos-desktop/out',
     group: 'build',
     what: 'electron-vite 输出（main/preload/renderer/host/scheduler 五段）',
     rebuild: 'npm run build --prefix apps/khyos-desktop',
   },
   // ── 产物单一根（entries/，LAYOUT-005）──────────────────────────────────
+  {
+    rel: 'entries/electron',
+    group: 'build',
+    what: '桌面端 electron-builder 打包产物（win-unpacked + app.asar + electron 基座，2026-11-28 实测 476 MB）',
+    rebuild: 'npm run electron:build --prefix apps/khyos-desktop',
+  },
   {
     rel: 'entries/executables',
     group: 'build',
@@ -129,6 +170,12 @@ const TARGETS = [
     group: 'build',
     what: '便携版打包产物（runtime / dev 两种形态的装配目录与 zip）',
     rebuild: 'npm run portable:package --prefix delivery/extension/scripts/khy-portable',
+  },
+  {
+    rel: 'entries/candidates',
+    group: 'build',
+    what: '候选包整安装清单（逐文件 sha256 + directoryDigest，按 version 分目录）',
+    rebuild: 'node scripts/release/build-candidate-manifest.js --from entries/pip --signing-state unsigned',
   },
   // ── 品牌 3D 桌面链路（works/brand/khyos-desktop）───────────────────────
   // 2026-11-20：原登记 out/frames 与 out/.verify 两个子路径，二者均已不存在，
@@ -155,12 +202,6 @@ const TARGETS = [
     group: 'build',
     what: '内核编译输出（.o 对象与磁盘镜像）',
     rebuild: 'cd runtime/boot/kernel && make（内核 Makefile 自动重建）',
-  },
-  {
-    rel: 'runtime/boot/kernel/moonbit/_build',
-    group: 'build',
-    what: 'MoonBit 工具链输出（工具写死路径，parasitic，见 BUILD-OUTPUTS.json）',
-    rebuild: 'cd runtime/boot/kernel/moonbit && moon build（每次自动重建）',
   },
   // ── 前端 vendor（parasitic：Vite dev server 直接服务 public/）──────────
   {
@@ -221,6 +262,64 @@ const TARGETS = [
 ];
 
 /**
+ * 登记但**明确不删**的路径（2026-11-25 体积治理批次新增）。
+ *
+ * 为什么需要这张表：`check-build-root.js --audit-clean` 的判据是「磁盘上每个产物
+ * 候选都必须被 clean 登记表覆盖」，gap 必须为 0。这条判据本身没错，但它只提供
+ * 「可删」这一个出口——于是当磁盘上存在**不可重建**的产物时，唯一的合规做法就是
+ * 把它谎报成可删。2026-11-20 那次 171 MB 签名 APK 被永久删掉，正是这么来的：
+ * 要让 gap 归零，就得把它写进 TARGETS。
+ *
+ * 这张表给出第三个出口：**登记 + 声明不可删 + 写明理由**。审计的覆盖判定读的是
+ * 本文件里所有 `rel:` 字段（TARGETS 与本表都算），所以 gap 照样归零；但清理逻辑
+ * 只遍历 TARGETS，本表里的路径永远不会被删。
+ *
+ * 2026-11-25 实测的 4 条 gap，逐条定性：
+ *  - dist —— 签名发行产物。rebuild **不可达**：build-android.ps1 需要 flutter +
+ *    gradle + 签名密钥，本机 PATH 里三者皆无；签名密钥全仓仅一份、无外部备份。
+ *    耐久靠仓外归档（见 works/backup Tier 2 结论），不靠「可重建」。
+ *  - delivery/.../release —— Flutter release 输出位，当前为空壳。
+ *  - runtime/node/backend/out —— 无生产者的空壳目录，当前为空。
+ *  - works/data/khy/amoo-drive/out —— amoo 链路的运行态报文（ask.json /
+ *    amoon-send.json 等），是**数据**不是产物；产物目录名与数据目录名撞车。
+ *
+ * 2026-11-26 补两条：
+ *  - T4 暂存根（works/data/khy/T4-transient）—— 产物候选落在它内部的 tmp/…/out，
+ *    但该根本身是在途任务现场：脚本、探针输出、证据都在这，删了等于毁掉正在跑的活。
+ *    DATA-LOCATIONS.json 已把它标成可迁出（tier-roots.json 标记 + KHY_TRANSIENT_HOME），
+ *    整块回收走 migrate-tier-roots.js，不走 clean。
+ *  - runtime/boot/kernel/moonbit/_build —— 目录里只剩一个 .moon-lock，且它已被 git
+ *    跟踪（BUILD-OUTPUTS.json 第 290 行标为证据）。git 守卫因此每次运行都拒绝删除，
+ *    留在可删表里只会让干跑每次都打一行拒绝；取消跟踪 + .gitignore 需人工裁决。
+ */
+const RESERVED_TARGETS = [
+  {
+    rel: 'dist',
+    reason: '签名发行产物（APK / AAB / mapping）：rebuild 不可达（缺 flutter + gradle + 签名密钥），2026-11-20 曾被误删 171 MB',
+  },
+  {
+    rel: 'delivery/channel/mobile/khy-os-client-app/release',
+    reason: 'Flutter release 输出位（当前空壳）：登记以说明它不是漏网产物',
+  },
+  {
+    rel: 'runtime/node/backend/out',
+    reason: '无生产者的空壳目录（当前为空）：登记以说明它不是漏网产物',
+  },
+  {
+    rel: 'works/data/khy/amoo-drive/out',
+    reason: 'amoo 链路运行态报文（数据非产物）：目录名与产物撞车，按数据对待',
+  },
+  {
+    rel: 'works/data/khy/T4-transient',
+    reason: 'T4 暂存根（DATA-LOCATIONS.json 的 roots.transient）：已可迁出仓库（tier-roots.json 标记 + KHY_TRANSIENT_HOME），但仓内仍有残留写入；clean 不得删除在途任务的脚本与探针证据，整块回收走 migrate-tier-roots.js',
+  },
+  {
+    rel: 'runtime/boot/kernel/moonbit/_build',
+    reason: 'moon build 写死输出路径（buildRootGuard.js 的 DEFAULT_PARASITIC），其下 .moon-lock 已被 git 跟踪（BUILD-OUTPUTS.json 第 290 行标为证据），git 守卫每次都会拒绝删除；取消跟踪与 .gitignore 规则需人工裁决',
+  },
+];
+
+/**
  * 保护清单（子树级）：这些路径本身、以及它们下面的任何东西，都不允许登记。
  * 这里放的是「删了要么不可再生、要么直接毁掉环境」的东西。
  */
@@ -240,7 +339,7 @@ const PROTECTED_SUBTREE = [
 /**
  * 保护清单（精确级）：这些**目录本身**不允许登记，但目录内部的构建产物可以
  * （apps/ai-frontend/dist、services/backend/coverage 就在这些目录里面）。
- * 这里放的是分层目录与源码根，防止有人手滑写成 `rel: 'services'`。
+ * 这里放的是分层目录与源码根，防止有人手滑把整个源码根当成清理目标登记。
  */
 const PROTECTED_EXACT = [
   'src',
@@ -261,6 +360,8 @@ const PROTECTED_EXACT = [
   'works',
   'works/data',
   'works/brand',
+  // 2026-11-26 补：T4 暂存根整条不许登记（那里是在途任务现场）；它内部的产物子路径仍可登记。
+  'works/data/khy/T4-transient',
   // 2026-11-20 补：归档根本身。上面三个 works/ 子项唯独漏了它，而它是其它所有
   // 损失的唯一恢复源（dist-electron-pet 仍被 package-and-launch.ps1 当回退启动位）。
   'works/backup',

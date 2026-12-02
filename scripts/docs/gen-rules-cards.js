@@ -24,6 +24,13 @@
 const fs = require('fs');
 const path = require('path');
 
+// 行尾归一（刻意内联，不 require ../lib/eol.js）：check-rules-registry 会把本文件
+// **单独拷贝**进临时 fixture 再跑一遍（TOOLING-008 的产物一致性就是这么验的），
+// 它不会带上 scripts/lib/ —— 一旦这里 require 了仓内别的模块，fixture 里就
+// "Cannot find module"，整条 TOOLING-008 判定从「内容不一致」变成「脚本报错」。
+// 口径与 scripts/lib/eol.js 一致（只折 CRLF，不动裸 CR）。
+const normalizeEol = (text) => (typeof text === 'string' ? text.replace(/\r\n/g, '\n') : text);
+
 const ROOT = path.resolve(__dirname, '..', '..');
 const REGISTRY_REL = 'docs/10_规范/registry/RULES-REGISTRY.json';
 const GOV_REL = 'docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md';
@@ -310,7 +317,11 @@ function main() {
       }
       continue;
     }
-    if (current === content) continue;
+    // 比对前先归一行尾：Windows checkout 的工作树是 CRLF，而生成器产出 LF ——
+    // 逐字节一比会把「行尾风格」误判成「产物过期」，于是在 Windows 上恒假红，
+    // 且「重跑生成器」永远修不掉（重跑写回 LF，下一次 checkout 又变回 CRLF）。
+    // 这里要防的是「有人手改了内容」，不是行尾风格。
+    if (normalizeEol(current) === normalizeEol(content)) continue;
     drifted += 1;
     if (CHECK_ONLY) {
       console.error(`[rules-cards] --check 产物过期：${OUT_DIR_REL}/${name}（重新运行生成器）`);

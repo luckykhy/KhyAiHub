@@ -662,6 +662,16 @@ const ATOMIC_GROUPS = [
       + '同名多归是 error，且本工具的参数契约（ref 必填 + confirm 门）与那几组不同，并进去会触发接口分歧误报。',
   },
   {
+    id: 'device.visual-agent',
+    summary: '截图驱动的 Android 视觉智能体（规划 → 动作 → 反思 → 笔记）',
+    layer: 'L1',
+    canonical: 'runtime/node/backend/src/tools/PhoneGuiAgentTool/index.js',
+    members: {
+      backend: ['PhoneGuiAgent'],
+    },
+    note: '聚合工具面；感知与执行复用 phone/gelab 的截图源、动作文法、ADB 翻译和 E 式 runner，不复制 AndroidUi 的 XML/ref 闭环。',
+  },
+  {
     id: 'device.screenshot',
     summary: '截屏',
     layer: 'L1',
