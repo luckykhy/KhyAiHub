@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 02-device.md -->
+<title>真机记录 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-single-apk-20261202<span class="sep">›</span>真机记录</div>
+      <header class="hero reveal"><h1>真机记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机记录">真机记录</a></li><li class="lvl-2"><a href="#默认关闭">默认关闭</a></li><li class="lvl-2"><a href="#amoo-only-vpn-scope">Amoo-only VPN scope</a></li><li class="lvl-2"><a href="#状态机">状态机</a></li><li class="lvl-2"><a href="#on-device-实际抓包">On-device 实际抓包</a></li><li class="lvl-2"><a href="#内置-amoo-提供商">内置 Amoo 提供商</a></li><li class="lvl-2"><a href="#旧-apk-移除">旧 APK 移除</a></li><li class="lvl-2"><a href="#apex-target-36">Apex target-36</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="真机记录">真机记录<a class="anchor" href="#真机记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02  <br>设备：StepX PZ261A / Android 16  <br>ADB：<code>192.168.2.56:33865</code></p>
+<h2 id="默认关闭">默认关闭<a class="anchor" href="#默认关闭" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">adb shell dumpsys activity services com.khyos.khy_os_client
+adb shell dumpsys connectivity</code></pre>
+<p>结果：无 <code>AmooMitmVpnService</code>，无 <code>VPN:com.khyos.khy_os_client</code> network。</p>
+<p>判定：<strong>pass</strong>。</p>
+<h2 id="amoo-only-vpn-scope">Amoo-only VPN scope<a class="anchor" href="#amoo-only-vpn-scope" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">adb shell dumpsys connectivity
+adb shell pm list packages -U com.stepos.ailauncher</code></pre>
+<p>关键输出：</p>
+<pre><code class="language-text">InterfaceName: tun0
+LinkAddresses: [ 10.24.0.1/24 ]
+DnsAddresses: [ /10.24.0.1 ]
+Uids: &lt;{10137-10137, 20137-20137}&gt;
+package:com.stepos.ailauncher uid:10137</code></pre>
+<p>判定：<strong>pass</strong>。VPN 只覆盖 Amoo UID。</p>
+<h2 id="状态机">状态机<a class="anchor" href="#状态机" aria-label="锚点">#</a></h2>
+<p>操作：设置页开启 Amoo MITM，同意应用内说明与系统 VPN 弹窗。</p>
+<p>结果：UI 显示 <code>running · 请求 0 · 失败 0</code>；停止后显示 <code>已停止</code>，VPN network 消失。</p>
+<p>判定：<strong>pass</strong>。</p>
+<h2 id="on-device-实际抓包">On-device 实际抓包<a class="anchor" href="#on-device-实际抓包" aria-label="锚点">#</a></h2>
+<p>操作：启动 Amoo <code>ChatMainActivity</code>，等待网络请求后读取 MITM 指标。</p>
+<p>结果：<code>请求 0 · 失败 0</code>。未安装用户 CA，不能判定 TLS 解密成功；Amoo 可能使用 IPv6/QUIC、DoH 或自行绑定 Network，当前路径未覆盖。</p>
+<p>判定：<strong>未测/未通过</strong>。不宣称 MITM 已抓到 Amoo 流量。</p>
+<h2 id="内置-amoo-提供商">内置 Amoo 提供商<a class="anchor" href="#内置-amoo-提供商" aria-label="锚点">#</a></h2>
+<p>操作：设置页选择 <code>Amoo · 本机助手</code>，Base URL <code>http://127.0.0.1:8899/v1</code>，模型 <code>openclaw/default</code>；发送 <code>AMOO_OK</code>。</p>
+<p>结果：会话文件出现 assistant 回复 <code>收到，通信正常。需要我做什么？</code>。</p>
+<p>判定：<strong>pass（聊天冒烟）</strong>。SSE 与工具调用未单独真机验证。</p>
+<h2 id="旧-apk-移除">旧 APK 移除<a class="anchor" href="#旧-apk-移除" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">adb uninstall com.khyos.amoomitm
+adb shell pm path com.khyos.amoomitm</code></pre>
+<p>结果：<code>Success</code>；随后 <code>pm path</code> 无输出。</p>
+<p>再次发送 <code>AMOO_OK</code>，仍收到助手回复。</p>
+<p>判定：<strong>pass</strong>。</p>
+<h2 id="apex-target-36">Apex target-36<a class="anchor" href="#apex-target-36" aria-label="锚点">#</a></h2>
+<p>未单独执行隐藏 API 探测；AgentBus/无障碍回退路径保留。旧 APK 移除后内置提供商聊天可用。</p>
+<p>判定：<strong>未测</strong>。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/01-automated.html"><div class="dir">← 上一篇</div><div class="ttl">自动测试记录</div></a><a class="next" href="../../../works/evidence/amoo-single-apk-20261202/03-apk.html"><div class="dir">下一篇 →</div><div class="ttl">APK 构建与安装</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-single-apk-20261202/02-device.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

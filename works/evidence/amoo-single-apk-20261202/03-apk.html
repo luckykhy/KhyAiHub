@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 03-apk.md -->
+<title>APK 构建与安装 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-single-apk-20261202<span class="sep">›</span>APK 构建与安装</div>
+      <header class="hero reveal"><h1>APK 构建与安装</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#apk-构建与安装">APK 构建与安装</a></li><li class="lvl-2"><a href="#构建">构建</a></li><li class="lvl-2"><a href="#签名">签名</a></li><li class="lvl-2"><a href="#产物">产物</a></li><li class="lvl-2"><a href="#安装">安装</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="apk-构建与安装">APK 构建与安装<a class="anchor" href="#apk-构建与安装" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02</p>
+<h2 id="构建">构建<a class="anchor" href="#构建" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">JAVA_HOME=D:\Portable\2-tools\android-toolchain\jdk-21\jdk-21.0.13.1+2
+flutter build apk --debug --no-pub</code></pre>
+<p>结果：<code>✓ Built build\app\outputs\flutter-apk\app-debug.apk</code>。</p>
+<h2 id="签名">签名<a class="anchor" href="#签名" aria-label="锚点">#</a></h2>
+<p>复用 <code>android/khyos-release.keystore</code>，密码从 <code>android/key.properties</code> 读取，未写入日志。</p>
+<pre><code class="language-text">apksigner sign --ks &lt;keystore&gt; --ks-key-alias &lt;alias&gt; \
+  --ks-pass env:KHY_KS_PASS --key-pass env:KHY_KEY_PASS \
+  --out app-debug-amoo-v2-signed.apk app-debug.apk
+apksigner verify --print-certs app-debug-amoo-v2-signed.apk</code></pre>
+<p>签名证书 SHA-256：</p>
+<pre><code class="language-text">cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d</code></pre>
+<h2 id="产物">产物<a class="anchor" href="#产物" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">build/app/outputs/flutter-apk/app-debug-amoo-v2-signed.apk
+bytes: 220599936
+sha256: BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812</code></pre>
+<h2 id="安装">安装<a class="anchor" href="#安装" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">adb -s 192.168.2.56:33865 install -r app-debug-amoo-v2-signed.apk</code></pre>
+<p>结果：<code>Success</code>。</p>
+<p>宿主安装后：<code>versionName=1.1.54</code>，<code>versionCode=44</code>，<code>targetSdk=36</code>。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/02-device.html"><div class="dir">← 上一篇</div><div class="ttl">真机记录</div></a><a class="next" href="../../../works/evidence/amoo-single-apk-20261202/README.html"><div class="dir">下一篇 →</div><div class="ttl">Amoo 单 APK 整合真机证据</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-single-apk-20261202/03-apk.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
