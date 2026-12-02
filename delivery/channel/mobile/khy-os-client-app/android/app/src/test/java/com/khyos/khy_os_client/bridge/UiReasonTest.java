@@ -154,6 +154,30 @@ public class UiReasonTest {
         assertTrue("提示必须带原因", src.contains("a11y 运行期失联"));
     }
 
+    @Test
+    public void selfHealUsesSystemEnabledPolicyAndVerifiesRebind() throws Exception {
+        String src = readSource("BridgeService.java");
+        assertTrue("看守必须走系统启用态恢复策略",
+                src.contains("AccessibilitySetup.shouldReviveForSystemState"));
+        assertTrue("看守必须调用新的系统启用态恢复入口",
+                src.contains("AccessibilitySetup.reviveIfSystemEnabled"));
+        assertTrue("写设置后必须等待真实重绑",
+                src.contains("waitForA11yRebind"));
+        assertTrue("恢复成功必须有可见回执",
+                src.contains("notifyA11yRecovered"));
+    }
+
+    @Test
+    public void thawPumpRestartsBridgeAndExplicitStopCancelsIt() throws Exception {
+        String bridge = readSource("BridgeService.java");
+        String thaw = readSource("DeviceThawReceiver.java");
+        assertTrue("显式停桥必须取消解冻闹钟",
+                bridge.contains("DeviceThawReceiver.cancelThawAlarm(this)"));
+        assertTrue("解冻闹钟必须尝试拉回桥服务",
+                thaw.contains("BridgeService.start(c)"));
+        assertTrue("必须提供取消入口", thaw.contains("cancelThawAlarm"));
+    }
+
     // ---- helper ----
 
     private static String readSource(String name) throws Exception {

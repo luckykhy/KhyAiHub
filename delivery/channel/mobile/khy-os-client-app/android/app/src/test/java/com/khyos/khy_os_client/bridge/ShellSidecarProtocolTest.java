@@ -186,6 +186,54 @@ public class ShellSidecarProtocolTest {
         assertEquals("", unb64(fields[3]));
     }
 
+    @Test
+    public void displayRecordsBase64ActionAndJsonWithoutShellText() throws Exception {
+        String json = "{\"token\":\"a\\tb\\n\",\"component\":\"com.tencent.mm/.ui.LauncherUI\"}";
+        String record = ShellSidecarProtocol.displayRecord(
+                ShellSidecarProtocol.ACTION_LAUNCH, json);
+        String[] fields = record.split("\t", -1);
+        assertEquals(3, fields.length);
+        assertEquals("DISPLAY", fields[0]);
+        assertEquals(ShellSidecarProtocol.ACTION_LAUNCH, unb64(fields[1]));
+        assertEquals(json, unb64(fields[2]));
+        assertFalse(record.contains("\n"));
+        assertFalse(fields[1].contains("\t"));
+        assertFalse(fields[2].contains("\t"));
+        assertFalse(record.contains("am start"));
+        assertFalse(record.contains("sh -c"));
+    }
+
+    @Test
+    public void displayReplyKeepsTheTypedResultEnvelope() {
+        String json = "{\"ok\":true,\"code\":\"created\",\"displayId\":42}";
+        String record = ShellSidecarProtocol.displayResultRecord(json);
+        String[] fields = record.split("\t", -1);
+        assertEquals(2, fields.length);
+        assertEquals("DISPLAY_RESULT", fields[0]);
+        assertEquals(json, unb64(fields[1]));
+    }
+
+    @Test
+    public void agentBusRecordBase64sPromptAndClampsTimeout() throws Exception {
+        String prompt = "User: hello\nwith\ttabs";
+        String[] fields = ShellSidecarProtocol.agentBusRecord(prompt, 9999).split("\t", -1);
+        assertEquals(3, fields.length);
+        assertEquals("AGENTBUS", fields[0]);
+        assertEquals(prompt, unb64(fields[1]));
+        assertEquals("120", fields[2]);
+        assertFalse(fields[1].contains("\n"));
+        assertFalse(fields[1].contains("\t"));
+    }
+
+    @Test
+    public void agentBusResultKeepsJsonEnvelope() {
+        String json = "{\"ok\":true,\"text\":\"hi\"}";
+        String[] fields = ShellSidecarProtocol.agentBusResultRecord(json).split("\t", -1);
+        assertEquals(2, fields.length);
+        assertEquals("AGENTBUS_RESULT", fields[0]);
+        assertEquals(json, unb64(fields[1]));
+    }
+
     private static String b64(String s) {
         return Base64.getEncoder().encodeToString(
                 s.getBytes(java.nio.charset.StandardCharsets.UTF_8));

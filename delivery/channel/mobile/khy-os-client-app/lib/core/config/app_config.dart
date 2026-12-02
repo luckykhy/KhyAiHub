@@ -1,7 +1,10 @@
 // khy-canary: Khy-20261101-066-KZ7C8AWE
 import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'built_in_keys.dart';
+
 class AppConfigData {
   final String baseUrl;
   final String apiKey; // User-entered key (may be empty)
@@ -50,6 +53,9 @@ class AppConfigData {
   /// 重启后模式回到远程，用户以为还在直连）。
   final bool remoteMode;
 
+  /// 设备本地激活的家庭 Profile；绝不进入同步 payload。
+  final String activeProfileId;
+
   /// 内置本地模型的下载源是否走国内镜像（ModelScope）。
   ///
   /// 与 [permissionMode] / [remoteMode] 同性质：用户对「从哪下 2.7 GB」做的
@@ -72,6 +78,7 @@ class AppConfigData {
     this.disabledDrivers = const [],
     this.floatingOverlayEnabled = false,
     this.remoteMode = false,
+    this.activeProfileId = '',
     this.localModelCnMirror,
   });
 
@@ -107,8 +114,7 @@ class AppConfigData {
   }
 
   /// Whether the config is usable (has a baseUrl + effective key)
-  bool get isConfigured =>
-      baseUrl.isNotEmpty && effectiveApiKey.isNotEmpty;
+  bool get isConfigured => baseUrl.isNotEmpty && effectiveApiKey.isNotEmpty;
 
   /// Whether we're using a built-in (non-user) key
   bool get usingBuiltInKey => !hasUserKey && hasBuiltInKey;
@@ -129,9 +135,17 @@ class AppConfigData {
 
   // ── Vision model accessors ──
 
-  /// True if a vision model is configured
+  /// Explicit vision endpoint, otherwise follow the current chat endpoint.
+  String get effectiveVisionBaseUrl =>
+      visionBaseUrl.trim().isNotEmpty ? visionBaseUrl.trim() : baseUrl.trim();
+
+  /// Explicit vision model, otherwise follow the current chat model.
+  String get effectiveVisionModel =>
+      visionModel.trim().isNotEmpty ? visionModel.trim() : model.trim();
+
+  /// True when an endpoint and model are available for screenshot analysis.
   bool get hasVisionConfig =>
-      visionBaseUrl.isNotEmpty && visionModel.isNotEmpty;
+      effectiveVisionBaseUrl.isNotEmpty && effectiveVisionModel.isNotEmpty;
 
   /// True when the vision endpoint is on this device's own loopback.
   ///
@@ -167,7 +181,7 @@ class AppConfigData {
   /// (`kDefaultOllamaVisionBaseUrl`), not here — this file only classifies
   /// whatever the user has typed.
   bool get visionIsLocal {
-    final u = Uri.tryParse(visionBaseUrl);
+    final u = Uri.tryParse(effectiveVisionBaseUrl);
     if (u == null || !u.hasAuthority) return false;
     switch (u.host.toLowerCase()) {
       case 'localhost':
@@ -187,26 +201,28 @@ class AppConfigData {
   /// Ollama ignores the header anyway. So the fallback below applies to remote
   /// endpoints only.
   String get effectiveVisionKey {
-    if (visionApiKey.isNotEmpty) return visionApiKey;
+    final explicit = visionApiKey.trim();
+    if (explicit.isNotEmpty) return explicit;
     if (visionIsLocal) return '';
     return effectiveApiKey; // fallback to main provider's key
   }
 
   Map<String, dynamic> toJson() => {
-        'baseUrl': baseUrl,
-        'apiKey': apiKey,
-        'model': model,
-        'systemPrompt': systemPrompt,
-        'visionBaseUrl': visionBaseUrl,
-        'visionApiKey': visionApiKey,
-        'visionModel': visionModel,
-        'permissionMode': permissionMode,
-        'sessionSyncEnabled': sessionSyncEnabled,
-        'disabledDrivers': disabledDrivers,
-        'floatingOverlayEnabled': floatingOverlayEnabled,
-        'remoteMode': remoteMode,
-        'localModelCnMirror': localModelCnMirror,
-      };
+    'baseUrl': baseUrl,
+    'apiKey': apiKey,
+    'model': model,
+    'systemPrompt': systemPrompt,
+    'visionBaseUrl': visionBaseUrl,
+    'visionApiKey': visionApiKey,
+    'visionModel': visionModel,
+    'permissionMode': permissionMode,
+    'sessionSyncEnabled': sessionSyncEnabled,
+    'disabledDrivers': disabledDrivers,
+    'floatingOverlayEnabled': floatingOverlayEnabled,
+    'remoteMode': remoteMode,
+    'activeProfileId': activeProfileId,
+    'localModelCnMirror': localModelCnMirror,
+  };
 
   factory AppConfigData.fromJson(Map<String, dynamic> json) {
     // disabledDrivers 坏值兜底：该是 List<String>，手改/写坏时按空处理——
@@ -216,50 +232,57 @@ class AppConfigData {
         ? rawDisabled.whereType<String>().toList(growable: false)
         : const <String>[];
     return AppConfigData(
-        baseUrl: json['baseUrl'] ?? '',
-        apiKey: json['apiKey'] ?? '',
-        model: json['model'] ?? '',
-        systemPrompt: json['systemPrompt'] ?? '',
-        visionBaseUrl: json['visionBaseUrl'] ?? '',
-        visionApiKey: json['visionApiKey'] ?? '',
-        visionModel: json['visionModel'] ?? '',
-        permissionMode: json['permissionMode'] ?? 'default',
-        // 缺键 = 升级前写下的配置，按默认开处理；非 bool 的坏值同样回到默认，
-        // 而不是让整份配置反序列化失败（那时用户会看到所有设置都空了）。
-        sessionSyncEnabled: json['sessionSyncEnabled'] is bool
-            ? json['sessionSyncEnabled'] as bool
-            : true,
-        disabledDrivers: disabled,
-        // 悬浮胶囊默认关：缺键（旧配置）与坏值都落到「不画」，侵入性的
-        // 窗口不能靠默认值自己出现。
-        floatingOverlayEnabled: json['floatingOverlayEnabled'] is bool
-            ? json['floatingOverlayEnabled'] as bool
-            : false,
-        // 缺键 = 升级前的配置。默认「独立」：那是出厂档，也是不依赖电脑就能
-        // 发请求的那一档；不能因为老配置没这个键就把人切到远程。
-        remoteMode: json['remoteMode'] is bool ? json['remoteMode'] as bool : false,
-        // 缺键 / 坏值都是「没表过态」→ null，让构建默认继续作数。写死 false
-        // 会把一个编译期就开了镜像的构建悄悄关掉。
-        localModelCnMirror: json['localModelCnMirror'] is bool
-            ? json['localModelCnMirror'] as bool
-            : null,
+      baseUrl: json['baseUrl'] ?? '',
+      apiKey: json['apiKey'] ?? '',
+      model: json['model'] ?? '',
+      systemPrompt: json['systemPrompt'] ?? '',
+      visionBaseUrl: json['visionBaseUrl'] ?? '',
+      visionApiKey: json['visionApiKey'] ?? '',
+      visionModel: json['visionModel'] ?? '',
+      permissionMode: json['permissionMode'] ?? 'default',
+      // 缺键 = 升级前写下的配置，按默认开处理；非 bool 的坏值同样回到默认，
+      // 而不是让整份配置反序列化失败（那时用户会看到所有设置都空了）。
+      sessionSyncEnabled: json['sessionSyncEnabled'] is bool
+          ? json['sessionSyncEnabled'] as bool
+          : true,
+      disabledDrivers: disabled,
+      // 悬浮胶囊默认关：缺键（旧配置）与坏值都落到「不画」，侵入性的
+      // 窗口不能靠默认值自己出现。
+      floatingOverlayEnabled: json['floatingOverlayEnabled'] is bool
+          ? json['floatingOverlayEnabled'] as bool
+          : false,
+      // 缺键 = 升级前的配置。默认「独立」：那是出厂档，也是不依赖电脑就能
+      // 发请求的那一档；不能因为老配置没这个键就把人切到远程。
+      remoteMode: json['remoteMode'] is bool
+          ? json['remoteMode'] as bool
+          : false,
+      activeProfileId: json['activeProfileId'] is String
+          ? json['activeProfileId'] as String
+          : '',
+      // 缺键 / 坏值都是「没表过态」→ null，让构建默认继续作数。写死 false
+      // 会把一个编译期就开了镜像的构建悄悄关掉。
+      localModelCnMirror: json['localModelCnMirror'] is bool
+          ? json['localModelCnMirror'] as bool
+          : null,
     );
   }
 
-  AppConfigData copyWith(
-      {String? baseUrl,
-      String? apiKey,
-      String? model,
-      String? systemPrompt,
-      String? visionBaseUrl,
-      String? visionApiKey,
-      String? visionModel,
-      String? permissionMode,
-      bool? sessionSyncEnabled,
-      List<String>? disabledDrivers,
-      bool? floatingOverlayEnabled,
-      bool? remoteMode,
-      bool? localModelCnMirror}) {
+  AppConfigData copyWith({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+    String? systemPrompt,
+    String? visionBaseUrl,
+    String? visionApiKey,
+    String? visionModel,
+    String? permissionMode,
+    bool? sessionSyncEnabled,
+    List<String>? disabledDrivers,
+    bool? floatingOverlayEnabled,
+    bool? remoteMode,
+    String? activeProfileId,
+    bool? localModelCnMirror,
+  }) {
     return AppConfigData(
       baseUrl: baseUrl ?? this.baseUrl,
       apiKey: apiKey ?? this.apiKey,
@@ -274,6 +297,7 @@ class AppConfigData {
       floatingOverlayEnabled:
           floatingOverlayEnabled ?? this.floatingOverlayEnabled,
       remoteMode: remoteMode ?? this.remoteMode,
+      activeProfileId: activeProfileId ?? this.activeProfileId,
       localModelCnMirror: localModelCnMirror ?? this.localModelCnMirror,
     );
   }
@@ -301,12 +325,14 @@ class AppConfigData {
         disabledDrivers: disabledDrivers,
         floatingOverlayEnabled: floatingOverlayEnabled,
         remoteMode: remoteMode,
+        activeProfileId: activeProfileId,
         localModelCnMirror: localModelCnMirror,
       );
     }
     return this;
   }
 }
+
 class AppConfig {
   static const _storage = FlutterSecureStorage();
   static const _keyConfig = 'app_config';
@@ -321,20 +347,22 @@ class AppConfig {
     return const AppConfigData(baseUrl: '', apiKey: '', model: '');
   }
 
-  static Future<void> save(
-      {String? baseUrl,
-      String? apiKey,
-      String? model,
-      String? systemPrompt,
-      String? visionBaseUrl,
-      String? visionApiKey,
-      String? visionModel,
-      String? permissionMode,
-      bool? sessionSyncEnabled,
-      List<String>? disabledDrivers,
-      bool? floatingOverlayEnabled,
-      bool? remoteMode,
-      bool? localModelCnMirror}) async {
+  static Future<void> save({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+    String? systemPrompt,
+    String? visionBaseUrl,
+    String? visionApiKey,
+    String? visionModel,
+    String? permissionMode,
+    bool? sessionSyncEnabled,
+    List<String>? disabledDrivers,
+    bool? floatingOverlayEnabled,
+    bool? remoteMode,
+    String? activeProfileId,
+    bool? localModelCnMirror,
+  }) async {
     final current = await load();
     final updated = current.copyWith(
       baseUrl: baseUrl ?? current.baseUrl,
@@ -350,6 +378,7 @@ class AppConfig {
       floatingOverlayEnabled:
           floatingOverlayEnabled ?? current.floatingOverlayEnabled,
       remoteMode: remoteMode ?? current.remoteMode,
+      activeProfileId: activeProfileId ?? current.activeProfileId,
       localModelCnMirror: localModelCnMirror ?? current.localModelCnMirror,
     );
     await _storage.write(key: _keyConfig, value: jsonEncode(updated.toJson()));

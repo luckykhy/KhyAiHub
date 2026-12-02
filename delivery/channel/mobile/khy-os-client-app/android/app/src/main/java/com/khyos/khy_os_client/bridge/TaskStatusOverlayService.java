@@ -594,7 +594,10 @@ public class TaskStatusOverlayService extends Service {
                     if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
                             || event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                         Log.i(TAG, "overlay touch " + event.getActionMasked()
-                                + " expanded=" + expanded);
+                                + " expanded=" + expanded
+                                + " local=" + event.getX() + "," + event.getY()
+                                + " header=" + (panelHeader == null ? "null" : panelHeader.getTop() + "," + panelHeader.getBottom())
+                                + " body=" + (bodyScroll == null ? "null" : bodyScroll.getTop() + "," + bodyScroll.getBottom()));
                     }
                     return super.dispatchTouchEvent(event);
                 }
@@ -1078,6 +1081,7 @@ public class TaskStatusOverlayService extends Service {
         capsuleSpinner = null;
         capsuleReturnButton = null;
         panel = null;
+        panelHeader = null;
         bodyScroll = null;
         panelPhase = null;
         panelTimer = null;

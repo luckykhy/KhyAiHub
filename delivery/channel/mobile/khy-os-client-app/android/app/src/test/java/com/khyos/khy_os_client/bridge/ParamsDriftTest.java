@@ -47,6 +47,7 @@ public class ParamsDriftTest {
      */
     private static final String[] EXPOSED_TOOLS = {
         "ping", "info", "tools",
+        "wechat_send",
         "ui_dump", "ui_click", "ui_tap", "ui_swipe", "ui_type",
         "ui_back", "ui_home", "shot",
         "record_audio", "camera_open",
@@ -95,6 +96,7 @@ public class ParamsDriftTest {
         assertEquals(java.util.Arrays.asList("x", "y", "ms"), namesOf("ui_longpress"));
         assertEquals(java.util.Arrays.asList("text", "id"), namesOf("ui_click"));
         assertEquals(java.util.Arrays.asList("text"), namesOf("ui_type"));
+        assertEquals(java.util.Arrays.asList("contact", "text", "allow_create"), namesOf("wechat_send"));
     }
 
     @Test
@@ -114,10 +116,8 @@ public class ParamsDriftTest {
             assertEquals("每条五段", 5, row.length);
             assertTrue("工具名不能空", !row[0].trim().isEmpty());
             assertTrue("参数名不能空", !row[1].trim().isEmpty());
-            // Only "string" is emitted today; the column exists so adding a numeric
-            // type is a visible decision. An unrecognised value must fail here
-            // rather than silently fall back in the generator.
-            assertTrue("未知类型: " + row[2], row[2].equals("string"));
+            // String is the default; boolean is used by wechat_send.allow_create.
+            assertTrue("未知类型: " + row[2], row[2].equals("string") || row[2].equals("boolean"));
             assertTrue("required 只能是 true/false: " + row[3],
                     row[3].equals("true") || row[3].equals("false"));
             assertTrue(row[0] + "." + row[1] + " 缺描述", row[4].trim().length() > 0);
