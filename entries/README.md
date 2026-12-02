@@ -17,7 +17,7 @@
 
 | 形态 | 日常入口 | 可分发力产物 | 产物坐标真源 |
 | --- | --- | --- | --- |
-| 终端 shell | ✅ `khy.bat` / `khy.sh` / `khy-cli.bat`（现在就有） | pip wheel / npm tarball | `BUILD-OUTPUTS.json` 的 `pip-dist` |
+| 终端 shell | ✅ `khy.bat` / `khy.sh` / `khy-cli.bat` / `khy-standalone.cmd`（现在就有） | pip wheel / npm tarball | `BUILD-OUTPUTS.json` 的 `pip-dist` |
 | 桌面端 exe | 无（需先构建） | electron-builder 安装包 | `electron-builder` |
 | 手机端 apk | 无（需先构建） | `app-release.apk` + `.aab` | `flutter-android-release` |
 | 网页端 html | 无（需先构建） | Vite 静态站 | `ai-frontend` |
@@ -58,12 +58,15 @@ node entries/launch.js              经本目录的跨平台壳（只要 Node，
 | `cli` | cli | shell | 就绪 | `runtime/substrate/platform/khy_platform` |
 | `cli-node` | cli | shell | 就绪 | `runtime/node/backend` |
 | `desktop` | desktop | exe | 就绪 | `apps/khyos-desktop` |
-| `desktop-legacy` | desktop | exe | 降级 | `electron/` |
 | `desktop-provider-hub` | desktop | exe | 降级 | `delivery/channel/web/provider-hub` |
 | `web` | web | html | 就绪 | `delivery/channel/web/ai-frontend` |
 | `web-quant` | web | html | 就绪 | `delivery/channel/khyquant/frontend` |
 | `mobile` | mobile | apk | 就绪 | `delivery/channel/mobile/khy-os-client-app` |
-| `mobile-legacy` | mobile | apk | **损坏** | `apps/khy-mobile` |
+
+**表只列 7 个现行端。** 已退役的 `desktop-legacy` / `mobile-legacy` 不再单列条目，只在
+`entries.json` 的历史记录字段里留档（`desktop` 条的 `notes` 记着「desktop-legacy 线终止」；
+`mobile-legacy` 在 `entries.json` 中已无残留）。因此方案 §5 的 A1 判据（`grep desktop-legacy` 归零）
+应限定为「**端表格内 0 命中**」，不是全文 grep 归零。
 
 **表不会自己更新**：它是**人工定档**。哪个端改了指路方式、换了源目录、补上了打包配置，
 就要改 `entries.json`。不确定现状时跑这三条——它们分别回答三个不同的问题，别混：
@@ -106,7 +109,7 @@ node services/backend/node_modules/jest/bin/jest.js \
 
 | 文件 | 是什么 |
 | --- | --- |
-| `entries.json` | **单一真源**。9 个端条目 × 平台档 × 定档状态 |
+| `entries.json` | **单一真源**。7 个端条目 × 平台档 × 定档状态 |
 | `launch.js` | 跨平台入口壳：`node entries/launch.js [status\|probe\|info\|<id>] [--build] [--dry-run]` |
 | `README.md` | 本文件。人读的端地图 |
 
@@ -123,14 +126,18 @@ node services/backend/node_modules/jest/bin/jest.js \
 
 ---
 
-## 现状里的两个坑（已知，未收口）
+## 已退役两端的历史遗留（不再占端表）
 
-1. **`mobile-legacy` 是幽灵端**：`apps/khy-mobile` 里没有 `package.json` / `src` / `gradlew` /
-   `build.gradle`，它自己的 `MANIFEST_MISSING.md` 已声明不可构建；但
-   `services/backend/src/services/crossPlatform/crossLauncher.js` 与
-   `platform/khy_platform/android_build.py` **两处在产代码路径仍指向它**。收口二选一：
-   改指 `apps/khy-os-client-app`，或补齐工程。
-2. **两条桌面线产不出可分发的 exe**：`desktop-legacy`（根 `electron/`）与
-   `desktop-provider-hub` 都没有 electron-builder 配置。要么补配置，要么把条目降为 `planned`。
+1. **`mobile-legacy` 已退役**：原源 `apps/khy-mobile` 已不在盘上，它自己的 `MANIFEST_MISSING.md`
+   曾声明不可构建；`services/backend/src/services/crossPlatform/crossLauncher.js` 与
+   `platform/khy_platform/android_build.py` 曾指向它。现行手机端唯一源是
+   `delivery/channel/mobile/khy-os-client-app`。
+2. **`desktop-legacy` 已退役**：根 `electron/` 目录与 `electron:dev` / `scripts/electron-dev.js`
+   已于 2026-10-02 Q10 移除，桌面端唯一产物线为 `apps/khyos-desktop/`
+   （见 `entries.json` `desktop` 条的 `notes`）。
+
+以上两端**不在端表内**，因此不再是「现状坑」；留档只为记住它们曾存在并已退役。
+`desktop-provider-hub`（仍在表内、`degraded`）缺 electron-builder 配置这件事是现行条目的事，
+与已退役的 `desktop-legacy` 不是同一件，别混。
 
 完整清单见规范文档 §七「未完成的收口」。
