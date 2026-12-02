@@ -1,0 +1,12 @@
+{
+  "name": "khy-arch-debt-remediation",
+  "description": "Khy-OS 架构债与交付体积整改专用提示词集：14 张可直接派发的整改卡（拆巨型环反向 require / CC 模式产品定案 / 分支守卫收口 / flag 面收敛 / 守卫瘦身 / 文档真源化 / 仓库清仓 / SCC 进 CI / 宪法数字校准，以及体积档 V-A~V-E：交付体积预算表 / monaco 裁剪 / 构建期依赖分层 / 四份 bundle 收敛 / 五渠道体积清单）+ 5 张治理卡（派活 / 验收 / 降级止损 / 基线防篡改巡检 / 整改台账）。每张卡带精确坐标、实测数据、验收数字与红线。卡内坐标会被实测校正，派活前先读卡的「实测校正」节。要动架构层或交付物体积时激活，避免把治理债当产品债继续滚。",
+  "user_invocable": true,
+  "trigger": "/khy-arch-debt-remediation",
+  "aliases": ["/架构整改", "/arch-debt"],
+  "category": "khy-guidance",
+  "tags": ["khy-os", "architecture-debt", "remediation", "god-file", "cycle", "flag", "guard", "docs-ssot", "r4", "bundle-size", "asar", "delivery-size", "governance"],
+  "platforms": ["khy-os"],
+  "when_to_use": "在 Khy-OS 做架构层或交付体积整改时激活：拆上帝文件、消循环依赖、收敛 KHY_* flag、瘦身 scripts/ci 守卫、修文档真源、清仓库体积、建交付体积预算、裁 monaco、收敛 bundle 副本、或需要给「CC 模式预览态」做产品定案。也用于派活与验收整改卡。日常加功能不需要本 skill。",
+  "context": "inline"
+}
