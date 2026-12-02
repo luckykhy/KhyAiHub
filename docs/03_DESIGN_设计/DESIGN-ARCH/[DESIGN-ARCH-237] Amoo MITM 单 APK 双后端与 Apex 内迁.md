@@ -1,6 +1,6 @@
 # [DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁
 
-> 状态：实施中（2026-12-02）。
+> 状态：已实施，自动测试与部分真机验收通过；MITM 实际抓包仍受 Amoo CA/网络协议约束（2026-12-02）。
 > 关联：[DESIGN-ARCH-214] 内建抓包与请求改写能力、[IMPL-DOC-003] Amoo AgentBus OpenAI 适配器实现。
 
 ## 1. 问题
@@ -44,7 +44,7 @@ Flutter 设置页
               ├─ AmooMitmVpnService（仅 com.stepos.ailauncher）
               │   ├─ DNS/TUN 路由
               │   └─ AmooTcpFlow
-              │       ├─ PcRelayBackend → 127.0.0.1:8443 → PC MITM
+              │       ├─ PcRelayBackend → 127.0.0.1:8443 → PC HTTP relay
               │       └─ OnDeviceBackend → AmooCaStore → TLS/HTTP 流式转发
               ├─ AmooAuthStore（本机 OpenAI / relay 令牌）
               └─ AmooLegacyPackageMigrator（验证签名/组件后确认卸载）
@@ -76,9 +76,10 @@ Apex
 
 ### 4.2 PC relay 后端
 
-- 手机 TUN 仅把 Amoo 目标域的 TCP 流转发到 `127.0.0.1:8443`。
+- 手机 TUN 仅把 Amoo 目标域的 TCP 流转发到本机 TLS 端点。
+- 手机端统一完成 TLS 解密与云令牌捕获；PC relay 接收已解密的 HTTP，不重复做 TLS MITM。
 - 电脑运行 Khyaihub 内置的 `scripts/amoo-mitm.cjs`，只监听 loopback。
-- 每次连接先校验 relay 令牌，再执行 TLS MITM。
+- 每次连接先校验 relay 令牌，再携带原始 Authorization 与目标 host/port 转发到真实 Amoo 服务。
 - relay 令牌不写文件、不进状态接口；用户在 UI 主动点“显示 PC 配对码”后一次性展示，电脑通过 `KHY_AMOO_MITM_TOKEN` 环境变量读取。
 - `phoneBridgeClient` 只执行精确 argv：
   `adb -s <serial> reverse tcp:8443 tcp:8443`。
@@ -91,7 +92,7 @@ Apex
 - 用户手动安装公钥 CA；应用只展示指纹与安装指引。
 - 为目标域签发短有效期 SAN 叶证书。
 - 上游 TLS 使用平台信任管理器，禁止 trust-all。
-- `AmooStreamingHttpExchange` 支持 HTTP/1.1、SSE、chunked、gzip 与 redirect，不缓冲整个响应。
+- `AmooStreamingHttpExchange` 支持 HTTP/1.1、SSE、chunked 与 gzip 透传，不缓冲整个响应；redirect 原样返回，不自动跟随。
 - CA 轮换后旧叶证书失效，用户需重新安装新 CA。
 
 ### 4.4 失败语义
@@ -154,7 +155,7 @@ Apex
 - DNS/TUN 畸形包、TTL、连接清理、IPv6/QUIC 明确行为。
 - CA 生成、SAN、有效期、加密持久化、轮换。
 - 本机/relay 令牌缺失、错误、轮换、常量时间比较。
-- PC/on-device 后端 SSE/chunked/gzip/redirect。
+- PC/on-device 后端 SSE/chunked/gzip 透传；redirect 原样返回。
 - 内置提供商无需远程 Key，令牌不序列化。
 - Apex 隐藏 API 拒绝时回退。
 - 旧 APK 迁移器签名/组件识别。
