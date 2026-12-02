@@ -157,12 +157,12 @@
 
 ---
 
-## 9. OpenCode Zen（官方免费免登录）
+## 9. OpenCode Zen（匿名免费档 / 账号免费额度）
 
 | 项目 | 值 |
 |------|-----|
 | Base URL | `https://opencode.ai/zen/v1` |
-| API Key | 免登录（客户端指纹门控），无需配置 key |
+| API Key | 可选：空值使用匿名 `public`；官网登录后只勾免费模型生成的账号 Key 走账号额度 |
 | API 类型 | OpenAI 兼容 |
 | 模型清单来源 | opencode 内置 `opencode` provider（`opencode/<模型id>`），**无需在 opencode.json 中配置** |
 
@@ -186,7 +186,7 @@
 
 > 目录里「消失」的 id **不写进废弃台账**：`jev-1.13-free` 10-21 下线、10-24 回来即证——记成永久废弃会把还能用的模型藏起来。台账只记「目录里挂着但调用会炸」的那批。
 
-### 出口 IP 与配额（2026-10-24 实测）
+### 出口 IP 与配额（2026-10-24 实测，2026-11-30 复核）
 
 上游免费层的三道门，khy-os 侧各自对应：
 
@@ -196,8 +196,14 @@
 | 共享代理 IP | `403`（abusive traffic from this IP address） | IP 信誉 |
 | 本机 IP、合法 UA | `429 FreeUsageLimitError`（Free usage limit reached） | **免费配额按出口 IP 计** |
 
-推论：**一个 IP 的配额被共享，等于所有人一起被限**。所以免费渠道要「在哪台机器上允许，就在
-那台机器上用它的机器码和 IP」——服务端代发时，所有用户共用服务端的 IP 与配额。
+推论：**匿名额度按公网出口 IP（或网段）分桶，同一出口下的设备共享额度**。换设备、换
+session/project、换模型都不会改变桶；只有换公网出口或绑定账号 Key 才会进入另一个额度桶。
+手机与电脑连同一个 Wi-Fi 时虽然内网 IP 不同，但经过路由器 NAT 后公网出口相同，匿名额度仍会混用。
+
+**账号 Key（BYOK）**：去 [OpenCode 官网](https://opencode.ai/auth) 登录，生成 Key 时只勾免费模型。
+Key 走账号额度，不依赖公网出口的匿名池。khyaihub 的家庭 Profile 模式为每个成员保存独立 Key，
+并通过端到端加密保险库跨设备同步**密文**；云端不持有解密能力，设备解锁后才在本地/已配对的
+可信节点发起上游请求。旧版单机 Key 存储仍兼容，但不再作为家庭 Profile 的真源。
 
 **khy-os 侧的身份（机器码）**：`services/zenIdentity.js` 提供**每机一份、跨重启稳定**的身份：
 - session id 沿用 opencode `Identifier.create` 形态 `ses_<12 hex><14 base62>`（上游门控拒收非 12 hex 开头）；
