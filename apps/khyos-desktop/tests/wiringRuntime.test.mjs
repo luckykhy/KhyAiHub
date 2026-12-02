@@ -84,6 +84,15 @@ test('运行态：32 个 handler 全是函数（非 undefined 占位）', () => 
   }
 })
 
+test('接线：host 不得丢掉桌面硬钉选信号', () => {
+  const hostSrc = read('src/host/index.ts')
+  const block = hostSrc.match(/chatOpts:\s*\{[\s\S]{0,1600}?disableNaturalToolLoop:\s*true/)
+  assert.ok(block, '找不到 host chatOpts 接线块')
+  for (const field of ['strictPreferred', 'userPinnedAdapter', '_pinSource']) {
+    assert.ok(block[0].includes(`${field}: options.${field}`), `host 未转发 ${field}`)
+  }
+})
+
 test('运行态：只读通道真调用返回 {ok:true,data}（非空壳）', async () => {
   const handlers = captureRegistration()
   const ev = { sender: { id: 1 } }

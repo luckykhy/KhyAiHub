@@ -83,6 +83,13 @@ test('手机的任务/会话/发消息请求映射到 host IPC 协议', async ()
   // 手机选中的是哪条任务，这一轮就必须续在哪条会话上——丢掉 sessionId 会在桌面侧
   // 另开一条新会话，两端各看各的。
   assert.equal(gen.options.sessionId, 's1', 'ai.generate 应带上手机选中的 sessionId')
+
+  ws.send(JSON.stringify({ khy_type: 'khy_session_send_request', requestId: 'q2busy', sessionId: 's1', text: '第二条' }))
+  await new Promise((res) => setTimeout(res, 200))
+  const busy = got.find((m) => m.type === 'khy_error' && /已有远程请求/.test(String(m.message || '')))
+  assert.ok(busy, '远程第二条 send 必须明确拒绝，不能静默接受')
+  assert.equal(toHost.filter((m) => m.type === 'ai.generate').length, 1, '被拒绝的请求不得进入 host')
+
   hub.consume({ type: 'ai.chunk', id: gen.id, chunk: { text: '第一段' } })
   hub.consume({ type: 'ai.toolCall', id: gen.id, tool: 'readFile' })
   hub.consume({
@@ -93,12 +100,10 @@ test('手机的任务/会话/发消息请求映射到 host IPC 协议', async ()
     elapsed: 1234,
     result: { success: true, path: 'main.ts' },
   })
-  hub.consume({ type: 'ai.result', id: gen.id, ok: true, text: '完成', sessionId: 's1' })
   await new Promise((res) => setTimeout(res, 200))
   const streams = got.filter((m) => m.type === 'khy_stream')
-  assert.deepEqual(streams.map((m) => m.event.kind), ['chunk', 'tool_call', 'tool_result', 'end'])
+  assert.deepEqual(streams.map((m) => m.event.kind), ['chunk', 'tool_call', 'tool_result'])
   assert.equal(streams[0].event.text, '第一段')
-  assert.equal(streams[3].event.sessionId, 's1', '结束帧应把会话 id 回给手机')
 
   // [DESIGN-ARCH-225] G6：tool_result 帧此前只带 {tool, ok}，而 ok 还是手机页
   // 唯一没消费的字段 —— 失败与成功在手机上长得一模一样。现在必须带上成败、
@@ -127,6 +132,34 @@ test('手机的任务/会话/发消息请求映射到 host IPC 协议', async ()
   assert.equal(bare.event.ok, true)
   assert.equal(bare.event.elapsed, undefined)
   assert.equal(bare.event.preview, undefined)
+
+  hub.consume({ type: 'ai.result', id: gen.id, ok: true, text: '完成', sessionId: 's1' })
+  await new Promise((res) => setTimeout(res, 200))
+  const ended = got.filter((m) => m.type === 'khy_stream').pop()
+  assert.equal(ended.event.kind, 'end')
+  assert.equal(ended.event.sessionId, 's1', '结束帧应把会话 id 回给手机')
+
+  const settledStreamCount = got.filter((m) => m.type === 'khy_stream').length
+  hub.consume({ type: 'ai.chunk', id: gen.id, chunk: { text: '迟到的流片段' } })
+  hub.consume({ type: 'ai.result', id: gen.id, ok: true, text: '迟到的终态' })
+  await new Promise((res) => setTimeout(res, 200))
+  assert.equal(got.filter((m) => m.type === 'khy_stream').length, settledStreamCount, '终态后的迟到事件必须忽略')
+
+  toHost.length = 0
+  ws.send(JSON.stringify({ khy_type: 'khy_session_send_request', requestId: 'q4', sessionId: 's1', text: '新一轮' }))
+  await new Promise((res) => setTimeout(res, 200))
+  const gen2 = toHost.find((m) => m.type === 'ai.generate')
+  assert.ok(gen2, '上一轮结算后应允许新远程请求')
+  hub.failActive('host 进程退出，请求已中断')
+  await new Promise((res) => setTimeout(res, 200))
+  const hostExitEnd = got.filter((m) => m.type === 'khy_stream').pop()
+  assert.equal(hostExitEnd.event.kind, 'end')
+  assert.equal(hostExitEnd.event.ok, false)
+  assert.match(hostExitEnd.event.error, /host 进程退出/)
+  const afterFailCount = got.filter((m) => m.type === 'khy_stream').length
+  hub.consume({ type: 'ai.result', id: gen2.id, ok: true, text: '迟到的成功' })
+  await new Promise((res) => setTimeout(res, 200))
+  assert.equal(got.filter((m) => m.type === 'khy_stream').length, afterFailCount, 'host exit 后的迟到终态必须忽略')
 
   // 手机转达审批 → host ai.controlResponse
   toHost.length = 0
