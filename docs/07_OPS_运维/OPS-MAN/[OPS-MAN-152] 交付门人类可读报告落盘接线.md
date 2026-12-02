@@ -43,9 +43,9 @@ verdict/blockedBy/summary,REPL 的 `onEvent` 处理器根本没有渲染分支
 
 | 文件 | 改动 |
 | --- | --- |
-| `services/backend/src/services/flagRegistry.js` | 注册 `KHY_DELIVERY_GATE_REPORT` default-on |
-| `services/backend/src/services/agenticHarnessService.js` | `delivery_verdict` 后新增门控落盘块 |
-| `services/backend/tests/services/deliveryGateReporter.test.js` | +3 测(落盘一致性 / harness 接线源级断言 / 门注册) |
+| `runtime/node/backend/src/services/flagRegistry.js` | 注册 `KHY_DELIVERY_GATE_REPORT` default-on |
+| `runtime/node/backend/src/services/agenticHarnessService.js` | `delivery_verdict` 后新增门控落盘块 |
+| `runtime/node/backend/tests/services/deliveryGateReporter.test.js` | +3 测(落盘一致性 / harness 接线源级断言 / 门注册) |
 | `docs/14_维护者/registry/维护映射表.json` | 新增 area `delivery-gate-report-artifact` |
 
 god-file 检查:agenticHarnessService 1882 行、flagRegistry 2483 行,均 < 2500。
@@ -53,9 +53,9 @@ god-file 检查:agenticHarnessService 1882 行、flagRegistry 2483 行,均 < 250
 ## 验证(全绿)
 
 ```
-node services/backend/tests/services/deliveryGateReporter.test.js   # 9/9 通过
-node --check services/backend/src/services/agenticHarnessService.js # OK
-node --check services/backend/src/services/flagRegistry.js          # OK
+node runtime/node/backend/tests/services/deliveryGateReporter.test.js   # 9/9 通过
+node --check runtime/node/backend/src/services/agenticHarnessService.js # OK
+node --check runtime/node/backend/src/services/flagRegistry.js          # OK
 ```
 
 **LIVE 端到端**:真实 `evaluateDelivery`(3 条 criteria over 真 backend 目录·1 缺失·

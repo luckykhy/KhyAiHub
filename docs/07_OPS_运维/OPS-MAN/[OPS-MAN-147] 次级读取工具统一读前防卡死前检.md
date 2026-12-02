@@ -16,7 +16,7 @@
 
 ## 修复(全 additive)
 
-新增**合成纯叶** `services/backend/src/tools/filePreReadHangGuard.js`,导出 `classifyPreReadHang({absPath, stat, env})`,把三条会**永久卡死**的读前向量合成单一调用:
+新增**合成纯叶** `runtime/node/backend/src/tools/filePreReadHangGuard.js`,导出 `classifyPreReadHang({absPath, stat, env})`,把三条会**永久卡死**的读前向量合成单一调用:
 
 1. **Windows 保留设备名**(CON/PRN/AUX/NUL/COM1-9/LPT1-9、`\\.\…`)—— 纯路径判定,无需 stat。委派 `winDeviceReadGuard`。
 2. **特殊文件**(FIFO / 套接字 / 字符或块设备)—— 用已算好的 `stat` 类型谓词(`statSync` 对设备只读元数据,不阻塞)。委派 `specialFileReadGuard`。

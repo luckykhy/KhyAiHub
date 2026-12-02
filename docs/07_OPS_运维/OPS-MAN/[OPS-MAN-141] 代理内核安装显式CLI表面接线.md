@@ -15,11 +15,11 @@
 ## 本次改动（全 additive · 门 `KHY_PROXY_CORE_INSTALL_CLI` default-on · 门关字节回退到 proxy help）
 | 文件 | 改动 |
 | --- | --- |
-| `services/backend/src/cli/handlers/proxyCoreInstallHandler.js` | **新叶**：纯格式化器（`formatDownloadHint` / `formatCoreInstallResult` / `formatCoreStatus`）+ fail-soft `runCore`。失败**始终**追加「你可以手动下载:」+ 精确 URL + 落盘路径。 |
-| `services/backend/src/services/flagRegistry.js` | 登记 `KHY_PROXY_CORE_INSTALL_CLI`（default-on）。 |
-| `services/backend/src/cli/handlers/proxy.js` | `handleProxyCore(action)` 门控包装（门关→`handleProxyHelp` 字节回退）+ 导出 + help 行。 |
-| `services/backend/src/cli/router.js` | `subCommand === 'core'` → `proxy.handleProxyCore(...)` 分派。 |
-| `services/backend/tests/cli/proxyCoreInstallHandler.test.js` | 20 例：格式化器全变体 + fake installer 驱动 runCore + 源级 wiring（readFileSync+regex）。 |
+| `runtime/node/backend/src/cli/handlers/proxyCoreInstallHandler.js` | **新叶**：纯格式化器（`formatDownloadHint` / `formatCoreInstallResult` / `formatCoreStatus`）+ fail-soft `runCore`。失败**始终**追加「你可以手动下载:」+ 精确 URL + 落盘路径。 |
+| `runtime/node/backend/src/services/flagRegistry.js` | 登记 `KHY_PROXY_CORE_INSTALL_CLI`（default-on）。 |
+| `runtime/node/backend/src/cli/handlers/proxy.js` | `handleProxyCore(action)` 门控包装（门关→`handleProxyHelp` 字节回退）+ 导出 + help 行。 |
+| `runtime/node/backend/src/cli/router.js` | `subCommand === 'core'` → `proxy.handleProxyCore(...)` 分派。 |
+| `runtime/node/backend/tests/cli/proxyCoreInstallHandler.test.js` | 20 例：格式化器全变体 + fake installer 驱动 runCore + 源级 wiring（readFileSync+regex）。 |
 
 ## 用户表面
 ```

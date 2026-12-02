@@ -59,7 +59,7 @@
 
 ## 四、真实图片端到端核验（/goal 硬性要求）
 
-`services/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js`（PIL 渲真 PNG + 真 tesseract，
+`runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js`（PIL 渲真 PNG + 真 tesseract，
 缺依赖 skip）：
 
 - **Case A**：真文字图 `INVOICE 1234` + 唯一适配器 `socket hang up`（errorType:network）终局 →
@@ -80,7 +80,7 @@
 ## 六、验收
 
 ```
-node --check services/backend/src/services/gateway/visionExhaustionDiagnostic.js
+node --check runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js
 npm run test:vision-network-exhaustion      # 24/24（21 纯叶 + 3 真图）
 npm run check:flag-registry
 ```

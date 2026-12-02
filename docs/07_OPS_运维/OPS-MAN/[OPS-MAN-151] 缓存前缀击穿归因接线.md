@@ -2,7 +2,7 @@
 
 ## 背景 — 「能力存在但没接线」
 
-`services/backend/src/constants/promptPrefixShape.js` 是一枚**完整实现且带契约测试**的纯叶子
+`runtime/node/backend/src/constants/promptPrefixShape.js` 是一枚**完整实现且带契约测试**的纯叶子
 （`captureShape` / `compareShape` / `describeReasons` / `isPrefixShapeEnabled`，门控
 `KHY_CACHE_PREFIX_SHAPE` 默认开），对标 Reasonix `cache_shape.go`：把「provider 前缀缓存
 命中率低」从一个数字变成**可定位**——直接告诉你「这一轮为什么没命中」（系统提示 / 工具集 /

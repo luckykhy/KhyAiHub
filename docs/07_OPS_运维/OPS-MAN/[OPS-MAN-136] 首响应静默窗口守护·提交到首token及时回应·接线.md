@@ -3,8 +3,8 @@
 > 本文件为手写维护文档（此层是运行时接线，无 `--gen-doc` 生成器）。承接 turn 级即时确认
 > `turnAckVoice`（门 `KHY_TURN_ACK`）——那一层只在**首个工具即将派发**时出，本层补它够不到的
 > 「首个模型 token 迟迟不来」这段静默窗口。
-> 判定叶：`services/backend/src/cli/firstResponseAckVoice.js`（纯叶子 + DI 计时器调度器·绝不抛）。
-> 接线：`services/backend/src/cli/replSession.js`（create/arm 于 `spinner.start('request')`、
+> 判定叶：`runtime/node/backend/src/cli/firstResponseAckVoice.js`（纯叶子 + DI 计时器调度器·绝不抛）。
+> 接线：`runtime/node/backend/src/cli/replSession.js`（create/arm 于 `spinner.start('request')`、
 > markChunk 于 onChunk 首 chunk、disarm 于 finally）。
 
 ## 这一层闭合什么：提交提示词 → 首个模型 token 之间是**静默窗口**
@@ -188,9 +188,9 @@ image emit **不置** `_turnAckEmitted`——图片子流不走主回合的流�
 ## 验证
 
 ```
-node --check services/backend/src/cli/firstResponseAckVoice.js
-node --check services/backend/src/cli/replSession.js
-node --check services/backend/src/services/flagRegistry.js
+node --check runtime/node/backend/src/cli/firstResponseAckVoice.js
+node --check runtime/node/backend/src/cli/replSession.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 npm run test:first-response-ack                # 纯叶 + DI 假计时器 68/68 全绿
 npm run test:maintainer:safety                 # 聚合无回归
 node scripts/check-flag-registry.js            # KHY_FIRST_RESPONSE_ACK(+_MS numeric / _SELECTION / _RESUME / _IMAGE 子门) 登记

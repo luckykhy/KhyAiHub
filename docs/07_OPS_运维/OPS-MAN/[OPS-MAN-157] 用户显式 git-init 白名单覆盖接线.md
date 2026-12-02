@@ -2,7 +2,7 @@
 
 ## 背景 / 断桥
 
-`services/backend/src/services/gitTrackWhitelist.js` 是一个全实现的 khy-native 纯叶:
+`runtime/node/backend/src/services/gitTrackWhitelist.js` 是一个全实现的 khy-native 纯叶:
 维护一份「用户显式声明可 git 化的目录」白名单(JSON 落 `~/.khy/git-track-whitelist.json`),
 导出 `loadWhitelist / saveWhitelist / isWhitelisted / addToWhitelist / removeFromWhitelist`,
 全部 fail-soft(读写异常返 `[]` / `false`)。
@@ -49,8 +49,8 @@ if (!verdict.shouldInit) {
 ## 验证
 
 ```
-node --check services/backend/src/services/workspaceGitInit.js
-node --test services/backend/tests/services/gitTrackWhitelistWiring.test.js   # 7/7
+node --check runtime/node/backend/src/services/workspaceGitInit.js
+node --test runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js   # 7/7
 ```
 
 覆盖矩阵(见 `gitTrackWhitelistWiring.test.js`):

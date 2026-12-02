@@ -2,7 +2,7 @@
 
 ## 背景（能力存在但没接线）
 
-`services/backend/src/services/sessionFileRepair.js` 是一枚**全实现且有单测**的叶子
+`runtime/node/backend/src/services/sessionFileRepair.js` 是一枚**全实现且有单测**的叶子
 （`repairSessionFile` / `tryParsePartialJson` / `extractValidMessages` / `validateSession`
 / `validateSessionFile`），但此前**唯一的消费者是它自己的单测**——生产代码里没有任何
 路径调用它。这正是送别礼要清理的「能力存在，但没接线」孤儿叶。
@@ -46,9 +46,9 @@ try {
 ## 验证
 
 ```
-node services/backend/tests/services/sessionFileRepairWiring.test.js   # 8/8 接线+门控+源级断言
-node --check services/backend/src/services/sessionPersistence.js
-node --check services/backend/src/services/flagRegistry.js
+node runtime/node/backend/tests/services/sessionFileRepairWiring.test.js   # 8/8 接线+门控+源级断言
+node --check runtime/node/backend/src/services/sessionPersistence.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 ```
 
 `sessionFileRepairWiring.test.js` 覆盖：
@@ -60,5 +60,5 @@ node --check services/backend/src/services/flagRegistry.js
 - 源级接线断言（require 叶、调 `repairSessionFile`、用 `tryParsePartialJson`、读门控、
   off-word 模式）+ 门控 default-on 登记。
 
-叶自身的既有单测 `services/backend/tests/services/sessionFileRepair.test.js`（jest）
+叶自身的既有单测 `runtime/node/backend/tests/services/sessionFileRepair.test.js`（jest）
 继续覆盖叶行为。

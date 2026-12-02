@@ -2,7 +2,7 @@
 
 ## 背景（能力存在但没接线）
 
-`services/backend/src/services/taskTemplates.js`（`matchTemplate` /
+`runtime/node/backend/src/services/taskTemplates.js`（`matchTemplate` /
 `generateTaskInstructions` / `listTemplates` / `TEMPLATES`）是一枚**全实现且有单测**的
 叶子，提供常见编程任务的「操作手册」——4 个模板：`add-api-endpoint` / `fix-bug` /
 `add-feature-module` / `spec-driven-implementation`。它的设计目标（见文件头注释）是
@@ -41,9 +41,9 @@ notice-dedup 类「抑制型」接线的本质区别——失败模式只可能�
 ## 验证
 
 ```
-node services/backend/tests/services/taskTemplateHintWiring.test.js   # 9/9 接线+门控+源级断言
-node --check services/backend/src/services/agenticHarnessService.js
-node --check services/backend/src/services/flagRegistry.js
+node runtime/node/backend/tests/services/taskTemplateHintWiring.test.js   # 9/9 接线+门控+源级断言
+node --check runtime/node/backend/src/services/agenticHarnessService.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 ```
 
 `taskTemplateHintWiring.test.js` 经 harness `_internals` 测试逃生阀（该文件既有约定，
@@ -59,5 +59,5 @@ node --check services/backend/src/services/flagRegistry.js
 
 回归：既有 harness 单测（`agenticHarnessService.test.js` /
 `agenticHarnessAnalytics.test.js` / `agenticHarnessFalsePositiveFix.test.js`）全绿。
-叶自身的既有单测 `services/backend/tests/services/taskTemplates.test.js`（如存在）继续
+叶自身的既有单测 `runtime/node/backend/tests/services/taskTemplates.test.js`（如存在）继续
 覆盖叶行为。

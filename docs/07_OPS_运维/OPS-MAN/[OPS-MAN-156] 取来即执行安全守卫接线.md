@@ -2,7 +2,7 @@
 
 ## 背景与缺口(能力存在但没接线)
 
-`services/backend/src/services/fetchExecuteGuard.js`(291 行)是一枚**全实现的安全守卫叶**,
+`runtime/node/backend/src/services/fetchExecuteGuard.js`(291 行)是一枚**全实现的安全守卫叶**,
 其文件头明确写道它的意图是:
 
 > 把「下载/解码出来的内容直接喂给 shell 解释器执行」这一类经典供应链 / 混淆执行签名
@@ -37,7 +37,7 @@ splice 进 `shellSafetyValidator.analyzeCommand` 的 `risks[]`」。
    - 任何异常都被 catch 吞掉,守卫绝不破坏既有分析路径。
 2. `flagRegistry.js` 登记 `KHY_FETCH_EXEC_GUARD`(default-on)——净零行数(凝练同会话新增的
    `KHY_TASK_TEMPLATE_HINT` 注释腾出空间,flagRegistry 维持 2499 行,不触 2500 上帝文件红线)。
-3. 新增 `services/backend/tests/security/fetchExecuteGuardWiring.test.js`(node:test)并登记进
+3. 新增 `runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js`(node:test)并登记进
    `test:maintainer:safety` 聚合套件——给这道安全守卫第一个真消费者,CI 每次跑。
 
 ## 现场行为(接线时实测)
@@ -54,10 +54,10 @@ splice 进 `shellSafetyValidator.analyzeCommand` 的 `risks[]`」。
 ## 验证
 
 ```
-node --test services/backend/tests/security/fetchExecuteGuardWiring.test.js   # 10/10 绿
-node node_modules/jest/bin/jest.js services/backend/tests/security/shellSafetyValidator.test.js  # 88/88 零回归
+node --test runtime/node/backend/tests/security/fetchExecuteGuardWiring.test.js   # 10/10 绿
+node node_modules/jest/bin/jest.js runtime/node/backend/tests/security/shellSafetyValidator.test.js  # 88/88 零回归
 npm run test:maintainer:safety                                               # 聚合零 fail
-node --check services/backend/src/services/shellSafetyValidator.js
+node --check runtime/node/backend/src/services/shellSafetyValidator.js
 npm run check:flag-registry                                                  # 结构健全
 npm run check:maintainer:safety                                       # 映射表 + 元数据一致
 ```
