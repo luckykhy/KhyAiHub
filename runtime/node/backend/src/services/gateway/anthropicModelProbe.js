@@ -42,7 +42,7 @@ let _fetchOverride = null; // tests inject; null → nativeHttp.request
 /** 门控 KHY_ANTHROPIC_MODEL_PROBE 是否启用（默认开，0/false/off/no 关）。绝不抛。 */
 function isEnabled(env = process.env) {
   try {
-    return require('../../flagRegistry').isFlagEnabled(
+    return require('../../utils/flagRegistry').isFlagEnabled(
       'KHY_ANTHROPIC_MODEL_PROBE',
       env || process.env
     );

@@ -1,7 +1,7 @@
 'use strict';
 
 const { DEFAULTS, resolveAmooMitmConfig } = require('./amooMitmConfig');
-const { validateRelayRequest, isAllowedHost } = require('./amooMitmPolicy');
+const { validateRelayRequest, isAllowedHost, isPublicAddress, createPublicLookup } = require('./amooMitmPolicy');
 const { createAmooMitmServer, defaultForward } = require('./amooMitmServer');
 
 module.exports = {
@@ -9,6 +9,8 @@ module.exports = {
   resolveAmooMitmConfig,
   validateRelayRequest,
   isAllowedHost,
+  isPublicAddress,
+  createPublicLookup,
   createAmooMitmServer,
   defaultForward,
 };

@@ -1,0 +1,18 @@
+{
+  "name": "permission-policy",
+  "domain": "D2",
+  "mayDependOn": ["D2", "D3"],
+  "fanIn": 1,
+  "tests": [
+    "runtime/node/backend/src/services/domain/security/permissionPolicy/config.test.js",
+    "runtime/node/backend/src/services/domain/security/permissionPolicy/index.test.js",
+    "runtime/node/backend/src/services/domain/security/permissionPolicy/matchers.test.js",
+    "runtime/node/backend/src/services/domain/security/permissionPolicy/permissionJson.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：四个源文件均有同名同目录测试，保留 staged 等待权限面真实使用期。"
+}

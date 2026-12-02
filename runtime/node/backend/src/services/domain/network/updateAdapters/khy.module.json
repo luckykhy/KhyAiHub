@@ -1,0 +1,19 @@
+{
+  "name": "update-adapters",
+  "domain": "D2",
+  "mayDependOn": ["D2", "D3"],
+  "fanIn": 1,
+  "tests": [
+    "runtime/node/backend/src/services/domain/network/updateAdapters/windowsSwapScript.test.js",
+    "runtime/node/backend/src/services/domain/network/updateAdapters/packageAdapter.test.js",
+    "runtime/node/backend/src/services/domain/network/updateAdapters/copyState.test.js",
+    "runtime/node/backend/src/services/domain/network/updateAdapters/zipMemberFetcher.test.js",
+    "runtime/node/backend/src/services/domain/network/updateAdapters/portableAdapter.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：四个源文件均有同名同目录测试，保留 staged 等待真实升级路径使用期。"
+}
