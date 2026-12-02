@@ -3,8 +3,8 @@
 const express = require('express');
 const router = express.Router();
 
-const { createUpstreamService } = require('../services/upstreamService');
-const { requireLoopback, originGuard } = require('../middleware/originGuard');
+const { createUpstreamService } = require('../../services/upstreamService');
+const { requireLoopback, originGuard } = require('../../middleware/originGuard');
 
 const service = createUpstreamService();
 

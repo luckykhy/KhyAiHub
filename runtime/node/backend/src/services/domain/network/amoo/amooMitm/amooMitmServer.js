@@ -3,7 +3,7 @@
 const http = require('node:http');
 const https = require('node:https');
 const { DEFAULTS } = require('./amooMitmConfig');
-const { validateRelayRequest } = require('./amooMitmPolicy');
+const { validateRelayRequest, createPublicLookup } = require('./amooMitmPolicy');
 
 const HOP_BY_HOP = new Set([
   'connection', 'proxy-connection', 'keep-alive', 'transfer-encoding', 'te',
@@ -25,21 +25,26 @@ function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let failed = false;
     req.on('data', (chunk) => {
+      if (failed) return;
       size += chunk.length;
       if (size > maxBytes) {
+        failed = true;
+        chunks.length = 0;
         reject(new Error('request_too_large'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => {
+      if (!failed) resolve(Buffer.concat(chunks));
+    });
     req.on('error', reject);
   });
 }
 
-function defaultForward({ host, port, method, path, headers, body, timeoutMs }) {
+function defaultForward({ host, port, method, path, headers, body, timeoutMs, lookup }) {
   return new Promise((resolve, reject) => {
     const transport = port === 443 ? https : http;
     const request = transport.request({
@@ -49,23 +54,15 @@ function defaultForward({ host, port, method, path, headers, body, timeoutMs }) 
       path,
       headers,
       timeout: timeoutMs,
+      lookup: lookup || createPublicLookup(),
     }, (response) => {
-      const chunks = [];
-      let size = 0;
-      response.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > DEFAULTS.MAX_RESPONSE_BYTES) {
-          response.destroy(new Error('response_too_large'));
-          return;
-        }
-        chunks.push(chunk);
-      });
-      response.on('end', () => resolve({
+      resolve({
         status: response.statusCode || 502,
         headers: response.headers,
-        body: Buffer.concat(chunks),
-      }));
-      response.on('error', reject);
+        contentLength: Number.isFinite(Number(response.headers['content-length']))
+          ? Number(response.headers['content-length']) : -1,
+        stream: response,
+      });
     });
     request.on('timeout', () => request.destroy(new Error('upstream_timeout')));
     request.on('error', reject);
@@ -78,6 +75,7 @@ function createAmooMitmServer(options = {}) {
   const token = String(options.token || '');
   const allowedSuffixes = options.allowedSuffixes || DEFAULTS.ALLOWED_SUFFIXES;
   const timeoutMs = options.timeoutMs || DEFAULTS.TIMEOUT_MS;
+  const lookup = options.lookup || createPublicLookup();
   const forward = options.forward || defaultForward;
   const metrics = { requests: 0, failures: 0, bytesIn: 0, bytesOut: 0 };
 
@@ -116,6 +114,7 @@ function createAmooMitmServer(options = {}) {
         headers,
         body,
         timeoutMs,
+        lookup,
       });
       const responseHeaders = {};
       for (const [name, value] of Object.entries(upstream.headers || {})) {
@@ -123,15 +122,33 @@ function createAmooMitmServer(options = {}) {
         if (HOP_BY_HOP.has(lower) || lower === 'content-encoding' && value === 'identity') continue;
         responseHeaders[name] = value;
       }
-      responseHeaders['Content-Length'] = upstream.body.length;
+      const contentLength = Buffer.isBuffer(upstream.body)
+        ? upstream.body.length
+        : Number(upstream.contentLength);
+      if (Number.isInteger(contentLength) && contentLength >= 0) {
+        responseHeaders['Content-Length'] = contentLength;
+      }
       responseHeaders.Connection = 'close';
       res.writeHead(upstream.status, responseHeaders);
-      res.end(upstream.body);
       metrics.requests += 1;
       metrics.bytesIn += body.length;
-      metrics.bytesOut += upstream.body.length;
       if (upstream.status < 200 || upstream.status >= 400) metrics.failures += 1;
-      metrics.lastDurationMs = Date.now() - started;
+      if (upstream.stream && typeof upstream.stream.pipe === 'function') {
+        let bytesOut = 0;
+        upstream.stream.on('data', (chunk) => { bytesOut += chunk.length; });
+        const complete = () => {
+          metrics.bytesOut += bytesOut;
+          metrics.lastDurationMs = Date.now() - started;
+        };
+        res.once('finish', complete);
+        upstream.stream.once('error', () => res.destroy());
+        upstream.stream.pipe(res);
+      } else {
+        const responseBody = upstream.body || Buffer.alloc(0);
+        metrics.bytesOut += responseBody.length;
+        metrics.lastDurationMs = Date.now() - started;
+        res.end(responseBody);
+      }
     } catch (error) {
       metrics.failures += 1;
       metrics.lastDurationMs = Date.now() - started;

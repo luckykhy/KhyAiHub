@@ -609,7 +609,7 @@ async function rotateRecoveryCode(userId, familyId, deviceId, body = {}) {
     // Reuse the device/runtime protocol validator rather than inventing a weaker
     // cloud-only schema. The server stores ciphertext only and cannot derive a
     // replacement recovery envelope without the master key.
-    const { validateVaultWrap } = require('../../../backend/src/services/familyVaultProtocol');
+    const { validateVaultWrap } = require('@khy/shared/familyVaultProtocol');
     validateVaultWrap(wrap);
   } catch (err) {
     throw httpError(400, `Invalid recovery rotation wrap: ${err.message}`);
