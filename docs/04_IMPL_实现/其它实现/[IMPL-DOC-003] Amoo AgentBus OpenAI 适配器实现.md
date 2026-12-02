@@ -4,6 +4,8 @@
 > 日期：2026-12-01  
 > 适用：KhyAiHub PC / ZCode / Amoo 手机端  
 > 相关脚本：`scripts/amoo-agentbus-openai.cjs`、`scripts/configure-zcode-amoo-provider.cjs`
+>
+> **2026-12-02 补充**：APK 内 `AmooOpenAiServer` 正在改为运行时本机令牌，并作为 Khyaihub 内置 `Amoo · 本机助手` 提供商的 loopback 后端；MITM 双后端与 Apex 内迁见 [IMPL-DOC-004]([IMPL-DOC-004]%20Amoo%20MITM%20单%20APK%20实施记录.md) 与 [DESIGN-ARCH-237](../../03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20单%20APK%20双后端与%20Apex%20内迁.md)。
 
 ## 1. 背景
 
@@ -390,32 +392,39 @@ APK 的 `/pair/token` 使用本机 8899 的 `/v1/models` 作为 token 校验端�
 
 `BridgeService.onStartCommand()` 现在每次非 STOP 启动都立即调用 `ensureRunning(this)`，因此 App 启动、开机、PC revive 和解冻闹钟都会触发修复；10 秒 tick 继续作为运行期兜底。
 
-### 12.2 电脑侧
+### 12.2 电脑侧（扩展所有）
 
-新增 `scripts/amoo-keepalive.cjs`，每 15 秒：
+文件落地与保活已移到现有扩展：
 
-1. 通过 `phoneBridgeClient.ensureAmooForward()` 恢复 `tcp:8899 → tcp:8899`；
+```text
+delivery/extension/bridges/khy-amoon-bridge/
+```
+
+扩展每 15 秒：
+
+1. 通过扩展自有 `createAdbTransport()` 恢复 `tcp:8899 → tcp:8899`；
 2. 带 Bearer 请求 `GET /v1/models`；
 3. 失败时调用手机 `REVIVE` 广播，再重建 forward 并复测；
 4. 失败按指数退避，最长 60 秒；
-5. 单实例 PID、运行状态文件、隐藏窗口、优雅退出；
-6. 每周期检查 ZCode `amoo-api-8899` provider，缺失、baseUrl 错误、token 错误或工具能力缺失时自动修复，绝不修改 `amoo-api`（8787）。
+5. 读取 APK artifact manifest、校验 SHA-256 并同步到 `KHY_AMOON_ARTIFACT_DIR`；
+6. 把 PC 工作区路径写入手机 `workspace.txt`；
+7. 自动修复 ZCode `amoo-api-8899` provider，绝不修改 `amoo-api`（8787）。
 
 命令：
 
 ```powershell
-npm run amoo:keepalive:start
-npm run amoo:keepalive:status
-npm run amoo:keepalive:once
-npm run amoo:keepalive:stop
-npm run amoo:keepalive:install-startup
-npm run amoo:keepalive:uninstall-startup
+node delivery\extension\bridges\khy-amoon-bridge\bin\cli.js start
+node delivery\extension\bridges\khy-amoon-bridge\bin\cli.js status --json
+node delivery\extension\bridges\khy-amoon-bridge\bin\cli.js call amoon_artifact_status --json
+node delivery\extension\bridges\khy-amoon-bridge\bin\cli.js call amoon_artifact_sync --json
+node delivery\extension\bridges\khy-amoon-bridge\bin\cli.js call amoon_artifact_list --json
+powershell -NoProfile -ExecutionPolicy Bypass -File delivery\extension\bridges\khy-amoon-bridge\scripts\autostart.ps1 install -ArtifactDir 'D:\Portable'
 ```
 
-Windows 登录自启使用 Startup-folder `.cmd`，与仓库现有 `khy-tray` 模式一致，不使用注册表 Run 键或计划任务。运行状态与日志位于：
+Windows 登录自启由扩展 Startup-folder `.cmd` 提供，不使用注册表 Run 键或计划任务。运行状态与日志位于：
 
 ```text
-%LOCALAPPDATA%\KhyAIHub\amoo-keepalive\
+%LOCALAPPDATA%\khy-amoon-bridge\
 ```
 
 日志只记录健康状态和错误类别，不记录 token、prompt、回复、证书或私钥。
@@ -427,8 +436,8 @@ Windows 登录自启使用 Startup-folder `.cmd`，与仓库现有 `khy-tray` �
 - `am force-stop` APK：守护通过 `REVIVE` 自动拉回；
 - 拉回后对话：HTTP 200；
 - 拉回后 SSE：HTTP 200，正常 `[DONE]`；
-- 新增保活测试：6/6；
-- phoneBridgeClient 测试：125/125；
+- 扩展 amoo-local 测试：5/5；
+- 扩展 registry/MCP/manifest/smoke 测试：50/50；
 - Amoo 适配器测试：2/2。
 
 证据：
@@ -480,22 +489,22 @@ APK 现在：
 
 ### 13.3 自动同步到当前工作区
 
-PC 保活每周期读取手机 manifest，并通过现有 `pullFile()` 拉取新文件：
+扩展 daemon 每周期读取手机 manifest，并通过扩展自有 `adb.pull()` 拉取新文件：
 
-- 目标目录：`KHY_AMOO_ARTIFACT_DIR=D:\Portable`；
+- 目标目录：`KHY_AMOON_ARTIFACT_DIR=D:\Portable`；
 - 只同步 manifest 登记的合法相对路径；
 - 拉取临时文件后校验 SHA-256，再落盘；
 - 本同步器已托管且内容变化的文件允许更新；
 - 未托管的同名文件不覆盖，自动追加 `.amoo-<时间戳>`；
-- 本地同步状态：`%LOCALAPPDATA%\KhyAIHub\amoo-keepalive\artifacts.json`；
+- 本地同步状态：`%LOCALAPPDATA%\khy-amoon-bridge\amoo-artifacts.json`；
 - Windows 登录自启会同时恢复 `KHY_AMOO_ARTIFACT_DIR`。
 
-真机验证：`amoo-sync-test.html`（3584 字节）自动出现在 `D:\Portable\amoo-sync-test.html`。
+真机验证：`2048.html`（13,603 字节）由扩展同步到 `D:\Portable\2048.html`。
 
 ### 13.4 测试
 
-- 保活与文件同步测试：9/9；
-- phoneBridgeClient 测试：127/127；
+- 扩展 amoo-local 测试：5/5；
+- 扩展 registry/MCP/manifest/smoke 测试：50/50；
 - Amoo 适配器测试：2/2。
 
 ## 14. ZCode Agent 工具调用桥（2026-12-02）

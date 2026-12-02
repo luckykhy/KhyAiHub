@@ -479,6 +479,8 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 > （`scripts/ci/check-repo-layout.js:376` 非递归），而本目录下只有本索引自身一个 `.md` 且被 `:379` 跳过
 > ⇒ **该守卫对本索引的扫描面为 0**。本索引的完整性无任何自动守卫兜底，只能靠人工体检。
 
+> **补登（2026-12-02）**：`[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁`（实施中），详见 `DESIGN-ARCH/` 就近总目录。
+
 ## 三、已归档（已删除孤儿引擎）
 
 下列设计稿对应的治理引擎经 2026-06-14「接线或删除」核实为 ORPHAN（三入口不可达），其实现已删除，

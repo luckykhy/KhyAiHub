@@ -606,6 +606,19 @@
       "forbidden": ["后台自动 startActivity", "冷启动补导航", "cancelled/unknown 自动拉前台", "历史任务库"],
       "status": "active",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-236]）。Dart 定向测试、Android 编译与关键真机场景通过：前台自动返回、后台不抢前台、通知点击返回、冷启动不补导航；锁屏未单独执行。"
+    },
+    {
+      "domain": "android-amoo-single-apk",
+      "summary": "Amoo 单 APK 整合：内置本机提供商、PC relay/on-device 双 MITM、Apex 内迁与旧 APK 移除",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooMitmController.java",
+      "ownedLayers": ["L3"],
+      "pattern": "Coordinator",
+      "method": "original",
+      "source": "本项目既有 NetVpnService/NetProxy/NetTls、AmooOpenAiServer、AgentBus 与 Apex 链路的整合；DNS/TUN 与 Apex 行为参考用户自有同包名 APK，不引入第三方依赖",
+      "aliases": ["Amoo MITM", "Amoo 内置提供商", "Amoo 单 APK", "Apex 内迁", "amoo-lan-provider"],
+      "forbidden": ["自动安装 CA", "自动启动 VPN", "自动卸载旧 APK", "生产 Amoo 路径 trust-all", "固定本地 bearer", "旧 APK 运行时依赖"],
+      "status": "active",
+      "notes": "登记 2026-12-02（[DESIGN-ARCH-237]）。实施中：PC relay 与 on-device 双后端、运行时本机令牌、内置提供商、Apex 隐藏 API 门禁与 AgentBus/无障碍回退。CA 信任、target-36 隐藏 API、API 36 前台服务与旧 APK 移除为真机硬门槛；未验证前不得宣称端到端通过。"
     }
   ],
   "rollout": {

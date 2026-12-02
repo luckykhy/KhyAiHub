@@ -8,7 +8,7 @@
     "scripts/ci/check-license-tiers.js"
   ],
   "$status": "active",
-  "$updated": "2026-11-30",
+  "$updated": "2026-12-02",
 
   "ssot": {
     "doc": "docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md",
@@ -272,6 +272,14 @@
       "license": "Apache-2.0",
       "versionPin": "16.0.1",
       "notes": "登记 2026-12-01（[DESIGN-ARCH-235]）。作为 Gradle implementation 依赖引入，不复制源码；模型 bundled 在 APK 内，不请求相机或网络权限。真机 A–D 验收通过。"
+    },
+    {
+      "source": "用户自有 StepX com.khyos.amoomitm APK（Apex 桥与 DNS/TUN VPN 两个构建；包名相同、签名相同、组件不同）",
+      "localPath": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/apex/ApexHost.java",
+      "relationship": "reference",
+      "license": "用户自有产物；不引入第三方代码或资源",
+      "versionPin": "Apex bridge versionCode=0；VPN staged APK SHA-256 c0f9b32aab95d70189fc22e3b7ef869dadd9169daf1becaf8e9ccaa27a5e925c",
+      "notes": "登记 2026-12-02（[DESIGN-ARCH-237]）。只移植用户自有 APK 的协议、UI 读取/发送与 DNS/TCP 转发行为，并在宿主包内重写；不引入独立 APK、不复制证书私钥或令牌。Apex target-36 隐藏 API 与 Amoo CA 信任必须真机验证，失败按设计回退。"
     }
   ],
 
