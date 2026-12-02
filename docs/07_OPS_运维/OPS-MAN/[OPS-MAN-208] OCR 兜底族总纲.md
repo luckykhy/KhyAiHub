@@ -2,8 +2,8 @@
 
 > **定位**：本文件是 `docs/07_OPS_运维/` 中 **OCR 兜底族**（纯文本模型读图的兜底链路）的唯一导航入口与 scope 裁决真源。
 > 本族共 **17 篇**，按职能分 **3 组**（§1–§2）——即原「17 → 3」的收敛口径：**不合并文档，而是收敛为一个入口 + 三个职能组**。
-> **硬约束（DR7）**：`127`/`138`/`140`/`148` 被 `services/backend/src/services/flagRegistry.js` 引用，
-> `132`/`142`/`144`/`148` 被 `services/backend/src/services/gateway/aiGatewayGenerateMethod.js` 引用，
+> **硬约束（DR7）**：`127`/`138`/`140`/`148` 被 `runtime/node/backend/src/services/flagRegistry.js` 引用，
+> `132`/`142`/`144`/`148` 被 `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js` 引用，
 > `126` 见于 `scripts/ci/debt-ledger.json`。**这些编号被代码当标识用，禁止移动或重命名**；本批次只加导航。
 > **适用边界**：只覆盖「OCR 兜底」的用户可见行为与诚实性约束；OCR 引擎本身的能力与选型不在本族。
 
@@ -66,13 +66,13 @@
 
 | 编号 | 引用位置 |
 | --- | --- |
-| `127` | `services/backend/src/services/flagRegistry.js` |
-| `138` | `services/backend/src/services/flagRegistry.js` |
-| `140` | `services/backend/src/services/flagRegistry.js` |
-| `148` | `services/backend/src/services/flagRegistry.js`、`services/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
-| `132` | `services/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
-| `142` | `services/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
-| `144` | `services/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
+| `127` | `runtime/node/backend/src/services/flagRegistry.js` |
+| `138` | `runtime/node/backend/src/services/flagRegistry.js` |
+| `140` | `runtime/node/backend/src/services/flagRegistry.js` |
+| `148` | `runtime/node/backend/src/services/flagRegistry.js`、`runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
+| `132` | `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
+| `142` | `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
+| `144` | `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js` |
 | `126` | `scripts/ci/debt-ledger.json` |
 
 ## 4. Scope 裁决（依据 `[MGMT-STD-008]` §2.2）

@@ -1,0 +1,60 @@
+{
+  "$note": "分发内容种子化登记表（任务 desirecore-impl L2；需求五问 works/data/khy/feedback/desirecore-impl/requirement-5q.md §L2，成功判据见该文件 :106-108）。本表只登记「哪些内容目录已纳入种子化、由哪个命令生成、边界在哪」，不登记值本身 —— 与 DATA-SSOT.json:2 的 $schemaNote 同口径：登记表自己存一份值就成了第二真源。contents 为空数组 = 当前没有任何内容纳入种子化分发：纳入范围由人工拍板，本工具不擅自把任何内容接进分发链（requirement-5q.md:115-117 用户原话「哪些内容纳入分发、接入哪条发布链由人工拍板」）。",
+  "version": 1,
+  "updated": "2026-11-26",
+  "tool": {
+    "path": "scripts/release/seed-content-git.js",
+    "leaf": "scripts/lib/contentSeed.js",
+    "test": "scripts/tests/content-seed.test.js",
+    "usage": "node scripts/release/seed-content-git.js --content <dir> --upstream-ref <40位小写hex> [--namespace khy] [--name <内容目录名>]",
+    "writes": [
+      "<content>/.git/index —— 零-stat v2 索引（用户侧免首次全盘 checkout）",
+      "<content>/.git/refs/<namespace>/<name>/seed-observed —— 观测到的上游提交",
+      "<content>/.git/config —— 补 core.filemode / core.autocrlf（只填缺失键，既有值一个字节不动）"
+    ],
+    "exitCodes": {
+      "0": "播种完成",
+      "1": "硬失败（嵌套 .git / symlink / 工作区脏 / core.autocrlf 不兼容 / IO）",
+      "2": "用法或前置条件错误（缺 .git、--upstream-ref 不是 40 位小写 hex 等）"
+    },
+    "gate": "none —— 无 npm script、无 git hook、无 CI 步骤、无 khy 子命令、无 FEATURE-OWNERSHIP rollout 条目（构建期工具，先例 scripts/release/canary-mark.js:22-27 的 Deliberately not a gate）。工具不 commit、不 push（PROCESS-001）。"
+  },
+  "seedRef": {
+    "pathTemplate": "refs/<namespace>/<name>/seed-observed",
+    "namespaceDefault": "khy",
+    "nameDefault": "<content 目录名>",
+    "content": "<40位小写hex>\\n（逐字符等于 --upstream-ref）",
+    "$note": "ref 记录的是「观测到的上游提交」，可以指向本仓不存在的对象（悬空）。复验只能用 git rev-parse：悬空 ref 会让 git for-each-ref 与 git show-ref 直接 fatal（本机 git 2.56.1 实测 exit 128），只有 rev-parse 恒 exit 0 并返回 sha。"
+  },
+  "boundaries": [
+    "不生成 pack、不打包 git 对象：随包只有 config + index + seed ref。对象缺失时 git status --porcelain 仍为空（索引按内容哈希比对），git fsck 却报 missing blob 且 exit 非 0 —— 「免首次全盘 checkout」不等于「对象完整」，别把前者当完整性证明（PROCESS-014 的 D1 判据正是 git fsck）。测试 scripts/tests/content-seed.test.js 的「边界」用例把这两件事钉在一起。",
+    "落点钉在真 git 会读的三个路径上（.git/index / .git/config / .git/refs/…），不放 sidecar：sidecar 形态下「可被真 git 读回且不误报改动」没有任何执行面能证伪，全部价值取决于一个尚未编写的消费方。",
+    "拒绝 symlink 与嵌套 .git：win32 内容包 round-trip 不了这两类条目（0120000 条目对解包后的普通文件会报 typechange；嵌套仓要的是 0160000 gitlink 条目、对象另属一个仓）。宁可拒绝也不写一条 git 会读错的索引。",
+    "拒绝 core.autocrlf=true/text/auto：索引 sha 是工作区原始字节的 blob sha1，开着转换会让每条文本文件报假改动。input / false 放行。",
+    "core.filemode 与 core.autocrlf 只在内容仓 .git/config 缺失时补写（有效值经 git config 读取，含全局 config 合并结果），使随包副本不受消费者全局 config 影响；既有值一律不覆写。",
+    "exec 位：mode 词按「有效 core.filemode」推导，filemode=false 时统一 0100644。跨平台打包若需保留 exec 位，是打包格式的事，不在本工具范围内。",
+    "工作区脏（与既有索引 sha 不一致）或既有索引损坏时拒绝播种：脏着播种会把未暂存的改动一起写进随包索引。"
+  ],
+  "contentsEntryShape": {
+    "$note": "人工纳入内容时按此形态追加一条；本表现状为空数组。",
+    "fields": {
+      "path": "内容目录（仓内相对路径或独立内容仓路径）",
+      "namespace": "seed ref 命名空间，默认 khy",
+      "name": "seed ref 名字，默认目录名",
+      "upstreamRef": "观测到的上游提交（40 位小写 hex）",
+      "seededAt": "ISO 时间戳",
+      "by": "执行人 / CI",
+      "releaseChain": "接入哪条发布链（人工拍板项，当前未定）",
+      "note": "边界与理由"
+    }
+  },
+  "openDecisions": [
+    "哪些内容纳入种子化：仓内已跟踪的技能目录（runtime/node/backend/src/skills/** 等）没有独立 .git，不能原地播种 —— 要么导出成独立内容仓，要么定一个舞台化目录。",
+    "接入哪条发布链（pip wheel / npm bundled/ / android / nsis）：本次不接。",
+    "seed ref 的 namespace/name 命名口径（当前默认 khy/<content 目录名>）。",
+    "随包是否带 git 对象 / pack（当前明确不带，见 boundaries 第 1 条）。",
+    "是否另写一份 docs/ 规范页（须遵 [DOCS-001] 编号命名）而非只靠本表 $note。",
+    "是否要求逐字节复刻对方 config-win32-v1.bin / index-v1.bin 的格式（本轮未解析，本工具写的是标准 git index v2 / INI config）。"
+  ],
+  "contents": []
+}

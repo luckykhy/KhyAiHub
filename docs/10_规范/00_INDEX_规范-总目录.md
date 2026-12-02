@@ -85,6 +85,7 @@
 |新增 / 移动文档|DOC-001 · DOC-002|业务文档须带 `[<STAGE>-<TYPE>-NNN]` 编号；每个 `docs/` 子目录须有排序首位索引|在产|
 |写 / 改一个 Skill|SKILL-001|description 四段式且触发短语须在**前 60 字符**内；任务型必须 `disableModelInvocation`；`allowed-tools` 用 `Bash(<prefix>:*)` 不是 ` *`|在产|
 |派发子智能体 / 交接|AGENT-001 · PROCESS-001|子智能体间是**报文不是共享内存**，承载信息须显式传 `parent_context_summary`；派发须声明所有权|在产|
+|工具审批 / 澄清 / 计划审批 / 跨端展示|AGENT-003|preflight 只提案，`executeTool` / `requestPermission` 最终权威；红线不可记住，Unknown 按 R2 fail-closed|在产|
 |给新机制开门禁 / 让它开始拦人|PROCESS-002|**禁止直接进 S3**：先过 S1 观测，毕业以**样本量**计（S1 ≥200 事件）而非时间|在产|
 |写 AI 指令文件|DOC-002（AI 指令标准）|落在读取器会扫到的位置；不超 tier 字符预算；同一事实只允许一处真源|在产|
 |部署 / 环境配置|DEPLOY-001 · ENV-001|部署自动化、可重复、可回滚；敏感信息不进版本控制|在产|
@@ -295,6 +296,7 @@
 |`[DESIGN-PROCESS-001] 委派边界决策矩阵-第六通道外部智能体.md`|「谁做」先于「怎么做」：G1/G2/G3 三闸门、委派契约、降级回退|在产|
 |`[DESIGN-PROCESS-002] 新机制落地四阶段流程.md`|拦截型机制的落地节奏：S1 观察→S2 顾问→S3 门禁→S4 主动修复，**毕业以样本量计**；含 Token 经济学判据卡（规则 `PROCESS-006`）|在产|
 |`[DESIGN-AGENT-001] 子智能体交接契约.md`|交接的报文契约：下行派发信封（自包含 prompt + `parent_context_summary` + 所有权声明）、上行回报信封（结论/证据/未决/风险）；26 个内置 agent 的五模式映射（规则 `AGENT-001`）|在产|
+|`[DESIGN-AGENT-003] 人在环交互与工具审批统一契约.md`|跨端人机协作：v1 兼容/v2 严格契约、once/task/always、JSONL 权威账本与 SQLite 重建、模式矩阵、preflight 非权威、澄清/计划审批、诚实展示与 PROCESS-006 分阶段（规则 `AGENT-003`）|在产|
 |`PROCESS-102-下一步最该做什么决策标准.md`|「现在最该做什么」的唯一决策标准：五档瀑布（G0 验收债→G1 救火→G2 要事→G3 次事→G4 停问）+ 档内 WSJF 轻评分（cod×conf÷size），机器实现 `khy hq next`（规则 `PROCESS-102`）|在产|
 
 **机器可读注册表与构建产物**

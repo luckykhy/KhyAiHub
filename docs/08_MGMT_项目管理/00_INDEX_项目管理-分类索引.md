@@ -30,6 +30,7 @@
 |[MGMT-PLAN-009] 文档精简与结构化整理方案.md|文档去重与五层分层方案|在产|
 |[MGMT-PLAN-010] design-partner访谈工具包.md|design-partner 访谈工具包（就近索引已收，此处补漏）|在产|
 |[MGMT-PLAN-011] 开源对标取长补短学习计划-2026-10-10.md|从RPT-035矩阵落后格反推8学习项+4阶段+6项不学|在产|
+|[MGMT-PLAN-012] 对标星瑶Y-code-v1.4.4-内核可靠性差距补齐方案-2026-11-30.md|22维核实：11行误判+6项真缺口收口+公开设计总册|在产|
 |[MGMT-RPT-001] deepseek-tui-对标.md|DeepSeek TUI对标|在产|
 |[MGMT-RPT-002] khy-对比-desirecore-借鉴分析.md|DesireCore借鉴分析|在产|
 |[MGMT-RPT-003] khy-对比-hermes-成长架构.md|Hermes成长架构对比|在产|

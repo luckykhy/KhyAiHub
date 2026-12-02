@@ -1,7 +1,7 @@
 {
   "$schemaNote": "能力域 → 唯一实现位置登记表。schema 单一真源：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U1。守卫脚本 check:feature-ownership 尚未落地（B-G1/B-G2 分阶段建设项），本文件当前由人工评审使用。",
   "version": 2,
-  "updated": "2026-11-16",
+  "updated": "2026-11-30",
   "status": "seeded",
   "capabilities": [
     {
@@ -424,6 +424,51 @@
       "notes": "登记 2026-11-10（[DESIGN-ARCH-208] 期 1，B-P1 触发 B-P2 后的能力域补登）。归属裁定：本域能力是本仓自研的既有 canonical（BridgeOverlayService + AmooLoop），不是从 Mika 移植；借鉴的只是「常驻胶囊→展开信息卡→就地追加指令」这一交互形状（idea，闭源无版本可钉，见 208 §2 P-01 第 5 字段），按 [DESIGN-ARCH-207] desktop-computer-use 的同型先例，method 刻意保持 self-developed，避免把自研能力误述为借鉴产物（B-L4 第 3 条）。pattern=Observer（悬浮框是 AmooLoop 零 IO 状态的观察者）取 docs/16_设计模式/registry/模式注册表.json 既有值；ownedLayers 只填 L3（端侧交付层，与 mobile-privileged-shell / asset-customer-panel 同层），符合 B-U5 第 1 条单实现层约束。**实施范围**：期 1（2026-11-10）落 L2 面板跟随；期 2 落 L1 折叠态三态 + L3「要做什么」零 IO 读；L4 输入队列被 Q4（输入焦点方案）/ Q5（队列持久化）阻断，仍在期 3，本域先登记其归属以免届时新建并行实现（B-U5.1）。**既有边界的追加式扩展**：DESIGN-UI.md §6.7 第 4 条与 §7.4 声明「触摸/吸边/零 IO 逻辑一律不动」，208 §1.5 已追加式说明本提案要动的正是该部分（面板跟随需要 ACTION_MOVE 同步 updateViewLayout），按 B-L3 不改写 DESIGN-UI.md 原文。真机验证项一律「待验证」，不写「已通过」。前置核实：2026-11-10 git status --porcelain 对 BridgeOverlayService.java / AmooLoop.java 为空，两份 canonical 干净、未被并行车道改动。"
     },
     {
+      "domain": "mobile-local-agent-floating-composer",
+      "summary": "手机端本地 Agent 的悬浮窗内联 composer：空闲态新任务入口、可聚焦展开面板、发送按钮/IME、inbox 事件协议与保存开关驱动；与 Amoo 独立输入路由分离",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Observer",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "TaskStatusOverlayService",
+        "本地 Agent 悬浮窗",
+        "内联 composer",
+        "悬浮直发提示词",
+        "floating inbox"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-11-30（[DESIGN-ARCH-232] P1）。本域是既有 TaskStatusOverlayService / FloatingTaskHub / inbox 文件总线的增量扩展，不新建第二套悬浮窗或 Agent kernel。本地提示词走 FloatingInboxWatcher → FloatingTaskHub → AgentLoop；BridgeOverlayService / PromptInputActivity 继续只服务 Amoo，保持其前台与焦点预检。P1 已接发送按钮、IME send、eventId/route/targetTaskId 协议、空闲态入口和保存开关语义；Node 源码契约 5/5、P1/P2 定向 Flutter 测试合计 58/58 通过，Dart 定向 analyze 0 error/0 warning；Android JVM 与 StepX 真机项另验，不写「已真机通过」。运行中插话与统一任务运行时属 P2，不在本域冒充已完成。"
+    },
+    {
+      "domain": "mobile-unified-task-runtime-core",
+      "summary": "手机端统一任务运行时的 P2 核心：task/run/call/effect/checkpoint/lease/approval/inbox 模型、SQLite 账本、状态机、取消与投影；尚未接入生产执行入口",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/lib/core/tasks/task_store.dart",
+      "ownedLayers": [
+        "L3"
+      ],
+      "pattern": "Facade",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "TaskRecord",
+        "RunRecord",
+        "CallRecord",
+        "EffectRecord",
+        "TaskInbox",
+        "TaskLeaseCoordinator",
+        "TaskCancellationCoordinator",
+        "统一任务运行时"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-11-30（[DESIGN-ARCH-232] P2 core-only）。本域是新增的聚焦基础模块，不取代 ConversationDB 的会话消息真源，也不把 TrajectoryStore/AuditLog 当任务状态。SQLite 事务覆盖本仓任务表；跨 ConversationDB、inbox 传输、轨迹/审计、原生桥与外部系统的 exactly-once 明确不作承诺。ApprovalGate/LeaseBook 只复用语义，生产 B+ 装饰器未改。当前未接入 AgentLoop、ToolEngine、聊天页、Agent 页、悬浮 runner 或 Android 服务；不得把 core-only 写成统一运行时已上线。P2 定向 Flutter 测试已通过，SQLite 真数据库与 StepX 真机仍待验证。"
+    },
+    {
       "domain": "code-editor-workbench",
       "summary": "内建代码编辑器工作台（文件树 / 多标签 Monaco / 全局搜索，人与 AI 共用一块屏）",
       "canonical": "apps/khyos-desktop/src/renderer/components/editor/EditorWorkbench.tsx",
@@ -483,12 +528,113 @@
       "forbidden": [],
       "status": "active",
       "notes": "登记 2026-11-16。ownedLayers 指 canonical：L2 是本仓适配层（services/domain/network/phone/androidRef/），L1 是工具面（src/tools/AndroidUiTool/）；vendored 目录本身不在层册（B-M1 #3）——与既有 vendored 行 software-copyright-materials 的 ownedLayers:[] 不冲突：那一行的 canonical 就是 vendored 文件本身，本行 canonical 是本仓代码。B-M1 #6 偏差如实记：上游归档无 .git、无任何 commit/sha 痕迹，versionPin 只能记「归档快照 zip SHA-256=691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a + MANIFEST 版本日期 2026-10-27」，该偏差与 versionPin 口径须由批准人在 SOURCING-PROVENANCE 的 ledger 行里同时确认（B-P3，批准人 ≠ 实现者）；日后拿到真 commit 必须换钉（B-L3 不得静默变更）。本行不宣称 B-M1 六条件全过。"
+    },
+    {
+      "domain": "human-agent-collaboration",
+      "summary": "人在环交互与工具审批统一契约：v1 兼容/v2 严格 envelope、动作绑定授权、JSONL 权威账本与 SQLite 重建、澄清/计划审批、最终执行裁决与诚实展示",
+      "canonical": "runtime/node/backend/src/services/tool/loop/collaborationPolicy.js",
+      "ownedLayers": [
+        "L2",
+        "L3"
+      ],
+      "pattern": "Broker",
+      "method": "self-developed",
+      "source": null,
+      "aliases": [
+        "human-agent-collaboration",
+        "人在环交互",
+        "工具审批统一契约",
+        "@khy/core collaboration v1/v2",
+        "collaboration ledger",
+        "JSONL authoritative ledger",
+        "AGENT-003",
+        "permission broker",
+        "clarification protocol"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-11-30，2026-12-01 增加结构化契约与账本（[DESIGN-AGENT-003]）。机器契约、后端策略/审批 broker、Desktop/Web/CLI-TUI 双向控制与移动协议适配均已落地，canonical 为 services/tool/loop/collaborationPolicy.js，关联 approvalBroker.js/interaction.js/collaborationEvents.js/workflowInteraction.js/collaborationStage.js/collaborationGrantStore.js/collaborationLedger.js/collaborationRecorder.js/collaborationGenesis.js；@khy/core 提供 v1/v2 schema/codec/黄金向量。JSONL 是唯一权威事实源，SQLite 仅可重建投影；HTTP/CLI 提供查询、验证、重建、genesis 与撤销。KHY_HUMAN_AGENT_STAGE 默认 observe，S1/S2 保持 legacy 权限地板，达到样本门槛并由人裁决后才进入 enforce。preflight 只提案，executeTool/requestPermission 最终权威；禁止按工具名授权。桌面默认 fullAccess，删除/安装/外发/提交/推送/发布/系统配置仍确认，once/task/always 不得覆盖红线。核心循环已由 10794 净减至 10563 行。移动端先适配后生产，不修改 ARCH-232 文件。"
+    },
+    {
+      "domain": "android-visual-agent",
+      "summary": "通用 Android/ADB 的 E 式视觉智能体：截图感知、Manager/Operator 分层、动作反思、笔记与经验复用",
+      "canonical": "runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
+      "ownedLayers": ["L1", "L2"],
+      "pattern": "Strategy",
+      "method": "reference",
+      "source": "X-PLUG/MobileAgent@c4cd0a8f9ddedad24dd8a3daf3a56ca69343849f 的 Mobile-Agent-E 分层规划、反思与经验流程；不复制源码",
+      "aliases": ["PhoneGuiAgent", "Android visual agent", "手机视觉智能体", "Mobile-Agent-E"],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-01（[DESIGN-ARCH-233]）。补完既有 staged phone/gelab canonical，不新建并行 GUI agent；视觉模型由 D1 工具注入现有 AI 网关，D2 runner 不 import D1。工具入口 PhoneGuiAgentTool 走 executeTool/requestPermission；MVP 不支持 CLI、Flutter 改动、中文输入、自动安装 IME 或自动执行 Shortcut。真机验收未完成前不得宣称端到端通过。"
+    },
+    {
+      "domain": "android-virtual-display",
+      "summary": "手机端每任务 VirtualDisplay 后台执行：uid-2000 sidecar 创建独立焦点显示，微信只在后台屏运行，主屏不被占用；跨显示无障碍、截图与手势均绑定 displayId",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
+      "ownedLayers": ["L3"],
+      "pattern": "Adapter",
+      "method": "reference",
+      "source": "Mika 的独立显示/独立焦点行为结论，以及 ShadowAuto 的 shell app_process + DisplayManager VirtualDisplay 机制参考；不复制上游源码",
+      "aliases": ["VirtualDisplay", "后台屏", "独立焦点", "微信后台执行", "TaskDisplayController"],
+      "forbidden": ["物理屏回退", "任意 shell", "root", "CLEAR_TASK"],
+      "status": "active",
+      "notes": "登记 2026-12-01（[DESIGN-ARCH-234]）。扩展既有 ShellSidecar/ElevationBootstrap 与 KhyAccessibilityService，不新建常驻特权服务；仅允许 com.tencent.mm，OWN_FOCUS 缺失即失败关闭。真机探针完成前不得宣称主屏隔离或端到端发送通过。"
+    },
+    {
+      "domain": "android-wechat-send",
+      "summary": "微信原子发送工具 wechat_send：显式阶段回执，VirtualDisplay/无障碍与截图 OCR + shell 输入自动策略链，8 秒总预算，发送后不切换不重发",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatSend.java",
+      "ownedLayers": ["L3"],
+      "pattern": "Facade",
+      "method": "reference",
+      "source": "ML Kit Text Recognition Chinese 16.0.1（bundled OCR）；Mika/ShadowAuto 仅 idea 参考；图标模板来自本机真机截图",
+      "aliases": ["wechat_send", "微信发送", "文件传输助手", "截图 OCR 发送"],
+      "forbidden": ["发送后自动重试", "策略切换重放", "任意联系人", "新增权限"],
+      "status": "active",
+      "notes": "登记 2026-12-01（[DESIGN-ARCH-235]）。真机 A–D 通过：前台发送、桌面自动拉起、冷启动 wechat_not_ready、不存在联系人 session_not_found。失败统一返回 stage/code/hint/dump/shot；发送点击最多一次。"
+    },
+    {
+      "domain": "android-task-terminal-return",
+      "summary": "任务终态前台返回与胶囊常驻：run 级身份防串台，前台 done/error 自动回原会话，后台/锁屏只保留胶囊与通知等点击，冷启动恢复不补导航",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/lib/core/floating/terminal_navigation_coordinator.dart",
+      "ownedLayers": ["L3"],
+      "pattern": "Coordinator",
+      "method": "original",
+      "source": "本项目既有 TaskStateStore、FloatingStatusController、ChatOverlayStatus 与 Android overlay 的原生扩展；不复制第三方代码",
+      "aliases": ["任务终态返回", "前台内自动返回", "terminalEventId", "TerminalHandoff", "胶囊终态"],
+      "forbidden": ["后台自动 startActivity", "冷启动补导航", "cancelled/unknown 自动拉前台", "历史任务库"],
+      "status": "active",
+      "notes": "登记 2026-12-02（[DESIGN-ARCH-236]）。Dart 定向测试、Android 编译与关键真机场景通过：前台自动返回、后台不抢前台、通知点击返回、冷启动不补导航；锁屏未单独执行。"
     }
   ],
   "rollout": {
     "$note": "新机制落地阶段登记（单一真源 [DESIGN-PROCESS-002] §6 建议落点）。gate 成员资格仍以 RULES-REGISTRY.json 为准；本段只登记「处于哪一阶段」，供 scripts/ci/check-rollout-stage.js 校验 PP-1（禁止直进 S3）、PP-2（毕业看样本量）、PP-6（一次只升一阶）。stage 取值 S1|S2|S3|S4。",
-    "updated": "2026-10-30",
+    "updated": "2026-12-01",
     "mechanisms": [
+      {
+        "id": "human-agent-collaboration-contract",
+        "name": "人在环交互与工具审批统一契约（AGENT-003）",
+        "ssot": "docs/10_规范/其它规范/[DESIGN-AGENT-003] 人在环交互与工具审批统一契约.md",
+        "rules": [
+          "AGENT-003"
+        ],
+        "executor": null,
+        "stage": "S1",
+        "stageSince": "2026-11-30",
+        "stageAuthority": "本规范 §12；代码已实现，阶段仍由人工登记，S1 真实样本来源实施后须可复算",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "设计期登记，样本 0。S1 只记录 preflight 建议、最终裁决与展示缺口，不阻断、不自动批准；不得把合成测试当真实事件。"
+        },
+        "rollback": "关闭 KHY_HUMAN_AGENT_STAGE（回到 observe）并回退 legacy envelope/卡片；S3 关闭后恢复既有权限模式与逐工具审批，最终安全裁决不得随投影回退而关闭。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "S3 升阶需用户裁决"
+        ]
+      },
       {
         "id": "agent-feedback-contract",
         "name": "AI 修改三模态反馈契约（客户模式）",
@@ -1144,6 +1290,34 @@
         "blockedBy": []
       },
       {
+        "id": "skill-metadata-guard",
+        "name": "技能元数据纪律守卫（SKILL.md frontmatter 必填/枚举 + 目录级 catalog 结构）",
+        "ssot": "无独立设计文档：约定（必填集 = skillLoader.validateSkill 六项 + risk_level/status、catalog 结构）记录在执行器源码头部注释与 runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json 里，需求出处是 works/data/khy/feedback/desirecore-impl/requirement-5q.md 的 L4 条；本条目是它的登记镜像",
+        "rules": [],
+        "executor": "scripts/ci/check-skill-metadata.js",
+        "stage": "S1",
+        "stageSince": "2026-11-26",
+        "stageAuthority": "scripts/ci/check-skill-metadata.js 的 STAGE 常量",
+        "previousStage": "",
+        "executorStage": {
+          "file": "scripts/ci/check-skill-metadata.js",
+          "constant": "STAGE",
+          "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 时 severityFor() 把六条判据一律压成 warning 且 main() 恒 exit 0，只记录不拦截（PP-3）；升 S3 后才派生 error ——「删一个必填 frontmatter 字段就退出码 1」是 S3 的行为，不是现在的行为。升阶是人的决定，守卫不代劳。"
+        },
+        "samples": {
+          "observed": 12,
+          "target": 200,
+          "note": "2026-11-26 建档：首次全量实测判定面内 6 个 SKILL.md，产出 12 条 warning（6 个文件各缺 risk_level / status），0 error。这是「现存状态的一次读数」，不是跨运行回归样本 —— 按 PP-2 毕业判据仍须积累 ≥200 条（改技能元数据被报出 / 新增不合规技能被报出）。catalog 判据今天零真实样本：判定面内没有任何 catalog-metadata.v1.json，它只被 fixture 覆盖。RUNTIME-008 需求五问存证落点：works/data/khy/feedback/desirecore-impl/（requirement-5q.md 的 L4 条 + mode.json）。",
+          "hints": {
+            "observed": 0,
+            "target": 50,
+            "note": "S2 的提示样本从升 S2 后开始计数。"
+          }
+        },
+        "rollback": "纯新增只读度量器，PP-4 合规：删 scripts/ci/check-skill-metadata.js + scripts/tests/check-skill-metadata.test.js + runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json + package.json 的 check:skill-metadata 一族脚本 + 本登记条目即整体停用，不依赖未提交代码。存量 12 条 warning 是既有 SKILL.md 缺两个字段的读数，不是本次写入的数据，无需回滚。",
+        "blockedBy": []
+      },
+      {
         "id": "tui-cadence-guard",
         "name": "TUI 动画节拍三方一致守卫（规范表 / perfTunables 默认值 / 组件兜底值）",
         "ssot": "docs/03_DESIGN_设计/DESIGN-PERF/[DESIGN-PERF-004] TUI 动画节拍治理方案.md",
@@ -1462,7 +1636,7 @@
         "stageSince": "2026-11-17",
         "stageAuthority": "scripts/ci/check-core-boundary.js 的 GUARD_STAGE 常量",
         "samples": {
-          "observed": 15900,
+          "observed": 14146,
           "target": 200,
           "source": {
             "script": "scripts/ci/check-core-boundary.js",
@@ -1470,6 +1644,10 @@
             "key": "counts.checks-run"
           },
           "note": "S1 观察者。样本键 = 单次运行断言数（健康态恒正、随覆盖面增长）；违规计数键（如 core-boundary-import）只作读数，不当样本键——健康态恒 0 的键当样本量会让 PP-2 毕业通道机械上不可达（[DESIGN-ARCH-219] §11.3 末条）。observed=15900 为 2026-11-17 落盘首跑实测（check-rollout-stage 复算通过）；覆盖面变化时择机重快照。"
+        },
+        "findingIds": {
+          "count": 25,
+          "note": "25 键 = 24 个 finding id + checks-run；terminal-capability-gap 于 2026-11-25 第 1 段新增（S1 观察者：warning、恒 exit 0，既有 23 个 finding id 判定零改动）。读数含义：端声明了 state=missing 的能力，或端一条能力都没声明（未接入共享面）。samples.observed 于同日按实跑重快照 15900 -> 14146：checks-run 是覆盖面读数不是违规读数，变化来自新增判据的断言数与并发会话改动的树状态，不指向边界退化。"
         },
         "rollback": "删 scripts/ci/check-core-boundary.js + 摘 package.json 的 check:core-boundary 别名与 pr-gate 步骤 + 删本条机制条目（纯新增、零行为变更，不依赖任何未提交代码）",
         "blockedBy": [],

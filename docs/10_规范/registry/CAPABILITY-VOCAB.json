@@ -1,0 +1,97 @@
+{
+  "_note": "【core 能力词表 —— 「哪端接了 core 的哪条能力」的唯一真源】\n\n来路：词表条款取自 [DESIGN-ARCH-221] §3（该部分按 [DESIGN-ARCH-226] §4.2 裁决**不撤销**）；\n落点按 226 §4.2 裁决一落到本文件，entries/entries.json 各端条目的 capabilities 字段引用本表 id。\n\n【为什么单独立一份】\n  「一核多终端」此前只能靠人读代码判断：哪端接了 core、哪端没有、缺的那条能力本身能不能用。\n  本表把两件事拆开登记：**能力本身的状态**（available/degraded/missing，随 packages/core 实测）\n  与**哪端在消费**（随 entries.json 实测，consumers 字段）。\n\n【state 判据是实测，不是愿望】\n  available = 该成员已被真实注入，且至少一个端在经成员面调用；\n  degraded  = 本体已存在或已被某个端注入，但成员面仍不可用（embedded 外不可用 / 被绕过）；\n  missing   = packages/core 内该成员仍是 pendingMember 占位，调用即抛 CORE_UNAVAILABLE\n              + details.reason='member-pending'（server/index.js:37-46）。\n\n【命名】id 一律 core.<成员名>，与 CoreHandle 六成员逐字对应（member 字段是同名镜像，\n  供不读注释的消费方对齐）。需要更细粒度时按第三段扩（core.<成员>.<面>），不另起第二套词。\n  221 §3.1 的保留域（gateway.* / session.* / event.* / usage.* / config.* / plugin.*）\n  面向「终端 provides」场景；本表只登记 core 提供的能力，故不落入保留域。\n\n【消费者】scripts/ci/check-core-boundary.js 的 terminal-capability-gap 判据\n  （S1 观察者：warning、恒 exit 0）：端声明了 state=missing 的能力 ⇒ 报缺；\n  端一条能力都没声明 ⇒ 报「未接入共享面」。\n\n【改这张表的规矩】改 state 必须同批改 reason/evidence/measuredAt；\n  meta.capabilityCount 是 declaredPointer，check-ssot-data 会拿它和 capabilities 实际长度对拍。",
+  "version": 1,
+  "updated": "2026-11-25",
+  "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-221] 终端清单与能力词表规范.md §3",
+  "meta": {
+    "capabilityCount": 6,
+    "memberCount": 6
+  },
+  "naming": {
+    "regex": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*){1,2}$",
+    "convention": "core.<成员名>；细粒度扩到第三段 core.<成员名>.<面>",
+    "reservedDomainNote": "221 §3.1 保留域面向终端 provides，本表只登 core 提供的能力"
+  },
+  "states": {
+    "available": "成员已真实注入且经成员面可调用",
+    "degraded": "本体已存在或已被某端注入，但成员面仍不可用或被绕过",
+    "missing": "packages/core 内该成员仍是 pendingMember 占位（调用抛 CORE_UNAVAILABLE / member-pending）"
+  },
+  "capabilities": [
+    {
+      "id": "core.gateway",
+      "member": "gateway",
+      "description": "模型调用唯一出口（CoreHandle.gateway.generate）。终端不得直连 services/gateway/aiGateway。",
+      "state": "degraded",
+      "reason": "仅 desktop 在 embedded 下把宿主本地网关实例注入成员面并用它（memberUsable ? handle.gateway : localGateway）；packages/core 内该成员本身仍是 pendingMember，attached 下不可用。",
+      "evidence": [
+        "apps/khyos-desktop/src/host/index.ts:263-275",
+        "runtime/substrate/platform/packages/core/src/server/index.js:37-46"
+      ],
+      "consumers": ["desktop"]
+    },
+    {
+      "id": "core.events",
+      "member": "events",
+      "description": "事件面本体（eventBus / eventLog），多端经同一 seq 消费。",
+      "state": "degraded",
+      "reason": "本体已迁入 packages/core/src/server/events/，但 server/index.js 的 events 成员仍是 pendingMember；backend 经 @khy/core/server/events 子路径懒加载直读，绕过了成员面（backend 不在端清单内，故 consumers 为空）。",
+      "evidence": [
+        "runtime/substrate/platform/packages/core/src/server/events/",
+        "runtime/node/backend/src/observability/eventLog.js:16",
+        "runtime/node/backend/src/observability/eventBus.js:15"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "core.storage",
+      "member": "storage",
+      "description": "DataRef 分层存储：契约面不出现绝对路径，路径由 core 解析后经 handle.paths 下发。",
+      "state": "missing",
+      "reason": "server/index.js 的 storage 成员仍是 pendingMember（S5 逐块迁移尚未到存储块）。",
+      "evidence": [
+        "runtime/substrate/platform/packages/core/src/server/index.js:37-46"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "core.session",
+      "member": "session",
+      "description": "会话单写者面：sessions.db 单写者 = core，备份/还原由 core 主动释放锁。",
+      "state": "missing",
+      "reason": "server/index.js 的 session 成员仍是 pendingMember（S5 逐块迁移尚未到会话块）。",
+      "evidence": [
+        "runtime/substrate/platform/packages/core/src/server/index.js:37-46"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "core.capabilities",
+      "member": "capabilities",
+      "description": "能力自描述面：list / has / get / onChange 四方法，状态取值与本词表一致。",
+      "state": "missing",
+      "reason": "server/index.js 的 capabilities 成员仍是 pendingMember；memberStates() 只在它被注入后才追加其返回值（server/index.js:50-63）。",
+      "evidence": [
+        "runtime/substrate/platform/packages/core/src/server/index.js:37-63"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "core.plugins",
+      "member": "plugins",
+      "description": "插件生命周期面：插件不得自持 provider 密钥，要 AI 走 ctx.ai。",
+      "state": "missing",
+      "reason": "server/index.js 的 plugins 成员仍是 pendingMember（S5 逐块迁移尚未到插件块）。",
+      "evidence": [
+        "runtime/substrate/platform/packages/core/src/server/index.js:37-46"
+      ],
+      "consumers": []
+    }
+  ],
+  "measuredAt": "2026-11-25",
+  "measuredBy": [
+    "cd runtime/substrate/platform/packages/core && node --test \"src/**/*.test.js\" \"test/**/*.test.js\"（tests 282 / pass 282 / fail 0）",
+    "node scripts/ci/check-core-boundary.js --json",
+    "git grep -n \"@khy/core\" -- apps runtime delivery"
+  ]
+}

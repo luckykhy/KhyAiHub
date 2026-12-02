@@ -2,7 +2,7 @@
   "meta": {
     "version": "1.0.0",
     "updated": "2026-10-30",
-    "purpose": "khy-os 原子能力总清单：把 6 个暴露面（后端工具注册表 / PC 侧手机桥目录 / Android 原生 / 手机 Dart / amoon bridge 契约 / amoo 桥策略）上暴露的 377 个工具名，归一到 140 个原子能力，并为每个原子能力登记唯一 canonical 实现。二级能力、三级能力直接复用这里的 canonical，不得再各自实现一份。",
+    "purpose": "khy-os 原子能力总清单：把 6 个暴露面（后端工具注册表 / PC 侧手机桥目录 / Android 原生 / 手机 Dart / amoon bridge 契约 / amoo 桥策略）上暴露的 378 个工具名，归一到 141 个原子能力，并为每个原子能力登记唯一 canonical 实现。二级能力、三级能力直接复用这里的 canonical，不得再各自实现一份。",
     "generator": "scripts/lib/atomicCapabilityRegistry.js",
     "extractor": "scripts/lib/atomicCapabilitySurfaces.js",
     "guard": "scripts/ci/check-atomic-capabilities.js",
@@ -20,8 +20,8 @@
       "label": "后端工具注册表",
       "entry": "runtime/node/backend/src/tools/index.js",
       "available": true,
-      "exposed": 198,
-      "registered": 198,
+      "exposed": 199,
+      "registered": 199,
       "orphanCount": 0,
       "orphans": []
     },
@@ -3529,7 +3529,7 @@
                 }
               ],
               "risk": "medium",
-              "summary": "Execute JavaScript code in a sandboxed Node.js REPL."
+              "summary": "Execute JavaScript code in an isolated Node.js child process."
             },
             "executeCode": {
               "params": [
@@ -7944,6 +7944,194 @@
         "severeDivergent": []
       },
       "note": "**聚合工具面**，同 `exec.shell` 里的 `PhoneBridge`：一个工具收进 snapshot/tap/swipe/type 多个动作，不是新的原子能力实现——元素引用与变化判定用 vendored android-agent-kit，适配层在 services/domain/network/phone/androidRef。单成员组，**刻意不并进 `device.ui-tap` / `device.ui-type`**：同名多归是 error，且本工具的参数契约（ref 必填 + confirm 门）与那几组不同，并进去会触发接口分歧误报。"
+    },
+    {
+      "id": "device.visual-agent",
+      "summary": "截图驱动的 Android 视觉智能体（规划 → 动作 → 反思 → 笔记）",
+      "layer": "L1",
+      "canonical": "runtime/node/backend/src/tools/PhoneGuiAgentTool/index.js",
+      "canonicalSource": "declared",
+      "status": "active",
+      "divergenceStatus": "active",
+      "divergenceNote": "",
+      "surfaces": {
+        "backend": [
+          "PhoneGuiAgent"
+        ]
+      },
+      "memberCount": 1,
+      "interface": {
+        "paramCount": 7,
+        "params": [
+          {
+            "name": "action",
+            "type": "string",
+            "required": true,
+            "requiredIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "goal",
+            "type": "string",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "maxSteps",
+            "type": "integer",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "model",
+            "type": "string",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "saveArtifacts",
+            "type": "boolean",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "serial",
+            "type": "string",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          },
+          {
+            "name": "taskId",
+            "type": "string",
+            "required": false,
+            "requiredIn": [],
+            "presentIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "typedIn": [
+              "backend/PhoneGuiAgent"
+            ],
+            "untyped": false
+          }
+        ],
+        "perSurface": {
+          "backend": {
+            "PhoneGuiAgent": {
+              "params": [
+                {
+                  "name": "action",
+                  "type": "string",
+                  "required": true,
+                  "constraints": {
+                    "enum": [
+                      "plan",
+                      "start",
+                      "status",
+                      "cancel"
+                    ]
+                  }
+                },
+                {
+                  "name": "goal",
+                  "type": "string",
+                  "required": false,
+                  "constraints": {
+                    "maxLength": 2000
+                  }
+                },
+                {
+                  "name": "serial",
+                  "type": "string",
+                  "required": false,
+                  "constraints": {
+                    "maxLength": 128
+                  }
+                },
+                {
+                  "name": "model",
+                  "type": "string",
+                  "required": false,
+                  "constraints": {
+                    "maxLength": 200
+                  }
+                },
+                {
+                  "name": "taskId",
+                  "type": "string",
+                  "required": false,
+                  "constraints": {
+                    "maxLength": 128
+                  }
+                },
+                {
+                  "name": "maxSteps",
+                  "type": "integer",
+                  "required": false,
+                  "constraints": {
+                    "min": 1,
+                    "max": 200
+                  }
+                },
+                {
+                  "name": "saveArtifacts",
+                  "type": "boolean",
+                  "required": false,
+                  "constraints": {}
+                }
+              ],
+              "risk": "high",
+              "summary": "- Autonomous Android visual agent over generic ADB: screenshot → Manager/Operator → action → reflection → notes."
+            }
+          }
+        },
+        "divergent": [],
+        "divergenceDetail": {},
+        "severeDivergent": []
+      },
+      "note": "聚合工具面；感知与执行复用 phone/gelab 的截图源、动作文法、ADB 翻译和 E 式 runner，不复制 AndroidUi 的 XML/ref 闭环。"
     },
     {
       "id": "device.screenshot",
@@ -24787,8 +24975,8 @@
     }
   ],
   "coverage": {
-    "totalExposed": 377,
-    "totalRegistered": 377,
+    "totalExposed": 378,
+    "totalRegistered": 378,
     "totalOrphans": 0,
     "complete": true
   }

@@ -511,6 +511,21 @@
         "identifiers": []
       },
       "note": "例外表的唯一真源是 KNOWN-EXCEPTIONS.json；条目数按 json-count 自洽判定（真源里数组长度即读数，不靠标识符扫描，故 identify 留空合法）。影子面：任何第二份例外清单（代码里另起的允许表、文档里另抄的清单）都会被 counts 不一致或镜像缺失判红；消费者 check-core-boundary.js --lan 读同一份表，过期条目报 known-exception-expired 并停止放行。core 锁/locator 的单写者事实是**代码所有权**不是数据值，不塞进本表——由 check-core-boundary 的 metering 子档与 locator-host 同目录测试承担（曾以 js-const + 标识符形态登记，被守卫正确拒绝：文件名会正当出现在守卫/测试/note 里，当锚点即误报）。"
+    },
+    {
+      "id": "capability-vocab-size",
+      "title": "core 能力词表条目数",
+      "ssot": {
+        "path": "docs/10_规范/registry/CAPABILITY-VOCAB.json",
+        "kind": "json-count",
+        "pointer": "/capabilities",
+        "declaredPointer": "/meta/capabilityCount"
+      },
+      "mirrors": [],
+      "detect": {
+        "identifiers": []
+      },
+      "note": "词表是「定义在哪」而不是「值在哪」，故只锁长度：capabilities 实际条数必须等于 meta.capabilityCount（declaredPointer 自洽判据）。mirrors 留空的理由：[DESIGN-ARCH-221] §9.1 的 plugin-sdk 分发副本随 khy.terminal.json 方案一并撤销（[DESIGN-ARCH-226] §4.2 裁决一），生态分发形态待第 6 段定案后补 mirror 与字节级比对。内容级（改一条能力的语义/枚举）本 fact 看不见，靠 check-core-boundary 的 terminal-capability-gap 与人工评审。"
     }
   ]
 }
