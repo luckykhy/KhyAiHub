@@ -8,9 +8,10 @@
 // tests/agentbusPanel.test.cjs、tests/toolExecutionPlacement.test.cjs —— 均已登记进
 // package.json 的 test 脚本）。本文件照此成例挂真 CommandCenter + 假
 // __KHYOS__.slashList/slashRun，钉住只有挂载后才存在的行为：
-//   C1 khy 行按载荷目录分组；组头序 = 静态四组在前 + 目录序 + 目录外键按出现序补后
-//      （label 回落键名，不编中文名）；静态四组计数证明四个回调 props 都传了
-//      （视图组整组在 if (onPanelAction) 里，文件组同理，新建/重载在另两个 if 里）。
+//   C1 khy 行按载荷目录分组；组头序 = 静态五组在前 + 目录序 + 目录外键按出现序补后
+//      （label 回落键名，不编中文名）；静态五组计数证明四个回调 props 都传了
+//      （视图组整组在 if (onPanelAction) 里，文件组同理，新建/重载在另两个 if 里），
+//      且页面组恒四行（2026-11-26 侧栏收掉的应用页面入口改由本面板承载）。
 //   C2 组头用目录中文 label 而非键名。
 //   C3 跨组 data-index 连续 0..n-1（分组不破坏 ↑↓/Enter 的平坦索引契约）。
 //   C4 搜组名带整组（分组后 filter 的 category 字段是中文组名）。
@@ -134,8 +135,8 @@ const KHY_ROWS = [
 ]
 
 // 四个回调必须全传：视图组整组在 if (onPanelAction) 里，文件组同理，新建任务/重载会话
-// 在 if (onNewTask)/if (onReloadSession) 里。少传一个，静态四组就缺一支，
-// 「静态四组在前 + 目录序」这个断言根本立不住。
+// 在 if (onNewTask)/if (onReloadSession) 里。少传一个，静态组就缺一支，
+// 「静态组在前 + 目录序」这个断言根本立不住。
 const PROPS = {
   visible: true,
   onClose: () => {},
@@ -153,18 +154,20 @@ async function mountPanel(commands = KHY_ROWS, groups = CATALOG) {
 
 // ── C1: 归堆与组序 ──────────────────────────────────────────────────────────
 
-test('C1: khy 行按载荷目录分组，组序 = 静态四组在前 + 目录序 + 目录外键按出现序补后', async () => {
+test('C1: khy 行按载荷目录分组，组序 = 静态五组在前 + 目录序 + 目录外键按出现序补后', async () => {
   await mountPanel()
   assert.deepEqual(
     headerTexts(),
-    ['任务', '视图', '文件', '应用', 'AI 模型', '工作流', '分析', 'mystery'],
-    '静态四组在前，其后按目录序（不是行的出现序），目录外键补后'
+    ['任务', '视图', '文件', '应用', '页面', 'AI 模型', '工作流', '分析', 'mystery'],
+    '静态五组在前，其后按目录序（不是行的出现序），目录外键补后'
   )
-  // 静态四组的条数：3/7/1/3 —— 同时证明四个回调 props 都传进来了
+  // 静态五组的条数：3/7/1/3/4 —— 同时证明四个回调 props 都传进来了，
+  // 且页面组恒四行（自动化 / 插件市场 / 开发环境 / 模型管理）。
   assert.equal(rowsIn('任务').length, 3)
   assert.equal(rowsIn('视图').length, 7)
   assert.equal(rowsIn('文件').length, 1)
   assert.equal(rowsIn('应用').length, 3)
+  assert.equal(rowsIn('页面').length, 4)
   // 每个 khy 组只装自己的行（归堆不串组）
   assert.equal(rowsIn('AI 模型').length, 1)
   assert.ok(byHeader('AI 模型').textContent.includes('模型管理'))
@@ -175,7 +178,7 @@ test('C1: khy 行按载荷目录分组，组序 = 静态四组在前 + 目录序
   assert.equal(rowsIn('mystery').length, 1)
   // 组内计数之和 = 总条数（分组不丢行的量化判据）
   const sum = groupWrappers().reduce((n, w) => n + w.querySelectorAll('button[data-index]').length, 0)
-  assert.equal(sum, 18, '静态 14 条 + routed khy 4 条')
+  assert.equal(sum, 22, '静态 18 条 + routed khy 4 条')
 })
 
 // ── C2: 组头文案取自目录 label ──────────────────────────────────────────────
@@ -194,7 +197,7 @@ test('C2: 组头用目录中文 label 而非键名；目录外的键回落键名
 test('C3: 跨组 data-index 连续 0..n-1（分组不破坏键盘导航契约）', async () => {
   await mountPanel()
   const idx = rowButtons().map((b) => Number(b.getAttribute('data-index')))
-  assert.equal(idx.length, 18)
+  assert.equal(idx.length, 22)
   assert.deepEqual(idx, idx.map((_, i) => i), '分组后 ↑↓/Enter 仍按连续平坦索引到达每一行')
 })
 
@@ -208,7 +211,7 @@ test('C4: 搜组名带整组（filter 的 category 字段是目录中文名）�
   assert.ok(!text().includes('模型管理'), '未命中组整块不渲染')
   assert.ok(!text().includes('设置'), '静态组不因一个 khy 组名命中而出现')
   await type('')
-  assert.equal(headerTexts().length, 8, '清空回归全量分组')
+  assert.equal(headerTexts().length, 9, '清空回归全量分组')
 })
 
 // ── C5: 非 routed 行不进面板 ────────────────────────────────────────────────
@@ -218,5 +221,5 @@ test('C5: runnable !== routed 的行仍不进面板（prompt/none 没有可执�
   assert.ok(text().includes('模型管理'), 'routed 行在面板里')
   assert.ok(!text().includes('生成提交信息'), 'prompt 行（技能/CC）不进面板')
   assert.ok(!text().includes('学习模式'), 'none 行不进面板')
-  assert.equal(rowButtons().length, 18, '面板只有 routed 行')
+  assert.equal(rowButtons().length, 22, '面板只有 routed 行')
 })

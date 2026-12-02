@@ -6,10 +6,10 @@
 // （见 desktopUiContract.test.cjs），因为 renderer 没有 DOM 测试环境。
 // 这里锁死的是**规格**，不是渲染结果：
 //   P1  抽签算法：三端逐位一致的 FNV-1a + 位偏移派生 + 加权区间
-//   P2  持久化键：khy_pet_pos / khy_pet_char / khy_pet_hidden
+//   P2  持久化键：khy_pet_pos / khy_pet_home（角色不在 localStorage，见 P9）
 //   P3  不抢界面：卡片是唯一命中区，没有全屏命中层；z-40 在弹层之下
 //   P4  真商标：用 BrandMark 组件，不许手绘近似图形
-//   P5  互动：点击说话 / 抽签 / 切角色 / 收起唤出
+//   P5  互动：点击说话 / 抽签 / 切角色 / 完全关闭
 //   P6  接线：AppLayout 挂载 <KhyPet />
 //   P7  不新增 IPC：preload 与 main 的通道配对不受影响
 //   P8  测试登记：新测试文件必须在 package.json 的 test 脚本里
@@ -58,9 +58,9 @@ test('P1: 抽签算法与三端共享契约一致（FNV-1a 32 + 位偏移 + 加�
 
 // ── P2: 持久化键 ──────────────────────────────────────────────
 
-test('P2: 位置与收起态的持久化键稳定（角色不在 localStorage，见 P9）', () => {
+test('P2: 位置持久化键稳定（角色不在 localStorage，见 P9；角标键已退役，见 P12）', () => {
   assert.match(petSrc, /const POS_KEY = 'khy_pet_pos'/);
-  assert.match(petSrc, /const HIDDEN_KEY = 'khy_pet_hidden'/);
+  assert.match(petSrc, /const HOME_KEY = 'khy_pet_home'/);
   assert.match(petSrc, /window\.localStorage\.setItem/);
   assert.match(petSrc, /window\.localStorage\.getItem/);
   // 角色曾经用 localStorage 存过（khy_pet_char）。现在真源是 settings.json，
@@ -100,12 +100,12 @@ test('P4: 商标走 BrandMark 组件，不许手绘近似图形', () => {
 
 // ── P5: 互动 ──────────────────────────────────────────────────
 
-test('P5: 四种互动都在（说话 / 抽签 / 切角色 / 收起唤出）', () => {
+test('P5: 四种互动都在（说话 / 抽签 / 切角色 / 完全关闭）', () => {
   assert.match(petSrc, /handleGreet/);
   assert.match(petSrc, /handleDraw/);
   assert.match(petSrc, /handleSwitch/);
-  assert.match(petSrc, /handleCollapse/);
-  assert.match(petSrc, /handleRestore/);
+  // 收起成角标那套在 2026-11-27 换成完全关闭（详见 P12）。
+  assert.match(petSrc, /handleClose/);
   // 抽签走共享算法，气泡同时给档位、提示与幸运色。
   assert.match(petSrc, /dailyFortune\(fortune, characterId\)/);
   assert.match(petSrc, /result\.level\.label/);
@@ -119,8 +119,8 @@ test('P5: 四种互动都在（说话 / 抽签 / 切角色 / 收起唤出）', (
   assert.match(petSrc, /const CHARACTER_ORDER: readonly PetCharacterId\[\] = \['female', 'male', 'koi'\]/);
   assert.match(petSrc, /const next: PetCharacterId = nextCharacter\(current\)/);
   assert.match(petSrc, /setSetting\?\.\(PET_CHARACTER_SETTING, next\)/);
-  // 四个按钮都要有可访问名。
-  for (const label of ['切换桌宠角色', '收起桌宠', '抽一签', '唤出桌宠']) {
+  // 三个按钮都要有可访问名（角标的「唤出桌宠」随角标一起退役）。
+  for (const label of ['切换桌宠角色', '关闭桌宠', '抽一签']) {
     assert.ok(petSrc.includes(label), `缺少 aria-label：${label}`);
   }
 });
@@ -299,4 +299,44 @@ test('P11c: 设置页有形态三选一，并广播 khy:pet-form', () => {
 test('P11d: 新测试文件已登记进 package.json 的 test 脚本', () => {
   const script = pkg.scripts?.test || '';
   assert.ok(script.includes('tests/petForms.test.mjs'), 'petForms.test.mjs 未登记');
+});
+
+// ── P12: 完全关闭（× = 关闭，不是收成角标） ─────────────────────
+//
+// 2026-11-27 起：× 从「收成 32px 品牌角标」改为完全关闭。旧形态只有半个
+// 「隐藏」——屏幕上永远留一个角标，且没有任何设置项能管桌宠在不在，
+// 用户要的是「让它没有」。新契约的三根支柱：
+//   ① 真源在 settings.json 的 desktopPetEnabled（主进程默认值 + 渲染层读写同一键）；
+//   ② × 与设置页开关写同一个键、广播同一个事件，两边永远不会各说各话；
+//   ③ 关掉后渲染 null（不是角标），位置记忆留在 localStorage，重开落回原处。
+
+test('P12: 桌宠可以完全关闭，真源是 settings.json 的 desktopPetEnabled', () => {
+  const settingsStorePath = join(projectRoot, 'src', 'main', 'settingsStore.ts');
+  const settingsStoreSrc = existsSync(settingsStorePath) ? readFileSync(settingsStorePath, 'utf-8') : '';
+
+  // ① 默认显式为 true（不是缺省 undefined——缺省值会被将来的合并语义吃掉）
+  assert.match(settingsStoreSrc, /desktopPetEnabled: true/);
+  // ② 卡片读同一个键、写同一个键
+  assert.match(petSrc, /const PET_ENABLED_SETTING = 'desktopPetEnabled'/);
+  assert.match(petSrc, /s\?\.\[PET_ENABLED_SETTING\] === false/);
+  assert.match(petSrc, /setSetting\?\.\(PET_ENABLED_SETTING, false\)/);
+  // ③ 关掉 = 什么都不渲染；角标那套物理退役，不许留第二条隐藏路径
+  assert.match(petSrc, /if \(!enabled\) return null/);
+  assert.doesNotMatch(petSrc, /khy_pet_hidden/);
+  assert.doesNotMatch(petSrc, /handleRestore/);
+  // 广播让设置页与卡片同步（与角色/形态同一条规矩）
+  assert.match(petSrc, /window\.addEventListener\('khy:pet-enabled'/);
+  assert.match(petSrc, /window\.removeEventListener\('khy:pet-enabled'/);
+  assert.match(petSrc, /new CustomEvent\('khy:pet-enabled', \{ detail: false \}\)/);
+});
+
+test('P12b: 设置页有「显示桌宠」开关，并广播 khy:pet-enabled', () => {
+  const generalPath = join(projectRoot, 'src', 'renderer', 'components', 'settings', 'GeneralSettings.tsx');
+  const generalSrc = existsSync(generalPath) ? readFileSync(generalPath, 'utf-8') : '';
+  assert.match(generalSrc, /ToggleField/);
+  assert.match(generalSrc, /label="显示桌宠"/);
+  // 关态按 !== false 读：老 settings.json 没有这个键时要能正常显示桌宠。
+  assert.match(generalSrc, /settings\.desktopPetEnabled !== false/);
+  assert.match(generalSrc, /onChange\('desktopPetEnabled', v\)/);
+  assert.match(generalSrc, /khy:pet-enabled/);
 });

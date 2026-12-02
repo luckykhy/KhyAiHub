@@ -34,6 +34,9 @@ const keyManagerIpcSrc = existsSync(keyManagerIpcPath) ? readFileSync(keyManager
 // Editor workbench IPC (DESIGN-ARCH-210) — same dedicated-module pattern.
 const editorIpcPath = join(projectRoot, 'src', 'main', 'editor', 'ipc.ts');
 const editorIpcSrc = existsSync(editorIpcPath) ? readFileSync(editorIpcPath, 'utf-8') : '';
+// Family vault IPC uses the same dedicated-module registration pattern.
+const familyVaultIpcPath = join(projectRoot, 'src', 'main', 'familyVault.ts');
+const familyVaultIpcSrc = existsSync(familyVaultIpcPath) ? readFileSync(familyVaultIpcPath, 'utf-8') : '';
 const preloadSrc = existsSync(preloadSrcPath) ? readFileSync(preloadSrcPath, 'utf-8') : '';
 const menuSrc = existsSync(menuSrcPath) ? readFileSync(menuSrcPath, 'utf-8') : '';
 const titleBarSrc = existsSync(titleBarPath) ? readFileSync(titleBarPath, 'utf-8') : '';
@@ -152,10 +155,12 @@ test('D6: preload invoke 使用与主进程一致的通道名', () => {
   const mainHandles = mainSrc.match(/ipcMain\.handle\(['"`]([^'"`]+)['"`]/g) || [];
   const keyManagerHandles = keyManagerIpcSrc.match(/handle\('([^']+)'/g) || [];
   const editorHandles = editorIpcSrc.match(/handle\('([^']+)'/g) || [];
+  const familyVaultHandles = familyVaultIpcSrc.match(/handle\('([^']+)'/g) || [];
   const mainNames = [
     ...mainHandles.map((h) => h.match(/['"`]([^'"`]+)['"`]/)[1]),
     ...keyManagerHandles.map((h) => h.match(/'([^']+)'/)[1]),
     ...editorHandles.map((h) => h.match(/'([^']+)'/)[1]),
+    ...familyVaultHandles.map((h) => h.match(/'([^']+)'/)[1]),
   ];
   for (const invoke of preloadInvokes) {
     const name = invoke.match(/['"`]([^'"`]+)['"`]/)[1];
