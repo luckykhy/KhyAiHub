@@ -1,9 +1,9 @@
 'use strict';
 
 const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/database');
+const { sequelize } = require('../../config/database');
 
-const FamilyVaultDevice = sequelize.define('FamilyVaultDevice', {
+const FamilyVaultMember = sequelize.define('FamilyVaultMember', {
   id: {
     type: DataTypes.UUID,
     defaultValue: DataTypes.UUIDV4,
@@ -19,31 +19,21 @@ const FamilyVaultDevice = sequelize.define('FamilyVaultDevice', {
     allowNull: false,
     field: 'user_id',
   },
-  deviceName: {
-    type: DataTypes.STRING(120),
+  role: {
+    type: DataTypes.ENUM('owner', 'member'),
     allowNull: false,
-    field: 'device_name',
+    defaultValue: 'member',
   },
   status: {
     type: DataTypes.ENUM('active', 'revoked'),
     allowNull: false,
     defaultValue: 'active',
   },
-  lastSeenAt: {
+  joinedAt: {
     type: DataTypes.DATE,
-    allowNull: true,
-    field: 'last_seen_at',
-  },
-  locked: {
-    type: DataTypes.BOOLEAN,
     allowNull: false,
-    defaultValue: false,
-  },
-  executorReady: {
-    type: DataTypes.BOOLEAN,
-    allowNull: false,
-    defaultValue: false,
-    field: 'executor_ready',
+    defaultValue: DataTypes.NOW,
+    field: 'joined_at',
   },
   revokedAt: {
     type: DataTypes.DATE,
@@ -51,12 +41,12 @@ const FamilyVaultDevice = sequelize.define('FamilyVaultDevice', {
     field: 'revoked_at',
   },
 }, {
-  tableName: 'family_vault_devices',
+  tableName: 'family_vault_members',
   timestamps: true,
   indexes: [
-    { fields: ['family_id', 'user_id', 'status'] },
-    { fields: ['family_id', 'status'] },
+    { unique: true, fields: ['family_id', 'user_id'], name: 'family_vault_members_family_user_unique' },
+    { fields: ['user_id', 'status'] },
   ],
 });
 
-module.exports = FamilyVaultDevice;
+module.exports = FamilyVaultMember;
