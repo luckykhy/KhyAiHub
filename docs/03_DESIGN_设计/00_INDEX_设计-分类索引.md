@@ -79,9 +79,9 @@
 |[DESIGN-ARCH-074] khyos 账号体系收口-用户名唯一键 alias 软冲突 密码必填 局域网登录.md|账号=用户名；alias 软冲突；密码必填；ai-backend LAN 暴露（账号体系单一真源）|在产|
 |[DESIGN-ARCH-078] khyos桌面端与CLI-TUI互联共享方案.md|桌面端↔CLI/TUI 互联：发现链(backend_runtime.json)+会话/供应商真源归一+bridge(9222) 实时共享，P0-P4 分期落地|在产|
 |[DESIGN-ARCH-090] TUI用户评价调研与痛点分析.md|TUI 痛点调研（081–089 上游输入）|在产|
-|[DESIGN-ARCH-091] 密钥与端点中心管理（KeyManager）GUI设计规范.md|一处配置全 Agent 密钥端点（GUI 门面+应用矩阵+测试规范）|在产|
+|[DESIGN-ARCH-091] 密钥与端点中心管理（KeyManager）GUI设计规范.md|一处配置全 Agent 密钥端点（GUI 门面+应用矩阵+OpenCode Zen 账号额度绑定+测试规范）|在产|
 |[DESIGN-ARCH-095] TUI交互完善调研与实施路线.md|TUI 交互差距分析与 P0–P3 路线（三路调研收口件）|在产|
-|[DESIGN-ARCH-097] KhyOS 核心边界定稿-一词一解.md|七核两层（运行核：壳/漏斗/网关/智能体；主张核：工作流/记忆/拓展契约）一词一解收口件；证据锚点+定位裁决|在产|
+|[DESIGN-ARCH-097] KhyOS 核心边界定稿-一词一解.md|七核两层（运行核：壳/漏斗/网关/智能体；主张核：工作流/记忆/拓展契约）一词一解收口件；证据锚点+定位裁决。**已由 [DESIGN-ARCH-226] §4.3 收编为职责核心 K1–K6，「主张核」层取消**，以 226 为准|在产（已收编）|
 |[DESIGN-SOURCING-001] 借鉴与实现统一规则.md|可借/不可借黑白名单 + 五种借鉴方式 + 六字段提案 + FEATURE-OWNERSHIP 归属登记（借鉴与实现统一单一真源）|在产|
 |[DESIGN-OTHER-001] Khyos-数学重塑-实施提示词链.md|数学重塑提示词链|在产|
 |[DESIGN-OTHER-002] _cbssp_分阶段防闪退提示词.md|分阶段防闪退提示|在产|
@@ -117,6 +117,7 @@
 |[DESIGN-RES-001] 桌面端智能体UI调研与差距分析-2026-09-09.md|桌面端 UI 调研差距分析|在产|在产|
 |[DESIGN-RES-002] 桌面端智能体UI每日调研-2026-09-10.md|桌面端 UI 每日调研日志|在产|在产|
 |[DESIGN-ARCH-137] khyos运行时信息获取规则与读取预算接线方案.md|PROCESS-007 从「只约束改本仓的 AI」扩展为「约束 khyos 运行时」：三轴六条（定位/取样/存续）+ 契约 A–D + 四期落地；含四项实测断点（运行时零命中 3120 文件、`scopePlan` 零消费者、`PreCompact.additionalContext` 零消费、无任务级累计读取预算）|提案|提案|
+|[DESIGN-ARCH-226] 核心定义清稿-一核心多终端.md|**核心定义唯一真源**：诊断 6 套「核心」定义并存（职责视角 vs 物理视角无桥），清稿为 K1–K6 职责核心 + `@khy/core` 共享面（核心≠core 包）；含 16 项差距台账、三条裁决（097 收编为 K1–K6 / 221 的 `khy.terminal.json` 方案撤销 / ARCH-010 退役）、8 项待人拍板；全篇实测读数可复算（core 包 282 测试全绿、四守卫实跑、全仓 `@khy/core` 引用清点）|提案|提案|
 
 **2026-09-10 规范族拆分**：全部独立编号规范族（`DESIGN-A11Y/API/ACP/BACKUP/CACHE/CICD/COMM/DB/DEP/
 DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC/TEST/TOOL`，
@@ -287,6 +288,7 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 |[DESIGN-ARCH-190] SaaS 化对外 API 服务目标形态与落地路径.md|SaaS 对外 API 形态|在产（无状态字段）|
 |[DESIGN-ARCH-191] 思维链仲裁与预算闭环方案.md|思维链仲裁与预算闭环|已落地（L1/L2/L3 三档全部实现并通过验收）|
 |[DESIGN-ARCH-200] 对标 stepx 的 amoo 深度配合.md|amoo 深度配合对标|待评审|
+|[DESIGN-ARCH-233] Mobile-Agent-E式Android视觉智能体.md|Android 视觉智能体|首期代码落地，真机未验收|
 
 #### DESIGN-CPA/（补 3 篇正文件）
 
@@ -309,6 +311,26 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 | 文件名(含编号) | 核心职责(10字内) | 状态 |
 | --- | --- | --- |
 |[DESIGN-FOLD-001] 子任务副屏折叠展开统一设计.md|子任务折叠与副屏|已实现|
+
+#### DESIGN-MATH/（新 15 篇，2026-11-30 新建子夹）
+
+| 文件名(含编号) | 核心职责(10字内) | 状态 |
+| --- | --- | --- |
+|[DESIGN-MATH-000] Khyos数学灵魂总纲-十四域统一框架.md|十四域统一数学框架|提案|
+|[DESIGN-MATH-001] AI网关与多渠道故障转移-数学建模与实现映射.md|网关故障转移建模|提案|
+|[DESIGN-MATH-002] 模型路由与能力矩阵-数学建模与实现映射.md|路由能力格建模|提案|
+|[DESIGN-MATH-003] 额度与成本治理-数学建模与实现映射.md|额度计价建模|提案|
+|[DESIGN-MATH-004] 记忆引擎与意图精准装决-数学建模与实现映射.md|记忆信息论建模|提案|
+|[DESIGN-MATH-005] 上下文压缩与窗口预算-数学建模与实现映射.md|压缩率失真建模|提案|
+|[DESIGN-MATH-006] 工具调用循环与原子工具预算-数学建模与实现映射.md|工具循环CB-SSP|提案|
+|[DESIGN-MATH-007] Agent自愈与对抗审查-数学建模与实现映射.md|自愈不变量建模|提案|
+|[DESIGN-MATH-008] 会话状态隔离与恢复-数学建模与实现映射.md|会话两段提交建模|提案|
+|[DESIGN-MATH-009] 检索与向量库-数学建模与实现映射.md|检索级联建模|提案|
+|[DESIGN-MATH-010] 桌面视觉闭环与设备控制-数学建模与实现映射.md|视觉闭环控制|提案|
+|[DESIGN-MATH-011] 跨端手机桥与消息背压-数学建模与实现映射.md|跨端背压建模|提案|
+|[DESIGN-MATH-012] 门禁棘轮与体积治理-数学建模与实现映射.md|棘轮单调建模|提案|
+|[DESIGN-MATH-013] 文档排版与软著就绪-数学建模与实现映射.md|断行优化建模|提案|
+|[DESIGN-MATH-014] 自维持基础设施与守护进程-数学建模与实现映射.md|守护可用性建模|提案|
 
 #### DESIGN-MEM/（补 7 篇正文件）
 
@@ -386,6 +408,7 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 |00_INDEX_DESIGN-CPA-总目录.md|DESIGN-CPA/ 夹就近索引|
 |00_INDEX_DESIGN-FE-总目录.md|DESIGN-FE/ 夹就近索引|
 |00_INDEX_DESIGN-FOLD-总目录.md|DESIGN-FOLD/ 夹就近索引|
+|00_INDEX_DESIGN-MATH-总目录.md|DESIGN-MATH/ 夹就近索引|
 |00_INDEX_DESIGN-MEM-总目录.md|DESIGN-MEM/ 夹就近索引|
 |00_INDEX_DESIGN-OTHER-总目录.md|DESIGN-OTHER/ 夹就近索引|
 |00_INDEX_DESIGN-PERF-总目录.md|DESIGN-PERF/ 夹就近索引|

@@ -1,7 +1,7 @@
 # CONCEPT
 
 > 本夹由 [MGMT-PLAN-009] B10「二级根目录清空归夹」生成（2026-09-18）。
-> 父目录：[../](../00_INDEX_概念入门-总览.md)　收录 32 篇。
+> 父目录：[../](../00_INDEX_概念入门-总览.md)　收录 33 篇。
 
 ## 文件清单
 
@@ -37,6 +37,7 @@
 - [[[CONCEPT-30] 函数调用与MCP辨析]]([CONCEPT-30] 函数调用与MCP辨析.md)
 - [[[CONCEPT-31] 什么是幻觉-Hallucination]]([CONCEPT-31] 什么是幻觉-Hallucination.md)
 - [[[CONCEPT-32] 什么是MVP-最小可行产品]]([CONCEPT-32] 什么是MVP-最小可行产品.md)
+- [[[CONCEPT-33] 什么是委派模型-Delegation]]([CONCEPT-33] 什么是委派模型-Delegation.md)
 
 ## 跨分类关联指引
 

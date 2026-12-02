@@ -1,7 +1,7 @@
 <!-- IMPL-STATUS: done -->
 # [DESIGN-ARCH-090] TUI 用户评价调研与痛点分析
 
-> **隶属**：本文属 **TUI 设计族**（20 编号 / 21 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
+> **隶属**：本文属 **TUI 设计族**（23 编号 / 24 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
 
 > **定位**：基于用户 Issue、社区讨论、评测文章的 TUI 痛点分析，指导设计改进。
 > **调研来源**：Claude Code Issues (5k+)、HN 讨论、Reddit、技术博客、GitHub 100+ 项目。

@@ -143,6 +143,24 @@ KeyManager 写 api_keys.json（原子写 + .bak）
 - 顶部「＋ 导入」：从 `docs/opencode-provider-keys.md` 一键导入（解析其 9 节 provider 表格，生成池条目；见 §9）。
 - 只读区「网关聚合模型目录」：展示 khy 池当前可服务的全部模型 id（`proxyServer` `/v1/models` 聚合结果缓存）。
 
+**OpenCode Zen 账号额度绑定（2026-11-30 增补）**
+- Zen 未登录档使用 `Bearer public`，匿名额度按公网出口 IP（或网段）分桶；同一出口下的设备共享额度，换设备/session/模型无效。
+- T1 顶部提供 Zen 专属状态卡：匿名 / 已绑定、Console 外链、绑定或更新 Key、基于 `keyId` 的连接测试。密钥增删改仍复用既有 `keys:*` CRUD，不新增存储。
+- 官网登录后只勾免费模型生成账号 Key；Key 走账号额度。家庭 Profile 为每个成员绑定独立 Key，Profile 与 Key 的端到端加密密文跨设备同步；云端不持有解密能力。同一账号 Key 放多设备仍共享该账号额度。
+- 桌面端已绑 `opencode-zen` Key 时，`zenLocalRoute` 返回 `proxy/bound-key`，不再委派本机 opencode CLI，确保使用 Khy key 池中的账号额度；未绑 Key 保持 local CLI 匿名路径。
+- 手机端 Key 存 `FlutterSecureStorage['app_config']`，聊天、`/models`、流式请求统一通过 `ZenGate.headers(bearer: apiKey)` 发送；空 Key 回退 `public`。
+- 本流程不实现 IP 轮换、指纹伪造或绕过配额。
+
+**家庭成员 Profile 与 E2EE 保险库（2026-11-30 增补）**
+- 每个成员拥有独立 `profileId`、Provider/模型偏好、Key 绑定和三类每日软预算（USD/Tokens/Requests）。
+- Profile 与 Key 明文仅在已解锁的设备 Vault Runtime 内存中存在；云端只保存 AES-256-GCM 密文、版本和不透明 ID。
+- 家庭口令与恢复码分别包裹同一 Master Key；恢复后轮换恢复码。同步使用 CAS 版本，冲突返回 409，不做静默覆盖。
+- 当前激活 Profile 是设备本地偏好，不跨设备同步；Profile 名单、Key 密文和预算配置同步。
+- 请求日志记录 `profileId/keyId`，不记录 Key；429、Key 冷却、模型健康和 dedup 均按 Profile 隔离。
+- 每日预算按家庭时区、Profile 全局累计；超限只提醒并放行，不接入现有 hard-stop 配额。
+- Vault Profile 的真实请求必须由已解锁的可信设备/本地代理执行；Android 远程模式在可信节点锁定或离线时失败关闭，不回退云端明文 Key。
+- CLI/桌面同步地址与令牌通过 `KHY_FAMILY_VAULT_SYNC_URL`、`KHY_FAMILY_VAULT_TOKEN` 注入；令牌只经环境变量传递，不写入 Profile 或日志。
+
 **T2 端点预设**（数据 = cc_switch.json 卡片）
 - 卡片列表：名称 / 端点 / 协议（openai / anthropic / responses）/ 默认模型 / 绑定 keyId / 目标 apps[]。
 - 新建卡片：端点下拉（内置预设目录，可自定义，预设值全部来自 `providerPresets` 等价数据，零硬编码）；key 从 T1 池选择（下拉，**不落卡片**——维持 cc_switch 无凭据设计）。
