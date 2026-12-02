@@ -29,6 +29,7 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;</p>
 <h1 id="design-arch-214-内建抓包与请求改写能力-默认关闭-可审计-可回滚">[DESIGN-ARCH-214] 内建抓包与请求改写能力 —— 默认关闭、可审计、可回滚<a class="anchor" href="#design-arch-214-内建抓包与请求改写能力-默认关闭-可审计-可回滚" aria-label="锚点">#</a></h1>
 <blockquote><p>状态：设计稿（待评审）。<strong>本文是提案，不是实施记录；本轮未改任何产品代码，未运行 T1–T16 测试实体。</strong><br>范围：设备主人在自己设备上排障。不抓、不改他人流量；不安装系统证书；不绕过付费、风控或权限校验。<br>上游依赖：<strong>零</strong>。不引入任何上游代码/二进制/资源/证书，不依赖任何外部 App 才能工作。<br>调研指针：<code>[DESIGN-ARCH-193]</code>（手机端职责划界）、<code>[DESIGN-ARCH-213]</code>（能力注册表唯一真相、T1–T7 判定体例）、<code>[DESIGN-ARCH-194]</code>（原子能力归组）、<code>[DESIGN-SOURCING-001]</code> §3 B-P1/B-P2/B-S4.1。<br>模板合规：B-P1 判定为「本仓此前不存在的能力域」→ 必须走 B-P2 提案；按 B-P2 七字段逐项据实填（第 6 项含 a/b 两子字段），非借鉴处填「不适用 + 依据」，不留空。<br>基线锚点：分支 <code>feat/thinking-fold-20261103</code>，HEAD <code>4424c00d</code>，<code>git status --porcelain</code> 487 行（工作区有大量并行会话改动）。<strong>本文所有计数只对锚点树负责，判据不引用文档字面值</strong>（承 <code>[DESIGN-ARCH-213]</code> §0）。</p></blockquote>
+<blockquote><p><strong>2026-12-02 纠错</strong>：本文“无 VpnService / 无 network_security_config / 无抓包代码”的基线已经过期。当前树已存在 <code>NetVpnService</code>、<code>NetProxy</code>、<code>NetTls</code>、<code>NetCapture</code>、<code>NetCaptureCore</code> 与 <code>network_security_config.xml</code>。Amoo 单 APK 双后端与 Apex 内迁以 [DESIGN-ARCH-237] 为准；本文保留为早期提案，不再作为现状事实来源。</p></blockquote>
 <hr>
 <h2 id="0-一句话结论">0. 一句话结论<a class="anchor" href="#0-一句话结论" aria-label="锚点">#</a></h2>
 <p>这份规格能落地，但<strong>落点只在手机端 APK</strong>（<code>delivery/mobile/khy-os-client-app/</code>），并且有三处与任务书假设不符的实测事实必须先认：</p>

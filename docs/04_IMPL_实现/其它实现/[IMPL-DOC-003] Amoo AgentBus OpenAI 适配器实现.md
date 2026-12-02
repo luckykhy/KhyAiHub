@@ -572,4 +572,12 @@ APK 现在：
 
 修复：`chat_screen_new.dart` 的 `_sendMessage()` 在 `target == 'amoo'` 时改走 `_reloadConfigThenSend()` → `_dispatchSend()` → `_sendWithAgentLoop()`，即 APK 8899 直连 AgentBus。旧反代卡仅保留为显式卡片入口，不再作为主输入默认路径。
 
-APK 已构建并安装。自动化 UI 验收受手机前台应用切换干扰，未完成最终气泡持久化断言；需在手机上重发一轮确认。
+进一步真机截图确认：用户点的是旧“问 amoo”卡片自己的“提问”按钮，仍会进入 `AmooTaskCard.sendWith()`。因此给卡片增加 `onDirectSend` 回调，并在两个挂载点都接到 `_dispatchSend()`；非空时 `sendWith()` 完全绕过 `AmooChatService` 的无障碍读屏/apex 链路。旧轮询/停止逻辑只保留给未注入直连回调的独立预览或测试。
+
+后续真机又出现“同一句你好重复两次”：欢迎页与消息列表各挂载一张 AmooTaskCard，第一次修复只覆盖消息列表挂载点，欢迎页卡片仍走旧链路，卡片交接时造成重复投递。现在两个挂载点都使用 `_sendAmooDirect()`，并用 `_amooDirectDispatch || _busy || _activeTurn != null` 做同步防重入。
+
+进一步定位到发送按钮自身仍有旧分支，点 amoo 时直接调用 `_askAmooFromMainInput()`，绕过统一路由。现在 `_sendButton()` 统一调用 `_sendMessage()`；主输入增加 `_mainSendInFlight` 同步锁，同一轮完成前的重复点击直接丢弃。
+
+真机还确认：APK 请求已成功返回，但任务完成后 `TerminalNavigationCoordinator` 自动重载会话，UI 回到欢迎页，造成“输出瞬间消失”。现在自动返回时若当前会话 ID 未变，只切回 AI 页，不重载、不清空消息列表。
+
+APK 已重新构建、签名并安装。自动化 UI 验收受软键盘与布局动态变化干扰，最终气泡持久化仍需手机端重发确认；但 APK 侧已观测到请求成功与真实模型返回。

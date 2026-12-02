@@ -23,7 +23,7 @@
 
 | 子目录 | 内容 | 入口 |
 | --- | --- | --- |
-| `OPS-MAN/` | [OPS-MAN-001~186] 运维手册族，186 篇 | [00_INDEX_OPS-MAN-总目录](OPS-MAN/00_INDEX_OPS-MAN-总目录.md) |
+| `OPS-MAN/` | [OPS-MAN-001~186] 运维手册族，187 篇 | [00_INDEX_OPS-MAN-总目录](OPS-MAN/00_INDEX_OPS-MAN-总目录.md) |
 | `其它运维/` | 未成编号族的运维文档 | [00_INDEX_其它运维-总目录](其它运维/00_INDEX_其它运维-总目录.md) |
 | `runbooks/` | 灾备演练剧本 | [00_INDEX_灾备演练剧本-总目录](runbooks/00_INDEX_灾备演练剧本-总目录.md) |
 | `incident-runbooks/` | 事件响应剧本 | [00_INDEX_事件响应剧本-总目录](incident-runbooks/00_INDEX_事件响应剧本-总目录.md) |
