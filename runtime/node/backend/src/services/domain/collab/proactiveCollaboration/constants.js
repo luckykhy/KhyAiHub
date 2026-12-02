@@ -89,19 +89,23 @@ const ROLE_SIGNALS = [
     patterns: [/测试|验证|校验|跑测试|self-?test|verif|validate|\btest\b|检查正确/i],
   },
   {
-    role: 'explore',
-    // read-only research / discovery / lookup work
+    role: 'reading',
+    // Explicit local reading/comprehension. Kept ahead of research so "读取并研究
+    // 这个文件" stays a reading job rather than becoming an open-web investigation.
     patterns: [
-      /调研|研究|搜索|查找|查询|检索|了解|搜集|收集资料|research|investigate|explore|look\s+up|find\s+out|gather/i,
+      /读取|阅读|通读|逐行读|读一下|读一读|读懂|查看.*(文件|代码|文档)|read\s+(through|the|this|a|an)|open\s+.*(file|document)/i,
     ],
   },
   {
-    role: 'reading',
-    // deep-reading / comprehension of specific files or docs (read-only).
-    // Kept narrow to "read through / walk through a file" intent so it does not
-    // steal generic 研究/调研 from the explore bucket above.
+    role: 'research',
+    // Multi-source investigation: local evidence first, live web when needed.
+    patterns: [/调研|研究|research|investigate/i],
+  },
+  {
+    role: 'explore',
+    // Fast local discovery/lookup; no implicit web research.
     patterns: [
-      /通读|逐行读|读一读|读一下.*文件|读懂.*(代码|文件)|read\s+through|walk\s+through.*(code|file)/i,
+      /搜索|查找|查询|检索|了解|搜集|收集资料|explore|look\s+up|find\s+out|gather/i,
     ],
   },
   {

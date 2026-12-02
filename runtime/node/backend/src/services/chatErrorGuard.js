@@ -70,14 +70,22 @@ function _messageOf(err) {
 function _classifyKind(msg) {
   try {
     const m = String(msg || '').toLowerCase();
+    // Cancellation must win over transport wording: "network request aborted"
+    // is a user/abort-signal outcome, not a transient connection failure.
+    if (/abort|cancell?ed/.test(m)) {
+      return 'cancelled';
+    }
+    if (/\b429\b|rate[\s_-]?limit|too many requests/.test(m)) {
+      return 'rate_limit';
+    }
+    if (/\b(500|502|503|504)\b|bad gateway|service unavailable|gateway timeout/.test(m)) {
+      return 'server_error';
+    }
     if (/timeout|etimedout|timed out|deadline/.test(m)) {
       return 'timeout';
     }
     if (/econnreset|econnrefused|enotfound|socket hang|network|dns|getaddrinfo/.test(m)) {
       return 'network';
-    }
-    if (/abort|cancell?ed/.test(m)) {
-      return 'cancelled';
     }
     // JSON parse errors: "Unexpected token '}'", "Unexpected token < in JSON", etc.
     if (/unexpected token.*in json|json\s+at\s+position|is not valid json/.test(m)) {
@@ -119,7 +127,15 @@ function isParseError(err) {
 function buildUnexpectedChatErrorResult(err, opts = {}) {
   try {
     const msg = _messageOf(err);
-    const kind = _classifyKind(msg);
+    const status = Number(
+      err && (err.status || err.statusCode || (err.response && err.response.status))
+    );
+    const kind =
+      status === 429
+        ? 'rate_limit'
+        : [500, 502, 503, 504].includes(status)
+          ? 'server_error'
+          : _classifyKind([msg, err && err.code, err && err.name].filter(Boolean).join(' '));
     // Diagnostic: log full stack trace to identify the exact source of the error
     try {
       const logPath = require('path').join(
@@ -139,10 +155,19 @@ function buildUnexpectedChatErrorResult(err, opts = {}) {
       '抱歉,本轮模型调用遇到意外异常,已安全结束这一轮(会话未中断,可继续下一步)。\n\n' +
       detail +
       '\n\n提示:回复「继续」即可重试或推进;若反复出现,请检查模型通道 / 网络配置。';
-    // Self-heal: parse errors are transient — signal retryability to the caller
-    const retryable = kind === 'parse_error';
+    // Self-heal: transport and parse failures are transient — signal a single
+    // bounded retry to the caller. Cancellation and programming errors must not
+    // be retried automatically.
+    const retryable =
+      kind === 'parse_error' ||
+      kind === 'network' ||
+      kind === 'timeout' ||
+      kind === 'rate_limit' ||
+      kind === 'server_error';
     const finalResponseText = retryable
-      ? '检测到响应解析异常,正在自动重试...'
+      ? kind === 'parse_error'
+        ? '检测到响应解析异常,正在自动重试...'
+        : '检测到临时调用异常,正在自动重试...'
       : finalResponse;
     return {
       finalResponse: finalResponseText,

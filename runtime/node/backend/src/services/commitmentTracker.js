@@ -159,10 +159,11 @@ Output as JSON: {"candidates": [{"kind": "event_check_in|deadline_check|care_che
 
 If no commitments found, return {"candidates": []}.`;
 
-    const result = await this._gateway.generate(prompt, {
+    const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+    const result = await this._gateway.generate(prompt, withAuxiliaryOptions({
       maxTokens: 500,
       temperature: 0.1,
-    });
+    }));
 
     if (!result.success) {
       return [];

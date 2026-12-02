@@ -824,9 +824,168 @@ function _retainTrailingToolRounds(messages, splitIdx, retainCount) {
 // ── slimForCompression ──────────────────────────────────────────────────
 
 /**
+ * 把消息里的 base64 图片搬进会话产物目录，正文换成「含路径的一行说明」。
+ *
+ * 为什么单独抽一层（而不是继续内联在 slimForCompression 里）：
+ *   1. `_incrementalUpdate` 过去把**原始**消息直接拼进增量摘要提示词，base64
+ *      会顺着提示词发给模型 —— 那条路径从来没走过图片剥离。两条路必须调同一个
+ *      函数，否则「摘要请求不带图」只是一半成立。
+ *   2. 只做图片，**不做截断**：截断额度属压缩策略（MAX_TOOL_RESULT_CHARS /
+ *      ERROR_TOOL_RESULT_CHARS），改它等于改策略，本函数刻意不碰。
+ *
+ * 与原实现的差异只有两点，其余逐字节一致：
+ *   - 占位符从 `[image: mime]`（无路径、不可回读）变为带绝对路径的一行说明；
+ *   - 落盘失败时**退回**原占位符 `[image: mime]`，绝不因为磁盘问题抛异常。
+ *
+ * @param {Array} messages
+ * @param {object} [opts]
+ * @param {string} [opts.sessionId] - 会话 id，决定落盘目录；缺省 → `_unsessioned` 桶
+ * @returns {{ messages: Array, movedImages: Array<{mime: string, path: string}>, strippedCount: number }}
+ *          movedImages = 本轮真的搬走了的图片（供摘要末尾的资产说明引用）
+ */
+function stripImagesForSummary(messages, opts = {}) {
+  const sessionId = opts && opts.sessionId;
+  const movedImages = [];
+  let strippedCount = 0;
+
+  const out = messages.map((msg) => {
+    if (!msg || typeof msg.content !== 'string') {
+      return msg;
+    }
+    const original = msg.content;
+    if (!BASE64_DATA_RE.test(original)) {
+      return msg;
+    }
+    // 正则带 /g，test 会推进 lastIndex —— 用之前先归位。
+    BASE64_DATA_RE.lastIndex = 0;
+
+    let content = original.replace(BASE64_DATA_RE, (match, mime) => {
+      strippedCount++;
+      const comma = match.indexOf(';base64,');
+      const payload = comma >= 0 ? match.slice(comma + ';base64,'.length) : '';
+      let buf = null;
+      try {
+        buf = Buffer.from(payload, 'base64');
+      } catch {
+        buf = null;
+      }
+      if (buf && buf.length > 0) {
+        try {
+          const store = require('./tool/toolOutputStore');
+          const persisted = store.persistToolOutput({
+            sessionId,
+            toolName: 'image',
+            content: buf,
+            kind: 'image',
+          });
+          if (persisted) {
+            movedImages.push({ mime, path: persisted.filePath });
+            return (
+              `[image: ${mime} — full image saved to ${persisted.filePath}; ` +
+              'use the Read tool on that path to view it]'
+            );
+          }
+        } catch {
+          /* store unavailable → fall through to the legacy placeholder */
+        }
+      }
+      // 落盘失败：退回搬迁前的占位符。语义不变（不可回读），但不引入新故障形态。
+      return `[image: ${mime}]`;
+    });
+
+    if (content === original) {
+      return msg;
+    }
+    return { ...msg, content };
+  });
+
+  return { messages: out, movedImages, strippedCount };
+}
+
+/**
+ * 抽取正文里**已经**指向会话产物目录的路径（`<persisted-output path="…">` 与
+ * `Full output saved to: …` 两种既有文案）。用于摘要末尾的资产说明：这些产物不是
+ * 本轮搬的，但模型同样需要知道它们在哪儿。
+ *
+ * @param {Array} messages
+ * @param {string} [sessionId]
+ * @returns {string[]} 去重后的绝对路径
+ */
+function _existingAssetPaths(messages, sessionId) {
+  let outputDir = null;
+  try {
+    const store = require('./tool/toolOutputStore');
+    outputDir = store.getToolOutputDir(sessionId);
+  } catch {
+    return [];
+  }
+  const found = new Set();
+  for (const msg of messages || []) {
+    if (!msg || typeof msg.content !== 'string') continue;
+    const re = /<persisted-output path="([^"]+)"|<persisted-output path='([^']+)'|Full output saved to:\s*(\S+)/g;
+    let m;
+    while ((m = re.exec(msg.content)) !== null) {
+      const p = m[1] || m[2] || m[3];
+      if (p && p.startsWith(outputDir)) {
+        found.add(p);
+      }
+    }
+  }
+  return [...found];
+}
+
+/** 摘要末尾资产说明块的起始标记，用于幂等替换（增量路径每轮都会重建摘要）。 */
+const ASSET_FOOTER_HEAD = '[Session artifact directories';
+
+/**
+ * 在摘要末尾追加「会话资产目录说明」。
+ *
+ * 为什么需要它（而不只靠 slimForCompression 留下的那行路径）：那行路径在**被折叠的
+ * 旧消息**里，摘要是模型重写的，它完全可能把路径漏掉。目录说明只有两行 token，
+ * 却能保证「模型知道去哪找」这件事不依赖摘要模型的记性。
+ *
+ * 幂等：先摘掉上一轮的说明块再拼新的 —— `_incrementalUpdate` 每轮都重建摘要，
+ * 不摘就会越叠越长。
+ *
+ * @param {string} summaryText
+ * @param {object} args
+ * @param {string} [args.sessionId]
+ * @param {Array<{mime: string, path: string}>} [args.movedImages]
+ * @param {string[]} [args.referencedAssets]
+ * @returns {string} 追加后的摘要；store 不可用时原样返回（绝不抛）
+ */
+function _withAssetFooter(summaryText, { sessionId, movedImages = [], referencedAssets = [] } = {}) {
+  let store;
+  try {
+    store = require('./tool/toolOutputStore');
+  } catch {
+    return summaryText;
+  }
+  const images = movedImages.slice();
+  for (const p of referencedAssets) {
+    images.push({ mime: 'persisted tool output', path: p });
+  }
+  let footer;
+  try {
+    footer = store.describeSessionAssets({ sessionId, images });
+  } catch {
+    return summaryText;
+  }
+  if (!footer) {
+    return summaryText;
+  }
+  const base = typeof summaryText === 'string' ? summaryText : '';
+  const cut = base.indexOf(`\n\n${ASSET_FOOTER_HEAD}`);
+  const head = cut >= 0 ? base.slice(0, cut) : base;
+  return head + footer;
+}
+
+/**
  * Prepare messages for compression by stripping heavy content.
  *
- * - Replaces base64 data URLs with [image: mime/type] placeholders
+ * - Moves base64 images into the session's reports/tool-outputs/ directory and
+ *   leaves a one-line "saved to <path>" note the model can Read back
+ *   (2026-11-26: was an unreadable `[image: mime]` placeholder)
  * - Truncates oversized tool results to MAX_TOOL_RESULT_CHARS
  *   (T-041: error results get ERROR_TOOL_RESULT_CHARS — a 4× extended budget —
  *    instead of the flat cap, because error output is usually the most
@@ -837,29 +996,35 @@ function _retainTrailingToolRounds(messages, splitIdx, retainCount) {
  *    Gate KHY_COMPACT_KEEP_ERROR_RESULTS restores the flat cap when off.)
  *
  * @param {Array} messages - Messages to slim (typically the "old" slice)
- * @returns {{ slimmed: Array, strippedImageCount: number, freedChars: number }}
+ * @param {object} [opts]
+ * @param {string} [opts.sessionId] - Owning session (decides where images land)
+ * @returns {{ slimmed: Array, strippedImageCount: number, freedChars: number,
+ *            movedImages: Array<{mime: string, path: string}>,
+ *            referencedAssets: string[] }}
+ *          `movedImages` / `referencedAssets` are additive — existing destructuring
+ *          of the first three fields is unaffected.
  */
-function slimForCompression(messages) {
-  let strippedImageCount = 0;
+function slimForCompression(messages, opts = {}) {
   let freedChars = 0;
   const errorKeepEnabled = require('../utils/envFlagEnabled')(
     process.env.KHY_COMPACT_KEEP_ERROR_RESULTS,
     true
   );
 
-  const slimmed = messages.map((msg) => {
+  // 图片先搬盘（只做图片，不碰截断额度）。
+  const { messages: imageSlimmed, movedImages, strippedCount } = stripImagesForSummary(
+    messages,
+    opts
+  );
+  const strippedImageCount = strippedCount;
+
+  const slimmed = imageSlimmed.map((msg) => {
     if (typeof msg.content !== 'string') {
       return msg;
     }
 
     let content = msg.content;
     const originalLen = content.length;
-
-    // Strip base64 data URLs
-    content = content.replace(BASE64_DATA_RE, (match, mime) => {
-      strippedImageCount++;
-      return `[image: ${mime}]`;
-    });
 
     // Truncate oversized tool results (error results: extended budget, T-041)
     const isErrorResult = errorKeepEnabled && isErrorToolResultMessage(msg);
@@ -882,7 +1047,13 @@ function slimForCompression(messages) {
     return msg;
   });
 
-  return { slimmed, strippedImageCount, freedChars };
+  return {
+    slimmed,
+    strippedImageCount,
+    freedChars,
+    movedImages,
+    referencedAssets: _existingAssetPaths(messages, opts && opts.sessionId),
+  };
 }
 
 /**
@@ -983,6 +1154,7 @@ async function compress(messages, opts) {
     preserveRatioOverride, // Coordination: caller can raise preserve ratio if prior layers already pruned
     onPhase, // ({stage, pct}) => void — 压缩里程碑（pruning → summarizing），进度条数据源
     force, // 手动压缩（/compact）：旁路下方四道自动压缩的统计门（冷却/低效/恢复首跳/占用阈值）
+    sessionId, // 会话 id：决定本轮搬走的图片/大输出落在哪个 reports/tool-outputs/<sid>/
   } = opts;
   const effectivePreserveRatio =
     typeof preserveRatioOverride === 'number' && preserveRatioOverride > 0
@@ -1181,7 +1353,13 @@ async function compress(messages, opts) {
   let keptMessages = messages.slice(splitIndex);
 
   // ── Step 3: Slim the old messages ──────────────────────────────────
-  const { slimmed, strippedImageCount, freedChars } = slimForCompression(oldMessages);
+  const {
+    slimmed,
+    strippedImageCount,
+    freedChars,
+    movedImages,
+    referencedAssets,
+  } = slimForCompression(oldMessages, { sessionId });
 
   // ── Step 4: AI summary ─────────────────────────────────────────────
   // For long histories, use chunked extraction: summarize each chunk's key
@@ -1342,9 +1520,15 @@ async function compress(messages, opts) {
   // 修复: 用 user 角色存储摘要，避免 system 角色在 messages 数组中
   // 被适配器过滤掉（Anthropic 要求 system 放在顶层参数而非 messages 中）
   // 线索台账并入摘要块(clueVault, S1 只增不改):门控关 → section='' → 内容逐字节回退。
+  // 资产目录说明附在末尾（2026-11-26）：被折叠的图片/大输出已落盘到会话的
+  // reports/tool-outputs/，摘要末尾写明 snapshots/ 与该目录，模型才找得回原文。
+  // 注意 _withAssetFooter 必须包住**整块**摘要（含摘要正文），不能只包 reply ——
+  // 否则 reply 里被模型复读回来的旧说明块会和新块各留一份。
+  const summaryBody =
+    `<compressed_context>\nThis is an automated summary of earlier conversation that was compressed to save context space. It is NOT a user message.\n\n${summary}${_clueLedgerSection(clueDigest)}\n</compressed_context>`;
   const summaryMessage = {
     role: 'user',
-    content: `<compressed_context>\nThis is an automated summary of earlier conversation that was compressed to save context space. It is NOT a user message.\n\n${summary}${_clueLedgerSection(clueDigest)}\n</compressed_context>`,
+    content: _withAssetFooter(summaryBody, { sessionId, movedImages, referencedAssets }),
   };
 
   // 确保角色交替：如果 keptMessages 首条也是 user，插入 assistant 桥接
@@ -1488,6 +1672,7 @@ async function _incrementalUpdate(messages, opts) {
     preserveRatioOverride,
     onPhase, // ({stage, pct}) => void — 压缩里程碑（summarizing），与 compress() 同一契约
     force, // 手动压缩旁路：与 compress() 同语义，只旁路统计门（此处仅占用阈值）
+    sessionId, // 同 compress()：决定搬走的图片落在哪个 reports/tool-outputs/<sid>/
   } = opts;
   const _preserveRatio =
     typeof preserveRatioOverride === 'number' && preserveRatioOverride > 0
@@ -1614,8 +1799,16 @@ async function _incrementalUpdate(messages, opts) {
 
   // 里程碑②（增量路径同契约）：LLM 更新摘要同样是一次模型往返，进度条不能冻住。
   _phase(onPhase, 'summarizing', 45);
+  // 图片先搬盘再拼提示词（2026-11-26）：本路径过去把**原始**消息直接拼进摘要提示词，
+  // base64 会顺着提示词发给模型 —— 「摘要请求不携带图片」原来只在全量路径成立。
+  // 只搬图片、不截断（截断额度属压缩策略，本路径刻意不引入）。
+  const {
+    messages: incSlimmed,
+    movedImages: incMovedImages,
+  } = stripImagesForSummary(toCompress, { sessionId });
+  const incReferencedAssets = _existingAssetPaths(toCompress, sessionId);
   // 用 LLM 增量更新摘要
-  const newText = toCompress
+  const newText = incSlimmed
     .map((m) => `${m.role}: ${typeof m.content === 'string' ? m.content : '[non-text]'}`)
     .join('\n')
     .slice(0, INCREMENTAL_PROMPT_CHARS);
@@ -1632,7 +1825,15 @@ async function _incrementalUpdate(messages, opts) {
       const reply = result?.reply || result?.content || result;
       if (typeof reply === 'string' && reply.length > MIN_AI_SUMMARY_CHARS) {
         // 替换旧摘要时把台账显式回流(承接+新线索):否则上一轮台账随旧文本一起消失。
-        updatedSummary = `[Compressed context summary]\n${reply}${_clueLedgerSection(incClueDigest)}`;
+        // 资产目录说明随之重附(_withAssetFooter 幂等):不重附的话,上轮附过的说明
+        // 会跟着旧摘要一起被替换掉,模型从此不知道产物在哪。
+        // 同样必须包住**整块**摘要文本 —— 模型经常把旧摘要连说明块一起复读回来。
+        const withLedger = `[Compressed context summary]\n${reply}${_clueLedgerSection(incClueDigest)}`;
+        updatedSummary = _withAssetFooter(withLedger, {
+          sessionId,
+          movedImages: incMovedImages,
+          referencedAssets: incReferencedAssets,
+        });
         incrementalUpdated = true;
       } else {
         _reportDegrade(
@@ -2130,6 +2331,7 @@ module.exports = {
   compress,
   findCompressSplitPoint,
   slimForCompression,
+  stripImagesForSummary,
   stripBase64,
   buildConversationBridge,
   enforceRoleAlternation,
