@@ -20,6 +20,8 @@
  */
 
 const runtime = require('../services/khyUpgradeRuntime');
+// 失败续接提示的兜底文案：续接策略单一真源（continuation.js 零 require，无环）。
+const { CONTINUE_HINT: _CONTINUE_HINT } = require('../services/query').continuation;
 
 const { _resolveTaskScale } = require('./aiRequestParsers');
 const { foldOutput } = require('./toolDisplayPolicy');
@@ -857,6 +859,22 @@ function _formatGatewayFailureDetails(result) {
   if (failed.length === 0) {
     return '';
   }
+  // 与网关 content 墙（aiGateway._buildFailureReasonSection）同一条契约：只列真实
+  // 发起过请求的失败；从未发请求的跳过（virtualSkip：没装/没启用或失败冷却）归拢成
+  // 末尾一行。全跳过时（零配置机器）按今日行为全量展示。判据与措辞的单一真源在
+  // failureReasonRanking；叶子不可用 → 全量展示，逐字节回退今日行为。
+  let shown = failed;
+  let skipNote = '';
+  try {
+    const rank = require('../services/gateway/failureReasonRanking');
+    const { real, skipped } = rank.partitionRealAndSkipped(failed);
+    if (real.length > 0) {
+      shown = real;
+      skipNote = rank.summarizeSkipped(skipped);
+    }
+  } catch {
+    /* 叶子不可用 → 全量展示（今日行为） */
+  }
 
   const normalizeAdapterSig = (raw) => {
     const s = String(raw || '')
@@ -909,7 +927,7 @@ function _formatGatewayFailureDetails(result) {
   // 各记一条逐字相同的 429 体)。按「状态+类别+错误串」合并成一行并注明适配器名——
   // 只在错误串完全相同时合并,不掩盖真实的多通道情况;不同上游撞出同一句话可忽略。
   const groups = new Map(); // sig -> { adapters:Set, status, kind, shown }
-  for (const attempt of failed) {
+  for (const attempt of shown) {
     const adapter = String(attempt.adapterKey || attempt.provider || 'adapter').trim();
     const adapterSig = normalizeAdapterSig(attempt.adapterKey || attempt.provider || 'adapter');
     const statusCode = attempt.statusCode ? String(attempt.statusCode) : '';
@@ -1009,6 +1027,10 @@ function _formatGatewayFailureDetails(result) {
   if (entries.length > lines.length) {
     lines.push(`- ... 还有 ${entries.length - lines.length} 条失败记录`);
   }
+  // 归拢行置于末行：说的是「哪些通道没参与」，不是失败记录，不进上面的计数。
+  if (skipNote) {
+    lines.push(skipNote);
+  }
   return `真实失败原因:\n${lines.join('\n')}`;
 }
 
@@ -1022,8 +1044,14 @@ function _formatGatewayFailureDetails(result) {
 
 /**
  * 从失败结果推导「内部已尝试的处理」描述。
+ *
+ * 只数**真实发起过请求**的失败：virtualSkip 记录（没装/没启用的通道、失败冷却跳过）
+ * 从未发出请求，算进「内部已尝试 N 次请求」是把没发生的事说成发生了——2026-11-30
+ * 用户实测本机只配 3 条通道，注记却写「已尝试 17 次」。一条真实失败都没有时
+ * （零配置机器）返回 ''，不写「已尝试 0 次」。
+ *
  * @param {object} [result] - gateway 失败结果
- * @returns {string} 描述文本（无 attempts 信息时返回 ''）
+ * @returns {string} 描述文本（无真实失败时返回 ''）
  */
 function _describeInternalAttempts(result) {
   const attempts = result && Array.isArray(result.attempts) ? result.attempts : [];
@@ -1031,12 +1059,13 @@ function _describeInternalAttempts(result) {
     return '';
   }
   const failed = attempts.filter((a) => a && a.success === false);
-  const tried = attempts.length;
-  if (failed.length === 0) {
+  const real = failed.filter((a) => a.virtualSkip !== true);
+  const tried = real.length;
+  if (tried === 0) {
     return '';
   }
   const providers = new Set(
-    failed
+    real
       .map((a) => String(a.provider || a.adapterKey || '').trim())
       .filter(Boolean)
       .map((s) => (s.length > 40 ? s.slice(0, 37) + '...' : s))
@@ -1086,6 +1115,40 @@ function _buildRecoverySuggestions(errorType, result = {}) {
 }
 
 /**
+ * 失败后的续接提示：「说『继续』推进」这句活话，只在真因是瞬态时才敢说。
+ *
+ * 从 aiChatCore.js:3674 的闭包抽出（原闭包零测试覆盖，抽到本叶子才可单测）。
+ * 修线 2026-11-30：原实现**无条件**给 truth.advice 冠「输入「继续」重试；」前缀，
+ * 而上游免费额度用尽那族 advice 自带「重试无用」（upstreamTruthLabel.js:98，
+ * transient:false）——屏幕末行于是同时教人重试、又说重试没有用，用户被指去
+ * 做一件已知无用的事。非瞬态真因（额度用尽 / 缺 Key / 免费层指纹 / 模型不支持）
+ * 的 advice 本身已写明该做什么，原样返回即可；瞬态真因（端点不可用等）才续前缀。
+ *
+ * 纯叶子：只读 attempts + env，绝不抛（任何异常 → 通用 CONTINUE_HINT）。
+ * @param {object} [res] gateway 失败结果（读 res.attempts）
+ * @param {object} [opts] { env }
+ * @returns {string}
+ */
+function _honestContinueHint(res, opts = {}) {
+  try {
+    const env = (opts && opts.env) || process.env;
+    const truth = require('../services/gateway/upstreamTruthLabel').describeFromAttempts(
+      (res && res.attempts) || [],
+      { env }
+    );
+    if (truth && truth.advice) {
+      if (truth.transient === false) {
+        return `${truth.advice}。`;
+      }
+      return `输入「继续」重试；${truth.advice}。`;
+    }
+  } catch {
+    /* 叶子不可用 → 通用话术 */
+  }
+  return _CONTINUE_HINT;
+}
+
+/**
  * 构造最终失败时的「内部处理 + 处理方法」说明块。
  * 追加到错误消息后，让用户知道系统已尽力且知道下一步怎么做。
  *
@@ -1120,45 +1183,110 @@ function _buildRecoveryAttemptsNote(result, errorType) {
 }
 
 async function _directGenerate(conversationPrompt, userMessage, opts, effortPreset) {
-  const traceCtx = _resolveAuditTraceContext(opts);
-  const startedAt = Date.now();
-  _logStandaloneLlmRequest(traceCtx, conversationPrompt, opts, {
-    source: 'ai-direct',
-    requestedModel: effortPreset?.label || opts.model || 'direct-fallback',
-    preferredAdapter: opts.preferredAdapter || opts.adapter || 'direct-fallback',
-    localPath: 'multiFreeService.generateResponse',
-  });
-  const svc = getService();
-  const status = svc.getStatus();
-  if (!status.available) {
-    const unavailable = {
-      success: false,
-      errorType: 'network',
-      content: '所有 AI 通道不可用。',
-    };
-    _logStandaloneLlmResponse(traceCtx, unavailable, {
+  const signal = opts.abortSignal || opts.signal || null;
+  const { createAbortError } = require('../services/gateway/adapters/_abortHelpers');
+  if (signal?.aborted) {
+    throw createAbortError(signal.reason, 'AI request cancelled');
+  }
+
+  const emitStatus = (message) => {
+    if (typeof opts.onStatus !== 'function') {
+      return;
+    }
+    try {
+      opts.onStatus({ phase: 'request', message });
+    } catch {
+      /* best effort */
+    }
+  };
+  emitStatus('网关请求失败，正在尝试直接通道兜底...');
+  const noProgressTimer = setTimeout(() => {
+    emitStatus('直接通道兜底已 15 秒无进展，仍在等待上游响应...');
+  }, 15000);
+  noProgressTimer.unref?.();
+
+  try {
+    const traceCtx = _resolveAuditTraceContext(opts);
+    const startedAt = Date.now();
+    _logStandaloneLlmRequest(traceCtx, conversationPrompt, opts, {
       source: 'ai-direct',
-      provider: 'multiFreeService',
-      adapter: 'direct-fallback',
+      requestedModel: effortPreset?.label || opts.model || 'direct-fallback',
+      preferredAdapter: opts.preferredAdapter || opts.adapter || 'direct-fallback',
+      localPath: 'multiFreeService.generateResponse',
+    });
+    const svc = getService();
+    const status = svc.getStatus();
+    if (!status.available) {
+      const unavailable = {
+        success: false,
+        errorType: 'network',
+        content: '所有 AI 通道不可用。',
+      };
+      _logStandaloneLlmResponse(traceCtx, unavailable, {
+        source: 'ai-direct',
+        provider: 'multiFreeService',
+        adapter: 'direct-fallback',
+        durationMs: Date.now() - startedAt,
+        localPath: 'multiFreeService.generateResponse',
+      });
+      return unavailable;
+    }
+
+    // Only exact enabled MultiFree keys are routable here. Gateway pool ids and
+    // composite model strings belong to apiAdapter and must not be fabricated.
+    const enabledProviders =
+      typeof svc.getAvailableProviders === 'function' ? svc.getAvailableProviders() : [];
+    const enabledKeys = new Set(
+      enabledProviders.map((p) => String(p.key || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const routeText = (value) => {
+      const text = String(value || '').trim();
+      return /^(null|undefined)$/i.test(text) ? '' : text;
+    };
+    const rawAdapter = routeText(opts.preferredAdapter || opts.adapter);
+    const rawModel = routeText(opts.preferredModel || opts.model);
+    let provider;
+    let model;
+    if (rawModel && !/^api[:/]/i.test(rawModel)) {
+      const { parseProviderModel } = require('../services/gateway/adapters/apiAdapter');
+      const parsed = parseProviderModel(rawModel);
+      if (!parsed.poolProvider && !/^api[:/]/i.test(parsed.provider || '')) {
+        const bareModel = String(parsed.model || '').trim();
+        if (bareModel && !bareModel.includes(':')) {
+          const candidate = parsed.provider || rawAdapter.toLowerCase();
+          if (enabledKeys.has(candidate)) {
+            provider = candidate;
+            model = bareModel;
+          }
+        }
+      }
+    } else if (!rawModel && enabledKeys.has(rawAdapter.toLowerCase())) {
+      provider = rawAdapter.toLowerCase();
+    }
+
+    const result = await svc.generateResponse(conversationPrompt, {
+      temperature: runtime.lockTemperature(userMessage),
+      top_p: runtime.lockTopP(userMessage),
+      maxTokens: effortPreset.maxTokens,
+      images: opts.images,
+      signal,
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+    });
+    if (signal?.aborted) {
+      throw createAbortError(signal.reason, 'AI request cancelled');
+    }
+    _logStandaloneLlmResponse(traceCtx, result, {
+      source: 'ai-direct',
+      provider: result?.provider || 'multiFreeService',
+      adapter: result?.provider || 'direct-fallback',
       durationMs: Date.now() - startedAt,
       localPath: 'multiFreeService.generateResponse',
     });
-    return unavailable;
+    return result;
+  } finally {
+    clearTimeout(noProgressTimer);
   }
-  const result = await svc.generateResponse(conversationPrompt, {
-    temperature: runtime.lockTemperature(userMessage),
-    top_p: runtime.lockTopP(userMessage),
-    maxTokens: effortPreset.maxTokens,
-    images: opts.images,
-  });
-  _logStandaloneLlmResponse(traceCtx, result, {
-    source: 'ai-direct',
-    provider: result?.provider || 'multiFreeService',
-    adapter: result?.provider || 'direct-fallback',
-    durationMs: Date.now() - startedAt,
-    localPath: 'multiFreeService.generateResponse',
-  });
-  return result;
 }
 
 function _shouldInjectTaskSelfAwareness(userMessage = '', opts = {}) {
@@ -1196,6 +1324,7 @@ module.exports = {
   _wrapUpEnabled,
   _annotateTruncation,
   _buildRecoveryAttemptsNote,
+  _honestContinueHint,
   _salvageRecentToolResult,
   _extractPlan,
   _buildWorkSummary,

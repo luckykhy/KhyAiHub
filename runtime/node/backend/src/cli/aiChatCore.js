@@ -22,6 +22,7 @@ const crypto = require('crypto');
 const path = require('path');
 
 const runtime = require('../services/khyUpgradeRuntime');
+const { isTruncatedStopReason } = require('../services/reasoning/artifactArbiter');
 
 // 工具面治理单一真源：提示词侧与 wire 侧调同一个函数，保证「提示词广告的工具」与
 // 「本次请求真正发到线上的工具」永远是同一批（修复提示词按全注册表撒谎的根因）。
@@ -47,6 +48,7 @@ const {
   _wrapUpEnabled,
   _annotateTruncation,
   _buildRecoveryAttemptsNote,
+  _honestContinueHint,
   _salvageRecentToolResult,
   _extractPlan,
   _buildWorkSummary,
@@ -349,30 +351,20 @@ function _getStableEstFn() {
 }
 
 /**
- * T-050 模块一/三：每趟 generate 的紧急提示 + auto 选择播报监听，置/复成对。
+ * T-050 模块一/三：每趟 generate 的紧急提示 + auto 选择播报监听，请求局部置/复。
  *
- * 为什么走网关状态而不是把 urgency/onSelection 塞进 options：aiMessageBuilder 的
+ * 为什么走请求局部 context 而不是把 urgency/onSelection 塞进 options：aiMessageBuilder 的
  * `gw.generate(prompt, {…})` 是**白名单装配**，自定义键到不了 generate() 的 options
  * （该文件属他批禁改，且 generateMethod 目标是零编辑）。autoSelectModel 已收 options
- * 但选项在途中被白名单剥掉，故在紧贴 `_generateWithStreamIntercept` 的前后把这两个
- * 信号置到网关单例上，finally 复置——fallback 顺序与 wire 字节零影响。
+ * 但选项在途中被白名单剥掉，故用 AsyncLocalStorage 紧贴 `_generateWithStreamIntercept`
+ * 包裹本趟调用；fallback 顺序与 wire 字节零影响，并发 chat 轮次互不覆盖。
  *
- * 门控关时不置复（逐字节回退今日：无 hint、无监听）。并发 chat 轮次会互相覆盖 hint，
- * REPL 串行提交故可接受；监听器同理（后到者覆盖，finally 复置前任）。
+ * 门控关时不注入信号（逐字节回退今日：无 hint、无监听）。
  *
  * @param {object} [passOpts] 本趟 generate 的 opts（第 5 个 genArg）
- * @returns {{ dispose: () => void }}
+ * @returns {{ run: <T>(fn:()=>T)=>T, dispose: () => void }}
  */
 function _beginAutoRoutingTurnBracket(passOpts) {
-  let gw = null;
-  try {
-    gw = typeof getGateway === 'function' ? getGateway() : null;
-  } catch {
-    gw = null;
-  }
-  if (!gw) {
-    return { dispose() {} };
-  }
   let methods = null;
   try {
     methods = require('../services/gateway/aiGatewayModelMethods');
@@ -381,41 +373,21 @@ function _beginAutoRoutingTurnBracket(passOpts) {
   }
   const urgencyOn = !methods || methods.isUrgencyRoutingEnabled() !== false;
   const noticeOn = !methods || methods.isSwitchNoticeEnabled() !== false;
-  const wantUrgency = urgencyOn && !!passOpts && passOpts.urgency === true;
-  const onSelection =
-    noticeOn && passOpts && typeof passOpts.onSelection === 'function'
-      ? passOpts.onSelection
-      : null;
-  let prevUrgency = false;
-  let prevListener = null;
-  const applied = { urgency: false, listener: false };
-  try {
-    if (wantUrgency && typeof gw.setUrgencyHint === 'function') {
-      prevUrgency = gw.getUrgencyHint();
-      gw.setUrgencyHint(true);
-      applied.urgency = true;
-    }
-    if (onSelection && typeof gw.setSelectionListener === 'function') {
-      prevListener = gw.getSelectionListener();
-      gw.setSelectionListener(onSelection);
-      applied.listener = true;
-    }
-  } catch {
-    /* 接线失败 → 本趟无紧急/无播报，绝不影响请求 */
-  }
+  const context = {
+    urgency: urgencyOn && !!passOpts && passOpts.urgency === true,
+    onSelection:
+      noticeOn && passOpts && typeof passOpts.onSelection === 'function'
+        ? passOpts.onSelection
+        : null,
+  };
   return {
-    dispose() {
-      try {
-        if (applied.urgency) {
-          gw.setUrgencyHint(prevUrgency);
-        }
-        if (applied.listener) {
-          gw.setSelectionListener(prevListener);
-        }
-      } catch {
-        /* best-effort 复置 */
+    run(fn) {
+      if (methods && typeof methods.withAutoRoutingContext === 'function') {
+        return methods.withAutoRoutingContext(context, fn);
       }
+      return fn();
     },
+    dispose() {},
   };
 }
 
@@ -1568,10 +1540,12 @@ async function chat(userMessage, opts = {}) {
   const _generateWithChatIdleGuard = async (...genArgs) => {
     _lastChunkActivityAt = Date.now();
     _chatIdleAborted = false;
-    // T-050 模块一/三：紧急 hint + auto 选择监听，随本趟 generate 置/复（见函数头）。
+    // T-050 模块一/三：紧急 hint + auto 选择监听，请求局部包裹本趟 generate（见函数头）。
     const _autoRoutingBracket = _beginAutoRoutingTurnBracket(genArgs[4]);
     try {
-      const passPromise = _generateWithStreamIntercept(...genArgs);
+      const passPromise = _autoRoutingBracket.run(() =>
+        _generateWithStreamIntercept(...genArgs)
+      );
     // The inner pass catches internally and normally never rejects; handle a late
     // rejection anyway so an idle-abort win never leaves it unhandled. Don't
     // swallow it silently: when idleAbort wins the race the real cause (auth 失效 /
@@ -2874,6 +2848,42 @@ async function chat(userMessage, opts = {}) {
     }
     return sp;
   })();
+  if (typeof opts.onContextMetadata === 'function') {
+    try {
+      const { estimateTokens } = require('../services/textHeuristics');
+      const { analyzeContextBreakdown } = require('../services/domain/session/context/contextBreakdown');
+      const toolDefs = _effectiveToolSurface.computeEffectiveToolDefs({
+        ...chatOpts,
+        _toolIntentText: userMessage,
+      });
+      const toolList = Array.isArray(toolDefs) ? toolDefs : [];
+      const contextWindow = _resolveModelContextLimit(_guessModelHint(chatOpts));
+      const breakdown = analyzeContextBreakdown({
+        contextWindow,
+        sections: [
+          { name: 'System prompt', text: fullSystemPrompt },
+          { name: 'System tools', text: JSON.stringify(toolList) },
+          { name: 'Messages', text: JSON.stringify(_chatState.messages || []) },
+        ],
+        estimateTokens,
+      });
+      opts.onContextMetadata({
+        model: _getModelInfo().model,
+        provider: _getModelInfo().provider,
+        adapter: _getModelInfo().adapter,
+        contextWindow,
+        systemPromptPresent: true,
+        categories: breakdown ? breakdown.categories : undefined,
+        sources: [
+          { kind: 'system_prompt', present: true, tokens: estimateTokens(fullSystemPrompt) },
+          { kind: 'tools', present: toolList.length > 0, count: toolList.length, tokens: estimateTokens(JSON.stringify(toolList)) },
+          { kind: 'messages', present: Array.isArray(_chatState.messages) && _chatState.messages.length > 0, count: (_chatState.messages || []).length, tokens: estimateTokens(JSON.stringify(_chatState.messages || [])) },
+        ],
+      });
+    } catch {
+      /* context metadata is display-only; never block a model request */
+    }
+  }
   if (taskSelfAwarenessInjected) {
     onStatus({
       phase: 'init',
@@ -3622,7 +3632,12 @@ async function chat(userMessage, opts = {}) {
       for (let round = 1; round <= _rlMax; round++) {
         // 必须等到本轮的冷却窗口过去,否则重发只会再次命中网关的缓存快速失败。
         const waitMs = _rl.resolveCooldownMs(result, round - 1);
-        await _waitRateLimitRetryWithCountdown(onStatus, { round, maxRounds: _rlMax, waitMs });
+        await _waitRateLimitRetryWithCountdown(onStatus, {
+          round,
+          maxRounds: _rlMax,
+          waitMs,
+          signal: chatOpts.abortSignal || chatOpts.signal,
+        });
 
         const rlPass = await _generateWithChatIdleGuard(
           conversationPrompt,
@@ -3667,23 +3682,9 @@ async function chat(userMessage, opts = {}) {
     console.error('[ai] rate-limit auto-retry 失败:', e?.message);
   }
 
-  // 续接提示的诚实化：失败真因若是「上游端点不可用」这类瞬态，就别说一句光秃秃的
-  // 「输入继续」——用户一试又撞同一堵墙。真因由 upstreamTruthLabel 纯叶子从 attempts
-  // 提炼；门关 / 认不出 → 逐字节回退今日通用话术。
-  const _honestContinueHint = (res) => {
-    try {
-      const truth = require('../services/gateway/upstreamTruthLabel').describeFromAttempts(
-        (res && res.attempts) || [],
-        { env: process.env }
-      );
-      if (truth && truth.advice) {
-        return `输入「继续」重试；${truth.advice}。`;
-      }
-    } catch {
-      /* 叶子不可用 → 通用话术 */
-    }
-    return _CONTINUE_HINT;
-  };
+  // 续接提示的诚实化：真因瞬态才说「输入继续重试」，非瞬态（额度用尽等，advice
+  // 自带「重试无用」）原样给 advice——见 aiGatewayGenerateHelpers._honestContinueHint
+  // 的修线记录（2026-11-30：无条件冠前缀曾让末行同时教人重试、又说重试无用）。
 
   if (!result || !result.success) {
     const compactFailureReason = String(
@@ -3881,7 +3882,17 @@ async function chat(userMessage, opts = {}) {
   }
 
   let reply = String(result.content || '').trim();
-  if (!reply && result.thinking) {
+  // [思维链/产物分离] 思考兜底的**时机**决定「过程」会不会冒充「产物」：
+  //   · 非截断回合：思考是本轮唯一产出 → 直接当答复（原行为，逐字节不变）。
+  //   · 截断回合（finish_reason=length/max_tokens）：思考是**过程**，模型本来要把它写成
+  //     正文、只是被输出预算切断了 → 先让既有的自动续写（KHY_EMPTY_AUTO_CONTINUE，见下方
+  //     !reply 分支）把答案写进正文；续写仍无正文，才由空回复分支兜底交付思考本身。
+  //     直接拿思考当答复 = 用过程冒充产物，正是「思维链和产物混在一起」的成因。
+  if (
+    !reply &&
+    result.thinking &&
+    !isTruncatedStopReason(result && (result.stopReason || result.finishReason))
+  ) {
     // Model produced thinking but no content (e.g. all reasoning was in <think> block).
     // Use thinking as the reply so the user gets a response.
     reply = result.thinking.trim();
@@ -4051,6 +4062,17 @@ async function chat(userMessage, opts = {}) {
         }
       }
 
+      // [思维链/产物分离] 思考兜底：截断回合走到这里，说明自动续写也没能给出正文。
+      // 一句「AI 未返回有效回复」对用户零信息；模型这轮的思考过程至少说明它推进到哪一步，
+      // 如实交付比空白诚实。注意它仍然是**过程**——渲染层会识别「正文与思维链同源」并只
+      // 展示一次，不让同一段文本占两个通道（服务端把同一段文本放进两个通道只是权宜之计，
+      // 渲染层的去重才是正解）。
+      const _traceOnly = String((result && result.thinking) || '').trim();
+      if (_traceOnly) {
+        emptyMsg =
+          `${_traceOnly}\n\n（注：模型本轮只输出了思考过程，未给出最终答复；以上为思考过程原文。）`;
+      }
+
       // 续接提示：空响应（E01）可恢复——告知用户说「继续」即可从断点重试推进。
       if (!/继续/.test(emptyMsg)) {
         emptyMsg += `\n\n${_CONTINUE_HINT}`;
@@ -4059,7 +4081,10 @@ async function chat(userMessage, opts = {}) {
       // DESIGN-ARCH-046: un-commit this turn's orphaned user message so an empty
       // reply does not strand it in the authoritative history. The loop's
       // empty-reply retry re-supplies the message cleanly (no duplicate stacking).
-      _uncommitOrphanTurn(_turnCommittedMsg);
+      // 思考兜底交付了内容 → 本轮有成对产出，不 uncommit（否则问题与思考对不上号）。
+      if (!_traceOnly) {
+        _uncommitOrphanTurn(_turnCommittedMsg);
+      }
       return {
         reply: emptyMsg,
         commands: [],
@@ -4734,6 +4759,7 @@ module.exports = {
   _clearStaleExecutionAnchorForLightweightConversation,
   checkModelCapability,
   setAiChatCoreDeps,
+  _beginAutoRoutingTurnBracket,
   _msgGateOn,
   _ragSoftDeadlineMs,
   _RITUAL_RAG_TIMEOUT,

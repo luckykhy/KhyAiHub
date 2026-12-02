@@ -183,17 +183,16 @@ const DIMENSIONS = [
     max: 3,
     probe: () => {
       try {
-        const loopPath = path.join(BACKEND_ROOT, 'src/services/toolUseLoop.js');
+        const loopPath = path.join(BACKEND_ROOT, 'src/services/tool/toolUseLoopCore.js');
         if (!fs.existsSync(loopPath)) {
-          return { score: 0, reason: 'toolUseLoop 不存在' };
+          return { score: 0, reason: 'toolUseLoopCore 不存在' };
         }
 
         const content = fs.readFileSync(loopPath, 'utf8');
         const hasMaxIter = content.includes('maxIterations') || content.includes('MAX_ITERATIONS');
         const hasStreamGuard =
           content.includes('streamRepGuard') || content.includes('_streamRepGuard');
-        const hasClosure =
-          content.includes('deliverableClosure') || content.includes('shouldConclude');
+        const hasClosure = /projectCoherence\.evaluateClosure\s*\(/.test(content);
 
         const score = (hasMaxIter ? 1 : 0) + (hasStreamGuard ? 1 : 0) + (hasClosure ? 1 : 0);
 
@@ -215,16 +214,17 @@ const DIMENSIONS = [
     max: 2,
     probe: () => {
       try {
-        const loopPath = path.join(BACKEND_ROOT, 'src/services/toolUseLoop.js');
+        const loopPath = path.join(BACKEND_ROOT, 'src/services/tool/toolUseLoopCore.js');
         if (!fs.existsSync(loopPath)) {
-          return { score: 0, reason: 'toolUseLoop 不存在' };
+          return { score: 0, reason: 'toolUseLoopCore 不存在' };
         }
 
         const content = fs.readFileSync(loopPath, 'utf8');
-        // 检查是否有中间验证机制
-        const hasProgressCheck =
-          content.includes('checkProgress') || content.includes('verifyStep');
-        const hasIntermediateCheck = content.includes('intermediate') && content.includes('verify');
+        // Post-tool verification must feed the loop, not merely appear in a
+        // final-answer warning. The core marks this seam as verificationGate.
+        const hasProgressCheck = content.includes('verificationGate');
+        const hasIntermediateCheck =
+          content.includes('onPlanProgress') && content.includes('verificationGate');
 
         // 当前可能没有完整实现，这是改进方向
         const score = hasProgressCheck || hasIntermediateCheck ? 2 : 0;

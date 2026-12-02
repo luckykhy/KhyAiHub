@@ -81,6 +81,19 @@ const nodeTestIgnores = [
 
 const moduleExports = {
   testPathIgnorePatterns: ['/node_modules/', ...nodeTestIgnores],
+  // Out-of-tree modules loaded through the quantApp seam
+  // (src/services/extensions/quantApp.js → delivery/channel/khyquant/**) do their
+  // bare requires (`express`, `sequelize`, …) from a directory that has no
+  // ancestor `node_modules`. In production the seam covers that at load time via
+  // `ensureAiBackendResolvable()` (appends backend/node_modules to NODE_PATH) —
+  // but jest-resolve snapshots `process.env.NODE_PATH` **once, when the resolver
+  // module is first loaded in the worker**, i.e. before any suite runs, so that
+  // runtime injection is invisible here and every quant-app module dies with
+  // `Cannot find module 'express' from '.../khyquant/routes/strategy.js'`.
+  // `modulePaths` is jest's declarative equivalent of the same fallback: consulted
+  // only after the normal node_modules walk, so it can never shadow a module that
+  // already resolves — it only turns "Cannot find module" into a resolution.
+  modulePaths: ['<rootDir>/node_modules'],
   // string-width@5 (and its ESM deps) ship only an ESM entry point. The TUI
   // wrapCell/fill-width leaves require it at runtime; under Jest's CJS transform
   // that require would hit an ESM file and fail to parse. A no-op transform lets

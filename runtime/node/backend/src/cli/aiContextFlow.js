@@ -12,6 +12,58 @@
 
 // ── Imports ──
 const { _gatewayGenerate } = require('./aiMessageBuilder');
+const {
+  createAbortError,
+  isAbortLikeError,
+} = require('../services/gateway/adapters/_abortHelpers');
+const {
+  classifyFailureOwnership,
+  decideFallback,
+} = require('../services/gateway/fallbackEligibilityPolicy');
+
+function _requestSignal(opts = {}) {
+  return opts.abortSignal || opts.signal || null;
+}
+
+function _cancelledResult() {
+  return {
+    result: {
+      success: false,
+      errorType: 'cancelled',
+      content: '请求已取消。',
+      cancelled: true,
+    },
+    streamToolCallDetected: false,
+    toolUseBlocks: [],
+    thinkingBlocks: [],
+    _streamingExecutor: null,
+  };
+}
+
+function _throwIfAborted(signal) {
+  if (signal?.aborted) {
+    throw createAbortError(signal.reason, 'AI request cancelled');
+  }
+}
+
+function _waitAbortable(waitMs, signal) {
+  _throwIfAborted(signal);
+  if (!signal) {
+    return new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, waitMs);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      reject(createAbortError(signal.reason, 'AI request cancelled'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 // ── Host-injected deps (set via setAiContextFlowDeps) ──
 let _createStreamToolInterceptor = null;
@@ -150,9 +202,11 @@ function _resolveGatewayRecoveryDelayMs(attemptIndex = 0) {
  */
 async function _waitGatewayRecoveryWithCountdown(
   onStatus,
-  { errType, attempt, maxAttempts, waitMs }
+  { errType, attempt, maxAttempts, waitMs, signal }
 ) {
+  _throwIfAborted(signal);
   const emit = (remainingMs) => {
+    _throwIfAborted(signal);
     if (typeof onStatus !== 'function') {
       return;
     }
@@ -181,7 +235,7 @@ async function _waitGatewayRecoveryWithCountdown(
   if (!enabled) {
     // Legacy path: one static status, then blind wait (byte-identical to before).
     emit(waitMs);
-    await new Promise((r) => setTimeout(r, waitMs));
+    await _waitAbortable(waitMs, signal);
     return;
   }
 
@@ -191,7 +245,7 @@ async function _waitGatewayRecoveryWithCountdown(
   let remaining = waitMs;
   while (remaining > 0) {
     const tick = Math.min(1000, remaining);
-    await new Promise((r) => setTimeout(r, tick));
+    await _waitAbortable(tick, signal);
     remaining = waitMs - (Date.now() - started);
     emit(remaining > 0 ? remaining : 0);
   }
@@ -204,7 +258,8 @@ async function _waitGatewayRecoveryWithCountdown(
  * Unlike the transient-recovery countdown, rate-limit waits must actually elapse the
  * gateway cooldown window — retrying before it expires just re-hits the cached fast-fail.
  */
-async function _waitRateLimitRetryWithCountdown(onStatus, { round, maxRounds, waitMs }) {
+async function _waitRateLimitRetryWithCountdown(onStatus, { round, maxRounds, waitMs, signal }) {
+  _throwIfAborted(signal);
   let rl = null;
   try {
     rl = require('./rateLimitRetry');
@@ -235,7 +290,7 @@ async function _waitRateLimitRetryWithCountdown(onStatus, { round, maxRounds, wa
   let remaining = waitMs;
   while (remaining > 0) {
     const tick = Math.min(1000, remaining);
-    await new Promise((r) => setTimeout(r, tick));
+    await _waitAbortable(tick, signal);
     remaining = waitMs - (Date.now() - started);
     emit(remaining > 0 ? remaining : 0);
   }
@@ -251,6 +306,10 @@ async function _generateWithStreamIntercept(
   opts,
   preset
 ) {
+  const signal = _requestSignal(opts);
+  if (signal?.aborted) {
+    return _cancelledResult();
+  }
   const interceptor = _createStreamToolInterceptor(opts.onChunk, {
     suppressPrefixOnToolCall: opts.suppressPrefixOnToolCall === true,
     routeToolPrefaceToNarration: opts.routeToolPrefaceToNarration === true,
@@ -269,6 +328,7 @@ async function _generateWithStreamIntercept(
   const wrappedOpts = { ...opts, onChunk: interceptor.onChunk, onFallback: wrappedOnFallback };
 
   let result;
+  let gatewayFailure = null;
   try {
     result = await _gatewayGenerate(
       conversationPrompt,
@@ -279,6 +339,11 @@ async function _generateWithStreamIntercept(
       preset
     );
   } catch (err) {
+    gatewayFailure = err;
+    if (signal?.aborted || isAbortLikeError(err)) {
+      interceptor.finalize();
+      return _cancelledResult();
+    }
     let gatewayErr = String(err && err.message ? err.message : err || 'unknown gateway error')
       .replace(/\s+/g, ' ')
       .trim()
@@ -288,19 +353,28 @@ async function _generateWithStreamIntercept(
     // Stability recovery: transient failures get one (configurable) retry round.
     const recoveryRetries = _resolveGatewayRecoveryRetries(wrappedOpts);
     const alreadyRetried = !!wrappedOpts._gatewayRecoveryRetried;
+    const strictPreferred = _isStrictPreferredEnabled(opts);
+    const preferredAdapter = String(opts.preferredAdapter || '').trim().toLowerCase();
+    const userPinnedAdapter =
+      opts.userPinnedAdapter === true ||
+      (opts.preferredAdapter !== undefined &&
+        !!preferredAdapter &&
+        preferredAdapter !== 'auto' &&
+        opts.strictPreferred === true);
     const canRecover =
       recoveryRetries > 0 && !alreadyRetried && _isTransientGatewayErrorType(gatewayErrType);
     if (canRecover) {
-      const relaxStrict =
-        String(process.env.KHY_GATEWAY_RECOVERY_RELAX_STRICT || 'true').toLowerCase() !== 'false';
       for (let retryIdx = 0; retryIdx < recoveryRetries; retryIdx++) {
+        _throwIfAborted(signal);
         const waitMs = _resolveGatewayRecoveryDelayMs(retryIdx);
         await _waitGatewayRecoveryWithCountdown(wrappedOpts.onStatus, {
           errType: gatewayErrType,
           attempt: retryIdx + 1,
           maxAttempts: recoveryRetries,
           waitMs,
+          signal,
         });
+        _throwIfAborted(signal);
         try {
           const retryOpts = {
             ...wrappedOpts,
@@ -308,10 +382,6 @@ async function _generateWithStreamIntercept(
             _gatewayRecoveryRetries: 0,
             _stabilityTimeoutMultiplier: 1.25 + retryIdx * 0.35,
           };
-          if (relaxStrict) {
-            retryOpts.strictPreferred = false;
-            retryOpts.preferredStrict = false;
-          }
           result = await _gatewayGenerate(
             conversationPrompt,
             fullSystemPrompt,
@@ -320,6 +390,7 @@ async function _generateWithStreamIntercept(
             retryOpts,
             preset
           );
+          _throwIfAborted(signal);
           interceptor.finalize();
           const retryIntercepted = interceptor.getToolUseBlocks();
           const retryFromResult = Array.isArray(result?.toolUseBlocks) ? result.toolUseBlocks : [];
@@ -329,6 +400,10 @@ async function _generateWithStreamIntercept(
             toolUseBlocks: retryIntercepted.length > 0 ? retryIntercepted : retryFromResult,
           };
         } catch (retryErr) {
+          if (signal?.aborted || isAbortLikeError(retryErr)) {
+            interceptor.finalize();
+            return _cancelledResult();
+          }
           gatewayErr = String(
             retryErr && retryErr.message ? retryErr.message : retryErr || gatewayErr
           )
@@ -336,33 +411,30 @@ async function _generateWithStreamIntercept(
             .trim()
             .slice(0, 220);
           gatewayErrType = _classifyGatewayThrownError(retryErr);
+          gatewayFailure = retryErr;
         }
       }
     }
 
-    // Default: keep a direct-generate fallback for resilience, but preserve
-    // the original gateway failure reason when fallback also fails.
-    // Set KHY_GATEWAY_THROW_FALLBACK=false to disable fallback and fail fast.
-    const strictPreferred = _isStrictPreferredEnabled(opts);
-    const preferred = String(
-      opts.preferredAdapter !== undefined
-        ? opts.preferredAdapter
-        : process.env.GATEWAY_PREFERRED_ADAPTER || ''
-    )
-      .trim()
-      .toLowerCase();
+    // Direct fallback is catch-only and must not mask request/environment faults.
+    const ownership = classifyFailureOwnership({
+      errorType: gatewayErrType,
+      statusCode:
+        gatewayFailure?.statusCode || gatewayFailure?.status || gatewayFailure?.response?.status,
+      error: gatewayErr,
+    });
+    const fallbackDecision = decideFallback({
+      ownership,
+      pinKind: userPinnedAdapter ? 'user' : strictPreferred ? 'env' : 'none',
+    });
     const skipDirectFallback =
-      strictPreferred &&
-      preferred &&
-      preferred !== 'auto' &&
-      (gatewayErrType === 'timeout' || gatewayErrType === 'cancelled');
-
-    if (process.env.KHY_GATEWAY_THROW_FALLBACK === 'false' || skipDirectFallback) {
+      process.env.KHY_GATEWAY_THROW_FALLBACK === 'false' || fallbackDecision.decision !== 'F';
+    if (skipDirectFallback) {
       result = {
         success: false,
         errorType: gatewayErrType,
         content: skipDirectFallback
-          ? `AI 网关异常: ${gatewayErr}\n\n已跳过云端兜底，避免掩盖首选通道（${preferred}）故障。`
+          ? `AI 网关异常: ${gatewayErr}\n\n未执行云端兜底（${fallbackDecision.reason}）。`
           : `AI 网关异常: ${gatewayErr}`,
       };
     } else {
@@ -378,6 +450,10 @@ async function _generateWithStreamIntercept(
           };
         }
       } catch (e) {
+        if (signal?.aborted || isAbortLikeError(e)) {
+          interceptor.finalize();
+          return _cancelledResult();
+        }
         console.error('[ai] directGenerate 回退失败:', e?.message);
         result = {
           success: false,
@@ -388,6 +464,10 @@ async function _generateWithStreamIntercept(
     }
   }
 
+  if (signal?.aborted) {
+    interceptor.finalize();
+    return _cancelledResult();
+  }
   interceptor.finalize();
   // 合并两个来源的 toolUseBlocks：
   // 1. interceptor 从流式 chunk 中收集（type: 'tool_use'）

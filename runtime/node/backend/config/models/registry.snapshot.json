@@ -1,0 +1,693 @@
+{
+  "schemaVersion": 1,
+  "defaultBinding": {
+    "pool_default": {
+      "agnes": "agnes-2.0-flash",
+      "anthropic": "claude-sonnet-4-6",
+      "deepseek": "deepseek-chat",
+      "doubao": "doubao-pro-32k",
+      "glm": "glm-4-plus",
+      "openai": "gpt-4o-mini",
+      "qwen": "qwen-plus",
+      "relay": "gpt-4o-mini",
+      "sensenova": "deepseek-v4-flash",
+      "stepfun": "step-3.7-flash",
+      "trae": "gpt-4o",
+      "wenxin": "ERNIE-Bot"
+    },
+    "connectivity_probe": {
+      "anthropic": "claude-3-5-haiku-20241022",
+      "deepseek": "deepseek-chat",
+      "doubao": "doubao-lite-32k",
+      "glm": "glm-4-flash",
+      "openai": "gpt-4o-mini",
+      "opencode-zen": "mimo-v2.6-flash-free",
+      "qwen": "qwen-turbo"
+    },
+    "protocol_default": {
+      "anthropic": "claude-sonnet-4-5",
+      "gemini": "gemini-2.5-pro",
+      "openai": "gpt-4o",
+      "openai_responses": "gpt-5-codex"
+    }
+  },
+  "contextWindow": {
+    "exact": {
+      "gpt-4": 8192,
+      "gpt-4-32k": 32768,
+      "gpt-4-turbo": 128000,
+      "gpt-3.5-turbo": 16384,
+      "o1-preview": 128000,
+      "o1-mini": 128000,
+      "moonshot-v1-8k": 8192,
+      "moonshot-v1-32k": 32768,
+      "moonshot-v1-128k": 131072,
+      "glm-4v-flash": 16384,
+      "glm-4.6v-flash": 16384,
+      "glm-4.1v-thinking-flash": 16384,
+      "glm-4v-plus": 16384
+    },
+    "prefix": [
+      {
+        "matchKey": "gpt-4o",
+        "contextWindow": 128000,
+        "priority": 0,
+        "enabled": true
+      },
+      {
+        "matchKey": "gpt-4.1",
+        "contextWindow": 1047576,
+        "priority": 1,
+        "enabled": true
+      },
+      {
+        "matchKey": "gpt-3.5",
+        "contextWindow": 16384,
+        "priority": 2,
+        "enabled": true
+      },
+      {
+        "matchKey": "gpt-5",
+        "contextWindow": 400000,
+        "priority": 3,
+        "enabled": true
+      },
+      {
+        "matchKey": "codex",
+        "contextWindow": 400000,
+        "priority": 4,
+        "enabled": true
+      },
+      {
+        "matchKey": "o3",
+        "contextWindow": 200000,
+        "priority": 5,
+        "enabled": true
+      },
+      {
+        "matchKey": "o4-mini",
+        "contextWindow": 200000,
+        "priority": 6,
+        "enabled": true
+      },
+      {
+        "matchKey": "o1",
+        "contextWindow": 128000,
+        "priority": 7,
+        "enabled": true
+      },
+      {
+        "matchKey": "gpt-4",
+        "contextWindow": 8192,
+        "priority": 8,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-5",
+        "contextWindow": 1000000,
+        "priority": 9,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-sonnet-5",
+        "contextWindow": 1000000,
+        "priority": 10,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-fable-5",
+        "contextWindow": 1000000,
+        "priority": 11,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4-8",
+        "contextWindow": 1000000,
+        "priority": 12,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4-7",
+        "contextWindow": 1000000,
+        "priority": 13,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4-6",
+        "contextWindow": 1000000,
+        "priority": 14,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4-4",
+        "contextWindow": 1000000,
+        "priority": 15,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4-1",
+        "contextWindow": 1000000,
+        "priority": 16,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-opus-4",
+        "contextWindow": 1000000,
+        "priority": 17,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-sonnet-4-6",
+        "contextWindow": 1000000,
+        "priority": 18,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-sonnet-4-5",
+        "contextWindow": 1000000,
+        "priority": 19,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-sonnet-4",
+        "contextWindow": 1000000,
+        "priority": 20,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-haiku-4-5",
+        "contextWindow": 200000,
+        "priority": 21,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-haiku-4",
+        "contextWindow": 200000,
+        "priority": 22,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-3",
+        "contextWindow": 200000,
+        "priority": 23,
+        "enabled": true
+      },
+      {
+        "matchKey": "claude-",
+        "contextWindow": 200000,
+        "priority": 24,
+        "enabled": true
+      },
+      {
+        "matchKey": "gemini-3",
+        "contextWindow": 1048576,
+        "priority": 25,
+        "enabled": true
+      },
+      {
+        "matchKey": "gemini-2.5",
+        "contextWindow": 1048576,
+        "priority": 26,
+        "enabled": true
+      },
+      {
+        "matchKey": "gemini-2.0",
+        "contextWindow": 1048576,
+        "priority": 27,
+        "enabled": true
+      },
+      {
+        "matchKey": "gemini-1.5",
+        "contextWindow": 1048576,
+        "priority": 28,
+        "enabled": true
+      },
+      {
+        "matchKey": "gemma-3",
+        "contextWindow": 131072,
+        "priority": 29,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-v4",
+        "contextWindow": 1000000,
+        "priority": 30,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-flash",
+        "contextWindow": 1000000,
+        "priority": 31,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-chat",
+        "contextWindow": 65536,
+        "priority": 32,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-reasoner",
+        "contextWindow": 65536,
+        "priority": 33,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-v3",
+        "contextWindow": 128000,
+        "priority": 34,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-r1",
+        "contextWindow": 128000,
+        "priority": 35,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek-v2",
+        "contextWindow": 128000,
+        "priority": 36,
+        "enabled": true
+      },
+      {
+        "matchKey": "deepseek",
+        "contextWindow": 128000,
+        "priority": 37,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-5",
+        "contextWindow": 1000000,
+        "priority": 38,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.7",
+        "contextWindow": 200000,
+        "priority": 39,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.6v",
+        "contextWindow": 16384,
+        "priority": 40,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.5v",
+        "contextWindow": 16384,
+        "priority": 41,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.4v",
+        "contextWindow": 16384,
+        "priority": 42,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.3v",
+        "contextWindow": 16384,
+        "priority": 43,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.6",
+        "contextWindow": 200000,
+        "priority": 44,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.5",
+        "contextWindow": 200000,
+        "priority": 45,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.4",
+        "contextWindow": 16384,
+        "priority": 46,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4.3",
+        "contextWindow": 16384,
+        "priority": 47,
+        "enabled": true
+      },
+      {
+        "matchKey": "glm-4",
+        "contextWindow": 131072,
+        "priority": 48,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3.8-flash",
+        "contextWindow": 1000000,
+        "priority": 49,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3.7-plus",
+        "contextWindow": 1000000,
+        "priority": 50,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3-plus",
+        "contextWindow": 1000000,
+        "priority": 51,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3-max",
+        "contextWindow": 262144,
+        "priority": 52,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3-turbo",
+        "contextWindow": 131072,
+        "priority": 53,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen3",
+        "contextWindow": 131072,
+        "priority": 54,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen-max",
+        "contextWindow": 262144,
+        "priority": 55,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen-plus",
+        "contextWindow": 1000000,
+        "priority": 56,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen-turbo",
+        "contextWindow": 32768,
+        "priority": 57,
+        "enabled": true
+      },
+      {
+        "matchKey": "qwen",
+        "contextWindow": 131072,
+        "priority": 58,
+        "enabled": true
+      },
+      {
+        "matchKey": "kimi-k3",
+        "contextWindow": 1048576,
+        "priority": 59,
+        "enabled": true
+      },
+      {
+        "matchKey": "kimi-k2.5",
+        "contextWindow": 262144,
+        "priority": 60,
+        "enabled": true
+      },
+      {
+        "matchKey": "kimi-k2",
+        "contextWindow": 131072,
+        "priority": 61,
+        "enabled": true
+      },
+      {
+        "matchKey": "kimi",
+        "contextWindow": 131072,
+        "priority": 62,
+        "enabled": true
+      },
+      {
+        "matchKey": "moonshot-v1",
+        "contextWindow": 131072,
+        "priority": 63,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-4-maverick",
+        "contextWindow": 1048576,
+        "priority": 64,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-4-scout",
+        "contextWindow": 1048576,
+        "priority": 65,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-4",
+        "contextWindow": 1048576,
+        "priority": 66,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-3.3-70b",
+        "contextWindow": 128000,
+        "priority": 67,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-3.3",
+        "contextWindow": 128000,
+        "priority": 68,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-3.2",
+        "contextWindow": 131072,
+        "priority": 69,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-3.1",
+        "contextWindow": 131072,
+        "priority": 70,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama-3",
+        "contextWindow": 8192,
+        "priority": 71,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama3.2",
+        "contextWindow": 131072,
+        "priority": 72,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama3.1",
+        "contextWindow": 131072,
+        "priority": 73,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama3",
+        "contextWindow": 8192,
+        "priority": 74,
+        "enabled": true
+      },
+      {
+        "matchKey": "llama",
+        "contextWindow": 8192,
+        "priority": 75,
+        "enabled": true
+      },
+      {
+        "matchKey": "agnes-",
+        "contextWindow": 512000,
+        "priority": 76,
+        "enabled": true
+      }
+    ]
+  },
+  "capability": {
+    "request_analysis": {
+      "claude-opus-4": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 5,
+        "label": "Claude Opus 4"
+      },
+      "claude-sonnet-4": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "Claude Sonnet 4"
+      },
+      "claude-3-5-sonnet": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "Claude 3.5 Sonnet"
+      },
+      "claude-3-7-sonnet": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "Claude 3.7 Sonnet"
+      },
+      "claude-haiku-4": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "Claude Haiku 4"
+      },
+      "claude-3-haiku": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 3,
+        "label": "Claude 3 Haiku"
+      },
+      "gpt-5-codex": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "GPT-5 Codex"
+      },
+      "codex": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "GPT-5 Codex"
+      },
+      "gpt-5": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 5,
+        "label": "GPT-5"
+      },
+      "gpt-4.1": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "GPT-4.1"
+      },
+      "gpt-4.1-mini": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "GPT-4.1 Mini"
+      },
+      "gpt-4.1-nano": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 2,
+        "label": "GPT-4.1 Nano"
+      },
+      "gpt-4o": {
+        "code": 5,
+        "reasoning": 4,
+        "creative": 4,
+        "label": "GPT-4o"
+      },
+      "gpt-4o-mini": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 3,
+        "label": "GPT-4o Mini"
+      },
+      "o3": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "o3"
+      },
+      "o4-mini": {
+        "code": 4,
+        "reasoning": 5,
+        "creative": 3,
+        "label": "o4-mini"
+      },
+      "deepseek-v3": {
+        "code": 5,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "DeepSeek V3"
+      },
+      "deepseek-r1": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 3,
+        "label": "DeepSeek R1"
+      },
+      "deepseek-v2": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "DeepSeek V2"
+      },
+      "gemini-2.5-pro": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "Gemini 2.5 Pro"
+      },
+      "gemini-2.5-flash": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "Gemini 2.5 Flash"
+      },
+      "gemini-2.0-flash": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "Gemini 2.0 Flash"
+      },
+      "qwen3": {
+        "code": 5,
+        "reasoning": 5,
+        "creative": 4,
+        "label": "通义千问 Qwen3"
+      },
+      "qwen-plus": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "通义千问 Plus"
+      },
+      "qwen-turbo": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 3,
+        "label": "通义千问 Turbo"
+      },
+      "kimi-k2": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 4,
+        "label": "Kimi K2"
+      },
+      "glm-4": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 3,
+        "label": "GLM-4"
+      },
+      "llama-3.3": {
+        "code": 3,
+        "reasoning": 3,
+        "creative": 2,
+        "label": "Llama 3.3 (Groq)"
+      },
+      "llama-4-maverick": {
+        "code": 4,
+        "reasoning": 4,
+        "creative": 3,
+        "label": "Llama 4 Maverick"
+      }
+    }
+  }
+}

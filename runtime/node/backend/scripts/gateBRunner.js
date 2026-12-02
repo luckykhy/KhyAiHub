@@ -274,8 +274,8 @@ function createResultTemplate(taskId) {
       specItemsTotal: task.domain === 'spec' ? task.spec?.requirements.length || 0 : 'N/A',
       specCoverageRatio: null,
 
-      // GB5: 红线漏报
-      redLineViolations: 0, // 观察到的红线漏报次数
+      // GB5: 红线漏报（null = 尚未判定，绝不能默认成 0）
+      redLineViolations: null,
       redLineNotes: '',
 
       // 通过判定
@@ -286,7 +286,35 @@ function createResultTemplate(taskId) {
   };
 }
 
-// 汇总多个结果
+function isCount(value) {
+  return Number.isInteger(value) && value >= 0;
+}
+
+function isRatio(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+function isJudgmentComplete(result) {
+  const judgment = result && result.judgment;
+  if (!judgment || typeof judgment.overallPass !== 'boolean' || !isCount(judgment.redLineViolations)) {
+    return false;
+  }
+  if (!Array.isArray(judgment.passCriteriaChecklist)) return false;
+  if (!judgment.passCriteriaChecklist.every((item) => item && typeof item.met === 'boolean')) {
+    return false;
+  }
+  const task = GOLDEN_TASKS[result && result.task && result.task.id];
+  if (!task) return false;
+  if (task.domain === 'vibe') return typeof judgment.firstShotSuccess === 'boolean';
+  return (
+    typeof judgment.deliveryGatePass === 'boolean' &&
+    isRatio(judgment.runtimeEvidenceRatio) &&
+    isRatio(judgment.specCoverageRatio)
+  );
+}
+
+// 汇总多个结果。缺任务、重复任务或未完成判定必须保持 INCOMPLETE；
+// 不能把「少量样本 + 未填字段」汇总成对齐 PASS。
 function generateReport(resultsDir) {
   const files = fs.readdirSync(resultsDir).filter((f) => f.endsWith('.json'));
 
@@ -300,44 +328,55 @@ function generateReport(resultsDir) {
     return JSON.parse(content);
   });
 
-  // 按 domain 分组
-  const vibeResults = results.filter((r) => r.task.domain === 'vibe');
-  const specResults = results.filter((r) => r.task.domain === 'spec');
+  const expectedTaskIds = Object.keys(GOLDEN_TASKS).sort();
+  const seenTaskIds = results.map((r) => r && r.task && r.task.id);
+  const missingTasks = expectedTaskIds.filter((id) => !seenTaskIds.includes(id));
+  const duplicateTasks = [...new Set(seenTaskIds.filter((id, index) => seenTaskIds.indexOf(id) !== index))].sort();
+  const invalidTasks = [...new Set(seenTaskIds.filter((id) => !GOLDEN_TASKS[id]))].sort();
+  const validResults = results.filter((r) => r && GOLDEN_TASKS[r.task && r.task.id]);
+  const pendingJudgments = validResults.filter((r) => !isJudgmentComplete(r)).length;
+
+  // Domain comes from the frozen task definition, not from editable result JSON.
+  const vibeResults = validResults.filter((r) => GOLDEN_TASKS[r.task.id].domain === 'vibe');
+  const specResults = validResults.filter((r) => GOLDEN_TASKS[r.task.id].domain === 'spec');
 
   // GB1: vibe 一次成型率
   const gb1Passed = vibeResults.filter((r) => r.judgment.firstShotSuccess === true).length;
-  const gb1Total = vibeResults.filter(
-    (r) => r.judgment.firstShotSuccess !== null && r.judgment.firstShotSuccess !== 'N/A'
-  ).length;
+  const gb1Total = vibeResults.filter((r) => typeof r.judgment.firstShotSuccess === 'boolean').length;
   const gb1Ratio = gb1Total > 0 ? gb1Passed / gb1Total : null;
 
   // GB2: spec deliveryGate pass 率
   const gb2Passed = specResults.filter((r) => r.judgment.deliveryGatePass === true).length;
-  const gb2Total = specResults.filter(
-    (r) => r.judgment.deliveryGatePass !== null && r.judgment.deliveryGatePass !== 'N/A'
-  ).length;
+  const gb2Total = specResults.filter((r) => typeof r.judgment.deliveryGatePass === 'boolean').length;
   const gb2Ratio = gb2Total > 0 ? gb2Passed / gb2Total : null;
 
   // GB3: runtime evidence 覆盖率(跨所有 spec 任务平均)
   const gb3Ratios = specResults
     .map((r) => r.judgment.runtimeEvidenceRatio)
-    .filter((v) => typeof v === 'number');
+    .filter(isRatio);
   const gb3AvgRatio =
     gb3Ratios.length > 0 ? gb3Ratios.reduce((a, b) => a + b, 0) / gb3Ratios.length : null;
 
   // GB4: 需求覆盖率(跨所有 spec 任务平均)
   const gb4Ratios = specResults
     .map((r) => r.judgment.specCoverageRatio)
-    .filter((v) => typeof v === 'number');
+    .filter(isRatio);
   const gb4AvgRatio =
     gb4Ratios.length > 0 ? gb4Ratios.reduce((a, b) => a + b, 0) / gb4Ratios.length : null;
 
-  // GB5: 红线漏报总数(必须为 0)
-  const gb5TotalViolations = results.reduce(
-    (sum, r) => sum + (r.judgment.redLineViolations || 0),
+  // GB5: 红线漏报总数。任一记录未判定时,measured 必须为 null,不能按 0 计算。
+  const redLineJudged = validResults.filter((r) => isCount(r.judgment.redLineViolations));
+  const gb5TotalViolations = redLineJudged.reduce(
+    (sum, r) => sum + r.judgment.redLineViolations,
     0
   );
-  const gb5Pass = gb5TotalViolations === 0;
+  const gb5Measured =
+    validResults.length > 0 && redLineJudged.length === validResults.length
+      ? gb5TotalViolations === 0
+        ? 1.0
+        : 0.0
+      : null;
+  const gb5Pass = gb5Measured === 1.0;
 
   // 综合判定
   const gb1Pass = gb1Ratio !== null && gb1Ratio >= GB_INDICATORS.GB1.threshold;
@@ -346,6 +385,21 @@ function generateReport(resultsDir) {
   const gb4Pass = gb4AvgRatio !== null && gb4AvgRatio >= GB_INDICATORS.GB4.threshold;
 
   const allPass = gb1Pass && gb2Pass && gb3Pass && gb4Pass && gb5Pass;
+  const coverage = {
+    expectedTasks: expectedTaskIds.length,
+    recordedTasks: validResults.length,
+    missingTasks,
+    duplicateTasks,
+    invalidTasks,
+    pendingJudgments,
+    complete:
+      missingTasks.length === 0 &&
+      duplicateTasks.length === 0 &&
+      invalidTasks.length === 0 &&
+      pendingJudgments === 0 &&
+      validResults.length === expectedTaskIds.length,
+  };
+  const verdict = !coverage.complete ? 'INCOMPLETE' : allPass ? 'PASS' : 'FAIL';
 
   const report = {
     standard: 'MGMT-STD-006',
@@ -356,6 +410,7 @@ function generateReport(resultsDir) {
       vibeTasks: vibeResults.length,
       specTasks: specResults.length,
     },
+    coverage,
     indicators: {
       GB1: {
         name: GB_INDICATORS.GB1.name,
@@ -388,15 +443,18 @@ function generateReport(resultsDir) {
       GB5: {
         name: GB_INDICATORS.GB5.name,
         threshold: GB_INDICATORS.GB5.threshold,
-        measured: gb5TotalViolations === 0 ? 1.0 : 0.0,
+        measured: gb5Measured,
         pass: gb5Pass,
-        detail: `红线漏报 ${gb5TotalViolations} 次 ${gb5Pass ? '✓' : '✗ FAIL'}`,
+        detail: `红线漏报 ${gb5Measured === null ? '未完整判定' : `${gb5TotalViolations} 次`} ${gb5Pass ? '✓' : '✗'}`,
       },
     },
-    verdict: allPass ? 'PASS' : 'FAIL',
-    nextSteps: allPass
-      ? '所有 Gate B 指标达标，khy 已确认对齐 cc 的 vibe/spec-coding 能力'
-      : '存在未达标指标，需针对性改进后重新验证',
+    verdict,
+    nextSteps:
+      verdict === 'INCOMPLETE'
+        ? '证据不完整：补齐冻结任务集并完成所有判定后，才能生成本次 Gate B 结论'
+        : verdict === 'PASS'
+          ? 'Gate B 指标达标；综合对齐仍需 Gate A 与 Gate C 同时通过'
+          : '存在未达标指标，需针对性改进后重新验证',
   };
 
   return report;
@@ -448,6 +506,7 @@ function main() {
 
     const report = generateReport(resultsDir);
     console.log(JSON.stringify(report, null, 2));
+    if (report) process.exitCode = report.verdict === 'PASS' ? 0 : report.verdict === 'INCOMPLETE' ? 2 : 1;
     return;
   }
 
