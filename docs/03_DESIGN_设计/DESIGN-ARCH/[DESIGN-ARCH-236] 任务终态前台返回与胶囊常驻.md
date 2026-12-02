@@ -45,6 +45,16 @@ hub 启动先 `restore(store.read())`，不再无条件写 idle：
 
 真机另发现原生 `getDir("app_flutter")` 会解析到 `app_app_flutter`，与 path_provider 的 `app_flutter` 不一致，导致胶囊/通知读错文件；已改为 `getDataDir()/app_flutter`。
 
+### 2.6 单一任务悬浮窗与便捷操作
+
+胶囊和展开面板合并为唯一 `TYPE_APPLICATION_OVERLAY` 根窗口：折叠只隐藏 panel 子树，不销毁 composer、详情、审批和截图 View；展开切换 focusability 与 IME resize。头部拖动只移动窗口，chevron 才收起；右下角 48dp handle 只调整高度。
+
+终态面板提供返回 Khy、复制、分享和新任务。新任务只清空草稿并聚焦输入，不自动发送；复制/分享使用当前结果或失败原因。分享和显式返回前先收起悬浮窗、释放焦点，避免覆盖系统 chooser 或返回后的 App。
+
+自动返回增加 1.5 秒宽限；展开、composer focus、审批和显式返回写 `terminalNavigation/deferReturn`，收起且无草稿/审批写 `resumeReturn`。身份不匹配的旧命令忽略。
+
+真机定位并修复一个触摸帧错位：未加 `FLAG_LAYOUT_IN_SCREEN` 时，绘制位置比系统触摸帧少 143px 状态栏高度，出现“看得到、点不中”。修复后可见胶囊坐标可直接展开，复制、分享、返回、新任务、草稿保留和 resize 均按真实触摸坐标验收。
+
 ## 3. 聊天全路径收尾
 
 本地 AgentLoop、remote、driver、Amoo 统一经过 `completeChatTurn`：更新捕获的消息 → 按捕获会话落盘 → 清 matching busy → 投影终态 → 释放自动导航。
@@ -55,8 +65,10 @@ remote sessionId remap 只更新本轮捕获会话；driver 流耗尽无明确 f
 
 ## 4. 验证
 
-Dart 定向回归 125 项全绿。全量 `flutter test` 仍被既有无关测试编译错误阻塞（`arena_runner_test` 的 const TimeoutException、`multimodal_message_test` 缺少 Uint8List import、`rag_retrieval_test` maxChars 参数、`trace_chain_test` normalizeProducer 签名等），未修改这些存量测试。
+Dart 定向回归 127 项全绿。全量 `flutter test` 仍被既有无关测试编译错误阻塞（`arena_runner_test` 的 const TimeoutException、`multimodal_message_test` 缺少 Uint8List import、`rag_retrieval_test` maxChars 参数、`trace_chain_test` normalizeProducer 签名等），未修改这些存量测试。
 
 Android 编译覆盖：`:app:compileDebugJavaWithJavac`、`:app:compileDebugKotlin`。
 
-真机已验收：Khy 前台本地任务完成后从文件 tab 自动回到 AI 原会话；其他 App 前台完成后 topResumedActivity 仍是 launcher，不抢前台；`task_terminal` 通知已生成，点击通知回到 AI 会话；force-stop 冷启动仍停在文件 tab，不补导航；持久化快照为 done 且保留 terminalEventId。锁屏场景未单独执行。
+真机已验收：Khy 前台本地任务完成后从文件 tab 自动回到 AI 原会话；其他 App 前台完成后 topResumedActivity 仍是 launcher，不抢前台；`task_terminal` 通知已生成，点击通知回到 AI 会话；force-stop 冷启动仍停在文件 tab，不补导航；持久化快照为 done 且保留 terminalEventId。
+
+单窗版追加真机验收：同一时刻只有一个任务悬浮根窗口；可见胶囊坐标可直接展开；复制出现“任务状态已复制”；分享打开系统 chooser 且悬浮窗先折叠，Back 可正常关闭 chooser；新任务只聚焦 composer并把按钮切为“开始任务”，未自动发送；草稿经 chevron 收起/展开后保留；resize handle 将面板高度从 1560px 调到 1416px；显式返回先折叠悬浮窗，再打开原会话并显示两条“会话不存在”历史消息。锁屏场景未单独执行。

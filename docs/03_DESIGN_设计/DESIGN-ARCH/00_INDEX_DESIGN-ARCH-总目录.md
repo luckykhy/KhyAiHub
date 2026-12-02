@@ -150,6 +150,11 @@
 - [[DESIGN-ARCH-182] Watchdog阻塞归因分化-同步长任务与进程被停走区分方案]([DESIGN-ARCH-182] Watchdog阻塞归因分化-同步长任务与进程被停走区分方案.md)
 - [[DESIGN-ARCH-183] khyos任务自动分组-来源标记与固定分组方案]([DESIGN-ARCH-183] khyos任务自动分组-来源标记与固定分组方案.md)
 - [[DESIGN-ARCH-228] 模型数据落库与代码数据关注点分离-裁决记录与实施计划]([DESIGN-ARCH-228] 模型数据落库与代码数据关注点分离-裁决记录与实施计划.md)
+- [[DESIGN-ARCH-229] 对标 mcode 的运行时内核](<[DESIGN-ARCH-229] 对标 mcode 的运行时内核.md>)
+- [[DESIGN-ARCH-230] DesireCore-对标复核与实现提示词](<[DESIGN-ARCH-230] DesireCore-对标复核与实现提示词.md>)
+- [[DESIGN-ARCH-231] 会话真源单轨化与行级迁移体系-设计稿](<[DESIGN-ARCH-231] 会话真源单轨化与行级迁移体系-设计稿.md>)
+- [[DESIGN-ARCH-232] Android Maeve对齐-内联悬浮输入-统一任务运行时与后台显示路线](<[DESIGN-ARCH-232] Android Maeve对齐-内联悬浮输入-统一任务运行时与后台显示路线.md>)
+- [[DESIGN-ARCH-233] Mobile-Agent-E式Android视觉智能体](<[DESIGN-ARCH-233] Mobile-Agent-E式Android视觉智能体.md>)
 
 ## 文件清单（补录：2026-10-18 check:layout 下探一层后新点名的设计）
 
@@ -242,5 +247,5 @@
 | [[DESIGN-ARCH-227] CC 模式定性-决策材料](<[DESIGN-ARCH-227] CC 模式定性-决策材料.md>) | CC 模式产品定性 | **决策材料（待人拍板，AI 不拍板）**：整改任务卡 P0-C 的 A 项产出。三候选定性（接真网关 / 内部实验场 / 最小壳）+ 代价对比表 + 6 个必须由人回答的问题。**关键实测推翻原卡前提**：「真通路是现成的」不成立——`app.js:423-425` 表明 CC 模式下 `App.js` 根本不加载，走 CcApp 分支；`CcApp.js` require 清单无 aiGateway，整个 `ink-components/` 对网关调用符号 Grep 命中 0 ⇒ 选 A 是**从零接线**不是照抄。规模实测 232 文件 / 218 js / 55,637 行（原卡 230/216/54,431）；adapters 真名 `*Adapter.js` 19 个（原卡 40）。slash 三份清单（默认 11 / 回退 7 / 帮助菜单 12），`/copy` 不在默认清单却是唯一真接线命令；`handleSubmit` 无 slash 解析。与 ARCH-223（终端形态唯一化，CC 模式拟并入为外观配置）直接相关，两处裁决需对齐 |
 | [[DESIGN-ARCH-234] 微信文件传输助手VirtualDisplay后台执行](<[DESIGN-ARCH-234] 微信文件传输助手VirtualDisplay后台执行.md>) | Android 后台虚拟显示 | 代码已实现、真机探针待执行：既有 ShellSidecar 增加类型化 DISPLAY RPC，shell app_process 创建 OWN_FOCUS VirtualDisplay；微信只在后台屏运行，跨显示 a11y/截图/手势绑定 displayId；提权关闭、无独立焦点、已有租约时失败关闭，不回退物理屏；设置页复用 VfsElevationGuideSheet 提供入口；Mika/ShadowAuto 按 idea 溯源，不复制源码 |
 | [[DESIGN-ARCH-235] wechat_send原子发送与多策略自动降级](<[DESIGN-ARCH-235] wechat_send原子发送与多策略自动降级.md>) | 微信复合发送工具 | 新增唯一 wechat_send，显式阶段回执；VirtualDisplay/a11y 与截图 OCR + shell 输入自动策略链，8 秒总预算，发送后不切换不重发；真机 A–D 通过 |
-| [[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻](<[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻.md>) | 任务终态导航 | 身份完整终态总线 + run 级防串台；前台 done/error 自动返回原会话，后台/锁屏只保留胶囊与通知等点击；冷启动恢复不补导航；单槽 handoff、frozen 副屏、原生四态胶囊；Dart 定向测试与关键真机场景通过 |
+| [[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻](<[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻.md>) | 任务终态导航 | 身份完整终态总线 + run 级防串台；前台 done/error 自动返回原会话，后台/锁屏只保留胶囊与通知等点击；冷启动恢复不补导航；单槽 handoff、frozen 副屏、原生四态胶囊；单一任务悬浮窗、1.5s 宽限与交互延期、复制/分享/新任务；Dart 定向测试与关键真机场景通过 |
 | [[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁](<[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁.md>) | Amoo 单 APK 整合 | 实施中：Amoo-only VPN + PC relay/on-device 双 MITM、运行时本机令牌与内置提供商、Apex 内迁及隐藏 API 回退、旧 APK 验证后移除；CA 信任与 target-36 隐藏 API 为真机硬门槛 |
