@@ -669,6 +669,8 @@ module.exports = {
   resumePersistedSession: _aiSession.resumePersistedSession,
   resumeLastPersistedSession: _aiSession.resumeLastPersistedSession,
   scopeSession: _aiSession.scopeSession,
+  createSessionId: _aiSession.createSessionId,
+  attachTurnArtifacts: _aiSession.attachTurnArtifacts,
   getLiveSessionId: _aiSession.getLiveSessionId,
   // 会话来源标记（[DESIGN-ARCH-183] §4）：触发点标记 → 落盘时消费。
   setPendingSessionSource: _aiSession.setPendingSessionSource,

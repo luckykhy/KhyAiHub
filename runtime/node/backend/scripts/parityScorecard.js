@@ -59,8 +59,8 @@ function hasKeys(mod, names) {
 // V1 Agentic 循环完整性:核心工具循环 + 迭代上限 + 收尾判据 + 流式退化守卫
 function v1AgenticLoop() {
   const fs = require('fs');
-  const loopPath = path.join(BACKEND_ROOT, 'src/services/toolUseLoop.js');
-  if (!fs.existsSync(loopPath)) return { score: 0, detail: 'toolUseLoop.js 缺失' };
+  const loopPath = path.join(BACKEND_ROOT, 'src/services/tool/toolUseLoopCore.js');
+  if (!fs.existsSync(loopPath)) return { score: 0, detail: 'toolUseLoopCore.js 缺失' };
   const src = fs.readFileSync(loopPath, 'utf-8');
   const signals = {
     runToolUseLoop: /runToolUseLoop/.test(src),
@@ -69,7 +69,10 @@ function v1AgenticLoop() {
   };
   let closure = false;
   try {
-    closure = !!req('src/services/projectCoherence/deliverableClosure');
+    const coherence = req('src/services/projectCoherence');
+    closure =
+      typeof coherence.evaluateClosure === 'function' &&
+      /projectCoherence\.evaluateClosure\s*\(/.test(src);
   } catch {
     closure = false;
   }

@@ -125,6 +125,14 @@ if (typeof validateRequiredEnv === 'function') {
   validateRequiredEnv();
 }
 
+// Paired-PC certificate renewal is advisory background work: check once at boot,
+// then every five minutes. It never pairs a new device and never blocks startup.
+try {
+  require('./src/services/domain/network/phone').startPhoneBridgeCredentialRenewal(process.env);
+} catch {
+  /* phone bridge renewal is best-effort */
+}
+
 // Install crash recovery early (before any async work)
 try {
   const crashRecovery = require('./src/services/crashRecovery');
@@ -232,6 +240,7 @@ const authRoutes = require('./src/routes/auth');
 // 该 router 自带 requireLoopback + originGuard（见 routes/daemon.js 头部），
 // 不会因为多挂一处而扩大对外面。
 const daemonRoutes = require('./src/routes/daemon');
+const upstreamRoutes = require('./src/routes/upstream');
 
 const userRoutes = require('./src/routes/user');
 
@@ -467,6 +476,7 @@ app.use('/sso', require('./src/routes/sso'));
 // 而限流会把「打不开网页」升级成「打不开网页且被限流」。router 自身已有
 // requireLoopback + originGuard 两道正交防线（见 routes/daemon.js 头部注释）。
 app.use('/api/daemon', daemonRoutes);
+app.use('/api/upstream', upstreamRoutes);
 
 app.use('/api/users', userRoutes); // 用户信息增删改查
 

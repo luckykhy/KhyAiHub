@@ -19,6 +19,21 @@
  * Memory is also bounded for the child runners (--runInBand + a heap cap) so a
  * single suite cannot OOM the box.
  *
+ * Test hygiene: this script is one of the node:test entry points — the other
+ * three live in package.json (test:node / test:node:src / test:routing-185).
+ * Its node:test pass therefore spawns every batch with the same global
+ * isolation preload those entries use: `--require tests/nodeTestEnvPin.cjs`
+ * (KHY_ENV_FILE / KHY_ENV_SYNC_ROOT / KHY_DATA_HOME / KHY_PROJECT_DATA_HOME,
+ * missing keys only, escape hatches KHY_TEST_USE_REAL_*; see that file's
+ * header for the full rationale). Without it, `npm run test:summary` would
+ * let the route*E2E suites write the real data home / real .env — the exact
+ * entry-point gap batch 40 left open. A double --require is harmless by
+ * design: Node's require cache executes the file once per process, the pin
+ * only fills keys that are still missing (a second run in the same process,
+ * or a per-file test child that inherited the pinned env, is a no-op), and
+ * this script spawns `node` directly rather than through an npm script that
+ * already carries the flag.
+ *
  * Usage:
  *   npm run test:summary                 # full regression (jest + node:test)
  *   npm run test:summary -- tests/toolUseLoop   # scoped jest run (iteration)
@@ -36,6 +51,15 @@ const backendRoot = path.resolve(__dirname, '..');
 const LOG_PATH = path.join(backendRoot, '.cbssp-test.log');
 const HEAP_CAP_MB = process.env.CBSSP_TEST_HEAP_MB || '2048';
 const PRINT_LINE_CAP = 60; // hard ceiling on lines we echo, so failures can't flood either
+
+// node:test 全局钉选预置（T-059 批40 定稿于 tests/nodeTestEnvPin.cjs）。
+// package.json 的 test:node / test:node:src / test:routing-185 三条入口各自
+// `node --require ./tests/nodeTestEnvPin.cjs --test …`；本脚本是 node:test
+// 的第四个入口（下方 node:test pass 直通 spawn node --test），钉选必须同源
+// —— 批40 遗留风险①正是「test-summary 内部直通 node --test 不带钉选」。
+// 取绝对路径而非 './tests/…'：run() 虽已钉 cwd=backendRoot，绝对路径不依赖
+// 调用方发起 npm run 时的工作目录。
+const NODE_ENV_PIN = path.join(backendRoot, 'tests', 'nodeTestEnvPin.cjs');
 
 const forwarded = process.argv.slice(2);
 const jestOnly = forwarded.includes('--jest-only');
@@ -145,7 +169,21 @@ if (!jestOnly && !scoped) {
       // --test-force-exit: a file whose assertions all finished but that leaves an
       // event-loop handle open otherwise blocks the whole batch forever (measured:
       // tests/aiManagementKhyosWsLocalActions.test.js — 30 s+ vs 0.34 s).
-      const node = run(`node:test batch ${i + 1}/${batches.length}`, '--test', ['--test-force-exit', ...batches[i]]);
+      // --require <pin>: global isolation preload, the same file the three
+      // package.json entries use (T-059 batch 40). Node's test runner either
+      // re-runs the pin inside each per-file child (execArgv propagation) or the
+      // children simply inherit the pinned env — both are no-ops past the first
+      // pin under the "missing keys only" discipline, so every batch is isolated
+      // either way. Prepended to argv rather than injected via NODE_OPTIONS on
+      // purpose: childEnv.NODE_OPTIONS is shared with the jest spawn above, and
+      // jest's isolation belongs to jest.taskStoreIsolation.setup.js — the node
+      // pin must not leak into the jest process tree.
+      const node = run(`node:test batch ${i + 1}/${batches.length}`, '--test', [
+        '--require',
+        NODE_ENV_PIN,
+        '--test-force-exit',
+        ...batches[i],
+      ]);
       if (node.spawnError) spawnFailures += 1;
       if (node.status !== 0) failed = true;
       for (const line of node.out.split('\n')) {

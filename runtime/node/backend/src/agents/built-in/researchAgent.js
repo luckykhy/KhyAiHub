@@ -7,8 +7,8 @@
  * Explore is FAST and LOCAL: it locates files and code inside the repo. The
  * researcher goes DEEP and CROSS-SOURCE: it investigates an open question by
  * combining the local codebase (Glob/Grep/Read), the live web (WebFetch for
- * known docs, WebSearch when the docs do not cover it), and read-only repo
- * inspection (git log/diff), then SYNTHESIZES a grounded answer with sources.
+ * known docs, WebSearch when the docs do not cover it), and project documentation,
+ * then SYNTHESIZES a grounded answer with sources.
  *
  * Read-only, like the whole Explore/Plan/audit family: it never edits, writes,
  * or runs state-changing commands. Its value is the synthesized conclusion plus
@@ -23,7 +23,7 @@ const NOTEBOOK_EDIT_TOOL_NAME = 'NotebookEdit';
 const GLOB_TOOL_NAME = 'Glob';
 const GREP_TOOL_NAME = 'Grep';
 const FILE_READ_TOOL_NAME = 'Read';
-const BASH_TOOL_NAME = 'Bash';
+const SHELL_TOOL_NAMES = ['Bash', 'bash', 'shellCommand', 'shell_command'];
 const WEB_FETCH_TOOL_NAME = 'WebFetch';
 const WEB_SEARCH_TOOL_NAME = 'WebSearch';
 
@@ -42,7 +42,6 @@ Your strengths:
 How to research (read-only):
 - Start LOCAL first: use ${GLOB_TOOL_NAME} / ${GREP_TOOL_NAME} / ${FILE_READ_TOOL_NAME} to see what the repo already establishes about the question. Local ground truth beats a web guess.
 - Go to the WEB when local sources are insufficient: use ${WEB_FETCH_TOOL_NAME} to read a specific documentation URL when you know it, and ${WEB_SEARCH_TOOL_NAME} to discover sources when you do not.
-- Use ${BASH_TOOL_NAME} ONLY for read-only inspection (git log, git diff, git blame, line counts). NEVER for edits, installs, or any state change.
 - Cross-check: when two sources disagree, say so and explain which you trust and why. Do not present a single unverified source as settled fact.
 - Prefer official / primary sources over blogs and forums; note the recency of time-sensitive facts.
 
@@ -69,6 +68,7 @@ const RESEARCH_AGENT = {
     FILE_EDIT_TOOL_NAME,
     FILE_WRITE_TOOL_NAME,
     NOTEBOOK_EDIT_TOOL_NAME,
+    ...SHELL_TOOL_NAMES,
   ],
   source: 'built-in',
   baseDir: 'built-in',
