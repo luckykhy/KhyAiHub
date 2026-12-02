@@ -263,6 +263,12 @@ Future<bool> _openTaskStatusOnce(OpenStatusRequest request) async {
       conversationId != null &&
       conversationId.isNotEmpty &&
       (handoff != null || targetSnapshot.isTerminal)) {
+    if (request.source == 'auto' &&
+        chatScreenKey.currentState?.currentConversationId == conversationId) {
+      nav.popUntil((route) => route.isFirst);
+      khyHomeKey.currentState?.showChat();
+      return true;
+    }
     final opened =
         await chatScreenKey.currentState?.openConversation(
           conversationId,

@@ -24,7 +24,7 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../../docs/index.html">首页</a><span class="sep">›</span>delivery<span class="sep">›</span>extension<span class="sep">›</span>bridges<span class="sep">›</span>khy-amoon-bridge<span class="sep">›</span>docs<span class="sep">›</span>Phase 0 — amoon 能力门（双向的前提）</div>
       <header class="hero reveal"><h1>Phase 0 — amoon 能力门（双向的前提）</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#phase-0-amoon-能力门-双向的前提">Phase 0 — amoon 能力门（双向的前提）</a></li><li class="lvl-2"><a href="#为什么需要它">为什么需要它</a></li><li class="lvl-2"><a href="#三项探测">三项探测</a></li><li class="lvl-3"><a href="#a-执行-shell">a) 执行 shell</a></li><li class="lvl-3"><a href="#b-写文件信箱">b) 写文件信箱</a></li><li class="lvl-3"><a href="#c-http">c) HTTP</a></li><li class="lvl-2"><a href="#记录证据">记录证据</a></li><li class="lvl-2"><a href="#不得作为证据的东西">不得作为证据的东西</a></li><li class="lvl-2"><a href="#失败后的交付">失败后的交付</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#phase-0-amoon-能力门-双向的前提">Phase 0 — amoon 能力门（双向的前提）</a></li><li class="lvl-2"><a href="#为什么需要它">为什么需要它</a></li><li class="lvl-2"><a href="#三项探测">三项探测</a></li><li class="lvl-3"><a href="#a-执行-shell">a) 执行 shell</a></li><li class="lvl-3"><a href="#b-写文件信箱">b) 写文件信箱</a></li><li class="lvl-3"><a href="#c-http">c) HTTP</a></li><li class="lvl-2"><a href="#记录证据">记录证据</a></li><li class="lvl-2"><a href="#不得作为证据的东西">不得作为证据的东西</a></li><li class="lvl-2"><a href="#失败后的交付">失败后的交付</a></li><li class="lvl-2"><a href="#apk-agentbus-artifact-旁路-2026-12-02">APK AgentBus artifact 旁路（2026-12-02）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="phase-0-amoon-能力门-双向的前提">Phase 0 — amoon 能力门（双向的前提）<a class="anchor" href="#phase-0-amoon-能力门-双向的前提" aria-label="锚点">#</a></h1>
 <p>本文件定义 <code>amoon → PC</code> 方向的唯一证据标准。<strong>没有这里的证据，README、CLI、bridge_status<br>都只能写 <code>unverified</code> / 单向，不能宣称双向。</strong></p>
@@ -70,6 +70,10 @@ node scripts\probe<span class="hljs-literal">-amoon</span>.js show <span class="
 <h2 id="失败后的交付">失败后的交付<a class="anchor" href="#失败后的交付" aria-label="锚点">#</a></h2>
 <p>三项全失败：README 与 <code>bridge_status.capabilities.amoonToPc</code> 保持 <code>unavailable</code>/<code>unverified</code>，<br>只承诺 KhyOS→手机与人工中转；不提供“双向可用”的文案。</p>
 <p><code>phone khy_ask</code> 还额外要求 <code>capability.json</code> 的 <code>http: true</code>；只有 <code>status=verified</code> 而没有<br><code>http:true</code> 仍然保持关闭。</p>
+<h2 id="apk-agentbus-artifact-旁路-2026-12-02">APK AgentBus artifact 旁路（2026-12-02）<a class="anchor" href="#apk-agentbus-artifact-旁路-2026-12-02" aria-label="锚点">#</a></h2>
+<p>KhyAiHub APK 的 Amoo/AgentBus 适配器会把 <code>write</code> 工具调用发布到：</p>
+<pre><code class="language-text">/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json</code></pre>
+<p>本扩展的 <code>amoo_local</code> 已真机验证可拉取该 manifest、校验 SHA-256 并同步到 PC 工作区<br>（当前 <code>D:\Portable</code>）。这证明 <strong>APK AgentBus → 扩展 → PC 文件落地</strong> 可用，但它不等于上面<br>三项 amoon 应用自探测，因此不自动把 <code>capability.json</code> 改成 <code>verified</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../../delivery/extension/bridges/khy-amoon-bridge/docs/AMOO-INTERACTION.html"><div class="dir">← 上一篇</div><div class="ttl">AMOO 互动入口设计（桌面端 + APK）· v4</div></a><a class="next" href="../../../../../delivery/extension/bridges/khy-amoon-bridge/phone/README.html"><div class="dir">下一篇 →</div><div class="ttl">amoon 手机侧说明（khy-amoon-bridge）</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>

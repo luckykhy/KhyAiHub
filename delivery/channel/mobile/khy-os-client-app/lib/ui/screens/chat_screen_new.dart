@@ -177,6 +177,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   final _scroll = ScrollController();
   final List<ChatMessage> _msgs = [];
   bool _busy = false;
+  bool _amooDirectDispatch = false;
+  bool _mainSendInFlight = false;
   int _loadGeneration = 0;
   int _turnGeneration = 0;
   _ChatTurnContext? _activeTurn;
@@ -593,33 +595,28 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
+  String get currentConversationId => _currentConvId;
+
+  Future<bool> _sendAmooDirect(String text) async {
+    if (_amooDirectDispatch || _busy || _activeTurn != null) return false;
+    _amooDirectDispatch = true;
+    try {
+      await _dispatchSend(text);
+      return true;
+    } finally {
+      _amooDirectDispatch = false;
+    }
+  }
+
   void _sendMessage() {
     final text = _input.text.trim();
-    if (text.isEmpty || _busy) return;
-
+    if (text.isEmpty || _busy || _activeTurn != null || _mainSendInFlight) return;
+    _mainSendInFlight = true;
     final target = _chatTarget.value;
-    // amoo 主输入也走内置 OpenAI Provider（APK 直连 AgentBus），不再走
-    // 旧的无障碍读屏反代卡；后者在 Amoo 页面切换时会丢失刚弹出的回复。
-    if (target == 'amoo') {
-      unawaited(_reloadConfigThenSend(text));
-      return;
-    }
-    if (target != ActiveDriverNotifier.kAssistantDriverId) {
-      unawaited(_sendViaDriver(target, text));
-      return;
-    }
-
-    // 发送前重新读一次配置。
-    //
-    // 为什么必须有：底部导航把本页的 State 一直活着，而 _loadConfig() 原来只在
-    // initState 里跑过一次。于是用户在设置页填好 key、显示"连接成功"、回到 AI 页
-    // 发消息，这里的 _cfg 还是应用启动时那个 null——报一句"API 未配置"，
-    // 而配置其实是好的。
-    //
-    // 放在这里而不是靠路由回调刷新：底部导航切换不产生路由事件，没有可靠的
-    // "本页又可见了"信号；而每次发送前读一次是确定正确的，代价是一次
-    // keystore 读取（毫秒级），且只发生在用户明确要发送的时刻。
-    _reloadConfigThenSend(text);
+    final send = target == ActiveDriverNotifier.kAssistantDriverId || target == 'amoo'
+        ? _reloadConfigThenSend(text)
+        : _sendViaDriver(target, text);
+    send.whenComplete(() => _mainSendInFlight = false);
   }
 
   Future<void> _reloadConfigThenSend(String text) async {
@@ -2532,6 +2529,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             target: _chatTarget,
             onReply: _onAmooReply,
             onFinished: _onAmooFinished,
+            onDirectSend: _sendAmooDirect,
           );
         }
         // 索引基准必须和 itemCount 那个条件同步改。漏改的后果不是"少一条"，
@@ -2949,18 +2947,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       builder: (ctx, _, _) {
         final ready = _canSend;
         return PressableScale(
-          // 对着 amoo 时不复用 _sendMessage：那一条要走「配没配 API」的本机助手
-          // 前置检查，而问 amoo 根本不需要 API key——用户的 key 是给本机助手用的。
-          // 复用的话，没配 key 的人会被一句"API 未配置"挡住，而他明明能问 amoo。
-          onTap: ready
-              ? () {
-                  if (_chatTarget.isDriver('amoo')) {
-                    _askAmooFromMainInput();
-                  } else {
-                    _sendMessage();
-                  }
-                }
-              : null,
+          onTap: ready ? _sendMessage : null,
           child: Container(
             width: 48,
             height: 48,
@@ -3044,6 +3031,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                     target: _chatTarget,
                     onReply: _onAmooReply,
                     onFinished: _onAmooFinished,
+                    onDirectSend: _sendAmooDirect,
                   ),
                 ),
             ],
