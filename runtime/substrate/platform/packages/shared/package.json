@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.js",
     "./deviceIdentity": "./src/deviceIdentity.js",
+    "./familyVaultProtocol": "./src/familyVaultProtocol/index.js",
     "./config/database": "./src/config/database.js",
     "./config/database.js": "./src/config/database.js",
     "./config/env": "./src/config/env.js",
