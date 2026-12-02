@@ -4,10 +4,10 @@
 > 用 `khy mcp` 从命令行把外部 MCP（Model Context Protocol）server 接进 khy：一键预设安装、增删改查、连通性验证、启用/禁用。本文含 18 条内置开源预设一览、缺失 `env` 提示机制，以及 stdio / SSE / HTTP 三种传输的 `mcp.json` 配置示例模板。
 >
 > 实现依据（核实来源）：
-> - CLI 入口：`services/backend/src/cli/handlers/mcp.js`
-> - 预设单一真源（18 条）：`services/backend/src/services/mcp/mcpServerPresets.js`
-> - 配置读写与启用/禁用：`services/backend/src/services/mcp/mcpConfigStore.js`
-> - 配置加载与自动连接：`services/backend/src/services/mcp/index.js`
+> - CLI 入口：`runtime/node/backend/src/cli/handlers/mcp.js`
+> - 预设单一真源（18 条）：`runtime/node/backend/src/services/domain/messaging/mcp/mcpServerPresets.js`
+> - 配置读写与启用/禁用：`runtime/node/backend/src/services/domain/messaging/mcp/mcpConfigStore.js`
+> - 配置加载与自动连接：`runtime/node/backend/src/services/mcp/index.js`
 > - 配置文件：`.khy/mcp.json`（用户级），项目级为 `./.khy/mcp.json`
 
 ---

@@ -31,7 +31,7 @@ CLAUDE.md 第四条红线：「新子系统必须登记进 `docs/14_维护者/re
 **何时看它**：陌生/弱模型动手改本仓源码前先查 `WeakModelGuidance`（尤其 `view='intentional'`
 免得把刻意设计当 bug）；或要给某高危位点加护栏文案时。
 
-**怎么验**：`node --test services/backend/src/services/__tests__/weakModelGuidance.test.js`
+**怎么验**：`node --test runtime/node/backend/tests/services/__tests__/weakModelGuidance.test.js`
 
 **怎么扩展**：给某注册表追加一个 `Object.freeze({...})` 条目即可（字段见文件内 HOW-TO-EXTEND
 注释头）；既有条目不动。工具会自动把新条目带出。
@@ -44,7 +44,7 @@ CLAUDE.md 第四条红线：「新子系统必须登记进 `docs/14_维护者/re
 
 **何时看它**：怀疑改动被误拦/漏拦时；调整红线或敏感文件分类时。
 
-**怎么验**：`node --test services/backend/tests/services/weakModelChangeGuard.test.js`
+**怎么验**：`node --test runtime/node/backend/tests/services/weakModelChangeGuard.test.js`
 
 **怎么扩展**：在 `classifyChangeRisk` 的红线/敏感清单追加匹配项；能力档复用 `modelTier`，不重造。
 
@@ -56,7 +56,7 @@ CLAUDE.md 第四条红线：「新子系统必须登记进 `docs/14_维护者/re
 
 **何时看它**：写新代码拿不准该配什么注释时；或想审计某文件注释缺口时。
 
-**怎么验**：`node --test services/backend/tests/commentGuidance.test.js`
+**怎么验**：`node --test runtime/node/backend/tests/commentGuidance.test.js`
 
 **怎么扩展**：给 `COMMENT_LAYERS` 追加一层，或在分类规则里加一条；既有层不动。
 
@@ -70,7 +70,7 @@ prompt 路由**进 agent** 作 follow-up（agent 架构，非调度器硬编码�
 
 **何时看它**：定时任务不触发/重复触发/落盘异常时；`khy cron` 相关排障。
 
-**怎么验**：`npx jest services/backend/tests/services/cronScheduler.test.js --runInBand`（此测试用 jest，不用 node --test）
+**怎么验**：`npx jest runtime/node/backend/tests/services/cronScheduler.test.js --runInBand`（此测试用 jest，不用 node --test）
 
 **怎么扩展**：优先在既有实现内加能力；**新增定时能力前先确认改哪一套**，避免加深双实现分裂。
 
@@ -82,7 +82,7 @@ prompt 路由**进 agent** 作 follow-up（agent 架构，非调度器硬编码�
 
 **何时看它**：定期体检项目是否「与时俱进、可无 AI 传承」时；新增支柱/守卫后更新其检查表时。
 
-**怎么验**：`node --test services/backend/tests/services/futureProofing.test.js`
+**怎么验**：`node --test runtime/node/backend/tests/services/futureProofing.test.js`
 
 **怎么扩展**：在 EOL/退役表或四支柱检查项里追加一条；表是单一真源，改值别猜。
 

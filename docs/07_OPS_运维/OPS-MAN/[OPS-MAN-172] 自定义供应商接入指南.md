@@ -7,12 +7,12 @@
 > 把任意 OpenAI/Anthropic/Gemini 兼容的模型供应商接进 khy 网关（gateway）。本文覆盖**一键预设**与**手动编辑 `custom_providers.json`** 两条路径、`serviceType` 各值含义、字段说明、`khy gateway add` 命令用法、默认模型切换（`model_overrides.json`），以及各供应商 API Key 获取与 `env` 端点覆盖。
 >
 > 实现依据（核实来源）：
-> - 一键预设单一真源：`services/backend/src/services/gateway/providerPresets.js`
-> - 预设端点默认值：`services/backend/src/constants/serviceDefaults.js`
-> - 注册逻辑与 11 种 `serviceType`：`services/backend/src/services/customProviderRegistrar.js`
-> - 元数据落盘（`custom_providers.json` 字段）：`services/backend/src/services/customProviderRegistry.js`
-> - CLI 入口：`services/backend/src/cli/handlers/gatewayProviderKeyPool.js`（`handleGatewayAdd`）
-> - 默认模型覆盖：`services/backend/src/services/gateway/modelCuration.js`
+> - 一键预设单一真源：`runtime/node/backend/src/services/gateway/providerPresets.js`
+> - 预设端点默认值：`runtime/node/backend/src/constants/serviceDefaults.js`
+> - 注册逻辑与 11 种 `serviceType`：`runtime/node/backend/src/services/customProviderRegistrar.js`
+> - 元数据落盘（`custom_providers.json` 字段）：`runtime/node/backend/src/services/customProviderRegistry.js`
+> - CLI 入口：`runtime/node/backend/src/cli/handlers/gatewayProviderKeyPool.js`（`handleGatewayAdd`）
+> - 默认模型覆盖：`runtime/node/backend/src/services/gateway/modelCuration.js`
 
 ---
 

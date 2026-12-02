@@ -15,7 +15,7 @@
 
 - 全部入口都在**仓库根**跑（`cd` 到 `C:\khy-os` 或仓库根）。
 - 加参数用 `--` 透传：`npm run check:layout -- --list=dangling-task`。
-- workspace 专属脚本（如 `arch:god`）不在根 surface 上，须带 `--workspace services/backend`。
+- workspace 专属脚本（如 `arch:god`）不在根 surface 上，须带 `--workspace runtime/node/backend`。
 
 ---
 
@@ -29,7 +29,7 @@
 | `check:version-sync` | `check-version-sync.js` | 红线 R3：pip / npm / backend 三处版本号一致 | 发布前、改任一 `version` 后 |
 | `check:change-safety` | `check-change-safety.js --changed` | 改动面失控、误删、跨区域散射 | 每一步改动之后（三守卫之一） |
 | `check:agent-rules` | `check-agent-rules.js --changed` | `AGENTS.md` 工程规则 1–4（零硬编码 / 状态透明 / 活动式超时 / 无滚动区 UI） | 同上（三守卫之二） |
-| `check:leaf-contract` | `check-leaf-contract.js --changed` | 纯叶子契约（无副作用、可单测） | 改 `services/backend/src/services/**` 叶子后 |
+| `check:leaf-contract` | `check-leaf-contract.js --changed` | 纯叶子契约（无副作用、可单测） | 改 `runtime/node/backend/src/services/**` 叶子后 |
 | `check:node-syntax` | `check-node-syntax.js` | 全仓 JS 语法可解析 | 大批量改 JS 后 |
 | `check:python-syntax` | `run-python.js check-python-syntax.py` | 全仓 Python 语法可解析 | 改 `platform/` / `software/khyquant/` 后 |
 | `check:duplication` | `check-duplication.js` | 重复代码块不超基线 | 抽取/复制代码后 |
@@ -79,7 +79,7 @@
 | `test:one` | `node --test` | **跑单个文件用它**：`npm run test:one -- scripts/tests/xxx.test.js` |
 | `test:scripts` | `node --test "scripts/tests/**/*.test.js"` | 工程脚本测试 |
 | `test:docs` | `node --test "scripts/docs/**/*.test.js"` | 文档站脚本测试 |
-| `test:backend` | `npm run test:all --workspace services/backend` | 后端全量 |
+| `test:backend` | `npm run test:all --workspace runtime/node/backend` | 后端全量 |
 | `test:frontend` | `npm test --prefix apps/ai-frontend` | 前端 |
 | `test:all` | `test:scripts` → `test:docs` → `test:backend` | 提交前 |
 
@@ -159,7 +159,7 @@
 `check:khyos-pins`、`check:pip-packaging`、`check:small-model:safety`、
 `check:maintainer:safety`、`check:maintainer:bootstrap`、`check:ai-chat-ui-control-request`、
 `maintenance:generate`、`docs:pdf:onboarding`、`dev:frontend`、`dev:install`、`deploy`。
-`arch:god` 存在但只定义在 `services/backend/package.json`，须带 `--workspace services/backend`。
+`arch:god` 存在但只定义在 `runtime/node/backend/package.json`，须带 `--workspace runtime/node/backend`。
 
 ---
 

@@ -136,7 +136,7 @@ khy msg off              # 关闭消息能力（持久化 KHY_MSG）
 ## 验证（做完的定义）
 
 ```bash
-cd services/backend
+cd runtime/node/backend
 node --test 'tests/services/messaging/*.test.js'   # 叶子 + store + sender(含 retry) + channels + 路由 + 回复桥 + 龙虾环
 node --test tests/cli/handlers/msgHandler.test.js   # CLI handler（deps 注入，零真实网络）
 ```

@@ -4,13 +4,13 @@
 > `khy backup` 是 Khy-OS 的统一数据备份/恢复入口。本文讲清四件事：**备份集里有什么、没有什么、为什么**；**怎么恢复、恢复前会挡你什么**；**保留策略的确切语义**；以及 **SQLite 为什么绝不允许直接复制 `.db` 文件**。
 >
 > 实现依据（每条结论都可回到代码）：
-> - 资产规则单一真源（纯叶子，零 IO）：`services/backend/src/services/backup/backupAssetPlan.js`
-> - SQLite 热备唯一出口：`services/backend/src/services/backup/sqliteHotCopy.js`
-> - 清单格式与保留策略：`services/backend/src/services/backup/backupManifest.js`
-> - 备份/恢复执行：`services/backend/src/services/backup/backupService.js`、`restoreService.js`
-> - 默认值与阈值（F5：不许散落硬编码）：`services/backend/src/constants/serviceDefaults.js` 的 `BACKUP`
-> - CLI 层：`services/backend/src/cli/handlers/backup.js`
-> - 演练测试：`services/backend/tests/backupRestoreDrill.test.js`（备份 → 破坏 → 恢复 → 校验）
+> - 资产规则单一真源（纯叶子，零 IO）：`runtime/node/backend/src/services/domain/backup/backup/backupAssetPlan.js`
+> - SQLite 热备唯一出口：`runtime/node/backend/src/services/domain/backup/backup/sqliteHotCopy.js`
+> - 清单格式与保留策略：`runtime/node/backend/src/services/domain/backup/backup/backupManifest.js`
+> - 备份/恢复执行：`runtime/node/backend/src/services/domain/backup/backup/backupService.js`、`restoreService.js`
+> - 默认值与阈值（F5：不许散落硬编码）：`runtime/node/backend/src/constants/serviceDefaults.js` 的 `BACKUP`
+> - CLI 层：`runtime/node/backend/src/cli/handlers/backup.js`
+> - 演练测试：`runtime/node/backend/tests/backupRestoreDrill.test.js`（备份 → 破坏 → 恢复 → 校验）
 
 ---
 
@@ -203,7 +203,7 @@ khy backup prune --keep-count 30 --keep-days 90
 ## 十一、验证方式
 
 ```bash
-cd services/backend
+cd runtime/node/backend
 node --test tests/backupRestoreDrill.test.js      # 备份 → 破坏 → 恢复 → 校验（含跨进程并发写入的热备）
 node --test tests/backupNoRawDbCopy.test.js       # F1 静态守卫
 node --test tests/backupAssetPlan.test.js         # 资产规则（分级 / 排除 / 幽灵目录）
@@ -238,4 +238,4 @@ node --test tests/atomicWriteMigration.test.js    # 迁移批次的字节/权限
 
 **已知缺陷，刻意未在本次修复**：第九节的幽灵 `*.json` 目录（`health.js` / `webSearchService.js` / `webToolsService.js` 三个 `getDataDir` 调用点）。备份侧已绕开，但制造它们的上游仍在。
 
-**工具链遗留问题（与本子系统无关，但会误导后来人）**：`services/backend` 的 `npm run test:node` 脚本 glob 为 `tests/**/*.test.js`，覆盖了约 636 个**只能在 jest 下运行**的套件，必然报 `global.describe is not a function`（在本子系统之前的提交上即可复现）。**该脚本在本仓不可能变绿**，请勿把它的失败当成回归；本子系统的验证方式见第十一节。
+**工具链遗留问题（与本子系统无关，但会误导后来人）**：`runtime/node/backend` 的 `npm run test:node` 脚本 glob 为 `tests/**/*.test.js`，覆盖了约 636 个**只能在 jest 下运行**的套件，必然报 `global.describe is not a function`（在本子系统之前的提交上即可复现）。**该脚本在本仓不可能变绿**，请勿把它的失败当成回归；本子系统的验证方式见第十一节。

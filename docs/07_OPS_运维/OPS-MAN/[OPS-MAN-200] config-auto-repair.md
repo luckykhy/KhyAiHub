@@ -107,10 +107,10 @@ RELAY_API_KEY=sk-test
 ## 相关文件
 
 - **纯叶子函数**：
-  - `services/backend/src/services/configRepairPolicy.js`
-  - `services/backend/src/services/gatewayResetPolicy.js`
+  - `runtime/node/backend/src/services/configRepairPolicy.js`
+  - `runtime/node/backend/src/services/gatewayResetPolicy.js`
 - **薄壳服务**：
-  - `services/backend/src/services/configRepairService.js`
-  - `services/backend/src/services/gatewayResetService.js`
+  - `runtime/node/backend/src/services/configRepairService.js`
+  - `runtime/node/backend/src/services/gatewayResetService.js`
 - **接线点**：
-  - `services/backend/src/cli/bootstrap.js` (第 51-87 行)
+  - `runtime/node/backend/src/cli/bootstrap.js` (第 51-87 行)

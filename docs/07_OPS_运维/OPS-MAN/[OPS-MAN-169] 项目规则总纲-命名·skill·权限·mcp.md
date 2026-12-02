@@ -35,7 +35,7 @@ node --check <改动文件>                                  # 语法
 node scripts/ci/check-change-safety.js --changed          # 三守卫之一
 node scripts/ci/check-agent-rules.js --changed            # 三守卫之二
 node scripts/ci/check-repo-layout.js                      # 三守卫之三：层级/根目录/索引/任务入口（刻意全仓扫，无 --changed）
-npm run arch:god --workspace services/backend             # 改动文件不得新增超限（archDebtScan --god-report）
+npm run arch:god --workspace runtime/node/backend             # 改动文件不得新增超限（archDebtScan --god-report）
 node scripts/maintenance/gen-codeowners.js                # 维护映射表 → CODEOWNERS
 git diff --exit-code .github/CODEOWNERS                   # 重生成后无脏 diff = 生成器与真源一致
 node --test scripts/tests/maintainerMapDocCoverage.test.js # 映射表覆盖每个 docs 分类
@@ -46,7 +46,7 @@ node --test scripts/tests/maintainerMapDocCoverage.test.js # 映射表覆盖每�
 > **路径更正（2026-08-15）**：`check-change-safety.js` 与 `check-agent-rules.js` 位于
 > `scripts/ci/`，不在 `scripts/` 根；本文此前写的 `node scripts/check-change-safety.js`
 > 已失效。`arch:god` 只定义在 `runtime/node/backend/package.json`，须带
-> `--workspace services/backend` 或先 `cd services/backend`。
+> `--workspace runtime/node/backend` 或先 `cd runtime/node/backend`。
 > 原文引用的 `npm run maintainer:check` 在任何 `package.json` 中**都不存在**，
 > 已替换为上面三条真实可跑的等价命令。全量任务入口对照见
 > `[OPS-MAN-174] 任务入口总表.md`。

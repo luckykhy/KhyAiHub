@@ -22,7 +22,7 @@
 
 | 分组 | 文件数 | 行数变化 | 性质 |
 |---|---|---|---|
-| `services/backend` | 1410 | +67,456 / −75,725 | **真实在途工作，必须保留** |
+| `runtime/node/backend` | 1410 | +67,456 / −75,725 | **真实在途工作，必须保留** |
 | `*.html`（孪生） | 697 | +3,767 / −16,783 | **生成物漂移，噪声** |
 | 其余 | 642 | +70,582 / −315,978 | 真实工作为主 |
 
@@ -92,13 +92,13 @@
 
 ```
 工作树脏 (3466)
-├── L1 真实在途工作 (services/backend 等)  → 保留，走正常提交
+├── L1 真实在途工作 (runtime/node/backend 等)  → 保留，走正常提交
 ├── L2 生成物漂移 (html 孪生)              → 重生成后提交（或调设计）
 ├── L3 应忽略的运行时目录 (8 类)           → 补 .gitignore
 └── L4 根目录渣 + 已跟踪误删               → 清理 / 恢复
 ```
 
-**为什么不能一把梭**：`git checkout .` 会**连同 L1 一起丢掉**（`services/backend` 有 +67k 行未提交工作）；`git clean -fd` 会删掉未跟踪的**新测试文件**（如 `apps/ai-frontend/src/composables/useGateway.test.js`）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。
+**为什么不能一把梭**：`git checkout .` 会**连同 L1 一起丢掉**（`runtime/node/backend` 有 +67k 行未提交工作）；`git clean -fd` 会删掉未跟踪的**新测试文件**（如 `apps/ai-frontend/src/composables/useGateway.test.js`）。这正是本仓库历史上反复「清完又脏、脏了再清」的根因。
 
 ---
 
@@ -227,7 +227,7 @@ else
 fi
 ```
 
-**为什么是 advisory 而非硬门**：`services/backend` 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 `--no-verify`，让整套守卫失效。
+**为什么是 advisory 而非硬门**：`runtime/node/backend` 有 1400+ 文件在途，硬门会立刻挡住所有提交，反而逼人用 `--no-verify`，让整套守卫失效。
 
 ### M5 · 定位并修掉「裸 Markdown 输出」脚本（防根因 3 复发）
 
@@ -251,7 +251,7 @@ npm run git:status:report
 ```
 工作树体检报告
 ────────────────────────────────────
-L1 真实在途工作   services/backend 等      1410 项   ← 请正常提交
+L1 真实在途工作   runtime/node/backend 等      1410 项   ← 请正常提交
 L2 生成物漂移     *.html 孪生               697 项   ← 跑 npm run docs:build
 L3 应忽略残留     .ai/hq, .zcode, ...        xxx 项   ← 见 M1 补 .gitignore
 L4 根目录渣       0 字节怪文件                4 项   ← 见 M2
@@ -397,7 +397,7 @@ git status --porcelain=v1 -z | ...   # 取 D 条目
 # 交叉比对后：499 项全部命中 HEAD
 
 # 分组规模
-git diff --numstat -- services/backend   # +67,456 / -75,725
+git diff --numstat -- runtime/node/backend   # +67,456 / -75,725
 git diff --numstat -- '*.html'           # +3,767 / -16,783
 
 # 忽略缺口逐项实测
