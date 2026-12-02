@@ -140,11 +140,52 @@
 
 `[DESIGN-LAY-003]` LAYOUT-004 规定隔离区根为 `.khyos/housekeeping/<日期>/`，且**必须留 manifest 才能原路撤回**。实测复核（2026-09-18）：该根**已存在**，含 `2026-09-17/`、`2026-09-17-doc-plan/`、`2026-09-18/`、`2026-09-18-b10/` 四个批次与 `manifests/`，且**处于 git 跟踪之下**——这正是撤回能力成立的前提。所以缺口**不是**「回收站不存在」，而是**「数据侧从未接入」**：`.khy/` 的 211 项里没有一项进过回收站，66 个诊断转储与 19 个零引用孤儿因此只能继续在 `.khy/` 根上充平面。
 
-本篇不新建第二套回收站，而是**把数据侧接上这条已验证可用的线**：`check-data-layout.js` 在 S2 起把 §0 实测清单里的可再生项搬入 `housekeeping/<日期>/<原相对路径>`，并写 `manifest.jsonl`（原路径、新路径、sha256、时间、任务号）。**接入时的硬约束**：被搬项与 manifest 必须落在 git 跟踪区（`.khyos/housekeeping/`），**不得**落进被整目录排除的 `.khy/` 内，否则撤回能力随跟踪状态静默消失（详见 §6.11）。**首次必须先 dry-run 出清单，人工过目后才执行。**
+本节记录 2026-09-18 的历史设计。2026-12-02 起，数据侧回滚以 §2.6 与 §6.11 为准：manifest 的 sha256 与独立备份是回滚依据，不再要求被迁数据进入 git。实际迁移仍须先 dry-run、人工过目，且本批不执行搬移。
 
 ### 2.5 平面元数据（数据态根的「楼层索引」）
 
-数据态根**只允许 1 个条目**：`00_INDEX_data.md`（由执行器生成，不手写），列出五档 × 八族各自的条目数、最近访问时间、备份档与一句话语义。定位成本从「ls 211 项人眼扫」降到「读 1 个索引 + 下 2 层」。
+数据态根**只允许 1 个条目**：`00_INDEX_data.md`（由执行器生成，不手写），列出五档 × 八族各自的条目数、最近访问时间、备份档与一句话语义。定位成本从「ls 211 项人眼扫」降到「读 1 个索引 + 下 2 层」。`tier-roots.json` 是 T3/T4 外迁标记，不是第二份索引。
+
+### 2.6 当前过渡态读写规则（2026-12-02）
+
+> 本节只收敛**新增写入与处置顺序**，不授权搬移、删除或清空任何存量数据。落点真源仍是 `DATA-LOCATIONS.json` 与 `dataHome.js` 的 `DATA_PATHS`；本节不另建路径表。
+
+#### 新写入判据
+
+1. **先判生命周期，再判领域**：不可再生 → `T0-authoritative`；领域数据 → `T1-domains/<领域>`；可再生 → `T2-regenerable`；留痕 → `T3-archives`；一次性转储 → `T4-transient`。
+2. **代码必须经解析器**：新写入点使用 `getDataDir()` / `getProjectDataDir()` / `getTransientHome()` 等既有入口，禁止直接拼数据根或旧目录名。
+3. **没有登记就暂停落地**：新目录或新文件先补 `DATA-LOCATIONS.json`，再改写入方；不能先把数据写进 `_unsorted/` 或数据根。
+4. **根层不是落点**：`works/data/khy/` 根层只保留五档、生成的 `00_INDEX_data.md` 与已登记的 `tier-roots.json`。历史根文件不因本规则被删，但不得新增。
+
+#### 旧目录处置
+
+2026-12-02 实测数据根有 **48 个非 T 档目录**，分为三类：
+
+| 类别 | 目录 | 处置 |
+| --- | --- | --- |
+| 已有逻辑名映射（22） | `agent-workspaces`、`ai_gateway_customer_usage.json`、`ai_gateway_logs`、`ai_gateway_pricing.json`、`apps`、`bin`、`cache`、`commands`、`computerUse`、`conversations`、`extensions`、`feedback`、`file_history`、`im`、`khyquant`、`logs`、`memory`、`projects`、`skills`、`sync`、`updates`、`workflows` | 存量保留；既有逻辑名调用继续经 `DATA_PATHS` 解析。不得直接写旧实体目录，也不得因新路径存在而删除旧数据。 |
+| 未映射但需按活跃写入或契约语义核验（13） | `amoo`、`canary`、`core`、`gitignore-review`、`heartbeat`、`payloads`、`phone-collect`、`proxy_certs`、`runtime-owner-leases`、`security-audit`、`selfHeal`、`skill-ledger`、`skills_cache.json` | **在途核验**：先补登记与写入方清单，再决定停写或迁移；当前不得删除、清空或当作孤儿。`canary/ledger.jsonl` 是已登记的 append-only 台账，永不裁剪。 |
+| 未映射且用途待确认（13） | `amoo-drive`、`amoo-project`、`design`、`doc-drift`、`drafts`、`khyos`、`log-analysis`、`mobile-link`、`perf`、`soc-poc`、`tmp-clipboard-png`、`tui-redesign`、`ui-redesign` | **待裁决**：默认不新增写入；先查引用、所有者和最近写入时间，不得凭名称或“无引用”直接清理。`khyos/` 是两根合并后的历史残留，不自动并入。 |
+
+上表是**处置台账**，不是迁移授权。目录被移入某一类后，只有完成该类的登记、引用改向和备份验证，才能进入下一批迁移。
+
+#### 根层历史文件
+
+- `api_keys.json`、`credentials.json`、`settings.json`、`permissions.json`、`tool_permissions*.json` 等按敏感或权威数据处理；迁移必须保持权限位，禁止打印内容。
+- `*_probe*`、`probe-*`、`_probe*`、`tmp-*`、`*.log`、`*.out`、`*.tmp` 只按候选转储登记，不自动删除。
+- SQLite 主库与 `-wal` / `-shm` 视为一组；迁移前 checkpoint，迁移后验证读写与备份恢复。
+- 根层不得为了“看起来整齐”制造 README、别名目录或软链；说明统一写在规范中，索引由现有生成器产出。
+
+#### 迁移与回滚门槛
+
+任一旧目录实际迁移前必须同时满足：
+
+1. 写入方、读取方与外部工具清单完整，未映射项已补登记。
+2. 生成 dry-run 清单，包含原路径、目标路径、类型、大小、sha256 与所有者。
+3. 存量有独立备份；`works/data/` 被 gitignore，**不能把 git 当作数据回滚手段**。
+4. 先迁可再生档验证，再迁 T1；T0 与凭据逐项审批，T3 append-only 不随清理迁移。
+5. 迁移后跑数据布局检查、存储状态检查和最小读写回归；失败按 manifest 原路恢复。
+6. 本仓不再新建 junction/symlink 作为兼容别名；旧逻辑名由解析器兼容，不制造第二份数据。
 
 ---
 
@@ -189,9 +230,9 @@
 
 **禁止一次性移动。** 三态的条目定位方分别是 3583 个源文件（含 256 处 `.khy` 字面量、52 个文件完全不 import `dataHome`）、`docs:verify` 编号检查、以及 110 个数据子目录名。因此：
 
-1. **移动即建链接**：老路径留 junction/symlink 指向新路径。Windows 无符号链接权限时用 junction（`mklink /J`），POSIX 用 symlink。链接在 §7 S4 毕业前不得回收。
+1. **不再新建兼容别名**：2026-11-19 用户裁决仓库不再使用 junction/symlink。存量旧目录原样保留，兼容由 `DATA_PATHS` 逻辑名解析承担；不得为迁移新建链接，也不得复制一份数据充当别名。磁盘上的历史链接只登记，不自动续建。
 2. **代码引用改向单点**：一切路径拼接必须经 `utils/dataHome.js` 的 13 个导出（`getDataDir` / `getBaseDataDir` / `getAppDataDir` / `getProjectDataDir` / …）。**先补档、再改档**：在 `dataHome.js` 引入 §5.1 的 `DATA_PATHS` 常量表，`getDataDir(sub)` 一律改为查表。
-3. **`dataHome` 不识别新结构时绝不报错**：查不到映射即回退老路径并记 `[data-layout-fallback]`，防迁移半成品导致数据分裂。
+3. **未映射不等于允许新增写入**：既有读取为兼容可回退老路径并记 `[data-layout-fallback]`；新写入点查不到映射时必须先补登记，不得借 fallback 继续在数据根或 `_unsorted/` 扩张。
 4. **那 52 个不 import `dataHome` 的文件是 S1 阶段的主要观测对象**：执行器每次运行报告「绕表直拼 `.khy/...`」的命中数，作为 §7 S2→S3 的样本来源。
 5. **递归删除只准走一个咽喉**：`utils/ephemeralTmp.js`。新结构里 T0/T3 档一律拒绝递归删除（实测当前递归删除只散在 `ephemeralTmp.js` 与 6 个 agent adapter，收敛面很小，这是本方案可落地的前提）。
 
@@ -210,7 +251,7 @@
 8. **SQLite 的 `-wal`/`-shm` 与主库必须同父目录**：移动库必须整组同移，且移动前必须走 checkpoint，否则 WAL 落在老路径导致静默丢数据。
 9. **版本同步轨道不受影响**：本方案不触碰 `pyproject.toml` / 三个 `package.json` 的版本字段（红线 R3 / `PROCESS-002`）。
 10. **不引入新的无门规则**：本篇若缺 §7 的执行器，就只是一篇散文。规则 ID `LAYOUT-007` 必须与 `check-data-layout.js` 双向可达（`check:rules`）。
-11. **`.khy/` 没有 git 兜底**：实测 `git ls-files .khy` = **0**（`.gitignore:54` 整目录排除），故 §5 的一切 `.khy/` 搬移**不能用 `git mv` / `git checkout` 当回滚手段**——`manifest.jsonl` 的 sha256 是唯一回滚路径。推论（可执行要求）：**manifest 与被搬项必须落在 git 跟踪区**。实测对照：`.khyos/housekeeping/**` 是**已跟踪**的（`.gitignore` 未排除 `.khyos/`），这就是 LAY-004 的撤回能力成立的前提；若把回收站放进 `.khy/` 下，撤回能力会随跟踪状态一起静默消失。**没有 manifest 就不许搬**，dry-run 不产生任何文件移动。
+11. **`.khy/` 没有 git 兜底**：实测 `git ls-files .khy` = **0**（`.gitignore:54` 整目录排除），故 §5 的一切 `.khy/` 搬移**不能用 `git mv` / `git checkout` 当回滚手段**——2026-12-02 修订：现行回滚依据是 **manifest 的 sha256 + 独立备份**；manifest 可随数据保存在受控备份中，仓内只登记不含敏感内容的迁移台账。旧要求「manifest 与被搬项都进 git」与数据忽略契约冲突，该历史要求不再适用。**没有 manifest 和独立备份就不许搬**，dry-run 不产生任何文件移动。
 12. **新增根必须同时进分发排除清单**：本篇新增的 `.state/`（以及任何新数据根）若不同时加入 `npm pack` / 便携包的排除，就正好复现 `check-runtime-placement.js` 防的那类事故——`.khy`/`.db` 随 tarball 发出去，泄露用户数据与密钥。守卫顺序：先改排除清单与 `.dockerignore`/`MANIFEST.in`，再建目录。
 
 ---
