@@ -284,6 +284,8 @@ function _sessionPersistFastEnabled(env = process.env) {
 // 不变量:count === 文件行数(只追加,从不截断);故与原「读文件数行」逐路径等价——包括
 // 压缩/orphan-pop 使 messages.length < count 时两者都「不追加」直到再次越过历史高水位。
 const _appendIndexCache = new Map(); // jsonlFile(abs) -> { count, lastUuid }
+// 每个快照路径只允许最新一次 persist 的延迟写落地，防止旧 setImmediate 覆盖新 artifact。
+const _snapshotWriteTokens = new Map(); // snapshotPath(abs) -> object token
 
 /**
  * 耐久 append:把一行写入文件并 fsync 到稳定存储。
@@ -309,6 +311,121 @@ function _appendDurable(filePath, data) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+// ── 单写者租约（ownerLease，对标 mcode runtime-owner-leases/）─────────────
+// JSONL transcript 是 resume/rewind 的**主恢复产物**，此前 append 只有 fsync
+// （进程内耐久）没有跨进程互斥：两个进程同写一个 dataHome 会把行交错成半行 JSON，
+// 之后每次 resume 都读坏。租约把「谁能追加」收敛成一个写者。
+//
+// 三条语义，逐条对应任务书的降级要求：
+//   ① 拿不到租约 → **不写**，并发出一条 loud notice（不是静默丢弃，也不是静默双写）；
+//   ② 租约被中途接管 → 同样不写 + notice；
+//   ③ 门控 KHY_OWNER_LEASE=0 / 模块不可用 → 无租约，行为与今日逐字节一致。
+//
+// 自愈：上次抢占失败超过 RETRY_MS 后会重试一次 acquire，所以对端崩溃后本进程
+// 能在下一轮接管，不需要重启。
+const _LEASE_RETRY_MS = 5_000;
+let _sessionLease = null;
+let _sessionLeaseRefusal = null;
+let _sessionLeaseLastTry = 0;
+let _sessionLeaseNoticeKey = '';
+
+function _ensureSessionLease(now = Date.now()) {
+  if (_sessionLease) {
+    return;
+  }
+  if (_sessionLeaseRefusal && now - _sessionLeaseLastTry < _LEASE_RETRY_MS) {
+    return; // 冷却中：不每条消息都去撞一次锁
+  }
+  _sessionLeaseLastTry = now;
+  try {
+    const ownerLease = require('./ownerLease');
+    if (!ownerLease.isEnabled()) {
+      return; // 门控关 → 无租约
+    }
+    const r = ownerLease.acquire(ownerLease.LEASE_NAMES.SESSION_WRITER, {
+      processLabel: 'session',
+    });
+    if (r.ok && r.lease) {
+      _sessionLease = r.lease;
+      _sessionLeaseRefusal = null;
+      return;
+    }
+    if (r.degraded) {
+      return;
+    }
+    _sessionLeaseRefusal = r.reason || '租约获取失败';
+  } catch (err) {
+    // 模块不可用：记下原因并按「拿不到」走同一条拒绝路径，不静默放行。
+    _sessionLeaseRefusal = `租约模块不可用（${(err && err.message) || err}）——按 fail-closed 拒绝写入`;
+  }
+}
+
+/** 同一原因只 notice 一次（避免每条消息刷屏），换原因立即再 notice。 */
+function _noticeLeaseRefusalOnce(reason) {
+  if (_sessionLeaseNoticeKey === reason) {
+    return;
+  }
+  _sessionLeaseNoticeKey = reason;
+  try {
+    console.error(`[sessionPersistence] ${reason}`);
+  } catch {
+    /* console 不可用 → 至少不改写行为 */
+  }
+}
+
+/**
+ * 写入前校验「我仍是会话 JSONL 的唯一写者」。
+ * @returns {{ok:boolean, reason?:string}} ok=false 时调用方**不得**写入。
+ */
+function _assertSessionLeaseOwner() {
+  _ensureSessionLease();
+  if (!_sessionLease) {
+    if (_sessionLeaseRefusal) {
+      _noticeLeaseRefusalOnce(_sessionLeaseRefusal);
+      return { ok: false, reason: _sessionLeaseRefusal };
+    }
+    return { ok: true }; // 门控关 / 降级 → 与今日一致
+  }
+  try {
+    const ownerLease = require('./ownerLease');
+    const gate = ownerLease.assertStillOwner(_sessionLease);
+    if (!gate.ok) {
+      _noticeLeaseRefusalOnce(gate.reason || '已不再是租约持有者');
+      return { ok: false, reason: gate.reason };
+    }
+  } catch {
+    /* 校验失败 → 不新增拒绝路径（acquire 已失败过才会到这儿） */
+  }
+  return { ok: true };
+}
+
+/** 租约现状（供 /status 与测试观测）。 */
+function getSessionLeaseStatus() {
+  return {
+    held: !!_sessionLease,
+    owner: _sessionLease
+      ? { pid: _sessionLease.pid, instanceId: _sessionLease.instanceId, acquiredAt: _sessionLease.acquiredAt }
+      : null,
+    refusal: _sessionLeaseRefusal,
+  };
+}
+
+/** 释放会话写租约（进程收尾用）。幂等。 */
+function releaseSessionLease() {
+  if (!_sessionLease) {
+    return;
+  }
+  try {
+    _sessionLease.release();
+  } catch {
+    /* best-effort */
+  }
+  _sessionLease = null;
+  _sessionLeaseRefusal = null;
+  _sessionLeaseNoticeKey = '';
+  _sessionLeaseLastTry = 0;
 }
 
 // ── [DESIGN-ARCH-163] D3 图片引用化持久(content-addressed image_ref)──
@@ -491,6 +608,13 @@ function appendMessage(sessionId, msg, parentUuid = null, projectDir = null) {
       entry._toolCalls = msg._toolCalls;
     }
     if (
+      msg._desktopTranscript &&
+      typeof msg._desktopTranscript === 'object' &&
+      Object.keys(msg._desktopTranscript).length > 0
+    ) {
+      entry._desktopTranscript = msg._desktopTranscript;
+    }
+    if (
       msg._turnStats &&
       typeof msg._turnStats === 'object' &&
       Object.keys(msg._turnStats).length > 0
@@ -536,6 +660,13 @@ function appendMessage(sessionId, msg, parentUuid = null, projectDir = null) {
   // 耐久写:每轮收尾写的 transcript 是 resume/rewind 主恢复产物,append 后 fsync 刷盘
   // (与 snapshot _writeAtomic / 文件头 G6 标准一致),让「完成即落盘」落到稳定存储。
   // 门控 KHY_DURABLE_TRANSCRIPT 关 → 字节回退到 fs.appendFileSync(无 fsync)。
+  //
+  // 单写者租约前置:拿不到/已失去租约 → **不写**(返回 null),并由
+  // _assertSessionLeaseOwner 发出一次 loud notice。宁可少写一行让人看见,
+  // 也不两个进程交错写把 JSONL 写成半行。
+  if (!_assertSessionLeaseOwner().ok) {
+    return null;
+  }
   _appendDurable(jsonlFile, JSON.stringify(entry) + '\n');
 
   // DESIGN-ARCH-047 P2: 防篡改 sidecar 哈希链（与 JSONL 并列、append-only）。
@@ -773,15 +904,17 @@ function persistSession(sessionId, state) {
       }
     }
 
+    let appendedCount = 0;
     for (let i = existingCount; i < messages.length; i++) {
       const result = appendMessage(sessionId, messages[i], parentUuid, bucketDir);
       if (result) {
         parentUuid = result.uuid;
+        appendedCount += 1;
       }
     }
-    // 更新记忆:count 恒等于现文件行数(= messages.length),lastUuid 为链尾。
+    // 只有真实追加成功的行才推进缓存；lease 拒写时下一次必须从真实磁盘位置重试。
     if (_fast) {
-      _appendIndexCache.set(jsonlFile, { count: messages.length, lastUuid: parentUuid });
+      _appendIndexCache.set(jsonlFile, { count: existingCount + appendedCount, lastUuid: parentUuid });
     }
   } else if (_fast) {
     // 未追加(含压缩/orphan-pop 使 messages.length ≤ existingCount)也把播种值写回缓存,
@@ -802,6 +935,8 @@ function persistSession(sessionId, state) {
   };
 
   const _snapshotPath = _filePath(sessionId, bucketDir);
+  const _snapshotToken = {};
+  _snapshotWriteTokens.set(_snapshotPath, _snapshotToken);
   const _writeSnapshot = () => {
     _writeAtomic(_snapshotPath, JSON.stringify(data, null, 2));
 
@@ -822,8 +957,9 @@ function persistSession(sessionId, state) {
   // 与同步写字节相同)。首轮/fork/新会话(cache miss)仍同步写,保证紧随其后的同步读回(如
   // /fork → resumePersistedSession 取 title/model/metadata)拿得到。门控关 → 一律同步(逐字节
   // 回退今日行为,含 _writeAtomic 抛错向上传播)。
-  if (_fast && _cacheHit) {
+  if (_fast && _cacheHit && state.syncSnapshot !== true) {
     setImmediate(() => {
+      if (_snapshotWriteTokens.get(_snapshotPath) !== _snapshotToken) return;
       try {
         _writeSnapshot();
       } catch {
@@ -892,11 +1028,23 @@ function restoreSession(sessionId, opts = {}) {
     } catch {
       /* ok */
     }
+    const snapshotMessages = Array.isArray(meta.messages) ? meta.messages : [];
+    const snapshotByUuid = new Map(
+      snapshotMessages
+        .filter((m) => m && typeof m === 'object' && m.uuid)
+        .map((m) => [m.uuid, m])
+    );
+    const snapshotAssistants = snapshotMessages.filter(
+      (m) => m && typeof m === 'object' && m.role === 'assistant'
+    );
+    const artifactKeys = ['_timeline', '_toolCalls', '_turnStats', '_desktopTranscript'];
+    let assistantOrdinal = 0;
     return {
       sessionId,
       title: meta.title || '',
       model: meta.model || '',
-      messages: chain.map((e) => {
+      messages: chain.map((e, index) => {
+        const currentAssistantOrdinal = e.role === 'assistant' ? assistantOrdinal++ : -1;
         const m = {
           role: e.role,
           content: e.content,
@@ -904,6 +1052,37 @@ function restoreSession(sessionId, opts = {}) {
           parentUuid: e.parentUuid,
           timestamp: e.timestamp,
         };
+        // JSONL 行本身可能已带产物；快照通常更新（attachTurnArtifacts 在行追加后执行），
+        // 因此按 uuid 覆盖，再以同下标角色/内容一致作为老会话的安全兜底。
+        const snapshotAssistant = currentAssistantOrdinal >= 0
+          ? snapshotAssistants[currentAssistantOrdinal]
+          : null;
+        const snapshotMessage =
+          snapshotByUuid.get(e.uuid) ||
+          snapshotMessages.find((m) =>
+            m &&
+            m.role === e.role &&
+            JSON.stringify(m.content) === JSON.stringify(e.content) &&
+            artifactKeys.some((key) => m[key] !== undefined)
+          ) ||
+          (snapshotAssistant && artifactKeys.some((key) => snapshotAssistant[key] !== undefined)
+            ? snapshotAssistant
+            : null) ||
+          (snapshotMessages[index] &&
+          snapshotMessages[index].role === e.role &&
+          JSON.stringify(snapshotMessages[index].content) === JSON.stringify(e.content)
+            ? snapshotMessages[index]
+            : null);
+        if (e.isMeta !== undefined || snapshotMessage?.isMeta !== undefined) {
+          m.isMeta = e.isMeta === true || snapshotMessage?.isMeta === true;
+        }
+        if (e.isCompactSummary !== undefined || snapshotMessage?.isCompactSummary !== undefined) {
+          m.isCompactSummary = e.isCompactSummary === true || snapshotMessage?.isCompactSummary === true;
+        }
+        for (const key of artifactKeys) {
+          if (e[key] !== undefined) m[key] = e[key];
+          if (snapshotMessage && snapshotMessage[key] !== undefined) m[key] = snapshotMessage[key];
+        }
         // 把回溯字段(checkpointId)从 JSONL 条目搬回消息(门控关 → 恒等,m 不变)。
         try {
           require('./rewindResume').carryRewindFields(e, m);
@@ -1385,6 +1564,10 @@ module.exports = {
   _imageBlockToRef,
   _resolveImageRefs,
   IMAGE_PERSIST_MAX_BYTES,
+  // 单写者租约（ownerLease）观测/收尾
+  getSessionLeaseStatus,
+  releaseSessionLease,
+  _assertSessionLeaseOwner,
 };
 
 // Register as the bulk session source for sessionSearchIndex.reindexAll, so the

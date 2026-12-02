@@ -143,11 +143,12 @@ async function optimizePrompt(options = {}) {
           : DEFAULT_TIMEOUT_MS;
 
     let timedOut = false;
-    const call = gw.generate(raw, {
+    const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+    const call = gw.generate(raw, withAuxiliaryOptions({
       system: buildOptimizerSystem(),
       temperature: 0.2,
       maxTokens: 3000,
-    });
+    }));
     let timer = null;
     const guard = new Promise((resolve) => {
       timer = setTimeout(() => {

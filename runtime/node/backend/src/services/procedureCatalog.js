@@ -31,6 +31,7 @@
 // 委托 flagRegistry 单一声明式真源;注册表自门控(KHY_FLAG_REGISTRY)关时,逐字节回退到本文件
 // 私有 _off 手写判定(CANON 4 词 + 归一)。此模式照抄自 promptTemplateCatalog.js / goalStopGate.js。
 const flagRegistry = require('./flagRegistry');
+const { assessInformationSource } = require('./domain/query/search/searchNecessity');
 const _FALSY = new Set(['0', 'false', 'off', 'no']);
 function _off(v) {
   return v !== undefined && _FALSY.has(String(v).trim().toLowerCase());
@@ -453,6 +454,13 @@ function matchProcedure(signal, env) {
     const { text, toolName } = _normSignal(signal);
     if (!text && !toolName) {
       return null;
+    }
+    // 本地读取/本地项目调研都不应被泛化词推进联网 SOP;显式 Web 工具信号仍优先。
+    if (!toolName) {
+      const source = assessInformationSource(text).source;
+      if (source === 'local-read' || source === 'local-research') {
+        return null;
+      }
     }
     let best = null;
     let bestScore = 0;

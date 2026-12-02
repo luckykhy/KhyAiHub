@@ -23,6 +23,18 @@ const DEFAULT_MAX_CONTEXT_CHARS = 2_400;
 // Snippet length fed to the embedding model — same order as memory-side vectorRecall:
 // model context is limited and the long tail adds little semantics.
 const DEFAULT_EMBED_SNIPPET_CHARS = 500;
+// T-032: session-wide injected-character budget, value aligned with ZCode's
+// MEMORY_RECALL_SESSION_CHARACTER_LIMIT. Per-call maxChars bounds a single
+// injection only; without a cumulative cap a long session keeps growing the
+// RAG prefix turn after turn.
+const DEFAULT_SESSION_CHAR_BUDGET = 61_440;
+// Bucket key for callers that pass no sessionId.
+const PROCESS_BUDGET_KEY = '__process__';
+// T-030 coverage thresholds: <0.5 of the query's content words covered ⇒ drop,
+// partial coverage that still reaches half ⇒ demote. Rationale lives with
+// _coverageAdjust below.
+const TERM_COVERAGE_DROP = 0.5;
+const TERM_COVERAGE_DEMOTE = 0.6;
 
 const _cache = new Map();
 
@@ -72,6 +84,30 @@ function _embeddingEnabled() {
 
 function _embedSnippetChars() {
   return _envInt(process.env.KHY_RAG_EMBED_SNIPPET_CHARS, DEFAULT_EMBED_SNIPPET_CHARS, 80, 8000);
+}
+
+// T-030/T-031/T-032 gates, default on. Turning one off must fall back
+// byte-for-byte to the pre-change behavior, so every branch below reads its
+// gate at call time instead of memoizing it.
+function _termCoverageEnabled() {
+  return _envBool(process.env.KHY_RAG_TERM_COVERAGE, true);
+}
+
+function _stalenessNoteEnabled() {
+  return _envBool(process.env.KHY_RAG_STALENESS_NOTE, true);
+}
+
+function _sessionBudgetEnabled() {
+  return _envBool(process.env.KHY_RAG_SESSION_BUDGET, true);
+}
+
+function _sessionCharBudget() {
+  return _envInt(
+    process.env.KHY_RAG_SESSION_CHAR_BUDGET,
+    DEFAULT_SESSION_CHAR_BUDGET,
+    1,
+    10_000_000
+  );
 }
 
 function _isGreetingLike(text = '') {
@@ -205,6 +241,85 @@ function _expandWithSynonyms(tokens) {
   return [...expanded];
 }
 
+// ── T-030: term coverage for multi-content-word queries ──
+// ZCode's selector prompt explicitly says to avoid picking memories on
+// keyword-only overlap; the lexical floor here shares that failure mode (a
+// single gram hit can carry a candidate past the score threshold). Content
+// words are the query's runs (CJK spans / latin words) minus stopwords. There
+// is no Chinese segmenter, so the filter can only drop runs that are entirely
+// a function word — mixed runs like "怎么在" stay in, keeping the rule
+// conservative (it fires less, never on fabricated word boundaries).
+const _CONTENT_STOPWORDS = new Set([
+  '的', '了', '呢', '吧', '吗', '啊', '呀', '在', '和', '与', '或', '请', '帮',
+  '我', '你', '他', '她', '它', '这个', '那个', '什么', '怎么', '怎样', '如何',
+  '为什么', '为啥', '哪', '哪个', '哪些', '请问', '麻烦', '关于', '还是', '以及',
+  '就是', '可以', '应该', '需要', '看看', '一下', '一些',
+  'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'and', 'or', 'is', 'are',
+  'was', 'were', 'be', 'what', 'how', 'why', 'when', 'where', 'which', 'who',
+  'that', 'this', 'it', 'its', 'please',
+]);
+
+// Per content word: the token grams of that word plus grams of its synonyms,
+// so a doc answering 止损 with stop_loss still counts as hitting the word.
+function _coverageWordTokens(run) {
+  const tokens = _tokenize(run);
+  const set = new Set(tokens);
+  for (const t of tokens) {
+    const syns = _SYNONYMS[t];
+    if (syns) {
+      for (const s of syns) {
+        for (const st of _tokenize(s)) {
+          set.add(st);
+        }
+      }
+    }
+  }
+  return set;
+}
+
+// null ⇒ rule not applicable (gate off, or fewer than 2 content words — a
+// single-word query has nothing to be "keyword-only" about).
+function _coverageWords(query = '') {
+  if (!_termCoverageEnabled()) {
+    return null;
+  }
+  const runs = (String(query || '')
+    .toLowerCase()
+    .match(/[\u4e00-\u9fff]+|[a-z0-9_]+/g) || []).filter((run) => !_CONTENT_STOPWORDS.has(run));
+  if (runs.length < 2) {
+    return null;
+  }
+  return runs.map(_coverageWordTokens);
+}
+
+function _coverageHits(wordTokenSets, docTokens) {
+  let hits = 0;
+  for (const set of wordTokenSets) {
+    for (const token of set) {
+      if (docTokens.has(token)) {
+        hits += 1;
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+// coverage = matched content words / total content words. The hit test reuses
+// the same token-gram semantics the lexical scorer rewards, so coverage asks
+// whether that rewarded matching actually spans several query words rather
+// than one. <0.5: the candidate misses over half the query's facets —
+// keyword-only overlap, drop it. <1 (typically a 2-word query hitting one
+// word): demote, don't drop — it may still be the only recall available, and
+// ZCode's rule is "avoid", not "forbid".
+function _coverageAdjust(covWords, docTokens, score) {
+  const coverage = _coverageHits(covWords, docTokens) / covWords.length;
+  if (coverage < TERM_COVERAGE_DROP) {
+    return null;
+  }
+  return coverage < 1 ? score * TERM_COVERAGE_DEMOTE : score;
+}
+
 function _overlapScore(queryTokens = [], text = '', expandedTokens = null) {
   if (!queryTokens.length) {
     return 0;
@@ -297,6 +412,7 @@ function _keywordScore(query = '', keywords = []) {
 function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
   const qTokens = _tokenize(query);
   const expandedTokens = _expandWithSynonyms(qTokens);
+  const covWords = _coverageWords(query);
   let raw = [];
 
   try {
@@ -326,7 +442,14 @@ function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
       }
     }
     const coverageBoost = qTokens.length > 0 ? (covered / qTokens.length) * 0.06 : 0;
-    const score = overlap * 0.55 + kw * 0.2 + titleBoost + sourceBoost + coverageBoost;
+    let score = overlap * 0.55 + kw * 0.2 + titleBoost + sourceBoost + coverageBoost;
+    if (covWords) {
+      const adjusted = _coverageAdjust(covWords, docTokenSet, score);
+      if (adjusted === null) {
+        return null;
+      }
+      score = adjusted;
+    }
     return {
       kind: 'knowledge',
       source: String(entry.source || 'builtin'),
@@ -335,12 +458,15 @@ function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
       title,
       content,
       keywords,
+      // T-031: only learned entries carry a recording time; builtin stays null
+      // and gets no point-in-time marker.
+      learnedAt: entry.learnedAt || null,
       score,
     };
   });
 
   return scored
-    .filter((item) => item.score > 0.06 && item.content)
+    .filter((item) => item && item.score > 0.06 && item.content)
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.max(1, limit));
 }
@@ -348,6 +474,7 @@ function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
 function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
   const qTokens = _tokenize(query);
   const expandedTokens = _expandWithSynonyms(qTokens);
+  const covWords = _coverageWords(query);
   try {
     const index = require('./sessionSearchIndex');
     if (typeof index.init === 'function') {
@@ -371,7 +498,15 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
         const ageMs = Math.max(0, Date.now() - Number(row.timestamp || Date.now()));
         const ageDays = ageMs / (24 * 60 * 60 * 1000);
         const recency = Math.max(0, 1 - ageDays / 45);
-        const score = overlap * 0.52 + bm25 * 0.3 + recency * 0.18;
+        let score = overlap * 0.52 + bm25 * 0.3 + recency * 0.18;
+        if (covWords) {
+          // Doc tokens built only when the rule fires — gate-off pays nothing.
+          const adjusted = _coverageAdjust(covWords, new Set(_tokenize(content)), score);
+          if (adjusted === null) {
+            return null;
+          }
+          score = adjusted;
+        }
         return {
           kind: 'session',
           source: 'session_index',
@@ -383,7 +518,7 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
           score,
         };
       })
-      .filter((item) => item.score > 0.07 && item.content)
+      .filter((item) => item && item.score > 0.07 && item.content)
       .sort((a, b) => b.score - a.score)
       .slice(0, Math.max(1, limit));
   } catch {
@@ -449,26 +584,62 @@ function _dedupeCandidates(candidates = []) {
   return out;
 }
 
+// ── T-031: point-in-time markers ──
+// Everything retrieved here is an observation from some past moment, not live
+// state (ZCode labels recalled memories the same way). Mark entries only when
+// their age is determinable: session messages carry a timestamp, learned
+// knowledge carries learnedAt. Builtin knowledge has no time field at all and
+// unparseable timestamps are ignored — never fabricate an age.
+const _POINT_IN_TIME_TAG = ' [point-in-time|非实时状态]';
+const _POINT_IN_TIME_TAIL = '带 point-in-time 标的条目是历史观察，可能与当前状态不符。';
+
+function _entryAgeMs(item) {
+  let ts = 0;
+  if (item.kind === 'session') {
+    ts = Number(item.timestamp || 0);
+  } else if (item.kind === 'knowledge') {
+    // lastAccessedAt is bumped on every search, so it cannot stand for when
+    // the entry was recorded — learnedAt is the recording time.
+    const learned = item.learnedAt ? new Date(item.learnedAt).getTime() : NaN;
+    if (Number.isFinite(learned)) {
+      ts = learned;
+    }
+  }
+  if (!Number.isFinite(ts) || ts <= 0) {
+    return null;
+  }
+  return Math.max(0, Date.now() - ts);
+}
+
 function _formatContext(candidates = [], maxChars = DEFAULT_MAX_CONTEXT_CHARS) {
+  const staleness = _stalenessNoteEnabled();
   const lines = ['以下是检索增强上下文（RAG），仅在与当前问题相关时使用：'];
+  let marked = 0;
 
   for (let i = 0; i < candidates.length; i++) {
     const item = candidates[i];
     const index = i + 1;
+    const tag = staleness && _entryAgeMs(item) !== null ? _POINT_IN_TIME_TAG : '';
+    if (tag) {
+      marked += 1;
+    }
     if (item.kind === 'knowledge') {
       const sourceTag = item.source === 'learned' ? '学习知识' : '内置知识';
       const category = item.category || '通用';
       const level = item.level || 'unknown';
-      lines.push(`${index}. [${sourceTag}|${category}|${level}] ${item.title || '无标题'}`);
+      lines.push(`${index}. [${sourceTag}|${category}|${level}]${tag} ${item.title || '无标题'}`);
       lines.push(`   ${_truncate(item.content, 220)}`);
     } else {
       const title = item.title || item.sessionId || 'untitled';
-      lines.push(`${index}. [历史会话|${title}]`);
+      lines.push(`${index}. [历史会话|${title}]${tag}`);
       lines.push(`   ${_truncate(item.content, 220)}`);
     }
   }
 
   lines.push('若上述上下文与当前问题冲突或信息不足，请明确说明不确定性并以当前问题为准。');
+  if (marked > 0) {
+    lines.push(_POINT_IN_TIME_TAIL);
+  }
 
   let text = lines.join('\n');
   if (text.length > maxChars) {
@@ -497,6 +668,53 @@ function _cacheSet(key, value) {
       _cache.delete(oldestKey);
     }
   }
+}
+
+// ── T-032: session-level injected-character budget ──
+// Cumulative context chars actually injected, keyed by options.sessionId;
+// callers without one share the process-wide bucket and meta says so. Refusal
+// is all-or-nothing: once a bucket reaches the limit, later retrievals degrade
+// to used:false — the injection that crossed the limit already went out whole,
+// nothing is ever cut to half a context.
+const _sessionBudgetUsed = new Map();
+
+function _budgetBucket(options = {}) {
+  const sid = String(options.sessionId || '').trim();
+  return sid || PROCESS_BUDGET_KEY;
+}
+
+function _sessionBudgetState(options) {
+  if (!_sessionBudgetEnabled()) {
+    return null;
+  }
+  const bucket = _budgetBucket(options);
+  return {
+    bucket,
+    limit: _sessionCharBudget(),
+    used: _sessionBudgetUsed.get(bucket) || 0,
+  };
+}
+
+// Cache hits count too — the cached context still lands in the prompt. Gate-off
+// callers get no budget meta fields at all, so their results stay byte-shape
+// identical to before.
+function _countInjection(budget, context, meta) {
+  if (!budget || !context) {
+    return;
+  }
+  const used = (_sessionBudgetUsed.get(budget.bucket) || 0) + context.length;
+  _sessionBudgetUsed.set(budget.bucket, used);
+  meta.sessionBudgetBucket = budget.bucket;
+  meta.sessionBudgetUsed = used;
+}
+
+// Test / session-boundary hook: with an id clears that bucket, without clears all.
+function _resetSessionBudget(sessionId) {
+  if (sessionId === undefined || sessionId === null) {
+    _sessionBudgetUsed.clear();
+    return;
+  }
+  _sessionBudgetUsed.delete(String(sessionId).trim() || PROCESS_BUDGET_KEY);
 }
 
 /**
@@ -533,13 +751,46 @@ async function buildRetrievalContext(query = '', options = {}) {
     12_000
   );
   const ttlMs = _envInt(process.env.KHY_RAG_CACHE_TTL_MS, DEFAULT_CACHE_TTL_MS, 2_000, 10 * 60_000);
-  const cacheKey = `${cleanQuery}::${knowledgeTopK}:${sessionTopK}:${totalTopK}:${maxChars}:${_embeddingEnabled() ? 'embed' : 'lex'}`;
+
+  // T-032: refuse before touching cache or retrieval — an exhausted session
+  // gets nothing injected, so a cached match must not bypass the budget.
+  const budget = _sessionBudgetState(options);
+  if (budget && budget.used >= budget.limit) {
+    return {
+      used: false,
+      context: '',
+      meta: {
+        reason: 'session_budget_exhausted',
+        selectedCount: 0,
+        knowledgeHits: 0,
+        sessionHits: 0,
+        cacheHit: false,
+        sessionBudgetBucket: budget.bucket,
+        sessionBudgetUsed: budget.used,
+        sessionBudgetLimit: budget.limit,
+      },
+    };
+  }
+
+  // Gates are read per call, so they join the cache key (same pattern as the
+  // embed/lex suffix): toggling one mid-process must not serve a result that
+  // was formatted under another gate state.
+  const cacheKey = `${cleanQuery}::${knowledgeTopK}:${sessionTopK}:${totalTopK}:${maxChars}:${_embeddingEnabled() ? 'embed' : 'lex'}:g${_termCoverageEnabled() ? 1 : 0}${_stalenessNoteEnabled() ? 1 : 0}${_sessionBudgetEnabled() ? 1 : 0}`;
 
   const cached = _cacheGet(cacheKey, ttlMs);
   if (cached) {
+    const meta = { ...(cached.meta || {}), cacheHit: true };
+    if (budget) {
+      _countInjection(budget, cached.context, meta);
+    } else {
+      // Cached under gate-on, hit under gate-off: strip the budget fields so
+      // the gate-off shape stays byte-identical to the pre-change meta.
+      delete meta.sessionBudgetBucket;
+      delete meta.sessionBudgetUsed;
+    }
     return {
       ...cached,
-      meta: { ...(cached.meta || {}), cacheHit: true },
+      meta,
     };
   }
 
@@ -595,6 +846,9 @@ async function buildRetrievalContext(query = '', options = {}) {
   if (vectorRerank) {
     result.meta.vectorRerank = true;
   }
+  // T-032: count before caching so the stored copy already reflects this
+  // injection; cache hits re-count on the way out (no-op when gate off).
+  _countInjection(budget, result.context, result.meta);
   _cacheSet(cacheKey, result);
   return result;
 }
@@ -607,4 +861,5 @@ module.exports = {
   isEnabled,
   buildRetrievalContext,
   _resetCacheForTest,
+  _resetSessionBudget,
 };

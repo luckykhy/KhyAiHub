@@ -47,7 +47,36 @@ const _FINAL_SIGNAL_RE =
 // 于是循环以 ok:true 收尾而 totalToolCalls=0、任务原地不动。
 // 补的判据全是「自述未达成」的高精度信号，不引入宽泛否定词，避免把正当结论误判成未完成。
 const _NEGATED_RE =
-  /(尚未|还没|还未|仍未|未能|未完成|没(?:有)?完成|无法完成|并未(?:真正)?完成|未真正完成|不能算|算不上|没(?:有)?能(?:完成|做到|落地|执行)|停留(?:在|于).{0,8}计划|空转|没(?:有)?(?:真正 )?(?:打开|执行|调用)|没有任何.{0,12}(?:成功|完成|打开|执行)|不能.*(?:确认|视为)|not\s+(?:yet\s+|actually\s+)?(?:done|complete(?:d)?|finished)|nothing\s+(?:left\s+)?is\s+(?:done|complete)|incomplete|still\s+(?:working|pending))/i;
+  /(尚未|还没|还未|仍未|未完成|没(?:有)?完成|无法完成|并未(?:真正)?完成|未真正完成|不能算|算不上|没(?:有)?能(?:完成|做到|落地|执行)|停留(?:在|于).{0,8}计划|空转|没(?:有)?(?:真正 )?(?:打开|执行|调用)|没有任何.{0,12}(?:成功|完成|打开|执行)|不能.*(?:确认|视为)|not\s+(?:yet\s+|actually\s+)?(?:done|complete(?:d)?|finished)|nothing\s+(?:left\s+)?is\s+(?:done|complete)|incomplete|still\s+(?:working|pending))/i;
+
+// Bare "未能" can describe a failed secondary action rather than an unfinished task.
+// Accept it only when the primary delivery is explicit and every such failure has a
+// recorded fallback; unresolved failures keep the conservative redrive behavior.
+const _UNABLE_RE = /未能/;
+const _DELIVERY_CONFIRMED_RE =
+  /(已(?:经)?(?:全部|均|成功)?(?:完成|达成|实现|交付|整理|创建|修改|启动|打开|执行|运行|部署|安装)|大功告成)/;
+const _FALLBACK_RESOLUTION_RE =
+  /(?:已(?:经)?|改用|改以|转而|另行|另用).{0,20}(?:补充|补齐|替代|代替|覆盖|完成|处理)/;
+
+function hasUnresolvedUnable(reply) {
+  if (!_DELIVERY_CONFIRMED_RE.test(reply)) {
+    return _UNABLE_RE.test(reply);
+  }
+  const clauses = reply.split(/[；;，,。！？!?\n]/);
+  for (let i = 0; i < clauses.length; i += 1) {
+    if (!_UNABLE_RE.test(clauses[i])) {
+      continue;
+    }
+    // A fallback normally occupies the next comma-delimited clause.
+    if (
+      !_FALLBACK_RESOLUTION_RE.test(clauses[i]) &&
+      !_FALLBACK_RESOLUTION_RE.test(clauses[i + 1] || '')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // 未来时/计划腔 + 阶段进度信号 —— 与完成态并存时抑制「收尾」（表示只是推进中途、还有下一步）。
 const _FUTURE_DOMINANT_RE =
@@ -74,6 +103,7 @@ const _goalVerifyRan = goalStopGate.verificationCommandRan;
  * 判定优先级（从高到低）：
  *   1. 空回复 → false。
  *   2. 否定完成（尚未/还没/未完成/not done…）→ false（明说没完成）。
+ *      例外：裸「未能」仅描述次要事项，且主任务已明确完成、该失败已有补位处理时，不阻断收尾。
  *   3. 显式目标达成（goalStopGate.looksLikeGoalSatisfied 的强完成态）→ true。
  *   4. 出现终态交付信号 且 未被「未来时计划主导 + 阶段进度腔」遮蔽 → true。
  *      （「已完成第一步，接下来我将重构」→ 被遮蔽 → false；「桌面已干净，无需操作」→ true）
@@ -86,7 +116,7 @@ function isFinalDelivery(reply) {
   if (!s) {
     return false;
   }
-  if (_NEGATED_RE.test(s)) {
+  if (_NEGATED_RE.test(s) || hasUnresolvedUnable(s)) {
     return false;
   }
   if (_goalLooksDone(s)) {
@@ -170,7 +200,7 @@ function taskBoardLiveThisTurn(toolCallLog) {
  * 单一裁决（本函数把状态归一成它认得的 completed / skipped / pending 三档），
  * 避免第二套状态词表漂移。
  *
- * @param {object|null} [executionPlan] `{steps:[{label|title|name|text|step,status}]}`
+ * @param {object|null} [executionPlan] `{steps:[{label|title|name|text|step|description,status}]}`
  * @param {Array<object>} [toolCallLog] 本轮工具执行记录（判看板是否本轮存活）
  * @param {Function} [listTasks] 取任务看板（IO 由调用方注入，本叶子零 IO）
  * @returns {Array<{label:string,status:string}>}
@@ -198,7 +228,7 @@ function collectPlanSteps(executionPlan, toolCallLog, listTasks) {
   const _steps = executionPlan && Array.isArray(executionPlan.steps) ? executionPlan.steps : [];
   for (const _s of _steps) {
     if (_s) {
-      _push(_s.label || _s.title || _s.name || _s.text || _s.step, _s.status);
+      _push(_s.label || _s.title || _s.name || _s.text || _s.step || _s.description, _s.status);
     }
   }
   if (taskBoardLiveThisTurn(toolCallLog) && typeof listTasks === 'function') {
