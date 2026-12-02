@@ -12,28 +12,56 @@
  * This test mocks the MCP client module and drives `ensureMcpConnected()` with
  * its DEFAULT manager, then asserts the client's `connectAll` is actually
  * invoked. Today the default points elsewhere, so the mock is never called.
+ *
+ * 2026-11-22 (T-036①): jest 方言(jest.mock/beforeEach/expect)迁 node:test 原生写法。
+ * 原 jest.mock('../src/services/domain/messaging/mcp/index', factory) 由「require
+ * autoConnect 前往 require.cache 注入假 manager」等价替代——autoConnect.js:34 顶层
+ * require('./index') 解析路径相同 → 命中同一 cache key;beforeEach 的缓存重置改为
+ * 逐用例删除 autoConnect 自身的 cache 条目再重 require。
  */
 
+const { describe, test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// HOME 钉临时目录(require 前,MCP 单元测试惯例;假 manager 本身零 IO)。
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-mcp-autowire-'));
+process.env.HOME = TMP;
+
+// ── Fake MCP client module(require.cache 注入,替代 jest.mock)─────────────────
+const indexPath = require.resolve('../src/services/domain/messaging/mcp/index');
+const autoConnectPath = require.resolve('../src/services/domain/messaging/mcp/autoConnect');
 const connectAllCalls = [];
-const mockConnectAllCalls = connectAllCalls; // alias so the hoisted factory may reference it
-jest.mock('../src/services/domain/messaging/mcp/index', () => {
-  return {
-    loadConfig(projectDir) {
-      return { mcpServers: { srv: { command: 'node', args: ['x'] } } };
-    },
-    async connectAll(projectDir, onProgress) {
-      mockConnectAllCalls.push({ projectDir, onProgress });
-      return { connected: ['srv'], failed: [] };
-    },
-  };
-}, { virtual: false });
+const fakeIndex = {
+  loadConfig(projectDir) {
+    return { mcpServers: { srv: { command: 'node', args: ['x'] } } };
+  },
+  async connectAll(projectDir, onProgress) {
+    connectAllCalls.push({ projectDir, onProgress });
+    return { connected: ['srv'], failed: [] };
+  },
+};
+require.cache[indexPath] = {
+  id: indexPath,
+  filename: indexPath,
+  loaded: true,
+  exports: fakeIndex,
+};
 
 let autoConnect;
 
 beforeEach(() => {
   connectAllCalls.length = 0;
-  delete require.cache[require.resolve('../src/services/domain/messaging/mcp/autoConnect')];
+  delete require.cache[autoConnectPath];
   autoConnect = require('../src/services/domain/messaging/mcp/autoConnect');
+});
+
+test.after(() => {
+  delete require.cache[autoConnectPath];
+  delete require.cache[indexPath];
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* 尽力而为 */ }
 });
 
 describe('MCP auto-connect default-manager wiring', () => {
@@ -45,10 +73,10 @@ describe('MCP auto-connect default-manager wiring', () => {
     });
 
     // The real MCP client must have been invoked (not the agent registry).
-    expect(connectAllCalls.length).toBe(1);
-    expect(connectAllCalls[0].projectDir).toBe('C:\\proj');
-    expect(result.connected).toEqual(['srv']);
-    expect(result.skipped).toBeUndefined();
+    assert.strictEqual(connectAllCalls.length, 1);
+    assert.strictEqual(connectAllCalls[0].projectDir, 'C:\\proj');
+    assert.deepEqual(result.connected, ['srv']);
+    assert.strictEqual(result.skipped, undefined);
   });
 
   test('the default manager is capable (exposes loadConfig + connectAll)', () => {
@@ -61,8 +89,8 @@ describe('MCP auto-connect default-manager wiring', () => {
     });
     // await it (the function is async)
     return result.then((r) => {
-      expect(r.skipped).toBeUndefined();
-      expect(Array.isArray(r.connected)).toBe(true);
+      assert.strictEqual(r.skipped, undefined);
+      assert.strictEqual(Array.isArray(r.connected), true);
     });
   });
 
@@ -71,7 +99,7 @@ describe('MCP auto-connect default-manager wiring', () => {
       env: { KHY_MCP_AUTOCONNECT: 'false' },
       state: { started: false },
     });
-    expect(result.skipped).toBe('disabled');
-    expect(connectAllCalls.length).toBe(0);
+    assert.strictEqual(result.skipped, 'disabled');
+    assert.strictEqual(connectAllCalls.length, 0);
   });
 });

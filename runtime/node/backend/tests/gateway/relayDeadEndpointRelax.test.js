@@ -26,8 +26,35 @@
 
 const { describe, test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// [T-059 批43] 数据家钉选必须先于下面 aiGateway 的 require：本套件在网关单例上
+// 驱动真实 generate()（不桩 routeLatencyStore / eventLog），账本经 getDataDir()
+// 落 getDataHome()；且 aiGateway 加载链上的模块级单例（taskStore 一类）在
+// require 时就会解析数据家。钉在 require 之前，单文件裸跑（无 --require 预置）
+// 时写入全部落临时目录（本机便携部署下真实落点 = 仓内 works/data/khy）。
+// 手法同 t057EnvPinWriteGuard.test.js:39-43；.env 侧钉选仍在下方既有隔离块。
+const TMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'relayrelax-data-'));
+process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
 
 const gateway = require('../../src/services/gateway/aiGateway');
+
+// ── [T-059] 测试卫生隔离：本套件三个用例全部经 env 钉选 relay_api 并逐一失败,
+// 跑在网关单例上且 resetGateway 不清租约状态 —— 第 2 个用例即达
+// KHY_ENV_PIN_LEASE 默认上限(2),writeEnvPatch 会把 GATEWAY_PREFERRED_ADAPTER
+// 改写成 auto 并落盘**用户真实 .env**(KHY_ENV_FILE 未钉时)。钉临时 .env +
+// KHY_ENV_SYNC_ROOT=false 断 repo 镜像;手法同 t057EnvPinWriteGuard.test.js。
+const TMP_ENV_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'relayrelax-env-'));
+const TMP_ENV_FILE = path.join(TMP_ENV_DIR, '.env');
+fs.writeFileSync(
+  TMP_ENV_FILE,
+  '# relayDeadEndpointRelax fixture — 临时 .env（T-059 隔离，绝不触碰用户真实 .env）\n' +
+    'GATEWAY_PREFERRED_ADAPTER=relay_api\nGATEWAY_PREFERRED_STRICT=true\n',
+  'utf8'
+);
 
 // Plain mock adapter entry (no jest): a closure-counted generate().
 function mkAdapter(key, impl, opts = {}) {
@@ -59,8 +86,49 @@ const ENV_KEYS = [
   // cooldown self-heal timers that would leak fast-fail state into later tests.
   'GATEWAY_POOL_MAX_RETRIES', 'GATEWAY_MAX_RETRY_DELAY_BUDGET_MS',
   'GATEWAY_COOLDOWN_SELF_HEAL_ENABLED',
+  // [T-059] 随 ENV_KEYS 保存/还原,但每个 beforeEach 重新钉回临时值(见下)——
+  // delete 后不钉回,租约写回就会落到用户真实 .env。
+  'KHY_ENV_FILE', 'KHY_ENV_SYNC_ROOT',
+  // [T-059 批43] 数据家两键同纪律：delete 后不钉回,getDataDir 链就解析到
+  // 真实数据家（route_latency.json / events / 指针）。
+  'KHY_DATA_HOME', 'KHY_PROJECT_DATA_HOME',
 ];
 let _saved;
+
+// ── 环境解耦（2026-11-23 T-034）────────────────────────────────────────────
+// 本文件测的是**死中继端点放宽 strict 的级联语义**，但 mock 的 relay_api/claude
+// 会踩中两条隐藏的环境依赖，在干净 shell 里表现为「preferred 0 尝试」的假红：
+//
+// ① relay_api 的密钥池闸（aiGatewayGenerateMethod.js 的 API Key Pool 分支）：
+//    relay_api 在级联里走 apiKeyPool 的 'relay' 提供者，环境池无 relay key 时
+//    hasAvailableKeys('relay')=false → 池分支静默 continue（零尝试、零留痕），
+//    mock 根本不被调用，后续放宽/不回退断言全部失去对象。经 env 注入一枚测试
+//    key 并 reload() 进内存——reload() 只把磁盘/env 镜像进内存、绝不调 save()，
+//    且 save() 本就跳过 label='env' 的条目，用户的 api_keys.json 不会被写入。
+//
+// ② 外部智能体委派审批闸（services/gateway/delegationGate.js）：默认策略 ask，
+//    headless（无 onControlRequest）一律拒绝 → mock 的 claude 兜底通道进不到
+//    generate。按闸自己的回滚开关放行（KHY_DELEGATION_APPROVAL=allow），把闸关在
+//    本文件之外——与 tests/aiGateway.stability.regressions.test.js:80 同惯例。
+//    闸自身由 src/services/gateway/delegationGate.test.js 覆盖，不因放行而失守。
+let _savedDelegationApproval;
+let _savedRelayApiKey;
+function isolateFromAmbientEnv() {
+  const pool = require('../../src/services/apiKeyPool');
+  _savedDelegationApproval = process.env.KHY_DELEGATION_APPROVAL;
+  _savedRelayApiKey = process.env.RELAY_API_KEY;
+  process.env.KHY_DELEGATION_APPROVAL = 'allow';
+  process.env.RELAY_API_KEY = 't034-test-relay-key';
+  pool.reload();
+}
+function restoreAmbientEnv() {
+  const pool = require('../../src/services/apiKeyPool');
+  if (_savedDelegationApproval === undefined) delete process.env.KHY_DELEGATION_APPROVAL;
+  else process.env.KHY_DELEGATION_APPROVAL = _savedDelegationApproval;
+  if (_savedRelayApiKey === undefined) delete process.env.RELAY_API_KEY;
+  else process.env.RELAY_API_KEY = _savedRelayApiKey;
+  pool.reload();
+}
 
 function applyDeterminismEnv() {
   process.env.GATEWAY_POOL_MAX_RETRIES = '1';
@@ -99,12 +167,20 @@ describe('aiGateway — dead relay endpoint relaxes env-level strict', () => {
   beforeEach(() => {
     _saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
     for (const k of ENV_KEYS) delete process.env[k];
+    isolateFromAmbientEnv();
     applyDeterminismEnv();
+    // [T-059] 钉死临时 .env:租约到期写回只许碰它(用户真实 .env 一字节不动)。
+    process.env.KHY_ENV_FILE = TMP_ENV_FILE;
+    process.env.KHY_ENV_SYNC_ROOT = 'false';
+    // [T-059 批43] 数据家每轮重新钉死:getDataDir 链只许落临时数据家。
+    process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+    process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
     process.env.GATEWAY_PREFERRED_ADAPTER = 'relay_api';
     process.env.GATEWAY_PREFERRED_STRICT = 'true';
     resetGateway();
   });
   afterEach(() => {
+    restoreAmbientEnv();
     for (const k of ENV_KEYS) {
       if (_saved[k] === undefined) delete process.env[k];
       else process.env[k] = _saved[k];
@@ -153,10 +229,18 @@ describe('aiGateway — dead relay relax does NOT spill into protected regimes',
   beforeEach(() => {
     _saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
     for (const k of ENV_KEYS) delete process.env[k];
+    isolateFromAmbientEnv();
     applyDeterminismEnv();
+    // [T-059] 钉死临时 .env:租约到期写回只许碰它(用户真实 .env 一字节不动)。
+    process.env.KHY_ENV_FILE = TMP_ENV_FILE;
+    process.env.KHY_ENV_SYNC_ROOT = 'false';
+    // [T-059 批43] 数据家每轮重新钉死:getDataDir 链只许落临时数据家。
+    process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+    process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
     resetGateway();
   });
   afterEach(() => {
+    restoreAmbientEnv();
     for (const k of ENV_KEYS) {
       if (_saved[k] === undefined) delete process.env[k];
       else process.env[k] = _saved[k];
