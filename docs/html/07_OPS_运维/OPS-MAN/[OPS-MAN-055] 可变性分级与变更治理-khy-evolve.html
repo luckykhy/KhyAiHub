@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-055 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-055] 可变性分级与变更治理-khy-evolve.md --&gt;</p>
 <h1 id="可变性分级与变更治理-khy-evolve">可变性分级与变更治理（<code>khy evolve</code>）<a class="anchor" href="#可变性分级与变更治理-khy-evolve" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy evolve</code>（别名 <code>khy evolution</code>）把代码路径按<strong>可变性</strong>分级（哪些绝不能动、哪些受守护、哪些可自由演进），评估当前 git diff 是否越界，并给出联动义务。它<strong>严格只读 / 咨询</strong>——<strong>不会自我修改任何代码</strong>。本文讲清全部子命令与门控。</p>
-<p>实现：<code>services/backend/src/cli/handlers/evolve.js</code> + <code>evolutionPolicy</code> / <code>evolutionSafety</code>，dispatch 在 <code>router.js:4648-4651</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/cli/handlers/evolve.js</code> + <code>evolutionPolicy</code> / <code>evolutionSafety</code>，dispatch 在 <code>router.js:4648-4651</code>。</p></blockquote>
 <hr>
 <h2 id="一-可变性分级">一、可变性分级<a class="anchor" href="#一-可变性分级" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>标记</th><th>级别</th><th>含义</th></tr></thead><tbody><tr><td></td><td>immutable</td><td>绝不可改（红线）</td></tr><tr><td></td><td>guarded</td><td>受守护，改动需满足额外义务</td></tr><tr><td></td><td>evolvable</td><td>可自由演进</td></tr><tr><td>?</td><td>unknown</td><td>未分级</td></tr></tbody></table>
@@ -39,7 +39,7 @@
 <hr>
 <h2 id="三-典型用法">三、典型用法<a class="anchor" href="#三-典型用法" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">khy evolve                       <span class="hljs-comment"># 总览</span>
-khy evolve classify services/backend/src/cli/router.js   <span class="hljs-comment"># 这个文件什么级别？</span>
+khy evolve classify runtime/node/backend/src/cli/router.js   <span class="hljs-comment"># 这个文件什么级别？</span>
 khy evolve check --changed       <span class="hljs-comment"># 我当前的改动有没有碰红线？</span>
 khy evolve cascades              <span class="hljs-comment"># 改这些文件还要连带做什么？</span>
 khy evolve rules                 <span class="hljs-comment"># 分级规则是怎么定的</span></code></pre>

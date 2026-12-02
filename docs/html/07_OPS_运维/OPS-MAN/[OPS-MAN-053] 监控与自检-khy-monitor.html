@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-053 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-053] 监控与自检-khy-monitor.md --&gt;</p>
 <h1 id="监控与自检-khy-monitor">监控与自检（<code>khy monitor</code>）<a class="anchor" href="#监控与自检-khy-monitor" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy monitor</code> 有两族能力：① <strong>selfcheck</strong>——周期性给系统打健康分（资源/进程完整性/威胁扫描/服务健康/plugin-doctor/网关），含自动修复；② <strong>aiMonitor</strong>——AI 请求遥测（dashboard / 工具用量 / 日志）。本文讲清两族的全部子命令与调参。</p>
-<p>实现：<code>services/backend/src/services/baseSelfCheckService.js</code> + <code>services/backend/src/services/aiMonitor</code>，dispatch 在 <code>router.js:3230</code>（内联）。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/services/baseSelfCheckService.js</code> + <code>services/backend/src/services/aiMonitor</code>，dispatch 在 <code>router.js:3230</code>（内联）。</p></blockquote>
 <hr>
 <h2 id="一-selfcheck-系统健康自检">一、selfcheck：系统健康自检<a class="anchor" href="#一-selfcheck-系统健康自检" aria-label="锚点">#</a></h2>
 <p>周期性自检循环，给出 <strong>0–100 分</strong>（healthy / degraded / critical），覆盖：资源压力、进程完整性、周期威胁扫描、服务健康、周期 plugin-doctor、网关健康，并尝试自动修复。</p>

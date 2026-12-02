@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-056 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-056] 按需依赖自愈-khy-deps.md --&gt;</p>
 <h1 id="按需依赖自愈-khy-deps">按需依赖自愈（<code>khy deps</code>）<a class="anchor" href="#按需依赖自愈-khy-deps" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy deps</code>（别名 <code>khy dep</code> / <code>khy dependency</code>）按需探测并<strong>真实安装</strong>外部依赖（如 JDK、各类运行时），让功能在缺依赖时能自愈。它有两条<strong>安全红线</strong>：安装命令<strong>只来自策展注册表</strong>、<strong>绝不自动 sudo</strong>。本文讲清全部子命令与红线。</p>
-<p>实现：<code>services/backend/src/cli/handlers/deps.js</code> + <code>services/backend/src/services/dependency</code>，dispatch 在 <code>router.js:4655-4659</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/cli/handlers/deps.js</code> + <code>runtime/node/backend/src/services/dependency</code>，dispatch 在 <code>router.js:4655-4659</code>。</p></blockquote>
 <hr>
 <h2 id="一-入口与全部子命令">一、入口与全部子命令<a class="anchor" href="#一-入口与全部子命令" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>khy deps list</code>（或 <code>ls</code>）</td><td>列出策展注册表中可管理的依赖</td></tr><tr><td><code>khy deps versions &lt;dep&gt;</code></td><td>查看某依赖可用版本</td></tr><tr><td><code>khy deps check</code></td><td>探测本机已装 / 缺失情况</td></tr><tr><td><code>khy deps install &lt;dep&gt;[@ver] [--force]</code></td><td>安装（<strong>真实</strong>，幂等；<code>--force</code> 强装）</td></tr><tr><td><code>khy deps --json</code></td><td>机读输出</td></tr></tbody></table>

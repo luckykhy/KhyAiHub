@@ -35,7 +35,7 @@
 <h2 id="通用验证门速查-收尾五门-全绿才算完成">通用验证门速查（收尾五门，全绿才算完成）<a class="anchor" href="#通用验证门速查-收尾五门-全绿才算完成" aria-label="锚点">#</a></h2>
 <pre><code class="language-bash">node --check &lt;改动的每个 .js 文件&gt;      <span class="hljs-comment"># 语法</span>
 node --<span class="hljs-built_in">test</span> &lt;相关 node:<span class="hljs-built_in">test</span> 文件&gt;       <span class="hljs-comment"># 逻辑（勿用 jest 前缀）</span>
-npm run <span class="hljs-built_in">arch</span>:god                       <span class="hljs-comment"># 改动文件不得新增超 2500 行（在 services/backend 下跑）</span>
+npm run <span class="hljs-built_in">arch</span>:god                       <span class="hljs-comment"># 改动文件不得新增超 2500 行（在 runtime/node/backend 下跑）</span>
 npm run check:small-model:safety       <span class="hljs-comment"># 五守卫合集（新叶子须显式传路径扫）</span>
 npm run check:maintainer:safety        <span class="hljs-comment"># 维护映射表 + 元数据一致</span></code></pre>
 <h2 id="手册如何重生-系统长大后">手册如何重生（系统长大后）<a class="anchor" href="#手册如何重生-系统长大后" aria-label="锚点">#</a></h2>

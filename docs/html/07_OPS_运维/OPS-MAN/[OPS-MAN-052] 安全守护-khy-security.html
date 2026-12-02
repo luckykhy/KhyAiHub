@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-052 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-052] 安全守护-khy-security.md --&gt;</p>
 <h1 id="安全守护-khy-security">安全守护（<code>khy security</code>）<a class="anchor" href="#安全守护-khy-security" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy security</code> 做两件事：① 对本机做<strong>真实的安全扫描</strong>（挖矿木马、可疑进程、异常 crontab、矿池端口、<code>/tmp</code> 可执行文件、SSH <code>authorized_keys</code>）；② 管理 KHY 自身的<strong>权限模式</strong>（<code>profile</code>）。本文讲清全部子命令，并<strong>如实标注</strong> <code>monitor</code> 的真实形态。</p>
-<p>实现：<code>services/backend/src/services/securityGuardService.js</code>，dispatch 在 <code>router.js:3046</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/services/securityGuardService.js</code>，dispatch 在 <code>router.js:3046</code>。</p></blockquote>
 <hr>
 <h2 id="一-入口与全部子命令">一、入口与全部子命令<a class="anchor" href="#一-入口与全部子命令" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>khy security scan</code></td><td>一次性安全扫描（见下方检测项）</td></tr><tr><td><code>khy security monitor</code></td><td>周期性后台扫描（⚠ 进程内计时器，见 §三诚实边界）</td></tr><tr><td><code>khy security integrity</code></td><td>完整性检查（KHY 自身文件是否被篡改）</td></tr><tr><td><code>khy security status</code></td><td>安全状态总览</td></tr><tr><td><code>khy security profile [模式]</code></td><td>查看 / 设置<strong>权限模式</strong>（= KHY 的操作授权级别）</td></tr><tr><td><code>khy security audit [--tool &lt;名&gt;] [--limit &lt;n&gt;]</code></td><td>审计工具调用记录</td></tr><tr><td><code>khy security permissions</code></td><td>查看当前权限配置</td></tr></tbody></table>
