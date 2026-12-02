@@ -31,9 +31,9 @@
 <h2 id="一句话">一句话<a class="anchor" href="#一句话" aria-label="锚点">#</a></h2>
 <p>OPS-094 建好了纯叶 <code>roleToolScope(role)</code> / <code>mergeRoleScopeInto(base, role)</code>，形状与<br><code>AgentTool.buildSubagentDenylist</code> 精确对齐，并在 HOW-TO-EXTEND 第 3 步写明了接线方法，<br>但<strong>故意留作后续一次 tracked-edit 轮</strong>（当时 god-file 8026 行 + 分支 blast-radius 已达<br>天花板）。结果这个叶子零生产消费者 = 花 token 学到「只读角色该剥写工具」却没人用。<br>本条执行那次接线：<code>buildSubagentDenylist</code> 新增第 4 参 <code>role</code>，在 union 点先<br><code>mergeRoleScopeInto(ownDeny, role)</code> 折入 role 作用域，再走既有 spawn-tool ∪ ceiling<br>逻辑；调用点 <code>_runStandaloneAgent</code>（<code>AgentTool/index.js</code>）把 <code>role</code> 传进去。</p>
 <h2 id="为什么现在接线-透镜十-停止造死叶-接活已有的">为什么现在接线（透镜十：停止造死叶，接活已有的）<a class="anchor" href="#为什么现在接线-透镜十-停止造死叶-接活已有的" aria-label="锚点">#</a></h2>
-<ul><li><strong>死代码铁证</strong>：<code>roleToolScope.js</code>（OPS-094 落盘）在整个 <code>services/backend/src</code></li></ul>
+<ul><li><strong>死代码铁证</strong>：<code>roleToolScope.js</code>（OPS-094 落盘）在整个 <code>runtime/node/backend/src</code></li></ul>
 <p>生产路径下<strong>零 require</strong>——只有它自己的 node:test 引用它。Explore 全量核实。</p>
-<ul><li><strong>arch:god 是只读门</strong>：<code>services/backend/scripts/archDebtScan.js</code> 的 <code>--god-report</code></li></ul>
+<ul><li><strong>arch:god 是只读门</strong>：<code>runtime/node/backend/scripts/archDebtScan.js</code> 的 <code>--god-report</code></li></ul>
 <p>在 727-733 行无条件 <code>return 0</code>。因此编辑 8027 行的 god-file <code>AgentTool/index.js</code><br>  <strong>不会</strong>让 <code>npm run arch:god</code> 变红——这解除了 094 当时的接线阻塞。</p>
 <ul><li><strong>god-file 红线仍守</strong>：红线禁的是<strong>新增</strong> &gt; 2500 行文件 + 抽取须字节等价。本条只往</li></ul>
 <p>已超限的 god-file 加一个纯加性的 2 处接线（require + 一个 <code>try/mergeRoleScopeInto</code><br>  折叠 + 调用点多传一个已在作用域的实参），<strong>不新增</strong>任何超限文件、不做抽取。</p>
@@ -53,13 +53,13 @@
 <p>拉起——降级到 <code>ownDeny</code>（原行为）。</p>
 <ul><li><strong>默认不剥 Bash</strong>（继承 094 诚实边界）：只读角色仍能跑只读 shell。</li><li>红线：不自动 commit/push；真 key/token 不进包、不落盘。</li></ul>
 <h2 id="怎么验证">怎么验证<a class="anchor" href="#怎么验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/tools/AgentTool/index.js
+<pre><code>node --check runtime/node/backend/src/tools/AgentTool/index.js
 npm run test:role-tool-scope            # 18/18(12 叶单测 + 6 条 live-wire 直调 buildSubagentDenylist)
 # 3-参调用者字节等价:
-npx jest services/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
+npx jest runtime/node/backend/tests/tools/AgentTool.recursionGuard.test.js     # 48/48
 # 编排回归未动:
-npx jest services/backend/tests/services/agenticHarnessService.test.js \
-         services/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
+npx jest runtime/node/backend/tests/services/agenticHarnessService.test.js \
+         runtime/node/backend/tests/services/agenticHarnessFalsePositiveFix.test.js   # 52/52
 npm run arch:god                        # 只读门,恒 0(编辑 god-file 不触红)
 npm run check:maintainer:safety</code></pre>
 <h2 id="how-to-extend-给下一个维护者-小模型">HOW-TO-EXTEND（给下一个维护者 / 小模型）<a class="anchor" href="#how-to-extend-给下一个维护者-小模型" aria-label="锚点">#</a></h2>

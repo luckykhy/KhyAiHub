@@ -54,7 +54,7 @@
 <p>剥图不变量，畸形绝不抛。</p>
 <ul><li><strong>门关即回退</strong>：<code>KHY_OCR_LANGUAGE_NOTICE=off/0/false/no</code> → prompt 逐字节还原。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶：<code>node --test services/backend/tests/gateway/ocrLanguageNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrLanguageWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrLanguageNarrowing.test.js</code>（2/2，0 skip）</li></ul>
+<ul><li>纯叶：<code>node --test runtime/node/backend/tests/gateway/ocrLanguageNotice.test.js</code>（13/13）。</li><li>接线（断桥闭合）：<code>imageOcrLanguageWiring.test.js</code>（3/3，自带录制 adapter + DI）。</li><li><strong>真实图片核验（<code>/goal</code> 要求）</strong>：<code>ocrLanguageNarrowing.test.js</code>（2/2，0 skip）</li></ul>
 <p>用 PIL 渲染 &quot;INVOICE ACME 2026&quot; / &quot;TOTAL USD 1234&quot;，在<strong>无多模态模型</strong>的纯 OCR 路径上：</p>
 <ul><li>A：<code>lang=eng</code>（已装）→ 文本命中 <code>/INVOICE/</code>、<code>/1234/</code>（准确识别），<code>requestedLang===lang===eng</code>，</li></ul>
 <p><code>computeDroppedLangs===[]</code>，<code>buildLanguageNotice===null</code>（不误报）。</p>

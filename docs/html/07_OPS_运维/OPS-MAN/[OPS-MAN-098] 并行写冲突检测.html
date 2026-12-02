@@ -32,16 +32,16 @@
 <p>每个并行子智能体的结果携带 <code>filesModified</code> 数组（producer：<code>agenticHarnessService.js:1018</code>）。<br><code>mergeResults</code>（<code>taskDecomposer.js</code>）把所有子任务的 <code>filesModified</code> 折进一个<strong>去重<br>Set</strong>，footer 渲成 <code>- 修改文件: a.js, b.js</code>。Set 去重把「同一文件被两个并行子任务<br>都改过」<strong>静默坍缩成一条</strong>——用户看报告无法区分「3 个文件各改一次」与「2 个文件、<br>其中一个被两个并行 agent 同时改（last-write-wins、一份工作被静默覆盖丢失）」。本条<br>新增纯叶 <code>mergeFileConflicts.js</code>（<code>detectFileConflicts</code> + <code>formatConflictWarning</code>），<br><code>mergeResults</code> 消费它，footer 额外渲一行 <code>⚠ 并行写冲突（…）: shared.js（子任务 1, 3）</code>。</p>
 <h2 id="为什么需要它-真实缺口-并行写-写冲突在报告里不可见">为什么需要它（真实缺口 = 并行写-写冲突在报告里不可见）<a class="anchor" href="#为什么需要它-真实缺口-并行写-写冲突在报告里不可见" aria-label="锚点">#</a></h2>
 <p><strong>深挖缺陷（铁证 file:line，producer / consumer / 断桥）：</strong></p>
-<ul><li><strong>Producer</strong>：<code>services/backend/src/services/agenticHarnessService.js:1018</code></li></ul>
+<ul><li><strong>Producer</strong>：<code>runtime/node/backend/src/services/agenticHarnessService.js:1018</code></li></ul>
 <p><code>filesModified: result.filesModified || []</code>——每个子智能体结果带「改了哪些文件」。<br>  同一波次（wave）内多个子任务<strong>真并行执行</strong>（<code>planWaves</code> 波内并行，OPS-083）。</p>
-<ul><li><strong>Consumer（渲染最后一公里）</strong>：<code>services/backend/src/services/taskDecomposer.js</code></li></ul>
+<ul><li><strong>Consumer（渲染最后一公里）</strong>：<code>runtime/node/backend/src/services/taskDecomposer.js</code></li></ul>
 <p>的 <code>mergeResults</code> 把所有 <code>filesModified</code> 无条件 <code>allFilesModified.add(f)</code> 折进一个<br>  <strong>去重 Set</strong>，footer 渲成一行「修改文件」。</p>
 <ul><li><strong>断桥</strong>：Set 去重使「同一文件被 ≥2 个并行子任务改过」<strong>坍缩成一条</strong>，用户报告</li></ul>
 <p>完全看不到这是并行写重叠。<strong>离机还原 / 无人值守多智能体场景最危险的一类静默数据<br>  丢失</strong>——两个并行 agent 都声称成功、报告只显示一个文件名、其中一份工作已丢。</p>
 <p><strong>后果：</strong> 用户 / 维护者拿到「修改文件: config.js」，无从得知 config.js 是被两个<br>并行子任务同时改的（其中一个的改动可能已被覆盖）。诚实的报告应把「静默丢失」变成<br>「可见告警」，让人有机会复查。</p>
 <p><strong>与前六发的区别（透镜一·同一 consumer 的多个正交诚实维度）：</strong> 092 也改<br><code>mergeResults</code>，但那是 <strong>skip≠fail 的状态诚实</strong>（一个子任务的状态）；本条是<strong>并行<br>写-写冲突的诚实</strong>（跨子任务的文件重叠）——同一渲染出口的<strong>另一个正交诚实维度</strong>。<br>这就是「相同提示词、每轮新收获」：同一函数、不同断桥。找法=对同一 consumer 问<br>「它对结果诚实吗？在<strong>哪几个正交维度</strong>上诚实/不诚实？」</p>
 <h2 id="单一真源与形状">单一真源与形状<a class="anchor" href="#单一真源与形状" aria-label="锚点">#</a></h2>
-<ul><li><code>detectFileConflicts(subtaskFiles)</code>（<code>services/backend/src/services/orchestrator/mergeFileConflicts.js</code>）</li></ul>
+<ul><li><code>detectFileConflicts(subtaskFiles)</code>（<code>runtime/node/backend/src/services/domain/state/orchestrator/mergeFileConflicts.js</code>）</li></ul>
 <p>是唯一的冲突检测策略函数，纯、零 IO、绝不抛。入参 <code>[{label, files}]</code>，返回被<br>  ≥<code>_CONFLICT_MIN</code>(=2) 个<strong>不同</strong>子任务改过的文件 <code>[{file, labels}]</code>。</p>
 <ul><li><code>formatConflictWarning(conflicts)</code> 渲成一行 footer 告警字符串，空 → <code>''</code>。</li><li><strong>消费点</strong>：<code>mergeResults</code> 的 footer 段——收集 <code>perSubtaskFiles</code>（只对真跑过、</li></ul>
 <p>非跳过、有 filesModified 的子任务），在既有「修改文件」行后追加告警行。既有 skip<br>  (092)/fail/success 渲染与去重 Set <strong>一字不改</strong>（纯加性）。</p>

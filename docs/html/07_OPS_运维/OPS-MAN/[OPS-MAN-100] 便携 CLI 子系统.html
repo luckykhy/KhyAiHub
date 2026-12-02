@@ -37,7 +37,7 @@
 <p>包自成 <code>node_modules</code> 隔离安装，不污染全局、不需管理员权限。</p>
 <ul><li><strong>可更新</strong>：<code>khy tools update &lt;tool&gt;</code> = 重跑同一 <code>@latest</code> 安装命令。</li></ul>
 <h2 id="怎么做的-ssot-纯叶解析-变更安装器-交互桥-god-file-外科接线">怎么做的（SSOT + 纯叶解析 + 变更安装器 + 交互桥 + god-file 外科接线）<a class="anchor" href="#怎么做的-ssot-纯叶解析-变更安装器-交互桥-god-file-外科接线" aria-label="锚点">#</a></h2>
-<p><strong>纯叶</strong> <code>services/backend/src/services/gateway/adapters/portableCliRegistry.js</code>（SSOT）：</p>
+<p><strong>纯叶</strong> <code>runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js</code>（SSOT）：</p>
 <ul><li>冻结 <code>_TOOLS</code>：claude/codex/opencode 各自 <code>{key,pkg,bin,portableDir,versionArgs}</code>。</li><li><code>_NATIVE_RESOLVER = new Set(['opencode'])</code>：交由专用解析器处理，泛化解析器跳过。</li><li><code>listTools/isKnownTool/getTool/hasNativeResolver</code>；HOW-TO-EXTEND 抄写式注释。</li></ul>
 <p><strong>纯叶</strong> <code>portableCliResolver.js</code>（除 fs 只读探测外无副作用、绝不抛）：</p>
 <ul><li><code>resolveLaunchSpec(toolKey, {env,toolsRoot})</code>：门 <code>KHY_PORTABLE_CLI</code>（default-on）关 → null；</li></ul>
@@ -57,12 +57,12 @@
 <ul><li>门全 default-on、CANON falsy <code>['0','false','off','no']</code> 关闭 → 逐字节回退到原裸命令行为。</li><li>安装器绝不把任何 key/token 写盘或入参；仅执行固定 <code>npm install</code>（参数数组防注入）。</li><li>交互桥仅在 TTY + 有 rl 时提示；非交互环境不替用户拍板下载。</li><li>opencode 走既有专用解析器，本子系统只为它补一个数据家候选，不接管其解析。</li><li>便携根默认 <code>~/.khy/tools</code>（<code>KHY_TOOLS_DIR</code> 覆盖），只读路径（list/path）不建空目录。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
 <pre><code>npm run test:portable-cli                   # 纯逻辑 25/25(门开命中/门关回退/恶意 env 不抛/win32·posix)
-node --check services/backend/src/services/gateway/adapters/portableCliRegistry.js
-node --check services/backend/src/services/gateway/adapters/portableCliResolver.js
-node --check services/backend/src/services/gateway/adapters/portableCliInstaller.js
-node --check services/backend/src/services/gateway/adapters/portableAdapterSpawn.js
-node --check services/backend/src/cli/handlers/tools.js
-node --check services/backend/src/cli/handlers/_portableAutoInstall.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliResolver.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliInstaller.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableAdapterSpawn.js
+node --check runtime/node/backend/src/cli/handlers/tools.js
+node --check runtime/node/backend/src/cli/handlers/_portableAutoInstall.js
 npm run arch:god                            # codex/claude 接线后无新增超限(codex 2492, claude 2448)</code></pre>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-099] 空产出成功检测.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-099] 空产出成功检测（成功但零产出的子任务如实告警）</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-101] 角色归属诚实.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-101] 角色归属诚实（最终报告按角色标注子任务并把失败按类型分布）</div></a></nav>
