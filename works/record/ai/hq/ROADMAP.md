@@ -40,7 +40,7 @@
 | T-001 | 微信 ilink 通道端到端手测收尾：扫码登录→发消息→工具审批→回复闭环 | feature | P1 | todo |
 | T-002 | 全量跑 check-agent-rules.js 清零硬编码端点与含糊状态文本 | quality | P2 | todo |
 | T-003 | auditLog 幂等去重与 getModuleStats 前缀过滤补单测 | quality | P2 | todo |
-| T-021 | toolUseLoopCore.js 拆分批次 C1-C3：顶层叶子外迁 + runToolUseLoop 阶段拆解 | refactor | P2 | doing |
+| T-021 | toolUseLoopCore.js 拆分批次 C1-C3：顶层叶子外迁 + runToolUseLoop 阶段拆解 | refactor | P2 | todo |
 | T-030 | opencode 免费渠道稳定化与对接核验：发现层/Key 池台账过滤 + 配置解析修复 + 18 用例契约测试 | quality | P1 | done |
 ## cross（跨域/仓库级）
 
@@ -58,7 +58,7 @@
 | T-023 | 密钥与端点中心管理（KeyManager）：GUI 一处配 key/端点，全 Agent 双模式一键激活（DESIGN-ARCH-091 P1） | feature | P1 | done |
 | T-025 | khy onboard 一键纳管：探测本机已有 Claude/Codex/Cursor/Kiro/Trae 登录态与 key，一键接入网关（增长路线阶段A·A1） | feature | P1 | todo |
 | T-026 | 月度省钱报告：直连官方价 vs 实际花费，人民币结算（增长路线阶段A·A2） | feature | P1 | todo |
-| T-027 | 首跑 10 分钟承诺：安装→首对话链路体检 + README 首屏改用户语言（增长路线阶段A·A3） | quality | P1 | doing |
+| T-027 | 首跑 10 分钟承诺：安装→首对话链路体检 + README 首屏改用户语言（增长路线阶段A·A3） | quality | P1 | todo |
 | T-028 | 种子用户招募与留存访谈：10~30 人，只问「你为什么留下/卸载」（增长路线阶段A·A4） | docs | P1 | todo |
 | T-029 | 定位落地代码化：positioning 真源模块 + 四条横幅路径 tagline + khy about 自注册命令（INIT-PRD-004 §八） | feature | P1 | done |
 ## frontend（前端）
@@ -74,7 +74,7 @@
 
 | ID | 标题 | 类型 | 优先级 | 状态 |
 |----|------|------|--------|------|
-| T-020 | replSession.js 拆分批次 B2-B11：按 [MGMT-PLAN-008] 拆分分批计划逐批提取至 repl/ 子模块 | refactor | P2 | doing |
+| T-020 | replSession.js 拆分批次 B2-B11：按 [MGMT-PLAN-008] 拆分分批计划逐批提取至 repl/ 子模块 | refactor | P2 | todo |
 | T-024 | 长任务收敛机制：review→done 验收清算门 + todo→doing 边界锁 + acceptance 路径核对 | feature | P1 | done |
 ## gateway（AI 网关）
 

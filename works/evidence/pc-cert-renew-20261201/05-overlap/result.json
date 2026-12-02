@@ -1,0 +1,33 @@
+{
+  "at": "2026-12-01T11:41:45.924Z",
+  "old_serial": "b587dbc1f1946e5bf03d9c15ba6facf5",
+  "new_serial": "131db9005ec758dd52e3ba78b1b22303",
+  "concurrent_statuses": [
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200
+  ],
+  "all_ok": true,
+  "replay": {
+    "status": 200,
+    "replayed": true,
+    "serial": "131db9005ec758dd52e3ba78b1b22303"
+  }
+}

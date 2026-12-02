@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-01T11:46:37.673Z",
+  "status": 200,
+  "ok": true,
+  "identity": {
+    "ok": true,
+    "device_id": "ab63ab1370c84f98",
+    "cert_ttl_ms": 86400000,
+    "last_renew_at": 1796125306943,
+    "last_renew_pc": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+    "renew_count": 18,
+    "last_renew_error": "",
+    "overlap_until": 1796125906943,
+    "registry_available": true
+  }
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: CAPABILITY-CLAIMS.md -->
+<title>CAPABILITY-CLAIMS — 能力自评三级清单 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>record<span class="sep">›</span>ai<span class="sep">›</span>CAPABILITY-CLAIMS — 能力自评三级清单</div>
+      <header class="hero reveal"><h1>CAPABILITY-CLAIMS — 能力自评三级清单</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#capability-claims-能力自评三级清单">CAPABILITY-CLAIMS — 能力自评三级清单</a></li><li class="lvl-2"><a href="#使用规则-四条">使用规则（四条）</a></li><li class="lvl-2"><a href="#一-22-维对标表纠正记录-2026-11-30-核实-对星瑶-y-code-v1-4-4">一、22 维对标表纠正记录（2026-11-30 核实，对星瑶 Y-code v1.4.4）</a></li><li class="lvl-2"><a href="#二-内核可靠性五件套-对等实现速查">二、内核可靠性五件套（对等实现速查）</a></li><li class="lvl-2"><a href="#三-已知-名义具备-生产未接线-自评最易漏的一类-逐条跟踪">三、已知「名义具备、生产未接线」（自评最易漏的一类，逐条跟踪）</a></li><li class="lvl-2"><a href="#四-实测基线-2026-11-30-可复跑">四、实测基线（2026-11-30，可复跑）</a></li><li class="lvl-2"><a href="#五-与其它文档的分工">五、与其它文档的分工</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="capability-claims-能力自评三级清单">CAPABILITY-CLAIMS — 能力自评三级清单<a class="anchor" href="#capability-claims-能力自评三级清单" aria-label="锚点">#</a></h1>
+<blockquote><p><strong>为什么有这份文件</strong>：2026-11-30 的 22 维竞品对标表把 khyaihub 11 行判错，<br>根因是自评凭文档与印象、不查代码（表中「未宣称」「未实测」即痕迹）。<br>本文件是<strong>能力判断的事前查阅点</strong>：回答「khy 有没有 X」之前先查这里；<br>查不到再 grep；<strong>不许凭印象写「未宣称」</strong>。</p>
+<p><strong>三级口径</strong>（引用必须标注是哪一级）：</p>
+<ul><li><strong>宣称</strong> —— 文档 / README 说了什么（最弱，不单独作为结论）</li><li><strong>实现</strong> —— 代码里有什么（路径:行号）</li><li><strong>实测</strong> —— 跑起来是什么行为（命令 + 输出/测试读数）</li></ul>
+<p><strong>判据学自 <code>docs/10_规范/registry/CAPABILITY-VOCAB.json</code>：实测，不是愿望。</strong><br>行号随时间漂移，判据以符号名为准。首建：2026-11-30（[MGMT-PLAN-012] 轮）。<br>维护：任何「能力新增 / 接线 / 退役」落地时同步更新对应行。</p></blockquote>
+<h2 id="使用规则-四条">使用规则（四条）<a class="anchor" href="#使用规则-四条" aria-label="锚点">#</a></h2>
+<ol><li>写任何能力结论前先查本文件；没有对应行先 grep 再落笔。</li><li>结论必须带级（宣称/实现/实测）与证据；拿不出证据的结论降级为「待核」。</li><li>「文档没写」≠「没有」；「函数没接线」≠「没有函数」——两者都要写清楚是哪一等。</li><li>跨项目对标至少做到「对方宣称 vs 我方实现」；要下「谁强」的结论，须双方实测。</li></ol>
+<hr>
+<h2 id="一-22-维对标表纠正记录-2026-11-30-核实-对星瑶-y-code-v1-4-4">一、22 维对标表纠正记录（2026-11-30 核实，对星瑶 Y-code v1.4.4）<a class="anchor" href="#一-22-维对标表纠正记录-2026-11-30-核实-对星瑶-y-code-v1-4-4" aria-label="锚点">#</a></h2>
+<blockquote><p>原表 = 人提供的 22 维对比表（khyaihub 列为自评/宣称级）。「核实后」列全部有证据。<br>完整论证（含星瑶侧公开设计逐条对账）见 [MGMT-PLAN-012]。</p></blockquote>
+<table><thead><tr><th>#</th><th>维度</th><th>原表判定</th><th>核实后</th><th>级</th><th>证据</th></tr></thead><tbody><tr><td>1</td><td>双形态界面</td><td>星瑶更完整</td><td>误判（khy 三形态：TUI + Electron 桌面 + Web UI）</td><td>实现</td><td><code>apps/khyos-desktop/</code>、<code>cli/</code> 192+ 文件</td></tr><tr><td>2</td><td>终端体验</td><td>星瑶领先</td><td>部分误判：主题/Markdown/思考流/@挂载/Tab 全在，<strong>仅缺 tokens/s</strong></td><td>实现+实测</td><td><code>themeRegistry.js:210</code>（8 主题，jest 过）、<code>markdownRenderer.js:823/892</code>、<code>atMentionInject.js:97</code>、<code>router.js:3429</code>；<code>turnStats.js:104</code>（14/14 过，无速率）</td></tr><tr><td>3</td><td>工具数量</td><td>星瑶 94 占优</td><td><strong>误判-反向：khy 198</strong></td><td>实测</td><td><code>src/tools</code> loadTools 后 <code>getAll().size = 198</code>（2026-11-30 运行时）</td></tr><tr><td>4</td><td>多模型网关</td><td>khy 领先</td><td>确认（16 适配器级联 + 熔断 + 人民币计价）</td><td>实现</td><td><code>gateway/aiGateway.js</code></td></tr><tr><td>5</td><td>子代理编排</td><td>平手</td><td>互有胜负：khy 30 类型 vs 星瑶 5+；深度默认 2 vs 3</td><td>实现</td><td><code>agents/</code> 42 文件、<code>AgentTool/index.js:183-186</code>、<code>subAgentOrchestrator.js:324</code></td></tr><tr><td>6</td><td>计划/工作流</td><td>星瑶更完整</td><td>误判（khy：PlanTool 族 + JSON 图 DAG 执行器 1000 步 + 节点 parity 守卫）</td><td>实现</td><td><code>tools/PlanTool.js</code>、<code>workflowExecutor.js:2/49</code>、<code>check-workflow-node-parity.js</code></td></tr><tr><td>7</td><td>内核状态机</td><td>星瑶领先</td><td>部分误判：FSM 已驱动热路径且默认开；差异是 fail-soft vs fail-loud 语义</td><td>实现+实测</td><td><code>fsm.js:133-137</code>、<code>flagRegistry/index.js:3283</code>（运行时实测 default-on=true）、<code>toolUseLoopCore.js:196-208</code>、<code>replSession.js:1860</code></td></tr><tr><td>8</td><td>崩溃恢复</td><td>星瑶领先</td><td>部分误判：WAL+CAS/租约+心跳/interrupted 不重放/incomplete-run 检测全有；<strong>缺 AI 回合事件 Journal</strong></td><td>实现+实测</td><td><code>taskBoard.js:195-198/285-289/622-646</code>、<code>ownerLease.js:363-378/417-438</code>、<code>toolLoopJournal.js:313-335</code>（19/19 过）、<code>resumeAdvisor.js:19-21</code></td></tr><tr><td>9</td><td>上下文缓存</td><td>星瑶领先</td><td><strong>误判-反向</strong>：命中率可观测/稳定前缀/插入式折叠/前缀指纹+归因/golden 字节锁五要素全有</td><td>实现+实测</td><td><code>cacheWarning.js:85-92</code>、<code>claudeAdapter.js:2944-2957</code>、<code>compactionStages.js:68-116</code>、<code>promptPrefixShape.js</code>、<code>systemPromptBoundary.test.js</code>（6/6 过）；数学设计 <code>[DESIGN-MATH-005]</code></td></tr><tr><td>10</td><td>长期记忆</td><td>星瑶领先</td><td>部分误判：四类+Dream 双引擎+画像+自演化+日志+索引全在；<strong>recall 契约缺 + memoryCompressor 零调用方</strong></td><td>实现</td><td><code>memoryBridge.js:32-38</code>、<code>memoryDreaming.js:24-44</code>、<code>projectProfile/index.js:28-64</code>、<code>evoEngine/index.js:29-51</code>、<code>memdir.js:482</code></td></tr><tr><td>11</td><td>撤销机制</td><td>星瑶领先</td><td>部分误判：/turn-rollback 两阶段零写 + durable manifest + /undo 全在；<strong>recorder-coverage 启动门未接生产</strong></td><td>实现+实测</td><td><code>turnCheckpointService.js:289-315/461-504</code>（15/15 过，含两条 validateRecorderCoverage 用例）；生产调用方 grep 零命中</td></tr><tr><td>12</td><td>移动端</td><td>khy 领先</td><td>确认</td><td>宣称</td><td>mobile 客户端 + T-013/014/015</td></tr><tr><td>13</td><td>量化能力</td><td>khy 独家</td><td>确认</td><td>宣称</td><td>khyquant 独立项目</td></tr><tr><td>14</td><td>扩展生态</td><td>星瑶略领先</td><td><strong>误判-反向</strong>：43 技能 + 12 插件子命令 + 19 MCP 预设（OAuth/HTTP）</td><td>实现</td><td><code>skills/built-in/</code> 43 manifest、<code>router.js:2192-2213</code>、<code>mcpServerPresets.js:55</code></td></tr><tr><td>15</td><td>自动化任务</td><td>星瑶更完整</td><td>部分真缺口：定时/周期双端齐备；<strong>补跑 + 延迟执行真缺</strong></td><td>实现</td><td><code>cronScheduler.js:361-373</code>（只去重无 backfill）、<code>automationStore.ts:101-118</code></td></tr><tr><td>16</td><td>测试体系</td><td>khy 领先 5.2×</td><td>确认（4,201 vs 813）</td><td>宣称</td><td>—</td></tr><tr><td>17</td><td>CI/质量门</td><td>khy 领先</td><td>确认（20+ check:*）</td><td>宣称</td><td><code>scripts/ci/</code></td></tr><tr><td>18</td><td>文档体系</td><td>khy 领先</td><td>确认（1,083 篇编号轴）</td><td>宣称</td><td><code>docs/</code></td></tr><tr><td>19</td><td>部署分发</td><td>khy 领先</td><td>确认</td><td>宣称</td><td>PyPI + npm + Docker</td></tr><tr><td>20</td><td>社区影响</td><td>星瑶领先</td><td>真差距-非代码（0 vs 49 star），归运营面</td><td>—</td><td>—</td></tr><tr><td>21</td><td>License</td><td>星瑶领先</td><td>需人拍板：无 LICENSE 文本载体（B-S4.1 未闭合）</td><td>实现</td><td><code>backend/package.json:91</code> 声明 LicenseRef-Source-Available 无文本</td></tr><tr><td>22</td><td>版本管理</td><td>星瑶领先</td><td>部分真缺口：9 tag 最新 v1.1.15，版本已 1.3.0（断更 2 个 minor）</td><td>实测</td><td><code>git tag</code> + <code>pyproject.toml</code>（2026-11-30）</td></tr></tbody></table>
+<p><strong>统计</strong>：完全误判 5 行（1/3/6/9/14，其中 3 行反向）、部分误判 5 行（2/7/8/10/11）、<br>部分真缺口 2 行（15/22）、非代码 1 行（20）、需人拍板 1 行（21）、确认领先 7 行、互有胜负 1 行（5）。</p>
+<hr>
+<h2 id="二-内核可靠性五件套-对等实现速查">二、内核可靠性五件套（对等实现速查）<a class="anchor" href="#二-内核可靠性五件套-对等实现速查" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>件套</th><th>状态</th><th>一句话证据</th></tr></thead><tbody><tr><td>严格状态机</td><td>有，且驱动热路径、默认开</td><td><code>fsm.js</code> + <code>toolLoopPhases.js</code>；<code>toolUseLoopCore.js:196-208</code> 8 处 fire、<code>replSession.js:1860</code> 约 50 处；门控运行时实测 default-on</td></tr><tr><td>SQLite journal 崩溃恢复</td><td>机制全有；缺 AI 回合事件 Journal</td><td><code>taskBoard.js</code> WAL+CAS 同事务、<code>ownerLease.js</code> 心跳 fail-closed、<code>agenticHarnessService.js:211-212</code> interrupted 不重放、<code>toolLoopJournal.js</code> 19/19</td></tr><tr><td>按回合撤销</td><td>全在；启动红线门未接生产</td><td><code>turnCheckpointService.js</code> 两阶段零写 15/15；<code>validateRecorderCoverage</code> 仅定义+导出</td></tr><tr><td>四级水位线压缩</td><td>有且更深（数学建模公开设计）</td><td><code>compactionStages.js</code> 四层递价 + <code>[DESIGN-MATH-005]</code> + microcompact 47/47</td></tr><tr><td>请求指纹防漂移</td><td>有</td><td><code>promptPrefixShape.js</code> SHA-256 + 命中率跌破归因 + golden 字节锁 6/6</td></tr></tbody></table>
+<hr>
+<h2 id="三-已知-名义具备-生产未接线-自评最易漏的一类-逐条跟踪">三、已知「名义具备、生产未接线」（自评最易漏的一类，逐条跟踪）<a class="anchor" href="#三-已知-名义具备-生产未接线-自评最易漏的一类-逐条跟踪" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>#</th><th>位置</th><th>名义能力</th><th>实际状态</th><th>首录</th></tr></thead><tbody><tr><td>1</td><td><code>turnCheckpointService.js:396</code> <code>validateRecorderCoverage</code></td><td>启动校验撤销覆盖无死角</td><td>函数 15/15 测试在（含正反两分支）；<strong>生产零调用</strong>（grep 第一手复验）</td><td>2026-11-30</td></tr><tr><td>2</td><td><code>memoryCompressor.js</code></td><td>压缩边界推进（recall 契约的数据基础）</td><td><strong>全 src 零调用方</strong>（仅 <code>memoryBridge.js:7</code> 注释提及）</td><td>2026-11-30</td></tr><tr><td>3</td><td><code>tests/.../stateMachine/__tests__/fsm.test.js</code></td><td>FSM 测试覆盖</td><td><strong>quarantine 空壳</strong>（原始测试因编码损坏全损，覆盖记为债务见 <code>tests/DEBT.md</code>）；FSM 本体在跑但无覆盖</td><td>2026-11-30</td></tr></tbody></table>
+<blockquote><p>这一节是「有实现 ≠ 在生效」的登记处。新增一条的标准：grep 证实生产无调用方，<br>且测试或注释能说清它本来该在哪被调用。</p></blockquote>
+<hr>
+<h2 id="四-实测基线-2026-11-30-可复跑">四、实测基线（2026-11-30，可复跑）<a class="anchor" href="#四-实测基线-2026-11-30-可复跑" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash"><span class="hljs-comment"># 工具计数（运行时，Map.size）</span>
+<span class="hljs-built_in">cd</span> runtime/node/backend &amp;&amp; node -e <span class="hljs-string">&quot;const t=require(&#x27;./src/tools&#x27;);console.log(t.getAll().size)&quot;</span>   <span class="hljs-comment"># 198</span>
+
+<span class="hljs-comment"># FSM 门控默认值（运行时）</span>
+<span class="hljs-built_in">cd</span> runtime/node/backend &amp;&amp; node -e <span class="hljs-string">&quot;console.log(require(&#x27;./src/utils/flagRegistry&#x27;).isFlagEnabled(&#x27;KHY_FSM_ENABLED&#x27;,{}))&quot;</span>  <span class="hljs-comment"># true</span>
+
+<span class="hljs-comment"># 可靠性套件（node:test 方言，共 54 断言）</span>
+<span class="hljs-built_in">cd</span> runtime/node/backend &amp;&amp; node --require ./tests/nodeTestEnvPin.cjs --<span class="hljs-built_in">test</span> tests/tui/turnStats.test.js tests/services/turnCheckpointService.test.js tests/services/toolLoopJournal.test.js tests/services/systemPromptBoundary.test.js
+<span class="hljs-comment"># turnStats 14/14 · turnCheckpointService 15/15 · toolLoopJournal 19/19 · systemPromptBoundary 6/6</span>
+
+<span class="hljs-comment"># jest 方言（共 47 断言）</span>
+<span class="hljs-built_in">cd</span> runtime/node/backend &amp;&amp; npx jest tests/themeRegistry.test.js tests/services/contextMicrocompact.test.js
+<span class="hljs-comment"># 2 suites passed · 47 tests passed</span></code></pre>
+<p>注意两条跑法陷阱（2026-11-30 实测踩到）：① <code>getAll()</code> 返回 <strong>Map</strong>，<br>用 <code>.size</code> 不是 <code>Object.keys().length</code>（后者恒 0）；② node:test 输出经 cmd 管道<br>给 findstr 时 <code>#</code> 汇总行可能因编码不匹配而退出码 1——<strong>以汇总行读数为准，<br>别以管道退出码判红</strong>。</p>
+<hr>
+<h2 id="五-与其它文档的分工">五、与其它文档的分工<a class="anchor" href="#五-与其它文档的分工" aria-label="锚点">#</a></h2>
+<table><thead><tr><th>问题</th><th>真源</th></tr></thead><tbody><tr><td>22 维核实的完整论证、星瑶侧公开设计对账、6 项收口方案</td><td>[MGMT-PLAN-012]（本文只存结论与证据指针）</td></tr><tr><td>「先查机械等价物再判断是否真缺」的方法论</td><td>[MGMT-RPT-029]</td></tr><tr><td>一核多终端的能力状态判据（available/degraded/missing）</td><td><code>docs/10_规范/registry/CAPABILITY-VOCAB.json</code>（本文三级口径的范式来源）</td></tr><tr><td>仓库结构 / 契约 / 红线（AI 必读三件套）</td><td><code>works/record/ai/{MAP,CONTEXT.yaml,GUARDS}.md</code></td></tr></tbody></table>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/record/ai/audit-khy-os.html"><div class="dir">← 上一篇</div><div class="ttl">Khy OS 全仓库审计报告</div></a><a class="next" href="../../../works/record/ai/GOVERNANCE-LEDGER.html"><div class="dir">下一篇 →</div><div class="ttl">Khy-OS 治理台账 (Governance Ledger)</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/record/ai/CAPABILITY-CLAIMS.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
