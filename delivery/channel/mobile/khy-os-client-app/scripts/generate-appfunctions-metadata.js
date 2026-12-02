@@ -49,7 +49,7 @@ const PREFIX = 'com.khyos.khy_os_client.bridge.KhyAppFunctions#';
  * numeric type later is a one-line, visible decision rather than a magic number
  * buried in the emitter.
  */
-const TYPE_CODE = { string: 8 };
+const TYPE_CODE = { string: 8, boolean: 5 };
 
 /**
  * Pull {tool, description} out of Tools.ROUTING, applying javac's text-block
@@ -162,10 +162,12 @@ function readParams() {
  * model reads.
  */
 function applyTextBlockRules(content) {
-  const lines = content.split('\n');
+  const lines = content.split(/\r?\n/);
   const indents = lines
     .filter((l) => l.trim().length > 0)
     .map((l) => l.match(/^[ \t]*/)[0].length);
+  // Source files are CRLF in this repo; javac treats CRLF as one line ending,
+  // so split on both rather than leaving a trailing CR on every description line.
   const common = indents.length ? Math.min(...indents) : 0;
   return lines
     .map((l) => l.slice(common).replace(/[ \t]+$/, ''))
