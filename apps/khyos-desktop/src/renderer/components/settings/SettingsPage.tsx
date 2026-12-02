@@ -11,13 +11,16 @@ import { ListSettingsPage } from './ListSettingsPage'
 import { IndexSettingsPage } from './IndexSettingsPage'
 import { PluginSettings } from './PluginSettings'
 import { KeyManagerPage } from '../keyManager/KeyManagerPage'
+import { FamilyVaultPage } from '../familyVault/FamilyVaultPage'
 import { WebRemoteControlPanel } from '../remote/WebRemoteControlPanel'
+import { FileAssociationSettings } from './FileAssociationSettings'
 import { Icon } from '../ui/Icon'
 import { SettingsNavIcon, type SettingsNavIconId } from './SettingsNavIcon'
 import { invalidateCodeDisplaySettings } from '../message/useCodeDisplaySettings'
 import { useChatIdentity } from '../../shared/chatIdentity'
 import { useAccountAvatar } from '../../shared/accountAvatar'
 import { errText } from '../../utils/errText'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // ── Nav structure (mirrors ZCode v3.11.2 a11y s-30/s-42, ZC-ALIGN-003 §1-4) ──
 // Full-screen replacement layout: left nav (~240px) + right content scroll area.
@@ -41,9 +44,11 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'general', label: '常规' },
       { id: 'appearance', label: '外观' },
       { id: 'models', label: '模型设置' },
+      { id: 'familyVault', label: '家庭保险库' },
       { id: 'browser', label: '浏览器控制' },
       { id: 'cua', label: '电脑控制' },
       { id: 'remote', label: '移动端远程控制' },
+      { id: 'fileAssociation', label: '文件关联' },
     ],
   },
   {
@@ -74,9 +79,11 @@ const PAGE_META: Record<string, { title: string; subtitle?: string }> = {
   general: { title: '常规' },
   appearance: { title: '外观' },
   models: { title: '模型设置', subtitle: '管理自定义模型供应商，配置后可在聊天时选择使用。' },
+  familyVault: { title: '家庭保险库', subtitle: '本机端到端加密的成员 Profile、密钥与每日软预算。云端同步未配置时仅保存在本机。' },
   browser: { title: '浏览器控制', subtitle: '配置内置浏览器的行为与安全策略。' },
   cua: { title: '电脑控制', subtitle: '配置 Agent 操作电脑的权限与安全边界。' },
   remote: { title: '移动端远程控制', subtitle: '扫码或在手机上打开链接，远程控制当前工作区。' },
+  fileAssociation: { title: '文件关联', subtitle: '控制本机「打开方式」里的 khyosMarkdown：.md 双击用哪个程序打开。' },
   memory: { title: '记忆', subtitle: '与终端共用同一份记忆库，存储跨会话的上下文信息。' },
   subagents: { title: '子智能体', subtitle: '管理可委派的子智能体。' },
   plugins: { title: '插件', subtitle: '启用或停用已安装的插件。插件可打包技能、命令、Hooks 和 MCP 服务器。' },
@@ -163,7 +170,7 @@ export function SettingsPage() {
       {/* Top bar: ZCode logo + window menu + caption (caption buttons are in TitleBar overlay) */}
       <div className="flex items-center justify-between h-[60px] px-4 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-foreground">KhyOS</span>
+          <span className="text-sm font-semibold text-foreground">{APP_BRAND_NAME}</span>
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -283,7 +290,7 @@ export function SettingsPage() {
         {/* ── Right content area ── */}
         <main className="flex-1 overflow-y-auto">
           {/* Page header — centered column so content doesn't hug the left nav */}
-          <div className={`px-8 pt-8 pb-2 mx-auto w-full ${activePage === 'models' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+          <div className={`px-8 pt-8 pb-2 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
             <h1 className="text-xl font-semibold text-foreground">{meta.title}</h1>
             {meta.subtitle && (
               <p className="text-sm text-foreground-muted mt-1">{meta.subtitle}</p>
@@ -291,7 +298,7 @@ export function SettingsPage() {
           </div>
 
           {/* Page content — models 页放宽容器（DESIGN-ARCH-150 §3.1） */}
-          <div className={`px-8 pb-16 mx-auto w-full ${activePage === 'models' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+          <div className={`px-8 pb-16 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
             {activePage === 'general' && (
               <GeneralSettings settings={settings} onChange={updateSetting} />
             )}
@@ -303,6 +310,7 @@ export function SettingsPage() {
                 <KeyManagerPage embedded />
               </div>
             )}
+            {activePage === 'familyVault' && <FamilyVaultPage />}
             {activePage === 'browser' && (
               <BrowserSettings settings={settings} onChange={updateSetting} />
             )}
@@ -310,6 +318,7 @@ export function SettingsPage() {
               <CuaSettings settings={settings} onChange={updateSetting} />
             )}
             {activePage === 'remote' && <WebRemoteControlPanel />}
+            {activePage === 'fileAssociation' && <FileAssociationSettings />}
             {activePage === 'mcp' && <McpSettings />}
             {activePage === 'usage' && <UsageSettings />}
             {activePage === 'onboarding' && (

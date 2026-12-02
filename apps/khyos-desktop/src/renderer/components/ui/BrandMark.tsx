@@ -1,5 +1,6 @@
 // khy-canary: Khy-20261102-320-VZ4YP7V5
 import { useId } from 'react'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 /**
  * BrandMark — Khy OS 品牌主标（内核环）。
@@ -22,7 +23,7 @@ export function BrandMark({ size = 20, className = '' }: { size?: number; classN
       viewBox="0 0 128 128"
       className={className}
       role="img"
-      aria-label="Khy OS"
+      aria-label={APP_BRAND_NAME}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">

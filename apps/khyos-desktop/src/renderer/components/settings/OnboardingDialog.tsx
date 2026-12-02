@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-312-MFQP71BJ
 import { errText } from '../../utils/errText'
 import { useCallback, useEffect, useState } from 'react'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // ── OnboardingDialog (ZC-ALIGN-003 §1 D5, a11y s-8) ──
 // The welcome dialog ZCode shows on first run, reopenable from 设置→引导→
@@ -115,7 +116,7 @@ export function OnboardingDialog() {
       <div className="relative w-full max-w-lg bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down">
         {/* 头部：欢迎使用 KhyOS */}
         <div className="px-8 pt-8 pb-5">
-          <h2 className="text-2xl font-bold text-popover-foreground">欢迎使用 KhyOS</h2>
+          <h2 className="text-2xl font-bold text-popover-foreground">欢迎使用 {APP_BRAND_NAME}</h2>
           <p className="text-sm text-foreground-muted mt-2 leading-relaxed">
             你的 AI 编码搭档。可以先从其他 Agent 迁移数据，也可以直接开始使用。
           </p>
@@ -179,7 +180,7 @@ export function OnboardingDialog() {
             onClick={close}
             className="px-6 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
           >
-            开始使用 KhyOS
+            开始使用 {APP_BRAND_NAME}
           </button>
         </div>
       </div>

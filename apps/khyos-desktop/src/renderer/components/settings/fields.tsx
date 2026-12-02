@@ -53,8 +53,20 @@ function FieldBlock({ label, description, children }: {
 const TEXT_INPUT =
   'bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused'
 
-const GHOST_BUTTON =
+// 次要按钮（幽灵键）：ActionField / PathField 与「文件关联」页共用。
+// 导出而非复制——四页各抄一份类字符串正是本文件要消灭的漂移。
+export const GHOST_BUTTON =
   'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 border border-card-border text-foreground/70 hover:text-foreground hover:bg-surface-hover active:scale-[0.98] ' +
+  FOCUS_RING
+
+// 主色按钮（注册类正向动作）与危险按钮（注销类逆向动作）：
+// 口径见 PluginSettings / WebRemoteControlPanel 的既有用法。
+export const PRIMARY_BUTTON =
+  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 bg-brand/10 text-brand hover:bg-brand/20 ' +
+  FOCUS_RING
+
+export const DANGER_BUTTON =
+  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 bg-red-500/90 text-white hover:bg-red-500 ' +
   FOCUS_RING
 
 // ── 分区 ──

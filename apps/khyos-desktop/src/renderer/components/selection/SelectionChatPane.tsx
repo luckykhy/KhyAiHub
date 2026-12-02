@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { MarkdownRenderer } from '../message/MarkdownRenderer'
 import { Icon } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // 辅助对话 tab body (sidePane.selectionChat, ZC-ALIGN-003). A compact chat
 // surface riding the same ai:send host bridge as the main Composer — typed
@@ -109,7 +110,7 @@ export function SelectionChatPane() {
               <div className="flex justify-start">
                 <div className="flex items-center gap-2 rounded-xl bg-card border border-card-border px-3 py-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-brand animate-pulse" />
-                  <span className="text-xs text-foreground-muted">正在等待 KhyOS 网关回复（host 已加载 aiGateway，多通道重试中）…</span>
+                  <span className="text-xs text-foreground-muted">正在等待 {APP_BRAND_NAME} 网关回复（host 已加载 aiGateway，多通道重试中）…</span>
                 </div>
               </div>
             )}
