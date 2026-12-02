@@ -55,12 +55,13 @@ node services/backend/bin/khy.js skill list        # 应能看到 khy-onboarding
 |网关 404 / 鉴权 / 模型路由异常|`/khy-gateway-fix`|网关五类坑对症修法|在产|
 |准备发布 pip 或改动影响分发|`/khy-release-safety`|发布前最小闭环 + 版本一致|在产|
 |准备说"做完了"|`/khy-honest-closure`|诚实收尾模板，防未交付截断|在产|
+|做架构层整改（拆环 / 拆巨石 / 收 flag / 瘦守卫 / 修文档真源 / 清体积）|`/khy-arch-debt-remediation`|9 张已实测的整改卡 + 派发顺序 + 6 条整改纪律|在产|
 
 **典型串联**：`/khy-onboarding` → （弱模型再加 `/khy-weak-model-guardrails`）→ `/khy-pick-task` → `/khy-safe-change` → 出错 `/khy-troubleshoot`（网关问题 `/khy-gateway-fix`）→ `/khy-honest-closure` →（发布）`/khy-release-safety`。
 
 ---
 
-## 集合清单（8 个）
+## 集合清单（9 个）
 
 |Skill|触发|一句话|状态|
 | --- | --- | --- | --- |
@@ -72,6 +73,7 @@ node services/backend/bin/khy.js skill list        # 应能看到 khy-onboarding
 |khy-gateway-fix|`/khy-gateway-fix`|网关/模型路由五类坑|在产|
 |khy-release-safety|`/khy-release-safety`|发布前自保 + 版本一致|在产|
 |khy-honest-closure|`/khy-honest-closure`|诚实收尾防未交付|在产|
+|khy-arch-debt-remediation|`/khy-arch-debt-remediation`|架构债与交付体积整改 14 卡 + 治理 5 卡：拆巨型环 / 定案 CC 模式 / 收 flag / 瘦守卫 / 修文档真源 / 清体积 / 建交付预算 / 裁 monaco / 派活与验收|在产|
 
 ---
 

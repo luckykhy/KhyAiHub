@@ -1,5 +1,5 @@
 {
-  "total": 148,
+  "total": 170,
   "items": [
     {
       "from": ".github/CONTRIBUTING.html",
@@ -264,7 +264,22 @@
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/app_driver_registry.dart#L49"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/lib/ui/screens/chat_screen_new.dart#L506"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L63"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L73"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
@@ -284,12 +299,32 @@
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L117"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L130"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellSidecar.java#L160"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
       "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeToken.java#L24"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeService.java#L425"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-215] khyos安卓统一方案-人工基座与智能执行闭环.html",
@@ -349,12 +384,47 @@
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
-      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+      "href": "../../../../delivery/mobile/khy-os-client-app/test/drivers/tool_host_client_test.dart#L13"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/test/wechat_approval_bridge_test.dart#L7"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
       "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/gateway/zen_gate.dart#L476"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216-附1] 授权风险档分类草案与P0复现规格.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/test/authz_agentloop_gate_test.dart"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
@@ -369,12 +439,37 @@
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L55"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/agent/agent_loop.dart#L131"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_task_runner.dart#L154"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/wechat/wechat_approval_bridge.dart#L223"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/LoopModes.java#L42"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ShellCommandPolicy.kt#L21"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/pc_bridge_driver.dart#L71"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
@@ -385,6 +480,21 @@
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
       "type": "a",
       "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/config/permission_mode.dart#L32"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/toolhost/tool_host_client.dart#L58"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/driver_event.dart"
+    },
+    {
+      "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
+      "type": "a",
+      "href": "../../../../delivery/mobile/khy-os-client-app/lib/core/drivers/local_driver.dart#L30"
     },
     {
       "from": "docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-216] 手机端统一授权broker-单一执行chokepoint与策略单一真源.html",
