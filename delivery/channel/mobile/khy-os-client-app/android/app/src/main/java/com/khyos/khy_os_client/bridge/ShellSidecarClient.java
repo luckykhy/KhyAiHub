@@ -4,6 +4,7 @@ package com.khyos.khy_os_client.bridge;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -58,6 +59,8 @@ public final class ShellSidecarClient {
     private static final int CONNECT_TIMEOUT_MS = 2000;
 
     private static volatile boolean ready = false;
+    private static volatile boolean staleVersion = false;
+    private static volatile int sidecarVersion = 0;
     private static volatile String why = "未探测";
     /** PING succeeded at least once. See {@link #online()}. */
     private static volatile boolean online = false;
@@ -67,6 +70,11 @@ public final class ShellSidecarClient {
     /** Cached readiness. Zero IO — safe on the overlay ticker path. */
     public static boolean ready() {
         return ready;
+    }
+
+    /** True only while the last PONG came from a sidecar without DISPLAY support. */
+    public static boolean staleVersion() {
+        return staleVersion;
     }
 
     /** Cached reason. Zero IO — safe on the overlay ticker path. */
@@ -177,6 +185,38 @@ public final class ShellSidecarClient {
         }
     }
 
+    /** Run Amoo native chat through the authenticated UID-2000 sidecar. */
+    public static JSONObject agentBusChat(String prompt, int timeoutSec) {
+        try {
+            if (!agentBusSupported()) probe();
+            if (!agentBusSupported()) {
+                why = "sidecar 不支持 Amoo AgentBus（需要 v3；当前 v" + sidecarVersion + "）";
+                return null;
+            }
+            String record = roundTrip(
+                    com.khyos.khy_os_client.shell.ShellSidecarProtocol.agentBusRecord(prompt, timeoutSec),
+                    Math.max(1, timeoutSec) * 1000L + 10000L, true);
+            if (record == null) return null;
+            if (!record.startsWith("AGENTBUS_RESULT\t")) {
+                why = "sidecar AgentBus 协议异常";
+                return null;
+            }
+            String json = com.khyos.khy_os_client.shell.ShellSidecarProtocol
+                    .unb64(record.substring("AGENTBUS_RESULT\t".length()));
+            JSONObject result = new JSONObject(json);
+            if (!result.optBoolean("ok", false)) {
+                why = result.optString("error", result.optString("code", "amoo_agentbus_failed"));
+                return null;
+            }
+            ready = true;
+            why = "";
+            return result;
+        } catch (Throwable bad) {
+            why = "sidecar AgentBus 调用失败：" + bad.getClass().getSimpleName();
+            return null;
+        }
+    }
+
     /**
      * Cheap liveness probe: one PING, no auth, no command.
      *
@@ -209,6 +249,7 @@ public final class ShellSidecarClient {
     public static void probe() {
         // 冷启动的 JVM 需要时间：3 秒不够就再给，累计约 6 秒。
         final int[] waits = {3000, 3000};
+        staleVersion = false;
         String record = null;
         for (int w : waits) {
             record = roundTrip("PING", w, false);
@@ -230,6 +271,18 @@ public final class ShellSidecarClient {
             why = "PING 未应答（未提权，或 sidecar 仍在启动中）";
             return;
         }
+        int version = 0;
+        try { version = Integer.parseInt(record.substring("PONG\t".length()).trim()); }
+        catch (Throwable ignored) {}
+        if (version < 2) {
+            online = false;
+            ready = false;
+            staleVersion = true;
+            sidecarVersion = version;
+            why = "SIDECAR_STALE_VERSION: sidecar 版本过旧，请重启 sidecar";
+            return;
+        }
+        sidecarVersion = version;
         // PING 通了。这与 ready 是两件事，2026-10-26 在真机上被这个区别咬到：
         // ready 刻意悲观（"能不能真执行要令牌 + 一次真 exec 才能证明"），所以
         // 刚 provision 完、一次 exec 都没跑时，ready 仍是 false 而 sidecar 其实
@@ -240,7 +293,9 @@ public final class ShellSidecarClient {
         // Alive. Whether it will actually run anything depends on the token,
         // which only a real exec can prove — so stay pessimistic until then.
         if (!ready) {
-            why = "sidecar 在线，待首次执行确认";
+            why = version >= 3
+                    ? "sidecar 在线，待首次执行确认"
+                    : "sidecar v" + version + " 在线；Amoo AgentBus 需要重启到 v3";
         } else {
             why = "";
         }
@@ -263,6 +318,15 @@ public final class ShellSidecarClient {
         return online;
     }
 
+    /** True only after a PONG from sidecar v3, which adds AGENTBUS. */
+    public static boolean agentBusSupported() {
+        return sidecarVersion >= 3;
+    }
+
+    public static int sidecarVersion() {
+        return sidecarVersion;
+    }
+
     /**
      * Open one connection, prove who we are, send one record, read one line.
      *
@@ -274,11 +338,10 @@ public final class ShellSidecarClient {
      * @param authenticate false for the bare PING probe, which the sidecar
      *        answers without a proof (it reveals liveness only).
      */
-    private static String roundTrip(String request, long readTimeoutMs, boolean authenticate) {
+    static String roundTrip(String request, long readTimeoutMs, boolean authenticate) {
         Socket s = null;
         try {
-            s = new Socket();
-            s.connect(new InetSocketAddress("127.0.0.1", PORT), CONNECT_TIMEOUT_MS);
+            s = connectLoopback();
             s.setSoTimeout((int) Math.max(1000L, Math.min(readTimeoutMs, 180000L)));
             s.setTcpNoDelay(true);
             PrintWriter out = new PrintWriter(new OutputStreamWriter(
@@ -340,12 +403,33 @@ public final class ShellSidecarClient {
             out.flush();
             return reader(s).readLine();
         } catch (Throwable bad) {
+            why = "sidecar 连接异常：" + bad.getClass().getSimpleName();
+            android.util.Log.w("ShellSidecarClient", "roundTrip failed", bad);
             return null;
         } finally {
             if (s != null) {
                 try { s.close(); } catch (Throwable ignored) {}
             }
         }
+    }
+
+    private static Socket connectLoopback() throws IOException {
+        // The shell JVM publishes a dual-stack listener as
+        // ::ffff:127.0.0.1. Some StepOS app stacks time out on plain IPv4 even
+        // though the mapped listener is present, so try the mapped loopback first.
+        String[] hosts = {"::ffff:127.0.0.1", "127.0.0.1"};
+        IOException last = null;
+        for (String host : hosts) {
+            Socket candidate = new Socket();
+            try {
+                candidate.connect(new InetSocketAddress(host, PORT), CONNECT_TIMEOUT_MS);
+                return candidate;
+            } catch (IOException bad) {
+                last = bad;
+                try { candidate.close(); } catch (IOException ignored) {}
+            }
+        }
+        throw last == null ? new IOException("no loopback address") : last;
     }
 
     private static BufferedReader reader(Socket s) throws Exception {

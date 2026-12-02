@@ -132,7 +132,7 @@ public final class SelfDesc {
         // CapabilitySnapshotTest.theCapabilityParagraphDoesNotPushTheMemoryOutOfTheBox
         // （描述 + 一条典型记忆 ≤ 1500），以及本文件【边界】上方的注记。
         sb.append("有一条 khy-os 也做不到：应用私有目录（只有该应用本身和 root 能读）。\n");
-        sb.append("遇到这种路径，直接说明读不到；不要承诺，也不要绕成别的说法。\n");
+        sb.append("遇到这种路径，直接说明读不到。\n");
 
         return clamp(sb.toString());
     }

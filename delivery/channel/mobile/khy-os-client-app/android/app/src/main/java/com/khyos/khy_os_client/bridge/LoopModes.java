@@ -130,6 +130,7 @@ public final class LoopModes {
             "adou_signin",
             "loop_start", "loop_stop", "loop_status",
             "amoo_ask", "amoo_result", "amoo_memory", "amoo_stop",
+            "wechat_send",
             "ui_dump", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
             "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
             "zip", "unzip",

@@ -74,7 +74,8 @@ public final class NetCaptureCore {
     static final String[] SENSITIVE_KEYS = {
             "token", "access_token", "refresh_token", "api_key", "apikey", "key",
             "secret", "password", "passwd", "sig", "signature", "authorization",
-            "cookie", "client_secret",
+            "cookie", "client_secret", "private_key", "privatekey", "certificate",
+            "cert", "passphrase", "cert_serial",
     };
 
     /**
@@ -86,7 +87,8 @@ public final class NetCaptureCore {
      * 却不知道坏在哪。
      */
     static final String KEY_ALT = "token|access_token|refresh_token|api_key|apikey"
-            + "|secret|password|passwd|sig|signature|authorization|cookie|client_secret";
+            + "|secret|password|passwd|sig|signature|authorization|cookie|client_secret"
+            + "|private_key|privatekey|certificate|cert|passphrase|cert_serial";
 
     /** 动作：拦掉、改状态码、改 body、改/加一个响应头。 */    public static final String ACT_BLOCK = "block";
     public static final String ACT_STATUS = "status";
@@ -696,6 +698,10 @@ public final class NetCaptureCore {
     private Object redactJson(Object node) throws JSONException {
         if (node instanceof JSONObject) {
             JSONObject o = (JSONObject) node;
+            if (looksLikeDeviceCertificate(o)) {
+                redactedFields++;
+                return mask(o.toString());
+            }
             JSONObject out = new JSONObject();
             Iterator<String> it = o.keys();
             while (it.hasNext()) {
@@ -723,11 +729,24 @@ public final class NetCaptureCore {
             JSONArray out = new JSONArray();
             for (int i = 0; i < a.length(); i++) {
                 Object v = a.opt(i);
-                out.put(v instanceof JSONObject || v instanceof JSONArray ? redactJson(v) : v);
+                if (v instanceof JSONObject || v instanceof JSONArray) {
+                    out.put(redactJson(v));
+                } else if (v instanceof String) {
+                    String sv = (String) v;
+                    String rv = redactText(sv);
+                    out.put(rv.equals(sv) ? v : rv);
+                } else {
+                    out.put(v);
+                }
             }
             return out;
         }
         return node;
+    }
+
+    private static boolean looksLikeDeviceCertificate(JSONObject o) {
+        return o.has("sig") && o.has("device_id")
+                && (o.has("pc_key") || o.has("cert_serial"));
     }
 
     private String redactText(String text) {
@@ -736,7 +755,11 @@ public final class NetCaptureCore {
         String out = replaceMaskingGroup(text,
                 "(?i)(bearer\\s+)([A-Za-z0-9._~+/=-]{6,})", 2, "");
         out = replaceMaskingGroup(out,
-                "(?<![A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{8,})", 1, "");
+                "(?<![A-Za-z0-9_-])(sk-[A-Za-z0-9._~-]{4,})", 1, "");
+        out = replaceMaskingGroup(out,
+                "(?s)(-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----)", 1, "");
+        out = replaceMaskingGroup(out,
+                "(?s)(-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----)", 1, "");
         // URL 参数形态。服务端把请求 URL 原样回显进响应体（错误回显、调试回显）
         // 是最常见的一种泄露，而那个 URL 里的键名不在 JSON 键位上，按键名匹配穿不透。
         out = replaceMaskingGroup(out,

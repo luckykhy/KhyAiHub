@@ -70,6 +70,11 @@ public final class KhyUi {
      * Columns: tool, param, type, required, description (what the model reads).
      */
     static final String[][] PARAMS = {
+        // wechat_send — the only composite WeChat send entry point.
+        {"wechat_send", "contact", "string", "true", "联系人精确名称，例如“文件传输助手”。"},
+        {"wechat_send", "text", "string", "true", "要发送的消息正文。"},
+        {"wechat_send", "allow_create", "boolean", "false", "仅当用户明确允许创建新聊天时为 true；默认 false。"},
+
         // ui_tap — coordinates come from ui_dump's bounds, never hand-computed.
         {"ui_tap", "x", "string", "true", "横坐标（像素）。取 ui_dump 里目标控件的 bounds 左边界，不要手算。"},
         {"ui_tap", "y", "string", "true", "纵坐标（像素）。取 ui_dump 里目标控件的 bounds 上边界。"},
@@ -166,13 +171,19 @@ public final class KhyUi {
         AccessibilityNodeInfo root = KhyAccessibilityService.Companion.getInstance().getRootInActiveWindow();
         if (root == null) {
             return r.put("ok", false).put("error", "拿不到当前窗口（可能正在过渡动画，重试即可）");
-        }
-        int maxNodes = Math.max(1, Math.min(a.optInt("max_nodes", 600), 5000));
+        }        int maxNodes = Math.max(1, Math.min(a.optInt("max_nodes", 600), 5000));
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">");
         int[] count = new int[] { 0 };
         walk(root, sb, 0, count, maxNodes);
         sb.append("</hierarchy>");
+        if (a.optBoolean("targeted", false)) {
+            JSONObject targeted = KhyInputBridge.dump(a);
+            try {
+                targeted.put("ok", targeted.optBoolean("success", false)).put("xml", sb.toString()).put("nodeCount", count[0]);
+            } catch (Throwable ignored) {}
+            return targeted;
+        }
         return r.put("ok", true).put("xml", sb.toString()).put("nodes", count[0]);
     }
 
@@ -275,6 +286,11 @@ public final class KhyUi {
      * 写入是替换而非追加：先清掉输入框里既有内容。
      */
     private static JSONObject type(JSONObject a) throws Exception {
+        // Supplying a snapshot identity switches from legacy focused-node typing
+        // to the target-safe, fingerprint-checked, readback-verified input path.
+        if (a.has("fingerprint") || a.has("generation") || a.has("nodeId")) {
+            return KhyInputBridge.setText(a);
+        }
         String text = a.optString("text", "");
         if (text.length() == 0) {
             return new JSONObject().put("ok", false).put("error", "ui_type 需要 text");

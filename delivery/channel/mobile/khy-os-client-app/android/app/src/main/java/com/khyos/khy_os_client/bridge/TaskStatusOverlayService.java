@@ -1,30 +1,42 @@
 package com.khyos.khy_os_client.bridge;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
+import android.os.SystemClock;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
+import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,42 +46,29 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
- * 任务悬浮胶囊：AgentLoop 任务执行期间浮在屏面上的进度窗。
+ * 任务悬浮胶囊与展开面板共用一个 WindowManager 根窗口。
  *
  * 数据来源是文件，不是通道：Dart 侧把任务状态写进
- * {@code <docs>/floating/task_state.json}（docs = getDir("app_flutter")，
- * 与 path_provider 的 getApplicationDocumentsDirectory 同一个目录），本服务
- * 每 1s 轮询一次。不新开 MethodChannel 的理由：任务开始与否本来就写在
- * 文件里，再开一条通道等于同一个事实两个真源。反向输入写
- * {@code <docs>/floating/inbox.jsonl}，Dart 侧 FloatingInboxWatcher 消费。
- *
- * 画与不画的门（缺一不可）：
- *   - phase != idle（idle = 没有任务，文件自己也说 idle）；
- *   - floating == true（Dart 设置页开关镜像进文件；进程死掉留下的旧文件
- *     若开关已关，不会把胶囊拉回来）；
- *   - updatedAtMs 距今 < 2h（stale 视同 idle：Dart 侧死了，别把几小时前
- *     的快照当成正在跑的任务）；
- *   - Settings.canDrawOverlays（onCreate 查一次，没授权直接不跑本服务）。
- *
- * 展开态窗口必须可聚焦（EditText 要输入法），折叠胶囊不可聚焦不抢焦点——
- * 两棵视图两个窗口参数，收起时把可聚焦窗口整个摘掉。
- *
- * 所有 View 代码构建（不新增 res 资源），全部 IO 都在 worker 线程：主线程
- * 每 1s 一次的路径里没有磁盘读，与 BridgeOverlayService 的零 IO 纪律一致。
+ * {@code <docs>/floating/task_state.json}，本服务每 1s 轮询一次。
+ * 反向输入写 {@code <docs>/floating/inbox.jsonl}。折叠只隐藏面板子树，
+ * 不销毁输入、详情或截图；关闭才移除唯一根 View，任务继续运行。
  */
 public class TaskStatusOverlayService extends Service {
     private static final String TAG = "TaskStatusOverlay";
 
-    /** task_state.json 相对 docs 的路径；Dart 侧 TaskStateStore 同源。 */
     static final String STATE_DIR = "floating";
     static final String STATE_FILE = "task_state.json";
     static final String INBOX_FILE = "inbox.jsonl";
 
-    /** 快照多旧算 stale。15 步 *（3min 模型 + 120s 审批）可到 ~1h，取 2h。 */
     private static final long STALE_MS = 2L * 60 * 60 * 1000;
+    private static final long IDLE_STALE_MS = 30_000L;
     private static final long POLL_MS = 1000L;
+    private static final int TERMINAL_NOTIFICATION_ID = 0x4b485954;
+    private static final String TERMINAL_NOTIFICATION_CHANNEL = "task_terminal";
 
     private static volatile boolean running = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -77,54 +76,76 @@ public class TaskStatusOverlayService extends Service {
     private volatile boolean polling = false;
 
     private WindowManager wm;
+    private FrameLayout overlayRoot;
+    private boolean expanded;
+    private int overlayWidthPx;
+    private int overlayHeightPx;
+    private boolean resizeDragging;
 
-    // ── 折叠态（胶囊）──
+    // Capsule and panel are retained children of overlayRoot.
     private View capsule;
     private TextView capsuleSummary;
     private TextView capsuleTimer;
     private ProgressBar capsuleSpinner;
+    private Button capsuleReturnButton;
 
-    // ── 展开态（面板，独立窗口）──
     private View panel;
+    private View panelHeader;
+    private ScrollView bodyScroll;
+    private TextView panelPhase;
     private TextView panelTitle;
     private TextView panelTimer;
     private ProgressBar headerSpinner;
-    private TextView stepsText;
-    private TextView phaseBadge;
+    private TextView statusText;
+    private TextView errorText;
     private LinearLayout approvalRow;
+    private Button detailsButton;
+    private LinearLayout detailsBody;
+    private TextView detailsMeta;
+    private TextView stepsText;
     private ImageView shotView;
     private EditText inputBox;
+    private Button composerAction;
+    private Button returnButton;
+    private Button copyButton;
+    private Button shareButton;
+    private LinearLayout terminalActions;
+    private View resizeHandle;
+    private String draftText = "";
+    private boolean detailsExpanded;
+    private boolean composingNewTask;
+    private String composingTaskId = "";
 
-    /** 展开态面板当前是否挂着（胶囊与面板是两个窗口，分开管）。 */
-    private boolean expanded = false;
-
-    /** 最近一拍快照的 taskId（× / 关闭胶囊的抑制键）。 */
     private volatile String currentTaskId = "";
-
-    /** worker 线程每拍算好的胶囊文案，主线程只 setText（避免重复刷同值）。 */
+    private volatile String currentRunId = "";
+    private volatile String currentTerminalEventId = "";
+    private volatile String currentOrigin = "local";
+    private volatile String currentConversationId = "";
+    private volatile String currentMessageId = "";
+    private volatile String currentPhase = "idle";
     private String lastCapsuleText = "";
     private String lastCapsuleTimer = "";
     private String lastStepsText = "";
     private String lastPanelTitle = "";
+    private String lastStatusAnnouncement = "";
+    private String lastResultPreview = "";
 
-    // ── 截图缩略（worker 线程解码，主线程只 setImageBitmap）──
     private volatile Bitmap shotBitmap;
     private volatile String shotBitmapPath = "";
     private String lastShotShownPath = "";
 
-    /**
-     * 用户主动关掉的 taskId（× 或「关闭悬浮胶囊」）。任务还在跑，但用户
-     * 已经说了「别再画」——轮询如果照常渲染，胶囊下一秒就会复活，等于
-     * 抗拒用户的关闭动作。taskId 变了（新任务）或回到 idle 时解除。
-     */
+    /** User-dismissed task/idle is sticky across polls until floating resets. */
     private volatile String closedTaskId = "";
+    private volatile boolean closedIdle = false;
 
-    /** 最近一拍的 pendingApproval.id，信箱回信必须带上它（见 appendApproval）。 */
+    private volatile String notifiedTerminalEventId = "";
+    private volatile String notificationTaskId = "";
     private volatile String approvalIdPending;
+    private String lastHapticTerminalEventId = "";
+    private String lastHapticApprovalId = "";
 
     public static boolean isRunning() { return running; }
 
-    /** 供 BridgeService.onCreate 调（冷启动 / 开机 / PC 唤醒三条路都过它）。 */
     public static void start(Context c) {
         if (running) return;
         try { c.startService(new Intent(c, TaskStatusOverlayService.class)); }
@@ -140,10 +161,11 @@ public class TaskStatusOverlayService extends Service {
     public void onCreate() {
         super.onCreate();
         if (!canDrawOverlays()) {
-            // 没授权不画、不崩：设置页的「悬浮窗权限」入口负责引导授权。
+            Log.w(TAG, "overlay permission denied; service stopped");
             stopSelf();
             return;
         }
+        Log.i(TAG, "service created; state=" + stateFile());
         running = true;
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         polling = true;
@@ -165,13 +187,21 @@ public class TaskStatusOverlayService extends Service {
         polling = false;
         if (poller != null) poller.interrupt();
         handler.post(new Runnable() {
-            public void run() { removeAllViews(); }
+            public void run() { removeOverlay(); }
         });
         Bitmap b = shotBitmap;
         shotBitmap = null;
         shotBitmapPath = "";
         if (b != null) b.recycle();
         super.onDestroy();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        handler.post(new Runnable() {
+            public void run() { clampOverlay(); }
+        });
     }
 
     @Override
@@ -182,18 +212,14 @@ public class TaskStatusOverlayService extends Service {
     }
 
     private File stateFile() {
-        // path_provider 的 getApplicationDocumentsDirectory 在 Android 上就是
-        // getDir("app_flutter")，两边必须同一目录，否则胶囊永远读不到快照。
-        return new File(new File(getDir("app_flutter", Context.MODE_PRIVATE),
-                STATE_DIR), STATE_FILE);
+        return new File(new File(getDataDir(), "app_flutter"), STATE_DIR + "/" + STATE_FILE);
     }
 
     private File inboxFile() {
-        return new File(new File(getDir("app_flutter", Context.MODE_PRIVATE),
-                STATE_DIR), INBOX_FILE);
+        return new File(new File(getDataDir(), "app_flutter"), STATE_DIR + "/" + INBOX_FILE);
     }
 
-    // ── 轮询（worker 线程）─────────────────────────────────────────────────
+    // ── Polling (worker thread) ─────────────────────────────────────────────
 
     private void pollLoop() {
         while (polling) {
@@ -203,8 +229,7 @@ public class TaskStatusOverlayService extends Service {
                 return;
             }
             if (!polling) return;
-            JSONObject snap = readSnapshot();
-            // 缩略图解码留在这条 worker 线程：主线程的 1s 路径里没有磁盘读。
+            final JSONObject snap = readSnapshot();
             decodeShot(snap == null ? "" : snap.optString("lastScreenshotPath", ""));
             handler.post(new Runnable() {
                 public void run() { applySnapshot(snap); }
@@ -212,7 +237,6 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
-    /** 路径没变不重解；文件被 5 张清理删掉时解码回 null，UI 自己摆占位。 */
     private void decodeShot(String path) {
         if (path == null || path.length() == 0) {
             if (shotBitmapPath.length() != 0) {
@@ -231,7 +255,6 @@ public class TaskStatusOverlayService extends Service {
         shotBitmap = b;
     }
 
-    /** 读不到 / 读坏回 null，主线程把 null 当「收起」处理。 */
     private JSONObject readSnapshot() {
         try {
             File f = stateFile();
@@ -249,32 +272,43 @@ public class TaskStatusOverlayService extends Service {
         java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
         byte[] b = new byte[8192];
         int n;
-        while ((n = in.read(b)) > 0) {
-            bo.write(b, 0, n);
-            if (bo.size() > 256 * 1024) break;
+        try {
+            while ((n = in.read(b)) > 0) {
+                bo.write(b, 0, n);
+                if (bo.size() > 256 * 1024) break;
+            }
+        } finally {
+            in.close();
         }
-        in.close();
         return new String(bo.toByteArray(), "UTF-8");
     }
 
-    // ── 主线程渲染 ─────────────────────────────────────────────────────────
+    // ── Main-thread rendering ───────────────────────────────────────────────
 
     private void applySnapshot(JSONObject snap) {
         boolean show = false;
+        boolean idle = false;
         String phase = "idle", summary = "", source = "local";
-        String taskId = "";
-        long startedAt = 0, updatedAt = 0;
+        String taskId = "", runId = "", origin = "local", conversationId = "";
+        String messageId = "", terminalEventId = "";
+        long startedAt = 0, updatedAt = 0, terminalAtMs = 0;
         int stepIndex = 0, totalSteps = 0;
-        String steps = "", lastResult = "", errorMessage = "", hint = "";
+        String currentStep = "", steps = "", lastResult = "", errorMessage = "", hint = "";
         String shotPath = "";
         String approvalTool = null, approvalId = null, approvalTarget = null;
         if (snap != null) {
             phase = snap.optString("phase", "idle");
             source = snap.optString("source", "local");
             taskId = snap.optString("taskId", "");
+            runId = snap.optString("runId", "");
+            origin = snap.optString("origin", "local");
+            conversationId = snap.optString("conversationId", "");
+            messageId = snap.optString("messageId", "");
+            terminalEventId = snap.optString("terminalEventId", "");
             summary = snap.optString("lastAction", "");
             startedAt = snap.optLong("startedAtMs", 0L);
             updatedAt = snap.optLong("updatedAtMs", 0L);
+            terminalAtMs = snap.optLong("terminalAtMs", 0L);
             stepIndex = snap.optInt("stepIndex", 0);
             totalSteps = snap.optInt("totalSteps", 0);
             hint = snap.optString("thinkingHint", "");
@@ -282,12 +316,30 @@ public class TaskStatusOverlayService extends Service {
             errorMessage = snap.optString("errorMessage", "");
             shotPath = snap.optString("lastScreenshotPath", "");
             boolean floating = snap.optBoolean("floating", false);
-            boolean stale =
-                    updatedAt > 0 && System.currentTimeMillis() - updatedAt > STALE_MS;
-            if (floating && !"idle".equals(phase) && !stale) show = true;
-            steps = renderSteps(snap.optJSONArray("steps"));
+            idle = "idle".equals(phase);
+            boolean terminal = OverlayUi.isTerminal(phase);
+            boolean stale = !terminal && updatedAt > 0
+                    && System.currentTimeMillis() - updatedAt > STALE_MS;
+            if (!floating) {
+                closedIdle = false;
+                closedTaskId = "";
+            } else if (idle) {
+                closedTaskId = "";
+            } else {
+                closedIdle = false;
+            }
+            boolean idleFresh = updatedAt > 0
+                    && System.currentTimeMillis() - updatedAt < IDLE_STALE_MS;
+            show = floating && (idle ? !closedIdle && idleFresh : !stale);
+            Log.i(TAG, "snapshot phase=" + phase + " floating=" + floating
+                    + " idleFresh=" + idleFresh + " show=" + show
+                    + " closedTask=" + closedTaskId
+                    + " updatedAt=" + updatedAt);
+            JSONArray stepRecords = snap.optJSONArray("steps");
+            currentStep = latestStep(stepRecords);
+            steps = renderSteps(stepRecords);
             JSONObject pa = snap.optJSONObject("pendingApproval");
-            if (pa != null && show) {
+            if (pa != null && show && !idle) {
                 approvalTool = pa.optString("tool", "");
                 approvalId = pa.optString("id", "");
                 approvalTarget = pa.optString("target", "");
@@ -295,298 +347,838 @@ public class TaskStatusOverlayService extends Service {
         }
         approvalIdPending = approvalId;
         currentTaskId = taskId;
+        currentRunId = runId;
+        currentOrigin = origin;
+        currentConversationId = conversationId;
+        currentMessageId = messageId;
+        currentTerminalEventId = terminalEventId;
+        currentPhase = phase;
+
+        // Notifications are deliberately independent of overlay suppression/visibility.
+        if (snap != null) updateTerminalNotification(taskId, phase, terminalEventId,
+                terminalAtMs, summary, lastResult, errorMessage);
 
         if (!show) {
-            // idle 的语义就是收起：不保留「上次任务的残影」。
+            removeOverlay();
+            return;
+        }
+        if (idle) {
             closedTaskId = "";
-            removeAllViews();
+            composingNewTask = false;
+            composingTaskId = "";
+        } else if (taskId.equals(closedTaskId)) {
+            removeOverlay();
             return;
         }
-
-        if (taskId.equals(closedTaskId)) {
-            // 用户对这个任务说了「别画」。任务照跑，只是不再打扰。
-            removeAllViews();
-            return;
+        if (!idle && !OverlayUi.isTerminal(phase)) {
+            composingNewTask = false;
+            composingTaskId = "";
+        }
+        if (!taskId.equals(composingTaskId)) {
+            composingNewTask = false;
+            composingTaskId = "";
         }
 
-        if (capsule == null) buildCapsule();
-        String want = abbrev(summary, 44);
-        if (!want.equals(lastCapsuleText)) {
-            lastCapsuleText = want;
-            capsuleSummary.setText(want.isEmpty() ? "在干活" : want);
-        }
-        String timer = "在干活 · " + fmtElapsed(startedAt);
-        if (!timer.equals(lastCapsuleTimer)) {
-            lastCapsuleTimer = timer;
-            capsuleTimer.setText(timer);
-        }
-        capsuleSpinner.setVisibility(
-                "done".equals(phase) || "error".equals(phase) ? View.GONE : View.VISIBLE);
-
-        if (expanded) {
-            refreshPanel(phase, summary, source, stepIndex, totalSteps, steps,
-                    hint, lastResult, errorMessage, approvalTool,
-                    approvalTarget, timer, shotPath);
+        if (!ensureOverlay()) return;
+        refreshCapsule(phase, summary, startedAt, idle);
+        refreshPanel(phase, summary, source, stepIndex, totalSteps, currentStep,
+                steps, hint, lastResult, errorMessage, approvalTool,
+                approvalTarget, headerTimer(phase, startedAt, idle), shotPath);
+        hapticOnce(terminalEventId, approvalId);
+        if (approvalId != null && approvalId.length() > 0 && !expanded) {
+            setExpanded(true, "approval");
         }
     }
 
-    /** 最近 8 步，新在前；最新一条加「▶」并提亮。 */
+    /** 终态只提醒、不拉 Activity；用户点通知才走同一个显式返回入口。 */
+    private void updateTerminalNotification(String taskId, String phase, String terminalEventId,
+                                            long terminalAtMs, String summary,
+                                            String lastResult, String errorMessage) {
+        try {
+            if (!notificationTaskId.equals(taskId)) {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(TERMINAL_NOTIFICATION_ID);
+                notificationTaskId = taskId;
+                notifiedTerminalEventId = "";
+            }
+            if (!OverlayUi.isTerminal(phase)) {
+                notifiedTerminalEventId = "";
+                return;
+            }
+            String eventKey = terminalEventId.length() > 0
+                    ? terminalEventId
+                    : taskId + "|" + terminalAtMs + "|" + phase;
+            if (eventKey.equals(notifiedTerminalEventId)) return;
+            notifiedTerminalEventId = eventKey;
+
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null || !nm.areNotificationsEnabled()) return;
+            if (Build.VERSION.SDK_INT >= 23
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel(TERMINAL_NOTIFICATION_CHANNEL,
+                        "任务结果", NotificationManager.IMPORTANCE_DEFAULT);
+                channel.setDescription("任务完成、出错、取消或状态未知时提醒");
+                nm.createNotificationChannel(channel);
+            }
+            String title;
+            String body;
+            if ("done".equals(phase)) {
+                title = "任务已完成";
+                body = firstNonEmpty(lastResult, summary, "点按返回执行页查看结果");
+            } else if ("error".equals(phase)) {
+                title = "任务出错";
+                body = firstNonEmpty(errorMessage, summary, "点按查看原因");
+            } else if ("cancelled".equals(phase)) {
+                title = "任务已取消";
+                body = firstNonEmpty(lastResult, summary, "点按查看取消结果");
+            } else {
+                title = "任务状态未知";
+                body = firstNonEmpty(errorMessage, lastResult, summary, "点按查看当前状态");
+            }
+            PendingIntent tap = PendingIntent.getActivity(this, TERMINAL_NOTIFICATION_ID,
+                    mainActivityIntent(), PendingIntent.FLAG_UPDATE_CURRENT
+                            | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, TERMINAL_NOTIFICATION_CHANNEL)
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.stat_notify_sync)
+                    .setContentTitle(title)
+                    .setContentText(abbrev(body, 140))
+                    .setStyle(new Notification.BigTextStyle().bigText(abbrev(body, 500)))
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
+                    .setCategory(Notification.CATEGORY_STATUS);
+            nm.notify(TERMINAL_NOTIFICATION_ID, builder.build());
+        } catch (Throwable t) {
+            Log.w(TAG, "terminal notification failed: " + t);
+        }
+    }
+
+    private void hapticOnce(String terminalEventId, String approvalId) {
+        if (terminalEventId != null && terminalEventId.length() > 0
+                && terminalEventId.equals(currentTerminalEventId)
+                && !terminalEventId.equals(lastHapticTerminalEventId)) {
+            lastHapticTerminalEventId = terminalEventId;
+            vibrate(35);
+        }
+        if (approvalId != null && approvalId.length() > 0
+                && !approvalId.equals(lastHapticApprovalId)) {
+            lastHapticApprovalId = approvalId;
+            vibrate(25);
+        }
+    }
+
+    private void vibrate(long ms) {
+        try {
+            android.os.Vibrator v;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.os.VibratorManager vm =
+                        (android.os.VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = vm == null ? null : vm.getDefaultVibrator();
+            } else {
+                v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms,
+                            android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    v.vibrate(ms);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static String firstNonEmpty(String... values) {
+        for (String value : values) {
+            if (value != null && value.length() > 0) return value;
+        }
+        return "";
+    }
+
+    private Intent mainActivityIntent() {
+        Intent i = new Intent();
+        i.setClassName(getPackageName(), "com.khyos.khy_os_client.MainActivity");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.putExtra("khy_task_id", currentTaskId);
+        i.putExtra("khy_run_id", currentRunId);
+        i.putExtra("khy_terminal_event_id", currentTerminalEventId);
+        return i;
+    }
+
+    private void refreshCapsule(String phase, String summary, long startedAt, boolean idle) {
+        String status;
+        String secondary;
+        if (idle) {
+            capsuleSummary.setText("新任务");
+            status = "新任务";
+            secondary = "点按开始";
+        } else if ("done".equals(phase)) {
+            status = summary.length() == 0 ? "已完成" : summary;
+            secondary = "点按展开结果";
+        } else if ("error".equals(phase)) {
+            status = summary.length() == 0 ? "出错" : summary;
+            secondary = "点按展开原因";
+        } else if ("cancelled".equals(phase)) {
+            status = summary.length() == 0 ? "已取消" : summary;
+            secondary = "点按展开结果";
+        } else if ("unknown".equals(phase)) {
+            status = summary.length() == 0 ? "状态未知" : summary;
+            secondary = "点按展开状态";
+        } else {
+            status = summary.length() == 0 ? "处理中" : summary;
+            secondary = fmtElapsed(startedAt);
+        }
+        String want = abbrev(status, 30);
+        if (!want.equals(lastCapsuleText)) {
+            lastCapsuleText = want;
+            capsuleSummary.setText(want);
+        }
+        if (!secondary.equals(lastCapsuleTimer)) {
+            lastCapsuleTimer = secondary;
+            capsuleTimer.setText(secondary);
+        }
+        int color = OverlayUi.phaseColor(phase);
+        capsuleSummary.setTextColor(color);
+        capsuleTimer.setTextColor(OverlayUi.isTerminal(phase)
+                ? color : OverlayUi.TEXT_SECONDARY);
+        capsuleSpinner.setVisibility(
+                OverlayUi.isRunning(phase) && !"awaiting_approval".equals(phase)
+                        ? View.VISIBLE : View.GONE);
+        if (capsuleReturnButton != null) {
+            capsuleReturnButton.setVisibility(
+                    OverlayUi.isTerminal(phase) && !idle ? View.VISIBLE : View.GONE);
+        }
+        String action = expanded ? "点按收起任务状态" : "点按展开任务状态";
+        capsule.setContentDescription(status + "，" + secondary + "，" + action);
+    }
+
     private String renderSteps(JSONArray steps) {
         if (steps == null || steps.length() == 0) return "";
-        SpannableStringBuilder sb = new SpannableStringBuilder();
+        StringBuilder sb = new StringBuilder();
         int n = Math.min(steps.length(), 8);
         for (int i = 0; i < n; i++) {
             JSONObject s = steps.optJSONObject(i);
             if (s == null) continue;
             String text = s.optString("text", "");
             if (text.length() == 0) continue;
-            String line = (i == 0 ? "▶ " : "· ") + abbrev(text, 70);
-            int start = sb.length();
-            sb.append(line);
-            if (i == 0) {
-                sb.setSpan(new ForegroundColorSpan(0xFF9FD6FF), start, sb.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            if (i < n - 1) sb.append('\n');
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(i == 0 ? "▶ " : "· ").append(abbrev(text, 70));
         }
         return sb.toString();
     }
 
-    // ── 折叠态构建 ─────────────────────────────────────────────────────────
+    private String latestStep(JSONArray steps) {
+        if (steps == null) return "";
+        for (int i = 0; i < steps.length(); i++) {
+            JSONObject s = steps.optJSONObject(i);
+            if (s == null) continue;
+            String text = s.optString("text", "");
+            if (text.length() > 0) return abbrev(text, 90);
+        }
+        return "";
+    }
+
+    // ── One root, two retained child surfaces ────────────────────────────────
+
+    private boolean ensureOverlay() {
+        if (overlayRoot != null) return true;
+        if (wm == null) wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        try {
+            overlayRoot = new FrameLayout(this) {
+                @Override
+                public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                            || event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                        Log.i(TAG, "overlay touch " + event.getActionMasked()
+                                + " expanded=" + expanded);
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+            };
+            buildCapsule();
+            buildPanel();
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), Gravity.TOP | Gravity.START);
+            capsule.setLayoutParams(clp);
+            overlayRoot.addView(capsule, clp);
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT);
+            overlayRoot.addView(panel, plp);
+            overlayRoot.addView(resizeHandle, new FrameLayout.LayoutParams(
+                    dp(OverlayUi.RESIZE_HANDLE_DP), dp(OverlayUi.RESIZE_HANDLE_DP),
+                    Gravity.BOTTOM | Gravity.END));
+            panel.setVisibility(View.GONE);
+            resizeHandle.setVisibility(View.GONE);
+            trackOverlaySize();
+            int width = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
+                    Math.max(1, usableBounds().width() - dp(16)));
+            overlayWidthPx = width;
+            overlayHeightPx = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+            overlayRoot.setContentDescription("任务状态悬浮窗");
+            wm.addView(overlayRoot, overlayParams(width, overlayHeightPx,
+                    dp(16), dp(120), false));
+            setExpanded(expanded, "expanded");
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "overlay add failed: " + t);
+            if (overlayRoot != null) {
+                try { wm.removeView(overlayRoot); } catch (Throwable ignored) {}
+            }
+            overlayRoot = null;
+            return false;
+        }
+    }
 
     private void buildCapsule() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setGravity(Gravity.CENTER_VERTICAL);
+        root.setMinimumHeight(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF0141A2E);
-        bg.setCornerRadius(dp(22));
-        bg.setStroke(dp(1), 0xFF263153);
+        bg.setColor(OverlayUi.SURFACE);
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(dp(1), OverlayUi.STROKE);
         root.setBackground(bg);
         root.setPadding(dp(12), dp(8), dp(12), dp(8));
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
 
         capsuleSpinner = new ProgressBar(this);
-        LinearLayout.LayoutParams slp =
-                new LinearLayout.LayoutParams(dp(16), dp(16));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(14), dp(14));
         slp.rightMargin = dp(8);
         capsuleSpinner.setLayoutParams(slp);
         root.addView(capsuleSpinner);
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
         capsuleSummary = new TextView(this);
-        capsuleSummary.setText("在干活");
-        capsuleSummary.setTextColor(0xFFE6ECFF);
-        capsuleSummary.setTextSize(12);
+        capsuleSummary.setText("新任务");
+        capsuleSummary.setTextColor(OverlayUi.TEXT);
+        capsuleSummary.setTextSize(13);
         capsuleSummary.setTypeface(Typeface.DEFAULT_BOLD);
-        capsuleSummary.setMaxLines(1);
-        col.addView(capsuleSummary);
+        capsuleSummary.setSingleLine(true);
+        capsuleSummary.setMaxWidth(dp(190));
+        capsuleSummary.setEllipsize(TextUtils.TruncateAt.END);
+        root.addView(capsuleSummary);
+
         capsuleTimer = new TextView(this);
-        capsuleTimer.setText("在干活 · 0:00");
-        capsuleTimer.setTextColor(0xFF8A96B8);
-        capsuleTimer.setTextSize(10);
-        col.addView(capsuleTimer);
-        root.addView(col);
+        capsuleTimer.setText("点按开始");
+        capsuleTimer.setTextColor(OverlayUi.TEXT_SECONDARY);
+        capsuleTimer.setTextSize(11);
+        capsuleTimer.setSingleLine(true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = dp(8);
+        capsuleTimer.setLayoutParams(tlp);
+        root.addView(capsuleTimer);
+
+        capsuleReturnButton = actionButton("返回 Khy", new View.OnClickListener() {
+            public void onClick(View v) { explicitReturn(); }
+        }, ButtonTone.PRIMARY);
+        capsuleReturnButton.setContentDescription("返回 khy-os 查看任务结果");
+        capsuleReturnButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        crlp.leftMargin = dp(8);
+        capsuleReturnButton.setLayoutParams(crlp);
+        root.addView(capsuleReturnButton);
 
         capsule = root;
-        attachDrag(root, dp(260), dp(44));
-        try {
-            wm.addView(capsule, overlayParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    dp(16), dp(120), false));
-        } catch (Throwable t) {
-            capsule = null;
-        }
+        attachDrag(root, false);
     }
 
-    // ── 展开态构建 ─────────────────────────────────────────────────────────
-
-    private void togglePanel() {
-        if (expanded) {
-            collapsePanel();
-            return;
-        }
+    private void buildPanel() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF5141A2E);
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), 0xFF263153);
+        bg.setColor(OverlayUi.SURFACE);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), OverlayUi.STROKE);
         root.setBackground(bg);
-        int pad = dp(12);
-        root.setPadding(pad, pad, pad, pad);
+        int pad = dp(14);
+        root.setPadding(pad, pad, pad, 0);
 
-        // ── 头部：spinner + 任务标题（过长截断）+「在干活 · 计时」+ × ──
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setOnTouchListener(panelDragHandler());
+        attachDrag(header, true);
+        header.setContentDescription("任务状态标题，可拖动；点按收起");
+        header.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
         headerSpinner = new ProgressBar(this);
-        LinearLayout.LayoutParams hslp =
-                new LinearLayout.LayoutParams(dp(18), dp(18));
+        LinearLayout.LayoutParams hslp = new LinearLayout.LayoutParams(dp(16), dp(16));
         hslp.rightMargin = dp(8);
         headerSpinner.setLayoutParams(hslp);
         header.addView(headerSpinner);
 
         LinearLayout headCol = new LinearLayout(this);
         headCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams hclp =
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        headCol.setLayoutParams(hclp);
+        headCol.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        panelPhase = new TextView(this);
+        panelPhase.setText("空闲");
+        panelPhase.setTextColor(OverlayUi.PRIMARY);
+        panelPhase.setTextSize(11);
+        panelPhase.setTypeface(Typeface.DEFAULT_BOLD);
+        headCol.addView(panelPhase);
         panelTitle = new TextView(this);
         panelTitle.setText("当前任务");
-        panelTitle.setTextColor(0xFFE6ECFF);
-        panelTitle.setTextSize(13);
+        panelTitle.setTextColor(OverlayUi.TEXT);
+        panelTitle.setTextSize(15);
         panelTitle.setTypeface(Typeface.DEFAULT_BOLD);
         panelTitle.setSingleLine(true);
         panelTitle.setEllipsize(TextUtils.TruncateAt.END);
         headCol.addView(panelTitle);
         panelTimer = new TextView(this);
-        panelTimer.setText("在干活 · 0:00");
-        panelTimer.setTextColor(0xFF8A96B8);
-        panelTimer.setTextSize(10);
+        panelTimer.setText("等待新任务");
+        panelTimer.setTextColor(OverlayUi.TEXT_SECONDARY);
+        panelTimer.setTextSize(11);
+        panelTimer.setSingleLine(true);
         headCol.addView(panelTimer);
         header.addView(headCol);
 
-        Button closeBtn = new Button(this);
-        closeBtn.setText("×");
-        closeBtn.setTextColor(0xFF8A96B8);
-        closeBtn.setTextSize(14);
-        closeBtn.setAllCaps(false);
-        closeBtn.setPadding(dp(6), dp(2), dp(6), dp(2));
-        closeBtn.setMinimumWidth(0);
-        closeBtn.setMinimumHeight(0);
-        closeBtn.setBackground(null);
-        closeBtn.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { closeFloatingViews(); }
-        });
+        Button chevron = actionButton("⌄", new View.OnClickListener() {
+            public void onClick(View v) { Log.i(TAG, "chevron click"); setExpanded(false, "expanded"); }
+        }, ButtonTone.SECONDARY);
+        chevron.setContentDescription("收起任务状态面板");
+        setSquareTouchTarget(chevron);
+        header.addView(chevron);
+        Button closeBtn = actionButton("×", new View.OnClickListener() {
+            public void onClick(View v) { Log.i(TAG, "close click"); closeFloatingViews(); }
+        }, ButtonTone.SECONDARY);
+        closeBtn.setContentDescription("关闭任务悬浮窗，任务继续在后台运行");
+        setSquareTouchTarget(closeBtn);
         header.addView(closeBtn);
         root.addView(header);
 
-        // ── 主体双列：左=实时截图缩略，右=phase 徽标 + 步骤列表 ──
+        bodyScroll = new ScrollView(this);
+        bodyScroll.setFillViewport(true);
+        bodyScroll.setClipToPadding(false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.topMargin = dp(10);
+        bodyScroll.setLayoutParams(slp);
+        root.addView(bodyScroll);
+
         LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.HORIZONTAL);
-        body.setPadding(0, dp(6), 0, 0);
-        shotView = new ImageView(this);
-        shotView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        shotView.setBackgroundColor(0xFF0B1020);
-        LinearLayout.LayoutParams svlp =
-                new LinearLayout.LayoutParams(dp(108), dp(168));
-        svlp.rightMargin = dp(8);
-        shotView.setLayoutParams(svlp);
-        body.addView(shotView);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, 0, 0, dp(OverlayUi.RESIZE_HANDLE_DP));
+        bodyScroll.addView(body, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout rightCol = new LinearLayout(this);
-        rightCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams rclp =
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        rightCol.setLayoutParams(rclp);
-        phaseBadge = new TextView(this);
-        phaseBadge.setTextColor(0xFF8A96B8);
-        phaseBadge.setTextSize(11);
-        rightCol.addView(phaseBadge);
-        stepsText = new TextView(this);
-        stepsText.setTextColor(0xFFC9D4F2);
-        stepsText.setTextSize(11);
-        stepsText.setLineSpacing(0, 1.4f);
-        stepsText.setPadding(0, dp(4), 0, 0);
-        rightCol.addView(stepsText);
-        body.addView(rightCol);
-        root.addView(body);
+        LinearLayout primaryZone = new LinearLayout(this);
+        primaryZone.setOrientation(LinearLayout.VERTICAL);
+        primaryZone.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable primaryBg = new GradientDrawable();
+        primaryBg.setColor(OverlayUi.SURFACE_HIGH);
+        primaryBg.setCornerRadius(dp(14));
+        primaryBg.setStroke(dp(1), OverlayUi.STROKE);
+        primaryZone.setBackground(primaryBg);
 
-        // 审批行：本地任务的 ask 工具只能在这里或副屏被批准——微信 y/n
-        // 不服务本地任务，没有这一行它必然等满 120s 假失败。
         approvalRow = new LinearLayout(this);
         approvalRow.setOrientation(LinearLayout.HORIZONTAL);
-        approvalRow.setPadding(0, dp(2), 0, dp(2));
+        approvalRow.setGravity(Gravity.CENTER_VERTICAL);
         Button approve = actionButton("批准", new View.OnClickListener() {
             public void onClick(View v) { appendApproval(true); }
-        }, false);
+        }, ButtonTone.PRIMARY);
+        approve.setContentDescription("批准当前工具调用");
         Button deny = actionButton("拒绝", new View.OnClickListener() {
             public void onClick(View v) { appendApproval(false); }
-        }, true);
+        }, ButtonTone.DANGER);
+        deny.setContentDescription("拒绝当前工具调用");
         approvalRow.addView(approve);
         approvalRow.addView(deny);
         approvalRow.setVisibility(View.GONE);
-        root.addView(approvalRow);
+        primaryZone.addView(approvalRow);
 
-        // ── 输入行：输入框 + 黑色圆形停止按钮（白方块图标）──
+        errorText = new TextView(this);
+        errorText.setTextColor(OverlayUi.ERROR);
+        errorText.setTextSize(13);
+        errorText.setTypeface(Typeface.DEFAULT_BOLD);
+        errorText.setPadding(0, dp(2), 0, dp(6));
+        errorText.setVisibility(View.GONE);
+        primaryZone.addView(errorText);
+
+        statusText = new TextView(this);
+        statusText.setText("输入一条指令开始新任务");
+        statusText.setTextColor(OverlayUi.TEXT);
+        statusText.setTextSize(14);
+        statusText.setTypeface(Typeface.DEFAULT_BOLD);
+        statusText.setLineSpacing(0, 1.25f);
+        primaryZone.addView(statusText);
+        body.addView(primaryZone);
+
+        LinearLayout detailRow = new LinearLayout(this);
+        detailRow.setOrientation(LinearLayout.HORIZONTAL);
+        detailRow.setGravity(Gravity.CENTER_VERTICAL);
+        detailsButton = actionButton("详情", new View.OnClickListener() {
+            public void onClick(View v) {
+                detailsExpanded = !detailsExpanded;
+                refreshDetailsVisibility();
+            }
+        }, ButtonTone.SECONDARY);
+        detailsButton.setContentDescription("展开或收起任务详情");
+        detailRow.addView(detailsButton);
+        detailRow.addView(actionButton("截图", new View.OnClickListener() {
+            public void onClick(View v) {
+                detailsExpanded = true;
+                refreshDetailsVisibility();
+                shotView.post(new Runnable() {
+                    public void run() { shotView.requestRectangleOnScreen(new android.graphics.Rect()); }
+                });
+            }
+        }, ButtonTone.SECONDARY));
+        body.addView(detailRow);
+
+        detailsBody = new LinearLayout(this);
+        detailsBody.setOrientation(LinearLayout.VERTICAL);
+        detailsBody.setPadding(0, dp(8), 0, dp(2));
+        detailsBody.setVisibility(View.GONE);
+        LinearLayout detailsTop = new LinearLayout(this);
+        detailsTop.setOrientation(LinearLayout.HORIZONTAL);
+        detailsTop.setGravity(Gravity.TOP);
+        shotView = new ImageView(this);
+        shotView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        shotView.setBackgroundColor(OverlayUi.PAGE);
+        shotView.setContentDescription("最近一次任务截图");
+        LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(dp(72), dp(96));
+        svlp.rightMargin = dp(10);
+        shotView.setLayoutParams(svlp);
+        detailsTop.addView(shotView);
+        detailsMeta = new TextView(this);
+        detailsMeta.setTextColor(OverlayUi.TEXT_SECONDARY);
+        detailsMeta.setTextSize(11);
+        detailsMeta.setLineSpacing(0, 1.35f);
+        detailsMeta.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        detailsTop.addView(detailsMeta);
+        detailsBody.addView(detailsTop);
+        TextView historyLabel = new TextView(this);
+        historyLabel.setText("最近步骤");
+        historyLabel.setTextColor(OverlayUi.TEXT_SECONDARY);
+        historyLabel.setTextSize(11);
+        historyLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        historyLabel.setPadding(0, dp(8), 0, dp(2));
+        detailsBody.addView(historyLabel);
+        stepsText = new TextView(this);
+        stepsText.setTextColor(OverlayUi.TEXT);
+        stepsText.setTextSize(11);
+        stepsText.setLineSpacing(0, 1.35f);
+        detailsBody.addView(stepsText);
+        body.addView(detailsBody);
+
         LinearLayout inputRow = new LinearLayout(this);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
-        inputRow.setPadding(0, dp(6), 0, 0);
+        LinearLayout.LayoutParams irlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        irlp.topMargin = dp(10);
+        inputRow.setLayoutParams(irlp);
         inputBox = new EditText(this);
-        inputBox.setHint("补充或修改要求…");
-        inputBox.setTextColor(0xFFE6ECFF);
-        inputBox.setHintTextColor(0xFF6B7694);
-        inputBox.setTextSize(12);
+        inputBox.setHint("输入新任务…");
+        inputBox.setTextColor(OverlayUi.TEXT);
+        inputBox.setHintTextColor(OverlayUi.TEXT_SECONDARY);
+        inputBox.setTextSize(13);
+        inputBox.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         inputBox.setMaxLines(2);
-        inputBox.setBackground(null);
-        inputBox.setPadding(dp(8), dp(6), dp(8), dp(6));
+        inputBox.setMinHeight(dp(OverlayUi.TOUCH_TARGET_DP));
+        inputBox.setMinimumHeight(dp(OverlayUi.TOUCH_TARGET_DP));
+        inputBox.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        inputBox.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                appendText();
+                return true;
+            }
+            return false;
+        });
+        inputBox.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) writeTerminalNavigation("deferReturn", "composerFocus");
+        });
         GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(0x1AFFFFFF);
-        inputBg.setCornerRadius(dp(10));
+        inputBg.setColor(OverlayUi.SURFACE_HIGH);
+        inputBg.setCornerRadius(dp(12));
+        inputBg.setStroke(dp(1), OverlayUi.STROKE);
         inputBox.setBackground(inputBg);
+        inputBox.setPadding(dp(12), dp(8), dp(12), dp(8));
+        if (!draftText.isEmpty()) inputBox.setText(draftText);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ilp.rightMargin = dp(8);
         inputBox.setLayoutParams(ilp);
         inputRow.addView(inputBox);
-        inputRow.addView(roundStopButton());
-        root.addView(inputRow);
+        composerAction = actionButton("发送", new View.OnClickListener() {
+            public void onClick(View v) { appendText(); }
+        }, ButtonTone.PRIMARY);
+        inputRow.addView(composerAction);
+        body.addView(inputRow);
 
-        // ── 页脚：打开任务副屏 · 关闭悬浮胶囊 ──
-        LinearLayout footer = new LinearLayout(this);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.setPadding(0, dp(6), 0, 0);
-        footer.addView(actionButton("打开任务副屏", new View.OnClickListener() {
-            public void onClick(View v) { openTaskStatusScreen(); }
-        }, false));
-        footer.addView(actionButton("关闭悬浮胶囊", new View.OnClickListener() {
-            public void onClick(View v) { closeFloatingViews(); }
-        }, false));
-        root.addView(footer);
+        terminalActions = new LinearLayout(this);
+        terminalActions.setOrientation(LinearLayout.VERTICAL);
+        terminalActions.setVisibility(View.GONE);
+        returnButton = actionButton("返回 Khy 查看结果", new View.OnClickListener() {
+            public void onClick(View v) { explicitReturn(); }
+        }, ButtonTone.PRIMARY);
+        returnButton.setContentDescription("返回 khy-os 执行页查看结果");
+        terminalActions.addView(returnButton);
+        LinearLayout secondary = new LinearLayout(this);
+        secondary.setOrientation(LinearLayout.HORIZONTAL);
+        copyButton = actionButton("复制", new View.OnClickListener() {
+            public void onClick(View v) { copyStatus(); }
+        }, ButtonTone.SECONDARY);
+        shareButton = actionButton("分享", new View.OnClickListener() {
+            public void onClick(View v) { shareStatus(); }
+        }, ButtonTone.SECONDARY);
+        secondary.addView(copyButton);
+        secondary.addView(shareButton);
+        Button newTask = actionButton("新任务", new View.OnClickListener() {
+            public void onClick(View v) { beginNewTask(); }
+        }, ButtonTone.SECONDARY);
+        newTask.setContentDescription("清空草稿并聚焦新任务输入框，不自动发送");
+        secondary.addView(newTask);
+        terminalActions.addView(secondary);
+        body.addView(terminalActions);
 
+        header.bringToFront();
+        panelHeader = header;
         panel = root;
-        try {
-            wm.addView(panel, overlayParams(dp(332),
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    dp(16), dp(120), true));
-        } catch (Throwable t) {
-            panel = null;
+        resizeHandle = new View(this);
+        resizeHandle.setContentDescription("拖动调整面板高度");
+        GradientDrawable handleBg = new GradientDrawable();
+        handleBg.setColor(0x66334466);
+        handleBg.setCornerRadius(dp(24));
+        resizeHandle.setBackground(handleBg);
+        resizeHandle.setOnTouchListener(new View.OnTouchListener() {
+            private final float[] resizeDownY = new float[] { 0f };
+            private final int[] resizeStartHeight = new int[] { 0 };
+            public boolean onTouch(View v, MotionEvent e) {
+                if (!expanded || overlayRoot == null) return false;
+                WindowManager.LayoutParams lp =
+                        (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        resizeDragging = true;
+                        overlayHeightPx = lp.height;
+                        resizeDownY[0] = e.getRawY();
+                        resizeStartHeight[0] = lp.height;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        lp.height = clamp(resizeStartHeight[0] + (int) (e.getRawY() - resizeDownY[0]),
+                                minPanelHeight(), maxPanelHeight());
+                        overlayHeightPx = lp.height;
+                        try { wm.updateViewLayout(overlayRoot, lp); }
+                        catch (Throwable ignored) {}
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        resizeDragging = false;
+                        overlayRoot.post(new Runnable() {
+                            public void run() { clampOverlay(); }
+                        });
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    private void setExpanded(boolean want, String reason) {
+        if (want == expanded) return;
+        expanded = want;
+        if (!ensureOverlay()) {
+            expanded = false;
             return;
         }
-        expanded = true;
+        if (expanded) {
+            writeTerminalNavigation("deferReturn", reason);
+            capsule.setVisibility(View.GONE);
+            panel.setVisibility(View.VISIBLE);
+            resizeHandle.setVisibility(View.VISIBLE);
+            inputBox.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            WindowManager.LayoutParams lp =
+                    (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+            lp.width = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
+                    Math.max(1, usableBounds().width() - dp(16)));
+            lp.height = Math.max(minPanelHeight(), Math.min(defaultPanelHeight(), maxPanelHeight()));
+            overlayWidthPx = lp.width;
+            overlayHeightPx = lp.height;
+            updateOverlayWindowFlags();
+            overlayRoot.requestFocus();
+            panel.requestFocus();
+            try { wm.updateViewLayout(overlayRoot, lp); } catch (Throwable ignored) {}
+            // Rendering already ran before expansion; only phase-dependent composer
+            // policy needs refreshing here (do not overwrite the current title/timer).
+            applyComposerState(currentPhase, approvalIdPending != null);
+            overlayRoot.post(new Runnable() { public void run() { clampOverlay(); } });
+        } else {
+            if (inputBox != null) {
+                draftText = inputBox.getText().toString();
+                inputBox.clearFocus();
+                hideIme();
+            }
+            panel.setVisibility(View.GONE);
+            resizeHandle.setVisibility(View.GONE);
+            panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            capsule.setVisibility(View.VISIBLE);
+            WindowManager.LayoutParams lp =
+                    (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+            lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.height = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+            overlayWidthPx = capsule != null && capsule.getWidth() > 0
+                    ? capsule.getWidth() : dp(OverlayUi.OVERLAY_WIDTH_DP);
+            overlayHeightPx = lp.height;
+            updateOverlayWindowFlags();
+            try { wm.updateViewLayout(overlayRoot, lp); } catch (Throwable ignored) {}
+            if (!hasDraft() && !isComposing() && approvalIdPending == null) {
+                writeTerminalNavigation("resumeReturn", "collapsed");
+            }
+            capsule.post(new Runnable() { public void run() { clampOverlay(); } });
+        }
     }
 
-    /**
-     * 用户主动关掉悬浮窗（× 或页脚「关闭悬浮胶囊」）。语义是「收起、任务
-     * 继续」：记住 taskId，轮询不再渲染；新任务或回到 idle 时解除。
-     */
-    private void closeFloatingViews() {
-        closedTaskId = currentTaskId;
-        removeAllViews();
-        Toast.makeText(this, "悬浮胶囊已收起，任务仍在后台跑", Toast.LENGTH_SHORT).show();
-    }
-
-    /** 「打开任务副屏」：inbox 带话 + 把 App 带到前台；导航由 Dart 侧完成。 */
-    private void openTaskStatusScreen() {
-        appendInboxLine(openStatusLine());
+    /** Collapsed non-focusable; expanded focusable with resize-on-IME. */
+    private void updateOverlayWindowFlags() {
+        if (overlayRoot == null) return;
         try {
-            Intent i = new Intent();
-            i.setClassName(getPackageName(), "com.khyos.khy_os_client.MainActivity");
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
+            WindowManager.LayoutParams lp =
+                    (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            if (!expanded) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            if (expanded) {
+                lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            } else {
+                lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            }
+            lp.softInputMode = expanded
+                    ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    : WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED;
+            wm.updateViewLayout(overlayRoot, lp);
+        } catch (Throwable ignored) {}
+    }
+
+    private void removeOverlay() {
+        if (overlayRoot != null) {
+            hideIme();
+            try { wm.removeView(overlayRoot); } catch (Throwable ignored) {}
+        }
+        overlayRoot = null;
+        capsule = null;
+        capsuleSummary = null;
+        capsuleTimer = null;
+        capsuleSpinner = null;
+        capsuleReturnButton = null;
+        panel = null;
+        bodyScroll = null;
+        panelPhase = null;
+        panelTimer = null;
+        headerSpinner = null;
+        panelTitle = null;
+        statusText = null;
+        errorText = null;
+        approvalRow = null;
+        detailsButton = null;
+        detailsBody = null;
+        detailsMeta = null;
+        stepsText = null;
+        shotView = null;
+        inputBox = null;
+        composerAction = null;
+        returnButton = null;
+        copyButton = null;
+        shareButton = null;
+        terminalActions = null;
+        resizeHandle = null;
+        expanded = false;
+        lastCapsuleText = "";
+        lastCapsuleTimer = "";
+        lastStepsText = "";
+        lastPanelTitle = "";
+        lastStatusAnnouncement = "";
+        lastShotShownPath = "";
+    }
+
+    private void trackOverlaySize() {
+        overlayRoot.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                int w = right - left;
+                int h = bottom - top;
+                if (w <= 0 || h <= 0) return;
+                overlayWidthPx = w;
+                overlayHeightPx = h;
+                clampOverlay();
+            }
+        });
+        overlayRoot.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            public void onGlobalLayout() {
+                clampOverlay();
+            }
+        });
+    }
+
+    private void refreshDetailsVisibility() {
+        if (detailsBody != null) {
+            detailsBody.setVisibility(detailsExpanded ? View.VISIBLE : View.GONE);
+        }
+        if (detailsButton != null) {
+            detailsButton.setText(detailsExpanded ? "收起详情" : "详情");
+            detailsButton.setContentDescription(detailsExpanded
+                    ? "收起任务详情" : "展开任务详情");
+        }
+    }
+
+    /** 用户主动关掉悬浮窗：只隐藏 UI，任务继续。 */
+    private void closeFloatingViews() {
+        if ("idle".equals(currentPhase)) {
+            closedIdle = true;
+        } else {
+            closedTaskId = currentTaskId;
+        }
+        removeOverlay();
+        String message = "idle".equals(currentPhase)
+                ? "悬浮胶囊已收起，可到设置重新开启"
+                : OverlayUi.isTerminal(currentPhase)
+                    ? "悬浮窗已收起，可点通知返回执行页"
+                    : "悬浮窗已收起，任务仍在后台跑";
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    /** 显式返回：先登记延后返回，再沿用原 openStatus + Activity 契约。 */
+    private void explicitReturn() {
+        writeTerminalNavigation("deferReturn", "explicitReturn");
+        String inboxLine = openStatusLine();
+        if (!appendInboxLine(inboxLine)) return;
+        try {
+            startActivity(mainActivityIntent());
         } catch (Throwable t) {
             Toast.makeText(this, "没能拉起主界面：" + t.getMessage(),
                     Toast.LENGTH_SHORT).show();
         }
     }
 
+    /** Terminal notification taps use the same inbox-before-Activity order. */
+    private void openTaskStatusScreen() {
+        explicitReturn();
+    }
+
     private String openStatusLine() {
         try {
             JSONObject line = new JSONObject();
             line.put("cmd", "openStatus");
+            line.put("taskId", currentTaskId);
+            line.put("runId", currentRunId);
+            line.put("terminalEventId", currentTerminalEventId);
+            line.put("eventId", UUID.randomUUID().toString());
             line.put("atMs", System.currentTimeMillis());
             return line.toString();
         } catch (Throwable t) {
@@ -594,88 +1186,84 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
-    /** 输入行右侧的停止按钮：黑色圆底 + 白方块。停止=放弃等待（文案在
-     * Dart 写进状态文件，AgentLoop 无中断通道）。 */
-    private Button roundStopButton() {
-        Button b = new Button(this);
-        b.setText("■");
-        b.setTextColor(0xFFFFFFFF);
-        b.setTextSize(10);
-        b.setAllCaps(false);
-        b.setPadding(0, 0, 0, 0);
-        b.setMinimumWidth(0);
-        b.setMinimumHeight(0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF161616);
-        bg.setShape(GradientDrawable.OVAL);
-        b.setBackground(bg);
-        b.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                appendInboxLine(stopLine());
-                Toast.makeText(TaskStatusOverlayService.this,
-                        "已请求停止（放弃等待）", Toast.LENGTH_SHORT).show();
-            }
-        });
-        LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(dp(34), dp(34));
-        lp.leftMargin = dp(6);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private void collapsePanel() {
-        if (panel != null) {
-            try { wm.removeView(panel); } catch (Throwable ignored) {}
-            panel = null;
-        }
-        panelTitle = null;
-        panelTimer = null;
-        headerSpinner = null;
-        stepsText = null;
-        phaseBadge = null;
-        approvalRow = null;
-        shotView = null;
-        inputBox = null;
-        expanded = false;
-    }
-
-    private void removeAllViews() {
-        collapsePanel();
-        if (capsule != null) {
-            try { wm.removeView(capsule); } catch (Throwable ignored) {}
-            capsule = null;
-            capsuleSummary = null;
-            capsuleTimer = null;
-            capsuleSpinner = null;
-        }
-        lastCapsuleText = "";
-        lastCapsuleTimer = "";
-        lastStepsText = "";
-        lastPanelTitle = "";
-        lastShotShownPath = "";
-    }
-
     private void refreshPanel(String phase, String summary, String source,
-                              int stepIndex, int totalSteps, String steps,
-                              String hint, String lastResult,
+                              int stepIndex, int totalSteps, String currentStep,
+                              String steps, String hint, String lastResult,
                               String errorMessage, String approvalTool,
                               String approvalTarget, String timer,
                               String shotPath) {
-        if (panelTitle == null || stepsText == null) return;
-        if (panelTitle != null) {
-            // 标题=任务摘要（胶囊同一份文案），过长截断由 ellipsize 管。
-            String want = abbrev(summary, 40);
-            if (!want.equals(lastPanelTitle) && want.length() > 0) {
-                panelTitle.setText(want);
-                lastPanelTitle = want;
+        if (panelTitle == null || statusText == null) return;
+        panelPhase.setText(OverlayUi.phaseLabel(phase)
+                + (totalSteps > 0
+                   ? " · 第 " + Math.min(stepIndex, totalSteps) + "/" + totalSteps + " 步"
+                   : ""));
+        panelPhase.setTextColor(OverlayUi.phaseColor(phase));
+        String wantTitle = abbrev(summary, 40);
+        if (wantTitle.length() == 0) wantTitle = "idle".equals(phase) ? "新任务" : "当前任务";
+        if (!wantTitle.equals(lastPanelTitle)) {
+            lastPanelTitle = wantTitle;
+            panelTitle.setText(wantTitle);
+        }
+        panelTimer.setText(timer);
+        headerSpinner.setVisibility(
+                OverlayUi.isRunning(phase) && !"awaiting_approval".equals(phase)
+                        ? View.VISIBLE : View.GONE);
+
+        boolean approvalState = "awaiting_approval".equals(phase);
+        boolean pending = approvalTool != null && approvalTool.length() > 0;
+        approvalRow.setVisibility(pending ? View.VISIBLE : View.GONE);
+        if (pending) {
+            Button approve = (Button) approvalRow.getChildAt(0);
+            Button deny = (Button) approvalRow.getChildAt(1);
+            String what = abbrev(approvalTool
+                    + (approvalTarget == null || approvalTarget.length() == 0
+                       ? "" : "（" + abbrev(approvalTarget, 16) + "）"), 20);
+            approve.setText("批准 " + what);
+            deny.setText("拒绝");
+        }
+
+        boolean error = "error".equals(phase);
+        errorText.setVisibility(error ? View.VISIBLE : View.GONE);
+        if (error) {
+            errorText.setText(abbrev(errorMessage.length() == 0 ? summary : errorMessage, 120));
+        }
+
+        String status;
+        if (approvalState) {
+            status = approvalTool == null || approvalTool.length() == 0
+                    ? "等你批准"
+                    : "等你批准：" + approvalTool
+                    + (approvalTarget == null || approvalTarget.length() == 0
+                       ? "" : " · " + approvalTarget);
+        } else if (error) {
+            status = errorMessage.length() == 0 ? "任务出错，请查看详情" : abbrev(errorMessage, 120);
+        } else if ("done".equals(phase)) {
+            status = lastResult.length() == 0
+                    ? (summary.length() == 0 ? "任务已完成" : summary)
+                    : abbrev(lastResult, 240);
+        } else if ("cancelled".equals(phase)) {
+            status = firstNonEmpty(lastResult, summary, "任务已取消，可返回查看");
+        } else if ("unknown".equals(phase)) {
+            status = firstNonEmpty(errorMessage, lastResult, summary, "任务状态未知，可返回查看");
+        } else if ("idle".equals(phase)) {
+            status = "输入一条指令开始新任务";
+        } else {
+            status = currentStep.length() == 0
+                    ? (summary.length() == 0 ? OverlayUi.phaseLabel(phase) : summary)
+                    : currentStep;
+        }
+        statusText.setText(status);
+        lastResultPreview = status;
+        statusText.setTextColor(OverlayUi.isTerminal(phase) ? OverlayUi.phaseColor(phase)
+                : approvalState ? OverlayUi.WARNING : OverlayUi.TEXT);
+        if (!status.equals(lastStatusAnnouncement)) {
+            lastStatusAnnouncement = status;
+            // Never announce a hidden subtree after IME/rotation-driven refreshes.
+            if (expanded && panel.getWindowVisibility() == View.VISIBLE) {
+                statusText.announceForAccessibility(status);
             }
         }
-        if (panelTimer != null) panelTimer.setText(timer);
-        if (headerSpinner != null) {
-            headerSpinner.setVisibility(
-                    "done".equals(phase) || "error".equals(phase)
-                            ? View.GONE : View.VISIBLE);
-        }
+
         if (shotView != null) {
             boolean haveShot = shotBitmap != null && shotPath.length() > 0;
             if (haveShot) {
@@ -687,50 +1275,146 @@ public class TaskStatusOverlayService extends Service {
             }
             shotView.setVisibility(haveShot ? View.VISIBLE : View.GONE);
         }
-        String badge = phaseLabel(phase)
-                + (totalSteps > 0
-                   ? " · 第 " + Math.min(stepIndex, totalSteps) + "/" + totalSteps + " 步"
-                   : "")
-                + " · 来源：" + ("wechat".equals(source) ? "微信" : "悬浮窗")
-                + (errorMessage.length() > 0
-                   ? "\n" + abbrev(errorMessage, 60)
-                   : (lastResult.length() > 0 && "done".equals(phase)
-                      ? "\n" + abbrev(lastResult, 60) : ""));
-        if (hint.length() > 0) badge += "\n在想：" + abbrev(hint, 60);
-        phaseBadge.setText(badge);
-
+        StringBuilder meta = new StringBuilder();
+        meta.append("来源：").append("wechat".equals(source) ? "微信" : "悬浮窗");
+        if (hint.length() > 0) meta.append('\n').append("在想：").append(abbrev(hint, 80));
+        if (shotPath.length() == 0) meta.append('\n').append("截图：暂无");
+        detailsMeta.setText(meta.toString());
         if (!steps.equals(lastStepsText)) {
             lastStepsText = steps;
             stepsText.setText(steps.length() == 0 ? "（还没有步骤）" : steps);
         }
+        applyComposerState(phase, approvalState || pending);
+    }
 
-        boolean pending = approvalTool != null && approvalTool.length() > 0;
-        approvalRow.setVisibility(pending ? View.VISIBLE : View.GONE);
+    private void applyComposerState(String phase, boolean pending) {
+        if (inputBox == null || composerAction == null) return;
+        boolean idle = "idle".equals(phase);
+        boolean terminal = OverlayUi.isTerminal(phase);
+        boolean running = OverlayUi.isRunning(phase);
+        boolean terminalCompose = terminal && composingNewTask;
+        boolean inputEnabled = idle || terminalCompose;
+        setInputEnabled(inputEnabled);
+        terminalActions.setVisibility(terminal && !composingNewTask ? View.VISIBLE : View.GONE);
+        if (terminal) {
+            String label = "done".equals(phase) ? "返回 Khy 查看结果"
+                    : "error".equals(phase) ? "返回 Khy 查看原因"
+                    : "cancelled".equals(phase) ? "返回 Khy 查看结果"
+                    : "返回 Khy 查看状态";
+            returnButton.setText(label);
+            returnButton.setContentDescription(label);
+        }
         if (pending) {
-            // 按钮文案带上工具与目标，让「批准的是哪一下」无歧义。
-            Button approve = (Button) approvalRow.getChildAt(0);
-            Button deny = (Button) approvalRow.getChildAt(1);
-            String what = abbrev(approvalTool
-                    + (approvalTarget == null || approvalTarget.length() == 0
-                       ? "" : "（" + abbrev(approvalTarget, 16) + "）"), 20);
-            approve.setText("批准 " + what);
-            deny.setText("拒绝");
+            composerAction.setVisibility(View.GONE);
+            inputBox.setHint("请先处理审批");
+            return;
+        }
+        composerAction.setVisibility(View.VISIBLE);
+        if (running) {
+            styleButton(composerAction, "停止", ButtonTone.DANGER);
+            composerAction.setContentDescription("停止当前任务");
+            composerAction.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { appendStop(); }
+            });
+            inputBox.setHint("任务执行中，暂不可输入");
+        } else if (terminal) {
+            if (composingNewTask) {
+                styleButton(composerAction, "开始任务", ButtonTone.PRIMARY);
+                composerAction.setContentDescription("提交新任务");
+                composerAction.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { appendText(); }
+                });
+                inputBox.setHint("输入新任务…");
+            } else {
+                styleButton(composerAction, "新任务", ButtonTone.PRIMARY);
+                composerAction.setContentDescription("清空草稿并聚焦新任务输入框，不自动发送");
+                composerAction.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { beginNewTask(); }
+                });
+                inputBox.setHint("任务已结束，可开始新任务");
+            }
+        } else {
+            styleButton(composerAction, "开始任务", ButtonTone.PRIMARY);
+            composerAction.setContentDescription("提交新任务");
+            composerAction.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { appendText(); }
+            });
+            inputBox.setHint("输入新任务…");
         }
     }
 
-    private String phaseLabel(String phase) {
-        switch (phase) {
-            case "thinking": return "在想下一步";
-            case "acting": return "执行中";
-            case "reflecting": return "核对结果";
-            case "awaiting_approval": return "等你批准";
-            case "done": return "已完成";
-            case "error": return "出错";
-            default: return "空闲";
+    private void setInputEnabled(boolean enabled) {
+        if (inputBox == null) return;
+        if (!enabled && inputBox.hasFocus()) {
+            inputBox.clearFocus();
+            hideIme();
+        }
+        inputBox.setEnabled(enabled);
+        inputBox.setFocusable(enabled);
+        inputBox.setFocusableInTouchMode(enabled);
+    }
+
+    private void beginNewTask() {
+        if (!OverlayUi.isTerminal(currentPhase)) return;
+        composingNewTask = true;
+        composingTaskId = currentTaskId;
+        draftText = "";
+        if (inputBox != null) {
+            inputBox.setText("");
+            setInputEnabled(true);
+            inputBox.requestFocus();
+            writeTerminalNavigation("deferReturn", "composerFocus");
+            InputMethodManager imm =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(inputBox, InputMethodManager.SHOW_IMPLICIT);
+        }
+        applyComposerState(currentPhase, false);
+        overlayRoot.post(new Runnable() { public void run() { clampOverlay(); } });
+    }
+
+    private boolean isComposing() {
+        return inputBox != null && inputBox.hasFocus();
+    }
+
+    private boolean hasDraft() {
+        return !draftText.trim().isEmpty();
+    }
+
+    private void hideIme() {
+        if (inputBox == null) return;
+        InputMethodManager imm =
+                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && inputBox.getWindowToken() != null) {
+            imm.hideSoftInputFromWindow(inputBox.getWindowToken(), 0);
         }
     }
 
-    // ── 信箱写入（worker 侧随意调用，synchronized 保行完整） ────────────────
+    private void copyStatus() {
+        String text = statusForSharing();
+        if (text.trim().isEmpty()) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Khy 任务状态", text));
+            Toast.makeText(this, "任务状态已复制", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareStatus() {
+        String text = statusForSharing();
+        if (text.trim().isEmpty()) return;
+        // Only invoked from the visible share button's click listener.
+        com.khyos.khy_os_client.MainActivity.shareTaskStatus(this, text);
+    }
+
+    private String statusForSharing() {
+        String body = statusText == null ? lastResultPreview : statusText.getText().toString();
+        String label = OverlayUi.phaseLabel(currentPhase);
+        return label + (body.trim().isEmpty() ? "" : "\n" + body.trim());
+    }
+
+    // ── Inbox writers ───────────────────────────────────────────────────────
 
     private void appendText() {
         if (inputBox == null) return;
@@ -739,16 +1423,39 @@ public class TaskStatusOverlayService extends Service {
             Toast.makeText(this, "先写点什么再发送", Toast.LENGTH_SHORT).show();
             return;
         }
-        inputBox.setText("");
+        boolean canCompose = "idle".equals(currentPhase)
+                || (OverlayUi.isTerminal(currentPhase) && composingNewTask);
+        if (!canCompose) {
+            Toast.makeText(this, "运行中插话将在统一任务运行时阶段开放", Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
             JSONObject line = new JSONObject();
+            line.put("eventId", UUID.randomUUID().toString());
+            line.put("kind", "prompt");
+            line.put("route", "local_agent");
             line.put("text", text);
             line.put("atMs", System.currentTimeMillis());
-            appendInboxLine(line.toString());
-            Toast.makeText(this, "已提交，进度在胶囊上", Toast.LENGTH_SHORT).show();
+            if (appendInboxLine(line.toString())) {
+                draftText = "";
+                composingNewTask = false;
+                composingTaskId = "";
+                inputBox.setText("");
+                writeTerminalNavigation("resumeReturn", "composerSubmitted");
+                Toast.makeText(this, "已提交，进度在悬浮窗上", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "提交失败，输入已保留", Toast.LENGTH_SHORT).show();
+            }
         } catch (Throwable t) {
             Toast.makeText(this, "提交失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void appendStop() {
+        if (!OverlayUi.isRunning(currentPhase)
+                || "awaiting_approval".equals(currentPhase)) return;
+        appendInboxLine(stopLine());
+        Toast.makeText(this, "已请求停止", Toast.LENGTH_SHORT).show();
     }
 
     private void appendApproval(boolean allow) {
@@ -757,6 +1464,9 @@ public class TaskStatusOverlayService extends Service {
             JSONObject line = new JSONObject();
             line.put("approval", allow ? "y" : "n");
             line.put("id", approvalIdPending);
+            line.put("eventId", UUID.randomUUID().toString());
+            line.put("taskId", currentTaskId);
+            line.put("runId", currentRunId);
             line.put("atMs", System.currentTimeMillis());
             appendInboxLine(line.toString());
             Toast.makeText(this, allow ? "已批准" : "已拒绝", Toast.LENGTH_SHORT).show();
@@ -767,6 +1477,9 @@ public class TaskStatusOverlayService extends Service {
         try {
             JSONObject line = new JSONObject();
             line.put("cmd", "stop");
+            line.put("eventId", UUID.randomUUID().toString());
+            line.put("taskId", currentTaskId);
+            line.put("runId", currentRunId);
             line.put("atMs", System.currentTimeMillis());
             return line.toString();
         } catch (Throwable t) {
@@ -774,11 +1487,28 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
+    private void writeTerminalNavigation(String action, String reason) {
+        if (currentTaskId.length() == 0 || "idle".equals(currentPhase)) return;
+        try {
+            JSONObject line = new JSONObject();
+            line.put("cmd", "terminalNavigation");
+            line.put("action", action);
+            line.put("taskId", currentTaskId);
+            line.put("runId", currentRunId);
+            line.put("terminalEventId", currentTerminalEventId);
+            line.put("reason", reason);
+            line.put("eventId", UUID.randomUUID().toString());
+            line.put("atMs", System.currentTimeMillis());
+            appendInboxLine(line.toString());
+        } catch (Throwable ignored) {}
+    }
+
     private final Object inboxLock = new Object();
 
-    private void appendInboxLine(String line) {
+    private boolean appendInboxLine(String line) {
         synchronized (inboxLock) {
             FileOutputStream fo = null;
+            boolean ok = false;
             try {
                 File f = inboxFile();
                 File dir = f.getParentFile();
@@ -787,16 +1517,18 @@ public class TaskStatusOverlayService extends Service {
                 fo.write((line + "\n").getBytes(StandardCharsets.UTF_8));
                 fo.flush();
                 fo.getFD().sync();
+                ok = true;
             } catch (Throwable t) {
                 Toast.makeText(this, "信箱写入失败：" + t.getMessage(),
                         Toast.LENGTH_SHORT).show();
             } finally {
                 if (fo != null) try { fo.close(); } catch (Throwable ignored) {}
             }
+            return ok;
         }
     }
 
-    // ── 窗口参数 / 拖动 / 小工具 ───────────────────────────────────────────
+    // ── Single-window geometry, drag and resize ─────────────────────────────
 
     private WindowManager.LayoutParams overlayParams(int w, int h, int x, int y,
                                                      boolean focusable) {
@@ -809,39 +1541,105 @@ public class TaskStatusOverlayService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = x;
         lp.y = y;
+        if (focusable) lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         return lp;
     }
 
-    /** 胶囊 = 拖动把手 + 点按展开；钳在屏内，与 BridgeOverlayService 同一套。 */
-    private void attachDrag(View v, int wPx, int hPx) {
+    private android.graphics.Rect usableBounds() {
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+            r.set(wm.getCurrentWindowMetrics().getBounds());
+        } else {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            r.set(0, 0, dm.widthPixels, dm.heightPixels);
+        }
+        return r;
+    }
+
+    private int defaultPanelHeight() {
+        return dp(OverlayUi.PANEL_DEFAULT_HEIGHT_DP);
+    }
+
+    private int minPanelHeight() {
+        return Math.min(dp(OverlayUi.PANEL_MIN_HEIGHT_DP), maxPanelHeight());
+    }
+
+    private int maxPanelHeight() {
+        android.graphics.Rect b = usableBounds();
+        return Math.max(1, Math.min(b.height() - dp(32),
+                (int) (b.height() * OverlayUi.PANEL_MAX_HEIGHT_RATIO)));
+    }
+
+    private void clampOverlay() {
+        if (overlayRoot == null || wm == null) return;
+        try {
+            WindowManager.LayoutParams lp =
+                    (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+            if (expanded) {
+                lp.width = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
+                        Math.max(1, usableBounds().width() - dp(16)));
+                if (!resizeDragging) {
+                    lp.height = clamp(lp.height, minPanelHeight(), maxPanelHeight());
+                } else {
+                    lp.height = clamp(lp.height, 1, maxPanelHeight());
+                }
+            } else {
+                lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
+                lp.height = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+            }
+            int w = lp.width == WindowManager.LayoutParams.WRAP_CONTENT
+                    ? Math.max(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), overlayWidthPx) : lp.width;
+            int h = lp.height == WindowManager.LayoutParams.WRAP_CONTENT
+                    ? Math.max(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), overlayHeightPx) : lp.height;
+            int nx = clampX(lp.x, w);
+            int ny = clampY(lp.y, h);
+            boolean sizeChanged = expanded
+                    ? lp.width != w || lp.height != h
+                    : lp.height != h;
+            if (nx != lp.x || ny != lp.y || sizeChanged) {
+                lp.x = nx;
+                lp.y = ny;
+                wm.updateViewLayout(overlayRoot, lp);
+            }
+            overlayWidthPx = w;
+            overlayHeightPx = h;
+        } catch (Throwable ignored) {}
+    }
+
+    private void attachDrag(View v, final boolean panelHeader) {
         final float[] down = new float[] { 0f, 0f };
         final int[] start = new int[] { 0, 0 };
         final boolean[] moved = new boolean[] { false };
         v.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View view, MotionEvent e) {
+                if (overlayRoot == null) return false;
                 WindowManager.LayoutParams lp =
-                        (WindowManager.LayoutParams) capsule.getLayoutParams();
+                        (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
                 switch (e.getAction()) {
                     case MotionEvent.ACTION_DOWN:
+                        Log.i(TAG, "drag down expanded=" + expanded);
                         down[0] = e.getRawX();
                         down[1] = e.getRawY();
                         start[0] = lp.x;
                         start[1] = lp.y;
                         moved[0] = false;
                         return true;
-                    case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - down[0];
                         float dy = e.getRawY() - down[1];
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) moved[0] = true;
-                        lp.x = clamp(start[0] + (int) dx, 0,
-                                getResources().getDisplayMetrics().widthPixels - dp(260));
-                        lp.y = clamp(start[1] + (int) dy, dp(24),
-                                getResources().getDisplayMetrics().heightPixels - dp(72));
-                        try { wm.updateViewLayout(capsule, lp); }
+                        if (Math.abs(dx) > dp(OverlayUi.DRAG_SLOP_DP)
+                                || Math.abs(dy) > dp(OverlayUi.DRAG_SLOP_DP)) moved[0] = true;
+                        lp.x = clampX(start[0] + (int) dx, overlayWidthPx);
+                        lp.y = clampY(start[1] + (int) dy, overlayHeightPx);
+                        try { wm.updateViewLayout(overlayRoot, lp); }
                         catch (Throwable ignored) {}
                         return true;
+                    }
                     case MotionEvent.ACTION_UP:
-                        if (!moved[0]) togglePanel();
+                        // Release after a drag is deliberately inert; only a tap toggles.
+                        if (!moved[0]) setExpanded(!expanded, "expanded");
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
                         return true;
                     default:
                         return false;
@@ -850,66 +1648,76 @@ public class TaskStatusOverlayService extends Service {
         });
     }
 
-    /** 面板头部 = 拖动把手（面板里全是按钮与输入框，只挂头部）。点按不动 =
-     * 收回折叠态；拖动优先于点按，跟胶囊同一套判定。 */
-    private View.OnTouchListener panelDragHandler() {
-        final float[] down = new float[] { 0f, 0f };
-        final int[] pStart = new int[] { 0, 0 };
-        final boolean[] moved = new boolean[] { false };
-        return new View.OnTouchListener() {
-            public boolean onTouch(View v, MotionEvent e) {
-                if (panel == null) return false;
-                WindowManager.LayoutParams plp =
-                        (WindowManager.LayoutParams) panel.getLayoutParams();
-                switch (e.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        down[0] = e.getRawX();
-                        down[1] = e.getRawY();
-                        pStart[0] = plp.x;
-                        pStart[1] = plp.y;
-                        moved[0] = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = e.getRawX() - down[0];
-                        float dy = e.getRawY() - down[1];
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) moved[0] = true;
-                        plp.x = clamp(pStart[0] + (int) dx, 0,
-                                getResources().getDisplayMetrics().widthPixels - dp(332));
-                        plp.y = clamp(pStart[1] + (int) dy, dp(24),
-                                getResources().getDisplayMetrics().heightPixels - dp(120));
-                        try { wm.updateViewLayout(panel, plp); }
-                        catch (Throwable ignored) {}
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (!moved[0]) collapsePanel();
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-        };
+    private int clampX(int v, int width) {
+        android.graphics.Rect b = usableBounds();
+        return clamp(v, b.left + dp(8),
+                Math.max(b.left + dp(8), b.right - width - dp(8)));
     }
 
-    private Button actionButton(String label, View.OnClickListener l, boolean danger) {
+    private int clampY(int v, int height) {
+        android.graphics.Rect b = usableBounds();
+        int top = b.top + dp(24);
+        return clamp(v, top, Math.max(top, b.bottom - height - dp(8)));
+    }
+
+    private enum ButtonTone {
+        PRIMARY, SECONDARY, DANGER
+    }
+
+    private Button actionButton(String label, View.OnClickListener l, ButtonTone tone) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(danger ? 0xFFFF9B9B : 0xFFE6ECFF);
         b.setTextSize(12);
-        b.setPadding(dp(14), dp(7), dp(14), dp(7));
-        b.setMinimumWidth(0);
-        b.setMinimumHeight(0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(danger ? 0x26FF6B6B : 0x14FFFFFF);
-        bg.setCornerRadius(dp(999));
-        b.setBackground(bg);
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setMinWidth(dp(OverlayUi.TOUCH_TARGET_DP));
+        b.setMinHeight(dp(OverlayUi.TOUCH_TARGET_DP));
+        b.setMinimumWidth(dp(OverlayUi.TOUCH_TARGET_DP));
+        b.setMinimumHeight(dp(OverlayUi.TOUCH_TARGET_DP));
+        styleButton(b, label, tone);
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(4);
+                dp(OverlayUi.TOUCH_TARGET_DP));
+        lp.rightMargin = dp(6);
         b.setLayoutParams(lp);
         return b;
+    }
+
+    private void styleButton(Button b, String label, ButtonTone tone) {
+        b.setText(label);
+        int fill;
+        int ink;
+        int stroke;
+        if (tone == ButtonTone.PRIMARY) {
+            fill = OverlayUi.PRIMARY;
+            ink = OverlayUi.BRAND_INK;
+            stroke = fill;
+        } else if (tone == ButtonTone.DANGER) {
+            fill = OverlayUi.SURFACE_HIGH;
+            ink = OverlayUi.ERROR;
+            stroke = OverlayUi.ERROR;
+        } else {
+            fill = OverlayUi.SURFACE_HIGH;
+            ink = OverlayUi.TEXT;
+            stroke = OverlayUi.STROKE;
+        }
+        b.setTextColor(ink);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(999));
+        bg.setStroke(dp(1), stroke);
+        b.setBackground(bg);
+    }
+
+    private void setSquareTouchTarget(Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                dp(OverlayUi.TOUCH_TARGET_DP), dp(OverlayUi.TOUCH_TARGET_DP));
+        lp.leftMargin = dp(6);
+        b.setLayoutParams(lp);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(dp(OverlayUi.TOUCH_TARGET_DP));
+        b.setMinHeight(dp(OverlayUi.TOUCH_TARGET_DP));
     }
 
     private static int clamp(int v, int lo, int hi) {
@@ -923,10 +1731,19 @@ public class TaskStatusOverlayService extends Service {
     }
 
     private String fmtElapsed(long startedAtMs) {
-        // 参考效果的形态是「在干活 · 0:05」：分:秒，一小时以上分钟数继续涨。
         if (startedAtMs <= 0) return "0:00";
         long s = Math.max(0, (System.currentTimeMillis() - startedAtMs) / 1000);
-        return (s / 60) + ":" + String.format("%02d", s % 60);
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    private String headerTimer(String phase, long startedAt, boolean idle) {
+        if (idle) return "等待新任务";
+        String elapsed = fmtElapsed(startedAt);
+        if ("done".equals(phase)) return "已完成 · " + elapsed;
+        if ("error".equals(phase)) return "出错 · " + elapsed;
+        if ("cancelled".equals(phase)) return "已取消 · " + elapsed;
+        if ("unknown".equals(phase)) return "状态未知 · " + elapsed;
+        return elapsed;
     }
 
     private int dp(int v) {

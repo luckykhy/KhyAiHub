@@ -382,94 +382,96 @@ public class HttpBridge {
         return authorized(presented, resp, null, "GET", "/", "");
     }
 
-    /**
-     * 鉴权 + 持有证明。
-     *
-     * <p>只验证书是不够的：证书是「设备签过的一段 JSON」，抄走就能用，那样它只是
-     * 换了个位置的 bearer token。所以每个请求还必须带一份用**PC 自己的私钥**签的
-     * 持有证明：
-     * <pre>X-Khy-Sig = base64(ECDSA_P256(SHA256(method|path|ts|sha256(body))))</pre>
-     * 公钥在证书的 {@code pc_key} 里，设备用它验。签名绑定了方法、路径、时间与
-     * 请求体，所以抄到证书的人没有私钥签不出来，抄到一次签名也换不了路径或请求体。
-     *
-     * <p>回执必须带机器可判的 code：静默 401 在断点二里比之前更糟——之前至少
-     * 只有一种失败（token 不匹配），现在有「没配对」「证书过期」「证书不是这台
-     * 设备签的」「没有持有证明」四种，下一步动作完全不同。
-     */
     private static boolean authorized(String presented, JSONObject resp,
                                       Map<String, String> headers, String method,
                                       String path, String body) {
-        if (presented == null || presented.isEmpty()) {
-            try {
-                resp.put("ok", false).put("error", "unauthorized")
-                    .put("code", DeviceIdentity.ERR_PAIRING_REQUIRED)
-                    .put("hint", "POST /pair/code 取一次性码（显示在手机通知栏），"
-                            + "再 POST /pair {\"code\":\"…\",\"pc_key\":\"<base64 SPKI>\"} 换证书，"
-                            + "之后每个请求带 Authorization: Bearer <证书 JSON 的 base64> "
-                            + "+ X-Khy-Ts / X-Khy-Sig（持有证明）");
-            } catch (Throwable ignored) {}
-            return false;
-        }
-        JSONObject cert = null;
-        try {
-            String text = presented;
-            if (!text.startsWith("{")) {
-                text = new String(android.util.Base64.decode(text, android.util.Base64.DEFAULT), "UTF-8");
-            }
-            cert = new JSONObject(text);
-        } catch (Throwable ignored) {}
-        if (appContext == null) {
-            // start(port) 的单参重载（旧调用点）不会带 Context：那时既没有密钥目录
-            // 也没有可签的证书，只能 fail closed。报明确码，不要静默 401。
-            try {
-                resp.put("ok", false).put("error", "unauthorized")
-                    .put("code", "identity_unavailable")
-                    .put("hint", "桥以无 Context 方式启动：改用 start(port, context)");
-            } catch (Throwable ignored) {}
-            return false;
-        }
-        JSONObject verdict = DeviceIdentity.verifyPcCert(appContext, cert, System.currentTimeMillis());
+        JSONObject verdict = authorize(presented, headers, method, path, body, false);
         if (!verdict.optBoolean("ok", false)) {
             try {
-                resp.put("ok", false).put("error", "unauthorized")
-                    .put("code", verdict.optString("code", DeviceIdentity.ERR_CERT_INVALID))
-                    .put("hint", DeviceIdentity.ERR_PAIRING_REQUIRED.equals(verdict.optString("code"))
-                            ? "先配对" : "重新配对：POST /pair/code → POST /pair");
-            } catch (Throwable ignored) {}
-            return false;
-        }
-        String pcKey = verdict.optString("pc_key", "");
-        String tsRaw = headers == null ? "" : headers.get("x-khy-ts");
-        String sig = headers == null ? "" : headers.get("x-khy-sig");
-        if (tsRaw == null || tsRaw.isEmpty() || sig == null || sig.isEmpty()) {
-            try {
-                resp.put("ok", false).put("error", "unauthorized")
-                    .put("code", "pop_required")
-                    .put("hint", "带 X-Khy-Ts 与 X-Khy-Sig：sig 用配对时的私钥签 "
-                            + "method|path|ts|sha256(body)");
-            } catch (Throwable ignored) {}
-            return false;
-        }
-        long ts;
-        try {
-            ts = Long.parseLong(tsRaw.trim());
-        } catch (Throwable t) {
-            ts = 0;
-        }
-        if (ts <= 0 || Math.abs(System.currentTimeMillis() - ts) > POP_WINDOW_MS) {
-            try {
-                resp.put("ok", false).put("error", "unauthorized")
-                    .put("code", "pop_stale").put("window_ms", POP_WINDOW_MS);
-            } catch (Throwable ignored) {}
-            return false;
-        }
-        if (!verifyPop(pcKey, method, path, ts, body, sig)) {
-            try {
-                resp.put("ok", false).put("error", "unauthorized").put("code", "pop_invalid");
+                resp.put("ok", false).put("error", "unauthorized");
+                java.util.Iterator<String> it = verdict.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (!k.equals("ok")) resp.put(k, verdict.opt(k));
+                }
             } catch (Throwable ignored) {}
             return false;
         }
         return true;
+    }
+
+    /**
+     * 鉴权 + 持有证明的共同内核。renew 只放开“过期”这一项，签名、POP、
+     * 设备归属与 serial 登记一律不放宽。
+     */
+    private static JSONObject authorize(String presented, Map<String, String> headers,
+                                        String method, String path, String body,
+                                        boolean allowExpired) {
+        JSONObject out = new JSONObject();
+        try {
+            if (presented == null || presented.isEmpty()) {
+                return out.put("ok", false).put("error", "unauthorized")
+                        .put("code", DeviceIdentity.ERR_PAIRING_REQUIRED)
+                        .put("hint", "POST /pair/code 取一次性码，或 POST /pair/token 用 Amoo/OpenClaw API token 换证书；"
+                                + "之后每个请求带 Authorization: Bearer <证书 JSON 的 base64> "
+                                + "+ X-Khy-Ts / X-Khy-Sig（持有证明）");
+            }
+            JSONObject cert = null;
+            try {
+                String text = presented;
+                if (!text.startsWith("{")) {
+                    text = new String(android.util.Base64.decode(text, android.util.Base64.DEFAULT), "UTF-8");
+                }
+                cert = new JSONObject(text);
+            } catch (Throwable ignored) {}
+            if (appContext == null) {
+                return out.put("ok", false).put("error", "unauthorized")
+                        .put("code", "identity_unavailable")
+                        .put("hint", "桥以无 Context 方式启动：改用 start(port, context)");
+            }
+            JSONObject verdict = DeviceIdentity.verifyPcCert(appContext, cert, System.currentTimeMillis(), allowExpired);
+            if (!verdict.optBoolean("ok", false)) {
+                String code = verdict.optString("code", DeviceIdentity.ERR_CERT_INVALID);
+                return out.put("ok", false).put("error", "unauthorized").put("code", code)
+                        .put("hint", DeviceIdentity.ERR_PAIRING_REQUIRED.equals(code)
+                                ? "先配对" : "证书无效或过期：已配对 PC 调 POST /pair/renew 续签");
+            }
+            String pcKey = verdict.optString("pc_key", "");
+            String fingerprint = DeviceIdentity.pcKeyFingerprint(pcKey);
+            if (!allowExpired && !PcCertificateRegistry.getInstance().isSerialAccepted(
+                    fingerprint, verdict.optString("cert_serial", ""),
+                    System.currentTimeMillis(), verdict.optInt("v", 0) == 1)) {
+                return out.put("ok", false).put("error", "unauthorized")
+                        .put("code", DeviceIdentity.ERR_CERT_INVALID)
+                        .put("hint", "证书 serial 未登记或已超出重叠窗口；调 POST /pair/renew");
+            }
+            String tsRaw = headers == null ? "" : headers.get("x-khy-ts");
+            String sig = headers == null ? "" : headers.get("x-khy-sig");
+            if (tsRaw == null || tsRaw.isEmpty() || sig == null || sig.isEmpty()) {
+                return out.put("ok", false).put("error", "unauthorized")
+                        .put("code", "pop_required")
+                        .put("hint", "带 X-Khy-Ts 与 X-Khy-Sig：sig 用配对时的私钥签 "
+                                + "method|path|ts|sha256(body)");
+            }
+            long ts;
+            try { ts = Long.parseLong(tsRaw.trim()); }
+            catch (Throwable t) { ts = 0; }
+            if (ts <= 0 || Math.abs(System.currentTimeMillis() - ts) > POP_WINDOW_MS) {
+                return out.put("ok", false).put("error", "unauthorized")
+                        .put("code", "pop_stale").put("window_ms", POP_WINDOW_MS);
+            }
+            if (!verifyPop(pcKey, method, path, ts, body, sig)) {
+                return out.put("ok", false).put("error", "unauthorized").put("code", "pop_invalid");
+            }
+            return out.put("ok", true).put("cert", cert).put("pc_key", pcKey)
+                    .put("cert_serial", verdict.optString("cert_serial", ""))
+                    .put("fingerprint", fingerprint).put("v", verdict.optInt("v", 0));
+        } catch (Throwable t) {
+            try { out.put("ok", false).put("error", "unauthorized")
+                    .put("code", DeviceIdentity.ERR_CERT_INVALID); }
+            catch (Throwable ignored) {}
+            return out;
+        }
     }
 
     /**
@@ -584,8 +586,17 @@ public class HttpBridge {
      *            「不需要身份」，那等于把断点二改回断点二之前。
      */
     public static synchronized void start(final int wantPort, android.content.Context ctx) {
-        if (running) return;
+        if (running) {
+            // ReviveReceiver 可能先以无 Context 方式拉起 HTTP；BridgeService.onCreate
+            // 随后到达时必须补上 Context，否则身份与续签登记表会整个进程都不可用。
+            if (ctx != null && appContext == null) {
+                appContext = ctx.getApplicationContext();
+                PcCertificateRegistry.getInstance().init(appContext);
+            }
+            return;
+        }
         if (ctx != null) appContext = ctx.getApplicationContext();
+        PcCertificateRegistry.getInstance().init(appContext);
         ensureToken();
         // 断点二：明文令牌停写，并把升级前留下的那份删掉。
         //
@@ -643,11 +654,21 @@ public class HttpBridge {
 
     /** accept 环的自愈入口：活着就什么都不做，死了就重启。 */
     public static synchronized void ensureRunning(final int wantPort) {
-        if (running && port > 0) return;
+        ensureRunning(wantPort, null);
+    }
+
+    public static synchronized void ensureRunning(final int wantPort, android.content.Context ctx) {
+        if (running && port > 0) {
+            if (ctx != null && appContext == null) {
+                appContext = ctx.getApplicationContext();
+                PcCertificateRegistry.getInstance().init(appContext);
+            }
+            return;
+        }
         try { if (server != null) server.close(); } catch (Throwable ignored) {}
         server = null;
         running = false;
-        start(wantPort);
+        start(wantPort, ctx);
     }
 
     public static synchronized void stop() {
@@ -695,15 +716,18 @@ public class HttpBridge {
             String auth = headers.containsKey("authorization") ? headers.get("authorization") : "";
             String presented = auth.startsWith("Bearer ") ? auth.substring(7).trim() : "";
 
-            // ── 配对（断点二）────────────────────────────────────────────
+            // ── 配对 / 续签（断点二）────────────────────────────────────────
             //
-            // 这两个端点必须在鉴权之前：配对的目的就是拿到凭据，先鉴权就成了
-            // 「要凭据才能拿凭据」。
-            //
-            // /pair/code 是刻意不鉴权的：任何能连上 8896 的进程都可以请求生成
-            // 一个码，但**看不到它**——码只出现在手机通知栏里。要读它得人在设备
-            // 旁边。这与 secret_code 是同一条理由，也是同一套 ProvisioningCode。
-            if (path.startsWith("/pair/code")) {
+            // renew 必须精确匹配并排在通用 /pair 之前，否则会被当成初始配对去要一次性码。
+            if ("/pair/renew".equals(path)) {
+                resp = renewPair(presented, headers, method, path, body);
+                code = resp.optInt("_http_code", 200);
+                resp.remove("_http_code");
+            } else if ("/pair/token".equals(path)) {
+                resp = pairWithToken(method, body);
+                code = resp.optInt("_http_code", 200);
+                resp.remove("_http_code");
+            } else if (path.startsWith("/pair/code")) {
                 String minted = pairingCode.issue(System.currentTimeMillis());
                 boolean shown = BridgeService.notificationsEnabled();
                 if (shown) {
@@ -736,15 +760,31 @@ public class HttpBridge {
                         resp.put("ok", false).put("code", "pairing_rejected").put("error", why);
                         code = 401;
                     } else {
-                        JSONObject cert = DeviceIdentity.issuePcCert(
-                                appContext, req.optString("pc_key", ""),
-                                DeviceIdentity.PC_CERT_TTL_MS, System.currentTimeMillis());
-                        if (!cert.optBoolean("ok", false)) {
-                            resp.put("ok", false).put("code", cert.optString("code", "issue_failed"));
+                        long now = System.currentTimeMillis();
+                        String pcKey = DeviceIdentity.normalizePcKeyB64(req.optString("pc_key", ""));
+                        if (pcKey == null) {
+                            resp.put("ok", false).put("code", "invalid_pc_key")
+                                .put("error", "pc_key 必须是 EC P-256 SPKI 的 base64");
                             code = 400;
                         } else {
-                            cert.put("ok", true);
-                            resp = cert;
+                            JSONObject cert = DeviceIdentity.issuePcCertV2(
+                                    appContext, pcKey,
+                                    PcCertificatePolicy.newSerial(new SecureRandom()),
+                                    now, now + DeviceIdentity.PC_CERT_TTL_MS);
+                            if (!cert.optBoolean("ok", false)) {
+                                resp.put("ok", false).put("code", cert.optString("code", "issue_failed"));
+                                code = 400;
+                            } else {
+                                String fingerprint = DeviceIdentity.pcKeyFingerprint(pcKey);
+                                PcCertificateRegistry.Result registered =
+                                        PcCertificateRegistry.getInstance().registerInitial(fingerprint, cert, now);
+                                if (!registered.body.optBoolean("ok", false)) {
+                                    resp = registered.body;
+                                    code = registered.httpCode;
+                                } else {
+                                    resp = cert;
+                                }
+                            }
                         }
                     }
                 }
@@ -791,6 +831,8 @@ public class HttpBridge {
                     // 也要它（launch 时 --pub 传进去）。公钥不是秘密——秘密是私钥，
                     // 而私钥从不出私有目录——所以放进来不缩小任何攻击面。
                     .put("device_pub_b64", DeviceIdentity.publicKeyB64(appContext))
+                    .put("identity", DeviceIdentity.status(appContext))
+                    .put("amoo_native", AmooOpenAiServer.getInstance().status())
                     // S1：与 status.json 的 mailbox 块同一份取值（含
                     // oldest_result_age_ms / dropped）。漏了这块，两条状态面
                     // 就会各报一套队列事实。
@@ -851,6 +893,185 @@ public class HttpBridge {
             s.close();
         } catch (Throwable t) {
             try { s.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Amoo/OpenClaw API token → device-issued PC certificate, without a pairing code. */
+    private static JSONObject pairWithToken(String method, String body) {
+        JSONObject out = new JSONObject();
+        try {
+            if (!"POST".equals(method)) {
+                return out.put("ok", false).put("code", "method_not_allowed")
+                        .put("error", "/pair/token 只接受 POST").put("_http_code", 405);
+            }
+            if (body == null || body.length() > 16 * 1024) {
+                return out.put("ok", false).put("code", "invalid_arguments")
+                        .put("error", "请求体为空或超过 16KB").put("_http_code", 400);
+            }
+            JSONObject req;
+            try { req = new JSONObject(body); }
+            catch (Throwable t) {
+                return out.put("ok", false).put("code", "invalid_arguments")
+                        .put("error", "请求体必须是 JSON：{\"token\":\"...\",\"pc_key\":\"...\"}")
+                        .put("_http_code", 400);
+            }
+            java.util.Iterator<String> keys = req.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if (!k.equals("token") && !k.equals("pc_key")) {
+                    return out.put("ok", false).put("code", "invalid_arguments")
+                            .put("error", "未定义字段：" + k).put("_http_code", 400);
+                }
+            }
+            String token = req.optString("token", "");
+            if (token.trim().isEmpty() || token.length() > 4096) {
+                return out.put("ok", false).put("code", "invalid_arguments")
+                        .put("error", "token 必须非空且不超过 4096 字符").put("_http_code", 400);
+            }
+            String pcKey = DeviceIdentity.normalizePcKeyB64(req.optString("pc_key", ""));
+            if (pcKey == null) {
+                return out.put("ok", false).put("code", "invalid_pc_key")
+                        .put("error", "pc_key 必须是 EC P-256 SPKI 的 base64").put("_http_code", 400);
+            }
+
+            long now = System.currentTimeMillis();
+            TokenExchangeLimiter.Decision limit = TokenExchangeLimiter.getInstance().tryAcquire(now);
+            if (!limit.allowed) {
+                return out.put("ok", false).put("code", "token_exchange_rate_limited")
+                        .put("error", "token 交换过于频繁，请稍后重试")
+                        .put("retry_after_ms", limit.retryAfterMs)
+                        .put("retry_at", limit.retryAt)
+                        .put("_http_code", 429);
+            }
+
+            OpenClawTokenValidator.Result verdict = OpenClawTokenValidator.validate(token);
+            if (verdict.code == OpenClawTokenValidator.Code.INVALID) {
+                return out.put("ok", false).put("code", "amoo_token_invalid")
+                        .put("error", "Amoo/OpenClaw API token 无效或已过期")
+                        .put("_http_code", 401);
+            }
+            if (verdict.code != OpenClawTokenValidator.Code.VALID) {
+                return out.put("ok", false).put("code", "amoo_token_validation_unavailable")
+                        .put("error", "本机 OpenClaw 反代不可达或响应异常；请确认 8899 已启动")
+                        .put("_http_code", 503);
+            }
+
+            JSONObject cert = DeviceIdentity.issuePcCertV2(appContext, pcKey,
+                    PcCertificatePolicy.newSerial(new SecureRandom()),
+                    now, now + DeviceIdentity.PC_CERT_TTL_MS);
+            if (!cert.optBoolean("ok", false)) {
+                return out.put("ok", false).put("code", cert.optString("code", "issue_failed"))
+                        .put("_http_code", 502);
+            }
+            String fingerprint = DeviceIdentity.pcKeyFingerprint(pcKey);
+            PcCertificateRegistry.Result registered =
+                    PcCertificateRegistry.getInstance().registerInitial(fingerprint, cert, now);
+            if (!registered.body.optBoolean("ok", false)) {
+                out = registered.body;
+                return out.put("_http_code", registered.httpCode);
+            }
+            return cert;
+        } catch (Throwable t) {
+            try { out.put("ok", false).put("code", "token_exchange_failed")
+                    .put("error", "token 交换处理失败：" + t.getClass().getSimpleName())
+                    .put("_http_code", 500); }
+            catch (Throwable ignored) {}
+            return out;
+        }
+    }
+
+    /** 已配对 PC 的免人工续签；只复用原 key，不碰一次性配对码。 */
+    private static JSONObject renewPair(String presented, Map<String, String> headers,
+                                        String method, String path, String body) {
+        JSONObject out = new JSONObject();
+        try {
+            if (!"POST".equals(method)) {
+                return out.put("ok", false).put("code", "method_not_allowed")
+                        .put("error", "/pair/renew 只接受 POST").put("_http_code", 405);
+            }
+            JSONObject verdict = authorize(presented, headers, method, path, body, true);
+            if (!verdict.optBoolean("ok", false)) {
+                java.util.Iterator<String> it = verdict.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    out.put(k, verdict.opt(k));
+                }
+                return out.put("_http_code", 401);
+            }
+
+            JSONObject req;
+            try { req = new JSONObject(body); }
+            catch (Throwable t) {
+                return out.put("ok", false).put("code", "invalid_arguments")
+                        .put("error", "请求体必须是 JSON：{\"pc_key\":\"...\",\"cert_serial\":\"...\"}")
+                        .put("_http_code", 400);
+            }
+            java.util.Iterator<String> keys = req.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if (!k.equals("pc_key") && !k.equals("cert_serial") && !k.equals("not_after_in_ms")) {
+                    return out.put("ok", false).put("code", "invalid_arguments")
+                            .put("error", "未定义字段：" + k).put("_http_code", 400);
+                }
+            }
+            String pcKey = DeviceIdentity.normalizePcKeyB64(req.optString("pc_key", ""));
+            if (pcKey == null) {
+                return out.put("ok", false).put("code", "invalid_pc_key")
+                        .put("error", "pc_key 必须是 EC P-256 SPKI 的 base64").put("_http_code", 400);
+            }
+            String fingerprint = DeviceIdentity.pcKeyFingerprint(pcKey);
+            if (!fingerprint.equals(verdict.optString("fingerprint", ""))) {
+                return out.put("ok", false).put("code", "renewal_pc_mismatch")
+                        .put("error", "请求体 pc_key 与当前证书不一致").put("_http_code", 409);
+            }
+            String serial = req.optString("cert_serial", "");
+            if (!PcCertificatePolicy.validSerial(serial)
+                    || !serial.equals(verdict.optString("cert_serial", ""))) {
+                return out.put("ok", false).put("code", "renewal_serial_mismatch")
+                        .put("error", "cert_serial 与当前证书不一致").put("_http_code", 409);
+            }
+
+            long debugNotAfterInMs = -1L;
+            if (req.has("not_after_in_ms")) {
+                boolean debuggable = appContext != null
+                        && (appContext.getApplicationInfo().flags
+                        & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+                if (!debuggable) {
+                    return out.put("ok", false).put("code", "debug_only_option_rejected")
+                            .put("error", "not_after_in_ms 只允许调试构建").put("_http_code", 400);
+                }
+                debugNotAfterInMs = req.optLong("not_after_in_ms", 0L);
+                if (debugNotAfterInMs < 60_000L || debugNotAfterInMs > DeviceIdentity.PC_CERT_TTL_MS) {
+                    return out.put("ok", false).put("code", "invalid_arguments")
+                            .put("error", "not_after_in_ms 必须在 60 秒到 24 小时之间")
+                            .put("_http_code", 400);
+                }
+            }
+
+            long now = System.currentTimeMillis();
+            PcCertificateRegistry.Result result = PcCertificateRegistry.getInstance().renew(
+                    fingerprint, serial, verdict.optJSONObject("cert"),
+                    verdict.optInt("v", 0) == 1, pcKey, now, debugNotAfterInMs,
+                    new PcCertificateRegistry.Issuer() {
+                        @Override
+                        public JSONObject issue(String key, long notBefore, long notAfter) {
+                            return DeviceIdentity.issuePcCertV2(appContext, key,
+                                    PcCertificatePolicy.newSerial(new SecureRandom()), notBefore, notAfter);
+                        }
+                    });
+            out = result.body;
+            out.put("_http_code", result.httpCode);
+            if (!out.optBoolean("ok", false)) {
+                PcCertificateRegistry.getInstance().recordFailure(fingerprint,
+                        out.optString("code", "renew_failed"), now);
+            }
+            return out;
+        } catch (Throwable t) {
+            try { out.put("ok", false).put("code", "renew_failed")
+                    .put("error", "续签处理失败：" + t.getClass().getSimpleName())
+                    .put("_http_code", 500); }
+            catch (Throwable ignored) {}
+            return out;
         }
     }
 
