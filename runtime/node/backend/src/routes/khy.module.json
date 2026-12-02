@@ -1,0 +1,18 @@
+{
+  "name": "backend-routes",
+  "domain": "D1",
+  "mayDependOn": ["D1", "D2", "D3"],
+  "fanIn": 1,
+  "fanInEvidence": [
+    "runtime/node/backend/server.js"
+  ],
+  "tests": [
+    "runtime/node/backend/src/routes/community.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：路由由 server.js 挂载；社区路由已有契约测试，其余路由按各自单元继续补强。"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "shared-models",
+  "domain": "D3",
+  "mayDependOn": ["D3"],
+  "fanIn": 1,
+  "fanInEvidence": [
+    "runtime/node/backend/src/routes/community.js"
+  ],
+  "tests": [
+    "runtime/substrate/platform/packages/shared/src/models/CommunityResource.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/CommunityMember.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/CommunityFavorite.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：共享模型单元已有表映射契约测试，等待数据库迁移与真实使用期复核。"
+}
