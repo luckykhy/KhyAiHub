@@ -26,19 +26,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 桥服务：HTTP + 文件信箱 + 自愈心跳 + 悬浮框联动。
  *
  * 由独立版 StepBridge v2.3.0 并入 khy-os 手机端。并入后新增的职责：
- *   - 启动/停止时连带拉起/撤掉悬浮框（BridgeOverlayService）——用户要求
+ *   - 启动/停止时连带拉起/撤掉悬浮框（统一悬浮窗）——用户要求
  *     「工作时要存在悬浮框」。**但悬浮框现在是独立开关**：拉起要过
- *     BridgeOverlayService.isEnabled 这个用户偏好闸门（见 onCreate），撤掉只
- *     收「桥自己拉起的那个」，用户主动 show 的那颗不收回；
+ *     UnifiedOverlayCoordinator 的桥内容偏好闸门（见 onCreate），桥停止只
+ *     改变桥状态，不收回用户正在看的统一悬浮窗；
  *   - 自愈心跳每 10s 体检 accept 环（实测卡死形态：信箱心跳照写、HTTP 全
  *     超时，根因是旧实现每请求读 token 文件撞上存储 IO）；
  *   - 信箱命令走 cmd→processing→result 三态：改名占位后才执行，回执发布失败
  *     时保留 processing 不假装完成；遗留 processing 在启动时登记 recovered，
  *     运行期由 GC 兜底清理（契约原文见 assets/khy_bridge_guide.md 的 mailbox 主题）。
  *
- * 契约：前台服务（dataSync），START_STICKY；不抛。悬浮框与桥可各自存活：
- * 桥重建（冷启动 / 开机 / PC 唤醒）只把用户还想要的悬浮框拉回来，桥停掉时
- * 不收回用户显式 show 的那一颗。
+ * 契约：前台服务（dataSync），START_STICKY；不抛。统一悬浮窗与桥可各自存活：
+ * 桥重建只确保证统一窗服务在运行，桥停掉时窗口继续展示桥离线状态与任务内容。
  */
 public class BridgeService extends Service {
     public static final String BRIDGE_DIR = "/sdcard/bridge-amoobridge";
@@ -173,17 +172,9 @@ public class BridgeService extends Service {
         } catch (Throwable ignored) {
             // 自检读不到不拦启动：桥的其余能力与它无关
         }
-        // 悬浮框是独立开关：只有用户还留着「要」才拉。三条重建路径（这里冷启动、
-        // BootReceiver 开机、ReviveReceiver PC 唤醒）全走 onCreate，所以这一行
-        // 就是那道闸——不过它，用户每次进 App、每次重启手机、每次 PC
-        // `khy phone revive` 都会把刚关掉的悬浮框拉回来，开关等于一次性有效。
-        if (BridgeOverlayService.isEnabled(this)) {
-            BridgeOverlayService.start(this);
-        }
-        // 任务悬浮胶囊：独立于桥的开关（Dart 写 task_state.json，这里每 1s
-        // 轮询），无任务/无授权时自己不画。三条重建路径都过 onCreate，所以
-        // 这一行就是它的常驻保证。
-        TaskStatusOverlayService.start(this);
+        // 桥与任务共用一个统一悬浮窗；偏好只决定桥内容是否显示，任务内容由 Dart
+        // 的 floating 快照决定。服务即使在没有窗口时也继续轮询与发终态通知。
+        UnifiedOverlayCoordinator.ensureStarted(this);
         // 断点二：把 Context 交给桥——设备密钥对落 App 私有目录，只有 Context 拿得到。
         HttpBridge.start(HttpBridge.DEFAULT_PORT, this);
         AmooOpenAiServer.getInstance().start(this);
@@ -200,6 +191,7 @@ public class BridgeService extends Service {
             return START_NOT_STICKY;
         }
         try { AmooOpenAiServer.getInstance().ensureRunning(this); } catch (Throwable ignored) {}
+        UnifiedOverlayCoordinator.ensureStarted(this);
         if (!running) {
             running = true;
             worker = new Thread(new Runnable() {
@@ -366,8 +358,6 @@ public class BridgeService extends Service {
         DeviceThawReceiver.cancelThawAlarm(this);
         HttpBridge.stop();
         AmooOpenAiServer.getInstance().stop();
-        // 只收回桥自己拉起的那个。用户主动 show 的悬浮框不归桥管。
-        BridgeOverlayService.stopWithBridge(this);
         stopForeground(true);
         stopSelf();
     }
@@ -376,9 +366,7 @@ public class BridgeService extends Service {
     public void onDestroy() {
         running = false;
         AmooOpenAiServer.getInstance().stop();
-        // 同 stopBridge：桥结束不等于悬浮窗该消失。这里不取消解冻闹钟——
-        // 系统回收服务时还要靠它把桥拉回来；只有 ACTION_STOP 才取消。
-        BridgeOverlayService.stopWithBridge(this);
+        // 桥结束不等于统一悬浮窗该消失；任务轮询、终态通知与桥状态展示继续。
         releaseWakeLock();
         super.onDestroy();
     }

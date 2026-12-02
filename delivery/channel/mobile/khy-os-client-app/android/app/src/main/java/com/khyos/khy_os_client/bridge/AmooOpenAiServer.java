@@ -52,6 +52,8 @@ public final class AmooOpenAiServer {
     private volatile long lastSuccessAt;
     private volatile String lastModel = "";
     private volatile int lastToolCallCount;
+    private volatile boolean agentBusProbeOk;
+    private volatile long agentBusProbeAt;
 
     private AmooOpenAiServer() {}
 
@@ -87,6 +89,7 @@ public final class AmooOpenAiServer {
             healthy = true;
             lastError = "";
             thread.start();
+            probeAgentBus(appContext);
             return true;
         } catch (Throwable t) {
             running = false;
@@ -101,6 +104,29 @@ public final class AmooOpenAiServer {
             acceptThread = null;
             return false;
         }
+    }
+
+    private void probeAgentBus(final Context context) {
+        Thread probe = new Thread(new Runnable() {
+            @Override public void run() {
+                AgentBusAdbTransport.Connection connection = null;
+                try {
+                    connection = AgentBusAdbTransport.connect(context);
+                    agentBusProbeOk = true;
+                    lastError = "";
+                } catch (Throwable error) {
+                    agentBusProbeOk = false;
+                    lastError = error.getClass().getSimpleName() + ":" + safeMessage(error);
+                } finally {
+                    agentBusProbeAt = System.currentTimeMillis();
+                    if (connection != null) {
+                        try { connection.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }, "amoo-agentbus-self-probe");
+        probe.setDaemon(true);
+        probe.start();
     }
 
     public void ensureRunning(Context context) {
@@ -477,6 +503,8 @@ public final class AmooOpenAiServer {
                     .put("port", PORT)
                     .put("backend", "apk-adbd-service-stream")
                     .put("agentbus_transport", "localabstract:agentbus")
+                    .put("agentbus_probe_ok", agentBusProbeOk)
+                    .put("agentbus_probe_at", agentBusProbeAt)
                     .put("agentbus_forward_error", com.khyos.khy_os_client.shell.ElevationBootstrap.lastAgentBusForwardError())
                     .put("last_error", lastError)
                     .put("request_count", requestCount)

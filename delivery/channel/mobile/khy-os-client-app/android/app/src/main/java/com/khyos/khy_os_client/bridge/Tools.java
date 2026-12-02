@@ -2763,7 +2763,7 @@ public class Tools {
     //
     // WHY A CACHE EXISTS AT ALL. The live probe above costs one
     // getPackageInfo per optional tool. Two readers cannot afford that:
-    //   · the overlay's 2s ticker, which BridgeOverlayService's own javadoc calls
+    //   · the overlay's 2s ticker, which BridgeOverlayContent's own javadoc calls
     //     "contractually zero-IO" — the same constraint Tools.elevationReady()
     //     already documents and honours by caching;
     //   · BridgeService.writeStatus(), which runs every 2s on the worker thread

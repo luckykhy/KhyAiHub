@@ -172,14 +172,8 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"/>
 
-        <!-- 桥工作期间的悬浮框（SYSTEM_ALERT_WINDOW）。无授权时自己不画。 -->
-        <service
-            android:name=".bridge.BridgeOverlayService"
-            android:exported="false"/>
-
-        <!-- 任务悬浮胶囊（SYSTEM_ALERT_WINDOW，权限已在上方声明，不新增）。
-             数据走文件：读 <docs>/floating/task_state.json、写 inbox.jsonl，
-             不开新通道。无授权时 onCreate 直接 stopSelf，不影响其它服务。 -->
+        <!-- 桥与任务共用的统一悬浮窗（SYSTEM_ALERT_WINDOW）。无权限时不画，
+             但服务继续任务轮询与终态通知；数据仍走 task_state.json/inbox.jsonl。 -->
         <service
             android:name=".bridge.TaskStatusOverlayService"
             android:exported="false"/>

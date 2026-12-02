@@ -32,7 +32,7 @@ import java.util.Map;
  *      两者都零 IO（resetToken 是控制台的人工动作，天然低频）；
  *      loadGuide() 是后并入的第二个 IO 点（每进程只读一次指南 asset，之后
  *      纯内存应答），同样不进每请求路径；
- *      展示路径（MainActivity.bridgeStatus、BridgeOverlayService.refreshPanel）
+ *      展示路径（MainActivity.bridgeStatus、BridgeOverlayContent.refreshPanel）
  *      走 currentToken()，同样零 IO。早先版本在 ensureToken 里起了两个异步线程，
  *      谁先落盘不定，且读盘线程会把刚生成的内存令牌反写成磁盘上的旧值，
  *      重启后必然 unauthorized；

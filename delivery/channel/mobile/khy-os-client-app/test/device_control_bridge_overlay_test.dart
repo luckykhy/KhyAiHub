@@ -27,15 +27,12 @@ void main() {
   /// `setMockMethodCallHandler` 是整体替换，后装的那个会把前一个连记账一起
   /// 换掉，于是 log 恒为空——第一版就这么写的，四条「调了哪个方法」的断言
   /// 全在对着空列表较劲。
-  void install(
-    Object? Function(MethodCall) respond, {
-    List<String>? log,
-  }) {
+  void install(Object? Function(MethodCall) respond, {List<String>? log}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      log?.add(call.method);
-      return respond(call);
-    });
+          log?.add(call.method);
+          return respond(call);
+        });
   }
 
   tearDown(() {
@@ -53,27 +50,21 @@ void main() {
       final r = await DeviceControl.overlayShow();
       expect(r.ok, isTrue);
       expect(r.message, '');
-      expect(log, ['overlayShow'],
-          reason: '只显示悬浮框时不该顺带动桥——桥有自己的开关');
+      expect(log, ['overlayShow'], reason: '只显示悬浮框时不该顺带动桥——桥有自己的开关');
     });
 
     test('无权限：ok=false，原生给的中文原因原样带出', () async {
-      install((_) => <String, Object?>{
-            'shown': false,
-            'message': '没有悬浮窗权限',
-          });
+      install((_) => <String, Object?>{'shown': false, 'message': '没有悬浮窗权限'});
       final r = await DeviceControl.overlayShow();
       expect(r.ok, isFalse);
-      expect(r.message, '没有悬浮窗权限',
-          reason: '把原生给的原因吞掉，用户就只剩一个没动的开关');
+      expect(r.message, '没有悬浮窗权限', reason: '把原生给的原因吞掉，用户就只剩一个没动的开关');
     });
 
     test('异常：降级成 ok=false，不 throw', () async {
       install((_) => throw PlatformException(code: 'err'));
       final r = await DeviceControl.overlayShow();
       expect(r.ok, isFalse);
-      expect(r.message, isNotEmpty,
-          reason: '异常也要留一句可展示的兜底文案');
+      expect(r.message, isNotEmpty, reason: '异常也要留一句可展示的兜底文案');
     });
 
     test('旧形状（没有 shown 键）：判 false，不崩', () async {
@@ -101,15 +92,13 @@ void main() {
       }, log: log);
       final r = await DeviceControl.overlayHide();
       expect(r.ok, isTrue);
-      expect(log, ['overlayHide'],
-          reason: '只隐藏悬浮框时不该顺带停桥');
+      expect(log, ['overlayHide'], reason: '只隐藏悬浮框时不该顺带停桥');
     });
 
     test('失败：原因原样带出', () async {
-      install((_) => <String, Object?>{
-            'hidden': false,
-            'message': '悬浮框服务已不在运行',
-          });
+      install(
+        (_) => <String, Object?>{'hidden': false, 'message': '悬浮框服务已不在运行'},
+      );
       final r = await DeviceControl.overlayHide();
       expect(r.ok, isFalse);
       expect(r.message, '悬浮框服务已不在运行');
@@ -125,6 +114,31 @@ void main() {
       install((_) => <Object?>{});
       final r = await DeviceControl.overlayHide();
       expect(r.ok, isFalse);
+    });
+  });
+
+  group('taskOverlayShow', () {
+    test('成功：只请求任务内容，不动桥偏好', () async {
+      final log = <String>[];
+      install((call) {
+        expect(call.method, 'taskOverlayShow');
+        return <String, Object?>{'shown': true};
+      }, log: log);
+      final r = await DeviceControl.taskOverlayShow();
+      expect(r.ok, isTrue);
+      expect(log, ['taskOverlayShow']);
+    });
+
+    test('无权限：ok=false，原因原样带出', () async {
+      install((_) => <String, Object?>{'shown': false, 'message': '没有悬浮窗权限'});
+      final r = await DeviceControl.taskOverlayShow();
+      expect(r.ok, isFalse);
+      expect(r.message, '没有悬浮窗权限');
+    });
+
+    test('旧形状（没有 shown 键）：判 false', () async {
+      install((_) => <Object?>{});
+      expect((await DeviceControl.taskOverlayShow()).ok, isFalse);
     });
   });
 
@@ -153,20 +167,16 @@ void main() {
     });
 
     test('bridgeStart 失败：原因原样带出', () async {
-      install((_) => <String, Object?>{
-            'started': false,
-            'message': '通知权限被拒，前台服务起不来',
-          });
+      install(
+        (_) => <String, Object?>{'started': false, 'message': '通知权限被拒，前台服务起不来'},
+      );
       final r = await DeviceControl.bridgeStart();
       expect(r.ok, isFalse);
       expect(r.message, '通知权限被拒，前台服务起不来');
     });
 
     test('bridgeStop 失败：原因原样带出', () async {
-      install((_) => <String, Object?>{
-            'stopped': false,
-            'message': '服务已停止',
-          });
+      install((_) => <String, Object?>{'stopped': false, 'message': '服务已停止'});
       final r = await DeviceControl.bridgeStop();
       expect(r.ok, isFalse);
       expect(r.message, '服务已停止');
@@ -198,10 +208,16 @@ void main() {
             return <Object?>{};
         }
       });
-      expect((await DeviceControl.bridgeStart()).ok, isFalse,
-          reason: 'bridgeStart 只看 started，别的方法的布尔键不算数');
-      expect((await DeviceControl.overlayShow()).ok, isFalse,
-          reason: 'overlayShow 只看 shown');
+      expect(
+        (await DeviceControl.bridgeStart()).ok,
+        isFalse,
+        reason: 'bridgeStart 只看 started，别的方法的布尔键不算数',
+      );
+      expect(
+        (await DeviceControl.overlayShow()).ok,
+        isFalse,
+        reason: 'overlayShow 只看 shown',
+      );
     });
   });
 }

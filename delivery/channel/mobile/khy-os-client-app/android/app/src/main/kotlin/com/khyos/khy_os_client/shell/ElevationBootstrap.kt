@@ -336,7 +336,13 @@ object ElevationBootstrap {
             val port = candidate.substring(separator + 1).trim().toIntOrNull()
             if (host.isEmpty() || port == null || port !in 1..65535) continue
             val stream = openAgentBusStream(context, host, port, true)
-            if (stream != null) return stream
+            if (stream != null) {
+                // Remember the endpoint that actually completed TLS + AUTH +
+                // AgentBus OPEN. A remembered address is only a hint; mDNS may
+                // contain several stale registrations after a port/IP change.
+                setEndpoint(context, candidate)
+                return stream
+            }
         }
         return openAgentBusStream(context, "127.0.0.1", LOOPBACK_PORT, false)
     }
@@ -614,7 +620,9 @@ object ElevationBootstrap {
                     serviceInfo,
                     object : NsdManager.ResolveListener {
                         override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                            latch.countDown()
+                            // One stale registration failing to resolve must not
+                            // end the whole discovery window before the live
+                            // registration has a chance to arrive.
                         }
 
                         override fun onServiceResolved(info: NsdServiceInfo) {
