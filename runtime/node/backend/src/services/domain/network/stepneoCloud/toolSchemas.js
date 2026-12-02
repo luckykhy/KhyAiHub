@@ -31,6 +31,11 @@ const { getPhoneBridgeTools, getPhoneBridgeUiTools, getPhoneBridgeAssistantRelay
  * the only one with two points.
  */
 const UI_TOOL_ARGS = {
+  wechat_send: {
+    contact: { type: 'string', required: true, description: '联系人精确名称' },
+    text: { type: 'string', required: true, description: '要发送的正文' },
+    allow_create: { type: 'boolean', default: false, description: '仅当用户明确允许创建新聊天时传 true' },
+  },
   ui_dump: {
     max_nodes: { type: 'integer', minimum: 1, maximum: 5000, description: '最多返回多少个节点，默认 2000，上限 5000' },
   },
@@ -74,6 +79,7 @@ const UI_TOOL_ARGS = {
 };
 
 const UI_TOOL_SUMMARY = {
+  wechat_send: '给指定联系人发送微信消息，并回读确认发送结果',
   ui_dump: '读取当前界面节点树（含 resource-id 与文本），用于定位可点击目标',
   ui_tap: '在指定坐标点击',
   ui_click: '按 resource-id 或可见文本点击节点',

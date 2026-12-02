@@ -48,6 +48,31 @@ function findClosedPort() {
   });
 }
 
+/** Replace TCP IO deterministically; real network policy must not decide unit tests. */
+async function withSocketError(code, delayMs, run) {
+  const OriginalSocket = net.Socket;
+  net.Socket = class FakeSocket {
+    constructor() {
+      this.handlers = new Map();
+    }
+    setTimeout() { return this; }
+    on(event, handler) { this.handlers.set(event, handler); return this; }
+    connect() {
+      this.timer = setTimeout(() => {
+        const handler = this.handlers.get('error');
+        if (handler) handler({ code });
+      }, delayMs);
+      return this;
+    }
+    destroy() { clearTimeout(this.timer); }
+  };
+  try {
+    return await run();
+  } finally {
+    net.Socket = OriginalSocket;
+  }
+}
+
 test('开着的端口能被扫出来，关着的不会被算成开着', async () => {
   const server = await listen();
   const closedA = await findClosedPort();
@@ -72,19 +97,19 @@ test('开着的端口能被扫出来，关着的不会被算成开着', async ()
 });
 
 test('主机不可达时给的是「不可达」证据，不是「拒绝」', async () => {
-  // 198.51.100.0/24 是 RFC 5737 保留的文档用网段，不该有主机应答。
-  const res = await scanHostPorts({
-    host: '198.51.100.7',
-    ports: [5555, 5556, 5557],
-    concurrency: 4,
-    timeoutMs: 300,
-    deadlineMs: 3000,
+  await withSocketError('EHOSTUNREACH', 0, async () => {
+    const res = await scanHostPorts({
+      host: '198.51.100.7',
+      ports: [5555, 5556, 5557],
+      concurrency: 4,
+      timeoutMs: 300,
+      deadlineMs: 3000,
+    });
+    assert.equal(res.ok, false);
+    assert.deepEqual(res.openPorts, []);
+    assert.equal(res.unreachable, 3);
+    assert.equal(res.refused, 0);
   });
-  assert.equal(res.ok, false);
-  assert.deepEqual(res.openPorts, []);
-  // 这台机器上有代理/防火墙时可能回 RST，所以不强制 unreachable > refused；
-  // 但必须给出「一个都没开」的结论，而不是把主机当活的。
-  assert.equal(res.openPorts.length, 0);
 });
 
 test('空 host 或空端口列表直接返回，不去扫', async () => {
@@ -98,15 +123,18 @@ test('空 host 或空端口列表直接返回，不去扫', async () => {
 });
 
 test('端口范围有上限：超出时间预算就停，不把整网扫完', async () => {
-  const started = Date.now();
-  const res = await scanHostPorts({
-    host: '198.51.100.7',
-    ports: Array.from({ length: 400 }, (_, i) => 30000 + i),
-    concurrency: 50,
-    timeoutMs: 120,
-    deadlineMs: 1200,
+  await withSocketError('ECONNREFUSED', 20, async () => {
+    const started = Date.now();
+    const res = await scanHostPorts({
+      host: '198.51.100.7',
+      ports: Array.from({ length: 400 }, (_, i) => 30000 + i),
+      concurrency: 1,
+      timeoutMs: 120,
+      deadlineMs: 1200,
+    });
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 4000, `扫描耗时 ${elapsed}ms，超出预算`);
+    assert.equal(res.openPorts.length, 0);
+    assert.equal(res.timedOut, true);
   });
-  const elapsed = Date.now() - started;
-  assert.ok(elapsed < 4000, `扫描耗时 ${elapsed}ms，超出预算`);
-  assert.equal(res.openPorts.length, 0);
 });

@@ -22,6 +22,7 @@ const service = require('./gitBranchService');
 // ── 测试夹具 ────────────────────────────────────────────────────────────────
 
 let _tmpRoot = null;
+let _prevGitCeiling = null;
 
 /** 建一个带一次提交的临时 git 仓库，返回其路径。 */
 function _makeRepo() {
@@ -63,9 +64,16 @@ function _currentBranch(dir) {
 
 test.before(() => {
   _tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-git-branch-'));
+  // os.tmpdir() may itself live below an unrelated parent worktree (for example
+  // D:\Portable on this developer machine). Stop Git discovery at the fixture
+  // root so the plain directories below are genuinely non-repositories.
+  _prevGitCeiling = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = _tmpRoot;
 });
 
 test.after(() => {
+  if (_prevGitCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+  else process.env.GIT_CEILING_DIRECTORIES = _prevGitCeiling;
   if (_tmpRoot) {
     try {
       fs.rmSync(_tmpRoot, { recursive: true, force: true });

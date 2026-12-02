@@ -3,14 +3,14 @@
 /**
  * amooToolContract.test.js — 工具名 / 风险契约与五份清单的比对测试。
  *
- * WHY 这个测试存在：五份工具清单互不相通（PC 执行闸 22、目录 34、协作桥 12、
- * 手机端 62、手机循环 62——P0-2 起后者是前者的集合镜像），谁改一边另一边都不知道，
+ * WHY 这个测试存在：五份工具清单互不相通（PC 执行闸 22、目录 34、协作桥 15、
+ * 手机端 67、手机循环 67——P0-2 起后者是前者的集合镜像），谁改一边另一边都不知道，
  * 漂移就这么攒出来的。
  * 契约 `amooToolContract.json` 是它们的**坐标**，本测试把坐标和五份清单逐条
  * 对上，并报出计数与差集。
  *
  * 它不新增能力：契约不进任何白名单（不进 BRIDGE_TOOLS、不进 Tools.NAMES、
- * 不进桥的 12 项 wire 面），也不建 CI 红门（PROCESS-008 S1）。
+ * 不进桥的 15 项 wire 面），也不建 CI 红门（PROCESS-008 S1）。
  *
  * 口径 D1-1 部分：D1-2（三端从契约读、删各自 local 常量）尚未做。
  *
@@ -229,27 +229,28 @@ test('目录的 34 项（含 phone_* 名与历史别名）全部映射到契约�
   }
 });
 
-test('协作桥的 12 项 wire 工具全部映射到契约条目', () => {
+test('协作桥的 15 项 wire 工具全部映射到契约条目', () => {
   const contract = loadContract();
   const index = buildNameIndex(contract);
-  assert.equal(bridgeToolNames.length, 12, '协作桥 wire 工具数被改动，需人工确认');
+  assert.equal(bridgeToolNames.length, 15, '协作桥 wire 工具数被改动，需人工确认');
   for (const name of bridgeToolNames) {
     assert.ok(index.has(name), `协作桥的 wire 工具不在契约里：${name}`);
   }
 });
 
-test('手机端 66 项与手机循环 66 项全部映射到契约条目，且两份清单集合相等', () => {
+test('手机端 67 项与手机循环 67 项全部映射到契约条目，且两份清单集合相等', () => {
   const contract = loadContract();
   const index = buildNameIndex(contract);
-  // 66 = 手机端 KNOWN_TOOLS 的既定规模（P0-2 起它与 Tools.NAMES 集合相等）。
+  // 67 = 手机端 KNOWN_TOOLS 的既定规模（P0-2 起它与 Tools.NAMES 集合相等）。
   // 规模随采集线与 apex 线的能力陆续加入而增长：48 → 62 → 65（net_rule 拆分，
   // 已人工裁决）→ 66（2026-11-17 提权批次加入 elevate；任务书的 62→65 按
-  // 拆分增量 +3 计，当前基线 63 含 elevate，故绝对值是 66）。
+  // 拆分增量 +3 计，当前基线 63 含 elevate，故绝对值是 66）→ 67（加入
+  // wechat_send，2026-12-02 对账）。
   // 差集断言仍然是承重墙——两份清单必须**集合相等**，不只是个数相等。
-  assert.equal(phoneNames.length, 66, '手机端 Tools.NAMES 数量被改动，需人工确认');
+  assert.equal(phoneNames.length, 67, '手机端 Tools.NAMES 数量被改动，需人工确认');
   assert.equal(
     loopKnownTools.length,
-    66,
+    67,
     '手机端 KNOWN_TOOLS 数量被改动，需人工确认（P0-2 起它与 Tools.NAMES 集合相等）',
   );
   for (const name of phoneNames) {
