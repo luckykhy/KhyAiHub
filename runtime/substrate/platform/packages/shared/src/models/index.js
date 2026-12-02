@@ -48,12 +48,12 @@ const GuiEvalRun = require('./GuiEvalRun');
 const WebFrontendEvalTask = require('./WebFrontendEvalTask');
 const WebFrontendEvalRun = require('./WebFrontendEvalRun');
 const ChannelApi = require('./ChannelApi');
-const FamilyVault = require('./FamilyVault');
-const FamilyVaultMember = require('./FamilyVaultMember');
-const FamilyVaultDevice = require('./FamilyVaultDevice');
-const FamilyVaultRecord = require('./FamilyVaultRecord');
-const FamilyUsageEvent = require('./FamilyUsageEvent');
-const FamilyProfileDailyUsage = require('./FamilyProfileDailyUsage');
+const FamilyVault = require('./family/FamilyVault');
+const FamilyVaultMember = require('./family/FamilyVaultMember');
+const FamilyVaultDevice = require('./family/FamilyVaultDevice');
+const FamilyVaultRecord = require('./family/FamilyVaultRecord');
+const FamilyUsageEvent = require('./family/FamilyUsageEvent');
+const FamilyProfileDailyUsage = require('./family/FamilyProfileDailyUsage');
 
 // 定义关联关系
 User.hasMany(Strategy, { foreignKey: 'user_id', as: 'strategies' });
