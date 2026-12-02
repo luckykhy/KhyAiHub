@@ -39,6 +39,7 @@ test('docs, tests and migrators may retain legacy literals', () => {
     'test/apex_test.dart': LEGACY,
     'scripts/migrate-apex.js': LEGACY,
     'runtime/migrations/apex.js': LEGACY,
+    'android/src/AmooLegacyPackageMigrator.java': LEGACY,
   });
   try { assert.deepEqual(scan(root), []); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
