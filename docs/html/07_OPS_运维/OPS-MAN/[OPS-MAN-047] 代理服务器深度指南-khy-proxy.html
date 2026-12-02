@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-047 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-047] 代理服务器深度指南-khy-proxy.md --&gt;</p>
 <h1 id="代理服务器深度指南-khy-proxy">代理服务器深度指南（<code>khy proxy</code>）<a class="anchor" href="#代理服务器深度指南-khy-proxy" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy proxy</code> 是 KHY 的 <strong>HTTP 反向代理服务器</strong>——把网关里可用的模型对外暴露成标准 API（Anthropic / OpenAI 协议）。Claude Code、Codex、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。</p>
-<p>默认监听 <code>127.0.0.1:9100</code>（<code>PROXY_PORT</code> 改端口、<code>PROXY_HOST</code> 改绑定地址）。实现：<code>services/backend/src/cli/handlers/proxy.js</code> + <code>services/backend/src/services/gateway/proxyServer.js</code>。</p></blockquote>
+<p>默认监听 <code>127.0.0.1:9100</code>（<code>PROXY_PORT</code> 改端口、<code>PROXY_HOST</code> 改绑定地址）。实现：<code>runtime/node/backend/src/cli/handlers/proxy.js</code> + <code>runtime/node/backend/src/services/gateway/proxyServer.js</code>。</p></blockquote>
 <hr>
 <h2 id="一-它和-khy-gateway-khy-claude-的关系">一、它和 <code>khy gateway</code> / <code>khy claude</code> 的关系<a class="anchor" href="#一-它和-khy-gateway-khy-claude-的关系" aria-label="锚点">#</a></h2>
 <ul><li><strong><code>khy proxy</code></strong> = 对外的 HTTP 服务器（协议转换 + 适配器级联 + 多租户令牌）。</li><li><strong><code>khy gateway</code></strong> = 管理「网关里有哪些来源/模型」（见 [OPS-MAN-003] §8 四类配置模式）。<code>gateway status</code>/<code>gateway model</code> 会自动触发 proxy 的 switch-center 同步（用 <code>SWITCH_CENTER_AUTO_SYNC=false</code> 关）。</li><li><strong><code>khy claude</code></strong> = 一键拉起 Claude Code 并把它的 <code>ANTHROPIC_BASE_URL</code> 指向本代理（见 [OPS-MAN-004]）。</li></ul>

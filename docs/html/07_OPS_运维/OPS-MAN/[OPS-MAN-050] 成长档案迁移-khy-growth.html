@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-050 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-050] 成长档案迁移-khy-growth.md --&gt;</p>
 <h1 id="成长档案迁移-khy-growth">成长档案迁移（<code>khy growth</code>）<a class="anchor" href="#成长档案迁移-khy-growth" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy growth</code> 管理你的「成长档案」——XP、等级、已完成主题等学习/使用进度。它最核心的价值是<strong>可在机器之间迁移</strong>：A 机 <code>export</code> → 拷贝文件 → B 机 <code>import</code>（合并语义），不丢进度。本文讲清子命令、合并规则与不可逆操作。</p>
-<p>实现：<code>services/backend/src/services/growthService.js</code>，dispatch 在 <code>router.js:2627</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/services/growthService.js</code>，dispatch 在 <code>router.js:2627</code>。</p></blockquote>
 <hr>
 <h2 id="一-它是什么">一、它是什么<a class="anchor" href="#一-它是什么" aria-label="锚点">#</a></h2>
 <p>KHY 会随你的使用累积一份成长档案（XP/等级/完成的主题）。<code>khy growth</code> 让你查看、备份、迁移、重置这份档案。它与知识库（[<code>khy knowledge</code>](（见 OPS-MAN-051）)）<strong>共享</strong>同一份成长数据（XP/level 联动）。</p>

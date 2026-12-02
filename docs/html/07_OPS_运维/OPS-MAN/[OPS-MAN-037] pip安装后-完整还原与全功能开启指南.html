@@ -39,7 +39,7 @@
 <pre><code>pip wheel
 ├── khy_platform/      Python 启动器（PATH 上的 khy / khy.exe 指向它）
 └── khy_os/bundled/    完整项目本体（随 wheel 携带，按设计不带运行时产物）
-    ├── services/backend/     Node.js 后端（核心，需 npm install）
+    ├── runtime/node/backend/     Node.js 后端（核心，需 npm install）
     ├── apps/ai-frontend/      Vue 管理前端（Web 对话 / 网关管理页）
     ├── kernel/               自研 C 内核【源码】（不带 ISO，需本地构建还原）
     ├── moonbit/ userland/    多语言工作坊（MoonBit / WASM）

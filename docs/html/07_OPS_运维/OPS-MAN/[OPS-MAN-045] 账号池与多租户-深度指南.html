@@ -39,7 +39,7 @@
 <h2 id="二-khy-pool-全命令速查">二、<code>khy pool</code> 全命令速查<a class="anchor" href="#二-khy-pool-全命令速查" aria-label="锚点">#</a></h2>
 <blockquote><p>提示：<code>pool</code> 是子命令，完整形式是 <code>khy pool &lt;子命令&gt;</code>。无子命令时默认显示 <code>pool status</code>。</p></blockquote>
 <table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>khy pool list [provider]</code></td><td>列出池内账号（ID / 提供商 / 标签 / 状态 / token 预览 / 来源）；带 <code>provider</code> 只看某家</td></tr><tr><td><code>khy pool import &lt;provider&gt; [path]</code></td><td>从某提供商的本地登录态导入账号；不带 <code>path</code> 走交互选择</td></tr><tr><td><code>khy pool add &lt;provider&gt; [token]</code></td><td>手动新增一个登录 token（不带 token 会提示输入，并可顺手设为当前账号）</td></tr><tr><td>`khy pool use &lt;provider&gt; &lt;id\</td><td>label\</td></tr><tr><td>`khy pool delete &lt;id\</td><td>label\</td></tr><tr><td>`khy pool enable &lt;id\</td><td>label\</td></tr><tr><td>`khy pool disable &lt;id\</td><td>label\</td></tr><tr><td><code>khy pool status</code></td><td>账号池概览：总数、调度模式、熔断器、各提供商当前活跃账号</td></tr><tr><td><code>khy pool scheduling [mode]</code></td><td>查看 / 设置调度模式（不带 <code>mode</code> 只查看）</td></tr><tr><td><code>khy pool api [clientLabel]</code></td><td><strong>多租户</strong>：为一个客户铸造独立访问令牌（见第五节）</td></tr><tr><td><code>khy pool auto-import now [provider] [sourcePath]</code></td><td>强制触发一次自动导入（绕过冷却）</td></tr></tbody></table>
-<p>定位实现：<code>services/backend/src/cli/handlers/pool.js</code>（命令清单见文件头 <code>:3-14</code>）。</p>
+<p>定位实现：<code>runtime/node/backend/src/cli/handlers/pool.js</code>（命令清单见文件头 <code>:3-14</code>）。</p>
 <hr>
 <h2 id="三-可导入的提供商矩阵">三、可导入的提供商矩阵<a class="anchor" href="#三-可导入的提供商矩阵" aria-label="锚点">#</a></h2>
 <p><code>import</code> / <code>add</code> 支持的提供商（<code>pool.js:23</code>）：</p>
