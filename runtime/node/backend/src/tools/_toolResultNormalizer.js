@@ -1,9 +1,5 @@
 'use strict';
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-
 /**
  * _toolResultNormalizer.js — Normalize tool result field names.
  *
@@ -260,20 +256,30 @@ function normalizeToolResult(raw) {
 const DEFAULT_PERSIST_THRESHOLD = 50000; // 50K chars
 
 /**
- * Persist large tool results to a temp file and replace content with
- * a preview + file path hint. Learned from CC's maybePersistLargeToolResult
+ * Persist large tool results to the session's tool-output directory and replace
+ * content with a preview + file path hint. Learned from CC's maybePersistLargeToolResult
  * and OC's truncation-to-file delegate pattern.
+ *
+ * 2026-11-26 落点搬迁（对标 mcode 的 reports/tool-outputs/）：目的地从
+ * `os.tmpdir()/khy-tool-results/` 改为**会话级**产物目录
+ * `services/tool/toolOutputStore`（经 dataHome 解析器取址）。原因：tmpdir 里的文件
+ * 会话一结束就可能被系统清理掉，模型拿到的「Full output saved to: …」是一条
+ * **会过期的路径**；而且它不在会话目录里，无法按会话检索。文案一字未改 ——
+ * 只换目的地，模型与用户看到的话完全一样。
  *
  * @param {object} result - Normalized tool result (must have `content`)
  * @param {string} [toolName='tool'] - Tool name for context
  * @param {object} [opts]
  * @param {number} [opts.maxChars=50000] - Threshold for persistence
+ * @param {string} [opts.sessionId] - Owning session; absent → `_unsessioned` bucket
+ *                 (the "always carries a readable path" invariant must not depend
+ *                 on the caller threading a session id through)
  * @returns {object} Same result, potentially with truncated content + _persistedPath
  */
 function maybePersistLargeResult(
   result,
   toolName = 'tool',
-  { maxChars = DEFAULT_PERSIST_THRESHOLD } = {}
+  { maxChars = DEFAULT_PERSIST_THRESHOLD, sessionId } = {}
 ) {
   if (!result || typeof result !== 'object') {
     return result;
@@ -284,12 +290,18 @@ function maybePersistLargeResult(
   }
 
   try {
-    const tmpDir = path.join(os.tmpdir(), 'khy-tool-results');
-    if (!fs.existsSync(tmpDir)) {
-      fs.mkdirSync(tmpDir, { recursive: true });
+    const store = require('../services/tool/toolOutputStore');
+    const persisted = store.persistToolOutput({
+      sessionId,
+      toolName,
+      content,
+      kind: 'output',
+    });
+    // 落盘失败 → 原样返回（与搬迁前一致：persistence 是尽力而为，不是热路径前提）
+    if (!persisted) {
+      return result;
     }
-    const tmpPath = path.join(tmpDir, `${toolName}-${Date.now()}.txt`);
-    fs.writeFileSync(tmpPath, content, 'utf-8');
+    const outPath = persisted.filePath;
 
     const previewFront = content.slice(0, 2000);
     const previewBack = content.slice(-1000);
@@ -298,9 +310,9 @@ function maybePersistLargeResult(
       previewFront +
       `\n\n... [${omitted} chars truncated] ...\n\n` +
       previewBack +
-      `\n\nFull output saved to: ${tmpPath}` +
+      `\n\nFull output saved to: ${outPath}` +
       '\nUse Read tool with offset/limit to process this file.';
-    result._persistedPath = tmpPath;
+    result._persistedPath = outPath;
   } catch {
     /* persistence failure is non-critical — return original */
   }

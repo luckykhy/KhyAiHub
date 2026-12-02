@@ -13,6 +13,25 @@ const { buildBlockedBySuffix } = require('./taskBlockedBySuffix');
 const SOURCE = 'tool_task_store';
 const WORKER_ID = 'tool-task-worker';
 
+// T-047 项②:快照版本号 —— 每次经过本模块的**写入**(add/update/remove/stopTask/clear)
+// 自增。消费方(App 的 1s heartbeat 拉取)读 snapshotVersion() 做「版本不变则跳过合并」
+// 的短路,取代按时间窗(250ms TTL)的粗粒度缓存:同进程写入下一帧即可见,空闲帧零扫盘。
+// 诚实边界:另一进程直写 large_task_runtime.json(Web 看板/worker)不经过这些函数,
+// 不 bump 版本号 —— 那种写入仍由 App 侧的时间窗兜底(≤250ms 反映),不会永久陈旧。
+// 刻意不做成 snapshot() 的返回值:它的消费者(contextCompressor/compactPipeline/
+// TaskListPanel/appHostHelpers)全部按**字符串**消费,改返回类型会静默改变它们的语义。
+let _snapshotVersion = 0;
+
+/** 当前快照版本号(单调递增,进程内)。测试辅助:可置 0 重置。 */
+function snapshotVersion() {
+  return _snapshotVersion;
+}
+
+function _bumpSnapshotVersion() {
+  _snapshotVersion += 1;
+  return _snapshotVersion;
+}
+
 const LEGACY_TO_CANONICAL = Object.freeze({
   pending: 'queued',
   in_progress: 'running',
@@ -192,6 +211,7 @@ function add(task) {
       last_error: { type: 'tool_error', message: 'Task marked as error' },
     });
   }
+  _bumpSnapshotVersion();
 }
 
 function get(id) {
@@ -287,6 +307,7 @@ function update(id, updates = {}) {
     }
   }
 
+  _bumpSnapshotVersion();
   return get(id);
 }
 
@@ -322,7 +343,11 @@ function remove(id) {
   if (!task) {
     return false;
   }
-  return runtime.deleteTask(id);
+  const removed = runtime.deleteTask(id);
+  if (removed) {
+    _bumpSnapshotVersion();
+  }
+  return removed;
 }
 
 function stopTask(id) {
@@ -339,6 +364,7 @@ function stopTask(id) {
     return false;
   }
   runtime.cancelTask(id, 'Stopped by TaskStop tool');
+  _bumpSnapshotVersion();
   return true;
 }
 
@@ -346,6 +372,9 @@ function clear() {
   const tasks = runtime.listTasks({ source: SOURCE });
   for (const task of tasks) {
     runtime.deleteTask(task.id);
+  }
+  if (tasks.length > 0) {
+    _bumpSnapshotVersion();
   }
 }
 
@@ -359,6 +388,9 @@ function count() {
  *
  * 统一快照通道：合并 V2 依赖图任务 + V1 TodoWrite 清单，避免 V1 todo
  * 在压缩后从上下文消失（V1 原本只写不外露）。
+ *
+ * 返回值保持纯字符串（历史契约）：「本次快照新旧与否」由 {@link snapshotVersion}
+ * 回答，App 的版本化拉取按它跳过重复扫盘，不需要改这里的返回类型。
  *
  * @returns {string} 可读的任务清单，空字符串表示无任务
  */
@@ -585,5 +617,6 @@ module.exports = {
   clear,
   count,
   snapshot,
+  snapshotVersion,
   currentActivity,
 };

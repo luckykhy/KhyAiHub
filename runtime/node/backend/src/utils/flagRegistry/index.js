@@ -1164,6 +1164,12 @@ const FLAGS = {
   // 一次);关 → 逐字节回退旧「放弃并诊断」行为。运行时另受 KHY_PIP_FAILURE_POLICY 总策略门约束。
   KHY_UPDATE_LOCK_RETRY: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_SELF_UPDATE' },
 
+  // ── 便携版成员级增量(portableAdapter stagePortable;方案 [DESIGN-ARCH-232] §7.1)──
+  // 开 → 按成员表做 Range 增量;关/未设 → 逐字节走今天的整 zip 路径。
+  // ⚠ 必须登记成 opt-in:未登记的 name 在 env 未设时被 isFlagEnabled 放行为 true
+  //   (未登记 + 缺值 → true),漏登记等于默认开 —— 与「默认关、删 env 即回退整包」正相反。
+  KHY_UPDATE_ZIP_MEMBERS: { mode: 'opt-in', off: 'CANON', default: false },
+
   // ── 透明视觉降级(OCR/读不出)时顺带邀请配置 GLM 视觉 key(visionOcrFallback;/goal 收尾「接上」)──
   // 透明视觉路在「GLM 视觉门控开、但用户尚未配置 GLM key」时无法改道 GLM 视觉端点
   // (aiGateway 的 hasAvailableKeys('glm') 守卫「无 GLM key 绝不路由到它」),只能退回 OCR 文字 /
@@ -2658,6 +2664,24 @@ const FLAGS = {
   // 仍同步采一次(启动时已在 setImmediate 预热)。关 → 逐字节回退今日全同步采集。
   KHY_GIT_CONTEXT_ASYNC_REFRESH: { mode: 'default-on', off: 'CANON', default: true },
 
+  // ── OS 命令沙箱开关命令门(sandboxToggleCommand;桌面「命令沙箱」设置与 CLI 同一真源)──
+  // /sandbox-toggle(别名 /sandbox、sandbox)查看/切换 OS 级命令沙箱(KHY_OS_SANDBOX)的开关命令。
+  // 桌面端「设置 → 电脑控制 → 命令沙箱」与 CLI 经 gatewayEnvFile 读写同一个
+  // runtime/node/backend/.env,是同一开关的两个面,不是两份真源。开该门(default)→ 命令接管;
+  // 关 → 命令不接管,逐字节回退「无此命令」的历史世界。KHY_OS_SANDBOX 本身是值域 flag
+  // (true|false|auto),_VALID_MODES 没有字符串枚举档,故不在本表登记;它的生效态真源是
+  // toolSandbox.isOsSandboxEnabled(消费侧),桌面回显也读它,不读规划叶 resolveSandboxState
+  // —— 后者在 win32+auto 一格与消费侧相反(见 sandboxToggleState.js 头部 g13 记录)。
+  KHY_SANDBOX_TOGGLE: { mode: 'default-on', off: 'CANON', default: true },
+
+  // ── git 面板跟随工作区(gitPanelFollowWorkspace;修「换工作区后审查面板仍看启动目录」)──
+  // 桌面审查面板的三个 git 通道(git:status / git:branchList / git:branchSwitch)的 cwd 原为
+  // process.cwd(),用户经「打开工作区」切到 settings.desktopWorkspacePath 后面板不动。开该门
+  // (default)→ 三通道 cwd 改取 getWorkspaceRoot()(跟随设置里的工作区,路径不存在时回落 cwd);
+  // 关 → 逐字节回退今日 process.cwd() 行为。桌面「常规 → 分支」的同一个开关经 IPC 直读写
+  // runtime/node/backend/.env(与 CLI 同一真源),不落 settings.json —— 避免同一开关两个答案。
+  KHY_GIT_PANEL_WORKSPACE_CWD: { mode: 'default-on', off: 'CANON', default: true },
+
   // ── 自然语言给外部软件配模型:解析闸门(nlExternalAppResolver)──────────────────────
   // 把「给 opencode/openclaw/reasonix/deepseek-tui/coze/claude-code 增删改查模型」的 NL 解析成
   // 结构化意图(零 IO 纯叶子·零假阳性:app 名 + 动作词 + 领域引用三命中才接管)。关 → 叶子 resolve
@@ -3433,6 +3457,26 @@ const FLAGS = {
     max: 65536,
     parent: 'KHY_PERMISSION_PATTERN_RULES',
   },
+  // ── 数据家单写者租约(services/ownerLease)──────────────────────────────
+  // 对标 mcode 的 runtime-owner-leases/：atomic-mkdir 抢占 + owner.json 身份 +
+  // 陈旧抢占（PID 已死或心跳超时），PID 存活判定委托 claimMainStore.isPidAlive。
+  // 租约目录 <dataHome>/runtime-owner-leases/<name>.owner.lock/（经 dataHome 解析器，
+  // 不用 cwd 拼）。两个写入方接它：sessionPersistence.appendMessage（JSONL 主真源）
+  // 与 coordinator/taskBoard._initDb（taskboard.db）。**default-on**：拿不到租约即
+  // 拒绝写入/开库并给出可读原因，绝不静默双写；门关 → 无租约，行为与今日逐字节一致。
+  KHY_OWNER_LEASE: { mode: 'default-on', off: 'CANON', default: true },
+  // ── v2 三段式权限契约(permissionPolicy/permissionJson)──────────────────
+  // 把权限裁决收敛成一份唯一、可手写、可校验的契约(对标 mcode 的 permission.json
+  // v2)：`{version:2, allow[], ask[], deny[]}`，每条 `{tool_name, matcher:{kind:
+  // "command"|"path", pattern, actions?}}`；deny 优先，path matcher 可用
+  // actions 区分 read/write/delete。两个消费方共用它——
+  //   · permissionStore.check() 的模式分支(KHY_PERMISSION_PATTERN_RULES 也须开)；
+  //   · permissionPolicy.evaluate() 读同一份 permissions.json 的 `rules` 段。
+  // **opt-in 默认关**：门关 → 两处都完全不执行该段，行为与现状逐字节一致；
+  // permissionPolicy 的 `rules` 默认为空三段，同样零影响。非法条目(未知 tool_name /
+  // 非法 kind / 坏 glob / 越权 actions)在**校验期**被拒并给出原因，不静默放行也不
+  // 静默丢弃。
+  KHY_PERMISSION_JSON: { mode: 'opt-in', off: 'CANON', default: false },
 
   // ── Tool result tri-path serialization (_toolResultNormalizer / toolUseLoopHelpers) ──
   // Gate for the tri-path model-input wiring in _buildToolResultMessage: when on,

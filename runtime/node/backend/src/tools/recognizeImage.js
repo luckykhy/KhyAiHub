@@ -86,12 +86,13 @@ function normalizeImageInput(rawImage, cwd) {
 async function recognize({ prompt, image, model }) {
   try {
     const gateway = require('../services/gateway/aiGateway');
-    const result = await gateway.generate(prompt, {
+    const { withAuxiliaryOptions } = require('../services/auxiliaryModelOptions');
+    const result = await gateway.generate(prompt, withAuxiliaryOptions({
       model,
       images: [image],
       maxTokens: 4096,
       temperature: 0.2,
-    });
+    }));
     if (result && result.success) {
       return { success: true, text: result.content, model: result.model || model };
     }

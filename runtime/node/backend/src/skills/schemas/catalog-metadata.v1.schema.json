@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khy-os.dev/schemas/catalog-metadata.v1.schema.json",
+  "title": "KHY Skill Catalog Metadata",
+  "description": "目录级技能清单 catalog-metadata.v1.json 的结构约定。唯一消费方是 scripts/ci/check-skill-metadata.js 的目录级判据与该脚本的单测；运行时 skillLoader.js 不读它，ajv 也不在 CI 保证范围内，故本文件是约定真源 + 测试比对对象，不是运行期校验器。draft 2020-12 与同层 evals/ 三个 schema 一致。",
+  "type": "object",
+  "required": [
+    "catalogVersion",
+    "skills"
+  ],
+  "properties": {
+    "catalogVersion": {
+      "description": "清单格式版本；文件名里的 v1 对应字面值 \"1\"。",
+      "enum": [
+        "1"
+      ]
+    },
+    "skills": {
+      "type": "array",
+      "description": "本目录下的技能条目。条目字段用 camelCase，与 evals/ 三个 schema 的 JSON 键风格一致；SKILL.md frontmatter 用 snake_case，两者不互换。",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "riskLevel": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "status": {
+            "enum": [
+              "active",
+              "experimental",
+              "deprecated"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -57,6 +57,7 @@ function setupAiModule(gatewayGenerate, options = {}) {
   jest.doMock('../src/services/multiFreeService', () => {
     return jest.fn().mockImplementation(() => ({
       getStatus: () => (options.serviceStatus || { available: false, configuredProviders: [], provider: null }),
+      getAvailableProviders: () => options.availableProviders || [],
       getAvailableProvider: () => null,
       generateResponse: options.generateResponse || (async () => ({ success: false, errorType: 'network', content: '所有 AI 通道不可用。' })),
     }));
@@ -116,7 +117,7 @@ describe('ai cli request trace forwarding', () => {
 
   test('logs llm request/response when directGenerate fallback bypasses aiGateway', async () => {
     const gatewayGenerate = jest.fn(async () => {
-      throw new Error('gateway offline');
+      throw Object.assign(new Error('network failure'), { errorType: 'network' });
     });
     const generateResponse = jest.fn(async () => ({
       success: true,
@@ -157,5 +158,47 @@ describe('ai cli request trace forwarding', () => {
       provider: 'mock-direct',
       contentPreview: 'direct fallback ok',
     }));
+  });
+
+  test.each([
+    ['openai', 'gpt-test', 'openai', 'gpt-test'],
+    ['openai', null, 'openai', undefined],
+    [null, 'openai:gpt-test', 'openai', 'gpt-test'],
+    [null, 'openai:pool:gpt-test', undefined, undefined],
+    ['api:pool:gpt-test', null, undefined, undefined],
+    ['api', null, undefined, undefined],
+    ['openai:pool:gpt-test', null, undefined, undefined],
+    [null, 'bare-model', undefined, undefined],
+    ['not-enabled', 'gpt-test', undefined, undefined],
+  ])('direct fallback forwards only exact enabled provider/model/signal (%s)', async (adapter, model, provider, bareModel) => {
+    const gatewayGenerate = jest.fn(async () => {
+      throw Object.assign(new Error('network'), { errorType: 'network' });
+    });
+    const generateResponse = jest.fn(async () => ({ success: true, content: 'ok', provider: 'OpenAI' }));
+    const { ai } = setupAiModule(gatewayGenerate, {
+      serviceStatus: { available: true, configuredProviders: ['OpenAI'], provider: 'OpenAI' },
+      availableProviders: [{ key: 'openai', name: 'OpenAI' }],
+      generateResponse,
+    });
+    ai.clearHistory();
+    const controller = new AbortController();
+
+    const result = await ai.chat('请继续处理', {
+      sessionId: 'sess-direct-map',
+      requestId: 'req-direct-map',
+      preferredAdapter: adapter,
+      preferredModel: model,
+      abortSignal: controller.signal,
+      _gatewayRecoveryRetries: 0,
+      disableNaturalToolLoop: true,
+      onStatus: () => {},
+      onChunk: () => {},
+    });
+
+    expect(result.reply).toBe('ok');
+    const forwarded = generateResponse.mock.calls[0][1];
+    expect(forwarded.signal).toBe(controller.signal);
+    expect(forwarded.provider).toBe(provider);
+    expect(forwarded.model).toBe(bareModel);
   });
 });

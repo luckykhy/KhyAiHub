@@ -46,6 +46,20 @@ test('A2-3: explicit "full" is still the only all-tools path', () => {
 });
 
 // ── A2-2: 只读 profile 无 shell ────────────────────────────────────────
+test('A2-2: research profile grants web tools but no shell or write channel', () => {
+  const { getProfileTools, getProfileForRole, PROFILES } = require(path.join(SRC, 'tools/toolProfile'));
+  const tools = getProfileTools('research');
+  for (const required of ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch']) {
+    assert.ok(tools.includes(required), `research profile must include ${required}`);
+  }
+  for (const forbidden of ['Edit', 'Write', 'NotebookEdit', 'Bash', 'bash', 'shellCommand', 'shell_command', 'search']) {
+    assert.ok(!tools.includes(forbidden), `research profile must not include ${forbidden}`);
+  }
+  assert.strictEqual(getProfileForRole('research'), 'research');
+  assert.strictEqual(getProfileForRole('reading'), 'explore');
+  assert.match(PROFILES.research.description, /read-only/i);
+});
+
 test('A2-2: the read-only explore profile carries no shell channel', () => {
   const { getProfileTools, PROFILES } = require(path.join(SRC, 'tools/toolProfile'));
   const tools = getProfileTools('explore');
@@ -71,6 +85,7 @@ test('A2-2: read-only built-in agents explicitly deny the shell channel', () => 
     'mapAgent',
     'auditAgent',
     'planAgent',
+    'researchAgent',
   ];
   for (const name of files) {
     const mod = require(path.join(SRC, `agents/built-in/${name}.js`));

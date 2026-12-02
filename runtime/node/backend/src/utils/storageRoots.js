@@ -382,8 +382,18 @@ function resolveGeneratedFileDir(opts = {}) {
   // here: importing the higher-level dataHome from this leaf util forms a
   // require cycle (dataHome already depends on storageRoots), and that cycle
   // dragged the whole low-level storage layer into a giant dependency knot.
+  //
+  // [T-062] `bag` 是某次重构残留的**未定义标识符**：DI 袋两形认袋重构
+  // （deps = opts.deps || opts，见上）把旧名 bag 改成了 deps，这一处引用没跟着
+  // 改。KHY_DATA_HOME 缺席（falsy）时求值 `bag === opts` 直接 ReferenceError，
+  // 且本行不在任何 try 内（下方 try 只包 _ensureDir）——「系统盘默认（never
+  // crashes）」兜底分支整个崩坏，与文件头 fail-soft / never throws into startup
+  // 的承诺直接矛盾。按注释意图恢复旧名 deps（最小 diff，不发明新语义）：先注入
+  // env（deps.env / 扁平 opts.env）；仅当调用方什么都没注入时（deps === opts 且
+  // opts 无 env 键）env 本身就是 process.env，live 值自然生效；再无则落 ~/.khy
+  // ——与上方 KHY_OUTPUT_HOME 的「注入袋权威、空袋即无覆盖」同款契约。
   const dataHomeBase =
-    (env.KHY_DATA_HOME) || (bag === opts && !('env' in opts) ? process.env.KHY_DATA_HOME : undefined);
+    (env.KHY_DATA_HOME) || (deps === opts && !('env' in opts) ? process.env.KHY_DATA_HOME : undefined);
   const base = dataHomeBase || path.join(d.homedir, '.khy');
   const dir = path.join(base, subdir);
   try {
