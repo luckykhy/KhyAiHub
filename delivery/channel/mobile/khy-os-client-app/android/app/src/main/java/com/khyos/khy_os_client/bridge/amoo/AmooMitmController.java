@@ -24,6 +24,7 @@ public final class AmooMitmController {
             "com.stepos.agentcache",
             "com.stepos.account",
             "com.stepos.pushservice",
+            "com.stepos.stepclaw",
     };
     public static final String ACTION_START = "com.khyos.khy_os_client.amoo_mitm.START";
     public static final String ACTION_STOP = "com.khyos.khy_os_client.amoo_mitm.STOP";
