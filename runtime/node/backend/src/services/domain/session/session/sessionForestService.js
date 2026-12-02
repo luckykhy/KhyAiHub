@@ -420,8 +420,9 @@ async function consolidateCurrent(opts) {
     try {
       const llmGenerate = require('../../../llmGenerateSink').getLlmGenerateProvider();
       if (typeof llmGenerate === 'function') {
+        const { withAuxiliaryOptions } = require('../../../auxiliaryModelOptions');
         const prompt = _consolidatePrompt(messages, memoryText);
-        const res = await llmGenerate(prompt, { maxTokens: 400, strictPreferred: false });
+        const res = await llmGenerate(prompt, withAuxiliaryOptions({ maxTokens: 400, strictPreferred: false }));
         if (res && res.success && res.content && String(res.content).trim()) {
           memoryText = String(res.content).trim();
         }

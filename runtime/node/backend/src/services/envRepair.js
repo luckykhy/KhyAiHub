@@ -55,6 +55,20 @@ function _repairOn() {
  * home means config, session state and model caches cannot persist. We create it
  * with mkdir -p (idempotent). If it exists but is a FILE (corrupt state) we do NOT
  * delete it — that is destructive and stays with the human.
+ *
+ * ── REACHABILITY（T-061 批44 语义腐坏诊断结论，改本函数前必读）────────────────
+ * getDataHome() 的每个分支都在返回前 _ensureDir 建目录（dataHome.js 不变式：
+ * 「首次解析永不返回不存在的路径」），且生产入口 localBrainEnvOptimize.executeEnvOptimize
+ * 先 require baseSelfCheckService（其**模块级** getDataHome() 在 require 时就已
+ * 解析并钉住数据家）才跑本修复层。因此两个分支的可达性是分离的：
+ *   ① 「全新缺失 → 创建」分支是**哨兵**：单次解析内即被 getDataHome 抢先建好，
+ *      本函数只在「数据家先被解析、随后在同一进程生命周期内被外部删除」的长
+ *      生命周期形态下才可能返回 changed:true。mkdir 语义保留（create-missing-only
+ *      在此仍然正确），但**不要**把它当作全新安装的修复路径——它不会开火。
+ *   ② 「路径被文件占用 → 拒绝删除交人工」分支是**活**的腐败态通道：解析落点被
+ *      文件占用时 getDataHome 的 _ensureDir 静默失败（EEXIST 被吞）并原样返回
+ *      该路径，由本函数报告 ok:false 交人工。注意多盘非便携机器上解析会逃到
+ *      非系统盘、损坏态被绕过——那是解析器策略问题，不在本函数职责内。
  */
 function _repairConfigHome() {
   let home;

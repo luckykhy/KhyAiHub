@@ -45,7 +45,16 @@ const SHELL_TOOL_NAMES = ['Bash', 'bash', 'shellCommand', 'shell_command'];
 // 只读语义的角色。与 exploreAgent（探索）/ readingAgent（深读）/ auditAgent
 // （审计）/ planAgent（规划）/ researchAgent（调研）的只读定义对齐。write 角色
 // (`implement` / `coder` / `general` / 未知) 不在此集 → 不收窄。
-const _READ_ONLY_ROLES = new Set(['explore', 'verify', 'plan', 'research', 'audit', 'review']);
+const _READ_ONLY_ROLES = new Set([
+  'explore',
+  'verify',
+  'plan',
+  'research',
+  'reading',
+  'map',
+  'audit',
+  'review',
+]);
 
 // 需要跑命令（build / test / lint）才能完成职责的只读角色。它们**不**被剥 shell：
 // 这是**显式授予**（[DESIGN-AGENT-002] A2-1），不是「默认继承」。

@@ -68,7 +68,8 @@ function latestArtifact(platform) {
   return found[0];
 }
 
-/** 发布页兜底：只在配了仓库时给出，没配就是 null（不拼坏地址）。 */
+/** 发布页兜底：地址由 UPDATE.GITHUB_REPOSITORY 派生，裸装就有默认仓（不再是 null）；
+ *  只有该默认值本身被清空时才返回 null（不拼坏地址）。 */
 function releasePageUrl(env = process.env) {
   const repository = env.KHY_DOWNLOAD_GITHUB_REPOSITORY || env.KHY_UPDATE_GITHUB_REPOSITORY || UPDATE.GITHUB_REPOSITORY;
   if (!repository) return null;

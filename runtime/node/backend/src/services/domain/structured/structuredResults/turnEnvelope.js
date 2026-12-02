@@ -247,9 +247,13 @@ function buildTurnEnvelope(finalResult, opts = {}) {
   }
 
   const toolCalls = commands.length + artifacts.length;
+  const taskClosure =
+    fr.taskClosure && typeof fr.taskClosure === 'object' ? fr.taskClosure : null;
   let status;
   if (topErrorCode || pseudoRefusal) {
     status = 'error';
+  } else if (taskClosure?.action === 'close_partial') {
+    status = 'partial'; // honest closure failure outranks empty/successful tool tallies
   } else if (toolCalls === 0) {
     status = 'ok'; // pure Q&A turn — structured too: ok with empty artifacts
   } else if (failedCount === 0) {
@@ -294,6 +298,7 @@ function buildTurnEnvelope(finalResult, opts = {}) {
     commands,
     errors,
     delivery,
+    ...(taskClosure ? { taskClosure } : {}),
     metrics: {
       iterations: Number.isFinite(fr.iterations) ? fr.iterations : null,
       toolCalls,
