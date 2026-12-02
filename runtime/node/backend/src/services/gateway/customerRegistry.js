@@ -128,6 +128,8 @@ function normalizeCustomer(raw, existingIds = new Set()) {
     enabled: input.enabled !== false,
     allowedProviders: normalizeStringArray(input.allowedProviders).map((x) => x.toLowerCase()),
     allowedModels: normalizeStringArray(input.allowedModels).map((x) => x.toLowerCase()),
+    profileIds: normalizeStringArray(input.profileIds),
+    familyIds: normalizeStringArray(input.familyIds),
     quota: normalizeQuota(input.quota || DEFAULT_QUOTA),
     note: String(input.note || '').trim(),
     tokenIds: normalizeStringArray(input.tokenIds),
@@ -271,6 +273,8 @@ function toTokenView(base, tokenSecrets = new Map(), includeSecrets = false) {
     id,
     label: String(base?.label || '').trim(),
     enabled: base?.enabled !== false,
+    profileIds: normalizeStringArray(base?.profileIds),
+    familyIds: normalizeStringArray(base?.familyIds),
     tokenMasked: String(base?.tokenMasked || ''),
     createdAt: base?.createdAt || null,
     updatedAt: base?.updatedAt || null,
@@ -359,6 +363,8 @@ function buildCustomerViews(customers, { includeSecrets = false, model = '' } = 
       enabled: customer.enabled !== false,
       allowedProviders: [...(customer.allowedProviders || [])],
       allowedModels: [...(customer.allowedModels || [])],
+      profileIds: [...(customer.profileIds || [])],
+      familyIds: [...(customer.familyIds || [])],
       quota: normalizeQuota(customer.quota || DEFAULT_QUOTA),
       note: customer.note || '',
       ownerUserId: normalizeOwnerUserId(customer.ownerUserId),
@@ -411,6 +417,12 @@ function updateCustomerFields(customer, data = {}, store = null) {
   }
   if (data.allowedModels !== undefined) {
     customer.allowedModels = normalizeStringArray(data.allowedModels).map((x) => x.toLowerCase());
+  }
+  if (data.profileIds !== undefined) {
+    customer.profileIds = normalizeStringArray(data.profileIds);
+  }
+  if (data.familyIds !== undefined) {
+    customer.familyIds = normalizeStringArray(data.familyIds);
   }
   if (data.quota !== undefined) {
     customer.quota = normalizeQuota(data.quota || DEFAULT_QUOTA);
@@ -590,6 +602,8 @@ function createCustomer(data = {}) {
       enabled: data.enabled !== false,
       allowedProviders: data.allowedProviders || [],
       allowedModels: data.allowedModels || [],
+      profileIds: data.profileIds || [],
+      familyIds: data.familyIds || [],
       quota: data.quota || DEFAULT_QUOTA,
       note: data.note || '',
       tokenIds: [],
@@ -699,6 +713,8 @@ function issueToken(customerId, data = {}) {
       label,
       token: customToken,
       enabled: data.enabled !== false,
+      profileIds: data.profileIds,
+      familyIds: data.familyIds,
     });
     bindTokenToCustomer(store, customer, created.id);
     createdRows.push(created);

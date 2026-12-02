@@ -61,7 +61,7 @@ function computeFailureRate(candidate) {
   return failures / requests;
 }
 
-function selectRoundRobin(candidates, provider = '') {
+function selectRoundRobin(candidates, provider = '', options = {}) {
   if (!Array.isArray(candidates) || candidates.length === 0) {
     return null;
   }
@@ -73,7 +73,8 @@ function selectRoundRobin(candidates, provider = '') {
     return null;
   }
 
-  const cursorKey = `${String(provider || '').toLowerCase()}|${topPriority}`;
+  const profile = String(options.profileId || '').trim();
+  const cursorKey = `${profile ? `profile:${profile}:` : ''}${String(provider || '').toLowerCase()}|${topPriority}`;
   const cursor = _roundRobinCursors.get(cursorKey) || 0;
   const selected = topGroup[cursor % topGroup.length];
   _roundRobinCursors.set(cursorKey, (cursor + 1) % topGroup.length);
@@ -180,12 +181,14 @@ function _weightedCount(counter, now) {
 /**
  * 记录 key 使用（供冷却策略使用）——滑动窗口双桶计数，O(1)。
  */
-function recordKeyUsage(keyId) {
+function recordKeyUsage(keyId, options = {}) {
+  const profileId = String(options.profileId || '').trim();
+  const usageKey = profileId ? `profile:${profileId}:${keyId}` : keyId;
   const now = Date.now();
-  let counter = _recentRequestCounters.get(keyId);
+  let counter = _recentRequestCounters.get(usageKey);
   if (!counter) {
     counter = { cur: 0, prev: 0, windowStart: now };
-    _recentRequestCounters.set(keyId, counter);
+    _recentRequestCounters.set(usageKey, counter);
   }
   if (now - counter.windowStart >= COOLING_WINDOW_MS) {
     // 滚动窗口：当前桶变为上一桶（若跨越多个窗口则上一桶清零）
@@ -199,8 +202,10 @@ function recordKeyUsage(keyId) {
 /**
  * 检查 key 是否处于冷却状态（近 1 分钟请求过多）——O(1) 加权插值。
  */
-function isKeyCooling(keyId) {
-  const counter = _recentRequestCounters.get(keyId);
+function isKeyCooling(keyId, options = {}) {
+  const profileId = String(options.profileId || '').trim();
+  const usageKey = profileId ? `profile:${profileId}:${keyId}` : keyId;
+  const counter = _recentRequestCounters.get(usageKey);
   if (!counter) {
     return false;
   }
@@ -212,7 +217,7 @@ function isKeyCooling(keyId) {
  * 优先用同一个 key 直到它被冷却或失败过多，再切换到下一个。
  * 适合有明确配额的 key（如按月限额的 API key）。
  */
-function selectFillFirst(candidates, provider = '') {
+function selectFillFirst(candidates, provider = '', options = {}) {
   if (!Array.isArray(candidates) || candidates.length === 0) {
     return null;
   }
@@ -226,7 +231,7 @@ function selectFillFirst(candidates, provider = '') {
 
   // 找到第一个不处于冷却状态的
   for (const c of sorted) {
-    if (!isKeyCooling(c.keyId) && Number(c.backoffLevel || 0) === 0) {
+    if (!isKeyCooling(c.keyId, options) && Number(c.backoffLevel || 0) === 0) {
       return c;
     }
   }
@@ -271,12 +276,12 @@ function selectCandidate(rawCandidates, options = {}) {
     return selectHybrid(candidates);
   }
   if (strategy === STRATEGIES.FILL_FIRST) {
-    return selectFillFirst(candidates, provider);
+    return selectFillFirst(candidates, provider, options);
   }
   if (strategy === STRATEGIES.RANDOM) {
     return selectRandom(candidates);
   }
-  return selectRoundRobin(candidates, provider);
+  return selectRoundRobin(candidates, provider, options);
 }
 
 // ── 定期清理：移除已废弃 provider 的游标条目与长期未活动的冷却计数器 ─────────

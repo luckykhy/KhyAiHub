@@ -475,6 +475,7 @@ function plainSourceTag(model = {}) {
     'remote+local': '远端+本地',
     builtin: '内置',
     config: '配置项',
+    probed: '上游探测',
   };
   const label = map[raw] || raw;
   // 「未证实」标注(modelListTruth 的 unverified 标记):该通道无上游证据,这条只是本地猜测

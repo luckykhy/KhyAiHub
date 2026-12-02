@@ -47,6 +47,12 @@ const KIRO_MODEL_LIST_TIMEOUT_MS = Math.max(
   KIRO_PROBE_TIMEOUT_MS,
   parseInt(process.env.KHY_MODEL_KIRO_LIST_TIMEOUT_MS || '25000', 10) || 25000
 );
+// Health classifications must recover after new outcomes. Local ledger writes invalidate
+// immediately via getOutcomeVersion(); this TTL also catches writes from other processes.
+const MODEL_HEALTH_CACHE_MS = (() => {
+  const parsed = Number.parseInt(process.env.KHY_MODEL_HEALTH_CACHE_MS ?? '5000', 10);
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 5000;
+})();
 
 function getAdapterProbeTimeoutMs(adapterType, fallbackMs) {
   const type = String(adapterType || '').toLowerCase();
@@ -90,6 +96,61 @@ function _setDeepProbeCache(adapterType, test) {
     return;
   }
   _modelDeepProbeCache.set(key, { at: Date.now(), test });
+}
+
+// ── 模型级健康度（zenModelStability 账本的判级）────────────────────────────
+// 为什么要它：上面的 `test` / `adapterOk` 答的是「**这条通道**通不通」，
+// 而用户在选择器里选的是**模型**。2026-11-25 实测：`api` 通道实测绿 1704ms，
+// 它旗下的 4 个 opencode-zen 协议池共 338 个模型于是全部打着绿色 `[可用]`，
+// 而其中 `mimo-v2.6-flash-free` 已 22/22 全失败（免费配额墙，约 9 小时后恢复）、
+// `step-5-preview` 30/30 失败。⇒ 通道真相被当成模型真相展示，
+// 这正是「选择器一片绿、选下来全失败」的本体。
+//
+// 只查询、不记账：记账在 services/multiFreeService.js 的 `_noteZenStability`，
+// 两边同一个账本、同一把裸模型 id 作键（见该函数头注）。
+// ⚠ 键必须走 `bareModelId` 剥前缀，**不能直接拿 `m.id`**：模型列表里的 id 是
+// `<pool>:<bare>` 三段式（实测 `api:opencode-zen:mimo-v2.6-flash-free`、
+// `api:stepfun-step-plan:step-5-preview`），而账本的键是裸 id
+// （`mimo-v2.6-flash-free`）。直接拿 `m.id` 去查 → 411 行全部 miss，
+// 健康度静默全空（2026-11-25 实测踩到，且不报错）。
+// 复用 glmVisionApiPin 的既有切分器而不另写一个：那正是 SSOT 规则要防的第二真源。
+// fail-open：门关 / 样本不足 / 抛错 → 返回 null，不挂字段 ⇒ 与今日逐字节相同。
+// 呈现（紧凑标签、ETA 文案）由各表面自理——本叶只交判级与 epoch ms，
+// **不预烤字符串**：账本可能是几小时前写的，烤死的「17 小时后」今天就成谎话。
+const _healthCache = new Map(); // key: 裸模型 id -> {at, version, value}
+
+function _clearHealthCache() {
+  _healthCache.clear();
+}
+
+function _healthOf(modelId) {
+  const { bareModelId } = require('./glmVisionApiPin');
+  const key = bareModelId(modelId);
+  if (!key) {
+    return null;
+  }
+  let out = null;
+  try {
+    const stability = require('../zenModelStability');
+    const version = stability.getOutcomeVersion();
+    const cached = _healthCache.get(key);
+    if (
+      cached &&
+      cached.version === version &&
+      Date.now() - cached.at < MODEL_HEALTH_CACHE_MS
+    ) {
+      return cached.value;
+    }
+    const d = stability.classify(key);
+    // 只透传两个**会影响用户选择**的判级；stable / 样本不足（null）一律不挂。
+    if (d && (d.tier === 'exhausted' || d.tier === 'flappy')) {
+      out = { tier: String(d.tier), resetAt: Number(d.quotaResetAt) || 0 };
+    }
+    _healthCache.set(key, { at: Date.now(), version, value: out });
+  } catch {
+    /* 健康度是附加信息，绝不让它把整个列表构建搞失败 */
+  }
+  return out;
 }
 
 // 与 utils/withTimeout 的「只 resolve 不 reject」契约不同：探测要的是「到点即失败」，
@@ -530,6 +591,9 @@ async function collectModelEntries({
               ...base,
               kind: 'model',
               model: m,
+              // 模型级健康度（通道绿灯 ≠ 这个模型能答，见 `_healthOf` 头注）。
+              // 挂在 entry 上而非 `base`：同一通道下逐模型不同。
+              health: _healthOf(m.id),
               group: composeModelDisplay({
                 model: m,
                 adapterName: s.name,
@@ -597,7 +661,9 @@ async function collectModelEntries({
     }
 
     // ── 外部智能体模型投影(自动发现 opencode / claude-code 已配置的模型,复用其配置)──
-    // 投影为 `<模型>(opencode)` / `<模型>(claudecode)`,选中后路由到对应 gateway 适配器:
+    // 投影为 `<模型>(<来源>·<池>)`,如 agnes-video-2.5(opencode·agnes) ·
+    // step-5-preview(claudecode·api.stepfun.com)——后缀即 T-054 项③ 的消歧位,同名模型
+    // 多来源命中时可辨识。选中后路由到对应 gateway 适配器:
     //   · opencode    → opencodeAdapter(指挥 `opencode run`,读它自己的 opencode.json)
     //   · claude-code → claudeAdapter(会话内先采纳其 env,复用同款 endpoint/token/model)
     // khy 不需要替用户重复配置 endpoint/key——各自 agent 的配置文件就是真源。
@@ -635,6 +701,8 @@ async function collectModelEntries({
             latencyMs: 0,
             group: pm.adapter,
             display: {
+              // primary = agentModelProjection 的 `<模型>(<来源>·<池>)`（T-054 项③:
+              // 同名模型多来源命中时可辨识）。name 缺失才退化成裸 model（防御,不丢行）。
               primary: pm.name || pm.model,
               secondary: `${connPlain} ${keyPlain}`.trim(),
               group: pm.adapter,
@@ -642,6 +710,10 @@ async function collectModelEntries({
             // 投影行没有 per-adapter 探测状态，组级三件套里只有 key 就绪度可挂。
             connPlain,
             keyPlain,
+            // 池身份随条目结构化带出(与 display.primary 的后缀同源):桌面投影层
+            // (T-053 家族)拿它不用从标签串反解析;claudecode 走字面 ANTHROPIC_* env 时
+            // 这里是 endpoint 主机名而非协议名 'anthropic'(见 agentModelProjection._poolToken)。
+            pool: pm.provider || '',
             value: { adapter: pm.adapter, model: pm.model },
             disabled: false,
             externalAgent: true,
@@ -923,6 +995,8 @@ module.exports = {
   getAdapterModelListTimeoutMs,
   _getDeepProbeCache,
   _setDeepProbeCache,
+  _healthOf,
+  _clearHealthCache,
   withTimeout,
   FILTER_REASON_LABELS,
 };
