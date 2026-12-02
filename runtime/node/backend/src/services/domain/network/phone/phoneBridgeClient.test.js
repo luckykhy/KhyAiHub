@@ -38,11 +38,20 @@ const SERIAL = '192.168.2.46:33743';
  * 因此还在测真东西（头形状），而不是测这个假对象。
  */
 function fakeCredential(overrides = {}) {
-  const state = { paired: true, usable: true, invalidated: 0, ensured: 0 };
+  const state = { paired: true, usable: true, invalidated: 0, ensured: 0, renewed: 0, lastEnsure: null };
   const base = {
-    async ensure() {
+    async ensure(options = {}) {
       state.ensured += 1;
+      state.lastEnsure = options;
       return { ok: true, cached: true, deviceId: 'aabbccdd11223344' };
+    },
+    async renew() {
+      state.renewed += 1;
+      return { ok: true, renewed: true, deviceId: 'aabbccdd11223344' };
+    },
+    async renewIfDue() {
+      state.renewed += 1;
+      return { ok: true, renewed: true, deviceId: 'aabbccdd11223344' };
     },
     invalidate() {
       state.invalidated += 1;
@@ -92,6 +101,7 @@ const CONFIG = Object.freeze({
   localPort: 8896,
   loopbackHost: '127.0.0.1',
   baseUrl: 'http://127.0.0.1:8896',
+  openclawLocalPort: 8899,
   mailboxDir: '/sdcard/bridge-amoobridge',
   tokenRemotePath: '/sdcard/bridge-amoobridge/token.txt',
   statusRemotePath: '/sdcard/bridge-amoobridge/status.json',
@@ -383,6 +393,38 @@ test('forward 是 tcp:<local> -> tcp:<remote>，绑定后不重复 spawn', async
   assert.equal(adb.calls.length, 2);
 });
 
+test('Amoo forward 固定使用 8899 且重复执行是幂等重建', async () => {
+  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok('8899\n')]);
+  const c = makeClient({ adb });
+  const res = await c.ensureAmooForward();
+  assert.equal(res.ok, true);
+  assert.deepEqual(adb.calls[1].argv, [
+    '-s', SERIAL, 'forward', 'tcp:8899', 'tcp:8899',
+  ]);
+});
+
+test('Amoo artifact manifest 读取只经 adb，不拉取文件内容', async () => {
+  const manifest = { version: 1, files: [{ path: '2048.html', size: 10, sha256: 'a'.repeat(64) }] };
+  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok(JSON.stringify(manifest))]);
+  const c = makeClient({ adb });
+  const res = await c.readAmooArtifactManifest();
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.manifest, manifest);
+  assert.equal(adbSub(adb.calls[1].argv), 'shell');
+  assert.match(adb.calls[1].argv.join(' '), /amoo-artifacts\/manifest\.json/);
+});
+
+test('Amoo workspace path 通过 adb 推送，不进入日志', async () => {
+  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok(''), ok('')]);
+  const c = makeClient({ adb });
+  const res = await c.ensureAmooWorkspacePath('D:\\Portable');
+  assert.equal(res.ok, true);
+  assert.equal(adb.calls.length, 3);
+  assert.equal(adbSub(adb.calls[1].argv), 'shell');
+  assert.equal(adbSub(adb.calls[2].argv), 'push');
+  assert.match(adb.calls[2].argv.join(' '), /amoo-artifacts\/workspace\.txt/);
+});
+
 test('forward 失败时不再往下发 HTTP', async () => {
   const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), fail('cannot bind')]);
   const http = scriptedHttp([]);
@@ -650,25 +692,26 @@ function httpPopRejected(code = 'pop_invalid') {
 
 const DEVICE_STATUS_BODY = JSON.stringify({ identity: { ok: true, device_id: 'aabbccdd11223344' } });
 
-test('ping 遇凭据过期：清缓存重配后重试即通，不谎报桥无响应', async () => {
+test('ping 遇凭据过期：用原 pc_key 续签后重试即通，不谎报桥无响应', async () => {
   const fake = unusableCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
     ok('8896\n'),
-    ok(DEVICE_STATUS_BODY), // 重配前先问设备它是谁
+    ok(DEVICE_STATUS_BODY), // 首次取身份；续签本身不再读 status.json
   ]);
   const http = scriptedHttp([httpCredentialDead(), httpOk({ ok: true, pong: 1 })]);
   const c = makeClient({ adb, http, credential: fake.credential, sleep: () => Promise.resolve() });
   const res = await c.ping();
   assert.equal(res.ok, true);
   assert.equal(res.channel, 'http');
-  assert.equal(fake.state.invalidated, 1, '凭据死了要清缓存');
-  assert.equal(fake.state.ensured, 1, '清缓存后要重新配对一次');
+  assert.equal(fake.state.invalidated, 0, '续签不能清掉原私钥');
+  assert.equal(fake.state.renewed, 1, '凭据死了要先续签一次');
+  assert.equal(fake.state.ensured, 1, '只在首次取身份时 ensure 一次');
   assert.deepEqual(adb.calls[2].argv.slice(-2), ['cat', CONFIG.statusRemotePath]);
   assert.equal(http.calls.length, 2);
 });
 
-test('ping 重配后仍被拒：code 原样带出，不伪装成 http_ping_failed', async () => {
+test('ping 续签后仍被拒：code 原样带出，不伪装成 http_ping_failed', async () => {
   const fake = unusableCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
@@ -680,8 +723,9 @@ test('ping 重配后仍被拒：code 原样带出，不伪装成 http_ping_faile
   const res = await c.ping();
   assert.equal(res.ok, false);
   assert.equal(res.code, 'credential_expired');
-  assert.match(res.error, /重跑一次配对/);
-  assert.equal(fake.state.invalidated, 1, '只重配一次，不循环');
+  assert.match(res.error, /自动续签/);
+  assert.equal(fake.state.invalidated, 0, '不重配、不清私钥');
+  assert.equal(fake.state.renewed, 1, '只续签一次，不循环');
 });
 
 test('持有证明被拒时不重配：时钟差与签名串重配解决不了', async () => {
@@ -696,7 +740,33 @@ test('持有证明被拒时不重配：时钟差与签名串重配解决不了',
   assert.match(res.error, /时钟/);
 });
 
-test('status 遇凭据过期：重配后即通', async () => {
+test('启动续签检查：证书未到阈值时完全不碰 adb', async () => {
+  const fake = fakeCredential({
+    describe: () => ({ paired: true, usable: true, renewalDue: false, deviceId: 'aabbccdd11223344' }),
+  });
+  const adb = scriptedAdb([]);
+  const c = makeClient({ adb, credential: fake.credential });
+  const res = await c.renewCredentialIfDue();
+  assert.equal(res.ok, true);
+  assert.equal(res.renewed, false);
+  assert.equal(adb.calls.length, 0);
+  assert.equal(fake.state.renewed, 0);
+});
+
+test('启动续签检查：到阈值时先建转发再续签', async () => {
+  const fake = fakeCredential({
+    describe: () => ({ paired: true, usable: true, renewalDue: true, deviceId: 'aabbccdd11223344' }),
+  });
+  const adb = scriptedAdb([ok(`${SERIAL}\tdevice\n`), ok('8896\n')]);
+  const c = makeClient({ adb, credential: fake.credential });
+  const res = await c.renewCredentialIfDue();
+  assert.equal(res.ok, true);
+  assert.equal(res.renewed, true);
+  assert.equal(fake.state.renewed, 1);
+  assert.equal(adb.calls.length, 2);
+});
+
+test('status 遇凭据过期：续签后即通', async () => {
   const fake = unusableCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
@@ -713,7 +783,7 @@ test('status 遇凭据过期：重配后即通', async () => {
   assert.equal(res.status.tools, 50);
 });
 
-test('call 遇凭据过期：重配后照常派发，401 意味着上一拍什么都没执行', async () => {
+test('call 遇凭据过期：续签后照常派发，401 意味着上一拍什么都没执行', async () => {
   const fake = unusableCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
@@ -731,14 +801,13 @@ test('call 遇凭据过期：重配后照常派发，401 意味着上一拍什�
   assert.equal(http.calls.length, 2);
 });
 
-test('call 重配后仍被拒：落到信箱兜底把这条 call 走完，不按死', async () => {
+test('call 续签后仍被拒：落到信箱兜底把这条 call 走完，不按死', async () => {
   // 信箱不走凭据。把「凭据死了」判成「桥已答复、别重试」会把一条本可以成功的
   // 命令按死——这里必须看到它落到信箱上。
   const fake = fakeCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
     ok('8896\n'),
-    ok(DEVICE_STATUS_BODY),
     { ok: true, code: 0, stdout: '1 file pushed', stderr: '' },
     { ok: false, code: 1, stdout: '', stderr: 'missing' },
     { ok: true, code: 0, stdout: JSON.stringify({ id: 'abc123', tool: 'battery', ok: true, percent: 42 }) },
@@ -751,7 +820,7 @@ test('call 重配后仍被拒：落到信箱兜底把这条 call 走完，不按
   assert.equal(res.percent, 42);
 });
 
-test('call 重配后仍被拒且信箱关闭：code 原样带出，不伪装成桥无响应', async () => {
+test('call 续签后仍被拒且信箱关闭：code 原样带出，不伪装成桥无响应', async () => {
   const fake = unusableCredential();
   const adb = scriptedAdb([
     ok(`${SERIAL}\tdevice\n`),
@@ -2230,6 +2299,62 @@ test('pair：凭据层拒绝时如实把 code 带出来（配对码缺失要说�
   assert.equal(res.ok, false);
   assert.equal(res.code, 'pairing_code_missing');
   assert.match(res.error, /通知栏/);
+});
+
+test('pair：配置 Amoo token 时先建 forward+reverse，再 token 配对且不读通知栏身份', async () => {
+  const adb = scriptedAdb([
+    ok(`${SERIAL}\tdevice\n`),
+    ok('8896\n'),
+    ok('8899\n'),
+  ]);
+  let ensured = null;
+  const credential = {
+    ensure: async (opts) => {
+      ensured = opts;
+      return { ok: true, paired: true, authMode: 'amoo-token', deviceId: 'aabbccdd11223344' };
+    },
+    describe: () => ({ paired: false, authMode: '', expiresInMs: 0 }),
+    signedHeaders: () => ({ ok: true, headers: {} }),
+    invalidate: () => {},
+  };
+  const instance = createClient({
+    env: {},
+    config: { ...CONFIG, serialSource: 'env' },
+    adbTransport: adb,
+    httpTransport: scriptedHttp([]),
+    credential,
+    amooToken: 'sk-test-token',
+  });
+  const res = await instance.pair({ force: true });
+  assert.equal(res.ok, true);
+  assert.equal(res.authMode, 'amoo-token');
+  assert.equal(ensured.token, 'sk-test-token');
+  assert.equal(adbSub(adb.calls[1].argv), 'forward');
+  assert.equal(adbSub(adb.calls[2].argv), 'reverse');
+  assert.equal(adb.calls.some((call) => call.argv.includes('cat')), false);
+});
+
+test('启动 token 配对：未配置 token 时不发起配对或 adb', async () => {
+  const adb = scriptedAdb([]);
+  const credential = {
+    ensure: async () => { throw new Error('不该配对'); },
+    describe: () => ({ paired: false }),
+    signedHeaders: () => ({ ok: true, headers: {} }),
+    invalidate: () => {},
+  };
+  const instance = createClient({
+    env: {},
+    config: { ...CONFIG, serialSource: 'env' },
+    adbTransport: adb,
+    httpTransport: scriptedHttp([]),
+    credential,
+    zcodeAdapter: { usable: () => ({ success: true, providers: [] }) },
+  });
+  const res = await instance.pairWithAmooTokenIfConfigured();
+  assert.equal(res.ok, true);
+  assert.equal(res.paired, false);
+  assert.equal(res.tokenConfigured, false);
+  assert.equal(adb.calls.length, 0);
 });
 
 // ── 出向链路登记（S0：本地有密钥但服务端不认识 → 自动重登记）────────────────

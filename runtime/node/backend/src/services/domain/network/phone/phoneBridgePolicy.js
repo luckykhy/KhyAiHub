@@ -456,6 +456,14 @@ function buildForwardArgv(config, localPort, remotePort) {
   ]);
 }
 
+function buildReverseArgv(config, localPort, remotePort) {
+  return buildAdbArgv(config, [
+    'reverse',
+    `tcp:${Number(localPort)}`,
+    `tcp:${Number(remotePort)}`,
+  ]);
+}
+
 function buildStatusReadArgv(config, statusRemotePath) {
   return buildAdbArgv(config, ['shell', 'cat', String(statusRemotePath || '')]);
 }
@@ -515,8 +523,17 @@ function buildFindArgv(config, remoteDir) {
  */
 const TOKEN_PATTERNS = Object.freeze([
   /(Authorization\s*[:=]\s*Bearer\s+)[^\s"'`]+/gi,
-  /\bBearer\s+[0-9a-fA-F]{32,}\b/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{6,}\b/g,
   /\b[0-9a-fA-F]{32}\b/g,
+  /(X-Khy-Sig\s*[:=]\s*)[^\s,;}]+/gi,
+  /(x-auth-token\s*[:=]\s*)[^\s,;}]+/gi,
+  /sk-[A-Za-z0-9._~-]{4,}/g,
+  /"token"\s*:\s*"[^"]+"/gi,
+  /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g,
+  /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g,
+  /"cert_serial"\s*:\s*"[0-9a-f]{32,64}"/gi,
+  /"pc_key"\s*:\s*"[A-Za-z0-9+/=]+"/gi,
+  /"sig"\s*:\s*"[A-Za-z0-9+/=]+"/gi,
 ]);
 
 function redactSecrets(text) {
@@ -546,6 +563,7 @@ module.exports = {
   buildAdbArgv,
   buildConnectArgv,
   buildForwardArgv,
+  buildReverseArgv,
   buildReviveArgv,
   buildStatusReadArgv,
   buildSizeArgv,

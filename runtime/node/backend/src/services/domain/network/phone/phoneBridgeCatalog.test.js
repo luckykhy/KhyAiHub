@@ -24,7 +24,7 @@ const REAL_TOOL_NAMES = Object.freeze([
 ]);
 
 const REAL_UI_TOOL_NAMES = Object.freeze([
-  'ui_dump', 'ui_tap', 'ui_click', 'ui_swipe', 'ui_longpress', 'ui_type',
+  'wechat_send', 'ui_dump', 'ui_tap', 'ui_click', 'ui_swipe', 'ui_longpress', 'ui_type',
   'ui_back', 'ui_home', 'ui_recents', 'shot', 'shot_b64',
 ]);
 
@@ -54,6 +54,7 @@ test('ui_type 算执行类不算读取类，读表不会误判为只读', () => 
   // 挪到 ACCESS_READ，无 PC 闭环里「写回结果」这一步就会被当成免确认只读
   // 操作放行，那正是这套分级要防的。
   assert.equal(catalog.UI_TOOL_ACCESS.ui_type, catalog.ACCESS_ACTUATE);
+  assert.equal(catalog.UI_TOOL_ACCESS.wechat_send, catalog.ACCESS_ACTUATE);
   assert.notEqual(catalog.UI_TOOL_ACCESS.ui_type, catalog.ACCESS_READ);
   // 且必须真的在分级表里——漏登记会让调用方按未知工具处理。
   for (const name of REAL_UI_TOOL_NAMES) {

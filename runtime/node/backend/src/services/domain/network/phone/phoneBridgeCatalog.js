@@ -759,6 +759,7 @@ const BRIDGE_TOOLS = Object.freeze([
 // bridge's own `ui` field (ping / status), which is why the list lives here
 // rather than being folded into BRIDGE_TOOLS.
 const UI_TOOLS = Object.freeze([
+  'wechat_send',
   'ui_dump',
   'ui_tap',
   'ui_click',
@@ -777,6 +778,7 @@ const UI_TOOLS = Object.freeze([
 // 高危确认——与 BRIDGE_TOOLS 的 access 语义同一套。放 catalog 是因为工具
 // 清单与分级同属「工具真相」，policy 只消费。
 const UI_TOOL_ACCESS = Object.freeze({
+  wechat_send: ACCESS_ACTUATE,
   ui_dump: ACCESS_READ, shot: ACCESS_READ, shot_b64: ACCESS_READ,
   ui_tap: ACCESS_ACTUATE, ui_click: ACCESS_ACTUATE, ui_swipe: ACCESS_ACTUATE,
   ui_longpress: ACCESS_ACTUATE, ui_type: ACCESS_ACTUATE,

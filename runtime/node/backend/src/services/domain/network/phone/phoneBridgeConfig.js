@@ -32,6 +32,7 @@ const {
   PHONE_BRIDGE_RETRY_COUNT,
   PHONE_BRIDGE_MAILBOX_POLL_MS,
   PHONE_BRIDGE_MAILBOX_TIMEOUT_MS,
+  OPENCLAW_LOCAL_DEFAULT_PORT,
 } = require('../../../../constants/serviceDefaults');
 
 const ADB_EXECUTABLE_NAMES = Object.freeze(
@@ -505,6 +506,7 @@ function resolvePhoneBridgeConfig(env = process.env, options = {}) {
     localPort: _readPositiveInt(env.KHY_PHONE_BRIDGE_LOCAL_PORT, httpPort),
     loopbackHost: '127.0.0.1',
     baseUrl: buildLoopbackBaseUrl(httpPort),
+    openclawLocalPort: _readPositiveInt(env.KHY_OPENCLAW_LOCAL_PORT, OPENCLAW_LOCAL_DEFAULT_PORT),
     mailboxDir,
     tokenRemotePath: resolveTokenRemotePath(env),
     statusRemotePath: `${mailboxDir}/status.json`,

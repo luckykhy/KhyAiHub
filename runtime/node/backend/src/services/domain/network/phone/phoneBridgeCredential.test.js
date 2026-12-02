@@ -19,6 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const cred = require('./phoneBridgeCredential');
+const VALID_AMOO_TOKEN = 'sk-amoo-test-token';
 
 function tmpStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-cred-'));
@@ -32,6 +33,20 @@ function fakeDevice(clock) {
   const der = publicKey.export({ type: 'spki', format: 'der' });
   const deviceId = crypto.createHash('sha256').update(der).digest('hex').slice(0, 16);
   const requests = [];
+  let serialSeq = 0;
+  function issue(pcKey, notBefore, notAfter) {
+    serialSeq += 1;
+    const certSerial = crypto.createHash('sha256').update(`${deviceId}|${serialSeq}`).digest('hex').slice(0, 32);
+    const canonical = `2|${deviceId}|${pcKey}|${certSerial}|${notBefore}|${notAfter}`;
+    const sig = crypto
+      .sign('sha256', Buffer.from(canonical, 'utf8'), { key: privateKey, dsaEncoding: 'der' })
+      .toString('base64');
+    return {
+      ok: true, v: 2, device_id: deviceId, pc_key: pcKey,
+      cert_serial: certSerial, not_before: notBefore, not_after: notAfter,
+      issued_at: notBefore, expires_at: notAfter, sig,
+    };
+  }
   function request(opts) {
     requests.push(opts);
     if (opts.url.endsWith('/pair/code')) {
@@ -40,24 +55,24 @@ function fakeDevice(clock) {
     if (opts.url.endsWith('/pair')) {
       const body = JSON.parse(opts.body || '{}');
       const now = readClock();
-      const issued = now;
-      const expires = now + 24 * 60 * 60 * 1000;
-      const canonical = `1|${deviceId}|${body.pc_key}|${issued}|${expires}`;
-      const sig = crypto
-        .sign('sha256', Buffer.from(canonical, 'utf8'), { key: privateKey, dsaEncoding: 'der' })
-        .toString('base64');
-      return {
-        status: 200,
-        ok: true,
-        body: JSON.stringify({
-          ok: true, v: 1, device_id: deviceId, pc_key: body.pc_key,
-          issued_at: issued, expires_at: expires, sig,
-        }),
-      };
+      return { status: 200, ok: true, body: JSON.stringify(issue(body.pc_key, now, now + 24 * 60 * 60 * 1000)) };
+    }
+    if (opts.url.endsWith('/pair/token')) {
+      const body = JSON.parse(opts.body || '{}');
+      if (body.token !== VALID_AMOO_TOKEN) {
+        return { status: 401, ok: false, body: JSON.stringify({ ok: false, code: 'amoo_token_invalid' }) };
+      }
+      const now = readClock();
+      return { status: 200, ok: true, body: JSON.stringify(issue(body.pc_key, now, now + 24 * 60 * 60 * 1000)) };
+    }
+    if (opts.url.endsWith('/pair/renew')) {
+      const body = JSON.parse(opts.body || '{}');
+      const now = readClock();
+      return { status: 200, ok: true, body: JSON.stringify(issue(body.pc_key, now, now + 24 * 60 * 60 * 1000)) };
     }
     return { status: 404, ok: false, body: '{}' };
   }
-  return { deviceId, publicKey, request, requests };
+  return { deviceId, publicKey, request, requests, issue };
 }
 
 function make(opts = {}) {
@@ -75,6 +90,8 @@ function make(opts = {}) {
       baseUrl: 'http://127.0.0.1:8896',
       env: opts.env || { KHY_PAIR_CODE: '123456' },
       now: () => now,
+      sleep: opts.sleep || (() => Promise.resolve()),
+      random: opts.random || (() => 0),
       fs,
       path,
       os,
@@ -106,6 +123,43 @@ test('配对：取码 → 换证书 → 落盘，之后 signedHeaders 能自证'
     Buffer.from(signed.headers['X-Khy-Sig'], 'base64'),
   );
   assert.equal(ok, true);
+});
+
+test('Amoo token 直接换证书：不发配对码、token 不落盘', async () => {
+  const { credential, store, dev } = make({ env: {} });
+  const res = await credential.ensure({ deviceId: dev.deviceId, token: VALID_AMOO_TOKEN });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.authMode, 'amoo-token');
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair/code')).length, 0);
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair/token')).length, 1);
+  const raw = fs.readFileSync(store, 'utf8');
+  assert.equal(raw.includes(VALID_AMOO_TOKEN), false);
+  const described = credential.describe();
+  assert.equal(described.authMode, 'amoo-token');
+  assert.equal(described.tokenFingerprint, cred.sha256Hex(VALID_AMOO_TOKEN));
+  assert.equal(JSON.stringify(described).includes(VALID_AMOO_TOKEN), false);
+});
+
+test('错误 Amoo token 不产生凭据', async () => {
+  const { credential, store, dev } = make({ env: {} });
+  const res = await credential.ensure({ deviceId: dev.deviceId, token: 'sk-wrong' });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'amoo_token_invalid');
+  assert.equal(fs.existsSync(store), false);
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair/code')).length, 0);
+});
+
+test('Amoo token 校验服务不可达时返回明确错误', async () => {
+  const { credential, dev } = make({
+    env: {},
+    request: (opts) => opts.url.endsWith('/pair/token')
+      ? { status: 503, ok: false, body: JSON.stringify({ ok: false, code: 'amoo_token_validation_unavailable' }) }
+      : dev.request(opts),
+  });
+  const res = await credential.ensure({ deviceId: dev.deviceId, token: VALID_AMOO_TOKEN });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'amoo_token_validation_unavailable');
+  assert.match(res.error, /8899/);
 });
 
 test('签名绑定了路径与请求体：换一个 path 就验不过', async () => {
@@ -144,28 +198,30 @@ test('有效证书直接复用，不再去要配对码', async () => {
   assert.equal(dev.requests.length, before, '缓存命中时不该再打 HTTP');
 });
 
-test('证书过期后重新配对（不是把过期证书继续用）', async () => {
+test('证书过期后自动续签（不重新配对、不清私钥）', async () => {
   const store = tmpStore();
   const now = 1_780_000_000_000;
   let clock = now;
-  // 设备的时钟也跟着走：它签的证书必须以「当下」为准，否则重配出来的那张
-  // 一落地就是过期的，测试会以为「重配没生效」。
   const dev = fakeDevice(() => clock);
   const first = cred.createPhoneBridgeCredential({
     storePath: store, request: dev.request, baseUrl: 'http://x',
     env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
   });
   await first.ensure({ deviceId: dev.deviceId });
+  const oldSerial = first.describe().serial;
 
   clock = now + 24 * 60 * 60 * 1000 + 1;
   const second = cred.createPhoneBridgeCredential({
     storePath: store, request: dev.request, baseUrl: 'http://x',
-    env: { KHY_PAIR_CODE: '654321' }, now: () => clock, fs, path, os,
+    env: {}, now: () => clock, fs, path, os,
   });
   const res = await second.ensure({ deviceId: dev.deviceId });
-  assert.equal(res.ok, true);
-  assert.equal(res.paired, true, '过期后必须重新配对');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.renewed, true, '过期后必须走 renew');
   assert.equal(second.describe().usable, true);
+  assert.notEqual(second.describe().serial, oldSerial);
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair')).length, 1);
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair/renew')).length, 1);
 });
 
 test('没有配对码时报 pairing_code_missing，并说清码在哪看', async () => {
@@ -263,4 +319,167 @@ test('损坏的凭据文件不炸，落到重新配对', async () => {
   const res = await credential.ensure({ deviceId: dev.deviceId });
   assert.equal(res.ok, true);
   assert.equal(res.paired, true);
+});
+
+test('剩余 30% TTL 即自动续签，请求带原 pc_key/serial，不再取配对码', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request: dev.request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  const oldSerial = credential.describe().serial;
+  clock = now + 24 * 60 * 60 * 1000 * 0.70 + 1;
+  const res = await credential.ensure({ deviceId: dev.deviceId });
+  assert.equal(res.ok, true);
+  assert.equal(res.renewed, true);
+  assert.notEqual(credential.describe().serial, oldSerial);
+  const renew = dev.requests.find((r) => r.url.endsWith('/pair/renew'));
+  assert.ok(renew);
+  assert.deepEqual(JSON.parse(renew.body), { pc_key: credential._read().pcKey, cert_serial: oldSerial });
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair/code')).length, 0);
+});
+
+test('续签失败但旧证书未过期：保留旧证书继续用', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  const request = (opts) => {
+    if (opts.url.endsWith('/pair/renew')) {
+      return { status: 503, ok: false, body: JSON.stringify({ ok: false, code: 'renewal_registry_unavailable' }) };
+    }
+    return dev.request(opts);
+  };
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+    sleep: () => Promise.resolve(), random: () => 0,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  const oldSerial = credential.describe().serial;
+  clock = now + 24 * 60 * 60 * 1000 * 0.70 + 1;
+  const res = await credential.ensure({ deviceId: dev.deviceId });
+  assert.equal(res.ok, true);
+  assert.equal(res.cached, true);
+  assert.equal(res.renewed, false);
+  assert.equal(res.renewal.ok, false);
+  assert.equal(credential.describe().serial, oldSerial);
+  assert.equal(credential.describe().usable, true);
+});
+
+test('续签两次指数退避并加抖动，第三次成功', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  let renewCalls = 0;
+  const request = (opts) => {
+    if (opts.url.endsWith('/pair/renew')) {
+      renewCalls += 1;
+      if (renewCalls < 3) return { status: 0, ok: false, body: '', error: 'offline' };
+    }
+    return dev.request(opts);
+  };
+  const sleeps = [];
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+    sleep: async (ms) => { sleeps.push(ms); }, random: () => 0.5,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  clock = now + 24 * 60 * 60 * 1000 * 0.70 + 1;
+  const res = await credential.ensure({ deviceId: dev.deviceId });
+  assert.equal(res.ok, true);
+  assert.equal(res.renewed, true);
+  assert.equal(renewCalls, 3);
+  assert.deepEqual(sleeps, [500, 1000]);
+});
+
+test('并发 ensure 共用一次续签飞行', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  let renewCalls = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const request = async (opts) => {
+    if (opts.url.endsWith('/pair/renew')) {
+      renewCalls += 1;
+      await gate;
+    }
+    return dev.request(opts);
+  };
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  clock = now + 24 * 60 * 60 * 1000 * 0.70 + 1;
+  const first = credential.ensure({ deviceId: dev.deviceId });
+  const second = credential.ensure({ deviceId: dev.deviceId });
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal(renewCalls, 1);
+});
+
+test('过期且续签失败返回 credential_expired，不自动重新配对', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  const request = (opts) => {
+    if (opts.url.endsWith('/pair/renew')) return { status: 0, ok: false, body: '', error: 'offline' };
+    return dev.request(opts);
+  };
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+    sleep: () => Promise.resolve(), random: () => 0,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  clock = now + 24 * 60 * 60 * 1000 + 1;
+  const res = await credential.ensure({ deviceId: dev.deviceId });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, cred.ERR.CREDENTIAL_EXPIRED);
+  assert.match(res.error, /khy phone pair/);
+  assert.equal(dev.requests.filter((r) => r.url.endsWith('/pair')).length, 1);
+});
+
+test('服务端频控后自动续签按 retry_at 退避，不再打端点', async () => {
+  const store = tmpStore();
+  const now = 1_780_000_000_000;
+  let clock = now;
+  const dev = fakeDevice(() => clock);
+  let renewCalls = 0;
+  const request = (opts) => {
+    if (opts.url.endsWith('/pair/renew')) {
+      renewCalls += 1;
+      return {
+        status: 429,
+        ok: false,
+        body: JSON.stringify({ ok: false, code: 'renewal_rate_limited', retry_after_ms: 60000, retry_at: clock + 60000 }),
+      };
+    }
+    return dev.request(opts);
+  };
+  const credential = cred.createPhoneBridgeCredential({
+    storePath: store, request, baseUrl: 'http://x',
+    env: { KHY_PAIR_CODE: '123456' }, now: () => clock, fs, path, os,
+  });
+  await credential.ensure({ deviceId: dev.deviceId });
+  clock = now + 24 * 60 * 60 * 1000 * 0.70 + 1;
+  const first = await credential.renewIfDue({ deviceId: dev.deviceId });
+  assert.equal(first.ok, true);
+  assert.equal(first.renewal.code, 'renewal_rate_limited');
+  const second = await credential.renewIfDue({ deviceId: dev.deviceId });
+  assert.equal(second.ok, true);
+  assert.equal(second.deferred, true);
+  assert.equal(renewCalls, 1);
 });

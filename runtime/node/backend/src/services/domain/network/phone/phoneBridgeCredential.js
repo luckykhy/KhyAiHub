@@ -26,8 +26,9 @@
  *
  * <h2>Why the code is typed by a human</h2>
  * Because the alternative is a code on shared storage, which is the thing being removed.
- * The cost is one code per PC per 24 h, and `KHY_PAIR_CODE` exists so automated runs can
- * supply it without a TTY — the value still has to come from the phone's screen.
+ * The cost is one code per PC per initial pairing; `KHY_PAIR_CODE` exists so automated
+ * runs can supply it without a TTY. After pairing, the PC renews at 30% remaining TTL
+ * with its original key and never asks for another code.
  */
 
 const crypto = require('crypto');
@@ -38,8 +39,12 @@ const osDefault = require('os');
 const DEFAULT_DIR = '.khyos';
 const DEFAULT_FILE = 'phone-bridge-credential.json';
 
-/** Renew when less than this is left, so a request never races the expiry. */
+/** Hard floor for request usability; normal renewal happens much earlier at 30% TTL. */
 const RENEW_LEAD_MS = 60 * 1000;
+const RENEW_RATIO = 0.30;
+const RENEW_MAX_ATTEMPTS = 3;
+const RENEW_BASE_DELAY_MS = 1000;
+const RENEW_OVERLAP_MS = 10 * 60 * 1000;
 
 const ERR = {
   PAIRING_REQUIRED: 'pairing_required',
@@ -51,10 +56,36 @@ const ERR = {
   CREDENTIAL_EXPIRED: 'credential_expired',
   CERT_INVALID: 'cert_invalid',
   KEY_UNREADABLE: 'credential_key_unreadable',
+  RENEW_FAILED: 'credential_renew_failed',
+  RENEW_RATE_LIMITED: 'renewal_rate_limited',
 };
 
 function sha256Hex(text) {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function certSerial(cert) {
+  if (!cert || typeof cert !== 'object') return '';
+  if (cert.cert_serial) return String(cert.cert_serial);
+  if (cert.v === 1 && cert.sig) return sha256Hex(`legacy-v1|${cert.sig}`);
+  return '';
+}
+
+function certTimes(cert) {
+  const notBefore = Number(cert && (cert.not_before || cert.issued_at) || 0);
+  const notAfter = Number(cert && (cert.not_after || cert.expires_at) || 0);
+  return { notBefore, notAfter, ttl: Math.max(0, notAfter - notBefore) };
+}
+
+function renewalDue(entry, at) {
+  if (!entry || !entry.cert) return false;
+  const { notAfter, ttl } = certTimes(entry.cert);
+  if (!notAfter || !ttl) return false;
+  return notAfter - at <= ttl * RENEW_RATIO;
+}
+
+function validSerial(serial) {
+  return typeof serial === 'string' && /^[0-9a-f]{32,64}$/.test(serial);
 }
 
 /**
@@ -75,6 +106,8 @@ function popPayload(method, path, ts, body) {
  * @param {object} [opts.os]
  * @param {object} [opts.env]
  * @param {Function} [opts.now]
+ * @param {Function} [opts.sleep]   `(ms) => Promise<void>` for renewal backoff tests.
+ * @param {Function} [opts.random]  `() => number` in [0,1) for jitter tests.
  * @param {Function} [opts.request]  `(opts) => {status, body, ok}` — the HTTP transport.
  * @param {string} [opts.baseUrl]    e.g. `http://127.0.0.1:8896`.
  * @param {Function} [opts.promptCode] `async () => string`; asked when no cached cert.
@@ -85,11 +118,19 @@ function createPhoneBridgeCredential(opts = {}) {
   const os = opts.os || osDefault;
   const env = opts.env || process.env;
   const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
+  const sleep = typeof opts.sleep === 'function' ? opts.sleep : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const random = typeof opts.random === 'function' ? opts.random : Math.random;
   const request = opts.request;
   const storePath = opts.storePath
+    || String(env.KHY_PHONE_CREDENTIAL_STORE || '').trim()
     || path.join(os.homedir(), DEFAULT_DIR, DEFAULT_FILE);
 
   let cached = null; // { cert, privateKeyPem, deviceId }
+  let renewInFlight = null;
+  let lastRenewAt = 0;
+  let lastRenewError = '';
+  let renewCount = 0;
+  let renewNotBefore = 0;
 
   function _read() {
     if (cached) return cached;
@@ -112,6 +153,7 @@ function createPhoneBridgeCredential(opts = {}) {
       const tmp = `${storePath}.tmp`;
       // 0600: the private key is the whole point of this file.
       fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 });
+      try { fs.chmodSync(tmp, 0o600); } catch { /* Windows may not implement POSIX mode bits. */ }
       fs.renameSync(tmp, storePath);
       cached = value;
       return true;
@@ -122,6 +164,11 @@ function createPhoneBridgeCredential(opts = {}) {
 
   function invalidate() {
     cached = null;
+    renewInFlight = null;
+    lastRenewAt = 0;
+    lastRenewError = '';
+    renewCount = 0;
+    renewNotBefore = 0;
     try {
       if (fs.existsSync(storePath)) fs.unlinkSync(storePath);
     } catch {
@@ -133,7 +180,8 @@ function createPhoneBridgeCredential(opts = {}) {
   function _usable(entry, deviceId) {
     if (!entry || !entry.cert || !entry.privateKeyPem) return false;
     const cert = entry.cert;
-    if (!cert.expires_at || cert.expires_at - RENEW_LEAD_MS <= now()) return false;
+    const { notAfter } = certTimes(cert);
+    if (!notAfter || notAfter <= now()) return false;
     if (deviceId && cert.device_id && cert.device_id !== deviceId) return false;
     return true;
   }
@@ -232,7 +280,7 @@ function createPhoneBridgeCredential(opts = {}) {
     }
 
     const entry = {
-      v: 1,
+      v: 2,
       deviceId: parsed.device_id || deviceId || '',
       privateKeyPem,
       pcKey,
@@ -252,20 +300,231 @@ function createPhoneBridgeCredential(opts = {}) {
     return { ok: true, paired: true, cert: parsed, deviceId: entry.deviceId };
   }
 
+  async function _pairWithToken(deviceId, token) {
+    if (typeof request !== 'function') {
+      return { ok: false, code: ERR.DEVICE_UNREACHABLE, error: '缺少 HTTP 传输，无法进行 token 配对', retryable: false };
+    }
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const pcKey = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    let res;
+    try {
+      res = await request({
+        method: 'POST',
+        url: `${opts.baseUrl}/pair/token`,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, pc_key: pcKey }),
+        timeoutMs: 10000,
+      });
+    } catch (error) {
+      return { ok: false, code: ERR.DEVICE_UNREACHABLE, error: String(error && error.message || error), retryable: true };
+    }
+    let parsed = null;
+    try { parsed = JSON.parse((res && res.body) || '{}'); } catch { parsed = null; }
+    if (!res || !res.ok || !parsed || parsed.ok !== true || !parsed.sig) {
+      const code = parsed && parsed.code || ERR.PAIRING_REJECTED;
+      const baseError = parsed && parsed.error || `token 配对失败（HTTP ${res && res.status}）`;
+      const hint = code === 'amoo_token_validation_unavailable' && !baseError.includes('8899')
+        ? '本机 OpenClaw 8899 反代未启动或不可达；请先启动反代。'
+        : code === 'token_exchange_rate_limited' && !baseError.includes('retry')
+          ? '请按 retry_at 稍后重试。'
+          : '';
+      return {
+        ok: false,
+        code,
+        error: `${baseError}${hint ? ` ${hint}` : ''}`,
+        retry_at: parsed && parsed.retry_at,
+        retry_after_ms: parsed && parsed.retry_after_ms,
+        retryable: Boolean(res && (res.status === 0 || res.status >= 500)),
+      };
+    }
+    if (deviceId && parsed.device_id && parsed.device_id !== deviceId) {
+      return { ok: false, code: ERR.DEVICE_MISMATCH, error: 'token 配对返回的设备与本次连接的设备不一致' };
+    }
+    const entry = {
+      v: 2,
+      deviceId: parsed.device_id || deviceId || '',
+      privateKeyPem,
+      pcKey,
+      cert: parsed,
+      authMode: 'amoo-token',
+      tokenFingerprint: sha256Hex(token),
+    };
+    if (!_write(entry)) {
+      return { ok: false, code: ERR.KEY_UNREADABLE, error: `token 配对成功但凭据写不进 ${storePath}` };
+    }
+    return { ok: true, paired: true, authMode: 'amoo-token', cert: parsed, deviceId: entry.deviceId };
+  }
+
+  async function _renewOnce(entry, deviceId, debugNotAfterInMs) {
+    if (typeof request !== 'function') {
+      return { ok: false, code: ERR.DEVICE_UNREACHABLE, error: '缺少 HTTP 传输，无法续签', retryable: false };
+    }
+    const oldSerial = certSerial(entry.cert);
+    const payload = { pc_key: entry.pcKey, cert_serial: oldSerial };
+    if (Number.isFinite(debugNotAfterInMs) && debugNotAfterInMs > 0) {
+      payload.not_after_in_ms = debugNotAfterInMs;
+    }
+    const body = JSON.stringify(payload);
+    const signed = signedHeaders({ method: 'POST', path: '/pair/renew', body });
+    if (!signed.ok) return { ok: false, code: signed.code, error: signed.error, retryable: false };
+    let res;
+    try {
+      res = await request({
+        method: 'POST',
+        url: `${opts.baseUrl}/pair/renew`,
+        headers: signed.headers,
+        body,
+        timeoutMs: 10000,
+      });
+    } catch (error) {
+      return { ok: false, code: ERR.DEVICE_UNREACHABLE, error: String(error && error.message || error), retryable: true };
+    }
+    let parsed = null;
+    try { parsed = JSON.parse((res && res.body) || '{}'); } catch { parsed = null; }
+    if (!res || !res.ok || !parsed || parsed.ok !== true) {
+      const code = parsed && parsed.code || ERR.RENEW_FAILED;
+      return {
+        ok: false,
+        code,
+        http_status: res && res.status,
+        error: parsed && parsed.error || `续签失败（HTTP ${res && res.status}）`,
+        retry_at: parsed && parsed.retry_at,
+        retry_after_ms: parsed && parsed.retry_after_ms,
+        retryable: Boolean(res && (res.status === 0 || res.status >= 500)),
+      };
+    }
+    const times = certTimes(parsed);
+    const at = now();
+    if (parsed.v !== 2 || !parsed.sig || !validSerial(parsed.cert_serial)
+        || parsed.cert_serial === oldSerial
+        || (deviceId && parsed.device_id && parsed.device_id !== deviceId)
+        || (entry.deviceId && parsed.device_id && parsed.device_id !== entry.deviceId)
+        || parsed.pc_key !== entry.pcKey
+        || !times.notBefore || times.notBefore > at + RENEW_LEAD_MS || times.notAfter <= at) {
+      return { ok: false, code: ERR.CERT_INVALID, error: '续签响应证书形状或归属不合法', retryable: false };
+    }
+    const oldNotAfter = certTimes(entry.cert).notAfter;
+    const next = {
+      ...entry,
+      v: 2,
+      cert: parsed,
+      previousCert: entry.cert,
+      previousOverlapUntil: Math.min(oldNotAfter, at + RENEW_OVERLAP_MS),
+    };
+    if (!_write(next)) {
+      return { ok: false, code: ERR.KEY_UNREADABLE, error: `续签成功但凭据写不进 ${storePath}`, retryable: false };
+    }
+    lastRenewAt = at;
+    lastRenewError = '';
+    renewCount += 1;
+    return { ok: true, renewed: true, cert: parsed, deviceId: next.deviceId || deviceId };
+  }
+
+  /** Single-flight renewal with two exponential-backoff retries and full jitter. */
+  function _renew(deviceId, force = false, debugNotAfterInMs = 0, respectBackoff = true) {
+    if (renewInFlight) return renewInFlight;
+    renewInFlight = (async () => {
+      const entry = _read();
+      if (!entry) {
+        return { ok: false, code: ERR.PAIRING_REQUIRED, error: '没有可续签的配对凭据：先 khy phone pair。' };
+      }
+      if (respectBackoff && renewNotBefore && now() < renewNotBefore) {
+        const deferred = {
+          ok: false,
+          code: ERR.RENEW_RATE_LIMITED,
+          error: '服务端频控窗口内暂停自动续签',
+          retry_at: renewNotBefore,
+          retry_after_ms: Math.max(0, renewNotBefore - now()),
+        };
+        return _usable(entry, deviceId)
+          ? { ok: true, cached: true, renewed: false, deferred: true, renewal: deferred }
+          : { ok: false, code: ERR.CREDENTIAL_EXPIRED, error: deferred.error, renewal: deferred };
+      }
+      if (!force && !renewalDue(entry, now())) {
+        return { ok: true, cached: true, renewed: false, deviceId: entry.deviceId || deviceId };
+      }
+      let last = null;
+      for (let attempt = 0; attempt < RENEW_MAX_ATTEMPTS; attempt += 1) {
+        const result = await _renewOnce(entry, deviceId, debugNotAfterInMs);
+        if (result.ok) return result;
+        last = result;
+        lastRenewError = result.code || ERR.RENEW_FAILED;
+        if (result.code === ERR.RENEW_RATE_LIMITED) {
+          renewNotBefore = Number(result.retry_at)
+            || now() + Math.max(0, Number(result.retry_after_ms) || 0);
+        }
+        if (!result.retryable || attempt + 1 >= RENEW_MAX_ATTEMPTS) break;
+        const ceiling = RENEW_BASE_DELAY_MS * (2 ** attempt);
+        await sleep(Math.floor(random() * ceiling));
+      }
+      if (_usable(entry, deviceId)) {
+        return {
+          ok: true,
+          cached: true,
+          renewed: false,
+          deviceId: entry.deviceId || deviceId,
+          renewal: {
+            ok: false,
+            code: last && last.code,
+            http_status: last && last.http_status,
+            error: last && last.error,
+            retry_after_ms: last && last.retry_after_ms,
+            retry_at: last && last.retry_at,
+          },
+        };
+      }
+      return {
+        ok: false,
+        code: ERR.CREDENTIAL_EXPIRED,
+        error: '证书已过期且自动续签失败；旧凭据已保留。请运行 khy phone pair 重新授权。',
+        renewal: {
+          ok: false,
+          code: last && last.code,
+          error: last && last.error,
+          retry_after_ms: last && last.retry_after_ms,
+          retry_at: last && last.retry_at,
+        },
+      };
+    })().finally(() => { renewInFlight = null; });
+    return renewInFlight;
+  }
+
   /**
-   * Ensure a usable credential. Idempotent; pairs only when there is nothing usable.
+   * Ensure a usable credential. Idempotent; pairs only when there is nothing cached.
+   * A due certificate is renewed without a pairing code; a still-valid old cert remains
+   * usable when renewal temporarily fails.
    * @param {{deviceId?: string, force?: boolean}} [options]
    */
   async function ensure(options = {}) {
     const deviceId = String(options.deviceId || '').trim();
-    if (!options.force) {
-      const entry = _read();
-      if (_usable(entry, deviceId)) {
-        return { ok: true, cached: true, deviceId: entry.deviceId || deviceId };
-      }
+    if (options.force) {
+      const token = String(options.token || '').trim();
+      return token ? _pairWithToken(deviceId, token) : _pair(deviceId);
     }
-    const paired = await _pair(deviceId);
-    return paired;
+    const entry = _read();
+    if (!entry) {
+      const token = String(options.token || '').trim();
+      return token ? _pairWithToken(deviceId, token) : _pair(deviceId);
+    }
+    if (deviceId && entry.cert && entry.cert.device_id && entry.cert.device_id !== deviceId) {
+      const token = String(options.token || '').trim();
+      return token ? _pairWithToken(deviceId, token) : _pair(deviceId);
+    }
+    if (renewalDue(entry, now()) || !_usable(entry, deviceId)) {
+      return _renew(deviceId, !_usable(entry, deviceId));
+    }
+    return { ok: true, cached: true, deviceId: entry.deviceId || deviceId };
+  }
+
+  function renewIfDue(options = {}) {
+    return _renew(String(options.deviceId || '').trim(), false, 0, true);
+  }
+
+  function renew(options = {}) {
+    return _renew(String(options.deviceId || '').trim(), true,
+      Number(options.notAfterInMs) > 0 ? Number(options.notAfterInMs) : 0,
+      options.respectBackoff !== false);
   }
 
   /**
@@ -310,19 +569,28 @@ function createPhoneBridgeCredential(opts = {}) {
     };
   }
 
-  /** Read-only view for diagnostics; never includes the private key. */
+  /** Read-only view for diagnostics; never includes the private key or certificate body. */
   function describe() {
     const entry = _read();
-    if (!entry) return { paired: false, storePath };
+    if (!entry) return { paired: false, storePath, lastRenewAt, lastRenewError, renewCount };
     const cert = entry.cert || {};
+    const { notBefore, notAfter, ttl } = certTimes(cert);
     return {
       paired: true,
       storePath,
       deviceId: entry.deviceId || cert.device_id || '',
-      issuedAt: cert.issued_at || 0,
-      expiresAt: cert.expires_at || 0,
-      expiresInMs: Math.max(0, (cert.expires_at || 0) - now()),
+      authMode: entry.authMode || 'pairing-code',
+      tokenFingerprint: entry.tokenFingerprint || '',
+      serial: certSerial(cert),
+      issuedAt: notBefore,
+      expiresAt: notAfter,
+      ttlMs: ttl,
+      expiresInMs: Math.max(0, notAfter - now()),
+      renewalDue: renewalDue(entry, now()),
       usable: _usable(entry, ''),
+      lastRenewAt,
+      lastRenewError,
+      renewCount,
     };
   }
 
@@ -331,6 +599,8 @@ function createPhoneBridgeCredential(opts = {}) {
     invalidate,
     signedHeaders,
     describe,
+    renewIfDue,
+    renew,
     storePath,
     // exposed for tests
     _read,
@@ -342,8 +612,15 @@ module.exports = {
   DEFAULT_DIR,
   DEFAULT_FILE,
   RENEW_LEAD_MS,
+  RENEW_RATIO,
+  RENEW_MAX_ATTEMPTS,
+  RENEW_BASE_DELAY_MS,
+  RENEW_OVERLAP_MS,
   ERR,
   popPayload,
   sha256Hex,
+  certSerial,
+  certTimes,
+  renewalDue,
   createPhoneBridgeCredential,
 };

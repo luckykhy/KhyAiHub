@@ -45,6 +45,12 @@ test('forward argv 是 tcp:<local> -> tcp:<remote>', () => {
   ]);
 });
 
+test('reverse argv 让手机访问 PC 的 8899 OpenClaw 反代', () => {
+  assert.deepEqual(policy.buildReverseArgv({ serial: 's' }, 8899, 8899), [
+    '-s', 's', 'reverse', 'tcp:8899', 'tcp:8899',
+  ]);
+});
+
 test('revive 走导出广播（桥并入 khy-os App 后的唤醒路径）', () => {
   assert.deepEqual(policy.buildReviveArgv({ serial: 's' }), [
     '-s', 's', 'shell', 'am', 'broadcast',
@@ -408,6 +414,26 @@ test('redactSecrets 不碰普通文本，也不抛', () => {
   assert.equal(policy.redactSecrets(undefined), '');
   assert.equal(policy.redactSecrets(null), '');
   assert.equal(policy.redactSecrets(42), '42');
+});
+
+test('redactSecrets 覆盖 POP、x-auth-token、PEM 与证书 serial/sig', () => {
+  const serial = 'a'.repeat(32);
+  const sig = 'c2lnbmF0dXJl';
+  const input = `X-Khy-Sig: ${sig}\nx-auth-token=secret\n`
+    + '-----BEGIN PRIVATE KEY-----\nSEKRET\n-----END PRIVATE KEY-----\n'
+    + `{"cert_serial":"${serial}","sig":"${sig}","pc_key":"cHVi"}`;
+  const out = policy.redactSecrets(input);
+  assert.equal(out.includes(sig), false);
+  assert.equal(out.includes('SEKRET'), false);
+  assert.equal(out.includes(serial), false);
+  assert.equal(out.includes('cHVi'), false);
+  assert.match(out, /X-Khy-Sig: \*\*\*/);
+});
+
+test('redactSecrets 覆盖 Amoo sk token 与 token JSON 字段', () => {
+  const out = policy.redactSecrets('sk-amoo-secret-value {"token":"opaque-secret"}');
+  assert.equal(out.includes('sk-amoo-secret-value'), false);
+  assert.equal(out.includes('opaque-secret'), false);
 });
 
 test('GRANTS 常量被冻结，改不动', () => {

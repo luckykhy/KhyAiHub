@@ -20,6 +20,7 @@ const { createPhoneBridgeMailbox } = require('./phoneBridgeMailbox');
 const { createAdbTransport, createPhoneBridgeClient } = require('./phoneBridgeClient');
 
 let clientSingleton = null;
+let credentialRenewalTimer = null;
 
 /**
  * Lazily built so that merely requiring this facade (which the tool module does
@@ -33,10 +34,42 @@ function getPhoneBridgeClient(env = process.env) {
 }
 
 function resetPhoneBridgeForTests() {
+  if (credentialRenewalTimer) {
+    clearInterval(credentialRenewalTimer);
+    credentialRenewalTimer = null;
+  }
   if (clientSingleton) {
     clientSingleton.resetForTests();
   }
   clientSingleton = null;
+}
+
+/**
+ * Non-blocking startup + periodic certificate check. Unpaired users do nothing:
+ * renewCredentialIfDue only touches adb when a stored certificate is actually due.
+ */
+function startPhoneBridgeCredentialRenewal(env = process.env) {
+  if (String(env.KHY_PHONE_BRIDGE || '').trim() === '0') return null;
+  if (credentialRenewalTimer) return credentialRenewalTimer;
+  const client = getPhoneBridgeClient(env);
+  const run = () => {
+    try {
+      Promise.resolve()
+        .then(() => client.pairWithAmooTokenIfConfigured())
+        .then((paired) => (paired && paired.paired ? client.renewCredentialIfDue() : paired))
+        .catch(() => {
+          // Status/diagnostics carry the actionable error; startup must never fail here.
+        });
+    } catch {
+      // Best effort only.
+    }
+  };
+  setImmediate(run);
+  const configured = Number(env.KHY_PHONE_CERT_RENEW_INTERVAL_MS);
+  const intervalMs = Number.isFinite(configured) && configured >= 1000 ? configured : 5 * 60 * 1000;
+  credentialRenewalTimer = setInterval(run, intervalMs);
+  if (typeof credentialRenewalTimer.unref === 'function') credentialRenewalTimer.unref();
+  return credentialRenewalTimer;
 }
 
 module.exports = {
@@ -48,6 +81,7 @@ module.exports = {
   createPhoneBridgeClient,
   getPhoneBridgeClient,
   resetPhoneBridgeForTests,
+  startPhoneBridgeCredentialRenewal,
 };
 // createAdbTransport is exported outside the literal above: that object is the
 // longest brace block in this file and check-file-ratchet's maxFuncLines counts
