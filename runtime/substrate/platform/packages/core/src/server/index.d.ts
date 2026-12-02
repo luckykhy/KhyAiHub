@@ -56,6 +56,7 @@ export interface SecurityAudit {
 }
 
 export declare function createSecurityAudit(options: { filePath: string; now?: () => number }): SecurityAudit;
+export declare function jsonSnapshot<T>(value: T): T;
 
 export interface ActionContext {
   readonly terminal_id: string;

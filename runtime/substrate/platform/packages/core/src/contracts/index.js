@@ -12,4 +12,5 @@ module.exports = {
   ...require('./schemas/capability.schema'),
   ...require('./schemas/plugin.schema'),
   ...require('./schemas/error.schema'),
+  ...require('./collaboration'),
 };

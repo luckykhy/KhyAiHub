@@ -220,4 +220,5 @@ module.exports = {
   createMatrixPolicy: require('./matrixPolicy').createMatrixPolicy,
   createMatrixStore: require('./matrixStore').createMatrixStore,
   createSecurityAudit: require('./securityAudit').createSecurityAudit,
+  jsonSnapshot: require('./securityAudit').jsonSnapshot,
 };

@@ -48,6 +48,12 @@ const GuiEvalRun = require('./GuiEvalRun');
 const WebFrontendEvalTask = require('./WebFrontendEvalTask');
 const WebFrontendEvalRun = require('./WebFrontendEvalRun');
 const ChannelApi = require('./ChannelApi');
+const FamilyVault = require('./FamilyVault');
+const FamilyVaultMember = require('./FamilyVaultMember');
+const FamilyVaultDevice = require('./FamilyVaultDevice');
+const FamilyVaultRecord = require('./FamilyVaultRecord');
+const FamilyUsageEvent = require('./FamilyUsageEvent');
+const FamilyProfileDailyUsage = require('./FamilyProfileDailyUsage');
 
 // 定义关联关系
 User.hasMany(Strategy, { foreignKey: 'user_id', as: 'strategies' });
@@ -226,4 +232,10 @@ module.exports = {
   WebFrontendEvalTask,
   WebFrontendEvalRun,
   ChannelApi,
+  FamilyVault,
+  FamilyVaultMember,
+  FamilyVaultDevice,
+  FamilyVaultRecord,
+  FamilyUsageEvent,
+  FamilyProfileDailyUsage,
 };

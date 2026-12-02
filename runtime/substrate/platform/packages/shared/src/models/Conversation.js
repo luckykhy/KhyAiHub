@@ -43,6 +43,27 @@ const Conversation = sequelize.define('Conversation', {
     field: 'sort_order',
     comment: 'Manual sidebar position (smaller = higher); null = fall back to updatedAt sort',
   },
+  // Denormalized sidebar projection. `list()` selects these instead of `messages`:
+  // the transcript is a TEXT column that JSON.parses on every read (see the getter
+  // below), so `SELECT *` over MAX_PER_USER rows cost O(rows × transcript bytes) on
+  // every sidebar refresh. Measured 2026-11-27: ~22 KB/row today, but persisting
+  // tool steps / thinking would push it to hundreds of KB per row. Maintained by
+  // conversationStore's create()/update(); additive column, see
+  // ensureConversationColumns() for the migration. Neither field is rendered by any
+  // template — useChatConversations.summaryOf recomputes them locally from the
+  // create/update response.
+  messageCount: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'message_count',
+    comment: 'Denormalized messages.length for the sidebar list',
+  },
+  preview: {
+    type: DataTypes.STRING(120),
+    allowNull: true,
+    field: 'preview',
+    comment: 'Denormalized last-user-message snippet (≤60 chars) for the sidebar list',
+  },
   title: {
     type: DataTypes.STRING(200),
     defaultValue: '新对话',
