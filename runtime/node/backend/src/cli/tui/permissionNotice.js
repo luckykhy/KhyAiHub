@@ -48,6 +48,51 @@ function noticeEnabled(env) {
   return !OFF_VALUES.has(v);
 }
 
+/**
+ * 门控 `KHY_PERMISSION_RECORD_FULL`（默认关）：显式 `=1` 要回 T-045 之前的全文记录
+ * （全字段 + explanation 全文 + diff）。默认（未设置）= 一行摘要，完整证据只住
+ * overlay 紧凑卡 —— 记录是回执，不是第二份证据全文。
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {boolean}
+ */
+function recordFullEnabled(env) {
+  const e = env || process.env || {};
+  return (
+    String(e.KHY_PERMISSION_RECORD_FULL == null ? '' : e.KHY_PERMISSION_RECORD_FULL).trim() === '1'
+  );
+}
+
+/**
+ * 门控 `KHY_TUI_PERMISSION_COMPACT`（默认开）：同一 (level:action:scope) 本会话第二次起，
+ * notice 记录降为「已信任」回执、overlay 卡压成单行确认。关 → 逐字节回退三件套全量。
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {boolean}
+ */
+function compactRepeatEnabled(env) {
+  const e = env || process.env || {};
+  const v = String(e.KHY_TUI_PERMISSION_COMPACT == null ? '' : e.KHY_TUI_PERMISSION_COMPACT)
+    .trim()
+    .toLowerCase();
+  return !OFF_VALUES.has(v);
+}
+
+/**
+ * 会话压缩的归一键 —— 与网关侧 permissionCache._key 同口径：`${level}:${action}:${scope}`。
+ * 只对网关请求（level 为 L1/L2）给键；classic 请求无免审语义 → ''（不参与压缩）。
+ * @param {object} [input]
+ * @returns {string}
+ */
+function sessionKey(input) {
+  const i = input || {};
+  const level = levelOf(i);
+  if (!level) {
+    return '';
+  }
+  const action = String(i.action == null ? '' : i.action);
+  const scope = String(i.scope == null ? '' : i.scope);
+  return `${level}:${action}:${scope}`;
+}
+
 const PLACEHOLDER = new Set(['', '?', 'unknown', 'na', 'n/a', 'none', 'null', 'undefined', '-']);
 
 /**
@@ -283,7 +328,54 @@ function contentColsOf(cols) {
 }
 
 /**
- * 输出区记录 —— 授权请求的证据全文，一次成形。
+ * 输出区记录 —— 授权请求的回执（T-045 三形态）：
+ *
+ *   · 默认（`KHY_PERMISSION_RECORD_FULL` 未设置）→ **一行摘要**：
+ *     `⚠ 需要授权 · 工具名 · 等级 · 动作 · 范围`。完整证据只住 overlay 紧凑卡，
+ *     决定行的 argSummary（语义提取）紧随其后 —— 记录是回执，不是第二份证据全文。
+ *   · `opts.sessionRepeat`（同 (level:action:scope) 第二次起，`KHY_TUI_PERMISSION_COMPACT`
+ *     默认开）→ 一行信任回执：`✓ 已信任本会话 · 工具 · 动作`。
+ *   · `KHY_PERMISSION_RECORD_FULL=1` → T-045 之前的全文形态，逐字节保留在
+ *     `_buildFullRecord`（全字段 + explanation 全文 + diff）。
+ *
+ * @param {object} input
+ * @param {string} [toolName]
+ * @param {number} [cols]
+ * @param {{sessionRepeat?:boolean}} [opts]
+ * @returns {string} 多行文本；至少含标题行
+ */
+function buildRecord(input, toolName, cols, opts) {
+  const repeat = !!(opts && opts.sessionRepeat);
+  if (repeat && compactRepeatEnabled() && !recordFullEnabled()) {
+    const action = meaningful(input && input.action);
+    const tool = String(toolName == null ? '' : toolName).trim() || '工具';
+    return `✓ 已信任本会话 · ${tool}${action ? ` · ${action}` : ''}`;
+  }
+  if (!recordFullEnabled()) {
+    const tail = _slimTail(input);
+    return `${recordHead(input, toolName)}${tail ? ` · ${tail}` : ''}`;
+  }
+  return _buildFullRecord(input, toolName, cols);
+}
+
+/** 一行摘要尾部：网关 = 动作 · 范围；classic（无分级契约）= 命令/说明截断。 */
+function _slimTail(input) {
+  const i = input || {};
+  const action = meaningful(i.action);
+  const scope = meaningful(i.scope);
+  if (action || scope) {
+    return `${action || '未声明'} · ${scope || '未声明'}`;
+  }
+  const tail = commandOf(i) || String(i.description || '').trim();
+  if (!tail) {
+    return '';
+  }
+  const one = tail.replace(/\s+/g, ' ').trim();
+  return one.length > 40 ? `${one.slice(0, 39)}…` : one;
+}
+
+/**
+ * 全文记录（T-045 之前的形态，`KHY_PERMISSION_RECORD_FULL=1` 时仍可达）。
  *
  * 与卡片同一套标签列；**与解释正文重复的行不写两遍**（`撤销` 已被 `撤销方式：…` 覆盖、
  * 风险句与 `⚠ 高风险操作：…` 是同一句话）—— 记录不是把卡片再抄一遍，而是它的补集。
@@ -294,7 +386,7 @@ function contentColsOf(cols) {
  * @param {number} [cols]
  * @returns {string} 多行文本；至少含标题行
  */
-function buildRecord(input, toolName, cols) {
+function _buildFullRecord(input, toolName, cols) {
   const width = Math.max(cardLayout.MIN_CONTENT_COLS, contentColsOf(cols));
   const out = [recordHead(input, toolName)];
 
@@ -361,6 +453,9 @@ function decisionVerdict(decision) {
 
 module.exports = {
   noticeEnabled,
+  recordFullEnabled,
+  compactRepeatEnabled,
+  sessionKey,
   meaningful,
   levelOf,
   levelBadge,

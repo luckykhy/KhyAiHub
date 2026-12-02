@@ -1180,6 +1180,11 @@ function _buildUsingYourToolsSection(enabledTools) {
     toolSet.has('UpstreamStudy') || toolSet.has('study_upstream') || toolSet.has('study_archive');
   const hasToolSearch = toolSet.has('toolSearch') || toolSet.has('ToolSearch');
   const hasCodebaseMap = toolSet.has('CodebaseMap') || toolSet.has('codebase_map');
+  const hasWebSearch =
+    toolSet.has('WebSearch') || toolSet.has('webSearch') || toolSet.has('web_search');
+  const hasWebFetch =
+    toolSet.has('WebFetch') || toolSet.has('webFetch') || toolSet.has('web_fetch');
+  const hasLocalEvidence = hasRead || hasGlob || hasGrep;
 
   const providedToolSubitems = [];
   if (hasRead) {
@@ -1269,12 +1274,53 @@ function _buildUsingYourToolsSection(enabledTools) {
   items.push(
     ...(hasAgent ? ["Use the Agent tool with specialized agents when the task at hand matches the agent's description. Subagents are valuable for parallelizing independent queries or for protecting the main context window from excessive results, but they should not be used excessively when not needed. Importantly, avoid duplicating work that subagents are already doing - if you delegate research to a subagent, do not also perform the same searches yourself."] : [])
   );
+  if (hasLocalEvidence || hasWebSearch || hasWebFetch) {
+    items.push(
+      'Treat project or library research as an evidence-gathering task, not a request for a generic explanation. Unless the user explicitly asks for no tools, do not answer from memory alone.'
+    );
+    if (hasLocalEvidence) {
+      items.push(
+        'Start project or library research with local code and project documentation; use web evidence to fill gaps or verify external claims, not to replace local evidence.'
+      );
+    }
+    items.push(
+      'These defaults never override explicit user constraints such as no tools, local-only inspection, or no web search.'
+    );
+  }
+  if (hasRead) {
+    items.push(
+      'When the relevant file paths are already known, use Read directly instead of delegating or searching broadly.'
+    );
+    items.push(
+      'Do not reread the same file or rerun the same command unless the file changed, the previous result was truncated, or a different range or arguments are required. Repeated identical calls are treated as no progress.'
+    );
+    items.push(
+      'For coding tasks, once the failing assertion and implementation are visible, make the smallest edit before rerunning tests.'
+    );
+  }
   items.push(
     ...(hasGlob || hasGrep ? ['For simple, directed codebase searches (e.g. for a specific file/class/function) use the Glob or Grep directly.'] : [])
   );
-  items.push(
-    ...(hasAgent ? ['For broader codebase exploration and deep research, use the Agent tool with subagent_type=Explore. This is slower than using the Glob or Grep directly, so use this only when a simple, directed search proves to be insufficient or when your task will clearly require more than 3 queries.'] : [])
-  );
+  if (hasAgent && hasLocalEvidence) {
+    items.push(
+      'Use Agent with subagent_type=Explore for broad local codebase exploration when local evidence is sufficient and the task clearly needs more than a few direct searches.'
+    );
+    if (hasWebSearch || hasWebFetch) {
+      items.push(
+        'Use Agent with subagent_type=research when the answer requires combining local code with official documentation, live web sources, or cross-source verification. Explore is local-only; do not use it as a substitute for research.'
+      );
+    }
+  }
+  if (hasWebFetch) {
+    items.push(
+      'Use WebFetch when you already know the documentation URL; do not run a search just to rediscover it.'
+    );
+  }
+  if (hasWebSearch) {
+    items.push(
+      'Use WebSearch when sources are unknown, the information is time-sensitive, or the user explicitly asks you to search the web.'
+    );
+  }
   items.push(
     ...(toolSet.has('Skill') || toolSet.has('skill') ? ['/<skill-name> (e.g., /commit) is shorthand for users to invoke a user-invocable skill. When executed, the skill gets expanded to a full prompt. Use the Skill tool to execute them. IMPORTANT: Only use Skill for skills listed in its user-invocable skills section - do not guess or use built-in CLI commands.'] : [])
   );

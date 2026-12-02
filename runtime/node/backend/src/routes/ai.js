@@ -486,6 +486,12 @@ router.post('/chat/stream', authMiddleware, async (req, res) => {
       maxTokens: 2048,
       userId: req.user?.id,
       sessionId: sharedSessionId || undefined,
+      familyId: req.body?.familyId || undefined,
+      profileId: req.body?.profileId || undefined,
+      profileRevision: req.body?.profileRevision || undefined,
+      deviceId: req.body?.deviceId || req.get('X-Khy-Device-Id') || undefined,
+      executorNodeId: req.body?.executorNodeId || undefined,
+      requestId: req.body?.requestId || undefined,
       preferredAdapter: req.body?.preferredAdapter || undefined,
       preferredModel: req.body?.preferredModel || undefined,
       onChunk: (chunk) => {

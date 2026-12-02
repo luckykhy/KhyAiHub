@@ -12,8 +12,8 @@
  *    压缩工具结果用于 SSE;该 helper 也被宿主 WS 处理器复用,故按同名 re-import 接回宿主)。
  *  - handlePersonaHttp:人格/努力度快照。_isWebInlineImagePathEnabled:识图内联路径开关(__test__)。
  *
- * **无模块态**:本簇不持有可变模块态(聊天请求序号 _chatRequestSeq 的态留宿主,
- * 经注入的 _genChatRequestId 读写)。
+ * **模块态仅限协作控制面**:聊天请求序号仍留宿主;SSE/WS 共用的 turn broker
+ * 注册表只在本模块内持有 pending/已完成请求,断线与服务停止时 fail-closed 清理。
  *
  * **反向边经依赖注入打破**:处理器体调宿主的 sendJson(响应)、parseBody(§3)、
  * authenticateRequest(§5)、getAi / getSecurity(§2 懒加载单例 getter)、
@@ -27,8 +27,15 @@
 
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 const taskMonitor = require('./taskMonitorService');
+const { ApprovalBroker, stableStringify } = require('./tool/loop/approvalBroker');
+const { resolveCollaborationStage } = require('./tool/loop/collaborationStage');
+
+// 聊天透传字段收敛与 routeMode 侧载（与 WS 宿主共用同一份；白名单装配不透传为 :357 批注裁决）。
+const { modelPickOf } = require('./gateway/routeModeOf');
+const routeModeChannel = require('./gateway/routeModeChannel');
 
 // 宿主注入的反向边(聊天请求号 / 认证 / 响应 / 请求体解析 / 懒加载 getter),加载时由 setChatHttpDeps 注入一次。
 let _genChatRequestId = null;
@@ -56,6 +63,340 @@ function setChatHttpDeps(deps = {}) {
   if (typeof deps.sendJson === 'function') {
     sendJson = deps.sendJson;
   }
+}
+
+// ── Web human-collaboration control plane ─────────────────────────
+// SSE and WS share one turn-scoped ApprovalBroker. The browser answers the
+// original request over POST /api/ai/control-response (SSE) or a WS message;
+// neither path creates a new user turn. Completed turns stay briefly so a
+// duplicated response is idempotent instead of executing anything twice.
+const CONTROL_TURN_RETENTION_MS = 60 * 1000;
+const _controlTurns = new Map();
+
+function _core() {
+  try {
+    return require('@khy/core');
+  } catch {
+    return null;
+  }
+}
+
+function _timestamp(value, fallback = Date.now()) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function _controlTurnKey(sessionId, runId) {
+  return `${String(sessionId || '')}\u0000${String(runId || '')}`;
+}
+
+function _deniedResult(requestId, reason) {
+  return { version: 1, requestId: String(requestId || ''), decision: 'deny', scope: 'once', reason };
+}
+
+function _legacyControlResult(result) {
+  if (!result || typeof result !== 'object') return false;
+  if (result.decision === 'deny') return { behavior: 'deny', decision: 'deny', scope: 'once' };
+  const behavior = result.decision === 'answer'
+    ? 'allow'
+    : result.decision === 'discuss'
+      ? 'discuss'
+      : result.scope === 'always'
+        ? 'allow-always'
+        : 'allow';
+  return {
+    behavior,
+    decision: result.decision,
+    scope: result.scope || 'once',
+    ...(result.actionId ? { actionId: result.actionId } : {}),
+    ...(result.typed !== undefined ? { typed: result.typed } : {}),
+    ...(result.answers ? { updatedInput: { answers: result.answers } } : {}),
+    ...(result.itemDecisions ? { itemDecisions: result.itemDecisions } : {}),
+    ...(result.argsDigest ? { argsDigest: result.argsDigest } : {}),
+  };
+}
+
+function _canonicalControlRequest(payload, owner) {
+  const core = _core();
+  if (!core || typeof core.normalizeLegacyRequest !== 'function') {
+    throw new Error('collaboration contract unavailable');
+  }
+  const envelope = payload && typeof payload === 'object' ? payload : {};
+  if (envelope.version === 2) {
+    return core.CollaborationRequestV2Schema.parse(envelope);
+  }
+  const outerRequestId = String(envelope.requestId || envelope.id || '').trim();
+  const canonical = core.normalizeLegacyRequest(envelope, {
+    turnId: owner.runId,
+    runId: owner.runId,
+    callId: outerRequestId || 'legacy-call',
+  });
+  if (outerRequestId) canonical.requestId = outerRequestId;
+  canonical.correlationId = {
+    ...canonical.correlationId,
+    turnId: canonical.correlationId.turnId || owner.runId,
+    runId: owner.runId,
+  };
+  return canonical;
+}
+
+function _canonicalControlResponse(response, requestId) {
+  const candidates = [response, response && response.response, response && response.response && response.response.response];
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === 'object' && candidate.requestId && String(candidate.requestId) !== String(requestId)) {
+      const err = new Error('response requestId mismatch');
+      err.code = 'REQUEST_ID_MISMATCH';
+      throw err;
+    }
+  }
+  const core = _core();
+  if (!core || typeof core.normalizeLegacyResponse !== 'function') {
+    throw new Error('collaboration contract unavailable');
+  }
+  if (response && response.version === 2) return core.CollaborationResponseV2Schema.parse(response);
+  return core.normalizeLegacyResponse(response, requestId);
+}
+
+function _fallbackBinding(request, owner) {
+  if (request.version === 2 && !request.binding) {
+    return {
+      tool: 'AskUserQuestion',
+      target: request.presentation?.summary || 'clarification',
+      argsDigest: request.requestDigest,
+      risk: 'low',
+      irreversible: false,
+      policyVersion: 'collaboration-v2',
+      workspaceRoot: '',
+      redlines: [],
+      runId: owner.runId,
+      callId: request.requestId,
+    };
+  }
+  if (request.version === 2 && request.binding) {
+    return {
+      tool: request.binding.tool,
+      target: request.binding.target,
+      argsDigest: request.binding.argsDigest,
+      risk: request.binding.risk,
+      irreversible: request.binding.irreversible,
+      policyVersion: request.binding.policyVersion,
+      workspaceRoot: request.binding.workspaceRoot || '',
+      cwd: request.binding.cwd,
+      redlines: request.binding.redlines || [],
+      taskId: request.binding.taskId,
+      runId: owner.runId,
+      callId: request.requestId,
+    };
+  }
+  return {
+    tool: request.subject.tool,
+    target: request.subject.target,
+    argsDigest: request.subject.argsDigest,
+    risk: request.subject.risk,
+    irreversible: request.subject.irreversible,
+    policyVersion: request.subject.policyVersion,
+    workspaceRoot: '',
+    redlines: (request.items || []).flatMap((item) => item.redlines || []),
+    runId: owner.runId,
+    callId: request.requestId,
+  };
+}
+
+/**
+ * Create the single interaction owner for one SSE/WS turn.
+ * `send` receives the backward-compatible event envelope; the returned
+ * onControlRequest always returns the broker's real pending promise.
+ */
+function createControlTurn({ sessionId, runId, userId, send, ttlMs, now = Date.now } = {}) {
+  const owner = {
+    userId: String(userId == null ? '' : userId),
+    sessionId: String(sessionId || ''),
+    runId: String(runId || ''),
+  };
+  if (!owner.userId || !owner.sessionId || !owner.runId) throw new Error('control turn owner is required');
+  const runtime = require('./collaborationLedgerService').getCollaborationRuntime();
+  const broker = new ApprovalBroker({ now, ttlMs, persistAlways: true, recorder: runtime.recorder });
+  const key = _controlTurnKey(owner.sessionId, owner.runId);
+  const previous = _controlTurns.get(key);
+  if (previous) previous.close('replaced');
+  const turn = {
+    key,
+    owner,
+    broker,
+    requests: new Map(),
+    closed: false,
+    closeReason: '',
+    retentionTimer: null,
+  };
+
+  const settleRecord = (record, status, result) => {
+    if (!record || record.status !== 'pending') return false;
+    record.status = status;
+    record.result = result;
+    if (record.timer) clearTimeout(record.timer);
+    const pending = broker.pending.get(record.requestId);
+    if (pending && pending.status === 'pending') {
+      pending.status = status;
+      pending.resolve(result);
+      broker.pending.delete(record.requestId);
+    }
+    return true;
+  };
+
+  const api = {
+    owner,
+    broker,
+    recorder: runtime.recorder,
+    isClosed: () => turn.closed,
+    hasPending: () => Array.from(turn.requests.values()).some((record) => record.status === 'pending'),
+    onControlRequest(payload) {
+      if (turn.closed) return Promise.resolve(_deniedResult(payload && payload.requestId, turn.closeReason || 'closed'));
+      let request;
+      try {
+        request = _canonicalControlRequest(payload, owner);
+      } catch {
+        return Promise.resolve(_deniedResult(payload && payload.requestId, 'invalid-request'));
+      }
+      const requestId = request.requestId;
+      if (!requestId) return Promise.resolve(_deniedResult('', 'invalid-request'));
+      const expiresAt = _timestamp(request.expiresAt || now() + (ttlMs || broker.ttlMs), now() + (ttlMs || broker.ttlMs));
+
+      let registered;
+      try {
+        const existing = broker.pending.get(requestId);
+        registered = existing
+          ? { promise: existing.promise, existing: true }
+          : broker.register({ request, binding: _fallbackBinding(request, owner), owner });
+      } catch {
+        return Promise.resolve(_deniedResult(requestId, 'invalid-request'));
+      }
+
+      let record = turn.requests.get(requestId);
+      if (!record) {
+        record = { requestId, status: 'pending', result: null, normalized: null, timer: null, ownerScope: { ...broker.currentContext(), ...owner } };
+        turn.requests.set(requestId, record);
+        const delay = Math.max(0, expiresAt - now());
+        record.timer = setTimeout(() => {
+          settleRecord(record, 'expired', _deniedResult(requestId, 'expired'));
+        }, delay);
+        record.timer.unref?.();
+      }
+
+      const event = {
+        type: 'control_request',
+        requestId,
+        sessionId: owner.sessionId,
+        runId: owner.runId,
+        correlationId: request.correlationId,
+        controlRequest: payload && payload.version === 2 ? payload : request,
+        request: _core() && typeof _core().encodeLegacyRequest === 'function'
+          ? _core().encodeLegacyRequest(request.version === 2 ? _core().downgradeRequestToV1(request) : request)
+          : { requestId, request },
+        timestamp: now(),
+      };
+      try {
+        send(event);
+      } catch {
+        settleRecord(record, 'send-failed', _deniedResult(requestId, 'send-failed'));
+      }
+      return registered.promise.then(_legacyControlResult);
+    },
+    resolveResponse(body) {
+      const requestId = String(body && body.requestId || '').trim();
+      if (!requestId) return { ok: false, status: 400, code: 'INVALID_RESPONSE' };
+      const record = turn.requests.get(requestId);
+      if (!record) return { ok: false, status: 404, code: 'NOT_FOUND' };
+      if (record.status === 'expired') return { ok: false, status: 410, code: 'EXPIRED' };
+
+      let normalized;
+      try {
+        normalized = _canonicalControlResponse(body.response, requestId);
+      } catch (err) {
+        return { ok: false, status: 400, code: err.code || 'INVALID_RESPONSE' };
+      }
+      if (record.status !== 'pending') {
+        if (stableStringify(normalized) === stableStringify(record.normalized)) {
+          return { ok: true, status: 200, duplicate: true, result: record.result };
+        }
+        return { ok: false, status: 409, code: 'ALREADY_RESOLVED' };
+      }
+      if (turn.closed) return { ok: false, status: 409, code: 'TURN_CLOSED' };
+      const resolved = broker.resolve(requestId, normalized, { ...owner, ...(record.ownerScope || {}) });
+      if (!resolved.ok) {
+        if (resolved.reason === 'expired') {
+          settleRecord(record, 'expired', _deniedResult(requestId, 'expired'));
+          return { ok: false, status: 410, code: 'EXPIRED' };
+        }
+        record.status = 'denied';
+        record.result = _deniedResult(requestId, resolved.reason || 'rejected');
+        record.normalized = normalized;
+        if (record.timer) clearTimeout(record.timer);
+        return { ok: false, status: 409, code: 'RESOLVE_REJECTED' };
+      }
+      record.status = 'resolved';
+      record.result = resolved.result;
+      record.normalized = normalized;
+      if (record.timer) clearTimeout(record.timer);
+      return { ok: true, status: 200, duplicate: false, result: resolved.result };
+    },
+    close(reason = 'closed') {
+      if (turn.closed) return;
+      turn.closed = true;
+      turn.closeReason = String(reason || 'closed');
+      for (const record of turn.requests.values()) {
+        settleRecord(record, turn.closeReason, _deniedResult(record.requestId, turn.closeReason));
+      }
+      broker.close(turn.closeReason);
+      turn.retentionTimer = setTimeout(() => {
+        if (_controlTurns.get(key) === api) _controlTurns.delete(key);
+      }, CONTROL_TURN_RETENTION_MS);
+      turn.retentionTimer.unref?.();
+    },
+  };
+  _controlTurns.set(key, api);
+  return api;
+}
+
+function resolveControlResponse(body, user) {
+  const sessionId = String(body && body.sessionId || '').trim();
+  const runId = String(body && body.runId || '').trim();
+  const requestId = String(body && body.requestId || '').trim();
+  if (!sessionId || !runId || !requestId) return { ok: false, status: 400, code: 'INVALID_RESPONSE' };
+  const turn = _controlTurns.get(_controlTurnKey(sessionId, runId));
+  if (!turn || turn.owner.userId !== String(user && user.id == null ? '' : user.id)) {
+    return { ok: false, status: 404, code: 'NOT_FOUND' };
+  }
+  return turn.resolveResponse(body);
+}
+
+async function handleControlResponse(req, res) {
+  const auth = await authenticateRequest(req);
+  if (!auth.ok) {
+    return sendJson(res, 401, { success: false, code: 'AUTH_REQUIRED' });
+  }
+  let body;
+  try {
+    body = await parseBody(req);
+  } catch {
+    return sendJson(res, 400, { success: false, code: 'INVALID_RESPONSE' });
+  }
+  const result = resolveControlResponse(body, auth.user);
+  if (!result.ok) {
+    return sendJson(res, result.status, { success: false, code: result.code, requestId: String(body.requestId || '') });
+  }
+  return sendJson(res, 200, {
+    success: true,
+    requestId: String(body.requestId || ''),
+    duplicate: result.duplicate === true,
+  });
+}
+
+function closeAllControlTurns(reason = 'server-stopped') {
+  for (const turn of _controlTurns.values()) turn.close(reason);
 }
 
 // Resolve body.attachments (an array of { id } or id strings the chat page sent
@@ -164,13 +505,14 @@ async function handleChatHttp(req, res) {
     }
   }
 
+  // 非流式 fallback 此前不带 requestId（chat() 自生成 _diagTraceId，daemon 键对不上）：宿主同款生成器先取号，二者共用同一键。
+  const requestId = typeof _genChatRequestId === 'function' ? _genChatRequestId() : '';
   try {
-    const result = await getAi().chat(message, {
-      effort: body.effort || 'high',
+    const result = await routeModeChannel.run(requestId, body, () => getAi().chat(message, {
+      effort: body.effort || 'high', requestId,
       images: images && images.length ? images : undefined,
-      preferredAdapter: body.preferredAdapter || undefined,
-      preferredModel: body.preferredModel || body.model || undefined,
-    });
+      ...modelPickOf(body),
+    }));
     return sendJson(res, 200, {
       success: true,
       reply: result.reply || '',
@@ -304,10 +646,10 @@ function _buildToolDiffEvent(payload) {
 // tools and streams real token-level text. tool_use / tool_result chunks are
 // forwarded as their own SSE events so the conversation shows the full flow.
 //
-// SSE is one-way, so approval-gated tools cannot be answered interactively:
-// onControlRequest forwards the prompt for visibility but returns undefined,
-// which the tool loop treats as fail-closed deny (read-only tools — search,
-// read, list — still run freely). This matches the WebSocket transport.
+// SSE is one-way for model output, so approval answers travel over the paired
+// POST /api/ai/control-response endpoint. Each turn owns an ApprovalBroker and
+// onControlRequest returns its pending promise; disconnect closes that broker
+// fail-closed instead of leaving the tool loop parked forever.
 async function handleChatStreamHttp(req, res) {
   const auth = await authenticateRequest(req);
   if (!auth.ok) {
@@ -337,6 +679,9 @@ async function handleChatStreamHttp(req, res) {
     }
   }
 
+  const requestId = _genChatRequestId();
+  const sessionId = String(body.sessionId || '').trim() || `sse-${crypto.randomUUID()}`;
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache',
@@ -354,22 +699,32 @@ async function handleChatStreamHttp(req, res) {
     }
   };
 
-  // When the client navigates away mid-stream the socket closes. Stop writing
+  // When the client navigates away mid-stream the response closes. Stop writing
   // and tear down the heartbeat immediately so neither the 15s timer nor the
   // simulated-chunk loop keep pushing into a dead connection.
   let clientGone = false;
   sendEvent({
     type: 'start',
     model: body.preferredModel || body.model || 'auto',
+    sessionId,
+    runId: requestId,
     timestamp: Date.now(),
   });
   const heartbeatTimer = setInterval(
     () => sendEvent({ type: 'heartbeat', timestamp: Date.now() }),
     15000
   );
-  req.on('close', () => {
+  res.on('close', () => {
+    if (res.writableEnded) return;
     clientGone = true;
     clearInterval(heartbeatTimer);
+    controlTurn.close('disconnected');
+  });
+  const controlTurn = createControlTurn({
+    sessionId,
+    runId: requestId,
+    userId: auth.user && auth.user.id,
+    send: sendEvent,
   });
 
   // Zero-silent-failure (DESIGN-ARCH-028): every abnormal termination of this
@@ -381,7 +736,6 @@ async function handleChatStreamHttp(req, res) {
   // every stage (llm.request → tool.call → tool.result → delivery.final) under it,
   // and stamped onto any terminal failsafe error event so the frontend can drill
   // down to the server-side timeline (GET …/monitor/attribution?requestId=…).
-  const requestId = _genChatRequestId();
   // 任务监控：SSE 是 WS 的回退通道，同样要登记，否则回退期间面板看不到这一轮。
   const monitorKey = taskMonitor.beginRun({
     scope: 'web',
@@ -411,12 +765,39 @@ async function handleChatStreamHttp(req, res) {
   let streamedChars = 0;
   let toolRan = false;
   try {
-    const result = await getAi().chat(message, {
-      effort: body.effort || 'high',
-      requestId,
-      images: attachmentImages && attachmentImages.length ? attachmentImages : undefined,
-      preferredAdapter: body.preferredAdapter || undefined,
-      preferredModel: body.preferredModel || body.model || undefined,
+    const collaboration = {
+      enabled: true,
+      stage: resolveCollaborationStage(process.env.KHY_HUMAN_AGENT_STAGE),
+      mode: ['confirm', 'autoEdit', 'plan', 'fullAccess'].includes(String(body.agentMode || '')) ? body.agentMode : 'confirm',
+      userId: controlTurn.owner.userId,
+      sessionId: controlTurn.owner.sessionId,
+      runId: requestId,
+      turnId: requestId,
+      ...(typeof body.taskId === 'string' && body.taskId.trim() ? { taskId: body.taskId.trim() } : {}),
+      cwd: body.cwd || process.cwd(),
+      workspaceRoot: body.workspaceRoot || body.cwd || process.cwd(),
+      recorder: controlTurn.recorder,
+      ...(Number(body.collaboration?.wireVersion || body.collaborationContext?.wireVersion) === 2 ? { wireVersion: 2 } : {}),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    };
+    const collaborationTraceContext = {
+      collaboration,
+      cwd: collaboration.cwd,
+      workspaceRoot: collaboration.workspaceRoot,
+      runId: requestId,
+      turnId: requestId,
+      userId: controlTurn.owner.userId,
+      sessionId: controlTurn.owner.sessionId,
+    };
+    const result = await controlTurn.broker.runWithContext(controlTurn.owner, () =>
+      routeModeChannel.run(requestId, body, () => getAi().chat(message, {
+        effort: body.effort || 'high',
+        requestId,
+        approvalBroker: controlTurn.broker,
+        collaboration,
+        collaborationTraceContext,
+        images: attachmentImages && attachmentImages.length ? attachmentImages : undefined,
+        ...modelPickOf(body),
       onChunk: (chunk) => {
         if (!chunk || clientGone) {
           return;
@@ -490,13 +871,6 @@ async function handleChatStreamHttp(req, res) {
           sendEvent({ type: 'status', text: String(chunk.text || ''), timestamp: Date.now() });
         } else if (t === 'heartbeat') {
           sendEvent({ type: 'heartbeat', text: String(chunk.text || ''), timestamp: Date.now() });
-        } else if (t === 'control_request') {
-          sendEvent({
-            type: 'control_request',
-            requestId: String(chunk.requestId || chunk.id || '').trim(),
-            request: chunk.request && typeof chunk.request === 'object' ? chunk.request : {},
-            timestamp: Date.now(),
-          });
         }
       },
       // 红绿 ±diff：自然工具回路在 aiChatCore 里把写/编辑结果拍平成文本，结构化
@@ -511,20 +885,7 @@ async function handleChatStreamHttp(req, res) {
           sendEvent(ev);
         }
       },
-      onControlRequest: ({ requestId, request } = {}) => {
-        if (clientGone) {
-          return undefined;
-        }
-        sendEvent({
-          type: 'control_request',
-          requestId: String(requestId || '').trim(),
-          request: request && typeof request === 'object' ? request : {},
-          timestamp: Date.now(),
-        });
-        // One-way SSE cannot carry an approval back; the tool loop reads an
-        // undefined response as fail-closed deny. Read-only tools are unaffected.
-        return undefined;
-      },
+      onControlRequest: (payload) => controlTurn.onControlRequest(payload),
       onFallback: (info) => {
         sendEvent({
           type: 'status',
@@ -532,7 +893,7 @@ async function handleChatStreamHttp(req, res) {
           timestamp: Date.now(),
         });
       },
-    });
+    })));
 
     let reply = String((result && result.reply) || '').trim();
     // 输出层软 bug 主动监听(goal 2026-06-25):Web/SSE 的最终收口(与 CLI 的
@@ -622,6 +983,7 @@ async function handleChatStreamHttp(req, res) {
     }
   } finally {
     clearInterval(heartbeatTimer);
+    controlTurn.close(clientGone ? 'disconnected' : 'completed');
     taskMonitor.endRun(
       monitorKey,
       clientGone ? { status: 'cancelled', error: '连接已断开' } : monitorOutcome
@@ -657,7 +1019,11 @@ module.exports = {
   // 宿主 routeRequest 分派 / WS 复用 / __test__ 暴露的处理器(同名 re-import 接回)
   handleChatHttp,
   handleChatStreamHttp,
+  handleControlResponse,
   handlePersonaHttp,
+  createControlTurn,
+  resolveControlResponse,
+  closeAllControlTurns,
   _resolveChatAttachments,
   _isWebInlineImagePathEnabled,
   _summarizeToolResultForStream,

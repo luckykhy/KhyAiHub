@@ -2,9 +2,14 @@
 
 /**
  * ThreeColumnLayout — the preview-home.html three-column shell, built ENTIRELY
- * from the project's existing leaf components. This is a PARALLEL layout path:
- * App.js chooses between its legacy single-column render and this one via the
- * `threeColumnMode` flag, so the legacy path stays 100% untouched.
+ * from the project's existing leaf components.
+ *
+ * ⚠ DEAD PATH — the `threeColumnMode` / `KHY_THREE_COLUMN` flag that used to
+ * select this layout was RETIRED 2026-11-22 (human verdict [DESIGN-ARCH-223]
+ * Q2=(a): retire, do not wire). The block in App.js that computed the flag is
+ * gone and nothing requires this file any more. Kept on disk — not silently
+ * deleted — because the repo rule is "planned but unwired code with design
+ * backing must not be silently deleted"; disposal is a separate decision.
  *
  * Structure (mirrors preview-home.html):
  *   <column>

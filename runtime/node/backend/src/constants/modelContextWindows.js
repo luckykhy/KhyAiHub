@@ -328,9 +328,45 @@ function pinModelContextWindow(modelId, declaredWindow, env = process.env) {
   );
 }
 
+/**
+ * 已知模型目录里的最大窗口 —— auto 模式上下文滑杆 max 的唯一数据源。
+ *
+ * 为什么在真源层而不是 UI 层写死一个 1M 字面量：目录随厂商更新（kimi-k3/gemini-3 已到
+ * 1Mi，下一代可能更高），UI 把上限写死会在目录扩容时静默落后。只取静态表（exact +
+ * 前缀）并经 _clamp 过谎报天花板；表为空时回 UNKNOWN 兜底，绝不把上限变成 0。
+ */
+function getMaxKnownContextWindow() {
+  let max = 0;
+  for (const v of Object.values(MODEL_CONTEXT_WINDOWS)) {
+    if (v > max) {
+      max = v;
+    }
+  }
+  for (const [, v] of MODEL_CONTEXT_PREFIXES) {
+    if (v > max) {
+      max = v;
+    }
+  }
+  const clamped = _clamp(max);
+  return clamped > 0 ? clamped : UNKNOWN_MODEL_CONTEXT_WINDOW;
+}
+
+/**
+ * 客户端透传窗口上限（web 滑杆 → SSE/WS/非流式三通道）的共用守卫。
+ * 有限正数 → 向下取整；缺席/非正/非有限 → undefined（调用侧据此跳过钳位，
+ * 请求逐字节回「无客户端上限」的现状）。三通道收口到这一份，杜绝各自为政的
+ * 解析漂移。
+ */
+function normalizeClientContextWindowLimit(raw) {
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 module.exports = {
   MODEL_CONTEXT_WINDOWS,
   MODEL_CONTEXT_PREFIXES,
   resolveModelContextWindow,
   pinModelContextWindow,
+  getMaxKnownContextWindow,
+  normalizeClientContextWindowLimit,
 };
