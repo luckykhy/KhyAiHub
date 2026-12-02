@@ -9,8 +9,12 @@
 
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const guard = require('../../src/services/chatErrorGuard');
+const { _handleUnexpectedChatError } = require('../../src/services/tool/loop/chatGuardFlow');
 
 describe('chatErrorGuard.isEnabled — default ON, only explicit falsy disables', () => {
   test('unset → enabled (defense-in-depth default on)', () => {
@@ -66,6 +70,11 @@ describe('chatErrorGuard._classifyKind — stable shape tokens', () => {
   });
   test('cancelled family', () => {
     assert.equal(guard._classifyKind('The operation was aborted'), 'cancelled');
+    assert.equal(guard._classifyKind('network request aborted'), 'cancelled');
+  });
+  test('rate limit and server failures are distinct transient kinds', () => {
+    assert.equal(guard._classifyKind('HTTP 429: Too Many Requests'), 'rate_limit');
+    assert.equal(guard._classifyKind('HTTP 503 Service Unavailable'), 'server_error');
   });
   test('unknown → unexpected_error', () => {
     assert.equal(guard._classifyKind('Cannot read properties of undefined'), 'unexpected_error');
@@ -94,6 +103,80 @@ describe('chatErrorGuard.buildUnexpectedChatErrorResult — honest turn-end shap
   test('classifies timeout into errorType', () => {
     const r = guard.buildUnexpectedChatErrorResult(new Error('ETIMEDOUT'), {});
     assert.equal(r.errorType, 'timeout');
+  });
+
+  test('transient network and timeout errors are retryable', () => {
+    for (const message of [
+      'read ECONNRESET',
+      'Request ETIMEDOUT after 90s',
+      'socket timed out',
+      'HTTP 429: Too Many Requests',
+      'HTTP 503 Service Unavailable',
+    ]) {
+      const r = guard.buildUnexpectedChatErrorResult(new Error(message), {});
+      assert.equal(r.retryable, true, message);
+      assert.match(r.finalResponse, /正在自动重试/);
+    }
+  });
+
+  test('cancellation and programming errors are not retried', () => {
+    for (const message of [
+      'The operation was aborted',
+      'network request aborted',
+      'HTTP 401 Unauthorized',
+      "adapter bug: cannot read properties of undefined (reading 'choices')",
+    ]) {
+      const r = guard.buildUnexpectedChatErrorResult(new Error(message), {});
+      assert.equal(r.retryable, false, message);
+    }
+  });
+
+  test('network throw is retried once by the loop and can recover in place', async () => {
+    const logHome = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-chatguard-retry-'));
+    const savedLogHome = process.env.KHY_LOG_HOME;
+    const savedGuard = process.env.KHY_TOOL_LOOP_CHAT_GUARD;
+    process.env.KHY_LOG_HOME = logHome;
+    delete process.env.KHY_TOOL_LOOP_CHAT_GUARD;
+    try {
+      let calls = 0;
+      const verdict = await _handleUnexpectedChatError({
+        chatErr: new Error('read ECONNRESET'),
+        iteration: 2,
+        chat: async () => {
+          calls += 1;
+          return { reply: 'recovered', stopReason: 'stop' };
+        },
+        currentMessage: 'continue the task',
+        callOpts: {},
+        streamingExec: null,
+        loopFsm: null,
+        toolCallLog: [],
+        parseErrorRetried: false,
+      });
+      assert.equal(calls, 1);
+      assert.equal(verdict.action, 'continue');
+      assert.equal(verdict.aiResult.reply, 'recovered');
+      assert.equal(verdict.parseErrorRetried, true);
+    } finally {
+      if (savedLogHome === undefined) delete process.env.KHY_LOG_HOME;
+      else process.env.KHY_LOG_HOME = savedLogHome;
+      if (savedGuard === undefined) delete process.env.KHY_TOOL_LOOP_CHAT_GUARD;
+      else process.env.KHY_TOOL_LOOP_CHAT_GUARD = savedGuard;
+      fs.rmSync(logHome, { recursive: true, force: true });
+    }
+  });
+
+  test('structured transport error fields are classified without relying on message text', () => {
+    for (const [err, expected] of [
+      [{ message: 'Request failed', status: 429 }, 'rate_limit'],
+      [{ message: 'Request failed', response: { status: 503 } }, 'server_error'],
+      [{ message: 'Request failed', code: 'ECONNRESET' }, 'network'],
+      [{ message: 'Request failed', name: 'AbortError' }, 'cancelled'],
+    ]) {
+      const r = guard.buildUnexpectedChatErrorResult(err, {});
+      assert.equal(r.errorType, expected);
+      assert.equal(r.retryable, expected !== 'cancelled');
+    }
   });
 
   test('never throws even when message getter throws', () => {

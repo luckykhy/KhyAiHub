@@ -28,6 +28,18 @@ process.env.SQLITE_DB_PATH = TMP_DB;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-quantapp-wiring';
 process.env.NODE_ENV = 'test';
 
+// 量化应用的落点。seam（services/extensions/quantApp）按三档解析：① extensionRoots 的
+// provides 契约 → ② 仓库内 L4 兜底 `software/khyquant` → ③ 外部注册
+// （KHY_QUANT_APP_DIR / <dataHome>/quant-app.json）。② 的目录已随 [DESIGN-ARCH-144] §10
+// 拆分移出仓库，③ 指向机器本地的独立项目检出，jest 的任务仓隔离 setup 又会把 dataHome 指到
+// 一次性目录 —— 三档全落空，两个路由壳 resolve 成 null，本套件 4 条用例全部红在
+// `Router.use() requires a middleware function but got a Null`。
+// 显式指向仓内载体 `delivery/channel/khyquant`（随包分发、被 portable 打包链路构建的同一份
+// 源码），使「路由注册 + 信封形状」的断言不再依赖机器上有没有那份外部检出。
+// 必须在 require 路由壳之前赋值：seam 的目录解析带缓存，首次 loadModule 即定。
+const QUANT_APP_DIR = path.resolve(__dirname, '..', '..', '..', '..', '..', 'delivery', 'channel', 'khyquant');
+process.env.KHY_QUANT_APP_DIR = QUANT_APP_DIR;
+
 // The auth middleware resolves tokens through authSessionService (session
 // store). Route-level wiring does not depend on session internals — stub it so
 // every request authenticates as the same synthetic user.
@@ -51,8 +63,15 @@ const express = require('express');
 // market-quotes fetches live quotes per popular symbol; the wiring contract
 // only cares about route registration + envelope shape, not quote values. Stub
 // the data service so the handler completes deterministically and offline.
+// 路径 depth 说明：本文件从 `services/backend/tests/routes/` 迁到
+// `runtime/node/backend/tests/routes/`（R4 apps 迁移）后多了 `runtime/node` 一层，
+// 原来少一级的 `../../../../software/khyquant/...` 解析到了 `runtime/software/…` 这个
+// 不存在的路径上（virtual mock 因此谁也没 mock 到）；且 khyquant 本体也已从
+// `software/` 拆出。现在按仓内现址 `delivery/channel/khyquant` 写满 5 级到仓库根，
+// 与 comprehensiveDataController 里 `require('../services/comprehensiveDataService')`
+// 解析到的是同一个模块，stub 才真的生效。
 jest.mock(
-  '../../../../software/khyquant/services/comprehensiveDataService',
+  '../../../../../delivery/channel/khyquant/services/comprehensiveDataService',
   () => ({
     getComprehensiveData: jest.fn(async () => ({
       source: 'test-source',
@@ -61,8 +80,7 @@ jest.mock(
         { time: '2026-09-11', open: 11, close: 12, high: 13, low: 10, volume: 110 },
       ],
     })),
-  }),
-  { virtual: true }
+  })
 );
 
 const supertest = require('supertest');

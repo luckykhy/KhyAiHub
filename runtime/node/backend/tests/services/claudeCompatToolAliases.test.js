@@ -16,7 +16,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { normalizeToolName } = require('../../src/services/claudeCompat');
+const { normalizeToolName, normalizeToolParams } = require('../../src/services/claudeCompat');
 
 test('CC SearchExtraTools resolves to khy toolSearch', () => {
   assert.strictEqual(normalizeToolName('SearchExtraTools'), 'toolSearch');
@@ -55,6 +55,15 @@ test('case/separator-insensitive: CC names resolve regardless of spelling', () =
   for (const spelling of ['SendMessage', 'send_message', 'send-message', 'SENDMESSAGE']) {
     assert.strictEqual(normalizeToolName(spelling), 'sendInput', `spelling: ${spelling}`);
   }
+});
+
+test('absolute_path aliases normalize to the native path parameter', () => {
+  assert.deepStrictEqual(normalizeToolParams('Read', { absolute_path: '/tmp/a.js' }), {
+    absolute_path: '/tmp/a.js',
+    path: '/tmp/a.js',
+  });
+  assert.strictEqual(normalizeToolParams('Write', { absolutePath: '/tmp/a.js', text: 'x' }).path, '/tmp/a.js');
+  assert.strictEqual(normalizeToolParams('Edit', { absolute_path: '/tmp/a.js', old_string: 'a', new_string: 'b' }).file_path, '/tmp/a.js');
 });
 
 test('unknown/non-CC tool names pass through with separator normalization', () => {
