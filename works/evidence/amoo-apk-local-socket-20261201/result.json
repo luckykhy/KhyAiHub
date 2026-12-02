@@ -114,6 +114,18 @@
     "full2048Bytes": 13603,
     "full2048Sha256": "a2b6c6a28cf8bb876812f2845fb8f71d5c06549acb58f07098c6d06f87c64cf3"
   },
+  "apkSelfConnection": {
+    "verifiedAt": "2026-12-02",
+    "bogusEndpointReplaced": true,
+    "bogusEndpoint": "10.255.255.1:1",
+    "resolvedEndpoint": "192.168.1.2:35615",
+    "startupProbeOk": true,
+    "hostForwardRequired": false,
+    "extensionStoppedDuringProbe": true,
+    "all8899ForwardsRemovedDuringProbe": true,
+    "perInstallToken": true,
+    "legacyFixedTokenRejected": true
+  },
   "extensionMigration": {
     "verifiedAt": "2026-12-02",
     "extensionId": "khy-amoon-bridge",
@@ -131,7 +143,9 @@
     "artifactSyncedToWorkspace": true,
     "workspaceFile": "D:\\Portable\\2048.html",
     "coreScriptsRemoved": true,
-    "corePhoneBridgeArtifactMethodsRemoved": true
+    "corePhoneBridgeArtifactMethodsRemoved": true,
+    "externalHealth": "http_401_per_install_token",
+    "artifactSyncHealthyWithoutExternalToken": true
   },
   "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
 }

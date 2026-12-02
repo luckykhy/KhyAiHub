@@ -547,3 +547,19 @@ APK 现在：
 - AgentBus 状态事件可报告 `chat/upstream/bff unavailable`，此时 `sessions.reset` 可能直接断开，这是云端离线，不是 APK 保活失效。
 
 真机完整验收：2048 单文件 HTML 生成成功，返回 ZCode `Write` 工具调用，文件 13,603 字节，自动同步到 `D:\Portable\2048.html`。
+
+## 16. APK 本机 adbd 自连接（2026-12-02）
+
+手机 IP 或无线调试端口变化后，APK 不再依赖电脑或手动填写 endpoint：
+
+- mDNS 发现仍收集完整窗口内的所有 `_adb-tls-connect._tcp` 候选；
+- 单个候选 resolve 失败不再提前结束整个发现窗口；
+- 每个候选都执行真实 TCP + TLS + AUTH + `localabstract:agentbus` OPEN；
+- 只有真实成功的候选才写回 `endpoint`，过期/拒绝端口不会覆盖可用地址；
+- `AmooOpenAiServer` 启动时后台执行一次 AgentBus 自检，状态新增：
+  - `agentbus_probe_ok`
+  - `agentbus_probe_at`
+
+真机验证：把 APK endpoint 故意改成 `10.255.255.1:1`，重启后自动恢复为当前真实端点 `192.168.1.2:35615`，`agentbus_probe_ok=true`。在停止扩展 daemon、删除所有 8899 host forward 的情况下重启 APK，自检仍为 `true`，证明 APK 可脱离电脑独立连接本机 adbd。
+
+注意：APK 当前使用 Keystore 加密的 per-install 本机 token，不再接受固定 `sk-real-token`。KhyAiHub App 内 Provider 通过 MethodChannel 在内存中注入该 token；PC 扩展仍可同步文件，但外部 ZCode provider 需要单独安全配对，不能再用旧固定 token。扩展状态会把这种情况显示为 `external_http_401`，同时文件同步保持健康。
