@@ -56,7 +56,7 @@ npm --prefix quant/khyquant/frontend install
 npm --prefix apps/ai-frontend install
 ```
 
-说明：根目录 `npm install` 会安装 workspace（含 `services/backend`、`services/ai-backend`、`platform/packages/shared`），`quant/khyquant/frontend` 与 `apps/ai-frontend` 需单独安装。
+说明：根目录 `npm install` 会安装 workspace（含 `runtime/node/backend`、`services/ai-backend`、`platform/packages/shared`），`quant/khyquant/frontend` 与 `apps/ai-frontend` 需单独安装。
 
 ### 3.3 editable 安装与重构韧性（重要）
 
@@ -96,9 +96,9 @@ khy
 ### 4.2 后端服务
 
 ```bash
-npm --prefix services/backend run dev
+npm --prefix runtime/node/backend run dev
 # 或
-npm --prefix services/backend start
+npm --prefix runtime/node/backend start
 ```
 
 ### 4.3 交易前端
@@ -132,7 +132,7 @@ khy gateway manage open --daemon --frontend-dist-dir <apps/ai-frontend/dist 绝�
 新增命令后至少执行：
 
 ```bash
-npm --prefix services/backend test
+npm --prefix runtime/node/backend test
 ```
 
 ## 6. AI 适配器开发规范（2 步）
@@ -149,7 +149,7 @@ npm run check:version-sync
 npm run check:node-syntax
 npm run check:python-syntax
 npm run check:agent-rules
-npm --prefix services/backend test
+npm --prefix runtime/node/backend test
 ```
 
 ### 7.2 全量检查（仓库定义）
@@ -181,7 +181,7 @@ npm run check:quality-gates
 建议最小验证：
 
 ```bash
-npm --prefix services/backend test -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js
+npm --prefix runtime/node/backend test -- runtime/node/backend/tests/services/bugfixRegressionGate.test.js runtime/node/backend/tests/services/agenticHarnessService.test.js
 ```
 
 ## 8. 版本与发布流程
@@ -283,7 +283,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 
 1. 若输入为源码：编译 Ollama Windows 运行时（`cpu, ollama`）
 2. 若输入为预编译包：自动定位 `ollama.exe` 与 `lib/ollama`
-3. 回填到 `services/backend/bin/ollama-runner/`：
+3. 回填到 `runtime/node/backend/bin/ollama-runner/`：
    - `bin/ollama.exe`
    - `lib/ollama/*`
 4. 调用 `scripts/release/build-platform-wheel.ps1` 生成平台 wheel
@@ -335,8 +335,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\release\build-khy-wheel-with-
 
 为控制仓库与 wheel 体积，两套本地推理二进制**不再提交到 git，也不随 pip 包分发**：
 
-- `services/backend/bin/ollama-runner/`：`ollama` 多功能二进制 + `lib/ollama/*.so`
-- `services/backend/bin/llama-cpp/llama-b9049/`：`llama-cli`/`llama-quantize`/`llama-server` 等 + 共享库
+- `runtime/node/backend/bin/ollama-runner/`：`ollama` 多功能二进制 + `lib/ollama/*.so`
+- `runtime/node/backend/bin/llama-cpp/llama-b9049/`：`llama-cli`/`llama-quantize`/`llama-server` 等 + 共享库
 
 它们改为**首次使用时按平台从上游下载 + SHA256 校验 + 落到原路径**。打包侧早已排除二者（`setup.py` 的 `EXCLUDE_PATTERNS`、`MANIFEST.in` 的 `prune`），本机已取消 git 跟踪（`git rm -r --cached`，磁盘文件保留，开发机命中快速路径，无需重新下载）。
 
@@ -383,7 +383,7 @@ node scripts/release/pin-runtime-binaries.js --verify-layout # 额外解压并�
 
 ### 12.5 与第 11 节 Windows 构建的关系
 
-第 11 节的 Windows 一键脚本仍可把编译好的 `ollama.exe + lib/ollama` 回填到同一 `services/backend/bin/ollama-runner/` 路径，用于**离线 wheel**场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。
+第 11 节的 Windows 一键脚本仍可把编译好的 `ollama.exe + lib/ollama` 回填到同一 `runtime/node/backend/bin/ollama-runner/` 路径，用于**离线 wheel**场景。两条路径互补：按需拉取面向联网首次使用，Windows 构建面向预置离线包。
 
 ### 12.6 测试钩子
 

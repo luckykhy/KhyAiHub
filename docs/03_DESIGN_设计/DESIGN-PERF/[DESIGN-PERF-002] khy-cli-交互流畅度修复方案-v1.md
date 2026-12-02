@@ -182,17 +182,17 @@
 
 ### 阶段 A · Bundle 启动 CLI(对位 CommandCode)(5-7 天)
 
-**目标**: 复用现有 `services/backend/esbuild.config.js`(已就位但未启用,产出 `dist/khy.cjs/mjs/cli.cjs`),新增 **CLI 专用 minified mjs bundle**,首启从 2-3s → 500ms,后续启 600-1200ms → 250ms。
+**目标**: 复用现有 `runtime/node/backend/esbuild.config.js`(已就位但未启用,产出 `runtime/node/backend/dist/khy.cjs` / `khy.mjs` / `cli.cjs`),新增 **CLI 专用 minified mjs bundle**,首启从 2-3s → 500ms,后续启 600-1200ms → 250ms。
 
 **改动点**:
 
-1. `services/backend/esbuild.config.js` 在 `configs[]` 末尾追加:
+1. `runtime/node/backend/esbuild.config.js` 在 `configs[]` 末尾追加:
 
 ```js
 {
   ...sharedOptions,
   entryPoints: ['bin/khy.js'],
-  outfile: 'dist/cli.mjs',
+  outfile: 'runtime/node/backend/dist/cli.mjs',
   format: 'esm',
   minify: true,
   minifyWhitespace: true,
@@ -248,7 +248,7 @@ if (!process.env.KHY_NO_BUNDLE && fs.existsSync(_BUNDLE_PATH)) {
 - 热启: 600-1200ms → **250ms**(对位 cmdc 150ms)
 - bundle 大小目标: <8MB(cmb ~5MB)
 
-**回退**: `KHY_NO_BUNDLE=1 khy`,或删除 `dist/cli.mjs`
+**回退**: `KHY_NO_BUNDLE=1 khy`,或删除 `runtime/node/backend/dist/cli.mjs`
 
 ### 阶段 C · `replSession.js` 顶层 require 瘦身(3-5 天)
 
@@ -333,7 +333,7 @@ if (!process.env.KHY_NO_BUNDLE && fs.existsSync(_BUNDLE_PATH)) {
 | 阶段 | 周 | 改动文件数 | 新增文件 | 关键文件 | 风险 |
 |---|---|---|---|---|---|
 | **B** | 0.5 天 | 1 | 0 | `bin/khy.js:69-73` | 极低 |
-| **A** | 5-7 天 | 2 | 1 (`dist/cli.mjs` 产物) | `esbuild.config.js` 新增 1 个 config;`bin/khy.js` 顶部插 3 行 | 中(ESM 桥 + native) |
+| **A** | 5-7 天 | 2 | 1 (`runtime/node/backend/dist/cli.mjs` 产物) | `esbuild.config.js` 新增 1 个 config;`bin/khy.js` 顶部插 3 行 | 中(ESM 桥 + native) |
 | **C** | 3-5 天 | 2 | 0 | `src/cli/replSession.js` + `src/cli/tui/ink-components/App.js` 拆分顶层 require | 中(顺序依赖 audit) |
 | **D** | 7-10 天 | 3-4 | 0-1 | `useQueryBridge.js` / `toolUseLoopCore.js` 入口 / `useTextInput.js` 打字期 prefetch | 中(React commit / 占位闪烁) |
 

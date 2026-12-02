@@ -26,7 +26,7 @@
 | 项目 | 要求 | 说明 / 权威源 |
 | --- | --- | --- |
 | Python | `>= 3.8` | pip 安装门槛，权威源 `pyproject.toml` 的 `requires-python` |
-| Node.js | `>= 20` | 后端运行时硬性 engines 约束，权威源 `services/backend/package.json`。**缺失时会自动下载便携版**（见下） |
+| Node.js | `>= 20` | 后端运行时硬性 engines 约束，权威源 `runtime/node/backend/package.json`。**缺失时会自动下载便携版**（见下） |
 | npm | PATH 中可用 | 首次启动用它安装后端依赖 |
 
 > **Node 缺失会自动补齐**：如果系统没有 Node ≥ 20，启动器会自动下载便携版

@@ -72,7 +72,7 @@ M2. 首次运行、AI 配置与日常使用（macOS）
 
 ### Node.js（>= 20）
 
-> khy 后端基于 Ink 6 的 TUI，**要求 Node.js ≥ 20**（这是 `services/backend/package.json` 的硬性 engines 约束）。
+> khy 后端基于 Ink 6 的 TUI，**要求 Node.js ≥ 20**（这是 `runtime/node/backend/package.json` 的硬性 engines 约束）。
 
 1. 从 https://nodejs.org/ 下载（推荐 LTS 版本，确保 ≥ 20）
 2. 运行安装程序，勾选 "Add to PATH"
@@ -1106,4 +1106,4 @@ khy plugin link ./khy-myplugin  # 链入后即可在 khy 里调用你的命令
 
 > 注意区分：上面是**写插件**（作者工具链）。网关侧还有一个 `khy plugin gateway`（请求/响应拦截器链，`pluginChain`），那是**运行期网关**概念，和写插件不是一回事。
 
-实现定位：`services/backend/src/cli/handlers/plugin-dev.js`；SDK 在 `platform/packages/plugin-sdk/`。
+实现定位：`runtime/node/backend/src/cli/handlers/plugin-dev.js`；SDK 在 `platform/packages/plugin-sdk/`。
