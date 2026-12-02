@@ -203,6 +203,27 @@ describe('check-agent-rules scope — .ai/ is state/prose, not source', () => {
       assert.match(stdout, /\[ERROR\] no-hardcoded-endpoint/);
     });
   });
+
+  test('does not flag recorded endpoints or machine paths inside works/evidence/', () => {
+    const badUrl = 'http://127.0.0.1:' + '8896';
+    const body = JSON.stringify({ endpoint: badUrl, startupFile: 'C:\\Users\\probe\\startup.cmd' }) + '\n';
+    withRepoFile(path.join('works', 'evidence', '__scope_probe', 'result.json'), body, (rel) => {
+      const { status, stdout } = runGate(rel);
+      assert.doesNotMatch(stdout, /\[ERROR\] no-hardcoded-endpoint/);
+      assert.doesNotMatch(stdout, /\[ERROR\] no-hardcoded-abs-path/);
+      assert.match(stdout, /No target files found/);
+      assert.equal(status, 1);
+    });
+  });
+
+  test('still flags the same evidence content outside works/evidence/', () => {
+    const badUrl = 'http://127.0.0.1:' + '8896';
+    withRepoFile(path.join('works', 'record', '__scope_probe', 'probe.js'), `const u = '${badUrl}';\n`, (rel) => {
+      const { status, stdout } = runGate(rel);
+      assert.equal(status, 1, `expected a real hardcode outside works/evidence/ to still fail, got:\n${stdout}`);
+      assert.match(stdout, /\[ERROR\] no-hardcoded-endpoint/);
+    });
+  });
 });
 
 describe('check-agent-rules Rule 1c — absolute-path exemptions', () => {

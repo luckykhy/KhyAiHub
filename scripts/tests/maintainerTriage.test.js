@@ -13,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const t = require('../lib/maintainerTriage');
+const { sameContent } = require('../lib/eol');
 
 // 内联 fixture：贴近真实映射表的 id，使打分逻辑与登记步骤解耦、可独立断言。
 const FIXTURE = [
@@ -163,12 +164,11 @@ test('速查表 OPS-MAN-067 已落盘且与生成器输出一致(防手改漂移
   assert.ok(fs.existsSync(cli.DOC_PATH), '速查表未生成，先跑 npm run maintenance:triage-doc');
   // 行尾先归一再比：这份文档是**被跟踪**的（git 里存 LF），而本仓 core.autocrlf=true
   // 会把它检出成 CRLF，生成器则始终吐 LF。逐字节比对在任何 Windows 检出上都必然失败，
-  // 而这条断言要防的是「有人手改了内容」，不是行尾风格。
-  const eol = (text) => text.replace(/\r\n/g, '\n');
+  // 而这条断言要防的是「有人手改了内容」，不是行尾风格。归一口径见 scripts/lib/eol.js
+  // （全仓只有这一份，别再各写各的）。
   const disk = fs.readFileSync(cli.DOC_PATH, 'utf8');
-  assert.strictEqual(
-    eol(disk),
-    eol(cli.buildDoc()),
+  assert.ok(
+    sameContent(disk, cli.buildDoc()),
     '落盘速查表与生成器输出不一致，请重跑 npm run maintenance:triage-doc'
   );
   // 每个子系统一节、含 triage 用法与红线

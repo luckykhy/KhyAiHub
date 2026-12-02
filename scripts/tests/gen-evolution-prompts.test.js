@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const gen = require('../docs/gen-evolution-prompts');
+const { sameContent } = require('../lib/eol');
 
 test('build() 恰好产出 1000 条', () => {
   const r = gen.build();
@@ -136,8 +137,10 @@ test('生成的手册文件已落盘且编号完整', () => {
   const md = fs.readFileSync(p, 'utf8');
   const numbered = (md.match(/^\*\*\d+\.\*\* /gm) || []).length;
   assert.strictEqual(numbered, 1000, `落盘文件编号条目应为 1000，实际 ${numbered}`);
-  // 落盘内容与当前生成器输出一致（防手改漂移）
-  assert.strictEqual(md, gen.toMarkdown(), '落盘文件与生成器输出不一致，请重跑 docs:gen-evolution-prompts');
+  // 落盘内容与当前生成器输出一致（防手改漂移）。比对走 scripts/lib/eol.js 的
+  // 归一口径：Windows checkout 的工作树是 CRLF、生成器产出 LF，逐字节一比会把
+  // 行尾风格误判成「手改了内容」（这条断言在 Windows 上恒红，且修不掉）。
+  assert.ok(sameContent(md, gen.toMarkdown()), '落盘文件与生成器输出不一致，请重跑 docs:gen-evolution-prompts');
 });
 
 test('DANGER_TOKENS 与 VERIFY_KEYS 契约存在', () => {

@@ -27,6 +27,19 @@ function sha256FileSync(file) {
   return hash.digest('hex');
 }
 
+// Manifest/members sidecars are named after the zip digest, not the version: the dev
+// channel clobbers a same-named zip, and a version-keyed name would let an old index
+// point at a member table for different bytes.
+function sidecarBlock(archive, baseUrl, filename) {
+  const file = path.join(path.dirname(archive), filename);
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+  return {
+    url: `${baseUrl}/${encodeURIComponent(filename)}`,
+    size: fs.statSync(file).size,
+    sha256: sha256FileSync(file),
+  };
+}
+
 function packageArtifact(file, channel, baseUrl) {
   if (!file) return null;
   const absolute = path.resolve(file);
@@ -94,6 +107,10 @@ function createUpdateIndex(options) {
   const portable = archives.map(archive => {
     const info = findBuildInfo(archive, [artifactsRoot]);
     const target = normalizeTarget(info.target?.platform, info.target?.arch);
+    const sha256 = sha256FileSync(archive);
+    const zipSha12 = sha256.slice(0, 12);
+    const files = sidecarBlock(archive, baseUrl, `manifest-${zipSha12}.json`);
+    const members = sidecarBlock(archive, baseUrl, `members-${zipSha12}.json.gz`);
     return {
       kind: info.kind,
       version: String(info.version || ''),
@@ -101,7 +118,10 @@ function createUpdateIndex(options) {
       target,
       url: `${baseUrl}/${encodeURIComponent(path.basename(archive))}`,
       size: fs.statSync(archive).size,
-      sha256: sha256FileSync(archive),
+      sha256,
+      // Optional blocks: a release without sidecars stays a full-download release.
+      ...(files ? { files } : {}),
+      ...(members ? { members } : {}),
     };
   });
   const version = String(options.version || portable[0].version);
@@ -129,7 +149,12 @@ function createUpdateIndex(options) {
     },
     portable,
   };
-  const validation = validateUpdateIndex(index, { channel: options.channel, version, commit });
+  // 索引自身与它列出的资产上传到同一个 release（build-executables.yml:262,324），
+  // 所以它的 URL 在生成时就能算出来。L1 同源校验的基准必须是索引 URL（§6.2）：
+  // 拿 zip 地址当基准会让「与 zip 同源、与索引跨源」的索引过校验，而客户端按索引
+  // 判跨源回落整包——发布侧与客户端从此不是同一把尺子。
+  const indexUrl = options.indexUrl || `${baseUrl}/update-index-${String(options.channel || '')}.json`;
+  const validation = validateUpdateIndex(index, { channel: options.channel, version, commit, indexUrl });
   if (!validation.ok) throw new Error(`Invalid generated update index:\n- ${validation.errors.join('\n- ')}`);
   return index;
 }
@@ -154,6 +179,9 @@ function parseArgs(argv) {
     else if (token === '--npm-artifact') options.npmArtifact = value();
     else if (token === '--out') options.out = value();
     else if (token === '--verify') options.verify = value();
+    // L1 (§6.2)：索引自己会被放在哪。--verify 不给它就只能退化成用 zip 地址当基准，
+    // 报错文案会明说「artifact origin」——不会假装做过索引同源校验。
+    else if (token === '--index-url') options.indexUrl = value();
     else throw new Error(`Unknown option: ${token}`);
   }
   return options;

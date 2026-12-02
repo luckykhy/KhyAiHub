@@ -381,6 +381,18 @@ if (-not $SkipBuild) {
     return $exit
   }
 
+  # 吉祥物资产先同步到 Flutter 的 assets/brand/pet/（真源 = works/brand/pet/）。
+  # 这一目录会整个打进 APK，所以它必须与真源一致 —— 靠手工复制会漂移。
+  # 脚本 fail-closed：真源缺文件直接报错（桌宠没有兜底，缺了就是坏端）。
+  $petSync = Join-Path $root 'scripts\brand\sync-pet-assets.mjs'
+  if (Test-Path $petSync) {
+    Say-Info "syncing pet assets from works/brand/pet -> assets/brand/pet"
+    & node $petSync --target=mobile
+    if ($LASTEXITCODE -ne 0) { Say-Fail "sync-pet-assets failed (exit $LASTEXITCODE) —— 桌宠资产缺失，拒绝继续打包" }
+  } else {
+    Say-Fail "找不到 scripts\brand\sync-pet-assets.mjs —— 桌宠资产无法同步，拒绝继续打包"
+  }
+
   if (-not $AabOnly) {
     $code = Invoke-ReleaseBuild @($flutter, 'build', 'apk', '--release', "--dart-define=KHY_CANARY=$khyCanary") 'flutter build apk --release'
     if ($code -ne 0) { Say-Fail "flutter build apk --release failed (exit $code)" }

@@ -427,6 +427,204 @@
       "match": "-change_this_in_production",
       "reason": "占位符默认值（JWT_SECRET 模板串），PLACEHOLDER 规则对压缩产物形态漏放行",
       "until": "2027-05-20"
+    },
+    {
+      "file": "delivery/channel/mobile/khy-os-client-app/android/app/src/test/java/com/khyos/khy_os_client/bridge/NetCaptureCoreTest.java",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/node/backend/src/services/domain/network/phone/phoneBridgePolicy.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/node/backend/tests/services/aiManagementWebCollaboration.test.js",
+      "match": "sk-abcdefghijklmnopqrstuv",
+      "reason": "协作事件脱敏测试假 key（断言不写入 wire，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/node/backend/tests/services/collaborationLedger.test.js",
+      "match": "sk-abcdefghijklmnop",
+      "reason": "协作账本脱敏测试假 key（断言不落盘，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/node/backend/tests/services/collaborationProtocol.test.js",
+      "match": "sk-abcdefghijklmnop",
+      "reason": "协作协议脱敏测试假 key（断言不进入投影，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "sk-1234567890abcdef",
+      "reason": "协作一致性测试向量中的假 key（验证脱敏投影，非真实凭据）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "f9d2d8a653d5fcfa854c5fafdd47828338f527023a7764382397f038628c3cd1",
+      "reason": "协作一致性测试向量的 argsDigest/fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "649f3c2d7733f62452115892f996ac094353c13148db4b7c1901ee7b07962109",
+      "reason": "协作一致性测试向量的 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "ef4fd61af72b608235e4c5bda1e2ecf3a9ce4132db8933c06d8dd7d2ed28c14d",
+      "reason": "协作一致性测试向量的 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "104d6ac129a904fdea1542cc781d8f4f4963aa5bc386201fd360db18e2516d43",
+      "reason": "协作一致性测试向量的 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "5ab9a6afa38a9dbb8cf8e20a1918a0f90401c29413238527e9d7a065c45ccc43",
+      "reason": "协作一致性测试向量的 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "2b7de239c673331584625d0b54b5c4a24fe78850c93487f72a77394726138ceb",
+      "reason": "协作一致性测试向量的 argsDigest/fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "e6636624f07ea465b2136934370daa95502a4ac3b1b4f319dfdacb99359ac5d3",
+      "reason": "协作一致性测试向量的 expected 摘要（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "2f5d8715fccd3fd4adc878f81b43c1cae9c16aee203f9848a319f52969104a17",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reason": "协作一致性测试向量的重复字符 argsDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "reason": "协作一致性测试向量的重复字符 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "reason": "协作一致性测试向量的重复字符摘要（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "39217103ee218f2aa2906444efbdd2d89eaaa77e186c88f024da4a7338ffb90b",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reason": "协作一致性测试向量的重复字符 fingerprint（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "985a1914754abe9aae15f2e4e85fa46afefc875bce94773700ffef19c483a2e2",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/substrate/platform/packages/core/conformance/collaboration.vectors.json",
+      "match": "de287c5014fcd6fda579e92031e05ccd808bab2e0cdb0cf32808bda0b77f6d00",
+      "reason": "协作一致性测试向量的 requestDigest（构造校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-token-pairing-20261201/00-build/apk-sha256.txt",
+      "match": "4a616bc87fadbedd4a8f1e5218d8393f17a9dbecbe45c5a0b3b4d45963f7bd79",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-token-pairing-20261201/01-valid-token/result.json",
+      "match": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+      "reason": "验收证据中的 tokenFingerprint（指纹，非 token 明文）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-token-pairing-20261201/04-auto-renew-regression/result.json",
+      "match": "6f25abc2deba683c4d63dee5321b4693c0b3d3a6329581b862a429e5cbc44cee",
+      "reason": "验收证据中的 tokenFingerprint（指纹，非 token 明文）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/00-build/apk-sha256.txt",
+      "match": "fa3cb99492a3bf00ee1a384e3fd5cc9f0fb0cd30874d2dc4ff69def04c8589a6",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/01-pair/result.json",
+      "match": "ace4483c30ba8ad8cbfe716f1c6b516c45d1bc2887711a069fcbbba7f5fc82be",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/04-rate-limit/setup/01-pair/result.json",
+      "match": "3cddfb051afcc1eb2fe524f50a6b433a2b9a02341ccd1aab19fc7ef32e2db7ef",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/04-rate-limit/setup2/01-pair/result.json",
+      "match": "74492ac08dbd45be71052ba26b8fcb5374a11ae97f9eca4cc7be91e39ba74243",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/04-rate-limit/setup3/01-pair/result.json",
+      "match": "b01116f80af44feaa4485b920d287ca169ff3fbdd6963934128ed40bf9c8c7ff",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/05-overlap/setup/01-pair/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/07-final-smoke/01-pair/result.json",
+      "match": "aa7fa89d6ac2469ef2830d534bd5f948888981a243f4c258dc7f614d666444f4",
+      "reason": "验收证据中的 pc_key_fingerprint（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/07-final-smoke/status/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 last_renew_pc（证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/pc-cert-renew-20261201/status/result.json",
+      "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
+      "reason": "验收证据中的 last_renew_pc（证书指纹，非私钥）",
+      "until": "2027-12-02"
     }
   ],
   "symlinks": []

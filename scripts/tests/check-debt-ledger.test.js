@@ -44,7 +44,7 @@ function entry(over) {
 }
 
 /** 最小可跑的台账 fixture：覆盖完整性检查需要 BASELINE_IDS 与 baselines 存在。 */
-function mkFixture(entries) {
+function mkFixture(entries, guardBody) {
   seq += 1;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `khy-debt-${seq}-`));
   TMP_ROOTS.push(root);
@@ -55,15 +55,19 @@ function mkFixture(entries) {
     fs.writeFileSync(abs, text, 'utf8');
   };
 
-  write('scripts/ci/check-repo-layout.js', "'use strict';\nconst BASELINE_IDS = new Set([]);\n");
+  // guardBody：把 stub 守卫换成会吐 JSON 的版本（--remeasure 要读它的 --json 输出）。
+  // 默认版本什么都不输出 → 回调实测判 guard-failed。
+  write('scripts/ci/check-repo-layout.js', guardBody
+    ? `'use strict';\nconst BASELINE_IDS = new Set([]);\n${guardBody}\n`
+    : "'use strict';\nconst BASELINE_IDS = new Set([]);\n");
   write('scripts/ci/code-standards.baseline.json', JSON.stringify({ baselines: {} }, null, 2));
   write('scripts/ci/fixture-guard.js', "'use strict';\n");
   write('scripts/ci/debt-ledger.json', JSON.stringify({ updated: TODAY, entries }, null, 2));
   return root;
 }
 
-function run(root) {
-  const r = cp.spawnSync(process.execPath, [CHECKER, '--json'], {
+function run(root, extraArgs = []) {
+  const r = cp.spawnSync(process.execPath, [CHECKER, '--json', ...extraArgs], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, KHY_DEBT_LEDGER_ROOT: root },
@@ -164,3 +168,72 @@ test('结构化 measuredHistory 优先于文本，缺失时退回文本', () => 
   const b = run(structuredHigher);
   assert.strictEqual(untraced(b.json).length, 0);
 });
+
+// 本文件只引了裸 test（不引 describe），故这三例平铺在模块顶层。
+// ── 回调实测：守卫「没测」不得被读成「测过是 0」（BUG-024）──────────────────
+//
+// 事故链条（2026-11-22 实测）：check-repo-layout 在 git 不可用时把 dangling-task /
+// cross-layer-require / unresolved-require / extension-id-hardcode 四个 metric
+// 读成 0（假绿）。本守卫的 extractor 原来只读 j.counts[metric]、不读 findings，
+// 于是假零与台账里 measured=0 的条目「对上了」→ 判 match → 据此关闭过条目。
+//
+// 修法：extractor 连 findings 一起看 —— 守卫为该 metric 报了 error，就说明本次
+// **没有读数**，判 unmeasurable（warning）而不是 match。这组用例锁住这个口径：
+//   ① 守卫报 error + counts 里仍有 0  → 必须判 unmeasurable（不能判 match）
+//   ② 守卫报 error + counts 里无该键  → 判 unmeasurable
+//   ③ 守卫不报 error + counts 为 0     → 判 match（正常路径别被修坏）
+const layoutEntry = (over) => entry({
+  id: 'layout.fixture-metric',
+  guard: 'scripts/ci/check-repo-layout.js',
+  metric: 'fixture-metric',
+  measured: 0,
+  status: 'closed',
+  ...over,
+});
+
+const remeasuredOf = (json, id) => (json.remeasured || []).find((r) => r.id === id);
+
+  test('守卫报 error 且 counts 里仍有 0 → 判 unmeasurable，不得判 match', () => {
+    // 这正是假零的形状：counts 读数是 0，但守卫同时说这条「没测成」。
+    const body = `console.log(JSON.stringify({
+  counts: { 'fixture-metric': 0 },
+  findings: [{ id: 'fixture-metric', severity: 'error', message: '扫描未成功' }],
+}));`;
+    const root = mkFixture([layoutEntry()], body);
+    const { json } = run(root, ['--remeasure']);
+
+    const r = remeasuredOf(json, 'layout.fixture-metric');
+    assert.ok(r, 'remeasured 里应有该条目');
+    assert.strictEqual(r.status, 'unmeasurable',
+      `没测成的条目不得判成 match（实际 ${r.status}，actual=${r.actual}）`);
+    assert.strictEqual(r.actual, null);
+    const warns = (json.findings || []).filter((f) => f.rule === 'remeasure-unmeasurable');
+    assert.strictEqual(warns.length, 1, '应有一条 remeasure-unmeasurable warning');
+  });
+
+  test('守卫报 error 且 counts 里无该键 → 判 unmeasurable', () => {
+    const body = `console.log(JSON.stringify({
+  counts: {},
+  findings: [{ id: 'fixture-metric', severity: 'error', message: '扫描未成功' }],
+}));`;
+    const root = mkFixture([layoutEntry()], body);
+    const { json } = run(root, ['--remeasure']);
+
+    const r = remeasuredOf(json, 'layout.fixture-metric');
+    assert.ok(r, 'remeasured 里应有该条目');
+    assert.strictEqual(r.status, 'unmeasurable', `实际 ${r.status}`);
+  });
+
+  test('守卫不报 error 且 counts 为 0 → 判 match（正常路径不被修坏）', () => {
+    const body = `console.log(JSON.stringify({
+  counts: { 'fixture-metric': 0 },
+  findings: [],
+}));`;
+    const root = mkFixture([layoutEntry()], body);
+    const { json } = run(root, ['--remeasure']);
+
+    const r = remeasuredOf(json, 'layout.fixture-metric');
+    assert.ok(r, 'remeasured 里应有该条目');
+    assert.strictEqual(r.status, 'match', `实际 ${r.status}，actual=${r.actual}`);
+    assert.strictEqual(r.actual, 0);
+  });
