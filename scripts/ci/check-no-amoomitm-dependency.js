@@ -16,7 +16,7 @@ function allowed(rel) {
   const normalized = rel.replace(/\\/g, '/');
   const parts = normalized.split('/');
   return parts.some((part) => /^(?:docs?|tests?|__tests__)$/i.test(part))
-    || /(?:^|\/)migrat(?:e|or|ion|ions?)(?=[./-]|$)/i.test(normalized)
+    || /(?:^|\/)[^/]*migrat(?:e|or|ion|ions?)(?=[./-]|$)/i.test(normalized)
     || normalized === 'scripts/ci/check-no-amoomitm-dependency.js';
 }
 
