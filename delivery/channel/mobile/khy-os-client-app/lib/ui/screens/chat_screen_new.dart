@@ -4,9 +4,12 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+
 import '../../core/config/app_config.dart';
+import '../../core/config/api_profiles.dart';
 import '../../core/config/permission_mode.dart';
 import '../../core/drivers/app_driver_registry.dart';
 import '../../core/drivers/driver.dart';
@@ -14,6 +17,9 @@ import '../../core/drivers/driver_event.dart';
 import '../../core/drivers/driver_registry.dart';
 import '../../core/toolhost/tool_host_client.dart';
 import '../../core/gateway/khyos_api.dart';
+import '../../core/family_vault/profile/family_vault_runtime.dart';
+import '../../core/family_vault/crypto/family_vault_crypto.dart';
+import '../../core/family_vault/sync/family_vault_sync_client.dart';
 import '../../core/gateway/zen_errors.dart';
 import '../../core/gateway/zen_gate.dart';
 import '../../core/gateway/zen_models.dart';
@@ -28,7 +34,11 @@ import '../../core/agent/tool_verdict.dart';
 import '../../core/tools/tool_engine.dart';
 import '../../core/tools/builtin_tools.dart';
 import '../../core/authz/dialog_approval_channel.dart';
-import '../../core/wechat/wechat_approval_bridge.dart' show ApprovalGatedToolEngine;
+import '../../core/wechat/wechat_approval_bridge.dart'
+    show ApprovalGatedToolEngine;
+import '../../core/wechat/wechat_file_transfer_sender.dart';
+import '../../core/wechat/wechat_task_scope.dart';
+import '../../core/tools/wechat_tools.dart';
 import '../../core/tools/write_diff.dart';
 import '../../core/tools/tool_protocol.dart';
 import '../../core/services/conversation_db.dart';
@@ -41,9 +51,14 @@ import '../../core/services/device_control.dart';
 import '../../core/services/shell_command_guard.dart';
 import '../../core/services/file_service.dart';
 import '../../core/agent/execution_log.dart';
+import '../../core/agent/agent_loop.dart' show AgentLoop;
+import '../../core/floating/chat_overlay_status.dart';
+import '../../core/floating/floating_task_hub.dart';
+import '../../core/floating/task_state.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/design_tokens.dart';
 import '../../ui/widgets/aurora.dart';
+import '../../ui/widgets/app_components.dart';
 import '../../ui/widgets/tool_card.dart';
 import '../../ui/widgets/chat_message_row.dart';
 import '../../ui/widgets/thinking_block.dart';
@@ -53,6 +68,7 @@ import '../render/envelope_reply_view.dart';
 import '../../ui/widgets/amoo_task_card.dart';
 import '../../ui/widgets/amoo_composer.dart';
 import '../../ui/widgets/model_picker_sheet.dart';
+import '../../ui/widgets/wechat_send_approval_dialog.dart';
 import '../../core/config/model_registry.dart';
 import 'settings_screen_new.dart';
 
@@ -66,6 +82,33 @@ enum AppMode { remote, standalone }
 /// 模型不发给电脑**。否则出口 IP 与设备身份都变成那台电脑的，手机上选的那个
 /// 免费模型根本不会生效。
 enum ZenSendMode { remote, standalone }
+
+final class _ChatTurnContext {
+  const _ChatTurnContext({
+    required this.taskId,
+    required this.origin,
+    required this.conversationId,
+    required this.userMessageId,
+    required this.assistantMessageId,
+    required this.generation,
+  });
+
+  final String taskId;
+  final TaskEntrypoint origin;
+  final String conversationId;
+  final String userMessageId;
+  final String assistantMessageId;
+  final int generation;
+
+  _ChatTurnContext remapConversation(String id) => _ChatTurnContext(
+    taskId: taskId,
+    origin: origin,
+    conversationId: id,
+    userMessageId: userMessageId,
+    assistantMessageId: assistantMessageId,
+    generation: generation,
+  );
+}
 
 ZenSendMode resolveSendMode({required bool remote, required String? model}) {
   if (!remote) return ZenSendMode.standalone;
@@ -86,9 +129,28 @@ String summarizeHistoryTail(List<Map<String, dynamic>> msgs) {
     final role = m['role'] == 'user' ? '用户' : 'AI';
     final content = (m['content'] ?? '').toString();
     buf.writeln(
-        '$role: ${content.length > 100 ? '${content.substring(0, 100)}...' : content}');
+      '$role: ${content.length > 100 ? '${content.substring(0, 100)}...' : content}',
+    );
   }
   return buf.toString().trim();
+}
+
+/// 快捷条 chip 上的「这一句话会由谁回答」。
+///
+/// 目标停在 driver 上时不能显示配置里的模型名：用户看到 mimo 就会以为
+/// 是它在答，而这句话其实交给了 driver（2026-12-01 实拍：chip 与顶栏都
+/// 写着 mimo，回复元数据却是 script）。旧写法只对 amoo 例外，其余 driver
+/// 一律显示模型名——扩到第三个 driver 时就成了默认撒谎。
+String chatTargetLabel(String targetId, String modelName) {
+  if (targetId != ActiveDriverNotifier.kAssistantDriverId) {
+    return AppDriverRegistry.shortName(targetId);
+  }
+  final m = modelName.trim();
+  if (m.isEmpty) return '选模型';
+  // 模型名动辄 40+ 字符（vendor/model:free），chip 宽度有限。
+  // 保留头尾、中间省略：尾部常是版本/免费标记，是区分不同档位的依据。
+  if (m.length <= 18) return m;
+  return '${m.substring(0, 11)}…${m.substring(m.length - 6)}';
 }
 
 /// Redesigned chat screen - clean top bar, tool cards, quick actions
@@ -105,16 +167,21 @@ class ChatScreenNew extends ConsumerStatefulWidget {
   const ChatScreenNew({super.key, this.api, this.visibleTick = 0});
 
   @override
-  ConsumerState<ChatScreenNew> createState() => _ChatScreenNewState();
+  ConsumerState<ChatScreenNew> createState() => ChatScreenNewState();
 }
 
-class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
+class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = ScrollController();
   final List<ChatMessage> _msgs = [];
   bool _busy = false;
+  int _loadGeneration = 0;
+  int _turnGeneration = 0;
+  _ChatTurnContext? _activeTurn;
+  ChatOverlayStatus? _activeStatus;
+  String _pendingSharedText = '';
   String _currentAction = '';
 
   /// 消息行的局部重建通路。见 [ChatRowStore]：正文/思维链/工具卡的每一次改动都
@@ -134,6 +201,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   final Map<String, EnvelopeTurn> _structuredTurns = <String, EnvelopeTurn>{};
 
   AppConfigData? _cfg;
+  FamilyStandaloneCredential? _familyCredential;
+  String _familyProfileId = '';
 
   /// 底部输入框发给谁。见 [ChatTargetNotifier]：为的是消掉"两个输入框"。
   final ChatTargetNotifier _chatTarget = ChatTargetNotifier();
@@ -172,6 +241,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   // 若共用同一个带门引擎会被问两次。host client 包这个引擎，ask 工具与危险
   // 命令在 driver 路径也过同一道门（E-A03）。
   late final ToolEngine _driverToolEngine;
+  late final WechatFileTransferSender _wechatSender;
+  late final ToolDef _wechatSendTool;
+  late final ToolEngine _wechatScopedEngine;
 
   // Session
   String _currentConvId = 'default';
@@ -224,7 +296,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 欢迎页进场只播一次；系统减弱动效时直接落在终帧。取 platformDispatcher
     // 而非 MediaQuery，是因为 initState 里不允许依赖 inherited widget。
     _enterAnim = AnimationController(duration: AppDuration.enter, vsync: this);
-    if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
+    if (WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
       _enterAnim.value = 1;
     } else {
       _enterAnim.forward();
@@ -239,6 +315,12 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _loadConfig();
     _toolEngine = ToolEngine();
     _toolEngine.registerAll(createBuiltinTools());
+    _wechatSender = WechatFileTransferSender(
+      onStage: _onWechatDisplayStage,
+      bridgeSend: _sendWechatViaBridge,
+    );
+    _wechatSendTool = createWechatSendFileTransferTool(_wechatSender);
+    _wechatScopedEngine = ToolEngine()..register(_wechatSendTool);
     _driverToolEngine = ApprovalGatedToolEngine(
       approval: DialogApprovalChannel(confirm: _confirmDriverTool),
     );
@@ -253,6 +335,38 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 会静默丢掉——症状是"我分享了但什么都没发生"。
     WidgetsBinding.instance.addObserver(this);
     _probeAmooDriver();
+  }
+
+  void _onWechatDisplayStage(String stage) {
+    if (!mounted) return;
+    setState(() {
+      _currentAction = switch (stage) {
+        'acquiring_display' => '正在创建微信后台显示…',
+        'releasing_display' => '正在释放微信后台显示…',
+        'released_display' => '微信后台显示已释放',
+        _ => _currentAction,
+      };
+    });
+  }
+
+  Future<Map<String, Object?>> _sendWechatViaBridge(String body) async {
+    try {
+      final raw = await const MethodChannel('com.khyos.khy_os_client/device')
+          .invokeMethod('consoleExec', {
+            'origin': 'manual',
+            'json': jsonEncode({
+              'tool': 'wechat_send',
+              'args': {
+                'contact': '文件传输助手',
+                'text': body,
+                'allow_create': false,
+              },
+            }),
+          });
+      return raw is Map ? Map<String, Object?>.from(raw) : {};
+    } catch (_) {
+      return {};
+    }
   }
 
   /// 探测 amoo 在不在，并据此决定反代那四个入口显不显。
@@ -321,6 +435,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 用户在设置里拨了禁用开关再回 AI 页，入口要当场消失，而不是等重启。
     if (widget.visibleTick != oldWidget.visibleTick) {
       _probeAmooDriver();
+      _loadConfig();
     }
   }
 
@@ -337,6 +452,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     final text = await DeviceControl.consumeSharedText();
     if (text.trim().isEmpty) return;
     if (!mounted) return;
+    if (_busy) {
+      _pendingSharedText = text;
+      return;
+    }
     setState(() {
       _rows.clear();
       _rows.clearToolCards();
@@ -374,14 +493,14 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   bool get _globalSyncEnabled => _cfg?.sessionSyncEnabled ?? true;
 
   bool get _effectiveSyncEnabled => ConversationSync.effectiveEnabled(
-        override: _currentSyncOverride,
-        globalDefault: _globalSyncEnabled,
-      );
+    override: _currentSyncOverride,
+    globalDefault: _globalSyncEnabled,
+  );
 
   ConversationSyncStatus get _currentSyncStatus => _syncStatusOf(
-        override: _currentSyncOverride,
-        lastState: _currentSyncState,
-      );
+    override: _currentSyncOverride,
+    lastState: _currentSyncState,
+  );
 
   /// 抽屉里每一条各自算：摘要带着自己的覆盖和上一次结果。
   ConversationSyncStatus _syncStatusOf({bool? override, String? lastState}) =>
@@ -393,12 +512,12 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       );
 
   IconData _syncIcon(ConversationSyncStatus status) => switch (status) {
-        ConversationSyncStatus.off => Icons.cloud_off,
-        ConversationSyncStatus.standalone => Icons.phone_android,
-        ConversationSyncStatus.pending => Icons.cloud_upload_outlined,
-        ConversationSyncStatus.synced => Icons.cloud_done,
-        ConversationSyncStatus.failed => Icons.cloud_off,
-      };
+    ConversationSyncStatus.off => Icons.cloud_off,
+    ConversationSyncStatus.standalone => Icons.phone_android,
+    ConversationSyncStatus.pending => Icons.cloud_upload_outlined,
+    ConversationSyncStatus.synced => Icons.cloud_done,
+    ConversationSyncStatus.failed => Icons.cloud_off,
+  };
 
   Color _syncColor(ConversationSyncStatus status, AppPalette palette) =>
       switch (status) {
@@ -406,11 +525,73 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         ConversationSyncStatus.failed => palette.error,
         ConversationSyncStatus.pending => palette.primary,
         ConversationSyncStatus.off ||
-        ConversationSyncStatus.standalone =>
-          palette.textSecondary,
+        ConversationSyncStatus.standalone => palette.textSecondary,
       };
 
   // ==================== Send ====================
+
+  Future<ChatOverlayStatus?> _beginChatTurn({
+    required TaskEntrypoint origin,
+    required String conversationId,
+    required String userMessageId,
+    required String assistantMessageId,
+    required String text,
+  }) async {
+    await FloatingTaskHub.instance.ensureStarted();
+    final controller = FloatingTaskHub.instance.controller;
+    if (controller == null || controller.current.isActive) return null;
+    final turn = _ChatTurnContext(
+      taskId: 'chat-${DateTime.now().microsecondsSinceEpoch}',
+      origin: origin,
+      conversationId: conversationId,
+      userMessageId: userMessageId,
+      assistantMessageId: assistantMessageId,
+      generation: ++_turnGeneration,
+    );
+    final status = ChatOverlayStatus(
+      controller: controller,
+      taskId: turn.taskId,
+      origin: origin,
+      conversationId: conversationId,
+      messageId: userMessageId,
+    );
+    status.start(text);
+    if (status.identity == null) return null;
+    _activeTurn = turn;
+    _activeStatus = status;
+    return status;
+  }
+
+  Future<void> _completeChatTurn(
+    _ChatTurnContext turn,
+    ChatOverlayStatus? status, {
+    String? result,
+    String? error,
+    TaskPhase? outcome,
+  }) async {
+    if (error != null && error.isNotEmpty) {
+      _rows.setContent(turn.assistantMessageId, '错误：$error');
+    } else if (result != null) {
+      _rows.setContent(turn.assistantMessageId, result);
+    }
+    await _saveConversation(conversationId: turn.conversationId);
+    if (mounted && turn.generation == _turnGeneration) {
+      setState(() {
+        _busy = false;
+        _currentAction = '';
+        _activeTurn = null;
+        _activeStatus = null;
+      });
+      final pending = _pendingSharedText;
+      _pendingSharedText = '';
+      if (pending.trim().isNotEmpty) _input.text = pending;
+    }
+    status?.finish(
+      resultExcerpt: result,
+      errorMessage: error,
+      outcome: outcome,
+    );
+  }
 
   void _sendMessage() {
     final text = _input.text.trim();
@@ -421,11 +602,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 走通用路径：registry.safeSend + 渲染层只消费 DriverEvent——不认识
     // 任何具体 driver（T2 机制面的最后一环）。
     if (target == 'amoo') {
-      _askAmooFromMainInput();
+      unawaited(_askAmooFromMainInput());
       return;
     }
     if (target != ActiveDriverNotifier.kAssistantDriverId) {
-      _sendViaDriver(target, text);
+      unawaited(_sendViaDriver(target, text));
       return;
     }
 
@@ -445,7 +626,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   Future<void> _reloadConfigThenSend(String text) async {
     await _loadConfig();
     if (!mounted) return;
-    _dispatchSend(text);
+    await _dispatchSend(text);
   }
 
   /// 主输入框对着 amoo 时，把这句话交给反代卡去发。
@@ -462,7 +643,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// **先问卡肯不肯发，再建消息。** 反过来的话，单飞锁拒掉的那几轮也会留下
   /// 「用户气泡 + 空 assistant 气泡」——用户以为自己问过，其实提问根本没出手机，
   /// 而界面没有任何失败提示。那是比不显示更糟的一种假象。
-  void _askAmooFromMainInput() {
+  Future<void> _askAmooFromMainInput() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
     final card = _amooCardKey.currentState;
@@ -475,12 +656,13 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _currentConvId = 'conv_${DateTime.now().millisecondsSinceEpoch}';
     }
     _updateTitleFromFirstMessage(text);
+    final userTimestamp = DateTime.now();
     final userMsg = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: userTimestamp.millisecondsSinceEpoch.toString(),
       conversationId: _currentConvId,
       role: MessageRole.user,
       content: text,
-      timestamp: DateTime.now(),
+      timestamp: userTimestamp,
       source: 'amoo',
     );
     final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
@@ -500,6 +682,19 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _msgs.add(placeholder);
     });
     _scrollToBottom();
+    final status = await _beginChatTurn(
+      origin: TaskEntrypoint.amoo,
+      conversationId: _currentConvId,
+      userMessageId: userMsg.id,
+      assistantMessageId: aid,
+      text: text,
+    );
+    if (status == null) {
+      _rows.setContent(aid, '错误：已有任务正在执行，请等待完成');
+      if (mounted) setState(() => _busy = false);
+      await _saveConversation();
+      return;
+    }
     _amooReplyId = aid;
     _amooBestReply = '';
     card.sendWith(text);
@@ -526,11 +721,25 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   /// amoo 这一轮结束（成功或失败）。占位消息留着——失败也要让用户看到自己
   /// 问过什么、卡在哪儿，而不是整轮消失。
-  void _onAmooFinished() {
+  void _onAmooFinished({String? error, bool unknown = false}) {
+    final turn = _activeTurn;
+    final status = _activeStatus;
+    final reply = _amooBestReply;
     _amooReplyId = null;
     _amooBestReply = '';
-    if (!mounted) return;
-    setState(() => _busy = false);
+    if (turn == null || status == null) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    unawaited(
+      _completeChatTurn(
+        turn,
+        status,
+        result: error == null ? reply : null,
+        error: error,
+        outcome: unknown ? TaskPhase.unknown : null,
+      ),
+    );
   }
 
   /// 经 registry 把一句话交给某个 driver，并把 DriverEvent 画进消息列表。
@@ -538,17 +747,15 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 这是「Render 只消费 DriverEvent」的唯一落地处：content delta 写占位
   /// 气泡、DriverStatus 转等待文案（动作+目标+进度）、DriverFailed 把失败
   /// 写进气泡（不静默、不空气泡、不代答）。新 driver 接入时这里一行不改。
-  void _sendViaDriver(String driverId, String text) {
+  Future<void> _sendViaDriver(String driverId, String text) async {
     final cfg = _cfg;
     if (cfg == null) {
       // 配置还没读回来：先读一次再发。首启第一句话不该被「配置未就绪」
       // 挡掉——driver 路径本来就不需要 API key。
-      AppConfig.loadEffective().then((c) {
-        if (!mounted) return;
-        setState(() => _cfg = c);
-        _sendViaDriver(driverId, text);
-      });
-      return;
+      final loaded = await AppConfig.loadEffective();
+      if (!mounted) return;
+      setState(() => _cfg = loaded);
+      return _sendViaDriver(driverId, text);
     }
     final reg = AppDriverRegistry.instance.registryFor(
       cfg,
@@ -563,12 +770,13 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _currentConvId = 'conv_${DateTime.now().millisecondsSinceEpoch}';
     }
     _updateTitleFromFirstMessage(text);
+    final userTimestamp = DateTime.now();
     final userMsg = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: userTimestamp.millisecondsSinceEpoch.toString(),
       conversationId: _currentConvId,
       role: MessageRole.user,
       content: text,
-      timestamp: DateTime.now(),
+      timestamp: userTimestamp,
       source: driverId,
     );
     final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
@@ -590,8 +798,26 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _input.clear();
     _scrollToBottom();
 
-    final turn = UserTurn(sessionId: _currentConvId, turnId: aid, text: text);
-    _consumeDriverEvents(reg, driverId, turn, aid);
+    final driverTurn = UserTurn(
+      sessionId: _currentConvId,
+      turnId: aid,
+      text: text,
+    );
+    final status = await _beginChatTurn(
+      origin: TaskEntrypoint.driver,
+      conversationId: _currentConvId,
+      userMessageId: userMsg.id,
+      assistantMessageId: aid,
+      text: text,
+    );
+    final chatTurn = _activeTurn;
+    if (status == null || chatTurn == null) {
+      _rows.setContent(aid, '错误：已有任务正在执行，请等待完成');
+      if (mounted) setState(() => _busy = false);
+      await _saveConversation();
+      return;
+    }
+    _consumeDriverEvents(reg, driverId, driverTurn, aid, chatTurn, status);
   }
 
   Future<void> _consumeDriverEvents(
@@ -599,8 +825,12 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     String driverId,
     UserTurn turn,
     String placeholderId,
+    _ChatTurnContext chatTurn,
+    ChatOverlayStatus status,
   ) async {
     final content = StringBuffer();
+    String? driverError;
+    var sawFinish = false;
     try {
       await for (final ev in reg.safeSend(driverId, turn)) {
         if (!mounted) return;
@@ -610,40 +840,96 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               content.write(ev.text);
               _rows.setContent(placeholderId, content.toString());
             }
-            // reasoning 不画进气泡正文（思维链有专属 widget 时再接）。
+          // reasoning 不画进气泡正文（思维链有专属 widget 时再接）。
           case DriverStatus():
             // 状态行走渲染层映射器（T16）：屏幕不自己拼 driver 状态文案。
             // 自己拼一次的代价是 driver 带来的 detail 在这一跳被丢掉——
             // 而降级提示（route_degraded）与每个 driver 的状态目标本来就写在
             // detail 里。映射器认不出的 code 走 default 原样出 detail。
-            setState(() => _currentAction = driverStatusLine(ev).text);
+            final line = driverStatusLine(ev).text;
+            setState(() => _currentAction = line);
+            status.modelRequest(stepNo: 1, hint: line);
           case DriverFailed():
-            final msg = ev.error.toString();
-            _rows.setContent(placeholderId, '本轮失败${ev.retryable ? '（可重试）' : ''}：$msg');
+            driverError = ev.error.toString();
+            _rows.setContent(
+              placeholderId,
+              '本轮失败${ev.retryable ? '（可重试）' : ''}：$driverError',
+            );
           case DriverFinished():
-            break;
+            sawFinish = true;
           default:
             break;
         }
         _scrollToBottom();
       }
+    } catch (e) {
+      driverError = '$e';
+      _rows.setContent(placeholderId, '本轮失败：$e');
     } finally {
-      if (mounted) setState(() => _busy = false);
-      // driver 会话结束（无论成败）都落盘。不存的后果：切个对话再回来，
-      // 这一轮问答连用户气泡一起消失——而用户记得自己问过。主对话路径
-      // （_dispatchSend）一直在存，driver 路径不能是二等公民。
-      await _saveConversation();
+      final reply = content.toString();
+      if (driverError != null) {
+        await _completeChatTurn(chatTurn, status, error: driverError);
+      } else if (sawFinish) {
+        await _completeChatTurn(chatTurn, status, result: reply);
+      } else {
+        await _completeChatTurn(
+          chatTurn,
+          status,
+          error: 'driver 流已结束，但没有收到明确完成信号',
+          outcome: TaskPhase.unknown,
+        );
+      }
     }
   }
 
-  void _dispatchSend(String text) {
-    // 远程模式：检查后端连接
+  Future<void> _dispatchSend(String text) async {
+    if (_mode == AppMode.remote &&
+        WechatTaskScope.isFileTransferSendTask(text)) {
+      _showError('请切换到独立模式', '微信文件传输助手发送由手机本地执行，远程模式暂不支持。');
+      return;
+    }
+    _familyCredential = null;
+    _familyProfileId = '';
+    final familyRuntime = FamilyVaultRuntime.instance;
+    final vaultStatus = await familyRuntime.status();
+    _familyProfileId = vaultStatus.activeProfileId;
+
+    // 远程模式：家庭 Profile 只允许发到已配对且 vault 解锁的可信节点。
+    // 检查发生在写入用户气泡之前；失败不留下“已发送”的假象。
     if (_mode == AppMode.remote) {
       if (_api == null || !_api!.isConnected) {
         _showError('未连接到 khy-os 后端', '请先连接远程后端，或切换到独立模式');
         return;
       }
-      if (resolveSendMode(remote: true, model: _cfg?.model) ==
+      if (_familyProfileId.isNotEmpty) {
+        final connection = await _api!.loadConnection();
+        final deviceId = connection?.deviceId ?? '';
+        if (deviceId.isEmpty) {
+          _showError('可信节点未连接', '配对内容缺少 deviceId；请重新配对支持家庭保险库的可信节点。');
+          return;
+        }
+        final client = FamilyVaultSyncClient(
+          baseUrl: connection!.apiBaseUrl,
+          token: connection.accessToken ?? '',
+          deviceId: familyRuntime.store.deviceId,
+        );
+        familyRuntime.configureRemote(
+          client: client,
+          gate: RemoteVaultGate(
+            probe: HttpRemoteVaultStatusProbe(client),
+            isTrustedDevice: (candidate) => candidate == deviceId,
+          ),
+        );
+        try {
+          await familyRuntime.assertRemoteNodeReady(deviceId);
+        } on RemoteVaultReadyException catch (error) {
+          _showError('远程家庭保险库不可用', error.message);
+          return;
+        } catch (_) {
+          _showError('远程家庭保险库不可用', '可信节点未连接');
+          return;
+        }
+      } else if (resolveSendMode(remote: true, model: _cfg?.model) ==
           ZenSendMode.standalone) {
         _mode = AppMode.standalone;
         _connStatus = null;
@@ -651,13 +937,27 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       }
     }
     if (_mode == AppMode.standalone) {
-      // 独立模式：检查 API 配置
-      if (_cfg == null || !_cfg!.isConfigured) {
+      if (_familyProfileId.isNotEmpty) {
+        try {
+          _familyCredential = await familyRuntime.resolveStandaloneCredential();
+        } on FamilyVaultException catch (error) {
+          _showError('家庭保险库不可用', error.message);
+          return;
+        } catch (_) {
+          _showError('家庭保险库不可用', '请先解锁家庭保险库并绑定可用 Key。');
+          return;
+        }
+        if (_familyCredential!.endpoint.isEmpty ||
+            _familyCredential!.model.isEmpty) {
+          _showError('家庭 Profile 未配置完整', '请设置 Endpoint 与默认模型。');
+          return;
+        }
+      } else if (_cfg == null || !_cfg!.isConfigured) {
         _showError('API 未配置', '请先到设置页选择提供商和模型');
         return;
       }
     }
-    
+
     // 第一次发送前定下会话 id：'default' 是所有新装 App 共用的占位值，拿它
     // 落盘会让两台设备的第一个对话挤进同一个共享会话。
     if (_currentConvId == 'default') {
@@ -667,12 +967,13 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 用户消息 + 空 assistant 占位合并成一次 setState。原来是两次（中间还夹着
     // 一次 _scrollToBottom），同帧两次全屏重建没有任何收益；而且旧写法里第二次
     // setState 之后没有再贴底，刚追加的占位符可能落在视口外。
+    final userTimestamp = DateTime.now();
     final userMsg = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: userTimestamp.millisecondsSinceEpoch.toString(),
       conversationId: _currentConvId,
       role: MessageRole.user,
       content: text,
-      timestamp: DateTime.now(),
+      timestamp: userTimestamp,
     );
     final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
     final placeholder = ChatMessage(
@@ -692,26 +993,69 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _input.clear();
     _scrollToBottom();
 
+    final status = await _beginChatTurn(
+      origin: _mode == AppMode.remote
+          ? TaskEntrypoint.remote
+          : TaskEntrypoint.chat,
+      conversationId: _currentConvId,
+      userMessageId: userMsg.id,
+      assistantMessageId: aid,
+      text: text,
+    );
+    final turn = _activeTurn;
+    if (status == null || turn == null) {
+      _rows.setContent(aid, '错误：已有任务正在执行，请等待完成');
+      if (mounted) setState(() => _busy = false);
+      await _saveConversation();
+      return;
+    }
     if (_mode == AppMode.remote) {
-      _sendRemote(text, aid);
+      _sendRemote(text, aid, turn, status);
     } else {
-      _sendWithAgentLoop(aid);
+      _sendWithAgentLoop(aid, text, turn, status);
     }
   }
 
-  Future<void> _sendWithAgentLoop(String id) async {
+  Future<void> _sendWithAgentLoop(
+    String id,
+    String userText,
+    _ChatTurnContext turn,
+    ChatOverlayStatus overlay,
+  ) async {
+    final wechatScoped = WechatTaskScope.isFileTransferSendTask(userText);
+    final quotedWechatBody = wechatScoped
+        ? WechatTaskScope.extractQuotedBody(userText)
+        : null;
+    final activeEngine = wechatScoped ? _wechatScopedEngine : _toolEngine;
+    final familyCredential = _familyCredential;
+    final requestConfig = familyCredential == null
+        ? _cfg!
+        : _cfg!.copyWith(
+            baseUrl: familyCredential.endpoint,
+            model: familyCredential.model,
+          );
+    final requestKey = familyCredential?.secret ?? _cfg!.effectiveApiKey;
     final execLog = ExecutionLog(
       conversationId: _currentConvId,
-      userMessage: _msgs.isNotEmpty ? _msgs.last.content : '',
+      userMessage: userText,
     );
+    var wechatTaskAcquired = false;
+    if (wechatScoped && !_wechatSender.beginTask()) {
+      _rows.setContent(id, '错误：已有微信发送任务正在执行，请勿重复调用');
+      await _completeChatTurn(turn, overlay, error: '已有微信发送任务正在执行，请勿重复调用');
+      return;
+    }
+    if (wechatScoped) wechatTaskAcquired = true;
 
     try {
       final h = _msgs
           .where((m) => m.content.isNotEmpty && m.id != id)
-          .map((m) => {
-                'role': m.role == MessageRole.user ? 'user' : 'assistant',
-                'content': m.content,
-              })
+          .map(
+            (m) => {
+              'role': m.role == MessageRole.user ? 'user' : 'assistant',
+              'content': m.content,
+            },
+          )
           .toList();
       // 系统提示分三段拼：身份 → 项目画像 → 技能与协议。
       //
@@ -723,25 +1067,38 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       // 不知道自己在维护 khy-os、也不知道文件会落到哪——那种 agent 下次就可能
       // 自动 commit 或把密钥写进源码，不是它坏，是没人告诉它不许。
       final blocks = <String>[];
-      if (_cfg!.systemPrompt.isNotEmpty) {
-        blocks.add(_cfg!.systemPrompt);
+      if (requestConfig.systemPrompt.isNotEmpty) {
+        blocks.add(requestConfig.systemPrompt);
       } else {
-        blocks.add('你是 khy-os AI 助手，运行在用户的 Android 手机上。'
-            '你可以帮用户打开应用、管理剪贴板、计算数学表达式、执行无障碍操作等。'
-            '使用工具完成用户请求。');
-        blocks.add(ProjectProfileText.section(
-          workspaceRoot: _currentWorkspaceRoot,
-        ));
+        blocks.add(
+          '你是 khy-os AI 助手，运行在用户的 Android 手机上。'
+          '你可以帮用户打开应用、管理剪贴板、计算数学表达式、执行无障碍操作等。'
+          '使用工具完成用户请求。',
+        );
+        blocks.add(
+          ProjectProfileText.section(workspaceRoot: _currentWorkspaceRoot),
+        );
       }
-      blocks.add(_buildSkillsSummary());
+      if (wechatScoped) {
+        blocks.add(
+          '当前是微信文件传输助手发送任务。只允许调用 '
+          'wechat_send_file_transfer。message 必须是用户请求中连续出现的精确正文，'
+          '不得改写、删减空格或标点，也不要添加解释。'
+          '${quotedWechatBody == null ? '' : '用户引号中的正文是：\n$quotedWechatBody\n'}\n'
+          '禁止使用 shell、amoo_ask 或任何分步无障碍工具。',
+        );
+      } else {
+        blocks.add(_buildSkillsSummary());
+      }
       blocks.add(ToolProtocol.textProtocolInstructions);
-      final sysPrompt =
-          blocks.where((b) => b.trim().isNotEmpty).join('\n\n');
-      final tools = _toolEngine.toFunctionSchemas();
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(minutes: 5),
-      ));
+      final sysPrompt = blocks.where((b) => b.trim().isNotEmpty).join('\n\n');
+      final tools = activeEngine.toFunctionSchemas();
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
 
       final messages = <Map<String, dynamic>>[
         {'role': 'system', 'content': sysPrompt},
@@ -749,18 +1106,41 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       ];
 
       // 免费档模型指到非官方根时直接说清，不发一条注定被拒的请求。
-      final endpointProblem =
-          freeModelEndpointProblem(_cfg!.baseUrl, _cfg!.model);
+      final endpointProblem = freeModelEndpointProblem(
+        requestConfig.baseUrl,
+        requestConfig.model,
+      );
       if (endpointProblem != null) {
-        _setError(id, endpointProblem);
+        await _completeChatTurn(turn, overlay, error: endpointProblem);
         return;
       }
 
-      for (var loop = 0; loop < 5; loop++) {
-        _currentAction = loop == 0 ? '分析请求' : '继续执行 ($loop/4)';
+      Future<void> finishWechatTask({
+        required bool success,
+        required String message,
+      }) async {
+        if (success) {
+          execLog.finish(message);
+        } else {
+          execLog.fail(message);
+        }
+        _logExecution(execLog);
+        await _completeChatTurn(
+          turn,
+          overlay,
+          result: success ? message : null,
+          error: success ? null : message,
+        );
+      }
+
+      for (var loop = 0; loop < AgentLoop.maxSteps; loop++) {
+        _currentAction = loop == 0
+            ? '分析请求'
+            : '继续执行 (${loop + 1}/${AgentLoop.maxSteps})';
+        overlay.modelRequest(stepNo: loop + 1);
         if (mounted) setState(() {});
         final requestData = {
-          'model': _cfg!.model,
+          'model': requestConfig.model,
           'messages': messages,
           'temperature': 0.7,
           'max_tokens': 4096,
@@ -769,8 +1149,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
         final data = await ZenGate.postChatCompletion(
           dio: dio,
-          baseUrl: _cfg!.baseUrl,
-          apiKey: _cfg!.effectiveApiKey,
+          baseUrl: requestConfig.baseUrl,
+          apiKey: requestKey,
           body: requestData,
         );
 
@@ -783,10 +1163,15 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         // 原来只读 content，这一段被静默丢弃——DeepSeek / GLM 这类模型默认就吐。
         // 走整段替换而不是累加：非流式一次拿完，没有增量可言。
         final reasoningRaw = msg?['reasoning_content'] ?? msg?['reasoning'];
-        if (reasoningRaw != null) _rows.setReasoning(id, reasoningRaw.toString());
+        if (reasoningRaw != null) {
+          _rows.setReasoning(id, reasoningRaw.toString());
+          overlay.modelRequest(stepNo: loop + 1, hint: reasoningRaw.toString());
+        }
 
         // 检测是否需要文本协议（模型不支持原生 function calling）
-        final useTextProtocol = ToolProtocol.needsTextProtocol(_cfg!.model);
+        final useTextProtocol = ToolProtocol.needsTextProtocol(
+          requestConfig.model,
+        );
 
         List<ParsedToolCall> toolCalls;
         if (nativeToolCalls != null && nativeToolCalls.isNotEmpty) {
@@ -816,14 +1201,45 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           _setContent(id, cleanContent);
         } else {
           // 无工具调用 → 结束
-          if (content.isNotEmpty) {
-            _setContent(id, ToolProtocol.stripToolCalls(content));
+          if (wechatScoped) {
+            await finishWechatTask(
+              success: false,
+              message: '模型未执行微信发送工具，任务未完成',
+            );
+            return;
           }
-          if (content.isEmpty) _setError(id, '无响应内容');
-          execLog.finish(content);
-          _logExecution(execLog);
-          await _saveConversation();
+          if (content.isNotEmpty) {
+            final finalContent = ToolProtocol.stripToolCalls(content);
+            execLog.finish(finalContent);
+            _logExecution(execLog);
+            await _completeChatTurn(turn, overlay, result: finalContent);
+          } else {
+            execLog.fail('模型未返回内容');
+            _logExecution(execLog);
+            await _completeChatTurn(turn, overlay, error: '模型未返回内容');
+          }
           return;
+        }
+
+        if (wechatScoped &&
+            (toolCalls.length != 1 ||
+                toolCalls.single.name != 'wechat_send_file_transfer')) {
+          await finishWechatTask(
+            success: false,
+            message: '微信发送任务只能调用 wechat_send_file_transfer',
+          );
+          return;
+        }
+        if (wechatScoped) {
+          final body = toolCalls.single.args['message'];
+          if (body is! String ||
+              !WechatTaskScope.isExactBodySubstring(body, userText)) {
+            await finishWechatTask(
+              success: false,
+              message: '消息正文不是用户原文的精确片段，已阻止发送；请重试',
+            );
+            return;
+          }
         }
 
         if (content.isEmpty && toolCalls.isNotEmpty) {
@@ -857,23 +1273,49 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
           // 执行工具（危险命令需用户批准）
           ToolResult result;
-          if (await _needsApproval(toolName, args)) {
+          final toolRegistered = activeEngine.getTool(toolName) != null;
+          if (toolRegistered && await _needsApproval(toolName, args)) {
+            if (toolName == 'wechat_send_file_transfer') {
+              overlay.approvalWaiting(toolName: toolName, target: '文件传输助手');
+            }
             final approved = await _showApprovalDialog(toolName, args, label);
+            if (toolName == 'wechat_send_file_transfer') {
+              overlay.approvalResolved();
+            }
             if (!approved) {
               result = ToolResult.fail('用户拒绝了该操作');
               _rows.toolCards.last = ToolCardData.failed(
-                index: step.index, toolName: toolName, label: label,
-                args: args, error: '用户拒绝', durationMs: 0);
+                index: step.index,
+                toolName: toolName,
+                label: label,
+                args: args,
+                error: '用户拒绝',
+                durationMs: 0,
+              );
               _rows.notifyToolCards();
+              overlay.toolFinished(
+                stepNo: loop + 1,
+                toolName: toolName,
+                success: false,
+                output: '用户拒绝',
+              );
+              if (wechatScoped) {
+                await finishWechatTask(success: false, message: '用户拒绝发送微信消息');
+                return;
+              }
               _feedBack(messages, toolName, result, useTextProtocol);
               continue;
             }
             // auto 档的"记住"只在这里生效，而且只记**批准过**的。
             // 拒绝不记：用户这次不想让它跑，不等于下次也不想问。
-            _approvedThisSession.add(toolName);
+            // 微信真实发送不记：批准必须绑定这一次的精确正文。
+            if (toolName != 'wechat_send_file_transfer') {
+              _approvedThisSession.add(toolName);
+            }
           }
           final startT = DateTime.now();
-          result = await _toolEngine.execute(toolName, args);
+          overlay.toolStarted(stepNo: loop + 1, toolName: toolName, args: args);
+          result = await activeEngine.execute(toolName, args);
           final elapsed = DateTime.now().difference(startT).inMilliseconds;
 
           // 记录结果
@@ -912,36 +1354,74 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           // 模型没法把一次失败读成一次成功。五处回喂点都用它，理由见
           // tool_verdict.dart 的库注释。
           final verdict = ToolVerdictFactory.of(toolName, result);
+          overlay.toolFinished(
+            stepNo: loop + 1,
+            toolName: toolName,
+            success: result.success,
+            output: result.output,
+          );
+          if (wechatScoped) {
+            final verified =
+                result.success && result.metadata?['state'] == 'verified';
+            await finishWechatTask(
+              success: verified,
+              message: verified
+                  ? '已向微信“文件传输助手”发送并验证：${args['message']}'
+                  : result.output,
+            );
+            return;
+          }
           _setContent(id, '$content\n\n${verdict.userLabel}: $label');
-          messages.add(ToolVerdictFactory.toolMessage(
-            tool: toolName,
-            result: result,
-            useTextProtocol: useTextProtocol,
-            callId: '${DateTime.now().millisecondsSinceEpoch}',
-          ));
+          messages.add(
+            ToolVerdictFactory.toolMessage(
+              tool: toolName,
+              result: result,
+              useTextProtocol: useTextProtocol,
+              callId: '${DateTime.now().millisecondsSinceEpoch}',
+            ),
+          );
         }
       }
 
-      execLog.finish('达到最大步骤数');
+      const message = '已达到最大步骤数（${AgentLoop.maxSteps}），任务可能未完成，请继续或拆分任务';
+      execLog.fail(message);
       _logExecution(execLog);
-      await _saveConversation();
-    } on DioException catch (e) {
-      _handleDioErr(e, id);
-      execLog.fail('网络错误: ${e.message}');
-      _logExecution(execLog);
-    } catch (e) {
-      _logger.recordError(
-        code: ErrorCode.unknown,
-        message: '对话异常',
-        category: LogCategory.api,
-        context: {'mode': _mode.name, 'model': _cfg?.model ?? ''},
-        exception: e,
+      await _completeChatTurn(
+        turn,
+        overlay,
+        error: message,
+        outcome: TaskPhase.unknown,
       );
-      execLog.fail('异常: $e');
+    } on DioException catch (e) {
+      final message = familyCredential != null
+          ? '家庭 Key 请求失败，请检查网络或 Profile 配置'
+          : _handleDioErr(e);
+      execLog.fail(familyCredential != null ? '网络错误' : '网络错误: ${e.message}');
       _logExecution(execLog);
-      _setError(id, '发生错误：$e');
+      await _completeChatTurn(turn, overlay, error: message);
+    } catch (e) {
+      if (familyCredential == null) {
+        _logger.recordError(
+          code: ErrorCode.unknown,
+          message: '对话异常',
+          category: LogCategory.api,
+          context: {'mode': _mode.name, 'model': _cfg?.model ?? ''},
+          exception: e,
+        );
+      }
+      execLog.fail(familyCredential == null ? '异常: $e' : '家庭 Key 请求异常');
+      _logExecution(execLog);
+      await _completeChatTurn(
+        turn,
+        overlay,
+        error: familyCredential == null ? '发生错误：$e' : '家庭 Key 请求失败',
+      );
     } finally {
-      if (mounted) {
+      if (wechatScoped && wechatTaskAcquired) {
+        _wechatSender.endTask();
+      }
+      _familyCredential = null;
+      if (mounted && _activeTurn?.generation == turn.generation) {
         setState(() {
           _busy = false;
           _currentAction = '';
@@ -956,8 +1436,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   /// 记录执行日志
   void _logExecution(ExecutionLog log) {
-    _logger.i(LogCategory.api, '执行完成',
-        details: log.toJson());
+    _logger.i(LogCategory.api, '执行完成', details: log.toJson());
     // 写入本地日志文件
     _logger.log(
       LogLevel.info,
@@ -986,18 +1465,30 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   /// 远程模式：通过 khy-os 后端发送消息
-  Future<void> _sendRemote(String text, String id) async {
+  Future<void> _sendRemote(
+    String text,
+    String id,
+    _ChatTurnContext turn,
+    ChatOverlayStatus status,
+  ) async {
+    var conversationId = turn.conversationId;
+    var sawDone = false;
+    String? remoteError;
     try {
       final h = _msgs
           .where((m) => m.content.isNotEmpty && m.id != id)
-          .map((m) => {
-                'role': m.role == MessageRole.user ? 'user' : 'assistant',
-                'content': m.content,
-              })
+          .map(
+            (m) => {
+              'role': m.role == MessageRole.user ? 'user' : 'assistant',
+              'content': m.content,
+            },
+          )
           .toList();
       // 最后一条就是刚发出去的这句。后端会自己把本轮问题追加给模型，
       // 再带一份过去等于让模型把同一个问题读两遍。
-      if (h.isNotEmpty && h.last['role'] == 'user' && h.last['content'] == text) {
+      if (h.isNotEmpty &&
+          h.last['role'] == 'user' &&
+          h.last['content'] == text) {
         h.removeLast();
       }
 
@@ -1005,15 +1496,23 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       await for (final ev in _api!.streamChat(
         question: text,
         history: h,
+        profileId: _familyProfileId.isEmpty ? null : _familyProfileId,
         // 关掉同步就不报 sessionId。后端只对报了 id 的调用方写共享会话，
         // 不报即"只存本机"——这个开关只能由客户端表达，服务端没有对端开关。
-        sessionId: syncOn ? _currentConvId : null,
+        sessionId: syncOn ? conversationId : null,
       )) {
         final t = ev['type'];
         if (t == 'start' || t == 'done') {
           // 以后端回显为准：它才是真正落进共享会话的那个 id。
           final sid = ev['sessionId'];
-          if (sid is String && sid.isNotEmpty) _currentConvId = sid;
+          if (sid is String && sid.isNotEmpty) {
+            conversationId = sid;
+            status.remapConversation(sid);
+            if (_activeTurn?.generation == turn.generation) {
+              _activeTurn = turn.remapConversation(sid);
+              _currentConvId = sid;
+            }
+          }
         }
         if (t == 'chunk') {
           _appendContent(id, (ev['content'] ?? '').toString());
@@ -1027,20 +1526,21 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           final mid = ev['msg_id'];
           final rawBlocks = ev['blocks'];
           if (mid is String && mid.isNotEmpty && rawBlocks is List) {
-            final turn = _envelopeBuffer.absorbBlocks(
+            final blockTurn = _envelopeBuffer.absorbBlocks(
               msgId: mid,
               rawBlocks: List<Object?>.from(rawBlocks),
               localId: id,
             );
-            if (turn != null) {
+            if (blockTurn != null) {
               if (!_structuredTurns.containsKey(id)) {
-                setState(() => _structuredTurns[id] = turn);
+                setState(() => _structuredTurns[id] = blockTurn);
               }
-              _rows.setContent(id, turn.plainProjection());
+              _rows.setContent(id, blockTurn.plainProjection());
               _scrollToBottom();
             }
           }
         } else if (t == 'done') {
+          sawDone = true;
           final c = ev['content'];
           if (c != null) {
             final text = c.toString();
@@ -1051,7 +1551,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               final open = _structuredTurns[id];
               if (open != null && open.state == TurnState.receiving) {
                 open.applyPlan(
-                  RenderPlan(EnvelopeTier.l3Plain, structured: false, text: text),
+                  RenderPlan(
+                    EnvelopeTier.l3Plain,
+                    structured: false,
+                    text: text,
+                  ),
                 );
                 _rows.setContent(id, open.plainProjection());
               } else {
@@ -1076,27 +1580,41 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           }
         } else if (t == 'error') {
           if (syncOn) _currentSyncState = ConversationSync.stateFailed;
-          final msg = (ev['message'] ?? '远程请求失败').toString();
+          remoteError = (ev['message'] ?? '远程请求失败').toString();
           // 结构化轮已开：保已收块 + failed 状态行（A 阶段 T5），失败行的
           // 措辞归 EnvelopeTurn，这里不代答。旧路径行为不变。
-          if (!_envelopeBuffer.failByLocalId(id, msg)) {
-            _setError(id, msg);
+          if (!_envelopeBuffer.failByLocalId(id, remoteError)) {
+            _rows.setContent(id, '错误：$remoteError');
           }
           return;
         }
       }
-      await _saveConversation();
     } catch (e) {
       _logger.e(LogCategory.api, '远程请求失败', error: e);
       // 这一轮根本没到电脑，别让上一轮的"已同步"继续挂着。
       if (_effectiveSyncEnabled) {
         _currentSyncState = ConversationSync.stateFailed;
       }
-      if (!_envelopeBuffer.failByLocalId(id, '$e')) {
-        _setError(id, 'khy-os 连接失败：$e');
+      remoteError = 'khy-os 连接失败：$e';
+      if (!_envelopeBuffer.failByLocalId(id, remoteError)) {
+        _rows.setContent(id, '错误：$remoteError');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      final messageIndex = _msgs.indexWhere((m) => m.id == id);
+      final reply = messageIndex >= 0 ? _msgs[messageIndex].content : '';
+      final completedTurn = turn.remapConversation(conversationId);
+      if (remoteError != null) {
+        await _completeChatTurn(completedTurn, status, error: remoteError);
+      } else if (sawDone) {
+        await _completeChatTurn(completedTurn, status, result: reply);
+      } else {
+        await _completeChatTurn(
+          completedTurn,
+          status,
+          error: '远程流已结束，但没有收到明确完成信号',
+          outcome: TaskPhase.unknown,
+        );
+      }
     }
   }
 
@@ -1116,8 +1634,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   void _updateTitleFromFirstMessage(String text) {
     if (_currentTitle == '新对话' && text.isNotEmpty) {
-      setState(() => _currentTitle =
-          text.length > 20 ? '${text.substring(0, 20)}...' : text);
+      setState(
+        () => _currentTitle = text.length > 20
+            ? '${text.substring(0, 20)}...'
+            : text,
+      );
     }
   }
 
@@ -1128,23 +1649,26 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 文件却不在这"——没有任何一方会报错。所以每次切换对话都推一次，
   /// 包括 null（没挑），那意味着恢复 App 私有目录。
   Future<void> _applyWorkspaceRoot(String? root) async {
-    await FileService.setWorkRoot(
-        ConversationWorkspace.effectiveRoot(root));
+    await FileService.setWorkRoot(ConversationWorkspace.effectiveRoot(root));
   }
 
-  Future<void> _saveConversation() async {
+  Future<void> _saveConversation({String? conversationId}) async {
     if (_msgs.isEmpty) return;
     final conv = Conversation(
-      id: _currentConvId,
+      id: conversationId ?? _currentConvId,
       title: _currentTitle,
-      messages: _msgs.map((m) => ChatMsg(
-        role: m.role == MessageRole.user ? 'user' : 'assistant',
-        content: m.content,
-        // 思维链必须跟着存，否则切会话再切回那段"先想"就没了。取消息自己的
-        // 字段而不是行 store 的存档——前者是唯一真源（见 ChatRowStore）。
-        reasoning: m.reasoning,
-        timestamp: m.timestamp,
-      )).toList(),
+      messages: _msgs
+          .map(
+            (m) => ChatMsg(
+              role: m.role == MessageRole.user ? 'user' : 'assistant',
+              content: m.content,
+              // 思维链必须跟着存，否则切会话再切回那段"先想"就没了。取消息自己的
+              // 字段而不是行 store 的存档——前者是唯一真源（见 ChatRowStore）。
+              reasoning: m.reasoning,
+              timestamp: m.timestamp,
+            ),
+          )
+          .toList(),
       // 少了这一行，用户挑的工作目录会在下一次保存时静默消失——而界面
       // 上什么都不会提示。
       workspaceRoot: _currentWorkspaceRoot,
@@ -1152,10 +1676,26 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       syncState: _currentSyncState,
     );
     await ConversationDB.save(conv);
-    await _loadConversations();
+    try {
+      await _loadConversations();
+    } catch (_) {
+      // The turn is persisted; a drawer refresh failure must not block terminal
+      // projection or leave the controller permanently active.
+    }
   }
 
-  void _newConversation() {
+  Future<bool> startNewTask({String? prefill}) async {
+    if (_busy) return false;
+    _newConversation(closeDrawer: false);
+    if (prefill != null && mounted) _input.text = prefill;
+    return true;
+  }
+
+  void _newConversation({bool closeDrawer = true}) {
+    if (_busy) {
+      _showBusySwitchNotice();
+      return;
+    }
     setState(() {
       _rows.clear();
       _rows.clearToolCards();
@@ -1169,13 +1709,36 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _currentSyncOverride = null;
       _currentSyncState = null;
     });
-    if (mounted) Navigator.pop(context);
+    if (closeDrawer && mounted) Navigator.pop(context);
   }
 
-  Future<void> _loadConversation(String id) async {
+  Future<bool> openConversation(String id, {String? revealMessageId}) async {
+    if (_busy) return false;
+    return _loadConversation(
+      id,
+      closeDrawer: false,
+      revealMessageId: revealMessageId,
+    );
+  }
+
+  Future<bool> _loadConversation(
+    String id, {
+    bool closeDrawer = true,
+    String? revealMessageId,
+  }) async {
+    if (_busy) {
+      _showBusySwitchNotice();
+      return false;
+    }
+    final generation = ++_loadGeneration;
     final conv = await ConversationDB.load(id);
-    if (conv == null) return;
+    if (!mounted || generation != _loadGeneration) return false;
+    if (conv == null) {
+      _showError('会话不存在', '无法打开这个会话，可能已被删除。');
+      return false;
+    }
     setState(() {
+      _msgs.clear();
       _rows.clear();
       _rows.clearToolCards();
       // turn 归属会话：换会话（新建/载入/分享开新）一并清渲染现场。
@@ -1190,24 +1753,52 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       for (final msg in conv.messages) {
         // 不叫 id：那会盖住本方法的入参（会话 id），而下面还要用 conv.id。
         final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
-        _msgs.add(ChatMessage(
-          id: msgId,
-          conversationId: conv.id,
-          role: msg.role == 'user' ? MessageRole.user : MessageRole.assistant,
-          content: msg.content,
-          // 老会话没有这个键 → null → 不渲染思维链块，行为一字不变。
-          reasoning: msg.reasoning,
-          timestamp: msg.timestamp,
-        ));
+        _msgs.add(
+          ChatMessage(
+            id: msgId,
+            conversationId: conv.id,
+            role: msg.role == 'user' ? MessageRole.user : MessageRole.assistant,
+            content: msg.content,
+            // 老会话没有这个键 → null → 不渲染思维链块，行为一字不变。
+            reasoning: msg.reasoning,
+            timestamp: msg.timestamp,
+          ),
+        );
         // 还要灌进行 store：行 notifier 首建时读的是 store 的思维链存档，
         // 只写 ChatMessage 的话那一行永远渲染不出块来——这正是本 bug 的读侧。
         _rows.setReasoning(msgId, msg.reasoning ?? '');
       }
     });
-    if (mounted) Navigator.pop(context);
+    if (revealMessageId != null) {
+      final index = _msgs.indexWhere((m) => m.id == revealMessageId);
+      if (index >= 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scroll.hasClients) return;
+          final target = index * 160.0;
+          _scroll.animateTo(
+            target.clamp(0.0, _scroll.position.maxScrollExtent),
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+          );
+        });
+      }
+    } else {
+      _scrollToBottom();
+    }
+    if (closeDrawer && mounted) Navigator.pop(context);
+    return true;
+  }
+
+  void _showBusySwitchNotice() {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('当前任务正在执行，完成后才能切换会话')));
   }
 
   Future<void> _deleteConversation(String id) async {
+    if (_busy && _currentConvId == id) {
+      _showBusySwitchNotice();
+      return;
+    }
     await ConversationDB.delete(id);
     if (_currentConvId == id) {
       _newConversation();
@@ -1246,8 +1837,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     required double tint,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
     EdgeInsetsGeometry margin = EdgeInsets.zero,
-    BorderRadius borderRadius =
-        const BorderRadius.all(Radius.circular(AppRadius.large)),
+    BorderRadius borderRadius = const BorderRadius.all(
+      Radius.circular(AppRadius.large),
+    ),
     bool showBorder = true,
   }) {
     return Padding(
@@ -1255,8 +1847,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       child: ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
-          filter:
-              ui.ImageFilter.blur(sigmaX: AppGlass.sigma, sigmaY: AppGlass.sigma),
+          filter: ui.ImageFilter.blur(
+            sigmaX: AppGlass.sigma,
+            sigmaY: AppGlass.sigma,
+          ),
           child: Container(
             padding: padding,
             decoration: BoxDecoration(
@@ -1264,7 +1858,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               borderRadius: borderRadius,
               border: showBorder
                   ? Border.all(
-                      color: palette.glassStroke, width: AppStroke.thin)
+                      color: palette.glassStroke,
+                      width: AppStroke.thin,
+                    )
                   : null,
             ),
             child: child,
@@ -1276,8 +1872,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   Duration _animDur(Duration base) =>
       MediaQuery.maybeOf(context)?.disableAnimations ?? false
-          ? Duration.zero
-          : base;
+      ? Duration.zero
+      : base;
 
   /// 头部 slab：60dp 顶栏 + 能力条共用一层 blur。五件套从顶栏移走后，
   /// 标题列拿到整行宽度，不再把「khy-os」挤成两行。
@@ -1294,16 +1890,22 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             height: 60,
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.cardPadNarrow),
+                horizontal: AppSpacing.cardPadNarrow,
+              ),
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(Icons.menu_rounded,
-                        size: 22, color: palette.textSecondary),
+                    icon: Icon(
+                      Icons.menu_rounded,
+                      size: 22,
+                      color: palette.textSecondary,
+                    ),
                     onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                     tooltip: '会话列表',
-                    constraints:
-                        const BoxConstraints(minWidth: 40, minHeight: 40),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
                     padding: EdgeInsets.zero,
                   ),
                   const SizedBox(width: AppSpacing.dense),
@@ -1318,11 +1920,14 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                         Row(
                           children: [
                             Flexible(
-                              child: Text('khy-os',
+                              child: Text(
+                                'khy-os',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppText.title
-                                    .copyWith(color: palette.textPrimary)),
+                                style: AppText.title.copyWith(
+                                  color: palette.textPrimary,
+                                ),
+                              ),
                             ),
                             const SizedBox(width: AppSpacing.dense),
                             _statusDot(palette),
@@ -1332,26 +1937,36 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                           _currentModelLabel(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.secondary
-                              .copyWith(color: palette.textSecondary),
+                          style: AppText.secondary.copyWith(
+                            color: palette.textSecondary,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.settings_rounded,
-                        size: 22, color: palette.textSecondary),
+                    icon: Icon(
+                      Icons.settings_rounded,
+                      size: 22,
+                      color: palette.textSecondary,
+                    ),
                     onPressed: () async {
-                      await Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const SettingsScreenNew()));
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreenNew(),
+                        ),
+                      );
                       // 设置页可能改了全局同步默认或工具许可模式。回来不重读，
                       // 同步 chip 会继续按旧值说话——而它正是用户来这一页
                       // 想核对的那句话。
                       if (mounted) _loadConfig();
                     },
                     tooltip: '设置',
-                    constraints:
-                        const BoxConstraints(minWidth: 40, minHeight: 40),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
                     padding: EdgeInsets.zero,
                   ),
                 ],
@@ -1376,7 +1991,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       onTap: _openSyncSheet,
       child: Container(
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.dense, vertical: 5),
+          horizontal: AppSpacing.dense,
+          vertical: 5,
+        ),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppRadius.small),
@@ -1390,8 +2007,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           children: [
             Icon(_syncIcon(status), size: 12, color: color),
             const SizedBox(width: 4),
-            Text(ConversationSync.label(status),
-                style: AppText.label.copyWith(color: color)),
+            Text(
+              ConversationSync.label(status),
+              style: AppText.label.copyWith(color: color),
+            ),
           ],
         ),
       ),
@@ -1416,21 +2035,25 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         return StatefulBuilder(
           builder: (ctx, setSheetState) => Padding(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.cardPadNarrow,
-                0,
-                AppSpacing.cardPadNarrow,
-                AppSpacing.section),
+              AppSpacing.cardPadNarrow,
+              0,
+              AppSpacing.cardPadNarrow,
+              AppSpacing.section,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('会话同步',
-                    style: AppText.title.copyWith(color: palette.textPrimary)),
+                Text(
+                  '会话同步',
+                  style: AppText.title.copyWith(color: palette.textPrimary),
+                ),
                 const SizedBox(height: AppSpacing.dense),
                 Text(
                   ConversationSync.detail(_currentSyncStatus),
-                  style: AppText.secondary
-                      .copyWith(color: palette.textSecondary),
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.section),
                 Row(
@@ -1439,15 +2062,17 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('这个对话同步到电脑',
-                              style: AppText.body
-                                  .copyWith(color: palette.textPrimary)),
                           Text(
-                            value
-                                ? '开：每条消息写入电脑的共享会话'
-                                : '关：只存本机，电脑上已有的副本保留',
-                            style: AppText.secondary
-                                .copyWith(color: palette.textSecondary),
+                            '这个对话同步到电脑',
+                            style: AppText.body.copyWith(
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            value ? '开：每条消息写入电脑的共享会话' : '关：只存本机，电脑上已有的副本保留',
+                            style: AppText.secondary.copyWith(
+                              color: palette.textSecondary,
+                            ),
                           ),
                         ],
                       ),
@@ -1458,8 +2083,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                       onChanged: (v) async {
                         setSheetState(() => value = v);
                         setState(() {
-                          _currentSyncOverride =
-                              v == _globalSyncEnabled ? null : v;
+                          _currentSyncOverride = v == _globalSyncEnabled
+                              ? null
+                              : v;
                           // 重新打开时不该显示"已同步"：打开之后还没有一轮
                           // 真的写进去，那是屏幕上的一句假话。
                           if (!v) _currentSyncState = null;
@@ -1472,8 +2098,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                 const SizedBox(height: AppSpacing.dense),
                 Text(
                   '默认值在「设置 → 会话同步」里改；单独改过的对话不受它影响。',
-                  style:
-                      AppText.micro.copyWith(color: palette.textFaint),
+                  style: AppText.micro.copyWith(color: palette.textFaint),
                 ),
               ],
             ),
@@ -1503,9 +2128,15 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  Widget _modeChip(String label, AppMode mode, IconData icon, AppPalette palette) {
+  Widget _modeChip(
+    String label,
+    AppMode mode,
+    IconData icon,
+    AppPalette palette,
+  ) {
     final sel = _mode == mode;
-    final canUse = mode == AppMode.standalone || (_api != null && _api!.isConnected);
+    final canUse =
+        mode == AppMode.standalone || (_api != null && _api!.isConnected);
     final fg = sel
         ? Colors.white
         : palette.textSecondary.withValues(alpha: canUse ? 1 : 0.45);
@@ -1522,8 +2153,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       child: AnimatedContainer(
         duration: _animDur(AppDuration.spring),
         curve: AppCurves.spring,
-        padding:
-            const EdgeInsets.symmetric(horizontal: AppSpacing.dense, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.dense,
+          vertical: 3,
+        ),
         decoration: BoxDecoration(
           gradient: sel ? AppGradients.brand2 : null,
           borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -1565,8 +2198,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               child: Container(
                 width: 8,
                 height: 8,
-                decoration:
-                    BoxDecoration(color: color, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
             ),
           ),
@@ -1584,89 +2216,77 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  /// 能力条：就绪 chip 横滚在左、模式切换在右，各占各的层级。
-  /// 窄屏（320dp）下 chip 区滚动而不溢出。版本号按规范只在设置页页脚出现。
+  /// 能力条只保留常问状态；次级能力与快捷动作收进「更多」。
   Widget _capabilityStrip(AppPalette palette) {
-    return Container(
-      height: 40,
-      padding:
-          const EdgeInsets.symmetric(horizontal: AppSpacing.cardPadNarrow),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 同步状态放在最左：它是"这条消息去哪"的答案，比"无障碍开没开"
-                  // 更常被问起。点开是单对话开关。
-                  _syncChip(palette),
-                  const SizedBox(width: AppSpacing.dense),
-                  // future 缓存在 State 字段里，不在 build 里现调：check() 走
-                  // MethodChannel（异步、碰原生壳），原来每次父级重建——包括每次
-                  // 按键、每个流式 chunk——都重新探测一次。能力态本来就不会
-                  // 随消息变化，探测一次就够。
-                  _capChip(Icons.accessibility_new, '无障碍',
-                      () => _a11yReady, palette),
-                  const SizedBox(width: AppSpacing.dense),
-                  _capChip(Icons.screenshot, '截屏', () => _screenReady,
-                      palette),
-                  const SizedBox(width: AppSpacing.dense),
-                  _capChip(Icons.terminal, 'Shell', () async => true, palette),
-                  const SizedBox(width: AppSpacing.dense),
-                  _keepAwakeChip(palette),
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) => Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.cardPadNarrow,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _syncChip(palette),
+                    const SizedBox(width: AppSpacing.dense),
+                    _readinessChip(palette),
+                    const SizedBox(width: AppSpacing.dense),
+                    _moreButton('能力', () => _moreCapabilitiesSheet(palette)),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.dense),
-          _modeToggle(palette),
-        ],
+            if (constraints.maxWidth >= 360) ...<Widget>[
+              const SizedBox(width: AppSpacing.dense),
+              _modeToggle(palette),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  /// 屏幕常亮开关。
-  ///
-  /// 为什么单独给一个按钮，而不是只在反代提问期间自动亮：自动那份（MainActivity
-  /// 的 FLAG_KEEP_SCREEN_ON）只覆盖"正在等 amoo"这几分钟。但读气泡、逐级点目录、
-  /// 长任务同样不该中途熄屏——熄一次，无障碍树过期，接着的操作全建立在旧状态上。
-  /// 那种场景下用户要的是"我说别熄就别熄"，不是一个猜他意图的自动策略。
-  ///
-  /// 用 _KeepAwake 而不是直接调平台通道：熄屏是窗口级状态，App 内有单一事实来源
-  /// 比每个页面各自 addFlags 可靠——否则两个页面同时开关会互相抵消。
-  Widget _keepAwakeChip(AppPalette palette) {
-    return ListenableBuilder(
-      listenable: KeepAwake.instance,
-      builder: (ctx, _) {
-        final on = KeepAwake.instance.on;
-        return GestureDetector(
-          onTap: () => KeepAwake.instance.toggle(),
+  Widget _readinessChip(AppPalette palette) {
+    return FutureBuilder<bool>(
+      future: _a11yReady,
+      builder: (ctx, snap) {
+        final ready = snap.data ?? false;
+        final color = ready ? palette.success : palette.warning;
+        return Semantics(
+          label: ready ? '无障碍已就绪' : '无障碍未授权',
           child: Container(
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.dense, vertical: 5),
+              horizontal: AppSpacing.dense,
+              vertical: 5,
+            ),
             decoration: BoxDecoration(
-              color: on
-                  ? palette.warning.withValues(alpha: 0.16)
-                  : palette.surfaceHigh,
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.small),
               border: Border.all(
-                color: on
-                    ? palette.warning.withValues(alpha: 0.5)
-                    : palette.stroke,
+                color: color.withValues(alpha: 0.35),
                 width: AppStroke.thin,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(on ? Icons.light_mode : Icons.light_mode_outlined,
-                    size: 12, color: on ? palette.warning : palette.textSecondary),
+                Icon(
+                  ready
+                      ? Icons.check_circle_outline
+                      : Icons.warning_amber_rounded,
+                  size: 12,
+                  color: color,
+                ),
                 const SizedBox(width: 4),
-                Text(on ? '常亮中' : '常亮',
-                    style: AppText.label.copyWith(
-                        color: on ? palette.warning : palette.textSecondary)),
+                Text(
+                  ready ? '无障碍就绪' : '无障碍未授权',
+                  style: AppText.label.copyWith(color: color),
+                ),
               ],
             ),
           ),
@@ -1675,42 +2295,182 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  Widget _capChip(
-      IconData icon, String label, Future<bool> Function() check, AppPalette palette) {
-    return FutureBuilder<bool>(
-      future: check(),
+  Widget _moreButton(String label, VoidCallback onTap) {
+    return ActionCapsule(
+      label: label,
+      icon: Icons.more_horiz,
+      onPressed: onTap,
+      semanticLabel: '更多$label',
+    );
+  }
+
+  Future<void> _applyApiProfile(ApiProfile profile) async {
+    await AppConfig.save(
+      baseUrl: profile.baseUrl,
+      apiKey: profile.apiKey,
+      model: profile.model,
+      systemPrompt: profile.systemPrompt,
+    );
+    await ApiProfileStore.instance.setActiveId(profile.id);
+    final config = await AppConfig.loadEffective();
+    if (!mounted) return;
+    setState(() => _cfg = config);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已切换到「${profile.name}」')));
+  }
+
+  Widget _apiProfileSection(AppPalette palette) {
+    return FutureBuilder<List<ApiProfile>>(
+      future: ApiProfileStore.instance.list(),
       builder: (ctx, snap) {
-        final active = snap.data ?? false;
-        return Container(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.dense, vertical: 5),
-          decoration: BoxDecoration(
-            color: active
-                ? palette.primary.withValues(alpha: 0.14)
-                : palette.surfaceHigh,
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            border: Border.all(
-              color: active
-                  ? palette.primary.withValues(alpha: 0.42)
-                  : palette.stroke,
-              width: AppStroke.thin,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        final profiles = snap.data ?? const <ApiProfile>[];
+        if (profiles.isEmpty) return const SizedBox.shrink();
+        return FutureBuilder<String?>(
+          future: ApiProfileStore.instance.activeId(),
+          builder: (ctx, activeSnap) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon,
-                  size: 12,
-                  color: active ? palette.primary : palette.textSecondary),
-              const SizedBox(width: 4),
-              Text(label,
-                  style: AppText.label.copyWith(
-                      color:
-                          active ? palette.primary : palette.textSecondary)),
+              Text(
+                'API 方案',
+                style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              Wrap(
+                spacing: AppSpacing.dense,
+                runSpacing: AppSpacing.dense,
+                children: [
+                  for (final profile in profiles)
+                    ActionCapsule(
+                      label: profile.name,
+                      icon: profile.id == activeSnap.data
+                          ? Icons.check_circle_outline
+                          : Icons.swap_horiz,
+                      tone: profile.id == activeSnap.data
+                          ? ActionCapsuleTone.primary
+                          : ActionCapsuleTone.neutral,
+                      filled: profile.id == activeSnap.data,
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        await _applyApiProfile(profile);
+                      },
+                      semanticLabel: '切换到 API 方案 ${profile.name}',
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.cardGap),
             ],
           ),
         );
       },
+    );
+  }
+
+  Future<void> _moreCapabilitiesSheet(AppPalette palette) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: palette.surface,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.page),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '能力与快捷操作',
+                style: AppText.title.copyWith(color: palette.textPrimary),
+              ),
+              const SizedBox(height: AppSpacing.cardGap),
+              FutureBuilder<bool>(
+                future: _a11yReady,
+                builder: (ctx, snap) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.accessibility_new),
+                  title: const Text('无障碍'),
+                  subtitle: Text(snap.data == true ? '已就绪' : '未授权，点按前往设置'),
+                  trailing: ActionCapsule(
+                    label: snap.data == true ? '已开启' : '去开启',
+                    onPressed: snap.data == true
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            DeviceControl.openAccessibilitySettings();
+                          },
+                  ),
+                ),
+              ),
+              FutureBuilder<bool>(
+                future: _screenReady,
+                builder: (ctx, snap) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.screenshot),
+                  title: const Text('屏幕捕获'),
+                  subtitle: Text(snap.data == true ? '已就绪' : '启动后可截取当前屏幕'),
+                  trailing: ActionCapsule(
+                    label: snap.data == true ? '已就绪' : '启动',
+                    onPressed: snap.data == true
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            DeviceControl.startScreenCapture();
+                          },
+                  ),
+                ),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.terminal),
+                title: Text('Shell'),
+                subtitle: Text('工具已注册，实际权限以执行结果为准'),
+              ),
+              ListenableBuilder(
+                listenable: KeepAwake.instance,
+                builder: (ctx, _) => AppSwitchRow(
+                  title: '屏幕常亮',
+                  subtitle: '阅读与长任务执行期间保持亮屏',
+                  icon: Icons.light_mode,
+                  value: KeepAwake.instance.on,
+                  onChanged: (_) => KeepAwake.instance.toggle(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              Text(
+                '对话目标',
+                style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              _modeToggle(palette),
+              const SizedBox(height: AppSpacing.dense),
+              _apiProfileSection(palette),
+              Wrap(
+                spacing: AppSpacing.dense,
+                runSpacing: AppSpacing.dense,
+                children: [
+                  ActionCapsule(
+                    label: '计算',
+                    icon: Icons.calculate,
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _input.text = '帮我计算: ';
+                      _inputFocus.requestFocus();
+                    },
+                  ),
+                  if (_amooOn)
+                    ActionCapsule(
+                      label: '分享到 Amoo',
+                      icon: Icons.forum_outlined,
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        showAmooComposer(context, initialText: _input.text);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1736,8 +2496,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         final reasoning = state.reasoning;
         // 门控：assistant 且有思维链。用户消息不可能有；空思维链不渲染空壳
         // （远程模式下 thinking_content 可能永不到达，见 ThinkingBlock 注释）。
-        final thinking = msg.role == MessageRole.assistant &&
-                reasoning.trim().isNotEmpty
+        final thinking =
+            msg.role == MessageRole.assistant && reasoning.trim().isNotEmpty
             ? ThinkingBlock(reasoning: reasoning, streaming: _busy)
             : null;
         return ChatBubbleRow(
@@ -1754,13 +2514,16 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.page, vertical: AppSpacing.cardGap),
+        horizontal: AppSpacing.page,
+        vertical: AppSpacing.cardGap,
+      ),
       // +1 = 头部那张 amoo 反代卡（仅 amoo 在场时）。它必须常驻：一轮提问
       // 约 6 分钟，卡片滚出视野的话用户看不到进度，也点不到「停止」。
       //
       // 缺席时不加这一格。理由不是省地方：那张卡问不出去（前台预检必失败），
       // 而 AI 页第一行就是它——用户第一眼看到的是一个永远停着的东西。
-      itemCount: _msgs.length +
+      itemCount:
+          _msgs.length +
           (_rows.toolCards.isNotEmpty ? 1 : 0) +
           (_amooOn ? 1 : 0),
       itemBuilder: (_, i) {
@@ -1806,7 +2569,6 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-
   // ==================== Input dock ====================
 
   /// 快捷条 + 输入区共用一只玻璃容器（规范 §6.1.5 第 2 处 blur）；
@@ -1826,7 +2588,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       tint: AppGlass.dock,
       showBorder: false,
       margin: const EdgeInsets.fromLTRB(
-          AppSpacing.page, 0, AppSpacing.page, AppSpacing.dense),
+        AppSpacing.page,
+        0,
+        AppSpacing.page,
+        AppSpacing.dense,
+      ),
       padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1840,7 +2606,6 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Widget _quickBar(AppPalette palette) {
-    // 横向滚动：窄屏（360dp）下加第 6 个 chip 也不会 RenderFlex overflow
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -1856,51 +2621,27 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               }
             }
           }, palette),
-          _quickBtn(Icons.accessibility_new, '无障碍', () {
-            DeviceControl.openAccessibilitySettings();
-          }, palette),
           _quickBtn(Icons.home, '主页', () async {
-            await DeviceControl.a11yGlobalAction(DeviceControl.globalActionHome);
+            await DeviceControl.a11yGlobalAction(
+              DeviceControl.globalActionHome,
+            );
           }, palette),
           _quickBtn(Icons.arrow_back, '返回', () async {
-            await DeviceControl.a11yGlobalAction(DeviceControl.globalActionBack);
+            await DeviceControl.a11yGlobalAction(
+              DeviceControl.globalActionBack,
+            );
           }, palette),
-          _quickBtn(Icons.calculate, '计算', () {
-            _input.text = '帮我计算: ';
-            _inputFocus.requestFocus();
-          }, palette),
-          // amoo：把输入框现有内容带进发送面板，用户仍需再点一次「分享到 amoo」。
-          //
-          // 条件渲染而不是置灰：置灰的 chip 照样占一格、照样被点到，而它背后
-          // 的 sheet 在 amoo 缺席时只会说「未安装」——那已经是设备页那张卡的
-          // 职责了，快捷栏再重复一遍没有信息量。
-          if (_amooOn)
-            _quickBtn(Icons.forum_outlined, 'amoo', () {
-              showAmooComposer(context, initialText: _input.text);
-            }, palette),
-          // 模型切换：放在这里而不是只放在设置页，是因为「换个模型试试」
-          // 是在对话过程中冒出来的念头——为了切个模型退出对话、进设置、
-          // 翻到 API 配置、选完再回来，中间还大概率被底部导航搞混。
           _quickBtn(Icons.swap_horiz, _modelLabel(), () {
             _pickModel(palette);
           }, palette),
+          _moreButton('更多', () => _moreCapabilitiesSheet(palette)),
         ],
       ),
     );
   }
 
   /// 快捷条上显示的模型名。空配置时说「选模型」，别显示一个空 chip。
-  String _modelLabel() {
-    // 对着 amoo 时显示 amoo，不显示背后那个配置好的模型名——否则用户
-    // 看着 chip 上的 "glm-4.6" 以为话是它答的，而其实发去了 Amoo。
-    if (_chatTarget.isDriver('amoo')) return 'Amoo';
-    final m = _cfg?.model.trim() ?? '';
-    if (m.isEmpty) return '选模型';
-    // 模型名动辄 40+ 字符（vendor/model:free），chip 宽度有限。
-    // 保留头尾、中间省略：尾部常是版本/免费标记，是区分不同档位的依据。
-    if (m.length <= 18) return m;
-    return '${m.substring(0, 11)}…${m.substring(m.length - 6)}';
-  }
+  String _modelLabel() => chatTargetLabel(_chatTarget.value, _cfg?.model ?? '');
 
   /// 随时换模型或切 driver。选中即落盘并立即生效——下一次发送就用它。
   ///
@@ -1932,7 +2673,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     List<ModelInfo> models = const [];
     if (cfg.baseUrl.isNotEmpty) {
       try {
-        models = await ModelRegistry.fetchModels(cfg.baseUrl, cfg.effectiveApiKey);
+        models = await ModelRegistry.fetchModels(
+          cfg.baseUrl,
+          cfg.effectiveApiKey,
+        );
       } catch (_) {
         models = const [];
       }
@@ -1949,11 +2693,13 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       ToolEngineHostClient(_driverToolEngine),
     );
     for (final d in reg.enabledDrivers) {
-      drivers.add(ModelInfo(
-        id: d.id,
-        name: AppDriverRegistry.displayName(d.id),
-        provider: 'driver',
-      ));
+      drivers.add(
+        ModelInfo(
+          id: d.id,
+          name: AppDriverRegistry.displayName(d.id),
+          provider: 'driver',
+        ),
+      );
     }
     if (!mounted) return;
 
@@ -1963,8 +2709,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       builder: (ctx) => ModelPickerSheet(
         models: models,
         drivers: drivers,
-        // 对着 amoo 时勾选 driver 组那行，不是勾背后那个模型。
-        currentId: _chatTarget.isDriver('amoo') ? 'amoo' : (_cfg?.model.trim() ?? ''),
+        // 勾选的是「这一句话实际会发给谁」：目标停在任一 driver 上都勾那行，
+        // 不是勾背后那个模型（2026-12-01：停在 script 时勾的却是模型）。
+        currentId: _chatTarget.value == ActiveDriverNotifier.kAssistantDriverId
+            ? (_cfg?.model.trim() ?? '')
+            : _chatTarget.value,
         palette: palette,
       ),
     );
@@ -1977,11 +2726,23 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       return;
     }
 
-    final current = _cfg?.model.trim() ?? '';
-    if (picked.id == current && !_chatTarget.isDriver('amoo')) return;
-    // 选回真模型时把目标也切回来。只改 model 不切 target 的话，输入框还对
-    // 着某个 driver，用户会以为「选了模型但没生效」——那是比没有这个功能更糟的体验。
-    _chatTarget.select(ActiveDriverNotifier.kAssistantDriverId);
+    final plan = planModelPick(
+      targetId: _chatTarget.value,
+      currentModel: _cfg?.model ?? '',
+      pickedId: picked.id,
+    );
+    if (!plan.switchToAssistant && !plan.saveModel) return;
+    // 选模型就等于把目标切回助手。只落盘不切目标的话，输入框还对着某个
+    // driver，用户会以为「选了模型但没生效」——那是比没有这个功能更糟的体验。
+    if (plan.switchToAssistant) {
+      _chatTarget.select(ActiveDriverNotifier.kAssistantDriverId);
+    }
+    if (!plan.saveModel) {
+      // 模型没变、只有目标从 driver 切回来：chip 与顶栏仍要重画。
+      setState(() {});
+      _addSystemMsg('已切回模型：${picked.name}');
+      return;
+    }
     await AppConfig.save(model: picked.id);
     if (!mounted) return;
     setState(() => _cfg = _cfg!.copyWith(model: picked.id));
@@ -1989,7 +2750,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Widget _quickBtn(
-      IconData icon, String label, VoidCallback onTap, AppPalette palette) {
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+    AppPalette palette,
+  ) {
     return PressableScale(
       onTap: onTap,
       child: Container(
@@ -2007,8 +2772,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           children: [
             Icon(icon, size: 14, color: palette.primary),
             const SizedBox(width: 4),
-            Text(label,
-                style: AppText.label.copyWith(color: palette.textPrimary)),
+            Text(
+              label,
+              style: AppText.label.copyWith(color: palette.textPrimary),
+            ),
           ],
         ),
       ),
@@ -2030,8 +2797,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               return AnimatedContainer(
                 duration: _animDur(AppDuration.micro),
                 curve: AppCurves.standard,
-                constraints:
-                    const BoxConstraints(minHeight: 48, maxHeight: 120),
+                constraints: const BoxConstraints(
+                  minHeight: 48,
+                  maxHeight: 120,
+                ),
                 decoration: BoxDecoration(
                   color: palette.surfaceHigh,
                   borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -2041,8 +2810,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   ),
                   boxShadow: focused ? AppShadows.glowSoft : null,
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.page,
+                ),
                 child: TextField(
                   controller: _input,
                   focusNode: _inputFocus,
@@ -2066,8 +2836,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
-                    contentPadding:
-                        const EdgeInsets.symmetric(vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   onSubmitted: (_) {
                     if (_chatTarget.isDriver('amoo')) {
@@ -2094,26 +2863,40 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 为什么值得占这一格地方：两个目标的延迟差 60 倍（秒回 vs 约 6 分钟），
   /// 而且问 amoo 期间不能切走。不说明白，用户会对着一顿等还以为卡死。
   ///
-  /// amoo 缺席时仍然渲染，只是不能切：一个永远发不出去的目标比没有这个
-  /// 目标更糟，但为了它把布局改掉又是另一笔代价——toggle 的宽度会变，
-  /// 输入框跟着抖。所以占位保留、onTap 置 null。
+  /// 目标停在 script/local 等其它 driver 上时（只能从模型选择器选到），
+  /// 按钮显示那个 driver 的真名，点一下回助手——不显示「助手」，
+  /// 否则又是「控件说的和实际收发的不一致」。
+  ///
+  /// amoo 缺席时切不到 amoo（onTap 为 null），但停在其它 driver 上仍可点回助手：
+  /// 一个永远发不出去的目标比没有这个目标更糟，而占位保留是为了布局不抖。
   Widget _targetToggle(AppPalette palette) {
     return ListenableBuilder(
       listenable: _chatTarget,
       builder: (ctx, _) {
         // amoo 不在时永远显示「助手」态：探测回调已经把 value 切回来了，
         // 这里再并一次是防"切过去之后才探测失败"的那个瞬间。
-        final amoo = _amooOn && _chatTarget.isDriver('amoo');
+        //
+        // 但目标停在别的 driver 上时不能继续写「助手」：那是 chip 与顶栏
+        // 之外第三处骗人的地方（2026-12-01 实拍：三处都说助手/模型，
+        // 只有回复 badge 是 script）。显示真实目标名。
+        final target = _chatTarget.value;
+        final amoo = _amooOn && target == 'amoo';
+        final onAssistant = target == ActiveDriverNotifier.kAssistantDriverId;
+        final canTap = _amooOn || !onAssistant;
         return GestureDetector(
-          onTap: _amooOn
+          onTap: canTap
               ? () {
                   // 显式二选一而不是 notifier.toggle()：toggle 隐含「全世界
                   // 只有两个目标」，而 driver 是开放集——加第三个 driver 时
                   // toggle 会把它和助手轮流翻，那是错的切换语义。
+                  // 停在其它 driver 上的这一下是「回到助手」：按钮上写着
+                  // 那个 driver 的名字，点它却跳去 amoo 会再骗一次。
                   _chatTarget.select(
-                    _chatTarget.isDriver('amoo')
+                    amoo
                         ? ActiveDriverNotifier.kAssistantDriverId
-                        : 'amoo',
+                        : (onAssistant
+                              ? 'amoo'
+                              : ActiveDriverNotifier.kAssistantDriverId),
                   );
                   setState(() {});
                 }
@@ -2133,14 +2916,22 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(amoo ? Icons.forum : Icons.assistant,
-                    size: 13,
-                    color: amoo ? palette.primary : palette.textSecondary),
+                Icon(
+                  amoo ? Icons.forum : Icons.assistant,
+                  size: 13,
+                  color: amoo ? palette.primary : palette.textSecondary,
+                ),
                 const SizedBox(width: 4),
-                Text(amoo ? 'amoo' : '助手',
-                    style: AppText.label.copyWith(
-                        color:
-                            amoo ? palette.primary : palette.textSecondary)),
+                Text(
+                  amoo
+                      ? 'amoo'
+                      : (onAssistant
+                            ? '助手'
+                            : AppDriverRegistry.shortName(target)),
+                  style: AppText.label.copyWith(
+                    color: amoo ? palette.primary : palette.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -2180,8 +2971,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               color: _busy
                   ? palette.error
                   : ready
-                      ? null
-                      : palette.surfaceHigh,
+                  ? null
+                  : palette.surfaceHigh,
               boxShadow: !_busy && ready ? AppShadows.glowPrimary : null,
             ),
             child: Icon(
@@ -2205,7 +2996,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.page, vertical: AppSpacing.section),
+          horizontal: AppSpacing.page,
+          vertical: AppSpacing.section,
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Column(
@@ -2213,17 +3006,25 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             children: [
               _enterItem(0, _heroLogo()),
               const SizedBox(height: AppSpacing.page),
-              _enterItem(1, Text('khy-os 助手',
-                  style:
-                      AppText.display.copyWith(color: palette.textPrimary))),
+              _enterItem(
+                1,
+                Text(
+                  'khy-os 助手',
+                  style: AppText.title.copyWith(color: palette.textPrimary),
+                ),
+              ),
               const SizedBox(height: AppSpacing.dense),
-              _enterItem(2, Text(
-                _mode == AppMode.standalone
-                    ? '独立模式 · 直连 API'
-                    : '远程模式 · khy-os 后端',
-                style:
-                    AppText.secondary.copyWith(color: palette.textSecondary),
-              )),
+              _enterItem(
+                2,
+                Text(
+                  _mode == AppMode.standalone
+                      ? '独立模式 · 直连 API'
+                      : '远程模式 · khy-os 后端',
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
               const SizedBox(height: AppSpacing.page),
               _enterItem(3, _exampleChips(palette)),
               const SizedBox(height: AppSpacing.section),
@@ -2277,7 +3078,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   Widget _heroLogo() {
     // 首屏品牌块：墨黑底 + 琥珀主标。
-    return const KhyBrandTile(size: 96, radius: AppRadius.xLarge, markScale: 0.66);
+    return const KhyBrandTile(
+      size: 72,
+      radius: AppRadius.large,
+      markScale: 0.66,
+    );
   }
 
   /// 示例问题补上「能做什么」的表达；点击直接填入输入框并聚焦。
@@ -2293,8 +3098,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             for (var i = 0; i < examples.length; i++)
               Padding(
                 padding: EdgeInsets.only(
-                    right:
-                        i == examples.length - 1 ? 0 : AppSpacing.dense),
+                  right: i == examples.length - 1 ? 0 : AppSpacing.dense,
+                ),
                 child: PressableScale(
                   onTap: () {
                     _input.text = examples[i];
@@ -2303,19 +3108,23 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   child: Container(
                     height: 32,
                     padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.inner),
+                      horizontal: AppSpacing.inner,
+                    ),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: palette.surfaceHigh,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
-                          color: palette.stroke, width: AppStroke.thin),
+                        color: palette.stroke,
+                        width: AppStroke.thin,
+                      ),
                     ),
-                    child: Text(examples[i],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.label
-                            .copyWith(color: palette.textPrimary)),
+                    child: Text(
+                      examples[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.label.copyWith(color: palette.textPrimary),
+                    ),
                   ),
                 ),
               ),
@@ -2330,50 +3139,42 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// IntrinsicHeight 不能省：Column 给 Row 的是无界高度，stretch 在没有有界
   /// 高度时直接抛 "BoxConstraints forces an infinite height"，整屏布不出来。
   Widget _welcomeGrid(AppPalette palette) {
-    return Column(
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _welcomeCard(Icons.open_in_new, '打开应用',
-                    '打开微信、浏览器、设置等', palette.primary, palette),
-              ),
-              const SizedBox(width: AppSpacing.cardGap),
-              Expanded(
-                child: _welcomeCard(Icons.screenshot, '截屏分析',
-                    '截取屏幕并理解内容', palette.accent, palette),
-              ),
-            ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _welcomeCard(
+              Icons.open_in_new,
+              '打开应用',
+              '打开微信、浏览器、设置等',
+              palette.primary,
+              palette,
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.cardGap),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _welcomeCard(Icons.calculate, '快速计算',
-                    '数学表达式计算', palette.hot, palette),
-              ),
-              const SizedBox(width: AppSpacing.cardGap),
-              Expanded(
-                child: _welcomeCard(Icons.settings, '配置',
-                    '设置 API Key 和模型', palette.cyan, palette,
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const SettingsScreenNew()))),
-              ),
-            ],
+          const SizedBox(width: AppSpacing.cardGap),
+          Expanded(
+            child: _welcomeCard(
+              Icons.screenshot,
+              '截屏分析',
+              '截取屏幕并理解内容',
+              palette.accent,
+              palette,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _welcomeCard(IconData icon, String title, String sub, Color tone,
-      AppPalette palette,
-      {VoidCallback? onTap}) {
+  Widget _welcomeCard(
+    IconData icon,
+    String title,
+    String sub,
+    Color tone,
+    AppPalette palette, {
+    VoidCallback? onTap,
+  }) {
     final card = Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
       decoration: BoxDecoration(
@@ -2403,15 +3204,19 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             ],
           ),
           const SizedBox(height: AppSpacing.inner),
-          Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.cardTitle.copyWith(color: palette.textPrimary)),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+          ),
           const SizedBox(height: 2),
-          Text(sub,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.secondary.copyWith(color: palette.textSecondary)),
+          Text(
+            sub,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.secondary.copyWith(color: palette.textSecondary),
+          ),
         ],
       ),
     );
@@ -2460,11 +3265,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
             ? 'list_files / read_file / write_file 实际生效的根（App 私有目录，文件管理器看不到）'
             : 'list_files / read_file / write_file 实际生效的根',
       ),
-      LocRow(
-        label: '日志目录',
-        value: logDir,
-        copyable: logDir,
-      ),
+      LocRow(label: '日志目录', value: logDir, copyable: logDir),
       const LocRow(
         label: '对话库',
         value: 'FlutterSecureStorage（系统安全存储，无文件路径）',
@@ -2491,16 +3292,16 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                 children: [
                   const KhyBrandTile(size: 28, radius: AppRadius.small),
                   const SizedBox(width: 8),
-                  Text('会话列表',
-                      style: AppText.cardTitle
-                          .copyWith(color: cs.onSurface)),
+                  Text(
+                    '会话列表',
+                    style: AppText.cardTitle.copyWith(color: cs.onSurface),
+                  ),
                 ],
               ),
             ),
             const Divider(height: 1),
             ListTile(
-              leading:
-                  Icon(Icons.add_comment, color: cs.primary, size: 22),
+              leading: Icon(Icons.add_comment, color: cs.primary, size: 22),
               title: const Text('新对话'),
               onTap: () async {
                 Navigator.pop(context);
@@ -2533,12 +3334,18 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.chat_bubble_outline,
-                              size: 40, color: cs.outlineVariant),
+                          Icon(
+                            Icons.chat_bubble_outline,
+                            size: 40,
+                            color: cs.outlineVariant,
+                          ),
                           const SizedBox(height: 8),
-                          Text('暂无历史会话',
-                              style: AppText.secondary.copyWith(
-                                  color: AppPalette.of(context).textFaint)),
+                          Text(
+                            '暂无历史会话',
+                            style: AppText.secondary.copyWith(
+                              color: AppPalette.of(context).textFaint,
+                            ),
+                          ),
                         ],
                       ),
                     )
@@ -2573,8 +3380,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                           // 状态只放在打开后的页面上，关掉的对话就再也看不见了。
                           subtitle: Text(
                             '${conv.messageCount} 条消息 · ${ConversationSync.label(syncStatus)}',
-                            style: AppText.secondary
-                                .copyWith(color: palette.textSecondary),
+                            style: AppText.secondary.copyWith(
+                              color: palette.textSecondary,
+                            ),
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2585,8 +3393,11 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                                 color: _syncColor(syncStatus, palette),
                               ),
                               IconButton(
-                                icon: Icon(Icons.delete,
-                                    size: 16, color: cs.onSurfaceVariant),
+                                icon: Icon(
+                                  Icons.delete,
+                                  size: 16,
+                                  color: cs.onSurfaceVariant,
+                                ),
                                 onPressed: () => _deleteConversation(conv.id),
                               ),
                             ],
@@ -2594,19 +3405,18 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
                           onTap: () => _loadConversation(conv.id),
                           // 长按看这个对话的文件落在哪。短按仍然是加载——
                           // 两个手势分开，不会因为加了长按就改变最常用的那个。
-                          onLongPress: () =>
-                              _showConversationLocations(conv),
+                          onLongPress: () => _showConversationLocations(conv),
                         );
                       },
                     ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
                 '${_conversations.length} 个会话',
                 style: AppText.secondary.copyWith(
-                    color: AppPalette.of(context).textSecondary),
+                  color: AppPalette.of(context).textSecondary,
+                ),
               ),
             ),
           ],
@@ -2619,13 +3429,15 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   void _addSystemMsg(String text) {
     setState(() {
-      _msgs.add(ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        conversationId: _currentConvId,
-        role: MessageRole.assistant,
-        content: text,
-        timestamp: DateTime.now(),
-      ));
+      _msgs.add(
+        ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConvId,
+          role: MessageRole.assistant,
+          content: text,
+          timestamp: DateTime.now(),
+        ),
+      );
     });
     _scrollToBottom();
   }
@@ -2638,15 +3450,6 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   void _appendContent(String id, String chunk) {
     _rows.appendContent(id, chunk);
     _scrollToBottom();
-  }
-
-  void _setError(String id, String e) {
-    _logger.e(LogCategory.api, '对话出错', details: {'message': e});
-    // 正文必须走 [_rows.setContent]：那条通路同时改 _msgs 和行 notifier。
-    // 直接在 setState 里改 _msgs 的话，ListView 重建时会把**旧的** notifier 传给
-    // 那一行，屏幕上留着上一段正文——正是这个文件里最容易犯的错。
-    _rows.setContent(id, '错误：$e');
-    if (mounted) setState(() => _busy = false);
   }
 
   void _showError(String title, String msg) {
@@ -2673,8 +3476,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       return;
     }
     // 尾部补一次：chunk 流停了之后必须落到最后一格，不能停在半路。
-    _autoScrollTimer ??=
-        Timer(_autoScrollInterval - since, () {
+    _autoScrollTimer ??= Timer(_autoScrollInterval - since, () {
       _autoScrollTimer = null;
       _lastAutoScroll = DateTime.now();
       _runScrollToBottom();
@@ -2703,18 +3505,24 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _lastTestTime = DateTime.now();
     setState(() => _connStatus = 'testing');
     try {
-      final d = Dio(BaseOptions(
+      final d = Dio(
+        BaseOptions(
           connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10)));
-      final resp = await d.get('${_cfg!.baseUrl}/models',
-          options: Options(
-              headers: await ZenGate.requestHeaders(
-                baseUrl: _cfg!.baseUrl,
-                apiKey: _cfg!.effectiveApiKey,
-              ),
-              // 收下所有状态码自己判：validateStatus 放行 4xx 再一律当成功，
-              // 会让 403 显示「已连接」——那是假成功，不是乐观。
-              validateStatus: (s) => s != null));
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      final resp = await d.get(
+        '${_cfg!.baseUrl}/models',
+        options: Options(
+          headers: await ZenGate.requestHeaders(
+            baseUrl: _cfg!.baseUrl,
+            apiKey: _cfg!.effectiveApiKey,
+          ),
+          // 收下所有状态码自己判：validateStatus 放行 4xx 再一律当成功，
+          // 会让 403 显示「已连接」——那是假成功，不是乐观。
+          validateStatus: (s) => s != null,
+        ),
+      );
       if (isSuccessful(resp.statusCode)) {
         setState(() => _connStatus = 'connected');
       } else {
@@ -2733,7 +3541,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     }
   }
 
-  void _handleDioErr(DioException e, String id) {
+  String _handleDioErr(DioException e) {
     final url = e.requestOptions.path;
     final status = e.response?.statusCode;
     final body = bodyFromData(e.response?.data);
@@ -2757,18 +3565,19 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         },
         exception: e,
       );
-      _setError(id, verdict.message);
-      return;
+      return verdict.message;
     }
 
     // 上游明文说这个模型下线/不支持：记进账本，下次列表里就不再出现。
     // 门在 recordFromUpstreamError 里（只认 401/404/410 + 明文），这里不判。
     if (verdict.kind == ZenErrorKind.modelUnsupported && _cfg != null) {
-      unawaited(ZenModelCatalog.recordFromUpstreamError(
-        status: status,
-        body: body,
-        modelId: _cfg!.model,
-      ));
+      unawaited(
+        ZenModelCatalog.recordFromUpstreamError(
+          status: status,
+          body: body,
+          modelId: _cfg!.model,
+        ),
+      );
     }
 
     // 429 限流：指数退避 + 自动切换备用 provider
@@ -2784,11 +3593,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       );
       if (_consecutive429 >= 2) {
         _autoFailover();
-        _setError(id, '当前 provider 限流，已自动切换到备用。请重试。');
+        return '当前 provider 限流，已自动切换到备用。请重试。';
       } else {
-        _setError(id, '请求过频 (429)：等待 ${backoffSec}s 后重试');
+        return '请求过频 (429)：等待 ${backoffSec}s 后重试';
       }
-      return;
     }
 
     // 非 429 错误重置计数器
@@ -2805,8 +3613,7 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         exception: e,
       );
       setState(() => _connStatus = 'dns_error');
-      _setError(id, 'DNS 解析失败：无法连接。检查网络后重试');
-      return;
+      return 'DNS 解析失败：无法连接。检查网络后重试';
     }
 
     String errorCode;
@@ -2862,47 +3669,65 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       },
       exception: e,
     );
-    _setError(id, userMsg);
+    return userMsg;
   }
 
   String _describeHttpStatus(int code) {
     switch (code) {
-      case 400: return '请求参数错误，请检查模型名称';
-      case 401: return 'API Key 无效或过期，请在设置中更新';
-      case 403: return '权限不足：该 API Key 无权访问此模型';
-      case 404: return '模型不存在：请检查模型名称拼写';
-      case 429: return '请求过频：请等待片刻或降低请求频率';
-      case 500: return '服务器内部错误：请稍后重试';
-      case 502: return '网关错误：API 服务暂不可用';
-      case 503: return '服务不可用：请稍后重试';
-      case 504: return '网关超时：服务器响应过慢';
-      default: return '未知错误';
+      case 400:
+        return '请求参数错误，请检查模型名称';
+      case 401:
+        return 'API Key 无效或过期，请在设置中更新';
+      case 403:
+        return '权限不足：该 API Key 无权访问此模型';
+      case 404:
+        return '模型不存在：请检查模型名称拼写';
+      case 429:
+        return '请求过频：请等待片刻或降低请求频率';
+      case 500:
+        return '服务器内部错误：请稍后重试';
+      case 502:
+        return '网关错误：API 服务暂不可用';
+      case 503:
+        return '服务不可用：请稍后重试';
+      case 504:
+        return '网关超时：服务器响应过慢';
+      default:
+        return '未知错误';
     }
   }
 
   /// 自动切换到下一个未尝试的可用 provider
   void _autoFailover() {
     final currentUrl = _cfg?.baseUrl ?? '';
-    
+
     // 把当前 provider 加入已尝试列表
     if (currentUrl.isNotEmpty && !_triedProviders.contains(currentUrl)) {
       _triedProviders.add(currentUrl);
     }
-    
-    _logger.i(LogCategory.api, '触发自动切换 provider',
-        details: {'tried': _triedProviders, 'current': currentUrl});
-    
+
+    _logger.i(
+      LogCategory.api,
+      '触发自动切换 provider',
+      details: {'tried': _triedProviders, 'current': currentUrl},
+    );
+
     // 找一个未尝试过的、能发请求的 provider。canSend 而不是 hasKey：免费档
     // 的 bearer 是 public，hasKey 对它恒 false——原判据让候选集永远是空的，
     // 于是每次都落到「所有可用 provider 均不可用」。
     final next = BuiltInKeys.providers.values.firstWhere(
-      (p) => p.canSend && 
-             p.baseUrl != currentUrl && 
-             !_triedProviders.contains(p.baseUrl),
+      (p) =>
+          p.canSend &&
+          p.baseUrl != currentUrl &&
+          !_triedProviders.contains(p.baseUrl),
       orElse: () => const BuiltInProvider(
-          baseUrl: '', apiKey: '', defaultModel: '', models: []),
+        baseUrl: '',
+        apiKey: '',
+        defaultModel: '',
+        models: [],
+      ),
     );
-    
+
     if (next.baseUrl.isEmpty) {
       // 所有 provider 都试过了，重置并提示用户
       _triedProviders.clear();
@@ -2910,15 +3735,22 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _addSystemMsg('所有可用 provider 均不可用，请检查网络或稍后再试。');
       return;
     }
-    
+
     // 切换到新 provider
     setState(() {
       _cfg = _cfg!.copyWith(baseUrl: next.baseUrl, model: next.defaultModel);
       _connStatus = null;
     });
     AppConfig.save(baseUrl: next.baseUrl, model: next.defaultModel);
-    _logger.i(LogCategory.api, '已切换到: ${next.baseUrl}',
-        details: {'from': currentUrl, 'to': next.baseUrl, 'model': next.defaultModel});
+    _logger.i(
+      LogCategory.api,
+      '已切换到: ${next.baseUrl}',
+      details: {
+        'from': currentUrl,
+        'to': next.baseUrl,
+        'model': next.defaultModel,
+      },
+    );
     _addSystemMsg('已自动切换到备用 provider（${next.baseUrl}），请重试。');
   }
 
@@ -2952,6 +3784,12 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   String _currentModelLabel() {
+    final target = _chatTarget.value;
+    if (target != ActiveDriverNotifier.kAssistantDriverId) {
+      // 顶栏副标题说的也是「谁在回答」：这里写着模型名而回复来自 driver，
+      // 正是 2026-12-01 那张实拍的上半截。
+      return AppDriverRegistry.displayName(target);
+    }
     if (_mode == AppMode.remote) {
       return '远程模式 · khy-os 后端';
     }
@@ -2973,10 +3811,19 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 固定写法；而「危险模式」判定要认得出 `rm -r -f /` 这种换个写法就变样的
   /// 命令，那必须结构化解析——见 [ShellCommandGuard]。
   static const _dangerousPatterns = [
-    'rm -rf', 'mkfs', 'dd if=', 'format', 'wipe',
-    'reboot', 'shutdown', 'halt',
-    'chmod 777', 'chown root',
-    'systemctl', 'insmod', 'rmmod',
+    'rm -rf',
+    'mkfs',
+    'dd if=',
+    'format',
+    'wipe',
+    'reboot',
+    'shutdown',
+    'halt',
+    'chmod 777',
+    'chown root',
+    'systemctl',
+    'insmod',
+    'rmmod',
   ];
 
   /// 这条命令要不要先问用户。
@@ -3019,7 +3866,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
       return '';
     }
     return args['command']?.toString() ??
-        (args['args']?['command']?.toString()) ?? '';
+        (args['args']?['command']?.toString()) ??
+        '';
   }
 
   /// 这个工具这次要不要问用户。
@@ -3056,13 +3904,27 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         !_isDangerousCommand(params)) {
       return true;
     }
-    final ok =
-        await _showApprovalDialog(toolName, params, _getToolLabel(toolName, params));
+    final ok = await _showApprovalDialog(
+      toolName,
+      params,
+      _getToolLabel(toolName, params),
+    );
     if (ok) _approvedThisSession.add(toolName);
     return ok;
   }
 
-  Future<bool> _needsApproval(String toolName, Map<String, dynamic> args) async {
+  Future<bool> _needsApproval(
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    // A real WeChat message is an exact external action. It always asks, even
+    // in bypass/auto modes, and is never cached by tool name.
+    if (toolName == 'wechat_send_file_transfer') {
+      final message = args['message'];
+      return message is String &&
+          message.trim().isNotEmpty &&
+          message.length <= 2000;
+    }
     if (_permissionMode == PermissionMode.bypass) return false;
     if (_toolEngine.getPermission(toolName) == PermissionLevel.ask) {
       // auto 档：同一个工具本次会话只问一次，记住了就不再问。
@@ -3085,10 +3947,24 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Future<bool> _showApprovalDialog(
-      String toolName, Map<String, dynamic> args, String label) async {
+    String toolName,
+    Map<String, dynamic> args,
+    String label,
+  ) async {
     if (!mounted) return false;
-    final cmd = args['command']?.toString() ??
-        (args['args']?['command']?.toString()) ?? label;
+    if (toolName == 'wechat_send_file_transfer') {
+      final message = args['message'];
+      if (message is! String ||
+          message.trim().isEmpty ||
+          message.length > 2000) {
+        return false;
+      }
+      return showWechatSendApprovalDialog(context, message: message);
+    }
+    final cmd =
+        args['command']?.toString() ??
+        (args['args']?['command']?.toString()) ??
+        label;
     final cs = Theme.of(context).colorScheme;
     return showDialog<bool>(
       context: context,
@@ -3104,7 +3980,10 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('即将执行以下命令：', style: AppText.body.copyWith(color: cs.onSurface)),
+            Text(
+              '即将执行以下命令：',
+              style: AppText.body.copyWith(color: cs.onSurface),
+            ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
@@ -3116,12 +3995,16 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
               ),
               child: Text(
                 cmd.length > 200 ? '${cmd.substring(0, 200)}...' : cmd,
-                style: AppText.cardTitleNarrow.copyWith(fontFamily: 'monospace'),
+                style: AppText.cardTitleNarrow.copyWith(
+                  fontFamily: 'monospace',
+                ),
               ),
             ),
             const SizedBox(height: 8),
-            Text('此操作可能影响系统，请确认你了解风险。',
-                style: AppText.secondary.copyWith(color: cs.onSurfaceVariant)),
+            Text(
+              '此操作可能影响系统，请确认你了解风险。',
+              style: AppText.secondary.copyWith(color: cs.onSurfaceVariant),
+            ),
           ],
         ),
         actions: [
@@ -3139,15 +4022,22 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     ).then((v) => v ?? false);
   }
 
-  void _feedBack(List<Map<String, dynamic>> messages, String tool, ToolResult result, bool useTextProtocol) {
+  void _feedBack(
+    List<Map<String, dynamic>> messages,
+    String tool,
+    ToolResult result,
+    bool useTextProtocol,
+  ) {
     // 用户拒绝也会走同一条收口：那句「用户拒绝了该操作」同样要让模型知道
     // 事情没发生，否则它会当成失败重试，或者当成成功继续往下说。
-    messages.add(ToolVerdictFactory.toolMessage(
-      tool: tool,
-      result: result,
-      useTextProtocol: useTextProtocol,
-      callId: '${DateTime.now().millisecondsSinceEpoch}',
-    ));
+    messages.add(
+      ToolVerdictFactory.toolMessage(
+        tool: tool,
+        result: result,
+        useTextProtocol: useTextProtocol,
+        callId: '${DateTime.now().millisecondsSinceEpoch}',
+      ),
+    );
   }
 
   String _getToolLabel(String toolName, Map<String, dynamic> args) {
@@ -3184,6 +4074,8 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
         return '截屏';
       case 'analyze_screen':
         return '视觉分析: ${args['prompt'] ?? ''}';
+      case 'wechat_send_file_transfer':
+        return '发送微信文件传输助手消息';
       case 'exec_shell':
         return '执行命令: ${args['command'] ?? ''}';
       default:
@@ -3192,7 +4084,9 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   /// Compress long conversations: keep last 6 messages full, summarize older ones
-  List<Map<String, dynamic>> _compactHistory(List<Map<String, dynamic>> history) {
+  List<Map<String, dynamic>> _compactHistory(
+    List<Map<String, dynamic>> history,
+  ) {
     if (history.length <= 8) return history;
     // Keep last 6 messages, summarize the rest
     final keep = history.sublist(history.length - 6);
@@ -3268,4 +4162,3 @@ class _ChatScreenNewState extends ConsumerState<ChatScreenNew>
     return buf.toString();
   }
 }
-

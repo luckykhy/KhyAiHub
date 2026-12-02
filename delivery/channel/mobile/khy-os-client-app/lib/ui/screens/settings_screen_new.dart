@@ -2,8 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
+
 import '../../core/config/app_config.dart';
+import '../../core/config/api_profiles.dart';
 import '../../core/config/built_in_keys.dart';
+import '../../core/config/endpoint_defaults.dart';
 import '../../core/config/model_registry.dart';
 import '../../core/config/permission_mode.dart';
 import '../../core/db/amoo_mirror_store.dart';
@@ -19,10 +22,14 @@ import '../../ui/theme/design_tokens.dart';
 import '../../ui/widgets/amoo_mirror_config_section.dart';
 import '../../ui/widgets/local_model_section.dart';
 import '../../ui/widgets/vision_config_section.dart';
+import '../../ui/widgets/zen_key_binding_section.dart';
+import '../../ui/widgets/vfs/vfs_elevation_guide.dart';
 import '../../ui/widgets/aurora.dart';
+import '../../ui/widgets/app_components.dart';
 import '../../ui/widgets/project_info_card.dart';
 import '../../ui/widgets/debug_net_capture_card.dart';
 import 'amoo_mirror_list_screen.dart';
+import 'family_vault_screen.dart';
 import 'network_diagnostic_screen.dart';
 import 'log_viewer_screen.dart';
 import 'permission_center_screen.dart';
@@ -81,13 +88,15 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     _versionTaps = 0;
     try {
       await _debugChannel.invokeMethod<Map<dynamic, dynamic>>(
-          'netDebugUnlock', <String, dynamic>{'unlocked': true});
+        'netDebugUnlock',
+        <String, dynamic>{'unlocked': true},
+      );
     } catch (_) {}
     if (!mounted) return;
     setState(() => _debugEpoch++);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('调试菜单已解锁：设置页底部出现「网络抓包（调试）」')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('调试菜单已解锁：设置页底部出现「网络抓包（调试）」')));
   }
 
   AppConfigData? _config;
@@ -148,6 +157,10 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   bool _floatingOn = false;
   bool _floatingBusy = false;
 
+  List<ApiProfile> _apiProfiles = const <ApiProfile>[];
+  String? _activeApiProfileId;
+  bool _apiProfileBusy = false;
+
   // 一键开关当前是否可用，以及为什么。空串=还没问到。
   // 不缓存成"问一次就信"：sidecar 重启后就没了，每次进设置页重问，
   // 免得给用户一个过期的一次性结论。
@@ -160,8 +173,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   /// 纪律：禁止用它读 state / 显示 readiness——「同一实例」的约定只在列表页与
   /// 详情页之间成立（详情页由列表页注入），设置页这个是无态旁路，配完令牌把
   /// 闸门打开就完事。
-  final AmooMirrorSync _amooMirrorSync =
-      AmooMirrorSync(cache: AmooMirrorStore.instance);
+  final AmooMirrorSync _amooMirrorSync = AmooMirrorSync(
+    cache: AmooMirrorStore.instance,
+  );
 
   @override
   void initState() {
@@ -261,11 +275,13 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       final ok = await DeviceControl.setProcessTextEntryEnabled(value);
       if (!mounted) return;
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('切换入口失败'),
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('切换入口失败'),
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
         return;
       }
       // 以真实状态回填，而不是把用户点的值直接当真。组件启用是系统做的事，
@@ -278,6 +294,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
 
   Future<void> _load() async {
     final c = await AppConfig.load();
+    final profiles = await ApiProfileStore.instance.list();
+    final activeProfileId = await ApiProfileStore.instance.activeId();
+    if (!mounted) return;
     setState(() {
       _config = c;
       _baseUrl.text = c.baseUrl;
@@ -287,13 +306,16 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       _sessionSyncOn = c.sessionSyncEnabled;
       _amooDriverOn = !c.isDriverDisabled('amoo');
       _floatingOn = c.floatingOverlayEnabled;
+      _apiProfiles = profiles;
+      _activeApiProfileId = activeProfileId;
     });
   }
 
   /// 任务悬浮胶囊开关。开 = 写 AppConfig + 把悬浮状态层拉起来（它自己会写
   /// 一份 idle 快照，悬浮窗据此知道当前没任务）；没授权时打开开关会被引去
   /// 授权页，开关保持关——与 _toggleOverlay 同一条「不装样子」的纪律。
-  /// 关 = 状态层收摊并写一份 floating=false 的 idle，把残留胶囊收下去。
+  /// 关 = 写一份 floating=false 的 idle，把残留胶囊收下去；运行时仍保留，
+  /// 任务副屏与其他本地入口照常可提交任务。
   Future<void> _toggleFloatingOverlay(bool value) async {
     if (_floatingBusy) return;
     setState(() => _floatingBusy = true);
@@ -304,9 +326,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         if (!p.overlay) {
           await DeviceControl.requestOverlay();
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('先在系统设置里授权「显示在其他应用上层」，回来再打开'),
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('先在系统设置里授权「显示在其他应用上层」，回来再打开')),
+          );
           return;
         }
       }
@@ -347,12 +369,16 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     try {
       final synced = await DriverChannel.setDriverEnabled('amoo', value);
       if (!synced && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('原生侧开关未接上（APK 可能太旧）：桥 HTTP 入口的'
-              'amoo 工具族暂时还会放行'),
-          duration: Duration(seconds: 4),
-          behavior: SnackBarBehavior.floating,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              '原生侧开关未接上（APK 可能太旧）：桥 HTTP 入口的'
+              'amoo 工具族暂时还会放行',
+            ),
+            duration: Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
       try {
         final current = await AppConfig.load();
@@ -360,12 +386,16 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         await AppConfig.save(disabledDrivers: next);
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('本地配置保存失败：原生门已生效，但本机 registry '
-                '仍会带 amoo，重启后恢复'),
-            duration: Duration(seconds: 4),
-            behavior: SnackBarBehavior.floating,
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                '本地配置保存失败：原生门已生效，但本机 registry '
+                '仍会带 amoo，重启后恢复',
+              ),
+              duration: Duration(seconds: 4),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
         return;
       }
@@ -375,9 +405,12 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool clearActiveProfile = true}) async {
     setState(() => _saving = true);
     try {
+      if (clearActiveProfile) {
+        await ApiProfileStore.instance.setActiveId(null);
+      }
       await AppConfig.save(
         baseUrl: _baseUrl.text.trim(),
         apiKey: _apiKey.text.trim(),
@@ -405,15 +438,134 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('配置已保存'),
+          content: const Text('配置已应用，后续对话将使用该 API'),
           backgroundColor: AppPalette.of(context).success,
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.medium)),
+            borderRadius: BorderRadius.circular(AppRadius.medium),
+          ),
         ),
       );
     }
+  }
+
+  String _apiHost(String url) {
+    final uri = Uri.tryParse(url.trim());
+    final host = uri?.host ?? '';
+    return host.isEmpty ? url.trim() : host;
+  }
+
+  Future<void> _saveApiProfile() async {
+    final controller = TextEditingController(
+      text: '${_apiHost(_baseUrl.text)} · ${_model.text.trim()}',
+    );
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('保存为 API 方案'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '方案名称'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    setState(() => _apiProfileBusy = true);
+    try {
+      final profile = await ApiProfileStore.instance.save(
+        ApiProfile(
+          id: '',
+          name: name,
+          baseUrl: _baseUrl.text.trim(),
+          apiKey: _apiKey.text.trim(),
+          model: _model.text.trim(),
+          systemPrompt: _sysPrompt.text.trim(),
+          updatedAt: 0,
+        ),
+      );
+      await ApiProfileStore.instance.setActiveId(profile.id);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已保存方案「${profile.name}」并应用')));
+      }
+    } finally {
+      if (mounted) setState(() => _apiProfileBusy = false);
+    }
+  }
+
+  Future<void> _switchApiProfile(ApiProfile profile) async {
+    if (_apiProfileBusy || profile.id == _activeApiProfileId) return;
+    setState(() => _apiProfileBusy = true);
+    try {
+      await AppConfig.save(
+        baseUrl: profile.baseUrl,
+        apiKey: profile.apiKey,
+        model: profile.model,
+        systemPrompt: profile.systemPrompt,
+      );
+      await ApiProfileStore.instance.setActiveId(profile.id);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已切换到「${profile.name}」')));
+      }
+    } finally {
+      if (mounted) setState(() => _apiProfileBusy = false);
+    }
+  }
+
+  Future<void> _deleteApiProfile(ApiProfile profile) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('删除「${profile.name}」？'),
+        content: const Text('只删除这套已保存方案，不修改当前生效配置。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ApiProfileStore.instance.delete(profile.id);
+    await _load();
+  }
+
+  Future<void> _openOpencodeConsole() async {
+    final ok = await DeviceControl.openUrl(kOpencodeAuthUrl);
+    if (!mounted || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('无法打开浏览器，请手动访问 $kOpencodeAuthUrl'),
+        duration: const Duration(seconds: 4),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _clearZenKey() async {
+    _apiKey.clear();
+    await _save();
   }
 
   Future<void> _test() async {
@@ -428,19 +580,24 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         ? _apiKey.text.trim()
         : BuiltInKeys.getBuiltInKey(url);
     try {
-      final d = Dio(BaseOptions(
+      final d = Dio(
+        BaseOptions(
           connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10)));
-      final resp = await d.get('$url/models',
-          options: Options(
-            // Zen 端点带指纹；只发 Authorization 会 403，看起来像 key 无效。
-            headers: await ZenGate.requestHeaders(
-              baseUrl: url,
-              apiKey: effectiveKey,
-            ),
-            // 自己判 4xx：放行后一律当成功的话，403 会显示「连接成功」。
-            validateStatus: (s) => s != null,
-          ));
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      final resp = await d.get(
+        '$url/models',
+        options: Options(
+          // Zen 端点带指纹；只发 Authorization 会 403，看起来像 key 无效。
+          headers: await ZenGate.requestHeaders(
+            baseUrl: url,
+            apiKey: effectiveKey,
+          ),
+          // 自己判 4xx：放行后一律当成功的话，403 会显示「连接成功」。
+          validateStatus: (s) => s != null,
+        ),
+      );
       if (isSuccessful(resp.statusCode)) {
         setState(() => _testResult = '连接成功');
       } else {
@@ -452,8 +609,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       final errorCode = code != null
           ? ErrorCode.forHttpStatus(code)
           : (e.type == DioExceptionType.connectionTimeout
-              ? ErrorCode.timeout
-              : ErrorCode.connection);
+                ? ErrorCode.timeout
+                : ErrorCode.connection);
       _logger.recordError(
         code: errorCode,
         message: '连接测试失败: $url',
@@ -517,651 +674,850 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         appBar: AppBar(
           title: const Text('设置'),
           leading: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: handleBack,
-              tooltip: canPop ? '返回' : '回到对话'),
+            icon: const Icon(Icons.arrow_back),
+            onPressed: handleBack,
+            tooltip: canPop ? '返回' : '回到对话',
+          ),
         ),
-      // ── 为什么这一页要单独包 SafeArea ─────────────────────────────────
-      //
-      // 宿主 Scaffold 用了 `extendBody: true`（main.dart，让滚动内容从玻璃底栏下
-      // 透出来），body 一直延伸到屏幕最底，被 bottomNavigationBar 盖住底下那一块。
-      // 另外三个页签（AI/技能/设备）都包了 SafeArea，它已经把这块避让掉了；唯独
-      // 这一页没有，于是划到底时：
-      //
-      //   - 最后一段压在底栏下面，看不全也点不到；
-      //   - 列表此时已到达最大滚动偏移，**再也划不动**——用户向上猛滑不会有任何
-      //     位移，感知就是「卡在下面、没有惯性」，其实是没有可滚的量了。
-      //
-      // 修法和另外三个页签保持一致：包上 SafeArea，内边距保持统一的
-      // AppSpacing.page。**不要**在这里自己拼一份底部 inset——那会和 SafeArea 重复
-      // 计一遍系统 inset，把底部撑出过量空白（AI 页实测过：多出 380px 死空间）。
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.page),
-          children: [
-            // ── Section: 权限中心 ──
-            // 统一权限入口（2026-11-15 用户拍板收敛）：所有授权位一行一项
-            // （状态灯 + 去授权直达）都在权限中心里。原来散在手机桥卡、任务
-            // 悬浮、设备页的纯授权行全部并进那一页；开关是「操作」，留在
-            // 原位。汇总卡自带实时快照（init/resumed 各查一次），缺哪几样
-            // 一瞥即知。
-            const SectionTitle(title: '权限中心', icon: Icons.verified_user_outlined),
-            const SizedBox(height: AppSpacing.dense),
-            const _PermissionSummaryCard(),
-            const SizedBox(height: AppSpacing.section),
-
-            // ── Section: Provider Presets ──
-            // 2026-11-15 用户要求：10 个提供商不再平铺成卡片。平铺时这一节要滚
-            // 两三屏，而用户真正做的动作只有一个——选哪一个；每张卡的第二行还在
-            // 重复同一句密钥状态。清单本身没删：点开字段是同一份名单，顺序、状态
-            // 副标签、端点未配置的说明、选中即填 Base URL + 默认模型的行为照旧。
-            const SectionTitle(title: '内置提供商', icon: Icons.router),
-            const SizedBox(height: AppSpacing.dense),
-            Text(
-              // 原来写死「已内置密钥」。仓库消毒后所有内置数组都是空的，这句话
-              // 就会和清单里每行的「无内置密钥」互相打脸。改成按实际数量说。
-              // 判据用 canSend（端点 + 有一把能用的 bearer）：免费档的 bearer 是
-              // public，hasKey 恒 false，只看它会说"没有可用通道"。
-              !BuiltInKeys.providers.values.any((p) => p.canSend)
-                  ? '当前构建没有内置密钥：选择提供商后，在下方 API 配置里填写 Key 即可使用'
-                  : BuiltInKeys.providers.values.any((p) => p.hasKey)
-                      ? '带绿点的提供商已内置密钥，选择即可用；其余选择后在下方 API 配置里填写 Key'
-                      : '本构建没有内置账号密钥；标记「免费档」的提供商无需密钥，其余需在下方填写 Key',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.secondary.copyWith(color: palette.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.dense),
-            _providerSelector(palette),
-            const SizedBox(height: AppSpacing.section),
-
-          // ── Section: API Config ──
-          const SectionTitle(title: 'API 配置', icon: Icons.key),
-          const SizedBox(height: AppSpacing.dense),
-          // 免费档提示：public 不是账号额度，走的是上游匿名共享池。
-          // 这句话必须写在 key 输入框上方——用户在 429 时第一反应是"我是不是该换网络"，
-          // 而实测换网络/换模型/换设备都无效，唯一有效的是换成账号 Key。
-          if (_config != null &&
-              !_config!.hasUserKey &&
-              _config!.isKeylessProvider)
-            Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.dense),
-              padding: const EdgeInsets.all(AppSpacing.dense),
-              decoration: BoxDecoration(
-                color: palette.warning.withValues(alpha: AppAlpha.weakFill),
-                borderRadius: BorderRadius.circular(AppRadius.small),
-                border: Border.all(
-                    color: palette.warning.withValues(alpha: AppAlpha.strokeWeak),
-                    width: AppStroke.thin),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.info_outline, size: 16, color: palette.warning),
-                  const SizedBox(width: AppSpacing.dense),
-                  Expanded(
-                    child: Text(
-                      '免费档：默认走匿名共享池，无需 Key——但该池可能被其它人用光（429，'
-                      '换网络/换模型都无效）。填入账号 Key（opencode 官网登录后只勾免费模型生成）'
-                      '即走账号额度，更稳定',
-                      style: AppText.secondary.copyWith(color: palette.warning),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          // Built-in key indicator
-          if (_config != null &&
-              !_config!.hasUserKey &&
-              _config!.hasBuiltInKey &&
-              !_config!.isKeylessProvider)
-            Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.dense),
-              padding: const EdgeInsets.all(AppSpacing.dense),
-              decoration: BoxDecoration(
-                color: palette.success.withValues(alpha: AppAlpha.weakFill),
-                borderRadius: BorderRadius.circular(AppRadius.small),
-                border: Border.all(
-                    color: palette.success.withValues(alpha: AppAlpha.strokeWeak),
-                    width: AppStroke.thin),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.lock, size: 16, color: palette.success),
-                  const SizedBox(width: AppSpacing.dense),
-                  Expanded(
-                    child: Text(
-                      '当前使用内置密钥（${_config!.maskedEffectiveKey}）',
-                      style: AppText.secondary.copyWith(color: palette.success),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (_config != null &&
-              !_config!.hasUserKey &&
-              !_config!.hasBuiltInKey &&
-              _config!.baseUrl.isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.dense),
-              padding: const EdgeInsets.all(AppSpacing.dense),
-              decoration: BoxDecoration(
-                color: palette.warning.withValues(alpha: AppAlpha.weakFill),
-                borderRadius: BorderRadius.circular(AppRadius.small),
-                border: Border.all(
-                    color: palette.warning.withValues(alpha: AppAlpha.strokeWeak),
-                    width: AppStroke.thin),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded,
-                      size: 16, color: palette.warning),
-                  const SizedBox(width: AppSpacing.dense),
-                  Expanded(
-                    child: Text(
-                      '未配置密钥：请填写 API Key 或选择上方提供商',
-                      style: AppText.secondary.copyWith(color: palette.warning),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          _card(palette, [
-            _labeledField('Base URL', _baseUrl,
-                hint: 'https://api.example.com/v1',
-                palette: palette,
-                focusNode: _baseUrlFocus),
-            const SizedBox(height: AppSpacing.cardGap),
-            _labeledFieldWithToggle('API Key', _apiKey,
-                hint: '粘贴服务商提供的 API Key',
-                palette: palette,
-                visible: _showKey,
-                onToggle: () => setState(() => _showKey = !_showKey)),
-            const SizedBox(height: AppSpacing.cardGap),
-            _modelSelector(palette),
-            const SizedBox(height: AppSpacing.cardGap),
-            _labeledField('System Prompt', _sysPrompt,
-                hint: '可选 - 自定义系统提示词',
-                palette: palette,
-                focusNode: _sysPromptFocus,
-                multiline: true),
-          ], outlined: false),
-          const SizedBox(height: AppSpacing.dense),
-          Row(
+        // ── 为什么这一页要单独包 SafeArea ─────────────────────────────────
+        //
+        // 宿主 Scaffold 用了 `extendBody: true`（main.dart，让滚动内容从玻璃底栏下
+        // 透出来），body 一直延伸到屏幕最底，被 bottomNavigationBar 盖住底下那一块。
+        // 另外三个页签（AI/技能/设备）都包了 SafeArea，它已经把这块避让掉了；唯独
+        // 这一页没有，于是划到底时：
+        //
+        //   - 最后一段压在底栏下面，看不全也点不到；
+        //   - 列表此时已到达最大滚动偏移，**再也划不动**——用户向上猛滑不会有任何
+        //     位移，感知就是「卡在下面、没有惯性」，其实是没有可滚的量了。
+        //
+        // 修法和另外三个页签保持一致：包上 SafeArea，内边距保持统一的
+        // AppSpacing.page。**不要**在这里自己拼一份底部 inset——那会和 SafeArea 重复
+        // 计一遍系统 inset，把底部撑出过量空白（AI 页实测过：多出 380px 死空间）。
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.page),
             children: [
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.medium),
-                    boxShadow: _saving ? null : AppShadows.glowPrimary,
-                  ),
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: palette.primary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.medium),
-                      ),
+              // ── Section: 权限中心 ──
+              // 统一权限入口（2026-11-15 用户拍板收敛）：所有授权位一行一项
+              // （状态灯 + 去授权直达）都在权限中心里。原来散在手机桥卡、任务
+              // 悬浮、设备页的纯授权行全部并进那一页；开关是「操作」，留在
+              // 原位。汇总卡自带实时快照（init/resumed 各查一次），缺哪几样
+              // 一瞥即知。
+              const SectionTitle(
+                title: '权限中心',
+                icon: Icons.verified_user_outlined,
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              const _PermissionSummaryCard(),
+              const SizedBox(height: AppSpacing.section),
+
+              const SectionTitle(title: '家庭与隐私', icon: Icons.family_restroom),
+              const SizedBox(height: AppSpacing.dense),
+              _card(palette, [
+                _listTileAction(
+                  palette,
+                  Icons.shield_outlined,
+                  '家庭保险库',
+                  '家庭成员 Profile、E2EE Key、每日预算与可信节点同步',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const FamilyVaultScreen(),
                     ),
-                    onPressed: _saving ? null : _save,
-                    child: _saving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
-                        : Text('保存配置', style: AppText.cardTitle),
                   ),
                 ),
+              ]),
+              const SizedBox(height: AppSpacing.section),
+
+              // ── Section: Provider Presets ──
+              // 2026-11-15 用户要求：10 个提供商不再平铺成卡片。平铺时这一节要滚
+              // 两三屏，而用户真正做的动作只有一个——选哪一个；每张卡的第二行还在
+              // 重复同一句密钥状态。清单本身没删：点开字段是同一份名单，顺序、状态
+              // 副标签、端点未配置的说明、选中即填 Base URL + 默认模型的行为照旧。
+              const SectionTitle(title: '内置提供商', icon: Icons.router),
+              const SizedBox(height: AppSpacing.dense),
+              Text(
+                // 原来写死「已内置密钥」。仓库消毒后所有内置数组都是空的，这句话
+                // 就会和清单里每行的「无内置密钥」互相打脸。改成按实际数量说。
+                // 判据用 canSend（端点 + 有一把能用的 bearer）：免费档的 bearer 是
+                // public，hasKey 恒 false，只看它会说"没有可用通道"。
+                !BuiltInKeys.providers.values.any((p) => p.canSend)
+                    ? '当前构建没有内置密钥：选择提供商后，在下方 API 配置里填写 Key 即可使用'
+                    : BuiltInKeys.providers.values.any((p) => p.hasKey)
+                    ? '带绿点的提供商已内置密钥，选择即可用；其余选择后在下方 API 配置里填写 Key'
+                    : '本构建没有内置账号密钥；标记「免费档」的提供商无需密钥，其余需在下方填写 Key',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.secondary.copyWith(color: palette.textSecondary),
               ),
-              const SizedBox(width: AppSpacing.cardGap),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: palette.primary,
-                    side: BorderSide(color: palette.primary, width: 1.2),
-                    minimumSize: const Size(0, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.medium),
+              const SizedBox(height: AppSpacing.dense),
+              _providerSelector(palette),
+              const SizedBox(height: AppSpacing.section),
+
+              // ── Section: API Config ──
+              const SectionTitle(title: 'API 配置', icon: Icons.key),
+              const SizedBox(height: AppSpacing.dense),
+              // Zen 专属绑定卡：状态、Console 外链、测试与清除都抽到独立组件，
+              // 通用 Base URL / API Key / 模型输入仍留在本页。
+              if (_config != null && ZenGate.isZenEndpoint(_config!.baseUrl))
+                ZenKeyBindingSection(
+                  config: _config!,
+                  saving: _saving,
+                  testResult: _testResult,
+                  onOpenConsole: _openOpencodeConsole,
+                  onTest: _test,
+                  onClear: _clearZenKey,
+                ),
+              // Built-in key indicator
+              if (_config != null &&
+                  !_config!.hasUserKey &&
+                  _config!.hasBuiltInKey &&
+                  !_config!.isKeylessProvider)
+                Container(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.dense),
+                  padding: const EdgeInsets.all(AppSpacing.dense),
+                  decoration: BoxDecoration(
+                    color: palette.success.withValues(alpha: AppAlpha.weakFill),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    border: Border.all(
+                      color: palette.success.withValues(
+                        alpha: AppAlpha.strokeWeak,
+                      ),
+                      width: AppStroke.thin,
                     ),
                   ),
-                  onPressed: _test,
-                  child: Text('测试连接', style: AppText.cardTitle),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock, size: 16, color: palette.success),
+                      const SizedBox(width: AppSpacing.dense),
+                      Expanded(
+                        child: Text(
+                          '当前使用内置密钥（${_config!.maskedEffectiveKey}）',
+                          style: AppText.secondary.copyWith(
+                            color: palette.success,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_config != null &&
+                  !_config!.hasUserKey &&
+                  !_config!.hasBuiltInKey &&
+                  _config!.baseUrl.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.dense),
+                  padding: const EdgeInsets.all(AppSpacing.dense),
+                  decoration: BoxDecoration(
+                    color: palette.warning.withValues(alpha: AppAlpha.weakFill),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    border: Border.all(
+                      color: palette.warning.withValues(
+                        alpha: AppAlpha.strokeWeak,
+                      ),
+                      width: AppStroke.thin,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: palette.warning,
+                      ),
+                      const SizedBox(width: AppSpacing.dense),
+                      Expanded(
+                        child: Text(
+                          '未配置密钥：请填写 API Key 或选择上方提供商',
+                          style: AppText.secondary.copyWith(
+                            color: palette.warning,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              _card(palette, [
+                _labeledField(
+                  'Base URL',
+                  _baseUrl,
+                  hint: 'https://api.example.com/v1',
+                  palette: palette,
+                  focusNode: _baseUrlFocus,
+                ),
+                const SizedBox(height: AppSpacing.cardGap),
+                _labeledFieldWithToggle(
+                  'API Key',
+                  _apiKey,
+                  hint: '粘贴服务商提供的 API Key',
+                  palette: palette,
+                  visible: _showKey,
+                  onToggle: () => setState(() => _showKey = !_showKey),
+                ),
+                const SizedBox(height: AppSpacing.cardGap),
+                _modelSelector(palette),
+                const SizedBox(height: AppSpacing.cardGap),
+                _labeledField(
+                  'System Prompt',
+                  _sysPrompt,
+                  hint: '可选 - 自定义系统提示词',
+                  palette: palette,
+                  focusNode: _sysPromptFocus,
+                  multiline: true,
+                ),
+                const SizedBox(height: AppSpacing.cardGap),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'API 方案',
+                    style: AppText.cardTitle.copyWith(
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.dense),
+                if (_apiProfiles.isEmpty)
+                  Text(
+                    '尚未保存方案。可把当前配置保存为一套，之后随时切换。',
+                    style: AppText.secondary.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: AppSpacing.dense,
+                    runSpacing: AppSpacing.dense,
+                    children: [
+                      for (final profile in _apiProfiles)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ActionCapsule(
+                              label: profile.name,
+                              icon: profile.id == _activeApiProfileId
+                                  ? Icons.check_circle_outline
+                                  : Icons.swap_horiz,
+                              tone: profile.id == _activeApiProfileId
+                                  ? ActionCapsuleTone.primary
+                                  : ActionCapsuleTone.neutral,
+                              filled: profile.id == _activeApiProfileId,
+                              busy: _apiProfileBusy,
+                              onPressed: () => _switchApiProfile(profile),
+                              semanticLabel: '切换到 API 方案 ${profile.name}',
+                            ),
+                            IconButton(
+                              tooltip: '删除方案 ${profile.name}',
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: _apiProfileBusy
+                                  ? null
+                                  : () => _deleteApiProfile(profile),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: AppSpacing.dense),
+                ActionCapsule(
+                  label: '保存当前为方案',
+                  icon: Icons.bookmark_add_outlined,
+                  busy: _apiProfileBusy,
+                  onPressed: _saveApiProfile,
+                ),
+              ], outlined: false),
+              const SizedBox(height: AppSpacing.dense),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.medium),
+                        boxShadow: _saving ? null : AppShadows.glowPrimary,
+                      ),
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: AppColors.brandInk,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.medium,
+                            ),
+                          ),
+                        ),
+                        onPressed: _saving ? null : _save,
+                        child: _saving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.brandInk,
+                                ),
+                              )
+                            : Text('应用并使用', style: AppText.cardTitle),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.cardGap),
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.primary,
+                        side: BorderSide(color: palette.primary, width: 1.2),
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.medium),
+                        ),
+                      ),
+                      onPressed: _test,
+                      child: Text('测试连接', style: AppText.cardTitle),
+                    ),
+                  ),
+                ],
+              ),
+              if (_config != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.dense),
+                  child: Text(
+                    '当前生效：${_apiHost(_config!.baseUrl)} · ${_config!.model}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.secondary.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+              if (_testResult != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.dense),
+                  child: Text(
+                    _testResult!,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.secondary.copyWith(
+                      color: _testResult!.startsWith('连接成功')
+                          ? palette.success
+                          : palette.error,
+                    ),
+                  ),
+                ),
+              // ── Section: 文件管理器 ──
+              // 这一节是「权限透明可控」的入口：安全模式、AI 辅助强度、高级数据编辑
+              // 与操作日志都在里面。放在设置页而不是文件管理器内部，是因为这些是
+              // 一次性的授权决定，不是日常操作。
+              const SectionTitle(title: '文件管理器', icon: Icons.folder_outlined),
+              const SizedBox(height: AppSpacing.dense),
+              _card(palette, [
+                _listTileAction(
+                  palette,
+                  Icons.tune,
+                  '文件管理器设置',
+                  '安全模式、AI 辅助强度、高级数据编辑与操作日志',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const VfsSettingsScreen(),
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: AppSpacing.section),
+
+              // ── Section: Diagnostics ──
+              const SectionTitle(title: '诊断工具', icon: Icons.network_check),
+              const SizedBox(height: AppSpacing.dense),
+              _card(palette, [
+                _listTileAction(
+                  palette,
+                  Icons.wifi_find,
+                  '网络诊断',
+                  '检查 DNS / 连接 / 自动修复',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const NetworkDiagnosticScreen(),
+                    ),
+                  ),
+                ),
+                _listTileAction(
+                  palette,
+                  Icons.bug_report,
+                  '日志查看',
+                  '按天查看运行日志，错误优先',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LogViewerScreen()),
+                  ),
+                ),
+                _listTileAction(
+                  palette,
+                  Icons.account_tree_outlined,
+                  '执行记录',
+                  '按会话查看工具执行轨迹，可验哈希链',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TrajectoryScreen()),
+                  ),
+                ),
+                // Amoo 对话记录镜像：与上面几行同属「只读记录查看器」，入口文案
+                // 不带 Amoo 前缀是因为设置页里 amoo 相关开关已经在讲另一件事
+                // （拉起 amoo 反代），混在一起会让人以为这个也会开 amoo。
+                _listTileAction(
+                  palette,
+                  Icons.forum_outlined,
+                  '对话记录',
+                  '查看 Amoo 的历史会话与消息（只读镜像，不拉起 Amoo）',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AmooMirrorListScreen(),
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: AppSpacing.section),
+
+              // 对话记录镜像的配置块跟入口放在同一节：端点与 device_token 是这条
+              // 只读链路唯一需要用户出手的地方，单独拆到别的节要多滚一屏。
+              AmooMirrorConfigSection(sync: _amooMirrorSync),
+              const SizedBox(height: AppSpacing.section),
+
+              // ── Section: Device ──
+              const SectionTitle(title: '设备控制', icon: Icons.devices),
+              const SizedBox(height: AppSpacing.dense),
+              _card(palette, [
+                FutureBuilder<bool>(
+                  future: DeviceControl.isAccessibilityReady(),
+                  builder: (_, snap) {
+                    final ready = snap.data ?? false;
+                    return ListTile(
+                      leading: _leadingDisc(
+                        Icons.accessibility_new,
+                        palette,
+                        ready ? palette.success : palette.textFaint,
+                      ),
+                      title: Text('无障碍服务', style: _tileTitle(palette)),
+                      subtitle: Text(
+                        ready ? '已启用' : '未启用',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _tileSubtitle(palette),
+                      ),
+                      trailing: ready
+                          ? Icon(
+                              Icons.check_circle,
+                              color: palette.success,
+                              size: 20,
+                            )
+                          // 和下方「系统能力」的开关走同一条路：一次确认 + 一键写入，
+                          // 失败才退回系统设置。两处各写一套，必然有一套先烂掉。
+                          : _actionCapsule(
+                              context,
+                              '去开启',
+                              () => _toggleAccessibility(true),
+                            ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                FutureBuilder<bool>(
+                  future: DeviceControl.isScreenCaptureReady(),
+                  builder: (_, snap) {
+                    final ready = snap.data ?? false;
+                    return ListTile(
+                      leading: _leadingDisc(
+                        Icons.screenshot,
+                        palette,
+                        ready ? palette.success : palette.textFaint,
+                      ),
+                      title: Text('屏幕捕获', style: _tileTitle(palette)),
+                      subtitle: Text(
+                        ready ? '运行中' : '未运行',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _tileSubtitle(palette),
+                      ),
+                      trailing: _actionCapsule(
+                        context,
+                        ready ? '停止' : '启动',
+                        () async {
+                          if (ready) {
+                            await DeviceControl.stopScreenCapture();
+                          } else {
+                            await DeviceControl.startScreenCapture();
+                          }
+                          setState(() {});
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ]),
+              const SizedBox(height: AppSpacing.cardGap),
+              // ── 手机桥（khy-os 桥，原 StepBridge 并入本 App） ──
+              //
+              // 这里原来是五行的 _card。现在「手机桥」与「工作悬浮框」提到卡外做
+              // 成 _entrySwitch，卡里留四行。
+              //
+              // 为什么提出来：这两行是 App 自己的服务，翻过去就真的生效，属于
+              // _entrySwitch 文档里写的那一类；而卡里剩下四行没有一行能被 App
+              // 自己改变（协作模式是 PC 连不连、令牌是落没落盘、两个授权要去系统
+              // 设置页）。让一行真开关和四行只读状态挤在同一张卡里，用户会以为
+              // 点哪一行都能改。
+              //
+              // stretch 不能省：Column 默认 center 会把两个 Switch 行的 Container
+              // 缩成固有宽，卡片视觉立刻塌。
+              Builder(
+                builder: (_) {
+                  final st = _bridgeStatus ?? const BridgeStatus();
+                  final ok = st.online;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _entrySwitch(
+                        icon: Icons.cable,
+                        title: '手机桥（khy-os 桥）',
+                        subtitle: ok
+                            ? '在线 · 端口 ${st.port} · ${st.toolCount} 个工具'
+                            : '离线',
+                        value: ok,
+                        busy: _bridgeBusy,
+                        onChanged: _toggleBridge,
+                        switchKey: const Key('bridge-switch'),
+                      ),
+                      const SizedBox(height: AppSpacing.cardGap),
+                      _card(palette, [
+                        ListTile(
+                          leading: _leadingDisc(
+                            Icons.hub_outlined,
+                            palette,
+                            st.pcReachable == true
+                                ? palette.success
+                                : palette.textFaint,
+                          ),
+                          title: Text('协作模式', style: _tileTitle(palette)),
+                          // PC 不在不是故障：桥照常运行，手机继续用自己的通道工作。
+                          // 但要协作有两条硬前提，不写出来用户只能猜。
+                          subtitle: Text(
+                            st.pcReachable == true
+                                ? '协作中 · PC 已连入这台手机'
+                                : st.pcReachable == false
+                                ? '独立工作 · PC 未连入（不影响本机使用）\n'
+                                      '要协作需：手机与电脑同一局域网，且开发者选项里开启无线调试'
+                                : '未知（桥未上报该状态）',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _tileSubtitle(palette),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: _leadingDisc(
+                            st.tokenPersisted == false
+                                ? Icons.warning_amber_rounded
+                                : Icons.vpn_key,
+                            palette,
+                            st.tokenPersisted == false
+                                ? palette.warning
+                                : ok
+                                ? palette.success
+                                : palette.textFaint,
+                          ),
+                          title: Text('访问令牌', style: _tileTitle(palette)),
+                          subtitle: Text(
+                            _tokenSubtitle(st),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _tileSubtitle(palette),
+                          ),
+                        ),
+                        // 「所有文件访问」「无障碍服务」两张纯授权行搬进权限中心了
+                        // （2026-11-15 收敛）：桥卡只留桥自己的状态（协作模式/令牌），
+                        // 授权位的状态与去授权在权限中心逐项看。
+                      ]),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 视觉模型 ──
+              //
+              // 单独一节，因为它不是「又一个 API 端点」。它决定的是 App 能不能
+              // 看懂屏幕——而这是整套界面自动化的前提：没有它，一个纯文字推理
+              // 模型只能回答「我无法操作界面」，那句话是假的，也正是这座桥要
+              // 防的失败。
+              //
+              // 抽成 VisionConfigSection 而不是内联：本文件已过千行，而且这一块
+              // 自己管自己的读写——视觉字段改得远比聊天模型少，视觉测试失败也
+              // 不该把用户刚保存的聊天配置回滚掉。
+              const SectionTitle(
+                title: '视觉模型',
+                icon: Icons.remove_red_eye_outlined,
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              const VisionConfigSection(),
+              const SizedBox(height: AppSpacing.dense),
+              // 内置本地模型放在 VisionConfigSection 之后，而不是之前：上面三个
+              // 字段填的是「视觉模型在哪」，这一节填的是「把引擎和模型也一并给你」。
+              // 顺序反了会让用户以为必须先填 URL 才能用本地模型，而事实是启动引擎
+              // 后 URL 由原生侧回填（端口是它挑的，见 LocalModelSection）。
+              //
+              // onEndpointChanged 是必须的：本地引擎启动后会改写 visionBaseUrl，
+              // 不通知父级，上面那三个字段会一直显示旧值，直到用户手动退出重进。
+              LocalModelSection(onEndpointChanged: _refreshCapabilities),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 入口 ──
+              //
+              // khy-os 要被想起来，得有入口。分享菜单是常开的（系统侧，不需要谁
+              // 配合）；「选中文字后」那条默认关着——它会出现在本机每一次长按选字
+              // 的菜单里，那是永久且用户可见的侵入，所以决定权给用户。
+              const SectionTitle(title: '入口', icon: Icons.open_in_new_outlined),
+              const SizedBox(height: AppSpacing.dense),
+              _entrySwitch(
+                icon: Icons.text_fields,
+                title: '选中文字后',
+                subtitle: '在系统「选中文字」菜单里加一项「用 khy-os 处理…」',
+                value: _processTextOn,
+                busy: _processTextBusy,
+                onChanged: _toggleProcessTextEntry,
+                switchKey: const Key('process-text-switch'),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 工具许可 ──
+              //
+              // 这一节把手机补上和桌面/终端同一套的权限模式。之前手机上根本没有模式层，
+              // 而且 `PermissionLevel.ask` 是个谎——ToolEngine.getPermission 在没有显式
+              // 设置时回落到 auto，声明了 ask 的工具一次都没被问过。
+              //
+              // 三个档的差别是「khy-os 自己的提示要不要弹」，不是「能不能绕过系统」。
+              // 安卓那种同意框（MediaProjection）不归这里管，而且那条路已经改成走无障碍
+              // 服务，弹窗不再出现——所以这里没有东西可绕。
+              const SectionTitle(title: '工具许可', icon: Icons.shield_outlined),
+              const SizedBox(height: AppSpacing.dense),
+              _permissionModeSelector(palette),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 会话同步 ──
+              //
+              // 这是**默认值**，不是总开关：聊天页头部那颗 chip 可以给单个对话
+              // 单独关掉。把它放在设置页是因为"消息去不去电脑"是一个长期决定，
+              // 不该每开一个对话都要重新想一次。
+              const SectionTitle(
+                title: '会话同步',
+                icon: Icons.cloud_sync_outlined,
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              _entrySwitch(
+                icon: Icons.cloud_sync_outlined,
+                title: '默认同步到电脑',
+                subtitle: _sessionSyncOn
+                    ? '开：没单独设置过的对话都写进电脑的共享会话'
+                    : '关：这些对话只存本机；电脑上已有的副本保留',
+                value: _sessionSyncOn,
+                busy: _sessionSyncBusy,
+                onChanged: _toggleSessionSync,
+                switchKey: const Key('session-sync-switch'),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 助手 driver ──
+              //
+              // amoo 只是 driver 之一。这一节是「执行器不绑定任何助手」的用户面：
+              // 关掉它，local / pc-bridge / script 与全部工具照常可用——所以文案
+              // 必须把「关掉之后什么还活着」说在前面，而不是写成「停用 amoo」。
+              const SectionTitle(
+                title: '助手 driver',
+                icon: Icons.extension_outlined,
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              _entrySwitch(
+                icon: Icons.extension_outlined,
+                title: 'amoo 反代',
+                subtitle: _amooDriverOn
+                    ? '开：可把提问交给本机 amoo，并等待它的回复'
+                    : '关：amoo driver 已禁用，其余 driver、本地模型与全部工具照常可用',
+                value: _amooDriverOn,
+                busy: _amooDriverBusy,
+                onChanged: _toggleAmooDriver,
+                switchKey: const Key('amoo-driver-switch'),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 微信 bot ──
+              //
+              // 入口只带路：扫码绑定与通道起停都在 WeChatLinkScreen 里（屏内那颗
+              // SwitchListTile 直接调 IlinkWeChatGate）。同一 bot_token 全设备只允许
+              // 一个轮询消费者，这里不再放第二颗开关跟屏内那颗打架。
+              const SectionTitle(title: '微信 bot', icon: Icons.forum_outlined),
+              const SizedBox(height: AppSpacing.dense),
+              _listTileAction(
+                palette,
+                Icons.qr_code_2,
+                '微信 bot',
+                '扫码绑定 bot 账号，起停微信通道',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const WeChatLinkScreen()),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 任务与悬浮 ──
+              //
+              // 任务副屏、任务进度胶囊和桥控制悬浮框归为一组：前者回答「现在做到
+              // 哪」，后两者回答「要不要在系统层显示」。三个入口不再散在诊断、
+              // 桥卡和页面底部。
+              const SectionTitle(
+                title: '任务与悬浮',
+                icon: Icons.picture_in_picture_alt_outlined,
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              _card(palette, [
+                _listTileAction(
+                  palette,
+                  Icons.monitor_heart_outlined,
+                  '任务副屏',
+                  '查看当前任务、批准操作或停止等待',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TaskStatusScreen()),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: AppSpacing.cardGap),
+              FutureBuilder<PermissionStatus>(
+                future: DeviceControl.checkPermissions(),
+                builder: (_, snap) {
+                  final granted = snap.data?.overlay ?? false;
+                  if (granted || snap.connectionState != ConnectionState.done) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.cardGap),
+                    child: InlineNotice(
+                      tone: NoticeTone.warning,
+                      icon: Icons.warning_amber_rounded,
+                      message: '需要「显示在其他应用上层」权限才能使用悬浮窗。',
+                      action: ActionCapsule(
+                        key: const Key('overlay-permission-action'),
+                        label: '去授权',
+                        onPressed: () => DeviceControl.requestOverlay(),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              _entrySwitch(
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: '任务进度胶囊',
+                subtitle: _floatingOn ? '开启：空闲时可输入新任务，执行时显示进度' : '关闭：不显示任务进度胶囊',
+                value: _floatingOn,
+                busy: _floatingBusy,
+                onChanged: _toggleFloatingOverlay,
+                switchKey: const Key('floating-overlay-switch'),
+              ),
+              _entrySwitch(
+                icon: Icons.picture_in_picture_alt,
+                title: '桥控制悬浮框',
+                subtitle: (_bridgeStatus?.overlayRunning ?? false)
+                    ? '显示中：用于桥状态与 Amoo 入口'
+                    : (_bridgeStatus?.overlayGranted ?? false)
+                    ? '已授权，当前未显示'
+                    : '未授权：用于桥状态与 Amoo 入口',
+                value: _bridgeStatus?.overlayRunning ?? false,
+                busy: _overlayBusy,
+                onChanged: _toggleOverlay,
+                switchKey: const Key('overlay-switch'),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: 系统能力开关 ──
+              //
+              // 无障碍与截屏原来只有「去开启 / 启动」两个跳转，用户在这页看不出
+              // 它们此刻到底是开是关——要跳到设备页或系统设置里才知道。做成真开关：
+              // value 是实时状态，onChanged 负责发起授权流程，授权完成后回来刷新。
+              const SectionTitle(title: '系统能力', icon: Icons.toggle_on_outlined),
+              const SizedBox(height: AppSpacing.dense),
+              _capabilitySwitch(
+                icon: Icons.accessibility_new,
+                title: '无障碍服务',
+                subtitle: '读界面、点按、输入文字都靠它',
+                value: _a11yOn,
+                busy: _a11yBusy,
+                onChanged: _toggleAccessibility,
+                // 显式 key：这页现在有两个长得一样的开关，测试要能点名要哪一个。
+                switchKey: const Key('a11y-switch'),
+              ),
+              // 一键是否可用，提前说。放在开关正下方而不是藏进二级页：
+              // 用户在这一页要做的决定就是「点这个开关有没有用」，而这个答案
+              // 取决于 sidecar/提权代理 在不在——那是会随重启变的。
+              if (_a11yAdvice.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: AppSpacing.cardPadNarrow,
+                    bottom: AppSpacing.cardGap,
+                  ),
+                  child: Text(
+                    _a11yAdvice,
+                    style: AppText.micro.copyWith(color: palette.textFaint),
+                  ),
+                ),
+              // 重装后自动恢复。默认关，且必须是一个看得见的开关而不是隐式行为：
+              // 它说的是「更新/重装这个 App 之后，App 会替你自己把无障碍授权开回来」，
+              // 而那等于重新拿到读屏幕和模拟输入的权限。这种事不该悄悄做，
+              // 也不该让用户在系统设置里关掉之后又被恢复过来还以为见鬼了。
+              //
+              // 为什么需要它：`adb install -r` 实测会把
+              // enabled_accessibility_services 清成 null，所以每更一次版本，
+              // 用户开过的无障碍就没了，读界面/点按/输入整套工具静默失效。
+              _capabilitySwitch(
+                icon: Icons.restore,
+                title: '重装后自动恢复无障碍',
+                subtitle: _a11yAutoRestore
+                    ? '已开：更新/重装后会按你的选择恢复，并发通知告诉你'
+                    : '关：更新/重装后需要自己再开一次',
+                value: _a11yAutoRestore,
+                busy: _autoRestoreBusy,
+                onChanged: _toggleA11yAutoRestore,
+                switchKey: const Key('a11y-auto-restore-switch'),
+              ),
+              _listTileAction(
+                palette,
+                Icons.security_outlined,
+                '后台显示与提权',
+                '微信后台运行需要 shell 代理；可在这里配对、启用并拉起',
+                () => VfsElevationGuideSheet.show(context),
+              ),
+              _capabilitySwitch(
+                icon: Icons.screenshot_monitor_outlined,
+                title: '屏幕捕获',
+                subtitle: '截屏与分析当前画面',
+                value: _captureOn,
+                busy: _captureBusy,
+                onChanged: _toggleScreenCapture,
+                switchKey: const Key('capture-switch'),
+              ),
+              const SizedBox(height: AppSpacing.section),
+              // ── Section: Project ──
+              const SectionTitle(title: '项目', icon: Icons.account_tree),
+              const SizedBox(height: AppSpacing.dense),
+              const ProjectInfoCard(),
+              const SizedBox(height: AppSpacing.section),
+              // 断点五：抓包面板。未解锁时它自己渲染成空——不在这里判，
+              // 免得两处状态不一致（一处说解锁了、另一处说没有）。
+              DebugNetCaptureCard(key: ValueKey('netcap-$_debugEpoch')),
+              // 版本号是全 app 唯一落点（首页顶栏不再重复显示）。
+              //
+              // 连点 7 次解锁调试菜单：这是「人在这台设备旁边」的证据。没有这一步，
+              // 抓包工具对 agent 是关着的（见 NetCapture.debugUnlocked 的 fail-closed）。
+              GestureDetector(
+                onTap: _onVersionTap,
+                child: Center(
+                  child: Text(
+                    'v1.1',
+                    style: AppText.micro.copyWith(color: palette.textFaint),
+                  ),
                 ),
               ),
             ],
-          ),
-          if (_testResult != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.dense),
-              child: Text(
-                _testResult!,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.secondary.copyWith(
-                  color: _testResult!.startsWith('连接成功')
-                      ? palette.success
-                      : palette.error,
-                ),
-              ),
-            ),
-          // ── Section: 文件管理器 ──
-          // 这一节是「权限透明可控」的入口：安全模式、AI 辅助强度、高级数据编辑
-          // 与操作日志都在里面。放在设置页而不是文件管理器内部，是因为这些是
-          // 一次性的授权决定，不是日常操作。
-          const SectionTitle(title: '文件管理器', icon: Icons.folder_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _card(palette, [
-            _listTileAction(
-              palette, Icons.tune, '文件管理器设置',
-              '安全模式、AI 辅助强度、高级数据编辑与操作日志',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const VfsSettingsScreen())),
-            ),
-          ]),
-          const SizedBox(height: AppSpacing.section),
-
-          // ── Section: Diagnostics ──
-          const SectionTitle(title: '诊断工具', icon: Icons.network_check),
-          const SizedBox(height: AppSpacing.dense),
-          _card(palette, [
-            _listTileAction(
-              palette, Icons.wifi_find, '网络诊断',
-              '检查 DNS / 连接 / 自动修复',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const NetworkDiagnosticScreen())),
-            ),
-            _listTileAction(
-              palette, Icons.bug_report, '日志查看',
-              '按天查看运行日志，错误优先',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const LogViewerScreen())),
-            ),
-            _listTileAction(
-              palette, Icons.account_tree_outlined, '执行记录',
-              '按会话查看工具执行轨迹，可验哈希链',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const TrajectoryScreen())),
-            ),
-            // Amoo 对话记录镜像：与上面几行同属「只读记录查看器」，入口文案
-            // 不带 Amoo 前缀是因为设置页里 amoo 相关开关已经在讲另一件事
-            // （拉起 amoo 反代），混在一起会让人以为这个也会开 amoo。
-            _listTileAction(
-              palette, Icons.forum_outlined, '对话记录',
-              '查看 Amoo 的历史会话与消息（只读镜像，不拉起 Amoo）',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const AmooMirrorListScreen())),
-            ),
-            // 悬浮状态增量：执行记录看的是「已落盘的历史」，这一行看的是
-            // 「正在跑的这一个」——快照直推，可就地补指令。
-            _listTileAction(
-              palette, Icons.monitor_heart_outlined, '任务副屏',
-              '实时看当前任务的步骤与结果，可就地补指令',
-              () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const TaskStatusScreen())),
-            ),
-          ]),
-          const SizedBox(height: AppSpacing.section),
-
-          // 对话记录镜像的配置块跟入口放在同一节：端点与 device_token 是这条
-          // 只读链路唯一需要用户出手的地方，单独拆到别的节要多滚一屏。
-          AmooMirrorConfigSection(sync: _amooMirrorSync),
-          const SizedBox(height: AppSpacing.section),
-
-          // ── Section: Device ──
-          const SectionTitle(title: '设备控制', icon: Icons.devices),
-          const SizedBox(height: AppSpacing.dense),
-          _card(palette, [
-            FutureBuilder<bool>(
-              future: DeviceControl.isAccessibilityReady(),
-              builder: (_, snap) {
-                final ready = snap.data ?? false;
-                return ListTile(
-                  leading: _leadingDisc(Icons.accessibility_new, palette,
-                      ready ? palette.success : palette.textFaint),
-                  title: Text('无障碍服务', style: _tileTitle(palette)),
-                  subtitle: Text(ready ? '已启用' : '未启用',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _tileSubtitle(palette)),
-                  trailing: ready
-                      ? Icon(Icons.check_circle,
-                          color: palette.success, size: 20)
-                      // 和下方「系统能力」的开关走同一条路：一次确认 + 一键写入，
-                      // 失败才退回系统设置。两处各写一套，必然有一套先烂掉。
-                      : _actionCapsule(context, '去开启',
-                          () => _toggleAccessibility(true)),
-                );
-              },
-            ),
-            const Divider(height: 1),
-            FutureBuilder<bool>(
-              future: DeviceControl.isScreenCaptureReady(),
-              builder: (_, snap) {
-                final ready = snap.data ?? false;
-                return ListTile(
-                  leading: _leadingDisc(Icons.screenshot, palette,
-                      ready ? palette.success : palette.textFaint),
-                  title: Text('屏幕捕获', style: _tileTitle(palette)),
-                  subtitle: Text(ready ? '运行中' : '未运行',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _tileSubtitle(palette)),
-                  trailing: _actionCapsule(
-                    context,
-                    ready ? '停止' : '启动',
-                    () async {
-                      if (ready) {
-                        await DeviceControl.stopScreenCapture();
-                      } else {
-                        await DeviceControl.startScreenCapture();
-                      }
-                      setState(() {});
-                    },
-                  ),
-                );
-              },
-            ),
-          ]),
-          const SizedBox(height: AppSpacing.cardGap),
-          // ── 手机桥（khy-os 桥，原 StepBridge 并入本 App） ──
-          //
-          // 这里原来是五行的 _card。现在「手机桥」与「工作悬浮框」提到卡外做
-          // 成 _entrySwitch，卡里留四行。
-          //
-          // 为什么提出来：这两行是 App 自己的服务，翻过去就真的生效，属于
-          // _entrySwitch 文档里写的那一类；而卡里剩下四行没有一行能被 App
-          // 自己改变（协作模式是 PC 连不连、令牌是落没落盘、两个授权要去系统
-          // 设置页）。让一行真开关和四行只读状态挤在同一张卡里，用户会以为
-          // 点哪一行都能改。
-          //
-          // stretch 不能省：Column 默认 center 会把两个 Switch 行的 Container
-          // 缩成固有宽，卡片视觉立刻塌。
-          Builder(builder: (_) {
-            final st = _bridgeStatus ?? const BridgeStatus();
-            final ok = st.online;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _entrySwitch(
-                  icon: Icons.cable,
-                  title: '手机桥（khy-os 桥）',
-                  subtitle: ok
-                      ? '在线 · 端口 ${st.port} · ${st.toolCount} 个工具'
-                      : '离线',
-                  value: ok,
-                  busy: _bridgeBusy,
-                  onChanged: _toggleBridge,
-                  switchKey: const Key('bridge-switch'),
-                ),
-                const SizedBox(height: AppSpacing.cardGap),
-                _card(palette, [
-                  ListTile(
-                    leading: _leadingDisc(Icons.hub_outlined, palette,
-                        st.pcReachable == true ? palette.success : palette.textFaint),
-                    title: Text('协作模式', style: _tileTitle(palette)),
-                    // PC 不在不是故障：桥照常运行，手机继续用自己的通道工作。
-                    // 但要协作有两条硬前提，不写出来用户只能猜。
-                    subtitle: Text(
-                        st.pcReachable == true
-                            ? '协作中 · PC 已连入这台手机'
-                            : st.pcReachable == false
-                                ? '独立工作 · PC 未连入（不影响本机使用）\n'
-                                    '要协作需：手机与电脑同一局域网，且开发者选项里开启无线调试'
-                                : '未知（桥未上报该状态）',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: _tileSubtitle(palette)),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: _leadingDisc(
-                        st.tokenPersisted == false
-                            ? Icons.warning_amber_rounded
-                            : Icons.vpn_key,
-                        palette,
-                        st.tokenPersisted == false
-                            ? palette.warning
-                            : ok
-                                ? palette.success
-                                : palette.textFaint),
-                    title: Text('访问令牌', style: _tileTitle(palette)),
-                    subtitle: Text(_tokenSubtitle(st),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: _tileSubtitle(palette)),
-                  ),
-                  // 「所有文件访问」「无障碍服务」两张纯授权行搬进权限中心了
-                  // （2026-11-15 收敛）：桥卡只留桥自己的状态（协作模式/令牌），
-                  // 授权位的状态与去授权在权限中心逐项看。
-                ]),
-                _entrySwitch(
-                  icon: Icons.picture_in_picture_alt,
-                  title: '工作悬浮框',
-                  subtitle: st.overlayRunning
-                      ? '显示中（可拖拽，点按展开）'
-                      : st.overlayGranted
-                          ? '未显示'
-                          : '需要悬浮窗权限',
-                  value: st.overlayRunning,
-                  busy: _overlayBusy,
-                  onChanged: _toggleOverlay,
-                  switchKey: const Key('overlay-switch'),
-                ),
-                // 未授权时不再补「悬浮窗权限」行：授权位的状态与去授权已收敛进
-                // 权限中心（页顶入口卡）。开关保持「不装样子」的纪律——没授权
-                // 时打开会被引去授权页，开关保持关。
-              ],
-            );
-          }),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 视觉模型 ──
-          //
-          // 单独一节，因为它不是「又一个 API 端点」。它决定的是 App 能不能
-          // 看懂屏幕——而这是整套界面自动化的前提：没有它，一个纯文字推理
-          // 模型只能回答「我无法操作界面」，那句话是假的，也正是这座桥要
-          // 防的失败。
-          //
-          // 抽成 VisionConfigSection 而不是内联：本文件已过千行，而且这一块
-          // 自己管自己的读写——视觉字段改得远比聊天模型少，视觉测试失败也
-          // 不该把用户刚保存的聊天配置回滚掉。
-          const SectionTitle(title: '视觉模型', icon: Icons.remove_red_eye_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          const VisionConfigSection(),
-          const SizedBox(height: AppSpacing.dense),
-          // 内置本地模型放在 VisionConfigSection 之后，而不是之前：上面三个
-          // 字段填的是「视觉模型在哪」，这一节填的是「把引擎和模型也一并给你」。
-          // 顺序反了会让用户以为必须先填 URL 才能用本地模型，而事实是启动引擎
-          // 后 URL 由原生侧回填（端口是它挑的，见 LocalModelSection）。
-          //
-          // onEndpointChanged 是必须的：本地引擎启动后会改写 visionBaseUrl，
-          // 不通知父级，上面那三个字段会一直显示旧值，直到用户手动退出重进。
-          LocalModelSection(onEndpointChanged: _refreshCapabilities),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 入口 ──
-          //
-          // khy-os 要被想起来，得有入口。分享菜单是常开的（系统侧，不需要谁
-          // 配合）；「选中文字后」那条默认关着——它会出现在本机每一次长按选字
-          // 的菜单里，那是永久且用户可见的侵入，所以决定权给用户。
-          const SectionTitle(title: '入口', icon: Icons.open_in_new_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _entrySwitch(
-            icon: Icons.text_fields,
-            title: '选中文字后',
-            subtitle: '在系统「选中文字」菜单里加一项「用 khy-os 处理…」',
-            value: _processTextOn,
-            busy: _processTextBusy,
-            onChanged: _toggleProcessTextEntry,
-            switchKey: const Key('process-text-switch'),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 工具许可 ──
-          //
-          // 这一节把手机补上和桌面/终端同一套的权限模式。之前手机上根本没有模式层，
-          // 而且 `PermissionLevel.ask` 是个谎——ToolEngine.getPermission 在没有显式
-          // 设置时回落到 auto，声明了 ask 的工具一次都没被问过。
-          //
-          // 三个档的差别是「khy-os 自己的提示要不要弹」，不是「能不能绕过系统」。
-          // 安卓那种同意框（MediaProjection）不归这里管，而且那条路已经改成走无障碍
-          // 服务，弹窗不再出现——所以这里没有东西可绕。
-          const SectionTitle(title: '工具许可', icon: Icons.shield_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _permissionModeSelector(palette),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 会话同步 ──
-          //
-          // 这是**默认值**，不是总开关：聊天页头部那颗 chip 可以给单个对话
-          // 单独关掉。把它放在设置页是因为"消息去不去电脑"是一个长期决定，
-          // 不该每开一个对话都要重新想一次。
-          const SectionTitle(title: '会话同步', icon: Icons.cloud_sync_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _entrySwitch(
-            icon: Icons.cloud_sync_outlined,
-            title: '默认同步到电脑',
-            subtitle: _sessionSyncOn
-                ? '开：没单独设置过的对话都写进电脑的共享会话'
-                : '关：这些对话只存本机；电脑上已有的副本保留',
-            value: _sessionSyncOn,
-            busy: _sessionSyncBusy,
-            onChanged: _toggleSessionSync,
-            switchKey: const Key('session-sync-switch'),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 助手 driver ──
-          //
-          // amoo 只是 driver 之一。这一节是「执行器不绑定任何助手」的用户面：
-          // 关掉它，local / pc-bridge / script 与全部工具照常可用——所以文案
-          // 必须把「关掉之后什么还活着」说在前面，而不是写成「停用 amoo」。
-          const SectionTitle(title: '助手 driver', icon: Icons.extension_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _entrySwitch(
-            icon: Icons.extension_outlined,
-            title: 'amoo 反代',
-            subtitle: _amooDriverOn
-                ? '开：可把提问交给本机 amoo，并等待它的回复'
-                : '关：amoo driver 已禁用，其余 driver、本地模型与全部工具照常可用',
-            value: _amooDriverOn,
-            busy: _amooDriverBusy,
-            onChanged: _toggleAmooDriver,
-            switchKey: const Key('amoo-driver-switch'),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 微信 bot ──
-          //
-          // 入口只带路：扫码绑定与通道起停都在 WeChatLinkScreen 里（屏内那颗
-          // SwitchListTile 直接调 IlinkWeChatGate）。同一 bot_token 全设备只允许
-          // 一个轮询消费者，这里不再放第二颗开关跟屏内那颗打架。
-          const SectionTitle(title: '微信 bot', icon: Icons.forum_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _listTileAction(
-            palette, Icons.qr_code_2, '微信 bot',
-            '扫码绑定 bot 账号，起停微信通道',
-            () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const WeChatLinkScreen())),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 任务悬浮 ──
-          //
-          // 任务执行期间在系统悬浮窗里画一枚进度胶囊（可展开看步骤、就地补
-          // 指令、批准 ask 工具）。开关只管「要不要」：胶囊画在一切应用之上，
-          // 是常驻屏面的可见侵入，默认关；画不画得成还差一道系统授权——
-          // 没授权时打开开关会被引去授权页，开关保持关。
-          const SectionTitle(title: '任务悬浮', icon: Icons.picture_in_picture_alt_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _entrySwitch(
-            icon: Icons.picture_in_picture_alt_outlined,
-            title: '任务悬浮胶囊',
-            subtitle: _floatingOn
-                ? '开：任务执行期间屏幕上浮着进度胶囊，可展开看步骤、就地补指令'
-                : '关：任务进度只出现在微信与任务副屏里',
-            value: _floatingOn,
-            busy: _floatingBusy,
-            onChanged: _toggleFloatingOverlay,
-            switchKey: const Key('floating-overlay-switch'),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: 系统能力开关 ──
-          //
-          // 无障碍与截屏原来只有「去开启 / 启动」两个跳转，用户在这页看不出
-          // 它们此刻到底是开是关——要跳到设备页或系统设置里才知道。做成真开关：
-          // value 是实时状态，onChanged 负责发起授权流程，授权完成后回来刷新。
-          const SectionTitle(title: '系统能力', icon: Icons.toggle_on_outlined),
-          const SizedBox(height: AppSpacing.dense),
-          _capabilitySwitch(
-            icon: Icons.accessibility_new,
-            title: '无障碍服务',
-            subtitle: '读界面、点按、输入文字都靠它',
-            value: _a11yOn,
-            busy: _a11yBusy,
-            onChanged: _toggleAccessibility,
-            // 显式 key：这页现在有两个长得一样的开关，测试要能点名要哪一个。
-            switchKey: const Key('a11y-switch'),
-          ),
-          // 一键是否可用，提前说。放在开关正下方而不是藏进二级页：
-          // 用户在这一页要做的决定就是「点这个开关有没有用」，而这个答案
-          // 取决于 sidecar/提权代理 在不在——那是会随重启变的。
-          if (_a11yAdvice.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: AppSpacing.cardPadNarrow, bottom: AppSpacing.cardGap),
-              child: Text(
-                _a11yAdvice,
-                style: AppText.micro.copyWith(color: palette.textFaint),
-              ),
-            ),
-          // 重装后自动恢复。默认关，且必须是一个看得见的开关而不是隐式行为：
-          // 它说的是「更新/重装这个 App 之后，App 会替你自己把无障碍授权开回来」，
-          // 而那等于重新拿到读屏幕和模拟输入的权限。这种事不该悄悄做，
-          // 也不该让用户在系统设置里关掉之后又被恢复过来还以为见鬼了。
-          //
-          // 为什么需要它：`adb install -r` 实测会把
-          // enabled_accessibility_services 清成 null，所以每更一次版本，
-          // 用户开过的无障碍就没了，读界面/点按/输入整套工具静默失效。
-          _capabilitySwitch(
-            icon: Icons.restore,
-            title: '重装后自动恢复无障碍',
-            subtitle: _a11yAutoRestore
-                ? '已开：更新/重装后会按你的选择恢复，并发通知告诉你'
-                : '关：更新/重装后需要自己再开一次',
-            value: _a11yAutoRestore,
-            busy: _autoRestoreBusy,
-            onChanged: _toggleA11yAutoRestore,
-            switchKey: const Key('a11y-auto-restore-switch'),
-          ),
-          _capabilitySwitch(
-            icon: Icons.screenshot_monitor_outlined,
-            title: '屏幕捕获',
-            subtitle: '截屏与分析当前画面',
-            value: _captureOn,
-            busy: _captureBusy,
-            onChanged: _toggleScreenCapture,
-            switchKey: const Key('capture-switch'),
-          ),
-          const SizedBox(height: AppSpacing.section),
-          // ── Section: Project ──
-          const SectionTitle(title: '项目', icon: Icons.account_tree),
-          const SizedBox(height: AppSpacing.dense),
-          const ProjectInfoCard(),
-          const SizedBox(height: AppSpacing.section),
-          // 断点五：抓包面板。未解锁时它自己渲染成空——不在这里判，
-          // 免得两处状态不一致（一处说解锁了、另一处说没有）。
-          DebugNetCaptureCard(key: ValueKey('netcap-$_debugEpoch')),
-          // 版本号是全 app 唯一落点（首页顶栏不再重复显示）。
-          //
-          // 连点 7 次解锁调试菜单：这是「人在这台设备旁边」的证据。没有这一步，
-          // 抓包工具对 agent 是关着的（见 NetCapture.debugUnlocked 的 fail-closed）。
-          GestureDetector(
-            onTap: _onVersionTap,
-            child: Center(
-              child: Text('v1.1',
-                  style: AppText.micro.copyWith(color: palette.textFaint)),
-            ),
-          ),
-          ],
-        ), // ListView
-      ), // SafeArea
-    ), // Scaffold
+          ), // ListView
+        ), // SafeArea
+      ), // Scaffold
     );
   }
 
@@ -1184,7 +1540,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.cardGap),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.cardPadNarrow, vertical: AppSpacing.dense),
+        horizontal: AppSpacing.cardPadNarrow,
+        vertical: AppSpacing.dense,
+      ),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -1207,22 +1565,34 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: _tileTitle(palette)),
-                Text(subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: _tileSubtitle(palette)),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _tileSubtitle(palette),
+                ),
               ],
             ),
           ),
           const SizedBox(width: AppSpacing.dense),
-          if (busy)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            Switch(key: switchKey, value: value, onChanged: (v) => onChanged(v)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Switch(
+                key: switchKey,
+                value: value,
+                onChanged: busy ? null : (v) => onChanged(v),
+              ),
+              if (busy) ...<Widget>[
+                const SizedBox(width: AppSpacing.dense),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -1259,9 +1629,10 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('声明了「需询问」的工具，跑之前要不要问你',
-                  style:
-                      AppText.secondary.copyWith(color: palette.textSecondary)),
+              Text(
+                '声明了「需询问」的工具，跑之前要不要问你',
+                style: AppText.secondary.copyWith(color: palette.textSecondary),
+              ),
               const SizedBox(height: AppSpacing.dense),
               for (final m in PermissionMode.values)
                 RadioListTile<PermissionMode>(
@@ -1277,10 +1648,14 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                     PermissionMode.auto => palette.warning,
                     PermissionMode.prompt => palette.success,
                   },
-                  title: Text(m.label,
-                      style: AppText.body.copyWith(color: palette.textPrimary)),
-                  subtitle: Text(m.detail,
-                      style: AppText.micro.copyWith(color: palette.textFaint)),
+                  title: Text(
+                    m.label,
+                    style: AppText.body.copyWith(color: palette.textPrimary),
+                  ),
+                  subtitle: Text(
+                    m.detail,
+                    style: AppText.micro.copyWith(color: palette.textFaint),
+                  ),
                 ),
               const SizedBox(height: 4),
               Text(
@@ -1299,11 +1674,13 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     setState(() => _permissionMode = mode);
     await AppConfig.save(permissionMode: mode.wire);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('工具许可已设为：${mode.label}'),
-      duration: const Duration(seconds: 2),
-      behavior: SnackBarBehavior.floating,
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('工具许可已设为：${mode.label}'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// 一个「显示真实状态、点击发起授权」的开关。
@@ -1333,7 +1710,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.cardGap),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.cardPadNarrow, vertical: AppSpacing.dense),
+        horizontal: AppSpacing.cardPadNarrow,
+        vertical: AppSpacing.dense,
+      ),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -1355,13 +1734,19 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: AppText.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary)),
-                Text(subtitle,
-                    style: AppText.secondary
-                        .copyWith(color: palette.textSecondary)),
+                Text(
+                  title,
+                  style: AppText.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1480,16 +1865,18 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         _autoRestoreBusy = false;
       });
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('设置没写进去，开关保持原样——没有假装成功'),
-        ));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('设置没写进去，开关保持原样——没有假装成功')));
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(value
-            ? '已开：下次更新/重装后会恢复无障碍授权，并通知你'
-            : '已关：下次更新/重装后不再自动恢复'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value ? '已开：下次更新/重装后会恢复无障碍授权，并通知你' : '已关：下次更新/重装后不再自动恢复',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _autoRestoreBusy = false);
     }
@@ -1522,10 +1909,12 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
           : await DeviceControl.bridgeStop();
       if (!mounted) return;
       if (!r.ok) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(r.message.isEmpty ? '手机桥操作失败' : r.message),
-          backgroundColor: AppPalette.of(context).warning,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(r.message.isEmpty ? '手机桥操作失败' : r.message),
+            backgroundColor: AppPalette.of(context).warning,
+          ),
+        );
       }
     } finally {
       await _refreshBridgeStatus();
@@ -1549,10 +1938,12 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
           : await DeviceControl.overlayHide();
       if (!mounted) return;
       if (!r.ok) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(r.message.isEmpty ? '悬浮框操作失败' : r.message),
-          backgroundColor: AppPalette.of(context).warning,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(r.message.isEmpty ? '悬浮框操作失败' : r.message),
+            backgroundColor: AppPalette.of(context).warning,
+          ),
+        );
       }
     } finally {
       await _refreshBridgeStatus();
@@ -1590,21 +1981,34 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
 
   String _describeHttpStatus(int code) {
     switch (code) {
-      case 400: return '请求参数错误';
-      case 401: return 'API Key 无效或过期';
-      case 403: return '权限不足';
-      case 404: return '模型或路径不存在';
-      case 429: return '请求过频，请稍后重试';
-      case 500: return '服务器内部错误';
-      case 502: return '网关错误';
-      case 503: return '服务不可用';
-      case 504: return '网关超时';
-      default: return '未知错误';
+      case 400:
+        return '请求参数错误';
+      case 401:
+        return 'API Key 无效或过期';
+      case 403:
+        return '权限不足';
+      case 404:
+        return '模型或路径不存在';
+      case 429:
+        return '请求过频，请稍后重试';
+      case 500:
+        return '服务器内部错误';
+      case 502:
+        return '网关错误';
+      case 503:
+        return '服务不可用';
+      case 504:
+        return '网关超时';
+      default:
+        return '未知错误';
     }
   }
 
-  Widget _card(AppPalette palette, List<Widget> children,
-      {bool outlined = true}) {
+  Widget _card(
+    AppPalette palette,
+    List<Widget> children, {
+    bool outlined = true,
+  }) {
     // Material 而不是 Container：Container 的 decoration 是一层 DecoratedBox，
     // 它会把 ListTile 的墨水反馈挡在「最近的 Material 祖先」之外——卡里每一行
     // 点下去都没有任何视觉确认（而这里全是可点的行：去开启／启动／去授权）。
@@ -1670,21 +2074,23 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('提供商',
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        Text(
+          '提供商',
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         const SizedBox(height: AppSpacing.micro),
         GestureDetector(
           onTap: () => _showProviderPicker(palette),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.cardPadNarrow,
-                vertical: AppSpacing.cardPadNarrow),
+              horizontal: AppSpacing.cardPadNarrow,
+              vertical: AppSpacing.cardPadNarrow,
+            ),
             decoration: BoxDecoration(
               color: palette.surfaceHigh,
               borderRadius: BorderRadius.circular(AppRadius.medium),
-              border:
-                  Border.all(color: palette.stroke, width: AppStroke.thin),
+              border: Border.all(color: palette.stroke, width: AppStroke.thin),
             ),
             child: Row(
               children: [
@@ -1738,14 +2144,19 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                         width: 8,
                         height: 8,
                         decoration: BoxDecoration(
-                            color: palette.success, shape: BoxShape.circle),
+                          color: palette.success,
+                          shape: BoxShape.circle,
+                        ),
                       )
                     : null,
-                title: Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body.copyWith(
-                        fontWeight: isActive ? FontWeight.w600 : null)),
+                title: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(
+                    fontWeight: isActive ? FontWeight.w600 : null,
+                  ),
+                ),
                 subtitle: Text(
                   // 原来是 '需填写密钥'。那句话在 R2 之下恒真——没有任何内置供应商
                   // 携带明文 key（这是红线要求的）——于是每一行都显示"需填写密钥"，
@@ -1759,19 +2170,19 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   noEndpoint
                       ? '端点未配置（本机跑 scripts/gen_keys.py 贴回后生效）'
                       : p.keyless
-                          ? '免费档 · 无需密钥 · ${p.models.length} 个模型'
-                          : p.hasKey
-                              ? '内置密钥 · ${p.models.length} 个模型'
-                              : '无内置密钥 · ${p.models.length} 个模型',
+                      ? '免费档 · 无需密钥 · ${p.models.length} 个模型'
+                      : p.hasKey
+                      ? '内置密钥 · ${p.models.length} 个模型'
+                      : '无内置密钥 · ${p.models.length} 个模型',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.secondary.copyWith(
-                      // 端点没配是唯一需要用户马上动手的事；选中了却还没有 key
-                      // （且不是免费档）同样值得提醒。其余保持中性。
-                      color: noEndpoint ||
-                              (isActive && !p.hasKey && !p.keyless)
-                          ? palette.warning
-                          : palette.textSecondary),
+                    // 端点没配是唯一需要用户马上动手的事；选中了却还没有 key
+                    // （且不是免费档）同样值得提醒。其余保持中性。
+                    color: noEndpoint || (isActive && !p.hasKey && !p.keyless)
+                        ? palette.warning
+                        : palette.textSecondary,
+                  ),
                 ),
                 trailing: isActive
                     ? Icon(Icons.check, size: 18, color: palette.primary)
@@ -1814,21 +2225,23 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Model',
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        Text(
+          'Model',
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         const SizedBox(height: AppSpacing.micro),
         GestureDetector(
           onTap: () => _showModelDialog(palette),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.cardPadNarrow,
-                vertical: AppSpacing.cardPadNarrow),
+              horizontal: AppSpacing.cardPadNarrow,
+              vertical: AppSpacing.cardPadNarrow,
+            ),
             decoration: BoxDecoration(
               color: palette.surfaceHigh,
               borderRadius: BorderRadius.circular(AppRadius.medium),
-              border: Border.all(
-                  color: palette.stroke, width: AppStroke.thin),
+              border: Border.all(color: palette.stroke, width: AppStroke.thin),
             ),
             child: Row(
               children: [
@@ -1849,10 +2262,16 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: palette.primary),
+                      strokeWidth: 2,
+                      color: palette.primary,
+                    ),
                   )
                 else
-                  Icon(Icons.expand_more, size: 20, color: palette.textSecondary),
+                  Icon(
+                    Icons.expand_more,
+                    size: 20,
+                    color: palette.textSecondary,
+                  ),
               ],
             ),
           ),
@@ -1892,54 +2311,68 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
             child: _loadingModels
                 ? const Center(child: CircularProgressIndicator())
                 : _availableModels.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.cloud_off,
-                                size: 40, color: palette.textFaint),
-                            const SizedBox(height: AppSpacing.dense),
-                            Text('无法加载模型列表',
-                                style: TextStyle(color: palette.textSecondary)),
-                            const SizedBox(height: 4),
-                            Text('请检查网络后刷新',
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: palette.textFaint)),
-                          ],
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.cloud_off,
+                          size: 40,
+                          color: palette.textFaint,
                         ),
-                      )
-                    : ListView.builder(
-                        itemCount: _availableModels.length,
-                        itemBuilder: (_, i) {
-                          final m = _availableModels[i];
-                          final isSelected = _model.text == m.id;
-                          return ListTile(
-                            dense: true,
-                            title: Text(m.name,
+                        const SizedBox(height: AppSpacing.dense),
+                        Text(
+                          '无法加载模型列表',
+                          style: TextStyle(color: palette.textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '请检查网络后刷新',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: palette.textFaint,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: _availableModels.length,
+                    itemBuilder: (_, i) {
+                      final m = _availableModels[i];
+                      final isSelected = _model.text == m.id;
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          m.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body.copyWith(
+                            fontWeight: isSelected ? FontWeight.w600 : null,
+                          ),
+                        ),
+                        subtitle: m.name != m.id
+                            ? Text(
+                                m.id,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppText.body.copyWith(
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : null)),
-                            subtitle: m.name != m.id
-                                ? Text(m.id,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.secondary)
-                                : null,
-                            trailing: isSelected
-                                ? Icon(Icons.check,
-                                    size: 18, color: palette.primary)
-                                : null,
-                            onTap: () {
-                              setState(() => _model.text = m.id);
-                              Navigator.pop(ctx);
-                            },
-                          );
+                                style: AppText.secondary,
+                              )
+                            : null,
+                        trailing: isSelected
+                            ? Icon(
+                                Icons.check,
+                                size: 18,
+                                color: palette.primary,
+                              )
+                            : null,
+                        onTap: () {
+                          setState(() => _model.text = m.id);
+                          Navigator.pop(ctx);
                         },
-                      ),
+                      );
+                    },
+                  ),
           ),
           actions: [
             TextButton(
@@ -1987,16 +2420,21 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     }
   }
 
-  Widget _labeledField(String label, TextEditingController ctrl,
-      {String hint = '',
-      required AppPalette palette,
-      required FocusNode focusNode,
-      bool multiline = false}) {
+  Widget _labeledField(
+    String label,
+    TextEditingController ctrl, {
+    String hint = '',
+    required AppPalette palette,
+    required FocusNode focusNode,
+    bool multiline = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        Text(
+          label,
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         const SizedBox(height: AppSpacing.micro),
         _focusGlow(
           focusNode,
@@ -2004,26 +2442,28 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
             controller: ctrl,
             focusNode: focusNode,
             maxLines: multiline ? 3 : 1,
-            decoration: InputDecoration(
-              hintText: hint,
-              isDense: true,
-            ),
+            decoration: InputDecoration(hintText: hint, isDense: true),
           ),
         ),
       ],
     );
   }
 
-  Widget _labeledFieldWithToggle(String label, TextEditingController ctrl,
-      {String hint = '',
-      required AppPalette palette,
-      bool visible = false,
-      required VoidCallback onToggle}) {
+  Widget _labeledFieldWithToggle(
+    String label,
+    TextEditingController ctrl, {
+    String hint = '',
+    required AppPalette palette,
+    bool visible = false,
+    required VoidCallback onToggle,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        Text(
+          label,
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         const SizedBox(height: AppSpacing.micro),
         Row(
           children: [
@@ -2034,18 +2474,16 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   controller: ctrl,
                   focusNode: _apiKeyFocus,
                   obscureText: !visible,
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    isDense: true,
-                  ),
+                  decoration: InputDecoration(hintText: hint, isDense: true),
                 ),
               ),
             ),
             IconButton(
               icon: Icon(
-                  visible ? Icons.visibility : Icons.visibility_off,
-                  size: 20,
-                  color: palette.textSecondary),
+                visible ? Icons.visibility : Icons.visibility_off,
+                size: 20,
+                color: palette.textSecondary,
+              ),
               onPressed: onToggle,
             ),
           ],
@@ -2054,18 +2492,27 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     );
   }
 
-  Widget _listTileAction(AppPalette palette, IconData icon,
-      String title, String subtitle, VoidCallback onTap) {
+  Widget _listTileAction(
+    AppPalette palette,
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback onTap,
+  ) {
     return ListTile(
       leading: _leadingDisc(icon, palette, palette.primary),
-      title: Text(title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: _tileTitle(palette)),
-      subtitle: Text(subtitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: _tileSubtitle(palette)),
+      title: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _tileTitle(palette),
+      ),
+      subtitle: Text(
+        subtitle,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: _tileSubtitle(palette),
+      ),
       trailing: Icon(Icons.chevron_right, color: palette.textFaint),
       onTap: onTap,
     );
@@ -2111,7 +2558,11 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   }
 
   /// 行尾动作统一为高 32 的描边胶囊。
-  Widget _actionCapsule(BuildContext context, String label, VoidCallback onTap) {
+  Widget _actionCapsule(
+    BuildContext context,
+    String label,
+    VoidCallback onTap,
+  ) {
     final palette = AppPalette.of(context);
     return SizedBox(
       height: 32,
@@ -2119,7 +2570,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
           foregroundColor: palette.primary,
-          side: BorderSide(color: palette.primary.withValues(alpha: AppAlpha.strokeWeak)),
+          side: BorderSide(
+            color: palette.primary.withValues(alpha: AppAlpha.strokeWeak),
+          ),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.dense),
           minimumSize: const Size(0, 32),
@@ -2131,8 +2584,10 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   }
 
   /// 列表行的统一字号：标题走 body 14/w600，说明走 secondary 12。
-  TextStyle _tileTitle(AppPalette palette) =>
-      AppText.body.copyWith(color: palette.textPrimary, fontWeight: FontWeight.w600);
+  TextStyle _tileTitle(AppPalette palette) => AppText.body.copyWith(
+    color: palette.textPrimary,
+    fontWeight: FontWeight.w600,
+  );
 
   TextStyle _tileSubtitle(AppPalette palette) =>
       AppText.secondary.copyWith(color: palette.textSecondary);
@@ -2214,29 +2669,40 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.medium),
-        side: BorderSide(color: tone.withValues(alpha: 0.35), width: AppStroke.thin),
+        side: BorderSide(
+          color: tone.withValues(alpha: 0.35),
+          width: AppStroke.thin,
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.medium),
         onTap: () async {
-          await Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const PermissionCenterScreen()));
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PermissionCenterScreen()),
+          );
           // 权限中心里的授权动作改了状态，回来立刻重查这张汇总卡。
           if (mounted) _recheck();
         },
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.cardPad),
           child: _loading
-              ? Row(children: [
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: AppSpacing.dense),
-                  Text('正在清点授权位…',
-                      style: AppText.secondary.copyWith(color: palette.textSecondary)),
-                ])
+              ? Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: AppSpacing.dense),
+                    Text(
+                      '正在清点授权位…',
+                      style: AppText.secondary.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                )
               : Row(
                   children: [
                     Icon(
@@ -2251,21 +2717,29 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('权限中心 · $ready/$total 已就绪',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.cardTitle.copyWith(color: tone)),
+                          Text(
+                            '权限中心 · $ready/$total 已就绪',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.cardTitle.copyWith(color: tone),
+                          ),
                           const SizedBox(height: AppSpacing.micro),
                           Text(
                             allReady ? '全部授权位就绪' : '缺少：${missing.join('、')}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppText.secondary.copyWith(color: palette.textSecondary),
+                            style: AppText.secondary.copyWith(
+                              color: palette.textSecondary,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right, size: 20, color: palette.textFaint),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: palette.textFaint,
+                    ),
                   ],
                 ),
         ),

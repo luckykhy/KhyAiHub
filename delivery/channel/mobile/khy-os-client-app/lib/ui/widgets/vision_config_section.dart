@@ -58,6 +58,7 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
 
   VisionReadiness _readiness = VisionReadiness.unconfigured;
   String _detail = '';
+  AppConfigData? _savedConfig;
   bool _saving = false;
   bool _keyVisible = false;
 
@@ -79,17 +80,29 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
     final c = await AppConfig.load();
     if (!mounted) return;
     setState(() {
+      _savedConfig = c;
       _baseUrl.text = c.visionBaseUrl;
       _apiKey.text = c.visionApiKey;
       _model.text = c.visionModel;
       _readiness = c.hasVisionConfig
           ? (c.visionIsLocal
-              ? VisionReadiness.readyLocal
-              : VisionReadiness.readyRemote)
+                ? VisionReadiness.readyLocal
+                : VisionReadiness.readyRemote)
           : VisionReadiness.unconfigured;
-      _detail = '';
+      _detail =
+          c.hasVisionConfig &&
+              c.visionBaseUrl.trim().isEmpty &&
+              c.visionModel.trim().isEmpty
+          ? '留空复用当前聊天模型：${c.effectiveVisionModel}'
+          : '';
     });
   }
+
+  AppConfigData? get _draft => _savedConfig?.copyWith(
+    visionBaseUrl: _baseUrl.text.trim(),
+    visionApiKey: _apiKey.text.trim(),
+    visionModel: _model.text.trim(),
+  );
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -100,11 +113,13 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
         visionModel: _model.text.trim(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('视觉模型配置已保存'),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('视觉模型配置已保存'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       await _load();
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -132,8 +147,10 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
   /// the same things but cost a full inference and would fail confusingly on an
   /// endpoint that is up but has no vision model loaded.
   Future<void> _test() async {
-    final url = _baseUrl.text.trim();
-    final model = _model.text.trim();
+    final draft = _draft;
+    if (draft == null) return;
+    final url = draft.effectiveVisionBaseUrl;
+    final model = draft.effectiveVisionModel;
     if (url.isEmpty || model.isEmpty) {
       setState(() {
         _readiness = VisionReadiness.unconfigured;
@@ -154,35 +171,32 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
       _detail = '正在连接…';
     });
 
-    // Only the key on screen. `AppConfigData.effectiveVisionKey` would also
-    // fall back to the chat provider's key for a remote endpoint, but that
-    // fallback is defined over *saved* config — and this button exists to test
-    // what the user just typed, before it is saved.
-    final key = _apiKey.text.trim();
-    final dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 8),
-      receiveTimeout: const Duration(seconds: 20),
-    ));
+    // The draft resolves an empty key to the current chat key for remote
+    // endpoints, while loopback endpoints still send no key.
+    final key = draft.effectiveVisionKey;
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 20),
+      ),
+    );
 
     try {
       final resp = await dio.get(
         '$url/models',
         // Zen 端点连 /models 都按指纹判；只发 Authorization 会得到 403。
         options: Options(
-          headers: await ZenGate.requestHeaders(
-            baseUrl: url,
-            apiKey: key,
-          ),
+          headers: await ZenGate.requestHeaders(baseUrl: url, apiKey: key),
         ),
       );
 
       final data = resp.data;
       final ids = data is Map && data['data'] is List
           ? (data['data'] as List)
-              .whereType<Map>()
-              .map((e) => e['id']?.toString() ?? '')
-              .where((s) => s.isNotEmpty)
-              .toList()
+                .whereType<Map>()
+                .map((e) => e['id']?.toString() ?? '')
+                .where((s) => s.isNotEmpty)
+                .toList()
           : <String>[];
 
       final local = _isLocal(url);
@@ -242,8 +256,13 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
     return _shell(palette, [
       _statusLine(palette),
       const SizedBox(height: AppSpacing.inner),
-      _field('Base URL', _baseUrl, palette,
-          hint: kDefaultOllamaVisionBaseUrl),
+      Text(
+        'Base URL 和模型名留空时复用当前聊天模型；API Key 留空时复用当前聊天密钥。'
+        '当前聊天模型需支持图片输入，本机端点不会发送密钥。',
+        style: AppText.micro.copyWith(color: palette.textFaint),
+      ),
+      const SizedBox(height: AppSpacing.inner),
+      _field('Base URL', _baseUrl, palette, hint: kDefaultOllamaVisionBaseUrl),
       const SizedBox(height: AppSpacing.inner),
       _field('模型名', _model, palette, hint: kDefaultVisionModel),
       const SizedBox(height: AppSpacing.inner),
@@ -252,7 +271,10 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
       _buttons(palette),
       if (_detail.isNotEmpty) ...[
         const SizedBox(height: AppSpacing.inner),
-        Text(_detail, style: AppText.micro.copyWith(color: palette.textSecondary)),
+        Text(
+          _detail,
+          style: AppText.micro.copyWith(color: palette.textSecondary),
+        ),
       ],
       const SizedBox(height: AppSpacing.inner),
       _hint(palette),
@@ -274,11 +296,16 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
           children: [
             Row(
               children: [
-                Icon(Icons.remove_red_eye_outlined,
-                    size: 18, color: palette.cyan),
+                Icon(
+                  Icons.remove_red_eye_outlined,
+                  size: 18,
+                  color: palette.cyan,
+                ),
                 const SizedBox(width: AppSpacing.inner),
-                Text('视觉模型',
-                    style: AppText.cardTitle.copyWith(color: palette.textPrimary)),
+                Text(
+                  '视觉模型',
+                  style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.inner),
@@ -292,22 +319,10 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
   /// The one line that says whether this will work.
   Widget _statusLine(AppPalette palette) {
     final (Color color, String text) = switch (_readiness) {
-      VisionReadiness.unconfigured => (
-          palette.textFaint,
-          '未配置：读屏幕、定位元素都用不了'
-        ),
-      VisionReadiness.unreachable => (
-          palette.error,
-          '配了但连不上：视觉定位会失败'
-        ),
-      VisionReadiness.readyLocal => (
-          palette.success,
-          '就绪 · 本机推理，截图不出设备'
-        ),
-      VisionReadiness.readyRemote => (
-          palette.warning,
-          '就绪 · 远端端点，截图会发到那里'
-        ),
+      VisionReadiness.unconfigured => (palette.textFaint, '未配置：读屏幕、定位元素都用不了'),
+      VisionReadiness.unreachable => (palette.error, '配了但连不上：视觉定位会失败'),
+      VisionReadiness.readyLocal => (palette.success, '就绪 · 本机推理，截图不出设备'),
+      VisionReadiness.readyRemote => (palette.warning, '就绪 · 远端端点，截图会发到那里'),
       VisionReadiness.testing => (palette.textSecondary, '测试中…'),
     };
     return Row(
@@ -319,20 +334,25 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
         ),
         const SizedBox(width: AppSpacing.inner),
         Expanded(
-          child: Text(text,
-              style: AppText.secondary.copyWith(color: color)),
+          child: Text(text, style: AppText.secondary.copyWith(color: color)),
         ),
       ],
     );
   }
 
-  Widget _field(String label, TextEditingController ctrl, AppPalette palette,
-      {required String hint}) {
+  Widget _field(
+    String label,
+    TextEditingController ctrl,
+    AppPalette palette, {
+    required String hint,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        Text(
+          label,
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         const SizedBox(height: 4),
         TextField(
           controller: ctrl,
@@ -353,12 +373,15 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
       children: [
         Row(
           children: [
-            Text('API Key',
-                style:
-                    AppText.secondary.copyWith(color: palette.textSecondary)),
+            Text(
+              'API Key',
+              style: AppText.secondary.copyWith(color: palette.textSecondary),
+            ),
             const SizedBox(width: AppSpacing.inner),
-            Text('（本机 Ollama 留空即可）',
-                style: AppText.micro.copyWith(color: palette.textFaint)),
+            Text(
+              '（本机 Ollama 留空即可）',
+              style: AppText.micro.copyWith(color: palette.textFaint),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -369,8 +392,10 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
           decoration: InputDecoration(
             isDense: true,
             suffixIcon: IconButton(
-              icon: Icon(_keyVisible ? Icons.visibility_off : Icons.visibility,
-                  size: 16),
+              icon: Icon(
+                _keyVisible ? Icons.visibility_off : Icons.visibility,
+                size: 16,
+              ),
               onPressed: () => setState(() => _keyVisible = !_keyVisible),
             ),
           ),
@@ -384,28 +409,43 @@ class _VisionConfigSectionState extends State<VisionConfigSection> {
       children: [
         _capsule(palette, '用本机 Ollama', _prefillLocal),
         const SizedBox(width: AppSpacing.inner),
-        _capsule(palette, '测试连接', _test,
-            busy: _readiness == VisionReadiness.testing),
+        _capsule(
+          palette,
+          '测试连接',
+          _test,
+          busy: _readiness == VisionReadiness.testing,
+        ),
         const SizedBox(width: AppSpacing.inner),
         _capsule(palette, '保存', _save, busy: _saving),
       ],
     );
   }
 
-  Widget _capsule(AppPalette palette, String label, VoidCallback onTap,
-      {bool busy = false}) {
+  Widget _capsule(
+    AppPalette palette,
+    String label,
+    VoidCallback onTap, {
+    bool busy = false,
+  }) {
     return InkWell(
       onTap: busy ? null : onTap,
       borderRadius: BorderRadius.circular(AppRadius.small),
       child: Container(
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.inner, vertical: 6),
+          horizontal: AppSpacing.inner,
+          vertical: 6,
+        ),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(color: palette.strokeStrong, width: AppStroke.thin),
+          border: Border.all(
+            color: palette.strokeStrong,
+            width: AppStroke.thin,
+          ),
         ),
-        child: Text(busy ? '…' : label,
-            style: AppText.label.copyWith(color: palette.primary)),
+        child: Text(
+          busy ? '…' : label,
+          style: AppText.label.copyWith(color: palette.primary),
+        ),
       ),
     );
   }

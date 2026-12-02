@@ -23,8 +23,10 @@ class AuroraBackground extends StatefulWidget {
 
 class _AuroraBackgroundState extends State<AuroraBackground>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _drift =
-      AnimationController(vsync: this, duration: AppDuration.drift);
+  late final AnimationController _drift = AnimationController(
+    vsync: this,
+    duration: AppDuration.drift,
+  );
 
   @override
   void didChangeDependencies() {
@@ -69,10 +71,10 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
 class _AuroraPainter extends CustomPainter {
   _AuroraPainter({required this.progress, required this.palette})
-      : _primary = _fade(palette.primary, palette.brightness),
-        _accent = _fade(palette.accent, palette.brightness),
-        _cyan = _fade(palette.cyan, palette.brightness),
-        super(repaint: progress);
+    : _primary = _fade(palette.primary, palette.brightness),
+      _accent = _fade(palette.accent, palette.brightness),
+      _cyan = _fade(palette.cyan, palette.brightness),
+      super(repaint: progress);
 
   final Animation<double> progress;
   final AppPalette palette;
@@ -236,11 +238,12 @@ class GradientTile extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         gradient: gradient,
-        borderRadius:
-            BorderRadius.circular(hero ? AppRadius.xLarge : AppRadius.small),
+        borderRadius: BorderRadius.circular(
+          hero ? AppRadius.xLarge : AppRadius.small,
+        ),
         boxShadow: hero ? AppShadows.glowHero : AppShadows.glowSoft,
       ),
-      child: Icon(icon, size: size * 0.5, color: Colors.white),
+      child: Icon(icon, size: size * 0.5, color: AppColors.brandInk),
     );
   }
 }
@@ -295,7 +298,7 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-enum StatusPillTone { success, warning, neutral }
+enum StatusPillTone { success, warning, error, primary, info, neutral }
 
 /// Compact state badge: 12% tone fill, full-tone label, capsule radius.
 class StatusPill extends StatelessWidget {
@@ -303,10 +306,12 @@ class StatusPill extends StatelessWidget {
     super.key,
     required this.label,
     this.tone = StatusPillTone.neutral,
+    this.icon,
   });
 
   final String label;
   final StatusPillTone tone;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -314,6 +319,9 @@ class StatusPill extends StatelessWidget {
     final color = switch (tone) {
       StatusPillTone.success => palette.success,
       StatusPillTone.warning => palette.warning,
+      StatusPillTone.error => palette.error,
+      StatusPillTone.primary => palette.primary,
+      StatusPillTone.info => palette.cyan,
       StatusPillTone.neutral => palette.textSecondary,
     };
     return DecoratedBox(
@@ -326,7 +334,16 @@ class StatusPill extends StatelessWidget {
           horizontal: AppSpacing.dense,
           vertical: AppSpacing.micro,
         ),
-        child: Text(label, style: AppText.label.copyWith(color: color)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: AppSpacing.micro),
+            ],
+            Text(label, style: AppText.label.copyWith(color: color)),
+          ],
+        ),
       ),
     );
   }

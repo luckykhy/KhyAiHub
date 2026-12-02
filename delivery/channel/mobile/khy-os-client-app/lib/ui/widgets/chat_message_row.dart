@@ -204,7 +204,9 @@ class ChatBubbleRow extends StatelessWidget {
     // 来源标记：有 driver 来源的画（amoo / local / pc-bridge / script——画哪个
     // 由 source 决定，渲染层不认识具体 driver）。模型回复不画——那是默认来路，
     // 画了等于给每句话都加一枚噪声徽章。
-    final badge = (!isUser && message.hasDriverSource) ? _sourceBadge(palette) : null;
+    final badge = (!isUser && message.hasDriverSource)
+        ? _sourceBadge(palette)
+        : null;
 
     // 等待中的文案也要分来源：反代 driver 一轮可能等数分钟，写"等待远程后端
     // 响应"会让人以为自己的 key 或网络出了问题，实际是 driver 在想。按规则
@@ -219,16 +221,15 @@ class ChatBubbleRow extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: isUser ? AppGradients.brand : null,
         color: isUser ? null : palette.surface,
-        borderRadius: const BorderRadius.all(
-          Radius.circular(AppRadius.medium),
-        ).copyWith(
-          bottomLeft: isUser
-              ? const Radius.circular(AppRadius.bubbleTail)
-              : const Radius.circular(AppRadius.medium),
-          bottomRight: isUser
-              ? const Radius.circular(AppRadius.medium)
-              : const Radius.circular(AppRadius.bubbleTail),
-        ),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.medium))
+            .copyWith(
+              bottomLeft: isUser
+                  ? const Radius.circular(AppRadius.bubbleTail)
+                  : const Radius.circular(AppRadius.medium),
+              bottomRight: isUser
+                  ? const Radius.circular(AppRadius.medium)
+                  : const Radius.circular(AppRadius.bubbleTail),
+            ),
         border: isUser
             ? null
             : Border.all(color: palette.stroke, width: AppStroke.thin),
@@ -241,14 +242,17 @@ class ChatBubbleRow extends StatelessWidget {
                   width: 14,
                   height: 14,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: palette.primary),
+                    strokeWidth: 2,
+                    color: palette.primary,
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.dense),
                 Text(
                   // 空动作只出现在远程模式首块到达前；按规则 2.5 显示等待目标。
                   waitingText,
-                  style:
-                      AppText.secondary.copyWith(color: palette.textSecondary),
+                  style: AppText.secondary.copyWith(
+                    color: palette.textSecondary,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -257,7 +261,8 @@ class ChatBubbleRow extends StatelessWidget {
           : SelectableText(
               message.content,
               style: AppText.body.copyWith(
-                  color: isUser ? Colors.white : palette.textPrimary),
+                color: isUser ? AppColors.brandInk : palette.textPrimary,
+              ),
             ),
     );
 
@@ -266,7 +271,9 @@ class ChatBubbleRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.dense),
       child: Row(
-        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
@@ -279,8 +286,9 @@ class ChatBubbleRow extends StatelessWidget {
             child: thinking == null && thumbs == null && badge == null
                 ? bubble
                 : Column(
-                    crossAxisAlignment:
-                        isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                    crossAxisAlignment: isUser
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (badge != null) badge,
@@ -309,17 +317,22 @@ class ChatBubbleRow extends StatelessWidget {
           color: palette.primary.withValues(alpha: AppAlpha.badgeFill),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(
-              color: palette.primary.withValues(alpha: AppAlpha.strokeWeak),
-              width: AppStroke.thin),
+            color: palette.primary.withValues(alpha: AppAlpha.strokeWeak),
+            width: AppStroke.thin,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.forum_outlined, size: 11, color: palette.primary),
             const SizedBox(width: 4),
-            Text(message.source ?? '',
-                style: AppText.secondary
-                    .copyWith(color: palette.primary, fontWeight: FontWeight.w600)),
+            Text(
+              message.source ?? '',
+              style: AppText.secondary.copyWith(
+                color: palette.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ),
@@ -383,8 +396,8 @@ class _AttachmentThumb extends StatelessWidget {
   }
 
   Widget _placeholder() => Icon(
-        Icons.image_not_supported_outlined,
-        size: 22,
-        color: palette.textFaint,
-      );
+    Icons.image_not_supported_outlined,
+    size: 22,
+    color: palette.textFaint,
+  );
 }
