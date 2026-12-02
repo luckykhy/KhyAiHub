@@ -2,16 +2,17 @@
   "meta": {
     "root": "entries",
     "version": "1.0.0",
-    "updated": "2026-09-29",
+    "updated": "2026-11-26",
     "rule": "LAYOUT-005",
     "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.md",
-    "parasiticBudget": 6,
+    "parasiticBudget": 9,
     "notes": [
       "本表是构建产物落点与重建方式的唯一真源。原注释声称 .gitignore / .dockerignore / scripts/maintenance/clean.js 的产物清单由它派生（npm run build:root:sync）——2026-11-20 实测该脚本在 package.json 中并不存在，build:all 同样不存在，24 个非 parasitic 条目的 inBuildAll:true 因此无脚本支撑。派生是意图不是现状：clean.js 实际已自由漂移出 10 条无登记项（dist/android 即其中之一，并因此在 2026-11-20 被 clean:apply 永久毁掉）。修 clean.js 时以本表与 works/backup/build-artifacts-*/README.md 的共同认定为判据，不要反向依赖这条注释。",
       "path 是目标位置（产物根之下）；legacyPath 是尚未迁完的当前位置。status=migrating 表示允许旧路径暂时存在，sunset 到期后由 check-build-root 判 error。",
       "rebuild 为空的条目不允许登记 —— 写不出「怎么把它变回来」的东西删掉就是永久损失，不该被当成产物（不变量 I1）。",
       "parasitic 条目 = 工具强制路径或必须被源码树引用的产物，无法重定向。必须有 hook 与 sunset，且总数不得超过 meta.parasiticBudget（只降不升，不变量 I3）。",
-      "2026-09-19 订正：移除 backend-dist 条目 —— 实测其 producer 标注有误（esbuild-modules.js 输出到 dist/modules，非 runtime/node/backend/dist），且该目录无生产者、无消费者，属孤儿残留，已归档至 .khyos/housekeeping/_archive-2026-09-19/orphan-artifacts/。违反不变量 I1 的条目不应留在本表。"
+      "2026-09-19 订正：移除 backend-dist 条目 —— 实测其 producer 标注有误（esbuild-modules.js 输出到 dist/modules，非 runtime/node/backend/dist），且该目录无生产者、无消费者，属孤儿残留，已归档至 .khyos/housekeeping/_archive-2026-09-19/orphan-artifacts/。违反不变量 I1 的条目不应留在本表。",
+      "2026-11-28 新增三条 pet 资产寄生条目（desktop / mobile / web）：吉祥物资产此前是 works/brand/pet/ 的四份手工副本（合计 36 MB），改由 scripts/brand/sync-pet-assets.mjs 在各端构建/开发/测试前重建。三条都是工具强制路径（vite publicDir / 渲染进程相对 import / Flutter assets），无法重定向进 entries/，语义上正对口 parasitic；因 meta.parasiticBudget 棘轮只降不升，预算经人拍板由 6 抬到 9。"
     ]
   },
   "outputs": [
@@ -371,7 +372,51 @@
       "inBuildAll": true,
       "status": "registered",
       "sunset": "2026-12-31",
-      "note": "2026-09-29 方案 R-R2 executables 族整链迁入；生产者、5 个消费者、双 clean 清单与 NSIS OutFile 同步重指（[DESIGN-LAY-008] §12.56）。"
+      "note": "2026-09-29 方案 R-R2 executables 族整链迁入；生产者、5 个消费者、双 clean 清单与 NSIS OutFile 同步重指（[DESIGN-LAY-008] §12.56）。2026-11-26 登记 bundle.mjs 的两份下发产物：均由 assemble 脚本从本来目录产出的 modules/khy/bundle.mjs 复制——npm 取 works/ship/npm/bundled/runtime/khy/bundle.mjs（works/ship/npm/scripts/assemble.js，随 prepack，每次发包前重建）；pip 取 runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs（scripts/release/assemble-pip-runtime.js，先 rmSync 再重建）。二者未正式登记：bundled 不在走盘签名（buildRootGuard.js 的 ARTIFACT_DIR_NAMES）内，check-build-root 走盘看不到，缺口因此一直不可见；正式登记只配评生产者一条路（npm pack 要求产物在包内），而 meta.parasiticBudget=6 已满、默认豁免不预算，项人拍板。另需说明：npm 取当前全被 git 跟随且不被忽略（2026-11-26 实测 19,804,431 B），.gitignore:161 的 packaging/npm/bundled/ 是方案 P 搬迁前的旧路径、压根不住 works/ship/npm/，与 .gitignore:155-159、committed 前后一贯由源码重建、不进 git 的自述意思相反。按渠道分工：docs/ 与 works/record/ 下的高频内容（规则卡 / HQ 提示词 / HQ 状态）不是本表生产者的输入——改它们从不要求重打包 bundle.mjs；规则卡自身的更新通道是 TOOLING-008（由 RULES-REGISTRY.json 渲染生成、禁止手改），不给 LAYOUT-005 / LAYOUT-008 任何一张表。"
+    },
+    {
+      "id": "candidates",
+      "path": "entries/candidates",
+      "group": "build",
+      "producer": "scripts/release/build-candidate-manifest.js（候选包逐文件 sha256 + directoryDigest 清单，按 version 分目录）",
+      "rebuild": "node scripts/release/build-candidate-manifest.js --from entries/pip --signing-state unsigned",
+      "inBuildAll": true,
+      "status": "registered",
+      "sunset": "2026-12-31",
+      "note": "2026-11-26 新增。清单不是防篡改机制：自身不随包签名、不参与更新校验，「清单生成后文件再被改」由签名与更新校验负责。rebuild 记的是 workflow 真实调用形态（--from entries/pip --signing-state unsigned），pip 产物此刻未经 sigstore（dual-channel-release.yml 的签名步早于 entries/pip 构建）。"
+    },
+    {
+      "id": "pet-assets-desktop",
+      "path": "apps/khyos-desktop/src/renderer/assets/pet",
+      "group": "parasitic",
+      "producer": "scripts/brand/sync-pet-assets.mjs --target=desktop（真源 works/brand/pet/）",
+      "rebuild": "npm run sync:pet-assets --prefix apps/khyos-desktop",
+      "parasitic": true,
+      "hook": "apps/khyos-desktop/package.json 的 dev/build/watch/electron:dev/pretest",
+      "sunset": "2027-06-30",
+      "note": "渲染进程按相对路径 import 这些资产（KhyPetModel.tsx 用 `?inline` 导入 GLB 与转盘精灵表），且桌面端是**唯一真正渲染 3D 的端** —— 工具强制路径，无法重定向进 entries/。2026-11-28 起本目录不再被 git 跟踪：此前它是 works/brand/pet/ 的四份手工副本之一（14.9 MB），改了真源不会自动同步、漂移无人看见；现由 scripts/brand/sync-pet-assets.mjs 在构建/开发/测试前逐字节重建。"
+    },
+    {
+      "id": "pet-assets-mobile",
+      "path": "delivery/channel/mobile/khy-os-client-app/assets/brand/pet",
+      "group": "parasitic",
+      "producer": "scripts/brand/sync-pet-assets.mjs --target=mobile（真源 works/brand/pet/）",
+      "rebuild": "node scripts/brand/sync-pet-assets.mjs --target=mobile",
+      "parasitic": true,
+      "hook": "scripts/release/build-android.ps1（flutter build apk/appbundle 之前）",
+      "sunset": "2027-06-30",
+      "note": "Flutter 的 assets/ 目录（pubspec.yaml 声明 assets/brand/），整个目录会被打进 APK —— 工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=mobile 在 scripts/release/build-android.ps1（flutter build 之前）重建。注：models/ 下的 GLB 只有桌面端要（两端源码里 .glb / turntable 命中均为 0），故本端只同步顶层 9 个文件。"
+    },
+    {
+      "id": "pet-assets-web",
+      "path": "delivery/channel/web/ai-frontend/public/brand/pet",
+      "group": "parasitic",
+      "producer": "scripts/brand/sync-pet-assets.mjs --target=web（真源 works/brand/pet/）",
+      "rebuild": "node scripts/brand/sync-pet-assets.mjs --target=web",
+      "parasitic": true,
+      "hook": "delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest",
+      "sunset": "2027-06-30",
+      "note": "vite 的 publicDir —— 运行时按 /brand/pet/*.png 取（不能 import，否则会被 base64 内联进 JS 包），工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=web 在 delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest 重建。"
     }
   ]
 }

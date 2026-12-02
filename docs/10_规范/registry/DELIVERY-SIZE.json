@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "updated": "2026-11-28",
+    "rule": "LAYOUT-005",
+    "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.md",
+    "purpose": "交付体积预算线：把「用户真正下载的那一坨有多大」变成 CI 可判定的事实。",
+    "caliber": "各渠道**分发物本体**的字节数（wheel / sdist / npm 包 / asar / apk / web dist）。不含源码、不含中间产物、不含本地缓存、不含 Electron 基座（基座单列，见 desktop-base 渠道）。",
+    "ratchet": "ratchetBytes = 实测棘轮锚点，钉当前实测值，涨了即红，清掉后由人 --update 降下来；只许降不许升。ceilingBytes = 硬天花板，只许降不许升，且**必须写得出出处**，不许现编。 渠道级 ratchetMode：源码派生的打包产物（wheel / sdist / npm 包 / asar / vite dist）走 10% 容差 —— 它们的内容随源码变，逐字节棘轮每次源码改动都会假红（2026-11-28 实测 desktop-out 即如此）；**硬天花板一条都没动**，asar ≤ 120 MB 仍是零容差的真目标。",
+    "missingArtifact": "产物没构建 ⇒ 该渠道无量（不算违规、绝不记 0 字节）。0 作锚点会让一条本来正确的线永久红灯 —— check-repo-size 的 bundleBytes 踩过这个坑。",
+    "notes": [
+      "本表与 check-repo-size.js 分工：后者管**仓库与工作目录**（源码、产物残留、bundle 副本），本表管**分发物本体**。仓库瘦了 100 MB 用户无感，安装包胖 100 MB 用户有感，而后者此前没有任何一道门 —— 桌面端 Electron 基座 321.5 MB、monaco 94.2 MB 都不在任何预算线内。",
+      "通道数比「五渠道」多一条：桌面端拆成 asar（真正的分发物）、out/（asar 的应用侧主体）与 base（Electron 基座）三条，因为三者的处置方完全不同 —— 剪 out/ 靠改 vite 配置，剪 asar 靠 electron-builder 的 files 规则，基座去留是产品决策。",
+      "2026-11-28 实测基线：wheel 6.08 MB / sdist 42.42 MB / npm 包 18.89 MB / 桌面端 out/ 43.89 MB / web dist 20.10 MB。桌面端 asar 与 apk 本机未构建，故为无量。"
+    ]
+  },
+  "channels": [
+    {
+      "id": "pip-wheel",
+      "label": "pip wheel",
+      "artifact": "khy_os-<版本>-py3-none-any.whl（pip install khy-os 装到的那个包）",
+      "measurePaths": [
+        "entries/pip/*.whl"
+      ],
+      "measureCommand": "npm run build:pip",
+      "measuredWhen": "pip 打包之后（entries/pip/ 就绪）",
+      "ratchetBytes": 6375697,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "wheel 里内嵌 runtime bundle（esbuild 产物，18.9 MB），是 wheel 体积的主体。",
+      "ratchetMode": "tolerance"
+    },
+    {
+      "id": "pip-sdist",
+      "label": "pip sdist",
+      "artifact": "khy_os-<版本>.tar.gz（源码发行包）",
+      "measurePaths": [
+        "entries/pip/*.tar.gz"
+      ],
+      "measureCommand": "npm run build:pip",
+      "measuredWhen": "pip 打包之后",
+      "ratchetBytes": 44506483,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "sdist 收源码树（含 docs/），体积远大于 wheel。2026-11-28 实测：打包纯净度审计因 runtime/node/backend/null 这个 PowerShell 重定向事故文件而红，清理后已通过。",
+      "ratchetMode": "tolerance"
+    },
+    {
+      "id": "npm",
+      "label": "npm 包",
+      "artifact": "@khy-os/khy-os 包的 bin/ + bundled/（package.json files 白名单内的全部内容）",
+      "measurePaths": [
+        "works/ship/npm/bin",
+        "works/ship/npm/bundled"
+      ],
+      "measureCommand": "npm pack --prefix works/ship/npm --dry-run --json",
+      "measuredWhen": "npm prepack（assemble 重建 bundled/）之后",
+      "ratchetBytes": 19805778,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "bundled/runtime/khy/bundle.mjs 占 18.9 MB，是这个包的绝大部分。2026-11-28 起该文件不再被 git 跟踪（由 prepack 重建），但 npm 的 files 白名单优先于 .gitignore，**发布物内容未变**（npm pack --dry-run 实测仍含该文件）。",
+      "ratchetMode": "tolerance"
+    },
+    {
+      "id": "desktop-asar",
+      "label": "桌面端 asar",
+      "artifact": "app.asar（桌面端安装包内的应用归档：out/ + resources/ + electron-builder 收集的 production 依赖）",
+      "measurePaths": [
+        "entries/electron/dist-electron/win-unpacked/resources/app.asar"
+      ],
+      "measureCommand": "npm run electron:build --prefix apps/khyos-desktop",
+      "measuredWhen": "桌面端打包之后（electron-builder --dir 或 electron:build）",
+      "ratchetBytes": 51038274,
+      "ceilingBytes": 125829120,
+      "ceilingSource": "apps/khyos-desktop/docs/[DESIGN-ARCH-092] ZCode 1：1 复刻设计文档 §3.11「目标：主 asar ≤ 120 MB（不含 playwright 与图表引擎）」—— 本仓自己定的数。2026-11-28 实测 94.93 MB，已达标。",
+      "note": "2026-11-28 实测两刀：asar 129.95 → 94.93 → 48.67 MB（合计 -81.3 MB / -62.5%），已远低于 ≤120 MB 目标。第一刀：build.files 里那批排除（!node_modules/**/*.map 等）因 electron-builder 的 node_modules 匹配器按「每个包自己的目录」相对匹配而从未生效（app-builder-lib/out/fileMatcher.js 的 getNodeModuleFileMatcher：模式被拼成 path.join(relativeFrom=node_modules/<pkg>, pattern)，`!node_modules/**/*.map` 实际变成`node_modules/lucide-react/node_modules/**/*.map`）—— 改成按包相对写法后，28.16 MB 的 .map 与 5.68 MB 的.d.mts 才真正排除。第二刀：26 个渲染进程专用/构建期依赖（monaco-editor、react-dom、lucide-react、@xterm/*、@radix-ui/*、@reduxjs/toolkit、tailwindcss 等）从 dependencies 移进 devDependencies —— 依据是 require 图而非包名直觉：electron.vite.config.ts 的 renderer 段没有 externalizeDepsPlugin（渲染层依赖全被 vite 打进 out/renderer，asar 里那份副本是纯冗余），而 externalizeDepsPlugin 只 externalize `dependencies`；实测 src/main|preload|host|scheduler 对这些包零引用。必须留在 dependencies 的四个：@khy/core（host 运行时 nodeRequire）、@lydell/node-pty（原生模块）、electron-updater（自动更新）、zod（@khy/core 自己的依赖）。验证：asar 内依赖闭包完整（每个包的依赖都在包内）+ 用打包后的 Electron 二进制从 asar 内实际 require electron-updater / zod / @lydell/node-pty / @khy/core 四者全部成功。",
+      "ratchetMode": "tolerance"
+    },
+    {
+      "id": "desktop-out",
+      "label": "桌面端构建产物",
+      "artifact": "out/ + resources/（electron-vite 五段构建产物，是 asar 的应用侧主体，不含依赖与基座）",
+      "measurePaths": [
+        "apps/khyos-desktop/out",
+        "apps/khyos-desktop/resources"
+      ],
+      "measureCommand": "npm run build --prefix apps/khyos-desktop",
+      "measuredWhen": "桌面端构建之后",
+      "ratchetBytes": 46053054,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "单列这一条是因为它的处置方与 asar 不同：剪它靠改 vite 配置（monaco 的 dev/ + min-maps/ 约 58 MB 不进包），不动打包链。desktop-out 小不代表 asar 小 —— asar 还含 electron-builder 收集的 production 依赖。",
+      "ratchetMode": "tolerance"
+    },
+    {
+      "id": "desktop-base",
+      "label": "Electron 基座",
+      "artifact": "electron/dist（基座二进制：electron.exe + dxcompiler.dll + resources.pak + icudtl.dat + locales/）",
+      "measurePaths": [
+        "apps/khyos-desktop/node_modules/electron/dist"
+      ],
+      "measureCommand": "npm install --prefix apps/khyos-desktop",
+      "measuredWhen": "桌面端依赖安装之后",
+      "ratchetBytes": null,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "基座不可裁，只能整体不用它（放弃 Electron 换别的壳）—— 那是**产品决策，必须人拍板**，AI 只出决策材料。故本渠道只登记不设阈值：基座进不进安装包、要不要换壳，由人决定。"
+    },
+    {
+      "id": "mobile",
+      "label": "Android 安装包",
+      "artifact": "dist/android/*.apk（手机端安装包）",
+      "measurePaths": [
+        "dist/android/*.apk"
+      ],
+      "measureCommand": "npm run android:release",
+      "measuredWhen": "Android 发布之后（dist/android 就绪）",
+      "ratchetBytes": null,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "本机未构建（flutter/gradle 不在 PATH，且签名密钥仅存一份），故为无量。2026-11-20 实测该路径曾被 clean.js --apply 永久毁掉过一次（171 MB）—— 重建需要 flutter + gradle + 签名密钥，本机不可达，故耐久性只能靠仓外归档（works/backup Tier 2）。"
+    },
+    {
+      "id": "web",
+      "label": "Web 端",
+      "artifact": "ai-frontend 构建产物 dist/（静态站点）",
+      "measurePaths": [
+        "delivery/channel/web/ai-frontend/dist"
+      ],
+      "measureCommand": "npm run build --prefix delivery/channel/web/ai-frontend",
+      "measuredWhen": "web 构建之后",
+      "ratchetBytes": 17476287,
+      "ceilingBytes": null,
+      "ceilingSource": null,
+      "note": "dist 里含 public/brand/pet 的品牌资产副本（约 6.6 MB），与 works/brand/pet、apps/、移动端三处字节级重复 —— 是 pet 资产去重（构建期同步取代仓内副本）的受益方。",
+      "ratchetMode": "tolerance"
+    }
+  ]
+}

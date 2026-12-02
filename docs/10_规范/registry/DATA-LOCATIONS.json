@@ -1,8 +1,8 @@
 {
-  "$comment": "数据落点的单一真源。派生对象：[DESIGN-LAY-007] §2 目录表、utils/dataHome.js 的 DATA_PATHS 查表、scripts/ci/check-data-layout.js 的预算常量、.gitignore 数据段。禁止在任何一处手写第二份。见 [DESIGN-LAY-004] 的「登记表派生」原则。",
+  "$comment": "数据落点的单一真源。派生对象：[DESIGN-LAY-007] §2 目录表、utils/dataHome.js 的 DATA_PATHS 查表、scripts/ci/check-data-layout.js 的预算常量、.gitignore 数据段。禁止在任何一处手写第二份。见 [DESIGN-LAY-004] 的「登记表派生」原则。 2026-11-26：新增 roots.archive / roots.transient 两个「可外迁」根——T3 归档与 T4 暂存可整体移出仓库（真源：仓内标记文件 works/data/khy/tier-roots.json，解析顺序 env → 标记 → 系统盘指针 → 仓内默认）。T0/T1 活体数据仍在仓内，不迁。迁移工具：scripts/maintenance/migrate-tier-roots.js（--rollback 可回滚）。",
   "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-007] 三态目录立体分层方案.md",
   "ruleId": "LAYOUT-007",
-  "version": "1.3.2 (2026-11-01) 新增 canary-apk-ledger seedEntry：登记 [DESIGN-ARCH-199] 金丝雀 APK 层台账 works/data/khy/canary/ledger.jsonl（T3-archives，只追加永不裁剪，gitignore 区不入仓，逐接收人映射、回滚前须归档）；顶层 canary/ 目录将被 S1 观察者记 L-1/unregistered（works/data/khy 顶层预算 6 = 五档+索引，与现存 unregisteredTotal 同属观察口径债）。1.3.1 (2026-10-30) 新增 knownGaps 块：登记 user-home 段（~/.khyquant/phone/discovery.json）的能力缺口——roots 只覆盖仓内相对路径，手机发现缓存两写两读零 TTL，待独立 schema 裁决；配套 scripts/ci/check-data-layout.js 的 L-3 allowed 显式登记 phoneBridgeConfig.js:340 与 wireless.js:91 两处站点。1.3.0 (2026-10-08) 用户裁决：底座家并入项目家——roots.khyos.rel 改为 works/data/khy/T1-domains/base，works/data/khyos 降级为兼容 junction（[DESIGN-LAY-007] §5 移动即建链接），correction-phrase-samples 等 seedEntries.home 随迁；accessor getBaseHome() 便携分支同步。1.2.0 (2026-10-07) W9′ 落点对齐：roots.khy.accessor 改 getProjectDataHome()；protected/budgets 路径从 .khy/… 改 works/data/…；check-data-layout 增加空目录/杂件/原子写孤儿活体读数与 L-5 棘轮比对。1.1.0 (2026-09-26) 新增 formats 落盘格式卫生块，配套 check-data-layout L-4；初版 1.0.0 (2026-09-18)；W9′ 2026-10-02 roots 迁 works/data（[DESIGN-LAY-008]§22 R1）",
+  "version": "1.3.3 (2026-11-28) 新增 updates-cache-dir / updates-state 两个 seedEntry：[DESIGN-ARCH-232] 便携更新的 staging 缓存与组装树 <dataHome>/updates/cache/portable/<version>/{download,payload,members} 与进度状态文件 <dataHome>/updates/state.json 此前均未登记；两处不是同一处——cache 可整棵删（下次重下），state.json 记已暂存/已应用/待重启 swap 与 transfer 观测值，删了这些进度不可再生。1.3.2 (2026-11-01) 新增 canary-apk-ledger seedEntry：登记 [DESIGN-ARCH-199] 金丝雀 APK 层台账 works/data/khy/canary/ledger.jsonl（T3-archives，只追加永不裁剪，gitignore 区不入仓，逐接收人映射、回滚前须归档）；顶层 canary/ 目录将被 S1 观察者记 L-1/unregistered（works/data/khy 顶层预算 6 = 五档+索引，与现存 unregisteredTotal 同属观察口径债）。1.3.1 (2026-10-30) 新增 knownGaps 块：登记 user-home 段（~/.khyquant/phone/discovery.json）的能力缺口——roots 只覆盖仓内相对路径，手机发现缓存两写两读零 TTL，待独立 schema 裁决；配套 scripts/ci/check-data-layout.js 的 L-3 allowed 显式登记 phoneBridgeConfig.js:340 与 wireless.js:91 两处站点。1.3.0 (2026-10-08) 用户裁决：底座家并入项目家——roots.khyos.rel 改为 works/data/khy/T1-domains/base，works/data/khyos 降级为兼容 junction（[DESIGN-LAY-007] §5 移动即建链接），correction-phrase-samples 等 seedEntries.home 随迁；accessor getBaseHome() 便携分支同步。1.2.0 (2026-10-07) W9′ 落点对齐：roots.khy.accessor 改 getProjectDataHome()；protected/budgets 路径从 .khy/… 改 works/data/…；check-data-layout 增加空目录/杂件/原子写孤儿活体读数与 L-5 棘轮比对。1.1.0 (2026-09-26) 新增 formats 落盘格式卫生块，配套 check-data-layout L-4；初版 1.0.0 (2026-09-18)；W9′ 2026-10-02 roots 迁 works/data（[DESIGN-LAY-008]§22 R1） + 2026-11-26 登记 archive/transient 两个可外迁根（体积治理 · 杠杆 2）",
   "roots": {
     "khy": {
       "rel": "works/data/khy",
@@ -18,6 +18,22 @@
       "rel": ".state",
       "accessor": "getStateHome()",
       "role": "代码态运行残留根（本篇新增，尚未启用）"
+    },
+    "archive": {
+      "rel": "works/data/khy/T3-archives",
+      "accessor": "getArchiveHome()",
+      "role": "T3 归档根（logs / backups / db_backup / audit-trajectory…）；2026-11-26 体积治理杠杆 2 起可迁出仓库",
+      "relocatable": true,
+      "marker": "works/data/khy/tier-roots.json",
+      "resolveOrder": "env KHY_ARCHIVE_HOME → 仓内标记 tier-roots.json → 系统盘指针 ~/.khy/.location.json → 仓内默认"
+    },
+    "transient": {
+      "rel": "works/data/khy/T4-transient",
+      "accessor": "getTransientHome()",
+      "role": "T4 暂存根（tmp / diag / r231-sb…）；2026-11-26 体积治理杠杆 2 起可迁出仓库",
+      "relocatable": true,
+      "marker": "works/data/khy/tier-roots.json",
+      "resolveOrder": "env KHY_TRANSIENT_HOME → 仓内标记 tier-roots.json → 系统盘指针 ~/.khy/.location.json → 仓内默认"
     }
   },
   "tiers": [
@@ -240,6 +256,29 @@
       "backup": "none",
       "delete": "recursive",
       "note": "[DESIGN-ARCH-204] 开发环境盘点快照（khy devenv scan / POST /api/dev-env/scan 原子写，GET /api/dev-env/inventory 读；经 dataHome.js DATA_PATHS.devEnv=getProjectDataPath 解析落点）。快照不是数据真源（真源是机器系统状态本身），不登记 DATA-SSOT.json；重跑 khy devenv scan 即可再生，删除仅丢上次盘点缓存，无业务损失。"
+    },
+    {
+      "id": "updates-cache-dir",
+      "name": "T1-domains/_unsorted/updates/cache/",
+      "home": "khy",
+      "tier": "T2-regenerable",
+      "kind": "dir",
+      "regenerable": true,
+      "backup": "none",
+      "delete": "recursive",
+      "note": "[DESIGN-ARCH-232] 便携更新本次 staging 的下载物与组装树：<dataHome>/updates/cache/portable/<version>/{download,payload,members}（portableAdapter.js:45-47 经 getDataDir('updates','cache') 解析；members 是成员级增量的 Range 缓存，payload 是组装树）。每次 stage 先整棵 rmSync(root)，不跨 staging 累积；删除=下次重下，无业务数据损失。成员缓存不得放进 payload/：verifyArtifactManifest 把清单外文件判 untracked，会让校验永久失败（方案 §3.5 风险 5）。"
+    },
+    {
+      "id": "updates-state",
+      "name": "T1-domains/_unsorted/updates/state.json",
+      "home": "khy",
+      "tier": "T1-domains",
+      "domain": "state",
+      "kind": "file",
+      "regenerable": false,
+      "backup": "none",
+      "delete": "never",
+      "note": "[DESIGN-ARCH-232] 更新协调器的进度真源（state / channel / target / channelResults / detail.transfer / result.stateCopy），updateCoordinator.js:48-50 用 path.join(getDataHome(),'updates','state.json') 落盘并原子写。与上面的 cache 目录不是同一处：cache 可整棵删，本文件删了会丢掉「已暂存 / 已应用 / 待重启 swap」的进度与 transfer 观测值（只能重新检查更新重走一遍），故登记为非再生、不随清理删除。"
     },
     "core-lock-and-locator seedEntry：登记 [DESIGN-ARCH-220] §4.2 的 core 单实例锁 <dataHome>/core/core.lock 与发现面 <dataHome>/core/locator.json（user-home 段，gitignore 区不入仓）；锁为独占创建 + pid/心跳/epoch，stale 接管时旧锁改名 core.lock.stale.<pid>.<ts> 隔离留档不删除（LAYOUT-004 只隔离不删除）；tokenHash 只存在于锁文件，不进 /core/health 只读探针面。",
     "core-lock-and-locator seedEntry：locator.json 写入必须持锁且 epoch 只进不退（防后写者覆盖），由 runtime/substrate/platform/packages/core/src/locator-host.js 的 writeLocatorFile 单点执行；check-core-boundary 的 metering 子档以已知写者清单（backend/ai-backend/khyquant 三份 tokenUsageService + adminService + credentials）为基线，收敛完成前一律报 metering-dual-writer（D4）。"
