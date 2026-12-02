@@ -29,7 +29,7 @@
 <p>&lt;!-- IMPL-STATUS: todo --&gt;<br>&lt;!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 --&gt;</p>
 <blockquote><p><strong>标记依据</strong>：文中自述为调研 / 提案 / 规划，尚未落码；标 todo。</p></blockquote>
 <h1 id="design-arch-129-tui-滚动-文本选择-输入历史-固定底部-共存机制设计">[DESIGN-ARCH-129] TUI 滚动 / 文本选择 / 输入历史 / 固定底部 —— 共存机制设计<a class="anchor" href="#design-arch-129-tui-滚动-文本选择-输入历史-固定底部-共存机制设计" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>隶属</strong>：本文属 <strong>TUI 设计族</strong>（21 编号 / 22 文件），总纲与 scope 裁决见 <code>[DESIGN-ARCH-122] TUI 设计族总纲</code>；<br>规则冲突一律以 <code>[DESIGN-ARCH-102] Khy TUI 统一规则手册</code> 为准。</p>
+<blockquote><p><strong>隶属</strong>：本文属 <strong>TUI 设计族</strong>（23 编号 / 24 文件），总纲与 scope 裁决见 <code>[DESIGN-ARCH-122] TUI 设计族总纲</code>；<br>规则冲突一律以 <code>[DESIGN-ARCH-102] Khy TUI 统一规则手册</code> 为准。</p>
 <p><strong>定位</strong>：把「转录滚动、拖选跨页复制、输入框钉在底部、<code>↑</code>/<code>↓</code> 历史回溯」这四件<br><strong>互斥诉求</strong>在当前实现里<strong>怎么同时成立</strong>讲清楚，并给出<strong>业内对照</strong>与<strong>取舍代价</strong>。<br>本文是<strong>机制真源</strong>（记录「现在为什么能共存」），不是新提案；不新增门禁规则，<br>因此不携带 <code>&lt;!-- RULES-REGISTRY --&gt;</code> 标记行，不改 <code>RULES-REGISTRY.json</code>。</p>
 <p><strong>与相邻文档的边界</strong>：</p>
 <ul><li><code>[DESIGN-ARCH-119]</code> 回答「<strong>怎么修好</strong>拖选复制」——缺陷根因 + 三层方案 + 验收标准；</li><li><code>[DESIGN-ARCH-102]</code> 回答「<strong>规则是什么</strong>」——键位表、鼠标约定、组件尺寸；</li><li><strong>本文回答「四件事为什么互不打架」</strong>——不变量、坐标契约、优先级次序、代价清单。</li></ul>
