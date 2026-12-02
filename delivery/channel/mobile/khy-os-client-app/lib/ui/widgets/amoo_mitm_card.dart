@@ -23,18 +23,34 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
   bool _busy = false;
   String _backend = _device;
   Map<String, dynamic> _status = <String, dynamic>{};
+  Map<String, dynamic> _legacy = <String, dynamic>{};
   String _note = '';
   Timer? _poll;
+  Timer? _startupPoll;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    _refreshLegacy();
+  }
+
+  Future<void> _refreshLegacy() async {
+    try {
+      final value = await _channel.invokeMapMethod<String, dynamic>(
+        'amooMitmLegacyStatus',
+      );
+      if (!mounted) return;
+      setState(() => _legacy = value ?? <String, dynamic>{});
+    } catch (_) {
+      // Older APK: no legacy migration entry.
+    }
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _startupPoll?.cancel();
     super.dispose();
   }
 
@@ -47,10 +63,16 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
       setState(() {
         _status = value ?? <String, dynamic>{};
         final backend = _status['backend']?.toString();
-        if (backend == _device || backend == _pcRelay) _backend = backend;
+        if (backend != null && (backend == _device || backend == _pcRelay)) {
+          _backend = backend;
+        }
       });
       final active =
           _status['running'] == true || _status['state'] == 'starting';
+      if (active) {
+        _startupPoll?.cancel();
+        _startupPoll = null;
+      }
       if (active && _poll == null) {
         _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
       } else if (!active) {
@@ -112,6 +134,18 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
     } finally {
       if (mounted) setState(() => _busy = false);
       await _refresh();
+      _startupPoll?.cancel();
+      int ticks = 0;
+      _startupPoll = Timer.periodic(const Duration(seconds: 1), (timer) async {
+        ticks += 1;
+        await _refresh();
+        if (ticks >= 10 ||
+            _status['running'] == true ||
+            _status['state'] == 'error') {
+          timer.cancel();
+          _startupPoll = null;
+        }
+      });
     }
   }
 
@@ -201,6 +235,45 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
     }
   }
 
+  Future<void> _removeLegacy() async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('移除旧 AmooMITM APK？'),
+        content: const Text(
+          '系统会弹出卸载确认。卸载后旧 Apex 桥与旧 VPN 不再可用；'
+          '请先确认 Khyaihub 内置提供商、AgentBus 和 Apex/无障碍回退已经通过验证。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('继续'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      final value = await _channel.invokeMapMethod<String, dynamic>(
+        'amooMitmRemoveLegacy',
+        <String, dynamic>{'confirm': true},
+      );
+      if (!mounted) return;
+      setState(
+        () => _note = value?['code'] == 'system_uninstall_opened'
+            ? '已打开系统卸载确认。'
+            : '未移除：${value?['message'] ?? value?['hint'] ?? value?['code'] ?? '未知状态'}',
+      );
+      await _refreshLegacy();
+    } catch (e) {
+      if (mounted) setState(() => _note = '移除失败：$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -275,6 +348,14 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
               style: AppText.micro.copyWith(color: palette.textFaint),
             ),
           ],
+          if (state == 'error' &&
+              (_status['last_error']?.toString().isNotEmpty ?? false)) ...[
+            const SizedBox(height: AppSpacing.dense),
+            Text(
+              '错误：${_status['last_error']}',
+              style: AppText.micro.copyWith(color: palette.warning),
+            ),
+          ],
           if (_note.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.dense),
             Text(_note, style: AppText.micro.copyWith(color: palette.primary)),
@@ -301,6 +382,12 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
                 onPressed: _busy ? null : _revealRelayToken,
                 child: Text(relayReady ? '显示 PC 配对码' : '查看 PC 配对码'),
               ),
+              if (_legacy['installed'] == true && _legacy['recognized'] == true)
+                OutlinedButton(
+                  key: const Key('amoo-mitm-remove-legacy'),
+                  onPressed: _busy ? null : _removeLegacy,
+                  child: const Text('移除旧 AmooMITM'),
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.dense),

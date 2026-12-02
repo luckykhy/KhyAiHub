@@ -215,7 +215,7 @@ public final class AmooMitmVpnService extends VpnService {
         byte[] srcIp = AmooPacketCodec.sourceIp(packet);
         byte[] dstIp = AmooPacketCodec.destinationIp(packet);
         String host = AmooPacketCodec.dnsQuestionName(query);
-        int qtype = query.length >= 17 ? AmooPacketCodec.u16(query, 16) : 0;
+        int qtype = AmooPacketCodec.dnsQuestionType(query);
         if (!host.isEmpty() && qtype == 1 && AmooPacketCodec.isHijackHost(host)) {
             String fakeIp = assignFakeIp(host);
             byte[] response = AmooPacketCodec.buildDnsAResponse(query, fakeIp);
@@ -245,8 +245,9 @@ public final class AmooMitmVpnService extends VpnService {
     }
 
     private void proxyDns(byte[] query, byte[] clientIp, int clientPort, byte[] originalDns) {
-        DatagramSocket socket = new DatagramSocket();
+        DatagramSocket socket = null;
         try {
+            socket = new DatagramSocket();
             protect(socket);
             byte[] dns = AmooPacketCodec.isFakeIp(originalDns)
                     ? AmooPacketCodec.ipBytes(UPSTREAM_DNS) : originalDns;
@@ -259,7 +260,7 @@ public final class AmooMitmVpnService extends VpnService {
             writeTun(AmooPacketCodec.buildUdp(dns, clientIp, 53, clientPort, payload));
         } catch (Throwable ignored) {
         } finally {
-            socket.close();
+            if (socket != null) socket.close();
         }
     }
 

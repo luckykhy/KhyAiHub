@@ -106,17 +106,17 @@ final class AmooCertificateCodec {
                 bitString(rawEcPoint(spki))));
         ByteArrayOutputStream extensions = new ByteArrayOutputStream();
         if (isCa) {
-            extensions.write(tlv(0x30, seq(oid(OID_BASIC_CONSTRAINTS),
-                    tlv(0x04, seq(tlv(0x01, new byte[]{(byte) 0xFF}))))));
+            extensions.write(seq(oid(OID_BASIC_CONSTRAINTS),
+                    tlv(0x04, seq(tlv(0x01, new byte[]{(byte) 0xFF})))));
         } else {
-            extensions.write(tlv(0x30, seq(oid(OID_BASIC_CONSTRAINTS),
-                    tlv(0x04, seq()))));
+            extensions.write(seq(oid(OID_BASIC_CONSTRAINTS),
+                    tlv(0x04, seq())));
             if (san != null && !san.isEmpty()) {
-                extensions.write(tlv(0x30, seq(oid(OID_SUBJECT_ALT_NAME),
-                        tlv(0x04, seq(tlv(0x82, san.getBytes(StandardCharsets.US_ASCII)))))));
+                extensions.write(seq(oid(OID_SUBJECT_ALT_NAME),
+                        tlv(0x04, seq(tlv(0x82, san.getBytes(StandardCharsets.US_ASCII))))));
             }
         }
-        content.write(tlv(0xA3, extensions.toByteArray()));
+        content.write(tlv(0xA3, seq(extensions.toByteArray())));
         return tlv(0x30, content.toByteArray());
     }
 

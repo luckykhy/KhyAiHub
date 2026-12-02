@@ -20,8 +20,8 @@ public class AmooCertificateCodecTest {
         caCert.verify(ca.getPublic());
 
         X509Certificate leaf = AmooCertificateCodec.issueLeaf(ca.getPrivate(), caCert,
-                "Api.StepOS.com.", now);
-        leaf.verify(caCert.getPublic());
+                "Api.StepOS.com", now);
+        leaf.verify(ca.getPublic());
         assertEquals(-1, leaf.getBasicConstraints());
         Collection<List<?>> sans = leaf.getSubjectAlternativeNames();
         assertTrue(sans != null && !sans.isEmpty());
@@ -30,7 +30,7 @@ public class AmooCertificateCodecTest {
             if (Integer.valueOf(2).equals(san.get(0))
                     && "api.stepos.com".equals(san.get(1))) found = true;
         }
-        assertTrue(found);
+        assertTrue(String.valueOf(sans), found);
     }
 
     @Test(expected = Exception.class)

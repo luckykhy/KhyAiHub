@@ -215,6 +215,11 @@ final class AmooPacketCodec {
         return -1;
     }
 
+    static int dnsQuestionType(byte[] query) {
+        int end = dnsQuestionEnd(query);
+        return end >= 4 ? u16(query, end - 4) : 0;
+    }
+
     static byte[] buildDnsAResponse(byte[] query, String ip) {
         int end = dnsQuestionEnd(query);
         if (end < 0) throw new IllegalArgumentException("invalid DNS query");

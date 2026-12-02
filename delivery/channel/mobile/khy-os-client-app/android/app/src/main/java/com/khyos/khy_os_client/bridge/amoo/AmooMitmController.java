@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.VpnService;
 
+import com.khyos.khy_os_client.bridge.NetVpnService;
+
 import org.json.JSONObject;
 
 import java.io.File;
@@ -43,6 +45,10 @@ public final class AmooMitmController {
         }
         String normalized = AmooTlsMitmServer.BACKEND_PC_RELAY.equals(backend)
                 ? AmooTlsMitmServer.BACKEND_PC_RELAY : AmooTlsMitmServer.BACKEND_DEVICE;
+        if (NetVpnService.active()) {
+            state = State.ERROR;
+            return put(result, false, "net_capture_active", "请先停止通用抓包 VPN，再启动 Amoo MITM");
+        }
         if (VpnService.prepare(context) != null) {
             state = State.CONSENT_REQUIRED;
             return put(result, false, "vpn_consent_required", "尚未授予 VPN 授权");
@@ -156,13 +162,13 @@ public final class AmooMitmController {
     public static synchronized JSONObject revealRelayToken(Context context) {
         JSONObject result = new JSONObject();
         try {
-            String token = AmooAuthStore.get(context).relayToken();
+            String token = AmooAuthStore.get(context).rotateRelayToken();
             if (token == null || token.isEmpty()) {
                 return put(result, false, "relay_token_missing", "PC 配对码不存在");
             }
             result.put("ok", true);
             result.put("relay_token", token);
-            result.put("hint", "只显示这一次。请在你自己的 PC 上设置 KHY_AMOO_MITM_TOKEN；"
+            result.put("hint", "已作废上一个配对码。请在你自己的 PC 上设置 KHY_AMOO_MITM_TOKEN；"
                     + "不要把配对码发到聊天、截图或日志里。");
             return result;
         } catch (Throwable e) {
