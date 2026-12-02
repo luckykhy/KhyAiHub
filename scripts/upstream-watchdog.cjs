@@ -98,8 +98,11 @@ function createWatchdog(options = {}) {
   const now = options.now || (() => new Date());
   const upstream = options.upstreamService || require(path.join(repoRoot, 'runtime/node/backend/src/services/upstreamService.js')).createUpstreamService({ env, repoRoot });
   const lifecycle = options.lifecycle || require(path.join(repoRoot, 'runtime/node/backend/src/services/aiManageDaemonLifecycle.js'));
-  const amooConfig = require(path.join(repoRoot, 'delivery/extension/bridges/khy-amoon-bridge/lib/amoo-local-config.js'));
-  const amooToken = amooConfig.hasExternalToken(env) ? amooConfig.resolveAmooToken(env) : '';
+  const amooTokenFile = path.join(stateDir, 'amoo-token.txt');
+  let amooToken = String(env.KHY_AMOO_API_TOKEN || '').trim();
+  if (!amooToken) {
+    try { amooToken = fs.readFileSync(amooTokenFile, 'utf8').trim(); } catch { /* not configured */ }
+  }
   const amooHeaders = amooToken ? { Authorization: `Bearer ${amooToken}` } : {};
   const loopbackHost = String(env.KHY_UPSTREAM_WATCH_HOST || '127.0.0.1');
   const webPort = Number(env.KHY_WEB_BACKEND_PORT) || 3000;
