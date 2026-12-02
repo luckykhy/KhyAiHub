@@ -352,10 +352,11 @@ class MemoryDreaming {
       // AI synthesis: consolidate related memories into deeper insights
       const prompt = this._buildDeepSynthesisPrompt(candidates);
       try {
-        const result = await this._gateway.generate(prompt, {
+        const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+        const result = await this._gateway.generate(prompt, withAuxiliaryOptions({
           maxTokens: 1000,
           temperature: 0.2,
-        });
+        }));
 
         if (result.success && result.content) {
           const sourceIds = candidates.map((c) => c.id).join(',');
@@ -415,10 +416,11 @@ class MemoryDreaming {
     if (this._gateway) {
       const prompt = this._buildPatternExtractionPrompt(sources);
       try {
-        const result = await this._gateway.generate(prompt, {
+        const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+        const result = await this._gateway.generate(prompt, withAuxiliaryOptions({
           maxTokens: 1200,
           temperature: 0.3,
-        });
+        }));
 
         if (result.success && result.content) {
           // Parse patterns from AI response

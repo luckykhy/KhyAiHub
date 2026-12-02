@@ -112,7 +112,7 @@ function createRequestDedup(opts = {}) {
    * @param {string} [imagesHash] — precomputed image digest (takes precedence)
    * @param {Array}  [images]     — image list; digested when imagesHash is absent
    */
-  function fingerprint({ userId, model, prompt, sessionId, imagesHash, images }) {
+  function fingerprint({ userId, model, prompt, sessionId, imagesHash, images, familyId, profileId, profileRevision, requestContext }) {
     const bucket = Math.floor(Date.now() / bucketMs);
     // Hash the FULL prompt (cheap: sha256 over even tens of KB is microseconds).
     // A leading slice collides across distinct messages because the prompt is
@@ -125,7 +125,16 @@ function createRequestDedup(opts = {}) {
     // to the pre-image behavior, preserving backward compatibility.
     const imgHash =
       typeof imagesHash === 'string' && imagesHash ? imagesHash : _imagesDigest(images);
-    const raw = `${userId || 'anon'}:${model || 'auto'}:${promptHash}:${bucket}:${sessionId || ''}:${imgHash}`;
+    const context = requestContext || {};
+    // Absent identity => exact legacy fingerprint. Present identity => appended
+    // namespace, so equal prompts from different families/profiles never collide.
+    const familyScope = familyId || context.familyId || '';
+    const profileScope = profileId || context.profileId || '';
+    const revisionScope = profileRevision || context.profileRevision || '';
+    const scopeSuffix = familyScope || profileScope || revisionScope
+      ? `:${familyScope}:${profileScope}:${revisionScope}`
+      : '';
+    const raw = `${userId || 'anon'}:${model || 'auto'}:${promptHash}:${bucket}:${sessionId || ''}:${imgHash}${scopeSuffix}`;
     return crypto.createHash('sha256').update(raw).digest('hex').slice(0, 32);
   }
 

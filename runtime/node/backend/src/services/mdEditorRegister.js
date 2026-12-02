@@ -27,6 +27,10 @@
 const fs = require('fs');
 const path = require('path');
 
+// 键名唯一真源在 mdAssociation（曾在此硬编码 'KhyOS.Markdown'，与 PS1 的 ProgID 漂移，
+// 导致注册成功也永不被承认）。本模块只消费常量，不再有第二份。
+const { PROGID } = require('./mdAssociation');
+
 const SENTINEL_NAME = '.md-registered';
 const SENTINEL_VERSION = '2.0.0';
 // 自动注册最多重试次数(跨启动累加)。超过 → 放弃(仍留手动 `khy md register` 逃生口),
@@ -137,7 +141,7 @@ function isRegistered(plat, deps) {
     if (plat === 'win32') {
       const spawnSync = d.spawnSync || require('child_process').spawnSync;
       // reg query 命中 HKCU ProgID → status 0。缺失 → 非零。任何异常 → 保守 false。
-      const r = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\KhyOS.Markdown'], {
+      const r = spawnSync('reg', ['query', `HKCU\\Software\\Classes\\${PROGID}`], {
         stdio: 'ignore',
         windowsHide: true,
         timeout: 4000,

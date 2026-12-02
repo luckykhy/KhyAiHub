@@ -212,7 +212,9 @@ const STRONG_CONSTRAINT_RE =
 //   STRONG — unambiguous yes/no questions: a question mark, a sentence-final
 //     particle (吗/呢/吧), an A-not-A / 是否 structure, or a sentence-final
 //     question phrase (怎么办/如何/为什么). These almost never appear in a
-//     real teaching statement, so they veto ANY target.
+//     real teaching statement, so they veto ANY target — scope gated by
+//     KHY_TEACH_QUESTION_VETO (default on); off → persona only, as before
+//     the all-target extension.
 //   WH — content-question words (什么/谁/哪/为什么/怎么…). These can sit inside a
 //     declarative rule ("绝不要问我为什么"), so they only veto the PERSONA target,
 //     whose match ("你是…") has no directive anchor and is the form that hijacks
@@ -263,7 +265,9 @@ const TASK_VERB_RE =
 /**
  * True when `text` reads as an interrogative that must NOT be captured as a
  * teaching statement. `target` is the tentatively-matched teach target; WH-word
- * questions only veto 'persona' (see the tier note above).
+ * questions only veto 'persona' (see the tier note above), while the STRONG
+ * tier vetoes every target under KHY_TEACH_QUESTION_VETO (default on) and
+ * reverts to persona-only when the gate is explicitly disabled.
  * @param {string} text
  * @param {string} target
  * @returns {boolean}
@@ -289,6 +293,14 @@ function looksInterrogative(text, target) {
       if (/^(?:是不是|是否|有没有|能不能|会不会|可不可以|对不对)/.test(t)) {
         return true;
       }
+      return false;
+    }
+    // Gate off → STRONG tier vetoes persona only, as it did before the
+    // all-target extension. The strong-constraint exception above is NOT
+    // gated: it guards a real rule ("绝不要问我为什么") from being read as a
+    // question, which is independent of the veto-scope change.
+    const vetoAnyTarget = _parseBoolean(process.env.KHY_TEACH_QUESTION_VETO) !== false;
+    if (!vetoAnyTarget && target !== 'persona') {
       return false;
     }
     return true;
@@ -411,6 +423,44 @@ function looksLikeRoleFramedRequest(text) {
     return false;
   }
   return ROLE_FRAMED_REQUEST_RE.test(t);
+}
+
+// ── Explicit teaching markers (strict mode) ──────────────────────────────────
+// "教它：我喜欢简洁的回答" addresses the companion directly but carries no
+// preference keyword (以后/记住/…), so the keyword table above misses it.
+// These markers name the act of teaching itself.
+const TEACH_MARKER_RE =
+  /(教它|教你|教给|给它记|给你记|给它记账|给你记账|记账|训练它|训练你|训练一下|学着点|背下来|牢记|记住这个|请记住|教一下)/i;
+
+// ── Advice-seeking question guard (strict mode) ──────────────────────────────
+// "我格式化了你电脑刚还原了数据怎么保证以后更好的使用": 以后 matched
+// TEACH_PREFERENCE_RE mid-sentence, but the message asks for advice — it is
+// not a rule to record onto a companion. An interrogative word followed by an
+// action verb is advice-seeking, UNLESS an explicit teaching marker or a strong
+// AI-directed constraint anchors it ("记住：以后怎么回答都行" /
+// "绝不要问我为什么" stay teaching).
+const ADVICE_SEEKING_RE =
+  /(?:怎么|怎样|如何|为啥|为何|为什么|怎么办|咋办|能不能|有没有|可不可以|会不会|是否|该不该|要不要)[^。！？.!?\n]{0,8}(?:保证|确保|解决|处理|设置|配置|使用|用法|操作|避免|防止|提高|提升|优化|改善|恢复|选择|开始|入门|安装|部署|调试|排查|修复|修改|编写|读取|查询|查找|查看|维护|管理|备份|迁移|升级|更新|保护|清理|压缩|转换|导出|导入|同步|加密|登录|注册|激活|重启|运行|执行|测试|验证|学习|理解|掌握|做|干|搞|办)/;
+
+/**
+ * True when `text` is a question seeking advice rather than a rule to record.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isAdviceSeekingQuestion(text) {
+  const t = String(text || '').trim();
+  if (!t) {
+    return false;
+  }
+  // An explicit teaching marker aimed at the companion outranks question form.
+  if (TEACH_MARKER_RE.test(t)) {
+    return false;
+  }
+  // A strong constraint aimed at the AI is a red line, not advice.
+  if (STRONG_CONSTRAINT_RE.test(t) || isDirectiveTowardAi(t)) {
+    return false;
+  }
+  return ADVICE_SEEKING_RE.test(t);
 }
 
 const GOAL_DIRECTIVE = [
@@ -858,6 +908,11 @@ function getLoopLimitBoost(modes) {
  *
  * Delegation wins: any explicit task verb (帮我/写一个/run/create…) → not teaching.
  *
+ * Strict intent (KHY_TEACHING_INTENT_STRICT, default on): advice-seeking
+ * questions are excluded, and an explicit teaching marker ("教它：…") counts as
+ * teaching even without a preference keyword. Off → the keyword table judges
+ * exactly as it did before this gate.
+ *
  * @param {string} text
  * @returns {{ isTeaching:boolean, target?:'persona'|'principles'|'memory', content?:string }}
  */
@@ -871,6 +926,8 @@ function detectTeaching(text) {
   if (TASK_VERB_RE.test(cleaned)) {
     return { isTeaching: false };
   }
+
+  const strictIntent = _parseBoolean(process.env.KHY_TEACHING_INTENT_STRICT) !== false;
 
   // Persona is most specific (sentence-leading), then red lines, then preferences.
   let target = null;
@@ -892,7 +949,13 @@ function detectTeaching(text) {
   }
 
   if (!target) {
-    return { isTeaching: false };
+    // Strict mode: the keyword table misses an explicit companion-directed
+    // imperative ("教它：我喜欢简洁的回答" carries no 以后/记住/绝不 keyword) —
+    // recorded as a preference.
+    if (!strictIntent || !TEACH_MARKER_RE.test(cleaned)) {
+      return { isTeaching: false };
+    }
+    target = 'memory';
   }
 
   // Anti-hijack: a question about the model ("你是小米开发的模型吗？") is chitchat,
@@ -907,6 +970,13 @@ function detectTeaching(text) {
   // persona to record. Veto persona only (principles/preferences keep an explicit
   // directive anchor and are not framed this way).
   if (target === 'persona' && looksLikeRoleFramedRequest(cleaned)) {
+    return { isTeaching: false };
+  }
+
+  // Anti-misfire (strict): a question asking for advice ("…怎么保证以后更好的
+  // 使用") is not a rule to record — 以后 matched TEACH_PREFERENCE_RE
+  // mid-sentence.
+  if (strictIntent && isAdviceSeekingQuestion(cleaned)) {
     return { isTeaching: false };
   }
 
@@ -936,8 +1006,10 @@ module.exports = {
   TEACH_PERSONA_RE,
   TEACH_PRINCIPLE_RE,
   TEACH_PREFERENCE_RE,
+  TEACH_MARKER_RE,
   isDirectiveTowardAi,
   isPrincipleGuarded,
   isConditionalRuleTowardAi,
+  isAdviceSeekingQuestion,
   STRONG_CONSTRAINT_RE,
 };

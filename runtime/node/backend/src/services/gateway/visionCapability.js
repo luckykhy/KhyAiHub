@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /**
  * visionCapability.js — 模型"是否支持视觉输入(图像)"判定的单一真源。
@@ -12,10 +12,22 @@
  *   1. 强制纯文本集(env KHY_TEXT_ONLY_MODELS) —— 命中即 false，优先级最高(用于
  *      纠正启发式误判，例如某个名字带 image 但其实纯文本的模型)。
  *   2. 显式视觉集(env KHY_VISION_MODELS + 内置 BUILTIN_VISION_MODELS) —— 命中即 true。
- *   3. 内置纯文本集(BUILTIN_TEXT_ONLY_MODELS) —— 命中即 false(在代码里纠正名字启发式
- *      会误判的型号，例如名字带 image 实则只「生成图、不收图」的型号)。
- *   4. 模型名启发式(VISION_NAME_HINTS) —— 命中即 true。
- *   5. 默认 false(纯文本)。
+ *   3. 路由级实测(opts.measured) —— supported→true / unsupported→false。
+ *   4. 内置精确表(BUILTIN_VISION_MODELS / CLAUDE_TIER_ALIASES) —— 命中即 true。
+ *   5. 自定义 provider 显式声明(customProviderVision) —— 命中即 true。
+ *   6. GLM / 当代多模态两个**收窄的 curated 修正**(glmVisionModel / modernVisionHints)
+ *      —— 各自带门控，是为已知家族补的窄口，不是通用兜底。
+ *   7. 内置纯文本集 / 媒体生成命名规律 —— 命中即 false。
+ *   8. 【灰度】通用名字启发式(VISION_NAME_HINTS) —— 见下方 KHY_VISION_EXPLICIT_ONLY。
+ *   9. 默认 false(纯文本)。
+ *
+ * **灰度开关 KHY_VISION_EXPLICIT_ONLY（默认 off）**：
+ *   off（默认）→ 第 8 层照旧命中即 true，`isVisionCapableModel` 与历史**逐字节相同**。
+ *   on        → 走到第 8 层时**不按名字猜**：返回 false，并把原因写进
+ *               `explainVisionCapability` 的 `reason` 里（哪个 model、查了哪些层、
+ *               为什么拒绝）。这是"去掉模型名启发式兜底"的落地形态 —— 灰度期内
+ *               只有真的没有任何显式声明的型号会被拒，已声明的（env / 实测 / 内置表 /
+ *               custom provider / curated 修正）一律不受影响。
  *
  * 纯叶子：零外部依赖、无副作用、env 经 opts 注入可测(DESIGN-ARCH 风格)。
  */
@@ -89,16 +101,164 @@ const _normModel = require('../../utils/trimLowerNullish');
 function _matchesNameHint(modelLower) {
   for (const hint of VISION_NAME_HINTS) {
     if (modelLower.includes(hint)) {
-      return true;
+      return hint;
     }
   }
-  return false;
+  return null;
+}
+
+/** 灰度总闸：默认 off（= 名字启发式照旧生效，与历史逐字节一致）。 */
+function isExplicitOnlyEnabled(env) {
+  const e = env || {};
+  const raw = String(e.KHY_VISION_EXPLICIT_ONLY == null ? '' : e.KHY_VISION_EXPLICIT_ONLY)
+    .trim()
+    .toLowerCase();
+  return !['', '0', 'false', 'off', 'no'].includes(raw);
+}
+
+/**
+ * 完整判定链，返回**结论 + 出处 + 可读原因**。
+ *
+ * 这一份是唯一真源；`isVisionCapableModel` 与 `explainVisionCapability` 都走它，
+ * 避免"判定逻辑两份、各自漂移"。门控关时 `isVisionCapableModel` 的返回值与
+ * 重构前逐字节相同（链的顺序与条件一字未改，只多了记账）。
+ *
+ * @param {string} modelLower - 已 normalize 的小写 model id
+ * @param {object} env
+ * @param {object} opts - { measured }
+ * @returns {{supported:boolean, source:string, reason:string}}
+ */
+function _resolveVision(modelLower, env, opts) {
+  const refuse = (source, reason) => ({ supported: false, source, reason });
+
+  // 1) 管理员强制纯文本
+  const textOnly = parseModelListEnv(env.KHY_TEXT_ONLY_MODELS);
+  if (textOnly.has(modelLower)) {
+    return refuse('env_text_only', `模型 ${modelLower} 被 KHY_TEXT_ONLY_MODELS 强制为纯文本`);
+  }
+
+  // 2) 管理员显式视觉集
+  const visionEnv = parseModelListEnv(env.KHY_VISION_MODELS);
+  if (visionEnv.has(modelLower)) {
+    return {
+      supported: true,
+      source: 'env_vision',
+      reason: `模型 ${modelLower} 在 KHY_VISION_MODELS 显式视觉集里`,
+    };
+  }
+
+  // 3) 路由级实测 verdict（强于模型/provider 元数据，弱于管理员显式覆盖）
+  if (opts.measured === 'supported') {
+    return { supported: true, source: 'measured', reason: `模型 ${modelLower} 实测支持图像输入` };
+  }
+  if (opts.measured === 'unsupported') {
+    return {
+      supported: false,
+      source: 'measured',
+      reason: `模型 ${modelLower} 实测不支持图像输入`,
+    };
+  }
+
+  // 4) 内置精确表
+  if (BUILTIN_VISION_MODELS.includes(modelLower) || CLAUDE_TIER_ALIASES.includes(modelLower)) {
+    return {
+      supported: true,
+      source: 'builtin_vision',
+      reason: `模型 ${modelLower} 在内置视觉精确表里`,
+    };
+  }
+
+  // 5) 自定义 provider 显式声明
+  try {
+    const cpv = require('./customProviderVision');
+    if (cpv.isDeclaredVisionModel(modelLower)) {
+      return {
+        supported: true,
+        source: 'custom_provider',
+        reason: `模型 ${modelLower} 由自定义 provider 显式声明支持视觉`,
+      };
+    }
+  } catch {
+    /* fail-soft: leaf unavailable keeps existing behavior */
+  }
+
+  // 6) GLM 视觉模型门控内子串判定
+  try {
+    const glmv = require('./glmVisionModel');
+    if (glmv.isGlmVisionModel(modelLower, env)) {
+      return {
+        supported: true,
+        source: 'glm_curated',
+        reason: `模型 ${modelLower} 命中 GLM 视觉 curated 修正`,
+      };
+    }
+  } catch {
+    /* fail-soft: 叶子不可用不影响既有判定 */
+  }
+
+  // 7) 当代原生多模态 curated 修正
+  try {
+    const mvh = require('./modernVisionHints');
+    if (mvh.isModernVisionModel(modelLower, env)) {
+      return {
+        supported: true,
+        source: 'modern_curated',
+        reason: `模型 ${modelLower} 命中当代多模态 curated 修正`,
+      };
+    }
+  } catch {
+    /* fail-soft: 叶子不可用不影响既有判定 */
+  }
+
+  // 8) 内置纯文本集（在名字启发式之前纠正）
+  if (BUILTIN_TEXT_ONLY_MODELS.includes(modelLower)) {
+    return refuse(
+      'builtin_text_only',
+      `模型 ${modelLower} 名字似视觉但只生成图、不收图像输入（内置纯文本集）`
+    );
+  }
+
+  // 9) 媒体生成命名规律
+  try {
+    const gx = require('./visionGenerationExclusion');
+    if (gx.isGenerationOnlyModel(modelLower, env)) {
+      return refuse('generation_exclusion', `模型 ${modelLower} 命中媒体生成命名规律，强制纯文本`);
+    }
+  } catch {
+    /* fail-soft: 叶子不可用 → 逐字节回退 */
+  }
+
+  // 10) 【灰度】通用名字启发式兜底
+  const hint = _matchesNameHint(modelLower);
+  if (isExplicitOnlyEnabled(env)) {
+    return refuse(
+      'explicit_only_refusal',
+      hint
+        ? `模型 ${modelLower} 的名字命中启发式片段 "${hint}"，但 KHY_VISION_EXPLICIT_ONLY 已开启且` +
+            '没有任何显式声明（env / 实测 / 内置表 / custom provider / curated 修正）——' +
+            '不按名字猜，拒绝放行。请把它加进 KHY_VISION_MODELS 或 provider 的 visionModels。'
+        : `模型 ${modelLower} 查不到任何显式视觉声明，KHY_VISION_EXPLICIT_ONLY 已开启——拒绝放行。`
+    );
+  }
+  if (hint) {
+    return {
+      supported: true,
+      source: 'name_hint',
+      reason: `模型 ${modelLower} 的名字命中启发式片段 "${hint}"（KHY_VISION_EXPLICIT_ONLY 关闭，沿用历史行为）`,
+    };
+  }
+
+  return refuse('default_false', `模型 ${modelLower} 未命中任何视觉判据，按纯文本处理`);
 }
 
 /**
  * 判定一个 model 是否支持视觉(图像)输入。
+ *
+ * 灰度关（默认）时与历史逐字节相同；灰度开时走到通用名字启发式那一层会返回 false
+ * （原因见 explainVisionCapability）。
+ *
  * @param {string} model
- * @param {{env?: object}} [opts]
+ * @param {{env?: object, measured?: 'supported'|'unsupported'|'unknown'}} [opts]
  * @returns {boolean}
  */
 function isVisionCapableModel(model, opts = {}) {
@@ -106,89 +266,23 @@ function isVisionCapableModel(model, opts = {}) {
   if (!modelLower) {
     return false;
   }
+  return _resolveVision(modelLower, opts.env || process.env, opts).supported;
+}
 
-  const env = opts.env || process.env;
-  const textOnly = parseModelListEnv(env.KHY_TEXT_ONLY_MODELS);
-  if (textOnly.has(modelLower)) {
-    return false;
+/**
+ * 带出处的视觉判定 —— 给路由决策、审计与"为什么这个模型不能带图"的可读解释用。
+ *
+ * @param {string} model
+ * @param {{env?: object, measured?: 'supported'|'unsupported'|'unknown'}} [opts]
+ * @returns {{supported:boolean, source:string, reason:string, model:string}}
+ */
+function explainVisionCapability(model, opts = {}) {
+  const modelLower = _normModel(model);
+  if (!modelLower) {
+    return { supported: false, source: 'empty_model', reason: 'model id 为空，按纯文本处理', model: '' };
   }
-
-  const visionEnv = parseModelListEnv(env.KHY_VISION_MODELS);
-  if (visionEnv.has(modelLower)) {
-    return true;
-  }
-
-  // A route-level runtime verdict is stronger than model/provider metadata, but
-  // remains below the administrator's explicit text/vision overrides.
-  // `unknown` deliberately falls through to the static prior.
-  if (opts.measured === 'supported') {
-    return true;
-  }
-  if (opts.measured === 'unsupported') {
-    return false;
-  }
-
-  if (BUILTIN_VISION_MODELS.includes(modelLower) || CLAUDE_TIER_ALIASES.includes(modelLower)) {
-    return true;
-  }
-
-  // Custom provider declared capability (custom_providers.json):
-  // `capabilities: { vision: true }` (provider-level) or `visionModels: [...]`
-  // (model-level). Priority: below explicit env/builtin vision sets (above),
-  // above builtin text-only set and name heuristics (below); KHY_TEXT_ONLY_MODELS
-  // still forces text. fail-soft: config missing/unreadable → unchanged behavior.
-  try {
-    const cpv = require('./customProviderVision');
-    if (cpv.isDeclaredVisionModel(modelLower)) {
-      return true;
-    }
-  } catch {
-    /* fail-soft: leaf unavailable keeps existing behavior */
-  }
-
-  // GLM 视觉模型(glm-4.6v-flash)门控内子串判定——名字提示词 'glm-4v' 匹配不到 'glm-4.6v'
-  // (`4` 后跟 `.6` 非 `v`),故收口到 glmVisionModel 叶子。门关(KHY_GLM_VISION_MODEL=0)→
-  // isGlmVisionModel 恒 false → 与历史逐字节等价。fail-soft:叶子异常绝不冒泡。
-  try {
-    const glmv = require('./glmVisionModel');
-    if (glmv.isGlmVisionModel(modelLower, env)) {
-      return true;
-    }
-  } catch {
-    /* fail-soft: 叶子不可用不影响既有判定 */
-  }
-
-  // 当代原生多模态模型族(llama-4 / gpt-4.1 / glm-4.5v / grok-4 / nova-* / gemma-3 …)——名字
-  // 不含任何 VISION_NAME_HINTS 片段,漏判会被无谓退回 OCR。收口到 modernVisionHints 叶子,
-  // 门控内子串判定。门关(KHY_MODERN_VISION_HINTS=0)→ 恒 false → 逐字节回退。fail-soft。
-  try {
-    const mvh = require('./modernVisionHints');
-    if (mvh.isModernVisionModel(modelLower, env)) {
-      return true;
-    }
-  } catch {
-    /* fail-soft: 叶子不可用不影响既有判定 */
-  }
-
-  // 在名字启发式之前纠正「名字带 image 但只生成图、不收图」的型号(否则 'image' 片段误判)。
-  if (BUILTIN_TEXT_ONLY_MODELS.includes(modelLower)) {
-    return false;
-  }
-
-  // 精确 id 名单(上一行)无法枚举每个自定义 provider 的 *-image-* / 视频生成型号,故把该纠正
-  // 模式化:命中「媒体生成」命名规律(如 agnes-image-2.1-flash)→ 强制纯文本,不被 'image' 片段
-  // 误判为视觉、不被选作视觉候选而误发到生成端点(→ model_not_found/404)。门关/异常 → 恒 false
-  // → 逐字节回退('image' 片段照旧命中)。优先级低于上方 env KHY_VISION_MODELS/内置视觉集。
-  try {
-    const gx = require('./visionGenerationExclusion');
-    if (gx.isGenerationOnlyModel(modelLower, env)) {
-      return false;
-    }
-  } catch {
-    /* fail-soft: 叶子不可用不影响既有判定 */
-  }
-
-  return _matchesNameHint(modelLower);
+  const r = _resolveVision(modelLower, opts.env || process.env, opts);
+  return { ...r, model: modelLower };
 }
 
 /**
@@ -242,6 +336,8 @@ module.exports = {
   BUILTIN_TEXT_ONLY_MODELS,
   parseModelListEnv,
   isVisionCapableModel,
+  explainVisionCapability,
+  isExplicitOnlyEnabled,
   hasVisionCapableCandidate,
   pickVisionCandidate,
   _candidateModelId,

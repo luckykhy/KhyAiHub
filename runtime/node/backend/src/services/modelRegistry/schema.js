@@ -16,6 +16,8 @@
  *      「顺序即优先级、首个 startsWith 命中即返回」是 tests/constants/modelContextWindows.test.js
  *      钉死的不变量。
  *   3. scope 词表封闭：新增 scope 必须同时加列契约，否则 schema.test.js 红。
+ *   4. 加列必须进 `COLUMN_MIGRATIONS` 且列名出现在 DDL 里，否则 schema.test.js 红
+ *      （防「DDL 有新列、老库补不上」与「清单声称的列 DDL 里没有」两种分叉）。
  *
  * 契约：本模块只导出纯数据（字符串数组 / 冻结对象），零 IO、绝不抛。
  */
@@ -33,7 +35,7 @@ const TABLES = Object.freeze([
 ]);
 
 /** schema 版本。 bump 规则：只加不改（加列/加表 = +1；改列语义 = 新表 + 迁移）。 */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** 各表 DDL。全部 `IF NOT EXISTS`，可重复执行（幂等）。 */
 const DDL = Object.freeze([
@@ -103,6 +105,15 @@ const DDL = Object.freeze([
   //   code/reasoning/creative/label（context 字段不落库，由 model_context_window 回填）；
   // scope='vision_exact' / 'text_only_exact' 承接 visionCapability 的精确 id
   //   （行存在即事实，分数列必须 NULL）。
+  // scope='max_images_per_request' / 'max_request_body_bytes' —— 媒体预算的**按模型显式声明**
+  //   （对标 mcode 的 capabilities.support_image / max_images_per_request /
+  //   max_request_body_bytes），整数值落 int_value，label 必须 NULL。
+  // scope='context_window_options' / 'effort_options' / 'default_effort' —— 可切换窗口档位
+  //   （对标 mcode 的 contextWindowOptions:[512000,1000000]）与思考档位词表
+  //   （effortOptions:[default,low,medium,high,xhigh,max] + defaultEffort），
+  //   JSON/字符串落 label，int_value 必须 NULL。
+  // **这四个 scope 是「显式声明」层，不是观测层**：它们不进 FORBIDDEN_TENANTS，
+  // 因为写入者是 seed/管理员，不是运行时探测（探测结果仍留 visionCapabilityStore）。
   `CREATE TABLE IF NOT EXISTS model_capability (
      scope TEXT NOT NULL,
      model_id TEXT NOT NULL,
@@ -110,6 +121,7 @@ const DDL = Object.freeze([
      reasoning INTEGER,
      creative INTEGER,
      label TEXT,
+     int_value INTEGER,
      enabled INTEGER NOT NULL DEFAULT 1,
      source TEXT NOT NULL DEFAULT 'builtin_seed',
      updated_at INTEGER NOT NULL,
@@ -191,11 +203,30 @@ const COLUMN_CONTRACTS = Object.freeze({
     mustBeNullByScope: Object.freeze({ exact: Object.freeze(['priority']) }),
   }),
   model_capability: Object.freeze({
-    scopes: Object.freeze(['request_analysis', 'vision_exact', 'text_only_exact']),
+    scopes: Object.freeze([
+      'request_analysis',
+      'vision_exact',
+      'text_only_exact',
+      // 媒体预算 / 窗口档位 / 思考档位的**显式声明**层（2026-11-26 增补，SCHEMA_VERSION 2）。
+      'max_images_per_request',
+      'max_request_body_bytes',
+      'context_window_options',
+      'effort_options',
+      'default_effort',
+    ]),
     // 分数三列只对 request_analysis 有意义；vision/text_only 是「行存在即事实」。
+    // int_value 只对两个数值型 scope 有意义；label 只对 request_analysis 与三个
+    // JSON/字符串型 scope 有意义。列清楚比「反正能读」重要——这张表的退化方向就是
+    // 「scope 变 kind、多余列变 attrs」（见文件头）。
     mustBeNullByScope: Object.freeze({
-      vision_exact: Object.freeze(['code', 'reasoning', 'creative', 'label']),
-      text_only_exact: Object.freeze(['code', 'reasoning', 'creative', 'label']),
+      vision_exact: Object.freeze(['code', 'reasoning', 'creative', 'label', 'int_value']),
+      text_only_exact: Object.freeze(['code', 'reasoning', 'creative', 'label', 'int_value']),
+      request_analysis: Object.freeze(['int_value']),
+      max_images_per_request: Object.freeze(['code', 'reasoning', 'creative', 'label']),
+      max_request_body_bytes: Object.freeze(['code', 'reasoning', 'creative', 'label']),
+      context_window_options: Object.freeze(['code', 'reasoning', 'creative', 'int_value']),
+      effort_options: Object.freeze(['code', 'reasoning', 'creative', 'int_value']),
+      default_effort: Object.freeze(['code', 'reasoning', 'creative', 'int_value']),
     }),
   }),
   model_retirement: Object.freeze({
@@ -225,11 +256,36 @@ const FORBIDDEN_TENANTS = Object.freeze([
   'visionCapabilityStore',
 ]);
 
+/**
+ * 加列迁移清单（「只加不改」的可执行形态）。
+ *
+ * 为什么需要它：`DDL` 全是 `CREATE TABLE IF NOT EXISTS`，对**已存在的库**不会补列 ——
+ * 一个 v1 库在 `SCHEMA_VERSION` 被推到 2 之后，`schema_ver` 会写成 2 而 `int_value`
+ * 列并不存在，随后每一读都会炸。所以加列必须走 `migrate.ensureColumn`
+ * （PRAGMA table_info 守卫，列存在则跳过 = 幂等），而清单放在这里——
+ * schema.js 是「表长什么样」的单一真源，列清单不该漂到 migrate.js 里去。
+ *
+ * 不变量（写成 node:test 断言，见 schema.test.js）：
+ *   ① 每条迁移的 table 必须在 TABLES 里；
+ *   ② 每条迁移的 column 必须出现在对应表的 DDL 里（否则清单与 DDL 分叉）；
+ *   ③ since 必须 <= SCHEMA_VERSION（清单不许声称一个还没到的版本）。
+ */
+const COLUMN_MIGRATIONS = Object.freeze([
+  Object.freeze({
+    table: 'model_capability',
+    column: 'int_value',
+    definition: 'INTEGER',
+    since: 2,
+    why: '媒体预算 / 窗口档位的整数值载体（label 已用于 JSON 与字符串，不混用）',
+  }),
+]);
+
 module.exports = {
   TABLES,
   SCHEMA_VERSION,
   DDL,
   COLUMN_CONTRACTS,
+  COLUMN_MIGRATIONS,
   SOURCES,
   FORBIDDEN_TENANTS,
 };

@@ -1077,12 +1077,13 @@ async function distill(opts) {
     const responses = [];
     for (const teacher of teachers) {
       try {
-        const result = await gw.generate(prompt, {
+        const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
+        const result = await gw.generate(prompt, withAuxiliaryOptions({
           preferredAdapter: 'ollama',
           model: teacher,
           temperature: 0.3,
           maxTokens: 1024,
-        });
+        }));
         if (result && result.success && result.content) {
           responses.push({ teacher, content: String(result.content) });
         }
