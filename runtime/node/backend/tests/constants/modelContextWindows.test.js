@@ -28,6 +28,8 @@ const {
   MODEL_CONTEXT_PREFIXES,
   resolveModelContextWindow,
   pinModelContextWindow,
+  getMaxKnownContextWindow,
+  normalizeClientContextWindowLimit,
 } = require('../../src/constants/modelContextWindows');
 
 const {
@@ -259,5 +261,47 @@ describe('pinModelContextWindow：让散落的声明式表不可能与真源漂�
   test('真源未登记 → 原样保留声明值（不静默改成 128000）', () => {
     assert.strictEqual(pinModelContextWindow('my-private-proxy-model', 654321, {}), 654321);
     assert.strictEqual(pinModelContextWindow('my-private-proxy-model', undefined, {}), 128000);
+  });
+});
+
+describe('getMaxKnownContextWindow：auto 模式滑杆 max 的唯一数据源', () => {
+  test('等于两张静态表的最大值（动态取目录，不是写死的 1M 字面量）', () => {
+    const all = [
+      ...Object.values(MODEL_CONTEXT_WINDOWS),
+      ...MODEL_CONTEXT_PREFIXES.map(([, v]) => v),
+    ];
+    const expected = Math.min(Math.max(...all), 1048576);
+    assert.strictEqual(getMaxKnownContextWindow(), expected);
+  });
+
+  test('当前目录落 1Mi（gemini-3 / kimi-k3 / llama-4 档），不超过谎报天花板', () => {
+    assert.strictEqual(getMaxKnownContextWindow(), 1048576);
+    assert.ok(getMaxKnownContextWindow() <= 1048576);
+  });
+
+  test('结果恒为正整数（表为空的假想下也不得把滑杆上限变成 0）', () => {
+    const v = getMaxKnownContextWindow();
+    assert.ok(Number.isInteger(v) && v > 0);
+  });
+});
+
+describe('normalizeClientContextWindowLimit：SSE/WS/非流式三通道共用的客户端上限守卫', () => {
+  test('有限正数 → 向下取整（含数字串）', () => {
+    assert.strictEqual(normalizeClientContextWindowLimit(200000), 200000);
+    assert.strictEqual(normalizeClientContextWindowLimit('131072'), 131072);
+    assert.strictEqual(normalizeClientContextWindowLimit(999.9), 999);
+    assert.strictEqual(normalizeClientContextWindowLimit(1048576), 1048576);
+  });
+
+  test('缺席 / 非正 / 非有限 / 非数值 → undefined（=无客户端上限，请求回现状）', () => {
+    assert.strictEqual(normalizeClientContextWindowLimit(undefined), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(null), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(0), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(-100), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(NaN), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(Infinity), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit('abc'), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit(''), undefined);
+    assert.strictEqual(normalizeClientContextWindowLimit({}), undefined);
   });
 });
