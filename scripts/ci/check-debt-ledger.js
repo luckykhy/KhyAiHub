@@ -301,7 +301,21 @@ for (const c of coverage) {
 
 /** 每个 guard 的 JSON 读数怎么取出来。键是 guard 的文件名。 */
 const GUARD_EXTRACTORS = {
-  'check-repo-layout.js': (j, metric) => num(j && j.counts && j.counts[metric]),
+  // check-repo-layout 的 counts 是**实测值**；但守卫「没测」时（例如 git 不可用，
+  // 扫描跑不起来）它会报一条 error finding 且**不写该 metric 的 count** ——
+  // 此刻 counts 里是**缺键**，不是 0。
+  //
+  // ★ 2026-11-22：本 extractor 原来只读 counts，把「没扫成」读成「扫到 0」，
+  // 于是台账里 measured=0 的条目与假零「对上了」，据此关闭过条目（BUG-024）。
+  // 所以这里必须连 findings 一起看：守卫为该 metric 报了 error，就说明本次
+  // 没有读数，返回 NaN 让调用方判 unmeasurable（warning），而不是拿 0 去对账。
+  'check-repo-layout.js': (j, metric) => {
+    const failed = ((j && j.findings) || []).some(
+      (f) => f && f.severity === 'error' && f.id === metric
+    );
+    if (failed) return NaN;
+    return num(j && j.counts && j.counts[metric]);
+  },
   'check-code-standards.js': (j, metric) => num(j && j.metrics && j.metrics[metric]),
   'check-tui-gates.js': (j, metric) => num(j && j.uniqueGateTokens),
   // toolContract 的 metric 现在就是真实 rule id（2026-10-10 对齐过），直接查 byRule。

@@ -114,6 +114,13 @@ const HARD_ENDPOINT_PATTERNS = [
 // gate entirely. Add new first-party hosts here as they appear.
 const PRODUCTION_HOST_PATTERN = /\bkhyquant\.(?:top|com|cn)\b/i;
 
+// Branding / help / example prose that legitimately names the first-party domain
+// (官网, 网址, docs, @see …). Extracted as a named constant so the same expression
+// can be applied to a line AND to its \uXXXX-decoded form (see decodedForBypass):
+// esbuild escapes every non-ASCII char in the bundle, so `官网` ships as
+// `官网` and an inline duplicate of this regex would drift from this one.
+const BRANDING_HELP_TEXT_PATTERN = /例如|e\.g\.|example|示例|官网|网址|website|文档|docs|@see|http-equiv/i;
+
 // Machine-local absolute filesystem paths. Two shapes leak a specific machine's
 // layout (or write outside the project) and must never be pinned in source:
 //
@@ -343,6 +350,11 @@ function listChangedFiles() {
 }
 
 function shouldIgnore(filePath) {
+  // Acceptance evidence is recorded observation, not authored source. It quotes
+  // real localhost endpoints and machine paths by design; scanning it as code
+  // produces false positives and must not silence findings in real source.
+  const normalized = String(filePath || '').replace(/\\/g, '/');
+  if (normalized === 'works/evidence' || normalized.startsWith('works/evidence/')) return true;
   const parts = filePath.split(path.sep);
   return parts.some((p) => IGNORE_DIRS.has(p));
 }
@@ -423,6 +435,7 @@ function hasStatusDetail(text) {
 
 function isTestLikePath(normPath = '') {
   return /(?:^|\/)(?:__tests__|tests)\//.test(normPath)
+    || /(?:^|\/)conformance\//.test(normPath)
     || /\.(?:test|spec)\.[^.]+$/.test(normPath)
     // e2e-test.cjs, my-test.js, etc. — hyphenated "-test"/"-spec" before the extension
     || /-(?:test|spec)\.[^.]+$/i.test(normPath)
@@ -702,11 +715,32 @@ function checkFile(relPath, findings) {
     // guard (the opposite of a hidden hardcode), not a runtime fork.
     if (!isSourceOfTruth && !skipOpaqueStatusCheck && !isTestFile && PRODUCTION_HOST_PATTERN.test(line)) {
       const trimmed = line.trim();
+      // Minifiers escape non-ASCII into backslash-u XXXX, so the branding word
+      // 官网 reaches this loop as its six-character escape form inside the bundle.
+      // The SAME source line scans clean on its own (gettingStartedService.js:94
+      // → 0 findings) yet flags inside the bundle (bundle.mjs:12319) — the
+      // minified and unminified readings of one line disagree. Decoding before
+      // the branding test closes that gap.
+      //
+      // Scoped to the branding clause ONLY on purpose. Feeding the decoded text to
+      // the comment / abs-path / host-probe clauses below would widen each of
+      // those exemptions to any \u-escaped spelling of themselves.
+      //
+      // Disclosed cost: this clause was already bypassable by writing 官网 in the
+      // clear, so decoding adds no new CLASS of bypass — it only makes the
+      // minified bundle read the same as its own source. Tightening it properly
+      // means moving the branding copy into a constants module behind
+      // isSourceOfTruth, not keeping a prose regex.
+      const decodedForBypass = line.replace(
+        /\\u([0-9a-fA-F]{4})/g,
+        (m, hex) => String.fromCharCode(parseInt(hex, 16))
+      );
       const bypass =
         /^\s*(\/\/|\/?\*|\*|#)/.test(trimmed)                                  // comment line
         || /\$\{[^}]*\}/.test(line)                                            // template interpolation
         || /new URL\(/.test(line)                                              // URL parsing, not a literal default
-        || /例如|e\.g\.|example|示例|官网|网址|website|文档|docs|@see|http-equiv/i.test(line) // branding / help / example text
+        || BRANDING_HELP_TEXT_PATTERN.test(line)                               // branding / help / example text
+        || BRANDING_HELP_TEXT_PATTERN.test(decodedForBypass)                   // …or its \uXXXX-escaped form
         // NOTE: a `process.env.X || 'https://api.khyquant.top'` fallback is NOT
         // bypassed here. An env-overridable default still bakes the production
         // domain into a non-SoT module, so a domain migration silently forks any

@@ -38,9 +38,13 @@
  *
  * ## 落地阶段（PROCESS-006 PP-1 / PROCESS-008）
  *
- * `STAGE = 'S1'`：**观察者，只记录不阻断，恒 exit 0**。登记在
+ * `STAGE = 'S1'`：**观察者，主体只记录不阻断**。登记在
  * `FEATURE-OWNERSHIP.json` 的 `rollout.mechanisms[]`（id=`doc-drift-guard`），
  * `check-rollout-stage.js` 比对本常量与登记值，漂移即报 `rollout-stage-authority-drift`。
+ *
+ * **但「恒 exit 0」已不成立**（2026-11-26 更正）：P1-C 步骤 E 把
+ * 「IMPL-STATUS: done 且实现路径不存在」这一类升级为阻断，S1 也会 exit 1。
+ * 见本文件末尾的阻断段。所以正确的说法是「S1 观察者，除 done-missing 一类外恒 exit 0」。
  *
  * 升阶是人的决定，须同时改三处：本文件 `STAGE`、登记表 `severity`、
  * `FEATURE-OWNERSHIP.json` 的 `stage`，一次只升一阶（PP-6）。
@@ -359,7 +363,7 @@ if (jsonMode) {
     ) + '\n',
   );
 } else {
-  process.stdout.write('文档 ↔ 源码漂移观察者（DOCS-005 · S1 观察者 · 恒 exit 0）\n');
+  process.stdout.write('文档 ↔ 源码漂移观察者（DOCS-005 · S1 观察者 · 除 done-missing 一类外恒 exit 0）\n');
   process.stdout.write('='.repeat(60) + '\n');
   process.stdout.write(
     `扫 ${stats.docsScanned} 份 md：适用范围内 ${stats.docsInScope}` +
@@ -374,7 +378,10 @@ if (jsonMode) {
     process.stdout.write(` - [${f.severity}] ${f.message} (id: ${f.id})\n`);
   }
   process.stdout.write(
-    '\n判据为「锚定路径存在性」；done 类漂移已收口归零。S1 观察者：只报告，不阻断。\n',
+    '\n判据为「锚定路径存在性」。**「done 类漂移已收口归零」这句话已不成立**（2026-11-26 更正）：\n' +
+      '  2026-10-18 首轮逐类处置后 done 确实收口到 0，但此后新增文档又引入了 done-missing；\n' +
+      '  本轮实测见上方 stats 行的「done N」与本文件末尾的阻断段。S1 观察者：只报告，不阻断\n' +
+      '  （done-missing 一类例外，见下）。\n',
   );
 }
 
@@ -386,16 +393,33 @@ if (jsonMode) {
 // 这一类是文档对用户宣称"已落地"而路径是死的，属于零静默失败红线要抓的东西。
 // 其余各项（superseded 历史路径 / todo 规划路径 / 未标注）**仍只报告**，观察口径不变。
 //
-// 阻断前的历史命中数（2026-11-25 实测）：**3 处**，全部来自
+// 阻断前的历史命中数（2026-11-25 实测）：**3 处路径**，全部来自
 // [DESIGN-PERF-002] 的 dist/ 构建产物（dist/khy.cjs/mjs/cli.cjs、dist/cli.mjs ×2）。
 // 该文档自称「定稿 / 不动现状代码」，其 done 指的是调研定稿而非实现落地——
 // 修法见整改任务卡 P1-C 步骤 C 的收尾说明（需人定 IMPL-STATUS 语义后结案）。
+//
+// **2026-11-26 更正（P1-C 第一波实测）**：done-missing 不是 3 处、也不是「只剩 PERF-002」。
+// 实测 **4 条路径 / 2 份文档**：PERF-002 的 3 条 dist 产物仍在，
+// 另新增 [DESIGN-ARCH-178] -> `config/database.js`。后者是**同名兜底判不出来的假阳性**：
+// 真实文件在 `runtime/node/backend/src/config/database.js`，只因 basename 兜底只在唯一命中时
+// 采纳，而仓内另有 6 份同名 `database.js`（runtime/node/ai-backend/src/config/、
+// runtime/node/backend/vendor/shared/config/ 与 /src/config/、
+// runtime/substrate/platform/packages/shared/config/ 与 /src/config/、
+// delivery/channel/khyquant/config/）。文档侧已改成全路径，未改消歧逻辑。
 if (OBSERVER_STAGES.has(STAGE)) {
   const blocking = findings.filter((f) => f.id === 'impl-status-done-but-missing');
   if (blocking.length > 0) {
+    // 注意：blocking.length 是**聚合 finding 条数**（本类只有一条 finding），
+    // 不是路径数也不是文档数。真值要从 detail 里数——曾把「1 处」当成真值上报，
+    // 实际是 4 条路径 / 2 份文档，误导过去修的人。此处只改展示，不改判定。
+    const blockedPaths = blocking.reduce((s, f) => s + (f.detail ? f.detail.length : 0), 0);
+    const blockedDocs = new Set();
+    for (const f of blocking) for (const d of f.detail || []) blockedDocs.add(d.doc);
     process.stdout.write(
-      `\n[阻断] ${blocking.length} 处「IMPL-STATUS: done」的文档所指实现在仓库中不存在` +
-        `（P1-C 步骤 E；其余项仍只报告，S1 观察口径不变）。\n` +
+      `\n[阻断] 「IMPL-STATUS: done」的文档所指实现在仓库中不存在：` +
+        `${blockedPaths} 条路径 / ${blockedDocs.size} 份文档` +
+        `（聚合 finding ${blocking.length} 条；P1-C 步骤 E；其余项仍只报告，S1 观察口径不变）。\n` +
+        `  全量名单：--list=impl-status-done-but-missing。\n` +
         `  修法：把路径改成真实的，或把状态改成 superseded / todo——不要留着假的 done。\n`,
     );
     process.exit(1);

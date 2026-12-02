@@ -5,7 +5,9 @@
  * 用户裁决（2026-11-19）：仓库不再使用 junction/symlink。本检查器替身
  * `python scripts/maintenance/organize.py --check`（本机无 Python 解释器，
  * Microsoft Store 残桩不可用），以 Node 实现同一职责：
- *   a) 根目录白名单外条目 + 影子数据家（复用 check-repo-layout.js 导出的纯函数）
+ *   a) 根目录白名单外条目 + 影子数据家（**根级与子目录面**，复用
+ *      check-repo-layout.js 导出的纯函数：findRootJunkEntries /
+ *      checkRootShadowDirs / checkShadowDirsSubtree）
  *   b) 全仓 reparse point（junction/symlink）
  *   c) T4 与生成目录之外的 .tmp-* / tmp-* / _tmp* 临时名
  *
@@ -29,7 +31,7 @@ const GUARD_STAGE = 'S1';
 const ROOT = path.resolve(__dirname, '..', '..');
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'dist-electron', 'dist-ts',
   'out', 'win-unpacked', 'unpacked', 'coverage', 'release', '.next', 'vendor', 'third_party', 'flutter']);
-const TRANSIENT = path.join(ROOT, 'works', 'data', 'khy', 'T4-transient');
+const TRANSIENT = require('../lib/tierRoots').tierRoots(ROOT).transientHome;
 const RUNTIME_DATA = path.join(ROOT, 'works', 'data');
 const TMP_NAME_RE = /^\.?tmp[-_.]/i;
 
@@ -49,6 +51,17 @@ function rootShadowDirNames() {
   const g = require('./check-repo-layout.js');
   const sink = [];
   g.checkRootShadowDirs(sink);
+  return sink.flatMap((f) => f.full || []);
+}
+
+// 子目录面（B8「仓库根**或任何子目录**」）。根级那三个由 root-shadow-dir 负责，
+// 这里只接深度 ≥ 1 的那一半。判据仍然只有一份：check-repo-layout 的
+// checkShadowDirsSubtree —— 本器只是把它列进 litter 清单，不另写一遍扫描，
+// 否则同一个规则会有两套实现，正是「守卫与清单悄悄分叉」的老坑。
+function subtreeShadowDirNames() {
+  const g = require('./check-repo-layout.js');
+  const sink = [];
+  g.checkShadowDirsSubtree(sink);
   return sink.flatMap((f) => f.full || []);
 }
 
@@ -107,6 +120,7 @@ function scanTmpNames() {
 const findings = [];
 for (const name of viaGuard(rootJunkNames)) findings.push({ kind: 'root-junk', path: name, hint: '根目录白名单外残留，隔离进 T4 housekeeping 并留 manifest' });
 for (const name of viaGuard(rootShadowDirNames)) findings.push({ kind: 'root-shadow-dir', path: name, hint: 'B8 影子数据家，写入方应走 utils/dataHome 解析器' });
+for (const name of viaGuard(subtreeShadowDirNames)) findings.push({ kind: 'shadow-dir-subtree', path: name, hint: 'B8 影子数据家（子目录面），写入方应走 utils/dataHome 解析器' });
 for (const l of scanLinks()) findings.push({ kind: 'junction', path: l.path, target: l.target, hint: '用户裁决禁链接；确认消费方后摘除并记录 mklink 重建命令' });
 for (const p of scanTmpNames()) findings.push({ kind: 'tmp-name', path: p, hint: '临时名文件应落 T4-transient/tmp/' });
 

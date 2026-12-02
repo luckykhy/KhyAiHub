@@ -16,6 +16,7 @@
  * 真源关系（改本脚本必须同步改文档，否则守卫与规范会各说各话）：
  *   - 层级清单 L0-L6 与横切层  → docs/10_规范/DESIGN-LAY/[DESIGN-LAY-005] 仓库层级板块规范.md 第一节
  *   - 根目录封闭白名单          → docs/08_MGMT_项目管理/MGMT-STD/[MGMT-STD-001] 项目文档结构与索引铁律规范.md 第 1.3 条
+ *   - 影子数据目录（根 + 子目录）→ CLAUDE.md §二 B8（章程原文：禁止在仓库根**或任何子目录**造 .khy/.khyos/.khy-runtime）
  *   - docs/ 索引首位铁律        → 同上 第 2.1/2.2 条与 CP-5
  *   - 任务入口命名与「每个入口须有脚本」→ [DESIGN-LAY-005] 第五节
  *   - 五域依赖方向 (domain-direction)   → docs/10_规范/registry/DOMAIN-DEPS.json（判据真源 [RESEARCH-018] §4 C-7）
@@ -41,6 +42,23 @@ const repoRoot = process.env.KHY_REPO_LAYOUT_ROOT
 const args = process.argv.slice(2);
 const strictWarnings = args.includes('--strict-warnings');
 const updateBaseline = args.includes('--update-baseline');
+// --approved-by <人>：刷新棘轮基线必须有人点头（2026-11-27 加）。
+//
+// 为什么加这个闸：`--update-baseline` 的实现是**全量重写**所有 BASELINE_IDS
+// 的计数（见下方 updateBaseline 分支），不是只更新变动的那一项。
+// 于是「修掉 1 处违规 → 跑一次 --update-baseline」会把另外 9 个 metric
+// 一起刷成当前值——包括那些正在腐化的。而原实现**不要求任何批准**，
+// 这就是"基线可被悄悄放宽"的技术入口：连跑两次，什么都能被合法化。
+//
+// 判据要放在会执行的地方，不放在人的记忆里——与 version-mode.js 的
+// --approved-by 硬闸同一思路（见 scripts/release/version-mode.js:171-187）。
+//
+// 刷基线的正当理由只有一种：**这次真的修掉了违规**。
+// "想让 CI 变绿"不是理由。
+const approvedByIndex = args.indexOf('--approved-by');
+const baselineApprovedBy = approvedByIndex === -1
+  ? ''
+  : String(args[approvedByIndex + 1] || '').trim();
 // 机读输出：给 check-debt-ledger.js 回调实测用（它此前只能信台账里手抄的 measured）。
 const jsonMode = args.includes('--json');
 const promotedIds = new Set(
@@ -52,6 +70,10 @@ const promotedIds = new Set(
 );
 
 const BASELINE_PATH = path.join(repoRoot, 'scripts', 'ci', 'repo-layout-baseline.json');
+
+// git 调用失败的原因（首次失败时记下）。空串 = git 一直正常。
+// 有值即表示本次扫描有 metric **没测成**——那些 metric 不写 counts，且守卫亮红。
+let gitFailure = '';
 
 // --list=<id,id>：把这些 finding 的**全量**清单打出来（默认只打前几条预览）。
 // 修存量违规时需要完整名单，翻 CI 日志比重跑一次便宜。
@@ -66,6 +88,7 @@ const listIds = new Set(
 const ALL_FINDING_IDS = new Set([
   'root-whitelist',
   'root-shadow-dir',
+  'shadow-dir-subtree',
   'root-junk',
   'root-uncatalogued',
   'docs-index-first',
@@ -287,6 +310,61 @@ function checkRootShadowDirs(findings) {
   });
 }
 
+// ── 影子数据目录（子目录面）─────────────────────────────────────────────
+//
+// B8 的章程原文是「禁止在仓库根（**或任何子目录**）造 .khy / .khyos /
+// .khy-runtime」。root-shadow-dir 只查了根，子目录那一面是盲区：实测
+// 2026-11-22 runtime/node/backend/.khyos（一份测试用 cwd 相对路径造的暂存树）
+// 就藏在源码树里，守卫全程不响 —— 规则没被实现，等于没有。
+//
+// 扫描面：全仓，但跳过三处
+//   - node_modules / .git：第三方与仓库元数据，不是本仓的影子树
+//   - works/data/khy：数据家本体，章程指定的合法落点；其下的 .khy* 是各域
+//     自己的 app home（perf/msg-home/.khyquant 之类），不是影子树
+//   - 符号链接 / 目录联接：用户裁决禁用链接，也不该跟进去（防环）
+//
+// 根级那三个由 root-shadow-dir 负责，这里只报深度 ≥ 1 的命中，不重复。
+const SHADOW_DIR_SCAN_SKIP = new Set(['node_modules', '.git']);
+const DATA_HOME_REL = 'works/data/khy';
+
+function checkShadowDirsSubtree(findings) {
+  const offenders = [];
+  const walk = (dir, rel, depth) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // 读不动的目录不当成命中
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (depth >= 1 && ROOT_SHADOW_DIRS.includes(entry.name)) {
+        offenders.push(childRel);
+        continue; // 影子树内部不再深挖
+      }
+      if (SHADOW_DIR_SCAN_SKIP.has(entry.name)) continue;
+      if (childRel === DATA_HOME_REL) continue;
+      walk(path.join(dir, entry.name), childRel, depth + 1);
+    }
+  };
+  walk(repoRoot, '', 0);
+
+  if (offenders.length === 0) return;
+  findings.push({
+    id: 'shadow-dir-subtree',
+    severity: 'error',
+    message: `仓库子目录出现 ${offenders.length} 个影子数据目录（CLAUDE.md §二 B8）。`,
+    detail:
+      `命中：${offenders.join(', ')}。`
+      + ' B8 禁止在仓库根（或任何子目录）造 .khy / .khyos / .khy-runtime —— '
+      + '它们意味着某处仍在用 process.cwd() 拼数据家路径，在源码树里分叉出第二棵状态树。'
+      + ' 正确做法是经 utils/dataHome 解析器（getDataHome / getDataDir / getProjectDataDir）取址；'
+      + ' 清理前先确认内容是否需要合并（影子树里可能存着唯一的状态）。',
+    full: offenders,
+  });
+}
+
 function checkRootJunk(findings) {
   const offenders = findRootJunkEntries(
     fs.readdirSync(repoRoot, { withFileTypes: true }).map((e) => ({
@@ -330,17 +408,45 @@ const WORKSPACE_ROOTS = [
   'delivery/extension/bridges/khy-trae-bridge',
 ];
 
+// git 调用结果。ok=false 表示**命令没跑起来**（git 不在 PATH、当前目录不是 git
+// 仓库、输出超 buffer 上限……），与「跑起来了但零命中」是两件不同的事。
+//
+// ★ 2026-11-22：本函数原先 catch 掉一切异常并返回 ''，于是「git 缺席」被当成
+// 「git 跑了、零命中」。后果是**假绿**：无 git 环境下 dangling-task /
+// cross-layer-require / unresolved-require / extension-id-hardcode 四个 metric
+// 全部读成 0 —— 实测真值是 104 / 37 / 0 / 0，基线 101，也就是「dangling-task
+// 超基线 3 处」这条**真实回归**在无 git 环境里整个消失，守卫还打印「无结构发现」。
+// 下游 check-debt-ledger --remeasure 更把这个假零当成实测读数，据此关闭过台账条目
+// （BUG-024）。
+//
+// 「没测」与「测过是 0」必须分开（规则 10 A2-7：判定失败禁止静默降级为放行）。
+// 命令跑不起来时**不算读数**：由规则亮 error，而不是落成 0。
 function git(cmdArgs) {
   try {
-    return cp.execFileSync('git', cmdArgs, {
+    const out = cp.execFileSync('git', cmdArgs, {
       cwd: repoRoot,
       stdio: ['ignore', 'pipe', 'ignore'],
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
-  } catch {
-    return '';
+    return { ok: true, out };
+  } catch (err) {
+    // git grep / git check-ignore 的 exit 1 = 零命中，属正常结果，不是故障。
+    if (err && err.status === 1) return { ok: true, out: '' };
+    if (!gitFailure) gitFailure = String((err && err.message) || err).split('\n')[0];
+    return { ok: false, out: '', error: err };
   }
+}
+
+// git 跑不起来时的统一口径：报 error（守卫亮红），并且**不写该 metric 的 count**
+// —— 缺键即「本次没有读数」，消费方据此判 unmeasurable，而不是拿 0 去跟台账对账。
+function reportGitUnavailable(findings, id, what) {
+  findings.push({
+    id,
+    severity: 'error',
+    message: `${what} 扫描未成功（git 调用失败：${gitFailure || '未知原因'}）—— 本规则不 fail-open。`,
+    detail: '本次该 metric 没有读数（不写 counts），不得当成 0 参与基线对账或台账实测。',
+  });
 }
 
 function toPosix(p) {
@@ -1110,7 +1216,13 @@ function checkExtensionIdHardcode(findings, counts) {
   // 用目录 pathspec + 后缀过滤，而不是 `${d}/**/*.js`：git 的 pathspec 里 `**`
   // 不是递归通配，`src/**/*.js` 匹配不到直接放在 src/ 下的文件 —— 真实仓库
   // 因为核代码都在子目录里才碰巧有结果，夹具里一放到 src/ 根下就静默漏掉。
-  const files = git(['ls-files', ...CORE_SCAN_DIRS])
+  const listed = git(['ls-files', ...CORE_SCAN_DIRS]);
+  if (!listed.ok) {
+    // git 缺席时 ls-files 返回空 → 核代码一个都不扫 → 读数 0 = 假绿。
+    reportGitUnavailable(findings, 'extension-id-hardcode', '核代码硬编码拓展 id');
+    return;
+  }
+  const files = listed.out
     .split('\n')
     .map(x => x.trim())
     .filter(Boolean)
@@ -1190,9 +1302,12 @@ function isNonTargetTask(target) {
   return false;
 }
 
+// 返回 null = git 没跑起来（本次没有读数），调用方必须据此亮 error 而不是按 0 算。
 function collectDefinedScripts() {
+  const listed = git(['ls-files', '*package.json']);
+  if (!listed.ok) return null;
   const defined = new Set();
-  const manifests = git(['ls-files', '*package.json'])
+  const manifests = listed.out
     .split('\n')
     .map(s => s.trim())
     .filter(Boolean)
@@ -1209,38 +1324,130 @@ function collectDefinedScripts() {
   return defined;
 }
 
+// 返回 null = git 没跑起来（本次没有读数），调用方必须据此亮 error 而不是按 0 算。
 function collectReferencedTasks() {
-  const out = git(['grep', '-I', '-o', '-h', '-E', 'npm run [a-zA-Z0-9:_-]+']);
-  const referenced = new Map(); // target -> count
-  for (const line of out.split('\n')) {
-    const match = line.match(/npm run ([a-zA-Z0-9:_-]+)/);
-    if (!match) continue;
-    const target = match[1];
-    // `npm run --workspace …` 之类的 flag 形态不是目标名。
-    if (target.startsWith('-')) continue;
-    // 通配符截断 / 占位符 / 测试夹具里的假命令名 —— 不是「文档承诺了这条命令」，
-    // 详见 isNonTargetTask() 上方注释。
-    if (isNonTargetTask(target)) continue;
-    referenced.set(target, (referenced.get(target) || 0) + 1);
+  // 带文件名（不带 -h）——第 ⑤ 类豁免（设计文档预告的待建脚本）要按**来源文件**
+  // 判定「这处引用是否被文档自己标注为尚不存在」，只知道目标名判不了。
+  const grep = git(['grep', '-I', '-n', '-E', 'npm run [a-zA-Z0-9:_-]+']);
+  if (!grep.ok) return null;
+  const referenced = new Map(); // target -> { count, sources: Map(file -> [lineNo]) }
+  for (const line of grep.out.split('\n')) {
+    const sep1 = line.indexOf(':');
+    const sep2 = line.indexOf(':', sep1 + 1);
+    if (sep1 < 0 || sep2 < 0) continue;
+    const file = toPosix(line.slice(0, sep1));
+    const lineNo = Number(line.slice(sep1 + 1, sep2));
+    const body = line.slice(sep2 + 1);
+    // 一行里可能有**多个** `npm run X`（fixture 里就有
+    // 「`npm run gate:release` `npm run arch:god`」这种）。
+    // 原实现用 `git grep -o` 每个匹配单独成行；改成带文件名后整行只回来一次，
+    // 若只取第一个匹配就会漏掉同行后面的目标 ⇒ 实测数偏小、基线虚高。
+    // 这里用全局正则把该行的所有目标都取出来。
+    const matches = [...body.matchAll(/npm run ([a-zA-Z0-9:_-]+)/g)];
+    if (matches.length === 0) continue;
+    for (const match of matches) {
+      const target = match[1];
+      // `npm run --workspace …` 之类的 flag 形态不是目标名。
+      if (target.startsWith('-')) continue;
+      // 通配符截断 / 占位符 / 测试夹具里的假命令名 —— 不是「文档承诺了这条命令」，
+      // 详见 isNonTargetTask() 上方注释。
+      if (isNonTargetTask(target)) continue;
+      if (!referenced.has(target)) referenced.set(target, { count: 0, sources: new Map() });
+      const entry = referenced.get(target);
+      entry.count += 1;
+      if (!entry.sources.has(file)) entry.sources.set(file, []);
+      entry.sources.get(file).push(lineNo);
+    }
   }
   return referenced;
+}
+
+// ── 第 ⑤ 类豁免：设计文档预告的「待建脚本」（2026-11-27 加）───────────────
+//
+// 规则本意：「文档承诺了一条命令，它必须真的存在」。但有一类引用**不是承诺**：
+// 设计文档在施工总案里列出「本轮要新建的脚本」，并**在同一处标注了它现在不存在**
+// （如「不存在（本次新增，A4）」「未跑（脚本不存在）」）。
+// 那不是"承诺了却没实现"，那是**施工计划本身**——文档已经诚实交代了状态。
+//
+// 判据（全部满足才豁免）：
+//   ① 来源文件是 **.md 源文档**（html 孪生是渲染镜像，跟着源文档走，不单独计）；
+//   ② 该引用所在行**上下文 ±2 行**内出现明确的「尚不存在」标注词
+//      （不存在 / 尚未实现 / 未跑 / 本次新增 / 待建 / 待实现 / ABSENT / 尚未落地）；
+//   ③ 该目标的**所有**引用处都满足 ①②——只要有一处把它当成既有命令承诺，
+//      它就是真悬空，不豁免。
+//
+// 为什么要严格：豁免错了 = 真的承诺被放过（漏报）；判据收紧的代价只是
+// 多几条 warning，而本仓的口径是「误报比漏报更贵」——所以宁可漏豁免。
+const PENDING_TASK_MARKERS = /不存在|尚未实现|未跑|本次新增|待建|待实现|ABSENT|尚未落地/;
+
+// 该行的上下文（±2 行）里是否有「尚不存在」标注。
+// **只对 .md 源文档生效**：docs/html/ 是 md 的渲染孪生（build_docs_site.js 产出），
+// 它的行号与上下文都和源文档不对应，且「该目标是否被预告为待建」这件事
+// 由源文档说了算 —— 孪生只是镜像，不参与判定。
+function isPendingTaskReference(relFile, lineNo) {
+  if (!/\.md$/i.test(relFile)) return false;
+  let lines;
+  try {
+    lines = fs.readFileSync(path.join(repoRoot, relFile), 'utf8').split('\n');
+  } catch {
+    return false;
+  }
+  if (!Number.isInteger(lineNo) || lineNo < 1) return false;
+  const ctx = lines.slice(Math.max(0, lineNo - 3), lineNo + 2).join('\n');
+  return PENDING_TASK_MARKERS.test(ctx);
 }
 
 function checkDanglingTasks(findings, counts) {
   const defined = collectDefinedScripts();
   const referenced = collectReferencedTasks();
-  const dangling = [...referenced.keys()].filter(t => !defined.has(t)).sort();
+  // 两个来源都是 git。git 缺席时二者皆空 → 「悬空 0 处」= 假绿，
+  // 而实测真值是 104（基线 101，即真实存在 3 处超基线回归）。
+  if (!defined || !referenced) {
+    reportGitUnavailable(findings, 'dangling-task', 'npm run 任务入口悬空');
+    return;
+  }
+  const pendingExempt = [];
+  const dangling = [];
+  for (const [target, entry] of referenced) {
+    if (defined.has(target)) continue;
+    // 判定只看 **md 源文档**的引用处：docs/html/ 是渲染孪生，
+    // 它的行号与上下文和源文档不对应，不能用它来判断"是否被预告为待建"。
+    // 源文档的判定成立 ⇒ 孪生镜像跟着成立（孪生由源文档生成）。
+    const mdSources = [...entry.sources.entries()].filter(([file]) => /\.md$/i.test(file));
+    const allPending = mdSources.length > 0
+      && mdSources.every(([file, lineNos]) => lineNos.every(ln => isPendingTaskReference(file, ln)));
+    if (allPending) {
+      pendingExempt.push(`${target}（${mdSources.map(([f, ls]) => `${f}:${ls.join(',')}`).join(' | ')}）`);
+      continue;
+    }
+    dangling.push(target);
+  }
+  dangling.sort();
   counts['dangling-task'] = dangling.length;
-  if (dangling.length === 0) return;
+  if (dangling.length === 0 && pendingExempt.length === 0) return;
 
   const preview = dangling.slice(0, 12).join(', ');
-  findings.push({
-    id: 'dangling-task',
-    severity: 'warning',
-    message: `${dangling.length} 个被引用的 npm run 目标没有对应脚本定义（[DESIGN-LAY-005] 第 5.1 节）。`,
-    detail: `${preview}${dangling.length > 12 ? ` …（共 ${dangling.length} 个，全量用 --list=dangling-task）` : ''}`,
-    full: dangling,
-  });
+  if (dangling.length > 0) {
+    findings.push({
+      id: 'dangling-task',
+      severity: 'warning',
+      message: `${dangling.length} 个被引用的 npm run 目标没有对应脚本定义（[DESIGN-LAY-005] 第 5.1 节）。`,
+      detail: `${preview}${dangling.length > 12 ? ` …（共 ${dangling.length} 个，全量用 --list=dangling-task）` : ''}`,
+      full: dangling,
+    });
+  }
+  // 豁免项单独作为 info 上报：设计文档预告的「待建脚本」不是承诺，
+  // 但"有多少条被豁免"必须可见，否则豁免就成了看不见的黑洞。
+  if (pendingExempt.length > 0) {
+    findings.push({
+      id: 'dangling-task-exempt',
+      severity: 'info',
+      message: `${pendingExempt.length} 个「设计文档预告的待建脚本」已豁免（引用处自标注了尚不存在 = 施工计划，不是承诺）。`,
+      detail: `豁免判据见 check-repo-layout.js 的 isPendingTaskReference 注释；`
+        + `只要有一处引用把它当成既有命令承诺，它仍会被判悬空。清单：${pendingExempt.join(' | ')}`,
+      full: pendingExempt,
+    });
+  }
 }
 
 // ── 规则 5：跨 workspace 的深层相对 require ───────────────────────────────
@@ -1307,6 +1514,144 @@ function looksLikeComment(rawLine, requireIndex) {
   }
   const lineComment = rawLine.indexOf('//');
   return lineComment >= 0 && lineComment < requireIndex;
+}
+
+// ── 防御性懒 require 识别（domain-direction 的第三条豁免）──────────────────
+//
+// 为什么需要它：`constants/prompts.js` 这类**共享底座**为了在调用期拿到
+// 「业务侧的可选增强」（人设、角色、地理位置、引用清单…），用的是
+// `try { require('../services/x') } catch { /* 缺失即降级 */ }`。
+// 这种写法**不建立静态依赖**（模块缺失时功能降级而非崩），但 git grep
+// 只认字面量 require，于是把它判成「D3 反向 require D1」的架构违规。
+//
+// 这与本守卫既有的一处口径完全一致——`unresolved-require` 的基线说明里
+// 写着：「5 处…在 try/catch 内的**可选 require**（缺失即降级，**是设计
+// 而非崩溃**）」。d3-purity 只是漏了同一条豁免，于是 37 处设计意图被
+// 当成架构债记进基线，基线从此虚高、棘轮从此失灵。
+//
+// 判据（必须够严，否则会放过真违规）：
+//   ① require **在某个 try {…} 块体内**（含嵌套，取最小的那个 try）；
+//   ② 该 try 有**配套的 catch**（try-without-catch 不是豁免）；
+//   ③ catch 块体内**没有 throw**（重抛 = 仍然把失败当致命，不豁免）。
+// 三条全中才算防御性。顶层硬依赖、catch 里重抛的，一律照旧判违规。
+//
+// 实现：零依赖（与本文件只用 node 内置模块的约束一致），做括号配对。
+// 字符串内容保留（路径在引号里，抹掉就匹配不到），但把其中的括号字符
+// 替换成空格以免干扰配对；模板串内容全抹（可能含任意 ${} 插值）。
+function maskForBraceScan(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    const c2 = src[i + 1];
+    if (c === '/' && c2 === '/') {
+      while (i < n && src[i] !== '\n') { out += ' '; i += 1; }
+      continue;
+    }
+    if (c === '/' && c2 === '*') {
+      out += '  '; i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i += 1; }
+      out += '  '; i += 2;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const q = c; out += q; i += 1;
+      while (i < n) {
+        if (src[i] === '\\') { out += src[i] + (src[i + 1] || ' '); i += 2; continue; }
+        if (src[i] === q) { out += q; i += 1; break; }
+        const ch = src[i];
+        out += (ch === '(' || ch === ')' || ch === '{' || ch === '}') ? ' ' : ch;
+        i += 1;
+      }
+      continue;
+    }
+    if (c === '`') {
+      out += '`'; i += 1;
+      while (i < n) {
+        if (src[i] === '\\') { out += '  '; i += 2; continue; }
+        if (src[i] === '`') { out += '`'; i += 1; break; }
+        out += src[i] === '\n' ? '\n' : ' '; i += 1;
+      }
+      continue;
+    }
+    out += c; i += 1;
+  }
+  return out;
+}
+
+// 找出所有 try {…} 及其配套 catch，返回每个 try 的区间与 catch 体。
+function collectTryBlocks(masked) {
+  const blocks = [];
+  const re = /\btry\s*\{/g;
+  let m;
+  while ((m = re.exec(masked)) !== null) {
+    const braceStart = masked.indexOf('{', m.index);
+    let depth = 0;
+    let end = -1;
+    for (let i = braceStart; i < masked.length; i += 1) {
+      if (masked[i] === '{') depth += 1;
+      else if (masked[i] === '}') {
+        depth -= 1;
+        if (depth === 0) { end = i; break; }
+      }
+    }
+    if (end < 0) continue;
+    const after = masked.slice(end + 1, end + 400);
+    const cm = /^\s*catch\s*(\([^)]*\))?\s*\{/.exec(after);
+    if (!cm) {
+      blocks.push({ tryStart: m.index, tryEnd: end, catchBody: null });
+      continue;
+    }
+    const catchBrace = end + 1 + after.indexOf('{', cm.index);
+    let cdepth = 0;
+    let cend = -1;
+    for (let i = catchBrace; i < masked.length; i += 1) {
+      if (masked[i] === '{') cdepth += 1;
+      else if (masked[i] === '}') {
+        cdepth -= 1;
+        if (cdepth === 0) { cend = i; break; }
+      }
+    }
+    blocks.push({
+      tryStart: m.index,
+      tryEnd: end,
+      catchBody: cend > 0 ? masked.slice(catchBrace, cend) : '',
+    });
+  }
+  return blocks;
+}
+
+// 判断某个 require 是否为防御性懒 require。
+// 传入该文件里**所有** require 的位置与 spec，按 spec 匹配到具体那一条。
+function buildDefensiveRequireIndex(relFile) {
+  let raw;
+  try {
+    raw = fs.readFileSync(path.join(repoRoot, relFile), 'utf8');
+  } catch {
+    return new Map();
+  }
+  const masked = maskForBraceScan(raw);
+  const blocks = collectTryBlocks(masked);
+  const index = new Map();
+  const re = /require\(\s*['"](\.[^'"]*)['"]\s*\)/g;
+  let m;
+  while ((m = re.exec(masked)) !== null) {
+    const owner = blocks
+      .filter(b => m.index > b.tryStart && m.index < b.tryEnd)
+      .sort((a, b) => (b.tryEnd - b.tryStart) - (a.tryEnd - a.tryStart))[0];
+    let defensive = false;
+    if (owner && typeof owner.catchBody === 'string') {
+      // catch 里重抛 = 失败仍是致命的，不算防御性
+      defensive = !/\bthrow\b/.test(owner.catchBody);
+    }
+    // 行号：masked 与 raw 的行结构一致（只替换字符不改行数），
+    // 但 CRLF 的 \r 也算一个字符——用换行符计数，避免 \r 造成偏移。
+    const line = masked.slice(0, m.index).split('\n').length;
+    if (!index.has(m[1])) index.set(m[1], []);
+    index.get(m[1]).push({ index: m.index, line, defensive });
+  }
+  return index;
 }
 
 function isTestFixture(relFile) {
@@ -1453,7 +1798,7 @@ function checkCrossLayerRequires(findings, counts) {
   // 与 WORKSPACE_ROOTS 的失效是**同一处真源的两次写死**：修一个漏一个。
   // 故此处只保留一份真源（WORKSPACE_ROOTS 的顶层段），迁移后自动跟随。
   const SEARCH_PATHS = [...new Set(WORKSPACE_ROOTS.map((r) => r.split('/')[0]))];
-  const out = git([
+  const grep = git([
     'grep',
     '-n',
     '-I',
@@ -1462,6 +1807,13 @@ function checkCrossLayerRequires(findings, counts) {
     '--',
     ...SEARCH_PATHS,
   ]);
+  if (!grep.ok) {
+    // git 缺席时 grep 返回空 → 两个 metric 都读成 0 = 假绿（实测 cross-layer-require
+    // 真值 37，基线 37 —— 假绿会把这个「刚好卡在基线上」的存量也一起藏掉）。
+    reportGitUnavailable(findings, 'cross-layer-require', '跨 workspace 深层 require');
+    return;
+  }
+  const out = grep.out;
 
   const offenders = [];
   const unresolved = [];
@@ -1582,7 +1934,9 @@ function domainOf(rel, prefixes) {
 }
 
 function checkDomainDirection(findings, counts) {
-  counts['domain-direction'] = 0;
+  // 不预置 counts['domain-direction'] = 0：本规则有几条**没测成**的路径
+  // （声明缺失 / 无扫描源 / git 跑不起来），预置 0 会让它们读成「测过是 0」=
+  // 假绿。读数只在真正扫完时写（见下方 violations.length）。
   const decl = loadDomainDeclaration();
   if (!decl) {
     // 只在「本仓确实有规范登记表目录」时把缺失判成 error：测试用临时 fixture 指向
@@ -1624,7 +1978,6 @@ function checkDomainDirection(findings, counts) {
     prefixes.filter(p => fromDomains.has(p.domain)).map(p => p.prefix)
   )].filter(root => fs.existsSync(path.join(repoRoot, root)));
   if (sourceRoots.length === 0) {
-    counts['domain-direction'] = 0;
     findings.push({
       id: 'domain-direction',
       severity: 'error',
@@ -1648,12 +2001,13 @@ function checkDomainDirection(findings, counts) {
     // git grep 的「零命中」是 exit 1 且无输出，那不是故障；其余（含 buffer 超限）必须报出来。
     if (err.status === 1 && !err.stdout) out = '';
     else {
-      counts['domain-direction'] = 0;
+      // 不写 counts['domain-direction']：本次**没读数**，不是「读数是 0」。
+      // 预置 0 会让下游把「没扫成」当成实测 0 去跟台账对账（BUG-024 的假零来源）。
       findings.push({
         id: 'domain-direction',
         severity: 'error',
         message: `domain-direction 扫描未成功（git grep 失败：${String(err.message).split('\n')[0]}）—— 本规则不 fail-open。`,
-        detail: `扫描源：${sourceRoots.join(', ')}`,
+        detail: `扫描源：${sourceRoots.join(', ')}；本次该 metric 没有读数，不得当成 0 参与对账。`,
       });
       return;
     }
@@ -1661,6 +2015,8 @@ function checkDomainDirection(findings, counts) {
 
   const violations = [];
   const byRule = {};
+  const defensiveExempt = [];
+  const defensiveIndexCache = new Map();
   for (const line of out.split('\n')) {
     if (!line.trim() || line.includes('node_modules/')) continue;
     const firstColon = line.indexOf(':');
@@ -1686,12 +2042,34 @@ function checkDomainDirection(findings, counts) {
 
     const rule = enforced.find(r => r.from.has(srcDomain) && r.forbid.has(dstDomain));
     if (!rule) continue;
+
+    // 防御性懒 require 豁免：try{require(...)}catch{不重抛} = 设计意图，
+    // 不是架构债（判据见 buildDefensiveRequireIndex 的注释）。
+    // 豁免的**单独计数并上报**，不静默丢弃——棘轮看到的是真违规数。
+    if (!defensiveIndexCache.has(file)) {
+      defensiveIndexCache.set(file, buildDefensiveRequireIndex(file));
+    }
+    const candidates = defensiveIndexCache.get(file).get(specMatch[2]) || [];
+    // 同一 spec 在同文件可能有多处 require，且可能一处防御性、一处不是。
+    // **按行号精确配对**：取「行号与本次违规行一致」的那条；
+    // 行号对不上时（git grep 行号与文件偏移换算口径不同）退化为
+    // 「该 spec 的所有候选都是防御性」才豁免——保守方向。
+    const lineNoNum = Number(lineNo);
+    const sameLine = candidates.find(c => c.line === lineNoNum);
+    const isDefensive = sameLine
+      ? sameLine.defensive
+      : (candidates.length > 0 && candidates.every(c => c.defensive));
+    if (isDefensive) {
+      defensiveExempt.push(`${file}:${lineNo} ${srcDomain}→${dstDomain} → ${target}`);
+      continue;
+    }
+
     byRule[rule.id] = (byRule[rule.id] || 0) + 1;
     violations.push(`${file}:${lineNo} ${srcDomain}→${dstDomain} → ${target}`);
   }
 
   counts['domain-direction'] = violations.length;
-  if (violations.length === 0) return;
+  if (violations.length === 0 && defensiveExempt.length === 0) return;
 
   const breakdown = Object.entries(byRule)
     .map(([id, n]) => `${id} ${n} 处`)
@@ -1704,6 +2082,19 @@ function checkDomainDirection(findings, counts) {
       + `任何运行时代码不得伸进工程档案区 D5。首例：${violations.slice(0, 4).join(' | ')}`,
     full: violations,
   });
+
+  // 豁免项单独作为 info 上报：它们不是违规，但要让"有多少条设计意图被豁免"可见，
+  // 否则豁免就成了看不见的黑洞。
+  if (defensiveExempt.length > 0) {
+    findings.push({
+      id: 'domain-direction-exempt',
+      severity: 'info',
+      message: `${defensiveExempt.length} 处「防御性懒 require」已豁免（try{require(...)}catch{不重抛} = 缺失即降级，是设计而非架构债）。`,
+      detail: `豁免判据见 check-repo-layout.js 的 buildDefensiveRequireIndex 注释；`
+        + `顶层硬依赖与 catch 里重抛的仍照旧判违规。首例：${defensiveExempt.slice(0, 4).join(' | ')}`,
+      full: defensiveExempt,
+    });
+  }
 }
 
 // ── functional-unit：功能单元缺件（[RESEARCH-018] §4 C-4）────────────────────
@@ -2036,6 +2427,7 @@ function main() {
 
   checkRootWhitelist(findings);
   checkRootShadowDirs(findings);
+  checkShadowDirsSubtree(findings);
   checkRootJunk(findings);
   checkDocsIndexFirst(findings);
   checkDocsIndexComplete(findings, counts);
@@ -2051,9 +2443,32 @@ function main() {
   checkEntryBuffer(findings, counts);
 
   if (updateBaseline) {
+    // ── 批准硬闸（2026-11-27 加）────────────────────────────────────────
+    // 刷棘轮基线必须有人点头。缺 --approved-by 时**拒绝执行且一个字节都不写**。
+    // 理由见文件头 --approved-by 处的注释：原实现是全量重写所有 metric 的
+    // 计数且不要求任何批准 ⇒ "想让 CI 变绿"就能合法化任何新增违规。
+    if (!baselineApprovedBy || baselineApprovedBy.startsWith('--')) {
+      console.error('check-repo-layout: 刷新棘轮基线必须由人批准。');
+      console.error('  基线是「实测存量」的快照，不是愿望；只许因**真的修掉了违规**而下调，');
+      console.error('  不许因「想让检查通过」而刷新。');
+      console.error('  请先说明：这次刷新是因为修掉了哪几处违规、降幅是否与修复逐条对上，');
+      console.error('  然后带上批准人重跑：');
+      console.error('    node scripts/ci/check-repo-layout.js --update-baseline --approved-by <批准人>');
+      process.exit(1);
+    }
+    // 基线是**实测存量**，不是愿望。git 跑不起来时有几个 metric 根本没读数
+    // （counts 里缺键），`counts[id] || 0` 会把「没测」写成 0 —— 那不是把
+    // 基线调低，是把棘轮拆了。拒绝写入。
+    if (gitFailure) {
+      console.error('check-repo-layout: git 不可用 —— 拒绝更新基线。');
+      console.error(`  git 错误：${gitFailure}`);
+      console.error('  本次有 metric 没有读数（未测 ≠ 0），写进基线等于把「没测」固化成「测过是 0」。');
+      process.exit(1);
+    }
     // 保留 baseline json 里 `_` 前缀的说明字段（_note/_source/_meaning），
     // 否则每次下调基线都会把「只降不升」这条约定的解释顺手删掉。
     const prev = loadBaseline() || {};
+    const prevCounts = (prev && prev.counts) || {};
     const next = {};
     for (const [k, v] of Object.entries(prev)) {
       if (k.startsWith('_')) next[k] = v;
@@ -2061,9 +2476,29 @@ function main() {
     next.updated = new Date().toISOString().slice(0, 10);
     next.counts = {};
     for (const id of BASELINE_IDS) next.counts[id] = counts[id] || 0;
+    // ── 留痕（2026-11-27 加）────────────────────────────────────────────
+    // 原实现只写一个 updated 日期，**看不出谁刷的、为什么刷、哪些 metric 变了**。
+    // 留痕让「刷基线」这个动作可审计：谁、何时、每个 metric 的 old→new。
+    next.approvedBy = baselineApprovedBy;
+    next.approval = {
+      by: baselineApprovedBy,
+      at: new Date().toISOString(),
+      reason: String(
+        (args.find(a => a.startsWith('--reason=')) || '--reason=').slice('--reason='.length) || ''
+      ).trim() || '(未填写理由)',
+      deltas: Object.fromEntries(
+        Array.from(BASELINE_IDS).map(id => [id, {
+          old: prevCounts[id] === undefined ? null : prevCounts[id],
+          new: next.counts[id],
+          delta: prevCounts[id] === undefined ? null : next.counts[id] - prevCounts[id],
+        }])
+      ),
+    };
     fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
     console.log(`check-repo-layout: 基线已更新 → ${toPosix(path.relative(repoRoot, BASELINE_PATH))}`);
     console.log(`  ${JSON.stringify(next.counts)}`);
+    console.log(`  批准人：${baselineApprovedBy}`);
+    console.log(`  变化：${JSON.stringify(next.approval.deltas)}`);
     return;
   }
 
@@ -2150,6 +2585,7 @@ module.exports = {
   isRootJunkName,
   findRootJunkEntries,
   checkRootShadowDirs,
+  checkShadowDirsSubtree,
   checkRootJunk,
   ROOT_JUNK_FILE_RES,
   ROOT_JUNK_DIR_RES,
