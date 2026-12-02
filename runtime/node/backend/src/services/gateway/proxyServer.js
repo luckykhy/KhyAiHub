@@ -529,6 +529,11 @@ function generateTokenId(existing = new Set()) {
   return `tk_${Date.now().toString(36)}`;
 }
 
+function normalizeIdArray(raw) {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.map((item) => String(item || '').trim()).filter(Boolean))];
+}
+
 function normalizeManagedTokens(rawTokens) {
   const rows = Array.isArray(rawTokens) ? rawTokens : [];
   const usedIds = new Set();
@@ -556,6 +561,8 @@ function normalizeManagedTokens(rawTokens) {
       label,
       token,
       enabled,
+      profileIds: normalizeIdArray(row?.profileIds),
+      familyIds: normalizeIdArray(row?.familyIds),
       createdAt: row?.createdAt || now,
       updatedAt: row?.updatedAt || row?.createdAt || now,
     });
@@ -569,6 +576,8 @@ function toManagedTokenView(item) {
     id: item.id,
     label: item.label || '',
     enabled: item.enabled !== false,
+    profileIds: normalizeIdArray(item.profileIds),
+    familyIds: normalizeIdArray(item.familyIds),
     tokenMasked: maskToken(item.token),
     createdAt: item.createdAt || null,
     updatedAt: item.updatedAt || null,
@@ -711,7 +720,7 @@ function listManagedTokens() {
   return rows.map(toManagedTokenView);
 }
 
-function createManagedToken({ label = '', token = '', enabled = true } = {}) {
+function createManagedToken({ label = '', token = '', enabled = true, profileIds = [], familyIds = [] } = {}) {
   const cfg = loadAuthConfig();
   const rows = normalizeManagedTokens(cfg.managedTokens);
   const used = new Set(rows.map((r) => r.id));
@@ -723,6 +732,8 @@ function createManagedToken({ label = '', token = '', enabled = true } = {}) {
       .slice(0, 120),
     token: createdToken,
     enabled: enabled !== false,
+    profileIds: normalizeIdArray(profileIds),
+    familyIds: normalizeIdArray(familyIds),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -971,7 +982,9 @@ function parseBody(req) {
         return;
       }
       try {
-        resolve(JSON.parse(data));
+        const parsed = JSON.parse(data);
+        req.body = parsed;
+        resolve(parsed);
       } catch {
         reject(new Error('Invalid JSON'));
       }
@@ -1050,6 +1063,69 @@ function flattenMessageContent(content) {
     })
     .filter(Boolean)
     .join('\n');
+}
+
+function familyBindingAllowsProfile(binding, profileId) {
+  const id = String(profileId || '').trim();
+  if (!id) return null;
+  if (normalizeIdArray(binding && binding.profileIds).includes(id)) return '';
+
+  const familyIds = normalizeIdArray(binding && binding.familyIds);
+  if (familyIds.length === 0) return null;
+  try {
+    const vaultModule = require('../familyVaultRuntime');
+    const runtime = typeof vaultModule.getDefaultRuntime === 'function'
+      ? vaultModule.getDefaultRuntime()
+      : vaultModule;
+    const familyId = String(runtime && runtime.familyId ? runtime.familyId : '');
+    if (!familyId || !familyIds.includes(familyId)) return null;
+    if (!runtime || typeof runtime.getProfile !== 'function' || !runtime.getProfile(id)) return null;
+    return familyId;
+  } catch {
+    // A locked/unavailable vault cannot prove family ownership.
+    return null;
+  }
+}
+
+function familyContextFromReq(req) {
+  const body = req && req.body ? req.body : {};
+  const headers = (req && req.headers) || {};
+  const context = {
+    familyId: body.familyId || headers['x-khy-family-id'] || undefined,
+    profileId: body.profileId || headers['x-khy-profile-id'] || undefined,
+    profileRevision: body.profileRevision || headers['x-khy-profile-revision'] || undefined,
+    deviceId: body.deviceId || headers['x-khy-device-id'] || undefined,
+    executorNodeId: body.executorNodeId || headers['x-khy-executor-node-id'] || undefined,
+    requestId: body.requestId || headers['x-khy-request-id'] || undefined,
+  };
+  if (context.profileId) {
+    const customer = req && req._khyQuotaCustomer;
+    const managedToken = req && req._khyManagedToken;
+    if (customer) {
+      const boundFamilyId = familyBindingAllowsProfile(customer, context.profileId);
+      if (boundFamilyId === null) {
+        const error = new Error(
+          `Forbidden — authenticated token is not bound to family profile ${String(context.profileId)}`
+        );
+        error.statusCode = 403;
+        throw error;
+      }
+      if (boundFamilyId) context.familyId = boundFamilyId;
+    } else if (managedToken) {
+      const boundFamilyId = familyBindingAllowsProfile(managedToken, context.profileId);
+      if (boundFamilyId === null) {
+        const error = new Error(
+          `Forbidden — authenticated token is not bound to family profile ${String(context.profileId)}`
+        );
+        error.statusCode = 403;
+        throw error;
+      }
+      if (boundFamilyId) context.familyId = boundFamilyId;
+    }
+    // Primary/PROXY_AUTH_TOKENS callers are internal trusted channels and keep
+    // the legacy profile behaviour. Managed callers above must prove ownership.
+  }
+  return context;
 }
 
 async function generateByRoute(gw, route, prompt, options) {
@@ -1245,6 +1321,7 @@ async function handleChatCompletions(req, res) {
   }
 
   const generateOptions = {
+    ...familyContextFromReq(req),
     system: system || undefined,
     messages,
     model: route.modelId || undefined,
@@ -1349,10 +1426,16 @@ async function handleChatCompletions(req, res) {
       const result = await generateByRoute(gw, route, runPrompt, runOptions);
 
       if (!result.success) {
+        const status = Number(result.status || result.httpStatus);
         return sendJson(
           res,
-          500,
-          { error: { message: result.error || result.content || 'Generation failed' } },
+          Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500,
+          {
+            error: {
+              message: result.error || result.content || 'Generation failed',
+              ...(result.errorType ? { type: result.errorType } : {}),
+            },
+          },
           resolvedCorsOrigin
         );
       }
@@ -1628,6 +1711,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
   const _extractedImages = extractImagesFromMessages(repairedRawMessages || body.messages);
 
   const generateOptions = {
+    ...familyContextFromReq(req),
     system: canonical.system || undefined,
     messages: structuredMessages,
     rawMessages: repairedRawMessages, // 原始 Anthropic 请求体中的 messages，已修复 tool_use/tool_result 配对
@@ -2481,10 +2565,16 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
 
       const result = await generateByRoute(gw, route, runPrompt, runOptions);
       if (!result.success) {
+        const status = Number(result.status || result.httpStatus);
         return sendJson(
           res,
-          500,
-          { error: { message: result.error || result.content || 'Generation failed' } },
+          Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500,
+          {
+            error: {
+              message: result.error || result.content || 'Generation failed',
+              ...(result.errorType ? { type: result.errorType } : {}),
+            },
+          },
           resolvedCorsOrigin
         );
       }
@@ -2904,6 +2994,15 @@ async function start(portOrOptions) {
         resolvedCorsOrigin
       );
     }
+
+    const internalTokens = new Set(
+      parseList(process.env.PROXY_AUTH_TOKENS)
+        .map((token) => normalizeAuthToken(token, { allowEmpty: true }))
+        .filter(Boolean)
+    );
+    req._khyManagedToken = presented === livePrimary.token || internalTokens.has(presented)
+      ? null
+      : (liveCfg.managedTokens.find((row) => row.token === presented) || null);
 
     // Strip real client IP from incoming request before processing
     delete req.headers['x-forwarded-for'];

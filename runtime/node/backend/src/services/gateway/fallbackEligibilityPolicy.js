@@ -41,6 +41,10 @@
  * 另有「全轮无远端成功」闸门(任一端点成功即证伪环境级)。本地通道(默认
  * ollama/localLLM, 真源 aiGateway.js:2295-2297 的 _localAdapters + KHY_LOCAL_ADAPTERS)
  * 不计入远端失败, 也不证伪(local 成功恰是环境级的典型表现)。
+ * **非瞬态上游真因不计权**(2026-11-23 增):errorType 为 network 但真因是免费额度
+ * 用尽/缺 Key/免费层指纹/模型不支持的 attempt, 不凑「跨通道网络失败」证据——
+ * 那是按通道的账户/模型条件, 报成「网络/代理不通」会把用户引去修没坏的东西
+ * (判据见 _isNonTransientUpstreamTruth; 瞬态真因如「上游端点不可用」照常计权)。
  *
  * SSOT 引用(不复制、只 require):
  *   - isDeadEndpointErrorType / isReconnectOrChannelClosedMessage: ./gatewayErrorClassifier;
@@ -58,6 +62,9 @@ const {
   isReconnectOrChannelClosedMessage,
 } = require('./gatewayErrorClassifier');
 const { DEFAULT_ROUTE_MANUAL_FALLBACK_KEYS } = require('./gatewayConstants');
+// 非瞬态上游真因的判据单一真源(额度用尽/缺 Key/免费层指纹/模型不支持)。
+// 叶子→叶子 require,与 routeFact→本文件同型;该文件零 IO、绝不抛。
+const { describeUpstream } = require('./upstreamTruthLabel');
 
 /** 默认本地通道集合(真源: aiGateway.js:2295-2297;扩展走 KHY_LOCAL_ADAPTERS,由调用方传入覆盖)。 */
 const DEFAULT_LOCAL_ADAPTER_KEYS = Object.freeze(['ollama', 'localLLM']);
@@ -117,6 +124,33 @@ function _lower(v) {
 /** 瞬态传输消息(_isTransientGatewayTransportMessage 同款, 真源 aiGateway.js:146-152)。 */
 function _isTransient(msgLower) {
   return isReconnectOrChannelClosedMessage(msgLower) || /stream idle timeout|socket hang up/.test(msgLower);
+}
+
+/**
+ * 一条失败是否携带「非瞬态上游真因」——免费额度用尽 / 缺少 API Key / 免费层指纹 /
+ * 模型不被支持。这类错误的 errorType 常被归类成 network(熔断排除集的既定约束,
+ * 真源注释见 upstreamTruthLabel.js 头部),但它是**按通道**的账户/模型条件,
+ * 与网络通不通无关。
+ *
+ * 为什么聚合前必须剔除(2026-11-23 会话 2691157f 实测):两路远端全部撞「上游免费
+ * 额度用尽」,errorType 均为 network → D2 按字面聚成「跨通道网络失败: 权重 4 ≥3」
+ * → 信封报「网络/代理不通(不是通道问题)」并让用户去查网络与代理,与同屏真因
+ * 「额度按出口 IP 计算,重试无用,请换通道」自相矛盾——用户被引去修一个没坏的东西。
+ *
+ * env 传 {} 是刻意的:本叶子不读 process.env(纯叶子纪律),取门控默认开。关掉
+ * KHY_UPSTREAM_TRUTH_LABEL 只是不让标签上屏,不该让额度用尽重新伪装成网络故障。
+ * 绝不抛。
+ */
+function _isNonTransientUpstreamTruth(raw) {
+  try {
+    const d = describeUpstream(raw.error != null ? raw.error : raw.message, {
+      errorType: _type(raw.errorType),
+      env: {},
+    });
+    return !!d && d.transient === false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -195,6 +229,9 @@ function _collectOutageEvidence(a) {
       continue;
     }
     if (raw.virtualSkip === true) continue;
+    // 非瞬态上游真因(额度用尽/缺 Key/免费层/模型不支持)整体不计证据:其 network
+    // 类型是熔断语义的既有约束,不是连通层事实。见 _isNonTransientUpstreamTruth。
+    if (_isNonTransientUpstreamTruth(raw)) continue;
     const msg = _lower(raw.error != null ? raw.error : raw.message != null ? raw.message : raw.rawError);
     const hits = msg.match(ENV_SIGNATURE_ALL_RE);
     if (hits) for (const t of hits) signatures.add(String(t).toUpperCase());

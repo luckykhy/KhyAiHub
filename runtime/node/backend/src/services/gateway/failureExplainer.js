@@ -141,6 +141,10 @@ function _concreteModelName(model) {
  * @param {Array}  [input.attempts] 失败 attempt 列表（含 statusCode/errorType/error 等）
  * @param {boolean}[input.hasImage] 本次是否带图像输入
  * @param {object} [input.env]
+ * @param {string} [input.pool]      [T-056] 实际撞墙的密钥池名（网关 attempt 归因透传）
+ * @param {string} [input.endpoint]  [T-056] 该池实际上游端点（同上）
+ * @param {string[]} [input.alternatives] [T-056] 可换模型（三段式 `api:<pool>:<model>`，
+ *   判据单一真源 cliFailureEnvelope.poolModelSuggestions，零编造）
  * @returns {{matched:true, kind:string, model:string, reason:string,
  *            alternative:string, hasImage:boolean}|null}
  */
@@ -177,14 +181,27 @@ function diagnoseFailure(input = {}) {
   // 2) 通用「模型不存在/未启用」——仅在有 404/model_not_found 明确信号时下结论。
   if (rejection) {
     const named = _concreteModelName(model);
+    // [T-056] 点名具体池/端点:诊断只说「该通道」时,用户无法知道是哪个密钥池/端点
+    // 拒了这个模型(用户实测:照着复合串去查,而裸名直探 200——完全被引偏)。
+    // 池名/端点由调用方从 attempt 归因透传;缺失 → 逐字节保留今日文案。
+    const pool = String((input && input.pool) || '').trim();
+    const endpoint = String((input && input.endpoint) || '').trim();
+    const where = pool
+      ? `在密钥池 ${pool}${endpoint ? `（端点 ${endpoint}）` : ''}`
+      : '在该通道';
+    const alternatives = Array.isArray(input && input.alternatives)
+      ? input.alternatives.map((a) => String(a || '').trim()).filter(Boolean)
+      : [];
     return {
       matched: true,
       kind: 'model-not-found',
       model: named,
       reason: named
-        ? `目标模型 ${named} 在该通道不存在或未启用（上游返回 404 / model_not_found）`
-        : '目标模型在该通道不存在或未启用（上游返回 404 / model_not_found）',
+        ? `目标模型 ${named} ${where}不存在或未启用（上游返回 404 / model_not_found）`
+        : `目标模型${where}不存在或未启用（上游返回 404 / model_not_found）`,
       alternative: '',
+      // [T-056] 可换模型(池登记数据,零编造);空 → 渲染层不加「可换」行。
+      alternatives,
       hasImage,
     };
   }
@@ -211,6 +228,10 @@ function buildFailureExplanation(input = {}) {
   }
 
   const lines = ['诊断（确定性）:', `  原因: ${d.reason}`];
+  // [T-056] 有可换模型(池登记数据)时列出来,用户不必去猜换什么;没有 → 不加这一行。
+  if (Array.isArray(d.alternatives) && d.alternatives.length > 0) {
+    lines.push(`  可换: ${d.alternatives.join('、')}`);
+  }
   if (d.alternative) {
     const altIsVision = isVisionCapableModel(d.alternative, { env });
     if (d.hasImage && altIsVision) {

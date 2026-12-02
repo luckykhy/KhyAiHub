@@ -2,7 +2,8 @@
 
 /**
  * failureReasonRanking — 纯叶子:为「真实失败原因」清单排序,让**本轮新鲜的 live 失败**
- * 排在**陈旧的缓存跳过**之前,避免旧缓存盖过新鲜真相。
+ * 排在**陈旧的缓存跳过**之前,避免旧缓存盖过新鲜真相;并把「从未发请求的跳过」
+ * (virtualSkip)分区/归拢成一行,供两个失败墙共用同一判据。
  *
  * 背景(用户实测):同一次识图请求里,主视觉通道本轮 live 撞 `HTTP 429 code=1305`
  * (「该模型当前访问量过大」,瞬时限流),但「真实失败原因」却报 238s 前缓存的
@@ -112,6 +113,58 @@ function rankFailedAttempts(attempts, env = process.env) {
   }
 }
 
+/**
+ * 把失败记录分区：「真实发起过请求的」与「从未发请求的跳过」。
+ *
+ * `virtualSkip` 是全仓公认的「非真实尝试」标记（本文件 isCachedSkip 即以此判
+ * 陈旧缓存跳过；级联里没装/没启用的通道自 2026-11-30 起也带它——见
+ * aiGatewayGenerateMethod 的 unavailable 跳过推送，修线记录在那边）。两个失败墙
+ * （aiGateway._buildFailureReasonSection 与 helpers._formatGatewayFailureDetails）
+ * 共用本函数，不再各写一遍判据。
+ *
+ * 纯函数，绝不 mutate 入参。
+ * @param {Array<object>} failed 调用方已 filter success===false 的记录
+ * @returns {{real: Array<object>, skipped: Array<object>}}
+ */
+function partitionRealAndSkipped(failed) {
+  const real = [];
+  const skipped = [];
+  for (const a of Array.isArray(failed) ? failed : []) {
+    if (a && a.virtualSkip === true) {
+      skipped.push(a);
+    } else {
+      real.push(a);
+    }
+  }
+  return { real, skipped };
+}
+
+/**
+ * 跳过记录归拢成**一行**摘要（墙尾用）：没有跳过 → ''。
+ *
+ * 2026-11-30 用户实测：失败墙 15 条里 12 条是「本机没装/没启用」的通道，每条还
+ * 重复一段相同建议，真因被埋。与 failureCardModel 的噪音行同口径（那边归拢成
+ * 卡片里的一行计数）；名单按通道去重、最多点名 3 个，其余折成计数。
+ *
+ * @param {Array<object>} skipped partitionRealAndSkipped 的 skipped 一半
+ * @returns {string} `- 另有 N 个通道未参与本次请求（…）：a、b、c 等`；无跳过 → ''
+ */
+function summarizeSkipped(skipped) {
+  const names = [
+    ...new Set(
+      (Array.isArray(skipped) ? skipped : [])
+        .map((a) => String((a && (a.adapterKey || a.provider)) || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (names.length === 0) {
+    return '';
+  }
+  const shown = names.slice(0, 3).join('、');
+  const more = names.length > 3 ? ` 等 ${names.length} 个` : '';
+  return `- 另有 ${names.length} 个通道未参与本次请求（未安装/未启用或失败冷却中）：${shown}${more}`;
+}
+
 /** 自描述(给工具 / CLI / 文档 / 提示词用)。 */
 function describeFailureReasonRanking() {
   return {
@@ -129,5 +182,7 @@ module.exports = {
   isEnabled,
   isCachedSkip,
   rankFailedAttempts,
+  partitionRealAndSkipped,
+  summarizeSkipped,
   describeFailureReasonRanking,
 };

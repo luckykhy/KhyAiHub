@@ -392,6 +392,11 @@ function normalizeQuota(input) {
  * NEVER be handed out to external customers; customers only ever receive
  * managed tokens bound to a customer record via tokenIds.
  */
+function normalizeIdArray(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input.map((item) => String(item || '').trim()).filter(Boolean))];
+}
+
 function resolveCustomerByToken(presentedToken) {
   const token = String(presentedToken || '').trim();
   if (!token) {
@@ -416,11 +421,23 @@ function resolveCustomerByToken(presentedToken) {
     return null;
   }
 
+  // Family-profile access is an explicit capability, never inferred from a
+  // customer name or a caller-supplied familyId. A non-empty token-level list
+  // narrows the corresponding customer-level capability; only an absent/empty
+  // token list inherits the customer list. The two dimensions are independent.
+  const tokenProfileIds = normalizeIdArray(matched.profileIds);
+  const tokenFamilyIds = normalizeIdArray(matched.familyIds);
   return {
     id: String(owner.id || ''),
     name: String(owner.name || owner.id || ''),
     enabled: owner.enabled !== false,
     quota: normalizeQuota(owner.quota),
+    profileIds: tokenProfileIds.length > 0
+      ? tokenProfileIds
+      : normalizeIdArray(owner.profileIds),
+    familyIds: tokenFamilyIds.length > 0
+      ? tokenFamilyIds
+      : normalizeIdArray(owner.familyIds),
   };
 }
 
