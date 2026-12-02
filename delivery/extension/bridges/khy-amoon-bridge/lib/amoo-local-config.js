@@ -80,6 +80,9 @@ function resolveAmooToken(env = process.env) {
 
 function ensureZcodeProvider(options = {}) {
   const env = options.env || process.env;
+  if (!String(env.KHY_AMOO_API_TOKEN || '').trim()) {
+    return { ok: true, repaired: false, code: 'external_token_not_configured' };
+  }
   const file = zcodeConfigPath(env);
   if (!file) return { ok: true, repaired: false, code: 'zcode_config_unavailable' };
   let doc;
