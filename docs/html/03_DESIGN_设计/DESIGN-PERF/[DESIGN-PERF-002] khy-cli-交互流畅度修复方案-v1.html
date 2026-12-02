@@ -107,13 +107,13 @@
 <ul><li>启动砍掉 bridgeServer setImmediate(虽不阻塞,但减 CPU 抖动 ~0.4s)</li><li>启动砍掉 sourceHealService SHA-256 比对(冷时 ~50-200ms,稳态 ~1ms)</li><li>启动砍掉 taskCleanupService 清理(后台跑但抢 CPU)</li><li>净:<strong>主观启动快 200-600ms</strong>(取决于机器 + git 状态)</li></ul>
 <p><strong>回退</strong>: <code>KHY_FAST_STARTUP=0 khy</code></p>
 <h3 id="阶段-a-bundle-启动-cli-对位-commandcode-5-7-天">阶段 A · Bundle 启动 CLI(对位 CommandCode)(5-7 天)<a class="anchor" href="#阶段-a-bundle-启动-cli-对位-commandcode-5-7-天" aria-label="锚点">#</a></h3>
-<p><strong>目标</strong>: 复用现有 <code>services/backend/esbuild.config.js</code>(已就位但未启用,产出 <code>dist/khy.cjs/mjs/cli.cjs</code>),新增 <strong>CLI 专用 minified mjs bundle</strong>,首启从 2-3s → 500ms,后续启 600-1200ms → 250ms。</p>
+<p><strong>目标</strong>: 复用现有 <code>runtime/node/backend/esbuild.config.js</code>(已就位但未启用,产出 <code>runtime/node/backend/dist/khy.cjs</code> / <code>khy.mjs</code> / <code>cli.cjs</code>),新增 <strong>CLI 专用 minified mjs bundle</strong>,首启从 2-3s → 500ms,后续启 600-1200ms → 250ms。</p>
 <p><strong>改动点</strong>:</p>
-<ol><li><code>services/backend/esbuild.config.js</code> 在 <code>configs[]</code> 末尾追加:</li></ol>
+<ol><li><code>runtime/node/backend/esbuild.config.js</code> 在 <code>configs[]</code> 末尾追加:</li></ol>
 <pre><code class="language-js">{
   ...sharedOptions,
   <span class="hljs-attr">entryPoints</span>: [<span class="hljs-string">&#x27;bin/khy.js&#x27;</span>],
-  <span class="hljs-attr">outfile</span>: <span class="hljs-string">&#x27;dist/cli.mjs&#x27;</span>,
+  <span class="hljs-attr">outfile</span>: <span class="hljs-string">&#x27;runtime/node/backend/dist/cli.mjs&#x27;</span>,
   <span class="hljs-attr">format</span>: <span class="hljs-string">&#x27;esm&#x27;</span>,
   <span class="hljs-attr">minify</span>: <span class="hljs-literal">true</span>,
   <span class="hljs-attr">minifyWhitespace</span>: <span class="hljs-literal">true</span>,
@@ -145,7 +145,7 @@
 <ul><li>既有 esbuild.config.js 的 3 个现有产物(<code>khy.cjs/mjs/cli.cjs</code>):保留,新加 CLI bundle 不动它们</li><li>源码路径 100%: <code>KHY_NO_BUNDLE=1</code> 走 <code>bin/khy.js</code> 原始代码,所有 <code>test:backend</code> 跑源码路径</li></ul>
 <p><strong>预期收益</strong>:</p>
 <ul><li>冷启: 2-3s → <strong>500ms</strong>(对位 cmdc 300ms)</li><li>热启: 600-1200ms → <strong>250ms</strong>(对位 cmdc 150ms)</li><li>bundle 大小目标: &lt;8MB(cmb ~5MB)</li></ul>
-<p><strong>回退</strong>: <code>KHY_NO_BUNDLE=1 khy</code>,或删除 <code>dist/cli.mjs</code></p>
+<p><strong>回退</strong>: <code>KHY_NO_BUNDLE=1 khy</code>,或删除 <code>runtime/node/backend/dist/cli.mjs</code></p>
 <h3 id="阶段-c-replsession-js-顶层-require-瘦身-3-5-天">阶段 C · <code>replSession.js</code> 顶层 require 瘦身(3-5 天)<a class="anchor" href="#阶段-c-replsession-js-顶层-require-瘦身-3-5-天" aria-label="锚点">#</a></h3>
 <p><strong>目标</strong>: <code>replSession.js:9-210</code> 的 50 个顶层 require 中,<strong>30+ 是渲染管线叶子</strong>(用户打字阶段不需要),改成<strong>调用时才 require 的 lazy getter</strong>。</p>
 <p><strong>改动点</strong>:</p>
@@ -173,7 +173,7 @@
 <p><strong>回退</strong>: <code>KHY_NO_PREFETCH=1</code>(新增 env,在 <code>replSession.js</code> 打字期 prefetch 处判定)走纯 lazy</p>
 <hr>
 <h2 id="四-阶段产物汇总">四、阶段产物汇总<a class="anchor" href="#四-阶段产物汇总" aria-label="锚点">#</a></h2>
-<table><thead><tr><th>阶段</th><th>周</th><th>改动文件数</th><th>新增文件</th><th>关键文件</th><th>风险</th></tr></thead><tbody><tr><td><strong>B</strong></td><td>0.5 天</td><td>1</td><td>0</td><td><code>bin/khy.js:69-73</code></td><td>极低</td></tr><tr><td><strong>A</strong></td><td>5-7 天</td><td>2</td><td>1 (<code>dist/cli.mjs</code> 产物)</td><td><code>esbuild.config.js</code> 新增 1 个 config;<code>bin/khy.js</code> 顶部插 3 行</td><td>中(ESM 桥 + native)</td></tr><tr><td><strong>C</strong></td><td>3-5 天</td><td>2</td><td>0</td><td><code>src/cli/replSession.js</code> + <code>src/cli/tui/ink-components/App.js</code> 拆分顶层 require</td><td>中(顺序依赖 audit)</td></tr><tr><td><strong>D</strong></td><td>7-10 天</td><td>3-4</td><td>0-1</td><td><code>useQueryBridge.js</code> / <code>toolUseLoopCore.js</code> 入口 / <code>useTextInput.js</code> 打字期 prefetch</td><td>中(React commit / 占位闪烁)</td></tr></tbody></table>
+<table><thead><tr><th>阶段</th><th>周</th><th>改动文件数</th><th>新增文件</th><th>关键文件</th><th>风险</th></tr></thead><tbody><tr><td><strong>B</strong></td><td>0.5 天</td><td>1</td><td>0</td><td><code>bin/khy.js:69-73</code></td><td>极低</td></tr><tr><td><strong>A</strong></td><td>5-7 天</td><td>2</td><td>1 (<code>runtime/node/backend/dist/cli.mjs</code> 产物)</td><td><code>esbuild.config.js</code> 新增 1 个 config;<code>bin/khy.js</code> 顶部插 3 行</td><td>中(ESM 桥 + native)</td></tr><tr><td><strong>C</strong></td><td>3-5 天</td><td>2</td><td>0</td><td><code>src/cli/replSession.js</code> + <code>src/cli/tui/ink-components/App.js</code> 拆分顶层 require</td><td>中(顺序依赖 audit)</td></tr><tr><td><strong>D</strong></td><td>7-10 天</td><td>3-4</td><td>0-1</td><td><code>useQueryBridge.js</code> / <code>toolUseLoopCore.js</code> 入口 / <code>useTextInput.js</code> 打字期 prefetch</td><td>中(React commit / 占位闪烁)</td></tr></tbody></table>
 <p>合计 <strong>4 周</strong>拿到 <strong>3 个数据维度</strong>全面对位 cmdc。</p>
 <hr>
 <h2 id="五-验收指标">五、验收指标<a class="anchor" href="#五-验收指标" aria-label="锚点">#</a></h2>

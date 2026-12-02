@@ -93,26 +93,26 @@ khy memory distill</code></pre>
 <h3 id="2-2-查看记忆">2.2 查看记忆<a class="anchor" href="#2-2-查看记忆" aria-label="锚点">#</a></h3>
 <p><strong>查看记忆索引</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 查看记忆索引</span>
-<span class="hljs-built_in">cat</span> .khy/memory/MEMORY.md
+<span class="hljs-built_in">cat</span> works/data/khy/T1-domains/memory/memory/MEMORY.md
 
 <span class="hljs-comment"># 查看记忆状态</span>
 khy memory project</code></pre>
 <p><strong>查看特定记忆</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 查看用户记忆</span>
-<span class="hljs-built_in">ls</span> .khy/memory/user/
+<span class="hljs-built_in">ls</span> works/data/khy/T1-domains/memory/memory/user/
 
 <span class="hljs-comment"># 查看项目记忆</span>
-<span class="hljs-built_in">ls</span> .khy/memory/project/
+<span class="hljs-built_in">ls</span> works/data/khy/T1-domains/memory/memory/project/
 
 <span class="hljs-comment"># 查看反馈记忆</span>
-<span class="hljs-built_in">ls</span> .khy/memory/feedback/</code></pre>
+<span class="hljs-built_in">ls</span> works/data/khy/T1-domains/memory/memory/feedback/</code></pre>
 <h3 id="2-3-更新记忆">2.3 更新记忆<a class="anchor" href="#2-3-更新记忆" aria-label="锚点">#</a></h3>
 <p><strong>更新现有记忆</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 方法 1：使用命令覆盖</span>
 /remember --<span class="hljs-built_in">type</span> feedback --name <span class="hljs-string">&quot;回复风格&quot;</span> --desc <span class="hljs-string">&quot;新的回复风格偏好&quot;</span> 更新后的内容
 
 <span class="hljs-comment"># 方法 2：直接编辑文件</span>
-vim .khy/memory/feedback_response-style_*.md</code></pre>
+vim works/data/khy/T1-domains/memory/memory/feedback_response-style_*.md</code></pre>
 <p><strong>更新记忆索引</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 重建记忆索引</span>
 khy memory project</code></pre>
@@ -190,20 +190,20 @@ npm run memory:restore:all</code></pre>
 <ul><li>系统会自动在对话中检索相关记忆</li><li>主动回忆会根据上下文推荐记忆</li><li>会话启动时会填充相关记忆</li></ul>
 <p><strong>手动检索</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 查看记忆索引</span>
-<span class="hljs-built_in">cat</span> .khy/memory/MEMORY.md
+<span class="hljs-built_in">cat</span> works/data/khy/T1-domains/memory/memory/MEMORY.md
 
 <span class="hljs-comment"># 搜索记忆内容</span>
-grep -r <span class="hljs-string">&quot;关键词&quot;</span> .khy/memory/</code></pre>
+grep -r <span class="hljs-string">&quot;关键词&quot;</span> works/data/khy/T1-domains/memory/memory/</code></pre>
 <h3 id="4-3-记忆备份">4.3 记忆备份<a class="anchor" href="#4-3-记忆备份" aria-label="锚点">#</a></h3>
 <p><strong>备份记忆</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 备份整个记忆目录</span>
-<span class="hljs-built_in">cp</span> -r .khy/memory/ /backup/memory_$(<span class="hljs-built_in">date</span> +%Y%m%d)/
+<span class="hljs-built_in">cp</span> -r works/data/khy/T1-domains/memory/memory/ /backup/memory_$(<span class="hljs-built_in">date</span> +%Y%m%d)/
 
 <span class="hljs-comment"># 备份成长数据</span>
 <span class="hljs-built_in">cp</span> -r .khy/growth/ /backup/growth_$(<span class="hljs-built_in">date</span> +%Y%m%d)/</code></pre>
 <p><strong>恢复备份</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 恢复记忆目录</span>
-<span class="hljs-built_in">cp</span> -r /backup/memory_20260904/ .khy/memory/
+<span class="hljs-built_in">cp</span> -r /backup/memory_20260904/ works/data/khy/T1-domains/memory/memory/
 
 <span class="hljs-comment"># 恢复成长数据</span>
 <span class="hljs-built_in">cp</span> -r /backup/growth_20260904/ .khy/growth/</code></pre>
@@ -220,7 +220,7 @@ grep -r <span class="hljs-string">&quot;关键词&quot;</span> .khy/memory/</cod
 <h3 id="6-1-常见问题">6.1 常见问题<a class="anchor" href="#6-1-常见问题" aria-label="锚点">#</a></h3>
 <p><strong>问题 1：记忆丢失</strong></p>
 <pre><code class="language-bash"><span class="hljs-comment"># 检查归档目录</span>
-<span class="hljs-built_in">ls</span> .khy/memory/.archive/
+<span class="hljs-built_in">ls</span> works/data/khy/T1-domains/memory/memory/.archive/
 
 <span class="hljs-comment"># 恢复记忆</span>
 npm run memory:restore:all</code></pre>
@@ -229,7 +229,7 @@ npm run memory:restore:all</code></pre>
 khy memory distill --apply</code></pre>
 <p><strong>问题 3：记忆过期</strong></p>
 <pre><code class="language-bash"><span class="hljs-comment"># 检查记忆保鲜期</span>
-<span class="hljs-built_in">cat</span> .khy/memory/.distill.json
+<span class="hljs-built_in">cat</span> works/data/khy/T1-domains/memory/memory/.distill.json
 
 <span class="hljs-comment"># 更新过期记忆</span>
 /remember --<span class="hljs-built_in">type</span> project --name <span class="hljs-string">&quot;项目架构&quot;</span> --desc <span class="hljs-string">&quot;更新后的架构&quot;</span> 新的架构内容</code></pre>
@@ -240,7 +240,7 @@ khy memory project</code></pre>
 <p><strong>步骤 1：停止记忆系统</strong></p>
 <pre><code class="language-bash"><span class="hljs-built_in">export</span> KHY_DISABLE_MEMORY=1</code></pre>
 <p><strong>步骤 2：从备份恢复</strong></p>
-<pre><code class="language-bash"><span class="hljs-built_in">cp</span> -r /backup/.khy/memory/* .khy/memory/</code></pre>
+<pre><code class="language-bash"><span class="hljs-built_in">cp</span> -r /backup/works/data/khy/T1-domains/memory/memory/* works/data/khy/T1-domains/memory/memory/</code></pre>
 <p><strong>步骤 3：重建索引</strong></p>
 <pre><code class="language-bash">khy memory project</code></pre>
 <p><strong>步骤 4：重新启用记忆系统</strong></p>
@@ -255,19 +255,19 @@ khy memory project
 khy memory distill
 
 <span class="hljs-comment"># 检查记忆目录大小</span>
-<span class="hljs-built_in">du</span> -sh .khy/memory/</code></pre>
+<span class="hljs-built_in">du</span> -sh works/data/khy/T1-domains/memory/memory/</code></pre>
 <h3 id="7-2-性能监控">7.2 性能监控<a class="anchor" href="#7-2-性能监控" aria-label="锚点">#</a></h3>
 <p><strong>监控指标</strong>：</p>
 <ul><li>记忆总数：各类型记忆文件数量</li><li>健康评分：蒸馏算法计算的记忆质量分数</li><li>老化率：过期记忆占比</li><li>重复率：重复记忆占比</li></ul>
 <p><strong>监控命令</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 查看记忆统计</span>
-find .khy/memory -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
+find works/data/khy/T1-domains/memory/memory -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
 
 <span class="hljs-comment"># 查看各类型记忆数量</span>
-find .khy/memory/user -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
-find .khy/memory/feedback -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
-find .khy/memory/project -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
-find .khy/memory/reference -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l</code></pre>
+find works/data/khy/T1-domains/memory/memory/user -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
+find works/data/khy/T1-domains/memory/memory/feedback -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
+find works/data/khy/T1-domains/memory/memory/project -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l
+find works/data/khy/T1-domains/memory/memory/reference -name <span class="hljs-string">&quot;*.md&quot;</span> | <span class="hljs-built_in">wc</span> -l</code></pre>
 <h3 id="7-3-定期维护">7.3 定期维护<a class="anchor" href="#7-3-定期维护" aria-label="锚点">#</a></h3>
 <p><strong>每月维护</strong>：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 1. 运行记忆蒸馏</span>
@@ -277,7 +277,7 @@ khy memory distill --apply
 khy memory project
 
 <span class="hljs-comment"># 3. 备份记忆</span>
-<span class="hljs-built_in">cp</span> -r .khy/memory/ /backup/memory_$(<span class="hljs-built_in">date</span> +%Y%m%d)/
+<span class="hljs-built_in">cp</span> -r works/data/khy/T1-domains/memory/memory/ /backup/memory_$(<span class="hljs-built_in">date</span> +%Y%m%d)/
 
 <span class="hljs-comment"># 4. 清理过期记忆</span>
 npm run memory:clear:p2 --apply</code></pre>
