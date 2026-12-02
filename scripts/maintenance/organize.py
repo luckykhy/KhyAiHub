@@ -51,6 +51,36 @@ REPO = Path(__file__).resolve().parents[2]
 #   被 .gitignore 忽略、不污染 git 状态，且不触犯根目录禁令。
 OUT_ROOT = REPO / "works" / "data" / "khy" / "T4-transient" / "tmp" / "housekeeping"
 
+
+def _tier_roots() -> tuple[Path, Path]:
+    """解析 T3 归档 / T4 暂存的落点（2026-11-26 体积治理 · 杠杆 2）。
+
+    与 runtime/node/backend/src/utils/dataHome.js 同一份真源：
+    仓内标记文件 ``works/data/khy/tier-roots.json`` 记录了（可能仓外的）落点；
+    标记缺失时回落到仓内默认 —— 与迁移前逐字节一致。
+
+    为什么这里要自己读：organize.py 是独立进程，拿不到 Node 的 dataHome 解析器；
+    但它**会写**隔离区，落点写错就等于把隔离件写回仓库里。
+    """
+    import json
+    import os
+
+    marker = REPO / "works" / "data" / "khy" / "tier-roots.json"
+    fallback_archive = REPO / "works" / "data" / "khy" / "T3-archives"
+    fallback_transient = REPO / "works" / "data" / "khy" / "T4-transient"
+    data = {}
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8-sig"))
+    except Exception:
+        data = {}
+    archive = os.environ.get("KHY_ARCHIVE_HOME") or data.get("archiveHome") or fallback_archive
+    transient = os.environ.get("KHY_TRANSIENT_HOME") or data.get("transientHome") or fallback_transient
+    return Path(archive), Path(transient)
+
+
+ARCHIVE_ROOT, TRANSIENT_ROOT = _tier_roots()
+OUT_ROOT = TRANSIENT_ROOT / "tmp" / "housekeeping"
+
 GUARD_DIRS = {
     ".git", ".khy", ".khyos", "node_modules", "khy_os.egg-info",
     ".venv", "venv", "__pycache__", "dist", "build", ".next",

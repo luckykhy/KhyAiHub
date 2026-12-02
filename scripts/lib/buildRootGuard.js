@@ -126,6 +126,9 @@ const DEFAULT_PARASITIC = Object.freeze({
   'docs/19_资产/site/mermaid.min.js': '必须被文档站以相对路径引用',
   'runtime/boot/kernel/moonbit/_build': 'moon build 写死路径，不可重定向',
   'tools/deepseek-eyes/deepseek_eyes.egg-info': '机器本地 vendored 检出，不参与 CI',
+  'apps/khyos-desktop/src/renderer/assets/pet': '渲染进程按相对路径 import，且唯一真正渲染 3D（GLB）的端',
+  'delivery/channel/mobile/khy-os-client-app/assets/brand/pet': 'Flutter assets/，整个目录会被打进 APK',
+  'delivery/channel/web/ai-frontend/public/brand/pet': 'vite publicDir，运行时按 /brand/pet/*.png 取',
 });
 
 /** 统一成 posix，去掉前缀 `./` 与尾部 `/`。绝不抛。 */

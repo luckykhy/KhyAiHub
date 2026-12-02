@@ -70,14 +70,31 @@ const errors = [];
 const warnings = [];
 
 // ---- 1) 每个 md 有对应 html ----
+// 全新克隆里 docs/html/ 是**构建产物**（2026-11-28 起不再跟踪，见 .gitignore 与
+// scripts/docs/build_docs_site.js）—— 没先构建就跑本脚本，会得到 1600+ 条
+// 「缺少 HTML」的噪声红。红是真的，但答案不是逐个补文件，而是先构建。
+// 故：**整棵树都没生成**时收成一条可执行提示；只缺个别文件时仍逐条报错（那才是真问题）。
 const mds = walkMarkdown(ROOT, []).sort();
 const htmlRels = [];
+const missingHtml = [];
 for (const rel of mds) {
   const htmlRel = htmlRelFor(rel);
   if (!fs.existsSync(path.join(ROOT, htmlRel))) {
-    errors.push(`缺少 HTML：${htmlRel}（源：${rel}）`);
+    missingHtml.push({ htmlRel, rel });
   } else {
     htmlRels.push(htmlRel);
+  }
+}
+const MIRROR_TREE = path.join(ROOT, 'docs', 'html');
+const MIRROR_TREE_MISSING = !fs.existsSync(MIRROR_TREE);
+if (missingHtml.length > 0 && MIRROR_TREE_MISSING) {
+  errors.push(
+    `文档站 html 镜像树尚未生成：docs/html/ 不存在，${missingHtml.length} 份 md 都没有对应 html。`
+    + '这是构建产物缺失，不是源文件缺失 —— 先跑 `npm run docs:build`（生成器：scripts/docs/build_docs_site.js）再重跑本校验。'
+  );
+} else {
+  for (const m of missingHtml) {
+    errors.push(`缺少 HTML：${m.htmlRel}（源：${m.rel}）`);
   }
 }
 

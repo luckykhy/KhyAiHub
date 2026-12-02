@@ -24,13 +24,13 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../docs/index.html">首页</a><span class="sep">›</span>scripts<span class="sep">›</span>memory<span class="sep">›</span>记忆系统管理脚本</div>
       <header class="hero reveal"><h1>记忆系统管理脚本</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#记忆系统管理脚本">记忆系统管理脚本</a></li><li class="lvl-2"><a href="#脚本列表">脚本列表</a></li><li class="lvl-3"><a href="#1-clear-memory-js-记忆清空脚本">1. clear-memory.js - 记忆清空脚本</a></li><li class="lvl-3"><a href="#2-restore-memory-js-记忆恢复脚本">2. restore-memory.js - 记忆恢复脚本</a></li><li class="lvl-2"><a href="#npm-脚本命令">npm 脚本命令</a></li><li class="lvl-2"><a href="#记忆系统架构">记忆系统架构</a></li><li class="lvl-3"><a href="#存储位置">存储位置</a></li><li class="lvl-3"><a href="#记忆分类">记忆分类</a></li><li class="lvl-3"><a href="#生命周期状态机">生命周期状态机</a></li><li class="lvl-2"><a href="#故障排除">故障排除</a></li><li class="lvl-3"><a href="#常见问题">常见问题</a></li><li class="lvl-2"><a href="#最佳实践">最佳实践</a></li><li class="lvl-2"><a href="#相关文档">相关文档</a></li><li class="lvl-2"><a href="#环境变量">环境变量</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#记忆系统管理脚本">记忆系统管理脚本</a></li><li class="lvl-2"><a href="#脚本列表">脚本列表</a></li><li class="lvl-3"><a href="#1-clear-memory-js-记忆清空脚本">1. clear-memory.js - 记忆清空脚本</a></li><li class="lvl-3"><a href="#2-restore-memory-js-记忆恢复脚本">2. restore-memory.js - 记忆恢复脚本</a></li><li class="lvl-2"><a href="#npm-脚本命令">npm 脚本命令</a></li><li class="lvl-2"><a href="#记忆系统架构">记忆系统架构</a></li><li class="lvl-3"><a href="#存储位置">存储位置</a></li><li class="lvl-3"><a href="#记忆分类">记忆分类</a></li><li class="lvl-3"><a href="#生命周期状态机">生命周期状态机</a></li><li class="lvl-2"><a href="#故障排除">故障排除</a></li><li class="lvl-3"><a href="#常见问题">常见问题</a></li><li class="lvl-2"><a href="#最佳实践">最佳实践</a></li><li class="lvl-2"><a href="#相关文档">相关文档</a></li><li class="lvl-2"><a href="#readme-html-孪生-当前阻塞-未随本次改动手写">README.html 孪生：当前阻塞，未随本次改动手写</a></li><li class="lvl-2"><a href="#环境变量">环境变量</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="记忆系统管理脚本">记忆系统管理脚本<a class="anchor" href="#记忆系统管理脚本" aria-label="锚点">#</a></h1>
 <p>本目录包含 khy-os 记忆系统的管理脚本，用于清空、恢复和维护记忆数据。</p>
 <h2 id="脚本列表">脚本列表<a class="anchor" href="#脚本列表" aria-label="锚点">#</a></h2>
 <h3 id="1-clear-memory-js-记忆清空脚本">1. clear-memory.js - 记忆清空脚本<a class="anchor" href="#1-clear-memory-js-记忆清空脚本" aria-label="锚点">#</a></h3>
-<p>安全清空记忆系统，所有操作可恢复。</p>
+<p>清空记忆系统。<strong>注意：并非所有操作都可恢复</strong>——<code>--apply</code> 下「重置 MEMORY.md」是无条件覆写，<br>不归档、不备份（见下方高危警告）。除那一项外，删除操作都是归档而非硬删除。</p>
 <p><strong>用法:</strong></p>
 <pre><code class="language-bash"><span class="hljs-comment"># 预览模式（dry-run）- 查看将要执行的操作</span>
 node scripts/memory/clear-memory.js
@@ -47,9 +47,11 @@ node scripts/memory/clear-memory.js --level=p1
 <span class="hljs-comment"># 只清理 P2 优先级（会话数据）</span>
 node scripts/memory/clear-memory.js --level=p2</code></pre>
 <p><strong>清理优先级:</strong></p>
-<ul><li><strong>P0</strong>: 核心记忆文件（<code>.khy/memory/*.md</code>）、成长数据（<code>.khy/growth/*.json</code>）</li><li><strong>P1</strong>: 学习缓存（<code>.khy/skills/learn-*.md</code>）、训练数据（<code>.khy/training/*.jsonl</code>）</li><li><strong>P2</strong>: 会话数据（<code>.khy/sessions/</code>）、用户画像（<code>.khy/profile.json</code>）</li></ul>
+<blockquote><p>路径口径（2026-11-27 实测）：本 README 早先写的「仓根 <code>.khy</code> 下的 <code>memory/</code>」一类路径<strong>不存在</strong><br>（仓根 <code>.khy</code> 实测不存在，CLAUDE.md §二 B8 禁造 root-shadow-dir）。脚本一律经<br><code>runtime/node/backend/src/utils/dataHome.js</code> 的 <code>resolveDataPath</code> / <code>getDataDir</code> 解析，<br>下表路径均相对<strong>项目数据家</strong> <code>works/data/khy</code>（仓根有 <code>.portable</code> 标记，<br>故 <code>getDataHome()</code> 即项目数据家）。</p></blockquote>
+<ul><li><strong>P0</strong>: 核心记忆文件（<code>T1-domains/memory/memory/*.md</code> 及 <code>user/</code> <code>feedback/</code> <code>project/</code> <code>reference/</code> 四类子目录）、成长数据（<code>T1-domains/_unsorted/growth/*.json</code>）</li><li><strong>P1</strong>: 学习缓存（<code>T1-domains/tools/skills/learn-*.md</code>）、训练数据（<code>T1-domains/ai/training/*.jsonl</code>）</li><li><strong>P2</strong>: 会话数据（<code>T1-domains/sessions/sessions/</code>）、用户画像（<code>profile.json</code>，数据家根）</li></ul>
 <p><strong>安全特性:</strong></p>
-<ul><li>默认为预览模式，不执行实际操作</li><li>所有删除操作都是归档而非硬删除</li><li>归档文件可随时恢复</li></ul>
+<ul><li>默认为预览模式，不执行实际操作</li><li>除「重置 MEMORY.md」外，删除操作都是归档而非硬删除</li></ul>
+<blockquote><p><strong><code>--apply</code> 会把 MEMORY.md 一键清空（高危，2026-11-27 实测）</strong><br><code>archiveMemoryFiles()</code> 的扁平过滤（<code>clear-memory.js:77-78</code>）只数记忆根目录下<strong>非 <code>MEMORY.md</code></strong> 的<br><code>.md</code>；当前布局下记忆本体全在四类子目录里，故该过滤命中 <strong>0 个文件</strong>，<code>:80-82</code> 打印<br>「没有需要归档的记忆文件」后早退。但 <code>clearMemory()</code> 的 P0 段（<code>:339-343</code>）在早退之后<strong>照样</strong>调用<br><code>resetMemoryIndex(dryRun)</code> 与 <code>resetGrowthData(dryRun)</code>——<code>resetMemoryIndex</code> 在 <code>--apply</code> 下<br>（<code>:109-133</code>）<strong>无条件</strong>把 <code>MEMORY.md</code> 覆写成「暂无记忆」模板。<br>结果：一边报「没有需要归档的记忆文件」，一边把 L0 索引清空。索引是确定性可重建的派生层<br>（L0），记忆本体（L1）不受影响，但<strong>不要</strong>用 <code>--apply</code> 清空记忆。<br>逐条归档请用 <code>khy memory forget &lt;name&gt;</code>（走 distiller 的 manifest，与<br><code>khy memory distill restore</code> 同一套，可恢复）。<code>khy memory layers</code> 也会打同一条警告。</p></blockquote>
 <h3 id="2-restore-memory-js-记忆恢复脚本">2. restore-memory.js - 记忆恢复脚本<a class="anchor" href="#2-restore-memory-js-记忆恢复脚本" aria-label="锚点">#</a></h3>
 <p>从归档中恢复记忆文件。</p>
 <p><strong>用法:</strong></p>
@@ -64,10 +66,24 @@ node scripts/memory/restore-memory.js --all
 
 <span class="hljs-comment"># 恢复指定类型的记忆</span>
 node scripts/memory/restore-memory.js --<span class="hljs-built_in">type</span> feedback</code></pre>
-<p><strong>恢复来源:</strong></p>
-<ul><li>核心记忆归档: <code>.khy/memory/.archive/</code></li><li>学习缓存归档: <code>.khy/skills/.archive/</code></li><li>会话数据归档: <code>.khy/sessions/.archive/</code></li></ul>
+<p><strong>恢复来源（项目数据家相对路径）:</strong></p>
+<ul><li>核心记忆归档: <code>T1-domains/memory/memory/.archive/</code></li><li>学习缓存归档: <code>T1-domains/tools/skills/.archive/</code></li><li>会话数据归档: <code>T1-domains/sessions/sessions/.archive/</code></li></ul>
+<blockquote><p><strong>恢复命令口径已修正（2026-11-27）——上面这些 <code>restore-memory.js</code> 子命令当前不可用，见 Q10</strong></p>
+<p>早先本 README 教人用 <code>node scripts/memory/restore-memory.js --file &lt;filename&gt;</code> 恢复记忆，<br>这条路当前走不通，原因有三（脚本本体不修，只改文档口径）：</p>
+<ol><li><strong>require 期就建目录</strong>：<code>restore-memory.js:23-28</code> 在模块加载时调 <code>getDataDir('memory')</code> /</li></ol>
+<p><code>getDataDir('skills')</code> / <code>getDataDir('sessions')</code>，<code>getDataDir</code> 自带 <code>_ensureDir</code>，<br>   于是<strong>光 <code>--help</code> 或列个清单都会在数据家里造目录</strong>（<code>getDataHome()</code> 的每个分支也都在<br>   返回前建目录）。探测型命令不该有建目录副作用。</p>
+<ol><li><strong>恢复到扁平根</strong>：<code>restoreFile()</code> 的落点是 <code>MEMORY_DIR</code>（记忆根），而当前布局下记忆本体住在</li></ol>
+<p><code>user/</code> <code>feedback/</code> <code>project/</code> <code>reference/</code> 四类子目录。恢复出去的文件落在扁平根，<br>   与 <code>memdir</code> 的读侧（BP2 起记忆根 + 四类子目录各一层）不同一套。</p>
+<ol><li><strong>与 <code>khy memory forget</code> 不是同一套 manifest</strong>：<code>khy memory forget</code> 走</li></ol>
+<p><code>distiller.applyPlan()</code> 写 <code>.archive/manifest.json</code>，恢复也走 <code>distiller.listArchived()</code>；<br>   而 <code>restore-memory.js</code> 直接 <code>readdirSync(.archive/)</code>，<strong>不读 manifest</strong>。schema 的 L4 行已登记：<br>   <code>.archive</code> 下现存 8 个文件 = 4 条旧 <code>.archived-&lt;ISO&gt;</code> 后缀归档（无 <code>manifest.json</code>）+ 4 个 <code>.html</code><br>   孪生产物；2026-11-27 起 <code>listArchived()</code> 已把它们 surfaced 为 <code>legacy-archive</code>（来源不可考、暂不可<br>   restore），<strong>不再零感知</strong>——但两套恢复路径对同一批归档给出的答案仍然不同（manifest 路径看不见它们，<br>   <code>readdirSync</code> 路径看得见），这正是不要混用两条路径的原因。</p>
+<p><strong>请改用（与 <code>khy memory forget</code> 同源同套）：</strong></p>
+<pre><code class="language-bash"><span class="hljs-comment"># 看有哪些可恢复（走 distiller 的 manifest）</span>
+khy memory layers          <span class="hljs-comment"># 同时打唯一权威层级图 + L4 归档层实测条数</span>
+
+<span class="hljs-comment"># 逐条恢复</span>
+khy memory distill restore [filename]</code></pre></blockquote>
 <h2 id="npm-脚本命令">npm 脚本命令<a class="anchor" href="#npm-脚本命令" aria-label="锚点">#</a></h2>
-<p>在项目根目录可以使用以下 npm 脚本：</p>
+<p>在项目根目录可以使用以下 npm 脚本（前提是 <code>npm</code> 在 PATH 里；本机实测在<br><code>D:\Portable\2-tools\agent\nodejs-runtime\npm.ps1</code>，<code>npm run</code> 退出码 0。见 Q8）：</p>
 <pre><code class="language-bash"><span class="hljs-comment"># 记忆清空（预览）</span>
 npm run memory:clear
 
@@ -96,7 +112,14 @@ npm run memory:restore:file &lt;filename&gt;
 npm run memory:restore:<span class="hljs-built_in">type</span> &lt;<span class="hljs-built_in">type</span>&gt;</code></pre>
 <h2 id="记忆系统架构">记忆系统架构<a class="anchor" href="#记忆系统架构" aria-label="锚点">#</a></h2>
 <h3 id="存储位置">存储位置<a class="anchor" href="#存储位置" aria-label="锚点">#</a></h3>
-<table><thead><tr><th>位置</th><th>用途</th><th>文件类型</th></tr></thead><tbody><tr><td><code>.khy/memory/</code></td><td>核心记忆文件</td><td><code>.md</code>（frontmatter 格式）</td></tr><tr><td><code>.khy/memory/MEMORY.md</code></td><td>索引入口</td><td>Markdown</td></tr><tr><td><code>.khy/growth/</code></td><td>成长/学习数据</td><td><code>.json</code></td></tr><tr><td><code>.khy/skills/</code></td><td>学习缓存</td><td><code>.md</code></td></tr><tr><td><code>.khy/training/</code></td><td>训练数据</td><td><code>.jsonl</code></td></tr><tr><td><code>.khy/sessions.db</code></td><td>会话数据库</td><td>SQLite</td></tr><tr><td><code>.khyos/</code></td><td>侧记忆系统</td><td><code>.json</code></td></tr></tbody></table>
+<blockquote><p><strong>本节是唯一权威层级表的投影，与 <code>docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json</code> 的<br><code>memoryLayers</code> 同源同内容</strong>（内容真源：<code>works/design/memory-scheme/记忆方案-一表一入口-2026-11-26.md</code> §3）。<br>所有「位置」列都是<strong>项目数据家</strong> <code>works/data/khy</code> 之下的相对路径；<code>where</code> 列只放路径，<br>散文与 <code>file:line</code> 代码引用放在其余列。改层级语义请改 schema 工件，不要改本表。</p>
+<p>校验命令（每批必跑，必须 0 error）：</p>
+<pre><code class="language-bash">node scripts/ci/check-memory-schema.js</code></pre>
+<p>运行时看实测版（带条数/字节数）：<code>khy memory layers</code>。</p></blockquote>
+<table><thead><tr><th>层级</th><th>这里住什么</th><th>位置（数据家相对路径）</th><th>谁读</th><th>谁写</th><th>保留</th><th>人可改</th></tr></thead><tbody><tr><td><strong>L0 索引层</strong></td><td><code>MEMORY.md</code>：人类可读索引，每条一行（标题 + 相对路径 + 一句话）。只放指针，不放事实本体</td><td><code>T1-domains/memory/memory/MEMORY.md</code></td><td>人；<code>memdir.loadMemoryPrompt()</code> 每轮注入给模型（<code>prompts.js</code> getMemorySection）</td><td><code>memdir.updateMemoryIndex</code>（过 <code>memdir._safeWriteFileSync</code> 单点）；<code>distiller</code>；<code>khy memory layers --rebuild-index</code>；<code>autoDream</code> 自 BP8 起只准追加 dream 摘要段，禁整篇覆写</td><td>永久，随库共存；确定性可重建的派生索引</td><td>否（禁手改）。改 L1 本体后须跑 <code>khy memory layers --rebuild-index</code> 重建，否则模型侧 memory 段缓存（MEMORY.md 的 mtime:size）在进程重启前仍是旧索引</td></tr><tr><td><strong>L1 持久记忆层</strong></td><td>四类 frontmatter <code>.md</code>：user / feedback / project / reference，必带 name/description/type（+tier/updated）。事实本体只住这里；同根下扁平 <code>.md</code> 为存量布局，不搬移</td><td><code>T1-domains/memory/memory/{user,feedback,project,reference}/*.md</code>; <code>T1-domains/memory/memory/*.md</code></td><td><code>memoryEngine</code> 召回四层；人</td><td><code>memdir.saveMemory</code>（过 <code>_safeWriteFileSync</code> → <code>memoryWriteSafety.planWrite</code>）；<code>memoryEngine.addStructuredMemory</code>；<code>memoryKairos</code> LLM 整理</td><td>permanent=永久；cross_session=30 天半衰后降权（<code>scoring.js</code> BASE_HALFLIFE_DAYS_DEFAULT=30）；short_term 不落此层</td><td>是（唯一允许人手改的记忆文件）。改内容不改索引</td></tr><tr><td><strong>L2 短期会话层</strong></td><td>进程内单例数组：本次会话的临时事实与话题切换上下文。明确登记「无文件」，防止人去找一个不存在的路径（<code>services/domain/memory/memoryEngine/sessionMemory.js</code> 的 <code>_store</code>）</td><td>无文件</td><td>同进程召回层</td><td>同进程 <code>addStructuredMemory</code>（tier=short_term 路由）</td><td>进程退出即焚，零保留</td><td>否（无文件可改）</td></tr><tr><td><strong>L3 冷卸载层</strong></td><td>认知快照 offload：<code>offload/&lt;taskId&gt;/&lt;key&gt;.&lt;sha&gt;.json</code>，L1 装不下的冷数据</td><td><code>T1-domains/memory/cognitive_snapshots/offload/</code></td><td><code>offloadStore</code> 按 key 取回</td><td><code>cognitiveSnapshot/offloadStore.js</code></td><td>任务结束 + 保留期后可清，不影响 L1 任何事实</td><td>否</td></tr><tr><td><strong>L4 归档层</strong></td><td><code>.archive/</code> + <code>manifest.json</code>：遗忘集，可恢复，「忘记=归档」的物理落点。现存 8 个文件 = 4 条旧 <code>.archived-&lt;ISO&gt;</code> 归档（无 <code>manifest.json</code>）+ 4 个 <code>.html</code> 孪生；2026-11-27 起 <code>listArchived()</code> 只读枚举把它们 surfaced 为 <code>legacy-archive</code>（暂不可 restore）；不外迁不删除，其中 feedback 历史记忆属软著证据链</td><td><code>T1-domains/memory/memory/.archive/</code></td><td><code>distiller.listArchived()</code>；<code>scripts/memory/restore-memory.js</code></td><td><code>distiller.applyPlan</code>（manifest 写）；<code>khy memory forget</code> 复用同一 manifest 格式</td><td>超保留期才真删</td><td>否</td></tr><tr><td><strong>L5 派生层</strong></td><td><code>logs/&lt;YYYY&gt;/&lt;MM&gt;/&lt;date&gt;.md</code> 每日回合日志、<code>.distill.json</code> 蒸馏状态、<code>.vectors.json</code> 向量侧车。全是缓存/状态，不是记忆；logs 下的 <code>.html</code> 孪生同属本层历史残留，作者未定、归属待裁决前视同禁地不得清理</td><td><code>T1-domains/memory/memory/logs/&lt;YYYY&gt;/&lt;MM&gt;/&lt;date&gt;.md</code>; <code>T1-domains/memory/memory/.distill.json</code>; <code>T1-domains/memory/memory/.vectors.json</code></td><td>各自引擎；人只读</td><td><code>memoryKairos</code>（logs）；<code>distiller</code>（.distill.json，BP7 起仅 apply 或 report 推进）；<code>vectorStore</code>（.vectors.json）</td><td>可重建，删了不丢任何 L1 事实</td><td>否（人只读排查）</td></tr><tr><td><strong>L6 每项目层</strong></td><td>某 cwd 的会话痕迹与 <code>PROGRESS.md</code> 跨会话检查点。默认按现状冻结 + 登记为已知断链：读写实际落在 root 树 <code>projects/&lt;sha256(cwd)[:16]&gt;/memory/</code>（2026-11-26 实测 60 目录 / 50 <code>MEMORY.md</code> / 0 <code>PROGRESS.md</code>），而 <code>projectMemoryService</code> 写 <code>T1-domains/agents/projects/&lt;hash&gt;/memory/</code>（同日实测 317 目录 / 218 <code>MEMORY.md</code> / 2 <code>PROGRESS.md</code>）</td><td><code>projects/&lt;sha256(cwd)[:16]&gt;/memory/</code>; <code>T1-domains/agents/projects/&lt;hash&gt;/memory/</code></td><td><code>progressLog</code> 开场召回；人</td><td><code>projectMemoryService</code>；<code>progressLog.appendProgress</code>；<code>prompts.js</code> 开场召回打同一棵 root 树</td><td>项目结束归档。注意 cwd 路径分隔符形态不同会落到不同 hash（实测正/反斜杠两个哈希）</td><td>否</td></tr><tr><td><strong>N 非层（禁地）</strong></td><td>五个「看起来像记忆层但其实不是」的位置：① <code>memory/</code> 孤儿（实测仅 <code>.distill.json</code> 及其 BP1 前备份，0 个 <code>.md</code>）② <code>projects/&lt;hash&gt;/memory</code> 越级树（旧格式种子，0 个 <code>PROGRESS.md</code>）③ <code>sessions.db</code> 0 字节死桩 ④ 仓根 <code>.khy</code> 之下的 <code>memory/</code>，只存在于文档，CLAUDE.md §二 B8 禁造 ⑤ <code>.html</code> 孪生产物，归属待裁决，裁决前视同禁地、不得清理</td><td><code>memory/</code>; <code>projects/&lt;sha256(cwd)[:16]&gt;/memory/</code>; <code>sessions.db</code>; 仓根 <code>.khy</code> 下的 <code>memory/</code>; <code>T1-domains/memory/memory/**/*.html</code></td><td>无人（除排查）</td><td><code>paths.js</code> 便携特判删除后应无人</td><td>本表宣判后一次性清空/冻结，不再写入</td><td>否</td></tr></tbody></table>
+<p><strong>本表不收录的东西（早先版本误列，已删）</strong>：仓根 <code>.khy</code> 下的 <code>growth/</code> / <code>skills/</code> /<br><code>training/</code> / <code>sessions.db</code> 全部不存在——它们是文档口径，实测落点见上一节<br>「清理优先级」的路径表。<code>sessions.db</code> 在数据家根是 <strong>0 字节死桩</strong>（N 行第 ③ 项），<br>真正的会话库是 <code>T2-regenerable/sessions.db</code>（2026-11-27 实测 10,174,464 B）。<br>早先版本还列过一条「侧记忆系统 <code>.khyos/</code>」：仓根 <code>.khyos</code> 实测不存在，数据家下的<br><code>works/data/khy/khyos</code> 是个 <strong>0 条目的空目录</strong>（2026-11-19 用户裁决仓库不再使用<br>junction/symlink 后留下的历史残留，<code>dataHome.js</code> 同处注释已登记），不是记忆层。</p>
+<p><strong>一处排印约定（不是漏写）</strong>：N 行第 ④ 项在 schema 工件<br><code>docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json</code> 里是把「仓根 <code>.khy</code>」与「memory」用斜杠<br>连起来写的；本 README 按批次验收要求（全文不得出现该连写形态）拆成两段书写，语义与工件完全一致。</p>
+<p><strong>一处已知不同步（登记在案，不是本 README 的错）</strong>：schema 的 L0/L1 行写的<br><code>khy memory layers --rebuild-index</code>，在当前代码里<strong>没有实现</strong>（<code>runtime/node/backend/src</code><br>全目录 grep <code>rebuild-index</code> / <code>rebuildIndex</code> = 0 命中；<code>khy memory layers</code> 本体见<br><code>src/cli/routerDispatchTail.js:511</code>，只打层级图，不接受该旗标）。索引重建当前只能经<br><code>memdir.updateMemoryIndex()</code> / <code>distiller</code> 的写入路径自然发生。以 schema 工件为准，<br>修不修归命令面批次裁决。</p>
 <h3 id="记忆分类">记忆分类<a class="anchor" href="#记忆分类" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>类型</th><th>说明</th><th>默认保留层级</th><th>保鲜天数</th></tr></thead><tbody><tr><td><code>user</code></td><td>用户身份、核心偏好</td><td>permanent</td><td>3650</td></tr><tr><td><code>feedback</code></td><td>反馈偏好、交互风格</td><td>cross_session</td><td>540</td></tr><tr><td><code>reference</code></td><td>外部资源、参考资料</td><td>cross_session</td><td>365</td></tr><tr><td><code>project</code></td><td>项目背景、上下文</td><td>cross_session</td><td>180</td></tr></tbody></table>
 <h3 id="生命周期状态机">生命周期状态机<a class="anchor" href="#生命周期状态机" aria-label="锚点">#</a></h3>
@@ -105,23 +128,46 @@ npm run memory:restore:<span class="hljs-built_in">type</span> &lt;<span class="
                                               可恢复到 active</code></pre>
 <h2 id="故障排除">故障排除<a class="anchor" href="#故障排除" aria-label="锚点">#</a></h2>
 <h3 id="常见问题">常见问题<a class="anchor" href="#常见问题" aria-label="锚点">#</a></h3>
-<p><strong>Q: 误删了记忆怎么办？</strong><br>A: 使用恢复命令：</p>
-<pre><code class="language-bash"><span class="hljs-comment"># 查看可恢复的记忆</span>
-npm run memory:restore
+<p><strong>Q1: 误删了记忆怎么办？</strong><br>A: 用与 <code>khy memory forget</code> 同一套 manifest 的恢复命令，<strong>不要</strong>用<br><code>node scripts/memory/restore-memory.js</code>（见 Q10）：</p>
+<pre><code class="language-bash"><span class="hljs-comment"># 看归档层现状（L4 实测条数字节数）</span>
+khy memory layers
 
-<span class="hljs-comment"># 恢复所有记忆</span>
-npm run memory:restore:all</code></pre>
-<p><strong>Q: 如何只清空特定类型的记忆？</strong><br>A: 使用类型过滤：</p>
-<pre><code class="language-bash"><span class="hljs-comment"># 只清空反馈类型的记忆</span>
-npm run memory:clear:apply --<span class="hljs-built_in">type</span> feedback</code></pre>
-<p><strong>Q: 清空后如何验证系统正常？</strong><br>A: 运行健康检查：</p>
-<pre><code class="language-bash">khy memory project
-khy memory distill</code></pre>
-<p><strong>Q: 如何备份记忆？</strong><br>A: 记忆文件位于 <code>.khy/memory/</code> 目录，直接备份该目录即可。</p>
+<span class="hljs-comment"># 逐条恢复</span>
+khy memory distill restore [filename]</code></pre>
+<p><strong>Q2: 如何只清空特定类型的记忆？</strong><br>A: <code>clear-memory.js</code> <strong>没有 <code>--type</code> 参数</strong>，只认 <code>--apply</code> 与 <code>--level=&lt;p0|p1|p2&gt;</code><br>（<code>clear-memory.js:374-376</code>）。早先本 README 写的<br><code>npm run memory:clear:apply --type feedback</code> 里的 <code>--type feedback</code> 会被<strong>静默忽略</strong>，<br>实际清的是全部级别——这就是为什么不要用这个脚本。按类型逐条归档请用：</p>
+<pre><code class="language-bash"><span class="hljs-comment"># 列 L1 全部记忆（名称 + 相对路径 + 一句话）</span>
+khy memory list
+
+<span class="hljs-comment"># 逐条归档（feedback 类需 --yes；归档可恢复）</span>
+khy memory forget &lt;name&gt; --<span class="hljs-built_in">yes</span></code></pre>
+<p><strong>Q3: 清空后如何验证系统正常？</strong><br>A: 运行健康检查：</p>
+<pre><code class="language-bash"><span class="hljs-comment"># 唯一权威层级图 + 各层实测条数/字节数</span>
+khy memory layers
+
+<span class="hljs-comment"># 索引与磁盘可召回条数对拍</span>
+node scripts/ci/check-memory-schema.js</code></pre>
+<p><strong>Q4: 如何备份记忆？</strong><br>A: 记忆本体在项目数据家 <code>works/data/khy/T1-domains/memory/memory/</code>，直接整目录备份即可<br>（四类子目录 <code>user/</code> <code>feedback/</code> <code>project/</code> <code>reference/</code> 是本体，<code>.archive/</code> 是归档，<br><code>logs/</code> 与 <code>.distill.json</code> 是可重建派生层）。不要备份仓根 <code>.khy</code> 下的 <code>memory/</code>——它不存在。</p>
+<p><strong>Q5: 为什么 README 里全是 <code>.khy/...</code> 路径，磁盘上却找不到？</strong><br>A: 那些是文档口径，不是实测值。仓根 <code>.khy</code> 实测不存在（CLAUDE.md §二 B8 禁造<br>root-shadow-dir），<code>khy</code> 的读写一律经 <code>runtime/node/backend/src/utils/dataHome.js</code> 解析到<br>项目数据家 <code>works/data/khy</code>。真实路径见上一节「存储位置」的八行权威层级表。</p>
+<p><strong>Q6: 记忆住在哪棵树？之前说是两棵？</strong><br>A: BP1/BP2 之后是一棵。BP1 删了 <code>paths.js</code> 的便携特判，BP2 让读侧也走「记忆根 + 四类子目录<br>各一层」，读写同指 <code>T1-domains/memory/memory</code>。</p>
+<p><strong>Q7: <code>clear-memory.js</code> 报「没有需要归档的记忆文件」，是不是就安全？</strong><br>A: 不安全。见上一节 clear-memory.js 的高危警告：扁平过滤命中 0 个文件早退，但<br><code>--apply</code> 下照样把 <code>MEMORY.md</code> 覆写成「暂无记忆」模板。</p>
+<p><strong>Q8: <code>npm run memory:*</code> 这些脚本还能用吗？</strong><br>A: 能用，但前提是 <code>npm</code> 在 PATH 里（本机实测在：<br><code>D:\Portable\2-tools\agent\nodejs-runtime\npm.ps1</code>，<code>npm run</code> 退出码 0）。它们只是<br><code>node scripts/memory/*.js</code> 的包装，语义与坑同脚本本体一致。</p>
+<p><strong>Q9: 归档里的 8 个文件，为什么 <code>khy memory distill restore</code> 一条都列不出来？</strong><br>A: 这 8 个文件 = 4 条旧 <code>.archived-&lt;ISO&gt;</code> 后缀归档 + 4 个 <code>.html</code> 孪生产物。旧归档没有<br><code>manifest.json</code>。2026-11-27 起 <code>distiller.listArchived()</code> 已把它们 surfaced 为 <code>legacy-archive</code><br>（<code>khy memory distill archived</code> 可见 4 条），但 restore 仍需要 manifest 记录，所以列得出、恢复不了。<br>不外迁不删除——其中 feedback 历史记忆属软著证据链。</p>
+<p><strong>Q10: <code>node scripts/memory/restore-memory.js --file &lt;filename&gt;</code> 到底能不能用？</strong><br>A: <strong>当前不可用，不要用</strong>。三个原因（require 期建目录 / 恢复到扁平根 / 不读 distiller 的<br>manifest）见上一节 restore-memory.js 的口径修正。脚本本体不修，恢复请统一走<br><code>khy memory distill restore</code>。</p>
 <h2 id="最佳实践">最佳实践<a class="anchor" href="#最佳实践" aria-label="锚点">#</a></h2>
 <ol><li><strong>定期维护</strong>: 每月运行一次蒸馏，清理过期记忆</li><li><strong>备份优先</strong>: 清空前确保有完整备份</li><li><strong>分批清理</strong>: 按优先级分批清理，避免一次性清空所有</li><li><strong>验证恢复</strong>: 清空后测试关键功能是否正常</li><li><strong>文档记录</strong>: 记录清空原因和恢复方法</li></ol>
 <h2 id="相关文档">相关文档<a class="anchor" href="#相关文档" aria-label="锚点">#</a></h2>
-<ul><li><a href="../../docs/html/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-001]%20%E8%AE%B0%E5%BF%86%E7%B3%BB%E7%BB%9F%E6%A0%87%E5%87%86%E8%A7%84%E8%8C%83.html">记忆系统标准规范</a></li><li><a href="../../runtime/node/backend/src/services/domain/memory/memoryEngine/distiller.js">记忆蒸馏规则</a></li><li><a href="../../runtime/node/backend/src/services/memoryTier.js">记忆分层模型</a></li></ul>
+<ul><li><a href="../../docs/html/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-001]%20%E8%AE%B0%E5%BF%86%E7%B3%BB%E7%BB%9F%E6%A0%87%E5%87%86%E8%A7%84%E8%8C%83.html">记忆系统标准规范</a></li><li><a href="../../docs/10_%E8%A7%84%E8%8C%83/registry/MEMORY-RECORD-SCHEMA.json">记忆记录 schema 与层级表真源</a> —— 本 README「存储位置」八行表的同源工件</li><li><a href="../../works/design/memory-scheme/%E8%AE%B0%E5%BF%86%E6%96%B9%E6%A1%88-%E4%B8%80%E8%A1%A8%E4%B8%80%E5%85%A5%E5%8F%A3-2026-11-26.html">记忆方案·一表一入口</a> —— 层级表的内容真源</li><li><a href="../../docs/html/10_%E8%A7%84%E8%8C%83/DESIGN-MEM/[DESIGN-MEM-006]%20%E8%AE%B0%E5%BF%86%E4%B8%8E%E7%BB%B4%E6%8A%A4%E5%85%83%E6%95%B0%E6%8D%AE%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E8%A7%84%E8%8C%83.html">记忆与维护元数据生命周期规范</a></li><li><a href="../../runtime/node/backend/src/services/domain/memory/memoryEngine/distiller.js">记忆蒸馏规则</a></li><li><a href="../../runtime/node/backend/src/services/memoryTier.js">记忆分层模型</a></li><li><a href="../../runtime/node/backend/src/memdir/memdir.js">记忆读写单点</a> —— L1 的 carrier，<code>_safeWriteFileSync</code> 是唯一指定写入缝</li><li><a href="../../runtime/node/backend/src/utils/dataHome.js">数据家路径解析器</a> —— <code>resolveDataPath</code> / <code>getDataDir</code>，所有路径口径的真源</li></ul>
+<h2 id="readme-html-孪生-当前阻塞-未随本次改动手写">README.html 孪生：当前阻塞，未随本次改动手写<a class="anchor" href="#readme-html-孪生-当前阻塞-未随本次改动手写" aria-label="锚点">#</a></h2>
+<p>本目录有一份 <code>README.html</code> 孪生（页脚自称由 <code>scripts/docs/build_docs_site.js</code> 从本 <code>.md</code> 自动生成）。<br>本次<strong>只改了 <code>README.md</code>，没有改 <code>README.html</code></strong>，因此孪生与正文已不同步。阻塞原因（2026-11-27 实测）：</p>
+<ul><li>重生命令是仓库既有的 <code>npm run docs:build</code>（= <code>node scripts/docs/mermaid-embed/ensure-mermaid.mjs &amp;&amp; node scripts/docs/build_docs_site.js</code>）。</li><li>本机 <code>npm</code> <strong>在 PATH 且可用</strong>（<code>D:\Portable\2-tools\agent\nodejs-runtime\npm.ps1</code>，<code>npm run</code> 退出码 0），</li></ul>
+<p>所以「无 npm 跑不通」不成立；真正的问题是它<strong>不是单文件生成器</strong>：<code>build_docs_site.js:776</code><br>  的 <code>walkMarkdown(ROOT, [])</code> 遍历<strong>整个仓库</strong>的 <code>.md</code>，本次实测一把重写了 <strong>610 个已存在的<br>  <code>.html</code></strong>（<code>docs/html/**</code> 423 个 + <code>delivery/**</code>、<code>apps/**</code>、<code>.github/**</code> 及<br>  <code>third_party/llama.cpp</code>、<code>third_party/quickjs</code> 的文档树），并重写<br>  <code>docs/19_资产/site/nav-data.js</code> / <code>dead-links.json</code>。这远超「只改一个文件」的批次范围。</p>
+<ul><li>且它在<strong>中途就硬失败</strong>，产不出完整站点：</li></ul>
+<pre><code>  [docs-site] 生成失败: Error: UNKNOWN: unknown error, open 'D:\Portable\1-code\Khyaihub\docs\html\07_OPS_运维\OPS-MAN\[OPS-MAN-001] ai-快速通道.html'
+      at Object.writeFileSync (node:fs:2483:20)
+      at main (D:\Portable\1-code\Khyaihub\scripts\docs\build_docs_site.js:843:8)</code></pre>
+<p>失败点在 <code>docs/html/07_OPS_运维/...</code>；<code>scripts/memory/README.html</code> 的排序键在<strong>所有</strong><br>  <code>docs/**</code> 之后，所以本次运行<strong>根本没走到它</strong>（实测其 mtime 仍是改动前的 2026-11-26 20:45:04）。</p>
+<ul><li>结论：<strong>不许手写 HTML</strong>。<code>README.html</code> 交由一个专门的文档批次跑 <code>npm run docs:build</code></li></ul>
+<p>整体重生成；在那之前它以陈旧形态存在，读者应以本 <code>.md</code> 为准。</p>
 <h2 id="环境变量">环境变量<a class="anchor" href="#环境变量" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>变量</th><th>默认值</th><th>说明</th></tr></thead><tbody><tr><td><code>KHY_DISABLE_MEMORY</code></td><td>off</td><td>全局记忆开关</td></tr><tr><td><code>KHY_MEMORY_DIR</code></td><td>-</td><td>自定义记忆目录</td></tr><tr><td><code>KHY_PROACTIVE_MEMORY</code></td><td>on</td><td>主动回忆层</td></tr><tr><td><code>KHY_MEMORY_TIERS</code></td><td>on</td><td>分层模型</td></tr><tr><td><code>KHY_MEMORY_TRIGGER</code></td><td>on</td><td>自动捕获</td></tr><tr><td><code>KHY_PROACTIVE_CAPTURE</code></td><td>on</td><td>主动捕获子层</td></tr><tr><td><code>KHY_MEMORY_STALENESS</code></td><td>on</td><td>过期判定</td></tr><tr><td><code>KHY_MEMORY_DISTILL_AUTO</code></td><td>report</td><td>自动蒸馏模式</td></tr><tr><td><code>KHY_MEMORY_SESSION_PRIME</code></td><td>on</td><td>会话启动填充</td></tr><tr><td><code>KHY_PROJECT_MEMORY</code></td><td>on</td><td>项目级记忆</td></tr></tbody></table>
 <hr>

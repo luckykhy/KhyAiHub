@@ -1,4 +1,4 @@
-# 桌面端「重打包 + 启动」一键脚本（Windows）
+﻿# 桌面端「重打包 + 启动」一键脚本（Windows）
 #
 # 用途：把 apps/khyos-desktop 重新构建、打包，并在带 KHY_OS_DIR 的环境下启动打包版。
 #
@@ -14,7 +14,19 @@
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $appDir = Join-Path $repo 'apps\khyos-desktop'
-$cacheDir = Join-Path $repo 'works\data\khy\T4-transient\tmp\electron-cache'
+
+# T4 暂存根：迁移后可能在仓外（2026-11-26 体积治理 · 杠杆 2）。
+# 真源是仓内标记文件 works/data/khy/tier-roots.json（与 dataHome.js 同一份）；
+# 标记缺失时回落到仓内默认 —— 与迁移前逐字节一致。
+$tierMarker = Join-Path $repo 'works\data\khy\tier-roots.json'
+$transientRoot = Join-Path $repo 'works\data\khy\T4-transient'
+if (Test-Path $tierMarker) {
+  try {
+    $tier = Get-Content -Raw -Encoding UTF8 $tierMarker | ConvertFrom-Json
+    if ($tier.transientHome) { $transientRoot = $tier.transientHome }
+  } catch { throw "tier-roots.json 解析失败：$tierMarker" }
+}
+$cacheDir = Join-Path $transientRoot 'tmp\electron-cache'
 
 # 工具一律从 PATH / 环境变量推导，不写死本机路径（守卫 no-hardcoded-abs-path）。
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
@@ -45,8 +57,8 @@ Pop-Location
 
 Write-Output '=== 2/3 打包（electron-builder） ==='
 $cli = Join-Path $appDir 'node_modules\electron-builder\cli.js'
-$log = Join-Path $repo 'works\data\khy\T4-transient\tmp\eb-final.log'
-$errLog = Join-Path $repo 'works\data\khy\T4-transient\tmp\eb-final.err.log'
+$log = Join-Path $transientRoot 'tmp\eb-final.log'
+$errLog = Join-Path $transientRoot 'tmp\eb-final.err.log'
 $args = @($cli, '--publish', 'never', "-c.electronDownload.cache=$cacheDir")
 $proc = Start-Process -FilePath $node -ArgumentList $args -WorkingDirectory $appDir -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru -NoNewWindow
 $proc.WaitForExit()
@@ -58,11 +70,36 @@ if ($proc.ExitCode -ne 0) {
 
 Write-Output '=== 3/3 启动打包版 ==='
 # 打包输出自 2026-11-19 起落仓库根 entries/electron/dist-electron（LAYOUT-005），
-# app 内 dist-electron/ 已不存在。回退位是 2026-11-20 冗余构建整合时归档到
+# app 内 dist-electron/ 已不存在。回退位原是 2026-11-20 冗余构建整合时归档到
 # works/backup/ 的 pet 变体（见该目录 README）——留它是为了新构建缺 exe 时还能拉起旧的。
-$exe = Join-Path $repo 'entries\electron\dist-electron\win-unpacked\KhyOS Desktop.exe'
-if (-not (Test-Path $exe)) { $exe = Join-Path $repo 'works\backup\build-artifacts-20261120\khyos-electron-variants\dist-electron-pet\win-unpacked\KhyOS Desktop.exe' }
-if (-not (Test-Path $exe)) { throw 'packaged exe not found' }
+#
+# 2026-11-25 体积治理：works/backup/ 与 works/brand/khyos-desktop/out 整体外迁到
+# 仓外归档（D:\Portable\4-output\khyaihub-archive-20261125\，清单见其 README），
+# 仓内只留 git 跟踪的 README.md。故回退位改为按优先级试三个候选，第一个存在的胜出：
+# 仓内正品 → 仓内归档位（万一将来又迁回）→ 仓外归档位。
+# 仓外归档根可用 KHY_BUILD_ARCHIVE 覆盖；未设时从仓库根逐级向上找 4-output\<归档名>，
+# 不假设仓库嵌在几层之下（Split-Path -Parent 在仓库根上只给到 1-code，踩过）。
+$petRel = 'khyos-electron-variants\dist-electron-pet\win-unpacked\KhyOS Desktop.exe'
+$archiveDirName = 'khyaihub-archive-20261125'
+if (-not $env:KHY_BUILD_ARCHIVE) {
+  $probe = $repo
+  $env:KHY_BUILD_ARCHIVE = ''
+  while ($probe) {
+    $cand = Join-Path $probe "4-output\$archiveDirName"
+    if (Test-Path -LiteralPath $cand) { $env:KHY_BUILD_ARCHIVE = $cand; break }
+    $parent = Split-Path $probe -Parent
+    if (-not $parent -or $parent -eq $probe) { break }
+    $probe = $parent
+  }
+}
+$archiveRoot = $env:KHY_BUILD_ARCHIVE
+$exeCandidates = @(
+  (Join-Path $repo 'entries\electron\dist-electron\win-unpacked\KhyOS Desktop.exe'),
+  (Join-Path $repo "works\backup\build-artifacts-20261120\$petRel"),
+  $(if ($archiveRoot) { Join-Path $archiveRoot "build-artifacts-20261120\$petRel" })
+)
+$exe = $exeCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if (-not $exe) { throw "packaged exe not found（试过：$($exeCandidates -join '; ')）" }
 $env:KHY_OS_DIR = $repo
 $app = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
 Start-Sleep -Seconds 18
