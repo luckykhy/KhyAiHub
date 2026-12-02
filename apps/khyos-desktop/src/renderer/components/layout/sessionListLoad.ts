@@ -15,6 +15,8 @@
 // 「已有列表」排第一：刷新失败时**保留上一次的好列表**（用户还能看到会话），
 // 只在错误态里提示「这次没刷上」，而不是把已知内容清空。
 
+import { extractHumanUserText, sanitizeSessionTitle } from '../../../shared/desktopDisplaySafety'
+
 /** 重试节奏：第 n 次尝试失败后，等待多久再试（毫秒）。null = 不再重试。 */
 export const SESSION_LIST_RETRY_DELAYS_MS: readonly number[] = [1200, 4000, 9000]
 
@@ -101,9 +103,89 @@ export function resolveSessionTitle(session: {
   title?: string
   firstUserMessage?: string
 }): string {
-  const title = String(session.title || '').trim()
-  const first = String(session.firstUserMessage || '').trim()
-  if (title && title !== '(untitled)') return title
-  if (first) return `${first.slice(0, 40)}${first.length > 40 ? '…' : ''}`
-  return title || '未命名会话'
+  const first = extractHumanUserText(session.firstUserMessage)
+  return sanitizeSessionTitle(session.title, first)
+}
+
+/**
+ * 「正在进行的对话」那一行的占位 id。新会话的 id 要等 host 收尾才铸出来，
+ * 在那之前侧栏用这个 id 把当前这轮聊的内容显示出来（不可点、不可拖）。
+ */
+export const IN_FLIGHT_TASK_ID = '__in_flight__'
+
+/**
+ * 一条会话在搜索词下是否命中。
+ *
+ * 为什么不止匹配标题：快照 title 常常不是用户真正问的那句话——它可能是
+ * 「[结构化提示词] …」这类注入提示词、一句旧标题，或干脆是占位符。只匹配标题时，
+ * 用户拿自己刚问的话去搜，找不到那条会话（2026-11-30 人报障「左边搜不到右侧的
+ * 对话」）。首条用户消息才是这轮对话的主题，所以它是第二条命中路径。
+ * 空搜索词命中全部（与旧的「不过滤」语义一致）。
+ */
+export function sessionMatchesQuery(
+  session: { title?: string; firstUserMessage?: string },
+  query: string
+): boolean {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return true
+  const title = extractHumanUserText(session.title).toLowerCase()
+  const first = extractHumanUserText(session.firstUserMessage).toLowerCase()
+  if (title.includes(q)) return true
+  return first.includes(q)
+}
+
+/** 「正在进行的对话」那一行的输入：全部由调用方从活状态读出，本函数只做判定与派生。 */
+export interface InFlightTaskInput {
+  /** 是否正在流式（一轮对话在飞） */
+  streaming: boolean
+  /** 当轮提示词（用户真正发出去的那句话） */
+  lastPrompt: string
+  /** 消息区是否还有内容（新建任务会清空，那时不该留一行幽灵） */
+  messageCount: number
+  /** 当前会话 id；空串 = 本轮才会铸出来的新会话 */
+  currentSessionId: string
+  /** 列表里已有的会话 id（当前会话已经在列表里就不用补） */
+  knownIds: readonly string[]
+  /** 流式开始时刻；用作这一行的时间戳，保证同一轮内稳定（不吃 Date.now()） */
+  streamingSince: number | null
+}
+
+/** 侧栏「正在进行的对话」行。 */
+export interface InFlightTask {
+  id: string
+  title: string
+  firstUserMessage: string
+  createdAt: number
+  updatedAt: number
+  inFlight: true
+}
+
+/**
+ * 侧栏要不要补「正在进行的对话」那一行。
+ *
+ * 新会话的快照要等这一轮收尾（host persistTurn）才落盘。在那之前列表里没有它：
+ * 用户在左边搜「github」，右边聊的正是「github上自动选择模型的智能体有哪些」，
+ * 结果是没有匹配的任务。这里用当轮提示词补一行，标题口径与真会话一致
+ * （resolveSessionTitle 的首条用户消息回退），所以搜同样的词能命中；轮次收尾后
+ * khy:sessions-changed 触发刷新，真会话进列表，这一行自然退场。
+ *
+ * 三种情况下不补：没在流式、消息区是空的（新建任务刚清空）、当前会话已经在
+ * 列表里（续写老会话，那一行本来就在）。
+ */
+export function buildInFlightTask(input: InFlightTaskInput): InFlightTask | null {
+  if (!input.streaming) return null
+  const prompt = String(input.lastPrompt || '').trim()
+  if (!prompt || input.messageCount <= 0) return null
+  const sessionId = String(input.currentSessionId || '')
+  if (sessionId && input.knownIds.includes(sessionId)) return null
+  const at =
+    typeof input.streamingSince === 'number' && input.streamingSince > 0 ? input.streamingSince : 0
+  return {
+    id: sessionId || IN_FLIGHT_TASK_ID,
+    title: resolveSessionTitle({ firstUserMessage: prompt }),
+    firstUserMessage: prompt,
+    createdAt: at,
+    updatedAt: at,
+    inFlight: true,
+  }
 }

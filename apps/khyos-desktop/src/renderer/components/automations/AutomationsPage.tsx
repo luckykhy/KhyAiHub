@@ -6,6 +6,7 @@
 // host aiGateway — no mock data paths.
 
 import { useCallback, useEffect, useState } from 'react'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 interface AutomationRun {
   trigger: 'schedule' | 'manual'
@@ -240,7 +241,7 @@ export function AutomationsPage() {
       {/* Top bar — same frame as SettingsPage (返回工作区 back entry) */}
       <div className="flex items-center justify-between h-[60px] px-4 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-foreground">KhyOS</span>
+          <span className="text-sm font-semibold text-foreground">{APP_BRAND_NAME}</span>
         </div>
         <button
           onClick={() => {

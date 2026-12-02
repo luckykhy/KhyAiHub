@@ -13,6 +13,7 @@
 import { BrowserWindow, app, shell } from 'electron'
 import path from 'path'
 import { pathToFileURL } from 'url'
+import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 // 回环 http 白名单（与 main/index.ts 同口径）；URL#hostname 对 IPv6 带方括号。
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
@@ -43,7 +44,7 @@ export function openModelsWindow(opts: ModelsWindowOptions = {}): BrowserWindow 
     minHeight: 560,
     frame: false,
     show: false,
-    title: 'KhyOS 模型管理',
+    title: `${APP_BRAND_NAME} 模型管理`,
     webPreferences: {
       // Preload built as CJS — see src/main/index.ts / electron.vite.config.ts (P0-6)
       preload: path.join(__dirname, '../preload/index.js'),
@@ -60,8 +61,10 @@ export function openModelsWindow(opts: ModelsWindowOptions = {}): BrowserWindow 
 
   // ── 导航边界（绑定先于 loadURL/loadFile，首个文档加载即受约束）──
   // will-navigate 只放行应用自身页面：dev 是 vite server 的 origin，打包态是
-  // file:// 产物页（比 pathname，hash/query 不参与）。渲染层路由全走 hash——
-  // 同文档导航不触发本事件——正常使用零拦截，跨源文档导航一律拦下。
+  // file:// 产物页（比 protocol+hostname+pathname，hash/query 不参与；hostname
+  // 必须为空——file://evil.com/D:/…/index.html 的 pathname 与自页逐字相同，
+  // 只比 pathname 会把它放进来）。渲染层路由全走 hash——同文档导航不触发本
+  // 事件——正常使用零拦截，跨源文档导航一律拦下。
   // window.open / target=_blank 默认拒绝开新窗：http/https 过外链白名单（https
   // 放行、http 只放回环）后转系统浏览器，file:/javascript:/vbscript: 等其余
   // 协议一律就地拒绝。
@@ -82,7 +85,7 @@ export function openModelsWindow(opts: ModelsWindowOptions = {}): BrowserWindow 
       target !== null &&
       (selfDocOrigin !== ''
         ? target.origin === selfDocOrigin
-        : target.protocol === 'file:' && target.pathname === selfPagePathname)
+        : target.protocol === 'file:' && target.hostname === '' && target.pathname === selfPagePathname)
     if (!isSelfPage) e.preventDefault()
   })
   win.webContents.setWindowOpenHandler(({ url }) => {

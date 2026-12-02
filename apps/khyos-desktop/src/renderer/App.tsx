@@ -10,16 +10,27 @@ import { ToastContainer } from './components/ui/ToastContainer'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
 import { store, useAppSelector } from './state/store'
 import {
-  appendMessageContent, appendMessageReasoning, clearMessages, setMessages,
+  clearMessages, setMessages,
+  applyDesktopTranscriptEvent, setDesktopTranscriptSessionId,
   sessionLoadStarted, sessionLoadSucceeded, sessionLoadFailed,
   setTurnPhase,
   type Message, type TurnPhase,
 } from './state/messageSlice'
-import { sanitizeUserContent } from './utils/stripSystemInjects'
 import { addToast } from './state/toastSlice'
 import { startToolExecution, updateToolExecution, recordAffectedFiles, cancelToolExecution, clearExecutions, hydrateToolExecutions } from './state/toolExecutionSlice'
 import type { ToolExecution } from './state/toolExecutionSlice'
 import type { ToolDiff } from '../shared/toolDiff'
+import {
+  normalizeDesktopChunk,
+  projectDesktopTranscript,
+} from '../shared/desktopTranscript'
+import type { DesktopTurnTranscript } from '../shared/desktopTranscript'
+import {
+  sanitizeDesktopMessageForDisplay,
+  sanitizeDesktopToolInput,
+  sanitizeDesktopToolResultText,
+  sanitizeSessionTitle,
+} from '../shared/desktopDisplaySafety'
 import { loadTheme, subscribeToTheme, loadMessageFontSize } from './theme/theme'
 import { loadBackground } from './theme/background'
 import { getModelOptionLabel, loadPersistedModelSelection, reconcileModelSelection, useModelCatalog, chooseModel, pickDefaultModelId, selectModel, useSelectedModel } from './utils/useModelCatalog'
@@ -27,7 +38,15 @@ import { buildControlEcho } from './utils/controlEcho'
 import { AGENT_MODES, DEFAULT_AGENT_MODE } from './components/composer/ModeSelector'
 import { openWorkspace } from './utils/openWorkspace'
 import { resolveDesktopAction } from './shared/keymap'
-import { SESSION_LOAD_TIMEOUT_MS, loadedMessageReasoning } from './components/message/sessionLoad'
+import { SESSION_LOAD_TIMEOUT_MS } from './components/message/sessionLoad'
+import {
+  denyCollaborationRequest,
+  isCanonicalCollaborationRequest,
+  parseControlResponseAck,
+  type CollaborationRequest,
+  type ControlRequestPayload,
+  type ControlResponseAck,
+} from '../shared/collaboration'
 
 // 文件路径比对：host 给的是写盘后回读的绝对路径，工具参数里可能是相对路径。
 // 统一分隔符后按「完全相等或后缀相等」认同一文件 —— 不做 basename 模糊匹配，
@@ -106,27 +125,20 @@ const ElicitationPanel = lazy(() =>
 // 解析 label；未选择或选项未就绪时显示占位符「选择模型」（ZCode 同源 i18n
 // chat.toolbar.model.label 语义）。
 
-// Extract displayable text from an aiGateway onChunk payload. Chunk shapes
-// vary by adapter ({type:'text',text} | {type:'status',text} | string).
-// 'text' content becomes the reply body; 'status' lines (channel retries,
-// routing fallbacks) are shown transiently as italic status rows and get
-// replaced by the final result — the user sees exactly what the gateway does.
-function chunkToText(chunk: unknown): string {
-  if (typeof chunk === 'string') return chunk
-  if (chunk && typeof chunk === 'object') {
-    const c = chunk as { type?: string; text?: string; content?: string }
-    if (c.type === 'status' && typeof c.text === 'string') return `*${c.text}*\n\n`
-    if (c.type === 'text' && typeof c.text === 'string') return c.text
-    if (!c.type && typeof c.text === 'string') return c.text
-  }
-  return ''
-}
-
 // 人在环请求（P1）：toolUseLoop 的 onControlRequest 经 main 中继而来。
 type ControlRequest = {
   id: string
   requestId: string
-  request: { tool_name?: string; input?: Record<string, unknown> }
+  request: ControlRequestPayload
+  /** 旧宿主形状保留，供兼容卡片与回显解码。 */
+  legacyRequest?: ControlRequestPayload
+}
+
+type PendingControl = {
+  request: ControlRequest
+  status: 'pending' | 'submitting' | 'rejected' | 'expired'
+  response?: unknown
+  error?: string
 }
 
 type ControlCard = {
@@ -139,8 +151,13 @@ type ControlCard = {
 // - 审批（guardApproval 软守卫 / Stage 7 requestPermission / shell 审批）：
 //   三选一映射 behavior（allow / allow-always / deny，后端 _decisionFromControl 解码）。
 function buildControlCard(req: ControlRequest): ControlCard {
-  const toolName = String(req.request?.tool_name || '')
-  const input = req.request?.input || {}
+  const legacy = req.legacyRequest && !isCanonicalCollaborationRequest(req.legacyRequest)
+    ? req.legacyRequest
+    : !isCanonicalCollaborationRequest(req.request)
+      ? req.request
+      : { tool_name: '', input: {} }
+  const toolName = String(legacy.tool_name || '')
+  const input = legacy.input || {}
   if (toolName === 'AskUserQuestion' && Array.isArray(input.questions)) {
     return {
       kind: 'question',
@@ -300,7 +317,7 @@ export default function App() {
   // 失败必须留下可见痕迹（错误态 + toast），不能只剩空态。
   const loadSessionMessages = useCallback((sessionId: string) => {
     const api = (window as unknown as {
-      __KHYOS__?: { loadSession?: (id: string) => Promise<{ ok: boolean; title?: string; jsonlPath?: string; messages?: { role?: string; content?: string; timestamp?: number; reasoning?: string; tools?: { name?: string; input?: Record<string, unknown>; status?: string; result?: string; error?: string }[] }[]; error?: string }> }
+      __KHYOS__?: { loadSession?: (id: string) => Promise<{ ok: boolean; title?: string; jsonlPath?: string; messages?: { role?: string; content?: unknown; timestamp?: number; reasoning?: string; transcript?: DesktopTurnTranscript; tools?: { name?: string; input?: Record<string, unknown>; status?: string; result?: string; error?: string }[] }[]; error?: string }> }
     }).__KHYOS__
     const token = ++loadTokenRef.current
     // 工具执行 / 文件改动属于会话，不属于屏幕：换会话必须一起清掉，否则
@@ -351,16 +368,31 @@ export default function App() {
       // 执行面板：重开旧会话时，动作过程仍挂在产生它的那条助手消息下面。
       const restoredTools: ToolExecution[] = []
       const loaded: Message[] = (res.messages || [])
-        .map((m, i): Message => {
-          for (const [k, t] of (m.tools || []).entries()) {
+        .map((m, i): Message | null => {
+          const safe = sanitizeDesktopMessageForDisplay(m)
+          const transcript = m.transcript && typeof m.transcript === 'object'
+            ? m.transcript as DesktopTurnTranscript
+            : undefined
+          const projection = transcript ? projectDesktopTranscript(transcript) : null
+          const restoredMessageTools = ((m.tools || []).length > 0
+            ? m.tools
+            : (projection?.tools || []).map((tool) => ({
+                name: tool.name,
+                input: tool.input && typeof tool.input === 'object' ? tool.input : {},
+                status: tool.status,
+                result: tool.result,
+                error: tool.error,
+              }))) ?? []
+          if (safe.hidden && !transcript && restoredMessageTools.length === 0) return null
+          for (const [k, t] of restoredMessageTools.entries()) {
+            const safeInput = sanitizeDesktopToolInput(t.name || '', t.input)
             restoredTools.push({
               id: `h_${sessionId}_${i}_tool_${k}`,
               name: t.name || '工具',
-              input: t.input && typeof t.input === 'object' ? t.input : {},
-              status: t.status === 'error' ? 'error' : t.status === 'cancelled' ? 'cancelled' : 'success',
-              result: t.result,
-              error: t.error,
-              // 存档只留消息时刻：不给 completedAt，面板就不会显示一个假的 0.0s
+              input: (safeInput && typeof safeInput === 'object' ? safeInput : {}) as Record<string, unknown>,
+              status: t.status === 'error' ? 'error' : t.status === 'cancelled' || t.status === 'running' ? 'cancelled' : 'success',
+              result: t.result !== undefined ? sanitizeDesktopToolResultText(t.result) : undefined,
+              error: t.error !== undefined ? sanitizeDesktopToolResultText(t.error) : undefined,
               startedAt: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
               requiresConfirmation: false,
               messageId: `h_${sessionId}_${i}`,
@@ -368,29 +400,19 @@ export default function App() {
           }
           return {
             id: `h_${sessionId}_${i}`,
-            role: m.role === 'assistant' || m.role === 'system' ? m.role : 'user',
-            content:
-              m.role === 'assistant' || m.role === 'system'
-                ? typeof m.content === 'string'
-                  ? m.content
-                  : ''
-                : sanitizeUserContent(typeof m.content === 'string' ? m.content : ''),
+            role: safe.role === 'assistant' ? 'assistant' : 'user',
+            content: projection?.content ?? safe.content,
             timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
             status: 'complete' as const,
-            // 思维链优先读 host 的独立 reasoning 字段（持久化块的字段名是 .thinking，
-            // 拍平后的 content 字符串里没有思维链）；为空时回退从 content 数组里解析，
-            // 兼容老会话 / host 未升级 / JSON 序列化丢键的形态。
-            reasoning:
-              typeof m.reasoning === 'string' && m.reasoning
-                ? m.reasoning
-                : loadedMessageReasoning(m.content),
+            reasoning: projection?.reasoning ?? safe.reasoning,
+            ...(transcript ? { transcript } : {}),
           }
         })
-        .filter((m) => m.role !== 'user' || m.content !== '')
+        .filter((m): m is Message => m !== null && (m.role !== 'user' || m.content !== ''))
       store.dispatch(setMessages({ sessionId, messages: loaded }))
       store.dispatch(hydrateToolExecutions(restoredTools))
       store.dispatch(sessionLoadSucceeded())
-      setSessionTitle(res.title || '')
+      setSessionTitle(res.title ? sanitizeSessionTitle(res.title, '') : '')
       setSessionJsonlPath(res.jsonlPath || '')
       store.dispatch(addToast({ type: 'info', title: `已加载会话内容：${loaded.length} 条消息` }))
     }).catch((err: unknown) => {
@@ -600,32 +622,35 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
-  // host 流式 chunk → 追加到最后一条 streaming 消息（Composer 发起请求，
-  // main 转发 host aiGateway onChunk 到这里）
+  // host 流式 chunk → canonical transcript事件。正文/思考是投影，过程证据独立保留。
   useEffect(() => {
     const api = (window as unknown as { __KHYOS__?: { onAiChunk?: (cb: (d: unknown) => void) => () => void } }).__KHYOS__
     if (!api?.onAiChunk) return
+    let legacySeq = 0
     return api.onAiChunk((data: unknown) => {
-      const d = data as { id?: string; chunk?: unknown }
-      // Thinking chunks must be intercepted before chunkToText: it returns ''
-      // for type 'thinking', so they would otherwise hit `if (!text) return`
-      // and be silently dropped.
-      const think = d?.chunk as { type?: string; text?: string } | undefined
-      if (think && think.type === 'thinking' && typeof think.text === 'string' && think.text) {
-        const { messages } = store.getState().message
-        const streaming = [...messages].reverse().find((m) => m.status === 'streaming')
-        if (streaming) store.dispatch(appendMessageReasoning({ id: streaming.id, text: think.text }))
-        return
-      }
-      const text = chunkToText(d?.chunk)
-      if (!text) return
+      const d = data as { id?: string; turnId?: string; sessionId?: string; seq?: number; chunk?: unknown }
       const { messages } = store.getState().message
-      const streaming = [...messages].reverse().find((m) => m.status === 'streaming')
-      if (streaming) store.dispatch(appendMessageContent({ id: streaming.id, content: text }))
+      const streaming = d?.turnId
+        ? messages.find((m) => m.id === d.turnId && m.status === 'streaming')
+        : [...messages].reverse().find((m) => m.status === 'streaming')
+      if (!streaming) return
+      const event = normalizeDesktopChunk(d?.chunk, {
+        turnId: streaming.id,
+        seq: Number.isFinite(d?.seq) ? Number(d?.seq) : ++legacySeq,
+        at: Date.now(),
+      })
+      if (!event) return
+      store.dispatch(applyDesktopTranscriptEvent({
+        id: streaming.id,
+        event,
+        sessionId: d?.sessionId,
+      }))
     })
   }, [])
 
   // 工具循环事件 → 工具执行面板。
+  // 控制队列只属于 renderer 的当前回合；不放 permissionSlice（后者已收敛为模式偏好）。
+  const [controlQueue, setControlQueue] = useState<Map<string, PendingControl>>(() => new Map())
   // host 的 runToolUseLoop 回调经 main 中继到这里，是「agent 真的在读写文件」的
   // 唯一证据来源。在此之前 startToolExecution 零调用方，ToolExecutionPanel 因
   // 数据源恒空而永不显形（activeExecutions.length === 0 时它 return null）。
@@ -674,18 +699,27 @@ export default function App() {
       const callId = String(d?.callId || '').trim()
       const toolName = String(d?.tool || '').trim()
       if (!callId || !toolName) return
+      const safeInput = sanitizeDesktopToolInput(toolName, d?.input || {})
       store.dispatch(
         startToolExecution({
           id: callId,
           name: toolName,
-          input: d?.input || {},
+          input: safeInput && typeof safeInput === 'object' ? safeInput as Record<string, unknown> : {},
           requiresConfirmation: false,
         })
       )
+      const messageId = store.getState().toolExecution.turnMessageId
+      if (messageId) {
+        const event = normalizeDesktopChunk(
+          { type: 'tool_use', id: callId, name: toolName, input: d?.input || {} },
+          { turnId: messageId, seq: Date.now(), at: Date.now(), authoritativeTool: true },
+        )
+        if (event) store.dispatch(applyDesktopTranscriptEvent({ id: messageId, event }))
+      }
     })
 
     const offResult = api.onAiToolResult((data: unknown) => {
-      const d = data as { callId?: string; tool?: string; result?: unknown; diff?: ToolDiff }
+      const d = data as { callId?: string; tool?: string; input?: Record<string, unknown>; result?: unknown; diff?: ToolDiff }
       const callId = String(d?.callId || '').trim()
       if (!callId) return
       const raw = d?.result
@@ -703,16 +737,7 @@ export default function App() {
         delete copy._khyWriteDiff
         viewable = copy
       }
-      let resultText: string
-      if (typeof viewable === 'string') {
-        resultText = viewable
-      } else {
-        try {
-          resultText = JSON.stringify(viewable ?? '', null, 2)
-        } catch {
-          resultText = String(viewable ?? '')
-        }
-      }
+      const resultText = sanitizeDesktopToolResultText(viewable)
       const diff = d?.diff
       store.dispatch(
         updateToolExecution({
@@ -723,6 +748,20 @@ export default function App() {
           diff: diff && Array.isArray(diff.rows) && diff.rows.length > 0 ? diff : undefined,
         })
       )
+      const messageId = store.getState().toolExecution.turnMessageId
+      if (messageId) {
+        const event = normalizeDesktopChunk(
+          {
+            type: 'tool_result',
+            id: callId,
+            name: d?.tool || '',
+            input: d?.input || {},
+            result: failed ? { success: false, error: resultText.slice(0, 600) } : resultText.slice(0, 4000),
+          },
+          { turnId: messageId, seq: Date.now(), at: Date.now(), authoritativeTool: true },
+        )
+        if (event) store.dispatch(applyDesktopTranscriptEvent({ id: messageId, event }))
+      }
       const affected = (data as { affectedFiles?: string[] }).affectedFiles
       if (Array.isArray(affected) && affected.length > 0) {
         store.dispatch(recordAffectedFiles(affected))
@@ -733,7 +772,15 @@ export default function App() {
     // 卡片收敛成已取消。中断发生在流式预执行已经播报之后时，循环可能永远不会
     // 再回结果——不收敛的话那张卡片会一直转圈到下一次发送。
     const offEnd = api.onAiResult
-      ? api.onAiResult(() => {
+      ? api.onAiResult((data: unknown) => {
+          const finishedId = (data as { id?: string } | null)?.id
+          if (finishedId) setControlQueue((previous) => {
+            const next = new Map(previous)
+            for (const [requestId, entry] of previous) {
+              if (entry.request.id === finishedId) next.delete(requestId)
+            }
+            return next
+          })
           const { activeIds } = store.getState().toolExecution
           for (const id of activeIds) store.dispatch(cancelToolExecution(id))
         })
@@ -747,73 +794,137 @@ export default function App() {
     }
   }, [])
 
-  // 人在环（P1）：审批 / 提问队列。处理中工具循环被 await 挂起，同一时刻至多一个
-  // 待决请求；但收发有竞态，用队列兜底，界面只渲染队首、提交后出队。
-  // 不放 permissionSlice：其 ToolPermission 结构（toolName/riskLevel/description）
-  // 没有 requestId，也表达不了阻塞式三选一应答 —— 硬套是削足适履。
-  const [controlQueue, setControlQueue] = useState<ControlRequest[]>([])
+  const writeControlEcho = useCallback((entry: PendingControl) => {
+    if (!entry.response) return
+    // 回显只在宿主确认 accepted/duplicate 后写，避免把未受理的决定伪装成已执行。
+    try {
+      const echo = buildControlEcho(entry.request.request, entry.response as never)
+      const current = store.getState().toolExecution.executions
+      const target = [...current].reverse().find((e) => e.name === echo.toolName)
+      if (target) {
+        store.dispatch(
+          updateToolExecution({
+            id: target.id,
+            status: target.status,
+            result: echo.lines.join('\n'),
+          })
+        )
+      }
+    } catch {
+      /* 回显是增益，绝不因它挡住真正的应答下行 */
+    }
+  }, [])
 
+  // 人在环（P1）：审批 / 澄清 / 批次队列。requestId 是去重真源；提交后保持
+  // submitting，只有宿主 control_response_ack(accepted/duplicate) 才出队。
   useEffect(() => {
     const api = (window as unknown as {
-      __KHYOS__?: { onAiControlRequest?: (cb: (d: unknown) => void) => () => void }
+      __KHYOS__?: {
+        onAiControlRequest?: (cb: (d: unknown) => void) => () => void
+        onAiCollaboration?: (cb: (d: unknown) => void) => () => void
+      }
     }).__KHYOS__
     if (!api?.onAiControlRequest) return
     const off = api.onAiControlRequest((data: unknown) => {
       const d = data as ControlRequest
       if (!d?.id || !d?.requestId) return
-      setControlQueue((q) => (q.some((x) => x.requestId === d.requestId) ? q : [...q, d]))
+      setControlQueue((previous) => {
+        if (previous.has(d.requestId)) return previous
+        const next = new Map(previous)
+        next.set(d.requestId, { request: d, status: 'pending' })
+        return next
+      })
     })
-    return off
-  }, [])
+    const offAck = api.onAiCollaboration?.((data: unknown) => {
+      const event = (data as { event?: ControlResponseAck } | null)?.event
+      if (event?.type !== 'control_response_ack' || !event.requestId) return
+      const entry = controlQueue.get(event.requestId)
+      if (!entry) return
+      const canonical = isCanonicalCollaborationRequest(entry.request.request)
+        ? entry.request.request as CollaborationRequest
+        : undefined
+      const ack = parseControlResponseAck(event, canonical)
+      if (ack.status === 'accepted' || ack.status === 'duplicate') {
+        writeControlEcho(entry)
+        setControlQueue((previous) => {
+          const next = new Map(previous)
+          next.delete(event.requestId)
+          return next
+        })
+        return
+      }
+      if (ack.status === 'expired') {
+        setControlQueue((previous) => {
+          const next = new Map(previous)
+          next.set(event.requestId, {
+            ...entry,
+            status: 'expired',
+            error: `确认已失效（${ack.code || 'EXPIRED'}），可重新提交查询状态。`,
+          })
+          return next
+        })
+        return
+      }
+      if (ack.status === 'rejected') {
+        setControlQueue((previous) => {
+          const next = new Map(previous)
+          next.set(event.requestId, {
+            ...entry,
+            status: 'rejected',
+            error: `确认提交失败（${ack.code || 'REJECTED'}）${ack.retryable ? '，可重试。' : '。'}`,
+          })
+          return next
+        })
+      }
+    }) || (() => {})
+    return () => {
+      off()
+      offAck()
+    }
+  }, [controlQueue, writeControlEcho])
 
   const resolveControl = useCallback(
     (response: unknown) => {
-      const head = controlQueue[0]
-      if (!head) return
-      // 答案回显：卡片是消息流上方的临时 overlay，出队即卸载。若不在这里把结论写进
-      // store，用户选完「允许本次/始终允许/拒绝」或提交问题答案后，消息区一个字都不
-      // 新增——没法确认自己那下点着了没；而 AskUserQuestion 的工具卡结果还被后端占位符
-      // 永久钉在 'Question queued for user'（问题其实已经答了）。
-      //
-      // 覆写被审批/被提问的那条工具执行记录的 result，两个分支都因此有了回显：
-      //   审批类 → 该工具卡显示「已允许本次执行 X（目标：…）/ 已始终允许 / 已拒绝」
-      //   提问类 → AskUserQuestion 卡显示「你的回答：Q → A」，替掉永久假的排队占位符
-      // ToolExecutionPanel 把 execution.result 渲染成 <pre>（:240-243/:267-273），
-      // 所以覆写在当前轮与回滚里都看得见。
-      //
-      // 判词口径对齐 TUI 既有基线（useQueryBridge.buildDecisionRecord +
-      // permissionNotice.decisionVerdict），不发明第二套；纯叶子 controlEcho 负责判词，
-      // 这里只负责写 store。
-      //
-      // 匹配执行记录时**不按 status 过滤**：AskUserQuestion 到这一步已经是 success，
-      // 按 running 匹配会找不到。取同名执行的最后一条（逆序找）。
-      //
-      // 用 store.getState() 而不是 useAppSelector 的 executions：后者在本函数下方才声明
-      // （TS2448/TS2454），而把 hook 提到这里会改变整个组件的 hook 顺序。回显读一次
-      // 快照就够，不需要订阅。
-      try {
-        const echo = buildControlEcho(head.request, response as never)
-        const current = store.getState().toolExecution.executions
-        const target = [...current].reverse().find((e) => e.name === echo.toolName)
-        if (target) {
-          store.dispatch(
-            updateToolExecution({
-              id: target.id,
-              status: target.status,
-              result: echo.lines.join('\n'),
-            })
-          )
-        }
-      } catch {
-        /* 回显是增益，绝不因它挡住真正的应答下行 */
-      }
-      setControlQueue((q) => q.slice(1))
+      const head = controlQueue.values().next().value as PendingControl | undefined
+      if (!head || head.status === 'submitting') return
+      const pending: PendingControl = { ...head, status: 'submitting', response, error: undefined }
+      setControlQueue((previous) => {
+        const next = new Map(previous)
+        next.set(head.request.requestId, pending)
+        return next
+      })
       const api = (window as unknown as {
         __KHYOS__?: {
           aiControlResponse?: (p: { id: string; requestId: string; response: unknown }) => Promise<unknown>
         }
       }).__KHYOS__
-      void api?.aiControlResponse?.({ id: head.id, requestId: head.requestId, response })
+      if (!api?.aiControlResponse) {
+        setControlQueue((previous) => {
+          const next = new Map(previous)
+          next.set(head.request.requestId, { ...pending, status: 'rejected', error: '宿主应答通道不可用，请重试。' })
+          return next
+        })
+        return
+      }
+      void api.aiControlResponse({ id: head.request.id, requestId: head.request.requestId, response })
+        .then((result) => {
+          const rejected = result && typeof result === 'object' && (result as { ok?: boolean }).ok === false
+          if (!rejected) return
+          const message = String((result as { error?: unknown }).error || '宿主未受理，请重试。')
+          setControlQueue((previous) => {
+            const next = new Map(previous)
+            next.set(head.request.requestId, { ...pending, status: 'rejected', error: message })
+            return next
+          })
+        })
+        .catch((error: unknown) => {
+          const message = `应答发送失败：${String((error as Error)?.message || error)}`
+          setControlQueue((previous) => {
+            const next = new Map(previous)
+            next.set(head.request.requestId, { ...pending, status: 'rejected', error: message })
+            return next
+          })
+        })
     },
     [controlQueue]
   )
@@ -909,6 +1020,11 @@ export default function App() {
   }
 
   // 主界面（无登录闸门，与 ZCode 一致）
+  const activeControlEntry = controlQueue.values().next().value as PendingControl | undefined
+  const activeControl = activeControlEntry?.request
+  const activeControlCanonical = activeControl
+    ? isCanonicalCollaborationRequest(activeControl.request)
+    : false
   return (
     <AppLayout
       commandCenterOpen={commandCenterOpen}
@@ -938,35 +1054,47 @@ export default function App() {
           onCancel={() => setGoal(undefined)}
         />
 
-        {/* 人在环：审批 / 提问（阻塞工具循环 —— 必须应答，或等 5 分钟超时 fail-closed）
-            剥洋葱 · 视觉侧第五刀：按需加载（lazy + 条件挂载）。 */}
-        {controlQueue.length > 0 && (
-          <Suspense fallback={null}>
-            <ElicitationPanel
-              questions={buildControlCard(controlQueue[0]).questions}
-              onSubmit={(answers) => {
-                const head = controlQueue[0]
-                if (!head) return
-                if (buildControlCard(head).kind === 'question') {
-                  resolveControl({ behavior: 'allow', updatedInput: { answers } })
-                } else {
-                  const choice = String(answers.decision || '')
-                  resolveControl({
-                    behavior:
-                      choice === '始终允许' ? 'allow-always' : choice === '允许本次' ? 'allow' : 'deny',
-                  })
-                }
-              }}
-              onDismiss={() => resolveControl({ behavior: 'deny' })}
-            />
-          </Suspense>
-        )}
-
         {/* 消息列表（空态 = ZCode 首页居中卡片 + 嵌入 composer；有消息 = 正常列表 + 底部 composer） */}
         <MessageList
           onQuickAction={handleQuickAction}
           onRetryLoad={handleReload}
           showReasoning={showReasoning}
+          // 人在环：canonical approval / batch / clarification 与旧三态卡共用同一落位。
+          // 列表上方不再放独立浮层，卡片始终紧跟本轮消息与工具过程。
+          controlPending={controlQueue.size > 0}
+          controlCard={activeControl ? (
+            <Suspense fallback={null}>
+              {activeControlCanonical ? (
+                <ElicitationPanel
+                  request={activeControl.request as CollaborationRequest}
+                  onRespond={(response) => resolveControl(response)}
+                  onDismiss={() => resolveControl(denyCollaborationRequest(activeControl.request as CollaborationRequest))}
+                  submitting={activeControlEntry?.status === 'submitting'}
+                  expired={activeControlEntry?.status === 'expired'}
+                  submitError={activeControlEntry?.error}
+                />
+              ) : (
+                <ElicitationPanel
+                  questions={buildControlCard(activeControl).questions}
+                  onSubmit={(answers) => {
+                    if (buildControlCard(activeControl).kind === 'question') {
+                      resolveControl({ behavior: 'allow', updatedInput: { answers } })
+                    } else {
+                      const choice = String(answers.decision || '')
+                      resolveControl({
+                        behavior:
+                          choice === '始终允许' ? 'allow-always' : choice === '允许本次' ? 'allow' : 'deny',
+                      })
+                    }
+                  }}
+                  onDismiss={() => resolveControl({ behavior: 'deny' })}
+                  submitting={activeControlEntry?.status === 'submitting'}
+                  expired={activeControlEntry?.status === 'expired'}
+                  submitError={activeControlEntry?.error}
+                />
+              )}
+            </Suspense>
+          ) : undefined}
           composer={messageCount === 0 ? (
             <Composer
               modelName={modelDisplayName}
@@ -982,6 +1110,7 @@ export default function App() {
               onModelChange={handleModelChange}
               agentMode={agentMode}
               onModeChange={handleModeChange}
+              workspacePath={workspacePath}
             />
           ) : undefined}
         />
@@ -1024,6 +1153,7 @@ export default function App() {
               onModelChange={handleModelChange}
               agentMode={agentMode}
               onModeChange={handleModeChange}
+              workspacePath={workspacePath}
             />
           </div>
         </div>

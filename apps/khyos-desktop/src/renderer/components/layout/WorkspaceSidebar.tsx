@@ -12,7 +12,11 @@ import {
   type ProjectIconName,
   type ProjectRegistration,
 } from '../../shared/sidebarProjectClassify'
-import { describeSessionListEmpty, describeSessionListError } from './sessionListLoad'
+// 快捷键单一真源（main 侧无 accelerator 注册，全局键位链在 App.tsx / AppLayout）：
+// 侧栏行尾徽标与底部汇总块的键位文案一律从这里派生，不手写字符串 ——
+// 与 CommandCenter / TitleBar 的派生规约一致（见 keymap.ts 头部注释）。
+import { KEY_BINDINGS, keyLabelFor } from '../../shared/keymap'
+import { describeSessionListEmpty, describeSessionListError, sessionMatchesQuery } from './sessionListLoad'
 import { useChatIdentity, ACCOUNT_NAME_SETTING, DEFAULT_ACCOUNT_NAME, broadcastIdentity } from '../../shared/chatIdentity'
 import { useAccountAvatar } from '../../shared/accountAvatar'
 
@@ -23,19 +27,38 @@ function isProjectRegistration(v: unknown): v is ProjectRegistration {
 }
 
 // 登记对话框的图标候选（Icon 注册表的前 8 枚）与颜色候选。
-// 颜色**不含**任何映射到 --color-brand 的键：品牌色是全局强调色（工程蓝），
-// 项目身份色若也占用品牌色，选中的项目就会与「当前项」混成一类。
+// 身份色走 globals.css 的 --color-identity-*（3px 色条专用）：此前 blue 映射到
+// --color-input-border-focused（实解为品牌琥珀）、purple 映射到 popover-header
+// （暗色实为灰）、teal 映射到 foreground（实为白），6 个键实际只有 3–4 种能分辨。
+// 品牌色不参与身份色：品牌色是全局强调（选中/焦点），身份色占用它就会与「当前项」
+// 混成一类。
 const PROJECT_ICON_CHOICES: ProjectIconName[] = [
   'new-task', 'search', 'automation', 'plugins',
   'report', 'bug', 'review', 'doc',
 ]
+
+// 项目（green/blue/amber/red/purple/teal）与分组（后端 GROUP_COLORS 的
+// gray/green/blue/yellow/orange/red/purple）各有一套历史键，**键是落库值不能改**，
+// 但显示色共用这一张表 —— 两处各写一份就会再次漂移成「同名不同色」。
+const IDENTITY_COLOR_CLASS: Record<string, string> = {
+  gray: 'bg-foreground/30',
+  green: 'bg-success',
+  yellow: 'bg-identity-amber',
+  amber: 'bg-identity-amber',
+  orange: 'bg-identity-orange',
+  blue: 'bg-identity-blue',
+  teal: 'bg-identity-teal',
+  purple: 'bg-identity-purple',
+  red: 'bg-destructive',
+}
+
 const PROJECT_COLOR_CHOICES: { key: ProjectColorKey; className: string }[] = [
-  { key: 'green', className: 'bg-success' },
-  { key: 'blue', className: 'bg-[var(--color-input-border-focused)]' },
-  { key: 'amber', className: 'bg-warning' },
-  { key: 'red', className: 'bg-destructive' },
-  { key: 'purple', className: 'bg-[var(--color-popover-header)]' },
-  { key: 'teal', className: 'bg-[var(--color-foreground)]' },
+  { key: 'green', className: IDENTITY_COLOR_CLASS.green },
+  { key: 'blue', className: IDENTITY_COLOR_CLASS.blue },
+  { key: 'amber', className: IDENTITY_COLOR_CLASS.amber },
+  { key: 'red', className: IDENTITY_COLOR_CLASS.red },
+  { key: 'purple', className: IDENTITY_COLOR_CLASS.purple },
+  { key: 'teal', className: IDENTITY_COLOR_CLASS.teal },
 ]
 const projectColorClass = (key: ProjectColorKey | undefined) =>
   PROJECT_COLOR_CHOICES.find(c => c.key === key)?.className
@@ -91,6 +114,10 @@ interface Task {
   createdAt: number
   updatedAt: number
   archived: boolean
+  /** 首条用户消息：标题被注入提示词/旧标题占住时，搜索仍能按用户真正问的话命中 */
+  firstUserMessage?: string
+  /** 正在进行的对话（快照未落盘）：画成进行中，不可点、不可拖 */
+  inFlight?: boolean
 }
 
 interface WorkspaceSidebarProps {
@@ -111,6 +138,8 @@ interface WorkspaceSidebarProps {
   sessionLoading?: boolean
   // 手动重试入口（错误态的「重试」按钮）。AppLayout 负责真正的重新拉取。
   onReloadTasks?: () => void
+  // 正在进行的对话（它的快照还没落盘，列表里没有它）。置顶渲染，搜索同样参与过滤。
+  inFlightTask?: Task | null
   // Panel width in px (drag-resizable, owned by AppLayout via usePanelWidth)
   width?: number
   // File-tree view: file click → AppLayout openFileTab (codeViewer tab)
@@ -132,6 +161,7 @@ export function WorkspaceSidebar({
   sessionError = '',
   sessionLoading = false,
   onReloadTasks,
+  inFlightTask,
   width,
   onOpenFile,
   workspaceEpoch = 0,
@@ -201,14 +231,25 @@ export function WorkspaceSidebar({
     })
   }, [tasks, orderIndex, sortBy])
 
+  // 搜索口径：标题 + 首条用户消息（判据在纯叶子 sessionListLoad.sessionMatchesQuery，
+  // 与 AppLayout 的标题派生同一处维护）。标题常常不是用户真正问的那句话，只匹配
+  // 标题时搜「github」找不到那条会话。
+  // 搜索口径：标题 + 首条用户消息（判据在纯叶子 sessionListLoad.sessionMatchesQuery，
+  // 与 AppLayout 的标题派生同一处维护）。标题常常不是用户真正问的那句话，只匹配
+  // 标题时搜「github」找不到那条会话。
   const filteredOrdered = useMemo(() => {
     let result = orderedTasks
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      result = result.filter(t => t.title.toLowerCase().includes(q))
+      result = result.filter(t => sessionMatchesQuery(t, searchQuery))
     }
     return result
   }, [orderedTasks, searchQuery])
+
+  // 进行中的那行也过搜索：搜「github」时它必须出现，否则用户照样找不到自己
+  // 正在聊的这条（2026-11-30 人报障的原始场景）。
+  const visibleInFlight = inFlightTask && sessionMatchesQuery(inFlightTask, searchQuery)
+    ? inFlightTask
+    : null
 
   // 失败态文案走纯函数（可测），渲染层不自己拼句子。
   const sessionErrorText = useMemo(
@@ -443,15 +484,16 @@ export function WorkspaceSidebar({
     color: string
   } | null>(null)
 
-  // 分组颜色候选（与后端 sessionGroupService.GROUP_COLORS 对齐）
+  // 分组颜色候选（与后端 sessionGroupService.GROUP_COLORS 对齐）。键是落库值，
+  // 显示色统一来自上方 IDENTITY_COLOR_CLASS（与项目登记共用一张表）。
   const GROUP_COLOR_CHOICES: { key: string; className: string; label: string }[] = [
-    { key: 'gray', className: 'bg-foreground/30', label: '灰色' },
-    { key: 'green', className: 'bg-success', label: '绿色' },
-    { key: 'blue', className: 'bg-[var(--color-input-border-focused)]', label: '蓝色' },
-    { key: 'yellow', className: 'bg-warning', label: '黄色' },
-    { key: 'orange', className: 'bg-[var(--color-popover-header)]', label: '橙色' },
-    { key: 'red', className: 'bg-destructive', label: '红色' },
-    { key: 'purple', className: 'bg-[var(--color-brand)]', label: '紫色' },
+    { key: 'gray', className: IDENTITY_COLOR_CLASS.gray, label: '灰色' },
+    { key: 'green', className: IDENTITY_COLOR_CLASS.green, label: '绿色' },
+    { key: 'blue', className: IDENTITY_COLOR_CLASS.blue, label: '蓝色' },
+    { key: 'yellow', className: IDENTITY_COLOR_CLASS.yellow, label: '黄色' },
+    { key: 'orange', className: IDENTITY_COLOR_CLASS.orange, label: '橙色' },
+    { key: 'red', className: IDENTITY_COLOR_CLASS.red, label: '红色' },
+    { key: 'purple', className: IDENTITY_COLOR_CLASS.purple, label: '紫色' },
   ]
 
   // 分组颜色 → 样式类（与后端 sessionGroupService.GROUP_COLORS 同一套键）。
@@ -852,16 +894,19 @@ export function WorkspaceSidebar({
         </>
       ) : (
       <>
-      {/* 顶部导航区 — mirrors ZCode B1-B4: 新建任务 Ctrl+N / 搜索 Ctrl+K /
-          自动化 / 插件市场, full-width 40px rows (ZC-ALIGN-002 实测) */}
-      <div className="px-3 pt-3 pb-1 flex flex-col gap-0.5">
+      {/* 顶部只留两个动作：新建任务 / 搜索命令面板。会话列表是侧栏的主题，
+          应用级页面（自动化 / 插件市场 / 开发环境 / 模型管理）已移入窗口菜单
+          （TitleBar ≡）与命令面板（Ctrl+K），不再在侧栏顶部占四行抢焦点。
+          键位徽标只给真有快捷键的动作显示，且从 shared/keymap.ts 单一真源派生
+          （keyLabelFor）；全部真实全局快捷键仍汇总在侧栏底部 <details>。 */}
+      <div className="px-3 pt-3 pb-2 flex flex-col gap-0.5 border-b border-border">
         <button
           onClick={onNewTask}
           className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
         >
           <Icon name="new-task" size={15} className="flex-shrink-0" />
           <span className="flex-1">新建任务</span>
-          <span className="text-xs text-foreground-muted">Ctrl+N</span>
+          <span className="text-xs text-foreground-muted">{keyLabelFor('newTask')}</span>
         </button>
         <button
           onClick={() => window.dispatchEvent(new Event('khy:open-command-center'))}
@@ -869,62 +914,8 @@ export function WorkspaceSidebar({
         >
           <Icon name="search" size={15} className="flex-shrink-0" />
           <span className="flex-1">搜索</span>
-          <span className="text-xs text-foreground-muted">Ctrl+K</span>
+          <span className="text-xs text-foreground-muted">{keyLabelFor('commandCenter')}</span>
         </button>
-        <button
-          onClick={() => { window.location.hash = '#/automations' }}
-          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
-        >
-          <Icon name="automation" size={15} className="flex-shrink-0" />
-          <span className="flex-1">自动化</span>
-        </button>
-        <button
-          onClick={() => { window.location.hash = '#/settings/plugins' }}
-          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
-        >
-          <Icon name="plugins" size={15} className="flex-shrink-0" />
-          <span className="flex-1">插件市场</span>
-        </button>
-        <button
-          onClick={() => { window.location.hash = '#/environments' }}
-          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
-        >
-          <Icon name="code" size={15} className="flex-shrink-0" />
-          <span className="flex-1">开发环境</span>
-        </button>
-        {/* 模型管理：主窗内的第三个入口（另两个是 Ctrl+Shift+M 与窗口菜单，都开
-            独立无框窗）。走 hash 整屏替换分支，页面顶栏自带无条件「返回工作区」
-            出口（ModelsPage 块0）—— 侧栏进来也出得去。 */}
-        <button
-          onClick={() => { window.location.hash = '#/model-manager' }}
-          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
-        >
-          <Icon name="plugins" size={15} className="flex-shrink-0" />
-          <span className="flex-1">模型管理</span>
-        </button>
-      </div>
-
-      {/* 搜索栏 */}
-      <div className="px-3 pb-2 border-b border-border">
-        <div className="relative">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => onSearchChange(e.target.value)}
-            placeholder="搜索任务…"
-            className="w-full bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus:border-input-border-focused focus:outline-none transition-colors"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => onSearchChange('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors"
-              title="清空搜索"
-              aria-label="清空搜索"
-            >
-              <Icon name="close" size={10} />
-            </button>
-          )}
-        </div>
       </div>
 
       {/* 视图切换 + 排序 — ZCode 实测 tab 为「项目/分组」（a329/a330），
@@ -956,11 +947,37 @@ export function WorkspaceSidebar({
           onChange={e => setSortBy(e.target.value as 'updatedAt' | 'createdAt')}
           title="排序方式"
           aria-label="排序方式"
-          className="khy-select text-xs bg-input border border-input-border rounded-md px-2.5 py-1.5 text-foreground-muted focus:border-input-border-focused focus:outline-none transition-colors"
+          className="khy-select text-xs bg-transparent border-0 rounded-md pl-1 py-1.5 text-foreground-muted hover:text-foreground hover:bg-surface-hover focus:outline-none transition-colors cursor-pointer"
         >
           <option value="updatedAt">更新时间</option>
           <option value="createdAt">创建时间</option>
         </select>
+      </div>
+
+      {/* 会话过滤（局部）：只按任务标题过滤，不是全局搜索。挪到 tab 行之下、
+          列表节头之上 —— 与它作用的列表在一起；此前紧贴顶部「搜索」按钮，
+          两条「搜索」相邻却语义不同（一条开命令面板，一条只过滤标题）。
+          占位符写「筛选」而不是「搜索」，把两件事在文字上也分开。 */}
+      <div className="px-3 pt-2 pb-1">
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => onSearchChange(e.target.value)}
+            placeholder="筛选任务…"
+            className="w-full bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:border-input-border-focused focus:outline-none transition-colors"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => onSearchChange('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center text-foreground-subtle hover:text-foreground hover:bg-surface-hover transition-colors"
+              title="清空筛选"
+              aria-label="清空筛选"
+            >
+              <Icon name="close" size={10} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 任务列表 — 横向不留内边距：行的左缘由行内 px-3 决定，与上方各区块的
@@ -991,13 +1008,13 @@ export function WorkspaceSidebar({
             <span className="font-medium">正在读取会话列表…</span>
             <span className="text-xs text-foreground-muted mt-1">正在从本机会话库加载</span>
           </div>
-        ) : filteredOrdered.length === 0 && !searchQuery ? (
+        ) : filteredOrdered.length === 0 && !searchQuery && !visibleInFlight ? (
           <div className="flex flex-col items-center justify-center h-full text-foreground-muted text-sm py-12">
             <span className="mb-3 text-foreground-muted"><Icon name="folder" size={32} /></span>
             <span className="font-medium">还没有任务</span>
             <span className="text-xs text-foreground-muted mt-1">{describeSessionListEmpty(false)}</span>
           </div>
-        ) : filteredOrdered.length === 0 && searchQuery ? (
+        ) : filteredOrdered.length === 0 && searchQuery && !visibleInFlight ? (
           <div className="flex flex-col items-center justify-center h-full text-foreground-muted text-sm py-12">
             <span className="mb-3 text-foreground-muted"><Icon name="search" size={32} /></span>
             <span className="font-medium">没有匹配的任务</span>
@@ -1005,11 +1022,29 @@ export function WorkspaceSidebar({
           </div>
         ) : (
           <div className="space-y-1">
+            {/* 正在进行的对话：置顶，不进任何文件夹（它连快照都还没有，归不进项目）。
+                不可点不可拖 —— 它就是用户此刻正在看的那一屏。 */}
+            {visibleInFlight && (
+              <div className="px-3 pb-1.5">
+                <div
+                  className="w-full text-left px-3 py-2.5 rounded-lg bg-selected/40 ring-1 ring-brand/20"
+                  title="正在进行的对话：等这一轮收尾后，它会以正式会话出现在列表里"
+                >
+                  <div className="flex items-center gap-2.5 pr-8">
+                    <span aria-hidden="true" className="w-2.5 h-2.5 flex-shrink-0 flex items-center justify-center">
+                      <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
+                    </span>
+                    <span className="text-sm font-medium truncate flex-1 text-foreground" title={visibleInFlight.title}>{visibleInFlight.title}</span>
+                    <span className="text-[11px] text-foreground-muted shrink-0">进行中</span>
+                  </div>
+                </div>
+              </div>
+            )}
             {/* 视图节头:标题随 tab 变化(项目/分组);收起按钮必须留在可见区，
                 否则收起后无法再展开（此前整块包在 !collapsed 里 = 折叠即死路） */}
             <div className="px-3 py-1.5 text-xs font-medium text-foreground flex items-center justify-between">
               <span>{viewMode === 'grouped' ? '分组' : '项目'}</span>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-1">
                 {viewMode === 'grouped' && (
                   <button
                     onClick={() => setGroupDialog({ mode: 'create', value: '', color: 'blue' })}
@@ -1095,7 +1130,10 @@ export function WorkspaceSidebar({
                       // 分组身份标记：系统组用 # （自动规则，固定 ID），用户组用颜色点。
                       // 两者一眼可分 —— 用户需要知道哪些能改、哪些不能。
                       folder.groupRef.kind === 'system' ? (
-                        <span className="text-foreground-muted text-[11px] flex-shrink-0" aria-hidden="true">#</span>
+                        <span
+                          className="text-foreground-muted text-[11px] flex-shrink-0"
+                          title="系统自动分组：按来源与最近活跃自动归类，不能改名或删除"
+                        >#</span>
                       ) : (
                         <span
                           className={`w-[3px] h-3.5 rounded-full flex-shrink-0 ${groupColorClass(folder.groupRef.color)}`}
@@ -1103,7 +1141,7 @@ export function WorkspaceSidebar({
                         />
                       )
                     )}
-                    <span className={`truncate flex-1 text-left ${folder.inferred ? 'text-foreground-muted' : ''}`}>
+                    <span title={folder.name} className={`truncate flex-1 text-left ${folder.inferred ? 'text-foreground-muted' : ''}`}>
                       {folder.name}
                     </span>
                     <span className="text-foreground-muted flex-shrink-0">{folder.items.length}</span>
@@ -1151,17 +1189,6 @@ export function WorkspaceSidebar({
                       </button>
                     )}
                   </div>
-                  {/* 推测项目名的路径副行（[DESIGN-ARCH-177] §3.3）：让「父目录冒充
-                      项目」这类问题自暴露。只在 inferred 态渲染 —— 已登记项的路径
-                      已被用户认可为身份，再显示路径只是噪音 */}
-                  {folder.kind === 'project' && folder.inferred && folder.projectPath && (
-                    <div
-                      className="px-3 pb-1 mt-[-2px] ml-[18px] text-[11px] text-foreground-muted truncate"
-                      title={folder.projectPath}
-                    >
-                      {folder.projectPath}
-                    </div>
-                  )}
                   {folder.kind === 'group' && folder.groupRef && folderMenuOpen && (
                     <div
                       role="menu"
@@ -1263,17 +1290,19 @@ export function WorkspaceSidebar({
                                     会话对象里没有运行状态字段（AppLayout 的
                                     listSessions 映射也只有 id/title/cwd/时间），
                                     所以运行中/完成/失败这套语义暂时没有数据来源。
-                                    此处先做激活态改造（品牌色 + 光晕），
-                                    语义映射待数据层补上 running/done/error 后再接。 */}
-                                <span
-                                  aria-hidden="true"
-                                  className={`w-2.5 h-2.5 rounded-full flex-shrink-0 transition-colors ${
-                                    activeTaskId === task.id
-                                      ? 'bg-brand ring-2 ring-brand/25'
-                                      : 'bg-foreground/20'
-                                  }`}
-                                />
-                                <span className="text-sm font-medium truncate flex-1">{task.title}</span>
+                                    激活态给足视觉重量（品牌色 + 光晕），非激活
+                                    压到 6px 的弱圆点 —— 50 行同尺寸灰点是纯噪音。
+                                    外层槽位尺寸固定，激活切换时标题不跳。 */}
+                                <span aria-hidden="true" className="w-2.5 h-2.5 flex-shrink-0 flex items-center justify-center">
+                                  <span
+                                    className={`rounded-full transition-colors ${
+                                      activeTaskId === task.id
+                                        ? 'w-2.5 h-2.5 bg-brand ring-2 ring-brand/25'
+                                        : 'w-1.5 h-1.5 bg-foreground-subtle/40'
+                                    }`}
+                                  />
+                                </span>
+                                <span className="text-sm font-medium truncate flex-1" title={task.title}>{task.title}</span>
                               </div>
                               <div className="text-xs text-foreground-muted mt-1 pl-5">
                                 {formatTime(task.updatedAt)}
@@ -1345,7 +1374,7 @@ export function WorkspaceSidebar({
                                           void moveTaskToGroup(task.id, g.id)
                                           setTaskMenuId(null)
                                         }}
-                                        className="w-full text-left px-3 py-1.5 text-foreground hover:bg-surface-hover transition-colors truncate"
+                                        className="w-full text-left px-3 py-1.5 text-foreground hover:bg-surface-hover transition-colors truncate" title={g.name}
                                       >
                                         {g.name}
                                       </button>
@@ -1393,7 +1422,7 @@ export function WorkspaceSidebar({
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="w-2.5 h-2.5 rounded-full bg-foreground/20 flex-shrink-0" />
-                      <span className="text-sm truncate flex-1">{task.title}</span>
+                      <span className="text-sm truncate flex-1" title={task.title}>{task.title}</span>
                     </div>
                     <div className="text-xs text-foreground-muted mt-1 pl-5">
                       {formatTime(task.updatedAt)}
@@ -1406,9 +1435,29 @@ export function WorkspaceSidebar({
         )}
       </div>
 
+      {/* 全局快捷键汇总（P2-12）—— 顶部导航只给「真有快捷键」的入口显示行尾
+          徽标（新建任务 / 搜索 / 模型管理）；自动化 / 插件市场 / 开发环境在
+          keymap 表里没有任何绑定，不补假键位、也不留半截信息，改在这里用仓内
+          既有 <details> 折叠形态（KeyManagerPage / PluginMarketplace 同款）统一
+          汇总当前真实可用的全局快捷键。键位文案从 KEY_BINDINGS 单一真源逐条
+          派生，不手写字符串；表里没有的动作永远不会出现在这块列表里。 */}
+      <details className="border-t border-border px-3 py-2">
+        <summary className="text-[11px] font-medium text-foreground-muted cursor-pointer select-none">
+          全局快捷键
+        </summary>
+        <div className="mt-1.5 flex flex-col gap-0.5 max-h-60 overflow-auto">
+          {KEY_BINDINGS.map((b) => (
+            <div key={b.action} className="flex items-center justify-between gap-2 px-1">
+              <span className="text-xs text-foreground-muted">{b.label}</span>
+              <span className="text-xs text-foreground-muted font-mono flex-shrink-0">{b.keys}</span>
+            </div>
+          ))}
+        </div>
+      </details>
+
       {/* 账户区 — mirrors ZCode sidebar footer: avatar+name chip(has_menu) | remote | settings
           (ZC-ALIGN-002 C1-C3). Replaces the removed bottom StatusBar. */}
-      <div className="bg-header border-t border-border px-3 py-2 flex items-center gap-1 select-none">
+      <div className="bg-header border-t border-border px-3 py-2 flex items-center gap-1.5 select-none">
         <div ref={accountMenuRef} className="relative flex-1 min-w-0">
           <button
             onClick={() => { setAccountMenuOpen((v) => !v); setAccountSubmenu(null) }}
@@ -1419,14 +1468,14 @@ export function WorkspaceSidebar({
           >
             {/* 默认头像是桌宠抠图立绘：原图四周留白多，放大 1.4 倍才在 28px 圈里看得清脸；
                 外圈 overflow-hidden 兜住，免得画到名字上。自选头像按原图铺满，不缩放。 */}
-            <span className="w-7 h-7 rounded-full overflow-hidden flex-shrink-0">
+            <span className="w-[30px] h-[30px] rounded-full overflow-hidden flex-shrink-0">
               {accountAvatar.dataUrl ? (
                 <img src={accountAvatar.dataUrl} alt="" className="w-full h-full object-cover" />
               ) : (
                 <img src={accountAvatar.defaultUrl} alt="" className="w-full h-full object-cover scale-[1.4]" />
               )}
             </span>
-            <span className="text-sm font-medium text-foreground truncate">{accountName}</span>
+            <span className="text-sm font-medium text-foreground truncate" title={accountName}>{accountName}</span>
             <Icon name="chevron-down" size={10} className="text-foreground-subtle flex-shrink-0" />
           </button>
 
@@ -1613,7 +1662,7 @@ export function WorkspaceSidebar({
                 <Icon name="arrow-up" size={12} />
               </button>
             </div>
-            <div className="text-[11px] text-foreground-muted mb-3 truncate">
+            <div className="text-[11px] text-foreground-muted mb-3 truncate" title={`默认项目名：${baseName(projectDialog.path) || '—'}`}>
               默认项目名：{baseName(projectDialog.path) || '—'}
             </div>
             <div className="text-xs text-foreground-muted mb-1">显示名</div>
@@ -1789,7 +1838,7 @@ function MenuItem({
       onClick={onClick}
       className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-foreground hover:bg-surface-hover transition-colors"
     >
-      <span className="flex-1 truncate">{label}</span>
+      <span className="flex-1 truncate" title={label}>{label}</span>
       {checked && <Icon name="check" size={12} className="text-brand flex-shrink-0" />}
     </button>
   )

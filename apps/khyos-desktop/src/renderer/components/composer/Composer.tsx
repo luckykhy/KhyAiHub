@@ -3,10 +3,11 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useAppDispatch, useAppSelector } from '../../state/store'
 import { store } from '../../state/store'
-import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPrompt, clearSessionLoadError, setCurrentSession } from '../../state/messageSlice'
+import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPrompt, clearSessionLoadError, setCurrentSession, finalizeDesktopTranscriptTurn, setDesktopTranscriptSessionId } from '../../state/messageSlice'
+import { createDesktopTurnTranscript } from '../../../shared/desktopTranscript'
 import { beginToolTurn } from '../../state/toolExecutionSlice'
 import { addToast } from '../../state/toastSlice'
-import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, refreshModelCatalog, type ModelOption } from '../../utils/useModelCatalog'
+import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, refreshModelCatalog, describeModelListDiagnostics, type ModelOption } from '../../utils/useModelCatalog'
 import { ModeSelector, DEFAULT_AGENT_MODE } from './ModeSelector'
 import { Icon } from '../ui/Icon'
 import { ATTACHMENT_ICON, attachmentKind, attachmentTint, extensionsOf, type AttachmentKind } from './attachmentKind'
@@ -14,6 +15,14 @@ import { AttachmentList, type ComposerAttachment } from './AttachmentList'
 import { preparePastedImage } from './imagePaste'
 import { Spinner } from '../ui/Spinner'
 import { formatCompactNumber } from '../../shared/compactNumber'
+import {
+  CTX_LIMIT_SLIDER_MIN,
+  CTX_LIMIT_STORAGE_KEY,
+  effectiveContextLimit,
+  parseStoredContextLimit,
+  reconcileContextLimitWithMaxKnown,
+  sliderDisplayLimit,
+} from '../../shared/aiChatContextLimit'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 import {
   runSlashToSession,
@@ -28,6 +37,25 @@ type MentionType = '@' | '#' | '$' | '/' | null
 // 附件以绝对路径进来；chip 只显示文件名，完整路径留给 title（Windows 路径一行
 // 可达 80+ 字符，多个附件叠起来会撑掉输入区上方的两三行）。
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p
+
+// 上下文上限滑杆的持久化（renderer localStorage —— 该值唯一真源，无第二份）。
+// 读原始串交给 parseStoredContextLimit 校验，写 null 即移除键；localStorage
+// 不可用（隐私模式等）时滑杆退化为会话内记忆，不发请求带坏值。
+const readStoredCtxLimitRaw = (): string | null => {
+  try {
+    return window.localStorage.getItem(CTX_LIMIT_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+const persistCtxLimit = (v: number | null) => {
+  try {
+    if (v == null) window.localStorage.removeItem(CTX_LIMIT_STORAGE_KEY)
+    else window.localStorage.setItem(CTX_LIMIT_STORAGE_KEY, String(v))
+  } catch {
+    /* localStorage 写失败：保留内存态即可，下次会话回到默认 */
+  }
+}
 
 // 附件模型与列表渲染在 ./AttachmentList.tsx（ComposerAttachment 从那里导出）：
 // 格式判定在 ./attachmentKind.ts，纯叶、可单测，chip、@ 上下文列表、文件选择
@@ -111,7 +139,21 @@ function AddContextButton({
 // （tokenUsageService）。ZCode 弹窗里的「分类明细（消息/MCP 工具/系统提示词…）
 // + 缓存命中率」需要后端分类统计，本端只有总量估算 —— 弹窗如实说明这一点，
 // 不给造出来的百分比。
-function ContextUsageButton({ used, total, error }: { used: number; total: number; error: string }) {
+function ContextUsageButton({
+  used,
+  total,
+  error,
+  maxKnown,
+  limit,
+  onLimitChange,
+}: {
+  used: number
+  total: number
+  error: string
+  maxKnown: number
+  limit: number | null
+  onLimitChange: (v: number | null) => void
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -156,6 +198,50 @@ function ContextUsageButton({ used, total, error }: { used: number; total: numbe
                 style={{ width: `${Math.min(100, pct)}%` }}
               />
             </div>
+            {/* 上下文上限滑杆（分母手动挡）。整块钉死在 maxKnown 就绪上：天花板
+                未就绪时无从谈起，硬渲染只会得到非法的 min>max 区间。步长 4096
+                让提交值保持可读刻度（下限 32768 与目录天花板都是 4096 的整倍数）。
+                持久化钉在 pointerup/keyup 提交而非 onChange——拖动中高频 setItem
+                会抖；恢复默认与上界复检各自显式持久化。 */}
+            {maxKnown >= CTX_LIMIT_SLIDER_MIN && (
+              <div className="mt-3 pt-2 border-t border-popover-border">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground-muted">上下文上限</span>
+                  {limit != null && (
+                    <button
+                      onClick={() => {
+                        onLimitChange(null)
+                        persistCtxLimit(null)
+                      }}
+                      className="text-xs text-foreground-muted hover:text-foreground transition-colors"
+                    >
+                      恢复默认
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="range"
+                  min={CTX_LIMIT_SLIDER_MIN}
+                  max={maxKnown}
+                  step={4096}
+                  value={sliderDisplayLimit(limit, total, maxKnown)}
+                  aria-label="上下文上限"
+                  className="mt-2 w-full accent-brand"
+                  onChange={(e) => onLimitChange(Number(e.target.value))}
+                  onPointerUp={() => persistCtxLimit(limit)}
+                  onKeyUp={() => persistCtxLimit(limit)}
+                />
+                <p className="mt-1.5 text-xs text-foreground-muted leading-relaxed">
+                  {(() => {
+                    const eff = effectiveContextLimit(limit, total)
+                    if (limit == null) return '拖动设置对话上下文上限，下一条消息生效；实际不超过当前模型窗口。'
+                    if (eff != null && eff < limit)
+                      return `已设 ${formatCompactNumber(limit)}，生效上限 ${formatCompactNumber(eff)}（当前模型窗口是硬顶）。`
+                    return `已设 ${formatCompactNumber(limit)}，下一条消息生效。`
+                  })()}
+                </p>
+              </div>
+            )}
             {error ? (
               <p className="mt-2 text-xs text-destructive">{error}</p>
             ) : (
@@ -283,18 +369,41 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   const [query, setQuery] = useState('')
   const [providerKey, setProviderKey] = useState('')
   const [cursor, setCursor] = useState(0)
+  const [diagExpanded, setDiagExpanded] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   // 就地订阅同一份模块级目录：catalogOptions 是 useModelCatalog 的模块级单例，
   // 由 Composer 与首屏面板共享，所以这里再订阅一次不产生第二次采集，只是多一个
   // 订阅者。重试按钮要的是 loading 态——父组件把 options/error 当 props 传下来，
   // 但 loading 不在其中，而按钮必须在采集中禁用，否则连点会打出并发采集。
   const catalog = useModelCatalog()
+  // 采集诊断的渲染位（T-053 回传）：终端 /model 把「隐藏了哪些通道、为什么、过滤了
+  // 几个模型」当脚注打出来，桌面此前整包吞掉——兜底态（静态目录）与正常态长得
+  // 一模一样，用户没有任何线索。这里与终端同一批文案（进度旁白已在渲染函数滤掉）。
+  const diagLines = describeModelListDiagnostics(catalog.diagnostics)
+
+  // 弹层高度上限：bottom-full 向上展开，超出「触发钮到视口顶」的可用空间就会把
+  // 搜索框与提供商列表顶出窗口、模型行全都够不着。模型行全量后弹层自然高约
+  // 490px，而采集修复前桌面只有静态目录（自然高约 250px），这个上限从未被需要过。
+  // 打开时量一次、resize 重量；内部两块（提供商 96px / 模型 224px）保留各自滚动区，
+  // 外层滚动只是空间不够时的兜底。
+  const [popupMaxH, setPopupMaxH] = useState(0)
+  useEffect(() => {
+    if (!open) return
+    const measure = () => {
+      const top = ref.current?.getBoundingClientRect().top ?? 0
+      setPopupMaxH(Math.max(180, Math.min(560, top - 12)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [open])
 
   // 关闭即清 providerKey：activeKey 把 providerKey 排在当前选中模型之前，
   // 不清的话重开面板停在上次点过的那家，而不是当前选中模型所在家。
   const close = () => {
     setOpen(false)
     setProviderKey('')
+    setDiagExpanded(false)
   }
 
   useEffect(() => {
@@ -377,7 +486,8 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
       </button>
       {open && (
         <div
-          className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden animate-slide-down z-50"
+          className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-y-auto animate-slide-down z-50"
+          style={{ maxHeight: popupMaxH || undefined }}
           onKeyDown={onKeyDown}
         >
           <div className="px-3 py-2 border-b border-popover-border">
@@ -422,7 +532,7 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
                     type="button"
                     disabled={catalog.loading}
                     onClick={() => void refreshModelCatalog()}
-                    className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:opacity-50"
+                    className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
                   >
                     {catalog.loading ? '重试中…' : '重试'}
                   </button>
@@ -474,6 +584,46 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
               )}
             </div>
           </div>
+
+          {/* ── 采集诊断脚注 + 刷新入口 ──────────────────────────── */}
+          {/* 为什么单开一块：兜底态 groups.length>0，上面「空态才显示重试」的分支
+              永远不出现，静态目录态没有任何自救路径；采集 notice（隐藏通道/过滤
+              计数）同理。终端把这些当脚注打，桌面这里同源展示。
+              默认只露第一行结论、其余收进「查看全部」：弹层向上展开、高度预算有限，
+              全量渲染会把模型行顶出窗口（2026-11-30 实测：半屏 [n/18] 进度行，
+              用户选不到模型）。进度旁白已在 describeModelListDiagnostics 滤掉，
+              这里再收一道折叠，双保险。 */}
+          {diagLines.length > 0 && (
+            <div className="border-t border-popover-border px-3 py-2 space-y-1.5">
+              <div className="text-[10px] text-foreground-muted leading-relaxed">{diagLines[0]}</div>
+              {diagLines.length > 1 && !diagExpanded && (
+                <button
+                  type="button"
+                  onClick={() => setDiagExpanded(true)}
+                  className="text-[10px] text-foreground-muted underline hover:text-foreground"
+                >
+                  查看全部 {diagLines.length} 条诊断
+                </button>
+              )}
+              {diagExpanded && (
+                <div className="max-h-40 overflow-auto space-y-1">
+                  {diagLines.map((line, i) => (
+                    <div key={i} className="text-[10px] text-foreground-muted leading-relaxed">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={catalog.loading}
+                onClick={() => void refreshModelCatalog()}
+                className="rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-popover-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
+              >
+                {catalog.loading ? '重新采集中…' : '重新采集'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -608,6 +758,7 @@ export function Composer({
   onModelChange,
   agentMode = DEFAULT_AGENT_MODE,
   onModeChange,
+  workspacePath = '',
 }: {
   // 当前选中模型的展示名（App 用 getModelOptionLabel 解析后传入）。此前这个 prop
   // 被解构并使用，却没写进类型里 —— App.tsx 传它时一直是类型错误。
@@ -630,6 +781,9 @@ export function Composer({
   // 模式选择器（ZCode G0b「切换模式」combobox）
   agentMode?: string
   onModeChange?: (mode: string) => void
+  // 工作区与稳定任务 id 必须进入 aiSend.options；只存 UI state 会让宿主
+  // 无法构造会话级权限模式与 collaboration trace context。
+  workspacePath?: string
 }) {
   const [input, setInput] = useState('')
   const [mentionType, setMentionType] = useState<MentionType>(null)
@@ -671,11 +825,22 @@ export function Composer({
   const [ctxUsed, setCtxUsed] = useState(0)
   const [ctxTotal, setCtxTotal] = useState(0)
   const [ctxError, setCtxError] = useState('')
+  // 上下文上限手动挡：null = 未手动设置（跟随后端预算默认），数值经 chatOpts
+  // 送后端 _resolveContextBudget 钳位（模型真实窗口是硬顶，只降不升）。
+  const [ctxLimit, setCtxLimit] = useState<number | null>(() => parseStoredContextLimit(readStoredCtxLimitRaw()))
+  const [ctxMaxKnown, setCtxMaxKnown] = useState(0)
   // P3-7③：模型选项表（host 采集的终端同源选项 + presets 静态目录兜底，
   // 经模块级缓存共享）——handleSend 用它把选中 provider 的 channel 钉进
   // options.preferredAdapter。
   const catalog = useModelCatalog()
   const catalogOptions = catalog.options
+  const [familyProfileId, setFamilyProfileId] = useState('')
+  useEffect(() => {
+    const api = (window as unknown as { __KHYOS__?: { getSettings?: () => Promise<Record<string, unknown>> } }).__KHYOS__
+    api?.getSettings?.().then((settings) => {
+      setFamilyProfileId(typeof settings.familyProfileId === 'string' ? settings.familyProfileId : '')
+    }).catch(() => { /* main also applies the persisted selection as a fallback */ })
+  }, [])
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mentionRef = useRef<HTMLDivElement>(null)
   // 斜杠拦截的在途闭锁：拦截等待清单往返期间，同一条 / 输入可能被再次回车。
@@ -687,7 +852,7 @@ export function Composer({
   // contextWindowLimit），否则会恒显示 128000。
   const refreshContextEstimate = useCallback((currentInput: string, currentModel?: string) => {
     const api = (window as unknown as {
-      __KHYOS__?: { estimateContextSize?: (text?: string, model?: string) => Promise<{ ok: boolean; estimate?: { used: number; total: number }; error?: string }> }
+      __KHYOS__?: { estimateContextSize?: (text?: string, model?: string) => Promise<{ ok: boolean; estimate?: { used: number; total: number; maxKnown?: number }; error?: string }> }
     }).__KHYOS__
     if (!api?.estimateContextSize) {
       setCtxError('上下文估算不可用：preload 未注入 __KHYOS__，请重启应用')
@@ -700,6 +865,14 @@ export function Composer({
         setCtxUsed(res.estimate.used)
         setCtxTotal(res.estimate.total)
         setCtxError('')
+        // maxKnown 就绪后的上界复检：真源表缩水时钳回并回写，保住「我要顶格」的意图
+        const maxKnown = Number(res.estimate.maxKnown) || 0
+        setCtxMaxKnown(maxKnown)
+        setCtxLimit((prev) => {
+          const reconciled = reconcileContextLimitWithMaxKnown(prev, maxKnown)
+          if (reconciled !== prev) persistCtxLimit(reconciled)
+          return reconciled
+        })
       } else {
         setCtxError(res?.error || '上下文估算失败：host 进程无响应，请重启应用')
       }
@@ -1106,10 +1279,22 @@ export function Composer({
     dispatch(clearSessionLoadError())
     dispatch(addMessage(userMsg))
     const assistantId = `a_${Date.now()}`
+    const activeSessionId = store.getState().message.currentSessionId || ''
+    const assistantTranscript = createDesktopTurnTranscript({
+      turnId: assistantId,
+      sessionId: activeSessionId,
+    })
     // 本轮工具执行归属这条助手消息：渲染层据此把过程挂回本轮的提问下面，
     // 而不是挂成一个全局块（那会跟着会话一起漂移）。
     dispatch(beginToolTurn({ messageId: assistantId }))
-    dispatch(addMessage({ id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), status: 'streaming' }))
+    dispatch(addMessage({
+      id: assistantId,
+      role: 'assistant',
+      content: '',
+      timestamp: Date.now(),
+      status: 'streaming',
+      transcript: assistantTranscript,
+    }))
     dispatch(setStreaming(true))
     dispatch(recordLastPrompt(displayText))
     setSending(true)
@@ -1133,6 +1318,10 @@ export function Composer({
           errorType?: string
           toolCallCount?: number
           sessionId?: string
+          turnId?: string
+          terminalNotice?: string
+          model?: string
+          adapter?: string
         }>
       }
     }).__KHYOS__
@@ -1156,10 +1345,21 @@ export function Composer({
     // 选中态是上一次运行留下的、本次采集已没有它，绝不能从 id 字符串反推出
     // 模型名继续钉（会请求一个已消失的模型），交给网关默认通道。
     const sendOptions: Record<string, unknown> = { ...resolveModelPins(modelId ?? '', catalogOptions) }
+    // Empty selection preserves legacy gateway behavior. Only profileId crosses
+    // IPC; host resolves the vault credential in-process for this request.
+    if (familyProfileId) sendOptions.profileId = familyProfileId
+    // 上下文上限手动挡：null = 跟随后端预算默认；数值经 host chatOpts 进
+    // _resolveContextBudget 的 Math.min 钳位（模型真实窗口是硬顶，只降不升）。
+    if (ctxLimit != null) sendOptions.contextWindowLimit = ctxLimit
     // 会话续写：带上当前会话 id，host 会把这一轮追加到同一条 .khy/sessions 链上
     // （手机 9413 / TUI 读的是同一份）。空 id = 新任务，host 自铸 id 并在回帧里带回。
-    const activeSessionId = store.getState().message.currentSessionId || ''
     if (activeSessionId) sendOptions.sessionId = activeSessionId
+    sendOptions.clientTurnId = assistantId
+    // 人机协作上下文：模式与工作区是宿主权限边界的输入，taskId 必须是稳定
+    // 会话 id；新任务尚未落库时明确传空串，由宿主按“无 taskId”处理。
+    sendOptions.agentMode = agentMode
+    sendOptions.workspacePath = workspacePath
+    sendOptions.taskId = activeSessionId
     api.aiSend({ prompt: payloadPrompt, options: sendOptions }).then((res) => {
       // 第一轮新建的会话：后续轮次必须落在同一 id 上，侧栏也要立刻看到这条任务。
       // 只有用户没在这轮期间切换会话/新建任务时才认领，避免把界面拽回旧会话。
@@ -1172,33 +1372,53 @@ export function Composer({
         dispatch(setCurrentSession(settledSessionId))
         window.dispatchEvent(new CustomEvent('khy:sessions-changed', { detail: settledSessionId }))
       }
-      if (res?.ok && res.text) {
-        dispatch(updateMessage({ id: assistantId, updates: { content: res.text, status: 'complete' } }))
-        dispatch(setMessageStatus({ id: assistantId, status: 'complete' }))
-      } else if (res?.ok && res.empty) {
-        const chan = res.actualAdapter || res.provider || '未知通道'
-        dispatch(updateMessage({
-          id: assistantId,
-          updates: {
-            content: `网关通道 ${chan} 已收到模型答复但未返回正文${res.fallbackReason ? `（fallback：${res.fallbackReason}）` : ''}。请运行 khy gateway status 查看通道健康`,
-            status: 'error',
-            error: 'empty reply',
-          },
-        }))
-      } else if (res?.ok) {
-        dispatch(updateMessage({ id: assistantId, updates: { content: '', status: 'complete' } }))
+      if (settledSessionId) {
+        dispatch(setDesktopTranscriptSessionId({ id: assistantId, sessionId: settledSessionId }))
+      }
+      dispatch(finalizeDesktopTranscriptTurn({
+        id: assistantId,
+        sessionId: settledSessionId || activeSessionId,
+        result: {
+          ok: res?.ok === true,
+          text: res?.text,
+          terminalNotice: res?.terminalNotice,
+          error: res?.ok === true ? undefined : res?.error || res?.fallbackReason,
+          model: res?.model,
+          provider: res?.provider,
+          adapter: res?.actualAdapter || res?.adapter,
+        },
+      }))
+      if (res?.ok) {
+        dispatch(setMessageStatus({ id: assistantId, status: res.empty ? 'error' : 'complete' }))
+        if (res.empty) {
+          const chan = res.actualAdapter || res.provider || '未知通道'
+          dispatch(updateMessage({
+            id: assistantId,
+            updates: {
+              error: `网关通道 ${chan} 已收到模型答复但未返回正文${res.fallbackReason ? `（fallback：${res.fallbackReason}）` : ''}。请运行 khy gateway status 查看通道健康`,
+            },
+          }))
+        }
       } else {
         const chan = res?.actualAdapter || res?.provider || ''
         const detail = res?.error || res?.fallbackReason || '请运行 khy gateway status 检查通道配置'
         dispatch(updateMessage({
           id: assistantId,
-          updates: { content: `AI 网关调用失败${chan ? `（通道 ${chan}）` : ''}：${detail}`, status: 'error', error: res?.error },
+          updates: {
+            status: 'error',
+            error: `AI 网关调用失败${chan ? `（通道 ${chan}）` : ''}：${detail}`,
+          },
         }))
       }
       dispatch(setStreaming(false))
       setSending(false)
     }).catch((err: unknown) => {
-      dispatch(updateMessage({ id: assistantId, updates: { content: `AI 请求失败：${String(err)}，请稍后重试`, status: 'error', error: String(err) } }))
+      dispatch(finalizeDesktopTranscriptTurn({
+        id: assistantId,
+        sessionId: activeSessionId,
+        result: { ok: false, text: '', error: String(err) },
+      }))
+      dispatch(updateMessage({ id: assistantId, updates: { status: 'error', error: String(err) } }))
       dispatch(setStreaming(false))
       setSending(false)
     })
@@ -1471,7 +1691,14 @@ export function Composer({
                 {/* P3-6: 上下文已用/总量 按钮 — 对齐 ZCode 实测 a57
                     「上下文已用 X / 总量 Y」+ G0d 用量弹窗（点开看容量与占比） */}
                 {ctxTotal > 0 && (
-                  <ContextUsageButton used={ctxUsed} total={ctxTotal} error={ctxError} />
+                  <ContextUsageButton
+                    used={ctxUsed}
+                    total={ctxTotal}
+                    error={ctxError}
+                    maxKnown={ctxMaxKnown}
+                    limit={ctxLimit}
+                    onLimitChange={setCtxLimit}
+                  />
                 )}
                 {/* P3-6①: 运行中后台任务计数按钮（i18n chat.composer.backgroundWorks；
                     count=0 时隐藏，与 ZCode 空态行为一致） */}

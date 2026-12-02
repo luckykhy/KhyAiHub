@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-287-33K8PPXC
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // 进程监视器（窗口菜单 → 进程监视器；ZCode M1 processMonitor 的 khy-os 等效实现）。
 // 显示四进程架构的真实存活状态：main / host / scheduler + 渲染窗口数。
@@ -113,7 +114,7 @@ export function ProcessMonitorDialog({ onClose }: { onClose: () => void }) {
             </div>
             {!info.host?.alive && (
               <div className="px-3 pb-3 text-xs text-foreground-muted">
-                host 未存活：Agent 能力（会话列表/模型/网关）不可用，请重启 KhyOS Desktop。
+                host 未存活：Agent 能力（会话列表/模型/网关）不可用，请重启 {APP_BRAND_NAME} Desktop。
               </div>
             )}
           </div>
