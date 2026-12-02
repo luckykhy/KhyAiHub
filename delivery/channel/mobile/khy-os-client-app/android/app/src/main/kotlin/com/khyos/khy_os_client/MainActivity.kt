@@ -37,6 +37,7 @@ import com.khyos.khy_os_client.bridge.DeviceIdentity
 import com.khyos.khy_os_client.bridge.DriverGate
 import com.khyos.khy_os_client.bridge.HttpBridge
 import com.khyos.khy_os_client.bridge.NetCapture
+import com.khyos.khy_os_client.bridge.amoo.AmooLegacyPackageMigrator
 import com.khyos.khy_os_client.bridge.amoo.AmooMitmController
 import com.khyos.khy_os_client.bridge.amoo.AmooTlsMitmServer
 import com.khyos.khy_os_client.bridge.ShellLevelPolicy
@@ -503,6 +504,25 @@ class MainActivity : FlutterActivity() {
                 "amooMitmRevealRelayToken" -> exec.execute {
                     val payload = jsonToMap(AmooMitmController.revealRelayToken(this))
                     runOnUiThread { result.success(payload) }
+                }
+                "amooMitmLegacyStatus" -> exec.execute {
+                    val payload = jsonToMap(AmooLegacyPackageMigrator.status(this))
+                    runOnUiThread { result.success(payload) }
+                }
+                "amooMitmRemoveLegacy" -> exec.execute {
+                    if (call.argument<Boolean>("confirm") != true) {
+                        runOnUiThread { result.success(mapOf("ok" to false, "code" to "consent_required")) }
+                        return@execute
+                    }
+                    val payload = jsonToMap(AmooLegacyPackageMigrator.status(this))
+                    if (payload["recognized"] == true) {
+                        runOnUiThread {
+                            startActivity(AmooLegacyPackageMigrator.removeIntent(this))
+                            result.success(payload + mapOf("ok" to true, "code" to "system_uninstall_opened"))
+                        }
+                    } else {
+                        runOnUiThread { result.success(payload) }
+                    }
                 }
 
                 // --- 微信 bot 通道前台服务（保活壳，轮询在 Dart 侧） ---

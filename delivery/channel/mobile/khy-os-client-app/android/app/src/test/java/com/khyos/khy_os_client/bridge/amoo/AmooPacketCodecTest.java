@@ -20,7 +20,8 @@ public class AmooPacketCodecTest {
         assertEquals(44, packet.length);
         assertEquals(0x01020304L, AmooPacketCodec.u32(packet, 24));
         assertEquals(0x05060708L, AmooPacketCodec.u32(packet, 28));
-        assertEquals(0, AmooPacketCodec.checksum(packet, 20, 24));
+        assertEquals(0, AmooPacketCodec.checksum(tcpPseudoHeader(src, dst,
+                Arrays.copyOfRange(packet, 20, packet.length)), 0, 12 + packet.length - 20));
         assertArrayEquals(payload, Arrays.copyOfRange(packet, 40, 44));
     }
 
@@ -28,9 +29,13 @@ public class AmooPacketCodecTest {
     public void dnsHijackResponsePreservesQuestionAndReturnsFakeIp() {
         byte[] query = dnsQuery("api.stepos.com");
         assertEquals("api.stepos.com", AmooPacketCodec.dnsQuestionName(query));
+        assertEquals(1, AmooPacketCodec.dnsQuestionType(query));
         byte[] response = AmooPacketCodec.buildDnsAResponse(query, "10.24.0.2");
         assertEquals(1, response[6] << 8 | response[7] & 0xFF);
-        assertEquals(4, response[response.length - 4] & 0xFF);
+        int questionEnd = AmooPacketCodec.dnsQuestionEnd(query);
+        assertArrayEquals(Arrays.copyOfRange(query, 12, questionEnd),
+                Arrays.copyOfRange(response, 12, questionEnd));
+        assertEquals(4, AmooPacketCodec.u16(response, response.length - 6));
         assertArrayEquals(AmooPacketCodec.ipBytes("10.24.0.2"),
                 Arrays.copyOfRange(response, response.length - 4, response.length));
     }
@@ -46,6 +51,16 @@ public class AmooPacketCodecTest {
         assertFalse(AmooPacketCodec.isHijackHost("stepos.com.evil.test"));
     }
 
+    private static byte[] tcpPseudoHeader(byte[] src, byte[] dst, byte[] tcp) {
+        byte[] pseudo = new byte[12 + tcp.length];
+        System.arraycopy(src, 0, pseudo, 0, 4);
+        System.arraycopy(dst, 0, pseudo, 4, 4);
+        pseudo[9] = 6;
+        AmooPacketCodec.writeU16(pseudo, 10, tcp.length);
+        System.arraycopy(tcp, 0, pseudo, 12, tcp.length);
+        return pseudo;
+    }
+
     private static byte[] dnsQuery(String host) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         out.write(0x12);
@@ -54,6 +69,7 @@ public class AmooPacketCodecTest {
         out.write(0);
         out.write(0);
         out.write(1);
+        out.write(0);
         out.write(0);
         out.write(0);
         out.write(0);

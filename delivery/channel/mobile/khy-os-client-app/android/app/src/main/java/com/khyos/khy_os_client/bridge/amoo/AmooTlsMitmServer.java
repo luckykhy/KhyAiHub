@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.HttpsURLConnection;
+import javax.net.ssl.HttpsURLConnection;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -42,7 +42,6 @@ public final class AmooTlsMitmServer {
     private static final String PREFACE_PREFIX = "KHY-AMOO-MITM/1 ";
     private static final int MAX_HEADER = 64 * 1024;
     private static final int MAX_REQUEST_BODY = 8 * 1024 * 1024;
-    private static final int MAX_RESPONSE_BODY = 16 * 1024 * 1024;
     private static final int IO_TIMEOUT_MS = 20_000;
 
     private final String backend;
@@ -155,13 +154,12 @@ public final class AmooTlsMitmServer {
                 tls.startHandshake();
                 Request request = readRequest(tls);
                 requestBytes = request.body.length;
-                captureCloudToken(request, preface.host);
                 status = validateRequest(request, preface);
                 if (status == 200) {
-                    Exchange exchange = forward(request, preface);
-                    status = exchange.status;
-                    responseBytes = exchange.body.length;
-                    writeResponse(tls, exchange);
+                    captureCloudToken(request, preface.host);
+                    RelayResult relay = forward(request, preface, tls.getOutputStream());
+                    status = relay.status;
+                    responseBytes = relay.bytes;
                 } else {
                     writeSimple(tls, status, "{\"ok\":false,\"error\":\"invalid_mitm_request\"}");
                 }
@@ -211,12 +209,18 @@ public final class AmooTlsMitmServer {
         if (requestLine.length != 3) throw new IOException("bad request line");
         Map<String, String> headers = parseHeaders(text.substring(lineEnd + 2));
         String transferEncoding = headers.get("transfer-encoding");
-        if (transferEncoding != null && !"identity".equalsIgnoreCase(transferEncoding)) {
-            throw new UnsupportedOperationException("chunked request unsupported");
+        byte[] body;
+        if (transferEncoding != null
+                && transferEncoding.toLowerCase(Locale.US).contains("chunked")) {
+            body = readChunked(socket.getInputStream(), MAX_REQUEST_BODY);
+        } else {
+            if (transferEncoding != null && !"identity".equalsIgnoreCase(transferEncoding)) {
+                throw new UnsupportedOperationException("unsupported request transfer encoding");
+            }
+            int length = parseNonNegativeInt(headers.get("content-length"), 0);
+            if (length > MAX_REQUEST_BODY) throw new IOException("request too large");
+            body = readExactly(socket.getInputStream(), length);
         }
-        int length = parseNonNegativeInt(headers.get("content-length"), 0);
-        if (length > MAX_REQUEST_BODY) throw new IOException("request too large");
-        byte[] body = readExactly(socket.getInputStream(), length);
         return new Request(requestLine[0], requestLine[1], headers, body);
     }
 
@@ -236,7 +240,7 @@ public final class AmooTlsMitmServer {
     private int validateRequest(Request request, Preface preface) {
         if (!AmooPacketCodec.isHijackHost(preface.host)) return 403;
         String hostHeader = request.headers.get("host");
-        if (hostHeader != null && !hostHeader.stripPort().equalsIgnoreCase(preface.host)) {
+        if (hostHeader != null && !stripPort(hostHeader).equalsIgnoreCase(preface.host)) {
             return 421;
         }
         String path = request.path;
@@ -244,12 +248,15 @@ public final class AmooTlsMitmServer {
                 && path.indexOf('\r') < 0 && path.indexOf('\n') < 0 ? 200 : 400;
     }
 
-    private Exchange forward(Request request, Preface preface) throws Exception {
-        if (BACKEND_PC_RELAY.equals(backend)) return forwardPc(request, preface);
-        return forwardDevice(request, preface);
+    private RelayResult forward(Request request, Preface preface, OutputStream clientOut)
+            throws Exception {
+        return BACKEND_PC_RELAY.equals(backend)
+                ? forwardPc(request, preface, clientOut)
+                : forwardDevice(request, preface, clientOut);
     }
 
-    private Exchange forwardDevice(Request request, Preface preface) throws Exception {
+    private RelayResult forwardDevice(Request request, Preface preface, OutputStream clientOut)
+            throws Exception {
         URL url = new URL("https://" + preface.host + ":" + preface.port + request.path);
         HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
         try {
@@ -259,25 +266,21 @@ public final class AmooTlsMitmServer {
             connection.setRequestMethod(request.method);
             copyRequestHeaders(connection, request.headers, false);
             connection.setRequestProperty("Host", preface.host);
-            if (request.body.length > 0) {
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(request.body.length);
-                try (OutputStream out = connection.getOutputStream()) {
-                    out.write(request.body);
-                }
-            }
+            writeRequestBody(connection, request.body);
             int status = connection.getResponseCode();
             InputStream stream = status >= 400 ? connection.getErrorStream()
                     : connection.getInputStream();
-            byte[] body = stream == null ? new byte[0] : readBounded(stream, MAX_RESPONSE_BODY);
-            Map<String, java.util.List<String>> headers = connection.getHeaderFields();
-            return new Exchange(status, connection.getResponseMessage(), headers, body);
+            long bytes = writeUpstreamResponse(clientOut, status,
+                    connection.getResponseMessage(), connection.getHeaderFields(),
+                    connection.getContentLengthLong(), stream);
+            return new RelayResult(status, bytes);
         } finally {
             connection.disconnect();
         }
     }
 
-    private Exchange forwardPc(Request request, Preface preface) throws Exception {
+    private RelayResult forwardPc(Request request, Preface preface, OutputStream clientOut)
+            throws Exception {
         URL url = new URL("http://127.0.0.1:8443" + request.path);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
@@ -299,22 +302,68 @@ public final class AmooTlsMitmServer {
             connection.setRequestProperty("X-Khy-Amoo-MITM", "1");
             connection.setRequestProperty("X-Khy-Amoo-Host", preface.host);
             connection.setRequestProperty("X-Khy-Amoo-Port", Integer.toString(preface.port));
-            if (request.body.length > 0) {
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(request.body.length);
-                try (OutputStream out = connection.getOutputStream()) {
-                    out.write(request.body);
-                }
-            }
+            writeRequestBody(connection, request.body);
             int status = connection.getResponseCode();
             InputStream stream = status >= 400 ? connection.getErrorStream()
                     : connection.getInputStream();
-            byte[] body = stream == null ? new byte[0] : readBounded(stream, MAX_RESPONSE_BODY);
-            return new Exchange(status, connection.getResponseMessage(),
-                    connection.getHeaderFields(), body);
+            long bytes = writeUpstreamResponse(clientOut, status,
+                    connection.getResponseMessage(), connection.getHeaderFields(),
+                    connection.getContentLengthLong(), stream);
+            return new RelayResult(status, bytes);
         } finally {
             connection.disconnect();
         }
+    }
+
+    private static void writeRequestBody(HttpURLConnection connection, byte[] body)
+            throws IOException {
+        if (body.length == 0) return;
+        connection.setDoOutput(true);
+        connection.setFixedLengthStreamingMode(body.length);
+        try (OutputStream out = connection.getOutputStream()) {
+            out.write(body);
+        }
+    }
+
+    private static long writeUpstreamResponse(OutputStream clientOut, int status,
+                                              String reason,
+                                              Map<String, java.util.List<String>> headers,
+                                              long contentLength, InputStream body)
+            throws IOException {
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        String phrase = reason == null || reason.isEmpty() ? "Status" : reason;
+        head.write(("HTTP/1.1 " + status + " " + phrase + "\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+        if (headers != null) {
+            for (Map.Entry<String, java.util.List<String>> entry : headers.entrySet()) {
+                String key = entry.getKey();
+                if (key == null || key.isEmpty() || isHopByHop(key.toLowerCase(Locale.US))
+                        || "content-length".equalsIgnoreCase(key)) continue;
+                for (String value : entry.getValue()) {
+                    if (value != null) {
+                        head.write((key + ": " + value + "\r\n")
+                                .getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+            }
+        }
+        if (contentLength >= 0) {
+            head.write(("Content-Length: " + contentLength + "\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        head.write("Connection: close\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+        clientOut.write(head.toByteArray());
+        clientOut.flush();
+        if (body == null) return 0;
+        byte[] buffer = new byte[8192];
+        long total = 0;
+        int count;
+        while ((count = body.read(buffer)) > 0) {
+            clientOut.write(buffer, 0, count);
+            clientOut.flush();
+            total += count;
+        }
+        return total;
     }
 
     private static void copyRequestHeaders(HttpURLConnection connection,
@@ -342,34 +391,6 @@ public final class AmooTlsMitmServer {
         return "connection".equals(name) || "proxy-connection".equals(name)
                 || "keep-alive".equals(name) || "transfer-encoding".equals(name)
                 || "te".equals(name) || "trailer".equals(name) || "upgrade".equals(name);
-    }
-
-    private static void writeResponse(Socket socket, Exchange exchange) throws IOException {
-        ByteArrayOutputStream head = new ByteArrayOutputStream();
-        String reason = exchange.reason == null || exchange.reason.isEmpty()
-                ? "Status" : exchange.reason;
-        head.write(("HTTP/1.1 " + exchange.status + " " + reason + "\r\n")
-                .getBytes(StandardCharsets.UTF_8));
-        if (exchange.headers != null) {
-            for (Map.Entry<String, java.util.List<String>> entry : exchange.headers.entrySet()) {
-                String key = entry.getKey();
-                if (key == null || key.isEmpty() || isHopByHop(key.toLowerCase(Locale.US))
-                        || "content-length".equalsIgnoreCase(key)) continue;
-                for (String value : entry.getValue()) {
-                    if (value != null) {
-                        head.write((key + ": " + value + "\r\n")
-                                .getBytes(StandardCharsets.UTF_8));
-                    }
-                }
-            }
-        }
-        head.write(("Content-Length: " + exchange.body.length + "\r\n")
-                .getBytes(StandardCharsets.UTF_8));
-        head.write("Connection: close\r\n\r\n".getBytes(StandardCharsets.UTF_8));
-        OutputStream out = socket.getOutputStream();
-        out.write(head.toByteArray());
-        out.write(exchange.body);
-        out.flush();
     }
 
     private static void writeSimple(Socket socket, int status, String body) throws IOException {
@@ -428,15 +449,40 @@ public final class AmooTlsMitmServer {
         return out;
     }
 
-    private static byte[] readBounded(InputStream input, int max) throws IOException {
+    private static byte[] readChunked(InputStream input, int max) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int count;
-        while ((count = input.read(buffer)) > 0) {
-            if (out.size() + count > max) throw new IOException("response too large");
-            out.write(buffer, 0, count);
+        while (true) {
+            String line = readLine(input, 8192);
+            int semicolon = line.indexOf(';');
+            String sizeText = semicolon >= 0 ? line.substring(0, semicolon) : line;
+            int size = Integer.parseInt(sizeText.trim(), 16);
+            if (size < 0 || out.size() + size > max) throw new IOException("request too large");
+            if (size == 0) {
+                while (!readLine(input, MAX_HEADER).isEmpty()) {
+                    // consume trailers
+                }
+                return out.toByteArray();
+            }
+            out.write(readExactly(input, size));
+            if (input.read() != '\r' || input.read() != '\n') {
+                throw new IOException("bad chunk terminator");
+            }
         }
-        return out.toByteArray();
+    }
+
+    private static String readLine(InputStream input, int max) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int value;
+        while ((value = input.read()) >= 0) {
+            if (value == '\n') {
+                int length = out.size();
+                if (length > 0 && out.toByteArray()[length - 1] == '\r') length--;
+                return new String(out.toByteArray(), 0, length, StandardCharsets.US_ASCII);
+            }
+            out.write(value);
+            if (out.size() > max) throw new IOException("line too large");
+        }
+        throw new EOFException("line eof");
     }
 
     private static int parseNonNegativeInt(String value, int fallback) {
@@ -480,18 +526,13 @@ public final class AmooTlsMitmServer {
         }
     }
 
-    private static final class Exchange {
+    private static final class RelayResult {
         final int status;
-        final String reason;
-        final Map<String, java.util.List<String>> headers;
-        final byte[] body;
+        final long bytes;
 
-        Exchange(int status, String reason, Map<String, java.util.List<String>> headers,
-                 byte[] body) {
+        RelayResult(int status, long bytes) {
             this.status = status;
-            this.reason = reason;
-            this.headers = headers;
-            this.body = body;
+            this.bytes = bytes;
         }
     }
 }
