@@ -43,7 +43,7 @@ function withGate(value, fn) {
     else process.env.KHY_ROLE_TOOL_SCOPE = prev;
   }
 }
-const READ_ONLY_ROLES = ['explore', 'verify', 'plan', 'research', 'audit', 'review'];
+const READ_ONLY_ROLES = ['explore', 'verify', 'plan', 'research', 'reading', 'map', 'audit', 'review'];
 const WRITE_ROLES = ['implement', 'coder', 'general'];
 // ─── LIVE WIRE (OPS-MAN-094 tenth gift) ─────────────────────────────────────
 // The seam is no longer hypothetical: AgentTool.buildSubagentDenylist now takes

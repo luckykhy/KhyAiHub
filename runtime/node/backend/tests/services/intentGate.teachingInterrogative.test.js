@@ -7,7 +7,8 @@
  * ("你是小米开发的模型吗") was hijacked by the teaching-intent gate because
  * TEACH_PERSONA_RE matched any sentence starting with "你是…", ignoring
  * interrogative form. The fix adds a two-tier interrogative guard:
- *   STRONG (?/？, sentence-final 吗/呢/吧, A-not-A, 是否) vetoes any target;
+ *   STRONG (?/？, sentence-final 吗/呢/吧, A-not-A, 是否) vetoes any target
+ *     under KHY_TEACH_QUESTION_VETO (default on); off → persona only;
  *   WH (什么/谁/哪/为什么…) vetoes only the PERSONA target.
  *
  * The hard constraint — a genuine DECLARATIVE teach ("你叫小爱同学") must NOT be
@@ -22,6 +23,27 @@ const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { detectTeaching, looksInterrogative } = require('../../src/services/intentGate');
+
+const GATE = 'KHY_TEACH_QUESTION_VETO';
+const savedVeto = process.env[GATE];
+
+/** looksInterrogative with the gate unset (default on: STRONG vetoes any target). */
+const vetoOn = (t, target) => {
+  delete process.env[GATE];
+  return looksInterrogative(t, target);
+};
+
+/** looksInterrogative with the gate forced off (pre-extension: persona only). */
+const vetoOff = (t, target) => {
+  process.env[GATE] = 'off';
+  const out = looksInterrogative(t, target);
+  if (savedVeto === undefined) {
+    delete process.env[GATE];
+  } else {
+    process.env[GATE] = savedVeto;
+  }
+  return out;
+};
 
 const notTeaching = (t) =>
   assert.equal(detectTeaching(t).isTeaching, false, `should route to chat (not teaching): ${t}`);
@@ -81,5 +103,26 @@ describe('looksInterrogative — tier behavior', () => {
   test('plain declaratives are not interrogative', () => {
     assert.equal(looksInterrogative('你叫小爱同学', 'persona'), false);
     assert.equal(looksInterrogative('以后用中文', 'memory'), false);
+  });
+});
+
+describe('KHY_TEACH_QUESTION_VETO — STRONG tier veto scope', () => {
+  test('gate on (default): STRONG markers veto any target', () => {
+    assert.equal(vetoOn('随便一句吗', 'memory'), true);
+    assert.equal(vetoOn('这样行不行？', 'principles'), true);
+    assert.equal(vetoOn('绝不允许泄露密钥吗？', 'principles'), true);
+  });
+
+  test('gate off: STRONG markers veto persona only (pre-extension behavior)', () => {
+    assert.equal(vetoOff('随便一句吗', 'memory'), false);
+    assert.equal(vetoOff('这样行不行？', 'principles'), false);
+    assert.equal(vetoOff('随便一句吗', 'persona'), true);
+    assert.equal(vetoOff('你是什么模型', 'persona'), true);
+  });
+
+  test('the strong-constraint exception is not gated', () => {
+    // "绝不要问我为什么" is a rule, not a question — in both gate states
+    assert.equal(vetoOn('绝不要问我为什么', 'principles'), false);
+    assert.equal(vetoOff('绝不要问我为什么', 'principles'), false);
   });
 });

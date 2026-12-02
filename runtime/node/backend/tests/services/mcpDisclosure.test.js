@@ -8,7 +8,28 @@
  * whole MCP partition is deferred (revealed on demand via the existing
  * toolSearch/ensureTool machinery); below the threshold it stays inline.
  * No new invoke-gate tool is introduced (B-U5: extend canonical).
+ *
+ * 2026-11-22 (T-036①): 裸 jest 方言(describe/test/expect)迁 node:test 原生写法。
+ * toolPool 顶层硬 require 整张工具注册表与 agents 索引(B30-M7 已登记),
+ * 故按 MCP 单元测试惯例在 require 前把数据主目录钉进临时目录。
  */
+
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-mcp-disclosure-'));
+const savedEnv = {
+  KHY_DATA_HOME: process.env.KHY_DATA_HOME,
+  KHY_PROJECT_DATA_HOME: process.env.KHY_PROJECT_DATA_HOME,
+  KHY_APP_HOME: process.env.KHY_APP_HOME,
+  KHY_MCP_DISCLOSURE: process.env.KHY_MCP_DISCLOSURE,
+};
+process.env.KHY_DATA_HOME = TMP;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP, 'proj');
+process.env.KHY_APP_HOME = path.join(TMP, 'apphome');
 
 const {
   planMcpDisclosure,
@@ -20,6 +41,14 @@ const {
   syncMcpToolsToRegistry,
   refreshMcpToolPool,
 } = require('../../src/services/domain/messaging/mcp/toolPool');
+
+test.after(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* 尽力而为 */ }
+});
 
 function serializedTool(i, schemaKB = 0) {
   return {
@@ -60,29 +89,29 @@ describe('estimateToolTokens', () => {
   test('grows monotonically with serialized directory size', () => {
     const small = estimateToolTokens([serializedTool(1)]);
     const big = estimateToolTokens([serializedTool(1), ...Array.from({ length: 20 }, (_, i) => serializedTool(i, 8))]);
-    expect(big).toBeGreaterThan(small);
-    expect(small).toBeGreaterThan(0);
+    assert.ok(big > small);
+    assert.ok(small > 0);
   });
 });
 
 describe('planMcpDisclosure', () => {
   test('small directory stays inline', () => {
     const plan = planMcpDisclosure({ toolCount: 3, estTokens: 500, contextWindowTokens: 200_000 });
-    expect(plan.mode).toBe('inline');
-    expect(plan.thresholdPct).toBe(DEFAULT_THRESHOLD_PCT);
+    assert.strictEqual(plan.mode, 'inline');
+    assert.strictEqual(plan.thresholdPct, DEFAULT_THRESHOLD_PCT);
   });
 
   test('directory over threshold×window is deferred', () => {
     const plan = planMcpDisclosure({ toolCount: 200, estTokens: 40_000, contextWindowTokens: 100_000 });
     // budget = 0.15 * 100k = 15k < 40k → defer
-    expect(plan.mode).toBe('deferred');
-    expect(plan.budgetTokens).toBe(15_000);
+    assert.strictEqual(plan.mode, 'deferred');
+    assert.strictEqual(plan.budgetTokens, 15_000);
   });
 
   test('zero/absent window falls back conservatively without throwing', () => {
     const plan = planMcpDisclosure({ toolCount: 50, estTokens: 5000, contextWindowTokens: 0 });
-    expect(['inline', 'deferred']).toContain(plan.mode);
-    expect(plan.budgetTokens).toBeGreaterThan(0);
+    assert.ok(['inline', 'deferred'].includes(plan.mode));
+    assert.ok(plan.budgetTokens > 0);
   });
 
   test('disabled gate keeps everything inline regardless of size', () => {
@@ -90,7 +119,7 @@ describe('planMcpDisclosure', () => {
       { toolCount: 999, estTokens: 9_999_999, contextWindowTokens: 1000 },
       { enabled: false },
     );
-    expect(plan.mode).toBe('inline');
+    assert.strictEqual(plan.mode, 'inline');
   });
 });
 
@@ -99,8 +128,8 @@ describe('toolPool wiring', () => {
     const client = { callTool: async () => ({}) };
     const plain = buildCallableTool(serializedTool(1), client);
     const deferred = buildCallableTool(serializedTool(1), client, { shouldDefer: true });
-    expect(plain.shouldDefer).toBeFalsy();
-    expect(deferred.shouldDefer).toBe(true);
+    assert.ok(!plain.shouldDefer);
+    assert.strictEqual(deferred.shouldDefer, true);
   });
 
   test('oversized MCP directory registers tools with shouldDefer', () => {
@@ -113,9 +142,9 @@ describe('toolPool wiring', () => {
         manager: makeFakeManager({ srv: tools }),
         registry,
       });
-      expect(res.disclosure.mode).toBe('deferred');
-      expect(registry.registered.length).toBe(30);
-      expect(registry.registered.every((r) => r.def.shouldDefer === true)).toBe(true);
+      assert.strictEqual(res.disclosure.mode, 'deferred');
+      assert.strictEqual(registry.registered.length, 30);
+      assert.strictEqual(registry.registered.every((r) => r.def.shouldDefer === true), true);
     } finally {
       if (prev === undefined) delete process.env.KHY_MCP_DISCLOSURE_WINDOW;
       else process.env.KHY_MCP_DISCLOSURE_WINDOW = prev;
@@ -129,8 +158,8 @@ describe('toolPool wiring', () => {
       registry,
       contextWindowTokens: 200_000,
     });
-    expect(res.disclosure.mode).toBe('inline');
-    expect(registry.registered.every((r) => !r.def.shouldDefer)).toBe(true);
+    assert.strictEqual(res.disclosure.mode, 'inline');
+    assert.strictEqual(registry.registered.every((r) => !r.def.shouldDefer), true);
   });
 
   test('refreshMcpToolPool never throws and reports disclosure mode', () => {
@@ -140,7 +169,7 @@ describe('toolPool wiring', () => {
       registry,
       contextWindowTokens: 200_000,
     });
-    expect(res.refreshed).toBe(true);
-    expect(res.disclosure.mode).toBe('inline');
+    assert.strictEqual(res.refreshed, true);
+    assert.strictEqual(res.disclosure.mode, 'inline');
   });
 });

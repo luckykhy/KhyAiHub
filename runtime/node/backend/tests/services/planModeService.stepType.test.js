@@ -52,7 +52,10 @@ describe('planModeService step-type taxonomy (固化/灵活/人闸门)', () => {
     test('renders distinct tags per type', () => {
       expect(strip(planModeService.stepTypeTag('hardened'))).toBe('[固化] ');
       expect(strip(planModeService.stepTypeTag('flexible'))).toBe('[灵活] ');
-      expect(strip(planModeService.stepTypeTag('human-gate'))).toContain('🔒人闸门');
+      // Exact match, not toContain: stepTypeTag's human-gate label is pinned to
+      // the receipts style (cli/handlers/receipts.js renders `chalk.red('人闸门')`
+      // with no emoji), so the tag must be exactly `人闸门 ` with a trailing space.
+      expect(strip(planModeService.stepTypeTag('human-gate'))).toBe('人闸门 ');
     });
 
     test('unknown type → empty tag', () => {

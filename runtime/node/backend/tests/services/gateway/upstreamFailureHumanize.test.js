@@ -77,6 +77,18 @@ const MAPPING = [
     fix: '稍后重试即可自愈；仍失败请运行 /model 换一个更稳的通道',
   },
   {
+    // 模型级不可用，不是端点瞬态：上游措辞点「Model」不点「Endpoint」。通用规则
+    // `/upstream request failed/` 会把它吃成「端点瞬态·重试可自愈」——重试对模型下线无感，
+    // 必须换模型。实测正文（OpenCode Zen 400）。
+    name: 'server_error Model is unavailable + 400 → 该模型当前不可用（不得判成端点瞬态）',
+    raw: '{"error":{"type":"server_error","message":"Upstream request failed: Model is unavailable."}}',
+    errorType: 'server_error',
+    statusCode: 400,
+    human:
+      '该模型当前不可用 (400)：上游当前不提供这个模型（与本机网络/通道无关），重试无法自行恢复，请运行 /model 换一个模型',
+    fix: '重试无法自行恢复，请运行 /model 换一个模型',
+  },
+  {
     name: 'FreeUsageLimitError + 429 → 上游免费额度用尽',
     raw: '{"type":"error","error":{"type":"FreeUsageLimitError","message":"Free usage limit reached. Free tier resets hourly."}}',
     errorType: 'network',
@@ -226,9 +238,9 @@ const MAPPING = [
   },
 ];
 
-test('HUMAN_SENTENCES 覆盖 21 族且每条都有 label/reason/fix', () => {
+test('HUMAN_SENTENCES 覆盖 22 族且每条都有 label/reason/fix', () => {
   const kinds = new Set(MAPPING.map((m) => m.name));
-  assert.strictEqual(kinds.size, 21, '映射表应为 21 条互异用例');
+  assert.strictEqual(kinds.size, 22, '映射表应为 22 条互异用例');
   for (const [kind, entry] of Object.entries(HUMAN_SENTENCES)) {
     assert.ok(entry.label && entry.reason && entry.fix, `${kind} 缺字段`);
   }
