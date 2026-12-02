@@ -1,0 +1,15 @@
+{
+  "name": "md-editor-routes",
+  "domain": "D1",
+  "mayDependOn": ["D1", "D2", "D3"],
+  "fanIn": 1,
+  "tests": [
+    "runtime/node/backend/src/routes/mdEditor/index.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：路由单元已有同名测试，仍需真实使用期与稳定性复核。"
+}
