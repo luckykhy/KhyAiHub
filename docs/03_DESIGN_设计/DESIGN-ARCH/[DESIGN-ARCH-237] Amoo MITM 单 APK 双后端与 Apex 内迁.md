@@ -1,6 +1,6 @@
 # [DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁
 
-> 状态：已实施，自动测试与部分真机验收通过；MITM 实际抓包仍受 Amoo CA/网络协议约束（2026-12-02）。
+> 状态：已实施；CA 信任与 TLS MITM 直连验证通过。Amoo 实际流量在 StepOS 上显式选择 `NOT_VPN` 网络，绕过本 VPN，真机抓包未通过（2026-12-02）。
 > 关联：[DESIGN-ARCH-214] 内建抓包与请求改写能力、[IMPL-DOC-003] Amoo AgentBus OpenAI 适配器实现。
 
 ## 1. 问题
@@ -32,6 +32,7 @@ Amoo 的模型通道、云文件存储鉴权与 Apex 视图桥此前依赖多个
 - 不自动安装 CA、不自动启动 VPN、不自动卸载旧 APK。
 - 不降低 Khyaihub targetSdk。
 - 不承诺 IPv6/QUIC 的完整覆盖；未支持协议必须显式报告。
+- StepOS 当前构建允许 Amoo 显式请求 `NOT_VPN` 网络；此类连接不进入 VpnService，单 APK 无 root/device-owner 权限时无法强制捕获。
 - 不把云令牌写入 `AppConfig`、密钥池、同步或导出文件。
 
 ## 3. 总体架构
@@ -173,6 +174,7 @@ Apex
 8. Apex 通过则保留；否则回退 AgentBus/无障碍并记录。
 9. 卸载旧 APK 后 AgentBus、提供商、文件同步仍可用。
 10. 普通聊天、SSE、工具调用、保活、文件落盘无回归。
+11. Amoo 显式 `NOT_VPN` 网络策略必须单独记录；不得把 VPN 已启动或 TLS 直连探针成功等同于 Amoo 抓包成功。
 
 ## 9. 记录要求
 

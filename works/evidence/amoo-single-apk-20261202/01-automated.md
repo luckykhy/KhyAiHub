@@ -26,9 +26,9 @@ node --test runtime/node/backend/src/services/domain/network/amoo/amooMitm/amooM
 gradlew :app:testDebugUnitTest --tests "com.khyos.khy_os_client.bridge.amoo.*"
 ```
 
-结果：`BUILD SUCCESSFUL`，8/8 通过。
+结果：`BUILD SUCCESSFUL`，9/9 通过。
 
-覆盖：`AmooAuthStoreTest`、`AmooCertificateCodecTest`、`AmooPacketCodecTest`。
+覆盖：`AmooAuthStoreTest`、`AmooCertificateCodecTest`、`AmooPacketCodecTest`（含 AAAA 空响应）。
 
 ## 旧 APK 依赖守卫
 

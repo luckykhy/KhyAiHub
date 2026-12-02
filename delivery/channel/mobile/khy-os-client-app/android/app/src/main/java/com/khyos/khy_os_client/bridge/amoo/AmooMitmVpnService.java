@@ -39,10 +39,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Amoo-focused TUN. Amoo delegates HTTPS to StepOS network services on some
- * builds, so the VPN scope includes those service packages as well as Amoo.
- * DNS answers for Amoo domains point at a private fake-IP pool; only that /24
- * and the upstream DNS /32s are routed, so unrelated traffic stays normal.
+ * Amoo-only TUN. DNS answers for Amoo domains point at a private fake-IP pool;
+ * only that /24 and the upstream DNS /32s are routed, so unrelated apps and
+ * unrelated Amoo traffic stay on the normal network.
  *
  * <p>TCP is a deliberately small userspace relay ported from the staged VPN:
  * SYN/ACK, sequence trimming, data, FIN and RST. Payload goes to the loopback
@@ -99,6 +98,9 @@ public final class AmooMitmVpnService extends VpnService {
                     .addAddress("10.24.0.1", 24)
                     .addDnsServer(AmooPacketCodec.FAKE_DNS)
                     .addRoute(AmooPacketCodec.FAKE_NETWORK, AmooPacketCodec.FAKE_PREFIX);
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                builder.allowFamily(android.system.OsConstants.AF_INET);
+            }
             for (String dns : systemDnsServers()) {
                 try {
                     builder.addRoute(dns, 32);
@@ -226,12 +228,21 @@ public final class AmooMitmVpnService extends VpnService {
         byte[] dstIp = AmooPacketCodec.destinationIp(packet);
         String host = AmooPacketCodec.dnsQuestionName(query);
         int qtype = AmooPacketCodec.dnsQuestionType(query);
-        if (!host.isEmpty() && qtype == 1 && AmooPacketCodec.isHijackHost(host)) {
-            METRICS.dnsHijacked();
-            String fakeIp = assignFakeIp(host);
-            byte[] response = AmooPacketCodec.buildDnsAResponse(query, fakeIp);
-            writeTun(AmooPacketCodec.buildUdp(AmooPacketCodec.ipBytes(fakeIp), srcIp,
-                    53, srcPort, response));
+        if (!host.isEmpty() && AmooPacketCodec.isHijackHost(host)) {
+            byte[] response;
+            if (qtype == 1) {
+                METRICS.dnsHijacked();
+                response = AmooPacketCodec.buildDnsAResponse(query, assignFakeIp(host));
+            } else {
+                // Return NOERROR/0 answers for AAAA and unknown Amoo qtypes so
+                // resolvers immediately fall back to the fake-IP A record instead
+                // of waiting for an upstream DNS timeout.
+                response = AmooPacketCodec.buildDnsEmptyResponse(query);
+            }
+            writeTun(AmooPacketCodec.buildUdp(AmooPacketCodec.ipBytes(
+                    qtype == 1 ? fakeIpByHost.get(AmooPacketCodec.normalizeHost(host))
+                            : AmooPacketCodec.FAKE_DNS),
+                    srcIp, 53, srcPort, response));
             return;
         }
         final ExecutorService executor = dnsExecutor;

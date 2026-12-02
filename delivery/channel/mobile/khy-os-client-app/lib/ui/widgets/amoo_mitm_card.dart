@@ -91,7 +91,7 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
       builder: (ctx) => AlertDialog(
         title: const Text('开启 Amoo TLS 解密？'),
         content: const Text(
-          '仅覆盖 com.stepos.ailauncher 及其 StepOS 网络服务。开启后会解密该应用的 HTTPS 流量，'
+          '仅覆盖 com.stepos.ailauncher。开启后会解密该应用的 HTTPS 流量，'
           '并可能把捕获到的 Authorization 保存在本机凭据库中。\n\n'
           '不会自动安装 CA、不会开机自启、不会覆盖其他应用。'
           '不信任 CA 的应用会连接失败。PC 中继还会把解密后的 HTTP 经 adb reverse '
@@ -317,8 +317,8 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
           ),
           const SizedBox(height: AppSpacing.dense),
           Text(
-            '默认关闭，覆盖 Amoo 及其 StepOS 网络服务。本机 TLS 解密 + 可选 PC 中继；'
-            '只解密 Amoo 域名，不会自动安装证书或自启。',
+            '默认关闭，仅覆盖 com.stepos.ailauncher。本机 TLS 解密 + 可选 PC 中继；'
+            '不会自动安装证书或自启。',
             style: AppText.micro.copyWith(color: palette.textFaint),
           ),
           const SizedBox(height: AppSpacing.dense),

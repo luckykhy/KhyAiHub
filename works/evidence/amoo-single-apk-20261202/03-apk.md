@@ -31,9 +31,9 @@ cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d
 ## 产物
 
 ```text
-build/app/outputs/flutter-apk/app-debug-amoo-v2-signed.apk
+build/app/outputs/flutter-apk/app-debug-amoo-v9-signed.apk
 bytes: 220599936
-sha256: BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812
+sha256: 6C08AD9BF80DBEF8DBBA5F224D407707EB571117A87E06DB56406B9C87B55076
 ```
 
 ## 安装
@@ -43,5 +43,7 @@ adb -s 192.168.2.56:33865 install -r app-debug-amoo-v2-signed.apk
 ```
 
 结果：`Success`。
+
+最终复装 v9 后再次返回 `Success`；AgentBus `sessions.list` 与模型请求通过，MITM 默认关闭。
 
 宿主安装后：`versionName=1.1.54`，`versionCode=44`，`targetSdk=36`。

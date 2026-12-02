@@ -1,6 +1,6 @@
 # [IMPL-DOC-004] Amoo MITM 单 APK 实施记录
 
-> 状态：已实施，自动测试与部分真机验收通过；MITM 实际抓包仍受 Amoo CA/网络协议约束（2026-12-02）。
+> 状态：已实施；CA 信任与 TLS MITM 直连验证通过。Amoo 实际流量在 StepOS 上显式选择 `NOT_VPN` 网络，绕过本 VPN，真机抓包未通过（2026-12-02）。
 > 设计：[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁。
 > 关联：[IMPL-DOC-003] Amoo AgentBus OpenAI 适配器实现。
 
@@ -59,10 +59,10 @@
 ### 5.1 自动测试
 
 - PC relay：`node --test` 相关 5 个测试文件，10/10 通过；覆盖 SSE 流式、不伪造 Content-Length、原始 Authorization 恢复、域名白名单、公网 DNS 解析与请求体上限。
-- Android Amoo MITM：`:app:testDebugUnitTest --tests "com.khyos.khy_os_client.bridge.amoo.*"`，8/8 通过；覆盖 Keystore 令牌、CA/SAN 链、DNS/TCP 编解码。
+- Android Amoo MITM：`:app:testDebugUnitTest --tests "com.khyos.khy_os_client.bridge.amoo.*"`，9/9 通过；覆盖 Keystore 令牌、CA/SAN 链、DNS/TCP 编解码与 AAAA 空响应。
 - 依赖守卫：`check-no-amoomitm-dependency` 4/4 通过，运行时扫描 0 引用。
 - Flutter：提供商/凭据/Apex/配置等定向测试 89 项通过；`amoo_mitm_card_test.dart` 因 Windows Application Control 阻止 `flutter_tester.exe` 未能加载，未计为通过。
-- Android 全量 JVM：965 项，3 项存量失败（`AmooAgentBusClientTest.emptyMessagesGetSafeDefaultPrompt`、`AmooSelfDescTest.renderStatesTheLimitKhyOsAlsoCannotCross`、`UiAdviceTest.loopStartAnswersWithAFailureCodeNotASuccessAndADeadLoop`）；本次新增/修改的 Amoo MITM 8 项全部通过。
+- Android 全量 JVM：965 项，3 项存量失败（`AmooAgentBusClientTest.emptyMessagesGetSafeDefaultPrompt`、`AmooSelfDescTest.renderStatesTheLimitKhyOsAlsoCannotCross`、`UiAdviceTest.loopStartAnswersWithAFailureCodeNotASuccessAndADeadLoop`）；本次新增/修改的 Amoo MITM 9 项全部通过。
 - `dart analyze lib/ui/widgets/amoo_mitm_card.dart`：0 error，1 条既存 `material.dart` 弃用 info。
 
 ### 5.2 真机验收
@@ -71,6 +71,9 @@
 
 - 默认关闭：通过。新安装/重启后无 `AmooMitmVpnService`、无 VPN network。
 - Amoo-only VPN scope：通过。`tun0=10.24.0.1/24`，VPN UIDs 为 `10137/20137`；`pm list packages -U com.stepos.ailauncher` 返回 `uid:10137`。
+- CA 信任：通过。导出 CA 后出现在系统「可信凭据 → 用户」中，名称 `AmooMITM-CA`。
+- TLS MITM 直连：通过。经 `adb forward tcp:18444 tcp:8444` 向手机 TLS 端点发送 `GET https://api.stepos.com/`，使用 CA 校验成功，返回 `HTTP/1.1 200 OK`，1284 bytes。
+- Amoo 实际抓包：未通过。多次启动 VPN、重启 Amoo、清理 Wi‑Fi 旧连接后，MITM 指标仍为 `dns_hijacked=0 / tcp_opened=0 / requests=0`。`dumpsys connectivity` 显示 Amoo 显式请求 `NOT_VPN` 网络，StepOS 允许其绕过 VpnService；日志同时出现 `UnknownHostException: biz-gw.stepos.com / api.stepaos.com`。这不是 CA 或 AAAA 参数问题。
 - 状态机：通过。启动后 UI 显示 `running`；停止后 UI 显示 `已停止`，VPN network 消失。
 - PC relay 模式：未做真机抓包；自动测试覆盖流式与鉴权。
 - On-device 模式：VPN/TLS 服务启动通过；未安装用户 CA，Amoo 实际网络请求未进入已解密 HTTP 计数（请求 0），因此不能宣称 MITM 抓包成功。
@@ -79,12 +82,13 @@
 - 旧 APK 移除：通过。`adb uninstall com.khyos.amoomitm` 返回 `Success`，随后 `pm path` 无结果；内置提供商再次聊天成功。
 - Apex target-36 隐藏 API：未单独判定；AgentBus/无障碍回退路径保留，旧 APK 移除后提供商可用。
 - 普通聊天、保活、文件落盘：未做全量回归；本次真机仅覆盖提供商聊天与 VPN scope。
+- 最终健康检查：v9 安装后 MITM 默认关闭；AgentBus `sessions.list` 正常，模型请求返回 `deepseek-v4.1-flash-adaptive`。
 
 ### 5.3 APK
 
 - 构建：`flutter build apk --debug --no-pub` 成功。
 - 签名：复用 `android/khyos-release.keystore`，签名证书 SHA-256 `cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d`。
-- 产物：`build/app/outputs/flutter-apk/app-debug-amoo-v2-signed.apk`，220,599,936 bytes，SHA-256 `BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812`。
+- 产物：`build/app/outputs/flutter-apk/app-debug-amoo-v9-signed.apk`，220,599,936 bytes，SHA-256 `6C08AD9BF80DBEF8DBBA5F224D407707EB571117A87E06DB56406B9C87B55076`。
 - 安装：`adb install -r` 返回 `Success`。
 
 ## 6. 已知风险
@@ -93,4 +97,5 @@
 - target-36 隐藏 API 可能拒绝 Apex 调用。
 - TUN/DNS 转发需覆盖 Amoo 实际使用的 IPv4/TCP；IPv6/QUIC 明确未支持。
 - 旧 APK 与宿主更新后 DEX 注入路径可能变化，需要 Amoo 重启验证。
-- 本次真机未安装 CA，且 Amoo 会话未产生已解密 HTTP 请求；IPv6/QUIC、DoH 或应用自行绑定 Network 都可能绕过当前 DNS/TUN 路径，需后续抓包确认。
+- 早期未安装 CA 时无法判定 TLS 解密；后续已安装用户 CA 并完成直连探针，但 Amoo 实际连接仍绕过 VPN。
+- 已确认 StepOS 允许 Amoo 显式选择 `NOT_VPN` 网络；无 root/device-owner 权限时，VpnService 无法强制捕获该类连接。后续若需捕获 Amoo 真实 HTTPS，需要 StepOS 系统级支持或改用 AgentBus/OpenClaw IPC 通道。
