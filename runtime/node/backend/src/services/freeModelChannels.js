@@ -75,9 +75,9 @@ const FREE_MODEL_CHANNELS = [
   },
   {
     key: 'opencode-zen',
-    name: 'OpenCode Zen(免费免注册)',
+    name: 'OpenCode Zen(匿名/账号免费额度)',
     poolKey: 'opencode-zen',
-    note: 'OpenCode 官方免费网关,无需账号 key;khy 启动时自动 seed(opencode-zen 池);下列为 2026-10-24 实测上游目录,已剔除 zenRetiredModels 台账中的废弃项(mimo-v2.5-free / deepseek-v4-flash-free 上游 401,ling-3.0-flash-fin-free 不可用)。本次相对 10-21 清单:新增 flint-40b-free / jev-1.13-free,剔除 minimax-m3.1-flash-free / longcat-2.5-preview-free / nemotron-3-ultra-free(上游目录已收)。注意 beam-free 上游仍在目录但实测 403 地区封锁 —— 换出口 IP 可解,走本机直连即是用本机 IP',
+    note: 'OpenCode 官方免费网关。匿名 public 按公网出口 IP 分桶；官网登录后只勾免费模型生成的账号 Key 走账号额度。每台设备本地保存自己的 Key，不云同步；已绑 Key 时强制走 Khy 代理，不委派本机 CLI。目录为 2026-10-24 实测，已剔除 zenRetiredModels 台账废弃项；beam-free 另有地区门，中国出口会 403。',
     freeModels: [
       'mimo-v2.6-flash-free',
       'big-pickle',
@@ -90,7 +90,7 @@ const FREE_MODEL_CHANNELS = [
       'beam-free',
     ],
     console: 'https://opencode.ai/auth',
-    configureHint: '内置通道:模型写 api:opencode-zen:<模型id>,无需粘贴 key',
+    configureHint: '匿名：模型写 api:opencode-zen:<模型id>；账号 Key：在 KeyManager 为 opencode-zen 添加密钥（endpoint=https://opencode.ai/zen/v1）',
   },
 ];
 

@@ -31,6 +31,11 @@ const { usageTracker } = require('../usageTracker');
 
 const failureExplainer = require('./failureExplainer');
 const keySelector = require('./keySelector');
+// 请求级 routeMode 归一 + auto 现场定档 + 模式轴状态行 + requestId 键控侧载（备选设计 B，理由见各模块头）。
+const { routeModeOf } = require('./routeModeOf');
+const autoTierRouter = require('./autoTierRouter');
+const modeAxisStatus = require('./modeAxisStatus');
+const routeModeChannel = require('./routeModeChannel');
 // 外部智能体委派：key 集合与剔除/静默判定的单一真源（RUNTIME-010 A2-5）。
 const delegationGate = require('./delegationGate');
 const { shouldSkipManualRelayInAutoCascade } = require('./manualRelayAutoFallbackPolicy');
@@ -58,6 +63,7 @@ const {
 let _advDiag = null;
 let _modelSwitch = null;
 let _traceAudit = null;
+let _familyCredentialResolver = null;
 let _appendVisionKeyOffer = null;
 let _buildLanguageMismatchFailureMessage = null;
 let _createCodexChineseChunkGate = null;
@@ -135,14 +141,14 @@ const DEP_GROUPS = {
     '_shouldAutoRecoverCodexChineseMismatch',
   ],
   ocrRescue: ['_appendVisionKeyOffer', 'extractImageOcrDetails', 'tryRateLimitOcrRescue'],
-  diagnostics: ['_advDiag', '_modelSwitch', '_traceAudit'],
+  diagnostics: ['_advDiag', '_modelSwitch', '_traceAudit', '_familyCredentialResolver'],
 };
 
 // 可选项:diagnostics 三个 let 方法体内全程 `if (x)` 守卫、可合法为 null。其余 32 项在方法体内
 // 均为裸调用(无 null 兜底)——缺失时改前会在对应路径静默崩坏,现由合并后校验在注入期立即
 // 点名抛错。(遗留注入项 extractImageOcrTexts 已于 Batch 5 移除:方法体内零调用;源函数仍在
 // aiGateway.js 供 rate-limit OCR 兜底内部使用。setter 对未知键静默忽略,旧测试桩传入不破。)
-const OPTIONAL_DEP_NAMES = new Set(['_advDiag', '_modelSwitch', '_traceAudit']);
+const OPTIONAL_DEP_NAMES = new Set(['_advDiag', '_modelSwitch', '_traceAudit', '_familyCredentialResolver']);
 
 function setAiGatewayGenerateMethodDeps(deps = {}) {
   // 展平:分组键(值为普通对象)摊平一层;其余键按旧扁平形态直收(测试增量桩兼容)。
@@ -270,6 +276,9 @@ function setAiGatewayGenerateMethodDeps(deps = {}) {
   if (flat._traceAudit !== undefined) {
     _traceAudit = flat._traceAudit;
   }
+  if (flat._familyCredentialResolver !== undefined) {
+    _familyCredentialResolver = flat._familyCredentialResolver;
+  }
 
   // fail-fast:对**合并后**模块状态做一次性校验(增量注入语义下单次入参可只带子集,但合并结果
   // 必须覆盖全部必选项)。改前缺失必选项 → 对应路径 TypeError 被外层 try/catch 吞掉或直接炸级联,
@@ -343,6 +352,19 @@ const {
   _appendOcrUsageDisclosure,
 } = require('./ocrPromptNotices');
 
+// ── 首包看门狗 + 「已输出不重试」（对标 mcode 双时限）────────────────────────
+// 两个正交策略住在叶子 _gatewayFirstByteTimeout 里（纯决策，网络执行留在本文件），
+// 与 visionCapabilityProbe / toolCallingProbe 同一分工。门控：
+//   KHY_GATEWAY_FIRST_BYTE_TIMEOUT      默认 on  —— 首包超时（只在今天会一直挂住的路径上生效）
+//   KHY_GATEWAY_NO_RETRY_AFTER_OUTPUT   默认 off —— 已吐可见内容则本轮失败不重试
+// 两个门关时叶子分别返 null / {skipRetry:false}，本文件行为与今日逐字节一致。
+const {
+  createFirstByteTimeout,
+  isFirstByteProgressChunk,
+  isFirstByteTimeoutError,
+  shouldFailWithoutRetry: _shouldFailWithoutRetry,
+} = require('./_gatewayFirstByteTimeout');
+
 // ── Race abort 臂门控(root cause C 修复)──────────────────────────────────────
 // 门 KHY_GATEWAY_ABORT_RACE_ARM 默认 on。开 → 给两处 `Promise.race([adapter, idleTimeout])`
 // 补第三条「attemptAbort.signal abort 时立即 reject」的臂,让 UI 的 Esc/Ctrl-C 能真正打断卡在
@@ -367,19 +389,27 @@ function _isAbortRaceArmEnabled() {
 
 // 按门控构造 race 臂集合:门开 → [adapterPromise, timeoutPromise, abortArm.promise] + cleanup;
 // 门关 → [adapterPromise, timeoutPromise] + no-op cleanup(逐字节等价今日行为)。绝不抛。
-function _buildAdapterRaceArms(adapterPromise, timeoutPromise, attemptSignal) {
+//
+// 第四个可选参数 firstBytePromise（2026-11-26 首包看门狗）：传了才挂，且挂在
+// abortArm **之后**——首包超时与 idle 超时是两个正交机制（前者不被活动重置、后者被
+// 重置），谁先到谁 reject，不改彼此的优先级。传 null / 不传 → 不挂这条臂，
+// 今日三臂/两臂行为逐字节不变。
+function _buildAdapterRaceArms(adapterPromise, timeoutPromise, attemptSignal, firstBytePromise) {
+  const base = firstBytePromise
+    ? [adapterPromise, timeoutPromise, firstBytePromise]
+    : [adapterPromise, timeoutPromise];
   if (!_isAbortRaceArmEnabled()) {
-    return { arms: [adapterPromise, timeoutPromise], cleanup: () => {} };
+    return { arms: base, cleanup: () => {} };
   }
   let abortArm = null;
   try {
     const { createAbortRejectionArm } = require('./abortRaceArm');
     abortArm = createAbortRejectionArm(attemptSignal, 'gateway request aborted');
   } catch {
-    return { arms: [adapterPromise, timeoutPromise], cleanup: () => {} };
+    return { arms: base, cleanup: () => {} };
   }
   return {
-    arms: [adapterPromise, timeoutPromise, abortArm.promise],
+    arms: [...base, abortArm.promise],
     cleanup: () => {
       try {
         abortArm.cleanup();
@@ -766,6 +796,199 @@ const AIGatewayGenerateMethod = {
    * Returns the same shape as MultiFreeService.generateResponse().
    */
   async generate(prompt, options = {}) {
+    const contextModule = require('../familyRequestContext');
+    const explicitContext = contextModule.createRequestContext(options);
+    // Background probes inherit the parent ALS chain but are not profile
+    // requests. They must retain legacy semantics instead of writing a parent
+    // profile's breaker state (or poisoning the legacy namespace).
+    let requestContext = Object.keys(explicitContext).length > 0
+      ? explicitContext
+      : (options.profileId ? contextModule.getRequestContext() : {});
+    let scopedOptions = requestContext.profileId
+      ? { ...options, ...requestContext, __familyRequestScope: true }
+      : options;
+    if (requestContext.profileId) {
+      try {
+        const vaultModule = require('../familyVaultRuntime');
+        const resolver = options._familyCredentialResolver || _familyCredentialResolver ||
+          (typeof vaultModule.getDefaultRuntime === 'function' ? vaultModule.getDefaultRuntime() : vaultModule);
+        const resolved = typeof resolver === 'function'
+          ? await resolver(requestContext.profileId, requestContext)
+          : resolver && typeof resolver.resolveCredentials === 'function'
+            ? await resolver.resolveCredentials(requestContext.profileId)
+            : null;
+        const credentials = resolved && resolved.then ? await resolved : resolved;
+        if (!requestContext.familyId && resolver && resolver.familyId) {
+          requestContext = { ...requestContext, familyId: String(resolver.familyId) };
+        }
+        const profile = credentials && credentials.profile;
+        const key = credentials && credentials.key;
+        if (!profile || !key || !key.secret) {
+          throw new Error('family profile has no usable key');
+        }
+        const provider = String(key.provider || profile.provider || '').trim();
+        const endpoint = String(key.apiEndpoint || key.endpoint || profile.endpoint || '').trim();
+        if (!provider || !endpoint) throw new Error('family profile provider or endpoint is unavailable');
+        const keyId = String(key.keyId || credentials.binding?.keyId || '').trim();
+        if (Array.isArray(options.profile?.keyRefs) && (!keyId || !options.profile.keyRefs.includes(keyId))) {
+          throw new Error('resolved family key is outside the profile keyRefs allow-list');
+        }
+        const keyRefs = Array.from(new Set([
+          ...(Array.isArray(profile.keyBindings)
+            ? profile.keyBindings.filter((binding) => binding.enabled !== false).map((binding) => binding.keyId)
+            : []),
+          ...(keyId ? [keyId] : []),
+        ].filter(Boolean)));
+        scopedOptions = {
+          ...scopedOptions,
+          profile: {
+            ...(options.profile || {}),
+            ...profile,
+            provider,
+            endpoint,
+            adapters: Array.isArray(options.profile?.adapters) && options.profile.adapters.length > 0
+              ? options.profile.adapters
+              : options.profile
+                ? ['api']
+                : options.preferredAdapter && options.preferredAdapter !== 'auto'
+                  ? [options.preferredAdapter]
+                  : ['api'],
+            providers: Array.isArray(options.profile?.providers) && options.profile.providers.length > 0
+              ? options.profile.providers
+              : [provider],
+            models: Array.isArray(options.profile?.models) && options.profile.models.length > 0
+              ? options.profile.models
+              : profile.defaultModel ? [profile.defaultModel] : [],
+            keyRefs: Array.isArray(options.profile?.keyRefs)
+              ? options.profile.keyRefs.filter((ref) => keyRefs.includes(ref))
+              : keyRefs,
+          },
+          apiKey: key.secret,
+          apiEndpoint: endpoint,
+          apiPoolProvider: provider,
+          __familyKeyId: keyId || null,
+          preferredAdapter: options.preferredAdapter || 'api',
+          model: options.model || (profile.defaultModel ? `api:${provider}:${profile.defaultModel}` : options.model),
+        };
+
+        // Family budgets are a pre-dispatch hard gate. assessBudget() remains
+        // the single source of truth for daily (and any future monthly)
+        // aggregation; the legacy policy's notify_allow action is intentionally
+        // not used here because no upstream request may be sent once a limit
+        // is exhausted.
+        let assessment;
+        try {
+          const budgetRuntime = resolver && typeof resolver.assessBudget === 'function'
+            ? resolver
+            : (typeof vaultModule.getDefaultRuntime === 'function'
+              ? vaultModule.getDefaultRuntime()
+              : vaultModule);
+          if (!budgetRuntime || typeof budgetRuntime.assessBudget !== 'function') {
+            throw new Error('family budget assessor is unavailable');
+          }
+          assessment = await budgetRuntime.assessBudget(requestContext.profileId);
+          if (!assessment || typeof assessment !== 'object') {
+            throw new Error('family budget assessment is unavailable');
+          }
+        } catch {
+          return {
+            success: false,
+            content: '',
+            provider: 'none',
+            adapter: 'none',
+            profileId: requestContext.profileId,
+            familyId: requestContext.familyId || null,
+            error: 'Family profile budget is unavailable',
+            errorType: 'family_budget_unavailable',
+            status: 503,
+            httpStatus: 503,
+            attempts: [],
+          };
+        }
+        const dimensionStates = assessment && assessment.dimensions
+          ? Object.values(assessment.dimensions).map((item) => item && item.state)
+          : [];
+        const exhausted = Boolean(
+          assessment &&
+          (assessment.state === 'exceeded' ||
+            assessment.exceeded === true ||
+            assessment.allowed === false ||
+            assessment.action === 'block' ||
+            assessment.action === 'deny' ||
+            (assessment.monthly && assessment.monthly.state === 'exceeded') ||
+            dimensionStates.includes('exceeded'))
+        );
+        if (exhausted) {
+          return {
+            success: false,
+            content: '',
+            provider: 'none',
+            adapter: 'none',
+            profileId: requestContext.profileId,
+            familyId: requestContext.familyId || null,
+            error: 'Family profile budget exceeded',
+            errorType: 'family_budget_exceeded',
+            status: 429,
+            httpStatus: 429,
+            budget: assessment,
+            attempts: [],
+          };
+        }
+      } catch (error) {
+        const message = String(error && error.message ? error.message : error);
+        const locked = /locked|unlock|master key/i.test(message);
+        return {
+          success: false,
+          content: '',
+          provider: 'none',
+          adapter: 'none',
+          profileId: requestContext.profileId,
+          familyId: requestContext.familyId || null,
+          error: locked ? 'Family vault is locked' : 'Family profile credentials are unavailable',
+          errorType: locked ? 'family_vault_locked' : 'family_profile_unavailable',
+          attempts: [],
+        };
+      }
+    }
+    const result = await require('../familyRequestContext').withRequestContext(requestContext, () =>
+      this._generateWithRequestContext(prompt, scopedOptions)
+    );
+    if (requestContext.profileId && requestContext.familyId) {
+      try {
+        const usageContext = {
+          ...requestContext,
+          operationId: requestContext.requestId || requestContext.traceId || requestContext.profileId,
+        };
+        const event = require('../familyUsageEvent').buildFamilyUsageEvent({
+          context: usageContext,
+          attemptOrdinal: 1,
+          model: result.model || result.provider || scopedOptions.model,
+          provider: result.provider,
+          adapter: result.adapter,
+          keyId: result.keyId || scopedOptions.__familyKeyId,
+          usage: result.tokenUsage || result.usage,
+          outcome: result.success ? 'success' : 'error',
+          httpStatus: result.status || result.httpStatus,
+          failureKind: result.errorType || result.error,
+          sent: Array.isArray(result.attempts) ? result.attempts.length > 0 : Boolean(result.success),
+        });
+        const recorder = options._familyUsageRecorder || ((entry) =>
+          require('../familyVaultRuntime').getDefaultRuntime().recordUsage(entry)
+        );
+        recorder(event);
+      } catch {
+        /* usage accounting must never break the model response */
+      }
+    }
+    return result;
+  },
+
+  async _generateWithRequestContext(prompt, options = {}) {
+    const requestContext = require('../familyRequestContext').getRequestContext();
+    const { scopeKey } = require('./familyCooldownScope');
+    const scopedAdapterKey = (key) => scopeKey(key, requestContext);
+    const profile = options.profile && typeof options.profile === 'object' ? options.profile : null;
+    const familyPolicyOptions = { ...options, profile };
     // Optional cross-machine model routing. A forwarded request carries _meshHop,
     // which keeps the receiving node on its local gateway and prevents loops.
     //
@@ -830,6 +1053,7 @@ const AIGatewayGenerateMethod = {
         model: options.model || 'auto',
         prompt,
         sessionId: options.sessionId,
+        ...requestContext,
         // Fallback safety net: if any other path feeds images through here,
         // the digest keeps distinct images on distinct fingerprints.
         images: options.images,
@@ -974,7 +1198,7 @@ const AIGatewayGenerateMethod = {
           // retry this refresh enables. Confined to the refresh-success path —
           // failure/off/no-refreshCredential paths remain byte-identical.
           try {
-            await this._clearAdapterFailure(adapterEntry.key);
+            await this._clearAdapterFailure(scopedAdapterKey(adapterEntry.key));
           } catch {
             /* fail-soft: retry may still hit cooldown */
           }
@@ -1013,6 +1237,11 @@ const AIGatewayGenerateMethod = {
     // Normalize images once at the gateway entry — all downstream adapters
     // receive a guaranteed { base64, mimeType, dataUrl, url? }[] shape.
     let hasImageInput = Array.isArray(options.images) && options.images.length > 0;
+    // 本回合的媒体封顶事实（供下游 OCR 覆盖率告诫用）。声明在 attempt 循环外、
+    // 每次带图时重算 —— 下游 `ocrCoverageNotice` 要的是「用户实际给了几张、
+    // 我们留下几张、上限是几」，少一个数它就只能报「第 4 张起被静默丢弃」这种
+    // 与实际封顶阈值无关的话。
+    let mediaCap = null;
     if (hasImageInput) {
       const { normalizeImages } = require('./adapters/_imageCompat');
       options.images = normalizeImages(options.images);
@@ -1025,6 +1254,26 @@ const AIGatewayGenerateMethod = {
         options.images = await transcodeImagesIfNeeded(options.images);
       } catch {
         /* fail-safe: keep normalized images unchanged */
+      }
+      // 单请求图片数量上限（mediaBudget 三元组的「数量」维）。超限**不是失败**：
+      // 保留前 N 张、丢弃数记进 mediaCap，由既有的 OCR 覆盖率告诫路径告知模型。
+      // 门关 / 叶子不可用 → 不封顶，与今日逐字节一致。
+      try {
+        const mb = require('./mediaBudget');
+        const budget = mb.resolve({ env: process.env });
+        if (budget.enabled) {
+          const capped = mb.capImages(options.images, budget);
+          if (capped.capped) {
+            mediaCap = { total: capped.total, kept: capped.kept, maxImages: budget.maxImages };
+            options.images = capped.images;
+            emitStatus(
+              `附件图片 ${capped.total} 张超过单次上限 ${budget.maxImages}，已保留前 ${capped.kept} 张` +
+                '（超出部分未发送，已在覆盖率告诫中说明）'
+            );
+          }
+        }
+      } catch {
+        /* media budget unavailable → 不封顶（今日行为） */
       }
       hasImageInput = options.images.length > 0;
     }
@@ -2235,9 +2484,13 @@ const AIGatewayGenerateMethod = {
     const REFRESH_INTERVAL = 30 * 60 * 1000;
     if (Date.now() - this._lastRefreshTime > REFRESH_INTERVAL) {
       const nonBlockingRefresh =
-        isKhyInteractiveRuntime &&
         isSmallTask &&
         String(process.env.KHY_GATEWAY_REFRESH_NON_BLOCKING || 'true').toLowerCase() !== 'false';
+      _logGenerateDiagEvent('llm.adapter_refresh', {
+        blocking: !nonBlockingRefresh,
+        isLargeTask,
+        isSmallTask,
+      });
       if (nonBlockingRefresh) {
         this._lastRefreshTime = Date.now();
         emitStatus('通道状态刷新已切换为后台执行（本次请求不等待）');
@@ -2566,6 +2819,99 @@ const AIGatewayGenerateMethod = {
         `检测到网络抖动，本次请求临时扩展重试预算: attempts ${prevAttempts}->${maxTotalAttempts}, retry-delay ${prevRetryDelay}ms->${maxRetryDelayBudgetMs}ms`
       );
       return true;
+    };
+    // ── 限流重试预算(GATEWAY_RATE_LIMIT_BUDGET_BOOST,默认开) ──────────────
+    // 网络抖动上面有等价物,限流(429 / rate_limit)一直没有:默认等待预算只有
+    // 5s/15s/45s(按任务规模)、单适配器轮次 2~3、退避固定 3s。于是一次真实的限流
+    // 窗口(通常 30s~数分钟)会在约 10 秒内被两三次请求烧穿,紧接着就是
+    // 「所有 AI 通道均不可用」墙 + 「内部已尝试 3 次请求」——把「上游正在限流」
+    // 呈现成「整个平台坏了」。这里补上限流侧的对应物:把等待预算抬到「一个限流
+    // 窗口」的量级、抬同适配器轮次,并把退避改成指数摊开(3s→6s→12s→24s,上限
+    // 30s),Retry-After 仍然优先。门关 → 逐字节回退今日行为(固定 3s、不抬预算)。
+    // 轮次与等待双双受既有墙钟硬死线(KHY_GATEWAY_HARD_TIMEOUT)与总次数封顶约束,
+    // 不新开任何无限重试路径。
+    const _rateLimitBudgetBoostEnabled = (() => {
+      if (options.rateLimitBudgetBoost !== undefined) {
+        return !!options.rateLimitBudgetBoost;
+      }
+      const raw = String(process.env.GATEWAY_RATE_LIMIT_BUDGET_BOOST || 'true')
+        .trim()
+        .toLowerCase();
+      return !['0', 'false', 'off', 'no'].includes(raw);
+    })();
+    // 一个限流窗口的量级;上界留给人——占着交互会话等 3 分钟以上没有意义。
+    const RATE_LIMIT_BOOST_MIN_DELAY_MS = 120000;
+    const RATE_LIMIT_BOOST_MAX_DELAY_MS = 180000;
+    // 抬起来的等待预算最多吃掉硬死线的 60%,剩下的留给后续适配器与流式输出。
+    const RATE_LIMIT_BOOST_DEADLINE_SHARE = 0.6;
+    const RATE_LIMIT_BOOST_EXTRA_ATTEMPTS = 4;
+    const RATE_LIMIT_BOOST_BACKOFF_CAP_MS = 30000;
+    let _rateLimitBoostApplied = false;
+    const _maybeBoostRetryBudgetForRateLimit = (
+      errorType,
+      errorMessage,
+      statusCode,
+      adapterKey = ''
+    ) => {
+      if (!_rateLimitBudgetBoostEnabled || _rateLimitBoostApplied) {
+        return 0;
+      }
+      if (strictPreferredOnly && preferredAdapter && adapterKey === preferredAdapter) {
+        return 0;
+      }
+      const type = String(errorType || '')
+        .trim()
+        .toLowerCase();
+      const msg = String(errorMessage || '').toLowerCase();
+      const statusNum = Number(statusCode || 0);
+      if (
+        type !== 'rate_limit' &&
+        statusNum !== 429 &&
+        !/rate.?limit|too.?many.?requests/i.test(msg)
+      ) {
+        return 0;
+      }
+      const prevAttempts = maxTotalAttempts;
+      const prevRetryDelay = maxRetryDelayBudgetMs;
+      const deadlineMs = _gatewayHardDeadline
+        ? Number(_gatewayHardDeadline.deadlineMs || 0)
+        : 0;
+      const ceiling =
+        deadlineMs > 0
+          ? Math.min(
+              RATE_LIMIT_BOOST_MAX_DELAY_MS,
+              Math.floor(deadlineMs * RATE_LIMIT_BOOST_DEADLINE_SHARE)
+            )
+          : RATE_LIMIT_BOOST_MAX_DELAY_MS;
+      maxRetryDelayBudgetMs = Math.max(
+        prevRetryDelay,
+        Math.min(ceiling, RATE_LIMIT_BOOST_MIN_DELAY_MS)
+      );
+      maxTotalAttempts = Math.max(
+        prevAttempts,
+        Math.min(20, prevAttempts + RATE_LIMIT_BOOST_EXTRA_ATTEMPTS)
+      );
+      _rateLimitBoostApplied = true;
+      emitStatus(
+        `检测到限流，本次请求临时扩展重试预算: attempts ${prevAttempts}->${maxTotalAttempts}, retry-delay ${prevRetryDelay}ms->${maxRetryDelayBudgetMs}ms`
+      );
+      return RATE_LIMIT_BOOST_EXTRA_ATTEMPTS;
+    };
+    // 限流退避步长:门开 → 按 attempt 指数摊开(3s/6s/12s/24s…,上限 30s);
+    // 门关或非限流 → 原样返回调用方的固定步长(逐字节回退)。
+    const _rateLimitBackoffMs = (errorType, attempt, fallbackMs) => {
+      if (!_rateLimitBudgetBoostEnabled) {
+        return fallbackMs;
+      }
+      if (
+        String(errorType || '')
+          .trim()
+          .toLowerCase() !== 'rate_limit'
+      ) {
+        return fallbackMs;
+      }
+      const step = Math.max(0, Number(attempt) || 0);
+      return Math.min(RATE_LIMIT_BOOST_BACKOFF_CAP_MS, fallbackMs * Math.pow(2, step));
     };
     // 一次真实(非 virtual-skip)尝试是否属「硬确定性失败」:auth / permission /
     // model_not_found / bad_request / unsupported / config / token_format / cancelled,
@@ -2916,11 +3262,17 @@ const AIGatewayGenerateMethod = {
             const envForMode = options.env || process.env;
             if (routingMode.isEnabled(envForMode)) {
               const want = routingMode.currentModeName(envForMode);
-              mode = routingMode.resolveMode(want, { env: envForMode });
+              // 请求级 routeMode：先 options.routeMode（主案形态），未命中经 requestId 查 side-channel
+              // （备选设计 B）。归一在此，对卡校验交 resolveMode——未知值走 unrecognized 点名，绝不静默剥值。
+              const _wantReq =
+                routeModeOf(options.routeMode) || routeModeChannel.peek(options.requestId);
+              // 并回 options：观测行门控 explicitlyExpressed 只认它——不回写则侧载选档用户（web 档位下拉）在默认 env 下唯一的可见出口被自己的门控关死。
+              if (_wantReq) { options = { ...options, routeMode: _wantReq }; }
+              mode = routingMode.resolveMode(_wantReq || want, { env: envForMode });
               if (!mode) {
                 // 档位卡坏 / 档名不认识且默认档也解析不出来
                 const fb = routingMode.fallbackModeName(envForMode);
-                softFail = `档位卡解析失败(请求档=${want})，落 ${fb || '无可用兜底档'}`;
+                softFail = `档位卡解析失败(请求档=${_wantReq || want})，落 ${fb || '无可用兜底档'}`;
                 mode = fb ? routingMode.resolveMode(fb, { env: envForMode }) : null;
               } else {
                 const routeDemand = require('./routeDemand');
@@ -2979,25 +3331,25 @@ const AIGatewayGenerateMethod = {
               softFail = softFail || '模式轴不可用';
             }
           }
-          if (softFail) {
-            try {
-              emitStatus(`路由降级: ${softFail}｜本档仅按中间档定带，不静默改道`);
-            } catch {
-              /* 状态行失败不影响路由 */
-            }
-          }
+          modeAxisStatus.emitSoftFail(emitStatus, softFail);
           // 档名拼错/不认识：路由**照旧按默认档走**，但必须点名。
           // §5.6 要的「绝不静默」不等于「不认识就落中间档」—— 那会把一次拼写错误
           // 变成一次静默降档（与本文件上方档位卡注释里同一条判断相反）。
           // 这条状态行本来就是 resolveMode 文档里承诺过的，此前没人读那个字段。
-          if (mode && mode.unrecognized) {
-            try {
-              const _avail = Object.keys((mode._card && mode._card.modes) || {}).join('/');
-              emitStatus(
-                `路由档名未识别: "${mode.requested}"｜不降档，按默认档 ${mode.used} 跑（可用档名: ${_avail || '卡不可读'}）`
-              );
-            } catch {
-              /* 状态行失败不影响路由 */
+          modeAxisStatus.emitUnrecognized(emitStatus, mode);
+          // ── auto 现场定档：demand 已解出且当前档是 auto 时按 demand.tier 挑具体档
+          // （T3/T2→经济、T1→性能、T0→极致）；总闸 KHY_ROUTE_DEMAND 在 pickTier 内判定。
+          if (demand && mode && mode.used === 'auto') {
+            const _envHere = options.env || process.env;
+            const _tier = autoTierRouter.pickTier({ autoModeCard: mode._card, demand, options, env: _envHere });
+            const _tierMode = _tier && _tier.tierKey
+              ? require('./routingMode').resolveMode(_tier.tierKey, { env: _envHere })
+              : null;
+            if (_tierMode) {
+              mode = _tierMode;
+              // 定档理由前置进 demand.reasons：observeSelection 样本投影按它落盘且只取前
+              // 4 条（投影白名单不在本批文件清单内），地板抬升来源键随样本可归因，pass-A 原因排后不丢。
+              demand = { ...demand, reasons: [...(_tier.reasons || []), ...(demand.reasons || [])] };
             }
           }
           options = { ...options, __khyRoutingMode: mode ? mode.used : null };
@@ -3087,23 +3439,11 @@ const AIGatewayGenerateMethod = {
             // 被最外层 catch 吞掉，连带把下面的 S3 改道分支一起跳过 ——
             // 表现为「改道功能静默失效」，而不报任何错。与下方同一条 require 保持一致。
             !require('./routingMode').isApplyEnabled(options.env || process.env) &&
-            String((options.env || process.env).GATEWAY_ROUTING_MODE || '').trim()
+            // 只在显式表态时发（GATEWAY_ROUTING_MODE / KHY_ROUTE_DEMAND / routeMode 三者之一），
+            // 判定在 modeAxisStatus——没表态的人不该为一个他没启用的功能每轮多一行噪声。
+            modeAxisStatus.explicitlyExpressed(options.env || process.env, options)
           ) {
-            try {
-              const w = vRanked.winner;
-              const bandNote = `${mode.floor}–${mode.ceiling}`;
-              const costNote =
-                vRanked.cost && vRanked.cost.participated
-                  ? `成本项 λ=${vRanked.cost.lambda}`
-                  : `成本项未参与(价表可用 ${
-                      (vRanked.cost && vRanked.cost.coverage && vRanked.cost.coverage.usable) ?? 0
-                    }/${(vRanked.cost && vRanked.cost.coverage && vRanked.cost.coverage.total) ?? 0})`;
-              emitStatus(
-                `路由(按档名 ${mode.label} 定带 ${bandNote}，本阶段只观测未改道): ${w.adapter}/${w.model} (${w.tier})｜${costNote}`
-              );
-            } catch {
-              /* 状态行失败不影响路由 */
-            }
+            modeAxisStatus.emitObserve(emitStatus, mode, vRanked);
           }
           // S3 才改道：KHY_ROUTE_APPLY 开 且 阶段到 S3（两层都不放行就不生效）。
           // 到这里仍不改 options.model 是**设计要求的默认状态**，不是没写完。
@@ -3341,7 +3681,7 @@ const AIGatewayGenerateMethod = {
     // 工具调用能力实测:首次用到未实测渠道时,后台 fire-and-forget 探测一次。当前轮仍走
     // провизионально名字启发,下一轮起以实测缓存为准(「不硬编码,实测后才算」)。探测自身
     // (_toolCapProbe)绝不再触发,避免递归;绝不阻塞、绝不抛。
-    if (!options._toolCapProbe) {
+    if (!options._toolCapProbe && !requestContext.profileId) {
       try {
         this._maybeBackgroundProbeToolCalling(
           orderedAdapters[0] && orderedAdapters[0].key,
@@ -3357,6 +3697,12 @@ const AIGatewayGenerateMethod = {
       strictPreferredOnly,
       emitStatus,
     });
+    // Last candidate-layer boundary: every promotion/reorder above converges on
+    // the profile allow-list before any fallback/cascade can observe a candidate.
+    orderedAdapters = require('./familyCandidatePolicy').filterAdapters(
+      orderedAdapters,
+      familyPolicyOptions
+    );
 
     // ── 外部委派 key 不进自动级联（PROCESS-004「默认自做，委派是例外」）───────────
     // 组装完成后剔除外部智能体 key，除非用户亲手敲 `khy <agent>`（humanPin）或显式钉选
@@ -3811,9 +4157,13 @@ const AIGatewayGenerateMethod = {
                     prompt = `${prompt || ''}\n\n[视觉模型不可用，以下为图片 OCR 识别文本，请据此作答]\n${_ocrBlock}`;
                     prompt = _appendOcrLowConfidenceCaveat(prompt, _ocrDetails);
                     prompt = _appendOcrCoverageNotice(prompt, {
-                      totalImages: Array.isArray(options.images) ? options.images.length : 0,
+                      totalImages: mediaCap
+                        ? mediaCap.total
+                        : Array.isArray(options.images)
+                          ? options.images.length
+                          : 0,
                       ocrTextCount: _ocrTexts.length,
-                      maxImages: 3,
+                      maxImages: mediaCap ? mediaCap.maxImages : 3,
                     });
                     prompt = _appendOcrTruncationNotice(prompt, _ocrDetails);
                     prompt = _appendOcrLanguageNotice(prompt, _ocrDetails);
@@ -4326,7 +4676,8 @@ const AIGatewayGenerateMethod = {
     let _currentAttemptModel = String(options.model || '').trim();
 
     const inspectCachedFastFail = async (adapterKey, adapterDisplayName) => {
-      const cached = await this._getRecentFastFail(adapterKey);
+      const stateKey = scopedAdapterKey(adapterKey);
+      const cached = await this._getRecentFastFail(stateKey);
       if (!cached) {
         return null;
       }
@@ -4412,8 +4763,8 @@ const AIGatewayGenerateMethod = {
         if (_probeTypes.includes(_cachedType) && (!_circuitOpen || _halfOpenMs > 0)) {
           this._fastFailProbeMeta = this._fastFailProbeMeta || {};
           const _meta =
-            this._fastFailProbeMeta[adapterKey] ||
-            (this._fastFailProbeMeta[adapterKey] = { lastProbeAt: 0 });
+            this._fastFailProbeMeta[stateKey] ||
+            (this._fastFailProbeMeta[stateKey] = { lastProbeAt: 0 });
           // cooldownMs 缺失/非法时保守不放行(窗口为 0 会退化成每次都放行)。
           // 熔断态额外把窗口夹到 half-open 间隔:300s 的冷却不该换来 300s 的探测间隔。
           let _probeWindowMs = Number(cached.cooldownMs);
@@ -4437,7 +4788,7 @@ const AIGatewayGenerateMethod = {
       } catch {
         /* 放行判定绝不阻断原有短路路径 */
       }
-      this._maybeScheduleCooldownSelfHealProbe(adapterKey, cached, {
+      this._maybeScheduleCooldownSelfHealProbe(stateKey, cached, {
         emitStatus,
         adapterDisplayName,
         source: 'generate_skip',
@@ -4538,7 +4889,7 @@ const AIGatewayGenerateMethod = {
     // (否则一个坏文件会让后续连纯文本请求都被熔断 fast-fail)。用 live hasImageInput——
     // 图像 OCR 降级后它已被置 false,届时不再算带附件,正确。
     const _recordAdapterFailureWithAttachment = (key, type, msg, m = null) =>
-      this._recordAdapterFailure(key, type, msg, {
+      this._recordAdapterFailure(scopedAdapterKey(key), type, msg, {
         ...(m || {}),
         model: (m && m.model != null && String(m.model).trim()) || _currentAttemptModel,
         // turnId 透传给模型粒度失败账本，使 failure 样本能连回同一轮的 select [DESIGN-ARCH-185] §3.5
@@ -4561,6 +4912,12 @@ const AIGatewayGenerateMethod = {
         );
       }
       for (; _adapterIdx < orderedAdapters.length; _adapterIdx++) {
+        // 「本 attempt 是否已向用户吐出可见文本」—— 声明在**适配器循环**这一层，
+        // 而不是 attempt 循环或 pool 重试循环里：那两个循环是兄弟（pool 循环在
+        // attempt 循环之前开合），在任一个里声明另一个都读不到，会在运行时抛
+        // ReferenceError 而不是编译期报错（这个坑本仓踩过一次，见 toolCalling.js 的
+        // traceSessionId 注释）。每个 attempt / 每次 pool 重试开头显式复位。
+        let attemptSawVisibleOutput = false;
         // strict 放宽后从头遍历，让 Kiro 等高优先级适配器也有机会兜底
         if (_relaxRestart) {
           _relaxRestart = false;
@@ -4596,7 +4953,7 @@ const AIGatewayGenerateMethod = {
               content: `请求超时: 已达网关硬超时上限(${hardReason})`,
               provider: 'none',
               adapter: 'none',
-              attempts: [],
+              attempts: allAttempts,
               errorType: 'timeout',
             },
             { error: hardReason }
@@ -4613,7 +4970,7 @@ const AIGatewayGenerateMethod = {
                 content: `请求超时: 网关级联尝试已达总次数上限(${_totalAdapterAttempts})`,
                 provider: 'none',
                 adapter: 'none',
-                attempts: [],
+                attempts: allAttempts,
                 errorType: 'timeout',
               },
               { error: `gateway attempt cap (${_totalAdapterAttempts})` }
@@ -4636,7 +4993,7 @@ const AIGatewayGenerateMethod = {
               content: `请求超时: 网关链路空闲保护触发（${idleReason}）`,
               provider: 'none',
               adapter: 'none',
-              attempts: [],
+              attempts: allAttempts,
               errorType: 'timeout',
             },
             { error: idleReason }
@@ -4888,6 +5245,10 @@ const AIGatewayGenerateMethod = {
           !options.forceAdapter
         ) {
           emitStatus(`${adapterDisplayName} 不可用，跳过`);
+          // virtualSkip 与 :4998 冷却跳过、:5620/:6324 gatewaySkipFastFail 同语义：
+          // 本机没装/没启用的通道从未发起请求，不是本次请求的失败。此前漏标它，
+          // 失败墙把它与真实失败平级罗列（2026-11-30 用户实测 15 条墙里 12 条是它），
+          // 「内部已尝试 N 次请求」也把它算成发出去的请求。
           allAttempts.push({
             provider: adapterDisplayName,
             adapterKey: entry.key,
@@ -4895,6 +5256,7 @@ const AIGatewayGenerateMethod = {
             error: `${adapterDisplayName} unavailable`,
             statusCode: 0,
             errorType: 'unavailable',
+            virtualSkip: true,
           });
           if (preferredAdapter && entry.key === preferredAdapter && !failedPreferredReason) {
             failedPreferredReason = `${preferredAdapter} unavailable`;
@@ -5186,7 +5548,7 @@ const AIGatewayGenerateMethod = {
           if (poolProvider) {
             // Determine pool providers to try: primary + fallbacks (if configured via GATEWAY_API_POOL_FALLBACK)
             // Format: "primary:fallback1,primary:fallback2" or "primary:fallback1,other:fallback2"
-            const poolProvidersToTry = [poolProvider];
+            let poolProvidersToTry = [poolProvider];
             try {
               const fallbackRaw = String(process.env.GATEWAY_API_POOL_FALLBACK || '').trim();
               if (fallbackRaw) {
@@ -5235,12 +5597,22 @@ const AIGatewayGenerateMethod = {
                 poolProvidersToTry.push(_cascadePool);
               }
             }
+            const _familyPoolOptions = requestContext.profileId
+              ? { profileId: requestContext.profileId, keyRefs: profile && profile.keyRefs }
+              : {};
+            poolProvidersToTry = require('./familyCandidatePolicy').filterPoolProviders(
+              poolProvidersToTry,
+              { ...familyPolicyOptions, profile }
+            );
             // [T-049] 真实尝试过的池有序清单:换池播报与耗尽播报只列实际撞过的池(零编造)。
             const _attemptedPoolProviders = [];
             // Try each pool provider in order (primary first, then fallbacks)
             for (let pIdx = 0; pIdx < poolProvidersToTry.length; pIdx++) {
               poolProvider = poolProvidersToTry[pIdx];
-              if (!pool.hasAvailableKeys(poolProvider)) {
+              const hasDirectFamilyCredential = Boolean(
+                requestContext.profileId && adapterOptions.apiKey && adapterOptions.apiEndpoint
+              );
+              if (!hasDirectFamilyCredential && !pool.hasAvailableKeys(poolProvider, _familyPoolOptions)) {
                 // [T-058] 无 key 跳过：留痕 + 播报（判据/门控/回退见 _tracePoolNoKeySkip 头注）；决策不变仍 continue。
                 _tracePoolNoKeySkip(poolProvider, {
                   adapterKey: entry.key,
@@ -5318,6 +5690,7 @@ const AIGatewayGenerateMethod = {
               const attemptedPoolKeyIds = new Set();
               const slots = require('../concurrencySlots');
               for (let pi = 0; pi < maxPoolRetries; pi++) {
+                attemptSawVisibleOutput = false; // 每次 pool 重试重新计（适配器层声明）
                 let candidates =
                   typeof pool.listAvailableKeys === 'function'
                     ? pool.listAvailableKeys(poolProvider)
@@ -5428,7 +5801,10 @@ const AIGatewayGenerateMethod = {
                   }
                   if (!skipRateLimit) {
                     await this._enforceRateLimit(entry.key, {
-                      onWait: options.onWait,
+                      onWait: (...waitArgs) => {
+                        _touchGatewayActivity();
+                        if (typeof options.onWait === 'function') options.onWait(...waitArgs);
+                      },
                       fastInteractive: fastInteractiveRateLimit,
                       attemptIndex: pi,
                     });
@@ -5437,6 +5813,7 @@ const AIGatewayGenerateMethod = {
 
                   const attemptAbort = createLinkedAbortController(gatewayAbort.signal);
                   let idleTimeout = null;
+                  let firstByte = null;
                   let result;
                   let stopPulse = () => {};
                   try {
@@ -5445,6 +5822,30 @@ const AIGatewayGenerateMethod = {
                       PER_ADAPTER_TIMEOUT_MS,
                       attemptAbort
                     );
+                    // 首包看门狗（同 attempt 主循环那条，门控关 → null → 不挂臂）。
+                    firstByte = createFirstByteTimeout({
+                      adapterKey: entry.key,
+                      env: process.env,
+                      taskScale: { isLargeTask, isSmallTask },
+                      attemptAbort,
+                      onFire: (reason) => {
+                        _logGenerateDiagEvent('llm.first_byte_timeout', {
+                          adapterKey: entry.key,
+                          timeoutMs: firstByte?.timeoutMs || null,
+                          isLargeTask,
+                          isSmallTask,
+                        });
+                        emitStatus(`⏱ ${reason} —— 中断并切换通道`);
+                      },
+                    });
+                    if (firstByte) {
+                      _logGenerateDiagEvent('llm.first_byte_watchdog', {
+                        adapterKey: entry.key,
+                        timeoutMs: firstByte.timeoutMs,
+                        isLargeTask,
+                        isSmallTask,
+                      });
+                    }
                     languageTracker = _createKhyLanguageConsistencyTracker(
                       entry,
                       adapterOptions,
@@ -5475,6 +5876,12 @@ const AIGatewayGenerateMethod = {
                         apiEndpoint: picked.endpoint || undefined,
                         onChunk: (chunk) => {
                           touchActivity();
+                          if (chunk && chunk.type === 'text' && chunk.text) {
+                            attemptSawVisibleOutput = true;
+                          }
+                          if (firstByte && isFirstByteProgressChunk(chunk)) {
+                            firstByte.markFirstByte();
+                          }
                           if (typeof adapterOptions.onChunk === 'function') {
                             try {
                               adapterOptions.onChunk(chunk);
@@ -5513,7 +5920,8 @@ const AIGatewayGenerateMethod = {
                     const _raceC = _buildAdapterRaceArms(
                       adapterPromise,
                       idleTimeout.timeoutPromise,
-                      attemptAbort.signal
+                      attemptAbort.signal,
+                      firstByte ? firstByte.timeoutPromise : null
                     );
                     try {
                       result = await Promise.race(_raceC.arms);
@@ -5524,6 +5932,9 @@ const AIGatewayGenerateMethod = {
                     stopPulse();
                     if (idleTimeout) {
                       idleTimeout.stop();
+                    }
+                    if (firstByte) {
+                      firstByte.stop();
                     }
                     attemptAbort.cleanup();
                     languageChunkGate = null;
@@ -5592,7 +6003,7 @@ const AIGatewayGenerateMethod = {
                   if (result.success) {
                     emitStatus(`${adapterDisplayName} 已连接并响应`);
                     pool.markSuccess(picked.keyId);
-                    await this._clearAdapterFailure(entry.key, { model: _currentAttemptModel });
+                    await this._clearAdapterFailure(scopedAdapterKey(entry.key), { model: _currentAttemptModel });
                     if (_advDiag) {
                       _advDiag.recordLatency(`adapter:${entry.key}`, Date.now() - startTime);
                     }
@@ -5794,7 +6205,8 @@ const AIGatewayGenerateMethod = {
                   );
                   const sc = err.status || err.statusCode || err.response?.status || 0;
                   const errHeaders = err.response?.headers || null;
-                  const errType = classifyError(sc, err.message);
+                  const firstByteTimeout = isFirstByteTimeoutError(err);
+                  const errType = firstByteTimeout ? 'first_byte_timeout' : classifyError(sc, err.message);
                   pool.markFailure(picked.keyId, sc, err.message, errHeaders);
                   allAttempts.push({
                     provider: adapterDisplayName,
@@ -5944,7 +6356,8 @@ const AIGatewayGenerateMethod = {
               ? 2
               : 1
             : 2;
-        const maxAdapterAttempts = _parsePositiveInt(
+        const maxLanguageRecoveryRetries = Number(languageRecoveryState.maxRetries || 0);
+        let maxAdapterAttempts = _parsePositiveInt(
           options.maxAdapterAttempts ||
             process.env.GATEWAY_ADAPTER_MAX_ATTEMPTS ||
             String(baseAttempts),
@@ -5952,8 +6365,19 @@ const AIGatewayGenerateMethod = {
           1,
           8
         );
-        const maxLanguageRecoveryRetries = Number(languageRecoveryState.maxRetries || 0);
-        const maxLoopAttempts = maxAdapterAttempts + maxLanguageRecoveryRetries;
+        let maxLoopAttempts = maxAdapterAttempts + maxLanguageRecoveryRetries;
+        // 限流抬预算的本地落地:boost 可能在**本次适配器的重试循环中途**才触发
+        // (第一次 429 之后),而 maxAdapterAttempts / maxLoopAttempts 在块入口已定值。
+        // 只抬「总次数/总等待」不够——`attempt < maxAdapterAttempts - 1` 与循环上界
+        // 仍按旧值,第一次限流后照样 break 去下一个适配器,抬起来的等待预算一个轮次
+        // 都用不上。extra<=0(未抬升/门关)时两个值逐字节保持原样。
+        const _applyRateLimitAdapterBoost = (extra) => {
+          if (!(extra > 0)) {
+            return;
+          }
+          maxAdapterAttempts = Math.min(8, maxAdapterAttempts + extra);
+          maxLoopAttempts = maxAdapterAttempts + maxLanguageRecoveryRetries;
+        };
         const buildLanguageMismatchStatusPrefix = (languageConsistency = null) =>
           String(languageConsistency?.source || '')
             .trim()
@@ -5997,6 +6421,7 @@ const AIGatewayGenerateMethod = {
         };
         for (let attempt = 0; attempt < maxLoopAttempts; attempt++) {
           let attemptLanguageMismatch = null;
+          attemptSawVisibleOutput = false; // 每个 attempt 重新计（上面适配器层声明）
           const resolveAttemptLanguageMismatch = () => {
             if (!attemptLanguageMismatch) {
               return null;
@@ -6111,7 +6536,10 @@ const AIGatewayGenerateMethod = {
             // Anti-ban: enforce per-adapter rate limit with jitter
             if (!skipRateLimit) {
               await this._enforceRateLimit(entry.key, {
-                onWait: options.onWait,
+                onWait: (...waitArgs) => {
+                  _touchGatewayActivity();
+                  if (typeof options.onWait === 'function') options.onWait(...waitArgs);
+                },
                 fastInteractive: fastInteractiveRateLimit,
                 attemptIndex: attempt,
               });
@@ -6121,6 +6549,7 @@ const AIGatewayGenerateMethod = {
             // Per-adapter idle-timeout: only timeout when no activity for timeout window.
             const attemptAbort = createLinkedAbortController(gatewayAbort.signal);
             let idleTimeout = null;
+            let firstByte = null;
             let result;
             let stopPulse = () => {};
             try {
@@ -6129,6 +6558,32 @@ const AIGatewayGenerateMethod = {
                 PER_ADAPTER_TIMEOUT_MS,
                 attemptAbort
               );
+              // 首包看门狗（对标 mcode「首个响应 300s」）：从 attempt 起手计墙钟，
+              // **不被任何活动重置**（没有 touch API），只在第一个 chunk 到达时解除。
+              // 门控关 → 返 null → 不挂这条 race 臂，行为与今日逐字节一致。
+              firstByte = createFirstByteTimeout({
+                adapterKey: entry.key,
+                env: process.env,
+                taskScale: { isLargeTask, isSmallTask },
+                attemptAbort,
+                onFire: (reason) => {
+                  _logGenerateDiagEvent('llm.first_byte_timeout', {
+                    adapterKey: entry.key,
+                    timeoutMs: firstByte?.timeoutMs || null,
+                    isLargeTask,
+                    isSmallTask,
+                  });
+                  emitStatus(`⏱ ${reason} —— 中断并切换通道`);
+                },
+              });
+              if (firstByte) {
+                _logGenerateDiagEvent('llm.first_byte_watchdog', {
+                  adapterKey: entry.key,
+                  timeoutMs: firstByte.timeoutMs,
+                  isLargeTask,
+                  isSmallTask,
+                });
+              }
               languageTracker = _createKhyLanguageConsistencyTracker(
                 entry,
                 adapterOptions,
@@ -6158,6 +6613,12 @@ const AIGatewayGenerateMethod = {
                   timeoutMs: PER_ADAPTER_TIMEOUT_MS,
                   onChunk: (chunk) => {
                     touchActivity();
+                    if (chunk && chunk.type === 'text' && chunk.text) {
+                      attemptSawVisibleOutput = true;
+                    }
+                    if (firstByte && isFirstByteProgressChunk(chunk)) {
+                      firstByte.markFirstByte();
+                    }
                     if (typeof adapterOptions.onChunk === 'function') {
                       try {
                         adapterOptions.onChunk(chunk);
@@ -6190,7 +6651,8 @@ const AIGatewayGenerateMethod = {
               const _raceC2 = _buildAdapterRaceArms(
                 adapterPromise,
                 idleTimeout.timeoutPromise,
-                attemptAbort.signal
+                attemptAbort.signal,
+                firstByte ? firstByte.timeoutPromise : null
               );
               try {
                 result = await Promise.race(_raceC2.arms);
@@ -6201,6 +6663,9 @@ const AIGatewayGenerateMethod = {
               stopPulse();
               if (idleTimeout) {
                 idleTimeout.stop();
+              }
+              if (firstByte) {
+                firstByte.stop();
               }
               attemptAbort.cleanup();
               attemptLanguageMismatch = languageChunkGate?.mismatchInfo || null;
@@ -6333,12 +6798,17 @@ const AIGatewayGenerateMethod = {
                     // 低置信 OCR 追加诚实告诫(门 KHY_OCR_LOW_CONFIDENCE_CAVEAT;无低置信/门关 → 逐字节回退)。
                     prompt = _appendOcrLowConfidenceCaveat(prompt, ocrDetails);
                     // 覆盖率诚实:超上限被丢 / 部分读不出 → 追加告诫,别让模型默认已看到全部图片。
+                    // totalImages 用**用户原始给的张数**（mediaCap.total）而不是封顶后的
+                    // adapterOptions.images.length —— 否则「封顶丢掉的图」在告诫里看不见，
+                    // 模型照样会以为它看到了全部附件。
                     prompt = _appendOcrCoverageNotice(prompt, {
-                      totalImages: Array.isArray(adapterOptions.images)
-                        ? adapterOptions.images.length
-                        : 0,
+                      totalImages: mediaCap
+                        ? mediaCap.total
+                        : Array.isArray(adapterOptions.images)
+                          ? adapterOptions.images.length
+                          : 0,
                       ocrTextCount: ocrTexts.length,
-                      maxImages: 3,
+                      maxImages: mediaCap ? mediaCap.maxImages : 3,
                     });
                     // 单图内文本完整性诚实:某张稠密图 OCR 全文超上限被截断 → 追加告诫,别把残缺
                     // 文本当完整依据。与置信度、覆盖率两条正交。无截断/门关 → 逐字节回退。
@@ -6517,7 +6987,7 @@ const AIGatewayGenerateMethod = {
                 break;
               }
               emitStatus(`${adapterDisplayName} 已连接并响应`);
-              await this._clearAdapterFailure(entry.key);
+              await this._clearAdapterFailure(scopedAdapterKey(entry.key));
               if (_advDiag) {
                 _advDiag.recordLatency(`adapter:${entry.key}`, Date.now() - startTime);
               }
@@ -6805,7 +7275,19 @@ const AIGatewayGenerateMethod = {
 
             // Retry non-throwing transient failures as well.
             if (attempt < maxAdapterAttempts - 1 && _isRetryableResultErrorType(errType)) {
-              const baseDelay = errType === 'rate_limit' ? 3000 : 1200;
+              _applyRateLimitAdapterBoost(
+                _maybeBoostRetryBudgetForRateLimit(
+                  errType,
+                  resolvedErrMsg,
+                  result.statusCode,
+                  entry.key
+                )
+              );
+              const baseDelay = _rateLimitBackoffMs(
+                errType,
+                attempt,
+                errType === 'rate_limit' ? 3000 : 1200
+              );
               const jitter = Math.random() * baseDelay * 0.5;
               const budgetExceeded = await waitWithRetryDelayBudget(baseDelay + jitter);
               if (budgetExceeded) {
@@ -6992,11 +7474,36 @@ const AIGatewayGenerateMethod = {
               emitStatus('后台请求遇过载: 快速失败并切换通道（不重试）');
             }
 
+            // 已输出不重试（对标 mcode「已开始输出可见内容则本轮直接失败不重试」）。
+            // 门 KHY_GATEWAY_NO_RETRY_AFTER_OUTPUT 默认 off → 恒 skipRetry:false，
+            // 下方重试口径与今日逐字节一致。门开 + 本 attempt 已吐可见文本 → 跳过
+            // 同适配器重试（重试一个流到一半的 attempt 只会让用户看到两份互相矛盾的开头），
+            // 直接走 break 去下一个适配器。
+            const _noRetryAfterOutput = _shouldFailWithoutRetry({
+              sawVisibleOutput: attemptSawVisibleOutput,
+              errorType,
+              err,
+              env: process.env,
+            });
+            if (_noRetryAfterOutput.skipRetry) {
+              emitStatus(_noRetryAfterOutput.reason);
+            }
+
             // Auto-retry transient thrown errors within configured budget.
-            if (!_bgSkipRetry && attempt < maxAdapterAttempts - 1 && isRetryableError(err)) {
+            if (
+              !_bgSkipRetry &&
+              !_noRetryAfterOutput.skipRetry &&
+              attempt < maxAdapterAttempts - 1 &&
+              isRetryableError(err)
+            ) {
+              _applyRateLimitAdapterBoost(
+                _maybeBoostRetryBudgetForRateLimit(errorType, err.message, status, entry.key)
+              );
               // Respect server Retry-After header if present
               const serverDelay = parseRetryAfter(err);
-              const baseDelay = serverDelay || (errorType === 'rate_limit' ? 3000 : 1500);
+              const baseDelay =
+                serverDelay ||
+                _rateLimitBackoffMs(errorType, attempt, errorType === 'rate_limit' ? 3000 : 1500);
               const jitter = Math.random() * baseDelay * 0.5;
               const budgetExceeded = await waitWithRetryDelayBudget(baseDelay + jitter);
               if (budgetExceeded) {
@@ -7072,7 +7579,7 @@ const AIGatewayGenerateMethod = {
             if (delegationGate.shouldSilenceExternalOnRoundDenial(entry.key, _delegationDeniedThisRound)) {
               continue;
             }
-            const cached = await this._getRecentFastFail(entry.key);
+            const cached = await this._getRecentFastFail(scopedAdapterKey(entry.key));
             if (
               cached &&
               cached.remainingMs >= 0 &&
@@ -7092,7 +7599,7 @@ const AIGatewayGenerateMethod = {
             emitStatus(
               `紧急放行: 清除 ${adapterDisplayName} 冷却缓存并重试一次（剩余冷却 ${Math.max(1, Math.ceil(shortestRemainingMs / 1000))}s）`
             );
-            await this._clearAdapterFailure(shortestEntry.key);
+            await this._clearAdapterFailure(scopedAdapterKey(shortestEntry.key));
             // Single retry: call adapter directly with minimal options
             try {
               const emergencyResult = await this._generateWithAdapterIsolation(
@@ -7171,7 +7678,7 @@ const AIGatewayGenerateMethod = {
             if (a.adapterKey && !_clearedKeys.has(a.adapterKey)) {
               _clearedKeys.add(a.adapterKey);
               try {
-                await this._clearAdapterFailure(a.adapterKey);
+                await this._clearAdapterFailure(scopedAdapterKey(a.adapterKey));
               } catch {
                 /* fail-soft */
               }
@@ -7267,7 +7774,7 @@ const AIGatewayGenerateMethod = {
               for (const a of _realFailures) {
                 if (a.adapterKey) {
                   try {
-                    await this._clearAdapterFailure(a.adapterKey);
+                    await this._clearAdapterFailure(scopedAdapterKey(a.adapterKey));
                   } catch {
                     /* fail-soft */
                   }

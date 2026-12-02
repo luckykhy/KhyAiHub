@@ -85,7 +85,46 @@ function _approxBytes(base64 = '') {
   return Math.floor((String(base64).length * 3) / 4);
 }
 
-function _needsTranscode(img) {
+/**
+ * 解析当前生效的字节上限。mediaBudget 门关 / 不可用 → 回退本模块的 5MB 字面量
+ * （= 搬迁前的行为，逐字节兼容）。门开且配置没改 → 默认值就是同一个 5MB。
+ * @param {object|null} budget mediaBudget.resolve() 的返回值
+ * @returns {number} bytes
+ */
+function _resolveMaxBytes(budget) {
+  if (budget && budget.enabled === true && Number.isFinite(budget.maxDecodedBytes)) {
+    return budget.maxDecodedBytes;
+  }
+  return _MAX_BYTES;
+}
+
+/** 同上，解析最长边像素上限（mediaBudget 的 maxWidth/maxHeight）。 */
+function _resolveMaxDim(budget) {
+  if (budget && budget.enabled === true && Number.isFinite(budget.maxWidth)) {
+    return Math.min(budget.maxWidth, Number.isFinite(budget.maxHeight) ? budget.maxHeight : budget.maxWidth);
+  }
+  return _MAX_DIM;
+}
+
+/**
+ * 取本次调用的媒体预算。每次调用都解析（改配置不用重启）；门关 / 解析失败 → null
+ * （调用方用本模块字面量，逐字节回退今日行为）。绝不抛。
+ * @param {object} [opts] - { env, budget } ；budget 由调用方直接喂（测试/已解析过）
+ */
+function _resolveBudget(opts) {
+  const o = opts || {};
+  if (o.budget) {
+    return o.budget;
+  }
+  try {
+    const mb = require('../mediaBudget');
+    return mb.resolve({ env: o.env || process.env });
+  } catch {
+    return null; // 叶子不可用 → 字面量
+  }
+}
+
+function _needsTranscode(img, budget) {
   if (!img || !img.base64) {
     return false;
   } // url-only or empty → nothing to do
@@ -93,10 +132,10 @@ function _needsTranscode(img) {
   if (_TRANSCODE_TO_JPEG_MIMES.has(mime)) {
     return true;
   }
-  return _approxBytes(img.base64) > _MAX_BYTES;
+  return _approxBytes(img.base64) > _resolveMaxBytes(budget);
 }
 
-async function _transcodeOne(img, ffmpegPath) {
+async function _transcodeOne(img, ffmpegPath, budget) {
   let dir = null;
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-img-xcode-'));
@@ -105,9 +144,10 @@ async function _transcodeOne(img, ffmpegPath) {
     const outPath = path.join(dir, 'out.jpg');
     fs.writeFileSync(inPath, Buffer.from(img.base64, 'base64'));
 
-    // Downscale-only (never upscale) to fit within _MAX_DIM × _MAX_DIM while
+    // Downscale-only (never upscale) to fit within maxDim × maxDim while
     // preserving aspect ratio, take a single frame, re-encode as JPEG.
-    const vf = `scale='min(${_MAX_DIM},iw)':'min(${_MAX_DIM},ih)':force_original_aspect_ratio=decrease`;
+    const maxDim = _resolveMaxDim(budget);
+    const vf = `scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease`;
     await _execFileAsync(
       ffmpegPath,
       [
@@ -152,15 +192,22 @@ async function _transcodeOne(img, ffmpegPath) {
 
 /**
  * Transcode model-unfriendly / oversized images to JPEG when ffmpeg is present.
+ *
+ * 字节/像素上限改由 `mediaBudget` 解析（2026-11-26）：默认值与下面两个模块常量逐值
+ * 相等，所以「门开但不改配置」与搬迁前逐字节一致；运营改配置即生效，不用重启。
+ * 门关 / 叶子不可用 → 回落常量，逐字节回退今日行为。
+ *
  * @param {Array<object>} images - normalized images ({ base64, mimeType, ... })
+ * @param {object} [opts] - { env, budget }；budget 可直接喂已解析的预算（避免重复解析）
  * @returns {Promise<Array<object>>} same array shape; converted entries replaced,
  *          everything else (and the whole array on no-op) returned unchanged.
  */
-async function transcodeImagesIfNeeded(images) {
+async function transcodeImagesIfNeeded(images, opts = {}) {
   if (!Array.isArray(images) || images.length === 0) {
     return images;
   }
-  if (!images.some(_needsTranscode)) {
+  const budget = _resolveBudget(opts);
+  if (!images.some((img) => _needsTranscode(img, budget))) {
     return images;
   } // fast path
 
@@ -171,11 +218,11 @@ async function transcodeImagesIfNeeded(images) {
 
   const out = [];
   for (const img of images) {
-    if (!_needsTranscode(img)) {
+    if (!_needsTranscode(img, budget)) {
       out.push(img);
       continue;
     }
-    const conv = await _transcodeOne(img, ffmpegPath); // eslint-disable-line no-await-in-loop
+    const conv = await _transcodeOne(img, ffmpegPath, budget); // eslint-disable-line no-await-in-loop
     out.push(conv ? { ...img, ...conv } : img);
   }
   return out;
@@ -188,6 +235,9 @@ module.exports = {
   _resolveFfmpeg,
   _resetFfmpegCache,
   _transcodeOne,
+  _resolveBudget,
+  _resolveMaxBytes,
+  _resolveMaxDim,
   _TRANSCODE_TO_JPEG_MIMES,
   _MAX_BYTES,
   _MAX_DIM,

@@ -456,6 +456,32 @@ function describeAutoModelSelect() {
       '模型列表里增设一个用户可选的「Auto」入口:选中后以 adapter 哨兵每请求经既有 ' +
       'autoSelectModel 按任务/可用性自动选型;本叶子提供 Auto 入口的构造与「最适合任务且可用的' +
       '模型」纯排序原语(选择器实时预览 + 可复用),门控关则不 unshift Auto 入口(字节回退)。',
+    // T-050 模块一/二:auto 选型的任务感知三门控(默认开;显式 0/false/off/no 关,
+    // 关时各自逐字节回退)。选路实现不在本叶子(在 aiGatewayModelMethods.autoSelectModel),
+    // 此处只作自描述,避免两处真源漂移。
+    taskAwareGates: [
+      {
+        gate: 'KHY_AUTO_URGENCY_ROUTING',
+        defaultOn: true,
+        summary:
+          '紧急延迟优先:/fast(无参=本轮,on|off=会话级)+ 关键词软推断(带否定保护) → ' +
+          '按 routeLatencyStore EWMA 升序选最快可用非 manual_fallback_only 通道;只改首选,不动 fallback',
+      },
+      {
+        gate: 'KHY_AUTO_CAPABILITY_ROUTING',
+        defaultOn: true,
+        summary:
+          '能力路由:带图提问 → vision≥3 通道;生图关键词 → image_gen 声明通道(能力表是声明式数据,表外不猜);' +
+          '全不满足时明示「当前通道均无该能力(/model 切换)」,不静默失败',
+      },
+      {
+        gate: 'KHY_AUTO_SWITCH_NOTICE',
+        defaultOn: true,
+        summary:
+          '切换播报分级:换 key 静默(记 debug)/换池一行/换适配器补人话失败原因/换模型统一 step line/' +
+          '钉选通道被迫切换显著提示/auto 本轮首次选择播报(降噪音)',
+      },
+    ],
   };
 }
 

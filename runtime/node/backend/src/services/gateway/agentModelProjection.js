@@ -2,7 +2,10 @@
 
 /**
  * agentModelProjection.js — 把外部智能体(opencode / claude-code)已配置的模型**投影**成
- * khy 可直接调用、且带来源标签的模型,形如 `glm5.3(opencode)` / `step-3.7-flash(claudecode)`。
+ * khy 可直接调用、且带来源标签的模型,形如 `glm-5.3(opencode·opencode-go)` /
+ * `step-5-preview(claudecode·api.stepfun.com)`。括号里的「来源·池」后缀就是消歧
+ * (T-054 项③):同一模型名在多个来源都命中时,用户在选择器里看得出这一行属于哪个池,
+ * 不会再把跑在 StepFun 中继上的阶跃模型看成「(claude) 官方通道」。
  *
  * 目标(承「发现电脑中智能体的 API 即可调用,复用配置文件避免重复配置」):
  *   - **发现**:读 opencode 的 `opencode.json` 与 Claude Code 的 `~/.claude/settings.json`,
@@ -57,11 +60,43 @@ const SOURCES = Object.freeze([
   Object.freeze({ source: 'claudecode', label: 'claudecode', app: 'claude-code', module: 'claudeCodeAdapter', adapter: 'claude' }),
 ]);
 
+/**
+ * 投影行的「池」令牌 —— T-054 项③:命中同一模型名的不同来源必须可辨识。
+ *   · 常规:直接用 provider id。opencode 的 provider 键本身就是池名(agnes / opencode-go /
+ *     minimax …),拿它当令牌即可消歧。
+ *   · 例外:Claude Code 只配了字面 `ANTHROPIC_*` env 时,_providersFromEnv 反推出的 id 恒为
+ *     'anthropic' —— 那是**协议命名空间,不是池**;用户实际指向哪个上游全在 BASE_URL 里。
+ *     「协议名冒充池名」正是「阶跃模型标了 (claude)」错觉的同类:标签看着像官方池,请求
+ *     实际跑在 StepFun 中继上。故这种情形改显 endpoint 主机名(如 api.stepfun.com),
+ *     取不到主机名才退回 'anthropic'。纯函数、绝不抛。
+ * @param {string} provider
+ * @param {string} [endpoint]
+ * @returns {string}
+ */
+function _poolToken(provider, endpoint) {
+  const p = String(provider || '').trim();
+  if (p.toLowerCase() !== 'anthropic') {
+    return p;
+  }
+  const host = String(endpoint || '')
+    .trim()
+    .replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '')
+    .split('/')[0]
+    .trim();
+  return host || p;
+}
+
 /** 从 externalApps 的 `usable()` 投影出该 source 的全部可调用模型。fail-soft。 */
 function _projectSource(entry, env) {
   let mod;
   try {
-    mod = require(`../externalApps/${entry.module}`);
+    // R4 结构迁移后,单文件适配器住在 domain/network/externalApps/;这里经
+    // services/externalApps 的 index.js shim 取(shim 自动生成、只转发,不造第二份真源)。
+    // 2026-11-23 修:旧写法直接 require(`../externalApps/${entry.module}`),迁移后恒
+    // MODULE_NOT_FOUND,而 fail-soft 把两家都咽成 0 条投影——用户侧是「50 条
+    // (opencode·*) 投影行在 TUI 和桌面两边一起消失」,且 quarantine 的测试无人红。
+    const shim = require('../externalApps');
+    mod = shim && shim[entry.module];
   } catch (e) {
     return { source: entry.source, label: entry.label, adapter: entry.adapter, models: [], error: String((e && e.message) || e) };
   }
@@ -112,9 +147,10 @@ function _projectSource(entry, env) {
         model: callableModel,
         adapter: entry.adapter,
         source: entry.source,
-        // 显示名 = `<模型ID>(<来源>·<提供商>)`,如 glm-5.3(opencode·opencode-go) ·
-        // agnes-2.5-flash(opencode·agnes) · step-3.7-flash(claudecode·anthropic)。
-        name: `${model}(${entry.label}·${id})`,
+        // 显示名 = `<模型ID>(<来源>·<池>)`,如 glm-5.3(opencode·opencode-go) ·
+        // agnes-video-2.5(opencode·agnes) · step-5-preview(claudecode·api.stepfun.com)。
+        // 「来源·池」后缀即 T-054 项③ 的消歧位:同名模型多来源命中时可辨识。
+        name: `${model}(${entry.label}·${_poolToken(id, endpoint)})`,
         provider: id,
         endpoint,
         hasKey,
@@ -177,7 +213,9 @@ function ensureClaudeCodeEnv(env = process.env) {
   const e = env || process.env;
   const KEYS = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL'];
   try {
-    const cc = require('../domain/network/externalApps/claudeCodeAdapter');
+    // 与 _projectSource 同路:经 services/externalApps 的 index.js shim 取适配器
+    // (R4 迁移后单文件适配器住在 domain/network/externalApps/,shim 只转发不复制)。
+    const cc = require('../externalApps').claudeCodeAdapter;
     const file = cc.configPath(e);
     const text = require('fs').readFileSync(file, 'utf8');
     const doc = JSON.parse(text);
@@ -206,8 +244,8 @@ function ensureClaudeCodeEnv(env = process.env) {
  */
 function ensureOpenCodeEnv(env = process.env) {
   const e = env || process.env;
-  try {
-    const oc = require('../domain/network/externalApps/opencodeAdapter');
+    try {
+      const oc = require('../externalApps').opencodeAdapter;
     const cfgPath = oc.configPath(e);
     if (!cfgPath) {
       return { adopted: false, count: 0, reason: 'no-config-path' };
@@ -228,4 +266,13 @@ function ensureOpenCodeEnv(env = process.env) {
   }
 }
 
-module.exports = { isEnabled, SOURCES, discover, bySource, ensureClaudeCodeEnv, ensureOpenCodeEnv };
+module.exports = {
+  isEnabled,
+  SOURCES,
+  discover,
+  bySource,
+  ensureClaudeCodeEnv,
+  ensureOpenCodeEnv,
+  // T-054 项③:投影行的「池」令牌纯叶子(供单测钉形态;生产走 discover→name)。
+  _poolToken,
+};
