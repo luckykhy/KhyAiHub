@@ -160,7 +160,13 @@ test('verifyAnswer: 全对 → note 为 null', () => {
 
 test('verifyAnswer: 门控关 → 空结果、note 为 null(字节回退)', () => {
   const v = av.verifyAnswer({ answer: '6*7 = 41', actions: true, env: OFF });
-  assert.deepStrictEqual(v, { arithmetic: [], action: [], math: { ran: false, confirmed: [], falsified: [] }, note: null });
+  assert.deepStrictEqual(v, {
+    arithmetic: [],
+    action: [],
+    math: { ran: false, confirmed: [], falsified: [] },
+    note: null,
+    intercept: null,
+  });
 });
 
 test('verifyAnswer: 畸形输入不抛', () => {

@@ -77,5 +77,107 @@ describe('Ai Gateway Generate Helpers Leaf', () => {
       expect(() => setAiGatewayGenerateHelpersDeps(fake)).not.toThrow();
   });
 
+  test('_directGenerate pre-abort does not touch the service or emit warnings', async () => {
+      const { _directGenerate, setAiGatewayGenerateHelpersDeps } = require(LEAF);
+      const getService = jest.fn();
+      const onStatus = jest.fn();
+      setAiGatewayGenerateHelpersDeps({
+        _resolveAuditTraceContext: () => ({}),
+        _logStandaloneLlmRequest: jest.fn(),
+        _logStandaloneLlmResponse: jest.fn(),
+        getService,
+      });
+      const controller = new AbortController();
+      controller.abort();
+
+      await expect(_directGenerate('hello', 'hello', { abortSignal: controller.signal, onStatus }, {
+        maxTokens: 128,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      expect(getService).not.toHaveBeenCalled();
+      expect(onStatus).not.toHaveBeenCalled();
+  });
+
+  test.each([
+      ['openai', 'gpt-test', 'openai', 'gpt-test'],
+      ['openai', null, 'openai', undefined],
+      [null, 'openai:gpt-test', 'openai', 'gpt-test'],
+      [null, 'openai:pool:gpt-test', undefined, undefined],
+      ['api:pool:gpt-test', null, undefined, undefined],
+      ['api', null, undefined, undefined],
+      ['openai:pool:gpt-test', null, undefined, undefined],
+      [null, 'bare-model', undefined, undefined],
+      ['not-enabled', 'gpt-test', undefined, undefined],
+  ])('_directGenerate maps only enabled exact keys and bare models (%s)', async (adapter, model, provider, bareModel) => {
+      jest.useFakeTimers();
+      try {
+        const { _directGenerate, setAiGatewayGenerateHelpersDeps } = require(LEAF);
+        const generateResponse = jest.fn((_prompt, request) => new Promise((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => {
+            reject(Object.assign(new Error('request aborted'), { name: 'AbortError' }));
+          }, { once: true });
+        }));
+        const onStatus = jest.fn();
+        const onChunk = jest.fn();
+        setAiGatewayGenerateHelpersDeps({
+          _resolveAuditTraceContext: () => ({}),
+          _logStandaloneLlmRequest: jest.fn(),
+          _logStandaloneLlmResponse: jest.fn(),
+          getService: () => ({
+            getStatus: () => ({ available: true }),
+            getAvailableProviders: () => [{ key: 'openai', name: 'OpenAI' }],
+            generateResponse,
+          }),
+        });
+        const controller = new AbortController();
+        const pending = _directGenerate('hello', 'hello', {
+          preferredAdapter: adapter,
+          preferredModel: model,
+          abortSignal: controller.signal,
+          onStatus,
+          onChunk,
+        }, { maxTokens: 128 });
+        await Promise.resolve();
+        await Promise.resolve();
+        jest.advanceTimersByTime(15000);
+        expect(onStatus).toHaveBeenCalledTimes(2);
+        expect(onStatus.mock.calls[0][0].message).toMatch(/直接|兜底|重试/);
+        expect(onStatus.mock.calls[1][0].message).toMatch(/15|无进展/);
+        expect(onChunk).not.toHaveBeenCalled();
+        controller.abort();
+        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+
+        const forwarded = generateResponse.mock.calls[0][1];
+        expect(forwarded.signal).toBe(controller.signal);
+        expect(forwarded.provider).toBe(provider);
+        expect(forwarded.model).toBe(bareModel);
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        jest.useRealTimers();
+      }
+  });
+
+  test('_directGenerate clears its single no-progress timer on success', async () => {
+      jest.useFakeTimers();
+      try {
+        const { _directGenerate, setAiGatewayGenerateHelpersDeps } = require(LEAF);
+        const onStatus = jest.fn();
+        setAiGatewayGenerateHelpersDeps({
+          _resolveAuditTraceContext: () => ({}),
+          _logStandaloneLlmRequest: jest.fn(),
+          _logStandaloneLlmResponse: jest.fn(),
+          getService: () => ({
+            getStatus: () => ({ available: true }),
+            getAvailableProviders: () => [{ key: 'openai' }],
+            generateResponse: async () => ({ success: true, content: 'ok' }),
+          }),
+        });
+        await _directGenerate('hello', 'hello', { onStatus }, { maxTokens: 128 });
+        expect(onStatus).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        jest.useRealTimers();
+      }
+  });
+
 });
 
