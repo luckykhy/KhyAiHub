@@ -7,7 +7,9 @@
  * 直接调用组件函数即可拿到返回的 React element 树(或 null)。我们 mock 掉 inkRuntime
  * (返回字符串标签)与 _taskStore.snapshot(),断言:
  *   - 有任务时渲染多行,行首图标 ✓/→/○ 原样保留,in_progress(→)行 cyan 高亮。
- *   - 空清单 / snapshot 抛错 → 返回 null(fault isolation,绝不拖垮 TUI)。
+ *   - 空清单默认画一行 dim 占位（T-047 项①，KHY_TASK_PANEL_EMPTY_HINT 默认开）；
+ *     门控关 → 返回 null（fault isolation/不占屏的旧默认，逐字节回退）。
+ *     snapshot 抛错 → 返回 null(fault isolation,绝不拖垮 TUI)。
  *   - KHY_TASK_PANEL=0 → 返回 null(逃生阀)。
  */
 
@@ -137,11 +139,20 @@ describe('TaskListPanel (批3 常驻清单面板)', () => {
     }
   });
 
-  test('empty snapshot → null (no screen real estate)', () => {
-    mockSnap = '';
-    expect(TaskListPanel()).toBeNull();
-    mockSnap = '   \n  ';
-    expect(TaskListPanel()).toBeNull();
+  test('empty snapshot → 门控关时返 null（T-047 项①:占位可回退,逐字节保持旧默认）', () => {
+    // 默认（KHY_TASK_PANEL_EMPTY_HINT 开）空清单画占位行——见
+    // taskListPanelEmptyHint.test.js。这里锁门控关的字节回退路径。
+    const prev = process.env.KHY_TASK_PANEL_EMPTY_HINT;
+    process.env.KHY_TASK_PANEL_EMPTY_HINT = '0';
+    try {
+      mockSnap = '';
+      expect(TaskListPanel()).toBeNull();
+      mockSnap = '   \n  ';
+      expect(TaskListPanel()).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.KHY_TASK_PANEL_EMPTY_HINT;
+      else process.env.KHY_TASK_PANEL_EMPTY_HINT = prev;
+    }
   });
 
   test('snapshot throwing → null (fault isolation, never crashes the TUI)', () => {
@@ -214,7 +225,16 @@ describe('TaskListPanel (批3 常驻清单面板)', () => {
     mockSnap = '';
     mockPlanTasks = [{ description: '计划步骤 A', status: 'in_progress' }];
     process.env.KHY_PLAN_TASK_PANEL = '0';
-    expect(TaskListPanel()).toBeNull();
+    // 计划源被关、_taskStore 也空 ⇒ 全空。T-047 项① 起默认画空态占位,故这里连
+    // EMPTY_HINT 一起关,锁「两源皆空 + 门控全关」的字节回退（返 null）。
+    const prevHint = process.env.KHY_TASK_PANEL_EMPTY_HINT;
+    process.env.KHY_TASK_PANEL_EMPTY_HINT = '0';
+    try {
+      expect(TaskListPanel()).toBeNull();
+    } finally {
+      if (prevHint === undefined) delete process.env.KHY_TASK_PANEL_EMPTY_HINT;
+      else process.env.KHY_TASK_PANEL_EMPTY_HINT = prevHint;
+    }
   });
 });
 

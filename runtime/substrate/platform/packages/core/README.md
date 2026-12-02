@@ -10,7 +10,7 @@ KhyOS 双模核心的契约与接入面。一核多终端：终端之间不直�
 | `@khy/core/contracts/core-env` | backend 与浏览器 | `KHY_CORE_*` 键名与读取的唯一真源（守卫式读 env） |
 | `@khy/core/client` | 浏览器 / 第三方 attached | `obtainCore(opts)`——只 attach，不读文件、不 spawn |
 | `@khy/core/locator-host` | Node 宿主 / CLI / daemon | `obtainCoreNode(opts)`——auto/embedded 的唯一入口，包内唯一允许 `node:` 的源文件 |
-| `@khy/core/server` | embedded 宿主 | core server 骨架（本刀零业务，S4 起承接 HTTP/WS） |
+| `@khy/core/server` | embedded 宿主 | core server：真起 HTTP，`/core/hello` + `/core/health` 两帧；含安全内核（权限/授权/策略矩阵/审计） |
 
 ## 两种形态
 
@@ -33,3 +33,10 @@ node --test src test
 core 只做统筹：能力注册与发现、事件、配置、会话与计量、AI 网关（唯一出口）、插件生命周期、锁与
 epoch、路径解析。终端 UI、终端专属业务、任务编排与观测采样模块本体**不进 core**
 （`scripts/ci/check-core-boundary.js` 机判）。版本轨道不并入 G2；起步版本与归组在首个发布前由人拍板。
+
+**core ≠ 核心全部**：`packages/core` 是**核心的共享面**（多终端共用的那部分），不是核心的全体。
+壳（启动/路由）、漏斗（工具调用唯一出口）、智能体循环是**职责核心但留在 backend**——它们是单终端
+自足的，不共享。核心的完整定义见 `[DESIGN-ARCH-226] 核心定义清稿` §3.2。
+
+**当前完成度（2026-11-25 实测）**：契约面、双模定位与锁、HTTP 两帧、安全内核**已实现**；
+**六成员中 5 个仍为 `pendingMember` 占位**（只有 `gateway` 被真实注入过）。
