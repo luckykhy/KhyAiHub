@@ -637,6 +637,12 @@
       "match": "c0f9b32aab95d70189fc22e3b7ef869dadd9169daf1becaf8e9ccaa27a5e925c",
       "reason": "Apex bridge staged APK SHA-256（公开资产指纹，非密钥）",
       "until": "2027-12-02"
+    },
+    {
+      "file": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooLegacyPackageMigrator.java",
+      "match": "8FF047E4F790D9030E00DD2712E592A5DD6685EF1164ED28318864E0B5427C5B",
+      "reason": "旧版 companion APK 签名证书 SHA-256（公开证书指纹，非私钥）",
+      "until": "2027-12-02"
     }
   ],
   "symlinks": []
