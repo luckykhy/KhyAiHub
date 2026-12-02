@@ -493,6 +493,7 @@ function createPhoneBridgeClient(options = {}) {
     lastConnectError: null,
     forwardReady: false,
     reverseReady: false,
+    reverseForwards: new Map(),
     tokenLoaded: false,
     tokenLength: 0,
     lastHttpOkAt: null,
@@ -1057,89 +1058,39 @@ function createPhoneBridgeClient(options = {}) {
     return { ok: true, localPort: config.localPort, remotePort: config.httpPort };
   }
 
-  /** adb forward for the APK's loopback Amoo OpenAI server. */
-  async function ensureAmooForward() {
+  /** adb reverse lets the phone reach a loopback service on this PC. */
+  async function ensureReverse(localPort = config.openclawLocalPort,
+                               remotePort = localPort) {
     const connected = await ensureConnected();
     if (!connected.ok) return connected;
-    const port = config.openclawLocalPort;
-    const argv = buildAdbArgv(config, [
-      'forward', `tcp:${port}`, `tcp:${port}`,
-    ]);
+    const local = Number(localPort);
+    const remote = Number(remotePort);
+    if (!Number.isInteger(local) || local < 1 || local > 65535 ||
+        !Number.isInteger(remote) || remote < 1 || remote > 65535) {
+      return { ok: false, code: 'invalid_reverse_port', error: '反向端口必须是 1..65535' };
+    }
+    const key = `${local}->${remote}`;
+    if (state.reverseForwards.has(key)) {
+      return { ok: true, localPort: local, remotePort: remote, reused: true };
+    }
+    const argv = buildReverseArgv(config, local, remote);
     const res = await _runAdb(argv, Math.min(config.adbTimeoutMs, 8000));
     if (!res.ok) {
-      return {
-        ok: false,
-        code: 'adb_amoo_forward_failed',
-        error: `无法建立 Amoo 端口转发 tcp:${port} → tcp:${port}：`
-          + redactSecrets(res.stderr || res.stdout || 'adb forward 失败'),
-      };
-    }
-    return { ok: true, localPort: port, remotePort: port };
-  }
-
-  /** Publish the PC workspace path used when mapping Amoo writes to ZCode tools. */
-  async function ensureAmooWorkspacePath(workspacePath) {
-    const value = String(workspacePath || '').trim();
-    if (!value) return { ok: false, code: 'amoo_workspace_required' };
-    const connected = await ensureConnected();
-    if (!connected.ok) return connected;
-    const remotePath = '/sdcard/bridge-amoobridge/amoo-artifacts/workspace.txt';
-    const mkdir = await _runAdb(buildMkdirArgv(config, '/sdcard/bridge-amoobridge/amoo-artifacts'), 8000);
-    if (!mkdir.ok) return { ok: false, code: 'amoo_artifact_dir_failed' };
-    const tmp = path.join(os.tmpdir(), `khy-amoo-workspace-${process.pid}.txt`);
-    try {
-      fs.writeFileSync(tmp, value, { mode: 0o600 });
-      const pushed = await _runAdb(buildPushArgv(config, tmp, remotePath), 8000);
-      return pushed.ok
-        ? { ok: true, workspace: value }
-        : { ok: false, code: 'amoo_workspace_push_failed' };
-    } catch {
-      return { ok: false, code: 'amoo_workspace_write_failed' };
-    } finally {
-      try { fs.unlinkSync(tmp); } catch { /* best effort */ }
-    }
-  }
-
-  /** Read the APK-published Amoo file manifest without pulling file contents. */
-  async function readAmooArtifactManifest() {
-    const connected = await ensureConnected();
-    if (!connected.ok) return connected;
-    const remotePath = '/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json';
-    const res = await _runAdb(buildStatusReadArgv(config, remotePath), Math.min(config.adbTimeoutMs, 8000));
-    if (!res.ok || !String(res.stdout || '').trim()) {
-      return { ok: true, manifest: null, code: 'amoo_artifacts_not_published' };
-    }
-    try {
-      const manifest = JSON.parse(res.stdout);
-      return {
-        ok: true,
-        manifest: manifest && Array.isArray(manifest.files) ? manifest : null,
-      };
-    } catch {
-      return { ok: false, code: 'amoo_artifact_manifest_invalid' };
-    }
-  }
-
-  /** adb reverse lets the phone reach the PC's loopback OpenClaw proxy on 8899. */
-  async function ensureReverse() {
-    const connected = await ensureConnected();
-    if (!connected.ok) return connected;
-    if (state.reverseReady) {
-      return { ok: true, localPort: config.openclawLocalPort, remotePort: config.openclawLocalPort, reused: true };
-    }
-    const argv = buildReverseArgv(config, config.openclawLocalPort, config.openclawLocalPort);
-    const res = await _runAdb(argv, Math.min(config.adbTimeoutMs, 8000));
-    if (!res.ok) {
-      state.reverseReady = false;
       return {
         ok: false,
         code: 'adb_reverse_failed',
-        error: `无法建立反向端口 tcp:${config.openclawLocalPort} -> tcp:${config.openclawLocalPort}：`
+        error: `无法建立反向端口 tcp:${local} -> tcp:${remote}：`
           + redactSecrets(res.stderr || res.stdout || 'adb reverse 失败'),
       };
     }
-    state.reverseReady = true;
-    return { ok: true, localPort: config.openclawLocalPort, remotePort: config.openclawLocalPort };
+    state.reverseForwards.set(key, { localPort: local, remotePort: remote });
+    state.reverseReady = state.reverseForwards.size > 0;
+    return { ok: true, localPort: local, remotePort: remote };
+  }
+
+  /** Amoo MITM PC relay uses the same reverse transport on port 8443. */
+  async function ensureAmooMitmReverse() {
+    return ensureReverse(8443, 8443);
   }
 
   /**
@@ -2640,6 +2591,7 @@ function createPhoneBridgeClient(options = {}) {
     state.connected = false;
     state.forwardReady = false;
     state.reverseReady = false;
+    state.reverseForwards.clear();
     state.tokenLoaded = false;
     state.tokenLength = 0;
     state.lastConnectAttemptAt = null;
@@ -2664,9 +2616,8 @@ function createPhoneBridgeClient(options = {}) {
     detectSerial,
     ensureConnected,
     ensureForward,
-    ensureAmooForward,
-    ensureAmooWorkspacePath,
-    readAmooArtifactManifest,
+    ensureReverse,
+    ensureAmooMitmReverse,
     readToken,
     pullFile,
     pushFile,
