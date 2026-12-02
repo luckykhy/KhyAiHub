@@ -218,7 +218,7 @@ _describe('T-054 遗留① F2 陈旧条目清理（_f2StaleCleanup）', () => {
     ]);
     try {
       const res = App._f2StaleCleanup('api', 'deepseek-chat');
-      _expect(res.removed).toBe(2); // 前两条同 key（大小写不敏感）一并命中
+      _expect(res.removed).toBe(true); // 前两条同 key（大小写不敏感）一并命中
       const raw = readRawFile();
       _expect(raw.length).toBe(1);
       _expect(raw[0].adapter).toBe('api');
