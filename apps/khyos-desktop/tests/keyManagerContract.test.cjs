@@ -41,6 +41,7 @@ test('⑯ keyManager IPC 通道已在主进程注册', () => {
     'cards:list', 'cards:add', 'cards:update', 'cards:remove',
     'agents:matrix', 'agents:apply', 'agents:revert',
     'proxy:status', 'proxy:start',
+    'upstream:status', 'upstream:start', 'upstream:stop', 'upstream:diagnose',
     'health:probe', 'health:audit-list', 'health:audit-export'
   ]
   for (const ch of required) {
@@ -153,6 +154,33 @@ test('⑱c models.ts 对 poolKey 空/非法拒绝而非静默退回裸 id', () =
   const probeBody = modelsSrc.match(/export async function probeManagedModel[\s\S]{0,3000}/)
   assert.ok(probeBody, 'probeManagedModel 缺失')
   assert.ok(/poolKeyRejectReason/.test(probeBody[0]), 'probeManagedModel 必须校验 poolKey')
+})
+
+test('OpenCode Zen BYOK 卡复用 T1 密钥 CRUD 与既有外链/验证通道', () => {
+  const page = read('src/renderer/components/keyManager/KeyManagerPage.tsx')
+  const api = read('src/renderer/keyManager/api.ts')
+  assert.match(page, /OpenCode Zen/)
+  assert.match(page, /opencode-zen/)
+  assert.match(page, /openExternal/)
+  assert.match(page, /endpointsValidate/)
+  assert.match(page, /keysAdd/)
+  assert.match(api, /openExternal\(url: string\)/)
+})
+
+test('upstream 服务卡已接 IPC/preload/类型契约', () => {
+  const page = read('src/renderer/components/keyManager/KeyManagerPage.tsx')
+  const api = read('src/renderer/keyManager/api.ts')
+  const preload = read('src/preload/index.ts')
+  assert.match(page, /上游服务 \/ Amoo/)
+  assert.match(page, /upstreamStart/)
+  assert.match(page, /upstreamStop/)
+  assert.match(page, /upstreamDiagnose/)
+  assert.match(api, /upstreamStatus\(\)/)
+  assert.match(api, /UpstreamTarget/)
+  assert.match(preload, /upstreamStatus:/)
+  assert.match(preload, /upstreamStart:/)
+  assert.match(preload, /upstreamStop:/)
+  assert.match(preload, /upstreamDiagnose:/)
 })
 
 test('⑱ agentWriters 四级 backend 解析（env → 仓库 → 便携根 → 内置降级）', () => {

@@ -10,7 +10,7 @@
 //   E2b: 六组 env.*Result 在 main 有 pending 表认领
 //   E3: 流事件 env.progress / env.jobDone 在 main 映射表、host 发射点、preload 订阅三侧登记
 //   E4: preload 暴露 7 方法 + onEnvProgress/onEnvJobDone 订阅包装
-//   E5: 页面挂进导航与路由（sidebar 按钮 + App lazy import + route 布尔）
+//   E5: 页面挂进导航与路由（窗口菜单入口 + App lazy import + route 布尔）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -105,13 +105,15 @@ test('E4: preload 暴露 env 方法集与订阅包装', () => {
   }
 });
 
-test('E5: 开发环境页挂进导航与路由（sidebar 按钮 + App lazy + route 布尔）', () => {
-  const sidebarSrc = readFileSync(
-    join(projectRoot, 'src', 'renderer', 'components', 'layout', 'WorkspaceSidebar.tsx'),
+test('E5: 开发环境页挂进导航与路由（窗口菜单入口 + App lazy + route 布尔）', () => {
+  // 2026-11-26 侧栏治理：侧栏只留会话动作，开发环境入口迁到窗口菜单（≡）。
+  // 入口断言跟着搬家，但「必须有活路」这条契约不变。
+  const titleBarSrc = readFileSync(
+    join(projectRoot, 'src', 'renderer', 'components', 'layout', 'TitleBar.tsx'),
     'utf-8'
   );
   const appSrc = readFileSync(join(projectRoot, 'src', 'renderer', 'App.tsx'), 'utf-8');
-  assert.match(sidebarSrc, /#\/environments/, '侧栏缺「开发环境」入口');
+  assert.match(titleBarSrc, /#\/environments/, '窗口菜单缺「开发环境」入口');
   assert.match(appSrc, /environments\/EnvironmentsPage/, 'App 缺 EnvironmentsPage lazy import');
   assert.match(appSrc, /route === 'environments'/, 'App 缺 environments 路由布尔');
 });

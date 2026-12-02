@@ -94,6 +94,73 @@ test('审批 · 拿不到 command 时目标退化为 input 的 JSON 摘要，不
 
 // ── B. 提问：answers 拍成「Q → A」，替掉永久假的排队占位符 ──────────
 
+const canonicalApproval = () => ({
+  version: 1,
+  subtype: 'can_use_tool',
+  kind: 'approval',
+  requestId: 'req-canonical',
+  correlationId: { turnId: 'turn-1', runId: 'run-1', taskId: 'task-1', callId: 'call-1' },
+  subject: {
+    tool: 'Bash', target: 'rm -rf build', argsDigest: 'a'.repeat(64), risk: 'high',
+    irreversible: true, policyVersion: 'collaboration-v1',
+  },
+  presentation: { title: '确认执行 Bash', summary: '删除构建目录' },
+  actions: [{ id: 'allow-once', label: '允许本次', decision: 'allow', scope: 'once' }],
+  items: [], questions: [], requireTyped: true,
+});
+
+test('canonical 审批 · 从 subject 取工具与目标，typed YES 不改变判词', () => {
+  const e = buildControlEcho(canonicalApproval(), {
+    version: 1, requestId: 'req-canonical', decision: 'allow', scope: 'once', typed: 'YES',
+  });
+  assert.equal(e.toolName, 'Bash');
+  assert.match(e.lines[0], /^已允许本次执行 Bash（目标：rm -rf build）$/);
+});
+
+test('canonical 审批 · task scope 与 always scope 分别回显', () => {
+  const task = buildControlEcho(canonicalApproval(), {
+    version: 1, requestId: 'req-canonical', decision: 'allow', scope: 'task', typed: 'YES',
+  });
+  assert.match(task.summary, /已允许本任务继续执行 Bash/);
+  const always = buildControlEcho(canonicalApproval(), {
+    version: 1, requestId: 'req-canonical', decision: 'allow', scope: 'always', typed: 'YES',
+  });
+  assert.match(always.summary, /已始终允许 Bash/);
+});
+
+test('canonical v2 审批 · 从 binding 取工具与 ResourceRef 目标', () => {
+  const request = {
+    ...canonicalApproval(),
+    version: 2,
+    binding: {
+      tool: 'Bash', target: { kind: 'command', command: 'rm -rf build' }, argsDigest: 'a'.repeat(64),
+      policyVersion: 'collaboration-v2', risk: 'high', irreversible: true, redlines: [],
+    },
+    correlationId: { sessionId: 's', turnId: 'turn-1', runId: 'run-1' },
+    requestDigest: 'b'.repeat(64),
+  };
+  const e = buildControlEcho(request, {
+    version: 2, requestId: 'req-canonical', decision: 'allow', scope: 'once', typed: 'YES',
+  });
+  assert.equal(e.toolName, 'Bash');
+  assert.match(e.lines[0], /^已允许本次执行 Bash（目标：rm -rf build）$/);
+});
+
+test('canonical 澄清 · answers 直接读取，不依赖 legacy updatedInput', () => {
+  const base = canonicalApproval();
+  const request = {
+    ...base, kind: 'clarification',
+    subject: { ...base.subject, tool: 'AskUserQuestion', target: 'user-choice' },
+    actions: [{ id: 'answer', label: '提交答案', decision: 'answer', scope: 'once' }],
+    questions: [{ questionId: 'q1', header: '包管理', question: '用哪个包管理器？', options: [{ id: 'npm', label: 'npm' }], multiSelect: false, allowCustom: true }],
+  };
+  const e = buildControlEcho(request, {
+    version: 1, requestId: 'req-canonical', decision: 'answer', scope: 'once', answers: { q1: 'npm' },
+  });
+  assert.equal(e.summary, '已回答「AskUserQuestion」的 1 个问题');
+  assert.match(e.lines[1], /q1 → npm/);
+});
+
 const questionReq = () => ({
   tool_name: 'AskUserQuestion',
   input: {
@@ -180,24 +247,20 @@ test('纯叶子：不碰 Date.now / Math.random（否则桌面端测试与渲染
 
 // ── D. 接线真实存在（源码级断言；本仓无 jsdom，不为此新增依赖）─────
 
-test('接线：resolveControl 必须调 buildControlEcho 并把 lines 写进 updateToolExecution', () => {
+test('接线：accepted/duplicate ack 后才写回显并删除 pending', () => {
   const src = stripComments(read(appPath));
 
-  // 1) resolveControl 里确实调了 buildControlEcho
-  assert.match(src, /buildControlEcho\(/, 'resolveControl 必须构造回显');
-
-  // 2) 覆写的是工具执行记录的 result（而不是只做个本地 state）
+  assert.match(src, /buildControlEcho\(/, '必须构造回显');
   assert.match(
     src,
     /updateToolExecution\(\{[\s\S]{0,200}result:\s*echo\.lines\.join\('\\n'\)/,
     '必须把回显写进 updateToolExecution 的 result，否则用户仍看不到'
   );
-
-  // 3) 回显必须发生在出队之前——出队后卡片卸载，再写就晚了一个 tick
-  const resolveIdx = src.indexOf('const resolveControl');
-  assert.ok(resolveIdx > -1, 'resolveControl 必须存在');
-  const body = src.slice(resolveIdx, src.indexOf('setControlQueue', resolveIdx));
-  assert.match(body, /buildControlEcho\(/, '回显要写在 setControlQueue（出队）之前');
+  const ackIdx = src.indexOf("ack.status === 'accepted' || ack.status === 'duplicate'");
+  assert.ok(ackIdx > -1, '必须等待 accepted/duplicate ack');
+  const ackBody = src.slice(ackIdx, src.indexOf('next.delete(event.requestId)', ackIdx));
+  assert.match(ackBody, /writeControlEcho\(entry\)/, '回显要在删除 pending 之前发生');
+  assert.doesNotMatch(src, /setControlQueue\(\(q\) => q\.slice\(1\)\)/, '不得在提交时立即出队');
 });
 
 test('接线：不得按 status 过滤执行记录——AskUserQuestion 到这一步已是 success', () => {

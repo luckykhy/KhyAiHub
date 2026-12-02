@@ -150,6 +150,47 @@ test('⑳ fetchModels 三分支：成功填充 / 401 标未验证不阻塞 / 协
   globalThis.fetch = realFetch
 })
 
+test('⑳ fetchModels：2xx 但目录为空 → 未验证，不假装拿到模型清单', async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) })
+  try {
+    const r = await ks.fetchModels('https://ex.com/v1', 'openai', 'sk-x')
+    assert.ok(r.ok)
+    assert.equal(r.verified, false)
+    assert.deepEqual(r.models, [])
+    assert.match(r.error || '', /模型/)
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('⑳ validateEndpoint：HTTP 可达与业务可用分开判定', async () => {
+  const realFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => ({ ok: true, status: 200 })
+    const ok = await ks.validateEndpoint('https://ex.com/v1', 'openai', 'sk-x')
+    assert.equal(ok.reachable, true)
+    assert.equal(ok.status, 200)
+    assert.equal(ok.error, undefined)
+
+    const cases = [
+      [401, /鉴权失败/],
+      [403, /鉴权失败/],
+      [404, /模型目录不可用/],
+      [500, /上游异常/],
+    ]
+    for (const [status, errorPattern] of cases) {
+      globalThis.fetch = async () => ({ ok: false, status })
+      const r = await ks.validateEndpoint('https://ex.com/v1', 'openai', 'sk-x')
+      assert.equal(r.reachable, true, `${status} 仍证明网络可达`)
+      assert.equal(r.status, status)
+      assert.match(r.error || '', errorPattern)
+    }
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test('reveal 限流：60s 内二次 reveal 被拒（E6 语义）', async () => {
   const r = await ks.addKey({ provider: 'rev', key: 'sk-rev-1', endpoint: 'https://r.example/v1' })
   const first = await ks.revealKey('rev', r.keyId)
