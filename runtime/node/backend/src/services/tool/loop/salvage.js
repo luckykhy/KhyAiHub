@@ -14,6 +14,32 @@
                                   the final reply is blank (AGENTS.md rule 2).
  */
 
+// toolDataSummary 取不到时的退化渲染(字节等价于本次改动前的旧行为):字符串原样、
+// results 数组编号化、其余空。仅用于 fail-soft,正常路径不会走到。
+function _legacyHumanText(source) {
+  if (typeof source === 'string') {
+    return source.trim();
+  }
+  if (Array.isArray(source)) {
+    return source
+      .map((it, i) => {
+        if (it == null) {
+          return '';
+        }
+        if (typeof it === 'string') {
+          return `${i + 1}. ${it}`;
+        }
+        const title = it.title || it.name || it.headline || '';
+        const url = it.url || it.link || '';
+        const snippet = it.snippet || it.summary || it.description || '';
+        return `${i + 1}. ${title}${snippet ? ` — ${snippet}` : ''}${url ? `\n   ${url}` : ''}`.trim();
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
 // ── Salvage gathered tool results when the model writes no closing text ──────
 // "先救后报" (DESIGN-ARCH-029 精神): a turn can end with successful tool calls
 // (e.g. `news` fetched 8 articles, shown to the user as ✓) but ZERO assistant
@@ -27,37 +53,38 @@ function _salvageToolResults(toolCallLog, userMessage) {
     return null;
   }
   const parts = [];
+  // 人话提取集中在 toolDataSummary.extractHumanToolText:工具回给模型的是机器信封
+  // (`{"success":true,"results":[…],"_rrfScore":…}`),过去这里把信封当正文回贴,
+  // 终端里就成了「上面工具卡片已经展示过、下面又裸露一堆 JSON」——2026-11-30 复发。
+  // 信封里认不出人话的(纯状态字段)整条跳过:卡片里已经看过,不再回贴第二遍。
+  let tds;
+  try {
+    tds = require('../toolDataSummary');
+  } catch {
+    tds = null;
+  }
   for (const entry of toolCallLog) {
     const r = entry && entry.result;
     if (!r || r.success !== true) {
       continue;
     }
-    let text = '';
+    let source;
     if (typeof r.output === 'string' && r.output.trim()) {
-      text = r.output.trim();
+      source = r.output;
     } else if (Array.isArray(r.results) && r.results.length) {
-      text = r.results
-        .map((it, i) => {
-          if (it == null) {
-            return '';
-          }
-          if (typeof it === 'string') {
-            return `${i + 1}. ${it}`;
-          }
-          const title = it.title || it.name || it.headline || '';
-          const url = it.url || it.link || '';
-          const snippet = it.snippet || it.summary || it.description || '';
-          return `${i + 1}. ${title}${snippet ? ` — ${snippet}` : ''}${url ? `\n   ${url}` : ''}`.trim();
-        })
-        .filter(Boolean)
-        .join('\n');
+      source = r.results;
     } else if (typeof r.content === 'string' && r.content.trim()) {
-      text = r.content.trim();
+      source = r.content;
     }
-    if (text) {
-      const label = entry && entry.tool ? `【${entry.tool}】\n` : '';
-      parts.push(label + text);
+    if (source === undefined) {
+      continue;
     }
+    const text = tds ? tds.extractHumanToolText(source) : _legacyHumanText(source);
+    if (!text) {
+      continue;
+    }
+    const label = entry && entry.tool ? `【${entry.tool}】\n` : '';
+    parts.push(label + text);
   }
   if (!parts.length) {
     return null;
