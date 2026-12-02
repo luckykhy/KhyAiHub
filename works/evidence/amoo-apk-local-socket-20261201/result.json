@@ -60,14 +60,17 @@
     "chatAfterRevival": 200,
     "streamAfterRevival": 200,
     "doneMarkerAfterRevival": true,
+    "owner": "delivery/extension/bridges/khy-amoon-bridge",
+    "coreKeepaliveRemoved": true,
     "windowsStartupInstalled": true,
     "zcode8899ProviderAutoRepair": true,
     "zcode8787ProviderPreserved": true,
-    "startupFile": "C:\\Users\\25789\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\khy-amoo-keepalive.cmd",
+    "startupFile": "C:\\Users\\25789\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\khy-amoon-bridge.cmd",
     "tests": {
-      "keepalive": 9,
-      "phoneBridgeClient": 127,
-      "amooAdapter": 2
+      "amooLocal": 5,
+      "extensionContracts": 50,
+      "amooAdapter": 2,
+      "fullExtensionSuite": "200/201; clipboard restore failed in headless Windows session"
     }
   },
   "streamingAndArtifacts": {
@@ -110,6 +113,25 @@
     "full2048File": "D:\\Portable\\2048.html",
     "full2048Bytes": 13603,
     "full2048Sha256": "a2b6c6a28cf8bb876812f2845fb8f71d5c06549acb58f07098c6d06f87c64cf3"
+  },
+  "extensionMigration": {
+    "verifiedAt": "2026-12-02",
+    "extensionId": "khy-amoon-bridge",
+    "extensionVersion": "0.2.0",
+    "daemonRunning": true,
+    "daemonPort": 18765,
+    "mcpArtifactTools": [
+      "amoon_artifact_sync",
+      "amoon_artifact_status",
+      "amoon_artifact_list"
+    ],
+    "deletedForwardRestored": true,
+    "forceStoppedApkRevived": true,
+    "deletedProviderRepaired": true,
+    "artifactSyncedToWorkspace": true,
+    "workspaceFile": "D:\\Portable\\2048.html",
+    "coreScriptsRemoved": true,
+    "corePhoneBridgeArtifactMethodsRemoved": true
   },
   "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
 }
