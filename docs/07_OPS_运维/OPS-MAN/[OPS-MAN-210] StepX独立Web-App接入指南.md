@@ -29,6 +29,8 @@
 | `khy.travel-checklist` | 旅行清单 | 生活 | `khy.travel-checklist.*` |
 | `khy.reaction-arena` | 反应力竞技场 | 游戏 | `khy.reaction-arena.*` |
 | `khy.ai-security-arena` | AI 安全靶场 | 授权竞赛训练 | `khy.ai-security-arena.*` |
+| `ai_p_ae0b5994dd35332a` | 游戏平台 / 一生之城 | 游戏 | `khy.game-platform.*` |
+| `ai_p_fd85a14e84da57b5` | Khyaihub 包装壳 | 网页/APK 包装 | `khy.khyaihub-shell.*` |
 
 ## 3. 统一网关契约
 
@@ -54,21 +56,40 @@ Vite 开发代理从进程环境读取 `KHY_PROXY_ORIGIN` 与 `KHY_PROXY_AUTH_TO
 
 模板不得提交真实 Token；生产环境优先使用独立 managed token，便于单 App 撤销。
 
-## 5. 登录与游客模式
+## 5. Khyaihub 登录与游客模式
 
-- 每个 App 提供可选 StepX 官方手机号短信登录；验证码与会话凭据不得写入 localStorage。
-- 游客数据保留在本地命名空间；登录后由用户选择是否迁移。
-- 登录态不可用时显示明确提示，游客功能不受影响。
+- 所有 App 统一使用 Khyaihub SSO，不使用 StepX 手机号作为业务账号。
+- 授权入口：`GET {KHY_API_BASE}/sso/authorize?app={applicationId}&return={returnUrl}&state={state}`。
+- 票据核销：`POST {KHY_API_BASE}/api/auth/sso/redeem`，必须由 BFF/服务端完成；浏览器不得自行信任 URL 中的 ticket。
+- 消费者白名单登记在 `KHYOS_SSO_CONSUMERS`；回跳 origin 必须精确匹配，禁止通配符。
+- 游客可完整预览公开内容与本地功能；登录用于私有空间、分享、协作和同步。
+- 业务 token 不得写入 localStorage；优先使用 HttpOnly 会话或平台宿主会话。
 - 个人不得运营应用市场；灵感接力已改造为个人工具“灵感库”，旧市场数据仅存档、不展示、不分发。
 
-## 6. 游戏与美学门槛
+## 6. 社区、私有与分享权限
+
+社区资源统一走 `3000` 主后端的 `/api/community/*`，与 `9100` AI 数据面分离。
+
+- `POST /api/community/resources`：创建资源，默认 `private`。
+- `GET /api/community/resources?scope=public|mine|shared&appId=`：发现、我的、协作空间。
+- `GET /api/community/resources/:id`：读取；`public` 可游客读取，其余按成员权限。
+- `PATCH /api/community/resources/:id`：编辑；仅 `owner/editor`。
+- `DELETE /api/community/resources/:id`：删除；仅 `owner`。
+- `POST /api/community/resources/:id/members`：添加 `editor/viewer`；仅 `owner`。
+- `DELETE /api/community/resources/:id/members/:userId`：移除成员；仅 `owner`。
+- `POST /api/community/resources/:id/favorite`：收藏。
+- `POST /api/community/resources/:id/clone`：复制为当前用户私有资源。
+
+权限必须在服务端校验；前端隐藏按钮不等于权限控制。资源可见性为 `private/shared/public` 三档，角色为 `owner/editor/viewer`。
+
+## 7. 游戏与美学门槛
 
 - 游戏类项目使用 Godot 4 Web 导出作为核心玩法载体，Three.js 用于网页 3D 场景、特效与 HUD 增强。
 - StepX 不支持 Godot Web 导出时，必须保留完整 Godot 工程与导出脚本，并提供如实标注的 Three.js 可玩降级版。
 - 手机触控与桌面键鼠均需验证，覆盖横竖屏、安全区、暂停恢复、音效与性能档位。
 - 美学评价至少包含：配色、信息层级、动效、可读性、移动端溢出、桌面布局与可玩性。
 
-## 7. 验收
+## 8. 验收
 
 ### 7.1 网关 live smoke
 
@@ -93,7 +114,7 @@ npm run docs:lint
 npm run check:layout
 ```
 
-## 8. 版本历史
+## 9. 版本历史
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
