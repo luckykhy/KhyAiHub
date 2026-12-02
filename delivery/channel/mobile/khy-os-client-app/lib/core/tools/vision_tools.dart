@@ -69,42 +69,41 @@ final class VisionCallParsed extends VisionCall {
 /// be corrected; a hidden one cannot, and its symptom — a tap slightly off —
 /// is indistinguishable from the model being wrong.
 List<ToolDef> createVisionTools() => [
-      ToolDef(
-        name: 'vision_locate',
-        description: '截图并让视觉模型找出某个元素的位置。'
-            '返回归一化到 0-1000 的坐标（x、y 各 0-1000）以及换算后的屏幕像素坐标。'
-            '适用于文字推理模型读不了屏幕、或无障碍树里看不到目标（如微信等第三方 App）的情况。'
-            '找不到时会如实说明，不会编造坐标。',
-        inputSchema: {
-          'type': 'object',
-          'properties': {
-            'target': {
-              'type': 'string',
-              'description': '要找的元素，用自然语言描述，如"搜索框"、"右下角的发送按钮"',
-            },
-          },
-          'required': ['target'],
+  ToolDef(
+    name: 'vision_locate',
+    description:
+        '截图并让视觉模型找出某个元素的位置。'
+        '返回归一化到 0-1000 的坐标（x、y 各 0-1000）以及换算后的屏幕像素坐标。'
+        '适用于文字推理模型读不了屏幕、或无障碍树里看不到目标（如微信等第三方 App）的情况。'
+        '找不到时会如实说明，不会编造坐标。',
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'target': {
+          'type': 'string',
+          'description': '要找的元素，用自然语言描述，如"搜索框"、"右下角的发送按钮"',
         },
-        execute: (args) => _locate(args['target'] ?? ''),
-      ),
-      ToolDef(
-        name: 'vision_tap',
-        description: '截图 → 视觉模型定位 → 直接点击。一步完成"找到并点掉"。'
-            '等价于先 vision_locate 再 a11y_tap，但省掉一次往返，且坐标不会因为两次截图之间屏幕变化而错位。',
-        inputSchema: {
-          'type': 'object',
-          'properties': {
-            'target': {
-              'type': 'string',
-              'description': '要找并点击的元素，如"搜索框"、"发送按钮"',
-            },
-          },
-          'required': ['target'],
-        },
-        permission: PermissionLevel.ask,
-        execute: (args) => _locateAndTap(args['target'] ?? ''),
-      ),
-    ];
+      },
+      'required': ['target'],
+    },
+    execute: (args) => _locate(args['target'] ?? ''),
+  ),
+  ToolDef(
+    name: 'vision_tap',
+    description:
+        '截图 → 视觉模型定位 → 直接点击。一步完成"找到并点掉"。'
+        '等价于先 vision_locate 再 a11y_tap，但省掉一次往返，且坐标不会因为两次截图之间屏幕变化而错位。',
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'target': {'type': 'string', 'description': '要找并点击的元素，如"搜索框"、"发送按钮"'},
+      },
+      'required': ['target'],
+    },
+    permission: PermissionLevel.ask,
+    execute: (args) => _locateAndTap(args['target'] ?? ''),
+  ),
+];
 
 /// Screenshot plus the geometry needed to interpret it.
 ///
@@ -125,17 +124,38 @@ List<ToolDef> createVisionTools() => [
 /// Returns null with a message when neither route works, and the message
 /// distinguishes them: "accessibility off" and "capture failed" have different
 /// fixes, and collapsing them into one sends the user down the wrong path.
-Future<({String base64, ScreenMetrics metrics, String? problem})> _shoot() async {
-  final a11y = await DeviceControl.a11yScreenshot();
+/// Capture through accessibility first, then MediaProjection for the default
+/// display only. A leased virtual display must never fall back to a physical
+/// mirror: that would mix coordinate spaces and could act on the wrong window.
+Future<({String base64, ScreenMetrics metrics, String? problem})>
+captureVisionFrame({int? displayId}) => _shoot(displayId: displayId);
+
+Future<({String base64, ScreenMetrics metrics, String? problem})> _shoot({
+  int? displayId,
+}) async {
+  final virtualDisplay = displayId != null && displayId != -1;
+  final a11y = await DeviceControl.a11yScreenshot(displayId: displayId);
   if (a11y != null && (a11y['b64'] as String).isNotEmpty) {
     // The accessibility screenshot reports its own geometry in exactly the
     // vocabulary ScreenMetrics already reads, so no special case is needed:
     // orig_w/orig_h is the display, w/h is the JPEG in hand.
+    final metrics = ScreenMetrics.fromMap(a11y);
+    if (virtualDisplay && metrics.displayId != displayId) {
+      return (
+        base64: '',
+        metrics: ScreenMetrics.none('后台显示截图身份不匹配'),
+        problem: '后台显示截图身份不匹配',
+      );
+    }
     unawaited(visionScreenshotObserver?.call(a11y['b64'] as String));
+    return (base64: a11y['b64'] as String, metrics: metrics, problem: null);
+  }
+
+  if (virtualDisplay) {
     return (
-      base64: a11y['b64'] as String,
-      metrics: ScreenMetrics.fromMap(a11y),
-      problem: null,
+      base64: '',
+      metrics: ScreenMetrics.none('后台显示截图不可用'),
+      problem: '后台显示截图不可用',
     );
   }
 
@@ -143,35 +163,26 @@ Future<({String base64, ScreenMetrics metrics, String? problem})> _shoot() async
   if (!ready) {
     final started = await DeviceControl.startScreenCapture();
     if (!started) {
-      return (
-        base64: '',
-        metrics: ScreenMetrics.none(),
-        problem: '无法启动屏幕捕获',
-      );
+      return (base64: '', metrics: ScreenMetrics.none(), problem: '无法启动屏幕捕获');
     }
     await Future.delayed(const Duration(seconds: 1));
     ready = await DeviceControl.isScreenCaptureReady();
     if (!ready) {
-      return (
-        base64: '',
-        metrics: ScreenMetrics.none(),
-        problem: '屏幕捕获未就绪',
-      );
+      return (base64: '', metrics: ScreenMetrics.none(), problem: '屏幕捕获未就绪');
     }
   }
 
   final dataUrl = await DeviceControl.captureFrame();
   if (dataUrl == null || dataUrl.isEmpty) {
-    return (
-      base64: '',
-      metrics: ScreenMetrics.none(),
-      problem: '截屏失败',
-    );
+    return (base64: '', metrics: ScreenMetrics.none(), problem: '截屏失败');
   }
 
   final metrics = await DeviceControl.getScreenMetrics();
-  unawaited(visionScreenshotObserver
-      ?.call(dataUrl.contains(',') ? dataUrl.split(',').last : dataUrl));
+  unawaited(
+    visionScreenshotObserver?.call(
+      dataUrl.contains(',') ? dataUrl.split(',').last : dataUrl,
+    ),
+  );
   return (
     base64: dataUrl.contains(',') ? dataUrl.split(',').last : dataUrl,
     metrics: metrics,
@@ -211,12 +222,13 @@ Future<ToolResult> _locate(String target) async {
     // The contract was broken. This is NOT "not found" — reporting it as such
     // would tell the user an element is missing when in fact the model never
     // answered the question.
-    return ToolResult.fail(
-        '视觉模型没有按约定返回坐标。它说：${r.reason ?? "（无内容）"}');
+    return ToolResult.fail('视觉模型没有按约定返回坐标。它说：${r.reason ?? "（无内容）"}');
   }
   if (!r.found) {
-    return ToolResult.ok('没找到「$target」。模型说：${r.reason ?? "（未说明）"}',
-        metadata: {'found': false});
+    return ToolResult.ok(
+      '没找到「$target」。模型说：${r.reason ?? "（未说明）"}',
+      metadata: {'found': false},
+    );
   }
   if (!r.hasCoordinates) {
     return ToolResult.fail('视觉模型没给出坐标：${r.reason ?? "（未说明）"}');
@@ -280,8 +292,7 @@ Future<ToolResult> _locateAndTap(String target) async {
   }
 
   if (r.unparsable) {
-    return ToolResult.fail(
-        '视觉模型没有按约定返回坐标，没有点击。它说：${r.reason ?? "（无内容）"}');
+    return ToolResult.fail('视觉模型没有按约定返回坐标，没有点击。它说：${r.reason ?? "（无内容）"}');
   }
   if (!r.found || !r.hasCoordinates) {
     // Refusing to tap is the whole point of these branches. A fallback tap at
@@ -298,17 +309,46 @@ Future<ToolResult> _locateAndTap(String target) async {
   final ok = await DeviceControl.a11yTap(clamped.x, clamped.y);
   if (!ok) {
     return ToolResult.fail(
-        '已定位到 (${clamped.x}, ${clamped.y}) 但点击失败。可能是无障碍服务被系统冻结了');
+      '已定位到 (${clamped.x}, ${clamped.y}) 但点击失败。可能是无障碍服务被系统冻结了',
+    );
   }
 
-  return ToolResult.ok('已点击「$target」(${clamped.x}, ${clamped.y})',
-      metadata: r.toJson()
-        ..addAll({
-          'px': clamped.x,
-          'py': clamped.y,
-          'img_w': m.imgW,
-          'img_h': m.imgH,
-        }));
+  return ToolResult.ok(
+    '已点击「$target」(${clamped.x}, ${clamped.y})',
+    metadata: r.toJson()
+      ..addAll({
+        'px': clamped.x,
+        'py': clamped.y,
+        'img_w': m.imgW,
+        'img_h': m.imgH,
+      }),
+  );
+}
+
+String visionResponseText(Map<String, dynamic> data) {
+  final choices = data['choices'];
+  if (choices is! List || choices.isEmpty) return '';
+  final choice = choices.first;
+  if (choice is! Map) return '';
+  final message = choice['message'];
+  if (message is! Map) return '';
+
+  final content = message['content'];
+  if (content is String && content.trim().isNotEmpty) return content;
+  if (content is List) {
+    final text = content
+        .whereType<Map>()
+        .where((block) => block['type'] == 'text')
+        .map((block) => block['text']?.toString() ?? '')
+        .join();
+    if (text.trim().isNotEmpty) return text;
+  }
+
+  for (final key in const ['reasoning_content', 'reasoning', 'thinking']) {
+    final value = message[key];
+    if (value is String && value.trim().isNotEmpty) return value;
+  }
+  return '';
 }
 
 /// The prompt sent with the screenshot.
@@ -319,7 +359,8 @@ Future<ToolResult> _locateAndTap(String target) async {
 /// the prompt names the size and states the space explicitly, which does not
 /// eliminate the confusion but makes the parser's [CoordSpace] bookkeeping
 /// load-bearing rather than decorative.
-String _prompt(String target, int imgW, int imgH) => '''
+String _prompt(String target, int imgW, int imgH) =>
+    '''
 在这张手机截图上找到「$target」。
 
 图片尺寸是 $imgW x $imgH 像素，但**不要**用图片像素回答。
@@ -334,6 +375,52 @@ String _prompt(String target, int imgW, int imgH) => '''
 - what 用你实际看到的内容描述，不要复述我的问题。
 ''';
 
+/// Send a screenshot and a caller-defined prompt through the effective vision
+/// model. Used by deterministic UI flows that need structured observations.
+Future<String> askVisionText({
+  required String base64Image,
+  required String prompt,
+  int maxTokens = 512,
+}) async {
+  final cfg = await AppConfig.loadEffective();
+  if (!cfg.hasVisionConfig) {
+    throw StateError(_notConfiguredMessage());
+  }
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(minutes: 2),
+    ),
+  );
+  final resp = await ZenGate.postChatCompletion(
+    dio: dio,
+    baseUrl: cfg.effectiveVisionBaseUrl,
+    apiKey: cfg.effectiveVisionKey,
+    body: {
+      'model': cfg.effectiveVisionModel,
+      'messages': [
+        {
+          'role': 'user',
+          'content': [
+            {'type': 'text', 'text': prompt},
+            {
+              'type': 'image_url',
+              'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
+            },
+          ],
+        },
+      ],
+      'max_tokens': maxTokens,
+      'temperature': 0,
+    },
+  );
+  final content = visionResponseText(resp);
+  if (content.trim().isEmpty) {
+    throw StateError('视觉模型返回了空内容（模型：${cfg.effectiveVisionModel}）');
+  }
+  return content;
+}
+
 /// Send one vision request.
 Future<VisionCall> _askVision(
   AppConfigData cfg,
@@ -342,60 +429,31 @@ Future<VisionCall> _askVision(
   int imgH,
   String target,
 ) async {
-  final dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(minutes: 2),
-  ));
-
   try {
-    // 与主对话同一条收口：Zen 端点由 gate 补指纹头与 body 门，
-    // 视觉请求也不例外（VL 免费模型就在同一免费档上）。
-    final resp = await ZenGate.postChatCompletion(
-      dio: dio,
-      baseUrl: cfg.visionBaseUrl,
-      apiKey: cfg.effectiveVisionKey,
-      body: {
-        'model': cfg.visionModel,
-        'messages': [
-          {
-            'role': 'user',
-            'content': [
-              {'type': 'text', 'text': _prompt(target, imgW, imgH)},
-              {
-                'type': 'image_url',
-                'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
-              },
-            ],
-          },
-        ],
-        // Enough for one JSON object plus a sentence of reasoning. Capped
-        // because a local 4B model with no cap will happily ramble for
-        // minutes, and the caller is waiting on a coordinate.
-        'max_tokens': 512,
-        'temperature': 0,
-      },
+    final content = await askVisionText(
+      base64Image: base64Image,
+      prompt: _prompt(target, imgW, imgH),
     );
-
-    final content = resp['choices']?[0]?['message']?['content'] ?? '';
-    if (content is! String || content.trim().isEmpty) {
-      return VisionCallFailed('视觉模型返回了空内容（模型：${cfg.visionModel}）');
-    }
     return VisionCallParsed(
-        LocateResponseParser.parse(content, imgW: imgW, imgH: imgH));
+      LocateResponseParser.parse(content, imgW: imgW, imgH: imgH),
+    );
   } on DioException catch (e) {
     final status = e.response?.statusCode;
     final hint = switch (status) {
-      404 => '（404：地址不对。Ollama 的 OpenAI 兼容端点是 /v1/chat/completions，'
-          '确认填的是 http://<主机>:11434/v1 这种带 /v1 的形式）',
+      404 =>
+        '（404：地址不对。Ollama 的 OpenAI 兼容端点是 /v1/chat/completions，'
+            '确认填的是 http://<主机>:11434/v1 这种带 /v1 的形式）',
       401 || 403 => '（$status：密钥不对或被拒）',
-      _ => e.type == DioExceptionType.connectionError ||
-              e.type == DioExceptionType.connectionTimeout
-          ? '（连不上：确认 Ollama 真的在跑，且端口对。'
-              '本机默认是 $kDefaultOllamaVisionBaseUrl）'
-          : '',
+      _ =>
+        e.type == DioExceptionType.connectionError ||
+                e.type == DioExceptionType.connectionTimeout
+            ? '（连不上：确认 Ollama 真的在跑，且端口对。'
+                  '本机默认是 $kDefaultOllamaVisionBaseUrl）'
+            : '',
     };
     return VisionCallFailed(
-        '视觉模型请求失败${status == null ? "" : " (HTTP $status)"}：${e.message}$hint');
+      '视觉模型请求失败${status == null ? "" : " (HTTP $status)"}：${e.message}$hint',
+    );
   } catch (e) {
     return VisionCallFailed('视觉模型调用出错：$e');
   }

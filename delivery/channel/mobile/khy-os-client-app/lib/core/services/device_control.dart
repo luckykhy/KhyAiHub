@@ -1,5 +1,8 @@
 // khy-canary: Khy-20261101-085-048B50CF
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+
 import 'audit_log.dart';
 import 'screen_metrics.dart';
 import 'shell_command_guard.dart';
@@ -31,16 +34,16 @@ class AccessibilitySetupResult {
   }
 
   const AccessibilitySetupResult.failure(String why)
-      : ok = false,
-        via = '',
-        already = false,
-        reason = why;
+    : ok = false,
+      via = '',
+      already = false,
+      reason = why;
 
   const AccessibilitySetupResult.failureEmpty()
-      : ok = false,
-        via = '',
-        already = false,
-        reason = '原生侧没有返回结果';
+    : ok = false,
+      via = '',
+      already = false,
+      reason = '原生侧没有返回结果';
 
   final bool ok;
 
@@ -66,13 +69,43 @@ class AccessibilitySetupResult {
 /// Supports: App/URL, Clipboard, Device info, Accessibility, Screen capture, Shell
 class DeviceControl {
   static const _channel = MethodChannel('com.khyos.khy_os_client/device');
+  static final StreamController<Map<String, String>> _taskOpenController =
+      StreamController<Map<String, String>>.broadcast();
+  static bool _taskOpenHandlerInstalled = false;
+
+  static Stream<Map<String, String>> get onPendingTaskOpen {
+    if (!_taskOpenHandlerInstalled) {
+      _taskOpenHandlerInstalled = true;
+      _channel.setMethodCallHandler((call) async {
+        if (call.method != 'onPendingTaskOpen') return;
+        final map = _decodeStringMap(call.arguments);
+        if (map != null && !_taskOpenController.isClosed) {
+          _taskOpenController.add(map);
+        }
+      });
+    }
+    return _taskOpenController.stream;
+  }
+
+  static Map<String, String>? _decodeStringMap(Object? raw) {
+    if (raw is! Map) return null;
+    final result = <String, String>{};
+    for (final entry in raw.entries) {
+      if (entry.value is String) {
+        result[entry.key.toString()] = entry.value as String;
+      }
+    }
+    return result.isEmpty ? null : result;
+  }
 
   // ==================== App / URL ====================
 
   /// Open an Android app by package name
   static Future<bool> openApp(String packageName) async {
     try {
-      final result = await _channel.invokeMethod('openApp', {'packageName': packageName});
+      final result = await _channel.invokeMethod('openApp', {
+        'packageName': packageName,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -92,12 +125,18 @@ class DeviceControl {
   /// Search installed apps by query
   static Future<List<AppInfo>> searchApps(String query) async {
     try {
-      final result = await _channel.invokeMethod('searchApps', {'query': query});
+      final result = await _channel.invokeMethod('searchApps', {
+        'query': query,
+      });
       if (result['success'] == true) {
-        return (result['apps'] as List).map((a) => AppInfo(
-          label: a['label'] ?? '',
-          packageName: a['package'] ?? '',
-        )).toList();
+        return (result['apps'] as List)
+            .map(
+              (a) => AppInfo(
+                label: a['label'] ?? '',
+                packageName: a['package'] ?? '',
+              ),
+            )
+            .toList();
       }
       return [];
     } catch (e) {
@@ -110,10 +149,14 @@ class DeviceControl {
     try {
       final result = await _channel.invokeMethod('listApps');
       if (result['success'] == true) {
-        return (result['apps'] as List).map((a) => AppInfo(
-          label: a['label'] ?? '',
-          packageName: a['package'] ?? '',
-        )).toList();
+        return (result['apps'] as List)
+            .map(
+              (a) => AppInfo(
+                label: a['label'] ?? '',
+                packageName: a['package'] ?? '',
+              ),
+            )
+            .toList();
       }
       return [];
     } catch (e) {
@@ -136,7 +179,9 @@ class DeviceControl {
   /// Set clipboard text
   static Future<bool> setClipboard(String text) async {
     try {
-      final result = await _channel.invokeMethod('setClipboard', {'text': text});
+      final result = await _channel.invokeMethod('setClipboard', {
+        'text': text,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -158,7 +203,9 @@ class DeviceControl {
   /// Vibrate the device
   static Future<bool> vibrate({int duration = 200}) async {
     try {
-      final result = await _channel.invokeMethod('vibrate', {'duration': duration});
+      final result = await _channel.invokeMethod('vibrate', {
+        'duration': duration,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -224,17 +271,16 @@ class DeviceControl {
   /// two halves failed — model load or socket bind — because the fixes are
   /// completely different.
   static Future<Map<String, dynamic>> startLocalVision(
-      String modelPath, String mmprojPath,
-      {int port = 0}) async {
+    String modelPath,
+    String mmprojPath, {
+    int port = 0,
+  }) async {
     try {
       final r = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'startLocalVision', {
-        'modelPath': modelPath,
-        'mmprojPath': mmprojPath,
-        'port': port,
-      });
-      return r?.cast<String, dynamic>() ??
-          {'ok': false, 'message': '原生侧没有回应'};
+        'startLocalVision',
+        {'modelPath': modelPath, 'mmprojPath': mmprojPath, 'port': port},
+      );
+      return r?.cast<String, dynamic>() ?? {'ok': false, 'message': '原生侧没有回应'};
     } catch (e) {
       return {'ok': false, 'message': '调用失败：$e'};
     }
@@ -253,7 +299,8 @@ class DeviceControl {
   static Future<Map<String, dynamic>> localVisionStatus() async {
     try {
       final r = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'localVisionStatus');
+        'localVisionStatus',
+      );
       return r?.cast<String, dynamic>() ?? const {'running': false, 'port': 0};
     } catch (_) {
       return const {'running': false, 'port': 0};
@@ -269,7 +316,8 @@ class DeviceControl {
   static Future<AccessibilitySetupResult> enableAccessibility() async {
     try {
       final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'enableAccessibility');
+        'enableAccessibility',
+      );
       return AccessibilitySetupResult.fromMap(result);
     } catch (e) {
       return AccessibilitySetupResult.failure('调用失败：$e');
@@ -280,7 +328,8 @@ class DeviceControl {
   static Future<AccessibilitySetupResult> disableAccessibility() async {
     try {
       final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'disableAccessibility');
+        'disableAccessibility',
+      );
       return AccessibilitySetupResult.fromMap(result);
     } catch (e) {
       return AccessibilitySetupResult.failure('调用失败：$e');
@@ -292,7 +341,8 @@ class DeviceControl {
   static Future<String> accessibilitySetupAdvice() async {
     try {
       final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'accessibilitySetupAdvice');
+        'accessibilitySetupAdvice',
+      );
       return result?['advice'] as String? ?? '';
     } catch (e) {
       return '';
@@ -307,7 +357,8 @@ class DeviceControl {
   static Future<bool> isA11yAutoRestoreOn() async {
     try {
       final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'isA11yAutoRestoreOn');
+        'isA11yAutoRestoreOn',
+      );
       return result?['on'] == true;
     } catch (_) {
       return false;
@@ -319,28 +370,49 @@ class DeviceControl {
   static Future<bool> setA11yAutoRestore(bool value) async {
     try {
       final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-          'setA11yAutoRestore', {'on': value});
+        'setA11yAutoRestore',
+        {'on': value},
+      );
       return result?['ok'] == true;
     } catch (_) {
       return false;
     }
   }
 
-  /// Tap at coordinates via accessibility service
-  static Future<bool> a11yTap(int x, int y) async {
+  /// Tap at coordinates via accessibility service.
+  ///
+  /// [displayId] defaults to null for the legacy physical-display route. A
+  /// virtual display must always pass its leased id.
+  static Future<bool> a11yTap(int x, int y, {int? displayId}) async {
     try {
-      final result = await _channel.invokeMethod('a11yTap', {'x': x, 'y': y});
+      final result = await _channel.invokeMethod('a11yTap', {
+        'x': x,
+        'y': y,
+        'displayId': ?displayId,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
     }
   }
 
-  /// Swipe gesture via accessibility service
-  static Future<bool> a11ySwipe(int x1, int y1, int x2, int y2, {int durationMs = 300}) async {
+  /// Swipe gesture via accessibility service.
+  static Future<bool> a11ySwipe(
+    int x1,
+    int y1,
+    int x2,
+    int y2, {
+    int durationMs = 300,
+    int? displayId,
+  }) async {
     try {
       final result = await _channel.invokeMethod('a11ySwipe', {
-        'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2, 'durationMs': durationMs,
+        'x1': x1,
+        'y1': y1,
+        'x2': x2,
+        'y2': y2,
+        'durationMs': durationMs,
+        'displayId': ?displayId,
       });
       return result['success'] == true;
     } catch (e) {
@@ -351,7 +423,9 @@ class DeviceControl {
   /// Find and click element by text/id/class
   static Future<bool> a11yFindAndClick(String query) async {
     try {
-      final result = await _channel.invokeMethod('a11yFindAndClick', {'query': query});
+      final result = await _channel.invokeMethod('a11yFindAndClick', {
+        'query': query,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -361,7 +435,9 @@ class DeviceControl {
   /// Find and long-click element
   static Future<bool> a11yFindAndLongClick(String query) async {
     try {
-      final result = await _channel.invokeMethod('a11yFindAndLongClick', {'query': query});
+      final result = await _channel.invokeMethod('a11yFindAndLongClick', {
+        'query': query,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -371,7 +447,9 @@ class DeviceControl {
   /// Find element and return its center bounds
   static Future<Map<String, int>?> a11yFindWithBounds(String query) async {
     try {
-      final result = await _channel.invokeMethod('a11yFindWithBounds', {'query': query});
+      final result = await _channel.invokeMethod('a11yFindWithBounds', {
+        'query': query,
+      });
       if (result['success'] == true) {
         return {
           'x': result['x'] as int,
@@ -421,7 +499,9 @@ class DeviceControl {
   /// Type text into focused input field
   static Future<bool> a11yTypeText(String text) async {
     try {
-      final result = await _channel.invokeMethod('a11yTypeText', {'text': text});
+      final result = await _channel.invokeMethod('a11yTypeText', {
+        'text': text,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -431,7 +511,9 @@ class DeviceControl {
   /// Perform global action: 1=BACK, 2=HOME, 3=RECENTS, 4=NOTIFICATIONS
   static Future<bool> a11yGlobalAction(int action) async {
     try {
-      final result = await _channel.invokeMethod('a11yGlobalAction', {'action': action});
+      final result = await _channel.invokeMethod('a11yGlobalAction', {
+        'action': action,
+      });
       return result['success'] == true;
     } catch (e) {
       return false;
@@ -443,6 +525,174 @@ class DeviceControl {
   static const int globalActionHome = 2;
   static const int globalActionRecents = 3;
   static const int globalActionNotifications = 4;
+
+  // ==================== Structured WeChat UI ====================
+
+  // ==================== Background Task Displays ====================
+
+  /// Acquire an independently focused virtual display for a package.
+  static Future<Map<String, dynamic>> taskDisplayAcquire({
+    required String packageName,
+    String? component,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'taskDisplayAcquire',
+        {'packageName': packageName, 'component': ?component},
+      );
+      return result == null
+          ? const {
+              'success': false,
+              'code': 'malformed_response',
+              'message': '原生侧没有返回后台显示结果',
+            }
+          : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {'success': false, 'code': 'channel_error', 'message': '$e'};
+    }
+  }
+
+  /// Release a lease by its opaque token. Native release is idempotent.
+  static Future<Map<String, dynamic>> taskDisplayRelease(String token) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'taskDisplayRelease',
+        {'token': token},
+      );
+      return result == null
+          ? const {
+              'success': false,
+              'code': 'malformed_response',
+              'message': '原生侧没有返回后台显示释放结果',
+            }
+          : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {'success': false, 'code': 'channel_error', 'message': '$e'};
+    }
+  }
+
+  /// Return the native lease inventory without collapsing structured errors.
+  static Future<Map<String, dynamic>> taskDisplayStatus() async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'taskDisplayStatus',
+      );
+      return result == null
+          ? const {
+              'success': false,
+              'code': 'malformed_response',
+              'message': '原生侧没有返回后台显示状态',
+            }
+          : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {'success': false, 'code': 'channel_error', 'message': '$e'};
+    }
+  }
+
+  /// Bring khy-os back to the foreground after a cross-app task.
+  static Future<bool> bringAppToForeground() async {
+    try {
+      final result = await _channel.invokeMethod('bringAppToForeground');
+      return result['success'] == true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Raw accessibility snapshot; callers must inspect success/code, not just nodes.
+  static Future<Map<String, dynamic>> a11ySnapshot({int? displayId}) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11ySnapshot',
+        {'displayId': ?displayId},
+      );
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {'success': false, 'code': 'channel_error', 'message': '$e'};
+    }
+  }
+
+  /// Set exact text and request native readback; preserves acceptance evidence.
+  static Future<Map<String, dynamic>> a11ySetTextAndReadback({
+    required int generation,
+    required int windowId,
+    required String packageName,
+    required String nodeId,
+    required String fingerprint,
+    required String text,
+    required int timeoutMs,
+    int? displayId,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11ySetTextAndReadback',
+        {
+          'generation': generation,
+          'windowId': windowId,
+          'packageName': packageName,
+          'nodeId': nodeId,
+          'fingerprint': fingerprint,
+          'text': text,
+          'timeoutMs': timeoutMs,
+          'displayId': ?displayId,
+        },
+      );
+      if (result == null) {
+        return {
+          'success': false,
+          'code': 'malformed_response',
+          'dispatchMayHaveOccurred': true,
+        };
+      }
+      return Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {
+        'success': false,
+        'code': 'channel_error',
+        'message': '$e',
+        'dispatchMayHaveOccurred': true,
+      };
+    }
+  }
+
+  /// Click one fingerprinted node; preserves dispatchMayHaveOccurred.
+  static Future<Map<String, dynamic>> a11yClickNode({
+    required int generation,
+    required int windowId,
+    required String packageName,
+    required String nodeId,
+    required String fingerprint,
+    int? displayId,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11yClickNode',
+        {
+          'generation': generation,
+          'windowId': windowId,
+          'packageName': packageName,
+          'nodeId': nodeId,
+          'fingerprint': fingerprint,
+          'displayId': ?displayId,
+        },
+      );
+      if (result == null) {
+        return {
+          'success': false,
+          'code': 'malformed_response',
+          'dispatchMayHaveOccurred': true,
+        };
+      }
+      return Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {
+        'success': false,
+        'code': 'channel_error',
+        'message': '$e',
+        'dispatchMayHaveOccurred': true,
+      };
+    }
+  }
 
   // ==================== Screen Capture ====================
 
@@ -491,12 +741,12 @@ class DeviceControl {
   /// [ScreenMetrics.whyUnusable] to say which one it is.
   static Future<ScreenMetrics> getScreenMetrics() async {
     try {
-      final result =
-          await _channel.invokeMethod<Map<Object?, Object?>>('getScreenMetrics');
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'getScreenMetrics',
+      );
       if (result == null) return ScreenMetrics.none('读不到屏幕几何（通道无响应）');
       if (result['success'] != true) {
-        return ScreenMetrics.none(
-            result['message'] as String? ?? '读不到屏幕几何');
+        return ScreenMetrics.none(result['message'] as String? ?? '读不到屏幕几何');
       }
       final m = result['metrics'];
       if (m is Map) return ScreenMetrics.fromMap(m);
@@ -527,10 +777,12 @@ class DeviceControl {
   /// Returns null when it does not work, and the caller is expected to fall
   /// back rather than report an error: a null here is a normal state (service
   /// off, unsupported, frozen), not a failure worth surfacing to the user.
-  static Future<Map<String, dynamic>?> a11yScreenshot() async {
+  static Future<Map<String, dynamic>?> a11yScreenshot({int? displayId}) async {
     try {
-      final result =
-          await _channel.invokeMethod<Map<Object?, Object?>>('a11yScreenshot');
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11yScreenshot',
+        {'displayId': ?displayId},
+      );
       if (result == null || result['success'] != true) return null;
       final m = <String, dynamic>{
         'b64': result['b64'] ?? '',
@@ -538,6 +790,9 @@ class DeviceControl {
         'h': result['h'] ?? 0,
         'orig_w': result['orig_w'] ?? 0,
         'orig_h': result['orig_h'] ?? 0,
+        'displayId': result['displayId'] ?? result['display_id'] ?? displayId,
+        'width': result['width'] ?? result['orig_w'] ?? 0,
+        'height': result['height'] ?? result['orig_h'] ?? 0,
       };
       return m;
     } catch (e) {
@@ -574,6 +829,38 @@ class DeviceControl {
     }
   }
 
+  /// Native foreground gate includes keyguard state, not only Flutter lifecycle.
+  static Future<bool> isAppForeground() async {
+    try {
+      return await _channel.invokeMethod<bool>('isAppForeground') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Explicit capsule/notification tap payload captured by MainActivity.
+  static Future<Map<String, String>?> consumePendingTaskOpen() async {
+    try {
+      final raw = await _channel.invokeMethod('consumePendingTaskOpen');
+      return _decodeStringMap(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Explicit user-tap share chooser for task results.
+  static Future<bool> shareTaskStatus(String text) async {
+    if (text.trim().isEmpty) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareTaskStatus', {
+            'text': text,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Turn the 「选中文字后」 menu entry on or off.
   ///
   /// Off by default on purpose: `ACTION_PROCESS_TEXT` puts khy-os in every
@@ -582,8 +869,7 @@ class DeviceControl {
   /// the only thing that turns it on, and only the user can ask for that.
   static Future<bool> setProcessTextEntryEnabled(bool enabled) async {
     try {
-      final result =
-          await _channel.invokeMethod('setProcessTextEntryEnabled', {
+      final result = await _channel.invokeMethod('setProcessTextEntryEnabled', {
         'enabled': enabled,
       });
       return result['success'] == true;
@@ -600,7 +886,9 @@ class DeviceControl {
   /// would then show a switch that is on while the menu entry is absent.
   static Future<bool> processTextEntryEnabled() async {
     try {
-      final result = await _channel.invokeMethod<bool>('processTextEntryEnabled');
+      final result = await _channel.invokeMethod<bool>(
+        'processTextEntryEnabled',
+      );
       return result == true;
     } catch (e) {
       return false;
@@ -654,9 +942,15 @@ class DeviceControl {
   /// 为什么要单独拆出来：提权通道在 提权代理 不可用时会**降级**到普通 shell，
   /// 而普通 shell 那条路径本身已经带护栏与审计。降级如果直接调 [execShell]，
   /// 同一条命令就会被记两次（一次算提权、一次算普通），日志里凭空多一条。
-  static Future<ShellResult> _runShell(String command, int timeoutSeconds) async {
+  static Future<ShellResult> _runShell(
+    String command,
+    int timeoutSeconds,
+  ) async {
     try {
-      final result = await _channel.invokeMethod('shell', {'command': command, 'timeout': timeoutSeconds});
+      final result = await _channel.invokeMethod('shell', {
+        'command': command,
+        'timeout': timeoutSeconds,
+      });
       return ShellResult(
         success: result['success'] == true,
         stdout: result['stdout'] ?? '',
@@ -665,7 +959,12 @@ class DeviceControl {
         code: result['code']?.toString() ?? '',
       );
     } catch (e) {
-      return ShellResult(success: false, stdout: '', stderr: e.toString(), exitCode: -1);
+      return ShellResult(
+        success: false,
+        stdout: '',
+        stderr: e.toString(),
+        exitCode: -1,
+      );
     }
   }
 
@@ -715,7 +1014,10 @@ class DeviceControl {
       final result = await _channel.invokeMethod('installApk', {'path': path});
       if (result is! Map) {
         return const InstallResult(
-          ok: false, code: 'unavailable', error: '原生层未返回结果');
+          ok: false,
+          code: 'unavailable',
+          error: '原生层未返回结果',
+        );
       }
       return InstallResult(
         ok: result['ok'] == true,
@@ -727,8 +1029,7 @@ class DeviceControl {
         elevated: result['elevated'] == true,
       );
     } catch (e) {
-      return InstallResult(
-        ok: false, code: 'unavailable', error: '调用失败：$e');
+      return InstallResult(ok: false, code: 'unavailable', error: '调用失败：$e');
     }
   }
 
@@ -815,10 +1116,7 @@ class DeviceControl {
       );
       return parsed;
     } catch (e) {
-      return ElevationBootstrapResult(
-        ok: false,
-        message: '自举失败：$e',
-      );
+      return ElevationBootstrapResult(ok: false, message: '自举失败：$e');
     }
   }
 
@@ -846,7 +1144,9 @@ class DeviceControl {
   /// 只做跳转，不代按——开无线调试是系统决定，App 能带你去，不能替你按。
   static Future<bool> openWirelessDebuggingSettings() async {
     try {
-      final result = await _channel.invokeMethod('openWirelessDebuggingSettings');
+      final result = await _channel.invokeMethod(
+        'openWirelessDebuggingSettings',
+      );
       return result['ok'] == true;
     } catch (_) {
       return false;
@@ -854,7 +1154,8 @@ class DeviceControl {
   }
 
   /// 旧名，保留给尚未 rebuild 的调用方；语义与 [openWirelessDebuggingSettings] 相同。
-  static Future<bool> openDeveloperSettings() => openWirelessDebuggingSettings();
+  static Future<bool> openDeveloperSettings() =>
+      openWirelessDebuggingSettings();
 
   /// 发通知栏收码通知（带内联输入 + 跳转无线调试）。
   ///
@@ -879,7 +1180,9 @@ class DeviceControl {
   /// 失败才能说清是哪一步失败。
   static Future<ElevationPairResult> pairElevation(String code) async {
     try {
-      final result = await _channel.invokeMethod('elevationPair', {'code': code});
+      final result = await _channel.invokeMethod('elevationPair', {
+        'code': code,
+      });
       final parsed = ElevationPairResult(
         ok: result['ok'] == true,
         message: result['message']?.toString() ?? '',
@@ -1115,7 +1418,9 @@ class DeviceControl {
         overlayRunning: result['overlayRunning'] == true,
         overlayGranted: result['overlayGranted'] == true,
         allFiles: result['allFiles'] == true,
-        pcReachable: result['pcReachable'] is bool ? result['pcReachable'] as bool : null,
+        pcReachable: result['pcReachable'] is bool
+            ? result['pcReachable'] as bool
+            : null,
       );
     } catch (e) {
       return const BridgeStatus();
@@ -1153,8 +1458,7 @@ class DeviceControl {
   /// [key] 是这一族的布尔键名（started / stopped / shown / hidden）。旧版原生
   /// 侧不上报这个键，于是 `r[key] == true` 判 false，即「不知道就当没成功」，
   /// 不会把一次沉默的旧包显示成成功。
-  static Future<BridgeCallResult> _bridgeCall(
-      String method, String key) async {
+  static Future<BridgeCallResult> _bridgeCall(String method, String key) async {
     try {
       final r = await _channel.invokeMethod(method);
       if (r is Map) {
@@ -1248,7 +1552,12 @@ class DeviceControl {
     'telegram': ['org.telegram.messenger'],
     'whatsapp': ['com.whatsapp'],
     // Browser
-    '浏览器': ['com.android.chrome', 'com.UCMobile', 'org.mozilla.firefox', 'com.quark.browser'],
+    '浏览器': [
+      'com.android.chrome',
+      'com.UCMobile',
+      'org.mozilla.firefox',
+      'com.quark.browser',
+    ],
     'chrome': ['com.android.chrome'],
     '谷歌': ['com.android.chrome'],
     'uc': ['com.UCMobile'],
@@ -1415,12 +1724,11 @@ class ElevationStatus {
   bool get isPaired => deviceAuth == 'paired';
 
   @override
-  String toString() =>
-      available
-          ? '提权代理 已就绪（uid 2000）'
-          : (online
-              ? '提权代理 在线但待首次执行确认'
-              : '提权代理 未就绪${reason.isEmpty ? '' : '：$reason'}');
+  String toString() => available
+      ? '提权代理 已就绪（uid 2000）'
+      : (online
+            ? '提权代理 在线但待首次执行确认'
+            : '提权代理 未就绪${reason.isEmpty ? '' : '：$reason'}');
 }
 
 /// 配对 / 开关切换这类一次性动作的结果。
@@ -1483,7 +1791,6 @@ class ElevationBootstrapResult {
   });
 }
 
-
 /// 桥的起停与悬浮框显隐的统一回执。
 ///
 /// 之所以不能像原来那样 catch 完静默返回 void：做成真开关之后，调用方必须
@@ -1492,8 +1799,7 @@ class ElevationBootstrapResult {
 class BridgeCallResult {
   const BridgeCallResult({required this.ok, required this.message});
 
-  static const empty =
-      BridgeCallResult(ok: false, message: '原生侧没有返回结果');
+  static const empty = BridgeCallResult(ok: false, message: '原生侧没有返回结果');
 
   final bool ok;
   final String message;
@@ -1505,6 +1811,7 @@ class BridgeStatus {
   final bool online;
   final int port;
   final String tokenMasked;
+
   /// 令牌是否已落盘（PC 侧才能读到 token.txt）。null = 旧版未上报，判「未知」。
   final bool? tokenPersisted;
   final bool uiReady;
@@ -1512,6 +1819,7 @@ class BridgeStatus {
   final bool overlayRunning;
   final bool overlayGranted;
   final bool allFiles;
+
   /// PC 侧最近是否在协作（桥只经 adb forward 被访问，见 HttpBridge.notePcSeen）。
   /// null = 旧版未上报。false 不是故障：手机此时在独立工作。
   final bool? pcReachable;

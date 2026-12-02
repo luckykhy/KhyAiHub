@@ -1,8 +1,10 @@
 // khy-canary: Khy-20261101-093-7KZJZ8KY
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
+
 import 'tool_engine.dart';
 import '../services/device_control.dart';
 import '../services/file_service.dart';
@@ -21,7 +23,10 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'query': {'type': 'string', 'description': '应用名称或包名，如 "浏览器"、"微信"、"com.android.chrome"'},
+        'query': {
+          'type': 'string',
+          'description': '应用名称或包名，如 "浏览器"、"微信"、"com.android.chrome"',
+        },
       },
       'required': ['query'],
     },
@@ -32,7 +37,9 @@ List<ToolDef> createBuiltinTools() => [
       // Check if it's a URL
       if (query.startsWith('http://') || query.startsWith('https://')) {
         final ok = await DeviceControl.openUrl(query);
-        return ok ? ToolResult.ok('已打开 $query') : ToolResult.fail('打开失败: $query');
+        return ok
+            ? ToolResult.ok('已打开 $query')
+            : ToolResult.fail('打开失败: $query');
       }
 
       // Resolve: semantic map → fuzzy search → null when truly not installed.
@@ -41,12 +48,16 @@ List<ToolDef> createBuiltinTools() => [
       if (app == null) {
         return ToolResult.fail(
           '应用未安装: "$query"。建议: 到应用商店安装该应用，或改打开其他已安装的应用'
-          '（可用 search_apps 搜索）。');
+          '（可用 search_apps 搜索）。',
+        );
       }
 
       final ok = await DeviceControl.openApp(app.packageName);
       return ok
-          ? ToolResult.ok('已打开 ${app.label}', metadata: {'package': app.packageName})
+          ? ToolResult.ok(
+              '已打开 ${app.label}',
+              metadata: {'package': app.packageName},
+            )
           : ToolResult.fail('启动失败: ${app.label}，请确认应用可正常运行');
     },
   ),
@@ -57,7 +68,10 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'url': {'type': 'string', 'description': '完整 URL，如 "https://www.baidu.com"'},
+        'url': {
+          'type': 'string',
+          'description': '完整 URL，如 "https://www.baidu.com"',
+        },
       },
       'required': ['url'],
     },
@@ -84,14 +98,20 @@ List<ToolDef> createBuiltinTools() => [
           ? await DeviceControl.listApps()
           : await DeviceControl.searchApps(query);
       if (apps.isEmpty) {
-        return ToolResult.fail(query.isEmpty
-            ? '未列出应用：请检查设备连接与权限'
-            : '未找到匹配 "$query" 的已安装应用。建议: 更换关键词，或在应用商店安装该应用。');
+        return ToolResult.fail(
+          query.isEmpty
+              ? '未列出应用：请检查设备连接与权限'
+              : '未找到匹配 "$query" 的已安装应用。建议: 更换关键词，或在应用商店安装该应用。',
+        );
       }
-      final list = apps.take(10).map((a) => '${a.label} (${a.packageName})').join('\n');
+      final list = apps
+          .take(10)
+          .map((a) => '${a.label} (${a.packageName})')
+          .join('\n');
       return ToolResult.ok(
-          '匹配 "${query.isEmpty ? "(全部)" : query}" 的应用 ${apps.length} 个:\n$list',
-          metadata: {'count': apps.length, 'query': query});
+        '匹配 "${query.isEmpty ? "(全部)" : query}" 的应用 ${apps.length} 个:\n$list',
+        metadata: {'count': apps.length, 'query': query},
+      );
     },
   ),
 
@@ -126,7 +146,9 @@ List<ToolDef> createBuiltinTools() => [
     execute: (args) async {
       final text = args['text'] ?? '';
       await Clipboard.setData(ClipboardData(text: text));
-      return ToolResult.ok('已写入剪贴板: ${text.length > 50 ? text.substring(0, 50) + "..." : text}');
+      return ToolResult.ok(
+        '已写入剪贴板: ${text.length > 50 ? text.substring(0, 50) + "..." : text}',
+      );
     },
   ),
 
@@ -137,7 +159,10 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'expression': {'type': 'string', 'description': '数学表达式，如 "2+3*4"、"sqrt(144)"'},
+        'expression': {
+          'type': 'string',
+          'description': '数学表达式，如 "2+3*4"、"sqrt(144)"',
+        },
       },
       'required': ['expression'],
     },
@@ -176,7 +201,11 @@ List<ToolDef> createBuiltinTools() => [
       'type': 'object',
       'properties': {
         'url': {'type': 'string', 'description': '请求 URL'},
-        'method': {'type': 'string', 'enum': ['GET', 'POST'], 'default': 'GET'},
+        'method': {
+          'type': 'string',
+          'enum': ['GET', 'POST'],
+          'default': 'GET',
+        },
         'body': {'type': 'string', 'description': 'POST 请求体（JSON 字符串）'},
       },
       'required': ['url'],
@@ -238,7 +267,8 @@ List<ToolDef> createBuiltinTools() => [
   // diagnose, so the constraint is stated where the model will read it.
   ToolDef(
     name: 'a11y_swipe',
-    description: '通过无障碍服务模拟滑动。从 (x1,y1) 滑到 (x2,y2)，durationMs 为时长（毫秒）。'
+    description:
+        '通过无障碍服务模拟滑动。从 (x1,y1) 滑到 (x2,y2)，durationMs 为时长（毫秒）。'
         '注意：起点不要太靠近屏幕底部（本机约 y=2300 以下）——那一段被系统返回手势占用，'
         '滑动手势会被当成"返回"而离开当前应用。上翻列表请从屏幕中上部起手。',
     inputSchema: {
@@ -263,8 +293,13 @@ List<ToolDef> createBuiltinTools() => [
       final ms = (args['durationMs'] ?? 300) as int;
       final ready = await DeviceControl.isAccessibilityReady();
       if (!ready) return ToolResult.fail('无障碍服务未启用，请先在设置中启用');
-      final ok = await DeviceControl.a11ySwipe(x1.toInt(), y1.toInt(),
-          x2.toInt(), y2.toInt(), durationMs: ms);
+      final ok = await DeviceControl.a11ySwipe(
+        x1.toInt(),
+        y1.toInt(),
+        x2.toInt(),
+        y2.toInt(),
+        durationMs: ms,
+      );
       return ok
           ? ToolResult.ok('已滑动 ($x1,$y1) → ($x2,$y2)，${ms}ms')
           : ToolResult.fail('滑动失败');
@@ -277,7 +312,10 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'query': {'type': 'string', 'description': '查询条件，如 "text=确定"、"id=com.example:id/btn"'},
+        'query': {
+          'type': 'string',
+          'description': '查询条件，如 "text=确定"、"id=com.example:id/btn"',
+        },
       },
       'required': ['query'],
     },
@@ -287,7 +325,9 @@ List<ToolDef> createBuiltinTools() => [
       final ready = await DeviceControl.isAccessibilityReady();
       if (!ready) return ToolResult.fail('无障碍服务未启用');
       final ok = await DeviceControl.a11yFindAndClick(query);
-      return ok ? ToolResult.ok('已找到并点击: $query') : ToolResult.fail('未找到匹配元素: $query');
+      return ok
+          ? ToolResult.ok('已找到并点击: $query')
+          : ToolResult.fail('未找到匹配元素: $query');
     },
   ),
 
@@ -312,9 +352,13 @@ List<ToolDef> createBuiltinTools() => [
       if (!ready) return ToolResult.fail('无障碍服务未启用');
       final items = await DeviceControl.a11yListClickable();
       if (items.isEmpty) return ToolResult.ok('无可点击元素');
-      final list = items.take(20).map((item) =>
-        '${item['text']} (${item['class']}) @ (${item['x']},${item['y']})'
-      ).join('\n');
+      final list = items
+          .take(20)
+          .map(
+            (item) =>
+                '${item['text']} (${item['class']}) @ (${item['x']},${item['y']})',
+          )
+          .join('\n');
       return ToolResult.ok('可点击元素 (${items.length} 个):\n$list');
     },
   ),
@@ -345,7 +389,10 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'action': {'type': 'integer', 'description': '操作代码: 1=返回, 2=主页, 3=最近任务, 4=通知栏'},
+        'action': {
+          'type': 'integer',
+          'description': '操作代码: 1=返回, 2=主页, 3=最近任务, 4=通知栏',
+        },
       },
       'required': ['action'],
     },
@@ -355,7 +402,9 @@ List<ToolDef> createBuiltinTools() => [
       if (!ready) return ToolResult.fail('无障碍服务未启用');
       final ok = await DeviceControl.a11yGlobalAction(action);
       final names = {1: '返回', 2: '主页', 3: '最近任务', 4: '通知栏'};
-      return ok ? ToolResult.ok('已执行: ${names[action] ?? "未知操作"}') : ToolResult.fail('操作失败');
+      return ok
+          ? ToolResult.ok('已执行: ${names[action] ?? "未知操作"}')
+          : ToolResult.fail('操作失败');
     },
   ),
 
@@ -374,7 +423,10 @@ List<ToolDef> createBuiltinTools() => [
       }
       final data = await DeviceControl.captureFrame();
       if (data == null) return ToolResult.fail('截屏失败');
-      return ToolResult.ok('已截屏 (${data.length} bytes base64)', metadata: {'imageData': data});
+      return ToolResult.ok(
+        '已截屏 (${data.length} bytes base64)',
+        metadata: {'imageData': data},
+      );
     },
   ),
 
@@ -396,7 +448,9 @@ List<ToolDef> createBuiltinTools() => [
       if (result.success) {
         return ToolResult.ok(result.stdout.isEmpty ? '(无输出)' : result.stdout);
       } else {
-        return ToolResult.fail('命令失败 (exit=${result.exitCode}): ${result.stderr}');
+        return ToolResult.fail(
+          '命令失败 (exit=${result.exitCode}): ${result.stderr}',
+        );
       }
     },
   ),
@@ -410,7 +464,8 @@ List<ToolDef> createBuiltinTools() => [
   // 开关默认关是红线：raise 在开关关着时直接拒绝，没有静默提权的路。
   ToolDef(
     name: 'elevate',
-    description: '提权自举：与本机 adbd 配对、拉起 uid 2000 的提权代理、查询或切换提权开关。'
+    description:
+        '提权自举：与本机 adbd 配对、拉起 uid 2000 的提权代理、查询或切换提权开关。'
         '全程不 root、不装第二个 App、不需要电脑在场。'
         'op: status（查状态）| pair（配对，需 6 位配对码）| raise（拉起代理）| on（开开关）| off（关开关）。',
     inputSchema: {
@@ -423,7 +478,8 @@ List<ToolDef> createBuiltinTools() => [
         },
         'code': {
           'type': 'string',
-          'description': '6 位配对码（仅 op=pair 用）。手机「使用配对码配对设备」弹窗里显示的那 6 位；'
+          'description':
+              '6 位配对码（仅 op=pair 用）。手机「使用配对码配对设备」弹窗里显示的那 6 位；'
               '码只进 SPAKE2 口令，不落盘、不回传、不进日志。',
         },
         'endpoint': {
@@ -451,7 +507,11 @@ List<ToolDef> createBuiltinTools() => [
       if (op == 'pair' && code.length != 6) {
         return ToolResult.fail('配对码是 6 位数字；填手机「使用配对码配对设备」弹窗里显示的那 6 位。');
       }
-      final result = await DeviceControl.elevate(op, code: code, endpoint: endpoint);
+      final result = await DeviceControl.elevate(
+        op,
+        code: code,
+        endpoint: endpoint,
+      );
       return result.ok
           ? ToolResult.ok(result.message.isEmpty ? '(无输出)' : result.message)
           : ToolResult.fail(result.message.isEmpty ? '提权动作失败' : result.message);
@@ -461,7 +521,8 @@ List<ToolDef> createBuiltinTools() => [
   // ---- APK Install ----
   ToolDef(
     name: 'install_apk',
-    description: '安装一个本地 APK 文件。只接受 /sdcard/Download 和 /sdcard/khy-os 下的 .apk；'
+    description:
+        '安装一个本地 APK 文件。只接受 /sdcard/Download 和 /sdcard/khy-os 下的 .apk；'
         '安装前必须先把 apk 下载到本地（pm install 不接受 URL）。'
         '会经 shell 提权执行，未提权时明确返回而不是假装成功。',
     inputSchema: {
@@ -469,7 +530,8 @@ List<ToolDef> createBuiltinTools() => [
       'properties': {
         'path': {
           'type': 'string',
-          'description': 'APK 的绝对路径，必须以 .apk 结尾，且位于 '
+          'description':
+              'APK 的绝对路径，必须以 .apk 结尾，且位于 '
               '/sdcard/Download 或 /sdcard/khy-os 之下',
         },
       },
@@ -488,9 +550,10 @@ List<ToolDef> createBuiltinTools() => [
         // 最常见也最骗人的一种失败：命令跑通了，但跑在 App 自己的 uid 上，
         // 于是静悄悄地什么也没装上。必须说清，不能只报 stderr。
         return ToolResult.fail(
-            '未提权，安装不会生效（当前执行身份：App 自身 uid）。'
-            '需要 shell 层：先在 App 内完成「激活提权」（走无线调试，本机即可），'
-            '或在电脑上重跑一次 sidecar 启动脚本。');
+          '未提权，安装不会生效（当前执行身份：App 自身 uid）。'
+          '需要 shell 层：先在 App 内完成「激活提权」（走无线调试，本机即可），'
+          '或在电脑上重跑一次 sidecar 启动脚本。',
+        );
       }
       final out = r.stdout.trim();
       if (out.isEmpty) {
@@ -501,17 +564,22 @@ List<ToolDef> createBuiltinTools() => [
         // 所以不报成"已装好"，而是在 metadata 里显式声明未验证。
         // ToolVerdictFactory 会读这个字段，把结论写成"未验证"喂回模型——
         // 否则模型会把这句话当成安装成功的证据，而 UI 上两者一模一样。
-        return ToolResult.ok('安装命令已执行（无输出）',
-            metadata: <String, dynamic>{
-              'via': r.via,
-              'elevated': r.elevated,
-              'verified': false,
-              'verify_why': 'pm install 退出码为 0 且无输出，'
-                  '但未做事后查询（没有比对安装前的版本信息），无法确认装上',
-            });
+        return ToolResult.ok(
+          '安装命令已执行（无输出）',
+          metadata: <String, dynamic>{
+            'via': r.via,
+            'elevated': r.elevated,
+            'verified': false,
+            'verify_why':
+                'pm install 退出码为 0 且无输出，'
+                '但未做事后查询（没有比对安装前的版本信息），无法确认装上',
+          },
+        );
       }
-      return ToolResult.ok(out,
-          metadata: <String, dynamic>{'via': r.via, 'elevated': r.elevated});
+      return ToolResult.ok(
+        out,
+        metadata: <String, dynamic>{'via': r.via, 'elevated': r.elevated},
+      );
     },
   ),
 
@@ -527,25 +595,27 @@ List<ToolDef> createBuiltinTools() => [
       final status = await DeviceControl.getElevationStatus();
       if (status.available) {
         return ToolResult.ok(
-            '提权代理 已就绪（uid 2000）。'
-            '可调用 exec_shell 执行 am/input/pm/screencap/dumpsys 等需要 shell 层的命令。');
+          '提权代理 已就绪（uid 2000）。'
+          '可调用 exec_shell 执行 am/input/pm/screencap/dumpsys 等需要 shell 层的命令。',
+        );
       }
       if (status.installed) {
         return ToolResult.ok(
-            '提权代理 在线但尚未完成首次执行确认。'
-            '直接调用 exec_shell：第一次真实执行成功后会转为已就绪。');
+          '提权代理 在线但尚未完成首次执行确认。'
+          '直接调用 exec_shell：第一次真实执行成功后会转为已就绪。',
+        );
       }
       final why = status.reason.isEmpty ? '' : '原因：${status.reason}。';
       return ToolResult.ok(
-          '提权代理 未就绪。$why'
-          '它是 khy-os 自带的 shell sidecar，不需要安装任何外部应用。两条启动途径：'
-          'App 内「激活提权」（走手机无线调试，本机完成）；或在电脑上跑一次 sidecar 启动脚本。'
-          '当前只有 App uid：文件、剪贴板、通知、截图、无障碍点击等 A 类能力照常；'
-          'am/input/pm/settings 与 /data 读写会被拒绝，返回 code=needs_shell。');
+        '提权代理 未就绪。$why'
+        '它是 khy-os 自带的 shell sidecar，不需要安装任何外部应用。两条启动途径：'
+        'App 内「激活提权」（走手机无线调试，本机完成）；或在电脑上跑一次 sidecar 启动脚本。'
+        '当前只有 App uid：文件、剪贴板、通知、截图、无障碍点击等 A 类能力照常；'
+        'am/input/pm/settings 与 /data 读写会被拒绝，返回 code=needs_shell。',
+      );
     },
     tags: ['elevation', 'privilege'],
   ),
-
 
   // ---- Elevated Shell (via 提权代理 when available) ----
   ToolDef(
@@ -567,13 +637,15 @@ List<ToolDef> createBuiltinTools() => [
       final result = await DeviceControl.execShellElevated(command);
       if (result.success) {
         return ToolResult.ok(
-            result.stdout.isEmpty ? '(无输出)' : result.stdout,
-            metadata: {'exit': result.exitCode});
+          result.stdout.isEmpty ? '(无输出)' : result.stdout,
+          metadata: {'exit': result.exitCode},
+        );
       }
       final codeSuffix = result.code.isEmpty ? '' : ' [${result.code}]';
       return ToolResult.fail(
-          '命令失败 (exit=${result.exitCode})$codeSuffix: ${result.stderr}。'
-          '若提示权限不足，先调用 elevation_status 确认提权通道。');
+        '命令失败 (exit=${result.exitCode})$codeSuffix: ${result.stderr}。'
+        '若提示权限不足，先调用 elevation_status 确认提权通道。',
+      );
     },
     tags: ['shell', 'elevation', 'elevated'],
   ),
@@ -585,14 +657,8 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'query': {
-          'type': 'string',
-          'description': '搜索关键词',
-        },
-        'count': {
-          'type': 'integer',
-          'description': '返回结果数量（默认 5）',
-        },
+        'query': {'type': 'string', 'description': '搜索关键词'},
+        'count': {'type': 'integer', 'description': '返回结果数量（默认 5）'},
       },
       'required': ['query'],
     },
@@ -634,15 +700,11 @@ List<ToolDef> createBuiltinTools() => [
 
   ToolDef(
     name: 'web_fetch',
-    description:
-        '抓取网页内容并提取正文。支持任意 URL，自动去除 HTML 标签。',
+    description: '抓取网页内容并提取正文。支持任意 URL，自动去除 HTML 标签。',
     inputSchema: {
       'type': 'object',
       'properties': {
-        'url': {
-          'type': 'string',
-          'description': '要抓取的网页 URL',
-        },
+        'url': {'type': 'string', 'description': '要抓取的网页 URL'},
       },
       'required': ['url'],
     },
@@ -650,10 +712,12 @@ List<ToolDef> createBuiltinTools() => [
       final url = args['url'] ?? '';
       if (url.isEmpty) return ToolResult.fail('请提供 URL');
 
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 30),
-      ));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
+      );
 
       try {
         final resp = await dio.get(url);
@@ -661,10 +725,22 @@ List<ToolDef> createBuiltinTools() => [
 
         // 简单 HTML → 文本转换
         final text = html
-            .replaceAll(RegExp(r'<script[^>]*>.*?</script>',
-                caseSensitive: false, dotAll: true), '')
-            .replaceAll(RegExp(r'<style[^>]*>.*?</style>',
-                caseSensitive: false, dotAll: true), '')
+            .replaceAll(
+              RegExp(
+                r'<script[^>]*>.*?</script>',
+                caseSensitive: false,
+                dotAll: true,
+              ),
+              '',
+            )
+            .replaceAll(
+              RegExp(
+                r'<style[^>]*>.*?</style>',
+                caseSensitive: false,
+                dotAll: true,
+              ),
+              '',
+            )
             .replaceAll(RegExp(r'<[^>]+>'), ' ')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
@@ -676,10 +752,14 @@ List<ToolDef> createBuiltinTools() => [
 
         return result.isEmpty
             ? ToolResult.fail('页面内容为空')
-            : ToolResult.ok('网页内容:\n$result',
-                metadata: {'url': url, 'length': text.length});
+            : ToolResult.ok(
+                '网页内容:\n$result',
+                metadata: {'url': url, 'length': text.length},
+              );
       } on DioException catch (e) {
-        return ToolResult.fail('抓取失败 (${e.response?.statusCode}): ${e.message}');
+        return ToolResult.fail(
+          '抓取失败 (${e.response?.statusCode}): ${e.message}',
+        );
       }
     },
   ),
@@ -712,7 +792,10 @@ List<ToolDef> createBuiltinTools() => [
       final result = await SkillExecutor.execute(skill);
       if (result.isPrompt) {
         // Prompt skills are handled by AI, return hint
-        return ToolResult.ok('[技能提示] ${skill.description}', metadata: {'skill': skill.name, 'type': 'prompt'});
+        return ToolResult.ok(
+          '[技能提示] ${skill.description}',
+          metadata: {'skill': skill.name, 'type': 'prompt'},
+        );
       }
       return result.success
           ? ToolResult.ok(result.message)
@@ -723,15 +806,13 @@ List<ToolDef> createBuiltinTools() => [
   // ---- Vision / Screenshot Analysis ----
   ToolDef(
     name: 'analyze_screen',
-    description:
-        '截取当前屏幕并用视觉模型分析。返回屏幕内容的文字描述。',
+    description: '截取当前屏幕并用视觉模型分析。返回屏幕内容的文字描述。',
     inputSchema: {
       'type': 'object',
       'properties': {
         'prompt': {
           'type': 'string',
-          'description':
-              '分析指令，如"描述屏幕上有哪些按钮"、"找到搜索框的位置"',
+          'description': '分析指令，如"描述屏幕上有哪些按钮"、"找到搜索框的位置"',
         },
       },
     },
@@ -756,20 +837,22 @@ List<ToolDef> createBuiltinTools() => [
       if (dataUrl == null) return ToolResult.fail('截屏失败');
 
       final base64Image = dataUrl.split(',').last;
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(minutes: 2),
-      ));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(minutes: 2),
+        ),
+      );
 
       try {
         // 走 ZenGate 而不是裸 POST：visionBaseUrl 指到 Zen 的 VL 免费模型时，
         // 裸请求会被指纹门 403，而用户会把它当成"视觉功能坏了"。
         final data = await ZenGate.postChatCompletion(
           dio: dio,
-          baseUrl: cfg.visionBaseUrl,
+          baseUrl: cfg.effectiveVisionBaseUrl,
           apiKey: cfg.effectiveVisionKey,
           body: {
-            'model': cfg.visionModel,
+            'model': cfg.effectiveVisionModel,
             'messages': [
               {
                 'role': 'user',
@@ -777,9 +860,7 @@ List<ToolDef> createBuiltinTools() => [
                   {'type': 'text', 'text': prompt},
                   {
                     'type': 'image_url',
-                    'image_url': {
-                      'url': 'data:image/jpeg;base64,$base64Image'
-                    },
+                    'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
                   },
                 ],
               },
@@ -788,11 +869,15 @@ List<ToolDef> createBuiltinTools() => [
           },
         );
 
-        final content = data['choices']?[0]?['message']?['content'] ?? '';
-        return ToolResult.ok(content, metadata: {'model': cfg.visionModel});
+        final content = visionResponseText(data);
+        return ToolResult.ok(
+          content,
+          metadata: {'model': cfg.effectiveVisionModel},
+        );
       } on DioException catch (e) {
         return ToolResult.fail(
-            '视觉模型请求失败 (HTTP ${e.response?.statusCode}): ${e.message}');
+          '视觉模型请求失败 (HTTP ${e.response?.statusCode}): ${e.message}',
+        );
       }
     },
   ),
@@ -813,18 +898,24 @@ List<ToolDef> createBuiltinTools() => [
       final result = await FileService.listFiles(path);
       if (result['success'] == true) {
         final rawFiles = (result['files'] as List? ?? []).cast<Map>();
-        final files = rawFiles.map((f) => f.map((k, v) => MapEntry(k.toString(), v))).toList();
+        final files = rawFiles
+            .map((f) => f.map((k, v) => MapEntry(k.toString(), v)))
+            .toList();
         final label = path.isEmpty ? '(根)' : path;
         if (files.isEmpty) return ToolResult.ok('目录为空: $label');
-        final lines = files.map((f) => '  ${f['isDir'] == true ? "[D]" : "[F]"} ${f['name']}').join('\n');
+        final lines = files
+            .map((f) => '  ${f['isDir'] == true ? "[D]" : "[F]"} ${f['name']}')
+            .join('\n');
         // 截断必须说出来。原来只说"目录 X (N 项)"，而那 N 项是被砍过的也照样说——
         // 调用方看到的是一个看起来完整的清单。说清"还有多少没看到"，
         // 它才知道该换一种问法（指定子目录）而不是把这份当成全部。
         final truncated = result['truncated'] == true;
         if (truncated) {
           final total = result['total'];
-          return ToolResult.ok('目录 $label (显示 ${files.length}/$total 项，已截断；'
-              '要看得更全请指定子目录):\n$lines');
+          return ToolResult.ok(
+            '目录 $label (显示 ${files.length}/$total 项，已截断；'
+            '要看得更全请指定子目录):\n$lines',
+          );
         }
         return ToolResult.ok('目录 $label (${files.length} 项):\n$lines');
       }
@@ -901,10 +992,13 @@ List<ToolDef> createBuiltinTools() => [
                   'filePath': path,
                   'before': before ?? '',
                   'after': content,
-                }
+                },
               }
             : null;
-        return ToolResult.ok('已写入 $path (${content.length} 字符)', metadata: metadata);
+        return ToolResult.ok(
+          '已写入 $path (${content.length} 字符)',
+          metadata: metadata,
+        );
       }
       return ToolResult.fail(result['error'] ?? 'write failed');
     },
@@ -931,14 +1025,18 @@ List<ToolDef> createBuiltinTools() => [
   // ---- Code Search (equivalent to Pi Agent: edit/find/grep) ----
   ToolDef(
     name: 'edit_file',
-    description: 'Precise string replacement in a file. Like Pi Agent edit tool.',
+    description:
+        'Precise string replacement in a file. Like Pi Agent edit tool.',
     inputSchema: {
       'type': 'object',
       'properties': {
         'path': {'type': 'string', 'description': 'file relative path'},
         'oldText': {'type': 'string', 'description': 'exact text to find'},
         'newText': {'type': 'string', 'description': 'replacement text'},
-        'replaceAll': {'type': 'boolean', 'description': 'replace all occurrences (default false)'},
+        'replaceAll': {
+          'type': 'boolean',
+          'description': 'replace all occurrences (default false)',
+        },
       },
       'required': ['path', 'oldText', 'newText'],
     },
@@ -947,8 +1045,14 @@ List<ToolDef> createBuiltinTools() => [
       final oldText = args['oldText']?.toString() ?? '';
       final newText = args['newText']?.toString() ?? '';
       final replaceAll = args['replaceAll'] == true;
-      if (path.isEmpty || oldText.isEmpty) return ToolResult.fail('path and oldText required');
-      final r = await FileService.editFile(path, oldText, newText, replaceAll: replaceAll);
+      if (path.isEmpty || oldText.isEmpty)
+        return ToolResult.fail('path and oldText required');
+      final r = await FileService.editFile(
+        path,
+        oldText,
+        newText,
+        replaceAll: replaceAll,
+      );
       if (r['success'] == true) {
         final count = (r['replacements'] as int?) ?? (replaceAll ? 0 : 1);
         final before = r['before'] as String?;
@@ -959,7 +1063,7 @@ List<ToolDef> createBuiltinTools() => [
                   'filePath': path,
                   'before': before,
                   'after': after,
-                }
+                },
               }
             : null;
         return ToolResult.ok('已在 $path 替换 $count 处', metadata: metadata);
@@ -974,8 +1078,14 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'dir': {'type': 'string', 'description': 'search directory (empty = root)'},
-        'pattern': {'type': 'string', 'description': 'glob pattern e.g. *.dart, **/*.json'},
+        'dir': {
+          'type': 'string',
+          'description': 'search directory (empty = root)',
+        },
+        'pattern': {
+          'type': 'string',
+          'description': 'glob pattern e.g. *.dart, **/*.json',
+        },
         'maxResults': {'type': 'integer', 'description': 'limit (default 50)'},
       },
       'required': ['pattern'],
@@ -988,7 +1098,9 @@ List<ToolDef> createBuiltinTools() => [
       if (r['success'] == true) {
         final files = (r['files'] as List? ?? []).cast<String>();
         if (files.isEmpty) return ToolResult.ok('未找到匹配 "$pattern" 的文件');
-        return ToolResult.ok(files.join('\n') + (r['truncated'] == true ? '\n...(more)' : ''));
+        return ToolResult.ok(
+          files.join('\n') + (r['truncated'] == true ? '\n...(more)' : ''),
+        );
       }
       return ToolResult.fail(r['error']?.toString() ?? 'find failed');
     },
@@ -1000,9 +1112,15 @@ List<ToolDef> createBuiltinTools() => [
     inputSchema: {
       'type': 'object',
       'properties': {
-        'dir': {'type': 'string', 'description': 'search directory (empty = root)'},
+        'dir': {
+          'type': 'string',
+          'description': 'search directory (empty = root)',
+        },
         'regex': {'type': 'string', 'description': 'regex pattern to search'},
-        'filePattern': {'type': 'string', 'description': 'optional regex to filter filenames'},
+        'filePattern': {
+          'type': 'string',
+          'description': 'optional regex to filter filenames',
+        },
         'maxResults': {'type': 'integer', 'description': 'limit (default 30)'},
       },
       'required': ['regex'],
@@ -1013,14 +1131,21 @@ List<ToolDef> createBuiltinTools() => [
       final filePattern = (args['filePattern'] ?? '').toString();
       final max = args['maxResults'] as int? ?? 30;
       if (regex.isEmpty) return ToolResult.fail('regex required');
-      final r = await FileService.grepFiles(dir, regex, filePattern: filePattern, maxResults: max);
+      final r = await FileService.grepFiles(
+        dir,
+        regex,
+        filePattern: filePattern,
+        maxResults: max,
+      );
       if (r['success'] == true) {
         final rawMatches = (r['matches'] as List? ?? []).cast<Map>();
         final matches = rawMatches
             .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
             .toList();
         if (matches.isEmpty) return ToolResult.ok('未找到匹配 /$regex/ 的内容');
-        final lines = matches.map((m) => '${m['file']}:${m['line']} :: ${m['text']}').join('\n');
+        final lines = matches
+            .map((m) => '${m['file']}:${m['line']} :: ${m['text']}')
+            .join('\n');
         return ToolResult.ok(lines, metadata: {'count': matches.length});
       }
       return ToolResult.fail(r['error']?.toString() ?? 'grep failed');
@@ -1045,7 +1170,8 @@ List<ToolDef> createBuiltinTools() => [
     name: 'amoo_ask',
     // 文案去品牌化（工具位保留，Q1 冻结）：Tool Host 的工具面不宣传任何一个
     // driver 的品牌——描述的是「把提问交给本机另一个助手」这个能力本身。
-    description: '向本机的反代助手提问，并拿回它的回复原文。'
+    description:
+        '向本机的反代助手提问，并拿回它的回复原文。'
         '反代助手有独立的账号额度和你没有的设备操作能力，适合让它做"需要真机视角"或'
         '"借它额度"的那部分。注意：调用时会把它的聊天页拉到前台并点亮屏幕，'
         '且一轮可能要等数分钟——只在确有必要时用。',
@@ -1118,23 +1244,17 @@ double _evalExpression(String expr) {
   expr = expr.replaceAll(' ', '');
 
   // Handle sqrt
-  expr = expr.replaceAllMapped(
-    RegExp(r'sqrt\(([^)]+)\)'),
-    (m) {
-      final val = _evalExpression(m.group(1)!);
-      return sqrt(val).toString();
-    },
-  );
+  expr = expr.replaceAllMapped(RegExp(r'sqrt\(([^)]+)\)'), (m) {
+    final val = _evalExpression(m.group(1)!);
+    return sqrt(val).toString();
+  });
 
   // Handle pow
-  expr = expr.replaceAllMapped(
-    RegExp(r'pow\(([^,]+),([^)]+)\)'),
-    (m) {
-      final base = _evalExpression(m.group(1)!);
-      final exp = _evalExpression(m.group(2)!);
-      return pow(base, exp).toString();
-    },
-  );
+  expr = expr.replaceAllMapped(RegExp(r'pow\(([^,]+),([^)]+)\)'), (m) {
+    final base = _evalExpression(m.group(1)!);
+    final exp = _evalExpression(m.group(2)!);
+    return pow(base, exp).toString();
+  });
 
   return _parseAddSub(expr, 0).$1;
 }
@@ -1152,10 +1272,15 @@ double _evalExpression(String expr) {
 
 (double, int) _parseMulDiv(String expr, int pos) {
   var (left, p) = _parseUnary(expr, pos);
-  while (p < expr.length && (expr[p] == '*' || expr[p] == '/' || expr[p] == '%')) {
+  while (p < expr.length &&
+      (expr[p] == '*' || expr[p] == '/' || expr[p] == '%')) {
     final op = expr[p];
     final (right, p2) = _parseUnary(expr, p + 1);
-    left = op == '*' ? left * right : op == '/' ? left / right : left % right;
+    left = op == '*'
+        ? left * right
+        : op == '/'
+        ? left / right
+        : left % right;
     p = p2;
   }
   return (left, p);
@@ -1176,7 +1301,9 @@ double _evalExpression(String expr) {
   }
   // Parse number
   var end = pos;
-  while (end < expr.length && (expr[end].codeUnitAt(0) >= 48 && expr[end].codeUnitAt(0) <= 57 || expr[end] == '.')) {
+  while (end < expr.length &&
+      (expr[end].codeUnitAt(0) >= 48 && expr[end].codeUnitAt(0) <= 57 ||
+          expr[end] == '.')) {
     end++;
   }
   final num = double.parse(expr.substring(pos, end));
@@ -1206,16 +1333,18 @@ abstract class _SearchProvider {
 
   /// Per-provider Dio with its own timeouts and a desktop UA (some endpoints
   /// throttle the default Flutter UA harder).
-  Dio _dio() => Dio(BaseOptions(
-        connectTimeout: Duration(seconds: connectSeconds),
-        receiveTimeout: Duration(seconds: receiveSeconds),
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
-              '(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        },
-      ));
+  Dio _dio() => Dio(
+    BaseOptions(
+      connectTimeout: Duration(seconds: connectSeconds),
+      receiveTimeout: Duration(seconds: receiveSeconds),
+      headers: {
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      },
+    ),
+  );
 }
 
 class _DuckDuckGoProvider extends _SearchProvider {
@@ -1280,17 +1409,22 @@ class _BingProvider extends _SearchProvider {
   static List<String> _parseBingHtml(String html, int count) {
     final results = <String>[];
     // Bing wraps each organic result in <li class="b_algo">
-    final blocks =
-        RegExp(r'<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>(.*?)</li>',
-                dotAll: true)
-            .allMatches(html)
-            .toList();
+    final blocks = RegExp(
+      r'<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>(.*?)</li>',
+      dotAll: true,
+    ).allMatches(html).toList();
     for (final block in blocks) {
       if (results.length >= count) break;
       final body = block.group(1) ?? '';
       final title = _firstMatch(RegExp(r'<h2>(.*?)</h2>', dotAll: true), body);
-      final snippet = _firstMatch(RegExp(r'<p[^>]*>(.*?)</p>', dotAll: true), body);
-      final url = _firstMatch(RegExp(r'href="(https?://[^"]+)"', dotAll: true), body);
+      final snippet = _firstMatch(
+        RegExp(r'<p[^>]*>(.*?)</p>', dotAll: true),
+        body,
+      );
+      final url = _firstMatch(
+        RegExp(r'href="(https?://[^"]+)"', dotAll: true),
+        body,
+      );
       final cleaned = (title.isNotEmpty ? title : snippet)
           .replaceAll(RegExp(r'<[^>]+>'), '')
           .trim();
@@ -1328,18 +1462,21 @@ class _SogouProvider extends _SearchProvider {
   static List<String> _parseSogouHtml(String html, int count) {
     final results = <String>[];
     // Sogou organic results: <div class="vrwrap"> ... <h3><a ...>title</a>
-    final blocks =
-        RegExp(r'<div[^>]*class="[^"]*vrwrap[^"]*"[^>]*>(.*?)</div>',
-                dotAll: true)
-            .allMatches(html)
-            .toList();
+    final blocks = RegExp(
+      r'<div[^>]*class="[^"]*vrwrap[^"]*"[^>]*>(.*?)</div>',
+      dotAll: true,
+    ).allMatches(html).toList();
     for (final block in blocks) {
       if (results.length >= count) break;
       final body = block.group(1) ?? '';
       final title = _firstMatch(
-          RegExp(r'<h3[^>]*>.*?<a[^>]*>(.*?)</a>', dotAll: true), body);
+        RegExp(r'<h3[^>]*>.*?<a[^>]*>(.*?)</a>', dotAll: true),
+        body,
+      );
       final snippet = _firstMatch(
-          RegExp(r'<p class="str-text"[^>]*>(.*?)</p>', dotAll: true), body);
+        RegExp(r'<p class="str-text"[^>]*>(.*?)</p>', dotAll: true),
+        body,
+      );
       final url = _firstMatch(RegExp(r'href="(https?://[^"]+)"'), body);
       final cleaned = (title.isNotEmpty ? title : snippet)
           .replaceAll(RegExp(r'<[^>]+>'), '')

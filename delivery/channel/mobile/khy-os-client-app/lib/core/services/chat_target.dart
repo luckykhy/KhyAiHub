@@ -62,3 +62,24 @@ class ActiveDriverNotifier extends ValueNotifier<String> {
 
 /// 兼容名：新代码用 [ActiveDriverNotifier]，旧的引用点逐步收敛。
 typedef ChatTargetNotifier = ActiveDriverNotifier;
+
+/// 从模型选择器点完一项之后，目标要不要切回助手、模型要不要落盘。
+///
+/// 判据不能只看「模型 id 变了没有」：模型 id 相同、目标却停在某个 driver 上
+/// 是真实现场——先选过「本地脚本」，再从选择器里点回同一个模型。旧的早退
+/// 条件（`picked.id == current && !isDriver('amoo')`）在这个组合下直接返回，
+/// 目标留在 driver 上，而 chip 与顶栏都显示模型名：用户以为换回来了，下一句
+/// 话却交给了脚本（2026-12-01 实拍：drivers/ 空目录，回复失败）。
+({bool switchToAssistant, bool saveModel}) planModelPick({
+  required String targetId,
+  required String currentModel,
+  required String pickedId,
+}) {
+  final sameModel = pickedId.trim() == currentModel.trim();
+  // 唯一「什么都不做」的组合是：本来就在助手、模型也没变。
+  // 其余任何组合都要保证目标回到助手——包括模型 id 相同但目标停在 driver 上。
+  if (sameModel && targetId == ActiveDriverNotifier.kAssistantDriverId) {
+    return (switchToAssistant: false, saveModel: false);
+  }
+  return (switchToAssistant: true, saveModel: !sameModel);
+}

@@ -52,6 +52,9 @@ class ScreenMetrics {
   /// Where the geometry came from: `projection`, `a11y`, or `none`.
   final String source;
 
+  /// Android display id, or -1 when the producer did not identify a display.
+  final int displayId;
+
   const ScreenMetrics({
     required this.dispW,
     required this.dispH,
@@ -64,19 +67,15 @@ class ScreenMetrics {
     required this.stale,
     required this.densityDpi,
     required this.source,
+    this.displayId = -1,
   });
 
   /// An object that cannot convert anything, with the reason why.
-  factory ScreenMetrics.none([String why = '没有屏幕几何信息']) =>
-      _NoneMetrics(why);
+  factory ScreenMetrics.none([String why = '没有屏幕几何信息']) => _NoneMetrics(why);
 
   /// True when a coordinate can be converted and trusted.
   bool get usable =>
-      imgW > 0 &&
-      imgH > 0 &&
-      gestureW > 0 &&
-      gestureH > 0 &&
-      !stale;
+      imgW > 0 && imgH > 0 && gestureW > 0 && gestureH > 0 && !stale;
 
   /// The width to divide by when converting to gesture pixels.
   int get gestureW => dispW > 0 ? dispW : screenW;
@@ -169,7 +168,7 @@ class ScreenMetrics {
     final nested = raw['metrics'];
     if (nested is Map) inner = nested;
 
-    int pickInt(List<String> keys) {
+    int pickInt(List<String> keys, [int fallback = 0]) {
       for (final k in keys) {
         final v = inner[k];
         if (v is int) return v;
@@ -179,7 +178,7 @@ class ScreenMetrics {
           if (p != null) return p;
         }
       }
-      return 0;
+      return fallback;
     }
 
     bool pickBool(List<String> keys) {
@@ -248,47 +247,50 @@ class ScreenMetrics {
       stale: stale,
       densityDpi: pickInt(['density_dpi']),
       source: source,
+      displayId: pickInt(['display_id', 'displayId'], -1),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'disp_w': dispW,
-        'disp_h': dispH,
-        'screen_w': screenW,
-        'screen_h': screenH,
-        'img_w': imgW,
-        'img_h': imgH,
-        'rotation': rotation,
-        'setup_rotation': setupRotation,
-        'stale': stale,
-        'density_dpi': densityDpi,
-        'source': source,
-        'usable': usable,
-      };
+    'disp_w': dispW,
+    'disp_h': dispH,
+    'screen_w': screenW,
+    'screen_h': screenH,
+    'img_w': imgW,
+    'img_h': imgH,
+    'rotation': rotation,
+    'setup_rotation': setupRotation,
+    'stale': stale,
+    'density_dpi': densityDpi,
+    'source': source,
+    'display_id': displayId,
+    'usable': usable,
+  };
 
   @override
   String toString() =>
       'ScreenMetrics{img=${imgW}x$imgH gesture=${gestureW}x$gestureH '
-      'rot=$rotation/$setupRotation stale=$stale source=$source}';
+      'rot=$rotation/$setupRotation stale=$stale source=$source '
+      'display=$displayId}';
 }
 
 /// The unusable case, as a subclass so `none()` stays a one-liner.
 class _NoneMetrics extends ScreenMetrics {
   final String why;
   _NoneMetrics([this.why = '没有屏幕几何信息'])
-      : super(
-          dispW: 0,
-          dispH: 0,
-          screenW: 0,
-          screenH: 0,
-          imgW: 0,
-          imgH: 0,
-          rotation: -1,
-          setupRotation: -1,
-          stale: true,
-          densityDpi: 0,
-          source: 'none',
-        );
+    : super(
+        dispW: 0,
+        dispH: 0,
+        screenW: 0,
+        screenH: 0,
+        imgW: 0,
+        imgH: 0,
+        rotation: -1,
+        setupRotation: -1,
+        stale: true,
+        densityDpi: 0,
+        source: 'none',
+      );
 
   @override
   String? get whyUnusable => why;
