@@ -90,7 +90,6 @@ public class TaskStatusOverlayService extends Service {
     private Button capsuleReturnButton;
 
     private View panel;
-    private View panelHeader;
     private ScrollView bodyScroll;
     private TextView panelPhase;
     private TextView panelTitle;
@@ -333,7 +332,6 @@ public class TaskStatusOverlayService extends Service {
             show = floating && (idle ? !closedIdle && idleFresh : !stale);
             Log.i(TAG, "snapshot phase=" + phase + " floating=" + floating
                     + " idleFresh=" + idleFresh + " show=" + show
-                    + " closedTask=" + closedTaskId
                     + " updatedAt=" + updatedAt);
             JSONArray stepRecords = snap.optJSONArray("steps");
             currentStep = latestStep(stepRecords);
@@ -588,20 +586,7 @@ public class TaskStatusOverlayService extends Service {
         if (overlayRoot != null) return true;
         if (wm == null) wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         try {
-            overlayRoot = new FrameLayout(this) {
-                @Override
-                public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
-                            || event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
-                        Log.i(TAG, "overlay touch " + event.getActionMasked()
-                                + " expanded=" + expanded
-                                + " local=" + event.getX() + "," + event.getY()
-                                + " header=" + (panelHeader == null ? "null" : panelHeader.getTop() + "," + panelHeader.getBottom())
-                                + " body=" + (bodyScroll == null ? "null" : bodyScroll.getTop() + "," + bodyScroll.getBottom()));
-                    }
-                    return super.dispatchTouchEvent(event);
-                }
-            };
+            overlayRoot = new FrameLayout(this);
             buildCapsule();
             buildPanel();
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
@@ -692,7 +677,7 @@ public class TaskStatusOverlayService extends Service {
         root.addView(capsuleReturnButton);
 
         capsule = root;
-        attachDrag(root, false);
+        attachDrag(root);
     }
 
     private void buildPanel() {
@@ -709,7 +694,7 @@ public class TaskStatusOverlayService extends Service {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        attachDrag(header, true);
+        attachDrag(header);
         header.setContentDescription("任务状态标题，可拖动；点按收起");
         header.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -748,13 +733,13 @@ public class TaskStatusOverlayService extends Service {
         header.addView(headCol);
 
         Button chevron = actionButton("⌄", new View.OnClickListener() {
-            public void onClick(View v) { Log.i(TAG, "chevron click"); setExpanded(false, "expanded"); }
+            public void onClick(View v) { setExpanded(false, "expanded"); }
         }, ButtonTone.SECONDARY);
         chevron.setContentDescription("收起任务状态面板");
         setSquareTouchTarget(chevron);
         header.addView(chevron);
         Button closeBtn = actionButton("×", new View.OnClickListener() {
-            public void onClick(View v) { Log.i(TAG, "close click"); closeFloatingViews(); }
+            public void onClick(View v) { closeFloatingViews(); }
         }, ButtonTone.SECONDARY);
         closeBtn.setContentDescription("关闭任务悬浮窗，任务继续在后台运行");
         setSquareTouchTarget(closeBtn);
@@ -943,16 +928,9 @@ public class TaskStatusOverlayService extends Service {
         }, ButtonTone.SECONDARY);
         secondary.addView(copyButton);
         secondary.addView(shareButton);
-        Button newTask = actionButton("新任务", new View.OnClickListener() {
-            public void onClick(View v) { beginNewTask(); }
-        }, ButtonTone.SECONDARY);
-        newTask.setContentDescription("清空草稿并聚焦新任务输入框，不自动发送");
-        secondary.addView(newTask);
         terminalActions.addView(secondary);
         body.addView(terminalActions);
 
-        header.bringToFront();
-        panelHeader = header;
         panel = root;
         resizeHandle = new View(this);
         resizeHandle.setContentDescription("拖动调整面板高度");
@@ -1081,7 +1059,6 @@ public class TaskStatusOverlayService extends Service {
         capsuleSpinner = null;
         capsuleReturnButton = null;
         panel = null;
-        panelHeader = null;
         bodyScroll = null;
         panelPhase = null;
         panelTimer = null;
@@ -1610,7 +1587,7 @@ public class TaskStatusOverlayService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void attachDrag(View v, final boolean panelHeader) {
+    private void attachDrag(View v) {
         final float[] down = new float[] { 0f, 0f };
         final int[] start = new int[] { 0, 0 };
         final boolean[] moved = new boolean[] { false };
@@ -1621,7 +1598,6 @@ public class TaskStatusOverlayService extends Service {
                         (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
                 switch (e.getAction()) {
                     case MotionEvent.ACTION_DOWN:
-                        Log.i(TAG, "drag down expanded=" + expanded);
                         down[0] = e.getRawX();
                         down[1] = e.getRawY();
                         start[0] = lp.x;

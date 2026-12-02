@@ -97,5 +97,19 @@
     "duplicateExecutedCallSuppressed": true,
     "toolResultContinuation": "DONE"
   },
+  "longRequest": {
+    "verifiedAt": "2026-12-02",
+    "chatTimeoutMs": 300000,
+    "sseHeartbeatMs": 10000,
+    "historyRetries": 3,
+    "sessionResetRetries": 2,
+    "cloudOfflineObserved": true,
+    "cloudOfflineReason": "no cloud gateway online",
+    "full2048RequestMs": 62837,
+    "full2048ToolCall": "Write",
+    "full2048File": "D:\\Portable\\2048.html",
+    "full2048Bytes": 13603,
+    "full2048Sha256": "a2b6c6a28cf8bb876812f2845fb8f71d5c06549acb58f07098c6d06f87c64cf3"
+  },
   "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
 }
