@@ -26,6 +26,7 @@ import {
   type AmooLedgerSlice,
   type AmooSecretaryLedger,
 } from './amooSecretaryLedger.ts'
+import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -446,7 +447,7 @@ function classifyAmooFailure(res: unknown): { code: string; message: string } {
   }
   return {
     code: 'unknown',
-    message: `提问失败：${raw || code || '桥接未返回原因'}。请检查手机连接（adb）与 KhyOS 桥后重试`,
+    message: `提问失败：${raw || code || '桥接未返回原因'}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试`,
   }
 }
 
@@ -755,7 +756,7 @@ async function askAmoo(st: LaneState, input: { prompt?: string; timeoutMs?: numb
   } catch (error) {
     return {
       ok: false,
-      error: { code: 'unknown', message: `提问失败：${clientLoadError(error)}。请检查手机连接（adb）与 KhyOS 桥后重试` },
+      error: { code: 'unknown', message: `提问失败：${clientLoadError(error)}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试` },
     }
   }
   if (!res || res.success !== true) {
@@ -794,7 +795,7 @@ async function readResultOnce(st: LaneState): Promise<AmooResultReply> {
       state: 'read_failed',
       unverified: true,
       stopReason: reason,
-      error: { code: 'unknown', message: `读取 Amoo 提问状态失败：${reason}。请检查手机连接（adb）与 KhyOS 桥后重试` },
+      error: { code: 'unknown', message: `读取 Amoo 提问状态失败：${reason}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试` },
     }
   }
   if (!res || res.success !== true) {
@@ -972,7 +973,7 @@ async function runMemory(
     return {
       ok: false,
       code: 'unknown',
-      message: `共享记忆${action}失败：${clientLoadError(error)}。请检查手机连接（adb）与 KhyOS 桥后重试`,
+      message: `共享记忆${action}失败：${clientLoadError(error)}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试`,
     }
   }
   if (!res || res.success !== true) {
@@ -980,7 +981,7 @@ async function runMemory(
     return {
       ok: false,
       code: String(asRecord(res)?.code ?? 'bridge_error'),
-      message: `共享记忆${action}失败：${raw || '桥接未返回原因'}。请检查手机连接（adb）与 KhyOS 桥后重试`,
+      message: `共享记忆${action}失败：${raw || '桥接未返回原因'}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试`,
     }
   }
   if (op === 'set') {
@@ -1031,7 +1032,7 @@ async function readLoopStatus(st: LaneState): Promise<AmooLoopStatusReply> {
   } catch (error) {
     return {
       ok: false,
-      error: { code: 'unknown', message: `读取循环状态失败：${clientLoadError(error)}。请检查手机连接（adb）与 KhyOS 桥后重试` },
+      error: { code: 'unknown', message: `读取循环状态失败：${clientLoadError(error)}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试` },
     }
   }
   if (!res || res.success !== true) {
@@ -1040,7 +1041,7 @@ async function readLoopStatus(st: LaneState): Promise<AmooLoopStatusReply> {
       ok: false,
       error: {
         code: String(asRecord(res)?.code ?? 'bridge_error'),
-        message: `读取循环状态失败：${raw || '桥接未返回原因'}。请检查手机连接（adb）与 KhyOS 桥后重试`,
+        message: `读取循环状态失败：${raw || '桥接未返回原因'}。请检查手机连接（adb）与 ${APP_BRAND_NAME} 桥后重试`,
       },
     }
   }

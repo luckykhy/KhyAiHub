@@ -24,6 +24,7 @@ import { appendAudit } from './audit.ts'
 import { readProxyRuntime, readProxyToken } from './proxyStatus.ts'
 import type { Card } from './types.ts'
 import { API_KEYS_FILE } from './types.ts'
+import { APP_BRAND_NAME } from '../../shared/brand.ts'
 
 // ── backend services root resolution ────────────────────────────────────────
 
@@ -116,8 +117,15 @@ export interface PreflightResult {
   warning?: string
 }
 
+export function isFamilyVaultCard(card: Card): boolean {
+  return card?.source === 'family-vault' || Boolean(card?.profileId)
+}
+
 export function preflight(app: string, card: Card, mode: 'proxy' | 'direct'): PreflightResult {
   if (!card || !card.name) return { ok: false, reason: '卡片无效（缺少名称）' }
+  if (mode === 'direct' && isFamilyVaultCard(card)) {
+    return { ok: false, reason: '家庭保险库密钥禁止写入 Agent 明文配置：请使用本地执行或 relay sentinel 聚合模式' }
+  }
   if (mode === 'proxy') {
     // proxy mode: the card's protocol only matters for model selection
     return { ok: true }
@@ -223,7 +231,7 @@ export async function applyProxyMode(
       const base = proxy.endpoint
       provider['khy'] = {
         npm: '@ai-sdk/openai-compatible',
-        name: 'KhyOS 聚合网关',
+        name: `${APP_BRAND_NAME} 聚合网关`,
         options: { baseURL: base.endsWith('/v1') ? base : `${base}/v1`, apiKey: relay },
         models: model ? { [model]: { name: model } } : {}
       }
@@ -254,6 +262,9 @@ export async function applyProxyMode(
 }
 
 export async function applyDirectMode(app: string, card: Card): Promise<ApplyResult> {
+  if (isFamilyVaultCard(card)) {
+    return { ok: false, app, error: preflight(app, card, 'direct').reason }
+  }
   switch (app) {
     case 'claude-code': {
       const pre = preflight(app, card, 'direct')

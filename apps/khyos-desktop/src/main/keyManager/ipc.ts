@@ -32,6 +32,7 @@ import {
 import { listAudit, exportAudit, appendAudit } from './audit.ts'
 import { applyProxyMode, applyDirectMode, agentMatrix, revertAgent, _auditBackendResolution } from './agentWriters.ts'
 import { proxyStatus, startProxy } from './proxyStatus.ts'
+import { upstreamStatus, startUpstream, stopUpstream, diagnoseUpstream, type UpstreamTarget } from './upstreamStatus.ts'
 import { probeAll, type ProbeTarget } from './health.ts'
 import { PROBE_TIMEOUT_MS } from './types.ts'
 import {
@@ -115,9 +116,18 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 
   // ── endpoints / models (T2 预设 + 任意模型探测) ──────────────────
   ipc.handle('endpoints:presets', async () => ok(await loadPresets()))
-  ipc.handle('endpoints:validate', async (_e, input: { endpoint: string; protocol?: string; key?: string }) =>
-    ok(await validateEndpoint(input?.endpoint || '', input?.protocol || 'openai', input?.key || ''))
-  )
+  ipc.handle('endpoints:validate', async (_e, input: { endpoint: string; protocol?: string; keyId?: string }) => {
+    let key = ''
+    if (input?.keyId) {
+      const plain = await listPoolEntriesPlain()
+      const entry = plain.find(
+        (item) => !item.disabled && keyIdFor(item.provider, item.key) === input.keyId
+      )
+      if (!entry) return err('密钥不存在或已停用：请重新选择 Provider 密钥')
+      key = entry.key
+    }
+    return ok(await validateEndpoint(input?.endpoint || '', input?.protocol || 'openai', key))
+  })
   ipc.handle('models:fetch', async (_e, input: { endpoint: string; protocol?: string; key?: string }) =>
     ok(await fetchModels(input?.endpoint || '', input?.protocol || 'openai', input?.key || ''))
   )
@@ -181,6 +191,19 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
   ipc.handle('proxy:start', async () => {
     const r = await startProxy()
     return r.ok ? ok({ detail: r.detail }) : err(r.error || 'proxy start failed')
+  })
+
+  ipc.handle('upstream:status', async () => {
+    try { return ok(await upstreamStatus()) } catch (e) { return err(e instanceof Error ? e.message : String(e)) }
+  })
+  ipc.handle('upstream:start', async (_e, input?: { target?: UpstreamTarget }) => {
+    try { return ok(await startUpstream(input?.target || 'all')) } catch (e) { return err(e instanceof Error ? e.message : String(e)) }
+  })
+  ipc.handle('upstream:stop', async (_e, input?: { target?: UpstreamTarget }) => {
+    try { return ok(await stopUpstream(input?.target || 'all')) } catch (e) { return err(e instanceof Error ? e.message : String(e)) }
+  })
+  ipc.handle('upstream:diagnose', async () => {
+    try { return ok(await diagnoseUpstream()) } catch (e) { return err(e instanceof Error ? e.message : String(e)) }
   })
 
   // ── models（受管模型列表：Card.models[]/defaultModel 的派生视图）──

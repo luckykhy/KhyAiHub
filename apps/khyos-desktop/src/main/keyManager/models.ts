@@ -105,7 +105,7 @@ export interface ModelsProbeInput {
 }
 
 export interface ModelsProbeResult {
-  status: 'ok' | 'auth' | 'rate' | 'upstream' | 'timeout'
+  status: 'ok' | 'auth' | 'rate' | 'upstream' | 'timeout' | 'empty'
   latencyMs: number
   detail: string
   sample?: string
@@ -516,19 +516,32 @@ export async function probeManagedModel(
       // first 40 chars — the essential difference from the /v1/models probe.
       let sample = ''
       try {
-        const body = (await res.json()) as { content?: Array<{ type?: string; text?: string }> }
-        const block = (body.content || []).find((b) => b.type === 'text' && typeof b.text === 'string')
-        sample = String(block?.text || '').slice(0, 40)
+        const body = (await res.json()) as { content?: unknown } | null
+        const block = Array.isArray(body?.content)
+          ? body.content.find(
+              (item) =>
+                item &&
+                typeof item === 'object' &&
+                (item as { type?: unknown }).type === 'text' &&
+                typeof (item as { text?: unknown }).text === 'string'
+            )
+          : undefined
+        sample = String((block as { text?: string } | undefined)?.text || '').trim().slice(0, 40)
       } catch {
-        /* streaming / non-JSON body: no sample available, verdict unaffected */
+        sample = ''
       }
-      const okResult: ModelsProbeResult = {
-        status: 'ok',
-        latencyMs,
-        detail: `模型 ${routable} 可用：本地网关响应 ${latencyMs}ms`
-      }
-      if (sample) okResult.sample = sample
-      result = okResult
+      result = sample
+        ? {
+            status: 'ok',
+            latencyMs,
+            detail: `模型 ${routable} 可用：已返回非空文本，本地网关响应 ${latencyMs}ms`,
+            sample
+          }
+        : {
+            status: 'empty',
+            latencyMs,
+            detail: `模型 ${routable} 未返回文本：HTTP ${res.status} 响应为空或格式无效，请检查上游模型配置`
+          }
     } else {
       result = {
         status: 'upstream',

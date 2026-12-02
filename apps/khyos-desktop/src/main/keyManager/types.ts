@@ -51,6 +51,10 @@ export interface Card {
   enabled: boolean
   createdAt?: string
   updatedAt?: string
+  // Family vault cards carry an opaque reference only. They must never enter
+  // Mode A plaintext writers, even if a caller constructs the Card manually.
+  source?: 'pool' | 'env' | 'family-vault'
+  profileId?: string
 }
 
 export interface CcSwitchDoc {
