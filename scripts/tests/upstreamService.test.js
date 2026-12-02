@@ -15,6 +15,8 @@ const {
 
 function fixture(overrides = {}) {
   const calls = [];
+  const localCalls = [];
+  let phoneRunning = overrides.phoneRunning !== false;
   const xiaoyue = {
     resolveAdbPath: () => 'adb',
     parseAdbDevices: () => [{ serial: 'test-phone', state: 'device' }],
@@ -22,12 +24,13 @@ function fixture(overrides = {}) {
   };
   const runAdb = async (args) => {
     calls.push(args);
+    if (args.includes('broadcast')) phoneRunning = true;
     if (args[0] === 'devices') return { stdout: 'List of devices attached\ntest-phone device product:pandora model:PZ261A\n', stderr: '' };
     if (args.includes('cat')) {
       return {
         stdout: JSON.stringify({
           amoo_native: {
-            running: true,
+            running: phoneRunning,
             port: 8899,
             backend: 'test-agentbus',
             agentbus_local_port: 18794,
@@ -51,8 +54,12 @@ function fixture(overrides = {}) {
     xiaoyue,
     runAdb,
     probeHostPort: () => true,
+    localProxyController: {
+      ensure: async () => { localCalls.push('ensure'); return { alreadyRunning: false, running: true }; },
+      stop: async () => { localCalls.push('stop'); return { ok: true, wasRunning: true }; },
+    },
     modelUpstreamReader: async () => ({
-      configuredUrl: 'http://127.0.0.1:8899/v1',
+      configuredUrl: 'http://127.0.0.1:8897/v1',
       reachable: true,
       httpStatus: 200,
       models: ['openclaw/default'],
@@ -61,7 +68,7 @@ function fixture(overrides = {}) {
     now: () => new Date('2026-12-01T00:00:00.000Z'),
     ...overrides,
   });
-  return { service, calls };
+  return { service, calls, localCalls };
 }
 
 test('upstream constants and repo root are stable', () => {
@@ -86,24 +93,23 @@ test('status aggregates all layers without leaking credentials', async () => {
   assert.ok(!JSON.stringify(status).includes('must-not-leak'));
 });
 
-test('start local ensures the 8899 ADB forward', async () => {
-  let probes = 0;
-  const { service, calls } = fixture({ probeHostPort: () => (++probes > 1) });
+test('start local ensures the AgentBus adapter is running', async () => {
+  const { service, localCalls } = fixture();
   const result = await service.start('local');
   assert.equal(result.ok, true);
   assert.equal(result.actions.localProxy.alreadyRunning, false);
-  assert.ok(calls.some((args) => args.includes('forward') && args.includes('tcp:8899')));
+  assert.deepEqual(localCalls, ['ensure']);
 });
 
-test('stop local removes only the 8899 ADB forward', async () => {
-  const { service, calls } = fixture({ probeHostPort: () => false });
+test('stop local stops the managed AgentBus adapter', async () => {
+  const { service, localCalls } = fixture();
   const result = await service.stop('local');
   assert.equal(result.ok, true);
-  assert.ok(calls.some((args) => args.includes('forward') && args.includes('--remove') && args.includes('tcp:8899')));
+  assert.deepEqual(localCalls, ['stop']);
 });
 
 test('start phone uses the exported revive broadcast', async () => {
-  const { service, calls } = fixture();
+  const { service, calls } = fixture({ phoneRunning: false });
   await service.start('phone');
   assert.ok(calls.some((args) => args.includes('broadcast') && args.includes('com.khyos.khy_os_client.bridge.REVIVE')));
 });
