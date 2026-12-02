@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>Amoo 单 APK 整合真机证据 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-single-apk-20261202<span class="sep">›</span>Amoo 单 APK 整合真机证据</div>
+      <header class="hero reveal"><h1>Amoo 单 APK 整合真机证据</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#amoo-单-apk-整合真机证据">Amoo 单 APK 整合真机证据</a></li><li class="lvl-2"><a href="#验收项">验收项</a></li><li class="lvl-2"><a href="#文件">文件</a></li><li class="lvl-2"><a href="#记录格式">记录格式</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="amoo-单-apk-整合真机证据">Amoo 单 APK 整合真机证据<a class="anchor" href="#amoo-单-apk-整合真机证据" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02  <br>设计：<a href="../../../docs/html/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-237]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%8F%8C%E5%90%8E%E7%AB%AF%E4%B8%8E%20Apex%20%E5%86%85%E8%BF%81.html">DESIGN-ARCH-237</a>  <br>实施：<a href="../../../docs/html/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-004]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html">IMPL-DOC-004</a></p>
+<p>本目录只保存真机命令、原始输出与判定，不保存令牌、CA 私钥、prompt/body 或签名 URL。</p>
+<h2 id="验收项">验收项<a class="anchor" href="#验收项" aria-label="锚点">#</a></h2>
+<ul><li>[x] 默认关闭，无 VPN/CA 自启</li><li>[x] Amoo-only VPN scope</li><li>[ ] PC relay 模式（自动测试通过，真机未测）</li><li>[ ] On-device 模式（服务启动通过，实际抓包未通过）</li><li>[ ] Amoo CA 信任结果（未安装 CA）</li><li>[x] 内置 Amoo 提供商聊天冒烟（SSE/工具调用未单独真机验证）</li><li>[ ] Apex target-36 隐藏 API与回退（未单独判定）</li><li>[x] 旧 APK 移除后的功能对照（提供商聊天通过）</li><li>[ ] 普通聊天、保活、文件落盘回归（未全量回归）</li></ul>
+<h2 id="文件">文件<a class="anchor" href="#文件" aria-label="锚点">#</a></h2>
+<ul><li><code>01-automated.md</code>：自动测试、守卫与全量存量失败。</li><li><code>02-device.md</code>：VPN scope、状态机、提供商与旧 APK 移除。</li><li><code>03-apk.md</code>：构建、签名、安装与产物指纹。</li></ul>
+<h2 id="记录格式">记录格式<a class="anchor" href="#记录格式" aria-label="锚点">#</a></h2>
+<p>每项使用四段式：</p>
+<ol><li>命令原文</li><li>原始输出（敏感值脱敏）</li><li>判据数值</li><li>pass / fail / 未测</li></ol>
+<p>未执行项保持未勾选，不用推测补空。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/03-apk.html"><div class="dir">← 上一篇</div><div class="ttl">APK 构建与安装</div></a><a class="next" href="../../../works/README.html"><div class="dir">下一篇 →</div><div class="ttl">works — 工程产物与工作态区</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-single-apk-20261202/README.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

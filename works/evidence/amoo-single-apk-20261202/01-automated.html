@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 01-automated.md -->
+<title>自动测试记录 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-single-apk-20261202<span class="sep">›</span>自动测试记录</div>
+      <header class="hero reveal"><h1>自动测试记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#自动测试记录">自动测试记录</a></li><li class="lvl-2"><a href="#pc-relay">PC relay</a></li><li class="lvl-2"><a href="#android-amoo-mitm">Android Amoo MITM</a></li><li class="lvl-2"><a href="#旧-apk-依赖守卫">旧 APK 依赖守卫</a></li><li class="lvl-2"><a href="#flutter">Flutter</a></li><li class="lvl-2"><a href="#android-全量-jvm">Android 全量 JVM</a></li><li class="lvl-2"><a href="#dart-analyze">Dart analyze</a></li><li class="lvl-2"><a href="#仓库守卫">仓库守卫</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="自动测试记录">自动测试记录<a class="anchor" href="#自动测试记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02</p>
+<h2 id="pc-relay">PC relay<a class="anchor" href="#pc-relay" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">node --test runtime/node/backend/src/services/domain/network/amoo/amooMitm/amooMitm.test.js
+  runtime/node/backend/src/services/domain/network/amoo/amooMitm/amooMitmConfig.test.js
+  runtime/node/backend/src/services/domain/network/amoo/amooMitm/amooMitmPolicy.test.js
+  runtime/node/backend/src/services/domain/network/amoo/amooMitm/amooMitmServer.test.js
+  runtime/node/backend/src/services/domain/network/amoo/amooMitm/index.test.js</code></pre>
+<p>结果：<code>tests 10 / pass 10 / fail 0</code>。</p>
+<p>覆盖：SSE 流式、无伪造 Content-Length、relay token、原始 Authorization 恢复、域名白名单、公网 DNS 解析、请求体上限。</p>
+<h2 id="android-amoo-mitm">Android Amoo MITM<a class="anchor" href="#android-amoo-mitm" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">gradlew :app:testDebugUnitTest --tests &quot;com.khyos.khy_os_client.bridge.amoo.*&quot;</code></pre>
+<p>结果：<code>BUILD SUCCESSFUL</code>，8/8 通过。</p>
+<p>覆盖：<code>AmooAuthStoreTest</code>、<code>AmooCertificateCodecTest</code>、<code>AmooPacketCodecTest</code>。</p>
+<h2 id="旧-apk-依赖守卫">旧 APK 依赖守卫<a class="anchor" href="#旧-apk-依赖守卫" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">node --test scripts/tests/check-no-amoomitm-dependency.test.js
+node scripts/ci/check-no-amoomitm-dependency.js</code></pre>
+<p>结果：4/4 通过；全仓运行时扫描 0 引用。</p>
+<h2 id="flutter">Flutter<a class="anchor" href="#flutter" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">flutter test test/amoo_mitm_card_test.dart test/apex_fallback_test.dart
+  test/amoo_local_credential_test.dart test/built_in_keys_endpoints_test.dart
+  test/app_config_test.dart test/amoo_turn_test.dart</code></pre>
+<p>结果：89 项通过；<code>amoo_mitm_card_test.dart</code> 因 Windows Application Control 阻止 <code>flutter_tester.exe</code> 未能加载，未计为通过。</p>
+<h2 id="android-全量-jvm">Android 全量 JVM<a class="anchor" href="#android-全量-jvm" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">gradlew :app:testDebugUnitTest</code></pre>
+<p>结果：965 tests，3 failed。失败均为本次未修改的存量用例：</p>
+<ul><li><code>AmooAgentBusClientTest.emptyMessagesGetSafeDefaultPrompt</code></li><li><code>AmooSelfDescTest.renderStatesTheLimitKhyOsAlsoCannotCross</code></li><li><code>UiAdviceTest.loopStartAnswersWithAFailureCodeNotASuccessAndADeadLoop</code></li></ul>
+<p>本次 Amoo MITM 8 项全部通过。</p>
+<h2 id="dart-analyze">Dart analyze<a class="anchor" href="#dart-analyze" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">dart analyze lib/ui/widgets/amoo_mitm_card.dart</code></pre>
+<p>结果：0 error，1 条既存 <code>package:flutter/material.dart</code> 弃用 info。</p>
+<h2 id="仓库守卫">仓库守卫<a class="anchor" href="#仓库守卫" aria-label="锚点">#</a></h2>
+<ul><li><code>check-agent-rules</code>：通过，23 个文件无违规。</li><li><code>check-gov-rules</code>：通过。</li><li><code>check-change-safety</code>：仅因本次改动集 24 个文件超过 20 文件阈值报 <code>changed-count-error</code>；未报告密钥或敏感路径问题。</li><li><code>check-repo-layout</code>：既有 <code>runtime/node/backend/.khy</code> 影子目录导致红灯；该目录创建于 2026-12-01 23:33，本次未创建、未清理。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/design/memory-scheme/README.html"><div class="dir">← 上一篇</div><div class="ttl">记忆方案导读（一页纸）</div></a><a class="next" href="../../../works/evidence/amoo-single-apk-20261202/02-device.html"><div class="dir">下一篇 →</div><div class="ttl">真机记录</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-single-apk-20261202/01-automated.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
