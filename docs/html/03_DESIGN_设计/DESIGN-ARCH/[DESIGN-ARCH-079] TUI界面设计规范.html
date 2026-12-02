@@ -28,7 +28,7 @@
       <article class="doc-body">
 <p>&lt;!-- IMPL-STATUS: done --&gt;</p>
 <h1 id="design-arch-079-khy-os-tui-界面设计规范">[DESIGN-ARCH-079] khy-os TUI 界面设计规范<a class="anchor" href="#design-arch-079-khy-os-tui-界面设计规范" aria-label="锚点">#</a></h1>
-<blockquote><p><strong>隶属</strong>：本文属 <strong>TUI 设计族</strong>（20 编号 / 21 文件），总纲与 scope 裁决见 <code>[DESIGN-ARCH-122] TUI 设计族总纲</code>；规则冲突一律以 <code>[DESIGN-ARCH-102] Khy TUI 统一规则手册</code> 为准。</p></blockquote>
+<blockquote><p><strong>隶属</strong>：本文属 <strong>TUI 设计族</strong>（23 编号 / 24 文件），总纲与 scope 裁决见 <code>[DESIGN-ARCH-122] TUI 设计族总纲</code>；规则冲突一律以 <code>[DESIGN-ARCH-102] Khy TUI 统一规则手册</code> 为准。</p></blockquote>
 <blockquote><h2 id="本文档的-唯一权威规范-身份已被-design-arch-102-khy-tui-统一规则手册取代">⚠ 本文档的「唯一权威规范」身份已被 [DESIGN-ARCH-102] Khy TUI 统一规则手册取代<a class="anchor" href="#本文档的-唯一权威规范-身份已被-design-arch-102-khy-tui-统一规则手册取代" aria-label="锚点">#</a></h2>
 <p><strong>自 2026-09-15 起，本文不再担任 TUI 规则的唯一权威规范。</strong> 规则条款已并入 <code>[DESIGN-ARCH-102]</code>：布局与尺寸 → §4；组件 → §5；配色 → §6.1；键盘 → §6.1；响应式 → §4.4。<strong>规则冲突一律以 102 为准。</strong></p>
 <p>本文保留作为<strong>组件尺寸历史详表、配色证据与早期设计决策记录</strong>（含 §11 边框与剪贴板的 OpenCode 对比调研、§12 组件逐项详规、§13 十三条设计决策记录）。</p>
@@ -70,6 +70,13 @@
 ├──────┼──────────────────────┼──────────┤
 │ Statusbar (跨三栏)                          │  ← height: 1 row
 └──────┴──────────────────────┴──────────┘</code></pre>
+<blockquote><p><strong>⚠ NOT WIRED（2026-11-22 标注）：路径 B 三栏是死门控，不是可用的正式形态。</strong></p>
+<p><code>App.js</code> 里的三栏开关 <code>KHY_THREE_COLUMN</code> <strong>只把 flag 算出来，没有任何消费方</strong>。<code>App.js:7636</code> 逐字自述（<strong>历史留档</strong>：该段代码已于 2026-11-22 随三栏退役删除）：</p>
+<blockquote><p><code>⚠️ NOT WIRED (2026-09-16 audit). This block only *computes* the flag — the</code><br><code>value is never consumed anywhere in this file, so there is no branch that</code><br>`<code>delegates to </code>ThreeColumnLayout<code>.</code>`</p></blockquote>
+<p>且原 <code>App.js:7647-7649</code>（同样已随退役删除）明确不许按「已接线」处置：</p>
+<blockquote><p><code>Per repo rule &quot;planned but unwired code with design backing must not be</code><br><code>silently deleted&quot;, this is reported, not removed. **Do not assume the</code><br><code>branch below exists — wiring it is a behaviour change, not a rename.**</code></p></blockquote>
+<p><strong>实测佐证</strong>（2026-11-22，全 <code>src/cli/tui/</code> grep）：<code>ink-components/ThreeColumnLayout.js</code> 与 <code>ChatColumn.js</code> 只互相 require，<strong>无活引用</strong>；<code>ThreeColumnLayout.js</code> 自身无人 require。<br><code>[DESIGN-ARCH-102]</code> 全文<strong>零命中</strong>「三栏 / ThreeColumn / Three-Column」，故本条标注不撞任何上位规则。</p>
+<p><strong>活的宽屏分栏是 <code>PreviewLayout</code></strong>：<code>App.js:7049-7054</code> 的 <code>previewLayoutMode</code> 在 <strong>≥122 列自动开</strong>（门控 <code>KHY_PREVIEW_LAYOUT</code>，显式 <code>1</code>/<code>0</code> 可覆写），渲染走 <code>PreviewLayout</code>（标题栏 + 左右分栏 + 底部固定层），右栏看板仍由 §1.2 的 rail 带外绘制承担。<br>⇒ <strong>三栏是同一诉求的第二次实现，且从未接线，已于 2026-11-22 退役</strong>（人裁决 <code>[DESIGN-ARCH-223]</code> Q2=(a)：退役、不接线；<code>App.js:7635</code> 起现有 6 行废弃登记注释，未接线那 22 行已删，<code>App.js</code> 净减 16 行 8218→8202；<code>ThreeColumnLayout.js</code> / <code>ChatColumn.js</code> 文件本体按裁决保留）。遗留待处置：<code>ThreeColumnLayout.js:3-8</code> 的注释仍称「App.js chooses … via the <code>threeColumnMode</code> flag」，退役后已成假陈述，待修。</p></blockquote>
 <h3 id="1-2-right-rail-带外绘制-默认开启">1.2 Right-Rail 带外绘制（默认开启）<a class="anchor" href="#1-2-right-rail-带外绘制-默认开启" aria-label="锚点">#</a></h3>
 <p>当终端宽度 ≥ 120 列时，右栏看板通过 ANSI 绝对坐标<strong>带外绘制</strong>（out-of-band paint），不占用 ink 的任何行：</p>
 <pre><code>┌─────────────────────────────┬──────────┐
@@ -238,6 +245,7 @@ height = rows - 1  (跳过 pending-wrap 行)</code></pre>
 <h2 id="10-文件索引">10. 文件索引<a class="anchor" href="#10-文件索引" aria-label="锚点">#</a></h2>
 <h3 id="10-1-核心布局文件">10.1 核心布局文件<a class="anchor" href="#10-1-核心布局文件" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>cli/tui/ink-components/App.js</code></td><td>根组件，状态管理，快捷键路由</td></tr><tr><td><code>cli/tui/ink-components/ThreeColumnLayout.js</code></td><td>三栏布局壳</td></tr><tr><td><code>cli/tui/ink-components/ChatColumn.js</code></td><td>中间聊天区</td></tr><tr><td><code>cli/tui/ink-components/RightPanel.js</code></td><td>右侧标签面板（三栏模式）</td></tr><tr><td><code>cli/tui/ink-components/SessionSidebar.js</code></td><td>会话侧栏（三栏模式）</td></tr><tr><td><code>cli/tui/ink-components/PromptFrame.js</code></td><td>输入框（固定底部）</td></tr><tr><td><code>cli/tui/ink-components/FooterBar.js</code></td><td>底部状态栏（Legacy）</td></tr><tr><td><code>cli/tui/ink-components/Statusbar.js</code></td><td>底部状态栏（三栏）</td></tr><tr><td><code>cli/tui/ink-components/Topbar.js</code></td><td>顶部标题栏</td></tr></tbody></table>
+<blockquote><p><strong>⚠ 活入口标注（2026-11-22）</strong>：上表中 <code>ThreeColumnLayout.js</code> / <code>ChatColumn.js</code> / <code>RightPanel.js</code> / <code>SessionSidebar.js</code> / <code>Statusbar.js</code> 这一族<strong>当前均无活入口</strong> —— 全 <code>src/cli/tui/</code> 内它们只被 <code>ThreeColumnLayout.js</code> 自己 require，而 <code>ThreeColumnLayout.js</code> 无人 require（根因见 §1.1 的三栏 NOT WIRED 标注，<code>App.js:7636</code>）。实施者<strong>不得</strong>把这五个文件当成「有入口的正式组件」去改或去接线。其余文件为活文件：<code>App.js</code> / <code>PromptFrame.js</code> / <code>FooterBar.js</code> / <code>Topbar.js</code>（<code>Topbar.js</code> 的活入口在 <code>PreviewLayout.js</code>，非三栏）以及 §10.2 / §10.3 各文件。</p></blockquote>
 <h3 id="10-2-布局计算文件">10.2 布局计算文件<a class="anchor" href="#10-2-布局计算文件" aria-label="锚点">#</a></h3>
 <table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>cli/tui/sidebarLayout.js</code></td><td>看板宽度/激活/全屏判定</td></tr><tr><td><code>cli/tui/railLayout.js</code></td><td>Rail 几何/绘制/清除</td></tr><tr><td><code>cli/tui/effectiveCols.js</code></td><td>有效列宽 SSOT</td></tr><tr><td><code>cli/tui/ink-components/regionLayout.js</code></td><td>区域 ID 枚举与顺序</td></tr><tr><td><code>cli/tui/ink-components/regionLayout.js</code> → <code>MAIN_MIN_HEIGHT</code></td><td>主区最小高度</td></tr></tbody></table>
 <h3 id="10-3-渲染相关文件">10.3 渲染相关文件<a class="anchor" href="#10-3-渲染相关文件" aria-label="锚点">#</a></h3>
