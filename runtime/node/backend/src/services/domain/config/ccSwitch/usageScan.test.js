@@ -342,7 +342,14 @@ test('RECORD_EXTRACTORS 覆盖 6 个应用；其余 6 个在册应用无抽取�
   resetCursors();
   const res2 = await us.scanSessions({ apps: [APPS.YCODE], env: { YCODE_CACHE_DIR: cache } });
   assert.deepEqual(res2.byApp, { ycode: { files: 1, imported: 1 } });
-  assert.deepEqual(recorded, [['external', 'y-1', 4, 6, 0.42]]);
+  // recordUsage(provider, model, in, out, cost, cacheRead, cacheWrite, { costState }).
+  // 后三个参数是后来补齐的：缓存 token 两列（本抽取器把缓存 token 并进 inputTokens，
+  // 故恒为 0）与成本出处 costState（取自实时价目表 modelPricing，档位会随价目表
+  // 变化，故只钉它的存在与形状，不钉死具体档位）。
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(recorded[0].slice(0, 7), ['external', 'y-1', 4, 6, 0.42, 0, 0]);
+  assert.equal(typeof recorded[0][7].costState, 'string');
+  assert.ok(recorded[0][7].costState.length > 0);
 });
 
 // ─────────────────────────── collectSessionFiles ────────────────────────────
@@ -443,7 +450,7 @@ test('KNOWN-DEFECT collectSessionFiles：codex 目录完全忽略 env 覆盖（�
 
 // ────────────────────────────── scanSessions ────────────────────────────────
 
-test('scanSessions：首轮导入并交 (provider, model, in, out, cost) 给 recordUsage，二轮零重复', async () => {
+test('scanSessions：首轮导入并交 (provider, model, in, out, cost, 缓存两列, costState) 给 recordUsage，二轮零重复', async () => {
   const root = tempDir('scan');
   const projects = path.join(root, 'projects', 'p');
   fs.mkdirSync(projects, { recursive: true });
@@ -456,7 +463,9 @@ test('scanSessions：首轮导入并交 (provider, model, in, out, cost) 给 rec
   const env = { CLAUDE_CONFIG_DIR: root };
   const r1 = await us.scanSessions({ apps: [APPS.CLAUDE_CODE], env });
   assert.deepEqual(r1, { imported: 1, files: 1, errors: [], byApp: { 'claude-code': { files: 1, imported: 1 } } });
-  assert.deepEqual(recorded, [['claude', 'claude-x', 7, 8, 0.42]]);
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(recorded[0].slice(0, 7), ['claude', 'claude-x', 7, 8, 0.42, 0, 0]);
+  assert.equal(typeof recorded[0][7].costState, 'string');
   const saved = JSON.parse(fs.readFileSync(CURSOR_FILE, 'utf-8'));
   assert.deepEqual(Object.keys(saved.files), [`claude-code:${file}`]);
   assert.equal(saved.files[`claude-code:${file}`].offset, fs.statSync(file).size);

@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const runner = require('./docsFreshnessRunner');
@@ -16,13 +17,16 @@ const { buildValueMap, NOTICE } = require('./docMarkerSync');
 // docsFreshness sits 8 levels under the repo root:
 // runtime/node/backend/src/services/domain/docs/docsFreshness
 const REPO_ROOT = path.resolve(__dirname, '../../../../../../../../');
-const TMP_BASE = path.join(REPO_ROOT, '.khyos', 'tmp');
+// The fixture tree lives in the OS temp dir, NOT under the repo. It used to be
+// <repo>/.khyos/tmp — i.e. every run of this suite re-created the shadow data
+// dir that CLAUDE.md §二 B8 forbids in the repo root (and in any subdirectory):
+// the fixture dirs were dropped, but the empty `.khyos/tmp` shell stayed behind
+// and the layout guard flagged it. Clearing the tree without fixing the writer
+// is how B8 kept coming back.
+const TMP_BASE = path.join(os.tmpdir(), 'khy-docsfreshness');
 const MAX_DOC_BYTES = 512 * 1024; // 与 runner 内部上限同值，仅用于边界测试
 
 function makeFixture(prefix, files) {
-  // mkdtempSync does not create parents, and .khyos/tmp is gitignored — it is
-  // absent on a fresh clone / after a clean, so relying on it made every case
-  // here die with ENOENT instead of testing the runner.
   fs.mkdirSync(TMP_BASE, { recursive: true });
   const root = fs.mkdtempSync(path.join(TMP_BASE, `${prefix}-`));
   for (const rel of Object.keys(files)) {

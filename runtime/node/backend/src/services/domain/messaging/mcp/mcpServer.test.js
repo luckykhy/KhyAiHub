@@ -43,6 +43,7 @@ function makeRegistry(opts = {}) {
     },
     async execute(name, args, context) {
       state.executes.push({ name, args, context });
+      if (opts.hang) return new Promise(() => {}); // 永不 resolve:T-035 总闸复现/钉测用
       if (opts.throwCode !== undefined) {
         const e = new Error(opts.throwMsg || 'custom throw');
         e.__mcpCode = opts.throwCode;
@@ -166,4 +167,41 @@ test('mcpServer: 缺省 registry 走真注册表（生产路径能列真工具�
   assert.ok(list.result.tools.length > 0, '真注册表应暴露至少一个工具');
   const names = list.result.tools.map((t) => t.name);
   assert.ok(names.every((n) => typeof n === 'string' && n.length > 0));
+});
+
+// ── serve 侧总闸(T-035,2026-11-22)────────────────────────────────────────────
+
+test('mcpServer: tools/call 总闸 —— 挂死工具超时回 -32603,会话不挂、可继续用', async () => {
+  const { reg } = makeRegistry({ hang: true });
+  const core = createServerCore({ registry: reg, env: { KHY_MCP_SERVE_CALL_TIMEOUT_MS: '120' } });
+  const t0 = Date.now();
+  const r = await core.handleMessage(J({ id: 20, method: 'tools/call', params: { name: 'alpha' } }));
+  const elapsed = Date.now() - t0;
+  assert.equal(r.error.code, -32603);
+  assert.match(r.error.message, /工具 alpha 执行超时（120ms 内未返回）/);
+  assert.match(r.error.message, /KHY_MCP_SERVE_CALL_TIMEOUT_MS/); // 规则2.2:错误带修复动作
+  assert.ok(elapsed >= 100 && elapsed < 2000, `总闸应在 ~120ms 触发,实测 ${elapsed}ms`);
+  // 会话继续:同一 core 上后续 ping 正常回包
+  const ping = await core.handleMessage(J({ id: 21, method: 'ping' }));
+  assert.deepEqual(ping.result, {});
+});
+
+test('mcpServer: 总闸只 race 不 kill —— 门控关逐字节回退无总闸原路径(挂死依旧,钉住回退)', async () => {
+  const { reg, state } = makeRegistry({ hang: true });
+  const core = createServerCore({ registry: reg, env: { KHY_MCP_SERVE_CALL_TIMEOUT: 'off', KHY_MCP_SERVE_CALL_TIMEOUT_MS: '100' } });
+  const winner = await Promise.race([
+    core.handleMessage(J({ id: 22, method: 'tools/call', params: { name: 'alpha' } })).then(() => 'responded'),
+    new Promise((resolve) => setTimeout(() => resolve('still-hanging'), 400)),
+  ]);
+  assert.equal(winner, 'still-hanging', '门控关时 tools/call 应与改动前一致地挂住(无总闸)');
+  assert.equal(state.executes.length, 1, 'execute 已派发(底层工具仍在跑,只是没人等它)');
+});
+
+test('mcpServer: 总闸不误伤快工具 —— 正常返回结果,timer 被清不悬挂进程', async () => {
+  const { reg, state } = makeRegistry();
+  const core = createServerCore({ registry: reg, env: { KHY_MCP_SERVE_CALL_TIMEOUT_MS: '50' } });
+  const r = await core.handleMessage(J({ id: 23, method: 'tools/call', params: { name: 'alpha' } }));
+  assert.deepEqual(r.result.structuredContent, { ran: 'alpha', args: {} });
+  assert.equal(r.result.isError, false);
+  assert.equal(state.executes.length, 1);
 });

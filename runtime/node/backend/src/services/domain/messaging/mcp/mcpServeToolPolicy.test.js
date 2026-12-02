@@ -31,7 +31,7 @@ function tool(name, { risk, readOnly, destructive } = {}) {
 }
 
 test('servePolicy: 导出面与模式常量冻结', () => {
-  assert.deepStrictEqual(Object.keys(leaf).sort(), ['EXPOSE_MODES', 'resolveExposeMode', 'selectExposedTools', 'summarizeExposure']);
+  assert.deepStrictEqual(Object.keys(leaf).sort(), ['DEFAULT_SERVE_CALL_TIMEOUT_MS', 'EXPOSE_MODES', 'isServeCallTimeoutEnabled', 'resolveExposeMode', 'resolveServeCallTimeoutMs', 'selectExposedTools', 'summarizeExposure']);
   assert.ok(Object.isFrozen(leaf.EXPOSE_MODES));
   assert.deepStrictEqual({ ...leaf.EXPOSE_MODES }, { ALL: 'all', SAFE: 'safe', READONLY: 'readonly' });
   assert.equal(RISK_ORDER.low, 1);
@@ -99,4 +99,28 @@ test('servePolicy: hasDestructive 判定 —— ordinal≥3 或自报 true；自
   assert.equal(leaf.summarizeExposure([throwing]).hasDestructive, false); // 抛 → 不升级 — 偏差注册
   assert.deepStrictEqual(leaf.summarizeExposure(null), { total: 0, byRisk: { safe: 0, low: 0, medium: 0, high: 0, critical: 0 }, hasDestructive: false });
   assert.equal(leaf.summarizeExposure([]).total, 0);
+});
+
+// ── tools/call serve 侧总闸(T-035,2026-11-22)─────────────────────────────────
+
+test('servePolicy: isServeCallTimeoutEnabled —— 默认开;CANON {0,false,off,no} 关', () => {
+  assert.equal(leaf.isServeCallTimeoutEnabled({}), true);
+  for (const off of ['0', 'false', 'off', 'no', 'OFF', ' No ']) {
+    assert.equal(leaf.isServeCallTimeoutEnabled({ KHY_MCP_SERVE_CALL_TIMEOUT: off }), false, off);
+  }
+  for (const on of [undefined, null, '', '1', 'true']) {
+    assert.equal(leaf.isServeCallTimeoutEnabled({ KHY_MCP_SERVE_CALL_TIMEOUT: on }), true, JSON.stringify(on));
+  }
+});
+
+test('servePolicy: resolveServeCallTimeoutMs —— 缺省 120000;env 可调;非法/非正回缺省', () => {
+  assert.equal(leaf.DEFAULT_SERVE_CALL_TIMEOUT_MS, 120_000);
+  assert.equal(leaf.resolveServeCallTimeoutMs({}), 120_000);
+  assert.equal(leaf.resolveServeCallTimeoutMs(null), 120_000);
+  assert.equal(leaf.resolveServeCallTimeoutMs({ KHY_MCP_SERVE_CALL_TIMEOUT_MS: '500' }), 500);
+  assert.equal(leaf.resolveServeCallTimeoutMs({ KHY_MCP_SERVE_CALL_TIMEOUT_MS: '2500.5' }), 2500.5);
+  assert.equal(leaf.resolveServeCallTimeoutMs({ KHY_MCP_SERVE_CALL_TIMEOUT_MS: '  300  ' }), 300);
+  for (const bad of ['abc', '', '0', '-5', '1e-400', 'NaN', null, undefined, '  ']) {
+    assert.equal(leaf.resolveServeCallTimeoutMs({ KHY_MCP_SERVE_CALL_TIMEOUT_MS: bad }), 120_000, JSON.stringify(bad));
+  }
 });

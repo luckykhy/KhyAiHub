@@ -35,10 +35,31 @@ const CONNECT_ERROR_CODES = Object.freeze({
 const DEVICE_ID_DERIVATION = 'sha256(rawPublicKeyBytes)';
 
 /**
+ * Normalise the optional metadata the signature binds (platform, deviceFamily).
+ *
+ * The gateway normalises what it receives before it rebuilds the signed
+ * payload — upstream: "Device signatures are byte-for-byte compared by the
+ * gateway. Normalize optional metadata before joining so case differences do
+ * not break auth." The client therefore has to normalise the SAME way before
+ * it signs, otherwise the two sides build different strings and a perfectly
+ * good signature is rejected.
+ *
+ * ASCII-only lowercase: only A-Z are folded, everything else is left alone.
+ */
+function normalizeDeviceMetadataForAuth(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+}
+
+/**
  * The exact string that gets signed. Field order is part of the contract:
  * changing it produces a valid-looking signature the gateway rejects with
  * DEVICE_AUTH_SIGNATURE_INVALID, which reads as "wrong key" and sends you
  * hunting the wrong problem.
+ *
+ * Every field here must also be a field of the connect frame: the gateway
+ * rebuilds this string from the frame it receives, so a signed value the peer
+ * never got cannot be reproduced over there.
  */
 function buildDeviceAuthPayloadV3(fields) {
   const parts = [
@@ -51,8 +72,8 @@ function buildDeviceAuthPayloadV3(fields) {
     String(fields.signedAt),
     fields.token || '',
     fields.nonce,
-    fields.platform || '',
-    fields.deviceFamily || '',
+    normalizeDeviceMetadataForAuth(fields.platform),
+    normalizeDeviceMetadataForAuth(fields.deviceFamily),
   ];
   return parts.join('|');
 }
@@ -66,8 +87,13 @@ function buildConnectParams(input) {
     client: {
       id: input.clientId,
       version: input.clientVersion || '0.0.0',
-      platform: input.platform || '',
+      platform: normalizeDeviceMetadataForAuth(input.platform),
       mode: input.clientMode,
+      // The gateway rebuilds the signed payload from params.client, so the
+      // device family has to travel in the frame — a family that is signed
+      // but never sent can never be reproduced over there, and the signature
+      // is rejected as invalid no matter how good the key is.
+      deviceFamily: normalizeDeviceMetadataForAuth(input.deviceFamily),
     },
     role: input.role || 'operator',
     scopes: (input.scopes || []).slice(),
@@ -89,12 +115,19 @@ function buildConnectParams(input) {
   return params;
 }
 
+/**
+ * Build the connect frame.
+ *
+ * `params` may be passed in prebuilt — the client builds the frame first and
+ * signs the values that are actually in it, so the signature can never cover
+ * a field the peer does not receive.
+ */
 function buildConnectFrame(input) {
   return {
     type: 'req',
     id: input.id || 'connect-1',
     method: CONNECT_METHOD,
-    params: buildConnectParams(input),
+    params: input.params || buildConnectParams(input),
   };
 }
 
@@ -180,6 +213,7 @@ module.exports = {
   CONNECT_METHOD,
   CONNECT_ERROR_CODES,
   DEVICE_ID_DERIVATION,
+  normalizeDeviceMetadataForAuth,
   buildDeviceAuthPayloadV3,
   buildConnectParams,
   buildConnectFrame,

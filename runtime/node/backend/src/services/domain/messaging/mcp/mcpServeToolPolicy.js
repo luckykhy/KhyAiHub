@@ -11,9 +11,14 @@
  * **调用方**传入(`[...getEnabled().values()]`),本叶子不 require registry,保持纯。
  * 门控随 KHY_MCP_SERVE(读法复用 mcpServerProtocol.isServeEnabled 的等价本地逻辑);关 →
  * resolveExposeMode 恒回缺省 'all' 但上游根本不会起 server,故策略层无副作用。
+ * T-035(2026-11-22)新增 tools/call serve 侧总闸:KHY_MCP_SERVE_CALL_TIMEOUT(默认开,
+ * flagRegistry 优先)+ KHY_MCP_SERVE_CALL_TIMEOUT_MS(缺省 120000,非法/非正回缺省)。
  */
 
 const { RISK_ORDER } = require('../../../../constants/riskOrder');
+
+// CANON 关词(与 mcpServerProtocol/mcpEcosystemRegistry 同款):{0,false,off,no}。
+const _FALSY = new Set(['0', 'false', 'off', 'no']);
 
 // ── 暴露模式 ────────────────────────────────────────────────────────────────
 // all      → 全部已启用工具(尊重用户拍板,缺省)。
@@ -33,6 +38,58 @@ function resolveExposeMode(env = process.env) {
     .trim()
     .toLowerCase();
   return _VALID_MODES.has(raw) ? raw : EXPOSE_MODES.ALL;
+}
+
+// ── tools/call serve 侧总闸(T-035)───────────────────────────────────────────
+// 单工具自带 timeout(shell 30s / execute_code 5s)是工具内部行为,无自身超时的工具
+// 经 tools/call 会把整条会话挂死(2026-11-22 探针实测:handleMessage 2.5s 无回包永挂,
+// 见 works/data/khy/feedback/T-035/repro-before.txt)。总闸只 race 不 kill——超时回
+// JSON-RPC error,会话继续;门控关 → 调用方逐字节回退无总闸的原路径。
+const _SERVE_CALL_TIMEOUT_FLAG = 'KHY_MCP_SERVE_CALL_TIMEOUT';
+const DEFAULT_SERVE_CALL_TIMEOUT_MS = 120_000;
+
+/**
+ * 总闸是否启用:KHY_MCP_SERVE_CALL_TIMEOUT,default-on、CANON off。
+ * 读法与 mcpServerProtocol.isServeEnabled 同款(flagRegistry 优先,注册表不可用 →
+ * 本地 CANON 回退)。绝不抛。
+ * @param {object} [env]
+ * @returns {boolean}
+ */
+function isServeCallTimeoutEnabled(env = process.env) {
+  const e = env || {};
+  try {
+    const reg = require('../../../flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled(_SERVE_CALL_TIMEOUT_FLAG, e);
+    }
+  } catch {
+    /* 注册表不可用 → 本地回退 */
+  }
+  const v = e[_SERVE_CALL_TIMEOUT_FLAG];
+  return !(v !== undefined && v !== null && _FALSY.has(String(v).trim().toLowerCase()));
+}
+
+/**
+ * 总闸时长(毫秒)。KHY_MCP_SERVE_CALL_TIMEOUT_MS 可调;非法/非正数 → 缺省 120000。
+ * 绝不抛。
+ * @param {object} [env]
+ * @returns {number}
+ */
+function resolveServeCallTimeoutMs(env = process.env) {
+  const e = env || {};
+  const raw = e.KHY_MCP_SERVE_CALL_TIMEOUT_MS;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+    const n = Number(String(raw).trim());
+    if (Number.isFinite(n) && n > 0) {
+      return n;
+    }
+  }
+  return DEFAULT_SERVE_CALL_TIMEOUT_MS;
 }
 
 /**
@@ -111,4 +168,7 @@ module.exports = {
   resolveExposeMode,
   selectExposedTools,
   summarizeExposure,
+  DEFAULT_SERVE_CALL_TIMEOUT_MS,
+  isServeCallTimeoutEnabled,
+  resolveServeCallTimeoutMs,
 };

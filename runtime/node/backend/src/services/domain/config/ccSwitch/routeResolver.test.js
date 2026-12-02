@@ -163,8 +163,8 @@ test('重写形状：adapterKey/apiPoolProvider/metadata 全量钉死，未识�
     adapterKey: 'api',
     preferredAdapter: 'api',
     preferredModel: 'gemini-pro',
-    strictPreferred: false,
-    userPinned: false,
+    strictPreferred: true,
+    userPinned: true,
     ccSwitchCardId: 'g',
     ccSwitchCardName: 'G 卡',
     // 池名必须落在网关三段式 `api:<pool>:<model>` 池段正则 [a-z0-9_-] 内。

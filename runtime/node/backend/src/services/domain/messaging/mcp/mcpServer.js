@@ -13,6 +13,10 @@
  *
  * 安全红线:tools/call 走 tools/index.execute → toolCalling.executeTool 的**同一条**权限门控
  * (--allowedTools / 风险闸),MCP 客户端与本地模型调工具无差别,不开后门。
+ *
+ * serve 侧总闸(T-035,2026-11-22):tools/call 有会话级 deadline(KHY_MCP_SERVE_CALL_TIMEOUT
+ * 默认开 / KHY_MCP_SERVE_CALL_TIMEOUT_MS 缺省 120000,mcpServeToolPolicy 单一真源)——
+ * 只 race 不 kill,超时回 -32603 且会话继续;门控关 → 逐字节回退无总闸的原路径。
  */
 
 const protocol = require('./mcpServerProtocol');
@@ -81,6 +85,31 @@ function createServerCore(opts = {}) {
         const err = new Error(`tool not exposed: ${name}`);
         err.__mcpCode = protocol.ERROR_CODES.INVALID_PARAMS;
         throw err;
+      }
+      // serve 侧总闸(T-035):无自身超时的工具经这条路径会把整条会话挂死(2026-11-22
+      // 探针实测:handleMessage 2.5s 无回包永挂,repro 见 works/data/khy/feedback/T-035/)。
+      // 只 race 不 kill——超时回 -32603,底层 execute 的迟到结果被丢弃,会话继续;
+      // 门控关 → 走下方逐字节原路径。既有单工具 timeout(shell 30s 等)在其内部,不受影响。
+      if (policy.isServeCallTimeoutEnabled(env)) {
+        const timeoutMs = policy.resolveServeCallTimeoutMs(env);
+        let timer;
+        try {
+          const result = await Promise.race([
+            registry.execute(name, args, context),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => {
+                const err = new Error(
+                  `工具 ${name} 执行超时（${timeoutMs}ms 内未返回）：serve 侧总闸触发，可重试或调大 KHY_MCP_SERVE_CALL_TIMEOUT_MS`
+                );
+                err.__mcpCode = protocol.ERROR_CODES.INTERNAL_ERROR;
+                reject(err);
+              }, timeoutMs);
+            }),
+          ]);
+          return protocol.toolResultToMcp(result);
+        } finally {
+          clearTimeout(timer);
+        }
       }
       // 走权限门控派发器(与本地模型调工具同一条闸)。
       const result = await registry.execute(name, args, context);

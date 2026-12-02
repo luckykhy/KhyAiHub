@@ -27,6 +27,8 @@
  * - 确定性:同输入同输出,表项顺序即合并顺序。
  * - 绝不抛:任何坏输入 → 安全空值([] / {} / null),让壳继续。
  * - 门控:总闸 `KHY_MCP_ECOSYSTEM`(默认开)+ 每家 `KHY_MCP_ECO_<ID>`(默认开,父为总闸)。
+ *   改名兼容(B30-M6):表项可带 `legacyGate` 指向旧名,新名未给值时仍读旧名
+ *   (opencode:KHY_MCP_ECO_OPENCODE ← 旧 KHY_MCP_ECODE);迁移期过后删字段即收口。
  *   总闸关 → `mcpEcosystemSources()` 返 `[]`,壳里那段循环整体空转,合并结果与接入前**逐字节相同**。
  *
  * ## 诚实边界(务必保留在文档里)
@@ -57,6 +59,7 @@ const _PLACEHOLDER_RE = /\$\{(input|command|env|userHome|workspaceFolder):?/;
  *   id           — 稳定短 id(也是 `_ecoBridged` 标记值与 CLI 展示 key)
  *   label        — 人读名字
  *   gate         — 该家的 env 门控名(默认开;父门控 KHY_MCP_ECOSYSTEM)
+ *   legacyGate   — 可选,改名迁移期的旧名(B30-M6);新名未给值时兼容读取,给值即接管
  *   sources[]    — 配置文件位置:
  *                    base   'home' = 用户主目录
  *                           'userAppConfig' = 平台应用配置根(win:%APPDATA% /
@@ -275,7 +278,10 @@ const ECOSYSTEMS = Object.freeze(
     {
       id: 'opencode',
       label: 'opencode',
-      gate: 'KHY_MCP_ECODE',
+      // B30-M6 规约化改名(2026-11-22):KHY_MCP_ECODE → 家族形态 KHY_MCP_ECO_OPENCODE。
+      // 旧名 KHY_MCP_ECODE 仍被 _ecoGateOn 兼容读取(仅新名未给值时),迁移期过后可删。
+      gate: 'KHY_MCP_ECO_OPENCODE',
+      legacyGate: 'KHY_MCP_ECODE',
       format: 'json5',
       extract: 'mcp',
       shape: 'standard',
@@ -322,6 +328,40 @@ function isMcpEcosystemEnabled(env = process.env) {
   return !(raw !== undefined && raw !== null && _FALSY.has(String(raw).trim().toLowerCase()));
 }
 
+/**
+ * 生态子门读取(B30-M6 迁移期兼容壳)。
+ *
+ * 规约名是表项的 `gate`(KHY_MCP_ECO_<ID>);带 `legacyGate` 的表项(今仅 opencode,
+ * 旧名 KHY_MCP_ECODE)走这条兼容读法:**新名一旦给值即完全接管**(新旧同给时新名赢,
+ * 与普通 env 覆盖语义一致);仅当新名未给值而旧名给了值时,按旧名做 CANON 解析——
+ * 否则 flagRegistry 对未登记 flag 的 default-on 兜底会吞掉用户旧名的关闭词。
+ * 迁移期结束后删表项的 legacyGate 字段与本函数的旧名分支即可,调用方无感。
+ */
+function _ecoGateOn(eco, e) {
+  const nv = e[eco.gate];
+  const hasNew = nv !== undefined && nv !== null;
+  if (!hasNew && eco.legacyGate) {
+    const lv = e[eco.legacyGate];
+    if (lv !== undefined && lv !== null) {
+      return !_FALSY.has(String(lv).trim().toLowerCase());
+    }
+  }
+  try {
+    const reg = require('../../../flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled(eco.gate, e);
+    }
+  } catch {
+    /* 兜底 */
+  }
+  return !(hasNew && _FALSY.has(String(nv).trim().toLowerCase()));
+}
+
 /** 某家生态是否启用:总闸开 且 自身门控未被显式关闭。未知 id → false。 */
 function isEcosystemEnabled(id, env = process.env) {
   try {
@@ -332,22 +372,7 @@ function isEcosystemEnabled(id, env = process.env) {
     if (!eco) {
       return false;
     }
-    const e = env || {};
-    try {
-      const reg = require('../../../flagRegistry');
-      if (
-        reg &&
-        typeof reg.isRegistryEnabled === 'function' &&
-        reg.isRegistryEnabled(e) &&
-        typeof reg.isFlagEnabled === 'function'
-      ) {
-        return reg.isFlagEnabled(eco.gate, e);
-      }
-    } catch {
-      /* 兜底 */
-    }
-    const raw = e[eco.gate];
-    return !(raw !== undefined && raw !== null && _FALSY.has(String(raw).trim().toLowerCase()));
+    return _ecoGateOn(eco, env || {});
   } catch {
     return false;
   }
