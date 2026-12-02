@@ -22,10 +22,10 @@ denylist——形状与 SSOT `AgentTool.buildSubagentDenylist` 精确对齐，�
 
 **深挖缺陷（铁证 file:line，producer / 已存在语义 / 断桥）：**
 
-- **Producer**：`services/backend/src/services/taskDecomposer.js` 的 `_inferRole`
+- **Producer**：`runtime/node/backend/src/services/taskDecomposer.js` 的 `_inferRole`
   给每个子任务打 `role`。`agenticHarnessService.js:1015`（request 路径）与 `:1082`
   （decompose 事件）都携带它。
-- **已存在的只读语义**：`services/backend/src/agents/built-in/exploreAgent.js:58-64`
+- **已存在的只读语义**：`runtime/node/backend/src/agents/built-in/exploreAgent.js:58-64`
   与 `readingAgent.js:62-68` 的 `disallowedTools` 明确剥离 `Edit` / `Write` /
   `NotebookEdit`（+ `Agent`）——即侦察 / 只读类 agent 本该拿不到写工具。
 - **断桥**：decompose 路径产的 `role:'explore'` / `role:'verify'` 子任务**不映射到**
@@ -48,7 +48,7 @@ denylist——形状与 SSOT `AgentTool.buildSubagentDenylist` 精确对齐，�
 
 ## 单一真源与形状对齐
 
-- `roleToolScope(role)`（`services/backend/src/services/orchestrator/roleToolScope.js`）
+- `roleToolScope(role)`（`runtime/node/backend/src/services/domain/state/orchestrator/roleToolScope.js`）
   是唯一的 role→disallowedTools 策略函数，纯、零 IO、绝不抛。
 - `mergeRoleScopeInto(base, role)` = `Array.from(new Set([...base, ...roleToolScope(role)]))`
   ——与 SSOT `AgentTool.buildSubagentDenylist`（`Array.from(new Set([...base, ...spawn]))`，

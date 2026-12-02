@@ -14,7 +14,7 @@
   抛 `MODULE_NOT_FOUND`。两条渠道都会汇到这里：
   - pip：`_bootstrap.py` 首启 hydrate 失败 → marker 未写 → 仍继续启动 → 崩。
   - npm：`postinstall.js` / `devenv.js` 吞掉 hydrate 失败 → `exit 0` → 首启才崩。
-- 崩点在 `services/backend/bin/khy.js` 的 `_emitFatal`（`uncaughtException` /
+- 崩点在 `runtime/node/backend/bin/khy.js` 的 `_emitFatal`（`uncaughtException` /
   `unhandledRejection` 兜底）。归因逻辑仓内早有（`scripts/lib/hydrationHealth.js`
   的 `_RULES`），但它只在 doctor CLI 跑，**从不在崩溃路径**。本子系统把「崩溃现场
   的 `err`」→「真实原因 + 方法」，交给 `_emitFatal` 追加呈现（保留裸 stack 供维护者）。
@@ -23,12 +23,12 @@
 
 `restore-readiness` / `install-integrity` / `hydration-health` / `bundle-launch-contract`
 四件都是**构建/发布期**守卫，在发布仓跑、**不进 bundle**。本件是**运行时**错误增强，
-随 backend 源码树一起打包进 pip/npm，故落在 `services/backend/src/bootstrap/`，而非
+随 backend 源码树一起打包进 pip/npm，故落在 `runtime/node/backend/src/bootstrap/`，而非
 `scripts/lib/`。
 
 ## 分层（同 windowsSpawnHardening）
 
-- **纯核心** `services/backend/src/bootstrap/startupFailureExplain.js`：零 IO、无时钟、
+- **纯核心** `runtime/node/backend/src/bootstrap/startupFailureExplain.js`：零 IO、无时钟、
   无随机、同输入恒同输出、**绝不抛**（任何异常退化为安全 `null`）。
 - **IO / 呈现** 在 `bin/khy.js` 的 `_emitFatal`；且对纯叶子的 `require` 亦包 `try/catch`
   ——崩溃现场依赖可能就缺，**绝不让归因本身加重致命路径**。
@@ -63,7 +63,7 @@
 ```bash
 npm run test:startup-failure-explain
 # 或直接
-node --test services/backend/tests/bootstrap/startupFailureExplain.test.js
+node --test runtime/node/backend/tests/bootstrap/startupFailureExplain.test.js
 ```
 
 ## 相关

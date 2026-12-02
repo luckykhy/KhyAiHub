@@ -32,7 +32,7 @@ khy 有三块「还原」能力，消费者不同：
 
    > ⚠ **深挖修正（SSOT 对齐）**：早期实现用名单探针（`express` / `.package-lock.json` /
    > `.bin`）判定「已水合」。但 khy 用**提升式（hoisted / workspace）** node_modules——
-   > 真实依赖装在**仓库根** `node_modules`，`services/backend/node_modules` 只留少量
+   > 真实依赖装在**仓库根** `node_modules`，`runtime/node/backend/node_modules` 只留少量
    > 提升残留（如 `ansi-regex` / `@khy`），既无 `express` 也无 `.package-lock.json`。
    > 启动器认它已水合（非空即可），名单探针却会误报「空壳」→ 把健康机器的用户支去白跑
    > `npm install`。现改为注入 `readdir` 做「非空目录」判定，与启动器逐字一致；名单探针
@@ -58,14 +58,14 @@ khy 有三块「还原」能力，消费者不同：
 ```bash
 npm run test:fresh-install-doctor
 # 或
-node --test services/backend/tests/services/freshInstallDoctor.test.js
+node --test runtime/node/backend/tests/services/freshInstallDoctor.test.js
 # 实机观察
 khy doctor            # 应出现「离机还原自检」分类
 ```
 
 ## 相关
 
-- `services/backend/src/services/freshInstallDoctor.js`（纯断言器 + IO 采集器）
-- `services/backend/src/cli/handlers/init.js`（`runDoctorChecks` 接线点）
+- `runtime/node/backend/src/services/freshInstallDoctor.js`（纯断言器 + IO 采集器）
+- `runtime/node/backend/src/cli/handlers/init.js`（`runDoctorChecks` 接线点）
 - [OPS-MAN-074] 首启崩溃真实原因加方法归因（运行期崩溃归因，互补）
 - agentRestorePlan（agent 面 JSON 还原方案）

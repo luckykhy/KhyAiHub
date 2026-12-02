@@ -16,8 +16,8 @@ khy goal endurance          # 别名:khy goal stamina / endure
 1. **交互式会话(无需目标)** —— 「不一定是目标,可能是一个超长的人机互动任务」。
 2. **目标(`/goal`)专属治理器** —— 仅在设定了持久目标后才适用。
 
-判定/文案的单一真源在纯叶子 `services/backend/src/services/goalEndurance.js`(零 IO、确定性、绝不抛);
-读目标 + 打印在 `services/backend/src/cli/handlers/goal.js`。
+判定/文案的单一真源在纯叶子 `runtime/node/backend/src/services/goalEndurance.js`(零 IO、确定性、绝不抛);
+读目标 + 打印在 `runtime/node/backend/src/cli/handlers/goal.js`。
 
 ## 交互式会话(无需目标)的底气 —— 默认即成立
 

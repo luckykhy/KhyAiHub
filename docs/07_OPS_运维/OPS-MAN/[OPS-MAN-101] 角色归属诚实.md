@@ -24,7 +24,7 @@
 
 **深挖缺陷（铁证 file:line，producer / consumer / 断桥）：**
 
-- **Producer**：`services/backend/src/services/taskDecomposer.js` 的 `_inferRole`
+- **Producer**：`runtime/node/backend/src/services/taskDecomposer.js` 的 `_inferRole`
   给每个子任务打 `role`（implement/verify/explore/general，优先级
   implement>verify>explore>general）。该字段**有活跃消费者**：subAgentModelSelect
   按 role 选模型；OPS-MAN-094 `roleToolScope` 按 role 收窄只读角色的工具集。
@@ -50,7 +50,7 @@ role 已被 selectModel + roleToolScope 消费，是活字段，装饰它诚实�
 
 ## 单一真源与形状
 
-- `formatRoleTag(role)`（`services/backend/src/services/orchestrator/mergeRoleAttribution.js`）
+- `formatRoleTag(role)`（`runtime/node/backend/src/services/domain/state/orchestrator/mergeRoleAttribution.js`）
   渲一个可抑制的表头角色标签，如 `（验证）`。门关 / 非字符串 / 未知 role → `''`
   （逐字节回退：表头仍是 `### 子任务 N: preview`）。
 - `formatRoleFailureSummary(failedRoles)` 把**失败**子任务的 role 数组按桶计数，

@@ -34,7 +34,7 @@
 
 ## 怎么做的（外科式 + 门控 + 纯叶）
 
-**纯叶** `services/backend/src/services/memoryOpsNotice.js`（零 IO、确定性、绝不抛、SSOT）：
+**纯叶** `runtime/node/backend/src/services/memoryOpsNotice.js`（零 IO、确定性、绝不抛、SSOT）：
 
 - `isNoticeEnabled()`：门 `KHY_MEMORY_NOTICE`，default-on；CANON falsy
   `['0','false','off','no']`（大小写/空白归一）才关闭。**不进 flagRegistry**（sibling 门各自读 env）。
@@ -76,9 +76,9 @@
 
 ```
 npm run test:memory-notice                  # 纯叶 22/22（含 008 的意图派生 / V4 回退 / payload）
-node --check services/backend/src/services/memoryOpsNotice.js
-node --check services/backend/src/cli/ai.js
-node --check services/backend/src/cli/aiChatCore.js
+node --check runtime/node/backend/src/services/memoryOpsNotice.js
+node --check runtime/node/backend/src/cli/ai.js
+node --check runtime/node/backend/src/cli/aiChatCore.js
 npm run check:arch-debt                     # 改动文件无新增超限（全量；见下方订正记录）
 ```
 
@@ -86,7 +86,7 @@ npm run check:arch-debt                     # 改动文件无新增超限（全�
 > （`package.json` 零命中）⇒ **该验收步骤本身不可执行**。已按
 > `[DESIGN-MEM-008]` §4 第 5 项补上该 script（`node --test …/memoryOpsNotice.test.js`）。
 > 同族失真还有两处：① `npm run arch:god` **同样不存在**（真名 `npm run check:arch-debt`，
-> 执行器 `services/backend/scripts/archDebtScan.js`；`package.json` 零命中 `arch:god`）；
+> 执行器 `runtime/node/backend/scripts/archDebtScan.js`；`package.json` 零命中 `arch:god`）；
 > ② `scripts/memory/clear-memory.js` 尾注写的 `khy memory distill restore`
 > **同样不存在**（真实恢复手段是 `npm run memory:restore`）。
 >

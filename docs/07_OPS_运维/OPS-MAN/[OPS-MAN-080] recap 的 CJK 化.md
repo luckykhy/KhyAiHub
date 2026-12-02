@@ -6,7 +6,7 @@
 
 ## 真实原因（数据级证实）
 
-`services/backend/src/services/sessionRecapService.js` 的抽取器全是**英文正则**：
+`runtime/node/backend/src/services/sessionRecapService.js` 的抽取器全是**英文正则**：
 
 - `_extractDecisions`：`/(?:I'll|I will|Let me|decided to|created|wrote|...)/`
 - `_extractInsights`：`/(?:important|note|the root cause|because|...)/`
@@ -36,7 +36,7 @@
 
 **全 additive · 门 `KHY_RECAP_CJK`（default-on）· 关字节回退。**
 
-### 1. 纯叶子 `services/backend/src/services/sessionRecapCjk.js`
+### 1. 纯叶子 `runtime/node/backend/src/services/sessionRecapCjk.js`
 
 纯函数、零 IO、绝不抛（异常保守返回空）。四个 CJK 抽取器，与英文侧**加性合并**
 （union），绝不替换：
@@ -78,13 +78,13 @@ filesChanged:  ["proxyCoreConfigGen.js","proxyUriParsers.js"]  ← 全角标点�
 
 ```
 npm run test:recap-cjk        # 叶子契约 18/18 + 服务层合并 4/4
-node --test services/backend/tests/services/sessionRecapCjk.test.js
-node --test services/backend/tests/services/sessionRecapService.cjk.test.js
+node --test runtime/node/backend/tests/services/sessionRecapCjk.test.js
+node --test runtime/node/backend/tests/services/sessionRecapService.cjk.test.js
 ```
 
 ## 相关
 
-- 命令薄壳：`services/backend/src/cli/handlers/recap.js`（门 `KHY_RECAP`）
-- 底座服务：`services/backend/src/services/sessionRecapService.js`
+- 命令薄壳：`runtime/node/backend/src/cli/handlers/recap.js`（门 `KHY_RECAP`）
+- 底座服务：`runtime/node/backend/src/services/sessionRecapService.js`
 - 对齐参考：Claude Code `/recap`（离开期间的模型生成回顾；khy 无 away 边界，故对整段
   当前会话做确定性回顾）

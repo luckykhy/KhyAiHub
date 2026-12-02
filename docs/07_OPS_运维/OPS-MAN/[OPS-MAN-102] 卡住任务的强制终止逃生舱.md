@@ -29,7 +29,7 @@ busy 分支永不升级**。busy 分支的 Ctrl+C（`replSession.js` SIGINT 处�
 
 ## 怎么做的（外科式 + 门控 + 纯叶）
 
-**纯叶** `services/backend/src/cli/repl/busyInterruptEscalation.js`（零 IO、绝不抛）：
+**纯叶** `runtime/node/backend/src/cli/repl/busyInterruptEscalation.js`（零 IO、绝不抛）：
 
 - `busyForceExitEnabled(env)`：门 `KHY_BUSY_FORCE_EXIT`，default-on；CANON falsy
   `['0','false','off','no']`（大小写/空白归一）才关闭；敌意 env 绝不抛，异常兜底为**开启**。
@@ -62,8 +62,8 @@ busy 分支永不升级**。busy 分支的 Ctrl+C（`replSession.js` SIGINT 处�
 
 ```
 npm run test:busy-interrupt-escalation      # 纯叶 12/12
-node --check services/backend/src/cli/repl/busyInterruptEscalation.js
-node --check services/backend/src/cli/replSession.js
+node --check runtime/node/backend/src/cli/repl/busyInterruptEscalation.js
+node --check runtime/node/backend/src/cli/replSession.js
 npm run arch:god                            # replSession 加行后无新增超限
 ```
 

@@ -28,7 +28,7 @@ opencode 保留其既有专用解析器 `opencodeBinResolver`，泛化解析器�
 
 ## 怎么做的（SSOT + 纯叶解析 + 变更安装器 + 交互桥 + god-file 外科接线）
 
-**纯叶** `services/backend/src/services/gateway/adapters/portableCliRegistry.js`（SSOT）：
+**纯叶** `runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js`（SSOT）：
 - 冻结 `_TOOLS`：claude/codex/opencode 各自 `{key,pkg,bin,portableDir,versionArgs}`。
 - `_NATIVE_RESOLVER = new Set(['opencode'])`：交由专用解析器处理，泛化解析器跳过。
 - `listTools/isKnownTool/getTool/hasNativeResolver`；HOW-TO-EXTEND 抄写式注释。
@@ -79,11 +79,11 @@ spawn/detect 接线各仅数行（默认便携根 `~/.khy/tools`，用 `getDataH
 
 ```
 npm run test:portable-cli                   # 纯逻辑 25/25(门开命中/门关回退/恶意 env 不抛/win32·posix)
-node --check services/backend/src/services/gateway/adapters/portableCliRegistry.js
-node --check services/backend/src/services/gateway/adapters/portableCliResolver.js
-node --check services/backend/src/services/gateway/adapters/portableCliInstaller.js
-node --check services/backend/src/services/gateway/adapters/portableAdapterSpawn.js
-node --check services/backend/src/cli/handlers/tools.js
-node --check services/backend/src/cli/handlers/_portableAutoInstall.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliRegistry.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliResolver.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableCliInstaller.js
+node --check runtime/node/backend/src/services/gateway/adapters/portableAdapterSpawn.js
+node --check runtime/node/backend/src/cli/handlers/tools.js
+node --check runtime/node/backend/src/cli/handlers/_portableAutoInstall.js
 npm run arch:god                            # codex/claude 接线后无新增超限(codex 2492, claude 2448)
 ```

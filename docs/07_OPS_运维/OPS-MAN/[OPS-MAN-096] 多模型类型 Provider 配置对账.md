@@ -35,7 +35,7 @@ node scripts/model-type-providers.js --gen-doc  # 重新生成本文件
 
 ## 相关
 
-- SSOT：`services/backend/src/services/gateway/providerPresets.js`（官方/合作/中转 preset）
-- 自定义 provider 注册：`services/backend/src/services/customProviderRegistrar.js`
-- 能力分桶：`services/backend/src/services/gateway/modelCapability.js`
+- SSOT：`runtime/node/backend/src/services/gateway/providerPresets.js`（官方/合作/中转 preset）
+- 自定义 provider 注册：`runtime/node/backend/src/services/customProviderRegistrar.js`
+- 能力分桶：`runtime/node/backend/src/services/gateway/modelCapability.js`
 

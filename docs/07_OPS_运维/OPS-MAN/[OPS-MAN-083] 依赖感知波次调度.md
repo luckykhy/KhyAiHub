@@ -15,9 +15,9 @@ khy 早已能把一个目标拆成子任务、并行 fan-out、收结果。但�
 三层编排本已 wired、default-on：`taskDecomposer.decompose` → `AgentTool._runOrchestrated`
 → `SubAgentOrchestrator` → `mergeResults`。深挖发现一条断裂的数据链：
 
-1. **上游产出了依赖**：`services/backend/src/services/_llmDecomposer.js:103` 明确解析并保留
+1. **上游产出了依赖**：`runtime/node/backend/src/services/_llmDecomposer.js:103` 明确解析并保留
    每个子任务的 `dependencies: [...]`（LLM system prompt 第 20 行就要求输出子任务间依赖）。
-2. **下游能吃依赖**：`services/backend/src/services/orchestrator/orchestrationPlan.js:7,116`
+2. **下游能吃依赖**：`runtime/node/backend/src/services/domain/state/orchestrator/orchestrationPlan.js:7,116`
    的 DAG builder 消费 `dependsOn` 边，支持 sequential/parallel/phase。
 3. **中间把依赖丢了**：`taskDecomposer` 的四个确定性策略产出的子任务形状恒为
    `{prompt, role, originIndex}`——**没有 dependencies**；而 always-on 主路径
@@ -32,7 +32,7 @@ implement/verify 在 explore 还没出结果时就抢跑。「拆任务并行跑
 
 ## 单一真源与分层
 
-- 纯叶子 `services/backend/src/services/orchestrator/dependencyWaveScheduler.js`：零 IO、
+- 纯叶子 `runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js`：零 IO、
   确定性、绝不抛。`planWaves(subtasks, opts)` 把（可能带 `dependencies` 的）子任务用
   Kahn 拓扑分层编译成**有序波次**——wave 内互不依赖（可并行）、wave 间严格串行。
 - 薄接线 `agenticHarnessService._tryAutoDecompose`：拿到 `plan.subtasks` 后调 `planWaves`；
