@@ -88,6 +88,15 @@ jobs:
         env:
           GIT_BASE_REF: ${{ github.event.pull_request.base.sha }}
 
+      # 可再生产物不得进版本库。这个守卫 2026-11-27 之前只在 package.json 的
+      # check:build-artifacts 里，pr-gate 从未跑过它——19.8 MB 的 esbuild 产物
+      # （works/ship/npm/bundled/runtime/khy/bundle.mjs）因此被 git 跟踪了很久，
+      # 连带 88.24 MB 历史载荷。守卫写好却不跑，等于没有守卫。
+      # 注意：本步只扫「已跟踪」侧；bundle 维度在 PR 上此刻读到 0（见文件末尾注释），
+      # 真正的兜底是 check-repo-size 的 size-bundle-copies（按 basename 全树扫）。
+      - name: Check build artifacts are not tracked
+        run: node scripts/ci/check-build-artifacts.js
+
       - name: Check leaf contracts
         run: node scripts/ci/check-leaf-contract.js --changed
 
@@ -98,6 +107,20 @@ jobs:
       - name: Check architecture debt (R1/R2/R2b/R3 vs baseline)
         run: node runtime/node/backend/scripts/archDebtScan.js
 
+      # 巨型环节点数棘轮（P2-A B 步，2026-11-26 接入）。
+      # 与上一步**不是同一件事**：上一步的 R3 按**成员清单**登记阻断
+      # （基线 197 个成员），成员数与节点数是两个口径 —— 成员漏登记时 R3 会假绿；
+      # 这一步按**巨型强连通分量的节点数**判，兜住漏登记那半边。
+      # 判据是脚本内常量 SCC_GIANT_SIZE_CEILING（archDebtScan.js:1290），
+      # 「只许降不许升」：调它等于改架构红线，需人点头并写明批准人。
+      # 刻意**不**进 arch-debt-baseline.json —— 那份基线由 --update-baseline 以固定
+      # 形状重写，手加的键会在下次刷新时被静默丢掉，等于让这道门无声失效。
+      # 零依赖、离线可跑，退码由脚本自己判，本步只负责把它接进 CI。
+      # 注意别把「这一步绿」读成「archDebtScan 绿」：默认全量模式当前仍 exit 1
+      # （R2b 存量巨石增长），两者结论互不替代。
+      - name: Check giant cycle size ratchet (--scc --gate)
+        run: node runtime/node/backend/scripts/archDebtScan.js --scc --gate
+
       # 仓库层级/结构守卫（真源 docs/10_规范/[DESIGN-LAY-005] 仓库层级板块规范）。
       # 刻意**不**传 --changed：层级是仓库的全局属性，只看改动集会漏掉
       # 「别人搬走了索引文件」「新顶层目录未登记」这类破坏，脚本本身也不接受该参数。
@@ -105,6 +128,43 @@ jobs:
       # scripts/ci/repo-layout-baseline.json 棘轮（只降不升，超基线自动升 error）。
       - name: Check repo layout
         run: node scripts/ci/check-repo-layout.js --promote=root-whitelist,docs-index-first,layer-registry
+
+      # 仓库体积预算守卫（[DESIGN-SIZE-002] §3.2 P1-b）。
+      #
+      # 为什么接这里：2026-11-25 复盘实测，本仓 tracked 源码以 12.42 MB/天 加速增长，
+      # 而最大驱动不是代码——是 works/design/khy-mascot 123.12 MB 品牌美术与一份
+      # 18.90 MB 被跟踪的构建产物。size-tracked 这条线拦的正是「把数据/产物提交进
+      # 源码树」，它在 PR 上真实可量（CI 检出即全量跟踪文件）。
+      #
+      # 诚实说明 bundle 两条线在本 job 的量级：entries/ 被 .gitignore 覆盖，干净检出
+      # 里没有 bundle.mjs，所以 size-bundle / size-bundle-copies 在 PR 上读到 0、
+      # 此刻不拦。它们要在产物真正构建出来的地方才咬得住（build-executables /
+      # dual-channel-release）。把 bundle 天花板接进构建链是后续项，本步先让
+      # 「提交即变大」这条可拦。
+      #
+      # workdir 是 report 模式（基线 lineModes），不阻断——数据家还没外部化完，
+      # 先观察。residue / bundle / bundle-copies 是 hard 模式。
+      - name: Check repo size budget (tracked source must not grow)
+        run: node scripts/ci/check-repo-size.js --strict
+
+      # 交付体积预算线（管「用户真正下载的那一坨」，与上面那条分工）：
+      # check-repo-size 管仓库与工作目录，本条管分发物本体（wheel / npm 包 / asar /
+      # apk / web dist）。此前后者一道门都没有 —— 桌面端 Electron 基座 321.5 MB、
+      # monaco 94.2 MB 都不在任何预算线内。
+      # 产物没构建的渠道判「无量」不算违规，所以 PR 上不会误红。
+      - name: Check delivery size budget (user-facing artifacts must not grow)
+        run: node scripts/ci/check-delivery-size.js --strict
+
+      # npm 岛二进制出处台账。动机：2026-11-25 对抗验证实测，两棵 npm 岛里的二进制
+      # 此前没有任何统一记录，最极端的是 brand 岛 ffmpeg-static 的 ffmpeg.exe
+      # （78.96 MB）—— 锁文件条目没有 resolved 也没有 integrity，安装脚本不做校验，
+      # 下载 URL 还能被环境变量改写。pin-npm-island-binaries.js 把每条二进制的
+      # 路径/字节/SHA256/来源包与版本/锁文件校验状态/恢复命令固化成进库清单，
+      # --check 只比对不写。二进制被换掉而清单没更新 ⇒ 红。
+      # 两棵岛不在 pnpm workspace 里，CI 的 install:core 不装它们，所以脚本在
+      # 「一棵都没装」时明确 skip 而不是判红（否则这道门在 CI 上恒红）。
+      - name: Check npm island binary provenance manifest
+        run: node scripts/ci/pin-npm-island-binaries.js --check
 
       # 治理总纲入口、根检查链与 PR gate 必须同时可达，避免文档或守卫静默脱钩。
       - name: Check governance rules
