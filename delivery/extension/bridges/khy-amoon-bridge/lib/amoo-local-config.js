@@ -103,7 +103,7 @@ function ensureZcodeProvider(options = {}) {
   const models = existing && existing.config && Array.isArray(existing.config.personalModelIds)
     && existing.config.personalModelIds.length ? existing.config.personalModelIds : DEFAULTS.models.slice();
   const valid = existing
-    && existing.config && existing.config.api && existing.config.api.baseUrl === DEFAULTS.baseUrl
+    && existing.config && existing.config.api && existing.config.api.baseUrl === DEFAULT_BASE_URL
     && existing.config.access && existing.config.access.apiKey === expectedToken
     && models.every((modelId) => modelRules.some((rule) => (
       rule && rule.providerId === DEFAULTS.providerId && rule.modelId === modelId
@@ -120,7 +120,7 @@ function ensureZcodeProvider(options = {}) {
     config: {
       group: 'standard-personal',
       access: { type: 'api-key', apiKey: expectedToken },
-      api: { type: 'openai-chat-completions', baseUrl: DEFAULTS.baseUrl },
+      api: { type: 'openai-chat-completions', baseUrl: DEFAULT_BASE_URL },
       personalModelIds: models,
       modelOrder: models,
     },
