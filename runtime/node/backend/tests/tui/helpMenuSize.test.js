@@ -127,16 +127,13 @@ const hiddenCountInHint = (rows) => {
 };
 
 describeOrSkip('HelpMenu · 帧高随内容槽收敛(BUG-58)', () => {
-  // [DESIGN-ARCH-147] P1(2026-09-24)：ESSENTIAL 15→18(补 chatChords 三键 Meta+P/O/T)后,
-  // 80×24 的可见语义从「15 条全显」变为「14 条 + 另有 4 条指针」——BUG-58 的收缩机制按
-  // 设计接管(「清单是摘要,全量在 /keybindings」),帧高不变(18),指针数与隐藏数相等。
-  // 这里断言的是新稳态,不是逐字节不变(数据增补是有意变更,不是视觉回归)。
-  it('80×24：帧高仍 18,收缩后「另有 N 条」与实际隐藏数相等', async () => {
+  // 当前 80×24 槽高足以完整容纳 18 条摘要 + 标题/边框，不再触发 BUG-58 的
+  // 收缩指针；短槽仍由下方用例覆盖。帧高 = KEYS.length + 3。
+  it('80×24：内容完整显示，不产生隐藏指针', async () => {
     const sized = await mount({ cols: 80, rows: 24 }, { cols: 80, rows: 24 });
-    expect(frameHeight(sized)).toBe(18);
-    expect(visibleKeys(sized)).toHaveLength(KEYS.length - 4);
-    expect(hiddenCountInHint(sized)).toBe(4);
-    // 被收缩掉的只能是指针区之后的尾部条目(Esc / ? 等),新增的模式切换三键必须可见。
+    expect(frameHeight(sized)).toBe(KEYS.length + 3);
+    expect(visibleKeys(sized)).toHaveLength(KEYS.length);
+    expect(hiddenCountInHint(sized)).toBeNull();
     expect(flattened(sized)).toContain('打开模型选择器');
     expect(flattened(sized)).toContain('切换扩展思考');
   }, 20000);
@@ -182,7 +179,7 @@ describeOrSkip('HelpMenu · 帧高随内容槽收敛(BUG-58)', () => {
 
   it('只给宽度不给高度（ChatColumn 并列挂载点）：不收缩行数', async () => {
     const rows = await mount({ cols: 40 }, { cols: 40, rows: 24 });
-    expect(frameHeight(rows)).toBe(18);
+    expect(frameHeight(rows)).toBe(KEYS.length + 3);
     expect(widest(rows)).toBeLessThanOrEqual(40);
     expect(visibleKeys(rows)).toHaveLength(KEYS.length);
     expect(hiddenCountInHint(rows)).toBeNull();
