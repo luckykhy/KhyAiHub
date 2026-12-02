@@ -909,13 +909,12 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
   });
 
   test('A/B/C: a success summary reaches the frame through the bridge (not a bare ✓ 完成)', async () => {
-    // grep carrying a matches array → CC-aligned content-mode summary "找到 N 行",
-    // derived in the projection from the rich result the TUI used to drop.
+    // grep carrying a matches array → content-mode summary with the real row count.
     const grep = await bridgeToolFrame('grep', { success: true, count: 7, matches: new Array(7).fill('m') });
-    expect(grep).toContain('找到 7 行');
-    // read → "已读取 <file>（N 行）".
+    expect(grep).toContain('搜索 · 7 行');
+    // read → content-mode summary with the real row count.
     const read = await bridgeToolFrame('readFile', { success: true, lines: 42, path: 'a.js' });
-    expect(read).toContain('已读取 a.js（42 行）');
+    expect(read).toContain('读取 · 42 行');
   });
 
   test('A/B/C: a non-zero shell exit code is surfaced in the summary', async () => {
@@ -1210,10 +1209,10 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     // Title reflects the actual steps (Read + Edit + Bash), not a generic label.
     expect(frame).toContain('读取');
     expect(frame).toContain('编辑');
-    expect(frame).toContain('执行命令');
-    expect(frame).toContain('3 个步骤');
-    expect(frame).toContain('✓2');
-    expect(frame).toContain('✗1');
+    expect(frame).toContain('执行');
+    expect(frame).toContain('3 步');
+    expect(frame).toContain('1 失败');
+    expect(frame).not.toContain('✓2');
     expect(frame).toContain('Ctrl+O 展开'); // collapsibility hint
     expect(frame).toContain('▸'); // collapsed caret
     // The steps and the always-on failure reason are still visible collapsed.
@@ -1225,7 +1224,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
       { name: 'readFile', input: { path: 'src/server.js' }, result: { success: true } },
       { name: 'readFile', input: { path: 'src/server.js' }, result: { success: true } },
     ], false);
-    expect(frame).toContain('读取 server.js'); // category + basename target
+    expect(frame).toContain('读取 src/server.js'); // category + full target
   });
 
   test('ProcessGroup expanded uses the open caret and drops the hint', async () => {
@@ -1245,7 +1244,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     expect(collapsed).toContain('EXIT_1');
     // Expanded brings the successful steps' arg lines back.
     const expanded = await groupFrame(GROUP3, true);
-    expect(expanded).toContain('file=a.js');
+    expect(expanded).toContain('读取 a.js');
   });
 
   test('ProcessGroup live preview always lists its steps (never folded)', async () => {
@@ -1259,7 +1258,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     const frame = stdout.getBuffer();
     instance.unmount();
     // live forces the step list open even though the global expand flag is false.
-    expect(frame).toContain('file=a.js');
+    expect(frame).toContain('读取 a.js');
     expect(frame).toContain('▾');
   });
 
@@ -1283,7 +1282,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
   test('ProcessGroup does not wrap a single tool in group chrome', async () => {
     const frame = await groupFrame([{ name: 'Read', result: { success: true } }], false);
     expect(frame).not.toContain('个步骤'); // no group header for a lone step
-    expect(frame).toContain('Read');
+    expect(frame).toContain('读取');
   });
 
   test('Transcript merges consecutive timeline tools into one named group', async () => {
@@ -1298,7 +1297,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     expect(frame).toContain('我先读取再修改'); // text explanation first
     expect(frame).toContain('读取'); // tools merged after, named by content
     expect(frame).toContain('编辑');
-    expect(frame).toContain('2 个步骤');
+    expect(frame).toContain('2 步');
   });
 
   // G-C: thinking is preserved in committed history. Collapsed shows a folded
@@ -2056,7 +2055,9 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
         updateLine: '2026-08-24 15:07 · origin/main@41b074f',
       });
       expect(props.version).toBe('1.1.11');
-      expect(props.gatewayAdapters).toBe(9);
+      expect(props.gatewayAdapters).toBe(
+        require('../../src/cli/tui/utils/bannerAdapterCount').readyAdapterCount()
+      );
       expect(props.updateLine).toBe('2026-08-24 15:07 · origin/main@41b074f');
       expect(props.contextWindow).toBe('1m 令牌');
     });
@@ -2083,7 +2084,9 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
         const props = fn({ model: 'claude-opus-5' }, { updateLine: '' });
         expect(props.updateLine).toBe('');
         expect(props.version).toBeDefined();
-        expect(props.gatewayAdapters).toBe(9);
+        expect(props.gatewayAdapters).toBe(
+          require('../../src/cli/tui/utils/bannerAdapterCount').readyAdapterCount()
+        );
       } finally {
         mod.getSourceProvenance = orig;
       }
