@@ -402,8 +402,8 @@
     },
     {
       "domain": "mobile-floating-execution-console",
-      "summary": "手机端常驻悬浮执行台：BridgeOverlayService 的折叠态三态内容、展开面板随气泡定位、AmooLoop 零 IO 执行态双行播报，以及（期 3）提示词队列与立即发送的归属真源",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayService.java",
+      "summary": "手机端常驻悬浮执行台的桥内容：BridgeOverlayContent 的五态桥灯、工作/参考区、AmooLoop 零 IO 执行态双行播报，以及提示词队列与立即发送的归属真源",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayContent.java",
       "ownedLayers": [
         "L3"
       ],
@@ -411,6 +411,7 @@
       "method": "self-developed",
       "source": null,
       "aliases": [
+        "BridgeOverlayContent",
         "BridgeOverlayService",
         "悬浮球",
         "悬浮执行台",
@@ -421,7 +422,7 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-11-10（[DESIGN-ARCH-208] 期 1，B-P1 触发 B-P2 后的能力域补登）。归属裁定：本域能力是本仓自研的既有 canonical（BridgeOverlayService + AmooLoop），不是从 Mika 移植；借鉴的只是「常驻胶囊→展开信息卡→就地追加指令」这一交互形状（idea，闭源无版本可钉，见 208 §2 P-01 第 5 字段），按 [DESIGN-ARCH-207] desktop-computer-use 的同型先例，method 刻意保持 self-developed，避免把自研能力误述为借鉴产物（B-L4 第 3 条）。pattern=Observer（悬浮框是 AmooLoop 零 IO 状态的观察者）取 docs/16_设计模式/registry/模式注册表.json 既有值；ownedLayers 只填 L3（端侧交付层，与 mobile-privileged-shell / asset-customer-panel 同层），符合 B-U5 第 1 条单实现层约束。**实施范围**：期 1（2026-11-10）落 L2 面板跟随；期 2 落 L1 折叠态三态 + L3「要做什么」零 IO 读；L4 输入队列被 Q4（输入焦点方案）/ Q5（队列持久化）阻断，仍在期 3，本域先登记其归属以免届时新建并行实现（B-U5.1）。**既有边界的追加式扩展**：DESIGN-UI.md §6.7 第 4 条与 §7.4 声明「触摸/吸边/零 IO 逻辑一律不动」，208 §1.5 已追加式说明本提案要动的正是该部分（面板跟随需要 ACTION_MOVE 同步 updateViewLayout），按 B-L3 不改写 DESIGN-UI.md 原文。真机验证项一律「待验证」，不写「已通过」。前置核实：2026-11-10 git status --porcelain 对 BridgeOverlayService.java / AmooLoop.java 为空，两份 canonical 干净、未被并行车道改动。"
+      "notes": "登记 2026-11-10（[DESIGN-ARCH-208] 期 1，B-P1 触发 B-P2 后的能力域补登）。归属裁定：本域能力是本仓自研的既有 canonical（BridgeOverlayService + AmooLoop），不是从 Mika 移植；借鉴的只是「常驻胶囊→展开信息卡→就地追加指令」这一交互形状（idea，闭源无版本可钉，见 208 §2 P-01 第 5 字段），按 [DESIGN-ARCH-207] desktop-computer-use 的同型先例，method 刻意保持 self-developed，避免把自研能力误述为借鉴产物（B-L4 第 3 条）。pattern=Observer（悬浮框是 AmooLoop 零 IO 状态的观察者）取 docs/16_设计模式/registry/模式注册表.json 既有值；ownedLayers 只填 L3（端侧交付层，与 mobile-privileged-shell / asset-customer-panel 同层），符合 B-U5 第 1 条单实现层约束。**实施范围**：期 1（2026-11-10）落 L2 面板跟随；期 2 落 L1 折叠态三态 + L3「要做什么」零 IO 读；L4 输入队列被 Q4（输入焦点方案）/ Q5（队列持久化）阻断，仍在期 3，本域先登记其归属以免届时新建并行实现（B-U5.1）。**既有边界的追加式扩展**：DESIGN-UI.md §6.7 第 4 条与 §7.4 声明「触摸/吸边/零 IO 逻辑一律不动」，208 §1.5 已追加式说明本提案要动的正是该部分（面板跟随需要 ACTION_MOVE 同步 updateViewLayout），按 B-L3 不改写 DESIGN-UI.md 原文。真机验证项一律「待验证」，不写「已通过」。前置核实：2026-11-10 git status --porcelain 对 BridgeOverlayService.java / AmooLoop.java 为空，两份 canonical 干净、未被并行车道改动。2026-12-02（[DESIGN-ARCH-238]）桥渲染与动作迁入 BridgeOverlayContent，窗口归属收口到 TaskStatusOverlayService；本域 canonical 随实现迁移，旧 BridgeOverlayService 已删除。"
     },
     {
       "domain": "mobile-local-agent-floating-composer",
@@ -618,7 +619,7 @@
       "aliases": ["统一悬浮窗", "桥任务合并", "BridgeOverlayContent", "UnifiedOverlayPolicy", "任务/桥页签"],
       "forbidden": ["第二个 overlay 根窗口", "桥内容自行 addView", "后台自动 startActivity", "停桥时撤掉任务通知", "新增悬浮窗权限"],
       "status": "active",
-      "notes": "登记 2026-12-02（[DESIGN-ARCH-238]）。实施中：桥渲染迁入 BridgeOverlayContent，TaskStatusOverlayService 成为唯一窗口所有者；真机矩阵待验收。"
+      "notes": "登记 2026-12-02（[DESIGN-ARCH-238]）。已实现：桥渲染迁入 BridgeOverlayContent，TaskStatusOverlayService 成为唯一窗口所有者。Android 定向 JVM 全绿；真机已验证单根窗口、双页签、桥刷新、Amoo 输入、IME/草稿保留、统一关闭与重启恢复、桥内容关闭时任务独立显示、resize。桥五态全组合、停桥、四种内容开关、审批、旋转/权限/boot/revive 尚未逐项真机验收。"
     },
     {
       "domain": "android-amoo-single-apk",

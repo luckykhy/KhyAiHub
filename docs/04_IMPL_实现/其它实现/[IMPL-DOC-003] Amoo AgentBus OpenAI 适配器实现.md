@@ -563,3 +563,13 @@ APK 现在：
 真机验证：把 APK endpoint 故意改成 `10.255.255.1:1`，重启后自动恢复为当前真实端点 `192.168.1.2:35615`，`agentbus_probe_ok=true`。在停止扩展 daemon、删除所有 8899 host forward 的情况下重启 APK，自检仍为 `true`，证明 APK 可脱离电脑独立连接本机 adbd。
 
 注意：APK 当前使用 Keystore 加密的 per-install 本机 token，不再接受固定 `sk-real-token`。KhyAiHub App 内 Provider 通过 MethodChannel 在内存中注入该 token；PC 扩展仍可同步文件，但外部 ZCode provider 需要单独安全配对，不能再用旧固定 token。扩展在没有配置 `sk-amoo-local-*` token 时跳过外部健康检查，状态显示 `external_not_configured`，文件同步保持健康。
+
+## 17. 主输入 amoo 直连路由修复（2026-12-02）
+
+真机现象：APK `last_success_at` 已更新、模型已返回，但 UI 的“问 amoo”旧反代卡在页面切换后丢失回复，出现“输出弹出后消失、任务完成但没有 assistant 气泡”。
+
+原因：主输入框目标为 `amoo` 时仍走 `AmooChatService` 的无障碍读屏/apex 反代卡，而不是内置 OpenAI Provider。该路径依赖 Amoo 页面可见文本，页面一切换就丢。
+
+修复：`chat_screen_new.dart` 的 `_sendMessage()` 在 `target == 'amoo'` 时改走 `_reloadConfigThenSend()` → `_dispatchSend()` → `_sendWithAgentLoop()`，即 APK 8899 直连 AgentBus。旧反代卡仅保留为显式卡片入口，不再作为主输入默认路径。
+
+APK 已构建并安装。自动化 UI 验收受手机前台应用切换干扰，未完成最终气泡持久化断言；需在手机上重发一轮确认。

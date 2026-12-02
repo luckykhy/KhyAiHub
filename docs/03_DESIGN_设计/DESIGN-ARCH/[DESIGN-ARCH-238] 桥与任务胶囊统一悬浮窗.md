@@ -1,6 +1,6 @@
 # [DESIGN-ARCH-238] 桥与任务胶囊统一悬浮窗
 
-> 状态：实施中（2026-12-02）。
+> 状态：已实现，核心真机场景通过（2026-12-02）；完整矩阵尚未全部执行。
 > 关联：[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻、[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁。
 
 ## 1. 问题
@@ -74,6 +74,14 @@
 7. IME、切页、草稿、拖动、resize、旋转/窄屏不越界。
 8. 权限撤销/恢复、进程杀死 sticky 重启、开机、PC revive 不产生第二个窗口。
 9. 轮询、审批、终态通知、boot/revive 不自动拉 Activity。
+
+### 2026-12-02 实测结果
+
+- Android 定向 JVM：`UnifiedOverlayPolicyTest`、`UnifiedOverlayArchitectureTest`、`OverlayUiTest`、`AmooCommandRouteTest` 全部通过。
+- Dart 定向 analyze：0 error；7 条既有 info（空 catch / deprecated material import）。
+- 真机通过：升级安装保留数据；同一时刻只有一个 Khy overlay 根窗口；任务/桥页签切换；桥页渲染与刷新；Amoo 输入打开 `PromptInputActivity` 后统一窗收起；任务 composer 调起 IME；任务→桥→任务切页保留草稿；× 关闭后桥/任务服务继续；重启尊重 `unified_dismissed`；恢复显示后单根窗口回来；桥内容关闭时任务独立显示且页签栏隐藏；resize handle 调整高度。
+- 真机未逐项执行：桥五态全组合、停桥/重启桥、复制令牌、发送 Amoo、四种内容开关组合、审批强制页签、旋转/窄屏、权限撤销/恢复、开机与 PC revive。上述项目不得据此记为已通过。
+- 交付 APK：`app-debug-unified-bridge-task.apk`，220,604,032 字节，SHA-256 `e66d797eebb392d0bbad4e9de50e6651fa7d43ca2ccb9a73bda0672256c5b24f`；真机 `base.apk` 哈希一致。
 
 ## 5. 非目标
 
