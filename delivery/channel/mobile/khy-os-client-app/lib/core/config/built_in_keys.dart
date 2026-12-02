@@ -38,6 +38,19 @@ library;
 
 import 'endpoint_defaults.dart';
 
+export 'endpoint_defaults.dart' show kAmooLocalBaseUrl;
+
+const List<String> kAmooLocalModels = [
+  'openclaw/default',
+  'openclaw/main',
+  'openclaw/proactive',
+  'openclaw/task-bot',
+];
+
+/// Exact-match only: the runtime bearer must never be sent to a lookalike
+/// host, a different port, or a path that merely starts with the Amoo URL.
+bool isAmooLocalBaseUrl(String baseUrl) => baseUrl.trim() == kAmooLocalBaseUrl;
+
 class BuiltInKeys {
   static const _k0 = 0xA3, _k1 = 0x5F, _k2 = 0xC2, _k3 = 0x1B;
   static List<int> get _xorKey => [_k0, _k1, _k2, _k3];
@@ -137,8 +150,11 @@ class BuiltInKeys {
       keyField: 0,
       defaultModel: 'claude-sonnet-4-5',
       models: [
-        'claude-sonnet-4-5', 'claude-opus-4-5',
-        'gemini-3-flash', 'gemini-2.5-pro', 'gemini-3.1-pro',
+        'claude-sonnet-4-5',
+        'claude-opus-4-5',
+        'gemini-3-flash',
+        'gemini-2.5-pro',
+        'gemini-3.1-pro',
       ],
     ),
     'Command Code': _KeyEntry(
@@ -147,7 +163,10 @@ class BuiltInKeys {
       defaultModel: 'claude-sonnet-5',
       models: [
         // Claude
-        'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-opus-5', 'claude-opus-4-8',
+        'claude-sonnet-5',
+        'claude-sonnet-4-6',
+        'claude-opus-5',
+        'claude-opus-4-8',
         'claude-fable-5', 'claude-fable-5-1', 'claude-haiku-4-5-20251001',
         'claude-opus-4-7',
         // GPT
@@ -155,7 +174,8 @@ class BuiltInKeys {
         'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex',
         // DeepSeek
         'deepseek/deepseek-v4-pro', 'deepseek/deepseek-v4-flash',
-        'deepseek/deepseek-v4-flash-fast', 'deepseek/deepseek-v4-flash-vision-exp',
+        'deepseek/deepseek-v4-flash-fast',
+        'deepseek/deepseek-v4-flash-vision-exp',
         // Kimi
         'moonshotai/Kimi-K3', 'moonshotai/Kimi-K2.5', 'moonshotai/Kimi-K2.6',
         'moonshotai/Kimi-K2.7-Code', 'moonshotai/Kimi-K2.7-Code-Highspeed',
@@ -163,7 +183,9 @@ class BuiltInKeys {
         'zai-org/GLM-5.3', 'zai-org/GLM-5.2', 'zai-org/GLM-5',
         'zai-org/GLM-5.1', 'zai-org/GLM-5.2-Fast', 'z-ai/glm-5.3-flash',
         // MiniMax
-        'MiniMaxAI/MiniMax-M3', 'MiniMaxAI/MiniMax-M2.5', 'MiniMaxAI/MiniMax-M2.7',
+        'MiniMaxAI/MiniMax-M3',
+        'MiniMaxAI/MiniMax-M2.5',
+        'MiniMaxAI/MiniMax-M2.7',
         'minimax/minimax-m3-free',
         // Xiaomi
         'xiaomi/mimo-v2.5-pro', 'xiaomi/mimo-v2.5',
@@ -204,12 +226,27 @@ class BuiltInKeys {
       keyField: 3,
       defaultModel: 'deepseek-v4-pro',
       models: [
-        'grok-4.5', 'gpt-5.6-luna', 'glm-5.3', 'glm-5.2', 'glm-5.1',
-        'kimi-k3', 'kimi-k2.7-code', 'kimi-k2.6',
-        'mimo-v2.5', 'mimo-v2.5-pro',
-        'minimax-m3', 'minimax-m2.7', 'minimax-m2.5',
-        'qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus',
-        'deepseek-v4-pro', 'deepseek-v4-flash', 'hy3', 'ox-alpha-free',
+        'grok-4.5',
+        'gpt-5.6-luna',
+        'glm-5.3',
+        'glm-5.2',
+        'glm-5.1',
+        'kimi-k3',
+        'kimi-k2.7-code',
+        'kimi-k2.6',
+        'mimo-v2.5',
+        'mimo-v2.5-pro',
+        'minimax-m3',
+        'minimax-m2.7',
+        'minimax-m2.5',
+        'qwen3.8-max',
+        'qwen3.7-max',
+        'qwen3.7-plus',
+        'qwen3.6-plus',
+        'deepseek-v4-pro',
+        'deepseek-v4-flash',
+        'hy3',
+        'ox-alpha-free',
       ],
     ),
     'OpenRouter': _KeyEntry(
@@ -217,7 +254,8 @@ class BuiltInKeys {
       keyField: -1,
       defaultModel: 'z-ai/glm-5.2:free',
       models: [
-        'z-ai/glm-5.2:free', 'cohere/north-mini-code:free',
+        'z-ai/glm-5.2:free',
+        'cohere/north-mini-code:free',
         'nvidia/nemotron-3-ultra-550b-a55b:free',
         'nvidia/nemotron-3.5-lightning:free',
         'nvidia/nemotron-3-super-120b-a12b:free',
@@ -225,8 +263,10 @@ class BuiltInKeys {
         'nvidia/nemotron-nano-9b-v2:free',
         'thinkingmachines/inkling:free',
         'thinkingmachines/inkling-small:free',
-        'poolside/laguna-s-2.1:free', 'poolside/laguna-xs-2.1:free',
-        'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free',
+        'poolside/laguna-s-2.1:free',
+        'poolside/laguna-xs-2.1:free',
+        'google/gemma-4-31b-it:free',
+        'google/gemma-4-26b-a4b-it:free',
         'dots-studio/dots-3-note-preview:free',
         'minimax/minimax-m3:free',
         'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
@@ -246,10 +286,18 @@ class BuiltInKeys {
       keyField: 5,
       defaultModel: 'agnes-2.5-flash',
       models: [
-        'agnes-2.0-flash', 'agnes-2.5-flash', 'agnes-2.5-pro-alpha',
-        'agnes-2.5-pro-beta', 'agnes-2.5-pro', 'agnes-3.0-flash',
-        'agnes-image-2.0-flash', 'agnes-image-2.1-flash', 'agnes-image-2.5-flash',
-        'agnes-video-v2.0', 'agnes-video-2.5', 'agnes-video-2.5-flash',
+        'agnes-2.0-flash',
+        'agnes-2.5-flash',
+        'agnes-2.5-pro-alpha',
+        'agnes-2.5-pro-beta',
+        'agnes-2.5-pro',
+        'agnes-3.0-flash',
+        'agnes-image-2.0-flash',
+        'agnes-image-2.1-flash',
+        'agnes-image-2.5-flash',
+        'agnes-video-v2.0',
+        'agnes-video-2.5',
+        'agnes-video-2.5-flash',
       ],
     ),
     'StepFun': _KeyEntry(
@@ -263,6 +311,15 @@ class BuiltInKeys {
       keyField: -2,
       defaultModel: 'mimo-v2.6-flash-free',
       models: zenFreeModels,
+    ),
+
+    /// On-device Amoo assistant. No remote account key exists; Dart obtains a
+    /// per-install loopback bearer from Android Keystore at request time.
+    'Amoo · 本机助手': _KeyEntry(
+      baseUrl: kAmooLocalBaseUrl,
+      keyField: -3,
+      defaultModel: 'openclaw/default',
+      models: kAmooLocalModels,
     ),
 
     // ── 端点隐藏的两个提供商 ──
@@ -311,18 +368,31 @@ class BuiltInKeys {
 
   static String _getKeyFor(int keyField) {
     switch (keyField) {
-      case 0: return _decode(_supxh);
-      case 1: return _decode(_commandcode);
-      case 2: return _decode(_glm);
-      case 3: return _decode(_opencodego);
-      case 4: return _decode(_sensenova);
-      case 5: return _decode(_agnes);
-      case 6: return _decode(_stepfun);
+      case 0:
+        return _decode(_supxh);
+      case 1:
+        return _decode(_commandcode);
+      case 2:
+        return _decode(_glm);
+      case 3:
+        return _decode(_opencodego);
+      case 4:
+        return _decode(_sensenova);
+      case 5:
+        return _decode(_agnes);
+      case 6:
+        return _decode(_stepfun);
       // 免费档没有账号密钥，但请求仍要发一个 bearer；上游认的是 public。
       // 这里回 public 而不是空串，才能让 AppConfig.effectiveApiKey /
       // isConfigured 把 Zen 当成"可用"，否则选它等于选了一个发不出请求的项。
-      case -2: return _publicKey;
-      default: return '';
+      case -2:
+        return _publicKey;
+      // Amoo's per-install bearer is resolved from Android Keystore at request
+      // time and must never appear in this registry or in persisted config.
+      case -3:
+        return '';
+      default:
+        return '';
     }
   }
 
@@ -351,6 +421,7 @@ class BuiltInKeys {
         endpointConfigured: url.isNotEmpty,
         apiKey: key,
         keyless: entry.value.keyField == -2,
+        runtimeCredential: entry.value.keyField == -3,
         defaultModel: entry.value.defaultModel,
         models: entry.value.models,
       );
@@ -464,12 +535,16 @@ class BuiltInProvider {
   /// 选中它也发不出请求——界面必须说清，不能给一个能点却连不上的选项。
   final bool endpointConfigured;
 
-  /// 免费档：不需要用户填 key，bearer 是 `public`。
+  /// Free tier: no account key; the request bearer is `public`.
   ///
   /// 与 [hasKey] 分开：`hasKey` 回答的是"有没有账号密钥"，免费档的答案永远是
   /// "没有"，但它照样能发请求。把两件事塞进同一个 getter，界面就会对免费档
   /// 说「无内置密钥」、failover 也会把它从候选里排除。
   final bool keyless;
+
+  /// The bearer is created by the native runtime and held only in memory.
+  /// It is intentionally absent from [apiKey], so no serializer can persist it.
+  final bool runtimeCredential;
 
   const BuiltInProvider({
     required this.baseUrl,
@@ -478,12 +553,15 @@ class BuiltInProvider {
     required this.models,
     this.endpointConfigured = true,
     this.keyless = false,
+    this.runtimeCredential = false,
   });
 
   bool get hasKey => apiKey.isNotEmpty && apiKey != 'public';
 
-  /// 现在能不能发请求：端点配了、且手上有一把能用的 bearer（账号 key 或 public）。
-  bool get canSend => endpointConfigured && apiKey.isNotEmpty;
+  /// 现在能不能发请求：端点配了、且手上有一把能用的 bearer（账号 key、public，
+  /// 或原生运行时凭证）。
+  bool get canSend =>
+      endpointConfigured && (apiKey.isNotEmpty || runtimeCredential);
 
   /// 这一项现在能不能用：端点得在，钥匙要么内置要么用户自备。
   bool get usable => endpointConfigured;

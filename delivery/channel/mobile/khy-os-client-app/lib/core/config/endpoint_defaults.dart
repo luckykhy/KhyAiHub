@@ -85,3 +85,10 @@ const String kAmooMirrorMockPort = '8931';
 
 /// 真组合，不是第二个字面量：改端口只改上面那一行。
 const String kAmooMirrorMockBaseUrl = 'http://$kAmooMirrorMockHost:$kAmooMirrorMockPort';
+
+/// Amoo 本地 OpenAI 兼容端点的默认回环地址。
+///
+/// 与 mock 端点同一条规则：主机与端口只在默认值真源里出现，消费方引用组合常量。
+const String kAmooLocalHost = '127.0.0.1';
+const String kAmooLocalPort = '8899';
+const String kAmooLocalBaseUrl = 'http://$kAmooLocalHost:$kAmooLocalPort/v1';

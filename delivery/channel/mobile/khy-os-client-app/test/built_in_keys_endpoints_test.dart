@@ -66,6 +66,39 @@ void main() {
       expect(p.apiKey, isEmpty);
       expect(p.hasKey, false);
     });
+
+    test('Amoo 本机助手使用运行时凭证，不携带静态 key', () {
+      final p = BuiltInKeys.providers['Amoo · 本机助手']!;
+      expect(p.baseUrl, 'http://127.0.0.1:8899/v1');
+      expect(p.defaultModel, 'openclaw/default');
+      expect(p.models, const [
+        'openclaw/default',
+        'openclaw/main',
+        'openclaw/proactive',
+        'openclaw/task-bot',
+      ]);
+      expect(p.apiKey, isEmpty);
+      expect(p.hasKey, false);
+      expect(p.keyless, false);
+      expect(p.runtimeCredential, true);
+      expect(p.canSend, true);
+      expect(BuiltInKeys.builtInPoolEntry(p.baseUrl), isNull);
+    });
+
+    test('Amoo URL 只做精确匹配，避免把令牌发给仿冒端点', () {
+      expect(isAmooLocalBaseUrl('http://127.0.0.1:8899/v1'), true);
+      for (final url in const [
+        'http://127.0.0.1:8899/v1/',
+        'http://127.0.0.1:8899/v10',
+        'http://127.0.0.1:8899/v1.evil',
+        'http://127.0.0.1:8898/v1',
+        'http://localhost:8899/v1',
+        'https://127.0.0.1:8899/v1',
+        'http://127.0.0.1:8899/v1?next=https://evil.example',
+      ]) {
+        expect(isAmooLocalBaseUrl(url), false, reason: url);
+      }
+    });
   });
 
   group('endpoint hiding', () {
@@ -91,9 +124,14 @@ void main() {
     });
 
     test('matchBaseUrl 仍能命中老 8 项', () {
-      expect(BuiltInKeys.matchBaseUrl('https://opencode.ai/zen/v1'),
-          'OpenCode Zen');
-      expect(BuiltInKeys.matchBaseUrl('https://apihub.agnes-ai.com/v1'), 'Agnes');
+      expect(
+        BuiltInKeys.matchBaseUrl('https://opencode.ai/zen/v1'),
+        'OpenCode Zen',
+      );
+      expect(
+        BuiltInKeys.matchBaseUrl('https://apihub.agnes-ai.com/v1'),
+        'Agnes',
+      );
     });
   });
 
@@ -101,10 +139,12 @@ void main() {
     // 不依赖被测代码自己的 _decode——那会变成自己证明自己。
     // 这里按 built_in_keys.dart 文件顶部落下的常量独立实现一遍。
     const key = [0xA3, 0x5F, 0xC2, 0x1B];
-    List<int> encode(String s) =>
-        [for (var i = 0; i < s.length; i++) s.codeUnitAt(i) ^ key[i % 4]];
-    String decode(List<int> b) =>
-        String.fromCharCodes([for (var i = 0; i < b.length; i++) b[i] ^ key[i % 4]]);
+    List<int> encode(String s) => [
+      for (var i = 0; i < s.length; i++) s.codeUnitAt(i) ^ key[i % 4],
+    ];
+    String decode(List<int> b) => String.fromCharCodes([
+      for (var i = 0; i < b.length; i++) b[i] ^ key[i % 4],
+    ]);
 
     test('空数组解出空串（仓库态）', () {
       expect(decode(const []), isEmpty);
@@ -124,8 +164,10 @@ void main() {
 
     test('同一个串编码两次结果相同（生成器幂等）', () {
       // gen_keys.py --check 靠逐字节比较判定一致；编码不确定就没法比。
-      expect(encode('https://gw.example.internal/v1'),
-          encode('https://gw.example.internal/v1'));
+      expect(
+        encode('https://gw.example.internal/v1'),
+        encode('https://gw.example.internal/v1'),
+      );
     });
   });
 

@@ -1,8 +1,10 @@
 // khy-canary: Khy-20261101-069-BTPTFW0P
 import 'package:dio/dio.dart';
+
 import '../config/built_in_keys.dart';
 import '../gateway/zen_gate.dart';
 import '../gateway/zen_models.dart';
+import '../services/amoo_local_credential.dart';
 
 /// 模型信息
 class ModelInfo {
@@ -25,14 +27,23 @@ class ModelInfo {
 
 /// 模型注册表：从各 provider 获取可用模型列表
 class ModelRegistry {
-  static final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-  ));
+  static final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+    ),
+  );
 
   /// 从指定 provider 获取模型列表
-  static Future<List<ModelInfo>> fetchModels(String baseUrl, String apiKey) async {
+  static Future<List<ModelInfo>> fetchModels(
+    String baseUrl,
+    String apiKey,
+  ) async {
     try {
+      final requestKey = await AmooLocalCredential.instance.resolve(
+        baseUrl: baseUrl,
+        configuredKey: apiKey,
+      );
       final resp = await _dio.get(
         '$baseUrl/models',
         options: Options(
@@ -40,14 +51,14 @@ class ModelRegistry {
           // 在手机上会得到 403，看起来像 key 无效。
           headers: await ZenGate.requestHeaders(
             baseUrl: baseUrl,
-            apiKey: apiKey,
+            apiKey: requestKey,
           ),
         ),
       );
       final data = resp.data as Map<String, dynamic>;
       final models = data['data'] as List?;
       if (models == null) return [];
-      
+
       final parsed = models
           .map((m) => ModelInfo.fromJson(m as Map<String, dynamic>, baseUrl))
           .toList();
@@ -55,9 +66,8 @@ class ModelRegistry {
       // 而用户看不出区别。远端目录与随包清单走同一条过滤规则。
       if (!ZenGate.isZenEndpoint(baseUrl)) return parsed;
       final kept = (await ZenModelCatalog.filterFree(
-              parsed.map((m) => m.id).toList()))
-          .map((id) => id.toLowerCase())
-          .toSet();
+        parsed.map((m) => m.id).toList(),
+      )).map((id) => id.toLowerCase()).toSet();
       return parsed.where((m) => kept.contains(m.id.toLowerCase())).toList();
     } catch (e) {
       return [];
@@ -67,20 +77,20 @@ class ModelRegistry {
   /// 从所有内置 provider 获取模型列表
   static Future<Map<String, List<ModelInfo>>> fetchAllModels() async {
     final result = <String, List<ModelInfo>>{};
-    
+
     for (final entry in BuiltInKeys.providers.entries) {
       final provider = entry.key;
       final p = entry.value;
       // canSend 而不是 hasKey：免费档（bearer=public）没有账号密钥，但发得出去。
       // 用 hasKey 过滤会让这类通道永远拿不到远端目录，只能等发版。
       if (!p.canSend) continue;
-      
+
       final models = await fetchModels(p.baseUrl, p.apiKey);
       if (models.isNotEmpty) {
         result[provider] = models;
       }
     }
-    
+
     return result;
   }
 
@@ -91,11 +101,9 @@ class ModelRegistry {
     final ids = ZenGate.isZenEndpoint(p.baseUrl)
         ? ZenModelCatalog.filterFreeStatic(p.models)
         : p.models;
-    return ids.map((id) => ModelInfo(
-      id: id,
-      name: id,
-      provider: providerName,
-    )).toList();
+    return ids
+        .map((id) => ModelInfo(id: id, name: id, provider: providerName))
+        .toList();
   }
 
   /// 获取所有 provider 及其默认模型

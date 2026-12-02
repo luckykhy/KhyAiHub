@@ -29,11 +29,10 @@ class AmooChatService {
 
   static const Duration _callTimeout = Duration(seconds: 8);
 
-  /// apex 直连这条路自己断了时，原生侧写进 error 的机器哨兵。
-  /// 原值在 AmooApexLink.kt:50（ERR_PROVIDER_ERROR），两侧必须逐字一致——
-  /// 判据用整串相等，不用「包含 apex」这类前缀：那会把「读不到 Amoo 的窗口」
-  /// 也框进来，而后者的下一步是把 amoo 调到前台，不是换条路。
-  static const _apexBridgeDown = 'apex-bridge-provider-down';
+  /// 直连 hidden API 不可用 / 超时 / 目标执行失败的机器哨兵。
+  /// 旧壳的 provider-down 仍识别，保证同一 Dart 契约可降级。
+  static const _apexBridgeDown = 'apex-unavailable';
+  static const _legacyApexBridgeDown = 'apex-bridge-provider-down';
 
   /// 这一轮已经改走读屏路由没有。只降一级：读屏也断的话再降就是死循环。
   static var _onScreenRoute = false;
@@ -197,7 +196,11 @@ class AmooChatService {
     if (!o.ok || o.state != AmooAskState.failed) return null;
     if (_onScreenRoute) return null;
     if (_roundPrompt.isEmpty) return null;
-    if (!o.error.contains(_apexBridgeDown)) return null;
+    final directFailure = o.error.contains(_apexBridgeDown) ||
+        o.error.contains(_legacyApexBridgeDown) ||
+        o.error.contains('apex-call-timeout') ||
+        o.error.contains('apex-target-failed');
+    if (!directFailure) return null;
     return o.error;
   }
 

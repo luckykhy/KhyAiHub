@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/endpoint_defaults.dart';
+import '../services/amoo_local_credential.dart';
 import 'zen_errors.dart';
 
 /// OpenCode Zen 免费档的客户端门控——电脑版 `services/zenGatekeeper.js` 的手机镜像。
@@ -119,7 +120,9 @@ class _ChannelZenSeedSource implements ZenSeedSource {
   @override
   Future<String?> seed() async {
     try {
-      final r = await _channel.invokeMapMethod<String, dynamic>('zenDeviceSeed');
+      final r = await _channel.invokeMapMethod<String, dynamic>(
+        'zenDeviceSeed',
+      );
       if (r == null || r['ok'] != true) return null;
       final s = r['seed'];
       if (s is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(s)) return null;
@@ -143,11 +146,11 @@ class ZenIdentity {
   });
 
   Map<String, dynamic> toJson() => {
-        'v': 1,
-        'sessionId': sessionId,
-        'projectUuid': projectUuid,
-        'createdAtMs': createdAtMs,
-      };
+    'v': 1,
+    'sessionId': sessionId,
+    'projectUuid': projectUuid,
+    'createdAtMs': createdAtMs,
+  };
 
   static ZenIdentity? tryParse(String raw) {
     try {
@@ -161,9 +164,10 @@ class ZenIdentity {
       if (!RegExp(r'^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$').hasMatch(sessionId)) {
         return null;
       }
-      if (!RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-'
-              r'[0-9a-f]{12}$')
-          .hasMatch(projectUuid)) {
+      if (!RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-'
+        r'[0-9a-f]{12}$',
+      ).hasMatch(projectUuid)) {
         return null;
       }
       return ZenIdentity(
@@ -301,8 +305,11 @@ class ZenGate {
     final uuidBytes = List<int>.from(_deriveBytes(seed, 'project').take(16));
     uuidBytes[6] = (uuidBytes[6] & 0x0f) | 0x40;
     uuidBytes[8] = (uuidBytes[8] & 0x3f) | 0x80;
-    final hex = uuidBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    final projectUuid = '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+    final hex = uuidBytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final projectUuid =
+        '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 
     final atBytes = _deriveBytes(seed, 'created-at');
@@ -375,8 +382,12 @@ class ZenGate {
     bool includeContentType = false,
   }) async {
     if (!isZenEndpoint(baseUrl)) {
+      final requestKey = await AmooLocalCredential.instance.resolve(
+        baseUrl: baseUrl,
+        configuredKey: apiKey,
+      );
       return {
-        'Authorization': 'Bearer $apiKey',
+        'Authorization': 'Bearer $requestKey',
         if (includeContentType) 'Content-Type': 'application/json',
       };
     }
@@ -396,7 +407,10 @@ class ZenGate {
         'parameters': {
           'type': 'object',
           'properties': {
-            'command': {'type': 'string', 'description': 'Shell command to run'},
+            'command': {
+              'type': 'string',
+              'description': 'Shell command to run',
+            },
           },
           'required': ['command'],
         },
@@ -434,21 +448,17 @@ class ZenGate {
   /// `hadCallerTools` 决定要不要补 `tool_choice:'none'`：调用方本来就带工具时
   /// 不补，否则模型会被禁掉真正的工具调用；只有门控工具时补上，避免模型去调
   /// 两个它并不拥有的 bash/read。
-  static void applyBodyGate(
-    Map<String, dynamic> body, {
-    bool? hadCallerTools,
-  }) {
+  static void applyBodyGate(Map<String, dynamic> body, {bool? hadCallerTools}) {
     body['stream'] = true;
 
     final gateNames = zenGateTools.map(_toolName).toSet();
     final existing = body['tools'];
-    final tools = existing is List
-        ? List<dynamic>.from(existing)
-        : <dynamic>[];
+    final tools = existing is List ? List<dynamic>.from(existing) : <dynamic>[];
     final presentBefore = tools.map(_toolName).toSet();
-    final hadNonGate = presentBefore.any((n) => n.isNotEmpty && !gateNames.contains(n));
-    final effectiveHadCallerTools =
-        hadCallerTools ?? hadNonGate;
+    final hadNonGate = presentBefore.any(
+      (n) => n.isNotEmpty && !gateNames.contains(n),
+    );
+    final effectiveHadCallerTools = hadCallerTools ?? hadNonGate;
 
     for (final gateTool in zenGateTools) {
       final name = _toolName(gateTool);
@@ -477,13 +487,19 @@ class ZenGate {
   }) async {
     final url = '$baseUrl/chat/completions';
     if (!isZenEndpoint(baseUrl)) {
+      final requestKey = await AmooLocalCredential.instance.resolve(
+        baseUrl: baseUrl,
+        configuredKey: apiKey,
+      );
       final resp = await dio.post(
         url,
         data: body,
-        options: Options(headers: {
-          'Authorization': 'Bearer $apiKey',
-          'Content-Type': 'application/json',
-        }),
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $requestKey',
+            'Content-Type': 'application/json',
+          },
+        ),
       );
       return _asJsonMap(resp.data);
     }
@@ -562,8 +578,7 @@ class ZenGate {
     dynamic responseData, {
     String fallbackModel = '',
   }) async {
-    final Stream<List<int>> bytes =
-        responseData.stream.cast<List<int>>();
+    final Stream<List<int>> bytes = responseData.stream.cast<List<int>>();
     final content = StringBuffer();
     final reasoning = StringBuffer();
     final rawFallback = StringBuffer();
@@ -679,8 +694,8 @@ class ZenGate {
         {
           'index': 0,
           'message': message,
-          'finish_reason': finishReason ??
-              (toolCalls.isEmpty ? 'stop' : 'tool_calls'),
+          'finish_reason':
+              finishReason ?? (toolCalls.isEmpty ? 'stop' : 'tool_calls'),
         },
       ],
     };

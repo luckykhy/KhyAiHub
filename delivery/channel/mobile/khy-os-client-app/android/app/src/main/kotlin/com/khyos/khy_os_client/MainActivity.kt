@@ -37,6 +37,8 @@ import com.khyos.khy_os_client.bridge.DeviceIdentity
 import com.khyos.khy_os_client.bridge.DriverGate
 import com.khyos.khy_os_client.bridge.HttpBridge
 import com.khyos.khy_os_client.bridge.NetCapture
+import com.khyos.khy_os_client.bridge.amoo.AmooMitmController
+import com.khyos.khy_os_client.bridge.amoo.AmooTlsMitmServer
 import com.khyos.khy_os_client.bridge.ShellLevelPolicy
 import com.khyos.khy_os_client.bridge.ShellSidecarClient
 import com.khyos.khy_os_client.bridge.Tools
@@ -482,6 +484,26 @@ class MainActivity : FlutterActivity() {
                 // self+tls 档的证书出口。只写证书不写私钥，且只落到 Download——
                 // 装不装是用户在系统设置里自己决定的事，我们从不代装（§10）。
                 "netCaptureExportCa" -> netCaptureReply(result) { NetCapture.exportCa() }
+
+                // --- Amoo MITM：只有设置页的显式用户操作可以到达这里 ---
+                "amooMitmStatus" -> result.success(jsonToMap(AmooMitmController.status(this)))
+                "amooMitmStart" -> {
+                    val backend = call.argument<String>("backend")
+                        ?: AmooTlsMitmServer.BACKEND_DEVICE
+                    if (call.argument<Boolean>("consent") != true) {
+                        result.success(mapOf("ok" to false, "code" to "consent_required",
+                            "message" to "需要用户明确同意"))
+                    } else {
+                        startAmooMitm(backend, result)
+                    }
+                }
+                "amooMitmStop" -> result.success(jsonToMap(AmooMitmController.stop(this)))
+                "amooMitmExportCa" -> result.success(jsonToMap(AmooMitmController.exportCa(this)))
+                // 配对码只在用户点「显示 PC 配对码」后返回一次；普通 status 永不带 token。
+                "amooMitmRevealRelayToken" -> exec.execute {
+                    val payload = jsonToMap(AmooMitmController.revealRelayToken(this))
+                    runOnUiThread { result.success(payload) }
+                }
 
                 // --- 微信 bot 通道前台服务（保活壳，轮询在 Dart 侧） ---
                 "wechatStart" -> wechatStart(result)
@@ -1622,6 +1644,15 @@ class MainActivity : FlutterActivity() {
                 startForegroundService(intent)
             }
         }
+        if (requestCode == REQ_AMOO_MITM_VPN) {
+            val backend = pendingAmooMitmBackend
+            pendingAmooMitmBackend = ""
+            if (resultCode == RESULT_OK) {
+                AmooMitmController.start(this, backend, true)
+            } else {
+                AmooMitmController.stop(this)
+            }
+        }
         if (requestCode == REQ_VPN) {
             if (resultCode == RESULT_OK) {
                 // 授权刚拿到：这时 prepare() 已返回 null，start() 会一并起代理与 VPN。
@@ -2516,6 +2547,23 @@ class MainActivity : FlutterActivity() {
      * onActivityResult 拿到 RESULT_OK 再真正 start。这样不会出现「核心已开、
      * 代理在听、但一条流量都没有」的半开状态——那种状态最难解释。
      */
+    private fun startAmooMitm(backend: String, result: MethodChannel.Result) {
+        val consent = VpnService.prepare(this)
+        if (consent != null) {
+            pendingAmooMitmBackend = backend
+            try {
+                startActivityForResult(consent, REQ_AMOO_MITM_VPN)
+                result.success(mapOf("ok" to true, "vpn" to "consent_requested",
+                    "message" to "请在系统 VPN 弹窗中允许；允许后才会启动"))
+            } catch (e: Throwable) {
+                result.success(mapOf("ok" to false, "code" to "consent_failed",
+                    "error" to (e.message ?: "")))
+            }
+            return
+        }
+        result.success(jsonToMap(AmooMitmController.start(this, backend, true)))
+    }
+
     private fun netCaptureStart(call: MethodCall, result: MethodChannel.Result) {
         if (!NetCapture.debugUnlocked(this)) {
             result.success(mapOf("ok" to false, "code" to "debug_only",
@@ -3391,6 +3439,7 @@ class MainActivity : FlutterActivity() {
         private const val SCREEN_CAPTURE_REQUEST = 1001
         private const val REQ_NOTIF = 1002
         private const val REQ_VPN = 1003
+        private const val REQ_AMOO_MITM_VPN = 1004
 
         /**
          * Also used by the native overlay's share button. The chooser is never
@@ -3423,6 +3472,10 @@ class MainActivity : FlutterActivity() {
         @JvmField
         @Volatile
         var pendingVpnTls: Boolean = false
+
+        @JvmField
+        @Volatile
+        var pendingAmooMitmBackend: String = ""
 
         // 用户挑的工作空间根。放 SharedPreferences 而不是进程字段：进程被杀后
         // 重建时要恢复，否则重启一次手机用户挑的目录就没了，而界面还显示挑过。

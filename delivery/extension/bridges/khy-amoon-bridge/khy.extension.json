@@ -2,8 +2,8 @@
   "id": "khy-amoon-bridge",
   "name": "KHY Amoon Bridge",
   "displayName": "KhyOS ↔ 手机 amoon 桥",
-  "version": "0.1.0",
-  "description": "KhyOS ↔ 手机 amoon 桥：MCP stdio 薄服务 + per-user daemon（Phase 1：8 个核心工具 + 4 个受限只读手机工具）",
+  "version": "0.2.0",
+  "description": "KhyOS ↔ 手机 amoon 桥：MCP stdio 薄服务 + per-user daemon + Amoo 文件落地/保活扩展",
   "kind": "runtime",
   "namespace": "amoon",
   "engines": {
@@ -28,7 +28,10 @@
     "phone_exec",
     "amoon_send",
     "amoon_inbox",
-    "mailbox_status"
+    "mailbox_status",
+    "amoon_artifact_sync",
+    "amoon_artifact_status",
+    "amoon_artifact_list"
   ],
   "mcp": {
     "transport": "stdio",
@@ -48,7 +51,10 @@
       "phone_exec",
       "amoon_send",
       "amoon_inbox",
-      "mailbox_status"
+      "mailbox_status",
+      "amoon_artifact_sync",
+      "amoon_artifact_status",
+      "amoon_artifact_list"
     ]
   },
   "permissions": {

@@ -113,14 +113,20 @@ class AppConfigData {
     return '';
   }
 
-  /// Whether the config is usable (has a baseUrl + effective key)
-  bool get isConfigured => baseUrl.isNotEmpty && effectiveApiKey.isNotEmpty;
+  /// True only for the exact built-in Amoo loopback endpoint.
+  bool get isAmooLocalProvider => isAmooLocalBaseUrl(baseUrl);
+
+  /// Whether the config is usable (has a baseUrl + effective key). Amoo is the
+  /// one keyless exception because its bearer lives in native process memory.
+  bool get isConfigured =>
+      baseUrl.isNotEmpty && (effectiveApiKey.isNotEmpty || isAmooLocalProvider);
 
   /// Whether we're using a built-in (non-user) key
   bool get usingBuiltInKey => !hasUserKey && hasBuiltInKey;
 
   /// Masked version of the effective key for display
   String get maskedEffectiveKey {
+    if (isAmooLocalProvider && !hasUserKey) return '本机令牌（不落盘）';
     final key = effectiveApiKey;
     if (key.length <= 16) return key;
     return '${key.substring(0, 8)}...${key.substring(key.length - 4)}';

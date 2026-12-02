@@ -84,6 +84,34 @@ void main() {
       expect(c.effectiveApiKey, 'public');
     });
 
+    test('Amoo 本机助手无远程 Key 也算已配置，且不伪造静态 token', () {
+      final c = AppConfigData(
+        baseUrl: 'http://127.0.0.1:8899/v1',
+        apiKey: '',
+        model: 'openclaw/default',
+      );
+      expect(c.isAmooLocalProvider, isTrue);
+      expect(c.isConfigured, isTrue);
+      expect(c.hasUserKey, isFalse);
+      expect(c.hasBuiltInKey, isFalse);
+      expect(c.effectiveApiKey, isEmpty);
+      expect(c.usingBuiltInKey, isFalse);
+      expect(c.maskedEffectiveKey, contains('本机令牌'));
+      expect(c.toJson()['apiKey'], isEmpty);
+      expect(c.toJson().toString(), isNot(contains('sk-amoo-')));
+    });
+
+    test('Amoo 本机助手仍优先使用用户显式填写的 Key', () {
+      final c = AppConfigData(
+        baseUrl: 'http://127.0.0.1:8899/v1',
+        apiKey: 'user-override',
+        model: 'openclaw/main',
+      );
+      expect(c.hasUserKey, isTrue);
+      expect(c.effectiveApiKey, 'user-override');
+      expect(c.isConfigured, isTrue);
+    });
+
     test('maskedApiKey shows first8...last4 for long keys', () {
       final c = AppConfigData(
         baseUrl: 'https://x.com',
