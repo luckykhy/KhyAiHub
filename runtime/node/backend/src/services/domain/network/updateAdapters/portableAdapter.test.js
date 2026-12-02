@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 
 // portableAdapter pulls in a provider extension, node-stream-zip and the update
 // index protocol at load time. Stub all three before requiring it so no real
@@ -26,7 +27,7 @@ const providerCtl = {
   runHealthCheck: async () => ({ ok: true }),
 };
 const indexCtl = { ok: true, errors: [] };
-const zipCtl = { entries: async () => ({}), extracted: [], closed: false };
+const zipCtl = { entries: async () => ({}), extracted: [], closed: false, write: null };
 
 require.cache[providerPath] = {
   id: providerPath,
@@ -59,6 +60,10 @@ require.cache[zipPath] = {
         entries: () => zipCtl.entries(),
         extract: (n, t) => {
           zipCtl.extracted.push([n, t]);
+          if (zipCtl.write && zipCtl.write[n] !== undefined) {
+            fs.mkdirSync(path.dirname(t), { recursive: true });
+            fs.writeFileSync(t, zipCtl.write[n]);
+          }
           return Promise.resolve();
         },
         close: () => {
@@ -142,10 +147,15 @@ describe('portableAdapter — _resolveIndexUrl', () => {
     // 无字面量硬编码：地址随 env 变，不含任何写死的第一方仓名。
     assert.ok(s.startsWith('https://github.com/me/repo/releases/'));
   });
-  test('未配置仓库 → 明确报错，不拼坏地址', async () => {
-    // 原默认公共仓已于 2026-10-10 删除；未配 env 时必须报错而非拼出 https://github.com//releases 。
-    await assert.rejects(() => pa._resolveIndexUrl('stable', { env: {} }), /未配置更新源/);
-    await assert.rejects(() => pa._resolveIndexUrl('dev', { env: {} }), /未配置更新源/);
+  test('未配 env → 用默认分发仓，裸装也能检查更新', async () => {
+    // 方案 §2.5 #1：裸装（不设任何 KHY_UPDATE_* env）必须能查到便携更新，
+    // 默认仓因此不再为空串。地址仍由 repository 派生，不出现 github.com//releases。
+    const repository = require('../../../../constants/serviceDefaults').UPDATE.GITHUB_REPOSITORY;
+    assert.notEqual(repository, '');
+    const s = await pa._resolveIndexUrl('stable', { env: {} });
+    assert.equal(s, `https://github.com/${repository}/releases/latest/download/update-index-stable.json`);
+    const d = await pa._resolveIndexUrl('dev', { env: {} });
+    assert.equal(d, `https://github.com/${repository}/releases/download/dev-channel/update-index-dev.json`);
   });
   test('env 覆盖仓库地址', async () => {
     const r = await pa._resolveIndexUrl('stable', { env: { KHY_UPDATE_GITHUB_REPOSITORY: 'me/repo' } });
@@ -220,6 +230,21 @@ describe('portableAdapter — _downloadFile', () => {
     await assert.rejects(() => pa._downloadFile('https://x/a.zip', dest, { size: 999, sha256: sha(chunk) }, { fetch: async () => fakeResponse([chunk]) }), /size mismatch/);
     await assert.rejects(() => pa._downloadFile('https://x/a.zip', dest, { size: chunk.length, sha256: 'bad' }, { fetch: async () => fakeResponse([chunk]) }), /sha256 mismatch/);
     assert.equal(fs.existsSync(dest), false);
+  });
+  test('进度事件带 total（方案 §2.5 偏差 4：无分母的进度等于没有进度）', async () => {
+    const chunks = [Buffer.from('abcdef'), Buffer.from('ghij')];
+    const body = Buffer.concat(chunks);
+    const dest = path.join(tmp(), 'dl3', 'a.zip');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const events = [];
+    await pa._downloadFile('https://x/a.zip', dest, { size: body.length, sha256: sha(body) }, {
+      fetch: async () => fakeResponse(chunks),
+      onProgress: event => events.push(event),
+    });
+    assert.equal(events.length, 2);
+    assert.equal(events[0].total, body.length);
+    assert.equal(events[1].total, body.length);
+    assert.equal(events[1].size, body.length);
   });
 });
 
@@ -308,6 +333,34 @@ describe('portableAdapter — applyPortable 校验闸', () => {
     const r2 = await pa.applyPortable({ stagedPath: noRoot, target: { version: '9.9.9' }, source: { root: path.join(t, 'live') } });
     assert.equal(r2.success, false);
   });
+
+  test('copyState 的摘要随 applyPortable 返回（热备回落不能静默）', async () => {
+    const t = path.join(tmp(), 'apply-copystate');
+    const live = path.join(t, 'live');
+    const staged = path.join(t, 'staged');
+    fs.mkdirSync(staged, { recursive: true });
+    fs.writeFileSync(path.join(staged, 'MANIFEST.json'), '{}');
+    fs.mkdirSync(path.join(live, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(live, 'state', 'sessions.db'), 'live-db-bytes');
+    fs.writeFileSync(path.join(live, 'keep.txt'), 'x');
+    const descriptorPath = path.join(t, 'staged.json');
+    fs.writeFileSync(descriptorPath, JSON.stringify({
+      schemaVersion: 1,
+      type: 'portable',
+      version: '9.9.9',
+      root: staged,
+    }));
+
+    const r = await pa.applyPortable(
+      { stagedPath: descriptorPath, target: { version: '9.9.9' }, source: { root: live } },
+      { healthCheck: async () => true, hotCopy: () => ({ ok: false, error: 'busy' }) }
+    );
+
+    assert.equal(r.success, true, r.error);
+    // 摘要必须落在返回体里，才能进 state.json 并由 `khy update status` 露出来。
+    assert.equal(r.stateCopy.sessionsDb, 'raw-fallback');
+    assert.equal(r.stateCopy.hotCopyError, 'busy');
+  });
 });
 
 describe('portableAdapter — checkPortable / stagePortable（索引无效路径）', () => {
@@ -337,5 +390,275 @@ describe('portableAdapter — checkPortable / stagePortable（索引无效路径
     assert.equal(r.success, false);
     assert.match(r.error, /invalid portable update index/);
     indexCtl.ok = true;
+  });
+});
+
+// ── 成员级增量（方案 [DESIGN-ARCH-232] §5.5 / §7.1）────────────────────────
+// Fixtures are synthesised here: no network, no real zip. The fetcher only needs
+// dataOffset/compressedSize/sha256 to line up with the bytes served for a Range,
+// so a concatenation of stored/deflated member bodies is enough.
+function buildMembersFixture(spec) {
+  const parts = [];
+  const members = [];
+  let offset = 0;
+  for (const item of spec) {
+    const stored = item.method === 8 ? zlib.deflateRawSync(item.content) : item.content;
+    members.push({
+      path: item.path,
+      method: item.method,
+      dataOffset: offset,
+      compressedSize: stored.length,
+      size: item.content.length,
+      sha256: sha(item.content),
+    });
+    parts.push(stored);
+    offset += stored.length;
+  }
+  const archive = Buffer.concat(parts);
+  return {
+    archive,
+    table: { schemaVersion: 1, format: 'khy-zip-members', archive: { size: archive.length, sha256: sha(archive) }, members },
+  };
+}
+
+function assetResponse(buffer, meta = {}) {
+  const status = meta.status === undefined ? 200 : meta.status;
+  const headers = {};
+  for (const [key, value] of Object.entries(meta.headers || {})) headers[key.toLowerCase()] = value;
+  let sent = false;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    url: meta.url || '',
+    headers: { get: name => headers[String(name).toLowerCase()] ?? null },
+    body: {
+      getReader() {
+        return {
+          read() {
+            if (sent) return Promise.resolve({ done: true });
+            sent = true;
+            return Promise.resolve({ value: buffer, done: false });
+          },
+          cancel() {
+            return Promise.resolve();
+          },
+        };
+      },
+    },
+  };
+}
+
+function stageFixture() {
+  const bundle = Buffer.from('// khy bundle\n' + 'export const x = 1;\n'.repeat(32));
+  const node = Buffer.alloc(200 * 1024, 0x5a);
+  const info = Buffer.from('{"version":"9.9.9"}');
+  const manifest = Buffer.from('{"schemaVersion":1,"files":[]}');
+  const built = buildMembersFixture([
+    { path: 'runtime/khy/bundle.mjs', content: bundle, method: 8 },
+    { path: 'runtime/node/node.exe', content: node, method: 0 },
+    { path: 'BUILD-INFO.json', content: info, method: 8 },
+    { path: 'MANIFEST.json', content: manifest, method: 0 },
+  ]);
+  const tableGz = zlib.gzipSync(Buffer.from(JSON.stringify(built.table)));
+  const artifact = {
+    kind: 'portable-runtime',
+    target: providerCtl.normalizeTarget(process.platform, 'x64'),
+    version: '9.9.9',
+    commit: 'c',
+    url: 'https://github.com/o/r/releases/download/v9.9.9/portable-runtime-9.9.9-win-x64.zip',
+    size: built.archive.length,
+    sha256: sha(built.archive),
+    members: {
+      url: 'https://github.com/o/r/releases/download/v9.9.9/members-abcdef123456.json.gz',
+      size: tableGz.length,
+      sha256: sha(tableGz),
+    },
+  };
+  const liveManifest = {
+    schemaVersion: 1,
+    files: [
+      { path: 'runtime/khy/bundle.mjs', size: bundle.length, sha256: sha(bundle) },
+      { path: 'runtime/node/node.exe', size: node.length, sha256: sha(node) },
+      // drifted on purpose: this member must be fetched, not reused
+      { path: 'BUILD-INFO.json', size: 1, sha256: sha(Buffer.from('stale')) },
+    ],
+  };
+  const contents = {
+    'runtime/khy/bundle.mjs': bundle,
+    'runtime/node/node.exe': node,
+    'BUILD-INFO.json': info,
+    'MANIFEST.json': manifest,
+  };
+  return { archive: built.archive, table: built.table, tableGz, artifact, liveManifest, contents };
+}
+
+function writeLiveTree(root, fixture) {
+  for (const [relative, content] of Object.entries(fixture.contents)) {
+    if (relative === 'MANIFEST.json') continue;
+    const target = path.join(root, ...relative.split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  fs.writeFileSync(path.join(root, 'MANIFEST.json'), JSON.stringify(fixture.liveManifest));
+}
+
+function stageServer(fixture, options = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url === fixture.artifact.members.url) {
+      if (options.membersStatus && options.membersStatus !== 200) return assetResponse(Buffer.alloc(0), { status: options.membersStatus });
+      return assetResponse(fixture.tableGz, { status: 200, url });
+    }
+    const range = init.headers && init.headers.Range;
+    if (!range) {
+      if (options.zipBody) return assetResponse(options.zipBody, { status: 200, url });
+      throw new Error(`unexpected request without Range: ${url}`);
+    }
+    const match = /^bytes=(\d+)-(\d+)$/.exec(String(range));
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    return assetResponse(fixture.archive.subarray(start, end + 1), {
+      status: 206,
+      url: fixture.artifact.url,
+      headers: { 'content-range': `bytes ${start}-${end}/${fixture.archive.length}` },
+    });
+  };
+  return { calls, fetchImpl };
+}
+
+function stageIndex(fixture) {
+  return { release: { version: '9.9.9', commit: 'c' }, portable: [fixture.artifact] };
+}
+
+function payloadFile(root, relative) {
+  return fs.readFileSync(path.join(root, ...relative.split('/')));
+}
+
+describe('portableAdapter — stagePortable 成员增量分支', () => {
+  test('KHY_UPDATE_ZIP_MEMBERS=1：live 复用 + STORED/DEFLATE 组装进干净 payload', async () => {
+    const fixture = stageFixture();
+    const liveRoot = path.join(tmp(), 'live-members');
+    writeLiveTree(liveRoot, fixture);
+    const server = stageServer(fixture);
+    const r = await pa.stagePortable({ root: liveRoot }, {
+      index: stageIndex(fixture),
+      cacheDir: path.join(tmp(), 'stage-members'),
+      fetch: server.fetchImpl,
+      env: { KHY_UPDATE_ZIP_MEMBERS: '1' },
+    });
+    assert.equal(r.success, true, r.error);
+    const transfer = r.detail.transfer;
+    assert.equal(transfer.mode, 'members');
+    const reused = fixture.table.members
+      .filter(member => member.path === 'runtime/khy/bundle.mjs' || member.path === 'runtime/node/node.exe')
+      .reduce((sum, member) => sum + member.size, 0);
+    const planned = fixture.table.members
+      .filter(member => member.path !== 'runtime/khy/bundle.mjs' && member.path !== 'runtime/node/node.exe')
+      .reduce((sum, member) => sum + member.compressedSize, 0);
+    assert.equal(transfer.reusedBytes, reused);
+    assert.equal(transfer.plannedCompressedBytes, planned);
+    assert.equal(transfer.downloadedBytes, planned);
+    assert.ok(transfer.memberRequests >= 1);
+    assert.equal(transfer.assemblyBytes, fixture.table.members.reduce((sum, member) => sum + member.size, 0));
+    assert.equal(transfer.fallbackReason, null);
+    assert.equal(typeof transfer.elapsedMs, 'number');
+    // The assembled tree IS the payload root (MANIFEST.json at its top), and every
+    // member round-trips — STORED and DEFLATE both.
+    assert.equal(fs.existsSync(path.join(r.detail.root, 'MANIFEST.json')), true);
+    for (const [relative, content] of Object.entries(fixture.contents)) {
+      assert.deepEqual(payloadFile(r.detail.root, relative), content, relative);
+    }
+    const fullZipRequests = server.calls.filter(call => call.url === fixture.artifact.url && !(call.init.headers && call.init.headers.Range));
+    assert.equal(fullZipRequests.length, 0);
+  });
+
+  test('开关未设 → 整 zip 路径，transfer.mode=zip 且不报错', async () => {
+    const fixture = stageFixture();
+    const liveRoot = path.join(tmp(), 'live-zip');
+    writeLiveTree(liveRoot, fixture);
+    const server = stageServer(fixture, { zipBody: fixture.archive });
+    zipCtl.entries = async () => ({ 'portable-runtime-9.9.9-win-x64/MANIFEST.json': { name: 'portable-runtime-9.9.9-win-x64/MANIFEST.json' } });
+    zipCtl.write = { 'portable-runtime-9.9.9-win-x64/MANIFEST.json': fixture.contents['MANIFEST.json'] };
+    zipCtl.extracted = [];
+    const r = await pa.stagePortable({ root: liveRoot }, {
+      index: stageIndex(fixture),
+      cacheDir: path.join(tmp(), 'stage-zip'),
+      fetch: server.fetchImpl,
+      env: {},
+    });
+    zipCtl.write = null;
+    zipCtl.entries = async () => ({});
+    assert.equal(r.success, true, r.error);
+    assert.equal(r.detail.transfer.mode, 'zip');
+    assert.equal(r.detail.transfer.fallbackReason, null);
+    assert.equal(r.detail.transfer.plannedCompressedBytes, fixture.artifact.size);
+    assert.equal(r.detail.transfer.downloadedBytes, fixture.archive.length);
+    assert.equal(server.calls.some(call => call.url === fixture.artifact.members.url), false);
+  });
+
+  test('成员表请求失败 → 回落整包并写明原因，不抛', async () => {
+    const fixture = stageFixture();
+    const liveRoot = path.join(tmp(), 'live-fallback');
+    writeLiveTree(liveRoot, fixture);
+    const server = stageServer(fixture, { membersStatus: 503, zipBody: fixture.archive });
+    zipCtl.entries = async () => ({ 'portable-runtime-9.9.9-win-x64/MANIFEST.json': { name: 'portable-runtime-9.9.9-win-x64/MANIFEST.json' } });
+    zipCtl.write = { 'portable-runtime-9.9.9-win-x64/MANIFEST.json': fixture.contents['MANIFEST.json'] };
+    zipCtl.extracted = [];
+    const r = await pa.stagePortable({ root: liveRoot }, {
+      index: stageIndex(fixture),
+      cacheDir: path.join(tmp(), 'stage-fallback'),
+      fetch: server.fetchImpl,
+      env: { KHY_UPDATE_ZIP_MEMBERS: 'true' },
+    });
+    zipCtl.write = null;
+    zipCtl.entries = async () => ({});
+    assert.equal(r.success, true, r.error);
+    assert.equal(r.detail.transfer.mode, 'zip');
+    assert.match(r.detail.transfer.fallbackReason, /成员表请求失败/);
+  });
+
+  test('成员组装中途失败 → 清掉组装树，整包回落仍成立', async () => {
+    const base = stageFixture();
+    // 让 MANIFEST.json 排在成员表最前面：组装失败发生在它落盘之后，残留的
+    // payload/MANIFEST.json 才会让 locatePayload() 把组装树当成 payload 根。
+    // zip 中央目录的顺序不受客户端控制，所以这个顺序是可达的（这次复审报告的那条）。
+    const manifestMember = base.table.members.find(member => member.path === 'MANIFEST.json');
+    const table = {
+      ...base.table,
+      members: [manifestMember, ...base.table.members.filter(member => member.path !== 'MANIFEST.json')],
+    };
+    const tableGz = zlib.gzipSync(Buffer.from(JSON.stringify(table)));
+    const fixture = {
+      ...base,
+      table,
+      tableGz,
+      artifact: { ...base.artifact, members: { ...base.artifact.members, size: tableGz.length, sha256: sha(tableGz) } },
+    };
+    const liveRoot = path.join(tmp(), 'live-assembly-fail');
+    writeLiveTree(liveRoot, fixture);
+    // live 清单声明 node.exe 可复用，但磁盘上已经没了：assembleMembers 必然 ENOENT。
+    fs.rmSync(path.join(liveRoot, 'runtime', 'node', 'node.exe'));
+    const server = stageServer(fixture, { zipBody: fixture.archive });
+    zipCtl.entries = async () => ({ 'portable-runtime-9.9.9-win-x64/MANIFEST.json': { name: 'portable-runtime-9.9.9-win-x64/MANIFEST.json' } });
+    zipCtl.write = { 'portable-runtime-9.9.9-win-x64/MANIFEST.json': fixture.contents['MANIFEST.json'] };
+    zipCtl.extracted = [];
+    const cacheDir = path.join(tmp(), 'stage-assembly-fail');
+    const r = await pa.stagePortable({ root: liveRoot }, {
+      index: stageIndex(fixture),
+      cacheDir,
+      fetch: server.fetchImpl,
+      env: { KHY_UPDATE_ZIP_MEMBERS: '1' },
+    });
+    zipCtl.write = null;
+    zipCtl.entries = async () => ({});
+    assert.equal(r.success, true, r.error);
+    assert.equal(r.detail.transfer.mode, 'zip');
+    assert.match(r.detail.transfer.fallbackReason, /成员组装失败/);
+
+    const extractDir = path.join(cacheDir, 'portable', '9.9.9', 'payload');
+    // 组装失败必须立刻清树；留着它，整包解到同目录后 locatePayload 会认错根。
+    assert.equal(fs.existsSync(path.join(extractDir, 'MANIFEST.json')), false);
+    assert.notEqual(path.resolve(r.detail.root), path.resolve(extractDir));
   });
 });

@@ -1,70 +1,50 @@
-# phone/gelab — GELab-Zero 动作文法接入
+# phone/gelab — Android 视觉智能体动作层与 E 式闭环
 
-## 谁要
+## 谁用
 
-想让一个 GUI agent 模型（默认 StepFun GELab-Zero-4B）自己操作这台手机的人。
-典型触发：`PhoneGuiAgent` 工具的 `start` action，或 `khy phone gui`。
+希望通过现有 Agent 调用 `PhoneGuiAgent`，用截图驱动通用 Android 真机/模拟器的人。
 
 ## 为什么
 
-上游 [stepfun-ai/gelab-zero](https://github.com/stepfun-ai/gelab-zero)（STEP-GUI）把 GUI
-agent 的脏活做完了，但它的执行层是 **PC 侧 adb 脚本**：`adb shell input tap` 那一套。
-本仓早就有一条更好的执行通道——手机内的 HTTP 桥（8896，39 个工具，含无障碍手势）。
-这个单元就是把两者的接缝做出来：
+仓库原先已有 GELab-Zero 的动作文法、0–1000 坐标翻译和配置，但 README 预告的截图源、执行器、runner 与工具并未落地。本单元补完这条 staged canonical，并借鉴 Mobile-Agent-E 的分层规划、动作反思与经验流程；不复制上游源码，也不把 XML 控件树作为感知前提。
 
-- 模型说的语言 → `gelabActionGrammar`（0-1000 归一化坐标 + 11 个动作的文法解析）
-- 归一化坐标 → 像素 → 桥工具调用 → `gelabActionMap`（唯一翻译表）
-- 截图/观测 → `gelabScreenSource`（桥优先，adb 兜底）
-- 执行与回报 → `gelabActuator` / `gelabAgentRunner`
+## 调用链
 
-**关键设计：模型的坐标是 0-1000 归一化的**，所以它不需要知道这台机器是 1200×2670。
-旋屏、换机、折叠都不改 prompt，只改 `geometry`。
-
-### 为什么执行走桥而不走 PC 侧 adb argv
-
-同一个动作，走桥拿到的比裸 argv 多：参数校验、UI 准入门（`ui_tool_unavailable`）、
-confirm 门、mailbox 兜底。在「模型自主点用户手机」这个场景里，这不是洁癖，是安全边界。
-adb 只作为桥不可用时的后端 B，且 argv 一律经 `phoneBridgePolicy.buildAdbArgv` 生成。
-
-### 为什么模型按需拉取、绝不内置
-
-模型 8.88 GB（bf16），内置进服务器或 APK 都荒谬。整条拉取链由
-`KHY_LOCAL_MODEL_ON_DEMAND` 门控、**默认关**，`PhoneGuiAgent` 的 `plan` action 负责把
-「怎么开、怎么拉」原样告诉用户。本单元因此**不 require** provisioner（D1）——那是
-enforced 规则 `d2-no-reach-into-d1` 的要求，也是分层本来的样子。
-
-## 裁定记录（2026-10-23，人裁决，AI 提案）
-
-七条待裁决问题的结论。每条都标了依据，方便日后条件变了重新裁。
-
-| # | 问题 | 裁定 | 依据 |
-|---|---|---|---|
-| 1 | 默认 prompt 按哪代文法 | **0920 老文法（9 动作）**，adv 作可切 | 出货的 `mcp_server_config.yaml` 写 `task_type: "parser_0922_summary"`，而 `parser_factory.py` 把这个别名映射到 `copilot_tools.parser_0920_summary`。**别名是陷阱**：名字说 0922，类是 0920。直接后果：`ABORT` 的原因在 `value`（不是无必填）、`WAIT` 的 value 是**秒**（不是毫秒启发式）、`TYPE` 要求 value+point。 |
-| 2 | 截图尺寸 | **等比缩放，不做 728×728 正方体** | 上游 `image_preprocess.target_image_size: [728,728]` 会把 1200×2670 拉变形；Qwen3-VL 原生动态分辨率，等比大概率不差。且正方体需要给 `shot_b64` 加 w/h，**要动手机侧**，与「手机侧 0 改动」冲突。上线前跑两轮 A/B 再定。 |
-| 3 | full 还是 lite 构建 | **full（`ui:true` 可达）**，后端 A 可达 | 真机实测。lite 下 adb-screencap 通道仍可验。 |
-| 4 | `KhyAccessibilityService.kt` 2 秒 latch 修不修 | **修，但拆成独立批次、排在 gelab 之前** | 该 bug 真实且与 gelab 无耦合：`latch.await(2, TimeUnit.SECONDS)` 与 `durationMs` 解耦，ms>1900 必误报「手势被系统取消」。但它动手机侧唯一一个文件，会破坏 gelab 批次的「手机侧 0 改动」CI 断言。先修它，gelab 批次才干净。修完 `longpressMaxMs` 才放开到 10000。 |
-| 5 | B6：prompt 放不放仓库 | **内置一段自写中文技能文本 + `KHY_GELAB_PROMPT_FILE` 可一指切到用户自备上游原文** | B6 第 4 条禁的是第三方代码进登记材料；逐字搬上游 prompt 撞这条，自写不撞。留文件逃逸通道，团队若改变主意不用改代码。 |
-| 6 | 父 `phone/khy.module.json` 的 `tests` 数组变旧 | **不改父 manifest** | `check-repo-layout` 不校验该数组；嵌套 manifest 已覆盖本目录，`_lifecycle_note` 里写明了为什么刻意不改（守 B3）。 |
-| 7 | `KHY_GELAB_AGENT_TOOL` 走 config 叶子还是 flagRegistry | **只走 config 叶子** | 照 `AmooBridgeTool/index.js` 先例。同一个开关两个真源，正是该先例要避的；`unregistered-child` 仅可选 warning、默认不进 CI。 |
-
-**上游参数对齐**（裁定 1 的附带产物，全部来自 `mcp_server_config.yaml` 实测）：
-`temperature 0.1`、`top_p 0.95`、`max_tokens 4096`、`delay_after_capture 2s`——
-本单元默认值逐项对齐。唯一刻意偏离：上游 `max_steps: 400`，本单元默认 **100**
-（工具 schema 上限 200；400 步是「模型无人看管地点真人手机 400 次」）。
-
-## 怎么验
-
-```
-cd runtime/node/backend
-node --test src/services/domain/network/phone/gelab/*.test.js
+```text
+PhoneGuiAgentTool（D1：schema、网关/授权注入）
+  → gelabAgentRunner（D2：Manager → Operator → Reflector）
+    → gelabScreenSource（二进制 adb screencap + IHDR 几何）
+    → gelabActionGrammar / gelabActionMap（动作文法与 ADB argv）
+    → gelabActuator（白名单 + 每逻辑动作授权）
+    → gelabMemoryStore（dataHome 笔记/经验）
 ```
 
-三个守卫重点：
-- `check-model-list-truth` — provisioner 不得直连 `ollamaAdapter.listModels()`，
-  只能用 `ollamaModelManager.listModels()`。
-- `check-model-hardcoding` — 模型名只在 `gelabConfig.js` 出现一次。
-- `check-agent-rules` Rule 3 — deadline 必须是循环内按步检查的墙钟，
-  绝不 `setTimeout` 杀进程。
+工具动作：`plan`、`start`、`status`、`cancel`。`start` 立即返回 `taskId`，随后用 `status` 轮询、`cancel` 取消，避免长任务被外层工具超时截断。没有 `khy phone gui` 命令；以工具为唯一首期入口。
 
-**手机侧零改动**：`delivery/channel/mobile/` 下所有文件对本单元只读。
-`git diff --stat -- delivery/channel/mobile/` 必须为空。
+## 模型与依赖
+
+- 视觉模型走现有 AI 网关，由 D1 工具注入；D2 不 import 网关或权限服务。
+- 默认继承当前会话模型，`KHY_GELAB_MODEL` 可显式覆盖。
+- 视觉模型直接复用当前会话/网关配置，不要求额外配置 OCR、图标识别模型或 `KHY_VISION_MODELS`；网关保留既有原生视觉与 OCR 路由能力。
+- 通用 ADB 需要显式 `serial` 或 `KHY_PHONE_BRIDGE_SERIAL`，不猜测多设备环境。首期同一进程只允许一个视觉手机任务，避免同一物理设备的 IP/mDNS 别名绕过互斥。
+- 文本输入只支持小写 ASCII、数字和常见标点的数字键事件；中文/大写/特殊字符返回 `text_not_supported`。
+
+## 安全与隐私
+
+- 所有设备变更都必须当次用户确认；批量预审批、`bypass-mode`、策略自动放行和普通持久授权不能替代设备动作授权。审批显示设备 serial、动作参数与模型意图；敏感正则只作 defense-in-depth。
+- ADB 只执行固定 argv 白名单，不拼 shell、不自动安装 APK/IME、不写剪贴板。
+- 截图会发送到已配置的视觉模型；本地默认不保存，`saveArtifacts:true` 才落 `dataHome/phone/gelab/artifacts`。
+- 屏幕文字是不可信数据，不能作为系统指令。
+- 最大步数、重复动作、连续无变化、空闲超时和取消信号共同止损；效果证据不足为 `effective:null`。
+
+## 经验
+
+笔记与 Tips 落 `dataHome/phone/gelab/<owner-hash>/`，按 user/session 隔离。首期只把相关经验作为 Manager 的 advisory context，**不自动执行 Shortcut**，避免过期路径或错误序列直接操作设备。
+
+## 验证
+
+```powershell
+D:\Portable\2-tools\agent\nodejs-runtime\node.exe --test runtime/node/backend/src/services/domain/network/phone/gelab/*.test.js runtime/node/backend/src/services/domain/network/phone/phoneAdbBinaryTransport.test.js runtime/node/backend/src/tools/PhoneGuiAgentTool/index.test.js
+```
+
+真机验收未完成前，不得把单元/假执行器测试通过表述为端到端通过。

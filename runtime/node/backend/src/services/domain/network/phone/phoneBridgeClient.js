@@ -43,6 +43,7 @@ const { readPairCodeViaAdb } = require('./phonePairCodeReader');
 const {
   buildConnectArgv,
   buildForwardArgv,
+  buildReverseArgv,
   buildStatusReadArgv,
   buildSizeArgv,
   buildStatArgv,
@@ -58,6 +59,7 @@ const {
   buildAdbArgv,
 } = require('./phoneBridgePolicy');
 const { createPhoneBridgeCredential } = require('./phoneBridgeCredential');
+const { resolveAmooApiToken } = require('./amooTokenSource');
 const { createPhoneBridgeMailbox } = require('./phoneBridgeMailbox');
 const { parseBridgeStatus } = require('../amoo/amooBridgePolicy');
 const { truncateBridgeResultText, isPhoneBridgeUiToolName, ACCESS_READ, uiToolResultFieldCap, ASSISTANT_RELAY_TOOL_NAMES } = require('./phoneBridgeCatalog');
@@ -490,6 +492,7 @@ function createPhoneBridgeClient(options = {}) {
     lastConnectAttemptAt: null,
     lastConnectError: null,
     forwardReady: false,
+    reverseReady: false,
     tokenLoaded: false,
     tokenLength: 0,
     lastHttpOkAt: null,
@@ -528,11 +531,26 @@ function createPhoneBridgeClient(options = {}) {
     path: options.path,
     os: options.os,
     now,
+    sleep,
+    random: options.random,
     promptCode,
     storePath: options.credentialStorePath,
   });
   let credentialReady = false;
   let connectInFlight = null;
+  const configuredAmooToken = String(options.amooToken || '').trim();
+  function _resolveAmooToken() {
+    return configuredAmooToken
+      ? { ok: true, token: configuredAmooToken, source: 'option' }
+      : resolveAmooApiToken(env, { zcodeAdapter: options.zcodeAdapter });
+  }
+  async function _ensureAmooTokenPairing(deviceId, force = false) {
+    const resolved = _resolveAmooToken();
+    if (!resolved.ok) return resolved;
+    const reverse = await ensureReverse();
+    if (!reverse.ok) return reverse;
+    return credential.ensure({ deviceId, force, token: resolved.token });
+  }
   // 出向链路的登记结论（deviceId → receipt）：成功的同 id 只登记一次，失败允许
   // 下一次调用重试——服务没起是正常状态，不能因此每拍重打，也不能因此永远不补。
   const deviceLinkEnrollments = new Map();
@@ -1039,6 +1057,91 @@ function createPhoneBridgeClient(options = {}) {
     return { ok: true, localPort: config.localPort, remotePort: config.httpPort };
   }
 
+  /** adb forward for the APK's loopback Amoo OpenAI server. */
+  async function ensureAmooForward() {
+    const connected = await ensureConnected();
+    if (!connected.ok) return connected;
+    const port = config.openclawLocalPort;
+    const argv = buildAdbArgv(config, [
+      'forward', `tcp:${port}`, `tcp:${port}`,
+    ]);
+    const res = await _runAdb(argv, Math.min(config.adbTimeoutMs, 8000));
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: 'adb_amoo_forward_failed',
+        error: `无法建立 Amoo 端口转发 tcp:${port} → tcp:${port}：`
+          + redactSecrets(res.stderr || res.stdout || 'adb forward 失败'),
+      };
+    }
+    return { ok: true, localPort: port, remotePort: port };
+  }
+
+  /** Publish the PC workspace path used when mapping Amoo writes to ZCode tools. */
+  async function ensureAmooWorkspacePath(workspacePath) {
+    const value = String(workspacePath || '').trim();
+    if (!value) return { ok: false, code: 'amoo_workspace_required' };
+    const connected = await ensureConnected();
+    if (!connected.ok) return connected;
+    const remotePath = '/sdcard/bridge-amoobridge/amoo-artifacts/workspace.txt';
+    const mkdir = await _runAdb(buildMkdirArgv(config, '/sdcard/bridge-amoobridge/amoo-artifacts'), 8000);
+    if (!mkdir.ok) return { ok: false, code: 'amoo_artifact_dir_failed' };
+    const tmp = path.join(os.tmpdir(), `khy-amoo-workspace-${process.pid}.txt`);
+    try {
+      fs.writeFileSync(tmp, value, { mode: 0o600 });
+      const pushed = await _runAdb(buildPushArgv(config, tmp, remotePath), 8000);
+      return pushed.ok
+        ? { ok: true, workspace: value }
+        : { ok: false, code: 'amoo_workspace_push_failed' };
+    } catch {
+      return { ok: false, code: 'amoo_workspace_write_failed' };
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* best effort */ }
+    }
+  }
+
+  /** Read the APK-published Amoo file manifest without pulling file contents. */
+  async function readAmooArtifactManifest() {
+    const connected = await ensureConnected();
+    if (!connected.ok) return connected;
+    const remotePath = '/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json';
+    const res = await _runAdb(buildStatusReadArgv(config, remotePath), Math.min(config.adbTimeoutMs, 8000));
+    if (!res.ok || !String(res.stdout || '').trim()) {
+      return { ok: true, manifest: null, code: 'amoo_artifacts_not_published' };
+    }
+    try {
+      const manifest = JSON.parse(res.stdout);
+      return {
+        ok: true,
+        manifest: manifest && Array.isArray(manifest.files) ? manifest : null,
+      };
+    } catch {
+      return { ok: false, code: 'amoo_artifact_manifest_invalid' };
+    }
+  }
+
+  /** adb reverse lets the phone reach the PC's loopback OpenClaw proxy on 8899. */
+  async function ensureReverse() {
+    const connected = await ensureConnected();
+    if (!connected.ok) return connected;
+    if (state.reverseReady) {
+      return { ok: true, localPort: config.openclawLocalPort, remotePort: config.openclawLocalPort, reused: true };
+    }
+    const argv = buildReverseArgv(config, config.openclawLocalPort, config.openclawLocalPort);
+    const res = await _runAdb(argv, Math.min(config.adbTimeoutMs, 8000));
+    if (!res.ok) {
+      state.reverseReady = false;
+      return {
+        ok: false,
+        code: 'adb_reverse_failed',
+        error: `无法建立反向端口 tcp:${config.openclawLocalPort} -> tcp:${config.openclawLocalPort}：`
+          + redactSecrets(res.stderr || res.stdout || 'adb reverse 失败'),
+      };
+    }
+    state.reverseReady = true;
+    return { ok: true, localPort: config.openclawLocalPort, remotePort: config.openclawLocalPort };
+  }
+
   /**
    * 从设备的 status.json 里读设备身份（device_id + 公钥）。
    *
@@ -1309,6 +1412,11 @@ function createPhoneBridgeClient(options = {}) {
       return blocked;
     }
     if (credentialReady && !force) {
+      const desc = credential.describe();
+      if (desc && desc.renewalDue === true && typeof credential.renewIfDue === 'function') {
+        const renewed = await renewCredentialIfDue();
+        if (!renewed.ok) return renewed;
+      }
       return { ok: true, cached: true };
     }
     // 旧承诺：「已经有可用凭据时**不去问设备它叫什么**：证书里就写着
@@ -1322,21 +1430,28 @@ function createPhoneBridgeClient(options = {}) {
     if (!force) {
       const desc = credential.describe();
       if (desc && desc.paired === true && desc.usable === true) {
+        if (desc.renewalDue === true && typeof credential.renewIfDue === 'function') {
+          const renewed = await renewCredentialIfDue();
+          if (!renewed.ok) return renewed;
+        }
         credentialReady = true;
         state.tokenLoaded = true;
         await _ensureDeviceLinkRegistrationCached(desc);
         return { ok: true, cached: true, deviceId: desc.deviceId || '' };
       }
     }
-    const identity = await _readDeviceIdentity();
-    if (!identity.ok) {
+    const tokenResolved = _resolveAmooToken();
+    const identity = tokenResolved.ok ? { ok: false } : await _readDeviceIdentity();
+    if (!tokenResolved.ok && !identity.ok) {
       state.tokenLoaded = false;
       state.tokenLength = 0;
       return identity;
     }
     // 身份到手就先补出向链路登记：这与桥凭据是两条独立的链路，失败不挡配对。
-    const enroll = await _ensureDeviceLinkEnrolled(identity);
-    const res = await credential.ensure({ deviceId: identity.deviceId, force });
+    const enroll = identity.ok ? await _ensureDeviceLinkEnrolled(identity) : null;
+    const res = tokenResolved.ok
+      ? await _ensureAmooTokenPairing(identity.ok ? identity.deviceId : '', force)
+      : await credential.ensure({ deviceId: identity.deviceId, force });
     if (!res.ok) {
       state.tokenLoaded = false;
       state.tokenLength = 0;
@@ -1375,12 +1490,15 @@ function createPhoneBridgeClient(options = {}) {
     if (!started.ok) {
       return started;
     }
-    const identity = await _readDeviceIdentity();
+    const tokenResolved = _resolveAmooToken();
+    const identity = tokenResolved.ok ? { ok: false } : await _readDeviceIdentity();
     const enroll = identity.ok ? await _ensureDeviceLinkEnrolled(identity) : null;
-    const res = await credential.ensure({
-      deviceId: identity.ok ? identity.deviceId : '',
-      force: options_.force === true,
-    });
+    const res = tokenResolved.ok
+      ? await _ensureAmooTokenPairing(identity.ok ? identity.deviceId : '', options_.force === true)
+      : await credential.ensure({
+        deviceId: identity.ok ? identity.deviceId : '',
+        force: options_.force === true,
+      });
     if (!res.ok) {
       credentialReady = false;
       state.tokenLoaded = false;
@@ -1392,6 +1510,7 @@ function createPhoneBridgeClient(options = {}) {
     return {
       ok: true,
       paired: true,
+      authMode: res.authMode || credential.describe().authMode || 'pairing-code',
       deviceId: res.deviceId || (identity.ok ? identity.deviceId : ''),
       expiresInMs: credential.describe().expiresInMs,
       enroll,
@@ -1401,6 +1520,29 @@ function createPhoneBridgeClient(options = {}) {
   /** 凭据现状（诊断用）：不泄露私钥，也不回显证书内容。 */
   function credentialInfo() {
     return credential.describe();
+  }
+
+  /** Pair only when an Amoo token is configured; never falls back to a pairing code. */
+  async function pairWithAmooTokenIfConfigured() {
+    const desc = credential.describe();
+    if (desc && desc.paired === true) return { ok: true, paired: true, cached: true };
+    const resolved = _resolveAmooToken();
+    if (!resolved.ok) return { ok: true, paired: false, tokenConfigured: false, code: resolved.code };
+    return pair({ force: true });
+  }
+
+  /** Startup/timer entry: no pairing, no adb unless a stored cert is actually due. */
+  async function renewCredentialIfDue() {
+    const blocked = _gateBlocked();
+    if (blocked) return blocked;
+    const desc = credential.describe();
+    if (!desc || desc.paired !== true) return { ok: true, renewed: false, paired: false };
+    if (desc.renewalDue !== true) return { ok: true, renewed: false, paired: true, ...desc };
+    const started = await ensureForward();
+    if (!started.ok) return started;
+    const result = await credential.renewIfDue({ deviceId: desc.deviceId || '' });
+    if (result.ok) credentialReady = true;
+    return result;
   }
 
   /**
@@ -1920,7 +2062,7 @@ function createPhoneBridgeClient(options = {}) {
         : '未配对：配对码显示在手机通知栏，只在那里',
     });
     if (!credOk) {
-      next.push('本机没有可用凭据：配对一次即可，证书 24 小时有效（过期后需新的配对码）');
+      next.push('本机没有可用凭据：先运行 khy phone pair 配对一次；之后证书剩余 30% 会自动续签，无需重复配对');
     }
 
     const ls = await _runAdb(buildLsArgv(config, config.mailboxDir), 10000);
@@ -1984,11 +2126,21 @@ function createPhoneBridgeClient(options = {}) {
       };
     }
     const hint = failure.code === 'credential_expired'
-      ? '证书 24 小时到期了：重跑一次配对（手机通知栏会出新的配对码）。'
+      ? '证书已过期：先尝试原 pc_key 自动续签；续签失败才运行 khy phone pair 重新授权。'
       : failure.code === 'device_mismatch'
         ? '这张证书不是这台设备签的（换过手机，或 adb 连到了另一台）：重新配对。'
-        : '先配对：khy phone pair（配对码在手机通知栏）。';
+        : '先尝试原 pc_key 自动续签；失败后运行 khy phone pair 重新配对。';
     return { ok: false, code: failure.code, error: `${verb}：${hint}` };
+  }
+
+  /** Credential-dead repair never destroys a paired key; renewal is the only self-heal path. */
+  async function _repairCredentialAfterAuthFailure() {
+    credentialReady = false;
+    if (typeof credential.renew === 'function') return credential.renew();
+    // Test doubles and older injected credentials may not implement renewal. Keep the
+    // legacy fallback only for that injection seam; the production credential above does.
+    credential.invalidate();
+    return readToken(true);
   }
 
   async function _httpPost(pathname, payload, timeoutMs) {
@@ -2045,12 +2197,14 @@ function createPhoneBridgeClient(options = {}) {
         return _authFailureReceipt(failure, 'ping 未通');
       }
       if (failure && failure.kind === 'credential' && !repaire) {
-        // 凭据死了（过期/换机/被清）：清掉缓存重配一次。/ping 只读，重放安全。
-        // pop 类的失败**不**走这里：重配解决不了时钟或签名串的问题。
+        // 凭据死了：先用原 pc_key 续签；绝不自动重新配对。
         repaire = true;
-        credential.invalidate();
-        credentialReady = false;
-        await readToken(true);
+        const repaired = await _repairCredentialAfterAuthFailure();
+        if (!repaired.ok) {
+          state.lastHttpError = repaired.error || repaired.code || failure.code;
+          return { ok: false, code: repaired.code || failure.code, error: repaired.error };
+        }
+        credentialReady = true;
         continue;
       }
       lastError = res.error || `HTTP ${res.status}`;
@@ -2098,12 +2252,14 @@ function createPhoneBridgeClient(options = {}) {
     if (res.status === 0 && res.code) {
       return { ok: false, code: res.code, error: res.error };
     }
-    // 凭据死了（过期/换机）：清掉重配一次再试——/status 只读，重放安全。
+    // 凭据死了：先用原 pc_key 续签再试；/status 只读，重放安全。
     let failure = _authFailure(res);
     if (failure && failure.kind === 'credential') {
-      credential.invalidate();
-      credentialReady = false;
-      await readToken(true);
+      const repaired = await _repairCredentialAfterAuthFailure();
+      if (!repaired.ok) {
+        return { ok: false, code: repaired.code || failure.code, error: repaired.error };
+      }
+      credentialReady = true;
       res = await _httpPost(HTTP_PATHS.status);
       failure = _authFailure(res);
     }
@@ -2230,6 +2386,7 @@ function createPhoneBridgeClient(options = {}) {
     }
     state.connected = true;
     state.forwardReady = false;
+    state.reverseReady = false;
     return {
       ok: true,
       message: '已通过广播唤醒 khy-os 桥；HTTP 通道可能需要几秒后才能再次连通。',
@@ -2400,9 +2557,11 @@ function createPhoneBridgeClient(options = {}) {
       }
       if (failure && failure.kind === 'credential' && !repaire) {
         repaire = true;
-        credential.invalidate();
-        credentialReady = false;
-        await readToken(true);
+        const repaired = await _repairCredentialAfterAuthFailure();
+        if (!repaired.ok) {
+          return { ok: false, retriable: true, code: repaired.code || failure.code, error: repaired.error };
+        }
+        credentialReady = true;
         continue;
       }
       lastError = res.error || `HTTP ${res.status}`;
@@ -2462,6 +2621,7 @@ function createPhoneBridgeClient(options = {}) {
       tokenLength: state.tokenLength,
       connected: state.connected,
       forwardReady: state.forwardReady,
+      reverseReady: state.reverseReady,
       lastConnectAttemptAt: state.lastConnectAttemptAt,
       lastConnectError: state.lastConnectError,
       lastHttpOkAt: state.lastHttpOkAt,
@@ -2479,6 +2639,7 @@ function createPhoneBridgeClient(options = {}) {
     credentialReady = false;
     state.connected = false;
     state.forwardReady = false;
+    state.reverseReady = false;
     state.tokenLoaded = false;
     state.tokenLength = 0;
     state.lastConnectAttemptAt = null;
@@ -2503,6 +2664,9 @@ function createPhoneBridgeClient(options = {}) {
     detectSerial,
     ensureConnected,
     ensureForward,
+    ensureAmooForward,
+    ensureAmooWorkspacePath,
+    readAmooArtifactManifest,
     readToken,
     pullFile,
     pushFile,
@@ -2514,7 +2678,9 @@ function createPhoneBridgeClient(options = {}) {
     probe,
     revive,
     pair,
+    pairWithAmooTokenIfConfigured,
     credentialInfo,
+    renewCredentialIfDue,
     call,
     mailboxCall: (tool, args, opts) => mailbox.call(tool, args, opts),
     // 信箱卫生：重复执行、幂等的清理器（读后即删 + 残留清扫），供 daemon / 手工维护调用。
