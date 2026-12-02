@@ -39,9 +39,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Amoo-only TUN. DNS answers for Amoo domains point at a private fake-IP pool;
- * only that /24 and the upstream DNS /32s are routed, so unrelated apps and
- * unrelated Amoo traffic stay on the normal network.
+ * Amoo-focused TUN. Amoo delegates HTTPS to StepOS network services on some
+ * builds, so the VPN scope includes those service packages as well as Amoo.
+ * DNS answers for Amoo domains point at a private fake-IP pool; only that /24
+ * and the upstream DNS /32s are routed, so unrelated traffic stays normal.
  *
  * <p>TCP is a deliberately small userspace relay ported from the staged VPN:
  * SYN/ACK, sequence trimming, data, FIN and RST. Payload goes to the loopback
@@ -104,7 +105,13 @@ public final class AmooMitmVpnService extends VpnService {
                 } catch (Throwable ignored) {
                 }
             }
-            builder.addAllowedApplication(AmooMitmController.TARGET_PACKAGE);
+            for (String packageName : AmooMitmController.SCOPE_PACKAGES) {
+                try {
+                    builder.addAllowedApplication(packageName);
+                } catch (PackageManager.NameNotFoundException ignored) {
+                    // Optional StepOS service package is not installed on this build.
+                }
+            }
             tunnel = builder.establish();
             if (tunnel == null) throw new IllegalStateException("VPN 未授权或已被占用");
             tunOut = new FileOutputStream(tunnel.getFileDescriptor());

@@ -18,6 +18,13 @@ import java.util.Locale;
 /** Explicit, process-local state machine for the Amoo MITM feature. */
 public final class AmooMitmController {
     public static final String TARGET_PACKAGE = "com.stepos.ailauncher";
+    public static final String[] SCOPE_PACKAGES = {
+            "com.stepos.ailauncher",
+            "com.stepos.dataservice",
+            "com.stepos.agentcache",
+            "com.stepos.account",
+            "com.stepos.pushservice",
+    };
     public static final String ACTION_START = "com.khyos.khy_os_client.amoo_mitm.START";
     public static final String ACTION_STOP = "com.khyos.khy_os_client.amoo_mitm.STOP";
     public static final String EXTRA_BACKEND = "backend";
@@ -99,6 +106,7 @@ public final class AmooMitmController {
             result.put("running", state == State.RUNNING);
             result.put("backend", activeBackend);
             result.put("target_package", TARGET_PACKAGE);
+            result.put("scope_packages", new org.json.JSONArray(java.util.Arrays.asList(SCOPE_PACKAGES)));
             result.put("default_off", true);
             result.put("auto_start", false);
             result.put("pc_relay_port", 8443);

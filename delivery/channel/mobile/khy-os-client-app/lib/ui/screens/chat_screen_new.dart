@@ -598,11 +598,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     if (text.isEmpty || _busy) return;
 
     final target = _chatTarget.value;
-    // amoo 保留反代卡流程（轮询进度、停止按钮是那张卡的功能）；其余 driver
-    // 走通用路径：registry.safeSend + 渲染层只消费 DriverEvent——不认识
-    // 任何具体 driver（T2 机制面的最后一环）。
+    // amoo 主输入也走内置 OpenAI Provider（APK 直连 AgentBus），不再走
+    // 旧的无障碍读屏反代卡；后者在 Amoo 页面切换时会丢失刚弹出的回复。
     if (target == 'amoo') {
-      unawaited(_askAmooFromMainInput());
+      unawaited(_reloadConfigThenSend(text));
       return;
     }
     if (target != ActiveDriverNotifier.kAssistantDriverId) {
