@@ -194,6 +194,36 @@ describe('TLS 启停', () => {
   });
 });
 
+describe('上游服务', () => {
+  it('fetchUpstream 读取 /api/upstream/status 并回填', async () => {
+    get.mockResolvedValueOnce(envelope({ modelUpstream: { reachable: true } }));
+    const svc = useGateway();
+    await svc.fetchUpstream();
+    expect(get).toHaveBeenCalledWith('/api/upstream/status');
+    expect(svc.upstream.value).toEqual({ modelUpstream: { reachable: true } });
+  });
+
+  it('startUpstream / stopUpstream 携带 target 并回刷状态', async () => {
+    post.mockResolvedValue(envelope({ ok: true }));
+    get.mockResolvedValue(envelope({ modelUpstream: { reachable: true } }));
+    const svc = useGateway();
+    await svc.startUpstream('phone');
+    expect(post).toHaveBeenCalledWith('/api/upstream/start', { target: 'phone' });
+    await svc.stopUpstream('local');
+    expect(post).toHaveBeenCalledWith('/api/upstream/stop', { target: 'local' });
+    expect(svc.upstreamBusy.value).toBe('');
+  });
+
+  it('diagnoseUpstream 调用诊断端点并返回结果', async () => {
+    post.mockResolvedValueOnce(envelope({ ok: true, modelUpstream: { reachable: true } }));
+    get.mockResolvedValueOnce(envelope({ modelUpstream: { reachable: true } }));
+    const svc = useGateway();
+    const result = await svc.diagnoseUpstream();
+    expect(post).toHaveBeenCalledWith('/api/upstream/diagnose', {});
+    expect(result.modelUpstream.reachable).toBe(true);
+  });
+});
+
 describe('自定义供应商（OpenAI 兼容）', () => {
   it('fetchCustomProviders 回填 providers + presets；缺字段收敛为 []', async () => {
     get.mockResolvedValueOnce(envelope({ providers: [{ p: 1 }], presets: [{ c: 1 }] }));
@@ -290,7 +320,7 @@ describe('插件 CRUD', () => {
 });
 
 describe('fetchAll 并发拉取全部面板数据', () => {
-  it('15 条端点全部命中（含 custom-providers 与 accounts）', async () => {
+  it('16 条端点全部命中（含 custom-providers、accounts 与 upstream）', async () => {
     get.mockResolvedValue(envelope({}));
     const svc = useGateway();
     await svc.fetchAll();
@@ -311,9 +341,10 @@ describe('fetchAll 并发拉取全部面板数据', () => {
       '/api/ai-gateway/image-config',
       '/api/ai-gateway/accounts',
       '/api/ai-gateway/custom-providers',
+      '/api/upstream/status',
     ]) {
       expect(urls).toContain(expected);
     }
-    expect(urls).toHaveLength(15);
+    expect(urls).toHaveLength(16);
   });
 });

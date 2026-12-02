@@ -118,7 +118,8 @@ test('AIChat wires the project selector into the sidebar', () => {
   assert.match(src, /chat-project-select/, 'AIChat must render the project selector');
   assert.match(
     src,
-    /createConversation\(\{ messages: payload, projectId: activeProjectId\.value \}\)/,
-    'new conversations must inherit the active project'
+    /createConversation\(\{ messages: built\.messages, projectId: activeProjectId\.value \}\)/,
+    'new conversations must inherit the active project, and must persist the PROJECTED'
+      + ' transcript (buildPersistMessages) — not the raw live messages'
   );
 });

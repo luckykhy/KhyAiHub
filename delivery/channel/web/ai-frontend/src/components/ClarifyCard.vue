@@ -1,109 +1,115 @@
 <template>
   <div v-if="visible" class="clarify-card" role="form" aria-label="结构化澄清问询">
     <div class="clarify-header">
-      <el-tag type="warning" size="small">澄清问询</el-tag>
-      <span class="clarify-title">{{ questions.length }} 张选项卡 — 点选或自由输入后发送</span>
-      <button type="button" class="clarify-dismiss" aria-label="关闭问询卡" @click="dismiss">×</button>
+      <el-tag type="warning" size="small">需要你选择</el-tag>
+      <span class="clarify-title">{{ title }}</span>
+      <button type="button" class="clarify-dismiss" aria-label="拒绝回答并结束问询" @click="dismiss">×</button>
     </div>
 
-    <div v-for="(q, qi) in questions" :key="qi" class="clarify-question">
+    <div v-for="(q, qi) in questions" :key="q.questionId" class="clarify-question">
       <div class="clarify-q-head">
         <el-tag v-if="q.header" size="small" effect="plain">{{ q.header }}</el-tag>
         <span class="clarify-q-text">{{ q.question }}</span>
         <span v-if="q.multiSelect" class="clarify-multi-hint">（可多选）</span>
       </div>
+      <p v-if="q.description" class="clarify-q-desc">{{ q.description }}</p>
 
       <div class="clarify-options" role="group" :aria-label="q.question">
         <button
-          v-for="(opt, oi) in q.options"
-          :key="oi"
+          v-for="opt in q.options"
+          :key="opt.id"
           type="button"
           class="clarify-option"
-          :class="{ selected: isPicked(qi, optLabel(opt)) }"
-          :aria-pressed="isPicked(qi, optLabel(opt))"
-          @click="pick(qi, q.multiSelect, optLabel(opt))"
+          :class="{ selected: isPicked(qi, opt.id), recommended: opt.id === q.recommendedOptionId }"
+          :aria-pressed="isPicked(qi, opt.id)"
+          @click="pick(qi, q.multiSelect, opt.id)"
         >
-          <span class="clarify-option-label">{{ optLabel(opt) }}</span>
-          <span v-if="optDescription(opt)" class="clarify-option-desc">{{ optDescription(opt) }}</span>
+          <span class="clarify-option-label">
+            {{ opt.label }}
+            <span v-if="opt.id === q.recommendedOptionId" class="clarify-recommended">推荐</span>
+          </span>
+          <span v-if="opt.description" class="clarify-option-desc">{{ opt.description }}</span>
+          <span v-if="opt.preview != null" class="clarify-option-preview">预览：{{ previewText(opt.preview) }}</span>
+        </button>
+        <button
+          v-if="q.allowCustom"
+          type="button"
+          class="clarify-option clarify-other"
+          :class="{ selected: !!freeText[qi] }"
+          @click="focusOther(qi)"
+        >
+          <span class="clarify-option-label">Other</span>
+          <span class="clarify-option-desc">使用你自己的答案</span>
         </button>
       </div>
 
       <input
+        aria-label="自由输入答案"
+        v-if="q.allowCustom"
+        :ref="(el) => setOtherRef(qi, el)"
         v-model="freeText[qi]"
         type="text"
         class="clarify-free-input"
-        :aria-label="`问题 ${qi + 1} 自由输入`"
         placeholder="或在此输入你自己的答案…"
         @keydown.enter.prevent="submitAll"
       />
     </div>
 
     <div class="clarify-actions">
-      <el-button type="primary" size="small" :disabled="!hasAnyAnswer" @click="submitAll">
-        发送答复
+      <el-button type="primary" size="small" :disabled="!hasAnyAnswer || submitting" @click="submitAll">
+        {{ submitting ? '等待服务端回执…' : '提交选择' }}
       </el-button>
-      <span v-if="!hasAnyAnswer" class="clarify-hint">点选选项或填写自由输入后可发送</span>
-      <span v-else class="clarify-hint">答复将以消息形式发送给 AI</span>
+      <span v-if="!hasAnyAnswer" class="clarify-hint">点选选项或填写 Other 后可提交</span>
+      <span v-else class="clarify-hint">答复会回到当前任务，不会新增用户消息</span>
     </div>
   </div>
 </template>
 
 <script setup>
-/**
- * ClarifyCard.vue — Web 端结构化澄清问询卡（[DESIGN-ARCH-164] §5）。
- *
- * 后端 AskUserQuestion 控制请求经 SSE/WS 的 control_request 事件下发（事件通道
- * 已存在，此前只渲染成只读文本）。本组件复用 TUI questionCardModel 的数据形状
- * {questions:[{question,header,options,multiSelect}]} 渲染可交互卡片；答复经
- * answer 事件交由宿主（AIChat.vue）走既有发送通道回传给模型。
- */
 import { computed, reactive, ref, watch } from 'vue';
+import {
+  buildClarificationAnswers,
+  buildClarificationResponse,
+  maskSecretsForDisplay,
+  normalizeClarificationQuestions,
+  normalizeControlRequestPayload,
+} from '../views/aiChatEventUtils.js';
 
 const props = defineProps({
-  /** control_request 事件的原始 payload（routes/ai.js SSE 转发形状） */
   payload: { type: Object, default: null },
+  submitting: { type: Boolean, default: false },
 });
 const emit = defineEmits(['answer', 'dismiss']);
 
-const questions = computed(() => {
-  const req = props.payload && typeof props.payload.request === 'object' ? props.payload.request : {};
-  const input = req && typeof req.input === 'object' ? req.input : {};
-  const qs = Array.isArray(input.questions) ? input.questions : [];
-  return qs
-    .map((q) => ({
-      question: String(q?.question || '').trim(),
-      header: String(q?.header || '').trim().slice(0, 12),
-      multiSelect: !!q?.multiSelect,
-      options: (Array.isArray(q?.options) ? q.options : [])
-        .map((o) => ({
-          label: String(o?.label || o || '').trim(),
-          description: String(o?.description || '').trim(),
-        }))
-        .filter((o) => o.label),
-    }))
-    .filter((q) => q.question && q.options.length > 0);
-});
-
+const normalized = computed(() => normalizeControlRequestPayload(props.payload));
+const questions = computed(() => normalizeClarificationQuestions(props.payload));
 const visible = computed(() => questions.value.length > 0);
+const title = computed(() => String(normalized.value.request.presentation?.title || '').trim());
 
-// 每张卡的选中态：单选为字符串,多选为数组;freeText 为自由输入兜底。
 const picked = reactive({});
 const freeText = reactive({});
+const otherRefs = new Map();
 watch(questions, () => {
-  questions.value.forEach((_, qi) => {
-    picked[qi] = q_multi(qi) ? [] : '';
-    freeText[qi] = '';
-  });
+  for (const [index, question] of questions.value.entries()) {
+    picked[index] = question.multiSelect ? [] : '';
+    freeText[index] = '';
+  }
 });
-function q_multi(qi) {
-  const q = questions.value[qi];
-  return !!q && !!q.multiSelect;
+
+function setOtherRef(index, el) {
+  if (el) otherRefs.set(index, el);
+  else otherRefs.delete(index);
 }
-function optLabel(opt) {
-  return String(opt && opt.label ? opt.label : opt || '');
+function focusOther(index) {
+  otherRefs.get(index)?.focus();
 }
-function optDescription(opt) {
-  return String(opt && opt.description ? opt.description : '');
+function previewText(value) {
+  try {
+    const text = typeof value === 'string' ? value : JSON.stringify(maskSecretsForDisplay(value));
+    return String(text || '').slice(0, 240);
+  } catch {
+    return '预览不可用';
+  }
 }
 function isPicked(qi, label) {
   const cur = picked[qi];
@@ -115,6 +121,7 @@ function pick(qi, multiSelect, label) {
     picked[qi] = cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label];
   } else {
     picked[qi] = label;
+    freeText[qi] = '';
   }
 }
 
@@ -131,18 +138,18 @@ function dismiss() {
 }
 
 function submitAll() {
-  if (!hasAnyAnswer.value) return;
-  const lines = questions.value.map((q, qi) => {
-    const free = String(freeText[qi] || '').trim();
-    const cur = picked[qi];
-    const ans =
-      free ||
-      (Array.isArray(cur) ? cur.join('、') : String(cur || '').trim()) ||
-      '（未作答）';
-    return `${qi + 1}) ${q.question} → ${ans}`;
+  if (!hasAnyAnswer.value || props.submitting) return;
+  const selections = {};
+  for (const [index, question] of questions.value.entries()) {
+    selections[question.questionId] = String(freeText[index] || '').trim() || picked[index] || '';
+  }
+  const answers = buildClarificationAnswers(questions.value, selections);
+  const requestId = normalized.value.requestId;
+  emit('answer', {
+    requestId,
+    answers,
+    response: buildClarificationResponse(requestId, answers, normalized.value.request),
   });
-  const text = `【澄清答复】\n${lines.join('\n')}`;
-  emit('answer', text);
 }
 </script>
 
@@ -187,6 +194,15 @@ function submitAll() {
   font-size: 14px;
   font-weight: 600;
 }
+.clarify-q-desc,
+.clarify-option-desc,
+.clarify-option-preview {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #909399);
+}
+.clarify-q-desc {
+  margin: 0 0 6px;
+}
 .clarify-multi-hint {
   font-size: 12px;
   color: var(--el-text-color-secondary, #909399);
@@ -205,7 +221,8 @@ function submitAll() {
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.clarify-option:hover {
+.clarify-option:hover,
+.clarify-option.recommended {
   border-color: var(--el-color-primary, #409eff);
 }
 .clarify-option.selected {
@@ -217,11 +234,19 @@ function submitAll() {
   font-size: 14px;
   font-weight: 600;
 }
-.clarify-option-desc {
+.clarify-recommended {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--el-color-primary, #409eff);
+}
+.clarify-option-desc,
+.clarify-option-preview {
   display: block;
-  font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
   margin-top: 2px;
+}
+.clarify-other {
+  border-style: dashed;
 }
 .clarify-free-input {
   margin-top: 8px;
@@ -234,9 +259,6 @@ function submitAll() {
   background: var(--el-bg-color, #fff);
   color: var(--el-text-color-primary, #303133);
 }
-/* 不再关掉全局的键盘焦点环(:focus-visible 2px outline)。原先的 outline: none
-   只留 1px 边框变色,键盘用户在澄清卡里看不到焦点位置;这里补上和主题输入框
-   同款的柔光晕,鼠标点焦仍只变色。 */
 .clarify-free-input:focus {
   border-color: var(--el-color-primary, #409eff);
 }

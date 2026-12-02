@@ -166,6 +166,53 @@
             </template>
           </el-alert>
         </el-card>
+
+        <el-card shadow="never" class="block-card">
+          <template #header>
+            <div class="block-head">
+              <span class="block-title">上游服务 / Amoo</span>
+              <el-tag :type="upstream?.modelUpstream?.reachable ? 'success' : 'info'" effect="plain" size="small">
+                {{ upstream?.modelUpstream?.reachable ? '模型上游可达' : '模型上游不可用' }}
+              </el-tag>
+            </div>
+          </template>
+          <el-descriptions :column="1" border size="small" class="meta-desc">
+            <el-descriptions-item label="本机 Amoo 入口">
+              <el-tag :type="upstream?.localProxy?.running && upstream?.localProxy?.forwardHealthy ? 'success' : 'info'" size="small">
+                {{ upstream?.localProxy?.running && upstream?.localProxy?.forwardHealthy ? '运行中' : '未运行' }}
+              </el-tag>
+              <span class="form-hint">{{ upstream?.localProxy?.detail || '状态读取中' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="手机 Khy OS Bridge">
+              <el-tag :type="upstream?.phoneBridge?.running ? 'success' : 'info'" size="small">
+                {{ upstream?.phoneBridge?.running ? '运行中' : '未运行' }}
+              </el-tag>
+              <span class="form-hint">{{ upstream?.phoneBridge?.detail || '状态读取中' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="StepClaw OpenClaw 网关">
+              <el-tag :type="upstream?.gateway?.running ? 'success' : 'info'" size="small">
+                {{ upstream?.gateway?.running ? '运行中' : '未运行' }}
+              </el-tag>
+              <span class="form-hint">{{ upstream?.gateway?.detail || '状态读取中' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="Amoo 原生模型上游">
+              <el-tag :type="upstream?.modelUpstream?.reachable ? 'success' : 'danger'" size="small">
+                {{ upstream?.modelUpstream?.detail || '状态读取中' }}
+              </el-tag>
+              <span v-if="upstream?.modelUpstream?.models?.length" class="form-hint">
+                {{ upstream.modelUpstream.models.join(', ') }}
+              </span>
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="block-actions">
+            <el-button type="primary" :loading="upstreamBusy === 'start:all'" @click="handleStartUpstream('all')">启动全部</el-button>
+            <el-button type="danger" :loading="upstreamBusy === 'stop:all'" @click="handleStopUpstream('all')">停止全部</el-button>
+            <el-button :loading="upstreamBusy === 'diagnose'" @click="handleDiagnoseUpstream">诊断</el-button>
+            <el-button :loading="upstreamBusy === 'start:local'" @click="handleStartUpstream('local')">启动本机入口</el-button>
+            <el-button :loading="upstreamBusy === 'start:phone'" @click="handleStartUpstream('phone')">启动手机桥接</el-button>
+            <el-button :loading="upstreamBusy === 'start:gateway'" @click="handleStartUpstream('gateway')">启动 OpenClaw</el-button>
+          </div>
+        </el-card>
       </el-tab-pane>
 
       <!-- ── Auth ── -->
@@ -713,6 +760,8 @@ const activeTabProxy = computed({
 });
 
 const tls = computed(() => gateway.tls.value);
+const upstream = computed(() => gateway.upstream.value);
+const upstreamBusy = computed(() => gateway.upstreamBusy.value);
 const tlsTargets = computed(() => {
   const t = gateway.tls.value?.targets;
   if (Array.isArray(t)) return t;
@@ -838,6 +887,34 @@ async function handleStopTls() {
   }
 }
 
+async function handleStartUpstream(target = 'all') {
+  try {
+    await gateway.startUpstream(target);
+    showSuccess(target === 'all' ? '上游服务已启动' : `上游 ${target} 已启动`);
+  } catch (err) {
+    showError(errorText(err, '上游启动失败'));
+  }
+}
+
+async function handleStopUpstream(target = 'all') {
+  try {
+    await gateway.stopUpstream(target);
+    showSuccess(target === 'all' ? '上游服务已停止' : `上游 ${target} 已停止`);
+  } catch (err) {
+    showError(errorText(err, '上游停止失败'));
+  }
+}
+
+async function handleDiagnoseUpstream() {
+  try {
+    const result = await gateway.diagnoseUpstream();
+    const openClaw = result?.openClawUpstream;
+    showInfo(`Amoo：${result?.modelUpstream?.detail || '未探测'}；OpenClaw：${openClaw?.detail || '未探测'}`);
+  } catch (err) {
+    showError(errorText(err, '上游诊断失败'));
+  }
+}
+
 async function handleRefreshOAuth(provider) {
   busy.oauth = provider;
   try {
@@ -863,6 +940,7 @@ async function reloadAll() {
     await Promise.all([
       gateway.fetchStatus(),
       gateway.fetchTls(),
+      gateway.fetchUpstream(),
       gateway.fetchOAuth(),
       gateway.fetchOAuthProviders(),
       billing.fetchSummary(),

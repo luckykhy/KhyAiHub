@@ -264,6 +264,7 @@
               <el-option label="WebSocket" value="ws" />
             </el-select>
           </div>
+          <RouteModeSelect v-model="routeMode" />
           <el-tooltip
             v-if="connectionStatus !== 'connected'"
             :content="daemonStatusTooltip"
@@ -332,6 +333,40 @@
                   :class="['ctx-usage-fill', ctxHealthClass(contextStats)]"
                   :style="{ width: Math.min(100, Math.round(contextStats.percentage)) + '%' }"
                 ></div>
+              </div>
+              <!-- 上下文上限滑杆（auto 模式的分母手动挡）。整块钉死在 maxKnown 就绪上：
+                   el-slider 的 :max 未就绪时无从谈起，硬渲染只会让 :min=32768 撞上组件
+                   默认 max=100 抛非法 props 告警（disabled 不消除非法 props，所以用不
+                   渲染）；旧 daemon 不下发该字段时滑杆不出现，持久化过的上限值仍随请求
+                   生效。下界取 >= 而非 >0：maxKnown 连滑杆下限都不到的退化区间里渲染
+                   滑杆同样落入 min>max 非法 props，一并杜绝。 -->
+              <div v-if="maxKnownCtxWindow >= CTX_LIMIT_SLIDER_MIN" class="ctx-usage-limit">
+                <div class="ctx-usage-limit-head">
+                  <span class="ctx-usage-limit-label">上下文上限</span>
+                  <button
+                    aria-label="重置为跟随模型"
+                    class="ctx-usage-limit-reset"
+                    type="button"
+                    @click="resetContextLimit"
+                  >
+                    跟随模型
+                  </button>
+                </div>
+                <el-slider
+                  v-model="ctxLimitSliderModel"
+                  :max="maxKnownCtxWindow"
+                  :min="CTX_LIMIT_SLIDER_MIN"
+                  @change="onContextLimitCommitted"
+                />
+                <div class="ctx-usage-limit-note">
+                  拖动设置对话上下文上限，下一条消息生效；实际不超过当前模型窗口
+                </div>
+                <!-- 生效上限与滑杆刻意分两行：滑杆是「用户拖的目标」，这行是「本轮实际
+                     分母」—— 拖到 1M 天花板而当前模型只有 200k 时两个数字不同源，
+                     混在一行必被误读成一个。 -->
+                <div class="ctx-usage-limit-effective">
+                  生效上限：{{ ctxFormatTokens(contextStats.contextWindow) }}
+                </div>
               </div>
               <!-- 缓存命中率（ZCode 对齐） -->
               <div
@@ -875,11 +910,31 @@
             aria-label="选择要上传的附件"
             @change="onFilesSelected"
           />
-          <ClarifyCard
-            :payload="clarifyRequest"
-            @answer="submitClarifyAnswer"
-            @dismiss="clarifyRequest = null"
-          />
+          <div
+            v-for="entry in [...activeControlRequests.values()]"
+            :key="entry.requestId"
+            class="chat-control-request"
+          >
+            <p v-if="entry.restoreError" class="chat-control-retry">
+              {{ entry.restoreError }}
+              <el-button v-if="entry.lastResponse" size="small" :disabled="entry.submitting" @click="retryControl(entry)">重试确认</el-button>
+              <span v-else>请在下方明确选择</span>
+            </p>
+            <ClarifyCard
+              v-if="controlKind(entry) === 'clarification'"
+              :payload="entry"
+              :submitting="entry.submitting"
+              @answer="submitClarifyAnswer"
+              @dismiss="dismissControl(entry)"
+            />
+            <ApprovalCard
+              v-else
+              :payload="entry"
+              :submitting="entry.submitting"
+              @submit="submitControlResponse"
+              @expired="submitControlResponse"
+            />
+          </div>
           <ChatInputBar
             ref="chatInputBarRef"
             :loading="loading"
@@ -1087,6 +1142,7 @@ const AgentStatePanel = defineAsyncComponent(() => import('./AgentStatePanel.vue
 // 结构化澄清问询卡（[DESIGN-ARCH-164]）：把 control_request(AskUserQuestion) 从
 // 只读文本升级为可交互选项卡；答复走既有发送通道回传。
 import ClarifyCard from '../components/ClarifyCard.vue';
+import ApprovalCard from '../components/ApprovalCard.vue';
 import KhyEmpty from '@/components/KhyEmpty.vue';
 import FileTypeIcon from '@/components/FileTypeIcon.vue';
 import LoadErrorBanner from '@/components/LoadErrorBanner.vue';
@@ -1094,6 +1150,14 @@ import { useLoadError, loadInto } from '@/api/loadError';
 import {
   resolveAiChatThinkingEvent,
   mapEventToOrbState,
+  normalizeControlRequestPayload,
+  upsertControlRequest,
+  buildControlResponseEnvelope,
+  makeClientResponseId,
+  parseControlResponseAck,
+  restorePendingControlRequests,
+  controlRequestKind,
+  buildApprovalResponse,
   formatToolParams,
   summarizeToolProgress,
   toolResultOutcome,
@@ -1103,6 +1167,14 @@ import {
   isPersistableMessage,
   describeProcessTruncation,
 } from './aiChatEventUtils';
+import {
+  CTX_LIMIT_SLIDER_MIN,
+  CTX_LIMIT_STORAGE_KEY,
+  parseStoredContextLimit,
+  reconcileContextLimitWithMaxKnown,
+  sliderDisplayLimit,
+} from './aiChatContextLimit';
+import RouteModeSelect from './components/RouteModeSelect.vue';
 import {
   kindLabel,
   kindTagType,
@@ -1181,8 +1253,15 @@ const loading = ref(false);
 const chatContainer = ref(null);
 const thinkingContainer = ref(null);
 const thinkingLogs = ref([]);
-// 结构化澄清问询卡（[DESIGN-ARCH-164]）：最近的 AskUserQuestion 控制请求 payload。
-const clarifyRequest = ref(null);
+// Active canonical control requests for the current assistant turn. Answers are
+// routed back to the original request; they never call sendMessage().
+// Typed by requestId: duplicate SSE/WS deliveries cannot create duplicate cards.
+const activeControlRequests = ref(new Map());
+const _clientSessionId = typeof crypto !== 'undefined' && crypto.randomUUID
+  ? crypto.randomUUID()
+  : `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+let _activeControlTurn = null;
+let _wsSessionId = '';
 
 // WebSocket 持久连接状态
 let _wsInstance = null; // 当前活跃的 WebSocket（同 session 复用）
@@ -1436,10 +1515,24 @@ async function refreshContextStatsOnce() {
     const { data } = await request.post('/api/ai/context-stats', {
       messages: payload,
       model: selectedModel.value || undefined,
+      // 用户设过上限时把分母交出去；后端 Math.min 钳位（不超过当轮模型真实窗口）。
+      contextWindow: autoCtxLimit.value || undefined,
     });
     const stats = data?.data ?? data;
     // Gate off / empty transcript → backend returns null; hide the indicator.
     contextStats.value = stats && typeof stats === 'object' ? stats : null;
+    // maxKnownContextWindow 挂在信封顶层而非 data.data —— stats 为 null（gate off）
+    // 时滑杆可用性判定仍可达。0 = 旧 daemon 未下发，滑杆整块不渲染。非 0 到达后
+    // 对持久化上限做上界复检：真源表缩水时钳回并写回，防越界值随请求出门。
+    maxKnownCtxWindow.value = Number(data?.maxKnownContextWindow) || 0;
+    const reconciled = reconcileContextLimitWithMaxKnown(
+      autoCtxLimit.value,
+      maxKnownCtxWindow.value
+    );
+    if (reconciled !== autoCtxLimit.value) {
+      autoCtxLimit.value = reconciled;
+      persistContextLimit(reconciled);
+    }
   } catch {
     // Auxiliary indicator: keep the last-known value rather than flicker to null.
   }
@@ -1463,6 +1556,52 @@ function ctxFormatTokens(n) {
   const k = v / 1000;
   const s = k >= 10 ? Math.round(k).toString() : k.toFixed(1).replace(/\.0$/, '');
   return `${s}k`;
+}
+
+// ── Context-limit slider (auto 模式的分母手动挡) ─────────────────────────────
+// null = 跟随模型（默认，与历史行为一致：不发任何覆盖字段）；非空 = 用户拖出的
+// 上限，随三条发送路径透传 contextWindowLimit、随 context-stats 请求透传
+// contextWindow 作分母。天花板不是前端写死的常数：maxKnownCtxWindow 由后端按
+// 已知模型窗口目录算好下发（0 = 未就绪/旧 daemon，此时滑杆整块不渲染，但已
+// 持久化的上限值仍随请求生效）。
+const autoCtxLimit = ref(null);
+const maxKnownCtxWindow = ref(0);
+
+function persistContextLimit(value) {
+  // localStorage 不可用（隐私模式）只丢跨会话记忆，本轮照常生效，静默即可。
+  try {
+    if (value == null) localStorage.removeItem(CTX_LIMIT_STORAGE_KEY);
+    else localStorage.setItem(CTX_LIMIT_STORAGE_KEY, String(value));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// 默认态（未手动设置）thumb 停在当前实际分母钳进 [min, max] 的位置，而不是
+// 最小刻度 —— 用户看到的是「现在的分母在哪」，拖一下从这里起算。
+const ctxLimitSliderModel = computed({
+  get: () =>
+    sliderDisplayLimit(
+      autoCtxLimit.value,
+      contextStats.value?.contextWindow,
+      maxKnownCtxWindow.value
+    ),
+  set: (v) => {
+    autoCtxLimit.value = v;
+  },
+});
+
+// 拖动过程中 v-model 已把值写进 autoCtxLimit，这里只负责收尾：持久化 + 用新
+// 分母重算一次用量（400ms 防抖在 refreshContextStats 里，不用再包一层）。
+function onContextLimitCommitted() {
+  persistContextLimit(autoCtxLimit.value);
+  refreshContextStats();
+}
+
+function resetContextLimit() {
+  autoCtxLimit.value = null;
+  persistContextLimit(null);
+  refreshContextStats();
 }
 
 // Start a fresh conversation: clear the canvas; the row is created lazily on the
@@ -2186,7 +2325,7 @@ const selectedModel = ref('');
 const modelGroups = ref([]);
 const modelsLoading = ref(false);
 const modelsLoadError = useLoadError();
-const transportMode = ref('stream');
+const transportMode = ref('stream'), routeMode = ref('');
 const modelSelectRef = ref(null);
 const searchQuery = ref('');
 const recentModels = ref([]);
@@ -3134,6 +3273,171 @@ function applyStructuredError(assistantMessage, logEvent) {
   };
 }
 
+function controlKind(entry) {
+  return controlRequestKind(entry);
+}
+
+function receiveControlRequest(channel, payload) {
+  const normalized = normalizeControlRequestPayload(payload);
+  if (!normalized.requestId) return;
+  const transport = channel === 'ws' ? 'ws' : 'stream';
+  const sessionId = normalized.sessionId || (transport === 'ws' ? _wsSessionId : _clientSessionId);
+  const runId = normalized.runId;
+  if (!sessionId || !runId) return;
+  const existing = activeControlRequests.value.get(normalized.requestId);
+  if (existing) return;
+  if (!_activeControlTurn) {
+    _activeControlTurn = { transport, sessionId, runId, interrupted: false };
+  }
+  activeControlRequests.value = upsertControlRequest(activeControlRequests.value, payload, {
+    transport,
+    sessionId,
+    runId,
+  });
+  if (transport === 'ws' && _wsWatchdogTimer) {
+    clearTimeout(_wsWatchdogTimer);
+    _wsWatchdogTimer = null;
+  }
+  scrollToBottom();
+}
+
+function _removeControlRequest(requestId) {
+  const entry = activeControlRequests.value.get(requestId);
+  if (entry?.ackTimer) clearTimeout(entry.ackTimer);
+  const next = new Map(activeControlRequests.value);
+  next.delete(requestId);
+  activeControlRequests.value = next;
+}
+
+function _settleControlAck(payload, entry) {
+  const ack = parseControlResponseAck(payload, entry);
+  if (ack.status === 'unknown') return false;
+  if (entry.ackTimer) clearTimeout(entry.ackTimer);
+  if (ack.terminal) {
+    _removeControlRequest(entry.requestId);
+    addThinkingLog('control', ack.status === 'expired'
+      ? '该确认已失效，当前任务不会继续执行此操作'
+      : '确认已受理，继续当前任务');
+  } else {
+    entry.submitting = false;
+    entry.restoreError = ack.retryable ? `确认未受理（${ack.code || 'REJECTED'}），可重试` : '';
+    if (!ack.retryable) _removeControlRequest(entry.requestId);
+    else showError(entry.restoreError);
+  }
+  return true;
+}
+
+function _armControlAckTimeout(entry) {
+  if (entry.ackTimer) clearTimeout(entry.ackTimer);
+  entry.ackTimer = setTimeout(() => {
+    if (!activeControlRequests.value.has(entry.requestId) || !entry.submitting) return;
+    entry.submitting = false;
+    entry.restoreError = '确认回执超时，连接已断开；可重试，不会自动批准';
+    if (_activeControlTurn) _activeControlTurn.interrupted = true;
+    activeControlRequests.value = restorePendingControlRequests(
+      activeControlRequests.value,
+      '确认回执超时，可重试确认或拒绝'
+    );
+    addThinkingLog('control', entry.restoreError);
+    _cleanupWsTurn(makeControlTurnEndedError());
+    try { _wsInstance?.close(4000, 'control ack timeout'); } catch { /* noop */ }
+  }, WS_WATCHDOG_MS);
+}
+
+async function submitControlResponse(payload) {
+  const requestId = String(payload?.requestId || '');
+  const entry = activeControlRequests.value.get(requestId);
+  if (!entry || entry.submitting) return;
+  const response = payload.response || entry.lastResponse;
+  if (!response) return;
+  entry.submitting = true;
+  entry.restoreError = '';
+  entry.lastResponse = response;
+  // Stable across retries: a lost ack can be safely retried without creating a
+  // second decision for the same user action.
+  entry.clientResponseId = entry.clientResponseId || makeClientResponseId(requestId);
+  try {
+    if (entry.transport === 'ws') {
+      if (!_wsInstance || _wsInstance.readyState !== WebSocket.OPEN) {
+        throw new Error('WebSocket 已断开，请重试确认');
+      }
+      _wsInstance.send(JSON.stringify(buildControlResponseEnvelope(entry, response, entry.clientResponseId)));
+      _armControlAckTimeout(entry);
+      addThinkingLog('status', '已提交确认，等待服务端回执');
+      return;
+    }
+    const res = await authedFetch(resolveApiUrl('/api/ai/control-response'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildControlResponseEnvelope(entry, response, entry.clientResponseId)),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if ([404, 409, 410].includes(res.status)) {
+        _removeControlRequest(requestId);
+        addThinkingLog('control', '该确认已失效，当前任务不会继续执行此操作');
+        return;
+      }
+      throw new Error(data.message || `确认提交失败（HTTP ${res.status}）`);
+    }
+    _settleControlAck(data, entry);
+    if (!activeControlRequests.value.has(requestId)) {
+      addThinkingLog('status', '已提交确认，继续当前任务');
+    }
+  } catch (err) {
+    entry.submitting = false;
+    entry.restoreError = err?.message || '确认提交失败';
+    showError(entry.restoreError);
+  }
+}
+
+function retryControl(entry) {
+  submitControlResponse({ requestId: entry.requestId, response: entry.lastResponse });
+}
+
+function dismissControl(entry) {
+  submitControlResponse({
+    requestId: entry.requestId,
+    response: buildApprovalResponse(entry.request, 'deny', {}),
+  });
+}
+
+function suspendPendingControls(reason) {
+  if (_activeControlTurn) _activeControlTurn.interrupted = true;
+  if (activeControlRequests.value.size) {
+    activeControlRequests.value = restorePendingControlRequests(activeControlRequests.value, reason);
+    addThinkingLog('control', `${reason}；不会自动批准或重放任务`);
+  }
+}
+
+function endPendingControls(reason) {
+  if (_activeControlTurn) _activeControlTurn.interrupted = true;
+  if (activeControlRequests.value.size) {
+    for (const entry of activeControlRequests.value.values()) {
+      if (entry.ackTimer) clearTimeout(entry.ackTimer);
+    }
+    addThinkingLog('control', reason === 'cancelled' ? '已取消本次确认，未执行待审批操作' : '连接已断开，未执行的待审批操作已结束');
+  }
+  activeControlRequests.value = new Map();
+}
+
+function makeControlTurnEndedError() {
+  const err = new Error('当前任务的控制连接已结束');
+  err.controlTurnEnded = true;
+  return err;
+}
+
+function resetControlTurn() {
+  // A disconnected turn leaves its requestIds pending for an explicit retry.
+  // Clearing them here would silently discard the user's last chance to deny.
+  if (_activeControlTurn?.interrupted && activeControlRequests.value.size) return;
+  for (const entry of activeControlRequests.value.values()) {
+    if (entry.ackTimer) clearTimeout(entry.ackTimer);
+  }
+  activeControlRequests.value = new Map();
+  _activeControlTurn = null;
+}
+
 let _lastStreamPiece = '';
 
 function handleStreamEvent(rawEvent, assistantMessage) {
@@ -3195,19 +3499,10 @@ function handleStreamEvent(rawEvent, assistantMessage) {
     return;
   }
 
-  // 结构化澄清问询（[DESIGN-ARCH-164]）：AskUserQuestion 控制请求升级为可交互
-  // 选项卡（其余控制请求仍走只读状态文本）。纯增益,fail-soft。
+  // Canonical collaboration request (approval or clarification). The answer is
+  // posted back to this request; it must not create a new user turn.
   if (type === 'control_request') {
-    const _req = payload && typeof payload.request === 'object' ? payload.request : null;
-    const _qInput = _req && typeof _req.input === 'object' ? _req.input : {};
-    if (
-      _req &&
-      String(_req.tool_name || '') === 'AskUserQuestion' &&
-      Array.isArray(_qInput.questions) &&
-      _qInput.questions.length > 0
-    ) {
-      clarifyRequest.value = payload;
-    }
+    receiveControlRequest('stream', payload);
   }
 
   const logEvent = resolveAiChatThinkingEvent('stream', payload);
@@ -3281,6 +3576,7 @@ function closeCurrentChatSocket() {
 
 // 完全关闭持久连接（切换会话 / 退出页面时调用）。
 function closePersistentChatSocket() {
+  endPendingControls('disconnected');
   const ws = _wsInstance;
   _wsInstance = null;
   _wsAuthed = false;
@@ -3310,7 +3606,10 @@ function closePersistentChatSocket() {
 
 function handleWsEvent(payload, assistantMessage, done) {
   const type = String(payload?.type || '');
-  if (type === 'connected') return;
+  if (type === 'connected') {
+    _wsSessionId = String(payload.sessionId || '');
+    return;
+  }
 
   setOrbState('ws', payload);
   // 响应防抖抗拼接：丢弃废稿气泡，等待修正内容替换（详见 stream 分支注释）。
@@ -3354,18 +3653,17 @@ function handleWsEvent(payload, assistantMessage, done) {
   const logEvent = resolveAiChatThinkingEvent('ws', payload);
   if (logEvent) _enqueueActivity(logEvent.text);
 
-  // 结构化澄清问询（[DESIGN-ARCH-164]）：WS 路径与 SSE 同款捕获。
+  if (type === 'control_response_ack') {
+    const requestId = String(payload.requestId || '');
+    const entry = activeControlRequests.value.get(requestId);
+    if (!entry) return;
+    _settleControlAck(payload, entry);
+    return;
+  }
+
+  // Canonical collaboration request — same handler and response route as SSE.
   if (type === 'control_request') {
-    const _req = payload && typeof payload.request === 'object' ? payload.request : null;
-    const _qInput = _req && typeof _req.input === 'object' ? _req.input : {};
-    if (
-      _req &&
-      String(_req.tool_name || '') === 'AskUserQuestion' &&
-      Array.isArray(_qInput.questions) &&
-      _qInput.questions.length > 0
-    ) {
-      clarifyRequest.value = payload;
-    }
+    receiveControlRequest('ws', payload);
   }
   if (type === 'text') {
     const piece = String(payload.text || '');
@@ -3414,9 +3712,7 @@ function handleWsEvent(payload, assistantMessage, done) {
     return;
   }
 
-  if (logEvent) {
-    addThinkingLog(logEvent.type, logEvent.text);
-  }
+  if (type === 'status') return addThinkingLog('status', String(payload.text || '')); if (logEvent) addThinkingLog(logEvent.type, logEvent.text);
 }
 
 async function sendMessageByWebSocket(text, assistantMessage, attachmentIds = []) {
@@ -3424,13 +3720,14 @@ async function sendMessageByWebSocket(text, assistantMessage, attachmentIds = []
     throw new Error('当前浏览器不支持 WebSocket');
   }
 
-  const payload = { type: 'chat', message: text };
+  const payload = { type: 'chat', message: text, sessionId: _clientSessionId, collaboration: { wireVersion: 2 } };
   if (attachmentIds.length) payload.attachments = attachmentIds;
   if (selectedModel.value) {
     const [adapter, ...rest] = selectedModel.value.split('/');
     payload.preferredAdapter = adapter;
     payload.preferredModel = rest.join('/');
   }
+  if (autoCtxLimit.value) payload.contextWindowLimit = autoCtxLimit.value; if (routeMode.value) payload.routeMode = routeMode.value;
 
   addThinkingLog('status', '步骤 1/3：正在建立 WebSocket 连接并等待认证');
 
@@ -3686,15 +3983,30 @@ function _doConnectWs() {
       clearTimeout(_wsWatchdogTimer);
       _wsWatchdogTimer = null;
     }
-    // 连接断开时：如果还有待处理的 turn，settle 它以便回退到 SSE。
+    // 连接断开时：如果还有待处理的 turn，settle 它以便回退到 SSE。若已经出现
+    // 控制请求，则必须结束原 turn，不能把用户消息重放成新轮次。
     if (_wsResolve || _wsReject) {
       const r = _wsResolve;
       const rej = _wsReject;
+      const hadControlTurn = !!_activeControlTurn;
       _wsResolve = null;
       _wsReject = null;
       _wsAssistantMessage = null;
       _wsPayload = null;
-      if (r) r({ wsClosed: true });
+      if (hadControlTurn) {
+        if (activeControlRequests.value.size) {
+          if (_activeControlTurn) _activeControlTurn.interrupted = true;
+          activeControlRequests.value = restorePendingControlRequests(
+            activeControlRequests.value,
+            '连接已断开，待确认请求已保留；可重试确认或拒绝'
+          );
+          addThinkingLog('control', '连接已断开，待确认请求已保留；不会自动批准或重放任务');
+        } else {
+          endPendingControls('disconnected');
+        }
+        if (r) r({ cancelled: true });
+        else if (rej) rej(makeControlTurnEndedError());
+      } else if (r) r({ wsClosed: true });
       else if (rej) rej(new Error('WebSocket 连接已关闭'));
     }
     // Schedule a clean reconnect for the next message (exponential backoff capped).
@@ -3726,13 +4038,14 @@ async function sendMessageByStream(text, assistantMessage, attachmentIds = []) {
     throw new Error('当前浏览器不支持流式响应读取');
   }
 
-  const payload = { message: text, question: text };
+  const payload = { message: text, question: text, sessionId: _clientSessionId, collaboration: { wireVersion: 2 } };
   if (attachmentIds.length) payload.attachments = attachmentIds;
   if (selectedModel.value) {
     const [adapter, ...rest] = selectedModel.value.split('/');
     payload.preferredAdapter = adapter;
     payload.preferredModel = rest.join('/');
   }
+  if (autoCtxLimit.value) payload.contextWindowLimit = autoCtxLimit.value; if (routeMode.value) payload.routeMode = routeMode.value;
   await ensureLocationFresh();
   attachClientLocation(payload);
 
@@ -3863,6 +4176,10 @@ async function sendMessageByStream(text, assistantMessage, attachmentIds = []) {
 
       if (receivedDone) return;
       if (manualAbortRequested) throw new Error('用户已取消');
+      if (_activeControlTurn) {
+        suspendPendingControls('连接已断开，待确认请求已保留；可重试确认或拒绝');
+        throw makeControlTurnEndedError();
+      }
 
       // Stream ended without a done event — network blip or server crash.
       // Retry unless this is the last attempt.
@@ -3877,6 +4194,11 @@ async function sendMessageByStream(text, assistantMessage, attachmentIds = []) {
     } catch (err) {
       const aborted = manualAbortRequested || err?.name === 'AbortError';
       if (aborted) throw err;
+      if (err?.controlTurnEnded) throw err;
+      if (_activeControlTurn) {
+        suspendPendingControls('连接已断开，待确认请求已保留；可重试确认或拒绝');
+        throw makeControlTurnEndedError();
+      }
       // 空闲超时已是本轮终态：再自动重试只会让用户对着同一个挂住的后端再等一轮。
       if (err?.streamIdleTimeout) throw err;
       if (attempt < SSE_MAX_RETRIES) {
@@ -3895,6 +4217,9 @@ async function sendMessageByFallback(text, attachmentIds = []) {
     body.preferredAdapter = adapter;
     body.preferredModel = rest.join('/');
   }
+  // 非流式回退（WS 断线 / 空响应两条路径都汇到这里）不能静默丢上限，否则
+  // 用户看到的「切换为普通响应模式」那一轮分母悄悄变了。
+  if (autoCtxLimit.value) body.contextWindowLimit = autoCtxLimit.value; if (routeMode.value) body.routeMode = routeMode.value;
   // Same location handling as the streaming path so the fallback transport
   // does not silently drop `clientLocation`.
   await ensureLocationFresh();
@@ -3911,6 +4236,7 @@ async function sendMessageByFallback(text, attachmentIds = []) {
 // initial send (sendMessage) and re-runs (regenerate) so both behave identically.
 async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
   manualAbortRequested = false;
+  resetControlTurn();
   loading.value = true;
   _startWaitClock();
   clearThinkingLogs();
@@ -3928,6 +4254,12 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
         // 于是「停止」变成「重问一遍」。
         if (manualAbortRequested) {
           addThinkingLog('done', '已按用户请求停止生成');
+          return;
+        }
+        if (_activeControlTurn || wsErr?.controlTurnEnded) {
+          suspendPendingControls('连接已断开，待确认请求已保留；可重试确认或拒绝');
+          if (!assistantMessage.content.trim()) assistantMessage.content = '任务已中断，待确认请求已保留，请确认或拒绝。';
+          addThinkingLog('error', '控制连接已结束，请处理保留的确认请求');
           return;
         }
         addThinkingLog(
@@ -4001,6 +4333,15 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       return;
     }
 
+    // A control request binds this turn to its original SSE/WS connection. A
+    // disconnect after the prompt must never replay the user message as a new
+    // turn (that could execute a freshly approved action twice).
+    if (err?.controlTurnEnded) {
+      if (!assistantMessage.content.trim()) assistantMessage.content = '任务已中断，未执行的待审批操作已取消。';
+      addThinkingLog('error', '控制连接已结束，请重新发起任务');
+      return;
+    }
+
     // Structured E0x from the SSE path: card already attached, stop terminally.
     if (err?.structured || assistantMessage.error) {
       addThinkingLog('error', '本轮已归因失败，详见消息内的失败卡片');
@@ -4050,6 +4391,7 @@ async function runAssistantTurn(text, assistantMessage, attachmentIds = []) {
       addThinkingLog('error', `所有传输模式均失败：${fallbackErr?.message || '未知异常'}`);
     }
   } finally {
+    resetControlTurn();
     loading.value = false;
     // 只加不减：下面 8 项原有收尾一个都不动。stopping 与兜底定时器在这里统一收，
     // 因为「提前停」只是让 UI 先变，流的结算与该收的尾一件都不能少。
@@ -4132,6 +4474,10 @@ async function sendMessage(rawText) {
     showWarning('上一轮回复还在生成中，请先停止或等它结束再发送');
     return;
   }
+  if (activeControlRequests.value.size) {
+    showWarning('仍有待确认请求，请先确认或拒绝；不会重放上一轮任务');
+    return;
+  }
   if (uploadingCount.value > 0) {
     showWarning(`附件上传中（剩余 ${uploadingCount.value} 个），完成后即可发送`);
     return;
@@ -4166,14 +4512,12 @@ async function sendMessage(rawText) {
 }
 
 /**
- * 澄清卡答复提交（[DESIGN-ARCH-164]）：把结构化答复作为一条用户消息经既有
- * 发送通道回传。卡片先关闭,答复以正常对话轮次进入,模型按问答对校准方向。
+ * Clarification answers belong to the original control request. Keeping this
+ * separate from sendMessage is what lets the model continue in the same turn.
  */
-function submitClarifyAnswer(answerText) {
-  const text = String(answerText || '').trim();
-  clarifyRequest.value = null;
-  if (!text) return;
-  sendMessage(text);
+function submitClarifyAnswer(payload) {
+  if (!payload || !payload.requestId || !payload.response) return;
+  submitControlResponse(payload);
 }
 
 // Locate the nearest preceding user message for an assistant reply at `idx`.
@@ -4369,6 +4713,7 @@ function stopGeneration() {
   manualAbortRequested = true;
   // 用户意图立刻生效，不等流结算——这是 spinner 能马上停的唯一原因。
   stopping.value = true;
+  endPendingControls('cancelled');
   // SSE abort 无条件先行：WS 模式下那两条 SSE 兜底腿（runAssistantTurn 里的
   // catch(wsErr) 与 wsClosed 分支）按 ESC 也必须能中断，所以不按 transportMode 分流。
   if (currentStreamAbortController) {
@@ -4480,6 +4825,13 @@ const waitSeconds = computed(() =>
 );
 
 onMounted(async () => {
+  // 恢复持久化的上下文上限：挂载时只校验下界（上界要等 maxKnownContextWindow
+  // 异步到达后由 refreshContextStatsOnce 复检钳回，见该函数内注释）。
+  try {
+    autoCtxLimit.value = parseStoredContextLimit(localStorage.getItem(CTX_LIMIT_STORAGE_KEY));
+  } catch {
+    /* storage unavailable → 跟随模型 */
+  }
   loadModels();
   loadPersonaCard();
   loadPromptTemplates();
@@ -5029,6 +5381,43 @@ onBeforeUnmount(() => {
 }
 .ctx-usage-fill.ctx-critical {
   background: var(--khy-danger);
+}
+.ctx-usage-limit {
+  border-top: 1px solid var(--el-border-color-lighter, var(--khy-gray-100));
+  padding-top: 8px;
+  margin-top: 2px;
+}
+.ctx-usage-limit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ctx-usage-limit-label {
+  font-weight: 600;
+  color: var(--el-text-color-primary, var(--khy-gray-700));
+}
+.ctx-usage-limit-reset {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--el-color-primary, var(--khy-primary));
+  cursor: pointer;
+}
+.ctx-usage-limit-reset:hover {
+  text-decoration: underline;
+}
+.ctx-usage-limit-note {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, var(--khy-gray-400));
+  margin-top: 2px;
+}
+.ctx-usage-limit-effective {
+  font-size: 12px;
+  color: var(--el-text-color-regular, var(--khy-gray-500));
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
 }
 .ctx-usage-cache {
   display: flex;
