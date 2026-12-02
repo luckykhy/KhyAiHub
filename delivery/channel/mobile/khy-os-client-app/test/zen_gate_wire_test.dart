@@ -5,8 +5,10 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/config/endpoint_defaults.dart';
+import 'package:khy_os_client/core/gateway/provider_adapter.dart';
 import 'package:khy_os_client/core/gateway/zen_errors.dart';
 import 'package:khy_os_client/core/gateway/zen_gate.dart';
+import 'package:khy_os_client/data/models/models.dart';
 
 /// Zen 线上契约（不碰网络）。
 ///
@@ -130,6 +132,79 @@ void main() {
                 r'[0-9a-f]{12}$')
             .hasMatch(h['x-opencode-project']!),
         isTrue);
+  });
+
+  test('Zen 聊天使用用户账号 Key，不再静默回退 public', () async {
+    final adapter = _FakeAdapter((_) => _ok(_sseOk));
+    await ZenGate.postChatCompletion(
+      dio: _dioWith(adapter),
+      baseUrl: kOpencodeZenBaseUrl,
+      apiKey: 'sk-user-byok',
+      body: {
+        'model': 'mimo-v2.6-flash-free',
+        'messages': [
+          {'role': 'user', 'content': 'hi'},
+        ],
+      },
+    );
+
+    final h = _lower(adapter.lastOptions!.headers);
+    expect(h['authorization'], 'Bearer sk-user-byok');
+    expect(h['x-opencode-session'], startsWith('ses_'));
+    expect(h['x-opencode-client'], 'cli');
+  });
+
+  test('Zen 空 Key 仍回退匿名 public', () async {
+    final adapter = _FakeAdapter((_) => _ok(_sseOk));
+    await ZenGate.postChatCompletion(
+      dio: _dioWith(adapter),
+      baseUrl: kOpencodeZenBaseUrl,
+      apiKey: '',
+      body: {
+        'model': 'mimo-v2.6-flash-free',
+        'messages': [
+          {'role': 'user', 'content': 'hi'},
+        ],
+      },
+    );
+
+    expect(_lower(adapter.lastOptions!.headers)['authorization'], 'Bearer public');
+  });
+
+  test('Zen /models 与连通性测试使用用户账号 Key', () async {
+    final h = await ZenGate.requestHeaders(
+      baseUrl: kOpencodeZenBaseUrl,
+      apiKey: 'sk-user-byok',
+      includeContentType: true,
+    );
+    expect(h['Authorization'], 'Bearer sk-user-byok');
+    expect(h['Content-Type'], 'application/json');
+    expect(h['x-opencode-session'], startsWith('ses_'));
+  });
+
+  test('OpenAIAdapter.streamChat 的 Zen 请求使用用户账号 Key', () async {
+    final adapter = _FakeAdapter((_) => _ok(_sseOk));
+    final client = OpenAIAdapter(
+      id: 'opencode',
+      name: 'OpenCode',
+      baseUrl: kOpencodeZenBaseUrl,
+      apiKey: 'sk-user-byok',
+      model: 'mimo-v2.6-flash-free',
+      dio: _dioWith(adapter),
+    );
+    await client.streamChat(ChatRequest(
+      messages: [
+        ChatMessage(
+          id: 'm1',
+          conversationId: 'c1',
+          role: MessageRole.user,
+          content: 'hi',
+          timestamp: DateTime(2026, 1, 1),
+        ),
+      ],
+    )).drain<void>();
+
+    expect(_lower(adapter.lastOptions!.headers)['authorization'], 'Bearer sk-user-byok');
   });
 
   test('无调用方工具：stream:true + bash/read + tool_choice:none', () async {

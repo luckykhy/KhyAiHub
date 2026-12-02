@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:khy_os_client/core/config/app_config.dart';
 import 'package:khy_os_client/ui/widgets/vision_config_section.dart';
 
 /// The vision config block.
@@ -37,6 +41,28 @@ void main() {
   }
 
   group('VisionConfigSection', () {
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues({});
+    });
+
+    testWidgets('main chat model is reused when vision fields are blank', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'app_config': jsonEncode(
+          const AppConfigData(
+            baseUrl: 'https://api.stepfun.com/v1',
+            apiKey: 'test-key',
+            model: 'step-5-preview',
+          ).toJson(),
+        ),
+      });
+      await pump(tester);
+      expect(find.text('就绪 · 远端端点，截图会发到那里'), findsOneWidget);
+      expect(find.textContaining('留空复用当前聊天模型：step-5-preview'), findsOneWidget);
+      expect(find.textContaining('Base URL 和模型名留空时复用当前聊天模型'), findsOneWidget);
+    });
+
     testWidgets('unconfigured by default, and says so', (tester) async {
       await pump(tester);
       expect(find.text('未配置：读屏幕、定位元素都用不了'), findsOneWidget);
@@ -99,20 +125,24 @@ void main() {
       tester,
     ) async {
       await pump(tester);
-      final key = tester.widget<TextField>(find.byType(TextField).at(_kKeyField));
+      final key = tester.widget<TextField>(
+        find.byType(TextField).at(_kKeyField),
+      );
       expect(key.obscureText, true);
 
       await tester.tap(find.byIcon(Icons.visibility));
       await tester.pump();
       expect(
-          tester
-              .widget<TextField>(find.byType(TextField).at(_kKeyField))
-              .obscureText,
-          false);
+        tester
+            .widget<TextField>(find.byType(TextField).at(_kKeyField))
+            .obscureText,
+        false,
+      );
     });
 
-    testWidgets('the key field says it can be left empty for a local Ollama',
-        (tester) async {
+    testWidgets('the key field says it can be left empty for a local Ollama', (
+      tester,
+    ) async {
       // Otherwise a user setting up the local path types something into it,
       // and a wrong key is a much harder failure to diagnose than a missing one.
       await pump(tester);
@@ -133,9 +163,13 @@ void main() {
     ) async {
       await pump(tester);
       await tester.enterText(
-          find.byType(TextField).at(_kUrlField), 'localhost:11434');
+        find.byType(TextField).at(_kUrlField),
+        'localhost:11434',
+      );
       await tester.enterText(
-          find.byType(TextField).at(_kModelField), 'gelab-zero-4b');
+        find.byType(TextField).at(_kModelField),
+        'gelab-zero-4b',
+      );
       await tester.pump();
       await tester.tap(find.text('测试连接'));
       await tester.pump();
