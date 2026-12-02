@@ -9,10 +9,14 @@ import { execFile, fork } from 'child_process'
 import { openKeyManagerWindow } from './keyManagerWindow'
 import { openModelsWindow } from './modelsWindow'
 import { registerKeyManagerIpc } from './keyManager/ipc'
+import { registerFamilyVaultIpc } from './familyVault'
+import type { FamilyVaultRequest } from '../host/familyVaultService'
+import type { FamilyVaultResult } from '../shared/familyVault'
 import { registerEditorIpc, type EditorIpcHandle } from './editor/ipc'
 import { MAX_INDEX_DEPTH, MAX_INDEX_FILES, SKIP_DIRS, TEXT_EXTS } from './editor/workspaceRules'
 import { ptyCreate, ptyWrite, ptyResize, ptyKill, disposeAllPtys } from './ptyHost'
 import { createRemoteHub, type RemoteHub } from './remote/index'
+import { createAiRequestLifecycle, type AiRequestSettlement } from './aiRequestLifecycle'
 import { createAmoonHub, resolveBridgeRoot, type AmoonHub } from './amoon/index'
 import { handleAmooSecretaryHostMessage, installAmooSecretaryBridge, releaseAmooSecretary } from './amooSecretaryBridge'
 import { createAgentbusHub, type AgentbusHub } from './agentbus/index'
@@ -156,6 +160,24 @@ app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   }
+  // guest 的「出生参数」边界：渲染层若被 XSS，动态插入
+  // <webview nodeintegration preload=…> 能把 guest 提到 Node 权限——那是导航
+  // 边界管不到的一条提权路。will-attach-webview 是 webContents 事件（不是
+  // app 事件），每个 contents 出生时在这里逐条注册；一律拒绝带特权属性的
+  // 附加（sync 事件，preventDefault 即取消本次附加）。
+  // 仓内两个静态 guest（BrowserPane 的浏览面板、KhyosBackground 的桌宠背景）
+  // 都不带下列任何属性，见各自组件的 <webview> 声明，因此本拦截对现有功能
+  // 零影响；params 的值来自标签属性（Record<string, string>）。
+  contents.on('will-attach-webview', (attachEvent, _webPreferences, params) => {
+    const wantsPrivilege =
+      Boolean(params.nodeintegration) ||
+      Boolean(params.nodeintegrationinsubframes) ||
+      Boolean(params.plugins) ||
+      Boolean(params.disablewebsecurity) ||
+      Boolean(params.preload) ||
+      Boolean(params.webpreferences)
+    if (wantsPrivilege) attachEvent.preventDefault()
+  })
 })
 
 // Phase 0a + 0b + 0c: 最小主进程 + IPC handler + host 进程
@@ -213,6 +235,25 @@ async function getWorkspaceRoot(): Promise<string> {
     /* fail-soft: settings unreadable → cwd */
   }
   return process.cwd()
+}
+
+// git 面板 cwd 模式的真源是 backend/.env 的 KHY_GIT_PANEL_WORKSPACE_CWD（与 CLI 同一
+// 文件）——不能信本进程内存副本：CLI 改 .env 后，桌面下一次读取就要看见，否则同一个
+// 开关两个答案。canonical 路径经后端 resolveGatewayEnvPaths 解析（KHY_ENV_FILE 可
+// 覆盖），不硬编码。未设 / 读不动 = 默认开（flagRegistry 登记为 default-on）。
+function gitPanelFollowsWorkspace(): boolean {
+  try {
+    const resolved = nodeRequire(
+      path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'utils', 'resolveGatewayEnvPaths.js')
+    )()
+    const content = fs.readFileSync(resolved.canonicalPath, 'utf-8')
+    const m = content.match(/^\s*KHY_GIT_PANEL_WORKSPACE_CWD\s*=\s*(.*)$/m)
+    if (!m) return true
+    const raw = m[1].replace(/^["']|["']$/g, '').trim().toLowerCase()
+    return !(raw === 'false' || raw === '0' || raw === 'off' || raw === 'no')
+  } catch {
+    return true
+  }
 }
 
 // 编辑器写通道的根白名单 = 已登记工作区（当前 / MRU / 项目登记）∪ 本会话
@@ -296,10 +337,39 @@ async function switchWorkspace(rawPath: string): Promise<{ ok: boolean; path?: s
   return { ok: true, path: resolved }
 }
 
-// Pending ai.generate requests: id → resolver, answered by host messages.
-const pendingAi = new Map<string, { resolve: (v: unknown) => void; win: BrowserWindow }>()
+// Desktop ai.generate requests are owned by the lifecycle: one per window,
+// with timer/abort/settlement kept in one place so late host events cannot
+// clear a newer request's lock.
+const aiRequests = createAiRequestLifecycle<BrowserWindow>()
+const AI_REQUEST_TIMEOUT_MS = 300_000
+
+function abortHostAiRequest(id: string): void {
+  if (!hostProcess?.connected) return
+  try {
+    hostProcess.send({ type: 'ai.abort', id })
+  } catch {
+    /* host 已断开：生命周期仍会在本地结算 */
+  }
+}
 // Pending session.list requests: id → resolver.
 const pendingSessionList = new Map<string, { resolve: (v: unknown) => void }>()
+const pendingFamilyVault = new Map<string, { resolve: (v: FamilyVaultResult) => void; timer: NodeJS.Timeout }>()
+let familyVaultSeq = 0
+
+function requestFamilyVault(payload: FamilyVaultRequest): Promise<FamilyVaultResult> {
+  if (!hostProcess || !hostProcess.connected) {
+    return Promise.resolve({ ok: false, error: 'host 进程未启动：请重启 KhyOS Desktop 后重试' })
+  }
+  const id = `familyVault_${Date.now()}_${++familyVaultSeq}`
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingFamilyVault.delete(id)
+      resolve({ ok: false, error: '家庭保险库响应超时，请重试' })
+    }, 30_000)
+    pendingFamilyVault.set(id, { resolve, timer })
+    hostProcess!.send({ type: 'familyVault.request', id, request: payload })
+  })
+}
 // Pending sessionGroup.* requests: id → resolver（分组操作共用一张表）。
 const pendingSessionGroup = new Map<string, { resolve: (v: unknown) => void }>()
 
@@ -330,6 +400,9 @@ const pendingModelList = new Map<string, { resolve: (v: unknown) => void }>()
 const MODELS_LIST_TIMEOUT_MS = 45000
 // Pending desktopGate requests: id → resolver.
 const pendingDesktopGate = new Map<string, { resolve: (v: unknown) => void }>()
+// Pending sandbox state requests: id → resolver, answered by host sandboxGate.getResult.
+// 写侧（sandbox:set）不需要回执——main 落 .env 后推 host 活进程 env，fire-and-forget。
+const pendingSandbox = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending background.status requests: id → resolver.
 const pendingBackgroundStatus = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending taskMonitor.snapshot requests: id → resolver.
@@ -403,7 +476,7 @@ const HOST_EVENT_TO_RENDERER_CHANNEL: Record<string, string> = {
   'ai.chunk': 'ai:chunk',
   'ai.toolCall': 'ai:toolCall',
   'ai.toolResult': 'ai:toolResult',
-  'ai.controlRequest': 'ai:controlRequest',
+  'ai.controlRequest': 'ai:controlRequest', 'ai.collaboration': 'ai:collaboration',
   'ai.result': 'ai:result',
   // 回合阶段广播（[DESIGN-ARCH-225] S1）：phase/label 出自后端 turnPhaseTracker。
   'ai.turn': 'ai:turn',
@@ -478,9 +551,9 @@ function parseGitStatus(stdout: string): GitStatusResult {
 
 // After 'ready', detach host-side sockets from the main event loop: a
 // long-lived in-flight AI call must not block app exit (sockets unref'd).
-function unrefSockets(proc: { stdout?: NodeJS.ReadableStream; stderr?: NodeJS.ReadableStream }): void {
+function unrefSockets(proc: { stdout?: unknown; stderr?: unknown } | null): void {
   try {
-    for (const s of [proc.stdout, proc.stderr]) {
+    for (const s of [proc?.stdout, proc?.stderr]) {
       const unref = (s as { unref?: () => void } | null | undefined)?.unref
       if (typeof unref === 'function') unref.call(s)
     }
@@ -495,8 +568,16 @@ let editorIpcHandle: EditorIpcHandle | null = null
 function handleHostMessage(msg: unknown): void {
   const m = msg as { type?: string; id?: string; [k: string]: unknown }
   if (!m || typeof m !== 'object') return
-  // 远程控制接线优先看一眼：它自己发的 RPC 用 remote_* 前缀，主路由的 pending map
-  // 里没有这些 id，会在这里被 resolve 掉（流事件则照常继续转发给渲染层）。
+  if (m.type === 'familyVault.result' && m.id) {
+    const entry = pendingFamilyVault.get(m.id)
+    if (entry) {
+      clearTimeout(entry.timer)
+      pendingFamilyVault.delete(m.id)
+      entry.resolve(m as unknown as FamilyVaultResult)
+    }
+    return
+  }
+  // 远程控制的 RPC 使用 remote_* 前缀；流事件继续转发给渲染层。
   remoteHub?.consume(m)
   if (m.type === 'session.listResult' && m.id) {
     const entry = pendingSessionList.get(m.id)
@@ -575,6 +656,18 @@ function handleHostMessage(msg: unknown): void {
     console.log('[host] desktopGate:', JSON.stringify(m))
     return
   }
+  if (m.type === 'sandboxGate.getResult' && m.id) {
+    const entry = pendingSandbox.get(m.id)
+    if (entry) {
+      pendingSandbox.delete(m.id)
+      entry.resolve(m)
+    }
+    return
+  }
+  if (m.type === 'sandboxGate.setResult' && m.id) {
+    console.log('[host] sandboxGate.set:', JSON.stringify(m))
+    return
+  }
   if (m.type === 'background.statusResult' && m.id) {
     const entry = pendingBackgroundStatus.get(m.id)
     if (entry) {
@@ -617,7 +710,7 @@ function handleHostMessage(msg: unknown): void {
   // Automation runs ride the same host ai.generate channel; results settle the
   // run history entry instead of being forwarded to a renderer window.
   if (m.type === 'ai.result' && m.id && String(m.id).startsWith(AUTOMATION_HOST_PREFIX)) {
-    void settleAutomationRun(m.id, m)
+    void settleAutomationRun(m.id, m as { ok?: boolean; error?: string; text?: string })
     return
   }
   // 流事件中继：文本/思考 chunk、工具调用与结果、终局 result 都发回发起窗口。
@@ -630,29 +723,24 @@ function handleHostMessage(msg: unknown): void {
     (m.type === 'ai.chunk' ||
       m.type === 'ai.toolCall' ||
       m.type === 'ai.toolResult' ||
-      m.type === 'ai.controlRequest' ||
+      m.type === 'ai.controlRequest' || m.type === 'ai.collaboration' ||
       m.type === 'ai.result' ||
       m.type === 'ai.turn') &&
     m.id
   ) {
     const rendererChannel = HOST_EVENT_TO_RENDERER_CHANNEL[m.type]
-    const entry = pendingAi.get(m.id)
-    if (m.type === 'ai.result') pendingAi.delete(m.id)
+    const entry = aiRequests.get(m.id)
+    // Remote-owned generations are consumed above. A desktop event with no
+    // current owner is late (timeout/abort/close/host exit) and must not paint.
+    if (!entry) return
     // Guard every hop: the sender window may be gone before the reply lands.
-    const wc = entry?.win
-    if (wc && !wc.isDestroyed()) {
-      try {
-        wc.webContents.send(rendererChannel, m)
-      } catch (err) {
-        console.log('[host] send to renderer failed:', String(err))
-      }
-    }
-    if (m.type === 'ai.result') {
-      try {
-        entry?.resolve(m)
-      } catch (err) {
-        console.log('[host] resolve failed:', String(err))
-      }
+    const wc = entry.window
+    try {
+      if (!wc.isDestroyed()) wc.webContents.send(rendererChannel, m)
+    } catch (err) {
+      console.log('[host] send to renderer failed:', String(err))
+    } finally {
+      if (m.type === 'ai.result') aiRequests.settle(m.id, m as AiRequestSettlement)
     }
     return
   }
@@ -676,7 +764,7 @@ function handleHostMessage(msg: unknown): void {
   // app quit — not via the pipe.
   if (m.type === 'ready') {
     console.log('[host] ready:', JSON.stringify(m))
-    unrefSockets(hostProcess)
+    if (hostProcess) unrefSockets(hostProcess)
     void applyDesktopGateFromSettings()
     return
   }
@@ -852,6 +940,12 @@ function startHostProcess() {
   hostProcess.on('exit', (code) => {
     console.log(`[host] 进程退出, code=${code}`)
     hostProcess = null
+    aiRequests.failAll({
+      ok: false,
+      code: 'host_exit',
+      error: `host 进程退出 (code=${code})，请求已中断`,
+    })
+    remoteHub?.failActive(`host 进程退出 (code=${code})，请求已中断`)
     failAllAutomationRuns(`host 进程退出 (code=${code})，运行中断`)
   })
 }
@@ -949,6 +1043,11 @@ async function createWindow() {
   mainWindow = win
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
+    aiRequests.abortWindow(win, abortHostAiRequest, {
+      ok: false,
+      code: 'cancelled',
+      error: '窗口已关闭：本轮请求已中断',
+    })
     // 最后一个窗口也没了：没有人再看 Amoo 的轮询进度，车道停推（手机侧任务
     // 不动——中止是用户显式那一下，这里不代劳）。还有窗口开着时照常轮询。
     if (BrowserWindow.getAllWindows().length === 0) releaseAmooSecretary(hostProcess)
@@ -980,8 +1079,10 @@ async function createWindow() {
   const devServerUrl = process.env.VITE_DEV_SERVER_URL || `http://localhost:${devPort}/`
   // ── 导航边界（绑定先于 loadURL/loadFile，首个文档加载即受约束）──
   // will-navigate 只放行应用自身页面：dev 是 vite server 的 origin，打包态是
-  // file:// 产物页（比 pathname，hash/query 不参与）。渲染层路由全走 hash——
-  // 同文档导航不触发本事件——正常使用零拦截，跨源文档导航一律拦下。
+  // file:// 产物页（比 protocol+hostname+pathname，hash/query 不参与；hostname
+  // 必须为空——file://evil.com/D:/…/index.html 的 pathname 与自页逐字相同，
+  // 只比 pathname 会把它放进来）。渲染层路由全走 hash——同文档导航不触发本
+  // 事件——正常使用零拦截，跨源文档导航一律拦下。
   // window.open / target=_blank 默认拒绝开新窗：http/https 过外链白名单后转
   // 系统浏览器，file:/javascript:/vbscript: 等其余协议一律就地拒绝。
   const parseUrl = (raw: string): URL | null => {
@@ -1002,7 +1103,7 @@ async function createWindow() {
       target !== null &&
       (selfDocOrigin !== ''
         ? target.origin === selfDocOrigin
-        : target.protocol === 'file:' && target.pathname === selfPagePathname)
+        : target.protocol === 'file:' && target.hostname === '' && target.pathname === selfPagePathname)
     if (!isSelfPage) e.preventDefault()
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -1533,19 +1634,53 @@ async function createWindow() {
     if (!senderWin || senderWin.isDestroyed()) {
       return { ok: false, error: '发送窗口已关闭：请重试' }
     }
-    const workspaceRoot = await getWorkspaceRoot()
-    const options = { ...(payload?.options || {}), cwd: workspaceRoot }
-    return new Promise((resolve) => {
-      pendingAi.set(id, { resolve: resolve as (v: unknown) => void, win: senderWin })
-      hostProcess!.send({ type: 'ai.generate', id, prompt, options })
-      // Guard: host died mid-request
-      setTimeout(() => {
-        if (pendingAi.has(id)) {
-          pendingAi.delete(id)
-          resolve({ ok: false, error: 'host 进程响应超时：请查看导出日志排查 host 状态' })
-        }
-      }, 300000)
+    // Register before the first await: workspace/settings resolution is async,
+    // and a second send from the same window must see the in-flight owner.
+    const started = aiRequests.begin({
+      id,
+      window: senderWin,
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      abort: abortHostAiRequest,
+      timeoutResult: {
+        ok: false,
+        code: 'timeout',
+        error: 'AI 请求超时：已请求中断，请稍后重试',
+      },
     })
+    if (!started.ok) {
+      return {
+        ok: false,
+        code: 'request_busy',
+        error: '当前窗口已有请求正在处理：请等待当前请求结束后重试',
+      }
+    }
+    try {
+      const workspaceRoot = await getWorkspaceRoot()
+      const settings = await getSettingsStore()
+      const selectedProfileId = typeof settings.familyProfileId === 'string' ? settings.familyProfileId : ''
+      const options = {
+        ...(payload?.options || {}), cwd: workspaceRoot,
+        ...(!payload?.options?.profileId && selectedProfileId ? { profileId: selectedProfileId } : {}),
+      }
+      // Timeout/close/host exit may have settled while the awaits above ran.
+      if (!aiRequests.has(id)) return started.promise
+      if (!hostProcess || !hostProcess.connected) {
+        aiRequests.settle(id, {
+          ok: false,
+          code: 'host_exit',
+          error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试`,
+        })
+        return started.promise
+      }
+      hostProcess.send({ type: 'ai.generate', id, prompt, options })
+    } catch (error) {
+      aiRequests.settle(id, {
+        ok: false,
+        code: 'request_failed',
+        error: `发送 AI 请求失败：${String((error as Error)?.message || error)}`,
+      })
+    }
+    return started.promise
   })
   ipcMain.handle('ai:stream', async (e, payload: unknown) => {
     console.log('[ai] stream (streaming flows through ai:send + ai:chunk)', payload)
@@ -1801,6 +1936,62 @@ async function createWindow() {
     })
   })
 
+  // 命令沙箱生效状态 — host 实读消费侧 toolSandbox.isOsSandboxEnabled()。刻意不读
+  // 规划叶 resolveSandboxState：它在 win32+auto 一格与真正门控执行的判定相反（把
+  // 「Job Object 后端存在」当成「生效」），回显用它就是说谎（RUNTIME-002 禁止的
+  // 宣称与控制面偏差）。
+  ipcMain.handle('sandbox:state', async () => {
+    if (!hostProcess || !hostProcess.connected) {
+      return { ok: false, sandbox: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
+    }
+    const id = `sandbox_gate_${Date.now()}_${++aiSeq}`
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingSandbox.delete(id)
+        resolve({ ok: false, sandbox: null, error: '沙箱状态读取超时：请查看导出日志排查 host 状态' })
+      }, 15000)
+      pendingSandbox.set(id, {
+        resolve: (v: unknown) => { clearTimeout(timer); resolve(v) },
+      })
+      hostProcess!.send({ type: 'sandboxGate.get', id })
+    })
+  })
+
+  // 命令沙箱写入 — 真源是 backend/.env（与 CLI /sandbox-toggle 同一文件，经
+  // gatewayEnvFile 补写），写完再推 host 活进程 env：loadGatewayEnvFile 每轮 AI
+  // 重读 .env 但不覆盖已有 env，host 若从带 KHY_OS_SANDBOX 的环境启动过，只写
+  // 文件对活进程无效——这一推就是活进程覆盖（D-6 推荐项 a）。
+  ipcMain.handle('sandbox:set', async (_e, patch: { mode?: unknown; vmFallback?: unknown }) => {
+    const mode = typeof patch?.mode === 'string' ? patch.mode.trim().toLowerCase() : ''
+    if (mode && !['auto', 'on', 'off'].includes(mode)) {
+      return { ok: false, error: '沙箱模式只支持 auto / on / off' }
+    }
+    const vmFallback = typeof patch?.vmFallback === 'boolean' ? patch.vmFallback : null
+    try {
+      const envFile = nodeRequire(
+        path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'services', 'gatewayEnvFile.js')
+      )
+      // auto = 删键回默认（default auto）；on/off 显式落值——「显式」本身就是
+      // toolSandbox.js:277-279 要的操作者决定。
+      if (mode === 'auto') envFile.unsetEnvKeys(['KHY_OS_SANDBOX'])
+      else if (mode === 'on') envFile.writeEnvMap({ KHY_OS_SANDBOX: 'true' })
+      else if (mode === 'off') envFile.writeEnvMap({ KHY_OS_SANDBOX: 'false' })
+      if (vmFallback === true) envFile.writeEnvMap({ KHY_VM_FALLBACK: 'true' })
+      else if (vmFallback === false) envFile.unsetEnvKeys(['KHY_VM_FALLBACK'])
+    } catch (err) {
+      return { ok: false, error: `写入 .env 失败：${String((err as Error)?.message || err)}` }
+    }
+    if (hostProcess && hostProcess.connected) {
+      hostProcess.send({
+        type: 'sandboxGate.set',
+        id: `sandbox_gate_${Date.now()}_${++aiSeq}`,
+        mode: mode || undefined,
+        vmFallback,
+      })
+    }
+    return { ok: true }
+  })
+
   // ── 开发环境（khy devenv 同一条后端链）：六组经 host 桥（CH-2），lastScan 直读快照 ──
   // handle 字面量留在本文件（desktopUiContract D6 扫描面）；实现委派 askEnvHost / host。
   ipcMain.handle('env:catalog', () =>
@@ -1980,7 +2171,7 @@ async function createWindow() {
   // 诚实呈现 git.empty.gitUnavailable* 文案）/ error。只读短 I/O 超时属 Rule 3
   // 合法例外（防挂死的探测调用，非长任务截止）。
   ipcMain.handle('git:status', async () => {
-    const cwd = process.cwd()
+    const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     try {
       const stdout = await new Promise<string>((resolve, reject) => {
         execFile('git', ['status', '--porcelain=v1', '-z', '--branch'], { cwd, timeout: 10000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
@@ -2014,7 +2205,7 @@ async function createWindow() {
   // 写操作（切换/新建分支）在本进程执行——它改的是工作树，必须与人确认
   // 的那一步由渲染层的确认弹窗承担。
   ipcMain.handle('git:branchList', async () => {
-    const cwd = process.cwd()
+    const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     try {
       const svc = nodeRequire(
         path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'services', 'domain', 'git', 'gitBranchService.js')
@@ -2034,7 +2225,7 @@ async function createWindow() {
   })
 
   ipcMain.handle('git:branchSwitch', async (_e, branch: string, opts?: { create?: boolean; force?: boolean }) => {
-    const cwd = process.cwd()
+    const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     const name = typeof branch === 'string' ? branch.trim() : ''
     if (!name) {
       return { ok: false, code: 'invalidBranchName', message: '请指定要切换到的分支名。' }
@@ -2052,6 +2243,30 @@ async function createWindow() {
       return { ok: true, branch: res.branch }
     } catch (err) {
       return { ok: false, code: 'unknown', message: `分支服务不可用：${String((err as Error)?.message || err)}` }
+    }
+  })
+
+  // ── git 面板跟随工作区（B2）：真源 = backend/.env 的 KHY_GIT_PANEL_WORKSPACE_CWD ──
+  // 桌面设置页与 CLI 经 gatewayEnvFile 读写同一个 .env，不落 settings.json —— 否则
+  // 「CLI 改了 env、设置页还显示旧值」会变成两个答案。effectiveCwd 回显三通道实际
+  // 作用的目录，让这个开关不止是个字面。
+  ipcMain.handle('gitPanel:state', async () => {
+    const follow = gitPanelFollowsWorkspace()
+    return { ok: true, follow, cwd: follow ? await getWorkspaceRoot() : process.cwd() }
+  })
+  ipcMain.handle('gitPanel:set', async (_e, follow: unknown) => {
+    if (typeof follow !== 'boolean') {
+      return { ok: false, error: '参数必须是布尔值：true = 跟随工作区，false = 用应用启动目录' }
+    }
+    try {
+      const envFile = nodeRequire(
+        path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'services', 'gatewayEnvFile.js')
+      )
+      // flag 是 default-on：关必须显式写 false，不能 unset（unset = 回默认开）。
+      envFile.writeEnvMap({ KHY_GIT_PANEL_WORKSPACE_CWD: follow ? 'true' : 'false' })
+      return { ok: true, follow }
+    } catch (err) {
+      return { ok: false, error: `写入 .env 失败：${String((err as Error)?.message || err)}` }
     }
   })
 
@@ -2121,6 +2336,16 @@ async function createWindow() {
       return { ok: true, state: 'local' as const, fileName: artifact.fileName, filePath: artifact.fullPath }
     }
     const releasePage = catalog.releasePageUrl(process.env)
+    // 发布页同样过外链白名单（与 app:openExternal、各窗 setWindowOpenHandler
+    // 共用 isAllowedExternalUrl 这一份口径）：KHY_DOWNLOAD_* 配置里填进非
+    // https / 非回环地址时不打开，如实报错而不是放行。
+    if (releasePage && !isAllowedExternalUrl(releasePage)) {
+      return {
+        ok: false,
+        state: 'missing' as const,
+        error: `发布页地址不在外链白名单内（仅 https 与本机回环 http），已拒绝打开：${releasePage}`,
+      }
+    }
     if (releasePage) {
       await shell.openExternal(releasePage)
       return { ok: true, state: 'release' as const, url: releasePage }
@@ -2225,24 +2450,13 @@ async function createWindow() {
   })
 
   ipcMain.handle('ai:abort', async (e) => {
-    let aborted = 0
     const senderWin = BrowserWindow.fromWebContents(e.sender)
-    for (const [id, entry] of pendingAi) {
-      if (entry.win === senderWin) {
-        pendingAi.delete(id)
-        // 真的中断 host 侧的工具循环（abortSignal），而不只是本地丢弃结果：
-        // 否则用户点了停止，in-flight 的 Bash / 写文件仍会在后台跑完。
-        if (hostProcess && hostProcess.connected) {
-          try {
-            hostProcess.send({ type: 'ai.abort', id })
-          } catch {
-            /* host 已断开：本地丢弃已足够 */
-          }
-        }
-        entry.resolve({ ok: false, error: '已停止：本轮工具执行已请求中断，已产生的中间结果将被丢弃' })
-        aborted++
-      }
-    }
+    if (!senderWin) return { ok: true, aborted: 0 }
+    const aborted = aiRequests.abortWindow(senderWin, abortHostAiRequest, {
+      ok: false,
+      code: 'cancelled',
+      error: '已停止：本轮工具执行已请求中断，已产生的中间结果将被丢弃',
+    })
     return { ok: true, aborted }
   })
 
@@ -2256,6 +2470,7 @@ app.whenReady().then(() => {
 
   // Key/Endpoint Manager IPC (DESIGN-ARCH-091 §6) — global, registered once
   registerKeyManagerIpc(ipcMain)
+  registerFamilyVaultIpc(ipcMain, requestFamilyVault)
 
   // 内建代码编辑器工作台（DESIGN-ARCH-210）：读写白名单与现有 codeEditor:write
   // 共用 editorWritableRoots，不另立第二份根集合。

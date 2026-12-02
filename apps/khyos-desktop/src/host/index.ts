@@ -5,7 +5,7 @@
 //
 // 协议（fork IPC，process.send/on('message')）：
 //   ← { type: 'ai.generate', id, prompt, options? }
-//   → { type: 'ai.chunk',   id, chunk }          (流式，best effort)
+//   → { type: 'ai.chunk',   id, turnId, sessionId?, seq?, chunk } (流式，best effort)
 //   → { type: 'ai.result',  id, ok, text?, model?, tokenUsage?, error? }
 //   → { type: 'ai.turn',    id, phase, label, iteration?, maxIterations?, toolCalls?, toolResults? }
 //     回合阶段广播（[DESIGN-ARCH-225] S1）：phase/label 来自后端单一真源
@@ -26,7 +26,10 @@
 //   ← { type: 'context.size', id, contentChars }
 //   → { type: 'context.sizeResult', id, ok, estimate?, error? }
 //   ← { type: 'models.list', id }
-//   → { type: 'models.listResult', id, ok, models?, presets?, error? }
+//   → { type: 'models.listResult', id, ok, models?, presets?, diagnostics?, error? }
+//     diagnostics?: T-053 诊断回传——本次采集「隐藏了哪些适配器、为什么」（采集叶
+//     emitDiagnostics 的同一批文案）+ 投影侧合并的重复 id + 采集失败原因。桌面据此
+//     自解释「列表为什么不全」，而不是留一个谜案。
 //   ← { type: 'gateway.status', id }
 //   → { type: 'gateway.statusResult', id, ok, status?, error? }
 //   ← { type: 'desktopGate.set', id, mode?, budget?, allowedApps? }
@@ -62,19 +65,116 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import os from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { createAmooSecretary } from './amooSecretary'
 import { createAmooSecretaryIpc } from './amooSecretaryIpc'
 import { createEditorPendingGate } from './editorPending'
 import { collectToolCalls } from './transcriptTools'
+import { DesktopTranscriptCollector } from './desktopTranscript'
+import { desktopTranscriptHiddenIndices, isMachineOnlyDesktopMessage, sanitizeDesktopTranscriptForDisplay } from '../shared/desktopTranscript'
+import {
+  extractHumanUserText,
+  sanitizeDesktopMessageForDisplay,
+  sanitizeDesktopToolInput,
+  sanitizeDesktopToolResultText,
+  sanitizeSessionTitle,
+} from '../shared/desktopDisplaySafety'
+import type { DesktopNarrationSource, DesktopTranscriptEvent } from '../shared/desktopTranscript'
 import { composePersistState, toContinuationMessages } from './sessionContinuation'
+import { createAiSessionRegistry } from './aiSessionRegistry'
+import { createFamilyVaultService, type FamilyVaultBackend, type FamilyVaultRequest } from './familyVaultService'
 import { MAX_DIFF_ROWS, type DiffRow, type ToolDiff } from '../shared/toolDiff'
+import { buildDesktopCollaboration, executeDesktopLedgerRequest, type DesktopCollaborationLedgerApi, type DesktopLedgerRequest } from './collaboration'
 
 const nodeRequire = createRequire(import.meta.url)
+
+// Vault operations stay in the host process: it owns the only unlocked backend
+// runtime, and AI calls resolve credentials locally without HTTP or IPC echoes.
+const familyVault = createFamilyVaultService(() => {
+  const loaded = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'familyVaultRuntime.js')) as {
+    FamilyVaultRuntime: new () => FamilyVaultBackend
+    getDefaultRuntime?: () => FamilyVaultBackend
+  }
+  return loaded.getDefaultRuntime ? loaded.getDefaultRuntime() : new loaded.FamilyVaultRuntime()
+})
 
 function resolveKhyOsDir(): string {
   if (process.env.KHY_OS_DIR) return path.resolve(process.env.KHY_OS_DIR)
   // out/host/index.js → out/host → out → apps/khyos-desktop → apps → <repo root>
   return path.resolve(process.cwd(), '..', '..')
+}
+
+// ── T-053：host 进程 PATH 对齐（可迁移解析，零个人路径硬编码）──────────────────
+// 病根：模型采集要探 opencode 等外部 CLI 适配器（opencodeBinResolver → 裸命令
+// 'opencode' 时靠 PATH `where` 探测）。桌面 host 由 Electron fork 出来，PATH 来自
+// 启动它的 shell/快捷方式；与 PowerShell 里跑 khy 的环境不见得一致，适配器探测
+// 于是静默失败 → enabledTypes 门把投影行整批滤掉 → 桌面列表比终端短。
+//
+// 解析策略（换机器不崩）：
+//   ① 只从**本进程已知锚点**推导——resolveKhyOsDir() 给出的仓库根。便携布局约定
+//      `<portableRoot>/1-code/<repo>` 与 `<portableRoot>/2-tools/agent`，所以
+//      portableRoot = 仓库根上溯两级；仓库旁的 Tools/ 与 khy.cmd 同款做候选。
+//   ② 每个候选都 fs.statSync 存在性门控：不存在就跳过（非便携安装 / 布局不同 →
+//      零注入，行为逐字节回退今天）。
+//   ③ 只追加不前置：不抢戏系统命令；已在 PATH 里的不重复加。
+//   ④ 显式环境优先：KHY_OPENCODE_BIN / KHY_TOOLS_DIR 由用户或启动器给出时，
+//      opencodeBinResolver 自己会认，这里不干预。
+function resolvePortableToolDirs(): string[] {
+  let repo = ''
+  try {
+    repo = resolveKhyOsDir()
+  } catch {
+    return []
+  }
+  const roots = [
+    path.resolve(repo, '..', '..'), // <portableRoot>（布局：<root>/1-code/<repo>）
+    path.resolve(repo, '..'), // <portableRoot>/1-code（Tools 约定也可能落在这层）
+    repo, // 仓库内 Tools/
+  ]
+  const dirs: string[] = []
+  const push = (p: string) => {
+    if (p && !dirs.includes(p)) dirs.push(p)
+  }
+  for (const root of roots) {
+    // opencode.exe 便携落点（opencodeBinResolver 的同款候选，这里补的是 PATH 面）
+    push(path.join(root, '2-tools', 'agent', 'opencode'))
+    push(path.join(root, '2-tools', 'agent', '_launchers', 'bin'))
+    push(path.join(root, 'Tools', 'opencode'))
+    push(path.join(root, 'tools', 'opencode-portable', 'node_modules', 'opencode-ai', 'bin'))
+  }
+  return dirs
+}
+
+function isExistingDir(p: string): boolean {
+  try {
+    return fs.statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** 把便携工具目录追加进 host 进程 PATH（存在性门控 + 去重）。返回实际注入的目录。 */
+function ensurePortableToolPath(): string[] {
+  const added: string[] = []
+  let current = String(process.env.PATH || '')
+  const seen = new Set(
+    current
+      .split(';')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  )
+  for (const dir of resolvePortableToolDirs()) {
+    if (seen.has(dir.toLowerCase())) continue
+    if (!isExistingDir(dir)) continue
+    current = current && !current.endsWith(';') ? `${current};${dir}` : `${current}${dir}`
+    seen.add(dir.toLowerCase())
+    added.push(dir)
+  }
+  if (added.length > 0) {
+    process.env.PATH = current
+    console.log('[host] 便携工具 PATH 已注入（T-053，存在性门控）:', added.join(' ; '))
+  }
+  return added
 }
 
 // Pre-load the gateway .env (canonical: runtime/node/backend/.env, same file the
@@ -119,7 +219,7 @@ type PersistedSession = {
 // 主进程 → host 的请求信封。sessionId / contentChars 是既有处理分支一直在读的
 // 两个字段，此前没在类型里声明（TS2339 全是这一条）。
 // depId / version / manifestJson 是 env.* 分支（开发环境页）新读的三个字段。
-type HostMsg = { type: string; id?: string; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown; sessionId?: string; contentChars?: number; timeoutMs?: number; op?: string; entryId?: string; verified?: boolean; provenance?: string; depId?: string; version?: string; manifestJson?: string; path?: string; mtimeMs?: number; paths?: string[]; accept?: boolean; acceptedHunks?: number[] }
+type HostMsg = { type: string; id?: string; request?: FamilyVaultRequest | DesktopLedgerRequest; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown; sessionId?: string; contentChars?: number; timeoutMs?: number; op?: string; entryId?: string; verified?: boolean; provenance?: string; depId?: string; version?: string; manifestJson?: string; path?: string; mtimeMs?: number; paths?: string[]; accept?: boolean; acceptedHunks?: number[]; vmFallback?: boolean }
 
 let gateway: { generate: (prompt: string, options?: Record<string, unknown>) => Promise<{ text?: string; model?: string; tokenUsage?: unknown }> } | null = null
 
@@ -135,17 +235,46 @@ type GatewayModule = { generate: (prompt: string, options?: Record<string, unkno
 type CoreHandleLike = {
   coreId: string
   epoch: number
+  // obtainCoreNode 在 attached 模式下也给一个 handle，但其 gateway 成员是
+  // pendingMember 代理（S4/S5 才接线）——见下方 gatewayMemberUsable 的判据。
+  mode?: string
   gateway: GatewayModule
   close: () => Promise<void>
 }
 let coreHandle: CoreHandleLike | null = null
 let coreBootError: Error | null = null
 
+// T-053 主因治理（实跑坐实）：数据家里已有活核心时（另一个桌面实例 / daemon 持锁），
+// obtainCoreNode 走 attached 分支，handle.gateway 是 pendingMember 代理——任何调用
+// （isInitialized/getStatus/init/listModels）都抛 CoreError「成员通道未接线」。
+// 采集叶把这一抖当成「无已启用通道」整体判死 → 桌面模型列表塌成一行（实测：
+// attached host 回 exactly 1 条 ★Auto，presets 兜底还被 ensureAutoOption 挡住）。
+// 判据不能只看 mode 字段：成员通道是否真的能用，以一次最便宜的调用（isInitialized）
+// 实测为准；代理对任意属性都返回函数，typeof 探测会被它骗过去。而那个代理的
+// notYet 是 **async** 函数——调用不抛同步错，只回一个 rejected promise（真实
+// AIGateway.isInitialized 是同步读 this._initialized），所以判据要把 thenable
+// 结果也 await 掉，否则死代理会被判成「可用」，然后在采集叶里炸出未处理拒绝。
+async function gatewayMemberUsable(gw: unknown): Promise<boolean> {
+  const g = gw as { isInitialized?: () => unknown } | null | undefined
+  if (!g || typeof g.isInitialized !== 'function') return false
+  try {
+    const r = g.isInitialized()
+    if (r && typeof (r as Promise<unknown>).then === 'function') await r
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function bootCore(): Promise<void> {
   if (coreHandle || coreBootError) return
   const gwPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'aiGateway.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const loaded = nodeRequire(gwPath) as GatewayModule & { createGateway?: (options?: unknown) => GatewayModule }
+  // B1 工厂的本地网关实例：注入给 core 当成员；成员通道未接线时（attached）也用它
+  // 兜底——宿主进程本就持有同一个 dataHome 与同一份 api_keys.json 池，自建实例的
+  // 采集结果与终端同源（T-053 对拍探针实证：361 条 key 级一致）。
+  const localGateway = loaded.createGateway ? loaded.createGateway() : loaded
   // 数据家真源仍是后端的 dataHome.js（core 不自己解析路径，宿主下发）。
   const dataHomePath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'utils', 'dataHome.js')
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -158,14 +287,38 @@ async function bootCore(): Promise<void> {
   const handle = await obtainCoreNode({
     mode: 'embedded',
     entry: nodeRequire('@khy/core/server'),
-    members: { gateway: loaded.createGateway ? loaded.createGateway() : loaded },
+    members: { gateway: localGateway },
     paths: { dataHome },
     terminalId: 'desktop',
     clientVersion: '0.1.0',
   })
   coreHandle = handle
-  gateway = handle.gateway
+  // 成员通道真的能用 → 走 CoreHandle.gateway（网关唯一出口的既有边界）；
+  // 不能用（attached 代理）→ 落本地实例，并在日志里说清为什么换路。
+  const memberUsable = await gatewayMemberUsable(handle.gateway)
+  gateway = memberUsable ? handle.gateway : localGateway
+  if (!memberUsable) {
+    console.log(
+      '[host] core 成员通道未接线（mode=' + String(handle.mode || 'unknown') + '），网关改走宿主本地实例（T-053 attached 兜底）'
+    )
+  }
   console.log('[host] core embedded 已就绪:', handle.coreId, 'epoch', handle.epoch, 'dataHome', dataHome)
+}
+
+// bootCore 的进程内单飞。warmUpHostModules 的 setTimeout 与「等核心就绪再采集」
+// （listModelOptions）可能同时触发，两个 obtainCoreNode(embedded) 并发会走进
+// attached 分支、拿到死代理成员。失败不缓存（promise 置空可重试），coreBootError
+// 由 bootCore 自身的 catch 记录，loadGateway() 随后照旧抛它。
+let coreBootPromise: Promise<void> | null = null
+function ensureCoreBooted(): Promise<void> {
+  if (coreHandle || coreBootError) return Promise.resolve()
+  if (!coreBootPromise) {
+    coreBootPromise = bootCore().catch((error) => {
+      coreBootPromise = null
+      throw error
+    })
+  }
+  return coreBootPromise
 }
 
 // RUNTIME-002 规则 2.2：boot 失败不能把裸 MODULE_NOT_FOUND 存进 coreBootError ——
@@ -219,6 +372,11 @@ type ToolLoopResult = {
   toolCallLog?: unknown[]
   iterations?: number
   provider?: string
+  model?: string
+  cancelled?: boolean
+  terminalNotice?: string
+  conversationMessages?: unknown[]
+  taskClosure?: { action?: string; reason?: string; redrives?: number }
 }
 
 type ToolLoopFn = (userMessage: string, options?: Record<string, unknown>) => Promise<ToolLoopResult>
@@ -226,11 +384,63 @@ type ToolLoopFn = (userMessage: string, options?: Record<string, unknown>) => Pr
 let aiChat: AiChatFn | null = null
 let toolLoop: { runToolUseLoop: ToolLoopFn } | null = null
 
+type ApprovalBrokerLike = { close: (reason?: string) => void }
+type ApprovalBrokerCtor = new (options?: Record<string, unknown>) => ApprovalBrokerLike
+type ToolCallingModule = {
+  runWithSessionMode: <T>(mode: string, fn: () => T) => T
+}
+type CollaborationCodec = {
+  normalizeLegacyRequest: (request: unknown, context?: Record<string, unknown>) => unknown
+  normalizeLegacyResponse: (response: unknown, requestId?: string) => unknown
+  encodeLegacyResponse: (response: unknown) => unknown
+  upgradeRequestToV2?: (request: unknown, context?: Record<string, unknown>) => unknown
+  upgradeResponseToV2?: (response: unknown, request: unknown) => unknown
+  validateResponseAgainstRequest?: (request: unknown, response: unknown) => unknown
+}
+let approvalBrokerCtor: ApprovalBrokerCtor | null = null
+let toolCallingModule: ToolCallingModule | null = null
+let collaborationCodec: CollaborationCodec | null = null
+
+function loadApprovalBrokerCtor(): ApprovalBrokerCtor {
+  if (approvalBrokerCtor) return approvalBrokerCtor
+  const loaded = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'tool', 'loop', 'approvalBroker.js')) as { ApprovalBroker: ApprovalBrokerCtor }
+  approvalBrokerCtor = loaded.ApprovalBroker
+  return approvalBrokerCtor
+}
+
+function loadToolCallingModule(): ToolCallingModule {
+  if (toolCallingModule) return toolCallingModule
+  toolCallingModule = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'tool', 'toolCalling.js')) as ToolCallingModule
+  return toolCallingModule
+}
+
+function loadCollaborationCodec(): CollaborationCodec {
+  if (collaborationCodec) return collaborationCodec
+  collaborationCodec = nodeRequire('@khy/core') as CollaborationCodec
+  return collaborationCodec
+}
+
+function loadCollaborationLedgerApi(): DesktopCollaborationLedgerApi {
+  const service = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'collaborationLedgerService.js')) as Record<string, unknown>
+  const genesis = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'tool', 'loop', 'collaborationGenesis.js')) as Record<string, unknown>
+  return {
+    ...service,
+    dryRunLegacyCollaboration: genesis.dryRun,
+  } as unknown as DesktopCollaborationLedgerApi
+}
+
 // cli/ai.js 的模块句柄（chat + 来源标记 setter）。整个模块只 require 一次。
 type AiModule = {
   chat: AiChatFn
   setPendingSessionSource?: (source: { type: string; id?: string } | null) => void
   clearPendingSessionSource?: () => void
+  scopeSession?: (sessionId: string, opts?: { reload?: boolean }) => unknown
+  createSessionId?: () => string
+  getLiveSessionId?: () => string | null
+  getConversation?: () => unknown[]
+  snapshotHistoryTurn?: () => unknown
+  reconcileTurnHistory?: (snapshot: unknown, userText: string, assistantText: string, opts?: { compactedMessages?: unknown[] }) => unknown
+  attachTurnArtifacts?: (artifacts: unknown) => boolean
 }
 
 let aiModule: AiModule | null = null
@@ -277,24 +487,6 @@ function loadToolLoop(): { runToolUseLoop: ToolLoopFn } {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   toolLoop = nodeRequire(loopPath) as { runToolUseLoop: ToolLoopFn }
   return toolLoop
-}
-
-/**
- * 落库 content 数组 → 思维链全文（host 侧纯函数）。
- *
- * 持久化块的字段名是 `.thinking` 而不是 `.text`（见后端 contentBlockUtils），
- * 因此下面把 content 拍平成字符串时，thinking 块只贡献空串 —— 思维链必须走
- * 独立的 reasoning 字段，绝不能并进 content 字符串：那会被 MarkdownRenderer
- * 当正文渲染，也会被 Composer 的 `updateMessage({ content: res.text })` 整体覆盖。
- */
-function extractReasoningFromContent(content: unknown): string {
-  if (!Array.isArray(content)) return ''
-  return content
-    .map((block) => {
-      const b = block as { type?: string; thinking?: string }
-      return b && b.type === 'thinking' && typeof b.thinking === 'string' ? b.thinking : ''
-    })
-    .join('')
 }
 
 type SessionPersistenceModule = {
@@ -426,6 +618,29 @@ function loadContextWindowDefaults(): { UNKNOWN_MODEL_CONTEXT_WINDOW?: number } 
   }
 }
 
+// 滑杆天花板 = 已知模型窗口目录的最大值（真源 modelContextWindows.js，随目录
+// 增长，桌面端不写死「最长模型是多少」）。与 contextWindowLimit() 同一加载纪律：
+// 真源不可得时降级为 undefined，让前端把滑杆钉死在不可用态，绝不造一个假的
+// 「最长模型」数。
+function maxKnownContextWindow(): number | undefined {
+  try {
+    const mod = nodeRequire(
+      path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'constants', 'modelContextWindows.js')
+    ) as { getMaxKnownContextWindow?: () => number }
+    const v = Number(mod.getMaxKnownContextWindow?.())
+    return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// 渲染层滑杆透传的上限：只收有限正数取整，其余一律 undefined（与后端
+// normalizeClientContextWindowLimit 同语义 —— 坏值宁可丢，不可误当上限）。
+function normalizeContextWindowLimitInput(v: unknown): number | undefined {
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined
+}
+
 function contextWindowLimit(model?: string): number {
   const unknown = loadContextWindowDefaults().UNKNOWN_MODEL_CONTEXT_WINDOW || 128000
   const modelId = String(model || '').trim()
@@ -505,6 +720,62 @@ function loadProviderPresets(): ProviderPresetSource {
   return loaded
 }
 
+// ── T-053：模型列表诊断回传 ────────────────────────────────────────────
+// 「列表为什么不全」此前在桌面侧整个吞掉：采集叶的 emitDiagnostics 文案只进终端，
+// 桌面拿到一个空表或短表，用户与开发者都只能猜。这里把同一批文案 + 投影侧事实
+// （合并了哪些重复 id、为什么走兜底、采集是否抛错）经 models.listResult 带回，
+// 渲染层有现成的排版位（useModelCatalog.describeModelListDiagnostics）。
+type ModelListDiagnostics = {
+  // 选项表来源：'gateway' = 终端同源采集叶投影；'presets' = 采集为空时的静态目录兜底。
+  source: 'gateway' | 'presets'
+  // 采集叶 onNotice 原文（emitDiagnostics 脚注：「已隐藏 N 个未通过实测的通道…」）。
+  notices: string[]
+  // 采集叶 onError 原文（「无已启用 AI 通道」一类）。
+  errors: string[]
+  // 结构化隐藏清单（name/type/reason）， notices 是人话，这是给程序用的同一批。
+  hiddenAdapters: Array<{ name: string; type: string; reason: string }>
+  skippedUnavailableAdapters: number
+  generationWarnCount: number
+  filteredModelCount: number
+  filteredModelReasonCount: Record<string, number>
+  debounceRetried: number
+  debounceRecovered: number
+  backgroundDeepProbeStarted: number
+  // 采集抛错的原因（attached 成员通道未接线 / 网关未起 / 后端文件缺失…）；空串 = 没抛。
+  collectError: string
+  // 投影期按 id 去重时被合并的重复 id —— 显式记录，不静默丢行。
+  duplicateIds: string[]
+  // 采集叶的 Auto 决策数据。桌面只画单行 Auto（见 ensureAutoOption 的取舍说明），
+  // mode-axis 四档明细随诊断回传，渲染层可自行决定要不要展开。
+  auto: { kind: string; previewModel: string; modes: Array<{ key: string; label: string; current?: boolean }> } | null
+  // host 进程 PATH 注入记录（T-053 环境对齐的实证，空 = 无需注入）。
+  pathInjected: string[]
+}
+
+// 本次进程启动时实际注入的便携工具 PATH 目录（ensurePortableToolPath 的返回值），
+// 随 diagnostics.pathInjected 回传——「host 进程看不看得见 opencode」的实证字段。
+let portablePathInjected: string[] = []
+
+function emptyDiagnostics(source: 'gateway' | 'presets'): ModelListDiagnostics {
+  return {
+    source,
+    notices: [],
+    errors: [],
+    hiddenAdapters: [],
+    skippedUnavailableAdapters: 0,
+    generationWarnCount: 0,
+    filteredModelCount: 0,
+    filteredModelReasonCount: {},
+    debounceRetried: 0,
+    debounceRecovered: 0,
+    backgroundDeepProbeStarted: 0,
+    collectError: '',
+    duplicateIds: [],
+    auto: null,
+    pathInjected: portablePathInjected.slice(),
+  }
+}
+
 // 把 providerPresets 真源投影成模型选择器的选项列表（provider 一级 + 模型二级）。
 // 选项的 channel 字段是后端池 key（poolKey）——网关 preferredAdapter 认的是池
 // 名（glm/agnes/qwen/deepseek/anthropic/openai/...），不是 preset 的目录 id
@@ -512,7 +783,21 @@ function loadProviderPresets(): ProviderPresetSource {
 // poolKey 映射时（聚合网关/第三方，如 openrouter/groq），channel 回退 preset
 // id 并标记 channelKnown=false，UI 端据此不传 preferredAdapter（走网关默认
 // 通道级联），避免钉死未注册通道。
-async function listModelOptions(): Promise<ModelOption[]> {
+async function listModelOptions(): Promise<{ options: ModelOption[]; diagnostics: ModelListDiagnostics }> {
+  // 冷启动竞态（2026-11-30 实测复现）：渲染层挂载即拉模型列表，而 bootCore 在启动
+  // 热身的 setTimeout 里跑——列表请求常常早于核心就绪。彼时 loadGateway() 抛
+  // 「核心尚未启动完成」，采集失败后 host 回退 presets 静态目录并**以 ok:true 返回**，
+  // 渲染层把它当成功答案缓存整场会话：用户看到内置目录而非实时清单，诊断里虽有
+  // collectError 也无从感知。这里先等核心就绪再采集（与启动热身共用
+  // ensureCoreBooted 单飞，避免两个 obtainCoreNode 并发走进 attached 分支）；
+  // 启动失败则把归一化后的真实原因写进 coreBootError，由采集路径的 catch 落进
+  // diagnostics.collectError（渲染层会展示），不在此处提前交静态目录。
+  try {
+    await ensureCoreBooted()
+  } catch (error) {
+    coreBootError = toCoreBootError(error)
+    console.log('[host] core 启动失败:', String(coreBootError.message))
+  }
   const pp = loadProviderPresets()
   const presets = pp.getProviderPresets()
   // 池 key 映射：built-in providerConfig.js 的 poolKey 真源（CH-2 同进程可直调）
@@ -547,12 +832,31 @@ async function listModelOptions(): Promise<ModelOption[]> {
   // 为什么不是自己调 listModels：那份「哪些模型可选、归哪组、叫什么」的判定
   // （modelListTruth 真值收敛 / 可靠性过滤 / provider 分组 / 视觉标记）全在采集叶
   // 里，桌面另起一套必然与终端漂移 —— 终端里选得到的模型桌面选不到，反之亦然。
-  // presets 静态目录只作**兜底**：采集为空（网关未起 / 一个 key 都没有）时才用，
-  // 且标 fromUpstream=false 让 UI 调暗。两套 id 命名空间不相交（采集叶
-  // `api/<pool>:<model>` vs presets `<presetId>/<model>`），并屏会让同一模型出现
-  // 两条看着一样的条目、一级栏计数虚高 —— 终端 /model 同样只列采集结果。
+  // presets 静态目录只作**兜底**：采集投影为空（网关未起 / 一个 key 都没有 /
+  // 采集抛错）时才用，且标 fromUpstream=false 让 UI 调暗。两套 id 命名空间不相交
+  // （采集叶 `api/<pool>:<model>` vs presets `<presetId>/<model>`），并屏会让同一
+  // 模型出现两条看着一样的条目、一级栏计数虚高 —— 终端 /model 同样只列采集结果。
+  //
+  // T-053：兜底判据看**投影行数**（不含 Auto）。此前 collectModelEntriesFromGateway
+  // 内部就 ensureAutoOption，采集再空也返回 ≥1 行 → `length > 0` 恒真 → presets
+  // 兜底是死分支，采集失败时桌面只剩孤零零一行 ★Auto（实测 attached 场景正是如此）。
+  // 现在 Auto 两条路都补（ensureAutoOption 上移到这层），兜底重新可达。
   const collected = await collectModelEntriesFromGateway()
-  return collected.length > 0 ? collected : ensureAutoOption(presetOptions(poolKeyByPreset, presets))
+  if (collected.options.length > 0) {
+    return {
+      options: ensureAutoOption(collected.options, collected.diagnostics.auto?.kind === 'single-auto' ? collected.diagnostics.auto.previewModel : ''),
+      diagnostics: collected.diagnostics,
+    }
+  }
+  const diagnostics = collected.diagnostics
+  diagnostics.source = 'presets'
+  if (!diagnostics.collectError && diagnostics.errors.length === 0) {
+    diagnostics.errors.push('采集未返回任何可执行模型（无已启用通道或全部未通过实测）')
+  }
+  return {
+    options: ensureAutoOption(presetOptions(poolKeyByPreset, presets)),
+    diagnostics,
+  }
 }
 
 // ── Auto（自动选型）入口 ─────────────────────────────────────────────
@@ -561,8 +865,23 @@ async function listModelOptions(): Promise<ModelOption[]> {
 // 「让网关按任务自动选」。Auto 不是上游 /models 的条目，也不该被 presets 兜底
 // 吞掉：采集为空时它仍是唯一能表达自动选型的入口。
 //
-// value 约定与终端一致：adapter='auto'，**model 留空**。清空 model 是必需的 —
-// 网关把非空 model 当「钉了真实模型」，'auto' 字面量会被送上游报 model_not_found。
+// value 形状与终端的关系（T-053 显式取舍）：终端 buildAutoChoice 的 value 是
+// `{adapter:'auto', model:'auto'}`（AUTO_SENTINEL 两处都写），桌面这里是
+// `{adapter:'auto', model:''}`。**刻意不统一**，理由：
+//   ① 后端的 isAutoSelection 认 adapter==='auto' **或** model==='auto'，两种形状
+//      都判 True——语义上已兼容；
+//   ② 桌面的 {adapter,model} 从不作为一对值过界：选中态经 resolveModelPins 翻译成
+//      preferredAdapter='auto' 且**绝不带 model**（带上 'auto' 会被网关当真实模型名
+//      送上游，model_not_found）。桌面侧任何读 ModelOption.model 的通用路径
+//      （上下文窗解析、标签拼接）若看到 'auto' 字面量都有泄漏风险，留空最稳。
+// 终端侧形状由 autoModelSelect 持久化特判（写 env 时清空 GATEWAY_PREFERRED_MODEL），
+// 两边各自成立；要统一须先改终端持久化，不在本批范围。
+//
+// 模式轴（routingMode 开启时终端画四行 Auto/极致/性能/经济）：桌面**只投影单行
+// Auto**。理由：桌面 pin 模型只有 preferredAdapter/preferredModel 两个字段，没有
+// mode 概念；模式由网关服务端按 routingMode 配置解析，选中 auto 后自然生效。
+// 四档明细随 diagnostics.auto 回传（见 collectModelEntriesFromGateway），渲染层
+// 想展开时可自取——这是显式投影差异，不是静默丢行。
 type AutoModelSelectLeaf = {
   isEnabled: (env?: NodeJS.ProcessEnv) => boolean
 }
@@ -644,22 +963,85 @@ function presetOptions(poolKeyByPreset: Record<string, string>, presets: Provide
 //
 // entry.value 是 {adapter, model} —— 与终端选中后传给网关的完全同一对值，桌面
 // 因此能真正把「选中的模型」钉进请求，而不是只换一个通道。
-async function collectModelEntriesFromGateway(): Promise<ModelOption[]> {
+//
+// T-053 投影规则（与终端的差异全部显式，除下列差异外条目集合逐条一致）：
+//   · external-agent 行：fromUpstream = 「其源适配器已启用即算上游」。这些行来自
+//     opencode / claude-code 自己的配置文件（真实凭据 + 真实模型），不是静态目录
+//     猜测；此前一律 false 被调暗，还落进「未经上游确认」脚注——是说反话。
+//   · default-model 行（通道可用但无模型列表，如 relay/Kiro 超时保留入口）：
+//     仍标 fromUpstream=false。它不是上游 /models 的实条，调暗+脚注对它成立。
+//   · 模式轴四行不投影（只留单行 Auto），理由见 ensureAutoOption 上方注释。
+//   · id 去重：采集叶理论上不产重复 id，但投影行与 model 行命名空间若撞车
+//     （external-agent 的 `<adapter>/<model>` vs model 行同形），桌面渲染用 id 做
+//     React key 与选中对账，重复会静默错位。首条保留、重复的记进
+//     diagnostics.duplicateIds——显式合并，不静默丢。
+async function collectModelEntriesFromGateway(): Promise<{ options: ModelOption[]; diagnostics: ModelListDiagnostics }> {
+  const diagnostics = emptyDiagnostics('gateway')
   try {
     const gw = loadGateway() as unknown as Record<string, unknown>
+    // 已启用适配器集合：external-agent 行的上游态判定用（采集叶的 enabledTypes
+    // 门在生产者侧，这里在同一进程内再取一次做实判据，顺带证明 host 进程看得见
+    // 这些适配器——T-053 对拍探针的 host 侧读数）。
+    const enabledTypes = new Set<string>()
+    try {
+      const getStatus = (gw as { getStatus?: () => Array<{ type?: string; enabled?: boolean }> }).getStatus
+      if (typeof getStatus === 'function') {
+        // 保持 this 绑定：AIGateway.getStatus 读实例状态，裸调用会丢。
+        for (const s of getStatus.call(gw) || []) {
+          if (s && s.enabled) enabledTypes.add(String(s.type || '').trim().toLowerCase())
+        }
+      }
+    } catch {
+      /* 状态不可得 → enabledTypes 为空，external-agent 行按未启用处理（不调暗失败，判 false） */
+    }
     const collectedPath = path.join(
       resolveKhyOsDir(),
       'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'modelEntryCollection.js'
     )
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { collectModelEntries } = nodeRequire(collectedPath) as {
-      collectModelEntries: (opts: { gateway: unknown }) => Promise<{
+      collectModelEntries: (opts: {
+        gateway: unknown
+        onNotice?: (msg: string) => void
+        onError?: (msg: string) => void
+      }) => Promise<{
         entries: unknown[]
-        auto?: { kind?: string; previewModel?: string } | null
+        diagnostics?: Record<string, unknown>
+        auto?: { kind?: string; previewModel?: string; modes?: Array<{ key?: string; label?: string; current?: boolean }> } | null
       }>
     }
-    const result = await collectModelEntries({ gateway: gw })
+    // onNotice/onError 全量捕获：emitDiagnostics 的「隐藏了哪些适配器、为什么」
+    // 原文经 diagnostics.notices 回传桌面（终端打印、桌面展示，两边同一批文案）。
+    const result = await collectModelEntries({
+      gateway: gw,
+      onNotice: (m) => diagnostics.notices.push(String(m)),
+      onError: (m) => diagnostics.errors.push(String(m)),
+    })
+    const leaf = (result?.diagnostics || {}) as Record<string, unknown>
+    diagnostics.hiddenAdapters = Array.isArray(leaf.hiddenAdapters)
+      ? (leaf.hiddenAdapters as ModelListDiagnostics['hiddenAdapters'])
+      : []
+    diagnostics.skippedUnavailableAdapters = Number(leaf.skippedUnavailableAdapters) || 0
+    diagnostics.generationWarnCount = Number(leaf.generationWarnCount) || 0
+    diagnostics.filteredModelCount = Number(leaf.filteredModelCount) || 0
+    diagnostics.filteredModelReasonCount =
+      leaf.filteredModelReasonCount && typeof leaf.filteredModelReasonCount === 'object'
+        ? (leaf.filteredModelReasonCount as Record<string, number>)
+        : {}
+    diagnostics.debounceRetried = Number(leaf.debounceRetried) || 0
+    diagnostics.debounceRecovered = Number(leaf.debounceRecovered) || 0
+    diagnostics.backgroundDeepProbeStarted = Number(leaf.backgroundDeepProbeStarted) || 0
+    if (result?.auto && typeof result.auto.kind === 'string') {
+      diagnostics.auto = {
+        kind: result.auto.kind,
+        previewModel: String(result.auto.previewModel || ''),
+        modes: Array.isArray(result.auto.modes)
+          ? result.auto.modes.map((m) => ({ key: String(m?.key || ''), label: String(m?.label || ''), current: m?.current === true }))
+          : [],
+      }
+    }
     const out: ModelOption[] = []
+    const seenIds = new Set<string>()
     for (const raw of Array.isArray(result?.entries) ? result.entries : []) {
       const entry = raw as {
         kind?: string
@@ -676,8 +1058,15 @@ async function collectModelEntriesFromGateway(): Promise<ModelOption[]> {
       // 能力标签，来源与连接态各有各的呈现口径，不在这里复述。
       const secondary = String(entry.display?.secondary || '')
       const tags = ['视觉', '图像', '视频', '音频'].filter((t) => secondary.includes(t))
+      const id = model ? `${adapter}/${model}` : adapter
+      if (seenIds.has(id)) {
+        // 显式合并：记下被丢的 id（首条保留），diagnostics.duplicateIds 回传。
+        diagnostics.duplicateIds.push(id)
+        continue
+      }
+      seenIds.add(id)
       out.push({
-        id: model ? `${adapter}/${model}` : adapter,
+        id,
         label: primary,
         format: 'openai',
         adapter,
@@ -685,30 +1074,79 @@ async function collectModelEntriesFromGateway(): Promise<ModelOption[]> {
         channel: adapter,
         channelKnown: true,
         group: String(entry.group || adapter),
-        fromUpstream: entry.kind === 'model',
+        // 上游态判定（T-053）：model 行恒真；external-agent 行看源适配器是否已启用
+        // （采集叶的 enabledTypes 门理论上已保证，这里显式再判，防门漂移+可解释）；
+        // default-model 行保持 false（无上游模型列表的占位入口）。
+        fromUpstream:
+          entry.kind === 'model' ||
+          (entry.kind === 'external-agent' && enabledTypes.has(adapter.trim().toLowerCase())),
         ...(tags.length > 0 ? { tags } : {}),
       })
     }
-    // result.auto 是采集叶的 Auto 决策数据（terminal 同源）。single-auto 带当前
-    // 最优模型的预览；mode-axis 四档不投影到桌面（桌面只看单行 Auto）。
-    const preview =
-      result?.auto?.kind === 'single-auto' ? String(result.auto.previewModel || '') : ''
-    return ensureAutoOption(out, preview)
+    return { options: out, diagnostics }
   } catch (err) {
-    console.log('[host] collectModelEntries 失败，回落 presets 静态目录:', String((err as Error)?.message || err))
-    return []
+    // T-053：失败不再静默。原因写进 diagnostics.collectError 随列表回传，桌面能
+    // 自解释（attached 成员通道未接线 / 网关未起 / 后端文件缺失…）。
+    diagnostics.collectError = String((err as Error)?.message || err)
+    console.log('[host] collectModelEntries 失败，回落 presets 静态目录:', diagnostics.collectError)
+    return { options: [], diagnostics }
   }
 }
 
-// In-flight ai.generate ids → start time; a background task, per the i18n
-// 真源 template (chat.composer.backgroundWorks.ariaLabel: "Bash {n} 个，
-// 子智能体 {n} 个，共 {n} 个"), is anything still awaiting an aiGateway
-// reply. Settle entries on ai.result/abort so idle state hides the button.
-const activeGenerations = new Map<string, number>()
+// In-flight ai.generate ids → start time and owner controller; a background
+// task, per the i18n 真源 template (chat.composer.backgroundWorks.ariaLabel:
+// "Bash {n} 个，子智能体 {n} 个，共 {n} 个"), is anything still awaiting an
+// aiGateway reply. Entries stay until the tool loop actually exits, including
+// after abort has already sent the terminal result.
+const activeGenerations = new Map<string, { startedAt: number; controller: AbortController }>()
 
 // 在途工具循环的中断句柄：main 的 ai:abort 经 IPC 到达后立即 abort，让 in-flight
 // 工具释放（toolUseLoop 的 abortSignal 语义），而不是干等它跑完自己的超时。
 const activeAborts = new Map<string, AbortController>()
+
+// One persisted session (or one request-unique new-session key) owns one loop.
+const aiSessions = createAiSessionRegistry()
+const terminalAiResults = new Set<string>()
+
+function markTerminalAiResult(id: string): boolean {
+  if (terminalAiResults.has(id)) return false
+  terminalAiResults.add(id)
+  return true
+}
+
+function sendHostMessage(msg: unknown): void {
+  if (process.send) process.send(msg)
+  else console.log('[host]', JSON.stringify(msg))
+}
+
+function cancelAiGeneration(
+  id: string,
+  controller: AbortController,
+  reason: string,
+  afterAbort: () => void = () => failAllControls(id),
+): void {
+  try {
+    if (!controller.signal.aborted) controller.abort(reason)
+  } catch {
+    /* already aborted — idempotent */
+  }
+  // 回合中断立即收口所有等待中的 canonical 请求；不能等 UI 再点一次。
+  afterAbort()
+  if (activeAborts.get(id) === controller) activeAborts.delete(id)
+  if (!markTerminalAiResult(id)) return
+  sendHostMessage({
+    type: 'ai.result',
+    id,
+    ok: false,
+    code: 'cancelled',
+    error: '已停止：本轮工具执行已请求中断，已产生的中间结果将被丢弃',
+  })
+}
+
+function isAbortError(error: unknown): boolean {
+  const value = error as { name?: unknown; code?: unknown } | null
+  return value?.name === 'AbortError' || value?.code === 'ABORT_ERR'
+}
 
 // runToolUseLoop 默认路径随回调给出后端 tool_use id（onToolCall 第 4 参 /
 // onToolResult 第 6 参），但执行引擎路径只播报带 id、回结果不带，文本协议调用
@@ -767,34 +1205,114 @@ function clearToolCallQueue(generationId: string): void {
   pendingToolUseIds.delete(generationId)
 }
 
-// 人在环（P1）：审批 / 提问等待用户应答的 promise 注册表。
-// onControlRequest 发出请求后把 resolve 挂在这里，ai.controlResponse 到达时取走。
-// 超时 fail-closed（RUNTIME-010：授权解析不得 fail-open）——用户未及时响应按拒绝处理，
-// 绝不能挂死工具循环，更不能默认放行。
-const pendingControls = new Map<string, { resolve: (v: unknown) => void; timer: ReturnType<typeof setTimeout> }>()
-const CONTROL_RESPONSE_TIMEOUT_MS = 300_000
+// 人在环：审批 / 澄清 / 批次请求的 promise 注册表。
+// 生命周期跟随回合：用户应答、ai.abort 或回合 finally 都会显式收口。
+// canonical request 的 expiresAt 由 UI 可见倒计时，宿主计时器负责 renderer 断线时仍能 fail-closed。
+type PendingControlEntry = {
+  resolve: (v: unknown) => void
+  timer?: ReturnType<typeof setTimeout>
+  request: unknown
+}
+
+const pendingControls = new Map<string, PendingControlEntry>()
+const resolvedControls = new Map<string, 'accepted' | 'expired'>()
+
+// 只兜底「无人应答的控制请求」，不限制工具执行/整轮回合的活跃时长。
+// 旧请求没有 expiresAt 时也必须可收口；默认 24h，允许宿主按环境覆盖。
+const DEFAULT_CONTROL_TIMEOUT_MS = 24 * 60 * 60 * 1000
+const MAX_CONTROL_TIMEOUT_MS = 2_147_483_647
+
+function controlTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.KHY_DESKTOP_CONTROL_TIMEOUT_MS)
+  return Number.isFinite(raw) && raw >= 1
+    ? Math.min(Math.floor(raw), MAX_CONTROL_TIMEOUT_MS)
+    : DEFAULT_CONTROL_TIMEOUT_MS
+}
+
+function controlDeadline(request: unknown, now = Date.now()): number {
+  const rawExpiresAt = request && typeof request === 'object'
+    ? (request as { expiresAt?: unknown }).expiresAt
+    : undefined
+  const expiresAt = typeof rawExpiresAt === 'number'
+    ? rawExpiresAt
+    : typeof rawExpiresAt === 'string'
+      ? Date.parse(rawExpiresAt)
+      : Number.NaN
+  if (Number.isFinite(expiresAt)) return expiresAt
+  return now + controlTimeoutMs()
+}
+
+// v2 要求 batch allow 显式逐项；legacy 缺省 allow 在宿主边界展开成 once，
+// 后端 ApprovalBroker 也做同样归一，避免 aggregate grant 无法按 item binding 兑换。
+function expandBatchAllowResponse(request: unknown, response: unknown): unknown {
+  if (!request || !response || typeof request !== 'object' || typeof response !== 'object') return response
+  const canonicalRequest = request as { kind?: unknown; items?: unknown }
+  const canonicalResponse = response as { decision?: unknown; itemDecisions?: unknown }
+  if (canonicalRequest.kind !== 'batch' || canonicalResponse.decision !== 'allow' || canonicalResponse.itemDecisions !== undefined) return response
+  const items = Array.isArray(canonicalRequest.items) ? canonicalRequest.items : []
+  return {
+    ...canonicalResponse,
+    scope: 'once',
+    itemDecisions: items.map((item) => ({
+      itemId: (item as { itemId?: unknown }).itemId,
+      decision: 'allow',
+      scope: 'once',
+    })),
+  }
+}
+
+function sendControlResponseAck(
+  generationId: string,
+  requestId: string,
+  status: 'accepted' | 'duplicate' | 'rejected' | 'expired',
+  request?: unknown,
+  code?: string,
+): void {
+  const requestDigest = request && typeof request === 'object'
+    ? (request as { requestDigest?: unknown }).requestDigest
+    : undefined
+  const event = {
+    type: 'control_response_ack',
+    requestId,
+    status,
+    ...(code ? { code } : {}),
+    ...(typeof requestDigest === 'string' ? { requestDigest } : {}),
+  }
+  if (process.send) process.send({ type: 'ai.collaboration', id: generationId, event })
+}
 
 function settleControl(generationId: string, requestId: string, response: unknown): boolean {
   const key = `${generationId}\u0000${requestId}`
   const entry = pendingControls.get(key)
   if (!entry) return false
   pendingControls.delete(key)
-  clearTimeout(entry.timer)
+  if (entry.timer) clearTimeout(entry.timer)
+  resolvedControls.set(key, 'accepted')
   entry.resolve(response)
   return true
 }
 
-function failAllControls(generationId: string): void {
+function failAllControls(generationId: string, code = 'TURN_CLOSED'): void {
   const prefix = `${generationId}\u0000`
   for (const key of Array.from(pendingControls.keys())) {
     if (!key.startsWith(prefix)) continue
     const entry = pendingControls.get(key)
     if (!entry) continue
+    const requestId = key.slice(prefix.length)
     pendingControls.delete(key)
-    clearTimeout(entry.timer)
+    if (entry.timer) clearTimeout(entry.timer)
+    resolvedControls.set(key, 'expired')
+    sendControlResponseAck(generationId, requestId, 'expired', entry.request, code)
     // 显式 deny 而非 undefined：三态解码器把 undefined 也读成 deny，
     // 但显式值让行为可解释（用户未响应 ≠ 通道故障）。
     entry.resolve({ behavior: 'deny' })
+  }
+}
+
+function clearResolvedControls(generationId: string): void {
+  const prefix = `${generationId}\u0000`
+  for (const key of Array.from(resolvedControls.keys())) {
+    if (key.startsWith(prefix)) resolvedControls.delete(key)
   }
 }
 
@@ -999,96 +1517,57 @@ function toolResultFailed(result: unknown): boolean {
   return r.success === false || r.isError === true || r.is_error === true
 }
 
-function persistTurn(
-  sp: SessionPersistenceModule | null,
-  sessionId: string,
-  prior: unknown[],
-  prompt: string,
-  reply: string,
-  meta: { cwd: string; source: { type: string; id: string }; model?: string; title?: string; createdAt?: number }
-): string | undefined {
-  try {
-    const store = sp || loadSessionPersistence()
-    return store.persistSession(sessionId || undefined, composePersistState({
-      prior,
-      prompt,
-      reply,
-      sessionId,
-      title: meta.title,
-      createdAt: meta.createdAt,
-      model: meta.model,
-      cwd: meta.cwd,
-      source: meta.source,
-    }))
-  } catch (error) {
-    // 落盘失败不能反过来宣告本轮失败：模型答复已经拿到，用户先看到它；
-    // 但必须留痕，否则「会话列表里没有这条」会变成无从解释的静默。
-    console.log('[host] 会话落盘失败:', String((error as Error)?.message || error))
-    return sessionId || undefined
-  }
-}
-
 async function handleAiGenerate(id: string, prompt: string, options: Record<string, unknown> = {}): Promise<void> {
-  const send = (msg: unknown) => {
-    if (process.send) process.send(msg)
-    else console.log('[host]', JSON.stringify(msg))
-  }
+  const send = sendHostMessage
   // 续写同一会话：调用方明确给了 sessionId 就必须落在那条链上；恢复不到时
   // 如实报错，不能静默新开一条——那会让用户以为在接着说，实际上下文已换。
   const requestedSessionId =
     typeof options.sessionId === 'string' ? options.sessionId.trim() : ''
+  // The lease must exist before restoreSession: two windows/remote callers may
+  // otherwise both restore and then run the same persisted session concurrently.
+  const lease = aiSessions.acquire(requestedSessionId, id)
+  if (!lease) {
+    send({
+      type: 'ai.result',
+      id,
+      ok: false,
+      code: 'session_busy',
+      ...(requestedSessionId ? { sessionId: requestedSessionId } : {}),
+      error: '该会话已有请求正在处理：请等待当前请求结束后重试',
+    })
+    return
+  }
+
+  const controller = new AbortController()
+  activeGenerations.set(id, { startedAt: Date.now(), controller })
+  activeAborts.set(id, controller)
+  const sendNonTerminal = (msg: unknown): void => {
+    if (!controller.signal.aborted) send(msg)
+  }
+  const sendResultOnce = (result: Record<string, unknown>): void => {
+    if (!markTerminalAiResult(id)) return
+    send({ type: 'ai.result', id, ...result })
+  }
+
   let sp: SessionPersistenceModule | null = null
   let priorMessages: unknown[] = []
   let restoredTitle = ''
   let restoredCreatedAt = 0
   let restoredModel = ''
-  if (requestedSessionId) {
-    try {
-      sp = loadSessionPersistence()
-      const restored = sp.restoreSession(requestedSessionId)
-      if (!restored || !Array.isArray(restored.messages)) {
-        send({
-          type: 'ai.result',
-          id,
-          ok: false,
-          sessionId: requestedSessionId,
-          error: `会话 ${requestedSessionId} 已不存在：请刷新会话列表后重试`,
-        })
-        return
-      }
-      priorMessages = restored.messages
-      restoredTitle = typeof restored.title === 'string' ? restored.title : ''
-      restoredCreatedAt = Number(restored.createdAt) || 0
-      restoredModel = typeof restored.model === 'string' ? restored.model : ''
-    } catch (error) {
-      send({
-        type: 'ai.result',
-        id,
-        ok: false,
-        error: `读取会话历史失败：${String((error as Error)?.message || error)}，请确认 KHY_OS_DIR 指向仓库根目录后重启应用`,
-      })
-      return
-    }
-  }
-  activeGenerations.set(id, Date.now())
-  const controller = new AbortController()
-  activeAborts.set(id, controller)
-  // 任务监控登记：工具事件只在本进程，跨进程汇总属二期（见需求边界）。
-  const monitor = loadTaskMonitor()
-  const monitorKey = monitor ? monitor.beginRun({ scope: 'desktop', id, title: prompt }) : null
+  let approvalBroker: ApprovalBrokerLike | null = null
+  let monitor: TaskMonitorModule | null = null
+  let monitorKey: string | null = null
   let monitorOutcome: { ok?: boolean; status?: string; error?: string } = { ok: false }
-  // 回合阶段：reset 后先喂一个 shell 侧「已接收输入」，让界面在第一件工具起飞前
-  // 就有话可说；之后的每一次 FSM 转移由 onPhase 推进。
-  const turn = newTurnPhaseTracker()
+  let turn: TurnPhaseTrackerLike | null = null
   let lastTurnSnap: unknown = null
   const emitTurn = (force = false): void => {
-    if (!turn) return
+    if (!turn || controller.signal.aborted) return
     const snap = turn.snapshot()
     // snapshot() 无变化时返回同一引用 —— 只在这一层做去重，渲染层因此不会
     // 每收到一个工具事件就重绘一次。
     if (!force && snap === lastTurnSnap) return
     lastTurnSnap = snap
-    send({
+    sendNonTerminal({
       type: 'ai.turn',
       id,
       phase: snap.phase,
@@ -1099,36 +1578,199 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       toolResults: snap.toolResults,
     })
   }
-  turn?.reset()
-  turn?.noteShellPhase('input_active')
-  emitTurn(true)
+
   try {
+    if (requestedSessionId) {
+      try {
+        sp = loadSessionPersistence()
+        const restored = sp.restoreSession(requestedSessionId)
+        if (!restored || !Array.isArray(restored.messages)) {
+          sendResultOnce({
+            ok: false,
+            sessionId: requestedSessionId,
+            error: `会话 ${requestedSessionId} 已不存在：请刷新会话列表后重试`,
+          })
+          return
+        }
+        priorMessages = restored.messages
+        restoredTitle = typeof restored.title === 'string' ? restored.title : ''
+        restoredCreatedAt = Number(restored.createdAt) || 0
+        restoredModel = typeof restored.model === 'string' ? restored.model : ''
+      } catch (error) {
+        sendResultOnce({
+          ok: false,
+          error: `读取会话历史失败：${String((error as Error)?.message || error)}，请确认 KHY_OS_DIR 指向仓库根目录后重启应用`,
+        })
+        return
+      }
+    }
+    // 任务监控登记：工具事件只在本进程，跨进程汇总属二期（见需求边界）。
+    monitor = loadTaskMonitor()
+    monitorKey = monitor ? monitor.beginRun({ scope: 'desktop', id, title: prompt }) : null
+    // 回合阶段：reset 后先喂一个 shell 侧「已接收输入」，让界面在第一件工具起飞前
+    // 就有话可说；之后的每一次 FSM 转移由 onPhase 推进。
+    turn = newTurnPhaseTracker()
+    turn?.reset()
+    turn?.noteShellPhase('input_active')
+    emitTurn(true)
     loadGatewayEnvFile()
     const chat = loadAiChat()
     // 来源标记（[DESIGN-ARCH-183] §4）：落盘那一刻写进会话，后续分组读它。
     // 桌面端自动化传 {type:'automation', id}；普通对话没有 source → 记 manual。
     const source = normalizeSessionSource(options.source) || { type: 'manual', id: '' }
     const ai = loadAiModule()
+    const turnId = typeof options.clientTurnId === 'string' && options.clientTurnId.trim()
+      ? options.clientTurnId.trim()
+      : id
+    const sessionId = requestedSessionId || ai.createSessionId?.() || randomUUID()
+    const backendSessionReady = typeof ai.scopeSession === 'function'
+    if (backendSessionReady) {
+      const scoped = ai.scopeSession?.(sessionId, { reload: true }) as { ok?: boolean; error?: string } | undefined
+      if (scoped && scoped.ok === false) {
+        throw new Error(`恢复会话上下文失败: ${scoped.error || 'unknown error'}`)
+      }
+      priorMessages = typeof ai.getConversation === 'function' ? ai.getConversation() : priorMessages
+    }
+    const historySnapshot = typeof ai.snapshotHistoryTurn === 'function'
+      ? ai.snapshotHistoryTurn()
+      : null
+    const transcriptCollector = new DesktopTranscriptCollector({ turnId, sessionId })
+    const emitTranscriptChunk = (chunk: unknown): DesktopTranscriptEvent | null => {
+      const event = transcriptCollector.appendChunk(chunk)
+      sendNonTerminal({ type: 'ai.chunk', id, turnId, sessionId, seq: event?.seq, chunk })
+      if (event && event.kind === 'tool' && event.authoritative !== true) {
+        if (event.status === 'running') {
+          turn?.noteToolStart()
+          emitTurn()
+          sendNonTerminal({
+            type: 'ai.toolCall',
+            id,
+            callId: event.toolCallId,
+            tool: event.name,
+            input: event.input || {},
+          })
+        } else {
+          turn?.noteToolResult()
+          emitTurn()
+          sendNonTerminal({
+            type: 'ai.toolResult',
+            id,
+            callId: event.toolCallId,
+            tool: event.name,
+            input: event.input || {},
+            result: event.result ?? event.error,
+            elapsed: event.completedAt && event.completedAt > event.startedAt
+              ? event.completedAt - event.startedAt
+              : undefined,
+          })
+        }
+      }
+      return event
+    }
+    const emitNarration = (
+      source: DesktopNarrationSource,
+      text: unknown,
+      extra: {
+        phase?: string
+        toolCallId?: string
+        taskId?: string
+        ok?: boolean
+        detail?: string
+        summary?: string
+      } = {},
+    ): void => {
+      const event = transcriptCollector.appendNarration(source, text, extra)
+      if (!event) return
+      sendNonTerminal({
+        type: 'ai.chunk',
+        id,
+        turnId,
+        seq: event.seq,
+        chunk: {
+          type: 'status',
+          text: event.kind === 'narration' ? event.text : '',
+          phase: extra.phase,
+          narrationSource: source,
+          toolCallId: extra.toolCallId,
+          taskId: extra.taskId,
+          ok: extra.ok,
+          detail: extra.detail,
+          summary: extra.summary,
+        },
+      })
+    }
     if (typeof ai.setPendingSessionSource === 'function') {
       ai.setPendingSessionSource(source)
     }
     const loop = loadToolLoop()
     // 工作区根：main 侧 getWorkspaceRoot() 注入（工作区单一真源）；缺省回退 host 进程 cwd。
-    const cwd = typeof options.cwd === 'string' && options.cwd.trim() ? options.cwd.trim() : process.cwd()
+    const cwd = typeof options.workspacePath === 'string' && options.workspacePath.trim()
+      ? options.workspacePath.trim()
+      : typeof options.cwd === 'string' && options.cwd.trim()
+        ? options.cwd.trim()
+        : process.cwd()
+    const ledgerRuntime = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'collaborationLedgerService.js')).getCollaborationRuntime()
+    approvalBroker = new (loadApprovalBrokerCtor())({ persistAlways: true, recorder: ledgerRuntime.recorder })
+    const collaborationStage = ['observe', 'assist', 'enforce'].includes(String(process.env.KHY_HUMAN_AGENT_STAGE || ''))
+      ? String(process.env.KHY_HUMAN_AGENT_STAGE) as 'observe' | 'assist' | 'enforce'
+      : 'observe'
+    const collaborationContext = buildDesktopCollaboration({
+      id,
+      options,
+      cwd,
+      sessionId: requestedSessionId,
+      stage: collaborationStage,
+      broker: approvalBroker,
+      recorder: ledgerRuntime.recorder,
+      onCollaborationEvent: (event: unknown) => {
+        if (!controller.signal.aborted) sendNonTerminal({ type: 'ai.collaboration', id, event })
+      },
+    })
     const costSink: { usage?: unknown } = {}
     // 单一执行路径：runToolUseLoop 是 canonical 循环（CLI / 网页端 / AgentTool 同款），
     // 这里只把它的回调适配成 main↔host 的 IPC 事件流，不自建任何循环逻辑。
-    const result = await loop.runToolUseLoop(prompt, {
+    // 权限模式只包住本次请求的 AsyncLocalStorage 作用域，绝不改进程全局默认值。
+    const result = await loadToolCallingModule().runWithSessionMode(
+      collaborationContext.permissionMode,
+      () => loop.runToolUseLoop(prompt, {
       chat,
       chatOpts: {
         cwd,
         effort: options.effort,
         preferredAdapter: options.preferredAdapter,
         preferredModel: options.preferredModel,
+        // 上下文上限手动挡（渲染层滑杆）：进 chat opts 后由 aiRequestAnalysis 的
+        // _resolveContextBudget 做 Math.min 钳位 —— 模型真实窗口是硬顶，只降不升。
+        contextWindowLimit: normalizeContextWindowLimitInput(options.contextWindowLimit),
+        strictPreferred: options.strictPreferred,
+        userPinnedAdapter: options.userPinnedAdapter,
+        _pinSource: options._pinSource,
+        ...(typeof options.profileId === 'string' && options.profileId.trim()
+          ? {
+              profileId: options.profileId.trim(),
+              _familyCredentialResolver: (profileId: string) => familyVault.runtime().resolveCredentials(profileId),
+              _familyUsageRecorder: (event: unknown) => familyVault.runtime().recordUsage(event),
+            }
+          : {}),
         images: options.images,
+        onContextMetadata: (metadata: unknown) => {
+          if (controller.signal.aborted) return
+          emitTranscriptChunk({ type: 'context', context: metadata })
+        },
+        onStatus: (status: unknown) => {
+          if (controller.signal.aborted) return
+          const rec = status && typeof status === 'object' ? status as Record<string, unknown> : {}
+          const text = typeof rec.message === 'string' ? rec.message : typeof rec.text === 'string' ? rec.text : ''
+          if (!text || rec.phase === 'context-metadata') return
+          emitNarration(rec.ok === false ? 'error' : 'status', text, {
+            phase: typeof rec.phase === 'string' ? rec.phase : undefined,
+            ok: typeof rec.ok === 'boolean' ? rec.ok : undefined,
+          })
+        },
         onChunk: (chunk: unknown) => {
+          if (controller.signal.aborted) return
           if (monitor && monitorKey) monitor.touchRun(monitorKey)
-          return send({ type: 'ai.chunk', id, chunk })
+          emitTranscriptChunk(chunk)
         },
         // chat() 里的内层自然语言工具循环在桌面端是第二个且不可见的执行面：它把
         // 文本协议模型的 <tool_call> 在 chat() 内部执行掉、返回前剥净标签，外层
@@ -1139,12 +1781,88 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         disableNaturalToolLoop: true,
       },
       abortSignal: controller.signal,
-      sessionId: requestedSessionId || undefined,
+      sessionId,
+      collaboration: collaborationContext.collaboration,
+      collaborationTraceContext: collaborationContext.collaborationTraceContext,
+      approvalBroker,
+      onCollaborationEvent: collaborationContext.collaboration.onCollaborationEvent,
       initialMessages: priorMessages.length > 0 ? toContinuationMessages(priorMessages) : undefined,
       onCost: (usage: unknown) => {
         costSink.usage = usage
       },
+      onDecision: (payload: unknown) => {
+        if (controller.signal.aborted) return
+        const rec = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+        const iteration = Number(rec.iteration) || 0
+        const preview = typeof rec.preview === 'string' ? rec.preview.trim() : ''
+        if (!preview) return
+        emitNarration('decision', preview, { phase: `decision:${iteration}` })
+      },
+      onIterationSummary: (payload: unknown) => {
+        if (controller.signal.aborted) return
+        const rec = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+        const iteration = Number(rec.iteration) || 0
+        const succeeded = Number(rec.succeeded) || 0
+        const failed = Number(rec.failed) || 0
+        const denied = Number(rec.denied) || 0
+        const deduped = Number(rec.deduped) || 0
+        const modifiedFiles = Array.isArray(rec.modifiedFiles)
+          ? rec.modifiedFiles.length
+          : Number(rec.modifiedFiles) || 0
+        const advance = rec.advance !== false
+        const parts = [`第 ${iteration} 轮完成：成功 ${succeeded}，失败 ${failed}，拒绝 ${denied}`]
+        if (deduped > 0) parts.push(`去重 ${deduped}`)
+        if (modifiedFiles > 0) parts.push(`修改 ${modifiedFiles} 个文件`)
+        if (!advance) parts.push('本轮未推进')
+        emitNarration('iteration_summary', parts.join('；'), {
+          phase: `iteration:${iteration}`,
+          detail: parts.join('；'),
+        })
+      },
+      onCompactionPhase: (payload: unknown) => {
+        if (controller.signal.aborted) return
+        const rec = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+        const phase = typeof rec.phase === 'string' ? rec.phase : ''
+        const base = typeof rec.message === 'string' ? rec.message : phase
+        if (!base) return
+        const before = Number(rec.tokensBefore)
+        const after = Number(rec.tokensAfter)
+        const delta = Number.isFinite(before) && Number.isFinite(after) ? `：${before} → ${after} tokens` : ''
+        emitNarration('compaction', `${base}${delta}`, { phase: phase || 'compaction', detail: `${base}${delta}` })
+      },
+      onKeyFinding: (finding: unknown) => {
+        if (controller.signal.aborted) return
+        const rec = finding && typeof finding === 'object' ? finding as Record<string, unknown> : {}
+        let text = typeof rec.text === 'string' ? rec.text : typeof rec.message === 'string' ? rec.message : ''
+        if (!text && (rec.kind === 'test' || rec.framework || rec.passed !== undefined || rec.failed !== undefined)) {
+          const passed = Number(rec.passed) || 0
+          const failed = Number(rec.failed) || 0
+          const total = Number(rec.total) || passed + failed
+          text = `测试结果：${passed}/${total} 通过，失败 ${failed}`
+          if (rec.green === true) text += '，已全绿'
+        }
+        if (text) emitNarration('key_finding', text, { phase: 'key-finding', detail: text })
+      },
+      onIteration: (iteration: unknown, payload: unknown) => {
+        if (controller.signal.aborted) return
+        const rec = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+        const text = typeof rec.detail === 'string'
+          ? rec.detail
+          : typeof rec.summary === 'string'
+            ? rec.summary
+            : typeof rec.action === 'string'
+              ? rec.action
+              : typeof rec.message === 'string'
+                ? rec.message
+                : typeof rec.text === 'string' ? rec.text : ''
+        if (text) emitNarration('tool_progress', text, {
+          phase: `iteration:${Number(iteration) || 0}`,
+          toolCallId: typeof rec.toolCallId === 'string' ? rec.toolCallId : undefined,
+          detail: text,
+        })
+      },
       onToolCall: (name: string, params: unknown, _iteration: number, toolUseId?: string | null) => {
+        if (controller.signal.aborted) return
         // FIFO 条目照旧登记：执行引擎路径播报带 id、回结果不带，那条路仍靠 FIFO 配对。
         const fifoCallId = registerToolCall(id, name)
         if (toolUseId) registerToolUseId(id, toolUseId)
@@ -1153,10 +1871,12 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         if (monitor && monitorKey) {
           monitor.beginToolCall(monitorKey, { callId: toolUseId || fifoCallId, tool: name, input: params })
         }
-        send({
+        const callId = toolUseId || fifoCallId
+        transcriptCollector.appendToolCall({ callId, name, params, authoritative: true })
+        sendNonTerminal({
           type: 'ai.toolCall',
           id,
-          callId: toolUseId || fifoCallId,
+          callId,
           tool: name,
           input: params || {},
         })
@@ -1169,6 +1889,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         elapsed: number,
         toolUseId?: string | null
       ) => {
+        if (controller.signal.aborted) return
         const diff = buildToolDiff(toolResult)
         turn?.noteToolResult()
         emitTurn()
@@ -1187,7 +1908,17 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
             result: toolResult,
           })
         }
-        return send({
+        if (callId) {
+          transcriptCollector.appendToolResult({
+            callId,
+            name,
+            params,
+            result: toolResult,
+            elapsed,
+            authoritative: true,
+          })
+        }
+        return sendNonTerminal({
           type: 'ai.toolResult',
           id,
           callId,
@@ -1200,57 +1931,145 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
           affectedFiles,
         })
       },
-      // 人在环（P1）：审批 / 提问。同一通道承载多条产生路径（guardApproval 的软守卫审批、
-      // Stage 7 requestPermission、shell 命令审批、AskUserQuestion），request 统一为
-      // { subtype:'can_use_tool', tool_name, input }，响应按 { behavior } 三态解码
-      // （toolCallingPermissions._decisionFromControl：allow / allow-always / 其它=deny）。
-      // 5 分钟未响应 → 显式 deny（fail-closed），不挂死循环、绝不默认放行。
+      // 人在环：后端 canonical request 先经 @khy/core 归一，再以 canonical 形状
+      // 下发；legacyRequest 保留给旧卡片解码器做兼容。应答由 renderer 返回 canonical
+      // response，这里再归一一次，后端 ApprovalBroker 会完成 typed/scope/binding 校验。
       onControlRequest: ({ requestId, request }: { requestId: string; request: unknown }) => {
+        if (controller.signal.aborted) {
+          return Promise.resolve({ behavior: 'deny' })
+        }
         const key = `${id}\u0000${requestId}`
         return new Promise((resolve) => {
+          let canonicalRequest = request
+          try {
+            const codec = loadCollaborationCodec()
+            canonicalRequest = request && typeof request === 'object' && (request as { version?: unknown }).version === 2
+              ? codec.upgradeRequestToV2
+                ? codec.upgradeRequestToV2(request, {
+                  ...collaborationContext.scope,
+                  cwd,
+                  workspaceRoot: cwd,
+                })
+                : codec.normalizeLegacyRequest(request, {
+                  ...collaborationContext.scope,
+                  cwd,
+                  workspaceRoot: cwd,
+                })
+              : codec.normalizeLegacyRequest(request, {
+                ...collaborationContext.scope,
+                cwd,
+                workspaceRoot: cwd,
+              })
+          } catch {
+            /* 旧后端/坏形状仍保留 legacy 下发，renderer 可走兼容卡片 */
+          }
+          const deadline = controlDeadline(canonicalRequest)
+          if (deadline <= Date.now()) {
+            resolve({ behavior: 'deny' })
+            return
+          }
+          // canonical deadline 优先；无/非法 expiresAt 时用可配置宿主兜底。
+          // 计时器只拒绝待决控制，不取消活跃工具或整轮 AI 任务。
           const timer = setTimeout(() => {
             if (pendingControls.delete(key)) {
+              resolvedControls.set(key, 'expired')
+              sendControlResponseAck(id, requestId, 'expired', canonicalRequest, 'EXPIRED')
               resolve({ behavior: 'deny' })
             }
-          }, CONTROL_RESPONSE_TIMEOUT_MS)
-          pendingControls.set(key, { resolve, timer })
-          send({ type: 'ai.controlRequest', id, requestId, request })
+          }, Math.min(deadline - Date.now(), MAX_CONTROL_TIMEOUT_MS))
+          pendingControls.set(key, { resolve, request: canonicalRequest, ...(timer ? { timer } : {}) })
+          sendNonTerminal({ type: 'ai.controlRequest', id, requestId, request: canonicalRequest, legacyRequest: request })
         })
       },
       // 循环 FSM 的每一次转移 → 阶段追踪 → ai.turn 广播。onLoopEvent 的入参形状
       // （{from,to,event,iteration,at}）与 onPhase 的出参一致，直接透传即可。
       onPhase: (e: Record<string, unknown>) => {
+        if (controller.signal.aborted) return
         turn?.onLoopEvent(e)
         emitTurn()
+        const snap = turn?.snapshot()
+        if (snap) emitTranscriptChunk({ type: 'turn_phase', ...snap })
       },
-    })
+      }))
+    if (controller.signal.aborted || result?.cancelled === true) {
+      cancelAiGeneration(id, controller, 'cancelled by tool loop')
+      return
+    }
     const replyText = String((result && result.finalResponse) || '')
     const toolCallLog = Array.isArray(result?.toolCallLog) ? result.toolCallLog : []
-    // 纯工具轮次没有正文是正常的（模型只用工具回答）；不能把它当"空回复"报错，
-    // 否则每完成一次纯工具任务都会弹「未返回正文」。判空需同时看工具日志。
-    const okFlag = !!replyText || toolCallLog.length > 0
-    monitorOutcome = { ok: okFlag }
-    // 每轮都写回 .khy/sessions：桌面/手机/TUI 读的是同一份，否则「手机发的消息
-    // 电脑看不见」只能靠各自再存一份来补，那份副本就是下一次分叉的起点。
+    const taskClosure = result?.taskClosure
+    const partialClosure = taskClosure?.action === 'close_partial'
     const turnResult = result as { model?: string; provider?: string } | null
-    const persistedId = persistTurn(sp, requestedSessionId, priorMessages, prompt, replyText, {
-      cwd,
-      source,
-      model: turnResult?.model || turnResult?.provider || restoredModel,
-      title: restoredTitle,
-      createdAt: restoredCreatedAt,
+    const hasToolEvidence = toolCallLog.length > 0 || transcriptCollector.transcript.events.some(
+      (event) => event.kind === 'tool',
+    )
+    const okFlag = !partialClosure && (!!replyText || hasToolEvidence)
+    monitorOutcome = partialClosure
+      ? { ok: false, status: 'partial', error: '任务未能完整闭环' }
+      : { ok: okFlag }
+    if (backendSessionReady && typeof ai.reconcileTurnHistory === 'function' && historySnapshot) {
+      ai.reconcileTurnHistory(historySnapshot, prompt, replyText, {
+        ...(Array.isArray(result?.conversationMessages)
+          ? { compactedMessages: result.conversationMessages }
+          : {}),
+      })
+    }
+    transcriptCollector.finalize({
+      ok: okFlag,
+      text: replyText,
+      terminalNotice: result?.terminalNotice,
+      usage: costSink.usage as { inputTokens?: number; outputTokens?: number; totalTokens?: number } | undefined,
+      model: turnResult?.model,
+      provider: result?.provider,
     })
-    send({
-      type: 'ai.result',
-      id,
+    const artifacts = transcriptCollector.artifacts()
+    let persistedId = sessionId
+    let richPersisted = false
+    if (backendSessionReady && typeof ai.attachTurnArtifacts === 'function') {
+      richPersisted = ai.attachTurnArtifacts(artifacts) === true
+      persistedId = ai.getLiveSessionId?.() || sessionId
+    }
+    // 后端富会话是正常真源；只有旧后端或后端刻意跳过落盘（如纯问候）才走兼容回退。
+    if (sp && !richPersisted) {
+      try {
+        if (!sp.restoreSession(sessionId)) {
+          const state = composePersistState({
+            prior: priorMessages,
+            prompt,
+            reply: replyText,
+            sessionId,
+            title: restoredTitle,
+            createdAt: restoredCreatedAt,
+            model: turnResult?.model || turnResult?.provider || restoredModel,
+            cwd,
+            source,
+          })
+          if (!state.messages.some((m) => m && typeof m === 'object' && (m as { role?: string }).role === 'assistant')) {
+            state.messages.push({ role: 'assistant', content: replyText })
+          }
+          const lastAssistant = [...state.messages].reverse().find(
+            (m) => m && typeof m === 'object' && (m as { role?: string }).role === 'assistant',
+          )
+          if (lastAssistant && typeof lastAssistant === 'object') Object.assign(lastAssistant, artifacts)
+          persistedId = sp.persistSession(sessionId, state)
+        }
+      } catch (persistError) {
+        console.log('[host] 会话落盘失败:', String((persistError as Error)?.message || persistError))
+      }
+    }
+    sendResultOnce({
       ok: okFlag,
       text: replyText,
       sessionId: persistedId,
-      empty: !replyText && toolCallLog.length === 0,
+      turnId,
+      empty: !replyText && !hasToolEvidence,
       provider: result?.provider,
+      model: turnResult?.model,
       iterations: result?.iterations,
       toolCallCount: toolCallLog.length,
       tokenUsage: costSink.usage,
+      terminalNotice: result?.terminalNotice,
+      ...(taskClosure ? { taskClosure } : {}),
     })
   } catch (error) {
     monitorOutcome = { ok: false, error: String((error as Error)?.message || error) }
@@ -1260,28 +2079,39 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       to: controller.signal.aborted ? 'interrupted' : 'error_handling',
       at: Date.now(),
     })
-    emitTurn(true)
-    // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
-    send({
-      type: 'ai.result',
-      id,
-      ok: false,
-      error: `AI 调用失败：${String((error as Error)?.message || error)}，请运行 khy gateway status 检查通道配置`,
-    })
-  } finally {
-    // 兜底再发一次：循环自己的 final_response 事件可能已被去重吃掉，
-    // 这里保证渲染层拿到的最后一个阶段一定是最新的。
-    emitTurn()
-    if (monitor && monitorKey) {
-      monitor.endRun(
-        monitorKey,
-        controller.signal.aborted ? { status: 'cancelled', error: '用户停止生成' } : monitorOutcome
-      )
+    if (controller.signal.aborted || isAbortError(error)) {
+      cancelAiGeneration(id, controller, 'cancelled after abort error')
+    } else {
+      emitTurn(true)
+      // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
+      sendResultOnce({
+        ok: false,
+        error: `AI 调用失败：${String((error as Error)?.message || error)}，请运行 khy gateway status 检查通道配置`,
+      })
     }
-    clearToolCallQueue(id)
-    failAllControls(id)
-    activeAborts.delete(id)
-    activeGenerations.delete(id)
+  } finally {
+    // Release first: cleanup/monitor failures must never leak the session lease.
+    aiSessions.release(lease)
+    terminalAiResults.delete(id)
+    try {
+      // 兜底再发一次：循环自己的 final_response 事件可能已被去重吃掉，
+      // 这里保证渲染层拿到的最后一个阶段一定是最新的。
+      emitTurn()
+      if (monitor && monitorKey) {
+        monitor.endRun(
+          monitorKey,
+          controller.signal.aborted ? { status: 'cancelled', error: '用户停止生成' } : monitorOutcome
+        )
+      }
+      clearToolCallQueue(id)
+      failAllControls(id)
+      clearResolvedControls(id)
+      approvalBroker?.close('turn-finished')
+    } finally {
+      if (activeAborts.get(id) === controller) activeAborts.delete(id)
+      const generation = activeGenerations.get(id)
+      if (generation?.controller === controller) activeGenerations.delete(id)
+    }
   }
 }
 
@@ -1316,6 +2146,61 @@ function desktopGateState(): { mode: string; budget: string | null; allowedApps:
     mode,
     budget: /^\d+$/.test(budgetRaw) && Number(budgetRaw) > 0 ? budgetRaw : null,
     allowedApps: String(process.env.KHY_COMPUTER_USE_ALLOWED_APPS || '').trim(),
+  }
+}
+
+// 命令沙箱生效状态（设置 → 电脑控制 → 命令沙箱 的回显真源）。
+// effective 只认消费侧 toolSandbox.isOsSandboxEnabled() —— 规划叶 resolveSandboxState
+// 在 win32+auto 一格与它相反（叶把「Job Object 后端存在」当成「生效」，而
+// toolSandbox.js:277-279 的纪律是 auto 不宣称隔离、只有显式 true 才包裹）。回显若用
+// 叶子，Windows 上会把「每条命令都没隔离」显示成「✓ 生效」。
+// 平台探测（bwrap/seatbelt）只解释「为什么未生效」，不参与生效判定。
+function sandboxGateState(): {
+  effective: boolean
+  flag: string
+  platform: string
+  backend: string
+  backendAvailable: boolean
+  vmFallback: boolean
+} {
+  let effective = false
+  let backend = 'none'
+  let backendAvailable = false
+  try {
+    const toolSandbox = nodeRequire(
+      path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'tool', 'toolSandbox.js')
+    )
+    effective = toolSandbox.isOsSandboxEnabled() === true
+    if (process.platform === 'linux') {
+      backend = 'bubblewrap'
+      backendAvailable = !!toolSandbox._detectBwrap()
+    } else if (process.platform === 'darwin') {
+      backend = 'seatbelt'
+      backendAvailable = !!toolSandbox._detectSeatbelt()
+    } else if (process.platform === 'win32') {
+      backend = 'job-object'
+      backendAvailable = true // 始终可用；是否包裹由 flag 决定（见上 effective）
+    }
+  } catch {
+    /* fail-soft：模块不可用 → effective 保守报 false，不假装生效 */
+  }
+  let flag = 'auto'
+  try {
+    const leaf = nodeRequire(
+      path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'domain', 'config', 'config', 'sandboxToggleState.js')
+    )
+    flag = leaf.normalizeSandboxFlag(process.env.KHY_OS_SANDBOX) || 'auto'
+  } catch {
+    /* fail-soft：归一失败按 auto（与 CLI 薄壳同一口径） */
+  }
+  const vmRaw = String(process.env.KHY_VM_FALLBACK || '').trim().toLowerCase()
+  return {
+    effective,
+    flag,
+    platform: process.platform,
+    backend,
+    backendAvailable,
+    vmFallback: vmRaw === 'true' || vmRaw === '1',
   }
 }
 
@@ -1664,22 +2549,99 @@ function handleMessage(msg: HostMsg): void {
     return
   }
   if (msg.type === 'ai.generate' && msg.id && typeof msg.prompt === 'string') {
-    void handleAiGenerate(msg.id, msg.prompt, msg.options)
+    const profileId = typeof msg.options?.profileId === 'string' ? msg.options.profileId.trim() : ''
+    if (profileId) {
+      // aiMessageBuilder's gateway option allow-list drops custom keys. Bind the
+      // resolver at the backend module boundary and carry secret-free identity
+      // in AsyncLocalStorage so the real gateway still sees the profile scope.
+      const deps = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'aiGatewayGenerateMethod.js')) as {
+        setAiGatewayGenerateMethodDeps?: (input: Record<string, unknown>) => void
+      }
+      deps.setAiGatewayGenerateMethodDeps?.({
+        _familyCredentialResolver: (id: string) => familyVault.runtime().resolveCredentials(id),
+        _familyUsageRecorder: (event: unknown) => familyVault.runtime().recordUsage(event),
+      })
+      const context = nodeRequire(path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'familyRequestContext.js')) as {
+        withRequestContext: (input: Record<string, unknown>, fn: () => void) => void
+      }
+      context.withRequestContext({ profileId }, () => { void handleAiGenerate(msg.id!, msg.prompt!, msg.options) })
+    } else {
+      void handleAiGenerate(msg.id, msg.prompt, msg.options)
+    }
+    return
+  }
+  if (msg.type === 'familyVault.request' && msg.id) {
+    void familyVault.execute((msg.request || {}) as FamilyVaultRequest).then((result) => {
+      if (process.send) process.send({ type: 'familyVault.result', id: msg.id, ...result })
+    })
     return
   }
   if (msg.type === 'ai.abort' && msg.id) {
     const controller = activeAborts.get(msg.id)
-    if (controller) {
-      try {
-        controller.abort('aborted by host caller')
-      } catch {
-        /* already aborted — idempotent */
-      }
+    if (!controller) return
+    try {
+      controller.abort('aborted by host caller')
+    } catch {
+      /* already aborted — idempotent */
     }
+    // 回合中断立即收口所有等待中的 canonical 请求；不能等 UI 再点一次。
+    failAllControls(msg.id)
+    cancelAiGeneration(msg.id, controller, 'aborted by host caller', () => {})
     return
   }
   if (msg.type === 'ai.controlResponse' && msg.id && typeof msg.requestId === 'string') {
-    settleControl(msg.id, msg.requestId, msg.response)
+    const key = `${msg.id}\u0000${msg.requestId}`
+    const prior = resolvedControls.get(key)
+    if (prior === 'accepted') {
+      sendControlResponseAck(msg.id, msg.requestId, 'duplicate', undefined, 'ALREADY_RESOLVED')
+      return
+    }
+    if (prior === 'expired') {
+      sendControlResponseAck(msg.id, msg.requestId, 'expired', undefined, 'EXPIRED')
+      return
+    }
+    const entry = pendingControls.get(key)
+    if (!entry) {
+      sendControlResponseAck(msg.id, msg.requestId, 'rejected', undefined, 'NOT_FOUND')
+      return
+    }
+    try {
+      const codec = loadCollaborationCodec()
+      const requestVersion = entry.request && typeof entry.request === 'object'
+        ? (entry.request as { version?: unknown }).version
+        : undefined
+      let canonical: unknown
+      if (requestVersion === 2 && codec.upgradeResponseToV2) {
+        canonical = codec.upgradeResponseToV2(expandBatchAllowResponse(entry.request, msg.response), entry.request)
+        if (codec.validateResponseAgainstRequest) {
+          canonical = codec.validateResponseAgainstRequest(entry.request, canonical)
+        }
+      } else {
+        canonical = codec.normalizeLegacyResponse(msg.response, msg.requestId)
+      }
+      // 新后端可消费 canonical；编码成 legacy 镜像后，旧后端的三态解码器也保持兼容。
+      const response = codec.encodeLegacyResponse(canonical)
+      settleControl(msg.id, msg.requestId, response)
+      sendControlResponseAck(msg.id, msg.requestId, 'accepted', entry.request)
+    } catch {
+      // 未受理的决定保留 pending，renderer 可修正后重试。
+      sendControlResponseAck(msg.id, msg.requestId, 'rejected', entry.request, 'INVALID_RESPONSE')
+    }
+    return
+  }
+  if (msg.type === 'collaboration.ledgerRequest' && msg.id) {
+    try {
+      const request = msg.request as DesktopLedgerRequest
+      const result = executeDesktopLedgerRequest(loadCollaborationLedgerApi(), request)
+      if (process.send) process.send({ type: 'collaboration.ledgerResult', id: msg.id, ok: true, result })
+    } catch (error) {
+      if (process.send) process.send({
+        type: 'collaboration.ledgerResult',
+        id: msg.id,
+        ok: false,
+        error: `协作账本操作失败：${String((error as Error)?.message || error)}`,
+      })
+    }
     return
   }
   if (msg.type === 'session.list' && msg.id) {
@@ -1690,7 +2652,14 @@ function handleMessage(msg: HostMsg): void {
     const limit = typeof msg.limit === 'number' && msg.limit > 0 ? Math.min(msg.limit, 500) : 50
     try {
       const sp = loadSessionPersistence()
-      const sessions = sp.listPersistedSessions({ limit })
+      const sessions = sp.listPersistedSessions({ limit }).map((session) => {
+        const firstUserMessage = extractHumanUserText(session.firstUserMessage)
+        return {
+          ...session,
+          title: sanitizeSessionTitle(session.title, firstUserMessage),
+          firstUserMessage,
+        }
+      })
       console.log('[host] session.listResult: ', sessions.length, 'sessions')
       send({ type: 'session.listResult', id: msg.id, ok: true, sessions })
     } catch (error) {
@@ -1834,7 +2803,7 @@ function handleMessage(msg: HostMsg): void {
           sessionId: string
           title?: string
           model?: string
-          messages?: { role?: string; content?: unknown; uuid?: string; timestamp?: number }[]
+          messages?: { role?: string; content?: unknown; uuid?: string; timestamp?: number; _desktopTranscript?: unknown }[]
         }
         jsonlPathFor?: (sessionId: string) => string
       }
@@ -1844,25 +2813,33 @@ function handleMessage(msg: HostMsg): void {
       // tool_result）；只拍平成正文，重开旧会话时就只剩一问一答。按 id 配对后
       // 随消息返回，渲染层再灌回执行面板。
       const toolCallsByIndex = collectToolCalls(restoredMessages)
-      const messages = restoredMessages.map((m, index) => ({
-        role: m.role === 'assistant' || m.role === 'system' ? m.role : 'user',
-        // content may be a string, a content-part array, or an object — flatten
-        // to the display text the bubble renders (same normalization as
-        // listPersistedSessions' firstUserMessage).
-        content:
-          typeof m.content === 'string'
-            ? m.content
-            : Array.isArray(m.content)
-              ? m.content.map((p) => (p && typeof p === 'object' ? String((p as { text?: string }).text || '') : String(p || ''))).join(' ')
-              : m.content && typeof m.content === 'object'
-                ? String((m.content as { text?: string }).text || '')
-                : '',
-        timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
-        // 思维链独立字段：content 拍平只看 .text，thinking 块的文本只在这里产出。
-        reasoning: extractReasoningFromContent(m.content),
-        // 本条消息发起的工具调用（含结果）；没有调用的消息不带这个键。
-        ...(toolCallsByIndex.has(index) ? { tools: toolCallsByIndex.get(index) } : {}),
-      }))
+      const hiddenIndices = desktopTranscriptHiddenIndices(restoredMessages)
+      const messages = restoredMessages.map((m, index) => {
+        const safe = sanitizeDesktopMessageForDisplay(m)
+        const transcript = sanitizeDesktopTranscriptForDisplay(m._desktopTranscript)
+        const tools = toolCallsByIndex.get(index)?.map((tool) => ({
+          ...tool,
+          input: sanitizeDesktopToolInput(tool.name, tool.input),
+          ...(tool.result !== undefined ? { result: sanitizeDesktopToolResultText(tool.result) } : {}),
+          ...(tool.error !== undefined ? { error: sanitizeDesktopToolResultText(tool.error) } : {}),
+        }))
+        return {
+          index,
+          hidden:
+            hiddenIndices.has(index) ||
+            restoredMessages[index]?.role === 'system' ||
+            isMachineOnlyDesktopMessage(restoredMessages[index]) ||
+            (safe.hidden && !transcript && !tools?.length),
+          message: {
+            role: safe.role === 'assistant' || safe.role === 'system' ? safe.role : 'user',
+            content: safe.content,
+            timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
+            reasoning: safe.reasoning,
+            ...(transcript ? { transcript } : {}),
+            ...(tools && tools.length > 0 ? { tools } : {}),
+          },
+        }
+      }).filter((entry) => !entry.hidden).map((entry) => entry.message)
       console.log('[host] session.messagesResult:', msg.sessionId, messages.length, 'messages')
       // 会话落盘路径（复制路径/复制 JSONL 路径用）：来自后端 jsonlPathFor 的
       // 真实解析结果，renderer 侧不再拼造路径。后端无此方法时留空（UI 会
@@ -1878,7 +2855,7 @@ function handleMessage(msg: HostMsg): void {
         id: msg.id,
         ok: true,
         sessionId: restored.sessionId || msg.sessionId,
-        title: restored.title || '',
+        title: restored.title ? sanitizeSessionTitle(restored.title, '') : '',
         model: restored.model || '',
         messages,
         jsonlPath,
@@ -2007,7 +2984,7 @@ function handleMessage(msg: HostMsg): void {
         type: 'context.sizeResult',
         id: msg.id,
         ok: true,
-        estimate: { used: estimate, total: contextWindowLimit(String((msg as { model?: string }).model ?? '')) },
+        estimate: { used: estimate, total: contextWindowLimit(String((msg as { model?: string }).model ?? '')), maxKnown: maxKnownContextWindow() },
       })
     } catch (error) {
       // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
@@ -2025,9 +3002,16 @@ function handleMessage(msg: HostMsg): void {
       if (process.send) process.send(m)
       else console.log('[host]', JSON.stringify(m))
     }
-    listModelOptions().then((models) => {
-      console.log('[host] models.listResult:', models.length, 'options')
-      send({ type: 'models.listResult', id: msg.id, ok: true, models })
+    listModelOptions().then(({ options, diagnostics }) => {
+      console.log(
+        '[host] models.listResult:', options.length, 'options',
+        '| source=', diagnostics.source,
+        '| hidden=', diagnostics.skippedUnavailableAdapters,
+        diagnostics.collectError ? `| collectError=${diagnostics.collectError}` : '',
+      )
+      // T-053：diagnostics 随列表回传（隐藏适配器及原因 / 投影合并的重复 id /
+      // 采集失败原因 / Auto 决策数据 / PATH 注入记录），桌面侧自解释「为何不全」。
+      send({ type: 'models.listResult', id: msg.id, ok: true, models: options, diagnostics })
     }).catch((error) => {
       // 规则 2.2：错误消息 = 问题 + 原因 + 修复建议
       send({
@@ -2106,6 +3090,33 @@ function handleMessage(msg: HostMsg): void {
     send({ type: 'desktopGate.getResult', id: msg.id, ok: true, gate: desktopGateState() })
     return
   }
+  if (msg.type === 'sandboxGate.set' && msg.id) {
+    const send = (m: unknown) => {
+      if (process.send) process.send(m)
+      else console.log('[host]', JSON.stringify(m))
+    }
+    // fail-closed：未知值一律忽略，绝不落入宽松模式。mode=auto → 删键回默认
+    // （default auto），与 CLI /sandbox-toggle auto 的「删 KHY_OS_SANDBOX」同义。
+    const mode = typeof msg.mode === 'string' ? msg.mode.trim().toLowerCase() : ''
+    if (mode === 'auto') delete process.env.KHY_OS_SANDBOX
+    else if (mode === 'on') process.env.KHY_OS_SANDBOX = 'true'
+    else if (mode === 'off') process.env.KHY_OS_SANDBOX = 'false'
+    if (typeof msg.vmFallback === 'boolean') {
+      if (msg.vmFallback) process.env.KHY_VM_FALLBACK = 'true'
+      else delete process.env.KHY_VM_FALLBACK
+    }
+    console.log('[host] sandboxGate.set:', JSON.stringify(sandboxGateState()))
+    send({ type: 'sandboxGate.setResult', id: msg.id, ok: true, sandbox: sandboxGateState() })
+    return
+  }
+  if (msg.type === 'sandboxGate.get' && msg.id) {
+    const send = (m: unknown) => {
+      if (process.send) process.send(m)
+      else console.log('[host]', JSON.stringify(m))
+    }
+    send({ type: 'sandboxGate.getResult', id: msg.id, ok: true, sandbox: sandboxGateState() })
+    return
+  }
   // ── 开发环境页（khy devenv 同一条后端链，CH-2 适配）──
   if (msg.type === 'env.catalog' && msg.id) {
     handleEnvCatalog(msg.id)
@@ -2181,6 +3192,13 @@ process.stdin.on('data', (data) => {
 console.log('[host] 进程启动, pid:', process.pid)
 if (process.send) process.send({ type: 'ready', pid: process.pid })
 
+// T-053：在任何适配器探测（gateway.init → detect → opencodeBinResolver → PATH
+// `where`）可能发生**之前**把便携工具目录挂进 PATH。放在模块装载末尾而不是
+// bootCore 里：bootCore 只 require 不探测，而采集/生成路径随时可能触发探测，
+// 早一分钟注入少一分钟「host 看不见 opencode」的窗口。零个人路径硬编码、
+// 存在性门控，非便携布局下是 no-op（见 resolvePortableToolDirs 注释）。
+portablePathInjected = ensurePortableToolPath()
+
 // ── 启动热身 ────────────────────────────────────────────────────────────
 // 首次 session.list 要**同步**读全部会话快照（实测 714 个 .json / 约 12MB），
 // 冷盘上这一趟要几秒。这笔成本原本算在用户的第一次请求头上：侧栏在应用刚启动
@@ -2195,7 +3213,7 @@ function warmUpHostModules(): void {
     // B2：先 obtain 核心（embedded），再热身其余模块——loadGateway() 之后照旧同步返回。
     void (async () => {
       try {
-        await bootCore()
+        await ensureCoreBooted()
       } catch (error) {
         coreBootError = toCoreBootError(error)
         console.log('[host] core 启动失败:', String(coreBootError.message))

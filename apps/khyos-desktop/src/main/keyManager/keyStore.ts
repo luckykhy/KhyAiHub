@@ -758,8 +758,16 @@ export async function fetchModels(
     if (!res.ok) {
       return { ok: true, verified: false, models: [], error: `模型目录不可用 (${res.status})，可手工填写` }
     }
-    const body = (await res.json()) as { data?: Array<{ id: string }> }
-    const models = (body.data || []).map((m) => m.id)
+    const body = (await res.json()) as { data?: unknown } | null
+    const models = Array.isArray(body?.data)
+      ? body.data
+          .map((item) => (item && typeof item === 'object' ? (item as { id?: unknown }).id : null))
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => id.trim())
+      : []
+    if (models.length === 0) {
+      return { ok: true, verified: false, models: [], error: '模型目录为空或格式无效：请检查端点，或手工填写模型 id' }
+    }
     return { ok: true, verified: true, models }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
@@ -801,7 +809,35 @@ export async function validateEndpoint(
       signal: ctrl.signal,
       headers: authHeaders
     })
-    return { ok: true, reachable: true, status: res.status, latencyMs: Date.now() - t0 }
+    const latencyMs = Date.now() - t0
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: true,
+        reachable: true,
+        status: res.status,
+        latencyMs,
+        error: `鉴权失败 (${res.status})：密钥无效或无权访问，请更新 Provider 密钥`
+      }
+    }
+    if (res.status >= 500) {
+      return {
+        ok: true,
+        reachable: true,
+        status: res.status,
+        latencyMs,
+        error: `上游异常 (${res.status})：模型服务暂不可用，请稍后重试`
+      }
+    }
+    if (res.status < 200 || res.status >= 300) {
+      return {
+        ok: true,
+        reachable: true,
+        status: res.status,
+        latencyMs,
+        error: `模型目录不可用 (${res.status})：请检查端点路径或协议格式`
+      }
+    }
+    return { ok: true, reachable: true, status: res.status, latencyMs }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     return { ok: true, reachable: false, latencyMs: Date.now() - t0, error: msg.slice(0, 80) }

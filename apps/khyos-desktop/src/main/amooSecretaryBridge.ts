@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import type { ChildProcess } from 'child_process'
 import type { IpcMain } from 'electron'
+import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -63,7 +64,7 @@ export function normalizeAmooReply(reply: unknown): unknown {
 // source instead of being normalized after the fact. Message wording kept
 // from the flat-string era; only the shape changed.
 export function hostUnavailableReply(): { ok: false; error: AmooSecretaryError } {
-  return { ok: false, error: { code: 'host_unavailable', message: 'host 进程未启动：请重启 KhyOS Desktop 后重试' } }
+  return { ok: false, error: { code: 'host_unavailable', message: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` } }
 }
 
 export function secretaryTimeoutReply(): { ok: false; error: AmooSecretaryError } {
