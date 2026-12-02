@@ -33,7 +33,7 @@
 <h2 id="docs-与-works-的分界">docs 与 works 的分界<a class="anchor" href="#docs-与-works-的分界" aria-label="锚点">#</a></h2>
 <ul><li><strong>长期结论进 <code>docs/</code></strong>：设计、规范、实现说明、测试、部署、运维、报告都归对应编号目录。</li><li><strong>过程材料留 <code>works/</code></strong>：仍在修改的提案、图像母版和项目材料放 <code>works/design/</code>、<code>works/brand/</code> 或 <code>works/market/</code>。</li><li><strong>冻结即迁移</strong>：工作稿成为实施依据时，迁入 <code>docs/</code> 并在原处保留真源指引；不得两份长期并行维护。</li><li><strong>迁移先读引用</strong>：移动前检查已跟踪引用、索引、构建配置和在飞改动。不得用软链、junction 或复制真源代替迁移。</li></ul>
 <h2 id="当前待收敛项">当前待收敛项<a class="anchor" href="#当前待收敛项" aria-label="锚点">#</a></h2>
-<p><code>data/khy/</code> 仍存在 T0–T4 分档与历史平铺目录并存的过渡态。旧目录默认停写，新数据按登记表落位；实际搬迁另批执行，不在文档修订中搬动运行数据。</p>
+<p><code>data/khy/</code> 仍存在 T0–T4 分档与历史平铺目录并存的过渡态。新数据必须先登记落点并经 <code>dataHome</code> 解析器写入；旧目录按 <code>[DESIGN-LAY-007]</code> §2.6 的台账分别保持兼容、在途核验或待裁决，不一律停写、不自动清理。实际搬迁另批执行，不在文档修订中搬动运行数据。</p>
 <p><code>evidence/</code> 与 <code>record/evidence/</code> 的职责需要后续统一登记；在裁定前不要新增第二份证据副本。</p>
       </article>
       <nav class="pager"><a class="prev" href="../works/evidence/amoo-single-apk-20261202/README.html"><div class="dir">← 上一篇</div><div class="ttl">Amoo 单 APK 整合真机证据</div></a><a class="next" href="../works/record/.github/copilot-instructions.html"><div class="dir">下一篇 →</div><div class="ttl">Maintainability metadata — read works/record/ai/ first</div></a></nav>
