@@ -12432,8 +12432,17 @@ async function startRepl(options = {}) {
               _toolAbortWiring = true;
             }
             _activeToolLoopAbort = _toolAbortWiring ? new AbortController() : null;
+            const _collabRuntime = require('../services/collaborationLedgerService').getCollaborationRuntime()
+            const _collabBroker = new (require('../services/tool/loop/approvalBroker').ApprovalBroker)({ persistAlways: true, recorder: _collabRuntime.recorder })
+            const _collabStage = require('../services/tool/loop/collaborationStage').resolveCollaborationStage(process.env.KHY_HUMAN_AGENT_STAGE)
+            const _collabMode = process.env.KHY_PERMISSION_MODE === 'plan' ? 'plan' : process.env.KHY_PERMISSION_MODE === 'acceptEdits' ? 'autoEdit' : process.env.KHY_PERMISSION_MODE === 'bypass' || process.env.KHY_PERMISSION_MODE === 'auto' ? 'fullAccess' : 'confirm'
+            const _collabRunId = `repl-${Date.now()}`
+            const _collab = { enabled: true, stage: _collabStage, mode: _collabMode, cwd: process.cwd(), workspaceRoot: process.cwd(), runId: _collabRunId, turnId: _collabRunId, sessionId: 'local-tool-loop', broker: _collabBroker, recorder: _collabRuntime.recorder }
             const loopOptions = {
               chat: chatFn,
+              approvalBroker: _collabBroker,
+              collaboration: _collab,
+              collaborationTraceContext: { collaboration: _collab, cwd: _collab.cwd, workspaceRoot: _collab.workspaceRoot, runId: _collabRunId, turnId: _collabRunId, sessionId: 'local-tool-loop' },
               chatOpts: _turnChatOpts,
               maxIterations: loopMaxIterations,
               ...(_activeToolLoopAbort ? { abortSignal: _activeToolLoopAbort.signal } : {}),

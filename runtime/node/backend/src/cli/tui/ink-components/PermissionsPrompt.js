@@ -223,6 +223,19 @@ function footerTextOf(isL2) {
 }
 
 /**
+ * 会话压缩形态判定 —— 组件渲染与 frameRowCount **共用同一份**（账本与画面各写一份
+ * 判据就会漂移，见 planOptions 的同款教训）。旗标 `_permCompact` 由 useQueryBridge 在
+ * 同 (level:action:scope) 本会话第二次请求时挂上；门控 KHY_TUI_PERMISSION_COMPACT
+ * 默认开，关 → 旗标根本不会被挂（逐字节回退三件套全量）。
+ */
+function isCompactRequest(request, env) {
+  if (!permissionNotice.compactRepeatEnabled(env || process.env)) {
+    return false;
+  }
+  return !!(request && typeof request === 'object' && request._permCompact === true);
+}
+
+/**
  * 授权框的**确定帧高**(含上下边框) —— 供 App.js 的 chrome 账本扣行。
  *
  * 只有在紧凑形态下帧高才是确定的(行数 = 字段/选项个数,与内容长短无关),故门控关时
@@ -235,6 +248,10 @@ function frameRowCount(arg) {
   const a = arg && typeof arg === 'object' ? arg : {};
   if (!permissionNotice.noticeEnabled(process.env)) {
     return null;
+  }
+  // 会话压缩形态（T-045）：单行确认卡 = 1 内容行 + 上下边框。
+  if (isCompactRequest(a.request)) {
+    return 3;
   }
   try {
     const input = inputOf(a.request);
@@ -270,6 +287,9 @@ function PermissionsPrompt({ request, onResolve, cols }) {
   const { isL2, isGateway, l2SessionAllowed, options } = planOptions(input);
   // 紧凑形态(默认):证据去输出区,框内只留决定所需的最小充分集。
   const noticeOn = permissionNotice.noticeEnabled(process.env);
+  // 会话压缩形态(T-045):同 (level:action:scope) 本会话第二次起 —— 单行确认卡,
+  // Enter 允许 / N 拒绝,不展开全卡(全字段证据在首次请求的紧凑卡里已经看过)。
+  const compact = isCompactRequest(request);
 
   // 允许优先（默认开）→ 排序后 index 0 = 确认执行，光标默认命中（回车=执行，与普通框对齐）。
   // KHY_PERMISSION_ALLOW_FIRST_HIGHRISK=off 时 L2 不重排 → index 0 = 拒绝（回退安全护栏）。
@@ -302,6 +322,17 @@ function PermissionsPrompt({ request, onResolve, cols }) {
   };
 
   useInput((ch, key) => {
+    // 会话压缩卡只有两个动作（文案如实、行为一致 —— BUG-36 的教训：页脚必须列出
+    // handler 实际接受的全部键类）：Enter 允许 / N·Esc 拒绝；没有选项列表，
+    // 数字键与箭头在此形态下无义，一律忽略。
+    if (compact) {
+      if (key.escape || ch === 'n' || ch === 'N') {
+        onResolve(false);
+      } else if (key.return) {
+        onResolve(true);
+      }
+      return;
+    }
     if (key.escape) {
       onResolve(false);
       return;
@@ -353,6 +384,26 @@ function PermissionsPrompt({ request, onResolve, cols }) {
         `± ${_diff.filePath ? `${_diff.filePath}  ` : ''}改动预览${_diff.hidden > 0 ? `（另有 ${_diff.hidden} 行见上方输出）` : ''}`
       ),
       TL.renderDiffRows(_diff.rows, h, Box, Text, true)
+    );
+  }
+
+  // ── 会话压缩形态(T-045,门控 KHY_TUI_PERMISSION_COMPACT 默认开)───────────────
+  // 单行确认卡:不展开全卡 —— 全字段证据在首次请求的紧凑卡里已经看过,同类请求
+  // 第二次起只剩「要不要再放行一次」这一个决定。卡宽贴合内容(与紧凑形态同一语法)。
+  if (compact) {
+    const action = permissionNotice.meaningful(input.action);
+    const line = `${isL2 ? '◉' : '⚠'} 已信任本会话 · ${toolName}${action ? ` · ${action}` : ''} · Enter 允许 / N 拒绝`;
+    return h(
+      Box,
+      {
+        flexDirection: 'column',
+        borderStyle: 'round',
+        borderColor: accent,
+        paddingLeft: 1,
+        paddingRight: 1,
+        width: cardLayout.visWidth(line) + BOX_CHROME_COLS,
+      },
+      h(Text, { color: accent, bold: true }, line)
     );
   }
 

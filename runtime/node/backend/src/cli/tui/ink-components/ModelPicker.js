@@ -57,6 +57,9 @@ const {
   groupKeyOf,
   groupFoldOf,
   stableGroupOrder,
+  verifiedFirstEnabled,
+  healthSinkEnabled,
+  healthTierOf,
   buildEntries,
   layeredTextOf,
 } = require('../../modelChoiceGrouping');
@@ -148,6 +151,8 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
   const h = React.createElement;
 
   const list = Array.isArray(choices) ? choices : [];
+  // 未验证沉尾 + 置灰共用同一门控（T-029）；关 → 次序与灰度都逐字节回退旧行为。
+  const verifiedFirst = verifiedFirstEnabled(process.env);
   // 浏览态的显示序：同组聚拢、组间保持首现相对顺序（§12-Q9）。
   // `initialCursor` 必须算在**同一份显示序**上 —— 排序改变了模型下标，
   // 光标若仍按原序求，开局就落在另一个模型上（「按下选到别的」的同一类缺陷）。
@@ -283,6 +288,20 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
   // Compute the visible window so the cursor stays in view.
   const headerText = `? ${title || '选择模型（↑/↓ 选择，回车确认）'}`;
   const footerText = `  Enter 选择 · ↑/↓ 导航 · 打字搜索 · Esc 取消${recent.length ? ' · ★最近' : ''}`;
+  // 模型级健康告警计数（[DESIGN-ARCH-228]）：**不新增行高**，拼进标题行同一行。
+  // 为什么不单独一行：§0.9.2 的帧高账本要求 live 区合计 < rows，每加一个固定高度
+  // 兄弟节点都要登记进 chromeBudget；而标题行本来就要为宽度付账，把计数挂上去是
+  // 唯一「零新增行」的摆法。门控与沉尾同一个：关 → 不加这段，逐字节回退今日。
+  // 计数取**全表**而非当前过滤结果：用户打字搜到第 3 个字符时，他要回答的问题仍是
+  // 「这张表整体有多少是坏的」，不是「我这 3 行里几个是坏的」。
+  const degradedCount = healthSinkEnabled(process.env)
+    ? list.filter((c) => healthTierOf(c) === 'degraded').length
+    : 0;
+  const healthWarn =
+    degradedCount > 0 ? `  ⚠ ${degradedCount} 个模型近期实测异常（已沉到尾栏）` : '';
+  // 宽度账必须按**上屏的全宽**算，含告警段 —— 少算这一段，窄终端下标题行会折成
+  // 两行，而页高账本仍按一行算，帧高就此破线（BUG-54/55/56 同一族）。
+  const headerFull = `${headerText}${healthWarn}`;
   // The search echo is this picker's own extra chrome row — bill it here, where
   // it is known, on top of the shared frame-chrome accounting.
   // `pageSize` 数的是**条目**（标题行占额度）⇒ 帧高账本与改前完全同一套算式：
@@ -291,7 +310,7 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
   const pageSize = Math.max(
     1,
     Math.min(
-      pickerPageRows(rows, cols, headerText, footerText) - (query ? 1 : 0),
+      pickerPageRows(rows, cols, headerFull, footerText) - (query ? 1 : 0),
       entries.length
     )
   );
@@ -343,6 +362,10 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
     // primary 左对齐、secondary 右对齐到同一列。孤儿段的 groupMeta 回落也在叶子里。
     const { primary, secondary } = layeredTextOf(e);
     const disabledTag = c && c.disabled ? ' (不可选)' : '';
+    // 未验证条目置灰（T-029）：与 verified-first 次序同一门控（关 → 逐字节回退，
+    // 不灰）。[未证实·内置] 标签仍在行内可见，灰只是弱化、不是隐藏。
+    const dimUnverified =
+      !!c && !c.disabled && verifiedFirst && c.unverified === true;
     const isRecent =
       c && c.value && recentKeys.has(`${c.value.adapter}/${c.value.model}`);
     const recentTag = isRecent ? RECENT_MARKER : ' ';
@@ -381,7 +404,7 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
           key: `m-${i}`,
           color: active ? 'cyan' : undefined,
           bold: active,
-          dimColor: c && c.disabled ? true : undefined,
+          dimColor: c && (c.disabled || dimUnverified) ? true : undefined,
         },
         `${prefix}${rowText}${disabledTag}`
       )
@@ -401,7 +424,14 @@ function ModelPicker({ choices = [], onResolve, title, defaultValue, recent = []
   return h(
     Box,
     { flexDirection: 'column', borderStyle: 'round', borderColor: 'cyan', paddingX: 1 },
-    h(Text, { color: 'cyan', bold: true }, headerText),
+    h(
+      Text,
+      { color: 'cyan', bold: true },
+      headerText,
+      // 告警段是同一行里的唯一异色（黄）。只此一处、只此一个信号：「模型异常」这个
+      // **态**由行内 ⚠ 标签表达，标题行只报计数，不再叠第二个视觉信号（§0.7）。
+      healthWarn ? h(Text, { color: 'yellow' }, healthWarn) : null
+    ),
     queryHint ? h(Text, { color: 'yellow' }, queryHint) : null,
     h(Box, { flexDirection: 'column' }, rowNodes),
     h(Text, { dimColor: true }, `${footerText}${scrollHint}`)
@@ -419,5 +449,8 @@ module.exports.entryIndexOfModel = entryIndexOfModel;
 module.exports.groupKeyOf = groupKeyOf;
 module.exports.groupFoldOf = groupFoldOf;
 module.exports.stableGroupOrder = stableGroupOrder;
+module.exports.verifiedFirstEnabled = verifiedFirstEnabled;
+module.exports.healthSinkEnabled = healthSinkEnabled;
+module.exports.healthTierOf = healthTierOf;
 module.exports.MIN_GROUP_FOR_SECTION = MIN_GROUP_FOR_SECTION;
 module.exports.MIN_DISTINCT_GROUPS = MIN_DISTINCT_GROUPS;

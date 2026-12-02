@@ -872,6 +872,22 @@ const delta = after - before;
 assert(delta < 50 * 1024 * 1024, `内存增长 ${delta} 超过 50MB 底线`);
 ```
 
+### 7.3 组件层跨块可见性自检 + App 挂载冒烟必跑门禁（T-051 / _spin）
+
+**红线**：新增或修改任何组件层 effect / 状态引用前，先自问「它引用的每一个标识符，在**本组件函数体**里是否无条件可见」。React 的 `useEffect` deps 数组与 `h()` 参数都在**渲染时急切求值**——引用条件块内的 const、或声明在后的标识符，不会等到 effect 回调才炸，而是**挂载即崩**，且崩在降级路径（「降级经典命令行」）里被藏住，用户看到的是「TUI 起不来但命令行还能用」。
+
+两起同族事故（档案都在 `ink-components/App.js` 的注释里，改相关代码前先读）：
+
+| 日期 | 事故 | 形状 | 档案 |
+|------|------|------|------|
+| 2026-09-23 | `Cannot access '_spin' before initialization` | `_liveRegionEl` 的 `h()` 参数急切求值读到声明在后的 `_spin`（TDZ） | App.js:8533-8538 |
+| 2026-11-23 | `_menuHoverOn is not defined`（T-051） | 决策行悬停 effect 的 deps 急切求值 `_menuHoverOn` / `_menuHoverWanted`，两者声明在 `_viewportHeight` IIFE 内、组件层不可见 | App.js:8546-8555 |
+
+T-051 的教训**不是「没写测试」**——`tests/tui/inkRenderSmoke.test.js` 的 App 挂载用例一直都在——而是**它不在任何必跑链里**：无 `--experimental-vm-modules` 时 jest 把该套件整体自跳跳过，`test:tui` 没有必跑入口，批21 的「476 全绿」读数还早于最后一个 hunk 落盘。于是立两条规矩：
+
+- **自检要求**：改动 `ink-components/` 下任何组件后，跑 `npm run --workspace runtime/node/backend test:tui` 并确认 App 挂载用例绿；该套件在无 flag 的 `npm test` 下会整体自跳（不是覆盖），提交前必须用上面的命令实跑。判据之所以是「裸挂完整 App」：挂载期急切求值的错误只有渲染完整 App 这一条路能炸出来，叶子单测各自自洽反而全绿——两起事故的共同现场。
+- **门禁存在与理由**：backend `package.json` 的 `test:all` 把 `test:tui` 排在链首（`npm test` 带登记债务，排后会因 `&&` 短路永远跑不到）；`scripts/ci/check-tui-gates.js` 断言 App 挂载锚点用例（`T-051-GATE` 标记 + CASES 的 App 夹具）与这条接线仍在——删用例或摘接线，PR 门即红。理由：挂载期急切求值的错误只有「渲染完整 App」这一条路能炸出来，叶子单测各自自洽反而全绿（两起事故的共同现场）。**已知边界**：CI 的 pr-gate 目前只跑结构断言，不实跑套件（workflow 不在该批允许面内）；非 TTY 的 jest 里鼠标 effect 本体在 isTTY 检查处空转，deps 求值路径已全覆盖。
+
 ---
 
 ## 8. 验收清单
@@ -934,3 +950,4 @@ assert(delta < 50 * 1024 * 1024, `内存增长 ${delta} 超过 50MB 底线`);
 | 2026-09-21 | §0.9.7 绕过者清单结案 BUG-17：`sessionWatchdog.report()` 不再自画屏，改经 `noticeInbox.js`（新）交给 `ink-components/App.js` 订阅者落成 `role:'notice'`；宿主钩子语义定为「显式 `true` 才算接走」。附带修 BUG-17b：`stop()` 现按身份还原被 patch 的 `stream.write`（否则停用实例仍拦截全局写入并自我续命）。§1.2 登记逃生门 `KHY_WATCHDOG_NOTICE` |
 | 2026-09-23 | §0.9.7 同族**噪音收敛**：同步阻塞（自愈类）默认静默 —— 孤立不上屏 / 窗口内 3 次合并一行 / 单次 ≥300s 立即报；每次观测仍进 `onHang({kind:'stall'})` 且 `stats()` 可查（零丢失）。异步卡死那行**保持原样**（带 Ctrl+C / `khy resume` 建议）。§1.2 登记 `KHY_WATCHDOG_STALL_NOTICE` |
 | 2026-09-24 | 新增 §0.9.5a 两条判据：①**命中区 ≠ 按钮** —— press 一律上报 `down`（旧写法「命中即吞」让在工具卡片上拖选的手势没有起点，整段作废且松手会把卡片展开）；②「点击 vs 拖选」的分界改由 `onSelectEvent('up')` 的返回值决定（`=== true` = 已消费 ⇒ 不触发 `onClick`）。新增叶子 `dragAutoScrollTimer.js`（hold-to-scroll，60ms 节拍）+ 测试 `dragAutoScrollTimer.test.js`；`mouseSelectEvent.test.js` 补 E-09/E-13~E-16 并把假布局换成**真能被 `collectLayout` 走通**的假 yoga 树（旧 `__layout` 从未被读，命中分支一直没被测到）。**未覆盖**：CC 模式无应用内视口 ⇒ 不接 hold-to-scroll |
+| 2026-11-24 | T-051 收官：新增 §7.3「组件层跨块可见性自检 + App 挂载冒烟必跑门禁」（引 2026-09-23 `_spin` TDZ 与 2026-11-23 T-051 `_menuHoverOn` 两起同族事故——渲染期急切求值读到块外 const，靠降级经典命令行藏住 crash）；`test:tui` 接进 backend `package.json` 的 `test:all` 链首；`scripts/ci/check-tui-gates.js` 增 App 挂载锚点 rot-guard（结构断言，PR 门长牙）；`tests/tui/inkRenderSmoke.test.js` 增具名裸挂 App 用例（`T-051-GATE`，isTTY 桩让鼠标 dispatcher effect 本体也执行） |

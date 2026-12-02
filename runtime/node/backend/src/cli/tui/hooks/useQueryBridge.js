@@ -2423,7 +2423,13 @@ ${history}
           // resolveControl emit a matching approval_resolved.
           const r = req && req.request ? req.request : req;
           const tool = r && (r.tool_name || r.tool);
+          const typedControl = require('../collaborationControlModel').typedV2Enabled() &&
+            require('../collaborationControlModel').isV2Request(r);
+          const typedCanonical = typedControl
+            ? (r && r.version === 2 ? r : require('@khy/core').upgradeRequestToV2(r))
+            : null;
           const isQuestion =
+            typedControl ? typedCanonical.kind === 'clarification' :
             String((r && r.subtype) || '').toLowerCase() === 'can_use_tool' &&
             String(tool || '')
               .toLowerCase()
@@ -2437,7 +2443,7 @@ ${history}
           // 压成单行确认（旗标挂内层 request 副本，PermissionsPrompt 只见那一份）。
           // 门关 → 不记键、不挂旗标，三件套全量逐字节回退。压缩是旁路：判错按首次走。
           let _permCompact = false;
-          if (!isQuestion) {
+          if (!isQuestion && !typedControl) {
             try {
               const _pn = require('../permissionNotice');
               if (_pn.compactRepeatEnabled(process.env)) {
@@ -2454,7 +2460,7 @@ ${history}
               _permCompact = false;
             }
           }
-          if (!isQuestion) {
+          if (!isQuestion && !typedControl) {
             bcast({
               type: 'approval_request',
               requestId: bridgeRequestId,
@@ -3132,8 +3138,18 @@ ${history}
               process.stderr.write(`[TUI-DIAG] ${Date.now()} stage=before_runToolUseLoop\n`);
             }
             try {
+              const _collabRuntime = require('../../../services/collaborationLedgerService').getCollaborationRuntime()
+              const _collabBroker = new (require('../../../services/tool/loop/approvalBroker').ApprovalBroker)({ persistAlways: true, recorder: _collabRuntime.recorder })
+              const _collabStage = require('../../../services/tool/loop/collaborationStage').resolveCollaborationStage(process.env.KHY_HUMAN_AGENT_STAGE)
+              const _collabMode = options.permissionMode === 'plan' ? 'plan' : options.permissionMode === 'acceptEdits' ? 'autoEdit' : options.permissionMode === 'bypass' || options.permissionMode === 'auto' ? 'fullAccess' : 'confirm'
+              const _collabRunId = options.requestId || `tui-${Date.now()}`
+              const _collabWireV2 = require('../collaborationControlModel').typedV2Enabled()
+              const _collab = { enabled: true, ...(_collabWireV2 ? { wireVersion: 2 } : {}), stage: _collabStage, mode: _collabMode, cwd: options.cwd || process.cwd(), workspaceRoot: options.workspaceRoot || options.cwd || process.cwd(), runId: _collabRunId, turnId: _collabRunId, ...(options.taskId ? { taskId: options.taskId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), broker: _collabBroker, recorder: _collabRuntime.recorder }
               return await _toolUseLoop.runToolUseLoop(roundMsg, {
                 chat: chatFn,
+                approvalBroker: _collabBroker,
+                collaboration: _collab,
+                collaborationTraceContext: { collaboration: _collab, cwd: _collab.cwd, workspaceRoot: _collab.workspaceRoot, runId: _collabRunId, turnId: _collabRunId, ...(options.taskId ? { taskId: options.taskId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}) },
                 // [DESIGN-ARCH-135] §8：把**上一轮学到的真实预算**交给工具循环，使它的
                 // 压缩阈值与底栏倒计时同源。此前 TUI 从不传 → loop 回退到 window × 0.7，
                 // 于是底栏承诺 78.3k 会压缩、实际到 89.6k 才压（用户看到「该压却没压」）。
@@ -4312,7 +4328,9 @@ ${history}
         bcast({
           type: 'approval_resolved',
           requestId: req._bridgeRequestId,
-          decision: answer === false ? 'deny' : 'allow',
+          decision: answer && typeof answer === 'object' ? answer.decision : answer === false ? 'deny' : 'allow',
+          ...(answer && typeof answer === 'object' && answer.correlationId
+            ? { correlationId: answer.correlationId } : {}),
         });
       }
       // Persist the decision / question+answer into committed history so it stays
@@ -4625,20 +4643,67 @@ async function runLoopRoundWithContinuation(runRound, userMessage, firstMessages
 // content: tool-block/system entries don't render cleanly and aren't needed for
 // the visible replay — the model context already lives in _messages, so this is
 // purely cosmetic. Exported for unit testing.
+//
+// Two classes of text must never reach the visible replay, both verified on a
+// real session (43ce1f83, 2026-11-30):
+//
+//  1. Internal control directives that were concatenated INTO a user/assistant
+//     message and persisted — e.g. the change-watch verdict
+//     `[SYSTEM: 我注意到 khy 被改动了…]` landed inside the user's own prompt
+//     string. `stripInternalControlText` is the documented SSOT for exactly
+//     this ("meant for the model, never the user") but was only ever wired to
+//     the tool ✗ line, so the replay showed it verbatim (系统提示词泄露).
+//  2. Raw tool-call markup left in an assistant message when the loop's
+//     circuit-breaker forced a tools-free closing turn: the reply is persisted
+//     as-is (toolUseLoopCore pushes aiResult.reply verbatim) and the next
+//     turn's embedded call is dropped by design, so the session keeps a
+//     well-formed but never-executed call as plain text (调用过程丢失).
+//     `_stripToolCalls` is the display SSOT for that shape; the line-oriented
+//     `stripInlineToolCallNoise` misses it because the opener is inline with
+//     prose, not alone on its line.
+//
+// Both strippers are gated and fail-soft; an unavailable/throw path leaves the
+// text untouched rather than dropping content.
+function _cleanRestoredText(text) {
+  let out = String(text == null ? '' : text);
+  try {
+    const { stripInternalControlText } = require('../../repl/displayFormatters');
+    out = stripInternalControlText(out, { preserveNewlines: true });
+  } catch {
+    /* display SSOT unavailable → keep the text, never silently drop */
+  }
+  try {
+    // src/cli/tui/hooks → src/services/tool (three levels up, not two).
+    const { _stripToolCalls } = require('../../../services/tool/toolUseLoopHelpers');
+    out = _stripToolCalls(out);
+  } catch {
+    /* display SSOT unavailable → keep the text, never silently drop */
+  }
+  return out.trim() ? out : '';
+}
+
 function buildResumedTranscript(messages, now) {
   const ts = typeof now === 'number' ? now : Date.now();
   if (!Array.isArray(messages)) {
     return [];
   }
-  return messages
-    .filter(
-      (m) =>
-        m &&
-        (m.role === 'user' || m.role === 'assistant') &&
-        typeof m.content === 'string' &&
-        m.content.trim()
-    )
-    .map((m) => ({ role: m.role, content: m.content, timestamp: ts, restored: true }));
+  const out = [];
+  for (const m of messages) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) {
+      continue;
+    }
+    if (typeof m.content !== 'string') {
+      continue;
+    }
+    const cleaned = _cleanRestoredText(m.content);
+    // A message that was NOTHING but internal control text / tool-call markup
+    // must not survive as an empty bubble either.
+    if (!cleaned.trim()) {
+      continue;
+    }
+    out.push({ role: m.role, content: cleaned, timestamp: ts, restored: true });
+  }
+  return out;
 }
 
 // buildDecisionRecord/summarizeControlInput/formatCompactionResult/projectToolResultForView

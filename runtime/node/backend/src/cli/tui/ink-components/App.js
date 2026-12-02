@@ -1050,8 +1050,7 @@ const FormFlow = require('./FormFlow');
 // /命令的参数面板(2026-10-10):规格真源同目录 commandParamSpecs.js。
 const ParamPanel = require('./ParamPanel');
 const ModelPicker = require('./ModelPicker');
-const PermissionsPrompt = require('./PermissionsPrompt');
-const QuestionPrompt = require('./QuestionPrompt');
+const CollaborationPrompt = require('./CollaborationPrompt');
 const RewindPicker = require('./RewindPicker');
 
 /**
@@ -7911,10 +7910,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
       if (!query.controlRequest || isQuestionRequest(query.controlRequest)) {
         return 0;
       }
-      if (typeof PermissionsPrompt.frameRowCount !== 'function') {
+      if (typeof CollaborationPrompt.frameRowCount !== 'function') {
         return 0;
       }
-      const n = PermissionsPrompt.frameRowCount({
+      const n = CollaborationPrompt.frameRowCount({
         request: query.controlRequest.request,
         cols: _overlayCols,
       });
@@ -8453,18 +8452,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
     Box,
     { flexDirection: 'column' },
     query.controlRequest
-      ? isQuestionRequest(query.controlRequest)
-        ? h(QuestionPrompt, {
-            request: query.controlRequest.request,
-            onResolve: query.resolveControl,
-            cols: _overlayCols,
-            rows: _resRows,
-          })
-        : h(PermissionsPrompt, {
-            request: query.controlRequest.request,
-            onResolve: query.resolveControl,
-            cols: _overlayCols,
-          })
+      ? h(CollaborationPrompt, {
+          request: query.controlRequest.request,
+          onResolve: query.resolveControl,
+          cols: _overlayCols,
+          rows: _resRows,
+        })
       : null,
     modelPicker
       ? h(ModelPicker, {
@@ -8791,18 +8784,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
 
         // Control-request overlay
         query.controlRequest
-          ? isQuestionRequest(query.controlRequest)
-            ? h(QuestionPrompt, {
-                request: query.controlRequest.request,
-                onResolve: query.resolveControl,
-                cols: _overlayCols,
-                rows: _resRows,
-              })
-            : h(PermissionsPrompt, {
-                request: query.controlRequest.request,
-                onResolve: query.resolveControl,
-                cols: _overlayCols,
-              })
+          ? h(CollaborationPrompt, {
+              request: query.controlRequest.request,
+              onResolve: query.resolveControl,
+              cols: _overlayCols,
+              rows: _resRows,
+            })
           : null,
 
         modelPicker

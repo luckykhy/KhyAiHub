@@ -85,6 +85,28 @@ async function handleUnifiedUpdateCommand(ctx) {
     if (state.target && (state.target.version || state.target.commit)) {
       printInfo(`目标: ${state.target.version || state.target.commit}`);
     }
+    const transfer = state.detail && state.detail.transfer;
+    if (transfer) {
+      const formatBytes = require('../services/domain/network/updateAdapters/zipMemberFetcher')._formatBytes;
+      const bytes = value => (Number.isSafeInteger(value) ? formatBytes(value) : '未知');
+      const parts = [
+        `传输: ${transfer.mode === 'members' ? '成员增量' : '整包'}`,
+        `计划 ${bytes(transfer.plannedCompressedBytes)}`,
+        `实下 ${bytes(transfer.downloadedBytes)}`,
+        `复用 ${bytes(transfer.reusedBytes)}`,
+        `请求 ${Number.isSafeInteger(transfer.memberRequests) ? transfer.memberRequests : 0} 次`,
+      ];
+      if (Number.isSafeInteger(transfer.elapsedMs)) parts.push(`耗时 ${(transfer.elapsedMs / 1000).toFixed(1)}s`);
+      if (transfer.fallbackReason) parts.push(`回落原因: ${transfer.fallbackReason}`);
+      printInfo(parts.join(' · '));
+      if (transfer.spaceWarning) printWarn(transfer.spaceWarning);
+    }
+    // applyPortable 把 copyState 的摘要作为 stateCopy 带回来了：热备失败时它退回
+    // 「裸拷 .db」（§5.6 的既有缺陷），这条线让用户看得到，而不是当成干净复制。
+    const stateCopy = state.result && state.result.stateCopy;
+    if (stateCopy && stateCopy.sessionsDb === 'raw-fallback') {
+      printWarn(`状态目录: sessions.db 热备失败，已退回裸拷（${stateCopy.hotCopyError || '原因未知'}）——副本可能缺已提交事务`);
+    }
     return true;
   }
   if (action === 'skip') {

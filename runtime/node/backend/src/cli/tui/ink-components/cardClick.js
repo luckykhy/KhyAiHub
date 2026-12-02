@@ -15,6 +15,10 @@
  *
  * 门控族口径与仓内一致：**显式 falsy 关，其余（含 unset）开**；但要真开点击还须
  * 鼠标档位本身可用（备屏 → click；主屏 → off）。两条都要满足。
+ *
+ * T-048 起本模块还承载决策行（授权决定行）的两个门控判据
+ * （KHY_DECISION_LINE_EXPAND / KHY_DECISION_LINE_HOVER）—— 它们是点击交互族的
+ * 新成员，判词留在同一处才不会被第二个实现改坏。
  */
 
 // 与 questionCardModel / mouseButtons 同源语义：显式 falsy 关，其余开。
@@ -47,6 +51,43 @@ function cardClickEnabled(env = process.env, buttonsEnabled) {
     // 鼠标模块不可用 → 点击能力静默关闭（fail-soft：不因缺依赖让整张开卡崩掉）。
     return false;
   }
+}
+
+/**
+ * T-048 项2 门控 `KHY_DECISION_LINE_EXPAND`（默认开）：授权决定行的**逐条点击
+ * 展开**。判词口径与仓内门控族一致（显式 falsy 关，其余含 unset 开）。
+ *
+ * 消费者：`transcriptLines` 的 decision 分支（产不产折叠锚点/展开提示）、
+ * `Transcript` 的 committed 决策行（Ctrl+O 展开态与提示）。
+ * 关 → 决策行不产锚点、不可点、渲染逐字节回退今日（无提示、无展开分支）。
+ *
+ * 注意：本门控只管「能不能展开」；点下去之后能否生效还受过总闸
+ * `cardClickEnabled`（KHY_CARD_CLICK + 鼠标档位）管辖 —— 与思考行/工具摘要行的
+ * overflow 锚点同一分层，不在这里重复判一遍。
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {boolean}
+ */
+function decisionLineExpandEnabled(env = process.env) {
+  return _flagOn(env && env.KHY_DECISION_LINE_EXPAND);
+}
+
+/**
+ * T-048 项3 门控 `KHY_DECISION_LINE_HOVER`（默认开）：授权决定行的**悬浮高亮**。
+ *
+ * 消费者：App.js 的 dispatcher 悬停判据与 1003 字节 effect、`lineHoverAt`。
+ * 关 → App 不并悬停条件、不写 1003、不挂 hover handler，鼠标事件流量逐字节回退
+ * 今日（点击展开不受影响）。
+ *
+ * 与 `decisionLineExpandEnabled` 的关系：悬浮高亮的可行域就是 decision 折叠锚点
+ * 所在的行（锚点是「这是决策行」的唯一判据，不靠文本前缀反推），因此展开门控关时
+ * 无锚点 ⇒ 亦无悬浮；两个门控各自可回退，互不依赖对方的值。
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {boolean}
+ */
+function decisionLineHoverEnabled(env = process.env) {
+  return _flagOn(env && env.KHY_DECISION_LINE_HOVER);
 }
 
 /**
@@ -116,6 +157,8 @@ function expandLine(head, full) {
 module.exports = {
   OFF_VALUES,
   cardClickEnabled,
+  decisionLineExpandEnabled,
+  decisionLineHoverEnabled,
   normalizeRowIndex,
   toggleExpandedRow,
   expandable,
