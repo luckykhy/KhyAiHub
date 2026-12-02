@@ -151,6 +151,30 @@ test('㉑b qodercli 门控（proxy 运行）：.env 写 KHY_QODER_PROXY=true + �
   assert.ok(rev.ok)
 })
 
+test('family vault card: Mode A direct writer refuses before touching plaintext config', async () => {
+  makeProxyFiles()
+  const ocCfg = path.join(process.env.XDG_CONFIG_HOME, 'opencode', 'opencode.json')
+  const before = fs.readFileSync(ocCfg, 'utf-8')
+  const vaultCard = {
+    ...(await ks.loadCcDoc()).cards[0],
+    id: 'vault-card', source: 'family-vault', profileId: 'child', keyId: 'vault-opaque-ref',
+  }
+  const pre = aw.preflight('opencode', vaultCard, 'direct')
+  assert.equal(pre.ok, false)
+  assert.match(pre.reason, /禁止写入 Agent 明文配置/)
+  for (const app of ['opencode', 'claude-code', 'qodercli']) {
+    const result = await aw.applyDirectMode(app, vaultCard)
+    assert.equal(result.ok, false)
+    assert.match(result.error, /家庭保险库/)
+  }
+  assert.equal(fs.readFileSync(ocCfg, 'utf-8'), before)
+  assert.ok(!fs.readFileSync(ocCfg, 'utf-8').includes('vault-opaque-ref'))
+  // Relay sentinel path stays available and never resolves a vault secret.
+  const relay = await aw.applyProxyMode('opencode', vaultCard)
+  assert.equal(relay.ok, true)
+  assert.ok(!fs.readFileSync(ocCfg, 'utf-8').includes('vault-opaque-ref'))
+})
+
 test('agents:revert：claude-code 回滚 .pre-khy.bak 逐字节一致（E4 语义）', async () => {
   const cfg = path.join(process.env.HOME, '.claude', 'settings.json')
   const bak = fs.readFileSync(`${cfg}.pre-khy.bak`, 'utf-8')

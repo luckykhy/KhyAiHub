@@ -68,6 +68,40 @@ export interface ProxyState {
   detail: string
 }
 
+export type UpstreamTarget = 'local' | 'phone' | 'gateway' | 'all'
+
+export interface UpstreamStatus {
+  ok: boolean
+  checkedAt: string
+  localProxy: { running: boolean; forwardHealthy: boolean; port: number; baseUrl: string; detail: string }
+  phoneBridge: {
+    running: boolean
+    port: number
+    serial?: string
+    backend?: string | null
+    forwardError?: string | null
+    lastError?: string | null
+    lastSuccessAt?: number
+    lastModel?: string | null
+    detail: string
+  }
+  gateway: { running: boolean; port: number; detail: string }
+  modelUpstream: {
+    configuredUrl: string | null
+    reachable: boolean
+    httpStatus?: number
+    models?: string[]
+    detail: string
+  }
+}
+
+export interface UpstreamActionResult {
+  ok: boolean
+  target: UpstreamTarget
+  actions: Record<string, unknown>
+  status: UpstreamStatus
+}
+
 // ── models（受管模型列表，DESIGN-ARCH-091 §8b）──────────────────────────────
 // 这些契约与 main/keyManager/models.ts 的同名接口逐字对应（该文件顶部注释即
 // 要求「mirrored verbatim in renderer/keyManager/api.ts」）：main 侧改形状，
@@ -108,7 +142,7 @@ export interface ManagedModelsResult {
 }
 
 export interface ModelsProbeResult {
-  status: 'ok' | 'auth' | 'rate' | 'upstream' | 'timeout'
+  status: 'ok' | 'auth' | 'rate' | 'upstream' | 'timeout' | 'empty'
   latencyMs: number
   detail: string
   sample?: string
@@ -183,6 +217,7 @@ export type KhyOsApi = Record<string, (...args: never[]) => Promise<unknown>> & 
   closeWindow(): Promise<unknown>
   openKeyManagerWindow(): Promise<unknown>
   openModelsWindow(): Promise<unknown>
+  openExternal(url: string): Promise<{ ok: boolean; error?: string }>
   keysList(): Promise<{ ok: boolean; data?: { providers: ProviderView[]; envOverlay: EnvOverlayView[] }; error?: string }>
   keysAdd(input: { provider: string; label?: string; endpoint?: string; key?: string; priority?: number }): Promise<{
     ok: boolean
@@ -209,7 +244,7 @@ export type KhyOsApi = Record<string, (...args: never[]) => Promise<unknown>> & 
   endpointsValidate(input: {
     endpoint: string
     protocol?: string
-    key?: string
+    keyId?: string
   }): Promise<{ ok: boolean; data?: { reachable: boolean; status?: number; latencyMs: number; error?: string }; error?: string }>
   modelsFetch(input: {
     endpoint: string
@@ -246,6 +281,10 @@ export type KhyOsApi = Record<string, (...args: never[]) => Promise<unknown>> & 
   agentsRevert(app: string): Promise<{ ok: boolean; data?: { detail?: string }; error?: string }>
   proxyStatus(): Promise<{ ok: boolean; data?: ProxyState }>
   proxyStart(): Promise<{ ok: boolean; data?: { detail?: string }; error?: string }>
+  upstreamStatus(): Promise<{ ok: boolean; data?: UpstreamStatus; error?: string }>
+  upstreamStart(input?: { target?: UpstreamTarget }): Promise<{ ok: boolean; data?: UpstreamActionResult; error?: string }>
+  upstreamStop(input?: { target?: UpstreamTarget }): Promise<{ ok: boolean; data?: UpstreamActionResult; error?: string }>
+  upstreamDiagnose(): Promise<{ ok: boolean; data?: UpstreamStatus & { openClawUpstream?: unknown }; error?: string }>
   healthProbe(input?: { keyId?: string }): Promise<{
     ok: boolean
     data?: { results: HealthResult[]; fingerprints?: Record<string, string>; masks?: Record<string, string>; timeoutMs?: number }

@@ -43,6 +43,12 @@
   --color-input-border: #ffffff1a;
   --color-input-border-hover: #ffffff26;
   --color-input-border-focused: #ffffff;
+  /* 卡片焦点/悬停边框：与上方 --color-input-border-focused 同族同值（PluginMarketplace.tsx:558/857/1573
+     的 hover:border-card-border-focused / border-card-border-focused、PluginSettings.tsx:244 的 selected 边框）。
+     此前该令牌在全仓 0 处定义，选中/悬停边框永不出现，而 Tailwind 4 对未注册令牌
+     既不生成工具类也不报错，故静默失效。三层（@theme / :root 暗色 / .theme-zai-light 浅色）
+     必须同登记，漏一层即回到不显示边框。 */
+  --color-card-border-focused: #ffffff;
   --color-tab: #1f222a;
   --color-tab-active: #171920;
   --color-tab-border: #ffffff1a;
@@ -60,6 +66,16 @@
   --color-primary-foreground: #ffffff;
   --color-primary-hover: #7a3310;
   --color-primary-active: #5f260c;
+  /* 主按钮禁用态：替代 disabled:opacity-40 整体降透明度 —— 浅色主题下 #9c4116
+     压到 40% 后底色约 #d7b3a2，白字对比度仅 1.93:1（远低于 AA 4.5:1），
+     「发送」二字几乎不可读。与 hover/active 同纪律（见上方 primary 注释：
+     不让整块按钮一起变淡），改为不透明的前景/背景配对，同族琥珀但明显暗一档：
+     暗色 #b08a66 on #2a1f18 实算 5.10:1，浅色 #9c4116 on #f2e0d4 实算 5.15:1，
+     两套主题均 ≥4.5:1。三层（@theme / :root / .theme-zai-light）必须同登记，
+     漏一层 Tailwind 4 不生成 bg-primary-disabled-bg 且不报错；@theme 取暗色值
+     为默认，与下方 :root 块一致。 */
+  --color-primary-disabled-bg: #2a1f18;
+  --color-primary-disabled-fg: #b08a66;
   /* 品牌色的低透明度表面：设置页头像圈、选中导航底等。 */
   --color-brand-subtle: #f0a86824;
   /* 品牌主标的渐变端点（亮暗两端同值 —— 它是**品牌身份**，不是主题强调）。
@@ -101,6 +117,24 @@
      #ff5c5c 在暗色 menu-hover #313643 上实算 3.99:1 < 4.5，作为信息性文字色不达标；
      #ff7a7a 最差底色 menu-hover 4.78:1，12 种底色全部 ≥ 4.5。 */
   --color-destructive: #ff7a7a;
+  /* 成对令牌：*-foreground 与对应的 * 底色必须一起用（bg-* + text-*-foreground）。
+     Tailwind 4 只为 @theme 里注册的令牌生成工具类 —— 这三个名字此前只声明在
+     :root / .theme-zai-light 两个运行时块，@theme 里没有，于是
+     text-success-foreground / text-warning-foreground / text-destructive-foreground
+     三个工具类一个都没生成，且 Tailwind 不报任何错，文字颜色静默退回继承前景色
+     （--color-trajectory-* 当年同型，见下方轨迹色注释）。
+     三层（@theme / :root 暗色 / .theme-zai-light 浅色）必须同登记，漏一层
+     Tailwind 不生成该工具类且不报错；@theme 取暗色值为默认，与下方 :root 块一致。
+     success-foreground 亮暗不同值（暗 #000000 / 浅 #ffffff），不可写成同一个。
+     消费方：ModeSelector.tsx:96（bg-warning + text-warning-foreground）、
+     AutomationsPage.tsx:474 与 SelectionChatPane.tsx:141（bg-destructive +
+     text-destructive-foreground）；text-success-foreground 当前无调用点，
+     随成对令牌一并登记。
+     边界：补 @theme 只是让已声明的设计意图生效，不改变任何配色取值；暗色下
+     destructive 前景/背景对比度仍低于 4.5:1，该配对的取值须另行授权。 */
+  --color-success-foreground: #000000;
+  --color-warning-foreground: #000000;
+  --color-destructive-foreground: #ffffff;
   --color-toast: #262a34;
   /* 轨迹角色色：工具类（text-trajectory-user 等）必须由 @theme 注册才会生成 ——
      此前消息头的 ❯/● 因此回退成继承前景色。取暗色值为默认，与下方 :root 块一致。 */
@@ -128,10 +162,52 @@
   --color-chart-3: #facc15;
   --color-chart-4: #46bf72;
   --color-chart-5: #f778ba;
+  /* 项目 / 分组身份色（3–4px 色条专用，不承担文字对比度）。此前「蓝色」映射到
+     --color-input-border-focused（实解为品牌琥珀）、「紫色」映射到 popover-header
+     （暗色实为灰）、「青色」映射到 foreground（实为白）——6 个颜色键只有 3–4 种
+     真能分辨的色。身份色不复用品牌色：品牌色是全局强调（选中/焦点），身份色若
+     也占用它，选中项就会与「某个项目」混成一类。
+     三层（@theme / :root 暗色 / .theme-zai-light）必须同登记，漏一层 Tailwind 4
+     不生成 bg-identity-* 且不报错。 */
+  --color-identity-gray: #9ca3af;
+  --color-identity-amber: #eab308;
+  --color-identity-orange: #f97316;
+  --color-identity-blue: #58a6ff;
+  --color-identity-teal: #2dd4bf;
+  --color-identity-purple: #a78bfa;
   /* 滚动条滑块：取 --color-border（#ffffff1a）时与面板同色，
      滚动位置完全不可见，故单列一对更亮的令牌。 */
   --color-scrollbar-thumb: #ffffff2e;
   --color-scrollbar-thumb-hover: #ffffff45;
+  /* 终端 16 色 + 前后景：消息区代码块（MarkdownRenderer 的 text-terminal-fg /
+     text-terminal-bright-black）与真终端面板（Terminal.tsx）共用这一套。
+     **必须在 @theme 注册**，否则 Tailwind 4 不生成 text-terminal-* / bg-terminal-*
+     工具类且不报错 —— 缺 text-terminal-fg 时代码文字色退回继承前景色，
+     浅色主题下即 #171717 正文色压在 #0a0a0a 终端底上（实算对比约 1.10:1），
+     整块代码「黑背景看不见字」，只有注释行（走 text-foreground-muted）还读得出。
+     三层（@theme / :root 暗色 / .theme-zai-light 浅色）必须同登记，漏一层
+     Tailwind 不生成该工具类且不报错。终端色板亮暗两套主题同值（它是控制台，
+     不随主题反转），故 @theme 取任一套即可。 */
+  --color-terminal-bg: #0a0a0a;
+  --color-terminal-fg: #fafafa;
+  --color-terminal-cursor: #fafafa;
+  --color-terminal-cursor-accent: #0a0a0a;
+  --color-terminal-black: #262626;
+  --color-terminal-red: #f87171;
+  --color-terminal-green: #4ade80;
+  --color-terminal-yellow: #facc15;
+  --color-terminal-blue: #60a5fa;
+  --color-terminal-magenta: #c084fc;
+  --color-terminal-cyan: #22d3ee;
+  --color-terminal-white: #e5e5e5;
+  --color-terminal-bright-black: #737373;
+  --color-terminal-bright-red: #f87171;
+  --color-terminal-bright-green: #4ade80;
+  --color-terminal-bright-yellow: #facc15;
+  --color-terminal-bright-blue: #60a5fa;
+  --color-terminal-bright-magenta: #c084fc;
+  --color-terminal-bright-cyan: #22d3ee;
+  --color-terminal-bright-white: #fafafa;
   /* 等宽字体栈：真终端（Terminal.tsx 的 var(--font-mono)）与消息区 .khy-tui
      此前各写一份，栈不一致时同屏两种等宽字形。现在同源。 */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -190,6 +266,8 @@ body {
   --color-input-border: var(--color-border);
   --color-input-border-hover: var(--color-border-hover);
   --color-input-border-focused: var(--color-brand);
+  /* 卡片焦点/悬停边框：与 input-border-focused 同族同值（详见 @theme 块注释）。 */
+  --color-card-border-focused: var(--color-brand);
   --color-tab: #1f222a;
   --color-tab-active: #171920;
   --color-tab-border: var(--color-border);
@@ -200,6 +278,8 @@ body {
   --color-primary-foreground: #ffffff;
   --color-primary-hover: #7a3310;
   --color-primary-active: #5f260c;
+  --color-primary-disabled-bg: #2a1f18;
+  --color-primary-disabled-fg: #b08a66;
   --color-brand-subtle: #f0a86824;
   --color-secondary: #363636;
   --color-foreground: #e5e5e5;
@@ -246,6 +326,13 @@ body {
   --color-trajectory-tool-call: #f59e0b;
   --color-trajectory-tool-result: #38bdf8;
   --color-reasoning-surface: #1f1a30;
+  /* 身份色（暗色取值）—— 取值与 @theme 默认块一致。 */
+  --color-identity-gray: #9ca3af;
+  --color-identity-amber: #eab308;
+  --color-identity-orange: #f97316;
+  --color-identity-blue: #58a6ff;
+  --color-identity-teal: #2dd4bf;
+  --color-identity-purple: #a78bfa;
   --color-diff-added: #46bf72;
   --color-diff-added-foreground: #000000;
   --color-diff-removed: #ff5c5c;
@@ -326,6 +413,8 @@ body {
   --color-input-border: var(--color-border);
   --color-input-border-hover: var(--color-border-hover);
   --color-input-border-focused: var(--color-brand);
+  /* 卡片焦点/悬停边框：与 input-border-focused 同族同值（详见 @theme 块注释）。 */
+  --color-card-border-focused: var(--color-brand);
   --color-tab: #f0f0f0;
   --color-tab-active: #ffffff;
   --color-tab-border: var(--color-border);
@@ -336,6 +425,11 @@ body {
   --color-primary-foreground: #ffffff;
   --color-primary-hover: #7a3310;
   --color-primary-active: #5f260c;
+  /* 禁用态浅色取值：#9c4116 on #f2e0d4 实算 5.15:1（常态白 on #9c4116 为 6.60:1，
+     明显暗一档但达标）；背景是主色的极浅暖调，压在白色面板上仍读得出「这是那颗
+     琥珀按钮，只是此刻不可点」。 */
+  --color-primary-disabled-bg: #f2e0d4;
+  --color-primary-disabled-fg: #9c4116;
   --color-brand-subtle: #9c411614;
   --color-secondary: #e6e6e6;
   --color-foreground: #171717;
@@ -386,6 +480,13 @@ body {
   --color-trajectory-tool-call: #d97706;
   --color-trajectory-tool-result: #0284c7;
   --color-reasoning-surface: #ede9fe;
+  /* 身份色（浅色取值）：浅底上压深一档，且两两互可分辨（6 条色条并排比对）。 */
+  --color-identity-gray: #6b7280;
+  --color-identity-amber: #a16207;
+  --color-identity-orange: #c2410c;
+  --color-identity-blue: #2563eb;
+  --color-identity-teal: #0f766e;
+  --color-identity-purple: #6d28d9;
   --color-diff-added: #1e8a3e;
   --color-diff-added-foreground: #ffffff;
   --color-diff-removed: #e03131;
