@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../data/models/models.dart';
+import '../family_vault/profile/family_vault_runtime.dart';
+import '../family_vault/sync/family_vault_sync_client.dart';
 import 'endpoint_memory.dart';
 
 /// 远程流式对话期间后端明确报的错（SSE `type=error`）。
@@ -94,12 +96,14 @@ class KhyOsConnection {
   final String? accessToken;
   final String? refreshToken;
   final Map<String, dynamic>? user;
+  final String deviceId;
 
   const KhyOsConnection({
     required this.apiBaseUrl,
     this.accessToken,
     this.refreshToken,
     this.user,
+    this.deviceId = '',
   });
 
   bool get isConnected => apiBaseUrl.isNotEmpty;
@@ -110,6 +114,7 @@ class KhyOsConnection {
         'accessToken': accessToken,
         'refreshToken': refreshToken,
         'user': user,
+        'deviceId': deviceId,
       };
 
   factory KhyOsConnection.fromJson(Map<String, dynamic> json) => KhyOsConnection(
@@ -117,6 +122,7 @@ class KhyOsConnection {
         accessToken: json['accessToken'],
         refreshToken: json['refreshToken'],
         user: json['user'],
+        deviceId: json['deviceId']?.toString() ?? '',
       );
 
   KhyOsConnection copyWith({
@@ -124,12 +130,14 @@ class KhyOsConnection {
     String? accessToken,
     String? refreshToken,
     Map<String, dynamic>? user,
+    String? deviceId,
   }) =>
       KhyOsConnection(
         apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
         accessToken: accessToken ?? this.accessToken,
         refreshToken: refreshToken ?? this.refreshToken,
         user: user ?? this.user,
+        deviceId: deviceId ?? this.deviceId,
       );
 }
 
@@ -150,12 +158,19 @@ class KhyOsApi {
   /// 加载保存的连接配置
   Future<KhyOsConnection?> loadConnection() async {
     final raw = await _storage.read(key: _keyConnection);
-    if (raw == null) return null;
+    if (raw == null) {
+      _connection = null;
+      await _configureFamilyRemote(null);
+      return null;
+    }
     try {
       _connection = KhyOsConnection.fromJson(jsonDecode(raw));
       _connectionController.add(_connection);
+      await _configureFamilyRemote(_connection);
       return _connection;
     } catch (_) {
+      _connection = null;
+      await _configureFamilyRemote(null);
       return null;
     }
   }
@@ -165,6 +180,27 @@ class KhyOsApi {
     _connection = conn;
     await _storage.write(key: _keyConnection, value: jsonEncode(conn.toJson()));
     _connectionController.add(_connection);
+    await _configureFamilyRemote(conn);
+  }
+
+  Future<void> _configureFamilyRemote(KhyOsConnection? conn) async {
+    await FamilyVaultRuntime.instance.initialize();
+    if (conn != null && conn.deviceId.isNotEmpty) {
+      final client = FamilyVaultSyncClient(
+        baseUrl: conn.apiBaseUrl,
+        token: conn.accessToken ?? '',
+        deviceId: FamilyVaultRuntime.instance.store.deviceId,
+      );
+      FamilyVaultRuntime.instance.configureRemote(
+        client: client,
+        gate: RemoteVaultGate(
+          probe: HttpRemoteVaultStatusProbe(client),
+          isTrustedDevice: (deviceId) => deviceId == conn.deviceId,
+        ),
+      );
+    } else {
+      FamilyVaultRuntime.instance.configureRemote(client: null, gate: null);
+    }
   }
 
   /// 清除连接配置
@@ -172,10 +208,11 @@ class KhyOsApi {
     _connection = null;
     await _storage.delete(key: _keyConnection);
     _connectionController.add(null);
+    await _configureFamilyRemote(null);
   }
 
   /// 验证并保存后端地址
-  Future<void> verifyAndSave(String apiBaseUrl) async {
+  Future<void> verifyAndSave(String apiBaseUrl, {String? deviceId}) async {
     final dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 15),
@@ -187,7 +224,7 @@ class KhyOsApi {
       throw Exception('后端不可达 (HTTP ${response.statusCode})');
     }
 
-    await saveConnection(KhyOsConnection(apiBaseUrl: apiBaseUrl));
+    await saveConnection(KhyOsConnection(apiBaseUrl: apiBaseUrl, deviceId: deviceId ?? ''));
     await rememberEndpoint(apiBaseUrl);
   }
 
@@ -250,6 +287,9 @@ class KhyOsApi {
       user: data['user'] is Map
           ? Map<String, dynamic>.from(data['user'] as Map)
           : null,
+      deviceId: data['deviceId']?.toString() ??
+          (data['user'] is Map ? data['user']['deviceId']?.toString() : null) ??
+          _connection!.deviceId,
     );
     await saveConnection(conn);
 
@@ -326,6 +366,18 @@ class KhyOsApi {
     return [];
   }
 
+  static Map<String, dynamic> chatRequestBody({
+    required String question,
+    required List<Map<String, String>> history,
+    String? sessionId,
+    String? profileId,
+  }) => {
+        'question': question,
+        'conversationHistory': history,
+        if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+        if (profileId != null && profileId.isNotEmpty) 'profileId': profileId,
+      };
+
   /// SSE 流式聊天。
   ///
   /// 原样吐出后端事件，`type` 全集见 [KhyOsStreamEvent]。其中
@@ -338,6 +390,7 @@ class KhyOsApi {
     required String question,
     required List<Map<String, String>> history,
     String? sessionId,
+    String? profileId,
   }) async* {
     if (_connection == null) throw Exception('未连接到 khy-os 后端');
 
@@ -353,11 +406,12 @@ class KhyOsApi {
 
     final response = await dio.post(
       '${_connection!.apiBaseUrl}/api/ai/chat/stream',
-      data: {
-        'question': question,
-        'conversationHistory': history,
-        if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
-      },
+      data: chatRequestBody(
+        question: question,
+        history: history,
+        sessionId: sessionId,
+        profileId: profileId,
+      ),
     );
 
     if (response.statusCode != 200) {
@@ -439,8 +493,9 @@ class KhyOsApi {
     required String question,
     required List<Map<String, String>> history,
     required ChatMessage seed,
+    String? profileId,
   }) =>
-      foldEventStream(streamChat(question: question, history: history), seed);
+      foldEventStream(streamChat(question: question, history: history, profileId: profileId), seed);
 
   /// 通用 API 请求
   Future<Response> apiFetch(String path, {

@@ -69,8 +69,9 @@ class PairingPayload {
   /// one, but an older/newer CLI may, and the parser accepts it rather than
   /// silently dropping a credential.
   final String? token;
+  final String? deviceId;
 
-  const PairingPayload({required this.apiBaseUrl, this.token});
+  const PairingPayload({required this.apiBaseUrl, this.token, this.deviceId});
 
   @override
   String toString() => 'PairingPayload($apiBaseUrl)';
@@ -111,9 +112,9 @@ abstract final class PairingPayloadParser {
       );
     }
 
-    final candidate = text.startsWith('{') ? _fromJson(text) : text;
+    final candidate = text.startsWith('{') ? _fromJson(text) : (text, null);
 
-    final normalized = _normalizeUrl(candidate);
+    final normalized = _normalizeUrl(candidate.$1);
 
     // Reject the management-page QR before it reaches the network layer.
     final path = _pathWithoutTrailingSlash(Uri.tryParse(normalized)?.path ?? '');
@@ -141,7 +142,7 @@ abstract final class PairingPayloadParser {
       );
     }
 
-    return PairingPayload(apiBaseUrl: normalized);
+    return PairingPayload(apiBaseUrl: normalized, deviceId: candidate.$2);
   }
 
   /// Parse without throwing. Returns `null` on any failure.
@@ -214,7 +215,7 @@ abstract final class PairingPayloadParser {
   }
 
   /// Extract the API base URL from the JSON envelope.
-  static String _fromJson(String text) {
+  static (String, String?) _fromJson(String text) {
     Object? decoded;
     try {
       decoded = jsonDecode(text);
@@ -235,19 +236,24 @@ abstract final class PairingPayloadParser {
     }
 
     final map = decoded.cast<Object?, Object?>();
+    String? url;
     for (final key in ['apiBaseUrl', ..._alternateKeys]) {
       final value = map[key];
       if (value is String && value.trim().isNotEmpty) {
-        return value.trim();
+        url = value.trim();
+        break;
       }
     }
-
-    final seen = map.keys.map((k) => '$k').join(', ');
-    throw PairingParseException(
-      '配对内容缺少 apiBaseUrl 字段：实际字段为 [$seen]。'
-      '请确认扫的是 `khy mobile app` 的配对二维码，而不是 `khy mobile` 的管理页二维码',
-      raw: text,
-    );
+    if (url == null) {
+      final seen = map.keys.map((k) => '$k').join(', ');
+      throw PairingParseException(
+        '配对内容缺少 apiBaseUrl 字段：实际字段为 [$seen]。'
+        '请确认扫的是 `khy mobile app` 的配对二维码，而不是 `khy mobile` 的管理页二维码',
+        raw: text,
+      );
+    }
+    final rawDeviceId = map['deviceId'] ?? map['executorDeviceId'];
+    return (url, rawDeviceId is String && rawDeviceId.trim().isNotEmpty ? rawDeviceId.trim() : null);
   }
 
   /// Normalize to `<scheme>://<host>[:port][/path]` with scheme present and no

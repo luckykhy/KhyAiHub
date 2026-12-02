@@ -54,19 +54,22 @@ String _oneLine(String text, [int maxLen = 90]) {
 /// 与 WechatTaskSink 同一契约（TaskSink），微信路径不经此类。
 class OverlayTaskSink implements TaskSink {
   OverlayTaskSink(this._controller, {DateTime Function()? clock})
-      : _clock = clock ?? FloatingStatusController.defaultClock;
+    : _clock = clock ?? FloatingStatusController.defaultClock;
 
   final FloatingStatusController _controller;
   final DateTime Function() _clock;
 
   int _localSeq = 0;
+  TaskRunIdentity? _identity;
 
   @override
   Future<void> taskStarted(String taskText) async {
     _localSeq += 1;
-    _controller.taskStarted(
-      taskId: 'local-${_clock().millisecondsSinceEpoch}-$_localSeq',
+    final taskId = 'local-${_clock().millisecondsSinceEpoch}-$_localSeq';
+    _identity = _controller.taskStarted(
+      taskId: taskId,
       source: TaskSource.local,
+      origin: TaskEntrypoint.overlay,
       totalSteps: AgentLoop.maxSteps,
       lastAction: '开始执行（最多 ${AgentLoop.maxSteps} 步）：${_oneLine(taskText, 60)}',
     );
@@ -74,21 +77,28 @@ class OverlayTaskSink implements TaskSink {
 
   @override
   Future<void> onExecuting(AgentStep step, {required int stepNo}) async {
+    final identity = _identity;
+    if (identity == null) return;
     final args = step.toolArgs ?? const <String, dynamic>{};
     final summary = args.isEmpty ? '' : _oneLine(args.toString(), 60);
-    final action =
-        '调用 ${step.toolName}${summary.isEmpty ? '' : '（$summary）'}';
-    _controller.acting(stepNo: stepNo, lastAction: action);
+    final action = '调用 ${step.toolName}${summary.isEmpty ? '' : '（$summary）'}';
+    _controller.acting(identity: identity, stepNo: stepNo, lastAction: action);
   }
 
   @override
-  Future<void> onReflecting(AgentStep step, ToolVerdict verdict,
-      {required int stepNo}) async {
+  Future<void> onReflecting(
+    AgentStep step,
+    ToolVerdict verdict, {
+    required int stepNo,
+  }) async {
+    final identity = _identity;
+    if (identity == null) return;
     final what = verdict.verdict == CheckVerdict.contradicted
         ? '${step.toolName} 被核对推翻'
         : '${step.toolName} 已回报（${verdict.userLabel}）';
     final output = _oneLine(step.toolResult?.output ?? '');
     _controller.reflecting(
+      identity: identity,
       stepNo: stepNo,
       lastAction: '第 $stepNo/${AgentLoop.maxSteps} 步 · $what',
       stepText: '$what：$output',
@@ -97,17 +107,23 @@ class OverlayTaskSink implements TaskSink {
 
   @override
   Future<void> onFinal(String text) async {
-    _controller.finish(resultExcerpt: text);
+    final identity = _identity;
+    if (identity == null) return;
+    _controller.finish(identity, resultExcerpt: text);
   }
 
   @override
   Future<void> onRunFailed(String reason) async {
-    _controller.finish(errorMessage: reason);
+    final identity = _identity;
+    if (identity == null) return;
+    _controller.finish(identity, errorMessage: reason);
   }
 
   @override
   Future<void> onAbandoned() async {
-    _controller.abandoned();
+    final identity = _identity;
+    if (identity == null) return;
+    _controller.abandoned(identity);
   }
 }
 
@@ -120,14 +136,15 @@ class OverlayApprovalChannel implements ApprovalChannel {
   OverlayApprovalChannel({
     required FloatingStatusController controller,
     Duration timeout = kWechatPermissionTimeout,
-  })  : _controller = controller,
-        _timeout = timeout;
+  }) : _controller = controller,
+       _timeout = timeout;
 
   final FloatingStatusController _controller;
   final Duration _timeout;
 
   Completer<WechatApprovalDecision>? _pending;
   String? _pendingId;
+  TaskRunIdentity? _identity;
 
   /// 当前挂起的审批 id（副屏按钮与信箱回信都要带上它）。
   String? get pendingId => _pendingId;
@@ -136,12 +153,15 @@ class OverlayApprovalChannel implements ApprovalChannel {
   /// 悬浮窗上的旧回信不能落到新问题上。
   void resolve(String id, bool allow) {
     final pending = _pending;
-    if (pending == null || id != _pendingId) return;
+    final identity = _identity;
+    if (pending == null || id != _pendingId || identity == null) return;
+    if (!_controller.approvalResolved(identity, approvalId: id)) return;
     _pending = null;
     _pendingId = null;
-    _controller.approvalResolved();
+    _identity = null;
     pending.complete(
-        allow ? WechatApprovalDecision.allow : WechatApprovalDecision.deny);
+      allow ? WechatApprovalDecision.allow : WechatApprovalDecision.deny,
+    );
   }
 
   @override
@@ -151,6 +171,11 @@ class OverlayApprovalChannel implements ApprovalChannel {
     String? reasoning,
   }) async {
     if (_pending != null) return WechatApprovalDecision.deny;
+    final snapshot = _controller.current;
+    if (!snapshot.isActive || snapshot.runId.isEmpty) {
+      return WechatApprovalDecision.deny;
+    }
+    final identity = TaskRunIdentity(snapshot.taskId, snapshot.runId);
     final completer = Completer<WechatApprovalDecision>();
     final id = 'ov-${DateTime.now().microsecondsSinceEpoch}';
     late final Timer timer;
@@ -158,18 +183,23 @@ class OverlayApprovalChannel implements ApprovalChannel {
       if (!identical(_pending, completer)) return;
       _pending = null;
       _pendingId = null;
-      _controller.approvalResolved();
+      _identity = null;
+      _controller.approvalResolved(identity, approvalId: id);
       if (!completer.isCompleted) {
         completer.complete(WechatApprovalDecision.timeout);
       }
     });
     _pending = completer;
     _pendingId = id;
-    _controller.approvalRequested(PendingApprovalInfo(
-      id: id,
-      tool: toolName,
-      target: approvalTarget(params),
-    ));
+    _identity = identity;
+    _controller.approvalRequested(
+      identity,
+      PendingApprovalInfo(
+        id: id,
+        tool: toolName,
+        target: approvalTarget(params),
+      ),
+    );
     final decision = await completer.future;
     timer.cancel();
     return decision;
