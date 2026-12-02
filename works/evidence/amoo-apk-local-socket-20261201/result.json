@@ -147,5 +147,16 @@
     "externalHealth": "not_configured_per_install_token",
     "artifactSyncHealthyWithoutExternalToken": true
   },
+  "uiRoutingFix": {
+    "verifiedAt": "2026-12-02",
+    "symptom": "assistant output flashed then disappeared while task overlay showed complete",
+    "apkLastSuccessObserved": true,
+    "rootCause": "main amoo target still used accessibility screen-reader card",
+    "fixed": true,
+    "newPath": "amoo main input -> built-in OpenAI provider -> APK 8899 -> AgentBus",
+    "apkInstalled": true,
+    "finalBubblePersistenceAsserted": false,
+    "reason": "phone foreground changed during automated UI test"
+  },
   "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
 }
