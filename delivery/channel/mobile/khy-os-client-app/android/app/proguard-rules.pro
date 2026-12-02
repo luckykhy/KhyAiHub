@@ -23,3 +23,11 @@
 # consistent — but it is the token shape rule, and a rename here buys nothing
 # while making the dex harder to read when debugging a provisioning failure.
 -keep class com.khyos.khy_os_client.bridge.BridgeToken { *; }
+
+# Loaded reflectively by the pure-Java sidecar for typed VirtualDisplay RPC.
+# R8 cannot see the Class.forName dispatch, so keep the bridge entry point.
+-keep class com.khyos.khy_os_client.shell.ShellDisplayBridge { *; }
+
+# Loaded reflectively by the pure-Java sidecar for Amoo AgentBus RPC.
+-keep class com.khyos.khy_os_client.shell.ShellAgentBusBridge { *; }
+-keep class com.khyos.khy_os_client.bridge.AmooAgentBusClient { *; }

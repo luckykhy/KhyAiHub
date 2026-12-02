@@ -848,3 +848,54 @@ mDNS 链路断过一次（`adb devices` 空，但 `adb mdns services` 仍在广�
 
 见证脚本原先硬编码旧序列号，设备一换形态就「device not found」，
 已改为探针动态选设备——与 `khy_accept2.ps1` 一致。
+
+---
+
+# 2026-11-30：ARCH-232 P0–P2 主机侧验证
+
+## P0 工具链
+
+- 便携 Flutter 3.50.0 / Dart 3.14.0、JDK 21.0.13.1、Android SDK platform 36 /
+  build-tools 36.0.0 / platform-tools 已恢复到
+  `D:\Portable\2-tools\android-toolchain\`。
+- `flutter pub get` 成功；`pubspec.lock` 随工具链解析更新（新增 transitive `listen`，
+  `test_api` 0.7.12→0.7.14，`pointycastle` 登记为 direct main）。
+- AGP 9.1.0→9.1.1：Flutter 3.50 的最低支持版本是 9.1.1；Gradle 保持 9.8.2。
+- 用户明确批准后，为便携 Flutter SDK 添加了 Windows Defender 排除项，未签名
+  `flutter_tester.exe` 得以运行；未修改全局 Application Control 策略。
+- `adb devices -l` 与 `adb mdns services` 均无设备。**StepX 真机与后台显示 spike
+  本轮未执行**，不能写“真机通过”。
+
+## P1 悬浮窗内联 composer
+
+- `TaskStatusOverlayService` 接入发送按钮与 IME send；空闲态在 30 秒 Dart 心跳内
+  显示“新任务”胶囊，进程死亡后自动收起。
+- 新 inbox 协议支持 `eventId/kind/route/text/targetTaskId`；同 ID 同内容去重、同 ID
+  变内容拒绝，未知路由拒绝，旧协议保持兼容。
+- `FloatingTaskHub` 以保存的 `floatingOverlayEnabled` 控制显示，关闭胶囊不停任务运行时。
+- Amoo 独立输入页保留，按钮文案改为“Amoo 输入/发送 Amoo”，不再与本地 Agent 混流。
+
+## P2 统一任务运行时核心
+
+- 新增 `lib/core/tasks/`：模型、状态机、SQLite 账本、inbox、租约、取消、动作绑定审批、
+  投影与 README；新增 `test/tasks/` 覆盖纯状态、codec、inbox、租约、取消、审批与投影。
+- 本切片**尚未接入生产执行入口**；`ConversationDB` 仍是会话消息真源，
+  `TrajectoryStore/AuditLog` 仍是证据投影。
+- SQLite 真数据库事务、Android 原生桥与 StepX 真机仍未验证。
+
+## 已执行验证
+
+- `node --test scripts/tests/mobileFloatingComposerContract.test.js`：**5/5 通过**。
+- `flutter test --no-pub test/floating_status_controller_test.dart test/floating_task_hub_test.dart test/tasks`：
+  **58/58 通过**。
+- `dart analyze`（P1/P2 定向文件）：**0 error / 0 warning**，仅 1 条既有风格 info。
+- `check-provenance.js`：**0 error / 0 warning**。
+- `check-agent-rules.js`（P1/P2 定向文件）：通过。
+- `check-change-safety.js`（P1/P2 定向文件）：无 safety finding；P2 文件数较多仅有
+  changed-count warning。
+- `check-copyright-readiness.js`：0 error / 7 既有 warning。
+- 全量 `flutter analyze --no-pub` 仍被既有 `integration_test` 缺依赖、
+  `family_vault/crypto` 未定义符号等问题阻断；不是 P1/P2 引入。
+- Android JVM 测试第二次运行已通过 AGP 版本检查并走到 `:app:compileDebugKotlin`，但被既有
+  `ShizukuServiceManager.kt` 引用已移除的 `moe.shizuku`/`rikka.shizuku` 依赖阻断；
+  不是 P1/P2 引入，本轮不修改该并行车道。

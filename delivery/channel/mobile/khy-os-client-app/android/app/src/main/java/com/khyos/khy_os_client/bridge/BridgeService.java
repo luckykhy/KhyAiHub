@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 桥服务：HTTP + 文件信箱 + 自愈心跳 + 悬浮框联动。
@@ -104,6 +105,14 @@ public class BridgeService extends Service {
     private boolean uiStateKnown = false;
     private boolean uiWasReady = false;
 
+    // 无障碍恢复只在看守线程串行执行；AtomicBoolean 同时挡住冷启动恢复与
+    // 外部唤醒入口 overlapping 的窗口。退避最长 5 分钟，避免 sidecar 命令风暴。
+    private static final long A11Y_REBIND_WAIT_MS = 15_000L;
+    private static final long A11Y_MAX_BACKOFF_MS = 5L * 60L * 1000L;
+    private final AtomicBoolean a11yRecoveryInProgress = new AtomicBoolean(false);
+    private long nextA11yAttemptMs = 0L;
+    private int a11yRecoveryFailures = 0;
+
     /** ms since the last loop tick; -1 before the first tick. */
     static long heartbeatAgeMs() {
         long t = hbTickMs;
@@ -138,17 +147,16 @@ public class BridgeService extends Service {
             Log.w("BridgeService", "共享层布局失败: " + t);
         }
         acquireWakeLock();
-        // 被系统清掉的无障碍服务，在用户有过授权记录时拉回来。
-        //
-        // 为什么补在 HttpBridge.start 之前：restoreIfConsented 今天的全部调用点
-        // 只有 BootReceiver 的 ACTION_MY_PACKAGE_REPLACED 分支，而 force-stop 后
-        // 进程死了、看守（startA11yWatchdog）也无从运行——于是桥活着、无障碍
-        // 没了，每个 amoo_ask 都要等满整个预算才报一句 timeout。
-        //
-        // consent 门控保证「用户在 App 里关掉的」不会被这行复活：AccessibilitySetup.disable
-        // 会连同意志标记一起清。另外两种情况它也直接返回 null——无 consent、
-        // 以及设置还在、服务对象还活着（那是 ROM 的冻结态，归看守管）。
-        AccessibilitySetup.restoreIfConsented(this);
+        // 被系统清掉的无障碍服务，在用户有过授权记录时拉回来。命令可能等待
+        // sidecar 15s 以上，绝不能占 onCreate 的主线程。
+        new Thread(new Runnable() {
+            public void run() {
+                AccessibilitySetup.Attempt a = AccessibilitySetup.restoreIfConsented(BridgeService.this);
+                if (a != null) {
+                    Log.i("BridgeService", "a11y 冷启恢复：" + (a.ok ? "已下发（经 " + a.via + "）" : a.reason));
+                }
+            }
+        }, "a11y-cold-restore").start();
         // 启动自检：把系统侧无障碍读数原样写进日志。status.json 每 2s 会带 ui 与
         // ui_reason，但「这次冷启时系统是什么状态」只有日志里有——排查「是不是
         // 一重启就没了」时，第一件事就是看这一行，而不是去猜快照。
@@ -178,6 +186,7 @@ public class BridgeService extends Service {
         TaskStatusOverlayService.start(this);
         // 断点二：把 Context 交给桥——设备密钥对落 App 私有目录，只有 Context 拿得到。
         HttpBridge.start(HttpBridge.DEFAULT_PORT, this);
+        AmooOpenAiServer.getInstance().start(this);
         // 锁屏冻结的自解冻泵（2026-11-15 实测：StepOS 锁屏 ≤20s 冻结全进程，
         // wakelock/白名单/FGS 都拦不住）。链条从这里起头，见 DeviceThawReceiver。
         DeviceThawReceiver.scheduleThawAlarm(this);
@@ -190,6 +199,7 @@ public class BridgeService extends Service {
             stopBridge();
             return START_NOT_STICKY;
         }
+        try { AmooOpenAiServer.getInstance().ensureRunning(this); } catch (Throwable ignored) {}
         if (!running) {
             running = true;
             worker = new Thread(new Runnable() {
@@ -202,58 +212,43 @@ public class BridgeService extends Service {
     }
 
     /**
-     * 无障碍服务看守：发现它不再收事件就尝试拉活。
+     * 无障碍服务看守：覆盖框架未绑定、对象为空、对象在但无响应三种失联。
      *
-     * 为什么需要：系统（StepOS/MIUI 派生）会冻结甚至停掉后台无障碍服务。
-     * 停掉时 onDestroy 会跑，我们看得见；但**冻结**时对象还在、事件停收，
-     * {@code KhyAccessibilityService.isReady()} 一直返回 true，于是手势和
-     * 读气泡悄悄全废，而界面上一切都显示正常。判据只能是"最近还在收事件吗"。
+     * 系统（StepOS/MIUI 派生）会冻结甚至停掉后台无障碍服务。冻结时对象还在、
+     * 事件停收，{@code isReady()} 仍然返回 true，所以判据必须同时看框架登记、
+     * 进程内对象与主动健康探测，不能只看一个布尔值。
      *
-     * 怎么拉活：经 AccessibilitySetup.revive()，它内部走 uid 2000 的提权通道
-     * （shell sidecar）。用户当初是自己打开这个开关的，这里只是把他的
-     * 选择恢复回去——不是绕过什么。
+     * 怎么拉活：经 {@link AccessibilitySetup#reviveIfSystemEnabled(Context)}，它复用
+     * uid 2000 的 sidecar 通道；提权开关已开且设备已配对时，还会自动把重启后消失的
+     * sidecar 拉回来。写设置后由 {@link #waitForA11yRebind(boolean)} 验证真实重绑。
      *
-     * 边界（必须说清）：只对"被系统停掉/冻结"动手，冷启动（从未活过）不碰。
-     * 另有一道 consent 闸，管的是用户在 App 内关掉开关后的那个竞态窗口——
-     * disable() 清了设置，但框架要过一会儿才 unbind，这期间对象还活着、事件已停，
-     * 正好命中上面的触发条件。细节见 reviveA11y() 的注释。
-     *
-     * 2026-10-28 之前这里是**自己拼 shell 整体赋值** enabled_accessibility_services，
-     * 会把别人开的无障碍服务静默关掉。详见 reviveA11y() 的注释。
+     * 边界：系统设置仍列出本服务才自动恢复。用户在 App 或系统设置里关掉后，设置项
+     * 消失，看守只提示、不重新授权。读-改-写与提权门控留在 AccessibilitySetup。
      */
     private void startA11yWatchdog() {
         Thread t = new Thread(new Runnable() {
             public void run() {
+                long delay = 0L;
                 while (running) {
-                    try {
-                        Thread.sleep(30000L);
-                    } catch (InterruptedException dead) {
-                        return;
+                    if (delay > 0L) {
+                        try {
+                            Thread.sleep(delay);
+                        } catch (InterruptedException dead) {
+                            return;
+                        }
                     }
                     if (!running) return;
                     try {
-                        boolean wasReady = com.khyos.khy_os_client.KhyAccessibilityService
-                                .Companion.isReady();
-                        boolean alive = com.khyos.khy_os_client.KhyAccessibilityService
-                                .Companion.isAlive();
-                        if (wasReady && !alive) {
-                            Log.w("BridgeService", "a11y 停在收事件，尝试拉活");
-                            reviveA11y();
-                        }
+                        checkA11y();
                     } catch (Throwable ignored) {
                         // 看守线程绝不因单次异常退出：它一停，上面这套就再没人做了
                     }
-                    // 系统侧登记清单自检：进程内自述看不见"用户在系统设置里把开关
-                    // 关了"这条路径（框架 unbind → instance 置空 → wasReady 不成立）。
-                    // 这一道比对 getEnabledAccessibilityServiceList()，掉线时发一条
-                    // 带跳转的通知。放在同一轮里，不新增线程、不新增定时器。
                     try {
-                        // 注意用 BridgeService.this：这里的 this 是那个匿名
-                        // Runnable 自己，不是 Service。
                         com.khyos.khy_os_client.battery.AccessibilitySelfCheck
                                 .checkAndNotify(BridgeService.this);
                     } catch (Throwable ignored) {
                     }
+                    delay = 30_000L;
                 }
             }
         }, "bridge-a11y-watchdog");
@@ -262,72 +257,105 @@ public class BridgeService extends Service {
     }
 
     /**
-     * 经提权通道把用户的选择恢复回去。
-     *
-     * 2026-10-28 修正：旧实现自己拼了一条
-     * {@code settings put secure enabled_accessibility_services <本服务>}——
-     * 那是**整体赋值**，设备上其它已开的无障碍服务（TalkBack 算一个）会被静默
-     * 关掉，而且没有任何提示。AccessibilitySetup 的文件头把「读-改-写」列为该类
-     * 存在的理由（WHY READ-MODIFY-WRITE），而这里恰恰在违反它；同一个仓库里两个
-     * 文件互相矛盾，改动的人看哪份都像真的。
-     *
-     * 旧实现还有第二个问题：没有 consent 门控。用户在 App 内关掉无障碍时
-     * {@code AccessibilitySetup.disable()} 会清掉 consent，三十秒后看守又把它
-     * 打开——那是把用户刚撤回的授权又塞回去。
-     *
-     * 现在委托 {@link AccessibilitySetup#revive}：consent 门控 + 读-改-写 + 写后
-     * 校验，安全逻辑全部留在声明了它的那一处，桥这边不再自己拼 shell。
-     *
-     * consent 闸在这里管的是一个**竞态窗口**，不是「用户在系统设置里关掉」那种
-     * 情况：用户在 App 内关无障碍时 disable() 清了设置和 consent，但框架要过一会儿
-     * 才 unbind，KhyAccessibilityService 的 instance 在 onUnbind 里才置空——那段
-     * 时间里对象还活着、事件已停，正好是上面的触发条件。没有这道闸，看守会把用户
-     * 刚关掉的开关在三十秒内又打开。
-     *
-     * 而「用户在系统设置里关掉」根本到不了这里：那条路同样会 unbind，instance 置空，
-     * 上面的 wasReady 判据就不成立。（真正观测不到系统设置操作的盲区在
-     * restoreIfConsented 的重装路径上，与看守无关。）
+     * 统一判断四种状态：健康、框架未绑、对象为空、对象在但无响应。
+     * 只有系统设置仍把本服务列为 enabled 时才自动重绑；用户主动关闭不复活。
      */
-    private void reviveA11y() {
+    private void checkA11y() {
+        Tools.A11yState st = Tools.a11yState();
+        boolean ready = com.khyos.khy_os_client.KhyAccessibilityService.Companion.isReady();
+        boolean alive = com.khyos.khy_os_client.KhyAccessibilityService.Companion.isAlive();
+        boolean responsive = alive || (ready
+                && com.khyos.khy_os_client.KhyAccessibilityService.Companion.probe());
+        boolean healthy = ready && responsive
+                && (!st.frameworkReadOk || st.frameworkListsUs);
+
+        if (healthy) {
+            if (a11yRecoveryFailures > 0) {
+                Log.i("BridgeService", "a11y 已恢复：框架与主动探测均正常");
+            }
+            a11yRecoveryFailures = 0;
+            nextA11yAttemptMs = 0L;
+            return;
+        }
+
+        if (!AccessibilitySetup.shouldReviveForSystemState(
+                st.settingReadOk, st.settingListsUs, st.masterOn,
+                st.frameworkReadOk, st.frameworkListsUs, ready, responsive)) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now < nextA11yAttemptMs
+                || !a11yRecoveryInProgress.compareAndSet(false, true)) {
+            return;
+        }
         try {
-            AccessibilitySetup.Attempt a = AccessibilitySetup.revive(this);
+            a11yRecoveryFailures++;
+            Log.w("BridgeService", "a11y 失联，尝试自动重绑（第 " + a11yRecoveryFailures + " 次）");
+            AccessibilitySetup.Attempt a = AccessibilitySetup.reviveIfSystemEnabled(this);
             if (a == null) {
-                Log.i("BridgeService", "a11y 拉活跳过：用户未通过本 App 开启过无障碍");
+                a11yRecoveryFailures--;
+                nextA11yAttemptMs = now + 30_000L;
                 return;
             }
-            if (a.ok) {
-                Log.i("BridgeService", "a11y 拉活指令已下发（经 " + a.via + "）");
-            } else {
-                Log.w("BridgeService", "a11y 拉活未成：" + a.reason);
+            if (a.ok && waitForA11yRebind(ready && !responsive)) {
+                a11yRecoveryFailures = 0;
+                nextA11yAttemptMs = 0L;
+                Log.i("BridgeService", "a11y 自动重绑成功（经 " + a.via + "）");
+                ReviveReceiver.notifyA11yRecovered(this, a.via);
+                com.khyos.khy_os_client.battery.AccessibilitySelfCheck
+                        .cancelLostNotification(this);
+                return;
             }
-        } catch (Throwable ignored) {
-            // 拉活失败不致命：下次巡检还会试
+
+            String reason = a.ok ? "设置已写回，但框架未在 15s 内重新绑定" : a.reason;
+            int exp = Math.min(a11yRecoveryFailures - 1, 4);
+            long backoff = Math.min(30_000L * (1L << exp), A11Y_MAX_BACKOFF_MS);
+            nextA11yAttemptMs = System.currentTimeMillis() + backoff;
+            Log.w("BridgeService", "a11y 自动重绑未成：" + reason + "；" + (backoff / 1000L) + "s 后重试");
+            if (a11yRecoveryFailures == 3 || a11yRecoveryFailures % 3 == 0) {
+                ReviveReceiver.notifyA11yRecoveryFailed(this, reason);
+            }
+        } finally {
+            a11yRecoveryInProgress.set(false);
         }
     }
+
+    /** 写设置不等于恢复：必须等框架列表与进程内对象都重新就绪。 */
+    private boolean waitForA11yRebind(boolean requireProbe) {
+        long deadline = System.currentTimeMillis() + A11Y_REBIND_WAIT_MS;
+        while (running && System.currentTimeMillis() < deadline) {
+            Tools.A11yState st = Tools.a11yState();
+            boolean ready = com.khyos.khy_os_client.KhyAccessibilityService.Companion.isReady();
+            boolean bound = ready && (!st.frameworkReadOk || st.frameworkListsUs);
+            boolean responsive = !requireProbe
+                    || com.khyos.khy_os_client.KhyAccessibilityService.Companion.probe();
+            if (bound && responsive) return true;
+            try {
+                Thread.sleep(500L);
+            } catch (InterruptedException dead) {
+                return false;
+            }
+        }
+        return false;
+    }
+
 
     /**
      * 运行期无障碍失联时提示一次。
      *
-     * 为什么单独一条：现有的 30s 看守（{@link #startA11yWatchdog}）判据是
-     * {@code wasReady && !alive}——"对象还在但停收事件"的冻结态。用户在系统设置里
-     * 关掉开关、或系统撤销时，框架会 unbind，instance 被 {@code onUnbind} 置空，
-     * {@code wasReady} 不成立，看守**看不见**这条路。于是桥一直安静地少一层能力，
-     * 而 status.json 的 ui=false 又不带原因。2026-11-14 真机实测（R1R2/
-     * repro-before.txt）：总开关被关掉之后，没有任何提示，用户只能下次冷启
-     * 或自己进 App 才发现。
-     *
-     * 为什么不自动恢复：AccessibilitySetup 的文件头把这件事讲得很清楚——
-     * "设置项缺失"分不清是安装器清掉的还是用户自己关的，静默重新授权就是
-     * stalkerware 原型，那个类拒绝做。这里只负责让人知道，恢复交给用户点一下
-     * （悬浮框那行「无障碍未开（点此恢复）」，或系统设置 → 无障碍）。
+     * 运行期从可用变为不可用时提示一次。自动恢复由看守负责：系统设置仍列出
+     * 本服务才重绑；设置缺失意味着用户/系统撤销，这里只提示，不擅自重新授权。
+     * 2026-11-14 真机实测（R1R2/repro-before.txt）：总开关被关掉之后没有任何提示，
+     * 用户只能下次冷启或自己进 App 才发现，因此保留这条低成本 Toast。
      */
     private void noticeA11yLost() {
         boolean uiNow = Tools.uiReady();
         if (uiStateKnown && uiWasReady && !uiNow) {
             String why = Tools.uiWhy();
             Log.w("BridgeService", "a11y 运行期失联：" + why);
-            Tools.toastLong("无障碍服务已停止，ui_* 与截图暂不可用（" + why
-                    + "）。恢复：点悬浮框里的「UI 能力」行，或系统设置 → 无障碍 → khy-os");
+            Tools.toastLong("无障碍服务失联，ui_* 与截图暂不可用（" + why
+                    + "）。若系统设置仍显示已启用，khy-os 会尝试自动恢复；也可点悬浮框里的「UI 能力」处理");
         }
         uiWasReady = uiNow;
         uiStateKnown = true;
@@ -335,7 +363,9 @@ public class BridgeService extends Service {
 
     private void stopBridge() {
         running = false;
+        DeviceThawReceiver.cancelThawAlarm(this);
         HttpBridge.stop();
+        AmooOpenAiServer.getInstance().stop();
         // 只收回桥自己拉起的那个。用户主动 show 的悬浮框不归桥管。
         BridgeOverlayService.stopWithBridge(this);
         stopForeground(true);
@@ -345,7 +375,9 @@ public class BridgeService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        // 同 stopBridge：桥结束不等于悬浮窗该消失。
+        AmooOpenAiServer.getInstance().stop();
+        // 同 stopBridge：桥结束不等于悬浮窗该消失。这里不取消解冻闹钟——
+        // 系统回收服务时还要靠它把桥拉回来；只有 ACTION_STOP 才取消。
         BridgeOverlayService.stopWithBridge(this);
         releaseWakeLock();
         super.onDestroy();
@@ -572,7 +604,8 @@ public class BridgeService extends Service {
                 // 就是这个实测卡死形态）。
                 if (now - lastHeal > 10000) {
                     lastHeal = now;
-                    try { HttpBridge.ensureRunning(HttpBridge.DEFAULT_PORT); } catch (Throwable ignored) {}
+                    try { HttpBridge.ensureRunning(HttpBridge.DEFAULT_PORT, this); } catch (Throwable ignored) {}
+                    try { AmooOpenAiServer.getInstance().ensureRunning(this); } catch (Throwable ignored) {}
                     // 补授权后把内存令牌补写到盘上：写盘失败期间 PC 侧一直 401，
                     // 而 ensureToken/start 都不会再试——只有这里能让它自愈。
                     try { HttpBridge.retryPersist(); } catch (Throwable ignored) {}
@@ -616,6 +649,7 @@ public class BridgeService extends Service {
                 o.put("identity", new org.json.JSONObject().put("ok", false)
                         .put("code", "identity_unavailable").put("why", String.valueOf(t)));
             }
+            o.put("amoo_native", AmooOpenAiServer.getInstance().status());
             // 当前生效的 driver（五取值：amoo-direct | amoo-screen | local |
             // pc-bridge | script，算法在 CapabilitySnapshot.driverNow）。status.json
             // 是 PC 侧 probe 唯一读的文件——driver 只放 info 里的话，探测方就看不到

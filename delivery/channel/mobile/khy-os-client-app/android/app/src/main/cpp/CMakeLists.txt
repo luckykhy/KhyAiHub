@@ -234,3 +234,13 @@ set_target_properties(khyjs PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON
 )
+
+# Tiny shell-launched AF_UNIX proxy. Named like a shared library so AGP packages
+# it with the other native artifacts; it is an executable PIE, not a JNI library.
+add_executable(amoo_socket_proxy amoo_socket_proxy.c)
+set_target_properties(amoo_socket_proxy PROPERTIES
+    OUTPUT_NAME "amoo_socket_proxy"
+    PREFIX "lib"
+    SUFFIX ".so"
+    POSITION_INDEPENDENT_CODE ON
+)

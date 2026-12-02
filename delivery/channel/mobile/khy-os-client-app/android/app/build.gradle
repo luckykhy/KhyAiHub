@@ -208,6 +208,10 @@ flutter {
 // (see [DESIGN-ARCH-212] section 11). scripts/ci/check-no-shizuku-dependency.js
 // keeps it out, including the bundled package and the client provider.
 dependencies {
+    // Bundled Chinese + Latin OCR for the screenshot fallback when WeChat does
+    // not expose accessibility nodes. No camera or network permission is used.
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+
     // Unit tests for the bridge's pure logic (AmooProtocol / LoopModes /
     // LoopState / LoopVerify / AmooChatText). These run on the JVM via
     // `gradlew test` with no device attached — which matters because the phone
