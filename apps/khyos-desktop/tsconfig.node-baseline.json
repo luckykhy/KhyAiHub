@@ -24,7 +24,13 @@
     "（fileAssociation import），616→617 / 674→675 继续下移一格——还是同两条错误，",
     "tsc 实测总数仍 6 条。错误本身没变，别顺手去修它。",
     "",
-    "2026-11-23（三）：[DESIGN-ARCH-225] S1 在 index.ts 插入 3 行（ai.turn 映射 2 行 + 协议中继条件 1 行），617→619 / 675→678 再次下移。错误本身没变，tsc 实测总数仍 6 条。"
+    "2026-11-23（三）：[DESIGN-ARCH-225] S1 在 index.ts 插入 3 行（ai.turn 映射 2 行 + 协议中继条件 1 行），617→619 / 675→678 再次下移。错误本身没变，tsc 实测总数仍 6 条。",
+    "",
+    "2026-11-23（四）：P2-9 品牌串收口在 index.ts 导入区插 1 行（APP_BRAND_NAME，from '../shared/brand.ts'），619→620 / 678→679 再次下移。错误本身没变，tsc 实测总数仍 6 条。",
+    "",
+    "2026-11-28（五）：沙箱/分支明确开关（sandbox-branch-switches）在 index.ts 插入 34 行（gitPanelFollowsWorkspace 助手 + gitPanel/sandbox 六个 handler + pendingSandbox 路由），620→654 / 679→713 再次下移。错误本身没变，tsc 实测总数仍 6 条。",
+    "",
+    "2026-11-30（六）：webview guest 附加边界（will-attach-webview 拒绝特权附加）在 web-contents-created 块内插入 18 行，654→672 / 713→731 再次下移。错误本身没变，tsc 实测总数仍 6 条。"
   ],
   "known": [
     {
@@ -35,13 +41,13 @@
     },
     {
       "file": "src/main/index.ts",
-      "line": 619,
+      "line": 700,
       "code": "TS2559",
       "message": "Type '{ [k: string]: unknown; type?: string | undefined; id?: string | undefined; }' has no properties in common with type '{ ok?: boolean | undefined; error?: string | undefined; text?: string | undefined; }'."
     },
     {
       "file": "src/main/index.ts",
-      "line": 678,
+      "line": 759,
       "code": "TS2345",
       "message": "Argument of type 'ChildProcess | null' is not assignable to parameter of type '{ stdout?: ReadableStream | undefined; stderr?: ReadableStream | undefined; }'."
     },
