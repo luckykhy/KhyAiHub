@@ -29,7 +29,7 @@
 <p>&lt;!-- 文档分类: OPS-MAN-051 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-051] 知识库与教学自我认知-khy-knowledge.md --&gt;</p>
 <h1 id="知识库与教学自我认知-khy-knowledge">知识库与教学自我认知（<code>khy knowledge</code>）<a class="anchor" href="#知识库与教学自我认知-khy-knowledge" aria-label="锚点">#</a></h1>
 <blockquote><p><code>khy knowledge</code> 是 KHY 的<strong>个人知识库 + 教学自我认知</strong>入口：检索你积累的知识、查看自己的成长画像（XP/等级），并把知识库与远程 Git 仓库双向同步。所有子命令都是<strong>读取 / 查询 / 同步</strong>，不做破坏性操作。</p>
-<p>实现：<code>services/backend/src/services/knowledgeTeachingService.js</code>，dispatch 在 <code>router.js:2890</code>。</p></blockquote>
+<p>实现：<code>runtime/node/backend/src/services/knowledgeTeachingService.js</code>，dispatch 在 <code>router.js:2890</code>。</p></blockquote>
 <hr>
 <h2 id="一-它是什么">一、它是什么<a class="anchor" href="#一-它是什么" aria-label="锚点">#</a></h2>
 <p>KHY 在你使用过程中沉淀知识条目，并据此评估「自我认知」——你处在哪个学习阶段。它与成长档案（[<code>khy growth</code>](（见 OPS-MAN-050）)）<strong>共享</strong>同一份 <code>knowledge.json</code>，XP/等级联动：</p>

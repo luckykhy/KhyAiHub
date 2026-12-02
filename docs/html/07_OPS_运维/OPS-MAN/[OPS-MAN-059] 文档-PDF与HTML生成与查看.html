@@ -135,7 +135,7 @@ node scripts/docs/md-to-pdf.js --combined <span class="hljs-string">&quot;运维
 <hr>
 <h2 id="4-澄清-renderdocument-产的是-word-不是-pdf-html">4. 澄清：<code>renderDocument</code> 产的是 Word，不是 PDF/HTML<a class="anchor" href="#4-澄清-renderdocument-产的是-word-不是-pdf-html" aria-label="锚点">#</a></h2>
 <p>REPL 里的 <code>renderDocument</code>（别名 <code>typeset_document</code> / <code>render_docx</code> 等）是给 AI 写<strong>论文/正式报告</strong>用的<br>「内容与样式分离」排版器：模型只产语义内容，程序按模板确定性排版，<strong>产物是 <code>.docx</code>（Word）</strong>。<br>它<strong>不产 PDF / HTML</strong> —— 若要 PDF，请用 Word/WPS/LibreOffice 打开 <code>.docx</code> 后另存为 PDF。</p>
-<ul><li>设计动机与实现见 [IMPL-RPT-023]（内容与样式分离）、[DESIGN-ARCH-023]（排版规范）。</li><li>真源：<code>services/backend/src/tools/renderDocument.js</code> + <code>src/templates/docstyles/*.json</code>。</li></ul>
+<ul><li>设计动机与实现见 [IMPL-RPT-023]（内容与样式分离）、[DESIGN-ARCH-023]（排版规范）。</li><li>真源：<code>runtime/node/backend/src/tools/renderDocument.js</code> + <code>src/templates/docstyles/*.json</code>。</li></ul>
 <p>所以：<strong>文档站点用的漂亮 HTML/PDF → §1 的 <code>md-to-pdf.js</code>；AI 写 Word 论文 → <code>renderDocument</code>。</strong> 两条路各司其职。</p>
 <hr>
 <h2 id="5-交互阅读-khyosmarkdown-工作台">5. 交互阅读：khyosMarkdown 工作台<a class="anchor" href="#5-交互阅读-khyosmarkdown-工作台" aria-label="锚点">#</a></h2>

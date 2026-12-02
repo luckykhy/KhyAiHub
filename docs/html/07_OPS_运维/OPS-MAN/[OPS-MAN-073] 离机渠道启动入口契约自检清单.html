@@ -38,15 +38,15 @@
 <ul><li>纯叶子 <code>scripts/lib/bundleLaunchContract.js</code>：零 IO、绝不抛。</li></ul>
 <p><code>LAUNCH_CRITICAL_BUNDLE_PATHS</code> 列出每条渠道启动早期真正 exec 的「地板」文件；<br>  <code>assessChannelParity({pipWheelText, pipSdistText, npmText})</code> 给定三份权威清单的<br>  <strong>原文文本</strong>，算出各渠道各缺哪些。</p>
 <ul><li>数据真源 <code>scripts/release/pip_packaging_rules.py</code>：<code>REQUIRED_WHEEL_PATHS</code></li></ul>
-<p>（前缀 <code>khy_os/bundled/</code>）与 <code>REQUIRED_SDIST_PATHS</code>（无前缀）——已补上<br>  <code>services/backend/bin/khy.js</code> 与 <code>services/backend/server.js</code>。</p>
+<p>（前缀 <code>khy_os/bundled/</code>）与 <code>REQUIRED_SDIST_PATHS</code>（无前缀）——已补上<br>  <code>runtime/node/backend/bin/khy.js</code> 与 <code>runtime/node/backend/server.js</code>。</p>
 <ul><li>数据真源 <code>packaging/npm/scripts/audit-purity.js</code>：<code>REQUIRED_PATHS</code></li></ul>
 <p>（前缀 <code>package/bundled/</code>）——早已含两者。</p>
 <ul><li>真正读盘的 IO 在配套测试里（解析磁盘上三份清单再喂进纯叶子）。</li></ul>
 <h2 id="启动地板清单-launch-critical-bundle-paths">启动地板清单（<code>LAUNCH_CRITICAL_BUNDLE_PATHS</code>）<a class="anchor" href="#启动地板清单-launch-critical-bundle-paths" aria-label="锚点">#</a></h2>
 <p>| bundle 相对路径 | 来源 |</p>
-<p>| <code>services/backend/bin/khy.js</code> | pip 壳 <code>cli.py:2304</code> 直接 exec；缺失即 <code>cli.py:2307</code> 致命退出 |</p>
-<p>| <code>services/backend/server.js</code> | 管理后端服务入口 |</p>
-<p>| <code>services/backend/src/models/index.js</code> | 后端启动早期即 require 的数据模型入口 |</p>
+<p>| <code>runtime/node/backend/bin/khy.js</code> | pip 壳 <code>cli.py:2304</code> 直接 exec；缺失即 <code>cli.py:2307</code> 致命退出 |</p>
+<p>| <code>runtime/node/backend/server.js</code> | 管理后端服务入口 |</p>
+<p>| <code>runtime/node/backend/src/models/index.js</code> | 后端启动早期即 require 的数据模型入口 |</p>
 <p>| <code>services/ai-backend/src/middleware/auth.js</code> | 缺它曾让 bundled 安装的每条 proxy/user-gateway 路由 500 |</p>
 <p>| <code>apps/ai-frontend/src/main.js</code> | 前端 SPA 入口，缺则管理页白屏 |</p>
 <p>| <code>software/khyquant/frontend/src/main.js</code> | khyquant 前端入口 |</p>

@@ -38,9 +38,9 @@
 <p>分层后<strong>即丢弃</strong>——执行层拿不到边，无从判断「我的依赖真的成功了吗」。</p>
 <ol><li>后果：结果被「收回来」了，但<strong>不诚实</strong>——一个立在坍塌地基上的子任务被当成</li></ol>
 <p>正常 run 汇报，而非「因依赖失败而跳过」。</p>
-<p><strong>印证设计意图的死代码：</strong> <code>services/backend/src/services/subAgentOrchestrator.js:296</code><br>的 <code>executeDependencyAware(tasks)</code> <strong>早已完整实现</strong>本条要补的语义——拓扑分层 +<br><strong>故障传播</strong>（依赖失败 → <code>{status:'skipped', reason:'dependency X failed'}</code>）+<br>前驱结果注入下游上下文。但它<strong>零调用者</strong>（src / bundled / tests 全无）= 纯死代码；<br>活路径 <code>AgentTool._runOrchestrated</code> 走的是扁平 <code>_mapSettledLimited</code>，无任何依赖感知。<br>本条<strong>不唤醒那段死代码</strong>（会碰 72KB god-file / orchestrator），而是在<strong>已拥有的<br>波次执行层</strong>补上同一语义的最小诚实闭环。</p>
+<p><strong>印证设计意图的死代码：</strong> <code>runtime/node/backend/src/services/subAgentOrchestrator.js:296</code><br>的 <code>executeDependencyAware(tasks)</code> <strong>早已完整实现</strong>本条要补的语义——拓扑分层 +<br><strong>故障传播</strong>（依赖失败 → <code>{status:'skipped', reason:'dependency X failed'}</code>）+<br>前驱结果注入下游上下文。但它<strong>零调用者</strong>（src / bundled / tests 全无）= 纯死代码；<br>活路径 <code>AgentTool._runOrchestrated</code> 走的是扁平 <code>_mapSettledLimited</code>，无任何依赖感知。<br>本条<strong>不唤醒那段死代码</strong>（会碰 72KB god-file / orchestrator），而是在<strong>已拥有的<br>波次执行层</strong>补上同一语义的最小诚实闭环。</p>
 <h2 id="单一真源与分层">单一真源与分层<a class="anchor" href="#单一真源与分层" aria-label="锚点">#</a></h2>
-<ul><li>纯叶子 <code>services/backend/src/services/orchestrator/dependencyWaveScheduler.js</code>：<ul><li><code>planWaves</code> 追加两个 additive 返回键：<ul><li><code>edges: Set&lt;number&gt;[]</code>——按 0-based 全局位置的<strong>已解析</strong>依赖边集（悬空引用早被</li></ul></li></ul></li></ul>
+<ul><li>纯叶子 <code>runtime/node/backend/src/services/domain/state/orchestrator/dependencyWaveScheduler.js</code>：<ul><li><code>planWaves</code> 追加两个 additive 返回键：<ul><li><code>edges: Set&lt;number&gt;[]</code>——按 0-based 全局位置的<strong>已解析</strong>依赖边集（悬空引用早被</li></ul></li></ul></li></ul>
 <p><code>_normalizeDeps</code> 丢弃，故 edges 只含真实边）。</p>
 <ul><li><code>waveGlobalIndex: number[][]</code>——与 <code>waves</code> 同形，每项是该子任务在源数组的位置</li></ul>
 <p>（分层时 <code>ready</code> 数组本就持有索引，顺手记下；<strong>无 <code>indexOf</code></strong>，结构性消除<br>      重复对象命中风险）。</p>

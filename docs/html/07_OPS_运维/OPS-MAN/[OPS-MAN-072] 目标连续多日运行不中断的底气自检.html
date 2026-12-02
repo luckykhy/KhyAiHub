@@ -32,7 +32,7 @@
 <pre><code class="language-bash">khy goal endurance          <span class="hljs-comment"># 别名:khy goal stamina / endure</span></code></pre>
 <p>它对<strong>两个维度</strong>判定「连续跑约 N 小时(默认 72h ≈『连续几天』)不中断」的底气:</p>
 <ol><li><strong>交互式会话(无需目标)</strong> —— 「不一定是目标,可能是一个超长的人机互动任务」。</li><li><strong>目标(<code>/goal</code>)专属治理器</strong> —— 仅在设定了持久目标后才适用。</li></ol>
-<p>判定/文案的单一真源在纯叶子 <code>services/backend/src/services/goalEndurance.js</code>(零 IO、确定性、绝不抛);<br>读目标 + 打印在 <code>services/backend/src/cli/handlers/goal.js</code>。</p>
+<p>判定/文案的单一真源在纯叶子 <code>runtime/node/backend/src/services/goalEndurance.js</code>(零 IO、确定性、绝不抛);<br>读目标 + 打印在 <code>runtime/node/backend/src/cli/handlers/goal.js</code>。</p>
 <h2 id="交互式会话-无需目标-的底气-默认即成立">交互式会话(无需目标)的底气 —— 默认即成立<a class="anchor" href="#交互式会话-无需目标-的底气-默认即成立" aria-label="锚点">#</a></h2>
 <p>经源码审计(非臆测):<strong>一个不设 <code>/goal</code> 的普通交互式会话,默认没有任何机制会把它中断或退出</strong>——<br>没有闲置 <code>process.exit</code>、没有累计轮数上限、没有会话级墙钟杀手。目标专属治理器(闲置退役 / 轮次预算)<br><strong>只在存在活动目标时才触发</strong>,对纯交互会话不适用。</p>
 <p>真正会「触发」的只有<strong>单轮回复长度边界</strong>,到点仅<strong>结束当前这一条回复并自动续接</strong>,会话继续:</p>

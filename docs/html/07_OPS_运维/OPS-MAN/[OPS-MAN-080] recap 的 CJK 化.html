@@ -24,12 +24,12 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>07_OPS_运维<span class="sep">›</span>OPS-MAN<span class="sep">›</span>[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容</div>
       <header class="hero reveal"><h1>[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-080-recap-的-cjk-化-让会话回顾在中文会话下产出内容">[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容</a></li><li class="lvl-2"><a href="#真实原因-数据级证实">真实原因（数据级证实）</a></li><li class="lvl-2"><a href="#解决方法-本子系统所做">解决方法（本子系统所做）</a></li><li class="lvl-3"><a href="#1-纯叶子-services-backend-src-services-sessionrecapcjk-js">1. 纯叶子 `services/backend/src/services/sessionRecapCjk.js`</a></li><li class="lvl-3"><a href="#2-服务层最小接线-sessionrecapservice-js">2. 服务层最小接线（`sessionRecapService.js`）</a></li><li class="lvl-3"><a href="#修后输出">修后输出</a></li><li class="lvl-2"><a href="#诚实边界">诚实边界</a></li><li class="lvl-2"><a href="#验证">验证</a></li><li class="lvl-2"><a href="#相关">相关</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-080-recap-的-cjk-化-让会话回顾在中文会话下产出内容">[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容</a></li><li class="lvl-2"><a href="#真实原因-数据级证实">真实原因（数据级证实）</a></li><li class="lvl-2"><a href="#解决方法-本子系统所做">解决方法（本子系统所做）</a></li><li class="lvl-3"><a href="#1-纯叶子-runtime-node-backend-src-services-sessionrecapcjk-js">1. 纯叶子 `runtime/node/backend/src/services/sessionRecapCjk.js`</a></li><li class="lvl-3"><a href="#2-服务层最小接线-sessionrecapservice-js">2. 服务层最小接线（`sessionRecapService.js`）</a></li><li class="lvl-3"><a href="#修后输出">修后输出</a></li><li class="lvl-2"><a href="#诚实边界">诚实边界</a></li><li class="lvl-2"><a href="#验证">验证</a></li><li class="lvl-2"><a href="#相关">相关</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-080-recap-的-cjk-化-让会话回顾在中文会话下产出内容">[OPS-MAN-080] /recap 的 CJK 化：让会话回顾在中文会话下产出内容<a class="anchor" href="#ops-man-080-recap-的-cjk-化-让会话回顾在中文会话下产出内容" aria-label="锚点">#</a></h1>
 <blockquote><p>送别礼「khy 缺少了 recap」角度。用户反馈截图：khy 里 <code>/recap</code> 命令在、接线全，<br>但对 khy 实际运行的<strong>中文会话</strong>产不出内容 —— 决策 / 洞见 / 未决问题三段全空，<br>文件名还被全角标点截断。本子系统把 recap 的抽取器 CJK 化。</p></blockquote>
 <h2 id="真实原因-数据级证实">真实原因（数据级证实）<a class="anchor" href="#真实原因-数据级证实" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/sessionRecapService.js</code> 的抽取器全是<strong>英文正则</strong>：</p>
+<p><code>runtime/node/backend/src/services/sessionRecapService.js</code> 的抽取器全是<strong>英文正则</strong>：</p>
 <ul><li><code>_extractDecisions</code>：<code>/(?:I'll|I will|Let me|decided to|created|wrote|...)/</code></li><li><code>_extractInsights</code>：<code>/(?:important|note|the root cause|because|...)/</code></li><li><code>_extractOpenQuestions</code>：只按 ASCII <code>?</code> 切句</li><li><code>_extractFileReferences</code>：右边界不含 CJK 全角标点（<code>。，；！？</code>）</li></ul>
 <p>而 khy 是<strong>中文优先</strong>工具 —— assistant 用中文说话。对真实中文会话跑<br><code>generateRecap</code>：</p>
 <pre><code>输入(中文会话):
@@ -45,7 +45,7 @@
 <p><code>/recap</code> 命令在、<code>router</code> / <code>routerDispatchSlash</code> / <code>commandSchema</code> 全接线，却对 khy<br>实际运行的语言<strong>产不出内容</strong>。这就是「缺少了 recap」的真身。</p>
 <h2 id="解决方法-本子系统所做">解决方法（本子系统所做）<a class="anchor" href="#解决方法-本子系统所做" aria-label="锚点">#</a></h2>
 <p><strong>全 additive · 门 <code>KHY_RECAP_CJK</code>（default-on）· 关字节回退。</strong></p>
-<h3 id="1-纯叶子-services-backend-src-services-sessionrecapcjk-js">1. 纯叶子 <code>services/backend/src/services/sessionRecapCjk.js</code><a class="anchor" href="#1-纯叶子-services-backend-src-services-sessionrecapcjk-js" aria-label="锚点">#</a></h3>
+<h3 id="1-纯叶子-runtime-node-backend-src-services-sessionrecapcjk-js">1. 纯叶子 <code>runtime/node/backend/src/services/sessionRecapCjk.js</code><a class="anchor" href="#1-纯叶子-runtime-node-backend-src-services-sessionrecapcjk-js" aria-label="锚点">#</a></h3>
 <p>纯函数、零 IO、绝不抛（异常保守返回空）。四个 CJK 抽取器，与英文侧<strong>加性合并</strong><br>（union），绝不替换：</p>
 <ul><li><code>extractCjkDecisions</code> —— 冻结词干表 <code>_CJK_DECISION_MARKERS</code>（我将/决定/创建/修复/</li></ul>
 <p>重构/回滚…），以词干起、到下一个 CJK 终结符止取片段。</p>
@@ -67,10 +67,10 @@ filesChanged:  [&quot;proxyCoreConfigGen.js&quot;,&quot;proxyUriParsers.js&quot;
 <ul><li>门 <code>KHY_RECAP_CJK</code> 为 sibling 问题类门，不进 flagRegistry（同家族先例）。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
 <pre><code>npm run test:recap-cjk        # 叶子契约 18/18 + 服务层合并 4/4
-node --test services/backend/tests/services/sessionRecapCjk.test.js
-node --test services/backend/tests/services/sessionRecapService.cjk.test.js</code></pre>
+node --test runtime/node/backend/tests/services/sessionRecapCjk.test.js
+node --test runtime/node/backend/tests/services/sessionRecapService.cjk.test.js</code></pre>
 <h2 id="相关">相关<a class="anchor" href="#相关" aria-label="锚点">#</a></h2>
-<ul><li>命令薄壳：<code>services/backend/src/cli/handlers/recap.js</code>（门 <code>KHY_RECAP</code>）</li><li>底座服务：<code>services/backend/src/services/sessionRecapService.js</code></li><li>对齐参考：Claude Code <code>/recap</code>（离开期间的模型生成回顾；khy 无 away 边界，故对整段</li></ul>
+<ul><li>命令薄壳：<code>runtime/node/backend/src/cli/handlers/recap.js</code>（门 <code>KHY_RECAP</code>）</li><li>底座服务：<code>runtime/node/backend/src/services/sessionRecapService.js</code></li><li>对齐参考：Claude Code <code>/recap</code>（离开期间的模型生成回顾；khy 无 away 边界，故对整段</li></ul>
 <p>当前会话做确定性回顾）</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-079] 三面镜子矛盾冲突消解.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-079] 三面镜子矛盾冲突消解</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-081] npm 渠道 Node 版本预检.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-081] npm 渠道 Node 版本预检：消除与 pip 渠道的离机还原矛盾</div></a></nav>
