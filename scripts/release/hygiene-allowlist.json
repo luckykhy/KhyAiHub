@@ -1,6 +1,6 @@
 {
   "$note": "发布源卫生豁免：只允许 具体文件 + 完整匹配值，禁止整目录/整模式豁免（会掩未来的泄漏）。每条须带 reason 与到期复核。",
-  "updated": "2026-11-20",
+  "updated": "2026-12-02",
   "exemptions": [
     {
       "file": "scripts/tests/releaseHygiene.test.js",
@@ -642,6 +642,18 @@
       "file": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooLegacyPackageMigrator.java",
       "match": "8FF047E4F790D9030E00DD2712E592A5DD6685EF1164ED28318864E0B5427C5B",
       "reason": "旧版 companion APK 签名证书 SHA-256（公开证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-single-apk-20261202/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据中的 APK 签名证书 SHA-256（公开证书指纹，非私钥）",
+      "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-single-apk-20261202/03-apk.html",
+      "match": "BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812",
+      "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
       "until": "2027-12-02"
     }
   ],
