@@ -37,6 +37,20 @@ test('leaf: denylist removes; deny wins over allow', () => {
   assert.match(gw.gatewayDecision('Write'), /--disallowedTools/);
 });
 
+test('leaf: registry aliases honour the allowlist (Read permits readFile)', () => {
+  gw.setToolAccessGateway({ allowed: ['Read'] });
+  assert.strictEqual(gw.gatewayDecision('readFile'), null);
+  assert.strictEqual(gw.gatewayDecision('read_file'), null);
+  assert.match(gw.gatewayDecision('writeFile'), /--allowedTools/);
+});
+
+test('leaf: registry aliases honour the denylist (readFile denial blocks Read)', () => {
+  gw.setToolAccessGateway({ allowed: ['Read', 'Write'], disallowed: ['readFile'] });
+  assert.match(gw.gatewayDecision('Read'), /--disallowedTools/);
+  assert.match(gw.gatewayDecision('read_file'), /--disallowedTools/);
+  assert.strictEqual(gw.gatewayDecision('Write'), null);
+});
+
 // ── Leaf: external Claude Code arg propagation ──────────────────────────────
 
 const DEFAULT_ALLOW = ['Bash', 'Read', 'Write', 'Edit'];

@@ -74,16 +74,33 @@ test('执行计划：全量收集 + 状态归一成 incompleteSteps 认得的三
   );
 });
 
-test('执行计划：标题字段回退链 label→title→name→text→step', () => {
+test('执行计划：标题字段回退链 label→title→name→text→step→description', () => {
   const steps = collectPlanSteps(
-    { steps: [{ title: 'A' }, { name: 'B' }, { text: 'C' }, { step: 'D' }] },
+    { steps: [{ title: 'A' }, { name: 'B' }, { text: 'C' }, { step: 'D' }, { description: 'E' }] },
     [],
     () => []
   );
   assert.deepEqual(
     steps.map((s) => s.label),
-    ['A', 'B', 'C', 'D']
+    ['A', 'B', 'C', 'D', 'E']
   );
+});
+
+test('执行计划：description 只在旧字段之后回退，真实 parser 形状可收集', () => {
+  const steps = collectPlanSteps(
+    {
+      steps: [
+        { label: '优先', title: '旧标题', description: '描述', status: 'pending' },
+        { label: '', title: '', name: '', text: '', step: '', description: '仅描述', status: 'completed' },
+      ],
+    },
+    [],
+    () => []
+  );
+  assert.deepEqual(steps, [
+    { label: '优先', status: 'pending' },
+    { label: '仅描述', status: 'completed' },
+  ]);
 });
 
 test('执行计划：failed 归一为 skipped，不会把收尾卡死在永久失败步上', () => {

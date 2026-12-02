@@ -44,8 +44,13 @@ describe('receiptService —turn aggregation', () => {
     expect(fin.toolChain[1].params.token).toBe('***'); // secret masked
     expect(fin.artifacts.files).toEqual([{ action: 'write', path: 'a.js', seq: 2 }]);
 
-    // Persisted to disk and retrievable by id.
-    const file = path.join(TMP, 'receipts', 'sess-A', `${fin.id}.json`);
+    // Persisted to disk and retrievable by id. The receipts root is rehomed by
+    // utils/dataHome's DATA_PATHS table (T1-domains/telemetry/receipts), so the
+    // expected location must resolve through the same single source of truth.
+    // resolveDataPath is pure (no mkdir), which keeps the existence assertion
+    // honest rather than tautological.
+    const { resolveDataPath } = require('../../src/utils/dataHome');
+    const file = path.join(resolveDataPath('receipts', 'sess-A'), `${fin.id}.json`);
     expect(fs.existsSync(file)).toBe(true);
     expect(receipts.getReceipt(fin.id).id).toBe(fin.id);
   });

@@ -100,4 +100,60 @@ drwxr-xr-x  3 user group 4096 Jun 23 10:01 tests
   else process.env.KHY_TOOL_DATA_SUMMARY = prev;
 }
 
+// 7) 机器信封不再被当正文裸露回贴（2026-11-30 用户报的复发）
+//    终端里出现「上面工具卡片已经展示过、下面又裸露一堆 JSON」——根因是 salvage /
+//    summarizeToolData 把工具回给模型的信封 {"success":true,"results":[…],
+//    "_rrfScore":…} 直接当人话送进 localNlp / 回贴。
+{
+  const envelopeNoHuman = JSON.stringify({
+    action: 'capabilities',
+    facet: { ok: true, data: { ai_gateway: { label: 'AI 网关', anchorStatus: 'verified' } } },
+  });
+  const searchEnvelope = JSON.stringify({
+    success: true,
+    results: [
+      { title: 'runtime · GitHub Topics', url: 'https://github.com/topics/runtime', snippet: 'Updated Nov 29, 2026', _rrfScore: 0.1, _quality: { total: 0.694 } },
+      { title: 'wasmtime', url: 'https://github.com/bytecodealliance/wasmtime', snippet: 'A lightweight WebAssembly runtime', _rrfScore: 0.09 },
+    ],
+    _finalScore: 0.1097,
+  });
+
+  // 7a. extractHumanToolText:信封拆封
+  assert.strictEqual(tds.extractHumanToolText(envelopeNoHuman), '',
+    'no human payload in envelope → empty (entry skipped entirely)');
+  const human = tds.extractHumanToolText(searchEnvelope);
+  assert.ok(human.includes('runtime · GitHub Topics'), 'search title survives');
+  assert.ok(human.includes('https://github.com/topics/runtime'), 'search url survives');
+  assert.ok(!human.includes('_rrfScore'), 'machine scoring fields must not leak');
+  assert.ok(!human.includes('"success"'), 'envelope status must not leak');
+  assert.strictEqual(tds.extractHumanToolText(WIN_DIR), WIN_DIR,
+    'non-JSON text (dir output) passes through byte-identical');
+  assert.strictEqual(tds.extractHumanToolText('{"broken": '), '{"broken": ',
+    'unparseable JSON-looking text is NOT eaten');
+  assert.strictEqual(tds.extractHumanToolText('42'), '42', 'bare scalar renders');
+  assert.strictEqual(tds.extractHumanToolText(''), '', 'empty → empty');
+
+  // 7b. salvage:纯状态信封整条消失;检索信封渲染成人话
+  const salvaged = _salvageToolResults([
+    { tool: 'KhySelf', result: { success: true, output: envelopeNoHuman } },
+    { tool: 'webSearch', result: { success: true, output: searchEnvelope } },
+  ]);
+  assert.ok(salvaged, 'salvage produced output');
+  assert.ok(!salvaged.includes('anchorStatus'), 'no raw envelope fields below the cards');
+  assert.ok(!salvaged.includes('_rrfScore'), 'no machine scoring fields below the cards');
+  assert.ok(salvaged.includes('runtime · GitHub Topics'), 'readable search result still salvaged');
+  assert.ok(salvaged.includes('webSearch'), 'label kept for the readable entry');
+
+  // 7c. summarizeToolData 同样不再把信封碎片当「总结」
+  const digest = tds.summarizeToolData([
+    { tool: 'KhySelf', result: { success: true, output: envelopeNoHuman } },
+  ]);
+  assert.strictEqual(digest, '', 'nothing human → no summary block at all');
+  const digest2 = tds.summarizeToolData([
+    { tool: 'webSearch', result: { success: true, output: searchEnvelope } },
+  ]);
+  assert.ok(digest2.includes('runtime · GitHub Topics'), 'readable digest');
+  assert.ok(!digest2.includes('"source"'), 'no JSON fragments in the digest');
+}
+
 console.log('toolDataSummary: all assertions passed');

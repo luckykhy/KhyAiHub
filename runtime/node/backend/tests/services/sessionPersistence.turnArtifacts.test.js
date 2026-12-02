@@ -10,7 +10,7 @@
  *   ③ 带新字段正确写入并可读回（appendMessage 直写 + persistSession 透传，
  *      含 JSON 快照的原始消息透传）；
  *   ④ 旧 reader（buildConversationChain / restoreSession）读带新字段的行不崩溃，
- *      restore 白名单照旧剥离新字段。
+ *      restore 白名单透传 artifacts（含从 JSON 快照 overlay 到 JSONL 的迟到产物）。
  *
  * 隔离：在 require 持久化模块**之前**把 KHY_PROJECT_DATA_HOME 钉到临时目录
  * （dataHome 首次解析即缓存）。数据家整个落在临时根内，after 整树清理零残留
@@ -49,6 +49,13 @@ const SAMPLE_TOOL_CALLS = [
   { seq: 1, name: 'Read', paramsSummary: '{"file_path":"a.js"}', durationMs: 42, status: 'done' },
 ];
 const SAMPLE_TURN_STATS = { elapsedMs: 1234, tokens: 567, toolCount: 1 };
+const SAMPLE_DESKTOP_TRANSCRIPT = {
+  version: 1,
+  turnId: 'turn-1',
+  sessionId: 'art-desktop',
+  startedAt: 1,
+  events: [{ id: 'turn-1:1', turnId: 'turn-1', seq: 1, at: 1, kind: 'narration', source: 'status', text: 'working' }],
+};
 
 test('appendMessage 无新字段时行键集合与旧格式一致（向后兼容红线）', () => {
   const sid = 'art-legacy-keys';
@@ -56,12 +63,12 @@ test('appendMessage 无新字段时行键集合与旧格式一致（向后兼容
   // Empty array / empty object artifacts must also leave the line untouched.
   sp.appendMessage(sid, {
     role: 'assistant', content: 'hello',
-    _timeline: [], _toolCalls: [], _turnStats: {},
+    _timeline: [], _toolCalls: [], _turnStats: {}, _desktopTranscript: {},
   });
   const [plain, withEmpty] = readJsonlEntries(sid);
 
   for (const entry of [plain, withEmpty]) {
-    for (const k of ['_timeline', '_toolCalls', '_turnStats']) {
+    for (const k of ['_timeline', '_toolCalls', '_turnStats', '_desktopTranscript']) {
       assert.equal(k in entry, false, `${k} 不应出现在无/空 artifacts 的行里`);
     }
   }
@@ -82,12 +89,14 @@ test('appendMessage 带新字段正确写入并读回', () => {
     _timeline: SAMPLE_TIMELINE,
     _toolCalls: SAMPLE_TOOL_CALLS,
     _turnStats: SAMPLE_TURN_STATS,
+    _desktopTranscript: SAMPLE_DESKTOP_TRANSCRIPT,
   });
   const entries = readJsonlEntries(sid);
   const assistant = entries[1];
   assert.deepEqual(assistant._timeline, SAMPLE_TIMELINE);
   assert.deepEqual(assistant._toolCalls, SAMPLE_TOOL_CALLS);
   assert.deepEqual(assistant._turnStats, SAMPLE_TURN_STATS);
+  assert.deepEqual(assistant._desktopTranscript, SAMPLE_DESKTOP_TRANSCRIPT);
   // The plain user line stays artifact-free.
   assert.equal('_timeline' in entries[0], false);
 });
@@ -146,11 +155,88 @@ test('旧 reader 读带新字段的行不崩溃：buildConversationChain / resto
   assert.equal(restored._source, 'jsonl');
   assert.equal(restored.messages.length, 2);
   assert.equal(restored.messages[1].content, 'pong');
-  // The restore read-side whitelist strips the artifact fields (documented
-  // behavior — `session export --detailed` re-attaches them from the snapshot).
-  assert.equal('_timeline' in restored.messages[1], false);
-  assert.equal('_toolCalls' in restored.messages[1], false);
-  assert.equal('_turnStats' in restored.messages[1], false);
+  // Restore keeps additive artifacts for desktop resume; model-facing projections
+  // elsewhere still select only role/content.
+  assert.deepEqual(restored.messages[1]._timeline, SAMPLE_TIMELINE);
+  assert.deepEqual(restored.messages[1]._toolCalls, SAMPLE_TOOL_CALLS);
+  assert.deepEqual(restored.messages[1]._turnStats, SAMPLE_TURN_STATS);
+});
+
+test('restoreSession 从 JSON 快照 overlay 迟到 artifacts 到 JSONL 消息', () => {
+  const sid = 'art-snapshot-overlay';
+  const messages = [
+    { role: 'user', content: 'q' },
+    { role: 'assistant', content: 'a' },
+  ];
+  sp.persistSession(sid, { title: 'overlay', messages, metadata: { cwd: process.cwd() } });
+  assert.equal('_timeline' in readJsonlEntries(sid)[1], false);
+
+  sp.persistSession(sid, {
+    title: 'overlay',
+    syncSnapshot: true,
+    messages: [
+      messages[0],
+      {
+        ...messages[1],
+        _timeline: SAMPLE_TIMELINE,
+        _toolCalls: SAMPLE_TOOL_CALLS,
+        _turnStats: SAMPLE_TURN_STATS,
+        _desktopTranscript: SAMPLE_DESKTOP_TRANSCRIPT,
+      },
+    ],
+    metadata: { cwd: process.cwd() },
+  });
+
+  const restored = sp.restoreSession(sid);
+  assert.deepEqual(restored.messages[1]._timeline, SAMPLE_TIMELINE);
+  assert.deepEqual(restored.messages[1]._toolCalls, SAMPLE_TOOL_CALLS);
+  assert.deepEqual(restored.messages[1]._turnStats, SAMPLE_TURN_STATS);
+  assert.deepEqual(restored.messages[1]._desktopTranscript, SAMPLE_DESKTOP_TRANSCRIPT);
+});
+
+test('迟到 setImmediate 快照不覆盖同步写入的 artifacts', async () => {
+  const sid = 'art-stale-snapshot';
+  const messages = [
+    { role: 'user', content: 'q' },
+    { role: 'assistant', content: 'a' },
+  ];
+  sp.persistSession(sid, { title: 'stale', messages, metadata: { cwd: process.cwd() } });
+  sp.persistSession(sid, { title: 'stale', messages, metadata: { cwd: process.cwd() } });
+  sp.persistSession(sid, {
+    title: 'fresh',
+    syncSnapshot: true,
+    messages: [messages[0], { ...messages[1], _desktopTranscript: SAMPLE_DESKTOP_TRANSCRIPT }],
+    metadata: { cwd: process.cwd() },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const snap = JSON.parse(fs.readFileSync(sp.jsonlPathFor(sid).replace(/\.jsonl$/, '.json'), 'utf8'));
+  assert.equal(snap.title, 'fresh');
+  assert.deepEqual(snap.messages[1]._desktopTranscript, SAMPLE_DESKTOP_TRANSCRIPT);
+});
+
+test('restoreSession 按助手序号 overlay 内容已更新的 artifact', () => {
+  const sid = 'art-assistant-ordinal';
+  sp.persistSession(sid, {
+    title: 'ordinal',
+    messages: [
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'draft' },
+      { role: 'assistant', content: 'final' },
+    ],
+    metadata: { cwd: process.cwd() },
+  });
+  sp.persistSession(sid, {
+    title: 'ordinal',
+    syncSnapshot: true,
+    messages: [
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'draft' },
+      { role: 'assistant', content: 'final + summary', _desktopTranscript: SAMPLE_DESKTOP_TRANSCRIPT },
+    ],
+    metadata: { cwd: process.cwd() },
+  });
+  const restored = sp.restoreSession(sid);
+  assert.deepEqual(restored.messages[2]._desktopTranscript, SAMPLE_DESKTOP_TRANSCRIPT);
 });
 
 test('present-only：非数组 / 非对象的 artifacts 输入被忽略，不污染行', () => {
@@ -160,10 +246,12 @@ test('present-only：非数组 / 非对象的 artifacts 输入被忽略，不污
     _timeline: 'not-an-array',
     _toolCalls: { not: 'array' },
     _turnStats: 'nope',
+    _desktopTranscript: 'not-an-object',
   });
   const [entry] = readJsonlEntries(sid);
   assert.equal('_timeline' in entry, false);
   assert.equal('_toolCalls' in entry, false);
   assert.equal('_turnStats' in entry, false);
+  assert.equal('_desktopTranscript' in entry, false);
   assert.equal(entry.content, 'x');
 });

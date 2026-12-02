@@ -100,7 +100,7 @@ test('detector: pure determinism — same input, same output', () => {
 
 test('planner: assigns roles by action verb', () => {
   assert.equal(inferRole('编写后端 API'), 'implement');
-  assert.equal(inferRole('调研三个框架'), 'explore');
+  assert.equal(inferRole('调研三个框架'), 'research');
   assert.equal(inferRole('添加单元测试'), 'verify');
   assert.equal(inferRole('分析性能瓶颈'), 'planner');
   assert.equal(inferRole('随便聊聊'), 'general');
