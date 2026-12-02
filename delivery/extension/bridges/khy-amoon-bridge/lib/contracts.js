@@ -25,7 +25,7 @@
 // ── Protocol / identity ──────────────────────────────────────────────────────
 
 const PROTOCOL = 'khy-amoon/1';
-const BRIDGE_VERSION = '0.1.0';
+const BRIDGE_VERSION = '0.2.0';
 const EXTENSION_ID = 'khy-amoon-bridge';
 const NAMESPACE = 'amoon';
 
@@ -525,6 +525,48 @@ const TOOL_SPECS = [
     timeoutMs: 10000,
     responseMaxBytes: 64 * 1024,
     scopes: [SCOPES.OPERATOR, SCOPES.PHONE, SCOPES.FILE],
+    phase: PHASES.ONE,
+    inputSchema: EMPTY_INPUT,
+  },
+  {
+    name: 'amoon_artifact_sync',
+    title: '同步 Amoo 文件',
+    description: '立即把 APK 发布的 Amoo artifact manifest 同步到本机配置目录；校验 SHA-256，未托管同名文件不覆盖。',
+    side: SIDES.AMOON,
+    risk: RISKS.MEDIUM,
+    idempotent: true,
+    maxConcurrency: 1,
+    timeoutMs: 180000,
+    responseMaxBytes: 1024 * 1024,
+    scopes: [SCOPES.OPERATOR],
+    phase: PHASES.ONE,
+    inputSchema: EMPTY_INPUT,
+  },
+  {
+    name: 'amoon_artifact_status',
+    title: 'Amoo 文件同步状态',
+    description: '返回保活、8899 forward、ZCode provider 与文件同步状态，不包含 token 或文件内容。',
+    side: SIDES.AMOON,
+    risk: RISKS.LOW,
+    idempotent: true,
+    maxConcurrency: 2,
+    timeoutMs: 10000,
+    responseMaxBytes: 256 * 1024,
+    scopes: [SCOPES.OPERATOR],
+    phase: PHASES.ONE,
+    inputSchema: EMPTY_INPUT,
+  },
+  {
+    name: 'amoon_artifact_list',
+    title: 'Amoo 已同步文件',
+    description: '列出本机已托管的 Amoo 文件路径、大小、SHA-256 与同步时间。',
+    side: SIDES.AMOON,
+    risk: RISKS.LOW,
+    idempotent: true,
+    maxConcurrency: 2,
+    timeoutMs: 10000,
+    responseMaxBytes: 1024 * 1024,
+    scopes: [SCOPES.OPERATOR],
     phase: PHASES.ONE,
     inputSchema: EMPTY_INPUT,
   },

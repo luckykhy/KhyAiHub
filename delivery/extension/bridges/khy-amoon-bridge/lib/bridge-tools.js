@@ -126,6 +126,7 @@ function createBridgeTools(options = {}) {
   const getWireless = typeof options.getWireless === 'function' ? options.getWireless : () => null;
   const getTasks = typeof options.getTasks === 'function' ? options.getTasks : () => null;
   const getRuntime = typeof options.getRuntime === 'function' ? options.getRuntime : () => ({});
+  const getAmooLocal = typeof options.getAmooLocal === 'function' ? options.getAmooLocal : () => null;
   const startedAt = clock();
 
   function requireAdb() {
@@ -200,6 +201,7 @@ function createBridgeTools(options = {}) {
           }
         : { running: false, note: 'mailbox poller 未装配' },
       tasks: taskStatus,
+      amoo_local: getAmooLocal() ? getAmooLocal().status() : null,
       khy: {
         js: config.khy ? config.khy.js : null,
         configured: Boolean(config.khy && config.khy.js),
@@ -662,6 +664,29 @@ function createBridgeTools(options = {}) {
     return data;
   }
 
+  // ── amoon artifact tools ────────────────────────────────────────────────
+
+  function requireAmooLocal() {
+    const service = getAmooLocal();
+    if (!service) throw new C.BridgeError('not_implemented', 'Amoo 本地保活未装配');
+    return service;
+  }
+
+  async function amoonArtifactSync(rawArgs) {
+    assertKnownKeys(asObject(rawArgs), []);
+    return requireAmooLocal().syncArtifacts();
+  }
+
+  async function amoonArtifactStatus(rawArgs) {
+    assertKnownKeys(asObject(rawArgs), []);
+    return requireAmooLocal().status();
+  }
+
+  async function amoonArtifactList(rawArgs) {
+    assertKnownKeys(asObject(rawArgs), []);
+    return { files: requireAmooLocal().listArtifacts() };
+  }
+
   // ── facades ─────────────────────────────────────────────────────────────
 
   const handlers = {
@@ -671,6 +696,9 @@ function createBridgeTools(options = {}) {
     amoon_send: amoonSend,
     amoon_inbox: amoonInbox,
     mailbox_status: mailboxStatus,
+    amoon_artifact_sync: amoonArtifactSync,
+    amoon_artifact_status: amoonArtifactStatus,
+    amoon_artifact_list: amoonArtifactList,
   };
 
   // phone tools return {ok:true,...}/{ok:false,error}; registry normalizes them.

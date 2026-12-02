@@ -54,7 +54,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
 ]);
 
 const INSTRUCTIONS =
-  'khy-amoon-bridge（命名空间 amoon）Phase 1 暴露 12 个工具：8 个核心工具 + phone_info/phone_app_list/phone_ls/phone_exec 四个受限只读手机工具。' +
+  'khy-amoon-bridge（命名空间 amoon）Phase 1 暴露 15 个工具：12 个桥/手机工具 + amoon_artifact_sync/amoon_artifact_status/amoon_artifact_list 三个文件落地工具。' +
   'phone_exec 不是手机 shell，只接受固定诊断 op。' +
   'tools/call 全部转发到本机 daemon（127.0.0.1 + adb reverse）；daemon 未启动时返回 daemon_unavailable，不会假装成功。' +
   'amoon→PC 方向在 Phase 0 三项探测留下证据前一律标为 unverified，不得宣称双向。';

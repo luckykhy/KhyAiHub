@@ -76,9 +76,9 @@ function makeRegistry(t, configOverride = {}) {
 
 const OPERATOR = { kind: 'operator', scope: 'operator', tokenId: 'op', source: 'test' };
 
-test('registry exposes exactly the 12 wire tools and no local PC tools', async (t) => {
+test('registry exposes exactly the 15 wire tools and no local PC tools', async (t) => {
   const { registry } = makeRegistry(t);
-  assert.equal(registry.names().length, 12);
+  assert.equal(registry.names().length, 15);
   for (const name of ['exec', 'read', 'write', 'rm', 'open', 'screen.shot', 'khy.ask', 'task.submit']) {
     assert.equal(registry.get(name), null, `${name} must not be registered`);
     await assert.rejects(
@@ -182,7 +182,7 @@ test('phone khy_ask needs both the env flag and capability.http=true', async (t)
 test('status filters tools by scope and hides task state paths from phone/file', async (t) => {
   const { registry } = makeRegistry(t);
   const operator = registry.status('operator');
-  assert.equal(operator.tool_count, 12);
+  assert.equal(operator.tool_count, 15);
   assert.ok(operator.tasks.state_dir);
 
   const phone = registry.status('phone');

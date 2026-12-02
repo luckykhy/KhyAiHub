@@ -33,6 +33,9 @@ const PHASE1 = [
   'amoon_send',
   'amoon_inbox',
   'mailbox_status',
+  'amoon_artifact_sync',
+  'amoon_artifact_status',
+  'amoon_artifact_list',
 ];
 
 const silent = Object.freeze({
@@ -139,7 +142,7 @@ test('initialize negotiates a known protocol version and identifies amoon', (t) 
   assert.equal(init.result.capabilities.tools.listChanged, false);
   assert.equal(typeof init.result.instructions, 'string');
   assert.match(init.result.instructions, /Phase 0|unverified/);
-  assert.match(init.result.instructions, /12 个工具/);
+  assert.match(init.result.instructions, /15 个工具/);
   assert.doesNotMatch(init.result.instructions, /8 个工具/);
 
   const unknown = server.handleMessage({
@@ -151,12 +154,12 @@ test('initialize negotiates a known protocol version and identifies amoon', (t) 
   assert.equal(unknown.result.protocolVersion, mcp.DEFAULT_PROTOCOL_VERSION);
 });
 
-test('tools/list returns exactly the 12 Phase 1 tools in wire order', (t) => {
+test('tools/list returns exactly the 15 Phase 1 tools in wire order', (t) => {
   const server = serverWith(makeConfig(t), fakeClient(async () => okEnvelope('ping', {})));
   const list = server.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
   assert.deepEqual(list.result.tools.map((tool) => tool.name), PHASE1);
-  assert.equal(list.result.tools.length, 12);
+  assert.equal(list.result.tools.length, 15);
 
   for (const tool of list.result.tools) {
     assert.equal(tool.inputSchema.type, 'object', `${tool.name} schema`);
