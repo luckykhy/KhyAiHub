@@ -132,25 +132,38 @@ AI 生成的代码最容易露馅的不是语法，而是**过度工整**：每�
 **在新机器上开始任何开发前**，按以下步骤接入（可把本节原样交给本机任意编码 AI 代为执行）：
 
 1. **克隆本仓库**（唯一仓库）：`git clone <本仓库远端>`；已存在则 `git pull --ff-only`
-2. **确认状态真源可读**：运行 `node runtime/node/backend/bin/khy.js hq verify`，
+2. **装配 Node / pnpm 环境**：`powershell -File scripts/install/setup-pnpm.ps1`（幂等，可反复跑）。
+   本仓一律用 `corepack pnpm install` —— 根 `package.json` 的 `packageManager` 钉死
+   pnpm@10.18.0，CI 靠 corepack 按它自己下载并切换版本。但**开发机上 corepack 不一定在**
+   （2026-11-25 实测：本机 node runtime 下只有 node.exe / npm / npx，没有 corepack dist），
+   于是「仓库约定的安装入口」在开发机上是断的。该脚本做四件事：确认 node runtime、
+   在 **khyaihub 专属 prefix**（`D:\Portable\2-tools\agent\khy-pnpm`）装 corepack
+   （不碰共享的 `npm-global`，那里已有 opencode 的 pnpm，覆写会动到别人的工具）、
+   把 pnpm 的 `store-dir` **显式钉住**、并按 `packageManager` 校验版本 + 做一次
+   `--frozen-lockfile --lockfile-only` 连通性验证（1.1s，锁文件一个字节都不动）。
+   跑完应见 `pnpm 10.18.0 与 packageManager 一致` 与 `连通性验证通过`。
+
+   > `store-dir` 为什么必须钉：这一项原先是**推出来的** —— pnpm 10 在 Windows 上也认
+   > `XDG_DATA_HOME`，而本机四个 XDG 变量都指向 opencode 的 xdg 目录，也就是 khyaihub 的
+   > store 一直寄居在 opencode 家里，opencode 一改配置就漂。**不搬**的理由：
+   > `node_modules/.pnpm` 里 99% 的文件是与该 store 的**硬链接**（`fsutil hardlink list`
+   > 实测），搬 store 等于让整个 `node_modules` 变孤儿、要重下 600+ MB 并另建一份 store，
+   > 与缩小体积直接矛盾。所以位置不变，但把巧合变成显式决策。
+   >
+   > ⚠ 本机空闲物理内存常年只有 1 GB 量级，**禁止全量 `pnpm install`**；验证连通性只用
+   > `--lockfile-only`。
+3. **确认状态真源可读**：运行 `node runtime/node/backend/bin/khy.js hq verify`，
    应为 `0 error / 0 warning`（校验 `works/record/ai/hq/` 的任务/Bug 计数、`next_id`、提示词占位符）
-3. **同步体检**：`node scripts/sync/sync-status.js` 应显示本仓库的分支 / 领先落后 / 未提交数
-4. **周期拉取**（可选）：注册 Windows 计划任务运行 `.khyos/autopull.js`
+4. **同步体检**：`node scripts/sync/sync-status.js` 应显示本仓库的分支 / 领先落后 / 未提交数
+5. **周期拉取**（可选）：注册 Windows 计划任务运行 `.khyos/autopull.js`
    （只推已提交内容、不 force、快进优先、永不抛；**推送目标跟随实际上游，不硬编码远端名**）
-5. **会话协议**：开工先拉、收工检查全绿后推送。多机抢占同一条任务时靠**租约**
+6. **会话协议**：开工先拉、收工检查全绿后推送。多机抢占同一条任务时靠**租约**
    （`claimed_by` / `claimed_at` / `lease_expires`，默认 120 分钟）协调，
    租约未到期的任务他人不可抢占 —— 不再需要跨仓库协调。
 
-> ⚠ **`main` 目前没有上游**（2026-11-21 解除跟踪）。原上游 `khy-mirror` 的底层仓
-> `luckykhy/khy_os` 已删除（2026-11-04 记载，2026-11-21 经 SSH 复核
-> `Repository not found` 确认）——这正是不硬编码远端名的理由：上游会变、会死，
-> 写死的名字只会安静地指向一个不存在的地方。任何同步脚本与文档仍应用
-> `git rev-parse --abbrev-ref @{upstream}` **动态取上游**。
-> 详见 `[DESIGN-ARCH-118]` §3.6 与 `[DESIGN-SEMVER-002]`。
->
-> ⚠ **`origin` 的 `main` 禁止直推**：`origin` 即 KhyAiHub 分发仓，其 `main` 是 curated
-> 历史，与本地历史不相交，只应由 `scripts/release/sync-dist.js` 追加；
-> `mirror-sync.js` 已内置该禁区（`origin/main` 直推打 `[SKIP]` 并清掉队列里的死账）。
+> ⚠ **`main` 的实际上游是 `khy-mirror/main`（不是 `origin/main`）**。
+> 任何同步脚本或文档都应用 `git rev-parse --abbrev-ref @{upstream}` **动态取上游**，
+> 不要硬编码远端名。详见 `[DESIGN-ARCH-118]` §3.6 与 `[DESIGN-SEMVER-002]`。
 >
 > ⚠ **`works/record/ai/hq/` 必须入仓**（原 `<root>/.ai/hq/`，B档 W9′ 迁入）：`works/data/khy/` / `works/data/khyos/` / `.khyquant/` 都被 gitignore（本机态），
 > 所以任务/Bug 状态**只能**放 `.ai/`，放别处会导致多机不同步。
@@ -434,8 +447,8 @@ R-1 规定了什么时候该 bump，但**没有任何东西在那个时刻提醒
 #### 分发仓 `KhyAiHub`：只推 GitHub，Gitee 由 mirror 派生
 
 > **作用域**：这一小节只管 **`KhyAiHub` 这个分发仓**（`luckykhy/KhyAiHub` ↔
-> `luckyhaoyunkhy/KhyAiHub`）。它与上面「多机协作自举」那节讲的**开发仓上游**
-> **不是同一套远端**——那节讲本开发仓的内部同步，这节讲的是把内容发出去的那一个仓。
+> `luckyhaoyunkhy/KhyAiHub`）。它与上面「多机协作自举」那节的 `origin` / `khy-mirror`
+> **不是同一套远端**——那节讲的是本开发仓的内部拓扑，这节讲的是把内容发出去的那一个仓。
 > 别把两处的远端名混用。
 
 **拓扑（唯一正确形态）**：
@@ -494,28 +507,18 @@ KhyAiHub 历史并推 GitHub。它逐笔应用本地 diff、保留原消息与�
    （2026-10-10 由已删除的 `luckykhy/khy_os_private` 合并而来；那个仓只剩
    main + 3 个 dependabot 分支，内容全部本地已有，删除无损失。）
 
-### 分支备份现状（2026-10-11 实测，2026-11-04 / 2026-11-21 修订）
+### 分支备份现状（2026-10-11 实测，2026-11-04 修订）
 
-本地分支已按下述口径备份到 `KhyAiHub`（2026-11-21 整合后远端共 7 个分支）：
+本地 25 个分支（`refs/heads`）已按下述口径备份到 `KhyAiHub`：
 
 | 落点 | 内容 |
 |---|---|
 | `archive/full-history` | `main` 的 853 笔治理前全历史 |
-| `archive/branch/<原名>` | `backup/workspace-20261010`、`chore/hygiene-20261010`、`chore/repo-layer-taxonomy`、`archive/branch/main` 四个 |
-| `archive/branch/backup/main-snapshots-20260927` | 治理改造期 12 条平行快照线的合一存档（见下） |
+| `archive/branch/<原名>` | 15 个本地分支逐一推送 |
 
-**已备份（5 个原名 + 1 个合一存档 + full-history）**：`main`、`backup/workspace-20261010`、
-`chore/hygiene-20261010`、`chore/repo-layer-taxonomy`、`archive/branch/main`、
-`archive/full-history`、`archive/branch/backup/main-snapshots-20260927`。
-
-**2026-11-21 分支整合**（KhyAiHub 22 → 7）：① 删 3 个内容已在 `main` 的工作分支
-（`refactor/core-multiterm`、`chore/docker-image-slim-20261102`、`feat/thinking-fold-20261103`）；
-② 删与 `main-r11` 同 SHA 的冗余 ref `rebuild/from-scratch`；③ 治理改造期的 13 个 ref
-（`backup/main-r3~r11` 10 个 + `main-ai-polluted` + `main-pre-sanitize` + 上述冗余项，
-实为 12 条独立线）经一个 **12 父存档提交**合一。数值核：12 线合计可达 694 个提交，
-合并分支 695（= 694 + 存档提交本身），12 个 tip 经 `merge-base --is-ancestor` 全部可达，
-其中 **637 个**不重于 `full-history` 与 `main`——提交零损失，只是不再各占分支名，
-各线原 tip 记在该存档提交的信息里。
+**已备份（16 个）**：`main`、`backup/main-r3~r11`（9 个）、`backup/main-ai-polluted-20260927`、
+`backup/main-pre-sanitize-20260927`、`backup/workspace-20261010`、`chore/hygiene-20261010`、
+`chore/repo-layer-taxonomy`、`rebuild/from-scratch`。
 
 **⚠ 未能备份（8 个）——本地对象库损坏，非疏忽**：
 
@@ -544,12 +547,8 @@ KhyAiHub 历史并推 GitHub。它逐笔应用本地 diff、保留原消息与�
 **2026-11-04 修复**：删除 10 个错位 loose 对象文件（2026-09-23 一次失败修复的遗留——
 内容与文件名哈希不符，`fsck` 报 hash-path mismatch）。缺失的 22 个对象无法恢复，且它们
 本身就是「生成 pack 整包失败」的原因：实测 `git gc` 在 repack 遍历 commit `e13045cc`
-的父提交时 `fatal` 退出。**2026-11-21 补测**：`git repack -d` 同样 fatal
-（`unable to read 121661084f…`，正是那批缺失对象之一）——原结论只验证了 `git gc` 不可用，
-并未验证 repack 可用，实际它也会在同一批缺失对象上死。**本库目前没有任何可用的压缩路径**：
-`git prune-packed` 安全但恒空转（prune-packable 为 0），`git prune` 与任何形式的
-repack/gc 都过不了对象遍历。松散对象与悬挂对象只能原状保留（每小时的 Git Maintenance
-任务也会因此继续失败，无害）。
+的父提交时 `fatal` 退出。本库压缩请走不遍历 refs 的 `git prune-packed` + `git repack -d`，
+**`git gc` 不可用**（每小时的 Git Maintenance 任务也会因此继续失败，无害）。
 备份在 `%TEMP%\zcode-bash-InxfvX\gitobj-backup-20261104\`（含 manifest，可原路拷回）。
 
 **现状**：6 个受损分支的 `git log` 可走——2026-09-23 预设的 4 个 replace 引用
@@ -614,6 +613,7 @@ G3 全 3 源的组内一致性。CI 门在发布之外强制同一不变式。
 3. 任何新命令都要同步更新 `aliases.js` 中的别名表
 4. 用 `node -e "require('./runtime/node/backend/src/...')"` 做快速校验
 5. 改动后运行 `khy doctor` 验证系统健康
+6. **回答「本仓有没有某能力」之前，先查 `works/record/ai/CAPABILITY-CLAIMS.md`**（三级口径：宣称/实现/实测，每条附证据）；查不到再 grep，不得凭印象写「未宣称」——2026-11-30 对标星瑶时 22 维判错 11 行，根因就是自评凭文档不实测
 
 ---
 
@@ -638,6 +638,7 @@ G3 全 3 源的组内一致性。CI 门在发布之外强制同一不变式。
 ### 定期清理
 
 - **每批收口**：`node scripts/ci/check-repo-layout.js`，看 `root-junk` / `root-shadow-dir` / `layer-registry` 是否归零
+- **体积体检**：`npm run size:audit`（默认只报告不删；`npm run size:audit:apply` 才执行白名单回收）——一条命令跑完四条线：体积预算门禁（项目体积 ≤ 1 GiB 硬顶 / 产物路径逐条棘轮）、清理登记表缺口、可回收清单。**收工前必跑**：构建产物会在下一次构建时原样写回仓内（2026-11-26 实测一夜回弹 60.9 MB），不清就等于没治。真源见 `[DESIGN-SIZE-002]` §十
 - **结构锁**：每批收口加跑 `npm run check:structure-lock`（S1 观察者，恒 exit 0）——清单快照外新增 / 快照内消失即 drift finding，授权通道见「落位」第 4 条
 - **观察者**：`npm run check:hygiene`（S1，只记录不阻断）——全树 `.tmp-*`、碎片名、junction、根白名单外条目（Node 实现 `scripts/ci/check-litter.js`；本机无可用 Python，organize.py 系检查不可用）
 - **巡检**：`python scripts/maintenance/organize.py --report`（仅在有 Python 环境的机器上作为每日巡检补充）；L2 隔离需人工确认
