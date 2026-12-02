@@ -30,6 +30,71 @@ async function runPreflight(toolCalls, options = {}) {
   const denied = new Set();
   const needsApproval = [];
 
+  // Collaboration batch proposal. This path never writes the legacy tool-name
+  // preflight context: the broker issues action-bound grants and executeTool
+  // revalidates them through the canonical permission pipeline.
+  if (options.collaboration && options.collaboration.enabled) {
+    const { planPreflight } = require('./tool/loop/interaction');
+    let assessRisk = null;
+    try { assessRisk = require('./tool/toolCalling').assessCollaborationRisk; } catch { /* conservative fallback */ }
+    const proposal = planPreflight(toolCalls, { ...options.collaboration, assessRisk });
+    if (!proposal || !proposal.interactive || !options.broker || typeof options.onControlRequest !== 'function') {
+      return { approved, denied, collaboration: true };
+    }
+    const request = proposal.request;
+    const subject = request.subject || {};
+    const binding = {
+      tool: '_batch',
+      target: (request.binding && request.binding.target) || subject.target,
+      argsDigest: (request.binding && request.binding.argsDigest) || subject.argsDigest,
+      risk: (request.binding && request.binding.risk) || subject.risk,
+      workspaceRoot: (request.binding && request.binding.workspaceRoot) || options.collaboration.workspaceRoot,
+      cwd: (request.binding && request.binding.cwd) || options.collaboration.cwd,
+      policyVersion: (request.binding && request.binding.policyVersion) || options.collaboration.policyVersion,
+      redlines: [],
+      taskId: options.collaboration.taskId,
+      runId: options.collaboration.runId,
+      callId: options.collaboration.callId,
+    };
+    const owner = {
+      userId: options.collaboration.userId,
+      sessionId: options.collaboration.sessionId,
+      runId: options.collaboration.runId,
+      taskId: options.collaboration.taskId,
+    };
+    const result = await options.broker.runWithContext(options.collaboration, async () => {
+      const registered = options.broker.register({ request, binding, itemBindings: proposal.itemBindings, owner });
+      if (typeof options.onCollaborationEvent === 'function') {
+        options.onCollaborationEvent(require('./tool/loop/collaborationEvents').interactionRequested(request));
+      }
+      let wireRequest = request;
+      try {
+        const codec = require('@khy/core');
+        wireRequest = options.collaboration.wireVersion === 2 && typeof codec.CollaborationRequestV2Schema?.parse === 'function'
+          ? codec.CollaborationRequestV2Schema.parse(request)
+          : typeof codec.encodeLegacyRequestV2 === 'function'
+            ? codec.encodeLegacyRequestV2(request)
+            : codec.encodeLegacyRequest(request);
+      } catch {
+        /* canonical request is accepted by newer hosts */
+      }
+      const response = await options.onControlRequest(wireRequest);
+      options.broker.resolve(request.requestId, response, owner);
+      return registered.promise;
+    });
+    const allowedItems = new Set(
+      Array.isArray(result.itemDecisions)
+        ? result.itemDecisions.filter((entry) => entry.decision === 'allow').map((entry) => entry.itemId)
+        : []
+    );
+    for (const item of request.items || []) {
+      const allowed = result.decision === 'allow' && (!allowedItems.size || allowedItems.has(item.itemId));
+      (allowed ? approved : denied).add(item.callId);
+    }
+    const bindings = new Map(proposal.entries.map((entry) => [entry.call.id || entry.call.callId || entry.assessment.context.callId, entry.binding]));
+    return { approved, denied, bindings, collaboration: true, result };
+  }
+
   // Ink/host channel present → defer to per-tool interactive approval (ink
   // PermissionsPrompt) and never run the classic raw-mode batch dialog.
   if (typeof options.onControlRequest === 'function') {

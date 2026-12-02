@@ -277,6 +277,7 @@ async function compressSummaryWithLLM(summary, options = {}) {
     if (!llmGenerate) {
       return null;
     }
+    const { withAuxiliaryOptions } = require('./auxiliaryModelOptions');
     const payload = JSON.stringify({
       sessionId: summary.sessionId,
       durationMs: summary.durationMs,
@@ -292,11 +293,11 @@ async function compressSummaryWithLLM(summary, options = {}) {
       'Do not include secrets.',
       payload,
     ].join('\n');
-    const result = await llmGenerate(prompt, {
+    const result = await llmGenerate(prompt, withAuxiliaryOptions({
       preferredAdapter: options.preferredAdapter || '',
       strictPreferred: false,
       maxTokens: Number(options.maxTokens || 800),
-    });
+    }));
     if (!result || !result.success) {
       return null;
     }

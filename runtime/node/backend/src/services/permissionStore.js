@@ -77,6 +77,61 @@ function _patternRulesEnabled() {
   }
 }
 
+/**
+ * Gate for the v2 permission.json contract (permissionPolicy/permissionJson).
+ * Default-off: when off, the pattern branch uses the historical
+ * `patternMatcher.matchPatternRule` loop byte-for-byte; when on, the same
+ * in-memory rules are translated into the v2 三段式 document and evaluated
+ * through the ONE shared schema (deny > ask > allow) instead of an ad-hoc loop.
+ *
+ * Two gates must both be on for the v2 path to be reachable
+ * (`KHY_PERMISSION_PATTERN_RULES=1` + `KHY_PERMISSION_JSON=1`) — doubly
+ * conservative on purpose: turning on pattern rules alone must not silently
+ * change the matching semantics.
+ */
+function _permissionJsonEnabled() {
+  try {
+    const { isFlagEnabled } = require('./flagRegistry');
+    return isFlagEnabled('KHY_PERMISSION_JSON');
+  } catch {
+    return false;
+  }
+}
+
+// Memoized v2 view of `_patternRules`. Invalidated by `_patternRulesRev`, which
+// every mutation bumps — so a stale doc can never outlive an edit.
+let _patternRulesRev = 0;
+let _patternRulesDoc = null;
+let _patternRulesDocRev = -1;
+
+/** Flat pattern rules → v2 document (allow/ask/deny 三段式). */
+function _patternRulesAsJson() {
+  if (_patternRulesDocRev === _patternRulesRev) {
+    return _patternRulesDoc;
+  }
+  try {
+    const pj = require('./domain/security/permissionPolicy/permissionJson');
+    const doc = pj.emptyDoc();
+    for (const r of _patternRules) {
+      if (!r || typeof r !== 'object') {
+        continue;
+      }
+      const v2 = pj.fromLegacyPatternRule(r);
+      delete v2._inferredKind;
+      delete v2._legacyDecision;
+      const decision = String(r.decision || '');
+      if (decision === 'allow' || decision === 'ask' || decision === 'deny') {
+        doc[decision].push(v2);
+      }
+    }
+    _patternRulesDoc = doc;
+  } catch {
+    _patternRulesDoc = null; // schema unavailable → caller falls back to legacy loop
+  }
+  _patternRulesDocRev = _patternRulesRev;
+  return _patternRulesDoc;
+}
+
 // ── Persistence ─────────────────────────────────────────────────────
 
 function _ensureDir() {
@@ -104,6 +159,7 @@ function _load() {
       // a store-scoped name avoids any future key collision. Old files
       // without the field → empty array (backward compatible).
       _patternRules = Array.isArray(data.storePatternRules) ? data.storePatternRules : [];
+      _patternRulesRev++;
       return;
     }
   } catch {
@@ -233,6 +289,7 @@ function _initDefaultPatternRules() {
           default: true,
         });
       }
+      _patternRulesRev++;
       _save();
     }
   } catch {
@@ -317,23 +374,47 @@ function check(toolName, params, options = {}) {
   // Pattern rules (gated, default-off): evaluated after exact rules, before
   // session approvals. Deny takes priority over allow (fail-closed). Gate
   // off → this branch is skipped entirely, byte-identical legacy behavior.
+  //
+  // Two matchers behind one gate:
+  //   KHY_PERMISSION_JSON off (default) → the historical ad-hoc loop over
+  //     `patternMatcher.matchPatternRule` (byte-identical to before).
+  //   KHY_PERMISSION_JSON on            → the SAME in-memory rules translated
+  //     into the v2 三段式 document and evaluated through the ONE shared schema
+  //     (permissionPolicy/permissionJson), so "同一规则两种格式" 的双轨收敛成一份。
   if (_patternRulesEnabled() && _patternRules.length > 0) {
     try {
-      const { matchPatternRule } = require('../permissions/patternMatcher');
-      let patternAllow = false;
-      for (const pRule of _patternRules) {
-        if (!matchPatternRule(pRule, toolName, params)) {
-          continue;
+      let verdict = null;
+      if (_permissionJsonEnabled()) {
+        const doc = _patternRulesAsJson();
+        if (doc) {
+          const pj = require('./domain/security/permissionPolicy/permissionJson');
+          const r = pj.evaluate(doc, { toolName, params });
+          // v2 的 allow/ask/deny 映射到 store 的 allow/deny/ask 词表
+          if (r.decision === 'deny') verdict = 'deny';
+          else if (r.decision === 'allow') verdict = 'allow';
+          else if (r.decision === 'ask') verdict = 'ask';
         }
-        if (pRule.decision === 'deny') {
-          return 'deny';
+      } else {
+        const { matchPatternRule } = require('../permissions/patternMatcher');
+        let patternAllow = false;
+        for (const pRule of _patternRules) {
+          if (!matchPatternRule(pRule, toolName, params)) {
+            continue;
+          }
+          if (pRule.decision === 'deny') {
+            verdict = 'deny';
+            break;
+          }
+          if (pRule.decision === 'allow') {
+            patternAllow = true;
+          }
         }
-        if (pRule.decision === 'allow') {
-          patternAllow = true;
+        if (!verdict && patternAllow) {
+          verdict = 'allow';
         }
       }
-      if (patternAllow) {
-        return 'allow';
+      if (verdict) {
+        return verdict;
       }
     } catch {
       /* matcher unavailable — fall through (fail-closed: no allow) */
@@ -552,6 +633,7 @@ function approvePattern(toolName, pattern, scope = 'session', decision = 'allow'
     since: new Date().toISOString(),
   };
   _patternRules.push(ruleEntry);
+  _patternRulesRev++;
   if (scope === 'forever') {
     _save();
   }
@@ -634,6 +716,7 @@ function reset() {
   _load();
   _rules = {};
   _patternRules = [];
+  _patternRulesRev++;
   _sessionApprovals.clear();
   _sessionDenials.clear();
   _save();

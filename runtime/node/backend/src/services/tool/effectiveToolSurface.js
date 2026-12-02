@@ -20,6 +20,14 @@
  * 内部依赖注册表/toolProfile 外零副作用。
  */
 
+const { matchesToolName } = require('../../utils/toolNameVariants');
+
+function hasNarrowingAllowlist(agentContext) {
+  return (
+    Array.isArray(agentContext?.allowedTools) && !agentContext.allowedTools.includes('*')
+  );
+}
+
 // ── 弱模型核心工具集(按需调用,非跳过)────────────────────────────
 // 弱模型(实测缺原生工具调用 / flash-lite 类)注入过多工具会跑偏。仅保留日常按需最常用
 // 的核心工具(搜索/读/写/改/内容搜索/文件搜索/命令/定位/提问/待办)+ mcp 视觉工具;
@@ -216,7 +224,10 @@ function resolveAtomicCore(opts = {}) {
     return { atomicCore: false, nameFilter: null };
   }
   // agent profile 与问候轮都不被核心集收窄
-  if (opts._agentContext && opts._agentContext.toolFilter) {
+  if (
+    (opts._agentContext && opts._agentContext.toolFilter) ||
+    hasNarrowingAllowlist(opts._agentContext)
+  ) {
     return { atomicCore: false, nameFilter: null };
   }
   if (isGreetingNoTools(opts)) {

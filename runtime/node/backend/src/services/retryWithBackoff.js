@@ -773,7 +773,27 @@ async function retryByErrorKind(fn, opts = {}) {
           // 检查恢复提示
           if (classified.shouldRotateCredential && onFallback) {
             try {
-              onFallback(err, lastErrorKind);
+              // T-050 模块三:同池换 key 改送对象载荷({type:'key_rotation',error,kind}),
+              // 播报层据此按类型静默(只记 debug)——旧 2 参形态 (err,kind) 让 TUI 解构不到
+              // 对象,只能落占位文案。门控 KHY_AUTO_SWITCH_NOTICE 关 → 保持 2 参旧形态,
+              // 逐字节回退今日。门控经 flagRegistry 直读(不 require gateway 层,避免
+              // aiGatewayModelMethods ⇄ retryWithBackoff 的 require 环)。
+              const _switchNoticeOn = (() => {
+                try {
+                  return require('./flagRegistry').isFlagEnabled(
+                    'KHY_AUTO_SWITCH_NOTICE',
+                    process.env
+                  );
+                } catch {
+                  return true; // 注册表不可用 → 与三门控默认开一致
+                }
+              })();
+              onFallback(
+                _switchNoticeOn
+                  ? { type: 'key_rotation', error: err, kind: lastErrorKind }
+                  : err,
+                lastErrorKind
+              );
             } catch {
               /* ignore */
             }
@@ -781,7 +801,25 @@ async function retryByErrorKind(fn, opts = {}) {
           if (strategy.triggerFallbackOnLastAttempt && attempt >= strategy.attempts - 1) {
             if (onFallback) {
               try {
-                onFallback(err, lastErrorKind);
+                // T-050 模块三:同上改对象载荷;此处是「重试预算耗尽的末次尝试」而非密钥
+                // 轮换,故 type 用 last_attempt(与上一处的 key_rotation 区分,播报层按类型分流)。
+                // 门控 KHY_AUTO_SWITCH_NOTICE 关 → 2 参旧形态,逐字节回退今日。
+                const _switchNoticeOn = (() => {
+                  try {
+                    return require('./flagRegistry').isFlagEnabled(
+                      'KHY_AUTO_SWITCH_NOTICE',
+                      process.env
+                    );
+                  } catch {
+                    return true;
+                  }
+                })();
+                onFallback(
+                  _switchNoticeOn
+                    ? { type: 'last_attempt', error: err, kind: lastErrorKind }
+                    : err,
+                  lastErrorKind
+                );
               } catch {
                 /* ignore */
               }

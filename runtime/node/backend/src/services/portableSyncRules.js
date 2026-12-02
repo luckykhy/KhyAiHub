@@ -54,8 +54,14 @@ const PROTECTED_TARGET_DIRS = [
   'node_modules', // mirrored separately, only when the lock hash changed
 ];
 
-// Lock files whose SHA256 gates the (expensive) node_modules mirror step.
-const DEP_LOCK_FILES = ['runtime/node/backend/package-lock.json'];
+// Lock file whose SHA256 gates the (expensive) node_modules mirror step.
+// backend/package-lock.json was deliberately dropped on 2026-10-19 (commit
+// ba1c8ebe4: subproject npm locks converged — the backend is a pnpm workspace
+// importer, installs go through corepack pnpm --frozen-lockfile), so the gate
+// now reads the ONE root lock that actually determines backend deps. Hashing
+// a path that no longer exists silently forced a full node_modules mirror on
+// every sync (needsNodeModulesSync treats a missing lock as "always refresh").
+const DEP_LOCK_FILES = ['pnpm-lock.yaml'];
 
 // Source-side health gate: each file must pass `node --check` before we are
 // allowed to push code to the portable copy (never ship broken entrypoints).
