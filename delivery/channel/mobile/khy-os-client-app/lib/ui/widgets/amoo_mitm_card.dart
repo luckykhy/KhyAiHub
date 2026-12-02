@@ -40,14 +40,17 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
 
   Future<void> _refresh() async {
     try {
-      final value = await _channel.invokeMapMethod<String, dynamic>('amooMitmStatus');
+      final value = await _channel.invokeMapMethod<String, dynamic>(
+        'amooMitmStatus',
+      );
       if (!mounted) return;
       setState(() {
         _status = value ?? <String, dynamic>{};
         final backend = _status['backend']?.toString();
         if (backend == _device || backend == _pcRelay) _backend = backend;
       });
-      final active = _status['running'] == true || _status['state'] == 'starting';
+      final active =
+          _status['running'] == true || _status['state'] == 'starting';
       if (active && _poll == null) {
         _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
       } else if (!active) {
@@ -101,8 +104,8 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
         _note = value?['vpn'] == 'consent_requested'
             ? '请在系统 VPN 弹窗中点允许；允许后才会启动。'
             : value?['ok'] == true
-                ? '已请求启动。'
-                : '启动失败：${value?['message'] ?? value?['code'] ?? '未知错误'}';
+            ? '已请求启动。'
+            : '启动失败：${value?['message'] ?? value?['code'] ?? '未知错误'}';
       });
     } catch (e) {
       if (mounted) setState(() => _note = '启动失败：$e');
@@ -128,11 +131,15 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
   Future<void> _exportCa() async {
     setState(() => _busy = true);
     try {
-      final value = await _channel.invokeMapMethod<String, dynamic>('amooMitmExportCa');
+      final value = await _channel.invokeMapMethod<String, dynamic>(
+        'amooMitmExportCa',
+      );
       if (mounted) {
-        setState(() => _note = value?['ok'] == true
-            ? 'CA 已导出：${value?['path']}\n请在系统设置中手动安装为用户 CA。'
-            : '导出失败：${value?['message'] ?? value?['code']}');
+        setState(
+          () => _note = value?['ok'] == true
+              ? 'CA 已导出：${value?['path']}\n请在系统设置中手动安装为用户 CA。'
+              : '导出失败：${value?['message'] ?? value?['code']}',
+        );
       }
     } catch (e) {
       if (mounted) setState(() => _note = '导出失败：$e');
@@ -151,8 +158,14 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
           '不要截图、发到聊天或写进日志。',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('显示一次')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('显示一次'),
+          ),
         ],
       ),
     );
@@ -174,7 +187,10 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
           title: const Text('PC 配对码（仅此一次）'),
           content: SelectableText(token!),
           actions: [
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('我已保存')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('我已保存'),
+            ),
           ],
         ),
       );
@@ -216,9 +232,12 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
               const SizedBox(width: AppSpacing.dense),
               Text('Amoo MITM', style: AppText.body),
               const Spacer(),
-              Text(running ? '运行中' : '未开启',
-                  style: AppText.micro.copyWith(
-                      color: running ? palette.primary : palette.textFaint)),
+              Text(
+                running ? '运行中' : '未开启',
+                style: AppText.micro.copyWith(
+                  color: running ? palette.primary : palette.textFaint,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.dense),
@@ -236,18 +255,25 @@ class _AmooMitmCardState extends State<AmooMitmCard> {
               DropdownMenuItem(value: _device, child: Text('本机直连（推荐）')),
               DropdownMenuItem(value: _pcRelay, child: Text('PC 中继（本机 8443）')),
             ],
-            onChanged: running || _busy ? null : (value) {
-              if (value != null) setState(() => _backend = value);
-            },
+            onChanged: running || _busy
+                ? null
+                : (value) {
+                    if (value != null) setState(() => _backend = value);
+                  },
           ),
           if (fingerprint.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.dense),
-            Text('CA SHA-256：$fingerprint', style: AppText.micro.copyWith(color: palette.textFaint)),
+            Text(
+              'CA SHA-256：$fingerprint',
+              style: AppText.micro.copyWith(color: palette.textFaint),
+            ),
           ],
           if (running) ...[
             const SizedBox(height: AppSpacing.dense),
-            Text('状态 $state · 请求 $requests · 失败 $failures',
-                style: AppText.micro.copyWith(color: palette.textFaint)),
+            Text(
+              '状态 $state · 请求 $requests · 失败 $failures',
+              style: AppText.micro.copyWith(color: palette.textFaint),
+            ),
           ],
           if (_note.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.dense),

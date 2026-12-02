@@ -2,7 +2,6 @@ package com.khyos.khy_os_client.bridge.amoo;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -32,7 +31,7 @@ public class AmooAuthStoreTest {
         assertTrue(fingerprint.matches("^[0-9a-f]{32}$"));
         assertEquals(fingerprint, AmooAuthStore.fingerprint(token));
         assertFalse(fingerprint.contains(token));
-        assertNull(AmooAuthStore.fingerprint(null));
+        assertEquals("", AmooAuthStore.fingerprint(null));
         assertEquals("", AmooAuthStore.fingerprint(""));
     }
 }
