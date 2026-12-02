@@ -122,6 +122,7 @@ async function aiVisionOcr(imagePath, opts = {}) {
   let _ac = null;
   try {
     const gateway = require('../services/gateway/aiGateway');
+    const { withAuxiliaryOptions } = require('../services/auxiliaryModelOptions');
     const imageData = guardedReadFileSync(imagePath);
     const base64 = imageData.toString('base64');
     const ext = path.extname(imagePath).toLowerCase();
@@ -145,12 +146,12 @@ async function aiVisionOcr(imagePath, opts = {}) {
       'Extract all text from this image. Preserve the original layout and formatting. ' +
         'If there are tables, output them in Markdown table format. ' +
         'Output only the recognized text, no explanations.',
-      {
+      withAuxiliaryOptions({
         images: [{ base64, mimeType }],
         maxTokens: 4096,
         temperature: 0.1,
         abortSignal,
-      }
+      })
     );
 
     if (result.success) {

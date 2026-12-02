@@ -18,7 +18,7 @@
  *   - AgentTool exposes them as subagent_type + sub-task role and routes them
  *     to read-only role handling,
  *   - role aliasing + proactive role inference route the intents correctly
- *     WITHOUT stealing the existing explore bucket (研究/调研 stays explore).
+ *     WITHOUT stealing the existing explore bucket.
  * Pure (no spawning, no model calls) — fully unit-testable.
  */
 
@@ -53,8 +53,10 @@ test('the three agents are read-only definitions with model:inherit', () => {
     for (const denied of READ_ONLY_DENIED) {
       assert.ok(agent.disallowedTools.includes(denied), `${type} denies ${denied}`);
     }
-    // Read-only repo inspection (git log/diff) stays available: Bash is NOT denied.
-    assert.ok(!agent.disallowedTools.includes('Bash'), `${type} keeps Bash`);
+    // Read-only agents must not hold the shell write channel.
+    for (const shell of ['Bash', 'bash', 'shellCommand', 'shell_command']) {
+      assert.ok(agent.disallowedTools.includes(shell), `${type} denies ${shell}`);
+    }
     // Never a hardcoded allowlist that would strip the read tools.
     assert.ok(!Array.isArray(agent.tools) || agent.tools.length === 0, `${type} has no allowlist`);
   }
@@ -91,7 +93,7 @@ test('each system prompt is read-only and role-appropriate', () => {
   assert.match(reading, /never invent|NEVER invent/i);
 
   // map: aligned with .ai/MAP.md skeleton, must NOT write files.
-  assert.match(map, /\.ai\/MAP\.md/);
+  assert.match(map, /works\/record\/ai\/MAP\.md/);
   assert.match(map, /## Tech Stack/);
   assert.match(map, /## Entry Points/);
   assert.match(map, /## Build \/ Run \/ Test/);
@@ -158,7 +160,7 @@ test('AgentTool prompt() documents the three new read-only types', () => {
   assert.match(prompt, /"reading"/);
   assert.match(prompt, /"map"/);
   assert.match(prompt, /research[\s\S]*Sources:/i);
-  assert.match(prompt, /map[\s\S]*\.ai\/MAP\.md/i);
+  assert.match(prompt, /map[\s\S]*works\/record\/ai\/MAP\.md/i);
 });
 
 // ── role aliasing + proactive role inference ──────────────────────────────────
@@ -175,17 +177,18 @@ test('normalizeAgentRole maps the aliases to research/reading/map', () => {
   }
 });
 
-test('proactive inferRole routes reading/map intents without stealing explore', () => {
-  // New narrow buckets fire on explicit intent.
+test('proactive inferRole routes research/reading/map intents without stealing explore', () => {
+  // Explicit local reading and multi-source research are distinct roles.
   assert.strictEqual(inferRole('通读这个文件'), 'reading');
+  assert.strictEqual(inferRole('读取 README.md，总结安装参数'), 'reading');
   assert.strictEqual(inferRole('read through the parser'), 'reading');
   assert.strictEqual(inferRole('给代码库画一张架构地图'), 'map');
   assert.strictEqual(inferRole('map the codebase'), 'map');
   assert.strictEqual(inferRole('梳理整体结构'), 'map');
 
-  // Honest boundary: 研究/调研 stays explore (research uses the explicit subagent_type path).
-  assert.strictEqual(inferRole('调研三个框架'), 'explore');
-  assert.strictEqual(inferRole('研究一下这个库'), 'explore');
+  assert.strictEqual(inferRole('调研三个框架'), 'research');
+  assert.strictEqual(inferRole('研究一下这个库'), 'research');
+  assert.strictEqual(inferRole('搜索本地代码里的入口'), 'explore');
 
   // Neighbours untouched.
   assert.strictEqual(inferRole('编写后端 API'), 'implement');

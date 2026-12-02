@@ -250,7 +250,8 @@ class WebBrowserTool extends BaseTool {
         }
       }
 
-      const session = deps.session || require('../../cli/handlers/session.js');
+      const session =
+        deps.session || require('../../services/domain/desktop/browser/session.js');
       try {
         const result = await this._dispatchHeadless(session, action, params);
         return { action, ...result };

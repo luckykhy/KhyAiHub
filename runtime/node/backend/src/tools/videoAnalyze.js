@@ -365,11 +365,12 @@ module.exports = defineTool({
     let result;
     try {
       const gateway = require('../services/gateway/aiGateway');
-      result = await gateway.generate(_buildPrompt(images.length, probe.duration, query), {
+      const { withAuxiliaryOptions } = require('../services/auxiliaryModelOptions');
+      result = await gateway.generate(_buildPrompt(images.length, probe.duration, query), withAuxiliaryOptions({
         images,
         maxTokens: 3072,
         temperature: 0.2,
-      });
+      }));
     } catch (err) {
       _cleanupFrames(frameFiles, outDir);
       const error = `Vision model error: ${err.message}`;

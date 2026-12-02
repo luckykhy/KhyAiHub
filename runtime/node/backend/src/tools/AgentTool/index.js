@@ -20,6 +20,7 @@ const { normalizeAgentRole } = require('../../services/claudeCompat');
 // disabled → agentDef is null → the role's read-only intent would otherwise be
 // silently lost). Gate KHY_ROLE_TOOL_SCOPE (default-on) inside the leaf.
 const { mergeRoleScopeInto } = require('../../services/domain/state/orchestrator/roleToolScope.js');
+const { getProfileForRole } = require('../toolProfile');
 const { BaseTool } = require('../_baseTool');
 
 // Sub-agent result footer (borrowed idea, xingyao-y-code d88bbf4 v1.3.0): a
@@ -183,28 +184,6 @@ const AGENT_TOOL_NAMES = Object.freeze([
 function _maxSubagentDepth() {
   const raw = parseInt(process.env.KHY_MAX_SUBAGENT_DEPTH || '', 10);
   return Number.isFinite(raw) && raw >= 0 ? raw : 2;
-}
-
-// [DESIGN-AGENT-002] A2-5: single source of truth for "which roles get the
-// `explore` allow-list profile". These are the read-only-on-files roles that
-// do NOT need to run commands. `verify` is excluded on purpose: it is read-only
-// for files but must build/test, and the `explore` profile carries no shell.
-// Keeping this in one predicate (rather than an inline ||-chain) is what stops
-// the role sets from silently drifting apart again.
-const _EXPLORE_PROFILE_ROLES = new Set([
-  'explore',
-  'planner',
-  'audit',
-  'research',
-  'reading',
-  'map',
-]);
-
-function _isExploreProfileRole(role) {
-  if (typeof role !== 'string') {
-    return false;
-  }
-  return _EXPLORE_PROFILE_ROLES.has(role.trim().toLowerCase());
 }
 
 // Hardware-derived fan-out width for orchestrated subtasks. On weak machines the
@@ -944,13 +923,11 @@ Tips:
       const parentCtx = parentContext?._agentContext;
       const ctxOpts = {
         role,
-        // [DESIGN-AGENT-002] A2-5: the read-only profile is chosen by a single
-        // predicate, so every read-only role gets the scoped allow-list — a
-        // denylist alone can only subtract, it cannot cap the surface. `verify`
-        // is read-only for FILES but needs to run commands; it is deliberately
-        // NOT put on the `explore` allow-list (which has no shell), otherwise it
-        // could not build or test.
-        toolFilter: _isExploreProfileRole(role) ? 'explore' : null,
+        // [DESIGN-AGENT-002] A2-5: role→profile mapping lives in toolProfile so
+        // research can explicitly grant web tools while reading/explore stay local.
+        // `verify` is read-only for files but needs shell, so it has no profile here.
+        toolFilter: getProfileForRole(role),
+        allowedTools: Array.isArray(agentDef?.tools) ? agentDef.tools : null,
         // Recursion guard: a subagent keeps the Agent/Task tool only while below
         // the nesting ceiling, so it may break its own chunk into independent
         // pieces and farm one more layer out; at/over the ceiling the spawn tool
@@ -961,8 +938,13 @@ Tips:
         disallowedTools: deniedTools,
       };
       agentCtx = parentCtx ? parentCtx.fork(ctxOpts) : new AgentContext(ctxOpts);
-    } catch {
-      /* agentContext not available */
+    } catch (err) {
+      return {
+        success: false,
+        error: `Subagent authorization context unavailable: ${err.message}`,
+        subagent_type: subagentType,
+        role,
+      };
     }
 
     // Use rich system prompt from agent definition if available, fallback to role hints
@@ -1230,6 +1212,7 @@ Tips:
 
         const _loopOpts = {
           chat: _chatWithFallback,
+          _agentContext: agentCtx,
           // Sub-agent marker — must live under chatOpts, which is what the loop
           // spreads into effectiveChatOpts and reads `_isSubagent` from. This
           // restores the main-loop-only gates (e.g. the proactive-collaboration
@@ -1238,6 +1221,7 @@ Tips:
           // auto-fanned-out.
           chatOpts: {
             _isSubagent: true,
+            _agentContext: agentCtx,
             // Delegation approval: the sub-agent's own per-turn chat reaches the
             // gateway funnel through this channel, so the external-delegation
             // gate can ask the host instead of failing closed.
@@ -1494,16 +1478,57 @@ Tips:
       //   - 仍然**是降级**：主循环已抛异常才落到这里 → 给**最小迭代预算**（2 轮），
       //     避免在已失败的场景里再跑长任务。
       //   - 返回契约不变：output / iterations / toolCalls / elapsed / message 字段形状一致。
+      //
+      // 作用域修正（2026-11-30）：本降级分支在 `if (toolUseLoop.isEnabled())` 块**之外**，
+      // 而 _chatWithFallback / _parentAbortSignal 都声明在该块内（:1112 / :1190），直接
+      // 引用会抛 ReferenceError 并被下面的 catch 吞成 success:false —— 于是「循环被关掉」
+      // 这条本该可用的降级路径恒失败。这里就地构造自足的 chat 适配器（单发 + 子代理标记 +
+      // 部分成果打捞），与归一前「单发 ai.chat」同语义；模型候选级联不复制，留在富循环分支。
+      const _fallbackAi = require('../../cli/ai');
+      const _fallbackChat = async (message, chatOpts = {}) => {
+        const _priorOnChunk = typeof chatOpts.onChunk === 'function' ? chatOpts.onChunk : null;
+        return await _fallbackAi.chat(message, {
+          ...chatOpts,
+          onChunk: (chunk) => {
+            // Point ②: accumulate prose for partial salvage, but ONLY while the
+            // result-footer gate is on — gate-off leaves _partialText empty.
+            if (_subAgentResultFooter?.isEnabled(process.env)) {
+              try {
+                const _d = require('../../services/subAgentTextStream').textFromChunk(chunk);
+                if (_d) _partialText += _d;
+              } catch {
+                /* salvage is best-effort; never disturb the stream */
+              }
+            }
+            if (_priorOnChunk) {
+              try {
+                _priorOnChunk(chunk);
+              } catch {
+                /* caller's sink */
+              }
+            }
+          },
+          disableNaturalToolLoop: true,
+          _isSubagent: true,
+          effort: chatOpts.effort || 'medium',
+          ...(preferredAdapter ? { preferredAdapter } : {}),
+          ...(preferredModel ? { preferredModel } : {}),
+          _agentContext: agentCtx,
+          omitProjectInstructions: agentDef?.omitClaudeMd === true,
+        });
+      };
       const _fallbackLoopOpts = {
-        chat: _chatWithFallback,
+        chat: _fallbackChat,
+        _agentContext: agentCtx,
         chatOpts: {
           _isSubagent: true,
+          _agentContext: agentCtx,
           ...(onControlRequest ? { onControlRequest } : {}),
           ...(preferredAdapter ? { preferredAdapter } : {}),
           ...(preferredModel ? { preferredModel } : {}),
         },
         onControlRequest,
-        abortSignal: _parentAbortSignal,
+        abortSignal: parentContext?.traceContext?.abortSignal || null,
         // 降级路径：最多 2 轮。统一循环的迭代解析器会把该值 clamp 到
         // [minSafe, 100]（services/tool/loop/iterations.js:59-71），下限随上下文窗口自适应。
         maxIterations: 2,

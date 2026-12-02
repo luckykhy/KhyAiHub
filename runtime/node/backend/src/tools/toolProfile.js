@@ -172,6 +172,29 @@ const PROFILES = {
     ],
   },
 
+  research: {
+    description: 'Read-only local investigation plus live web research (no shell or writes)',
+    // `search` is the local market/security directory tool, not web search. Keeping
+    // it out of this profile prevents a researcher from substituting it for WebSearch.
+    tools: [
+      'readFile',
+      'Read',
+      'read_file',
+      'glob',
+      'Glob',
+      'grep',
+      'Grep',
+      'WebSearch',
+      'webSearch',
+      'WebFetch',
+      'webFetch',
+      'toolSearch',
+      'KhySelf',
+      'khy_self',
+      'self_info',
+    ],
+  },
+
   // Atomic core — the default surface for a NORMAL turn.
   //
   // Why this exists: the main chat path (`effectiveToolSurface._computeGovernedDefs`)
@@ -321,6 +344,22 @@ const LEGACY_TOOL_NAME_ALIASES = Object.freeze({
   verifyArtifact: 'verify_artifact',
 });
 
+const ROLE_PROFILES = Object.freeze({
+  explore: 'explore',
+  planner: 'explore',
+  audit: 'explore',
+  reading: 'explore',
+  map: 'explore',
+  research: 'research',
+});
+
+function getProfileForRole(role) {
+  if (typeof role !== 'string') {
+    return null;
+  }
+  return ROLE_PROFILES[role.trim().toLowerCase()] || null;
+}
+
 /**
  * Resolve a profile's full tool list (following extends chain).
  * @param {string} profileId
@@ -372,7 +411,7 @@ function _resolve(profileId) {
 
 /**
  * Get the list of tool names allowed by a profile.
- * @param {string} profileId  One of: minimal, coding, analysis, verification, explore, atomic, full
+ * @param {string} profileId  One of: minimal, coding, analysis, verification, explore, research, atomic, full
  * @returns {string[]|null}   null means all tools are allowed (only for `full`);
  *                            an unknown profile returns [] (deny-all, not allow-all)
  */
@@ -433,4 +472,4 @@ function listProfiles() {
   }));
 }
 
-module.exports = { getProfileTools, filterToolsByProfile, listProfiles, PROFILES };
+module.exports = { getProfileTools, filterToolsByProfile, getProfileForRole, listProfiles, PROFILES };

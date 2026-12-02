@@ -16,6 +16,8 @@
  *   → 调用点逐字节不变。
  */
 
+const normalizeAlnumKey = require('./normalizeAlnumKey');
+
 function toolNameVariants(name) {
   const raw = String(name || '').trim();
   if (!raw) {
@@ -33,4 +35,55 @@ function toolNameVariants(name) {
   return [...variants].filter(Boolean);
 }
 
+function toolNameKeys(name, registry = null) {
+  const variants = toolNameVariants(name);
+  const keys = new Set(variants.map(normalizeAlnumKey).filter(Boolean));
+  for (const variant of variants) {
+    keys.add(variant.toLowerCase());
+  }
+  if (!registry) {
+    return keys;
+  }
+
+  let all;
+  try {
+    all = typeof registry.getAll === 'function' ? registry.getAll() : registry;
+  } catch {
+    return keys;
+  }
+  if (!all || typeof all.values !== 'function') {
+    return keys;
+  }
+
+  const variantKeys = new Set(variants.map(normalizeAlnumKey).filter(Boolean));
+  for (const tool of all.values()) {
+    if (!tool) continue;
+    const names = [tool.name, ...(Array.isArray(tool.aliases) ? tool.aliases : [])];
+    if (!names.some((entry) => variantKeys.has(normalizeAlnumKey(entry)))) continue;
+    for (const entry of names) {
+      const key = normalizeAlnumKey(entry);
+      if (key) keys.add(key);
+      if (typeof entry === 'string') keys.add(entry.trim().toLowerCase());
+    }
+  }
+  return keys;
+}
+
+function matchesToolName(name, entries, registry = null) {
+  if (!Array.isArray(entries)) return false;
+  if (entries.includes('*')) return true;
+  const keys = toolNameKeys(name, registry);
+  return entries.some((entry) => {
+    if (typeof entry !== 'string' || !entry.trim()) return false;
+    if (entry === '*') return true;
+    const entryKeys = toolNameKeys(entry, registry);
+    for (const key of keys) {
+      if (entryKeys.has(key)) return true;
+    }
+    return false;
+  });
+}
+
 module.exports = toolNameVariants;
+module.exports.toolNameKeys = toolNameKeys;
+module.exports.matchesToolName = matchesToolName;

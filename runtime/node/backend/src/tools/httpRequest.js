@@ -29,6 +29,10 @@ const { defineTool } = require('./_baseTool');
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB cap on captured response body
 const MAX_REDIRECTS = 5;
 const DEFAULT_TIMEOUT_MS = 30000;
+// 与 WebFetchTool 的 UA 同形（'khy-OS/1.0 (WebFetchTool)'）——那个工具一直带 UA，
+// 本工具不带，于是同一台机器上 WebFetch 能读 github.com、httpRequest 打
+// api.github.com 却 403。
+const DEFAULT_USER_AGENT = 'khy-OS/1.0 (httpRequest)';
 const ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD'];
 
 /** Perform a single request (no redirect handling); resolves to a result-ish object. */
@@ -49,6 +53,16 @@ function _once(urlStr, { method, headers, body, timeoutMs }) {
     }
     const lib = target.protocol === 'https:' ? https : http;
     const reqHeaders = Object.assign({}, headers || {});
+    // 默认 UA：GitHub 等 API 对**不带** User-Agent 的请求直接 403。2026-11-30
+    // 实测（同一 URL、同一网络）：无 UA → 403 "Request forbidden by administrative
+    // rules. Please make sure your request has a User-Agent header"；带上 UA → 200
+    // 拿到真实数据。node 的 http.request 不会自己补这个头，所以此前每一次调用
+    // GitHub API 都是必败的——而失败原因只写在 403 响应体里，又被上层丢掉，
+    // 用户看到的是"HTTP 403 Forbidden"加一句"换个方法试试"。
+    // 调用方显式给的同名头优先（大小写不敏感）。
+    if (!Object.keys(reqHeaders).some((h) => h.toLowerCase() === 'user-agent')) {
+      reqHeaders['User-Agent'] = DEFAULT_USER_AGENT;
+    }
     let payload = null;
     if (body != null && method !== 'GET' && method !== 'HEAD') {
       payload = typeof body === 'string' ? body : JSON.stringify(body);
