@@ -273,6 +273,8 @@ public final class ToolSchema {
                 {"provenance", "string"}}, null, true);
 
         // ── 界面与截图（需要无障碍） ──
+        put("wechat_send", new String[][]{{"contact", "string"}, {"text", "string"}},
+                new String[][]{{"allow_create", "bool"}}, null, false);
         put("ui_dump", null, new String[][]{{"max_nodes", "number"}}, null, false);
         put("ui_tap", new String[][]{{"x", "number"}, {"y", "number"}}, null, null, false);
         put("ui_click", null, new String[][]{{"text", "string"}, {"id", "string"}},
@@ -394,6 +396,7 @@ public final class ToolSchema {
         level("amoo_stop", LEVEL_APP);
 
         // ── 界面与截图 ──
+        level("wechat_send", LEVEL_APP);
         level("ui_dump", LEVEL_APP);
         level("ui_tap", LEVEL_APP);
         level("ui_click", LEVEL_APP);

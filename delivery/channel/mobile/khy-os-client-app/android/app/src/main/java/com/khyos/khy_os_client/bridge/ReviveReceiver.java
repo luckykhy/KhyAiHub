@@ -39,7 +39,7 @@ public class ReviveReceiver extends BroadcastReceiver {
             BridgeService.start(c);
         } catch (Throwable ignored) {}
         try {
-            HttpBridge.ensureRunning(HttpBridge.DEFAULT_PORT);
+            HttpBridge.ensureRunning(HttpBridge.DEFAULT_PORT, c);
         } catch (Throwable ignored) {}
         ensureAccessibility(c);
     }
@@ -116,6 +116,64 @@ public class ReviveReceiver extends BroadcastReceiver {
              .setAutoCancel(true)
              .setContentIntent(pi);
             nm.notify(NOTIFY_A11Y_RESTORED, b.build());
+        } catch (Throwable ignored) {}
+    }
+
+    /** Runtime self-heal succeeded; say so without claiming the installer caused it. */
+    public static void notifyA11yRecovered(Context c, String via) {
+        try {
+            NotificationManager nm =
+                    (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        "a11y", "无障碍恢复", NotificationManager.IMPORTANCE_HIGH));
+            }
+            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(
+                    c, 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, "a11y")
+                    : new Notification.Builder(c);
+            b.setContentTitle("无障碍服务已自动恢复")
+             .setContentText("检测到系统仍显示已启用但框架未绑定，已自动重绑"
+                     + (via == null || via.isEmpty() ? "" : "（经 " + via + "）")
+                     + "。ui_* 与截图已恢复；不需要时可随时在系统设置关闭。")
+             .setSmallIcon(android.R.drawable.stat_notify_sync)
+             .setAutoCancel(true)
+             .setContentIntent(pi);
+            nm.cancel(NOTIFY_A11Y);
+            nm.notify(NOTIFY_A11Y_RESTORED, b.build());
+        } catch (Throwable ignored) {}
+    }
+
+    /** Repeated self-heal failures need an actionable next step, not another toast. */
+    public static void notifyA11yRecoveryFailed(Context c, String reason) {
+        try {
+            NotificationManager nm =
+                    (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        "a11y", "无障碍恢复", NotificationManager.IMPORTANCE_HIGH));
+            }
+            String detail = reason == null ? "" : reason.trim();
+            if (detail.length() > 160) detail = detail.substring(0, 160) + "…";
+            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(
+                    c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, "a11y")
+                    : new Notification.Builder(c);
+            b.setContentTitle("无障碍自动恢复失败")
+             .setContentText((detail.isEmpty() ? "框架仍未绑定服务" : detail)
+                     + "。点此检查系统设置 → 无障碍 → khy-os；若反复出现，请允许后台运行并检查电池优化/受限设置。")
+             .setSmallIcon(android.R.drawable.stat_notify_error)
+             .setAutoCancel(true)
+             .setContentIntent(pi);
+            nm.notify(NOTIFY_A11Y, b.build());
         } catch (Throwable ignored) {}
     }
 

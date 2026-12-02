@@ -102,6 +102,7 @@ public final class KhyAppFunctions extends AppFunctionService {
      */
     static final String[] EXPOSED = {
             "ping", "info", "tools",
+            "wechat_send",
             "ui_dump", "ui_click", "ui_tap", "ui_swipe", "ui_type",
             "ui_back", "ui_home", "shot",
             "record_audio", "camera_open",
@@ -173,6 +174,22 @@ public final class KhyAppFunctions extends AppFunctionService {
             return;
         }
 
+        if ("wechat_send".equals(tool)) {
+            // AppFunctionService dispatches on the main thread. WeChat send does
+            // bounded socket + accessibility IO and must never trip
+            // NetworkOnMainThreadException or block the UI thread.
+            new Thread(() -> {
+                try {
+                    respond(callback, Tools.dispatch(tool, params));
+                } catch (Throwable t) {
+                    Log.e(TAG, "dispatch failed for " + tool, t);
+                    callback.onError(new AppFunctionException(
+                            AppFunctionException.ERROR_APP_UNKNOWN_ERROR, String.valueOf(t)));
+                }
+            }, "wechat-send-appfunction").start();
+            return;
+        }
+
         final JSONObject out;
         try {
             out = Tools.dispatch(tool, params);
@@ -182,7 +199,12 @@ public final class KhyAppFunctions extends AppFunctionService {
                     AppFunctionException.ERROR_APP_UNKNOWN_ERROR, String.valueOf(t)));
             return;
         }
+        respond(callback, out);
+    }
 
+    private static void respond(
+            OutcomeReceiver<ExecuteAppFunctionResponse, AppFunctionException> callback,
+            JSONObject out) {
         try {
             GenericDocument result = new GenericDocument.Builder<>("", "", "")
                     .setPropertyString(

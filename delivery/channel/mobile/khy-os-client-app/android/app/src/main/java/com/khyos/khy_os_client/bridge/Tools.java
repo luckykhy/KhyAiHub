@@ -403,6 +403,7 @@ public class Tools {
         "battery", "volume", "brightness", "vibrate", "adou_signin",
         "loop_start", "loop_stop", "loop_status",
         "amoo_ask", "amoo_result", "amoo_memory", "amoo_stop",
+        "wechat_send",
         "ui_dump", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
         "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
         "zip", "unzip",
@@ -519,12 +520,13 @@ public class Tools {
 
         {"媒体", "record_audio", "录一段麦克风音频（默认 10s，最长 120s），落桥目录 audio/"},
 
-        {"界面自动化", "ui_dump", "界面操作第一步：导出控件树拿文本与坐标"},
+        {"界面自动化", "wechat_send", "发微信：拉起、搜索、输入、发送、回读"},
+        {"界面自动化", "ui_dump", "界面操作第一步：导出控件树；targeted:true 额外返回节点身份"},
         {"界面自动化", "ui_tap", "按坐标点（取自 ui_dump 的 bounds）"},
         {"界面自动化", "ui_click", "按文本找控件并点，比 ui_tap 可靠"},
         {"界面自动化", "ui_swipe", "滑动；横滑条必须点垂直中心"},
         {"界面自动化", "ui_longpress", "长按某坐标"},
-        {"界面自动化", "ui_type", "往焦点输入框写文字，写完回读校验"},
+        {"界面自动化", "ui_type", "直接写输入框不按发送；带节点身份时逐项校验并回读"},
         {"界面自动化", "ui_back", "系统返回键"},
         {"界面自动化", "ui_home", "回桌面（不结束进程）"},
         {"界面自动化", "ui_recents", "最近任务列表"},
@@ -689,6 +691,33 @@ public class Tools {
         // 躺着 11 个界面工具。根因是能力不可见 + 用法不清——所以这一组每条都写
         // 明顺序：先 dump 拿 bounds，再决定用 click（按文本）还是 tap（按坐标）。
         {
+            "wechat_send",
+            """
+                # description
+                发微信的**唯一入口**。一次完成：拉起微信 → 搜索联系人 → 进入会话 →
+                输入正文 → 点发送 → 回读消息气泡。优先使用无障碍/VirtualDisplay；
+                节点不可用时自动切换截图 OCR + shell 点击/剪贴板粘贴。
+                不要再用 ui_* 手工拼发送流程。
+
+                参数：contact 是联系人精确名称；text 是正文；allow_create 默认 false。
+                只有用户明确允许创建新聊天时才传 allow_create=true。
+
+                **动词归一化**：给某人发微信 / 微信告诉某人 / 发消息给某人 → 本函数。
+
+                # positive_samples
+                - 给文件传输助手发送：明天下午三点开会
+                - 微信告诉张三我到了
+
+                # negative_samples
+                - 查看微信 / 打开微信 → start_app 或 ui_dump
+                - 只往输入框写字不发送 → ui_type
+
+                # return
+                ok=true 且 code=send_verified 表示回读到请求正文。
+                失败统一给 ok/stage/code/hint/dump/shot；stage 表示失败阶段，
+                hint 只陈述观察事实。send_not_confirmed 时不要自动重发。"""},
+
+        {
             "ui_dump",
             """
                 # description
@@ -806,9 +835,12 @@ public class Tools {
             "ui_type",
             """
                 # description
-                往当前获得焦点的输入框写文字，**写完会回读校验**。空字符串表示清空。
+                往当前获得焦点的输入框写文字，**只写不发送**。空字符串表示清空。
+                推荐先 ui_dump {targeted:true}，把返回的 packageName/windowId/generation/
+                nodeId/fingerprint 原样连同 text 传入；此时会拒绝错误窗口、错误节点和过期界面，
+                并回读校验。未带节点身份时兼容旧行为：写焦点输入框或第一个 EditText。
 
-                参数：text 是要写入的文字，不能为空。
+                参数：text 是要写入的文字；targeted 模式另需上述节点身份。
 
                 **动词归一化**：输入 X / 打字 / 写上 X / 填 X / 搜索 X → 本函数。
 
@@ -2486,6 +2518,7 @@ public class Tools {
                     return netRule(ruleArgs);
                 }
             }
+            if (tool.equals("wechat_send")) return WechatSend.send(a);
             if (tool.equals("start_app")) return startApp(a);
             if (tool.equals("open_url")) {
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(a.optString("url", "")));

@@ -30,7 +30,9 @@ import android.util.Log;
  * 不能排精确闹钟时退 {@code setAndAllowWhileIdle}——弱一点，但比没有强。
  *
  * <p>边界：这是保活泵，不是业务逻辑。它只续排自己；心跳/重连仍归 worker 与
- * BridgeLink，冻结期错过的指令仍由服务端重投（msg_id 幂等兜底）。
+ * BridgeLink，冻结期错过的指令仍由服务端重投（msg_id 幂等兜底）。每次投递还会
+ * 幂等确保桥服务仍在运行；显式停桥时必须取消闹钟，否则用户前脚停桥、后脚就被
+ * 这条链拉回来。
  */
 public class DeviceThawReceiver extends BroadcastReceiver {
     public static final String ACTION_THAW = "com.khyos.khy_os_client.bridge.THAW_TICK";
@@ -45,11 +47,23 @@ public class DeviceThawReceiver extends BroadcastReceiver {
         try {
             if (ACTION_THAW.equals(intent == null ? null : intent.getAction())) {
                 Log.d("DeviceThaw", "thaw tick");
+                // 进程没死时这是一次幂等 onStartCommand；进程/服务被系统杀掉时，
+                // 精确闹钟是少数还能穿进后台的唤醒入口。Android 12+ 若拒绝后台
+                // FGS 启动，异常会留在日志里，下次 Boot/App/PC 唤醒再恢复。
+                BridgeService.start(c);
             }
-        } catch (Throwable ignored) {
-            // 任何异常都不允许断掉续排：断一发 = 冻结期链路死透
+        } catch (Throwable t) {
+            Log.w("DeviceThaw", "ensure bridge failed: " + t);
         }
         scheduleThawAlarm(c);
+    }
+
+    private static PendingIntent pendingIntent(Context c) {
+        Intent i = new Intent(c, DeviceThawReceiver.class);
+        i.setAction(ACTION_THAW);
+        return PendingIntent.getBroadcast(
+                c, 0, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /**
@@ -60,11 +74,7 @@ public class DeviceThawReceiver extends BroadcastReceiver {
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            Intent i = new Intent(c, DeviceThawReceiver.class);
-            i.setAction(ACTION_THAW);
-            PendingIntent pi = PendingIntent.getBroadcast(
-                    c, 0, i,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent pi = pendingIntent(c);
             long at = System.currentTimeMillis() + THAW_INTERVAL_MS;
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
@@ -75,6 +85,19 @@ public class DeviceThawReceiver extends BroadcastReceiver {
             }
         } catch (Throwable t) {
             Log.w("DeviceThaw", "schedule failed: " + t);
+        }
+    }
+
+    /** 用户显式停桥或服务销毁时调用；取消后这条保活链不再把桥拉回来。 */
+    public static void cancelThawAlarm(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            PendingIntent pi = pendingIntent(c);
+            if (am != null) am.cancel(pi);
+            pi.cancel();
+            lastExactState = "cancelled";
+        } catch (Throwable t) {
+            Log.w("DeviceThaw", "cancel failed: " + t);
         }
     }
 
