@@ -625,6 +625,12 @@
       "match": "9dc92189ad0e9f546b173a689806517cfacb7ac163a2950656b45bc266019de3",
       "reason": "验收证据中的 last_renew_pc（证书指纹，非私钥）",
       "until": "2027-12-02"
+    },
+    {
+      "file": "works/evidence/amoo-apk-local-socket-20261201/result.json",
+      "match": "a2b6c6a28cf8bb876812f2845fb8f71d5c06549acb58f07098c6d06f87c64cf3",
+      "reason": "长请求验收证据中的输出文件 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-02"
     }
   ],
   "symlinks": []
