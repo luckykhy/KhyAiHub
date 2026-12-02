@@ -321,6 +321,73 @@ test('B-16 绝不抛:坏输入安全缺省', () => {
   });
 });
 
+// 2026-11-23 会话 2691157f 实测形态:两路远端全部撞「上游免费额度用尽」,errorType
+// 均被归类成 network(熔断排除集的既定约束),聚合却按字面凑成「跨通道网络失败:
+// 权重 4」→ 信封报「网络/代理不通」并让用户查网络,与同屏「重试无用,请换通道」
+// 自相矛盾。非瞬态上游真因必须整体不计证据。
+const QUOTA_BODY = JSON.stringify({
+  error: { type: 'FreeUsageLimitError', message: 'Free usage limit reached for this IP' },
+});
+
+test('B-17 非瞬态真因(免费额度用尽)不计网络证据 — 会话 2691157f 形态', () => {
+  const r = probeEnvironmentOutage({
+    attempts: [
+      remoteFail('opencode-zen', 'network', QUOTA_BODY),
+      remoteFail('api', 'network', QUOTA_BODY),
+      {
+        adapterKey: 'kiro',
+        success: false,
+        errorType: 'env_outage_skip',
+        error: 'kiro skipped: environment outage — remote attempts paused',
+        virtualSkip: true,
+      },
+    ],
+  });
+  assert.strictEqual(r.environmental, false, '额度用尽是按通道条件,不是跨通道网络不通');
+  assert.deepStrictEqual(r.evidence, []);
+  // 对照:同一形状但错误体不含非瞬态真因 → 仍是环境级(防把修做成了「永不判环境级」)
+  const plain = probeEnvironmentOutage({
+    attempts: [remoteFail('opencode-zen', 'network', 'ECONNRESET'), remoteFail('api', 'network', 'ECONNRESET')],
+  });
+  assert.strictEqual(plain.environmental, true);
+});
+
+test('B-18 非瞬态真因四族全剔除;瞬态真因(端点不可用)照常计权', () => {
+  const bodies = {
+    quota: QUOTA_BODY,
+    missingKey: '{"error":{"type":"auth_error","message":"Missing API key for provider"}}',
+    freeTier: 'Free tier can only be used with the OpenCode client',
+    unsupported: '{"error":{"message":"Model step-9 is not supported by this upstream"}}',
+  };
+  for (const [name, body] of Object.entries(bodies)) {
+    const r = probeEnvironmentOutage({
+      attempts: [remoteFail('api', 'network', body), remoteFail('relay_api', 'network', body)],
+    });
+    assert.strictEqual(r.environmental, false, `${name} 不得凑成环境级证据`);
+  }
+  // 瞬态真因(上游端点不可用)说明端点真的连不上 → 仍然是环境级证据
+  const transient = probeEnvironmentOutage({
+    attempts: [
+      remoteFail('api', 'network', '{"error":{"message":"Endpoint is unavailable"}}'),
+      remoteFail('relay_api', 'network', '{"error":{"message":"Upstream request failed"}}'),
+    ],
+  });
+  assert.strictEqual(transient.environmental, true, '端点不可用是连通层事实,照常计权');
+  // errorType 不在标签叶子受理集合内(如 timeout)→ 不剔除,保守计权
+  const timeoutShaped = probeEnvironmentOutage({
+    attempts: [remoteFail('api', 'timeout', QUOTA_BODY), remoteFail('relay_api', 'timeout', QUOTA_BODY)],
+  });
+  assert.strictEqual(timeoutShaped.environmental, false, 'timeout 权重 1+1=2 本就不足');
+  const timeoutThree = probeEnvironmentOutage({
+    attempts: [
+      remoteFail('api', 'timeout', QUOTA_BODY),
+      remoteFail('relay_api', 'timeout', QUOTA_BODY),
+      remoteFail('codex', 'timeout', QUOTA_BODY),
+    ],
+  });
+  assert.strictEqual(timeoutThree.environmental, true, 'timeout 形态不走真因剔除(标签叶子不受理 timeout)');
+});
+
 // ══════════════════════════════════════════════════════════════════════
 // C. 三态决策与目的地资格
 // ══════════════════════════════════════════════════════════════════════

@@ -267,9 +267,13 @@ describe('Gateway transient network-jitter whole-cascade self-heal', () => {
     gateway._serializedAdapterKeys = new Set();
     gateway.refreshAdapters = async () => {};
     gateway._enforceRateLimit = async () => {};
-    neutralizeCuratedDefaultModel();
-    neutralizeCacheEconomyStore();
-    neutralizeApiKeyPool();
+    // 这三个 helper 住在 ./_gatewayRetryHarness 上，必须经 rh. 限定。
+    // 2026-11-26 修：此处原先写成裸调用（本文件只从 rh 解构了 createAdapterEntry），
+    // 一跑就 ReferenceError: neutralizeCuratedDefaultModel is not defined ——
+    // 与本文件被改动的 src 无关，是这条用例自带的引用错误。
+    rh.neutralizeCuratedDefaultModel();
+    rh.neutralizeCacheEconomyStore();
+    rh.neutralizeApiKeyPool();
 
     const a = createAdapterEntry('a', async () => netFail('a'));
     const b = createAdapterEntry('b', async () => netFail('b'));
