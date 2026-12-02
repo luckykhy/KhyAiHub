@@ -50,12 +50,12 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * 任务悬浮胶囊与展开面板共用一个 WindowManager 根窗口。
+ * 桥与任务共用的统一悬浮窗：一个 WindowManager 根窗口，任务/桥两个页签。
  *
- * 数据来源是文件，不是通道：Dart 侧把任务状态写进
+ * 任务数据来源是文件，不是通道：Dart 侧把任务状态写进
  * {@code <docs>/floating/task_state.json}，本服务每 1s 轮询一次。
  * 反向输入写 {@code <docs>/floating/inbox.jsonl}。折叠只隐藏面板子树，
- * 不销毁输入、详情或截图；关闭才移除唯一根 View，任务继续运行。
+ * 不销毁输入、详情或截图；关闭只 detach 统一窗，桥和任务继续运行。
  */
 public class TaskStatusOverlayService extends Service {
     private static final String TAG = "TaskStatusOverlay";
@@ -64,8 +64,6 @@ public class TaskStatusOverlayService extends Service {
     static final String STATE_FILE = "task_state.json";
     static final String INBOX_FILE = "inbox.jsonl";
 
-    private static final long STALE_MS = 2L * 60 * 60 * 1000;
-    private static final long IDLE_STALE_MS = 30_000L;
     private static final long POLL_MS = 1000L;
     private static final int TERMINAL_NOTIFICATION_ID = 0x4b485954;
     private static final String TERMINAL_NOTIFICATION_CHANNEL = "task_terminal";
@@ -77,6 +75,7 @@ public class TaskStatusOverlayService extends Service {
 
     private WindowManager wm;
     private FrameLayout overlayRoot;
+    private static volatile boolean overlayAttached;
     private boolean expanded;
     private int overlayWidthPx;
     private int overlayHeightPx;
@@ -84,6 +83,7 @@ public class TaskStatusOverlayService extends Service {
 
     // Capsule and panel are retained children of overlayRoot.
     private View capsule;
+    private View bridgeIndicator;
     private TextView capsuleSummary;
     private TextView capsuleTimer;
     private ProgressBar capsuleSpinner;
@@ -91,6 +91,22 @@ public class TaskStatusOverlayService extends Service {
 
     private View panel;
     private ScrollView bodyScroll;
+    private LinearLayout tabBar;
+    private Button taskTabButton;
+    private Button bridgeTabButton;
+    private LinearLayout taskBody;
+    private View bridgeBody;
+    private BridgeOverlayContent bridgeContent;
+    private UnifiedOverlayPolicy.Tab selectedTab = UnifiedOverlayPolicy.Tab.TASK;
+    private boolean tabRequested;
+    private boolean bridgeEnabled;
+    private boolean taskEligible;
+    private boolean lastTaskIdle = true;
+    private String lastTaskId = "";
+    private String lastRunId = "";
+    private String lastTerminalEventId = "";
+    private String lastApprovalId = "";
+    private UnifiedOverlayPolicy.TaskSnapshot previousTaskSnapshot;
     private TextView panelPhase;
     private TextView panelTitle;
     private TextView panelTimer;
@@ -133,10 +149,6 @@ public class TaskStatusOverlayService extends Service {
     private volatile String shotBitmapPath = "";
     private String lastShotShownPath = "";
 
-    /** User-dismissed task/idle is sticky across polls until floating resets. */
-    private volatile String closedTaskId = "";
-    private volatile boolean closedIdle = false;
-
     private volatile String notifiedTerminalEventId = "";
     private volatile String notificationTaskId = "";
     private volatile String approvalIdPending;
@@ -144,6 +156,7 @@ public class TaskStatusOverlayService extends Service {
     private String lastHapticApprovalId = "";
 
     public static boolean isRunning() { return running; }
+    public static boolean isAttached() { return running && overlayAttached; }
 
     public static void start(Context c) {
         if (running) return;
@@ -159,12 +172,8 @@ public class TaskStatusOverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        if (!canDrawOverlays()) {
-            Log.w(TAG, "overlay permission denied; service stopped");
-            stopSelf();
-            return;
-        }
-        Log.i(TAG, "service created; state=" + stateFile());
+        Log.i(TAG, "service created; state=" + stateFile()
+                + " overlayPermission=" + canDrawOverlays());
         running = true;
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         polling = true;
@@ -177,6 +186,20 @@ public class TaskStatusOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            if (intent.getBooleanExtra("unified_dismiss", false)) {
+                detachOverlay();
+            }
+            String tab = intent.getStringExtra("unified_tab");
+            if ("BRIDGE".equals(tab)) {
+                selectedTab = UnifiedOverlayPolicy.Tab.BRIDGE;
+                tabRequested = true;
+            } else if ("TASK".equals(tab)) {
+                selectedTab = UnifiedOverlayPolicy.Tab.TASK;
+                tabRequested = true;
+            }
+            if (overlayRoot != null) applySelectedTab();
+        }
         return START_STICKY;
     }
 
@@ -186,7 +209,7 @@ public class TaskStatusOverlayService extends Service {
         polling = false;
         if (poller != null) poller.interrupt();
         handler.post(new Runnable() {
-            public void run() { removeOverlay(); }
+            public void run() { disposeOverlay(); }
         });
         Bitmap b = shotBitmap;
         shotBitmap = null;
@@ -285,7 +308,6 @@ public class TaskStatusOverlayService extends Service {
     // ── Main-thread rendering ───────────────────────────────────────────────
 
     private void applySnapshot(JSONObject snap) {
-        boolean show = false;
         boolean idle = false;
         String phase = "idle", summary = "", source = "local";
         String taskId = "", runId = "", origin = "local", conversationId = "";
@@ -314,35 +336,63 @@ public class TaskStatusOverlayService extends Service {
             lastResult = snap.optString("lastResultExcerpt", "");
             errorMessage = snap.optString("errorMessage", "");
             shotPath = snap.optString("lastScreenshotPath", "");
-            boolean floating = snap.optBoolean("floating", false);
             idle = "idle".equals(phase);
-            boolean terminal = OverlayUi.isTerminal(phase);
-            boolean stale = !terminal && updatedAt > 0
-                    && System.currentTimeMillis() - updatedAt > STALE_MS;
-            if (!floating) {
-                closedIdle = false;
-                closedTaskId = "";
-            } else if (idle) {
-                closedTaskId = "";
-            } else {
-                closedIdle = false;
-            }
-            boolean idleFresh = updatedAt > 0
-                    && System.currentTimeMillis() - updatedAt < IDLE_STALE_MS;
-            show = floating && (idle ? !closedIdle && idleFresh : !stale);
-            Log.i(TAG, "snapshot phase=" + phase + " floating=" + floating
-                    + " idleFresh=" + idleFresh + " show=" + show
-                    + " updatedAt=" + updatedAt);
             JSONArray stepRecords = snap.optJSONArray("steps");
             currentStep = latestStep(stepRecords);
             steps = renderSteps(stepRecords);
             JSONObject pa = snap.optJSONObject("pendingApproval");
-            if (pa != null && show && !idle) {
+            if (pa != null && !idle) {
                 approvalTool = pa.optString("tool", "");
                 approvalId = pa.optString("id", "");
                 approvalTarget = pa.optString("target", "");
             }
         }
+
+        bridgeEnabled = UnifiedOverlayCoordinator.isBridgeEnabled(this);
+        boolean dismissed = UnifiedOverlayCoordinator.isDismissed(this);
+        boolean permission = canDrawOverlays();
+        UnifiedOverlayPolicy.TaskSnapshot policySnapshot = snap == null ? null
+                : new UnifiedOverlayPolicy.TaskSnapshot(
+                        phase, snap.optBoolean("floating", false), updatedAt,
+                        taskId, runId, approvalId, terminalEventId);
+        UnifiedOverlayPolicy.VisibilityResult visibility = UnifiedOverlayPolicy.evaluate(
+                new UnifiedOverlayPolicy.VisibilityInput(
+                        System.currentTimeMillis(), policySnapshot,
+                        bridgeEnabled, dismissed, permission));
+        taskEligible = visibility.taskVisible();
+        if (!taskEligible) {
+            approvalTool = null;
+            approvalId = null;
+            approvalTarget = null;
+        }
+
+        if (visibility.rootVisible()) {
+            if (previousTaskSnapshot == null && !tabRequested) {
+                selectedTab = visibility.defaultTab();
+            }
+            if (UnifiedOverlayPolicy.forcesTaskTab(previousTaskSnapshot, policySnapshot)) {
+                selectedTab = UnifiedOverlayPolicy.Tab.TASK;
+                tabRequested = false;
+            }
+            if (idle && !lastTaskIdle && bridgeEnabled && !tabRequested) {
+                selectedTab = UnifiedOverlayPolicy.Tab.BRIDGE;
+            }
+            if (!taskEligible && selectedTab == UnifiedOverlayPolicy.Tab.TASK
+                    && bridgeEnabled && !tabRequested) {
+                selectedTab = UnifiedOverlayPolicy.Tab.BRIDGE;
+            }
+            if (!bridgeEnabled && selectedTab == UnifiedOverlayPolicy.Tab.BRIDGE) {
+                selectedTab = UnifiedOverlayPolicy.Tab.TASK;
+            }
+            if (tabRequested && taskEligible) tabRequested = false;
+        }
+        previousTaskSnapshot = policySnapshot;
+        lastTaskIdle = idle;
+        lastTaskId = taskId;
+        lastRunId = runId;
+        lastTerminalEventId = terminalEventId;
+        lastApprovalId = approvalId == null ? "" : approvalId;
+
         approvalIdPending = approvalId;
         currentTaskId = taskId;
         currentRunId = runId;
@@ -356,17 +406,18 @@ public class TaskStatusOverlayService extends Service {
         if (snap != null) updateTerminalNotification(taskId, phase, terminalEventId,
                 terminalAtMs, summary, lastResult, errorMessage);
 
-        if (!show) {
-            removeOverlay();
+        Log.i(TAG, "snapshot phase=" + phase + " taskEligible=" + taskEligible
+                + " bridge=" + bridgeEnabled + " dismissed=" + dismissed
+                + " permission=" + permission + " tab=" + selectedTab
+                + " updatedAt=" + updatedAt);
+
+        if (!visibility.rootVisible()) {
+            detachOverlay();
             return;
         }
         if (idle) {
-            closedTaskId = "";
             composingNewTask = false;
             composingTaskId = "";
-        } else if (taskId.equals(closedTaskId)) {
-            removeOverlay();
-            return;
         }
         if (!idle && !OverlayUi.isTerminal(phase)) {
             composingNewTask = false;
@@ -382,6 +433,8 @@ public class TaskStatusOverlayService extends Service {
         refreshPanel(phase, summary, source, stepIndex, totalSteps, currentStep,
                 steps, hint, lastResult, errorMessage, approvalTool,
                 approvalTarget, headerTimer(phase, startedAt, idle), shotPath);
+        if (bridgeContent != null) bridgeContent.refresh();
+        applySelectedTab();
         hapticOnce(terminalEventId, approvalId);
         if (approvalId != null && approvalId.length() > 0 && !expanded) {
             setExpanded(true, "approval");
@@ -508,12 +561,23 @@ public class TaskStatusOverlayService extends Service {
     }
 
     private void refreshCapsule(String phase, String summary, long startedAt, boolean idle) {
+        if (!taskEligible) {
+            capsuleSummary.setText("桥");
+            capsuleSummary.setTextColor(OverlayUi.PRIMARY);
+            capsuleTimer.setText("点按展开");
+            capsuleTimer.setTextColor(OverlayUi.TEXT_SECONDARY);
+            capsuleSpinner.setVisibility(View.GONE);
+            capsuleReturnButton.setVisibility(View.GONE);
+            if (bridgeIndicator != null) bridgeIndicator.setVisibility(View.VISIBLE);
+            capsule.setContentDescription("桥状态悬浮窗，点按展开");
+            return;
+        }
         String status;
         String secondary;
         if (idle) {
             capsuleSummary.setText("新任务");
             status = "新任务";
-            secondary = "点按开始";
+            secondary = bridgeEnabled ? "桥 · 点按展开" : "点按开始";
         } else if ("done".equals(phase)) {
             status = summary.length() == 0 ? "已完成" : summary;
             secondary = "点按展开结果";
@@ -550,6 +614,9 @@ public class TaskStatusOverlayService extends Service {
             capsuleReturnButton.setVisibility(
                     OverlayUi.isTerminal(phase) && !idle ? View.VISIBLE : View.GONE);
         }
+        if (bridgeIndicator != null) {
+            bridgeIndicator.setVisibility(bridgeEnabled ? View.VISIBLE : View.GONE);
+        }
         String action = expanded ? "点按收起任务状态" : "点按展开任务状态";
         capsule.setContentDescription(status + "，" + secondary + "，" + action);
     }
@@ -583,44 +650,65 @@ public class TaskStatusOverlayService extends Service {
     // ── One root, two retained child surfaces ────────────────────────────────
 
     private boolean ensureOverlay() {
-        if (overlayRoot != null) return true;
+        if (!canDrawOverlays()) return false;
         if (wm == null) wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        try {
-            overlayRoot = new FrameLayout(this);
-            buildCapsule();
-            buildPanel();
-            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), Gravity.TOP | Gravity.START);
-            capsule.setLayoutParams(clp);
-            overlayRoot.addView(capsule, clp);
-            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT);
-            overlayRoot.addView(panel, plp);
-            overlayRoot.addView(resizeHandle, new FrameLayout.LayoutParams(
-                    dp(OverlayUi.RESIZE_HANDLE_DP), dp(OverlayUi.RESIZE_HANDLE_DP),
-                    Gravity.BOTTOM | Gravity.END));
-            panel.setVisibility(View.GONE);
-            resizeHandle.setVisibility(View.GONE);
-            trackOverlaySize();
-            int width = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
-                    Math.max(1, usableBounds().width() - dp(16)));
-            overlayWidthPx = width;
-            overlayHeightPx = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
-            overlayRoot.setContentDescription("任务状态悬浮窗");
-            wm.addView(overlayRoot, overlayParams(width, overlayHeightPx,
-                    dp(16), dp(120), false));
-            setExpanded(expanded, "expanded");
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "overlay add failed: " + t);
-            if (overlayRoot != null) {
-                try { wm.removeView(overlayRoot); } catch (Throwable ignored) {}
+        if (overlayRoot == null) {
+            try {
+                bridgeContent = new BridgeOverlayContent(new BridgeOverlayContent.Host() {
+                    public Context context() { return TaskStatusOverlayService.this; }
+                    public void stopBridge() { BridgeService.stop(TaskStatusOverlayService.this); }
+                    public void dismissUnifiedOverlay() { closeFloatingViews(); }
+                    public void openPromptInput() { openBridgePromptInput(); }
+                    public void openAccessibilityRecovery() { openAccessibilityRecovery(); }
+                    public void toast(String message) {
+                        Toast.makeText(TaskStatusOverlayService.this, message, Toast.LENGTH_SHORT).show();
+                    }
+                });
+                overlayRoot = new FrameLayout(this);
+                buildCapsule();
+                buildPanel();
+                FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), Gravity.TOP | Gravity.START);
+                capsule.setLayoutParams(clp);
+                overlayRoot.addView(capsule, clp);
+                FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT);
+                overlayRoot.addView(panel, plp);
+                overlayRoot.addView(resizeHandle, new FrameLayout.LayoutParams(
+                        dp(OverlayUi.RESIZE_HANDLE_DP), dp(OverlayUi.RESIZE_HANDLE_DP),
+                        Gravity.BOTTOM | Gravity.END));
+                panel.setVisibility(View.GONE);
+                resizeHandle.setVisibility(View.GONE);
+                trackOverlaySize();
+                overlayWidthPx = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
+                        Math.max(1, usableBounds().width() - dp(16)));
+                overlayHeightPx = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+                overlayRoot.setContentDescription("khy-os 统一任务与桥悬浮窗");
+            } catch (Throwable t) {
+                Log.w(TAG, "overlay build failed: " + t);
+                disposeOverlay();
+                return false;
             }
-            overlayRoot = null;
-            return false;
         }
+        if (!overlayAttached) {
+            try {
+                wm.addView(overlayRoot, overlayParams(overlayWidthPx, overlayHeightPx,
+                        dp(16), dp(120), false));
+                overlayAttached = true;
+                if (expanded) {
+                    panel.setVisibility(View.VISIBLE);
+                    resizeHandle.setVisibility(View.VISIBLE);
+                }
+                applySelectedTab();
+            } catch (Throwable t) {
+                Log.w(TAG, "overlay attach failed: " + t);
+                overlayAttached = false;
+                return false;
+            }
+        }
+        return true;
     }
 
     private void buildCapsule() {
@@ -636,6 +724,13 @@ public class TaskStatusOverlayService extends Service {
         root.setPadding(dp(12), dp(8), dp(12), dp(8));
         root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
 
+        bridgeIndicator = bridgeContent.createIndicator();
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                dp(44), dp(44));
+        blp.rightMargin = dp(8);
+        bridgeIndicator.setLayoutParams(blp);
+        root.addView(bridgeIndicator);
+
         capsuleSpinner = new ProgressBar(this);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(14), dp(14));
         slp.rightMargin = dp(8);
@@ -648,7 +743,7 @@ public class TaskStatusOverlayService extends Service {
         capsuleSummary.setTextSize(13);
         capsuleSummary.setTypeface(Typeface.DEFAULT_BOLD);
         capsuleSummary.setSingleLine(true);
-        capsuleSummary.setMaxWidth(dp(190));
+        capsuleSummary.setMaxWidth(dp(150));
         capsuleSummary.setEllipsize(TextUtils.TruncateAt.END);
         root.addView(capsuleSummary);
 
@@ -741,10 +836,27 @@ public class TaskStatusOverlayService extends Service {
         Button closeBtn = actionButton("×", new View.OnClickListener() {
             public void onClick(View v) { closeFloatingViews(); }
         }, ButtonTone.SECONDARY);
-        closeBtn.setContentDescription("关闭任务悬浮窗，任务继续在后台运行");
+        closeBtn.setContentDescription("关闭统一悬浮窗，桥和任务继续在后台运行");
         setSquareTouchTarget(closeBtn);
         header.addView(closeBtn);
         root.addView(header);
+
+        tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+        taskTabButton = actionButton("任务", new View.OnClickListener() {
+            public void onClick(View v) { selectTab(UnifiedOverlayPolicy.Tab.TASK); }
+        }, ButtonTone.SECONDARY);
+        bridgeTabButton = actionButton("桥", new View.OnClickListener() {
+            public void onClick(View v) { selectTab(UnifiedOverlayPolicy.Tab.BRIDGE); }
+        }, ButtonTone.SECONDARY);
+        taskTabButton.setContentDescription("显示任务悬浮内容");
+        bridgeTabButton.setContentDescription("显示桥控制内容");
+        tabBar.addView(taskTabButton);
+        tabBar.addView(bridgeTabButton);
+        root.addView(tabBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         bodyScroll = new ScrollView(this);
         bodyScroll.setFillViewport(true);
@@ -758,7 +870,20 @@ public class TaskStatusOverlayService extends Service {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, 0, 0, dp(OverlayUi.RESIZE_HANDLE_DP));
-        bodyScroll.addView(body, new ScrollView.LayoutParams(
+        taskBody = body;
+
+        LinearLayout bodyHost = new LinearLayout(this);
+        bodyHost.setOrientation(LinearLayout.VERTICAL);
+        bodyHost.addView(body, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        bridgeBody = bridgeContent.createPanel();
+        bridgeBody.setPadding(0, 0, 0, dp(OverlayUi.RESIZE_HANDLE_DP));
+        bridgeBody.setVisibility(View.GONE);
+        bodyHost.addView(bridgeBody, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        bodyScroll.addView(bodyHost, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
 
         LinearLayout primaryZone = new LinearLayout(this);
@@ -973,6 +1098,62 @@ public class TaskStatusOverlayService extends Service {
         });
     }
 
+    private void selectTab(UnifiedOverlayPolicy.Tab tab) {
+        if (tab == UnifiedOverlayPolicy.Tab.BRIDGE && selectedTab != tab) {
+            if (inputBox != null) {
+                draftText = inputBox.getText().toString();
+                inputBox.clearFocus();
+                hideIme();
+            }
+        }
+        selectedTab = tab;
+        tabRequested = false;
+        applySelectedTab();
+    }
+
+    private void applySelectedTab() {
+        if (overlayRoot == null || taskBody == null || bridgeBody == null) return;
+        if (!bridgeEnabled && selectedTab == UnifiedOverlayPolicy.Tab.BRIDGE) {
+            selectedTab = UnifiedOverlayPolicy.Tab.TASK;
+        }
+        if (!taskEligible && bridgeEnabled && selectedTab == UnifiedOverlayPolicy.Tab.TASK
+                && !tabRequested) {
+            selectedTab = UnifiedOverlayPolicy.Tab.BRIDGE;
+        }
+        boolean showTask = selectedTab == UnifiedOverlayPolicy.Tab.TASK;
+        boolean showBridge = !showTask && bridgeEnabled;
+        taskBody.setVisibility(showTask ? View.VISIBLE : View.GONE);
+        bridgeBody.setVisibility(showBridge ? View.VISIBLE : View.GONE);
+        taskBody.setImportantForAccessibility(showTask
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        bridgeBody.setImportantForAccessibility(showBridge
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (bridgeIndicator != null) {
+            bridgeIndicator.setVisibility(bridgeEnabled ? View.VISIBLE : View.GONE);
+        }
+        tabBar.setVisibility(bridgeEnabled && taskEligible ? View.VISIBLE : View.GONE);
+        if (taskTabButton != null) {
+            styleButton(taskTabButton, "任务", showTask ? ButtonTone.PRIMARY : ButtonTone.SECONDARY);
+        }
+        if (bridgeTabButton != null) {
+            styleButton(bridgeTabButton, "桥", showBridge ? ButtonTone.PRIMARY : ButtonTone.SECONDARY);
+        }
+        if (showBridge) {
+            panelPhase.setText("桥");
+            panelPhase.setTextColor(OverlayUi.PRIMARY);
+            panelTitle.setText("khy-os 桥");
+            panelTimer.setText("状态、Amoo 与工具控制");
+            headerSpinner.setVisibility(View.GONE);
+        }
+        if (bridgeContent != null) {
+            if (bridgeEnabled && overlayAttached) bridgeContent.startUpdates();
+            else bridgeContent.stopUpdates();
+        }
+        updateOverlayWindowFlags();
+    }
+
     private void setExpanded(boolean want, String reason) {
         if (want == expanded) return;
         expanded = want;
@@ -981,7 +1162,9 @@ public class TaskStatusOverlayService extends Service {
             return;
         }
         if (expanded) {
-            writeTerminalNavigation("deferReturn", reason);
+            if (selectedTab == UnifiedOverlayPolicy.Tab.TASK) {
+                writeTerminalNavigation("deferReturn", reason);
+            }
             capsule.setVisibility(View.GONE);
             panel.setVisibility(View.VISIBLE);
             resizeHandle.setVisibility(View.VISIBLE);
@@ -993,9 +1176,11 @@ public class TaskStatusOverlayService extends Service {
             lp.height = Math.max(minPanelHeight(), Math.min(defaultPanelHeight(), maxPanelHeight()));
             overlayWidthPx = lp.width;
             overlayHeightPx = lp.height;
-            updateOverlayWindowFlags();
-            overlayRoot.requestFocus();
-            panel.requestFocus();
+            applySelectedTab();
+            if (selectedTab == UnifiedOverlayPolicy.Tab.TASK) {
+                overlayRoot.requestFocus();
+                panel.requestFocus();
+            }
             try { wm.updateViewLayout(overlayRoot, lp); } catch (Throwable ignored) {}
             // Rendering already ran before expansion; only phase-dependent composer
             // policy needs refreshing here (do not overwrite the current title/timer).
@@ -1011,6 +1196,7 @@ public class TaskStatusOverlayService extends Service {
             resizeHandle.setVisibility(View.GONE);
             panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             capsule.setVisibility(View.VISIBLE);
+            applySelectedTab();
             WindowManager.LayoutParams lp =
                     (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
             lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
@@ -1027,39 +1213,54 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
-    /** Collapsed non-focusable; expanded focusable with resize-on-IME. */
+    /** Collapsed or Bridge tab stays non-focusable; Task tab owns IME focus. */
     private void updateOverlayWindowFlags() {
         if (overlayRoot == null) return;
         try {
             WindowManager.LayoutParams lp =
                     (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
+            boolean focusable = expanded && selectedTab == UnifiedOverlayPolicy.Tab.TASK;
             lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-            if (!expanded) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            if (!focusable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             if (expanded) {
                 lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
             } else {
                 lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
             }
-            lp.softInputMode = expanded
+            lp.softInputMode = focusable
                     ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                     : WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED;
             wm.updateViewLayout(overlayRoot, lp);
         } catch (Throwable ignored) {}
     }
 
-    private void removeOverlay() {
-        if (overlayRoot != null) {
-            hideIme();
+    private void detachOverlay() {
+        if (inputBox != null) draftText = inputBox.getText().toString();
+        hideIme();
+        if (bridgeContent != null) bridgeContent.stopUpdates();
+        if (overlayRoot != null && overlayAttached) {
             try { wm.removeView(overlayRoot); } catch (Throwable ignored) {}
         }
+        overlayAttached = false;
+    }
+
+    private void disposeOverlay() {
+        detachOverlay();
         overlayRoot = null;
         capsule = null;
+        bridgeIndicator = null;
         capsuleSummary = null;
         capsuleTimer = null;
         capsuleSpinner = null;
         capsuleReturnButton = null;
         panel = null;
         bodyScroll = null;
+        tabBar = null;
+        taskTabButton = null;
+        bridgeTabButton = null;
+        taskBody = null;
+        bridgeBody = null;
+        bridgeContent = null;
         panelPhase = null;
         panelTimer = null;
         headerSpinner = null;
@@ -1118,20 +1319,42 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
-    /** 用户主动关掉悬浮窗：只隐藏 UI，任务继续。 */
-    private void closeFloatingViews() {
-        if ("idle".equals(currentPhase)) {
-            closedIdle = true;
-        } else {
-            closedTaskId = currentTaskId;
+    private void openBridgePromptInput() {
+        try {
+            setExpanded(false, "bridgePrompt");
+            Intent intent = new Intent(this, PromptInputActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable t) {
+            Toast.makeText(this, "无法打开输入页：" + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
-        removeOverlay();
-        String message = "idle".equals(currentPhase)
-                ? "悬浮胶囊已收起，可到设置重新开启"
-                : OverlayUi.isTerminal(currentPhase)
-                    ? "悬浮窗已收起，可点通知返回执行页"
-                    : "悬浮窗已收起，任务仍在后台跑";
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void openAccessibilityRecovery() {
+        try {
+            setExpanded(false, "accessibility");
+            com.khyos.khy_os_client.MainActivity.pendingRouteRequest = "permission-center";
+            Intent intent = new Intent(this, com.khyos.khy_os_client.MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        } catch (Throwable t) {
+            try {
+                Intent fallback = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(fallback);
+            } catch (Throwable ignored) {
+                Toast.makeText(this, "无法打开无障碍设置页", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    /** 用户主动关掉统一悬浮窗：桥与任务继续运行。 */
+    private void closeFloatingViews() {
+        UnifiedOverlayCoordinator.dismiss(this);
+        detachOverlay();
+        Toast.makeText(this,
+                "统一悬浮窗已收起；桥和任务继续运行，可在设置重新显示",
+                Toast.LENGTH_SHORT).show();
     }
 
     /** 显式返回：先登记延后返回，再沿用原 openStatus + Activity 契约。 */

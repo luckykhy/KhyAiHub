@@ -335,6 +335,19 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       }
       await AppConfig.save(floatingOverlayEnabled: value);
       await FloatingTaskHub.instance.setFloatingEnabled(value);
+      if (value) {
+        final shown = await DeviceControl.taskOverlayShow();
+        if (!mounted) return;
+        if (!shown.ok) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                shown.message.isNotEmpty ? shown.message : '统一悬浮窗未能显示',
+              ),
+            ),
+          );
+        }
+      }
       if (!mounted) return;
       setState(() => _floatingOn = value);
     } finally {
@@ -1445,7 +1458,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
               _entrySwitch(
                 icon: Icons.picture_in_picture_alt_outlined,
                 title: '任务进度胶囊',
-                subtitle: _floatingOn ? '开启：空闲时可输入新任务，执行时显示进度' : '关闭：不显示任务进度胶囊',
+                subtitle: _floatingOn
+                    ? '开启：在同一悬浮窗中显示任务进度与新任务入口'
+                    : '关闭：隐藏统一悬浮窗中的任务内容',
                 value: _floatingOn,
                 busy: _floatingBusy,
                 onChanged: _toggleFloatingOverlay,
@@ -1455,9 +1470,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 icon: Icons.picture_in_picture_alt,
                 title: '桥控制悬浮框',
                 subtitle: (_bridgeStatus?.overlayRunning ?? false)
-                    ? '显示中：用于桥状态与 Amoo 入口'
+                    ? '显示中：同一悬浮窗中的桥状态与 Amoo 入口'
                     : (_bridgeStatus?.overlayGranted ?? false)
-                    ? '已授权，当前未显示'
+                    ? '已授权，当前未显示桥内容'
                     : '未授权：用于桥状态与 Amoo 入口',
                 value: _bridgeStatus?.overlayRunning ?? false,
                 busy: _overlayBusy,

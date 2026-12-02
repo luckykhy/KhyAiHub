@@ -1445,9 +1445,14 @@ class DeviceControl {
     return _bridgeCall('overlayShow', 'shown');
   }
 
-  /// 只隐藏悬浮框，不停桥。
+  /// 只隐藏统一悬浮窗中的桥内容，不停桥。
   static Future<BridgeCallResult> overlayHide() async {
     return _bridgeCall('overlayHide', 'hidden');
+  }
+
+  /// 显示统一悬浮窗中的任务内容，不改变桥内容偏好。
+  static Future<BridgeCallResult> taskOverlayShow() async {
+    return _bridgeCall('taskOverlayShow', 'shown');
   }
 
   /// 桥这一族方法的统一收口：一律 `result.success(Map)`，布尔键 + message

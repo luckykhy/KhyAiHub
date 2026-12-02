@@ -11,7 +11,7 @@ const kDriverDisabledKeyPrefix = 'driver_disabled_';
 
 /// Flutter → 原生的禁用写入通道（§5.1 第 4 条）。
 ///
-/// 缺了这一环，原生 SharedPreferences 里永远没有这个键——BridgeOverlayService
+/// 缺了这一环，原生 SharedPreferences 里永远没有这个键——UnifiedOverlayCoordinator
 /// 的先例就是「被 Flutter 经 MethodChannel 显式调 setEnabled」，不是原生猜的。
 class DriverChannel {
   static const channel = MethodChannel('com.khyos.khy_os_client/device');
@@ -38,7 +38,11 @@ class DriverChannel {
 ///
 /// 纯函数而不是散在 UI 里：名单的增删语义（重复禁用不重复、解除未禁用的
 /// 不变）要在 VM 上钉死，而 UI 状态机做不到可测。
-List<String> toggleDisabled(List<String> current, String driverId, bool enabled) {
+List<String> toggleDisabled(
+  List<String> current,
+  String driverId,
+  bool enabled,
+) {
   final next = List<String>.of(current);
   if (enabled) {
     next.remove(driverId);

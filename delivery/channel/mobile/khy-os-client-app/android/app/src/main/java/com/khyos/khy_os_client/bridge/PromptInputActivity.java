@@ -18,7 +18,7 @@ import android.widget.Toast;
  * L4 提示词输入页（[DESIGN-ARCH-208] 期 3，方案 B）。
  *
  * 为什么是独立 Activity，而不是把 EditText 塞进悬浮面板：面板与气泡共用
- * FLAG_NOT_FOCUSABLE（BridgeOverlayService.params()），摘掉它会抢输入法焦点，
+ * FLAG_NOT_FOCUSABLE（统一悬浮窗的 Bridge 页），摘掉它会抢输入法焦点，
  * 且 AmooLoop.ask() 的 amoo 前台预检会随之失败。把输入收进 App 内的一次界面
  * 跳转，悬浮窗就能始终保持纯展示态（F5 / F6 不被破坏）。
  *
@@ -140,7 +140,7 @@ public class PromptInputActivity extends Activity {
         // 之后不知道该等 3 秒还是 6 分钟，而按钮上写着的是同一个词。
         //
         // 「加入队列」两条路都一样：命令进队后由面板「发送下一笔」按同一判据
-        // 分流（BridgeOverlayService.queueHeadIsCommand），这里不提前判第二次。
+        // 分流（BridgeOverlayContent.queueHeadIsCommand），这里不提前判第二次。
         String result;
         if (!immediate) {
             result = "已排入队列（第 " + AmooLoop.enqueuePrompt(p, false) + " 位）";

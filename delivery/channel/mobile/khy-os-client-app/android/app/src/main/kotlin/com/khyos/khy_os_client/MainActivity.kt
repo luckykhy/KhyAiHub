@@ -29,7 +29,7 @@ import com.khyos.khy_os_client.bridge.KhyConsole
 import com.khyos.khy_os_client.bridge.LoopModes
 import com.khyos.khy_os_client.bridge.AmooLoop
 import com.khyos.khy_os_client.bridge.AmooOpenAiServer
-import com.khyos.khy_os_client.bridge.BridgeOverlayService
+import com.khyos.khy_os_client.bridge.UnifiedOverlayCoordinator
 import com.khyos.khy_os_client.bridge.BridgeService
 import com.khyos.khy_os_client.bridge.BridgeLinkState
 import com.khyos.khy_os_client.bridge.BridgeDriverState
@@ -457,6 +457,7 @@ class MainActivity : FlutterActivity() {
                 "bridgeStop" -> bridgeStop(result)
                 "overlayShow" -> overlayShow(result)
                 "overlayHide" -> overlayHide(result)
+                "taskOverlayShow" -> taskOverlayShow(result)
                 "requestAllFiles" -> requestAllFiles(result)
                 // 出向链路（断点一）：Dart 侧持有 ws 客户端，原生侧只存「链路此刻
                 // 什么状态」这一份事实，供 status.json / pc_reachable 读取。
@@ -611,7 +612,7 @@ class MainActivity : FlutterActivity() {
                 // --- driver 禁用门（§5.1 第 4 条：Flutter→原生的写入通道）---
                 //
                 // 没有这一环，原生 SharedPreferences 里永远没有 driver_disabled_*
-                // 键——设置里拨了开关，六方法照跑。BridgeOverlayService 的先例
+                // 键——设置里拨了开关，六方法照跑。统一悬浮窗偏好的先例
                 // 就是「被 Flutter 经 MethodChannel 显式调 setEnabled」。
                 "setDriverEnabled" -> {
                     val id = call.argument<String>("driverId") ?: ""
@@ -1195,7 +1196,7 @@ class MainActivity : FlutterActivity() {
      * tree (overlay's 「点此恢复」), and forget it. Empty string = nothing to do;
      * the Dart side polls this on resume, and "nothing" must be ordinary.
      *
-     * Currently only "permission-center" is produced (BridgeOverlayService).
+     * Currently only "permission-center" is produced (BridgeOverlayContent).
      * Unknown values are consumed and dropped by the Dart side — an old APK's
      * Flutter tree must not crash on a route name it doesn't know.
      */
@@ -2541,7 +2542,7 @@ class MainActivity : FlutterActivity() {
             "tokenPersisted" to HttpBridge.persisted(),
             "uiReady" to Tools.uiReady(),
             "toolCount" to Tools.NAMES.size,
-            "overlayRunning" to BridgeOverlayService.isRunning(),
+            "overlayRunning" to UnifiedOverlayCoordinator.isBridgeSurfaceRunning(this),
             "overlayGranted" to (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)),
             "allFiles" to (Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()),
             // PC 最近是否在协作。false 表示手机在独立工作，不是故障。
@@ -2743,14 +2744,10 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 只显示悬浮框，不动桥。
+     * 显示统一悬浮窗并启用桥内容，不动桥服务。
      *
-     * 必须先查权限再起服务：BridgeOverlayService.onCreate 在没有 SYSTEM_ALERT_WINDOW
-     * 时会 running=false + stopSelf。不预查就会回 shown=true 而屏上什么都没有——
-     * 状态位与事实分叉，比没有这个开关更糟。
-     *
-     * startForUser 标记「用户自己要的」：这一颗悬浮框此后不再随桥的停止而被收回
-     * （见 BridgeOverlayService.stopWithBridge）。
+     * 必须先查权限再起服务：没有 SYSTEM_ALERT_WINDOW 时只继续任务轮询/通知，
+     * 不 attach 窗口。显式 show 同时清除用户对统一窗的关闭标记。
      */
     private fun overlayShow(result: MethodChannel.Result) {
         try {
@@ -2758,30 +2755,34 @@ class MainActivity : FlutterActivity() {
                 result.success(mapOf("shown" to false, "message" to "没有悬浮窗权限"))
                 return
             }
-            BridgeOverlayService.setEnabled(this, true)
-            BridgeOverlayService.startForUser(this)
+            UnifiedOverlayCoordinator.showForUser(this)
             result.success(mapOf("shown" to true))
         } catch (e: Exception) {
             result.success(mapOf("shown" to false, "message" to e.message))
         }
     }
 
-    /**
-     * 只隐藏悬浮框，不停桥。
-     *
-     * 偏好写盘在 BridgeOverlayService.setEnabled 里走 SharedPreferences.apply()：
-     * apply() 在后台线程落盘，这条 platform 主线程不等盘。用 commit() 就等于把一次
-     * 同步 IO 加到方法通道上。
-     *
-     * 显式 stop 会清掉 userOwned：用户自己关的东西，桥下次重建时不该把它拉回来。
-     */
+    /** 只隐藏统一窗内的桥内容，不停桥，也不停任务轮询/通知。 */
     private fun overlayHide(result: MethodChannel.Result) {
         try {
-            BridgeOverlayService.setEnabled(this, false)
-            BridgeOverlayService.stop(this)
+            UnifiedOverlayCoordinator.hideBridgeContent(this)
             result.success(mapOf("hidden" to true))
         } catch (e: Exception) {
             result.success(mapOf("hidden" to false, "message" to e.message))
+        }
+    }
+
+    /** 设置页开启任务内容：清除统一窗关闭标记，不改变桥内容偏好。 */
+    private fun taskOverlayShow(result: MethodChannel.Result) {
+        try {
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                result.success(mapOf("shown" to false, "message" to "没有悬浮窗权限"))
+                return
+            }
+            UnifiedOverlayCoordinator.showTaskContent(this)
+            result.success(mapOf("shown" to true))
+        } catch (e: Exception) {
+            result.success(mapOf("shown" to false, "message" to e.message))
         }
     }
 
@@ -3516,7 +3517,7 @@ class MainActivity : FlutterActivity() {
         // 即清空（同 consumeSharedText 的契约），重放旧路由会把用户拽回他不想去
         // 的页。进程字段而非 intent extra：悬浮窗 service 与本 Activity 同进程，
         // 同进程内静态可靠；跨进程就走 intent 了。取值约定见 consumePendingRoute。
-        // @JvmField：写入方是 Java（BridgeOverlayService），没有它 Kotlin companion
+        // @JvmField：写入方是 Java（BridgeOverlayContent），没有它 Kotlin companion
         // 属性在 Java 侧只能走 Companion.get/set，直呼 MainActivity.pendingRouteRequest
         // 会报 private 访问控制——上一轮编译就是被这个拦下的。
         @JvmField
