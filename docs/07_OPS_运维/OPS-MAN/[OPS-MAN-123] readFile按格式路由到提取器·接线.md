@@ -1,8 +1,8 @@
 # [OPS-MAN-123] readFile 按格式路由到已存在提取器 · 接线（让 khy 真正「读」各种格式，而非拒绝/卡死）
 
 > 本文件为手写维护文档（此层是工具接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-121。
-> 编排逻辑改在 `services/backend/src/tools/readFileFormatRouter.js`（纯叶·async·DI 可测），
-> 接线改在 `services/backend/src/tools/readFile.js` 的 `execute`。
+> 编排逻辑改在 `runtime/node/backend/src/tools/readFileFormatRouter.js`（纯叶·async·DI 可测），
+> 接线改在 `runtime/node/backend/src/tools/readFile.js` 的 `execute`。
 
 ## 这一层闭合什么：把已存在的提取器能力接进读工具
 

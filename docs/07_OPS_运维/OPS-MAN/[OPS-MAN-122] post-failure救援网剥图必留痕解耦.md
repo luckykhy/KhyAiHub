@@ -86,7 +86,7 @@ prep 期视觉路由亦已穷尽更优选项）。这是与 prep 期 Site1/Site2
 
 ## 验证
 
-- 纯叶 + 接线：`node --test services/backend/tests/gateway/visionRescueStripFloorWiring.test.js`（4/4）：
+- 纯叶 + 接线：`node --test runtime/node/backend/tests/gateway/visionRescueStripFloorWiring.test.js`（4/4）：
   - A) 救援网触发 + OCR 无文本 + 底线门**开**（默认）→ 剥图 + 注入底线（`[图像无法读取]` +
     「绝不能说没有收到图片」）+ 下游文本适配器据实作答；
   - B) 底线门**关**（`KHY_VISION_RESCUE_STRIP_FLOOR=off`）→ **逐字节回退**（裸图存活到下游、无痕）；

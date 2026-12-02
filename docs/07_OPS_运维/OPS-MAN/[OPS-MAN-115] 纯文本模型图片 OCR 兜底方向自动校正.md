@@ -65,7 +65,7 @@ conf ≈ 51、两行乱码 conf ≈ 62——**≥60 的那部分恰好逃过 OPS
 
 ## 验证
 
-- 纯叶：`node --test services/backend/tests/gateway/ocrOrientationNotice.test.js`（13/13）。
+- 纯叶：`node --test runtime/node/backend/tests/gateway/ocrOrientationNotice.test.js`（13/13）。
 - 接线（断桥闭合）：`imageOcrOrientationWiring.test.js`（3/3，自带录制 adapter + DI）。
 - **真实图片核验（`/goal` 要求）**：`ocrOrientationRecovery.test.js`（3/3，0 skip），
   用 PIL 渲染 "INVOICE ACME 2026" / "TOTAL USD 1234" 再旋转，在**无多模态模型**的纯 OCR 路径上：

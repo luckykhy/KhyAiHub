@@ -28,7 +28,7 @@
 
 独立 default-on 门 `KHY_OCR_USAGE_FOOTNOTE`,与 `KHY_OCR_USAGE_DISCLOSURE` 正交、可各自独立开关。
 
-1. **纯叶** `services/backend/src/services/gateway/ocrUsageFootnote.js`:
+1. **纯叶** `runtime/node/backend/src/services/gateway/ocrUsageFootnote.js`:
    - `isFootnoteEnabled(env)` — 门控,default-on,仅 CANON off-words `{0,false,off,no}` 关。
    - `answerAlreadyDisclosesOcr(content)` — 正文是否**已经**披露 OCR(命中拉丁 `OCR` 大小写不敏感 /
      中文「光学字符识别 / 光学识别 / 文字识别」)。命中 → 模型已合规 → 无需脚注(保持无感)。
@@ -59,9 +59,9 @@
 ## 三、验收门禁(B2 目标驱动,全绿才回报)
 
 ```
-node --check services/backend/src/services/gateway/ocrUsageFootnote.js
-node --check services/backend/src/services/gateway/aiGatewayGenerateMethod.js
-node --check services/backend/src/services/flagRegistry.js
+node --check runtime/node/backend/src/services/gateway/ocrUsageFootnote.js
+node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 npm run test:ocr-usage-footnote          # 21/21(纯叶 13 + wiring 6 + 真图 2)
 npm run test:maintainer:safety           # 聚合并入,全绿
 npm run arch:god                         # 改动文件不得新增超限(aiGatewayGenerateMethod 为 pre-existing 超限,additive 允许)

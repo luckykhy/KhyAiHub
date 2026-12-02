@@ -1,8 +1,8 @@
 # [OPS-MAN-129] readFile 伪文件系统（/proc·/sys）有界超时读 · 接线（让 khy 不再因读到会阻塞的 /proc 伪文件而永久卡死）
 
 > 本文件为手写维护文档（此层是工具接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-121 / OPS-MAN-123 / OPS-MAN-125。
-> 判定 + 有界读改在 `services/backend/src/tools/pseudoFileReadGuard.js`（纯叶·绝不抛），
-> 接线改在 `services/backend/src/tools/readFile.js` 的 `execute`。
+> 判定 + 有界读改在 `runtime/node/backend/src/tools/pseudoFileReadGuard.js`（纯叶·绝不抛），
+> 接线改在 `runtime/node/backend/src/tools/readFile.js` 的 `execute`。
 
 ## 这一层闭合什么：按「文件位置」拦下会永久阻塞的**常规**伪文件（第四条卡死向量）
 

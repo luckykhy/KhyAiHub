@@ -3,8 +3,8 @@
 > **隶属**：本文属 **还原子系统**（23 篇，5 组；其中 18 篇由 `scripts/restore/*.js --gen-doc` 生成），总纲与 scope 裁决见 `[OPS-MAN-207] 还原子系统总纲`。
 
 > 本文件为手写维护文档（此层是 bundled 运行时接线，无 `--gen-doc` 生成器）。
-> 裁决逻辑改在 `services/backend/src/services/restorePreflightCheck.js`，
-> 接线改在 `services/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
+> 裁决逻辑改在 `runtime/node/backend/src/services/restorePreflightCheck.js`，
+> 接线改在 `runtime/node/backend/src/cli/handlers/publish.js` 的 `_restoreFromSnapshot`。
 
 ## 这一层闭合什么：把 OPS-105 / OPS-110 的能力真正接进运行时 restore
 

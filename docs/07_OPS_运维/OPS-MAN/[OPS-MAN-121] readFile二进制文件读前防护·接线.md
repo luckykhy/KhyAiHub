@@ -1,8 +1,8 @@
 # [OPS-MAN-121] readFile 二进制/压缩文件读前防护 · 接线（止住把 tar.gz 当文本注入模型导致卡死）
 
 > 本文件为手写维护文档（此层是工具接线，无 `--gen-doc` 生成器）。
-> 判定逻辑改在 `services/backend/src/tools/readBinaryGuard.js`（纯叶），
-> 接线改在 `services/backend/src/tools/readFile.js` 的 `execute`。
+> 判定逻辑改在 `runtime/node/backend/src/tools/readBinaryGuard.js`（纯叶），
+> 接线改在 `runtime/node/backend/src/tools/readFile.js` 的 `execute`。
 
 ## 这一层闭合什么：把已存在的 `detectFile.isBinary` 能力接进读工具
 

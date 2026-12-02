@@ -28,7 +28,7 @@ extractImageOcrDetails(images, { maxImages: 3, maxChars: 1200 })
 
 ## 二、修复(全 additive,逐字节可回退)
 
-### 纯叶 `services/backend/src/services/gateway/ocrCoverageNotice.js`
+### 纯叶 `runtime/node/backend/src/services/gateway/ocrCoverageNotice.js`
 
 - `computeCoverage({ totalImages, ocrTextCount, maxImages })` → 纯算术推出
   `{ total, cap, attempted, withText, omitted, unreadable }`;非法输入一律夹紧到 0,绝不抛。
@@ -40,7 +40,7 @@ extractImageOcrDetails(images, { maxImages: 3, maxChars: 1200 })
 - 门 `KHY_OCR_COVERAGE_NOTICE`(default-on),登记于 `flagRegistry.js`(与 sibling
   `KHY_OCR_LOW_CONFIDENCE_CAVEAT` 并列)。
 
-### 接线 `services/backend/src/services/gateway/aiGatewayGenerateMethod.js`
+### 接线 `runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js`
 
 新增助手 `_appendOcrCoverageNotice(prompt, { totalImages, ocrTextCount, maxImages })`(fail-soft),
 在**三处** OCR 注入点、紧随 `_appendOcrLowConfidenceCaveat` 之后、`_appendVisionKeyOffer` 之前追加:
@@ -65,8 +65,8 @@ extractImageOcrDetails(images, { maxImages: 3, maxChars: 1200 })
 
 ```
 npm run test:ocr-coverage-notice     # 叶 15/15 + 接线 4/4
-node --check services/backend/src/services/gateway/ocrCoverageNotice.js
-node --check services/backend/src/services/gateway/aiGatewayGenerateMethod.js
+node --check runtime/node/backend/src/services/gateway/ocrCoverageNotice.js
+node --check runtime/node/backend/src/services/gateway/aiGatewayGenerateMethod.js
 ```
 
 接线端到端(真实 `gateway.generate`,DI 解耦 totalImages 与 ocrTextCount):

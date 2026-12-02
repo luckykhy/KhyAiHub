@@ -28,7 +28,7 @@ gpt-4o → keep(图保留到主级联) → 运行时某适配器 404 model_not_f
 
 ## 二、修复(全 additive · 独立 default-on 门 KHY_OCR_RESCUE_STATUS · 门关逐字节回退)
 
-- 纯叶 `services/backend/src/services/gateway/ocrRescueStatusNotice.js`:
+- 纯叶 `runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js`:
   - `isRescueStatusEnabled(env)` — 读门 `KHY_OCR_RESCUE_STATUS`(异常保守 false,绝不抛)。
   - `buildOcrRescueStatus({ count, adapterName, env })` — 门开且 `count>0` 时返回实时状态串
     `检测到图片输入：{adapterName} 不支持图像识别，已降级用本地 OCR 成功提取 {N 张图片}文本并据此作答`;

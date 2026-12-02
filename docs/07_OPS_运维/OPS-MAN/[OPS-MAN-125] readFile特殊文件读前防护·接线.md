@@ -1,8 +1,8 @@
 # [OPS-MAN-125] readFile 特殊文件（FIFO/套接字/设备）读前防护 · 接线（让 khy 不再因读到会阻塞的非常规文件而永久卡死）
 
 > 本文件为手写维护文档（此层是工具接线，无 `--gen-doc` 生成器）。承接 OPS-MAN-121 / OPS-MAN-123。
-> 判定逻辑改在 `services/backend/src/tools/specialFileReadGuard.js`（纯叶·零 IO·绝不抛），
-> 接线改在 `services/backend/src/tools/readFile.js` 的 `execute`。
+> 判定逻辑改在 `runtime/node/backend/src/tools/specialFileReadGuard.js`（纯叶·零 IO·绝不抛），
+> 接线改在 `runtime/node/backend/src/tools/readFile.js` 的 `execute`。
 
 ## 这一层闭合什么：按「文件类型」拦下会永久阻塞的读
 
