@@ -3,7 +3,7 @@
 
 > `khy skill add <源>` 从 GitHub 等仓库把一个技能（skill）拉取并落盘到 khy 的技能目录，对齐 `npx skills add <repo>` 的体验。khy 原生就认识 `SKILL.md` / `manifest.json` 并在 `<dataHome>/skills` 下自动发现，本命令补上「从仓库拉取」这一步。
 >
-> 实现依据（核实来源）：源写法解析见 `services/backend/src/skills/skillSourceSpec.js`；拉取/落盘 IO 见 `services/backend/src/services/skillInstallService.js`；落盘复制见 `services/backend/src/services/skillPackageService.js`；自动发现与加载见 `services/backend/src/skills/skillLoader.js` 与 `services/backend/src/skills/index.js`。
+> 实现依据（核实来源）：源写法解析见 `runtime/node/backend/src/skills/skillSourceSpec.js`；拉取/落盘 IO 见 `runtime/node/backend/src/services/skillInstallService.js`；落盘复制见 `runtime/node/backend/src/services/skillPackageService.js`；自动发现与加载见 `runtime/node/backend/src/skills/skillLoader.js` 与 `runtime/node/backend/src/skills/index.js`。
 
 ---
 
@@ -91,7 +91,7 @@ khy 启动时按优先级链发现技能（核实自 `skillLoader.discoverSkills
 
 1. 项目级：`<项目>/.khy/skills/`，其次遗留 `<项目>/.khyquant/skills/`
 2. 用户级：`<dataHome>/skills/`、`~/.khy/skills/`，其次遗留 `~/.khyquant/skills/`
-3. 内置：`services/backend/src/skills/`
+3. 内置：`runtime/node/backend/src/skills/`
 4. Claude Code 桥接（门控 `KHY_CC_SKILL_BRIDGE`，默认开）：追加在最后，保证 khy 原生 `SKILL.md` 始终优先。
 
 `index.js` 走 `manifest.json` 为主的加载；`skillLoader` 兜底加载遗留的 `SKILL.md` 格式，两者合并（manifest 优先）。

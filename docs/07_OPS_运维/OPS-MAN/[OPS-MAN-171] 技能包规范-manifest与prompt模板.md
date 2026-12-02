@@ -3,7 +3,7 @@
 
 > 本文说明 khy 技能包（skill package）的目录结构与字段规范，并给出可直接复制的模板。khy 支持两种等价的技能描述方式：**目录式（`manifest.json` + `prompt.md`）** 与 **单文件式（`SKILL.md` + YAML frontmatter）**。
 >
-> 实现依据（核实来源）：目录式加载与字段归一见 `services/backend/src/skills/index.js`（`_buildSkill`）；单文件式解析见 `services/backend/src/skills/skillLoader.js`（`parseSkillFile` / `_parseYamlSimple` / `validateSkill`）；发现优先级见两者的发现函数；落盘命名见 `services/backend/src/services/skillPackageService.js`。
+> 实现依据（核实来源）：目录式加载与字段归一见 `runtime/node/backend/src/skills/index.js`（`_buildSkill`）；单文件式解析见 `runtime/node/backend/src/skills/skillLoader.js`（`parseSkillFile` / `_parseYamlSimple` / `validateSkill`）；发现优先级见两者的发现函数；落盘命名见 `runtime/node/backend/src/services/skillPackageService.js`。
 
 ---
 

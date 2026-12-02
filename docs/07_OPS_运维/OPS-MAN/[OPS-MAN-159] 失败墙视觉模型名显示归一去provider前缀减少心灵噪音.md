@@ -52,7 +52,7 @@ if (modelId) {
   - 叶级 A–E：门开去前缀 / 门关 byte-revert / null·空·空白无模型行且不抛 / 裸名幂等 / 源级接线断言。
   - 端到端 F–G（harness：级联全失败 + OCR 读空 → 墙可见）：门开墙模型行无 `glm/` 含裸名 + 答复成功；
     门关墙模型行逐字节回退带前缀 + 答复成功。
-- `node --check services/backend/src/services/gateway/visionFailureSummary.js` → OK
+- `node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js` → OK
 - 既有 `visionFailureSummaryOcrSuppress*`（2+4）零回归；CLI `visionNoticeDedup*`（7+3）零回归
   （它们喂合成串测 REPL 去重，不调 `buildVisionFailureMessage`）。
 

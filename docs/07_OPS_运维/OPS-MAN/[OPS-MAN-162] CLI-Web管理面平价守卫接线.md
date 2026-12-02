@@ -5,7 +5,7 @@
 
 ## 一句话
 
-`services/backend/src/services/management/parityGuard.js` 的 `checkParity()` 是一枚**全实现的纯只读平价核验器**——证明 CLI 与 Web 通过同一 `registry` 漏斗管理同一批资源、两个面永不矛盾——但此前**仓库零生产消费者**(只有自身单测),能力完全休眠。本次给它接上设计意图里缺失的那个消费者:一道 CI/提交期守卫,把三条平价不变量锁死。
+`runtime/node/backend/src/services/domain/project/management/parityGuard.js` 的 `checkParity()` 是一枚**全实现的纯只读平价核验器**——证明 CLI 与 Web 通过同一 `registry` 漏斗管理同一批资源、两个面永不矛盾——但此前**仓库零生产消费者**(只有自身单测),能力完全休眠。本次给它接上设计意图里缺失的那个消费者:一道 CI/提交期守卫,把三条平价不变量锁死。
 
 ## 孤儿判据
 
@@ -24,7 +24,7 @@
 
 ## 改动(全 additive·零运行时改动·零门控)
 
-- 新增 `services/backend/tests/services/management/parityGuardWiring.test.js`(node:test):
+- 新增 `runtime/node/backend/tests/services/management/parityGuardWiring.test.js`(node:test):
   - **叶纯函数单元**(deps 注入伪 registry/schema):证明每类违例都被检出(守卫有牙)——一致→ok / `SOURCE_CONFLICT` / `CLI_PARITY` 子命令集合不等 / 缺 `list` / `NO_IMPL` / `NO_CAPABILITIES` / `MISSING_CONTRACT`。
   - **接线守卫**(真 `management/index` registry + 真 `constants/commandSchema`):`checkParity().ok === true` 锁死当前 live 不变量。
 - `package.json` 的 `test:maintainer:safety` 聚合套件追加该测试 = 首个真生产消费者,CI 每跑。
@@ -34,8 +34,8 @@
 ## 验收(全绿)
 
 ```
-node --check services/backend/tests/services/management/parityGuardWiring.test.js   # OK
-node --test  services/backend/tests/services/management/parityGuardWiring.test.js   # 8/8 pass
+node --check runtime/node/backend/tests/services/management/parityGuardWiring.test.js   # OK
+node --test  runtime/node/backend/tests/services/management/parityGuardWiring.test.js   # 8/8 pass
 npm run check:maintainer:safety                                              # EXIT0
 node scripts/check-change-safety.js <本次切片文件…>                                  # no findings
 ```

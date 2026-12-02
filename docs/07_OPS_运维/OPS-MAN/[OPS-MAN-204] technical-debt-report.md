@@ -61,14 +61,14 @@
 
 | 文件 | 修改内容 |
 |------|----------|
-| services/backend/src/bridge/bridgeServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| services/backend/src/services/aiManagementServer.js | 添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED |
-| services/backend/src/services/domain/messaging/mcp/mcpHttpServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| services/backend/src/services/gateway/adapters/webRelayAdapter.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| services/backend/src/services/gateway/proxyServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| services/backend/src/services/gateway/traffic-stream.js | 添加 SIGTERM handler + drain/DB close 注释 |
-| services/backend/src/services/daemonEntry.js | 添加 drain/DB close 注释 + /api/ready 端点 |
-| services/backend/src/services/aiManagementGatewayAdmin.js | 添加 WEBHOOK_MAX_RETRIES 常量 |
+| runtime/node/backend/src/bridge/bridgeServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| runtime/node/backend/src/services/aiManagementServer.js | 添加 SIGTERM handler + /ready 端点 + WEBHOOK_MAX_RETRIES + VIRUS_SCAN_ENABLED |
+| runtime/node/backend/src/services/domain/messaging/mcp/mcpHttpServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| runtime/node/backend/src/services/gateway/adapters/webRelayAdapter.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| runtime/node/backend/src/services/gateway/proxyServer.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| runtime/node/backend/src/services/gateway/traffic-stream.js | 添加 SIGTERM handler + drain/DB close 注释 |
+| runtime/node/backend/src/services/daemonEntry.js | 添加 drain/DB close 注释 + /api/ready 端点 |
+| runtime/node/backend/src/services/aiManagementGatewayAdmin.js | 添加 WEBHOOK_MAX_RETRIES 常量 |
 | scripts/ci/check-auth-session.js | 修复 AUTH-002 假阳性（只检测 express-session） |
 | scripts/ci/check-api-contracts.js | 修复 API-002 假阳性（只检测 @deprecated 注释） |
 | scripts/ci/check-notify-webhook.js | 修复 NOTIFY-001 检测（匹配包含 maxRetries 的变量名） |

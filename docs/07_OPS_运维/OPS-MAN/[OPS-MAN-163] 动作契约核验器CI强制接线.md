@@ -5,7 +5,7 @@
 
 ## 一句话
 
-`services/backend/src/services/syscallGateway/actionContractVerifier.js` 是一枚**零依赖、纯函数、可独立审计的 fail-closed 动作契约核验器 V**——`V(contract, states) = ok` 才放行 Agent 动作,契约的 `Φ_pre`/`Φ_post` 是**可机检谓词数据**(绝不当代码执行)。它有 314 行 22 例的详尽测试(覆盖 P1-P8 全部投毒路径),**全绿**——但该测试**不在任何 npm 脚本里**,从不 CI 强制。本次把它接进发布门禁 `test:maintainer:safety`,并把它的门 `KHY_ACTION_CONTRACT` 登记进 flagRegistry SSOT。
+`runtime/node/backend/src/services/domain/system/syscallGateway/actionContractVerifier.js` 是一枚**零依赖、纯函数、可独立审计的 fail-closed 动作契约核验器 V**——`V(contract, states) = ok` 才放行 Agent 动作,契约的 `Φ_pre`/`Φ_post` 是**可机检谓词数据**(绝不当代码执行)。它有 314 行 22 例的详尽测试(覆盖 P1-P8 全部投毒路径),**全绿**——但该测试**不在任何 npm 脚本里**,从不 CI 强制。本次把它接进发布门禁 `test:maintainer:safety`,并把它的门 `KHY_ACTION_CONTRACT` 登记进 flagRegistry SSOT。
 
 ## 缺口判据
 
@@ -32,7 +32,7 @@
 
 ## 改动(全 additive·零运行时改动)
 
-1. `package.json` 的 `test:maintainer:safety`(= 发布门禁前提)追加 `services/backend/tests/actionContractVerifier.test.js` = 首个 CI 消费者。
+1. `package.json` 的 `test:maintainer:safety`(= 发布门禁前提)追加 `runtime/node/backend/tests/actionContractVerifier.test.js` = 首个 CI 消费者。
 2. flagRegistry 登记 `KHY_ACTION_CONTRACT: { mode:'default-on', off:'CANON', default:true }`——**净零行数**(凝练本人 OPS-160 的 `KHY_FPF_CHARACTERIZATION` 注释由上方独立行改行内尾注,腾出一行),god-file 维持 2499 未触 2500。
 
 ★**刻意不动核验器叶**:header 契约明写「零依赖:全文件无任何 require;纯计算」——这是它可独立审计的一部分。故叶的 `isEnabled` 保持读 `env.KHY_ACTION_CONTRACT` 直判(CANON off-words `{0,false,off,no}`),**绝不**引入 `require('flagRegistry')`。registry 登记项 `{default-on, off:'CANON'}` 精确文档化叶的实际 env 行为(两者一致),仅作 SSOT 文档,无功能耦合。
@@ -40,8 +40,8 @@
 ## 验收(全绿)
 
 ```
-node --check services/backend/src/services/flagRegistry.js                     # OK,2499 行未超
-node --test  services/backend/tests/actionContractVerifier.test.js             # 22/22 pass
+node --check runtime/node/backend/src/services/flagRegistry.js                     # OK,2499 行未超
+node --test  runtime/node/backend/tests/actionContractVerifier.test.js             # 22/22 pass
 node --test  scripts/tests/flag-registry.test.js                               # 12/12(注册表自净)
 npm run test:maintainer:safety                                                 # 聚合含新测,fail0
 npm run check:maintainer:safety                                         # EXIT0

@@ -37,7 +37,7 @@
 
 ### 3.1 权限档：`permissionStore`（6 档）
 
-档位是 khy 权限系统的总开关，源码 `services/backend/src/services/permissionStore.js`。**当前 = `acceptEdits`。**
+档位是 khy 权限系统的总开关，源码 `runtime/node/backend/src/services/permissionStore.js`。**当前 = `acceptEdits`。**
 
 | 档位 | 行为 | 适合 |
 |------|------|------|
@@ -65,7 +65,7 @@
 - REPL 里 `Shift+Tab` 循环档位（会持久化）；
 - 或命令 `security profile <strict|normal|acceptEdits|yolo>`。
 
-### 3.2 模型路由与网关：`services/backend/.env`
+### 3.2 模型路由与网关：`runtime/node/backend/.env`
 
 按任务分模型的真身在这里（0 个 `KHY_` 行，全是网关/代理键）：
 
@@ -118,7 +118,7 @@ KHY_POOL_EVENT_AUTO_IMPORT_USE_DEFAULT_SOURCE = false
 - 大模型加载慢被判死 → 调高 `KHY_LOCAL_RUNNER_LOAD_TIMEOUT_MS`；
 - 探针日志太吵 → `KHY_MODEL_PROBE_DEBOUNCE_DELAY_MS` 调大。
 
-> 所有 `KHY_*` 的权威清单与默认值在 `services/backend/src/services/flagRegistry.js`（SSOT）。改开关前先在那里查一眼它是否存在、默认是什么。
+> 所有 `KHY_*` 的权威清单与默认值在 `runtime/node/backend/src/services/flagRegistry.js`（SSOT）。改开关前先在那里查一眼它是否存在、默认是什么。
 
 ---
 
@@ -173,7 +173,7 @@ KHY_POOL_EVENT_AUTO_IMPORT_USE_DEFAULT_SOURCE = false
 | 想做什么 | 怎么做 |
 |----------|--------|
 | 权限档还原成 normal | `Shift+Tab` 循环，或 `security profile normal` |
-| 查某个 `KHY_*` 是否存在/默认值 | 看 `services/backend/src/services/flagRegistry.js` |
+| 查某个 `KHY_*` 是否存在/默认值 | 看 `runtime/node/backend/src/services/flagRegistry.js` |
 | 本地模型冷启动老失败 | 调高 `KHY_LOCAL_RUNNER_START_TIMEOUT_MS` / `_LOAD_TIMEOUT_MS` |
 | 网关锁死首选模型不回退 | `GATEWAY_PREFERRED_STRICT=true` 是故意的；想允许回退才设 false |
 | 确认权限档当前值 | 看 `~/.khyquant/permissions.json` 的 `profile` 字段 |

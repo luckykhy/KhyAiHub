@@ -26,14 +26,14 @@ lines.push(`真实失败原因:${cause}`)     // 再前置一次
 
 ## 修(全 additive · 门控 · fail-soft · 逐字节回退)
 
-`services/backend/src/services/gateway/visionFailureSummary.js`:
+`runtime/node/backend/src/services/gateway/visionFailureSummary.js`:
 
 1. 新增门函数 `isFailureCauseDedupEnabled(env)`,镜像 `isFailureSummaryOcrSuppressEnabled`
    结构:flagRegistry 优先,失败 → 本地 CANON 回退,off-word `{0,false,off,no}`。
 2. cause push 处:门开 → `cause.replace(/^\s*真实失败原因\s*[:：]/, '').replace(/^\s+/, '')`
    剥掉自带标签只保留一次;门关 / 异常 → 逐字节回退到重复行为。半 / 全角冒号都认。
 
-`services/backend/src/services/flagRegistry.js`:登记 `KHY_VISION_FAILURE_CAUSE_DEDUP`
+`runtime/node/backend/src/services/flagRegistry.js`:登记 `KHY_VISION_FAILURE_CAUSE_DEDUP`
 `{ mode: 'default-on', off: 'CANON', default: true }`。**god-file 净零**:凝练本会话
 自己的 OPS-150 注释块(9→4 行)腾出空间,维持 2499 行不触 2500 红线(只动自己的行)。
 

@@ -30,7 +30,7 @@ emitStatus(`${entry.adapter.getStatus().name} 失败: ${resolvedErrMsg}`);
 
 ## 修(全 additive · 纯叶 · 门控 · fail-soft · 逐字节回退)
 
-新纯叶 `services/backend/src/services/gateway/visionPoolFailStatus.js`:
+新纯叶 `runtime/node/backend/src/services/gateway/visionPoolFailStatus.js`:
 
 ```
 buildVisionPoolFailStatus({ poolName, ocrRescued, env }):
