@@ -30,7 +30,7 @@ test('ensureReady / isReady / status', () => {
   assert.ok(reg.isReady());
   const st = reg.status();
   assert.strictEqual(st.available, true);
-  assert.strictEqual(st.schemaVersion, 1);
+  assert.strictEqual(st.schemaVersion, reg.schema.SCHEMA_VERSION);
   assert.ok(st.rows.model_catalog === 0, '未播种时各行应为 0');
   assert.ok(r);
 });
