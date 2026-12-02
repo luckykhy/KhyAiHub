@@ -1,7 +1,7 @@
 <!-- IMPL-STATUS: done -->
 # [DESIGN-ARCH-079] khy-os TUI 界面设计规范
 
-> **隶属**：本文属 **TUI 设计族**（20 编号 / 21 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
+> **隶属**：本文属 **TUI 设计族**（23 编号 / 24 文件），总纲与 scope 裁决见 `[DESIGN-ARCH-122] TUI 设计族总纲`；规则冲突一律以 `[DESIGN-ARCH-102] Khy TUI 统一规则手册` 为准。
 
 > ## ⚠ 本文档的「唯一权威规范」身份已被 [DESIGN-ARCH-102] Khy TUI 统一规则手册取代
 >
@@ -72,6 +72,26 @@ khy-os TUI 存在两条**并行**的渲染路径，由 `App.js` 的 `threeColumn
 │ Statusbar (跨三栏)                          │  ← height: 1 row
 └──────┴──────────────────────┴──────────┘
 ```
+
+> **⚠ NOT WIRED（2026-11-22 标注）：路径 B 三栏是死门控，不是可用的正式形态。**
+>
+> `App.js` 里的三栏开关 `KHY_THREE_COLUMN` **只把 flag 算出来，没有任何消费方**。`App.js:7636` 逐字自述（**历史留档**：该段代码已于 2026-11-22 随三栏退役删除）：
+>
+> > `⚠️ NOT WIRED (2026-09-16 audit). This block only *computes* the flag — the`
+> > `value is never consumed anywhere in this file, so there is no branch that`
+> > ``delegates to `ThreeColumnLayout`.``
+>
+> 且原 `App.js:7647-7649`（同样已随退役删除）明确不许按「已接线」处置：
+>
+> > `Per repo rule "planned but unwired code with design backing must not be`
+> > `silently deleted", this is reported, not removed. **Do not assume the`
+> > `branch below exists — wiring it is a behaviour change, not a rename.**`
+>
+> **实测佐证**（2026-11-22，全 `src/cli/tui/` grep）：`ink-components/ThreeColumnLayout.js` 与 `ChatColumn.js` 只互相 require，**无活引用**；`ThreeColumnLayout.js` 自身无人 require。
+> `[DESIGN-ARCH-102]` 全文**零命中**「三栏 / ThreeColumn / Three-Column」，故本条标注不撞任何上位规则。
+>
+> **活的宽屏分栏是 `PreviewLayout`**：`App.js:7049-7054` 的 `previewLayoutMode` 在 **≥122 列自动开**（门控 `KHY_PREVIEW_LAYOUT`，显式 `1`/`0` 可覆写），渲染走 `PreviewLayout`（标题栏 + 左右分栏 + 底部固定层），右栏看板仍由 §1.2 的 rail 带外绘制承担。
+> ⇒ **三栏是同一诉求的第二次实现，且从未接线，已于 2026-11-22 退役**（人裁决 `[DESIGN-ARCH-223]` Q2=(a)：退役、不接线；`App.js:7635` 起现有 6 行废弃登记注释，未接线那 22 行已删，`App.js` 净减 16 行 8218→8202；`ThreeColumnLayout.js` / `ChatColumn.js` 文件本体按裁决保留）。遗留待处置：`ThreeColumnLayout.js:3-8` 的注释仍称「App.js chooses … via the `threeColumnMode` flag」，退役后已成假陈述，待修。
 
 ### 1.2 Right-Rail 带外绘制（默认开启）
 
@@ -540,6 +560,8 @@ height = rows - 1  (跳过 pending-wrap 行)
 | `cli/tui/ink-components/FooterBar.js` | 底部状态栏（Legacy） |
 | `cli/tui/ink-components/Statusbar.js` | 底部状态栏（三栏） |
 | `cli/tui/ink-components/Topbar.js` | 顶部标题栏 |
+
+> **⚠ 活入口标注（2026-11-22）**：上表中 `ThreeColumnLayout.js` / `ChatColumn.js` / `RightPanel.js` / `SessionSidebar.js` / `Statusbar.js` 这一族**当前均无活入口** —— 全 `src/cli/tui/` 内它们只被 `ThreeColumnLayout.js` 自己 require，而 `ThreeColumnLayout.js` 无人 require（根因见 §1.1 的三栏 NOT WIRED 标注，`App.js:7636`）。实施者**不得**把这五个文件当成「有入口的正式组件」去改或去接线。其余文件为活文件：`App.js` / `PromptFrame.js` / `FooterBar.js` / `Topbar.js`（`Topbar.js` 的活入口在 `PreviewLayout.js`，非三栏）以及 §10.2 / §10.3 各文件。
 
 ### 10.2 布局计算文件
 

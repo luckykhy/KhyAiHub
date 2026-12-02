@@ -45,7 +45,7 @@
 | 序号 | 阶段目录 | 文档数 | 本索引已列 |
 |---|---|---:|---:|
 | 01 | `01_INIT_立项/` | 3 | 3 |
-| 02 | `02_CONCEPTS_概念入门/` | 32 | 目录入口（见下） |
+| 02 | `02_CONCEPTS_概念入门/` | 33 | 目录入口（见下） |
 | 03 | `03_DESIGN_设计/` | 121 | 见分区 |
 | 04 | `04_IMPL_实现/` | 47 | 47 |
 | 05 | `05_TEST_测试/` | 11 | 11 |
@@ -197,8 +197,10 @@
 - [`DESIGN-ARCH-117` khy-多端入口矩阵](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-117] khy-多端入口矩阵.md) — 回答「khy 有哪些端、入口在哪、怎么起、怎么构建、现在能不能用」：把此前五份互相矛盾的端定义（`crossLauncher.js` 硬编码表 / `android_build.py` / `khy desktop` 与 `khy mobile` 两个同名不同义命令 / 三套桌面线）收敛成一份带检活的登记表。落点 L2 `services/backend/src/services/entrypoints/`（不新建顶层目录）、仓库级 vs 本机级定档分离、产物坐标只存指针不复制；含幽灵端 `apps/khy-mobile` 等四条未收口清单
 - [`DESIGN-ARCH-118` HQ 能力吸收与多机协作规范](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范.md) — 把指挥部仓库 `khy-os-hq` 的能力**吸收**进 khy-os 单仓（非搬家）后废弃 HQ：状态真源落 `.ai/hq/`、命令面 `khy hq`（10 子命令 + 状态机 + 多机租约）、自动同步落 `.khyos/autopull.js`。含四条硬约束死因（D1 向上四级推算 `PORTABLE_ROOT` / D2 递归自扫）、`DOCS-003` D9 补上 HQ `drivability` 丢弃后的孪生面机械保障、步骤 1–3 已完成记录与「诚实代价」清单
 - [`DESIGN-ARCH-124` CC 模式剪贴板复制能力补齐提案](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-124] CC 模式剪贴板复制能力补齐提案.md) — CC 模式（`KHY_CC_TUI=1`）下剪贴板底层通道（`utils/ccClipboard.writeClipboard`）与选区算法叶子（`selection.js`）的补齐提案（**提案待评审、尚未编码**）；上游依赖 `[DESIGN-ARCH-119]`、`[DESIGN-ARCH-111]`；属 TUI 设计族，总纲见 `[DESIGN-ARCH-122]`
-- [`DESIGN-ARCH-122` TUI 设计族总纲](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.md) — `docs/03_DESIGN_设计/` 中 TUI 设计族的**唯一导航入口与 scope 裁决真源**：20 个编号 / 21 个文件分 5 组（设计规范 · CC 复刻 · 组件设计 · 调研痛点 · 启动与可用性修复）；裁决重叠归属（规则真源 = `[DESIGN-ARCH-102]`、`[DESIGN-ARCH-079]` 已降级、`[DESIGN-ARCH-119]` 同号双文件勿合并），各子篇已加「隶属」头指向本文件
+- [`DESIGN-ARCH-122` TUI 设计族总纲](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-122] TUI 设计族总纲.md) — `docs/03_DESIGN_设计/` 中 TUI 设计族的**唯一导航入口与 scope 裁决真源**：23 个编号 / 24 个文件分 5 组（设计规范 · CC 复刻 · 组件设计 · 调研痛点 · 启动与可用性修复）；裁决重叠归属（规则真源 = `[DESIGN-ARCH-102]`、`[DESIGN-ARCH-079]` 已降级、`[DESIGN-ARCH-119]` 同号双文件勿合并），各子篇已加「隶属」头指向本文件
 - [`DESIGN-ARCH-219` 一核心+多终端重构施工总案](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-219] 一核心+多终端重构施工总案.md) — 「一核心 + 多终端」重构施工总案（2026-11-16 登记 · 设计稿待评审）：方案原文路径按 LAYERS 名册换算到方案 P 落点、D1–D10 待拍板决策、core/清单/组合态三机制与 A/B/C 执行路线、四条新规则草案与 S1 落地面；文首标注本次未改动生产代码
+- [`DESIGN-ARCH-223` 终端形态唯一化方案-只留一种界面](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-223] 终端形态唯一化方案-只留一种界面.md) — 终端**界面形态**维度的唯一裁决真源（2026-11-22 登记 · 设计稿待评审）：裁决终端**只保留一种交互界面**（Ink TUI）——CC 模式并入为可切换外观配置、经典 readline REPL 补齐缺口后**整体删除**（缺口条数 3 vs 5 存疑：`replSession.js:893-895` 与 `appHostHelpers.js:212-225` 两份源码注释互相矛盾，动手前须先裁）、一次性 CLI 降格为非交互输出契约而非界面；**事实基线已经 2026-11-22 第二轮对抗式复核订正（44 条声明：29 确认 / 10 部分 / 5 推翻，订正明细见该文 §2.7）**——CC 侧实为 35 文件 / 7459 行（宽口径 42 文件 / ~8300 行）、`KHY_FULL_TUI` 实为 3 源 + 4 bundle、缺口清单并非单一真源（G3 分流在 `App.js:3152-3154`，与该函数无调用关系）；Q1（TTY 一次性退出）与 Q2（三栏退役）已获人裁决并落地，Q3/Q4 未裁；不重开 `[DESIGN-ARCH-117]` 端清单，形态词表终局落 `[DESIGN-ARCH-221]` 能力词表
+- [`DESIGN-ARCH-224` 实体卡片与渐进式披露输出系统](03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-224] 实体卡片与渐进式披露输出系统.md) — 终端 CLI 智能体**输出形态**维度的裁决真源（2026-11-23 登记 · v1 已落地**未接线**）：为 tool / skill / mcp / error / reasoning / note / task 七类实体定统一卡片形态、生命周期、折叠策略与降级规则；**单一真源** `docs/10_规范/registry/CARD-REGISTRY.json`（运行时按 path 读不 require，`cardRegistry.js` 消费，`check-card-registry` 守卫），提示词片段是它的生成物。七条裁决：R-1 建 Legacy 为主（CC 是预览态回声桩）/ R-2 **零新增 `KHY_*` 门控**（`MAX_GATES=242` 只降不升、debt-ledger「新门只登记不新增」）/ R-3 不扩 `foldModel.kind` 枚举、不碰 `[DESIGN-ARCH-053]` 散文折叠禁区 / R-4 符号只取既有词表且**不常驻**（§0.7 禁每行都有 ▸）/ R-5 非 TTY 走**纯函数投影**（本仓 TUI 层无非 TTY 渲染路径）/ R-6 保拖选不做 hover（1003 必吞拖选）/ R-7 **OSC 8 引入**（人裁决，覆盖 `markdownLink.js:22-24` 成文决定，留痕含回退方式）。事实基线来自两轮只读侦察（8+6 代理）的实体-能力矩阵；砍掉 8 项过度设计；95 例测试全绿、`check-tui-gates` 227/242；**接线要改 `App.js` 属上帝文件门**，待人裁决 C-1~C-5
 - [`REFACTOR-001` refactor-001 耦合清单](03_DESIGN_设计/DESIGN-ARCH/[REFACTOR-001] refactor-001 耦合清单（coupling inventory）.md) — refactor-001 耦合清单（2026-11-16 登记 · 设计稿待评审）：201 条有向边 / 248 加权位点（表 A 消费侧→backend 15 条、表 B ai-backend→backend 24 条、表 C 反向 4 条）、越界 45 条分级、宿主泄漏与绕过网关清单、三档拆分建议；全部计数可回溯 facts JSON
 
 ## 10_规范/（跨阶段规范目录，2026-09-10 自 `03_DESIGN_设计/` 拆出）
