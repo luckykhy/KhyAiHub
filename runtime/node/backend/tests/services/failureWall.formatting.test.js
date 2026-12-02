@@ -254,6 +254,10 @@ describe('W6 · 失败尝试分层（[DESIGN-ARCH-198] §2.6）', () => {
 
 // ── W8 · 失败墙/信封人话化（[DESIGN-ARCH-198] §2.7）────────────────────────
 describe('W8 · 用户可见面不得出现原始 JSON，只出现中文人话', () => {
+  // kiro 条目**刻意不带** virtualSkip：它代表「通道缺席即终局事实」那一类
+  // （strict 钉选的通道没装，见 aiGatewayGenerateMethod:4531/4560 的
+  // CHANNEL_ABSENT_PINNED 证据），墙必须逐条列出它。与 2026-11-30 起带
+  // virtualSkip 的级联跳过（从未发请求，归拢成一行）是两回事，别把夹具「修」成带标记。
   const W8_ATTEMPTS = [
     { success: false, adapterKey: 'OpenCode Zen', errorType: 'auth', error: AUTH_ERR, statusCode: 401 },
     { success: false, adapterKey: 'kiro', errorType: 'unavailable', error: 'Kiro IDE unavailable', statusCode: 0 },
