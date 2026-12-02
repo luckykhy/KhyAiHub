@@ -11,7 +11,14 @@
 //   (f) enabled 为 false 早退 —— return null，不是渲染成空壳
 //   (g) 视觉契约           —— bg-reasoning-surface 底色 + border-l-trajectory-reasoning 左侧强调边
 //   (h) 四个 i18n 键各消费一次 —— chat.reasoning.thinking / .thought / chat.message.expand / .collapse
+//   (i) 结构化渲染        —— 展开态是「关键词标签 + 编号步骤列表」，不再是一整块纯文本
+//   (j) 过程/产物去重     —— 正文已覆盖思维链时（productText）只留一句说明，不重复展示
 //   集成 —— MessageBubble 的渲染门控（role=assistant 且 reasoning 非空）与位置（先于工具执行面板）
+//
+// 2026-11-26 变更：展开态由「一整块 {text} 纯文本」改为结构化视图（关键词标签 +
+// 编号步骤列表）。{text} 保留为「切不出步骤时的兜底渲染」，因此「全文不丢」这条契约
+// 仍然成立 —— 步骤拼起来等于全文这一点由 tests/thinkingStructure.test.cjs 的纯函数
+// 用例守住。
 //
 // 风格说明（照 sessionLoadState.test.cjs 的成例）：本仓库是 Electron 应用，
 // 没有 jsdom / testing-library，也不允许为此新增依赖，因此交互契约用**源码级断言**
@@ -52,13 +59,14 @@ function count(hay, needle) {
   return hay.split(needle).length - 1;
 }
 
-// 取出 {expanded && ( ... )} 这段内容区（懒匹配到第一个右括号右花括号；内容区内没有更早的 )} ）
+// 取出 {expanded && ( ... )} 这段内容区。
+// 内容区是组件源码的**尾部**（头部 button 在它之前），所以从这里往后取即是内容区；
+// 不能用「懒匹配到第一个 )}」—— 结构化视图里有嵌套的 {cond ? ( … ) : ( … )}，
+// 第一个 )} 出现在内容区中段，会把后半截（步骤列表）切掉。
 function contentRegion() {
   const open = blockSrc.indexOf('{expanded && (');
   assert.ok(open > -1, '必须存在 {expanded && ( 门控');
-  const m = blockSrc.slice(open).match(/\{expanded && \(([\s\S]*?)\)\}/);
-  assert.ok(m, '应能定位 expanded && 包裹的内容区');
-  return m[1];
+  return blockSrc.slice(open);
 }
 
 function headerButton() {
@@ -166,11 +174,11 @@ test('(g) 根节点同时带 bg-reasoning-surface 底色与 border-l-trajectory-
 
 // ── (h) i18n 键 ─────────────────────────────────────────────────────────────
 
-test('(h) 四个 i18n 键各消费一次', () => {
+test('(h) 关键步骤与完整思考 i18n 键各消费一次', () => {
   assert.equal(count(blockSrc, "t('chat.reasoning.thinking')"), 1, 'chat.reasoning.thinking 必须恰好消费一次');
   assert.equal(count(blockSrc, "t('chat.reasoning.thought')"), 1, 'chat.reasoning.thought 必须恰好消费一次');
-  assert.equal(count(blockSrc, "t('chat.message.expand')"), 1, 'chat.message.expand 必须恰好消费一次');
-  assert.equal(count(blockSrc, "t('chat.message.collapse')"), 1, 'chat.message.collapse 必须恰好消费一次');
+  assert.equal(count(blockSrc, "t('chat.reasoning.keySteps')"), 1, 'chat.reasoning.keySteps 必须恰好消费一次');
+  assert.equal(count(blockSrc, "t('chat.reasoning.fullThinking')"), 1, 'chat.reasoning.fullThinking 必须恰好消费一次');
 });
 
 test('(h) 四个 i18n 键在 zh-CN.json 里存在且非空（不得出现 missing key）', () => {
@@ -184,6 +192,48 @@ test('(h) 流式/非流态标题分流：isStreaming → thinking，否则 → t
   assert.match(blockSrc,
     /isStreaming \? t\('chat\.reasoning\.thinking'\) : t\('chat\.reasoning\.thought'\)/,
     '标题必须按 isStreaming 分流到两个不同的 i18n 键');
+});
+
+// ── (i) 结构化渲染 ──────────────────────────────────────────────────────────
+
+test('(i) 展开态是结构化视图：关键词标签 + 编号步骤列表', () => {
+  const content = contentRegion();
+  assert.match(blockSrc, /splitThinkingSteps/, '必须用 splitThinkingSteps 切步骤');
+  assert.match(blockSrc, /extractThinkingKeywords/, '必须抽关键词');
+  assert.match(content, /chat-reasoning-keywords/, '关键词区必须有稳定 testid');
+  assert.match(content, /<ol/, '步骤列表必须是有序列表（可逐步扫描）');
+  assert.match(content, /\{step\.text\}/, '每一步必须渲染自己的文本');
+});
+
+test('(i) 步骤切分与关键词抽取走 thinkingStructure.ts 的纯逻辑（不在组件里现写）', () => {
+  assert.match(blockSrc, /from '\.\/thinkingStructure'/, '必须复用纯逻辑模块');
+});
+
+test('(i) 兜底：切不出步骤时仍渲染全文 {text}（不丢内容）', () => {
+  const content = contentRegion();
+  assert.match(content, /\{text\}/, '必须保留 {text} 兜底渲染');
+});
+
+// ── (j) 过程/产物去重 ───────────────────────────────────────────────────────
+
+test('(j) 同源判定存在，正文覆盖思维链时只留一句说明', () => {
+  const content = contentRegion();
+  assert.match(blockSrc, /isTraceEchoOfProduct/, '必须做「正文与思维链同源」判定');
+  assert.match(content, /chat-reasoning-echo/, '同源时必须有一句说明（带稳定 testid）');
+  assert.match(content, /chat\.reasoning\.sameAsContent/, '说明文案必须走 i18n，不得硬编码');
+});
+
+test('(j) productText 是去重判定的输入（缺省空串 = 不去重）', () => {
+  assert.match(blockSrc, /productText = ''/, 'productText 缺省必须为空串');
+  assert.match(listSrc, /productText=\{message\.content\}/,
+    'MessageBubble 必须把正文传给 ThinkingBlock（去重靠它）');
+});
+
+test('(h) 新增的两个 i18n 键在 zh-CN.json 里存在且非空（不得出现 missing key）', () => {
+  for (const key of ['chat.reasoning.keywords', 'chat.reasoning.sameAsContent']) {
+    assert.equal(typeof i18n[key], 'string', `${key} 必须是字符串`);
+    assert.ok(i18n[key].length > 0, `${key} 不得为空串`);
+  }
 });
 
 // ── 集成：MessageBubble 的渲染门控与位置 ────────────────────────────────────

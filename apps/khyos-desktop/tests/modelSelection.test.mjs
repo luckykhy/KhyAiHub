@@ -51,24 +51,53 @@ test('对账：presets 选中态遇到采集目录 → 保留，不横跳到采�
   assert.equal(state.id === collected[0].id, false)
 })
 
-test('钉选：模型级选项同时钉通道与模型', () => {
+test('钉选：模型级选项同时硬钉通道与模型', () => {
   assert.deepEqual(resolveModelPins('api/api:agnes:agnes-2.0-flash', collected), {
     preferredAdapter: 'api',
     preferredModel: 'api:agnes:agnes-2.0-flash',
+    strictPreferred: true,
+    userPinnedAdapter: true,
+    _pinSource: 'caller',
   })
 })
 
-test('钉选：provider 级选项只钉通道', () => {
-  assert.deepEqual(resolveModelPins('cli', collected), { preferredAdapter: 'cli' })
+test('钉选：provider 级选项硬钉通道但不猜模型', () => {
+  assert.deepEqual(resolveModelPins('cli', collected), {
+    preferredAdapter: 'cli',
+    strictPreferred: true,
+    userPinnedAdapter: true,
+    _pinSource: 'caller',
+  })
 })
 
 test('钉选：已消失的模型 id 不得从字符串反推，什么都不钉', () => {
   assert.deepEqual(resolveModelPins('api/api:agnes:agnes-3.0-flash', collected), {})
 })
 
-test('钉选：模型级 id 的 provider 级条目还在时只钉通道', () => {
+test('钉选：已消失的模型 id 不得退化成 provider-only 硬钉，什么都不钉', () => {
   const withProvider = [...collected, { id: 'api', label: 'API', format: 'openai', adapter: 'api', model: '', channel: 'api', channelKnown: true }]
-  assert.deepEqual(resolveModelPins('api/api:agnes:agnes-3.0-flash', withProvider), { preferredAdapter: 'api' })
+  assert.deepEqual(resolveModelPins('api/api:agnes:agnes-3.0-flash', withProvider), {})
+})
+
+test('钉选：真实 stepfun 双通道的失效选中态不得猜模型或级联到另一通道', () => {
+  const stepfun = [
+    { id: 'api', label: 'API', format: 'openai', adapter: 'api', model: '', channel: 'api', channelKnown: true },
+    { id: 'api/api:stepfun-step-plan:step-5-preview', label: 'step-5-preview', format: 'openai', adapter: 'api', model: 'api:stepfun-step-plan:step-5-preview', channel: 'api', channelKnown: true },
+    { id: 'api/api:stepfun-step-plan-2:step-5-preview', label: 'step-5-preview', format: 'openai', adapter: 'api', model: 'api:stepfun-step-plan-2:step-5-preview', channel: 'api', channelKnown: true },
+  ]
+  assert.deepEqual(resolveModelPins('api/api:stepfun-step-plan:step-5-preview', stepfun), {
+    preferredAdapter: 'api',
+    preferredModel: 'api:stepfun-step-plan:step-5-preview',
+    strictPreferred: true,
+    userPinnedAdapter: true,
+    _pinSource: 'caller',
+  })
+  assert.deepEqual(resolveModelPins('api/api:stepfun-step-plan-old:step-5-preview', stepfun), {})
+})
+
+test('钉选：模型级 id 对应条目缺 model 时也不得硬钉通道', () => {
+  const malformed = [{ id: 'api/api:agnes:agnes-3.0-flash', label: 'agnes', format: 'openai', adapter: 'api', model: '', channel: 'api', channelKnown: true }]
+  assert.deepEqual(resolveModelPins('api/api:agnes:agnes-3.0-flash', malformed), {})
 })
 
 test('钉选：channelKnown=false 的静态目录条目不钉通道', () => {
