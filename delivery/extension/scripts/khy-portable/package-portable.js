@@ -2,9 +2,11 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { normalizeTarget, platformSlug } = require('./artifact-manifest');
+const { generateMemberTable } = require('./zip-member-table');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const VERSION = require(path.join(ROOT, 'runtime', 'node', 'backend', 'package.json')).version;
@@ -163,14 +165,105 @@ function runtimeRootForExecutable(executable, platform = process.platform) {
   return platform === 'win32' ? binDir : path.dirname(binDir);
 }
 
+const NODE_LICENSE_RE = /^(?:LICEN[CS]E|NOTICE|COPYRIGHT)(?:\.[A-Za-z0-9]+)?$/i;
+const NPM_CLI_NAMES = ['npm', 'npm.cmd', 'npm.ps1', 'npx', 'npx.cmd', 'npx.ps1'];
+
+// npm 在发行目录里的位置随平台不同：Windows 是 <root>/{npm,npx} + <root>/node_modules/npm，
+// POSIX 是 <root>/bin/{npm,npx} + <root>/lib/node_modules/npm（POSIX 的 shim 用
+// $basedir/../lib 找回自己的包）。拷贝必须保持同一形状，否则 dev 启动器 PATH 里
+// 的 npm 会指向一个不存在的 npm-cli.js。
+function npmCliSources(runtimeRoot, platform) {
+  if (platform === 'win32') {
+    return {
+      launcherDir: runtimeRoot,
+      launcherRel: '',
+      packageDir: path.join(runtimeRoot, 'node_modules', 'npm'),
+      packageRel: path.join('node_modules', 'npm'),
+    };
+  }
+  return {
+    launcherDir: path.join(runtimeRoot, 'bin'),
+    launcherRel: 'bin',
+    packageDir: path.join(runtimeRoot, 'lib', 'node_modules', 'npm'),
+    packageRel: path.join('lib', 'node_modules', 'npm'),
+  };
+}
+
+// 默认 node 运行时的临时落点。清理责任在 packagePortable——resolveRuntimeInputs
+// 也会被测试单独调用，在那里删会让调用方拿到一个已不存在的目录。
+const minimalNodeRuntimeDirs = new Set();
+
+function materializeMinimalNodeRuntime(destination, execPath = process.execPath, platform = process.platform, options = {}) {
+  const runtimeRoot = runtimeRootForExecutable(execPath, platform);
+  const executable = platform === 'win32'
+    ? path.join(destination, 'node.exe')
+    : path.join(destination, 'bin', 'node');
+  fs.mkdirSync(path.dirname(executable), { recursive: true });
+  fs.copyFileSync(execPath, executable);
+  if (platform !== 'win32') fs.chmodSync(executable, 0o755);
+  const licenses = fs.readdirSync(runtimeRoot, { withFileTypes: true })
+    .filter(entry => entry.isFile() && NODE_LICENSE_RE.test(entry.name))
+    .map(entry => entry.name);
+  for (const name of licenses) fs.copyFileSync(path.join(runtimeRoot, name), path.join(destination, name));
+  let npm = null;
+  if (options.includeNpm) {
+    const layout = npmCliSources(runtimeRoot, platform);
+    const launchers = NPM_CLI_NAMES.filter(name => fs.existsSync(path.join(layout.launcherDir, name)));
+    if (launchers.length > 0 && fs.existsSync(layout.packageDir)) {
+      fs.cpSync(layout.packageDir, path.join(destination, layout.packageRel), { recursive: true });
+      for (const name of launchers) {
+        const target = path.join(destination, layout.launcherRel, name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(path.join(layout.launcherDir, name), target);
+      }
+      npm = launchers;
+    }
+  }
+  return { runtimeRoot, licenses, npm };
+}
+
+function disposeMinimalNodeRuntimes() {
+  for (const dir of minimalNodeRuntimeDirs) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch { /* 临时目录清不掉不该盖掉真正的失败原因 */ }
+    minimalNodeRuntimeDirs.delete(dir);
+  }
+}
+
 function resolveRuntimeInputs(options, dependencies = {}) {
   const run = dependencies.run || defaultRun;
   const env = dependencies.env || process.env;
+  const warn = dependencies.warn || (message => console.warn(message));
+  const execPath = dependencies.execPath || process.execPath;
   const pythonExecutable = options.pythonRuntime
     ? findPythonExecutable(options.pythonRuntime)
     : resolvePython(run, env);
+  let nodeRuntime;
+  if (options.nodeRuntime) {
+    nodeRuntime = path.resolve(options.nodeRuntime.trim());
+  } else {
+    // 默认不再整棵拷 dirname(process.execPath)：2026-11 实测该目录 163,650 文件 /
+    // 15.04 GiB，九成以上是 npm-cache，产出的包永远传不上去。产物只需要 node
+    // 可执行文件与它的许可文件（[DESIGN-ARCH-232] §8 M1-3 / 风险 2）。
+    // dev 例外：其启动器把 PATH 首位指向 runtime\node、npm_config_cache 指到
+    // caches\npm（build-portable-artifact.js:247,255），开发版也承诺离线可用 npm
+    // （docs/06_DEPLOY_部署/DEPLOY/[DEPLOY-0101] PORTABLE.md:75），所以 dev 额外带上
+    // npm/npx CLI 与 npm 包本体——但依旧不带那个 npm-cache 目录（离线缓存由
+    // --npm-cache 单独拷进 caches/npm）。
+    const includeNpm = options.kind === 'dev';
+    nodeRuntime = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-node-runtime-'));
+    minimalNodeRuntimeDirs.add(nodeRuntime);
+    const minimal = materializeMinimalNodeRuntime(nodeRuntime, execPath, options.platform || process.platform, { includeNpm });
+    if (!minimal.licenses.length) {
+      warn(`[portable-package] 默认运行时目录没有 Node 许可文件（${minimal.runtimeRoot}）；产物只含可执行文件，请用 --node-runtime 指定完整发行目录`);
+    }
+    if (includeNpm && !minimal.npm) {
+      warn(`[portable-package] 默认运行时目录没有 npm CLI（${minimal.runtimeRoot}）——dev 包将不含 npm，请用 --node-runtime 指定完整发行目录`);
+    }
+  }
   return {
-    nodeRuntime: path.resolve((options.nodeRuntime || runtimeRootForExecutable(process.execPath)).trim()),
+    nodeRuntime: path.resolve(nodeRuntime),
     pythonRuntime: path.resolve((options.pythonRuntime || runtimeRootForExecutable(pythonExecutable)).trim()),
   };
 }
@@ -264,18 +357,47 @@ async function packagePortable(options, dependencies = {}) {
   const stages = createStages(options, runtimeInputs);
   fs.mkdirSync(options.out, { recursive: true });
 
-  for (let index = 0; index < stages.length; index += 1) {
-    const stage = stages[index];
-    log(`[${index + 1}/${stages.length}] ${stage.name}`);
-    run(stage.command, stage.args, { cwd: ROOT });
+  let memberTable = null;
+  let memberTableError = null;
+  try {
+    for (let index = 0; index < stages.length; index += 1) {
+      const stage = stages[index];
+      log(`[${index + 1}/${stages.length}] ${stage.name}`);
+      run(stage.command, stage.args, { cwd: ROOT });
+    }
+
+    if (!fs.existsSync(paths.archivePath) && !dependencies.allowMissingArchive) {
+      throw new Error(`Archive was not created: ${paths.archivePath}`);
+    }
+    if (fs.existsSync(paths.archivePath)) {
+      log(`[members] 解析 ${path.basename(paths.archivePath)} 的中央目录`);
+      try {
+        memberTable = await (dependencies.generateMemberTable || generateMemberTable)({
+          zipPath: paths.archivePath,
+          platform: options.platform,
+          arch: options.arch,
+          outDir: options.out,
+        });
+        log(`[members] ${memberTable.memberCount} 个成员，解压后 ${memberTable.assemblyBytes} B`);
+      } catch (error) {
+        // 成员表是产物的派生（[DESIGN-ARCH-232] §3.3），不是发布的第二道闸：生成器的
+        // 每一条拒绝（zip64 / 压缩方法 / 0 层或多层顶层前缀 / 与 MANIFEST 不同步）在
+        // 方案里的后果都是「拒绝发布成员表，该版本只能整包」。把它抛成打包失败会让
+        // CI 的 build job 变红（build-executables.yml:122 的 upload-artifact 用默认
+        // if: success()），连整包都不产出，与 §8 M1「先让整包真的可下载」相反。
+        // 下游本来就认这一点：update-index.js 的 sidecarBlock 缺资产时不写 members 块，
+        // 客户端整包回落；zip-member-table.js 自己的注释也写「宁可这一版只发整包」。
+        memberTableError = error.message;
+        log(`[members] 成员表未产出：${error.message}；该版本只发整包（[DESIGN-ARCH-232] §3.3）`);
+      }
+    }
+  } finally {
+    disposeMinimalNodeRuntimes();
   }
 
-  if (!fs.existsSync(paths.archivePath) && !dependencies.allowMissingArchive) {
-    throw new Error(`Archive was not created: ${paths.archivePath}`);
-  }
   const size = fs.existsSync(paths.archivePath) ? fs.statSync(paths.archivePath).size : 0;
   if (!options.keepArtifact) remove(paths.artifactDir);
-  return { ...paths, size, keptArtifact: options.keepArtifact };
+  return { ...paths, size, keptArtifact: options.keepArtifact, memberTable, memberTableError };
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -288,6 +410,12 @@ async function main(argv = process.argv.slice(2)) {
   console.log('');
   console.log(`Portable package ready: ${result.archivePath}`);
   console.log(`Size: ${(result.size / (1024 * 1024)).toFixed(1)} MB`);
+  if (result.memberTable) {
+    console.log(`Members: ${result.memberTable.memberCount} 个（成员表 ${result.memberTable.membersPath}）`);
+    console.log(`Manifest asset: ${result.memberTable.manifestPath}`);
+  } else if (result.memberTableError) {
+    console.log(`Members: 未产出（整包发布）— ${result.memberTableError}`);
+  }
   console.log(result.keptArtifact ? `Artifact kept: ${result.artifactDir}` : 'Intermediate artifact removed');
   return 0;
 }
@@ -303,6 +431,8 @@ module.exports = {
   resolvePython,
   findPythonExecutable,
   runtimeRootForExecutable,
+  materializeMinimalNodeRuntime,
+  disposeMinimalNodeRuntimes,
   npmInvocation,
   resolveRuntimeInputs,
   resolveDevInputs,

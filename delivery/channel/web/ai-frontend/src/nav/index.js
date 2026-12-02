@@ -7,6 +7,11 @@
 // views/Layout.vue, the admin group (/admin/*) inside views/AdminLayout.vue.
 // visibleNavGroups({ scope }) keeps each shell from rendering the other half;
 // the router stamps requiresAdmin over the whole /admin subtree.
+//
+// `section` is a display-only label: AppShell renders one labeled block per
+// consecutive run of the same section, so a 16-item group reads as a handful
+// of recognizable areas instead of one flat list. It carries no routing or
+// role semantics — paths, order of groups and requiredRole stay the authority.
 import {
   Aim,
   ChatDotRound,
@@ -52,50 +57,68 @@ export const NAV = [
     label: '用户中心',
     requiredRole: ROLE.USER,
     items: [
-      { path: '/home', label: '用户首页', icon: HomeFilled, desc: '工作台总览与快速开始' },
-      { path: '/chat', label: 'AI 对话', icon: ChatDotSquare, desc: '与小K对话：写代码、读图、查资料' },
-      { path: '/features', label: '功能索引', icon: Guide, desc: '按类别浏览 khy 的全部能力' },
-      { path: '/downloads', label: '下载客户端', icon: Download, desc: '桌面版与安卓版安装包，网页/桌面/APK 四端互跳' },
-      { path: '/prompts', label: '提示词库', icon: Collection, desc: '保存与复用常用提示词' },
-      { path: '/khyos', label: 'KHY OS 内核', icon: Cpu, desc: '内核终端与系统级操作' },
-      { path: '/keys', label: '我的网关', icon: Connection, desc: '查看我的模型接入与密钥' },
+      { path: '/home', label: '用户首页', icon: HomeFilled, section: '对话与创作', desc: '工作台总览与快速开始' },
       {
-        path: '/workflows',
-        label: '工作流',
-        icon: Share,
-        desc: '可视化编排多步自动化流程',
+        path: '/chat',
+        label: 'AI 对话',
+        icon: ChatDotSquare,
+        section: '对话与创作',
+        desc: '与小K对话：写代码、读图、查资料',
       },
+      { path: '/features', label: '功能索引', icon: Guide, section: '对话与创作', desc: '按类别浏览 khy 的全部能力' },
+      { path: '/prompts', label: '提示词库', icon: Collection, section: '对话与创作', desc: '保存与复用常用提示词' },
       {
         path: '/projects',
         label: '项目工作区',
         icon: Folder,
+        section: '项目与能力',
         desc: '命名的多文件夹编码工作区（对齐 Hermes coding projects）',
       },
+      {
+        path: '/workflows',
+        label: '工作流',
+        icon: Share,
+        section: '项目与能力',
+        desc: '可视化编排多步自动化流程',
+      },
+      { path: '/khyos', label: 'KHY OS 内核', icon: Cpu, section: '项目与能力', desc: '内核终端与系统级操作' },
       {
         path: '/envs',
         label: '开发环境',
         icon: SetUp,
+        section: '项目与能力',
         desc: '盘点已装工具链与版本、一键安装缺失项、清单导出/导入（换电脑一键恢复）',
       },
       {
         path: '/marketplace',
         label: '插件市场',
         icon: Shop,
+        section: '项目与能力',
         desc: '导入 OpenAPI 插件扩展能力',
       },
       {
         path: '/eco-markets',
         label: '生态市场',
+        section: '项目与能力',
         // ShoppingBag，不是 Collection：Collection 已经是「提示词库」的图标，
         // 两个不同入口共用一个图标在侧栏里分不开。与「插件市场」的 Shop 也是
         // 有意区分的两件东西（这里是外部生态的勘察编目，那边是 OpenAPI 插件）。
         icon: ShoppingBag,
         desc: '各外部生态独立成市：条目、兼容判定与导入路由一页可查',
       },
-      { path: '/proxies', label: '代理管理', icon: Link, desc: '粘贴订阅链接，导入代理节点订阅组' },
+      { path: '/keys', label: '我的网关', icon: Connection, section: '项目与能力', desc: '查看我的模型接入与密钥' },
+      { path: '/proxies', label: '代理管理', icon: Link, section: '项目与能力', desc: '粘贴订阅链接，导入代理节点订阅组' },
+      {
+        path: '/downloads',
+        label: '下载客户端',
+        icon: Download,
+        section: '资源与账户',
+        desc: '桌面版与安卓版安装包，网页/桌面/APK 四端互跳',
+      },
       {
         path: '/tasks',
         label: '任务监控',
+        section: '资源与账户',
         // Monitor 与「管理控制台 → 监控中心」共用：两者不是同一件事（那边是
         // 平台指标归因，这边是本机在跑/排队的具体活儿），但同一抽象用同一图标
         // 反而好认，且分处两个外壳不会并排出现。
@@ -106,12 +129,14 @@ export const NAV = [
         path: '/security',
         label: '账户安全',
         icon: Lock,
+        section: '资源与账户',
         desc: '改密、密保问题、生物识别与登录会话审计',
       },
       {
         path: '/markdown',
         label: 'Markdown',
         icon: Document,
+        section: '工具',
         desc: '所见即所得 Markdown 编辑（无需登录）',
       },
     ],
@@ -120,51 +145,57 @@ export const NAV = [
     label: '管理控制台',
     requiredRole: ROLE.ADMIN,
     items: [
-      { path: '/admin/overview', label: '总览', icon: DataAnalysis, desc: '系统全局指标与健康状态' },
+      { path: '/admin/overview', label: '总览', icon: DataAnalysis, section: '总览与评测', desc: '系统全局指标与健康状态' },
       {
         path: '/admin/gui-eval',
         label: 'GUI 评测',
         icon: Aim,
+        section: '总览与评测',
         desc: 'GUI Agent 任务定义、执行与自动评分',
       },
       {
         path: '/admin/web-frontend-eval',
         label: '前端标注',
         icon: DataLine,
+        section: '总览与评测',
         desc: '2D/3D Web 前端轨迹数据标注与 QC',
       },
-      { path: '/admin/models', label: '网关管理', icon: Connection, desc: '模型编排、密钥池与供应商' },
+      { path: '/admin/models', label: '网关管理', icon: Connection, section: '网关与渠道', desc: '模型编排、密钥池与供应商' },
       {
         path: '/admin/channels',
         label: '渠道 API',
         icon: Key,
+        section: '网关与渠道',
         desc: '各 AI 渠道端点、加密 Key 与 Agent 配置指南',
       },
-      { path: '/admin/bridge', label: '桥接渠道', icon: Link, desc: '桥接 Token 与 OAuth 渠道' },
+      { path: '/admin/bridge', label: '桥接渠道', icon: Link, section: '网关与渠道', desc: '桥接 Token 与 OAuth 渠道' },
       {
         path: '/admin/settings/wx',
         label: '微信绑定',
         icon: ChatDotRound,
+        section: '网关与渠道',
         desc: '微信个人号扫码绑定与账号→工作空间/Agent 路由',
       },
-      { path: '/admin/accounts', label: '账号池', icon: User, desc: '统一调度的账号与负载均衡' },
+      { path: '/admin/accounts', label: '账号池', icon: User, section: '账号与商业化', desc: '统一调度的账号与负载均衡' },
       {
         path: '/admin/assets-customers',
         label: '资产与客户',
         icon: Wallet,
+        section: '账号与商业化',
         desc: '客户、令牌与资产管理',
       },
-      { path: '/admin/payments', label: '支付订单', icon: Money, desc: '额度充值下单、扫码支付与到账' },
-      { path: '/admin/usage', label: '用量日志', icon: Tickets, desc: '调用明细与用量审计' },
-      { path: '/admin/pricing', label: '计费定价', icon: PriceTag, desc: '模型计费与定价策略' },
-      { path: '/admin/monitor', label: '监控中心', icon: Monitor, desc: '实时监控与归因追溯' },
+      { path: '/admin/payments', label: '支付订单', icon: Money, section: '账号与商业化', desc: '额度充值下单、扫码支付与到账' },
+      { path: '/admin/pricing', label: '计费定价', icon: PriceTag, section: '账号与商业化', desc: '模型计费与定价策略' },
+      { path: '/admin/usage', label: '用量日志', icon: Tickets, section: '监控与运营', desc: '调用明细与用量审计' },
+      { path: '/admin/monitor', label: '监控中心', icon: Monitor, section: '监控与运营', desc: '实时监控与归因追溯' },
       {
         path: '/admin/tasks',
         label: '任务看板',
         icon: Grid,
+        section: '监控与运营',
         desc: '大型任务按「执行体泳道 × 状态列」编排，支持暂停/恢复/取消',
       },
-      { path: '/admin/settings', label: '统一设置', icon: Setting, desc: '平台级配置与开关' },
+      { path: '/admin/settings', label: '统一设置', icon: Setting, section: '平台设置', desc: '平台级配置与开关' },
     ],
   },
 ];

@@ -15,6 +15,11 @@ import {
   summarizeToolProgress,
   toolResultOutcome,
   settleOrphanSteps,
+  toPersistedMessage,
+  hydrateMessageFromStore,
+  buildPersistMessages,
+  isPersistableMessage,
+  describeProcessTruncation,
 } from './aiChatEventUtils.js';
 
 test('describeToolEvent maps a tool_use to a 工具调用 status log', () => {
@@ -333,4 +338,268 @@ test('settleOrphanSteps does not throw on malformed input', () => {
   assert.doesNotThrow(() => settleOrphanSteps([null, 42, 'x'], undefined, 1));
   assert.equal(settleOrphanSteps(null), 0);
   assert.equal(settleOrphanSteps(undefined), 0);
+});
+
+// ── 转录持久化投影 ────────────────────────────────────────────────────────
+// 这一组是「重新打开过程记录仍然要可以查看」的回归防线。在那之前全仓没有任何
+// 测试 import AIChat.vue 或断言 persistActiveOnce 的投影 map，所以 steps /
+// thinking 被静默丢了好几个月而没人红——下面每条都直接对着那个契约断言。
+
+const liveAssistant = () => ({
+  id: 'm1',
+  role: 'assistant',
+  content: '改完了',
+  model: 'm',
+  steps: [
+    {
+      id: 's1',
+      tool: 'write_file',
+      status: 'ok',
+      inputFull: 'x'.repeat(4000),
+      result: 'wrote 12 lines, token=sk-abcdef123456',
+      sections: [{ title: 'out', body: 'leaked sk-zzzz9999' }],
+      diff: { file: 'a.js', rows: [{ kind: 'add', text: 'y'.repeat(9000) }] },
+      startedAt: 1000,
+      endedAt: 1500,
+      durationMs: 500,
+      expanded: true,
+      key: 'k1',
+    },
+  ],
+  thinking: ['先看文件', '再改'],
+  thinkingExpanded: true,
+  usePartsView: true,
+  parts: [],
+  error: null,
+});
+
+test('toPersistedMessage keeps the process fields the renderer needs', () => {
+  const out = toPersistedMessage(liveAssistant());
+  assert.equal(out.thinkingExpanded, true, '展开态要留着，否则重开后思考块是折叠的');
+  assert.equal(out.usePartsView, true);
+  assert.equal(out.steps.length, 1);
+  assert.equal(out.steps[0].tool, 'write_file');
+  assert.equal(out.steps[0].status, 'ok');
+  assert.equal(out.steps[0].startedAt, 1000);
+  assert.equal(out.steps[0].endedAt, 1500, 'endedAt 必须落库，否则重开算出的耗时随时机漂移');
+  assert.equal(out.steps[0].durationMs, 500);
+  assert.deepEqual(out.thinking, ['先看文件', '再改']);
+});
+
+test('toPersistedMessage never persists parts (it is derived, and would bypass the caps)', () => {
+  const out = toPersistedMessage({ ...liveAssistant(), parts: [{ type: 'text', text: 'x' }] });
+  assert.equal('parts' in out, false, 'parts 恒由 deriveParts 从 steps 重算，落库是死重量');
+});
+
+test('toPersistedMessage masks secrets in result and sections (R2)', () => {
+  const out = toPersistedMessage(liveAssistant());
+  assert.equal(out.steps[0].result.includes('sk-abcdef123456'), false, 'result 必须脱敏');
+  assert.match(out.steps[0].result, /sk-\*\*\*3456/);
+  // sections 是 result 的派生，不落库（重开时由 parseToolOutputSections 重算）。
+  assert.equal('sections' in out.steps[0], false);
+  const json = JSON.stringify(out);
+  assert.equal(json.includes('sk-zzzz9999'), false, 'sections 里的密钥不许以任何形态落库');
+});
+
+test('toPersistedMessage drops UI-only / recomputable step fields', () => {
+  const out = toPersistedMessage(liveAssistant());
+  assert.equal('expanded' in out.steps[0], false);
+  assert.equal('key' in out.steps[0], false);
+  assert.equal('sections' in out.steps[0], false);
+});
+
+test('toPersistedMessage settles a running step before it reaches the store', () => {
+  const out = toPersistedMessage({
+    role: 'assistant',
+    content: '',
+    steps: [{ id: 's', tool: 't', status: 'running', startedAt: 1000 }],
+  });
+  assert.equal(out.steps[0].status, 'unknown', '卡在 running 的 step 落库后重开还在转圈');
+  assert.equal(typeof out.steps[0].endedAt, 'number');
+});
+
+test('toPersistedMessage keeps the error card fields that survive a reopen', () => {
+  const out = toPersistedMessage({
+    role: 'assistant',
+    content: '',
+    error: {
+      requestId: 'req-1',
+      category: 'gateway',
+      code: 'UPSTREAM_5XX',
+      why: '上游 502',
+      how: '重试',
+      retryable: true,
+      sensitive: false,
+      _trace: [{ huge: 'x'.repeat(5000) }],
+      _traceLoading: true,
+    },
+  });
+  assert.equal(out.error.requestId, 'req-1');
+  assert.equal(out.error.code, 'UPSTREAM_5XX');
+  assert.equal(out.error.retryable, true);
+  assert.equal('_trace' in out.error, false, '瞬时态不落库');
+  assert.equal('_traceLoading' in out.error, false);
+});
+
+test('hydrateMessageFromStore supplies defaults so the template v-ifs can pass', () => {
+  // 老行（2026-11-27 之前存的）没有这些字段。缺省值让经典视图的两个 v-if
+  // （msg.thinking && msg.thinking.length / msg.steps && msg.steps.length）
+  // 拿到可渲染的空数组而不是 undefined。
+  const h = hydrateMessageFromStore({ id: 'm', role: 'assistant', content: 'hi' });
+  assert.deepEqual(h.steps, []);
+  assert.deepEqual(h.thinking, []);
+  assert.deepEqual(h.parts, []);
+  assert.equal(h.usePartsView, false);
+  assert.equal(h.thinkingExpanded, false);
+
+  // spread 在后：真读到值就不被默认值覆盖。
+  const h2 = hydrateMessageFromStore({ id: 'm', usePartsView: true, thinkingExpanded: true });
+  assert.equal(h2.usePartsView, true);
+  assert.equal(h2.thinkingExpanded, true);
+});
+
+test('round-trip: persist → JSON → hydrate keeps steps and thinking renderable', () => {
+  const persisted = toPersistedMessage(liveAssistant());
+  // 后端 Conversation.messages 就是逐字 JSON.stringify/parse 整个数组。
+  const fromStore = JSON.parse(JSON.stringify([persisted]))[0];
+  const hydrated = hydrateMessageFromStore(fromStore);
+  assert.equal(hydrated.steps.length, 1, '重开后工具卡片要还在');
+  assert.equal(hydrated.thinking.length, 2, '重开后思考卡片要还在');
+  assert.equal(hydrated.usePartsView, true);
+  // 经典视图与结构化视图共用的两个判据。
+  assert.ok(hydrated.steps && hydrated.steps.length);
+  assert.ok(hydrated.thinking && hydrated.thinking.length);
+  assert.equal(summarizeToolProgress(hydrated.steps) !== null, true, '进度条要有事可做');
+});
+
+test('isPersistableMessage keeps a tool-only turn that has no visible text', () => {
+  assert.equal(
+    isPersistableMessage({ role: 'assistant', content: '', steps: [{ tool: 't' }] }),
+    true,
+    '只调工具、没有文本的轮次不许整条消失'
+  );
+  assert.equal(
+    isPersistableMessage({ role: 'assistant', content: '', thinking: ['想'] }),
+    true
+  );
+  assert.equal(
+    isPersistableMessage({ role: 'assistant', content: '', error: { code: 'X' } }),
+    true,
+    '失败卡也要留，否则重开后看不到 requestId 可追溯'
+  );
+  assert.equal(
+    isPersistableMessage({ role: 'assistant', content: '', steps: [], thinking: [] }),
+    false,
+    '真空轮次仍然不建行'
+  );
+  assert.equal(isPersistableMessage({ role: 'user', content: '' }), true, '用户消息不过滤');
+});
+
+test('buildPersistMessages enforces a byte budget without ever failing the POST', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({
+    ...liveAssistant(),
+    id: 'm' + i,
+    content: 'x'.repeat(20000),
+  }));
+  const built = buildPersistMessages(many, { maxBytes: 512 * 1024 });
+  assert.ok(built.bytes <= 512 * 1024, `预算未守住：${built.bytes}`);
+  assert.equal(built.truncated, true);
+  assert.ok(built.messages.length >= 1, '绝不把整条 transcript 删空');
+  for (const m of built.messages) {
+    assert.equal(typeof m.content, 'string', '正文永不丢');
+    assert.equal(m.content.length > 0, true);
+  }
+  // 被裁过的消息必须打标，让 UI 说「过程记录已压缩」而不是假装完整。
+  assert.ok(built.messages.some((m) => m.processTruncated === true));
+  // 没有 undefined 键漏进 JSON。
+  assert.equal(JSON.stringify(built.messages).includes('"steps":null'), false);
+});
+
+test('buildPersistMessages is a no-op for a small transcript', () => {
+  const built = buildPersistMessages([liveAssistant(), { id: 'u', role: 'user', content: 'hi' }]);
+  assert.equal(built.truncated, false);
+  assert.equal(built.dropped, 0);
+  assert.equal(built.messages.length, 2);
+  assert.equal(built.messages[0].steps.length, 1);
+});
+
+test('buildPersistMessages survives malformed input', () => {
+  assert.doesNotThrow(() => buildPersistMessages(null));
+  assert.doesNotThrow(() => buildPersistMessages([null, 42, 'x']));
+  assert.doesNotThrow(() => buildPersistMessages([{ role: 'assistant', content: 'a', steps: 'nope' }]));
+});
+
+// ── 截断必须被说出来（A1/A2） ─────────────────────────────────────────────
+// 这一组钉住「过程被砍时用户看得到」。在那之前 stepsTruncated / processTruncated
+// 是写入侧单方面打的标，全仓没有一个 .vue 读它们——用户看到的是「看起来完整」
+// 的过程，比不存更糟。
+
+test('projectStep writes diff.truncated under the key ToolDiffView actually reads', () => {
+  // ToolDiffView.vue:31 是 v-if="diff.truncated"；live 侧 AIChat.vue:2800 也写 truncated。
+  // 持久化侧曾写成 rowsTruncated，于是重开路径上「改动过大，仅传输前 N 行」永不显示。
+  const src = { role: 'assistant', content: '', steps: [{
+    id: 's', tool: 'write_file', status: 'ok',
+    diff: { file: 'a.js', truncated: false, rows: Array.from({ length: 500 }, (_, i) => ({ kind: 'add', text: 'l' + i })) },
+  }] };
+  const out = toPersistedMessage(src);
+  assert.equal(out.steps[0].diff.truncated, true, '500 行 > diffRows(40) 必须标 truncated');
+  assert.equal(out.steps[0].diff.rows.length, 40);
+  // live 侧已标记过的，重放不许把它洗掉
+  const already = toPersistedMessage({ role: 'assistant', content: '', steps: [{
+    id: 's', tool: 't', status: 'ok', diff: { file: 'a.js', truncated: true, rows: [{ kind: 'add', text: 'x' }] },
+  }] });
+  assert.equal(already.steps[0].diff.truncated, true);
+});
+
+test('describeProcessTruncation: 部分保留时同时报 kept 与 lost', () => {
+  const partial = describeProcessTruncation({
+    role: 'assistant', processTruncated: true, stepsTruncated: 28,
+    steps: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}],
+  });
+  assert.match(partial, /仅保留 12 步工具调用/);
+  assert.match(partial, /另有 28 项过程未保存/);
+
+  const keptOnly = describeProcessTruncation({ role: 'assistant', processTruncated: true, steps: [{}] });
+  assert.match(keptOnly, /仅保留 1 步工具调用/);
+  assert.equal(keptOnly.includes('未保存'), false);
+});
+
+test('describeProcessTruncation: 一步都没保住时按步骤/思考分别报数', () => {
+  const steps = describeProcessTruncation({ role: 'assistant', processTruncated: true, stepsTruncated: 40 });
+  assert.match(steps, /40 步工具调用未保存/);
+  assert.match(steps, /仅保留正文/);
+
+  const think = describeProcessTruncation({ role: 'assistant', processTruncated: true, thinkingTruncated: 7 });
+  assert.match(think, /7 段思考未保存/);
+
+  const both = describeProcessTruncation({
+    role: 'assistant', processTruncated: true, stepsTruncated: 9, thinkingTruncated: 3,
+  });
+  assert.match(both, /9 步工具调用、3 段思考未保存/);
+});
+
+test('describeProcessTruncation: 非 assistant / 未裁 / 自相矛盾都返回空串', () => {
+  assert.equal(describeProcessTruncation({ role: 'user', content: 'hi', processTruncated: true }), '');
+  assert.equal(describeProcessTruncation({ role: 'assistant', content: 'hi' }), '');
+  assert.equal(describeProcessTruncation({ role: 'assistant', processTruncated: false, steps: [] }), '');
+  // 标了 truncated 却没有任何可报告的量 → 不编数字，返回空
+  assert.equal(describeProcessTruncation({ role: 'assistant', processTruncated: true }), '');
+});
+
+test('describeProcessTruncation: 每个非空文案都带数量（Rule 2 纪律）', () => {
+  const copies = [
+    describeProcessTruncation({ role: 'assistant', processTruncated: true, stepsTruncated: 28, steps: [{}, {}] }),
+    describeProcessTruncation({ role: 'assistant', processTruncated: true, steps: [{}] }),
+    describeProcessTruncation({ role: 'assistant', processTruncated: true, stepsTruncated: 40 }),
+    describeProcessTruncation({ role: 'assistant', processTruncated: true, thinkingTruncated: 7 }),
+  ];
+  const bad = copies.filter((s) => !/\d/.test(s));
+  assert.deepEqual(bad, [], '文案必须带数量，否则 check-agent-rules 判 no-opaque-status');
+});
+
+test('describeProcessTruncation 对畸形输入不抛', () => {
+  assert.doesNotThrow(() => describeProcessTruncation(null));
+  assert.doesNotThrow(() => describeProcessTruncation(undefined));
+  assert.doesNotThrow(() => describeProcessTruncation({}));
+  assert.equal(describeProcessTruncation(null), '');
 });

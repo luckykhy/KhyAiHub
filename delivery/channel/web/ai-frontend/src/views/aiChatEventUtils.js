@@ -5,8 +5,11 @@ export function shortRequestId(requestId) {
 }
 
 export function describeControlTarget(request = {}) {
-  const toolName = String(request.tool_name || request.toolName || request.tool || '').trim();
+  const subject = request.subject && typeof request.subject === 'object' ? request.subject : {};
+  const toolName = String(request.tool_name || request.toolName || request.tool || subject.tool || '').trim();
   if (toolName) return `工具 ${toolName}`;
+  const target = String(subject.target || request.target || '').trim();
+  if (target) return target;
 
   const command = String(request.command || request.shell_command || '').trim();
   if (command) {
@@ -20,10 +23,243 @@ export function describeControlTarget(request = {}) {
 }
 
 export function normalizeControlRequestPayload(payload = {}) {
-  const requestId = String(payload.requestId || payload.id || '').trim();
-  const request =
-    payload && typeof payload.request === 'object' && payload.request ? payload.request : {};
-  return { requestId, request };
+  const envelope = payload && typeof payload === 'object' ? payload : {};
+  const data = envelope.data && typeof envelope.data === 'object' ? envelope.data : {};
+  const source = { ...data, ...envelope };
+  const nested = source.request && typeof source.request === 'object' ? source.request : {};
+  const canonicalCandidate = source.controlRequest && typeof source.controlRequest === 'object'
+    ? source.controlRequest
+    : (nested.version === 1 || nested.version === 2) && nested.subtype === 'can_use_tool'
+      ? nested
+      : (source.version === 1 || source.version === 2) && source.subtype === 'can_use_tool'
+        ? (() => {
+          const canonical = { ...source };
+          delete canonical.type;
+          delete canonical.data;
+          delete canonical.request;
+          return canonical;
+        })()
+        : null;
+  const requestId = String(
+    canonicalCandidate?.requestId || source.requestId || source.id || nested.requestId || ''
+  ).trim();
+  const request = canonicalCandidate || nested;
+  const correlationId = canonicalCandidate?.correlationId || source.correlationId || request.correlationId || {};
+  return {
+    requestId,
+    request,
+    canonical: canonicalCandidate,
+    correlationId,
+    sessionId: String(source.sessionId || correlationId.sessionId || request.sessionId || '').trim(),
+    runId: String(source.runId || correlationId.runId || request.runId || '').trim(),
+    expiresAt: canonicalCandidate?.expiresAt ?? source.expiresAt ?? request.expiresAt,
+  };
+}
+
+// Web-side canonical collaboration helpers. Both transports use these functions:
+// no transport-specific interpretation of requests, answers or acknowledgements.
+export function upsertControlRequest(requests, payload, context = {}) {
+  const normalized = normalizeControlRequestPayload(payload);
+  if (!normalized.requestId) return requests;
+  const next = requests instanceof Map ? new Map(requests) : new Map();
+  const existing = next.get(normalized.requestId);
+  const transport = context.transport === 'ws' ? 'ws' : 'stream';
+  const sessionId = normalized.sessionId || context.sessionId || '';
+  const runId = normalized.runId || context.runId || '';
+  if (!sessionId || !runId) return requests;
+  next.set(normalized.requestId, {
+    ...(existing || {}),
+    ...payload,
+    ...normalized,
+    request: normalized.request,
+    sessionId,
+    runId,
+    transport: existing?.transport || transport,
+    submitting: existing?.submitting === true,
+  });
+  return next;
+}
+
+export function buildControlResponseEnvelope(entry, response, clientResponseId = '') {
+  return {
+    type: 'control_response',
+    requestId: String(entry?.requestId || response?.requestId || ''),
+    sessionId: String(entry?.sessionId || response?.correlationId?.sessionId || ''),
+    runId: String(entry?.runId || response?.correlationId?.runId || ''),
+    ...(clientResponseId ? { clientResponseId: String(clientResponseId) } : {}),
+    response,
+  };
+}
+
+export function makeClientResponseId(requestId) {
+  const uuid = typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `${String(requestId || 'control')}:${uuid}`;
+}
+
+const ACK_TERMINAL_CODES = new Set(['NOT_FOUND', 'ALREADY_RESOLVED', 'EXPIRED', 'TURN_CLOSED']);
+
+// accepted/duplicate settle the request; rejected may be retryable; expired and
+// other terminal server codes must never be presented as an actionable request.
+export function parseControlResponseAck(payload = {}, entry = {}) {
+  const code = String(payload.code || '').trim().toUpperCase();
+  let status = String(payload.status || '').trim().toLowerCase();
+  if (!status) {
+    if (payload.success === true) status = payload.duplicate === true ? 'duplicate' : 'accepted';
+    else if (payload.success === false) status = ACK_TERMINAL_CODES.has(code) ? 'expired' : 'rejected';
+    else return { status: 'unknown', retryable: false, terminal: false };
+  }
+  const echoedDigest = payload.requestDigest || payload.response?.requestDigest;
+  const digestMismatch = Boolean(
+    entry.request?.requestDigest && echoedDigest && entry.request.requestDigest !== echoedDigest
+  );
+  return {
+    status,
+    code,
+    retryable: status === 'rejected' && !ACK_TERMINAL_CODES.has(code) && !digestMismatch,
+    terminal: ['accepted', 'duplicate', 'expired'].includes(status) || ACK_TERMINAL_CODES.has(code) || digestMismatch,
+  };
+}
+
+// Keep the exact requestId and last response after a transport break. Only the
+// route is restored; pending approvals are never converted into approvals.
+export function restorePendingControlRequests(requests, reason = '连接已断开，可重试确认或拒绝') {
+  const restored = new Map();
+  for (const [requestId, entry] of (requests instanceof Map ? requests : [])) {
+    if (entry?.ackTimer) clearTimeout(entry.ackTimer);
+    const pending = { ...entry };
+    delete pending.ackTimer;
+    restored.set(requestId, {
+      ...pending,
+      requestId,
+      transport: 'stream',
+      submitting: false,
+      restoreError: reason,
+    });
+  }
+  return restored;
+}
+
+export function controlRequestKind(payload = {}) {
+  const { request } = normalizeControlRequestPayload(payload);
+  const explicit = String(request.kind || '').trim();
+  if (explicit) return explicit;
+  if (Array.isArray(request.questions) && request.questions.length) return 'clarification';
+  const input = request.input && typeof request.input === 'object' ? request.input : {};
+  if (Array.isArray(input.questions) && input.questions.length) return 'clarification';
+  if (Array.isArray(input.items) && input.items.length > 1) return 'batch';
+  return 'approval';
+}
+
+export function normalizeClarificationQuestions(payload = {}) {
+  const { request } = normalizeControlRequestPayload(payload);
+  const input = request.input && typeof request.input === 'object' ? request.input : {};
+  const source = Array.isArray(request.questions) && request.questions.length
+    ? request.questions
+    : Array.isArray(input.questions)
+      ? input.questions
+      : [];
+  return source.map((question, index) => {
+    const q = question && typeof question === 'object' ? question : { question: String(question || '') };
+    const options = (Array.isArray(q.options) ? q.options : []).map((option, optionIndex) => {
+      const o = option && typeof option === 'object' ? option : { label: String(option || '') };
+      return {
+        id: String(o.id || `o${optionIndex + 1}`),
+        label: String(o.label || '').trim(),
+        description: String(o.description || '').trim(),
+        preview: o.preview,
+      };
+    }).filter((option) => option.label);
+    return {
+      questionId: String(q.questionId || q.id || `q${index + 1}`),
+      header: String(q.header || '').trim().slice(0, 12),
+      description: String(q.description || '').trim(),
+      question: String(q.question || '').trim(),
+      options,
+      multiSelect: q.multiSelect === true,
+      recommendedOptionId: q.recommendedOptionId ? String(q.recommendedOptionId) : '',
+      allowCustom: q.allowCustom !== false,
+    };
+  }).filter((question) => question.question && question.options.length > 0);
+}
+
+export function buildClarificationAnswers(questions, selections = {}) {
+  const answers = {};
+  for (const [index, question] of (Array.isArray(questions) ? questions : []).entries()) {
+    const key = question.questionId || `q${index + 1}`;
+    const selected = selections[key];
+    const toAnswer = (entry) => {
+      const value = String(entry || '').trim();
+      // Labels from older cards are accepted, but the wire answer is always the
+      // stable optionId. Free text has no matching option and passes through.
+      return question.options.find((option) => option.id === value)?.id
+        || question.options.find((option) => option.label === value)?.id
+        || value;
+    };
+    const value = Array.isArray(selected)
+      ? [...new Set(selected.map(toAnswer).filter(Boolean))]
+      : toAnswer(selected);
+    if (Array.isArray(value) ? value.length : value) answers[key] = value;
+  }
+  return answers;
+}
+
+function responseIntegrity(request = {}) {
+  const argsDigest = request.subject?.argsDigest || request.binding?.argsDigest;
+  return {
+    ...(argsDigest ? { argsDigest } : {}),
+    ...(request.requestDigest ? { requestDigest: request.requestDigest } : {}),
+  };
+}
+
+export function buildClarificationResponse(requestId, answers, request = {}) {
+  const version = request.version === 2 ? 2 : 1;
+  return {
+    version,
+    requestId: String(requestId || ''),
+    ...(request.correlationId ? { correlationId: request.correlationId } : {}),
+    decision: 'answer',
+    ...(version === 1 ? { scope: 'once' } : {}),
+    answers: answers && typeof answers === 'object' ? answers : {},
+    ...(version === 1 ? responseIntegrity(request) : {}),
+  };
+}
+
+export function buildApprovalResponse(request, actionId, options = {}) {
+  const actions = Array.isArray(request?.actions) ? request.actions : [];
+  const action = actions.find((entry) => String(entry.id) === String(actionId));
+  if (!action && String(actionId) !== 'deny') return null;
+  const version = request?.version === 2 ? 2 : 1;
+  const decision = action ? String(action.decision || 'deny') : 'deny';
+  const response = {
+    version,
+    requestId: String(request?.requestId || ''),
+    ...(request?.correlationId ? { correlationId: request.correlationId } : {}),
+    decision,
+    ...(version === 1 || action ? { scope: action ? String(action.scope || 'once') : 'once' } : {}),
+    actionId: String(action?.id || actionId || ''),
+    ...(version === 1 || decision === 'allow' ? responseIntegrity(request) : {}),
+  };
+  if (version === 2 && decision === 'deny') {
+    response.reasonCode = options.expired ? 'expired' : 'user-denied';
+  }
+  if (options.typed !== undefined) response.typed = String(options.typed);
+  if (Array.isArray(options.itemDecisions)) response.itemDecisions = options.itemDecisions;
+  return response;
+}
+
+export function buildBatchItemDecisions(request, allowedItemIds = []) {
+  const allowed = new Set((Array.isArray(allowedItemIds) ? allowedItemIds : []).map(String));
+  return (Array.isArray(request?.items) ? request.items : [])
+    .map((item) => String(item.itemId || ''))
+    .filter(Boolean)
+    .map((itemId) => ({
+      itemId,
+      decision: allowed.has(itemId) ? 'allow' : 'deny',
+      scope: 'once',
+      ...(request?.version === 2 && !allowed.has(itemId) ? { reasonCode: 'user-denied' } : {}),
+    }));
 }
 
 export function formatControlRequestText(payload = {}) {

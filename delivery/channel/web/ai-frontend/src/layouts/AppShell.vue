@@ -18,14 +18,14 @@
           router
           class="aside-menu"
         >
-          <template v-for="group in navGroups" :key="group.label">
+          <template v-for="section in navSections" :key="section.group + ':' + section.title">
             <el-menu-item-group>
               <template #title v-if="!collapsed">
-                <span class="aside-group-title">{{ group.label }}</span>
+                <span class="aside-group-title">{{ section.title }}</span>
               </template>
               <el-tooltip
-                v-for="item in group.items"
-                :key="group.label + item.path"
+                v-for="item in section.items"
+                :key="section.title + item.path"
                 :content="item.desc || item.label"
                 placement="right"
                 :disabled="collapsed || !item.desc"
@@ -246,6 +246,27 @@ const visibleMenuItems = computed(() =>
   navGroups.value.flatMap((group) => group.items)
 );
 
+// One labeled block per consecutive run of `section` (nav/index.js), so a
+// 16-item group reads as a handful of areas instead of one flat run. Items
+// without a section fall back to their group label — a group that never
+// adopts sections renders exactly as before. Display-only: routing, roles and
+// the NAV entry order are untouched.
+const navSections = computed(() => {
+  const sections = [];
+  for (const group of navGroups.value) {
+    for (const item of group.items) {
+      const title = item.section || group.label;
+      const last = sections[sections.length - 1];
+      if (last && last.group === group.label && last.title === title) {
+        last.items.push(item);
+      } else {
+        sections.push({ group: group.label, title, items: [item] });
+      }
+    }
+  }
+  return sections;
+});
+
 // The console bridge exists only where its target does: admins in the user
 // shell (they may hop to /admin), and everyone in the admin shell (hop home).
 // A plain user never sees it — the button would be a guaranteed /403.
@@ -413,6 +434,10 @@ function handleLogout() {
 }
 
 .aside-group-title {
+  display: block;
+  /* 小节也是导航的一部分：顶部留白把上一节与本节分开，底部 2px 让标题靠近
+     它管辖的条目。间距放在我们自己的 span 上，不碰 Element Plus 内部结构。 */
+  padding: 8px 0 2px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;

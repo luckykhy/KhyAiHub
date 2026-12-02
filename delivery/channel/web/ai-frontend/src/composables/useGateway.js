@@ -19,6 +19,8 @@ export function useGateway() {
   const oauth = ref(null);
   const oauthProviders = ref([]);
   const tls = ref(null);
+  const upstream = ref(null);
+  const upstreamBusy = ref('');
   const loading = ref(false);
   const modelSlots = ref(null);
   const imageConfig = ref(null);
@@ -204,6 +206,46 @@ export function useGateway() {
   async function stopTls() {
     await request.post('/api/ai-gateway/tls/stop');
     await fetchTls();
+  }
+
+  async function fetchUpstream() {
+    const next = await loadInto('上游服务状态', loadError, async () =>
+      unwrap(await request.get('/api/upstream/status'))
+    );
+    if (next) upstream.value = next;
+  }
+
+  async function startUpstream(target = 'all') {
+    upstreamBusy.value = `start:${target}`;
+    try {
+      const result = unwrap(await request.post('/api/upstream/start', { target }));
+      await fetchUpstream();
+      return result;
+    } finally {
+      upstreamBusy.value = '';
+    }
+  }
+
+  async function stopUpstream(target = 'all') {
+    upstreamBusy.value = `stop:${target}`;
+    try {
+      const result = unwrap(await request.post('/api/upstream/stop', { target }));
+      await fetchUpstream();
+      return result;
+    } finally {
+      upstreamBusy.value = '';
+    }
+  }
+
+  async function diagnoseUpstream() {
+    upstreamBusy.value = 'diagnose';
+    try {
+      const result = unwrap(await request.post('/api/upstream/diagnose', {}));
+      await fetchUpstream();
+      return result;
+    } finally {
+      upstreamBusy.value = '';
+    }
   }
 
   async function addPoolKey(provider, keyData) {
@@ -411,6 +453,7 @@ export function useGateway() {
       fetchModelSlots(),
       fetchImageConfig(),
       fetchTls(),
+      fetchUpstream(),
       fetchAccounts(),
       fetchCustomProviders(),
     ]);
@@ -431,6 +474,8 @@ export function useGateway() {
     oauth,
     oauthProviders,
     tls,
+    upstream,
+    upstreamBusy,
     loading,
     loadError,
     accounts,
@@ -460,6 +505,10 @@ export function useGateway() {
     deleteOAuthCredentials,
     startTls,
     stopTls,
+    fetchUpstream,
+    startUpstream,
+    stopUpstream,
+    diagnoseUpstream,
     addPoolKey,
     removePoolKey,
     updatePoolKey,
