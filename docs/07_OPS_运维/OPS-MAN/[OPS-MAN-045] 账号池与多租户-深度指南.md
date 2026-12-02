@@ -38,7 +38,7 @@ KHY 网关的来源账号分两大类，账号池命令 `khy pool` 管理的是*
 | `khy pool api [clientLabel]` | **多租户**：为一个客户铸造独立访问令牌（见第五节） |
 | `khy pool auto-import now [provider] [sourcePath]` | 强制触发一次自动导入（绕过冷却） |
 
-定位实现：`services/backend/src/cli/handlers/pool.js`（命令清单见文件头 `:3-14`）。
+定位实现：`runtime/node/backend/src/cli/handlers/pool.js`（命令清单见文件头 `:3-14`）。
 
 ---
 

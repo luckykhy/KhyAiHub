@@ -209,7 +209,7 @@ khy learn import <文件> --replace   # 整体覆盖本机进度
 
 **第 3 周 · 高级编排与安全**（层 9 + 记忆里的治理子系统）
 - `khy learn 9`（多 agent / 沙箱 / 技能）
-- 读 metaplan / resilience / 审批网关 / 自愈 子系统源码（`services/backend/src/services/` 下）
+- 读 metaplan / resilience / 审批网关 / 自愈 子系统源码（`runtime/node/backend/src/services/` 下）
 - 产出：能讲多 agent 编排 + 沙箱隔离 + human-in-the-loop 审批
 - 自测题：「多 agent 系统如何拆分任务、如何防一个 agent 拖垮全局、危险操作怎么管控？」
 

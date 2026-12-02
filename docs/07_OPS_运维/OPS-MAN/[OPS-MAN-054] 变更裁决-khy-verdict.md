@@ -3,7 +3,7 @@
 
 > `khy verdict` 读取并渲染 KHY 对**自身源码最近一次变更**的「机器裁决」——这次改动是好（✓）、坏（✗）、存疑（?）还是无关（—）。它还能把裁决以多种格式 `emit` 给其他 AI/工具一次性消费（含 Claude hook 格式）。本文讲清全部子命令与 `watch` 的真实形态。
 >
-> 实现：`services/backend/src/cli/handlers/verdict.js` + `services/backend/src/services/changeWatchService`，dispatch 在 `router.js:4642`。
+> 实现：`runtime/node/backend/src/cli/handlers/verdict.js` + `services/backend/src/services/changeWatchService`，dispatch 在 `router.js:4642`。
 
 ---
 

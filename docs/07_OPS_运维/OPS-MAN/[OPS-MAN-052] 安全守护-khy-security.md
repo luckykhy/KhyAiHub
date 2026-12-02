@@ -3,7 +3,7 @@
 
 > `khy security` 做两件事：① 对本机做**真实的安全扫描**（挖矿木马、可疑进程、异常 crontab、矿池端口、`/tmp` 可执行文件、SSH `authorized_keys`）；② 管理 KHY 自身的**权限模式**（`profile`）。本文讲清全部子命令，并**如实标注** `monitor` 的真实形态。
 >
-> 实现：`services/backend/src/services/securityGuardService.js`，dispatch 在 `router.js:3046`。
+> 实现：`runtime/node/backend/src/services/securityGuardService.js`，dispatch 在 `router.js:3046`。
 
 ---
 

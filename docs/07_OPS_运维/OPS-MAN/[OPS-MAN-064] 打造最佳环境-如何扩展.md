@@ -3,7 +3,7 @@
 
 > 日期: 2026-07-09
 > 状态: 已实施
-> 关联文件: `services/backend/src/services/envProbes.js`, `envRepair.js`, `envPlatform.js`, `localBrainEnvOptimize.js`
+> 关联文件: `runtime/node/backend/src/services/envProbes.js`, `envRepair.js`, `envPlatform.js`, `localBrainEnvOptimize.js`
 > 一句话验证: `npm run test:maintainer:env-optimize`
 
 ## 这份文档给谁看
@@ -34,7 +34,7 @@
 
 ### 第 1 步：打开文件
 
-`services/backend/src/services/envProbes.js`
+`runtime/node/backend/src/services/envProbes.js`
 
 ### 第 2 步：照抄一个探针函数
 
@@ -90,7 +90,7 @@ npm run test:maintainer:env-optimize
 全绿就说明你没抄错。想只跑探针测试：
 
 ```bash
-node --test services/backend/tests/services/envProbes.test.js
+node --test runtime/node/backend/tests/services/envProbes.test.js
 ```
 
 ---

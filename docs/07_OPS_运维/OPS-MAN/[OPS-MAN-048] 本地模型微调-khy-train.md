@@ -3,7 +3,7 @@
 
 > `khy train` 把你和 KHY 的交互记录整理成训练集，用 **LoRA / PEFT** 在**本地**对开源基座做轻量微调——全程生成并运行 Python 脚本，模型与数据都留在本机。本文讲清全部子命令、取值范围与前置条件，并**如实标注半实现部分**。
 >
-> 实现：`services/backend/src/services/modelTrainingService.js`，dispatch 在 `router.js:2371`。
+> 实现：`runtime/node/backend/src/services/modelTrainingService.js`，dispatch 在 `router.js:2371`。
 
 ---
 

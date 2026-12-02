@@ -1,8 +1,8 @@
 # AI 元数据（`.ai/` 种子文档）用法指南
 
 > 面向使用者与维护者的学习文档。
-> 对应实现：`services/backend/src/services/projectMetadataService.js`、`metadataPointers.js`、`metadataHook.js`，
-> CLI 入口 `services/backend/src/cli/handlers/metadata.js`（`khy metadata …`）。
+> 对应实现：`runtime/node/backend/src/services/projectMetadataService.js`、`metadataPointers.js`、`metadataHook.js`，
+> CLI 入口 `runtime/node/backend/src/cli/handlers/metadata.js`（`khy metadata …`）。
 > 设计规范：`docs/03_DESIGN_设计/` 中 DESIGN-ARCH 元数据相关条目。
 
 ---
