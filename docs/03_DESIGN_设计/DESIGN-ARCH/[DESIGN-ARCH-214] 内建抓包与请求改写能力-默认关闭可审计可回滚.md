@@ -8,6 +8,8 @@
 > 模板合规：B-P1 判定为「本仓此前不存在的能力域」→ 必须走 B-P2 提案；按 B-P2 七字段逐项据实填（第 6 项含 a/b 两子字段），非借鉴处填「不适用 + 依据」，不留空。
 > 基线锚点：分支 `feat/thinking-fold-20261103`，HEAD `4424c00d`，`git status --porcelain` 487 行（工作区有大量并行会话改动）。**本文所有计数只对锚点树负责，判据不引用文档字面值**（承 `[DESIGN-ARCH-213]` §0）。
 
+> **2026-12-02 纠错**：本文“无 VpnService / 无 network_security_config / 无抓包代码”的基线已经过期。当前树已存在 `NetVpnService`、`NetProxy`、`NetTls`、`NetCapture`、`NetCaptureCore` 与 `network_security_config.xml`。Amoo 单 APK 双后端与 Apex 内迁以 [DESIGN-ARCH-237] 为准；本文保留为早期提案，不再作为现状事实来源。
+
 ---
 
 ## 0. 一句话结论

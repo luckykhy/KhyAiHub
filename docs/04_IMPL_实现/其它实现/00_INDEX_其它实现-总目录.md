@@ -9,4 +9,5 @@
 - [[IMPL-DOC-001] 任务完成判断地图]([IMPL-DOC-001] 任务完成判断地图.md)
 - [[IMPL-DOC-002] README 内容规范落地记录]([IMPL-DOC-002] README 内容规范落地记录.md)
 - [[IMPL-DOC-003] Amoo AgentBus OpenAI 适配器实现]([IMPL-DOC-003] Amoo AgentBus OpenAI 适配器实现.md)
+- [[IMPL-DOC-004] Amoo MITM 单 APK 实施记录]([IMPL-DOC-004] Amoo MITM 单 APK 实施记录.md)
 - [[IMPL-MIG-001] 命令注册表迁移指南]([IMPL-MIG-001] 命令注册表迁移指南.md)
