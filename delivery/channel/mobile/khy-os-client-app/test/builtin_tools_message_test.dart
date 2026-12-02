@@ -29,6 +29,14 @@ void main() {
   ToolDef tool(String name) =>
       createBuiltinTools().firstWhere((t) => t.name == name);
 
+  test('WeChat sender is not exposed through the generic builtin registry', () {
+    expect(
+      createBuiltinTools().any((t) => t.name == 'wechat_send_file_transfer'),
+      isFalse,
+      reason: 'generic AgentLoop/driver paths must not gain an ungated sender',
+    );
+  });
+
   group('search_apps messages', () {
     test('no match interpolates the query (not empty quotes)', () async {
       mockChannel((call) {

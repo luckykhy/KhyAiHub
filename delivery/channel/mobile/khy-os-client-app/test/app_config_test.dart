@@ -1,14 +1,24 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/config/app_config.dart';
 import 'package:khy_os_client/core/config/built_in_keys.dart';
+import 'package:khy_os_client/core/config/endpoint_defaults.dart';
 
 void main() {
   group('AppConfigData', () {
     test('hasUserKey', () {
-      final c = AppConfigData(baseUrl: 'https://x.com', apiKey: 'sk-123', model: 'gpt-4');
+      final c = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: 'sk-123',
+        model: 'gpt-4',
+      );
       expect(c.hasUserKey, true);
 
-      final empty = AppConfigData(baseUrl: 'https://x.com', apiKey: '', model: 'gpt-4');
+      final empty = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: '',
+        model: 'gpt-4',
+      );
       expect(empty.hasUserKey, false);
     });
 
@@ -16,12 +26,20 @@ void main() {
       final c = AppConfigData(baseUrl: '', apiKey: '', model: 'gpt-4');
       expect(c.isConfigured, false);
 
-      final ok = AppConfigData(baseUrl: 'https://x.com', apiKey: 'sk-123', model: 'gpt-4');
+      final ok = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: 'sk-123',
+        model: 'gpt-4',
+      );
       expect(ok.isConfigured, true);
     });
 
     test('effectiveApiKey uses user key when present', () {
-      final c = AppConfigData(baseUrl: 'https://unknown.com', apiKey: 'user-key', model: 'm');
+      final c = AppConfigData(
+        baseUrl: 'https://unknown.com',
+        apiKey: 'user-key',
+        model: 'm',
+      );
       expect(c.effectiveApiKey, 'user-key');
     });
 
@@ -30,24 +48,59 @@ void main() {
       final providers = BuiltInKeys.providers;
       expect(providers, isNotEmpty);
 
-      BuiltInProvider? firstWithKey; try { firstWithKey = providers.values.firstWhere((p) => p.hasKey); } catch (_) {}
+      BuiltInProvider? firstWithKey;
+      try {
+        firstWithKey = providers.values.firstWhere((p) => p.hasKey);
+      } catch (_) {}
       if (firstWithKey != null) {
-        final c = AppConfigData(baseUrl: firstWithKey.baseUrl, apiKey: '', model: 'm');
+        final c = AppConfigData(
+          baseUrl: firstWithKey.baseUrl,
+          apiKey: '',
+          model: 'm',
+        );
         expect(c.hasBuiltInKey, true);
         expect(c.effectiveApiKey, isNotEmpty);
         expect(c.usingBuiltInKey, true);
       }
     });
 
+    test('Zen 端点优先使用用户账号 Key', () {
+      final c = AppConfigData(
+        baseUrl: kOpencodeZenBaseUrl,
+        apiKey: 'sk-user-byok',
+        model: 'mimo-v2.6-flash-free',
+      );
+      expect(c.hasUserKey, isTrue);
+      expect(c.effectiveApiKey, 'sk-user-byok');
+    });
+
+    test('Zen 端点空用户 Key 回退匿名 public', () {
+      final c = AppConfigData(
+        baseUrl: kOpencodeZenBaseUrl,
+        apiKey: '',
+        model: 'mimo-v2.6-flash-free',
+      );
+      expect(c.hasUserKey, isFalse);
+      expect(c.effectiveApiKey, 'public');
+    });
+
     test('maskedApiKey shows first8...last4 for long keys', () {
-      final c = AppConfigData(baseUrl: 'https://x.com', apiKey: 'sk-examplekey12345', model: 'm');
+      final c = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: 'sk-examplekey12345',
+        model: 'm',
+      );
       final masked = c.maskedApiKey;
       expect(masked, contains('...'));
       expect(masked.length, lessThan('sk-examplekey12345'.length));
     });
 
     test('maskedApiKey short key unchanged', () {
-      final c = AppConfigData(baseUrl: 'https://x.com', apiKey: 'short', model: 'm');
+      final c = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: 'short',
+        model: 'm',
+      );
       expect(c.maskedApiKey, 'short');
     });
 
@@ -56,27 +109,85 @@ void main() {
       expect(c.maskedApiKey, '');
     });
 
-    test('hasVisionConfig', () {
-      final no = AppConfigData(baseUrl: 'https://x.com', apiKey: 'k', model: 'm');
-      expect(no.hasVisionConfig, false);
+    test(
+      'hasVisionConfig follows the chat model when vision fields are blank',
+      () {
+        final no = AppConfigData(baseUrl: '', apiKey: '', model: '');
+        expect(no.hasVisionConfig, false);
 
-      final yes = AppConfigData(
-        baseUrl: 'https://x.com', apiKey: 'k', model: 'm',
-        visionBaseUrl: 'https://vision.com', visionApiKey: 'vk', visionModel: 'gpt-4o',
+        final current = AppConfigData(
+          baseUrl: 'https://api.stepfun.com/v1',
+          apiKey: 'k',
+          model: 'step-5-preview',
+        );
+        expect(current.hasVisionConfig, true);
+        expect(current.effectiveVisionBaseUrl, 'https://api.stepfun.com/v1');
+        expect(current.effectiveVisionModel, 'step-5-preview');
+        expect(current.effectiveVisionKey, 'k');
+
+        final yes = AppConfigData(
+          baseUrl: 'https://x.com',
+          apiKey: 'k',
+          model: 'm',
+          visionBaseUrl: 'https://vision.com',
+          visionApiKey: 'vk',
+          visionModel: 'gpt-4o',
+        );
+        expect(yes.hasVisionConfig, true);
+        expect(yes.effectiveVisionBaseUrl, 'https://vision.com');
+        expect(yes.effectiveVisionModel, 'gpt-4o');
+      },
+    );
+
+    test('vision fields fall back independently and explicit values win', () {
+      final urlOnly = AppConfigData(
+        baseUrl: 'https://chat.example/v1',
+        apiKey: 'chat-key',
+        model: 'chat-model',
+        visionBaseUrl: 'https://vision.example/v1',
       );
-      expect(yes.hasVisionConfig, true);
+      expect(urlOnly.effectiveVisionBaseUrl, 'https://vision.example/v1');
+      expect(urlOnly.effectiveVisionModel, 'chat-model');
+
+      final modelOnly = AppConfigData(
+        baseUrl: 'https://chat.example/v1',
+        apiKey: 'chat-key',
+        model: 'chat-model',
+        visionModel: 'vision-model',
+      );
+      expect(modelOnly.effectiveVisionBaseUrl, 'https://chat.example/v1');
+      expect(modelOnly.effectiveVisionModel, 'vision-model');
+
+      final explicit = AppConfigData(
+        baseUrl: 'https://chat.example/v1',
+        apiKey: 'chat-key',
+        model: 'chat-model',
+        visionBaseUrl: 'https://vision.example/v1',
+        visionApiKey: 'vision-key',
+        visionModel: 'vision-model',
+      );
+      expect(explicit.effectiveVisionBaseUrl, 'https://vision.example/v1');
+      expect(explicit.effectiveVisionModel, 'vision-model');
+      expect(explicit.effectiveVisionKey, 'vision-key');
     });
 
     test('effectiveVisionKey falls back to main key', () {
       final c = AppConfigData(
-        baseUrl: 'https://x.com', apiKey: 'main-key', model: 'm',
-        visionBaseUrl: 'https://vision.com', visionModel: 'gpt-4o',
+        baseUrl: 'https://x.com',
+        apiKey: 'main-key',
+        model: 'm',
+        visionBaseUrl: 'https://vision.com',
+        visionModel: 'gpt-4o',
       );
       expect(c.effectiveVisionKey, 'main-key');
 
       final withVisionKey = AppConfigData(
-        baseUrl: 'https://x.com', apiKey: 'main-key', model: 'm',
-        visionBaseUrl: 'https://vision.com', visionApiKey: 'vision-key', visionModel: 'gpt-4o',
+        baseUrl: 'https://x.com',
+        apiKey: 'main-key',
+        model: 'm',
+        visionBaseUrl: 'https://vision.com',
+        visionApiKey: 'vision-key',
+        visionModel: 'gpt-4o',
       );
       expect(withVisionKey.effectiveVisionKey, 'vision-key');
     });
@@ -96,24 +207,38 @@ void main() {
         'http://[::1]:11434/v1',
         'http://user@localhost:11434/v1', // userinfo 不改变连到哪台机器
       ]) {
-        expect(AppConfigData(baseUrl: '', apiKey: '', model: 'm', visionBaseUrl: url).visionIsLocal,
-            true,
-            reason: '$url 是本机回环，必须算本地');
+        expect(
+          AppConfigData(
+            baseUrl: '',
+            apiKey: '',
+            model: 'm',
+            visionBaseUrl: url,
+          ).visionIsLocal,
+          true,
+          reason: '$url 是本机回环，必须算本地',
+        );
       }
 
       for (final url in const [
         'https://api.openai.com/v1',
-        'http://192.168.2.46:11434/v1',      // 局域网是别处，不是本机
+        'http://192.168.2.46:11434/v1', // 局域网是别处，不是本机
         'http://10.0.0.5:11434/v1',
-        'http://localhost.example.com/v1',   // 前缀像回环，主机不是
+        'http://localhost.example.com/v1', // 前缀像回环，主机不是
         'http://localhostx/v1',
         'http://evil.com/?x=localhost',
         'not a url at all',
         '',
       ]) {
-        expect(AppConfigData(baseUrl: '', apiKey: '', model: 'm', visionBaseUrl: url).visionIsLocal,
-            false,
-            reason: '$url 不是本机回环，绝不能算本地');
+        expect(
+          AppConfigData(
+            baseUrl: '',
+            apiKey: '',
+            model: 'm',
+            visionBaseUrl: url,
+          ).visionIsLocal,
+          false,
+          reason: '$url 不是本机回环，绝不能算本地',
+        );
       }
     });
 
@@ -121,7 +246,9 @@ void main() {
       // scheme 不改变"连到哪台机器"这个答案。TLS 到回环在实际部署里存在
       // （自签证书的本地代理），把它判成远程会让同步无谓地拒绝启动。
       final c = AppConfigData(
-        baseUrl: '', apiKey: '', model: 'm',
+        baseUrl: '',
+        apiKey: '',
+        model: 'm',
         visionBaseUrl: 'https://localhost:11434/v1',
       );
       expect(c.visionIsLocal, true);
@@ -133,19 +260,31 @@ void main() {
       // 误判成本地只是同步不启动（安全），误判成远程会让用户的微信截屏
       // 发去外部主机，而 App 每一处都以为它没出设备。
       const spoofed = 'http://localhost.example.com/v1';
-      expect(spoofed.startsWith('http://localhost'), true,
-          reason: '前提：朴素前缀实现确实会中招');
       expect(
-          AppConfigData(baseUrl: '', apiKey: '', model: 'm', visionBaseUrl: spoofed).visionIsLocal,
-          false);
+        spoofed.startsWith('http://localhost'),
+        true,
+        reason: '前提：朴素前缀实现确实会中招',
+      );
+      expect(
+        AppConfigData(
+          baseUrl: '',
+          apiKey: '',
+          model: 'm',
+          visionBaseUrl: spoofed,
+        ).visionIsLocal,
+        false,
+      );
     });
 
     test('本地视觉端点不发送任何 key，包括回退的主 key', () {
       // 把真凭证发到回环地址是无谓的暴露：能读到它的只有已经拿到这台设备的
       // 人，而 Ollama 根本不看这个头。所以本地不是"用主 key 顶着"，是空。
       final c = AppConfigData(
-        baseUrl: 'https://x.com', apiKey: 'main-key', model: 'm',
-        visionBaseUrl: 'http://localhost:11434/v1', visionModel: 'gelab-zero-4b',
+        baseUrl: 'https://x.com',
+        apiKey: 'main-key',
+        model: 'm',
+        visionBaseUrl: 'http://localhost:11434/v1',
+        visionModel: 'gelab-zero-4b',
       );
       expect(c.visionIsLocal, true);
       expect(c.effectiveVisionKey, '');
@@ -155,7 +294,9 @@ void main() {
       // 上一条只针对"没填 vision key"的情形。用户显式填了就不该被吞掉——
       // 有些代理型端点既要回环又要鉴权，替用户清空会让他连不上且不知道为什么。
       final c = AppConfigData(
-        baseUrl: 'https://x.com', apiKey: 'main-key', model: 'm',
+        baseUrl: 'https://x.com',
+        apiKey: 'main-key',
+        model: 'm',
         visionBaseUrl: 'http://localhost:11434/v1',
         visionApiKey: 'vision-key',
         visionModel: 'gelab-zero-4b',
@@ -163,11 +304,25 @@ void main() {
       expect(c.effectiveVisionKey, 'vision-key');
     });
 
-    test('空 visionBaseUrl 不算本地', () {
-      // 未配置时必须走"未配置"那条路，不能被误判成本地然后放行。
-      final c = AppConfigData(baseUrl: 'https://x.com', apiKey: 'k', model: 'm');
+    test('空 visionBaseUrl 跟随主端点，不误判本机', () {
+      final c = AppConfigData(
+        baseUrl: 'https://x.com',
+        apiKey: 'k',
+        model: 'm',
+      );
       expect(c.visionIsLocal, false);
-      expect(c.hasVisionConfig, false);
+      expect(c.hasVisionConfig, true);
+      expect(c.effectiveVisionBaseUrl, 'https://x.com');
+    });
+
+    test('主端点为本机时，跟随的视觉请求不发送主 key', () {
+      final c = AppConfigData(
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        apiKey: 'main-key',
+        model: 'local-vl',
+      );
+      expect(c.visionIsLocal, true);
+      expect(c.effectiveVisionKey, '');
     });
 
     test('toJson / fromJson round-trip', () {
@@ -190,8 +345,29 @@ void main() {
       expect(restored.visionModel, original.visionModel);
     });
 
+    test(
+      'blank vision fields stay blank in JSON and still follow chat config',
+      () {
+        final original = AppConfigData(
+          baseUrl: 'https://api.stepfun.com/v1',
+          apiKey: 'sk-test',
+          model: 'step-5-preview',
+        );
+        final restored = AppConfigData.fromJson(original.toJson());
+        expect(restored.visionBaseUrl, isEmpty);
+        expect(restored.visionModel, isEmpty);
+        expect(restored.effectiveVisionBaseUrl, original.baseUrl);
+        expect(restored.effectiveVisionModel, original.model);
+        expect(restored.hasVisionConfig, isTrue);
+      },
+    );
+
     test('copyWith preserves unchanged fields', () {
-      final original = AppConfigData(baseUrl: 'https://a.com', apiKey: 'key', model: 'm');
+      final original = AppConfigData(
+        baseUrl: 'https://a.com',
+        apiKey: 'key',
+        model: 'm',
+      );
       final updated = original.copyWith(model: 'new-model');
       expect(updated.model, 'new-model');
       expect(updated.baseUrl, 'https://a.com');
@@ -284,6 +460,37 @@ void main() {
     });
   });
 
+  group('AppConfig persistence', () {
+    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+    test('Zen 账号 Key 保存后可从本机安全存储读回', () async {
+      await AppConfig.save(
+        baseUrl: kOpencodeZenBaseUrl,
+        apiKey: 'sk-user-byok',
+        model: 'mimo-v2.6-flash-free',
+      );
+      final loaded = await AppConfig.load();
+      expect(loaded.baseUrl, kOpencodeZenBaseUrl);
+      expect(loaded.apiKey, 'sk-user-byok');
+      expect(loaded.model, 'mimo-v2.6-flash-free');
+    });
+
+    test('清除 Zen 账号 Key 后读回空值，其它配置保留', () async {
+      await AppConfig.save(
+        baseUrl: kOpencodeZenBaseUrl,
+        apiKey: 'sk-user-byok',
+        model: 'mimo-v2.6-flash-free',
+        systemPrompt: 'keep-me',
+      );
+      await AppConfig.save(apiKey: '');
+      final loaded = await AppConfig.load();
+      expect(loaded.apiKey, isEmpty);
+      expect(loaded.baseUrl, kOpencodeZenBaseUrl);
+      expect(loaded.model, 'mimo-v2.6-flash-free');
+      expect(loaded.systemPrompt, 'keep-me');
+    });
+  });
+
   group('BuiltInKeys', () {
     test('providers is non-empty', () {
       expect(BuiltInKeys.providers, isNotEmpty);
@@ -307,7 +514,10 @@ void main() {
     });
 
     test('matchBaseUrl unknown URL returns null', () {
-      expect(BuiltInKeys.matchBaseUrl('https://unknown-domain-xyz.com/v1'), isNull);
+      expect(
+        BuiltInKeys.matchBaseUrl('https://unknown-domain-xyz.com/v1'),
+        isNull,
+      );
     });
 
     test('hasBuiltInKey true for known provider with key', () {
@@ -348,8 +558,11 @@ void main() {
       // 这不是"功能测试"，是红线守卫：一旦有人把真 key 硬编码进
       // built_in_keys.dart 并让 hasKey 变 true，这条会亮红。
       for (final entry in BuiltInKeys.providers.entries) {
-        expect(entry.value.hasKey, false,
-            reason: '${entry.key} 携带了内置 key，违反 R2（禁止明文 key 进 bundle）');
+        expect(
+          entry.value.hasKey,
+          false,
+          reason: '${entry.key} 携带了内置 key，违反 R2（禁止明文 key 进 bundle）',
+        );
       }
     });
 

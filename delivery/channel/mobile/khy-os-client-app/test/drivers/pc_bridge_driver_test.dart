@@ -16,6 +16,7 @@ class _FakeGateway implements PcBridgeGateway {
     required String question,
     required List<Map<String, String>> history,
     String? sessionId,
+    String? profileId,
   }) async* {
     calls++;
     if (thrown != null) throw thrown!;

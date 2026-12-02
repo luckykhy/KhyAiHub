@@ -29,14 +29,14 @@ void main() {
       'android/app/src/main/kotlin/com/khyos/khy_os_client/MainActivity.kt';
   const servicePath =
       'android/app/src/main/kotlin/com/khyos/khy_os_client/KhyAccessibilityService.kt';
-  const configPath = 'android/app/src/main/res/xml/accessibility_service_config.xml';
+  const configPath =
+      'android/app/src/main/res/xml/accessibility_service_config.xml';
   const visionToolsPath = 'lib/core/tools/vision_tools.dart';
   const deviceControlPath = 'lib/core/services/device_control.dart';
 
   String read(String p) {
     final f = File(p);
-    expect(f.existsSync(), true,
-        reason: '$p 找不到——这条测试必须从 App 目录跑');
+    expect(f.existsSync(), true, reason: '$p 找不到——这条测试必须从 App 目录跑');
     return f.readAsStringSync();
   }
 
@@ -47,18 +47,21 @@ void main() {
       expect(read(configPath), contains('android:canTakeScreenshot="true"'));
     });
 
-    test('the service exposes screenshotB64 and reports the screen geometry', () {
-      final s = read(servicePath);
-      expect(s, contains('fun screenshotB64('));
-      // orig_w/orig_h are load-bearing: they are the display size the caller
-      // needs to convert coordinates. Without them the caller has to guess a
-      // ratio, and the symptom of a wrong guess is a tap that lands near the
-      // target with nothing in any log to explain it.
-      expect(s, contains('"orig_w"'));
-      expect(s, contains('"orig_h"'));
-      expect(s, contains('"w"'));
-      expect(s, contains('"h"'));
-    });
+    test(
+      'the service exposes screenshotB64 and reports the screen geometry',
+      () {
+        final s = read(servicePath);
+        expect(s, contains('fun screenshotB64('));
+        // orig_w/orig_h are load-bearing: they are the display size the caller
+        // needs to convert coordinates. Without them the caller has to guess a
+        // ratio, and the symptom of a wrong guess is a tap that lands near the
+        // target with nothing in any log to explain it.
+        expect(s, contains('"orig_w"'));
+        expect(s, contains('"orig_h"'));
+        expect(s, contains('"w"'));
+        expect(s, contains('"h"'));
+      },
+    );
 
     test('it returns null rather than throwing when the service is off', () {
       // "Service not connected" is a normal state the caller must be able to
@@ -78,17 +81,27 @@ void main() {
       expect(read(deviceControlPath), contains("'a11yScreenshot'"));
     });
 
-    test('vision_tools tries the accessibility route before MediaProjection', () {
-      // The order is the whole point of the change. Reversed, the dialog is
-      // back and the feature is blocked again — and no test that only checks
-      // "both paths exist" would notice.
-      final v = read(visionToolsPath);
-      final a11yAt = v.indexOf('DeviceControl.a11yScreenshot()');
-      final mpAt = v.indexOf('DeviceControl.captureFrame()');
-      expect(a11yAt, greaterThanOrEqualTo(0), reason: 'vision_tools 没有走无障碍截屏');
-      expect(mpAt, greaterThan(a11yAt),
-          reason: '无障碍截屏必须排在 MediaProjection 之前，否则弹窗照样挡路');
-    });
+    test(
+      'vision_tools tries the accessibility route before MediaProjection',
+      () {
+        // The order is the whole point of the change. Reversed, the dialog is
+        // back and the feature is blocked again — and no test that only checks
+        // "both paths exist" would notice.
+        final v = read(visionToolsPath);
+        final a11yAt = v.indexOf('DeviceControl.a11yScreenshot(displayId:');
+        final mpAt = v.indexOf('DeviceControl.captureFrame()');
+        expect(
+          a11yAt,
+          greaterThanOrEqualTo(0),
+          reason: 'vision_tools 没有走无障碍截屏',
+        );
+        expect(
+          mpAt,
+          greaterThan(a11yAt),
+          reason: '无障碍截屏必须排在 MediaProjection 之前，否则弹窗照样挡路',
+        );
+      },
+    );
   });
 
   group('the boundary is stated where it will be read', () {

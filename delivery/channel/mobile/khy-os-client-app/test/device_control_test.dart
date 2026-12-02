@@ -13,8 +13,8 @@ void main() {
   void mockChannel(Object? Function(MethodCall call) handler) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      return handler(call);
-    });
+          return handler(call);
+        });
   }
 
   tearDown(() {
@@ -106,16 +106,21 @@ void main() {
       expect(await DeviceControl.searchApps('x'), isEmpty);
     });
 
-    test('findApp returns null when no confident match (no random fallback)', () async {
-      mockChannel((_) => {
-        'success': true,
-        'apps': [
-          {'label': 'Some App', 'package': 'com.example.app'},
-        ],
-      });
-      final found = await DeviceControl.findApp('completely unrelated');
-      expect(found, isNull);
-    });
+    test(
+      'findApp returns null when no confident match (no random fallback)',
+      () async {
+        mockChannel(
+          (_) => {
+            'success': true,
+            'apps': [
+              {'label': 'Some App', 'package': 'com.example.app'},
+            ],
+          },
+        );
+        final found = await DeviceControl.findApp('completely unrelated');
+        expect(found, isNull);
+      },
+    );
 
     test('findApp matches installed semantic app by Chinese label', () async {
       mockChannel((call) {
@@ -139,25 +144,28 @@ void main() {
       expect(found!.packageName, 'com.tencent.mm');
     });
 
-    test('findApp returns null for semantic app that is not installed', () async {
-      mockChannel((call) {
-        switch (call.method) {
-          case 'listApps':
-            return {
-              'success': true,
-              'apps': [
-                {'label': 'Other', 'package': 'com.example.other'},
-              ],
-            };
-          case 'searchApps':
-            return {'success': true, 'apps': <Object?>[]};
-          default:
-            return <Object?>{};
-        }
-      });
-      final found = await DeviceControl.findApp('微信');
-      expect(found, isNull);
-    });
+    test(
+      'findApp returns null for semantic app that is not installed',
+      () async {
+        mockChannel((call) {
+          switch (call.method) {
+            case 'listApps':
+              return {
+                'success': true,
+                'apps': [
+                  {'label': 'Other', 'package': 'com.example.other'},
+                ],
+              };
+            case 'searchApps':
+              return {'success': true, 'apps': <Object?>[]};
+            default:
+              return <Object?>{};
+          }
+        });
+        final found = await DeviceControl.findApp('微信');
+        expect(found, isNull);
+      },
+    );
 
     test('findApp empty query returns null', () async {
       mockChannel((_) => {'success': true, 'apps': <Object?>[]});
@@ -167,6 +175,14 @@ void main() {
   });
 
   group('Accessibility', () {
+    test('bringAppToForeground returns the native result', () async {
+      mockChannel((call) {
+        expect(call.method, 'bringAppToForeground');
+        return {'success': true};
+      });
+      expect(await DeviceControl.bringAppToForeground(), isTrue);
+    });
+
     test('isAccessibilityReady true', () async {
       mockChannel((call) {
         expect(call.method, 'isAccessibilityReady');
@@ -180,14 +196,57 @@ void main() {
       expect(await DeviceControl.isAccessibilityReady(), false);
     });
 
-    test('a11yTap passes coordinates', () async {
+    test('a11yTap passes coordinates and optional display id', () async {
       mockChannel((call) {
         expect(call.method, 'a11yTap');
         expect(call.arguments['x'], 100);
         expect(call.arguments['y'], 200);
+        expect(call.arguments['displayId'], 42);
         return {'success': true};
       });
-      expect(await DeviceControl.a11yTap(100, 200), true);
+      expect(await DeviceControl.a11yTap(100, 200, displayId: 42), true);
+    });
+
+    test('a11ySwipe passes display id and duration', () async {
+      mockChannel((call) {
+        expect(call.method, 'a11ySwipe');
+        expect(call.arguments['displayId'], 42);
+        expect(call.arguments['durationMs'], 500);
+        return {'success': true};
+      });
+      expect(
+        await DeviceControl.a11ySwipe(
+          1,
+          2,
+          3,
+          4,
+          durationMs: 500,
+          displayId: 42,
+        ),
+        true,
+      );
+    });
+
+    test('a11yScreenshot preserves display identity and geometry', () async {
+      mockChannel((call) {
+        expect(call.method, 'a11yScreenshot');
+        expect(call.arguments['displayId'], 42);
+        return {
+          'success': true,
+          'b64': 'img',
+          'w': 540,
+          'h': 960,
+          'orig_w': 1080,
+          'orig_h': 1920,
+          'display_id': 42,
+          'width': 1080,
+          'height': 1920,
+        };
+      });
+      final shot = await DeviceControl.a11yScreenshot(displayId: 42);
+      expect(shot?['displayId'], 42);
+      expect(shot?['width'], 1080);
+      expect(shot?['height'], 1920);
     });
 
     test('a11yGlobalAction HOME', () async {
@@ -196,7 +255,10 @@ void main() {
         expect(call.arguments['action'], 2);
         return {'success': true};
       });
-      expect(await DeviceControl.a11yGlobalAction(DeviceControl.globalActionHome), true);
+      expect(
+        await DeviceControl.a11yGlobalAction(DeviceControl.globalActionHome),
+        true,
+      );
     });
   });
 
@@ -234,7 +296,14 @@ void main() {
     });
 
     test('failure with stderr', () async {
-      mockChannel((_) => {'success': false, 'stdout': '', 'stderr': 'Permission denied', 'exitCode': 126});
+      mockChannel(
+        (_) => {
+          'success': false,
+          'stdout': '',
+          'stderr': 'Permission denied',
+          'exitCode': 126,
+        },
+      );
       final r = await DeviceControl.execShell('rm /');
       expect(r.success, false);
       expect(r.stderr, 'Permission denied');
@@ -255,7 +324,12 @@ void main() {
       var reachedNative = false;
       mockChannel((_) {
         reachedNative = true;
-        return {'success': true, 'stdout': 'should not happen', 'stderr': '', 'exitCode': 0};
+        return {
+          'success': true,
+          'stdout': 'should not happen',
+          'stderr': '',
+          'exitCode': 0,
+        };
       });
       final r = await DeviceControl.execShell('rm -r -f /');
       expect(r.success, false);
@@ -277,13 +351,15 @@ void main() {
     // §3.2：B 类命令被原生拒绝时，调用方要能分辨「根本没跑」和「跑了但失败」。
     // 这两种的处理方式不同——前者该去启动 sidecar，后者该去看 stderr。
     test('原生结构化拒绝的 code 要带回调用方', () async {
-      mockChannel((_) => {
-            'success': false,
-            'stdout': '',
-            'stderr': 'input 需要 shell 层（uid 2000）',
-            'exitCode': 126,
-            'code': 'needs_shell',
-          });
+      mockChannel(
+        (_) => {
+          'success': false,
+          'stdout': '',
+          'stderr': 'input 需要 shell 层（uid 2000）',
+          'exitCode': 126,
+          'code': 'needs_shell',
+        },
+      );
       final r = await DeviceControl.execShell('input tap 10 10');
       expect(r.success, false);
       expect(r.code, 'needs_shell');
@@ -291,7 +367,9 @@ void main() {
     });
 
     test('普通成功不带 code', () async {
-      mockChannel((_) => {'success': true, 'stdout': 'hi\n', 'stderr': '', 'exitCode': 0});
+      mockChannel(
+        (_) => {'success': true, 'stdout': 'hi\n', 'stderr': '', 'exitCode': 0},
+      );
       final r = await DeviceControl.execShell('echo hi');
       expect(r.code, isEmpty);
     });
@@ -332,7 +410,9 @@ void main() {
     });
 
     test('AI 发的命令进审计，来源标成「AI 建议」', () async {
-      mockChannel((_) => {'success': true, 'stdout': 'ok', 'stderr': '', 'exitCode': 0});
+      mockChannel(
+        (_) => {'success': true, 'stdout': 'ok', 'stderr': '', 'exitCode': 0},
+      );
       await DeviceControl.execShell('ls /storage');
 
       final entries = await AuditLog.instance.recent();
@@ -345,8 +425,13 @@ void main() {
     });
 
     test('用户手动触发的调用标成「用户手动」', () async {
-      mockChannel((_) => {'success': true, 'stdout': '', 'stderr': '', 'exitCode': 0});
-      await DeviceControl.execShell('dumpsys package com.x', source: AuditSource.user);
+      mockChannel(
+        (_) => {'success': true, 'stdout': '', 'stderr': '', 'exitCode': 0},
+      );
+      await DeviceControl.execShell(
+        'dumpsys package com.x',
+        source: AuditSource.user,
+      );
 
       final entries = await AuditLog.instance.recent();
       expect(entries.length, 1);
@@ -357,7 +442,12 @@ void main() {
       var reachedNative = false;
       mockChannel((_) {
         reachedNative = true;
-        return {'success': true, 'stdout': 'should not happen', 'stderr': '', 'exitCode': 0};
+        return {
+          'success': true,
+          'stdout': 'should not happen',
+          'stderr': '',
+          'exitCode': 0,
+        };
       });
       final r = await DeviceControl.execShell('rm -r -f /');
       expect(r.success, false);
@@ -367,8 +457,11 @@ void main() {
       expect(entries.length, 1);
       expect(entries.first.ok, isFalse);
       expect(entries.first.detail, contains('rm -r -f /'));
-      expect(entries.first.detail, contains('安全护栏'),
-          reason: '被拦下的原因要写进去，否则用户只看到「失败」，看不到「差点干了什么」');
+      expect(
+        entries.first.detail,
+        contains('安全护栏'),
+        reason: '被拦下的原因要写进去，否则用户只看到「失败」，看不到「差点干了什么」',
+      );
     });
 
     test('提权降级时同一条命令只记一次', () async {
@@ -392,7 +485,13 @@ void main() {
           case 'elevationStatus':
             return {'installed': true, 'running': true, 'version': '13'};
           case 'elevatedShell':
-            return {'success': true, 'stdout': 'ok', 'stderr': '', 'exitCode': 0, 'via': 'elevation'};
+            return {
+              'success': true,
+              'stdout': 'ok',
+              'stderr': '',
+              'exitCode': 0,
+              'via': 'elevation',
+            };
           default:
             return <Object?>{};
         }
@@ -419,7 +518,13 @@ void main() {
     });
 
     test('some missing', () async {
-      mockChannel((_) => {'notifications': true, 'overlay': false, 'accessibility': false});
+      mockChannel(
+        (_) => {
+          'notifications': true,
+          'overlay': false,
+          'accessibility': false,
+        },
+      );
       final status = await DeviceControl.checkPermissions();
       expect(status.allGranted, false);
       expect(status.anyMissing, true);

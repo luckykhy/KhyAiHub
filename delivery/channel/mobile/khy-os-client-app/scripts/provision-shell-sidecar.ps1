@@ -203,7 +203,9 @@ if (-not $pub) {
     exit 1
 }
 
-$startCmd = "setsid dalvikvm -cp $remoteDex $sidecarClass --port $Port --pub '$pub' > $remoteLog 2>&1 < /dev/null & echo `$! > $remotePid"
+# app_process (not dalvikvm) starts AndroidRuntime. Looper/MessageQueue and
+# VirtualDisplay-adjacent framework classes depend on those native registrations.
+$startCmd = "setsid env CLASSPATH=$remoteDex app_process /system/bin $sidecarClass --port $Port --pub '$pub' > $remoteLog 2>&1 < /dev/null & echo `$! > $remotePid"
 Invoke-AdbShell -Adb $adb -SerialArgs $serialArgs -Command $startCmd | Out-Null
 
 # ── 6. accessibility + bridge revival, which a fresh install always clears ──
@@ -219,7 +221,7 @@ Start-Sleep -Seconds 3
 
 # ── 7. verify from the sidecar's own log ────────────────────────────────────
 $ok = $false
-for ($i = 0; $i -lt 20; $i++) {
+for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
     $log = Invoke-AdbShell -Adb $adb -SerialArgs $serialArgs -Command "cat $remoteLog 2>/dev/null"
     if ($log -match 'listening 127\.0\.0\.1:(\d+) as uid (\d+)') {
