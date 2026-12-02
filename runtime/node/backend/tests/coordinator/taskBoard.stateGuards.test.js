@@ -20,10 +20,30 @@ const path = require('path');
 const mockTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-taskboard-guards-'));
 const mockDbFile = path.join(mockTmpDir, 'taskboard.db');
 
-jest.mock('../../src/utils/dataHome', () => ({
-  getDataDir: () => mockDbFile,
-  getDataHome: () => mockTmpDir,
-}));
+// 注意：原 mock 是 `getDataDir: () => mockDbFile` —— 对 `getDataDir('taskboard.db')`
+// 成立（SQLite 要文件路径），但**违反了 getDataDir 的契约**（真身返回目录并创建它）。
+// ownerLease.leaseDir() 会调 `getDataDir('runtime-owner-leases')`，拿到文件路径后
+// mkdir 必然 ENOTDIR → 租约 fail-closed → _initDb 返 false → 整条 SQL 路径退回文件
+// 模式，本套件 6 条全红。这里按真身语义补全：'taskboard.db' 仍返文件路径（保持原
+// 意图），其余段按「建目录并返回目录」处理。
+// （fs/path 必须在工厂内 require：jest.mock 的工厂不许引用工厂外的变量，除非以
+//   `mock` 开头——mockTmpDir/mockDbFile 正好符合，fs/path 不符合。）
+jest.mock('../../src/utils/dataHome', () => {
+  const fsMock = require('fs');
+  const pathMock = require('path');
+  return {
+    getDataDir: (...segments) => {
+      if (segments.length === 1 && segments[0] === 'taskboard.db') {
+        fsMock.mkdirSync(mockTmpDir, { recursive: true });
+        return mockDbFile;
+      }
+      const dir = segments.length ? pathMock.join(mockTmpDir, ...segments) : mockTmpDir;
+      fsMock.mkdirSync(dir, { recursive: true });
+      return dir;
+    },
+    getDataHome: () => mockTmpDir,
+  };
+});
 
 const taskBoard = require('../../src/coordinator/taskBoard');
 

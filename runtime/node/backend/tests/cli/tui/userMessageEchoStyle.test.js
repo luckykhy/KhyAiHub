@@ -108,20 +108,14 @@ test('buildTranscriptLineRecords: 上限截断时两个数组仍同长,提示行
   assert.equal(rec.roles[rec.roles.length - 1], 'user', '最新那行仍带 user');
 });
 
-test('buildTranscriptLineRecords: 非法输入 → 三个空数组而不是抛', () => {
+test('buildTranscriptLineRecords: 非法输入 → 四个空数组而不是抛', () => {
   // folds 是第三个同长同序数组（行 → 可折叠条目锚点），非法输入下同样恒空；
   // 这条断言在 folds 落地时漏改，长期红着，2026-11-01 补上。
-  assert.deepStrictEqual(buildTranscriptLineRecords(), { lines: [], roles: [], folds: [] });
-  assert.deepStrictEqual(buildTranscriptLineRecords(null, null), {
-    lines: [],
-    roles: [],
-    folds: [],
-  });
-  assert.deepStrictEqual(buildTranscriptLineRecords([null, undefined, 7, 'x']), {
-    lines: [],
-    roles: [],
-    folds: [],
-  });
+  // T-045 主动线分区追加第四个同长数组 zones（分区标签行标记），空形态随同扩充。
+  const empty = { lines: [], roles: [], folds: [], zones: [] };
+  assert.deepStrictEqual(buildTranscriptLineRecords(), empty);
+  assert.deepStrictEqual(buildTranscriptLineRecords(null, null), empty);
+  assert.deepStrictEqual(buildTranscriptLineRecords([null, undefined, 7, 'x']), empty);
 });
 
 // ── 2. Viewport 侧逐行取 props ───────────────────────────────────────────────
