@@ -3,7 +3,7 @@
 
 > `khy monitor` 有两族能力：① **selfcheck**——周期性给系统打健康分（资源/进程完整性/威胁扫描/服务健康/plugin-doctor/网关），含自动修复；② **aiMonitor**——AI 请求遥测（dashboard / 工具用量 / 日志）。本文讲清两族的全部子命令与调参。
 >
-> 实现：`services/backend/src/services/baseSelfCheckService.js` + `services/backend/src/services/aiMonitor`，dispatch 在 `router.js:3230`（内联）。
+> 实现：`runtime/node/backend/src/services/baseSelfCheckService.js` + `services/backend/src/services/aiMonitor`，dispatch 在 `router.js:3230`（内联）。
 
 ---
 

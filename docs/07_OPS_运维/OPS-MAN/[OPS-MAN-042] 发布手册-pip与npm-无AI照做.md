@@ -60,7 +60,7 @@ bash scripts/release/publish-dual.sh <新版本号> --tag --push -y
 | `pyproject.toml` `[project] version` | **pip 构建的真源**（wheel/sdist 的版本由它决定） |
 | `platform/khy_platform/__init__.py` | 运行时 `__version__`——其实是 `_detect_version()` 动态读取（先读已安装元数据，再回退读最近的 `pyproject.toml`），**没有硬编码常量**，所以只要 pyproject 对了它就对 |
 | `packaging/npm/package.json` `version` | npm 渠道 `@khy-os/khy-os` 的版本 |
-| `services/backend/package.json` `version` | `khy --version` 报告的版本 |
+| `runtime/node/backend/package.json` `version` | `khy --version` 报告的版本 |
 
 > 校验：仓库里有 `npm run check:version-sync` 检查这几处是否一致；CI 发布前会自动跑。
 
@@ -162,7 +162,7 @@ pip install khy-os==0.1.126     # 能装上即真上线
 | 构建依赖装不上 / 离线 | 加 `--no-isolation` 用本地已装依赖构建 |
 | npm 预检失败 `npm whoami` | 没登录；`npm login`，或只发 pip 加 `--skip-npm` |
 | 审计 FAIL 提到 `.iso`/`node_modules` | 包里混进了不该有的产物；别强发，先查 `MANIFEST.in`（用 `python scripts/release/render_manifest.py` 重生，**勿手改**） |
-| `khy --version` 和 PyPI 版本对不上 | `services/backend/package.json` 没同步；用脚本发布会自动同步，手动法要记得改 |
+| `khy --version` 和 PyPI 版本对不上 | `runtime/node/backend/package.json` 没同步；用脚本发布会自动同步，手动法要记得改 |
 
 ---
 

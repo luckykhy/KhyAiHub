@@ -21,7 +21,7 @@
 ```bash
 node --check <改动的每个 .js 文件>      # 语法
 node --test <相关 node:test 文件>       # 逻辑（勿用 jest 前缀）
-npm run arch:god                       # 改动文件不得新增超 2500 行（在 services/backend 下跑）
+npm run arch:god                       # 改动文件不得新增超 2500 行（在 runtime/node/backend 下跑）
 npm run check:small-model:safety       # 五守卫合集（新叶子须显式传路径扫）
 npm run check:maintainer:safety        # 维护映射表 + 元数据一致
 ```

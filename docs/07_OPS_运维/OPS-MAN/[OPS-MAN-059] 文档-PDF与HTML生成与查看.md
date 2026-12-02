@@ -186,7 +186,7 @@ REPL 里的 `renderDocument`（别名 `typeset_document` / `render_docx` 等）�
 它**不产 PDF / HTML** —— 若要 PDF，请用 Word/WPS/LibreOffice 打开 `.docx` 后另存为 PDF。
 
 - 设计动机与实现见 [IMPL-RPT-023]（内容与样式分离）、[DESIGN-ARCH-023]（排版规范）。
-- 真源：`services/backend/src/tools/renderDocument.js` + `src/templates/docstyles/*.json`。
+- 真源：`runtime/node/backend/src/tools/renderDocument.js` + `src/templates/docstyles/*.json`。
 
 所以：**文档站点用的漂亮 HTML/PDF → §1 的 `md-to-pdf.js`；AI 写 Word 论文 → `renderDocument`。** 两条路各司其职。
 

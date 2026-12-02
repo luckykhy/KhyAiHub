@@ -3,7 +3,7 @@
 
 > `khy workflow`（别名 `khy wf`）把 **Coze 导出的工作流**导入 KHY，并以图执行——校验端口连通性后，跑真实的 LLM / 工具节点。本文讲清导入、查看、校验、运行、删除的全部子命令与边界。
 >
-> 实现：`services/backend/src/cli/handlers/workflow.js`，dispatch 在 `router.js:4664-4668`。
+> 实现：`runtime/node/backend/src/cli/handlers/workflow.js`，dispatch 在 `router.js:4664-4668`。
 
 ---
 

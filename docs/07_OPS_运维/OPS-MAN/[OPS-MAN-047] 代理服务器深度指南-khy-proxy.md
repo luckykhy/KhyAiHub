@@ -3,7 +3,7 @@
 
 > `khy proxy` 是 KHY 的 **HTTP 反向代理服务器**——把网关里可用的模型对外暴露成标准 API（Anthropic / OpenAI 协议）。Claude Code、Codex、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。
 >
-> 默认监听 `127.0.0.1:9100`（`PROXY_PORT` 改端口、`PROXY_HOST` 改绑定地址）。实现：`services/backend/src/cli/handlers/proxy.js` + `services/backend/src/services/gateway/proxyServer.js`。
+> 默认监听 `127.0.0.1:9100`（`PROXY_PORT` 改端口、`PROXY_HOST` 改绑定地址）。实现：`runtime/node/backend/src/cli/handlers/proxy.js` + `runtime/node/backend/src/services/gateway/proxyServer.js`。
 
 ---
 

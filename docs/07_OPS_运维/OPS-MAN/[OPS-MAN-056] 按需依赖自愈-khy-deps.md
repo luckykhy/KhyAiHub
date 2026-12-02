@@ -3,7 +3,7 @@
 
 > `khy deps`（别名 `khy dep` / `khy dependency`）按需探测并**真实安装**外部依赖（如 JDK、各类运行时），让功能在缺依赖时能自愈。它有两条**安全红线**：安装命令**只来自策展注册表**、**绝不自动 sudo**。本文讲清全部子命令与红线。
 >
-> 实现：`services/backend/src/cli/handlers/deps.js` + `services/backend/src/services/dependency`，dispatch 在 `router.js:4655-4659`。
+> 实现：`runtime/node/backend/src/cli/handlers/deps.js` + `runtime/node/backend/src/services/dependency`，dispatch 在 `router.js:4655-4659`。
 
 ---
 

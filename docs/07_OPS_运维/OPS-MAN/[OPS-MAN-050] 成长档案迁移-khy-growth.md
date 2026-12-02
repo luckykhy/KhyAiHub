@@ -3,7 +3,7 @@
 
 > `khy growth` 管理你的「成长档案」——XP、等级、已完成主题等学习/使用进度。它最核心的价值是**可在机器之间迁移**：A 机 `export` → 拷贝文件 → B 机 `import`（合并语义），不丢进度。本文讲清子命令、合并规则与不可逆操作。
 >
-> 实现：`services/backend/src/services/growthService.js`，dispatch 在 `router.js:2627`。
+> 实现：`runtime/node/backend/src/services/growthService.js`，dispatch 在 `router.js:2627`。
 
 ---
 

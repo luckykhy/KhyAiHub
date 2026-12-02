@@ -3,7 +3,7 @@
 
 > `khy evolve`（别名 `khy evolution`）把代码路径按**可变性**分级（哪些绝不能动、哪些受守护、哪些可自由演进），评估当前 git diff 是否越界，并给出联动义务。它**严格只读 / 咨询**——**不会自我修改任何代码**。本文讲清全部子命令与门控。
 >
-> 实现：`services/backend/src/cli/handlers/evolve.js` + `evolutionPolicy` / `evolutionSafety`，dispatch 在 `router.js:4648-4651`。
+> 实现：`runtime/node/backend/src/cli/handlers/evolve.js` + `evolutionPolicy` / `evolutionSafety`，dispatch 在 `router.js:4648-4651`。
 
 ---
 
@@ -36,7 +36,7 @@
 
 ```bash
 khy evolve                       # 总览
-khy evolve classify services/backend/src/cli/router.js   # 这个文件什么级别？
+khy evolve classify runtime/node/backend/src/cli/router.js   # 这个文件什么级别？
 khy evolve check --changed       # 我当前的改动有没有碰红线？
 khy evolve cascades              # 改这些文件还要连带做什么？
 khy evolve rules                 # 分级规则是怎么定的

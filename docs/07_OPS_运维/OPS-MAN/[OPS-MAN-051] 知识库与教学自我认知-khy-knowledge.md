@@ -3,7 +3,7 @@
 
 > `khy knowledge` 是 KHY 的**个人知识库 + 教学自我认知**入口：检索你积累的知识、查看自己的成长画像（XP/等级），并把知识库与远程 Git 仓库双向同步。所有子命令都是**读取 / 查询 / 同步**，不做破坏性操作。
 >
-> 实现：`services/backend/src/services/knowledgeTeachingService.js`，dispatch 在 `router.js:2890`。
+> 实现：`runtime/node/backend/src/services/knowledgeTeachingService.js`，dispatch 在 `router.js:2890`。
 
 ---
 
