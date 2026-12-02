@@ -53,7 +53,7 @@
 <h2 id="验收-全绿">验收（全绿）<a class="anchor" href="#验收-全绿" aria-label="锚点">#</a></h2>
 <ul><li><code>npm run test:vision-failure-summary-display-name</code> → 7/7<ul><li>叶级 A–E：门开去前缀 / 门关 byte-revert / null·空·空白无模型行且不抛 / 裸名幂等 / 源级接线断言。</li><li>端到端 F–G（harness：级联全失败 + OCR 读空 → 墙可见）：门开墙模型行无 <code>glm/</code> 含裸名 + 答复成功；</li></ul></li></ul>
 <p>门关墙模型行逐字节回退带前缀 + 答复成功。</p>
-<ul><li><code>node --check services/backend/src/services/gateway/visionFailureSummary.js</code> → OK</li><li>既有 <code>visionFailureSummaryOcrSuppress*</code>（2+4）零回归；CLI <code>visionNoticeDedup*</code>（7+3）零回归</li></ul>
+<ul><li><code>node --check runtime/node/backend/src/services/gateway/visionFailureSummary.js</code> → OK</li><li>既有 <code>visionFailureSummaryOcrSuppress*</code>（2+4）零回归；CLI <code>visionNoticeDedup*</code>（7+3）零回归</li></ul>
 <p>（它们喂合成串测 REPL 去重，不调 <code>buildVisionFailureMessage</code>）。</p>
 <h2 id="遗留-诚实上报-非本轮">遗留（诚实上报，非本轮）<a class="anchor" href="#遗留-诚实上报-非本轮" aria-label="锚点">#</a></h2>
 <p>同一失败墙的 <code>真实失败原因:</code> 标签在原始报错已自带该标签（<code>aiGateway.js:301</code><br><code>真实失败原因:\n…</code>）时会<strong>重复</strong>成 <code>真实失败原因:真实失败原因:</code> = 另一枚 stutter 噪音。属<strong>独立</strong><br>去重关切（应各自独立门 byte-revert），留作后续一轮。</p>

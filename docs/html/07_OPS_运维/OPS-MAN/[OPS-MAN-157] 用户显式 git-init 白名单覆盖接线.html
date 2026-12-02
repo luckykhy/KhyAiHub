@@ -28,7 +28,7 @@
       <article class="doc-body">
 <h1 id="ops-man-157-用户显式-git-init-白名单覆盖接线">[OPS-MAN-157] 用户显式 git-init 白名单覆盖接线<a class="anchor" href="#ops-man-157-用户显式-git-init-白名单覆盖接线" aria-label="锚点">#</a></h1>
 <h2 id="背景-断桥">背景 / 断桥<a class="anchor" href="#背景-断桥" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/gitTrackWhitelist.js</code> 是一个全实现的 khy-native 纯叶:<br>维护一份「用户显式声明可 git 化的目录」白名单(JSON 落 <code>~/.khy/git-track-whitelist.json</code>),<br>导出 <code>loadWhitelist / saveWhitelist / isWhitelisted / addToWhitelist / removeFromWhitelist</code>,<br>全部 fail-soft(读写异常返 <code>[]</code> / <code>false</code>)。</p>
+<p><code>runtime/node/backend/src/services/gitTrackWhitelist.js</code> 是一个全实现的 khy-native 纯叶:<br>维护一份「用户显式声明可 git 化的目录」白名单(JSON 落 <code>~/.khy/git-track-whitelist.json</code>),<br>导出 <code>loadWhitelist / saveWhitelist / isWhitelisted / addToWhitelist / removeFromWhitelist</code>,<br>全部 fail-soft(读写异常返 <code>[]</code> / <code>false</code>)。</p>
 <p>它的设计意图是:自动 git-init 判定(<code>workspaceGitInitPolicy.assessGitInitTarget</code>)对某些<br>「精确系统/共享根」(如 <code>/opt</code>、<code>/srv</code>、<code>/mnt</code>)会<strong>软拒绝</strong>(<code>reason: 'system-dir'</code>),<br>以免误把系统目录变成 git 仓库;但真实场景里用户<strong>确实</strong>可能把项目放在 <code>/opt/myapp</code> 这类<br>路径并希望 git 化。白名单就是让用户对这类<strong>可覆盖的软拒绝</strong>显式声明「我确实要」。</p>
 <p>问题:<strong>此前零生产消费者</strong>。<code>workspaceGitInit.ensureWorkspaceRepo</code> 从不查白名单,能力完全<br>休眠——典型的「能力存在,但没接线」。</p>
 <h2 id="改动-全-additive-门关字节回退">改动(全 additive · 门关字节回退)<a class="anchor" href="#改动-全-additive-门关字节回退" aria-label="锚点">#</a></h2>
@@ -53,8 +53,8 @@
 <p>与接线前逐字节等价。惰性 require 仅在 <code>system-dir</code> 这一罕见分支加载。</p>
 <ol><li><strong>门控</strong>:复用既有父门 <code>KHY_AUTO_GIT_INIT</code>(整个自动 init 关则本覆盖也不触发)。</li></ol>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/services/workspaceGitInit.js
-node --test services/backend/tests/services/gitTrackWhitelistWiring.test.js   # 7/7</code></pre>
+<pre><code>node --check runtime/node/backend/src/services/workspaceGitInit.js
+node --test runtime/node/backend/tests/services/gitTrackWhitelistWiring.test.js   # 7/7</code></pre>
 <p>覆盖矩阵(见 <code>gitTrackWhitelistWiring.test.js</code>):</p>
 <ul><li>system-dir <code>/opt</code> + 白名单 <code>true</code> → 覆盖为 <code>initialized</code>,<code>isWhitelisted</code> 以 cwd 调用。</li><li>system-dir <code>/opt</code> + 白名单 <code>false</code> → 字节回退 <code>skip / system-dir</code>,<code>git init</code> 不跑。</li><li><strong>硬底</strong>:filesystem-root <code>/</code> + 白名单 <code>true</code> → 仍 <code>skip / filesystem-root</code>,白名单<strong>从不被查</strong>。</li><li><strong>硬底</strong>:home-dir + 白名单 <code>true</code> → 仍 <code>skip / home-dir</code>,白名单从不被查。</li><li><strong>不回归</strong>:eligible(HOME 直接子目录)照常 init,白名单从不被查(桩抛错断言未被调用)。</li><li>源级断言:<code>workspaceGitInit</code> require <code>./gitTrackWhitelist</code>、调用 <code>isWhitelisted</code>、以</li></ul>
 <p><code>reason === 'system-dir'</code> 为门。</p>

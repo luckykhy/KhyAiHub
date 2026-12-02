@@ -28,7 +28,7 @@
       <article class="doc-body">
 <h1 id="ops-man-154-任务模板执行手册注入接线">[OPS-MAN-154] 任务模板执行手册注入接线<a class="anchor" href="#ops-man-154-任务模板执行手册注入接线" aria-label="锚点">#</a></h1>
 <h2 id="背景-能力存在但没接线">背景（能力存在但没接线）<a class="anchor" href="#背景-能力存在但没接线" aria-label="锚点">#</a></h2>
-<p><code>services/backend/src/services/taskTemplates.js</code>（<code>matchTemplate</code> /<br><code>generateTaskInstructions</code> / <code>listTemplates</code> / <code>TEMPLATES</code>）是一枚<strong>全实现且有单测</strong>的<br>叶子，提供常见编程任务的「操作手册」——4 个模板：<code>add-api-endpoint</code> / <code>fix-bug</code> /<br><code>add-feature-module</code> / <code>spec-driven-implementation</code>。它的设计目标（见文件头注释）是<br><strong>降低模型推理负担、让小模型也能通过「执行手册」完成任务</strong>。</p>
+<p><code>runtime/node/backend/src/services/taskTemplates.js</code>（<code>matchTemplate</code> /<br><code>generateTaskInstructions</code> / <code>listTemplates</code> / <code>TEMPLATES</code>）是一枚<strong>全实现且有单测</strong>的<br>叶子，提供常见编程任务的「操作手册」——4 个模板：<code>add-api-endpoint</code> / <code>fix-bug</code> /<br><code>add-feature-module</code> / <code>spec-driven-implementation</code>。它的设计目标（见文件头注释）是<br><strong>降低模型推理负担、让小模型也能通过「执行手册」完成任务</strong>。</p>
 <p>但此前它的<strong>唯一消费者是自己的单测</strong>——生产代码里没有任何路径调用它。这正是送别礼要<br>清理的「能力存在，但没接线」孤儿叶（同 OpenClaw 端口批次的 sessionFileRepair /<br>deliveryGateReporter）。</p>
 <h2 id="接线">接线<a class="anchor" href="#接线" aria-label="锚点">#</a></h2>
 <p><code>agenticHarnessService</code> 已有一套 hints 注入系统：<code>_collectMemoryHints</code> /<br><code>_collectSkillHints</code> 收集提示，<code>_buildLoopInput(packet)</code> 把它们格式化成<br><code>[System Memory Hints]</code> / <code>[System Skill Hints]</code> 段附加进模型的 loopInput。本区把<br>taskTemplates 接进<strong>同一注入位</strong>：</p>
@@ -43,12 +43,12 @@
 <p>不追加 <code>[Task Playbook]</code> 段 → loopInput <strong>逐字节回退</strong>到旧形状；不 require 叶、不匹配。</p>
 <ul><li>fail-soft：<code>require</code>/匹配任何异常 → null，绝不打断 harness 主流程。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node services/backend/tests/services/taskTemplateHintWiring.test.js   # 9/9 接线+门控+源级断言
-node --check services/backend/src/services/agenticHarnessService.js
-node --check services/backend/src/services/flagRegistry.js</code></pre>
+<pre><code>node runtime/node/backend/tests/services/taskTemplateHintWiring.test.js   # 9/9 接线+门控+源级断言
+node --check runtime/node/backend/src/services/agenticHarnessService.js
+node --check runtime/node/backend/src/services/flagRegistry.js</code></pre>
 <p><code>taskTemplateHintWiring.test.js</code> 经 harness <code>_internals</code> 测试逃生阀（该文件既有约定，<br><code>_collectTemplateHint</code> / <code>_buildLoopInput</code> 已加入 <code>_internals</code>）覆盖：</p>
 <ul><li>叶基线（<code>generateTaskInstructions</code> 命中 → 手册字符串）；</li><li>门控开 + 命中 → <code>_collectTemplateHint</code> 返回手册；</li><li><strong>门控关</strong>（<code>KHY_TASK_TEMPLATE_HINT=0</code>）→ null（byte-revert）；</li><li>不命中 → null；</li><li><code>_buildLoopInput</code> 有 templateHint → 注入 <code>[Task Playbook]</code> 段（手册可见于上下文）；</li><li><strong>无 templateHint → loopInput 逐字节等于旧形状</strong>（纯 additive 零回归）；</li><li>空 instructions 畸形 hint 不注入（防御）；</li><li>源级接线断言 + 门控 default-on 登记。</li></ul>
-<p>回归：既有 harness 单测（<code>agenticHarnessService.test.js</code> /<br><code>agenticHarnessAnalytics.test.js</code> / <code>agenticHarnessFalsePositiveFix.test.js</code>）全绿。<br>叶自身的既有单测 <code>services/backend/tests/services/taskTemplates.test.js</code>（如存在）继续<br>覆盖叶行为。</p>
+<p>回归：既有 harness 单测（<code>agenticHarnessService.test.js</code> /<br><code>agenticHarnessAnalytics.test.js</code> / <code>agenticHarnessFalsePositiveFix.test.js</code>）全绿。<br>叶自身的既有单测 <code>runtime/node/backend/tests/services/taskTemplates.test.js</code>（如存在）继续<br>覆盖叶行为。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-153] 会话快照损坏兜底修复接线.html"><div class="dir">← 上一篇</div><div class="ttl">[OPS-MAN-153] 会话快照损坏兜底修复接线</div></a><a class="next" href="../../../../docs/html/07_OPS_运维/OPS-MAN/[OPS-MAN-155] 指令注册表编译期收敛守卫接线.html"><div class="dir">下一篇 →</div><div class="ttl">[OPS-MAN-155] 指令注册表编译期收敛守卫接线</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>

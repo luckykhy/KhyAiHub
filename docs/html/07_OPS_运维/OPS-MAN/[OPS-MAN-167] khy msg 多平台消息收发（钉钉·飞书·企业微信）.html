@@ -95,7 +95,7 @@ khy msg off              <span class="hljs-comment"># 关闭消息能力（持�
 <ul><li>能力总开关 <code>KHY_MSG</code>（default-on）；关闭 / 异常 / 入参不全时逐层 fail-soft 回退，</li></ul>
 <p>绝不因消息子系统拖垮主流程。</p>
 <h2 id="验证-做完的定义">验证（做完的定义）<a class="anchor" href="#验证-做完的定义" aria-label="锚点">#</a></h2>
-<pre><code class="language-bash"><span class="hljs-built_in">cd</span> services/backend
+<pre><code class="language-bash"><span class="hljs-built_in">cd</span> runtime/node/backend
 node --<span class="hljs-built_in">test</span> <span class="hljs-string">&#x27;tests/services/messaging/*.test.js&#x27;</span>   <span class="hljs-comment"># 叶子 + store + sender(含 retry) + channels + 路由 + 回复桥 + 龙虾环</span>
 node --<span class="hljs-built_in">test</span> tests/cli/handlers/msgHandler.test.js   <span class="hljs-comment"># CLI handler（deps 注入，零真实网络）</span></code></pre>
       </article>
