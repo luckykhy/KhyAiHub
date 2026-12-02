@@ -562,4 +562,4 @@ APK 现在：
 
 真机验证：把 APK endpoint 故意改成 `10.255.255.1:1`，重启后自动恢复为当前真实端点 `192.168.1.2:35615`，`agentbus_probe_ok=true`。在停止扩展 daemon、删除所有 8899 host forward 的情况下重启 APK，自检仍为 `true`，证明 APK 可脱离电脑独立连接本机 adbd。
 
-注意：APK 当前使用 Keystore 加密的 per-install 本机 token，不再接受固定 `sk-real-token`。KhyAiHub App 内 Provider 通过 MethodChannel 在内存中注入该 token；PC 扩展仍可同步文件，但外部 ZCode provider 需要单独安全配对，不能再用旧固定 token。扩展状态会把这种情况显示为 `external_http_401`，同时文件同步保持健康。
+注意：APK 当前使用 Keystore 加密的 per-install 本机 token，不再接受固定 `sk-real-token`。KhyAiHub App 内 Provider 通过 MethodChannel 在内存中注入该 token；PC 扩展仍可同步文件，但外部 ZCode provider 需要单独安全配对，不能再用旧固定 token。扩展在没有配置 `sk-amoo-local-*` token 时跳过外部健康检查，状态显示 `external_not_configured`，文件同步保持健康。

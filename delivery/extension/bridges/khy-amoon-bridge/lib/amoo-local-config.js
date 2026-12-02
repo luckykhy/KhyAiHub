@@ -78,6 +78,14 @@ function resolveAmooToken(env = process.env) {
   return 'sk-real-token';
 }
 
+function hasExternalToken(env = process.env) {
+  if (String(env.KHY_AMOO_API_TOKEN || '').trim()) return true;
+  const found = readZcodeProvider(env);
+  const token = found.ok && found.provider && found.provider.config && found.provider.config.access
+    ? String(found.provider.config.access.apiKey || '').trim() : '';
+  return token.startsWith('sk-amoo-local-');
+}
+
 function ensureZcodeProvider(options = {}) {
   const env = options.env || process.env;
   if (!String(env.KHY_AMOO_API_TOKEN || '').trim()) {
@@ -172,5 +180,6 @@ module.exports = {
   zcodeConfigPath,
   readZcodeProvider,
   resolveAmooToken,
+  hasExternalToken,
   ensureZcodeProvider,
 };

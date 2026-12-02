@@ -144,7 +144,7 @@
     "workspaceFile": "D:\\Portable\\2048.html",
     "coreScriptsRemoved": true,
     "corePhoneBridgeArtifactMethodsRemoved": true,
-    "externalHealth": "http_401_per_install_token",
+    "externalHealth": "not_configured_per_install_token",
     "artifactSyncHealthyWithoutExternalToken": true
   },
   "workingPath": "APK AdbClient -> adbd localabstract:agentbus"
