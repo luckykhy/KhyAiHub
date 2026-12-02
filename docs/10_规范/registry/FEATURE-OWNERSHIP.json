@@ -608,6 +608,19 @@
       "notes": "登记 2026-12-02（[DESIGN-ARCH-236]）。Dart 定向测试、Android 编译与关键真机场景通过：前台自动返回、后台不抢前台、通知点击返回、冷启动不补导航；锁屏未单独执行。"
     },
     {
+      "domain": "android-unified-overlay",
+      "summary": "桥与任务胶囊统一悬浮窗：唯一 overlay 根窗口、任务/桥双页签、内容开关、统一关闭与焦点/IME 协调",
+      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
+      "ownedLayers": ["L3"],
+      "pattern": "Service",
+      "method": "original",
+      "source": "本项目既有 TaskStatusOverlayService 单根窗口与 BridgeOverlayService 渲染/动作的原生整合；不复制第三方代码",
+      "aliases": ["统一悬浮窗", "桥任务合并", "BridgeOverlayContent", "UnifiedOverlayPolicy", "任务/桥页签"],
+      "forbidden": ["第二个 overlay 根窗口", "桥内容自行 addView", "后台自动 startActivity", "停桥时撤掉任务通知", "新增悬浮窗权限"],
+      "status": "active",
+      "notes": "登记 2026-12-02（[DESIGN-ARCH-238]）。实施中：桥渲染迁入 BridgeOverlayContent，TaskStatusOverlayService 成为唯一窗口所有者；真机矩阵待验收。"
+    },
+    {
       "domain": "android-amoo-single-apk",
       "summary": "Amoo 单 APK 整合：内置本机提供商、PC relay/on-device 双 MITM、Apex 内迁与旧 APK 移除",
       "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooMitmController.java",
