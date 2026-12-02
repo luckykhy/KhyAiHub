@@ -179,7 +179,7 @@ khy gateway manage status
 
 ### 5.3 提示 JWT_SECRET 缺失
 
-- 检查 `.env` / `services/backend/.env` 是否配置 `JWT_SECRET`
+- 检查 `.env` / `runtime/node/backend/.env` 是否配置 `JWT_SECRET`
 - 修改后重启管理会话
 
 ### 5.4 前端旧 token 干扰
@@ -220,7 +220,7 @@ khy gateway manage status
 
 ## 8. 网关来源「四类配置模式」总览（按来源选配置路径）
 
-KHY 网关内部注册了 **17 个适配器**（`services/backend/src/services/gateway/aiGateway.js` `_adapters` 数组，`:2158-2184`）。新手不必逐家记忆——按**来源类型**归成四类，每类只有一条配置路径：
+KHY 网关内部注册了 **17 个适配器**（`runtime/node/backend/src/services/gateway/aiGateway.js` `_adapters` 数组，`:2158-2184`）。新手不必逐家记忆——按**来源类型**归成四类，每类只有一条配置路径：
 
 | 模式 | 适配器 | 怎么配 | 入口命令 |
 | --- | --- | --- | --- |
@@ -266,4 +266,4 @@ KHY 网关内部注册了 **17 个适配器**（`services/backend/src/services/g
 > khy gateway model                  # 切换当前模型
 > ```
 
-实现出处：`services/backend/src/cli/handlers/gateway.js`（`config` `:2457` / `detect` `:4063` / `status` `:1654` / `test` `:4164`）；适配器分类来源 `pool.js:23`、`builtinProviderConfig.js:33-43`、`providerPresets.js:49-62`。
+实现出处：`runtime/node/backend/src/cli/handlers/gateway.js`（`config` `:2457` / `detect` `:4063` / `status` `:1654` / `test` `:4164`）；适配器分类来源 `pool.js:23`、`builtinProviderConfig.js:33-43`、`providerPresets.js:49-62`。

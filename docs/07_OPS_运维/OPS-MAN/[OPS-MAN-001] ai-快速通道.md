@@ -8,7 +8,7 @@
 ## 60 秒认知
 
 1. 启动入口是 `khy`，Python 启动器在 `platform/khy_platform/cli.py`。
-2. 业务核心在 Node.js：`services/backend/`。
+2. 业务核心在 Node.js：`runtime/node/backend/`。
 3. 命令分发在 `runtime/node/backend/src/cli/router.js`，具体逻辑在 `runtime/node/backend/src/cli/handlers/*`。
 4. AI 网关与管理页主链路在：
    - `runtime/node/backend/src/cli/handlers/gateway.js`

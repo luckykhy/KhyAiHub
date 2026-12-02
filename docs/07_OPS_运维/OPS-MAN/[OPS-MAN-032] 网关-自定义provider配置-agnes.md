@@ -16,8 +16,8 @@ KHY 网关支持把任意「OpenAI-Compatible」服务作为一个**自定义 Pr
 - 可与其它 Provider（deepseek/qwen/relay…）并存，支持多模型；
 - 三个入口（Web / TUI / CLI）共用**同一套注册逻辑**，行为一致、互通。
 
-注册核心是单一真源 `services/backend/src/services/customProviderRegistrar.js`；
-env 读写集中在 `services/backend/src/services/gatewayEnvFile.js`。CLI 与后端实时 API 都复用它们。
+注册核心是单一真源 `runtime/node/backend/src/services/customProviderRegistrar.js`；
+env 读写集中在 `runtime/node/backend/src/services/gatewayEnvFile.js`。CLI 与后端实时 API 都复用它们。
 
 ### Agnes 连接参数
 
@@ -122,7 +122,7 @@ KHY 按模型能力分档（T0 前沿 / T1 强 / T2 默认 / T3 弱）套不同�
 
 ## 5. 写入的环境变量
 
-注册成功后，下列变量被合并写入 `.env`（规范文件 `services/backend/.env`，
+注册成功后，下列变量被合并写入 `.env`（规范文件 `runtime/node/backend/.env`，
 并镜像到 `services/.env`，除非 `KHY_ENV_SYNC_ROOT=false`）：
 
 | 变量 | 作用 | 示例片段 |
@@ -145,8 +145,8 @@ Agnes 只是**内置预设目录**里的一条。本文的所有步骤对任意 
 
 预设的来源是两层单一真源：
 
-- **内置 provider 目录** `services/backend/src/services/builtinProviderConfig.js`（`BUILTIN_PROVIDERS`，`:33-43`）——决定哪些 provider 默认可被网关识别。
-- **预设清单** `services/backend/src/services/providerPresets.js`（`:49-62`）——为每个预设提供 prefill 字段。Agnes 即其中一条（`:55`，`id:'agnes'` / `baseUrl: https://apihub.agnes-ai.com/v1` / `apiFormat:'openai'`），同目录还内置了 moonshot、zhipu 等常见服务。选预设时这些字段被自动填好，你只需补 API Key。
+- **内置 provider 目录** `runtime/node/backend/src/services/gateway/builtinProviderConfig.js`（`BUILTIN_PROVIDERS`，`:33-43`）——决定哪些 provider 默认可被网关识别。
+- **预设清单** `runtime/node/backend/src/services/gateway/providerPresets.js`（`:49-62`）——为每个预设提供 prefill 字段。Agnes 即其中一条（`:55`，`id:'agnes'` / `baseUrl: https://apihub.agnes-ai.com/v1` / `apiFormat:'openai'`），同目录还内置了 moonshot、zhipu 等常见服务。选预设时这些字段被自动填好，你只需补 API Key。
 
 **自定义/覆盖预设**：用环境变量 `KHY_PROVIDER_PRESETS` 注入或覆盖预设（JSON），无需改源码即可让 `khy gateway add` 的预设下拉出现你自己的服务：
 

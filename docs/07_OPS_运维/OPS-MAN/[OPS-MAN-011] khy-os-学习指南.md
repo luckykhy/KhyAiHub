@@ -17,7 +17,7 @@
 | 层级 | 技术 | 用途 | 关键目录 |
 |---|---|---|---|
 | 启动层 | Python、pip、setuptools | 启动 CLI、处理首次初始化、打包分发 | `platform/khy_platform/`、`setup.py`、`pyproject.toml` |
-| 核心运行时 | Node.js、Express | CLI 分发、HTTP 服务、后台逻辑 | `services/backend/` |
+| 核心运行时 | Node.js、Express | CLI 分发、HTTP 服务、后台逻辑 | `runtime/node/backend/` |
 | 数据层 | Sequelize、SQLite、PostgreSQL | ORM、数据库访问、迁移与 seed | `runtime/node/backend/src/config/`、`runtime/node/backend/src/models/` |
 | AI 网关 | axios、ws、jsonwebtoken、bcryptjs、ioredis、node-cron | 统一模型适配、认证、会话、调度 | `runtime/node/backend/src/services/gateway/` |
 | 主前端 | Vue 3、Vite、Pinia、Vue Router、Element Plus、Axios | 交易 UI、管理界面、交互层 | `software/khyquant/frontend/` |

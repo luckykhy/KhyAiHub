@@ -53,9 +53,9 @@ site-packages/
 `khy_platform/cli.py` 会按以下顺序定位 backend：
 
 1. 独立后端包（`khy-quant-backend`）
-2. 源码开发模式：仓库内 `services/backend`（当 `.git` 存在时优先，避免与 bundled 漂移）
+2. 源码开发模式：仓库内 `runtime/node/backend`（当 `.git` 存在时优先，避免与 bundled 漂移）
 3. pip 模式：`khy_os/bundled/services/backend`
-4. 兜底：源码 `services/backend`
+4. 兜底：源码 `runtime/node/backend`
 
 这保证了：
 
@@ -159,7 +159,7 @@ khy publish origin-code --install npm --npm-root /path/to/npm-install-root
 |----|--------|--------------|
 | 1 | `khy` 可执行文件在 PATH 上 | `'khy' 不是内部或外部命令` |
 | 2 | Node.js >= 20 | 提示 “Node.js not found / >= 20 required” |
-| 3 | `services/backend/node_modules` 已安装 | 首启卡在 `npm install` 或 `Cannot find module` |
+| 3 | `runtime/node/backend/node_modules` 已安装 | 首启卡在 `npm install` 或 `Cannot find module` |
 | 4 | 全局 `claude` CLI（**仅** `khy claude` 需要，普通对话不需要） | `错误: 未找到 claude 命令` |
 
 ### 10.1 一键体检：`khy preflight`

@@ -2,9 +2,9 @@
 
 > 状态：已实现并接入。配套改动：
 > `kernel/Makefile`（工具链可移植化）、`kernel/Dockerfile.kernel-build`（Docker 后端镜像）、
-> `services/backend/src/cli/handlers/khyos.js`（`khy os build` Windows 委派层）、
+> `runtime/node/backend/src/cli/handlers/khyos.js`（`khy os build` Windows 委派层）、
 > `setup.py`（修复内核打包丢失 `grub.cfg`）、
-> 测试 `services/backend/tests/khyosBuild.test.js`（node:test）。
+> 测试 `runtime/node/backend/tests/khyosBuild.test.js`（node:test）。
 >
 > **v2 更新（2026-06-24，提交 `a189e81`/`8c823a4`/`e1955d6`）：新增「原生 LLVM + Limine」后端，
 > 在裸 Windows 上 `pip install` 后即可构建内核 ISO——无需 WSL、无需 Docker、无需 QEMU 构建器
@@ -229,7 +229,7 @@ khy os build
 
 ### 5.1 单元/编排测试（已落地，平台无关）
 
-`services/backend/tests/khyosBuild.test.js`（node:test，**13/13 绿**）经注入 `spawnSync`
+`runtime/node/backend/tests/khyosBuild.test.js`（node:test，**13/13 绿**）经注入 `spawnSync`
 测试缝在 Linux 上即可确定性验证 Windows 委派编排：
 
 - Linux 路径 5 例（缺 Makefile / 缺工具链 / 正常构建 / make 成功无 ISO / make 非零）——**零回归**；
