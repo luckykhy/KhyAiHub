@@ -42,7 +42,7 @@
 <p>判据:找到「一条应当确定性触达用户的真相(你确实上传了图),却只靠一条模型可忽略的 prompt 底线传达」的<br>断桥——它正落在既有确定性脚注族的判据盲区(<code>_ocrFallbackApplied &amp;&amp; !_ocrImageTextRead</code>)。</p>
 <h2 id="二-修复-b3-外科手术式改动-全-additive">二、修复(B3 外科手术式改动,全 additive)<a class="anchor" href="#二-修复-b3-外科手术式改动-全-additive" aria-label="锚点">#</a></h2>
 <p>独立 default-on 门 <code>KHY_VISION_DENIAL_CORRECTION</code>。</p>
-<ol><li><strong>纯叶</strong> <code>services/backend/src/services/gateway/visionDenialCorrection.js</code>:<ul><li><code>isEnabled(env)</code> — 门控(经 <code>flagRegistry</code>),default-on,仅 CANON off-words <code>{0,false,off,no}</code> 关。</li><li><code>detectImageDenial(content)</code> — 正文是否在<strong>否认收到图</strong>:命中保守否认正则(<code>没有…图片</code> /</li></ul></li></ol>
+<ol><li><strong>纯叶</strong> <code>runtime/node/backend/src/services/gateway/visionDenialCorrection.js</code>:<ul><li><code>isEnabled(env)</code> — 门控(经 <code>flagRegistry</code>),default-on,仅 CANON off-words <code>{0,false,off,no}</code> 关。</li><li><code>detectImageDenial(content)</code> — 正文是否在<strong>否认收到图</strong>:命中保守否认正则(<code>没有…图片</code> /</li></ul></li></ol>
 <p><code>当前对话中没有…图片</code> / <code>无法描述不存在的内容</code> / <code>图片并未成功上传</code> 等,取自实测语料)<strong>且未</strong>同时命中<br>     承认正则(<code>收到图但读不出</code> / <code>当前模型不支持视觉</code> / <code>OCR</code> 等)。承认正则用 lookbehind <code>(?&lt;!没有|没|未|不)</code><br>     排除「没有<strong>收到图片</strong>」里的假承认。非字符串 / 空 → false(保守回退)。</p>
 <ul><li><code>buildDenialCorrectionNote({count,env})</code> — 门开 → 用户可见纠正脚注(含 marker、明确「图片<strong>已经收到</strong>」、</li></ul>
 <p>直接反驳「并非『没有图片』」、给出换视觉模型 / 装字库 / 粘贴文字三方案);门关 → null(逐字节回退)。</p>

@@ -63,7 +63,7 @@
 <ul><li><strong>门关即回退</strong>：<code>KHY_VISION_STRIP_IMAGE_FLOOR=off</code> → 逐字节还原历史行为（剥图无痕），</li></ul>
 <p>证明本轮改动是纯 additive 的解耦。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶 + 接线：<code>node --test services/backend/tests/gateway/visionStripImageFloorWiring.test.js</code>（8/8）：<ul><li>A) OCR 功能门<strong>关</strong> + 空 OCR + 底线门<strong>开</strong> → <strong>仍</strong>剥图 + 注入最小底线 + 原<strong>文本模型</strong>作答</li></ul></li></ul>
+<ul><li>纯叶 + 接线：<code>node --test runtime/node/backend/tests/gateway/visionStripImageFloorWiring.test.js</code>（8/8）：<ul><li>A) OCR 功能门<strong>关</strong> + 空 OCR + 底线门<strong>开</strong> → <strong>仍</strong>剥图 + 注入最小底线 + 原<strong>文本模型</strong>作答</li></ul></li></ul>
 <p>——精确复现并堵死「消息里没有附带图片」幻觉；</p>
 <ul><li>B) 底线门<strong>关</strong> → <strong>逐字节回退</strong>（剥图无痕，不注入底线）；</li><li>C) OCR 功能门<strong>开</strong> → 走原 <code>buildVisionUnreadableNote</code>（无回归）；</li><li>D) OCR 有文本 → 注入 OCR 块（无回归）。</li></ul>
 <p>tesseract/eng/Pillow 或空白图意外出字时干净 skip）：用 PIL 渲染真 PNG（无字渐变，让<strong>真 tesseract</strong><br>  读出空），在 <code>KHY_VISION_OCR_FALLBACK=off</code>（<strong>用户功能配置</strong>）下，DI 一个<strong>逐字节镜像生产实现</strong><br>  （base64 → <code>saveBase64ToTemp</code> → 真 tesseract）的 <code>extractImageOcrDetails</code>，断言：修复点注入最小底线<br>  （<code>hasFloorNote=true</code>），图被剥离，<code>model === 'text-only-model'</code>；并附门关逐字节回退分支。</p>

@@ -51,7 +51,7 @@
 <ul><li><strong>无字图（OCR 读不出）</strong> → 上者返回 null → 本层 <code>network_unreachable</code> 诊断诚实交代收到图但网络不可达</li></ul>
 <p>→ 证「绝不谎称没收到图」。</p>
 <h2 id="四-真实图片端到端核验-goal-硬性要求">四、真实图片端到端核验（/goal 硬性要求）<a class="anchor" href="#四-真实图片端到端核验-goal-硬性要求" aria-label="锚点">#</a></h2>
-<p><code>services/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js</code>（PIL 渲真 PNG + 真 tesseract，<br>缺依赖 skip）：</p>
+<p><code>runtime/node/backend/tests/gateway/visionNetworkExhaustionRealImage.test.js</code>（PIL 渲真 PNG + 真 tesseract，<br>缺依赖 skip）：</p>
 <ul><li><strong>Case A</strong>：真文字图 <code>INVOICE 1234</code> + 唯一适配器 <code>socket hang up</code>（errorType:network）终局 →</li></ul>
 <p><code>res.success === true</code>，<code>res.content</code> 含 <code>INVOICE</code>（真识别）+ <code>[视觉通道限流·本地 OCR 兜底]</code> 标记，<br>  实时状态含「本地 OCR」，且<strong>不含</strong>「没有图片」类否认句。</p>
 <ul><li><strong>Case B</strong>：真无字彩块图 + 同网络终局 + 门开 → <code>res.success === false</code>，<code>res.content</code> 含「网络不可达」<ul><li>「确实收到了你的图片」，不含否认句。</li></ul></li><li><strong>Case C</strong>：同无字图 + 子门 <code>KHY_VISION_NETWORK_EXHAUSTION_DIAG=off</code>（父门开）→ network 前置消失，</li></ul>
@@ -59,7 +59,7 @@
 <h2 id="五-门控">五、门控<a class="anchor" href="#五-门控" aria-label="锚点">#</a></h2>
 <table><thead><tr><th>门</th><th>默认</th><th>作用</th></tr></thead><tbody><tr><td><code>KHY_VISION_EXHAUSTION_DIAG</code>（父门）</td><td>on</td><td>关 → 整个终局诊断（含 network）返回 null</td></tr><tr><td><code>KHY_VISION_NETWORK_EXHAUSTION_DIAG</code>（子门）</td><td>on</td><td>关 → 仅 network 检测回退为 null，404/429 分支照旧</td></tr></tbody></table>
 <h2 id="六-验收">六、验收<a class="anchor" href="#六-验收" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/services/gateway/visionExhaustionDiagnostic.js
+<pre><code>node --check runtime/node/backend/src/services/gateway/visionExhaustionDiagnostic.js
 npm run test:vision-network-exhaustion      # 24/24（21 纯叶 + 3 真图）
 npm run check:flag-registry</code></pre>
 <h2 id="七-footprint">七、footprint<a class="anchor" href="#七-footprint" aria-label="锚点">#</a></h2>

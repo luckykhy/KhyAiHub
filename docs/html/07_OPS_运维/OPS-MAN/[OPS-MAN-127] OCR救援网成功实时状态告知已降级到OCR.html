@@ -38,7 +38,7 @@
 <p>于是恰在复现路径上,OCR 成功降级发生时<strong>实时进度层一片沉默</strong>:用户只看到一墙视觉失败状态,看不到「已降级到本地 OCR 并成功识别」的当场告知。答复层由 OPS-124/126 兜住,但「明显告知」要求在<strong>交互当下</strong>也可见。</p>
 <p><strong>判据(方法论签名)</strong>:同一救援网内,「prep 期 Site1/Site2 的 OCR-成功都发实时状态」vs「Site3(救援网)的 OCR-成功分支从不 emitStatus」的不对称——恰在用户复现路径上缺一条实时告知。</p>
 <h2 id="二-修复-全-additive-独立-default-on-门-khy-ocr-rescue-status-门关逐字节回退">二、修复(全 additive · 独立 default-on 门 KHY_OCR_RESCUE_STATUS · 门关逐字节回退)<a class="anchor" href="#二-修复-全-additive-独立-default-on-门-khy-ocr-rescue-status-门关逐字节回退" aria-label="锚点">#</a></h2>
-<ul><li>纯叶 <code>services/backend/src/services/gateway/ocrRescueStatusNotice.js</code>:<ul><li><code>isRescueStatusEnabled(env)</code> — 读门 <code>KHY_OCR_RESCUE_STATUS</code>(异常保守 false,绝不抛)。</li><li><code>buildOcrRescueStatus({ count, adapterName, env })</code> — 门开且 <code>count&gt;0</code> 时返回实时状态串</li></ul></li></ul>
+<ul><li>纯叶 <code>runtime/node/backend/src/services/gateway/ocrRescueStatusNotice.js</code>:<ul><li><code>isRescueStatusEnabled(env)</code> — 读门 <code>KHY_OCR_RESCUE_STATUS</code>(异常保守 false,绝不抛)。</li><li><code>buildOcrRescueStatus({ count, adapterName, env })</code> — 门开且 <code>count&gt;0</code> 时返回实时状态串</li></ul></li></ul>
 <p><code>检测到图片输入：{adapterName} 不支持图像识别，已降级用本地 OCR 成功提取 {N 张图片}文本并据此作答</code>;<br>    门关 / count 非正 / 畸形 → <code>null</code>(调用方据此决定是否 emitStatus);零 IO,绝不抛。</p>
 <ul><li>接线 <code>aiGatewayGenerateMethod.js</code> Site3 OCR-成功分支(options 重建后):</li></ul>
 <pre><code class="language-js">  <span class="hljs-keyword">try</span> {

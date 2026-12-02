@@ -68,7 +68,7 @@
 <ul><li><strong>只在成功时披露</strong>：<code>count&gt;0</code> 才触发；OCR 无文本（读不出）→ 不注入披露（那条路径由</li></ul>
 <p>OPS-118/120/122 的「剥图必留痕」底线覆盖，语义不同：那是「收到图但读不出」，本条是<br>  「读出来了，且是用 OCR 读的」）。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶单测：<code>node --test services/backend/tests/gateway/ocrUsageNotice.test.js</code>（8/8）：FLAG 名、</li></ul>
+<ul><li>纯叶单测：<code>node --test runtime/node/backend/tests/gateway/ocrUsageNotice.test.js</code>（8/8）：FLAG 名、</li></ul>
 <p><code>isEnabled</code> 门控（默认开 / off-words 关）、<code>buildUsageDisclosure</code> 的<strong>无条件</strong>渲染（<code>count&gt;0</code> 即注入、<br>  单复数措辞）与门关 / <code>count</code> 缺失或畸形 / 无参兜底的抑制。</p>
 <ul><li>端到端接线：<code>ocrUsageDisclosureWiring.test.js</code>（4/4，复用 OPS-122 双适配器 harness——视觉可用模型</li></ul>
 <p><code>gpt-4o</code> 逼 keep-routing → #1 运行时 404 拒图触发 post-failure 救援网 Site 3，#2 记录型文本适配器<br>  承接续跑，OCR 明细由 DI 桩控）：</p>

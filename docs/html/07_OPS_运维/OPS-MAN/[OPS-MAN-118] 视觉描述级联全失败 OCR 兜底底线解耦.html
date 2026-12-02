@@ -54,7 +54,7 @@
 <ul><li><strong>门关即回退</strong>：<code>KHY_VISION_DESCRIBE_FAIL_OCR_FLOOR=off</code> → 逐字节还原历史行为（把断桥交回，</li></ul>
 <p>证明本轮改动是纯 additive 的解耦）。</p>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<ul><li>纯叶：<code>node --test services/backend/tests/visionOcrFallback.test.js</code>（25/25，含新门默认开 /</li></ul>
+<ul><li>纯叶：<code>node --test runtime/node/backend/tests/visionOcrFallback.test.js</code>（25/25，含新门默认开 /</li></ul>
 <p>仅显式关闭 / 畸形不抛 3 例）。</p>
 <ul><li>接线（断桥闭合）：<code>visionDescribeFailFloorWiring.test.js</code>（4/4，自带录制 adapter + DI，</li></ul>
 <p><code>KHY_VISION_FALLBACK_MODEL</code> 钉视觉模型逼出 switch-model、describe-pass 恒返 404）：</p>

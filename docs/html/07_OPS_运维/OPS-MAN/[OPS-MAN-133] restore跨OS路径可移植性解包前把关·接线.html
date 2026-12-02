@@ -27,7 +27,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-133-restore-跨-os-路径可移植性-解包前把关-让-khy-restore-事前诚实告知-这批路径在你这台-windows-macos-上会缺文件-改名">[OPS-MAN-133] restore 跨 OS 路径可移植性 · 解包前把关（让 khy restore 事前诚实告知「这批路径在你这台 Windows / macOS 上会缺文件 / 改名」）</a></li><li class="lvl-2"><a href="#这一层闭合什么-snapshot-是-path-blind-跨-os-还原会-悄悄少文件-却只事后猜">这一层闭合什么：snapshot 是 path-blind，跨 OS 还原会「悄悄少文件」却只事后猜</a></li><li class="lvl-2"><a href="#离机场景为什么最毒">离机场景为什么最毒</a></li><li class="lvl-2"><a href="#这一层怎么做-全-additive-门-default-on-有界枚举永不卡死">这一层怎么做（全 additive · 门 default-on · 有界枚举永不卡死）</a></li><li class="lvl-3"><a href="#判定叶-bundled-纯叶-零-io-绝不抛">判定叶（bundled 纯叶·零 IO·绝不抛）</a></li><li class="lvl-3"><a href="#接线-publish-js">接线 `publish.js`</a></li><li class="lvl-2"><a href="#和已接线的还原诊断族正交-别混淆">和已接线的还原诊断族正交（别混淆）</a></li><li class="lvl-2"><a href="#恒久红线-继承还原家族">恒久红线（继承还原家族）</a></li><li class="lvl-2"><a href="#验证">验证</a></li><li class="lvl-2"><a href="#how-to-extend-抄写式">HOW-TO-EXTEND（抄写式）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-133-restore-跨-os-路径可移植性-解包前把关-让-khy-restore-事前诚实告知-这批路径在你这台-windows-macos-上会缺文件-改名">[OPS-MAN-133] restore 跨 OS 路径可移植性 · 解包前把关（让 khy restore 事前诚实告知「这批路径在你这台 Windows / macOS 上会缺文件 / 改名」）<a class="anchor" href="#ops-man-133-restore-跨-os-路径可移植性-解包前把关-让-khy-restore-事前诚实告知-这批路径在你这台-windows-macos-上会缺文件-改名" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接还原诊断族<br>OPS-MAN-119（解密前预检 <code>restorePreflightCheck</code>）、OPS-MAN-128（解密后归档形制<br><code>restoreArchiveExtractCheck</code>）、OPS-MAN-130（成功横幅来源可溯性 <code>restoreProvenanceCheck</code>）。<br>判定叶：<code>services/backend/src/services/restorePathPortabilityCheck.js</code>（bundled 纯叶·零 IO·绝不抛）。<br>接线：<code>services/backend/src/cli/handlers/publish.js</code> 的 <code>_restoreFromSnapshot</code>（解包前枚举）<br>与 <code>handleRestore</code>（诚实横幅）。</p></blockquote>
+<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接还原诊断族<br>OPS-MAN-119（解密前预检 <code>restorePreflightCheck</code>）、OPS-MAN-128（解密后归档形制<br><code>restoreArchiveExtractCheck</code>）、OPS-MAN-130（成功横幅来源可溯性 <code>restoreProvenanceCheck</code>）。<br>判定叶：<code>runtime/node/backend/src/services/restorePathPortabilityCheck.js</code>（bundled 纯叶·零 IO·绝不抛）。<br>接线：<code>runtime/node/backend/src/cli/handlers/publish.js</code> 的 <code>_restoreFromSnapshot</code>（解包前枚举）<br>与 <code>handleRestore</code>（诚实横幅）。</p></blockquote>
 <h2 id="这一层闭合什么-snapshot-是-path-blind-跨-os-还原会-悄悄少文件-却只事后猜">这一层闭合什么：snapshot 是 path-blind，跨 OS 还原会「悄悄少文件」却只事后猜<a class="anchor" href="#这一层闭合什么-snapshot-是-path-blind-跨-os-还原会-悄悄少文件-却只事后猜" aria-label="锚点">#</a></h2>
 <p><code>makeSourceSnapshot</code> 把源码树打成一团 tar.gz，条目名是在 <strong>Linux</strong> 上铸的——Linux 文件系统<br>几乎什么名字都收。这团归档随 pip / npm 发到<strong>陌生机器与陌生系统</strong>。运行时 <code>handleRestore</code><br>解密 + 校 sha256 后，直接把 <code>tar -xzf</code> 写死盲解包，<strong>从不预先看归档里的条目名到底能不能在<br>目标文件系统落地</strong>。</p>
 <p>换到 <strong>Windows / macOS</strong> 还原时，同一批 Linux-valid 的名字里有相当一部分会<strong>静默失败或改写</strong>：</p>
@@ -71,8 +71,8 @@
 <p>裁决对象里不含任何密文 / 密钥 / 文件内容（单测断言裁决 JSON 无 secret/key/token/cipher）。</p>
 <ul><li><strong>有界枚举永不卡死</strong>：<code>tar -tzf</code> 只列不解、带 20s 超时；任何异常 fail-soft 回退直入解包。</li><li><strong>纯计算、零 IO、无时钟、无随机、绝不抛</strong>：任何入参缺失 / 非法 → 保守（total:0, ok:true, 空桶）。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/services/restorePathPortabilityCheck.js
-node --check services/backend/src/cli/handlers/publish.js
+<pre><code>node --check runtime/node/backend/src/services/restorePathPortabilityCheck.js
+node --check runtime/node/backend/src/cli/handlers/publish.js
 npm run test:restore-path-portability          # 纯叶单测 25/25 全绿
 npm run test:maintainer:safety                 # 聚合无回归
 npm run arch:god                               # 改动文件不得新增超限</code></pre>

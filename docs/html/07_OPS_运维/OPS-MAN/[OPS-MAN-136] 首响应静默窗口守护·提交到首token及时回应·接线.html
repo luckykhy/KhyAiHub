@@ -27,7 +27,7 @@
       <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂">[OPS-MAN-136] 首响应静默窗口守护 · 提交提示词到首个模型 token 之间及时回应（让 khy 在交互终端里不再「提交后一片死寂」）</a></li><li class="lvl-2"><a href="#这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口">这一层闭合什么：提交提示词 → 首个模型 token 之间是**静默窗口**</a></li><li class="lvl-2"><a href="#离机场景为什么也吃这一亏">离机场景为什么也吃这一亏</a></li><li class="lvl-2"><a href="#这一层怎么做-全-additive-门-default-on-di-计时器可测-绝不卡死">这一层怎么做（全 additive · 门 default-on · DI 计时器可测 · 绝不卡死）</a></li><li class="lvl-3"><a href="#判定叶-纯叶子-di-计时器调度器-绝不抛">判定叶（纯叶子 + DI 计时器调度器·绝不抛）</a></li><li class="lvl-3"><a href="#接线-replsession-js-外科-四处">接线 `replSession.js`（外科·四处）</a></li><li class="lvl-2"><a href="#中途选项也要及时回应-selection-变体-门-khy-first-response-ack-selection">中途选项也要及时回应（selection 变体 · 门 `KHY_FIRST_RESPONSE_ACK_SELECTION`）</a></li><li class="lvl-2"><a href="#工具迭代之间也要及时回应-resume-变体-门-khy-first-response-ack-resume">工具迭代之间也要及时回应（resume 变体 · 门 `KHY_FIRST_RESPONSE_ACK_RESUME`）</a></li><li class="lvl-2"><a href="#图片提示词也要及时回应-image-变体-门-khy-first-response-ack-image">图片提示词也要及时回应（image 变体 · 门 `KHY_FIRST_RESPONSE_ACK_IMAGE`）</a></li><li class="lvl-2"><a href="#和-turnackvoice-的分工-正交-不重叠">和 turnAckVoice 的分工（正交，不重叠）</a></li><li class="lvl-2"><a href="#恒久红线">恒久红线</a></li><li class="lvl-2"><a href="#验证">验证</a></li><li class="lvl-2"><a href="#how-to-extend-抄写式">HOW-TO-EXTEND（抄写式）</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂">[OPS-MAN-136] 首响应静默窗口守护 · 提交提示词到首个模型 token 之间及时回应（让 khy 在交互终端里不再「提交后一片死寂」）<a class="anchor" href="#ops-man-136-首响应静默窗口守护-提交提示词到首个模型-token-之间及时回应-让-khy-在交互终端里不再-提交后一片死寂" aria-label="锚点">#</a></h1>
-<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接 turn 级即时确认<br><code>turnAckVoice</code>（门 <code>KHY_TURN_ACK</code>）——那一层只在<strong>首个工具即将派发</strong>时出，本层补它够不到的<br>「首个模型 token 迟迟不来」这段静默窗口。<br>判定叶：<code>services/backend/src/cli/firstResponseAckVoice.js</code>（纯叶子 + DI 计时器调度器·绝不抛）。<br>接线：<code>services/backend/src/cli/replSession.js</code>（create/arm 于 <code>spinner.start('request')</code>、<br>markChunk 于 onChunk 首 chunk、disarm 于 finally）。</p></blockquote>
+<blockquote><p>本文件为手写维护文档（此层是运行时接线，无 <code>--gen-doc</code> 生成器）。承接 turn 级即时确认<br><code>turnAckVoice</code>（门 <code>KHY_TURN_ACK</code>）——那一层只在<strong>首个工具即将派发</strong>时出，本层补它够不到的<br>「首个模型 token 迟迟不来」这段静默窗口。<br>判定叶：<code>runtime/node/backend/src/cli/firstResponseAckVoice.js</code>（纯叶子 + DI 计时器调度器·绝不抛）。<br>接线：<code>runtime/node/backend/src/cli/replSession.js</code>（create/arm 于 <code>spinner.start('request')</code>、<br>markChunk 于 onChunk 首 chunk、disarm 于 finally）。</p></blockquote>
 <h2 id="这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口">这一层闭合什么：提交提示词 → 首个模型 token 之间是<strong>静默窗口</strong><a class="anchor" href="#这一层闭合什么-提交提示词-首个模型-token-之间是-静默窗口" aria-label="锚点">#</a></h2>
 <p>用户 <code>/goal</code>：「当我向 Khy 输入提示词时，khy 要及时回应」。</p>
 <p>复盘交互路径发现一段<strong>看不到任何动静</strong>的窗口：</p>
@@ -108,9 +108,9 @@
 <p>主流程；首个 chunk 一到即取消，正常快响应的回合<strong>永远不会出这句</strong>。</p>
 <ul><li><strong>不碰密钥 / 不碰用户输入内容</strong>：只产固定短句（按 turnIndex 轮换），不复述用户原话、不读任何文件。</li><li><strong>确定性</strong>：无随机（按 turnIndex 轮换）；异步时序经 DI 计时器，单测用假计时器完全可控。</li></ul>
 <h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
-<pre><code>node --check services/backend/src/cli/firstResponseAckVoice.js
-node --check services/backend/src/cli/replSession.js
-node --check services/backend/src/services/flagRegistry.js
+<pre><code>node --check runtime/node/backend/src/cli/firstResponseAckVoice.js
+node --check runtime/node/backend/src/cli/replSession.js
+node --check runtime/node/backend/src/services/flagRegistry.js
 npm run test:first-response-ack                # 纯叶 + DI 假计时器 68/68 全绿
 npm run test:maintainer:safety                 # 聚合无回归
 node scripts/check-flag-registry.js            # KHY_FIRST_RESPONSE_ACK(+_MS numeric / _SELECTION / _RESUME / _IMAGE 子门) 登记</code></pre>
