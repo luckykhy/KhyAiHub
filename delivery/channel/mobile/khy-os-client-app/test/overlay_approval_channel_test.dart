@@ -21,16 +21,21 @@ void main() {
   });
 
   FloatingStatusController newController() => FloatingStatusController(
-        store: TaskStateStore(
-            File('${tmp.path}/floating/${TaskStateStore.fileName}')),
-        now: TickingClock().call,
-      );
+    store: TaskStateStore(
+      File('${tmp.path}/floating/${TaskStateStore.fileName}'),
+    ),
+    now: TickingClock().call,
+  );
 
   test('请求写进 pendingApproval，答案对上 id 才生效', () async {
     final c = newController();
+    c.taskStarted(
+      taskId: 'approval',
+      source: TaskSource.local,
+      lastAction: '开跑',
+    );
     final ch = OverlayApprovalChannel(controller: c);
-    final f = ch.request(
-        toolName: 'vision_tap', params: {'target': '搜索按钮'});
+    final f = ch.request(toolName: 'vision_tap', params: {'target': '搜索按钮'});
 
     // request 同步注册（async 函数体在首个 await 前跑完），无需等一拍。
     expect(c.current.phase, TaskPhase.awaitingApproval);
@@ -50,19 +55,24 @@ void main() {
     ch.resolve(id!, false);
     expect(await f, WechatApprovalDecision.deny);
     expect(c.current.pendingApproval, isNull);
-    expect(c.current.phase, TaskPhase.acting,
-        reason: '审批清掉后回到执行态，等下一个真实状态覆盖');
+    expect(c.current.phase, TaskPhase.acting, reason: '审批清掉后回到执行态，等下一个真实状态覆盖');
     await c.dispose();
   });
 
   test('挂起期间的第二个请求直接拒绝（单槽）', () async {
     final c = newController();
+    c.taskStarted(
+      taskId: 'approval',
+      source: TaskSource.local,
+      lastAction: '开跑',
+    );
     final ch = OverlayApprovalChannel(controller: c);
     final first = ch.request(toolName: 'vision_tap', params: const {});
     final second = await ch.request(
-        toolName: 'vision_tap', params: const {'target': '另一个'});
-    expect(second, WechatApprovalDecision.deny,
-        reason: '不能覆盖一个还没被回答的问题');
+      toolName: 'vision_tap',
+      params: const {'target': '另一个'},
+    );
+    expect(second, WechatApprovalDecision.deny, reason: '不能覆盖一个还没被回答的问题');
     ch.resolve(ch.pendingId!, true);
     expect(await first, WechatApprovalDecision.allow);
     await c.dispose();
@@ -70,13 +80,26 @@ void main() {
 
   test('超时自动拒——沉默不能变成同意，也不能变成「用户拒绝」', () async {
     final c = newController();
+    c.taskStarted(
+      taskId: 'approval',
+      source: TaskSource.local,
+      lastAction: '开跑',
+    );
     final ch = OverlayApprovalChannel(
-        controller: c, timeout: const Duration(milliseconds: 40));
+      controller: c,
+      timeout: const Duration(milliseconds: 40),
+    );
     final decision = await ch.request(
-        toolName: 'vision_tap', params: {'target': '没人回答'});
-    expect(decision, WechatApprovalDecision.timeout,
-        reason: '超时要回 timeout：引擎对它说「等待授权超时已自动拒」，'
-            '而 deny 会被说成「用户拒绝了该操作」——没人回答时那是替用户签名');
+      toolName: 'vision_tap',
+      params: {'target': '没人回答'},
+    );
+    expect(
+      decision,
+      WechatApprovalDecision.timeout,
+      reason:
+          '超时要回 timeout：引擎对它说「等待授权超时已自动拒」，'
+          '而 deny 会被说成「用户拒绝了该操作」——没人回答时那是替用户签名',
+    );
     expect(c.current.pendingApproval, isNull);
     expect(ch.pendingId, isNull);
     await c.dispose();
@@ -84,15 +107,20 @@ void main() {
 
   test('超时后迟到的 resolve 不复活旧问题', () async {
     final c = newController();
+    c.taskStarted(
+      taskId: 'approval',
+      source: TaskSource.local,
+      lastAction: '开跑',
+    );
     final ch = OverlayApprovalChannel(
-        controller: c, timeout: const Duration(milliseconds: 30));
+      controller: c,
+      timeout: const Duration(milliseconds: 30),
+    );
     final f = ch.request(toolName: 'vision_tap', params: const {});
     final id = ch.pendingId!;
-    expect(await f, WechatApprovalDecision.timeout,
-        reason: '30ms 后先超时，回信才到');
+    expect(await f, WechatApprovalDecision.timeout, reason: '30ms 后先超时，回信才到');
     ch.resolve(id, true);
-    expect(ch.pendingId, isNull,
-        reason: '迟到的回信没有落点——旧问题不能复活');
+    expect(ch.pendingId, isNull, reason: '迟到的回信没有落点——旧问题不能复活');
     expect(c.current.pendingApproval, isNull);
     await c.dispose();
   });

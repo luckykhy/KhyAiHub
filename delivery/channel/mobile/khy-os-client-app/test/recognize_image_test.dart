@@ -19,6 +19,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,9 +55,13 @@ class _CaptureAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     captured = options.data;
-    return ResponseBody.fromString(_body, 200, headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    });
+    return ResponseBody.fromString(
+      _body,
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
   }
 
   @override
@@ -83,24 +88,24 @@ OpenAIAdapter _visionAdapter(String baseUrl, _CaptureAdapter cap) =>
 
 /// 一次识图请求：一个 user 消息 = 提示词 + 一张图。
 ChatRequest _recognizeRequest(String imagePath) => ChatRequest(
-      messages: [
-        ChatMessage(
-          id: 'u1',
-          conversationId: 'c1',
-          role: MessageRole.user,
-          content: _prompt,
-          attachments: [
-            MessageAttachment(
-              id: 'att-1',
-              type: AttachmentType.image,
-              path: imagePath,
-              size: 70,
-            ),
-          ],
-          timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+  messages: [
+    ChatMessage(
+      id: 'u1',
+      conversationId: 'c1',
+      role: MessageRole.user,
+      content: _prompt,
+      attachments: [
+        MessageAttachment(
+          id: 'att-1',
+          type: AttachmentType.image,
+          path: imagePath,
+          size: 70,
         ),
       ],
-    );
+      timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    ),
+  ],
+);
 
 List<dynamic> _blocksOf(Object? body) {
   final messages = (body as Map<String, dynamic>)['messages'] as List;
@@ -122,8 +127,10 @@ void main() {
   group('图片读取 → base64 → data URI', () {
     test('data URI 的字节逐字节来自磁盘上那个文件', () async {
       final cap = _CaptureAdapter(_chatOkBody);
-      await _visionAdapter(kDefaultOllamaVisionBaseUrl, cap)
-          .chat(_recognizeRequest(imagePath));
+      await _visionAdapter(
+        kDefaultOllamaVisionBaseUrl,
+        cap,
+      ).chat(_recognizeRequest(imagePath));
 
       final blocks = _blocksOf(cap.captured);
       final url = ((blocks[1] as Map)['image_url'] as Map)['url'] as String;
@@ -135,8 +142,10 @@ void main() {
 
     test('提示词进 text 块，与图同属一个 user 消息', () async {
       final cap = _CaptureAdapter(_chatOkBody);
-      await _visionAdapter(kDefaultOllamaVisionBaseUrl, cap)
-          .chat(_recognizeRequest(imagePath));
+      await _visionAdapter(
+        kDefaultOllamaVisionBaseUrl,
+        cap,
+      ).chat(_recognizeRequest(imagePath));
 
       final body = cap.captured as Map<String, dynamic>;
       final messages = body['messages'] as List;
@@ -151,8 +160,10 @@ void main() {
   group('请求体形状与 vision_tools 的视觉调用同构', () {
     test('键与块序逐项对齐：text 在前、image_url 的 url 一个键', () async {
       final cap = _CaptureAdapter(_chatOkBody);
-      await _visionAdapter(kDefaultOllamaVisionBaseUrl, cap)
-          .chat(_recognizeRequest(imagePath));
+      await _visionAdapter(
+        kDefaultOllamaVisionBaseUrl,
+        cap,
+      ).chat(_recognizeRequest(imagePath));
 
       final blocks = _blocksOf(cap.captured);
       expect(blocks, hasLength(2));
@@ -174,10 +185,14 @@ void main() {
       final localCap = _CaptureAdapter(_chatOkBody);
       final cloudCap = _CaptureAdapter(_chatOkBody);
 
-      await _visionAdapter(kDefaultOllamaVisionBaseUrl, localCap)
-          .chat(_recognizeRequest(imagePath));
-      await _visionAdapter('https://vision.example.invalid/v1', cloudCap)
-          .chat(_recognizeRequest(imagePath));
+      await _visionAdapter(
+        kDefaultOllamaVisionBaseUrl,
+        localCap,
+      ).chat(_recognizeRequest(imagePath));
+      await _visionAdapter(
+        'https://vision.example.invalid/v1',
+        cloudCap,
+      ).chat(_recognizeRequest(imagePath));
 
       final local = _blocksOf(localCap.captured);
       final cloud = _blocksOf(cloudCap.captured);
