@@ -278,13 +278,15 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
     expect(() => leaf.setAiGatewayGenerateMethodDeps(second)).not.toThrow();
   });
 
-  test('the mixin object exposes exactly _noteEnvPinInvalid + an async generate', () => {
+  test('the mixin object exposes the request-context helper + an async generate', () => {
     const leaf = freshLeaf();
     expect(Object.keys(leaf.AIGatewayGenerateMethod).sort()).toEqual([
+      '_generateWithRequestContext',
       '_noteEnvPinInvalid',
       'generate',
     ]);
     expect(leaf.AIGatewayGenerateMethod.generate.constructor.name).toBe('AsyncFunction');
+    expect(leaf.AIGatewayGenerateMethod._generateWithRequestContext.constructor.name).toBe('AsyncFunction');
     expect(typeof leaf.AIGatewayGenerateMethod._noteEnvPinInvalid).toBe('function');
     expect(typeof leaf.setAiGatewayGenerateMethodDeps).toBe('function');
   });
@@ -560,6 +562,7 @@ describe('aiGatewayGenerateMethod · generate() on a hand-built host', () => {
       ...extra,
     };
     host.__calls = calls;
+    host._generateWithRequestContext = leaf.AIGatewayGenerateMethod._generateWithRequestContext;
     return host;
   }
 

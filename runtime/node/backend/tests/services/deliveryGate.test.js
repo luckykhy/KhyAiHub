@@ -362,6 +362,31 @@ describe('deliveryGate', () => {
       expect(verdict.summary).toContain('network');
     });
 
+    test('fails on taskClosure close_partial even when the loop has no error', () => {
+      const taskClosure = { action: 'close_partial', reason: 'steps-incomplete', redrives: 1 };
+      const verdict = buildHarnessDeliveryVerdict({
+        loopResult: { iterations: 4, finalResponse: 'done', taskClosure },
+        toolCallLog: [],
+      });
+      expect(verdict.verdict).toBe('fail');
+      expect(verdict.blockedBy).toContain('runtime');
+      expect(verdict.gates.runtime.taskClosure).toEqual(taskClosure);
+      expect(verdict.summary).toContain('close_partial');
+    });
+
+    test('taskClosure close does not degrade a clean runtime verdict', () => {
+      const verdict = buildHarnessDeliveryVerdict({
+        loopResult: {
+          iterations: 4,
+          finalResponse: 'done',
+          taskClosure: { action: 'close', reason: 'concluded', redrives: 1 },
+        },
+        toolCallLog: [],
+      });
+      expect(verdict.verdict).toBe('pass');
+      expect(verdict.blockedBy).toEqual([]);
+    });
+
     test('passes a clean loop with no terminal signal', () => {
       const verdict = buildHarnessDeliveryVerdict({
         loopResult: { iterations: 4, finalResponse: 'done', toolCallLog: [] },

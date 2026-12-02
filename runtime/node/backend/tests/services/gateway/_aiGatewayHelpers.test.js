@@ -24,10 +24,12 @@ const {
   KHY_PROTOCOL_PRIORITY_BLOCK,
 } = require('../../../src/services/gateway/_aiGatewayHelpers');
 
-// Mock retryWithBackoff
-jest.mock('../../../src/services/retryWithBackoff', () => ({
-  isRetryableError: jest.fn((type) => ['rate_limit', 'overloaded', 'timeout', 'network', 'server_error'].includes(type)),
-}));
+// 2026-11-30:原先这里 jest.mock 掉 retryWithBackoff,把 isRetryableError 换成一个
+// **字符串**判据(rate_limit/overloaded/timeout/network/server_error → true)。而
+// _aiGatewayHelpers 当时正是委托那个对象判据,于是「测试绿、线上死」:
+// isRetryableResultErrorType 对任何 errorType 都返回 false,generate() 里
+// 「非抛错型瞬态失败也重试」整条分支从未生效(一次 429 结果直接 break 出去)。
+// mock 已删,这里现在跑真源 errorClassifier 的 RETRYABLE_KINDS。
 
 describe('_aiGatewayHelpers', () => {
   describe('shouldUseFastFail', () => {
@@ -52,10 +54,22 @@ describe('_aiGatewayHelpers', () => {
     test('returns true for retryable errors', () => {
       expect(isRetryableResultErrorType('rate_limit')).toBe(true);
       expect(isRetryableResultErrorType('timeout')).toBe(true);
+      expect(isRetryableResultErrorType('overloaded')).toBe(true);
+      expect(isRetryableResultErrorType('network')).toBe(true);
+      expect(isRetryableResultErrorType('server_error')).toBe(true);
     });
 
     test('returns false for non-retryable errors', () => {
       expect(isRetryableResultErrorType('auth')).toBe(false);
+      expect(isRetryableResultErrorType('model_not_found')).toBe(false);
+      expect(isRetryableResultErrorType('unavailable')).toBe(false);
+      expect(isRetryableResultErrorType('bad_request')).toBe(false);
+      expect(isRetryableResultErrorType('')).toBe(false);
+      expect(isRetryableResultErrorType(undefined)).toBe(false);
+    });
+
+    test('is case-insensitive and trims', () => {
+      expect(isRetryableResultErrorType('  RATE_LIMIT ')).toBe(true);
     });
   });
 
