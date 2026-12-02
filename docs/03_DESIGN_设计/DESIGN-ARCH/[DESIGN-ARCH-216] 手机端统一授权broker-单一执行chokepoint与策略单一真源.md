@@ -442,3 +442,11 @@ P0 须先产出 `repro-before.txt`（原始输出，非转述），证明缺口�
 - **AppFunctions** = [KhyAppFunctions.java](file:///D:/Portable/khy-os/delivery/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/KhyAppFunctions.java)（+ `assets/app_functions*.xml`），被 Tools.java/KhyUi.java 引用——Android AppFunctions 框架入口。
 - **关键阻塞（实测 git 状态）**：VFS AI 安全 lane **作者在飞**——`ai_safety.dart` ` M`、`automation_runner.dart` ` M`、`shell_command_guard.dart` `??`（新建未提交）。故两套真源收口**既需 §6.2/§3.3 人裁（哪套是真源、如何统一），又需作者先落定这条在飞 lane**，在本轮 Q2 补门授权范围外。只清点上报，不抢改、不默默定案。
 - **细化 §14.4「all entries」口径**：exec 危险命令底（Tools.dispatch:1748）覆盖的是**三条 shell 入口**（Amoo/HTTP/信箱）；VfsBridge 的**文件/应用 ops** 不经该底，由 `AiSafetyFilter`/`VfsPolicy` 这套**不同机制**把关。两者都「有门」，但**不是同一道门、不是同一套策略**——这正是单一真源要收口的碎片，不是「全入口已被同一道门覆盖」。
+
+---
+
+## 15. 追加：B+ 扩展到 effect safety（2026-11-30，ARCH-232）
+
+后续统一任务运行时继续采用 §14 用户裁定的 **B+ 授权装饰器**，不推翻为“门下沉基础 `ToolEngine.execute`”，也不为悬浮内联 composer 另开无门路径。扩展点限定为：在既有 `ApprovalGatedToolEngine` 与 `ApprovalGate` 语义上增加 **effect ledger、不可逆性元数据、一次性且动作绑定的批准**，并把 call、effect、checkpoint、lease 与取消/对账关联起来。
+
+动作绑定至少覆盖 `taskId / callId / effect 类型 / 规范化参数摘要 / 目标 / 策略版本 / 有效期`；外部可见或不可逆动作在回执丢失后进入 `reconciling`，查不清为 `unknown`，不得盲重放。无确认面、超时、过期、变参或目标变化均 fail-closed。以上是 [ARCH-232](<[DESIGN-ARCH-232] Android Maeve对齐-内联悬浮输入-统一任务运行时与后台显示路线.md>) 的**设计扩展要求，不是实现完成声明**；仍须遵守本文的 lane 协调、人裁、正负控制与真机验证门槛。

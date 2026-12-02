@@ -42,7 +42,7 @@
 | 135ms | 135 | `chcp.com 65001` | `khy.js` 模块顶层同步 spawn |
 | 547ms | 413 | `require winston` 137ms | `src/utils/logger.js` |
 | 845ms | 710 | `spawnSync node -e <sqlite 探针>` | `bootstrap/startupSqliteProbe.js:54`（有 1200ms 预算，符合预期） |
-| 1564ms | 719 | `require sequelize` 344ms | `config/database.js` |
+| 1564ms | 719 | `require sequelize` 344ms | `runtime/node/backend/src/config/database.js` |
 | 1990ms | 138 | `spawn node server.js` | TUI 模式也起服务进程 |
 | 12051ms | **10061** | `cmd /c start http://localhost:3000` | `tools/platformUtils.js:255`（`spawnGuiApp` 通用工具，**调用方待核实**） |
 | 20752ms | 8656 | `require replSession` | 顶层 `replSession.js` 图 |

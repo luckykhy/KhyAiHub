@@ -533,3 +533,11 @@ panelY = clamp(bubbleLP.y - dp(8),      dp(0), screenH - panelH_est)
 | `delivery/mobile/.../bridge/BridgeOverlayService.java` | M · 第二行按钮 + 输入页跳转 + 待发播报 |
 
 （208 提案本文、就近索引、治理台账、工作日志的回写不计入上表。）
+
+---
+
+## 13. 追加：本地 Agent 改为悬浮窗内联 composer（2026-11-30，ARCH-232）
+
+本节只追加后续路线，不改写期 1–3 的历史实施记录。根据 [ARCH-232](<[DESIGN-ARCH-232] Android Maeve对齐-内联悬浮输入-统一任务运行时与后台显示路线.md>)，**本地 Agent 的内联 composer 归入 `TaskStatusOverlayService`**，它在功能上取代独立 `PromptInputActivity` 作为本地默认输入入口；历史期 3 的 `PromptInputActivity` 记录仍保留，不追溯改写为“当时已经内联”。
+
+该取代**仅适用于 local route**。Amoo 仍由 `BridgeOverlayService` / `PromptInputActivity` 承接，原有 amoo 前台包、焦点、单飞锁、拒绝原因与回执约束全部保留；不得把本地内联输入能力外推为 Amoo 可在后台直接执行。内联 composer 只向统一任务运行时提交意图，不另建 Agent kernel 或绕过 B+ 授权装饰器。真机焦点、键盘、Android 后台启动 Activity 限制与发送回执仍按 ARCH-232 的验收项验证。
