@@ -20,6 +20,22 @@ const SCRIPT = path.join(ROOT, 'scripts', 'ci', 'check-repo-layout.js');
 // 直接 require 守卫取 LAYERS / CROSSCUTTING，而不是在测试里重抄一份目录清单 ——
 // 抄一份就等于给「名册与 fixture 各说各话」留了个新入口，而那正是本次要治的病。
 const layout = require(SCRIPT);
+
+// 本机是否装了 git。守卫里有若干条规则以 git 为扫描源（git ls-files / git grep）。
+// 没装 git 时那些规则**跑不出结论** —— 既不是「测过是 0」，也不是「测过是红」。
+// 故：依赖 git 的用例组按「没测」显式标 skip 并写明原因，而不是让它们以 ENOENT
+// 崩在 makeFixture() 里、或拿一份缺读数的读数去断言（那正是 BUG-024 的假绿）。
+const HAS_GIT = (() => {
+  try {
+    cp.execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const GIT_MISSING_SKIP = HAS_GIT
+  ? false
+  : '需要 git（本机未安装）：守卫的 git 扫描源不可用，本组用例跑不出结论';
 const tempDirs = [];
 
 after(() => {
@@ -43,7 +59,12 @@ function writeFile(root, relPath, content) {
  * 每条用例的 status 断言都因为 layer-registry / layer-registry-stale 而红，
  * 失败原因与被测规则无关。**登记表加了键，这里必须同步加目录。**
  */
-function makeFixture(mutate) {
+function makeFixture(mutate, opts = {}) {
+  // 允许 makeFixture(opts) 这种只给选项的写法：git 缺席那组用例没有 mutate 可传。
+  if (mutate && typeof mutate !== 'function') {
+    opts = mutate;
+    mutate = null;
+  }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-layout-'));
   tempDirs.push(root);
 
@@ -75,8 +96,13 @@ function makeFixture(mutate) {
 
   if (mutate) mutate(root);
 
-  cp.execFileSync('git', ['init', '-q'], { cwd: root, stdio: 'ignore' });
-  cp.execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
+  // git 只在「需要 git 仓库」且「本机有 git」时才建：
+  //  · opts.git === false 的调用方（git 缺席那组）连建仓库这一步都不该依赖 git；
+  //  · 本机没装 git 时不能以 ENOENT 崩在造 fixture 这一步。
+  if (opts.git !== false && HAS_GIT) {
+    cp.execFileSync('git', ['init', '-q'], { cwd: root, stdio: 'ignore' });
+    cp.execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' });
+  }
   return root;
 }
 
@@ -92,7 +118,7 @@ function runGuard(root, extraArgs = []) {
   };
 }
 
-describe('check-repo-layout: 规则命中', () => {
+describe('check-repo-layout: 规则命中', { skip: GIT_MISSING_SKIP }, () => {
   test('干净 fixture 全绿，退出码 0', () => {
     const root = makeFixture();
     const { status, stdout } = runGuard(root);
@@ -248,7 +274,7 @@ describe('check-repo-layout: 规则命中', () => {
   });
 });
 
-describe('check-repo-layout: 任务入口与跨层引用', () => {
+describe('check-repo-layout: 任务入口与跨层引用', { skip: GIT_MISSING_SKIP }, () => {
   test('dangling-task: 引用了未定义的 npm run 目标 → warning，不阻断', () => {
     const root = makeFixture((dir) => {
       writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-002] 验收.md', '跑 `npm run gate:release` 与 `npm run check:layout`。\n');
@@ -386,7 +412,7 @@ describe('check-repo-layout: 任务入口与跨层引用', () => {
   });
 });
 
-describe('check-repo-layout: 拓展契约（[DESIGN-TOOL-002]）', () => {
+describe('check-repo-layout: 拓展契约（[DESIGN-TOOL-002]）', { skip: GIT_MISSING_SKIP }, () => {
   // 合规拓展的最小形状：canonical manifest + id 等于目录名 + main 在磁盘上。
   function writeExtension(dir, id, manifest, { withEntry = true } = {}) {
     writeFile(dir, `delivery/extension/${id}/khy.extension.json`, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -475,7 +501,7 @@ describe('check-repo-layout: 拓展契约（[DESIGN-TOOL-002]）', () => {
   });
 });
 
-describe('check-repo-layout: 基线棘轮与参数校验', () => {
+describe('check-repo-layout: 基线棘轮与参数校验', { skip: GIT_MISSING_SKIP }, () => {
   test('实测数超过基线 → 该 warning 升为 error', () => {
     const root = makeFixture((dir) => {
       writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-002] 验收.md', '`npm run gate:release` `npm run arch:god`\n');
@@ -499,13 +525,28 @@ describe('check-repo-layout: 基线棘轮与参数校验', () => {
     assert.doesNotMatch(stdout, /超出基线/);
   });
 
+  test('--update-baseline 缺 --approved-by → 拒绝执行且不写文件（刷棘轮必须人点头）', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-002] 验收.md', '`npm run gate:release`\n');
+      writeFile(dir, 'scripts/ci/repo-layout-baseline.json',
+        `${JSON.stringify({ _note: '只降不升', updated: '2026-01-01', counts: { 'dangling-task': 999 } }, null, 2)}\n`);
+    });
+    const before = fs.readFileSync(path.join(root, 'scripts', 'ci', 'repo-layout-baseline.json'), 'utf8');
+    const { status, stdout } = runGuard(root, ['--update-baseline']);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, /必须由人批准|approved-by/);
+    // 一个字节都不许写：基线必须原样
+    const after = fs.readFileSync(path.join(root, 'scripts', 'ci', 'repo-layout-baseline.json'), 'utf8');
+    assert.equal(after, before, '缺 --approved-by 时基线不得被改动');
+  });
+
   test('--update-baseline 写回实测数并保留 _ 前缀说明字段', () => {
     const root = makeFixture((dir) => {
       writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-002] 验收.md', '`npm run gate:release`\n');
       writeFile(dir, 'scripts/ci/repo-layout-baseline.json',
         `${JSON.stringify({ _note: '只降不升', updated: '2026-01-01', counts: { 'dangling-task': 999 } }, null, 2)}\n`);
     });
-    const { status, stdout } = runGuard(root, ['--update-baseline']);
+    const { status, stdout } = runGuard(root, ['--update-baseline', '--approved-by', '测试批准人']);
     assert.equal(status, 0, stdout);
 
     const written = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'ci', 'repo-layout-baseline.json'), 'utf8'));
@@ -513,6 +554,12 @@ describe('check-repo-layout: 基线棘轮与参数校验', () => {
     assert.equal(written.counts['dangling-task'], 1);
     assert.equal(written.counts['cross-layer-require'], 0);
     assert.equal(written.counts['unresolved-require'], 0);
+    // 留痕：谁刷的 + 每个 metric 的 old→new
+    assert.equal(written.approvedBy, '测试批准人');
+    assert.equal(written.approval.by, '测试批准人');
+    assert.equal(written.approval.deltas['dangling-task'].old, 999);
+    assert.equal(written.approval.deltas['dangling-task'].new, 1);
+    assert.equal(written.approval.deltas['dangling-task'].delta, -998);
   });
 
   test('--strict-warnings 把全部 warning 升为 error', () => {
@@ -538,7 +585,7 @@ describe('check-repo-layout: 基线棘轮与参数校验', () => {
   });
 });
 
-describe('check-repo-layout: 拓展分类目录（[DESIGN-TOOL-002] §2.3）', () => {
+describe('check-repo-layout: 拓展分类目录（[DESIGN-TOOL-002] §2.3）', { skip: GIT_MISSING_SKIP }, () => {
   // 分类是为「二十几个拓展平铺在 delivery/extension/ 下没法管」加的一层布局。守卫在这里管两件
   // 加载器**故意不管**的事：分类名不许随手新造，分类目录下不许再套一层。
   // 加载器只认「有没有 manifest」，任何空壳目录都能当分类 —— 收敛分类名属仓库卫生。
@@ -620,7 +667,7 @@ describe('check-repo-layout: 拓展分类目录（[DESIGN-TOOL-002] §2.3）', (
   });
 });
 
-describe('check-repo-layout: 核不得硬编码拓展 id（[DESIGN-TOOL-002] §1.3 第四条）', () => {
+describe('check-repo-layout: 核不得硬编码拓展 id（[DESIGN-TOOL-002] §1.3 第四条）', { skip: GIT_MISSING_SKIP }, () => {
   // 每个用例都要有一个「已存在的拓展」，规则才有 id 可查。
   function withDemoExtension(dir) {
     writeFile(dir, 'delivery/extension/khy-demo/khy.extension.json',
@@ -706,7 +753,7 @@ describe('check-repo-layout: 核不得硬编码拓展 id（[DESIGN-TOOL-002] §1
   });
 });
 
-describe('check-repo-layout: 拓展路径漂移（搬目录搬坏了）', () => {
+describe('check-repo-layout: 拓展路径漂移（搬目录搬坏了）', { skip: GIT_MISSING_SKIP }, () => {
   // 这一组盯的是「文件被挪深一层，路径算术没跟着改」这一类。它在本仓库真实发生过：
   // extensions/scripts/<id>/x.js（3 段）迁到 delivery/extension/scripts/<id>/x.js（4 段）之后，
   // `../lib/y` 和 `path.resolve(__dirname,'..','..')` 全部指错，而后者**不抛任何错**。
@@ -807,7 +854,7 @@ describe('check-repo-layout: 拓展路径漂移（搬目录搬坏了）', () => 
 // ── domain-direction：五域依赖方向（判据全部来自 DOMAIN-DEPS.json）──────────
 // 这组用例同时证明一件事：守卫**不硬编码**路径清单。fixture 里给一份两域的迷你登记表，
 // 规则就照那份表判 —— 登记表才是真源（[RESEARCH-018] §2.1/§4 C-7）。
-describe('check-repo-layout: domain-direction', () => {
+describe('check-repo-layout: domain-direction', { skip: GIT_MISSING_SKIP }, () => {
   const MINI_DECL = {
     domains: {
       D1: { name: '运行时内核', roots: ['runtime/node/backend/src/services'] },
@@ -874,6 +921,114 @@ describe('check-repo-layout: domain-direction', () => {
   });
 
   test('有规范登记区但 DOMAIN-DEPS.json 缺失 → error（判据不可用不得当成全绿）', () => {
+  // ── 第 ⑤ 类豁免：设计文档预告的待建脚本（2026-11-27 加）──────────────────
+  // 规则本意：「文档承诺了一条命令，它必须真的存在」。但施工总案里列出的
+  // 「本轮要新建的脚本」并**在同一处标注了它现在不存在**，那不是承诺，
+  // 那是**施工计划本身**。
+  test('引用处自标注「尚不存在」→ 豁免，不计入 dangling-task', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-219] 施工总案.md',
+        '| 命令 | 今天是否存在 | 状态 |\n| --- | --- | --- |\n| `npm run suite:validate` | **不存在（本次新增）** | 待建 |\n');
+      writeFile(dir, 'scripts/ci/repo-layout-baseline.json',
+        `${JSON.stringify({ updated: '2026-01-01', counts: { 'dangling-task': 0 } }, null, 2)}\n`);
+    });
+    const { status, stdout } = runGuard(root, ['--list=dangling-task']);
+    assert.match(stdout, /"dangling-task":0/);
+    assert.match(stdout, /待建脚本/);
+  });
+
+  test('引用处没有自标注 → 仍判悬空（不能靠上下文蒙混过关）', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-219] 施工总案.md',
+        '| 命令 | 用途 |\n| --- | --- |\n| `npm run suite:validate` | 校验装配 |\n');
+      writeFile(dir, 'scripts/ci/repo-layout-baseline.json',
+        `${JSON.stringify({ updated: '2026-01-01', counts: { 'dangling-task': 1 } }, null, 2)}\n`);
+    });
+    const { stdout } = runGuard(root, ['--list=dangling-task']);
+    assert.match(stdout, /"dangling-task":1/);
+  });
+
+  test('同一目标只要有一处把它当既有命令承诺 → 整体不豁免', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/03_DESIGN_设计/[DESIGN-ARCH-219] 施工总案.md',
+        '| 命令 | 今天是否存在 | 状态 |\n| --- | --- | --- |\n| `npm run suite:validate` | **不存在（本次新增）** | 待建 |\n');
+      // 第二处：无自标注的承诺
+      writeFile(dir, 'docs/07_OPS_运维/[OPS-MAN-001] 手册.md',
+        '验收命令：`npm run suite:validate`，必须存在。\n');
+      writeFile(dir, 'scripts/ci/repo-layout-baseline.json',
+        `${JSON.stringify({ updated: '2026-01-01', counts: { 'dangling-task': 1 } }, null, 2)}\n`);
+    });
+    const { stdout } = runGuard(root, ['--list=dangling-task']);
+    assert.match(stdout, /"dangling-task":1/);
+  });
+
+  // ── 防御性懒 require 豁免（2026-11-27 加）────────────────────────────────
+  // 背景：本仓 shared 基座（constants/prompts.js 等）用
+  //   try { require('../services/x') } catch { /* 缺失即降级 */ }
+  // 拿业务侧的可选增强。git grep 只认字面量 require，于是把它判成
+  // 「D3 反向 require D1」的架构违规，把 37 处**设计意图**记进了棘轮基线。
+  // 与守卫既有口径一致（unresolved-require 的基线说明写着「try/catch 内的
+  // 可选 require 是设计而非崩溃」），d3-purity 只是漏了同一条豁免。
+  test('try{require}catch{不重抛} → 豁免，不计入 domain-direction', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(MINI_DECL, null, 2));
+      writeFile(dir, 'runtime/node/backend/src/utils/defensive.js',
+        "function get() {\n  try {\n    return require('../services/flagRegistry').x;\n  } catch {\n    return null;\n  }\n}\nmodule.exports = get;\n");
+      writeFile(dir, 'runtime/node/backend/src/services/flagRegistry.js', 'module.exports = {};\n');
+    });
+    const { stdout } = runGuard(root, ['--list=domain-direction']);
+    assert.match(stdout, /"domain-direction":0/);
+    // 豁免项必须**可见**（单独作为 info 上报），不许静默丢弃
+    assert.match(stdout, /防御性懒 require/);
+  });
+
+  test('catch 里重抛 → 不豁免，照旧判违规', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(MINI_DECL, null, 2));
+      writeFile(dir, 'runtime/node/backend/src/utils/rethrowing.js',
+        "function get() {\n  try {\n    return require('../services/flagRegistry').x;\n  } catch (e) {\n    throw e;\n  }\n}\nmodule.exports = get;\n");
+      writeFile(dir, 'runtime/node/backend/src/services/flagRegistry.js', 'module.exports = {};\n');
+    });
+    const { stdout } = runGuard(root, ['--list=domain-direction']);
+    assert.match(stdout, /"domain-direction":1/);
+    assert.match(stdout, /d3-purity 1 处/);
+  });
+
+  test('顶层 require（不在 try 内）→ 不豁免', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(MINI_DECL, null, 2));
+      writeFile(dir, 'runtime/node/backend/src/utils/toplevel.js',
+        "const f = require('../services/flagRegistry');\ntry { f.x(); } catch {}\nmodule.exports = f;\n");
+      writeFile(dir, 'runtime/node/backend/src/services/flagRegistry.js', 'module.exports = {};\n');
+    });
+    const { stdout } = runGuard(root, ['--list=domain-direction']);
+    assert.match(stdout, /"domain-direction":1/);
+  });
+
+  test('try 无配套 catch → 不豁免', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(MINI_DECL, null, 2));
+      writeFile(dir, 'runtime/node/backend/src/utils/tryOnly.js',
+        "function get() {\n  try {\n    return require('../services/flagRegistry').x;\n  } finally {\n    cleanup();\n  }\n}\nmodule.exports = get;\n");
+      writeFile(dir, 'runtime/node/backend/src/services/flagRegistry.js', 'module.exports = {};\n');
+    });
+    const { stdout } = runGuard(root, ['--list=domain-direction']);
+    assert.match(stdout, /"domain-direction":1/);
+  });
+
+  test('豁免只认 try 体内的 require：try 块外的同文件 require 仍判违规', () => {
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(MINI_DECL, null, 2));
+      // 前半段：try 内（应豁免）；后半段：try 已闭合后的顶层 require（应判违规）
+      writeFile(dir, 'runtime/node/backend/src/utils/mixed.js',
+        "function a() {\n  try {\n    return require('../services/flagRegistry').x;\n  } catch {\n    return null;\n  }\n}\nconst b = require('../services/flagRegistry');\nmodule.exports = { a, b };\n");
+      writeFile(dir, 'runtime/node/backend/src/services/flagRegistry.js', 'module.exports = {};\n');
+    });
+    const { stdout } = runGuard(root, ['--list=domain-direction']);
+    // 两处同 spec：一处防御性豁免、一处硬依赖判违规 ⇒ 计数为 1
+    assert.match(stdout, /"domain-direction":1/);
+  });
+
     const root = makeFixture((dir) => {
       writeFile(dir, 'docs/10_规范/registry/DATA-LOCATIONS.json', '{}\n');
     });
@@ -885,7 +1040,7 @@ describe('check-repo-layout: domain-direction', () => {
 
 // ── functional-unit：功能单元缺件（[RESEARCH-018] §4 C-4）────────────────────
 // 扫描范围也取自 DOMAIN-DEPS.json 的 D2 roots：这组用例顺带证明守卫不硬编码目录清单。
-describe('check-repo-layout: functional-unit', () => {
+describe('check-repo-layout: functional-unit', { skip: GIT_MISSING_SKIP }, () => {
   const DECL_WITH_D2 = {
     domains: {
       D1: { name: '运行时内核', roots: ['runtime/node/backend/src/services'] },
@@ -996,7 +1151,7 @@ describe('check-repo-layout: functional-unit', () => {
 // ── entry-buffer：源码入口缓冲（[RESEARCH-018] §4 C-5 / §3 P5）────────────────
 // 核心域清单、缓冲区路径、manifest 文件名、阶段取值全部来自 DOMAIN-DEPS.json 的
 // _entry_buffer 块 —— 这组用例用一份自带该块的迷你登记表跑，顺带证明守卫没硬编码。
-describe('check-repo-layout: entry-buffer', () => {
+describe('check-repo-layout: entry-buffer', { skip: GIT_MISSING_SKIP }, () => {
   const DECL_EB = {
     domains: {
       D1: { name: '运行时内核', roots: ['runtime/node/backend/src/services'], mayDependOn: ['D1', 'D2', 'D3'] },
@@ -1216,5 +1371,189 @@ describe('check-repo-layout: entry-buffer', () => {
     assert.equal(status, 1, stdout);
     assert.ok(stdout.includes('entry-buffer 超出基线'), stdout);
     assert.ok(stdout.includes('promoted from warning'), stdout);
+  });
+});
+
+// ── 影子数据目录：子目录面（B8「仓库根或任何子目录」）────────────────────
+//
+// 根级那三个由 root-shadow-dir 负责；在此之前，**子目录**那一面根本没人看：
+// 实测 2026-11-22 runtime/node/backend/.khyos（一棵用 cwd 相对路径造的暂存树）
+// 藏在源码树里，守卫全程不响 —— 规则没被实现，等于没有。这几条把子目录面钉住。
+//
+// 刻意不用 makeFixture()：它建的是 git 仓库（git init），而本组用例与 git 无关；
+// 在没装 git 的机器上 makeFixture 会直接崩，连带把与被测规则无关的失败混进结果。
+// 故自己造最小 fixture，只断言影子目录这一条 id。
+describe('check-repo-layout: 影子数据目录（子目录面）', () => {
+  function makeShadowFixture(mutate) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-layout-shadow-'));
+    tempDirs.push(root);
+    writeFile(root, 'runtime/node/backend/src/app.js', '// app\n');
+    if (mutate) mutate(root);
+    return root;
+  }
+
+  test('shadow-dir-subtree: 子目录里的 .khyos 影子树要报出来', () => {
+    const root = makeShadowFixture((dir) => {
+      writeFile(dir, 'runtime/node/backend/.khyos/tmp/probe.txt', 'x\n');
+    });
+    const { stdout } = runGuard(root);
+    assert.match(stdout, /shadow-dir-subtree/);
+    assert.match(stdout, /runtime\/node\/backend\/\.khyos/);
+  });
+
+  test('shadow-dir-subtree: 干净目录不报（不凭空造红）', () => {
+    const root = makeShadowFixture();
+    const { stdout } = runGuard(root);
+    assert.doesNotMatch(stdout, /shadow-dir-subtree/);
+  });
+
+  test('shadow-dir-subtree: 数据家 works/data/khy 下的 .khy* 不算影子树', () => {
+    // 数据家本体是章程指定的合法落点，其下的 .khy* 是各域自己的 app home，
+    // 不是「用 cwd 拼出来的第二棵状态树」，故必须豁免。
+    const root = makeShadowFixture((dir) => {
+      writeFile(dir, 'works/data/khy/T1-domains/perf/msg-home/.khyos/keep.txt', 'x\n');
+    });
+    const { stdout } = runGuard(root);
+    assert.doesNotMatch(stdout, /shadow-dir-subtree/);
+  });
+
+  test('shadow-dir-subtree: 根级影子目录只由 root-shadow-dir 报，不重复计', () => {
+    const root = makeShadowFixture((dir) => {
+      writeFile(dir, '.khyos/tmp/probe.txt', 'x\n');
+    });
+    const { stdout } = runGuard(root);
+    assert.match(stdout, /root-shadow-dir/);
+    assert.doesNotMatch(stdout, /shadow-dir-subtree/);
+  });
+
+  test('shadow-dir-subtree: 规则函数可独立于整条守卫单测（纯函数口径）', () => {
+    // 直接 require 守卫取规则函数，不跑整条守卫：规则逻辑必须能脱离本仓库当时的
+    // 真实状态被验证（守卫头部对 repoRoot 的注释也是这个要求），否则一次
+    // 「基线一改测试就绿」就会把规则的失效盖住。守卫只在作为 CLI 直接运行时
+    // 才执行 main()，所以 require 进来是安全的。
+    const root = makeShadowFixture((dir) => {
+      writeFile(dir, 'runtime/node/backend/.khyos/tmp/probe.txt', 'x\n');
+      writeFile(dir, 'works/data/khy/T1-domains/perf/msg-home/.khyos/keep.txt', 'x\n');
+    });
+    const probe = `
+      const layout = require(${JSON.stringify(SCRIPT)});
+      const findings = [];
+      layout.checkShadowDirsSubtree(findings);
+      process.stdout.write(JSON.stringify(findings.map((f) => ({ id: f.id, full: f.full }))));
+    `;
+    const result = cp.spawnSync(process.execPath, ['-e', probe], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, KHY_REPO_LAYOUT_ROOT: root },
+    });
+    assert.equal(result.status, 0, `${result.stdout || ''}${result.stderr || ''}`);
+    const findings = JSON.parse(result.stdout);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].id, 'shadow-dir-subtree');
+    // 数据家本体豁免：只命中源码树那一棵
+    assert.deepEqual(findings[0].full, ['runtime/node/backend/.khyos']);
+  });
+});
+// ── git 缺席：扫描「没测」不等于「测过是 0」（BUG-024）────────────────────
+//
+// 这组用例是 2026-11-22 那次假绿的锁。事故链条：
+//   git 不在 PATH → git() 把异常吞成 '' → dangling-task / cross-layer-require /
+//   unresolved-require / extension-id-hardcode 四个 metric 全部读成 0 →
+//   「dangling-task 实测 104 超基线 101」这条**真实回归**在无 git 环境里整个消失，
+//   守卫还打印「无结构发现」→ 下游 check-debt-ledger --remeasure 把假零当成实测
+//   读数，据此关闭过台账条目。
+//
+// 修法：命令跑不起来 = **没有读数**。守卫亮 error，counts 里不写该 metric，
+// 下游据此判 unmeasurable。断言三件事：亮红、不落成 0、findings 说清是 git 缺席。
+describe('check-repo-layout: git 缺席时不得假绿', () => {
+  // 抽掉 PATH 让 git 不可用：守卫内部 execFileSync('git') 直接 ENOENT。
+  function runGuardWithoutGit(root, extraArgs = []) {
+    const env = { ...process.env, KHY_REPO_LAYOUT_ROOT: root };
+    env.PATH = '';
+    const result = cp.spawnSync(process.execPath, [SCRIPT, ...extraArgs], {
+      cwd: root,
+      encoding: 'utf8',
+      env,
+    });
+    return {
+      status: result.status,
+      stdout: `${result.stdout || ''}${result.stderr || ''}`,
+      json: (() => {
+        try { return JSON.parse(result.stdout); } catch { return null; }
+      })(),
+    };
+  }
+
+  test('git 不可用 → 退出码 1，且报出「扫描未成功」', () => {
+    const root = makeFixture({ git: false });
+    const { status, stdout } = runGuardWithoutGit(root);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, /扫描未成功/);
+    assert.match(stdout, /git/);
+    // 假绿的标志物：「无结构发现」不能出现。
+    assert.doesNotMatch(stdout, /无结构发现/);
+  });
+
+  test('git 不可用 → 受影响 metric 不落成 0（没有读数 ≠ 读数是 0）', () => {
+    const root = makeFixture({ git: false });
+    const { json } = runGuardWithoutGit(root, ['--json']);
+    assert.ok(json, '必须输出可解析的 JSON');
+    for (const metric of ['dangling-task', 'cross-layer-require', 'unresolved-require',
+      'extension-id-hardcode', 'domain-direction']) {
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(json.counts, metric), false,
+        `${metric} 不得在扫描没跑成时写出读数（实测 counts=${JSON.stringify(json.counts)}）`
+      );
+    }
+    // 不依赖 git 的 metric 照常给读数 —— 不是整个守卫罢工。
+    assert.equal(typeof json.counts['functional-unit'], 'number');
+  });
+
+  test('git 不可用 → 每个受影响 metric 各有一条 error finding', () => {
+    const root = makeFixture({ git: false });
+    const { json } = runGuardWithoutGit(root, ['--json']);
+    const errIds = (json.findings || [])
+      .filter((f) => f.severity === 'error')
+      .map((f) => f.id);
+    // domain-direction 不在此列：默认 fixture 没有规范登记区，该规则整体不适用
+    // （既不报 finding 也不给读数），与 git 无关 —— 它的 git 缺席场景单独用
+    // 迷你登记表覆盖。
+    for (const id of ['dangling-task', 'cross-layer-require', 'extension-id-hardcode']) {
+      assert.ok(errIds.includes(id), `${id} 缺少 error finding（实际：${errIds.join(',')}）`);
+    }
+  });
+
+  test('git 不可用 → domain-direction 也不落成 0（有登记表时）', () => {
+    const decl = {
+      domains: {
+        D1: { name: '运行时内核', roots: ['runtime/node/backend/src/services'] },
+        D3: { name: '共享底座', roots: ['runtime/node/backend/src/utils'] },
+        D5: { name: '工程与档案', roots: ['scripts'] },
+      },
+      enforced: [{ id: 'd3-purity', from: ['D3'], forbidTargets: ['D1'] }],
+    };
+    const root = makeFixture((dir) => {
+      writeFile(dir, 'docs/10_规范/registry/DOMAIN-DEPS.json', JSON.stringify(decl, null, 2));
+      writeFile(dir, 'runtime/node/backend/src/utils/pure.js', 'module.exports = {};');
+      writeFile(dir, 'runtime/node/backend/src/services/kernel.js', 'module.exports = {};');
+    }, { git: false });
+    const { status, json } = runGuardWithoutGit(root, ['--json']);
+    assert.equal(status, 1, JSON.stringify(json && json.findings));
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(json.counts, 'domain-direction'), false,
+      `domain-direction 不得在扫描没跑成时写出读数（实测 counts=${JSON.stringify(json.counts)}）`
+    );
+    const errIds = (json.findings || []).filter((f) => f.severity === 'error').map((f) => f.id);
+    assert.ok(errIds.includes('domain-direction'), `domain-direction 缺少 error finding（实际：${errIds.join(',')}）`);
+  });
+
+  // 这一例要的是「有 git 时守卫照常全绿」——所以 fixture 必须**是**一个真的 git 仓库
+  // （不能用 opts.git=false，那会造出一个非仓库目录，git 反而会因「不在仓库内」失败，
+  // 测到的就不是「git 可用」这条路径了）。
+  test('git 可用时同一 fixture 仍然全绿（别把守卫修成永远红）', { skip: HAS_GIT ? false : '需要 git（本机未安装）' }, () => {
+    const root = makeFixture();
+    const { status, stdout } = runGuard(root);
+    assert.equal(status, 0, stdout);
+    assert.match(stdout, /无结构发现/);
   });
 });

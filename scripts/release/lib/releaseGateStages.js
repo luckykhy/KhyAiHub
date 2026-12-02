@@ -244,6 +244,29 @@ const STAGES = [
     skipExitCode: SKIP_EXIT_CODE,
     showDetailOnPass: true,
   },
+  {
+    // 候选包整安装清单（[DESIGN-DELIV-001] D5 的下载侧独立校验）：逐文件 sha256 +
+    // directoryDigest 落 entries/candidates/<version>/manifest.json。生成与校验是
+    // 同一脚本的两种模式，门禁只跑 --verify，不往 entries/ 写任何东西。
+    //
+    // ⚠ CI 上本阶段恒 SKIP，这是已知且接受的事实：dual-channel-release.yml 里
+    // release-gate（:90-93）早于 Publish dual-channel（:212-230），而 entries/pip 由
+    // 后者内部的 publish-dual.sh 构建 —— 门禁运行时清单还不存在。与 golden-path
+    // 同款报告型定位（同样读晚于门禁才存在的产物），不是新的阻断型机制。本地构建
+    // 后跑本阶段才有真实读数；要它在 CI 生效，得把清单生成步挪到 release-gate 之前，
+    // 那要改 entries/pip 的构建时机，属发布链重构，另行裁决。
+    //
+    // ⚠ tier 刻意是 'recommended'：5q Q2 原写「release-gate 的 must 档各读一次」，
+    // 但恒 SKIP 的 must 阶段没有意义——把 78 当 pass 是造假，当 fail 是常红。
+    // recommended + skipExitCode 让它如实记 SKIP（未验证），不翻转 automatedGo。
+    id: 'candidate-manifest',
+    title: '候选包整安装清单(逐文件 sha256 + directoryDigest)',
+    tier: 'recommended',
+    kind: 'deterministic',
+    command: 'node scripts/release/build-candidate-manifest.js --verify',
+    skipExitCode: SKIP_EXIT_CODE,
+    showDetailOnPass: true,
+  },
 
   // ── 环境门 ────────────────────────────────────────────────────────────────
   // 干净容器新装、真实旧版升级、前后端实连、回滚——本机无法确定性执行。门禁把它们
