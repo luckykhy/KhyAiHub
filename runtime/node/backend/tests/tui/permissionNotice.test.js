@@ -160,7 +160,105 @@ describe('cardRows — 决定所需的最小充分集,列对齐', () => {
   });
 });
 
-describe('buildRecord — 输出区记录是无损的,且不重抄卡', () => {
+describe('T-045 门控:recordFullEnabled / compactRepeatEnabled / sessionKey', () => {
+  const ENV = 'KHY_PERMISSION_RECORD_FULL';
+  const ENV2 = 'KHY_TUI_PERMISSION_COMPACT';
+
+  test('全文档门默认关;仅显式 =1 开', () => {
+    expect(pn.recordFullEnabled({})).toBe(false);
+    expect(pn.recordFullEnabled({ [ENV]: '' })).toBe(false);
+    expect(pn.recordFullEnabled({ [ENV]: 'true' })).toBe(false);
+    for (const v of ['1', ' 1 ']) {
+      expect(pn.recordFullEnabled({ [ENV]: v })).toBe(true);
+    }
+  });
+
+  test('压缩门默认开;0/false/off/no 关', () => {
+    expect(pn.compactRepeatEnabled({})).toBe(true);
+    expect(pn.compactRepeatEnabled({ [ENV2]: '' })).toBe(true);
+    for (const v of ['0', 'false', 'off', 'no', 'OFF', ' False ']) {
+      expect(pn.compactRepeatEnabled({ [ENV2]: v })).toBe(false);
+    }
+  });
+
+  test('sessionKey 与网关 permissionCache._key 同口径:${level}:${action}:${scope}', () => {
+    expect(pn.sessionKey({ level: 'L1', action: 'process', scope: 'process' })).toBe('L1:process:process');
+    expect(pn.sessionKey({ level: 'L2', action: 'delete', scope: 'project', resource: 'x' })).toBe('L2:delete:project');
+    // classic(无等级)不参与压缩
+    expect(pn.sessionKey({ command: 'ls' })).toBe('');
+    expect(pn.sessionKey({})).toBe('');
+    expect(pn.sessionKey(null)).toBe('');
+  });
+});
+
+describe('buildRecord 默认形态(T-045 瘦身):一行摘要', () => {
+  test('网关 L1:⚠ 需要授权 · 工具 · 等级徽标 · 动作 · 范围,单行', () => {
+    const rec = pn.buildRecord({ level: 'L1', action: 'process', scope: 'process', resource: 'Get-MpComputerStatus' }, 'shellCommand', 80);
+    expect(rec).toBe('⚠ 需要授权 · shellCommand · 黄灯 L1 · process · process');
+    expect(rec.split('\n').length).toBe(1);
+    // 完整证据不进记录(只住 overlay 卡):explanation 全文/资源不再铺开
+    expect(rec).not.toContain('Get-MpComputerStatus');
+  });
+
+  test('网关 L2:◉ 头 + 等级徽标', () => {
+    expect(pn.buildRecord(L2_INPUT, 'shellCommand', 80).split('\n')[0]).toBe(
+      '◉ 需要授权 · shellCommand · 红灯 L2 · delete · project'
+    );
+  });
+
+  test('classic:头 + 命令/说明截断,不伪造分级', () => {
+    expect(pn.buildRecord({ description: 'read a file', command: 'cat a.txt' }, 'Write', 80)).toBe(
+      '⚠ 需要授权 · Write · cat a.txt'
+    );
+    expect(pn.buildRecord({}, '', 80)).toBe('⚠ 需要授权 · 工具');
+    expect(pn.buildRecord(null, null, 0)).toBe('⚠ 需要授权 · 工具');
+  });
+
+  test('会话回执(第二次起):✓ 已信任本会话 · 工具 · 动作,单行', () => {
+    expect(pn.buildRecord({ level: 'L1', action: 'process', scope: 'process' }, 'shellCommand', 80, { sessionRepeat: true })).toBe(
+      '✓ 已信任本会话 · shellCommand · process'
+    );
+    // 无动作也不编话
+    expect(pn.buildRecord({ level: 'L1' }, 'Write', 80, { sessionRepeat: true })).toBe(
+      '✓ 已信任本会话 · Write'
+    );
+  });
+
+  test('压缩门关 → 回执形态不生效,回默认一行摘要(逐字节回退)', () => {
+    const prev = process.env.KHY_TUI_PERMISSION_COMPACT;
+    process.env.KHY_TUI_PERMISSION_COMPACT = '0';
+    try {
+      expect(pn.buildRecord({ level: 'L1', action: 'process', scope: 'process' }, 'shellCommand', 80, { sessionRepeat: true })).toBe(
+        '⚠ 需要授权 · shellCommand · 黄灯 L1 · process · process'
+      );
+    } finally {
+      if (prev === undefined) delete process.env.KHY_TUI_PERMISSION_COMPACT;
+      else process.env.KHY_TUI_PERMISSION_COMPACT = prev;
+    }
+  });
+
+  test('RECORD_FULL=1 → 回执也让位于全文(T-045 前形态完整可达)', () => {
+    const prev = process.env.KHY_PERMISSION_RECORD_FULL;
+    process.env.KHY_PERMISSION_RECORD_FULL = '1';
+    try {
+      expect(pn.buildRecord(L2_INPUT, 'shellCommand', 80, { sessionRepeat: true }).split('\n')[0]).toBe(
+        '◉ 需要授权 · shellCommand · 红灯 L2'
+      );
+    } finally {
+      if (prev === undefined) delete process.env.KHY_PERMISSION_RECORD_FULL;
+      else process.env.KHY_PERMISSION_RECORD_FULL = prev;
+    }
+  });
+});
+
+describe('buildRecord 全文形态(KHY_PERMISSION_RECORD_FULL=1,T-045 前逐字节保留)', () => {
+  beforeEach(() => {
+    process.env.KHY_PERMISSION_RECORD_FULL = '1';
+  });
+  afterEach(() => {
+    delete process.env.KHY_PERMISSION_RECORD_FULL;
+  });
+
   test('资源全文照登(不裁、带省略号反而算错)', () => {
     const rec = pn.buildRecord(L2_INPUT, 'shellCommand', 80);
     expect(rec.replace(/\s+/g, '')).toContain(LONG_RES.replace(/\s+/g, ''));
@@ -228,15 +326,33 @@ describe('buildRecord — 输出区记录是无损的,且不重抄卡', () => {
 });
 
 describe('输出区:记录推得进去、决定画得出来(应用内 Viewport 投影)', () => {
-  test('notice 记录的多行内容会全部落到转录行里,不折损', () => {
-    const rec = pn.buildRecord(L2_INPUT, 'shellCommand', 80);
-    const lines = buildTranscriptLines([{ role: 'notice', content: rec }], { cols: 80 });
-    const flat = lines.join('\n').replace(/\s+/g, '');
-    expect(flat).toContain(LONG_RES.replace(/\s+/g, ''));
-    expect(lines.some((l) => l.includes('需要授权 · shellCommand'))).toBe(true);
-    for (const l of lines) {
-      expect(visWidth(l)).toBeLessThanOrEqual(80);
+  test('notice 记录的多行内容会全部落到转录行里,不折损(全文形态)', () => {
+    const prev = process.env.KHY_PERMISSION_RECORD_FULL;
+    process.env.KHY_PERMISSION_RECORD_FULL = '1';
+    try {
+      const rec = pn.buildRecord(L2_INPUT, 'shellCommand', 80);
+      const lines = buildTranscriptLines([{ role: 'notice', content: rec }], { cols: 80 });
+      const flat = lines.join('\n').replace(/\s+/g, '');
+      expect(flat).toContain(LONG_RES.replace(/\s+/g, ''));
+      expect(lines.some((l) => l.includes('需要授权 · shellCommand'))).toBe(true);
+      for (const l of lines) {
+        expect(visWidth(l)).toBeLessThanOrEqual(80);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.KHY_PERMISSION_RECORD_FULL;
+      else process.env.KHY_PERMISSION_RECORD_FULL = prev;
     }
+  });
+
+  test('notice 一行摘要(T-045 默认)落转录:单行、宽度合规', () => {
+    const rec = pn.buildRecord({ level: 'L1', action: 'process', scope: 'process', resource: 'Get-MpComputerStatus' }, 'shellCommand', 80);
+    const lines = buildTranscriptLines([{ role: 'notice', content: rec }], { cols: 80 });
+    // T-045 主动线分区:notice 行进 notice 区,首行是 dim 标签(门控默认开)——
+    // **摘要本身仍是单行**(第二条),宽度合规;分区只加分隔、不吞行。
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toBe('── 通知 ──');
+    expect(lines[1]).toBe('· ⚠ 需要授权 · shellCommand · 黄灯 L1 · process · process');
+    expect(visWidth(lines[1])).toBeLessThanOrEqual(80);
   });
 
   test('decision 记录在 Viewport 里可见,且与 committed 侧同一判词', () => {

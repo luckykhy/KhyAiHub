@@ -56,6 +56,26 @@ describe('Tool Use Loop chat Error Guard', () => {
         expect(result.resumable).toBe(true);
   });
 
+  test('transient network throw retries in place instead of ending the task', async () => {
+    let calls = 0;
+    let retryCalls = 0;
+    const result = await toolUseLoop.runToolUseLoop('请回复 OK', {
+      chat: async (_message, callOpts = {}) => {
+        calls += 1;
+        if (callOpts._parseErrorRetry === true) retryCalls += 1;
+        if (calls === 1) throw new Error('read ECONNRESET');
+        return { reply: 'OK', stopReason: 'end_turn', provider: 'mock' };
+      },
+      maxIterations: 3,
+      sessionId: 'sess-cg-network-retry',
+      requestId: 'req-cg-network-retry',
+    });
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(retryCalls).toBe(1);
+    expect(result.unexpectedChatError).toBeUndefined();
+    expect(result.finalResponse).toMatch(/^OK/);
+  });
+
   test('gate off (explicit falsy): re-throws �?byte-identical legacy behavior', async () => {
         process.env.KHY_TOOL_LOOP_CHAT_GUARD = 'off';
         await assert.rejects(

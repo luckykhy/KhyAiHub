@@ -55,6 +55,51 @@ describe('toolUseLoop auto web-search injection', () => {
     expect(result.finalResponse).toContain('已整理完成');
   });
 
+  test.each([
+    '读取 README.md，总结安装参数',
+    '查一下这个报错',
+  ])('does not auto-inject web_search for local evidence request: %s', async (message) => {
+    process.env.KHY_TASK_CAPABILITY_GATE = 'false';
+    process.env.KHY_SEARCH_NECESSITY = '1';
+
+    const filePath = message.includes('README') ? 'README.md' : 'error.log';
+    const executeTool = jest.fn(async (name) => {
+      if (name === 'readFile' || name === 'Read') {
+        return { success: true, content: 'local evidence', formatted: 'ok' };
+      }
+      if (name === 'web_search' || name === 'webSearch') {
+        return { success: true, results: [], formatted: 'unexpected web search' };
+      }
+      return { success: false, error: `unexpected tool: ${name}` };
+    });
+
+    jest.doMock('../src/services/tool/toolCalling', () => ({
+      executeTool,
+      clearPreflightContext: jest.fn(),
+    }));
+
+    const toolUseLoop = require('../src/services/toolUseLoop');
+    const chat = jest
+      .fn()
+      .mockResolvedValueOnce({ reply: '我先核对本地资料。' })
+      .mockResolvedValueOnce({
+        reply: `读取本地文件。<tool_call>{"name":"readFile","params":{"file_path":"${filePath}"}}</tool_call>`,
+      })
+      .mockResolvedValue({ reply: '已核对本地资料，结论如下：配置读取路径正确。' });
+
+    const result = await toolUseLoop.runToolUseLoop(message, {
+      chat,
+      maxIterations: 5,
+    });
+
+    const webSearchCalls = executeTool.mock.calls.filter(
+      ([toolName]) => toolName === 'webSearch' || toolName === 'web_search',
+    );
+    expect(webSearchCalls).toHaveLength(0);
+    expect(executeTool.mock.calls.some(([toolName]) => toolName === 'readFile' || toolName === 'Read')).toBe(true);
+    expect(result.finalResponse).toContain('已核对本地资料');
+  });
+
   test('preserves tool-preface as running commentary by default (no suppression)', async () => {
     process.env.KHY_TASK_CAPABILITY_GATE = 'false';
     delete process.env.KHY_TOOL_LOOP_SUPPRESS_TOOL_PREFACE;

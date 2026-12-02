@@ -12,6 +12,21 @@
 
 const { describe, test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// [T-059 批43] 数据家钉选必须先于下面业务模块的 require：customProviderRegistrar
+// → apiKeyPool 的加载链在**模块加载时**就调 getDataHome()（apiKeyPool.js:29
+// `const KHY_DIR = getDataHome()`）——无钉选裸跑时该调用会 _pinDataHome 写真实
+// ~/.khy/.location.json（非便携环境）或 _ensureDir 真实项目家（便携环境）。
+// 本文件「零磁盘写」的保证建立在 spy 替换之上，但救不了加载链的解析副作用。
+// 手法同 t057EnvPinWriteGuard.test.js:39-43；同时是 tests/gateway/
+// envFileImmutability.test.js 数据家 guard（批43）在全绿前提下的成员前提——
+// 该锁的子 runner 不带 --require，成员套件必须自钉。
+const TMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cfgprov-data-'));
+process.env.KHY_DATA_HOME = TMP_DATA_DIR;
+process.env.KHY_PROJECT_DATA_HOME = path.join(TMP_DATA_DIR, 'project');
 
 const svc = require('../../src/services/gateway/builtinProviderConfig');
 const reg = require('../../src/services/customProviderRegistrar');
