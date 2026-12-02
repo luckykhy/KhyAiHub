@@ -1,0 +1,20 @@
+{
+  "name": "family-models",
+  "domain": "D3",
+  "mayDependOn": ["D3"],
+  "fanIn": 1,
+  "tests": [
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyVault.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyVaultMember.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyVaultDevice.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyVaultRecord.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyUsageEvent.test.js",
+    "runtime/substrate/platform/packages/shared/src/models/family/FamilyProfileDailyUsage.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-02",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：六个模型均有同名测试，保留 staged 等待数据库迁移与真实使用期。"
+}
