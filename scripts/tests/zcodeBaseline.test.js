@@ -103,6 +103,27 @@ test('M1: 文件都在阈值内判 PASS', () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('扫描范围只看相对仓库根的目录段名：仓库放在含排除词的祖先目录下也照扫不误', () => {
+  // 回归：早期实现对**绝对路径**做子串匹配（'assets' / 'coverage' / 'entries'…）。
+  // 仓库只要被放在含这些词的祖先目录下，整棵树会被排掉 → 扫到 0 个文件 →
+  // 观察者档报 PASS：从「没扫出问题」滑成「根本没扫」，是 fail-open。
+  // 度量结果不该随仓库放在哪儿而变。
+  const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'zcb-scope-'));
+  const root = path.join(outer, 'assets', 'repo'); // 祖先目录名命中排除词
+  mkdir(path.join(root, 'runtime', 'node', 'backend', 'src'));
+  fs.writeFileSync(path.join(root, 'runtime', 'node', 'backend', 'src', 'a.js'), 'x = 1;\n');
+  // 与产物无关的目录名不该被顺带排掉：'coverage' 不该命中 'coverage-report'
+  mkdir(path.join(root, 'runtime', 'node', 'backend', 'src', 'coverage-report'));
+  fs.writeFileSync(path.join(root, 'runtime', 'node', 'backend', 'src', 'coverage-report', 'b.js'), 'y = 2;\n');
+  // 命中段名：真产物目录，该排除
+  mkdir(path.join(root, 'runtime', 'node', 'backend', 'src', 'coverage'));
+  fs.writeFileSync(path.join(root, 'runtime', 'node', 'backend', 'src', 'coverage', 'c.js'), 'z = 3;\n');
+
+  const m = collect(root, DEFAULT_TARGETS).find((x) => x.id === 'M1-architecture-size');
+  assert.match(m.current, /文件 2/, `扫描范围只认目录段名，且与仓库所在绝对路径无关：${m.current}`);
+  fs.rmSync(outer, { recursive: true, force: true });
+});
+
 test('M2: 顶层裸 require 判 GAP；try/catch fail-soft 包裹后判 PASS', () => {
   const bare = buildFixture({});
   const mBare = collect(bare, DEFAULT_TARGETS).find((x) => x.id === 'M2-daemon-shim');

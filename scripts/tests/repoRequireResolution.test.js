@@ -24,7 +24,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
-test('repo has 0 unresolved deep-relative requires', () => {
+test('repo has 0 unresolved deep-relative requires', (t) => {
   let stdout;
   try {
     stdout = execFileSync(process.execPath,
@@ -36,6 +36,15 @@ test('repo has 0 unresolved deep-relative requires', () => {
   const counts = stdout.match(/counts: (\{.*\})/);
   assert.ok(counts, `guard did not emit a counts line:\n${stdout}`);
   const parsed = JSON.parse(counts[1]);
+  // git 缺席时守卫按 fail-closed **不写读数** —— 「没测」不等于「测过是 0」
+  //（BUG-024：假零曾让台账条目被误关）。这种机器上本次没有读数可比，
+  // 标 skip 而不是把 undefined 当 0 判绿；守卫自己会为这件事亮 error。
+  if (parsed['unresolved-require'] === undefined) {
+    assert.match(stdout, /扫描未成功|没有读数/,
+      '守卫既没给读数也没说明原因 —— 这本身就是一条真缺口');
+    t.skip('git 不可用：本次没有读数可比（守卫已按 fail-closed 亮 error）');
+    return;
+  }
   assert.equal(parsed['unresolved-require'], 0,
     `unresolved-require > 0，明细：\n${
       stdout.split('\n').filter((l) => l.includes('（不存在）')).join('\n')}`);

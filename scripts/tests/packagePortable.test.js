@@ -22,6 +22,8 @@ const {
   hostTarget,
   parseArgs,
   windowsPythonCandidates,
+  materializeMinimalNodeRuntime,
+  disposeMinimalNodeRuntimes,
   resolveRuntimeInputs,
   resolveDevInputs,
   artifactPaths,
@@ -41,6 +43,16 @@ function tempDir(t, name = 'khy portable package-') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), name));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return root;
+}
+
+function listFiles(root, relative = '') {
+  const names = [];
+  for (const entry of fs.readdirSync(path.join(root, relative), { withFileTypes: true })) {
+    const next = relative ? path.join(relative, entry.name) : entry.name;
+    if (entry.isDirectory()) names.push(...listFiles(root, next));
+    else names.push(next.split(path.sep).join('/'));
+  }
+  return names;
 }
 
 test('parseArgs defaults to a current-platform runtime release', () => {
@@ -137,6 +149,108 @@ test('development stages forward every embedded runtime and cache path', () => {
   }
 });
 
+test('minimal node runtime copies only the executable and license files', t => {
+  const root = tempDir(t, 'khy node runtime-');
+  const fakeRuntime = path.join(root, 'nodejs-runtime');
+  const execPath = path.join(fakeRuntime, process.platform === 'win32' ? 'node.exe' : 'bin/node');
+  fs.mkdirSync(path.dirname(execPath), { recursive: true });
+  fs.writeFileSync(execPath, 'node-binary');
+  fs.writeFileSync(path.join(fakeRuntime, 'LICENSE'), 'license text');
+  fs.writeFileSync(path.join(fakeRuntime, 'NOTICE.txt'), 'notice text');
+  fs.writeFileSync(path.join(fakeRuntime, 'README.md'), 'readme text');
+  fs.mkdirSync(path.join(fakeRuntime, 'npm-cache', '_cacache'), { recursive: true });
+  fs.writeFileSync(path.join(fakeRuntime, 'npm-cache', '_cacache', 'blob'), 'cache entry');
+
+  const destination = path.join(root, 'minimal');
+  const result = materializeMinimalNodeRuntime(destination, execPath, process.platform);
+
+  assert.deepEqual(result.licenses.sort(), ['LICENSE', 'NOTICE.txt']);
+  const expected = process.platform === 'win32'
+    ? ['LICENSE', 'NOTICE.txt', 'node.exe']
+    : ['LICENSE', 'NOTICE.txt', 'bin/node'];
+  assert.deepEqual(listFiles(destination).sort(), expected.sort());
+});
+
+test('resolveRuntimeInputs defaults node runtime to a minimal copy, not the whole toolchain dir', t => {
+  const root = tempDir(t, 'khy runtime default-');
+  const fakeRuntime = path.join(root, 'nodejs-runtime');
+  const execPath = path.join(fakeRuntime, process.platform === 'win32' ? 'node.exe' : 'bin/node');
+  fs.mkdirSync(path.dirname(execPath), { recursive: true });
+  fs.writeFileSync(execPath, 'node-binary');
+  fs.writeFileSync(path.join(fakeRuntime, 'LICENSE'), 'license text');
+  fs.mkdirSync(path.join(fakeRuntime, 'npm-cache', '_cacache'), { recursive: true });
+  fs.writeFileSync(path.join(fakeRuntime, 'npm-cache', '_cacache', 'blob'), 'cache entry');
+  const pythonRuntime = path.join(root, 'python');
+  const pythonExecutable = path.join(pythonRuntime, process.platform === 'win32' ? 'python.exe' : 'bin/python3');
+  fs.mkdirSync(path.dirname(pythonExecutable), { recursive: true });
+  fs.writeFileSync(pythonExecutable, 'fixture');
+  const warnings = [];
+  const inputs = resolveRuntimeInputs(baseOptions({ pythonRuntime }), {
+    execPath,
+    run() { throw new Error('explicit --python-runtime must not trigger discovery'); },
+    warn: message => warnings.push(message),
+  });
+  t.after(disposeMinimalNodeRuntimes);
+
+  // 旧语义是整棵拷 dirname(execPath)（本机 163,650 文件 / 15.04 GiB），
+  // 新语义只带可执行文件与许可文件（[DESIGN-ARCH-232] §8 M1-3）。
+  assert.notEqual(path.resolve(inputs.nodeRuntime), path.dirname(execPath));
+  assert.match(path.basename(inputs.nodeRuntime), /^khy-node-runtime-/);
+  assert.equal(inputs.pythonRuntime, pyRuntimeRoot(pythonExecutable));
+  const expected = process.platform === 'win32'
+    ? ['LICENSE', 'node.exe']
+    : ['LICENSE', 'bin/node'];
+  assert.deepEqual(listFiles(inputs.nodeRuntime).sort(), expected.sort());
+  assert.deepEqual(warnings, []);
+});
+
+function pyRuntimeRoot(executable) {
+  const binDir = path.dirname(executable);
+  return process.platform === 'win32' ? binDir : path.dirname(binDir);
+}
+
+test('development default runtime keeps the npm CLI and still drops the npm cache', t => {
+  const root = tempDir(t, 'khy dev runtime-');
+  const fakeRuntime = path.join(root, 'nodejs-runtime');
+  const win = process.platform === 'win32';
+  const execPath = path.join(fakeRuntime, win ? 'node.exe' : 'bin/node');
+  const launcherDir = win ? fakeRuntime : path.join(fakeRuntime, 'bin');
+  const packageDir = win
+    ? path.join(fakeRuntime, 'node_modules', 'npm')
+    : path.join(fakeRuntime, 'lib', 'node_modules', 'npm');
+  fs.mkdirSync(path.dirname(execPath), { recursive: true });
+  fs.writeFileSync(execPath, 'node-binary');
+  fs.writeFileSync(path.join(fakeRuntime, 'LICENSE'), 'license text');
+  for (const name of win ? ['npm.cmd', 'npx.cmd'] : ['npm', 'npx']) {
+    fs.writeFileSync(path.join(launcherDir, name), '#!/bin/sh\n');
+  }
+  fs.mkdirSync(path.join(packageDir, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(packageDir, 'bin', 'npm-cli.js'), '// npm cli\n');
+  fs.mkdirSync(path.join(fakeRuntime, 'npm-cache', '_cacache'), { recursive: true });
+  fs.writeFileSync(path.join(fakeRuntime, 'npm-cache', '_cacache', 'blob'), 'cache entry');
+  const pythonRuntime = path.join(root, 'python');
+  const pythonExecutable = path.join(pythonRuntime, win ? 'python.exe' : 'bin/python3');
+  fs.mkdirSync(path.dirname(pythonExecutable), { recursive: true });
+  fs.writeFileSync(pythonExecutable, 'fixture');
+  const warnings = [];
+
+  const inputs = resolveRuntimeInputs(baseOptions({ kind: 'dev', pythonRuntime }), {
+    execPath,
+    run() { throw new Error('explicit --python-runtime must not trigger discovery'); },
+    warn: message => warnings.push(message),
+  });
+  t.after(disposeMinimalNodeRuntimes);
+
+  // 方案 §8 M1-3 的最小运行时是给 runtime 包减体积的；dev 启动器把 PATH 首位指向
+  // runtime\node 并承诺 npm 离线缓存（[DEPLOY-0101] :75），所以 dev 必须带 npm CLI，
+  // 但不该把同目录的 npm-cache 一起搬进去（离线缓存走 --npm-cache → caches/npm）。
+  const files = listFiles(inputs.nodeRuntime);
+  assert.ok(files.includes(win ? 'npm.cmd' : 'bin/npm'), `dev 运行时缺 npm 启动器：${files.join(', ')}`);
+  assert.ok(files.includes(win ? 'node_modules/npm/bin/npm-cli.js' : 'lib/node_modules/npm/bin/npm-cli.js'));
+  assert.equal(files.some(name => name.startsWith('npm-cache/')), false);
+  assert.deepEqual(warnings, []);
+});
+
 test('Windows Python discovery selects the newest standard user install', t => {
   const root = tempDir(t);
   const programs = path.join(root, 'Programs', 'Python');
@@ -195,6 +309,8 @@ test('explicit Python runtime remains usable when only pip cache is discovered',
   const calls = [];
   const result = resolveDevInputs(baseOptions({
     kind: 'dev',
+    // 本用例只关心 Python 与 pip cache；显式给 nodeRuntime 免得走「最小运行时」的临时拷贝。
+    nodeRuntime: path.dirname(process.execPath),
     pythonRuntime,
     npmCache,
   }), {
@@ -239,6 +355,7 @@ test('packagePortable stops on a failed stage before archive creation', async t 
 test('packagePortable reports the expected zip and cleans the intermediate artifact', async t => {
   const root = tempDir(t, 'khy package success-');
   const removed = [];
+  const memberRequests = [];
   const options = baseOptions({
     kind: 'runtime',
     skipBuild: true,
@@ -257,9 +374,55 @@ test('packagePortable reports the expected zip and cleans the intermediate artif
         fs.writeFileSync(paths.archivePath, 'zip fixture');
       }
     },
+    generateMemberTable(request) {
+      memberRequests.push(request);
+      return { memberCount: 4, assemblyBytes: 1234, membersPath: 'members-x.json.gz', manifestPath: 'manifest-x.json' };
+    },
     remove(target) { removed.push(target); },
   });
   assert.equal(result.archivePath, path.join(options.out, `portable-runtime-${VERSION}-${paths.slug}.zip`));
   assert.equal(result.size, Buffer.byteLength('zip fixture'));
   assert.deepEqual(removed, [paths.artifactDir]);
+  // 成员表必须针对刚出的那只 zip 生成（[DESIGN-ARCH-232] §3.3-1）。
+  assert.deepEqual(memberRequests, [{
+    zipPath: paths.archivePath,
+    platform: options.platform,
+    arch: options.arch,
+    outDir: options.out,
+  }]);
+  assert.equal(result.memberTable.memberCount, 4);
+});
+
+test('packagePortable ships the whole zip when the member table is refused', async t => {
+  const root = tempDir(t, 'khy package members-');
+  const options = baseOptions({
+    kind: 'runtime',
+    skipBuild: true,
+    out: path.join(root, '发布 输出'),
+    artifactOut: path.join(root, '展开 产物'),
+  });
+  const paths = artifactPaths(options);
+  const result = await packagePortable(options, {
+    runtimeInputs: {
+      nodeRuntime: path.dirname(process.execPath),
+      pythonRuntime: path.resolve('runtime/python'),
+    },
+    run(command, args) {
+      if (args.some(value => value.endsWith('pack-portable.js'))) {
+        fs.mkdirSync(path.dirname(paths.archivePath), { recursive: true });
+        fs.writeFileSync(paths.archivePath, 'zip fixture');
+      }
+    },
+    generateMemberTable() {
+      throw new Error('成员表与 MANIFEST.json 不同步，拒绝产出');
+    },
+    remove() {},
+  });
+
+  // 方案 §3.3：生成器拒绝 = 拒绝发布成员表（该版本只能整包），不是打包失败。
+  // 打包失败会让 CI 的 build job 变红，连整包都不产出（§8 M1 要求整包可下载）。
+  assert.equal(result.memberTable, null);
+  assert.match(result.memberTableError, /成员表与 MANIFEST\.json 不同步/);
+  assert.equal(fs.existsSync(result.archivePath), true);
+  assert.ok(result.size > 0);
 });
