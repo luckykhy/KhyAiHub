@@ -102,6 +102,13 @@ describe('WebBrowserTool', () => {
     jest.dontMock('../src/services/dependency');
   });
 
+  test('listTabs uses the production browser session when none is injected', async () => {
+    const tool = new WebBrowserTool();
+    const res = await tool.execute({ action: 'listTabs' });
+    expect(res.success).toBe(true);
+    expect(Array.isArray(res.tabs)).toBe(true);
+  });
+
   test('closeSession / listTabs do not force a playwright install', async () => {
     jest.resetModules();
     // ensure() throws would mean the gate ran; assert it is NOT consulted by

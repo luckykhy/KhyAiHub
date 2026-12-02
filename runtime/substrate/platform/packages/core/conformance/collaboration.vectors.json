@@ -1,0 +1,786 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "legacy-approval",
+      "request": {
+        "requestId": "req-approval",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "input": {
+            "command": "npm test",
+            "cwd": "D:/work",
+            "workspaceRoot": "D:/work",
+            "target": "package.json",
+            "risk": "medium"
+          }
+        }
+      },
+      "context": {
+        "turnId": "turn-1",
+        "runId": "run-1",
+        "taskId": "task-1",
+        "callId": "call-1"
+      },
+      "expectedRequest": {
+        "version": 1,
+        "subtype": "can_use_tool",
+        "kind": "approval",
+        "requestId": "req-approval",
+        "correlationId": {
+          "turnId": "turn-1",
+          "runId": "run-1",
+          "taskId": "task-1",
+          "callId": "call-1"
+        },
+        "subject": {
+          "tool": "Bash",
+          "target": "package.json",
+          "argsDigest": "f9d2d8a653d5fcfa854c5fafdd47828338f527023a7764382397f038628c3cd1",
+          "risk": "medium",
+          "irreversible": false,
+          "policyVersion": "legacy-v1"
+        },
+        "presentation": {
+          "title": "Bash confirmation",
+          "summary": "npm test"
+        },
+        "actions": [
+          {
+            "id": "allow-once",
+            "label": "Allow once",
+            "decision": "allow",
+            "scope": "once",
+            "recommended": true
+          },
+          {
+            "id": "allow-task",
+            "label": "Allow for this task",
+            "decision": "allow",
+            "scope": "task"
+          },
+          {
+            "id": "allow-always",
+            "label": "Always allow",
+            "decision": "allow",
+            "scope": "always"
+          },
+          {
+            "id": "deny",
+            "label": "Deny",
+            "decision": "deny",
+            "scope": "once"
+          }
+        ],
+        "items": [
+          {
+            "itemId": "item-1",
+            "callId": "call-1",
+            "toolName": "Bash",
+            "action": "execute",
+            "resource": "package.json",
+            "risk": "medium",
+            "redlines": [],
+            "fingerprint": "f9d2d8a653d5fcfa854c5fafdd47828338f527023a7764382397f038628c3cd1"
+          }
+        ],
+        "questions": []
+      },
+      "response": true,
+      "expectedResponse": {
+        "version": 1,
+        "requestId": "req-approval",
+        "decision": "allow",
+        "scope": "once"
+      }
+    },
+    {
+      "name": "clarification-multiselect",
+      "request": {
+        "requestId": "req-clarify",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "AskUserQuestion",
+          "input": {
+            "questions": [
+              {
+                "questionId": "q-scope",
+                "header": "Scope",
+                "question": "Which scope should be changed?",
+                "multiSelect": true,
+                "recommendedOptionId": "o-core",
+                "options": [
+                  { "id": "o-core", "label": "Core" },
+                  { "id": "o-ui", "label": "UI" },
+                  { "id": "o-docs", "label": "Docs" }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "context": {
+        "turnId": "turn-1",
+        "runId": "run-1",
+        "callId": "call-q"
+      },
+      "expectedRequest": {
+        "version": 1,
+        "subtype": "can_use_tool",
+        "kind": "clarification",
+        "requestId": "req-clarify",
+        "correlationId": {
+          "turnId": "turn-1",
+          "runId": "run-1",
+          "callId": "call-q"
+        },
+        "subject": {
+          "tool": "AskUserQuestion",
+          "target": "AskUserQuestion",
+          "argsDigest": "649f3c2d7733f62452115892f996ac094353c13148db4b7c1901ee7b07962109",
+          "risk": "unknown",
+          "irreversible": false,
+          "policyVersion": "legacy-v1"
+        },
+        "presentation": {
+          "title": "AskUserQuestion confirmation",
+          "summary": "Review AskUserQuestion before it runs."
+        },
+        "actions": [
+          {
+            "id": "answer",
+            "label": "Submit answers",
+            "decision": "answer",
+            "scope": "once",
+            "recommended": true
+          },
+          {
+            "id": "discuss",
+            "label": "Discuss first",
+            "decision": "discuss",
+            "scope": "once"
+          },
+          {
+            "id": "deny",
+            "label": "Cancel",
+            "decision": "deny",
+            "scope": "once"
+          }
+        ],
+        "items": [],
+        "questions": [
+          {
+            "questionId": "q-scope",
+            "header": "Scope",
+            "question": "Which scope should be changed?",
+            "options": [
+              { "id": "o-core", "label": "Core" },
+              { "id": "o-ui", "label": "UI" },
+              { "id": "o-docs", "label": "Docs" }
+            ],
+            "multiSelect": true,
+            "recommendedOptionId": "o-core",
+            "allowCustom": true
+          }
+        ]
+      },
+      "response": {
+        "behavior": "allow",
+        "updatedInput": {
+          "answers": {
+            "Which scope should be changed?": "Core, Docs"
+          }
+        }
+      },
+      "expectedResponse": {
+        "version": 1,
+        "requestId": "req-clarify",
+        "decision": "answer",
+        "scope": "once",
+        "answers": {
+          "Which scope should be changed?": "Core, Docs"
+        }
+      }
+    },
+    {
+      "name": "batch-partial-approval",
+      "request": {
+        "requestId": "req-batch",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "apply_patch",
+          "input": {
+            "kind": "batch",
+            "target": "workspace",
+            "items": [
+              {
+                "itemId": "i-1",
+                "callId": "c-1",
+                "toolName": "apply_patch",
+                "action": "write",
+                "resource": "a.txt",
+                "risk": "low",
+                "redlines": []
+              },
+              {
+                "itemId": "i-2",
+                "callId": "c-2",
+                "toolName": "shell_command",
+                "action": "execute",
+                "resource": "rm build",
+                "risk": "high",
+                "redlines": ["destructive"]
+              }
+            ]
+          }
+        }
+      },
+      "context": {
+        "turnId": "turn-3",
+        "runId": "run-3",
+        "callId": "call-batch"
+      },
+      "expectedRequest": {
+        "version": 1,
+        "subtype": "can_use_tool",
+        "kind": "batch",
+        "requestId": "req-batch",
+        "correlationId": {
+          "turnId": "turn-3",
+          "runId": "run-3",
+          "callId": "call-batch"
+        },
+        "subject": {
+          "tool": "apply_patch",
+          "target": "workspace",
+          "argsDigest": "ef4fd61af72b608235e4c5bda1e2ecf3a9ce4132db8933c06d8dd7d2ed28c14d",
+          "risk": "unknown",
+          "irreversible": false,
+          "policyVersion": "legacy-v1"
+        },
+        "presentation": {
+          "title": "apply_patch confirmation",
+          "summary": "Review apply_patch before it runs."
+        },
+        "actions": [
+          {
+            "id": "allow-once",
+            "label": "Allow once",
+            "decision": "allow",
+            "scope": "once",
+            "recommended": true
+          },
+          {
+            "id": "allow-task",
+            "label": "Allow for this task",
+            "decision": "allow",
+            "scope": "task"
+          },
+          {
+            "id": "allow-always",
+            "label": "Always allow",
+            "decision": "allow",
+            "scope": "always"
+          },
+          {
+            "id": "deny",
+            "label": "Deny",
+            "decision": "deny",
+            "scope": "once"
+          }
+        ],
+        "items": [
+          {
+            "itemId": "i-1",
+            "callId": "c-1",
+            "toolName": "apply_patch",
+            "action": "write",
+            "resource": "a.txt",
+            "risk": "low",
+            "redlines": [],
+            "fingerprint": "104d6ac129a904fdea1542cc781d8f4f4963aa5bc386201fd360db18e2516d43"
+          },
+          {
+            "itemId": "i-2",
+            "callId": "c-2",
+            "toolName": "shell_command",
+            "action": "execute",
+            "resource": "rm build",
+            "risk": "high",
+            "redlines": ["destructive"],
+            "fingerprint": "5ab9a6afa38a9dbb8cf8e20a1918a0f90401c29413238527e9d7a065c45ccc43"
+          }
+        ],
+        "questions": []
+      },
+      "response": {
+        "type": "control_response",
+        "response": {
+          "request_id": "req-batch",
+          "response": {
+            "behavior": "allow",
+            "itemDecisions": {
+              "i-1": { "decision": "allow", "scope": "once" },
+              "i-2": { "decision": "deny", "scope": "once" }
+            }
+          }
+        }
+      },
+      "expectedResponse": {
+        "version": 1,
+        "requestId": "req-batch",
+        "decision": "allow",
+        "scope": "once",
+        "itemDecisions": {
+          "i-1": { "decision": "allow", "scope": "once" },
+          "i-2": { "decision": "deny", "scope": "once" }
+        }
+      }
+    },
+    {
+      "name": "l2-typed",
+      "request": {
+        "requestId": "req-l2",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "shell_command",
+          "input": {
+            "command": "rm -rf build",
+            "level": "L2",
+            "requireTyped": "YES",
+            "resource": "build",
+            "risk": "critical",
+            "irreversible": true
+          }
+        }
+      },
+      "context": {
+        "turnId": "turn-2",
+        "runId": "run-2",
+        "callId": "call-l2"
+      },
+      "expectedRequest": {
+        "version": 1,
+        "subtype": "can_use_tool",
+        "kind": "approval",
+        "requestId": "req-l2",
+        "correlationId": {
+          "turnId": "turn-2",
+          "runId": "run-2",
+          "callId": "call-l2"
+        },
+        "subject": {
+          "tool": "shell_command",
+          "target": "build",
+          "argsDigest": "2b7de239c673331584625d0b54b5c4a24fe78850c93487f72a77394726138ceb",
+          "risk": "critical",
+          "irreversible": true,
+          "policyVersion": "legacy-v1"
+        },
+        "presentation": {
+          "title": "Critical: shell_command",
+          "summary": "rm -rf build"
+        },
+        "actions": [
+          {
+            "id": "allow-once",
+            "label": "Allow this critical operation once",
+            "decision": "allow",
+            "scope": "once",
+            "recommended": true,
+            "dangerous": true,
+            "requiresTyped": true
+          },
+          {
+            "id": "deny",
+            "label": "Deny",
+            "decision": "deny",
+            "scope": "once"
+          }
+        ],
+        "items": [
+          {
+            "itemId": "item-1",
+            "callId": "call-l2",
+            "toolName": "shell_command",
+            "action": "execute",
+            "resource": "build",
+            "risk": "critical",
+            "redlines": [],
+            "fingerprint": "2b7de239c673331584625d0b54b5c4a24fe78850c93487f72a77394726138ceb"
+          }
+        ],
+        "questions": [],
+        "requireTyped": true
+      },
+      "response": {
+        "behavior": "allow",
+        "typed": "YES"
+      },
+      "expectedResponse": {
+        "version": 1,
+        "requestId": "req-l2",
+        "decision": "allow",
+        "scope": "once",
+        "typed": "YES"
+      }
+    },
+    {
+      "name": "redaction",
+      "input": {
+        "token": "abc",
+        "nested": {
+          "password": "p",
+          "apiKey": "k",
+          "authorization": "Bearer abc",
+          "cookie": "sid=x"
+        },
+        "text": "Authorization: Bearer abc.def and sk-1234567890abcdef at https://user:pass@example.com/x",
+        "diffPreview": "- token=abc\n+ https://u:p@example.com"
+      },
+      "expected": {
+        "token": "[REDACTED]",
+        "nested": {
+          "password": "[REDACTED]",
+          "apiKey": "[REDACTED]",
+          "authorization": "[REDACTED]",
+          "cookie": "[REDACTED]"
+        },
+        "text": "Authorization: Bearer [REDACTED] and [REDACTED] at https://[REDACTED]@example.com/x",
+        "diffPreview": "- token=abc\n+ https://[REDACTED]@example.com"
+      }
+    },
+    {
+      "name": "fingerprint-stability",
+      "inputs": [
+        {
+          "tool": "Bash",
+          "args": { "b": 2, "a": 1 },
+          "cwd": "D:/work",
+          "workspaceRoot": "D:/work",
+          "target": "package.json"
+        },
+        {
+          "tool": "Bash",
+          "args": { "a": 1, "b": 2 },
+          "cwd": "D:/work",
+          "workspaceRoot": "D:/work",
+          "target": "package.json"
+        }
+      ],
+      "expected": "e6636624f07ea465b2136934370daa95502a4ac3b1b4f319dfdacb99359ac5d3"
+    },
+    {
+      "name": "v2-approval-typed-redline-extension",
+      "roundTripStage": true,
+      "requestV2": {
+        "version": 2,
+        "subtype": "can_use_tool",
+        "kind": "approval",
+        "requestId": "req-v2-approval",
+        "requestDigest": "2f5d8715fccd3fd4adc878f81b43c1cae9c16aee203f9848a319f52969104a17",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-1",
+          "runId": "run-1",
+          "taskId": "task-1",
+          "callId": "call-1"
+        },
+        "presentation": {
+          "title": "Critical patch",
+          "summary": "Review the destructive patch",
+          "preview": [{ "kind": "text", "text": "Preview" }],
+          "details": [{ "kind": "diff-summary", "summary": "+2 -2", "additions": 2, "deletions": 2 }],
+          "diffPreview": [{ "kind": "test-result", "suite": "unit", "passed": 8, "failed": 1, "total": 9 }],
+          "extensions": [{ "version": 1, "namespace": "example.review", "data": { "layout": "split" } }]
+        },
+        "actions": [
+          { "id": "allow-once", "label": "Allow once", "decision": "allow", "scope": "once", "requiresTyped": true },
+          { "id": "allow-task", "label": "Allow for task", "decision": "allow", "scope": "task" },
+          { "id": "allow-always", "label": "Always allow", "decision": "allow", "scope": "always" },
+          { "id": "deny", "label": "Deny", "decision": "deny", "scope": "once" }
+        ],
+        "binding": {
+          "tool": "apply_patch",
+          "target": { "kind": "file", "path": "src/app.js" },
+          "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "cwd": "D:/work",
+          "workspaceRoot": "D:/work",
+          "policyVersion": "policy-2",
+          "risk": "high",
+          "irreversible": true,
+          "redlines": ["destructive"],
+          "taskId": "task-1",
+          "runId": "run-1",
+          "callId": "call-1"
+        },
+        "items": [{
+          "itemId": "i-1",
+          "callId": "call-1",
+          "toolName": "apply_patch",
+          "action": "write",
+          "resource": { "kind": "file", "path": "src/app.js" },
+          "effect": "write",
+          "risk": "high",
+          "redlines": ["destructive"],
+          "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }],
+        "questions": [],
+        "typedConfirmation": { "required": true, "phrase": "YES", "prompt": "Type YES" },
+        "stage": "enforce"
+      },
+      "responseV2": {
+        "version": 2,
+        "requestId": "req-v2-approval",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-1",
+          "runId": "run-1",
+          "taskId": "task-1",
+          "callId": "call-1"
+        },
+        "decision": "allow",
+        "actionId": "allow-once",
+        "scope": "once",
+        "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestDigest": "2f5d8715fccd3fd4adc878f81b43c1cae9c16aee203f9848a319f52969104a17",
+        "typed": "YES"
+      },
+      "invalidResponsePatches": [
+        { "patch": { "actionId": "missing-action" } },
+        { "patch": { "typed": "NO" } },
+        { "patch": { "actionId": "allow-task", "scope": "task" } },
+        { "patch": { "actionId": "allow-always", "scope": "always" } },
+        { "patch": { "requestDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" } },
+        { "patch": { "argsDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" } }
+      ]
+    },
+    {
+      "name": "v2-batch-partial-approval",
+      "requestV2": {
+        "version": 2,
+        "subtype": "can_use_tool",
+        "kind": "batch",
+        "requestId": "req-v2-batch",
+        "requestDigest": "39217103ee218f2aa2906444efbdd2d89eaaa77e186c88f024da4a7338ffb90b",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-3",
+          "runId": "run-3",
+          "callId": "call-batch"
+        },
+        "presentation": {
+          "title": "Batch review",
+          "summary": "Two proposed changes",
+          "details": [{ "kind": "file-list", "files": ["a.txt", "b.txt"] }]
+        },
+        "actions": [
+          { "id": "allow-once", "label": "Allow once", "decision": "allow", "scope": "once" },
+          { "id": "deny", "label": "Deny", "decision": "deny", "scope": "once" }
+        ],
+        "binding": {
+          "tool": "apply_patch",
+          "target": { "kind": "workspace", "path": "D:/work" },
+          "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "workspaceRoot": "D:/work",
+          "policyVersion": "policy-2",
+          "risk": "medium",
+          "irreversible": false,
+          "redlines": [],
+          "runId": "run-3",
+          "callId": "call-batch"
+        },
+        "items": [
+          {
+            "itemId": "i-1",
+            "callId": "c-1",
+            "toolName": "apply_patch",
+            "action": "write",
+            "resource": { "kind": "file", "path": "a.txt" },
+            "effect": "write",
+            "risk": "low",
+            "redlines": [],
+            "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          {
+            "itemId": "i-2",
+            "callId": "c-2",
+            "toolName": "shell_command",
+            "action": "execute",
+            "resource": { "kind": "command", "command": "rm build" },
+            "effect": "delete",
+            "risk": "high",
+            "redlines": ["destructive"],
+            "fingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        ],
+        "questions": []
+      },
+      "responseV2": {
+        "version": 2,
+        "requestId": "req-v2-batch",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-3",
+          "runId": "run-3",
+          "callId": "call-batch"
+        },
+        "decision": "allow",
+        "actionId": "allow-once",
+        "scope": "once",
+        "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestDigest": "39217103ee218f2aa2906444efbdd2d89eaaa77e186c88f024da4a7338ffb90b",
+        "itemDecisions": [
+          { "itemId": "i-1", "decision": "allow", "scope": "once" },
+          { "itemId": "i-2", "decision": "deny", "scope": "once", "reasonCode": "redline-denied" }
+        ]
+      },
+      "invalidResponsePatches": [
+        { "patch": { "itemDecisions": [{ "itemId": "i-1", "decision": "allow", "scope": "once" }] } },
+        { "patch": { "itemDecisions": [
+          { "itemId": "i-1", "decision": "allow", "scope": "once" },
+          { "itemId": "i-1", "decision": "deny", "scope": "once", "reasonCode": "user-denied" }
+        ] } },
+        { "patch": { "itemDecisions": [
+          { "itemId": "i-1", "decision": "allow", "scope": "once" },
+          { "itemId": "i-3", "decision": "deny", "scope": "once", "reasonCode": "user-denied" }
+        ] } },
+        { "patch": { "itemDecisions": [
+          { "itemId": "i-1", "decision": "allow", "scope": "task" },
+          { "itemId": "i-2", "decision": "deny", "scope": "once", "reasonCode": "user-denied" }
+        ] } }
+      ]
+    },
+    {
+      "name": "v2-clarification-answer",
+      "requestV2": {
+        "version": 2,
+        "subtype": "can_use_tool",
+        "kind": "clarification",
+        "requestId": "req-v2-clarify",
+        "requestDigest": "985a1914754abe9aae15f2e4e85fa46afefc875bce94773700ffef19c483a2e2",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-2",
+          "runId": "run-2",
+          "callId": "call-q"
+        },
+        "presentation": {
+          "title": "Choose scope",
+          "summary": "Select one or more areas"
+        },
+        "actions": [
+          { "id": "answer", "label": "Answer", "decision": "answer", "scope": "once" },
+          { "id": "discuss", "label": "Discuss", "decision": "discuss", "scope": "once" },
+          { "id": "deny", "label": "Cancel", "decision": "deny", "scope": "once" }
+        ],
+        "items": [],
+        "questions": [{
+          "questionId": "q-scope",
+          "header": "Scope",
+          "question": "Which scope should be changed?",
+          "options": [
+            { "id": "o-core", "label": "Core", "preview": { "kind": "artifact-ref", "ref": "artifact-core" } },
+            { "id": "o-ui", "label": "UI" },
+            { "id": "o-docs", "label": "Docs" }
+          ],
+          "multiSelect": true,
+          "recommendedOptionId": "o-core",
+          "allowCustom": false
+        }]
+      },
+      "responseV2": {
+        "version": 2,
+        "requestId": "req-v2-clarify",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-2",
+          "runId": "run-2",
+          "callId": "call-q"
+        },
+        "decision": "answer",
+        "actionId": "answer",
+        "answers": { "q-scope": ["o-core", "o-docs"] }
+      },
+      "invalidResponsePatches": [
+        { "patch": { "answers": { "q-missing": ["o-core"] } } },
+        { "patch": { "answers": { "q-scope": ["o-missing"] } } },
+        { "patch": { "answers": { "q-scope": "o-core" } } },
+        { "patch": { "answers": { "q-scope": ["o-core", "o-core"] } } }
+      ]
+    },
+    {
+      "name": "v2-plan-approval",
+      "roundTripStage": true,
+      "requestV2": {
+        "version": 2,
+        "subtype": "can_use_tool",
+        "kind": "plan_approval",
+        "requestId": "req-v2-plan",
+        "requestDigest": "de287c5014fcd6fda579e92031e05ccd808bab2e0cdb0cf32808bda0b77f6d00",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-4",
+          "runId": "run-4",
+          "taskId": "task-4"
+        },
+        "presentation": {
+          "title": "Implementation plan",
+          "summary": "Patch and verify one module",
+          "details": [{ "kind": "text", "text": "No external services are involved." }]
+        },
+        "actions": [
+          { "id": "allow-once", "label": "Approve plan", "decision": "allow", "scope": "once" },
+          { "id": "discuss", "label": "Discuss", "decision": "discuss", "scope": "once" },
+          { "id": "deny", "label": "Reject", "decision": "deny", "scope": "once" }
+        ],
+        "binding": {
+          "tool": "plan_executor",
+          "target": { "kind": "workspace", "path": "D:/work" },
+          "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "workspaceRoot": "D:/work",
+          "policyVersion": "policy-2",
+          "risk": "medium",
+          "irreversible": false,
+          "redlines": [],
+          "taskId": "task-4",
+          "runId": "run-4"
+        },
+        "items": [],
+        "questions": [],
+        "planId": "plan-1",
+        "revision": 3,
+        "steps": [{
+          "stepId": "s-1",
+          "title": "Patch module",
+          "effect": "write",
+          "risk": "low",
+          "resource": { "kind": "file", "path": "src/app.js" }
+        }],
+        "riskSummary": "One low-risk write",
+        "validationSummary": "Run syntax and unit tests",
+        "stage": "assist"
+      },
+      "responseV2": {
+        "version": 2,
+        "requestId": "req-v2-plan",
+        "correlationId": {
+          "sessionId": "session-1",
+          "turnId": "turn-4",
+          "runId": "run-4",
+          "taskId": "task-4"
+        },
+        "decision": "allow",
+        "actionId": "allow-once",
+        "scope": "once",
+        "argsDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestDigest": "de287c5014fcd6fda579e92031e05ccd808bab2e0cdb0cf32808bda0b77f6d00"
+      },
+      "invalidResponsePatches": [
+        { "patch": { "actionId": "missing-action" } },
+        { "patch": { "requestDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" } }
+      ]
+    }
+  ]
+}
