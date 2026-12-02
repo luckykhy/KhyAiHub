@@ -8,15 +8,21 @@
 
 ## 验收项
 
-- [ ] 默认关闭，无 VPN/CA 自启
-- [ ] Amoo-only VPN scope
-- [ ] PC relay 模式
-- [ ] On-device 模式
-- [ ] Amoo CA 信任结果
-- [ ] 内置 Amoo 提供商聊天/SSE/工具调用
-- [ ] Apex target-36 隐藏 API 与回退
-- [ ] 旧 APK 移除后的功能对照
-- [ ] 普通聊天、保活、文件落盘回归
+- [x] 默认关闭，无 VPN/CA 自启
+- [x] Amoo-only VPN scope
+- [ ] PC relay 模式（自动测试通过，真机未测）
+- [ ] On-device 模式（服务启动通过，实际抓包未通过）
+- [ ] Amoo CA 信任结果（未安装 CA）
+- [x] 内置 Amoo 提供商聊天冒烟（SSE/工具调用未单独真机验证）
+- [ ] Apex target-36 隐藏 API与回退（未单独判定）
+- [x] 旧 APK 移除后的功能对照（提供商聊天通过）
+- [ ] 普通聊天、保活、文件落盘回归（未全量回归）
+
+## 文件
+
+- `01-automated.md`：自动测试、守卫与全量存量失败。
+- `02-device.md`：VPN scope、状态机、提供商与旧 APK 移除。
+- `03-apk.md`：构建、签名、安装与产物指纹。
 
 ## 记录格式
 
