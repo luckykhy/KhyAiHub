@@ -247,6 +247,20 @@ function _buildToolResultMessage(toolResults) {
           toolOutputText += `\nHint: ${tr.result.hint}`;
         }
       }
+      // ── HTTP 失败详情内联 ──────────────────────────────────────────────
+      // 失败分支此前只印 error.message，工具已拿到的状态码与响应体一概不见——而
+      // "下一步该怎么办"几乎只写在响应体里（GitHub 403 原文就是 "Please make sure
+      // your request has a User-Agent header"）。仅当工具确实带了这些字段才追加。
+      const _errMsg = err && typeof err === 'object' ? err.message : err;
+      if (tr.result && typeof tr.result === 'object') {
+        if (typeof tr.result.status === 'number' && tr.result.status > 0) {
+          toolOutputText += `\n[HTTP ${tr.result.status}]`;
+        }
+        const _b = tr.result.body || tr.result.content || '';
+        if (typeof _b === 'string' && _b && _b !== _errMsg) {
+          toolOutputText += `\n[Response body] ${_b.slice(0, 2000)}`;
+        }
+      }
     }
 
     // ── 失败信号内联(成功/失败两种形态都可能带)────────────────────────────

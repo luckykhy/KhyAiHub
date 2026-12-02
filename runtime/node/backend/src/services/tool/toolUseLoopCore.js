@@ -28,6 +28,7 @@ const {
 } = require('../domain/catalog/capabilityMatrix/route');
 const { SEAMS: CAP_SEAMS } = require('../domain/catalog/capabilityMatrix/seams');
 const { normalizeToolCall } = require('../claudeCompat');
+const { _buildGreetingQuickReply } = require('../../cli/aiRequestParsers');
 const { runWithConcurrency } = require('../concurrencyLimiter');
 const { diagnostics, generateTraceId: genDiagTraceId } = require('../diagnosticEvents');
 const { applyIntentGate } = require('../intentGate');
@@ -83,6 +84,8 @@ const { LoopTurnState } = require('./loop/turnState');
 // 闭包状态翻转与 continue 控制流。
 const { _buildCircuitBreakerBailResult, _buildCircuitBreakerArmText } = require('./loop/circuitBreaker');
 const { _handleUnexpectedChatError } = require('./loop/chatGuardFlow');
+const { enrichToolUseBlocksFromCalls } = require('./loop/toolUseBlockHistory');
+const { buildEditAfterFailureNudge } = require('./loop/editAfterFailureNudge');
 const {
   extractErrorSignals,
   assessErrorCoverage,
@@ -104,6 +107,8 @@ try {
 } catch {
   /* optional */
 }
+// 本地读取 / 联网调研的来源判定。缺失或门关时,自动搜索逐字节回退旧行为。
+const _searchNecessity = _tryOr(() => require('../domain/query/search/searchNecessity'), null);
 // Honest failure reason (treat "出错原因要具体真实"): surface the real concrete
 // cause instead of a fabricated "网络不好" excuse, behind KHY_HONEST_FAILURE.
 const {
@@ -286,11 +291,6 @@ function _looksConcluded(reply) {
     text
   );
 }
-
-// ── 任务收尾仲裁门（taskClosure.decideClosure）的「再驱动预算耗尽」标记 ──────────
-// 每轮迭代在收尾仲裁（_taskClosureRedrive 判定块）处置位；预算耗尽 → close_partial
-// 标记，交付处（_buildLoopEndFallbackReply 附近）追加诚实标注「未能完整闭环」。
-// 门控关（KHY_TASK_CLOSURE=0）→ 判定块短路，标记恒 false → 交付逐字节回退今日行为。
 
 // ── Constants ──────────────────────────────────────────────────────
 
@@ -645,8 +645,34 @@ async function runToolUseLoop(userMessage, options = {}) {
   // 判定与 aiChatCore._pureFirstTurnGreeting 同源(textHeuristics.isGreeting + 空历史),
   // 不做内容匹配;带任务的问候、后续轮、子代理/计划模式一律不命中。
   if (_isPureFirstTurnGreeting(userMessage, options)) {
+    const greetingSignal =
+      options.abortSignal || options.signal || chatOpts.abortSignal || chatOpts.signal;
+    if (greetingSignal && greetingSignal.aborted) {
+      return {
+        finalResponse: '',
+        toolCallLog: [],
+        iterations: 0,
+        cancelled: true,
+        abortReason: greetingSignal.reason,
+      };
+    }
+    // A pure greeting must not depend on an upstream model being responsive.
+    // CLI already uses this deterministic reply; share it here so desktop/TUI
+    // get the same instant first-turn experience. Set the kill switch to false
+    // to restore the previous one-shot model path.
+    if (process.env.KHY_GREETING_LOCAL_REPLY !== 'false') {
+      return {
+        finalResponse: _buildGreetingQuickReply(String(userMessage || '')),
+        toolCallLog: [],
+        iterations: 1,
+        provider: 'khy-fastpath',
+        tokenUsage: null,
+        pureGreeting: true,
+      };
+    }
     const greetingResult = await chat(String(userMessage || ''), {
       ...chatOpts,
+      abortSignal: greetingSignal,
       _pureFirstTurnGreeting: true,
       _forceNoTools: true,
       _intentToolChoice: undefined,
@@ -1008,9 +1034,6 @@ async function runToolUseLoop(userMessage, options = {}) {
     _parseErrorRetried,
     _auditFixDone,
     _auditFixAnnotation,
-    _taskClosureRedrives,
-    _lastTaskClosureSig,
-    _taskClosurePartialNote,
   } = _createLoopGuardState();
 
   // ── domain/catalog/toolUseLoop/abortCascade.js (T-021 in-body phase slice #2) ──
@@ -1249,6 +1272,8 @@ async function runToolUseLoop(userMessage, options = {}) {
   );
   const effectiveChatOpts = {
     ...(chatOpts && typeof chatOpts === 'object' ? chatOpts : {}),
+    // Model requests follow the host signal, not the pause/resume parent cascade.
+    abortSignal: externalSignal || chatOpts.abortSignal || chatOpts.signal,
     // Thread the CLEAN original user message to chat() for every turn of this
     // loop. The per-turn `currentMessage` gets planning / key-findings / intent
     // prompts injected (see _injectPlanningPrompt / _injectKeyFindingsPrompt),
@@ -1780,6 +1805,19 @@ async function runToolUseLoop(userMessage, options = {}) {
       return Number.isFinite(n) && n > 0 ? n : _maxTokensRecovery.MAX_NEGLIGIBLE_CONTINUATIONS;
     })();
     let _stopHookActive = false; // s04: Stop hook 已强制续跑一次后置位，防无限续跑
+  let _answerEchoFinalizing = false; // echoed answer: no parsed tools, nudges or Stop re-drive
+  let _taskClosurePartialNote = '';
+  let _editAfterFailureNudgeUsed = false;
+  const _taskClosureGate = require('./loop/taskClosureGate').createTaskClosureGate({
+    listTasks: () => {
+      try {
+        return require('../../tools/_taskStore').list();
+      } catch {
+        return [];
+      }
+    },
+    env: process.env,
+  });
     let _hookStopRequested = false; // s04: PostToolUse 请求优雅停机
     let _hookStopReason = '';
     let _lastCapabilityRoute = null; // 最近一轮组合的能力路线（KHY_CAPABILITY_ROUTE_DEBUG 下填充，附到结果供观测）
@@ -2478,7 +2516,7 @@ async function runToolUseLoop(userMessage, options = {}) {
           _streamingExec = new StreamingToolExecutor({
             executeTools: (name, params, ctx) =>
               toolCalling.executeTool(name, params, {
-                sessionId: traceSessionId,
+                sessionId: traceSessionId, callId: ctx?.callId || ctx?.id, ...options?.collaborationTraceContext,
                 traceId: diagTraceId,
                 requestId,
                 ...ctx,
@@ -2927,7 +2965,14 @@ async function runToolUseLoop(userMessage, options = {}) {
           _parseErrorRetried = true;
         }
         if (_guardVerdict.action === 'return') {
-          return _guardVerdict.result;
+          // A caught chat failure is a real terminal state, not an unrecorded
+          // fall-through. Preserve the guard's original error payload while
+          // making the stop reason explicit for callers and journal readers.
+          _jEnd('unexpected-chat-error', false, iteration);
+          return {
+            ..._guardVerdict.result,
+            stopReason: 'error',
+          };
         }
         if (_guardVerdict.touchedActivity) {
           lastActivityTime = Date.now();
@@ -4100,6 +4145,11 @@ async function runToolUseLoop(userMessage, options = {}) {
         },
       });
 
+      // Text-protocol calls can execute with parsed params while the adapter's
+      // native history blocks remain empty placeholders. Restore those params
+      // before the next chat() echoes assistant(tool_use) back to the model.
+      enrichToolUseBlocksFromCalls(aiResult, toolCalls);
+
       // 跨轮「答案回声」断路器(重复输出统一缺口:无跨轮答案文本比对)。在工具执行 + 门级联**之前**,
       // 判断本轮答案是否复现了此前已流式过的某个答案 → 结论前早返,阻止「下一次」重复流(封顶到已流式的
       // 那一份;append-only REPL 无法回收已打印文本,故只能阻止下一次并对缓冲端发 reset)。IO-only 接线,
@@ -4130,17 +4180,10 @@ async function runToolUseLoop(userMessage, options = {}) {
             } catch {
               /* 缓冲端回收;REPL 无害 no-op */
             }
-            return _finalExit('answer-echo', true, {
-              finalResponse: _stripToolCalls(_stripExecutionPlan(aiResult.reply)),
-              terminalNotice: '',
-              toolCallLog,
-              iterations: iteration,
-              provider: aiResult.provider,
-              tokenUsage: _cumulativeUsage(_usageTotals, aiResult.tokenUsage),
-              effort: aiResult.effort,
-              conversationMessages,
-              harnessProfile: _harnessProfile,
-            });
+            _answerEchoFinalizing = true;
+            toolCalls = [];
+            aiResult.toolUseBlocks = [];
+            aiResult.commands = [];
           }
           // 记录本轮 substantive 且已流式过的答案指纹,供后续轮次比对(仅在真流式过时入历史)。
           if (_sawStreamedText && _answerEchoGuard.isSubstantive(aiResult.reply)) {
@@ -4151,17 +4194,31 @@ async function runToolUseLoop(userMessage, options = {}) {
         /* fail-soft:回声断路器绝不反噬主循环 */
       }
 
-      // Capability-matrix runtime context for this iteration's seam checks. It is
-      // a live-reading closure (not a snapshot) because `toolCalls` is reassigned
-      // by the injection/filter seams below — each isEnabledAt() must see the
-      // toolCalls length AS OF its own seam, exactly as the old inline guards did.
+      // Shared finalization inputs also serve the answer-echo path, which skips all
+      // tool injection, validation and nudge control flow below.
+      let strippedReply = _stripToolCalls(_stripExecutionPlan(aiResult.reply));
+      try {
+        strippedReply = _replyDedup.collapseDuplicatedReply(strippedReply, process.env);
+      } catch {
+        /* fail-soft */
+      }
+      let placeholder = _looksLikeProgressOnlyReply(strippedReply);
+      const sanitizedUser = _sanitizeSearchSourceMessage(userMessage);
+      const actionTask =
+        _looksLikeActionRequest(sanitizedUser) && !userToolConstraints.disallowAllTools;
+      let autoWebSearchInjected = false;
+      let autoScaffoldInjected = false;
+      let autoCollaborationInjected = false;
+      let removedConstraintCalls = [];
+      let _uphInfoRequestActive = false;
+      let concludeNow = false;
       const _capMatrix = getCapabilityMatrix();
       const _capCtx = () => ({
         iteration,
         toolCallsLen: toolCalls.length,
         isSubagent: !!effectiveChatOpts._isSubagent,
       });
-
+      if (!_answerEchoFinalizing) {
       // Observability (default OFF, zero output change): when KHY_CAPABILITY_ROUTE_DEBUG
       // is set, compose and surface the inspectable capability route for this turn
       // so the user can SEE which capabilities composed and why others were skipped
@@ -4308,10 +4365,21 @@ async function runToolUseLoop(userMessage, options = {}) {
         }
       }
 
-      // Auto-web-search: when the first round likely needs external/current info
-      // but AI gave no tool call, inject one or more web_search calls proactively.
-      let autoWebSearchInjected = false;
-      let autoScaffoldInjected = false;
+      // Auto-web-search: only inject when the shared source classifier says the
+      // answer needs external/current evidence. Local reads and local project
+      // investigation must stay on Read/Glob/Grep even when wording says "查一下".
+      autoWebSearchInjected = false;
+      autoScaffoldInjected = false;
+      const _autoSearchText = _sanitizeSearchSourceMessage(originalUserMessage);
+      const _autoSearchAssessment =
+        _searchNecessity && typeof _searchNecessity.assessSearchNeed === 'function'
+          ? _searchNecessity.assessSearchNeed(_autoSearchText)
+          : null;
+      const _autoSearchSourceAllowed =
+        !_autoSearchAssessment || _autoSearchAssessment.reason === 'disabled'
+          ? _looksLikeInfoSearchRequest(originalUserMessage)
+          : _autoSearchAssessment.source === 'web-research' &&
+            _autoSearchAssessment.need === 'required';
       if (
         toolCalls.length === 0 &&
         iteration === 1 &&
@@ -4319,6 +4387,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         !userToolConstraints.disallowAllTools &&
         !userToolConstraints.disallowSearch &&
         _looksLikeInfoSearchRequest(originalUserMessage) &&
+        _autoSearchSourceAllowed &&
         // 重复输出修复(P0):模型本轮已流式输出实质答案时不再注入后台搜索——否则搜索结果回灌
         // 会驱动模型基于结果把同一答案复述一遍并附加引用,造成屏幕上出现两遍近似内容。
         !(_sawStreamedText && _answerEchoGuard.isSubstantive(aiResult.reply))
@@ -4391,7 +4460,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       // This is the seam that turns "passive serial response" into "proactive
       // collaboration". Guards: lead loop only (!_isSubagent — never recurse),
       // agent tool must be in the pool, env-gated, conservative detector, fail-soft.
-      let autoCollaborationInjected = false;
+      autoCollaborationInjected = false;
       if (
         toolCalls.length === 0 &&
         iteration === 1 &&
@@ -4445,7 +4514,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         originalUserMessage,
         userToolConstraints
       );
-      const removedConstraintCalls = Array.isArray(intentFilter.removedByConstraint)
+      removedConstraintCalls = Array.isArray(intentFilter.removedByConstraint)
         ? intentFilter.removedByConstraint
         : [];
       const removedIntentMismatchCalls = Array.isArray(intentFilter.removedByIntent)
@@ -4467,7 +4536,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       //       failed. Inject the context-sanitization directive once so the next
       //       reasoning round drops the failed assumptions instead of looping on
       //       them. Bounded to a single injection per turn to avoid spin.
-      let _uphInfoRequestActive = false;
+      _uphInfoRequestActive = false;
       try {
         const _uph = require('../unknownProblemHandler');
         // module-kind flag: isEnabledAt delegates to unknownProblemHandler.isEnabled()
@@ -5135,27 +5204,100 @@ async function runToolUseLoop(userMessage, options = {}) {
         }
       }
 
+      }
+
       // Nudge 精简 (对标 Claude Code/DeepSeek-TUI: 无 nudge，模型不调工具即视为完成)
       // 仅保留 2 种一次性 nudge: choiceResponse + earlyEndTurn
+      // 零工作且无终态结论必须先于 soft-redrive 抑制判定：长道歉也是 substantive
+      // 文本，若先按「零工具=已交付」封住软门，它会同时绕过 closure 仲裁与 no-work nudge。
+      // 复用 taskClosure 的终态信号，并把挑战面收窄到拒绝/虚构阻碍类零工作回复；
+      // 普通创作、解释等纯文本任务即便没有完成词，也不能被当成道歉重新驱动。
+      let _noWorkBlocker = null;
+      try {
+        _noWorkBlocker = assessFollowThrough({
+          reply: strippedReply,
+          toolCallCount: totalToolCalls,
+          isActionTask: actionTask,
+          substantiveDelivery: false,
+        });
+      } catch {
+        /* fail-soft: completion detection must not block delivery */
+      }
+      const _noWorkNoConclusion =
+        totalToolCalls === 0 &&
+        actionTask &&
+        !_looksConcluded(strippedReply) &&
+        (_looksLikeCannedRefusal(strippedReply) || _noWorkBlocker?.pattern === 'fabricated-blocker');
+      let _softRedriveSuppressed = false;
+      try {
+        _softRedriveSuppressed = _answerEchoGuard.shouldSuppressSoftRedrive(
+          {
+            streamed: _sawStreamedText,
+            delivered: _sawStreamedText || (toolCalls.length === 0 && !_noWorkNoConclusion),
+            iterationToolCalls: toolCalls.length,
+            reply: strippedReply,
+            placeholder,
+          },
+          process.env
+        );
+        // Streaming text is not evidence of completed work. Only this no-work
+        // shape may re-enter the bounded closure/no-work recovery path.
+        if (_noWorkNoConclusion) _softRedriveSuppressed = false;
+      } catch {
+        _softRedriveSuppressed = false;
+      }
       if (toolCalls.length === 0) {
         if (_loopFsm) {
           _loopFsm.fire('no_tools', { iteration });
         }
+        const _evaluateTaskClosure = () => {
+          let signature = null;
+          try {
+            signature = _responseDebounce.refusalSignature(strippedReply);
+          } catch {
+            /* signature unavailable: no repeat lock */
+          }
+          return _taskClosureGate.evaluate({
+            reply: strippedReply,
+            executionPlan,
+            toolCallLog,
+            totalToolCalls,
+            actionTask,
+            uphInfoRequestActive: _uphInfoRequestActive,
+            circuitBrokenHandled: _circuitBrokenHandled,
+            softRedriveSuppressed: _softRedriveSuppressed,
+            // No-work replies must reach the shared arbiter even when the
+            // selected harness profile disables discretionary nudges.
+            nudges: _harnessProfile.nudges || _noWorkNoConclusion,
+            echo: _answerEchoFinalizing,
+            signature,
+            taskDescription: sanitizedUser || userMessage,
+          });
+        };
+        if (_answerEchoFinalizing) {
+          const _echoVerdict = _evaluateTaskClosure();
+          if (_echoVerdict.action === 'close_partial') {
+            _taskClosurePartialNote = _echoVerdict.note || '';
+            _loopBreadcrumb('task-closure', {
+              iteration,
+              action: 'close_partial',
+              reason: _echoVerdict.reason,
+            });
+          }
+        }
+        if (!_answerEchoFinalizing) {
         // 弱模型退化:单次 completion 里把整段答案逐字生成两遍(reply = A + A)。在此结论分支的
         // 源头折叠为一份,让下游全链(交付门 / finalText / terminalNotice / 返回 finalResponse /
         // 历史 / CLI 缓冲渲染)都只见去重后的单份。必须在 strip 之后、terminalNotice 追加之前折叠——
         // 一旦服务端把 terminalNotice 拼到 finalText 尾部,A+A 的对称就被破坏、折叠将失效。
         // 门 KHY_REPLY_DEDUP(default-on);关/非匹配 → 逐字节原样。fail-soft:异常回退未折叠文本。
-        let strippedReply = _stripToolCalls(_stripExecutionPlan(aiResult.reply));
+        strippedReply = _stripToolCalls(_stripExecutionPlan(aiResult.reply));
         try {
           strippedReply = _replyDedup.collapseDuplicatedReply(strippedReply, process.env);
         } catch {
           /* fail-soft */
         }
-        const placeholder = _looksLikeProgressOnlyReply(strippedReply);
-        const sanitizedUser = _sanitizeSearchSourceMessage(userMessage);
-        const actionTask =
-          _looksLikeActionRequest(sanitizedUser) && !userToolConstraints.disallowAllTools;
+        placeholder = _looksLikeProgressOnlyReply(strippedReply);
 
         // ── Length-truncation auto-continue (P0) ──────────────────────────────
         // stopReason 'length' means the model hit max_tokens mid-thought — the text
@@ -5267,14 +5409,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // ("让我访问这些页面…") is not a finished answer regardless of length — deny
         // the >=400-char short-circuit while the bounded nudge budget lasts.
         const _unfulfilledTail = endsWithUnfulfilledIntent(strippedReply);
-        // ── 零工具回合不再是「完成」（silent-interrupt fix）────────────────────
-        // actionTask 且本轮零工具调用时，回复再长也不算完成：一段 >=400 字的道歉（「这 4 个点
-        // 我没接住，一个文件都没真打开过」）能清掉下面 400 字门槛并短路掉所有完成类 nudge，
-        // 最终以 ok:true 收尾而任务原地不动（2026-11-30 真实任务实测：3 轮 / 0 次工具 / conclude:true）。
-        // 判据用「无终态交付信号」而非字数——长道歉与长答案的区别在语义不在长度。
-        const _noWorkNoConclusion =
-          totalToolCalls === 0 && actionTask && !_looksConcluded(strippedReply);
-        const concludeNow =
+        concludeNow =
           _uphInfoRequestActive ||
           _circuitBrokenHandled || // post-breaker tools-free turn: take its text as final, never re-nudge (绕圈子 guard)
           (!placeholder &&
@@ -5333,22 +5468,6 @@ async function runToolUseLoop(userMessage, options = {}) {
         // 此抑制(见下文)。硬纠错门(errorCoverage 等)不在此抑制(由回声断路器兜底)。旧实现只看
         // _sawStreamedText,非流式适配器恒 false → 恒不抑制,故这里补传 delivered(流式或零工具调用
         // 即已交付)。门关(KHY_SUPPRESS_SOFT_REDRIVE)→ 恒 false → `&& true` → 逐字节回退。fail-soft。
-        let _softRedriveSuppressed = false;
-        try {
-          _softRedriveSuppressed = _answerEchoGuard.shouldSuppressSoftRedrive(
-            {
-              streamed: _sawStreamedText,
-              delivered: _sawStreamedText || toolCalls.length === 0,
-              iterationToolCalls: toolCalls.length,
-              reply: strippedReply,
-              placeholder,
-            },
-            process.env
-          );
-        } catch {
-          _softRedriveSuppressed = false;
-        }
-
         // Record this turn's delivered substantive answer for the cross-iteration echo
         // breaker even when NOTHING streamed. Non-streaming adapters print the final
         // answer once as finalResponse, so their answers never entered _streamedAnswerFps
@@ -5708,86 +5827,32 @@ async function runToolUseLoop(userMessage, options = {}) {
           }
         }
 
-        // ── 任务收尾仲裁门（taskClosure.decideClosure，[DESIGN-ARCH-050] 家族）────────────
-        // 单一权威收尾裁决替代「回复过短/无结论」类散文判据的残差盲区：回复既非终态交付、
-        // 也非完成态 → 有界 redrive 一次（注入 buildRedriveMessage「终态交付」指令）；预算耗尽
-        // → close_partial：记诚实标注「未能完整闭环」，收尾汇合处随 finalText 交付，绝不假装
-        // 任务成功（AGENTS.md 规则 3）。有界计数 _taskClosureRedrives + 有界 redrive 预算
-        // （默认 1，KHY_TASK_CLOSURE_REDRIVE_MAX）+ 同句签名死循环 break（复用 responseDebounce）。
-        // fail-soft：仲裁器缺失/抛错 → 逐字节回退到今日行为（无本门），绝不阻断交付。planSteps 由 collectPlanSteps **现场收集**（本轮执行计划 + 任务看板），不再硬编码 null——否则「还有 N 个 todo 没做」这个事实从未进入完成判定，模型一句「已完成」即可收尾；看板跨会话持久化，故只采信 taskBoardLiveThisTurn 认出的**本轮真写过**的条目，绝不让上个会话遗留的 pending 污染本轮判定。
-        {
-          const _tcEnabled = _taskClosure && _taskClosure.decideClosure;
-          if (
-            _tcEnabled &&
-            totalToolCalls === 0 &&
-            !_uphInfoRequestActive &&
-            !_circuitBrokenHandled &&
-            !_softRedriveSuppressed &&
-            process.env.KHY_TASK_CLOSURE !== '0' &&
-            _harnessProfile.nudges !== false
-          ) {
-            let _tcSig = null;
-            try {
-              _tcSig = _responseDebounce.refusalSignature(strippedReply);
-            } catch {
-              /* 签名不可得 → 直接继续，不做死循环 break */
-            }
-            const _tcSameAsLast =
-              _lastTaskClosureSig !== null && _tcSig && _tcSig === _lastTaskClosureSig;
-            let _tcVerdict = null;
-            try {
-              _tcVerdict = _taskClosure.decideClosure({
-                reply: strippedReply,
-                planSteps: _taskClosure.collectPlanSteps(executionPlan, toolCallLog, () => { try { return require('../../tools/_taskStore').list(); } catch { return []; } }),
-                toolCallLog,
-                redriveCount: _taskClosureRedrives,
-                maxRedrives: process.env.KHY_TASK_CLOSURE_REDRIVE_MAX,
-                taskDescription: sanitizedUser || userMessage,
-                env: process.env,
-              });
-            } catch {
-              /* 裁决抛错 → 本门静默，逐字节回退今日行为 */
-            }
-            if (_tcVerdict && _tcVerdict.action === 'redrive' && !_tcSameAsLast) {
-              _taskClosureRedrives += 1;
-              if (_tcSig) {
-                _lastTaskClosureSig = _tcSig;
-              }
-              // 有界：redrive 预算（resolveMaxRedrives，默认 1，KHY_TASK_CLOSURE_REDRIVE_MAX）耗尽后
-              // 不再注入——由上方 decideClosure 的 close_partial 裁决兜底（诚实标注「未能完整闭环」）。
-              // 同句签名 break（_tcSameAsLast）：同一句回复被 redrive 两次原样复读 → 模型没有响应
-              // 再驱动指令，停止继续注入，避免在同一堵墙前反复撞 token；不同句式仍可继续有界再驱动。
-              const _tcMaxRedrives = _taskClosure.resolveMaxRedrives(
-                process.env.KHY_TASK_CLOSURE_REDRIVE_MAX,
-                process.env
-              );
-              const _tcBudgetExhausted = _taskClosureRedrives > _tcMaxRedrives;
-              if (!_tcBudgetExhausted) {
-                _loopBreadcrumb('nudge-continue', {
-                  iteration,
-                  nudge: 'taskClosureRedrive',
-                  reason: _tcVerdict.reason,
-                  round: _taskClosureRedrives,
-                });
-                if (onNoToolCall) {
-                  onNoToolCall(iteration, strippedReply, {
-                    taskClosureRedrive: true,
-                    autoContinued: true,
-                  });
-                }
-                currentMessage = _tcVerdict.message;
-                continue;
-              }
-            }
-            if (_tcVerdict && _tcVerdict.action === 'close_partial') {
-              _taskClosurePartialNote = _tcVerdict.note || '';
-              _loopBreadcrumb('task-closure', {
-                iteration,
-                action: 'close_partial',
-                reason: _tcVerdict.reason,
-              });
-            }
+        // Shared closure arbitration keeps its original natural-path position;
+        // echo uses the same gate above but can never redrive.
+        const _tcVerdict = _evaluateTaskClosure();
+        if (_tcVerdict.action === 'redrive') {
+          _loopBreadcrumb('nudge-continue', {
+            iteration,
+            nudge: 'taskClosureRedrive',
+            reason: _tcVerdict.reason,
+            round: _tcVerdict.redrives,
+          });
+          if (onNoToolCall) {
+            onNoToolCall(iteration, strippedReply, {
+              taskClosureRedrive: true,
+              autoContinued: true,
+            });
           }
+          currentMessage = _tcVerdict.message;
+          continue;
+        }
+        if (_tcVerdict.action === 'close_partial') {
+          _taskClosurePartialNote = _tcVerdict.note || '';
+          _loopBreadcrumb('task-closure', {
+            iteration,
+            action: 'close_partial',
+            reason: _tcVerdict.reason,
+          });
         }
 
         // Nudge 1: 模型列选项而非执行 (一次性)
@@ -6140,10 +6205,16 @@ async function runToolUseLoop(userMessage, options = {}) {
           /* goal stop-gate best-effort — never block delivery on its own errors */
         }
 
+        }
+
         if (onNoToolCall) {
           onNoToolCall(iteration, strippedReply, { placeholder, actionTask, autoContinued: false });
         }
-        if (executionPlan && onPlanProgress) {
+        if (
+          executionPlan &&
+          onPlanProgress &&
+          _taskClosureGate.state.result?.action !== 'close_partial'
+        ) {
           for (let i = currentPlanStep; i < executionPlan.steps.length; i++) {
             if (executionPlan.steps[i].status !== 'completed') {
               onPlanProgress(i, 'completed');
@@ -6498,6 +6569,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // ── Synthetic Tool Layer: intercept for low-tier models ───────
         if (
           _harnessProfile.syntheticTools &&
+          !_answerEchoFinalizing &&
           _syntheticLayer?.isEnabled() &&
           _syntheticLayer.shouldActivate({
             isLowTierModel: effectiveChatOpts._isLowTierModel,
@@ -6684,9 +6756,11 @@ async function runToolUseLoop(userMessage, options = {}) {
           finalChars: String(finalText || '').trim().length,
           placeholder,
         });
+        const _tcFinal = _taskClosureGate.state.result;
+        const _tcPartial = _tcFinal && _tcFinal.action === 'close_partial';
         _emitDeliveryFinalEvent(traceAudit, traceSessionId, diagTraceId, requestId, {
           requestId,
-          success: true,
+          success: !_tcPartial,
           totalToolCalls,
           finalText,
           finalReplyLength: String(finalText || '').trim().length,
@@ -6697,7 +6771,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // 纯观测/遥测 hook 收到收尾事件），但 stopHookActive 一次性闸门确保其
         // "续跑"否决最多被采纳一次（CC 不变式），叠加 budget 上限，结构上不可能
         // 无限续跑。已置位后透传 stopHookActive 让 hook 自行知悉应放行。
-        if (hookSys) {
+        if (hookSys && !_answerEchoFinalizing) {
           let stopHr;
           try {
             stopHr = await hookSys.trigger('Stop', {
@@ -6818,9 +6892,18 @@ async function runToolUseLoop(userMessage, options = {}) {
           _loopFsm.fire('finish', { iteration, finalLength: String(finalText || '').length });
         }
         // 自然收尾是最高频出口，过去从不写终点 → 964 个 run 只有 8 个有 end。
-        _jEnd('conclude', true, iteration);
+        _jEnd('conclude', !_tcPartial, iteration);
         return {
           finalResponse: finalText,
+          ...(_tcFinal && _tcFinal.action !== 'bypass'
+            ? {
+                taskClosure: {
+                  action: _tcFinal.action,
+                  reason: _tcFinal.reason,
+                  redrives: _tcFinal.redrives,
+                },
+              }
+            : {}),
           terminalNotice: _terminalNotice,
           toolCallLog,
           iterations: iteration,
@@ -6878,7 +6961,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       // 3a. Preflight permission batch check (first iteration, 2+ tools)
       _loopBreadcrumb('tool-exec-preflight', { iteration, tools: toolCalls.length });
       if (
-        iteration === 1 &&
+        (!preflightApproved || options?.collaboration?.enabled) &&
         toolCalls.length >= 2 &&
         process.env.KHY_PREFLIGHT !== 'false' &&
         !preflightApproved
@@ -6888,13 +6971,13 @@ async function runToolUseLoop(userMessage, options = {}) {
           // Pass the host channel: under the Ink TUI (onControlRequest present) the
           // classic raw-mode batch dialog is skipped and approval is handled per-tool
           // via the Ink PermissionsPrompt, avoiding cooked-mode terminal corruption.
-          const pfResult = await runPreflight(toolCalls, { onControlRequest });
+          const pfResult = await runPreflight(toolCalls, { onControlRequest, collaboration: options?.collaboration, broker: options?.approvalBroker, onCollaborationEvent: options?.onCollaborationEvent });
           preflightApproved = pfResult.approved;
 
           // Set preflight context in toolCalling so individual requestPermission() checks it
           try {
             const toolCalling = require('./toolCalling');
-            toolCalling.setPreflightContext(preflightApproved);
+            if (!options?.collaboration?.enabled) toolCalling.setPreflightContext(preflightApproved);
           } catch {
             /* non-critical */
           }
@@ -7709,7 +7792,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                 const _ibPlan = _buildToolInterruptPlan(call.name, _toolAbortSig);
                 try {
                   result = await toolCalling.executeTool(call.name, _executionParams(call.params), {
-                    sessionId: traceSessionId,
+                    sessionId: traceSessionId, callId: call._collaborationCallId || call.id || call.callId, ...options?.collaborationTraceContext,
                     traceId: diagTraceId,
                     requestId,
                     // 按回合原子回滚：把本回合的 turnId 下发到每个工具的 traceContext，
@@ -8640,7 +8723,7 @@ async function runToolUseLoop(userMessage, options = {}) {
                 // Use toolCalling.executeTool which includes permission system
                 toolCalling = require('./toolCalling');
                 result = await toolCalling.executeTool(call.name, _executionParams(call.params), {
-                  sessionId: traceSessionId,
+                  sessionId: traceSessionId, callId: call._collaborationCallId || call.id || call.callId, ...options?.collaborationTraceContext,
                   traceId: diagTraceId,
                   requestId,
                   onControlRequest,
@@ -9042,238 +9125,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       } // end else (original inline execution)
       _loopBreadcrumb('tool-exec-done', { iteration, results: toolResults.length });
 
-      // 4b. AskUserQuestion interactive resolution.
-      // AskUserQuestionTool returns a structured { type:'question', questions }
-      // result instead of doing its own I/O. If the host provided an
-      // onControlRequest channel (classic REPL → handleControlRequest, or a TUI
-      // that drives this loop), surface the question(s) and splice the user's
-      // answers into result.output (Priority-1 in _extractToolOutput, which beats
-      // the leftover `message`) so the model sees the real answers. Without a
-      // channel (e.g. a subagent loop), the result falls through unchanged and the
-      // extractor surfaces its `message` — preserving the queued-text fallback.
-      //
-      // 无人值守自动作答(优先级最高,门控 KHY_UNATTENDED_AUTOANSWER 默认关):
-      // 连续几天不中断的关键缺口——即便前台跑 /goal 有 onControlRequest 通道,
-      // AskUserQuestion 也会阻塞等人,一个问题停住整个 run。opt-in 后由 unattendedAutoAnswer
-      // 确定性地用 questionQuality 排好序的**推荐选项**(index 0)作答,绕过阻塞、无感续跑。
-      // 门控关 → 本 if 恒 false,逐字节回退到下面既有的「有通道/无通道」两分支。
-      if (require('../unattendedAutoAnswer').isEnabled(process.env)) {
-        for (const tr of toolResults) {
-          const r = tr && tr.result;
-          const isQuestion =
-            r &&
-            r.type === 'question' &&
-            (Array.isArray(r.questions) || _normToolName(tr.tool) === 'askuserquestion');
-          if (!isQuestion) {
-            continue;
-          }
-          const questions =
-            Array.isArray(r.questions) && r.questions.length
-              ? r.questions
-              : [{ question: r.question, options: r.options || [], multiSelect: !!r.multiSelect }];
-          // 不偏离用户本意:把「持久目标文本 + 原始诉求锚点 + 原始消息」作为本意上下文喂给自动作答,
-          // 让 autoAnswerIntentGuard(默认开)在盲选 index 0 前把选择校准回本意。全 fail-soft:
-          // 取不到任何锚点材料 → intentContext 仍传但引导层无信号 → 逐字节回退到基线 index 0。
-          let _intentCtx = null;
-          try {
-            let _goalText = '';
-            try {
-              _goalText = (require('../goalStore').getActiveGoal(process.cwd()) || {}).text || '';
-            } catch {
-              _goalText = '';
-            }
-            _intentCtx = {
-              goalText: _goalText,
-              intentAnchors:
-                _intentFrame && Array.isArray(_intentFrame.detailAnchors)
-                  ? _intentFrame.detailAnchors
-                  : [],
-              originalMessage: originalUserMessage || '',
-            };
-          } catch {
-            _intentCtx = null;
-          }
-          let auto = null;
-          try {
-            auto = require('../unattendedAutoAnswer').selectAutoAnswers(
-              questions,
-              process.env,
-              _intentCtx
-            );
-          } catch {
-            auto = null;
-          }
-          if (auto && auto.answers && Object.keys(auto.answers).length > 0) {
-            let output;
-            try {
-              output = require('../answerDirectionSynthesis').buildAnswerFeedback({
-                answers: auto.answers,
-                env: process.env,
-              });
-            } catch {
-              output = Object.entries(auto.answers)
-                .map(([qText, ans]) => `Q: ${qText}\nA: ${ans}`)
-                .join('\n\n');
-            }
-            let note = '';
-            try {
-              note = require('../unattendedAutoAnswer').buildAutoAnswerNote(auto.picks);
-            } catch {
-              note = '';
-            }
-            tr.result = {
-              success: true,
-              output: note ? `${note}\n${output}` : output,
-              answers: auto.answers,
-              _questionResolved: true,
-              _autoAnswered: true,
-            };
-          } else {
-            // 无可选推荐项(如空 options)→ 不假造答案,退回保守自决指令(与无通道分支同姿态)。
-            tr.result = {
-              success: true,
-              _questionResolved: true,
-              output:
-                'Unattended auto-answer is enabled but this question had no selectable ' +
-                'recommended option. Do NOT stall: choose the most reasonable default ' +
-                'from what you already know, state the assumption explicitly, and proceed.',
-            };
-          }
-        }
-      } else if (typeof onControlRequest === 'function') {
-        for (const tr of toolResults) {
-          const r = tr && tr.result;
-          const isQuestion =
-            r &&
-            r.type === 'question' &&
-            (Array.isArray(r.questions) || _normToolName(tr.tool) === 'askuserquestion');
-          if (!isQuestion) {
-            continue;
-          }
-          const questions =
-            Array.isArray(r.questions) && r.questions.length
-              ? r.questions
-              : [{ question: r.question, options: r.options || [], multiSelect: !!r.multiSelect }];
-          // Question context fallback (single source of truth: questionQuality): if the card is
-          // detectably detached from the task context (language mismatch with the session /
-          // zero token overlap with the original request), attach one deterministic Chinese
-          // note rendered above the card so the user can answer against the task goal.
-          // Purely additive — never intercepts/rewrites the model's questions; empty note keeps
-          // today's request shape byte-for-byte. Gated KHY_QUESTION_CONTEXT_NOTE, fail-soft.
-          let _qContextNote = '';
-          try {
-            _qContextNote = require('../questionQuality').buildQuestionContextNote(questions, {
-              originalMessage: originalUserMessage || '',
-              intentSummary: _intentFrame && _intentFrame.summary,
-              env: process.env,
-            }).note;
-          } catch {
-            _qContextNote = '';
-          }
-          let ctrlResp = null;
-          try {
-            // Race the control-request against parentAbort so an ESC/interrupt/
-            // orphaned-overlay can never park the loop forever (spinner-hang).
-            // Gated KHY_CONTROL_REQUEST_GUARD (default on); off → awaits the raw
-            // promise unchanged. On abort/timeout settles to null → treated as
-            // "no answers" and the loop's next abort check unwinds cleanly.
-            ctrlResp = await require('../controlRequestGuard').guardControlRequest(
-              onControlRequest({
-                requestId: `auq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-                request: {
-                  subtype: 'can_use_tool',
-                  tool_name: 'AskUserQuestion',
-                  input: {
-                    ...(r.input || {}),
-                    questions,
-                    ...(_qContextNote ? { contextNote: _qContextNote } : {}),
-                  },
-                },
-              }),
-              { signal: parentAbort.signal, env: process.env,
-                // Human-time: the question wait is not loop idle (105 P-04).
-                onSettled: () => { lastActivityTime = Date.now(); } }
-            );
-          } catch {
-            ctrlResp = null;
-          }
-          const parsed = _readControlAnswers(ctrlResp);
-          if (parsed.denied) {
-            tr.result = {
-              success: true,
-              output: 'User declined to answer the question(s).',
-              _questionResolved: true,
-            };
-            continue;
-          }
-          if (parsed.answers && Object.keys(parsed.answers).length > 0) {
-            // Enrich the answer-splice so the model treats the answers as ONE
-            // combined decision and recalibrates direction before proceeding —
-            // instead of receiving bare Q:/A: lines with no guidance. Gated
-            // KHY_ANSWER_DIRECTION_SYNTHESIS (default on); off → byte-identical
-            // to the historical `Q:…\nA:…` join. Never throws (fail-soft to base).
-            let output;
-            try {
-              output = require('../answerDirectionSynthesis').buildAnswerFeedback({
-                answers: parsed.answers,
-                env: process.env,
-              });
-            } catch {
-              output = Object.entries(parsed.answers)
-                .map(([qText, ans]) => `Q: ${qText}\nA: ${ans}`)
-                .join('\n\n');
-            }
-            tr.result = { success: true, output, answers: parsed.answers, _questionResolved: true };
-          }
-        }
-      } else if (_envFlagEnabled(process.env.KHY_ASK_NOCHANNEL_STRICT, true)) {
-        // No host channel (subagent / CI / background loop) to pause on. Rather
-        // than fire-and-continue with the silent "Question queued for user"
-        // message — which lets the model barrel ahead as if it had asked — re-inject
-        // a conservative instruction (aligned with Claude Code's headless degrade):
-        // pick the most reasonable default from available information, state the
-        // assumption explicitly, and flag what genuinely needs user confirmation.
-        // Disable with KHY_ASK_NOCHANNEL_STRICT=0 to restore the old behavior.
-        for (const tr of toolResults) {
-          const r = tr && tr.result;
-          const isQuestion =
-            r &&
-            r.type === 'question' &&
-            (Array.isArray(r.questions) || _normToolName(tr.tool) === 'askuserquestion');
-          if (!isQuestion) {
-            continue;
-          }
-          const questions =
-            Array.isArray(r.questions) && r.questions.length
-              ? r.questions
-              : [{ question: r.question, options: r.options || [], multiSelect: !!r.multiSelect }];
-          const qSummary = questions
-            .map((q, i) => {
-              const opts = Array.isArray(q.options)
-                ? q.options
-                    .map((o) => (typeof o === 'string' ? o : o.label))
-                    .filter(Boolean)
-                    .join(' | ')
-                : '';
-              return `  ${i + 1}. ${q.question || ''}${opts ? `\n     options: ${opts}` : ''}`;
-            })
-            .join('\n');
-          tr.result = {
-            success: true,
-            _questionResolved: true,
-            output:
-              'No interactive user channel is available in this context, so your ' +
-              'question(s) cannot be answered live:\n' +
-              `${qSummary}\n\n` +
-              'Do NOT stall waiting for an answer. Choose the most reasonable ' +
-              'default from the information you already have, state the assumption ' +
-              'you are making explicitly, and proceed. If a decision genuinely ' +
-              'cannot be made safely without the user, clearly flag it as an open ' +
-              'item requiring user confirmation in your final summary rather than ' +
-              'guessing on an irreversible action.',
-          };
-        }
-      }
+      await require('./loop/interaction').resolveInteractiveQuestions(toolResults, { onControlRequest, env: process.env, originalUserMessage, intentFrame: _intentFrame, parentAbort, collaboration: options?.collaboration, onSettled: () => { lastActivityTime = Date.now(); } });
 
       // 5. Build follow-up message with tool results.
       // Text protocol (weak-local): feed results back as a PLAIN-TEXT turn the
@@ -9810,6 +9662,25 @@ async function runToolUseLoop(userMessage, options = {}) {
         }
       } catch {
         /* syntax check is best-effort */
+      }
+
+      // A failed test with no edit attempt is a deterministic "diagnosed but not
+      // acting" state. Force the next model turn to make the smallest change
+      // instead of rereading the same files until the loop guard fires.
+      if (!_editAfterFailureNudgeUsed) {
+        const _editNudge = buildEditAfterFailureNudge({
+          toolCallLog,
+          actionTask,
+          alreadyUsed: _editAfterFailureNudgeUsed,
+        });
+        if (_editNudge) {
+          _editAfterFailureNudgeUsed = true;
+          currentMessage += _editNudge;
+          _loopBreadcrumb('nudge-continue', {
+            iteration,
+            nudge: 'editAfterFailure',
+          });
+        }
       }
 
       // Track conversation for capacity flow token estimation

@@ -17,7 +17,9 @@
  * every adapter path through this shared module. Pure / leaf otherwise (no I/O).
  *
  * Matching is case-insensitive and ignores underscores, so Claude Code names
- * ("Read", "WebFetch", "mcp__fs__read_file") line up with khy-native names. Raw
+ * ("Read", "WebFetch", "mcp__fs__read_file") line up with khy-native names. Registry
+ * aliases are resolved from the tool catalog as well (Read/readFile, Write/writeFile),
+ * so an allow/deny decision cannot change just because the model used an alias. Raw
  * (original-case) names are retained for propagation to the external CLI, which
  * expects canonical names like "Write".
  */
@@ -43,6 +45,35 @@ function _rawList(arr) {
   }
   const out = arr.map((x) => String(x).trim()).filter(Boolean);
   return out.length ? out : null;
+}
+
+// Resolve aliases from the live registry rather than maintaining a second alias
+// table here. Direct matches stay cheap; the catalog is consulted only on a miss.
+function _registryAliases(name) {
+  try {
+    const registry = require('../../tools/index');
+    const all = typeof registry.getAll === 'function' ? registry.getAll() : null;
+    if (!all) return [];
+    const key = _normalizeToolName(name);
+    const values = all.values ? all.values() : Object.values(all);
+    for (const tool of values) {
+      if (!tool) continue;
+      const names = [tool.name, ...(Array.isArray(tool.aliases) ? tool.aliases : [])];
+      if (names.some((candidate) => _normalizeToolName(candidate) === key)) {
+        return names;
+      }
+    }
+  } catch {
+    // Alias resolution is additive: a catalog failure must not widen or narrow
+    // the direct-name decision.
+  }
+  return [];
+}
+
+function _matchesToolSet(set, name) {
+  if (!set) return false;
+  if (set.has(_normalizeToolName(name))) return true;
+  return _registryAliases(name).some((alias) => set.has(_normalizeToolName(alias)));
 }
 
 /**
@@ -80,11 +111,10 @@ function filterToolDefs(defs) {
   }
   const { allowed, disallowed } = _state;
   return defs.filter((d) => {
-    const n = _normalizeToolName(d && d.name);
-    if (disallowed && disallowed.has(n)) {
+    if (_matchesToolSet(disallowed, d && d.name)) {
       return false;
     }
-    if (allowed && !allowed.has(n)) {
+    if (allowed && !_matchesToolSet(allowed, d && d.name)) {
       return false;
     }
     return true;
@@ -101,11 +131,10 @@ function gatewayDecision(toolName) {
     return null;
   }
   const { allowed, disallowed } = _state;
-  const n = _normalizeToolName(toolName);
-  if (disallowed && disallowed.has(n)) {
+  if (_matchesToolSet(disallowed, toolName)) {
     return `Tool "${toolName}" is blocked by --disallowedTools`;
   }
-  if (allowed && !allowed.has(n)) {
+  if (allowed && !_matchesToolSet(allowed, toolName)) {
     return `Tool "${toolName}" is not in --allowedTools`;
   }
   return null;

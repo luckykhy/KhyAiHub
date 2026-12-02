@@ -138,6 +138,16 @@ const TOOL_CLUSTERS = [
     ],
   },
   {
+    id: 'phone-visual-agent',
+    tools: ['PhoneGuiAgent'],
+    patterns: [
+      /(?:操作|控制|自动化|视觉).{0,8}(?:手机|安卓|android)/i,
+      /(?:手机|安卓|android).{0,8}(?:操作|控制|自动化|视觉|gui)/i,
+      /(?:phone|android|mobile).{0,12}(?:gui|visual|agent|automat)/i,
+      /(?:gui|visual|agent|automat).{0,12}(?:phone|android|mobile)/i,
+    ],
+  },
+  {
     id: 'desktop-control',
     tools: ['DesktopControl', 'TerminalCapture', 'ComputerUse'],
     patterns: [

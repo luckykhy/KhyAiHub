@@ -38,6 +38,66 @@ test('免费模型 + 本机有 opencode → local（本机 IP 与机器码）', 
   assert.strictEqual(d.reason, 'local-opencode-available');
 });
 
+test('已绑账号 Key + 本机有 opencode → proxy（使用 Khy 账号额度）', () => {
+  const d = route.decide({
+    poolKey: 'opencode-zen',
+    model: FREE,
+    localAvailable: true,
+    hasBoundKey: true,
+    env: {},
+  });
+  assert.strictEqual(d.mode, route.MODE_PROXY);
+  assert.strictEqual(d.reason, 'bound-key');
+});
+
+test('已绑账号 Key 优先于显式 local，绝不委派本机 CLI', () => {
+  const d = route.decide({
+    poolKey: 'opencode-zen',
+    model: FREE,
+    localAvailable: true,
+    hasBoundKey: true,
+    env: { KHY_ZEN_ROUTE: 'local' },
+  });
+  assert.strictEqual(d.mode, route.MODE_PROXY);
+  assert.strictEqual(d.reason, 'bound-key');
+});
+
+test('空 Key 或 public 不算绑定，保持本机匿名路径', () => {
+  for (const hasBoundKey of [false, undefined]) {
+    const d = route.decide({
+      poolKey: 'opencode-zen',
+      model: FREE,
+      localAvailable: true,
+      hasBoundKey,
+      env: {},
+    });
+    assert.strictEqual(d.mode, route.MODE_LOCAL);
+    assert.strictEqual(d.reason, 'local-opencode-available');
+  }
+});
+
+test('显式 proxy 与主门关闭仍优先于 bound-key', () => {
+  const explicit = route.decide({
+    poolKey: 'opencode-zen',
+    model: FREE,
+    localAvailable: true,
+    hasBoundKey: true,
+    env: { KHY_ZEN_ROUTE: 'proxy' },
+  });
+  assert.strictEqual(explicit.mode, route.MODE_PROXY);
+  assert.strictEqual(explicit.reason, 'explicit-proxy');
+
+  const gateOff = route.decide({
+    poolKey: 'opencode-zen',
+    model: FREE,
+    localAvailable: true,
+    hasBoundKey: true,
+    env: { KHY_ZEN_LOCAL_ROUTE: '0' },
+  });
+  assert.strictEqual(gateOff.mode, route.MODE_PROXY);
+  assert.strictEqual(gateOff.reason, 'gate-off');
+});
+
 test('显式 KHY_ZEN_ROUTE=proxy 优先于自动判定（用户明确指定修改）', () => {
   const d = route.decide({
     poolKey: 'opencode-zen',
