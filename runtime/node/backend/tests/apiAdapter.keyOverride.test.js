@@ -2,6 +2,7 @@
 
 const mockFetchWithTimeout = jest.fn(async (runner) => runner({}));
 const mockInstances = [];
+const mockLocalGenerate = jest.fn();
 
 jest.mock('../src/services/fetchTimeout', () => ({
   fetchWithTimeout: (...args) => mockFetchWithTimeout(...args),
@@ -34,11 +35,28 @@ jest.mock('../src/services/multiFreeService', () => {
   });
 });
 
+jest.mock('../src/services/apiKeyPool', () => ({
+  init: jest.fn(),
+  pick: jest.fn(() => ({ keyId: 'key-zen-1', key: 'sk-zen-byok', endpoint: 'https://opencode.ai/zen/v1' })),
+  markSuccess: jest.fn(),
+  markFailure: jest.fn(),
+}));
+
+jest.mock('../src/services/gateway/adapters/opencodeAdapter', () => ({
+  detect: jest.fn(() => true),
+  generate: (...args) => mockLocalGenerate(...args),
+}));
+
+jest.mock('../src/services/zenGatekeeper', () => ({
+  isFreeZenModelId: (id) => typeof id === 'string' && id.endsWith('-free'),
+}));
+
 describe('apiAdapter key override', () => {
   beforeEach(() => {
     jest.resetModules();
     mockInstances.length = 0;
     mockFetchWithTimeout.mockClear();
+    mockLocalGenerate.mockReset();
   });
 
   test('applies per-request api key + endpoint override for provider-scoped model', async () => {
@@ -97,6 +115,21 @@ describe('apiAdapter key override', () => {
     expect(overridden.providers.openai.baseUrl).toBe('https://relay.example/v1');
     expect(overridden.generateResponse.mock.calls[0][1].provider).toBe('openai');
     expect(overridden.generateResponse.mock.calls[0][1].model).toBe('gpt-4o-mini');
+  });
+
+  test('bound opencode-zen key forces proxy instead of local CLI', async () => {
+    const adapter = require('../src/services/gateway/adapters/apiAdapter');
+    const result = await adapter.generate('hello', {
+      model: 'api:opencode-zen:flint-40b-free',
+      apiPoolProvider: 'opencode-zen',
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockLocalGenerate).not.toHaveBeenCalled();
+    const overridden = mockInstances[mockInstances.length - 1];
+    expect(overridden.providers.openai.apiKey).toBe('sk-zen-byok');
+    expect(overridden.generateResponse).toHaveBeenCalledTimes(1);
+    expect(overridden.generateResponse.mock.calls[0][1].model).toBe('flint-40b-free');
   });
 });
 

@@ -15,6 +15,7 @@
 
 const mockInstances = [];
 const mockPool = {
+  init: jest.fn(),
   pick: jest.fn(),
   markSuccess: jest.fn(),
   markFailure: jest.fn(),
@@ -41,6 +42,7 @@ jest.mock('../src/services/multiFreeService', () => {
             model: options.model || null,
             error: 'Request failed with status code 502',
             errorType: 'server_error',
+            responseHeaders: global.__GATEWAY_FAKE_HEADERS__ || null,
             attempts: [{ provider: 'OpenAI', success: false, error: 'Request failed with status code 502', statusCode: 502 }],
           };
         }
@@ -70,6 +72,7 @@ describe('apiAdapter pool markFailure/markSuccess wiring', () => {
     mockPool.markSuccess.mockReset();
     mockPool.markFailure.mockReset();
     delete global.__GATEWAY_FAKE_FAIL__;
+    delete global.__GATEWAY_FAKE_HEADERS__;
     // 默认:命中 pool key
     mockPool.pick.mockImplementation(() => ({ keyId: 'key-agnes-123', key: 'sk-test', endpoint: 'https://apihub.agnes-ai.com/v1' }));
   });
@@ -83,7 +86,7 @@ describe('apiAdapter pool markFailure/markSuccess wiring', () => {
     });
 
     expect(result.success).toBe(false);
-    expect(mockPool.pick).toHaveBeenCalledWith('agnes');
+    expect(mockPool.pick).toHaveBeenCalledWith('agnes', {});
     expect(mockPool.markFailure).toHaveBeenCalledTimes(1);
     // apiKeyPool.markFailure(keyId, statusCode, errorMsg, responseHeaders):
     // arg2 is the numeric HTTP status, arg3 the full error message (pool
@@ -102,7 +105,7 @@ describe('apiAdapter pool markFailure/markSuccess wiring', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(mockPool.pick).toHaveBeenCalledWith('agnes');
+    expect(mockPool.pick).toHaveBeenCalledWith('agnes', {});
     expect(mockPool.markSuccess).toHaveBeenCalledTimes(1);
     expect(mockPool.markSuccess.mock.calls[0][0]).toBe('key-agnes-123');
     expect(mockPool.markFailure).not.toHaveBeenCalled();
@@ -118,9 +121,45 @@ describe('apiAdapter pool markFailure/markSuccess wiring', () => {
 
     // openai 也是池别�?→失败�?markFailure �?openai pool key(这才是修复本�?任何�?key 失败都降�?�?
     expect(result.success).toBe(false);
-    expect(mockPool.pick).toHaveBeenCalledWith('openai');
+    expect(mockPool.pick).toHaveBeenCalledWith('openai', {});
     expect(mockPool.markFailure).toHaveBeenCalledTimes(1);
     expect(mockPool.markFailure.mock.calls[0][0]).toBe('key-agnes-123');
+  });
+
+  test('Retry-After headers reach markFailure unchanged', async () => {
+    global.__GATEWAY_FAKE_FAIL__ = true;
+    global.__GATEWAY_FAKE_HEADERS__ = { 'retry-after': '45' };
+    const adapter = require('../src/services/gateway/adapters/apiAdapter');
+    const result = await adapter.generate('hello', { model: 'api:agnes:m', profileId: 'profile-a', profile: { keyRefs: ['key-agnes-123'] } });
+    expect(result.responseHeaders).toEqual({ 'retry-after': '45' });
+    expect(mockPool.markFailure.mock.calls[0][3]).toEqual({ 'retry-after': '45' });
+    expect(mockPool.markFailure.mock.calls[0][4]).toEqual({ profileId: 'profile-a', keyRefs: ['key-agnes-123'] });
+    expect(result.keyId).toBe('key-agnes-123');
+    expect(result.profileId).toBe('profile-a');
+  });
+
+  test('profile direct vault credentials bypass pool picking and stay out of results', async () => {
+    const adapter = require('../src/services/gateway/adapters/apiAdapter');
+    const result = await adapter.generate('hello', {
+      model: 'm', apiPoolProvider: 'openai', profileId: 'vault-profile',
+      __familyKeyId: 'vault-key', apiKey: 'vault-only-secret', apiEndpoint: 'https://example.invalid/v1',
+      profile: { keyRefs: ['vault-key'] },
+    });
+    expect(result.success).toBe(true);
+    expect(mockPool.pick).not.toHaveBeenCalled();
+    expect(result.keyId).toBe('vault-key');
+    expect(result.profileId).toBe('vault-profile');
+    expect(JSON.stringify(result).includes('vault-only-secret')).toBe(false);
+  });
+
+  test('concurrent attempts mark their captured keyIds and never re-pick', async () => {
+    let n = 0;
+    mockPool.pick.mockImplementation(() => ({ keyId: `key-${++n}`, key: 'sk-test', endpoint: 'https://example.invalid/v1' }));
+    const adapter = require('../src/services/gateway/adapters/apiAdapter');
+    const results = await Promise.all([1, 2].map(() => adapter.generate('hello', { model: 'api:agnes:m' })));
+    expect(mockPool.pick).toHaveBeenCalledTimes(2);
+    expect(mockPool.markSuccess.mock.calls.map((call) => call[0]).sort()).toEqual(['key-1', 'key-2']);
+    expect(results.map((result) => result.keyId).sort()).toEqual(['key-1', 'key-2']);
   });
 });
 
