@@ -98,7 +98,7 @@ void main() {
       isTrue,
       reason: 'overlayRunning=true 时悬浮框开关必须是开',
     );
-    expect(find.text('显示中：用于桥状态与 Amoo 入口'), findsOneWidget);
+    expect(find.text('显示中：同一悬浮窗中的桥状态与 Amoo 入口'), findsOneWidget);
   });
 
   testWidgets('离线时手机桥开关是关的，副标题只说「离线」', (tester) async {
