@@ -238,3 +238,4 @@ export { CORE_ENV_KEYS, CORE_MODE_VALUES, DEFAULT_BIND_HOST } from './core-env';
 export { CORE_ERROR_CODES, CoreError, formatCoreError } from './errors';
 export { CORE_PROTOCOL_VERSION } from './health';
 export * from './collaboration';
+export * from './message-center';
