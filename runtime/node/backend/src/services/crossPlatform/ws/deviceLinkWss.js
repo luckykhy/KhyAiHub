@@ -44,6 +44,10 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { WebSocketServer } = require('ws');
 const { DeviceKeyRegistry, defaultDeviceKeyStateFile, ERR } = require('./deviceSignatureAuth');
+const messageCenterDispatcher = require('./messageCenterDispatcher');
+const messageCenterService = require('../../messageCenter/messageCenterService');
+const { resolveOwnerPrincipal } = require('../../messageCenter/owner');
+const { PROTOCOL_VERSION } = require('../protocol');
 const {
   DEVICE_LINK_WSS_PORT, DEVICE_LINK_ADMIN_PORT, DEVICE_LINK_MAX_DEVICES,
   DEVICE_LINK_ADMIN_REGISTER_PATH, DEVICE_LINK_ADMIN_STATE_PATH,
@@ -224,6 +228,25 @@ function startDeviceLinkServer(opts = {}) {
     try { ws.send(JSON.stringify(obj)); return true; } catch { return false; }
   }
 
+  function messageCenterContext(ws, deviceId) {
+    const device = state.devices.get(deviceId);
+    if (!device) return null;
+    return {
+      userId: device.userId,
+      deviceId,
+      platform: device.platform,
+      send: (message) => sendTo(ws, message),
+      broadcast: (event, excludeDeviceId = null) => {
+        let delivered = 0;
+        for (const [otherId, other] of state.devices) {
+          if (otherId === excludeDeviceId || other.userId !== device.userId) continue;
+          if (sendTo(other.ws, event)) delivered++;
+        }
+        return delivered;
+      },
+    };
+  }
+
   function sendCommand(frame) {
     let sent = 0;
     for (const [, dev] of state.devices) {
@@ -340,6 +363,7 @@ function startDeviceLinkServer(opts = {}) {
           };
           state.devices.set(deviceId, {
             ws,
+            userId: verdict.userId,
             platform: verdict.platform || 'android',
             deviceName: verdict.deviceName || '',
             sessions: new Set(),
@@ -351,8 +375,12 @@ function startDeviceLinkServer(opts = {}) {
             userId: verdict.userId,
             platforms: { android: 1 },
             via: 'device-signature',
+            protocol: PROTOCOL_VERSION,
             timestamp: _now(),
           });
+          if (Number(msg.protocol) >= 2) {
+            try { messageCenterDispatcher.sendReplay(messageCenterContext(ws, deviceId)); } catch { /* REST replay remains available */ }
+          }
           note('auth', state.lastAuth);
           return;
         }
@@ -368,8 +396,17 @@ function startDeviceLinkServer(opts = {}) {
           if (!id) return;
           const dev = state.devices.get(deviceId);
           if (!dev) return;
+          if (Number(msg.protocol) >= 2) {
+            try {
+              const ownerUserId = resolveOwnerPrincipal({ ok: true, user: { id: dev.userId } });
+              messageCenterService.getSession(ownerUserId, id);
+            } catch {
+              sendTo(ws, { type: 'session:error', sessionId: id, error: '无权访问该会话' });
+              return;
+            }
+          }
           dev.sessions.add(id);
-          sendTo(ws, { type: 'session:joined', sessionId: id, participants: [] });
+          sendTo(ws, { type: 'session:joined', sessionId: id, participants: [], protocol: PROTOCOL_VERSION });
           note('session-join', { deviceId, sessionId: id });
           return;
         }
@@ -379,6 +416,7 @@ function startDeviceLinkServer(opts = {}) {
           return;
         }
         default:
+          if (messageCenterDispatcher.handle(messageCenterContext(ws, deviceId), msg)) return;
           sendTo(ws, { type: 'error', error: `Unknown message type: ${msg.type}` });
       }
     });

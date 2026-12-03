@@ -76,6 +76,11 @@ const SQLITE_ASSETS = Object.freeze([
     label: '模型注册真源(默认绑定/窗口/能力/退役)',
     required: false,
   }),
+  Object.freeze({
+    rel: path.join('T0-authoritative', 'state', 'message-center.db'),
+    label: '跨会话消息中心真源(消息/已读/回放/通知偏好)',
+    required: false,
+  }),
 ]);
 
 // ── 排除:目录名(在数据家目录内任意深度命中即整棵剪掉)────────────────

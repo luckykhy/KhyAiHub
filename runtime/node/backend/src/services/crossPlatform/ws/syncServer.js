@@ -39,6 +39,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 
 const { getRegistry: getDeviceKeyRegistry } = require('./deviceSignatureAuth');
+const messageCenterDispatcher = require('./messageCenterDispatcher');
+const messageCenterService = require('../../messageCenter/messageCenterService');
+const { resolveOwnerPrincipal } = require('../../messageCenter/owner');
+const { PROTOCOL_VERSION } = require('../protocol');
 
 // 设备公钥登记表（断点二）。进程内单例：注册走 REST（有 req.user），
 // 校验走这里。没有它，设备签名分支只能 fail closed。
@@ -124,7 +128,7 @@ function _schedulePersistence() {
 function _registerClient(deviceId, ws, info) {
   _clients.set(deviceId, {
     ws,
-    userId: info.userId || 'anonymous',
+    userId: info.userId === null || info.userId === undefined ? 'anonymous' : info.userId,
     platform: info.platform,
     deviceName: info.deviceName || '',
     sessions: new Set(),
@@ -162,6 +166,20 @@ function _broadcastToUser(userId, message, excludeDeviceId = null) {
     }
   }
   return delivered;
+}
+
+function _messageCenterContext(ws, deviceId) {
+  const client = _clients.get(deviceId);
+  if (!client) return null;
+  return {
+    userId: client.userId,
+    deviceId,
+    platform: client.platform,
+    send: (message) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+    },
+    broadcast: (event, excludeDeviceId = null) => _broadcastToUser(client.userId, event, excludeDeviceId),
+  };
 }
 
 function _broadcastToPlatform(platform, message, excludeDeviceId = null, onlyUserId = null) {
@@ -325,8 +343,13 @@ function _completeAuth(ws, msg, { deviceId, platform, deviceName, userId, via })
     // 鉴权方式要报出来：PC 侧排障时「这条连接是签名进来的还是 token 进来的」
     // 决定了下一步看哪一边（设备密钥 / 账号令牌）。
     via,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   }));
+
+  if (Number(msg.protocol) >= 2) {
+    try { messageCenterDispatcher.sendReplay(_messageCenterContext(ws, deviceId)); } catch { /* durable replay remains available over REST */ }
+  }
 
   // Broadcast presence update
   _broadcastPresence();
@@ -346,6 +369,16 @@ function _handleSessionJoin(ws, msg, deviceId) {
 
   const client = _clients.get(deviceId);
   if (!client) return;
+
+  if (Number(msg.protocol) >= 2) {
+    try {
+      const ownerUserId = resolveOwnerPrincipal({ ok: true, user: { id: client.userId } });
+      messageCenterService.getSession(ownerUserId, sessionId);
+    } catch {
+      ws.send(JSON.stringify({ type: 'session:error', sessionId, error: '无权访问该会话' }));
+      return;
+    }
+  }
 
   // 对象级授权：会话有属主。他人不得加入（加入即拿到该会话全量 state）。
   const owner = _sessionOwners.get(sessionId);
@@ -699,6 +732,7 @@ function _handleConnection(ws, req) {
           _handleDeviceList(ws, msg, deviceId);
           break;
         default:
+          if (messageCenterDispatcher.handle(_messageCenterContext(ws, deviceId), msg)) break;
           ws.send(JSON.stringify({ type: 'error', error: `Unknown message type: ${msg.type}` }));
       }
     } catch (err) {
@@ -726,7 +760,7 @@ function _handleConnection(ws, req) {
   ws.send(JSON.stringify({
     type: 'hello',
     server: 'khy-os-cross-platform-sync',
-    protocol: 1,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   }));
 }

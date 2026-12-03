@@ -225,6 +225,11 @@ function _discoverDatabases() {
       path: resolveDataPath('taskboard.db'),
       critical: true,
     });
+    databases.push({
+      name: 'message-center.db',
+      path: getProjectDataPath('message-center.db'),
+      critical: true,
+    });
   } catch (err) {
     _logHealAudit({
       level: 'warn',
@@ -251,6 +256,11 @@ function _discoverDatabases() {
     databases.push({
       name: 'taskboard.db',
       path: path.join(khyDir, 'taskboard.db'),
+      critical: true,
+    });
+    databases.push({
+      name: 'message-center.db',
+      path: path.join(khyDir, 'T0-authoritative', 'state', 'message-center.db'),
       critical: true,
     });
   }

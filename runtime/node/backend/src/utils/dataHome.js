@@ -55,6 +55,8 @@ const DATA_PATHS = {
   // 与 taskboard.db 同档（T0-authoritative/state）：丢了不能从代码重建，只能从
   // bundled snapshot 重新播种，而 snapshot 是快照不是真源。
   'model-registry.db': 'T0-authoritative/state/model-registry.db',
+  // 跨会话消息中心真源：消息、未读游标、回放游标与通知偏好均不可由代码重建。
+  'message-center.db': 'T0-authoritative/state/message-center.db',
   khyquant: 'T1-domains/_unsorted/khyquant',
   memory: 'T1-domains/memory/memory',
   cognitive_snapshots: 'T1-domains/memory/cognitive_snapshots',
