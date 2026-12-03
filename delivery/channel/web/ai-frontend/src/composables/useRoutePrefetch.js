@@ -31,6 +31,7 @@ export const viewLoaders = {
   // 用户中心
   '/home': () => import('@/views/UserHome.vue'),
   '/chat': () => import('@/views/AIChat.vue'),
+  '/messages': () => import('@/views/MessageCenter.vue'),
   '/prompts': () => import('@/views/PromptLibrary.vue'),
   '/features': () => import('@/views/FeatureCatalog.vue'),
   '/downloads': () => import('@/views/Downloads.vue'),

@@ -30,6 +30,7 @@ import {
   Key,
   Link,
   Lock,
+  Message,
   Monitor,
   Money,
   PriceTag,
@@ -66,6 +67,7 @@ export const NAV = [
         desc: '与小K对话：写代码、读图、查资料',
       },
       { path: '/features', label: '功能索引', icon: Guide, section: '对话与创作', desc: '按类别浏览 khy 的全部能力' },
+      { path: '/messages', label: '消息中心', icon: Message, section: '对话与创作', desc: '跨会话消息、未读与通知偏好' },
       { path: '/prompts', label: '提示词库', icon: Collection, section: '对话与创作', desc: '保存与复用常用提示词' },
       {
         path: '/projects',

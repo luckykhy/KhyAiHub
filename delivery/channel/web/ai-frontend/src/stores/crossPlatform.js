@@ -28,6 +28,9 @@ export const useCrossPlatformStore = defineStore('crossPlatform', () => {
     sessionStates,
     notifications,
     unreadNotifications,
+    messageCenterEvents,
+    messageCenterReplay,
+    messageCenterReset,
     lastError,
   } = cp;
 
@@ -106,6 +109,13 @@ export const useCrossPlatformStore = defineStore('crossPlatform', () => {
     cp.clearNotifications();
   }
 
+  function sendCenterMessage(input) { cp.sendCenterMessage(input); }
+  function markCenterRead(input) { cp.markCenterRead(input); }
+  function replayCenter(input) { cp.replayCenter(input); }
+  function ackCenter(input) { cp.ackCenter(input); }
+  function updateCenterNotification(input) { cp.updateCenterNotification(input); }
+  function updateCenterPreferences(input) { cp.updateCenterPreferences(input); }
+
   return {
     // State
     isInitialized,
@@ -124,6 +134,9 @@ export const useCrossPlatformStore = defineStore('crossPlatform', () => {
     sessionStates,
     notifications,
     unreadNotifications,
+    messageCenterEvents,
+    messageCenterReplay,
+    messageCenterReset,
     lastError,
     // Actions
     init,
@@ -140,5 +153,11 @@ export const useCrossPlatformStore = defineStore('crossPlatform', () => {
     acceptHandoff,
     markNotificationRead,
     clearNotifications,
+    sendCenterMessage,
+    markCenterRead,
+    replayCenter,
+    ackCenter,
+    updateCenterNotification,
+    updateCenterPreferences,
   };
 });

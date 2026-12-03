@@ -1,11 +1,8 @@
 'use strict';
 
 /**
- * protocol.js — Cross-platform sync protocol constants and message builders.
- *
- * Single source of truth for ALL four platforms.
- * Located at: services/backend/src/services/crossPlatform/protocol.js
- * Other platforms access via NTFS junction: crossPlatform/shared/protocol.js
+ * protocol.cjs — Node-facing copy of the cross-platform protocol.
+ * Must stay shape-equivalent with protocol.js and the backend protocol module.
  *
  * @module services/crossPlatform/protocol
  */
@@ -20,6 +17,12 @@ const ClientMessageTypes = Object.freeze({
   MESSAGE_SEND: 'message:send',
   COMMAND_ROUTE: 'command:route',
   DEVICE_LIST: 'device:list',
+  MESSAGE_CENTER_SEND: 'message:center:send',
+  MESSAGE_CENTER_READ: 'message:center:read',
+  MESSAGE_CENTER_REPLAY: 'message:center:replay',
+  MESSAGE_CENTER_ACK: 'message:center:ack',
+  MESSAGE_CENTER_NOTIFICATION_UPDATE: 'message:center:notification:update',
+  MESSAGE_CENTER_PREFERENCES_UPDATE: 'message:center:preferences:update',
 });
 
 // ── Message types (Server → Client) ─────────────────────────────────
@@ -36,6 +39,12 @@ const ServerMessageTypes = Object.freeze({
   DEVICE_LIST: 'device:list',
   NOTIFICATION: 'notification',
   ERROR: 'error',
+  MESSAGE_CENTER_ACK: 'message:center:ack',
+  MESSAGE_CENTER_EVENT: 'message:center:event',
+  MESSAGE_CENTER_REPLAY: 'message:center:replay',
+  MESSAGE_CENTER_SNAPSHOT: 'message:center:snapshot',
+  MESSAGE_CENTER_RESET: 'message:center:reset',
+  MESSAGE_CENTER_ERROR: 'message:center:error',
 });
 
 // ── Platform identifiers ─────────────────────────────────────────────
@@ -57,7 +66,8 @@ const ConnectionState = Object.freeze({
 });
 
 // ── Protocol version ────────────────────────────────────────────────
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 2;
+const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([1, PROTOCOL_VERSION]);
 
 // ── Envelope builders ────────────────────────────────────────────────
 
@@ -78,6 +88,7 @@ function authMessage({ token, deviceId, platform, deviceName, userId, capabiliti
 function pingMessage() {
   return {
     type: ClientMessageTypes.PING,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -86,6 +97,7 @@ function sessionJoinMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_JOIN,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -94,6 +106,7 @@ function sessionLeaveMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_LEAVE,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -103,6 +116,7 @@ function sessionUpdateMessage(sessionId, delta) {
     type: ClientMessageTypes.SESSION_UPDATE,
     sessionId,
     delta,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -113,6 +127,7 @@ function messageSendMessage({ targetDeviceId, targetPlatform, payload }) {
     targetDeviceId,
     targetPlatform,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -123,6 +138,7 @@ function commandRouteMessage({ targetPlatform, command, payload }) {
     targetPlatform,
     command,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -130,8 +146,42 @@ function commandRouteMessage({ targetPlatform, command, payload }) {
 function deviceListMessage() {
   return {
     type: ClientMessageTypes.DEVICE_LIST,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
+}
+
+function messageCenterFrame(type, payload = {}) {
+  return {
+    type,
+    protocol: PROTOCOL_VERSION,
+    timestamp: Date.now(),
+    ...payload,
+  };
+}
+
+function messageCenterSendMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_SEND, input);
+}
+
+function messageCenterReadMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_READ, input);
+}
+
+function messageCenterReplayMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_REPLAY, input);
+}
+
+function messageCenterAckMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_ACK, input);
+}
+
+function messageCenterNotificationUpdate(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_NOTIFICATION_UPDATE, input);
+}
+
+function messageCenterPreferencesUpdate(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_PREFERENCES_UPDATE, input);
 }
 
 // ── Message parser ──────────────────────────────────────────────────
@@ -163,6 +213,7 @@ module.exports = {
   PLATFORMS,
   ConnectionState,
   PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
   authMessage,
   pingMessage,
   sessionJoinMessage,
@@ -171,6 +222,12 @@ module.exports = {
   messageSendMessage,
   commandRouteMessage,
   deviceListMessage,
+  messageCenterSendMessage,
+  messageCenterReadMessage,
+  messageCenterReplayMessage,
+  messageCenterAckMessage,
+  messageCenterNotificationUpdate,
+  messageCenterPreferencesUpdate,
   parseMessage,
   isServerMessage,
   isClientMessage,
