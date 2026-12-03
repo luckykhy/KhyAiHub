@@ -12,6 +12,7 @@ const {
   PLATFORMS,
   ConnectionState,
   PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
   authMessage,
   pingMessage,
   sessionJoinMessage,
@@ -20,6 +21,8 @@ const {
   messageSendMessage,
   commandRouteMessage,
   deviceListMessage,
+  messageCenterSendMessage,
+  messageCenterReplayMessage,
   parseMessage,
   isServerMessage,
   isClientMessage,
@@ -36,6 +39,10 @@ describe('protocol — constants', () => {
     expect(ClientMessageTypes.MESSAGE_SEND).toBe('message:send');
     expect(ClientMessageTypes.COMMAND_ROUTE).toBe('command:route');
     expect(ClientMessageTypes.DEVICE_LIST).toBe('device:list');
+    expect(ClientMessageTypes.MESSAGE_CENTER_SEND).toBe('message:center:send');
+    expect(ClientMessageTypes.MESSAGE_CENTER_READ).toBe('message:center:read');
+    expect(ClientMessageTypes.MESSAGE_CENTER_REPLAY).toBe('message:center:replay');
+    expect(ClientMessageTypes.MESSAGE_CENTER_ACK).toBe('message:center:ack');
   });
 
   test('ServerMessageTypes are frozen', () => {
@@ -44,6 +51,10 @@ describe('protocol — constants', () => {
     expect(ServerMessageTypes.AUTH_ERROR).toBe('auth:error');
     expect(ServerMessageTypes.PONG).toBe('pong');
     expect(ServerMessageTypes.ERROR).toBe('error');
+    expect(ServerMessageTypes.MESSAGE_CENTER_EVENT).toBe('message:center:event');
+    expect(ServerMessageTypes.MESSAGE_CENTER_REPLAY).toBe('message:center:replay');
+    expect(ServerMessageTypes.MESSAGE_CENTER_SNAPSHOT).toBe('message:center:snapshot');
+    expect(ServerMessageTypes.MESSAGE_CENTER_RESET).toBe('message:center:reset');
   });
 
   test('PLATFORMS and ConnectionState are frozen', () => {
@@ -54,6 +65,8 @@ describe('protocol — constants', () => {
   test('PROTOCOL_VERSION is a number', () => {
     expect(typeof PROTOCOL_VERSION).toBe('number');
     expect(PROTOCOL_VERSION).toBeGreaterThan(0);
+    expect(PROTOCOL_VERSION).toBe(2);
+    expect(SUPPORTED_PROTOCOL_VERSIONS).toEqual([1, 2]);
   });
 });
 
@@ -136,6 +149,22 @@ describe('protocol — client message builders', () => {
     expect(msg.type).toBe('device:list');
     expect(typeof msg.timestamp).toBe('number');
   });
+
+  test('message center builders use protocol v2', () => {
+    const send = messageCenterSendMessage({
+      sessionId: 's1',
+      clientMessageId: 'c1',
+      body: 'hello',
+    });
+    expect(send.type).toBe('message:center:send');
+    expect(send.protocol).toBe(2);
+    expect(send.sessionId).toBe('s1');
+
+    const replay = messageCenterReplayMessage({ afterEventSeq: 10, limit: 50 });
+    expect(replay.type).toBe('message:center:replay');
+    expect(replay.afterEventSeq).toBe(10);
+    expect(replay.limit).toBe(50);
+  });
 });
 
 describe('protocol — parseMessage', () => {
@@ -173,6 +202,7 @@ describe('protocol — type guards', () => {
   test('isServerMessage recognises server messages', () => {
     expect(isServerMessage({ type: 'auth:ok' })).toBe(true);
     expect(isServerMessage({ type: 'pong' })).toBe(true);
+    expect(isServerMessage({ type: 'message:center:event' })).toBe(true);
     expect(isServerMessage({ type: 'auth' })).toBe(false);
     expect(isServerMessage({ type: 'unknown' })).toBe(false);
   });
@@ -180,6 +210,7 @@ describe('protocol — type guards', () => {
   test('isClientMessage recognises client messages', () => {
     expect(isClientMessage({ type: 'auth' })).toBe(true);
     expect(isClientMessage({ type: 'ping' })).toBe(true);
+    expect(isClientMessage({ type: 'message:center:send' })).toBe(true);
     expect(isClientMessage({ type: 'auth:ok' })).toBe(false);
     expect(isClientMessage({ type: 'unknown' })).toBe(false);
   });
