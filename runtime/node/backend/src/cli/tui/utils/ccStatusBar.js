@@ -22,9 +22,10 @@
  * 参考：[DESIGN-ARCH-081] Phase 2 布局结构迁移 · DESIGN-ARCH-103 H6（记账与画同源）
  */
 
-const { visWidth, clipCell } = require('../wrapCell');
-const { STATUS_SEPARATOR } = require('./ccLayout');
 const { CC_COLORS } = require('../theme/ccTheme');
+const { visWidth, clipCell } = require('../wrapCell');
+
+const { STATUS_SEPARATOR } = require('./ccLayout');
 
 /**
  * 6 个后端 profile → 4 级简单模式显示（ZCode 对齐）。
@@ -76,16 +77,19 @@ function lineWidth(segments) {
  */
 function buildStatusSegments(o) {
   const cols = Math.max(1, Math.floor(Number(o.cols) || 80));
-  const contextStr = String(o.contextStr == null ? '' : o.contextStr);
-  const contextPct = String(o.contextPct == null ? '' : o.contextPct)
+  const contextStr = String(o.contextStr === null || o.contextStr === undefined ? '' : o.contextStr);
+  const contextPct = String(o.contextPct === null || o.contextPct === undefined ? '' : o.contextPct)
     || (contextStr.match(/\d+%/g) || [])[0] || contextStr;
 
   // 全量片段（顺序 = 原 CcStatusLine 的顺序，语义不变）
   const all = [];
-  all.push({ key: 'model', text: String(o.modelName == null ? '' : o.modelName), color: undefined });
+  all.push({ key: 'model', text: String(o.modelName === null || o.modelName === undefined ? '' : o.modelName), color: undefined });
+  if (Number(o.unreadCount) > 0) {
+    all.push({ key: 'messages', text: `✉ ${Number(o.unreadCount)}`, color: CC_COLORS.warning });
+  }
   all.push({ key: 'context', text: contextStr, color: o.contextColor });
   if (Number(o.cost) > 0) {
-    all.push({ key: 'cost', text: String(o.costStr == null ? '' : o.costStr), color: undefined });
+    all.push({ key: 'cost', text: String(o.costStr === null || o.costStr === undefined ? '' : o.costStr), color: undefined });
   }
   if (o.vimMode) {
     all.push({
@@ -134,6 +138,7 @@ function buildStatusSegments(o) {
   // 丢弃顺序：先丢「锦上添花」，最后才动模型/上下文/模式。
   // 每一档 = 一个要丢的 key；'context→pct' 是**缩写**而不是删除。
   const TIERS = [
+    ['messages'],
     ['mcp'],
     ['cache'],
     ['estimate'],

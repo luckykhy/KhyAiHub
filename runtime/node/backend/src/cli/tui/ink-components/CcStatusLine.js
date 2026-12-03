@@ -21,16 +21,17 @@
  */
 
 const React = require('react');
+
 const { Text, Box } = require('../inkRuntime').get();
 const { CC_COLORS } = require('../theme/ccTheme');
-const { STATUS_SEPARATOR } = require('../utils/ccLayout');
+const { getContextWindow } = require('../utils/ccContextWindows');
 const {
   formatModelName,
   formatContext,
   formatCost,
   getContextStatus,
 } = require('../utils/ccFormatters');
-const { getContextWindow } = require('../utils/ccContextWindows');
+const { STATUS_SEPARATOR } = require('../utils/ccLayout');
 const { buildStatusSegments } = require('../utils/ccStatusBar');
 
 // STATUS_SEPARATOR 自带两侧空格（' │ '），与 ccStatusBar 的宽度测算同一把尺子。
@@ -49,6 +50,7 @@ function CcStatusLine({
   cacheHitRate = null, // 缓存命中率（0-100），null 表示不可用
   vimMode = null, // Vim 模式：'normal' | 'insert' | 'visual' | null
   taskEstimate = null, // 任务时间预估（如 '2m', '9h', '1d'）
+  unreadCount = 0, // 跨会话未读消息数
 }) {
   const contextTotal = getContextWindow(modelId);
   const contextStatus = getContextStatus(contextUsed, contextTotal);
@@ -66,6 +68,7 @@ function CcStatusLine({
     permissionProfile,
     cacheHitRate,
     mcpStatus,
+    unreadCount,
   });
 
   return renderSegments(segments);

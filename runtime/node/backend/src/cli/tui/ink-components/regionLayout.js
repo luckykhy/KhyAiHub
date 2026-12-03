@@ -190,6 +190,7 @@ const OWNING_OVERLAYS = Object.freeze({
   // paramPanel — /命令的参数面板(2026-10-10)。与 formFlow 同档:高度随规格数
   // (1~2 个参数 + 5 条候选窗口 ≈ 12 行)内容相关、未实测贴顶,故 hideChrome=false。
   paramPanel: { region: REGION.OVERLAY, ownsInput: true, hideChrome: false },
+  messageCenter: { region: REGION.OVERLAY, ownsInput: true, hideChrome: true },
 });
 
 // ── 覆盖层判定(供 App.js / overlayLiveBudget 共用)─────────────────────────
