@@ -1,0 +1,24 @@
+{
+  "name": "message-center",
+  "domain": "D1",
+  "mayDependOn": ["D1", "D2", "D3"],
+  "fanIn": 0,
+  "fanInEvidence": [],
+  "tests": [
+    "runtime/node/backend/tests/services/messageCenter/schema.test.js",
+    "runtime/node/backend/tests/services/messageCenter/service.test.js",
+    "runtime/node/backend/tests/routes/messageCenter.test.js"
+  ],
+  "lifecycle": {
+    "stage": "staged",
+    "since": "2026-12-03",
+    "provenance": "recorded-at-creation"
+  },
+  "_lifecycle_note": "staged：消息中心权威存储、API 与跨端回放协议按新单元登记，等待真实三端联调后复核晋级。",
+  "contract": {
+    "purpose": "Khy 内部会话消息、未读/回放游标、通知与偏好的单一权威。",
+    "ioOwner": "message-center.db 经 utils/dataHome 解析；所有写入先提交 SQLite，再发布尽力而为的实时事件。",
+    "gates": "所有公开操作必须携带可信 owner；跨用户对象统一 404；协议 v2 保留 v1 兼容。",
+    "coverage_note": "单元级契约不替代逐文件测试；消息顺序、幂等、回放与隔离以 tests/services/messageCenter 为准。"
+  }
+}
