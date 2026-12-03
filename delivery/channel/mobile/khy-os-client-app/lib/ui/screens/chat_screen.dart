@@ -5,6 +5,7 @@ import '../../data/models/models.dart';
 import '../../core/gateway/ai_gateway.dart';
 import '../../core/gateway/provider_adapter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:go_router/go_router.dart';
 
 /// 聊天屏幕
 class ChatScreen extends ConsumerStatefulWidget {
@@ -112,6 +113,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         title: const Text('khy-os Chat'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.mark_email_unread_outlined),
+            onPressed: () => context.push('/messages'),
+            tooltip: '消息中心',
+          ),
           IconButton(
             icon: const Icon(Icons.add_comment_outlined),
             onPressed: () {

@@ -9,6 +9,7 @@ import 'package:khy_os_client/core/gateway/amoo_bridge_adapter.dart';
 import 'package:khy_os_client/core/services/app_logger.dart';
 import 'package:khy_os_client/core/services/bridge_link_tls.dart';
 import 'package:khy_os_client/core/services/console_service.dart';
+import 'package:khy_os_client/core/services/message_center_codec.dart';
 
 /// 出向链路：设备主动连服务端的一条长连接。
 ///
@@ -61,6 +62,15 @@ class BridgeLink {
 
   /// 未完成会话：重连后按它续接（T3 的「会话续接，无重复执行」）。
   String _sessionId = '';
+  WebSocketChannel? _socket;
+  final _messageCenterController = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get messageCenterEvents => _messageCenterController.stream;
+
+  void sendMessageCenterFrame(Map<String, dynamic> frame) {
+    final socket = _socket;
+    if (socket == null) return;
+    socket.sink.add(jsonEncode(MessageCenterCodec.frame(frame['type'] as String, frame)));
+  }
 
   /// 本会话的 msg_id 账本（T15）。复用 K-20 的既有实现，只在本进程内有效——
   /// 进程重启后服务端的重投本来就该重新执行一次（那是新的会话）。
@@ -120,6 +130,7 @@ class BridgeLink {
       try {
         // wss 走内置指纹 pin（bridge_link_tls.dart）；ws 明文按旧路径直连。
         ch = connectLink(Uri.parse(cfg.endpoint));
+        _socket = ch;
         await ch.ready.timeout(const Duration(seconds: 10));
         _connected = true;
         _connectedAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -151,12 +162,13 @@ class BridgeLink {
           'sig': cfg.sig,
           'platform': cfg.platform,
           'deviceName': cfg.deviceName,
+          'protocol': MessageCenterCodec.protocolVersion,
         }));
         // 连上立刻要一次 pong：否则「已连接但还没有往返证据」这段空窗里，
         // status.json 只能报 link=file（这是对的，但会让恢复看起来慢半拍）。
         ch.sink.add(jsonEncode({'type': 'ping', 'ts': DateTime.now().millisecondsSinceEpoch}));
         if (_sessionId.isNotEmpty) {
-          ch.sink.add(jsonEncode({'type': 'session:join', 'sessionId': _sessionId}));
+          ch.sink.add(jsonEncode({'type': 'session:join', 'sessionId': _sessionId, 'protocol': MessageCenterCodec.protocolVersion}));
         }
         // 这里只报「还没鉴权」，不报 connected=true。
         //
@@ -264,6 +276,7 @@ class BridgeLink {
         ping?.cancel();
         authTimer?.cancel();
         _sessionDone = null;
+        _socket = null;
         _connected = false;
         // 连接没了，鉴权结论也就不成立了：留着 ok 会让下一次「刚连上还没验」
         // 的一瞬间被当成已鉴权。
@@ -312,6 +325,9 @@ class BridgeLink {
       _authCode = '';
       // 只有这里才把退避打回最小档：身份被接受 = 这条链路真的能用了。
       _backoffSec = 1;
+      if ((msg['protocol'] as num?)?.toInt() == MessageCenterCodec.protocolVersion) {
+        _socket?.sink.add(jsonEncode(MessageCenterCodec.frame(MessageCenterCodec.replay, {'limit': 100})));
+      }
       unawaited(_report(connected: true));
       return;
     }
@@ -339,6 +355,17 @@ class BridgeLink {
       // pong 只证明「对面会说话」，不证明「对面认我」。未鉴权时只记时间，
       // 不报 connected=true——否则假对端回个 pong 就能把状态刷成在线。
       if (_authed) unawaited(_report(connected: true));
+      return;
+    }
+    if (const [
+      MessageCenterCodec.serverAck,
+      MessageCenterCodec.serverEvent,
+      MessageCenterCodec.serverReplay,
+      MessageCenterCodec.serverSnapshot,
+      MessageCenterCodec.serverReset,
+      MessageCenterCodec.serverError,
+    ].contains(type)) {
+      _messageCenterController.add(msg);
       return;
     }
     if (type == 'command') {
