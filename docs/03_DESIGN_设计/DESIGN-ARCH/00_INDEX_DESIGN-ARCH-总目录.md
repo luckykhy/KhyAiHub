@@ -250,3 +250,4 @@
 | [[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻](<[DESIGN-ARCH-236] 任务终态前台返回与胶囊常驻.md>) | 任务终态导航 | 身份完整终态总线 + run 级防串台；前台 done/error 自动返回原会话，后台/锁屏只保留胶囊与通知等点击；冷启动恢复不补导航；单槽 handoff、frozen 副屏、原生四态胶囊；单一任务悬浮窗、1.5s 宽限与交互延期、复制/分享/新任务；Dart 定向测试与关键真机场景通过 |
 | [[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁](<[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁.md>) | Amoo 单 APK 整合 | 实施中：Amoo-only VPN + PC relay/on-device 双 MITM、运行时本机令牌与内置提供商、Apex 内迁及隐藏 API 回退、旧 APK 验证后移除；CA 信任与 target-36 隐藏 API 为真机硬门槛 |
 | [[DESIGN-ARCH-238] 桥与任务胶囊统一悬浮窗](<[DESIGN-ARCH-238] 桥与任务胶囊统一悬浮窗.md>) | 统一悬浮窗 | 已实现，核心真机场景通过：TaskStatusOverlayService 成为唯一 overlay 所有者，桥渲染迁移为 BridgeOverlayContent；任务/桥双页签、内容开关、统一关闭、焦点与 IME 协调；无新增权限 |
+| [[DESIGN-ARCH-243] 跨设备会话消息中心](<[DESIGN-ARCH-243] 跨设备会话消息中心.md>) | 消息中心 | 已实施：SQLite 权威存储、canonical session/alias、用户已读与设备回放游标、持久通知/偏好、v2 跨设备协议、会话级 Agent 注入、TUI/Web/Mobile 三端消息中心；保留 90/180/30 天，打开即已读，手机前台同步 |
