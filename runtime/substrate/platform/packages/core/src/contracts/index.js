@@ -13,4 +13,5 @@ module.exports = {
   ...require('./schemas/plugin.schema'),
   ...require('./schemas/error.schema'),
   ...require('./collaboration'),
+  ...require('./message-center'),
 };
