@@ -829,6 +829,37 @@ async function runToolUseLoop(userMessage, options = {}) {
     _turnId = null;
   }
 
+  // Optional session-scoped message-center runtime. When the host supplies a
+  // trusted owner context, teammate messages are persisted and injected only
+  // into this session; otherwise the legacy process-local bus remains unchanged.
+  let _messageCenterRuntime = null;
+  const _messageCenterHostContext = options && options.messageCenterContext;
+  if (_messageCenterHostContext && _messageCenterHostContext.ownerUserId && traceSessionId) {
+    try {
+      const _mc = require('../messageCenter/messageCenterService');
+      const _mcSession = _mc.resolveSession({
+        ownerUserId: _messageCenterHostContext.ownerUserId,
+        identityKind: 'trace_session',
+        identityValue: traceSessionId,
+        descriptor: { title: _messageCenterHostContext.title || traceSessionId, sourceKind: 'cli' },
+        createIfMissing: true,
+      });
+      const _mcRuntimeId = String(_messageCenterHostContext.runtimeId || `${process.pid}:${requestId}`);
+      const _mcClaimed = _mc.claimRuntime(_messageCenterHostContext.ownerUserId, _mcSession.session_id, _mcRuntimeId);
+      _messageCenterRuntime = {
+        service: _mc,
+        ownerUserId: _messageCenterHostContext.ownerUserId,
+        sessionId: _mcSession.session_id,
+        runtimeId: _mcRuntimeId,
+        runtimeGeneration: _mcClaimed.runtime_generation,
+        turnId: String(_turnId || requestId),
+      };
+    } catch {
+      _messageCenterRuntime = null;
+    }
+  }
+  let _pendingMessageCenterConsumption = null;
+
   // ── 循环 journal（审计 T1）────────────────────────────────────────────────
   // 逐轮追加的持久轨迹，按 **runId** 分文件（不是按 cwd——按 cwd 单槽会被同目录
   // 并发会话互相覆盖，那正是 T1 的根因）。崩溃时留下一份「跑到第几轮、做过什么」
@@ -2611,12 +2642,32 @@ async function runToolUseLoop(userMessage, options = {}) {
       }
 
       // ── s15: teammate lead-inbox injection ────────────────────────────
-      // Drain any messages teammates sent to the lead since the last turn and
-      // inject them as <teammate-message> blocks into this turn's message. This
-      // is the keystone that makes teammates multi-turn collaborators rather than
-      // fire-and-forget sub-agents. Best-effort: never block the main loop.
+      // Prefer the durable, session-scoped message center when the host supplied
+      // a trusted runtime context. The legacy process-local bus remains the
+      // compatibility path for callers without that context.
       try {
-        const _teamText = require('../../tools/teammateBus').collectTeammateMessagesAsText();
+        let _teamText = null;
+        let _teammateCount = 0;
+        if (_messageCenterRuntime) {
+          const _consumed = _messageCenterRuntime.service.consumeMessages({
+            ownerUserId: _messageCenterRuntime.ownerUserId,
+            sessionId: _messageCenterRuntime.sessionId,
+            runtimeId: _messageCenterRuntime.runtimeId,
+            runtimeGeneration: _messageCenterRuntime.runtimeGeneration,
+            turnId: _messageCenterRuntime.turnId,
+          });
+          _teammateCount = _consumed.messages.length;
+          if (_teammateCount > 0) {
+            _teamText = _consumed.messages.map((m) => {
+              const tag = m.kind && m.kind !== 'agent' ? ` type="${m.kind}"` : '';
+              return `<teammate-message from="${m.sender_name}"${tag}>\n${m.body_text}\n</teammate-message>`;
+            }).join('\n');
+            _pendingMessageCenterConsumption = _messageCenterRuntime;
+          }
+        } else {
+          _teamText = require('../../tools/teammateBus').collectTeammateMessagesAsText();
+          _teammateCount = _teamText ? 1 : 0;
+        }
         if (_teamText) {
           currentMessage = `${_teamText}\n\n${currentMessage || ''}`;
           if (onToolResult) {
@@ -2626,7 +2677,9 @@ async function runToolUseLoop(userMessage, options = {}) {
               { success: true },
               iteration,
               0,
-              'teammate message(s) received'
+              _messageCenterRuntime
+                ? `${_teammateCount} session message(s) received`
+                : 'teammate message(s) received'
             );
           }
         }
@@ -2978,6 +3031,19 @@ async function runToolUseLoop(userMessage, options = {}) {
           lastActivityTime = Date.now();
         }
         aiResult = _guardVerdict.aiResult;
+      }
+      if (_pendingMessageCenterConsumption && aiResult) {
+        try {
+          _pendingMessageCenterConsumption.service.completeConsumption({
+            ownerUserId: _pendingMessageCenterConsumption.ownerUserId,
+            sessionId: _pendingMessageCenterConsumption.sessionId,
+            runtimeGeneration: _pendingMessageCenterConsumption.runtimeGeneration,
+            turnId: _pendingMessageCenterConsumption.turnId,
+          });
+        } catch {
+          /* at-least-once replay will reconcile an uncertain consumption */
+        }
+        _pendingMessageCenterConsumption = null;
       }
       _forceNoToolsNext = false;
 

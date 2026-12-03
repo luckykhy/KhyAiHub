@@ -184,6 +184,25 @@ function deleteTeammate(id) {
   return true;
 }
 
+function _persistOrdinaryMessage(context, { from, fromName, message, type, metadata }) {
+  if (!context || !context.ownerUserId || !context.sessionId || (type && type !== 'message')) return null;
+  try {
+    const mc = require('../services/messageCenter/messageCenterService');
+    return mc.sendMessage({
+      ownerUserId: context.ownerUserId,
+      sessionId: context.sessionId,
+      kind: 'agent',
+      senderKind: from === LEAD_ID ? 'user' : 'agent',
+      senderId: from,
+      senderName: fromName || from,
+      body: String(message === null || message === undefined ? '' : message),
+      metadata: metadata && typeof metadata === 'object' ? metadata : {},
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Send a message to a teammate's inbox (lead -> teammate, or peer -> teammate).
  * Uses A2A protocol when available, with legacy inbox as fallback.
@@ -193,6 +212,7 @@ function deleteTeammate(id) {
  * @param {string} [fromName='lead']
  * @param {string} [type='message']     s16 protocol type, e.g. 'shutdown_request'
  * @param {object} [metadata=null]       s16 correlation payload, e.g. { requestId }
+ * @param {object} [context=null]        optional durable message-center target context
  * @returns {boolean} true if the teammate exists and the message was queued.
  */
 function sendToTeammate(
@@ -201,8 +221,11 @@ function sendToTeammate(
   from = LEAD_ID,
   fromName = 'lead',
   type = 'message',
-  metadata = null
+  metadata = null,
+  context = null
 ) {
+  const persisted = _persistOrdinaryMessage(context, { from, fromName, message, type, metadata });
+  if (persisted) return true;
   const inbox = _inboxes.get(id);
   if (!inbox) {
     return false;
@@ -210,7 +233,7 @@ function sendToTeammate(
   inbox.push({
     from,
     fromName,
-    message: String(message == null ? '' : message),
+    message: String(message === null || message === undefined ? '' : message),
     type: type || 'message',
     metadata: metadata || null,
     ts: Date.now(),
@@ -249,12 +272,15 @@ function drainTeammateInbox(id) {
  * @param {string} message
  * @param {string} [type='message']
  * @param {object} [metadata=null]
+ * @param {object} [context=null]        optional durable message-center target context
  */
-function sendToLead(from, fromName, message, type = 'message', metadata = null) {
+function sendToLead(from, fromName, message, type = 'message', metadata = null, context = null) {
+  const persisted = _persistOrdinaryMessage(context, { from, fromName, message, type, metadata });
+  if (persisted) return;
   _leadInbox.push({
     from,
     fromName: fromName || from,
-    message: String(message == null ? '' : message),
+    message: String(message === null || message === undefined ? '' : message),
     type: type || 'message',
     metadata: metadata || null,
     ts: Date.now(),

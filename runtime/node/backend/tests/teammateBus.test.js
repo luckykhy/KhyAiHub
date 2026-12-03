@@ -13,8 +13,12 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const bus = require('../src/tools/teammateBus');
+const messageCenter = require('../src/services/messageCenter/messageCenterService');
 const TeamCreateTool = require('../src/tools/TeamCreateTool');
 const TeamDeleteTool = require('../src/tools/TeamDeleteTool');
 const SendMessage = require('../src/tools/SendMessageTool');
@@ -110,6 +114,30 @@ describe('s15 —message flow', () => {
 
   test('sendToTeammate on an unknown id fails cleanly', () => {
     expect(bus.sendToTeammate('team_nope', 'hi')).toBe(false);
+  });
+
+  test('ordinary messages with session context persist without entering the legacy inbox', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'khy-mc-bus-'));
+    process.env.KHY_MESSAGE_CENTER_DB = path.join(dir, 'message-center.db');
+    messageCenter._resetForTest();
+    try {
+      const session = messageCenter.resolveSession({
+        ownerUserId: 'user:7',
+        identityKind: 'cli_session',
+        identityValue: 'cli-1',
+        createIfMissing: true,
+      });
+      bus.sendToLead('team_1', 'Worker', 'durable hello', 'message', null, {
+        ownerUserId: 'user:7',
+        sessionId: session.session_id,
+      });
+      expect(bus.drainLeadInbox()).toHaveLength(0);
+      expect(messageCenter.listMessages('user:7', session.session_id)).toHaveLength(1);
+    } finally {
+      messageCenter._resetForTest();
+      delete process.env.KHY_MESSAGE_CENTER_DB;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
