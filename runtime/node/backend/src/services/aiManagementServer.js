@@ -2246,6 +2246,14 @@ require('./aiManagementConversationsPrompts').setConversationsPromptsDeps({
   getToolCalling,
 });
 
+// ── Cross-session message center (owner-scoped REST) ───────────────────────
+const { handleMessageCenterRequest } = require('./aiManagementMessageCenter');
+require('./aiManagementMessageCenter').setMessageCenterDeps({
+  sendJson,
+  parseBody,
+  authenticateRequest,
+});
+
 // ── 每用户编码项目工作区(REST 处理器,已抽取为叶子 ./aiManagementProjects.js)──
 // 全部可变态(_projectStore)私有于叶子。反向边 sendJson/sendError/parseBody/authenticateRequest
 // 经 setProjectsDeps 注入。routeRequest 直接分派的处理器按**同名 re-import** 接回。
@@ -2361,6 +2369,10 @@ async function routeRequest(req, res, pathname, searchParams) {
   }
   if (method === 'GET' && pathname === '/api/auth/me') {
     return handleAuthMe(req, res);
+  }
+
+  if (pathname.startsWith('/api/message-center')) {
+    return handleMessageCenterRequest(req, res, pathname, searchParams);
   }
 
   // Admin namespace must be matched BEFORE the /api/ai-gateway namespace below,

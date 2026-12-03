@@ -1,5 +1,7 @@
 'use strict';
 
+const WebSocket = require('ws');
+
 /**
  * wsClientCore.js — Shared WebSocket client core for 4-platform sync.
  *
@@ -29,6 +31,12 @@ const {
   messageSendMessage,
   commandRouteMessage,
   deviceListMessage,
+  messageCenterSendMessage,
+  messageCenterReadMessage,
+  messageCenterReplayMessage,
+  messageCenterAckMessage,
+  messageCenterNotificationUpdate,
+  messageCenterPreferencesUpdate,
 } = require('./protocol');
 
 const DEFAULT_RECONNECT_INTERVAL_MS = 5000;
@@ -46,7 +54,7 @@ function createWsClientCore(adapter) {
   let _reconnectInterval = DEFAULT_RECONNECT_INTERVAL_MS;
   let _reconnectTimer = null;
   let _pingTimer = null;
-  let _joinedSessions = new Set();
+  const _joinedSessions = new Set();
 
   const _devices = [];
   const _sessions = {};
@@ -104,6 +112,7 @@ function createWsClientCore(adapter) {
           _send(sessionJoinMessage(sessionId));
         }
         if (adapter.onAuthenticated) adapter.onAuthenticated(msg);
+        if (Number(msg.protocol) >= 2) _send(messageCenterReplayMessage({ limit: 100 }));
         break;
       case ServerMessageTypes.AUTH_ERROR:
         _setState(ConnectionState.ERROR);
@@ -147,6 +156,24 @@ function createWsClientCore(adapter) {
           read: false,
         });
         if (adapter.onNotification) adapter.onNotification(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_ACK:
+        if (adapter.onMessageCenterAck) adapter.onMessageCenterAck(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_EVENT:
+        if (adapter.onMessageCenterEvent) adapter.onMessageCenterEvent(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_REPLAY:
+        if (adapter.onMessageCenterReplay) adapter.onMessageCenterReplay(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_SNAPSHOT:
+        if (adapter.onMessageCenterSnapshot) adapter.onMessageCenterSnapshot(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_RESET:
+        if (adapter.onMessageCenterReset) adapter.onMessageCenterReset(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_ERROR:
+        if (adapter.onMessageCenterError) adapter.onMessageCenterError(msg);
         break;
       case ServerMessageTypes.ERROR:
         _lastError = msg.error;
@@ -252,8 +279,8 @@ function createWsClientCore(adapter) {
     _send(sessionUpdateMessage(sessionId, delta));
   }
 
-  function sendMessage(target) {
-    _send(messageSendMessage(target));
+  function sendMessage(input) {
+    _send(messageSendMessage(input));
   }
 
   function routeCommand(targetPlatform, command, payload) {
@@ -261,7 +288,31 @@ function createWsClientCore(adapter) {
   }
 
   function listDevices() {
-    _send(_buildDeviceListMessage());
+    _send(deviceListMessage());
+  }
+
+  function sendCenterMessage(input) {
+    _send(messageCenterSendMessage(input));
+  }
+
+  function markCenterRead(input) {
+    _send(messageCenterReadMessage(input));
+  }
+
+  function replayCenter(input) {
+    _send(messageCenterReplayMessage(input));
+  }
+
+  function ackCenter(input) {
+    _send(messageCenterAckMessage(input));
+  }
+
+  function updateCenterNotification(input) {
+    _send(messageCenterNotificationUpdate(input));
+  }
+
+  function updateCenterPreferences(input) {
+    _send(messageCenterPreferencesUpdate(input));
   }
 
   function handoffSession(sessionId, targetDeviceId, targetPlatform) {
@@ -337,6 +388,8 @@ function createWsClientCore(adapter) {
     joinSession, leaveSession, updateSession,
     sendMessage, routeCommand, listDevices,
     handoffSession, acceptHandoff,
+    sendCenterMessage, markCenterRead, replayCenter, ackCenter,
+    updateCenterNotification, updateCenterPreferences,
     getState,
     get state() { return _state; },
     get deviceId() { return _deviceId; },

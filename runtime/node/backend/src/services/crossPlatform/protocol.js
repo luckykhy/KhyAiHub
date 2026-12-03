@@ -1,5 +1,17 @@
 'use strict';
 
+const {
+  MESSAGE_CENTER_PROTOCOL_VERSION,
+  MessageCenterClientTypes,
+  MessageCenterServerTypes,
+  messageCenterSendMessage,
+  messageCenterReadMessage,
+  messageCenterReplayMessage,
+  messageCenterAckMessage,
+  messageCenterNotificationUpdate,
+  messageCenterPreferencesUpdate,
+} = require('@khy/core/contracts');
+
 /**
  * protocol.js — Cross-platform sync protocol constants and message builders.
  *
@@ -20,6 +32,12 @@ const ClientMessageTypes = Object.freeze({
   MESSAGE_SEND: 'message:send',
   COMMAND_ROUTE: 'command:route',
   DEVICE_LIST: 'device:list',
+  MESSAGE_CENTER_SEND: MessageCenterClientTypes.SEND,
+  MESSAGE_CENTER_READ: MessageCenterClientTypes.READ,
+  MESSAGE_CENTER_REPLAY: MessageCenterClientTypes.REPLAY,
+  MESSAGE_CENTER_ACK: MessageCenterClientTypes.ACK,
+  MESSAGE_CENTER_NOTIFICATION_UPDATE: MessageCenterClientTypes.NOTIFICATION_UPDATE,
+  MESSAGE_CENTER_PREFERENCES_UPDATE: MessageCenterClientTypes.PREFERENCES_UPDATE,
 });
 
 // ── Message types (Server → Client) ─────────────────────────────────
@@ -36,6 +54,12 @@ const ServerMessageTypes = Object.freeze({
   DEVICE_LIST: 'device:list',
   NOTIFICATION: 'notification',
   ERROR: 'error',
+  MESSAGE_CENTER_ACK: MessageCenterServerTypes.ACK,
+  MESSAGE_CENTER_EVENT: MessageCenterServerTypes.EVENT,
+  MESSAGE_CENTER_REPLAY: MessageCenterServerTypes.REPLAY,
+  MESSAGE_CENTER_SNAPSHOT: MessageCenterServerTypes.SNAPSHOT,
+  MESSAGE_CENTER_RESET: MessageCenterServerTypes.RESET,
+  MESSAGE_CENTER_ERROR: MessageCenterServerTypes.ERROR,
 });
 
 // ── Platform identifiers ─────────────────────────────────────────────
@@ -57,7 +81,8 @@ const ConnectionState = Object.freeze({
 });
 
 // ── Protocol version ────────────────────────────────────────────────
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = MESSAGE_CENTER_PROTOCOL_VERSION;
+const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([1, PROTOCOL_VERSION]);
 
 // ── Envelope builders ────────────────────────────────────────────────
 
@@ -78,6 +103,7 @@ function authMessage({ token, deviceId, platform, deviceName, userId, capabiliti
 function pingMessage() {
   return {
     type: ClientMessageTypes.PING,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -86,6 +112,7 @@ function sessionJoinMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_JOIN,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -94,6 +121,7 @@ function sessionLeaveMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_LEAVE,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -103,6 +131,7 @@ function sessionUpdateMessage(sessionId, delta) {
     type: ClientMessageTypes.SESSION_UPDATE,
     sessionId,
     delta,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -113,6 +142,7 @@ function messageSendMessage({ targetDeviceId, targetPlatform, payload }) {
     targetDeviceId,
     targetPlatform,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -123,6 +153,7 @@ function commandRouteMessage({ targetPlatform, command, payload }) {
     targetPlatform,
     command,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -130,6 +161,7 @@ function commandRouteMessage({ targetPlatform, command, payload }) {
 function deviceListMessage() {
   return {
     type: ClientMessageTypes.DEVICE_LIST,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -163,6 +195,7 @@ module.exports = {
   PLATFORMS,
   ConnectionState,
   PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
   authMessage,
   pingMessage,
   sessionJoinMessage,
@@ -171,6 +204,12 @@ module.exports = {
   messageSendMessage,
   commandRouteMessage,
   deviceListMessage,
+  messageCenterSendMessage,
+  messageCenterReadMessage,
+  messageCenterReplayMessage,
+  messageCenterAckMessage,
+  messageCenterNotificationUpdate,
+  messageCenterPreferencesUpdate,
   parseMessage,
   isServerMessage,
   isClientMessage,

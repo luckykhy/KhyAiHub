@@ -36,7 +36,7 @@ describe('分级与家目录角色常量', () => {
   });
 
   test('SQLite 资产清单逐条冻结且 rel 用平台分隔符拼接', () => {
-    assert.equal(SQLITE_ASSETS.length, 3);
+    assert.equal(SQLITE_ASSETS.length, 4);
     assert.equal(SQLITE_ASSETS[0].rel, path.join('khyquant', 'data', 'khy-quant.db'));
     assert.equal(SQLITE_ASSETS[1].rel, 'taskboard.db');
     // 模型注册真源（[DESIGN-ARCH-228] Phase 0）：rel 必须带 T 档全路径，
@@ -45,9 +45,14 @@ describe('分级与家目录角色常量', () => {
       SQLITE_ASSETS[2].rel,
       path.join('T0-authoritative', 'state', 'model-registry.db')
     );
+    assert.equal(
+      SQLITE_ASSETS[3].rel,
+      path.join('T0-authoritative', 'state', 'message-center.db')
+    );
     assert.equal(Object.isFrozen(SQLITE_ASSETS), true);
     assert.equal(Object.isFrozen(SQLITE_ASSETS[0]), true);
     assert.equal(Object.isFrozen(SQLITE_ASSETS[2]), true);
+    assert.equal(Object.isFrozen(SQLITE_ASSETS[3]), true);
     assert.throws(() => {
       SQLITE_ASSETS[0].required = true;
     }, TypeError);
