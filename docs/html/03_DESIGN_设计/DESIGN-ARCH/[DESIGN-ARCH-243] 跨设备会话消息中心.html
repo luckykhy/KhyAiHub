@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: [DESIGN-ARCH-243] 跨设备会话消息中心.md -->
+<title>[DESIGN-ARCH-243] 跨设备会话消息中心 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../docs/index.html">首页</a><span class="sep">›</span>docs<span class="sep">›</span>03_DESIGN_设计<span class="sep">›</span>DESIGN-ARCH<span class="sep">›</span>[DESIGN-ARCH-243] 跨设备会话消息中心</div>
+      <header class="hero reveal"><h1>[DESIGN-ARCH-243] 跨设备会话消息中心</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#design-arch-243-跨设备会话消息中心">[DESIGN-ARCH-243] 跨设备会话消息中心</a></li><li class="lvl-2"><a href="#背景与目标">背景与目标</a></li><li class="lvl-2"><a href="#决策">决策</a></li><li class="lvl-2"><a href="#数据模型">数据模型</a></li><li class="lvl-2"><a href="#保留与默认策略">保留与默认策略</a></li><li class="lvl-2"><a href="#界面与交互">界面与交互</a></li><li class="lvl-2"><a href="#验证">验证</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="design-arch-243-跨设备会话消息中心">[DESIGN-ARCH-243] 跨设备会话消息中心<a class="anchor" href="#design-arch-243-跨设备会话消息中心" aria-label="锚点">#</a></h1>
+<h2 id="背景与目标">背景与目标<a class="anchor" href="#背景与目标" aria-label="锚点">#</a></h2>
+<p>Khy OS 现有 <code>teammateBus</code>、<code>notificationPort</code> 与跨设备 WebSocket 各自只解决一部分问题：前者是进程内 destructive inbox，后者是有损通知缓冲，跨设备链路没有持久历史、未读状态与回放契约。</p>
+<p>本设计为 Khy 内部 CLI、Web、Mobile、Teammate、Worker 会话提供统一消息中心：到达通知、会话列表、未读数、历史、回复、通知偏好与跨设备同步。外部 Claude/Codex/opencode 进程接入不在本期范围。</p>
+<h2 id="决策">决策<a class="anchor" href="#决策" aria-label="锚点">#</a></h2>
+<ol><li><strong>SQLite 是权威真源。</strong> <code>message-center.db</code> 登记为 T0 authoritative state，经 <code>utils/dataHome.getProjectDataPath()</code> 取址。消息与 change event 在同一事务提交，WebSocket 只做尽力而为的实时扇出。</li><li><strong>顺序由服务端分配。</strong> 每个会话使用单调 <code>seq</code>，每个 owner 使用单调 <code>eventSeq</code>。客户端以 <code>(sessionId, seq)</code> 与 <code>eventId</code> 幂等去重。</li><li><strong>身份先规范化。</strong> canonical session + owner-scoped alias map 统一 CLI、Web、Mobile、Teammate、Worker 身份；设备/连接 ID 只作传输身份。</li><li><strong>已读与回放分离。</strong> 用户级 read cursor 只前进；设备级 replay cursor 只表示本地已接收。打开线程即把该用户全局已读。</li><li><strong>回放而不是假设可靠。</strong> 断线设备从 SQLite 补拉；超过保留窗口时返回 <code>reset_required</code>，必须拉取新快照，不能静默跳 gap。</li><li><strong>Agent 注入按会话隔离。</strong> <code>toolUseLoopCore</code> 仅在宿主提供可信 owner/runtime context 时消费 canonical session 消息；旧 <code>teammateBus</code> 签名保持兼容。</li><li><strong>协议向前兼容。</strong> 新帧使用 <code>message:center:*</code> 命名空间与 protocol v2；旧 <code>message:send</code>、<code>notification</code>、session handoff 保留。</li><li><strong>三端共享契约。</strong> <code>@khy/core/contracts</code> 定义 canonical 词汇，后端 CJS、Web ESM/CJS、Dart codec 以 parity test 对齐。</li></ol>
+<h2 id="数据模型">数据模型<a class="anchor" href="#数据模型" aria-label="锚点">#</a></h2>
+<ul><li><code>canonical_sessions</code>：owner、来源、标题、runtime lease/generation、最后消息 seq、purged_before_seq。</li><li><code>session_identity_map</code>：owner + identity kind/value 到 canonical session 的唯一映射。</li><li><code>messages</code>：不可变消息、per-session seq、sender、clientMessageId 幂等键与 payload hash。</li><li><code>session_read_state</code>：用户级单调已读游标。</li><li><code>owner_replay_events</code>：owner 级有序变更流。</li><li><code>device_replay_cursors</code>：设备级回放游标。</li><li><code>notifications</code> / <code>notification_preferences</code>：通知状态与 revisioned 偏好。</li><li><code>runtime_message_consumption</code>：Agent turn 注入记录，崩溃边界按 at-least-once 对账。</li><li><code>message_center_tombstones</code>：删除、清理与保留窗口标记。</li></ul>
+<h2 id="保留与默认策略">保留与默认策略<a class="anchor" href="#保留与默认策略" aria-label="锚点">#</a></h2>
+<ul><li>消息 90 天，不活跃会话 180 天，通知与 change event 30 天，tombstone 至少 30 天。</li><li>默认通知用户/Agent 消息、提及、完成与错误；普通系统消息静默。</li><li>手机本期只做前台/重连同步，不做 OS 后台推送。</li></ul>
+<h2 id="界面与交互">界面与交互<a class="anchor" href="#界面与交互" aria-label="锚点">#</a></h2>
+<ul><li>TUI：<code>Ctrl+X</code> 打开消息中心（<code>Ctrl+M</code> 与 Enter 同字节，弃用），支持会话、通知、偏好三视图；关闭时到达消息折叠为通知并更新状态栏未读徽章。</li><li>Web：<code>/messages</code> 与 <code>/messages/:sessionId</code>，复用现有会话列表、Element Plus 与 cross-platform store。</li><li>Mobile：聊天页顶部邮件入口，消息中心三页签 + 独立线程页；BridgeLink 处理 v2 帧，SQLite 缓存与 outbox 保证离线回复。</li></ul>
+<h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
+<ul><li>存储：schema 幂等、owner 隔离、seq 单调、幂等发送、read cursor 不回退、tombstone/retention reset。</li><li>传输：v1 兼容、v2 握手、断线补拉、重复事件、ACK 丢失、跨用户拒绝、syncServer/deviceLink 协议一致。</li><li>Agent：并发会话不串台、stale runtime 拒绝、崩溃后可检测重复注入。</li><li>三端：TUI 真 Ink 挂载与 80×24/80×12 帧高；Web build + store/protocol/nav tests；Mobile codec/repository/UI tests（当前主机无 Flutter/Dart 工具链时如实记录未跑）。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-242] 无障碍就绪三态与手势反馈.html"><div class="dir">← 上一篇</div><div class="ttl">[DESIGN-ARCH-242] 无障碍就绪三态与手势反馈</div></a><a class="next" href="../../../../docs/html/03_DESIGN_设计/DESIGN-ARCH/[REFACTOR-001] refactor-001 耦合清单（coupling inventory）.html"><div class="dir">下一篇 →</div><div class="ttl">refactor-001 耦合清单（coupling inventory）</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../";window.__KHY_CUR__="docs/html/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-243] 跨设备会话消息中心.html";</script>
+<script src="../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
