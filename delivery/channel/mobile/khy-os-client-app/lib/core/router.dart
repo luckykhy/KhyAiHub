@@ -6,6 +6,7 @@ import '../ui/screens/skills_screen.dart';
 import '../ui/screens/settings_screen.dart';
 import '../ui/screens/independent_screen.dart';
 import '../ui/screens/home_shell.dart';
+import '../ui/screens/message_center_screen.dart';
 
 /// 应用路由
 class AppRouter {
@@ -20,6 +21,13 @@ class AppRouter {
             name: 'chat',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: ChatScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/messages',
+            name: 'messages',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: MessageCenterScreen(),
             ),
           ),
           GoRoute(
