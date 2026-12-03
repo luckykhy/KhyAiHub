@@ -89,7 +89,33 @@ Requirements:
     try {
       const teammateBus = require('../teammateBus');
       if (teammateBus.getTeammate(params.to)) {
-        const ok = teammateBus.sendToTeammate(params.to, params.message);
+        let messageCenterContext = null;
+        try {
+          const rawOwner = _context?.ownerUserId || _context?.userId || _context?.user?.id;
+          const ownerUserId = rawOwner === null || rawOwner === undefined ? null : String(rawOwner).startsWith('user:') ? String(rawOwner) : `user:${rawOwner}`;
+          if (ownerUserId) {
+            const mc = require('../../services/messageCenter/messageCenterService');
+            const target = mc.resolveSession({
+              ownerUserId,
+              identityKind: 'teammate',
+              identityValue: params.to,
+              descriptor: { title: teammateBus.getTeammate(params.to).name || params.to, sourceKind: 'teammate' },
+              createIfMissing: true,
+            });
+            messageCenterContext = { ownerUserId, sessionId: target.session_id };
+          }
+        } catch {
+          messageCenterContext = null;
+        }
+        const ok = teammateBus.sendToTeammate(
+          params.to,
+          params.message,
+          'lead',
+          'lead',
+          'message',
+          null,
+          messageCenterContext,
+        );
         if (!ok) {
           return { success: false, error: `Teammate ${params.to} cannot receive messages` };
         }
