@@ -56,6 +56,14 @@ test('BUG-105: 无片段文本以分隔符字符为首或尾（否则与 " │ "
   }
 });
 
+test('未读消息徽章在宽终端显示，在窄终端优先丢弃', () => {
+  const wide = buildStatusSegments({ cols: 200, modelName: 'model', contextStr: '42%', unreadCount: 3 });
+  assert.ok(wide.some((seg) => seg.key === 'messages' && seg.text.includes('3')));
+  const narrow = buildStatusSegments({ cols: 8, modelName: 'model', contextStr: '42%', unreadCount: 3 });
+  assert.ok(!narrow.some((seg) => seg.key === 'messages'));
+  assert.ok(visWidth(renderJoined(narrow)) <= 8);
+});
+
 test('不变式：cols 越紧，被选中的片段总显示宽度不超过 cols', () => {
   for (const cols of [200, 80, 60, 40, 30, 20]) {
     const segs = buildStatusSegments({

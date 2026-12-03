@@ -54,6 +54,7 @@ const KEYBINDING_CATALOG = Object.freeze([
       { keys: 'Ctrl + C', desc: '忙时取消当前回合;空闲时连按两次退出' },
       { keys: 'Ctrl + D', desc: '有文本时向后删除;空行时连按两次退出' },
       { keys: 'Ctrl + G', desc: '折叠/展开网关提示(反向历史搜索浮层打开时改为取消搜索)' },
+      { keys: 'Ctrl + X', desc: '打开跨会话消息中心(会话/通知/偏好)' },
       { keys: 'Ctrl + L', desc: '清空本会话显示记录(不清终端回滚;AI 仍带前文，要连上下文一起清用 /clear)' },
       { keys: 'Ctrl + O', desc: '打开/关闭会话记录视图(可滚动回看整段会话并展开任意段落)' },
       { keys: 'Ctrl + T', desc: '显示/隐藏任务清单面板(任意终端宽度可切)' },

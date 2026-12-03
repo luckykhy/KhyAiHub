@@ -1689,6 +1689,50 @@ function App({ options = {} }) {
   // （见下方 chrome 账本）。曾另存一份 `completionPage` 并靠键盘处理同步，闭包读旧索引
   // 会让它和高亮脱钩 —— 同一份事实存两处就是 BUG-61 的成因。
   const [showHelp, setShowHelp] = React.useState(false);
+  const [messageCenterOpen, setMessageCenterOpen] = React.useState(false);
+  const [messageCenterSnapshot, setMessageCenterSnapshot] = React.useState(null);
+  const [messageCenterView, setMessageCenterView] = React.useState('sessions');
+  const [messageCenterSearch, setMessageCenterSearch] = React.useState('');
+  const [messageCenterSearching, setMessageCenterSearching] = React.useState(false);
+  const [messageCenterScroll, setMessageCenterScroll] = React.useState(0);
+  const [messageCenterComposer, setMessageCenterComposer] = React.useState('');
+  const [messageCenterStatus, setMessageCenterStatus] = React.useState('');
+  const messageCenterProviderRef = React.useRef(null);
+  React.useEffect(() => {
+    let active = true;
+    let provider = null;
+    try {
+      const { createMessageCenterProvider, isMessageCenterEnabled } = require('../messageCenterProvider');
+      if (!isMessageCenterEnabled()) return;
+      provider = createMessageCenterProvider({
+        deviceId: `legacy-${process.pid}`,
+        onChange: (snapshot) => {
+          if (!active) return;
+          setMessageCenterSnapshot(snapshot);
+          const event = snapshot.lastEvent;
+          if (event && event.type === 'message.created' && event.payload && event.payload.message) {
+            const message = event.payload.message;
+            const preview = String(message.body_text || '').replace(/\s+/g, ' ').slice(0, 120);
+            query.setMessages((prev) => [...prev, {
+              id: Date.now(),
+              timestamp: Date.now(),
+              role: 'notice',
+              content: `Message from @${message.sender_name || message.sender_id || 'Khy'}: ${preview} (Ctrl+X 打开消息中心)`,
+            }]);
+          }
+        },
+      });
+      messageCenterProviderRef.current = provider;
+      provider.start();
+    } catch (error) {
+      setMessageCenterStatus(error.message || String(error));
+    }
+    return () => {
+      active = false;
+      if (provider) provider.stop();
+      messageCenterProviderRef.current = null;
+    };
+  }, []);
   // Ctrl+R reverse-incremental history search (CC parity). null = inactive;
   // active = { query, matches, index, current } as returned by the pure leaf
   // historyReverseSearch. The overlay is a thin read-only renderer; all decision
@@ -6045,6 +6089,74 @@ const [paramPanel, setParamPanel] = React.useState(null);
         return;
       }
 
+      if (messageCenterOpen) {
+        if (key.ctrl && input === 'x') {
+          setMessageCenterOpen(false);
+          return;
+        }
+        if (key.escape) {
+          if (messageCenterSearching) setMessageCenterSearching(false);
+          else if (messageCenterView !== 'sessions') {
+            setMessageCenterView('sessions');
+            setMessageCenterScroll(0);
+          } else setMessageCenterOpen(false);
+          return;
+        }
+        if (messageCenterView === 'thread') {
+          if (key.return) {
+            const text = messageCenterComposer.trim();
+            if (text) {
+              try {
+                messageCenterProviderRef.current?.sendMessage(text);
+                setMessageCenterComposer('');
+                setMessageCenterStatus('');
+              } catch (error) {
+                setMessageCenterStatus(error.message || String(error));
+              }
+            }
+            return;
+          }
+          if (key.backspace || key.delete) {
+            setMessageCenterComposer((prev) => prev.slice(0, -1));
+            return;
+          }
+          if (input && !key.ctrl) setMessageCenterComposer((prev) => prev + input);
+          return;
+        }
+        if (key.upArrow || key.downArrow) {
+          setMessageCenterScroll((prev) => Math.max(0, prev + (key.upArrow ? -1 : 1)));
+          return;
+        }
+        if (input === '/') {
+          setMessageCenterSearching(true);
+          setMessageCenterSearch('');
+          setMessageCenterScroll(0);
+          return;
+        }
+        if (messageCenterSearching) {
+          if (key.return) setMessageCenterSearching(false);
+          else if (key.backspace || key.delete) setMessageCenterSearch((prev) => prev.slice(0, -1));
+          else if (input && !key.ctrl) setMessageCenterSearch((prev) => prev + input);
+          return;
+        }
+        if (input === 's') setMessageCenterView('sessions');
+        else if (input === 'n') setMessageCenterView('notifications');
+        else if (input === 'p') setMessageCenterView('preferences');
+        else if (input === 'm') messageCenterProviderRef.current?.markAllRead();
+        else if (key.return) {
+          const sessions = require('../messageCenterViewModel').filterSessions(
+            messageCenterSnapshot?.sessions || [],
+            messageCenterSearch,
+          );
+          const selected = sessions[messageCenterScroll];
+          if (selected) {
+            messageCenterProviderRef.current?.openSession(selected.session_id);
+            setMessageCenterView('thread');
+          }
+        }
+        return;
+      }
+
       // 0e) 参数面板(/gateway status、/color blue… 的参数调整)挂载期间自管按键:
       //     ↑↓ 选参数、←→ 调值、回车执行、Esc 返回。这里整段 yield,绝不双重处理。
       if (paramPanel) {
@@ -6437,6 +6549,12 @@ const [paramPanel, setParamPanel] = React.useState(null);
           applyPermissionMode(next);
           return next;
         });
+        return;
+      }
+
+      if (key.ctrl && input === 'x' && require('../messageCenterProvider').isMessageCenterEnabled() && !showHelp && !revSearch) {
+        setMessageCenterOpen(true);
+        setMessageCenterScroll(0);
         return;
       }
 
@@ -8433,6 +8551,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
         formFlow: !!formFlow,
         topologyView: !!topologyView,
         paramPanel: !!paramPanel,
+        messageCenter: !!messageCenterOpen,
       },
       process.env
     );
@@ -8457,6 +8576,18 @@ const [paramPanel, setParamPanel] = React.useState(null);
           onResolve: query.resolveControl,
           cols: _overlayCols,
           rows: _resRows,
+        })
+      : null,
+    messageCenterOpen
+      ? h(require('./MessageCenterPanel').MessageCenterPanel, {
+          snapshot: messageCenterSnapshot || { sessions: [], messages: [], notifications: [], preferences: [] },
+          view: messageCenterView,
+          search: messageCenterSearch,
+          scroll: messageCenterScroll,
+          cols: _overlayCols,
+          rows: _resRows,
+          composer: messageCenterComposer,
+          statusLine: messageCenterStatus,
         })
       : null,
     modelPicker

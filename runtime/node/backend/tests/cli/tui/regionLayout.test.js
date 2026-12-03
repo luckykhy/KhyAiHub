@@ -113,7 +113,7 @@ test('TOP_LEVEL_ORDER:自顶向下区域顺序与 REGION 顶层一致', () => {
   });
 });
 
-test('OWNING_OVERLAYS:6 个覆盖层 key 全部声明且 hideChrome 类型为 boolean', () => {
+test('OWNING_OVERLAYS:8 个覆盖层 key 全部声明且 hideChrome 类型为 boolean', () => {
   const { OWNING_OVERLAYS } = require(rlPath);
   const expectedKeys = [
     'modelPicker',
@@ -122,6 +122,8 @@ test('OWNING_OVERLAYS:6 个覆盖层 key 全部声明且 hideChrome 类型为 bo
     'rollbackPicker',
     'formFlow',
     'topologyView',
+    'paramPanel',
+    'messageCenter',
   ];
   assert.deepStrictEqual(Object.keys(OWNING_OVERLAYS).sort(), expectedKeys.sort());
   for (const key of expectedKeys) {
@@ -132,11 +134,13 @@ test('OWNING_OVERLAYS:6 个覆盖层 key 全部声明且 hideChrome 类型为 bo
   // modelPicker / khyosOpen 是已确认贴顶的两个,hideChrome 必须为 true
   assert.strictEqual(OWNING_OVERLAYS.modelPicker.hideChrome, true);
   assert.strictEqual(OWNING_OVERLAYS.khyosOpen.hideChrome, true);
-  // 其余四个未观测贴顶,保持 false(避免推测性扩大 chrome 隐藏集)
+  // 其余五个未观测贴顶,保持 false(避免推测性扩大 chrome 隐藏集)
   assert.strictEqual(OWNING_OVERLAYS.rewindPicker.hideChrome, false);
   assert.strictEqual(OWNING_OVERLAYS.rollbackPicker.hideChrome, false);
   assert.strictEqual(OWNING_OVERLAYS.formFlow.hideChrome, false);
   assert.strictEqual(OWNING_OVERLAYS.topologyView.hideChrome, false);
+  assert.strictEqual(OWNING_OVERLAYS.paramPanel.hideChrome, false);
+  assert.strictEqual(OWNING_OVERLAYS.messageCenter.hideChrome, true);
 });
 
 test('overlaysHidingChrome:空 flags → 空数组', () => {

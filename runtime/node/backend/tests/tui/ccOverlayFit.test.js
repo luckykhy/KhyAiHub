@@ -31,6 +31,7 @@ const React = require('react');
 const rt = require('../../src/cli/tui/inkRuntime');
 
 process.env.KHY_TUI_PREWARM = '0';
+process.env.KHY_MESSAGE_CENTER_DB = ':memory:';
 
 const VM_MODULES = (process.env.NODE_OPTIONS || '').includes('experimental-vm-modules');
 const describeOrSkip = VM_MODULES ? describe : describe.skip;
@@ -198,6 +199,23 @@ describeOrSkip('CC 浮层：接线 + 高度预算 + 窗口跟随（BUG-67…72�
         // 窗口必须跟到最后一组：/doctor 是列表末条，旧写法永远不画它
         expect(frame).toMatch(/\/doctor/);
         expect(frame).toMatch(/▸ \/doctor/);
+      } finally {
+        instance.unmount();
+      }
+    });
+  }, 30000);
+
+  test('Ctrl+X 消息中心：接得上、画得下、不触发全屏清屏', async () => {
+    await withTerm({}, async () => {
+      const { instance, stdout, stdin } = await mountCcApp();
+      try {
+        stdin.push('\x18');
+        await wait(500);
+        const raw = stdout.getBuffer();
+        const frame = stripAnsi(raw);
+        expect(frame).not.toMatch(/ERROR/);
+        expect(frame).toMatch(/消息中心/);
+        expect(clearCount(raw)).toBe(0);
       } finally {
         instance.unmount();
       }

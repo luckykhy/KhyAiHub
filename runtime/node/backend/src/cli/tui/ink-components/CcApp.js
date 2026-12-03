@@ -152,6 +152,16 @@ function CcApp({ options = {} }) {
   const [vimEnabled, setVimEnabled] = React.useState(true); // Vim 模式开关（默认启用）
   const [showHistorySearch, setShowHistorySearch] = React.useState(false); // 历史搜索（Ctrl+R，CC 对齐）
   const [showPhoneLink, setShowPhoneLink] = React.useState(false); // 手机联动状态面板（Ctrl+G）
+  const [showMessageCenter, setShowMessageCenter] = React.useState(false); // 跨会话消息中心（Ctrl+X）
+  const [messageCenterSnapshot, setMessageCenterSnapshot] = React.useState(null);
+  const [messageCenterView, setMessageCenterView] = React.useState('sessions');
+  const [messageCenterSearch, setMessageCenterSearch] = React.useState('');
+  const [messageCenterSearching, setMessageCenterSearching] = React.useState(false);
+  const [messageCenterScroll, setMessageCenterScroll] = React.useState(0);
+  const [messageCenterComposer, setMessageCenterComposer] = React.useState('');
+  const [messageCenterStatus, setMessageCenterStatus] = React.useState('');
+  const messageCenterProviderRef = React.useRef(null);
+  const messageCenterUnreadRef = React.useRef(0);
   // 双击 Ctrl+C 退出（[DESIGN-ARCH-087] 验收项「双击 Ctrl+C 退出：首次提示，二次退出」）。
   // 3s 窗口（ccTimers.doubleTapExit.windowMs）内再按一次才退出；首次只提示。
   const exitTapRef = React.useRef(0);
@@ -209,6 +219,45 @@ function CcApp({ options = {} }) {
       } catch {
         /* ignore */
       }
+    };
+  }, []);
+
+  // ── Cross-session message center ────────────────────────────────────────
+  React.useEffect(() => {
+    let active = true;
+    let provider = null;
+    try {
+      const { createMessageCenterProvider, isMessageCenterEnabled } = require('../messageCenterProvider');
+      if (!isMessageCenterEnabled()) return;
+      provider = createMessageCenterProvider({
+        deviceId: `cc-${process.pid}`,
+        onChange: (snapshot) => {
+          if (!active) return;
+          setMessageCenterSnapshot(snapshot);
+          const event = snapshot.lastEvent;
+          if (event && event.type === 'message.created' && event.payload && event.payload.message) {
+            const message = event.payload.message;
+            const preview = String(message.body_text || '').replace(/\s+/g, ' ').slice(0, 120);
+            setMessages((prev) => [...prev, {
+              id: Date.now(),
+              timestamp: Date.now(),
+              role: 'notice',
+              content: `Message from @${message.sender_name || message.sender_id || 'Khy'}: ${preview} (Ctrl+X 打开消息中心)`,
+            }]);
+            setToasts((prev) => [...prev, { id: Date.now(), message: `新消息 · ${message.sender_name || 'Khy'}`, type: 'info' }]);
+          }
+          messageCenterUnreadRef.current = Number(snapshot.unreadCount || 0);
+        },
+      });
+      messageCenterProviderRef.current = provider;
+      provider.start();
+    } catch (error) {
+      setMessageCenterStatus(error.message || String(error));
+    }
+    return () => {
+      active = false;
+      if (provider) provider.stop();
+      messageCenterProviderRef.current = null;
     };
   }, []);
 
@@ -608,6 +657,7 @@ function CcApp({ options = {} }) {
           taskEstimate: taskEstimateText,
           permissionProfile,
           cacheHitRate,
+          unreadCount: messageCenterUnreadRef.current,
         },
         prompt: {
           value: inputValue,
@@ -790,6 +840,97 @@ function CcApp({ options = {} }) {
       return;
     }
 
+    // Message center owns input while open (Ink useInput is not mutually exclusive).
+    if (showMessageCenter) {
+      if (key.ctrl && input === 'x') {
+        setShowMessageCenter(false);
+        return;
+      }
+      if (key.escape) {
+        if (messageCenterSearching) {
+          setMessageCenterSearching(false);
+        } else if (messageCenterView !== 'sessions') {
+          setMessageCenterView('sessions');
+          setMessageCenterScroll(0);
+        } else {
+          setShowMessageCenter(false);
+        }
+        return;
+      }
+      if (messageCenterView === 'thread') {
+        if (key.return || input === '\r') {
+          const text = messageCenterComposer.trim();
+          if (text) {
+            try {
+              messageCenterProviderRef.current?.sendMessage(text);
+              setMessageCenterComposer('');
+              setMessageCenterStatus('');
+            } catch (error) {
+              setMessageCenterStatus(error.message || String(error));
+            }
+          }
+          return;
+        }
+        if (key.backspace || key.delete) {
+          setMessageCenterComposer((prev) => prev.slice(0, -1));
+          return;
+        }
+        if (input && !key.ctrl) {
+          setMessageCenterComposer((prev) => prev + input);
+          return;
+        }
+        return;
+      }
+      if (key.upArrow) {
+        setMessageCenterScroll((prev) => Math.max(0, prev - 1));
+        return;
+      }
+      if (key.downArrow) {
+        setMessageCenterScroll((prev) => prev + 1);
+        return;
+      }
+      if (input === '/') {
+        setMessageCenterSearching(true);
+        setMessageCenterSearch('');
+        setMessageCenterScroll(0);
+        return;
+      }
+      if (messageCenterSearching) {
+        if (key.return || input === '\r') {
+          setMessageCenterSearching(false);
+        } else if (key.backspace || key.delete) {
+          setMessageCenterSearch((prev) => prev.slice(0, -1));
+        } else if (input && !key.ctrl) {
+          setMessageCenterSearch((prev) => prev + input);
+        }
+        return;
+      }
+      if (input === 's') {
+        setMessageCenterView('sessions');
+        setMessageCenterScroll(0);
+      } else if (input === 'n') {
+        setMessageCenterView('notifications');
+        setMessageCenterScroll(0);
+      } else if (input === 'p') {
+        setMessageCenterView('preferences');
+        setMessageCenterScroll(0);
+      } else if (input === 'm') {
+        messageCenterProviderRef.current?.markAllRead();
+      } else if (key.return || input === '\r') {
+        const sessions = require('../messageCenterViewModel').filterSessions(
+          messageCenterSnapshot?.sessions || [],
+          messageCenterSearch,
+        );
+        const selected = sessions[messageCenterScroll];
+        if (selected) {
+          messageCenterProviderRef.current?.openSession(selected.session_id);
+          setMessageCenterView('thread');
+          setMessageCenterScroll(0);
+        }
+      }
+      return;
+    }
+
     // 双击退出检测（[DESIGN-ARCH-087] 验收项「双击 Ctrl+C 退出：首次提示，二次退出」）：
     // 3s 窗口（ccTimers.doubleTapExit.windowMs）内二次 Ctrl+C/D 才真正 exit，首次只提示。
     const now = Date.now();
@@ -832,6 +973,13 @@ function CcApp({ options = {} }) {
     // 转录视图（Ctrl+O，Claude Code 对齐：时间戳+模型+可展开工具调用）
     if (key.ctrl && input === 'o') {
       setShowTranscript((prev) => !prev);
+      return;
+    }
+
+    // 跨会话消息中心（Ctrl+X）
+    if (key.ctrl && input === 'x' && require('../messageCenterProvider').isMessageCenterEnabled() && !showHelp && !showCommandPalette && !showHistorySearch && !showTranscript && !editorOpen && !showPhoneLink) {
+      setShowMessageCenter(true);
+      setMessageCenterScroll(0);
       return;
     }
 
@@ -1126,6 +1274,20 @@ function CcApp({ options = {} }) {
     );
   }
 
+  // 跨会话消息中心覆盖层（Ctrl+X）。整棵树提前返回，帧高只由面板行预算负责。
+  if (showMessageCenter) {
+    return React.createElement(require('./MessageCenterPanel').MessageCenterPanel, {
+      snapshot: messageCenterSnapshot || { sessions: [], messages: [], notifications: [], preferences: [] },
+      view: messageCenterView,
+      search: messageCenterSearch,
+      scroll: messageCenterScroll,
+      cols,
+      rows,
+      composer: messageCenterComposer,
+      statusLine: messageCenterStatus,
+    });
+  }
+
   // 手机联动状态面板覆盖层（Ctrl+G）。整棵树提前返回 ⇒ 不累加 chrome 兄弟高度，
   // 帧高安全免费得来（与命令面板/历史搜索同一条路）。
   if (showPhoneLink) {
@@ -1245,6 +1407,7 @@ function CcApp({ options = {} }) {
         cacheHitRate,
         vimMode,
         taskEstimate: taskEstimateText,
+        unreadCount: messageCenterUnreadRef.current,
       }),
 
       // 输入框
