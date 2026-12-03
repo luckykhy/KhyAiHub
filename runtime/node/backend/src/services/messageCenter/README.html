@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>Message Center · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../docs/index.html">首页</a><span class="sep">›</span>runtime<span class="sep">›</span>node<span class="sep">›</span>backend<span class="sep">›</span>src<span class="sep">›</span>services<span class="sep">›</span>messageCenter<span class="sep">›</span>Message Center</div>
+      <header class="hero reveal"><h1>Message Center</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#message-center">Message Center</a></li><li class="lvl-2"><a href="#responsibilities">Responsibilities</a></li><li class="lvl-2"><a href="#storage">Storage</a></li><li class="lvl-2"><a href="#invariants">Invariants</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="message-center">Message Center<a class="anchor" href="#message-center" aria-label="锚点">#</a></h1>
+<p>Khy 内部跨会话消息中心的权威服务。覆盖 CLI、Web、Mobile、Teammate 与 Worker 会话，不复制完整 AI transcript。</p>
+<h2 id="responsibilities">Responsibilities<a class="anchor" href="#responsibilities" aria-label="锚点">#</a></h2>
+<ul><li>Canonical session descriptors and owner-scoped source-ID aliases.</li><li>Immutable messages with server-assigned per-session sequence numbers.</li><li>User read cursors, device replay cursors, runtime consumption records.</li><li>Notifications, preferences, tombstones, retention, and replay reset markers.</li><li>Transactional change feed and best-effort live event publication.</li></ul>
+<h2 id="storage">Storage<a class="anchor" href="#storage" aria-label="锚点">#</a></h2>
+<p><code>message-center.db</code> is T0 authoritative state and must be resolved through <code>utils/dataHome.getProjectDataPath('message-center.db')</code>. Never create a second <code>.khy</code> tree or write the database through a cwd-relative path.</p>
+<h2 id="invariants">Invariants<a class="anchor" href="#invariants" aria-label="锚点">#</a></h2>
+<ol><li>SQLite commit precedes live fan-out.</li><li>Message/event sequence numbers are never reused.</li><li>Read cursors only move forward.</li><li>Device ACK means locally admitted, not human-read.</li><li>Every operation is owner-scoped; inaccessible objects return 404.</li><li>Legacy <code>teammateBus</code> and cross-platform v1 frames remain compatibility adapters.</li></ol>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../runtime/node/backend/src/services/gateway/README.html"><div class="dir">← 上一篇</div><div class="ttl">services/gateway — 网关单元</div></a><a class="next" href="../../../../../../runtime/node/backend/src/services/README.html"><div class="dir">下一篇 →</div><div class="ttl">services — D1 服务域根</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../";window.__KHY_CUR__="runtime/node/backend/src/services/messageCenter/README.html";</script>
+<script src="../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
