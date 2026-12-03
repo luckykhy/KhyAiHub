@@ -186,6 +186,16 @@ const routes = [
         component: viewLoaders['/chat'],
       },
       {
+        path: 'messages',
+        name: 'MessageCenter',
+        component: viewLoaders['/messages'],
+      },
+      {
+        path: 'messages/:sessionId',
+        name: 'MessageThread',
+        component: viewLoaders['/messages'],
+      },
+      {
         // Per-user prompt library — auth only, NO requiresAdmin.
         path: 'prompts',
         name: 'PromptLibrary',

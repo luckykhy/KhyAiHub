@@ -20,40 +20,29 @@ import { resolveWsUrl } from '@/utils/ws';
 // The ESM file, not protocol.cjs: the browser imports this module, and Vite
 // serves a local .cjs as an ES module with no named exports, which crashed the
 // app at boot with "does not provide an export named 'ClientMessageTypes'".
-import { ClientMessageTypes } from './protocol.js';
+import {
+  ClientMessageTypes,
+  ServerMessageTypes,
+  ConnectionState,
+  PLATFORMS,
+  PROTOCOL_VERSION,
+  authMessage,
+  pingMessage,
+  sessionJoinMessage,
+  sessionLeaveMessage,
+  sessionUpdateMessage,
+  messageSendMessage,
+  commandRouteMessage,
+  deviceListMessage,
+  messageCenterSendMessage,
+  messageCenterReadMessage,
+  messageCenterReplayMessage,
+  messageCenterAckMessage,
+  messageCenterNotificationUpdate,
+  messageCenterPreferencesUpdate,
+} from './protocol.js';
 
-// ── Enums ──────────────────────────────────────────────────────────────
-
-export const ConnectionState = Object.freeze({
-  DISCONNECTED: 'disconnected',
-  CONNECTING: 'connecting',
-  AUTHENTICATING: 'authenticating',
-  CONNECTED: 'connected',
-  RECONNECTING: 'reconnecting',
-  ERROR: 'error',
-});
-
-export const PLATFORMS = Object.freeze({
-  TERMINAL: 'terminal',
-  WEB: 'web',
-  DESKTOP: 'desktop',
-  MOBILE: 'mobile',
-});
-
-export const ServerMessageTypes = Object.freeze({
-  HELLO: 'hello',
-  AUTH_OK: 'auth:ok',
-  AUTH_ERROR: 'auth:error',
-  PONG: 'pong',
-  SESSION_UPDATED: 'session:updated',
-  SESSION_JOINED: 'session:joined',
-  MESSAGE: 'message',
-  COMMAND: 'command',
-  PRESENCE: 'presence',
-  DEVICE_LIST: 'device:list',
-  NOTIFICATION: 'notification',
-  ERROR: 'error',
-});
+export { ConnectionState, PLATFORMS, ServerMessageTypes };
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -123,6 +112,24 @@ export function createWsClientCore(adapter) {
       case ServerMessageTypes.NOTIFICATION:
         adapter.onNotification(msg);
         break;
+      case ServerMessageTypes.MESSAGE_CENTER_ACK:
+        adapter.onMessageCenterAck?.(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_EVENT:
+        adapter.onMessageCenterEvent?.(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_REPLAY:
+        adapter.onMessageCenterReplay?.(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_SNAPSHOT:
+        adapter.onMessageCenterSnapshot?.(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_RESET:
+        adapter.onMessageCenterReset?.(msg);
+        break;
+      case ServerMessageTypes.MESSAGE_CENTER_ERROR:
+        adapter.onMessageCenterError?.(msg);
+        break;
       case ServerMessageTypes.ERROR:
         adapter.onError(msg.error || msg.message || 'Unknown error');
         break;
@@ -147,14 +154,13 @@ export function createWsClientCore(adapter) {
       }
     }, AUTH_TIMEOUT_MS);
 
-    send({
-      type: ClientMessageTypes.AUTH,
-      token: token,
+    send(authMessage({
+      token,
       deviceId: adapter.loadDeviceId(),
       platform: adapter.getPlatform(),
       deviceName: adapter.getDeviceName(),
       capabilities: adapter.getCapabilities(),
-    });
+    }));
   }
 
   function handleAuthOk(msg) {
@@ -162,6 +168,7 @@ export function createWsClientCore(adapter) {
     setState(ConnectionState.CONNECTED);
     reconnectAttempts = 0;
     adapter.onAuthenticated(msg);
+    if (Number(msg.protocol) >= 2) send(messageCenterReplayMessage({ limit: 100 }));
     startHeartbeat();
     processPendingQueue();
   }
@@ -267,7 +274,7 @@ export function createWsClientCore(adapter) {
     stopHeartbeat();
     heartbeatTimer = setInterval(() => {
       if (ws && ws.readyState === WebSocket.OPEN) {
-        send({ type: 'ping' });
+        send(pingMessage());
       }
     }, HEARTBEAT_INTERVAL);
   }
@@ -315,57 +322,50 @@ export function createWsClientCore(adapter) {
 
     joinSession: (sessionId, options = {}) =>
       send({
-        type: 'session:join',
-        sessionId,
+        ...sessionJoinMessage(sessionId),
         ...options,
       }),
 
     leaveSession: (sessionId) =>
-      send({
-        type: 'session:leave',
-        sessionId,
-      }),
+      send(sessionLeaveMessage(sessionId)),
 
     updateSession: (sessionId, state, modifiedBy) =>
-      send({
-        type: 'session:update',
-        sessionId,
-        state,
-        modifiedBy,
-      }),
+      send(sessionUpdateMessage(sessionId, { state, modifiedBy })),
 
     sendMessage: (target, content, options = {}) =>
-      send({
-        type: 'message:send',
-        target,
-        content,
-        ...options,
-      }),
+      send(messageSendMessage({
+        targetDeviceId: options.targetDeviceId || target,
+        targetPlatform: options.targetPlatform,
+        payload: content,
+      })),
 
-    routeCommand: (target, command, params = {}) =>
-      send({
-        type: 'command:route',
-        target,
-        command,
-        params,
-      }),
+    routeCommand: (targetPlatform, command, payload = {}) =>
+      send(commandRouteMessage({ targetPlatform, command, payload })),
 
-    listDevices: () =>
-      send({
-        type: 'device:list:request',
-      }),
+    listDevices: () => send(deviceListMessage()),
 
     handoffSession: (sessionId, targetDevice) =>
       send({
         type: 'session:handoff',
+        protocol: PROTOCOL_VERSION,
         sessionId,
         targetDevice,
+        timestamp: Date.now(),
       }),
 
     acceptHandoff: (sessionId) =>
       send({
         type: 'session:handoff:accept',
+        protocol: PROTOCOL_VERSION,
         sessionId,
+        timestamp: Date.now(),
       }),
+
+    sendCenterMessage: (input) => send(messageCenterSendMessage(input)),
+    markCenterRead: (input) => send(messageCenterReadMessage(input)),
+    replayCenter: (input) => send(messageCenterReplayMessage(input)),
+    ackCenter: (input) => send(messageCenterAckMessage(input)),
+    updateCenterNotification: (input) => send(messageCenterNotificationUpdate(input)),
+    updateCenterPreferences: (input) => send(messageCenterPreferencesUpdate(input)),
   };
 }

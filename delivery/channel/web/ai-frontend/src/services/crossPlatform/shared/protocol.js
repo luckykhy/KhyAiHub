@@ -2,24 +2,9 @@
  * protocol.js — Cross-platform sync protocol constants and message builders
  * (ESM build for the browser).
  *
- * Why this file exists next to protocol.cjs
- * ----------------------------------------
- * The wire-format SSOT lives at services/backend/src/services/crossPlatform/protocol.js
- * as CommonJS, and protocol.cjs in this directory is its Node-facing copy (the
- * CJS twins wsClientCore.cjs / crossPlatformHub.cjs require() it).
- *
- * The browser cannot consume that copy: Vite's dev server serves a local .cjs
- * file as an ES module with no named exports, so `import { ClientMessageTypes }
- * from './protocol.cjs'` failed at link time with
- *   "does not provide an export named 'ClientMessageTypes'"
- * and — because wsClientCore is pulled in at boot through the crossPlatform
- * store — the whole Vue app never mounted: http://127.0.0.1:8090/ rendered a
- * blank page while the prebuilt dist/ (Rollup transforms CJS) still worked.
- *
- * So protocol.cjs stays the Node-side copy and this file is the ESM copy the
- * browser imports. Both must stay identical: src/services/crossPlatform/shared/
- * wsClientCore.test.js asserts parity between the two, so a change made to one
- * without the other fails that test instead of silently drifting.
+ * The canonical message-center vocabulary lives in @khy/core/contracts. This
+ * file mirrors it for the browser and must stay byte-for-byte equivalent in
+ * shape with protocol.cjs and the backend protocol module.
  *
  * @module services/crossPlatform/shared/protocol
  */
@@ -34,6 +19,12 @@ export const ClientMessageTypes = Object.freeze({
   MESSAGE_SEND: 'message:send',
   COMMAND_ROUTE: 'command:route',
   DEVICE_LIST: 'device:list',
+  MESSAGE_CENTER_SEND: 'message:center:send',
+  MESSAGE_CENTER_READ: 'message:center:read',
+  MESSAGE_CENTER_REPLAY: 'message:center:replay',
+  MESSAGE_CENTER_ACK: 'message:center:ack',
+  MESSAGE_CENTER_NOTIFICATION_UPDATE: 'message:center:notification:update',
+  MESSAGE_CENTER_PREFERENCES_UPDATE: 'message:center:preferences:update',
 });
 
 // ── Message types (Server → Client) ─────────────────────────────────
@@ -50,6 +41,12 @@ export const ServerMessageTypes = Object.freeze({
   DEVICE_LIST: 'device:list',
   NOTIFICATION: 'notification',
   ERROR: 'error',
+  MESSAGE_CENTER_ACK: 'message:center:ack',
+  MESSAGE_CENTER_EVENT: 'message:center:event',
+  MESSAGE_CENTER_REPLAY: 'message:center:replay',
+  MESSAGE_CENTER_SNAPSHOT: 'message:center:snapshot',
+  MESSAGE_CENTER_RESET: 'message:center:reset',
+  MESSAGE_CENTER_ERROR: 'message:center:error',
 });
 
 // ── Platform identifiers ─────────────────────────────────────────────
@@ -71,7 +68,8 @@ export const ConnectionState = Object.freeze({
 });
 
 // ── Protocol version ────────────────────────────────────────────────
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([1, PROTOCOL_VERSION]);
 
 // ── Envelope builders ────────────────────────────────────────────────
 
@@ -92,6 +90,7 @@ export function authMessage({ token, deviceId, platform, deviceName, userId, cap
 export function pingMessage() {
   return {
     type: ClientMessageTypes.PING,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -100,6 +99,7 @@ export function sessionJoinMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_JOIN,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -108,6 +108,7 @@ export function sessionLeaveMessage(sessionId) {
   return {
     type: ClientMessageTypes.SESSION_LEAVE,
     sessionId,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -117,6 +118,7 @@ export function sessionUpdateMessage(sessionId, delta) {
     type: ClientMessageTypes.SESSION_UPDATE,
     sessionId,
     delta,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -127,6 +129,7 @@ export function messageSendMessage({ targetDeviceId, targetPlatform, payload }) 
     targetDeviceId,
     targetPlatform,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -137,6 +140,7 @@ export function commandRouteMessage({ targetPlatform, command, payload }) {
     targetPlatform,
     command,
     payload,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
 }
@@ -144,8 +148,42 @@ export function commandRouteMessage({ targetPlatform, command, payload }) {
 export function deviceListMessage() {
   return {
     type: ClientMessageTypes.DEVICE_LIST,
+    protocol: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };
+}
+
+function messageCenterFrame(type, payload = {}) {
+  return {
+    type,
+    protocol: PROTOCOL_VERSION,
+    timestamp: Date.now(),
+    ...payload,
+  };
+}
+
+export function messageCenterSendMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_SEND, input);
+}
+
+export function messageCenterReadMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_READ, input);
+}
+
+export function messageCenterReplayMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_REPLAY, input);
+}
+
+export function messageCenterAckMessage(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_ACK, input);
+}
+
+export function messageCenterNotificationUpdate(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_NOTIFICATION_UPDATE, input);
+}
+
+export function messageCenterPreferencesUpdate(input) {
+  return messageCenterFrame(ClientMessageTypes.MESSAGE_CENTER_PREFERENCES_UPDATE, input);
 }
 
 // ── Message parser ──────────────────────────────────────────────────

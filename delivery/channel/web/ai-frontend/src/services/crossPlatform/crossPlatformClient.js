@@ -42,6 +42,11 @@ export function useCrossPlatform() {
     devices: [],
     sessions: {},
     notifications: [],
+    messageCenterEvents: [],
+    messageCenterAck: null,
+    messageCenterReplay: null,
+    messageCenterSnapshot: null,
+    messageCenterReset: false,
     lastError: null,
   });
 
@@ -86,6 +91,23 @@ export function useCrossPlatform() {
         read: false,
       });
     },
+    onMessageCenterAck: (msg) => { state.messageCenterAck = msg; },
+    onMessageCenterEvent: (msg) => {
+      if (!state.messageCenterEvents.some((event) => event.eventId === msg.eventId)) {
+        state.messageCenterEvents.push(msg);
+      }
+    },
+    onMessageCenterReplay: (msg) => {
+      state.messageCenterReplay = msg;
+      for (const event of msg.events || []) {
+        if (!state.messageCenterEvents.some((item) => item.eventId === event.eventId)) {
+          state.messageCenterEvents.push(event);
+        }
+      }
+    },
+    onMessageCenterSnapshot: (msg) => { state.messageCenterSnapshot = msg; },
+    onMessageCenterReset: (msg) => { state.messageCenterReset = Boolean(msg.snapshotRequired); },
+    onMessageCenterError: (msg) => { state.lastError = msg.message || msg.code || 'message center error'; },
     onError: (err) => { state.lastError = err; },
   };
 
@@ -101,6 +123,9 @@ export function useCrossPlatform() {
   const mobileDevices = computed(() => state.devices.filter(d => d.platform === PLATFORMS.MOBILE));
   const sessionStates = computed(() => state.sessions);
   const unreadNotifications = computed(() => state.notifications.filter(n => !n.read));
+  const messageCenterEvents = computed(() => state.messageCenterEvents);
+  const messageCenterReplay = computed(() => state.messageCenterReplay);
+  const messageCenterReset = computed(() => state.messageCenterReset);
 
   function markNotificationRead(id) {
     const n = state.notifications.find(x => x.id === id);
@@ -128,6 +153,9 @@ export function useCrossPlatform() {
     sessionStates,
     notifications: computed(() => state.notifications),
     unreadNotifications,
+    messageCenterEvents,
+    messageCenterReplay,
+    messageCenterReset,
     lastError: computed(() => state.lastError),
     // Actions
     connect: core.connect,
@@ -140,6 +168,12 @@ export function useCrossPlatform() {
     listDevices: core.listDevices,
     handoffSession: core.handoffSession,
     acceptHandoff: core.acceptHandoff,
+    sendCenterMessage: core.sendCenterMessage,
+    markCenterRead: core.markCenterRead,
+    replayCenter: core.replayCenter,
+    ackCenter: core.ackCenter,
+    updateCenterNotification: core.updateCenterNotification,
+    updateCenterPreferences: core.updateCenterPreferences,
     // Helpers
     markNotificationRead,
     clearNotifications,

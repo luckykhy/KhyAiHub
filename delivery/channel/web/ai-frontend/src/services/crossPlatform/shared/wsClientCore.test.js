@@ -81,6 +81,12 @@ function makeAdapter(overrides = {}) {
     sessionUpdated: [],
     sessionJoined: [],
     notification: [],
+    messageCenterAck: [],
+    messageCenterEvent: [],
+    messageCenterReplay: [],
+    messageCenterSnapshot: [],
+    messageCenterReset: [],
+    messageCenterError: [],
   };
   const adapter = {
     onStateChange: (s) => calls.state.push(s),
@@ -100,6 +106,12 @@ function makeAdapter(overrides = {}) {
     onSessionUpdated: (m) => calls.sessionUpdated.push(m),
     onSessionJoined: (m) => calls.sessionJoined.push(m),
     onNotification: (m) => calls.notification.push(m),
+    onMessageCenterAck: (m) => calls.messageCenterAck.push(m),
+    onMessageCenterEvent: (m) => calls.messageCenterEvent.push(m),
+    onMessageCenterReplay: (m) => calls.messageCenterReplay.push(m),
+    onMessageCenterSnapshot: (m) => calls.messageCenterSnapshot.push(m),
+    onMessageCenterReset: (m) => calls.messageCenterReset.push(m),
+    onMessageCenterError: (m) => calls.messageCenterError.push(m),
   };
   return { adapter, calls };
 }
@@ -161,14 +173,16 @@ describe('connect 与握手', () => {
   it(`hello + token → AUTHENTICATING，${ClientMessageTypes.AUTH} 帧携带设备信息`, () => {
     const { adapter, calls, ws } = connectAndAuth();
     const frame = ws.sent.map((s) => JSON.parse(s)).find((f) => f.type === ClientMessageTypes.AUTH);
-    expect(frame).toEqual({
+    expect(frame).toEqual(expect.objectContaining({
       type: ClientMessageTypes.AUTH,
       token: 'tok-1',
       deviceId: 'dev-1',
       platform: 'web',
       deviceName: 'web-name',
       capabilities: ['chat'],
-    });
+      protocol: 2,
+      timestamp: expect.any(Number),
+    }));
     expect(calls.state).toContain(ConnectionState.AUTHENTICATING);
   });
 
@@ -221,8 +235,13 @@ describe('离线排队（pendingQueue）', () => {
     ws2.receive({ type: ServerMessageTypes.HELLO });
     ws2.receive({ type: ServerMessageTypes.AUTH_OK });
     const frames = ws2.sent.map((s) => JSON.parse(s)).filter((f) => f.type !== ClientMessageTypes.AUTH && f.type !== ClientMessageTypes.PING);
-    expect(frames[0]).toEqual({ type: 'session:join', sessionId: 's1' });
-    expect(frames[1]).toEqual({ type: 'message:send', target: '@alice', content: 'hi' });
+    expect(frames[0]).toEqual(expect.objectContaining({ type: 'session:join', sessionId: 's1', protocol: 2 }));
+    expect(frames[1]).toEqual(expect.objectContaining({
+      type: 'message:send',
+      targetDeviceId: '@alice',
+      payload: 'hi',
+      protocol: 2,
+    }));
   });
 });
 
@@ -230,31 +249,37 @@ describe('session / 消息 API 帧形状（OPEN 态直发）', () => {
   it('八个 API 各自发出正确的协议帧', () => {
     const { ws, client } = connectAndAuth();
     client.joinSession('s1', { reason: 'x' });
-    expect(ws.lastSent()).toEqual({ type: 'session:join', sessionId: 's1', reason: 'x' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'session:join', sessionId: 's1', reason: 'x', protocol: 2 }));
     client.leaveSession('s1');
-    expect(ws.lastSent()).toEqual({ type: 'session:leave', sessionId: 's1' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'session:leave', sessionId: 's1', protocol: 2 }));
     client.updateSession('s1', 'open', 'bob');
-    expect(ws.lastSent()).toEqual({
+    expect(ws.lastSent()).toEqual(expect.objectContaining({
       type: 'session:update',
       sessionId: 's1',
-      state: 'open',
-      modifiedBy: 'bob',
-    });
+      delta: { state: 'open', modifiedBy: 'bob' },
+      protocol: 2,
+    }));
     client.sendMessage('target', '正文', { ref: 'r1' });
-    expect(ws.lastSent()).toEqual({ type: 'message:send', target: 'target', content: '正文', ref: 'r1' });
-    client.routeCommand('target', 'restart', { force: true });
-    expect(ws.lastSent()).toEqual({
+    expect(ws.lastSent()).toEqual(expect.objectContaining({
+      type: 'message:send',
+      targetDeviceId: 'target',
+      payload: '正文',
+      protocol: 2,
+    }));
+    client.routeCommand('web', 'restart', { force: true });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({
       type: 'command:route',
-      target: 'target',
+      targetPlatform: 'web',
       command: 'restart',
-      params: { force: true },
-    });
+      payload: { force: true },
+      protocol: 2,
+    }));
     client.listDevices();
-    expect(ws.lastSent()).toEqual({ type: 'device:list:request' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'device:list', protocol: 2 }));
     client.handoffSession('s1', 'phone');
-    expect(ws.lastSent()).toEqual({ type: 'session:handoff', sessionId: 's1', targetDevice: 'phone' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'session:handoff', sessionId: 's1', targetDevice: 'phone', protocol: 2 }));
     client.acceptHandoff('s1');
-    expect(ws.lastSent()).toEqual({ type: 'session:handoff:accept', sessionId: 's1' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'session:handoff:accept', sessionId: 's1', protocol: 2 }));
   });
 });
 
@@ -275,6 +300,37 @@ describe('下行消息路由', () => {
     expect(calls.presence).toEqual([[{ d: 1 }]]);
     expect(calls.deviceList).toEqual([[{ d: 2 }]]);
     expect(calls.notification).toHaveLength(1);
+  });
+
+  it('message center frames route to dedicated adapter callbacks', () => {
+    const { calls, ws } = connectAndAuth();
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_ACK, message: { id: 'm1' } });
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_EVENT, eventSeq: 1 });
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_REPLAY, events: [] });
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_SNAPSHOT, sessions: [] });
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_RESET, snapshotRequired: true });
+    ws.receive({ type: ServerMessageTypes.MESSAGE_CENTER_ERROR, code: 'NOT_FOUND' });
+    expect(calls.messageCenterAck).toHaveLength(1);
+    expect(calls.messageCenterEvent).toHaveLength(1);
+    expect(calls.messageCenterReplay).toHaveLength(1);
+    expect(calls.messageCenterSnapshot).toHaveLength(1);
+    expect(calls.messageCenterReset).toHaveLength(1);
+    expect(calls.messageCenterError).toHaveLength(1);
+  });
+
+  it('protocol v2 auth:ok triggers replay and center APIs emit v2 frames', () => {
+    const { adapter } = makeAdapter();
+    const client = createWsClientCore(adapter);
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    ws.receive({ type: ServerMessageTypes.HELLO });
+    ws.receive({ type: ServerMessageTypes.AUTH_OK, protocol: 2 });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'message:center:replay', protocol: 2 }));
+    client.sendCenterMessage({ sessionId: 's1', body: 'hello' });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'message:center:send', sessionId: 's1', protocol: 2 }));
+    client.markCenterRead({ sessionId: 's1', throughSeq: 1 });
+    expect(ws.lastSent()).toEqual(expect.objectContaining({ type: 'message:center:read', throughSeq: 1, protocol: 2 }));
   });
 
   it('error 帧 → onError(msg.error || msg.message)；非 JSON 帧静默丢弃', () => {
@@ -335,7 +391,7 @@ describe('重连与心跳', () => {
     const { ws } = connectAndAuth();
     const sentBefore = ws.sent.length;
     vi.advanceTimersByTime(25_000);
-    expect(JSON.parse(ws.sent[sentBefore])).toEqual({ type: 'ping' });
+    expect(JSON.parse(ws.sent[sentBefore])).toEqual(expect.objectContaining({ type: 'ping', protocol: 2 }));
   });
 
   it('连续失败（未 open 就再断）按 1.5x 退避：1000 → 1500ms', () => {
