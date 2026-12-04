@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 本地构建产物：签名 APK 的 idsig 与临时包，绝不入库（可随时重建）
+*.apk.idsig
+app-debug-artifacts.apk
+
