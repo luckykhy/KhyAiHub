@@ -74,6 +74,21 @@ void main() {
     await sub.cancel();
   });
 
+  test('tool progress projects the active vision stage into the capsule', () {
+    final status = ChatOverlayStatus(
+      controller: controller,
+      taskId: 'chat-vision-progress',
+      terminalHold: Duration.zero,
+    );
+    status.start('识别屏幕');
+    status.toolStarted(stepNo: 2, toolName: 'vision_locate');
+    status.toolProgress('正在识别屏幕内容（vision-model）…');
+
+    expect(controller.current.phase, TaskPhase.acting);
+    expect(controller.current.lastAction, contains('第 2/'));
+    expect(controller.current.lastAction, contains('正在识别屏幕内容'));
+  });
+
   test('start and finish are idempotent and terminal ignores later events', () {
     final status = ChatOverlayStatus(
       controller: controller,
