@@ -7,8 +7,46 @@ void main() {
   const channel = MethodChannel('com.khyos.khy_os_client/device');
 
   tearDown(() {
+    visionStageObserver = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+  });
+
+  test('capture emits a visible capturing stage', () async {
+    final stages = <VisionStage>[];
+    visionStageObserver = (stage, _) => stages.add(stage);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          channel,
+          (_) async => {
+            'success': true,
+            'b64': 'img',
+            'w': 540,
+            'h': 960,
+            'orig_w': 1080,
+            'orig_h': 1920,
+            'displayId': 42,
+          },
+        );
+
+    await captureVisionFrame(displayId: 42);
+
+    expect(stages, [VisionStage.capturing]);
+  });
+
+  test('capture failure emits capturing then failed', () async {
+    final stages = <VisionStage>[];
+    visionStageObserver = (stage, _) => stages.add(stage);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          channel,
+          (_) async => {'success': false, 'code': 'display_lost'},
+        );
+
+    final frame = await captureVisionFrame(displayId: 42);
+
+    expect(frame.problem, '后台显示截图不可用');
+    expect(stages, [VisionStage.capturing, VisionStage.failed]);
   });
 
   test('virtual display capture uses only accessibility screenshot', () async {

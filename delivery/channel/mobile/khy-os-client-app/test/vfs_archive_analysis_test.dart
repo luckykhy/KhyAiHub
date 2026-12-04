@@ -17,8 +17,8 @@ void main() {
   void mockChannel(Object? Function(MethodCall call) handler) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      return handler(call);
-    });
+          return handler(call);
+        });
   }
 
   tearDown(() {
@@ -80,11 +80,13 @@ void main() {
     });
 
     test('读不了时返回 null 而不是空列表', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': false,
-            'error': 'not_found',
-            'message': '当前版本只支持 ZIP 与 TAR.GZ',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': false,
+          'error': 'not_found',
+          'message': '当前版本只支持 ZIP 与 TAR.GZ',
+        },
+      );
 
       final listing = await VfsArchive.list('/a/b.rar');
       expect(listing, isNull);
@@ -93,12 +95,14 @@ void main() {
 
   group('归档提取', () {
     test('成功时返回写出的路径', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': true,
-            'extracted': <dynamic>['/out/a.txt', '/out/b.txt'],
-            'count': 2,
-            'message': '跳过了 1 个已存在的条目',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': true,
+          'extracted': <dynamic>['/out/a.txt', '/out/b.txt'],
+          'count': 2,
+          'message': '跳过了 1 个已存在的条目',
+        },
+      );
 
       final result = await VfsArchive.extract('/a/b.zip', '/out');
       expect(result.paths, hasLength(2));
@@ -109,16 +113,22 @@ void main() {
     });
 
     test('失败时抛 VfsException 并带机器码', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': false,
-            'error': 'conflict',
-            'message': '目标已存在',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': false,
+          'error': 'conflict',
+          'message': '目标已存在',
+        },
+      );
 
       await expectLater(
         VfsArchive.extract('/a/b.zip', '/out'),
         throwsA(
-          isA<VfsException>().having((VfsException e) => e.error, 'error', 'conflict'),
+          isA<VfsException>().having(
+            (VfsException e) => e.error,
+            'error',
+            'conflict',
+          ),
         ),
       );
     });
@@ -128,12 +138,14 @@ void main() {
       // 不能因为「后面没解完」就把整次操作报成失败——那会让用户以为
       // 一个字都没解出来，白解一遍。
       // 但原因必须如实说清楚，不能只报「已解出 3 个」。
-      mockChannel((call) => <String, dynamic>{
-            'ok': true,
-            'extracted': <dynamic>['/out/a.txt', '/out/b.txt'],
-            'count': 2,
-            'message': '已解出 2 个条目，已停止：整包解压量超过 8GB 上限',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': true,
+          'extracted': <dynamic>['/out/a.txt', '/out/b.txt'],
+          'count': 2,
+          'message': '已解出 2 个条目，已停止：整包解压量超过 8GB 上限',
+        },
+      );
 
       final result = await VfsArchive.extract('/a/b.zip', '/out');
       expect(result.count, 2);
@@ -142,12 +154,14 @@ void main() {
     });
 
     test('条目数触顶时同样如实带出上限原因', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': true,
-            'extracted': <dynamic>['/out/a.txt'],
-            'count': 1,
-            'message': '已解出 1 个条目，已停止：包内条目数超过 20000 上限',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': true,
+          'extracted': <dynamic>['/out/a.txt'],
+          'count': 1,
+          'message': '已解出 1 个条目，已停止：包内条目数超过 20000 上限',
+        },
+      );
 
       final result = await VfsArchive.extract('/a/b.zip', '/out');
       expect(result.count, 1);
@@ -172,7 +186,11 @@ void main() {
         return <String, dynamic>{'ok': true, 'path': '/a/b.zip.khyenc'};
       });
 
-      final path = await VfsArchive.encrypt('/a/b.zip', '/a/b.zip.khyenc', 'pw');
+      final path = await VfsArchive.encrypt(
+        '/a/b.zip',
+        '/a/b.zip.khyenc',
+        'pw',
+      );
       expect(path, '/a/b.zip.khyenc');
     });
 
@@ -196,11 +214,13 @@ void main() {
     });
 
     test('密码错误映射为 denied', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': false,
-            'error': 'denied',
-            'message': '密码不正确，或文件已损坏',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': false,
+          'error': 'denied',
+          'message': '密码不正确，或文件已损坏',
+        },
+      );
       await expectLater(
         VfsArchive.decrypt('/a/b.khyenc', '/a/b.zip', 'wrong'),
         throwsA(
@@ -214,11 +234,13 @@ void main() {
     });
 
     test('目标已存在映射为 conflict', () async {
-      mockChannel((call) => <String, dynamic>{
-            'ok': false,
-            'error': 'conflict',
-            'message': '目标已存在',
-          });
+      mockChannel(
+        (call) => <String, dynamic>{
+          'ok': false,
+          'error': 'conflict',
+          'message': '目标已存在',
+        },
+      );
       await expectLater(
         VfsArchive.encrypt('/a/b.zip', '/a/b.khyenc', 'pw'),
         throwsA(
@@ -232,7 +254,8 @@ void main() {
     });
   });
 
-  group('存储分析', () {    test('解析四个维度', () {
+  group('存储分析', () {
+    test('解析四个维度', () {
       final analysis = StorageAnalysis.fromMap(<String, dynamic>{
         'totalBytes': 2048,
         'fileCount': 12,

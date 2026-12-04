@@ -191,7 +191,7 @@ void main() {
         '2026-10',
         '2026-11',
       ]);
-      expect(buckets[0].hasRecords, false);
+      expect(buckets[0].totals.isEmpty, true);
       expect(buckets[1].totalTokens, 150);
       expect(buckets[2].totalTokens, 300);
     });
