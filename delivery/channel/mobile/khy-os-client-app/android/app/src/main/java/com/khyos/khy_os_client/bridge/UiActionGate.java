@@ -10,6 +10,26 @@ public final class UiActionGate {
     private UiActionGate() {}
 
     public static JSONObject check(String tool, JSONObject args) {
+        try {
+            return checkOrThrow(tool, args);
+        } catch (org.json.JSONException error) {
+            // Fail closed: never let a gate serialization failure read as
+            // "allowed". An empty object still stops the caller's dispatch.
+            JSONObject fail = new JSONObject();
+            try {
+                fail.put("ok", false)
+                        .put("code", "gate_error")
+                        .put("error", "审批门内部错误，已拒绝执行")
+                        .put("dispatchMayHaveOccurred", false);
+            } catch (org.json.JSONException ignored) {
+                // Keep the empty object; it still blocks dispatch.
+            }
+            return fail;
+        }
+    }
+
+    private static JSONObject checkOrThrow(String tool, JSONObject args)
+            throws org.json.JSONException {
         if (!UiRiskPolicy.isRiskGateTool(tool)) return null;
         if (args == null) args = new JSONObject();
         JSONObject observation = KhyInputBridge.dump(new JSONObject()
