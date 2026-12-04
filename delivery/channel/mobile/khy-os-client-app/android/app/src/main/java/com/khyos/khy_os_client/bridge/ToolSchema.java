@@ -276,6 +276,8 @@ public final class ToolSchema {
         put("wechat_send", new String[][]{{"contact", "string"}, {"text", "string"}},
                 new String[][]{{"allow_create", "bool"}}, null, false);
         put("ui_dump", null, new String[][]{{"max_nodes", "number"}}, null, false);
+        put("ui_ocr", null, new String[][]{{"displayId", "number"}}, null, false);
+        put("ui_return_target", null, null, null, true);
         put("ui_tap", new String[][]{{"x", "number"}, {"y", "number"}}, null, null, false);
         put("ui_click", null, new String[][]{{"text", "string"}, {"id", "string"}},
                 new String[]{"text", "id"}, false);
@@ -398,6 +400,8 @@ public final class ToolSchema {
         // ── 界面与截图 ──
         level("wechat_send", LEVEL_APP);
         level("ui_dump", LEVEL_APP);
+        level("ui_ocr", LEVEL_APP);
+        level("ui_return_target", LEVEL_APP);
         level("ui_tap", LEVEL_APP);
         level("ui_click", LEVEL_APP);
         level("ui_swipe", LEVEL_APP);

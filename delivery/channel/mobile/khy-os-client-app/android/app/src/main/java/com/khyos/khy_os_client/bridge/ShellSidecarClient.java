@@ -91,13 +91,20 @@ public final class ShellSidecarClient {
      *         and must not be surfaced to the user as an error.
      */
     public static JSONObject exec(String cmd, String cwd, int timeoutSec) {
+        return exec(cmd, cwd, timeoutSec, false);
+    }
+
+    /** fullOutput=true 请求 sidecar 关闭输出钳制；旧入口保持原协议记录形状。 */
+    public static JSONObject exec(String cmd, String cwd, int timeoutSec, boolean fullOutput) {
         try {
             final String[] box = new String[] {null};
+            final boolean[] dispatched = new boolean[] {false};
             Thread t = new Thread(new Runnable() {
                 public void run() {
-                    box[0] = roundTrip("EXEC\t" + b64(cmd) + "\t" + b64(cwd)
-                            + "\t" + Math.max(1, Math.min(timeoutSec, 120)),
-                            Math.max(1, timeoutSec) * 1000L + 10000L, true);
+                    String request = com.khyos.khy_os_client.shell.ShellSidecarProtocol
+                            .execRecord(cmd, cwd, timeoutSec) + (fullOutput ? "\t1" : "");
+                    box[0] = roundTrip(request,
+                            Math.max(1, timeoutSec) * 1000L + 10000L, true, dispatched);
                 }
             }, "sidecar-exec");
             t.setDaemon(true);
@@ -105,27 +112,18 @@ public final class ShellSidecarClient {
             t.join(Math.max(1, timeoutSec) * 1000L + 12000L);
             String record = box[0];
             if (record == null) {
-                // roundTrip already said why in a more specific way than this;
-                // only overwrite when it did not get that far.
+                if (dispatched[0]) return unknownOutcome("sidecar 请求已发出但回执未知");
                 if ("".equals(why)) {
                     why = "sidecar 无响应";
                 }
                 ready = false;
                 return null;
             }
-            JSONObject r = parseResult(record);
-            if (r == null) {
-                ready = false;
-                why = "sidecar 协议异常";
-                return null;
-            }
-            ready = true;
-            why = "";
-            return r;
+            return handleResult(record, fullOutput);
         } catch (Throwable bad) {
             ready = false;
             why = "sidecar 不可达";
-            return null;
+            return unknownOutcome("sidecar 请求已发出但回执未知");
         }
     }
 
@@ -152,10 +150,11 @@ public final class ShellSidecarClient {
     public static JSONObject execWithInput(String cmd, String cwd, String stdin, int timeoutSec) {
         try {
             final String[] box = new String[] {null};
+            final boolean[] dispatched = new boolean[] {false};
             Thread t = new Thread(new Runnable() {
                 public void run() {
                     box[0] = roundTrip(buildExecInRecord(cmd, cwd, stdin, timeoutSec),
-                            Math.max(1, timeoutSec) * 1000L + 10000L, true);
+                            Math.max(1, timeoutSec) * 1000L + 10000L, true, dispatched);
                 }
             }, "sidecar-exec-in");
             t.setDaemon(true);
@@ -163,25 +162,18 @@ public final class ShellSidecarClient {
             t.join(Math.max(1, timeoutSec) * 1000L + 12000L);
             String record = box[0];
             if (record == null) {
+                if (dispatched[0]) return unknownOutcome("sidecar 请求已发出但回执未知");
                 if ("".equals(why)) {
                     why = "sidecar 无响应";
                 }
                 ready = false;
                 return null;
             }
-            JSONObject r = parseResult(record);
-            if (r == null) {
-                ready = false;
-                why = "sidecar 协议异常";
-                return null;
-            }
-            ready = true;
-            why = "";
-            return r;
+            return handleResult(record);
         } catch (Throwable bad) {
             ready = false;
             why = "sidecar 不可达";
-            return null;
+            return unknownOutcome("sidecar 请求已发出但回执未知");
         }
     }
 
@@ -339,6 +331,11 @@ public final class ShellSidecarClient {
      *        answers without a proof (it reveals liveness only).
      */
     static String roundTrip(String request, long readTimeoutMs, boolean authenticate) {
+        return roundTrip(request, readTimeoutMs, authenticate, null);
+    }
+
+    private static String roundTrip(String request, long readTimeoutMs, boolean authenticate,
+                                    boolean[] dispatched) {
         Socket s = null;
         try {
             s = connectLoopback();
@@ -399,6 +396,7 @@ public final class ShellSidecarClient {
                     return null;
                 }
             }
+            if (dispatched != null) dispatched[0] = true;
             out.print(request + "\n");
             out.flush();
             return reader(s).readLine();
@@ -484,35 +482,130 @@ public final class ShellSidecarClient {
         }
     }
 
+    static JSONObject handleResult(String record) {
+        return handleResult(record, false);
+    }
+
+    static JSONObject handleResult(String record, boolean requireMetadata) {
+        if (record == null) return null;
+        if (!record.startsWith("RESULT")) return unknownOutcome("sidecar 返回了无法解析的回执");
+        JSONObject r = parseResult(record, requireMetadata);
+        if (r != null) {
+            ready = true;
+            why = "";
+            return r;
+        }
+        ready = false;
+        why = "sidecar 协议异常";
+        return unknownOutcome("sidecar 返回了无法解析的 RESULT；为避免重复执行，未回落 App 层");
+    }
+
+    private static JSONObject unknownOutcome(String message) {
+        try {
+            return new JSONObject()
+                    .put("ok", false)
+                    .put("code", "protocol-error")
+                    .put("error", message)
+                    .put("via", "sidecar")
+                    .put("unknownOutcome", true);
+        } catch (org.json.JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     /**
-     * Parse {@code RESULT <exit> <b64 out> <b64 err>} into the same envelope
-     * shape the app-uid and sidecar paths return, so callers see one contract.
-     *
-     * Package-private rather than private so the record grammar is covered by a
-     * JVM unit test — the socket itself cannot be, and the grammar is where a
-     * malformed or hostile reply would otherwise be trusted.
+     * Parse RESULT, retaining base64 as the lossless representation.
+     * Four-field legacy records remain valid; metadata is additive and strict.
      */
     static JSONObject parseResult(String record) {
+        return parseResult(record, false);
+    }
+
+    static JSONObject parseResult(String record, boolean requireMetadata) {
         try {
+            if (record == null) return null;
             String[] f = record.split("\t", -1);
             if (f.length < 3 || !"RESULT".equals(f[0])) {
                 return null;
             }
+            if (requireMetadata && f.length < 9) return null;
             int code = Integer.parseInt(f[1].trim());
-            String out = f.length > 2 ? unb64(f[2]) : "";
-            String err = f.length > 3 ? unb64(f[3]) : "";
+            byte[] outBytes = decodeStrict(f[2]);
+            byte[] errBytes = f.length > 3 ? decodeStrict(f[3]) : new byte[0];
+            if (outBytes == null || errBytes == null) return null;
+            if (f.length != 3 && f.length != 4 && f.length != 9 && f.length != 10) return null;
+            String out = new String(outBytes, StandardCharsets.UTF_8);
+            String err = new String(errBytes, StandardCharsets.UTF_8);
             JSONObject r = new JSONObject();
             r.put("out", out);
-            if (err.length() > 0) {
-                r.put("err", err);
+            r.put("err", err);
+            r.put("out_b64", f[2]);
+            r.put("err_b64", f.length > 3 ? f[3] : "");
+            r.put("out_bytes", outBytes.length);
+            r.put("err_bytes", errBytes.length);
+            r.put("out_truncated", false);
+            r.put("err_truncated", false);
+            r.put("truncated", false);
+            r.put("timed_out", false);
+            if (f.length >= 9) {
+                int declaredOut = parseNonNegative(f[4]);
+                int declaredErr = parseNonNegative(f[5]);
+                boolean outTrunc = parseFlag(f[6]);
+                boolean errTrunc = parseFlag(f[7]);
+                boolean timedOut = parseFlag(f[8]);
+                if (declaredOut < 0 || declaredErr < 0) return null;
+                if (!outTrunc && declaredOut != outBytes.length) return null;
+                if (!errTrunc && declaredErr != errBytes.length) return null;
+                if (outTrunc && declaredOut < outBytes.length) return null;
+                if (errTrunc && declaredErr < errBytes.length) return null;
+                if (timedOut && code == 0) return null;
+                r.put("out_bytes", declaredOut);
+                r.put("err_bytes", declaredErr);
+                r.put("out_truncated", outTrunc);
+                r.put("err_truncated", errTrunc);
+                r.put("truncated", outTrunc || errTrunc);
+                r.put("timed_out", timedOut);
+            }
+            if (f.length == 10) {
+                byte[] stack = decodeStrict(f[9]);
+                if (stack == null) return null;
+                r.put("error_stack_b64", f[9]);
+                r.put("error_stack", new String(stack, StandardCharsets.UTF_8));
             }
             r.put("exit", code);
-            r.put("ok", code == 0);
+            r.put("ok", code == 0 && !r.optBoolean("timed_out", false));
             r.put("via", "sidecar");
             return r;
         } catch (Throwable bad) {
             return null;
         }
+    }
+
+    private static byte[] decodeStrict(String s) {
+        if (s == null || s.isEmpty()) return new byte[0];
+        try {
+            byte[] bytes = Base64.getDecoder().decode(s);
+            // Java's decoder accepts omitted padding; the wire grammar does not.
+            if (!Base64.getEncoder().encodeToString(bytes).equals(s)) return null;
+            return bytes;
+        } catch (Throwable bad) {
+            return null;
+        }
+    }
+
+    private static int parseNonNegative(String s) {
+        try {
+            int n = Integer.parseInt(s.trim());
+            return n >= 0 ? n : -1;
+        } catch (Throwable bad) {
+            return -1;
+        }
+    }
+
+    private static boolean parseFlag(String s) {
+        if ("0".equals(s)) return false;
+        if ("1".equals(s)) return true;
+        throw new IllegalArgumentException("bad RESULT flag");
     }
 
     private static String b64(String s) {

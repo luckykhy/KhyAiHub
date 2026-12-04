@@ -7,8 +7,10 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -42,6 +44,7 @@ import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import com.khyos.khy_os_client.KhyAccessibilityService;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -112,24 +115,60 @@ public class TaskStatusOverlayService extends Service {
     private TextView panelTimer;
     private ProgressBar headerSpinner;
     private TextView statusText;
-    private TextView errorText;
     private LinearLayout approvalRow;
     private Button detailsButton;
+    private Button returnTargetButton;
     private LinearLayout detailsBody;
     private TextView detailsMeta;
     private TextView stepsText;
     private ImageView shotView;
-    private EditText inputBox;
-    private Button composerAction;
+    private OverlayComposer localComposer;
+    private OverlayPermissionSection permissionSection;
     private Button returnButton;
     private Button copyButton;
     private Button shareButton;
     private LinearLayout terminalActions;
+    private LinearLayout capsuleApprovalRow;
+    private Button capsuleApprove;
+    private Button capsuleDeny;
     private View resizeHandle;
     private String draftText = "";
     private boolean detailsExpanded;
-    private boolean composingNewTask;
-    private String composingTaskId = "";
+
+    private final OverlayReceiptTracker receiptTracker = new OverlayReceiptTracker();
+    private String pendingSubmissionEventId = "";
+    private long pendingSubmissionAtMs;
+    private boolean approvalWritePending;
+    private String lastAttachmentResultId = "";
+    private boolean awaitingAttachmentResult;
+    private boolean externalActionActive;
+    private final BroadcastReceiver attachmentReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            handler.post(() -> {
+                String operation = intent == null ? null : intent.getStringExtra(
+                        OverlaySystemActionActivity.EXTRA_OPERATION);
+                if (OverlaySystemActionActivity.ACTION_OPEN_DOCUMENT.equals(operation)) {
+                    externalActionActive = false;
+                    readAttachmentResult();
+                    if (!expanded) setExpanded(true, "attachmentResult");
+                    return;
+                }
+                if (awaitingAttachmentResult && operation != null
+                        && !OverlaySystemActionActivity.ACTION_OPEN_DOCUMENT.equals(operation)) {
+                    awaitingAttachmentResult = false;
+                    externalActionActive = false;
+                    if (localComposer != null) {
+                        localComposer.setReceipt("附件选择器未能打开，草稿已保留");
+                    }
+                }
+                if (OverlaySystemActionActivity.ACTION_REQUEST_NOTIFICATIONS.equals(operation)) {
+                    externalActionActive = false;
+                    if (!expanded) setExpanded(true, "permissionResult");
+                }
+                readAttachmentResult();
+            });
+        }
+    };
 
     private volatile String currentTaskId = "";
     private volatile String currentRunId = "";
@@ -176,6 +215,11 @@ public class TaskStatusOverlayService extends Service {
                 + " overlayPermission=" + canDrawOverlays());
         running = true;
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        try {
+            registerReceiver(attachmentReceiver, new IntentFilter(
+                    "com.khyos.khy_os_client.OVERLAY_ATTACHMENTS"), Context.RECEIVER_NOT_EXPORTED);
+        } catch (Throwable ignored) {}
+        handler.post(() -> readAttachmentResult());
         polling = true;
         poller = new Thread(new Runnable() {
             public void run() { pollLoop(); }
@@ -207,6 +251,7 @@ public class TaskStatusOverlayService extends Service {
     public void onDestroy() {
         running = false;
         polling = false;
+        try { unregisterReceiver(attachmentReceiver); } catch (Throwable ignored) {}
         if (poller != null) poller.interrupt();
         handler.post(new Runnable() {
             public void run() { disposeOverlay(); }
@@ -239,6 +284,85 @@ public class TaskStatusOverlayService extends Service {
 
     private File inboxFile() {
         return new File(new File(getDataDir(), "app_flutter"), STATE_DIR + "/" + INBOX_FILE);
+    }
+
+    private File receiptsFile() {
+        return new File(new File(getDataDir(), "app_flutter"), STATE_DIR + "/receipts.jsonl");
+    }
+
+    private File attachmentResultFile() {
+        return new File(new File(getDataDir(), "app_flutter"),
+                STATE_DIR + "/attachment_result.json");
+    }
+
+    private void readAttachmentResult() {
+        if (localComposer == null || !awaitingAttachmentResult) return;
+        try {
+            File f = attachmentResultFile();
+            if (!f.exists()) return;
+            JSONObject result = new JSONObject(readText(f));
+            String operation = result.optString("operation",
+                    OverlaySystemActionActivity.ACTION_OPEN_DOCUMENT);
+            if (!OverlaySystemActionActivity.ACTION_OPEN_DOCUMENT.equals(operation)) return;
+            String id = result.optString("submissionId", "");
+            if (id.length() == 0 || id.equals(lastAttachmentResultId)) return;
+            JSONArray added = result.optJSONArray("attachments");
+            if (added != null) localComposer.addAttachments(added);
+            JSONArray errors = result.optJSONArray("errors");
+            if (errors != null && errors.length() > 0) {
+                JSONObject first = errors.optJSONObject(0);
+                localComposer.setReceipt(first == null
+                        ? "部分附件导入失败" : first.optString("message", "部分附件导入失败"));
+            } else if (added != null) {
+                localComposer.setReceipt(added.length() == 0
+                        ? "已取消选择附件" : "已添加 " + added.length() + " 个附件");
+            }
+            lastAttachmentResultId = id;
+            awaitingAttachmentResult = false;
+        } catch (Throwable ignored) {}
+    }
+
+    private void openAttachmentPicker() {
+        try {
+            awaitingAttachmentResult = true;
+            lastAttachmentResultId = "";
+            externalActionActive = true;
+            Intent i = new Intent(this, OverlaySystemActionActivity.class);
+            i.setAction(OverlaySystemActionActivity.ACTION_OPEN_DOCUMENT);
+            i.putExtra(OverlaySystemActionActivity.EXTRA_SUBMISSION_ID,
+                    "pick-" + UUID.randomUUID());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            setExpanded(false, "attachmentPicker");
+            detachOverlay();
+        } catch (Throwable t) {
+            awaitingAttachmentResult = false;
+            externalActionActive = false;
+            Toast.makeText(this, "无法打开附件选择器：" + t.getMessage(),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openSystemPermission(String permission) {
+        try {
+            setExpanded(false, "systemPermission");
+            Intent i = new Intent(this, OverlaySystemActionActivity.class);
+            if ("notifications".equals(permission)) {
+                externalActionActive = true;
+                i.setAction(OverlaySystemActionActivity.ACTION_REQUEST_NOTIFICATIONS);
+            } else if ("overlay".equals(permission)) {
+                i.setAction(OverlaySystemActionActivity.ACTION_OPEN_OVERLAY_SETTINGS);
+            } else {
+                i.setAction(OverlaySystemActionActivity.ACTION_OPEN_ACCESSIBILITY_SETTINGS);
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            if ("notifications".equals(permission)) detachOverlay();
+        } catch (Throwable t) {
+            externalActionActive = false;
+            Toast.makeText(this, "无法打开系统授权：" + t.getMessage(),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ── Polling (worker thread) ─────────────────────────────────────────────
@@ -393,6 +517,7 @@ public class TaskStatusOverlayService extends Service {
         lastTerminalEventId = terminalEventId;
         lastApprovalId = approvalId == null ? "" : approvalId;
 
+        String previousApprovalId = lastApprovalId;
         approvalIdPending = approvalId;
         currentTaskId = taskId;
         currentRunId = runId;
@@ -415,28 +540,28 @@ public class TaskStatusOverlayService extends Service {
             detachOverlay();
             return;
         }
-        if (idle) {
-            composingNewTask = false;
-            composingTaskId = "";
-        }
-        if (!idle && !OverlayUi.isTerminal(phase)) {
-            composingNewTask = false;
-            composingTaskId = "";
-        }
-        if (!taskId.equals(composingTaskId)) {
-            composingNewTask = false;
-            composingTaskId = "";
+
+        if (externalActionActive) {
+            detachOverlay();
+            return;
         }
 
+        String timer = headerTimer(phase, startedAt, idle);
+        OverlayTaskPresentation.Result presentation = OverlayTaskPresentation.project(
+                phase, summary, currentStep, lastResult, errorMessage, hint,
+                source, timer, shotPath.length() > 0, approvalTool, approvalTarget);
         if (!ensureOverlay()) return;
-        refreshCapsule(phase, summary, startedAt, idle);
-        refreshPanel(phase, summary, source, stepIndex, totalSteps, currentStep,
-                steps, hint, lastResult, errorMessage, approvalTool,
-                approvalTarget, headerTimer(phase, startedAt, idle), shotPath);
+        refreshCapsule(phase, presentation, idle);
+        refreshPanel(phase, presentation, stepIndex, totalSteps,
+                timer, steps, shotPath);
         if (bridgeContent != null) bridgeContent.refresh();
+        if (permissionSection != null) permissionSection.refresh();
         applySelectedTab();
+        readAttachmentResult();
+        pollSubmissionReceipt();
         hapticOnce(terminalEventId, approvalId);
-        if (approvalId != null && approvalId.length() > 0 && !expanded) {
+        if (approvalId != null && approvalId.length() > 0
+                && !approvalId.equals(previousApprovalId) && !expanded) {
             setExpanded(true, "approval");
         }
     }
@@ -560,7 +685,24 @@ public class TaskStatusOverlayService extends Service {
         return i;
     }
 
-    private void refreshCapsule(String phase, String summary, long startedAt, boolean idle) {
+    private void refreshCapsule(String phase, OverlayTaskPresentation.Result presentation,
+                                boolean idle) {
+        if (capsuleApprovalRow != null) {
+            boolean showApproval = presentation.approvalVisible && !expanded;
+            capsuleApprovalRow.setVisibility(showApproval ? View.VISIBLE : View.GONE);
+            if (showApproval) {
+                String what = OverlayTaskPresentation.abbrev(
+                        presentation.approvalTool
+                                + (presentation.approvalTarget.length() == 0 ? ""
+                                   : "（" + OverlayTaskPresentation.abbrev(
+                                           presentation.approvalTarget, 16) + "）"), 24);
+                capsuleApprove.setText("批准 " + what);
+                capsuleDeny.setText("拒绝");
+                capsuleApprove.setEnabled(!approvalWritePending);
+                capsuleDeny.setEnabled(!approvalWritePending);
+            }
+            clampOverlay();
+        }
         if (!taskEligible) {
             capsuleSummary.setText("桥");
             capsuleSummary.setTextColor(OverlayUi.PRIMARY);
@@ -572,37 +714,17 @@ public class TaskStatusOverlayService extends Service {
             capsule.setContentDescription("桥状态悬浮窗，点按展开");
             return;
         }
-        String status;
-        String secondary;
-        if (idle) {
-            capsuleSummary.setText("新任务");
-            status = "新任务";
-            secondary = bridgeEnabled ? "桥 · 点按展开" : "点按开始";
-        } else if ("done".equals(phase)) {
-            status = summary.length() == 0 ? "已完成" : summary;
-            secondary = "点按展开结果";
-        } else if ("error".equals(phase)) {
-            status = summary.length() == 0 ? "出错" : summary;
-            secondary = "点按展开原因";
-        } else if ("cancelled".equals(phase)) {
-            status = summary.length() == 0 ? "已取消" : summary;
-            secondary = "点按展开结果";
-        } else if ("unknown".equals(phase)) {
-            status = summary.length() == 0 ? "状态未知" : summary;
-            secondary = "点按展开状态";
-        } else {
-            status = summary.length() == 0 ? "处理中" : summary;
-            secondary = fmtElapsed(startedAt);
-        }
-        String want = abbrev(status, 30);
-        if (!want.equals(lastCapsuleText)) {
-            lastCapsuleText = want;
-            capsuleSummary.setText(want);
+        String status = presentation.capsuleTitle;
+        String secondary = presentation.capsuleSubtitle;
+        if (!status.equals(lastCapsuleText)) {
+            lastCapsuleText = status;
+            capsuleSummary.setText(status);
         }
         if (!secondary.equals(lastCapsuleTimer)) {
             lastCapsuleTimer = secondary;
             capsuleTimer.setText(secondary);
         }
+        capsule.setContentDescription(status + "，" + secondary + "，点按展开详情");
         int color = OverlayUi.phaseColor(phase);
         capsuleSummary.setTextColor(color);
         capsuleTimer.setTextColor(OverlayUi.isTerminal(phase)
@@ -658,8 +780,7 @@ public class TaskStatusOverlayService extends Service {
                     public Context context() { return TaskStatusOverlayService.this; }
                     public void stopBridge() { BridgeService.stop(TaskStatusOverlayService.this); }
                     public void dismissUnifiedOverlay() { closeFloatingViews(); }
-                    public void openPromptInput() { openBridgePromptInput(); }
-                    public void openAccessibilityRecovery() { openAccessibilityRecovery(); }
+                    public void openAccessibilityRecovery() { openSystemPermission("accessibility"); }
                     public void toast(String message) {
                         Toast.makeText(TaskStatusOverlayService.this, message, Toast.LENGTH_SHORT).show();
                     }
@@ -713,8 +834,7 @@ public class TaskStatusOverlayService extends Service {
 
     private void buildCapsule() {
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setGravity(Gravity.CENTER_VERTICAL);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setMinimumHeight(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(OverlayUi.SURFACE);
@@ -724,18 +844,24 @@ public class TaskStatusOverlayService extends Service {
         root.setPadding(dp(12), dp(8), dp(12), dp(8));
         root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
 
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setMinimumHeight(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP));
+        root.addView(top);
+
         bridgeIndicator = bridgeContent.createIndicator();
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 dp(44), dp(44));
         blp.rightMargin = dp(8);
         bridgeIndicator.setLayoutParams(blp);
-        root.addView(bridgeIndicator);
+        top.addView(bridgeIndicator);
 
         capsuleSpinner = new ProgressBar(this);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(14), dp(14));
         slp.rightMargin = dp(8);
         capsuleSpinner.setLayoutParams(slp);
-        root.addView(capsuleSpinner);
+        top.addView(capsuleSpinner);
 
         capsuleSummary = new TextView(this);
         capsuleSummary.setText("新任务");
@@ -745,7 +871,7 @@ public class TaskStatusOverlayService extends Service {
         capsuleSummary.setSingleLine(true);
         capsuleSummary.setMaxWidth(dp(150));
         capsuleSummary.setEllipsize(TextUtils.TruncateAt.END);
-        root.addView(capsuleSummary);
+        top.addView(capsuleSummary);
 
         capsuleTimer = new TextView(this);
         capsuleTimer.setText("点按开始");
@@ -757,7 +883,7 @@ public class TaskStatusOverlayService extends Service {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = dp(8);
         capsuleTimer.setLayoutParams(tlp);
-        root.addView(capsuleTimer);
+        top.addView(capsuleTimer);
 
         capsuleReturnButton = actionButton("返回 Khy", new View.OnClickListener() {
             public void onClick(View v) { explicitReturn(); }
@@ -769,7 +895,20 @@ public class TaskStatusOverlayService extends Service {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         crlp.leftMargin = dp(8);
         capsuleReturnButton.setLayoutParams(crlp);
-        root.addView(capsuleReturnButton);
+        top.addView(capsuleReturnButton);
+
+        capsuleApprovalRow = new LinearLayout(this);
+        capsuleApprovalRow.setOrientation(LinearLayout.HORIZONTAL);
+        capsuleApprovalRow.setGravity(Gravity.CENTER_VERTICAL);
+        capsuleApprovalRow.setPadding(0, dp(6), 0, 0);
+        capsuleApprove = actionButton("批准", v -> appendApproval(true), ButtonTone.PRIMARY);
+        capsuleApprove.setContentDescription("批准当前工具调用");
+        capsuleDeny = actionButton("拒绝", v -> appendApproval(false), ButtonTone.DANGER);
+        capsuleDeny.setContentDescription("拒绝当前工具调用");
+        capsuleApprovalRow.addView(capsuleApprove);
+        capsuleApprovalRow.addView(capsuleDeny);
+        capsuleApprovalRow.setVisibility(View.GONE);
+        root.addView(capsuleApprovalRow);
 
         capsule = root;
         attachDrag(root);
@@ -911,14 +1050,6 @@ public class TaskStatusOverlayService extends Service {
         approvalRow.setVisibility(View.GONE);
         primaryZone.addView(approvalRow);
 
-        errorText = new TextView(this);
-        errorText.setTextColor(OverlayUi.ERROR);
-        errorText.setTextSize(13);
-        errorText.setTypeface(Typeface.DEFAULT_BOLD);
-        errorText.setPadding(0, dp(2), 0, dp(6));
-        errorText.setVisibility(View.GONE);
-        primaryZone.addView(errorText);
-
         statusText = new TextView(this);
         statusText.setText("输入一条指令开始新任务");
         statusText.setTextColor(OverlayUi.TEXT);
@@ -927,6 +1058,10 @@ public class TaskStatusOverlayService extends Service {
         statusText.setLineSpacing(0, 1.25f);
         primaryZone.addView(statusText);
         body.addView(primaryZone);
+
+        permissionSection = new OverlayPermissionSection(this,
+                permission -> openSystemPermission(permission));
+        body.addView(permissionSection.view());
 
         LinearLayout detailRow = new LinearLayout(this);
         detailRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -939,6 +1074,16 @@ public class TaskStatusOverlayService extends Service {
         }, ButtonTone.SECONDARY);
         detailsButton.setContentDescription("展开或收起任务详情");
         detailRow.addView(detailsButton);
+        returnTargetButton = actionButton("返回目标应用", new View.OnClickListener() {
+            public void onClick(View v) {
+                boolean ok = KhyAccessibilityService.Companion.returnToLastTarget();
+                Toast.makeText(TaskStatusOverlayService.this,
+                        ok ? "正在返回目标应用" : "还没有可返回的目标应用",
+                        Toast.LENGTH_SHORT).show();
+            }
+        }, ButtonTone.PRIMARY);
+        returnTargetButton.setContentDescription("返回最近操作的目标应用");
+        detailRow.addView(returnTargetButton);
         detailRow.addView(actionButton("截图", new View.OnClickListener() {
             public void onClick(View v) {
                 detailsExpanded = true;
@@ -987,53 +1132,24 @@ public class TaskStatusOverlayService extends Service {
         detailsBody.addView(stepsText);
         body.addView(detailsBody);
 
-        LinearLayout inputRow = new LinearLayout(this);
-        inputRow.setOrientation(LinearLayout.HORIZONTAL);
-        inputRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams irlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        irlp.topMargin = dp(10);
-        inputRow.setLayoutParams(irlp);
-        inputBox = new EditText(this);
-        inputBox.setHint("输入新任务…");
-        inputBox.setTextColor(OverlayUi.TEXT);
-        inputBox.setHintTextColor(OverlayUi.TEXT_SECONDARY);
-        inputBox.setTextSize(13);
-        inputBox.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        inputBox.setMaxLines(2);
-        inputBox.setMinHeight(dp(OverlayUi.TOUCH_TARGET_DP));
-        inputBox.setMinimumHeight(dp(OverlayUi.TOUCH_TARGET_DP));
-        inputBox.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        inputBox.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEND) {
-                appendText();
-                return true;
-            }
-            return false;
-        });
-        inputBox.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) writeTerminalNavigation("deferReturn", "composerFocus");
-        });
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(OverlayUi.SURFACE_HIGH);
-        inputBg.setCornerRadius(dp(12));
-        inputBg.setStroke(dp(1), OverlayUi.STROKE);
-        inputBox.setBackground(inputBg);
-        inputBox.setPadding(dp(12), dp(8), dp(12), dp(8));
-        if (!draftText.isEmpty()) inputBox.setText(draftText);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        ilp.rightMargin = dp(8);
-        inputBox.setLayoutParams(ilp);
-        inputRow.addView(inputBox);
-        composerAction = actionButton("发送", new View.OnClickListener() {
-            public void onClick(View v) { appendText(); }
-        }, ButtonTone.PRIMARY);
-        inputRow.addView(composerAction);
-        body.addView(inputRow);
+        localComposer = new OverlayComposer(this, OverlayComposer.Mode.LOCAL_AGENT,
+                new OverlayComposer.Host() {
+                    @Override public void onSubmit(String text, JSONArray attachments) {
+                        submitInboxPrompt(text, attachments);
+                    }
+                    @Override public void onStop() { appendStop(); }
+                    @Override public void onPickAttachments() { openAttachmentPicker(); }
+                    @Override public void onAmooEnqueue(String text, boolean immediate) {}
+                    @Override public void onComposerFocus(boolean focused) {
+                        if (focused) writeTerminalNavigation("deferReturn", "composerFocus");
+                    }
+                    @Override public void toast(String message) {
+                        Toast.makeText(TaskStatusOverlayService.this, message,
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+        localComposer.restoreDraft(draftText);
+        root.addView(localComposer.view());
 
         terminalActions = new LinearLayout(this);
         terminalActions.setOrientation(LinearLayout.VERTICAL);
@@ -1099,12 +1215,10 @@ public class TaskStatusOverlayService extends Service {
     }
 
     private void selectTab(UnifiedOverlayPolicy.Tab tab) {
-        if (tab == UnifiedOverlayPolicy.Tab.BRIDGE && selectedTab != tab) {
-            if (inputBox != null) {
-                draftText = inputBox.getText().toString();
-                inputBox.clearFocus();
-                hideIme();
-            }
+        if (tab == UnifiedOverlayPolicy.Tab.BRIDGE && selectedTab != tab
+                && localComposer != null) {
+            draftText = localComposer.draft();
+            localComposer.clearFocusAndHideIme();
         }
         selectedTab = tab;
         tabRequested = false;
@@ -1124,6 +1238,9 @@ public class TaskStatusOverlayService extends Service {
         boolean showBridge = !showTask && bridgeEnabled;
         taskBody.setVisibility(showTask ? View.VISIBLE : View.GONE);
         bridgeBody.setVisibility(showBridge ? View.VISIBLE : View.GONE);
+        if (localComposer != null) {
+            localComposer.view().setVisibility(showTask ? View.VISIBLE : View.GONE);
+        }
         taskBody.setImportantForAccessibility(showTask
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -1168,7 +1285,10 @@ public class TaskStatusOverlayService extends Service {
             capsule.setVisibility(View.GONE);
             panel.setVisibility(View.VISIBLE);
             resizeHandle.setVisibility(View.VISIBLE);
-            inputBox.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            if (localComposer != null) {
+                localComposer.view().setImportantForAccessibility(
+                        View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            }
             WindowManager.LayoutParams lp =
                     (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
             lp.width = Math.min(dp(OverlayUi.OVERLAY_WIDTH_DP),
@@ -1184,13 +1304,14 @@ public class TaskStatusOverlayService extends Service {
             try { wm.updateViewLayout(overlayRoot, lp); } catch (Throwable ignored) {}
             // Rendering already ran before expansion; only phase-dependent composer
             // policy needs refreshing here (do not overwrite the current title/timer).
-            applyComposerState(currentPhase, approvalIdPending != null);
+            if (localComposer != null) {
+                localComposer.setTaskState(currentPhase, approvalIdPending != null);
+            }
             overlayRoot.post(new Runnable() { public void run() { clampOverlay(); } });
         } else {
-            if (inputBox != null) {
-                draftText = inputBox.getText().toString();
-                inputBox.clearFocus();
-                hideIme();
+            if (localComposer != null) {
+                draftText = localComposer.draft();
+                localComposer.clearFocusAndHideIme();
             }
             panel.setVisibility(View.GONE);
             resizeHandle.setVisibility(View.GONE);
@@ -1200,26 +1321,26 @@ public class TaskStatusOverlayService extends Service {
             WindowManager.LayoutParams lp =
                     (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
             lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
-            lp.height = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+            lp.height = collapsedHeightPx();
             overlayWidthPx = capsule != null && capsule.getWidth() > 0
                     ? capsule.getWidth() : dp(OverlayUi.OVERLAY_WIDTH_DP);
             overlayHeightPx = lp.height;
             updateOverlayWindowFlags();
             try { wm.updateViewLayout(overlayRoot, lp); } catch (Throwable ignored) {}
-            if (!hasDraft() && !isComposing() && approvalIdPending == null) {
+            if (!hasDraft() && approvalIdPending == null) {
                 writeTerminalNavigation("resumeReturn", "collapsed");
             }
             capsule.post(new Runnable() { public void run() { clampOverlay(); } });
         }
     }
 
-    /** Collapsed or Bridge tab stays non-focusable; Task tab owns IME focus. */
+    /** Collapsed stays non-focusable; either expanded composer may own IME focus. */
     private void updateOverlayWindowFlags() {
         if (overlayRoot == null) return;
         try {
             WindowManager.LayoutParams lp =
                     (WindowManager.LayoutParams) overlayRoot.getLayoutParams();
-            boolean focusable = expanded && selectedTab == UnifiedOverlayPolicy.Tab.TASK;
+            boolean focusable = expanded;
             lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             if (!focusable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             if (expanded) {
@@ -1235,8 +1356,10 @@ public class TaskStatusOverlayService extends Service {
     }
 
     private void detachOverlay() {
-        if (inputBox != null) draftText = inputBox.getText().toString();
-        hideIme();
+        if (localComposer != null) {
+            draftText = localComposer.draft();
+            localComposer.clearFocusAndHideIme();
+        }
         if (bridgeContent != null) bridgeContent.stopUpdates();
         if (overlayRoot != null && overlayAttached) {
             try { wm.removeView(overlayRoot); } catch (Throwable ignored) {}
@@ -1266,19 +1389,22 @@ public class TaskStatusOverlayService extends Service {
         headerSpinner = null;
         panelTitle = null;
         statusText = null;
-        errorText = null;
         approvalRow = null;
         detailsButton = null;
+        returnTargetButton = null;
         detailsBody = null;
         detailsMeta = null;
         stepsText = null;
         shotView = null;
-        inputBox = null;
-        composerAction = null;
+        localComposer = null;
+        permissionSection = null;
         returnButton = null;
         copyButton = null;
         shareButton = null;
         terminalActions = null;
+        capsuleApprovalRow = null;
+        capsuleApprove = null;
+        capsuleDeny = null;
         resizeHandle = null;
         expanded = false;
         lastCapsuleText = "";
@@ -1316,35 +1442,6 @@ public class TaskStatusOverlayService extends Service {
             detailsButton.setText(detailsExpanded ? "收起详情" : "详情");
             detailsButton.setContentDescription(detailsExpanded
                     ? "收起任务详情" : "展开任务详情");
-        }
-    }
-
-    private void openBridgePromptInput() {
-        try {
-            setExpanded(false, "bridgePrompt");
-            Intent intent = new Intent(this, PromptInputActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Throwable t) {
-            Toast.makeText(this, "无法打开输入页：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void openAccessibilityRecovery() {
-        try {
-            setExpanded(false, "accessibility");
-            com.khyos.khy_os_client.MainActivity.pendingRouteRequest = "permission-center";
-            Intent intent = new Intent(this, com.khyos.khy_os_client.MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
-        } catch (Throwable t) {
-            try {
-                Intent fallback = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(fallback);
-            } catch (Throwable ignored) {
-                Toast.makeText(this, "无法打开无障碍设置页", Toast.LENGTH_SHORT).show();
-            }
         }
     }
 
@@ -1391,81 +1488,49 @@ public class TaskStatusOverlayService extends Service {
         }
     }
 
-    private void refreshPanel(String phase, String summary, String source,
-                              int stepIndex, int totalSteps, String currentStep,
-                              String steps, String hint, String lastResult,
-                              String errorMessage, String approvalTool,
-                              String approvalTarget, String timer,
-                              String shotPath) {
+    private void refreshPanel(String phase, OverlayTaskPresentation.Result presentation,
+                              int stepIndex, int totalSteps, String timer,
+                              String steps, String shotPath) {
         if (panelTitle == null || statusText == null) return;
+        if (returnTargetButton != null) {
+            String targetPackage = KhyAccessibilityService.Companion.lastTargetPackage();
+            returnTargetButton.setVisibility(targetPackage.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         panelPhase.setText(OverlayUi.phaseLabel(phase)
                 + (totalSteps > 0
                    ? " · 第 " + Math.min(stepIndex, totalSteps) + "/" + totalSteps + " 步"
                    : ""));
         panelPhase.setTextColor(OverlayUi.phaseColor(phase));
-        String wantTitle = abbrev(summary, 40);
-        if (wantTitle.length() == 0) wantTitle = "idle".equals(phase) ? "新任务" : "当前任务";
-        if (!wantTitle.equals(lastPanelTitle)) {
-            lastPanelTitle = wantTitle;
-            panelTitle.setText(wantTitle);
-        }
+        panelTitle.setText("任务");
         panelTimer.setText(timer);
         headerSpinner.setVisibility(
                 OverlayUi.isRunning(phase) && !"awaiting_approval".equals(phase)
                         ? View.VISIBLE : View.GONE);
 
-        boolean approvalState = "awaiting_approval".equals(phase);
-        boolean pending = approvalTool != null && approvalTool.length() > 0;
-        approvalRow.setVisibility(pending ? View.VISIBLE : View.GONE);
-        if (pending) {
+        if (!presentation.approvalVisible) approvalWritePending = false;
+        approvalRow.setVisibility(presentation.approvalVisible ? View.VISIBLE : View.GONE);
+        if (presentation.approvalVisible) {
             Button approve = (Button) approvalRow.getChildAt(0);
             Button deny = (Button) approvalRow.getChildAt(1);
-            String what = abbrev(approvalTool
-                    + (approvalTarget == null || approvalTarget.length() == 0
-                       ? "" : "（" + abbrev(approvalTarget, 16) + "）"), 20);
+            String what = OverlayTaskPresentation.abbrev(
+                    presentation.approvalTool
+                            + (presentation.approvalTarget.length() == 0 ? ""
+                               : "（" + OverlayTaskPresentation.abbrev(
+                                       presentation.approvalTarget, 16) + "）"), 24);
             approve.setText("批准 " + what);
             deny.setText("拒绝");
+            approve.setEnabled(!approvalWritePending);
+            deny.setEnabled(!approvalWritePending);
         }
 
-        boolean error = "error".equals(phase);
-        errorText.setVisibility(error ? View.VISIBLE : View.GONE);
-        if (error) {
-            errorText.setText(abbrev(errorMessage.length() == 0 ? summary : errorMessage, 120));
-        }
-
-        String status;
-        if (approvalState) {
-            status = approvalTool == null || approvalTool.length() == 0
-                    ? "等你批准"
-                    : "等你批准：" + approvalTool
-                    + (approvalTarget == null || approvalTarget.length() == 0
-                       ? "" : " · " + approvalTarget);
-        } else if (error) {
-            status = errorMessage.length() == 0 ? "任务出错，请查看详情" : abbrev(errorMessage, 120);
-        } else if ("done".equals(phase)) {
-            status = lastResult.length() == 0
-                    ? (summary.length() == 0 ? "任务已完成" : summary)
-                    : abbrev(lastResult, 240);
-        } else if ("cancelled".equals(phase)) {
-            status = firstNonEmpty(lastResult, summary, "任务已取消，可返回查看");
-        } else if ("unknown".equals(phase)) {
-            status = firstNonEmpty(errorMessage, lastResult, summary, "任务状态未知，可返回查看");
-        } else if ("idle".equals(phase)) {
-            status = "输入一条指令开始新任务";
-        } else {
-            status = currentStep.length() == 0
-                    ? (summary.length() == 0 ? OverlayUi.phaseLabel(phase) : summary)
-                    : currentStep;
-        }
-        statusText.setText(status);
-        lastResultPreview = status;
+        statusText.setText(presentation.statusBody);
+        lastResultPreview = presentation.statusBody;
         statusText.setTextColor(OverlayUi.isTerminal(phase) ? OverlayUi.phaseColor(phase)
-                : approvalState ? OverlayUi.WARNING : OverlayUi.TEXT);
-        if (!status.equals(lastStatusAnnouncement)) {
-            lastStatusAnnouncement = status;
-            // Never announce a hidden subtree after IME/rotation-driven refreshes.
+                : presentation.approvalVisible ? OverlayUi.WARNING : OverlayUi.TEXT);
+        if (!presentation.statusBody.equals(lastStatusAnnouncement)) {
+            lastStatusAnnouncement = presentation.statusBody;
             if (expanded && panel.getWindowVisibility() == View.VISIBLE) {
-                statusText.announceForAccessibility(status);
+                statusText.announceForAccessibility(presentation.statusBody);
             }
         }
 
@@ -1480,28 +1545,13 @@ public class TaskStatusOverlayService extends Service {
             }
             shotView.setVisibility(haveShot ? View.VISIBLE : View.GONE);
         }
-        StringBuilder meta = new StringBuilder();
-        meta.append("来源：").append("wechat".equals(source) ? "微信" : "悬浮窗");
-        if (hint.length() > 0) meta.append('\n').append("在想：").append(abbrev(hint, 80));
-        if (shotPath.length() == 0) meta.append('\n').append("截图：暂无");
-        detailsMeta.setText(meta.toString());
+        detailsMeta.setText(android.text.TextUtils.join("\n", presentation.metaLines));
         if (!steps.equals(lastStepsText)) {
             lastStepsText = steps;
             stepsText.setText(steps.length() == 0 ? "（还没有步骤）" : steps);
         }
-        applyComposerState(phase, approvalState || pending);
-    }
-
-    private void applyComposerState(String phase, boolean pending) {
-        if (inputBox == null || composerAction == null) return;
-        boolean idle = "idle".equals(phase);
-        boolean terminal = OverlayUi.isTerminal(phase);
-        boolean running = OverlayUi.isRunning(phase);
-        boolean terminalCompose = terminal && composingNewTask;
-        boolean inputEnabled = idle || terminalCompose;
-        setInputEnabled(inputEnabled);
-        terminalActions.setVisibility(terminal && !composingNewTask ? View.VISIBLE : View.GONE);
-        if (terminal) {
+        terminalActions.setVisibility(OverlayUi.isTerminal(phase) ? View.VISIBLE : View.GONE);
+        if (OverlayUi.isTerminal(phase)) {
             String label = "done".equals(phase) ? "返回 Khy 查看结果"
                     : "error".equals(phase) ? "返回 Khy 查看原因"
                     : "cancelled".equals(phase) ? "返回 Khy 查看结果"
@@ -1509,89 +1559,13 @@ public class TaskStatusOverlayService extends Service {
             returnButton.setText(label);
             returnButton.setContentDescription(label);
         }
-        if (pending) {
-            composerAction.setVisibility(View.GONE);
-            inputBox.setHint("请先处理审批");
-            return;
+        if (localComposer != null) {
+            localComposer.setTaskState(phase, presentation.approvalVisible);
         }
-        composerAction.setVisibility(View.VISIBLE);
-        if (running) {
-            styleButton(composerAction, "停止", ButtonTone.DANGER);
-            composerAction.setContentDescription("停止当前任务");
-            composerAction.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { appendStop(); }
-            });
-            inputBox.setHint("任务执行中，暂不可输入");
-        } else if (terminal) {
-            if (composingNewTask) {
-                styleButton(composerAction, "开始任务", ButtonTone.PRIMARY);
-                composerAction.setContentDescription("提交新任务");
-                composerAction.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) { appendText(); }
-                });
-                inputBox.setHint("输入新任务…");
-            } else {
-                styleButton(composerAction, "新任务", ButtonTone.PRIMARY);
-                composerAction.setContentDescription("清空草稿并聚焦新任务输入框，不自动发送");
-                composerAction.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) { beginNewTask(); }
-                });
-                inputBox.setHint("任务已结束，可开始新任务");
-            }
-        } else {
-            styleButton(composerAction, "开始任务", ButtonTone.PRIMARY);
-            composerAction.setContentDescription("提交新任务");
-            composerAction.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { appendText(); }
-            });
-            inputBox.setHint("输入新任务…");
-        }
-    }
-
-    private void setInputEnabled(boolean enabled) {
-        if (inputBox == null) return;
-        if (!enabled && inputBox.hasFocus()) {
-            inputBox.clearFocus();
-            hideIme();
-        }
-        inputBox.setEnabled(enabled);
-        inputBox.setFocusable(enabled);
-        inputBox.setFocusableInTouchMode(enabled);
-    }
-
-    private void beginNewTask() {
-        if (!OverlayUi.isTerminal(currentPhase)) return;
-        composingNewTask = true;
-        composingTaskId = currentTaskId;
-        draftText = "";
-        if (inputBox != null) {
-            inputBox.setText("");
-            setInputEnabled(true);
-            inputBox.requestFocus();
-            writeTerminalNavigation("deferReturn", "composerFocus");
-            InputMethodManager imm =
-                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.showSoftInput(inputBox, InputMethodManager.SHOW_IMPLICIT);
-        }
-        applyComposerState(currentPhase, false);
-        overlayRoot.post(new Runnable() { public void run() { clampOverlay(); } });
-    }
-
-    private boolean isComposing() {
-        return inputBox != null && inputBox.hasFocus();
     }
 
     private boolean hasDraft() {
-        return !draftText.trim().isEmpty();
-    }
-
-    private void hideIme() {
-        if (inputBox == null) return;
-        InputMethodManager imm =
-                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null && inputBox.getWindowToken() != null) {
-            imm.hideSoftInputFromWindow(inputBox.getWindowToken(), 0);
-        }
+        return localComposer != null && localComposer.hasDraft();
     }
 
     private void copyStatus() {
@@ -1625,50 +1599,79 @@ public class TaskStatusOverlayService extends Service {
 
     // ── Inbox writers ───────────────────────────────────────────────────────
 
-    private void appendText() {
-        if (inputBox == null) return;
-        String text = inputBox.getText().toString().trim();
-        if (text.length() == 0) {
-            Toast.makeText(this, "先写点什么再发送", Toast.LENGTH_SHORT).show();
-            return;
-        }
+    private void submitInboxPrompt(String text, JSONArray attachments) {
+        if (localComposer == null) return;
         boolean canCompose = "idle".equals(currentPhase)
-                || (OverlayUi.isTerminal(currentPhase) && composingNewTask);
+                || OverlayUi.isTerminal(currentPhase);
         if (!canCompose) {
-            Toast.makeText(this, "运行中插话将在统一任务运行时阶段开放", Toast.LENGTH_SHORT).show();
+            localComposer.setSubmitting(false);
+            localComposer.setReceipt(approvalIdPending != null
+                    ? "请先处理授权" : "运行中暂不支持插话，草稿已保留");
             return;
         }
         try {
+            String eventId = UUID.randomUUID().toString();
             JSONObject line = new JSONObject();
-            line.put("eventId", UUID.randomUUID().toString());
+            line.put("eventId", eventId);
             line.put("kind", "prompt");
             line.put("route", "local_agent");
             line.put("text", text);
             line.put("atMs", System.currentTimeMillis());
+            if (attachments != null && attachments.length() > 0) {
+                line.put("attachmentVersion", 1);
+                line.put("attachments", attachments);
+            }
             if (appendInboxLine(line.toString())) {
-                draftText = "";
-                composingNewTask = false;
-                composingTaskId = "";
-                inputBox.setText("");
-                writeTerminalNavigation("resumeReturn", "composerSubmitted");
-                Toast.makeText(this, "已提交，进度在悬浮窗上", Toast.LENGTH_SHORT).show();
+                pendingSubmissionEventId = eventId;
+                pendingSubmissionAtMs = SystemClock.elapsedRealtime();
+                localComposer.setReceipt("已写入任务信箱，等待执行端确认…");
             } else {
-                Toast.makeText(this, "提交失败，输入已保留", Toast.LENGTH_SHORT).show();
+                localComposer.setSubmitting(false);
+                localComposer.setReceipt("写入失败，内容与附件已保留");
             }
         } catch (Throwable t) {
-            Toast.makeText(this, "提交失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+            localComposer.setSubmitting(false);
+            localComposer.setReceipt("提交失败，内容与附件已保留");
+        }
+    }
+
+    private void pollSubmissionReceipt() {
+        if (pendingSubmissionEventId.length() == 0 || localComposer == null) return;
+        OverlayReceiptTracker.Receipt receipt = receiptTracker.poll(
+                receiptsFile(), pendingSubmissionEventId);
+        if (receipt != null) {
+            if ("accepted".equals(receipt.status)) {
+                localComposer.clearAfterAccepted();
+                localComposer.setSubmitting(false);
+                pendingSubmissionEventId = "";
+                Toast.makeText(this, "任务已受理", Toast.LENGTH_SHORT).show();
+            } else {
+                localComposer.setSubmitting(false);
+                localComposer.setReceipt(receipt.message.length() == 0
+                        ? "未受理：" + receipt.status : receipt.message);
+                pendingSubmissionEventId = "";
+            }
+            return;
+        }
+        if (SystemClock.elapsedRealtime() - pendingSubmissionAtMs > 5000L) {
+            localComposer.setReceipt("已写入任务信箱，执行端尚未确认");
         }
     }
 
     private void appendStop() {
         if (!OverlayUi.isRunning(currentPhase)
                 || "awaiting_approval".equals(currentPhase)) return;
-        appendInboxLine(stopLine());
-        Toast.makeText(this, "已请求停止", Toast.LENGTH_SHORT).show();
+        boolean ok = appendInboxLine(stopLine());
+        Toast.makeText(this, ok ? "已请求停止" : "停止请求写入失败",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void appendApproval(boolean allow) {
-        if (approvalIdPending == null || approvalIdPending.length() == 0) return;
+        if (approvalIdPending == null || approvalIdPending.length() == 0
+                || approvalWritePending) return;
+        approvalWritePending = true;
+        if (capsuleApprove != null) capsuleApprove.setEnabled(false);
+        if (capsuleDeny != null) capsuleDeny.setEnabled(false);
         try {
             JSONObject line = new JSONObject();
             line.put("approval", allow ? "y" : "n");
@@ -1677,9 +1680,16 @@ public class TaskStatusOverlayService extends Service {
             line.put("taskId", currentTaskId);
             line.put("runId", currentRunId);
             line.put("atMs", System.currentTimeMillis());
-            appendInboxLine(line.toString());
-            Toast.makeText(this, allow ? "已批准" : "已拒绝", Toast.LENGTH_SHORT).show();
-        } catch (Throwable ignored) {}
+            if (appendInboxLine(line.toString())) {
+                Toast.makeText(this, "决定已写入，等待执行端确认", Toast.LENGTH_SHORT).show();
+            } else {
+                approvalWritePending = false;
+                Toast.makeText(this, "写入失败，未发送决定", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable t) {
+            approvalWritePending = false;
+            Toast.makeText(this, "写入失败，未发送决定", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private String stopLine() {
@@ -1780,6 +1790,13 @@ public class TaskStatusOverlayService extends Service {
                 (int) (b.height() * OverlayUi.PANEL_MAX_HEIGHT_RATIO)));
     }
 
+    private int collapsedHeightPx() {
+        boolean approval = approvalIdPending != null && approvalIdPending.length() > 0
+                && capsuleApprovalRow != null
+                && capsuleApprovalRow.getVisibility() == View.VISIBLE;
+        return dp(approval ? 104 : OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+    }
+
     private void clampOverlay() {
         if (overlayRoot == null || wm == null) return;
         try {
@@ -1795,7 +1812,7 @@ public class TaskStatusOverlayService extends Service {
                 }
             } else {
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
-                lp.height = dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP);
+                lp.height = collapsedHeightPx();
             }
             int w = lp.width == WindowManager.LayoutParams.WRAP_CONTENT
                     ? Math.max(dp(OverlayUi.OVERLAY_COLLAPSED_HEIGHT_DP), overlayWidthPx) : lp.width;
