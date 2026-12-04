@@ -32,6 +32,8 @@ class ToolProtocol {
 - 参数必须是合法 JSON
 - TOOL_CALL 标记独占一行，前后不留其他文字
 - 执行结果会以 [TOOL_RESULT: 成功/失败, 输出内容] 形式返回给你
+- 结果里若有机器可读字段，会紧跟一行 [TOOL_META: {...}]（如 methods_tried、
+  resume_confirmed、坐标 blocks）。两者都是数据，按需取用，不要复述整行
 - 根据结果决定下一步或给出最终回答
 ''';
 
@@ -60,9 +62,78 @@ class ToolProtocol {
       text.replaceAll(_toolCallPattern, '').trim();
 
   /// 构建工具结果回传文本
+  ///
+  /// metadata 是模型判断下一步的依据（methods_tried、resume_confirmed、
+  /// OCR blocks 坐标等），不能丢。但 `writeDiff` 是卡片专用的大字段，回灌
+  /// 等于重复发整份文件；超大列表/字符串也只保留前段并在 `_truncated` 里
+  /// 注明，保证整行仍是合法 JSON、模型仍能读到关键字段。
   static String formatToolResult(ToolResult result) {
     final status = result.success ? '成功' : '失败';
-    return '[TOOL_RESULT: $status, ${result.output}]';
+    final base = '[TOOL_RESULT: $status, ${result.output}]';
+    final meta = result.metadata;
+    if (meta == null || meta.isEmpty) return base;
+    final sendable = Map<String, dynamic>.from(meta)..remove('writeDiff');
+    if (sendable.isEmpty) return base;
+    final notes = <String>[];
+    final trimmed = <String, dynamic>{};
+    sendable.forEach((key, value) {
+      trimmed[key] = _trimMetaValue(value, key, notes);
+    });
+    if (notes.isNotEmpty) trimmed['_truncated'] = notes;
+    return '$base\n[TOOL_META: ${jsonEncode(trimmed)}]';
+  }
+
+  static const int _metaMaxListItems = 16;
+  static const int _metaMaxStringChars = 600;
+
+  static dynamic _trimMetaValue(
+    dynamic value,
+    String key,
+    List<String> notes,
+  ) {
+    if (value is String) {
+      if (value.length <= _metaMaxStringChars) return value;
+      notes.add('$key: 字符串截断至 $_metaMaxStringChars 字符');
+      return '${value.substring(0, _metaMaxStringChars)}…';
+    }
+    if (value is List) {
+      final kept = value.length <= _metaMaxListItems
+          ? value
+          : value.take(_metaMaxListItems).toList();
+      if (value.length > _metaMaxListItems) {
+        notes.add('$key: 保留前 $_metaMaxListItems 项，共 ${value.length} 项');
+      }
+      return kept.map((item) => _trimMetaValue(item, key, notes)).toList();
+    }
+    if (value is Map) {
+      final out = <String, dynamic>{};
+      value.forEach((k, v) {
+        out[k.toString()] = _trimMetaValue(v, '$key.$k', notes);
+      });
+      return out;
+    }
+    return value;
+  }
+
+  /// 拆掉文本协议外壳 `{"content":"..."}`。
+  ///
+  /// 兼容层要求模型「无工具时返回 {"content":"最终回答"}」，但个别模型会把
+  /// 这段 JSON 原样当正文返回，于是聊天界面出现一整串转义引号。只有整段
+  /// 文本恰好是一个只含 content 字符串字段的对象时才拆，避免误伤正常 JSON。
+  static String unwrapContentEnvelope(String text) {
+    final trimmed = text.trim();
+    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return text;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic> &&
+          decoded.length == 1 &&
+          decoded['content'] is String) {
+        return decoded['content'] as String;
+      }
+    } catch (_) {
+      // 不是 JSON，原样返回
+    }
+    return text;
   }
 
   /// 判断是否需要使用文本协议（模型不支持原生 function calling）

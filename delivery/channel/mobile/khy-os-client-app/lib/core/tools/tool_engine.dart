@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../data/models/models.dart';
+
 /// Permission levels for tool execution
 enum PermissionLevel { auto, ask, deny }
 
@@ -11,7 +13,11 @@ class ToolResult {
   final String output;
   final Map<String, dynamic>? metadata;
 
-  const ToolResult({required this.success, required this.output, this.metadata});
+  const ToolResult({
+    required this.success,
+    required this.output,
+    this.metadata,
+  });
 
   factory ToolResult.ok(String output, {Map<String, dynamic>? metadata}) =>
       ToolResult(success: true, output: output, metadata: metadata);
@@ -36,6 +42,44 @@ class ToolResult {
       'metadata': ?sendable,
     });
   }
+}
+
+/// 从工具结果元数据提取产物。只接受本地绝对路径或 HTTP(S) URL，
+/// 单次最多 100 条；坏条目跳过，绝不把任意文本路径升级成可执行产物。
+List<MessageAttachment> toolArtifactsFromMetadata(
+  Map<String, dynamic>? metadata,
+) {
+  final raw = metadata?['artifacts'];
+  if (raw is! List || raw.isEmpty) return const [];
+  final out = <MessageAttachment>[];
+  final seen = <String>{};
+  for (final item in raw.take(100)) {
+    if (item is! Map) continue;
+    final map = item.map(
+      (key, value) => MapEntry<String, dynamic>(key.toString(), value),
+    );
+    final id = map['id'];
+    final path = map['path'];
+    final type = map['type'];
+    if (id is! String ||
+        id.isEmpty ||
+        path is! String ||
+        path.isEmpty ||
+        type is! String) {
+      continue;
+    }
+    final isUrl = path.startsWith('http://') || path.startsWith('https://');
+    if (!isUrl && !path.startsWith('/')) continue;
+    try {
+      final artifact = MessageAttachment.fromJson(map);
+      final key = '${artifact.id}|${artifact.path}';
+      if (!seen.add(key)) continue;
+      out.add(artifact);
+    } catch (_) {
+      // 畸形元数据只丢这一条，不能让整次工具结果变成 UI 异常。
+    }
+  }
+  return out;
 }
 
 /// Tool definition
@@ -68,7 +112,11 @@ class ToolDef {
 }
 
 /// Tool execution hook
-typedef ToolHook = Future<void> Function(String toolName, Map<String, dynamic> args, ToolResult? result);
+typedef ToolHook = Future<void> Function(
+  String toolName,
+  Map<String, dynamic> args,
+  ToolResult? result,
+);
 
 /// Zen body 门补的合成工具名 → 注册表里的真工具名。
 ///
@@ -229,8 +277,7 @@ class ToolEngine {
       _tools.values.map((t) => t.toFunctionSchema()).toList();
 
   /// Get tool names for system prompt
-  String toolNamesString() =>
-      _tools.keys.map((k) => '- $k').join('\n');
+  String toolNamesString() => _tools.keys.map((k) => '- $k').join('\n');
 
   /// Execute tool calls from OpenAI response
   Future<List<Map<String, dynamic>>> executeToolCalls(
