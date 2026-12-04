@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/services/amoo_chat_service.dart';
+import 'package:khy_os_client/data/models/models.dart';
+import 'package:khy_os_client/ui/screens/chat_screen_new.dart';
 import 'package:khy_os_client/ui/screens/device_screen_new.dart';
 import 'package:khy_os_client/ui/widgets/amoo_composer.dart';
 
@@ -131,88 +133,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  test('源码契约：amoo driver 的入口由同一个判据 _amooOn 把守', () {
+  test('源码契约：AI 页只有一个 composer，不再挂载 AmooTaskCard', () {
     final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
-    // 原断言「_quickBtn(Icons.forum_outlined, 'amoo' 恒在」已作废：amoo 缺席时
-    // 它是一个永远发不出去的入口，必须不渲染。
-    expect(src.contains('bool _amooOn = false;'), isTrue);
+    expect(src.contains('AmooTaskCard'), isFalse);
+    expect(src.contains('showAmooComposer'), isFalse);
+    expect(src.contains("label: '分享到 Amoo'"), isFalse);
+    expect(RegExp(r'child:\s*TextField\(').allMatches(src), hasLength(1));
+    expect(src.contains('onSubmitted: (_) => _sendMessage()'), isTrue);
     expect(
-      src.contains('_amooOn = st.installed;'),
-      isTrue,
-      reason: '必须由 AmooService.status().installed 决定，unknown 按 false',
-    );
-    // Amoo 入口从旧快捷栏收进「更多」，但未安装时仍整项不渲染。
-    expect(src.contains("label: '分享到 Amoo'"), isTrue);
-    expect(src.contains('if (_amooOn)'), isTrue);
-    expect(
-      src.contains('showAmooComposer(context, initialText: _input.text)'),
+      src.contains(
+        'onTap: canStop ? _stopActiveAmooTurn : (ready ? _sendMessage : null)',
+      ),
       isTrue,
     );
+    for (final removed in [
+      '_amooOn',
+      '_probeAmooDriver',
+      '_amooCardKey',
+      '_askAmooFromMainInput',
+      '_sendAmooDirect',
+      '_amooDirectDispatch',
+      '_amooReplyId',
+      '_amooBestReply',
+      '_onAmooReply',
+      '_onAmooFinished',
+    ]) {
+      expect(src.contains(removed), isFalse, reason: '$removed 应随卡片入口删除');
+    }
   });
 
-  test('源码契约：禁用 amoo driver 后零探测（T1 启动路径证据）', () {
-    // 拨了设置里的开关再回 AI 页，启动路径上一次原生调用都不该发生。
-    // 这条契约守的是「禁用先行」分支真的在探测前面。
+  test('源码契约：Amoo 只从模型选择器进入，目的地在发送前解析', () {
     final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
+    expect(src.contains('amooModels: amooModels'), isTrue);
+    expect(src.contains("picked.provider == 'amoo'"), isTrue);
     expect(
-      src.contains('if (cfg.isDriverDisabled(\'amoo\'))'),
+      src.contains('ChatDestinationResolver.resolve(_cfg!, target)'),
       isTrue,
-      reason: '禁用判定必须先于 AmooService.status() 探测',
     );
-    final disableAt = src.indexOf('if (cfg.isDriverDisabled(\'amoo\'))');
-    final probeAt = src.indexOf('final st = await AmooService.status();');
-    expect(disableAt, greaterThan(-1));
-    expect(probeAt, greaterThan(-1));
-    expect(disableAt, lessThan(probeAt), reason: '禁用分支必须在探测之前');
+    expect(src.contains('await _dispatchSend(text, destination)'), isTrue);
+    expect(
+      src.indexOf('ChatDestinationResolver.resolve'),
+      lessThan(src.indexOf('Future<void> _dispatchSend')),
+    );
+    expect(
+      src.contains('unawaited(AmooTurnStore.instance.recoverInterrupted())'),
+      isTrue,
+    );
+    expect(src.contains('source: source,'), isTrue);
+    expect(
+      src.contains('stored.isAmooLocalProvider ? stored : stored.effective'),
+      isTrue,
+    );
+    expect(src.contains("final source = destination.isAmoo"), isTrue);
+    expect(src.contains("? 'amoo'"), isTrue);
+    final agentLoop = src.substring(
+      src.indexOf('Future<void> _sendWithAgentLoop'),
+    );
+    expect(agentLoop.contains('apiKey: \'\','), isTrue);
+    expect(agentLoop.contains('baseUrl: destination.baseUrl'), isTrue);
+    final dispatch = src.substring(
+      src.indexOf('Future<void> _dispatchSend'),
+      src.indexOf('Future<void> _sendWithAgentLoop'),
+    );
+    expect(
+      RegExp(r'ChatMessage\(').allMatches(dispatch),
+      hasLength(2),
+      reason: '_dispatchSend 是唯一创建用户消息与 assistant 占位的位置',
+    );
+    expect(
+      dispatch.indexOf('_input.clear()'),
+      greaterThan(dispatch.indexOf('final placeholder = ChatMessage(')),
+    );
+    expect(src.contains('_activeTurn != null || _mainSendInFlight'), isTrue);
+    expect(src.contains('_mainSendInFlight = true;'), isTrue);
+    expect(src.contains('.whenComplete('), isTrue);
   });
 
-  test('源码契约：目标切换用 driverId 字符串，不再认识 ChatTarget 枚举', () {
-    final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
-    expect(
-      src.contains('ChatTarget.assistant'),
-      isFalse,
-      reason: '二值枚举是「执行器绑定某个助手」的结构根源',
+  test('混合历史序列化保留 Amoo/Provider 来源边界', () {
+    ChatMessage message(String content, String? source) => ChatMessage(
+      id: content,
+      conversationId: 'c',
+      role: MessageRole.assistant,
+      content: content,
+      timestamp: DateTime(2026),
+      source: source,
     );
-    expect(src.contains('ChatTarget.amoo'), isFalse);
-    expect(src.contains("_chatTarget.isDriver('amoo')"), isTrue);
-    expect(src.contains('ActiveDriverNotifier.kAssistantDriverId'), isTrue);
-  });
-
-  test('源码契约：模型列表里 driver 与模型分流，不混排', () {
-    final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
-    expect(
-      src.contains('drivers: drivers,'),
-      isTrue,
-      reason: 'driver 走独立分组参数，不是塞进 models 列表',
-    );
-    expect(
-      src.contains('picked.provider == \'driver\''),
-      isTrue,
-      reason: '选中 driver 只切目标、不落盘（它不是模型档位）',
-    );
-  });
-
-  test('源码契约：消息列表 itemCount 与索引基准同步条件化', () {
-    // 这条只能靠源码契约廉价守住，而它守的正是 RangeError 的根因。
-    //
-    // 漏改索引基准的后果不是「少一条」：amoo 缺席时 i==0 会取 _msgs[-1]，
-    // 而那条路径每次构建都走——整块 AI 页布不出来。
-    //
-    // 为什么不用 pump 型 widget 测试：ChatScreenNew 是 ConsumerStatefulWidget
-    // （需要 ProviderScope），initState 还依次碰配置存储、会话库、系统分享通道、
-    // addObserver，现有套件从未 pump 过它。见本轮方案对脚手架的说明。
-    final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
-    expect(
-      src.contains('(_amooOn ? 1 : 0)'),
-      isTrue,
-      reason: 'itemCount 必须把 amoo 卡那一格条件化',
-    );
-    expect(
-      src.contains('final j = i - (_amooOn ? 1 : 0);'),
-      isTrue,
-      reason: '索引基准必须与 itemCount 同步改，否则缺席时取 _msgs[-1]',
-    );
-    expect(src.contains('if (_amooOn && i == 0)'), isTrue);
+    expect(chatHistoryContent(message('本机回答', 'amoo')), '[Amoo] 本机回答');
+    expect(chatHistoryContent(message('云端回答', 'model')), '[Provider] 云端回答');
+    expect(chatHistoryContent(message('旧回答', null)), '[Provider] 旧回答');
   });
 
   test('孤儿自愈：orphan_cleared 通道逐字透传原生原话', () async {

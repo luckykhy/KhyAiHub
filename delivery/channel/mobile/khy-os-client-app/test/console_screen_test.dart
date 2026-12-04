@@ -18,57 +18,102 @@ void main() {
     List<Map<String, dynamic>>? history,
     List<Map<String, dynamic>>? favorites,
     List<Map<String, dynamic>>? tools,
+    List<Map<String, dynamic>>? aiRecords,
   }) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('com.khyos.khy_os_client/device'), (call) async {
-      switch (call.method) {
-        case 'consoleTools':
-          return <String, dynamic>{'tools': tools ?? const []};
-        case 'consoleHistory':
-          return <String, dynamic>{
-            'entries': history ?? const [],
-            'path': '/sdcard/bridge-amoobridge/console_history.jsonl',
-            'shared': true,
-          };
-        case 'consoleFavorites':
-          return <String, dynamic>{'items': favorites ?? const []};
-        case 'consolePending':
-          return <String, dynamic>{'command': '', 'pending': false};
-        case 'consoleExec':
-          return <String, dynamic>{
-            'ok': true,
-            'status': 'ok',
-            'tool': 'ping',
-            'raw': '{"tool":"ping"}',
-          };
-        default:
-          return null;
-      }
-    });
+        .setMockMethodCallHandler(
+          const MethodChannel('com.khyos.khy_os_client/device'),
+          (call) async {
+            switch (call.method) {
+              case 'consoleTools':
+                return <String, dynamic>{'tools': tools ?? const []};
+              case 'consoleHistory':
+                final kind = call.arguments is Map
+                    ? call.arguments['kind']
+                    : null;
+                return <String, dynamic>{
+                  'entries': kind == 'ai'
+                      ? (aiRecords ?? const [])
+                      : (history ?? const []),
+                  'path': '/sdcard/bridge-amoobridge/console_history.jsonl',
+                  'shared': true,
+                };
+              case 'consoleRecord':
+                final id = call.arguments is Map ? call.arguments['id'] : null;
+                final entry = (history ?? const [])
+                    .cast<Map<String, dynamic>?>()
+                    .firstWhere((e) => e?['id'] == id, orElse: () => null);
+                return <String, dynamic>{
+                  'ok': entry != null,
+                  'entry': entry,
+                  'shared': true,
+                  'path': '/x',
+                };
+              case 'consoleValidate':
+                return <String, dynamic>{
+                  'ok': true,
+                  'status': 'ok',
+                  'tool': 'ls',
+                  'args': <String, dynamic>{},
+                };
+              case 'consoleAiTurn':
+              case 'consoleAudit':
+                return <String, dynamic>{
+                  'ok': true,
+                  'id': 'test-ai',
+                  'shared': true,
+                  'record_bytes': 10,
+                };
+              case 'consoleFavorites':
+                return <String, dynamic>{'items': favorites ?? const []};
+              case 'consolePending':
+                return <String, dynamic>{'command': '', 'pending': false};
+              case 'consoleExec':
+                return <String, dynamic>{
+                  'ok': true,
+                  'id': 'c-test',
+                  'record_kind': 'command',
+                  'status': 'ok',
+                  'tool': 'ping',
+                  'recorded': true,
+                  'shared': true,
+                  'record_bytes': 10,
+                  'raw_sha256': 'hash',
+                  'binding_match': false,
+                };
+              default:
+                return null;
+            }
+          },
+        );
   }
 
   /// [origin] 默认 manual：既有测试都走手动路径。验收标准 4 要求 Amoo 与手动
   /// 「显示格式、记录方式完全一致」，所以这个参数必须能改——否则那一层永远是
   /// 零覆盖，而 JVM 只能证「记录字段相同」，证不了 Dart 把两条记录渲染成
   /// 同样的东西。
-  Map<String, dynamic> record(String tool, String raw, String status,
-          {String origin = 'manual'}) =>
-      <String, dynamic>{
-        'id': 'c-$tool',
-        'ts': 1700000000000,
-        'origin': origin,
-        'tool': tool,
-        'raw': raw,
-        'status': status,
-        'error': status == 'ok' ? '' : '测试用错误',
-        'hint': '',
-        'needs_auth': '',
-        'capability_note': '',
-        'args': const <String, dynamic>{},
-        'result': const <String, dynamic>{},
-      };
+  Map<String, dynamic> record(
+    String tool,
+    String raw,
+    String status, {
+    String origin = 'manual',
+  }) => <String, dynamic>{
+    'id': 'c-$tool',
+    'ts': 1700000000000,
+    'origin': origin,
+    'tool': tool,
+    'raw': raw,
+    'status': status,
+    'error': status == 'ok' ? '' : '测试用错误',
+    'hint': '',
+    'needs_auth': '',
+    'capability_note': '',
+    'args': const <String, dynamic>{},
+    'result': const <String, dynamic>{},
+  };
 
-  Widget wrap() => const ProviderScope(child: MaterialApp(home: ConsoleScreen()));
+  Widget wrap() =>
+      const ProviderScope(child: MaterialApp(home: ConsoleScreen()));
 
   testWidgets('空态：没有历史时显示引导，不显示空白', (tester) async {
     mockChannel();
@@ -88,11 +133,50 @@ void main() {
     expect(find.byIcon(Icons.play_arrow), findsOneWidget);
   });
 
+  testWidgets('合并工作台可在命令与完整对话之间切换', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ConsoleWorkspace(
+            console: Text('console-view'),
+            chat: Text('chat-view'),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('console-view'), findsOneWidget);
+    expect(find.text('chat-view'), findsNothing);
+    await tester.tap(find.text('对话'));
+    await tester.pumpAndSettle();
+    expect(find.text('chat-view'), findsOneWidget);
+    expect(find.text('console-view'), findsNothing);
+    await tester.tap(find.text('命令'));
+    await tester.pumpAndSettle();
+    expect(find.text('console-view'), findsOneWidget);
+  });
+
+  testWidgets('AI 面板内嵌打开，不新增页面或第二个输入框', (tester) async {
+    mockChannel();
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.auto_awesome_outlined).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI 面板'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byIcon(Icons.send), findsOneWidget);
+    expect(find.text('诊断当前视野'), findsOneWidget);
+  });
+
   testWidgets('历史卡片按来源与状态区分', (tester) async {
-    mockChannel(history: [
-      record('exec', '{"tool":"exec","args":{"cmd":"zz"}}', 'exec_error'),
-      record('battery', '{"tool":"battery"}', 'ok'),
-    ]);
+    mockChannel(
+      history: [
+        record('exec', '{"tool":"exec","args":{"cmd":"zz"}}', 'exec_error'),
+        record('battery', '{"tool":"battery"}', 'ok'),
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -105,21 +189,23 @@ void main() {
   });
 
   testWidgets('工具不可用时工具项置灰且点不动', (tester) async {
-    mockChannel(tools: [
-      <String, dynamic>{
-        'name': 'ui_tap',
-        'desc': '按坐标点击',
-        'group': '界面',
-        'required': <dynamic>[
-          <dynamic>['x', 'number'],
-          <dynamic>['y', 'number'],
-        ],
-        'optional': const <dynamic>[],
-        'one_of': const <dynamic>[],
-        'needs_a11y': true,
-        'available': false,
-      },
-    ]);
+    mockChannel(
+      tools: [
+        <String, dynamic>{
+          'name': 'ui_tap',
+          'desc': '按坐标点击',
+          'group': '界面',
+          'required': <dynamic>[
+            <dynamic>['x', 'number'],
+            <dynamic>['y', 'number'],
+          ],
+          'optional': const <dynamic>[],
+          'one_of': const <dynamic>[],
+          'needs_a11y': true,
+          'available': false,
+        },
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -135,32 +221,39 @@ void main() {
   /// 还是旧值」说出口，而不是摆一个「已重置」就算完。
   testWidgets('重置令牌：确认后弹回执，只带新旧指纹', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('com.khyos.khy_os_client/device'), (call) async {
-      switch (call.method) {
-        case 'consoleTools':
-          return <String, dynamic>{'tools': const []};
-        case 'consoleHistory':
-          return <String, dynamic>{'entries': const [], 'path': '/x', 'shared': true};
-        case 'consoleFavorites':
-          return <String, dynamic>{'items': const []};
-        case 'consolePending':
-          return <String, dynamic>{'command': '', 'pending': false};
-        case 'consoleResetToken':
-          return <String, dynamic>{
-            'ok': true,
-            'reset': true,
-            'old_fingerprint': '5500fae8',
-            'old_fp_at': 1700000000000,
-            'old_age_ms': 60000,
-            'new_fingerprint': '9c1d77aa',
-            'new_fp_at': 1700000060000,
-            'persisted': false,
-            'error': '新令牌只在内存：写盘失败',
-          };
-        default:
-          return null;
-      }
-    });
+        .setMockMethodCallHandler(
+          const MethodChannel('com.khyos.khy_os_client/device'),
+          (call) async {
+            switch (call.method) {
+              case 'consoleTools':
+                return <String, dynamic>{'tools': const []};
+              case 'consoleHistory':
+                return <String, dynamic>{
+                  'entries': const [],
+                  'path': '/x',
+                  'shared': true,
+                };
+              case 'consoleFavorites':
+                return <String, dynamic>{'items': const []};
+              case 'consolePending':
+                return <String, dynamic>{'command': '', 'pending': false};
+              case 'consoleResetToken':
+                return <String, dynamic>{
+                  'ok': true,
+                  'reset': true,
+                  'old_fingerprint': '5500fae8',
+                  'old_fp_at': 1700000000000,
+                  'old_age_ms': 60000,
+                  'new_fingerprint': '9c1d77aa',
+                  'new_fp_at': 1700000060000,
+                  'persisted': false,
+                  'error': '新令牌只在内存：写盘失败',
+                };
+              default:
+                return null;
+            }
+          },
+        );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -175,7 +268,10 @@ void main() {
     expect(find.textContaining('旧令牌 5500fae8'), findsOneWidget);
     expect(find.textContaining('新令牌 9c1d77aa'), findsOneWidget);
     // 完整令牌绝不入屏：这两个指纹之外不该出现第 9 个十六进制字符。
-    expect(find.textContaining('5500fae8db41cd054f45ea8834198d30'), findsNothing);
+    expect(
+      find.textContaining('5500fae8db41cd054f45ea8834198d30'),
+      findsNothing,
+    );
     // 未落盘必须说出口，不能只报「已重置」。
     expect(find.textContaining('只在手机内存里'), findsOneWidget);
 
@@ -184,39 +280,49 @@ void main() {
     expect(find.text('令牌已重置'), findsNothing);
   });
 
-  testWidgets('共享存储失效时给出提示', (tester) async {    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('com.khyos.khy_os_client/device'), (call) async {
-      if (call.method == 'consoleHistory') {
-        return <String, dynamic>{
-          'entries': const [],
-          'path': '/data/user/0/com.khyos.khy_os_client/files/console',
-          'shared': false,
-        };
-      }
-      if (call.method == 'consoleTools') return <String, dynamic>{'tools': const []};
-      if (call.method == 'consoleFavorites') return <String, dynamic>{'items': const []};
-      if (call.method == 'consolePending') {
-        return <String, dynamic>{'command': '', 'pending': false};
-      }
-      return null;
-    });
+  testWidgets('共享存储失效时给出提示', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.khyos.khy_os_client/device'),
+          (call) async {
+            if (call.method == 'consoleHistory') {
+              return <String, dynamic>{
+                'entries': const [],
+                'path': '/data/user/0/com.khyos.khy_os_client/files/console',
+                'shared': false,
+              };
+            }
+            if (call.method == 'consoleTools') {
+              return <String, dynamic>{'tools': const []};
+            }
+            if (call.method == 'consoleFavorites') {
+              return <String, dynamic>{'items': const []};
+            }
+            if (call.method == 'consolePending') {
+              return <String, dynamic>{'command': '', 'pending': false};
+            }
+            return null;
+          },
+        );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
-    // 前提不成立必须说出来，不能让用户以为 Amoo 也看得到。
+    // 前提不成立必须说出来，不能让用户以为协作端也看得到。
     expect(find.textContaining('未使用共享存储'), findsOneWidget);
-    expect(find.textContaining('Amoo 侧读不到'), findsOneWidget);
+    expect(find.textContaining('协作端读不到'), findsOneWidget);
   });
 
   testWidgets('常用指令 chip 点击后填入输入框', (tester) async {
-    mockChannel(favorites: [
-      <String, dynamic>{
-        'id': 'f-1',
-        'label': '看电量',
-        'json': '{"tool":"battery"}',
-        'tool': 'battery',
-      },
-    ]);
+    mockChannel(
+      favorites: [
+        <String, dynamic>{
+          'id': 'f-1',
+          'label': '看电量',
+          'json': '{"tool":"battery"}',
+          'tool': 'battery',
+        },
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -231,10 +337,12 @@ void main() {
   /// 真机上如果按键被 TextField 内部的 Shortcuts 先吃掉，这里就会失败——
   /// 而失败信息会直接说明「按上键后输入框内容没变」。
   testWidgets('按上键翻出上一条命令', (tester) async {
-    mockChannel(history: [
-      record('battery', '{"tool":"battery"}', 'ok'),
-      record('info', '{"tool":"info"}', 'ok'),
-    ]);
+    mockChannel(
+      history: [
+        record('battery', '{"tool":"battery"}', 'ok'),
+        record('info', '{"tool":"info"}', 'ok'),
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -246,10 +354,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // 历史是新→旧排的，翻页方向是旧→新，所以第一按应该拿到较早那条。
-    final text = tester.widget<TextField>(find.byType(TextField)).controller?.text;
+    final text = tester
+        .widget<TextField>(find.byType(TextField))
+        .controller
+        ?.text;
     expect(text, isNotNull);
-    expect(text, isNotEmpty,
-        reason: '按上键应该把上一条命令填进输入框；空说明按键没到达处理逻辑');
+    expect(text, isNotEmpty, reason: '按上键应该把上一条命令填进输入框；空说明按键没到达处理逻辑');
     expect(text, anyOf('{"tool":"battery"}', '{"tool":"info"}'));
   });
 
@@ -263,11 +373,13 @@ void main() {
   ///      `_sentCommands[next]` 越界会抛异常，而 Focus.onKeyEvent 里抛异常
   ///      会让输入区整个失灵——真机现象是「按上键没反应了」，且不报错。
   testWidgets('上下键逐条翻历史，到底后停下', (tester) async {
-    mockChannel(history: [
-      record('battery', '{"tool":"battery"}', 'ok'),
-      record('info', '{"tool":"info"}', 'ok'),
-      record('ls', '{"tool":"ls"}', 'ok'),
-    ]);
+    mockChannel(
+      history: [
+        record('battery', '{"tool":"battery"}', 'ok'),
+        record('info', '{"tool":"info"}', 'ok'),
+        record('ls', '{"tool":"ls"}', 'ok'),
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -288,14 +400,16 @@ void main() {
       await tester.pumpAndSettle();
       walked.add(current());
     }
-    expect(walked, ['{"tool":"ls"}', '{"tool":"info"}', '{"tool":"battery"}'],
-        reason: '按上键必须逐条往前翻，且顺序与历史一致');
+    expect(walked, [
+      '{"tool":"ls"}',
+      '{"tool":"info"}',
+      '{"tool":"battery"}',
+    ], reason: '按上键必须逐条往前翻，且顺序与历史一致');
 
     // ③ 已经到最旧一条，再按必须原地不动——不能崩，也不能绕回最新。
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
-    expect(current(), '{"tool":"battery"}',
-        reason: '翻到最旧一条后继续按上键必须保持原样');
+    expect(current(), '{"tool":"battery"}', reason: '翻到最旧一条后继续按上键必须保持原样');
 
     // ② 按下键往回走，最后回到空（「当前正在编辑」这一格）。
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -330,10 +444,12 @@ void main() {
   /// `按上键翻出上一条命令` 与 `上下键逐条翻历史，到底后停下` 覆盖，且那一侧
   /// 在测试环境里要手工同步 controller.selection 与焦点，不可靠。
   testWidgets('光标在中间时按上键不翻历史，交给 TextField 挪光标', (tester) async {
-    mockChannel(history: [
-      record('battery', '{"tool":"battery"}', 'ok'),
-      record('info', '{"tool":"info"}', 'ok'),
-    ]);
+    mockChannel(
+      history: [
+        record('battery', '{"tool":"battery"}', 'ok'),
+        record('info', '{"tool":"info"}', 'ok'),
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -351,9 +467,11 @@ void main() {
     // 按上键：内容必须原样不动（不能换成历史里的命令）。
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        typed,
-        reason: '光标不在开头时按上键必须留给 TextField，不能翻历史');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      typed,
+      reason: '光标不在开头时按上键必须留给 TextField，不能翻历史',
+    );
   });
 
   /// 验收标准 4：Amoo 产出的命令与手动输入的命令，显示格式、记录方式完全一致。
@@ -367,7 +485,7 @@ void main() {
   /// widget，而历史卡片在 ListView 里，加上一次 pumpWidget 的过渡动画会残留
   /// （第一版正是因此拿到了 ScaleTransition/RotationTransition 而不是卡片），
   /// 那样的比较毫无意义。改为逐项断言两边都渲染出了同样的内容与控件。
-  testWidgets('Amoo 与手动的命令卡片渲染结构一致', (tester) async {
+  testWidgets('协作来源与手动的命令卡片渲染结构一致且不露品牌', (tester) async {
     // 同一命令、同一状态、同一错误文案，只有 origin 不同。
     const cmd = '{"tool":"ls","args":{"path":"/no_such_dir_xyz"}}';
 
@@ -377,13 +495,13 @@ void main() {
     // pumpWidget 不会重跑 initState，历史也就不会被重新加载——第二次换 origin
     // 后界面还是第一次那一条。第一版正是因此没找到 Amoo 徽标。
     Future<void> renderOne(String origin, String tag) async {
-      mockChannel(history: [
-        record('ls', cmd, 'exec_error', origin: origin),
-      ]);
-      await tester.pumpWidget(ProviderScope(
-        key: ValueKey(tag),
-        child: const MaterialApp(home: ConsoleScreen()),
-      ));
+      mockChannel(history: [record('ls', cmd, 'exec_error', origin: origin)]);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(tag),
+          child: const MaterialApp(home: ConsoleScreen()),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -392,8 +510,7 @@ void main() {
     // 会整棵替换 widget 树，第二次渲染后第一次那棵已经不在了，那时再找
     // 「手动」只能找到 0 个。（第一版正是如此，报错信息却看不出这个原因。）
     await renderOne('manual', 'm');
-    expect(find.textContaining(cmd), findsOneWidget,
-        reason: '手动命令的原文必须原样显示');
+    expect(find.textContaining(cmd), findsOneWidget, reason: '手动命令的原文必须原样显示');
     expect(find.textContaining('执行报错'), findsWidgets);
     expect(find.textContaining('测试用错误'), findsWidgets);
     expect(find.byIcon(Icons.code), findsOneWidget);
@@ -401,12 +518,12 @@ void main() {
 
     // ── amoo ──
     await renderOne('amoo', 'a');
-    expect(find.textContaining(cmd), findsOneWidget,
-        reason: 'Amoo 命令的原文必须原样显示');
+    expect(find.textContaining(cmd), findsOneWidget, reason: '协作命令的原文必须原样显示');
     expect(find.textContaining('执行报错'), findsWidgets);
     expect(find.textContaining('测试用错误'), findsWidgets);
     expect(find.byIcon(Icons.code), findsOneWidget);
-    expect(find.text('Amoo'), findsOneWidget, reason: 'Amoo 徽标只能有一个');
+    expect(find.text('协作'), findsOneWidget, reason: '协作徽标只能有一个');
+    expect(find.textContaining('Amoo'), findsNothing);
 
     // 到这里两轮都跑过了：同样的命令、同样的状态、同样的错误文案、同样的
     // raw 视图入口、同样的卡片结构，都各自恰好渲染出一份。唯一差别是徽标上
@@ -422,46 +539,57 @@ void main() {
   /// 在那条用例下是全绿的。图标存在不等于功能存在。
   testWidgets('raw JSON 一键切换：图标翻转、JSON 摊开、再点回到格式化', (tester) async {
     const cmd = '{"tool":"exec","args":{"cmd":"zz_no_such_cmd_xyz"}}';
-    mockChannel(history: [
-      <String, dynamic>{
-        ...record('exec', cmd, 'exec_error'),
-        // 给一份非空 result，格式化视图才有可分辨的内容（_execResult 分支）。
-        'result': <String, dynamic>{
-          'out': '',
-          'err': 'zz_no_such_cmd_xyz: not found',
-          'exit': 127,
-          'via': 'app',
+    mockChannel(
+      history: [
+        <String, dynamic>{
+          ...record('exec', cmd, 'exec_error'),
+          // 给一份非空 result，格式化视图才有可分辨的内容（_execResult 分支）。
+          'result': <String, dynamic>{
+            'out': '',
+            'err': 'zz_no_such_cmd_xyz: not found',
+            'exit': 127,
+            'via': 'app',
+          },
         },
-      },
-    ]);
+      ],
+    );
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
     // ── 默认：格式化视图 ──
-    expect(find.byIcon(Icons.code), findsOneWidget,
-        reason: '默认必须是「切到 raw」的图标');
+    expect(find.byIcon(Icons.code), findsOneWidget, reason: '默认必须是「切到 raw」的图标');
     expect(find.textContaining('执行报错'), findsWidgets);
-    expect(find.textContaining('退出码'), findsWidgets,
-        reason: '格式化视图把 exec 结果按字段分块');
-    expect(find.textContaining('"capability_note"'), findsNothing,
-        reason: '格式化视图不该把 JSON 字段名摊给用户看');
+    expect(
+      find.textContaining('退出码'),
+      findsWidgets,
+      reason: '格式化视图把 exec 结果按字段分块',
+    );
+    expect(
+      find.textContaining('"capability_note"'),
+      findsNothing,
+      reason: '格式化视图不该把 JSON 字段名摊给用户看',
+    );
 
     // ── 点一下：raw 视图 ──
     await tester.tap(find.byIcon(Icons.code));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.list_alt), findsOneWidget,
-        reason: '切到 raw 后图标必须翻转成「切回格式化」');
-    expect(find.textContaining('"capability_note"'), findsWidgets,
-        reason: 'raw 视图必须把整条记录按 JSON 摊开（该字段只在 JSON 里出现）');
+    expect(
+      find.byIcon(Icons.list_alt),
+      findsOneWidget,
+      reason: '切到 raw 后图标必须翻转成「切回格式化」',
+    );
+    expect(
+      find.textContaining('"capability_note"'),
+      findsWidgets,
+      reason: 'raw 视图必须把整条记录按 JSON 摊开（该字段只在 JSON 里出现）',
+    );
     expect(find.textContaining('exec_error'), findsWidgets);
 
     // ── 再点一下：回到格式化视图 ──
     await tester.tap(find.byIcon(Icons.list_alt));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.code), findsOneWidget,
-        reason: '再点一次必须回到格式化视图');
+    expect(find.byIcon(Icons.code), findsOneWidget, reason: '再点一次必须回到格式化视图');
     expect(find.textContaining('"capability_note"'), findsNothing);
-    expect(find.textContaining('退出码'), findsWidgets,
-        reason: '回到格式化后分块视图必须恢复');
+    expect(find.textContaining('退出码'), findsWidgets, reason: '回到格式化后分块视图必须恢复');
   });
 }

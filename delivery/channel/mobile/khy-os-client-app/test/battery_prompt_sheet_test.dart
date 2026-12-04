@@ -5,7 +5,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:khy_os_client/core/services/battery_guard.dart';
 import 'package:khy_os_client/ui/widgets/battery_prompt_sheet.dart';
 
 const _channel = MethodChannel('com.khyos.khy_os_client/device');

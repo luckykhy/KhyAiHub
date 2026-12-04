@@ -112,6 +112,25 @@ void main() {
       expect(c.isConfigured, isTrue);
     });
 
+    test('withAmooModel 只写既有字段，并清空任何持久化 Key', () {
+      final original = AppConfigData(
+        baseUrl: 'https://old.example/v1',
+        apiKey: 'old-user-key',
+        model: 'old-model',
+        systemPrompt: 'keep',
+      );
+      final amoo = original.withAmooModel('openclaw/main');
+
+      expect(amoo.baseUrl, BuiltInKeys.amooBaseUrl);
+      expect(amoo.apiKey, isEmpty);
+      expect(amoo.model, 'openclaw/main');
+      expect(amoo.systemPrompt, 'keep');
+      expect(amoo.isAmooLocalProvider, isTrue);
+      expect(amoo.isAmooLocalModel, isTrue);
+      expect(amoo.providerIdentity, BuiltInKeys.amooProviderName);
+      expect(amoo.toJson()['apiKey'], isEmpty);
+    });
+
     test('maskedApiKey shows first8...last4 for long keys', () {
       final c = AppConfigData(
         baseUrl: 'https://x.com',

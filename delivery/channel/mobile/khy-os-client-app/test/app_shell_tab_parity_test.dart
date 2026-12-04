@@ -19,9 +19,13 @@ void main() {
   /// 取 `header` 起到第一个 `];` 之间的数组体。
   String arrayBody(String header) {
     final start = src.indexOf(header);
-    expect(start, greaterThan(-1),
-        reason: 'main.dart 里找不到 $header——页签表被改名或重构了，'
-            '这个守卫要跟着改，不能悄悄失效');
+    expect(
+      start,
+      greaterThan(-1),
+      reason:
+          'main.dart 里找不到 $header——页签表被改名或重构了，'
+          '这个守卫要跟着改，不能悄悄失效',
+    );
     final end = src.indexOf('];', start);
     expect(end, greaterThan(start), reason: '$header 没有收尾的 ];');
     return src.substring(start + header.length, end);
@@ -55,11 +59,15 @@ void main() {
     return commas + (tail.isEmpty ? 0 : 1);
   }
 
-  test('页签表四个投影条数一致（标题/图标/选中图标/屏幕）', () {
-    final titles = RegExp(r"'[^']*'").allMatches(arrayBody('static const _tabTitles = [')).length;
-    final icons = RegExp(r'Icons\.').allMatches(arrayBody('static const _tabIcons = [')).length;
-    final selected =
-        RegExp(r'Icons\.').allMatches(arrayBody('static const _tabSelectedIcons = [')).length;
+  test('可见页签表配平，控制台内部承载命令与对话', () {
+    final titleBody = arrayBody('static const _tabTitles = [');
+    final titles = RegExp(r"'[^']*'").allMatches(titleBody).length;
+    final icons = RegExp(r'Icons\.')
+        .allMatches(arrayBody('static const _tabIcons = ['))
+        .length;
+    final selected = RegExp(r'Icons\.')
+        .allMatches(arrayBody('static const _tabSelectedIcons = ['))
+        .length;
 
     final screensStart = src.indexOf('final screens = [');
     expect(screensStart, greaterThan(-1), reason: 'main.dart 里找不到 screens 数组');
@@ -68,13 +76,22 @@ void main() {
     final screens = topLevelEntries(src.substring(screensStart, screensEnd));
 
     expect(titles, greaterThan(0), reason: '一条标题都没解析到，是解析坏了不是表坏了');
-    expect(icons, titles,
-        reason: '_tabIcons 有 $icons 条、_tabTitles 有 $titles 条——页签表配平坏了');
-    expect(selected, titles,
-        reason: '_tabSelectedIcons 有 $selected 条、_tabTitles 有 $titles 条');
-    expect(screens, titles,
-        reason: 'screens 有 $screens 个孩子、_tabTitles 有 $titles 条——'
-            'IndexedStack 会出现「有页面没页签」或反过来');
+    expect(
+      icons,
+      titles,
+      reason: '_tabIcons 有 $icons 条、_tabTitles 有 $titles 条——页签表配平坏了',
+    );
+    expect(
+      selected,
+      titles,
+      reason: '_tabSelectedIcons 有 $selected 条、_tabTitles 有 $titles 条',
+    );
+    expect(screens, titles, reason: 'screens 与可见底部页签必须一一对应');
+    expect(src.contains('ConsoleWorkspace('), isTrue);
+    expect(src.contains('chat: ChatScreenNew('), isTrue);
+    expect(titleBody.contains("'能力'"), isTrue);
+    expect(titleBody.contains("'技能'"), isFalse);
+    expect(titleBody.contains("'AI'"), isFalse);
   });
 
   test('底部导航 destination 数跟着页签表走，不写死字面量', () {
@@ -84,10 +101,17 @@ void main() {
     expect(end, greaterThan(start), reason: 'destinations 块没有收尾');
     final block = src.substring(start, end);
 
-    expect(block.contains('_tabTitles.length'), isTrue,
-        reason: 'destination 循环没有用 _tabTitles.length 作上界——'
-            '加页签时这里不会跟着动，2026-11 就这么把「设置」页弄丢过');
-    expect(RegExp(r'i < \d').hasMatch(block), isFalse,
-        reason: 'destination 循环上界是写死的数字，页签表再加一条就又对不上了');
+    expect(
+      block.contains('_tabTitles.length'),
+      isTrue,
+      reason:
+          'destination 循环没有用 _tabTitles.length 作上界——'
+          '加页签时这里不会跟着动，2026-11 就这么把「设置」页弄丢过',
+    );
+    expect(
+      RegExp(r'i < \d').hasMatch(block),
+      isFalse,
+      reason: 'destination 循环上界是写死的数字，页签表再加一条就又对不上了',
+    );
   });
 }

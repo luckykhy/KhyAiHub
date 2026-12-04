@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/floating/floating_status_controller.dart';
 import 'package:khy_os_client/core/floating/overlay_task_sink.dart';
 import 'package:khy_os_client/core/floating/task_state.dart';
-import 'package:khy_os_client/core/wechat/wechat_approval_bridge.dart';
 
 import 'floating_status_controller_test.dart' show TickingClock;
 

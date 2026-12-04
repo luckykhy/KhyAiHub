@@ -42,7 +42,11 @@ void main() {
           valueListenable: store.notifierFor(m),
           builder: (ctx, state, _) {
             builds[id] = builds[id]! + 1;
-            return ChatBubbleRow(message: state.message, busy: false, action: '');
+            return ChatBubbleRow(
+              message: state.message,
+              busy: false,
+              action: '',
+            );
           },
         );
       }
@@ -87,23 +91,110 @@ void main() {
   });
 
   group('ChatBubbleRow', () {
-    testWidgets('assistant 且有思维链时，块在气泡之前', (tester) async {
-      await tester.pumpWidget(host(
-        children: [
-          ChatBubbleRow(
-            message: ChatMessage(
-              id: 'a',
-              conversationId: 'c1',
-              role: MessageRole.assistant,
-              content: '最终答复',
-              timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    testWidgets('当前 assistant 非空正文与 busy 状态行同时显示', (tester) async {
+      await tester.pumpWidget(
+        host(
+          children: [
+            ChatBubbleRow(
+              message: ChatMessage(
+                id: 'current',
+                conversationId: 'c1',
+                role: MessageRole.assistant,
+                content: '已经收到的部分回复',
+                timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+              ),
+              busy: true,
+              action: '正在搜索',
             ),
-            busy: false,
-            action: '',
-            thinking: const ThinkingBlock(reasoning: '先想后答'),
-          ),
-        ],
-      ));
+          ],
+        ),
+      );
+
+      expect(find.text('已经收到的部分回复'), findsOneWidget);
+      expect(find.text('正在搜索'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
+
+    testWidgets('历史 assistant 不继承屏幕 busy，用户消息也不转圈', (tester) async {
+      final history = msg('history');
+      final user = ChatMessage(
+        id: 'current',
+        conversationId: 'c1',
+        role: MessageRole.user,
+        content: '用户消息',
+        timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+
+      expect(
+        isCurrentAssistantTurnBusy(
+          busy: true,
+          activeAssistantMessageId: 'current',
+          message: history,
+        ),
+        isFalse,
+      );
+      expect(
+        isCurrentAssistantTurnBusy(
+          busy: true,
+          activeAssistantMessageId: 'current',
+          message: user,
+        ),
+        isFalse,
+      );
+
+      await tester.pumpWidget(
+        host(
+          children: [
+            ChatBubbleRow(message: history, busy: false, action: '正在搜索'),
+            ChatBubbleRow(message: user, busy: true, action: '正在搜索'),
+          ],
+        ),
+      );
+
+      expect(find.text('正在搜索'), findsNothing);
+      expect(find.text('用户消息'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    test('只有当前 turn 的 assistant 消息获得 busy', () {
+      final current = msg('current');
+      expect(
+        isCurrentAssistantTurnBusy(
+          busy: true,
+          activeAssistantMessageId: 'current',
+          message: current,
+        ),
+        isTrue,
+      );
+      expect(
+        isCurrentAssistantTurnBusy(
+          busy: false,
+          activeAssistantMessageId: 'current',
+          message: current,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('assistant 且有思维链时，块在气泡之前', (tester) async {
+      await tester.pumpWidget(
+        host(
+          children: [
+            ChatBubbleRow(
+              message: ChatMessage(
+                id: 'a',
+                conversationId: 'c1',
+                role: MessageRole.assistant,
+                content: '最终答复',
+                timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+              ),
+              busy: false,
+              action: '',
+              thinking: const ThinkingBlock(reasoning: '先想后答'),
+            ),
+          ],
+        ),
+      );
 
       expect(find.byType(ThinkingBlock), findsOneWidget);
       expect(find.text('最终答复'), findsOneWidget);
@@ -115,14 +206,18 @@ void main() {
     });
 
     testWidgets('用户消息 / 空思维链不渲染块', (tester) async {
-      await tester.pumpWidget(host(children: [
-        ChatBubbleRow(
-          message: msg('u', role: MessageRole.user),
-          busy: false,
-          action: '',
-          thinking: const ThinkingBlock(reasoning: '不该出现'),
+      await tester.pumpWidget(
+        host(
+          children: [
+            ChatBubbleRow(
+              message: msg('u', role: MessageRole.user),
+              busy: false,
+              action: '',
+              thinking: const ThinkingBlock(reasoning: '不该出现'),
+            ),
+          ],
         ),
-      ]));
+      );
       // 思维链由调用方门控（assistant && 非空），这里传了也不该出现：
       // ThinkingBlock 收到空串会整体不渲染，但这里传的是非空——
       // 所以真正该验的是「调用方不给用户消息传块」。见 _rowFor 的门控注释。

@@ -304,7 +304,7 @@ void main() {
 
     test('超时说清秒数与修复', () {
       final msg = arenaErrorMessage(
-          const TimeoutException('t'), const Duration(seconds: 120));
+          TimeoutException('t'), const Duration(seconds: 120));
       expect(msg, contains('120'));
       expect(msg, contains('重试'));
     });

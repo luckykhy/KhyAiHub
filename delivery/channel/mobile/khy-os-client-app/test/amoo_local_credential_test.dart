@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -87,6 +88,48 @@ void main() {
         expect(calls, hasLength(2));
       },
     );
+
+    test(
+      'reload invalidates memory and performs one new native read',
+      () async {
+        await AmooLocalCredential.instance.token();
+        expect(
+          await AmooLocalCredential.instance.reload(),
+          'runtime-test-token',
+        );
+        expect(calls, hasLength(2));
+      },
+    );
+
+    test('concurrent reload calls share one native read', () async {
+      var reads = 0;
+      final gate = Completer<String?>();
+      final credential = AmooLocalCredential(
+        loader: () {
+          reads += 1;
+          return gate.future;
+        },
+      );
+      final first = credential.reload();
+      final second = credential.reload();
+      gate.complete('single-flight-test-token');
+      expect(await Future.wait([first, second]), [
+        'single-flight-test-token',
+        'single-flight-test-token',
+      ]);
+      expect(reads, 1);
+    });
+
+    test('reload leaves user-key resolution untouched', () async {
+      expect(
+        await AmooLocalCredential.instance.resolve(
+          baseUrl: kAmooLocalBaseUrl,
+          configuredKey: 'user-override',
+        ),
+        'user-override',
+      );
+      expect(calls, isEmpty);
+    });
 
     test(
       'missing native credential fails without inventing a bearer',

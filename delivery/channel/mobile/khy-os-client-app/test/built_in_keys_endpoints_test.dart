@@ -68,7 +68,10 @@ void main() {
     });
 
     test('Amoo 本机助手使用运行时凭证，不携带静态 key', () {
-      final p = BuiltInKeys.providers['Amoo · 本机助手']!;
+      final p = BuiltInKeys.providers[BuiltInKeys.amooProviderName]!;
+      expect(BuiltInKeys.amooProviderName, 'Amoo · 本机助手');
+      expect(BuiltInKeys.amooBaseUrl, 'http://127.0.0.1:8899/v1');
+      expect(BuiltInKeys.amooModels, kAmooLocalModels);
       expect(p.baseUrl, 'http://127.0.0.1:8899/v1');
       expect(p.defaultModel, 'openclaw/default');
       expect(p.models, const [
