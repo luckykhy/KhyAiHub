@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/drivers/driver_event.dart';
 import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/thinking_block.dart';
+import '../widgets/tool_card.dart';
 import 'content_tier.dart';
 import 'envelope_render.dart';
 
@@ -16,9 +18,18 @@ import 'envelope_render.dart';
 /// 保留已收块并如实显示失败行。所有状态行都来自 [EnvelopeTurn.statusLine]
 /// （RUNTIME-002），视图自己不拼状态文案。
 class EnvelopeReplyView extends StatelessWidget {
-  const EnvelopeReplyView({super.key, required this.turn});
+  const EnvelopeReplyView({
+    super.key,
+    required this.turn,
+    this.ordinal = 0,
+    this.tokenCount,
+    this.neutralizeBrands = false,
+  });
 
   final EnvelopeTurn turn;
+  final int ordinal;
+  final int? tokenCount;
+  final bool neutralizeBrands;
 
   @override
   Widget build(BuildContext context) {
@@ -28,13 +39,26 @@ class EnvelopeReplyView extends StatelessWidget {
         final palette = AppPalette.of(context);
         final children = <Widget>[];
 
+        if (ordinal > 0) {
+          children.add(
+            _badge(
+              palette,
+              Icons.data_object,
+              '输出 #$ordinal · ${turn.blocks.length} 块${tokenCount == null ? '' : ' · $tokenCount tokens'}',
+              color: palette.primary,
+            ),
+          );
+        }
+
         if (!turn.protoVSupported) {
-          children.add(_badge(
-            palette,
-            Icons.error_outline,
-            '协议版本不匹配 · 按最低兼容版本渲染',
-            color: palette.warning,
-          ));
+          children.add(
+            _badge(
+              palette,
+              Icons.error_outline,
+              '协议版本不匹配 · 按最低兼容版本渲染',
+              color: palette.warning,
+            ),
+          );
         }
         if (turn.tier != null) {
           final label = switch (turn.tier!) {
@@ -42,8 +66,9 @@ class EnvelopeReplyView extends StatelessWidget {
             EnvelopeTier.l2Fenced => '半结构化',
             EnvelopeTier.l3Plain => 'structured=false',
           };
-          children.add(_badge(palette, Icons.data_object, label,
-              color: palette.primary));
+          children.add(
+            _badge(palette, Icons.data_object, label, color: palette.primary),
+          );
         }
 
         if (turn.state == TurnState.receiving && turn.blocks.isEmpty) {
@@ -51,8 +76,8 @@ class EnvelopeReplyView extends StatelessWidget {
           children.add(_statusRow(palette, turn.statusLine));
         }
 
-        for (final b in turn.blocks) {
-          children.add(_block(context, b, palette));
+        for (var i = 0; i < turn.blocks.length; i++) {
+          children.add(_numberedBlock(context, i + 1, turn.blocks[i], palette));
         }
 
         if (turn.tier != EnvelopeTier.l1Blocks &&
@@ -81,24 +106,34 @@ class EnvelopeReplyView extends StatelessWidget {
     );
   }
 
-  Widget _badge(AppPalette palette, IconData icon, String text,
-      {required Color color}) {
+  Widget _badge(
+    AppPalette palette,
+    IconData icon,
+    String text, {
+    required Color color,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: color.withValues(alpha: 0.35),
-            width: AppStroke.thin),
+        border: Border.all(
+          color: color.withValues(alpha: 0.35),
+          width: AppStroke.thin,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
-          Text(text,
-              style: AppText.secondary
-                  .copyWith(color: color, fontWeight: FontWeight.w600)),
+          Text(
+            text,
+            style: AppText.secondary.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -111,17 +146,51 @@ class EnvelopeReplyView extends StatelessWidget {
           width: 12,
           height: 12,
           child: turn.state == TurnState.failed
-              ? Icon(Icons.report_outlined,
-                  size: 14, color: palette.error)
+              ? Icon(Icons.report_outlined, size: 14, color: palette.error)
               : CircularProgressIndicator(
-                  strokeWidth: 2, color: palette.primary),
+                  strokeWidth: 2,
+                  color: palette.primary,
+                ),
         ),
         const SizedBox(width: AppSpacing.dense),
         Expanded(
-          child: Text(line,
-              style:
-                  AppText.secondary.copyWith(color: palette.textSecondary)),
+          child: Text(
+            line,
+            style: AppText.secondary.copyWith(color: palette.textSecondary),
+          ),
         ),
+      ],
+    );
+  }
+
+  Widget _numberedBlock(
+    BuildContext context,
+    int number,
+    ReplyBlock block,
+    AppPalette palette,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.primary.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text(
+            '$number',
+            style: AppText.secondary.copyWith(
+              color: palette.primary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.dense),
+        Expanded(child: _block(context, block, palette)),
       ],
     );
   }
@@ -140,11 +209,15 @@ class EnvelopeReplyView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('调用 ${b.name}', style: AppText.body),
+            Text(
+              '调用 ${neutralizeBrands && b.name == 'amoo_ask' ? '本地助手' : b.name}',
+              style: AppText.body,
+            ),
             const SizedBox(height: AppSpacing.dense / 2),
-            Text('callId=${b.callId} args=${b.args}',
-                style: AppText.secondary
-                    .copyWith(color: palette.textSecondary)),
+            Text(
+              'callId=${b.callId} args=${b.args}',
+              style: AppText.secondary.copyWith(color: palette.textSecondary),
+            ),
           ],
         ),
       );
@@ -155,13 +228,13 @@ class EnvelopeReplyView extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(b.ok ? Icons.check : Icons.close,
-                size: 14,
-                color: b.ok ? palette.success : palette.error),
-            const SizedBox(width: AppSpacing.dense / 2),
-            Expanded(
-              child: Text(b.summary, style: AppText.body),
+            Icon(
+              b.ok ? Icons.check : Icons.close,
+              size: 14,
+              color: b.ok ? palette.success : palette.error,
             ),
+            const SizedBox(width: AppSpacing.dense / 2),
+            Expanded(child: Text(b.summary, style: AppText.body)),
           ],
         ),
       );
@@ -174,35 +247,61 @@ class EnvelopeReplyView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (b.language != null)
-              Text(b.language!,
-                  style: AppText.secondary
-                      .copyWith(color: palette.textSecondary)),
+              Text(
+                b.language!,
+                style: AppText.secondary.copyWith(color: palette.textSecondary),
+              ),
             const SizedBox(height: AppSpacing.dense / 2),
-            Text(b.code,
-                style: AppText.secondary.copyWith(
-                    fontFamily: 'monospace',
-                    color: palette.textPrimary)),
+            Text(
+              b.code,
+              style: AppText.secondary.copyWith(
+                fontFamily: 'monospace',
+                color: palette.textPrimary,
+              ),
+            ),
           ],
         ),
       );
     }
     if (b is ReplyImageBlock) {
-      return _imageBlock(b.path, palette);
+      if (b.artifact != null) return ArtifactTile(artifact: b.artifact!);
+      return _imageBlock(context, b.path, palette);
     }
     if (b is ReplyFileBlock) {
-      return _panel(
-        palette,
-        child: Row(
-          children: [
-            const Icon(Icons.insert_drive_file_outlined, size: 14),
-            const SizedBox(width: AppSpacing.dense / 2),
-            Expanded(
-              child: Text(
-                b.size == null ? b.path : '${b.path} (${b.size} 字节)',
-                style: AppText.body,
+      if (b.artifact != null) return ArtifactTile(artifact: b.artifact!);
+      final name = b.path.split(RegExp(r'[\\/]')).last;
+      final isSvg = name.toLowerCase().endsWith('.svg');
+      return InkWell(
+        onTap: () => _openArtifact(context, b.path),
+        borderRadius: BorderRadius.circular(AppRadius.small),
+        child: _panel(
+          palette,
+          child: Row(
+            children: [
+              Icon(
+                isSvg ? Icons.code : Icons.insert_drive_file_outlined,
+                size: 18,
+                color: palette.primary,
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.dense),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: AppText.body),
+                    Text(
+                      '${isSvg ? 'SVG · ' : ''}${b.size == null ? '可打开' : '${b.size} 字节'}',
+                      style: AppText.secondary.copyWith(
+                        color: palette.textFaint,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.open_in_new, size: 14, color: palette.textSecondary),
+            ],
+          ),
         ),
       );
     }
@@ -210,11 +309,9 @@ class EnvelopeReplyView extends StatelessWidget {
       return _table(b, palette);
     }
     if (b is ReplyStatusBlock) {
-      final line = driverStatusLine(DriverStatus(
-        code: b.code,
-        detail: b.detail,
-        attempt: b.attempt,
-      ));
+      final line = driverStatusLine(
+        DriverStatus(code: b.code, detail: b.detail, attempt: b.attempt),
+      );
       return Text(line.text, style: AppText.body);
     }
     if (b is ReplyUnknownBlock) {
@@ -224,8 +321,10 @@ class EnvelopeReplyView extends StatelessWidget {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         backgroundColor: palette.surfaceHigh,
         collapsedBackgroundColor: palette.surfaceHigh,
-        title: Text('未知块类型 · 已折叠（降级为纯文本）',
-            style: AppText.secondary.copyWith(color: palette.textSecondary)),
+        title: Text(
+          '未知块类型 · 已折叠（降级为纯文本）',
+          style: AppText.secondary.copyWith(color: palette.textSecondary),
+        ),
         children: [
           Align(
             alignment: Alignment.centerLeft,
@@ -245,52 +344,101 @@ class EnvelopeReplyView extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surfaceHigh,
         borderRadius: BorderRadius.circular(AppRadius.small),
-        border:
-            Border.all(color: palette.stroke, width: AppStroke.thin),
+        border: Border.all(color: palette.stroke, width: AppStroke.thin),
       ),
       child: child,
     );
   }
 
-  Widget _imageBlock(String path, AppPalette palette) {
-    Widget image = Icon(Icons.image_not_supported_outlined,
-        size: 22, color: palette.textFaint);
-    if (path.startsWith('http')) {
-      image = Image.network(path, fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => image);
+  Widget _imageBlock(BuildContext context, String path, AppPalette palette) {
+    Widget image = Icon(
+      Icons.image_not_supported_outlined,
+      size: 22,
+      color: palette.textFaint,
+    );
+    if (path.toLowerCase().endsWith('.svg')) {
+      image = Icon(Icons.code, size: 48, color: palette.primary);
+    } else if (path.startsWith('http')) {
+      image = Image.network(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => image,
+      );
     } else {
       final file = File(path);
       if (file.existsSync()) {
-        image = Image.file(file, fit: BoxFit.cover,
-            errorBuilder: (_, _, _) =>
-                Icon(Icons.image_not_supported_outlined,
-                    size: 22, color: palette.textFaint));
+        image = Image.file(
+          file,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.image_not_supported_outlined,
+            size: 22,
+            color: palette.textFaint,
+          ),
+        );
       }
     }
-    return _panel(
-      palette,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 160),
-              child: image,
+    return InkWell(
+      onTap: () => _openArtifact(context, path),
+      borderRadius: BorderRadius.circular(AppRadius.small),
+      child: _panel(
+        palette,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 160),
+                child: image,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.dense / 2),
-          Text(path,
-              style: AppText.secondary.copyWith(color: palette.textSecondary)),
-        ],
+            const SizedBox(height: AppSpacing.dense / 2),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.secondary.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                Icon(Icons.open_in_new, size: 14, color: palette.textSecondary),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  Future<void> _openArtifact(BuildContext context, String path) async {
+    const channel = MethodChannel('com.khyos.khy_os_client/device');
+    try {
+      final dynamic response = path.startsWith('http')
+          ? await channel.invokeMethod('openUrl', {'url': path})
+          : await channel.invokeMethod('openFile', {'path': path});
+      if (response is Map && response['opened'] == false) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('没有应用可以打开该产物：$path')));
+      }
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('打开产物失败：$error')));
+    }
+  }
+
   Widget _table(ReplyTableBlock b, AppPalette palette) {
-    final headerStyle = AppText.secondary
-        .copyWith(color: palette.textPrimary, fontWeight: FontWeight.w600);
+    final headerStyle = AppText.secondary.copyWith(
+      color: palette.textPrimary,
+      fontWeight: FontWeight.w600,
+    );
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -299,7 +447,8 @@ class EnvelopeReplyView extends StatelessWidget {
       ),
       child: Table(
         border: TableBorder.symmetric(
-            inside: BorderSide(color: palette.stroke, width: AppStroke.thin)),
+          inside: BorderSide(color: palette.stroke, width: AppStroke.thin),
+        ),
         children: [
           TableRow(
             decoration: BoxDecoration(color: palette.surfaceHigh),

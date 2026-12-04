@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import '../agent/agent_loop.dart';
+import '../agent/agent_prompt.dart';
 import '../agent/checker_agent.dart';
 import '../agent/execution_log.dart';
 import '../agent/tool_verdict.dart';
@@ -59,8 +60,11 @@ abstract class TaskSink {
 
   Future<void> onExecuting(AgentStep step, {required int stepNo});
 
-  Future<void> onReflecting(AgentStep step, ToolVerdict verdict,
-      {required int stepNo});
+  Future<void> onReflecting(
+    AgentStep step,
+    ToolVerdict verdict, {
+    required int stepNo,
+  });
 
   Future<void> onFinal(String text);
 
@@ -88,9 +92,11 @@ class WechatTaskSink implements TaskSink {
       _reporter.onExecuting(_contextToken, step, stepNo: stepNo);
 
   @override
-  Future<void> onReflecting(AgentStep step, ToolVerdict verdict,
-          {required int stepNo}) =>
-      _reporter.onReflecting(_contextToken, step, verdict, stepNo: stepNo);
+  Future<void> onReflecting(
+    AgentStep step,
+    ToolVerdict verdict, {
+    required int stepNo,
+  }) => _reporter.onReflecting(_contextToken, step, verdict, stepNo: stepNo);
 
   @override
   Future<void> onFinal(String text) => _reporter.onFinal(_contextToken, text);
@@ -136,18 +142,21 @@ class WechatRunHandle {
   final String conversationId;
   final String contextToken;
   final String taskText;
+  final AgentPrompt prompt;
 
   /// 0-based loop iteration; displayed +1 against maxSteps.
   int currentStep = 0;
   String? lastTool;
   bool abandoned = false;
   bool finished = false;
+  void Function(bool failed)? onFinished;
 
   WechatRunHandle({
     required this.conversationId,
     required this.contextToken,
     required this.taskText,
-  });
+    AgentPrompt? prompt,
+  }) : prompt = prompt ?? AgentPrompt(text: taskText);
 }
 
 class WechatTaskRunner {
@@ -156,27 +165,29 @@ class WechatTaskRunner {
     required Future<AppConfigData> Function() loadConfig,
     this.allowedSenders = const <String>{},
     WechatApprovalBridge? approvalBridge,
-    ApprovalGatedToolEngine Function(ApprovalChannel approval)?
-        engineFactory,
+    ApprovalGatedToolEngine Function(ApprovalChannel approval)? engineFactory,
     this.trajectoryStore,
     WechatProgressReporter? reporter,
     WechatCommandRouter? router,
     int recentLogCapacity = 10,
-  })  : transport = transport,
-        _configLoader = loadConfig,
-        approvalBridge = approvalBridge ??
-            WechatApprovalBridge(
-              sendPrompt: (token, text) => transport.send(token, text),
-            ),
-        reporter = reporter ??
-            WechatProgressReporter(
-              send: (token, text) => transport.send(token, text),
-            ),
-        router = router ??
-            WechatCommandRouter(
-              send: (token, text) => transport.send(token, text),
-            ),
-        _maxRecentLogs = recentLogCapacity {
+  }) : transport = transport,
+       _configLoader = loadConfig,
+       approvalBridge =
+           approvalBridge ??
+           WechatApprovalBridge(
+             sendPrompt: (token, text) => transport.send(token, text),
+           ),
+       reporter =
+           reporter ??
+           WechatProgressReporter(
+             send: (token, text) => transport.send(token, text),
+           ),
+       router =
+           router ??
+           WechatCommandRouter(
+             send: (token, text) => transport.send(token, text),
+           ),
+       _maxRecentLogs = recentLogCapacity {
     _engineFactory = engineFactory ?? _defaultEngineFactory;
     // `router` here is the nullable parameter (it shadows the field); the
     // wiring must land on the field regardless of which one was constructed.
@@ -195,8 +206,7 @@ class WechatTaskRunner {
   final Future<AppConfigData> Function() _configLoader;
   final int _maxRecentLogs;
 
-  late final ApprovalGatedToolEngine Function(ApprovalChannel)
-      _engineFactory;
+  late final ApprovalGatedToolEngine Function(ApprovalChannel) _engineFactory;
 
   StreamSubscription<WechatInboundMessage>? _inboundSub;
   WechatRunHandle? _current;
@@ -205,7 +215,8 @@ class WechatTaskRunner {
   /// The runner's tool face: the builtin tools plus the vision tools, all
   /// registered into the gating engine so ask-level declarations actually ask.
   static ApprovalGatedToolEngine _defaultEngineFactory(
-      ApprovalChannel approval) {
+    ApprovalChannel approval,
+  ) {
     final engine = ApprovalGatedToolEngine(approval: approval);
     engine.registerAll(createBuiltinTools());
     engine.registerAll(createVisionTools());
@@ -281,8 +292,13 @@ class WechatTaskRunner {
     }
     _current = handle;
     approvalBridge.activeContextToken = msg.contextToken;
-    unawaited(_execute(
-        handle, WechatTaskSink(reporter, msg.contextToken), approvalBridge));
+    unawaited(
+      _execute(
+        handle,
+        WechatTaskSink(reporter, msg.contextToken),
+        approvalBridge,
+      ),
+    );
   }
 
   // ── 本地任务入口（悬浮窗/副屏提交，不占微信通道） ─────────────────────────
@@ -291,21 +307,40 @@ class WechatTaskRunner {
   /// 诚实的拒绝文案（含当前进度摘要），不排队——理由与微信忙时拒收相同：
   /// 静默排队等于吞掉用户的指令。返回空串 = 已受理，进度走 [sink]。
   Future<String> submitLocal(
-    String text, {
+    Object textOrPrompt, {
     required TaskSink sink,
     required ApprovalChannel approval,
+    void Function(WechatRunHandle handle)? onAdmitted,
   }) async {
-    final task = text.trim();
+    final AgentPrompt prompt;
+    if (textOrPrompt is String) {
+      prompt = AgentPrompt(text: textOrPrompt.trim());
+    } else if (textOrPrompt is AgentPrompt) {
+      prompt = textOrPrompt;
+    } else {
+      return '指令格式无效，已拒绝执行';
+    }
+    final task = prompt.text;
     if (task.isEmpty) return '指令是空的，先写点什么再发送';
+    final AgentPrompt validated;
+    try {
+      validated = await prompt.validateFiles();
+    } on FormatException catch (e) {
+      return '附件校验失败，已拒绝执行：${e.message}';
+    } catch (_) {
+      return '附件无法读取，已拒绝执行';
+    }
     final handle = WechatRunHandle(
       conversationId: 'local-${DateTime.now().millisecondsSinceEpoch}',
       contextToken: '',
       taskText: task,
+      prompt: validated,
     );
     if (!WechatExecutionLock.instance.tryAcquire(handle)) {
       return _localBusyReply();
     }
     _current = handle;
+    onAdmitted?.call(handle);
     unawaited(_execute(handle, sink, approval));
     return '';
   }
@@ -323,13 +358,17 @@ class WechatTaskRunner {
   // ── the run itself ────────────────────────────────────────────────────────
 
   Future<void> _execute(
-      WechatRunHandle handle, TaskSink sink, ApprovalChannel approval) async {
+    WechatRunHandle handle,
+    TaskSink sink,
+    ApprovalChannel approval,
+  ) async {
     final execLog = ExecutionLog(
       conversationId: handle.conversationId,
       userMessage: handle.taskText,
     );
     var contradictedCount = 0;
     var sawTerminal = false;
+    var failed = false;
     StreamIterator<AgentStep>? iterator;
     try {
       final config = await _configLoader();
@@ -338,7 +377,7 @@ class WechatTaskRunner {
       // Pull-based iteration, not await-for: the abandon flag has to be
       // checked between steps, because /stop can only drop the listening side
       // (AgentLoop has no interrupt; local_driver.dart's abort says the same).
-      iterator = StreamIterator<AgentStep>(loop.run(handle.taskText));
+      iterator = StreamIterator<AgentStep>(loop.runWithPrompt(handle.prompt));
       await sink.taskStarted(handle.taskText);
 
       var more = true;
@@ -353,7 +392,9 @@ class WechatTaskRunner {
             break;
           case AgentPhase.executing:
             execLog.addStep(
-                step.toolName ?? 'unknown', step.toolArgs ?? const {});
+              step.toolName ?? 'unknown',
+              step.toolArgs ?? const {},
+            );
             handle.lastTool = step.toolName;
             await sink.onExecuting(step, stepNo: step.step + 1);
             break;
@@ -378,7 +419,12 @@ class WechatTaskRunner {
               await sink.onReflecting(step, verdict, stepNo: step.step + 1);
             }
             await _appendStepTrajectory(
-                handle, execLog, execStep, engine, step);
+              handle,
+              execLog,
+              execStep,
+              engine,
+              step,
+            );
             break;
           case AgentPhase.complete:
             sawTerminal = true;
@@ -387,7 +433,8 @@ class WechatTaskRunner {
             if (contradictedCount > 0) {
               // The checker's rule, carried into the narration: an overturned
               // step must not read as done even when the model says so.
-              finalText = '$finalText\n'
+              finalText =
+                  '$finalText\n'
                   '注意：$contradictedCount 步被核对推翻，未计入已完成。';
             }
             execLog.finish(finalText);
@@ -395,6 +442,7 @@ class WechatTaskRunner {
             await sink.onFinal(finalText);
             break;
           case AgentPhase.error:
+            failed = true;
             sawTerminal = true;
             final reason = step.error ?? '未知错误';
             execLog.fail(reason);
@@ -404,6 +452,7 @@ class WechatTaskRunner {
         }
       }
       if (handle.abandoned) {
+        failed = true;
         // The wechat narration already happened in the router; the local sink
         // still needs the honest note written into the bus file.
         execLog.fail('用户放弃等待');
@@ -411,11 +460,13 @@ class WechatTaskRunner {
         await sink.onAbandoned();
         sawTerminal = true;
       } else if (!sawTerminal) {
+        failed = true;
         execLog.fail('执行流中断');
         _rememberLog(execLog);
         await sink.onRunFailed('执行流中断');
       }
     } catch (e) {
+      failed = true;
       execLog.fail('执行异常: $e');
       _rememberLog(execLog);
       await sink.onRunFailed('执行异常: $e');
@@ -435,6 +486,7 @@ class WechatTaskRunner {
       _current = null;
       approvalBridge.activeContextToken = null;
       handle.finished = true;
+      handle.onFinished?.call(failed);
     }
   }
 
@@ -472,8 +524,7 @@ class WechatTaskRunner {
   String? _statusLine() {
     final h = _current;
     if (h == null || h.finished) return null;
-    final action =
-        h.lastTool == null ? '正在规划下一步动作' : '上一个动作 ${h.lastTool}';
+    final action = h.lastTool == null ? '正在规划下一步动作' : '上一个动作 ${h.lastTool}';
     return '第 ${h.currentStep + 1}/${AgentLoop.maxSteps} 步 · $action';
   }
 

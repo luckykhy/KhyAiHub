@@ -11,7 +11,8 @@ enum MessageRole {
   String get value => name;
 
   static MessageRole fromString(String value) {
-    return MessageRole.values.firstWhereOrNull((e) => e.name == value) ?? MessageRole.user;
+    return MessageRole.values.firstWhereOrNull((e) => e.name == value) ??
+        MessageRole.user;
   }
 }
 
@@ -32,6 +33,7 @@ class ChatMessage {
   final String? reasoning;
   final List<MessageAttachment>? attachments;
   final List<ToolCall>? toolCalls;
+  final List<MessageAttachment>? artifacts;
   final TokenUsage? usage;
   final DateTime timestamp;
 
@@ -55,6 +57,7 @@ class ChatMessage {
     this.reasoning,
     this.attachments,
     this.toolCalls,
+    this.artifacts,
     this.usage,
     required this.timestamp,
     this.source,
@@ -67,44 +70,49 @@ class ChatMessage {
   bool fromDriver(String driverId) => source == driverId;
 
   /// 有 driver 来源标注（非默认模型来路）。
-  bool get hasDriverSource => source != null && source!.isNotEmpty && source != 'model';
+  bool get hasDriverSource =>
+      source != null && source!.isNotEmpty && source != 'model';
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'conversationId': conversationId,
-        'role': role.value,
-        'content': content,
-        'reasoning': reasoning,
-        'attachments': attachments?.map((e) => e.toJson()).toList(),
-        'toolCalls': toolCalls?.map((e) => e.toJson()).toList(),
-        'usage': usage?.toJson(),
-        'timestamp': timestamp.toIso8601String(),
-        'source': source,
-      };
+    'id': id,
+    'conversationId': conversationId,
+    'role': role.value,
+    'content': content,
+    'reasoning': reasoning,
+    'attachments': attachments?.map((e) => e.toJson()).toList(),
+    'toolCalls': toolCalls?.map((e) => e.toJson()).toList(),
+    'artifacts': artifacts?.map((e) => e.toJson()).toList(),
+    'usage': usage?.toJson(),
+    'timestamp': timestamp.toIso8601String(),
+    'source': source,
+  };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-        id: json['id'] as String,
-        conversationId: json['conversationId'] as String,
-        role: MessageRole.fromString(json['role'] as String),
-        content: json['content'] as String,
-        // 这一个字段用类型检查而不是硬转，与同文件其余字段不一致是故意的：
-        // 它是后加的，读到的 JSON 可能来自更早的版本、也可能被手改坏，而
-        // `as String?` 遇到 int 会抛——异常会一路打到界面上。缺键 → null，
-        // 与"从来没有思维链"是同一件事，老消息行为一字不变。
-        reasoning: json['reasoning'] is String ? json['reasoning'] as String : null,
-        attachments: (json['attachments'] as List?)
-            ?.map((e) => MessageAttachment.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        toolCalls: (json['toolCalls'] as List?)
-            ?.map((e) => ToolCall.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        usage: json['usage'] != null
-            ? TokenUsage.fromJson(json['usage'] as Map<String, dynamic>)
-            : null,
-        timestamp: DateTime.parse(json['timestamp'] as String),
-        // 同 reasoning：后加字段，用类型检查兜住手改坏的 JSON。
-        source: json['source'] is String ? json['source'] as String : null,
-      );
+    id: json['id'] as String,
+    conversationId: json['conversationId'] as String,
+    role: MessageRole.fromString(json['role'] as String),
+    content: json['content'] as String,
+    // 这一个字段用类型检查而不是硬转，与同文件其余字段不一致是故意的：
+    // 它是后加的，读到的 JSON 可能来自更早的版本、也可能被手改坏，而
+    // `as String?` 遇到 int 会抛——异常会一路打到界面上。缺键 → null，
+    // 与"从来没有思维链"是同一件事，老消息行为一字不变。
+    reasoning: json['reasoning'] is String ? json['reasoning'] as String : null,
+    attachments: (json['attachments'] as List?)
+        ?.map((e) => MessageAttachment.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    toolCalls: (json['toolCalls'] as List?)
+        ?.map((e) => ToolCall.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    artifacts: (json['artifacts'] as List?)
+        ?.map((e) => MessageAttachment.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    usage: json['usage'] != null
+        ? TokenUsage.fromJson(json['usage'] as Map<String, dynamic>)
+        : null,
+    timestamp: DateTime.parse(json['timestamp'] as String),
+    // 同 reasoning：后加字段，用类型检查兜住手改坏的 JSON。
+    source: json['source'] is String ? json['source'] as String : null,
+  );
 
   ChatMessage copyWith({
     String? id,
@@ -114,6 +122,7 @@ class ChatMessage {
     String? reasoning,
     List<MessageAttachment>? attachments,
     List<ToolCall>? toolCalls,
+    List<MessageAttachment>? artifacts,
     TokenUsage? usage,
     DateTime? timestamp,
     String? source,
@@ -126,6 +135,7 @@ class ChatMessage {
       reasoning: reasoning ?? this.reasoning,
       attachments: attachments ?? this.attachments,
       toolCalls: toolCalls ?? this.toolCalls,
+      artifacts: artifacts ?? this.artifacts,
       usage: usage ?? this.usage,
       timestamp: timestamp ?? this.timestamp,
       source: source ?? this.source,
@@ -152,6 +162,15 @@ class MessageAttachment {
   final String path;
   final String? mimeType;
   final int? size;
+  final String? name;
+  final int? itemCount;
+  final int? width;
+  final int? height;
+  final String? sha256;
+  final String? sourceTool;
+  final String? origin;
+  final String? createdAt;
+  final bool? verified;
 
   const MessageAttachment({
     required this.id,
@@ -159,15 +178,50 @@ class MessageAttachment {
     required this.path,
     this.mimeType,
     this.size,
+    this.name,
+    this.itemCount,
+    this.width,
+    this.height,
+    this.sha256,
+    this.sourceTool,
+    this.origin,
+    this.createdAt,
+    this.verified,
   });
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'type': type.value,
-        'path': path,
-        'mimeType': mimeType,
-        'size': size,
-      };
+  String get fileName {
+    if (name != null && name!.isNotEmpty) return name!;
+    return path.split(RegExp(r'[\\/]')).last;
+  }
+
+  String get extension {
+    final dot = fileName.lastIndexOf('.');
+    return dot > 0 ? fileName.substring(dot + 1).toLowerCase() : '';
+  }
+
+  String get formatLabel {
+    if (type != AttachmentType.file) return type.label;
+    return extension.isEmpty ? '文件' : extension.toUpperCase();
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'type': type.value,
+      'path': path,
+      'mimeType': mimeType,
+      'size': size,
+      'name': name,
+      'itemCount': itemCount,
+      'width': width,
+      'height': height,
+      'sha256': sha256,
+      'sourceTool': sourceTool,
+      'origin': origin,
+      'createdAt': createdAt,
+      'verified': verified,
+    };
+  }
 
   factory MessageAttachment.fromJson(Map<String, dynamic> json) =>
       MessageAttachment(
@@ -175,20 +229,49 @@ class MessageAttachment {
         type: AttachmentType.fromString(json['type'] as String),
         path: json['path'] as String,
         mimeType: json['mimeType'] as String?,
-        size: json['size'] as int?,
+        size: json['size'] is num ? (json['size'] as num).toInt() : null,
+        name: json['name'] as String?,
+        itemCount: json['itemCount'] is num
+            ? (json['itemCount'] as num).toInt()
+            : null,
+        width: json['width'] is num ? (json['width'] as num).toInt() : null,
+        height: json['height'] is num ? (json['height'] as num).toInt() : null,
+        sha256: json['sha256'] is String ? json['sha256'] as String : null,
+        sourceTool: json['sourceTool'] is String
+            ? json['sourceTool'] as String
+            : null,
+        origin: json['origin'] is String ? json['origin'] as String : null,
+        createdAt: json['createdAt'] is String
+            ? json['createdAt'] as String
+            : null,
+        verified: json['verified'] is bool ? json['verified'] as bool : null,
       );
 }
 
 enum AttachmentType {
   image,
+  archive,
   file,
+  project,
   audio,
   video;
 
   String get value => name;
 
+  String get label => switch (this) {
+    image => '图片',
+    archive => '压缩包',
+    file => '文件',
+    project => '项目文件夹',
+    audio => '音频',
+    video => '视频',
+  };
+
   static AttachmentType fromString(String value) {
-    return AttachmentType.values.firstWhere((e) => e.name == value);
+    for (final type in AttachmentType.values) {
+      if (type.name == value) return type;
+    }
+    return AttachmentType.file;
   }
 }
 
@@ -205,16 +288,16 @@ class ToolCall {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'arguments': arguments,
-      };
+    'id': id,
+    'name': name,
+    'arguments': arguments,
+  };
 
   factory ToolCall.fromJson(Map<String, dynamic> json) => ToolCall(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        arguments: json['arguments'] as Map<String, dynamic>,
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    arguments: json['arguments'] as Map<String, dynamic>,
+  );
 }
 
 /// Token 用量
@@ -230,16 +313,16 @@ class TokenUsage {
   });
 
   Map<String, dynamic> toJson() => {
-        'promptTokens': promptTokens,
-        'completionTokens': completionTokens,
-        'totalTokens': totalTokens,
-      };
+    'promptTokens': promptTokens,
+    'completionTokens': completionTokens,
+    'totalTokens': totalTokens,
+  };
 
   factory TokenUsage.fromJson(Map<String, dynamic> json) => TokenUsage(
-        promptTokens: json['promptTokens'] as int,
-        completionTokens: json['completionTokens'] as int,
-        totalTokens: json['totalTokens'] as int,
-      );
+    promptTokens: json['promptTokens'] as int,
+    completionTokens: json['completionTokens'] as int,
+    totalTokens: json['totalTokens'] as int,
+  );
 }
 
 /// 对话
@@ -265,26 +348,26 @@ class Conversation {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'mode': mode,
-        'providerId': providerId,
-        'modelId': modelId,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'metadata': metadata,
-      };
+    'id': id,
+    'title': title,
+    'mode': mode,
+    'providerId': providerId,
+    'modelId': modelId,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'metadata': metadata,
+  };
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        mode: json['mode'] as String? ?? 'chat',
-        providerId: json['providerId'] as String?,
-        modelId: json['modelId'] as String?,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        updatedAt: DateTime.parse(json['updatedAt'] as String),
-        metadata: json['metadata'] as Map<String, dynamic>?,
-      );
+    id: json['id'] as String,
+    title: json['title'] as String,
+    mode: json['mode'] as String? ?? 'chat',
+    providerId: json['providerId'] as String?,
+    modelId: json['modelId'] as String?,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
+    metadata: json['metadata'] as Map<String, dynamic>?,
+  );
 }
 
 /// Provider 配置
@@ -312,26 +395,27 @@ class ProviderConfig {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'type': type,
-        'baseUrl': baseUrl,
-        'apiKeyEncrypted': apiKeyEncrypted,
-        'models': models,
-        'customHeaders': customHeaders,
-        'enabled': enabled,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'name': name,
+    'type': type,
+    'baseUrl': baseUrl,
+    'apiKeyEncrypted': apiKeyEncrypted,
+    'models': models,
+    'customHeaders': customHeaders,
+    'enabled': enabled,
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   factory ProviderConfig.fromJson(Map<String, dynamic> json) => ProviderConfig(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        type: json['type'] as String,
-        baseUrl: json['baseUrl'] as String,
-        apiKeyEncrypted: json['apiKeyEncrypted'] as String?,
-        models: (json['models'] as List?)?.cast<String>() ?? [],
-        customHeaders: (json['customHeaders'] as Map<String, dynamic>?)?.cast<String, String>(),
-        enabled: json['enabled'] as bool? ?? true,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    type: json['type'] as String,
+    baseUrl: json['baseUrl'] as String,
+    apiKeyEncrypted: json['apiKeyEncrypted'] as String?,
+    models: (json['models'] as List?)?.cast<String>() ?? [],
+    customHeaders: (json['customHeaders'] as Map<String, dynamic>?)
+        ?.cast<String, String>(),
+    enabled: json['enabled'] as bool? ?? true,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+  );
 }

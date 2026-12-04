@@ -32,6 +32,7 @@ import 'core/ilink/ilink_wechat_gate.dart';
 import 'core/services/app_logger.dart';
 import 'core/services/bridge_link.dart';
 import 'core/services/device_control.dart';
+import 'core/ui_agent/ui_risk_policy.dart';
 import 'core/workspace/workspace_store.dart';
 
 final khyOsApiProvider = Provider<KhyOsApi>((ref) => KhyOsApi());
@@ -43,6 +44,7 @@ TerminalNavigationCoordinator? _terminalNavigator;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  UiRiskPolicy.current = await UiRiskPolicy.loadFromAssets();
   await AppLogger().init();
   _installCrashHandlers();
   // 工作空间自举：建通用工作空间（含 tmp/）+ 扫上一轮的孤儿临时项。
@@ -377,6 +379,8 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
   /// 之下），内层 Scaffold 的 FAB 会被压在玻璃底栏底下——真机上验证过，按钮根本不显示。
   final GlobalKey<FileManagerScreenState> _fileManagerKey =
       GlobalKey<FileManagerScreenState>();
+  final GlobalKey<ConsoleWorkspaceState> _consoleWorkspaceKey =
+      GlobalKey<ConsoleWorkspaceState>();
 
   /// AI 助手按钮是否可见（由文件管理器回报，AI 关掉时要把入口也收掉）。
   bool _assistantVisible = false;
@@ -418,16 +422,11 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
   /// 电池提示本会话是否已问过（防止两条触发路径各弹一次）。
   bool _batteryPromptAsked = false;
 
-  // 页签顺序即产品定位：文件管理是第一页签（用户打开 App 想的是「我的文件在哪」），
-  // 对话退到第二页签成为「AI 助手」——它是随叫随到的增强层，不再是入口。
-  //
-  // 控制台插在文件之后、AI 之前：本地命令通道是通用执行面，得比对话更靠前；
-  // 但不顶掉「文件第一」这个既有决定。
-  static const _tabTitles = ['文件', '控制台', 'AI', '技能', '设备', '设置'];
+  // 页签顺序即产品定位：文件管理是第一页签，控制台是命令与完整对话的统一工作面。
+  static const _tabTitles = ['文件', '控制台', '能力', '设备', '设置'];
   static const _tabIcons = [
     Icons.folder_outlined,
     Icons.terminal,
-    Icons.chat_bubble_outline,
     Icons.bolt_outlined,
     Icons.devices_outlined,
     Icons.settings_outlined,
@@ -435,7 +434,6 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
   static const _tabSelectedIcons = [
     Icons.folder,
     Icons.terminal,
-    Icons.chat_bubble,
     Icons.bolt,
     Icons.devices,
     Icons.settings,
@@ -484,9 +482,12 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
   }
 
   void showChat() {
-    if (!mounted || _tabIndex == 2) return;
-    setState(() => _tabIndex = 2);
+    if (!mounted) return;
+    setState(() => _tabIndex = 1);
     AppLogger().setScreen(_tabTitles[_tabIndex]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _consoleWorkspaceKey.currentState?.openChat();
+    });
   }
 
   @override
@@ -551,16 +552,25 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
           if (mounted) setState(() => _assistantVisible = visible);
         },
       ),
-      // 本地命令通道：输入一条 JSON 命令，本地解析 → 校验 → 执行 → 结果显示。
-      // Amoo 产出的命令也走这一条通道、落同一份记录，所以它在这里只是
-      // 一个可选的按钮，不是默认入口。
-      // visibleTick：授权位（无障碍）在别处被改过的话，控制台要靠「变成可见」
-      // 这个信号复测——否则授权后横幅永远挂着（用户实测踩过）。
-      ConsoleScreen(visibleTick: _tabIndex),
-      ChatScreenNew(key: chatScreenKey, api: _api, visibleTick: _tabIndex),
-      // 原来是 SkillsScreenNew（一个技能网格）。换成工具与智能体总览：
-      // 技能只是能力的一种，而用户真正问的是"这 App 到底能干什么、谁干的、
-      // 要不要先做点什么"——那需要工具清单、桥状态、智能体可用性一起答。
+      // 命令执行与完整对话共用同一个底部入口；内部「命令 / 对话」切换。
+      ConsoleWorkspace(
+        key: _consoleWorkspaceKey,
+        console: ConsoleScreen(
+          visibleTick: _tabIndex,
+          currentConversationId: () =>
+              chatScreenKey.currentState?.currentConversationId,
+          currentFilePath: () => _fileManagerKey.currentState?.currentPath,
+          selectedPaths: () =>
+              _fileManagerKey.currentState?.selectedPaths ?? const [],
+        ),
+        chat: ChatScreenNew(
+          key: chatScreenKey,
+          api: _api,
+          visibleTick: _tabIndex,
+          embeddedInConsole: true,
+        ),
+      ),
+      // 工具、技能与智能体总览：底部统一叫「能力」，不只包含 skill。
       const ToolsHubScreen(),
       // visibleTick：宿主页签索引。IndexedStack 让四个页签同时活着，切页
       // 只换谁被画、不重建子 State，所以「变成可见」这件事必须由宿主显式
@@ -568,8 +578,7 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
       DeviceScreenNew(visibleTick: _tabIndex),
       // onExit 是必须的：设置页顶部那个 ← 在「设置」tab 上没有路由可弹，
       // 不给它一个去处，那一按就会把 App 退掉——用户看到的是整个黑屏。
-      // 给它「切回 AI tab」，那一按就回到对话，和 Android「次级目的地返回到
-      // 起始目的地」的规范一致。
+      // 给它「切回控制台」，AI 面板可从控制台内继续打开。
       SettingsScreenNew(
         visibleTick: _tabIndex,
         onExit: () {
@@ -613,9 +622,7 @@ class KhyOsHomeState extends ConsumerState<KhyOsHome>
             AppLogger().setScreen(_tabTitles[i]);
           },
           destinations: [
-            // 不能写死个数：_tabTitles / _tabIcons / screens 三处数组是同一条页签表的
-            // 三个投影，任何一处加了页签，另外两处必须跟着动。这里写死过 5，结果
-            // 「设置」页能进 screens 却渲染不出 destination——用户根本点不到。
+            // 可见页签由 _tabTitles / _tabIcons / _tabSelectedIcons 三处数组驱动。
             for (var i = 0; i < _tabTitles.length; i++)
               NavigationDestination(
                 icon: _pulseIcon(i, Icon(_tabIcons[i])),

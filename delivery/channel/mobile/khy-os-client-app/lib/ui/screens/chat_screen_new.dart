@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261101-109-637JY477
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../../core/drivers/driver.dart';
 import '../../core/drivers/driver_event.dart';
 import '../../core/drivers/driver_registry.dart';
 import '../../core/toolhost/tool_host_client.dart';
+import '../../core/ui_agent/ui_models.dart';
 import '../../core/gateway/khyos_api.dart';
 import '../../core/family_vault/profile/family_vault_runtime.dart';
 import '../../core/family_vault/crypto/family_vault_crypto.dart';
@@ -23,9 +25,13 @@ import '../../core/family_vault/sync/family_vault_sync_client.dart';
 import '../../core/gateway/zen_errors.dart';
 import '../../core/gateway/zen_gate.dart';
 import '../../core/gateway/zen_models.dart';
+import '../../core/gateway/provider_adapter.dart';
 import '../../core/services/app_logger.dart';
-import '../../core/services/amoo_service.dart';
+import '../../core/services/audit_log.dart';
+import '../../core/services/amoo_stream_client.dart';
+import '../../core/services/chat_destination.dart';
 import '../../core/services/chat_target.dart';
+import '../../core/db/amoo_turn_store.dart';
 import '../../core/services/keep_awake.dart';
 import '../widgets/khy_brand_mark.dart';
 import '../../core/config/built_in_keys.dart';
@@ -33,6 +39,13 @@ import '../../data/models/models.dart' hide Conversation;
 import '../../core/agent/tool_verdict.dart';
 import '../../core/tools/tool_engine.dart';
 import '../../core/tools/builtin_tools.dart';
+import '../../core/tools/vision_tools.dart';
+import '../../core/tasks/task_recorder.dart';
+import '../../core/tasks/task_recording_store.dart';
+import '../../core/tasks/ui_task_knowledge.dart';
+import '../../core/tasks/ui_task_knowledge_store.dart';
+import '../../core/tasks/ui_task_schedule.dart';
+import '../../core/tasks/ui_task_scheduler.dart';
 import '../../core/authz/dialog_approval_channel.dart';
 import '../../core/wechat/wechat_approval_bridge.dart'
     show ApprovalGatedToolEngine;
@@ -42,19 +55,35 @@ import '../../core/tools/wechat_tools.dart';
 import '../../core/tools/write_diff.dart';
 import '../../core/tools/tool_protocol.dart';
 import '../../core/services/conversation_db.dart';
+import '../../core/services/conversation_message_id.dart';
 import '../../core/services/conversation_sync.dart';
 import '../../core/config/project_profile.g.dart';
 import '../../core/workspace/conversation_workspace.dart';
 import '../../core/workspace/workspace_choices.dart';
+import '../../core/workspace/workspace_store.dart';
 import '../widgets/workspace_pickers.dart';
 import '../../core/services/device_control.dart';
 import '../../core/services/shell_command_guard.dart';
 import '../../core/services/file_service.dart';
 import '../../core/agent/execution_log.dart';
 import '../../core/agent/agent_loop.dart' show AgentLoop;
+import '../../core/agent/amoo_native_turn_runner.dart';
+import '../../core/agent/amoo_artifact_importer.dart';
+import '../../core/agent/task_completion_guard.dart';
+import '../../core/tasks/task_runtime_controller.dart';
+import '../../core/ui_agent/accessibility_ui_adapter.dart';
+import '../../core/ui_agent/hybrid_ui_adapter.dart';
+import '../../core/ui_agent/p2_ui_execution_gateway.dart';
+import '../../core/ui_agent/vision_ui_adapter.dart';
+import '../../core/ui_agent/ui_agent_runner.dart';
+import '../../core/ui_agent/ui_app_allowlist.dart';
+import '../../core/ui_agent/ui_report_sink.dart';
+import '../../core/tools/ui_agent_tool.dart';
 import '../../core/floating/chat_overlay_status.dart';
 import '../../core/floating/floating_task_hub.dart';
 import '../../core/floating/task_state.dart';
+import '../../core/floating/terminal_handoff.dart';
+import '../../core/floating/ui_task_return_coordinator.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/design_tokens.dart';
 import '../../ui/widgets/aurora.dart';
@@ -65,11 +94,10 @@ import '../../ui/widgets/thinking_block.dart';
 import '../render/content_tier.dart';
 import '../render/envelope_render.dart';
 import '../render/envelope_reply_view.dart';
-import '../../ui/widgets/amoo_task_card.dart';
-import '../../ui/widgets/amoo_composer.dart';
 import '../../ui/widgets/model_picker_sheet.dart';
 import '../../ui/widgets/wechat_send_approval_dialog.dart';
 import '../../core/config/model_registry.dart';
+import 'connection_screen.dart';
 import 'settings_screen_new.dart';
 
 /// App mode: standalone (direct API) or remote (via khy-os backend)
@@ -135,6 +163,12 @@ String summarizeHistoryTail(List<Map<String, dynamic>> msgs) {
   return buf.toString().trim();
 }
 
+/// Preserve provider boundaries when mixed history is sent to either transport.
+String chatHistoryContent(ChatMessage message) {
+  final marker = message.source == 'amoo' ? '[Amoo]' : '[Provider]';
+  return '$marker ${message.content}';
+}
+
 /// 快捷条 chip 上的「这一句话会由谁回答」。
 ///
 /// 目标停在 driver 上时不能显示配置里的模型名：用户看到 mimo 就会以为
@@ -164,7 +198,13 @@ class ChatScreenNew extends ConsumerStatefulWidget {
   /// 还画着 amoo 入口（要等 App 重启才消失）。visibleTick 每次变都触发
   /// didUpdateWidget，在那里重探——与前后台切换的 resume 探测同源。
   final int visibleTick;
-  const ChatScreenNew({super.key, this.api, this.visibleTick = 0});
+  final bool embeddedInConsole;
+  const ChatScreenNew({
+    super.key,
+    this.api,
+    this.visibleTick = 0,
+    this.embeddedInConsole = false,
+  });
 
   @override
   ConsumerState<ChatScreenNew> createState() => ChatScreenNewState();
@@ -176,13 +216,34 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   final _inputFocus = FocusNode();
   final _scroll = ScrollController();
   final List<ChatMessage> _msgs = [];
+  final List<MessageAttachment> _pendingAttachments = [];
+  static const _deviceChannel = MethodChannel('com.khyos.khy_os_client/device');
   bool _busy = false;
-  bool _amooDirectDispatch = false;
   bool _mainSendInFlight = false;
   int _loadGeneration = 0;
   int _turnGeneration = 0;
   _ChatTurnContext? _activeTurn;
   ChatOverlayStatus? _activeStatus;
+  CancelToken? _activeCancelToken;
+  ExecutionLog? _activeExecutionLog;
+  UiAgentTransport? _uiTransportOverride;
+  Future<TaskRuntimeController>? _uiRuntimeFuture;
+  TaskRuntimeController? _uiRuntime;
+  UiTaskReturnCoordinator? _uiReturnCoordinator;
+  final TaskRecordingStore _taskRecordingStore = TaskRecordingStore();
+  final UiTaskKnowledgeStore _uiKnowledgeStore = UiTaskKnowledgeStore();
+
+  /// Scope of the last UI task, used to resolve pronouns ("它/那个 App") in a
+  /// follow-up sentence. Seeded from the newest knowledge entry so it survives
+  /// an app restart.
+  List<String> _lastUiPackages = const <String>[];
+
+  static final RegExp _uiPronounPattern = RegExp(
+    r'它|他|她|这个\s*[Aa]pp|那个\s*[Aa]pp|同一个应用',
+  );
+  final StreamController<UiTaskReturnLifecycle> _uiLifecycleController =
+      StreamController<UiTaskReturnLifecycle>.broadcast();
+  final AmooStreamClient _amooStreamClient = AmooStreamClient();
   String _pendingSharedText = '';
   String _currentAction = '';
 
@@ -209,29 +270,49 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 底部输入框发给谁。见 [ChatTargetNotifier]：为的是消掉"两个输入框"。
   final ChatTargetNotifier _chatTarget = ChatTargetNotifier();
 
-  /// amoo driver 是否出场（未被设置禁用 **且** 本机装着 amoo）。
-  ///
-  /// 为什么需要一个字段而不是每次 build 去问：探测要走 MethodChannel
-  /// （异步、且要碰原生壳），build 里不能做；而四个入口（消息列表头卡、
-  /// 欢迎页卡、快捷栏 chip、目标切换）必须按**同一个**判据决定显不显——
-  /// 各问各的必然漂移，漂移的形态是"输入框多一个永失败的目标"。
-  ///
-  /// 默认 false 而不是 true：没探测完之前不挂，比挂一张死卡再撤掉好。
-  /// 旧原生壳上 amooStatus 会抛 MissingPluginException，[AmooService.status]
-  /// 把它转成 unknown，这里同样按 false 处理——那种壳下卡片同样是死卡。
-  ///
-  /// 禁用时**零探测**（_probeAmooDriver 直接返回）：用户关掉 amoo driver
-  /// 之后，启动路径上一次原生调用都不该发生——那是 T1「禁用后无降级提示
-  /// 残留」的启动侧证据。
-  bool _amooOn = false;
+  /// Capability probes. Accessibility is refreshed whenever this page becomes
+  /// visible or the app resumes; screen capture retains its one-shot probe.
+  AccessibilityStatus _a11yStatus = AccessibilityStatus.unknown;
+  int _a11yRequestGeneration = 0;
+  Timer? _a11yPollTimer;
+  bool _appResumed = true;
+  /// 屏幕捕获是运行态：late final 只会问一次，启动成功后这里会永远显示
+  /// 「启动」。改成可重置，并在每次打开能力面板时重问（低频入口，值得）。
+  Future<bool> _screenReady = DeviceControl.isScreenCaptureReady();
 
-  /// 能力探测结果，整个 State 生命周期只各探测一次。见 _capabilityStrip。
-  late final Future<bool> _a11yReady = DeviceControl.isAccessibilityReady();
-  late final Future<bool> _screenReady = DeviceControl.isScreenCaptureReady();
+  String get _a11yLabel => switch (_a11yStatus) {
+    AccessibilityStatus.ready => '无障碍已就绪',
+    AccessibilityStatus.notReady => '无障碍未就绪',
+    AccessibilityStatus.enabledDisconnected => '无障碍已启用但未连接',
+    AccessibilityStatus.unknown => '无障碍状态未知',
+  };
 
-  /// 反代卡的 State 句柄。主输入框对着 amoo 时，靠它把话递进去。
-  final GlobalKey<AmooTaskCardState> _amooCardKey =
-      GlobalKey<AmooTaskCardState>();
+  Color _a11yColor(AppPalette palette) => switch (_a11yStatus) {
+    AccessibilityStatus.ready => palette.success,
+    AccessibilityStatus.notReady => palette.warning,
+    AccessibilityStatus.enabledDisconnected => palette.warning,
+    AccessibilityStatus.unknown => palette.textSecondary,
+  };
+
+  Future<void> _refreshAccessibilityStatus() async {
+    final generation = ++_a11yRequestGeneration;
+    final status = await DeviceControl.accessibilityStatus();
+    if (!mounted || generation != _a11yRequestGeneration) return;
+    setState(() => _a11yStatus = status);
+    _syncA11yPolling();
+  }
+
+  void _syncA11yPolling() {
+    if (!mounted || !_appResumed || _a11yStatus == AccessibilityStatus.ready) {
+      _a11yPollTimer?.cancel();
+      _a11yPollTimer = null;
+      return;
+    }
+    _a11yPollTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+      _refreshAccessibilityStatus();
+    });
+  }
+
   KhyOsApi? _api;
   AppMode _mode = AppMode.standalone;
   String? _connStatus;
@@ -315,8 +396,18 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     if (_api != null && _api!.isConnected) _mode = AppMode.remote;
     _rows = ChatRowStore(_msgs);
     _loadConfig();
+    _refreshAccessibilityStatus();
+    _syncA11yPolling();
     _toolEngine = ToolEngine();
-    _toolEngine.registerAll(createBuiltinTools());
+    _toolEngine.registerAll(createBuiltinTools(includeArtifactWrites: true));
+    _toolEngine.register(
+      createUiAgentTool(
+        runnerFactory: _buildUiAgentRunner,
+        sessionIdFactory: () => _currentConvId,
+        cancelTokenFactory: () => _activeCancelToken,
+      ),
+    );
+    unawaited(_ensureUiAgentRuntime());
     _wechatSender = WechatFileTransferSender(
       onStage: _onWechatDisplayStage,
       bridgeSend: _sendWechatViaBridge,
@@ -326,7 +417,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     _driverToolEngine = ApprovalGatedToolEngine(
       approval: DialogApprovalChannel(confirm: _confirmDriverTool),
     );
-    _driverToolEngine.registerAll(createBuiltinTools());
+    _driverToolEngine.registerAll(
+      createBuiltinTools(includeArtifactWrites: true),
+    );
     gateDangerousTools(_driverToolEngine);
     _loadConversations();
     // 系统分享／「选中文字后」送进来的文字。放在最后：它可能新建一个对话，
@@ -336,7 +429,289 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // onNewIntent 送到的，而 initState 早跑完了。没有这一条，第二次起的分享
     // 会静默丢掉——症状是"我分享了但什么都没发生"。
     WidgetsBinding.instance.addObserver(this);
-    _probeAmooDriver();
+    visionStageObserver = _onVisionStage;
+    // Recovery only settles stale local rows; it never replays a request.
+    unawaited(AmooTurnStore.instance.recoverInterrupted());
+  }
+
+  Future<void> _ensureUiAgentRuntime() async {
+    if (_uiRuntimeFuture != null) return;
+    final approval = DialogApprovalChannel(confirm: _confirmUiAgentTool);
+    final future = TaskRuntimeController.openDefault(approvalChannel: approval);
+    _uiRuntimeFuture = future;
+    try {
+      final runtime = await future;
+      if (!mounted) return;
+      _uiRuntime = runtime;
+      await FloatingTaskHub.instance.ensureStarted();
+      if (!mounted) return;
+      final hub = FloatingTaskHub.instance;
+      _uiReturnCoordinator = UiTaskReturnCoordinator(
+        offerHandoff: (handoff) {
+          final current = hub.handoffs.current;
+          if (current?.terminalEventId == handoff.terminalEventId) return true;
+          return hub.handoffs.offer(handoff);
+        },
+        bringToForeground: DeviceControl.bringAppToForeground,
+        isForeground: DeviceControl.isAppForeground,
+        lifecycle: _uiLifecycleController.stream,
+        openTask: (snapshot) async {
+          await hub.requestOpenStatus(
+            OpenStatusRequest(
+              source: 'ui_agent',
+              taskId: snapshot.taskId,
+              runId: snapshot.runId,
+              terminalEventId: snapshot.terminalEventId,
+            ),
+          );
+          return true;
+        },
+      );
+      _toolEngine.register(
+        createUiAgentTool(
+          runnerFactory: _buildUiAgentRunner,
+          sessionIdFactory: () => _currentConvId,
+          cancelTokenFactory: () => _activeCancelToken,
+        ),
+      );
+      // The scheduler is app-wide, but its executor needs this chat's runtime
+      // and approval channel. Registering here is what makes "每天签到" run
+      // through the same safety envelope as a typed request.
+      final scheduler = UiTaskScheduler.instance;
+      scheduler.executor = _runScheduledUiTask;
+      scheduler.armAlarm ??= DeviceControl.scheduleUiTaskAlarm;
+      scheduler.cancelAlarm ??= DeviceControl.cancelUiTaskAlarm;
+      scheduler.consumePendingAlarm ??=
+          DeviceControl.consumePendingUiTaskScheduleId;
+      scheduler.start();
+      // The status screen's "我已处理，继续" reaches this closure through the
+      // hub. It starts a NEW run and re-observes; it never replays the action
+      // that paused.
+      hub.uiResumeHandler = (goal) => _runUiGoal(goal);
+      hub.uiScopedResumeHandler = (goal, packages) =>
+          _runUiGoal(goal, allowedPackages: packages);
+    } on Object catch (error) {
+      _logger.i(
+        LogCategory.system,
+        'UI Agent 初始化失败',
+        details: {'error': '$error'},
+      );
+    }
+  }
+
+  UiAgentRunner _buildUiAgentRunner({bool standalone = false}) {
+    final runtime = _uiRuntime;
+    if (runtime == null) throw StateError('UI Agent 运行时尚未就绪');
+    final transport =
+        standalone ? _buildUiAgentTransport() : (_uiTransportOverride ?? _buildUiAgentTransport());
+    // The gateway and runner must observe/execute through the same adapter
+    // instance so a pre-dispatch re-observation uses one coherent device lane.
+    final accessibility = AccessibilityUiAdapter();
+    final adapter = HybridUiAdapter(
+      accessibility: accessibility,
+      vision: VisionUiAdapter(accessibility: accessibility),
+    );
+    return UiAgentRunner(
+      runtime: runtime,
+      gateway: P2UiExecutionGateway(
+        repository: runtime.repository,
+        adapter: adapter,
+        approvals: runtime.approvals,
+      ),
+      adapter: adapter,
+      transport: transport,
+      approvalChannel: runtime.approvals.channel,
+      reportSink: UiReportSink(
+        executionLog: standalone ? null : _activeExecutionLog,
+        overlay: _activeStatus,
+        onProgress: (message) {
+          if (!mounted) return;
+          setState(() => _currentAction = message);
+          _activeStatus?.toolProgress(message);
+        },
+      ),
+      returnCoordinator: _uiReturnCoordinator,
+      // "来回切 App" is a normal sentence, not a package list. Derive the
+      // authorised packages from the apps the user named; the approval dialog
+      // still shows every package, and the resolver never widens beyond
+      // installed apps that appear next to a launch cue.
+      allowlistResolver:
+          ({
+            required String goal,
+            required String currentPackage,
+            String? appQuery,
+            AppInfo? targetApp,
+          }) async {
+            final allowlist = await UiAppAllowlistResolver(
+              loadInstalledApps: DeviceControl.listApps,
+            ).resolve(
+              goal: goal,
+              currentPackage: currentPackage,
+              appQuery: appQuery,
+              targetApp: targetApp,
+            );
+            _logger.i(
+              LogCategory.system,
+              'UI 任务授权包名',
+              details: {
+                'goal': goal,
+                'packages': allowlist.summary,
+              },
+            );
+            return allowlist.packages;
+          },
+      knowledgeHints:
+          ({
+            required List<String> packages,
+            required String goal,
+            String? siteHost,
+          }) => _uiKnowledgeStore.hintsFor(
+            packages: packages,
+            goal: goal,
+            siteHost: siteHost,
+          ),
+      recorderFactory: (taskId, runId, sessionId, goal) => TaskRecorder(
+        store: _taskRecordingStore,
+        taskId: taskId.value,
+        runId: runId.value,
+        sessionId: sessionId,
+        goal: goal,
+        // Successful runs feed the local knowledge base. A failed knowledge
+        // write never fails the task (TaskRecorder is fail-soft).
+        onFinished: (recording) async {
+          final knowledge = UiTaskKnowledge.fromRecording(recording);
+          if (knowledge != null) await _uiKnowledgeStore.upsert(knowledge);
+          final latest = await _uiKnowledgeStore.latest();
+          if (latest != null && latest.packages.isNotEmpty) {
+            _lastUiPackages = latest.packages;
+          }
+        },
+        capture: (displayId) async {
+          final frame = await captureVisionFrame(
+            displayId: displayId <= 0 ? null : displayId,
+            displayLabel: displayId <= 0 ? '主屏' : '副屏 #$displayId',
+          );
+          if (frame.problem != null || frame.base64.isEmpty) return null;
+          return frame.base64;
+        },
+      ),
+    );
+  }
+
+  /// Runs one due schedule through the normal UI-task runner.
+  ///
+  /// Fail-closed outcomes are returned as strings so the schedule screen can
+  /// show them: `missed` when this screen/runtime is gone, `busy` when another
+  /// task owns the device, `failed` when the runner throws. A scheduled run
+  /// never bypasses the approval gate — a payment/login screen pauses it.
+  Future<String> _runScheduledUiTask(UiTaskSchedule schedule) =>
+      _runUiGoal(schedule.goal, appQuery: schedule.appQuery);
+
+  Future<String> _runUiGoal(
+    String goal, {
+    String appQuery = '',
+    List<String>? allowedPackages,
+  }) async {
+    if (!mounted || _uiRuntime == null) return 'missed';
+    if (_busy) return 'busy';
+    final active = FloatingTaskHub.instance.controller?.current;
+    if (active != null && active.isActive) return 'busy';
+    if (goal.trim().isEmpty) return 'failed';
+    // Pronouns refer to the apps of the previous task. Resolve them against the
+    // newest knowledge entry (persisted), so "再帮它签到" keeps the same scope
+    // after a restart. Ambiguity still falls to the model watching the screen.
+    if (_lastUiPackages.isEmpty) await _seedUiKnowledgeContext();
+    var effectiveGoal = goal.trim();
+    var effectivePackages = allowedPackages;
+    var effectiveAppQuery = appQuery.trim();
+    if (_uiPronounPattern.hasMatch(effectiveGoal) &&
+        (effectivePackages == null || effectivePackages.isEmpty) &&
+        _lastUiPackages.isNotEmpty) {
+      effectivePackages = _lastUiPackages;
+      effectiveGoal = _expandUiPronouns(effectiveGoal, _lastUiPackages);
+      if (effectiveAppQuery.isEmpty) effectiveAppQuery = _lastUiPackages.first;
+    }
+    try {
+      final result = await _buildUiAgentRunner(standalone: true).run(
+        UiTaskSpec(goal: effectiveGoal, maxSteps: 24, maxWrites: 8),
+        sessionId: _currentConvId.trim().isEmpty ? 'scheduled' : _currentConvId,
+        appQuery: effectiveAppQuery.isEmpty ? null : effectiveAppQuery,
+        allowedPackages: effectivePackages,
+      );
+      return result.verdict.name;
+    } on Object catch (error) {
+      _logger.i(
+        LogCategory.system,
+        '后台 UI 任务失败',
+        details: {'goal': goal, 'error': '$error'},
+      );
+      return 'failed';
+    }
+  }
+
+  Future<void> _seedUiKnowledgeContext() async {
+    try {
+      final latest = await _uiKnowledgeStore.latest();
+      if (latest == null || latest.packages.isEmpty) return;
+      _lastUiPackages = latest.packages;
+    } on Object {
+      // No context is a valid state; the sentence simply stays unresolved.
+    }
+  }
+
+  String _expandUiPronouns(String goal, List<String> packages) {
+    final label = packages.length == 1
+        ? '应用 ${packages.first}'
+        : '上次授权的应用';
+    return goal.replaceAll(_uiPronounPattern, label);
+  }
+
+  UiAgentTransport _buildUiAgentTransport() {
+    final config = _cfg;
+    if (config == null) throw StateError('模型配置尚未加载');
+    final destination = ChatDestinationResolver.resolve(
+      config,
+      _chatTarget.value,
+    );
+    final key = destination.isAmoo ? '' : config.effectiveApiKey;
+    final dio = Dio();
+    return (body) async {
+      final requestBody = <String, dynamic>{
+        ...body,
+        'model': destination.model,
+      };
+      if (destination.isAmoo) {
+        final cancel = _activeCancelToken ??= CancelToken();
+        return _amooStreamClient.postChatCompletion(
+          baseUrl: destination.baseUrl,
+          apiKey: key,
+          body: requestBody,
+          cancelToken: cancel,
+        );
+      }
+      return ZenGate.postChatCompletion(
+        dio: dio,
+        baseUrl: destination.baseUrl,
+        apiKey: key,
+        body: requestBody,
+      );
+    };
+  }
+
+  Future<bool> _confirmUiAgentTool({
+    required String toolName,
+    required Map<String, dynamic> params,
+    String? reasoning,
+  }) => _showApprovalDialog(
+    toolName,
+    params,
+    toolName == 'ui.authorize_task' ? 'UI 任务授权' : '高风险 UI 动作',
+  );
+
+  void _onVisionStage(VisionStage stage, String detail) {
+    if (!mounted || !_busy) return;
+    setState(() => _currentAction = detail);
+    _activeStatus?.toolProgress(detail);
   }
 
   void _onWechatDisplayStage(String stage) {
@@ -371,43 +746,15 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     }
   }
 
-  /// 探测 amoo 在不在，并据此决定反代那四个入口显不显。
-  ///
-  /// unknown 按 false：原生壳太旧时卡片同样是死卡（问不出去、也拿不到回复），
-  /// 而 AI 页第一行就是它——用户第一眼看到的是一个永远停着的东西。
-  ///
-  /// 为什么把「切回助手」放在探测回调的 setState 里，而不是放在 build：
-  /// build 内改 notifier 是 Flutter 反模式（每次构建都可能有副作用，且
-  /// ListenableBuilder 会立刻再触发一次构建）。而"先切到 amoo、再复探失败"
-  /// 是真实顺序——用户可能装过 amoo、用完卸载，或从别的页面回来时探测重跑。
-  /// 不切回去的话，主输入框还对着一个此刻不存在的目标，_askAmooFromMainInput
-  /// 会静默空转：卡不在，_amooCardKey.currentState 是 null，刚打的那句话
-  /// 就这么消失了，连一句"没发出去"都没有。
-  Future<void> _probeAmooDriver() async {
-    // 禁用先行：用户在设置里关掉了 amoo driver 时，这里一次原生调用都不发。
-    final cfg = _cfg ?? await AppConfig.load();
-    if (cfg.isDriverDisabled('amoo')) {
-      if (!mounted) return;
-      setState(() {
-        _amooOn = false;
-        if (_chatTarget.isDriver('amoo')) {
-          _chatTarget.select(ActiveDriverNotifier.kAssistantDriverId);
-        }
-      });
-      return;
-    }
-    final st = await AmooService.status();
-    if (!mounted) return;
-    setState(() {
-      _amooOn = st.installed;
-      if (!_amooOn && _chatTarget.isDriver('amoo')) {
-        _chatTarget.select(ActiveDriverNotifier.kAssistantDriverId);
-      }
-    });
-  }
-
   @override
   void dispose() {
+    _activeCancelToken?.cancel();
+    _activeCancelToken = null;
+    _amooStreamClient.dispose();
+    unawaited(_uiReturnCoordinator?.dispose());
+    unawaited(_uiLifecycleController.close());
+    if (visionStageObserver == _onVisionStage) visionStageObserver = null;
+    _a11yPollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _input.dispose();
     _inputFocus.dispose();
@@ -421,22 +768,30 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _drainSharedText();
-      // 复探一次：本页活着没重建（底部导航让四个页同时活着），而 amoo 的
-      // 安装态是这期间少数真的会变的东西之一——用户可能刚在设置里装好，
-      // 也可能刚卸掉。不复探的话，装好的人看不到入口，卸掉的人看到死卡。
-      _probeAmooDriver();
+    _appResumed = state == AppLifecycleState.resumed;
+    final uiState = switch (state) {
+      AppLifecycleState.resumed => UiTaskReturnLifecycle.resumed,
+      AppLifecycleState.inactive => UiTaskReturnLifecycle.inactive,
+      AppLifecycleState.paused => UiTaskReturnLifecycle.paused,
+      AppLifecycleState.hidden => UiTaskReturnLifecycle.hidden,
+      AppLifecycleState.detached => UiTaskReturnLifecycle.detached,
+    };
+    if (!_uiLifecycleController.isClosed) {
+      _uiLifecycleController.add(uiState);
     }
+    if (_appResumed) {
+      _refreshAccessibilityStatus();
+      _drainSharedText();
+    }
+    _syncA11yPolling();
   }
 
   @override
   void didUpdateWidget(covariant ChatScreenNew oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 宿主页签变了 = 本页刚变成可见（或刚从可见切走）。此时重探 amoo：
-    // 用户在设置里拨了禁用开关再回 AI 页，入口要当场消失，而不是等重启。
+    // The destination remains resolved from the latest config on every send.
     if (widget.visibleTick != oldWidget.visibleTick) {
-      _probeAmooDriver();
+      _refreshAccessibilityStatus();
       _loadConfig();
     }
   }
@@ -474,7 +829,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Future<void> _loadConfig() async {
-    final c = await AppConfig.loadEffective();
+    final stored = await AppConfig.load();
+    // Effective-key fallback is for cloud providers only. A keyless Amoo config
+    // must remain Amoo even when this build has a default cloud credential.
+    final c = stored.isAmooLocalProvider ? stored : stored.effective;
     if (mounted) {
       setState(() {
         _cfg = c;
@@ -532,6 +890,27 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   // ==================== Send ====================
 
+  void _stopActiveAmooTurn() {
+    final token = _activeCancelToken;
+    if (token == null) return;
+    const message = '已停止等待；本地助手可能仍在处理，未自动重发。';
+    token.cancel();
+    _activeCancelToken = null;
+    _turnGeneration += 1; // Late stream events belong to the abandoned turn.
+    final turn = _activeTurn;
+    final status = _activeStatus;
+    if (turn != null) _rows.setContent(turn.assistantMessageId, message);
+    status?.finish(errorMessage: message, outcome: TaskPhase.unknown);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _currentAction = '';
+        _activeTurn = null;
+        _activeStatus = null;
+      });
+    }
+  }
+
   Future<ChatOverlayStatus?> _beginChatTurn({
     required TaskEntrypoint origin,
     required String conversationId,
@@ -539,6 +918,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     required String assistantMessageId,
     required String text,
   }) async {
+    // A replaced turn must never keep downloading into the old assistant row.
+    _activeCancelToken?.cancel();
+    _activeCancelToken = null;
     await FloatingTaskHub.instance.ensureStarted();
     final controller = FloatingTaskHub.instance.controller;
     if (controller == null || controller.current.isActive) return null;
@@ -597,223 +979,86 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   String get currentConversationId => _currentConvId;
 
-  Future<bool> _sendAmooDirect(String text) async {
-    if (_amooDirectDispatch || _busy || _activeTurn != null) return false;
-    _amooDirectDispatch = true;
-    try {
-      await _dispatchSend(text);
-      return true;
-    } finally {
-      _amooDirectDispatch = false;
-    }
-  }
-
   void _sendMessage() {
     final text = _input.text.trim();
-    if (text.isEmpty || _busy || _activeTurn != null || _mainSendInFlight) return;
+    final hasAttachments = _pendingAttachments.isNotEmpty;
+    if ((text.isEmpty && !hasAttachments) ||
+        _busy ||
+        _activeTurn != null ||
+        _mainSendInFlight) {
+      return;
+    }
     _mainSendInFlight = true;
     final target = _chatTarget.value;
-    final send = target == ActiveDriverNotifier.kAssistantDriverId || target == 'amoo'
-        ? _reloadConfigThenSend(text)
-        : _sendViaDriver(target, text);
-    send.whenComplete(() => _mainSendInFlight = false);
+    final attachments = List<MessageAttachment>.of(_pendingAttachments);
+    _reloadConfigThenSend(
+      text.isEmpty ? '请查看附件' : text,
+      target,
+      attachments,
+    ).whenComplete(() => _mainSendInFlight = false);
   }
 
-  Future<void> _reloadConfigThenSend(String text) async {
+  Future<void> _reloadConfigThenSend(
+    String text,
+    String target,
+    List<MessageAttachment> attachments,
+  ) async {
     await _loadConfig();
     if (!mounted) return;
-    await _dispatchSend(text);
-  }
-
-  /// 主输入框对着 amoo 时，把这句话交给反代卡去发。
-  ///
-  /// 清空输入框放在这里而不是卡片里：卡不知道主输入框的存在（它被列表头、
-  /// 欢迎页两处复用，只有一处配了 GlobalKey）。各清各的，才不会有一头
-  /// 清了另一头没清。
-  ///
-  /// **这一轮对话要进消息列表**，不能只活在反代卡里。原来 Amoo 的回复只显示在
-  /// 卡片自带的回复框，于是：历史记录里看不到、滚动后看不全、也没法和模型回复
-  /// 混在同一列里读。现在和 _dispatchSend 一样建「用户消息 + assistant 占位」，
-  /// 卡的回复通过 [_onAmooReply] 流式写进那个占位。
-  ///
-  /// **先问卡肯不肯发，再建消息。** 反过来的话，单飞锁拒掉的那几轮也会留下
-  /// 「用户气泡 + 空 assistant 气泡」——用户以为自己问过，其实提问根本没出手机，
-  /// 而界面没有任何失败提示。那是比不显示更糟的一种假象。
-  Future<void> _askAmooFromMainInput() async {
-    final text = _input.text.trim();
-    if (text.isEmpty) return;
-    final card = _amooCardKey.currentState;
-    if (card == null || !card.canSend) {
-      _showError('amoo 正忙', '上一轮提问还在等回复，等它结束或先停止。');
+    final ChatDestination destination;
+    try {
+      destination = ChatDestinationResolver.resolve(_cfg!, target);
+    } on ChatDestinationException catch (error) {
+      _showError('无法发送', error.message);
       return;
     }
-    _input.clear();
-    if (_currentConvId == 'default') {
-      _currentConvId = 'conv_${DateTime.now().millisecondsSinceEpoch}';
-    }
-    _updateTitleFromFirstMessage(text);
-    final userTimestamp = DateTime.now();
-    final userMsg = ChatMessage(
-      id: userTimestamp.millisecondsSinceEpoch.toString(),
-      conversationId: _currentConvId,
-      role: MessageRole.user,
-      content: text,
-      timestamp: userTimestamp,
-      source: 'amoo',
-    );
-    final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
-    final placeholder = ChatMessage(
-      id: aid,
-      conversationId: _currentConvId,
-      role: MessageRole.assistant,
-      content: '',
-      timestamp: DateTime.now(),
-      source: 'amoo',
-    );
-    setState(() {
-      _msgs.add(userMsg);
-      _rows.clearToolCards();
-      _currentAction = '';
-      _busy = true;
-      _msgs.add(placeholder);
-    });
-    _scrollToBottom();
-    final status = await _beginChatTurn(
-      origin: TaskEntrypoint.amoo,
-      conversationId: _currentConvId,
-      userMessageId: userMsg.id,
-      assistantMessageId: aid,
-      text: text,
-    );
-    if (status == null) {
-      _rows.setContent(aid, '错误：已有任务正在执行，请等待完成');
-      if (mounted) setState(() => _busy = false);
-      await _saveConversation();
-      return;
-    }
-    _amooReplyId = aid;
-    _amooBestReply = '';
-    card.sendWith(text);
+    await _dispatchSend(text, destination, attachments);
   }
 
-  /// 当前这一轮 amoo 回复对应的占位消息 id。null = 没有进行中的 amoo 提问。
-  String? _amooReplyId;
-
-  /// 反代卡每轮 poll 到新文本时调这里，流式写进上面那个占位。
-  ///
-  /// 取「见过最长的版本」而不是最后一次：Amoo 的回复是流式写进同一个气泡的，
-  /// 而读的是可见区域——长回复滚动后前面会掉出视野，某一次 poll 可能比上一次
-  /// 读到得更少。取最长的那次，才不会把已经拿到手的后半句又弄丢。
-  String _amooBestReply = '';
-
-  void _onAmooReply(String reply) {
-    final id = _amooReplyId;
-    if (id == null || reply.trim().isEmpty) return;
-    if (reply.length <= _amooBestReply.length) return;
-    _amooBestReply = reply;
-    _rows.setContent(id, reply);
-    _scrollToBottom();
-  }
-
-  /// amoo 这一轮结束（成功或失败）。占位消息留着——失败也要让用户看到自己
-  /// 问过什么、卡在哪儿，而不是整轮消失。
-  void _onAmooFinished({String? error, bool unknown = false}) {
-    final turn = _activeTurn;
-    final status = _activeStatus;
-    final reply = _amooBestReply;
-    _amooReplyId = null;
-    _amooBestReply = '';
-    if (turn == null || status == null) {
-      if (mounted) setState(() => _busy = false);
-      return;
-    }
-    unawaited(
-      _completeChatTurn(
-        turn,
-        status,
-        result: error == null ? reply : null,
-        error: error,
-        outcome: unknown ? TaskPhase.unknown : null,
-      ),
-    );
-  }
-
-  /// 经 registry 把一句话交给某个 driver，并把 DriverEvent 画进消息列表。
-  ///
-  /// 这是「Render 只消费 DriverEvent」的唯一落地处：content delta 写占位
-  /// 气泡、DriverStatus 转等待文案（动作+目标+进度）、DriverFailed 把失败
-  /// 写进气泡（不静默、不空气泡、不代答）。新 driver 接入时这里一行不改。
-  Future<void> _sendViaDriver(String driverId, String text) async {
-    final cfg = _cfg;
-    if (cfg == null) {
-      // 配置还没读回来：先读一次再发。首启第一句话不该被「配置未就绪」
-      // 挡掉——driver 路径本来就不需要 API key。
-      final loaded = await AppConfig.loadEffective();
-      if (!mounted) return;
-      setState(() => _cfg = loaded);
-      return _sendViaDriver(driverId, text);
-    }
+  /// Driver events are rendered into the message pair created by [_dispatchSend].
+  Future<void> _sendViaDriver(
+    ChatDestination destination,
+    String text,
+    List<MessageAttachment> attachments,
+    String placeholderId,
+    _ChatTurnContext chatTurn,
+    ChatOverlayStatus status,
+  ) async {
+    final cfg = _cfg!;
+    final driverId = destination.targetId;
     final reg = AppDriverRegistry.instance.registryFor(
       cfg,
       ToolEngineHostClient(_driverToolEngine),
+      api: _api,
     );
-    if (!reg.enabledIds.contains(driverId)) {
-      _showError('$driverId 未出场', '它可能被设置禁用，或本机不支持');
-      return;
-    }
-
-    if (_currentConvId == 'default') {
-      _currentConvId = 'conv_${DateTime.now().millisecondsSinceEpoch}';
-    }
-    _updateTitleFromFirstMessage(text);
-    final userTimestamp = DateTime.now();
-    final userMsg = ChatMessage(
-      id: userTimestamp.millisecondsSinceEpoch.toString(),
-      conversationId: _currentConvId,
-      role: MessageRole.user,
-      content: text,
-      timestamp: userTimestamp,
-      source: driverId,
-    );
-    final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
-    final placeholder = ChatMessage(
-      id: aid,
-      conversationId: _currentConvId,
-      role: MessageRole.assistant,
-      content: '',
-      timestamp: DateTime.now(),
-      source: driverId,
-    );
-    setState(() {
-      _msgs.add(userMsg);
-      _rows.clearToolCards();
-      _currentAction = '等待 $driverId 回复';
-      _busy = true;
-      _msgs.add(placeholder);
-    });
-    _input.clear();
-    _scrollToBottom();
-
     final driverTurn = UserTurn(
       sessionId: _currentConvId,
-      turnId: aid,
+      turnId: placeholderId,
       text: text,
+      attachments: attachments.isEmpty
+          ? null
+          : attachments
+                .map(
+                  (a) => <String, Object?>{
+                    'id': a.id,
+                    'type': a.type.value,
+                    'path': a.path,
+                    'mimeType': a.mimeType,
+                    'size': a.size,
+                    'name': a.name,
+                    'itemCount': a.itemCount,
+                  },
+                )
+                .toList(growable: false),
     );
-    final status = await _beginChatTurn(
-      origin: TaskEntrypoint.driver,
-      conversationId: _currentConvId,
-      userMessageId: userMsg.id,
-      assistantMessageId: aid,
-      text: text,
+    await _consumeDriverEvents(
+      reg,
+      driverId,
+      driverTurn,
+      placeholderId,
+      chatTurn,
+      status,
     );
-    final chatTurn = _activeTurn;
-    if (status == null || chatTurn == null) {
-      _rows.setContent(aid, '错误：已有任务正在执行，请等待完成');
-      if (mounted) setState(() => _busy = false);
-      await _saveConversation();
-      return;
-    }
-    _consumeDriverEvents(reg, driverId, driverTurn, aid, chatTurn, status);
   }
 
   Future<void> _consumeDriverEvents(
@@ -878,79 +1123,420 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     }
   }
 
-  Future<void> _dispatchSend(String text) async {
-    if (_mode == AppMode.remote &&
+  /// Integration seam for Amoo's native-agent runner. Returning false keeps the
+  /// existing OpenAI-compatible provider path; a runner must return true only
+  /// after it has taken ownership of the turn.
+  Future<bool> _tryDispatchAmooNativeAgent(
+    String text,
+    ChatDestination destination,
+    List<MessageAttachment> attachments,
+  ) async {
+    if (!destination.isAmoo || _mode != AppMode.standalone) return false;
+    final cfg = _cfg;
+    final turn = _activeTurn;
+    final status = _activeStatus;
+    if (cfg == null ||
+        !cfg.isAmooLocalProvider ||
+        turn == null ||
+        status == null) {
+      return false;
+    }
+
+    final workDir = await FileService.getWorkDir();
+    final workspacePath = (workDir['path'] ?? '').toString().trim();
+    if (workspacePath.isEmpty) return false;
+    final artifactRoot = await _amooArtifactRoot();
+    if (artifactRoot == null) return false;
+
+    final runner = AmooNativeTurnRunner(
+      transport: _amooStreamClient.postChatCompletion,
+      importer: AmooArtifactImporter(
+        artifactRoot: Directory(artifactRoot),
+        workspaceRoot: Directory(workspacePath),
+      ),
+    );
+    final cancelToken = CancelToken();
+    _activeCancelToken = cancelToken;
+    final execLog = ExecutionLog(
+      conversationId: turn.conversationId,
+      userMessage: '',
+    );
+
+    try {
+      final fileNotes = await _fileAttachmentNotes(attachments);
+      final userText = fileNotes.isEmpty ? text : '$text\n\n$fileNotes';
+      final history = _compactHistory(
+        _msgs
+            .where(
+              (message) =>
+                  message.id != turn.userMessageId &&
+                  message.id != turn.assistantMessageId &&
+                  message.content.isNotEmpty,
+            )
+            .map(
+              (message) => <String, dynamic>{
+                'role': message.role == MessageRole.user ? 'user' : 'assistant',
+                'content': chatHistoryContent(message),
+              },
+            )
+            .toList(),
+      );
+      if (mounted) {
+        setState(() => _currentAction = '$_assistantDisplayName 原生代理执行中');
+      }
+      status.modelRequest(stepNo: 1, hint: '$_assistantDisplayName 原生代理执行中');
+
+      final result = await runner.run(
+        baseUrl: destination.baseUrl,
+        apiKey: '',
+        model: destination.model,
+        userText: userText,
+        history: history,
+        cancelToken: cancelToken,
+        onTextDelta: (delta) {
+          if (!mounted || turn.generation != _turnGeneration) return;
+          _appendContent(turn.assistantMessageId, delta);
+        },
+        onTextReset: () {
+          if (!mounted || turn.generation != _turnGeneration) return;
+          _rows.setContent(turn.assistantMessageId, '');
+          _scrollToBottom();
+        },
+        onNativeTools: (tools) {
+          if (!mounted || turn.generation != _turnGeneration) return;
+          final names = tools.map((tool) => tool.name).join('、');
+          final action = names.isEmpty
+              ? '$_assistantDisplayName 原生执行中'
+              : '$_assistantDisplayName 原生工具：$names';
+          setState(() => _currentAction = action);
+          status.toolProgress(action);
+        },
+      );
+      if (!mounted || turn.generation != _turnGeneration) return true;
+
+      // Native tools only surface once history is quiescent, so there is no
+      // per-call timing to show. The card reports the observed tool and the
+      // group's outcome instead of inventing a duration.
+      if (result.tools.isNotEmpty) {
+        final rawFailures = result.completion['tool_failures'];
+        final rawUnverified = result.completion['unverified_tool_calls'];
+        final toolFailed =
+            (rawFailures is num && rawFailures > 0) ||
+            (rawUnverified is num && rawUnverified > 0);
+        for (var i = 0; i < result.tools.length; i++) {
+          final name = result.tools[i].name;
+          final label = 'Amoo 原生工具: $name';
+          _rows.toolCards.add(
+            toolFailed
+                ? ToolCardData.failed(
+                    index: i + 1,
+                    toolName: name,
+                    label: label,
+                    args: const {},
+                    error: 'Amoo 未给出该工具的成功证据',
+                    durationMs: 0,
+                  )
+                : ToolCardData.success(
+                    index: i + 1,
+                    toolName: name,
+                    label: label,
+                    args: const {},
+                    output: 'Amoo 原生工具已执行',
+                    durationMs: 0,
+                  ),
+          );
+        }
+        _rows.notifyToolCards();
+        if (mounted) setState(() {});
+      }
+
+      final verified = result.artifacts.where((item) => item.verified).length;
+      final unverified = result.artifacts.length - verified;
+      final conflicts = result.artifacts.where((item) => item.conflict).length;
+      // Native imports otherwise leave only a text note and execLog metadata, so
+      // reopening the conversation shows "imported N files" with nothing to open.
+      // Persist verified copies onto the assistant message through the same store
+      // the generic tool loop uses; the fallback guard reads them from there too.
+      final nativeArtifactAttachments = result.artifacts
+          .where((item) => item.verified && item.absolutePath.isNotEmpty)
+          .map(
+            (item) => MessageAttachment(
+              id: 'amoo_native:${item.sha256}:${item.relativePath}',
+              type: AttachmentType.file,
+              path: item.absolutePath,
+              size: item.size,
+              name: item.relativePath.split('/').last,
+              sha256: item.sha256,
+              sourceTool: 'amoo_native',
+              origin: 'amoo_native',
+              verified: true,
+            ),
+          )
+          .toList();
+      if (nativeArtifactAttachments.isNotEmpty) {
+        _rows.addArtifacts(turn.assistantMessageId, nativeArtifactAttachments);
+      }
+      final artifactMetadata = result.artifacts
+          .map(
+            (item) => <String, dynamic>{
+              'relative_path': item.relativePath,
+              'size': item.size,
+              'sha256': item.sha256,
+              'verified': item.verified,
+              'conflict': item.conflict,
+              if (item.error != null) 'error': item.error,
+            },
+          )
+          .toList();
+      final artifactStepIndex = execLog.addStep('amoo_native_artifacts', {
+        'run_id': result.runId,
+        'verdict': result.decision.verdict.name,
+        'reason': result.decision.reason,
+        'artifact_count': result.artifacts.length,
+        'verified_count': verified,
+        'unverified_count': unverified,
+        'conflict_count': conflicts,
+        'native_tools': result.tools.map((tool) => tool.name).toList(),
+      });
+      final artifactStep = execLog.steps[artifactStepIndex];
+      if (unverified == 0) {
+        artifactStep.complete(
+          'artifact import recorded',
+          extra: {'artifacts': artifactMetadata},
+        );
+      } else {
+        artifactStep.fail(
+          '$unverified artifact(s) unverified',
+          extra: {'artifacts': artifactMetadata},
+        );
+      }
+
+      final display = StringBuffer(result.text.trim());
+      void appendNote(String note) {
+        if (display.isNotEmpty) display.write('\n\n');
+        display.write(note);
+      }
+
+      if (verified > 0) appendNote('已导入并验证 $verified 个文件。');
+      if (unverified > 0) appendNote('有 $unverified 个工件未通过验证。');
+      final verdict = result.transportUnknown
+          ? TaskCompletionVerdict.unknown
+          : result.decision.verdict;
+      switch (verdict) {
+        case TaskCompletionVerdict.done:
+          execLog.finish('Amoo native turn done');
+          _logExecution(execLog);
+          await _completeChatTurn(
+            turn,
+            status,
+            result: display.toString(),
+            outcome: TaskPhase.done,
+          );
+        case TaskCompletionVerdict.failed:
+          final failure = result.errorMessage ?? 'Amoo 原生执行失败';
+          if (display.isNotEmpty) display.write('\n\n');
+          display.write(failure);
+          execLog.fail('Amoo native turn failed');
+          _logExecution(execLog);
+          await _completeChatTurn(
+            turn,
+            status,
+            error: display.toString(),
+            outcome: TaskPhase.error,
+          );
+        case TaskCompletionVerdict.incomplete:
+          appendNote('任务尚未完成。');
+          execLog.finish('Amoo native turn incomplete');
+          _logExecution(execLog);
+          await _completeChatTurn(
+            turn,
+            status,
+            result: display.toString(),
+            outcome: TaskPhase.unknown,
+          );
+        case TaskCompletionVerdict.unknown:
+          appendNote(result.errorMessage ?? '执行结果未知，未自动重发。');
+          execLog.finish('Amoo native turn unknown');
+          _logExecution(execLog);
+          await _completeChatTurn(
+            turn,
+            status,
+            result: display.toString(),
+            outcome: TaskPhase.unknown,
+          );
+      }
+    } on AmooStreamException catch (error) {
+      if (!mounted || turn.generation != _turnGeneration) return true;
+      execLog.fail('Amoo native stream failure: unknown=${error.unknown}');
+      _logExecution(execLog);
+      await _completeChatTurn(
+        turn,
+        status,
+        error: error.message,
+        outcome: error.unknown ? TaskPhase.unknown : TaskPhase.error,
+      );
+    } on DioException catch (error) {
+      if (!mounted || turn.generation != _turnGeneration) return true;
+      execLog.fail('Amoo native transport error: ${error.type.name}');
+      _logExecution(execLog);
+      await _completeChatTurn(
+        turn,
+        status,
+        error: '$_assistantDisplayName 原生执行连接异常，结果未知，未自动重发。',
+        outcome: TaskPhase.unknown,
+      );
+    } catch (error, stackTrace) {
+      if (!mounted || turn.generation != _turnGeneration) return true;
+      _logger.recordError(
+        code: ErrorCode.unknown,
+        message: 'Amoo native execution exception',
+        category: LogCategory.api,
+        context: {
+          'mode': _mode.name,
+          'model': cfg.model,
+          'error': error.toString(),
+          'stack': stackTrace.toString(),
+        },
+        exception: error,
+      );
+      execLog.fail('Amoo native exception: ${error.runtimeType}');
+      _logExecution(execLog);
+      await _completeChatTurn(
+        turn,
+        status,
+        error:
+            '$_assistantDisplayName 原生执行异常，结果未知（${error.runtimeType}），未自动重发。',
+        outcome: TaskPhase.unknown,
+      );
+    } finally {
+      if (identical(_activeCancelToken, cancelToken)) {
+        _activeCancelToken = null;
+      }
+    }
+    return true;
+  }
+
+  /// The artifact root has one owner: the native writer. Asking it over the
+  /// channel is what keeps the importer from silently reading a directory the
+  /// writer never used. An unknown root means native execution cannot be
+  /// verified, so the turn is not taken over.
+  Future<String?> _amooArtifactRoot() async {
+    try {
+      final root = await _deviceChannel.invokeMethod<String>(
+        'amooArtifactRoot',
+      );
+      final value = root?.trim() ?? '';
+      return value.isEmpty ? null : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _dispatchSend(
+    String text,
+    ChatDestination destination,
+    List<MessageAttachment> attachments,
+  ) async {
+    if (_mode == AppMode.remote && attachments.isNotEmpty) {
+      _showError('附件发送需要独立模式', '请切换到独立模式后再发送附件。');
+      return;
+    }
+    final isDriver = destination.kind == ChatDestinationKind.driver;
+    if (destination.isAmoo) {
+      // Amoo is local-only and never borrows family-vault or remote credentials.
+      _mode = AppMode.standalone;
+      _connStatus = null;
+      _familyCredential = null;
+      _familyProfileId = '';
+    }
+    if (!isDriver &&
+        _mode == AppMode.remote &&
         WechatTaskScope.isFileTransferSendTask(text)) {
       _showError('请切换到独立模式', '微信文件传输助手发送由手机本地执行，远程模式暂不支持。');
       return;
     }
-    _familyCredential = null;
-    _familyProfileId = '';
-    final familyRuntime = FamilyVaultRuntime.instance;
-    final vaultStatus = await familyRuntime.status();
-    _familyProfileId = vaultStatus.activeProfileId;
-
-    // 远程模式：家庭 Profile 只允许发到已配对且 vault 解锁的可信节点。
-    // 检查发生在写入用户气泡之前；失败不留下“已发送”的假象。
-    if (_mode == AppMode.remote) {
-      if (_api == null || !_api!.isConnected) {
-        _showError('未连接到 khy-os 后端', '请先连接远程后端，或切换到独立模式');
+    DriverRegistry? driverRegistry;
+    if (isDriver) {
+      driverRegistry = AppDriverRegistry.instance.registryFor(
+        _cfg!,
+        ToolEngineHostClient(_driverToolEngine),
+        api: _api,
+      );
+      if (!driverRegistry.enabledIds.contains(destination.targetId)) {
+        _showError('${destination.targetId} 未出场', '它可能被设置禁用，或本机不支持');
         return;
-      }
-      if (_familyProfileId.isNotEmpty) {
-        final connection = await _api!.loadConnection();
-        final deviceId = connection?.deviceId ?? '';
-        if (deviceId.isEmpty) {
-          _showError('可信节点未连接', '配对内容缺少 deviceId；请重新配对支持家庭保险库的可信节点。');
-          return;
-        }
-        final client = FamilyVaultSyncClient(
-          baseUrl: connection!.apiBaseUrl,
-          token: connection.accessToken ?? '',
-          deviceId: familyRuntime.store.deviceId,
-        );
-        familyRuntime.configureRemote(
-          client: client,
-          gate: RemoteVaultGate(
-            probe: HttpRemoteVaultStatusProbe(client),
-            isTrustedDevice: (candidate) => candidate == deviceId,
-          ),
-        );
-        try {
-          await familyRuntime.assertRemoteNodeReady(deviceId);
-        } on RemoteVaultReadyException catch (error) {
-          _showError('远程家庭保险库不可用', error.message);
-          return;
-        } catch (_) {
-          _showError('远程家庭保险库不可用', '可信节点未连接');
-          return;
-        }
-      } else if (resolveSendMode(remote: true, model: _cfg?.model) ==
-          ZenSendMode.standalone) {
-        _mode = AppMode.standalone;
-        _connStatus = null;
-        _addSystemMsg('已切到独立模式：Zen 免费档由手机直连（出口 IP = 本机）。');
       }
     }
-    if (_mode == AppMode.standalone) {
-      if (_familyProfileId.isNotEmpty) {
-        try {
-          _familyCredential = await familyRuntime.resolveStandaloneCredential();
-        } on FamilyVaultException catch (error) {
-          _showError('家庭保险库不可用', error.message);
-          return;
-        } catch (_) {
-          _showError('家庭保险库不可用', '请先解锁家庭保险库并绑定可用 Key。');
-          return;
-        }
-        if (_familyCredential!.endpoint.isEmpty ||
-            _familyCredential!.model.isEmpty) {
-          _showError('家庭 Profile 未配置完整', '请设置 Endpoint 与默认模型。');
+    if (!destination.isAmoo) {
+      _familyCredential = null;
+      _familyProfileId = '';
+      final familyRuntime = FamilyVaultRuntime.instance;
+      final vaultStatus = await familyRuntime.status();
+      _familyProfileId = vaultStatus.activeProfileId;
+
+      // 远程模式：家庭 Profile 只允许发到已配对且 vault 解锁的可信节点。
+      // 检查发生在写入用户气泡之前；失败不留下“已发送”的假象。
+      if (_mode == AppMode.remote) {
+        if (_api == null || !_api!.isConnected) {
+          _showError('未连接到 khy-os 后端', '请先连接远程后端，或切换到独立模式');
           return;
         }
-      } else if (_cfg == null || !_cfg!.isConfigured) {
-        _showError('API 未配置', '请先到设置页选择提供商和模型');
-        return;
+        if (_familyProfileId.isNotEmpty) {
+          final connection = await _api!.loadConnection();
+          final deviceId = connection?.deviceId ?? '';
+          if (deviceId.isEmpty) {
+            _showError('可信节点未连接', '配对内容缺少 deviceId；请重新配对支持家庭保险库的可信节点。');
+            return;
+          }
+          final client = FamilyVaultSyncClient(
+            baseUrl: connection!.apiBaseUrl,
+            token: connection.accessToken ?? '',
+            deviceId: familyRuntime.store.deviceId,
+          );
+          familyRuntime.configureRemote(
+            client: client,
+            gate: RemoteVaultGate(
+              probe: HttpRemoteVaultStatusProbe(client),
+              isTrustedDevice: (candidate) => candidate == deviceId,
+            ),
+          );
+          try {
+            await familyRuntime.assertRemoteNodeReady(deviceId);
+          } on RemoteVaultReadyException catch (error) {
+            _showError('远程家庭保险库不可用', error.message);
+            return;
+          } catch (_) {
+            _showError('远程家庭保险库不可用', '可信节点未连接');
+            return;
+          }
+        } else if (resolveSendMode(remote: true, model: _cfg?.model) ==
+            ZenSendMode.standalone) {
+          _mode = AppMode.standalone;
+          _connStatus = null;
+          _addSystemMsg('已切到独立模式：Zen 免费档由手机直连（出口 IP = 本机）。');
+        }
+      }
+      if (_mode == AppMode.standalone) {
+        if (_familyProfileId.isNotEmpty) {
+          try {
+            _familyCredential = await familyRuntime
+                .resolveStandaloneCredential();
+          } on FamilyVaultException catch (error) {
+            _showError('家庭保险库不可用', error.message);
+            return;
+          } catch (_) {
+            _showError('家庭保险库不可用', '请先解锁家庭保险库并绑定可用 Key。');
+            return;
+          }
+          if (_familyCredential!.endpoint.isEmpty ||
+              _familyCredential!.model.isEmpty) {
+            _showError('家庭 Profile 未配置完整', '请设置 Endpoint 与默认模型。');
+            return;
+          }
+        } else if (_cfg == null || !_cfg!.isConfigured) {
+          _showError('API 未配置', '请先到设置页选择提供商和模型');
+          return;
+        }
       }
     }
 
@@ -963,6 +1549,11 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // 用户消息 + 空 assistant 占位合并成一次 setState。原来是两次（中间还夹着
     // 一次 _scrollToBottom），同帧两次全屏重建没有任何收益；而且旧写法里第二次
     // setState 之后没有再贴底，刚追加的占位符可能落在视口外。
+    final source = destination.isAmoo
+        ? 'amoo'
+        : isDriver
+        ? destination.targetId
+        : 'model';
     final userTimestamp = DateTime.now();
     final userMsg = ChatMessage(
       id: userTimestamp.millisecondsSinceEpoch.toString(),
@@ -970,6 +1561,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       role: MessageRole.user,
       content: text,
       timestamp: userTimestamp,
+      source: source,
+      attachments: attachments.isEmpty ? null : attachments,
     );
     final aid = 'a_${DateTime.now().millisecondsSinceEpoch}';
     final placeholder = ChatMessage(
@@ -978,21 +1571,25 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       role: MessageRole.assistant,
       content: '',
       timestamp: DateTime.now(),
+      source: source,
     );
     setState(() {
       _msgs.add(userMsg);
       _rows.clearToolCards();
-      _currentAction = '';
+      _currentAction = isDriver ? '等待 ${destination.targetId} 回复' : '';
       _busy = true;
       _msgs.add(placeholder);
+      _pendingAttachments.clear();
     });
     _input.clear();
     _scrollToBottom();
 
     final status = await _beginChatTurn(
-      origin: _mode == AppMode.remote
-          ? TaskEntrypoint.remote
-          : TaskEntrypoint.chat,
+      origin: isDriver
+          ? TaskEntrypoint.driver
+          : (_mode == AppMode.remote
+                ? TaskEntrypoint.remote
+                : TaskEntrypoint.chat),
       conversationId: _currentConvId,
       userMessageId: userMsg.id,
       assistantMessageId: aid,
@@ -1005,18 +1602,118 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       await _saveConversation();
       return;
     }
-    if (_mode == AppMode.remote) {
+    if (destination.isAmoo &&
+        await _tryDispatchAmooNativeAgent(text, destination, attachments)) {
+      return;
+    }
+    if (isDriver) {
+      _sendViaDriver(destination, text, attachments, aid, turn, status);
+    } else if (_mode == AppMode.remote) {
       _sendRemote(text, aid, turn, status);
     } else {
-      _sendWithAgentLoop(aid, text, turn, status);
+      _sendWithAgentLoop(aid, text, attachments, turn, status, destination);
     }
+  }
+
+  Future<String> _projectAttachmentSummary(MessageAttachment attachment) async {
+    final root = Directory(attachment.path);
+    if (!await root.exists()) {
+      return '项目文件夹「${attachment.name ?? 'project'}」不存在：${attachment.path}';
+    }
+    final lines = <String>[];
+    var files = 0;
+    var bytes = 0;
+    try {
+      await for (final entity in root.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is File) {
+          files++;
+          bytes += await entity.length();
+          if (lines.length < 200) {
+            final relative = entity.path
+                .substring(root.path.length)
+                .replaceAll('\\', '/');
+            lines.add(
+              relative.startsWith('/') ? relative.substring(1) : relative,
+            );
+          }
+        }
+      }
+    } catch (_) {
+      return '项目文件夹「${attachment.name ?? 'project'}」读取不完整：${attachment.path}';
+    }
+    final buffer = StringBuffer();
+    buffer.writeln(
+      '项目文件夹「${attachment.name ?? 'project'}」：$files 个文件，$bytes bytes，根目录：${attachment.path}',
+    );
+    if (lines.isNotEmpty) buffer.writeln('目录预览：\n${lines.join('\n')}');
+    if (files > lines.length) buffer.writeln('[仅展示前 ${lines.length} 个文件]');
+    return buffer.toString();
+  }
+
+  Future<String> _fileAttachmentNotes(
+    List<MessageAttachment> attachments,
+  ) async {
+    final notes = <String>[];
+    for (final attachment in attachments) {
+      if (attachment.type == AttachmentType.image) continue;
+      final name = attachment.name?.isNotEmpty == true
+          ? attachment.name!
+          : attachment.path.split(RegExp(r'[\\/]')).last;
+      final mime = attachment.mimeType ?? 'application/octet-stream';
+      final size = attachment.size ?? 0;
+      if (attachment.type == AttachmentType.project) {
+        notes.add(await _projectAttachmentSummary(attachment));
+        continue;
+      }
+      if (attachment.type == AttachmentType.archive) {
+        notes.add('压缩包「$name」：$mime，$size bytes，路径：${attachment.path}；未自动解压。');
+        continue;
+      }
+      final textLike =
+          mime.startsWith('text/') ||
+          const {
+            '.txt',
+            '.md',
+            '.json',
+            '.csv',
+            '.log',
+            '.xml',
+            '.yaml',
+            '.yml',
+          }.contains(
+            name.contains('.')
+                ? name.substring(name.lastIndexOf('.')).toLowerCase()
+                : '',
+          );
+      if (textLike && size > 0 && size <= 64 * 1024) {
+        try {
+          final text = await File(attachment.path).readAsString();
+          notes.add('附件「$name」文本：\n$text');
+        } catch (_) {
+          notes.add('附件「$name」无法读取文本；文件：${attachment.path}');
+        }
+      } else {
+        notes.add(
+          '附件「$name」：${attachment.type.label}，$mime，$size bytes，路径：${attachment.path}',
+        );
+      }
+    }
+    final joined = notes.join('\n\n');
+    return joined.length <= 20000
+        ? joined
+        : '${joined.substring(0, 20000)}\n[附件文本已截断]';
   }
 
   Future<void> _sendWithAgentLoop(
     String id,
     String userText,
+    List<MessageAttachment> attachments,
     _ChatTurnContext turn,
     ChatOverlayStatus overlay,
+    ChatDestination destination,
   ) async {
     final wechatScoped = WechatTaskScope.isFileTransferSendTask(userText);
     final quotedWechatBody = wechatScoped
@@ -1024,17 +1721,29 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         : null;
     final activeEngine = wechatScoped ? _wechatScopedEngine : _toolEngine;
     final familyCredential = _familyCredential;
-    final requestConfig = familyCredential == null
+    final requestConfig = destination.isAmoo
+        ? _cfg!.copyWith(
+            baseUrl: destination.baseUrl,
+            apiKey: '',
+            model: destination.model,
+          )
+        : familyCredential == null
         ? _cfg!
         : _cfg!.copyWith(
             baseUrl: familyCredential.endpoint,
             model: familyCredential.model,
           );
-    final requestKey = familyCredential?.secret ?? _cfg!.effectiveApiKey;
+    // The transport resolves the native bearer only for the exact Amoo URL.
+    // A user-entered key is never inherited by the Amoo provider destination.
+    final requestKey = destination.isAmoo
+        ? ''
+        : familyCredential?.secret ?? _cfg!.effectiveApiKey;
     final execLog = ExecutionLog(
       conversationId: _currentConvId,
       userMessage: userText,
     );
+    _activeExecutionLog = execLog;
+    CancelToken? turnCancelToken;
     var wechatTaskAcquired = false;
     if (wechatScoped && !_wechatSender.beginTask()) {
       _rows.setContent(id, '错误：已有微信发送任务正在执行，请勿重复调用');
@@ -1044,15 +1753,30 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     if (wechatScoped) wechatTaskAcquired = true;
 
     try {
-      final h = _msgs
-          .where((m) => m.content.isNotEmpty && m.id != id)
-          .map(
-            (m) => {
-              'role': m.role == MessageRole.user ? 'user' : 'assistant',
-              'content': m.content,
-            },
-          )
-          .toList();
+      final fileNotes = await _fileAttachmentNotes(attachments);
+      ChatMessage? currentUser;
+      for (final message in _msgs.reversed) {
+        if (message.role == MessageRole.user) {
+          currentUser = message;
+          break;
+        }
+      }
+      final h = await Future.wait(
+        _msgs.where((m) => m.content.isNotEmpty && m.id != id).map((m) async {
+          var content = chatHistoryContent(m);
+          if (fileNotes.isNotEmpty && currentUser?.id == m.id) {
+            content = '$content\n\n$fileNotes';
+          }
+          final images = m.imageAttachments;
+          final wireContent = _mode == AppMode.standalone && images.isNotEmpty
+              ? await buildMultimodalUserContent(content, images)
+              : content;
+          return <String, dynamic>{
+            'role': m.role == MessageRole.user ? 'user' : 'assistant',
+            'content': wireContent,
+          };
+        }),
+      );
       // 系统提示分三段拼：身份 → 项目画像 → 技能与协议。
       //
       // 画像只在**用户没自己写系统提示**时才接。用户写了就整段照用，不把画像偷偷
@@ -1088,13 +1812,34 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       }
       blocks.add(ToolProtocol.textProtocolInstructions);
       final sysPrompt = blocks.where((b) => b.trim().isNotEmpty).join('\n\n');
-      final tools = activeEngine.toFunctionSchemas();
+      final tools = toolSchemasForDestination(
+        activeEngine,
+        isAmoo: destination.isAmoo,
+      );
       final dio = Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(minutes: 5),
         ),
       );
+      _uiTransportOverride = (body) async {
+        if (destination.isAmoo) {
+          final cancel = turnCancelToken ??= CancelToken();
+          _activeCancelToken = cancel;
+          return _amooStreamClient.postChatCompletion(
+            baseUrl: requestConfig.baseUrl,
+            apiKey: requestKey,
+            body: body,
+            cancelToken: cancel,
+          );
+        }
+        return ZenGate.postChatCompletion(
+          dio: dio,
+          baseUrl: requestConfig.baseUrl,
+          apiKey: requestKey,
+          body: body,
+        );
+      };
 
       final messages = <Map<String, dynamic>>[
         {'role': 'system', 'content': sysPrompt},
@@ -1109,6 +1854,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       if (endpointProblem != null) {
         await _completeChatTurn(turn, overlay, error: endpointProblem);
         return;
+      }
+      if (destination.isAmoo) {
+        turnCancelToken = CancelToken();
+        _activeCancelToken = turnCancelToken;
       }
 
       Future<void> finishWechatTask({
@@ -1143,16 +1892,68 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         };
         if (tools.isNotEmpty) requestData['tools'] = tools;
 
-        final data = await ZenGate.postChatCompletion(
-          dio: dio,
-          baseUrl: requestConfig.baseUrl,
-          apiKey: requestKey,
-          body: requestData,
-        );
+        final data = destination.isAmoo
+            ? await _amooStreamClient.postChatCompletion(
+                baseUrl: requestConfig.baseUrl,
+                apiKey: requestKey,
+                body: requestData,
+                cancelToken: turnCancelToken!,
+                onEvent: (event) {
+                  if (event['type'] == 'chunk' || event['choices'] is List) {
+                    final choices = event['choices'];
+                    final delta = choices is List && choices.isNotEmpty
+                        ? choices.first['delta']
+                        : null;
+                    if (delta is Map) {
+                      final contentDelta = delta['content'];
+                      if (contentDelta is String && contentDelta.isNotEmpty) {
+                        _rows.appendContent(id, contentDelta);
+                      }
+                      final thought =
+                          delta['reasoning_content'] ?? delta['reasoning'];
+                      if (thought is String && thought.isNotEmpty) {
+                        _rows.appendReasoning(id, thought);
+                      }
+                    }
+                  }
+                },
+              )
+            : await ZenGate.postChatCompletion(
+                dio: dio,
+                baseUrl: requestConfig.baseUrl,
+                apiKey: requestKey,
+                body: requestData,
+              );
 
         final choice = data['choices']?[0];
         final msg = choice?['message'];
-        final content = msg?['content'] ?? '';
+        final usageRaw = data['usage'];
+        if (usageRaw is Map) {
+          final prompt = usageRaw['prompt_tokens'] ?? usageRaw['promptTokens'];
+          final completion =
+              usageRaw['completion_tokens'] ?? usageRaw['completionTokens'];
+          final total = usageRaw['total_tokens'] ?? usageRaw['totalTokens'];
+          if (prompt is num && completion is num && total is num) {
+            _rows.patch(
+              id,
+              (message) => message.copyWith(
+                usage: TokenUsage(
+                  promptTokens: prompt.toInt(),
+                  completionTokens: completion.toInt(),
+                  totalTokens: total.toInt(),
+                ),
+              ),
+            );
+          }
+        }
+        final rawContent = (msg?['content'] ?? '').toString();
+        // 兼容层要求「无工具时返回 {"content":"…"}」，个别模型把这层 JSON
+        // 原样吐进正文，界面上就是一串转义引号。这里只拆整段恰好是
+        // {"content":"…"} 的外壳，并把已流式显示的原文换掉。
+        final content = ToolProtocol.unwrapContentEnvelope(rawContent);
+        if (content != rawContent) {
+          _setContent(id, content);
+        }
         final nativeToolCalls = msg?['tool_calls'] as List?;
 
         // 本地（非流式）分支的思维链来源：reasoning_content / reasoning。
@@ -1206,6 +2007,45 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           }
           if (content.isNotEmpty) {
             final finalContent = ToolProtocol.stripToolCalls(content);
+            if (destination.isAmoo) {
+              // Amoo normally owns the turn through the native runner; this path
+              // is only reached when it declined (e.g. no workspace root). A
+              // plain reply must not become done without the same evidence bar.
+              final decision = decideTaskCompletion(
+                userText: userText,
+                reply: finalContent,
+                evidence: TaskCompletionEvidence(
+                  resolvedToolCalls: execLog.steps.length,
+                  successfulToolCalls: execLog.successCount,
+                  verifiedArtifacts: _msgs
+                      .where((message) => message.id == id)
+                      .expand(
+                        (message) =>
+                            message.artifacts ?? const <MessageAttachment>[],
+                      )
+                      .where((artifact) => artifact.verified == true)
+                      .length,
+                  explicitFailure:
+                      execLog.failCount > 0 && execLog.successCount == 0,
+                ),
+              );
+              if (decision.verdict != TaskCompletionVerdict.done) {
+                final failed = decision.verdict == TaskCompletionVerdict.failed;
+                final text = failed ? finalContent : '$finalContent\n\n任务尚未完成。';
+                execLog.finish(
+                  'Amoo fallback verdict=${decision.verdict.name}',
+                );
+                _logExecution(execLog);
+                await _completeChatTurn(
+                  turn,
+                  overlay,
+                  result: failed ? null : text,
+                  error: failed ? text : null,
+                  outcome: failed ? TaskPhase.error : TaskPhase.unknown,
+                );
+                return;
+              }
+            }
             execLog.finish(finalContent);
             _logExecution(execLog);
             await _completeChatTurn(turn, overlay, result: finalContent);
@@ -1304,8 +2144,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             }
             // auto 档的"记住"只在这里生效，而且只记**批准过**的。
             // 拒绝不记：用户这次不想让它跑，不等于下次也不想问。
-            // 微信真实发送不记：批准必须绑定这一次的精确正文。
-            if (toolName != 'wechat_send_file_transfer') {
+            // 参数绑定型操作不记：批准必须绑定这一次的精确正文/查询。
+            if (!_requiresInvocationApproval(toolName)) {
               _approvedThisSession.add(toolName);
             }
           }
@@ -1319,6 +2159,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             step.complete(result.output);
           } else {
             step.fail(result.output);
+          }
+          final producedArtifacts = toolArtifactsFromMetadata(result.metadata);
+          if (result.success && producedArtifacts.isNotEmpty) {
+            _rows.addArtifacts(id, producedArtifacts);
           }
 
           // ── 更新卡片（completed 状态）──
@@ -1388,7 +2232,18 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         error: message,
         outcome: TaskPhase.unknown,
       );
+    } on AmooStreamException catch (e) {
+      if (!mounted || turn.generation != _turnGeneration) return;
+      execLog.fail(e.message);
+      _logExecution(execLog);
+      await _completeChatTurn(
+        turn,
+        overlay,
+        error: e.message,
+        outcome: e.unknown ? TaskPhase.unknown : null,
+      );
     } on DioException catch (e) {
+      if (!mounted || turn.generation != _turnGeneration) return;
       final message = familyCredential != null
           ? '家庭 Key 请求失败，请检查网络或 Profile 配置'
           : _handleDioErr(e);
@@ -1396,6 +2251,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _logExecution(execLog);
       await _completeChatTurn(turn, overlay, error: message);
     } catch (e) {
+      if (!mounted || turn.generation != _turnGeneration) return;
       if (familyCredential == null) {
         _logger.recordError(
           code: ErrorCode.unknown,
@@ -1413,6 +2269,14 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         error: familyCredential == null ? '发生错误：$e' : '家庭 Key 请求失败',
       );
     } finally {
+      if (identical(_activeExecutionLog, execLog)) {
+        _activeExecutionLog = null;
+        _uiTransportOverride = null;
+      }
+      if (turnCancelToken != null &&
+          identical(_activeCancelToken, turnCancelToken)) {
+        _activeCancelToken = null;
+      }
       if (wechatScoped && wechatTaskAcquired) {
         _wechatSender.endTask();
       }
@@ -1476,7 +2340,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           .map(
             (m) => {
               'role': m.role == MessageRole.user ? 'user' : 'assistant',
-              'content': m.content,
+              'content': chatHistoryContent(m),
             },
           )
           .toList();
@@ -1484,7 +2348,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       // 再带一份过去等于让模型把同一个问题读两遍。
       if (h.isNotEmpty &&
           h.last['role'] == 'user' &&
-          h.last['content'] == text) {
+          h.last['content'] == '[Provider] $text') {
         h.removeLast();
       }
 
@@ -1622,6 +2486,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     // content 写纯文本投影：保存与上送历史有正文；行渲染走 [_structuredTurns]
     // 的结构化视图，投影不直接上屏。
     _rows.setContent(aid, turn.plainProjection());
+    _rows.addArtifacts(aid, turn.artifacts);
     _scrollToBottom();
     return true;
   }
@@ -1661,7 +2526,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               // 思维链必须跟着存，否则切会话再切回那段"先想"就没了。取消息自己的
               // 字段而不是行 store 的存档——前者是唯一真源（见 ChatRowStore）。
               reasoning: m.reasoning,
+              artifacts: m.artifacts?.map((a) => a.toJson()).toList(),
               timestamp: m.timestamp,
+              id: m.id,
             ),
           )
           .toList(),
@@ -1746,9 +2613,16 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       _currentSyncOverride = conv.syncToDesktop;
       _currentSyncState = conv.syncState;
       _applyWorkspaceRoot(conv.workspaceRoot);
-      for (final msg in conv.messages) {
+      for (var index = 0; index < conv.messages.length; index++) {
+        final msg = conv.messages[index];
         // 不叫 id：那会盖住本方法的入参（会话 id），而下面还要用 conv.id。
-        final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
+        final msgId = conversationMessageId(
+          conversationId: conv.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        );
         _msgs.add(
           ChatMessage(
             id: msgId,
@@ -1757,6 +2631,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             content: msg.content,
             // 老会话没有这个键 → null → 不渲染思维链块，行为一字不变。
             reasoning: msg.reasoning,
+            artifacts: msg.artifacts == null
+                ? null
+                : toolArtifactsFromMetadata({'artifacts': msg.artifacts}),
             timestamp: msg.timestamp,
           ),
         );
@@ -1871,65 +2748,66 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       ? Duration.zero
       : base;
 
-  /// 头部 slab：60dp 顶栏 + 能力条共用一层 blur。五件套从顶栏移走后，
-  /// 标题列拿到整行宽度，不再把「khy-os」挤成两行。
+  /// 头部 slab：一条顶栏解决「我是谁、连没连上、用哪个模型、无障碍能不能用」。
+  ///
+  /// 2026-12-03 由「60dp 标题行 + 模型副标题 + 48dp 能力条」三行合并为一行：
+  /// 三行里真正需要常驻的只有品牌、连接状态、模型与无障碍结果；会话同步、
+  /// 运行模式、屏幕捕获等次级入口收进点按无障碍徽标打开的「能力与快捷操作」
+  /// 面板，页面把省下的高度还给正文。
   Widget _header(AppPalette palette) {
+    // 窄屏时无障碍徽标只留图标：四个字在 360dp 上会把模型名挤没。
+    final compactA11y = MediaQuery.sizeOf(context).width < 400;
     return _glassSlab(
       palette,
       tint: AppGlass.bar,
       borderRadius: BorderRadius.zero,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 60,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.cardPadNarrow,
+      child: SizedBox(
+        height: 56,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.cardPadNarrow,
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                icon: Icon(
+                  Icons.menu_rounded,
+                  size: 22,
+                  color: palette.textSecondary,
+                ),
+                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                tooltip: '会话列表',
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                padding: EdgeInsets.zero,
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      Icons.menu_rounded,
-                      size: 22,
-                      color: palette.textSecondary,
+              const SizedBox(width: AppSpacing.dense),
+              // 品牌块：墨黑底 + 琥珀主标。
+              const KhyBrandTile(size: 24, radius: AppRadius.small),
+              const SizedBox(width: AppSpacing.dense),
+              Expanded(
+                child: Row(
+                  children: [
+                    // 品牌名取自身固有宽度，不再用 Flexible 与模型名 1:1 分宽：
+                    // 两者都是弹性项时，模型名只剩一半，被截成「本机 · ope…」，
+                    // 恰好丢掉最要紧的那一段（2026-12-04 真机实拍）。
+                    Text(
+                      'khy-os',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.cardTitle.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
                     ),
-                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                    tooltip: '会话列表',
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                  const SizedBox(width: AppSpacing.dense),
-                  // 品牌块：墨黑底 + 琥珀主标。
-                  const KhyBrandTile(size: 36, radius: AppRadius.small),
-                  const SizedBox(width: AppSpacing.inner),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'khy-os',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.title.copyWith(
-                                  color: palette.textPrimary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.dense),
-                            _statusDot(palette),
-                          ],
-                        ),
-                        Text(
+                    const SizedBox(width: AppSpacing.dense),
+                    _statusDot(palette),
+                    const SizedBox(width: AppSpacing.dense),
+                    // 模型名吃掉剩余宽度；窄屏先省略它，标题与状态点不缩。
+                    Expanded(
+                      child: Tooltip(
+                        message: _currentModelLabel(),
+                        child: Text(
                           _currentModelLabel(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1937,77 +2815,38 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                             color: palette.textSecondary,
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.settings_rounded,
-                      size: 22,
-                      color: palette.textSecondary,
-                    ),
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SettingsScreenNew(),
-                        ),
-                      );
-                      // 设置页可能改了全局同步默认或工具许可模式。回来不重读，
-                      // 同步 chip 会继续按旧值说话——而它正是用户来这一页
-                      // 想核对的那句话。
-                      if (mounted) _loadConfig();
-                    },
-                    tooltip: '设置',
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.dense),
+              _a11yChip(palette, compact: compactA11y),
+              const SizedBox(width: AppSpacing.dense),
+              IconButton(
+                icon: Icon(
+                  Icons.settings_rounded,
+                  size: 22,
+                  color: palette.textSecondary,
+                ),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SettingsScreenNew(),
+                    ),
+                  );
+                  // 设置页可能改了全局同步默认或工具许可模式。回来不重读，
+                  // 能力面板里的会话同步会继续按旧值说话——而它正是用户来这一页
+                  // 想核对的那句话。
+                  if (mounted) _loadConfig();
+                },
+                tooltip: '设置',
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                padding: EdgeInsets.zero,
+              ),
+            ],
           ),
-          Container(height: AppStroke.thin, color: palette.glassStroke),
-          _capabilityStrip(palette),
-        ],
-      ),
-    );
-  }
-
-  /// 能力条最左的同步 chip：显示当前对话的同步状态，点开是单对话开关。
-  ///
-  /// 颜色不是装饰：失败用错误色、已同步用成功色、关闭用中性色。同步开但
-  /// 还没发过消息时用主色——它和"关"是两回事，不该长得一样。
-  Widget _syncChip(AppPalette palette) {
-    final status = _currentSyncStatus;
-    final color = _syncColor(status, palette);
-    return GestureDetector(
-      onTap: _openSyncSheet,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.dense,
-          vertical: 5,
-        ),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(
-            color: color.withValues(alpha: 0.45),
-            width: AppStroke.thin,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(_syncIcon(status), size: 12, color: color),
-            const SizedBox(width: 4),
-            Text(
-              ConversationSync.label(status),
-              style: AppText.label.copyWith(color: color),
-            ),
-          ],
         ),
       ),
     );
@@ -2104,8 +2943,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  /// Mode toggle: 独立 ↔ 远程。落在能力条右端（28dp 分段控件），
-  /// 不再占顶栏宽度。
+  /// Mode toggle: 独立 ↔ 远程。2026-12-03 起顶栏只留一行，它收进
+  /// 「能力与快捷操作」面板的「对话目标」一节。
   Widget _modeToggle(AppPalette palette) {
     return Container(
       decoration: BoxDecoration(
@@ -2130,9 +2969,13 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     IconData icon,
     AppPalette palette,
   ) {
-    final sel = _mode == mode;
+    final amooDestination =
+        _chatTarget.value == ActiveDriverNotifier.kAssistantDriverId &&
+        (_cfg?.isAmooLocalProvider ?? false);
+    final sel = amooDestination ? mode == AppMode.standalone : _mode == mode;
     final canUse =
-        mode == AppMode.standalone || (_api != null && _api!.isConnected);
+        !amooDestination &&
+        (mode == AppMode.standalone || (_api != null && _api!.isConnected));
     final fg = sel
         ? Colors.white
         : palette.textSecondary.withValues(alpha: canUse ? 1 : 0.45);
@@ -2175,91 +3018,69 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  /// 状态点 + 状态文字并入标题行尾；点击仍是复测连接（行为不变）。
+  /// 连接状态点：单行顶栏里只留色点，文字（本机/已连接/未连接）由模型前缀
+  /// 与 Tooltip/Semantics 说出。点按仍是复测连接（行为不变）。
   Widget _statusDot(AppPalette palette) {
     final color = _statusColor(palette);
-    return PressableScale(
-      onTap: _busy ? null : _testConn,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.3),
-              shape: BoxShape.circle,
-            ),
+    final text = _statusText();
+    return Tooltip(
+      message: '连接状态：$text（点按复测）',
+      child: Semantics(
+        label: '连接状态：$text',
+        button: true,
+        child: PressableScale(
+          onTap: _busy ? null : _testConn,
+          child: SizedBox(
+            width: 20,
+            height: 32,
             child: Center(
               child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              _statusText(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.label.copyWith(color: palette.textSecondary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 能力条只保留常问状态；次级能力与快捷动作收进「更多」。
-  Widget _capabilityStrip(AppPalette palette) {
-    return LayoutBuilder(
-      builder: (context, constraints) => Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.cardPadNarrow,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _syncChip(palette),
-                    const SizedBox(width: AppSpacing.dense),
-                    _readinessChip(palette),
-                    const SizedBox(width: AppSpacing.dense),
-                    _moreButton('能力', () => _moreCapabilitiesSheet(palette)),
-                  ],
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.3),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
               ),
             ),
-            if (constraints.maxWidth >= 360) ...<Widget>[
-              const SizedBox(width: AppSpacing.dense),
-              _modeToggle(palette),
-            ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _readinessChip(AppPalette palette) {
-    return FutureBuilder<bool>(
-      future: _a11yReady,
-      builder: (ctx, snap) {
-        final ready = snap.data ?? false;
-        final color = ready ? palette.success : palette.warning;
-        return Semantics(
-          label: ready ? '无障碍已就绪' : '无障碍未授权',
+  /// 无障碍状态徽标：单行顶栏常驻，点按打开「能力与快捷操作」。
+  ///
+  /// 宽屏显示「无障碍」四个字，窄屏只留图标（完整状态始终通过 Tooltip 与
+  /// Semantics 报给读屏和长按），就绪/未就绪/未知由图标与颜色表达。
+  Widget _a11yChip(AppPalette palette, {bool compact = false}) {
+    final color = _a11yColor(palette);
+    final icon = switch (_a11yStatus) {
+      AccessibilityStatus.ready => Icons.check_circle_outline,
+      AccessibilityStatus.notReady => Icons.warning_amber_rounded,
+      AccessibilityStatus.enabledDisconnected => Icons.link_off,
+      AccessibilityStatus.unknown => Icons.help_outline,
+    };
+    return Tooltip(
+      message: _a11yLabel,
+      child: Semantics(
+        label: _a11yLabel,
+        button: true,
+        child: PressableScale(
+          onTap: () => _moreCapabilitiesSheet(palette),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.dense,
-              vertical: 5,
-            ),
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.small),
@@ -2271,23 +3092,16 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  ready
-                      ? Icons.check_circle_outline
-                      : Icons.warning_amber_rounded,
-                  size: 12,
-                  color: color,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  ready ? '无障碍就绪' : '无障碍未授权',
-                  style: AppText.label.copyWith(color: color),
-                ),
+                Icon(icon, size: 13, color: color),
+                if (!compact) ...[
+                  const SizedBox(width: 4),
+                  Text('无障碍', style: AppText.label.copyWith(color: color)),
+                ],
               ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -2296,7 +3110,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       label: label,
       icon: Icons.more_horiz,
       onPressed: onTap,
-      semanticLabel: '更多$label',
+      // 语义标签不要和可见文本拼成「更多更多」：Semantics 会把这里和子
+      // TextButton 的文字合并，'更多$label' 在 label 就是「更多」时正好
+      // 合成两个同样的词（2026-12-04 真机 uiautomator 实拍）。
+      semanticLabel: label == '更多' ? '更多能力与快捷操作' : '更多$label',
     );
   }
 
@@ -2362,6 +3179,13 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Future<void> _moreCapabilitiesSheet(AppPalette palette) async {
+    await _refreshAccessibilityStatus();
+    if (!mounted) return;
+    // 无障碍刚被重问过；屏幕捕获同样要在打开面板时重问，否则「启动」成功后
+    // 面板仍会说自己没启动（与设备页的「运行中」相反）。
+    setState(() => _screenReady = DeviceControl.isScreenCaptureReady());
+    final ready = _a11yStatus == AccessibilityStatus.ready;
+    final unknown = _a11yStatus == AccessibilityStatus.unknown;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -2378,22 +3202,44 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                 style: AppText.title.copyWith(color: palette.textPrimary),
               ),
               const SizedBox(height: AppSpacing.cardGap),
-              FutureBuilder<bool>(
-                future: _a11yReady,
-                builder: (ctx, snap) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.accessibility_new),
-                  title: const Text('无障碍'),
-                  subtitle: Text(snap.data == true ? '已就绪' : '未授权，点按前往设置'),
-                  trailing: ActionCapsule(
-                    label: snap.data == true ? '已开启' : '去开启',
-                    onPressed: snap.data == true
-                        ? null
-                        : () {
-                            Navigator.pop(ctx);
-                            DeviceControl.openAccessibilitySettings();
-                          },
-                  ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.accessibility_new,
+                  color: _a11yColor(palette),
+                ),
+                title: const Text('无障碍'),
+                subtitle: Text(switch (_a11yStatus) {
+                  AccessibilityStatus.ready => '已就绪',
+                  AccessibilityStatus.notReady => '未就绪，点按前往设置',
+                  AccessibilityStatus.enabledDisconnected =>
+                    '已启用但连接断开（后台可能被冻结），点按重新唤起',
+                  AccessibilityStatus.unknown => '状态未知，可前往设置检查',
+                }),
+                trailing: ActionCapsule(
+                  label: ready ? '已开启' : (unknown ? '去检查' : '去开启'),
+                  onPressed: ready
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          DeviceControl.openAccessibilitySettings();
+                        },
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  _syncIcon(_currentSyncStatus),
+                  color: _syncColor(_currentSyncStatus, palette),
+                ),
+                title: const Text('会话同步'),
+                subtitle: Text(ConversationSync.label(_currentSyncStatus)),
+                trailing: ActionCapsule(
+                  label: '设置',
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    unawaited(_openSyncSheet());
+                  },
                 ),
               ),
               FutureBuilder<bool>(
@@ -2452,15 +3298,6 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                       _inputFocus.requestFocus();
                     },
                   ),
-                  if (_amooOn)
-                    ActionCapsule(
-                      label: '分享到 Amoo',
-                      icon: Icons.forum_outlined,
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        showAmooComposer(context, initialText: _input.text);
-                      },
-                    ),
                 ],
               ),
             ],
@@ -2478,11 +3315,17 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 不是整个 Scaffold。思维链块在**这个 builder 里**构造，所以它拿到的永远是
   /// 最新正文——在外面构造会留下上一次的 reasoning。
   Widget _rowFor(ChatMessage msg) {
+    final ordinal = _msgs.indexWhere((message) => message.id == msg.id) + 1;
     // 结构化回复：这一行画的是块的序列（结构化/半结构化/纯文本三档），不是
     // 普通 BubbleRow。turn 自带 revision notifier，视图内部局部重建。
     final structuredTurn = _structuredTurns[msg.id];
     if (structuredTurn != null) {
-      return EnvelopeReplyView(turn: structuredTurn);
+      return EnvelopeReplyView(
+        turn: structuredTurn,
+        ordinal: ordinal,
+        tokenCount: msg.usage?.totalTokens,
+        neutralizeBrands: widget.embeddedInConsole,
+      );
     }
     final n = _rows.notifierFor(msg);
     return ValueListenableBuilder<ChatRowState>(
@@ -2490,17 +3333,24 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       valueListenable: n,
       builder: (ctx, state, _) {
         final reasoning = state.reasoning;
+        final rowBusy = isCurrentAssistantTurnBusy(
+          busy: _busy,
+          activeAssistantMessageId: _activeTurn?.assistantMessageId,
+          message: state.message,
+        );
         // 门控：assistant 且有思维链。用户消息不可能有；空思维链不渲染空壳
         // （远程模式下 thinking_content 可能永不到达，见 ThinkingBlock 注释）。
         final thinking =
             msg.role == MessageRole.assistant && reasoning.trim().isNotEmpty
-            ? ThinkingBlock(reasoning: reasoning, streaming: _busy)
+            ? ThinkingBlock(reasoning: reasoning, streaming: rowBusy)
             : null;
         return ChatBubbleRow(
           message: state.message,
           thinking: thinking,
-          busy: _busy,
+          busy: rowBusy,
           action: _currentAction,
+          ordinal: ordinal,
+          neutralizeDriverBrands: widget.embeddedInConsole,
         );
       },
     );
@@ -2513,29 +3363,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         horizontal: AppSpacing.page,
         vertical: AppSpacing.cardGap,
       ),
-      // +1 = 头部那张 amoo 反代卡（仅 amoo 在场时）。它必须常驻：一轮提问
-      // 约 6 分钟，卡片滚出视野的话用户看不到进度，也点不到「停止」。
-      //
-      // 缺席时不加这一格。理由不是省地方：那张卡问不出去（前台预检必失败），
-      // 而 AI 页第一行就是它——用户第一眼看到的是一个永远停着的东西。
-      itemCount:
-          _msgs.length +
-          (_rows.toolCards.isNotEmpty ? 1 : 0) +
-          (_amooOn ? 1 : 0),
+      itemCount: _msgs.length + (_rows.toolCards.isNotEmpty ? 1 : 0),
       itemBuilder: (_, i) {
-        if (_amooOn && i == 0) {
-          return AmooTaskCard(
-            key: _amooCardKey,
-            target: _chatTarget,
-            onReply: _onAmooReply,
-            onFinished: _onAmooFinished,
-            onDirectSend: _sendAmooDirect,
-          );
-        }
-        // 索引基准必须和 itemCount 那个条件同步改。漏改的后果不是"少一条"，
-        // 是 RangeError：缺席时 i==0 直接取 _msgs[-1]，而那是每次构建都走的
-        // 路径——整块 AI 页布不出来，正是本轮要修的那块屏。
-        final j = i - (_amooOn ? 1 : 0);
+        final j = i;
         // Interleave tool cards before the last assistant message
         if (j < _msgs.length) {
           final msg = _msgs[j];
@@ -2568,6 +3398,101 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
 
   // ==================== Input dock ====================
 
+  Future<void> _showAttachmentKindSheet() async {
+    if (_busy || _mainSendInFlight) return;
+    final palette = AppPalette.of(context);
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: palette.surfaceHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.large),
+        ),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: AppSpacing.dense),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('添加附件', style: AppText.cardTitleNarrow),
+                subtitle: const Text(
+                  '按类型选择，项目文件夹会递归复制',
+                  style: AppText.secondary,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: const Text('图片'),
+                subtitle: const Text('PNG / JPEG / WebP / GIF，发送给模型识别'),
+                onTap: () => Navigator.pop(ctx, 'image'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_zip_outlined),
+                title: const Text('压缩包'),
+                subtitle: const Text('ZIP / TAR / GZ / 7Z / RAR，不自动解压'),
+                onTap: () => Navigator.pop(ctx, 'archive'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: const Text('文件'),
+                subtitle: const Text('文档、文本及其他普通文件'),
+                onTap: () => Navigator.pop(ctx, 'file'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('项目文件夹'),
+                subtitle: const Text('递归复制，最多 500 个文件 / 128MB / 12 层'),
+                onTap: () => Navigator.pop(ctx, 'project'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (kind != null && mounted) await _pickAttachments(kind);
+  }
+
+  Future<void> _pickAttachments(String kind) async {
+    if (_pendingAttachments.length >= 5) {
+      _showError('附件过多', '一次最多添加 5 个附件。');
+      return;
+    }
+    try {
+      final response = await _deviceChannel.invokeMethod('pickAttachments', {
+        'kind': kind,
+      });
+      if (!mounted || response is! Map) return;
+      if (response['cancelled'] == true) return;
+      final raw = response['attachments'];
+      if (raw is! List) return;
+      final picked = <MessageAttachment>[];
+      for (final item in raw) {
+        if (item is Map) {
+          picked.add(
+            MessageAttachment.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+      if (!mounted || picked.isEmpty) return;
+      setState(() {
+        final remaining = 5 - _pendingAttachments.length;
+        _pendingAttachments.addAll(picked.take(remaining));
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _showError('附件选择失败', '$error');
+    }
+  }
+
+  void _removeAttachment(MessageAttachment attachment) {
+    setState(() => _pendingAttachments.remove(attachment));
+  }
+
   /// 快捷条 + 输入区共用一只玻璃容器（规范 §6.1.5 第 2 处 blur）；
   /// 头部 slab 是第 1 处，本屏 blur 层数就此封顶。
   Widget _inputDock(AppPalette palette) {
@@ -2594,11 +3519,229 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          _workspaceModelBar(palette),
+          const SizedBox(height: AppSpacing.dense),
           _quickBar(palette),
+          if (_pendingAttachments.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.dense),
+            _pendingAttachmentRow(palette),
+          ],
           const SizedBox(height: AppSpacing.dense),
           _inputRow(palette),
+          _inputMetrics(palette),
         ],
       ),
+    );
+  }
+
+  Widget _workspaceModelBar(AppPalette palette) {
+    final root = (_currentWorkspaceRoot ?? '').trim().isNotEmpty
+        ? _currentWorkspaceRoot!
+        : WorkspaceStore.instance.effectiveRoot;
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: palette.surfaceHigh,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: palette.stroke, width: AppStroke.thin),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.folder_open_outlined,
+                  size: 14,
+                  color: palette.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '目录 · $root',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(color: palette.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.dense),
+        Flexible(child: _targetToggle(palette)),
+        const SizedBox(width: AppSpacing.dense),
+        _attachButton(palette),
+      ],
+    );
+  }
+
+  Widget _attachButton(AppPalette palette) {
+    return Badge(
+      isLabelVisible: _pendingAttachments.isNotEmpty,
+      label: Text('${_pendingAttachments.length}'),
+      child: IconButton(
+        tooltip: '添加附件',
+        icon: const Icon(Icons.attach_file, size: 20),
+        color: palette.textSecondary,
+        onPressed: _busy || _mainSendInFlight ? null : _showAttachmentKindSheet,
+      ),
+    );
+  }
+
+  IconData _attachmentIcon(MessageAttachment attachment) {
+    if (attachment.type == AttachmentType.file) {
+      if (const {'pdf'}.contains(attachment.extension)) {
+        return Icons.picture_as_pdf_outlined;
+      }
+      if (const {'txt', 'md', 'doc', 'docx'}.contains(attachment.extension)) {
+        return Icons.description_outlined;
+      }
+      if (const {
+        'json',
+        'yaml',
+        'yml',
+        'xml',
+        'dart',
+        'js',
+        'ts',
+        'py',
+        'java',
+        'kt',
+        'html',
+        'css',
+      }.contains(attachment.extension)) {
+        return Icons.code;
+      }
+      if (attachment.extension == 'apk') return Icons.android_outlined;
+    }
+    return switch (attachment.type) {
+      AttachmentType.image => Icons.image_outlined,
+      AttachmentType.archive => Icons.folder_zip_outlined,
+      AttachmentType.project => Icons.folder_outlined,
+      AttachmentType.audio => Icons.audiotrack_outlined,
+      AttachmentType.video => Icons.videocam_outlined,
+      AttachmentType.file => Icons.insert_drive_file_outlined,
+    };
+  }
+
+  String _attachmentMeta(MessageAttachment attachment) {
+    final size = attachment.size ?? 0;
+    if (attachment.type == AttachmentType.project) {
+      return '${attachment.type.label} · ${attachment.itemCount ?? 0} 项 · $size bytes';
+    }
+    return '${attachment.formatLabel} · $size bytes';
+  }
+
+  Widget _pendingAttachmentRow(AppPalette palette) {
+    return SizedBox(
+      height: 58,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _pendingAttachments.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.dense),
+        itemBuilder: (_, index) {
+          final attachment = _pendingAttachments[index];
+          final name = attachment.name?.isNotEmpty == true
+              ? attachment.name!
+              : attachment.path.split(RegExp(r'[\\/]')).last;
+          return Container(
+            width: 190,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: palette.surfaceHigh,
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              border: Border.all(color: palette.stroke, width: AppStroke.thin),
+            ),
+            child: Row(
+              children: [
+                if (attachment.type == AttachmentType.image)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    child: Image.file(
+                      File(attachment.path),
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Icon(
+                        Icons.image_outlined,
+                        size: 24,
+                        color: palette.textFaint,
+                      ),
+                    ),
+                  )
+                else
+                  Icon(
+                    _attachmentIcon(attachment),
+                    size: 28,
+                    color: palette.primary,
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.label,
+                      ),
+                      Text(
+                        _attachmentMeta(attachment),
+                        style: AppText.secondary.copyWith(
+                          color: palette.textFaint,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 14),
+                  onPressed: () => _removeAttachment(attachment),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _inputMetrics(AppPalette palette) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _input,
+      builder: (_, value, _) {
+        final chars = value.text.length;
+        final attachments = _pendingAttachments.length;
+        final estimatedTokens = (chars / 3).ceil();
+        return Padding(
+          padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
+          child: Row(
+            children: [
+              Text(
+                '$chars 字符 · $attachments 附件 · ~$estimatedTokens tokens',
+                style: AppText.secondary.copyWith(
+                  color: palette.textFaint,
+                  fontSize: 10,
+                ),
+              ),
+              const Spacer(),
+              if (_busy)
+                Text(
+                  '输出结构化处理中',
+                  style: AppText.secondary.copyWith(
+                    color: palette.primary,
+                    fontSize: 10,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -2628,9 +3771,6 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               DeviceControl.globalActionBack,
             );
           }, palette),
-          _quickBtn(Icons.swap_horiz, _modelLabel(), () {
-            _pickModel(palette);
-          }, palette),
           _moreButton('更多', () => _moreCapabilitiesSheet(palette)),
         ],
       ),
@@ -2638,7 +3778,20 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   /// 快捷条上显示的模型名。空配置时说「选模型」，别显示一个空 chip。
-  String _modelLabel() => chatTargetLabel(_chatTarget.value, _cfg?.model ?? '');
+  String _modelLabel() {
+    final target = _chatTarget.value;
+    if (target != ActiveDriverNotifier.kAssistantDriverId) {
+      return chatTargetLabel(target, '');
+    }
+    final cfg = _cfg;
+    if (cfg == null) return '选模型';
+    if (cfg.isAmooLocalProvider) {
+      return widget.embeddedInConsole
+          ? '本地模型 · ${cfg.model}'
+          : 'Amoo · ${cfg.model}';
+    }
+    return chatTargetLabel(target, cfg.model);
+  }
 
   /// 随时换模型或切 driver。选中即落盘并立即生效——下一次发送就用它。
   ///
@@ -2649,26 +3802,32 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   /// 用户以为「选了个新模型」其实切了通道。选 driver 只切目标、不落盘
   /// （它不是一个模型档位，是另一条链路）；选模型照旧落盘。
   Future<void> _pickModel(AppPalette palette) async {
+    if (_busy || _activeTurn != null || _mainSendInFlight) return;
     // 先读配置再判：_cfg 是异步读的，首启欢迎页点进来时它可能还是 null——
     // 那时把「driver 不需要 API」的路也一起挡掉，用户连脚本 driver 都选不了。
-    final cfg = _cfg ?? await AppConfig.loadEffective();
+    final loaded = _cfg ?? await AppConfig.load();
+    final cfg = loaded.isAmooLocalProvider ? loaded : loaded.effective;
     if (!mounted) return;
-    // driver 不需要 API：没配 key 也要能选。原来的判据是 baseUrl 空就直接
-    // 返回，那会让「不花自己额度」这条路只对已经配好 key 的人生效——
-    // 而那正是最需要它的人。
-    final anyDriver = AppDriverRegistry.instance
-        .registryFor(cfg, ToolEngineHostClient(_driverToolEngine))
-        .enabledDrivers
-        .isNotEmpty;
-    if (cfg.baseUrl.isEmpty && !anyDriver) {
+    final reg = AppDriverRegistry.instance.registryFor(
+      cfg,
+      ToolEngineHostClient(_driverToolEngine),
+      api: _api,
+    );
+    final anyDriver = reg.selectableDrivers.isNotEmpty;
+    final amooModels = cfg.isDriverDisabled('amoo')
+        ? const <ModelInfo>[]
+        : BuiltInKeys.amooModels
+              .map((id) => ModelInfo(id: id, name: id, provider: 'amoo'))
+              .toList(growable: false);
+    if (cfg.baseUrl.isEmpty && !anyDriver && amooModels.isEmpty) {
       _addSystemMsg('还没配 API：先去设置页选一个提供商、填好 Key。');
       return;
     }
 
     // 拉一次模型列表。拉不到就退回内置默认列表——离线时也要能换，
-    // 否则「随时切换」在有网时才成立。
+    // 否则「随时切换」在有网时才成立。Amoo uses its fixed validated group.
     List<ModelInfo> models = const [];
-    if (cfg.baseUrl.isNotEmpty) {
+    if (!cfg.isAmooLocalProvider && cfg.baseUrl.isNotEmpty) {
       try {
         models = await ModelRegistry.fetchModels(
           cfg.baseUrl,
@@ -2682,14 +3841,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         models = ModelRegistry.getDefaultModels(provider ?? '');
       }
     }
-    // driver 组：从注册表动态生成——加第四个 driver 时这里一行不改
-    // （UI 不自己维护 driver 清单，那是 T2 判据的对象）。
+    // driver 组只消费可作为聊天目的地的 driver；Amoo 只走模型组。
     final drivers = <ModelInfo>[];
-    final reg = AppDriverRegistry.instance.registryFor(
-      cfg,
-      ToolEngineHostClient(_driverToolEngine),
-    );
-    for (final d in reg.enabledDrivers) {
+    for (final d in reg.selectableDrivers) {
       drivers.add(
         ModelInfo(
           id: d.id,
@@ -2706,20 +3860,65 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       builder: (ctx) => ModelPickerSheet(
         models: models,
         drivers: drivers,
+        amooModels: amooModels,
+        currentAmooModel: cfg.isAmooLocalProvider ? cfg.model : '',
+        amooGroupLabel: widget.embeddedInConsole ? '本地模型' : 'Amoo',
         // 勾选的是「这一句话实际会发给谁」：目标停在任一 driver 上都勾那行，
         // 不是勾背后那个模型（2026-12-01：停在 script 时勾的却是模型）。
         currentId: _chatTarget.value == ActiveDriverNotifier.kAssistantDriverId
-            ? (_cfg?.model.trim() ?? '')
+            ? (cfg.model.trim())
             : _chatTarget.value,
         palette: palette,
       ),
     );
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || _busy || _mainSendInFlight) return;
 
     if (picked.provider == 'driver') {
+      if (picked.id == 'pc-bridge') {
+        final api = _api;
+        if (api == null) {
+          _showError('电脑桥不可用', '当前页面未注入电脑连接实例，请重启 App 后重试。');
+          return;
+        }
+        bool connected;
+        try {
+          connected = await ConnectionScreen.ensureConnected(context, api);
+        } catch (error) {
+          _showError('连接电脑失败', error.toString());
+          return;
+        }
+        if (!connected || !mounted) return;
+      }
       _chatTarget.select(picked.id);
       setState(() {});
       _addSystemMsg('已切到 ${picked.name}：接下来由它回答，不需要 API Key。');
+      return;
+    }
+
+    if (picked.provider == 'amoo') {
+      final latest = _cfg ?? await AppConfig.load();
+      if (latest.isDriverDisabled('amoo')) {
+        _showError(
+          widget.embeddedInConsole ? '本地模型已停用' : 'Amoo 已停用',
+          widget.embeddedInConsole
+              ? '请先在设置页开启本地助手。'
+              : '请先在设置页开启「Amoo 助手与设备自动化」。',
+        );
+        return;
+      }
+      await AppConfig.save(
+        baseUrl: kAmooLocalBaseUrl,
+        apiKey: '',
+        model: picked.id,
+      );
+      if (!mounted) return;
+      _chatTarget.select(ActiveDriverNotifier.kAssistantDriverId);
+      await _loadConfig();
+      _addSystemMsg(
+        widget.embeddedInConsole
+            ? '已切换到本地模型：${picked.id}（本机独立执行）'
+            : '已切换到 Amoo：${picked.id}（本机独立执行）',
+      );
       return;
     }
 
@@ -2754,26 +3953,32 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   ) {
     return PressableScale(
       onTap: onTap,
-      child: Container(
-        height: 32,
-        margin: const EdgeInsets.only(right: AppSpacing.dense),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.inner),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: palette.surfaceHigh,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: palette.stroke, width: AppStroke.thin),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: palette.primary),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: AppText.label.copyWith(color: palette.textPrimary),
-            ),
-          ],
+      // 视觉胶囊仍是 32dp，但外层补到 44dp：PressableScale 的命中区等于子树
+      // 实际尺寸，32dp 是低于 44dp 门槛的触控目标（M3/R4）。这里只加垂直
+      // padding，胶囊外观与横向位置不变。
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Container(
+          height: 32,
+          margin: const EdgeInsets.only(right: AppSpacing.dense),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.inner),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.surfaceHigh,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: palette.stroke, width: AppStroke.thin),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: palette.primary),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: AppText.label.copyWith(color: palette.textPrimary),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2818,12 +4023,7 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                   textInputAction: TextInputAction.send,
                   style: AppText.body.copyWith(color: palette.textPrimary),
                   decoration: InputDecoration(
-                    // 目标切换：本机助手秒回，amoo 约 6 分钟且期间它必须留在前台。
-                    // 提示词要说出这个差别，否则用户对着 amoo 敲一句长问题，
-                    // 等半天以为卡死了。
-                    hintText: _chatTarget.isDriver('amoo')
-                        ? '问 amoo（约 6 分钟，期间别切走）...'
-                        : '输入消息...',
+                    hintText: '输入消息...',
                     hintStyle: AppText.body.copyWith(color: palette.textFaint),
                     // 主题的 enabled/focused 描边（app_theme.dart inputDecorationTheme）
                     // 会把这里为 null 的字段回填成 OutlineInputBorder——与外层
@@ -2835,78 +4035,40 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
                     focusedBorder: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onSubmitted: (_) {
-                    if (_chatTarget.isDriver('amoo')) {
-                      _askAmooFromMainInput();
-                    } else {
-                      _sendMessage();
-                    }
-                  },
+                  onSubmitted: (_) => _sendMessage(),
                 ),
               );
             },
           ),
         ),
         const SizedBox(width: AppSpacing.dense),
-        _targetToggle(palette),
-        const SizedBox(width: AppSpacing.dense),
         _sendButton(palette),
       ],
     );
   }
 
-  /// 目标切换：本机助手 ↔ amoo。放在输入框左边，一眼能看到"我这句是发给谁的"。
-  ///
-  /// 为什么值得占这一格地方：两个目标的延迟差 60 倍（秒回 vs 约 6 分钟），
-  /// 而且问 amoo 期间不能切走。不说明白，用户会对着一顿等还以为卡死。
-  ///
-  /// 目标停在 script/local 等其它 driver 上时（只能从模型选择器选到），
-  /// 按钮显示那个 driver 的真名，点一下回助手——不显示「助手」，
-  /// 否则又是「控件说的和实际收发的不一致」。
-  ///
-  /// amoo 缺席时切不到 amoo（onTap 为 null），但停在其它 driver 上仍可点回助手：
-  /// 一个永远发不出去的目标比没有这个目标更糟，而占位保留是为了布局不抖。
+  /// Destination picker. Amoo is a provider model, never a second chat target.
   Widget _targetToggle(AppPalette palette) {
     return ListenableBuilder(
       listenable: _chatTarget,
       builder: (ctx, _) {
-        // amoo 不在时永远显示「助手」态：探测回调已经把 value 切回来了，
-        // 这里再并一次是防"切过去之后才探测失败"的那个瞬间。
-        //
-        // 但目标停在别的 driver 上时不能继续写「助手」：那是 chip 与顶栏
-        // 之外第三处骗人的地方（2026-12-01 实拍：三处都说助手/模型，
-        // 只有回复 badge 是 script）。显示真实目标名。
         final target = _chatTarget.value;
-        final amoo = _amooOn && target == 'amoo';
         final onAssistant = target == ActiveDriverNotifier.kAssistantDriverId;
-        final canTap = _amooOn || !onAssistant;
+        final isAmoo = onAssistant && (_cfg?.isAmooLocalProvider ?? false);
+        final label = onAssistant
+            ? (_modelLabel() == '选模型' ? '选目的地' : _modelLabel())
+            : AppDriverRegistry.shortName(target);
         return GestureDetector(
-          onTap: canTap
-              ? () {
-                  // 显式二选一而不是 notifier.toggle()：toggle 隐含「全世界
-                  // 只有两个目标」，而 driver 是开放集——加第三个 driver 时
-                  // toggle 会把它和助手轮流翻，那是错的切换语义。
-                  // 停在其它 driver 上的这一下是「回到助手」：按钮上写着
-                  // 那个 driver 的名字，点它却跳去 amoo 会再骗一次。
-                  _chatTarget.select(
-                    amoo
-                        ? ActiveDriverNotifier.kAssistantDriverId
-                        : (onAssistant
-                              ? 'amoo'
-                              : ActiveDriverNotifier.kAssistantDriverId),
-                  );
-                  setState(() {});
-                }
-              : null,
+          onTap: _busy || _mainSendInFlight ? null : () => _pickModel(palette),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: amoo
+              color: isAmoo
                   ? palette.primary.withValues(alpha: 0.16)
                   : palette.surfaceHigh,
               borderRadius: BorderRadius.circular(AppRadius.pill),
               border: Border.all(
-                color: amoo ? palette.primary : palette.stroke,
+                color: isAmoo ? palette.primary : palette.stroke,
                 width: AppStroke.thin,
               ),
             ),
@@ -2914,19 +4076,19 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  amoo ? Icons.forum : Icons.assistant,
+                  isAmoo ? Icons.forum : Icons.assistant,
                   size: 13,
-                  color: amoo ? palette.primary : palette.textSecondary,
+                  color: isAmoo ? palette.primary : palette.textSecondary,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  amoo
-                      ? 'amoo'
-                      : (onAssistant
-                            ? '助手'
-                            : AppDriverRegistry.shortName(target)),
-                  style: AppText.label.copyWith(
-                    color: amoo ? palette.primary : palette.textSecondary,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(
+                      color: isAmoo ? palette.primary : palette.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -2946,8 +4108,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       valueListenable: _input,
       builder: (ctx, _, _) {
         final ready = _canSend;
+        final canStop = _activeCancelToken != null;
         return PressableScale(
-          onTap: ready ? _sendMessage : null,
+          onTap: canStop ? _stopActiveAmooTurn : (ready ? _sendMessage : null),
           child: Container(
             width: 48,
             height: 48,
@@ -2972,7 +4135,11 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     );
   }
 
-  bool get _canSend => _input.text.trim().isNotEmpty && !_busy;
+  bool get _canSend =>
+      (_input.text.trim().isNotEmpty || _pendingAttachments.isNotEmpty) &&
+      !_busy &&
+      _activeTurn == null &&
+      !_mainSendInFlight;
 
   // ==================== Welcome ====================
 
@@ -3003,8 +4170,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               _enterItem(
                 2,
                 Text(
-                  _mode == AppMode.standalone
-                      ? '独立模式 · 直连 API'
+                  _mode == AppMode.standalone ||
+                          (_cfg?.isAmooLocalProvider ?? false)
+                      ? '独立模式 · 本机执行'
                       : '远程模式 · khy-os 后端',
                   style: AppText.secondary.copyWith(
                     color: palette.textSecondary,
@@ -3015,25 +4183,6 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
               _enterItem(3, _exampleChips(palette)),
               const SizedBox(height: AppSpacing.section),
               _enterItem(4, _welcomeGrid(palette)),
-              const SizedBox(height: AppSpacing.cardGap),
-              // 反代 amoo：空会话时它是唯一的入口，所以放在能力卡片之后。
-              // 有会话后同一张卡改到 _msgList 的头部（那里不会随清空消失），
-              // 两处不会同时构建——`_msgs.isEmpty ? _welcome : _msgList` 只走一支。
-              //
-              // amoo 缺席时整张卡不渲染：空会话页用户第一眼看到的就是它，
-              // 而一张问不出去的卡比没有卡更糟。设备页那张状态卡照旧显示
-              // （它说的是"装没装"，不是"问一句"），两处分工不重叠。
-              if (_amooOn)
-                _enterItem(
-                  5,
-                  AmooTaskCard(
-                    key: _amooCardKey,
-                    target: _chatTarget,
-                    onReply: _onAmooReply,
-                    onFinished: _onAmooFinished,
-                    onDirectSend: _sendAmooDirect,
-                  ),
-                ),
             ],
           ),
         ),
@@ -3742,6 +4891,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   Color _statusColor(AppPalette palette) {
+    if (_chatTarget.value == ActiveDriverNotifier.kAssistantDriverId &&
+        (_cfg?.isAmooLocalProvider ?? false)) {
+      return palette.success;
+    }
     switch (_connStatus) {
       case 'connected':
         return palette.success;
@@ -3756,6 +4909,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
   }
 
   String _statusText() {
+    if (_chatTarget.value == ActiveDriverNotifier.kAssistantDriverId &&
+        (_cfg?.isAmooLocalProvider ?? false)) {
+      return '本机';
+    }
     switch (_connStatus) {
       case 'connected':
         return '已连接';
@@ -3770,23 +4927,41 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     }
   }
 
+  String get _assistantDisplayName =>
+      widget.embeddedInConsole ? '本地助手' : 'Amoo';
+
+  /// 单行顶栏里的「谁在回答」。
+  ///
+  /// 2026-12-03 顶栏由三行并一行后，模型名与标题共用同一行宽度，所以措辞
+  /// 压短：「本地模型 · 」→「本机 · 」，「远程模式 · 」→「远程 · 」。语义不变，
+  /// 完整说明仍在设置页与「能力与快捷操作」面板里。
   String _currentModelLabel() {
     final target = _chatTarget.value;
     if (target != ActiveDriverNotifier.kAssistantDriverId) {
-      // 顶栏副标题说的也是「谁在回答」：这里写着模型名而回复来自 driver，
+      // 顶栏说的也是「谁在回答」：这里写着模型名而回复来自 driver，
       // 正是 2026-12-01 那张实拍的上半截。
       return AppDriverRegistry.displayName(target);
     }
-    if (_mode == AppMode.remote) {
-      return '远程模式 · khy-os 后端';
-    }
     if (_cfg == null) return '未配置';
+    if (_cfg!.isAmooLocalProvider) {
+      final model = _cfg!.model.trim();
+      final who = widget.embeddedInConsole ? '本机' : 'Amoo';
+      return model.isEmpty ? who : '$who · $model';
+    }
+    if (_mode == AppMode.remote) {
+      return '远程 · khy-os 后端';
+    }
     final provider = BuiltInKeys.matchBaseUrl(_cfg!.baseUrl);
     final model = _cfg!.model.isEmpty ? '默认' : _cfg!.model;
     if (provider != null) {
       return '$provider · $model';
     }
-    return '${_cfg!.baseUrl} · $model';
+    // 自定义端点只露 host[:port]：整条 URL 会把单行顶栏挤爆（2026-12-03 实拍）。
+    final uri = Uri.tryParse(_cfg!.baseUrl);
+    final host = (uri == null || uri.host.isEmpty)
+        ? _cfg!.baseUrl
+        : (uri.hasPort ? '${uri.host}:${uri.port}' : uri.host);
+    return '$host · $model';
   }
 
   // ── Approval for dangerous commands ─────────────────────────────
@@ -3857,6 +5032,30 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         '';
   }
 
+  static const _alwaysConfirmWrites = {
+    'write_file',
+    'edit_file',
+    'create_dir',
+    'create_archive',
+    'create_image',
+  };
+
+  bool _isAlwaysConfirmWrite(String toolName) =>
+      _alwaysConfirmWrites.contains(toolName);
+
+  /// These approvals are bound to one exact invocation, not to a tool name.
+  /// Browser queries and WeChat message bodies can change between calls, so an
+  /// auto-mode approval must never authorize a later, different payload.
+  bool _requiresInvocationApproval(String toolName) => const {
+    'wechat_send_file_transfer',
+    'browser_search',
+    'write_file',
+    'edit_file',
+    'create_dir',
+    'create_archive',
+    'create_image',
+  }.contains(toolName);
+
   /// 这个工具这次要不要问用户。
   ///
   /// 以前这里是硬编码的 `toolName == 'exec_shell' || toolName == 'android'`，
@@ -3880,8 +5079,12 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     required Map<String, dynamic> params,
     String? reasoning,
   }) async {
-    if (_permissionMode == PermissionMode.bypass) return true;
+    if (_permissionMode == PermissionMode.bypass &&
+        !_isAlwaysConfirmWrite(toolName)) {
+      return true;
+    }
     if (_permissionMode == PermissionMode.auto &&
+        !_requiresInvocationApproval(toolName) &&
         _approvedThisSession.contains(toolName)) {
       return true;
     }
@@ -3896,7 +5099,9 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       params,
       _getToolLabel(toolName, params),
     );
-    if (ok) _approvedThisSession.add(toolName);
+    if (ok && !_requiresInvocationApproval(toolName)) {
+      _approvedThisSession.add(toolName);
+    }
     return ok;
   }
 
@@ -3912,10 +5117,12 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           message.trim().isNotEmpty &&
           message.length <= 2000;
     }
+    if (_isAlwaysConfirmWrite(toolName)) return true;
     if (_permissionMode == PermissionMode.bypass) return false;
     if (_toolEngine.getPermission(toolName) == PermissionLevel.ask) {
-      // auto 档：同一个工具本次会话只问一次，记住了就不再问。
+      // auto 档：普通工具本次会话只问一次；参数绑定型工具每次都要问。
       if (_permissionMode == PermissionMode.auto &&
+          !_requiresInvocationApproval(toolName) &&
           _approvedThisSession.contains(toolName)) {
         return false;
       }
@@ -3933,6 +5140,39 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     return false;
   }
 
+  String _uiApprovalDetail(String toolName, Map<String, dynamic> args) {
+    final lines = <String>[];
+    if (toolName == 'ui.authorize_task') {
+      lines.add('目标：${args['target'] ?? ''}');
+      lines.add(
+        '允许包名：${(args['allowed_packages'] as List? ?? const []).join('、')}',
+      );
+      lines.add(
+        '允许显示器：${(args['allowed_display_ids'] as List? ?? const []).join('、')}',
+      );
+      lines.add(
+        '预算：最多 ${args['max_steps'] ?? 0} 步 / ${args['max_writes'] ?? 0} 次输入',
+      );
+      lines.add(
+        '动作范围：${(args['allowed_action_kinds'] as List? ?? const []).join('、')}',
+      );
+      lines.add(
+        '验收条件：${(args['acceptance_criteria'] as List? ?? const []).join('；')}',
+      );
+    } else {
+      lines.add('类型：${args['kind'] ?? ''}');
+      lines.add('目标：${args['target'] ?? ''}');
+      lines.add('应用：${args['package_name'] ?? ''}');
+      lines.add('显示器：${args['display_id'] ?? ''}');
+      if (args['direction'] != null) lines.add('方向：${args['direction']}');
+      if (args['app_query'] != null) lines.add('启动应用：${args['app_query']}');
+      if (args['text_digest'] != null) {
+        lines.add('输入内容摘要：${args['text_digest']}（原始内容不展示）');
+      }
+    }
+    return lines.join('\n');
+  }
+
   Future<bool> _showApprovalDialog(
     String toolName,
     Map<String, dynamic> args,
@@ -3948,19 +5188,115 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       }
       return showWechatSendApprovalDialog(context, message: message);
     }
-    final cmd =
+    final isShell = const {
+      'exec_shell',
+      'exec_shell_elevated',
+      'android',
+    }.contains(toolName);
+    final isArtifactWrite =
+        toolName == 'create_archive' || toolName == 'create_image';
+    final isWrite = _isAlwaysConfirmWrite(toolName);
+    final auditPath = (args['targetPath'] ?? args['path'] ?? '').toString();
+    if (isWrite) {
+      await AuditLog.instance.record(
+        AuditSource.ai,
+        '${toolName}_approval',
+        auditPath,
+        detail: 'requested',
+      );
+    }
+    final rawCmd =
         args['command']?.toString() ??
         (args['args']?['command']?.toString()) ??
         label;
+    final isBrowserSearch = toolName == 'browser_search';
+    final isUiTask =
+        toolName == 'ui.authorize_task' || toolName == uiActionToolName;
+    final query = args['query']?.toString() ?? '';
+    var detail = isBrowserSearch ? query : rawCmd;
+    if (isUiTask) {
+      detail = _uiApprovalDetail(toolName, args);
+    } else if (isArtifactWrite) {
+      final preflight = await preflightArtifactTool(toolName, args);
+      if (!mounted) return false;
+      if (preflight['ok'] != true) {
+        final message = preflight['message']?.toString() ?? '产物预检失败';
+        await AuditLog.instance.record(
+          AuditSource.ai,
+          '${toolName}_approval',
+          auditPath,
+          detail: message,
+          ok: false,
+        );
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+        return false;
+      }
+      detail = preflight['summary']?.toString() ?? detail;
+    } else if (isWrite) {
+      detail = label;
+      if (toolName == 'write_file' || toolName == 'edit_file') {
+        final path = (args['path'] ?? '').toString();
+        final beforeResult = await FileService.readFile(path);
+        final before = beforeResult['success'] == true
+            ? beforeResult['content']?.toString()
+            : null;
+        if (before == null) {
+          detail = '$label\n无法读取原文件，不能生成完整 diff；执行将按上述参数修改目标。';
+        } else {
+          final after = toolName == 'write_file'
+              ? args['content']?.toString() ?? ''
+              : (args['replaceAll'] == true
+                    ? before.replaceAll(
+                        args['oldText']?.toString() ?? '',
+                        args['newText']?.toString() ?? '',
+                      )
+                    : before.replaceFirst(
+                        args['oldText']?.toString() ?? '',
+                        args['newText']?.toString() ?? '',
+                      ));
+          final diff = WriteDiffBuilder.build(
+            filePath: path,
+            before: before,
+            after: after,
+          );
+          if (diff == null) {
+            detail = '$label\n内容无变化。';
+          } else {
+            final preview = diff.rows
+                .take(12)
+                .map((row) => '${row.kind} ${row.text}')
+                .join('\n');
+            detail =
+                '$label\n+${diff.added} -${diff.removed}${diff.truncated ? ' · 已截断' : ''}\n$preview';
+          }
+        }
+      }
+    }
+    if (!mounted) return false;
     final cs = Theme.of(context).colorScheme;
+    final accent = isShell ? cs.error : cs.primary;
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: cs.error, size: 24),
+            Icon(
+              isShell
+                  ? Icons.warning_amber_rounded
+                  : Icons.check_circle_outline,
+              color: accent,
+              size: 24,
+            ),
             const SizedBox(width: 8),
-            const Text('危险命令确认'),
+            Text(
+              isUiTask
+                  ? (toolName == 'ui.authorize_task'
+                        ? 'UI 任务授权'
+                        : '高风险 UI 动作确认')
+                  : (isShell ? '危险命令确认' : '操作确认'),
+            ),
           ],
         ),
         content: Column(
@@ -3968,28 +5304,36 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '即将执行以下命令：',
+              isUiTask
+                  ? (toolName == 'ui.authorize_task'
+                        ? '将授权以下跨 App UI 任务：'
+                        : '将执行以下精确 UI 动作：')
+                  : (isShell ? '即将执行以下命令：' : '即将执行以下操作：'),
               style: AppText.body.copyWith(color: cs.onSurface),
             ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: cs.error.withValues(alpha: 0.08),
+                color: accent.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(AppRadius.small),
                 // 状态描边取状态色 35%（DESIGN-UI §4），不再用淡灰描边。
-                border: Border.all(color: cs.error.withValues(alpha: 0.35)),
+                border: Border.all(color: accent.withValues(alpha: 0.35)),
               ),
               child: Text(
-                cmd.length > 200 ? '${cmd.substring(0, 200)}...' : cmd,
+                isBrowserSearch
+                    ? detail
+                    : (detail.length > (isWrite || isUiTask ? 1200 : 200)
+                          ? '${detail.substring(0, isWrite || isUiTask ? 1200 : 200)}...'
+                          : detail),
                 style: AppText.cardTitleNarrow.copyWith(
-                  fontFamily: 'monospace',
+                  fontFamily: isShell ? 'monospace' : null,
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              '此操作可能影响系统，请确认你了解风险。',
+              isShell ? '此操作可能影响系统，请确认你了解风险。' : '请确认操作内容符合你的意图。',
               style: AppText.secondary.copyWith(color: cs.onSurfaceVariant),
             ),
           ],
@@ -4001,12 +5345,24 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: cs.error),
+            style: ElevatedButton.styleFrom(backgroundColor: accent),
             child: const Text('批准执行'),
           ),
         ],
       ),
-    ).then((v) => v ?? false);
+    ).then((v) async {
+      final approved = v ?? false;
+      if (isWrite) {
+        await AuditLog.instance.record(
+          AuditSource.ai,
+          '${toolName}_approval',
+          auditPath,
+          detail: approved ? 'approved' : 'denied',
+          ok: approved,
+        );
+      }
+      return approved;
+    });
   }
 
   void _feedBack(
@@ -4033,6 +5389,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         return '打开应用: ${args['query'] ?? ''}';
       case 'open_url':
         return '打开网址: ${args['url'] ?? ''}';
+      case 'browser_search':
+        return '浏览器搜索: ${args['query'] ?? ''}';
       case 'search_apps':
         return '搜索应用: ${args['query'] ?? ''}';
       case 'read_clipboard':
@@ -4045,6 +5403,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
         return '获取设备信息';
       case 'execute_skill':
         return '执行技能: ${args['skill_name'] ?? ''}';
+      case 'amoo_ask':
+        return widget.embeddedInConsole ? '执行: 本地助手' : '执行: Amoo';
       case 'a11y_tap':
         return '点击: (${args['x'] ?? 0}, ${args['y'] ?? 0})';
       case 'a11y_find_and_click':
@@ -4058,9 +5418,32 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
       case 'a11y_global_action':
         return '全局操作: ${args['action'] ?? ''}';
       case 'capture_screen':
-        return '截屏';
+        return '正在截取屏幕…';
+      case 'write_file':
+        return '写入文件: ${args['path'] ?? ''}（${(args['content'] ?? '').toString().length} 字符）';
+      case 'edit_file':
+        return '编辑文件: ${args['path'] ?? ''}';
+      case 'create_dir':
+        return '创建目录: ${args['path'] ?? ''}';
+      case 'create_archive':
+        final sources = args['sourcePaths'] is List
+            ? args['sourcePaths'] as List
+            : const [];
+        return '创建压缩包: ${args['targetPath'] ?? ''} ← ${sources.length} 个来源';
+      case 'create_image':
+        return '生成图片: ${args['targetPath'] ?? ''} (${args['width'] ?? 512}×${args['height'] ?? 512})';
       case 'analyze_screen':
-        return '视觉分析: ${args['prompt'] ?? ''}';
+        return '正在识别屏幕内容：${args['prompt'] ?? ''}';
+      case 'vision_locate':
+        return '正在识别屏幕，查找「${args['target'] ?? ''}」';
+      case 'vision_tap':
+        return '正在识别并点击「${args['target'] ?? ''}」';
+      case 'screen_recognize':
+        return '正在识别屏幕（${args['method'] ?? 'auto'}）';
+      case 'list_displays':
+        return '正在检查主屏与副屏';
+      case 'return_to_target':
+        return '正在返回目标应用';
       case 'wechat_send_file_transfer':
         return '发送微信文件传输助手消息';
       case 'exec_shell':
@@ -4093,7 +5476,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     buf.writeln('## 可用工具');
     buf.writeln('');
     buf.writeln('### 应用操作');
+    buf.writeln('- ui_agent: 跨 App/多步 UI 任务统一入口（观察、单步操作、验收、返回）');
     buf.writeln('- open_app: 打开任意应用（中文名/包名/URL 均可）');
+    buf.writeln('- browser_search: 浏览器搜索兼容 wrapper；新跨 App 任务优先 ui_agent');
+    buf.writeln('- open_url: 仅在用户明确给出网址时打开该网址');
     buf.writeln('- search_apps: 搜索已安装应用');
     buf.writeln('');
     buf.writeln('### 文件系统（工作目录 = 应用存储）');
@@ -4104,6 +5490,8 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     buf.writeln('- find_files: 按 glob 模式查找文件（如 *.dart, **/*.json）');
     buf.writeln('- grep_files: 正则搜索文件内容（返回 file:line: 匹配行）');
     buf.writeln('- create_dir: 创建文件夹');
+    buf.writeln('- create_archive: 创建新的 ZIP/TAR.GZ 压缩包（每次需确认，不覆盖）');
+    buf.writeln('- create_image: 按绘图规格生成 PNG 图片（每次需确认，不是文生图）');
     buf.writeln('');
     buf.writeln('### 屏幕/输入');
     buf.writeln('- capture_screen: 截屏（返回 base64 图片）');
@@ -4119,6 +5507,13 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     buf.writeln('- vision_locate: 截图并让视觉模型找出某个元素，返回 0-1000 归一化坐标');
     buf.writeln('- vision_tap: 截图 + 定位 + 点击，一步完成');
     buf.writeln('  适用于无障碍树里看不到目标的情况（如微信等第三方 App 的界面）');
+    buf.writeln(
+      '- screen_recognize: UI 树 / 本机 OCR / 纯模型视觉，method=auto 自动回退，all 三种都跑',
+    );
+    buf.writeln('  display=main/secondary/active 或 displayId 明确主屏/副屏；每次读取实时画面');
+    buf.writeln('  不确定画面在哪块屏时先调 list_displays；副屏坐标必须带同一 displayId');
+    buf.writeln('  调 a11y_tap/a11y_swipe，不能点到主屏');
+    buf.writeln('- return_to_target: 用户退出目标 App 后返回最近操作界面继续任务');
     buf.writeln('');
     buf.writeln('### 系统/网络');
     buf.writeln('- device_info: 设备信息');
@@ -4136,6 +5531,10 @@ class ChatScreenNewState extends ConsumerState<ChatScreenNew>
     buf.writeln('- 查找文件 → 用 find_files(pattern="**/*.扩展名")');
     buf.writeln('- 搜索代码/内容 → 用 grep_files(regex="关键词")');
     buf.writeln('- 打开应用 → 只用 open_app，不要试 execute_skill');
+    buf.writeln('- 跨 App 或需要多步界面操作/验收 → 用 ui_agent，不要为单个 App 拼旧 a11y_*');
+    buf.writeln('- browser_search 仅保留为浏览器搜索兼容 wrapper，优先 ui_agent');
+    buf.writeln('- 用户要搜索网页 → 用 browser_search 或 ui_agent；不要用 open_url 猜搜索网址');
+    buf.writeln('- 用户明确给出网址 → 用 open_url');
     buf.writeln('- 工具执行失败 → 直接告知用户结果，不要反复重试');
     buf.writeln('');
     buf.writeln('## 禁止捏造（严格遵守）');
