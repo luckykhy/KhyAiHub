@@ -41,7 +41,10 @@ public class KhyConsoleValidateTest {
      */
     @Before
     public void cleanSlateBeforeEach() {
-        KhyConsole.clearHistory();
+        File history = KhyConsole.historyFile();
+        if (history.exists()) {
+            assertTrue("测试 setup 清不掉历史文件", history.delete());
+        }
         File fav = new File(KhyConsole.baseDir(), KhyConsole.FAVORITES_FILE);
         if (fav.exists()) {
             assertTrue("测试 setup 清不掉常用指令文件", fav.delete());
@@ -661,17 +664,13 @@ public class KhyConsoleValidateTest {
     }
 
     /**
-     * The history keeps its newest MAX_HISTORY lines.
-     *
-     * Without the trim the file grows without bound and every read pays for it.
-     * The trim must drop from the FRONT — losing the newest record is losing the
-     * one the user is most likely to want back.
+     * The command page is bounded, but the shared file keeps AI records and older
+     * commands. A conversation record must not disappear because the command UI
+     * only shows the latest 200 entries.
      */
     @Test
-    public void historyKeepsOnlyTheNewestRecords() throws Exception {
+    public void historyPageLimitsCommandsButFileKeepsAiRecords() throws Exception {
         KhyConsole.clearHistory();
-        // Seed the file directly: appending MAX_HISTORY+ records one at a time
-        // through exec() would trim as it goes and never reach the boundary.
         File f = KhyConsole.historyFile();
         int extra = KhyConsole.MAX_HISTORY + 5;
         java.io.Writer w = new java.io.OutputStreamWriter(
@@ -685,14 +684,107 @@ public class KhyConsoleValidateTest {
             w.close();
         }
 
+        JSONObject ai = new JSONObject();
+        ai.put("record_kind", KhyConsole.RECORD_AI_TURN);
+        ai.put("id", "turn-test");
+        ai.put("question", "keep me");
+        assertTrue(KhyConsole.appendAiRecord(ai).optBoolean("ok", false));
+
         KhyConsole.exec(KhyConsole.ORIGIN_MANUAL, "{\"tool\":\"ping\"}");
 
-        List<String> after = readHistory();
-        assertEquals(KhyConsole.MAX_HISTORY, after.size());
-        // The newest record is the one that just ran, and it is still there.
-        assertTrue(after.get(after.size() - 1).contains("\"tool\":\"ping\""));
-        // The oldest five are gone, not the newest.
-        assertFalse(after.get(0).contains("\"n\":0"));
+        List<String> all = readHistory();
+        assertEquals(extra + 2, all.size());
+        assertTrue(all.get(all.size() - 2).contains("turn-test"));
+
+        JSONArray page = KhyConsole.history(KhyConsole.MAX_HISTORY).optJSONArray("entries");
+        assertNotNull(page);
+        assertEquals(KhyConsole.MAX_HISTORY, page.length());
+        assertTrue(page.optJSONObject(0).optString("tool").equals("ping"));
+        assertFalse(page.optJSONObject(0).has("record_kind")
+                && KhyConsole.RECORD_AI_TURN.equals(page.optJSONObject(0).optString("record_kind")));
+    }
+
+    @Test
+    public void clearHistoryPreservesAiRecords() throws Exception {
+        KhyConsole.clearHistory();
+        KhyConsole.exec(KhyConsole.ORIGIN_MANUAL, "{\"tool\":\"ping\"}");
+        JSONObject ai = new JSONObject();
+        ai.put("record_kind", KhyConsole.RECORD_AI_AUDIT);
+        ai.put("id", "audit-test");
+        ai.put("event", "asked");
+        assertTrue(KhyConsole.appendAiRecord(ai).optBoolean("ok", false));
+
+        JSONObject cleared = KhyConsole.clearHistory();
+        assertTrue(cleared.optBoolean("ok", false));
+        assertEquals(1, cleared.optInt("removed"));
+        assertEquals(0, KhyConsole.history(10).optJSONArray("entries").length());
+        JSONArray aiRows = KhyConsole.history(10, "ai").optJSONArray("entries");
+        assertNotNull(aiRows);
+        assertEquals(1, aiRows.length());
+        assertEquals("audit-test", aiRows.optJSONObject(0).optString("id"));
+    }
+
+    @Test
+    public void exactSuggestionBindingCreatesReceiptAndAudit() throws Exception {
+        KhyConsole.clearHistory();
+        String raw = "{\"tool\":\"ping\"}";
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        StringBuilder hash = new StringBuilder();
+        for (byte b : md.digest(raw.getBytes("UTF-8"))) hash.append(String.format("%02x", b & 0xff));
+        JSONObject ack = KhyConsole.exec(KhyConsole.ORIGIN_MANUAL, raw,
+                "intent-test", "suggestion-test", hash.toString(), true);
+        assertTrue(ack.optBoolean("recorded", false));
+        assertTrue(ack.optBoolean("binding_match", false));
+        assertTrue(ack.optBoolean("receipt_recorded", false));
+        assertTrue(ack.optBoolean("audit_recorded", false));
+
+        JSONObject replay = KhyConsole.exec(KhyConsole.ORIGIN_MANUAL, raw,
+                "intent-test", "suggestion-test", hash.toString(), true);
+        assertTrue(replay.optBoolean("replayed", false));
+        assertEquals(ack.optString("id"), replay.optString("id"));
+        assertEquals(1, KhyConsole.history(10).optJSONArray("entries").length());
+
+        JSONObject found = KhyConsole.record(ack.optString("id"));
+        assertTrue(found.optBoolean("ok", false));
+        assertEquals(raw, found.optJSONObject("entry").optString("raw"));
+        assertEquals("intent-test", found.optJSONObject("entry").optString("intent_id"));
+
+        JSONArray aiRows = KhyConsole.history(10, "ai").optJSONArray("entries");
+        assertNotNull(aiRows);
+        assertEquals(2, aiRows.length());
+    }
+
+    @Test
+    public void appendAfterTornLineStartsANewRecord() throws Exception {
+        KhyConsole.clearHistory();
+        File f = KhyConsole.historyFile();
+        java.io.FileOutputStream out = new java.io.FileOutputStream(f, true);
+        try {
+            out.write("{\"torn\":".getBytes("UTF-8"));
+            out.flush();
+        } finally {
+            out.close();
+        }
+        JSONObject ai = new JSONObject();
+        ai.put("record_kind", KhyConsole.RECORD_AI_AUDIT);
+        ai.put("id", "after-torn");
+        ai.put("event", "asked");
+        assertTrue(KhyConsole.appendAiRecord(ai).optBoolean("ok", false));
+        List<String> lines = readHistory();
+        assertEquals(2, lines.size());
+        assertTrue(lines.get(1).contains("after-torn"));
+        assertNotNull(new JSONObject(lines.get(1)));
+    }
+
+    @Test
+    public void editedSuggestionExecutesWithoutAiAttribution() throws Exception {
+        KhyConsole.clearHistory();
+        JSONObject ack = KhyConsole.exec(KhyConsole.ORIGIN_MANUAL, "{\"tool\":\"ping\"}",
+                "intent-test", "suggestion-test", "not-the-hash", true);
+        assertTrue(ack.optBoolean("recorded", false));
+        assertFalse(ack.optBoolean("binding_match", true));
+        assertFalse(ack.optBoolean("receipt_recorded", false));
+        assertEquals(0, KhyConsole.history(10, "ai").optJSONArray("entries").length());
     }
 
     /**

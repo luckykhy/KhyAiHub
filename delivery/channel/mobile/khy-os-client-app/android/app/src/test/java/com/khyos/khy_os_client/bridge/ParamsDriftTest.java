@@ -48,8 +48,8 @@ public class ParamsDriftTest {
     private static final String[] EXPOSED_TOOLS = {
         "ping", "info", "tools",
         "wechat_send",
-        "ui_dump", "ui_click", "ui_tap", "ui_swipe", "ui_type",
-        "ui_back", "ui_home", "shot",
+        "ui_dump", "ui_ocr", "ui_click", "ui_tap", "ui_swipe", "ui_type",
+        "ui_return_target", "ui_back", "ui_home", "shot",
         "record_audio", "camera_open",
         "secret_code", "secret_put", "secret_list", "secret_del",
     };

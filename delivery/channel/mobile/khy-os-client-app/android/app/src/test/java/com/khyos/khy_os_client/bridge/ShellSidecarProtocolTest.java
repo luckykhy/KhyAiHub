@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261101-052-73NYMVKN
 package com.khyos.khy_os_client.bridge;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -13,6 +14,7 @@ import com.khyos.khy_os_client.shell.ShellSidecarProtocol;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Base64;
 
 /**
@@ -47,9 +49,10 @@ public class ShellSidecarProtocolTest {
         assertEquals(0, r.getInt("exit"));
         assertTrue(r.getBoolean("ok"));
         assertEquals("hello\nworld", r.getString("out"));
-        // An empty stderr is omitted rather than shipped as a blank field, so the
-        // envelope matches what the app-uid path returns.
-        assertFalse(r.has("err"));
+        // Empty stderr is always present as a field now, alongside its raw bytes.
+        assertEquals("", r.getString("err"));
+        assertEquals("", r.getString("err_b64"));
+        assertEquals(0, r.getInt("err_bytes"));
         assertEquals("sidecar", r.getString("via"));
     }
 
@@ -71,6 +74,96 @@ public class ShellSidecarProtocolTest {
         assertEquals(124, r.getInt("exit"));
         assertFalse(r.getBoolean("ok"));
         assertEquals("timeout 20s", r.getString("err"));
+        assertEquals("timeout 20s", unb64(r.getString("err_b64")));
+        assertEquals(11, r.getInt("err_bytes"));
+        assertFalse(r.getBoolean("timed_out")); // 旧记录没有元数据，不猜测。
+
+        JSONObject timed = ShellSidecarClient.parseResult(record(124, "partial", "real stderr")
+                + "\t7\t11\t0\t0\t1");
+        assertNotNull(timed);
+        assertEquals(124, timed.getInt("exit"));
+        assertEquals("real stderr", unb64(timed.getString("err_b64")));
+        assertTrue(timed.getBoolean("timed_out"));
+        assertEquals(7, timed.getInt("out_bytes"));
+        assertEquals(11, timed.getInt("err_bytes"));
+        assertFalse(timed.getBoolean("truncated"));
+    }
+
+    @Test
+    public void optionalMetadataAndExceptionStackAreRetained() throws Exception {
+        JSONObject r = ShellSidecarClient.parseResult(record(1, "abc", "bad")
+                + "\t3\t3\t1\t0\t0\t" + b64("java.io.IOException: boom\n\tat run"));
+        assertNotNull(r);
+        assertTrue(r.getBoolean("out_truncated"));
+        assertFalse(r.getBoolean("err_truncated"));
+        assertTrue(r.getBoolean("truncated"));
+        assertFalse(r.getBoolean("timed_out"));
+        assertEquals("java.io.IOException: boom\n\tat run", r.getString("error_stack"));
+        assertEquals(r.getString("error_stack"), unb64(r.getString("error_stack_b64")));
+        // 原始字节不被文本长度或可选元数据改写。
+        assertEquals(b64("abc"), r.getString("out_b64"));
+        assertEquals(b64("bad"), r.getString("err_b64"));
+    }
+
+    @Test
+    public void rawBytesSurviveWithoutSyntheticNewlines() throws Exception {
+        byte[] raw = new byte[] {'a', '\r', '\n', (byte) 0xff, 0, 'z'};
+        String encoded = Base64.getEncoder().encodeToString(raw);
+        JSONObject r = ShellSidecarClient.parseResult("RESULT\t0\t" + encoded + "\t"
+                + Base64.getEncoder().encodeToString(new byte[] {(byte) 0xc3, 0x28}));
+        assertNotNull(r);
+        assertArrayEquals(raw, Base64.getDecoder().decode(r.getString("out_b64")));
+        assertEquals(encoded, r.getString("out_b64"));
+        assertEquals(raw.length, r.getInt("out_bytes"));
+    }
+
+    @Test
+    public void malformedBase64AndMetadataFailClosed() throws Exception {
+        assertNull(ShellSidecarClient.parseResult("RESULT\t0\t%%%\t"));
+        assertNull(ShellSidecarClient.parseResult(record(0, "ok", "bad") + "\t2\t3\t0\t0\t2"));
+        assertNull(ShellSidecarClient.parseResult(record(0, "ok", "bad") + "\t-1\t3\t0\t0\t0"));
+        assertNull(ShellSidecarClient.parseResult(record(0, "ok", "bad") + "\t2\t3\t0\t0"));
+        assertNull(ShellSidecarClient.parseResult(record(0, "ok", "bad") + "\t2\t3\t0\t0\t0\t%%%"));
+
+        JSONObject envelope = ShellSidecarClient.handleResult("RESULT\t0\t%%%\t");
+        assertNotNull(envelope);
+        assertFalse(envelope.getBoolean("ok"));
+        assertTrue(envelope.getBoolean("unknownOutcome"));
+        assertEquals("protocol-error", envelope.getString("code"));
+        assertEquals("sidecar", envelope.getString("via"));
+        JSONObject nonResult = ShellSidecarClient.handleResult("OK");
+        assertNotNull(nonResult);
+        assertTrue(nonResult.getBoolean("unknownOutcome"));
+    }
+
+    @Test
+    public void fullOutputRejectsLegacyCappedResult() throws Exception {
+        assertNull(ShellSidecarClient.parseResult(record(0, "old", "shape"), true));
+        JSONObject envelope = ShellSidecarClient.handleResult(record(0, "old", "shape"), true);
+        assertNotNull(envelope);
+        assertTrue(envelope.getBoolean("unknownOutcome"));
+    }
+
+    @Test
+    public void inconsistentMetadataIsRejected() throws Exception {
+        String out = b64("ok");
+        String err = b64("bad");
+        assertNull(ShellSidecarClient.parseResult(
+                "RESULT\t0\t" + out + "\t" + err + "\t1\t3\t0\t0\t0"));
+        assertNull(ShellSidecarClient.parseResult(
+                "RESULT\t0\t" + out + "\t" + err + "\t2\t3\t0\t0\t1"));
+    }
+
+    @Test
+    public void oldFourFieldResultRemainsCompatible() throws Exception {
+        JSONObject r = ShellSidecarClient.parseResult(record(0, "old", "shape"));
+        assertNotNull(r);
+        assertEquals("old", r.getString("out"));
+        assertEquals("shape", r.getString("err"));
+        assertEquals("sidecar", r.getString("via"));
+        assertEquals(3, r.getInt("out_bytes"));
+        assertEquals(5, r.getInt("err_bytes"));
+        assertFalse(r.getBoolean("truncated"));
     }
 
     @Test
@@ -89,7 +182,9 @@ public class ShellSidecarProtocolTest {
         JSONObject r = ShellSidecarClient.parseResult("RESULT\t0\t" + b64("out only"));
         assertNotNull(r);
         assertEquals("out only", r.getString("out"));
-        assertFalse(r.has("err"));
+        assertEquals("", r.getString("err"));
+        assertEquals("", r.getString("err_b64"));
+        assertEquals(0, r.getInt("err_bytes"));
     }
 
     /**
