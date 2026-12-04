@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/agent/agent_loop.dart';
+import 'package:khy_os_client/core/agent/agent_prompt.dart';
 import 'package:khy_os_client/core/agent/tool_verdict.dart';
 import 'package:khy_os_client/core/config/app_config.dart';
 import 'package:khy_os_client/core/services/trajectory_store.dart';
@@ -43,10 +45,12 @@ class FakeGateway {
   Future<void> stop() => _server.close(force: true);
 
   void enqueueText(String content) => script.add({
-        'choices': [
-          {'message': {'content': content}}
-        ],
-      });
+    'choices': [
+      {
+        'message': {'content': content},
+      },
+    ],
+  });
 
   void enqueueToolCall(String id, String name, Map<String, dynamic> args) =>
       script.add({
@@ -58,14 +62,11 @@ class FakeGateway {
                 {
                   'id': id,
                   'type': 'function',
-                  'function': {
-                    'name': name,
-                    'arguments': jsonEncode(args),
-                  },
-                }
+                  'function': {'name': name, 'arguments': jsonEncode(args)},
+                },
               ],
-            }
-          }
+            },
+          },
         ],
       });
 }
@@ -84,13 +85,15 @@ class FakeTransport implements WechatTransport {
   }
 
   void emit(String token, String sender, String id, String text) {
-    controller.add(WechatInboundMessage(
-      contextToken: token,
-      senderId: sender,
-      messageId: id,
-      text: text,
-      receivedAt: DateTime.now(),
-    ));
+    controller.add(
+      WechatInboundMessage(
+        contextToken: token,
+        senderId: sender,
+        messageId: id,
+        text: text,
+        receivedAt: DateTime.now(),
+      ),
+    );
   }
 }
 
@@ -127,50 +130,60 @@ class Harness {
           approval: approval,
           approvalTimeout: approvalTimeout,
         );
-        engine.register(ToolDef(
-          name: 'fetch_hot_list',
-          description: 'fetch a hot list',
-          inputSchema: {'type': 'object'},
-          execute: (args) async {
-            toolEffects.add('fetch:${args['src']}');
-            return ToolResult.ok('热搜1；热搜2');
-          },
-        ));
-        engine.register(ToolDef(
-          name: 'send_rank',
-          description: 'send the ranked list',
-          inputSchema: {'type': 'object'},
-          execute: (args) async {
-            toolEffects.add('send');
-            return ToolResult.ok('已发送榜单');
-          },
-        ));
-        engine.register(ToolDef(
-          name: 'risky_tap',
-          description: 'ask-level tap',
-          inputSchema: {'type': 'object'},
-          permission: PermissionLevel.ask,
-          execute: (args) async {
-            toolEffects.add('tap:${args['target']}');
-            return ToolResult.ok('已点击');
-          },
-        ));
-        engine.register(ToolDef(
-          name: 'flaky_check',
-          description: 'always fails',
-          inputSchema: {'type': 'object'},
-          execute: (args) async => ToolResult.fail('应用没装上'),
-        ));
-        engine.register(ToolDef(
-          name: 'slow_thing',
-          description: 'takes a while',
-          inputSchema: {'type': 'object'},
-          execute: (args) async {
-            await Future<void>.delayed(const Duration(milliseconds: 300));
-            toolEffects.add('slow');
-            return ToolResult.ok('slow done');
-          },
-        ));
+        engine.register(
+          ToolDef(
+            name: 'fetch_hot_list',
+            description: 'fetch a hot list',
+            inputSchema: {'type': 'object'},
+            execute: (args) async {
+              toolEffects.add('fetch:${args['src']}');
+              return ToolResult.ok('热搜1；热搜2');
+            },
+          ),
+        );
+        engine.register(
+          ToolDef(
+            name: 'send_rank',
+            description: 'send the ranked list',
+            inputSchema: {'type': 'object'},
+            execute: (args) async {
+              toolEffects.add('send');
+              return ToolResult.ok('已发送榜单');
+            },
+          ),
+        );
+        engine.register(
+          ToolDef(
+            name: 'risky_tap',
+            description: 'ask-level tap',
+            inputSchema: {'type': 'object'},
+            permission: PermissionLevel.ask,
+            execute: (args) async {
+              toolEffects.add('tap:${args['target']}');
+              return ToolResult.ok('已点击');
+            },
+          ),
+        );
+        engine.register(
+          ToolDef(
+            name: 'flaky_check',
+            description: 'always fails',
+            inputSchema: {'type': 'object'},
+            execute: (args) async => ToolResult.fail('应用没装上'),
+          ),
+        );
+        engine.register(
+          ToolDef(
+            name: 'slow_thing',
+            description: 'takes a while',
+            inputSchema: {'type': 'object'},
+            execute: (args) async {
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+              toolEffects.add('slow');
+              return ToolResult.ok('slow done');
+            },
+          ),
+        );
         return engine;
       },
       trajectoryStore: store,
@@ -189,8 +202,10 @@ class Harness {
   }
 }
 
-Future<void> waitUntil(bool Function() cond,
-    {Duration timeout = const Duration(seconds: 5)}) async {
+Future<void> waitUntil(
+  bool Function() cond, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
   final deadline = DateTime.now().add(timeout);
   while (!cond()) {
     if (DateTime.now().isAfter(deadline)) {
@@ -212,9 +227,11 @@ class RecordingSink implements TaskSink {
       events.add('exec:${step.toolName ?? ''}');
 
   @override
-  Future<void> onReflecting(AgentStep step, ToolVerdict verdict,
-      {required int stepNo}) async =>
-      events.add('reflect');
+  Future<void> onReflecting(
+    AgentStep step,
+    ToolVerdict verdict, {
+    required int stepNo,
+  }) async => events.add('reflect');
 
   @override
   Future<void> onFinal(String text) async => events.add('final');
@@ -233,8 +250,7 @@ class AutoAllowApproval implements ApprovalChannel {
     required String toolName,
     required Map<String, dynamic> params,
     String? reasoning,
-  }) async =>
-      WechatApprovalDecision.allow;
+  }) async => WechatApprovalDecision.allow;
 }
 
 void main() {
@@ -262,13 +278,13 @@ void main() {
   });
 
   group('WechatCommandRouter', () {
-    WechatCommandRouter routerWith(List<String> out,
-        {String? Function()? status,
-        Future<bool> Function()? stop,
-        List<String> Function(int)? records}) {
-      return WechatCommandRouter(
-        send: (t, s) async => out.add(s),
-      )
+    WechatCommandRouter routerWith(
+      List<String> out, {
+      String? Function()? status,
+      Future<bool> Function()? stop,
+      List<String> Function(int)? records,
+    }) {
+      return WechatCommandRouter(send: (t, s) async => out.add(s))
         ..statusSnapshot = status
         ..stopCurrent = stop
         ..recentSummaries = records;
@@ -284,9 +300,11 @@ void main() {
 
     test('/status reports the running snapshot; /stop abandons', () async {
       final out = <String>[];
-      final router = routerWith(out,
-          status: () => '第 3/15 步 · 上一个动作 fetch_hot_list',
-          stop: () async => true);
+      final router = routerWith(
+        out,
+        status: () => '第 3/15 步 · 上一个动作 fetch_hot_list',
+        stop: () async => true,
+      );
       expect(await router.handle('c', '/STATUS'), isTrue);
       expect(await router.handle('c', '/stop'), isTrue);
       expect(out[0], contains('第 3/15 步'));
@@ -296,11 +314,13 @@ void main() {
     test('「记录」 with and without a count', () async {
       final out = <String>[];
       var asked = 0;
-      final router = routerWith(out,
-          records: (n) {
-            asked = n;
-            return ['=== 执行日志 c1 ==='];
-          });
+      final router = routerWith(
+        out,
+        records: (n) {
+          asked = n;
+          return ['=== 执行日志 c1 ==='];
+        },
+      );
       expect(await router.handle('c', '记录'), isTrue);
       expect(asked, 3);
       expect(await router.handle('c', '记录 5'), isTrue);
@@ -319,8 +339,7 @@ void main() {
   });
 
   group('WechatTaskRunner E2E (fake gateway + fake channel)', () {
-    test('文本进→两步工具→进度≥2→分块结果→context_token 回带→轨迹 JSONL==链长',
-        () async {
+    test('文本进→两步工具→进度≥2→分块结果→context_token 回带→轨迹 JSONL==链长', () async {
       final h = Harness();
       await h.start();
       final g = h.gateway!;
@@ -329,9 +348,11 @@ void main() {
       g.enqueueText('A' * 5000);
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '打开抖音看热搜');
 
-      await waitUntil(() =>
-          h.transport.sent.length >= 6 &&
-          h.transport.sent.last.startsWith('ctx-1|AAAA'));
+      await waitUntil(
+        () =>
+            h.transport.sent.length >= 6 &&
+            h.transport.sent.last.startsWith('ctx-1|AAAA'),
+      );
 
       // begin + per-step progress lines
       expect(h.transport.sent.first, 'ctx-1|开始执行（最多 15 步）：打开抖音看热搜');
@@ -347,10 +368,15 @@ void main() {
 
       // final result delivered as chunks, context token echoed everywhere
       final chunks = h.transport.sent.sublist(h.transport.sent.length - 3);
-      expect(chunks.map((c) => c.substring('ctx-1|'.length).length),
-          [2048, 2048, 904]);
+      expect(chunks.map((c) => c.substring('ctx-1|'.length).length), [
+        2048,
+        2048,
+        904,
+      ]);
       expect(
-          chunks.map((c) => c.substring('ctx-1|'.length)).join(), 'A' * 5000);
+        chunks.map((c) => c.substring('ctx-1|'.length)).join(),
+        'A' * 5000,
+      );
       for (final s in h.transport.sent) {
         expect(s.startsWith('ctx-1|'), isTrue, reason: s);
       }
@@ -359,11 +385,9 @@ void main() {
       final sessions = await h.store.listSessions();
       expect(sessions, hasLength(1));
       expect(sessions.single.conversationId, 'wechat-wx-owner-m1');
-      final verdict = await h.store
-          .verifySession('wechat-wx-owner-m1');
+      final verdict = await h.store.verifySession('wechat-wx-owner-m1');
       expect(verdict.available, isTrue);
-      expect(verdict.intact, isTrue,
-          reason: verdict.reason ?? '');
+      expect(verdict.intact, isTrue, reason: verdict.reason ?? '');
       expect(verdict.length, 2);
 
       await h.stop();
@@ -377,13 +401,15 @@ void main() {
       g.enqueueText('已完成点击');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '点掉那个弹窗');
 
-      await waitUntil(() => h.transport.sent
-          .any((s) => s.contains('需要你授权执行:risky_tap')));
+      await waitUntil(
+        () => h.transport.sent.any((s) => s.contains('需要你授权执行:risky_tap')),
+      );
       // gate held: prompt out, no side effect yet
       expect(h.toolEffects, isEmpty);
-      expect(h.transport.sent
-              .firstWhere((s) => s.contains('需要你授权执行:risky_tap')),
-          contains('回复 y 允许,n 拒绝。超时会自动拒绝。'));
+      expect(
+        h.transport.sent.firstWhere((s) => s.contains('需要你授权执行:risky_tap')),
+        contains('回复 y 允许,n 拒绝。超时会自动拒绝。'),
+      );
 
       h.transport.emit('ctx-1', 'wx-owner', 'm2', 'y');
       await waitUntil(() => h.transport.sent.any((s) => s.endsWith('|已完成点击')));
@@ -401,13 +427,13 @@ void main() {
       g.enqueueText('收到拒绝');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '点掉那个弹窗');
 
-      await waitUntil(() =>
-          h.transport.sent.any((s) => s.contains('需要你授权执行:risky_tap')));
+      await waitUntil(
+        () => h.transport.sent.any((s) => s.contains('需要你授权执行:risky_tap')),
+      );
       h.transport.emit('ctx-1', 'wx-owner', 'm2', 'n');
       // wait for the run to finish: the final message is the one carrying the
       // honesty suffix (only the complete step adds it)
-      await waitUntil(() =>
-          h.transport.sent.any((s) => s.contains('未计入已完成')));
+      await waitUntil(() => h.transport.sent.any((s) => s.contains('未计入已完成')));
       expect(h.toolEffects, isEmpty);
       // the refusal was fed back to the model verbatim
       expect(jsonEncode(g.requests.last), contains('用户拒绝了该操作'));
@@ -425,12 +451,12 @@ void main() {
       g.enqueueText('超时收尾');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '点掉那个弹窗');
 
-      await waitUntil(() =>
-          h.transport.sent.any((s) => s.contains('需要你授权执行:risky_tap')));
+      await waitUntil(
+        () => h.transport.sent.any((s) => s.contains('需要你授权执行:risky_tap')),
+      );
       // nobody replies; the timeout auto-deny path must carry the run home
       // (the honesty suffix marks the final message)
-      await waitUntil(() =>
-          h.transport.sent.any((s) => s.contains('未计入已完成')));
+      await waitUntil(() => h.transport.sent.any((s) => s.contains('未计入已完成')));
       expect(h.toolEffects, isEmpty);
       expect(jsonEncode(g.requests.last), contains('已自动拒绝'));
       expect(h.transport.sent.join('\n'), contains('未计入已完成'));
@@ -446,7 +472,9 @@ void main() {
       g.enqueueText('第一个任务完成');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '先跑这个');
 
-      await waitUntil(() => h.toolEffects.isNotEmpty || h.gateway!.requests.isNotEmpty);
+      await waitUntil(
+        () => h.toolEffects.isNotEmpty || h.gateway!.requests.isNotEmpty,
+      );
       // tool is mid-run (300ms); a second task must be refused with progress
       await Future<void>.delayed(const Duration(milliseconds: 60));
       final before = h.transport.sent.length;
@@ -457,8 +485,11 @@ void main() {
       expect(h.transport.sent.last, contains('已有任务在跑'));
       expect(h.transport.sent.last, contains('第 1/15 步'));
 
-      await waitUntil(() => h.transport.sent
-          .any((s) => s.startsWith('ctx-1|') && s.endsWith('|第一个任务完成')));
+      await waitUntil(
+        () => h.transport.sent.any(
+          (s) => s.startsWith('ctx-1|') && s.endsWith('|第一个任务完成'),
+        ),
+      );
       expect(h.gateway!.requests, hasLength(2)); // task2 never dispatched
 
       await h.stop();
@@ -472,7 +503,9 @@ void main() {
       g.enqueueText('FINAL-TEXT-XY');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '慢任务');
 
-      await waitUntil(() => h.toolEffects.isNotEmpty || h.gateway!.requests.isNotEmpty);
+      await waitUntil(
+        () => h.toolEffects.isNotEmpty || h.gateway!.requests.isNotEmpty,
+      );
       await Future<void>.delayed(const Duration(milliseconds: 60));
       h.transport.emit('ctx-1', 'wx-owner', 'm2', '/status');
       await Future<void>.delayed(const Duration(milliseconds: 30));
@@ -493,8 +526,11 @@ void main() {
       g.script.clear();
       g.enqueueText('新任务结果');
       h.transport.emit('ctx-1', 'wx-owner', 'm4', '再来一个');
-      await waitUntil(() => h.transport.sent
-          .any((s) => s.startsWith('ctx-1|') && s.endsWith('|新任务结果')));
+      await waitUntil(
+        () => h.transport.sent.any(
+          (s) => s.startsWith('ctx-1|') && s.endsWith('|新任务结果'),
+        ),
+      );
 
       await h.stop();
     });
@@ -506,14 +542,21 @@ void main() {
       g.enqueueToolCall('c1', 'fetch_hot_list', {'src': '抖音'});
       g.enqueueText('榜单：热搜1、热搜2');
       h.transport.emit('ctx-1', 'wx-owner', 'm1', '打开抖音看热搜');
-      await waitUntil(() => h.transport.sent
-          .any((s) => s.startsWith('ctx-1|') && s.contains('榜单：热搜1、热搜2')));
+      await waitUntil(
+        () => h.transport.sent.any(
+          (s) => s.startsWith('ctx-1|') && s.contains('榜单：热搜1、热搜2'),
+        ),
+      );
 
       h.transport.emit('ctx-1', 'wx-owner', 'm2', '记录');
-      await waitUntil(() => h.transport.sent
-          .any((s) => s.contains('=== 执行日志 wechat-wx-owner-m1 ===')));
-      final reply = h.transport.sent
-          .firstWhere((s) => s.contains('=== 执行日志 wechat-wx-owner-m1 ==='));
+      await waitUntil(
+        () => h.transport.sent.any(
+          (s) => s.contains('=== 执行日志 wechat-wx-owner-m1 ==='),
+        ),
+      );
+      final reply = h.transport.sent.firstWhere(
+        (s) => s.contains('=== 执行日志 wechat-wx-owner-m1 ==='),
+      );
       expect(reply, contains('fetch_hot_list'));
       expect(reply, contains('打开抖音看热搜'));
 
@@ -544,19 +587,82 @@ void main() {
   });
 
   group('submitLocal（本地任务管线）', () {
+    test('AgentPrompt 图片走多模态块，旧字符串请求保持纯文本', () async {
+      final h = Harness();
+      await h.start();
+      final dir = await Directory.systemTemp.createTemp('local-image-test');
+      try {
+        final image = File('${dir.path}/floating/attachments/pixel.png');
+        await image.parent.create(recursive: true);
+        const bytes = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        await image.writeAsBytes(bytes);
+        final prompt = AgentPrompt.fromInbox({
+          'text': 'describe',
+          'attachmentVersion': 1,
+          'attachments': [
+            {
+              'id': 'img1',
+              'name': 'pixel.png',
+              'mimeType': 'image/png',
+              'size': bytes.length,
+              'kind': 'image',
+              'path': image.path,
+              'sha256': sha256.convert(bytes).toString(),
+            },
+          ],
+        }, attachmentsRoot: image.parent);
+        final sink = RecordingSink();
+        h.gateway!.enqueueText('image result');
+        expect(
+          await h.runner.submitLocal(
+            prompt,
+            sink: sink,
+            approval: AutoAllowApproval(),
+          ),
+          '',
+        );
+        await waitUntil(() => sink.events.contains('final'));
+        final content =
+            h.gateway!.requests.single['messages'][1]['content'] as List;
+        expect(content[0], {'type': 'text', 'text': 'describe'});
+        expect(
+          content[1]['image_url']['url'],
+          'data:image/png;base64,${base64Encode(bytes)}',
+        );
+
+        final legacy = RecordingSink();
+        h.gateway!.enqueueText('legacy result');
+        expect(
+          await h.runner.submitLocal(
+            'legacy',
+            sink: legacy,
+            approval: AutoAllowApproval(),
+          ),
+          '',
+        );
+        await waitUntil(() => legacy.events.contains('final'));
+        expect(h.gateway!.requests.last['messages'][1]['content'], 'legacy');
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        await h.stop();
+      }
+    });
+
     test('空指令诚实拒绝，不占锁', () async {
       final h = Harness();
       await h.start();
       final refusal = await h.runner.submitLocal(
-          '   ', sink: RecordingSink(), approval: AutoAllowApproval());
+        '   ',
+        sink: RecordingSink(),
+        approval: AutoAllowApproval(),
+      );
       expect(refusal, isNotEmpty);
       expect(h.gateway!.requests, isEmpty);
 
       await h.stop();
     });
 
-    test('本地任务走同一条管线：sink 逐事件、结果同一来源、收尾释放锁',
-        () async {
+    test('本地任务走同一条管线：sink 逐事件、结果同一来源、收尾释放锁', () async {
       final h = Harness();
       await h.start();
       final g = h.gateway!;
@@ -565,12 +671,18 @@ void main() {
       g.enqueueText('榜单：热搜1、热搜2');
 
       final refusal = await h.runner.submitLocal(
-          '打开抖音看热搜', sink: sink, approval: AutoAllowApproval());
+        '打开抖音看热搜',
+        sink: sink,
+        approval: AutoAllowApproval(),
+      );
       expect(refusal, '', reason: '空串=受理');
       await waitUntil(() => sink.events.contains('final'));
       expect(sink.events.first, 'start');
-      expect(sink.events, contains('exec:fetch_hot_list'),
-          reason: '与微信任务共用工具执行层');
+      expect(
+        sink.events,
+        contains('exec:fetch_hot_list'),
+        reason: '与微信任务共用工具执行层',
+      );
       expect(h.toolEffects, contains('fetch:抖音'));
 
       // 收尾后锁已释放：再提一条能直接受理。
@@ -578,9 +690,13 @@ void main() {
       g.script.clear();
       g.enqueueText('第二条结果');
       expect(
-          await h.runner
-              .submitLocal('再来一条', sink: sink2, approval: AutoAllowApproval()),
-          '');
+        await h.runner.submitLocal(
+          '再来一条',
+          sink: sink2,
+          approval: AutoAllowApproval(),
+        ),
+        '',
+      );
       await waitUntil(() => sink2.events.contains('final'));
 
       await h.stop();
@@ -594,16 +710,26 @@ void main() {
       g.enqueueToolCall('l1', 'slow_thing', {});
       g.enqueueText('慢任务结果');
       expect(
-          await h.runner
-              .submitLocal('慢任务A', sink: sink, approval: AutoAllowApproval()),
-          '');
+        await h.runner.submitLocal(
+          '慢任务A',
+          sink: sink,
+          approval: AutoAllowApproval(),
+        ),
+        '',
+      );
       await waitUntil(() => sink.events.contains('exec:slow_thing'));
 
       final refusal = await h.runner.submitLocal(
-          '插队任务', sink: RecordingSink(), approval: AutoAllowApproval());
+        '插队任务',
+        sink: RecordingSink(),
+        approval: AutoAllowApproval(),
+      );
       expect(refusal, contains('已有任务在跑'));
-      expect(refusal, contains('slow_thing'),
-          reason: '拒绝要说清当前在跑什么——静默排队等于吞掉指令');
+      expect(
+        refusal,
+        contains('slow_thing'),
+        reason: '拒绝要说清当前在跑什么——静默排队等于吞掉指令',
+      );
       await waitUntil(() => sink.events.contains('final'));
 
       await h.stop();
@@ -617,24 +743,31 @@ void main() {
       g.enqueueToolCall('l1', 'slow_thing', {});
       g.enqueueText('不会被消费的结果');
       expect(
-          await h.runner
-              .submitLocal('慢任务B', sink: sink, approval: AutoAllowApproval()),
-          '');
+        await h.runner.submitLocal(
+          '慢任务B',
+          sink: sink,
+          approval: AutoAllowApproval(),
+        ),
+        '',
+      );
       await waitUntil(() => sink.events.contains('exec:slow_thing'));
 
       expect(await h.runner.stopCurrentTask(), isTrue);
       await waitUntil(() => sink.events.contains('abandoned'));
-      expect(sink.events, isNot(contains('final')),
-          reason: '放弃等待不伪造结果');
+      expect(sink.events, isNot(contains('final')), reason: '放弃等待不伪造结果');
 
       // 锁已放：新任务立刻受理。
       g.script.clear();
       g.enqueueText('新任务结果');
       final sink2 = RecordingSink();
       expect(
-          await h.runner
-              .submitLocal('新任务', sink: sink2, approval: AutoAllowApproval()),
-          '');
+        await h.runner.submitLocal(
+          '新任务',
+          sink: sink2,
+          approval: AutoAllowApproval(),
+        ),
+        '',
+      );
       await waitUntil(() => sink2.events.contains('final'));
 
       await h.stop();

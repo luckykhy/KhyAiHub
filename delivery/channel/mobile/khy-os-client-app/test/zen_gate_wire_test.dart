@@ -192,7 +192,7 @@ void main() {
       model: 'mimo-v2.6-flash-free',
       dio: _dioWith(adapter),
     );
-    await client.streamChat(ChatRequest(
+    final stream = await client.streamChat(ChatRequest(
       messages: [
         ChatMessage(
           id: 'm1',
@@ -202,7 +202,8 @@ void main() {
           timestamp: DateTime(2026, 1, 1),
         ),
       ],
-    )).drain<void>();
+    ));
+    await stream.drain<void>();
 
     expect(_lower(adapter.lastOptions!.headers)['authorization'], 'Bearer sk-user-byok');
   });
