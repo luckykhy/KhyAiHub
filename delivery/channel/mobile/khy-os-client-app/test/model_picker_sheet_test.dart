@@ -11,7 +11,11 @@ import 'package:khy_os_client/ui/widgets/model_picker_sheet.dart';
 void main() {
   final models = [
     const ModelInfo(id: 'm-a', name: '模型 A', provider: 'p'),
-    const ModelInfo(id: 'm-b-long-identifier-name', name: '模型 B', provider: 'p'),
+    const ModelInfo(
+      id: 'm-b-long-identifier-name',
+      name: '模型 B',
+      provider: 'p',
+    ),
   ];
 
   /// 打开面板并回传选中值。
@@ -19,27 +23,40 @@ void main() {
   /// helper 只负责「打开」，选中由各用例自己点、自己断言——让 helper 同时返回
   /// 选中值的话，每个用例拿到的都会是 null（showModalBottomSheet 的完成时机在
   /// 按钮的 onPressed 里，helper 等不到）。
-  Future<void> openPicker(WidgetTester tester, void Function(ModelInfo?) onPicked,
-      {List<ModelInfo>? list}) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Builder(
-          builder: (ctx) => ElevatedButton(
-            onPressed: () async {
-              onPicked(await showModalBottomSheet<ModelInfo>(
-                context: ctx,
-                builder: (_) => ModelPickerSheet(
-                  models: list ?? models,
-                  currentId: 'm-a',
-                  palette: AppPalette.of(ctx),
-                ),
-              ));
-            },
-            child: const Text('open'),
+  Future<void> openPicker(
+    WidgetTester tester,
+    void Function(ModelInfo?) onPicked, {
+    List<ModelInfo>? list,
+    List<ModelInfo> amooModels = const [],
+    List<ModelInfo> drivers = const [],
+    String currentAmooModel = '',
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () async {
+                onPicked(
+                  await showModalBottomSheet<ModelInfo>(
+                    context: ctx,
+                    builder: (_) => ModelPickerSheet(
+                      models: list ?? models,
+                      currentId: 'm-a',
+                      amooModels: amooModels,
+                      currentAmooModel: currentAmooModel,
+                      drivers: drivers,
+                      palette: AppPalette.of(ctx),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
   }
@@ -71,6 +88,43 @@ void main() {
     await openPicker(tester, (_) {}, list: const []);
     expect(find.textContaining('没拿到模型列表'), findsOneWidget);
     expect(find.textContaining('换一个提供商'), findsOneWidget);
+  });
+
+  testWidgets('Amoo 只渲染一个组，并按 currentAmooModel 打勾', (tester) async {
+    const amooModels = [
+      ModelInfo(id: 'openclaw/main', name: 'Main', provider: 'amoo'),
+      ModelInfo(id: 'openclaw/default', name: 'Default', provider: 'amoo'),
+    ];
+    await openPicker(
+      tester,
+      (_) {},
+      list: const [],
+      amooModels: amooModels,
+      currentAmooModel: 'openclaw/main',
+    );
+
+    expect(find.text('Amoo'), findsOneWidget);
+    expect(find.text('Main'), findsOneWidget);
+    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('没拿到模型列表'), findsNothing);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+  });
+
+  testWidgets('选中 Amoo 模型返回 amoo provider 身份', (tester) async {
+    ModelInfo? picked;
+    await openPicker(
+      tester,
+      (value) => picked = value,
+      list: const [],
+      amooModels: const [
+        ModelInfo(id: 'openclaw/main', name: 'Main', provider: 'amoo'),
+      ],
+    );
+
+    await tester.tap(find.text('Main'));
+    await tester.pumpAndSettle();
+    expect(picked?.id, 'openclaw/main');
+    expect(picked?.provider, 'amoo');
   });
 
   testWidgets('面板不溢出', (tester) async {

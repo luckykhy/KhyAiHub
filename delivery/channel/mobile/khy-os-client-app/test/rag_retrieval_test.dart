@@ -443,7 +443,7 @@ void main() {
     });
 
     test('单条内容截到 220 字符', () {
-      final text = formatContext(const <RagCandidate>[
+      final text = formatContext(<RagCandidate>[
         KnowledgeCandidate(
           source: 'learned',
           category: '策略',
@@ -623,7 +623,7 @@ void main() {
       final result = buildRetrievalContext(
         '止损',
         knowledge: <KnowledgeItem>[item('止损策略', '止损是离场点位')],
-        maxChars: 10,
+        maxContextChars: 10,
         now: now,
       );
       expect(result.context.length, lessThanOrEqualTo(400));

@@ -186,13 +186,13 @@ void main() {
     test('isAccessibilityReady true', () async {
       mockChannel((call) {
         expect(call.method, 'isAccessibilityReady');
-        return {'ready': true};
+        return {'ready': true, 'status': 'ready'};
       });
       expect(await DeviceControl.isAccessibilityReady(), true);
     });
 
     test('isAccessibilityReady false', () async {
-      mockChannel((_) => {'ready': false});
+      mockChannel((_) => {'ready': false, 'status': 'not_ready'});
       expect(await DeviceControl.isAccessibilityReady(), false);
     });
 

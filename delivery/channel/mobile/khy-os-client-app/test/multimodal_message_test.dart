@@ -13,6 +13,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -67,9 +68,9 @@ const String _ollamaSseBody =
 /// 但那时已经烧掉一次用户请求，且没有一方会报错。
 class _CaptureAdapter implements HttpClientAdapter {
   _CaptureAdapter(this._body, {String contentType = Headers.jsonContentType})
-      : _headers = {
-          Headers.contentTypeHeader: [contentType],
-        };
+    : _headers = {
+        Headers.contentTypeHeader: [contentType],
+      };
 
   final String _body;
   final Map<String, List<String>> _headers;
@@ -102,23 +103,22 @@ ChatMessage _msg(
   MessageRole role = MessageRole.user,
   String content = '这张图里有什么？',
   List<MessageAttachment>? attachments,
-}) =>
-    ChatMessage(
-      id: id,
-      conversationId: 'c1',
-      role: role,
-      content: content,
-      attachments: attachments,
-      timestamp: DateTime.fromMillisecondsSinceEpoch(0),
-    );
+}) => ChatMessage(
+  id: id,
+  conversationId: 'c1',
+  role: role,
+  content: content,
+  attachments: attachments,
+  timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+);
 
 MessageAttachment _image(String path, {String? mimeType}) => MessageAttachment(
-      id: 'att-$path',
-      type: AttachmentType.image,
-      path: path,
-      mimeType: mimeType,
-      size: 70,
-    );
+  id: 'att-$path',
+  type: AttachmentType.image,
+  path: path,
+  mimeType: mimeType,
+  size: 70,
+);
 
 /// 从捕获体里取第一条消息的 content。
 ///
@@ -129,17 +129,19 @@ List<dynamic> _contentOf(Object? body) {
 }
 
 /// 期望的块数组：text 在前，image_url 的 data URI 逐字节来自磁盘上的那个文件。
-List<Map<String, dynamic>> _expectedBlocks(String text, String path,
-        {String mime = 'image/jpeg'}) =>
-    [
-      {'type': 'text', 'text': text},
-      {
-        'type': 'image_url',
-        'image_url': {
-          'url': 'data:$mime;base64,${base64Encode(File(path).readAsBytesSync())}',
-        },
-      },
-    ];
+List<Map<String, dynamic>> _expectedBlocks(
+  String text,
+  String path, {
+  String mime = 'image/jpeg',
+}) => [
+  {'type': 'text', 'text': text},
+  {
+    'type': 'image_url',
+    'image_url': {
+      'url': 'data:$mime;base64,${base64Encode(File(path).readAsBytesSync())}',
+    },
+  },
+];
 
 void main() {
   late Directory sandbox;
@@ -158,24 +160,74 @@ void main() {
       expect(_msg('u').imageAttachments, isEmpty);
     });
 
-    test('只收图片；文件/音频/视频不进来', () {
+    test('只收图片；压缩包/项目/文件/音频/视频不进来', () {
       // 视频抽帧要原生工（Android 无 ffmpeg），音频与文件也没有多模态通道。
       // 混进来只会造出发过去也没人读的块。
-      final m = _msg('u', attachments: [
-        _image(pngPath),
-        const MessageAttachment(
-            id: 'f', type: AttachmentType.file, path: '/tmp/a.pdf'),
-        const MessageAttachment(
-            id: 'a', type: AttachmentType.audio, path: '/tmp/a.m4a'),
-        const MessageAttachment(
-            id: 'v', type: AttachmentType.video, path: '/tmp/a.mp4'),
-      ]);
+      final m = _msg(
+        'u',
+        attachments: [
+          _image(pngPath),
+          const MessageAttachment(
+            id: 'z',
+            type: AttachmentType.archive,
+            path: '/tmp/a.zip',
+          ),
+          const MessageAttachment(
+            id: 'p',
+            type: AttachmentType.project,
+            path: '/tmp/project',
+          ),
+          const MessageAttachment(
+            id: 'f',
+            type: AttachmentType.file,
+            path: '/tmp/a.pdf',
+          ),
+          const MessageAttachment(
+            id: 'a',
+            type: AttachmentType.audio,
+            path: '/tmp/a.m4a',
+          ),
+          const MessageAttachment(
+            id: 'v',
+            type: AttachmentType.video,
+            path: '/tmp/a.mp4',
+          ),
+        ],
+      );
       expect(m.imageAttachments.map((a) => a.id), ['att-$pngPath']);
+    });
+
+    test('压缩包与项目文件夹序列化往返后类型不丢', () {
+      final m = _msg(
+        'u',
+        attachments: const [
+          MessageAttachment(
+            id: 'z',
+            type: AttachmentType.archive,
+            path: '/tmp/a.zip',
+            name: 'a.zip',
+          ),
+          MessageAttachment(
+            id: 'p',
+            type: AttachmentType.project,
+            path: '/tmp/project',
+            name: 'project',
+            itemCount: 3,
+          ),
+        ],
+      );
+      final back = ChatMessage.fromJson(m.toJson());
+      expect(back.attachments!.first.type, AttachmentType.archive);
+      expect(back.attachments!.last.type, AttachmentType.project);
+      expect(back.attachments!.last.itemCount, 3);
     });
 
     test('序列化往返后图片附件还在', () {
       // 发送链读的是消息字段；存下去再读回来少一张图，历史重放就会静默丢图。
-      final m = _msg('u', attachments: [_image(pngPath, mimeType: 'image/png')]);
+      final m = _msg(
+        'u',
+        attachments: [_image(pngPath, mimeType: 'image/png')],
+      );
       final back = ChatMessage.fromJson(m.toJson());
       expect(back.imageAttachments.single.path, pngPath);
       expect(back.imageAttachments.single.mimeType, 'image/png');
@@ -195,8 +247,9 @@ void main() {
       for (final stream in const [false, true]) {
         final cap = _CaptureAdapter(
           stream ? _openAiSseBody : _openAiChatBody,
-          contentType:
-              stream ? Headers.textPlainContentType : Headers.jsonContentType,
+          contentType: stream
+              ? Headers.textPlainContentType
+              : Headers.jsonContentType,
         );
         final adapter = OpenAIAdapter(
           id: 'o',
@@ -207,7 +260,9 @@ void main() {
           dio: _dioCapturing(cap),
         );
         final request = ChatRequest(
-          messages: [_msg('u1', attachments: [_image(pngPath)])],
+          messages: [
+            _msg('u1', attachments: [_image(pngPath)]),
+          ],
         );
         if (stream) {
           await (await adapter.streamChat(request)).toList();
@@ -218,7 +273,10 @@ void main() {
         expect(cap.captured, isNotNull, reason: '请求没发出去');
         final body = cap.captured as Map<String, dynamic>;
         expect((body['messages'] as List).first['role'], 'user');
-        expect(_contentOf(body), _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'));
+        expect(
+          _contentOf(body),
+          _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'),
+        );
       }
     });
 
@@ -231,19 +289,27 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [_msg('u1', attachments: [_image(pngPath)])],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image(pngPath)]),
+          ],
+        ),
+      );
 
-      expect(_contentOf(cap.captured), _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'));
+      expect(
+        _contentOf(cap.captured),
+        _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'),
+      );
     });
 
     test('Anthropic：chat 与 stream 两条路都带图', () async {
       for (final stream in const [false, true]) {
         final cap = _CaptureAdapter(
           stream ? _anthropicSseBody : _anthropicChatBody,
-          contentType:
-              stream ? Headers.textPlainContentType : Headers.jsonContentType,
+          contentType: stream
+              ? Headers.textPlainContentType
+              : Headers.jsonContentType,
         );
         final adapter = AnthropicAdapter(
           id: 'a',
@@ -252,7 +318,9 @@ void main() {
           dio: _dioCapturing(cap),
         );
         final request = ChatRequest(
-          messages: [_msg('u1', attachments: [_image(pngPath)])],
+          messages: [
+            _msg('u1', attachments: [_image(pngPath)]),
+          ],
         );
         if (stream) {
           await (await adapter.streamChat(request)).toList();
@@ -260,7 +328,10 @@ void main() {
           await adapter.chat(request);
         }
 
-        expect(_contentOf(cap.captured), _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'));
+        expect(
+          _contentOf(cap.captured),
+          _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'),
+        );
       }
     });
 
@@ -268,8 +339,9 @@ void main() {
       for (final stream in const [false, true]) {
         final cap = _CaptureAdapter(
           stream ? _ollamaSseBody : _ollamaChatBody,
-          contentType:
-              stream ? Headers.textPlainContentType : Headers.jsonContentType,
+          contentType: stream
+              ? Headers.textPlainContentType
+              : Headers.jsonContentType,
         );
         final adapter = OllamaAdapter(
           id: 'l',
@@ -277,7 +349,9 @@ void main() {
           dio: _dioCapturing(cap),
         );
         final request = ChatRequest(
-          messages: [_msg('u1', attachments: [_image(pngPath)])],
+          messages: [
+            _msg('u1', attachments: [_image(pngPath)]),
+          ],
         );
         if (stream) {
           await (await adapter.streamChat(request)).toList();
@@ -285,7 +359,10 @@ void main() {
           await adapter.chat(request);
         }
 
-        expect(_contentOf(cap.captured), _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'));
+        expect(
+          _contentOf(cap.captured),
+          _expectedBlocks('这张图里有什么？', pngPath, mime: 'image/png'),
+        );
       }
     });
 
@@ -301,28 +378,39 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [
-          _msg('u1', attachments: [_image(pngPath), _image(second)]),
-          _msg('a1',
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image(pngPath), _image(second)]),
+            _msg(
+              'a1',
               role: MessageRole.assistant,
               content: '看见了两张',
-              attachments: [_image(pngPath)]),
-        ],
-      ));
+              attachments: [_image(pngPath)],
+            ),
+          ],
+        ),
+      );
 
-      final messages = (cap.captured as Map<String, dynamic>)['messages'] as List;
+      final messages =
+          (cap.captured as Map<String, dynamic>)['messages'] as List;
       expect(messages[0]['role'], 'user');
       expect(messages[1]['role'], 'assistant');
       final blocks = messages[0]['content'] as List;
       expect(blocks, hasLength(3));
-      expect((blocks[1] as Map)['image_url']['url'],
-          'data:image/png;base64,${base64Encode(File(pngPath).readAsBytesSync())}');
-      expect((blocks[2] as Map)['image_url']['url'],
-          'data:image/png;base64,${base64Encode(File(second).readAsBytesSync())}');
+      expect(
+        (blocks[1] as Map)['image_url']['url'],
+        'data:image/png;base64,${base64Encode(File(pngPath).readAsBytesSync())}',
+      );
+      expect(
+        (blocks[2] as Map)['image_url']['url'],
+        'data:image/png;base64,${base64Encode(File(second).readAsBytesSync())}',
+      );
       // assistant 那条也走块数组：形状不随角色变，换谁读都是同一种解析。
-      expect(messages[1]['content'],
-          _expectedBlocks('看见了两张', pngPath, mime: 'image/png'));
+      expect(
+        messages[1]['content'],
+        _expectedBlocks('看见了两张', pngPath, mime: 'image/png'),
+      );
     });
   });
 
@@ -330,26 +418,26 @@ void main() {
     test('四种适配器上 content 仍是纯字符串', () async {
       final cases = <ProviderAdapter Function(_CaptureAdapter)>[
         (cap) => OpenAIAdapter(
-              id: 'o',
-              name: 'o',
-              baseUrl: 'https://example.invalid/v1',
-              apiKey: 'placeholder-not-a-real-key',
-              model: 'm',
-              dio: _dioCapturing(cap),
-            ),
+          id: 'o',
+          name: 'o',
+          baseUrl: 'https://example.invalid/v1',
+          apiKey: 'placeholder-not-a-real-key',
+          model: 'm',
+          dio: _dioCapturing(cap),
+        ),
         (cap) => DeepSeekAdapter(
-              id: 'd',
-              name: 'd',
-              apiKey: 'placeholder-not-a-real-key',
-              model: 'm',
-              dio: _dioCapturing(cap),
-            ),
+          id: 'd',
+          name: 'd',
+          apiKey: 'placeholder-not-a-real-key',
+          model: 'm',
+          dio: _dioCapturing(cap),
+        ),
         (cap) => AnthropicAdapter(
-              id: 'a',
-              name: 'a',
-              apiKey: 'placeholder-not-a-real-key',
-              dio: _dioCapturing(cap),
-            ),
+          id: 'a',
+          name: 'a',
+          apiKey: 'placeholder-not-a-real-key',
+          dio: _dioCapturing(cap),
+        ),
         (cap) => OllamaAdapter(id: 'l', name: 'l', dio: _dioCapturing(cap)),
       ];
       final bodies = [
@@ -380,16 +468,25 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [
-          _msg('u1', attachments: [
-            const MessageAttachment(
-                id: 'f', type: AttachmentType.file, path: '/tmp/a.pdf'),
-          ]),
-        ],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg(
+              'u1',
+              attachments: [
+                const MessageAttachment(
+                  id: 'f',
+                  type: AttachmentType.file,
+                  path: '/tmp/a.pdf',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
 
-      final messages = (cap.captured as Map<String, dynamic>)['messages'] as List;
+      final messages =
+          (cap.captured as Map<String, dynamic>)['messages'] as List;
       expect(messages[0]['content'], '这张图里有什么？');
     });
   });
@@ -407,11 +504,13 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [
-          _msg('u1', attachments: [_image('${sandbox.path}/已被清掉.png')]),
-        ],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image('${sandbox.path}/已被清掉.png')]),
+          ],
+        ),
+      );
 
       expect(_contentOf(cap.captured), [
         {'type': 'text', 'text': '这张图里有什么？'},
@@ -430,16 +529,19 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [
-          _msg('u1',
-              attachments: [_image(pngPath, mimeType: 'image/png')]),
-        ],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image(pngPath, mimeType: 'image/png')]),
+          ],
+        ),
+      );
 
       final blocks = _contentOf(cap.captured);
-      expect((blocks[1] as Map)['image_url']['url'] as String,
-          startsWith('data:image/png;base64,'));
+      expect(
+        (blocks[1] as Map)['image_url']['url'] as String,
+        startsWith('data:image/png;base64,'),
+      );
     });
 
     test('mimeType 为空时按扩展名猜，png 不说成 jpeg', () async {
@@ -454,13 +556,19 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [_msg('u1', attachments: [_image(pngPath)])],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image(pngPath)]),
+          ],
+        ),
+      );
 
       final blocks = _contentOf(cap.captured);
-      expect((blocks[1] as Map)['image_url']['url'] as String,
-          startsWith('data:image/png;base64,'));
+      expect(
+        (blocks[1] as Map)['image_url']['url'] as String,
+        startsWith('data:image/png;base64,'),
+      );
     });
 
     test('扩展名也不认识时退回 jpeg', () async {
@@ -475,38 +583,48 @@ void main() {
         model: 'm',
         dio: _dioCapturing(cap),
       );
-      await adapter.chat(ChatRequest(
-        messages: [_msg('u1', attachments: [_image(odd)])],
-      ));
+      await adapter.chat(
+        ChatRequest(
+          messages: [
+            _msg('u1', attachments: [_image(odd)]),
+          ],
+        ),
+      );
 
       final blocks = _contentOf(cap.captured);
-      expect((blocks[1] as Map)['image_url']['url'] as String,
-          startsWith('data:image/jpeg;base64,'));
+      expect(
+        (blocks[1] as Map)['image_url']['url'] as String,
+        startsWith('data:image/jpeg;base64,'),
+      );
     });
   });
 
   group('消息行：用户消息的图片缩略', () {
     Widget host(List<Widget> children) => MaterialApp(
-          theme: AppTheme.dark(),
-          home: Scaffold(body: Column(children: children)),
-        );
+      theme: AppTheme.dark(),
+      home: Scaffold(body: Column(children: children)),
+    );
 
     testWidgets('带图用户消息渲染缩略，assistant 消息不渲染', (tester) async {
-      await tester.pumpWidget(host([
-        ChatBubbleRow(
-          message: _msg('u', attachments: [_image(pngPath)]),
-          busy: false,
-          action: '',
-        ),
-        ChatBubbleRow(
-          message: _msg('a',
+      await tester.pumpWidget(
+        host([
+          ChatBubbleRow(
+            message: _msg('u', attachments: [_image(pngPath)]),
+            busy: false,
+            action: '',
+          ),
+          ChatBubbleRow(
+            message: _msg(
+              'a',
               role: MessageRole.assistant,
               content: '答复',
-              attachments: [_image(pngPath)]),
-          busy: false,
-          action: '',
-        ),
-      ]));
+              attachments: [_image(pngPath)],
+            ),
+            busy: false,
+            action: '',
+          ),
+        ]),
+      );
 
       // 附件只可能是用户发过来的，缩略行也只在用户消息上找。
       expect(find.byType(Image), findsOneWidget);
@@ -518,21 +636,22 @@ void main() {
       final second = '${sandbox.path}/shot2.png';
       File(second).writeAsBytesSync(base64Decode(_pngBase64));
 
-      Widget row(ChatMessage m) => ChatBubbleRow(
-            message: m,
-            busy: false,
-            action: '',
-          );
+      Widget row(ChatMessage m) =>
+          ChatBubbleRow(message: m, busy: false, action: '');
 
-      await tester.pumpWidget(host([
-        row(_msg('u', attachments: [_image(pngPath), _image(second)])),
-      ]));
+      await tester.pumpWidget(
+        host([
+          row(_msg('u', attachments: [_image(pngPath), _image(second)])),
+        ]),
+      );
       expect(find.byType(Image), findsNWidgets(2));
 
       // 删到只剩一张
-      await tester.pumpWidget(host([
-        row(_msg('u', attachments: [_image(pngPath)])),
-      ]));
+      await tester.pumpWidget(
+        host([
+          row(_msg('u', attachments: [_image(pngPath)])),
+        ]),
+      );
       expect(find.byType(Image), findsOneWidget);
 
       // 全删掉：缩略行整体退场，气泡回到没有这个功能之前的布局
@@ -542,13 +661,15 @@ void main() {
     });
 
     testWidgets('文件不在时画占位框，不为一张图毁掉整行', (tester) async {
-      await tester.pumpWidget(host([
-        ChatBubbleRow(
-          message: _msg('u', attachments: [_image('${sandbox.path}/没了.png')]),
-          busy: false,
-          action: '',
-        ),
-      ]));
+      await tester.pumpWidget(
+        host([
+          ChatBubbleRow(
+            message: _msg('u', attachments: [_image('${sandbox.path}/没了.png')]),
+            busy: false,
+            action: '',
+          ),
+        ]),
+      );
 
       expect(find.byType(Image), findsNothing);
       expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);

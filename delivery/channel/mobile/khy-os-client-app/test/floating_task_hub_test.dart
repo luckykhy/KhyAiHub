@@ -1,6 +1,7 @@
 // FloatingTaskHub 信箱分派的组合测试：path_provider 打桩到临时目录，
 // runnerFactory / controllerOverride 用单例既有注入点。验证文件即总线的
 // 全链路：inbox.jsonl 的一行 → 分派 → 同一条本地任务管线。
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -136,7 +137,7 @@ void main() {
     wireRunner(controller);
     await hub.ensureStarted();
 
-    await appendLine('{"text":"打开抖音看热搜","atMs":2}');
+    await appendLine('{"eventId":"text-event-1","text":"打开抖音看热搜","atMs":2}');
     await waitUntil(
       () =>
           controller.current.phase != TaskPhase.idle ||
@@ -146,6 +147,43 @@ void main() {
     await waitUntil(() => controller.current.errorMessage.isNotEmpty);
     expect(controller.current.source, TaskSource.local);
     expect(controller.current.phase, TaskPhase.error);
+    final receiptFile = File('${tmp.path}/floating/receipts.jsonl');
+    await waitUntil(
+      () =>
+          receiptFile.existsSync() && receiptFile.readAsLinesSync().length >= 2,
+    );
+    final receipts = receiptFile.readAsLinesSync().map(jsonDecode).toList();
+    expect(receipts.map((r) => r['status']), ['accepted', 'failed']);
+    expect(receipts.every((r) => r['eventId'] == 'text-event-1'), isTrue);
+    expect(receipts[1]['taskId'], controller.current.taskId);
+    expect(receipts[1]['runId'], controller.current.runId);
+    expect(receipts.join(), isNot(contains('打开抖音看热搜')));
+  });
+
+  test('附件清单被拒：eventId 回执 rejected，不派发任务', () async {
+    final controller = freshController();
+    wireRunner(controller);
+    await hub.ensureStarted();
+    await appendLine(
+      jsonEncode({
+        'eventId': 'bad-attachment-event',
+        'text': 'secret prompt',
+        'attachmentVersion': 2,
+        'attachments': [],
+        'atMs': 9,
+      }),
+    );
+    final receiptFile = File('${tmp.path}/floating/receipts.jsonl');
+    await waitUntil(
+      () =>
+          receiptFile.existsSync() && receiptFile.readAsLinesSync().isNotEmpty,
+    );
+    final receipt = jsonDecode(receiptFile.readAsLinesSync().single) as Map;
+    expect(receipt['eventId'], 'bad-attachment-event');
+    expect(receipt['status'], 'rejected');
+    expect(receipt['reason'], contains('附件清单无效'));
+    expect(controller.current.phase, TaskPhase.idle);
+    expect(receiptFile.readAsStringSync(), isNot(contains('secret prompt')));
   });
 
   test('approval：信箱回信按 id 落到 OverlayApprovalChannel', () async {

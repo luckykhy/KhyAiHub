@@ -41,10 +41,7 @@ void main() {
     });
 
     test('workspaceRoot 是错类型时按 null 处理，不炸', () {
-      final c = Conversation.fromJson({
-        'id': 'x',
-        'workspaceRoot': 12345,
-      });
+      final c = Conversation.fromJson({'id': 'x', 'workspaceRoot': 12345});
       expect(c.workspaceRoot, isNull);
     });
   });
@@ -63,20 +60,20 @@ void main() {
     });
 
     test('只改 messages 时，workspaceRoot 同样不能丢', () {
-      final conv = Conversation(
-        id: 'c1',
-        workspaceRoot: '/sdcard/khy-os',
+      final conv = Conversation(id: 'c1', workspaceRoot: '/sdcard/khy-os');
+      final withMsgs = conv.copyWith(
+        messages: [ChatMsg(role: 'user', content: 'hi')],
       );
-      final withMsgs = conv.copyWith(messages: [
-        ChatMsg(role: 'user', content: 'hi'),
-      ]);
       expect(withMsgs.messages.length, 1);
       expect(withMsgs.workspaceRoot, '/sdcard/khy-os');
     });
 
     test('能改根，也能显式清掉', () {
       final conv = Conversation(id: 'c1', workspaceRoot: '/sdcard/a');
-      expect(conv.copyWith(workspaceRoot: '/sdcard/b').workspaceRoot, '/sdcard/b');
+      expect(
+        conv.copyWith(workspaceRoot: '/sdcard/b').workspaceRoot,
+        '/sdcard/b',
+      );
       expect(conv.copyWith(clearWorkspaceRoot: true).workspaceRoot, isNull);
     });
 
@@ -125,7 +122,11 @@ void main() {
     test('关掉同步：false 会写进去，读回来仍是 false（不能变成 null）', () {
       // false 和 null 是两件事：false = 用户点名关掉，null = 跟随默认。
       // 序列化把 false 丢掉，重开 App 后这个对话就会悄悄恢复同步。
-      final conv = Conversation(id: 'c1', syncToDesktop: false, syncState: 'synced');
+      final conv = Conversation(
+        id: 'c1',
+        syncToDesktop: false,
+        syncState: 'synced',
+      );
       final back = Conversation.fromJson(conv.toJson());
       expect(back.syncToDesktop, false);
       expect(back.syncState, 'synced');
@@ -152,15 +153,26 @@ void main() {
     });
 
     test('copyWith 改别的字段时同步字段不能丢', () {
-      final conv = Conversation(id: 'c1', syncToDesktop: false, syncState: 'failed');
+      final conv = Conversation(
+        id: 'c1',
+        syncToDesktop: false,
+        syncState: 'failed',
+      );
       final renamed = conv.copyWith(title: '新标题');
       expect(renamed.syncToDesktop, false);
       expect(renamed.syncState, 'failed');
     });
 
     test('copyWith 能把覆盖显式清回"跟随默认"', () {
-      final conv = Conversation(id: 'c1', syncToDesktop: false, syncState: 'failed');
-      final follow = conv.copyWith(clearSyncOverride: true, clearSyncState: true);
+      final conv = Conversation(
+        id: 'c1',
+        syncToDesktop: false,
+        syncState: 'failed',
+      );
+      final follow = conv.copyWith(
+        clearSyncOverride: true,
+        clearSyncState: true,
+      );
       expect(follow.syncToDesktop, isNull);
       expect(follow.syncState, isNull);
     });

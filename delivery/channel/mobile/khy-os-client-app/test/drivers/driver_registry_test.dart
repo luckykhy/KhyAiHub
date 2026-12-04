@@ -14,6 +14,8 @@ class _FakeDriver implements Driver {
   final String id;
   @override
   bool enabled;
+  @override
+  bool get selectableAsDestination => true;
   bool throwOnSend;
   int opened = 0;
 
@@ -41,7 +43,7 @@ class _FakeDriver implements Driver {
 }
 
 class _RecoverableFake extends _FakeDriver implements RecoverableDriver {
-  _RecoverableFake(super.id, {super.enabled, super.throwOnSend});
+  _RecoverableFake(super.id, {super.throwOnSend});
   int recovered = 0;
 
   @override
@@ -200,6 +202,8 @@ class _MidThrowDriver implements Driver {
   String get id => 'mid';
   @override
   bool get enabled => true;
+  @override
+  bool get selectableAsDestination => true;
   @override
   DriverHealth health() => DriverHealth.ok;
   @override

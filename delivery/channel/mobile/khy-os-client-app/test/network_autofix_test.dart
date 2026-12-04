@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/network/network_autofix.dart';
 import 'package:khy_os_client/core/network/smart_dns.dart';

@@ -16,8 +16,11 @@ void main() {
         currentModel: 'mimo-v2.6-flash',
         pickedId: 'mimo-v2.6-flash',
       );
-      expect(plan.switchToAssistant, isTrue,
-          reason: '目标还在 script 上，用户点的却是模型——不切回去就复现原 bug');
+      expect(
+        plan.switchToAssistant,
+        isTrue,
+        reason: '目标还在 script 上，用户点的却是模型——不切回去就复现原 bug',
+      );
       expect(plan.saveModel, isFalse, reason: '模型 id 没变，不必重复落盘');
     });
 
@@ -56,12 +59,18 @@ void main() {
     });
 
     test('助手才显示模型名：空配置说选模型，长名中间省略', () {
-      expect(chatTargetLabel(ActiveDriverNotifier.kAssistantDriverId, 'glm-4.6'),
-          'glm-4.6');
       expect(
-          chatTargetLabel(ActiveDriverNotifier.kAssistantDriverId, ''), '选模型');
+        chatTargetLabel(ActiveDriverNotifier.kAssistantDriverId, 'glm-4.6'),
+        'glm-4.6',
+      );
+      expect(
+        chatTargetLabel(ActiveDriverNotifier.kAssistantDriverId, ''),
+        '选模型',
+      );
       final long = chatTargetLabel(
-          ActiveDriverNotifier.kAssistantDriverId, 'vendor/mimo-v2.6-flash:free');
+        ActiveDriverNotifier.kAssistantDriverId,
+        'vendor/mimo-v2.6-flash:free',
+      );
       expect(long, contains('…'));
       expect(long, startsWith('vendor/mimo'));
     });
