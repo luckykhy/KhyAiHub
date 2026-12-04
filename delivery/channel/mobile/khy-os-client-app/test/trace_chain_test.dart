@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/agent/execution_log.dart';
 import 'package:khy_os_client/core/services/trajectory_store.dart';
@@ -297,21 +298,21 @@ void main() {
 
   group('溯源信封', () {
     test('normalizeProducer：已知原样、空值归我方、未知坍缩 relay', () {
-      expect(normalizeProducer('codex').producer, TraceProducer.codex);
+      expect(normalizeProducer('codex', null).producer, TraceProducer.codex);
       expect(normalizeProducer('codex', 's-42').producerId, 's-42');
       expect(normalizeProducer('relay', 42).producerId, '42');
-      expect(normalizeProducer(null).producer, TraceProducer.khyLocal);
-      expect(normalizeProducer('').producer, TraceProducer.khyLocal);
+      expect(normalizeProducer(null, null).producer, TraceProducer.khyLocal);
+      expect(normalizeProducer('', null).producer, TraceProducer.khyLocal);
       // fail-safe 分支先返回，连传入的 producerId 一起丢
       expect(normalizeProducer('', 'x').producerId, isNull);
-      final mystery = normalizeProducer('mystery-agent');
+      final mystery = normalizeProducer('mystery-agent', null);
       expect(mystery.producer, TraceProducer.relay);
       expect(mystery.producerId, 'mystery-agent');
       expect(
         normalizeProducer('mystery-agent', 'real-id').producerId,
         'real-id',
       );
-      expect(normalizeProducer(123).producerId, '123');
+      expect(normalizeProducer(123, null).producerId, '123');
     });
 
     test('trust / kind 归一：我方缺 verified、外部缺 claimed、合法值原样', () {

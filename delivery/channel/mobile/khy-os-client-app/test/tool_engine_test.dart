@@ -59,7 +59,12 @@ void main() {
       final tool = ToolDef(
         name: 'calc',
         description: 'Calculate',
-        inputSchema: {'type': 'object', 'properties': {'expr': {'type': 'string'}}},
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'expr': {'type': 'string'},
+          },
+        },
         execute: (_) async => ToolResult.ok('1'),
       );
 
@@ -119,12 +124,14 @@ void main() {
     });
 
     test('execute tool that throws returns fail', () async {
-      engine.register(ToolDef(
-        name: 'boom',
-        description: 'throws',
-        inputSchema: {},
-        execute: (_) async => throw Exception('kaboom'),
-      ));
+      engine.register(
+        ToolDef(
+          name: 'boom',
+          description: 'throws',
+          inputSchema: {},
+          execute: (_) async => throw Exception('kaboom'),
+        ),
+      );
       final r = await engine.execute('boom', {});
       expect(r.success, false);
       expect(r.output, contains('kaboom'));
@@ -296,14 +303,14 @@ void main() {
     });
 
     ToolDef echo(String name) => ToolDef(
-          name: name,
-          description: 'echo',
-          inputSchema: {'type': 'object'},
-          execute: (args) async {
-            lastArgs = args;
-            return ToolResult.ok('$name ran');
-          },
-        );
+      name: name,
+      description: 'echo',
+      inputSchema: {'type': 'object'},
+      execute: (args) async {
+        lastArgs = args;
+        return ToolResult.ok('$name ran');
+      },
+    );
 
     test('bash → exec_shell（command 直通）', () async {
       engine.register(echo('exec_shell'));

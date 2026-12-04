@@ -102,6 +102,90 @@ void main() {
       final formatted = ToolProtocol.formatToolResult(r);
       expect(formatted, '[TOOL_RESULT: 失败, 命令被拒绝]');
     });
+
+    test('appends TOOL_META when metadata is present', () {
+      final r = ToolResult.ok(
+        '已返回目标应用：com.tencent.mm',
+        metadata: {
+          'resumed_package': 'com.tencent.mm',
+          'resume_confirmed': false,
+          'methods_tried': ['ui_tree', 'ocr'],
+        },
+      );
+      final formatted = ToolProtocol.formatToolResult(r);
+      expect(formatted, startsWith('[TOOL_RESULT: 成功, 已返回目标应用：com.tencent.mm]'));
+      expect(formatted, contains('\n[TOOL_META: '));
+      expect(formatted, contains('"resume_confirmed":false'));
+      expect(formatted, contains('"methods_tried":["ui_tree","ocr"]'));
+    });
+
+    test('drops writeDiff but keeps the rest of metadata', () {
+      final r = ToolResult.ok(
+        '写入完成',
+        metadata: {
+          'writeDiff': {'before': 'a' * 5000, 'after': 'b' * 5000},
+          'path': '/sdcard/a.txt',
+        },
+      );
+      final formatted = ToolProtocol.formatToolResult(r);
+      expect(formatted, contains('"path":"/sdcard/a.txt"'));
+      expect(formatted, isNot(contains('writeDiff')));
+    });
+
+    test('truncates long lists and records it in _truncated', () {
+      final r = ToolResult.ok(
+        'block 列表',
+        metadata: {
+          'blocks': List.generate(20, (i) => {'text': 'b$i'}),
+        },
+      );
+      final formatted = ToolProtocol.formatToolResult(r);
+      expect(formatted, contains('_truncated'));
+      expect(formatted, contains('"b15"'));
+      expect(formatted, isNot(contains('"b16"')));
+    });
+
+    test('no metadata line when metadata is empty', () {
+      final r = ToolResult.ok('ok', metadata: const {});
+      expect(ToolProtocol.formatToolResult(r), '[TOOL_RESULT: 成功, ok]');
+    });
+  });
+
+  // ─── unwrapContentEnvelope ─────────────────────────────────────────
+
+  group('ToolProtocol.unwrapContentEnvelope', () {
+    test('unwraps a single-key content envelope', () {
+      expect(
+        ToolProtocol.unwrapContentEnvelope('{"content":"你好，有什么可以帮你？"}'),
+        '你好，有什么可以帮你？',
+      );
+    });
+
+    test('unwraps when the whole text has surrounding whitespace', () {
+      expect(
+        ToolProtocol.unwrapContentEnvelope('  {"content":"done"}  '),
+        'done',
+      );
+    });
+
+    test('leaves plain text untouched', () {
+      expect(ToolProtocol.unwrapContentEnvelope('普通回答'), '普通回答');
+    });
+
+    test('leaves other JSON untouched', () {
+      const text = '{"tool":"open_app","arguments":{}}';
+      expect(ToolProtocol.unwrapContentEnvelope(text), text);
+    });
+
+    test('leaves multi-key objects untouched', () {
+      const text = '{"content":"x","extra":1}';
+      expect(ToolProtocol.unwrapContentEnvelope(text), text);
+    });
+
+    test('leaves content that is not a string untouched', () {
+      const text = '{"content":[1,2]}';
+      expect(ToolProtocol.unwrapContentEnvelope(text), text);
+    });
   });
 
   // ─── needsTextProtocol ─────────────────────────────────────────────
