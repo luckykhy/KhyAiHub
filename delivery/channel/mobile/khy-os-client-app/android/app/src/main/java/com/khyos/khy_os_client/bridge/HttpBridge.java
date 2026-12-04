@@ -832,7 +832,7 @@ public class HttpBridge {
                     // 而私钥从不出私有目录——所以放进来不缩小任何攻击面。
                     .put("device_pub_b64", DeviceIdentity.publicKeyB64(appContext))
                     .put("identity", DeviceIdentity.status(appContext))
-                    .put("amoo_native", AmooOpenAiServer.getInstance().status())
+                    .put("amoo_native", BridgeService.amooNativeStatus())
                     // S1：与 status.json 的 mailbox 块同一份取值（含
                     // oldest_result_age_ms / dropped）。漏了这块，两条状态面
                     // 就会各报一套队列事实。
@@ -847,6 +847,22 @@ public class HttpBridge {
                 while (ek.hasNext()) {
                     String k = ek.next();
                     resp.put(k, elevation.opt(k));
+                }
+            } else if (path.startsWith("/ui/approval")) {
+                notePcSeen();
+                if (!"GET".equals(method)) {
+                    resp.put("ok", false).put("code", "method_not_allowed")
+                        .put("error", "审批状态端点只读；批准与拒绝只能在手机通知或本机审批页完成");
+                    code = 405;
+                } else {
+                    String approvalId = queryParam(path, "approvalId");
+                    if (approvalId == null || approvalId.isEmpty()) {
+                        resp.put("ok", false).put("code", "invalid_arguments")
+                            .put("error", "缺少 approvalId 查询参数");
+                        code = 400;
+                    } else {
+                        resp = UiApprovalStore.status(approvalId);
+                    }
                 }
             } else if (path.startsWith("/call")) {
                 notePcSeen();

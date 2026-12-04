@@ -16,6 +16,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+
 /**
  * 悬浮框内容：桥工作期间常驻屏幕的可见抓手。
  *
@@ -34,7 +36,6 @@ public final class BridgeOverlayContent {
         Context context();
         void stopBridge();
         void dismissUnifiedOverlay();
-        void openPromptInput();
         void openAccessibilityRecovery();
         void toast(String message);
     }
@@ -50,6 +51,7 @@ public final class BridgeOverlayContent {
     private TextView infoText;
     private Button stopOrCloseButton;
     private boolean stopOrCloseOnline;
+    private OverlayComposer amooComposer;
 
     private TextView bubbleText;
     private GradientDrawable bubbleBgIdle;
@@ -120,22 +122,15 @@ public final class BridgeOverlayContent {
         return indicator;
     }
 
-    /**
-     * 320dp 桥面板内容。折叠/关闭与窗口生命周期由宿主拥有；这里不再提供折叠按钮。
-     */
+    /** Embedded bridge content; the unified host owns the panel chrome and window. */
     public LinearLayout createPanel() {
         if (panel != null) return (LinearLayout) panel;
         LinearLayout root = new LinearLayout(context());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(320), LinearLayout.LayoutParams.WRAP_CONTENT));
-        GradientDrawable panelBg = new GradientDrawable();
-        panelBg.setColor(0xF5141A2E);
-        panelBg.setCornerRadius(dp(20));
-        panelBg.setStroke(dp(1), 0xFF263153);
-        root.setBackground(panelBg);
-        int pad = dp(12);
-        root.setPadding(pad, pad, pad, pad);
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.setPadding(0, dp(4), 0, 0);
 
         // 标题行 = 红绿灯仪表。三颗灯把面板自己变成仪表盘：展开第一眼读灯不读字
         // 就知道桥在不在线、干不干活、无障碍缺不缺。拖动与折叠统一归宿主。
@@ -143,8 +138,8 @@ public final class BridgeOverlayContent {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context());
-        title.setText("≡ khy-os 桥");
-        title.setTextColor(0xFFB7C6FF);
+        title.setText("桥");
+        title.setTextColor(OverlayUi.TEXT);
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(4), 0, dp(8));
@@ -160,7 +155,7 @@ public final class BridgeOverlayContent {
         // 端口/令牌/提权一堆静态参考里（用户报的「工作状态提示需要优化」）。
         // 工作区 12sp 粗体、忙碌换绿；参考区 11sp 压暗——哪半边会动一眼可辨。
         workText = new TextView(context());
-        workText.setTextColor(0xFFC9D4F2);
+        workText.setTextColor(OverlayUi.TEXT);
         workText.setTextSize(12);
         workText.setTypeface(Typeface.DEFAULT_BOLD);
         workText.setLineSpacing(0, 1.4f);
@@ -168,7 +163,7 @@ public final class BridgeOverlayContent {
         root.addView(workText);
 
         infoText = new TextView(context());
-        infoText.setTextColor(0xFF8A96B8);
+        infoText.setTextColor(OverlayUi.TEXT_SECONDARY);
         infoText.setTextSize(11);
         infoText.setLineSpacing(0, 1.4f);
         root.addView(infoText);
@@ -200,7 +195,7 @@ public final class BridgeOverlayContent {
         root.addView(row);
         // L4 输入行另起一行：320dp 是上面三颗胶囊不裁切的下限，往那一行里
         // 塞更多按钮会把它撑爆。
-        root.addView(promptRow());
+        root.addView(createAmooComposer());
 
         panel = root;
         refreshPanel();
@@ -239,36 +234,37 @@ public final class BridgeOverlayContent {
         return d;
     }
 
-    /**
-     * L4 Amoo 输入行。本地 Agent 的内联 composer 归 TaskStatusOverlayService；
-     * 本面板只保留 Amoo 的独立输入页与待发队列，按钮文案明确写出 Amoo。
-     */
-    private LinearLayout promptRow() {
-        LinearLayout row = new LinearLayout(context());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(6), 0, 0);
-        row.addView(actionButton("Amoo 输入", new View.OnClickListener() {
-            public void onClick(View v) { host.openPromptInput(); }
-        }, false));
-        row.addView(actionButton("发送 Amoo", new View.OnClickListener() {
-            public void onClick(View v) {
-                // 入口判定：队首是一条 JSON 命令，还是一句给 amoo 的话。
-                //
-                // 为什么悬浮框这一侧要自己判一次，尽管 AmooLoop.sendPendingPrompt
-                // 里面也已经判过：判定本身只有 AmooLoop.looksLikeCommand 一处
-                // （它问 KhyConsole.prepare 有没有认出 tool 字段），但「这一下该
-                // 走哪条」是每个入口自己的事。两条路的等待时间差一个数量级——
-                // 命令就地返回，提问要把 amoo 调到前台等约 6 分钟。入口不分流，
-                // 用户就只有一个按钮和一句"已发送/失败"，不知道该等 3 秒还是 6 分钟。
-                String head = AmooLoop.pendingPromptHead();
-                String r = queueHeadIsCommand()
-                        ? AmooLoop.runCommandLocally(head)
-                        : AmooLoop.sendPendingPrompt();
-                host.toast(r);
-                refreshPanel();
-            }
-        }, false));
-        return row;
+    private LinearLayout createAmooComposer() {
+        amooComposer = new OverlayComposer(context(), OverlayComposer.Mode.AMOO,
+                new OverlayComposer.Host() {
+                    @Override public void onSubmit(String text, JSONArray attachments) {}
+                    @Override public void onStop() {}
+                    @Override public void onPickAttachments() {
+                        host.toast("附件暂仅支持本地 Agent 任务");
+                    }
+                    @Override public void onComposerFocus(boolean focused) {}
+                    @Override public void toast(String message) { host.toast(message); }
+                    @Override public void onAmooEnqueue(String text, boolean immediate) {
+                        String result;
+                        if (!immediate) {
+                            int position = AmooLoop.enqueuePrompt(text, false);
+                            result = position > 0
+                                    ? "已加入 Amoo 队列（第 " + position + " 位）"
+                                    : "内容为空，未加入队列";
+                            if (position > 0 && amooComposer != null) {
+                                amooComposer.restoreDraft("");
+                            }
+                        } else if (AmooLoop.looksLikeCommand(text)) {
+                            result = AmooLoop.runCommandLocally(text);
+                        } else {
+                            result = AmooLoop.submitPrompt(text);
+                        }
+                        if (amooComposer != null) amooComposer.setReceipt(result);
+                        host.toast(result);
+                        refreshPanel();
+                    }
+                });
+        return (LinearLayout) amooComposer.view();
     }
 
     /**
@@ -329,20 +325,21 @@ public final class BridgeOverlayContent {
         Button b = new Button(context());
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(danger ? 0xFFFF9B9B : 0xFFE6ECFF);
+        b.setTextColor(danger ? OverlayUi.ERROR : OverlayUi.TEXT);
         b.setTextSize(12);
-        b.setPadding(dp(14), dp(7), dp(14), dp(7));
-        // 主题默认的按钮最小宽高会把三颗胶囊挤出面板，按内容收缩。
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
         b.setMinimumWidth(0);
         b.setMinimumHeight(0);
+        b.setMinHeight(dp(OverlayUi.TOUCH_TARGET_DP));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(danger ? 0x26FF6B6B : 0x14FFFFFF);
+        bg.setColor(danger ? 0x26FF6B6B : OverlayUi.SURFACE_HIGH);
         bg.setCornerRadius(dp(999));
+        bg.setStroke(dp(1), danger ? OverlayUi.ERROR : OverlayUi.STROKE);
         b.setBackground(bg);
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(4);
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(OverlayUi.TOUCH_TARGET_DP));
+        lp.rightMargin = dp(6);
         b.setLayoutParams(lp);
         return b;
     }

@@ -196,6 +196,74 @@ ok=true 时给 nodes[]（含 text/desc/viewId/clickable/editable/bounds）与窗
     <functionId>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_dump</functionId>
   </appfunction>
   <appfunction>
+    <id>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_ocr</id>
+    <enabledByDefault>true</enabledByDefault>
+    <description># description
+用本机中文 OCR 识别当前屏幕，返回文字块与屏幕像素坐标；截图不上传。
+适合无障碍树为空、文字只画在 Canvas 里或第三方 App 不暴露节点的情况。
+
+# positive_samples
+- OCR 识别当前屏幕
+- 读取屏幕上的文字
+- 无障碍树看不到内容时用 OCR
+
+# negative_samples
+- 要点击已知坐标 → ui_tap
+- 要理解复杂图形语义 → shot_b64 交给视觉模型
+
+# return
+ok=true 时给 text、blocks[]（text/bounds/centerX/centerY）与屏幕尺寸。
+displayId 可选，指定副屏；缺省识别主屏。副屏 id 取 list_displays 或 screen_recognize 的返回。</description>
+    <parameters>
+      <dataTypeMetadata>
+        <id>unused</id>
+        <isNullable>false</isNullable>
+        <type>8</type>
+      </dataTypeMetadata>
+      <id>unused</id>
+      <isRequired>false</isRequired>
+      <name>displayId</name>
+      <description>目标显示器 id；缺省为主屏。副屏取 list_displays 或 screen_recognize 返回的 displayId。</description>
+    </parameters>
+    <response>
+      <id>unused</id>
+      <valueType>
+        <id>unused</id>
+        <isNullable>false</isNullable>
+        <type>8</type>
+      </valueType>
+    </response>
+    <functionId>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_ocr</functionId>
+  </appfunction>
+  <appfunction>
+    <id>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_return_target</id>
+    <enabledByDefault>true</enabledByDefault>
+    <description># description
+返回最近操作的目标 App。用户退出、切到设置或授权页后用它继续原任务。
+系统桌面、权限页和本 App 不会覆盖最近目标。
+
+# positive_samples
+- 回到刚才的应用
+- 用户退出目标界面后继续操作
+- 授权完成后返回原任务
+
+# negative_samples
+- 回 khy-os → 用 ui_home 或 bringAppToForeground
+- 打开新应用 → open_app/start_app
+
+# return
+ok=true 表示已拉起目标包；ok=false 表示还没有可返回目标。</description>
+    <response>
+      <id>unused</id>
+      <valueType>
+        <id>unused</id>
+        <isNullable>false</isNullable>
+        <type>8</type>
+      </valueType>
+    </response>
+    <functionId>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_return_target</functionId>
+  </appfunction>
+  <appfunction>
     <id>com.khyos.khy_os_client.bridge.KhyAppFunctions#ui_click</id>
     <enabledByDefault>true</enabledByDefault>
     <description># description

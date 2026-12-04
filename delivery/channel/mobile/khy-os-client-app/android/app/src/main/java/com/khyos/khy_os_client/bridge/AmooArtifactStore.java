@@ -26,7 +26,8 @@ public final class AmooArtifactStore {
 
     private AmooArtifactStore() {}
 
-    public static synchronized JSONArray publish(Context context, JSONArray toolCalls) {
+    public static synchronized JSONArray publish(Context context, JSONArray toolCalls,
+                                                  String runId, boolean nativeAgent) {
         JSONArray published = new JSONArray();
         if (toolCalls == null || toolCalls.length() == 0) return published;
         try {
@@ -36,9 +37,10 @@ public final class AmooArtifactStore {
             for (int i = 0; i < toolCalls.length(); i++) {
                 JSONObject call = toolCalls.optJSONObject(i);
                 if (call == null || !"write".equals(call.optString("name", ""))) continue;
-                JSONObject args = call.optJSONObject("arguments");
+                if (nativeAgent && !hasSuccessfulResult(call)) continue;
+                JSONObject args = arguments(call);
                 if (args == null) continue;
-                String path = safeRelativePath(args.optString("path", ""));
+                String path = safeRelativePath(firstString(args, "path", "file_path", "filePath"));
                 String content = args.optString("content", "");
                 if (path.isEmpty() || content.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) continue;
                 try {
@@ -55,12 +57,18 @@ public final class AmooArtifactStore {
                             .put("name", target.getName())
                             .put("size", bytes.length)
                             .put("sha256", sha)
+                            .put("run_id", runId == null ? "" : runId)
+                            .put("source", nativeAgent ? "native_result" : "write_arguments")
+                            .put("absolute_path", target.getAbsolutePath())
                             .put("updated_at", System.currentTimeMillis());
                     files.put(path, entry);
                     published.put(new JSONObject()
                             .put("path", path)
                             .put("size", bytes.length)
-                            .put("sha256", sha));
+                            .put("sha256", sha)
+                            .put("run_id", runId == null ? "" : runId)
+                            .put("source", nativeAgent ? "native_result" : "write_arguments")
+                            .put("absolute_path", target.getAbsolutePath()));
                 } catch (Throwable error) {
                     Log.w("AmooArtifactStore", "artifact_publish_failed:" + error.getClass().getSimpleName());
                 }
@@ -70,6 +78,45 @@ public final class AmooArtifactStore {
             Log.w("AmooArtifactStore", "artifact_store_failed:" + error.getClass().getSimpleName());
         }
         return published;
+    }
+
+    /**
+     * Amoo history carries a write call's arguments either as a JSON object or
+     * as an encoded JSON string; a string form used to be dropped silently,
+     * which is why a successful write could publish zero artifacts.
+     */
+    static JSONObject arguments(JSONObject call) {
+        if (call == null) return null;
+        JSONObject args = call.optJSONObject("arguments");
+        if (args != null) return args;
+        String encoded = call.optString("arguments", "");
+        if (encoded.isEmpty()) return null;
+        try {
+            return new JSONObject(encoded);
+        } catch (org.json.JSONException ignored) {
+            return null;
+        }
+    }
+
+    private static String firstString(JSONObject args, String... keys) {
+        for (String key : keys) {
+            Object value = args.opt(key);
+            if (value instanceof String) return (String) value;
+        }
+        return "";
+    }
+
+    static boolean hasSuccessfulResult(JSONObject call) {
+        JSONObject result = call.optJSONObject("result");
+        if (result != null) {
+            if (!result.optBoolean("success", true) || !result.optBoolean("ok", true)) return false;
+            if (!result.optString("errorMessage", "").isEmpty()
+                    || !result.optString("error", "").isEmpty()) return false;
+            return true;
+        }
+        String status = call.optString("status", "").toLowerCase(java.util.Locale.US);
+        return "succeeded".equals(status) || "success".equals(status)
+                || "completed".equals(status) || "done".equals(status);
     }
 
     public static String workspacePath() {

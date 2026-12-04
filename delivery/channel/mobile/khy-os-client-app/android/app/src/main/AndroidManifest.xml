@@ -178,6 +178,24 @@
             android:name=".bridge.TaskStatusOverlayService"
             android:exported="false"/>
 
+        <!-- Explicit-click-only helper for SAF imports and Android permission recovery.
+             Transparent and short-lived; no launcher/exported entry or automatic startup. -->
+        <activity
+            android:name=".bridge.OverlaySystemActionActivity"
+            android:exported="false"
+            android:theme="@style/OverlaySystemActionTheme"/>
+
+        <!-- Phone-only confirmation for high-impact UI actions. Not exported. -->
+        <activity
+            android:name=".bridge.UiApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.Dialog.Alert"/>
+
+        <receiver
+            android:name=".bridge.UiApprovalReceiver"
+            android:exported="false"/>
+
         <!-- L4 提示词输入页（[DESIGN-ARCH-208] 期 3，方案 B）。
              悬浮窗保持 FLAG_NOT_FOCUSABLE，输入在 App 内完成；不导出，只允许
              本 App 从悬浮窗拉起。主题用系统现成的，不新增 res。stateVisible
@@ -271,6 +289,14 @@
              不导出（只有系统 AlarmManager 和自己发这条）。 -->
         <receiver
             android:name=".bridge.DeviceThawReceiver"
+            android:exported="false"
+            android:enabled="true"/>
+
+        <!-- 定时 UI 任务的 AlarmManager 唤醒口。不导出：只由系统闹钟和
+             本应用自己的 PendingIntent 发这条。到点后优先拉起 App（悬浮窗
+             权限提供后台启动豁免），没有权限则改发通知，绝不假装已执行。 -->
+        <receiver
+            android:name=".UiTaskAlarmReceiver"
             android:exported="false"
             android:enabled="true"/>
 

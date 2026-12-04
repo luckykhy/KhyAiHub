@@ -19,8 +19,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Loopback-only OpenAI-compatible facade for Amoo's native AgentBus model.
@@ -31,6 +36,7 @@ public final class AmooOpenAiServer {
     public static final int PORT = 8899;
     private static final int MAX_HEADER_BYTES = 64 * 1024;
     private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_QUEUED_REQUESTS = 8;
     private static final long SOCKET_TIMEOUT_MS = 300_000L;
     private static final String[] MODELS = {
             "openclaw/default", "openclaw/main", "openclaw/proactive", "openclaw/task-bot"
@@ -47,11 +53,19 @@ public final class AmooOpenAiServer {
     private volatile boolean running;
     private volatile boolean healthy;
     private volatile String lastError = "";
+    private volatile String listenerError = "";
+    private volatile String requestError = "";
+    private final AtomicInteger activeRequests = new AtomicInteger();
     private volatile long requestCount;
     private volatile long lastRequestAt;
     private volatile long lastSuccessAt;
     private volatile String lastModel = "";
     private volatile int lastToolCallCount;
+    private volatile int lastRawToolCallCount;
+    private volatile int lastAdaptedToolCallCount;
+    private volatile String lastToolContract = "";
+    private volatile JSONObject lastToolDropReasons = new JSONObject();
+    private volatile String lastCompletionBasis = "";
     private volatile boolean agentBusProbeOk;
     private volatile long agentBusProbeAt;
 
@@ -63,6 +77,15 @@ public final class AmooOpenAiServer {
 
     public synchronized boolean start(Context context) {
         if (context != null) appContext = context.getApplicationContext();
+        if (amooDisabled()) {
+            stopLocked();
+            running = false;
+            healthy = false;
+            lastError = "amoo_disabled";
+            listenerError = "amoo_disabled";
+            requestError = "";
+            return false;
+        }
         if (isHealthyLocked()) return true;
         stopLocked();
         ServerSocket bound = null;
@@ -75,7 +98,9 @@ public final class AmooOpenAiServer {
             bound = new ServerSocket();
             bound.setReuseAddress(true);
             bound.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 50);
-            pool = Executors.newFixedThreadPool(4, new ThreadFactoryImpl());
+            pool = new ThreadPoolExecutor(4, 4, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+                    new ArrayBlockingQueue<Runnable>(MAX_QUEUED_REQUESTS), new ThreadFactoryImpl(),
+                    new ThreadPoolExecutor.AbortPolicy());
             final ServerSocket acceptedSocket = bound;
             final ExecutorService acceptedPool = pool;
             Thread thread = new Thread(new Runnable() {
@@ -88,13 +113,15 @@ public final class AmooOpenAiServer {
             running = true;
             healthy = true;
             lastError = "";
+            listenerError = "";
+            requestError = "";
             thread.start();
-            probeAgentBus(appContext);
             return true;
         } catch (Throwable t) {
             running = false;
             healthy = false;
             lastError = t.getClass().getSimpleName() + ":" + safeMessage(t);
+            listenerError = "listener_start_failed";
             if (bound != null) {
                 try { bound.close(); } catch (Throwable ignored) {}
             }
@@ -106,35 +133,45 @@ public final class AmooOpenAiServer {
         }
     }
 
-    private void probeAgentBus(final Context context) {
-        Thread probe = new Thread(new Runnable() {
-            @Override public void run() {
-                AgentBusAdbTransport.Connection connection = null;
-                try {
-                    connection = AgentBusAdbTransport.connect(context);
-                    agentBusProbeOk = true;
-                    lastError = "";
-                } catch (Throwable error) {
-                    agentBusProbeOk = false;
-                    lastError = error.getClass().getSimpleName() + ":" + safeMessage(error);
-                } finally {
-                    agentBusProbeAt = System.currentTimeMillis();
-                    if (connection != null) {
-                        try { connection.close(); } catch (Throwable ignored) {}
-                    }
-                }
+    /** Authenticated loopback health check; never opens an AgentBus connection. */
+    public boolean probeListener(Context context, long timeoutMs) {
+        AmooAuthStore store;
+        synchronized (this) { store = authStore; }
+        if (!isHealthyLocked() || store == null || context == null) return false;
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL("http://127.0.0.1:" + PORT + "/v1/models");
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout((int) Math.max(1, Math.min(timeoutMs, Integer.MAX_VALUE)));
+            connection.setReadTimeout((int) Math.max(1, Math.min(timeoutMs, Integer.MAX_VALUE)));
+            connection.setRequestProperty("Authorization", "Bearer " + store.localToken());
+            connection.setUseCaches(false);
+            int code = connection.getResponseCode();
+            if (code == 200) {
+                InputStream in = connection.getInputStream();
+                byte[] buffer = new byte[256];
+                while (in.read(buffer) >= 0) { /* drain short models response */ }
+                in.close();
+                listenerError = "";
+                return true;
             }
-        }, "amoo-agentbus-self-probe");
-        probe.setDaemon(true);
-        probe.start();
+            listenerError = "listener_http_" + code;
+            return false;
+        } catch (Throwable error) {
+            listenerError = "listener_probe_failed";
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
-    public void ensureRunning(Context context) {
-        start(context);
+    public boolean ensureRunning(Context context) {
+        return start(context);
     }
 
-    public void ensureRunning() {
-        start(appContext);
+    public boolean ensureRunning() {
+        return start(appContext);
     }
 
     private boolean isHealthyLocked() {
@@ -176,6 +213,13 @@ public final class AmooOpenAiServer {
                         @Override public void run() { handle(socket); }
                     });
                 } catch (Throwable t) {
+                    if (!pool.isShutdown()) {
+                        try {
+                            socket.setSoTimeout(250);
+                            writeJson(socket, 503, new JSONObject().put("ok", false)
+                                    .put("code", "amoo_listener_overloaded"));
+                        } catch (Throwable ignored) {}
+                    }
                     try { socket.close(); } catch (Throwable ignored) {}
                     if (pool.isShutdown()) {
                         markUnhealthy(bound, "executor_shutdown");
@@ -198,12 +242,31 @@ public final class AmooOpenAiServer {
         if (serverSocket != bound) return;
         healthy = false;
         lastError = reason;
+        listenerError = reason;
+    }
+
+    private boolean amooDisabled() {
+        return appContext != null
+                && DriverGate.INSTANCE.isDisabled(DriverGate.INSTANCE.prefs(appContext), "amoo");
     }
 
     private void handle(Socket socket) {
+        if (amooDisabled()) {
+            try {
+                writeJson(socket, 403, new JSONObject()
+                        .put("ok", false)
+                        .put("code", "amoo_disabled"));
+            } catch (Throwable ignored) {
+            } finally {
+                try { socket.close(); } catch (Throwable ignored) {}
+            }
+            return;
+        }
+        int active = activeRequests.incrementAndGet();
         requestCount++;
         lastRequestAt = System.currentTimeMillis();
         boolean stream = false;
+        final AtomicBoolean clientDisconnected = new AtomicBoolean();
         try {
             Request request = readRequest(socket.getInputStream());
             String auth = request.headers.get("authorization");
@@ -222,6 +285,14 @@ public final class AmooOpenAiServer {
                 return;
             }
             JSONObject payload = new JSONObject(new String(request.body, StandardCharsets.UTF_8));
+            String executionMode = payload.optString("amoo_execution_mode", "zcode_tool_bridge");
+            if (!"native_agent".equals(executionMode) && !"zcode_tool_bridge".equals(executionMode)) {
+                writeJson(socket, 400, new JSONObject()
+                        .put("ok", false)
+                        .put("code", "invalid_amoo_execution_mode"));
+                return;
+            }
+            final boolean nativeAgent = "native_agent".equals(executionMode);
             String prompt = AmooAgentBusClient.buildPrompt(payload.optJSONArray("messages"));
             if (appContext == null) throw new IOException("app_context_unavailable");
             stream = payload.optBoolean("stream", false);
@@ -229,15 +300,16 @@ public final class AmooOpenAiServer {
             long created = System.currentTimeMillis() / 1000L;
             if (stream) writeStreamHead(socket);
             final boolean[] streamedText = {false};
-            final boolean[] streamActive = {stream};
+            final AtomicBoolean streamActive = new AtomicBoolean(stream);
+            final AmooAgentBusClient[] activeClient = new AmooAgentBusClient[1];
             Thread heartbeat = null;
             if (stream) {
                 heartbeat = new Thread(new Runnable() {
                     @Override public void run() {
-                        while (streamActive[0]) {
+                        while (streamActive.get()) {
                             try {
                                 Thread.sleep(10_000L);
-                                if (!streamActive[0]) return;
+                                if (!streamActive.get()) return;
                                 writeStreamComment(socket, "keepalive");
                             } catch (Throwable error) {
                                 return;
@@ -249,10 +321,13 @@ public final class AmooOpenAiServer {
                 heartbeat.start();
             }
             AmooAgentBusClient client = null;
+            AgentBusAdbTransport.Connection agentBusConnection = null;
             try {
-                AgentBusAdbTransport.Connection agentBusConnection = AgentBusAdbTransport.connect(appContext);
+                agentBusConnection = AgentBusAdbTransport.connect(appContext);
                 client = AmooAgentBusClient.connectStreams(
                         agentBusConnection.input(), agentBusConnection.output(), agentBusConnection);
+                agentBusConnection = null; // ownership transferred to client
+                activeClient[0] = client;
                 AmooAgentBusClient.ChatResult result = client.chatStream(prompt, SOCKET_TIMEOUT_MS,
                         stream ? new AmooAgentBusClient.StreamListener() {
                             @Override public void onDelta(String delta, String fullText) {
@@ -260,47 +335,122 @@ public final class AmooOpenAiServer {
                                 try {
                                     writeStreamDelta(socket, completionId, created, delta);
                                 } catch (IOException error) {
+                                    clientDisconnected.set(true);
                                     try { socket.close(); } catch (Throwable ignored) {}
+                                    AmooAgentBusClient connected = activeClient[0];
+                                    if (connected != null) connected.close();
                                 }
                             }
-                        } : null);
-                if (result.text.trim().isEmpty()) throw new IOException("amoo_empty_response");
-                JSONArray artifacts = AmooArtifactStore.publish(appContext, result.toolCalls);
-                JSONArray openAiToolCalls = AmooToolCallAdapter.toOpenAi(
-                        result.toolCalls, AmooArtifactStore.workspacePath(),
-                        payload.optJSONArray("tools"), payload.optJSONArray("messages"));
+                        } : null, new AmooAgentBusClient.ClientFactory() {
+                            @Override public AmooAgentBusClient connect() throws java.io.IOException {
+                                AgentBusAdbTransport.Connection fresh = AgentBusAdbTransport.connect(appContext);
+                                boolean ok = false;
+                                try {
+                                    AmooAgentBusClient connected = AmooAgentBusClient.connectStreams(
+                                            fresh.input(), fresh.output(), fresh);
+                                    ok = true;
+                                    activeClient[0] = connected;
+                                    return connected;
+                                } finally {
+                                    if (!ok) fresh.close();
+                                }
+                            }
+                        });
+                JSONArray openAiToolCalls;
+                JSONObject dropped = new JSONObject();
+                String contract;
+                if (nativeAgent) {
+                    openAiToolCalls = new JSONArray();
+                    contract = "native_agent";
+                } else {
+                    AmooToolCallAdapter.AdaptationResult adaptation = AmooToolCallAdapter.adapt(
+                            result.toolCalls, AmooArtifactStore.workspacePath(),
+                            payload.optJSONArray("tools"), payload.optJSONArray("messages"));
+                    openAiToolCalls = adaptation.calls;
+                    contract = adaptation.contract;
+                    dropped = adaptation.droppedByReason;
+                }
+                JSONArray artifacts = nativeAgent
+                        || AmooToolCallAdapter.CONTRACT_ZCODE.equals(contract)
+                        ? AmooArtifactStore.publish(appContext, result.toolCalls, result.runId, nativeAgent)
+                        : new JSONArray();
+                JSONArray nativeTools = toolNames(result.toolCalls);
+                JSONObject completionInfo = new JSONObject()
+                        .put("basis", result.completionBasis)
+                        .put("terminal", false)
+                        .put("unresolved_tool_calls", result.unresolvedToolCalls)
+                        .put("tool_failures", result.toolFailures)
+                        .put("unverified_tool_calls", result.unverifiedToolCalls);
+                JSONObject toolDiagnostics = new JSONObject()
+                        .put("amoo_raw_tool_call_count", result.toolCalls.length())
+                        .put("amoo_adapted_tool_call_count", openAiToolCalls.length())
+                        .put("amoo_tool_contract", contract)
+                        .put("amoo_tool_drop_reasons", dropped)
+                        .put("amoo_completion_reason", result.completionBasis)
+                        .put("amoo_terminal_observed", false);
+                String displayText = result.text;
+                if (nativeAgent && displayText.trim().isEmpty()
+                        && (result.toolCalls.length() > 0 || artifacts.length() > 0)) {
+                    displayText = "Amoo 原生执行已结束。"
+                            + (artifacts.length() > 0 ? "已生成 " + artifacts.length() + " 个文件工件。" : "请查看原生工具执行结果。");
+                }
+                if (displayText.trim().isEmpty() && openAiToolCalls.length() == 0) {
+                    throw new IOException("amoo_empty_response");
+                }
                 lastToolCallCount = result.toolCalls.length();
+                lastRawToolCallCount = result.toolCalls.length();
+                lastAdaptedToolCallCount = openAiToolCalls.length();
+                lastToolContract = contract;
+                lastToolDropReasons = dropped;
+                lastCompletionBasis = result.completionBasis;
                 lastSuccessAt = System.currentTimeMillis();
                 lastModel = result.model;
                 lastError = "";
+                requestError = "";
                 if (stream) {
-                    streamActive[0] = false;
+                    streamActive.set(false);
                     if (openAiToolCalls.length() == 0 && !streamedText[0]) {
-                        writeStreamDelta(socket, completionId, created,
-                                result.text.trim().isEmpty() ? "已完成。" : result.text);
+                        writeStreamDelta(socket, completionId, created, displayText);
                     }
-                    writeStreamEnd(socket, completionId, created, result.model, artifacts, openAiToolCalls);
+                    writeStreamEnd(socket, completionId, created, result.model, artifacts,
+                            openAiToolCalls, nativeTools, completionInfo, result.runId,
+                            result.toolCalls.length(), toolDiagnostics);
                 } else {
-                    writeJson(socket, 200, completion(result, false, artifacts, openAiToolCalls));
+                    writeJson(socket, 200, completion(result, false, displayText, artifacts,
+                            openAiToolCalls, nativeTools, completionInfo, toolDiagnostics));
                 }
             } finally {
-                streamActive[0] = false;
+                streamActive.set(false);
                 if (heartbeat != null) heartbeat.interrupt();
                 if (client != null) client.close();
+                if (agentBusConnection != null) {
+                    try { agentBusConnection.close(); } catch (Throwable ignored) {}
+                }
             }
         } catch (Throwable t) {
-            lastError = t.getClass().getSimpleName() + ":" + safeMessage(t);
+            boolean outcomeUnknown = t instanceof AmooAgentBusClient.AmooChatTimeoutException
+                    || clientDisconnected.get();
+            requestError = outcomeUnknown ? "remote_execution_unknown" : t.getClass().getSimpleName();
+            lastError = outcomeUnknown
+                    ? (clientDisconnected.get() ? "remote_execution_unknown" : "amoo_outcome_unknown")
+                    : t.getClass().getSimpleName() + ":" + safeMessage(t);
             try {
                 if (stream) {
-                    writeStreamError(socket, lastError);
+                    if (clientDisconnected.get()) {
+                        requestError = "remote_execution_unknown";
+                        lastError = "remote_execution_unknown";
+                    } else {
+                        writeStreamError(socket, lastError, outcomeUnknown);
+                    }
                 } else {
                     writeJson(socket, 502, new JSONObject()
                             .put("ok", false)
-                            .put("code", "amoo_native_unavailable")
+                            .put("code", outcomeUnknown ? "amoo_outcome_unknown" : "amoo_native_unavailable")
                             .put("error", lastError));
                 }
             } catch (Throwable ignored) {}
         } finally {
+            activeRequests.decrementAndGet();
             try { socket.close(); } catch (Throwable ignored) {}
         }
     }
@@ -316,10 +466,11 @@ public final class AmooOpenAiServer {
     }
 
     private static JSONObject completion(AmooAgentBusClient.ChatResult result, boolean stream,
-                                          JSONArray artifacts, JSONArray toolCalls) {
+                                          String displayText, JSONArray artifacts, JSONArray toolCalls,
+                                          JSONArray nativeTools, JSONObject completionInfo,
+                                          JSONObject toolDiagnostics) {
         try {
-            String content = toolCalls.length() > 0
-                    ? "" : (result.text.trim().isEmpty() ? "已完成。" : result.text);
+            String content = toolCalls.length() > 0 ? "" : displayText;
             JSONObject message = new JSONObject()
                     .put("role", "assistant")
                     .put("content", content);
@@ -334,9 +485,19 @@ public final class AmooOpenAiServer {
                     .put("created", System.currentTimeMillis() / 1000L)
                     .put("model", result.model)
                     .put("choices", choices)
+                    .put("amoo_contract_version", 2)
+                    .put("amoo_run_id", result.runId)
                     .put("amoo_artifacts", artifacts)
+                    .put("amoo_tools", nativeTools)
+                    .put("amoo_completion", completionInfo)
                     .put("amoo_tool_call_count", result.toolCalls.length())
-                    .put("amoo_tool_names", toolNames(result.toolCalls))
+                    .put("amoo_tool_names", nativeTools)
+                    .put("amoo_raw_tool_call_count", toolDiagnostics.optInt("amoo_raw_tool_call_count"))
+                    .put("amoo_adapted_tool_call_count", toolDiagnostics.optInt("amoo_adapted_tool_call_count"))
+                    .put("amoo_tool_contract", toolDiagnostics.optString("amoo_tool_contract"))
+                    .put("amoo_tool_drop_reasons", toolDiagnostics.optJSONObject("amoo_tool_drop_reasons"))
+                    .put("amoo_completion_reason", toolDiagnostics.optString("amoo_completion_reason"))
+                    .put("amoo_terminal_observed", toolDiagnostics.optBoolean("amoo_terminal_observed"))
                     .put("usage", new JSONObject().put("prompt_tokens", 0).put("completion_tokens", 0).put("total_tokens", 0));
         } catch (Throwable t) {
             return new JSONObject();
@@ -372,7 +533,10 @@ public final class AmooOpenAiServer {
     }
 
     private static void writeStreamEnd(Socket socket, String id, long created, String model,
-                                       JSONArray artifacts, JSONArray toolCalls) throws IOException {
+                                       JSONArray artifacts, JSONArray toolCalls,
+                                       JSONArray nativeTools, JSONObject completionInfo,
+                                       String runId, int toolCallCount,
+                                       JSONObject toolDiagnostics) throws IOException {
         try {
             JSONObject delta = new JSONObject();
             String finishReason = "stop";
@@ -389,7 +553,19 @@ public final class AmooOpenAiServer {
                             .put("index", 0)
                             .put("delta", delta)
                             .put("finish_reason", finishReason)))
-                    .put("amoo_artifacts", artifacts);
+                    .put("amoo_contract_version", 2)
+                    .put("amoo_run_id", runId)
+                    .put("amoo_artifacts", artifacts)
+                    .put("amoo_tools", nativeTools)
+                    .put("amoo_completion", completionInfo)
+                    .put("amoo_tool_call_count", toolCallCount)
+                    .put("amoo_tool_names", nativeTools)
+                    .put("amoo_raw_tool_call_count", toolDiagnostics.optInt("amoo_raw_tool_call_count"))
+                    .put("amoo_adapted_tool_call_count", toolDiagnostics.optInt("amoo_adapted_tool_call_count"))
+                    .put("amoo_tool_contract", toolDiagnostics.optString("amoo_tool_contract"))
+                    .put("amoo_tool_drop_reasons", toolDiagnostics.optJSONObject("amoo_tool_drop_reasons"))
+                    .put("amoo_completion_reason", toolDiagnostics.optString("amoo_completion_reason"))
+                    .put("amoo_terminal_observed", toolDiagnostics.optBoolean("amoo_terminal_observed"));
             writeStreamEvent(socket, done.toString());
             writeStreamEvent(socket, "[DONE]");
         } catch (org.json.JSONException error) {
@@ -397,10 +573,12 @@ public final class AmooOpenAiServer {
         }
     }
 
-    private static void writeStreamError(Socket socket, String error) throws IOException {
+    private static void writeStreamError(Socket socket, String error, boolean unknown) throws IOException {
         try {
             writeStreamEvent(socket, new JSONObject()
-                    .put("error", new JSONObject().put("message", error).put("type", "amoo_native_unavailable"))
+                    .put("error", new JSONObject()
+                            .put("message", error)
+                            .put("type", unknown ? "amoo_outcome_unknown" : "amoo_native_unavailable"))
                     .toString());
             writeStreamEvent(socket, "[DONE]");
         } catch (org.json.JSONException encodeError) {
@@ -505,13 +683,23 @@ public final class AmooOpenAiServer {
                     .put("agentbus_transport", "localabstract:agentbus")
                     .put("agentbus_probe_ok", agentBusProbeOk)
                     .put("agentbus_probe_at", agentBusProbeAt)
+                    .put("listener_error", listenerError)
+                    .put("request_error", requestError)
+                    .put("active_requests", activeRequests.get())
+                    .put("queued_requests", executor instanceof ThreadPoolExecutor
+                            ? ((ThreadPoolExecutor) executor).getQueue().size() : 0)
                     .put("agentbus_forward_error", com.khyos.khy_os_client.shell.ElevationBootstrap.lastAgentBusForwardError())
                     .put("last_error", lastError)
                     .put("request_count", requestCount)
                     .put("last_request_at", lastRequestAt)
                     .put("last_success_at", lastSuccessAt)
                     .put("last_model", lastModel)
-                    .put("last_tool_call_count", lastToolCallCount);
+                    .put("last_tool_call_count", lastToolCallCount)
+                    .put("last_raw_tool_call_count", lastRawToolCallCount)
+                    .put("last_adapted_tool_call_count", lastAdaptedToolCallCount)
+                    .put("last_tool_contract", lastToolContract)
+                    .put("last_tool_drop_reasons", lastToolDropReasons)
+                    .put("last_completion_basis", lastCompletionBasis);
         } catch (Throwable ignored) {}
         return out;
     }

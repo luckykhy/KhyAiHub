@@ -103,8 +103,8 @@ public final class KhyAppFunctions extends AppFunctionService {
     static final String[] EXPOSED = {
             "ping", "info", "tools",
             "wechat_send",
-            "ui_dump", "ui_click", "ui_tap", "ui_swipe", "ui_type",
-            "ui_back", "ui_home", "shot",
+            "ui_dump", "ui_ocr", "ui_click", "ui_tap", "ui_swipe", "ui_type",
+            "ui_return_target", "ui_back", "ui_home", "shot",
             "record_audio", "camera_open",
             "secret_code", "secret_put", "secret_list", "secret_del",
     };
@@ -187,6 +187,25 @@ public final class KhyAppFunctions extends AppFunctionService {
                             AppFunctionException.ERROR_APP_UNKNOWN_ERROR, String.valueOf(t)));
                 }
             }, "wechat-send-appfunction").start();
+            return;
+        }
+
+        if ("ui_tap".equals(tool) || "ui_click".equals(tool)
+                || "ui_swipe".equals(tool) || "ui_longpress".equals(tool)
+                || "ui_ocr".equals(tool)) {
+            // Accessibility gesture dispatch waits for its completion callback on
+            // the main looper. Running it here would block that same looper, so
+            // the feedback overlay could never obtain a frame and the system
+            // could cancel the gesture before its callback was delivered.
+            new Thread(() -> {
+                try {
+                    respond(callback, Tools.dispatch(tool, params));
+                } catch (Throwable t) {
+                    Log.e(TAG, "dispatch failed for " + tool, t);
+                    callback.onError(new AppFunctionException(
+                            AppFunctionException.ERROR_APP_UNKNOWN_ERROR, String.valueOf(t)));
+                }
+            }, "ui-gesture-appfunction").start();
             return;
         }
 

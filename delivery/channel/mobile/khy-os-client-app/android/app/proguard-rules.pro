@@ -31,3 +31,11 @@
 # Loaded reflectively by the pure-Java sidecar for Amoo AgentBus RPC.
 -keep class com.khyos.khy_os_client.shell.ShellAgentBusBridge { *; }
 -keep class com.khyos.khy_os_client.bridge.AmooAgentBusClient { *; }
+
+# The Flutter embedding instantiates the generated registrant by class name
+# when it creates a FlutterEngine. Nothing in this app calls it directly, so
+# R8 is free to rename or strip it; the only symptom is a release build that
+# hangs on the splash screen with ClassNotFoundException in logcat (seen once
+# on the 2026-12-03 22:12 install, not reproduced after rebuilding). Keep this
+# one entry point; Flutter's own bundled rules cover the rest of io.flutter.
+-keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
