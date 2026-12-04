@@ -1,6 +1,7 @@
 package com.khyos.khy_os_client.vfs
 
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -87,6 +89,34 @@ class ArchiveCoreTest {
             assertArrayEquals("解出来的 $path 应当与源逐字节相同", content, out.readBytes())
         }
         assertTrue("空目录也要在", File(dest, "$prefix/空目录").isDirectory)
+    }
+
+    @Test
+    fun `目标位于来源目录内部时拒绝，避免把自己打进包`() {
+        val src = temp.newFolder("self-source")
+        writeFile(File(src, "a.txt"), bytes(10, 20))
+        val zip = File(src, "inside.zip")
+        try {
+            ArchiveCore.createZip(zip, listOf(src))
+            fail("目标在来源目录内部时必须拒绝")
+        } catch (e: IOException) {
+            assertTrue(e.message.orEmpty().contains("来源目录内部"))
+        }
+        assertFalse(zip.exists())
+    }
+
+    @Test
+    fun `显式创建预算超限时失败`() {
+        val src = temp.newFolder("budget-source")
+        writeFile(File(src, "a.txt"), bytes(100, 21))
+        writeFile(File(src, "b.txt"), bytes(100, 22))
+        val zip = File(temp.root, "budget.zip")
+        try {
+            ArchiveCore.createZip(zip, listOf(src), ArchiveCore.CreateBudget(maxEntries = 2))
+            fail("条目预算为 2 时，目录本身加两个文件必须超限")
+        } catch (e: IOException) {
+            assertTrue(e.message.orEmpty().contains("条目数"))
+        }
     }
 
     @Test

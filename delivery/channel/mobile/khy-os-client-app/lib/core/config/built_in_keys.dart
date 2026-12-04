@@ -52,6 +52,13 @@ const List<String> kAmooLocalModels = [
 bool isAmooLocalBaseUrl(String baseUrl) => baseUrl.trim() == kAmooLocalBaseUrl;
 
 class BuiltInKeys {
+  /// Provider-map identity for the on-device Amoo assistant.
+  static const String amooProviderName = 'Amoo · 本机助手';
+
+  static const String amooBaseUrl = kAmooLocalBaseUrl;
+
+  static const List<String> amooModels = kAmooLocalModels;
+
   static const _k0 = 0xA3, _k1 = 0x5F, _k2 = 0xC2, _k3 = 0x1B;
   static List<int> get _xorKey => [_k0, _k1, _k2, _k3];
 
@@ -315,11 +322,11 @@ class BuiltInKeys {
 
     /// On-device Amoo assistant. No remote account key exists; Dart obtains a
     /// per-install loopback bearer from Android Keystore at request time.
-    'Amoo · 本机助手': _KeyEntry(
-      baseUrl: kAmooLocalBaseUrl,
+    BuiltInKeys.amooProviderName: _KeyEntry(
+      baseUrl: BuiltInKeys.amooBaseUrl,
       keyField: -3,
       defaultModel: 'openclaw/default',
-      models: kAmooLocalModels,
+      models: BuiltInKeys.amooModels,
     ),
 
     // ── 端点隐藏的两个提供商 ──

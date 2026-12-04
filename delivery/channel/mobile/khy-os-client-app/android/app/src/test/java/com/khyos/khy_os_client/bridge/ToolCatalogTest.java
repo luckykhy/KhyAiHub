@@ -75,12 +75,13 @@ public class ToolCatalogTest {
         for (String[] row : Tools.CATALOG) {
             if (row[0].equals("界面自动化")) gui.add(row[1]);
         }
-        for (String t : new String[]{"wechat_send", "ui_dump", "ui_tap", "ui_click", "ui_swipe",
+        for (String t : new String[]{"wechat_send", "ui_dump", "ui_ocr", "ui_return_target",
+                "ui_tap", "ui_click", "ui_swipe",
                 "ui_longpress", "ui_type", "ui_back", "ui_home", "ui_recents",
                 "shot", "shot_b64"}) {
             assertTrue("界面自动化组缺 " + t, gui.contains(t));
         }
-        assertEquals(12, gui.size());
+        assertEquals(14, gui.size());
     }
 
     @Test

@@ -43,12 +43,13 @@ class ExecutionStep {
     required this.toolName,
     required this.args,
     this.state = ExecState.queued,
-    this.metadata = const {},
+    Map<String, dynamic> metadata = const {},
     this.seq,
     this.paramsHash,
     this.artifacts = const [],
     this.tier,
-  }) : startTime = DateTime.now();
+  }) : startTime = DateTime.now(),
+       metadata = Map<String, dynamic>.from(metadata);
 
   /// 标记开始执行
   void start() {
@@ -93,24 +94,24 @@ class ExecutionStep {
   }
 
   Map<String, dynamic> toJson() => {
-        'index': index,
-        'tool': toolName,
-        'args': args,
-        'state': state.name,
-        if (output != null) 'output': output,
-        if (error != null) 'error': error,
-        'start': startTime.toIso8601String(),
-        if (endTime != null) 'end': endTime!.toIso8601String(),
-        'duration_ms': durationMs,
-        // Provenance fields are additive: they only appear once populated, so a
-        // step built the old way serializes byte-identically and the existing
-        // reportExecution payload / AppLogger writes stay as they were.
-        if (seq != null) 'seq': seq,
-        if (paramsHash != null) 'params_hash': paramsHash,
-        if (artifacts.isNotEmpty)
-          'artifacts': artifacts.map((a) => a.toJson()).toList(),
-        if (tier != null) 'tier': tier!.wire,
-      };
+    'index': index,
+    'tool': toolName,
+    'args': args,
+    'state': state.name,
+    if (output != null) 'output': output,
+    if (error != null) 'error': error,
+    'start': startTime.toIso8601String(),
+    if (endTime != null) 'end': endTime!.toIso8601String(),
+    'duration_ms': durationMs,
+    // Provenance fields are additive: they only appear once populated, so a
+    // step built the old way serializes byte-identically and the existing
+    // reportExecution payload / AppLogger writes stay as they were.
+    if (seq != null) 'seq': seq,
+    if (paramsHash != null) 'params_hash': paramsHash,
+    if (artifacts.isNotEmpty)
+      'artifacts': artifacts.map((a) => a.toJson()).toList(),
+    if (tier != null) 'tier': tier!.wire,
+  };
 }
 
 /// 一次完整对话的执行日志
@@ -129,8 +130,8 @@ class ExecutionLog {
     List<ExecutionStep>? steps,
     this.complete = false,
     this.finalResult,
-  })  : steps = steps ?? [],
-        created = DateTime.now();
+  }) : steps = steps ?? [],
+       created = DateTime.now();
 
   /// 添加一个步骤
   int addStep(String toolName, Map<String, dynamic> args) {
@@ -166,8 +167,7 @@ class ExecutionLog {
       steps.where((s) => s.state == ExecState.success).length;
 
   /// 失败步骤数
-  int get failCount =>
-      steps.where((s) => s.state == ExecState.failed).length;
+  int get failCount => steps.where((s) => s.state == ExecState.failed).length;
 
   /// 进度描述（用于 UI）
   String get progressText {
@@ -180,17 +180,17 @@ class ExecutionLog {
 
   /// JSON（用于远程上报或导出）
   Map<String, dynamic> toJson() => {
-        'conversation_id': conversationId,
-        'user_message': userMessage,
-        'created': created.toIso8601String(),
-        if (finishedAt != null) 'finished_at': finishedAt!.toIso8601String(),
-        'complete': complete,
-        'total_ms': totalDurationMs,
-        'success': successCount,
-        'failed': failCount,
-        if (finalResult != null) 'result': finalResult,
-        'steps': steps.map((s) => s.toJson()).toList(),
-      };
+    'conversation_id': conversationId,
+    'user_message': userMessage,
+    'created': created.toIso8601String(),
+    if (finishedAt != null) 'finished_at': finishedAt!.toIso8601String(),
+    'complete': complete,
+    'total_ms': totalDurationMs,
+    'success': successCount,
+    'failed': failCount,
+    if (finalResult != null) 'result': finalResult,
+    'steps': steps.map((s) => s.toJson()).toList(),
+  };
 
   String get json => jsonEncode(toJson());
 
@@ -202,7 +202,8 @@ class ExecutionLog {
     sb.writeln('开始: ${created.toIso8601String()}');
     for (final s in steps) {
       sb.writeln(
-          '  ${s.index}. ${s.toolName} ${s.summary} ${s.args.isNotEmpty ? jsonEncode(s.args) : ""}');
+        '  ${s.index}. ${s.toolName} ${s.summary} ${s.args.isNotEmpty ? jsonEncode(s.args) : ""}',
+      );
       if (s.output != null) sb.writeln('     输出: ${s.output}');
       if (s.error != null) sb.writeln('     错误: ${s.error}');
     }
