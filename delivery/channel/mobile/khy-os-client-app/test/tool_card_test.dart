@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/ui/widgets/tool_card.dart';
 import 'package:khy_os_client/core/agent/execution_log.dart';
-import 'package:khy_os_client/core/tools/tool_engine.dart';
 
 void main() {
   // ═══════════════════════════════════════════════════════════════

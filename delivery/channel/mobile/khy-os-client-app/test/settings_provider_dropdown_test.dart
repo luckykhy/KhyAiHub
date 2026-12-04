@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:khy_os_client/core/config/app_config.dart';
+import 'package:khy_os_client/core/config/built_in_keys.dart';
 import 'package:khy_os_client/ui/screens/settings_screen_new.dart';
 
 /// 内置提供商从平铺卡片改成一枚下拉字段（2026-11-15 用户要求）的护栏。
@@ -17,6 +22,8 @@ import 'package:khy_os_client/ui/screens/settings_screen_new.dart';
 /// task_status_screen_test.dart 对同类永转动画是同一处理。同理拖拽不用
 /// dragUntilVisible（它内部也调 pumpAndSettle），改用手动循环。
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
   /// 空配置进页面：匹配不上任何内置端点，字段应显示「自定义」而不是
   /// 冒充某一项。AppConfig.load() 在测试环境没有平台通道，fail-soft 回默认值。
   Widget asTab() => const MaterialApp(home: SettingsScreenNew());
@@ -29,10 +36,10 @@ void main() {
   }
 
   Finder baseUrlField() => find.byWidgetPredicate(
-        (w) =>
-            w is TextField &&
-            w.decoration?.hintText == 'https://api.example.com/v1',
-      );
+    (w) =>
+        w is TextField &&
+        w.decoration?.hintText == 'https://api.example.com/v1',
+  );
 
   /// 点字段本体，不是上方那个「提供商」标签——标签在 GestureDetector 外面，
   /// 点它什么都不会发生（真机上第一次就踩过：点标签没反应，点字段才开）。
@@ -80,9 +87,11 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(ListView),
     );
-    for (var i = 0;
-        i < 25 && find.text('OpenCode Zen').evaluate().isEmpty;
-        i++) {
+    for (
+      var i = 0;
+      i < 25 && find.text('OpenCode Zen').evaluate().isEmpty;
+      i++
+    ) {
       await tester.drag(list, const Offset(0, -100));
       await tester.pump(const Duration(milliseconds: 80));
     }
@@ -93,10 +102,49 @@ void main() {
     expect(baseUrl.controller?.text, 'https://opencode.ai/zen/v1');
     expect(find.text('mimo-v2.6-flash-free'), findsOneWidget);
 
-    final apiKey = tester.widget<TextField>(find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == '粘贴服务商提供的 API Key',
-    ));
+    final apiKey = tester.widget<TextField>(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == '粘贴服务商提供的 API Key',
+      ),
+    );
     expect(apiKey.controller?.text, isEmpty);
+  });
+
+  testWidgets('通用提供商清单过滤 Amoo，旧 Amoo 配置显示迁移说明', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'app_config': jsonEncode(
+        const AppConfigData(
+          baseUrl: kAmooLocalBaseUrl,
+          apiKey: '',
+          model: 'openclaw/main',
+        ).toJson(),
+      ),
+    });
+    await tester.pumpWidget(asTab());
+    await settleFrames(tester);
+
+    expect(find.text('已统一到 AI 页模型选择器'), findsOneWidget);
+    expect(find.text(BuiltInKeys.amooProviderName), findsOneWidget);
+    await tester.tap(find.text(BuiltInKeys.amooProviderName));
+    await settleFrames(tester);
+    expect(find.text('选择提供商'), findsOneWidget);
+    final list = tester.widget<ListView>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(ListView),
+      ),
+    );
+    expect(
+      list.childrenDelegate.estimatedChildCount,
+      BuiltInKeys.providers.entries
+          .where((entry) => entry.key != BuiltInKeys.amooProviderName)
+          .length,
+    );
+    expect(
+      find.text(BuiltInKeys.amooProviderName),
+      findsOneWidget,
+      reason: '对话框背后只允许字段显示旧配置，清单本身不含 Amoo',
+    );
   });
 
   testWidgets('端点未配置的项：先说明原因，不写 Base URL', (tester) async {
@@ -111,9 +159,7 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(ListView),
     );
-    for (var i = 0;
-        i < 25 && find.text('khy-os 网关').evaluate().isEmpty;
-        i++) {
+    for (var i = 0; i < 25 && find.text('khy-os 网关').evaluate().isEmpty; i++) {
       await tester.drag(list, const Offset(0, -100));
       await tester.pump(const Duration(milliseconds: 80));
     }

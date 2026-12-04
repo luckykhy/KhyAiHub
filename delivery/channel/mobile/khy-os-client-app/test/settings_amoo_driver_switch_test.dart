@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,26 +35,42 @@ void main() {
 
   Finder amooSwitch() => find.byKey(const Key('amoo-driver-switch'));
 
+  test('总开关文案覆盖完整范围，保活/MITM 仍是独立偏好', () {
+    final src = File('lib/ui/screens/settings_screen_new.dart')
+        .readAsStringSync();
+    expect(src.contains("title: 'Amoo 助手与设备自动化'"), isTrue);
+    expect(src.contains("const Key('amoo-driver-switch')"), isTrue);
+    expect(src.contains('8899 请求、高级 amoo_ask 工具与后台保活'), isTrue);
+    expect(src.contains('保活/MITM 偏好保留'), isTrue);
+    expect(src.contains('高级设备自动化'), isTrue);
+    expect(src.contains('const AmooKeepaliveCard()'), isTrue);
+    expect(src.contains('const AmooMitmCard()'), isTrue);
+    expect(src.contains('分享到 Amoo'), isFalse);
+  });
+
   testWidgets('开关在页面上，默认开着（没有任何 driver 被预禁用）', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      return <String, Object?>{};
-    });
+          return <String, Object?>{};
+        });
     await tester.pumpWidget(const MaterialApp(home: SettingsScreenNew()));
     await tester.pumpAndSettle();
 
     await reveal(tester, amooSwitch());
-    expect(tester.widget<Switch>(amooSwitch()).value, isTrue,
-        reason: '默认空禁用名单 = amoo driver 出场');
+    expect(
+      tester.widget<Switch>(amooSwitch()).value,
+      isTrue,
+      reason: '默认空禁用名单 = amoo driver 出场',
+    );
   });
 
   testWidgets('关它：Flutter 侧落盘 + 原生侧 setDriverEnabled 两步都走', (tester) async {
     final nativeCalls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      nativeCalls.add(call);
-      return <String, Object?>{'ok': true};
-    });
+          nativeCalls.add(call);
+          return <String, Object?>{'ok': true};
+        });
     await tester.pumpWidget(const MaterialApp(home: SettingsScreenNew()));
     await tester.pumpAndSettle();
     await reveal(tester, amooSwitch());
@@ -60,7 +78,9 @@ void main() {
     await tester.tap(amooSwitch());
     await tester.pump();
 
-    final setDriver = nativeCalls.where((c) => c.method == 'setDriverEnabled').toList();
+    final setDriver = nativeCalls
+        .where((c) => c.method == 'setDriverEnabled')
+        .toList();
     expect(setDriver, hasLength(1), reason: '必须经 MethodChannel 写原生门');
     expect(setDriver.single.arguments, {'driverId': 'amoo', 'enabled': false});
   });
@@ -68,11 +88,11 @@ void main() {
   testWidgets('原生侧没接上：SnackBar 说明，不显示一个拨了没生效的开关', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'setDriverEnabled') {
-        throw MissingPluginException(call.method);
-      }
-      return <Object?>{};
-    });
+          if (call.method == 'setDriverEnabled') {
+            throw MissingPluginException(call.method);
+          }
+          return <Object?>{};
+        });
     await tester.pumpWidget(const MaterialApp(home: SettingsScreenNew()));
     await tester.pumpAndSettle();
     await reveal(tester, amooSwitch());
@@ -82,7 +102,10 @@ void main() {
     // 它出现为止。
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.textContaining('原生侧开关未接上'), findsOneWidget,
-        reason: '缺方法 = APK 太旧，必须如实说，不能假装生效');
+    expect(
+      find.textContaining('原生侧开关未接上'),
+      findsOneWidget,
+      reason: '缺方法 = APK 太旧，必须如实说，不能假装生效',
+    );
   });
 }
