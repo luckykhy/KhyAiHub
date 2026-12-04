@@ -52,6 +52,16 @@ internal object AccessibilityPrimitives {
         override val displayId: Int = Display.DEFAULT_DISPLAY,
     ) : NodeRequest
 
+    internal data class NodeActionRequest(
+        override val generation: Long,
+        override val windowId: Int,
+        override val packageName: String,
+        override val nodeId: String,
+        override val fingerprint: String,
+        val action: String,
+        override val displayId: Int = Display.DEFAULT_DISPLAY,
+    ) : NodeRequest
+
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     private data class Semantics(
@@ -194,13 +204,14 @@ internal object AccessibilityPrimitives {
 
             invoked = true
             accepted = try {
-                target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                service.clickNode(target, displayId)
             } catch (_: Throwable) {
                 return clickResult(scopedRequest, Failure("dispatch_unknown", "点击调用异常，可能已派发"),
                     dispatchMayHaveOccurred = true)
             }
             if (!accepted) {
-                clickResult(scopedRequest, Failure("action_rejected", "系统拒绝了点击操作"))
+                clickResult(scopedRequest, Failure("action_rejected", "系统拒绝了点击操作"),
+                    dispatchMayHaveOccurred = true)
             } else {
                 clickResult(scopedRequest, Failure("ok", "点击已接受"), accepted = true)
             }
@@ -208,6 +219,74 @@ internal object AccessibilityPrimitives {
             clickResult(
                 scopedRequest,
                 Failure("internal_error", "点击失败：${t.javaClass.simpleName}"),
+                accepted = accepted,
+                dispatchMayHaveOccurred = invoked,
+            )
+        }
+    }
+
+    fun nodeAction(
+        service: KhyAccessibilityService?,
+        request: NodeActionRequest,
+        displayId: Int = request.displayId,
+    ): Map<String, Any?> {
+        val scopedRequest = request.copy(displayId = displayId)
+        val invalid = validateNodeRequest(scopedRequest)
+            ?: validateNodeAction(scopedRequest.action)
+        if (invalid != null) return nodeActionResult(scopedRequest, invalid)
+        if (service == null) {
+            return nodeActionResult(scopedRequest, Failure("service_unavailable", "无障碍服务未启用"))
+        }
+        validateDisplay(displayId)?.let { return nodeActionResult(scopedRequest, it) }
+
+        var invoked = false
+        var accepted = false
+        return try {
+            val prepared = prepareTarget(service, scopedRequest, requireEditable = false)
+            if (prepared.failure != null) return nodeActionResult(scopedRequest, prepared.failure)
+
+            val target = when (scopedRequest.action) {
+                "scroll_forward", "scroll_backward" ->
+                    findScrollTarget(prepared.target!!)
+                        ?: return nodeActionResult(scopedRequest,
+                            Failure("scroll_target_not_found", "目标节点及父节点均不可滚动"))
+                "long_click" ->
+                    findLongClickTarget(prepared.target!!)
+                        ?: return nodeActionResult(scopedRequest,
+                            Failure("long_click_target_not_found", "目标节点及父节点均不可长按"))
+                else -> return nodeActionResult(scopedRequest,
+                    Failure("invalid_action", "不支持的节点动作"))
+            }
+            if (service.currentGeneration(displayId) != scopedRequest.generation) {
+                return nodeActionResult(scopedRequest,
+                    Failure("generation_mismatch", "界面已变化，请重新获取快照"))
+            }
+
+            invoked = true
+            accepted = try {
+                when (scopedRequest.action) {
+                    "scroll_forward" ->
+                        target.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    "scroll_backward" ->
+                        target.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                    "long_click" -> service.longClickNode(target, displayId)
+                    else -> false
+                }
+            } catch (_: Throwable) {
+                return nodeActionResult(scopedRequest,
+                    Failure("dispatch_unknown", "节点动作调用异常，可能已派发"),
+                    dispatchMayHaveOccurred = true)
+            }
+            if (!accepted) {
+                nodeActionResult(scopedRequest, Failure("action_rejected", "系统拒绝了节点动作"),
+                    dispatchMayHaveOccurred = true)
+            } else {
+                nodeActionResult(scopedRequest, Failure("ok", "节点动作已接受"), accepted = true)
+            }
+        } catch (t: Throwable) {
+            nodeActionResult(
+                scopedRequest,
+                Failure("internal_error", "节点动作失败：${t.javaClass.simpleName}"),
                 accepted = accepted,
                 dispatchMayHaveOccurred = invoked,
             )
@@ -288,7 +367,8 @@ internal object AccessibilityPrimitives {
                 return
             }
             if (!accepted) {
-                reply(setTextResult(scopedRequest, Failure("action_rejected", "系统拒绝了写入操作")))
+                reply(setTextResult(scopedRequest, Failure("action_rejected", "系统拒绝了写入操作"),
+                    dispatchMayHaveOccurred = true))
                 return
             }
 
@@ -462,6 +542,28 @@ internal object AccessibilityPrimitives {
             val parent = current.parent ?: return null
             if (parent.isClickable && parent.isVisibleToUser && parent.isEnabled) return parent
             current = parent
+        }
+        return null
+    }
+
+    private fun findScrollTarget(target: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (target.isScrollable && target.isVisibleToUser && target.isEnabled) return target
+        var current = target
+        repeat(MAX_PARENT_HOPS) {
+            val parent = current.parent ?: return null
+            if (parent.isScrollable && parent.isVisibleToUser && parent.isEnabled) return parent
+            current = parent
+        }
+        return null
+    }
+
+    private fun findLongClickTarget(target: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current = target
+        var hops = 0
+        while (current != null && hops < 8) {
+            if (current.isLongClickable && current.isVisibleToUser && current.isEnabled) return current
+            current = current.parent
+            hops++
         }
         return null
     }
@@ -705,6 +807,13 @@ internal object AccessibilityPrimitives {
         ),
         "editable" to semantics.editable,
         "clickable" to semantics.clickable,
+        "scrollable" to semantics.scrollable,
+        "longClickable" to semantics.longClickable,
+        "selected" to semantics.selected,
+        "checkable" to semantics.checkable,
+        "checked" to semantics.checked,
+        "focusable" to semantics.focusable,
+        "password" to semantics.password,
         "enabled" to semantics.enabled,
         "visibleToUser" to semantics.visibleToUser,
         "focused" to semantics.focused,
@@ -721,6 +830,11 @@ internal object AccessibilityPrimitives {
         request.nodeId.isBlank() -> Failure("invalid_node", "节点标识无效")
         !FINGERPRINT.matches(request.fingerprint) -> Failure("invalid_fingerprint", "节点指纹无效")
         else -> null
+    }
+
+    private fun validateNodeAction(action: String): Failure? = when (action) {
+        "scroll_forward", "scroll_backward", "long_click" -> null
+        else -> Failure("invalid_action", "不支持的节点动作")
     }
 
     private fun validateDisplay(displayId: Int): Failure? = when {
@@ -779,6 +893,23 @@ internal object AccessibilityPrimitives {
         "dispatchMayHaveOccurred" to dispatchMayHaveOccurred,
     )
 
+    private fun nodeActionResult(
+        request: NodeActionRequest,
+        failure: Failure,
+        accepted: Boolean = false,
+        dispatchMayHaveOccurred: Boolean = false,
+    ): Map<String, Any?> = mapOf(
+        "success" to (failure.code == "ok"),
+        "code" to failure.code,
+        "message" to failure.message,
+        "action" to request.action,
+        "displayId" to request.displayId,
+        "accepted" to accepted,
+        "generation" to request.generation,
+        "windowId" to request.windowId,
+        "dispatchMayHaveOccurred" to dispatchMayHaveOccurred,
+    )
+
     private fun setTextResult(
         request: SetTextRequest,
         failure: Failure,
@@ -796,6 +927,6 @@ internal object AccessibilityPrimitives {
         "displayId" to request.displayId,
         "generation" to request.generation,
         "windowId" to request.windowId,
-        "dispatchMayHaveOccurred" to dispatchMayHaveOccurred,
+        "dispatchMayHaveOccurred" to (dispatchMayHaveOccurred || (accepted && !verified)),
     )
 }

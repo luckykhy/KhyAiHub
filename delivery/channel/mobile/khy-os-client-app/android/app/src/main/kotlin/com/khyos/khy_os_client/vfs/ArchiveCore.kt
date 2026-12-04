@@ -107,16 +107,42 @@ internal object ArchiveCore {
         var stoppedByTotalBytes = false
     }
 
+    /** 创建预算：只由显式需要限额的调用方传入，默认不改变文件管理器现有行为。 */
+    class CreateBudget(
+        private val maxEntries: Int = Int.MAX_VALUE,
+        private val maxBytes: Long = Long.MAX_VALUE,
+    ) {
+        private var entries = 0
+        private var bytes = 0L
+
+        fun addEntry(size: Long = 0L) {
+            entries += 1
+            bytes += size
+            if (entries > maxEntries) {
+                throw IOException("归档条目数超过 $maxEntries 上限")
+            }
+            if (bytes > maxBytes) {
+                throw IOException("归档原始总大小超过 $maxBytes 字节上限")
+            }
+        }
+    }
+
     /**
      * 写 ZIP 包。目录递归，条目名用 "/" 分隔。返回写入的条目数。
      */
-    fun createZip(target: File, sources: List<File>): Int {
+    fun createZip(
+        target: File,
+        sources: List<File>,
+        budget: CreateBudget = CreateBudget(),
+    ): Int {
+        validateCreateTarget(target, sources)
         var count = 0
         ZipOutputStream(BufferedOutputStream(FileOutputStream(target))).use { zos ->
             for (source in sources) {
                 if (source.isDirectory) {
-                    count += addZipDirectory(zos, source, source.name)
+                    count += addZipDirectory(zos, source, source.name, budget)
                 } else {
+                    budget.addEntry(source.length())
                     zos.putNextEntry(zipEntry(source.name, source.lastModified(), isDirectory = false))
                     source.inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)
@@ -135,16 +161,23 @@ internal object ArchiveCore {
     }
 
     /** 把一个目录递归写进 ZIP。 */
-    private fun addZipDirectory(zos: ZipOutputStream, dir: File, prefix: String): Int {
+    private fun addZipDirectory(
+        zos: ZipOutputStream,
+        dir: File,
+        prefix: String,
+        budget: CreateBudget,
+    ): Int {
         var count = 0
+        budget.addEntry()
         zos.putNextEntry(zipEntry("$prefix/", dir.lastModified(), isDirectory = true))
         zos.closeEntry()
         count += 1
         val kids = dir.listFiles() ?: return count
         for (kid in kids) {
             if (kid.isDirectory) {
-                count += addZipDirectory(zos, kid, "$prefix/${kid.name}")
+                count += addZipDirectory(zos, kid, "$prefix/${kid.name}", budget)
             } else {
+                budget.addEntry(kid.length())
                 zos.putNextEntry(zipEntry("$prefix/${kid.name}", kid.lastModified(), isDirectory = false))
                 kid.inputStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
@@ -159,6 +192,24 @@ internal object ArchiveCore {
             }
         }
         return count
+    }
+
+    /** 目标不能等于来源，也不能落在被递归打包的来源目录里。 */
+    private fun validateCreateTarget(target: File, sources: List<File>) {
+        val targetPath = target.canonicalPath
+        val seen = HashSet<String>()
+        for (source in sources) {
+            val sourcePath = source.canonicalPath
+            if (!seen.add(sourcePath)) {
+                throw IOException("重复的归档来源：${source.path}")
+            }
+            if (sourcePath == targetPath) {
+                throw IOException("归档目标不能与来源相同：${source.path}")
+            }
+            if (source.isDirectory && targetPath.startsWith(sourcePath + File.separator)) {
+                throw IOException("归档目标不能位于来源目录内部：${source.path}")
+            }
+        }
     }
 
     private fun zipEntry(name: String, timeMs: Long, isDirectory: Boolean): ZipEntry {
@@ -469,14 +520,19 @@ internal object ArchiveCore {
     }
 
     /** 写 TAR.GZ 包。tar 头是手写的 512 字节块。 */
-    fun createTarGz(target: File, sources: List<File>): Int {
+    fun createTarGz(
+        target: File,
+        sources: List<File>,
+        budget: CreateBudget = CreateBudget(),
+    ): Int {
+        validateCreateTarget(target, sources)
         var count = 0
         GZIPOutputStream(BufferedOutputStream(FileOutputStream(target))).use { gz ->
             for (source in sources) {
                 if (source.isDirectory) {
-                    count += addTarDirectory(gz, source, source.name)
+                    count += addTarDirectory(gz, source, source.name, budget)
                 } else {
-                    addTarFile(gz, source, source.name)
+                    addTarFile(gz, source, source.name, budget)
                     count += 1
                 }
             }
@@ -486,16 +542,22 @@ internal object ArchiveCore {
         return count
     }
 
-    private fun addTarDirectory(out: OutputStream, dir: File, prefix: String): Int {
+    private fun addTarDirectory(
+        out: OutputStream,
+        dir: File,
+        prefix: String,
+        budget: CreateBudget,
+    ): Int {
         var count = 0
+        budget.addEntry()
         writeTarEntry(out, "$prefix/", mode = 0x1ED, size = 0L, mtimeSec = dir.lastModified() / 1000L, typeFlag = '5')
         count += 1
         val kids = dir.listFiles() ?: return count
         for (kid in kids) {
             if (kid.isDirectory) {
-                count += addTarDirectory(out, kid, "$prefix/${kid.name}")
+                count += addTarDirectory(out, kid, "$prefix/${kid.name}", budget)
             } else {
-                addTarFile(out, kid, "$prefix/${kid.name}")
+                addTarFile(out, kid, "$prefix/${kid.name}", budget)
                 count += 1
             }
         }
@@ -503,8 +565,9 @@ internal object ArchiveCore {
     }
 
     /** 写一个文件条目：头 + 数据 + 512 对齐填充。 */
-    private fun addTarFile(out: OutputStream, file: File, name: String) {
+    private fun addTarFile(out: OutputStream, file: File, name: String, budget: CreateBudget) {
         val size = file.length()
+        budget.addEntry(size)
         writeTarEntry(out, name, mode = 0x1A4, size = size, mtimeSec = file.lastModified() / 1000L, typeFlag = '0')
         file.inputStream().use { input ->
             val buffer = ByteArray(64 * 1024)

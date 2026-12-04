@@ -335,10 +335,12 @@ public final class ShellSidecar {
                         continue;
                     }
                     if (f.length < 4) {
-                        write(out, "RESULT\t2\t\tmalformed request");
+                        write(out, resultRecord(2, new byte[0],
+                                "malformed request".getBytes(StandardCharsets.UTF_8), false, false, false));
                         continue;
                     }
-                    write(out, exec(b64d(f[1]), b64d(f[2]), parseInt(f[3], 20)));
+                    write(out, exec(b64d(f[1]), b64d(f[2]), parseInt(f[3], 20),
+                            f.length >= 5 && "1".equals(f[4])));
                 } else if ("EXEC_IN".equals(head)) {
                     // The stdin-carrying variant, added for IRemoteProcess-style
                     // parity (three pipes instead of two; we could not feed a
@@ -451,7 +453,12 @@ public final class ShellSidecar {
      * LoopModes is the gate and it runs before this is ever reached.
      */
     private static String exec(String cmd, String cwd, int timeoutSec) {
-        return exec(cmd, cwd, null, timeoutSec);
+        return exec(cmd, cwd, timeoutSec, false);
+    }
+
+    /** fullOutput=true 时保留全部原始字节；否则沿用旧 stdout/stderr 上限。 */
+    private static String exec(String cmd, String cwd, int timeoutSec, boolean fullOutput) {
+        return exec(cmd, cwd, null, timeoutSec, fullOutput);
     }
 
     /**
@@ -463,8 +470,13 @@ public final class ShellSidecar {
      * way to hand a command data was to embed it in the command line.
      */
     private static String exec(String cmd, String cwd, String stdin, int timeoutSec) {
+        return exec(cmd, cwd, stdin, timeoutSec, false);
+    }
+
+    private static String exec(String cmd, String cwd, String stdin, int timeoutSec, boolean fullOutput) {
         if (cmd == null || cmd.length() == 0) {
-            return "RESULT\t2\t\tempty command";
+            return resultRecord(2, new byte[0],
+                    "empty command".getBytes(StandardCharsets.UTF_8), false, false, false);
         }
         int budget = Math.max(1, Math.min(timeoutSec, 120));
         Process p = null;
@@ -477,25 +489,33 @@ public final class ShellSidecar {
             pb.redirectErrorStream(false);
             p = pb.start();
 
-            if (stdin != null) {
-                java.io.OutputStream in = p.getOutputStream();
-                try {
-                    in.write(stdin.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    in.flush();
-                } finally {
-                    try {
-                        in.close();
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
+            OutputPump out = new OutputPump(p.getInputStream(), fullOutput ? -1 : STDOUT_CAP);
+            OutputPump err = new OutputPump(p.getErrorStream(), fullOutput ? -1 : STDERR_CAP);
+            out.start();
+            err.start();
 
-            final ByteArrayOutputStream out = new ByteArrayOutputStream();
-            final ByteArrayOutputStream err = new ByteArrayOutputStream();
-            Thread ot = pump(p.getInputStream(), out, STDOUT_CAP);
-            Thread et = pump(p.getErrorStream(), err, STDERR_CAP);
-            ot.start();
-            et.start();
+            Thread stdinWriter = null;
+            if (stdin != null) {
+                final Process child = p;
+                stdinWriter = new Thread(new Runnable() {
+                    public void run() {
+                        try {
+                            java.io.OutputStream in = child.getOutputStream();
+                            try {
+                                in.write(stdin.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                in.flush();
+                            } finally {
+                                try { in.close(); } catch (Throwable ignored) {}
+                            }
+                        } catch (Throwable ignored) {
+                            // Timeout/destroy closes the pipe; the main thread
+                            // already owns the deadline and result.
+                        }
+                    }
+                }, "sidecar-stdin");
+                stdinWriter.setDaemon(true);
+                stdinWriter.start();
+            }
 
             long deadline = System.currentTimeMillis() + budget * 1000L;
             boolean done = false;
@@ -510,18 +530,29 @@ public final class ShellSidecar {
             }
             if (!done) {
                 p.destroyForcibly();
-                ot.join(300);
-                et.join(300);
-                return "RESULT\t124\t" + b64e(out.toString("UTF-8"))
-                        + "\ttimeout " + budget + "s";
+                out.join(1000);
+                err.join(1000);
+                boolean outIncomplete = out.isAlive();
+                boolean errIncomplete = err.isAlive();
+                if (outIncomplete) out.truncateForIncomplete();
+                if (errIncomplete) err.truncateForIncomplete();
+                return resultRecord(124, out.bytes(), err.bytes(),
+                        out.truncated() || outIncomplete, err.truncated() || errIncomplete, true);
             }
-            ot.join(1000);
-            et.join(1000);
+            out.join(1000);
+            err.join(1000);
             int code = p.exitValue();
-            return "RESULT\t" + code + "\t" + b64e(out.toString("UTF-8"))
-                    + "\t" + b64e(err.toString("UTF-8"));
+            boolean outIncomplete = out.isAlive();
+            boolean errIncomplete = err.isAlive();
+            if (outIncomplete) out.truncateForIncomplete();
+            if (errIncomplete) err.truncateForIncomplete();
+            return resultRecord(code, out.bytes(), err.bytes(),
+                    out.truncated() || outIncomplete, err.truncated() || errIncomplete, false);
         } catch (Throwable bad) {
-            return "RESULT\t1\t\t" + b64e(bad.getClass().getSimpleName() + ": " + bad.getMessage());
+            byte[] message = (bad.getClass().getSimpleName() + ": " + bad.getMessage())
+                    .getBytes(StandardCharsets.UTF_8);
+            return resultRecord(1, new byte[0], message, false, false, false,
+                    b64e(stackTrace(bad)));
         } finally {
             if (p != null) {
                 try { p.destroy(); } catch (Throwable ignored) {}
@@ -529,29 +560,81 @@ public final class ShellSidecar {
         }
     }
 
-    /**
-     * Drain a stream with a hard cap.
-     *
-     * The cap matters more here than on the app side: this process is uid 2000
-     * and an uncapped read of, say, {@code cat /dev/block/...} would OOM it.
-     */
-    private static Thread pump(final InputStream is, final ByteArrayOutputStream sink, final int cap) {
-        return new Thread(new Runnable() {
-            public void run() {
-                try {
-                    byte[] b = new byte[4096];
-                    int n;
-                    while ((n = is.read(b)) > 0) {
-                        if (sink.size() >= cap) {
-                            return; // stop draining; the process will block on write
+    /** 达到 cap 后继续读并丢弃，保证超时路径不会卡在写满的管道上。 */
+    private static final class OutputPump extends Thread {
+        private final InputStream stream;
+        private final int cap;
+        private final ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        private boolean truncated;
+
+        OutputPump(InputStream stream, int cap) {
+            super("sidecar-pump");
+            this.stream = stream;
+            this.cap = cap;
+            setDaemon(true);
+        }
+
+        public void run() {
+            try {
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = stream.read(b)) > 0) {
+                    synchronized (sink) {
+                        if (cap < 0) {
+                            sink.write(b, 0, n);
+                        } else if (sink.size() < cap) {
+                            int kept = Math.min(n, cap - sink.size());
+                            sink.write(b, 0, kept);
+                            if (kept < n) truncated = true;
+                        } else {
+                            truncated = true;
                         }
-                        sink.write(b, 0, Math.min(n, cap - sink.size()));
                     }
-                } catch (Throwable ignored) {
-                    // Stream closed under us — the process died. Nothing to do.
                 }
+            } catch (Throwable ignored) {
+                // A failed read means the captured bytes are incomplete even
+                // when the process itself exits zero.
+                truncated = true;
             }
-        }, "sidecar-pump");
+        }
+
+        void truncateForIncomplete() {
+            truncated = true;
+        }
+
+        byte[] bytes() {
+            synchronized (sink) { return sink.toByteArray(); }
+        }
+
+        boolean truncated() {
+            synchronized (sink) { return truncated; }
+        }
+    }
+
+    private static String resultRecord(int exit, byte[] out, byte[] err,
+            boolean outTruncated, boolean errTruncated, boolean timedOut) {
+        return resultRecord(exit, out, err, outTruncated, errTruncated, timedOut, null);
+    }
+
+    private static String resultRecord(int exit, byte[] out, byte[] err,
+            boolean outTruncated, boolean errTruncated, boolean timedOut,
+            String errorStackB64) {
+        return "RESULT\t" + exit + "\t" + b64eBytes(out) + "\t" + b64eBytes(err)
+                + "\t" + out.length + "\t" + err.length
+                + "\t" + (outTruncated ? "1" : "0")
+                + "\t" + (errTruncated ? "1" : "0")
+                + "\t" + (timedOut ? "1" : "0")
+                + (errorStackB64 == null ? "" : "\t" + errorStackB64);
+    }
+
+    private static String b64eBytes(byte[] bytes) {
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    private static String stackTrace(Throwable t) {
+        java.io.StringWriter sw = new java.io.StringWriter();
+        t.printStackTrace(new java.io.PrintWriter(sw));
+        return sw.toString();
     }
 
     // ── token ───────────────────────────────────────────────────────────────

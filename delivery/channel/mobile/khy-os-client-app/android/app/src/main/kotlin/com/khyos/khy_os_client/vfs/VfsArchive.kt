@@ -218,15 +218,21 @@ object VfsArchive {
         }
 
         target.parentFile?.mkdirs()
+        if (!target.createNewFile()) {
+            throw VfsError(VfsBridge.ERR_CONFLICT, "目标已存在：$targetV")
+        }
+        val maxEntries = call.argument<Number>("maxEntries")?.toInt() ?: Int.MAX_VALUE
+        val maxBytes = call.argument<Number>("maxBytes")?.toLong() ?: Long.MAX_VALUE
+        val budget = ArchiveCore.CreateBudget(maxEntries, maxBytes)
         val count = try {
             when (format) {
-                FORMAT_ZIP -> ArchiveCore.createZip(target, realSources)
-                else -> ArchiveCore.createTarGz(target, realSources)
+                FORMAT_ZIP -> ArchiveCore.createZip(target, realSources, budget)
+                else -> ArchiveCore.createTarGz(target, realSources, budget)
             }
         } catch (e: IOException) {
             // 写失败时把半截的包删掉：留一个坏文件比没有文件更难解释。
             target.delete()
-            throw VfsError(VfsBridge.ERR_UNKNOWN, "写入归档失败：${target.name}")
+            throw VfsError(VfsBridge.ERR_UNKNOWN, "写入归档失败：${e.message ?: target.name}")
         }
         return mapOf(
             "ok" to true,

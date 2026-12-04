@@ -1,8 +1,10 @@
 package com.khyos.khy_os_client.vfs
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -10,6 +12,8 @@ import android.os.Looper
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Base64
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import com.khyos.khy_os_client.ElevationManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -20,7 +24,9 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 /**
@@ -107,6 +113,9 @@ object VfsBridge {
     private const val READ_DEFAULT_MAX = 1024 * 1024
     private const val READ_HARD_MAX = 8 * 1024 * 1024
 
+    /** 产物独占创建上限：程序化 PNG 远小于此，避免把大文件误当图片产物。 */
+    private const val ARTIFACT_WRITE_MAX_BYTES = 16 * 1024 * 1024
+
     /** 搜索默认返回条数与硬上限。 */
     private const val SEARCH_DEFAULT_MAX = 50
     private const val SEARCH_HARD_MAX = 200
@@ -173,10 +182,11 @@ object VfsBridge {
 
     /** VFS 支持的方法名。device 通道上不认识的方法会落到这里，再落到 notImplemented。 */
     private val VFS_METHODS = setOf(
-        "status", "list", "stat", "read", "write", "mkdir", "delete", "rename",
+        "status", "list", "stat", "read", "write", "writeNew", "mkdir", "delete", "rename",
         "copy", "move", "search", "hash", "space", "mounts", "packages", "apkInfo",
         "archiveList", "archiveExtract", "archiveCreate", "analyze",
         "archiveEncrypt", "archiveDecrypt",
+        "saveArtifact", "shareArtifact",
         "watchStart", "watchStop", "watchList",
         "copyStart", "copyCancel", "copyStatus",
     )
@@ -219,6 +229,7 @@ object VfsBridge {
             "stat" -> statOp(context, call)
             "read" -> readOp(context, call)
             "write" -> writeOp(context, call)
+            "writeNew" -> writeNewOp(context, call)
             "mkdir" -> mkdirOp(context, call)
             "delete" -> deleteOp(context, call)
             "rename" -> renameOp(context, call)
@@ -238,6 +249,8 @@ object VfsBridge {
             "archiveCreate" -> VfsArchive.create(context, call)
             "archiveEncrypt" -> VfsCrypto.encrypt(context, call)
             "archiveDecrypt" -> VfsCrypto.decrypt(context, call)
+            "saveArtifact" -> saveArtifact(context, call)
+            "shareArtifact" -> shareArtifact(context, call)
             "analyze" -> VfsAnalyze.analyze(context, call)
             "watchStart" -> VfsWatcher.start(context, call)
             "watchStop" -> VfsWatcher.stop(call)
@@ -632,6 +645,147 @@ object VfsBridge {
             throw VfsError(ERR_NOT_FOUND, "父目录不存在或不可写：$vpath")
         }
         return mapOf("ok" to true, "message" to "已写入 ${bytes.size} 字节")
+    }
+
+    /** 产物独占创建：目标已存在即 conflict，写失败删除半文件。 */
+    private fun writeNewOp(context: Context, call: MethodCall): Map<String, Any> {
+        val vpath = requirePath(call)
+        val content = call.argument<String>("content")
+            ?: throw VfsError(ERR_INVALID_PATH, "缺少二进制 content")
+        val bytes = decodeBase64(content)
+        if (bytes.size > ARTIFACT_WRITE_MAX_BYTES) {
+            throw VfsError(ERR_INVALID_PATH, "产物超过 ${ARTIFACT_WRITE_MAX_BYTES / 1024 / 1024}MB 上限")
+        }
+        val real = toReal(context, vpath)
+        requireStoragePermission(context, real)
+        guardDestructive(context, vpath, real, VIA_SHELL)
+        val file = File(real)
+        requireArtifactWritablePath(context, file)
+        if (file.parentFile?.exists() != true) {
+            throw VfsError(ERR_NOT_FOUND, "父目录不存在：$vpath")
+        }
+        if (!file.createNewFile()) {
+            throw VfsError(ERR_CONFLICT, "目标已存在：$vpath")
+        }
+        try {
+            FileOutputStream(file).use { it.write(bytes) }
+        } catch (e: Exception) {
+            file.delete()
+            throw VfsError(ERR_UNKNOWN, "写入产物失败：${e.message ?: file.name}")
+        }
+        return mapOf(
+            "ok" to true,
+            "path" to toVirtual(context, file.absolutePath),
+            "size" to bytes.size.toLong(),
+            "message" to "已创建产物 ${bytes.size} 字节",
+        )
+    }
+
+    /** 保存产物副本到 Download/KhyOS，唯一命名且不覆盖。 */
+    private fun saveArtifact(context: Context, call: MethodCall): Map<String, Any> {
+        val vpath = requirePath(call)
+        val source = File(toReal(context, vpath))
+        if (!source.isFile) throw VfsError(ERR_NOT_FOUND, "产物不存在：$vpath")
+        requireStoragePermission(context, source.absolutePath)
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "KhyOS",
+        )
+        requireStoragePermission(context, dir.absolutePath)
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw VfsError(ERR_UNKNOWN, "无法创建保存目录：${dir.absolutePath}")
+        }
+        requireArtifactWritablePath(context, dir)
+        val stamp = System.currentTimeMillis()
+        val suffix = source.extension
+        val stem = if (source.nameWithoutExtension.isEmpty()) "artifact" else source.nameWithoutExtension
+        var sequence = 0
+        var target: File
+        while (true) {
+            val extra = if (sequence == 0) "" else "-$sequence"
+            target = File(dir, "$stem-$stamp$extra${if (suffix.isEmpty()) "" else ".$suffix"}")
+            if (target.createNewFile()) break
+            sequence += 1
+        }
+        try {
+            source.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw VfsError(ERR_UNKNOWN, "保存产物失败：${e.message ?: source.name}")
+        }
+        return mapOf(
+            "ok" to true,
+            "path" to toVirtual(context, target.absolutePath),
+            "name" to target.name,
+            "size" to target.length(),
+            "message" to "已保存到 ${target.absolutePath}",
+        )
+    }
+
+    /** 分享单个产物；只授予该 URI 的读权限。 */
+    private fun shareArtifact(context: Context, call: MethodCall): Map<String, Any> {
+        val vpath = requirePath(call)
+        val source = File(toReal(context, vpath))
+        if (!source.isFile) throw VfsError(ERR_NOT_FOUND, "产物不存在：$vpath")
+        val uri = try {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", source)
+        } catch (e: Exception) {
+            throw VfsError(ERR_DENIED, "无法创建分享 URI：${e.message ?: source.name}")
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = artifactMime(source)
+            putExtra(Intent.EXTRA_STREAM, uri as Uri)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, "分享产物").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val latch = CountDownLatch(1)
+        var launched = false
+        var failure = ""
+        main.post {
+            try {
+                context.startActivity(chooser)
+                launched = true
+            } catch (e: Exception) {
+                failure = e.message ?: "没有应用可以接收分享"
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(5, TimeUnit.SECONDS)
+        return if (launched) {
+            mapOf("ok" to true, "message" to "已打开系统分享选择器")
+        } else {
+            mapOf("ok" to false, "error" to ERR_UNKNOWN, "message" to failure)
+        }
+    }
+
+    private fun requireArtifactWritablePath(context: Context, file: File) {
+        val path = file.canonicalPath
+        val container = File(containerRoot(context)).canonicalPath
+        val external = Environment.getExternalStorageDirectory().canonicalPath
+        val allowed = path == container || path.startsWith("$container/") ||
+            path == external || path.startsWith("$external/")
+        if (!allowed) {
+            throw VfsError(ERR_DENIED, "产物只允许写入公共存储或 KhyOS 容器：${file.path}")
+        }
+    }
+
+    private fun artifactMime(file: File): String {
+        val ext = file.extension.lowercase()
+        return when (ext) {
+            "png", "jpg", "jpeg", "webp", "gif" -> "image/*"
+            "svg" -> "image/svg+xml"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "gz", "tgz" -> "application/gzip"
+            "txt", "md", "json", "xml", "log" -> "text/plain"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        }
     }
 
     /** base64 → 字节。解不开是参数问题，不是 IO 问题。 */

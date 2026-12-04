@@ -1,6 +1,10 @@
 package com.khyos.khy_os_client
 
+import android.app.AlarmManager
 import android.app.KeyguardManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
@@ -15,9 +19,12 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,6 +35,8 @@ import org.json.JSONObject
 import com.khyos.khy_os_client.bridge.KhyConsole
 import com.khyos.khy_os_client.bridge.LoopModes
 import com.khyos.khy_os_client.bridge.AmooLoop
+import com.khyos.khy_os_client.bridge.AmooKeepaliveChannel
+import com.khyos.khy_os_client.bridge.AmooArtifactStore
 import com.khyos.khy_os_client.bridge.AmooOpenAiServer
 import com.khyos.khy_os_client.bridge.UnifiedOverlayCoordinator
 import com.khyos.khy_os_client.bridge.BridgeService
@@ -123,6 +132,12 @@ class MainActivity : FlutterActivity() {
     @Volatile
     private var pendingTaskOpen: Map<String, String>? = null
 
+    // A due UI-task schedule woke us up. Held here (not in an intent read) for
+    // the same reason as sharedText: singleTop delivers later alarms through
+    // onNewIntent, and a cold start reads the launch intent.
+    @Volatile
+    private var pendingScheduleId: String? = null
+
     @Volatile
     private var deviceChannel: MethodChannel? = null
 
@@ -145,6 +160,7 @@ class MainActivity : FlutterActivity() {
         // 悬浮框连带拉起（BridgeService.onCreate），没有悬浮窗权限时悬浮框
         // 自己不画、桥照常工作——两者可各自存活。
         BridgeService.start(this)
+        AmooKeepaliveChannel.register(this, flutterEngine)
 
         val deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         this.deviceChannel = deviceChannel
@@ -160,7 +176,19 @@ class MainActivity : FlutterActivity() {
                 "consumeSharedText" -> consumeSharedText(result)
                 "consumePendingRoute" -> result.success(consumePendingRoute())
                 "consumePendingTaskOpen" -> result.success(consumePendingTaskOpen())
+                "consumePendingScheduleId" -> result.success(consumePendingScheduleId())
+                "scheduleUiTaskAlarm" -> result.success(scheduleUiTaskAlarm(
+                    this,
+                    call.argument<String>("id") ?: "",
+                    (call.argument<Number>("atMs") ?: 0L).toLong(),
+                    call.argument<String>("goal") ?: "",
+                ))
+                "cancelUiTaskAlarm" -> result.success(cancelUiTaskAlarm(
+                    this,
+                    call.argument<String>("id") ?: "",
+                ))
                 "isAppForeground" -> result.success(isAppForeground())
+                "deviceLockState" -> result.success(deviceLockState())
                 "processTextEntryEnabled" -> processTextEntryEnabled(result)
                 "setProcessTextEntryEnabled" -> setProcessTextEntryEnabled(
                     call.argument<Boolean>("enabled") == true, result)
@@ -180,6 +208,13 @@ class MainActivity : FlutterActivity() {
                 "getClipboard" -> getClipboard(result)
                 "setClipboard" -> setClipboard(call.argument<String>("text") ?: "", result)
                 "shareTaskStatus" -> shareTaskStatus(call.argument<String>("text") ?: "", result)
+                "shareTaskFiles" -> result.success(
+                    shareTaskFiles(
+                        this,
+                        call.argument<String>("text") ?: "",
+                        call.argument<List<String>>("paths") ?: emptyList(),
+                    ),
+                )
 
                 // --- Device ---
                 "getDeviceInfo" -> getDeviceInfo(result)
@@ -187,7 +222,27 @@ class MainActivity : FlutterActivity() {
                 "getInstalledPackages" -> getInstalledPackages(result)
 
                 // --- Accessibility Service ---
-                "isAccessibilityReady" -> result.success(mapOf("ready" to KhyAccessibilityService.isReady()))
+                "isAccessibilityReady" -> {
+                    val ready = KhyAccessibilityService.isReady()
+                    // 三态而不是两态：「没开」与「开着但服务对象不在」对用户是
+                    // 两个完全不同的下一步（去系统设置开 vs 重连/解冻），说成
+                    // 同一句就是把一个死循环交给用户。
+                    val enabled = try {
+                        AccessibilitySetup.isEnabled(this)
+                    } catch (e: Exception) {
+                        false
+                    }
+                    val status = when {
+                        ready -> "ready"
+                        enabled -> "enabled_disconnected"
+                        else -> "not_ready"
+                    }
+                    result.success(mapOf(
+                        "ready" to ready,
+                        "enabled" to enabled,
+                        "status" to status,
+                    ))
+                }
                 "openAccessibilitySettings" -> openAccessibilitySettings(result)
                 // 一键开关。写 Settings.Secure 要 uid 2000，而 MethodChannel 的
                 // handler 跑在主线程上——同步等会把 UI 占死（见下面 shell() 里
@@ -233,12 +288,14 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf("ok" to ok))
                 }
                 "openDirectory" -> openDirectory(call.argument<String>("path") ?: "", result)
+                "openFile" -> openFile(call.argument<String>("path") ?: "", result)
                 "a11yTap" -> a11yTap(
                     call.argument<Int>("x") ?: 0,
                     call.argument<Int>("y") ?: 0,
                     call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
                     result,
                 )
+                "a11yGuardedTap" -> a11yGuardedTap(call, result)
                 "a11ySwipe" -> a11ySwipe(
                     call.argument<Int>("x1") ?: 0, call.argument<Int>("y1") ?: 0,
                     call.argument<Int>("x2") ?: 0, call.argument<Int>("y2") ?: 0,
@@ -250,6 +307,23 @@ class MainActivity : FlutterActivity() {
                 "a11yFindAndLongClick" -> a11yFindAndLongClick(call.argument<String>("query") ?: "", result)
                 "a11yFindWithBounds" -> a11yFindWithBounds(call.argument<String>("query") ?: "", result)
                 "a11yDumpUi" -> a11yDumpUi(result)
+                "a11yOcr" -> a11yOcr(
+                    call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+                    result,
+                )
+                "getForegroundPackage" -> result.success(mapOf(
+                    "package" to KhyAccessibilityService.foregroundPackage(),
+                ))
+                "getDisplayInventory" -> getDisplayInventory(result)
+                "getLastTargetPackage" -> result.success(mapOf(
+                    "package" to KhyAccessibilityService.lastTargetPackage(),
+                ))
+                "setTargetPackage" -> setTargetPackage(
+                    call.argument<String>("packageName") ?: "",
+                    result,
+                )
+                "returnToTargetApp" -> returnToTargetApp(result)
+                "ensureTargetApp" -> ensureTargetApp(result)
                 "a11yListClickable" -> a11yListClickable(result)
                 "a11yTypeText" -> a11yTypeText(call.argument<String>("text") ?: "", result)
                 "a11yGlobalAction" -> a11yGlobalAction(call.argument<Int>("action") ?: 1, result)
@@ -260,6 +334,7 @@ class MainActivity : FlutterActivity() {
                 "bringAppToForeground" -> bringAppToForeground(result)
                 "a11ySetTextAndReadback" -> a11ySetTextAndReadback(call, result)
                 "a11yClickNode" -> a11yClickNode(call, result)
+                "a11yNodeAction" -> a11yNodeAction(call, result)
 
                 // --- Permissions ---
                 "checkPermissions" -> checkPermissions(result)
@@ -423,6 +498,10 @@ class MainActivity : FlutterActivity() {
 
                 // --- File System ---
                 "getWorkDir" -> result.success(workDirInfo())
+                // The Dart importer must read the same directory the writer
+                // publishes into; a second copy of this path silently turns
+                // every artifact into unverified.
+                "amooArtifactRoot" -> result.success(AmooArtifactStore.DIR)
                 "setWorkRoot" -> setWorkRoot(call.argument<String>("path"), result)
                 "fileList" -> result.success(fileList(call.argument<String>("path") ?: ""))
                 "fileRead" -> result.success(fileRead(call.argument<String>("path") ?: ""))
@@ -600,13 +679,18 @@ class MainActivity : FlutterActivity() {
                 "consoleExec" -> consoleExec(call, result)
                 "consoleTools" -> result.success(jsonToMap(KhyConsole.describeTools()))
                 "consoleHistory" -> consoleHistory(call, result)
+                "consoleRecord" -> consoleRecord(call, result)
+                "consoleValidate" -> consoleValidate(call, result)
+                "consoleAiTurn" -> consoleAiRecord(call, result, "turn")
+                "consoleAudit" -> consoleAiRecord(call, result, "audit")
                 "consoleExport" -> consoleExport(call, result)
                 "consoleFavorites" -> consoleFavorites(call, result)
-                "consoleClear" -> result.success(jsonToMap(KhyConsole.clearHistory()))
+                "consoleClear" -> consoleClear(result)
                 "consolePending" -> result.success(jsonToMap(takePendingConsoleCmd()))
                 // 令牌重置：走 exec 线程——它要写盘（.tmp + rename），平台主线程
                 // 不能背这个 IO。回执只带指纹，见 KhyConsole.resetToken。
                 "consoleResetToken" -> consoleResetToken(result)
+                "pickAttachments" -> pickAttachments(call, result)
                 "amooSummon" -> amooSummon(call, result)
 
                 // --- driver 禁用门（§5.1 第 4 条：Flutter→原生的写入通道）---
@@ -621,6 +705,11 @@ class MainActivity : FlutterActivity() {
                         result.success(mapOf("ok" to false, "message" to "driverId 为空"))
                     } else {
                         DriverGate.setEnabled(this, id, on)
+                        if (id == "amoo" && !on) {
+                            AmooApexLink.stopAsk()
+                            AmooLoop.stopAsk()
+                            AmooOpenAiServer.getInstance().stop()
+                        }
                         result.success(mapOf("ok" to true, "driverId" to id, "enabled" to on))
                     }
                 }
@@ -663,6 +752,7 @@ class MainActivity : FlutterActivity() {
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
+                KhyAccessibilityService.setTargetPackage(packageName)
                 result.success(mapOf("success" to true, "message" to "已启动 $packageName"))
             } else {
                 result.success(mapOf("success" to false, "message" to "未找到应用: $packageName"))
@@ -898,13 +988,85 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun a11yTap(x: Int, y: Int, displayId: Int, result: MethodChannel.Result) {
-        if (!KhyAccessibilityService.isReady()) {
-            result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
+    private fun openFile(path: String, result: MethodChannel.Result) {
+        val file = java.io.File(path)
+        if (!file.exists() || !file.isFile) {
+            result.success(mapOf("opened" to false, "noApp" to false, "reason" to "not_found"))
             return
         }
-        val ok = KhyAccessibilityService.instance?.tap(x, y, displayId) ?: false
-        result.success(mapOf("success" to ok, "message" to (if (ok) "已点击 ($x, $y)" else "点击失败")))
+        val mime = when (file.extension.lowercase()) {
+            "svg" -> "image/svg+xml"
+            "png", "jpg", "jpeg", "webp", "gif" -> "image/*"
+            "pdf" -> "application/pdf"
+            "txt", "md", "json", "xml", "log" -> "text/plain"
+            else -> "*/*"
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            var intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (intent.resolveActivity(packageManager) == null && mime == "image/svg+xml") {
+                intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "text/plain")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            if (intent.resolveActivity(packageManager) == null) {
+                result.success(mapOf("opened" to false, "noApp" to true, "reason" to mime))
+                return
+            }
+            startActivity(intent)
+            result.success(mapOf("opened" to true))
+        } catch (e: ActivityNotFoundException) {
+            result.success(mapOf("opened" to false, "noApp" to true))
+        } catch (e: Exception) {
+            result.success(mapOf("opened" to false, "noApp" to false, "reason" to (e.message ?: "unknown")))
+        }
+    }
+
+    private fun a11yTap(x: Int, y: Int, displayId: Int, result: MethodChannel.Result) {
+        exec.execute {
+            val ok = if (KhyAccessibilityService.isReady()) {
+                KhyAccessibilityService.instance?.tap(x, y, displayId) ?: false
+            } else {
+                false
+            }
+            runOnUiThread {
+                result.success(mapOf(
+                    "success" to ok,
+                    "message" to when {
+                        !KhyAccessibilityService.isReady() -> "无障碍服务未启用"
+                        ok -> "已点击 ($x, $y)"
+                        else -> "点击失败"
+                    },
+                ))
+            }
+        }
+    }
+
+    private fun a11yGuardedTap(call: MethodCall, result: MethodChannel.Result) {
+        exec.execute {
+            val payload = KhyAccessibilityService.instance?.guardedTap(
+                call.argument<Int>("x") ?: -1,
+                call.argument<Int>("y") ?: -1,
+                call.argument<Number>("generation")?.toLong() ?: -1L,
+                call.argument<Int>("windowId") ?: -1,
+                call.argument<String>("packageName") ?: "",
+                call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+            ) ?: mapOf(
+                "success" to false,
+                "accepted" to false,
+                "verified" to false,
+                "dispatchMayHaveOccurred" to false,
+                "code" to "service_unavailable",
+                "message" to "无障碍服务未启用",
+            )
+            runOnUiThread { result.success(payload) }
+        }
     }
 
     private fun a11ySwipe(
@@ -916,30 +1078,66 @@ class MainActivity : FlutterActivity() {
         displayId: Int,
         result: MethodChannel.Result,
     ) {
-        if (!KhyAccessibilityService.isReady()) {
-            result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
-            return
+        exec.execute {
+            val ready = KhyAccessibilityService.isReady()
+            val ok = if (ready) {
+                KhyAccessibilityService.instance?.swipe(x1, y1, x2, y2, durationMs, displayId) ?: false
+            } else {
+                false
+            }
+            runOnUiThread {
+                result.success(mapOf(
+                    "success" to ok,
+                    "message" to when {
+                        !ready -> "无障碍服务未启用"
+                        ok -> "已滑动"
+                        else -> "滑动失败"
+                    },
+                ))
+            }
         }
-        val ok = KhyAccessibilityService.instance?.swipe(x1, y1, x2, y2, durationMs, displayId) ?: false
-        result.success(mapOf("success" to ok, "message" to (if (ok) "已滑动" else "滑动失败")))
     }
 
     private fun a11yFindAndClick(query: String, result: MethodChannel.Result) {
-        if (!KhyAccessibilityService.isReady()) {
-            result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
-            return
+        exec.execute {
+            val ready = KhyAccessibilityService.isReady()
+            val ok = if (ready) {
+                KhyAccessibilityService.instance?.findAndClick(query) ?: false
+            } else {
+                false
+            }
+            runOnUiThread {
+                result.success(mapOf(
+                    "success" to ok,
+                    "message" to when {
+                        !ready -> "无障碍服务未启用"
+                        ok -> "已找到并点击"
+                        else -> "未找到匹配元素"
+                    },
+                ))
+            }
         }
-        val ok = KhyAccessibilityService.instance?.findAndClick(query) ?: false
-        result.success(mapOf("success" to ok, "message" to (if (ok) "已找到并点击" else "未找到匹配元素")))
     }
 
     private fun a11yFindAndLongClick(query: String, result: MethodChannel.Result) {
-        if (!KhyAccessibilityService.isReady()) {
-            result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
-            return
+        exec.execute {
+            val ready = KhyAccessibilityService.isReady()
+            val ok = if (ready) {
+                KhyAccessibilityService.instance?.findAndLongClick(query) ?: false
+            } else {
+                false
+            }
+            runOnUiThread {
+                result.success(mapOf(
+                    "success" to ok,
+                    "message" to when {
+                        !ready -> "无障碍服务未启用"
+                        ok -> "已长按"
+                        else -> "未找到或不可长按"
+                    },
+                ))
+            }
         }
-        val ok = KhyAccessibilityService.instance?.findAndLongClick(query) ?: false
-        result.success(mapOf("success" to ok, "message" to (if (ok) "已长按" else "未找到或不可长按")))
     }
 
     private fun a11yFindWithBounds(query: String, result: MethodChannel.Result) {
@@ -966,6 +1164,110 @@ class MainActivity : FlutterActivity() {
         }
         val dump = KhyAccessibilityService.instance?.dumpUi() ?: ""
         result.success(mapOf("success" to true, "dump" to dump))
+    }
+
+    private fun a11yOcr(displayId: Int, result: MethodChannel.Result) {
+        if (!KhyAccessibilityService.isReady()) {
+            result.success(mapOf("success" to false, "message" to "无障碍服务未启用"))
+            return
+        }
+        exec.execute {
+            val service = KhyAccessibilityService.instance
+            val metrics = service?.readDisplayMetrics(displayId)
+            val bitmap = service?.screenshotBitmap(displayId = displayId)
+            if (bitmap == null || metrics == null) {
+                bitmap?.recycle()
+                runOnUiThread {
+                    result.success(mapOf("success" to false, "message" to "OCR 截屏失败"))
+                }
+                return@execute
+            }
+            try {
+                val recognized = com.khyos.khy_os_client.bridge.ScreenOcr.recognize(
+                    bitmap,
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                )
+                // ScreenOcr speaks the console dialect (`ok`); the Flutter channel
+                // reports success through `success`, like every other a11y method.
+                val payload = jsonToMap(recognized) + mapOf("success" to true)
+                runOnUiThread { result.success(payload) }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    result.success(mapOf("success" to false, "message" to "OCR 失败：${error.message}"))
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun getDisplayInventory(result: MethodChannel.Result) {
+        exec.execute {
+            val displays = KhyAccessibilityService.listDisplays().toMutableList()
+            val sidecar = com.khyos.khy_os_client.bridge.ShellDisplayClient.status()
+            if (sidecar.optBoolean("ok", false) && sidecar.optBoolean("active", false)) {
+                val id = sidecar.optInt("displayId", -1)
+                if (id >= 0) {
+                    val lease = mapOf(
+                        "leaseActive" to true,
+                        "leaseOwnFocus" to sidecar.optBoolean("ownFocus", false),
+                        "packageName" to sidecar.optString("packageName", ""),
+                        "source" to "sidecar",
+                    )
+                    val index = displays.indexOfFirst { it["id"] == id }
+                    if (index >= 0) {
+                        displays[index] = displays[index] + lease
+                    } else {
+                        displays.add(
+                            mapOf(
+                                "id" to id,
+                                "name" to "Khy secondary display",
+                                "isDefault" to false,
+                                "isSecondary" to true,
+                                "isPrivateVirtual" to true,
+                                "width" to sidecar.optInt("width", 0),
+                                "height" to sidecar.optInt("height", 0),
+                                "rotation" to 0,
+                                "state" to 2,
+                                "ownerPackage" to sidecar.optString("packageName", ""),
+                            ) + lease,
+                        )
+                    }
+                }
+            }
+            runOnUiThread {
+                result.success(mapOf(
+                    "success" to true,
+                    "displays" to displays,
+                    "focusedDisplayId" to KhyAccessibilityService.focusedDisplayId(),
+                ))
+            }
+        }
+    }
+
+    private fun setTargetPackage(packageName: String, result: MethodChannel.Result) {
+        val ok = KhyAccessibilityService.setTargetPackage(packageName)
+        result.success(mapOf(
+            "success" to ok,
+            "package" to if (ok) packageName else KhyAccessibilityService.lastTargetPackage(),
+        ))
+    }
+
+    private fun returnToTargetApp(result: MethodChannel.Result) {
+        val ok = KhyAccessibilityService.returnToLastTarget()
+        result.success(mapOf(
+            "success" to ok,
+            "package" to KhyAccessibilityService.lastTargetPackage(),
+        ))
+    }
+
+    private fun ensureTargetApp(result: MethodChannel.Result) {
+        val ok = KhyAccessibilityService.ensureTargetForeground()
+        result.success(mapOf(
+            "success" to ok,
+            "package" to KhyAccessibilityService.lastTargetPackage(),
+        ))
     }
 
     private fun a11yListClickable(result: MethodChannel.Result) {
@@ -1053,7 +1355,26 @@ class MainActivity : FlutterActivity() {
             fingerprint = call.argument<String>("fingerprint") ?: "",
             displayId = call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
         )
-        result.success(AccessibilityPrimitives.clickNode(KhyAccessibilityService.instance, request))
+        exec.execute {
+            val response = AccessibilityPrimitives.clickNode(KhyAccessibilityService.instance, request)
+            runOnUiThread { result.success(response) }
+        }
+    }
+
+    private fun a11yNodeAction(call: MethodCall, result: MethodChannel.Result) {
+        val request = AccessibilityPrimitives.NodeActionRequest(
+            generation = (call.argument<Number>("generation"))?.toLong() ?: 0L,
+            windowId = call.argument<Int>("windowId") ?: -1,
+            packageName = call.argument<String>("packageName") ?: "",
+            nodeId = call.argument<String>("nodeId") ?: "",
+            fingerprint = call.argument<String>("fingerprint") ?: "",
+            action = call.argument<String>("action") ?: "",
+            displayId = call.argument<Int>("displayId") ?: Display.DEFAULT_DISPLAY,
+        )
+        exec.execute {
+            val response = AccessibilityPrimitives.nodeAction(KhyAccessibilityService.instance, request)
+            runOnUiThread { result.success(response) }
+        }
     }
 
     // --- Screen Capture ---
@@ -1212,6 +1533,12 @@ class MainActivity : FlutterActivity() {
         return pending
     }
 
+    private fun consumePendingScheduleId(): String? {
+        val pending = pendingScheduleId
+        pendingScheduleId = null
+        return pending
+    }
+
     private fun isAppForeground(): Boolean {
         if (!activityResumed) return false
         return try {
@@ -1220,6 +1547,31 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * Why this is a separate report from isAppForeground: the UI-agent safety
+     * policy needs the lock state even while our own activity is not resumed,
+     * and it must stop on "screen off" as well as on the lock screen. Both
+     * queries fall back to the benign value — a throwaway hard stop is worse
+     * than letting the existing package-scope check decide.
+     */
+    private fun deviceLockState(): Map<String, Boolean> {
+        val keyguardLocked = try {
+            (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+                .isKeyguardLocked
+        } catch (_: Exception) {
+            false
+        }
+        val screenOn = try {
+            (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        } catch (_: Exception) {
+            true
+        }
+        return mapOf(
+            "keyguardLocked" to keyguardLocked,
+            "screenOn" to screenOn,
+        )
     }
 
     /** Capture only an explicit task-open tap; terminal snapshots never call this. */
@@ -1233,6 +1585,13 @@ class MainActivity : FlutterActivity() {
             "runId" to runId,
             "terminalEventId" to terminalEventId,
         )
+    }
+
+    /** Capture a due-schedule wake-up from either launch path. */
+    private fun capturePendingSchedule(intent: Intent?) {
+        if (intent == null) return
+        val id = intent.getStringExtra(EXTRA_SCHEDULE_ID)?.takeIf { it.isNotBlank() } ?: return
+        pendingScheduleId = id
     }
 
     override fun onResume() {
@@ -1384,6 +1743,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         capturePendingConsoleCmd(intent)
         capturePendingTaskOpen(intent)
+        capturePendingSchedule(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1395,6 +1755,7 @@ class MainActivity : FlutterActivity() {
         capturePendingConsoleCmd(intent)
         val previousTaskOpen = pendingTaskOpen
         capturePendingTaskOpen(intent)
+        capturePendingSchedule(intent)
         if (pendingTaskOpen != null && pendingTaskOpen != previousTaskOpen) {
             deviceChannel?.invokeMethod("onPendingTaskOpen", pendingTaskOpen)
         }
@@ -1410,6 +1771,9 @@ class MainActivity : FlutterActivity() {
      * 所以这不是一条绕过确认的通道。
      */
     private var pendingConsoleCmd: String? = null
+    private var pendingAttachmentResult: MethodChannel.Result? = null
+    private var pendingAttachmentKind = "file"
+    private data class PickedDoc(val name: String, val size: Long, val mime: String)
 
     /** 从 intent 里接一条待预填的命令（只预填，不执行）。 */
     private fun capturePendingConsoleCmd(i: Intent?) {
@@ -1453,15 +1817,19 @@ class MainActivity : FlutterActivity() {
     private fun consoleExec(call: MethodCall, result: MethodChannel.Result) {
         val json = call.argument<String>("json") ?: ""
         val origin = call.argument<String>("origin") ?: KhyConsole.ORIGIN_MANUAL
+        val intentId = call.argument<String>("intent_id") ?: ""
+        val suggestionId = call.argument<String>("suggestion_id") ?: ""
+        val rawSha256 = call.argument<String>("raw_sha256") ?: ""
         exec.execute {
             val out = try {
-                KhyConsole.exec(origin, json)
+                KhyConsole.exec(origin, json, intentId, suggestionId, rawSha256, true)
             } catch (t: Throwable) {
                 JSONObject()
                     .put("ok", false)
                     .put("status", KhyConsole.STATUS_EXEC_ERROR)
                     .put("error_class", KhyConsole.STATUS_EXEC_ERROR)
                     .put("error", "控制台内部异常：${t.javaClass.simpleName}: ${t.message}")
+                    .put("error_stack", android.util.Log.getStackTraceString(t))
                     .put("tool", "")
                     .put("args", JSONObject())
                     .put("result", JSONObject())
@@ -1476,6 +1844,234 @@ class MainActivity : FlutterActivity() {
      * 与 consoleExec 一样走 exec 线程：resetToken 里有一次原子写盘，平台主线程
      * 不能背。回执只带新旧指纹，见 KhyConsole.resetToken 的契约。
      */
+    private fun pickAttachments(call: MethodCall, result: MethodChannel.Result) {
+        if (pendingAttachmentResult != null) {
+            result.error("already_pending", "已有附件选择正在进行", null)
+            return
+        }
+        val kind = call.argument<String>("kind") ?: "file"
+        pendingAttachmentKind = if (kind in setOf("image", "archive", "file", "project")) kind else "file"
+        pendingAttachmentResult = result
+        val intent = if (pendingAttachmentKind == "project") {
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                when (pendingAttachmentKind) {
+                    "image" -> {
+                        type = "image/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    "archive" -> {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                            "application/zip", "application/x-zip-compressed",
+                            "application/x-tar", "application/gzip", "application/x-gzip",
+                            "application/x-7z-compressed", "application/vnd.rar", "application/x-rar"
+                        ))
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    else -> {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                }
+            }
+        }
+        try {
+            startActivityForResult(intent, REQ_PICK_ATTACHMENTS)
+        } catch (t: Throwable) {
+            pendingAttachmentResult = null
+            result.error("picker_unavailable", "系统附件选择器不可用：${t.message}", null)
+        }
+    }
+
+    private fun finishAttachmentPick(data: Intent?) {
+        val result = pendingAttachmentResult ?: return
+        val kind = pendingAttachmentKind
+        pendingAttachmentResult = null
+        if (kind == "project") {
+            val treeUri = data?.data
+            if (treeUri == null) {
+                result.success(mapOf("ok" to true, "cancelled" to true, "attachments" to emptyList<Map<String, Any?>>()))
+                return
+            }
+            exec.execute { copyPickedProject(treeUri, result) }
+            return
+        }
+        val uris = ArrayList<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+        } else {
+            data?.data?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) {
+            result.success(mapOf("ok" to true, "cancelled" to true, "attachments" to emptyList<Map<String, Any?>>()))
+            return
+        }
+        exec.execute { copyPickedFiles(uris.take(5), kind, result) }
+    }
+
+    private fun copyPickedFiles(uris: List<Uri>, requestedKind: String, result: MethodChannel.Result) {
+        try {
+            val dir = File(filesDir, "chat_attachments/${System.currentTimeMillis()}")
+            if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("无法创建附件目录")
+            val out = ArrayList<Map<String, Any?>>()
+            var total = 0L
+            for (uri in uris) {
+                val doc = queryPickedDoc(uri)
+                if (doc.size > 64 * 1024 * 1024 || total + doc.size > 128 * 1024 * 1024) {
+                    throw IllegalStateException("附件超过 128MB 总限制")
+                }
+                val target = uniqueTarget(dir, safeAttachmentName(doc.name))
+                copyUriToFile(uri, target)
+                total += target.length()
+                val type = when {
+                    requestedKind == "archive" || isArchiveName(doc.name, doc.mime) -> "archive"
+                    doc.mime.startsWith("image/") -> "image"
+                    else -> "file"
+                }
+                out.add(mapOf(
+                    "id" to "att-${System.currentTimeMillis()}-${out.size}",
+                    "name" to doc.name,
+                    "path" to target.absolutePath,
+                    "mimeType" to doc.mime,
+                    "size" to target.length(),
+                    "itemCount" to 1,
+                    "type" to type,
+                ))
+            }
+            runOnUiThread { result.success(mapOf("ok" to true, "cancelled" to false, "attachments" to out)) }
+        } catch (t: Throwable) {
+            runOnUiThread { result.error("copy_failed", "附件复制失败：${t.message}", null) }
+        }
+    }
+
+    private fun copyPickedProject(treeUri: Uri, result: MethodChannel.Result) {
+        try {
+            val rootId = android.provider.DocumentsContract.getDocumentId(treeUri)
+            val rootUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+            val rootDoc = queryPickedDoc(rootUri)
+            val dir = File(filesDir, "chat_attachments/${System.currentTimeMillis()}")
+            if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("无法创建附件目录")
+            val projectDir = File(dir, safeAttachmentName(rootDoc.name.ifEmpty { "project" }))
+            if (!projectDir.exists() && !projectDir.mkdirs()) throw IllegalStateException("无法创建项目目录")
+            val counters = ProjectCopyCounters()
+            copyProjectTree(treeUri, rootUri, projectDir, counters, 0)
+            val attachment = mapOf(
+                "id" to "att-${System.currentTimeMillis()}-project",
+                "name" to rootDoc.name.ifEmpty { "project" },
+                "path" to projectDir.absolutePath,
+                "mimeType" to "inode/directory",
+                "size" to counters.bytes,
+                "itemCount" to counters.files,
+                "type" to "project",
+            )
+            runOnUiThread {
+                result.success(mapOf("ok" to true, "cancelled" to false, "attachments" to listOf(attachment)))
+            }
+        } catch (t: Throwable) {
+            runOnUiThread { result.error("copy_failed", "项目文件夹复制失败：${t.message}", null) }
+        }
+    }
+
+    private data class ProjectCopyCounters(var files: Int = 0, var bytes: Long = 0)
+
+    private fun copyProjectTree(
+        treeUri: Uri,
+        documentUri: Uri,
+        targetDir: File,
+        counters: ProjectCopyCounters,
+        depth: Int,
+    ) {
+        if (depth > 12) throw IllegalStateException("项目目录层级超过 12 层")
+        val documentId = android.provider.DocumentsContract.getDocumentId(documentUri)
+        val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+        val columns = arrayOf(
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+        )
+        val cursor = contentResolver.query(childrenUri, columns, null, null, null)
+            ?: throw IllegalStateException("无法读取项目目录")
+        cursor.use {
+            while (cursor.moveToNext()) {
+                val childId = cursor.getString(0)
+                val name = cursor.getString(1) ?: "item"
+                val mime = cursor.getString(2) ?: "application/octet-stream"
+                val size = if (cursor.isNull(3)) 0L else cursor.getLong(3)
+                val childUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                    val childDir = File(targetDir, safeAttachmentName(name))
+                    if (!childDir.exists() && !childDir.mkdirs()) throw IllegalStateException("无法创建目录：$name")
+                    copyProjectTree(treeUri, childUri, childDir, counters, depth + 1)
+                } else {
+                    counters.files++
+                    if (counters.files > 500) throw IllegalStateException("项目文件超过 500 个")
+                    counters.bytes += size
+                    if (counters.bytes > 128 * 1024 * 1024) throw IllegalStateException("项目超过 128MB")
+                    val target = uniqueTarget(targetDir, safeAttachmentName(name))
+                    copyUriToFile(childUri, target)
+                    counters.bytes += target.length() - size
+                }
+            }
+        }
+    }
+
+    private fun queryPickedDoc(uri: Uri): PickedDoc {
+        var name = "attachment"
+        var size = 0L
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (cursor.moveToFirst()) {
+                if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+            }
+        }
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        return PickedDoc(name, size, mime)
+    }
+
+    private fun copyUriToFile(uri: Uri, target: File) {
+        contentResolver.openInputStream(uri)?.use { input ->
+            java.io.FileOutputStream(target).use { output ->
+                val buffer = ByteArray(8192)
+                var n: Int
+                while (input.read(buffer).also { n = it } > 0) output.write(buffer, 0, n)
+            }
+        } ?: throw IllegalStateException("无法读取附件")
+    }
+
+    private fun safeAttachmentName(name: String): String {
+        val safe = name.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").ifEmpty { "attachment" }
+        return if (safe == "." || safe == "..") "item" else safe
+    }
+
+    private fun uniqueTarget(dir: File, name: String): File {
+        var target = File(dir, name)
+        if (!target.exists()) return target
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var index = 1
+        while (target.exists()) {
+            target = File(dir, "$stem-$index$ext")
+            index++
+        }
+        return target
+    }
+
+    private fun isArchiveName(name: String, mime: String): Boolean {
+        val lower = name.lowercase()
+        return mime.contains("zip") || mime.contains("tar") || mime.contains("gzip") ||
+            mime.contains("7z") || mime.contains("rar") || lower.endsWith(".zip") ||
+            lower.endsWith(".tar") || lower.endsWith(".gz") || lower.endsWith(".7z") ||
+            lower.endsWith(".rar")
+    }
+
     private fun consoleResetToken(result: MethodChannel.Result) {
         exec.execute {
             val out = try {
@@ -1492,8 +2088,47 @@ class MainActivity : FlutterActivity() {
 
     private fun consoleHistory(call: MethodCall, result: MethodChannel.Result) {
         val limit = (call.argument<Number>("limit"))?.toInt() ?: 100
+        val kind = call.argument<String>("kind") ?: KhyConsole.RECORD_COMMAND
         exec.execute {
-            val out = KhyConsole.history(limit)
+            val out = KhyConsole.history(limit, kind)
+            runOnUiThread { result.success(jsonToMap(out)) }
+        }
+    }
+
+    private fun consoleRecord(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<String>("id") ?: ""
+        exec.execute {
+            val out = KhyConsole.record(id)
+            runOnUiThread { result.success(jsonToMap(out)) }
+        }
+    }
+
+    private fun consoleValidate(call: MethodCall, result: MethodChannel.Result) {
+        val json = call.argument<String>("json") ?: ""
+        exec.execute {
+            val out = KhyConsole.validateOnly(json)
+            runOnUiThread { result.success(jsonToMap(out)) }
+        }
+    }
+
+    private fun consoleAiRecord(call: MethodCall, result: MethodChannel.Result, kind: String) {
+        val record = call.argument<Map<String, Any?>>("record")
+        if (record == null) {
+            result.success(mapOf("ok" to false, "shared" to false, "error" to "record_missing"))
+            return
+        }
+        exec.execute {
+            val json = JSONObject(record)
+            if (kind == "audit") json.put("record_kind", KhyConsole.RECORD_AI_AUDIT)
+            else json.put("record_kind", KhyConsole.RECORD_AI_TURN)
+            val out = KhyConsole.appendAiRecord(json)
+            runOnUiThread { result.success(jsonToMap(out)) }
+        }
+    }
+
+    private fun consoleClear(result: MethodChannel.Result) {
+        exec.execute {
+            val out = KhyConsole.clearHistory()
             runOnUiThread { result.success(jsonToMap(out)) }
         }
     }
@@ -1663,6 +2298,14 @@ class MainActivity : FlutterActivity() {
                     putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                 }
                 startForegroundService(intent)
+            }
+        }
+        if (requestCode == REQ_PICK_ATTACHMENTS) {
+            if (resultCode == RESULT_OK) finishAttachmentPick(data)
+            else {
+                val pending = pendingAttachmentResult
+                pendingAttachmentResult = null
+                pending?.success(mapOf("ok" to true, "cancelled" to true, "attachments" to emptyList<Map<String, Any?>>()))
             }
         }
         if (requestCode == REQ_AMOO_MITM_VPN) {
@@ -2470,10 +3113,21 @@ class MainActivity : FlutterActivity() {
             true
         }
         val a11yGranted = KhyAccessibilityService.isReady()
+        // 「在系统里开着」与「服务对象在」是两件事。前者读 Settings.Secure，
+        // 后者要等系统把服务绑定起来。只报后者时，一个被后台冻结（服务对象
+        // 没了但设置里仍启用）的服务会被说成「缺少无障碍」——用户进系统设置
+        // 一看明明是开的，于是无从下手。两个都给出去，UI 才能说清是「没开」
+        // 还是「开了但没连上」。
+        val a11yEnabled = try {
+            AccessibilitySetup.isEnabled(ctx)
+        } catch (e: Exception) {
+            false
+        }
         result.success(mapOf(
             "notifications" to notifGranted,
             "overlay" to overlayGranted,
-            "accessibility" to a11yGranted
+            "accessibility" to a11yGranted,
+            "accessibilityEnabled" to a11yEnabled
         ))
     }
 
@@ -3460,6 +4114,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_NOTIF = 1002
         private const val REQ_VPN = 1003
         private const val REQ_AMOO_MITM_VPN = 1004
+        private const val REQ_PICK_ATTACHMENTS = 1005
 
         /**
          * Also used by the native overlay's share button. The chooser is never
@@ -3477,6 +4132,61 @@ class MainActivity : FlutterActivity() {
                 }
                 context.startActivity(chooser)
                 mapOf("success" to true)
+            } catch (e: Exception) {
+                mapOf("success" to false, "message" to "分享失败: ${e.message}")
+            }
+        }
+
+        /**
+         * 分享任务报告 + 回放截图。
+         *
+         * 只由用户明确点按触发（报告页会先弹二次确认）。URI 用 FileProvider
+         * 逐个签发读权限，不暴露目录；路径必须已在 files-path/external-path
+         * 白名单内，否则 getUriForFile 抛异常，该张跳过。
+         */
+        @JvmStatic
+        fun shareTaskFiles(
+            context: Context,
+            text: String,
+            paths: List<String>,
+        ): Map<String, Any> {
+            val uris = paths.mapNotNull { path ->
+                try {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        java.io.File(path),
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            return try {
+                val send = Intent(
+                    if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND,
+                ).apply {
+                    type = if (uris.isEmpty()) "text/plain" else "image/jpeg"
+                    if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+                    when (uris.size) {
+                        0 -> Unit
+                        1 -> putExtra(Intent.EXTRA_STREAM, uris.first())
+                        else -> putParcelableArrayListExtra(
+                            Intent.EXTRA_STREAM,
+                            ArrayList(uris),
+                        )
+                    }
+                    if (uris.isNotEmpty()) {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        clipData = ClipData.newRawUri("", uris.first()).apply {
+                            for (uri in uris.drop(1)) addItem(ClipData.Item(uri))
+                        }
+                    }
+                }
+                val chooser = Intent.createChooser(send, "分享任务回放").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+                mapOf("success" to true, "files" to uris.size)
             } catch (e: Exception) {
                 mapOf("success" to false, "message" to "分享失败: ${e.message}")
             }
@@ -3512,6 +4222,124 @@ class MainActivity : FlutterActivity() {
         private const val EXTRA_TASK_ID = "khy_task_id"
         private const val EXTRA_RUN_ID = "khy_run_id"
         private const val EXTRA_TERMINAL_EVENT_ID = "khy_terminal_event_id"
+
+        // 定时 UI 任务：AlarmManager 到点唤醒，再由 Dart 调度器走同一条
+        // 安全管线执行。EXTRA 名与 UiTaskAlarmReceiver 一致。
+        const val EXTRA_SCHEDULE_ID = "khy_schedule_id"
+        const val EXTRA_SCHEDULE_GOAL = "khy_schedule_goal"
+        private const val SCHEDULE_CHANNEL_ID = "ui_task_schedule"
+        private const val SCHEDULE_REQ_BASE = 2100
+
+        private fun scheduleRequestCode(id: String): Int =
+            SCHEDULE_REQ_BASE + (id.hashCode() and 0x7fffffff) % 100000
+
+        private fun scheduleAlarmIntent(context: Context, id: String, goal: String): Intent =
+            Intent(context, UiTaskAlarmReceiver::class.java).apply {
+                putExtra(EXTRA_SCHEDULE_ID, id)
+                putExtra(EXTRA_SCHEDULE_GOAL, goal)
+            }
+
+        /**
+         * 精确到点唤醒；没有精确闹钟权限时降级为非精确（系统仍会尽快唤醒），
+         * 并用 `exact` 如实回报，界面才能告诉用户会不会晚几分钟。
+         */
+        @JvmStatic
+        fun scheduleUiTaskAlarm(
+            context: Context,
+            id: String,
+            atMs: Long,
+            goal: String,
+        ): Map<String, Any> {
+            if (id.isBlank() || atMs <= 0L) {
+                return mapOf("success" to false, "message" to "invalid_schedule")
+            }
+            return try {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    scheduleRequestCode(id),
+                    scheduleAlarmIntent(context, id, goal),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val exact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    am.canScheduleExactAlarms()
+                } else {
+                    true
+                }
+                if (exact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+                }
+                mapOf("success" to true, "exact" to exact)
+            } catch (e: Exception) {
+                mapOf("success" to false, "message" to (e.message ?: "schedule_failed"))
+            }
+        }
+
+        @JvmStatic
+        fun cancelUiTaskAlarm(context: Context, id: String): Map<String, Any> {
+            if (id.isBlank()) return mapOf("success" to false)
+            return try {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    scheduleRequestCode(id),
+                    scheduleAlarmIntent(context, id, ""),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                am.cancel(pi)
+                pi.cancel()
+                mapOf("success" to true)
+            } catch (e: Exception) {
+                mapOf("success" to false, "message" to (e.message ?: "cancel_failed"))
+            }
+        }
+
+        /**
+         * 没有悬浮窗权限时系统会静默拦掉后台拉起 Activity，此时改发一条
+         * 高优先级通知。用户点开才执行——不把"没跑"说成"跑过了"。
+         */
+        @JvmStatic
+        fun postScheduleNotification(context: Context, id: String, goal: String) {
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    nm.getNotificationChannel(SCHEDULE_CHANNEL_ID) == null
+                ) {
+                    nm.createNotificationChannel(
+                        NotificationChannel(
+                            SCHEDULE_CHANNEL_ID,
+                            "定时任务",
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ),
+                    )
+                }
+                val open = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_SCHEDULE_ID, id)
+                }
+                val pi = PendingIntent.getActivity(
+                    context,
+                    scheduleRequestCode(id),
+                    open,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val text = if (goal.isBlank()) "定时任务到点，点按查看" else "定时任务到点：$goal"
+                val notification = NotificationCompat.Builder(context, SCHEDULE_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle("khy-os 定时任务")
+                    .setContentText(text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build()
+                nm.notify(scheduleRequestCode(id), notification)
+            } catch (_: Exception) {
+                // 通知发不出去时没有第二条通道；静默失败，下一轮调度会重试。
+            }
+        }
 
         // 悬浮窗等 App 外入口发来的「接下来要开哪一页」。事件不是状态：consume
         // 即清空（同 consumeSharedText 的契约），重放旧路由会把用户拽回他不想去

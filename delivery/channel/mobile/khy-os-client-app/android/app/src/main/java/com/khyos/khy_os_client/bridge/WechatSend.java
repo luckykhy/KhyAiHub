@@ -341,11 +341,8 @@ public final class WechatSend {
     }
 
     private static boolean click(KhyAccessibilityService service, NodeInfo n) {
-        if (n == null) return false;
-        try {
-            if (n.node.isClickable() && n.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
-        } catch (Throwable ignored) {}
-        return service.tap(n.centerX(), n.centerY(), activeDisplay);
+        if (n == null || service == null) return false;
+        return service.clickNode(n.node, activeDisplay);
     }
 
     private static String foregroundPackage(KhyAccessibilityService service) {
