@@ -192,7 +192,10 @@ final class TaskStateMachine {
       CallExecutionState.rejected =>
         from == CallExecutionState.planned ||
             from == CallExecutionState.authorized ||
-            from == CallExecutionState.dispatched,
+            from == CallExecutionState.dispatched ||
+            // The adapter was entered but reported an explicit refusal with no
+            // dispatch (dispatchMayHaveOccurred == false): a known non-effect.
+            from == CallExecutionState.executing,
       CallExecutionState.outcomeUncertain =>
         from == CallExecutionState.dispatched ||
             from == CallExecutionState.executing ||

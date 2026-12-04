@@ -30,8 +30,9 @@ class FileService {
   /// 少传一次就静默落回私有目录，而界面上看不出任何差别。
   static Future<Map<String, dynamic>> setWorkRoot(String? path) async {
     try {
-      final result =
-          await _channel.invokeMethod('setWorkRoot', {'path': path ?? ''});
+      final result = await _channel.invokeMethod('setWorkRoot', {
+        'path': path ?? '',
+      });
       return _mapResult(result as Map);
     } catch (_) {
       return {'ok': false, 'error': 'channel error'};
@@ -48,10 +49,32 @@ class FileService {
   /// 后者该改用复制路径。
   static Future<Map<String, dynamic>> openDirectory(String path) async {
     try {
-      final result = await _channel.invokeMethod('openDirectory', {'path': path});
+      final result = await _channel.invokeMethod('openDirectory', {
+        'path': path,
+      });
       return _mapResult(result as Map);
     } catch (_) {
       return {'opened': false, 'noApp': false, 'reason': 'channel error'};
+    }
+  }
+
+  /// 用系统应用打开一个本地文件。
+  static Future<Map<String, dynamic>> openFile(String path) async {
+    try {
+      final result = await _channel.invokeMethod('openFile', {'path': path});
+      return _mapResult(result as Map);
+    } catch (_) {
+      return {'opened': false, 'noApp': false, 'reason': 'channel error'};
+    }
+  }
+
+  /// 用系统浏览器打开一个 URL。
+  static Future<Map<String, dynamic>> openUrl(String url) async {
+    try {
+      final result = await _channel.invokeMethod('openUrl', {'url': url});
+      return _mapResult(result as Map);
+    } catch (_) {
+      return {'success': false, 'message': 'channel error'};
     }
   }
 
@@ -76,7 +99,10 @@ class FileService {
   }
 
   /// Write a file (relative path + content)
-  static Future<Map<String, dynamic>> writeFile(String path, String content) async {
+  static Future<Map<String, dynamic>> writeFile(
+    String path,
+    String content,
+  ) async {
     try {
       final result = await _channel.invokeMethod('fileWrite', {
         'path': path,
@@ -91,7 +117,9 @@ class FileService {
   /// Create a directory
   static Future<Map<String, dynamic>> createDir(String path) async {
     try {
-      final result = await _channel.invokeMethod('fileCreateDir', {'path': path});
+      final result = await _channel.invokeMethod('fileCreateDir', {
+        'path': path,
+      });
       return _mapResult(result as Map);
     } catch (_) {
       return {'success': false, 'error': 'channel error'};

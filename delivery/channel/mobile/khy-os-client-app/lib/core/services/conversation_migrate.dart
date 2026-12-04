@@ -32,32 +32,35 @@ class ChatTurn {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'session_id': sessionId,
-        'role': role,
-        'content': content,
-        'ts': ts.toIso8601String(),
-        'meta': meta,
-      };
+    'id': id,
+    'session_id': sessionId,
+    'role': role,
+    'content': content,
+    'ts': ts.toIso8601String(),
+    'meta': meta,
+  };
 
   /// 容错解析：值来自文件，可能被手改或写坏。`as` 强转会抛，异常穿过 load()
   /// 打到界面上就是「一开会话列表白屏」——同层 ChatMsg.fromJson 的策略是
   /// 不抛、按缺省走，这里照做。
   factory ChatTurn.fromJson(Map<String, dynamic> json) => ChatTurn(
-        id: (json['id'] ?? '').toString(),
-        sessionId: (json['session_id'] ?? '').toString(),
-        role: (json['role'] ?? '').toString(),
-        content: (json['content'] ?? '').toString(),
-        ts: DateTime.tryParse((json['ts'] ?? '').toString()) ?? DateTime.now(),
-        meta: json['meta'] is Map ? Map<String, Object?>.from(json['meta'] as Map) : const {},
-      );
+    id: (json['id'] ?? '').toString(),
+    sessionId: (json['session_id'] ?? '').toString(),
+    role: (json['role'] ?? '').toString(),
+    content: (json['content'] ?? '').toString(),
+    ts: DateTime.tryParse((json['ts'] ?? '').toString()) ?? DateTime.now(),
+    meta: json['meta'] is Map
+        ? Map<String, Object?>.from(json['meta'] as Map)
+        : const {},
+  );
 }
 
 /// JSONL 编解码：一行一轮次。坏行跳过而不是毒化整份——T4 要求外部工具
 /// 拿到残缺文件也能读出事发前的内容。
 class ConversationTurnCodec {
   static String encodeJsonl(List<ChatTurn> turns) =>
-      turns.map((t) => jsonEncode(t.toJson())).join('\n') + (turns.isEmpty ? '' : '\n');
+      turns.map((t) => jsonEncode(t.toJson())).join('\n') +
+      (turns.isEmpty ? '' : '\n');
 
   static List<ChatTurn> decodeJsonl(String text) {
     final out = <ChatTurn>[];
@@ -65,7 +68,8 @@ class ConversationTurnCodec {
       if (line.trim().isEmpty) continue;
       try {
         final decoded = jsonDecode(line);
-        if (decoded is Map) out.add(ChatTurn.fromJson(decoded.cast<String, dynamic>()));
+        if (decoded is Map)
+          out.add(ChatTurn.fromJson(decoded.cast<String, dynamic>()));
       } catch (_) {
         // 坏行跳过。整份解析失败会让「读得出前 999 条」变成「一条都读不出」。
       }
@@ -80,14 +84,19 @@ class ConversationMigrate {
   /// 不开新必填字段。legacy 消息没有 driver 信息——meta['driver'] 留空，
   /// 这正是「缺 amoo 专属字段不影响读取」的现状证据。
   static List<ChatTurn> fromLegacyConversation(Conversation conv) {
-    return conv.messages.map((m) => fromLegacyMsg(m, sessionId: conv.id)).toList();
+    return conv.messages
+        .map((m) => fromLegacyMsg(m, sessionId: conv.id))
+        .toList();
   }
 
   static ChatTurn fromLegacyMsg(ChatMsg m, {required String sessionId}) {
+    final storedId = m.id?.trim();
     return ChatTurn(
-      // id 由 (session, ts, role) 决定而不是随机数：同一条 legacy 迁移两次
-      // 得到同一个 id，重放/对账才不会每次都是新轮次。
-      id: '${sessionId}_${m.timestamp.millisecondsSinceEpoch}_${m.role}',
+      // 新记录保留稳定消息 ID；旧记录没有 id 时保持原有确定性复合 ID，
+      // 避免历史 JSONL 的外部对账键无意义地漂移。
+      id: storedId != null && storedId.isNotEmpty
+          ? storedId
+          : '${sessionId}_${m.timestamp.millisecondsSinceEpoch}_${m.role}',
       sessionId: sessionId,
       role: m.role,
       content: m.content,
@@ -95,6 +104,7 @@ class ConversationMigrate {
       meta: {
         if (m.reasoning != null) 'reasoning': m.reasoning,
         if (m.toolCalls != null) 'tool_calls': m.toolCalls,
+        if (m.artifacts != null) 'artifacts': m.artifacts,
       },
     );
   }
@@ -142,5 +152,6 @@ class ConversationJsonlStore {
   }
 
   /// 显式导出：返回导出文件路径（T4 判据的取证对象）。
-  Future<String> exportPath(String sessionId) async => (await _fileFor(sessionId)).path;
+  Future<String> exportPath(String sessionId) async =>
+      (await _fileFor(sessionId)).path;
 }

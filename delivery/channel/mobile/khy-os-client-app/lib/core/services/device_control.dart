@@ -65,6 +65,15 @@ class AccessibilitySetupResult {
   }
 }
 
+/// Native accessibility readiness, kept distinct from a failed probe.
+///
+/// [enabledDisconnected] is the third state the probe used to collapse into
+/// [notReady]: the service is listed as enabled in system settings, but the
+/// system has not bound it (typically because the process was frozen or killed
+/// in the background). Saying "未启用" there sends the user to a settings page
+/// that already shows the switch on, which is a dead end.
+enum AccessibilityStatus { unknown, ready, notReady, enabledDisconnected }
+
 /// Device control service - bridges Dart to Android native code
 /// Supports: App/URL, Clipboard, Device info, Accessibility, Screen capture, Shell
 class DeviceControl {
@@ -241,15 +250,33 @@ class DeviceControl {
 
   // ==================== Accessibility Service ====================
 
-  /// Check if accessibility service is ready
-  static Future<bool> isAccessibilityReady() async {
+  /// Read the native readiness snapshot without conflating failure with "off".
+  static Future<AccessibilityStatus> accessibilityStatus() async {
     try {
       final result = await _channel.invokeMethod('isAccessibilityReady');
-      return result['ready'] == true;
-    } catch (e) {
-      return false;
+      if (result is! Map) return AccessibilityStatus.unknown;
+      final ready = result['ready'];
+      final status = result['status'];
+      if (ready == true && status == 'ready') {
+        return AccessibilityStatus.ready;
+      }
+      if (ready == false && status == 'not_ready') {
+        return AccessibilityStatus.notReady;
+      }
+      if (ready == false && status == 'enabled_disconnected') {
+        return AccessibilityStatus.enabledDisconnected;
+      }
+      return AccessibilityStatus.unknown;
+    } catch (_) {
+      // PlatformException, MissingPluginException and malformed payloads all
+      // mean the probe did not establish a state, not that access was denied.
+      return AccessibilityStatus.unknown;
     }
   }
+
+  /// Fail-closed compatibility wrapper for callers that only need a gate.
+  static Future<bool> isAccessibilityReady() async =>
+      await accessibilityStatus() == AccessibilityStatus.ready;
 
   /// Open accessibility settings to enable the service
   static Future<void> openAccessibilitySettings() async {
@@ -396,6 +423,51 @@ class DeviceControl {
     }
   }
 
+  /// Tap only when the observed window is still current.
+  ///
+  /// The native side rechecks generation, window and package before dispatch and
+  /// preserves uncertainty when the gesture callback is cancelled or times out.
+  static Future<Map<String, dynamic>> a11yGuardedTap({
+    required int x,
+    required int y,
+    required int generation,
+    required int windowId,
+    required String packageName,
+    int? displayId,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11yGuardedTap',
+        {
+          'x': x,
+          'y': y,
+          'generation': generation,
+          'windowId': windowId,
+          'packageName': packageName,
+          'displayId': ?displayId,
+        },
+      );
+      return result == null
+          ? const {
+              'success': false,
+              'accepted': false,
+              'verified': false,
+              'dispatchMayHaveOccurred': true,
+              'code': 'malformed_response',
+            }
+          : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {
+        'success': false,
+        'accepted': false,
+        'verified': false,
+        'dispatchMayHaveOccurred': true,
+        'code': 'channel_error',
+        'message': '$e',
+      };
+    }
+  }
+
   /// Swipe gesture via accessibility service.
   static Future<bool> a11ySwipe(
     int x1,
@@ -471,6 +543,75 @@ class DeviceControl {
       return result['dump'] ?? '';
     } catch (e) {
       return '';
+    }
+  }
+
+  /// Bundled Chinese/Latin OCR over an accessibility screenshot.
+  static Future<Map<String, dynamic>> a11yOcr({int? displayId}) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11yOcr',
+        {'displayId': ?displayId},
+      );
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {'success': false, 'message': '$e'};
+    }
+  }
+
+  static Future<String> foregroundPackage() async {
+    try {
+      final result = await _channel.invokeMethod('getForegroundPackage');
+      return result['package']?.toString() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<Map<String, dynamic>> displayInventory() async {
+    try {
+      final result = await _channel.invokeMethod('getDisplayInventory');
+      return result == null ? const {} : Map<String, dynamic>.from(result);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<String> lastTargetPackage() async {
+    try {
+      final result = await _channel.invokeMethod('getLastTargetPackage');
+      return result['package']?.toString() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<bool> setTargetPackage(String packageName) async {
+    try {
+      final result = await _channel.invokeMethod('setTargetPackage', {
+        'packageName': packageName,
+      });
+      return result['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> returnToTargetApp() async {
+    try {
+      final result = await _channel.invokeMethod('returnToTargetApp');
+      return result['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> ensureTargetApp() async {
+    try {
+      final result = await _channel.invokeMethod('ensureTargetApp');
+      return result['success'] == true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -694,6 +835,56 @@ class DeviceControl {
     }
   }
 
+  /// Run one structured action on a fingerprinted node.
+  ///
+  /// [action] is one of `scroll_forward`, `scroll_backward`, or `long_click`.
+  /// The native result is preserved verbatim so callers can distinguish an
+  /// accepted action from a rejected or unknown dispatch.
+  static Future<Map<String, dynamic>> a11yNodeAction({
+    required int generation,
+    required int windowId,
+    required String packageName,
+    required String nodeId,
+    required String fingerprint,
+    required String action,
+    int? displayId,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'a11yNodeAction',
+        {
+          'generation': generation,
+          'windowId': windowId,
+          'packageName': packageName,
+          'nodeId': nodeId,
+          'fingerprint': fingerprint,
+          'action': action,
+          'displayId': ?displayId,
+        },
+      );
+      if (result == null) {
+        return {
+          'success': false,
+          'code': 'malformed_response',
+          'message': '原生侧没有返回节点动作结果',
+          'action': action,
+          'accepted': false,
+          'dispatchMayHaveOccurred': true,
+        };
+      }
+      return Map<String, dynamic>.from(result);
+    } catch (e) {
+      return {
+        'success': false,
+        'code': 'channel_error',
+        'message': '$e',
+        'action': action,
+        'accepted': false,
+        'dispatchMayHaveOccurred': true,
+      };
+    }
+  }
+
   // ==================== Screen Capture ====================
 
   /// Check if screen capture service is ready
@@ -838,6 +1029,29 @@ class DeviceControl {
     }
   }
 
+  /// Keyguard / screen state for the UI-agent hard-stop gate.
+  ///
+  /// A UI task runs against whatever app is on screen, so Flutter's lifecycle
+  /// says nothing about whether the device is locked. `keyguardLocked` is the
+  /// lock screen being shown; `screenOn` false means nothing can be tapped.
+  /// Missing native support degrades to "unlocked, screen on" — the guard would
+  /// otherwise stop every task on an older APK that predates this method.
+  static Future<Map<String, bool>> lockState() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'deviceLockState',
+      );
+      if (raw == null) return const <String, bool>{};
+      return <String, bool>{
+        if (raw['keyguardLocked'] is bool)
+          'keyguardLocked': raw['keyguardLocked'] as bool,
+        if (raw['screenOn'] is bool) 'screenOn': raw['screenOn'] as bool,
+      };
+    } catch (_) {
+      return const <String, bool>{};
+    }
+  }
+
   /// Explicit capsule/notification tap payload captured by MainActivity.
   static Future<Map<String, String>?> consumePendingTaskOpen() async {
     try {
@@ -845,6 +1059,55 @@ class DeviceControl {
       return _decodeStringMap(raw);
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Peek-and-clear the schedule id that woke the app.
+  ///
+  /// Consume semantics: an alarm is an event, not state. Re-reading it on every
+  /// resume would run yesterday's due task again.
+  static Future<String?> consumePendingUiTaskScheduleId() async {
+    try {
+      final raw = await _channel.invokeMethod<String>('consumePendingScheduleId');
+      final id = raw?.trim() ?? '';
+      return id.isEmpty ? null : id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ask the OS to wake the app for one schedule.
+  ///
+  /// Returns false when the alarm could not be armed; the in-process scheduler
+  /// still runs while the app is alive, so a failure only costs process-death
+  /// reliability. `exact` is reported separately by the native side.
+  static Future<bool> scheduleUiTaskAlarm({
+    required String id,
+    required int atMs,
+    required String goal,
+  }) async {
+    if (id.trim().isEmpty || atMs <= 0) return false;
+    try {
+      final result = await _channel.invokeMethod('scheduleUiTaskAlarm', {
+        'id': id,
+        'atMs': atMs,
+        'goal': goal,
+      });
+      return result is Map && result['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> cancelUiTaskAlarm(String id) async {
+    if (id.trim().isEmpty) return false;
+    try {
+      final result = await _channel.invokeMethod('cancelUiTaskAlarm', {
+        'id': id,
+      });
+      return result is Map && result['success'] == true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -856,6 +1119,31 @@ class DeviceControl {
             'text': text,
           }) ??
           false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// User-tapped share of a report plus replay frames.
+  ///
+  /// Frames leave the device only when the user presses this and then confirms;
+  /// the caller owns that confirmation. Unreadable paths are skipped by the
+  /// native side rather than failing the whole share.
+  static Future<bool> shareTaskFiles({
+    required String text,
+    required List<String> paths,
+  }) async {
+    final files = paths
+        .map((path) => path.trim())
+        .where((path) => path.isNotEmpty)
+        .toList(growable: false);
+    if (text.trim().isEmpty && files.isEmpty) return false;
+    try {
+      final result = await _channel.invokeMethod('shareTaskFiles', {
+        'text': text,
+        'paths': files,
+      });
+      return result is Map && result['success'] == true;
     } catch (_) {
       return false;
     }
@@ -1367,6 +1655,9 @@ class DeviceControl {
         notifications: result['notifications'] == true,
         overlay: result['overlay'] == true,
         accessibility: result['accessibility'] == true,
+        // 旧版原生侧没有这个键时判 false：宁可少报一句「已启用」，也不把
+        // 一个未连接的服务说成已启用。
+        accessibilityEnabled: result['accessibilityEnabled'] == true,
       );
     } catch (e) {
       return const PermissionStatus(
@@ -1854,27 +2145,44 @@ class BridgeStatus {
 class PermissionStatus {
   final bool notifications;
   final bool overlay;
+
+  /// 服务对象已连接（能真的执行手势/读屏）。
   final bool accessibility;
+
+  /// 系统设置里已勾选本服务。与 [accessibility] 不是一回事：被冻结的进程
+  /// 会让服务对象消失，但设置里的勾还在。授权语义上它算是「已授予」——
+  /// 否则界面会对着一个已经打开的开关说「缺少无障碍」。
+  final bool accessibilityEnabled;
 
   const PermissionStatus({
     required this.notifications,
     required this.overlay,
     required this.accessibility,
+    this.accessibilityEnabled = false,
   });
 
-  bool get allGranted => notifications && overlay && accessibility;
+  /// 授权位是否已授予：连接着，或至少在系统里被勾上了。
+  bool get a11yGranted => accessibility || accessibilityEnabled;
+
+  /// 勾上了但没连上——需要重连，不是重新授权。
+  bool get accessibilityDisconnected =>
+      accessibilityEnabled && !accessibility;
+
+  bool get allGranted => notifications && overlay && a11yGranted;
   bool get anyMissing => !allGranted;
 
   List<String> get missingList {
     final list = <String>[];
     if (!notifications) list.add('通知权限');
     if (!overlay) list.add('悬浮窗权限');
-    if (!accessibility) list.add('无障碍服务');
+    if (!a11yGranted) list.add('无障碍服务');
     return list;
   }
 
   String get summary {
-    if (allGranted) return '全部已授权';
+    if (allGranted) {
+      return accessibilityDisconnected ? '无障碍已启用但未连接' : '全部已授权';
+    }
     if (missingList.isEmpty) return '未知';
     return '缺少：${missingList.join('、')}';
   }
