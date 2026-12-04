@@ -289,6 +289,7 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 |[DESIGN-ARCH-191] 思维链仲裁与预算闭环方案.md|思维链仲裁与预算闭环|已落地（L1/L2/L3 三档全部实现并通过验收）|
 |[DESIGN-ARCH-200] 对标 stepx 的 amoo 深度配合.md|amoo 深度配合对标|待评审|
 |[DESIGN-ARCH-233] Mobile-Agent-E式Android视觉智能体.md|Android 视觉智能体|首期代码落地，真机未验收|
+|[DESIGN-ARCH-246] 手机任务录制回放与报告.md|手机任务录制回放|已实现，定向测试通过，真机未验收|
 
 #### DESIGN-CPA/（补 3 篇正文件）
 
@@ -480,6 +481,9 @@ DEPLOY/DOC/ENV/ERR/FE/GIT/I18N/INDEX/LOG/MEM/MONITOR/MS/OUT/PERF/PRIV/REVIEW/SEC
 > ⇒ **该守卫对本索引的扫描面为 0**。本索引的完整性无任何自动守卫兜底，只能靠人工体检。
 
 > **补登（2026-12-02）**：`[DESIGN-ARCH-237] Amoo MITM 单 APK 双后端与 Apex 内迁`（实施中），详见 `DESIGN-ARCH/` 就近总目录。
+> **补登（2026-12-02）**：`[DESIGN-ARCH-240] Khyaihub APK Amoo 连接保活与安全恢复`（已实施，部分真机验收通过），详见 `DESIGN-ARCH/` 就近总目录。
+> **补登（2026-12-03）**：`[DESIGN-ARCH-241] 统一 Amoo 提供商入口与原生自动化边界`（已实施，主要真机验收通过），详见 `DESIGN-ARCH/` 就近总目录。
+> **补登（2026-12-03）**：`[DESIGN-ARCH-244] Amoo 原生执行委托与任务完成裁决`（实施中），详见 `DESIGN-ARCH/` 就近总目录。
 
 ## 三、已归档（已删除孤儿引擎）
 
