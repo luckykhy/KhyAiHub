@@ -61,6 +61,8 @@ public class BridgeService extends Service {
     public static final String ACTION_STOP = "com.khyos.khy_os_client.bridge.STOP";
     private volatile boolean running = false;
     private Thread worker;
+    private static volatile AmooKeepaliveSupervisor keepalive;
+    private volatile String keepaliveNotificationText = "";
 
     /**
      * 出向链路（断点一）跑在 Dart 侧。前台服务保证"不被随手杀"，但挡不住 CPU
@@ -103,6 +105,10 @@ public class BridgeService extends Service {
     // 打扰用户，持续 false 时每 2s 弹一次是骚扰。
     private boolean uiStateKnown = false;
     private boolean uiWasReady = false;
+    // 运行期失联提示的最小间隔：真正反复掉线的设备每 15s 弹一次 Toast 只会
+    // 盖住"要用户去处理"的信息。
+    private static final long A11Y_LOST_NOTICE_GAP_MS = 5L * 60L * 1000L;
+    private long lastA11yLostNoticeMs = 0L;
 
     // 无障碍恢复只在看守线程串行执行；AtomicBoolean 同时挡住冷启动恢复与
     // 外部唤醒入口 overlapping 的窗口。退避最长 5 分钟，避免 sidecar 命令风暴。
@@ -111,6 +117,9 @@ public class BridgeService extends Service {
     private final AtomicBoolean a11yRecoveryInProgress = new AtomicBoolean(false);
     private long nextA11yAttemptMs = 0L;
     private int a11yRecoveryFailures = 0;
+    // 连续不健康次数。单次探针失败就改写系统设置会真的解绑重绑，下一轮更容易
+    // 再探到空——自制的周期失联。服务对象已消失时仍立即恢复，不等第二轮。
+    private int a11yUnhealthyStreak = 0;
 
     /** ms since the last loop tick; -1 before the first tick. */
     static long heartbeatAgeMs() {
@@ -146,6 +155,8 @@ public class BridgeService extends Service {
             Log.w("BridgeService", "共享层布局失败: " + t);
         }
         acquireWakeLock();
+        keepalive = new AmooKeepaliveSupervisor(this);
+        keepalive.start();
         // 被系统清掉的无障碍服务，在用户有过授权记录时拉回来。命令可能等待
         // sidecar 15s 以上，绝不能占 onCreate 的主线程。
         new Thread(new Runnable() {
@@ -182,6 +193,9 @@ public class BridgeService extends Service {
         // wakelock/白名单/FGS 都拦不住）。链条从这里起头，见 DeviceThawReceiver。
         DeviceThawReceiver.scheduleThawAlarm(this);
         Log.i("BridgeService", "thaw pump armed: " + DeviceThawReceiver.lastExactState());
+        keepalive.publishLifecycle(!DeviceThawReceiver.lastExactState().isEmpty()
+                && !"cancelled".equals(DeviceThawReceiver.lastExactState()),
+                notificationsEnabled() ? "true" : "false");
     }
 
     @Override
@@ -190,7 +204,7 @@ public class BridgeService extends Service {
             stopBridge();
             return START_NOT_STICKY;
         }
-        try { AmooOpenAiServer.getInstance().ensureRunning(this); } catch (Throwable ignored) {}
+        if (keepalive != null) keepalive.kick();
         UnifiedOverlayCoordinator.ensureStarted(this);
         if (!running) {
             running = true;
@@ -256,8 +270,7 @@ public class BridgeService extends Service {
         Tools.A11yState st = Tools.a11yState();
         boolean ready = com.khyos.khy_os_client.KhyAccessibilityService.Companion.isReady();
         boolean alive = com.khyos.khy_os_client.KhyAccessibilityService.Companion.isAlive();
-        boolean responsive = alive || (ready
-                && com.khyos.khy_os_client.KhyAccessibilityService.Companion.probe());
+        boolean responsive = alive || (ready && probeStable());
         boolean healthy = ready && responsive
                 && (!st.frameworkReadOk || st.frameworkListsUs);
 
@@ -267,6 +280,17 @@ public class BridgeService extends Service {
             }
             a11yRecoveryFailures = 0;
             nextA11yAttemptMs = 0L;
+            a11yUnhealthyStreak = 0;
+            return;
+        }
+
+        a11yUnhealthyStreak++;
+        // 一次探测失败不等于失联：窗口切换、锁屏、刚重绑时 rootInActiveWindow
+        // 会短暂为空。旧行为会立刻改写设置，真的解绑重绑一次，于是下一轮更
+        // 容易再读到空——表现为周期性的"运行期失联 + 自动重绑"。
+        // 服务对象已不存在（ready=false）时仍立即恢复，否则连等两轮（约 60s）。
+        if (ready && a11yUnhealthyStreak < 2) {
+            Log.i("BridgeService", "a11y 健康探测失败一次，下一轮复查：" + Tools.uiWhy());
             return;
         }
 
@@ -313,6 +337,20 @@ public class BridgeService extends Service {
         }
     }
 
+    /**
+     * 主动探测带一次重试：无障碍在窗口切换/锁屏瞬态里 rootInActiveWindow 会为
+     * null，单次失败不足以说明服务死了。重试仍失败才交给 streak 判定。
+     */
+    private boolean probeStable() {
+        if (com.khyos.khy_os_client.KhyAccessibilityService.Companion.probe()) return true;
+        try {
+            Thread.sleep(250L);
+        } catch (InterruptedException dead) {
+            return false;
+        }
+        return com.khyos.khy_os_client.KhyAccessibilityService.Companion.probe();
+    }
+
     /** 写设置不等于恢复：必须等框架列表与进程内对象都重新就绪。 */
     private boolean waitForA11yRebind(boolean requireProbe) {
         long deadline = System.currentTimeMillis() + A11Y_REBIND_WAIT_MS;
@@ -343,11 +381,20 @@ public class BridgeService extends Service {
      */
     private void noticeA11yLost() {
         boolean uiNow = Tools.uiReady();
-        if (uiStateKnown && uiWasReady && !uiNow) {
-            String why = Tools.uiWhy();
-            Log.w("BridgeService", "a11y 运行期失联：" + why);
-            Tools.toastLong("无障碍服务失联，ui_* 与截图暂不可用（" + why
-                    + "）。若系统设置仍显示已启用，khy-os 会尝试自动恢复；也可点悬浮框里的「UI 能力」处理");
+        boolean lostNow = uiStateKnown && uiWasReady && !uiNow;
+        if (lostNow) {
+            long now = System.currentTimeMillis();
+            if (lastA11yLostNoticeMs == 0L || now - lastA11yLostNoticeMs >= A11Y_LOST_NOTICE_GAP_MS) {
+                lastA11yLostNoticeMs = now;
+                String why = Tools.uiWhy();
+                Log.w("BridgeService", "a11y 运行期失联：" + why);
+                Tools.toastLong("无障碍服务失联，ui_* 与截图暂不可用（" + why
+                        + "）。若系统设置仍显示已启用，khy-os 会尝试自动恢复；也可点悬浮框里的「UI 能力」处理");
+            } else {
+                // 短促抖动（锁屏、窗口切换、重绑瞬间）会反复 ready→不ready。
+                // 记录收窄，但不再打断用户——每 5 分钟最多提示一次。
+                Log.i("BridgeService", "a11y 再次失联（提示已限频）：" + Tools.uiWhy());
+            }
         }
         uiWasReady = uiNow;
         uiStateKnown = true;
@@ -355,6 +402,9 @@ public class BridgeService extends Service {
 
     private void stopBridge() {
         running = false;
+        AmooKeepaliveSupervisor supervisor = keepalive;
+        if (supervisor != null) supervisor.stop();
+        keepalive = null;
         DeviceThawReceiver.cancelThawAlarm(this);
         HttpBridge.stop();
         AmooOpenAiServer.getInstance().stop();
@@ -365,6 +415,9 @@ public class BridgeService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        AmooKeepaliveSupervisor supervisor = keepalive;
+        if (supervisor != null) supervisor.stop();
+        keepalive = null;
         AmooOpenAiServer.getInstance().stop();
         // 桥结束不等于统一悬浮窗该消失；任务轮询、终态通知与桥状态展示继续。
         releaseWakeLock();
@@ -402,6 +455,11 @@ public class BridgeService extends Service {
 
     /** 唤醒锁是否持有；status.json 的 {@code wake_lock} 读它，验收时不必猜。 */
     static boolean wakeLockHeld() { return wakeLockHeld; }
+
+    public static AmooKeepaliveSupervisor keepaliveSupervisor() { return keepalive; }
+
+    /** True while the bridge service has completed onCreate and not yet torn down. */
+    public static boolean isRunning() { return keepalive != null; }
 
     private Notification buildNotification(String title, String text) {
         String ch = "bridge";
@@ -593,7 +651,7 @@ public class BridgeService extends Service {
                 if (now - lastHeal > 10000) {
                     lastHeal = now;
                     try { HttpBridge.ensureRunning(HttpBridge.DEFAULT_PORT, this); } catch (Throwable ignored) {}
-                    try { AmooOpenAiServer.getInstance().ensureRunning(this); } catch (Throwable ignored) {}
+                    // Amoo listener/backend recovery belongs exclusively to its supervisor.
                     // 补授权后把内存令牌补写到盘上：写盘失败期间 PC 侧一直 401，
                     // 而 ensureToken/start 都不会再试——只有这里能让它自愈。
                     try { HttpBridge.retryPersist(); } catch (Throwable ignored) {}
@@ -607,6 +665,43 @@ public class BridgeService extends Service {
                 try { Thread.sleep(500); } catch (InterruptedException ignored) {}
             }
         }
+    }
+
+    public static JSONObject amooNativeStatus() {
+        JSONObject status = AmooOpenAiServer.getInstance().status();
+        AmooKeepaliveSupervisor supervisor = keepalive;
+        if (supervisor == null) return status;
+        JSONObject keepaliveStatus = supervisor.status();
+        java.util.Iterator<String> keys = keepaliveStatus.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            try { status.put(key, keepaliveStatus.get(key)); } catch (Throwable ignored) {}
+        }
+        try {
+            status.put("agentbus_probe_ok", keepaliveStatus.optBoolean("backend_healthy", false));
+            status.put("agentbus_probe_at", keepaliveStatus.optLong("last_probe_at_ms", 0L));
+        } catch (Throwable ignored) {}
+        return status;
+    }
+
+    private void updateKeepaliveNotification() {
+        AmooKeepaliveSupervisor supervisor = keepalive;
+        if (supervisor == null) return;
+        try {
+            JSONObject keepaliveStatus = supervisor.status();
+            String state = keepaliveStatus.optString("state", "DISABLED");
+            String error = keepaliveStatus.optString("error_code", "");
+            long retry = keepaliveStatus.optLong("next_retry_at_ms", 0L);
+            long retrySeconds = retry > 0 ? Math.max(0L, (retry - System.currentTimeMillis()) / 1000L) : 0L;
+            String text = "HEALTHY".equals(state) || "DISABLED".equals(state)
+                    ? "HTTP 与信箱就绪"
+                    : "Amoo " + state + (error.isEmpty() ? "" : " · " + error)
+                      + (retrySeconds > 0 ? " · retry in " + retrySeconds + "s" : "");
+            if (!text.equals(keepaliveNotificationText)) {
+                keepaliveNotificationText = text;
+                startForeground(1, buildNotification("khy-os 桥已启动", text));
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void writeStatus() {
@@ -637,7 +732,8 @@ public class BridgeService extends Service {
                 o.put("identity", new org.json.JSONObject().put("ok", false)
                         .put("code", "identity_unavailable").put("why", String.valueOf(t)));
             }
-            o.put("amoo_native", AmooOpenAiServer.getInstance().status());
+            o.put("amoo_native", amooNativeStatus());
+            updateKeepaliveNotification();
             // 当前生效的 driver（五取值：amoo-direct | amoo-screen | local |
             // pc-bridge | script，算法在 CapabilitySnapshot.driverNow）。status.json
             // 是 PC 侧 probe 唯一读的文件——driver 只放 info 里的话，探测方就看不到

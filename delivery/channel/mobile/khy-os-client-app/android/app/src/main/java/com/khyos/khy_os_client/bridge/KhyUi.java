@@ -79,6 +79,9 @@ public final class KhyUi {
         {"ui_tap", "x", "string", "true", "横坐标（像素）。取 ui_dump 里目标控件的 bounds 左边界，不要手算。"},
         {"ui_tap", "y", "string", "true", "纵坐标（像素）。取 ui_dump 里目标控件的 bounds 上边界。"},
 
+        // ui_ocr — displayId selects the secondary display; absent means the main screen.
+        {"ui_ocr", "displayId", "string", "false", "目标显示器 id；缺省为主屏。副屏取 list_displays 或 screen_recognize 返回的 displayId。"},
+
         // ui_click — text first, id as the fallback for controls with no label.
         {"ui_click", "text", "string", "false", "控件上可见的文字。优先用这个，比坐标可靠。"},
         {"ui_click", "id", "string", "false", "控件的 resource-id。文字匹配不上时才用它；text 与 id 至少给一个。"},
@@ -144,6 +147,8 @@ public final class KhyUi {
                     .put("ui", false);
             }
             if (tool.equals("ui_dump")) return dump(a);
+            if (tool.equals("ui_ocr")) return ocr(a);
+            if (tool.equals("ui_return_target")) return returnTarget();
             if (tool.equals("ui_tap")) return tap(a);
             if (tool.equals("ui_click")) return click(a);
             if (tool.equals("ui_swipe")) return swipe(a);
@@ -313,14 +318,7 @@ public final class KhyUi {
         String query = id.length() > 0 ? id : text;
         boolean ok = KhyAccessibilityService.Companion.getInstance().findAndClick(query);
         if (ok) {
-            return new JSONObject().put("ok", true).put("via", "node").put("query", query);
-        }
-        int[] centre = KhyAccessibilityService.Companion.getInstance().findCenterBounds(query);
-        if (centre != null && centre.length >= 2) {
-            boolean tapped = KhyAccessibilityService.Companion.getInstance().tap(centre[0], centre[1]);
-            if (tapped) {
-                return new JSONObject().put("ok", true).put("via", "gesture").put("x", centre[0]).put("y", centre[1]);
-            }
+            return new JSONObject().put("ok", true).put("via", "gesture").put("query", query);
         }
         return new JSONObject().put("ok", false).put("error", "界面上找不到或点不掉「" + query + "」");
     }
@@ -330,6 +328,65 @@ public final class KhyUi {
         JSONObject r = new JSONObject().put("ok", ok).put("action", action);
         if (!ok) r.put("error", "系统拒绝了该全局动作");
         return r;
+    }
+
+    // ── 本机 OCR 与目标应用恢复 ─────────────────────────────────────────────
+
+    private static JSONObject ocr(JSONObject a) throws Exception {
+        int displayId = Math.max(0, a.optInt("displayId", Display.DEFAULT_DISPLAY));
+        try {
+            KhyAccessibilityService service = KhyAccessibilityService.Companion.getInstance();
+            android.util.DisplayMetrics metrics = displayMetrics(service, displayId);
+            Bitmap bitmap = service.screenshotBitmap(1600, displayId);
+            if (metrics == null || bitmap == null) {
+                if (bitmap != null) bitmap.recycle();
+                return new JSONObject().put("ok", false).put("error", "OCR 截屏失败");
+            }
+            try {
+                return ScreenOcr.recognize(bitmap, metrics.widthPixels, metrics.heightPixels)
+                        .put("displayId", displayId);
+            } finally {
+                bitmap.recycle();
+            }
+        } catch (Throwable t) {
+            return new JSONObject().put("ok", false).put("error", "OCR 失败：" + t.getMessage());
+        }
+    }
+
+    private static android.util.DisplayMetrics displayMetrics(
+            android.content.Context context, int displayId) {
+        if (displayId == Display.DEFAULT_DISPLAY) {
+            return context.getResources().getDisplayMetrics();
+        }
+        if (Build.VERSION.SDK_INT < 30) return null;
+        android.hardware.display.DisplayManager manager =
+                (android.hardware.display.DisplayManager)
+                        context.getSystemService(android.content.Context.DISPLAY_SERVICE);
+        Display display = manager == null ? null : manager.getDisplay(displayId);
+        if (display == null) return null;
+        android.content.Context displayContext;
+        try {
+            displayContext = context.createDisplayContext(display);
+        } catch (Throwable t) {
+            return null;
+        }
+        android.view.WindowManager wm = (android.view.WindowManager)
+                displayContext.getSystemService(android.content.Context.WINDOW_SERVICE);
+        if (wm == null) return null;
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        try {
+            wm.getDefaultDisplay().getRealMetrics(metrics);
+        } catch (Throwable t) {
+            return null;
+        }
+        return metrics.widthPixels > 0 && metrics.heightPixels > 0 ? metrics : null;
+    }
+
+    private static JSONObject returnTarget() throws Exception {
+        boolean ok = KhyAccessibilityService.Companion.returnToLastTarget();
+        return new JSONObject().put("ok", ok)
+                .put("package", KhyAccessibilityService.Companion.lastTargetPackage())
+                .put("error", ok ? "" : "没有可返回的目标应用");
     }
 
     // ── 截图（AccessibilityService.takeScreenshot，API 30+） ─────────────────

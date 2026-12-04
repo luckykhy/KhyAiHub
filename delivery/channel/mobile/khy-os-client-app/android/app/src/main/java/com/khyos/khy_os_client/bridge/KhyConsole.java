@@ -12,12 +12,21 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -101,8 +110,13 @@ public final class KhyConsole {
     public static final String HISTORY_FILE = "console_history.jsonl";
     /** The user's saved shortcuts. */
     public static final String FAVORITES_FILE = "console_favorites.json";
-    /** How many records the file keeps. Older lines are dropped from the front. */
+    /** Command records returned by one history page. The file itself is append-only. */
     public static final int MAX_HISTORY = 200;
+
+    public static final String RECORD_COMMAND = "command";
+    public static final String RECORD_AI_TURN = "console_ai_turn";
+    public static final String RECORD_EXEC_RECEIPT = "console_exec_receipt";
+    public static final String RECORD_AI_AUDIT = "console_ai_audit";
 
     /** Aliases the bridge has always accepted, folded onto their canonical name. */
     private static final String[][] ALIASES = {
@@ -295,7 +309,72 @@ public final class KhyConsole {
      *         {@code tool}, {@code args}, {@code result} and the record id.
      */
     public static JSONObject exec(String origin, String raw) {
-        JSONObject out = execInner(origin, raw);
+        return exec(origin, raw, "", "", "", false, false);
+    }
+
+    public static JSONObject exec(String origin, String raw, String intentId,
+                                  String suggestionId, String rawSha256,
+                                  boolean receiptOnly) {
+        return exec(origin, raw, intentId, suggestionId, rawSha256, receiptOnly, true);
+    }
+
+    private static JSONObject exec(String origin, String raw, String intentId,
+                                   String suggestionId, String rawSha256,
+                                   boolean receiptOnly, boolean fullOutput) {
+        if (intentId != null && !intentId.isEmpty()
+                && suggestionId != null && !suggestionId.isEmpty()
+                && rawSha256 != null && !rawSha256.isEmpty()) {
+            JSONObject prior = findBoundCommand(intentId, suggestionId, rawSha256);
+            if (prior != null) {
+                Log.i(LOG_TAG, "replayed binding id=" + prior.optString("id"));
+                return receiptOnly ? ackFromRecord(prior) : prior;
+            }
+        }
+        JSONObject out = execInner(origin, raw, intentId, suggestionId, rawSha256, fullOutput);
+        if (receiptOnly) {
+            JSONObject ack = new JSONObject();
+            String[] keys = {"id", "record_kind", "tool", "status", "ok", "recorded",
+                    "shared", "record_bytes", "raw_sha256", "binding_match",
+                    "receipt_id", "error_class"};
+            for (String key : keys) {
+                if (out.has(key)) putQuietly(ack, key, out.opt(key));
+            }
+            if (out.optBoolean("binding_match", false) && out.optBoolean("recorded", false)
+                    && out.optBoolean("shared", false)) {
+                JSONObject receipt = new JSONObject();
+                putQuietly(receipt, "record_kind", RECORD_EXEC_RECEIPT);
+                putQuietly(receipt, "id", out.optString("receipt_id"));
+                putQuietly(receipt, "command_id", out.optString("id"));
+                putQuietly(receipt, "intent_id", out.optString("intent_id"));
+                putQuietly(receipt, "suggestion_id", out.optString("suggestion_id"));
+                putQuietly(receipt, "raw_sha256", out.optString("raw_sha256"));
+                putQuietly(receipt, "status", out.optString("status"));
+                putQuietly(receipt, "actor", "user");
+                JSONObject written = appendAiRecord(receipt);
+                boolean receiptRecorded = written.optBoolean("ok", false);
+                putQuietly(ack, "receipt_recorded", receiptRecorded);
+
+                JSONObject audit = new JSONObject();
+                putQuietly(audit, "record_kind", RECORD_AI_AUDIT);
+                putQuietly(audit, "id", "audit-" + UUID.randomUUID());
+                putQuietly(audit, "event", "manual_execution_observed");
+                putQuietly(audit, "outcome", out.optString("status"));
+                putQuietly(audit, "intent_id", out.optString("intent_id"));
+                putQuietly(audit, "suggestion_id", out.optString("suggestion_id"));
+                putQuietly(audit, "command_id", out.optString("id"));
+                putQuietly(audit, "receipt_id", out.optString("receipt_id"));
+                putQuietly(audit, "context_sha256", out.optString("raw_sha256"));
+                JSONObject auditWritten = appendAiRecord(audit);
+                putQuietly(ack, "audit_recorded", auditWritten.optBoolean("ok", false));
+            } else if (out.optBoolean("binding_match", false)) {
+                putQuietly(ack, "shared_history_unavailable", true);
+            }
+            Log.i(LOG_TAG, "origin=" + out.optString("origin")
+                    + " tool=" + out.optString("tool")
+                    + " status=" + out.optString("status")
+                    + " id=" + out.optString("id"));
+            return ack;
+        }
         Log.i(LOG_TAG, "origin=" + out.optString("origin")
                 + " tool=" + out.optString("tool")
                 + " status=" + out.optString("status")
@@ -303,19 +382,32 @@ public final class KhyConsole {
         return out;
     }
 
-    private static JSONObject execInner(String origin, String raw) {
+    private static JSONObject execInner(String origin, String raw, String intentId,
+                                        String suggestionId, String rawSha256,
+                                        boolean fullOutput) {
         final String src = origin == null ? ORIGIN_MANUAL : origin;
         JSONObject out = new JSONObject();
         final String id = "c-" + System.currentTimeMillis() + "-" + COUNTER.getAndIncrement();
+        final String exactRaw = raw == null ? "" : raw;
+        final String digest = sha256(exactRaw);
+        boolean bindingMatch = intentId != null && !intentId.isEmpty()
+                && suggestionId != null && !suggestionId.isEmpty()
+                && rawSha256 != null && !rawSha256.isEmpty()
+                && rawSha256.equalsIgnoreCase(digest);
         try {
             out.put("id", id);
             out.put("ts", System.currentTimeMillis());
             out.put("origin", src);
-            out.put("raw", raw == null ? "" : raw);
+            out.put("raw", exactRaw);
+            out.put("raw_sha256", digest);
+            out.put("intent_id", intentId == null ? "" : intentId);
+            out.put("suggestion_id", suggestionId == null ? "" : suggestionId);
+            out.put("binding_match", bindingMatch);
+            if (bindingMatch) out.put("receipt_id", "r-" + UUID.randomUUID());
         } catch (Throwable ignored) {
         }
 
-        Prepared p = prepare(raw);
+        Prepared p = prepare(exactRaw);
         if (!p.ok) {
             return finish(out, src, id, p.tool, p.args, p.status, p.error, p.hint, p.needsAuth, null);
         }
@@ -325,8 +417,9 @@ public final class KhyConsole {
         // ── execute ──
         JSONObject result;
         try {
-            result = Tools.dispatch(canonical, args);
+            result = Tools.dispatch(canonical, args, fullOutput);
         } catch (Throwable bad) {
+            putQuietly(out, "error_stack", Log.getStackTraceString(bad));
             return finish(out, src, id, canonical, args, STATUS_EXEC_ERROR,
                     "执行报错：" + bad.getClass().getSimpleName()
                             + (bad.getMessage() == null ? "" : "：" + bad.getMessage()),
@@ -343,6 +436,9 @@ public final class KhyConsole {
             }
             if (err.trim().length() == 0) {
                 err = "工具没有返回结果";
+            }
+            if (result != null && result.has("error_stack")) {
+                putQuietly(out, "error_stack", result.optString("error_stack"));
             }
             return finish(out, src, id, canonical, args, STATUS_EXEC_ERROR,
                     "执行报错：" + err, "", "", result);
@@ -377,7 +473,9 @@ public final class KhyConsole {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        if (result.has("exit")) {
+        if (result.optBoolean("timed_out", false)) {
+            sb.append("执行超时");
+        } else if (result.has("exit")) {
             sb.append("退出码 ").append(result.opt("exit"));
         }
         String err = result.optString("err", "");
@@ -507,16 +605,23 @@ public final class KhyConsole {
             out.put("args", args == null ? new JSONObject() : args);
             out.put("result", result == null ? new JSONObject() : result);
             out.put("capability_note", note == null ? "" : note);
+            putQuietly(out, "record_kind", RECORD_COMMAND);
         } catch (Throwable ignored) {
         }
-        record(out, origin);
+        JSONObject written = record(out, origin);
+        if (written != null) {
+            putQuietly(out, "recorded", written.optBoolean("ok", false));
+            putQuietly(out, "shared", written.optBoolean("shared", false));
+            putQuietly(out, "record_bytes", written.optInt("record_bytes", 0));
+        }
         return out;
     }
 
-    /** One JSON line per execution. Same file for manual and Amoo commands. */
-    private static void record(JSONObject entry, String origin) {
+    /** One JSON line per execution. Same file for manual and assistant commands. */
+    private static JSONObject record(JSONObject entry, String origin) {
         try {
             JSONObject line = new JSONObject();
+            line.put("record_kind", RECORD_COMMAND);
             line.put("ts", entry.optLong("ts", System.currentTimeMillis()));
             line.put("id", entry.optString("id", ""));
             line.put("origin", origin == null ? ORIGIN_MANUAL : origin);
@@ -531,54 +636,108 @@ public final class KhyConsole {
             line.put("needs_auth", entry.optString("needs_auth", ""));
             line.put("capability_note", entry.optString("capability_note", ""));
             line.put("result", entry.opt("result") == null ? new JSONObject() : entry.opt("result"));
-            appendLine(line.toString());
-        } catch (Throwable ignored) {
+            copyIfPresent(entry, line, "error_stack");
+            copyIfPresent(entry, line, "raw_sha256");
+            copyIfPresent(entry, line, "intent_id");
+            copyIfPresent(entry, line, "suggestion_id");
+            copyIfPresent(entry, line, "receipt_id");
+            copyIfPresent(entry, line, "binding_match");
+            return appendRecord(line);
+        } catch (Throwable bad) {
+            JSONObject failed = new JSONObject();
+            putQuietly(failed, "ok", false);
+            putQuietly(failed, "shared", isShared());
+            return failed;
         }
     }
 
-    /** Append one line and trim the file back to {@link #MAX_HISTORY} lines. */
-    private static void appendLine(String line) {
+    /** Append an AI turn, receipt or audit record without translating its schema. */
+    public static JSONObject appendAiRecord(JSONObject record) {
+        JSONObject out = new JSONObject();
+        try {
+            if (record == null) throw new IllegalArgumentException("record is null");
+            JSONObject line = new JSONObject(record.toString());
+            String kind = line.optString("record_kind", "");
+            if (!RECORD_AI_TURN.equals(kind)
+                    && !RECORD_EXEC_RECEIPT.equals(kind)
+                    && !RECORD_AI_AUDIT.equals(kind)) {
+                throw new IllegalArgumentException("unsupported record_kind");
+            }
+            if (!line.has("id") || line.optString("id").isEmpty()) {
+                line.put("id", kind + "-" + UUID.randomUUID());
+            }
+            if (!line.has("ts")) line.put("ts", System.currentTimeMillis());
+            // Legacy readers expect the command envelope. Unknown tools in a
+            // history file are already normal (rejected commands), so keeping
+            // these fields makes mixed records additive rather than a new format.
+            if (!line.has("origin")) line.put("origin", "ai");
+            if (!line.has("tool")) line.put("tool", kind);
+            if (!line.has("raw")) {
+                line.put("raw", line.optString("question", line.optString("event", "")));
+            }
+            if (!line.has("args")) line.put("args", new JSONObject());
+            if (!line.has("status")) line.put("status", STATUS_OK);
+            if (!line.has("error")) line.put("error", "");
+            if (!line.has("hint")) line.put("hint", "");
+            if (!line.has("needs_auth")) line.put("needs_auth", "");
+            if (!line.has("capability_note")) line.put("capability_note", "");
+            if (!line.has("result")) line.put("result", new JSONObject());
+            return appendRecord(line);
+        } catch (Throwable bad) {
+            putQuietly(out, "ok", false);
+            putQuietly(out, "error", bad.getClass().getSimpleName() + ": " + bad.getMessage());
+            putQuietly(out, "shared", isShared());
+            return out;
+        }
+    }
+
+    private static JSONObject appendRecord(JSONObject record) {
+        JSONObject out = new JSONObject();
         File f = historyFile();
         File parent = f.getParentFile();
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs();
-        }
         try {
-            Writer w = new OutputStreamWriter(new FileOutputStream(f, true), "UTF-8");
-            try {
-                w.write(line);
-                w.write("\n");
-                w.flush();
-            } finally {
-                w.close();
-            }
-        } catch (Throwable ignored) {
-            return;
-        }
-        trim();
-    }
-
-    /** Keep the newest MAX_HISTORY lines; drop the rest from the front. */
-    private static void trim() {
-        File f = historyFile();
-        List<String> lines = readLines(f);
-        if (lines.size() <= MAX_HISTORY) {
-            return;
-        }
-        List<String> keep = lines.subList(lines.size() - MAX_HISTORY, lines.size());
-        try {
-            Writer w = new OutputStreamWriter(new FileOutputStream(f, false), "UTF-8");
-            try {
-                for (String l : keep) {
-                    w.write(l);
-                    w.write("\n");
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            byte[] bytes = (record.toString() + "\n").getBytes(StandardCharsets.UTF_8);
+            synchronized (KhyConsole.class) {
+                if (f.length() > 0) {
+                    RandomAccessFile tail = new RandomAccessFile(f, "r");
+                    try {
+                        tail.seek(f.length() - 1);
+                        if (tail.read() != '\n') {
+                            tail.close();
+                            tail = null;
+                            FileOutputStream newline = new FileOutputStream(f, true);
+                            try {
+                                newline.write('\n');
+                                newline.flush();
+                                newline.getFD().sync();
+                            } finally {
+                                newline.close();
+                            }
+                        }
+                    } finally {
+                        if (tail != null) tail.close();
+                    }
                 }
-                w.flush();
-            } finally {
-                w.close();
+                FileOutputStream stream = new FileOutputStream(f, true);
+                try {
+                    stream.write(bytes);
+                    stream.flush();
+                    stream.getFD().sync();
+                } finally {
+                    stream.close();
+                }
             }
-        } catch (Throwable ignored) {
+            putQuietly(out, "ok", true);
+            putQuietly(out, "id", record.optString("id"));
+            putQuietly(out, "shared", isShared());
+            putQuietly(out, "record_bytes", bytes.length);
+        } catch (Throwable bad) {
+            putQuietly(out, "ok", false);
+            putQuietly(out, "shared", isShared());
+            putQuietly(out, "error", bad.getClass().getSimpleName() + ": " + bad.getMessage());
         }
+        return out;
     }
 
     /**
@@ -587,38 +746,149 @@ public final class KhyConsole {
      * @return {@code {"ok":true,"entries":[…],"path":"…","shared":true}}
      */
     public static JSONObject history(int limit) {
+        return history(limit, RECORD_COMMAND);
+    }
+
+    public static JSONObject history(int limit, String kind) {
         JSONObject out = new JSONObject();
+        File f = historyFile();
         try {
             int cap = limit <= 0 ? MAX_HISTORY : Math.min(limit, MAX_HISTORY);
-            List<String> lines = readLines(historyFile());
-            JSONArray arr = new JSONArray();
-            for (int i = lines.size() - 1; i >= 0 && arr.length() < cap; i--) {
+            Deque<String> recent = new ArrayDeque<String>();
+            if (f.exists()) {
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(new FileInputStream(f), "UTF-8"));
                 try {
-                    arr.put(new JSONObject(lines.get(i)));
-                } catch (Throwable ignored) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.trim().length() == 0) continue;
+                        try {
+                            JSONObject record = new JSONObject(line);
+                            if (!matchesKind(record, kind)) continue;
+                        } catch (Throwable ignored) {
+                            continue;
+                        }
+                        recent.addLast(line);
+                        if (recent.size() > cap) recent.removeFirst();
+                    }
+                } finally {
+                    reader.close();
                 }
+            }
+            JSONArray arr = new JSONArray();
+            Iterator<String> it = recent.descendingIterator();
+            while (it.hasNext()) {
+                try { arr.put(new JSONObject(it.next())); } catch (Throwable ignored) {}
             }
             out.put("ok", true);
             out.put("entries", arr);
-            out.put("path", historyFile().getAbsolutePath());
+            out.put("path", f.getAbsolutePath());
             out.put("shared", isShared());
-        } catch (Throwable ignored) {
+        } catch (Throwable bad) {
+            putQuietly(out, "ok", false);
+            putQuietly(out, "error", bad.getClass().getSimpleName() + ": " + bad.getMessage());
         }
         return out;
     }
 
-    /** Delete the shared history. */
-    public static JSONObject clearHistory() {
+    /** Look up one complete record by id without retaining the whole file. */
+    public static JSONObject record(String id) {
         JSONObject out = new JSONObject();
+        File f = historyFile();
         try {
-            File f = historyFile();
-            boolean ok = !f.exists() || f.delete();
-            out.put("ok", ok);
-            out.put("path", f.getAbsolutePath());
-        } catch (Throwable ignored) {
-            // The catch body itself may throw the checked JSONException, so the
-            // failure field is set through the same swallow-once helper.
+            JSONObject found = null;
+            if (f.exists()) {
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                try {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        try {
+                            JSONObject record = new JSONObject(line);
+                            if (id != null && id.equals(record.optString("id"))) found = record;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                } finally {
+                    reader.close();
+                }
+            }
+            if (found != null) {
+                out.put("ok", true);
+                out.put("entry", found);
+                out.put("path", f.getAbsolutePath());
+                out.put("shared", isShared());
+            } else {
+                out.put("ok", false);
+                out.put("error", "record_not_found");
+            }
+        } catch (Throwable bad) {
             putQuietly(out, "ok", false);
+            putQuietly(out, "error", bad.getClass().getSimpleName() + ": " + bad.getMessage());
+        }
+        return out;
+    }
+
+    /** Delete command records only; AI conversation, receipts and audits remain. */
+    public static synchronized JSONObject clearHistory() {
+        JSONObject out = new JSONObject();
+        File f = historyFile();
+        File tmp = null;
+        try {
+            List<String> keep = new ArrayList<String>();
+            int removed = 0;
+            if (f.exists()) {
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(new FileInputStream(f), "UTF-8"));
+                try {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.trim().length() == 0) continue;
+                        try {
+                            JSONObject record = new JSONObject(line);
+                            if (RECORD_COMMAND.equals(recordKind(record))) {
+                                removed++;
+                                continue;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        keep.add(line);
+                    }
+                } finally {
+                    reader.close();
+                }
+            }
+            if (removed == 0) {
+                out.put("ok", true);
+                out.put("removed", 0);
+                out.put("path", f.getAbsolutePath());
+                return out;
+            }
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            tmp = File.createTempFile("console-history-", ".tmp", parent);
+            Writer w = new OutputStreamWriter(new FileOutputStream(tmp, false), "UTF-8");
+            try {
+                for (String line : keep) {
+                    w.write(line);
+                    w.write("\n");
+                }
+                w.flush();
+            } finally {
+                w.close();
+            }
+            Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            tmp = null;
+            out.put("ok", true);
+            out.put("removed", removed);
+            out.put("path", f.getAbsolutePath());
+        } catch (Throwable bad) {
+            putQuietly(out, "ok", false);
+            putQuietly(out, "error", bad.getClass().getSimpleName() + ": " + bad.getMessage());
+        } finally {
+            if (tmp != null) {
+                try { tmp.delete(); } catch (Throwable ignored) {}
+            }
         }
         return out;
     }
@@ -901,6 +1171,94 @@ public final class KhyConsole {
             }
         }
         return out;
+    }
+
+    private static JSONObject findBoundCommand(String intentId, String suggestionId,
+                                               String rawSha256) {
+        try {
+            for (String line : readLines(historyFile())) {
+                try {
+                    JSONObject record = new JSONObject(line);
+                    if (!RECORD_COMMAND.equals(recordKind(record))) continue;
+                    if (intentId.equals(record.optString("intent_id"))
+                            && suggestionId.equals(record.optString("suggestion_id"))
+                            && rawSha256.equalsIgnoreCase(record.optString("raw_sha256"))) {
+                        return record;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static JSONObject ackFromRecord(JSONObject record) {
+        JSONObject ack = new JSONObject();
+        String[] keys = {"id", "record_kind", "tool", "status", "ok", "recorded",
+                "shared", "record_bytes", "raw_sha256", "binding_match",
+                "receipt_id", "error_class"};
+        for (String key : keys) {
+            if (record.has(key)) putQuietly(ack, key, record.opt(key));
+        }
+        putQuietly(ack, "recorded", true);
+        putQuietly(ack, "binding_match", true);
+        putQuietly(ack, "replayed", true);
+        String receiptId = record.optString("receipt_id");
+        putQuietly(ack, "receipt_recorded", !receiptId.isEmpty());
+        putQuietly(ack, "audit_recorded", hasAuditForReceipt(receiptId));
+        return ack;
+    }
+
+    private static boolean hasAuditForReceipt(String receiptId) {
+        if (receiptId == null || receiptId.isEmpty()) return false;
+        try {
+            for (String line : readLines(historyFile())) {
+                try {
+                    JSONObject record = new JSONObject(line);
+                    if (RECORD_AI_AUDIT.equals(recordKind(record))
+                            && receiptId.equals(record.optString("receipt_id"))) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean matchesKind(JSONObject record, String kind) {
+        String actual = recordKind(record);
+        if (kind == null || kind.isEmpty() || "all".equals(kind)) return true;
+        if (RECORD_COMMAND.equals(kind)) return RECORD_COMMAND.equals(actual);
+        if ("ai".equals(kind)) {
+            return RECORD_AI_TURN.equals(actual)
+                    || RECORD_EXEC_RECEIPT.equals(actual)
+                    || RECORD_AI_AUDIT.equals(actual);
+        }
+        return kind.equals(actual);
+    }
+
+    private static String recordKind(JSONObject record) {
+        String kind = record.optString("record_kind", "");
+        return kind.isEmpty() ? RECORD_COMMAND : kind;
+    }
+
+    private static void copyIfPresent(JSONObject from, JSONObject to, String key) {
+        if (from.has(key)) putQuietly(to, key, from.opt(key));
+    }
+
+    private static String sha256(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Throwable bad) {
+            return "";
+        }
     }
 
     /**
