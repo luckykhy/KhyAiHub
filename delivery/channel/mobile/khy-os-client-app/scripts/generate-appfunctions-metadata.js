@@ -134,7 +134,9 @@ function readParams() {
   const byTool = new Map();
   // Row shape: {"tool", "param", "type", "required", "description"} on one line.
   // Comments and blank lines inside the initialiser simply do not match.
-  const re = /\{\s*"([a-z0-9_]+)",\s*"([a-z0-9_]+)",\s*"([a-z]+)",\s*"(true|false)",\s*"([^"]*)"\s*\}/g;
+  // Param names are camelCase where the reader reads camelCase (`displayId`),
+  // matching the platform's own first-party functions (`startHour`).
+  const re = /\{\s*"([a-z0-9_]+)",\s*"([A-Za-z0-9_]+)",\s*"([a-z]+)",\s*"(true|false)",\s*"([^"]*)"\s*\}/g;
   let m;
   while ((m = re.exec(body)) !== null) {
     const [, tool, name, type, required, description] = m;

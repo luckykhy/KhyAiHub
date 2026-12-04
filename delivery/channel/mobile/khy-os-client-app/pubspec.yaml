@@ -105,3 +105,4 @@ flutter:
   # 几何真源在 works/brand/khy-brand-geometry.js —— 不要手改 assets/brand/ 下的 PNG。
   assets:
     - assets/brand/
+    - assets/ui_risk_policy.json

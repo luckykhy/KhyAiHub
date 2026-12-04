@@ -25,6 +25,7 @@ import '../../core/authz/tool_approval_dialog.dart';
 import '../../core/wechat/wechat_approval_bridge.dart' show ApprovalGatedToolEngine;
 import '../../core/tools/skills.dart';
 import '../../core/services/conversation_db.dart';
+import '../../core/services/conversation_message_id.dart';
 import '../widgets/thinking_block.dart';
 
 enum AppMode { remote, standalone }
@@ -133,6 +134,7 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
         role: m.role == MessageRole.user ? 'user' : 'assistant',
         content: m.content,
         timestamp: m.timestamp,
+        id: m.id,
       )).toList(),
     );
     await ConversationDB.save(conv);
@@ -155,9 +157,16 @@ class _KhyOsChatScreenState extends ConsumerState<KhyOsChatScreen>
       _msgs.clear();
       _currentConvId = conv.id;
       _currentTitle = conv.title;
-      for (final msg in conv.messages) {
+      for (var index = 0; index < conv.messages.length; index++) {
+        final msg = conv.messages[index];
         _msgs.add(ChatMessage(
-          id: '${msg.timestamp.millisecondsSinceEpoch}',
+          id: conversationMessageId(
+            conversationId: conv.id,
+            index: index,
+            role: msg.role,
+            timestamp: msg.timestamp,
+            storedId: msg.id,
+          ),
           conversationId: conv.id,
           role: msg.role == 'user' ? MessageRole.user : MessageRole.assistant,
           content: msg.content,

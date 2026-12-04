@@ -27,21 +27,29 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      switch (call.method) {
-        case 'enableAccessibility':
-          return <String, Object?>{
-            'ok': true, 'via': 'sidecar', 'already': false, 'reason': '',
-          };
-        case 'disableAccessibility':
-          return <String, Object?>{
-            'ok': true, 'via': 'sidecar', 'already': false, 'reason': '',
-          };
-        case 'accessibilitySetupAdvice':
-          return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
-        default:
-          return null;
-      }
-    });
+          switch (call.method) {
+            case 'isAccessibilityReady':
+              return <String, Object?>{'ready': false, 'status': 'not_ready'};
+            case 'enableAccessibility':
+              return <String, Object?>{
+                'ok': true,
+                'via': 'sidecar',
+                'already': false,
+                'reason': '',
+              };
+            case 'disableAccessibility':
+              return <String, Object?>{
+                'ok': true,
+                'via': 'sidecar',
+                'already': false,
+                'reason': '',
+              };
+            case 'accessibilitySetupAdvice':
+              return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
+            default:
+              return null;
+          }
+        });
   });
 
   tearDown(() {
@@ -54,22 +62,30 @@ void main() {
     final log = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      log.add(call.method);
-      switch (call.method) {
-        case 'enableAccessibility':
-          return <String, Object?>{
-            'ok': true, 'via': 'sidecar', 'already': false, 'reason': '',
-          };
-        case 'disableAccessibility':
-          return <String, Object?>{
-            'ok': true, 'via': 'sidecar', 'already': false, 'reason': '',
-          };
-        case 'accessibilitySetupAdvice':
-          return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
-        default:
-          return null;
-      }
-    });
+          log.add(call.method);
+          switch (call.method) {
+            case 'isAccessibilityReady':
+              return <String, Object?>{'ready': false, 'status': 'not_ready'};
+            case 'enableAccessibility':
+              return <String, Object?>{
+                'ok': true,
+                'via': 'sidecar',
+                'already': false,
+                'reason': '',
+              };
+            case 'disableAccessibility':
+              return <String, Object?>{
+                'ok': true,
+                'via': 'sidecar',
+                'already': false,
+                'reason': '',
+              };
+            case 'accessibilitySetupAdvice':
+              return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
+            default:
+              return null;
+          }
+        });
     return log;
   }
 
@@ -105,8 +121,11 @@ void main() {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
       await tester.pumpAndSettle();
     }
-    expect(tester.any(a11ySwitch()), isTrue,
-        reason: '滚了 40 次还没见到无障碍开关，说明「系统能力」区没渲染出来');
+    expect(
+      tester.any(a11ySwitch()),
+      isTrue,
+      reason: '滚了 40 次还没见到无障碍开关，说明「系统能力」区没渲染出来',
+    );
     await tester.ensureVisible(a11ySwitch());
     await tester.pumpAndSettle();
   }
@@ -117,8 +136,11 @@ void main() {
     await tester.tap(a11ySwitch());
     await tester.pumpAndSettle();
 
-    expect(find.text('开启无障碍服务'), findsOneWidget,
-        reason: '没有确认框就等于一次误触就能交出屏幕读取权');
+    expect(
+      find.text('开启无障碍服务'),
+      findsOneWidget,
+      reason: '没有确认框就等于一次误触就能交出屏幕读取权',
+    );
     // 框里必须出现这三样：要写什么、能力是什么、怎么撤销。
     expect(find.textContaining('写一条系统设置'), findsOneWidget);
     expect(find.textContaining('读取屏幕内容'), findsOneWidget);
@@ -131,10 +153,16 @@ void main() {
     //
     // 用「不想要这个行为」而不是开关标题来定位：标题在背后的设置页里也有
     // 一份，对话框开着的时候两者同时在树里，findsOneWidget 会误判为重复。
-    expect(find.textContaining('更新或重装'), findsOneWidget,
-        reason: '确认框没说开启会自动带出「重装后恢复」这个后果');
-    expect(find.textContaining('不想要这个行为'), findsOneWidget,
-        reason: '说了后果却没告诉用户去哪里关，等于没有退路');
+    expect(
+      find.textContaining('更新或重装'),
+      findsOneWidget,
+      reason: '确认框没说开启会自动带出「重装后恢复」这个后果',
+    );
+    expect(
+      find.textContaining('不想要这个行为'),
+      findsOneWidget,
+      reason: '说了后果却没告诉用户去哪里关，等于没有退路',
+    );
   });
 
   testWidgets('取消确认框：不碰原生侧，开关不动', (tester) async {
@@ -148,8 +176,11 @@ void main() {
 
     // 注意判据不是「一次原生调用都没有」：取消后 _refreshCapabilities 照例
     // 要回读一次真实状态，那是应该发生的。要紧的是**没有动笔**。
-    expect(log, isNot(contains('enableAccessibility')),
-        reason: '取消之后还去写，这个确认框就是装饰');
+    expect(
+      log,
+      isNot(contains('enableAccessibility')),
+      reason: '取消之后还去写，这个确认框就是装饰',
+    );
     expect(log, isNot(contains('disableAccessibility')));
   });
 
@@ -163,8 +194,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(log, contains('enableAccessibility'));
-    expect(log, isNot(contains('openAccessibilitySettings')),
-        reason: '一键成功时不该再跳系统设置，那等于功能没生效');
+    expect(
+      log,
+      isNot(contains('openAccessibilitySettings')),
+      reason: '一键成功时不该再跳系统设置，那等于功能没生效',
+    );
   });
 
   testWidgets('关闭方向不弹框，直接写 disable', (tester) async {
@@ -174,28 +208,30 @@ void main() {
     // 所以「先建起来再改 mock 再重泵」这一步是无效的—— State 早就建好了。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      log.add(call.method);
-      switch (call.method) {
-        case 'isAccessibilityReady':
-          return <String, Object?>{'ready': true};
-        case 'disableAccessibility':
-          return <String, Object?>{
-            'ok': true, 'via': 'sidecar', 'already': false, 'reason': '',
-          };
-        case 'accessibilitySetupAdvice':
-          return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
-        default:
-          return null;
-      }
-    });
+          log.add(call.method);
+          switch (call.method) {
+            case 'isAccessibilityReady':
+              return <String, Object?>{'ready': true, 'status': 'ready'};
+            case 'disableAccessibility':
+              return <String, Object?>{
+                'ok': true,
+                'via': 'sidecar',
+                'already': false,
+                'reason': '',
+              };
+            case 'accessibilitySetupAdvice':
+              return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
+            default:
+              return null;
+          }
+        });
 
     await openCapabilities(tester);
 
     await tester.tap(a11ySwitch());
     await tester.pumpAndSettle();
 
-    expect(find.text('开启无障碍服务'), findsNothing,
-        reason: '关是收缩能力，没有再确认一遍的必要');
+    expect(find.text('开启无障碍服务'), findsNothing, reason: '关是收缩能力，没有再确认一遍的必要');
     expect(log, contains('disableAccessibility'));
     expect(log, isNot(contains('enableAccessibility')));
   });
@@ -208,31 +244,34 @@ void main() {
     // 所以现在只有 提权代理 连上了才允许承诺，其余一律只说要求和退路。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'accessibilitySetupAdvice') {
-        return <String, Object?>{
-          'advice': '一键需要 sidecar（adb 提权）或 提权代理；未就绪时点开关会改为打开系统设置',
-        };
-      }
-      return null;
-    });
+          if (call.method == 'accessibilitySetupAdvice') {
+            return <String, Object?>{
+              'advice': '一键需要 sidecar（adb 提权）或 提权代理；未就绪时点开关会改为打开系统设置',
+            };
+          }
+          return null;
+        });
 
     await openCapabilities(tester);
 
     expect(find.textContaining('一键需要'), findsOneWidget);
     expect(find.textContaining('未就绪时点开关会改为打开系统设置'), findsOneWidget);
     // 关键：不许出现「一键不可用」这种定论。
-    expect(find.textContaining('一键不可用'), findsNothing,
-        reason: '那是预测，而预测已经被实测证明会撒谎');
+    expect(
+      find.textContaining('一键不可用'),
+      findsNothing,
+      reason: '那是预测，而预测已经被实测证明会撒谎',
+    );
   });
 
   testWidgets('提权代理 连上时才承诺一键可用', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'accessibilitySetupAdvice') {
-        return <String, Object?>{'advice': '一键可用（提权代理 已就绪）'};
-      }
-      return null;
-    });
+          if (call.method == 'accessibilitySetupAdvice') {
+            return <String, Object?>{'advice': '一键可用（提权代理 已就绪）'};
+          }
+          return null;
+        });
 
     await openCapabilities(tester);
 
@@ -242,19 +281,19 @@ void main() {
   testWidgets('写失败：原样摆出原因，并给一条去系统设置的路', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'enableAccessibility') {
-        return <String, Object?>{
-          'ok': false,
-          'via': '',
-          'already': false,
-          'reason': '无提权通道',
-        };
-      }
-      if (call.method == 'accessibilitySetupAdvice') {
-        return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
-      }
-      return null;
-    });
+          if (call.method == 'enableAccessibility') {
+            return <String, Object?>{
+              'ok': false,
+              'via': '',
+              'already': false,
+              'reason': '无提权通道',
+            };
+          }
+          if (call.method == 'accessibilitySetupAdvice') {
+            return <String, Object?>{'advice': '一键可用（sidecar 已就绪）'};
+          }
+          return null;
+        });
 
     await openCapabilities(tester);
     await tester.tap(a11ySwitch());
@@ -262,19 +301,29 @@ void main() {
     await tester.tap(find.text('开启'));
     await tester.pumpAndSettle();
 
-    expect(find.text('无提权通道'), findsOneWidget,
-        reason: '把失败说成成功，比失败本身更糟');
-    expect(find.text('去系统设置'), findsOneWidget,
-        reason: '一键走不通时必须留一条手动路');
+    expect(find.text('无提权通道'), findsOneWidget, reason: '把失败说成成功，比失败本身更糟');
+    expect(find.text('去系统设置'), findsOneWidget, reason: '一键走不通时必须留一条手动路');
   });
 
   test('AccessibilitySetupResult 的三种结局互不混淆', () {
     const ok = AccessibilitySetupResult(
-        ok: true, via: 'sidecar', already: false, reason: '');
+      ok: true,
+      via: 'sidecar',
+      already: false,
+      reason: '',
+    );
     const already = AccessibilitySetupResult(
-        ok: true, via: 'sidecar', already: true, reason: '');
+      ok: true,
+      via: 'sidecar',
+      already: true,
+      reason: '',
+    );
     const bad = AccessibilitySetupResult(
-        ok: false, via: '', already: false, reason: '无提权通道');
+      ok: false,
+      via: '',
+      already: false,
+      reason: '无提权通道',
+    );
 
     expect(ok.message, '已通过 sidecar 写入');
     expect(already.message, '已经是这个状态了');
@@ -302,17 +351,17 @@ void a11yAutoRestoreGuards() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      switch (call.method) {
-        case 'isA11yAutoRestoreOn':
-          return <String, Object?>{'on': false};
-        case 'setA11yAutoRestore':
-          return <String, Object?>{'ok': true};
-        case 'accessibilitySetupAdvice':
-          return <String, Object?>{'advice': '一键需要 sidecar 或 提权代理'};
-        default:
-          return null;
-      }
-    });
+          switch (call.method) {
+            case 'isA11yAutoRestoreOn':
+              return <String, Object?>{'on': false};
+            case 'setA11yAutoRestore':
+              return <String, Object?>{'ok': true};
+            case 'accessibilitySetupAdvice':
+              return <String, Object?>{'advice': '一键需要 sidecar 或 提权代理'};
+            default:
+              return null;
+          }
+        });
   });
 
   tearDown(() {
@@ -329,8 +378,11 @@ void a11yAutoRestoreGuards() {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
       await tester.pumpAndSettle();
     }
-    expect(tester.any(restoreSwitch()), isTrue,
-        reason: '滚了 40 次还没见到「重装后自动恢复」开关');
+    expect(
+      tester.any(restoreSwitch()),
+      isTrue,
+      reason: '滚了 40 次还没见到「重装后自动恢复」开关',
+    );
     await tester.ensureVisible(restoreSwitch());
     await tester.pumpAndSettle();
   }
@@ -352,19 +404,20 @@ void a11yAutoRestoreGuards() {
     var stored = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      switch (call.method) {
-        case 'isA11yAutoRestoreOn':
-          return <String, Object?>{'on': stored};
-        case 'setA11yAutoRestore':
-          stored = call.arguments is Map &&
-              (call.arguments as Map)['on'] == true;
-          return <String, Object?>{'ok': true};
-        case 'accessibilitySetupAdvice':
-          return <String, Object?>{'advice': '一键需要 sidecar 或 提权代理'};
-        default:
-          return null;
-      }
-    });
+          switch (call.method) {
+            case 'isA11yAutoRestoreOn':
+              return <String, Object?>{'on': stored};
+            case 'setA11yAutoRestore':
+              stored =
+                  call.arguments is Map &&
+                  (call.arguments as Map)['on'] == true;
+              return <String, Object?>{'ok': true};
+            case 'accessibilitySetupAdvice':
+              return <String, Object?>{'advice': '一键需要 sidecar 或 提权代理'};
+            default:
+              return null;
+          }
+        });
 
     await openCapabilities(tester);
     await tester.tap(restoreSwitch());

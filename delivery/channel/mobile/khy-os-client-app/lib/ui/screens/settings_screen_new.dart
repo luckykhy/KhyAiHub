@@ -1,4 +1,6 @@
 // khy-canary: Khy-20261101-119-QHHJQ2R2
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
@@ -19,6 +21,7 @@ import '../../core/services/app_logger.dart';
 import '../../core/services/device_control.dart';
 import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/design_tokens.dart';
+import '../../ui/widgets/amoo_keepalive_card.dart';
 import '../../ui/widgets/amoo_mirror_config_section.dart';
 import '../../ui/widgets/amoo_mitm_card.dart';
 import '../../ui/widgets/local_model_section.dart';
@@ -81,6 +84,11 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   int _versionTaps = 0;
   int _debugEpoch = 0;
 
+  /// 授权位汇总卡的刷新令牌。切页（visibleTick）与页内开关（本页写
+  /// Settings.Secure 后调 _refreshCapabilities）是两条独立通路，卡必须两条
+  /// 都认——只认切页的话，在这一页点开无障碍后汇总卡仍会说「缺少：无障碍」。
+  int _permEpoch = 0;
+
   static const _debugChannel = MethodChannel('com.khyos.khy_os_client/device');
 
   Future<void> _onVersionTap() async {
@@ -118,10 +126,12 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
 
   // 系统能力开关。初值 false 而不是读一次再建 widget：真实状态由
   // _refreshCapabilities() 在 initState 里异步回填，首帧之后就是准的。
-  bool _a11yOn = false;
+  AccessibilityStatus _a11yStatus = AccessibilityStatus.unknown;
   bool _captureOn = false;
   bool _a11yBusy = false;
   bool _captureBusy = false;
+  Timer? _a11yPollTimer;
+  bool _appResumed = true;
 
   /// 手机桥与工作悬浮框的忙碌位。与上面两个同构：真开关按下到回填之间
   /// 有一个窗口，期间 Switch 会整棵摘掉（见 [_entrySwitch] 的 busy 分支），
@@ -193,6 +203,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     _load();
     _refreshBridgeStatus();
     _refreshCapabilities();
+    _syncA11yPolling();
     _refreshA11yAdvice();
     _refreshProcessTextEntry();
     _loadPermissionMode();
@@ -211,6 +222,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _a11yPollTimer?.cancel();
     _baseUrl.dispose();
     _apiKey.dispose();
     _model.dispose();
@@ -243,7 +255,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 从系统设置页（「所有文件访问」等）回来必须复测：一次性 FutureBuilder
     // 只在 build 时拉一次，授完权回来界面不变、不知是否生效。
-    if (state == AppLifecycleState.resumed) {
+    _appResumed = state == AppLifecycleState.resumed;
+    if (_appResumed) {
       _refreshBridgeStatus();
       // 无障碍与截屏的授权都发生在 App 之外（系统设置页 / MediaProjection
       // 对话框），用户回来时状态已经变了。不在这里重读，开关就会显示一个
@@ -253,6 +266,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       // 一并重问，免得「一键可用」这句提示变成过期结论。
       _refreshA11yAdvice();
     }
+    _syncA11yPolling();
   }
 
   Future<void> _refreshBridgeStatus() async {
@@ -722,7 +736,10 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 icon: Icons.verified_user_outlined,
               ),
               const SizedBox(height: AppSpacing.dense),
-              const _PermissionSummaryCard(),
+              _PermissionSummaryCard(
+                visibleTick: widget.visibleTick,
+                permEpoch: _permEpoch,
+              ),
               const SizedBox(height: AppSpacing.section),
 
               const SectionTitle(title: '家庭与隐私', icon: Icons.family_restroom),
@@ -759,13 +776,22 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                     ? '当前构建没有内置密钥：选择提供商后，在下方 API 配置里填写 Key 即可使用'
                     : BuiltInKeys.providers.values.any((p) => p.hasKey)
                     ? '带绿点的提供商已内置密钥，选择即可用；其余选择后在下方 API 配置里填写 Key'
-                    : '本构建没有内置账号密钥；「免费档」无需密钥，「Amoo · 本机助手」使用设备本地令牌，其余需在下方填写 Key',
+                    : '本构建没有内置账号密钥；「免费档」无需密钥，其余需在下方填写 Key',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppText.secondary.copyWith(color: palette.textSecondary),
               ),
               const SizedBox(height: AppSpacing.dense),
               _providerSelector(palette),
+              if (_baseUrl.text.trim() == kAmooLocalBaseUrl)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.dense),
+                  child: InlineNotice(
+                    tone: NoticeTone.info,
+                    icon: Icons.info_outline,
+                    message: '已统一到 AI 页模型选择器',
+                  ),
+                ),
               const SizedBox(height: AppSpacing.section),
 
               // ── Section: API Config ──
@@ -1136,19 +1162,29 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
               const SectionTitle(title: '设备控制', icon: Icons.devices),
               const SizedBox(height: AppSpacing.dense),
               _card(palette, [
-                FutureBuilder<bool>(
-                  future: DeviceControl.isAccessibilityReady(),
-                  builder: (_, snap) {
-                    final ready = snap.data ?? false;
+                Builder(
+                  builder: (context) {
+                    final ready = _a11yStatus == AccessibilityStatus.ready;
+                    final unknown = _a11yStatus == AccessibilityStatus.unknown;
                     return ListTile(
                       leading: _leadingDisc(
                         Icons.accessibility_new,
                         palette,
-                        ready ? palette.success : palette.textFaint,
+                        ready
+                            ? palette.success
+                            : (unknown
+                                  ? palette.textSecondary
+                                  : palette.textFaint),
                       ),
                       title: Text('无障碍服务', style: _tileTitle(palette)),
                       subtitle: Text(
-                        ready ? '已启用' : '未启用',
+                        switch (_a11yStatus) {
+                          AccessibilityStatus.ready => '已启用',
+                          AccessibilityStatus.notReady => '未启用',
+                          AccessibilityStatus.enabledDisconnected =>
+                            '已启用，但连接已断开（后台可能被冻结）',
+                          AccessibilityStatus.unknown => '状态未知',
+                        },
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: _tileSubtitle(palette),
@@ -1159,12 +1195,13 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                               color: palette.success,
                               size: 20,
                             )
-                          // 和下方「系统能力」的开关走同一条路：一次确认 + 一键写入，
-                          // 失败才退回系统设置。两处各写一套，必然有一套先烂掉。
                           : _actionCapsule(
                               context,
-                              '去开启',
-                              () => _toggleAccessibility(true),
+                              unknown ? '去检查' : '去设置',
+                              () => _a11yStatus ==
+                                      AccessibilityStatus.enabledDisconnected
+                                  ? DeviceControl.openAccessibilitySettings()
+                                  : _toggleAccessibility(true),
                             ),
                     );
                   },
@@ -1368,27 +1405,33 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 switchKey: const Key('session-sync-switch'),
               ),
               const SizedBox(height: AppSpacing.section),
-              // ── Section: 助手 driver ──
-              //
-              // amoo 只是 driver 之一。这一节是「执行器不绑定任何助手」的用户面：
-              // 关掉它，local / pc-bridge / script 与全部工具照常可用——所以文案
-              // 必须把「关掉之后什么还活着」说在前面，而不是写成「停用 amoo」。
               const SectionTitle(
-                title: '助手 driver',
+                title: 'Amoo 助手与设备自动化',
                 icon: Icons.extension_outlined,
               ),
               const SizedBox(height: AppSpacing.dense),
               _entrySwitch(
                 icon: Icons.extension_outlined,
-                title: 'amoo 反代',
+                title: 'Amoo 助手与设备自动化',
                 subtitle: _amooDriverOn
-                    ? '开：可把提问交给本机 amoo，并等待它的回复'
-                    : '关：amoo driver 已禁用，其余 driver、本地模型与全部工具照常可用',
+                    ? '开：覆盖 AI 页 Amoo 对话、8899 请求、高级 amoo_ask 工具与后台保活；保活和 MITM 偏好各自独立'
+                    : '关：Amoo 对话、8899、高级工具与保活停用；其他提供商、driver 和工具照常可用，保活/MITM 偏好保留',
                 value: _amooDriverOn,
                 busy: _amooDriverBusy,
                 onChanged: _toggleAmooDriver,
                 switchKey: const Key('amoo-driver-switch'),
               ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.smart_toy_outlined),
+                title: Text('高级设备自动化'),
+                subtitle: Text(
+                  '模型可在需要 Amoo App 自身代理循环时显式调用 amoo_ask；'
+                  '可能前台 Amoo、唤醒屏幕并耗时数分钟。普通对话不使用此入口。',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.dense),
+              const AmooKeepaliveCard(),
               const SizedBox(height: AppSpacing.dense),
               const AmooMitmCard(),
               const SizedBox(height: AppSpacing.section),
@@ -1491,8 +1534,10 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                 icon: Icons.accessibility_new,
                 title: '无障碍服务',
                 subtitle: '读界面、点按、输入文字都靠它',
-                value: _a11yOn,
+                value: _a11yStatus == AccessibilityStatus.ready,
                 busy: _a11yBusy,
+                enabled: _a11yStatus != AccessibilityStatus.unknown,
+                statusUnknown: _a11yStatus == AccessibilityStatus.unknown,
                 onChanged: _toggleAccessibility,
                 // 显式 key：这页现在有两个长得一样的开关，测试要能点名要哪一个。
                 switchKey: const Key('a11y-switch'),
@@ -1757,6 +1802,8 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
     required String subtitle,
     required bool value,
     required bool busy,
+    bool enabled = true,
+    bool statusUnknown = false,
     required Future<void> Function(bool) onChanged,
     Key? switchKey,
   }) {
@@ -1796,7 +1843,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
                   ),
                 ),
                 Text(
-                  subtitle,
+                  statusUnknown ? '$subtitle · 状态未知' : subtitle,
                   style: AppText.secondary.copyWith(
                     color: palette.textSecondary,
                   ),
@@ -1814,8 +1861,7 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
             Switch(
               key: switchKey,
               value: value,
-              // 关的时候直接关（截屏可以停，无障碍只能去系统设置关）。
-              onChanged: (v) => onChanged(v),
+              onChanged: enabled ? (v) => onChanged(v) : null,
             ),
         ],
       ),
@@ -2011,12 +2057,34 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   /// 对话框里，用户回到 App 时这两个状态已经变了，必须重新读——沿用旧值就会
   /// 显示一个和现实相反的开关。
   Future<void> _refreshCapabilities() async {
-    final a11y = await DeviceControl.isAccessibilityReady();
+    final a11y = await DeviceControl.accessibilityStatus();
     final cap = await DeviceControl.isScreenCaptureReady();
     if (!mounted) return;
     setState(() {
-      _a11yOn = a11y;
+      _a11yStatus = a11y;
       _captureOn = cap;
+      // 本页开关会写 Settings.Secure，不经过后台/切页；汇总卡靠这个令牌
+      // 知道「刚刚有人动过授权位」。
+      _permEpoch++;
+    });
+    _syncA11yPolling();
+  }
+
+  Future<void> _refreshA11yOnly() async {
+    final status = await DeviceControl.accessibilityStatus();
+    if (!mounted) return;
+    setState(() => _a11yStatus = status);
+    _syncA11yPolling();
+  }
+
+  void _syncA11yPolling() {
+    if (!mounted || !_appResumed || _a11yStatus == AccessibilityStatus.ready) {
+      _a11yPollTimer?.cancel();
+      _a11yPollTimer = null;
+      return;
+    }
+    _a11yPollTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+      _refreshA11yOnly();
     });
   }
 
@@ -2124,7 +2192,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   /// 用户在下面的输入框里手改端点后，这里立刻变回「自定义」，不会出现
   /// 「字段说选了 X、请求实际发去 Y」的分叉。
   Widget _providerSelector(AppPalette palette) {
-    final current = BuiltInKeys.matchBaseUrl(_baseUrl.text.trim());
+    final current = _baseUrl.text.trim() == kAmooLocalBaseUrl
+        ? BuiltInKeys.amooProviderName
+        : BuiltInKeys.matchBaseUrl(_baseUrl.text.trim());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2175,7 +2245,9 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
   /// 端点未配置的项点下去不填任何东西，先说明原因（同原来卡片的行为）：
   /// 把空 Base URL 写进输入框，用户只会在一个连不上的端点上排查半天。
   void _showProviderPicker(AppPalette palette) {
-    final entries = BuiltInKeys.providers.entries.toList();
+    final entries = BuiltInKeys.providers.entries
+        .where((entry) => entry.key != BuiltInKeys.amooProviderName)
+        .toList();
     final current = BuiltInKeys.matchBaseUrl(_baseUrl.text.trim());
     showDialog<void>(
       context: context,
@@ -2654,12 +2726,23 @@ class _SettingsScreenNewState extends State<SettingsScreenNew>
       AppText.secondary.copyWith(color: palette.textSecondary);
 }
 
-/// 设置页顶部的「权限中心」汇总卡：自带实时快照（init/resumed 各查一次），
+/// 设置页顶部的「权限中心」汇总卡：自带实时快照（init/resumed/切页各查一次），
 /// 只报「N/M 已就绪 + 缺哪几样」，逐项状态与去授权在权限中心里。
 /// 自己 fetch 而不是吃宿主数据：宿主那些字段（_bridgeStatus 等）刷新时机
 /// 各不相同，汇总卡跟着它们会出现半新半旧的一瞥。
+///
+/// [visibleTick] 是宿主页签计数（见 [SettingsScreenNew.visibleTick]）。这张卡
+/// 曾经只听 initState/resumed，于是切回设置页时它仍停在启动那一刻的快照——
+/// 2026-12-04 实拍：设备页显示「无障碍…全部就绪」，同一时刻设置页这张卡写着
+/// 「缺少：无障碍」。IndexedStack 不重建子 State，所以这里必须自己认这个信号。
 class _PermissionSummaryCard extends StatefulWidget {
-  const _PermissionSummaryCard();
+  const _PermissionSummaryCard({
+    required this.visibleTick,
+    required this.permEpoch,
+  });
+
+  final int visibleTick;
+  final int permEpoch;
 
   @override
   State<_PermissionSummaryCard> createState() => _PermissionSummaryCardState();
@@ -2691,6 +2774,18 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
     if (state == AppLifecycleState.resumed) _recheck();
   }
 
+  @override
+  void didUpdateWidget(covariant _PermissionSummaryCard old) {
+    super.didUpdateWidget(old);
+    // 宿主页签变了 → 本页刚变成用户在看的这一页。IndexedStack 不重建子
+    // State，所以这是唯二「变成可见」的信号之一（另一个是 resumed）。
+    // 不复测的后果是这张卡把启动瞬间的快照一直挂着，和真相反的结论。
+    if (old.visibleTick != widget.visibleTick ||
+        old.permEpoch != widget.permEpoch) {
+      _recheck();
+    }
+  }
+
   Future<void> _recheck() async {
     final results = await Future.wait([
       DeviceControl.bridgeStatus(),
@@ -2711,7 +2806,9 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
     final palette = AppPalette.of(context);
     var ready = 0;
     if (_bridge?.allFiles ?? false) ready++;
-    if (_perms?.accessibility ?? false) ready++;
+    // a11yGranted = 连接着，或系统里已勾选。用 accessibility（只看连接）会把
+    // 一个被冻结但已授权的服务算成「缺少」，与本页下方开关的「已启用」打架。
+    if (_perms?.a11yGranted ?? false) ready++;
     if (_perms?.overlay ?? false) ready++;
     if (_perms?.notifications ?? false) ready++;
     if (_captureReady) ready++;
@@ -2720,7 +2817,7 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
     final tone = allReady ? palette.success : palette.warning;
     final missing = <String>[
       if (!(_bridge?.allFiles ?? false)) '所有文件访问',
-      if (!(_perms?.accessibility ?? false)) '无障碍',
+      if (!(_perms?.a11yGranted ?? false)) '无障碍',
       if (!(_perms?.overlay ?? false)) '悬浮窗',
       if (!(_perms?.notifications ?? false)) '通知',
       if (!_captureReady) '屏幕捕获',
@@ -2786,7 +2883,11 @@ class _PermissionSummaryCardState extends State<_PermissionSummaryCard>
                           ),
                           const SizedBox(height: AppSpacing.micro),
                           Text(
-                            allReady ? '全部授权位就绪' : '缺少：${missing.join('、')}',
+                            allReady
+                                ? ((_perms?.accessibilityDisconnected ?? false)
+                                      ? '无障碍已启用但未连接'
+                                      : '全部授权位就绪')
+                                : '缺少：${missing.join('、')}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppText.secondary.copyWith(

@@ -8,6 +8,21 @@ import '../theme/design_tokens.dart';
 import 'aurora.dart';
 import 'tool_card.dart';
 
+/// Whether this row is the assistant message owned by the active turn.
+///
+/// The screen-wide busy flag is intentionally not enough: historical assistant
+/// messages must never spin while a later turn is running.
+bool isCurrentAssistantTurnBusy({
+  required bool busy,
+  required String? activeAssistantMessageId,
+  required ChatMessage message,
+}) {
+  return busy &&
+      message.role == MessageRole.assistant &&
+      activeAssistantMessageId != null &&
+      message.id == activeAssistantMessageId;
+}
+
 /// 一条消息行的可观察内容：正文 + 思维链。
 ///
 /// 思维链在 `ChatMessage.reasoning` 上有字段（`lib/data/models/models.dart`），
@@ -110,6 +125,20 @@ class ChatRowStore {
     patch(id, (m) => m.copyWith(content: c));
   }
 
+  /// 追加助手产物。按 id/path 去重，消息真源与行快照一次写入。
+  void addArtifacts(String id, List<MessageAttachment> artifacts) {
+    if (artifacts.isEmpty) return;
+    patch(id, (m) {
+      final merged = <MessageAttachment>[...?m.artifacts];
+      final seen = merged.map((a) => '${a.id}|${a.path}').toSet();
+      for (final artifact in artifacts) {
+        final key = '${artifact.id}|${artifact.path}';
+        if (seen.add(key)) merged.add(artifact);
+      }
+      return m.copyWith(artifacts: merged);
+    });
+  }
+
   /// 远程模式每个流式 chunk 走这里。
   void appendContent(String id, String chunk) {
     patch(id, (m) => m.copyWith(content: m.content + chunk));
@@ -177,6 +206,8 @@ class ChatBubbleRow extends StatelessWidget {
     required this.busy,
     required this.action,
     this.thinking,
+    this.ordinal = 0,
+    this.neutralizeDriverBrands = false,
   });
 
   final ChatMessage message;
@@ -194,6 +225,12 @@ class ChatBubbleRow extends StatelessWidget {
   /// 放在外面构造会拿到上一次的 reasoning，块里永远是旧正文。
   final Widget? thinking;
 
+  /// 输入/输出在会话中的数字序号；0 表示不显示。
+  final int ordinal;
+
+  /// 控制台内嵌聊天隐藏 driver 品牌，只显示中性来源。
+  final bool neutralizeDriverBrands;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -201,6 +238,9 @@ class ChatBubbleRow extends StatelessWidget {
     // 附件只可能是用户发过来的（assistant 侧没有产生图片附件的入口），所以
     // 缩略行也只在用户消息上找。
     final thumbs = isUser ? _attachmentThumbs(palette) : null;
+    final artifacts = !isUser && (message.artifacts?.isNotEmpty ?? false)
+        ? _artifactTiles()
+        : null;
     // 来源标记：有 driver 来源的画（amoo / local / pc-bridge / script——画哪个
     // 由 source 决定，渲染层不认识具体 driver）。模型回复不画——那是默认来路，
     // 画了等于给每句话都加一枚噪声徽章。
@@ -215,6 +255,31 @@ class ChatBubbleRow extends StatelessWidget {
     final waitingText = message.hasDriverSource
         ? (action.isNotEmpty ? action : '等待 ${message.source} 回复')
         : (action.isNotEmpty ? action : '等待远程后端响应');
+    final metrics = _metrics(palette);
+    final showStatus = busy && !isUser;
+    final statusRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: palette.primary,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.dense),
+        Flexible(
+          child: Text(
+            // 空动作只出现在远程模式首块到达前；按规则 2.5 显示等待目标。
+            waitingText,
+            style: AppText.secondary.copyWith(color: palette.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
 
     final bubble = Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
@@ -234,28 +299,19 @@ class ChatBubbleRow extends StatelessWidget {
             ? null
             : Border.all(color: palette.stroke, width: AppStroke.thin),
       ),
-      child: message.content.isEmpty && busy && !isUser
-          ? Row(
+      child: showStatus
+          ? Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: palette.primary,
+                statusRow,
+                if (message.content.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.dense),
+                  SelectableText(
+                    message.content,
+                    style: AppText.body.copyWith(color: palette.textPrimary),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.dense),
-                Text(
-                  // 空动作只出现在远程模式首块到达前；按规则 2.5 显示等待目标。
-                  waitingText,
-                  style: AppText.secondary.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                ],
               ],
             )
           : SelectableText(
@@ -283,7 +339,12 @@ class ChatBubbleRow extends StatelessWidget {
           Flexible(
             // 有思维链、图片或来源徽章时才套 Column：块在气泡之上，读作「先想后答」。
             // 三者都没有时直接给气泡，布局与抽组件之前逐字节一致。
-            child: thinking == null && thumbs == null && badge == null
+            child:
+                thinking == null &&
+                    thumbs == null &&
+                    artifacts == null &&
+                    badge == null &&
+                    metrics == null
                 ? bubble
                 : Column(
                     crossAxisAlignment: isUser
@@ -291,14 +352,37 @@ class ChatBubbleRow extends StatelessWidget {
                         : CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (badge != null) badge,
-                      if (thinking != null) thinking!,
-                      if (thumbs != null) thumbs,
+                      ?metrics,
+                      ?badge,
+                      ?thinking,
+                      ?thumbs,
+                      ?artifacts,
                       bubble,
                     ],
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget? _metrics(AppPalette palette) {
+    if (ordinal <= 0) return null;
+    final isUser = message.role == MessageRole.user;
+    final usage = message.usage;
+    final text = isUser
+        ? '输入 #$ordinal · ${message.content.length} 字符 · ${message.attachments?.length ?? 0} 附件'
+        : '输出 #$ordinal${usage == null ? '' : ' · ${usage.totalTokens} tokens'}'
+              '${message.artifacts?.isNotEmpty == true ? ' · ${message.artifacts!.length} 产物' : ''}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.dense / 2),
+      child: Text(
+        text,
+        style: AppText.secondary.copyWith(
+          color: palette.textFaint,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -327,7 +411,9 @@ class ChatBubbleRow extends StatelessWidget {
             Icon(Icons.forum_outlined, size: 11, color: palette.primary),
             const SizedBox(width: 4),
             Text(
-              message.source ?? '',
+              neutralizeDriverBrands && message.source == 'amoo'
+                  ? '本地助手'
+                  : message.source ?? '',
               style: AppText.secondary.copyWith(
                 color: palette.primary,
                 fontWeight: FontWeight.w600,
@@ -339,11 +425,27 @@ class ChatBubbleRow extends StatelessWidget {
     );
   }
 
+  /// 助手产物卡片。用户附件仍只走上面的缩略图/文件 chip。
+  Widget? _artifactTiles() {
+    final items = message.artifacts;
+    if (items == null || items.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.dense),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final artifact in items) ArtifactTile(artifact: artifact),
+        ],
+      ),
+    );
+  }
+
   /// 用户消息的图片缩略行。没有图片附件时返回 null——那一行的布局与加这个
   /// 功能之前一致。
   Widget? _attachmentThumbs(AppPalette palette) {
-    final images = message.imageAttachments;
-    if (images.isEmpty) return null;
+    final attachments = message.attachments;
+    if (attachments == null || attachments.isEmpty) return null;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.dense),
       child: Wrap(
@@ -351,8 +453,11 @@ class ChatBubbleRow extends StatelessWidget {
         spacing: AppSpacing.dense,
         runSpacing: AppSpacing.dense,
         children: [
-          for (final a in images)
-            _AttachmentThumb(attachment: a, palette: palette),
+          for (final attachment in attachments)
+            if (attachment.type == AttachmentType.image)
+              _AttachmentThumb(attachment: attachment, palette: palette)
+            else
+              _FileAttachmentChip(attachment: attachment, palette: palette),
         ],
       ),
     );
@@ -400,4 +505,78 @@ class _AttachmentThumb extends StatelessWidget {
     size: 22,
     color: palette.textFaint,
   );
+}
+
+class _FileAttachmentChip extends StatelessWidget {
+  const _FileAttachmentChip({required this.attachment, required this.palette});
+
+  final MessageAttachment attachment;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = attachment.name?.isNotEmpty == true
+        ? attachment.name!
+        : attachment.path.split(RegExp(r'[\\/]')).last;
+    final icon = switch (attachment.type) {
+      AttachmentType.archive => Icons.folder_zip_outlined,
+      AttachmentType.project => Icons.folder_outlined,
+      AttachmentType.audio => Icons.audiotrack_outlined,
+      AttachmentType.video => Icons.videocam_outlined,
+      AttachmentType.image => Icons.image_outlined,
+      AttachmentType.file => switch (attachment.extension) {
+        'pdf' => Icons.picture_as_pdf_outlined,
+        'apk' => Icons.android_outlined,
+        'txt' || 'md' || 'doc' || 'docx' => Icons.description_outlined,
+        'json' ||
+        'yaml' ||
+        'yml' ||
+        'xml' ||
+        'dart' ||
+        'js' ||
+        'ts' ||
+        'py' ||
+        'java' ||
+        'kt' ||
+        'html' ||
+        'css' => Icons.code,
+        _ => Icons.insert_drive_file_outlined,
+      },
+    };
+    final itemText = attachment.type == AttachmentType.project
+        ? ' · ${attachment.itemCount ?? 0} 项'
+        : '';
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 220),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: palette.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.small),
+        border: Border.all(color: palette.stroke, width: AppStroke.thin),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: palette.primary),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.label,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${attachment.formatLabel}$itemText · ${attachment.size ?? 0} B',
+            style: AppText.secondary.copyWith(
+              color: palette.textFaint,
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,9 +1,19 @@
 // khy-canary: Khy-20261101-132-VPGJTW20
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import '../../core/tools/write_diff.dart';
+
 import '../../core/agent/execution_log.dart';
+import '../../core/services/audit_log.dart';
+import '../../core/services/file_service.dart';
+import '../../core/tools/write_diff.dart';
+import '../../core/vfs/vfs_archive.dart';
+import '../../core/vfs/vfs_route.dart';
+import '../../core/vfs/vfs_service.dart';
+import '../../data/models/models.dart';
 import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
+import 'vfs/vfs_archive_sheet.dart';
 
 /// Structured data for a single tool execution card.
 /// Immutable value object — create a new instance on every state transition.
@@ -207,16 +217,16 @@ class ToolCardData {
   // ─── Serialization ────────────────────────────────────────────────
 
   Map<String, dynamic> toJson() => {
-        'index': index,
-        'tool': toolName,
-        'label': label,
-        'args': args,
-        'state': state.name,
-        if (output != null) 'output': output,
-        if (error != null) 'error': error,
-        if (durationMs != null) 'duration_ms': durationMs,
-        'timestamp': timestamp.toIso8601String(),
-      };
+    'index': index,
+    'tool': toolName,
+    'label': label,
+    'args': args,
+    'state': state.name,
+    if (output != null) 'output': output,
+    if (error != null) 'error': error,
+    if (durationMs != null) 'duration_ms': durationMs,
+    'timestamp': timestamp.toIso8601String(),
+  };
 
   factory ToolCardData.fromJson(Map<String, dynamic> json) {
     return ToolCardData(
@@ -231,16 +241,342 @@ class ToolCardData {
       output: json['output'] as String?,
       error: json['error'] as String?,
       durationMs: json['duration_ms'] as int?,
-      timestamp:
-          json['timestamp'] != null
-              ? DateTime.parse(json['timestamp'] as String)
-              : DateTime.now(),
+      timestamp: json['timestamp'] != null
+          ? DateTime.parse(json['timestamp'] as String)
+          : DateTime.now(),
     );
   }
 
   @override
   String toString() =>
       'ToolCardData(#$index $toolName $state ${durationMs ?? '-'}ms)';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Artifact tile
+// ═══════════════════════════════════════════════════════════════════════
+
+/// 聊天产物卡：图片预览、压缩包清单预览、打开、保存、分享。
+class ArtifactTile extends StatelessWidget {
+  const ArtifactTile({super.key, required this.artifact});
+
+  final MessageAttachment artifact;
+
+  bool get _isRemote =>
+      artifact.path.startsWith('http://') ||
+      artifact.path.startsWith('https://');
+
+  bool get _isDirectory => artifact.type == AttachmentType.project;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final canTransfer = !_isRemote && !_isDirectory;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.dense),
+      decoration: BoxDecoration(
+        color: palette.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.small),
+        border: Border.all(color: palette.stroke, width: AppStroke.thin),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => _open(context),
+            borderRadius: BorderRadius.circular(AppRadius.small),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.cardPadNarrow),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.small),
+                    child: SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: _preview(palette),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.dense),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          artifact.fileName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.cardTitleNarrow,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _metadata(),
+                          style: AppText.secondary.copyWith(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.open_in_new,
+                    size: 14,
+                    color: palette.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (canTransfer)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _save(context),
+                    icon: const Icon(Icons.save_alt_outlined, size: 16),
+                    label: const Text('保存'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _share(context),
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text('分享'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _preview(AppPalette palette) {
+    if (artifact.type == AttachmentType.image) {
+      if (_isRemote) {
+        return Image.network(
+          artifact.path,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _placeholder(palette),
+        );
+      }
+      final file = File(artifact.path);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _placeholder(palette),
+        );
+      }
+    }
+    return Icon(_icon(), size: 30, color: palette.primary);
+  }
+
+  Widget _placeholder(AppPalette palette) => Icon(
+    Icons.image_not_supported_outlined,
+    size: 26,
+    color: palette.textFaint,
+  );
+
+  IconData _icon() {
+    if (artifact.type == AttachmentType.archive ||
+        VfsArchive.isArchivePath(artifact.path)) {
+      return Icons.folder_zip_outlined;
+    }
+    return switch (artifact.type) {
+      AttachmentType.archive => Icons.folder_zip_outlined,
+      AttachmentType.project => Icons.folder_outlined,
+      AttachmentType.audio => Icons.audiotrack_outlined,
+      AttachmentType.video => Icons.videocam_outlined,
+      AttachmentType.image => Icons.image_outlined,
+      AttachmentType.file => switch (artifact.extension) {
+        'pdf' => Icons.picture_as_pdf_outlined,
+        'apk' => Icons.android_outlined,
+        'txt' || 'md' || 'doc' || 'docx' => Icons.description_outlined,
+        'json' ||
+        'yaml' ||
+        'yml' ||
+        'xml' ||
+        'dart' ||
+        'js' ||
+        'ts' ||
+        'py' ||
+        'java' ||
+        'kt' ||
+        'html' ||
+        'css' => Icons.code,
+        _ => Icons.insert_drive_file_outlined,
+      },
+    };
+  }
+
+  String _metadata() {
+    final parts = <String>[artifact.formatLabel];
+    if (artifact.width != null && artifact.height != null) {
+      parts.add('${artifact.width}×${artifact.height}');
+    }
+    if (artifact.type == AttachmentType.project && artifact.itemCount != null) {
+      parts.add('${artifact.itemCount} 项');
+    } else if (artifact.type == AttachmentType.archive &&
+        artifact.itemCount != null) {
+      parts.add('${artifact.itemCount} 项');
+    }
+    if (artifact.size != null) parts.add(_bytes(artifact.size!));
+    if (artifact.verified == false) parts.add('未验证');
+    return parts.join(' · ');
+  }
+
+  String _bytes(int value) {
+    if (value < 1024) return '$value B';
+    const units = ['KB', 'MB', 'GB'];
+    var n = value / 1024;
+    var i = 0;
+    while (n >= 1024 && i < units.length - 1) {
+      n /= 1024;
+      i++;
+    }
+    return '${n.toStringAsFixed(n >= 100 ? 0 : 1)} ${units[i]}';
+  }
+
+  Future<void> _open(BuildContext context) async {
+    if (_isRemote) {
+      final result = await FileService.openUrl(artifact.path);
+      if (!context.mounted) return;
+      if (result['success'] == false) {
+        _snack(context, result['message']?.toString() ?? '打开失败');
+      }
+      return;
+    }
+    if (_isDirectory) {
+      final result = await FileService.openDirectory(artifact.path);
+      if (!context.mounted) return;
+      if (result['opened'] == false) {
+        _snack(context, '没有应用可以打开该目录');
+      }
+      return;
+    }
+    if (artifact.type == AttachmentType.archive ||
+        VfsArchive.isArchivePath(artifact.path)) {
+      await VfsArchiveSheet.show(
+        context,
+        archivePath: artifact.path,
+        parentDir: VfsPath.parent(artifact.path),
+      );
+      return;
+    }
+    if (artifact.type == AttachmentType.image) {
+      await _showImagePreview(context);
+      return;
+    }
+    final result = await FileService.openFile(artifact.path);
+    if (!context.mounted) return;
+    if (result['opened'] == false) {
+      _snack(context, '没有应用可以打开该产物');
+    }
+  }
+
+  Future<void> _showImagePreview(BuildContext context) async {
+    if (!_isRemote && !File(artifact.path).existsSync()) {
+      _snack(context, '图片文件已不存在');
+      return;
+    }
+    final palette = AppPalette.of(context);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: palette.surface,
+        child: SizedBox(
+          width: MediaQuery.sizeOf(ctx).width * 0.9,
+          height: MediaQuery.sizeOf(ctx).height * 0.72,
+          child: Column(
+            children: [
+              AppBar(
+                title: Text(artifact.fileName),
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+              ),
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 6,
+                  child: _isRemote
+                      ? Image.network(
+                          artifact.path,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => _placeholder(palette),
+                        )
+                      : Image.file(
+                          File(artifact.path),
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => _placeholder(palette),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('保存产物副本'),
+        content: Text(
+          '将复制到 Download/KhyOS，并自动使用不冲突的新文件名。\n\n来源：${artifact.path}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final result = await VfsService.instance.saveArtifact(
+        artifact.path,
+        source: AuditSource.user,
+      );
+      if (context.mounted) {
+        _snack(context, result['message']?.toString() ?? '已保存');
+      }
+    } catch (error) {
+      if (context.mounted) {
+        _snack(context, '保存失败：$error');
+      }
+    }
+  }
+
+  Future<void> _share(BuildContext context) async {
+    try {
+      final result = await VfsService.instance.shareArtifact(
+        artifact.path,
+        source: AuditSource.user,
+      );
+      if (context.mounted) {
+        _snack(context, result['message']?.toString() ?? '已打开分享');
+      }
+    } catch (error) {
+      if (context.mounted) {
+        _snack(context, '分享失败：$error');
+      }
+    }
+  }
+
+  void _snack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -257,11 +593,7 @@ class ToolCard extends StatelessWidget {
   final ToolCardData data;
   final bool expandable;
 
-  const ToolCard({
-    super.key,
-    required this.data,
-    this.expandable = true,
-  });
+  const ToolCard({super.key, required this.data, this.expandable = true});
 
   @override
   Widget build(BuildContext context) {
@@ -275,10 +607,7 @@ class ToolCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.medium),
-        border: Border.all(
-          color: _borderColor(palette),
-          width: AppStroke.thin,
-        ),
+        border: Border.all(color: _borderColor(palette), width: AppStroke.thin),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -312,8 +641,10 @@ class ToolCard extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: _badgeColor(data.state, palette)
-                        .withValues(alpha: 0.12),
+                    color: _badgeColor(
+                      data.state,
+                      palette,
+                    ).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
@@ -391,9 +722,7 @@ class ToolCard extends StatelessWidget {
   // ── Args row ──────────────────────────────────────────────────────
 
   Widget _argsRow(Map<String, dynamic> args, AppPalette palette) {
-    final text = args.entries
-        .map((e) => '${e.key}: ${e.value}')
-        .join('  ');
+    final text = args.entries.map((e) => '${e.key}: ${e.value}').join('  ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
@@ -434,7 +763,8 @@ class ToolCard extends StatelessWidget {
                     '+${diff.added}',
                     style: AppText.label.copyWith(color: palette.success),
                   ),
-                if (diff.added > 0 && diff.removed > 0) const SizedBox(width: 6),
+                if (diff.added > 0 && diff.removed > 0)
+                  const SizedBox(width: 6),
                 if (diff.removed > 0)
                   Text(
                     '-${diff.removed}',
@@ -458,8 +788,8 @@ class ToolCard extends StatelessWidget {
         color: isAdd
             ? palette.success.withValues(alpha: 0.10)
             : isDel
-                ? palette.error.withValues(alpha: 0.10)
-                : null,
+            ? palette.error.withValues(alpha: 0.10)
+            : null,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,8 +833,9 @@ class ToolCard extends StatelessWidget {
   // ── Output section ────────────────────────────────────────────────
 
   Widget _outputSection(String output, AppPalette palette) {
-    final truncated =
-        output.length > 200 ? output.substring(0, 200) + '…' : output;
+    final truncated = output.length > 200
+        ? output.substring(0, 200) + '…'
+        : output;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: double.infinity),
       child: Text(
@@ -532,10 +863,7 @@ class ToolCard extends StatelessWidget {
       ),
       child: Text(
         error.length > 200 ? '${error.substring(0, 200)}…' : error,
-        style: AppText.secondary.copyWith(
-          color: palette.error,
-          height: 1.4,
-        ),
+        style: AppText.secondary.copyWith(color: palette.error, height: 1.4),
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
       ),
@@ -550,8 +878,10 @@ class ToolCard extends StatelessWidget {
         SizedBox(
           width: 12,
           height: 12,
-          child:
-              CircularProgressIndicator(strokeWidth: 2, color: palette.primary),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: palette.primary,
+          ),
         ),
         const SizedBox(width: AppSpacing.inner),
         Text(
@@ -609,8 +939,10 @@ class _BreatheHalo extends StatefulWidget {
 
 class _BreatheHaloState extends State<_BreatheHalo>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _breathe =
-      AnimationController(vsync: this, duration: AppDuration.breathe);
+  late final AnimationController _breathe = AnimationController(
+    vsync: this,
+    duration: AppDuration.breathe,
+  );
 
   @override
   void didChangeDependencies() {
@@ -660,15 +992,16 @@ class ToolExecutionSummary extends StatelessWidget {
     final failed = cards.where((c) => c.state == ExecState.failed).length;
     final running = cards.any((c) => c.isRunning);
 
-    final totalMs =
-        cards.map((c) => c.durationMs ?? 0).fold<int>(0, (a, b) => a + b);
+    final totalMs = cards
+        .map((c) => c.durationMs ?? 0)
+        .fold<int>(0, (a, b) => a + b);
 
     // 底色随整体态势走，跟单卡（surface 底 + 状态描边）拉开层次。
     final Color tone = running
         ? palette.primary
         : failed > 0
-            ? palette.error
-            : palette.success;
+        ? palette.error
+        : palette.success;
 
     return AnimatedContainer(
       duration: AppDuration.micro,
