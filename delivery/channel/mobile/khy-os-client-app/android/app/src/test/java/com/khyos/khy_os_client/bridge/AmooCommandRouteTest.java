@@ -251,12 +251,10 @@ public class AmooCommandRouteTest {
         // 一句注释——于是面板照旧显示「待发 N 笔」，按钮照旧只有一个词，用户按
         // 下去不知道该等 3 秒还是 6 分钟。
         String overlay = readSource("BridgeOverlayContent.java");
-        assertTrue("悬浮框必须自己判一次（判据仍只有 AmooLoop.looksLikeCommand 一处）",
-                overlay.contains("queueHeadIsCommand()"));
         assertTrue("悬浮框的判据必须是 looksLikeCommand，不是自己抄一份 JSON 解析",
-                overlay.contains("AmooLoop.looksLikeCommand(AmooLoop.pendingPromptHead())"));
+                overlay.contains("AmooLoop.looksLikeCommand(text)"));
         assertTrue("命令要就地执行，不进 amoo 的输入框",
-                overlay.contains("AmooLoop.runCommandLocally(head)"));
+                overlay.contains("AmooLoop.runCommandLocally(text)"));
 
         String prompt = readSource("PromptInputActivity.java");
         assertTrue("输入页必须自己判一次", prompt.contains("AmooLoop.looksLikeCommand(p)"));
