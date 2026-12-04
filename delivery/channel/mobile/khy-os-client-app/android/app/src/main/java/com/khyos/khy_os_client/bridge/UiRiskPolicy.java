@@ -13,8 +13,6 @@ import java.util.Locale;
 
 /** The Android reader of assets/ui_risk_policy.json. */
 public final class UiRiskPolicy {
-    private UiRiskPolicy() {}
-
     public enum Decision { ALLOW, APPROVAL, BLOCK }
 
     public static final class Result {

@@ -75,19 +75,34 @@ public final class UiApprovalStore {
     }
 
     static synchronized JSONObject status(String id, long now) {
-        Record record = id == null ? null : RECORDS.get(id);
-        if (record == null) {
-            return new JSONObject().put("ok", false).put("code", "approval_not_found")
-                    .put("status", "unknown").put("approvalId", id == null ? "" : id);
+        try {
+            Record record = id == null ? null : RECORDS.get(id);
+            if (record == null) {
+                return new JSONObject().put("ok", false).put("code", "approval_not_found")
+                        .put("status", "unknown").put("approvalId", id == null ? "" : id);
+            }
+            expire(record, now);
+            JSONObject out = new JSONObject().put("ok", true).put("approvalId", record.id)
+                    .put("status", record.status).put("tool", record.tool)
+                    .put("packageName", record.packageName).put("targetLabel", record.targetLabel)
+                    .put("intent", record.intent).put("createdAt", record.createdAtMs)
+                    .put("expiresAt", record.expiresAtMs)
+                    .put("remainingMs", Math.max(0L, record.expiresAtMs - now));
+            return out;
+        } catch (org.json.JSONException error) {
+            return failClosed();
         }
-        expire(record, now);
-        JSONObject out = new JSONObject().put("ok", true).put("approvalId", record.id)
-                .put("status", record.status).put("tool", record.tool)
-                .put("packageName", record.packageName).put("targetLabel", record.targetLabel)
-                .put("intent", record.intent).put("createdAt", record.createdAtMs)
-                .put("expiresAt", record.expiresAtMs)
-                .put("remainingMs", Math.max(0L, record.expiresAtMs - now));
-        return out;
+    }
+
+    /** Serialization failure must never read as approval. */
+    private static JSONObject failClosed() {
+        JSONObject fail = new JSONObject();
+        try {
+            fail.put("ok", false).put("code", "approval_store_error").put("status", "unknown");
+        } catch (org.json.JSONException ignored) {
+            // An empty object still fails closed.
+        }
+        return fail;
     }
 
     public static JSONObject decide(String id, boolean approved) {
@@ -95,17 +110,21 @@ public final class UiApprovalStore {
     }
 
     static synchronized JSONObject decide(String id, boolean approved, long now) {
-        Record record = id == null ? null : RECORDS.get(id);
-        if (record == null) {
-            return new JSONObject().put("ok", false).put("code", "approval_not_found")
-                    .put("status", "unknown");
+        try {
+            Record record = id == null ? null : RECORDS.get(id);
+            if (record == null) {
+                return new JSONObject().put("ok", false).put("code", "approval_not_found")
+                        .put("status", "unknown");
+            }
+            expire(record, now);
+            if (!"pending".equals(record.status)) {
+                return status(id, now).put("changed", false);
+            }
+            record.status = approved ? "approved" : "denied";
+            return status(id, now).put("changed", true);
+        } catch (org.json.JSONException error) {
+            return failClosed();
         }
-        expire(record, now);
-        if (!"pending".equals(record.status)) {
-            return status(id, now).put("changed", false);
-        }
-        record.status = approved ? "approved" : "denied";
-        return status(id, now).put("changed", true);
     }
 
     public static JSONObject consume(String id, String expectedDigest,
@@ -116,26 +135,30 @@ public final class UiApprovalStore {
     static synchronized JSONObject consume(String id, String expectedDigest,
                                            JSONObject currentObservation, String ownPackage,
                                            long now) {
-        Record record = id == null ? null : RECORDS.get(id);
-        if (record == null) {
-            return new JSONObject().put("ok", false).put("code", "approval_not_found")
-                    .put("status", "unknown");
+        try {
+            Record record = id == null ? null : RECORDS.get(id);
+            if (record == null) {
+                return new JSONObject().put("ok", false).put("code", "approval_not_found")
+                        .put("status", "unknown");
+            }
+            expire(record, now);
+            if (!"approved".equals(record.status)) {
+                return status(id, now).put("ok", false).put("code", "approval_" + record.status);
+            }
+            if (!record.digest.equals(expectedDigest)) {
+                return status(id, now).put("ok", false).put("code", "approval_action_mismatch");
+            }
+            String currentPackage = currentObservation == null
+                    ? "" : currentObservation.optString("packageName", "");
+            if (!record.observation.equals(observationKey(currentObservation))
+                    && !currentPackage.equals(ownPackage)) {
+                return status(id, now).put("ok", false).put("code", "approval_observation_mismatch");
+            }
+            record.status = "consumed";
+            return status(id, now).put("ok", true).put("code", "ok");
+        } catch (org.json.JSONException error) {
+            return failClosed();
         }
-        expire(record, now);
-        if (!"approved".equals(record.status)) {
-            return status(id, now).put("ok", false).put("code", "approval_" + record.status);
-        }
-        if (!record.digest.equals(expectedDigest)) {
-            return status(id, now).put("ok", false).put("code", "approval_action_mismatch");
-        }
-        String currentPackage = currentObservation == null
-                ? "" : currentObservation.optString("packageName", "");
-        if (!record.observation.equals(observationKey(currentObservation))
-                && !currentPackage.equals(ownPackage)) {
-            return status(id, now).put("ok", false).put("code", "approval_observation_mismatch");
-        }
-        record.status = "consumed";
-        return status(id, now).put("ok", true).put("code", "ok");
     }
 
     static String digest(String tool, JSONObject args) {
