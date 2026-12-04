@@ -199,8 +199,11 @@ public class UiAdviceTest {
                         "app/src/main/java/com/khyos/khy_os_client/bridge/" + name);
                 tried.add(c.getAbsolutePath());
                 if (c.isFile()) {
+                    // 断言里写的是 "\n"；工作区若被编辑器改成 CRLF，逐字比对会假红。
+                    // 归一化行尾只影响换行符，不改任何被断言的代码形状。
                     return new String(java.nio.file.Files.readAllBytes(c.toPath()),
-                            java.nio.charset.StandardCharsets.UTF_8);
+                            java.nio.charset.StandardCharsets.UTF_8)
+                            .replace("\r\n", "\n");
                 }
             }
         }

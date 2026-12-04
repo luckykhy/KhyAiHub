@@ -48,8 +48,9 @@ class AmooDriver implements Driver {
     AppConfigData? config,
     AmooGateway? gateway,
     this.pollInterval = const Duration(milliseconds: 1500),
-  })  : _config = config ?? const AppConfigData(baseUrl: '', apiKey: '', model: ''),
-        _gateway = gateway ?? AmooGateway.live();
+  }) : _config =
+           config ?? const AppConfigData(baseUrl: '', apiKey: '', model: ''),
+       _gateway = gateway ?? AmooGateway.live();
 
   final AppConfigData _config;
   final AmooGateway _gateway;
@@ -62,6 +63,9 @@ class AmooDriver implements Driver {
 
   @override
   bool get enabled => !_config.isDriverDisabled('amoo');
+
+  @override
+  bool get selectableAsDestination => false;
 
   @override
   DriverHealth health() => _health;
@@ -78,7 +82,10 @@ class AmooDriver implements Driver {
     final started = await _gateway.ask(turn.text);
     if (!started.ok) {
       _health = DriverHealth.down;
-      yield DriverFailed(error: started.message, retryable: _retryable(started.code));
+      yield DriverFailed(
+        error: started.message,
+        retryable: _retryable(started.code),
+      );
       return;
     }
 

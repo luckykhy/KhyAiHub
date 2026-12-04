@@ -1,8 +1,11 @@
 // khy-canary: Khy-20261101-057-72W81KS7
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
+
 import '../tools/tool_engine.dart';
+import 'agent_prompt.dart';
 import '../config/app_config.dart';
 import '../config/project_profile.g.dart';
 import '../gateway/zen_gate.dart';
@@ -58,21 +61,25 @@ class AgentLoop {
   static const Duration stepTimeout = Duration(seconds: 30);
 
   AgentLoop({required ToolEngine engine, required AppConfigData config})
-      : _engine = engine,
-        _config = config,
-        _dio = Dio(BaseOptions(
+    : _engine = engine,
+      _config = config,
+      _dio = Dio(
+        BaseOptions(
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(minutes: 3),
-        ));
+        ),
+      );
 
-  /// Run the agent loop
-  Stream<AgentStep> run(String userMessage) async* {
+  /// Run the agent loop. Text-only callers keep this exact entry point.
+  Stream<AgentStep> run(String userMessage) =>
+      runWithPrompt(AgentPrompt(text: userMessage));
+
+  /// Attachment-aware entry. The first user message is built once; subsequent
+  /// turns retain the same provider-compatible content shape.
+  Stream<AgentStep> runWithPrompt(AgentPrompt prompt) async* {
     final messages = <Map<String, dynamic>>[
-      {
-        'role': 'system',
-        'content': _buildSystemPrompt(),
-      },
-      {'role': 'user', 'content': userMessage},
+      {'role': 'system', 'content': _buildSystemPrompt()},
+      {'role': 'user', 'content': await prompt.userContent()},
     ];
 
     for (var step = 0; step < maxSteps; step++) {
@@ -156,9 +163,9 @@ class AgentLoop {
   }
 
   String _buildSystemPrompt() {
-    final toolSchemas = _engine.allTools.map((t) =>
-      '- ${t.name}: ${t.description}'
-    ).join('\n');
+    final toolSchemas = _engine.allTools
+        .map((t) => '- ${t.name}: ${t.description}')
+        .join('\n');
 
     // 画像来自生成物 project_profile.g.dart（单一真源在 node 侧
     // services/domain/project/projectProfile）。这里不自己渲染第二份——
@@ -195,7 +202,9 @@ class AgentLoop {
   }
 
   /// Call the LLM API with tool support
-  Future<Map<String, dynamic>?> _callLLM(List<Map<String, dynamic>> messages) async {
+  Future<Map<String, dynamic>?> _callLLM(
+    List<Map<String, dynamic>> messages,
+  ) async {
     try {
       final tools = _engine.toFunctionSchemas();
       final data = {

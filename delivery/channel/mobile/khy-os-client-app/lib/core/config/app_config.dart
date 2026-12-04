@@ -116,6 +116,20 @@ class AppConfigData {
   /// True only for the exact built-in Amoo loopback endpoint.
   bool get isAmooLocalProvider => isAmooLocalBaseUrl(baseUrl);
 
+  /// Stable provider identity for routing and message-source labels.
+  /// User-defined endpoints intentionally share the `custom` identity.
+  String get providerIdentity => BuiltInKeys.matchBaseUrl(baseUrl) ?? 'custom';
+
+  /// Build the persisted representation of an Amoo model selection.
+  ///
+  /// The runtime bearer is resolved by native code per request and must never
+  /// be copied into [apiKey] or any other persisted field.
+  AppConfigData withAmooModel(String model) =>
+      copyWith(baseUrl: BuiltInKeys.amooBaseUrl, apiKey: '', model: model);
+
+  /// Whether the configured model belongs to the Amoo local catalog.
+  bool get isAmooLocalModel => BuiltInKeys.amooModels.contains(model.trim());
+
   /// Whether the config is usable (has a baseUrl + effective key). Amoo is the
   /// one keyless exception because its bearer lives in native process memory.
   bool get isConfigured =>
