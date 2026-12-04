@@ -2,20 +2,29 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
+import 'package:image/image.dart' as img;
 
 import 'tool_engine.dart';
+import '../../data/models/models.dart';
 import '../services/device_control.dart';
 import '../services/file_service.dart';
-import '../gateway/zen_gate.dart';
+import '../services/audit_log.dart';
+import '../vfs/vfs_archive.dart';
+import '../vfs/vfs_route.dart';
+import '../vfs/vfs_service.dart';
 import 'skills.dart';
+import 'browser_search_tool.dart';
 import 'vision_tools.dart';
+import 'screen_recognition.dart';
 import '../config/app_config.dart';
 import '../services/amoo_chat_service.dart';
 
-/// All built-in tools for the Flutter client
-List<ToolDef> createBuiltinTools() => [
+/// All built-in tools for the Flutter client. Artifact writes are opt-in so
+/// console/tools-hub callers keep their read-only registry.
+List<ToolDef> createBuiltinTools({bool includeArtifactWrites = false}) => [
   // ---- App Control ----
   ToolDef(
     name: 'open_app',
@@ -82,6 +91,8 @@ List<ToolDef> createBuiltinTools() => [
       return ok ? ToolResult.ok('已打开 $url') : ToolResult.fail('打开失败: $url');
     },
   ),
+
+  createBrowserSearchTool(),
 
   ToolDef(
     name: 'search_apps',
@@ -242,16 +253,27 @@ List<ToolDef> createBuiltinTools() => [
       'properties': {
         'x': {'type': 'integer', 'description': 'X 坐标'},
         'y': {'type': 'integer', 'description': 'Y 坐标'},
+        'displayId': {
+          'type': 'integer',
+          'description': '可选：目标显示器 id；副屏识别结果必须原样传回。',
+        },
       },
       'required': ['x', 'y'],
     },
     execute: (args) async {
       final x = args['x'] ?? 0;
       final y = args['y'] ?? 0;
+      final displayId = args['displayId'] is int
+          ? args['displayId'] as int
+          : null;
       final ready = await DeviceControl.isAccessibilityReady();
       if (!ready) return ToolResult.fail('无障碍服务未启用，请先在设置中启用');
-      final ok = await DeviceControl.a11yTap(x, y);
-      return ok ? ToolResult.ok('已点击 ($x, $y)') : ToolResult.fail('点击失败');
+      final ok = await DeviceControl.a11yTap(x, y, displayId: displayId);
+      return ok
+          ? ToolResult.ok(
+              '已点击 ($x, $y)${displayId == null ? '' : ' on display $displayId'}',
+            )
+          : ToolResult.fail('点击失败');
     },
   ),
 
@@ -282,6 +304,10 @@ List<ToolDef> createBuiltinTools() => [
           'type': 'integer',
           'description': '时长（毫秒）。默认 300；翻页可用 200-300，慢速拖动可到 800',
         },
+        'displayId': {
+          'type': 'integer',
+          'description': '可选：目标显示器 id；副屏识别结果必须原样传回。',
+        },
       },
       'required': ['x1', 'y1', 'x2', 'y2'],
     },
@@ -291,6 +317,9 @@ List<ToolDef> createBuiltinTools() => [
       final x2 = (args['x2'] ?? 0) as num;
       final y2 = (args['y2'] ?? 0) as num;
       final ms = (args['durationMs'] ?? 300) as int;
+      final displayId = args['displayId'] is int
+          ? args['displayId'] as int
+          : null;
       final ready = await DeviceControl.isAccessibilityReady();
       if (!ready) return ToolResult.fail('无障碍服务未启用，请先在设置中启用');
       final ok = await DeviceControl.a11ySwipe(
@@ -299,9 +328,13 @@ List<ToolDef> createBuiltinTools() => [
         x2.toInt(),
         y2.toInt(),
         durationMs: ms,
+        displayId: displayId,
       );
       return ok
-          ? ToolResult.ok('已滑动 ($x1,$y1) → ($x2,$y2)，${ms}ms')
+          ? ToolResult.ok(
+              '已滑动 ($x1,$y1) → ($x2,$y2)，${ms}ms'
+              '${displayId == null ? '' : ' on display $displayId'}',
+            )
           : ToolResult.fail('滑动失败');
     },
   ),
@@ -819,57 +852,18 @@ List<ToolDef> createBuiltinTools() => [
     execute: (args) async {
       final prompt = args['prompt'] ?? '描述当前屏幕内容';
       final cfg = await AppConfig.loadEffective();
-
       if (!cfg.hasVisionConfig) {
         return ToolResult.fail('未配置视觉模型。请在设置中填写。');
       }
 
-      var ready = await DeviceControl.isScreenCaptureReady();
-      if (!ready) {
-        final started = await DeviceControl.startScreenCapture();
-        if (!started) return ToolResult.fail('无法启动屏幕捕获');
-        await Future.delayed(const Duration(seconds: 1));
-        ready = await DeviceControl.isScreenCaptureReady();
-        if (!ready) return ToolResult.fail('屏幕捕获未就绪');
-      }
-
-      final dataUrl = await DeviceControl.captureFrame();
-      if (dataUrl == null) return ToolResult.fail('截屏失败');
-
-      final base64Image = dataUrl.split(',').last;
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(minutes: 2),
-        ),
-      );
-
+      final shot = await captureVisionFrame();
+      if (shot.problem != null) return ToolResult.fail(shot.problem!);
       try {
-        // 走 ZenGate 而不是裸 POST：visionBaseUrl 指到 Zen 的 VL 免费模型时，
-        // 裸请求会被指纹门 403，而用户会把它当成"视觉功能坏了"。
-        final data = await ZenGate.postChatCompletion(
-          dio: dio,
-          baseUrl: cfg.effectiveVisionBaseUrl,
-          apiKey: cfg.effectiveVisionKey,
-          body: {
-            'model': cfg.effectiveVisionModel,
-            'messages': [
-              {
-                'role': 'user',
-                'content': [
-                  {'type': 'text', 'text': prompt},
-                  {
-                    'type': 'image_url',
-                    'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
-                  },
-                ],
-              },
-            ],
-            'max_tokens': 1024,
-          },
+        final content = await askVisionText(
+          base64Image: shot.base64,
+          prompt: prompt.toString(),
+          maxTokens: 1024,
         );
-
-        final content = visionResponseText(data);
         return ToolResult.ok(
           content,
           metadata: {'model': cfg.effectiveVisionModel},
@@ -976,6 +970,7 @@ List<ToolDef> createBuiltinTools() => [
       },
       'required': ['path', 'content'],
     },
+    permission: PermissionLevel.ask,
     execute: (args) async {
       final path = (args['path'] ?? '').trim();
       final content = args['content'] ?? '';
@@ -1013,6 +1008,7 @@ List<ToolDef> createBuiltinTools() => [
       },
       'required': ['path'],
     },
+    permission: PermissionLevel.ask,
     execute: (args) async {
       final path = (args['path'] ?? '').trim();
       if (path.isEmpty) return ToolResult.fail('请提供目录路径');
@@ -1040,13 +1036,15 @@ List<ToolDef> createBuiltinTools() => [
       },
       'required': ['path', 'oldText', 'newText'],
     },
+    permission: PermissionLevel.ask,
     execute: (args) async {
       final path = (args['path'] ?? '').trim();
       final oldText = args['oldText']?.toString() ?? '';
       final newText = args['newText']?.toString() ?? '';
       final replaceAll = args['replaceAll'] == true;
-      if (path.isEmpty || oldText.isEmpty)
+      if (path.isEmpty || oldText.isEmpty) {
         return ToolResult.fail('path and oldText required');
+      }
       final r = await FileService.editFile(
         path,
         oldText,
@@ -1171,10 +1169,9 @@ List<ToolDef> createBuiltinTools() => [
     // 文案去品牌化（工具位保留，Q1 冻结）：Tool Host 的工具面不宣传任何一个
     // driver 的品牌——描述的是「把提问交给本机另一个助手」这个能力本身。
     description:
-        '向本机的反代助手提问，并拿回它的回复原文。'
-        '反代助手有独立的账号额度和你没有的设备操作能力，适合让它做"需要真机视角"或'
-        '"借它额度"的那部分。注意：调用时会把它的聊天页拉到前台并点亮屏幕，'
-        '且一轮可能要等数分钟——只在确有必要时用。',
+        '仅用于需要 Amoo App 自身代理循环或高级设备自动化的任务，不用于普通对话。'
+        '调用可能将 Amoo 拉到前台并唤醒屏幕，单次任务可能耗时数分钟，并且必须经过用户审批。'
+        '普通聊天、一般问答或仅需本机工具即可完成的工作不要调用本工具。',
     inputSchema: {
       'type': 'object',
       'properties': {
@@ -1229,6 +1226,9 @@ List<ToolDef> createBuiltinTools() => [
     tags: ['amoo', 'model'],
   ),
 
+  // ---- Artifact writes (chat-only, always approval-gated) ----
+  if (includeArtifactWrites) ...[_createArchiveTool(), _createImageTool()],
+
   // ---- Vision: locate and tap by screenshot ----
   //
   // Kept out of this file on purpose. They are the only tools whose
@@ -1236,7 +1236,604 @@ List<ToolDef> createBuiltinTools() => [
   // and the conversion need to sit next to each other — a change to the
   // prompt's coordinate space must force a look at the parser that reads it.
   ...createVisionTools(),
+  ...createScreenRecognitionTools(),
 ];
+
+ToolDef _createArchiveTool() => ToolDef(
+  name: 'create_archive',
+  description: '创建一个新的 ZIP 或 TAR.GZ 压缩包。只接受绝对路径，目标已存在会失败，绝不覆盖。',
+  inputSchema: {
+    'type': 'object',
+    'additionalProperties': false,
+    'properties': {
+      'targetPath': {'type': 'string', 'description': '新压缩包的绝对路径'},
+      'sourcePaths': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 100,
+        'items': {'type': 'string'},
+        'description': '要打包的文件或目录绝对路径',
+      },
+      'format': {
+        'type': 'string',
+        'enum': ['zip', 'tar.gz'],
+        'default': 'zip',
+      },
+    },
+    'required': ['targetPath', 'sourcePaths'],
+  },
+  permission: PermissionLevel.ask,
+  tags: ['artifact', 'archive', 'write'],
+  execute: (args) async {
+    final preflight = await preflightArtifactTool('create_archive', args);
+    if (preflight['ok'] != true) {
+      return ToolResult.fail(preflight['message']?.toString() ?? '压缩包预检失败');
+    }
+    final target = preflight['targetPath'] as String;
+    final sources = (preflight['sourcePaths'] as List).cast<String>();
+    final format = preflight['format'] as String;
+    try {
+      final created = await VfsArchive.createWithResult(
+        target,
+        sources,
+        format: format,
+        maxEntries: 5000,
+        maxBytes: 512 * 1024 * 1024,
+      );
+      final node = await VfsService.instance.stat(created.path);
+      var hash = '';
+      var verified = true;
+      try {
+        hash = await VfsService.instance.hash(created.path);
+      } catch (_) {
+        verified = false;
+      }
+      final artifact = MessageAttachment(
+        id: 'artifact-${crypto.sha256.convert(utf8.encode('${created.path}|${DateTime.now().microsecondsSinceEpoch}'))}',
+        type: AttachmentType.archive,
+        path: created.path,
+        mimeType: format == 'zip' ? 'application/zip' : 'application/gzip',
+        size: node?.size,
+        name: VfsPath.basename(created.path),
+        itemCount: created.count,
+        sha256: hash.isEmpty ? null : hash,
+        sourceTool: 'create_archive',
+        origin: 'ai',
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+        verified: verified,
+      );
+      await AuditLog.instance.record(
+        AuditSource.ai,
+        'create_archive',
+        created.path,
+        detail:
+            'format=$format; sources=${sources.length}; entries=${created.count}',
+      );
+      return ToolResult.ok(
+        '已创建${format == 'zip' ? ' ZIP' : ' TAR.GZ'}：${artifact.name}（${created.count} 项）',
+        metadata: {
+          'artifacts': [artifact.toJson()],
+          'operation': {
+            'kind': 'create_archive',
+            'format': format,
+            'sourceCount': sources.length,
+            'entryCount': created.count,
+          },
+          'summary': preflight['summary'],
+          'argsDigest': preflight['argsDigest'],
+        },
+      );
+    } catch (error) {
+      await AuditLog.instance.record(
+        AuditSource.ai,
+        'create_archive',
+        target,
+        detail: error.toString(),
+        ok: false,
+      );
+      return ToolResult.fail('创建压缩包失败：$error');
+    }
+  },
+);
+
+ToolDef _createImageTool() => ToolDef(
+  name: 'create_image',
+  description: '按绘图规格生成新的 PNG 图片（矩形、圆、线、ASCII 文本）。这是程序化绘图，不是文生图；目标已存在会失败。',
+  inputSchema: {
+    'type': 'object',
+    'additionalProperties': false,
+    'properties': {
+      'targetPath': {
+        'type': 'string',
+        'description': '新 PNG 的绝对路径，必须以 .png 结尾',
+      },
+      'width': {
+        'type': 'integer',
+        'minimum': 64,
+        'maximum': 2048,
+        'default': 512,
+      },
+      'height': {
+        'type': 'integer',
+        'minimum': 64,
+        'maximum': 2048,
+        'default': 512,
+      },
+      'background': {
+        'type': 'string',
+        'pattern': r'^#[0-9A-Fa-f]{6}$',
+        'default': '#FFFFFF',
+      },
+      'elements': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 200,
+        'items': {
+          'oneOf': [
+            {
+              'type': 'object',
+              'additionalProperties': false,
+              'properties': {
+                'kind': {'const': 'rect'},
+                'x': {'type': 'integer'},
+                'y': {'type': 'integer'},
+                'width': {'type': 'integer', 'minimum': 1},
+                'height': {'type': 'integer', 'minimum': 1},
+                'color': {'type': 'string', 'pattern': r'^#[0-9A-Fa-f]{6}$'},
+                'radius': {'type': 'integer', 'minimum': 0},
+              },
+              'required': ['kind', 'x', 'y', 'width', 'height', 'color'],
+            },
+            {
+              'type': 'object',
+              'additionalProperties': false,
+              'properties': {
+                'kind': {'const': 'circle'},
+                'cx': {'type': 'integer'},
+                'cy': {'type': 'integer'},
+                'r': {'type': 'integer', 'minimum': 1},
+                'color': {'type': 'string', 'pattern': r'^#[0-9A-Fa-f]{6}$'},
+              },
+              'required': ['kind', 'cx', 'cy', 'r', 'color'],
+            },
+            {
+              'type': 'object',
+              'additionalProperties': false,
+              'properties': {
+                'kind': {'const': 'line'},
+                'x1': {'type': 'integer'},
+                'y1': {'type': 'integer'},
+                'x2': {'type': 'integer'},
+                'y2': {'type': 'integer'},
+                'color': {'type': 'string', 'pattern': r'^#[0-9A-Fa-f]{6}$'},
+                'strokeWidth': {'type': 'integer', 'minimum': 1, 'maximum': 64},
+              },
+              'required': [
+                'kind',
+                'x1',
+                'y1',
+                'x2',
+                'y2',
+                'color',
+                'strokeWidth',
+              ],
+            },
+            {
+              'type': 'object',
+              'additionalProperties': false,
+              'properties': {
+                'kind': {'const': 'text'},
+                'x': {'type': 'integer'},
+                'y': {'type': 'integer'},
+                'text': {
+                  'type': 'string',
+                  'maxLength': 80,
+                  'pattern': r'^[\x20-\x7E]*$',
+                },
+                'color': {'type': 'string', 'pattern': r'^#[0-9A-Fa-f]{6}$'},
+                'fontSize': {'type': 'integer', 'minimum': 8, 'maximum': 96},
+              },
+              'required': ['kind', 'x', 'y', 'text', 'color', 'fontSize'],
+            },
+          ],
+        },
+      },
+    },
+    'required': ['targetPath', 'elements'],
+  },
+  permission: PermissionLevel.ask,
+  tags: ['artifact', 'image', 'write'],
+  execute: (args) async {
+    final preflight = await preflightArtifactTool('create_image', args);
+    if (preflight['ok'] != true) {
+      return ToolResult.fail(preflight['message']?.toString() ?? '图片预检失败');
+    }
+    final target = preflight['targetPath'] as String;
+    final width = preflight['width'] as int;
+    final height = preflight['height'] as int;
+    final background = preflight['background'] as String;
+    final elements = (preflight['elements'] as List)
+        .cast<Map<String, dynamic>>();
+    try {
+      final png = _renderDrawingPng(width, height, background, elements);
+      await VfsService.instance.writeNewBytes(
+        target,
+        png,
+        source: AuditSource.ai,
+      );
+      final node = await VfsService.instance.stat(target);
+      var hash = '';
+      var verified = true;
+      try {
+        hash = await VfsService.instance.hash(target);
+      } catch (_) {
+        verified = false;
+      }
+      final artifact = MessageAttachment(
+        id: 'artifact-${crypto.sha256.convert(utf8.encode('$target|${DateTime.now().microsecondsSinceEpoch}'))}',
+        type: AttachmentType.image,
+        path: target,
+        mimeType: 'image/png',
+        size: node?.size ?? png.length,
+        name: VfsPath.basename(target),
+        width: width,
+        height: height,
+        sha256: hash.isEmpty ? null : hash,
+        sourceTool: 'create_image',
+        origin: 'ai',
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+        verified: verified,
+      );
+      await AuditLog.instance.record(
+        AuditSource.ai,
+        'create_image',
+        target,
+        detail:
+            '${width}x$height; elements=${elements.length}; bytes=${png.length}',
+      );
+      return ToolResult.ok(
+        '已生成图片：${artifact.name}（$width×$height）',
+        metadata: {
+          'artifacts': [artifact.toJson()],
+          'operation': {
+            'kind': 'create_image',
+            'width': width,
+            'height': height,
+            'elementCount': elements.length,
+          },
+          'summary': preflight['summary'],
+          'argsDigest': preflight['argsDigest'],
+        },
+      );
+    } catch (error) {
+      await AuditLog.instance.record(
+        AuditSource.ai,
+        'create_image',
+        target,
+        detail: error.toString(),
+        ok: false,
+      );
+      return ToolResult.fail('生成图片失败：$error');
+    }
+  },
+);
+
+/// 产物工具的无副作用预检。聊天审批与执行前复检共用这一份判定。
+Future<Map<String, dynamic>> preflightArtifactTool(
+  String toolName,
+  Map<String, dynamic> args,
+) async {
+  if (toolName != 'create_archive' && toolName != 'create_image') {
+    return {'ok': false, 'message': '不是产物写工具：$toolName'};
+  }
+  final target = _absoluteToolPath(args['targetPath']);
+  if (target == null) {
+    return {'ok': false, 'message': 'targetPath 必须是不含 .. 的绝对路径'};
+  }
+  try {
+    final targetNode = await VfsService.instance.stat(target);
+    if (targetNode != null) {
+      return {'ok': false, 'message': '目标已存在，不覆盖：$target'};
+    }
+    final parent = await VfsService.instance.stat(VfsPath.parent(target));
+    if (parent == null || !parent.isDirectory) {
+      return {'ok': false, 'message': '目标父目录不存在：${VfsPath.parent(target)}'};
+    }
+    final route = await VfsService.instance.routeOf(target);
+    if (route.via == VfsVia.shell) {
+      return {'ok': false, 'message': '产物只允许写入公共存储或 KhyOS 容器'};
+    }
+    final digest = _canonicalArgsDigest(args);
+    if (toolName == 'create_archive') {
+      final rawSources = args['sourcePaths'];
+      if (rawSources is! List ||
+          rawSources.isEmpty ||
+          rawSources.length > 100) {
+        return {'ok': false, 'message': 'sourcePaths 必须包含 1–100 个绝对路径'};
+      }
+      final sources = <String>[];
+      for (final raw in rawSources) {
+        final source = _absoluteToolPath(raw);
+        if (source == null) {
+          return {'ok': false, 'message': 'sourcePaths 含非法绝对路径'};
+        }
+        if (sources.contains(source)) {
+          return {'ok': false, 'message': 'sourcePaths 含重复路径：$source'};
+        }
+        sources.add(source);
+      }
+      final format = (args['format'] ?? 'zip').toString();
+      if (format != 'zip' && format != 'tar.gz') {
+        return {'ok': false, 'message': 'format 只支持 zip / tar.gz'};
+      }
+      final lower = target.toLowerCase();
+      if (format == 'zip' && !lower.endsWith('.zip')) {
+        return {'ok': false, 'message': 'ZIP 目标必须以 .zip 结尾'};
+      }
+      if (format == 'tar.gz' &&
+          !(lower.endsWith('.tar.gz') || lower.endsWith('.tgz'))) {
+        return {'ok': false, 'message': 'TAR.GZ 目标必须以 .tar.gz 或 .tgz 结尾'};
+      }
+      for (final source in sources) {
+        final node = await VfsService.instance.stat(source);
+        if (node == null) return {'ok': false, 'message': '归档来源不存在：$source'};
+        if (node.isDirectory && VfsPath.isUnder(target, source)) {
+          return {'ok': false, 'message': '归档目标不能位于来源目录内部：$source'};
+        }
+      }
+      return {
+        'ok': true,
+        'targetPath': target,
+        'sourcePaths': sources,
+        'format': format,
+        'argsDigest': digest,
+        'summary':
+            '创建 $format：$target\n来源 ${sources.length} 项：${sources.join('、')}\n新文件，不覆盖',
+      };
+    }
+
+    final width = _intArg(args['width'], 512);
+    final height = _intArg(args['height'], 512);
+    if (width < 64 || width > 2048 || height < 64 || height > 2048) {
+      return {'ok': false, 'message': '图片宽高必须在 64–2048 之间'};
+    }
+    if (width * height > 4194304) {
+      return {'ok': false, 'message': '图片像素总数不能超过 4,194,304'};
+    }
+    if (!target.toLowerCase().endsWith('.png')) {
+      return {'ok': false, 'message': '图片目标必须以 .png 结尾'};
+    }
+    final background = (args['background'] ?? '#FFFFFF').toString();
+    if (!_isHexColor(background)) {
+      return {'ok': false, 'message': 'background 必须是 #RRGGBB'};
+    }
+    final rawElements = args['elements'];
+    if (rawElements is! List ||
+        rawElements.isEmpty ||
+        rawElements.length > 200) {
+      return {'ok': false, 'message': 'elements 必须包含 1–200 个绘图元素'};
+    }
+    final elements = <Map<String, dynamic>>[];
+    for (final raw in rawElements) {
+      if (raw is! Map) return {'ok': false, 'message': 'elements 含非对象条目'};
+      final element = raw.map(
+        (key, value) => MapEntry<String, dynamic>(key.toString(), value),
+      );
+      final error = _validateDrawingElement(element, width, height);
+      if (error != null) return {'ok': false, 'message': error};
+      elements.add(element);
+    }
+    return {
+      'ok': true,
+      'targetPath': target,
+      'width': width,
+      'height': height,
+      'background': background,
+      'elements': elements,
+      'argsDigest': digest,
+      'summary':
+          '生成 PNG：$target\n尺寸 $width×$height · ${elements.length} 个元素\n新文件，不覆盖',
+    };
+  } catch (error) {
+    return {'ok': false, 'message': '产物预检失败：$error'};
+  }
+}
+
+String? _absoluteToolPath(Object? value) {
+  if (value is! String) return null;
+  final raw = value.trim().replaceAll('\\', '/');
+  if (!raw.startsWith('/') || raw.split('/').contains('..')) return null;
+  return VfsPath.normalize(raw);
+}
+
+int _intArg(Object? value, int fallback) =>
+    value is num ? value.toInt() : fallback;
+
+bool _isHexColor(String value) => RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(value);
+
+img.ColorRgb8 _hexColor(String value) {
+  final hex = value.substring(1);
+  return img.ColorRgb8(
+    int.parse(hex.substring(0, 2), radix: 16),
+    int.parse(hex.substring(2, 4), radix: 16),
+    int.parse(hex.substring(4, 6), radix: 16),
+  );
+}
+
+String? _validateDrawingElement(Map<String, dynamic> e, int width, int height) {
+  final kind = e['kind'];
+  final color = e['color'];
+  if (color is! String || !_isHexColor(color)) return '绘图元素 color 必须是 #RRGGBB';
+  if (kind == 'rect') {
+    final x = _intArg(e['x'], -1);
+    final y = _intArg(e['y'], -1);
+    final w = _intArg(e['width'], 0);
+    final h = _intArg(e['height'], 0);
+    final radius = _intArg(e['radius'], 0);
+    if (x < 0 ||
+        y < 0 ||
+        w < 1 ||
+        h < 1 ||
+        x + w > width ||
+        y + h > height ||
+        radius < 0) {
+      return 'rect 元素超出画布或尺寸非法';
+    }
+    return null;
+  }
+  if (kind == 'circle') {
+    final cx = _intArg(e['cx'], -1);
+    final cy = _intArg(e['cy'], -1);
+    final r = _intArg(e['r'], 0);
+    if (r < 1 ||
+        cx - r < 0 ||
+        cy - r < 0 ||
+        cx + r > width ||
+        cy + r > height) {
+      return 'circle 元素超出画布或半径非法';
+    }
+    return null;
+  }
+  if (kind == 'line') {
+    final x1 = _intArg(e['x1'], -1);
+    final y1 = _intArg(e['y1'], -1);
+    final x2 = _intArg(e['x2'], -1);
+    final y2 = _intArg(e['y2'], -1);
+    final stroke = _intArg(e['strokeWidth'], 0);
+    if (x1 < 0 ||
+        y1 < 0 ||
+        x2 < 0 ||
+        y2 < 0 ||
+        x1 >= width ||
+        y1 >= height ||
+        x2 >= width ||
+        y2 >= height ||
+        stroke < 1 ||
+        stroke > 64) {
+      return 'line 元素超出画布或线宽非法';
+    }
+    return null;
+  }
+  if (kind == 'text') {
+    final x = _intArg(e['x'], -1);
+    final y = _intArg(e['y'], -1);
+    final text = e['text'];
+    final fontSize = _intArg(e['fontSize'], 0);
+    if (x < 0 ||
+        y < 0 ||
+        x >= width ||
+        y >= height ||
+        fontSize < 8 ||
+        fontSize > 96) {
+      return 'text 元素坐标或字号非法';
+    }
+    if (text is! String ||
+        text.length > 80 ||
+        !RegExp(r'^[\x20-\x7E]*$').hasMatch(text)) {
+      return 'text 元素只支持 80 字符以内 ASCII 文本';
+    }
+    return null;
+  }
+  return '未知绘图元素：$kind';
+}
+
+Uint8List _renderDrawingPng(
+  int width,
+  int height,
+  String background,
+  List<Map<String, dynamic>> elements,
+) {
+  final image = img.Image(width: width, height: height, numChannels: 4);
+  img.fill(image, color: _hexColor(background));
+  for (final e in elements) {
+    final color = _hexColor(e['color'] as String);
+    switch (e['kind']) {
+      case 'rect':
+        final x = _intArg(e['x'], 0);
+        final y = _intArg(e['y'], 0);
+        final w = _intArg(e['width'], 1);
+        final h = _intArg(e['height'], 1);
+        img.fillRect(
+          image,
+          x1: x,
+          y1: y,
+          x2: x + w - 1,
+          y2: y + h - 1,
+          color: color,
+          radius: _intArg(e['radius'], 0),
+        );
+        break;
+      case 'circle':
+        img.drawCircle(
+          image,
+          x: _intArg(e['cx'], 0),
+          y: _intArg(e['cy'], 0),
+          radius: _intArg(e['r'], 1),
+          color: color,
+        );
+        break;
+      case 'line':
+        img.drawLine(
+          image,
+          x1: _intArg(e['x1'], 0),
+          y1: _intArg(e['y1'], 0),
+          x2: _intArg(e['x2'], 0),
+          y2: _intArg(e['y2'], 0),
+          color: color,
+          thickness: _intArg(e['strokeWidth'], 1),
+        );
+        break;
+      case 'text':
+        final size = _intArg(e['fontSize'], 16);
+        final font = size >= 32
+            ? img.arial48
+            : (size >= 16 ? img.arial24 : img.arial14);
+        img.drawString(
+          image,
+          e['text'] as String,
+          font: font,
+          x: _intArg(e['x'], 0),
+          y: _intArg(e['y'], 0),
+          color: color,
+        );
+        break;
+    }
+  }
+  return Uint8List.fromList(img.encodePng(image));
+}
+
+String _canonicalArgsDigest(Map<String, dynamic> args) => crypto.sha256
+    .convert(utf8.encode(jsonEncode(_canonicalJson(args))))
+    .toString();
+
+Object? _canonicalJson(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.map((k) => k.toString()).toList()..sort();
+    return {for (final key in keys) key: _canonicalJson(value[key])};
+  }
+  if (value is List) return value.map(_canonicalJson).toList();
+  return value;
+}
+
+/// Tool schemas for one provider destination.
+///
+/// Amoo already owns an agent loop. Exposing `amoo_ask` or `loop_*` back to it
+/// creates self-delegation loops, so those schemas are removed only on the Amoo
+/// wire. Ordinary providers keep the full registry.
+List<Map<String, dynamic>> toolSchemasForDestination(
+  ToolEngine engine, {
+  required bool isAmoo,
+}) {
+  return engine
+      .toFunctionSchemas()
+      .where((schema) {
+        if (!isAmoo) return true;
+        final function = schema['function'];
+        final name = function is Map ? function['name']?.toString() ?? '' : '';
+        return name != 'amoo_ask' && !name.startsWith('loop_');
+      })
+      .toList(growable: false);
+}
 
 /// Simple expression evaluator
 double _evalExpression(String expr) {

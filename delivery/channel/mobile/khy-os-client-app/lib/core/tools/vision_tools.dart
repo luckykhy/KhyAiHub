@@ -17,6 +17,20 @@ import 'tool_engine.dart';
 /// Fire-and-forget by contract: observers must never throw into the tool call.
 Future<void> Function(String base64Image)? visionScreenshotObserver;
 
+/// Coarse, user-visible stages of a screenshot/vision request.
+enum VisionStage { capturing, analyzing, analyzed, tapping, failed }
+
+/// Mirrors the active vision stage to the chat page and task capsule.
+void Function(VisionStage stage, String detail)? visionStageObserver;
+
+void _emitVisionStage(VisionStage stage, String detail) {
+  try {
+    visionStageObserver?.call(stage, detail);
+  } catch (_) {
+    // Visualization must never break screenshotting or model dispatch.
+  }
+}
+
 /// Outcome of one vision request.
 ///
 /// WHY NOT JUST RETURN A NULLABLE. The two failure kinds need different
@@ -75,6 +89,7 @@ List<ToolDef> createVisionTools() => [
         '截图并让视觉模型找出某个元素的位置。'
         '返回归一化到 0-1000 的坐标（x、y 各 0-1000）以及换算后的屏幕像素坐标。'
         '适用于文字推理模型读不了屏幕、或无障碍树里看不到目标（如微信等第三方 App）的情况。'
+        '副屏任务必须传 displayId（取自 list_displays 或 screen_recognize 的 metadata），否则截的是主屏。'
         '找不到时会如实说明，不会编造坐标。',
     inputSchema: {
       'type': 'object',
@@ -83,25 +98,40 @@ List<ToolDef> createVisionTools() => [
           'type': 'string',
           'description': '要找的元素，用自然语言描述，如"搜索框"、"右下角的发送按钮"',
         },
+        'displayId': {
+          'type': 'integer',
+          'description': '可选：目标显示器 id；缺省为主屏。',
+        },
       },
       'required': ['target'],
     },
-    execute: (args) => _locate(args['target'] ?? ''),
+    execute: (args) => _locate(
+      args['target'] ?? '',
+      displayId: args['displayId'] is int ? args['displayId'] as int : null,
+    ),
   ),
   ToolDef(
     name: 'vision_tap',
     description:
         '截图 → 视觉模型定位 → 直接点击。一步完成"找到并点掉"。'
-        '等价于先 vision_locate 再 a11y_tap，但省掉一次往返，且坐标不会因为两次截图之间屏幕变化而错位。',
+        '等价于先 vision_locate 再 a11y_tap，但省掉一次往返，且坐标不会因为两次截图之间屏幕变化而错位。'
+        '副屏任务必须传 displayId，否则截屏与点击都落在主屏。',
     inputSchema: {
       'type': 'object',
       'properties': {
         'target': {'type': 'string', 'description': '要找并点击的元素，如"搜索框"、"发送按钮"'},
+        'displayId': {
+          'type': 'integer',
+          'description': '可选：目标显示器 id；缺省为主屏。',
+        },
       },
       'required': ['target'],
     },
     permission: PermissionLevel.ask,
-    execute: (args) => _locateAndTap(args['target'] ?? ''),
+    execute: (args) => _locateAndTap(
+      args['target'] ?? '',
+      displayId: args['displayId'] is int ? args['displayId'] as int : null,
+    ),
   ),
 ];
 
@@ -128,53 +158,58 @@ List<ToolDef> createVisionTools() => [
 /// display only. A leased virtual display must never fall back to a physical
 /// mirror: that would mix coordinate spaces and could act on the wrong window.
 Future<({String base64, ScreenMetrics metrics, String? problem})>
-captureVisionFrame({int? displayId}) => _shoot(displayId: displayId);
+captureVisionFrame({int? displayId, String? displayLabel}) =>
+    _shoot(displayId: displayId, displayLabel: displayLabel);
 
 Future<({String base64, ScreenMetrics metrics, String? problem})> _shoot({
   int? displayId,
+  String? displayLabel,
 }) async {
   final virtualDisplay = displayId != null && displayId != -1;
-  final a11y = await DeviceControl.a11yScreenshot(displayId: displayId);
+  _emitVisionStage(
+    VisionStage.capturing,
+    virtualDisplay
+        ? '正在截取${displayLabel ?? '后台显示'}…'
+        : '正在截取${displayLabel ?? '当前屏幕'}…',
+  );
+  final Map<String, dynamic>? a11y;
+  try {
+    a11y = await DeviceControl.a11yScreenshot(displayId: displayId);
+  } catch (e) {
+    return _captureProblem('截屏失败：$e');
+  }
   if (a11y != null && (a11y['b64'] as String).isNotEmpty) {
     // The accessibility screenshot reports its own geometry in exactly the
     // vocabulary ScreenMetrics already reads, so no special case is needed:
     // orig_w/orig_h is the display, w/h is the JPEG in hand.
     final metrics = ScreenMetrics.fromMap(a11y);
     if (virtualDisplay && metrics.displayId != displayId) {
-      return (
-        base64: '',
-        metrics: ScreenMetrics.none('后台显示截图身份不匹配'),
-        problem: '后台显示截图身份不匹配',
-      );
+      return _captureProblem('后台显示截图身份不匹配');
     }
     unawaited(visionScreenshotObserver?.call(a11y['b64'] as String));
     return (base64: a11y['b64'] as String, metrics: metrics, problem: null);
   }
 
   if (virtualDisplay) {
-    return (
-      base64: '',
-      metrics: ScreenMetrics.none('后台显示截图不可用'),
-      problem: '后台显示截图不可用',
-    );
+    return _captureProblem('后台显示截图不可用');
   }
 
   var ready = await DeviceControl.isScreenCaptureReady();
   if (!ready) {
     final started = await DeviceControl.startScreenCapture();
     if (!started) {
-      return (base64: '', metrics: ScreenMetrics.none(), problem: '无法启动屏幕捕获');
+      return _captureProblem('无法启动屏幕捕获');
     }
     await Future.delayed(const Duration(seconds: 1));
     ready = await DeviceControl.isScreenCaptureReady();
     if (!ready) {
-      return (base64: '', metrics: ScreenMetrics.none(), problem: '屏幕捕获未就绪');
+      return _captureProblem('屏幕捕获未就绪');
     }
   }
 
   final dataUrl = await DeviceControl.captureFrame();
   if (dataUrl == null || dataUrl.isEmpty) {
-    return (base64: '', metrics: ScreenMetrics.none(), problem: '截屏失败');
+    return _captureProblem('截屏失败');
   }
 
   final metrics = await DeviceControl.getScreenMetrics();
@@ -190,18 +225,29 @@ Future<({String base64, ScreenMetrics metrics, String? problem})> _shoot({
   );
 }
 
+({String base64, ScreenMetrics metrics, String? problem}) _captureProblem(
+  String problem,
+) {
+  _emitVisionStage(VisionStage.failed, problem);
+  return (base64: '', metrics: ScreenMetrics.none(problem), problem: problem);
+}
+
 /// Ask the vision model where [target] is.
-Future<ToolResult> _locate(String target) async {
+Future<ToolResult> _locate(String target, {int? displayId}) async {
   if (target.trim().isEmpty) {
     return ToolResult.fail('请说清楚要找什么，例如"搜索框"');
   }
 
+  final screen = _secondaryDisplay(displayId);
   final cfg = await AppConfig.loadEffective();
   if (!cfg.hasVisionConfig) {
     return ToolResult.fail(_notConfiguredMessage());
   }
 
-  final shot = await _shoot();
+  final shot = await _shoot(
+    displayId: screen,
+    displayLabel: screen == null ? null : '副屏 #$screen',
+  );
   if (shot.problem != null) return ToolResult.fail(shot.problem!);
 
   final m = shot.metrics;
@@ -219,6 +265,7 @@ Future<ToolResult> _locate(String target) async {
   }
 
   if (r.unparsable) {
+    _emitVisionStage(VisionStage.failed, '视觉模型返回内容无法解析');
     // The contract was broken. This is NOT "not found" — reporting it as such
     // would tell the user an element is missing when in fact the model never
     // answered the question.
@@ -245,6 +292,7 @@ Future<ToolResult> _locate(String target) async {
       'img_h': m.imgH,
       'screen_w': m.gestureW,
       'screen_h': m.gestureH,
+      if (screen != null) ...{'displayId': screen, 'display': '副屏 #$screen'},
     });
 
   final what = r.what == null ? '' : '模型描述：${r.what}。';
@@ -264,17 +312,21 @@ Future<ToolResult> _locate(String target) async {
 /// coordinates describe a screen that no longer exists by the time the tap
 /// lands. Doing it in one call means the coordinate and the tap refer to the
 /// same image.
-Future<ToolResult> _locateAndTap(String target) async {
+Future<ToolResult> _locateAndTap(String target, {int? displayId}) async {
   if (target.trim().isEmpty) {
     return ToolResult.fail('请说清楚要点什么，例如"搜索框"');
   }
 
+  final screen = _secondaryDisplay(displayId);
   final cfg = await AppConfig.loadEffective();
   if (!cfg.hasVisionConfig) {
     return ToolResult.fail(_notConfiguredMessage());
   }
 
-  final shot = await _shoot();
+  final shot = await _shoot(
+    displayId: screen,
+    displayLabel: screen == null ? null : '副屏 #$screen',
+  );
   if (shot.problem != null) return ToolResult.fail(shot.problem!);
 
   final m = shot.metrics;
@@ -292,6 +344,7 @@ Future<ToolResult> _locateAndTap(String target) async {
   }
 
   if (r.unparsable) {
+    _emitVisionStage(VisionStage.failed, '视觉模型返回内容无法解析，未点击');
     return ToolResult.fail('视觉模型没有按约定返回坐标，没有点击。它说：${r.reason ?? "（无内容）"}');
   }
   if (!r.found || !r.hasCoordinates) {
@@ -306,8 +359,14 @@ Future<ToolResult> _locateAndTap(String target) async {
   final py = m.normToPixelsY(r.normY!);
   final clamped = m.clampPixels(px, py);
 
-  final ok = await DeviceControl.a11yTap(clamped.x, clamped.y);
+  _emitVisionStage(VisionStage.tapping, '正在点击识别到的「$target」…');
+  final ok = await DeviceControl.a11yTap(
+    clamped.x,
+    clamped.y,
+    displayId: screen,
+  );
   if (!ok) {
+    _emitVisionStage(VisionStage.failed, '已识别目标，但点击失败');
     return ToolResult.fail(
       '已定位到 (${clamped.x}, ${clamped.y}) 但点击失败。可能是无障碍服务被系统冻结了',
     );
@@ -321,9 +380,14 @@ Future<ToolResult> _locateAndTap(String target) async {
         'py': clamped.y,
         'img_w': m.imgW,
         'img_h': m.imgH,
+        if (screen != null) ...{'displayId': screen, 'display': '副屏 #$screen'},
       }),
   );
 }
+
+/// displayId <= 0 is the main display, which these tools address by default.
+int? _secondaryDisplay(int? displayId) =>
+    displayId == null || displayId <= 0 ? null : displayId;
 
 String visionResponseText(Map<String, dynamic> data) {
   final choices = data['choices'];
@@ -381,6 +445,7 @@ Future<String> askVisionText({
   required String base64Image,
   required String prompt,
   int maxTokens = 512,
+  String? displayLabel,
 }) async {
   final cfg = await AppConfig.loadEffective();
   if (!cfg.hasVisionConfig) {
@@ -392,33 +457,43 @@ Future<String> askVisionText({
       receiveTimeout: const Duration(minutes: 2),
     ),
   );
-  final resp = await ZenGate.postChatCompletion(
-    dio: dio,
-    baseUrl: cfg.effectiveVisionBaseUrl,
-    apiKey: cfg.effectiveVisionKey,
-    body: {
-      'model': cfg.effectiveVisionModel,
-      'messages': [
-        {
-          'role': 'user',
-          'content': [
-            {'type': 'text', 'text': prompt},
-            {
-              'type': 'image_url',
-              'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
-            },
-          ],
-        },
-      ],
-      'max_tokens': maxTokens,
-      'temperature': 0,
-    },
+  _emitVisionStage(
+    VisionStage.analyzing,
+    '正在识别${displayLabel ?? '屏幕'}内容（${cfg.effectiveVisionModel}）…',
   );
-  final content = visionResponseText(resp);
-  if (content.trim().isEmpty) {
-    throw StateError('视觉模型返回了空内容（模型：${cfg.effectiveVisionModel}）');
+  try {
+    final resp = await ZenGate.postChatCompletion(
+      dio: dio,
+      baseUrl: cfg.effectiveVisionBaseUrl,
+      apiKey: cfg.effectiveVisionKey,
+      body: {
+        'model': cfg.effectiveVisionModel,
+        'messages': [
+          {
+            'role': 'user',
+            'content': [
+              {'type': 'text', 'text': prompt},
+              {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
+              },
+            ],
+          },
+        ],
+        'max_tokens': maxTokens,
+        'temperature': 0,
+      },
+    );
+    final content = visionResponseText(resp);
+    if (content.trim().isEmpty) {
+      throw StateError('视觉模型返回了空内容（模型：${cfg.effectiveVisionModel}）');
+    }
+    _emitVisionStage(VisionStage.analyzed, '屏幕识别完成，正在解析结果…');
+    return content;
+  } catch (_) {
+    _emitVisionStage(VisionStage.failed, '屏幕识别失败，请查看工具结果');
+    rethrow;
   }
-  return content;
 }
 
 /// Send one vision request.
