@@ -5,8 +5,10 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -19,10 +21,14 @@ import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.InputMethodManager
+import com.khyos.khy_os_client.bridge.BridgeService
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -39,6 +45,9 @@ import java.util.concurrent.atomic.AtomicReference
  *   - listClickable elements
  */
 class KhyAccessibilityService : AccessibilityService() {
+
+    private val bridgeHandler = Handler(Looper.getMainLooper())
+    private var bridgeBootAttempts = 0
 
     companion object {
         private const val TAG = "KhyAccessibility"
@@ -131,6 +140,199 @@ class KhyAccessibilityService : AccessibilityService() {
                 ""
             }
         }
+
+        @Volatile
+        private var targetPackage: String = ""
+
+        private fun homePackage(): String? {
+            val svc = instance ?: return null
+            return try {
+                svc.packageManager.resolveActivity(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    PackageManager.MATCH_DEFAULT_ONLY,
+                )?.activityInfo?.packageName
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        /**
+         * 输入法也发 TYPE_WINDOW_STATE_CHANGED。把它记成"目标应用"有两个后果：
+         * 键盘盖住真实目标；返回时 getLaunchIntentForPackage 对输入法返回 null，
+         * return_to_target 直接失败。2026-12-03 真机就出现过
+         * khy_target_app=com.sohu.inputmethod.sogou.oem。
+         *
+         * 判据用系统声明而不是包名猜测：先看 InputMethodManager 的已启用列表，
+         * 再查该包是否声明了 BIND_INPUT_METHOD 服务。结果按包缓存——IME 身份
+         * 不会在运行期反复变化，而这条路径在每次窗口切换都会被调用。
+         */
+        private val inputMethodCache = ConcurrentHashMap<String, Boolean>()
+
+        private fun isInputMethodPackage(pkg: String): Boolean {
+            if (pkg.isBlank()) return false
+            inputMethodCache[pkg]?.let { return it }
+            val svc = instance ?: return false
+            val enabled = try {
+                (svc.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                    ?.enabledInputMethodList
+                    ?.any { it.packageName == pkg } == true
+            } catch (_: Throwable) {
+                false
+            }
+            val declaresIme = enabled || try {
+                svc.packageManager.getPackageInfo(pkg, PackageManager.GET_SERVICES)
+                    .services?.any {
+                        it.permission == android.Manifest.permission.BIND_INPUT_METHOD
+                    } == true
+            } catch (_: Throwable) {
+                false
+            }
+            inputMethodCache[pkg] = declaresIme
+            return declaresIme
+        }
+
+        private fun ignoredPackage(pkg: String, home: String?): Boolean {
+            val normalized = pkg.lowercase()
+            return pkg == "com.khyos.khy_os_client" ||
+                pkg == "com.android.systemui" ||
+                pkg == "android" ||
+                pkg == "com.android.settings" ||
+                pkg == "com.stepos.ailauncher" ||
+                pkg == "com.android.launcher" ||
+                pkg == "com.miui.home" ||
+                normalized.contains("launcher") ||
+                isInputMethodPackage(pkg) ||
+                pkg.startsWith("com.google.android.permissioncontroller") ||
+                pkg.startsWith("com.stepos.permission") ||
+                pkg == home
+        }
+
+        private fun rememberTargetPackage(pkg: String) {
+            if (pkg.isBlank() || ignoredPackage(pkg, homePackage())) return
+            targetPackage = pkg
+            instance?.getSharedPreferences("khy_target_app", Context.MODE_PRIVATE)
+                ?.edit()?.putString("package", pkg)?.apply()
+        }
+
+        fun lastTargetPackage(): String {
+            if (targetPackage.isNotEmpty()) {
+                return if (ignoredPackage(targetPackage, homePackage())) "" else targetPackage
+            }
+            val svc = instance ?: return ""
+            val stored = svc.getSharedPreferences("khy_target_app", Context.MODE_PRIVATE)
+                .getString("package", "").orEmpty()
+            targetPackage = if (ignoredPackage(stored, homePackage())) "" else stored
+            if (targetPackage.isEmpty()) {
+                svc.getSharedPreferences("khy_target_app", Context.MODE_PRIVATE)
+                    .edit().remove("package").apply()
+            }
+            return targetPackage
+        }
+
+        fun setTargetPackage(pkg: String): Boolean {
+            val svc = instance ?: return false
+            if (pkg.isBlank() || ignoredPackage(pkg, homePackage())) return false
+            return try {
+                if (svc.packageManager.getLaunchIntentForPackage(pkg) == null) false
+                else {
+                    targetPackage = pkg
+                    svc.getSharedPreferences("khy_target_app", Context.MODE_PRIVATE)
+                        .edit().putString("package", pkg).apply()
+                    true
+                }
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        fun returnToLastTarget(): Boolean {
+            val svc = instance ?: return false
+            val pkg = lastTargetPackage()
+            if (pkg.isEmpty()) return false
+            return try {
+                val intent = svc.packageManager.getLaunchIntentForPackage(pkg)
+                    ?: return false
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                svc.startActivity(intent)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        fun ensureTargetForeground(): Boolean {
+            val pkg = lastTargetPackage()
+            if (pkg.isEmpty()) return false
+            return foregroundPackage() == pkg || returnToLastTarget()
+        }
+
+        fun focusedDisplayId(): Int {
+            val svc = instance ?: return Display.DEFAULT_DISPLAY
+            return try {
+                val active = svc.windows?.firstOrNull { it.isActive }
+                if (Build.VERSION.SDK_INT >= 30) active?.displayId ?: Display.DEFAULT_DISPLAY
+                else Display.DEFAULT_DISPLAY
+            } catch (_: Throwable) {
+                Display.DEFAULT_DISPLAY
+            }
+        }
+
+        private fun displayOwnerPackage(display: Display): String {
+            if (Build.VERSION.SDK_INT < 30) return ""
+            return try {
+                display.javaClass.getMethod("getOwnerPackage")
+                    .invoke(display) as? String ?: ""
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        fun listDisplays(): List<Map<String, Any>> {
+            val svc = instance ?: return emptyList()
+            val manager = svc.getSystemService(DisplayManager::class.java)
+                ?: return emptyList()
+            return try {
+                manager.displays.mapNotNull { display ->
+                    val metrics = svc.readDisplayMetrics(display.displayId)
+                        ?: return@mapNotNull null
+                    val flags = display.flags
+                    mapOf(
+                        "id" to display.displayId,
+                        "name" to if (Build.VERSION.SDK_INT >= 30) display.name else "display-${display.displayId}",
+                        "isDefault" to (display.displayId == Display.DEFAULT_DISPLAY),
+                        "isSecondary" to (display.displayId != Display.DEFAULT_DISPLAY),
+                        "isPrivateVirtual" to ((flags and Display.FLAG_PRIVATE) != 0),
+                        "width" to metrics.widthPixels,
+                        "height" to metrics.heightPixels,
+                        "rotation" to display.rotation,
+                        "state" to display.state,
+                        "ownerPackage" to displayOwnerPackage(display),
+                        "topPackage" to displayTopPackage(display.displayId),
+                    )
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+        /**
+         * The app actually drawing on this display. `Display.getOwnerPackage` on a
+         * private virtual display returns khy-os itself, so it cannot answer
+         * "which app should screen_recognize target here".
+         */
+        private fun displayTopPackage(displayId: Int): String {
+            val svc = instance ?: return ""
+            return try {
+                val appWindows = svc.windows.filter {
+                    it.displayId == displayId &&
+                        it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                }
+                (appWindows.firstOrNull { it.isActive } ?: appWindows.firstOrNull())
+                    ?.root?.packageName?.toString().orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -163,16 +365,48 @@ class KhyAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.i(TAG, "KhyAccessibilityService connected")
+        // StepOS may suppress BOOT_COMPLETED for third-party apps that are not
+        // already running. The system-bound accessibility service is a reliable
+        // boot anchor; starting the bridge here is idempotent.
+        ensureBridgeRunning()
+    }
+
+    /**
+     * Start the bridge after boot, with a few bounded retries in case the OEM
+     * rejects the first foreground-service start while the system is still busy.
+     */
+    private fun ensureBridgeRunning() {
+        if (BridgeService.isRunning()) {
+            bridgeBootAttempts = 5
+            return
+        }
+        if (bridgeBootAttempts >= 5) return
+        bridgeBootAttempts += 1
+        try {
+            BridgeService.start(this)
+        } catch (error: Throwable) {
+            Log.w(TAG, "bridge start after accessibility connect failed", error)
+        }
+        bridgeHandler.postDelayed({
+            if (BridgeService.isRunning()) {
+                bridgeBootAttempts = 5
+            } else {
+                ensureBridgeRunning()
+            }
+        }, 5_000L)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        GestureFeedbackOverlay.clear()
         return super.onUnbind(intent)
     }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        bridgeHandler.removeCallbacksAndMessages(null)
+        GestureFeedbackOverlay.clear()
         super.onDestroy()
         instance = null
     }
@@ -193,6 +427,13 @@ class KhyAccessibilityService : AccessibilityService() {
         displayId: Int = Display.DEFAULT_DISPLAY,
     ): Boolean = dispatchGesture(x1, y1, x2, y2, maxOf(50, durationMs), displayId)
 
+    private data class GestureOutcome(
+        val accepted: Boolean,
+        val completed: Boolean,
+        val dispatchMayHaveOccurred: Boolean,
+        val code: String,
+    )
+
     private fun dispatchGesture(
         x1: Int,
         y1: Int,
@@ -200,9 +441,20 @@ class KhyAccessibilityService : AccessibilityService() {
         y2: Int,
         durationMs: Int,
         displayId: Int,
-    ): Boolean {
-        val svc = instance ?: return false
-        if (displayId < 0 || (Build.VERSION.SDK_INT < 30 && displayId != Display.DEFAULT_DISPLAY)) return false
+    ): Boolean = dispatchGestureDetailed(x1, y1, x2, y2, durationMs, displayId).completed
+
+    private fun dispatchGestureDetailed(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMs: Int,
+        displayId: Int,
+    ): GestureOutcome {
+        val svc = instance ?: return GestureOutcome(false, false, false, "service_unavailable")
+        if (displayId < 0 || (Build.VERSION.SDK_INT < 30 && displayId != Display.DEFAULT_DISPLAY)) {
+            return GestureOutcome(false, false, false, "invalid_display")
+        }
         val path = Path().apply {
             moveTo(x1.toFloat(), y1.toFloat())
             lineTo(x2.toFloat(), y2.toFloat())
@@ -212,30 +464,133 @@ class KhyAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 30) builder.setDisplayId(displayId)
         val desc = builder.build()
 
+        val feedbackSession = GestureFeedbackOverlay.show(svc, displayId, x1, y1, x2, y2, durationMs)
         val latch = CountDownLatch(1)
-        val result = booleanArrayOf(false)
+        val settled = AtomicBoolean(false)
+        val succeeded = AtomicBoolean(false)
 
         val cb = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription) {
-                result[0] = true
-                latch.countDown()
+                if (settled.compareAndSet(false, true)) {
+                    succeeded.set(true)
+                    if (feedbackSession != null) {
+                        GestureFeedbackOverlay.complete(displayId, feedbackSession, true)
+                    }
+                    latch.countDown()
+                }
             }
             override fun onCancelled(gestureDescription: GestureDescription) {
-                result[0] = false
-                latch.countDown()
+                if (settled.compareAndSet(false, true)) {
+                    if (feedbackSession != null) {
+                        GestureFeedbackOverlay.complete(displayId, feedbackSession, false)
+                    }
+                    latch.countDown()
+                }
             }
         }
 
-        svc.dispatchGesture(desc, cb, mainHandler)
+        val accepted = try {
+            svc.dispatchGesture(desc, cb, mainHandler)
+        } catch (_: Throwable) {
+            if (feedbackSession != null && settled.compareAndSet(false, true)) {
+                GestureFeedbackOverlay.complete(displayId, feedbackSession, false)
+            }
+            return GestureOutcome(false, false, true, "dispatch_unknown")
+        }
+        if (!accepted) {
+            if (feedbackSession != null && settled.compareAndSet(false, true)) {
+                GestureFeedbackOverlay.complete(displayId, feedbackSession, false)
+            }
+            return GestureOutcome(false, false, false, "action_rejected")
+        }
         // The wait must track the gesture's own duration, not a fixed constant.
         // A hardcoded 2s made every gesture longer than ~1900ms report as
         // cancelled: the callback fires only after the stroke finishes, so a
         // 5s long press was still in flight when the latch gave up and the
         // caller saw "gesture cancelled" for a gesture that ran fine.
         // The margin covers callback delivery on a busy main thread.
-        latch.await(durationMs + 500L, TimeUnit.MILLISECONDS)
-        return result[0]
+        try {
+            latch.await(durationMs + 500L, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            if (feedbackSession != null && settled.compareAndSet(false, true)) {
+                GestureFeedbackOverlay.complete(displayId, feedbackSession, false)
+            }
+            Thread.currentThread().interrupt()
+            return GestureOutcome(true, false, true, "gesture_interrupted")
+        }
+        if (!settled.get()) {
+            if (feedbackSession != null && settled.compareAndSet(false, true)) {
+                // A timeout is an unknown result, so end with a neutral abort fade.
+                // Late callbacks cannot flip the result or turn it into a success ripple.
+                GestureFeedbackOverlay.complete(displayId, feedbackSession, false)
+            }
+            return GestureOutcome(true, false, true, "gesture_timeout")
+        }
+        return if (succeeded.get()) {
+            GestureOutcome(true, true, false, "ok")
+        } else {
+            GestureOutcome(true, false, true, "gesture_cancelled")
+        }
     }
+
+    fun guardedTap(
+        x: Int,
+        y: Int,
+        expectedGeneration: Long,
+        windowId: Int,
+        packageName: String,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Map<String, Any?> {
+        if (instance == null) {
+            return gestureResult(false, false, false, "service_unavailable", "无障碍服务未启用")
+        }
+        if (displayId < 0 || (Build.VERSION.SDK_INT < 30 && displayId != Display.DEFAULT_DISPLAY)) {
+            return gestureResult(false, false, false, "invalid_display", "目标显示器无效")
+        }
+        if (currentGeneration(displayId) != expectedGeneration) {
+            return gestureResult(false, false, false, "generation_mismatch", "界面已变化，请重新获取快照")
+        }
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Throwable) {
+            null
+        } ?: return gestureResult(false, false, false, "root_unavailable", "无法读取当前窗口")
+        if (root.windowId != windowId || root.packageName?.toString() != packageName) {
+            return gestureResult(false, false, false, "observation_mismatch", "窗口或应用已变化，未派发")
+        }
+        val metrics = readDisplayMetrics(displayId)
+        if (metrics == null || x < 0 || y < 0 || x >= metrics.widthPixels || y >= metrics.heightPixels) {
+            return gestureResult(false, false, false, "geometry_mismatch", "点击坐标超出当前显示器")
+        }
+        val outcome = dispatchGestureDetailed(x, y, x, y, 50, displayId)
+        return gestureResult(
+            outcome.accepted,
+            outcome.completed,
+            outcome.dispatchMayHaveOccurred,
+            outcome.code,
+            when (outcome.code) {
+                "ok" -> "视觉点击已完成"
+                "gesture_cancelled" -> "手势被取消，可能已派发"
+                "gesture_timeout" -> "手势回调超时，结果未知"
+                else -> "视觉点击未确认"
+            },
+        )
+    }
+
+    private fun gestureResult(
+        accepted: Boolean,
+        completed: Boolean,
+        dispatchMayHaveOccurred: Boolean,
+        code: String,
+        message: String,
+    ): Map<String, Any?> = mapOf(
+        "success" to completed,
+        "accepted" to accepted,
+        "verified" to completed,
+        "dispatchMayHaveOccurred" to dispatchMayHaveOccurred,
+        "code" to code,
+        "message" to message,
+    )
 
     // --- Global actions ---
 
@@ -301,19 +656,82 @@ class KhyAccessibilityService : AccessibilityService() {
 
     fun findAndClick(query: String): Boolean {
         val n = find(query) ?: return false
-        if (n.isClickable) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        var parent = n.parent
-        while (parent != null) {
-            if (parent.isClickable) return parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            parent = parent.parent
-        }
-        return false
+        return clickNode(n)
     }
 
     fun findAndLongClick(query: String): Boolean {
         val n = find(query) ?: return false
-        if (n.isLongClickable) return n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
-        return false
+        return longClickNode(n)
+    }
+
+    /** Clicks a node through the same real gesture path as coordinate taps. */
+    fun clickNode(target: AccessibilityNodeInfo?, displayId: Int = Display.DEFAULT_DISPLAY): Boolean {
+        val clickable = findClickTarget(target) ?: return false
+        if (!clickable.isEnabled) return false
+        val center = usableCenter(clickable, displayId)
+        if (center != null) {
+            // Once a gesture is attempted we never fall back to ACTION_CLICK:
+            // a cancelled gesture may already have reached the target app.
+            return tap(center[0], center[1], displayId)
+        }
+        return try {
+            clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun longClickNode(target: AccessibilityNodeInfo?, displayId: Int = Display.DEFAULT_DISPLAY): Boolean {
+        val clickable = findLongClickTarget(target) ?: return false
+        if (!clickable.isEnabled) return false
+        val center = usableCenter(clickable, displayId)
+        if (center != null) {
+            return swipe(center[0], center[1], center[0], center[1], 700, displayId)
+        }
+        return try {
+            clickable.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun findClickTarget(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var current = node
+        var hops = 0
+        while (current != null && hops < 8) {
+            if (current.isClickable) return current
+            current = current.parent
+            hops++
+        }
+        return null
+    }
+
+    private fun findLongClickTarget(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var current = node
+        var hops = 0
+        while (current != null && hops < 8) {
+            if (current.isLongClickable) return current
+            current = current.parent
+            hops++
+        }
+        return null
+    }
+
+    private fun usableCenter(node: AccessibilityNodeInfo, displayId: Int): IntArray? {
+        val bounds = Rect()
+        try {
+            node.getBoundsInScreen(bounds)
+        } catch (_: Throwable) {
+            return null
+        }
+        if (bounds.isEmpty) return null
+        val metrics = readDisplayMetrics(displayId)
+        if (metrics != null) {
+            val x = bounds.centerX()
+            val y = bounds.centerY()
+            if (x < 0 || y < 0 || x >= metrics.widthPixels || y >= metrics.heightPixels) return null
+        }
+        return intArrayOf(bounds.centerX(), bounds.centerY())
     }
 
     fun findCenterBounds(query: String): IntArray? {
@@ -419,6 +837,9 @@ class KhyAccessibilityService : AccessibilityService() {
         // 每一次事件都是"我还活着"的心跳。见 lastEventAt 的注释：系统冻结进程时
         // 对象还在但事件停收，isReady() 会一直撒谎，只有时间戳能看出来。
         lastEventAt = System.currentTimeMillis()
+        if (event != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            rememberTargetPackage(event.packageName?.toString().orEmpty())
+        }
         if (event != null && isGenerationEvent(event.eventType)) {
             val displayId = if (Build.VERSION.SDK_INT >= 30) event.displayId else Display.DEFAULT_DISPLAY
             if (displayId >= 0) {
@@ -437,6 +858,7 @@ class KhyAccessibilityService : AccessibilityService() {
         AccessibilityEvent.TYPE_VIEW_FOCUSED,
         AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
         AccessibilityEvent.TYPE_VIEW_CLICKED,
+        AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
         AccessibilityEvent.TYPE_VIEW_SELECTED -> true
         else -> false
     }
@@ -459,6 +881,60 @@ class KhyAccessibilityService : AccessibilityService() {
      * @param quality JPEG 质量 1-100。
      * @return null 表示服务没连上或截图失败——调用方应当降级，不要把"没截到"当错误。
      */
+    fun screenshotBitmap(
+        maxLongSide: Int = 1600,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Bitmap? {
+        val svc = instance ?: return null
+        if (Build.VERSION.SDK_INT < 30 || displayId < 0) return null
+        if (svc.readDisplayMetrics(displayId) == null) return null
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<Bitmap?>(null)
+        try {
+            svc.takeScreenshot(
+                displayId,
+                java.util.concurrent.Executor { it.run() },
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        try {
+                            val hb = result.hardwareBuffer ?: return
+                            val bmp = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                            hb.close()
+                            if (bmp == null) return
+                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                            bmp.recycle()
+                            if (copy == null) return
+                            if (maxLongSide > 0 &&
+                                Math.max(copy.width, copy.height) > maxLongSide
+                            ) {
+                                val scale = maxLongSide.toDouble() /
+                                    Math.max(copy.width, copy.height)
+                                val width = Math.max(1, Math.round(copy.width * scale).toInt())
+                                val height = Math.max(1, Math.round(copy.height * scale).toInt())
+                                val scaled = Bitmap.createScaledBitmap(copy, width, height, true)
+                                copy.recycle()
+                                out.set(scaled)
+                            } else {
+                                out.set(copy)
+                            }
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "screenshotBitmap failed: ${t.message}")
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        latch.countDown()
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+            return null
+        }
+        return if (latch.await(10, TimeUnit.SECONDS)) out.get() else null
+    }
+
     @JvmOverloads
     fun screenshotB64(
         maxLongSide: Int,

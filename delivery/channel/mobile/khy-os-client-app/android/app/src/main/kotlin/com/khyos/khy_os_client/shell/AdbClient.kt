@@ -8,8 +8,10 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -209,11 +211,15 @@ class AdbClient(
      * for CNXN packet..." — the client says nothing more.
      */
     fun handshake(features: String = FEATURES) {
+        handshake(features, deadlineNanos = null)
+    }
+
+    private fun handshake(features: String, deadlineNanos: Long?) {
         send(AdbProtocol.encodeCnxn(features))
         var challenge: ByteArray? = null
         var insideTls = false
         while (challenge == null) {
-            val packet = readPacket()
+            val packet = readPacketWithin(deadlineNanos)
             when (packet.header.command) {
                 AdbProtocol.CMD_CNXN ->
                     if (insideTls) {
@@ -230,7 +236,7 @@ class AdbClient(
                     // Echo it verbatim, then upgrade on the same socket. The
                     // banner is NOT repeated — see the doc above.
                     send(packet.raw)
-                    upgradeToTls()
+                    upgradeToTls(deadlineNanos)
                     insideTls = true
                 }
                 AdbProtocol.CMD_AUTH -> {
@@ -253,24 +259,27 @@ class AdbClient(
      * Host forwarding is an adb-server feature; adbd itself exposes the target
      * service (here localabstract:agentbus) as an ordinary OPEN stream.
      */
-    fun openStream(service: String, timeoutMs: Int = 5000): AdbStream {
+    fun openStream(service: String, timeoutMs: Int = DEFAULT_OPEN_TIMEOUT_MS): AdbStream {
+        require(timeoutMs > 0) { "timeoutMs must be positive" }
         val localId = nextLocalId++
-        send(AdbProtocol.encodeOpen(localId, service))
-        val previousTimeout = socket.soTimeout
+        val activeSocket = activeSocket()
+        val previousTimeout = activeSocket.soTimeout
+        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.toLong())
         try {
-            socket.soTimeout = timeoutMs
+            send(AdbProtocol.encodeOpen(localId, service))
             while (true) {
+                activeSocket.soTimeout = remainingTimeoutMs(deadlineNanos)
                 val packet = readPacket()
                 if (packet.header.command == AdbProtocol.CMD_CLSE) {
                     throw IOException("adb_service_rejected:$service")
                 }
                 if (packet.header.command == AdbProtocol.CMD_OKAY && packet.header.arg1 == localId) {
-                    socket.soTimeout = 0
+                    activeSocket.soTimeout = 0
                     return AdbStream(this, localId, packet.header.arg0)
                 }
             }
         } catch (error: Throwable) {
-            socket.soTimeout = previousTimeout
+            activeSocket.soTimeout = previousTimeout
             close()
             throw error
         }
@@ -287,22 +296,35 @@ class AdbClient(
      * @param timeoutMs how long to wait for the stream to close
      */
     fun exec(command: String, timeoutMs: Int): ExecResult {
+        require(timeoutMs > 0) { "timeoutMs must be positive" }
         val localId = nextLocalId++
+        val activeSocket = activeSocket()
+        val previousTimeout = activeSocket.soTimeout
         send(AdbProtocol.encodeOpen(localId, "shell:$command"))
 
-        // The device acknowledges the OPEN before any output arrives.
+        // The device acknowledges the OPEN before any output arrives. Keep that
+        // wait bounded too; soTimeout only helps once it is set on the active
+        // (possibly TLS-layered) socket.
+        val openDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+            minOf(timeoutMs, DEFAULT_OPEN_TIMEOUT_MS).toLong(),
+        )
         var deviceId = 0
-        while (true) {
-            val packet = readPacket()
-            if (packet.header.command == AdbProtocol.CMD_OKAY &&
-                packet.header.arg1 == localId
-            ) {
-                deviceId = packet.header.arg0
-                break
+        try {
+            while (true) {
+                activeSocket.soTimeout = remainingTimeoutMs(openDeadlineNanos)
+                val packet = readPacket()
+                if (packet.header.command == AdbProtocol.CMD_OKAY &&
+                    packet.header.arg1 == localId
+                ) {
+                    deviceId = packet.header.arg0
+                    break
+                }
+                if (packet.header.command == AdbProtocol.CMD_CLSE) {
+                    return ExecResult("", "设备拒绝了这次执行", -1)
+                }
             }
-            if (packet.header.command == AdbProtocol.CMD_CLSE) {
-                return ExecResult("", "设备拒绝了这次执行", -1)
-            }
+        } finally {
+            activeSocket.soTimeout = previousTimeout
         }
 
         val collected = StringBuilder()
@@ -310,7 +332,7 @@ class AdbClient(
         while (true) {
             val remaining = (deadline - System.currentTimeMillis()).toInt()
             if (remaining <= 0) break
-            socket.soTimeout = remaining
+            activeSocket.soTimeout = remaining
             val packet = try {
                 readPacket()
             } catch (e: java.net.SocketTimeoutException) {
@@ -342,7 +364,7 @@ class AdbClient(
      * goes into the handshake as a self-signed certificate. See
      * [AdbTlsCertificate] for why that is the right shape.
      */
-    private fun upgradeToTls() {
+    private fun upgradeToTls(deadlineNanos: Long?) {
         // The certificate's subject IS the adb key's identity: the device asks
         // for "CN=<fingerprint>, O=AdbKey-N" by name. (MEASURED 2026-11-12 —
         // see AdbTlsCertificate.)
@@ -354,13 +376,24 @@ class AdbClient(
         )
         val ssl = socketFactory(certificate, key.privateKey)
             .createSocket(socket, host, port, false) as SSLSocket
-        ssl.soTimeout = socket.soTimeout
+        ssl.keepAlive = true
+        ssl.soTimeout = deadlineNanos?.let { remainingTimeoutMs(it) } ?: socket.soTimeout
         ssl.startHandshake()
         tlsSocket = ssl
         // The SSLSocket's own stream is already buffered; wrapping it again
         // only adds a layer that can hold records the TLS layer still wants.
         input = ssl.inputStream
         output = ssl.outputStream
+    }
+
+    /** The TLS layer owns the same TCP connection after an upgrade. */
+    private fun activeSocket(): Socket = tlsSocket ?: socket
+
+    private fun readPacketWithin(deadlineNanos: Long?): Packet {
+        if (deadlineNanos != null) {
+            activeSocket().soTimeout = remainingTimeoutMs(deadlineNanos)
+        }
+        return readPacket()
     }
 
     /** Send one packet. */
@@ -429,6 +462,18 @@ class AdbClient(
          */
         const val DEFAULT_CLIENT_NAME = "khyos-adb"
 
+        /** Default upper bound for the device's OKAY/CLSE answer to OPEN. */
+        const val DEFAULT_OPEN_TIMEOUT_MS = 5000
+
+        private fun remainingTimeoutMs(deadlineNanos: Long): Int {
+            val remainingNanos = deadlineNanos - System.nanoTime()
+            if (remainingNanos <= 0L) throw SocketTimeoutException("adb operation timed out")
+            return TimeUnit.NANOSECONDS.toMillis(remainingNanos)
+                .coerceAtLeast(1L)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+        }
+
         /**
          * Open a connection and complete the handshake.
          *
@@ -436,7 +481,7 @@ class AdbClient(
          * whether to upgrade to TLS (it answers a plaintext CNXN with STLS).
          * Starting with TLS makes the device hang up.
          *
-         * @param timeoutMs how long the whole handshake may take
+         * @param timeoutMs how long TCP connect plus the whole handshake may take
          * @param tls kept for the callers' intent — the handshake adapts to
          *   whatever the device offers, so this changes nothing on the wire.
          */
@@ -452,17 +497,29 @@ class AdbClient(
             clientName: String = DEFAULT_CLIENT_NAME,
             withExtensions: Boolean = true,
         ): AdbClient {
-            val socket = Socket().apply {
-                connect(InetSocketAddress(host, port), timeoutMs)
-                soTimeout = timeoutMs
-                tcpNoDelay = true
+            require(timeoutMs > 0) { "timeoutMs must be positive" }
+            val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.toLong())
+            val socket = Socket()
+            try {
+                socket.keepAlive = true
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+                socket.tcpNoDelay = true
+                socket.soTimeout = remainingTimeoutMs(deadlineNanos)
+            } catch (e: Throwable) {
+                socket.close()
+                throw e
             }
-            val client = AdbClient(socket, key, host, port, clientName, withExtensions)
+            val client = try {
+                AdbClient(socket, key, host, port, clientName, withExtensions)
+            } catch (e: Throwable) {
+                socket.close()
+                throw e
+            }
             try {
                 // `tls` says whether an STLS upgrade is EXPECTED. A device
                 // that never offers it (a plain-TCP adbd) is fine too: the
                 // handshake simply continues in the clear.
-                client.handshake(features)
+                client.handshake(features, deadlineNanos)
             } catch (e: Throwable) {
                 client.close()
                 throw e

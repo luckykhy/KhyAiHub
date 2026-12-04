@@ -131,6 +131,9 @@ object ElevationBootstrap {
     @Volatile
     private var agentBusForwardError = ""
 
+    /** Guards only the diagnostic string, never discovery or socket I/O. */
+    private val agentBusErrorLock = Any()
+
     /** The prefs file that remembers the endpoint and the key. */
     private const val PREFS = "khy_elevation"
 
@@ -271,7 +274,7 @@ object ElevationBootstrap {
         if (remembered.isEmpty() && discovered.isNotEmpty()) {
             setEndpoint(context, discovered.first())
         }
-        val candidates = (listOf(remembered) + discovered).filter { it.isNotEmpty() }.distinct()
+        val candidates = (discovered + listOf(remembered)).filter { it.isNotEmpty() }.distinct()
         // What the wireless-debugging route said when it failed. A fallback
         // that hides the reason of the route it replaced is how "it doesn't
         // work" turns into "we don't know why".
@@ -286,7 +289,10 @@ object ElevationBootstrap {
                 continue
             }
             val attempt = connectAndRaise(context, host, port, tls = true)
-            if (attempt.ok) return attempt
+            if (attempt.ok) {
+                setEndpoint(context, candidate)
+                return attempt
+            }
             failures += "${attempt.message}（${attempt.detail}）"
         }
 
@@ -312,70 +318,138 @@ object ElevationBootstrap {
      * Open @agentbus as an ordinary adbd service stream. This mirrors what a
      * desktop adb server does after accepting a forward; host:forward itself is
      * not an adbd service.
+     *
+     * Discovery and connect are deliberately outside the diagnostic lock. The
+     * old method-level monitor made every caller wait behind one stalled mDNS
+     * resolve or TCP/TLS handshake.
      */
     @JvmStatic
-    @Synchronized
     fun ensureAgentBusStream(context: Context): AdbClient.AdbStream? {
-        agentBusForwardError = ""
+        clearAgentBusForwardError()
         if (ElevationState.deviceAuth(context) != ElevationState.AUTH_PAIRED) {
-            agentBusForwardError = "adb_not_paired"
+            setAgentBusForwardError("adb_not_paired")
             return null
         }
+
+        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AGENT_BUS_ATTEMPT_BUDGET_MS)
         val remembered = endpoint(context)
-        val discovered = discoverEndpoints(context)
+        val discoveryTimeoutMs = minOf(CONNECT_DISCOVERY_TIMEOUT_MS, remainingAttemptMs(deadlineNanos))
+        val discovered = if (discoveryTimeoutMs > 0L) {
+            discoverEndpoints(context, discoveryTimeoutMs)
+        } else {
+            emptyList()
+        }
         if (remembered.isEmpty() && discovered.isNotEmpty()) {
             setEndpoint(context, discovered.first())
         }
-        val candidates = (listOf(remembered) + discovered)
-            .filter { it.isNotEmpty() }
-            .distinct()
+        val candidates = agentBusCandidates(remembered, discovered)
+        val failures = mutableListOf<String>()
         for (candidate in candidates) {
+            if (remainingAttemptMs(deadlineNanos) <= 0L) {
+                failures += "attempt_budget_exhausted"
+                break
+            }
             val separator = candidate.lastIndexOf(':')
             if (separator <= 0) continue
             val host = candidate.substring(0, separator).trim()
             val port = candidate.substring(separator + 1).trim().toIntOrNull()
             if (host.isEmpty() || port == null || port !in 1..65535) continue
-            val stream = openAgentBusStream(context, host, port, true)
-            if (stream != null) {
+            val attempt = openAgentBusStream(context, host, port, true, deadlineNanos)
+            if (attempt.stream != null) {
                 // Remember the endpoint that actually completed TLS + AUTH +
                 // AgentBus OPEN. A remembered address is only a hint; mDNS may
                 // contain several stale registrations after a port/IP change.
                 setEndpoint(context, candidate)
-                return stream
+                clearAgentBusForwardError()
+                return attempt.stream
             }
+            failures += attempt.error
         }
-        return openAgentBusStream(context, "127.0.0.1", LOOPBACK_PORT, false)
+
+        val loopback = if (remainingAttemptMs(deadlineNanos) > 0L) {
+            openAgentBusStream(context, "127.0.0.1", LOOPBACK_PORT, false, deadlineNanos)
+        } else {
+            AgentBusOpenResult(error = "attempt_budget_exhausted")
+        }
+        if (loopback.stream != null) {
+            clearAgentBusForwardError()
+            return loopback.stream
+        }
+        failures += loopback.error
+        setAgentBusForwardError(failures.filter { it.isNotEmpty() }.joinToString("; "))
+        return null
     }
+
+    /** Keep the mDNS result bounded even if the platform returns a stale flood. */
+    internal fun agentBusCandidates(remembered: String, discovered: List<String>): List<String> {
+        val live = discovered.filter { it.isNotEmpty() }.distinct()
+        if (remembered.isEmpty() || live.contains(remembered)) {
+            return live.take(MAX_AGENT_BUS_CANDIDATES)
+        }
+        // Reserve the last slot for a remembered fallback that discovery did not
+        // return. If discovery already returned it, keep its live position above.
+        return (live.take(MAX_AGENT_BUS_CANDIDATES - 1) + remembered)
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_AGENT_BUS_CANDIDATES)
+    }
+
+    private data class AgentBusOpenResult(
+        val stream: AdbClient.AdbStream? = null,
+        val error: String = "",
+    )
 
     private fun openAgentBusStream(
         context: Context,
         host: String,
         port: Int,
         tls: Boolean,
-    ): AdbClient.AdbStream? {
+        deadlineNanos: Long,
+    ): AgentBusOpenResult {
         val label = "$host:$port"
+        val candidateDeadlineNanos = minOf(
+            deadlineNanos,
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AGENT_BUS_CANDIDATE_TIMEOUT_MS),
+        )
+        val connectTimeoutMs = remainingAttemptMs(candidateDeadlineNanos)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        if (connectTimeoutMs <= 0) {
+            return AgentBusOpenResult(error = "connect($label):attempt_budget_exhausted")
+        }
         val client = try {
-            AdbClient.connect(host, port, key(context), CONNECT_TIMEOUT_MS, tls = tls)
+            AdbClient.connect(host, port, key(context), connectTimeoutMs, tls = tls)
         } catch (e: Throwable) {
-            agentBusForwardError = appendError(agentBusForwardError, "connect($label):" + causeChain(e))
-            return null
+            return AgentBusOpenResult(error = "connect($label):" + causeChain(e))
+        }
+        val openTimeoutMs = remainingAttemptMs(candidateDeadlineNanos)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        if (openTimeoutMs <= 0) {
+            client.close()
+            return AgentBusOpenResult(error = "open($label):attempt_budget_exhausted")
         }
         return try {
-            client.openStream("localabstract:agentbus").also {
-                agentBusForwardError = ""
-            }
+            AgentBusOpenResult(stream = client.openStream("localabstract:agentbus", openTimeoutMs))
         } catch (e: Throwable) {
-            agentBusForwardError = appendError(agentBusForwardError, "open($label):" + causeChain(e))
             client.close()
-            null
+            AgentBusOpenResult(error = "open($label):" + causeChain(e))
         }
     }
 
     @JvmStatic
     fun lastAgentBusForwardError(): String = agentBusForwardError
 
-    private fun appendError(prior: String, next: String): String =
-        if (prior.isEmpty()) next else "$prior; $next"
+    private fun clearAgentBusForwardError() = synchronized(agentBusErrorLock) {
+        agentBusForwardError = ""
+    }
+
+    private fun setAgentBusForwardError(error: String) = synchronized(agentBusErrorLock) {
+        agentBusForwardError = error
+    }
+
+    private fun remainingAttemptMs(deadlineNanos: Long): Long =
+        TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()).coerceAtLeast(0L)
 
     /**
      * Turn the elevation switch OFF and stop the sidecar.
@@ -665,6 +739,15 @@ object ElevationBootstrap {
 
     /** How long to wait for the TCP+TLS connection to adbd. */
     private const val CONNECT_TIMEOUT_MS = 8000
+
+    /** Maximum wireless endpoints tried by one AgentBus connection attempt. */
+    internal const val MAX_AGENT_BUS_CANDIDATES = 4
+
+    /** Total wall-clock budget for discovery, connects and AgentBus OPENs. */
+    private const val AGENT_BUS_ATTEMPT_BUDGET_MS = 20_000L
+
+    /** One stale endpoint must not consume the whole AgentBus attempt budget. */
+    private const val AGENT_BUS_CANDIDATE_TIMEOUT_MS = 3_000L
 
     /**
      * The mDNS service the phone publishes its wireless-debugging endpoint as.

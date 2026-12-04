@@ -1,8 +1,8 @@
 package com.khyos.khy_os_client.terminal
 
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStreamReader
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
@@ -13,6 +13,31 @@ import java.util.concurrent.TimeUnit
  * 的代码各自漂移——尤其 stdout/stderr 必须并发抽干这件事，漏掉就是死锁。
  */
 object ShellRunner {
+
+    private class OutputPump(private val stream: java.io.InputStream) : Thread() {
+        private val sink = ByteArrayOutputStream()
+        private var failure: String? = null
+
+        init {
+            isDaemon = true
+            name = "shell-runner-pump"
+        }
+
+        override fun run() {
+            try {
+                val buffer = ByteArray(8192)
+                var n: Int
+                while (stream.read(buffer).also { n = it } > 0) {
+                    synchronized(sink) { sink.write(buffer, 0, n) }
+                }
+            } catch (e: Exception) {
+                failure = e.message ?: e.javaClass.simpleName
+            }
+        }
+
+        fun bytes(): ByteArray = synchronized(sink) { sink.toByteArray() }
+        fun error(): String? = failure
+    }
 
     /**
      * 跑一条命令。
@@ -29,52 +54,65 @@ object ShellRunner {
                 builder.directory(File(cwd))
             }
             val p = builder.start()
-            val out = StringBuilder()
-            val err = StringBuilder()
-            // stdout 与 stderr 必须**并发**抽干：先读 stdout 再读 stderr 时，
-            // 子进程若先把 stderr 写满管道（Linux 管道缓冲 64KB）就会阻塞在自己的
-            // stderr 写上，stdout 于是永远不到 EOF —— 父进程卡在读 stdout 上，
-            // 而 destroyForcibly() 排在两次读之后，永远执行不到。
-            val outThread = Thread {
-                BufferedReader(InputStreamReader(p.inputStream)).use { br ->
-                    var line: String?
-                    while (br.readLine().also { line = it } != null) {
-                        synchronized(out) { out.append(line).append("\n") }
-                    }
-                }
-            }
-            val errThread = Thread {
-                BufferedReader(InputStreamReader(p.errorStream)).use { br ->
-                    var line: String?
-                    while (br.readLine().also { line = it } != null) {
-                        synchronized(err) { err.append(line).append("\n") }
-                    }
-                }
-            }
-            outThread.isDaemon = true
-            errThread.isDaemon = true
-            outThread.start()
-            errThread.start()
+            // stdout 与 stderr 必须**并发**按字节抽干：readLine 会吞掉原始换行，
+            // 而先读一条管道会让子进程堵在另一条写满的管道上。
+            val out = OutputPump(p.inputStream)
+            val err = OutputPump(p.errorStream)
+            out.start()
+            err.start()
             val finished = p.waitFor(timeoutSec.toLong(), TimeUnit.SECONDS)
             if (!finished) {
                 p.destroyForcibly()
             }
-            outThread.join(500)
-            errThread.join(500)
-            val code = try { p.exitValue() } catch (_: Exception) { -1 }
+            out.join(1000)
+            err.join(1000)
+            val outIncomplete = out.isAlive
+            val errIncomplete = err.isAlive
+            val pumpError = listOfNotNull(out.error(), err.error()).joinToString("\n")
+            val incomplete = outIncomplete || errIncomplete || pumpError.isNotEmpty()
+            val code = if (finished) p.exitValue() else 124
+            val outBytes = out.bytes()
+            val errBytes = err.bytes()
+            val outText = String(outBytes, Charsets.UTF_8)
+            val errText = String(errBytes, Charsets.UTF_8)
             mapOf(
-                "success" to (finished && code == 0),
-                "stdout" to out.toString(),
-                "stderr" to err.toString(),
+                "success" to (finished && code == 0 && !incomplete),
+                "stdout" to outText,
+                "stderr" to errText,
+                "stdout_b64" to Base64.getEncoder().encodeToString(outBytes),
+                "stderr_b64" to Base64.getEncoder().encodeToString(errBytes),
+                "out" to outText,
+                "err" to errText,
+                "out_b64" to Base64.getEncoder().encodeToString(outBytes),
+                "err_b64" to Base64.getEncoder().encodeToString(errBytes),
+                "out_bytes" to outBytes.size,
+                "err_bytes" to errBytes.size,
                 "exitCode" to code,
                 "timeout" to !finished,
+                "timed_out" to !finished,
+                "truncated" to incomplete,
+                "error_stack" to pumpError,
             )
         } catch (e: Exception) {
             mapOf(
                 "success" to false,
                 "stdout" to "",
                 "stderr" to (e.message ?: "unknown error"),
+                "stdout_b64" to "",
+                "stderr_b64" to Base64.getEncoder().encodeToString(
+                    (e.message ?: "unknown error").toByteArray(Charsets.UTF_8)),
+                "out" to "",
+                "err" to (e.message ?: "unknown error"),
+                "out_b64" to "",
+                "err_b64" to Base64.getEncoder().encodeToString(
+                    (e.message ?: "unknown error").toByteArray(Charsets.UTF_8)),
+                "out_bytes" to 0,
+                "err_bytes" to (e.message ?: "unknown error").toByteArray(Charsets.UTF_8).size,
                 "exitCode" to -1,
+                "timeout" to false,
+                "timed_out" to false,
+                "truncated" to false,
+                "error_stack" to e.stackTraceToString(),
             )
         }
     }
