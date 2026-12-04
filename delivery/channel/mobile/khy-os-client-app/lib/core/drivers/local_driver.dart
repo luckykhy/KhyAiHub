@@ -33,9 +33,13 @@ class AgentLoopRunner implements LocalAgentRunner {
 /// reflecting → DriverToolResult；complete → DriverDelta(thought)+Finished；
 /// error → DriverFailed。
 class LocalDriver implements Driver {
-  LocalDriver({LocalAgentRunner? runner, AppConfigData? config, AgentLoop? loop})
-      : _runner = runner ?? (loop != null ? AgentLoopRunner(loop) : null),
-        _config = config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
+  LocalDriver({
+    LocalAgentRunner? runner,
+    AppConfigData? config,
+    AgentLoop? loop,
+  }) : _runner = runner ?? (loop != null ? AgentLoopRunner(loop) : null),
+       _config =
+           config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
 
   final LocalAgentRunner? _runner;
   final AppConfigData _config;
@@ -47,6 +51,9 @@ class LocalDriver implements Driver {
 
   @override
   bool get enabled => !_config.isDriverDisabled('local');
+
+  @override
+  bool get selectableAsDestination => true;
 
   @override
   DriverHealth health() => _health;
@@ -62,7 +69,10 @@ class LocalDriver implements Driver {
   Stream<DriverEvent> send(UserTurn turn) async* {
     final runner = _runner;
     if (runner == null) {
-      yield DriverFailed(error: StateError('local driver 未接 AgentLoop'), retryable: false);
+      yield DriverFailed(
+        error: StateError('local driver 未接 AgentLoop'),
+        retryable: false,
+      );
       return;
     }
     yield DriverStatus(code: 'waiting', detail: '本机模型推理', attempt: 0);
@@ -87,7 +97,8 @@ class LocalDriver implements Driver {
           case AgentPhase.reflecting:
             final r = step.toolResult;
             yield DriverToolResult(
-              callId: 'call_${turn.turnId}_${callSeq - 1 < 0 ? 0 : callSeq - 1}',
+              callId:
+                  'call_${turn.turnId}_${callSeq - 1 < 0 ? 0 : callSeq - 1}',
               ok: r?.success ?? false,
               summary: r?.output ?? '',
             );

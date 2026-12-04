@@ -39,7 +39,10 @@ class KhyOsApiGateway implements PcBridgeGateway {
       final connection = await _api.loadConnection();
       final deviceId = connection?.deviceId ?? '';
       if (deviceId.isEmpty) {
-        throw const RemoteVaultReadyException(RemoteVaultDenyReason.unpaired, '可信节点未连接');
+        throw const RemoteVaultReadyException(
+          RemoteVaultDenyReason.unpaired,
+          '可信节点未连接',
+        );
       }
       final client = FamilyVaultSyncClient(
         baseUrl: connection!.apiBaseUrl,
@@ -76,8 +79,9 @@ class PcBridgeDriver implements Driver {
     PcBridgeGateway? gateway,
     AppConfigData? config,
     KhyOsApi? api,
-  })  : _gateway = gateway ?? (api != null ? KhyOsApiGateway(api) : null),
-        _config = config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
+  }) : _gateway = gateway ?? (api != null ? KhyOsApiGateway(api) : null),
+       _config =
+           config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
 
   final PcBridgeGateway? _gateway;
   final AppConfigData _config;
@@ -89,6 +93,9 @@ class PcBridgeDriver implements Driver {
 
   @override
   bool get enabled => !_config.isDriverDisabled('pc-bridge');
+
+  @override
+  bool get selectableAsDestination => true;
 
   @override
   DriverHealth health() => _health;
@@ -103,7 +110,10 @@ class PcBridgeDriver implements Driver {
   Stream<DriverEvent> send(UserTurn turn) async* {
     final gw = _gateway;
     if (gw == null) {
-      yield DriverFailed(error: StateError('pc-bridge driver 未接网关'), retryable: false);
+      yield DriverFailed(
+        error: StateError('pc-bridge driver 未接网关'),
+        retryable: false,
+      );
       return;
     }
     yield DriverStatus(code: 'connecting', detail: 'khy-os 桥', attempt: 0);
@@ -126,6 +136,7 @@ class PcBridgeDriver implements Driver {
               content.write(delta);
               yield DriverDelta(kind: 'content', text: delta);
             }
+            _health = DriverHealth.ok;
             yield DriverFinished(turnId: turn.turnId, reason: 'completed');
             return;
           case 'error':

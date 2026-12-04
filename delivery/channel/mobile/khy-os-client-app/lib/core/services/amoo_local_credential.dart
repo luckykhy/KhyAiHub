@@ -57,6 +57,26 @@ class AmooLocalCredential {
     _pending = null;
   }
 
+  /// Invalidates the cached native bearer and reloads it exactly once.
+  ///
+  /// Concurrent callers share one native read. A user-entered key is not stored
+  /// here and is therefore unaffected by this operation.
+  Future<String> reload() {
+    _token = null;
+    final pending = _pending;
+    if (pending != null) return pending;
+    final future = _load()
+        .then((value) {
+          _token = value;
+          return value;
+        })
+        .whenComplete(() {
+          _pending = null;
+        });
+    _pending = future;
+    return future;
+  }
+
   Future<String> _load() async {
     final value = await _loader();
     if (value == null || value.trim().isEmpty) {

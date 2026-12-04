@@ -21,8 +21,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/agent/agent_loop.dart';
+import '../../core/agent/agent_prompt.dart';
 import 'task_state.dart';
 
 /// The status screen's data source.
@@ -89,12 +91,18 @@ class FloatingInboxText extends FloatingInboxEvent {
     this.eventId,
     this.route = 'local_agent',
     this.targetTaskId,
+    this.prompt,
+    this.parseError,
   });
 
   final String text;
   final String? eventId;
   final String route;
   final String? targetTaskId;
+  final AgentPrompt? prompt;
+
+  /// Non-null means the attachment declaration was rejected before dispatch.
+  final String? parseError;
 }
 
 class FloatingInboxStop extends FloatingInboxEvent {
@@ -162,8 +170,12 @@ class FloatingInboxWatcher {
     this.file, {
     this.interval = const Duration(seconds: 1),
     int maxSeenSignatures = 512,
+    Directory? attachmentsRoot,
   }) : assert(maxSeenSignatures > 0),
        _maxSeenSignatures = maxSeenSignatures,
+       _attachmentsRoot =
+           attachmentsRoot ??
+           Directory(p.join(p.dirname(file.path), 'attachments')),
        _offsetFile = File('${file.path}.offset'),
        _offset = _readOffset(file),
        _lastModified = _readModified(file);
@@ -203,6 +215,7 @@ class FloatingInboxWatcher {
 
   final File file;
   final File _offsetFile;
+  final Directory _attachmentsRoot;
   final Duration interval;
   final int _maxSeenSignatures;
 
@@ -358,16 +371,36 @@ class FloatingInboxWatcher {
       );
     }
     final text = raw['text'];
-    if (text is String && text.trim().isNotEmpty) {
+    if ((text is String && text.trim().isNotEmpty) ||
+        (raw['attachmentVersion'] != null || raw['attachments'] != null)) {
       final route = raw['route'] is String
           ? raw['route'] as String
           : 'local_agent';
       if (route != 'local_agent') return null;
+      AgentPrompt? prompt;
+      String? parseError;
+      try {
+        final manifest = Map<String, dynamic>.from(raw);
+        if (text is! String) throw const FormatException('missing text');
+        prompt = AgentPrompt.fromInbox(
+          manifest,
+          attachmentsRoot: _attachmentsRoot,
+        );
+        if (prompt.text.isEmpty && !prompt.hasImages && !prompt.hasDocuments) {
+          throw const FormatException('empty prompt');
+        }
+      } on FormatException catch (e) {
+        parseError = '附件清单无效：${e.message}';
+      } catch (_) {
+        parseError = '附件清单无效，已拒绝执行';
+      }
       return FloatingInboxText(
-        text.trim(),
+        text is String ? text.trim() : '',
         eventId: eventId.isEmpty ? null : eventId,
         route: route,
         targetTaskId: targetTaskId,
+        prompt: prompt,
+        parseError: parseError,
       );
     }
     return null;
