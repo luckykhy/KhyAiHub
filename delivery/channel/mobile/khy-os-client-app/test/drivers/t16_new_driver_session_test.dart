@@ -203,6 +203,9 @@ class _DemoDriver implements Driver {
   bool get enabled => true;
 
   @override
+  bool get selectableAsDestination => true;
+
+  @override
   DriverHealth health() => _health;
 
   @override

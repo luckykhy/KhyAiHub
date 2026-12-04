@@ -87,6 +87,19 @@ void main() {
       expect(turns[1].meta['reasoning'], '想了想', reason: '思维链进 meta，不开新必填字段');
     });
 
+    test('新记录迁移保留稳定消息 ID', () {
+      final conv = Conversation(
+        id: 'conv-42',
+        messages: [
+          ChatMsg(id: 'u-1', role: 'user', content: '提问'),
+          ChatMsg(id: 'a-1', role: 'assistant', content: '回答'),
+        ],
+      );
+
+      final turns = ConversationMigrate.fromLegacyConversation(conv);
+      expect(turns.map((t) => t.id), ['u-1', 'a-1']);
+    });
+
     test('迁移幂等：同一条 legacy 迁移两次结果一致', () {
       final conv = Conversation(id: 'c', messages: [ChatMsg(role: 'user', content: 'x')]);
       final a = ConversationMigrate.fromLegacyConversation(conv).map((t) => t.toJson()).toList();
