@@ -20,11 +20,13 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../config/app_config.dart';
+import '../agent/agent_prompt.dart';
 import '../services/app_logger.dart';
 import '../services/trajectory_store.dart';
 import '../tools/vision_tools.dart';
 import '../wechat/wechat_task_runner.dart';
 import 'floating_status_controller.dart';
+import 'overlay_receipt_store.dart';
 import 'overlay_task_sink.dart';
 import 'screenshot_thumbnails.dart';
 import 'task_state.dart';
@@ -69,6 +71,8 @@ class FloatingTaskHub {
       StreamController<void>.broadcast();
   String? _deferredTaskId;
   String? _deferredRunId;
+  OverlayReceiptStore? _receipts;
+  final Map<String, TaskRunIdentity> _pendingReceipts = {};
 
   /// 「打开任务副屏」的导航回调，由 UI 层（main.dart）注册——hub 在 core，
   /// 不该 import ui；副屏还没可导航时（App 冷启动中），pending 由
@@ -81,6 +85,31 @@ class FloatingTaskHub {
     final p = _pendingOpenStatus;
     _pendingOpenStatus = null;
     return p;
+  }
+
+  /// 「我已处理，继续」的执行回调，由聊天页注册（它持有 UI task runtime
+  /// 与审批通道）。语义是**开一个新 run 重新观察**，绝不重放暂停前的动作。
+  Future<String> Function(String goal)? uiResumeHandler;
+
+  /// Same as [uiResumeHandler], but for a saved skill that already knows the
+  /// package scope it was authorised with. Falls back to the plain handler when
+  /// the chat screen registered only that one.
+  Future<String> Function(String goal, List<String> allowedPackages)?
+  uiScopedResumeHandler;
+
+  Future<String> resumeUiTask(String goal) async {
+    final handler = uiResumeHandler;
+    if (handler == null) return 'unavailable';
+    return handler(goal);
+  }
+
+  Future<String> resumeUiTaskWithScope(
+    String goal,
+    List<String> allowedPackages,
+  ) async {
+    final scoped = uiScopedResumeHandler;
+    if (scoped != null) return scoped(goal, allowedPackages);
+    return resumeUiTask(goal);
   }
 
   TerminalHandoffBox get handoffs => _handoffs;
@@ -144,7 +173,9 @@ class FloatingTaskHub {
   Future<void> _start() async {
     try {
       final config = await AppConfig.load();
-      final store = TaskStateStore.inDocs((await _docsDir()).path);
+      final docsDir = await _docsDir();
+      _receipts = OverlayReceiptStore(docsDir);
+      final store = TaskStateStore.inDocs(docsDir.path);
       final controller =
           controllerOverride ?? FloatingStatusController(store: store);
       _controller = controller;
@@ -159,6 +190,45 @@ class FloatingTaskHub {
             (_deferredTaskId != snapshot.taskId ||
                 _deferredRunId != snapshot.runId)) {
           _clearReturnDeferral();
+        }
+        if (snapshot.isActive) {
+          for (final entry in _pendingReceipts.entries.toList()) {
+            if (entry.value.taskId.isEmpty && entry.value.runId.isEmpty) {
+              _pendingReceipts[entry.key] = TaskRunIdentity(
+                snapshot.taskId,
+                snapshot.runId,
+              );
+            }
+          }
+        }
+        if (snapshot.isTerminal) {
+          final identity = TaskRunIdentity(snapshot.taskId, snapshot.runId);
+          final eventIds = _pendingReceipts.entries
+              .where(
+                (e) =>
+                    (e.value.taskId.isEmpty && e.value.runId.isEmpty) ||
+                    (e.value.taskId == identity.taskId &&
+                        e.value.runId == identity.runId),
+              )
+              .map((e) => e.key)
+              .toList();
+          for (final eventId in eventIds) {
+            _pendingReceipts.remove(eventId);
+            if (snapshot.phase == TaskPhase.error ||
+                snapshot.phase == TaskPhase.cancelled) {
+              unawaited(
+                _writeReceipt(
+                  eventId: eventId,
+                  status: 'failed',
+                  reason: snapshot.phase == TaskPhase.error
+                      ? '任务执行失败'
+                      : '任务已取消',
+                  taskId: identity.taskId,
+                  runId: identity.runId,
+                ),
+              );
+            }
+          }
         }
       });
       _overlayApproval = OverlayApprovalChannel(controller: controller);
@@ -260,11 +330,16 @@ class FloatingTaskHub {
     _overlayApproval = null;
     await _runner?.dispose();
     _runner = null;
+    _receipts = null;
+    _pendingReceipts.clear();
     _started = false;
   }
 
   /// 悬浮窗/副屏提交。返回空串 = 受理；非空 = 诚实拒绝文案。
-  Future<String> submitLocal(String text) async {
+  Future<String> submitLocal(
+    Object textOrPrompt, {
+    void Function(WechatRunHandle handle)? onAdmitted,
+  }) async {
     await ensureStarted();
     final runner = _runner;
     final controller = _controller;
@@ -274,9 +349,10 @@ class FloatingTaskHub {
     }
     if (controller.current.isActive) return '已有任务正在执行，请等待完成';
     return runner.submitLocal(
-      text,
+      textOrPrompt,
       sink: OverlayTaskSink(controller),
       approval: approval,
+      onAdmitted: onAdmitted,
     );
   }
 
@@ -321,20 +397,113 @@ class FloatingTaskHub {
     if (!ok) _pendingOpenStatus = request;
   }
 
+  Future<bool> _writeReceipt({
+    required String eventId,
+    required String status,
+    String? reason,
+    String taskId = '',
+    String runId = '',
+    int attachmentCount = 0,
+    int imageCount = 0,
+  }) =>
+      _receipts?.append(
+        eventId: eventId,
+        status: status,
+        reason: reason,
+        taskId: taskId,
+        runId: runId,
+        attachmentCount: attachmentCount,
+        imageCount: imageCount,
+      ) ??
+      Future<bool>.value(false);
+
   void _dispatch(FloatingInboxEvent event) {
     switch (event) {
-      case FloatingInboxText(:final text, :final targetTaskId):
+      case FloatingInboxText(
+        :final eventId,
+        :final targetTaskId,
+        :final prompt,
+        :final parseError,
+      ):
         unawaited(() async {
+          if (eventId == null || eventId.isEmpty) return;
           if (targetTaskId != null) {
-            // P1 只开放“从悬浮窗发起新任务”。运行中插话要等 P2 的
-            // run-scoped inbox 与统一任务运行时，不能假装提交成功。
             _log.i(LogCategory.system, '悬浮插话尚未接入统一运行时，已拒绝：task=$targetTaskId');
+            await _writeReceipt(
+              eventId: eventId,
+              status: 'rejected',
+              reason: '运行中插话尚未接入统一运行时',
+            );
             return;
           }
-          final refusal = await submitLocal(text);
+          if (parseError != null || prompt == null) {
+            await _writeReceipt(
+              eventId: eventId,
+              status: 'rejected',
+              reason: parseError ?? '指令清单无效',
+            );
+            return;
+          }
+          final AgentPrompt validated;
+          try {
+            validated = await prompt.validateFiles();
+          } on FormatException catch (e) {
+            await _writeReceipt(
+              eventId: eventId,
+              status: 'rejected',
+              reason: '附件校验失败：${e.message}',
+            );
+            return;
+          } catch (_) {
+            await _writeReceipt(
+              eventId: eventId,
+              status: 'rejected',
+              reason: '附件无法读取',
+            );
+            return;
+          }
+          var admitted = false;
+          final refusal = await submitLocal(
+            validated,
+            onAdmitted: (handle) {
+              admitted = true;
+              handle.onFinished = (failed) {
+                if (!failed) return;
+                final identity = _pendingReceipts.remove(eventId);
+                if (identity == null) return;
+                unawaited(
+                  _writeReceipt(
+                    eventId: eventId,
+                    status: 'failed',
+                    reason: '任务执行失败',
+                    taskId: identity.taskId,
+                    runId: identity.runId,
+                  ),
+                );
+              };
+              _pendingReceipts[eventId] = TaskRunIdentity('', '');
+              unawaited(
+                _writeReceipt(
+                  eventId: eventId,
+                  status: 'accepted',
+                  attachmentCount:
+                      validated.images.length + validated.documents.length,
+                  imageCount: validated.images.length,
+                ),
+              );
+            },
+          );
           if (refusal.isNotEmpty) {
-            // P1 先把拒绝原因落到日志；P2 统一运行时接入后补悬浮回执。
             _log.i(LogCategory.system, '悬浮信箱指令被拒：$refusal');
+            await _writeReceipt(
+              eventId: eventId,
+              status: 'rejected',
+              reason: refusal,
+            );
+            return;
+          }
+          if (!admitted) {
+            _pendingReceipts.remove(eventId);
           }
         }());
       case FloatingInboxStop(:final taskId, :final runId):

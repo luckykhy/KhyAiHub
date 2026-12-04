@@ -37,8 +37,17 @@ class DriverRegistry {
   bool isDisabled(String id) => disabledIds.contains(id);
 
   /// 出场的 driver：在册 + 自身 enabled + 未被用户禁用。
-  List<Driver> get enabledDrivers =>
-      _drivers.values.where((d) => d.enabled && !disabledIds.contains(d.id)).toList();
+  List<Driver> get enabledDrivers => _drivers.values
+      .where((d) => d.enabled && !disabledIds.contains(d.id))
+      .toList();
+
+  /// Enabled drivers that are valid unified-chat destinations.
+  ///
+  /// Execution-only drivers (currently Amoo's native automation driver) remain
+  /// in [enabledDrivers] for compatibility and tools, but never become a second
+  /// chat entry in the model picker.
+  List<Driver> get selectableDrivers =>
+      enabledDrivers.where((d) => d.selectableAsDestination).toList();
 
   List<String> get enabledIds => enabledDrivers.map((d) => d.id).toList();
 
@@ -50,7 +59,11 @@ class DriverRegistry {
   ///
   /// 禁用的 driver 是 no-op——「禁用后其余 driver 照常可用」的启动路径证据
   /// 就是这里零探测（T1）。
-  Future<void> openSession(String id, String sessionId, SessionContext ctx) async {
+  Future<void> openSession(
+    String id,
+    String sessionId,
+    SessionContext ctx,
+  ) async {
     final d = _drivers[id];
     if (d == null || !d.enabled || disabledIds.contains(id)) return;
 

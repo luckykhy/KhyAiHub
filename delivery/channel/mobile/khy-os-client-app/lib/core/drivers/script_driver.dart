@@ -48,9 +48,12 @@ class ScriptDefinition {
 /// 目录来自 P1 的 ensureRuntimeDirs（首次运行自建，不预置占位文件）——
 /// 空目录 = 没有脚本，driver 明确失败而不是静默空流转。
 class ScriptDriver implements Driver {
-  ScriptDriver({Future<List<ScriptDefinition>> Function()? source, AppConfigData? config})
-      : _source = source ?? _readDefinitionsFromDisk,
-        _config = config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
+  ScriptDriver({
+    Future<List<ScriptDefinition>> Function()? source,
+    AppConfigData? config,
+  }) : _source = source ?? _readDefinitionsFromDisk,
+       _config =
+           config ?? const AppConfigData(baseUrl: '', apiKey: '', model: '');
 
   final Future<List<ScriptDefinition>> Function() _source;
   final AppConfigData _config;
@@ -62,6 +65,9 @@ class ScriptDriver implements Driver {
 
   @override
   bool get enabled => !_config.isDriverDisabled('script');
+
+  @override
+  bool get selectableAsDestination => true;
 
   @override
   DriverHealth health() => _health;
@@ -92,10 +98,16 @@ class ScriptDriver implements Driver {
     }
 
     for (final def in defs) {
-      yield DriverStarted(sessionId: turn.sessionId, turnId: '${turn.turnId}_${def.id}');
+      yield DriverStarted(
+        sessionId: turn.sessionId,
+        turnId: '${turn.turnId}_${def.id}',
+      );
       final text = def.mode == 'echo' ? turn.text : def.reply;
       yield DriverDelta(kind: 'content', text: text);
-      yield DriverFinished(turnId: '${turn.turnId}_${def.id}', reason: 'completed');
+      yield DriverFinished(
+        turnId: '${turn.turnId}_${def.id}',
+        reason: 'completed',
+      );
     }
   }
 
@@ -121,7 +133,9 @@ class ScriptDriver implements Driver {
       try {
         final decoded = jsonDecode(await entity.readAsString());
         if (decoded is Map) {
-          final def = ScriptDefinition.fromJson(decoded.cast<String, dynamic>());
+          final def = ScriptDefinition.fromJson(
+            decoded.cast<String, dynamic>(),
+          );
           if (def != null) out.add(def);
         }
       } catch (_) {

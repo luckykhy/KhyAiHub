@@ -114,10 +114,34 @@ Future<Object> _wireContent(ChatMessage m) async {
     {'type': 'text', 'text': m.content},
   ];
   for (final a in m.imageAttachments) {
-    final block = await _imageBlock(a);
+    final block = await buildImageContentBlock(a);
     if (block != null) blocks.add(block);
   }
   return blocks;
+}
+
+/// Shared multimodal user-message shape for chat history and the local agent
+/// loop. Text-only prompts return a plain string, preserving the old contract.
+Future<Object> buildMultimodalUserContent(
+  String text,
+  List<MessageAttachment> images,
+) async {
+  if (images.isEmpty) return text;
+  final blocks = <Map<String, dynamic>>[
+    {'type': 'text', 'text': text},
+  ];
+  for (final image in images) {
+    final block = await buildImageContentBlock(image);
+    if (block != null) blocks.add(block);
+  }
+  return blocks;
+}
+
+/// One image attachment to an OpenAI image_url data-URI content block.
+Future<Map<String, dynamic>?> buildImageContentBlock(
+  MessageAttachment attachment,
+) async {
+  return _imageBlock(attachment);
 }
 
 /// 一张图片附件 → OpenAI content block。读不到返回 null，由调用方少发这一个块。

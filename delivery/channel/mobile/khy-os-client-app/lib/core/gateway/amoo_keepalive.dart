@@ -8,6 +8,18 @@
 
 import 'dart:math' as math;
 
+/// Production stream timeouts reuse the same policy constants as the tests and
+/// bridge mirror; transport code must not introduce a second idle threshold.
+const Duration kAmooStreamIdleTimeout = Duration(
+  milliseconds: kHeartbeatStaleFloorMs,
+);
+
+/// The one pre-acceptance listener retry waits for the first existing revive
+/// slot rather than maintaining a parallel backoff schedule.
+const Duration kAmooListenerRetryWait = Duration(
+  milliseconds: AmooRevivePlan.firstAttemptMs,
+);
+
 /// 桥 worker 单命令阻塞上限（BridgeService.java:45-48 原注：exec 自身封顶约
 /// 120s）。陈旧阈值必须高过它，否则每次长 exec 都误判陈旧。
 const int kExecCapMs = 120000;
@@ -68,7 +80,14 @@ class AmooHeartbeat {
 /// 从被杀死时刻起算的重连计划。间隔只增不减（仓库规则 3：不退化成热循环），
 /// 跑完仍未续上就是 exhausted——明确放弃，不无限重试。
 class AmooRevivePlan {
-  static const List<int> _scheduleMs = <int>[1000, 5000, 15000, 30000, 60000];
+  static const int firstAttemptMs = 1000;
+  static const List<int> _scheduleMs = <int>[
+    firstAttemptMs,
+    5000,
+    15000,
+    30000,
+    60000,
+  ];
 
   int _attempts = 0;
   bool _reconnected = false;

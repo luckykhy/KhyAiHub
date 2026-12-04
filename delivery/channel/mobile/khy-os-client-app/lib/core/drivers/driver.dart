@@ -41,6 +41,10 @@ abstract class Driver {
   /// 不注册、不探测、不出现在任何列表。
   bool get enabled;
 
+  /// Whether this driver may be selected as a unified-chat destination.
+  /// Execution-only drivers remain registered but are hidden from the picker.
+  bool get selectableAsDestination => true;
+
   DriverHealth health();
 
   Future<void> openSession(String sessionId, SessionContext ctx);

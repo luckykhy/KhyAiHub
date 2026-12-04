@@ -39,8 +39,9 @@ class ActiveDriverNotifier extends ValueNotifier<String> {
   /// 只上报，不参与选择：这个字段是诊断用的，通道不可用（单测、壳太旧）时
   /// 静默跳过，绝不能让一次 select 因为上报失败而失败。
   /// 与 `info.driver`（这一轮实际走哪条）分开报——两者不同正是降级的现场。
-  static const MethodChannel _channel =
-      MethodChannel('com.khyos.khy_os_client/device');
+  static const MethodChannel _channel = MethodChannel(
+    'com.khyos.khy_os_client/device',
+  );
 
   bool isDriver(String id) => value == id;
 

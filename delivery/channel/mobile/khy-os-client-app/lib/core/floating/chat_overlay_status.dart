@@ -32,6 +32,7 @@ class ChatOverlayStatus {
 
   bool _started = false;
   bool _finished = false;
+  int _lastStepNo = 1;
   TaskRunIdentity? _identity;
 
   TaskRunIdentity? get identity => _identity;
@@ -65,6 +66,7 @@ class ChatOverlayStatus {
   }
 
   void modelRequest({required int stepNo, String? hint}) {
+    _lastStepNo = stepNo;
     final identity = _identity;
     if (!_started || _finished || identity == null) return;
     _safe(
@@ -100,6 +102,7 @@ class ChatOverlayStatus {
     required String toolName,
     Map<String, dynamic> args = const {},
   }) {
+    _lastStepNo = stepNo;
     final identity = _identity;
     if (!_started || _finished || identity == null) return;
     final target = toolName == 'wechat_send_file_transfer'
@@ -112,6 +115,18 @@ class ChatOverlayStatus {
         lastAction:
             '第 $stepNo/$totalSteps 步 · 调用 $toolName'
             '${target.isEmpty ? '' : '（$target）'}',
+      ),
+    );
+  }
+
+  void toolProgress(String hint) {
+    final identity = _identity;
+    if (!_started || _finished || identity == null) return;
+    _safe(
+      () => controller.acting(
+        identity: identity,
+        stepNo: _lastStepNo,
+        lastAction: '第 $_lastStepNo/$totalSteps 步 · ${_oneLine(hint)}',
       ),
     );
   }
