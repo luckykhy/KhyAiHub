@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khy_os_client/core/services/conversation_db.dart';
+import 'package:khy_os_client/core/services/conversation_message_id.dart';
 import 'package:khy_os_client/data/models/models.dart' hide Conversation;
 import 'package:khy_os_client/ui/theme/app_theme.dart';
 import 'package:khy_os_client/ui/widgets/chat_message_row.dart';
@@ -166,6 +167,7 @@ void main() {
                   content: m.content,
                   reasoning: m.reasoning,
                   timestamp: m.timestamp,
+                  id: m.id,
                 ))
             .toList(),
       ));
@@ -180,8 +182,15 @@ void main() {
       expect(back, isNotNull);
       final reloaded = <ChatMessage>[];
       final store2 = ChatRowStore(reloaded);
-      for (final msg in back!.messages) {
-        final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
+      for (var index = 0; index < back!.messages.length; index++) {
+        final msg = back.messages[index];
+        final msgId = conversationMessageId(
+          conversationId: back.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        );
         reloaded.add(ChatMessage(
           id: msgId,
           conversationId: back.id,
@@ -228,6 +237,7 @@ void main() {
                   content: m.content,
                   reasoning: m.reasoning,
                   timestamp: m.timestamp,
+                  id: m.id,
                 ))
             .toList(),
       ));
@@ -237,8 +247,15 @@ void main() {
       final back = await ConversationDB.load('conv_w');
       final reloaded = <ChatMessage>[];
       final store2 = ChatRowStore(reloaded);
-      for (final msg in back!.messages) {
-        final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
+      for (var index = 0; index < back!.messages.length; index++) {
+        final msg = back.messages[index];
+        final msgId = conversationMessageId(
+          conversationId: back.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        );
         reloaded.add(ChatMessage(
           id: msgId,
           conversationId: back.id,
@@ -260,6 +277,98 @@ void main() {
       expect(find.text(c1), findsOneWidget);
 
       store2.dispose();
+    });
+  });
+
+  group('稳定消息 ID：同毫秒 user/assistant 重载不串行', () {
+    test('新记录保存 ID，重载后两行 notifier 各属各的消息', () async {
+      final at = DateTime.utc(2026, 12, 3, 10, 23);
+      final msgs = <ChatMessage>[
+        ChatMessage(
+          id: 'u_same_ms',
+          conversationId: 'conv_same_ms',
+          role: MessageRole.user,
+          content: '做个HTML小游戏。',
+          timestamp: at,
+        ),
+        ChatMessage(
+          id: 'a_same_ms',
+          conversationId: 'conv_same_ms',
+          role: MessageRole.assistant,
+          content: '',
+          timestamp: at,
+        ),
+      ];
+      final store = ChatRowStore(msgs);
+      store.appendContent('a_same_ms', '已经完成。');
+      await ConversationDB.save(Conversation(
+        id: 'conv_same_ms',
+        messages: msgs
+            .map((m) => ChatMsg(
+                  role: m.role == MessageRole.user ? 'user' : 'assistant',
+                  content: m.content,
+                  timestamp: m.timestamp,
+                  id: m.id,
+                ))
+            .toList(),
+      ));
+
+      final back = await ConversationDB.load('conv_same_ms');
+      expect(back, isNotNull);
+      final reloaded = <ChatMessage>[];
+      final reloadedStore = ChatRowStore(reloaded);
+      for (var index = 0; index < back!.messages.length; index++) {
+        final msg = back.messages[index];
+        reloaded.add(ChatMessage(
+          id: conversationMessageId(
+            conversationId: back.id,
+            index: index,
+            role: msg.role,
+            timestamp: msg.timestamp,
+            storedId: msg.id,
+          ),
+          conversationId: back.id,
+          role: msg.role == 'user' ? MessageRole.user : MessageRole.assistant,
+          content: msg.content,
+          timestamp: msg.timestamp,
+        ));
+      }
+
+      expect(reloaded.map((m) => m.id).toSet(), {'u_same_ms', 'a_same_ms'});
+      expect(reloadedStore.notifierFor(reloaded[0]).value.message.role,
+          MessageRole.user);
+      expect(reloadedStore.notifierFor(reloaded[1]).value.message.role,
+          MessageRole.assistant);
+      expect(reloadedStore.notifierFor(reloaded[1]).value.message.content,
+          '已经完成。');
+      reloadedStore.dispose();
+    });
+
+    test('旧记录同毫秒且无 ID，按位置回退后仍唯一', () async {
+      final at = DateTime.utc(2026, 12, 3, 10, 23);
+      FlutterSecureStorage.setMockInitialValues(<String, String>{
+        'conv_conv_legacy_same_ms': jsonEncode({
+          'id': 'conv_legacy_same_ms',
+          'messages': [
+            {'role': 'user', 'content': '问', 'timestamp': at.toIso8601String()},
+            {'role': 'assistant', 'content': '答', 'timestamp': at.toIso8601String()},
+          ],
+        }),
+      });
+      final back = await ConversationDB.load('conv_legacy_same_ms');
+      expect(back, isNotNull);
+      final ids = <String>[];
+      for (var index = 0; index < back!.messages.length; index++) {
+        final msg = back.messages[index];
+        ids.add(conversationMessageId(
+          conversationId: back.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        ));
+      }
+      expect(ids.toSet().length, 2);
     });
   });
 
@@ -299,8 +408,15 @@ void main() {
       // 走一遍读回映射：不抛、思维链为 null、store 里也没有
       final reloaded = <ChatMessage>[];
       final store = ChatRowStore(reloaded);
-      for (final msg in back.messages) {
-        final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
+      for (var index = 0; index < back.messages.length; index++) {
+        final msg = back.messages[index];
+        final msgId = conversationMessageId(
+          conversationId: back.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        );
         reloaded.add(ChatMessage(
           id: msgId,
           conversationId: back.id,
@@ -322,8 +438,15 @@ void main() {
       final back = await legacyStore();
       final reloaded = <ChatMessage>[];
       final store = ChatRowStore(reloaded);
-      for (final msg in back.messages) {
-        final msgId = '${msg.timestamp.millisecondsSinceEpoch}';
+      for (var index = 0; index < back.messages.length; index++) {
+        final msg = back.messages[index];
+        final msgId = conversationMessageId(
+          conversationId: back.id,
+          index: index,
+          role: msg.role,
+          timestamp: msg.timestamp,
+          storedId: msg.id,
+        );
         reloaded.add(ChatMessage(
           id: msgId,
           conversationId: back.id,
@@ -373,8 +496,8 @@ void main() {
     test('_saveConversation 传 reasoning，_loadConversation 传 reasoning 并灌行 store',
         () {
       final src = File('lib/ui/screens/chat_screen_new.dart').readAsStringSync();
-      final saveAt = src.indexOf('Future<void> _saveConversation()');
-      final loadAt = src.indexOf('Future<void> _loadConversation(String id)');
+      final saveAt = src.indexOf('Future<void> _saveConversation({String? conversationId})');
+      final loadAt = src.indexOf('Future<bool> _loadConversation(');
       final delAt = src.indexOf('Future<void> _deleteConversation(');
       expect(saveAt, greaterThan(-1), reason: '找不到 _saveConversation');
       expect(loadAt, greaterThan(saveAt), reason: '找不到 _loadConversation');
@@ -384,7 +507,9 @@ void main() {
       final load = src.substring(loadAt, delAt);
 
       expect(save, contains('reasoning: m.reasoning'));
+      expect(save, contains('id: m.id'));
       expect(load, contains('reasoning: msg.reasoning'));
+      expect(load, contains('conversationMessageId('));
       // 只写 ChatMessage 不够：行 notifier 首建读的是 store 的思维链存档
       expect(load, contains('_rows.setReasoning('));
     });
