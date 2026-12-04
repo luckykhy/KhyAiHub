@@ -11,6 +11,8 @@
 // 是例外——那个要返回灰色占位符而不是抛错，因为报错会让用户以为 App 坏了。
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
@@ -270,6 +272,101 @@ class VfsService {
         (result['message'] ?? '写入失败').toString(),
       );
     }
+  }
+
+  /// 独占创建二进制产物。目标已存在即失败，不改变既有 [write] 的覆盖语义。
+  Future<void> writeNewBytes(
+    String path,
+    Uint8List bytes, {
+    AuditSource source = AuditSource.user,
+  }) async {
+    final normalized = VfsPath.normalize(path);
+    await _guardWrite(normalized);
+    final route = await routeOf(normalized);
+    if (!route.available) {
+      throw VfsException('denied', route.unavailableReason ?? '当前不可访问');
+    }
+    if (route.via == VfsVia.shell) {
+      throw const VfsException(
+        'denied',
+        '产物独占创建暂不支持 shell/私有数据路径，请选择公共存储或 KhyOS 容器',
+      );
+    }
+    final result = await VfsChannel.call('writeNew', <String, dynamic>{
+      'path': normalized,
+      'content': base64Encode(bytes),
+    });
+    await _record(
+      source,
+      'writeNew',
+      normalized,
+      ok: result['ok'] == true,
+      detail: (result['message'] ?? '').toString(),
+    );
+    if (result['ok'] != true) {
+      throw VfsException(
+        (result['error'] ?? 'unknown').toString(),
+        (result['message'] ?? '创建产物失败').toString(),
+      );
+    }
+  }
+
+  /// 保存产物副本到 Download/KhyOS，唯一命名且不覆盖。
+  Future<Map<String, dynamic>> saveArtifact(
+    String path, {
+    AuditSource source = AuditSource.user,
+  }) async {
+    final normalized = VfsPath.normalize(path);
+    final route = await routeOf(normalized);
+    if (!route.available) {
+      throw VfsException('denied', route.unavailableReason ?? '当前不可访问');
+    }
+    final result = await VfsChannel.call('saveArtifact', <String, dynamic>{
+      'path': normalized,
+    });
+    await _record(
+      source,
+      'saveArtifact',
+      normalized,
+      ok: result['ok'] == true,
+      detail: (result['path'] ?? result['message'] ?? '').toString(),
+    );
+    if (result['ok'] != true) {
+      throw VfsException(
+        (result['error'] ?? 'unknown').toString(),
+        (result['message'] ?? '保存产物失败').toString(),
+      );
+    }
+    return result;
+  }
+
+  /// 分享单个产物。返回表示系统选择器已打开，不表示对方已收到。
+  Future<Map<String, dynamic>> shareArtifact(
+    String path, {
+    AuditSource source = AuditSource.user,
+  }) async {
+    final normalized = VfsPath.normalize(path);
+    final route = await routeOf(normalized);
+    if (!route.available) {
+      throw VfsException('denied', route.unavailableReason ?? '当前不可访问');
+    }
+    final result = await VfsChannel.call('shareArtifact', <String, dynamic>{
+      'path': normalized,
+    });
+    await _record(
+      source,
+      'shareArtifact',
+      normalized,
+      ok: result['ok'] == true,
+      detail: (result['message'] ?? '').toString(),
+    );
+    if (result['ok'] != true) {
+      throw VfsException(
+        (result['error'] ?? 'unknown').toString(),
+        (result['message'] ?? '分享产物失败').toString(),
+      );
+    }
+    return result;
   }
 
   /// 建目录。

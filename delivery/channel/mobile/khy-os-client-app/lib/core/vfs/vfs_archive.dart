@@ -37,14 +37,14 @@ class ArchiveEntry {
   });
 
   factory ArchiveEntry.fromMap(Map<String, dynamic> map) => ArchiveEntry(
-        name: (map['name'] ?? '').toString(),
-        isDirectory: map['isDirectory'] == true,
-        size: _int(map['size']),
-        compressedSize: _int(map['compressedSize']),
-        modifiedMs: _int(map['modifiedMs']),
-        mode: (map['mode'] ?? '').toString(),
-        mime: (map['mime'] ?? 'application/octet-stream').toString(),
-      );
+    name: (map['name'] ?? '').toString(),
+    isDirectory: map['isDirectory'] == true,
+    size: _int(map['size']),
+    compressedSize: _int(map['compressedSize']),
+    modifiedMs: _int(map['modifiedMs']),
+    mode: (map['mode'] ?? '').toString(),
+    mime: (map['mime'] ?? 'application/octet-stream').toString(),
+  );
 
   static int _int(Object? value) {
     if (value is num) return value.toInt();
@@ -72,7 +72,10 @@ class ArchiveListing {
   final String format;
   final List<ArchiveEntry> entries;
 
-  const ArchiveListing({required this.format, this.entries = const <ArchiveEntry>[]});
+  const ArchiveListing({
+    required this.format,
+    this.entries = const <ArchiveEntry>[],
+  });
 
   /// 目录优先、再按名称。
   List<ArchiveEntry> get sorted {
@@ -84,7 +87,8 @@ class ArchiveListing {
     return items;
   }
 
-  int get totalBytes => entries.fold<int>(0, (int sum, ArchiveEntry e) => sum + e.size);
+  int get totalBytes =>
+      entries.fold<int>(0, (int sum, ArchiveEntry e) => sum + e.size);
 }
 
 /// 提取结果。
@@ -98,9 +102,20 @@ class ArchiveExtractResult {
   /// 只报成功数会让用户以为包解全了。
   final String message;
 
-  const ArchiveExtractResult({this.paths = const <String>[], this.message = ''});
+  const ArchiveExtractResult({
+    this.paths = const <String>[],
+    this.message = '',
+  });
 
   int get count => paths.length;
+}
+
+/// 创建归档结果。
+class ArchiveCreateResult {
+  const ArchiveCreateResult({required this.path, required this.count});
+
+  final String path;
+  final int count;
 }
 
 /// 归档操作入口。
@@ -124,10 +139,14 @@ abstract final class VfsArchive {
     if (raw is List) {
       for (final item in raw) {
         if (item is Map) {
-          entries.add(ArchiveEntry.fromMap(
-            item.map((Object? key, Object? value) =>
-                MapEntry<String, dynamic>(key.toString(), value)),
-          ));
+          entries.add(
+            ArchiveEntry.fromMap(
+              item.map(
+                (Object? key, Object? value) =>
+                    MapEntry<String, dynamic>(key.toString(), value),
+              ),
+            ),
+          );
         }
       }
     }
@@ -239,10 +258,28 @@ abstract final class VfsArchive {
     List<String> sourcePaths, {
     String format = 'zip',
   }) async {
+    final result = await createWithResult(
+      targetPath,
+      sourcePaths,
+      format: format,
+    );
+    return result.path;
+  }
+
+  /// 创建归档并保留原生返回的条目数。默认不设预算，保持文件管理器原行为。
+  static Future<ArchiveCreateResult> createWithResult(
+    String targetPath,
+    List<String> sourcePaths, {
+    String format = 'zip',
+    int? maxEntries,
+    int? maxBytes,
+  }) async {
     final result = await VfsChannel.call('archiveCreate', <String, dynamic>{
       'targetPath': targetPath,
       'sourcePaths': sourcePaths,
       'format': format,
+      'maxEntries': ?maxEntries,
+      'maxBytes': ?maxBytes,
     });
     if (result['ok'] != true) {
       throw VfsException(
@@ -250,6 +287,9 @@ abstract final class VfsArchive {
         (result['message'] ?? '压缩失败').toString(),
       );
     }
-    return (result['path'] ?? targetPath).toString();
+    return ArchiveCreateResult(
+      path: (result['path'] ?? targetPath).toString(),
+      count: result['count'] is num ? (result['count'] as num).toInt() : 0,
+    );
   }
 }

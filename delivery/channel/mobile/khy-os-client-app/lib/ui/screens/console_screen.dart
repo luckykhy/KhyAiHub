@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,78 @@ import '../theme/design_tokens.dart';
 import '../widgets/khy_brand_mark.dart';
 import 'permission_center_screen.dart';
 
+/// 合并后的控制台工作台：命令执行与完整对话共用同一个底部入口。
+class ConsoleWorkspace extends StatefulWidget {
+  const ConsoleWorkspace({
+    super.key,
+    required this.console,
+    required this.chat,
+  });
+
+  final Widget console;
+  final Widget chat;
+
+  @override
+  ConsoleWorkspaceState createState() => ConsoleWorkspaceState();
+}
+
+class ConsoleWorkspaceState extends State<ConsoleWorkspace> {
+  int _mode = 0;
+
+  void openChat() => setState(() => _mode = 1);
+  void openConsole() => setState(() => _mode = 0);
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SafeArea(
+          top: true,
+          bottom: false,
+          child: Container(
+            width: double.infinity,
+            color: AppPalette.of(context).surfaceHigh,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Text('工作台', style: AppText.cardTitleNarrow),
+                const Spacer(),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 0,
+                      icon: Icon(Icons.terminal, size: 16),
+                      label: Text('命令'),
+                    ),
+                    ButtonSegment(
+                      value: 1,
+                      icon: Icon(Icons.chat_bubble_outline, size: 16),
+                      label: Text('对话'),
+                    ),
+                  ],
+                  selected: <int>{_mode},
+                  onSelectionChanged: (values) =>
+                      setState(() => _mode = values.first),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            removeTop: true,
+            context: context,
+            child: IndexedStack(
+              index: _mode,
+              children: [widget.console, widget.chat],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// khy-os 本地控制台：输入一条 JSON 命令，本地解析 → 校验 → 执行 → 结果显示。
 ///
 /// 定位：khy-os 先是通用执行器，对话只是它的一种用法。所以这一屏的入口是
@@ -19,7 +92,13 @@ import 'permission_center_screen.dart';
 /// 参数不合法 → 改命令；工具不可用 → 去授权；执行报错 → 读错误详情。
 /// 混成一句「失败」，用户不知道该改哪边。
 class ConsoleScreen extends StatefulWidget {
-  const ConsoleScreen({super.key, this.visibleTick = 0});
+  const ConsoleScreen({
+    super.key,
+    this.visibleTick = 0,
+    this.currentConversationId,
+    this.currentFilePath,
+    this.selectedPaths,
+  });
 
   /// 宿主页签索引，见 [DeviceScreenNew.visibleTick] 的说明：IndexedStack 让
   /// 四个页签同时活着，切页只换谁被画、不重建子 State，所以「变成可见」必须
@@ -27,11 +106,15 @@ class ConsoleScreen extends StatefulWidget {
   /// 回到本页横幅不能再挂旧结论。
   final int visibleTick;
 
+  final String? Function()? currentConversationId;
+  final String? Function()? currentFilePath;
+  final List<String> Function()? selectedPaths;
+
   @override
-  State<ConsoleScreen> createState() => _ConsoleScreenState();
+  ConsoleScreenState createState() => ConsoleScreenState();
 }
 
-class _ConsoleScreenState extends State<ConsoleScreen>
+class ConsoleScreenState extends State<ConsoleScreen>
     with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -48,10 +131,28 @@ class _ConsoleScreenState extends State<ConsoleScreen>
 
   /// 工具面板是否展开。
   bool _showTools = false;
+  bool _showAi = false;
+  bool _aiMode = false;
+  bool _aiBusy = false;
+  String _aiError = '';
+  String _aiAnswer = '';
+  String _aiIntentId = '';
+  String _aiSnapshotId = '';
+  List<ConsoleIntentFinding> _aiFindings = const [];
+  List<ConsoleAiSuggestion> _aiSuggestions = const [];
+  List<ConsoleEntry> _aiRecords = const [];
+  ConsoleAiSuggestion? _activeSuggestion;
+  Map<String, dynamic>? _panelEntrySnapshot;
+
+  final GlobalKey _historyViewportKey = GlobalKey();
+  final Map<String, GlobalKey> _entryKeys = <String, GlobalKey>{};
+
   /// 结果视图：true 显示 raw JSON。
   bool _rawView = false;
+
   /// 执行中：连点会重复执行，所以挡住。
   bool _running = false;
+
   /// 输入区下方的就地报错。
   String _localError = '';
 
@@ -63,15 +164,17 @@ class _ConsoleScreenState extends State<ConsoleScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _input.addListener(_onComposerChanged);
+    _scroll.addListener(_onHistoryScroll);
     _loadAll();
   }
 
   @override
-  void didUpdateWidget(covariant ConsoleScreen old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(covariant ConsoleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
     // 宿主页签变了 → 本页刚变成用户正在看的那一页。授权位在别处被改过的话，
     // 只有这里有机会把横幅与工具灰显拉回现实。
-    if (old.visibleTick != widget.visibleTick) {
+    if (oldWidget.visibleTick != widget.visibleTick) {
       _loadTools();
     }
   }
@@ -87,6 +190,12 @@ class _ConsoleScreenState extends State<ConsoleScreen>
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    _panelEntrySnapshot = null;
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _input.dispose();
@@ -98,7 +207,12 @@ class _ConsoleScreenState extends State<ConsoleScreen>
   // ── 数据 ────────────────────────────────────────────────────────────────
 
   Future<void> _loadAll() async {
-    await Future.wait([_loadTools(), _loadHistory(), _loadFavorites()]);
+    await Future.wait([
+      _loadTools(),
+      _loadHistory(),
+      _loadFavorites(),
+      _loadAiRecords(),
+    ]);
     // 外部（快捷方式 / adb）带进来的待预填命令，取一次就没了。
     final pending = await ConsoleService.pendingCommand();
     if (pending.isNotEmpty && mounted) {
@@ -118,16 +232,23 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     if (!mounted) return;
     setState(() {
       _history = page.entries;
+      final ids = _history.map((e) => e.id).toSet();
+      _entryKeys.removeWhere((id, _) => !ids.contains(id));
+      for (final entry in _history) {
+        _entryKeys.putIfAbsent(entry.id, () => GlobalKey());
+      }
       _historyShared = page.shared;
       _historyPath = page.path;
       // 新→旧排的执行历史，翻页时按这个方向取。List 才有 reversed。
       _sentCommands
         ..clear()
-        ..addAll(page.entries
-            .map((e) => e.raw)
-            .where((s) => s.isNotEmpty)
-            .toList()
-            .reversed);
+        ..addAll(
+          page.entries
+              .map((e) => e.raw)
+              .where((s) => s.isNotEmpty)
+              .toList()
+              .reversed,
+        );
       if (_historyIndex >= _sentCommands.length) _historyIndex = -1;
     });
   }
@@ -138,26 +259,54 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     setState(() => _favorites = list);
   }
 
+  Future<void> _loadAiRecords() async {
+    final records = await ConsoleService.aiRecords();
+    if (!mounted) return;
+    setState(() => _aiRecords = records);
+  }
+
+  void _onComposerChanged() {
+    final active = _activeSuggestion;
+    if (active != null && _input.text != active.raw) {
+      setState(() => _activeSuggestion = null);
+    }
+  }
+
+  void _onHistoryScroll() {
+    _panelEntrySnapshot = null;
+  }
+
   // ── 执行 ────────────────────────────────────────────────────────────────
 
   Future<void> _exec() async {
     final text = _input.text.trim();
     if (text.isEmpty) {
-      setState(() => _localError =
-          '先输入一条命令，例如 {"tool":"ls","args":{"path":"/sdcard"}}');
+      setState(
+        () =>
+            _localError = '先输入一条命令，例如 {"tool":"ls","args":{"path":"/sdcard"}}',
+      );
       return;
     }
     setState(() {
       _running = true;
       _localError = '';
     });
-    final entry = await ConsoleService.exec(text);
+    final active = _activeSuggestion;
+    final bound = active != null && text == active.raw;
+    final entry = await ConsoleService.exec(
+      text,
+      intentId: bound ? _aiIntentId : null,
+      suggestionId: bound ? active.id : null,
+      rawSha256: bound ? active.rawSha256 : null,
+    );
     if (!mounted) return;
-    setState(() => _running = false);
+    setState(() {
+      _running = false;
+      if (bound) _activeSuggestion = null;
+    });
     if (entry == null) {
       // 通道本身断了，不是「命令失败」——两者的处置完全不同。
-      setState(() => _localError =
-          '控制台通道不可用：原生层没有响应（App 可能是旧版，重启后重试）');
+      setState(() => _localError = '控制台通道不可用：原生层没有响应（App 可能是旧版，重启后重试）');
       return;
     }
     await _loadHistory();
@@ -227,9 +376,9 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(item == null
-            ? '存不进：这条命令跑不通（参数或工具不可用）'
-            : '已存为常用「${item.label}」'),
+        content: Text(
+          item == null ? '存不进：这条命令跑不通（参数或工具不可用）' : '已存为常用「${item.label}」',
+        ),
       ),
     );
   }
@@ -243,11 +392,13 @@ class _ConsoleScreenState extends State<ConsoleScreen>
         content: Text('确定删掉「${f.label.isEmpty ? f.tool : f.label}」？'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
         ],
       ),
     );
@@ -256,7 +407,7 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     await _loadFavorites();
   }
 
-  // ── 导出 / 清空 / 唤起 Amoo ─────────────────────────────────────────────
+  // ── 导出 / 清空 ────────────────────────────────────────────────────────
 
   Future<void> _export() async {
     final res = await ConsoleService.export();
@@ -264,10 +415,9 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     final msg = res == null
         ? '导出失败：通道不可用'
         : res.ok
-            ? '已导出 ${res.lines} 条 → ${res.path}'
-            : '导出失败：${res.error}';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+        ? '已导出 ${res.lines} 条 → ${res.path}'
+        : '导出失败：${res.error}';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _clear() async {
@@ -276,14 +426,16 @@ class _ConsoleScreenState extends State<ConsoleScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清空历史记录'),
-        content: const Text('会删掉共享历史文件里的全部记录（Amoo 侧也读这一份）。'),
+        content: const Text('会清空命令记录；AI 对话、执行回执和审计记录会保留。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('清空')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('清空'),
+          ),
         ],
       ),
     );
@@ -296,23 +448,7 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(done ? '已清空' : '清空失败：通道不可用')));
-  }
-
-  Future<void> _summonAmoo() async {
-    final res = await ConsoleService.summonAmoo();
-    if (!mounted) return;
-    if (res == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('唤起失败：通道不可用')));
-      return;
-    }
-    final notes = res.notes.isEmpty ? '' : '\n${res.notes.join('\n')}';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${res.ok ? '已唤起 Amoo' : '未能唤起 Amoo'}$notes'),
-      ),
-    );
+        .showSnackBar(SnackBar(content: Text(done ? '已清空命令记录' : '清空失败：通道不可用')));
   }
 
   /// 重置访问令牌。
@@ -325,15 +461,16 @@ class _ConsoleScreenState extends State<ConsoleScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('重置访问令牌'),
-        content: const Text('旧令牌会立即失效，PC 侧需重读设备上的 token.txt'
-            '（/sdcard/bridge-amoobridge/token.txt）后才能继续协作。'),
+        content: const Text('旧令牌会立即失效，协作端需重读设备共享目录中的 token.txt 后才能继续连接。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('重置')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('重置'),
+          ),
         ],
       ),
     );
@@ -341,8 +478,8 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     final res = await ConsoleService.resetToken();
     if (!mounted) return;
     if (res == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('重置失败：通道不可用')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('重置失败：通道不可用')));
       return;
     }
     await showDialog<void>(
@@ -360,13 +497,15 @@ class _ConsoleScreenState extends State<ConsoleScreen>
               res.persisted
                   ? '新令牌已写入 token.txt，PC 侧重读即可接入。'
                   : '新令牌只在手机内存里（未落盘）：PC 侧拿到的还是盘上的旧值，'
-                      '会持续 401。授予「所有文件访问」后，桥的自愈心跳会把它补写上去。',
+                        '会持续 401。授予「所有文件访问」后，桥的自愈心跳会把它补写上去。',
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
+          ),
         ],
       ),
     );
@@ -399,7 +538,7 @@ class _ConsoleScreenState extends State<ConsoleScreen>
         ),
         actions: [
           IconButton(
-            tooltip: _rawView ? '切换到格式化视图' : '切换到 raw JSON',
+            tooltip: _rawView ? '切换到格式化视图' : '原始 JSON（显示已中性化）',
             icon: Icon(_rawView ? Icons.list_alt : Icons.code),
             onPressed: () => setState(() => _rawView = !_rawView),
           ),
@@ -414,9 +553,11 @@ class _ConsoleScreenState extends State<ConsoleScreen>
             onPressed: _clear,
           ),
           IconButton(
-            tooltip: '唤起 Amoo（可选）',
-            icon: const Icon(Icons.forum_outlined),
-            onPressed: _summonAmoo,
+            tooltip: _showAi ? '收起 AI 面板' : '打开 AI 面板',
+            icon: Icon(
+              _showAi ? Icons.auto_awesome : Icons.auto_awesome_outlined,
+            ),
+            onPressed: _toggleAiPanel,
           ),
           IconButton(
             tooltip: '重置访问令牌',
@@ -438,12 +579,18 @@ class _ConsoleScreenState extends State<ConsoleScreen>
             child: _history.isEmpty
                 ? _emptyState(cs)
                 : ListView.builder(
+                    key: _historyViewportKey,
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                     itemCount: _history.length,
-                    itemBuilder: (_, i) => _entryCard(_history[i], cs),
+                    itemBuilder: (_, i) => _entryCard(
+                      _history[i],
+                      cs,
+                      _entryKeys.putIfAbsent(_history[i].id, () => GlobalKey()),
+                    ),
                   ),
           ),
+          if (_showAi) _aiPanel(cs),
           if (_showTools) _toolPanel(cs),
           _inputArea(cs),
         ],
@@ -472,24 +619,33 @@ class _ConsoleScreenState extends State<ConsoleScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '未使用共享存储：命令记录只存在本 App 内，Amoo 侧读不到',
+                  '未使用共享存储：命令记录只存在本 App 内，协作端读不到',
                   style: TextStyle(
-                      fontSize: 12, color: cs.onSurface, height: 1.3),
+                    fontSize: 12,
+                    color: cs.onSurface,
+                    height: 1.3,
+                  ),
                 ),
                 if (_historyPath.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text('当前位置：$_historyPath',
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontFamily: 'monospace',
-                          color: cs.onSurfaceVariant)),
+                  Text(
+                    '当前位置：$_historyPath',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontFamily: 'monospace',
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 2),
-                Text('授予「所有文件访问」后即可恢复与 Amoo 共用同一份记录',
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                        height: 1.3)),
+                Text(
+                  '授予「所有文件访问」后即可恢复与协作端共用同一份记录',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                    height: 1.3,
+                  ),
+                ),
               ],
             ),
           ),
@@ -530,8 +686,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
   }
 
   void _openPermissionCenter() {
-    Navigator.push(context,
-        MaterialPageRoute(builder: (_) => const PermissionCenterScreen()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PermissionCenterScreen()),
+    );
   }
 
   Widget _favoritesBar(ColorScheme cs) {
@@ -548,14 +706,19 @@ class _ConsoleScreenState extends State<ConsoleScreen>
               child: GestureDetector(
                 onTap: () {
                   _input.text = f.json;
-                  _input.selection =
-                      TextSelection.collapsed(offset: f.json.length);
+                  _input.selection = TextSelection.collapsed(
+                    offset: f.json.length,
+                  );
                   _focus.requestFocus();
                 },
                 onLongPress: () => _deleteFavorite(f),
                 child: Chip(
-                  label: Text(f.label.isEmpty ? f.tool : f.label,
-                      style: const TextStyle(fontSize: 12)),
+                  label: Text(
+                    neutralizeConsoleDisplay(
+                      f.label.isEmpty ? f.tool : f.label,
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   visualDensity: VisualDensity.compact,
                   backgroundColor: cs.surfaceContainerHighest,
                 ),
@@ -578,17 +741,356 @@ class _ConsoleScreenState extends State<ConsoleScreen>
         Text(
           '形如 {"tool":"ls","args":{"path":"/sdcard"}}',
           style: TextStyle(
-              fontSize: 12,
-              fontFamily: 'monospace',
-              color: cs.onSurfaceVariant),
+            fontSize: 12,
+            fontFamily: 'monospace',
+            color: cs.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
-          onPressed: () => setState(() => _showTools = !_showTools),
+          onPressed: () {
+            _panelEntrySnapshot = null;
+            setState(() => _showTools = !_showTools);
+          },
           icon: const Icon(Icons.build_outlined, size: 18),
           label: const Text('看工具面板（点工具填模板）'),
         ),
       ],
+    );
+  }
+
+  void openAiPanel() {
+    if (!_showAi) unawaited(_toggleAiPanel());
+  }
+
+  Future<void> _toggleAiPanel() async {
+    if (_showAi) {
+      setState(() => _showAi = false);
+      return;
+    }
+    setState(() {
+      _showAi = true;
+      _aiMode = true;
+    });
+    final snapshot = await _captureSnapshot(trigger: 'panel_open');
+    if (!mounted) return;
+    setState(() => _panelEntrySnapshot = snapshot);
+  }
+
+  void _toggleAiMode() {
+    if (_aiMode) {
+      setState(() => _aiMode = false);
+      return;
+    }
+    setState(() => _aiMode = true);
+    if (!_showAi) unawaited(_toggleAiPanel());
+  }
+
+  Future<Map<String, dynamic>> _captureSnapshot({
+    required String trigger,
+  }) async {
+    await WidgetsBinding.instance.endOfFrame;
+    final viewport = _historyViewportKey.currentContext?.findRenderObject();
+    final visible = <MapEntry<double, ConsoleEntry>>[];
+    RenderBox? viewportBox;
+    if (viewport is RenderBox && viewport.hasSize) {
+      viewportBox = viewport;
+      final viewportRect = Offset.zero & viewport.size;
+      for (final entry in _history) {
+        final box = _entryKeys[entry.id]?.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) continue;
+        final topLeft = box.localToGlobal(Offset.zero, ancestor: viewportBox);
+        final overlap = (topLeft & box.size).intersect(viewportRect);
+        if (overlap.width > 1 && overlap.height > 1) {
+          visible.add(MapEntry(topLeft.dy, entry));
+        }
+      }
+    }
+    visible.sort((a, b) => a.key.compareTo(b.key));
+    final entries = visible.map((item) => item.value.toJson()).toList();
+    return {
+      'schemaVersion': 1,
+      'snapshot_id': 'snap-${DateTime.now().microsecondsSinceEpoch}',
+      'capturedAt': DateTime.now().toUtc().toIso8601String(),
+      'captureTrigger': trigger,
+      'conversationId': widget.currentConversationId?.call(),
+      'filePath': widget.currentFilePath?.call(),
+      'selection': widget.selectedPaths?.call() ?? const <String>[],
+      'entryIds': visible.map((item) => item.value.id).toList(),
+      'viewport': {
+        'visibleEntryIds': visible.map((item) => item.value.id).toList(),
+        'width': viewportBox?.size.width ?? 0,
+        'height': viewportBox?.size.height ?? 0,
+      },
+      'entries': entries,
+      'running': _running,
+      'localError': _localError,
+      'historyWindow': {
+        'limit': 200,
+        'loaded': _history.length,
+        'shared': _historyShared,
+      },
+      'omissions': const <Map<String, dynamic>>[],
+    };
+  }
+
+  Future<void> _askAi({String intent = 'qa', String? question}) async {
+    if (_aiBusy) return;
+    final q = question ?? _input.text.trim();
+    if (q.isEmpty) {
+      setState(() => _aiError = '先输入要问 AI 的问题，或点「诊断当前视野」。');
+      return;
+    }
+    if (!_historyShared) {
+      setState(() => _aiError = '共享存储不可用，AI 面板不会把私有记录冒充双端共享记录。');
+      return;
+    }
+    setState(() {
+      _aiBusy = true;
+      _aiError = '';
+    });
+    final snapshot =
+        _panelEntrySnapshot ?? await _captureSnapshot(trigger: intent);
+    _panelEntrySnapshot = null;
+    final reply = await ConsoleService.askAi(
+      snapshot: snapshot,
+      question: q,
+      intent: intent,
+    );
+    if (!mounted) return;
+    if (!reply.ok) {
+      setState(() {
+        _aiBusy = false;
+        _aiError = reply.error;
+      });
+      return;
+    }
+    final turnId = 'turn-${DateTime.now().microsecondsSinceEpoch}';
+    setState(() {
+      _aiBusy = false;
+      _aiAnswer = reply.answer;
+      _aiFindings = reply.findings;
+      _aiSuggestions = reply.suggestions;
+      _aiIntentId = reply.intentId.isEmpty ? turnId : reply.intentId;
+      _aiSnapshotId = reply.snapshotId;
+    });
+    final turn = <String, dynamic>{
+      'record_kind': 'console_ai_turn',
+      'id': turnId,
+      'intent_id': _aiIntentId,
+      'conversation_id': snapshot['conversationId'],
+      'snapshot_id': _aiSnapshotId,
+      'context': {
+        'record_ids': snapshot['entryIds'] ?? const [],
+        'context_sha256': reply.modelPayloadDigest,
+      },
+      'question': q,
+      'answer': reply.answer,
+      'findings': reply.findings.map((f) => f.toJson()).toList(),
+      'suggestions': [
+        for (final s in reply.suggestions)
+          {
+            'suggestion_id': s.id,
+            'title': s.title,
+            'reason': s.reason,
+            'tool': s.tool,
+            'args': s.args,
+            'raw': s.raw,
+            'raw_sha256': s.rawSha256,
+          },
+      ],
+      'limitations': reply.limitations,
+      'risk': reply.risk,
+      'need_confirm': reply.needConfirm,
+      'audit_refs': reply.auditRefs.map((e) => e.toJson()).toList(),
+      'payload_omissions': reply.payloadOmissions
+          .map((e) => e.toJson())
+          .toList(),
+    };
+    final written = await ConsoleService.appendAiTurn(turn);
+    if (!mounted) return;
+    if (!written.ok || !written.shared) {
+      setState(() => _aiError = 'AI 已返回，但共享对话记录写入失败；本次不计入共享历史。');
+      return;
+    }
+    await _loadAiRecords();
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        ConsoleService.appendAudit({
+          'record_kind': 'console_ai_audit',
+          'event': 'suggestion_presented',
+          'outcome': 'ok',
+          'intent_id': _aiIntentId,
+          'turn_id': turnId,
+          'snapshot_id': _aiSnapshotId,
+          'suggestion_count': reply.suggestions.length,
+        }).then((_) {}),
+      );
+    });
+  }
+
+  Future<void> _diagnose() =>
+      _askAi(intent: 'diagnose', question: '诊断当前控制台视野，只给只读建议。');
+
+  void _fillSuggestion(ConsoleAiSuggestion suggestion) {
+    setState(() {
+      _activeSuggestion = suggestion;
+      _aiMode = false;
+      _input.text = suggestion.raw;
+      _input.selection = TextSelection.collapsed(offset: suggestion.raw.length);
+    });
+    _focus.requestFocus();
+  }
+
+  Widget _aiPanel(ColorScheme cs) {
+    final palette = AppPalette.of(context);
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 360),
+      decoration: BoxDecoration(
+        color: palette.surfaceHigh,
+        border: Border(top: BorderSide(color: cs.outlineVariant)),
+      ),
+      child: Column(
+        children: [
+          ListTile(
+            dense: true,
+            title: const Text('AI 面板', style: AppText.cardTitleNarrow),
+            subtitle: const Text(
+              '只读问答与诊断；建议需你手动执行',
+              style: TextStyle(fontSize: 11),
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => setState(() => _showAi = false),
+            ),
+          ),
+          if (_aiBusy) const LinearProgressIndicator(minHeight: 2),
+          if (_aiError.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                neutralizeConsoleDisplay(_aiError),
+                style: TextStyle(fontSize: 12, color: palette.error),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              children: [
+                if (_aiAnswer.isEmpty && _aiRecords.isEmpty && !_aiBusy)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('提问时自动带上当前会话、选中对象和可见输出。'),
+                  ),
+                if (_aiAnswer.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      neutralizeConsoleDisplay(_aiAnswer),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurface,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                for (final finding in _aiFindings)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      neutralizeConsoleDisplay(finding.title),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    subtitle: Text(
+                      neutralizeConsoleDisplay(finding.severity),
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                  ),
+                for (final suggestion in _aiSuggestions)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            neutralizeConsoleDisplay(suggestion.title),
+                            style: AppText.cardTitleNarrow,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            neutralizeConsoleDisplay(suggestion.reason),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurfaceVariant,
+                              height: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: suggestion.allowed
+                                  ? () => _fillSuggestion(suggestion)
+                                  : null,
+                              icon: const Icon(Icons.input_outlined, size: 16),
+                              label: const Text('填入命令'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_aiAnswer.isEmpty)
+                  for (final record in _aiRecords.reversed.take(5))
+                    if (record.recordKind == 'console_ai_turn')
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              neutralizeConsoleDisplay(
+                                '${record.original['question'] ?? record.raw}',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              neutralizeConsoleDisplay(
+                                '${record.original['answer'] ?? ''}',
+                              ),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurfaceVariant,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _aiBusy ? null : _diagnose,
+                icon: const Icon(Icons.health_and_safety_outlined, size: 16),
+                label: const Text('诊断当前视野'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -609,8 +1111,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
           ListTile(
             dense: true,
             title: const Text('工具面板', style: AppText.cardTitleNarrow),
-            subtitle: Text('点工具填示例命令到输入框；灰=不可用',
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+            subtitle: Text(
+              '点工具填示例命令到输入框；灰=不可用',
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
             trailing: IconButton(
               icon: const Icon(Icons.close, size: 18),
               onPressed: () => setState(() => _showTools = false),
@@ -626,21 +1130,29 @@ class _ConsoleScreenState extends State<ConsoleScreen>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.cloud_off_outlined,
-                              size: 28, color: cs.onSurfaceVariant),
+                          Icon(
+                            Icons.cloud_off_outlined,
+                            size: 28,
+                            color: cs.onSurfaceVariant,
+                          ),
                           const SizedBox(height: 8),
-                          Text('没拿到工具清单',
-                              style: AppText.cardTitleNarrow
-                                  .copyWith(color: cs.onSurface)),
+                          Text(
+                            '没拿到工具清单',
+                            style: AppText.cardTitleNarrow.copyWith(
+                              color: cs.onSurface,
+                            ),
+                          ),
                           const SizedBox(height: 4),
                           Text(
-                              '原生层没有返回目录。命令仍可手动输入执行；'
-                              '若持续如此，请重启 App 后重试。',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: cs.onSurfaceVariant,
-                                  height: 1.4)),
+                            '原生层没有返回目录。命令仍可手动输入执行；'
+                            '若持续如此，请重启 App 后重试。',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: cs.onSurfaceVariant,
+                              height: 1.4,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -657,18 +1169,20 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     );
   }
 
-  Widget _toolGroup(
-      String group, List<ConsoleTool> tools, ColorScheme cs) {
+  Widget _toolGroup(String group, List<ConsoleTool> tools, ColorScheme cs) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: Text(group,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant)),
+          child: Text(
+            neutralizeConsoleDisplay(group),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
         ),
         for (final t in tools)
           ListTile(
@@ -676,21 +1190,29 @@ class _ConsoleScreenState extends State<ConsoleScreen>
             // 置灰：半透明 + 禁止点击。只灰这一个工具，不牵连别的。
             title: Opacity(
               opacity: t.available ? 1.0 : 0.4,
-              child: Text(t.name,
-                  style: AppText.cardTitleNarrow
-                      .copyWith(fontFamily: 'monospace')),
+              child: Text(
+                neutralizeConsoleDisplay(t.name),
+                style: AppText.cardTitleNarrow.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
             ),
             subtitle: Opacity(
               opacity: t.available ? 1.0 : 0.4,
-              child: Text(t.desc,
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+              child: Text(
+                neutralizeConsoleDisplay(t.desc),
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
             ),
-            trailing: t.available ? null : const Icon(Icons.lock_outline, size: 14),
+            trailing: t.available
+                ? null
+                : const Icon(Icons.lock_outline, size: 14),
             onTap: t.available
                 ? () {
                     _input.text = t.sample;
-                    _input.selection =
-                        TextSelection.collapsed(offset: t.sample.length);
+                    _input.selection = TextSelection.collapsed(
+                      offset: t.sample.length,
+                    );
                     _focus.requestFocus();
                   }
                 : null,
@@ -718,9 +1240,21 @@ class _ConsoleScreenState extends State<ConsoleScreen>
           Row(
             children: [
               IconButton(
+                tooltip: _aiMode ? '切换到命令模式' : '切换到 AI 模式',
+                icon: Icon(
+                  _aiMode ? Icons.auto_awesome : Icons.auto_awesome_outlined,
+                  size: 20,
+                ),
+                color: _aiMode ? palette.primary : null,
+                onPressed: _toggleAiMode,
+              ),
+              IconButton(
                 tooltip: _showTools ? '收起工具面板' : '展开工具面板',
                 icon: const Icon(Icons.build_outlined, size: 20),
-                onPressed: () => setState(() => _showTools = !_showTools),
+                onPressed: () {
+                  _panelEntrySnapshot = null;
+                  setState(() => _showTools = !_showTools);
+                },
               ),
               Expanded(
                 child: Focus(
@@ -731,22 +1265,28 @@ class _ConsoleScreenState extends State<ConsoleScreen>
                     minLines: 1,
                     maxLines: 3,
                     textInputAction: TextInputAction.send,
-                    style: AppText.cardTitleNarrow
-                        .copyWith(fontFamily: 'monospace'),
+                    style: AppText.cardTitleNarrow.copyWith(
+                      fontFamily: 'monospace',
+                    ),
                     decoration: InputDecoration(
                       isDense: true,
-                      hintText: '{"tool":"ls","args":{"path":"/sdcard"}}',
+                      hintText: _aiMode
+                          ? '问 AI，或点「诊断当前视野」'
+                          : '{"tool":"ls","args":{"path":"/sdcard"}}',
                       hintStyle: TextStyle(
-                          fontSize: 12,
-                          fontFamily: 'monospace',
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
                       border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.medium)),
+                        borderRadius: BorderRadius.circular(AppRadius.medium),
+                      ),
                       contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 10),
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
                     ),
-                    onSubmitted: (_) => _exec(),
+                    onSubmitted: (_) => _aiMode ? _askAi() : _exec(),
                   ),
                 ),
               ),
@@ -758,9 +1298,12 @@ class _ConsoleScreenState extends State<ConsoleScreen>
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : IconButton.filled(
-                      tooltip: '执行（↑↓ 翻历史）',
-                      icon: const Icon(Icons.play_arrow, size: 20),
-                      onPressed: _exec,
+                      tooltip: _aiMode ? '发送给 AI' : '执行（↑↓ 翻历史）',
+                      icon: Icon(
+                        _aiMode ? Icons.send : Icons.play_arrow,
+                        size: 20,
+                      ),
+                      onPressed: _aiMode ? _askAi : _exec,
                     ),
               IconButton(
                 tooltip: '存为常用',
@@ -778,8 +1321,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
                   Icon(Icons.error_outline, size: 14, color: palette.error),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(_localError,
-                        style: TextStyle(fontSize: 11, color: palette.error)),
+                    child: Text(
+                      _localError,
+                      style: TextStyle(fontSize: 11, color: palette.error),
+                    ),
                   ),
                 ],
               ),
@@ -791,11 +1336,12 @@ class _ConsoleScreenState extends State<ConsoleScreen>
 
   // ── 一条记录的卡片 ──────────────────────────────────────────────────────
 
-  Widget _entryCard(ConsoleEntry e, ColorScheme cs) {
+  Widget _entryCard(ConsoleEntry e, ColorScheme cs, Key key) {
     final status = e.status;
     final color = _statusColor(status);
     final palette = AppPalette.of(context);
     return Card(
+      key: key,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -809,81 +1355,109 @@ class _ConsoleScreenState extends State<ConsoleScreen>
             // 头部：时间 / 来源 / 工具 / 分类标签
             Row(
               children: [
-                Text(e.timeText,
-                    style: TextStyle(
-                        fontSize: 11, color: cs.onSurfaceVariant)),
+                Text(
+                  e.timeText,
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ),
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
-                    color: palette.primary
-                        .withValues(alpha: AppAlpha.badgeFill),
+                    color: palette.primary.withValues(
+                      alpha: AppAlpha.badgeFill,
+                    ),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
-                        color: palette.primary
-                            .withValues(alpha: AppAlpha.strokeWeak),
-                        width: AppStroke.thin),
+                      color: palette.primary.withValues(
+                        alpha: AppAlpha.strokeWeak,
+                      ),
+                      width: AppStroke.thin,
+                    ),
                   ),
                   // Amoo 来源一眼可辨：它和手动敲的走同一条通道，记录得一样，
                   // 但用户得知道是谁发的。
                   child: Text(
-                      e.isAmoo ? 'Amoo' : '手动',
-                      style: AppText.secondary.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: e.isAmoo
-                              ? palette.primary
-                              : cs.onSurfaceVariant)),
+                    consoleOriginLabel(e.origin),
+                    style: AppText.secondary.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: e.isAmoo ? palette.primary : cs.onSurfaceVariant,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(e.tool.isEmpty ? '（无工具名）' : e.tool,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.cardTitleNarrow
-                          .copyWith(fontFamily: 'monospace')),
+                  child: Text(
+                    e.tool.isEmpty
+                        ? '（无工具名）'
+                        : neutralizeConsoleDisplay(e.tool),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.cardTitleNarrow.copyWith(
+                      fontFamily: 'monospace',
+                    ),
+                  ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: AppAlpha.badgeFill),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
-                  child: Text(status.label,
-                      style: AppText.label.copyWith(color: color)),
+                  child: Text(
+                    status.label,
+                    style: AppText.label.copyWith(color: color),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             // 命令原文：复现与排查的唯一依据，原样保留。
-            Text(e.raw,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.mono.copyWith(color: cs.onSurfaceVariant)),
+            Text(
+              neutralizeConsoleDisplay(e.raw),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.mono.copyWith(color: cs.onSurfaceVariant),
+            ),
             if (!status.isOk) ...[
               const SizedBox(height: 8),
-              Text(e.error,
-                  style: TextStyle(fontSize: 12, color: color, height: 1.35)),
+              Text(
+                neutralizeConsoleDisplay(e.error),
+                style: TextStyle(fontSize: 12, color: color, height: 1.35),
+              ),
               if (e.hint.isNotEmpty) ...[
                 const SizedBox(height: 2),
-                Text(e.hint,
-                    style: TextStyle(
-                        fontSize: 11, color: cs.onSurfaceVariant, height: 1.3)),
+                Text(
+                  neutralizeConsoleDisplay(e.hint),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: cs.onSurfaceVariant,
+                    height: 1.3,
+                  ),
+                ),
               ],
               const SizedBox(height: 2),
               // 处置建议：三类失败各自该做什么，写清楚，别让用户猜。
-              Text(status.remedy,
-                  style: TextStyle(
-                      fontSize: 11, color: cs.onSurfaceVariant, height: 1.3)),
+              Text(
+                status.remedy,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: cs.onSurfaceVariant,
+                  height: 1.3,
+                ),
+              ),
               if (e.needsAuth == 'accessibility')
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: TextButton.icon(
                     onPressed: () => DeviceControl.openAccessibilitySettings(),
                     icon: const Icon(Icons.accessibility_new, size: 16),
-                    label: const Text('去开无障碍',
-                        style: TextStyle(fontSize: 12)),
+                    label: const Text('去开无障碍', style: TextStyle(fontSize: 12)),
                   ),
                 ),
             ],
@@ -895,17 +1469,27 @@ class _ConsoleScreenState extends State<ConsoleScreen>
                   Icon(Icons.info_outline, size: 14, color: palette.warning),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(e.capabilityNote,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: palette.warning,
-                            height: 1.35)),
+                    child: Text(
+                      neutralizeConsoleDisplay(e.capabilityNote),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: palette.warning,
+                        height: 1.35,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ],
             const SizedBox(height: 8),
-            _rawView ? _rawBlock(e) : _formatted(e, cs),
+            _rawView
+                ? _rawBlock(e)
+                : _formatted(
+                    Map<String, dynamic>.from(
+                      neutralizeConsoleValue(e.result) as Map,
+                    ),
+                    cs,
+                  ),
           ],
         ),
       ),
@@ -920,7 +1504,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
         color: AppPalette.of(context).surfaceHigh,
         borderRadius: BorderRadius.circular(AppRadius.small),
       ),
-      child: SelectableText(e.rawJson, style: AppText.mono),
+      child: SelectableText(
+        neutralizeConsoleDisplay(e.rawJson),
+        style: AppText.mono,
+      ),
     );
   }
 
@@ -942,8 +1529,7 @@ class _ConsoleScreenState extends State<ConsoleScreen>
 
   // ── 格式化视图 ──────────────────────────────────────────────────────────
 
-  Widget _formatted(ConsoleEntry e, ColorScheme cs) {
-    final r = e.result;
+  Widget _formatted(Map<String, dynamic> r, ColorScheme cs) {
     if (r.isEmpty) return const SizedBox.shrink();
     // exec 的结果按 stdout/stderr/退出码/通道分块，混在一行里读不了。
     if (r.containsKey('out') || r.containsKey('exit')) {
@@ -972,15 +1558,23 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _kvLine('退出码', '${exit ?? '-'}', cs,
-            color: (exit is num && exit != 0) ? palette.error : null),
+        _kvLine(
+          '退出码',
+          '${exit ?? '-'}',
+          cs,
+          color: (exit is num && exit != 0) ? palette.error : null,
+        ),
         if ((r['via'] ?? '').toString().isNotEmpty)
           _kvLine('执行通道', r['via'].toString(), cs),
         if (r['out'] != null && '${r['out']}'.isNotEmpty)
           _block('stdout', _capped(r['out'].toString()), cs),
         if (r['err'] != null && '${r['err']}'.isNotEmpty)
-          _block('stderr', _capped(r['err'].toString()), cs,
-              color: palette.warning),
+          _block(
+            'stderr',
+            _capped(r['err'].toString()),
+            cs,
+            color: palette.warning,
+          ),
       ],
     );
   }
@@ -1000,8 +1594,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('共 $total 项${total > shown ? '，已显示前 $shown 项' : ''}',
-            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+        Text(
+          '共 $total 项${total > shown ? '，已显示前 $shown 项' : ''}',
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+        ),
         const SizedBox(height: 4),
         for (var i = 0; i < total && i < shown; i++) _entryRow(entries[i], cs),
       ],
@@ -1021,21 +1617,24 @@ class _ConsoleScreenState extends State<ConsoleScreen>
       child: Row(
         children: [
           Icon(
-              isDir
-                  ? Icons.folder_outlined
-                  : Icons.insert_drive_file_outlined,
-              size: 13,
-              color: cs.onSurfaceVariant),
+            isDir ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+            size: 13,
+            color: cs.onSurfaceVariant,
+          ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11)),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11),
+            ),
           ),
           if (size is num)
-            Text('${size}B',
-                style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+            Text(
+              '${size}B',
+              style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+            ),
         ],
       ),
     );
@@ -1049,8 +1648,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('共 $total 条${total > shown ? '，已显示前 $shown 条' : ''}',
-            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+        Text(
+          '共 $total 条${total > shown ? '，已显示前 $shown 条' : ''}',
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+        ),
         const SizedBox(height: 4),
         for (var i = 0; i < total && i < shown; i++) _entryRow(list[i], cs),
       ],
@@ -1066,8 +1667,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${lines.length} 行${truncated ? '，已显示前 $shown 行' : ''}',
-            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+        Text(
+          '${lines.length} 行${truncated ? '，已显示前 $shown 行' : ''}',
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+        ),
         const SizedBox(height: 4),
         Container(
           padding: const EdgeInsets.all(8),
@@ -1078,14 +1681,19 @@ class _ConsoleScreenState extends State<ConsoleScreen>
           child: SelectableText(
             lines.take(shown).join('\n'),
             style: const TextStyle(
-                fontSize: 10, fontFamily: 'monospace', height: 1.25),
+              fontSize: 10,
+              fontFamily: 'monospace',
+              height: 1.25,
+            ),
           ),
         ),
         if (truncated)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('完整内容用 raw JSON 视图或导出查看',
-                style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+            child: Text(
+              '完整内容用 raw JSON 视图或导出查看',
+              style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+            ),
           ),
       ],
     );
@@ -1097,8 +1705,10 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$label：${body.length} 字符${truncated ? '，已截断到前 4000' : ''}',
-            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+        Text(
+          '$label：${body.length} 字符${truncated ? '，已截断到前 4000' : ''}',
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+        ),
         const SizedBox(height: 4),
         _block(label, truncated ? body.substring(0, 4000) : body, cs),
       ],
@@ -1115,8 +1725,13 @@ class _ConsoleScreenState extends State<ConsoleScreen>
     );
   }
 
-  Widget _kvLine(String k, String v, ColorScheme cs,
-      {Color? color, int maxLines = 1}) {
+  Widget _kvLine(
+    String k,
+    String v,
+    ColorScheme cs, {
+    Color? color,
+    int maxLines = 1,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -1124,14 +1739,18 @@ class _ConsoleScreenState extends State<ConsoleScreen>
         children: [
           SizedBox(
             width: 74,
-            child: Text(k,
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+            child: Text(
+              k,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
           ),
           Expanded(
-            child: Text(v,
-                maxLines: maxLines,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: color ?? cs.onSurface)),
+            child: Text(
+              v,
+              maxLines: maxLines,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: color ?? cs.onSurface),
+            ),
           ),
         ],
       ),
@@ -1144,11 +1763,14 @@ class _ConsoleScreenState extends State<ConsoleScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: color ?? cs.onSurfaceVariant)),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: color ?? cs.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 2),
           Container(
             width: double.infinity,
@@ -1157,9 +1779,14 @@ class _ConsoleScreenState extends State<ConsoleScreen>
               color: AppPalette.of(context).surfaceHigh,
               borderRadius: BorderRadius.circular(AppRadius.small),
             ),
-            child: SelectableText(body,
-                style: const TextStyle(
-                    fontSize: 11, fontFamily: 'monospace', height: 1.3)),
+            child: SelectableText(
+              body,
+              style: const TextStyle(
+                fontSize: 11,
+                fontFamily: 'monospace',
+                height: 1.3,
+              ),
+            ),
           ),
         ],
       ),

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../core/trajectory/call_chain.dart';
+import '../../core/vfs/vfs_archive.dart';
+import '../../data/models/models.dart';
 
 /// 服务端结构化响应的渲染判定（A 阶段：信封解析 + 三档渲染）。
 ///
@@ -64,16 +66,18 @@ class ReplyCodeBlock extends ReplyBlock {
 }
 
 class ReplyImageBlock extends ReplyBlock {
-  const ReplyImageBlock(this.path);
+  const ReplyImageBlock(this.path, {this.artifact});
   final String path;
+  final MessageAttachment? artifact;
 }
 
 class ReplyFileBlock extends ReplyBlock {
-  const ReplyFileBlock(this.path, this.size);
+  const ReplyFileBlock(this.path, this.size, {this.artifact});
   final String path;
 
   /// 可缺席：拿不到大小就不标，不编一个数。
   final int? size;
+  final MessageAttachment? artifact;
 }
 
 class ReplyTableBlock extends ReplyBlock {
@@ -122,8 +126,7 @@ ReplyBlock _parseReplyBlock(Object? item) {
     final name = item['name'];
     final args = item['args'];
     if (callId is String && name is String && args is Map) {
-      return ReplyToolCallBlock(
-          callId, name, Map<String, Object?>.from(args));
+      return ReplyToolCallBlock(callId, name, Map<String, Object?>.from(args));
     }
     return ReplyUnknownBlock(_rawOf(item));
   }
@@ -146,27 +149,33 @@ ReplyBlock _parseReplyBlock(Object? item) {
   }
   if (type == 'image') {
     final path = item['path'];
-    if (path is String) return ReplyImageBlock(path);
+    if (path is String) {
+      return ReplyImageBlock(
+        path,
+        artifact: _artifactOf(item['artifact'], fallbackPath: path),
+      );
+    }
     return ReplyUnknownBlock(_rawOf(item));
   }
   if (type == 'file') {
     final path = item['path'];
     final size = item['size'];
     if (path is String) {
-      return ReplyFileBlock(path, size is int ? size : null);
+      return ReplyFileBlock(
+        path,
+        size is int ? size : null,
+        artifact: _artifactOf(item['artifact'], fallbackPath: path),
+      );
     }
     return ReplyUnknownBlock(_rawOf(item));
   }
   if (type == 'table') {
     final headers = item['headers'];
     final rows = item['rows'];
-    if (headers is List &&
-        rows is List &&
-        rows.every((r) => r is List)) {
-      return ReplyTableBlock(
-        List<Object?>.from(headers),
-        [for (final r in rows) List<Object?>.from(r as List)],
-      );
+    if (headers is List && rows is List && rows.every((r) => r is List)) {
+      return ReplyTableBlock(List<Object?>.from(headers), [
+        for (final r in rows) List<Object?>.from(r as List),
+      ]);
     }
     return ReplyUnknownBlock(_rawOf(item));
   }
@@ -191,10 +200,27 @@ ReplyBlock _parseReplyBlock(Object? item) {
 String _rawOf(Object? item) =>
     jsonEncode(item is Map ? Map<String, dynamic>.from(item) : item);
 
+MessageAttachment? _artifactOf(Object? raw, {required String fallbackPath}) {
+  if (raw is! Map) return null;
+  final map = raw.map(
+    (key, value) => MapEntry<String, dynamic>(key.toString(), value),
+  );
+  map.putIfAbsent('path', () => fallbackPath);
+  try {
+    return MessageAttachment.fromJson(map);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 一次档位判定的结果。
 class RenderPlan {
-  const RenderPlan(this.tier,
-      {required this.structured, this.blocks = const [], this.text = ''});
+  const RenderPlan(
+    this.tier, {
+    required this.structured,
+    this.blocks = const [],
+    this.text = '',
+  });
 
   final EnvelopeTier tier;
 
@@ -225,8 +251,10 @@ class StructuredReply {
     if (decoded is! Map) return null;
     final CallEnvelope env;
     try {
-      env = CallEnvelope.parse(Map<String, dynamic>.from(decoded),
-          tolerateUnknownProtoV: true);
+      env = CallEnvelope.parse(
+        Map<String, dynamic>.from(decoded),
+        tolerateUnknownProtoV: true,
+      );
     } on CallRejected {
       return null;
     }
@@ -269,7 +297,11 @@ class StructuredReply {
       // L2：content 带 ```json 围栏且围栏对象带 content 字段 → 取该 content。
       final fenced = _firstFencedJsonContent(content);
       if (fenced != null) {
-        return RenderPlan(EnvelopeTier.l2Fenced, structured: true, text: fenced);
+        return RenderPlan(
+          EnvelopeTier.l2Fenced,
+          structured: true,
+          text: fenced,
+        );
       }
       // L3：无围栏（或围栏不是半结构化形状）→ 原文渲染，不改写。
       return RenderPlan(EnvelopeTier.l3Plain, structured: false, text: content);
@@ -334,6 +366,39 @@ class EnvelopeTurn {
   /// 已收块。failed 后保留（T5）；done 后是信封全量数组（T2 的渲染顺序真源）。
   final List<ReplyBlock> blocks = [];
 
+  /// 从图片/文件块收集的产物元数据，供会话持久化与重载后的卡片恢复。
+  List<MessageAttachment> get artifacts {
+    final out = <MessageAttachment>[];
+    for (var i = 0; i < blocks.length; i++) {
+      final block = blocks[i];
+      if (block is ReplyImageBlock) {
+        out.add(
+          block.artifact ??
+              MessageAttachment(
+                id: 'envelope-$msgId-$i',
+                type: AttachmentType.image,
+                path: block.path,
+                name: block.path.split(RegExp(r'[\\/]')).last,
+              ),
+        );
+      } else if (block is ReplyFileBlock) {
+        out.add(
+          block.artifact ??
+              MessageAttachment(
+                id: 'envelope-$msgId-$i',
+                type: VfsArchive.isArchivePath(block.path)
+                    ? AttachmentType.archive
+                    : AttachmentType.file,
+                path: block.path,
+                size: block.size,
+                name: block.path.split(RegExp(r'[\\/]')).last,
+              ),
+        );
+      }
+    }
+    return out;
+  }
+
   /// L2/L3 的正文；L1 为 null。
   String? text;
   EnvelopeTier? tier;
@@ -377,8 +442,7 @@ class EnvelopeTurn {
   /// 信息，不改写。
   void fail(String detail) {
     state = TurnState.failed;
-    statusLine =
-        '结构化回复流中断（失败）：已收 ${blocks.length} 块 · $detail';
+    statusLine = '结构化回复流中断（失败）：已收 ${blocks.length} 块 · $detail';
     _touch();
   }
 

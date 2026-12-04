@@ -35,6 +35,7 @@ import '../../core/vfs/vfs_route.dart';
 import '../../core/vfs/vfs_service.dart';
 import '../../core/vfs/text_editable.dart';
 import '../theme/design_tokens.dart';
+import '../theme/app_colors.dart';
 import '../widgets/vfs/vfs_address_bar.dart';
 import '../widgets/vfs/vfs_archive_sheet.dart';
 import '../widgets/vfs/vfs_ai_sheet.dart';
@@ -94,6 +95,9 @@ class FileManagerScreenState extends State<FileManagerScreen> {
   final Set<String> _selected = <String>{};
   List<VfsBookmark> _bookmarks = const <VfsBookmark>[];
   List<VfsHistoryEntry> _history = const <VfsHistoryEntry>[];
+
+  String get currentPath => _path;
+  List<String> get selectedPaths => List.unmodifiable(_selected);
 
   /// AI 主动建议（仅在 AI 强度为「主动建议」以上时计算）。
   List<VfsSuggestion> _suggestions = const <VfsSuggestion>[];
@@ -332,9 +336,15 @@ class FileManagerScreenState extends State<FileManagerScreen> {
                 value: 'terminal',
                 child: Text('终端'),
               ),
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
                 value: 'record',
-                child: Text('录制操作为脚本'),
+                // 录制中必须看得出来：否则用户不知道点这一项是开始还是结束，
+                // 也没有任何常驻指示说「现在正在录」。
+                child: Text(
+                  OperationRecorder.instance.recording
+                      ? '停止录制（录制中）'
+                      : '录制操作为脚本',
+                ),
               ),
               const PopupMenuItem<String>(
                 value: 'create',
@@ -741,7 +751,9 @@ class FileManagerScreenState extends State<FileManagerScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               backgroundColor: palette.error,
-              foregroundColor: Colors.white,
+              // 破坏性确认键。白字压在 error 红上只有 3.9:1（暗色 2.8:1），
+              // 用品牌墨色两种主题都过 AA（#FF6B6B 6.8:1 / #E5484D 4.8:1）。
+              foregroundColor: AppColors.brandInk,
             ),
             child: const Text('卸载'),
           ),
@@ -997,7 +1009,9 @@ class FileManagerScreenState extends State<FileManagerScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               backgroundColor: palette.error,
-              foregroundColor: Colors.white,
+              // 破坏性确认键。白字压在 error 红上只有 3.9:1（暗色 2.8:1），
+              // 用品牌墨色两种主题都过 AA（#FF6B6B 6.8:1 / #E5484D 4.8:1）。
+              foregroundColor: AppColors.brandInk,
             ),
             child: const Text('删除'),
           ),
@@ -1870,7 +1884,9 @@ class FileManagerScreenState extends State<FileManagerScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               backgroundColor: palette.error,
-              foregroundColor: Colors.white,
+              // 破坏性确认键。白字压在 error 红上只有 3.9:1（暗色 2.8:1），
+              // 用品牌墨色两种主题都过 AA（#FF6B6B 6.8:1 / #E5484D 4.8:1）。
+              foregroundColor: AppColors.brandInk,
             ),
             child: const Text('删除'),
           ),

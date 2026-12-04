@@ -1,8 +1,10 @@
 // khy-canary: Khy-20261101-107-W8W13062
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/config/app_config.dart';
 import '../../core/gateway/khyos_api.dart';
 import '../../core/gateway/zen_gate.dart';
@@ -12,7 +14,8 @@ import '../../core/tools/tool_engine.dart';
 import '../../core/tools/builtin_tools.dart';
 import '../../core/authz/dialog_approval_channel.dart';
 import '../../core/authz/tool_approval_dialog.dart';
-import '../../core/wechat/wechat_approval_bridge.dart' show ApprovalGatedToolEngine;
+import '../../core/wechat/wechat_approval_bridge.dart'
+    show ApprovalGatedToolEngine;
 import '../../core/tools/write_diff.dart';
 import '../../core/tools/tool_protocol.dart';
 import '../../core/agent/execution_log.dart';
@@ -59,10 +62,12 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
     );
     _toolEngine.registerAll(createBuiltinTools());
     gateDangerousTools(_toolEngine);
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(minutes: 3),
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(minutes: 3),
+      ),
+    );
     _loadConfig();
   }
 
@@ -119,9 +124,10 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
         color: cs.surface,
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 2)),
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
         ],
       ),
       child: Row(
@@ -130,8 +136,7 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                  colors: [cs.primary, cs.tertiary]),
+              gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Center(
@@ -143,30 +148,33 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Agent 模式',
-                    style: TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.bold)),
+                const Text(
+                  'Agent 模式',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
                 Text(
                   _status,
                   style: TextStyle(
-                      fontSize: 11,
-                      color: cs.onSurface.withValues(alpha: 0.5)),
+                    fontSize: 11,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
                 ),
               ],
             ),
           ),
           if (_cfg != null)
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: cs.surfaceVariant,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
                 _cfg!.model,
-                style:
-                    TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.5)),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: cs.onSurface.withValues(alpha: 0.5),
+                ),
               ),
             ),
         ],
@@ -186,39 +194,45 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
             height: 80,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                  colors: [
-                    AppColors.primary.withValues(alpha: 0.15),
-                    AppColors.accent.withValues(alpha: 0.15)
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight),
+                colors: [
+                  AppColors.primary.withValues(alpha: 0.15),
+                  AppColors.accent.withValues(alpha: 0.15),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: BorderRadius.circular(20),
             ),
-            child:
-                const Icon(Icons.auto_awesome, size: 40, color: AppColors.primary),
+            child: const Icon(
+              Icons.auto_awesome,
+              size: 40,
+              color: AppColors.primary,
+            ),
           ),
           const SizedBox(height: 16),
-          Text('AI Agent',
-              style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: cs.onSurface)),
+          Text(
+            'AI Agent',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: cs.onSurface,
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             '输入任务，Agent 自动规划并执行工具',
             textAlign: TextAlign.center,
-            style:
-                TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: 0.5)),
+            style: TextStyle(
+              fontSize: 13,
+              color: cs.onSurface.withValues(alpha: 0.5),
+            ),
           ),
           const SizedBox(height: 20),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,
             runSpacing: 8,
-            children: [
-              for (final task in _suggestedTasks)
-                _taskChip(task, cs),
-            ],
+            children: [for (final task in _suggestedTasks) _taskChip(task, cs)],
           ),
         ],
       ),
@@ -240,7 +254,10 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
         ),
         child: Text(
           task,
-          style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: 0.7)),
+          style: TextStyle(
+            fontSize: 12,
+            color: cs.onSurface.withValues(alpha: 0.7),
+          ),
         ),
       ),
     );
@@ -253,10 +270,8 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
       controller: _scroll,
       padding: const EdgeInsets.all(16),
       children: [
-        if (_toolCards.isNotEmpty)
-          ToolExecutionSummary(cards: _toolCards),
-        for (final card in _toolCards)
-          ToolCard(data: card),
+        if (_toolCards.isNotEmpty) ToolExecutionSummary(cards: _toolCards),
+        for (final card in _toolCards) ToolCard(data: card),
         if (_result.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -266,19 +281,25 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
                 color: AppColors.success.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.3)),
+                  color: AppColors.success.withValues(alpha: 0.3),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: AppColors.success, size: 20),
+                  const Icon(
+                    Icons.check_circle,
+                    color: AppColors.success,
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _result,
                       style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurface),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
                     ),
                   ),
                 ],
@@ -291,13 +312,15 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
             child: Row(
               children: [
                 SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
                 SizedBox(width: 8),
-                Text('执行中...',
-                    style:
-                        TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(
+                  '执行中...',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
               ],
             ),
           ),
@@ -314,9 +337,10 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
         color: cs.surface,
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, -2)),
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, -2),
+          ),
         ],
       ),
       child: Row(
@@ -329,10 +353,14 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
                 hintText: '输入任务，如: 打开微信',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4)),
+                  borderSide: BorderSide(
+                    color: cs.outlineVariant.withValues(alpha: 0.4),
+                  ),
                 ),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 isDense: true,
               ),
               onSubmitted: (_) => _runTask(),
@@ -402,7 +430,10 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
         final content =
             response['choices']?.first?['message']?['content'] ?? '';
         final toolCalls = _extractToolCalls(
-            response['choices']?.first?['message']?['tool_calls'], useTextProtocol, content);
+          response['choices']?.first?['message']?['tool_calls'],
+          useTextProtocol,
+          content,
+        );
 
         if (toolCalls.isEmpty) {
           _result = content;
@@ -464,12 +495,14 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
           if (mounted) setState(() {});
 
           // Feed back to LLM — 同一条核对收口，见 tool_verdict.dart。
-          messages.add(ToolVerdictFactory.toolMessage(
-            tool: toolName,
-            result: result,
-            useTextProtocol: useTextProtocol,
-            callId: '${DateTime.now().millisecondsSinceEpoch}',
-          ));
+          messages.add(
+            ToolVerdictFactory.toolMessage(
+              tool: toolName,
+              result: result,
+              useTextProtocol: useTextProtocol,
+              callId: '${DateTime.now().millisecondsSinceEpoch}',
+            ),
+          );
         }
       }
 
@@ -482,8 +515,8 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
       final msg = e.response?.statusCode == 401
           ? 'API key 无效或过期 (401)，请检查设置'
           : e.response?.statusCode == 429
-              ? '限流 (429)，请求过多，请稍后重试'
-              : '网络错误: ${e.message}';
+          ? '限流 (429)，请求过多，请稍后重试'
+          : '网络错误: ${e.message}';
       setState(() {
         _status = '错误';
         _result = msg;
@@ -511,7 +544,9 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
   // ── LLM call ────────────────────────────────────────────────────
 
   Future<Map<String, dynamic>> _callLLM(
-      List<Map<String, dynamic>> messages, bool includeTools) async {
+    List<Map<String, dynamic>> messages,
+    bool includeTools,
+  ) async {
     final tools = _toolEngine.toFunctionSchemas();
     final data = {
       'model': _cfg!.model,
@@ -530,7 +565,10 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
   }
 
   List<ParsedToolCall> _extractToolCalls(
-      dynamic toolCallsRaw, bool useTextProtocol, String content) {
+    dynamic toolCallsRaw,
+    bool useTextProtocol,
+    String content,
+  ) {
     if (!useTextProtocol && toolCallsRaw is List && toolCallsRaw.isNotEmpty) {
       // Native function calling
       return toolCallsRaw.map((tc) {
@@ -610,9 +648,19 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
       case 'a11y_global_action':
         return '全局操作: ${args['action'] ?? ''}';
       case 'capture_screen':
-        return '截屏';
+        return '正在截取屏幕…';
       case 'analyze_screen':
-        return '视觉分析: ${args['prompt'] ?? ''}';
+        return '正在识别屏幕内容：${args['prompt'] ?? ''}';
+      case 'vision_locate':
+        return '正在识别屏幕，查找「${args['target'] ?? ''}」';
+      case 'vision_tap':
+        return '正在识别并点击「${args['target'] ?? ''}」';
+      case 'screen_recognize':
+        return '正在识别屏幕（${args['method'] ?? 'auto'}）';
+      case 'list_displays':
+        return '正在检查主屏与副屏';
+      case 'return_to_target':
+        return '正在返回目标应用';
       case 'exec_shell':
         return '执行命令: ${args['command'] ?? ''}';
       case 'web_search':
@@ -627,6 +675,9 @@ class _AgentScreenNewState extends ConsumerState<AgentScreenNew> {
   // ── Logging ─────────────────────────────────────────────────────
 
   void _logExecution(ExecutionLog log) {
-    _logger.d(LogCategory.system, 'Agent 执行: ${log.userMessage} → ${log.finalResult ?? "N/A"}');
+    _logger.d(
+      LogCategory.system,
+      'Agent 执行: ${log.userMessage} → ${log.finalResult ?? "N/A"}',
+    );
   }
 }

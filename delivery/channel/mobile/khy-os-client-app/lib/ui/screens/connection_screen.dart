@@ -16,6 +16,31 @@ class ConnectionScreen extends StatefulWidget {
     required this.onConnected,
   });
 
+  /// Ensure the host API has a saved node before enabling the PC bridge.
+  ///
+  /// The model picker can offer 「电脑桥」 before the user has ever paired. In
+  /// that case this opens the existing pairing screen with the same [KhyOsApi]
+  /// instance used by chat, so a successful pairing is immediately usable by
+  /// the driver instead of leaving a dead destination selected.
+  static Future<bool> ensureConnected(BuildContext context, KhyOsApi api) async {
+    final saved = await api.loadConnection();
+    if (saved?.isConnected == true && await api.probeEndpoint(saved!.apiBaseUrl)) {
+      return true;
+    }
+    if (!context.mounted) return false;
+    final connected = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ConnectionScreen(
+          api: api,
+          onConnected: () {
+            if (context.mounted) Navigator.of(context).pop(true);
+          },
+        ),
+      ),
+    );
+    return connected == true;
+  }
+
   @override
   State<ConnectionScreen> createState() => _ConnectionScreenState();
 }
