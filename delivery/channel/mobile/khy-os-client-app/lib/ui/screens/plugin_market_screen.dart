@@ -358,9 +358,15 @@ class _PluginMarketScreenState extends State<PluginMarketScreen>
     if (!mounted) return;
     // 消息直接用后端原话：partial 的成败明细在里面，另加一句总结只会重复。
     final text = result.message.isEmpty ? '后端已完成操作。' : result.message;
+    // 底色是亮品牌色（success #3DDC97 / warning #FFB74A），必须显式给深色
+    // 文字：AppText.secondary 本身不带颜色，会继承 SnackBar 在深色主题下的
+    // 近白默认色，压在亮底上只有约 1.5:1，成功提示几乎读不出来。
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(text, style: AppText.secondary),
+        content: Text(
+          text,
+          style: AppText.secondary.copyWith(color: AppColors.brandInk),
+        ),
         backgroundColor: result.partial ? AppColors.warning : AppColors.success,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(AppSpacing.page),
@@ -1007,7 +1013,11 @@ class _PluginMarketScreenState extends State<PluginMarketScreen>
   }
 
   Widget _ecoCards(AppPalette palette, EcoMarket market) {
-    final expanded = _selectedEco == market.eco || _expanded.contains(market.eco);
+    // 只认显式的展开集。原来还 OR 了 `_selectedEco == market.eco`，于是
+    // 选中生态后这一组永远算「展开」——头部箭头点了毫无反应（死按钮）。
+    // 选中即展开这件事 _filterChip 已经用 `_expanded.add(eco)` 做过，
+    // 这里再 OR 一次是冗余，且把收起操作挡掉了。
+    final expanded = _expanded.contains(market.eco);
     final limit = _limits[market.eco] ?? _pageSize;
     final shown = market.entries.length > limit
         ? market.entries.sublist(0, limit)

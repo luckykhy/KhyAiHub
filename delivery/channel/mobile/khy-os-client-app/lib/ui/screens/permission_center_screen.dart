@@ -122,8 +122,12 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen>
                       keyId: 'a11y',
                       icon: Icons.accessibility_new,
                       title: '无障碍服务',
-                      why: 'UI 自动化、点按、输入文字、无障碍截屏都靠它',
-                      granted: _perms?.accessibility ??
+                      // 已勾选但没连上时，说清是「连接」问题而不是「授权」问题，
+                      // 否则用户去系统设置看到开关是开的，只会更迷惑。
+                      why: (_perms?.accessibilityDisconnected ?? false)
+                          ? '已启用，但服务未连接（后台可能被冻结）；重开一次即可恢复'
+                          : 'UI 自动化、点按、输入文字、无障碍截屏都靠它',
+                      granted: _perms?.a11yGranted ??
                           (_bridge?.uiReady ?? false),
                       actionLabel: '去开启',
                       action: DeviceControl.requestAccessibility,
@@ -200,15 +204,17 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen>
   /// 不留一张看不出是查完还是没查的卡。
   Widget _summaryCard(AppPalette palette) {
     final readyCount = _readyCount;
-    const total = 6;
+    // 5 个授权位：所有文件访问 / 无障碍 / 悬浮窗 / 通知 / 屏幕捕获。
+    // 电池白名单不是权限位（它是省电策略），单独一行说明，不进分母——
+    // 否则设置页（5 项）与本页（6 项）会对同一台机器报出两个「全部就绪」。
+    const total = 5;
     final allReady = readyCount == total;
     final missing = <String>[
       if (!(_bridge?.allFiles ?? false)) '所有文件访问',
-      if (!(_perms?.accessibility ?? false)) '无障碍',
+      if (!(_perms?.a11yGranted ?? false)) '无障碍',
       if (!(_perms?.overlay ?? false)) '悬浮窗',
       if (!(_perms?.notifications ?? false)) '通知',
       if (!_captureReady) '屏幕捕获',
-      if (!(_battery?.isIgnoringBatteryOptimizations ?? false)) '电池白名单',
     ];
     final tone = allReady ? palette.success : palette.warning;
     return Container(
@@ -234,7 +240,11 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen>
                     style: AppText.cardTitle.copyWith(color: tone)),
                 const SizedBox(height: AppSpacing.micro),
                 Text(
-                  allReady ? '全部授权位就绪' : '缺少：${missing.join('、')}',
+                  allReady
+                      ? ((_perms?.accessibilityDisconnected ?? false)
+                            ? '无障碍已启用但未连接'
+                            : '全部授权位就绪')
+                      : '缺少：${missing.join('、')}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.secondary.copyWith(color: palette.textSecondary),
@@ -250,11 +260,11 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen>
   int get _readyCount {
     var n = 0;
     if (_bridge?.allFiles ?? false) n++;
-    if (_perms?.accessibility ?? false) n++;
+    if (_perms?.a11yGranted ?? false) n++;
     if (_perms?.overlay ?? false) n++;
     if (_perms?.notifications ?? false) n++;
     if (_captureReady) n++;
-    if (_battery?.isIgnoringBatteryOptimizations ?? false) n++;
+    // 电池白名单不计入 5 个授权位（见 _summaryCard 的说明）。
     return n;
   }
 

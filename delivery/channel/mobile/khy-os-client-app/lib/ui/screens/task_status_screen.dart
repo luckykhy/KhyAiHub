@@ -15,10 +15,15 @@ import '../../core/floating/floating_status_controller.dart';
 import '../../core/floating/floating_task_hub.dart';
 import '../../core/floating/task_state.dart';
 import '../../core/services/device_control.dart';
+import '../../core/tasks/task_recording.dart';
+import '../../core/tasks/task_recording_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/app_components.dart';
 import '../widgets/aurora.dart';
+import '../widgets/task_report_sheet.dart';
+import 'task_replay_screen.dart';
+import 'ui_task_schedule_screen.dart';
 
 /// phase 的中文标签。thinking 特意写成「在想下一步」——这是需求原话，
 /// 也是状态区该说的话。
@@ -83,6 +88,7 @@ class TaskStatusScreen extends StatefulWidget {
     this.onApproval,
     this.onReturn,
     this.onNewTask,
+    this.recordingStore,
   });
 
   /// 注入的数据流；缺省取 FloatingTaskHub 的直推流（未启动时为 null，
@@ -101,6 +107,9 @@ class TaskStatusScreen extends StatefulWidget {
   final Future<bool> Function(String id, bool allow)? onApproval;
   final Future<bool> Function()? onReturn;
   final Future<void> Function()? onNewTask;
+
+  /// Injectable for tests; the app uses the default documents-directory store.
+  final TaskRecordingStore? recordingStore;
 
   @override
   State<TaskStatusScreen> createState() => _TaskStatusScreenState();
@@ -270,7 +279,22 @@ class _TaskStatusScreenState extends State<TaskStatusScreen> {
     final s = _latest;
     final active = s != null && _isActive(s);
     return Scaffold(
-      appBar: AppBar(title: const Text('任务副屏')),
+      appBar: AppBar(
+        title: const Text('任务副屏'),
+        actions: [
+          IconButton(
+            tooltip: '定时任务',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const UiTaskScheduleScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.schedule),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Expanded(
@@ -290,6 +314,15 @@ class _TaskStatusScreenState extends State<TaskStatusScreen> {
                       approval: s.pendingApproval!,
                       busy: _pendingApprovalId != null,
                       onDecision: _approve,
+                    ),
+                  ],
+                  if (s.phase == TaskPhase.awaitingApproval &&
+                      s.pendingApproval == null &&
+                      s.taskId.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.cardGap),
+                    _ResumeCard(
+                      taskId: s.taskId,
+                      store: widget.recordingStore,
                     ),
                   ],
                   if (_notice != null || _streamError != null) ...[
@@ -320,6 +353,13 @@ class _TaskStatusScreenState extends State<TaskStatusScreen> {
                       onReturn: _isTerminal(s) ? _returnToTask : null,
                       onNewTask: _isTerminal(s) ? _newTask : null,
                     ),
+                    if (_isTerminal(s) && s.taskId.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.cardGap),
+                      _TaskHistoryCard(
+                        taskId: s.taskId,
+                        store: widget.recordingStore,
+                      ),
+                    ],
                   ],
                   if (s.steps.isNotEmpty ||
                       (!_isTerminal(s) && s.lastScreenshotPath.isNotEmpty)) ...[
@@ -348,6 +388,207 @@ class _TaskStatusScreenState extends State<TaskStatusScreen> {
               onSubmit: _submit,
               onStop: _stop,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskHistoryCard extends StatefulWidget {
+  const _TaskHistoryCard({required this.taskId, this.store});
+
+  final String taskId;
+  final TaskRecordingStore? store;
+
+  @override
+  State<_TaskHistoryCard> createState() => _TaskHistoryCardState();
+}
+
+class _TaskHistoryCardState extends State<_TaskHistoryCard> {
+  late final TaskRecordingStore _store =
+      widget.store ?? TaskRecordingStore();
+  TaskRecording? _recording;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final recording = await _store.load(widget.taskId);
+    if (!mounted) return;
+    setState(() {
+      _recording = recording;
+      _loaded = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recording = _recording;
+    // No recording is an honest empty state, not a broken button: this card
+    // only appears when there is a history to open.
+    if (!_loaded || recording == null) return const SizedBox.shrink();
+    final palette = AppPalette.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '任务记录',
+            style: AppText.cardTitle.copyWith(color: palette.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.micro),
+          Text(
+            '${recording.steps.length} 步 · 截图 ${recording.steps.where((s) => s.screenshotPath != null).length} 张 · 仅保存在本机',
+            style: AppText.secondary.copyWith(color: palette.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.dense),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => showTaskReportSheet(
+                    context,
+                    recording: recording,
+                    store: _store,
+                  ),
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('任务报告'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.dense),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TaskReplayScreen(
+                          recording: recording,
+                          store: _store,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('过程回放'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResumeCard extends StatefulWidget {
+  const _ResumeCard({required this.taskId, this.store});
+
+  final String taskId;
+  final TaskRecordingStore? store;
+
+  @override
+  State<_ResumeCard> createState() => _ResumeCardState();
+}
+
+class _ResumeCardState extends State<_ResumeCard> {
+  late final TaskRecordingStore _store =
+      widget.store ?? TaskRecordingStore();
+  TaskRecording? _recording;
+  bool _loaded = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final recording = await _store.load(widget.taskId);
+    if (!mounted) return;
+    setState(() {
+      _recording = recording;
+      _loaded = true;
+    });
+  }
+
+  Future<void> _resume() async {
+    final recording = _recording;
+    if (recording == null || recording.goal.trim().isEmpty) return;
+    setState(() => _busy = true);
+    final outcome = await FloatingTaskHub.instance.resumeUiTask(recording.goal);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final message = switch (outcome) {
+      'unavailable' => '请回到聊天页再继续',
+      'missed' => '任务运行环境未就绪，请回到聊天页重试',
+      'busy' => '已有任务正在执行，请稍后再试',
+      'failed' => '继续失败，请回到聊天页重试',
+      _ => '已继续（新任务）',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recording = _recording;
+    if (!_loaded || recording == null || recording.verdict != 'needsUser') {
+      return const SizedBox.shrink();
+    }
+    final palette = AppPalette.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '任务需要你处理',
+            style: AppText.cardTitle.copyWith(color: palette.warning),
+          ),
+          const SizedBox(height: AppSpacing.micro),
+          Text(
+            recording.userAction.isEmpty
+                ? '请在目标应用里完成登录/验证码/授权等步骤，然后点继续。'
+                : recording.userAction,
+            style: AppText.body.copyWith(color: palette.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.micro),
+          Text(
+            '继续会重新观察当前屏幕并开一个新任务，不会重放暂停前的动作。',
+            style: AppText.secondary.copyWith(color: palette.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.dense),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _resume,
+                  icon: const Icon(Icons.play_arrow, size: 18),
+                  label: const Text('我已处理，继续'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.dense),
+              Expanded(
+                child: TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TaskReplayScreen(
+                          recording: recording,
+                          store: _store,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('查看回放'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

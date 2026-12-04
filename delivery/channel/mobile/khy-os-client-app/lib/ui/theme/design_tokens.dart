@@ -126,10 +126,11 @@ class AppPalette {
     textPrimary: AppColors.onSurfaceLight,
     textSecondary: AppColors.onSurfaceVariantLight,
     textFaint: Color(0xFF9AA5C0),
-    // primaryStrong is the *lighter* brand tone (AppColors.primary #F0A868 对深空底
-    // #0A0E1C 是 9.62:1，primaryStrong 是 11.96:1), which is exactly the light-theme
-    // primary; sharing it keeps one literal for one colour.
-    primary: AppColors.primaryStrong,
+    // 亮侧主色必须是**压在白底上**能读的深档，不是暗侧的亮档。
+    // primaryStrong (#FFC078) 在深空底上是 11.96:1，可一旦铺到白卡上只剩
+    // 1.61:1——谁都看不清。同组的 accent/hot/cyan/success/warning 都已按
+    // 「暗侧同色相加深」处理过，只有 primary 漏了；这里对齐成罩白 5.02:1。
+    primary: Color(0xFFB45309),
     // 亮侧 accent/hot 照 cyan/success/warning 的模式取暗侧同色相的加深版
     // （暗侧 #E2703A / #FFC078）：紫/品红是品牌换装（琥珀族）残留，
     // 新值对白底 5.1:1 / 5.0:1。

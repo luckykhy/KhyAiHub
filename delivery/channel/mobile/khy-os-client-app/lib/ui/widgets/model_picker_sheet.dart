@@ -24,11 +24,20 @@ class ModelPickerSheet extends StatelessWidget {
   final List<ModelInfo> drivers;
   final String currentId;
 
+  /// Amoo provider models. Kept separate from normal provider models so the
+  /// picker can render exactly one Amoo group and apply its own selection key.
+  final List<ModelInfo> amooModels;
+  final String currentAmooModel;
+  final String amooGroupLabel;
+
   const ModelPickerSheet({
     super.key,
     required this.models,
     required this.currentId,
     this.drivers = const [],
+    this.amooModels = const [],
+    this.currentAmooModel = '',
+    this.amooGroupLabel = 'Amoo',
     required AppPalette palette,
   }) : _palette = palette;
 
@@ -46,14 +55,19 @@ class ModelPickerSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('选择模型',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: _palette.textPrimary)),
+              Text(
+                '选择模型',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: _palette.textPrimary,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
-                models.isEmpty ? '没拿到模型列表' : '共 ${models.length} 个',
+                models.isEmpty && amooModels.isEmpty
+                    ? '没拿到模型列表'
+                    : '共 ${models.length + amooModels.length} 个',
                 style: TextStyle(fontSize: 11, color: _palette.textSecondary),
               ),
               const SizedBox(height: 12),
@@ -67,11 +81,25 @@ class ModelPickerSheet extends StatelessWidget {
                       const SizedBox(height: 8),
                       _groupTitle('模型'),
                     ],
-                    if (models.isEmpty)
+                    if (amooModels.isNotEmpty) ...[
+                      _groupTitle(amooGroupLabel),
+                      for (final m in amooModels)
+                        _entryTile(
+                          context,
+                          ModelInfo(id: m.id, name: m.name, provider: 'amoo'),
+                          selected: m.id == currentAmooModel,
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (models.isEmpty && amooModels.isEmpty)
                       Center(
-                        child: Text('换一个提供商，或去设置页手填模型名',
-                            style: TextStyle(
-                                fontSize: 12, color: _palette.textFaint)),
+                        child: Text(
+                          '换一个提供商，或去设置页手填模型名',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _palette.textFaint,
+                          ),
+                        ),
                       )
                     else
                       for (final m in models) _entryTile(context, m),
@@ -86,31 +114,39 @@ class ModelPickerSheet extends StatelessWidget {
   }
 
   Widget _groupTitle(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: _palette.textSecondary)),
-      );
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: _palette.textSecondary,
+      ),
+    ),
+  );
 
-  Widget _entryTile(BuildContext context, ModelInfo m) {
-    final isSelected = m.id == currentId;
+  Widget _entryTile(BuildContext context, ModelInfo m, {bool? selected}) {
+    final isSelected = selected ?? m.id == currentId;
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      title: Text(m.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-              color: _palette.textPrimary)),
+      title: Text(
+        m.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          color: _palette.textPrimary,
+        ),
+      ),
       subtitle: m.name != m.id
-          ? Text(m.id,
+          ? Text(
+              m.id,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11))
+              style: const TextStyle(fontSize: 11),
+            )
           : null,
       trailing: isSelected
           ? Icon(Icons.check, size: 18, color: _palette.primary)
