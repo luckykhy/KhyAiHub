@@ -617,6 +617,7 @@ final class RunRecord {
     TaskExecutionState? state,
     TaskEndReason? endReason,
     CheckpointId? checkpointId,
+    Map<String, Object?>? modelSnapshot,
     int? updatedAt,
   }) => RunRecord(
     id: id,
@@ -624,7 +625,7 @@ final class RunRecord {
     runNo: runNo,
     entryRoute: entryRoute,
     driverSnapshot: driverSnapshot,
-    modelSnapshot: modelSnapshot,
+    modelSnapshot: modelSnapshot ?? this.modelSnapshot,
     startedAt: startedAt,
     updatedAt: updatedAt ?? this.updatedAt,
     state: state ?? this.state,
