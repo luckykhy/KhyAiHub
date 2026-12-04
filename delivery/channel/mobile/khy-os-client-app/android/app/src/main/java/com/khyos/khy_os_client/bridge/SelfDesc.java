@@ -94,13 +94,16 @@ public final class SelfDesc {
         }
 
         // ── ④ how to issue a command: the fence advice is device-specific ──
+        // 2026-12-03：ui_ocr 与 ui_return_target 进 groups() 多花 24 个字符，在这里
+        // 付账——去掉前缀示例与「你已经实测往里面写过文件」那句。预算口径见
+        // CapabilitySnapshotTest.theCapabilityParagraphDoesNotPushTheMemoryOutOfTheBox。
         sb.append("【怎么下达命令】\n");
-        sb.append("单独占一整行，恰好是一个 JSON 对象，且它的 tool 是上面列出的真实工具名。例如：\n");
+        sb.append("单独占一整行，是一个 JSON 对象，且 tool 是上面列出的真实工具名。例如：\n");
         sb.append("{\"tool\":\"toast\",\"args\":{\"text\":\"已完成\"}}\n");
         if (p.eatsCodeFences) {
             sb.append("不要用 ``` 代码块包裹——这台设备上围栏会被渲染器吃掉，拦截层看不到。\n");
         }
-        sb.append("带任何非空白前缀（编号、列表符、引号、反引号）的行会被当作普通文字忽略。\n\n");
+        sb.append("带任何非空白前缀的行会被当作普通文字忽略。\n\n");
 
         // ── ⑤ the loopback boundary: only meaningful for a remote assistant ──
         if (p.cloudBrain) {
@@ -108,7 +111,7 @@ public final class SelfDesc {
             sb.append("桥跑在手机内部，只监听本机回环，你和云端都连不到它，也不需要连。\n");
             sb.append("分工是：你把命令写在这个对话里，khy-os 在手机本地读到它、替你去连桥、把结果写回这个对话。\n");
             sb.append("所以不要说「我连不上桥所以做不到」——连桥不是你的活儿，写命令才是。\n");
-            sb.append("也不要提议把桥对外开放或经隧道暴露：那会在手机上开一个能执行任意命令的远程入口，不做。\n\n");
+            sb.append("也不要提议把桥对外开放或经隧道暴露：那会在手机上开一个能执行任意命令的远程入口。\n\n");
         }
 
         // ── ⑥ the limits ──
@@ -120,7 +123,7 @@ public final class SelfDesc {
         sb.append("【边界】\n");
         if (p.cloudBrain) {
             sb.append("你自己的执行环境在云端；但手机的共享存储（本桥称作「手机存储」）"
-                    + "经上面的文件工具可达，你已经实测往里面写过文件。\n");
+                    + "经上面的文件工具可达。\n");
             // 同上：「不要说 X」本身已经是否定句，尾缀「——那是错的」是第二遍。
             sb.append("要读写它就带绝对路径，不要说「手机存储对我不存在」。\n");
         } else {
@@ -132,7 +135,7 @@ public final class SelfDesc {
         // CapabilitySnapshotTest.theCapabilityParagraphDoesNotPushTheMemoryOutOfTheBox
         // （描述 + 一条典型记忆 ≤ 1500），以及本文件【边界】上方的注记。
         sb.append("有一条 khy-os 也做不到：应用私有目录（只有该应用本身和 root 能读）。\n");
-        sb.append("遇到这种路径，直接说明读不到。\n");
+        sb.append("遇到这种路径，直接说明读不到，不要承诺，也不要绕成别的说法。\n");
 
         return clamp(sb.toString());
     }

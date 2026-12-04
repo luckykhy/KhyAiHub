@@ -33,6 +33,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 
@@ -404,8 +405,8 @@ public class Tools {
         "loop_start", "loop_stop", "loop_status",
         "amoo_ask", "amoo_result", "amoo_memory", "amoo_stop",
         "wechat_send",
-        "ui_dump", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
-        "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
+        "ui_dump", "ui_ocr", "ui_tap", "ui_click", "ui_swipe", "ui_longpress", "ui_type",
+        "ui_return_target", "ui_back", "ui_home", "ui_recents", "shot", "shot_b64",
         "zip", "unzip",
         "record_audio",
         "camera_open",
@@ -522,6 +523,8 @@ public class Tools {
 
         {"界面自动化", "wechat_send", "发微信：拉起、搜索、输入、发送、回读"},
         {"界面自动化", "ui_dump", "界面操作第一步：导出控件树；targeted:true 额外返回节点身份"},
+        {"界面自动化", "ui_ocr", "本机中文 OCR 识别当前屏幕；displayId 指定副屏，返回文本块与坐标"},
+        {"界面自动化", "ui_return_target", "返回最近操作的目标 App，继续原任务"},
         {"界面自动化", "ui_tap", "按坐标点（取自 ui_dump 的 bounds）"},
         {"界面自动化", "ui_click", "按文本找控件并点，比 ui_tap 可靠"},
         {"界面自动化", "ui_swipe", "滑动；横滑条必须点垂直中心"},
@@ -741,6 +744,45 @@ public class Tools {
                 ok=true 时给 nodes[]（含 text/desc/viewId/clickable/editable/bounds）与窗口信息；
                 节点数有上限，超出会标 truncated=true——那时按 bounds 分区再 dump，不要当成界面只有这么多。
                 无障碍服务未连接时 ok=false，原因见 info 的 ui 字段。"""},
+
+        {
+            "ui_ocr",
+            """
+                # description
+                用本机中文 OCR 识别当前屏幕，返回文字块与屏幕像素坐标；截图不上传。
+                适合无障碍树为空、文字只画在 Canvas 里或第三方 App 不暴露节点的情况。
+
+                # positive_samples
+                - OCR 识别当前屏幕
+                - 读取屏幕上的文字
+                - 无障碍树看不到内容时用 OCR
+
+                # negative_samples
+                - 要点击已知坐标 → ui_tap
+                - 要理解复杂图形语义 → shot_b64 交给视觉模型
+
+                # return
+                ok=true 时给 text、blocks[]（text/bounds/centerX/centerY）与屏幕尺寸。
+                displayId 可选，指定副屏；缺省识别主屏。副屏 id 取 list_displays 或 screen_recognize 的返回。"""},
+
+        {
+            "ui_return_target",
+            """
+                # description
+                返回最近操作的目标 App。用户退出、切到设置或授权页后用它继续原任务。
+                系统桌面、权限页和本 App 不会覆盖最近目标。
+
+                # positive_samples
+                - 回到刚才的应用
+                - 用户退出目标界面后继续操作
+                - 授权完成后返回原任务
+
+                # negative_samples
+                - 回 khy-os → 用 ui_home 或 bringAppToForeground
+                - 打开新应用 → open_app/start_app
+
+                # return
+                ok=true 表示已拉起目标包；ok=false 表示还没有可返回目标。"""},
 
         {
             "ui_click",
@@ -2127,18 +2169,27 @@ public class Tools {
      * 高估的代价是偶尔早一点触发上限（可接受），低估的代价是预算被绕开（不可接受）。
      */
     private static long preflightBytes(String tool, JSONObject a) {
+        return preflightBytes(tool, a, false);
+    }
+
+    private static long preflightBytes(String tool, JSONObject a, boolean fullOutput) {
         if (tool.equals("read")) {
             return Math.min(a.optInt("max", 256 * 1024), READ_HARD_MAX);
         }
         if (tool.equals("exec")) {
-            // exec 的输出上限就是它最多能带出的量。
-            return EXEC_STDOUT_MAX + EXEC_STDERR_MAX;
+            // 控制台全量输出没有可预留的固定上界；实际字节仍在执行后结算。
+            return fullOutput ? 0 : EXEC_STDOUT_MAX + EXEC_STDERR_MAX;
         }
         // ls 记条目不记字节；cp 记文件数不记字节。
         return 0;
     }
 
     public static JSONObject dispatch(String tool, JSONObject a) {
+        return dispatch(tool, a, false);
+    }
+
+    /** fullOutput 仅由控制台入口使用；旧调用保持原有输出上限。 */
+    public static JSONObject dispatch(String tool, JSONObject a, boolean fullOutput) {
         JSONObject r = new JSONObject();
         try {
             if (tool.equals("shell_exec")) tool = "exec";
@@ -2212,7 +2263,7 @@ public class Tools {
                 // max(1, …) 是为了额度用尽时也走同一条拒绝路径：剩余为 0 时预检量
                 // 若取 0，budgetVerdict 的 `addCopies > 0` 判据就拦不住它。
                 long copiesLeft = SESSION_COPY_BUDGET - SESSION_COPIES.get();
-                String pre = budgetVerdict(tool, preflightBytes(tool, a),
+                String pre = budgetVerdict(tool, preflightBytes(tool, a, fullOutput),
                         tool.equals("ls") ? LS_MAX_ENTRIES : 0,
                         tool.equals("cp") || tool.equals("zip")
                                 ? (int) Math.max(1, Math.min(COPY_MAX_FILES, copiesLeft)) : 0);
@@ -2249,6 +2300,8 @@ public class Tools {
                  .put("ui", cap.ui)
                  .put("ui_why", cap.uiWhy)
                  .put("ui_advice", cap.uiAdvice)
+                 .put("focusedDisplayId", KhyAccessibilityService.Companion.focusedDisplayId())
+                 .put("displays", new JSONArray(KhyAccessibilityService.Companion.listDisplays()))
                  .put("http", HttpBridge.port())
                  // 提权只剩两层：App 自身 uid 与 shell sidecar（adb 拉起、uid 2000）。
                  // elevated 是这两层的字面值 "app" / "sidecar"；没有第三层，也没有
@@ -2309,7 +2362,7 @@ public class Tools {
             if (tool.equals("exec")) {
                 String cmd = a.optString("cmd", "");
                 if (cmd.length() == 0) return r.put("ok", false).put("error", "empty cmd");
-                return exec(cmd, Math.max(1, Math.min(a.optInt("timeout", 20), 120)));
+                return exec(cmd, Math.max(1, Math.min(a.optInt("timeout", 20), 120)), fullOutput);
             }
             // 提权自举（2026-11-17）：把原本只在 MainActivity MethodChannel 上的
             // elevationPair/elevationBootstrap 也开一个桥入口。
@@ -2517,6 +2570,10 @@ public class Tools {
                     ruleArgs.put("op", tool.substring("net_rule_".length()));
                     return netRule(ruleArgs);
                 }
+            }
+            if (tool.equals("wechat_send") || tool.equals("share_text")) {
+                JSONObject gate = UiActionGate.check(tool, a);
+                if (gate != null) return gate;
             }
             if (tool.equals("wechat_send")) return WechatSend.send(a);
             if (tool.equals("start_app")) return startApp(a);
@@ -3863,13 +3920,18 @@ public class Tools {
      *         "app".
      */
     public static JSONObject exec(String cmd, int timeoutSec) throws Exception {
+        return exec(cmd, timeoutSec, false);
+    }
+
+    /** fullOutput=true 时不钳制 stdout/stderr；字节与解码文本始终同时返回。 */
+    public static JSONObject exec(String cmd, int timeoutSec, boolean fullOutput) throws Exception {
         // 先按**上界**预留本轮预算，执行完再按实际用量结算并退回差额。
         //
         // 为什么：预检（preflightBytes）用固定上界 1.5MB 比，而计数原来只在执行**之后**
         // 按实际字节推进 —— 检查量纲与计数量纲不一致，于是「很多次小输出」的累加型导出
         // （拆成多次小请求把数据一批批拉走）永远触发不了 8MB 上限，而这正是这道预算
         // 要挡的形态。预留让「本轮最多能拿走多少」先占住额度，结算再把没用的退回去。
-        final long reserved = (long) EXEC_STDOUT_MAX + (long) EXEC_STDERR_MAX;
+        final long reserved = fullOutput ? 0 : (long) EXEC_STDOUT_MAX + (long) EXEC_STDERR_MAX;
         charge(reserved, 0, 0);
         // 提权开关（2026-11-17）：用户关掉提权时，sidecar 即使还在运行也不再走。
         // 这是 T8「后续 exec 全部回落到 App 层」在桥里的执行点——UI 关开关只改
@@ -3878,7 +3940,7 @@ public class Tools {
         JSONObject elevated = null;
         if (ctxRef() == null
                 || com.khyos.khy_os_client.shell.ElevationState.isEnabled(ctxRef())) {
-            elevated = ShellSidecarClient.exec(cmd, "/sdcard", timeoutSec);
+            elevated = ShellSidecarClient.exec(cmd, "/sdcard", timeoutSec, fullOutput);
         }
         if (elevated != null) {
             chargeExecOutput(elevated, reserved);
@@ -3897,6 +3959,14 @@ public class Tools {
                     .put("via", "app")
                     .put("elevated", "none")
                     .put("required_level", ToolSchema.LEVEL_SHELL)
+                    .put("timed_out", false)
+                    .put("truncated", false)
+                    .put("out_truncated", false)
+                    .put("err_truncated", false)
+                    .put("out_b64", "")
+                    .put("err_b64", "")
+                    .put("out_bytes", 0)
+                    .put("err_bytes", 0)
                     .put("out", "")
                     .put("err", "");
         }
@@ -3904,48 +3974,49 @@ public class Tools {
         ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
         pb.directory(new File("/sdcard"));
         final Process p = pb.start();
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final ByteArrayOutputStream err = new ByteArrayOutputStream();
-        Thread ot = pump(p.getInputStream(), out, EXEC_STDOUT_MAX);
-        Thread et = pump(p.getErrorStream(), err, EXEC_STDERR_MAX);
-        ot.start();
-        et.start();
+        OutputPump out = new OutputPump(p.getInputStream(), fullOutput ? -1 : EXEC_STDOUT_MAX);
+        OutputPump err = new OutputPump(p.getErrorStream(), fullOutput ? -1 : EXEC_STDERR_MAX);
+        out.start();
+        err.start();
         long deadline = System.currentTimeMillis() + timeoutSec * 1000L;
         boolean done = false;
         while (System.currentTimeMillis() < deadline) {
             try { p.exitValue(); done = true; break; } catch (IllegalThreadStateException e) { Thread.sleep(50); }
         }
         if (!done) {
-            try { p.destroy(); } catch (Throwable ignored) {}
-            try { ot.join(200); et.join(200); } catch (Throwable ignored) {}
-            synchronized (out) { r.put("out", out.toString("UTF-8")); }
-            return r.put("ok", false).put("error", "timeout " + timeoutSec + "s")
-                    .put("via", "app").put("elevated", "none")
-                    .put("required_level", ToolSchema.LEVEL_SHELL);
+            try { p.destroyForcibly(); } catch (Throwable ignored) {}
+            try { out.join(1000); err.join(1000); } catch (Throwable ignored) {}
+        } else {
+            try { out.join(1000); err.join(1000); } catch (Throwable ignored) {}
         }
-        try { ot.join(500); et.join(500); } catch (Throwable ignored) {}
-        int code = p.exitValue();
-        synchronized (out) { r.put("out", out.toString("UTF-8")); }
-        synchronized (err) { r.put("err", err.toString("UTF-8")); }
-        // exec 的输出也要记进本轮预算，且要报截断。
-        //
-        // 原来这里只钳制不声明：pump 到 1MB/512KB 就停，而结果里没有任何标记，
-        // 调用方以为拿到了全部输出。exec 是单次能带出数据最多的路径——
-        // 它不报截断，字节预算就形同虚设。
-        boolean outTrunc = out.size() >= EXEC_STDOUT_MAX;
-        boolean errTrunc = err.size() >= EXEC_STDERR_MAX;
-        long actual = (long) out.size() + (long) err.size();
+        if (out.isAlive()) out.markTruncated();
+        if (err.isAlive()) err.markTruncated();
+        int code = done ? p.exitValue() : 124;
+        putExecBytes(r, out, err);
+        long actual = (long) out.bytes().length + (long) err.bytes().length;
         charge(actual, 0, 0);
-        // 结算：把「预留上界 − 实际用量」的差额退回去（预留在 exec() 入口已计入）。
         refund(reserved - actual);
-        return r.put("ok", code == 0).put("exit", code).put("via", "app")
+        r.put("ok", done && code == 0).put("exit", code).put("via", "app")
                 .put("elevated", "none")
                 .put("required_level", ToolSchema.LEVEL_SHELL)
-                .put("truncated", outTrunc || errTrunc)
-                .put("out_truncated", outTrunc)
-                .put("err_truncated", errTrunc)
-                .put("out_bytes", out.size())
-                .put("err_bytes", err.size());
+                .put("timed_out", !done)
+                .put("truncated", out.truncated() || err.truncated())
+                .put("out_truncated", out.truncated())
+                .put("err_truncated", err.truncated());
+        if (!done) r.put("error", "timeout " + timeoutSec + "s");
+        return r;
+    }
+
+    /** 原始字节是保真真源；文本只是 UTF-8 解码视图，不补换行也不重编码字节。 */
+    private static void putExecBytes(JSONObject r, OutputPump out, OutputPump err) throws Exception {
+        byte[] ob = out.bytes();
+        byte[] eb = err.bytes();
+        r.put("out", new String(ob, "UTF-8"));
+        r.put("err", new String(eb, "UTF-8"));
+        r.put("out_b64", Base64.getEncoder().encodeToString(ob));
+        r.put("err_b64", Base64.getEncoder().encodeToString(eb));
+        r.put("out_bytes", ob.length);
+        r.put("err_bytes", eb.length);
     }
 
     /**
@@ -4080,12 +4151,14 @@ public class Tools {
             return;
         }
         try {
-            String out = r.optString("out", "");
-            String err = r.optString("err", "");
-            int outBytes = utf8Len(out);
-            int errBytes = utf8Len(err);
-            boolean outTrunc = outBytes >= EXEC_STDOUT_MAX;
-            boolean errTrunc = errBytes >= EXEC_STDERR_MAX;
+            int outBytes = r.has("out_bytes") ? r.optInt("out_bytes", 0) : utf8Len(r.optString("out", ""));
+            int errBytes = r.has("err_bytes") ? r.optInt("err_bytes", 0) : utf8Len(r.optString("err", ""));
+            boolean hasMetadata = r.has("out_bytes") || r.has("err_bytes")
+                    || r.has("out_truncated") || r.has("err_truncated");
+            boolean outTrunc = r.has("out_truncated") ? r.optBoolean("out_truncated", false)
+                    : !hasMetadata && outBytes >= EXEC_STDOUT_MAX;
+            boolean errTrunc = r.has("err_truncated") ? r.optBoolean("err_truncated", false)
+                    : !hasMetadata && errBytes >= EXEC_STDERR_MAX;
             long actual = (long) outBytes + (long) errBytes;
             // 结算：按实际用量计（与 App 路径同口径），并把「预留 − 实际」的差额退回去。
             charge(actual, 0, 0);
@@ -4094,9 +4167,7 @@ public class Tools {
             r.put("err_bytes", errBytes);
             r.put("out_truncated", outTrunc);
             r.put("err_truncated", errTrunc);
-            if (outTrunc || errTrunc) {
-                r.put("truncated", true);
-            }
+            r.put("truncated", outTrunc || errTrunc);
         } catch (Throwable ignored) {
             /* 计费失败不阻断执行——但结果里会缺截断标记，调用方按未截断处理 */
         }
@@ -4149,20 +4220,53 @@ public class Tools {
      *         getFirst/getSecond/getThird, which is how it is read here.
      */
 
-    private static Thread pump(final InputStream is, final ByteArrayOutputStream sink, final int cap) {
-        return new Thread(new Runnable() {
-            public void run() {
-                try {
-                    byte[] b = new byte[4096];
-                    int n;
-                    while ((n = is.read(b)) > 0) {
-                        synchronized (sink) {
-                            if (sink.size() < cap) sink.write(b, 0, Math.min(n, cap - sink.size()));
+    /** 始终抽干管道；达到 cap 后只丢弃，避免子进程阻塞而错过超时。 */
+    private static final class OutputPump extends Thread {
+        private final InputStream stream;
+        private final int cap;
+        private final ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        private boolean truncated;
+
+        OutputPump(InputStream stream, int cap) {
+            super("exec-pump");
+            this.stream = stream;
+            this.cap = cap;
+            setDaemon(true);
+        }
+
+        public void run() {
+            try {
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = stream.read(b)) > 0) {
+                    synchronized (sink) {
+                        if (cap < 0) {
+                            sink.write(b, 0, n);
+                        } else if (sink.size() < cap) {
+                            int kept = Math.min(n, cap - sink.size());
+                            sink.write(b, 0, kept);
+                            if (kept < n) truncated = true;
+                        } else {
+                            truncated = true;
                         }
                     }
-                } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {
+                truncated = true;
             }
-        });
+        }
+
+        void markTruncated() {
+            truncated = true;
+        }
+
+        byte[] bytes() {
+            synchronized (sink) { return sink.toByteArray(); }
+        }
+
+        boolean truncated() {
+            synchronized (sink) { return truncated; }
+        }
     }
 
     private static boolean deleteTree(File f) {
