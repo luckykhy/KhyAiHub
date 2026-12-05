@@ -221,6 +221,8 @@
 |`[DESIGN-GIT-001] Git 工作流规范.md`|Git 工作流|在产|
 |`[DESIGN-GIT-002] Commit Message 规范.md`|Commit 信息格式|在产|
 |`[DESIGN-GIT-003] Git 自动化治理规范.md`|Git 提交/分支/文件组织与自动化治理|在产|
+|`[DESIGN-GIT-004] 提交时机规范.md`|提交时机判据（规则 `PROCESS-009`）|在产|
+|`[DESIGN-GIT-005] Git 分支与远端治理规范.md`|Git 分支/远端/推送治理（规则 `PROCESS-015`）|在产|
 |`[DESIGN-DOC-001] 文档结构规范.md`|文档结构（§12 规范骨架 ≤150 行、§13 中文排版）|在产|
 |`[DESIGN-DOC-002] AI 指令文件标准.md`|AI 指令文件的预算·真源·死指针·优先级登记（规则 `DOCS-003`）|在产|
 |`[DESIGN-DOC-003] README 内容规范.md`|README 不得成为第二真源：禁项表、T0/T1/T2 档位（规则 `DOCS-004`）|在产|

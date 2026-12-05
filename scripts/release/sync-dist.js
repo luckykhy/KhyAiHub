@@ -29,7 +29,8 @@ const { execFileSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const STATE_REL = 'docs/10_规范/registry/DIST-SYNC.json';
-const DIST_REMOTE = 'khyaihub-ssh';
+// 发布链默认走 origin（与旧 khyaihub-ssh 同仓，语义等价）；需要时经 KHY_DIST_REMOTE 覆盖。
+const DIST_REMOTE = (process.env.KHY_DIST_REMOTE || 'origin').trim();
 const DIST_BRANCH = 'main';
 
 const args = process.argv.slice(2);

@@ -87,11 +87,11 @@ function runGit(cmd) {
   }
 }
 
-// 无上游可用时的显式基准候选（按优先级）。前两个引用指向同一提交，是主线的历史标记；
-// origin/main 自 2026-11-08 改指 KhyAiHub（无关历史，merge-base 为空，会被跳过），
-// 保留它只为旧拓扑的机器。本地 main 不入选：refs/replace 会扭曲它的 merge-base。
+// 无上游可用时的显式基准候选（按优先级）。khy-mirror 已于 2026-12 退役，
+// 改以 origin/main 为首选；origin/archive/full-history 是旧拓扑的历史标记兜底。
+// 本地 main 不入选：refs/replace 会扭曲它的 merge-base。
 const LOCAL_BASE_CANDIDATES = [
-  'refs/remotes/khy-mirror/main',
+  'refs/remotes/origin/main',
   'refs/remotes/origin/archive/full-history',
   'origin/main',
 ];

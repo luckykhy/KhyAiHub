@@ -6,11 +6,11 @@ nature: 约束为主
 scope: 全部贡献者（含 AI 代理）的 git 操作
 priority: P0
 trigger: 任何 commit 或 push 之前
-constraint: "禁止直接在主干开发；禁止 AI 自动 commit/push，必须用户明确点头。"
-grants: "见约束边界：授权在用户明确指示后提交与推送。"
-benefit: "不会被 AI 静默改动仓库历史；主干始终是可信基线。"
+constraint: "禁止直接在主干开发。AI 可在分支上、门禁全绿时自行 commit；push 必须用户明确点头。"
+grants: "三条件齐备时 AI 可自行 commit：① 门禁 0 error ② 非主干分支 ③ 显式路径清单（禁止 git add -A）。push 不在授权范围内，必须用户明确点头。"
+benefit: "AI 的提交始终落在分支、门禁全绿、范围显式；push 仍由人把关，远端历史不会被 AI 静默改写。"
 exception: 无
-version: "1.0.0 (2026-09-15)"
+version: "1.1.0 (2026-11-27)"
 status: active
 ssot: "CLAUDE.md#一红线-r1-r4（R1）"
 formerly: R1
@@ -29,15 +29,15 @@ owner: governance-team
 
 ## 约束
 
-禁止直接在主干开发；禁止 AI 自动 commit/push，必须用户明确点头。
+禁止直接在主干开发。AI 可在分支上、门禁全绿时自行 commit；push 必须用户明确点头。
 
 ## 授予权力
 
-见约束边界：授权在用户明确指示后提交与推送。
+三条件齐备时 AI 可自行 commit：① 门禁 0 error ② 非主干分支 ③ 显式路径清单（禁止 git add -A）。push 不在授权范围内，必须用户明确点头。
 
 ## 提供福利
 
-不会被 AI 静默改动仓库历史；主干始终是可信基线。
+AI 的提交始终落在分支、门禁全绿、范围显式；push 仍由人把关，远端历史不会被 AI 静默改写。
 
 ## 反例
 
@@ -53,4 +53,4 @@ AI 在无人点头的情况下直接 `git commit` / `git push`；或在主干上
 
 ## 版本记录
 
-- 1.0.0 (2026-09-15) 初版 / 迁移自 R1
+- 1.1.0 (2026-11-27) 初版 / 迁移自 R1
