@@ -533,10 +533,10 @@ console.log('\n' + '='.repeat(64));
 
 /**
  * 推送目标。
- * khy-os 有 3 个 remote，强推必须逐个处理，否则镜像会与主仓历史分叉：
- *   origin      ghfast 代理 fetch → GitHub push
- *   khy-mirror  main 的 pushurl 指向 GitHub
- *   gitee       Gitee 镜像
+ * khy-os 现存 2 个 remote，强推必须逐个处理，否则镜像会与主仓历史分叉：
+ *   origin         GitHub（KhyAiHub 权威仓）
+ *   gitee-private  Gitee 私有镜像
+ * （khy-mirror 已于 2026-12 退役，不再作为推送目标。）
  * 用 `--remotes` 显式指定；默认只推 origin，避免误动镜像。
  * 注意 ghfast 是**拉取**代理，推送走 pushurl（GitHub 直连）。
  */
@@ -562,7 +562,7 @@ if (!PUSH) {
   pushCmds.forEach((c) => console.log(`     ${c}`));
   if (PUSH_REMOTES.length === 1) {
     console.log('\n   ③ 镜像远端（需另行显式指定，默认不动）：');
-    console.log(`     npm run strip:ai-attribution -- --push --remotes=origin,khy-mirror,gitee`);
+    console.log(`     npm run strip:ai-attribution -- --push --remotes=origin,gitee-private`);
   }
   console.log('\n   ⚠  用 --force-with-lease 而非 --force：前者在远端有意外更新时会拒绝。');
   console.log(`   ⚠  本次改写了 ${localBranches.length} 个分支，远端同名的都要推，否则名单清不干净。`);

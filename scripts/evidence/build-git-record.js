@@ -73,7 +73,7 @@ const branchCount = tryGit(['for-each-ref', '--format=%(refname)', 'refs/heads']
 // 全分支触及的统计口径：逐引用遍历、按提交哈希去重；不可读的引用（旧血统损伤对象）计入「跳过」。
 const ALL_REFS = (() => {
   const heads = tryGit(['for-each-ref', '--format=%(refname)', 'refs/heads']).split('\n').filter(Boolean);
-  const remoteMains = ['refs/remotes/origin/main', 'refs/remotes/khy-mirror/main', 'refs/remotes/gitee/main']
+  const remoteMains = ['refs/remotes/origin/main', 'refs/remotes/gitee-private/main', 'refs/remotes/gitee/main']
     .filter((r) => tryGit(['rev-parse', '--verify', '--quiet', r]).trim());
   return [...heads, ...remoteMains];
 })();
@@ -122,7 +122,7 @@ for (const t of TAGS) {
 // ── 4. 证据源（实时计数）───────────────────────────────────────────────────
 const remotes = [
   ['origin/main', tryGit(['rev-parse', '--short=10', 'refs/remotes/origin/main']).trim()],
-  ['khy-mirror/main', tryGit(['rev-parse', '--short=10', 'refs/remotes/khy-mirror/main']).trim()],
+  ['gitee-private/main', tryGit(['rev-parse', '--short=10', 'refs/remotes/gitee-private/main']).trim()],
   ['gitee/main', tryGit(['rev-parse', '--short=10', 'refs/remotes/gitee/main']).trim()],
 ];
 const backupRefs = tryGit(['for-each-ref', '--format=%(refname:short)', 'refs/heads/backup'])

@@ -2,7 +2,7 @@
 
 > **索引总领文件** · 本目录唯一入口 · 排序首位 · 结构遵循 [MGMT-STD-001] 第三章
 >
-> 逐条规则卡，格式依据 [MGMT-STD-008] §1。共 101 张，覆盖 §3.1 十大域。
+> 逐条规则卡，格式依据 [MGMT-STD-008] §1。共 104 张，覆盖 §3.1 十大域。
 >
 > **本目录全部文件由 `node scripts/docs/gen-rules-cards.js` 生成，禁止手改。**
 > 字段真源是 `docs/10_规范/registry/RULES-REGISTRY.json`；正文原文在各卡 `ssot` 指向的位置。
@@ -66,7 +66,7 @@
 | [LAYOUT-006] 仓库层级可发现性.md | 仓库层级可发现性 | P1 / draft |
 | [LAYOUT-007] 三态目录立体分层.md | 三态目录立体分层 | P1 / draft |
 | [LAYOUT-008] 数据事实单一真源与影子副本归并.md | 数据事实单一真源与影子副本归并 | P1 / active |
-### MEMORY（4 张）
+### MEMORY（5 张）
 
 | 文件名(含编号) | 核心职责(10字内) | 状态 |
 | --- | --- | --- |
@@ -74,7 +74,8 @@
 | [MEMORY-002] persistent 记录要素.md | persistent 记录要素 | P1 / active |
 | [MEMORY-003] 指定读写入口.md | 指定读写入口 | P1 / active |
 | [MEMORY-004] session 生命周期清除.md | session 生命周期清除 | P1 / active |
-### PROCESS（18 张）
+| [MEMORY-005] 记忆层级表单一真源.md | 记忆层级表单一真源 | P1 / active |
+### PROCESS（19 张）
 
 | 文件名(含编号) | 核心职责(10字内) | 状态 |
 | --- | --- | --- |
@@ -94,13 +95,15 @@
 | [PROCESS-011] 规范-实现变更判定.md | 规范-实现变更判定 | P1 / active |
 | [PROCESS-013] 构建与交付依赖须原生官方源.md | 构建与交付依赖须原生官方源 | P1 / active |
 | [PROCESS-014] 可交付性基线.md | 可交付性基线 | P1 / active |
+| [PROCESS-015] Git 分支与远端治理.md | Git 分支与远端治理 | P1 / active |
 | [PROCESS-101] 贡献者规则提案权.md | 贡献者规则提案权 | P2 / active |
 | [PROCESS-102] 下一步最该做什么决策标准.md | 下一步最该做什么决策标准 | P1 / draft |
-### RUNTIME（14 张）
+### RUNTIME（15 张）
 
 | 文件名(含编号) | 核心职责(10字内) | 状态 |
 | --- | --- | --- |
 | [AGENT-001] 子智能体交接契约.md | 子智能体交接契约 | P1 / active |
+| [AGENT-003] 人在环交互与工具审批统一契约.md | 人在环交互与工具审批统一契约 | P1 / active |
 | [OPS-002] Graceful Shutdown 规范.md | Graceful Shutdown 规范 | P2 / active |
 | [RUNTIME-001] 零硬编码.md | 零硬编码 | P1 / active |
 | [RUNTIME-002] 状态透明.md | 状态透明 | P1 / active |
