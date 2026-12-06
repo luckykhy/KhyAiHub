@@ -47,6 +47,7 @@ function loadConfig() {
 
 const cfg = loadConfig();
 const SKIP_DIRS = new Set(cfg.skipDirs || []);
+const SKIP_PATHS = (cfg.skipPaths || []).map((p) => String(p).replace(/\\/g, '/'));
 const SCAN_EXTS = new Set(cfg.scanExtensions || []);
 const EXEMPT_MARKER = String(cfg.exemptMarker || 'naming-guard: exempt');
 const EXEMPT_MAX_LINE = Number(cfg.exemptMarkerMaxLine || 40);
@@ -81,19 +82,22 @@ const DEFINITION_CARRIER_EXEMPT = new Map(
   ]),
 );
 
-function isExempt(relPath) {
+function isExempt(relPath, rawText) {
   if (SELF_PATHS.has(relPath)) return null;
   if (DEFINITION_CARRIER_EXEMPT.has(relPath)) return DEFINITION_CARRIER_EXEMPT.get(relPath);
-  let raw;
-  try {
-    raw = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
-  } catch {
-    return null;
+  let raw = rawText;
+  if (typeof raw !== 'string') {
+    try {
+      raw = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
+    } catch {
+      return null;
+    }
   }
-  const head = raw.split(/\r?\n/).slice(0, EXEMPT_MAX_LINE).join('\n');
+  const headLines = raw.split(/\r?\n/, EXEMPT_MAX_LINE);
+  const head = headLines.join('\n');
   if (!head.includes(EXEMPT_MARKER)) return null;
   // 抽取理由：标记之后到行尾
-  const line = head.split(/\r?\n/).find((l) => l.includes(EXEMPT_MARKER)) || '';
+  const line = headLines.find((l) => l.includes(EXEMPT_MARKER)) || '';
   const reason = line.slice(line.indexOf(EXEMPT_MARKER) + EXEMPT_MARKER.length).replace(/-->|\*\//g, '').trim();
   return reason;
 }
@@ -112,6 +116,8 @@ function walk(dir, out = []) {
   }
   for (const e of entries) {
     const full = path.join(dir, e.name);
+    const relPath = rel(full);
+    if (SKIP_PATHS.some((p) => relPath === p || relPath.startsWith(`${p}/`))) continue;
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
       walk(full, out);
@@ -143,7 +149,14 @@ const seenLegacyEnv = new Set();
 function scanFile(abs) {
   const relPath = rel(abs);
   scanned++;
-  const exemptReason = isExempt(relPath);
+  let raw = '';
+  try {
+    raw = fs.readFileSync(abs, 'utf8');
+  } catch {
+    return;
+  }
+  const lines = raw.split(/\r?\n/);
+  const exemptReason = isExempt(relPath, raw);
   if (exemptReason !== null) {
     exemptions.push({ file: relPath, reason: exemptReason || '(未写理由)' });
     if (!exemptReason) {
@@ -151,7 +164,6 @@ function scanFile(abs) {
         '豁免标记缺少理由 —— 豁免必须说明「为什么这里必须保留错误命名」。');
     }
   }
-  const lines = linesOf(abs);
   lines.forEach((text, i) => {
     if (exemptReason === null) {
       METHOD_RE.lastIndex = 0;

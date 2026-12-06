@@ -363,14 +363,48 @@ function shouldIgnore(filePath) {
 // shrinks silently reads as "everything passed" when it never looked.
 const scanNotices = [];
 
+// `git ls-files -s` used to be spawned once per directory from
+// isSubmoduleGitlink() below. On Windows that dominated the whole gate
+// (726 dirs × ~63ms ≈ 46s of a 60s scan). Load every tracked entry once and
+// answer from memory; the old per-directory regex matched when ANY mode-160000
+// entry was at or below the queried path, which the exact-or-descendant check
+// preserves without a spawn per directory.
+let _gitlinkEntries = null;
+function _loadGitlinkEntries() {
+  if (_gitlinkEntries) return _gitlinkEntries;
+  _gitlinkEntries = new Set();
+  try {
+    const out = cp.execFileSync('git', ['ls-files', '-s'], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    for (const line of out.split(/\r?\n/)) {
+      const m = /^160000\s+[0-9a-f]+\s+\d+\t(.+)$/.exec(line);
+      if (m) _gitlinkEntries.add(m[1].replace(/\\/g, '/'));
+    }
+  } catch {
+    /* git unavailable → empty set; the .git fallback below still applies */
+  }
+  return _gitlinkEntries;
+}
+
 function isSubmoduleGitlink(relPath) {
   // Mode 160000 marks a gitlink: a nested repository whose contents belong to
   // that repo and are governed by its own gates. `git diff --name-only` reports a
   // changed submodule as ONE directory path, so recursing into it walked the
   // submodule's untracked, .gitignore'd virtualenv and reported library
   // docstrings as this repo's violations.
-  const gitPath = String(relPath).replace(/\\/g, '/');
-  if (/^160000\s/m.test(run(`git ls-files -s -- "${gitPath}"`))) return true;
+  const gitPath = String(relPath).replace(/\\/g, '/').replace(/\/+$/, '');
+  const entries = _loadGitlinkEntries();
+  if (entries.has(gitPath)) return true;
+  const prefix = gitPath && gitPath !== '.' ? `${gitPath}/` : '';
+  if (prefix) {
+    for (const entry of entries) {
+      if (entry.startsWith(prefix)) return true;
+    }
+  }
   // Fallback: a nested clone that was never registered as a gitlink still is not
   // this repo's source.
   return fs.existsSync(path.join(path.resolve(cwd, relPath), '.git'));

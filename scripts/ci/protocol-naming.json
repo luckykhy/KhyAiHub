@@ -83,6 +83,9 @@
   "acpTransportFile": "runtime/node/backend/src/services/acpTransport.js",
   "acpSchemaFile": "runtime/node/backend/src/contracts/acp/acp-message.schema.json",
   "scanExtensions": [".js", ".cjs", ".mjs", ".ts", ".tsx", ".vue", ".md", ".json", ".yml", ".yaml"],
+  "skipPaths": [
+    "works/data"
+  ],
   "skipDirs": [
     ".git",
     "node_modules",
