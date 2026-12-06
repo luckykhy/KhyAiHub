@@ -11,7 +11,7 @@ const vm = require('vm');
 const root = process.cwd();
 const targets = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ['services/backend', 'services/ai-backend', 'runtime/substrate/platform/packages', 'delivery/channel/web/ai-frontend', 'scripts'];
+  : ['runtime/node/backend', 'runtime/node/ai-backend', 'runtime/substrate/platform/packages', 'delivery/channel/web/ai-frontend', 'scripts'];
 
 const validExts = new Set(['.js', '.cjs', '.mjs']);
 const ignoreDirs = new Set([

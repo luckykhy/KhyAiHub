@@ -141,3 +141,19 @@ test('empty target exits zero with an explicit message', () => {
     cleanup(dir);
   }
 });
+
+test('default targets point at real source trees', () => {
+  // Regression: the default list once named migration-era paths
+  // (services/backend, services/ai-backend) that no longer exist, so the gate
+  // silently scanned only a fraction of the repo and reported green.
+  const repoRoot = path.join(__dirname, '..', '..');
+  const r = cp.spawnSync(process.execPath, [GATE], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: { ...process.env },
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const m = /Checked (\d+) JavaScript files/.exec(r.stdout);
+  assert.ok(m, `expected a scan count, got: ${r.stdout}`);
+  assert.ok(Number(m[1]) > 5000, `default scan found only ${m[1]} files`);
+});

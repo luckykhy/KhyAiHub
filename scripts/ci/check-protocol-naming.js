@@ -82,9 +82,20 @@ const DEFINITION_CARRIER_EXEMPT = new Map(
   ]),
 );
 
+// 生成的全量 token 盘点表（FLAG-SURFACE.json 等）不是源码，也不是规则载体：
+// 它由工具枚举仓库里所有名字，必然列出被禁名。按路径豁免并打印理由，既避免把
+// 盘点当违规，也避免 skipPaths 静默吞掉（豁免必须可审计）。
+const GENERATED_INVENTORY_EXEMPT = new Map(
+  (cfg.generatedInventoryExempt || []).map((entry) => [
+    String((entry && entry.file) || '').replace(/\\/g, '/'),
+    String((entry && entry.reason) || ''),
+  ]),
+);
+
 function isExempt(relPath, rawText) {
   if (SELF_PATHS.has(relPath)) return null;
   if (DEFINITION_CARRIER_EXEMPT.has(relPath)) return DEFINITION_CARRIER_EXEMPT.get(relPath);
+  if (GENERATED_INVENTORY_EXEMPT.has(relPath)) return GENERATED_INVENTORY_EXEMPT.get(relPath);
   let raw = rawText;
   if (typeof raw !== 'string') {
     try {

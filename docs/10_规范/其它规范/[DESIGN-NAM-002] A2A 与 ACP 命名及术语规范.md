@@ -75,7 +75,7 @@
 
 | 前缀 | 归属 | 规则 |
 |------|------|------|
-| `KHY_A2A_*` | **标准 A2A** | 新增需登记进 `scripts/ci/protocol-naming.json` 的 `a2aEnvAllowlist`。当前白名单：`KHY_A2A_ENABLED`、`KHY_A2A_PUBLIC_URL`、`KHY_A2A_API_KEY`、`KHY_A2A_AGENT_VERSION`、`KHY_A2A_TIMEOUT_MS`、`KHY_A2A_LEGACY_AGENT_JSON` |
+| `KHY_A2A_*` | **标准 A2A** | 新增需登记进 `scripts/ci/protocol-naming.json` 的 `a2aEnvAllowlist`。当前白名单：`KHY_A2A_ENABLED`、`KHY_A2A_PUBLIC_URL`、`KHY_A2A_API_KEY`、`KHY_A2A_AGENT_VERSION`、`KHY_A2A_TIMEOUT_MS`、`KHY_A2A_LEGACY_AGENT_JSON`、`KHY_A2A_STRICT_TASK_STATE`、`KHY_A2A_EXECUTOR`、`KHY_A2A_MAX_ITERATIONS` |
 | `KHY_ACP_*` | **私有 ACP** | 私有方言的**新增**环境变量一律用此前缀 |
 
 **已知遗留冲突（登记在案，P2 修复）**：`KHY_A2A_ENABLED` 目前被**两个子系统**
