@@ -12,9 +12,10 @@ benefit: "「层级混乱」不再复发：人只有一个地方查记忆在哪�
 exception: "N 非层禁地行登记的是「不许再当层用」的位置，不计入 markdown 记忆根计数。"
 version: "1.0.0 (2026-11-27)"
 status: active
-ssot: "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers"
+ssot: "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md §7"
 formerly: 无
 owner: backend-team
+enforcement: "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers / scripts/ci/check-memory-schema.js"
 ---
 
 # [MEMORY-005] 记忆层级表单一真源
@@ -25,7 +26,7 @@ owner: backend-team
 >
 > **字段真源**是 `docs/10_规范/registry/RULES-REGISTRY.json`（GOV-TOOL-006 校验），
 > 本文件由 `node scripts/docs/gen-rules-cards.js` 生成，**禁止手改**（同 [MGMT-STD-007] R6 对 .html 孪生件的约束）。
-> 正文原文在 `ssot` 指向的位置：docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers。
+> 正文原文在 `ssot` 指向的位置：docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md §7。
 
 ## 约束
 
