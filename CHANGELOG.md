@@ -5,6 +5,23 @@ All notable changes to khy OS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.1
+
+khy OS 1.3.1:四协议互转反代——`khy proxy` 可同时以 OpenAI / Anthropic / Responses / Gemini 线格式收发，入站与出站任意组合。
+
+### Highlights
+
+- **四种入站线格式**：`/v1/chat/completions`、`/v1/messages`（含 `count_tokens`）、`/v1/responses`、`/v1beta/models/{m}:generateContent|:streamGenerateContent|:countTokens`；错误体按入站协议成帧，Gemini SSE 不含 `[DONE]`。
+- **四种出站线格式**：新增 Gemini 原生上游（`x-goog-api-key` / Vertex Bearer / `:generateContent` URL 组装），cc-switch 卡片的 `apiFormat: gemini` 自动走协议桥；`relay_api` 协议识别加入 `gemini`。
+- **自用通路**：`KHY_SELF_VIA_PROXY=1` + `KHY_SELF_PROXY_MODEL` 可让 `khy ai` 经本地网关出站；网关进程内自动关闭该通路，回落到 relay/pool 的自代理请求直接 400 防套娃。
+- **安全默认**：默认只绑 loopback（非回环须 `KHY_PROXY_ALLOW_NONLOCAL=1` 且启用 HTTPS）；令牌文件落盘后收紧为属主可见（Windows 走 `icacls`，失败降级不阻断）。
+- **端点发现修复**：`proxy_server_runtime.json` 补写 `endpoint` 字段，cc-switch 代理模式与自用客户端不再依赖手填 `KHY_PROXY_ENDPOINT`。
+
+### Compatibility
+
+- 安装 / 升级:`pip install -U khy-os` 或 `npm install -g @khy-os/khy-os`;`khy --version` 应报告 `1.3.1`。
+
+---
 ## 1.3.0
 
 khy OS 1.3.0:终端过程披露——仪式链中间事件从「压成 spinner 一行」变为「可折叠、可展开」。
