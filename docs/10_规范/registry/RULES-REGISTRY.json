@@ -1137,7 +1137,8 @@
       "exception": "N 非层禁地行登记的是「不许再当层用」的位置，不计入 markdown 记忆根计数。",
       "version": "1.0.0 (2026-11-27)",
       "formerly": "无",
-      "ssot": "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers",
+      "ssot": "docs/10_规范/DESIGN-MEM/[DESIGN-MEM-006] 记忆与维护元数据生命周期规范.md §7",
+      "enforcement": "docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json memoryLayers / scripts/ci/check-memory-schema.js",
       "owner": "backend-team",
       "gate": "pr",
       "paths": [
