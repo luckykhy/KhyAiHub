@@ -1,10 +1,46 @@
 # [RESEARCH-030] khyaihub 是否适合 rust-anything 重写
 
-> 日期：2026-12-06　状态：调研结论（未实施）
+> 日期：2026-12-06　状态：已裁决——**不进行 Rust 重写**；替代方案已落地（见 §0 与 §3.1）
 > 对象：本仓 `runtime/node/backend/`、`scripts/`、`apps/khyos-desktop/`、`delivery/`
 > 工具：[rust-anything](https://github.com/erkamyaman/rust-anything)（按行为录制、逐函数迁移、每步对比）
 > 方法：只读测量 + 既有实测报告对账 + 工具能力/约束核对；不改任何运行时代码
 > 定位：技术选型评估，不替代任何设计真源；结论供后续立卡/排期裁决
+
+---
+
+## 0. 决策记录（ADR 摘要，2026-12-06）
+
+| 项 | 内容 |
+|---|---|
+| **决策** | **不做 khyaihub 的 Rust 重写**，包括整仓迁移与 rust-anything 式逐函数迁移；只保留「仓级纯函数工具 / CPU-bound 且可批量」为未来候选，必须先 `bench` 证明 >1.5–2x 再谈 |
+| **状态** | 已裁决（用户 2026-12-06 授权「由你帮我裁决」）；替代方案已落地并推送：`cdb933793..c542011d1` |
+| **影响面** | 无运行时代码被 Rust 替换；六个门禁在 JS 内提速并保持 findings 等价；B8 直启入口改为钉 `KHY_DATA_HOME` |
+
+### 0.1 理由（每条都有本机测量或工具约束支撑）
+
+1. **主链路在等网络，不在执行 JS**：一轮真实对话 260.7s，工具耗时中位数 2.32%、P75 6.81%，两次 gateway idle timeout 各 60s，最终模型只跑 1.284s。换语言对这条链路≈0 收益。
+2. **TUI 首帧慢在模块解析与同步 IO**：首帧 6.2s，阻塞窗口 CPU 74.6% 是 Node 模块解析/编译 + 同步文件 IO，空闲仅 3.7%。这是启动/打包架构问题，不是 JS 执行速度问题。
+3. **DB 慢在同步阻塞，不是 JS 慢**：28MB `sessions.db` 的 `PRAGMA quick_check` 单次 450–550ms，better-sqlite3 是同步 C 扩展；正解是 worker thread/子进程。
+4. **门禁慢在进程 spawn，不是 regex/CPU**：`check-agent-rules` 60.3s 中约 46s 是 726 次 git spawn；`check-node-syntax` 42s 是 828 次 `node --check` spawn。JS 内修掉 spawn 后分别 **2.4s / 0.54s**，剩余收益 <2s。
+5. **Rust 没有数量级优势**：同工作量纯扫描（4838 文件 / 1.34M 行）Node 508ms vs Rust release 387ms，仅 **1.3x**，瓶颈在 I/O 与 Windows 文件系统。
+6. **rust-anything 的前提与本仓不符**：它假设存在可重复、CPU 密集、接口窄、可录制的函数；本仓主链路含 SSE/取消/超时/重试/降级/守卫，`record` 要真跑模型（花钱、不确定、有副作用），Windows 无 fork 使 record/diff 还要 WSL，跨 bridge 逐次调用还可能比 JIT 更慢。
+
+### 0.2 被否决的选项
+
+- 整仓 Rust 重写；用 rust-anything 迁移 `toolUseLoopCore` / `replSession` / gateway adapters；
+- 用 Rust 重写 Ink TUI 或 Electron 桌面；
+- 用 Rust 替换 SQLite 层来「解决」同步阻塞；
+- 为上下文压缩、token 估算、SSE 代理做 Rust；
+- 立即做 Rust `app front-door`（先评估 daemon：常驻 Node + 薄客户端通常更简单、更一致）。
+
+### 0.3 重新评估的触发条件
+
+- 完成 esbuild 单文件 bundle、BootScreen 静态首帧、同步 IO 后台化、daemon 之后，TUI 首帧仍 >2s **且** profile 显示热点在 JS 执行而非解析/IO；
+- 出现真正 CPU-bound、可批量、接口窄的工具，且 JS 侧优化后仍有 >2x 的实测余量；
+- SSE/网关变成多租户高并发服务端，且实测上游不再是瓶颈；
+- rust-anything 补齐 Windows 的 record/diff，或提供可复现的 bridge 基准证明逐调用不劣化。
+
+> 详情与复现命令见 §2（实测账本）、§3.1（门禁修复与 parity）、§4（不适合组件）、§7（明确不做）。
 
 ---
 
