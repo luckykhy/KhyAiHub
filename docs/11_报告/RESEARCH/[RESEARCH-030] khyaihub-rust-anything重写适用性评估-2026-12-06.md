@@ -71,8 +71,8 @@ rust-anything 的模型是「按行为录制 → 逐函数迁移 → 每步和�
 | `check-agent-rules` | 60.3s（4819 文件） | `isSubmoduleGitlink()` 对**每个目录** spawn 一次 `git ls-files -s`：726 目录 × ~63ms ≈ 46s | 启动时一次 `git ls-files -s` 建 mode-160000 集合，按「等于或位于该路径之下」查表 | **2.4s**（25x） |
 | `check-node-syntax` | 42s（默认 828 文件；8106 文件按 51ms/文件外推约 7 分钟） | 每个文件 spawn 一次 `node --check` | `vm.compileFunction`（CJS，允许顶层 `return`）+ `vm.SourceTextModule`（ESM，缺失时自动带 `--experimental-vm-modules` 重执行）+ 无 flag 时仅对模块文件回落 spawn | **0.54s**（828 文件，78x）/ 1.44s（backend/src 3874 文件）/ 3.37s（8106 文件） |
 
-- 行为等价：`check-agent-rules` 既有测试 **39/39**；修复前后同输入同为 2 error + 5 warning / 4819 files。`check-node-syntax` 新增 `scripts/tests/check-node-syntax.test.js` **8/8**（顶层 return、CJS/ESM 错误、detect-module、显式 package type、无 flag 回落）。
-- **覆盖缺陷（未改，待人裁决）**：`check-node-syntax` 默认 targets 仍是迁移前的 `services/backend`、`services/ai-backend`（磁盘上不存在），实际只扫 828 个文件；真实源码有 8106 个。扩到真实路径会立刻暴露 3 个**已提交**的语法错误（`tests/gateway/envFileImmutability.test.js` 的注释里 `src/**/*.test.js` 的 `**/` 提前闭合了块注释；另两个是带 `__PART3__` / `__CHUNK3__` 占位的截断测试文件）。在修掉/裁决这 3 个文件前，不把默认范围改红。
+- 行为等价：`check-agent-rules` 既有测试 **39/39**；修复前后同输入同为 2 error + 5 warning / 4819 files。`check-node-syntax` 新增 `scripts/tests/check-node-syntax.test.js` **9/9**（顶层 return、CJS/ESM 错误、detect-module、显式 package type、无 flag 回落、默认 targets 必须命中真实源码）。
+- **覆盖缺陷（2026-12-06 已修）**：默认 targets 已从迁移前的 `services/backend`、`services/ai-backend` 换成 `runtime/node/backend`、`runtime/node/ai-backend`，默认扫描 **829 → 8107 文件**；扩范围暴露的 3 个已提交语法错误已处置：`envFileImmutability.test.js` 的块注释 `**/` 提前闭合已改写（并修掉其子 runner 继承 `NODE_TEST_CONTEXT` 导致的零 TAP 假绿），两个带 `__PART3__` / `__CHUNK3__` 的截断测试文件经单修订历史与全仓生成器检索确认无法恢复、从未执行，已删除。
 - **结论修订**：这两个 gate 在修复后已分别降到 2.4s / 0.54s，**不再值得 Rust 重写**；剩余成本主要是读文件与逐行判定，绝对收益 <2s，低于本方案「热点占 wall <5–10% 就不做」的判据。Rust 继续留给真正 CPU 密集、可批量、可行为录制的候选（当前首选仍是 markdown/显示宽度，需先 `bench` 证明 >1.5–2x）。
 - 工具链已就绪（便携 GNU，D 盘）：`RUSTUP_HOME=D:\Portable\2-tools\rust\rustup`、`CARGO_HOME=D:\Portable\2-tools\rust\cargo`、MinGW `D:\Portable\2-tools\mingw64\mingw64\bin`；`D:\Portable\2-tools\rust\env.ps1` / `env.cmd` 一键注入。已用 `cargo new && cargo build && cargo run` 验证。
 - **同工作量的纯扫描基准**（4838 文件 / 1.34M 行，读文件 + 4 个字面量计数）：Node **508ms**，Rust release **387ms**（1.3x）。I/O 主导，Rust 没有数量级优势；这也解释了为什么修复后继续 port 规则引擎的绝对收益很小。
@@ -81,7 +81,7 @@ rust-anything 的模型是「按行为录制 → 逐函数迁移 → 每步和�
 
 | 门禁 | 修复前 | 修复 | 修复后 | 行为等价证据 |
 |---|---|---|---|---|
-| `check-protocol-naming` | 11s，扫 37,933 文件，108 error | 跳过 `works/data`（运行时数据不是源码）；`scanFile` 只读一次并复用文本做豁免判定 | **1.71s**，扫 11,444，32 error | 过滤 `works/data` 后旧/新唯一 finding **30 = 30，lost 0，added 0**；消失的 76 条全部位于 `works/data` |
+| `check-protocol-naming` | 11s，扫 37,933 文件，108 error | 跳过 `works/data`（运行时数据不是源码）；`scanFile` 只读一次并复用文本做豁免判定；再登记两个真实标准 A2A 名、豁免生成物 `FLAG-SURFACE.json` | **1.71s**，扫 11,444，**0 error / 11 exempt**（先降到 32，再清零） | 过滤 `works/data` 后旧/新唯一 finding **30 = 30，lost 0，added 0**；消失的 76 条全部位于 `works/data`；剩余 32 条中 25+6 为真实 A2A env、1 条是生成盘点的幽灵名 |
 | `check-ssot-data` | 3.4s | 缓存 `git ls-files` / untracked；6 轮指纹 grep 合并为 1 次 `git grep -e ...` | **1.70s** | 统计逐项相同（134 语料 / 358 指纹 / 13 事实 / 8 镜像 / 2 影子副本），findings **2 = 2** |
 | `check-litter` | 3.2s | 符号链接扫描与临时名扫描合并为一次遍历；只对目录/junction 调 `readlinkSync` | **1.44s** | 输出与旧实现一致（对照时仅剩的 finding 是 `runtime/node/backend/.khy` 影子目录） |
 | `check-no-emoji` | 4s | 纯 ASCII 行快速返回；无 `\u` 转义的行跳过转义判定 | **2.74s** | **1190 = 1190**，lost 0 / added 0，`byCriterion` 完全一致（1184/5/1） |
@@ -94,7 +94,9 @@ rust-anything 的模型是「按行为录制 → 逐函数迁移 → 每步和�
 2. 「同工作量 Rust 扫描会显著更快」——不成立。4838 文件 / 1.34M 行的读文件+计数字面量，Node 508ms vs Rust 387ms（1.3x）；瓶颈在 I/O 与 Windows 文件系统，不在指令。
 3. 「先做 `record` 再迁移规则引擎是最短路径」——顺序应反过来：先做**同一进程内的纯函数化 + 去 spawn + 去重复遍历**，再测量剩余成本是否值得 Rust。本轮六个门禁全部按此顺序在 JS 内完成，无需 Rust。
 
-> 顺带发现（B8，未在本轮改代码）：以 `runtime/node/backend` 为 cwd 启动 `server.js` 会在源码树里造 `runtime/node/backend/.khy/khyquant/data/khy-quant.db`。本轮在端口 3000 上发现一个 15:07 启动的孤儿 `node server.js` 持有该库；已停进程并将影子目录归档到 `works/data/khy/T4-transient/tmp/housekeeping/20261206-shadow-runtime-node-backend/`。只要 `server.js` 仍按 cwd 解析数据家，从 backend 目录启动就会复发——需要单独裁决是否修 writer（属 B8 根因治理，不在本次门禁性能改动内）。
+**四项遗留裁决（2026-12-06）**：① 语法门先修 3 个文件再把默认范围扩到真实 5 根（8107 文件 0 error）；② B8 直启入口钉 dataHome（migrations/seed/reset 等直连入口列为后续）；③ protocol-naming 登记真实 A2A 名 + 豁免生成物，32→0 error；④ 按 B7 做 PATCH 1.3.1→1.3.2，CHANGELOG 如实覆盖本批 4 个提交。落地提交：`51a063e21`（门禁与测试）、`4879d5c49`（B8）、`43ab62c19`（bump）、`4ddfddebf`（CLAUDE 版本表）；均未 push。
+
+> 顺带发现与处置（B8）：现场不是「`server.js` 按 cwd 解析」——`@khy/shared/config/database` 在无 data-home env 时按 `__dirname` 上溯得到 `backendRoot`，再兜底到 `<backendRoot>/.khy/khyquant/data/khy-quant.db`；正常 `khy` CLI 已由 `src/bootstrap/init.js` 在 spawn 前钉住 `KHY_DATA_HOME`，真正复现路径是 **绕过 CLI 直启**（`cd runtime/node/backend && node server.js`，以及 migrations/seed 等直连数据库的脚本）。本轮已停掉端口 3000 上持有影子库的孤儿 `node server.js`，并将影子目录归档到 `works/data/khy/T4-transient/tmp/housekeeping/20261206-shadow-runtime-node-backend/`（归档库 720,896 字节、50 张表，不是空壳，删除前需核对唯一行）。代码侧新增 `src/bootstrap/pinDataHome.js` 并接到 `backend/server.js` 与 `ai-backend/server.js`：显式 `SQLITE_DB_PATH` / `DB_PATH` / `KHY_APP_HOME` / `KHY_DATA_HOME` / `KHYQUANT_DATA_HOME` 优先，既有 legacy 库只告警不静默切换；隔离探针（`KHY_PROJECT_DATA_HOME=temp`）验证 SQLite 落在临时数据家且不再生成 `backend/.khy`。migrations / seed / reset-database / test-db-connection 等直连入口仍未钉选，作为后续单独事项（`reset-database --force` 若统一钉选需先加备份/拒绝保护）。
 
 ---
 
