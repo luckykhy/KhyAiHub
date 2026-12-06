@@ -209,6 +209,16 @@ function createBeatTracker(options) {
     /**
      * 预热起点：把 Ink 挂载**之前**就已完成的一批拍标记为 done。
      * 用于让首帧直接显示 ✓，而不是让用户看着已完成的工作转圈。
+     *
+     * **不广播**（preload 专属，done()/fail() 照常 notify）。原因不是省一次通知，
+     * 而是广播本身在启动时序上就是错的：
+     *   `tui/app.js` 先用同一个 ink 实例挂一棵预热 `<BootScreen>`，再用**同一个
+     *   React root** `render(<App/>)` 替换根元素。替换发生在 App 的 render 期，
+     *   此刻旧 BootScreen 仍挂载且仍订阅着 —— 若 preload 在这里 notify，就会在
+     *   「渲染 App 时更新 BootScreen」，React 直接报
+     *   `Cannot update a component (BootScreen) while rendering a different component (App)`。
+     * 且该通知没有受益者：preload 的语义是「渲染器挂载前的追认」，之后挂载的
+     * BootScreen 在 `useState(() => src.beats)` 里直接读到结果，首帧就是 ✓。
      */
     preload(ids) {
       if (!Array.isArray(ids)) return 0;
@@ -222,7 +232,6 @@ function createBeatTracker(options) {
           n += 1;
         }
       });
-      if (n > 0) notify();
       return n;
     },
     /** 订阅变更；返回退订函数。 */

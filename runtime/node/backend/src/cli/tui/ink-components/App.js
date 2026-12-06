@@ -1920,9 +1920,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // 全部发生在 Ink 挂载**之前**，所以现在由真实工作点上报 ——
   //   env/auth/session  → bin/khy.js 的引导各阶段
   //   workspace         → replSession 的信任闸门之后
-  // 这里保留 preload 是 liveness 保证：这四拍结构上不可能在 Ink 之后才完成，
-  // 万一某条分支漏报，首帧仍显示 ✓ 而不是让用户看着已完成的工作转圈。
-  // preload 幂等（已终态的拍跳过），StrictMode 双渲染安全。
+  // liveness 兜底：这四拍结构上不可能晚于 Ink；漏报时首帧仍显示 ✓。
+  // preload 幂等/StrictMode 安全，且**不得 notify** —— 同一 root 上正顶替
+  // tui/app.js 的预热 <BootScreen>，广播即报「渲染 App 时更新 BootScreen」（见 startupBeats）。
   const _bootPrimedRef = React.useRef(false);
   if (!_bootPrimedRef.current) {
     _bootPrimedRef.current = true;

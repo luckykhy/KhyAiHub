@@ -92,6 +92,25 @@ test('preload 幂等：已终态的拍不重复计数', () => {
   assert.equal(t.preload(['env', 'auth']), 1);
 });
 
+test('preload 不广播：render 期预热不得触发订阅者 setState', () => {
+  // 回归锁：App.js 在 render 体内调 preload，而 tui/app.js 的预热 <BootScreen>
+  // （同一个 React root）此刻仍挂载且仍订阅着。preload 若 notify，就是在
+  // 「渲染 App 时更新 BootScreen」——
+  //   Cannot update a component (BootScreen) while rendering a different component (App)
+  // 预热结果由之后挂载的 BootScreen 在 useState 初值里直接读到，不需要通知。
+  const t = createBeatTracker();
+  let hits = 0;
+  t.subscribe(() => {
+    hits += 1;
+  });
+  assert.equal(t.preload(['env', 'auth', 'workspace', 'session']), 4);
+  assert.equal(hits, 0, 'preload 是挂载前预热起点，不得广播');
+  assert.equal(t.get('env').status, STATUS.DONE);
+  // 对照：done() 仍必须广播（实时进度依赖它）。
+  t.done('render');
+  assert.equal(hits, 1);
+});
+
 test('订阅：变更时收到通知，退订后不再收到', () => {
   const t = createBeatTracker();
   let hits = 0;
