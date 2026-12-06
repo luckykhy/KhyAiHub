@@ -8,6 +8,10 @@
  * Keeps proxy process alive across one-shot CLI invocations.
  */
 
+// Marks this process as the gateway itself. selfProxyClient refuses to run when
+// set, so a stray env can never make the proxy call its own inbound endpoint.
+process.env.KHY_PROXY_SERVER_ACTIVE = '1';
+
 const proxy = require('../src/services/gateway/proxyServer');
 
 function parsePort(argv) {

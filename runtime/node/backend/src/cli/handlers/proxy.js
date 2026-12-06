@@ -925,10 +925,29 @@ function loadProxyRuntime() {
   }
 }
 
+function buildRuntimeEndpoint(runtime = {}) {
+  const host = String(runtime.host || '127.0.0.1');
+  const httpPort = Number(runtime.httpPort);
+  const httpsPort = Number(runtime.httpsPort);
+  if (runtime.httpsOnly !== true && Number.isFinite(httpPort) && httpPort > 0) {
+    return `http://${host}:${httpPort}`;
+  }
+  if (Number.isFinite(httpsPort) && httpsPort > 0) {
+    return `https://${host}:${httpsPort}`;
+  }
+  if (Number.isFinite(httpPort) && httpPort > 0) {
+    return `http://${host}:${httpPort}`;
+  }
+  return '';
+}
+
 function saveProxyRuntime(runtime) {
   try {
     fs.mkdirSync(KHY_DIR, { recursive: true });
-    fs.writeFileSync(PROXY_RUNTIME_FILE, JSON.stringify(runtime, null, 2), 'utf-8');
+    // Keep the discovery field even before the daemon rewrites this file:
+    // ccSwitch proxy mode reads doc.endpoint and does not derive it.
+    const payload = { ...runtime, endpoint: runtime.endpoint || buildRuntimeEndpoint(runtime) };
+    fs.writeFileSync(PROXY_RUNTIME_FILE, JSON.stringify(payload, null, 2), 'utf-8');
   } catch {
     /* best effort */
   }
