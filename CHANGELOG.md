@@ -5,6 +5,23 @@ All notable changes to khy OS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.2
+
+khy OS 1.3.2:CI 门禁提速与数据家收口——门禁去掉逐文件/逐目录进程开销，直启 server 不再在源码树里分叉第二棵数据树。
+
+### Highlights
+
+- **CI 门禁去掉进程级开销**（`check-agent-rules` / `check-node-syntax` 等 6 个守卫）：`check-agent-rules` 60.3s→2.4s（每目录一次 `git ls-files -s` 改为启动时一次）、`check-node-syntax` 42s→0.54s（每文件 `node --check` 改为进程内 vm 解析）；`protocol-naming` / `ssot-data` / `litter` / `no-emoji` 同步降到 1.4–2.7s。每个守卫都与旧实现逐项对比过 findings，判据输出不变。
+- **语法门开始扫描真实源码**：默认 targets 从迁移前的 `services/backend` / `services/ai-backend` 改为 `runtime/node/backend` / `runtime/node/ai-backend`，默认扫描 829→8107 文件；修复被死路径掩盖的块注释语法错误，并删除两个从未执行、无法恢复的截断测试文件。
+- **协议命名守卫清零**：生成物 `FLAG-SURFACE.json` 按「生成盘点表」豁免并打印理由；`KHY_A2A_EXECUTOR` / `KHY_A2A_MAX_ITERATIONS` 登记为标准 A2A 白名单，`check-protocol-naming` 32 error→0。
+- **B8 数据家收口**：新增 `pinDataHome`，`backend/server.js` 与 `ai-backend/server.js` 直启时在首个数据库 require 前钉住 `KHY_DATA_HOME`；显式 DB 路径 / data-home 环境变量仍优先，既有 legacy 影子库只告警、不静默吞掉。
+- **change-watch 只在 khy 源码树内监视**：不再把无关工作区的改动误归因给模型。
+
+### Compatibility
+
+- 安装 / 升级:`pip install -U khy-os` 或 `npm install -g @khy-os/khy-os`;`khy --version` 应报告 `1.3.2`。
+
+---
 ## 1.3.1
 
 khy OS 1.3.1:四协议互转反代——`khy proxy` 可同时以 OpenAI / Anthropic / Responses / Gemini 线格式收发，入站与出站任意组合。
