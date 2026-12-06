@@ -1956,6 +1956,60 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     }
   }, COLD_RENDER_BUDGET_MS);
 
+  // ── 启动根替换：不得在渲染 App 时更新已挂载的 BootScreen ────────────────────
+  //
+  // 2026-12-06 用户实测（截图）：启动屏上方打印
+  //   Cannot update a component (`BootScreen`) while rendering a different component (`App`)
+  // 根因在 tui/app.js 的两步渲染：先挂一棵预热 <BootScreen>，再用**同一个 React root**
+  // （同一 ink 实例 / 同一 stdout）render(<App/>) 顶替根元素。替换发生在 App 的 render
+  // 期，旧 BootScreen 仍挂载且仍订阅着节拍真源 —— 此时任何 notify 都会变成
+  // 「渲染 App 时更新 BootScreen」。修复：startupBeats.preload() 不再广播。
+  //
+  // 为什么必须在这里（而不是只有 startupBeats 单测）：单测只锁「preload 不 notify」这条
+  // 契约；能炸出来的现场只有「BootScreen 已挂载 + App 渲染期调用预热」这一条路 ——
+  // 与 T-051 的判据同理（挂载期错误只有裸挂完整组件树能炸出来）。
+  //
+  // 正向对照（不驻留仓库）：同一时序调 beats.done() 而非 preload() 时，React 必报
+  // 原警告 —— 2026-12-06 探针实测已证（works/data/khy/T4-transient/tmp/
+  // probe-bootscreen-render-warning.js 的 control 模式，与 silent 模式 0/1 对照）。
+  test('启动根替换：预热 BootScreen → App 顶替同一 root，不得出现 render 期跨组件 setState 警告', async () => {
+    const App = require('../../src/cli/tui/ink-components/App');
+    const { BootScreen } = require('../../src/cli/tui/ink-components/BootScreen');
+    const stdout = fakeStdout();
+    const stdin = fakeStdin();
+    const warnings = [];
+    const origError = console.error;
+    console.error = (...args) => {
+      warnings.push(args.map((a) => String(a)).join(' '));
+    };
+    try {
+      // 1) 预热帧：与 tui/app.js:409 同形（独立根树、同一 stdout）。
+      ink.render(React.createElement(BootScreen, {}), {
+        stdout,
+        stdin,
+        exitOnCtrlC: false,
+        patchConsole: false,
+      });
+      // 等 passive effect 落定 —— BootScreen 的 useBeats 订阅在这里建立。
+      await new Promise((resolve) => setTimeout(resolve, 80));
+
+      // 2) 同一 ink 实例 / 同一 root 顶替根元素：与 tui/app.js:427 同形。
+      const instance = ink.render(React.createElement(App, { options: {} }), {
+        stdout,
+        stdin,
+        exitOnCtrlC: false,
+        patchConsole: false,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      instance.unmount();
+    } finally {
+      console.error = origError;
+    }
+
+    const cross = warnings.filter((w) => /Cannot update a component/.test(w));
+    expect(cross).toEqual([]);
+  }, COLD_RENDER_BUDGET_MS);
+
   // ── 启动横幅的「更新时间 + 来源」行 ──────────────────────────────────────
   describe('WelcomeBanner 更新行', () => {
     const bannerFrame = async (extra) => stripAnsi(
