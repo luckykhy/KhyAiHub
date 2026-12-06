@@ -62,6 +62,22 @@ const canonicalEnvPath = process.env.KHY_ENV_FILE
   : path.resolve(__dirname, '.env');
 require('dotenv').config({ path: canonicalEnvPath });
 
+// ── B8: pin the single data home before anything can resolve the shared DB ──
+// Direct `node server.js` bypasses bin/khy.js, which normally pins
+// KHY_DATA_HOME. Without this, @khy/shared falls back to backend/.khy and
+// forks a second state tree inside the checkout. Established legacy DBs are
+// reported rather than switched silently (see src/bootstrap/pinDataHome.js).
+try {
+  const { pinDataHome } = require('./src/bootstrap/pinDataHome');
+  pinDataHome({
+    legacyRoot: __dirname,
+    getDataHome: require('./src/utils/dataHome').getDataHome,
+    warn: (msg) => console.warn(msg),
+  });
+} catch {
+  /* fail-soft: shared config keeps its previous fallback */
+}
+
 // ── Shadow startup-phase FSM (observability only, zero behavior change) ──
 // Fail-soft + optional: the stateMachine module must never break server boot.
 // Mounted on `process` so diagnostics can read it from anywhere.
