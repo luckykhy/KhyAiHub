@@ -3,14 +3,26 @@
   "_generated": "deterministic (no timestamp)",
   "layering": [
     {
+      "file": "src/services/a2a/executor.js",
+      "line": 59,
+      "target": "../../cli/ai",
+      "rule": "R1-layering"
+    },
+    {
       "file": "src/services/aiManagementChatHttp.js",
-      "line": 199,
+      "line": 559,
       "target": "../cli/toolResultSummary",
       "rule": "R1-layering"
     },
     {
+      "file": "src/services/aiManagementChatHttp.js",
+      "line": 586,
+      "target": "../cli/writeDiffRows",
+      "rule": "R1-layering"
+    },
+    {
       "file": "src/services/aiManagementServer.js",
-      "line": 144,
+      "line": 150,
       "target": "../cli/ai",
       "rule": "R1-layering"
     },
@@ -24,6 +36,18 @@
       "file": "src/services/domain/messaging/channels/ilinkDispatcher.js",
       "line": 94,
       "target": "../../../../cli/ai",
+      "rule": "R1-layering"
+    },
+    {
+      "file": "src/services/domain/network/amoo/amooCliPlan.test.js",
+      "line": 180,
+      "target": "../../../../cli/commandManifest",
+      "rule": "R1-layering"
+    },
+    {
+      "file": "src/services/domain/network/amoo/amooCliPlan.test.js",
+      "line": 183,
+      "target": "../../../../cli/handlers/amoo",
       "rule": "R1-layering"
     },
     {
@@ -51,137 +75,142 @@
       "rule": "R1-layering"
     },
     {
-      "file": "src/services/healEscalationService.js",
-      "line": 487,
-      "target": "../cli/handlers/publish",
+      "file": "src/services/tool/loop/outcomeReflection.js",
+      "line": 36,
+      "target": "../../../cli/toolPrefaceVoice",
       "rule": "R1-layering"
     },
     {
       "file": "src/services/tool/toolUseLoopCore.js",
-      "line": 143,
-      "target": "../../cli/toolPrefaceVoice",
+      "line": 31,
+      "target": "../../cli/aiRequestParsers",
       "rule": "R1-layering"
     }
   ],
   "godFiles": [
     {
       "file": "src/cli/replSession.js",
-      "loc": 13917,
+      "loc": 14615,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/tool/toolUseLoopCore.js",
-      "loc": 10794,
+      "loc": 10731,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/tui/ink-components/App.js",
-      "loc": 7867,
+      "loc": 9167,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/gateway/aiGatewayGenerateMethod.js",
-      "loc": 6987,
+      "loc": 7986,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/aiChatCore.js",
-      "loc": 5226,
+      "loc": 4786,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/tui/hooks/useQueryBridge.js",
-      "loc": 4505,
+      "loc": 4740,
       "rule": "R2-god-file"
     },
     {
       "file": "src/utils/flagRegistry/index.js",
-      "loc": 4042,
+      "loc": 4051,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/aiManagementServer.js",
-      "loc": 3781,
+      "loc": 4006,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/tool/toolCalling.js",
-      "loc": 3705,
+      "loc": 3835,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/gateway/adapters/claudeAdapter.js",
-      "loc": 3504,
+      "loc": 3680,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/router.js",
-      "loc": 3412,
-      "rule": "R2-god-file"
-    },
-    {
-      "file": "src/constants/prompts.js",
-      "loc": 3252,
-      "rule": "R2-god-file"
-    },
-    {
-      "file": "src/services/gateway/adapters/codexAdapter.js",
-      "loc": 3169,
+      "loc": 3563,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/gateway/proxyServer.js",
-      "loc": 3106,
+      "loc": 3560,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/constants/prompts.js",
+      "loc": 3401,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/services/gateway/adapters/codexAdapter.js",
+      "loc": 3173,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/services/multiFreeService.js",
+      "loc": 3152,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/tool/toolUseLoopHelpers.js",
-      "loc": 3090,
+      "loc": 3122,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/modelTrainingService.js",
-      "loc": 3035,
+      "loc": 3110,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/localBrainService.js",
-      "loc": 2991,
+      "loc": 3007,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/gateway/adapters/traeAdapter.js",
-      "loc": 2939,
+      "loc": 2953,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/handlers/proxy.js",
-      "loc": 2862,
+      "loc": 2881,
       "rule": "R2-god-file"
     },
     {
       "file": "src/cli/handlers/gateway.js",
-      "loc": 2778,
-      "rule": "R2-god-file"
-    },
-    {
-      "file": "src/cli/routerDispatchOps.js",
-      "loc": 2763,
+      "loc": 2871,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/khyUpgradeRuntime.js",
-      "loc": 2669,
+      "loc": 2805,
       "rule": "R2-god-file"
     },
     {
-      "file": "src/services/gateway/aiGateway.js",
-      "loc": 2667,
+      "file": "src/cli/routerDispatchOps.js",
+      "loc": 2789,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/agenticHarnessService.js",
-      "loc": 2662,
+      "loc": 2789,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/services/gateway/aiGateway.js",
+      "loc": 2753,
       "rule": "R2-god-file"
     },
     {
@@ -190,18 +219,28 @@
       "rule": "R2-god-file"
     },
     {
-      "file": "src/services/multiFreeService.js",
-      "loc": 2627,
+      "file": "src/services/domain/network/phone/phoneBridgeClient.js",
+      "loc": 2653,
       "rule": "R2-god-file"
     },
     {
       "file": "src/tasks/largeTaskRuntimeStore.js",
-      "loc": 2614,
+      "loc": 2635,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/services/domain/network/phone/phoneBridgeClient.test.js",
+      "loc": 2632,
       "rule": "R2-god-file"
     },
     {
       "file": "src/services/webSearchService.js",
       "loc": 2568,
+      "rule": "R2-god-file"
+    },
+    {
+      "file": "src/tools/AgentTool/index.js",
+      "loc": 2543,
       "rule": "R2-god-file"
     }
   ],
@@ -235,8 +274,6 @@
         "src/cli/handlers/gatewayStatusView.js",
         "src/cli/handlers/proxy.js",
         "src/cli/handlers/proxySwitchProfiles.js",
-        "src/cli/handlers/publish.js",
-        "src/cli/handlers/review.js",
         "src/cli/hudRenderer.js",
         "src/cli/renderTheme.js",
         "src/cli/spinner.js",
@@ -244,12 +281,14 @@
         "src/cli/toolResultSummary.js",
         "src/cli/writeDiffRows.js",
         "src/constants/prompts.js",
+        "src/coordinator/processAgent.js",
         "src/coordinator/taskBoard.js",
         "src/coordinator/workerAgent.js",
         "src/jobs/cronScheduler.js",
         "src/routes/aiGatewayAdmin.js",
         "src/routes/modelMesh.js",
         "src/services/agentCommunicationService.js",
+        "src/services/agentContext.js",
         "src/services/agenticHarnessService.js",
         "src/services/agnesProvisioner.js",
         "src/services/aiManagementChatHttp.js",
@@ -276,6 +315,8 @@
         "src/services/desktopControl/index.js",
         "src/services/domain/agents/agentFs/agentFsService.js",
         "src/services/domain/catalog/toolUseLoop/loopDetector.js",
+        "src/services/domain/config/ccSwitch/store.js",
+        "src/services/domain/deploy/restore/restoreSnapshot.js",
         "src/services/domain/desktop/desktopControl/a11yTreeProvider.js",
         "src/services/domain/desktop/desktopControl/backendDetector.js",
         "src/services/domain/desktop/desktopControl/formFiller.js",
@@ -291,7 +332,15 @@
         "src/services/domain/network/externalApps/_shared.js",
         "src/services/domain/network/externalApps/appModelImporter.js",
         "src/services/domain/network/externalApps/claudeCodeAdapter.js",
+        "src/services/domain/network/externalApps/commandCodeAdapter.js",
+        "src/services/domain/network/externalApps/cozeAdapter.js",
+        "src/services/domain/network/externalApps/deepseekTuiAdapter.js",
+        "src/services/domain/network/externalApps/geminiCliAdapter.js",
+        "src/services/domain/network/externalApps/openclawAdapter.js",
         "src/services/domain/network/externalApps/opencodeAdapter.js",
+        "src/services/domain/network/externalApps/reasonixAdapter.js",
+        "src/services/domain/network/externalApps/ycodeAdapter.js",
+        "src/services/domain/network/externalApps/zcodeAdapter.js",
         "src/services/domain/network/updateAdapters/portableAdapter.js",
         "src/services/domain/project/management/index.js",
         "src/services/domain/project/management/resources/apiKeys.resource.js",
@@ -300,6 +349,7 @@
         "src/services/domain/session/session/sessionForestService.js",
         "src/services/domain/trajectory/trajectoryReplay/replayLedger.js",
         "src/services/expandModelService.js",
+        "src/services/externalApps/index.js",
         "src/services/gateway/adapters/apiAdapter.js",
         "src/services/gateway/adapters/claudeAdapter.js",
         "src/services/gateway/adapters/cliToolAdapter.js",
@@ -322,6 +372,7 @@
         "src/services/gateway/customProviderVision.js",
         "src/services/gateway/customerRegistry.js",
         "src/services/gateway/desktopIntentInterceptor.js",
+        "src/services/gateway/envPinValidator.js",
         "src/services/gateway/failureExplainer.js",
         "src/services/gateway/modelCatalogGraph.js",
         "src/services/gateway/modelEntryCollection.js",
@@ -369,14 +420,20 @@
         "src/services/sessionPersistence.js",
         "src/services/sessionSearchIndex.js",
         "src/services/sourceHealService.js",
+        "src/services/subAgentOrchestrator.js",
+        "src/services/subAgentTaskReassign.js",
         "src/services/syntheticToolLayer.js",
         "src/services/tasteService.js",
         "src/services/teachingService.js",
         "src/services/telemetryService.js",
+        "src/services/tool/effectiveToolSurface.js",
         "src/services/tool/loop/approval.js",
+        "src/services/tool/loop/circuitBreaker.js",
         "src/services/tool/loop/interrupt.js",
         "src/services/tool/loop/toolNames.js",
         "src/services/tool/loop/toolOutput.js",
+        "src/services/tool/loop/toolUseBlockHistory.js",
+        "src/services/tool/toolAccessGateway.js",
         "src/services/tool/toolCallParser.js",
         "src/services/tool/toolCalling.js",
         "src/services/tool/toolCallingBuiltins.js",
@@ -386,6 +443,7 @@
         "src/services/tool/toolUseLoop.js",
         "src/services/tool/toolUseLoopCore.js",
         "src/services/tool/toolUseLoopHelpers.js",
+        "src/services/toolAccessGateway.js",
         "src/services/toolCallParser.js",
         "src/services/toolCalling.js",
         "src/services/toolCallingPermissions.js",
@@ -398,6 +456,7 @@
         "src/services/visionRoutingTruth.js",
         "src/services/voiceService.js",
         "src/services/worktreeManager.js",
+        "src/services/zcodeCatalogImporter.js",
         "src/tools/AgentTool/index.js",
         "src/tools/TodoWriteTool/index.js",
         "src/tools/_taskStore.js",
@@ -419,6 +478,13 @@
       "members": [
         "src/memdir/memdir.js",
         "src/memdir/paths.js"
+      ],
+      "rule": "R3-cycle"
+    },
+    {
+      "members": [
+        "src/services/gateway/modelRouter.js",
+        "src/services/gateway/modelRouterSingle.js"
       ],
       "rule": "R3-cycle"
     },

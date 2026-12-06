@@ -51,6 +51,7 @@ const openclawAdapter = require('../../network/externalApps/openclawAdapter');
 const cozeAdapter = require('../../network/externalApps/cozeAdapter');
 const traeAppAdapter = require('../../network/externalApps/traeAppAdapter');
 const proxyAccess = require('./proxyAccess');
+const clientEndpoints = require('./clientEndpoints');
 
 /**
  * Preflight a card for an app: return a human-readable verdict on whether the
@@ -161,6 +162,12 @@ async function applyCardToApp(card, app, opts = {}) {
       proxyEndpoint: access.proxyEndpoint,
       poolKey,
     });
+    // Per-app base-URL shape: Claude Code / Gemini take the origin, Codex and
+    // the OpenAI-style CLIs need /v1. Direct mode is untouched.
+    writeCard = {
+      ...writeCard,
+      baseUrl: clientEndpoints.endpointForApp(app, writeCard.baseUrl),
+    };
     key = access.proxyToken; // agent 侧只拿到网关令牌，绝不写 provider 真实 key
     proxyInfo = {
       endpoint: access.proxyEndpoint,

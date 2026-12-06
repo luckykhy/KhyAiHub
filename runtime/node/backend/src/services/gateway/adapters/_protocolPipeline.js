@@ -18,8 +18,8 @@
  *   // ... make HTTP request with body ...
  *   const result = handler.parseJsonResponse(rawResponse);
  *
- * Supported protocols: openai, anthropic, codewhisperer
- * (codex, cli-stream-json deferred to later phases)
+ * Supported protocols: openai, anthropic, codewhisperer, responses, gemini
+ * (cli-stream-json deferred to later phases)
  *
  * Dependencies: _messageBuilder, _toolSchemaConverter, _imageCompat,
  *               _openaiSseStream, _anthropicSseStream
@@ -37,6 +37,7 @@ const {
 const { repairToolUsePairing, parseCWStreamEvents } = require('./_cwStreamParser');
 const { attachImagesToOpenAIMessages, toAnthropicImageBlocks } = require('./_imageCompat');
 const { resolveMessages } = require('./_messageBuilder');
+const { createGeminiHandler } = require('./_geminiHandler');
 const {
   anthropicToOpenAI,
   openAIToolCallsToAnthropic,
@@ -393,6 +394,12 @@ function _createAnthropicHandler(adapterName) {
       if (options.temperature != null) {
         body.temperature = options.temperature;
       }
+      // Anthropic has no native "none" tool_choice; the only faithful wire form
+      // is to send no tools at all. Without this the model may still call a tool
+      // on requests that explicitly forbade it.
+      if (String(options.toolChoice || options.tool_choice || '') === 'none') {
+        delete body.tools;
+      }
       _applyAnthropicSamplingParams(body, options);
 
       return { body, system };
@@ -727,6 +734,7 @@ function _createResponsesHandler(adapterName) {
   };
 }
 
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
@@ -756,6 +764,8 @@ function createProtocolHandler({
       return _createCWHandler(adapterName);
     case 'responses':
       return _createResponsesHandler(adapterName);
+    case 'gemini':
+      return createGeminiHandler(adapterName, _createOpenAIHandler);
     default:
       throw new Error(
         `_protocolPipeline: unsupported protocol "${protocol}" (adapter: ${adapterName})`
