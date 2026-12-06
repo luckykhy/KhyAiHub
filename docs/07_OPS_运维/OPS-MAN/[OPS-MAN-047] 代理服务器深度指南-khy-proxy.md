@@ -1,7 +1,7 @@
 <!-- 文档分类: OPS-MAN-047 | 阶段: 运维 | 原路径: docs/07_OPS_运维/OPS-MAN/[OPS-MAN-047] 代理服务器深度指南-khy-proxy.md -->
 # 代理服务器深度指南（`khy proxy`）
 
-> `khy proxy` 是 KHY 的 **HTTP 反向代理服务器**——把网关里可用的模型对外暴露成标准 API（Anthropic / OpenAI 协议）。Claude Code、Codex、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。
+> `khy proxy` 是 KHY 的 **HTTP 反向代理服务器**——把网关里可用的模型对外暴露成标准 API（OpenAI / Anthropic / Responses / Gemini 四种线格式，入站与出站可任意组合互转）。Claude Code、Codex、Gemini CLI、各类 IDE 把自己的 base URL 指向它即可用上 KHY 的全部适配器。本文把它的全部子命令讲清楚，命令均可直接照抄。
 >
 > 默认监听 `127.0.0.1:9100`（`PROXY_PORT` 改端口、`PROXY_HOST` 改绑定地址）。实现：`runtime/node/backend/src/cli/handlers/proxy.js` + `runtime/node/backend/src/services/gateway/proxyServer.js`。
 
@@ -39,7 +39,28 @@ PROXY_PORT=8080 khy proxy start      # 换端口
 export ANTHROPIC_BASE_URL=http://127.0.0.1:9100
 export ANTHROPIC_API_KEY=khy-你的token        # 或 Authorization: Bearer khy-...
 # OpenAI 风格客户端：OPENAI_BASE_URL=http://127.0.0.1:9100/v1
+# Codex / Responses：base_url=http://127.0.0.1:9100/v1
+# Gemini CLI：base URL=http://127.0.0.1:9100（客户端自己拼 /v1beta/models/<m>:generateContent）
 ```
+
+### 入站协议与端点
+
+| 入站 | 方法 / 路径 | 流式 |
+| --- | --- | --- |
+| OpenAI Chat | `POST /v1/chat/completions` | `data: … / [DONE]` |
+| Anthropic Messages | `POST /v1/messages` | `event: …` |
+| Responses API | `POST /v1/responses` | `event: response.*` |
+| Gemini | `POST /v1beta/models/<m>:generateContent` | 非流式 |
+| Gemini | `POST /v1beta/models/<m>:streamGenerateContent?alt=sse` | Gemini SSE（无 `[DONE]`） |
+| 计数 | `POST /v1/messages/count_tokens`、`POST /v1beta/models/<m>:countTokens` | 本地近似值，不上游 |
+
+出站协议由上游配置决定：`RELAY_API_SERVICE_TYPE` / 端点形态选择 `openai`、`anthropic`、`responses` 或 `gemini`；`apiFormat: gemini` 的 cc-switch 卡片会自动桥接到 Gemini 原生线格式。错误体按入站协议回写（OpenAI `{error:{message}}`、Anthropic `{type:'error',…}`、Gemini `{error:{code,status,…}}`）。
+
+### 安全默认
+
+- 只绑 loopback（`127.0.0.1`）。要暴露到局域网必须同时满足 `KHY_PROXY_ALLOW_NONLOCAL=1` 与启用 HTTPS。
+- 鉴权始终强制；`proxy_server_auth.json` 以属主可见权限落盘（Windows 走 `icacls`，失败降级不阻断启动）。
+- 自身经本地代理（可选，默认关）：`KHY_SELF_VIA_PROXY=1 KHY_SELF_PROXY_MODEL=api:<pool>:<model> khy ai "…"`。代理进程内 `KHY_PROXY_SERVER_ACTIVE=1` 会禁用该通路，且带 `x-khy-self-proxy: 1` 的请求若被路由回 relay/pool 上游会直接 400，避免套娃。
 
 **配置 / 状态文件**：`~/.khyquant/proxy.json`（配置）、`~/.khyquant/proxy_server_runtime.json`（运行时/PID）、`~/.khyquant/proxy_certs/`（自签证书）；多租户令牌库 `proxy_server_auth.json`（位于数据主目录，默认 `~/.khy/`）。
 
