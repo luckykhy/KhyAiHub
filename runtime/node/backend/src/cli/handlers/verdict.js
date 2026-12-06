@@ -183,7 +183,13 @@ async function handleVerdict(subCommand, args = [], options = {}, deps = {}) {
       return 1;
     }
     if (!result || result.changed === false) {
-      printInfo('未侦测到新的 khy 源码改动（工作树自上次以来未变，或改动已判定过）。');
+      if (result && result.reason === 'not-khy-source') {
+        printInfo('当前目录不在 khy 源码树内 —— 改动监视只覆盖 khy 源码，故不侦测、不注入。');
+      } else if (result && result.reason === 'tree-too-large') {
+        printInfo('改动树条目过多（不像一次针对 khy 源码的编辑）—— 已跳过，不逐文件归因。');
+      } else {
+        printInfo('未侦测到新的 khy 源码改动（工作树自上次以来未变，或改动已判定过）。');
+      }
     }
     // 落盘后回落到 show 渲染最新记录。
   }

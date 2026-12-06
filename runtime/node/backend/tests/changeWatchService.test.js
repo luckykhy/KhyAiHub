@@ -299,13 +299,36 @@ test('auto-resolved projectDir anchors to git top-level (gate on); byte-reverts 
     fs.mkdirSync(sub, { recursive: true });
     const realTop = fs.realpathSync(top); // git rev-parse returns realpath-resolved
 
-    // gate on (default): cwd in a subdir → projectDir anchored to the repo top-level.
+    // scope gate on (default): a non-khy temp repo is NOT a khy source tree → raw cwd, silent.
+    // (Before the scope gate this anchored to the git top — that fallback is exactly the bug:
+    // it turned any user workspace into "khy source".)
     const on = svc.create({ env: { KHYQUANT_CWD: sub } });
-    assert.equal(on._projectDir, realTop, 'gate-on must anchor subdir cwd to repo top');
+    assert.equal(on._projectDir, sub, 'non-khy workspace must not be treated as khy source');
+
+    // legacy git-top anchoring is still reachable with the scope gate off.
+    // (git's --show-toplevel may emit forward slashes on Windows → compare normalized.)
+    const legacy = svc.create({ env: { KHYQUANT_CWD: sub, KHY_CHANGE_WATCH_KHY_SOURCE: 'off' } });
+    assert.equal(path.resolve(legacy._projectDir), path.resolve(realTop), 'scope gate off → git-top anchoring unchanged');
 
     // gate off: byte-revert to today's behavior (raw cwd, unanchored).
-    const off = svc.create({ env: { KHYQUANT_CWD: sub, KHY_CHANGE_WATCH_REPO_ROOT: 'off' } });
+    const off = svc.create({
+      env: {
+        KHYQUANT_CWD: sub,
+        KHY_CHANGE_WATCH_KHY_SOURCE: 'off',
+        KHY_CHANGE_WATCH_REPO_ROOT: 'off',
+      },
+    });
     assert.equal(off._projectDir, sub, 'gate-off must keep the raw subdir cwd');
+
+    // a real khy source tree: the detected monorepo root wins over the outer git top.
+    const backend = path.join(top, 'runtime', 'node', 'backend');
+    fs.mkdirSync(backend, { recursive: true });
+    fs.writeFileSync(path.join(backend, 'package.json'), '{"name":"khy-os-backend"}', 'utf8');
+    // fresh cwd (the earlier probe above cached `sub` as a non-khy dir).
+    const sub2 = path.join(sub, 'nested');
+    fs.mkdirSync(sub2, { recursive: true });
+    const khy = svc.create({ env: { KHYQUANT_CWD: sub2 } });
+    assert.equal(khy._projectDir, path.resolve(top), 'khy root detected and used');
 
     // explicit deps.projectDir is always respected verbatim (existing tests + deliberate callers).
     const explicit = svc.create({ projectDir: '/repo', env: { KHYQUANT_CWD: sub } });
@@ -515,4 +538,136 @@ test('delta: files only leaving the dirty set → baseline advances silently (no
   assert.equal(r.changed, false);
   assert.equal(r.baseline, 'baseline-advanced');
   assert.equal(validateCalls, 0, 'nothing validated when only removals occur');
+});
+
+// ── 作用域门:只监视 khy 源码树(修「仓外 cwd 的整棵工作区被当成 khy 源码」)──────
+const os = require('node:os');
+const fs = require('node:fs');
+const pathMod = require('node:path');
+
+function makeKhySourceTree() {
+  const root = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'khy-cw-src-'));
+  const backend = pathMod.join(root, 'runtime', 'node', 'backend');
+  fs.mkdirSync(backend, { recursive: true });
+  fs.writeFileSync(
+    pathMod.join(backend, 'package.json'),
+    JSON.stringify({ name: 'khy-os-backend', version: '0.0.0' }),
+    'utf8',
+  );
+  return root;
+}
+
+test('_khySourceGateEnabled: default-on; {0,false,off,no} disable', () => {
+  assert.equal(svc._khySourceGateEnabled({}), true);
+  assert.equal(svc._khySourceGateEnabled(undefined), true);
+  for (const off of ['0', 'false', 'off', 'no', 'OFF']) {
+    assert.equal(svc._khySourceGateEnabled({ KHY_CHANGE_WATCH_KHY_SOURCE: off }), false, `off=${off}`);
+  }
+});
+
+test('_isKhySourceRoot / _detectKhySourceRoot: strict marker only, walk up from subdir', () => {
+  const root = makeKhySourceTree();
+  const bare = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'khy-cw-notsrc-'));
+  try {
+    assert.equal(svc._isKhySourceRoot(root), true);
+    assert.equal(svc._isKhySourceRoot(bare), false);
+    const sub = pathMod.join(root, 'runtime', 'node', 'backend', 'src', 'cli');
+    fs.mkdirSync(sub, { recursive: true });
+    assert.equal(svc._detectKhySourceRoot(sub), pathMod.resolve(root), 'subdir cwd → khy source root');
+    assert.equal(svc._detectKhySourceRoot(bare), null, 'non-khy cwd → null (silent)');
+    // a package.json with the wrong name must not qualify.
+    fs.writeFileSync(pathMod.join(root, 'runtime', 'node', 'backend', 'package.json'), '{"name":"other"}', 'utf8');
+    assert.equal(svc._isKhySourceRoot(root), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(bare, { recursive: true, force: true });
+  }
+});
+
+test('non-khy cwd → watcher is silent: no git detection, no validation, no injection, no timer', async () => {
+  const bare = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'khy-cw-outside-'));
+  try {
+    let detected = 0;
+    let validateCalls = 0;
+    let storeReads = 0;
+    const w = svc.create({
+      env: { KHYQUANT_CWD: bare },
+      detectChanges: () => { detected++; return { files: ['a.json'], signature: 's' }; },
+      validate: () => { validateCalls++; return { syntax: [], guards: [] }; },
+      store: {
+        write: () => {},
+        read: () => { storeReads++; return { directive: '[SYSTEM: stale]', verdict: 'incorrect', ackedBy: [] }; },
+      },
+      logger: () => {},
+    });
+
+    const r = await w.checkOnce();
+    assert.equal(r.changed, false);
+    assert.equal(r.reason, 'not-khy-source');
+    assert.equal(detected, 0, 'must not even run git detection in an unrelated workspace');
+    assert.equal(validateCalls, 0);
+
+    // A stale record from another cwd must never be injected (nor even read).
+    assert.equal(w.consumePendingInjection(), null);
+    assert.equal(w.pendingFor(), null);
+    assert.equal(storeReads, 0);
+
+    const started = await w.start({ intervalMs: 999999 });
+    assert.equal(started.started, false);
+    assert.equal(started.reason, 'not-khy-source');
+  } finally {
+    fs.rmSync(bare, { recursive: true, force: true });
+  }
+});
+
+test('khy source tree cwd → projectDir anchored to the khy root and detection proceeds', async () => {
+  const root = makeKhySourceTree();
+  try {
+    const sub = pathMod.join(root, 'runtime', 'node', 'backend');
+    const w = svc.create({
+      env: { KHYQUANT_CWD: sub },
+      detectChanges: () => ({ files: ['ok.js'], signature: 'sig-khy' }),
+      validate: () => ({ syntax: [], guards: [] }),
+      store: { write: () => {}, read: () => null },
+      logger: () => {},
+    });
+    assert.equal(w._projectDir, pathMod.resolve(root));
+    const r = await w.checkOnce();
+    assert.equal(r.changed, true);
+    assert.equal(r.verdict.verdict, 'correct');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('scope gate off → byte-revert: non-khy cwd is watched as before', async () => {
+  const bare = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'khy-cw-off-'));
+  try {
+    let detected = 0;
+    const w = svc.create({
+      env: { KHYQUANT_CWD: bare, KHY_CHANGE_WATCH_KHY_SOURCE: 'off' },
+      detectChanges: () => { detected++; return { files: ['a.js'], signature: 's-off' }; },
+      validate: () => ({ syntax: [], guards: [] }),
+      store: { write: () => {}, read: () => null },
+      logger: () => {},
+    });
+    const r = await w.checkOnce();
+    assert.equal(r.changed, true);
+    assert.equal(detected, 1);
+  } finally {
+    fs.rmSync(bare, { recursive: true, force: true });
+  }
+});
+
+test('oversized dirty tree → silent skip (no per-file attribution, no verdict)', async () => {
+  let validateCalls = 0;
+  const { w, records } = makeHarness(
+    [{ files: [], signature: '', tooLarge: 58076 }],
+    () => { validateCalls++; return { syntax: [], guards: [] }; },
+  );
+  const r = await w.checkOnce();
+  assert.equal(r.changed, false);
+  assert.equal(r.reason, 'tree-too-large');
+  assert.equal(validateCalls, 0);
+  assert.equal(records.length, 0);
 });
