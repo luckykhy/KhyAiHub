@@ -75,54 +75,57 @@ function viaGuard(fn) {
   }
 }
 
-function scanLinks() {
-  const hits = [];
-  (function walk(dir, depth) {
+// One traversal for both checks. The old pair walked the tree twice and called
+// readlinkSync on every entry (including regular files) to learn it was not a
+// link; on Windows the throw/catch per entry dominated the gate. Junctions are
+// directories, so only directories need the readlink probe.
+function scanLinksAndTmpNames() {
+  const links = [];
+  const tmps = [];
+  (function walk(dir, depth, linksOn, tmpsOn) {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const full = path.join(dir, e.name);
-      let lst;
-      try { lst = fs.lstatSync(full); } catch { continue; }
-      let target = '';
-      try { target = fs.readlinkSync(full); } catch { /* not a link */ }
-      if (lst.isSymbolicLink() || target !== '') {
-        hits.push({ path: path.relative(ROOT, full).replace(/\\/g, '/'), target });
-      } else if (e.isDirectory() && !SKIP_DIRS.has(e.name) && depth < 8) {
-        walk(full, depth + 1);
+      const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+      let lst = null;
+      if (!e.isSymbolicLink()) {
+        try { lst = fs.lstatSync(full); } catch { continue; }
       }
-    }
-  })(ROOT, 0);
-  return hits;
-}
-
-function scanTmpNames() {
-  const hits = [];
-  (function walk(dir, depth) {
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const full = path.join(dir, e.name);
-      if (full === TRANSIENT || full.startsWith(TRANSIENT + path.sep)) continue;
-      // HK-2 运行时数据只读：works/data 整区不盘点，「应落 T4」只管源码树
-      if (full === RUNTIME_DATA || full.startsWith(RUNTIME_DATA + path.sep)) continue;
-      if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name)) continue;
-        if (depth < 8) walk(full, depth + 1);
-      } else if (TMP_NAME_RE.test(e.name)) {
-        hits.push(path.relative(ROOT, full).replace(/\\/g, '/'));
+      let isLink = e.isSymbolicLink() || (lst ? lst.isSymbolicLink() : false);
+      const isDir = e.isDirectory() || (lst ? lst.isDirectory() : false);
+      if (!isLink && isDir) {
+        // Junction/reparse points are not always reported as symlinks by dirent.
+        try { if (fs.readlinkSync(full) !== '') isLink = true; } catch { /* not a link */ }
       }
+      if (isLink) {
+        let target = '';
+        try { target = fs.readlinkSync(full); } catch { /* keep empty */ }
+        if (linksOn) links.push({ path: rel, target });
+        continue;
+      }
+      if (!isDir) {
+        if (tmpsOn && TMP_NAME_RE.test(e.name)) tmps.push(rel);
+        continue;
+      }
+      const childLinks = linksOn && !SKIP_DIRS.has(e.name) && depth < 8;
+      // HK-2 runtime data is read-only: the tmp-name check never descends there.
+      const inTmpSkip = full === TRANSIENT || full.startsWith(TRANSIENT + path.sep)
+        || full === RUNTIME_DATA || full.startsWith(RUNTIME_DATA + path.sep);
+      const childTmps = tmpsOn && !inTmpSkip && !SKIP_DIRS.has(e.name) && depth < 8;
+      if (childLinks || childTmps) walk(full, depth + 1, childLinks, childTmps);
     }
-  })(ROOT, 0);
-  return hits;
+  })(ROOT, 0, true, true);
+  return { links, tmps };
 }
 
 const findings = [];
 for (const name of viaGuard(rootJunkNames)) findings.push({ kind: 'root-junk', path: name, hint: '根目录白名单外残留，隔离进 T4 housekeeping 并留 manifest' });
 for (const name of viaGuard(rootShadowDirNames)) findings.push({ kind: 'root-shadow-dir', path: name, hint: 'B8 影子数据家，写入方应走 utils/dataHome 解析器' });
 for (const name of viaGuard(subtreeShadowDirNames)) findings.push({ kind: 'shadow-dir-subtree', path: name, hint: 'B8 影子数据家（子目录面），写入方应走 utils/dataHome 解析器' });
-for (const l of scanLinks()) findings.push({ kind: 'junction', path: l.path, target: l.target, hint: '用户裁决禁链接；确认消费方后摘除并记录 mklink 重建命令' });
-for (const p of scanTmpNames()) findings.push({ kind: 'tmp-name', path: p, hint: '临时名文件应落 T4-transient/tmp/' });
+const scanned = scanLinksAndTmpNames();
+for (const l of scanned.links) findings.push({ kind: 'junction', path: l.path, target: l.target, hint: '用户裁决禁链接；确认消费方后摘除并记录 mklink 重建命令' });
+for (const p of scanned.tmps) findings.push({ kind: 'tmp-name', path: p, hint: '临时名文件应落 T4-transient/tmp/' });
 
 const result = { stage: GUARD_STAGE, root: path.basename(ROOT), count: findings.length, findings };
 console.log(JSON.stringify(result, null, 2));

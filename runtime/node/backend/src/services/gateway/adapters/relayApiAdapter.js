@@ -66,6 +66,37 @@ const _responsesHandler = createProtocolHandler({
   protocol: 'responses',
   adapterName: 'relay_api',
 });
+const _geminiHandler = createProtocolHandler({
+  protocol: 'gemini',
+  adapterName: 'relay_api',
+});
+
+/** Strip the internal `api:<pool>:` routing prefix before it reaches a URL. */
+function _bareModelName(model) {
+  return String(model || '').replace(/^api:[^:]+:/, '');
+}
+
+/**
+ * Build a Gemini generateContent URL from whatever shape the provider preset
+ * stored: bare host, /v1beta, /models, Vertex publishers/google, or a full
+ * :generateContent URL.
+ */
+function buildGeminiUrl(endpoint, model, streaming) {
+  const method = streaming ? 'streamGenerateContent' : 'generateContent';
+  const suffix = streaming ? '?alt=sse' : '';
+  const bare = _bareModelName(model);
+  let base = String(endpoint || '').replace(/\/+$/, '');
+  if (/:(?:generateContent|streamGenerateContent)$/.test(base)) {
+    return base.replace(/:(?:generateContent|streamGenerateContent)$/, `:${method}`) + suffix;
+  }
+  if (/\/models$/.test(base) || /\/publishers\/[^/]+$/.test(base)) {
+    return `${base}/${bare}:${method}${suffix}`;
+  }
+  if (/\/v\d+(?:beta\d*)?$/.test(base)) {
+    return `${base}/models/${bare}:${method}${suffix}`;
+  }
+  return `${base}/v1beta/models/${bare}:${method}${suffix}`;
+}
 
 // ── Tool Calling 转换 (Anthropic ↔ OpenAI) ──
 // convertToolsToOpenAI + convertMessagesWithTools eliminated — now handled by
@@ -764,8 +795,19 @@ async function _generateOnce(prompt, options = {}) {
     (serviceType === 'responses' ||
       endpoint.endsWith('/responses') ||
       endpoint.includes('/responses/'));
+  // Gemini native wire (generativelanguage / Vertex). serviceType or apiFormat
+  // is explicit; host / :method suffix is the fallback for hand-written presets.
+  const _apiFormat = String(options.apiFormat || cfg.apiFormat || '').toLowerCase();
+  const isGemini =
+    !isAnthropicNative &&
+    !isResponses &&
+    (serviceType === 'gemini' ||
+      _apiFormat === 'gemini' ||
+      /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|:generateContent|:streamGenerateContent/.test(
+        endpoint
+      ));
   // OpenAI 兼容端点：如果路径不含 /v1，自动补全（防止 https://your-relay/chat/completions 404）
-  if (!isAnthropicNative && !isResponses && !endpoint.match(/\/v\d+$/)) {
+  if (!isAnthropicNative && !isResponses && !isGemini && !endpoint.match(/\/v\d+$/)) {
     endpoint = `${endpoint}/v1`;
   }
   // Responses 端点：若用户只给了基址，自动补 /v1/responses。
@@ -776,7 +818,9 @@ async function _generateOnce(prompt, options = {}) {
     ? `${endpoint}/v1/messages`
     : isResponses
       ? endpoint
-      : `${endpoint}/chat/completions`;
+      : isGemini
+        ? buildGeminiUrl(endpoint, model, !!options.onChunk)
+        : `${endpoint}/chat/completions`;
 
   // ── 跨厂商错配守卫(relayVendorMismatchGuard,门控 KHY_RELAY_VENDOR_GUARD 默认开)──
   // relay_api 用自有 RELAY_API_ENDPOINT + 透传 model,不经 `api` 通道的池解析(wildcardPoolGuard
@@ -898,8 +942,19 @@ async function _generateOnce(prompt, options = {}) {
       temperature: options.temperature,
     });
     body = pipelineResult.body;
+  } else if (isGemini) {
+    // ─── Gemini GenerateContent（generativelanguage / Vertex）───
+    // Messages/tools are resolved by the OpenAI handler, then converted by the
+    // shared converter; tool_choice → toolConfig is handled by the handler.
+    const pipelineResult = _geminiHandler.buildRequestBody(prompt, {
+      ...options,
+      model: _bareModelName(model),
+      stream: useStream,
+      max_tokens: options.maxTokens ?? 8192,
+      temperature: options.temperature,
+    });
+    body = pipelineResult.body;
   } else {
-    // ─── OpenAI 兼容协议（SenseNova、通用中转站）───
     // Delegate message building + tool conversion to protocol pipeline
     // 默认值走 samplingDefaults 叶（懒加载 + fail-soft，理由见叶头注）。
     let _sd;
@@ -1014,11 +1069,21 @@ async function _generateOnce(prompt, options = {}) {
               'anthropic-version': ANTHROPIC_VERSION,
               Accept: useStream ? 'text/event-stream' : 'application/json',
             }
-          : {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${activeKey}`,
-              Accept: useStream ? 'text/event-stream' : 'application/json',
-            },
+          : isGemini
+            ? {
+                'Content-Type': 'application/json',
+                // Vertex authenticates with OAuth Bearer; the public
+                // generativelanguage API uses x-goog-api-key.
+                ...(/aiplatform\.googleapis\.com/.test(url)
+                  ? { Authorization: `Bearer ${activeKey}` }
+                  : { 'x-goog-api-key': activeKey }),
+                Accept: useStream ? 'text/event-stream' : 'application/json',
+              }
+            : {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${activeKey}`,
+                Accept: useStream ? 'text/event-stream' : 'application/json',
+              },
         body,
         timeout: timeoutMs,
         signal,
@@ -1204,7 +1269,13 @@ async function _generateOnce(prompt, options = {}) {
         // until the 120s socket timeout. With a provider-aware detector + the
         // streamStallPolicy teardown (gate KHY_STREAM_STALL_ABORT default on), a
         // stalled stream is torn down at the 45–90s threshold → retry/failover.
-        const _staleProvider = isAnthropicNative ? 'anthropic' : isResponses ? 'openai' : 'default';
+        const _staleProvider = isAnthropicNative
+          ? 'anthropic'
+          : isResponses
+            ? 'openai'
+            : isGemini
+              ? 'gemini'
+              : 'default';
         const streamOpts = {
           signal,
           enableToolCalls: true,
@@ -1235,6 +1306,12 @@ async function _generateOnce(prompt, options = {}) {
           );
         } else if (isResponses) {
           parseResult = await _responsesHandler.parseStreamResponse(
+            res.stream,
+            trackedOnChunk,
+            streamOpts
+          );
+        } else if (isGemini) {
+          parseResult = await _geminiHandler.parseStreamResponse(
             res.stream,
             trackedOnChunk,
             streamOpts
@@ -1415,6 +1492,78 @@ async function _generateOnce(prompt, options = {}) {
           options,
           `Relay API request succeeded (${usedModel})`,
           `relay_api responses response completed from ${url}`
+        );
+        return result;
+      }
+
+      // Gemini GenerateContent 非流式响应 — delegate to gemini handler
+      if (isGemini) {
+        const parsed = _geminiHandler.parseJsonResponse(data);
+        const usedModel = parsed.model || _bareModelName(model);
+        const textContent = parsed.content || '';
+        const geminiToolUseBlocks = parsed.toolUseBlocks || [];
+        if (textContent && typeof options.onChunk === 'function') {
+          try {
+            options.onChunk({ type: 'text', text: textContent });
+          } catch {
+            /* best effort */
+          }
+        }
+        for (const tb of geminiToolUseBlocks) {
+          if (typeof options.onChunk === 'function') {
+            try {
+              options.onChunk({ type: 'tool_use', id: tb.id, name: tb.name, input: tb.input });
+            } catch {
+              /* best effort */
+            }
+          }
+        }
+        if (!textContent && geminiToolUseBlocks.length === 0) {
+          const rawSnippet =
+            typeof data === 'string' ? data.slice(0, 200) : JSON.stringify(data).slice(0, 200);
+          recordRuntimeFailure(options, {
+            trigger: 'empty_response',
+            phase: 'response',
+            summary: `Relay API (Gemini) returned an empty body (${usedModel})`,
+            diagnosis: `relay_api candidates[0].content.parts contained no text/functionCall from ${url}`,
+            lastError: `Empty response (HTTP ${res.status}, body: ${rawSnippet})`,
+          });
+          return buildFailure(`Empty response (HTTP ${res.status}, body: ${rawSnippet})`, {
+            adapter: 'relay_api',
+            provider: 'Relay API',
+            errorType: 'empty',
+            attempts: [
+              {
+                provider: `Relay API (${usedModel})`,
+                success: false,
+                error: 'empty_response',
+                errorType: 'empty',
+              },
+            ],
+          });
+        }
+        const result = buildSuccess(textContent.trim(), {
+          adapter: 'relay_api',
+          provider: `Relay (${usedModel})`,
+          model: usedModel,
+          stopReason: parsed.stopReason || (geminiToolUseBlocks.length > 0 ? 'tool_use' : 'end_turn'),
+          tokenUsage: parsed.usage
+            ? {
+                inputTokens: parsed.usage.input_tokens,
+                outputTokens: parsed.usage.output_tokens,
+                totalTokens:
+                  parsed.usage.total_tokens ||
+                  (parsed.usage.input_tokens || 0) + (parsed.usage.output_tokens || 0),
+                ...normalizeCacheUsage(parsed.usage),
+              }
+            : null,
+          toolUseBlocks: geminiToolUseBlocks,
+          attempts: [{ provider: `Relay API (${usedModel})`, success: true }],
+        });
+        recordRuntimeRecovery(
+          options,
+          `Relay API request succeeded (${usedModel})`,
+          `relay_api gemini response completed from ${url}`
         );
         return result;
       }

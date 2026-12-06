@@ -22,6 +22,8 @@
  *
  * 门控:KHY_CHANGE_WATCH(常驻总开关,默认开,{0,false,off,no} 关)。叶子判定另有
  *   KHY_CHANGE_WATCH_VERDICT(默认开)。关任一即静默。
+ * 作用域门:KHY_CHANGE_WATCH_KHY_SOURCE(默认开)——只在「会话 cwd 位于某 khy 源码树内」时
+ *   监视与注入。见下方 _detectKhySourceRoot 的病历。
  */
 
 const { spawnSync, execFile } = require('child_process');
@@ -34,6 +36,8 @@ const verdictLeaf = require('./changeWatchVerdict');
 const OFF = ['0', 'false', 'off', 'no'];
 const DEFAULT_INTERVAL_MS = 15000;
 const MAX_FILES = 80;
+// 改动树条目上限:超过即认定「这不是一次针对 khy 源码的编辑」,静默不逐文件 stat / 不收基线。
+const MAX_DETECT_FILES = 10000;
 
 // 落盘反馈契约版本 —— 外部 AI 工具按此版本号识别 schema(向后兼容时递增)。公开契约,勿轻改字段名。
 const SCHEMA_VERSION = 'khy-change-watch/1';
@@ -175,6 +179,81 @@ function _anchorToRepoRoot(dir, env = process.env) {
   return top || dir;
 }
 
+/** 是否启用「只监视 khy 源码树」作用域门(默认开;{0,false,off,no} 关 → 逐字节回退到锚定 git 顶层)。 */
+function _khySourceGateEnabled(env = process.env) {
+  const raw = env && env.KHY_CHANGE_WATCH_KHY_SOURCE;
+  if (raw == null) {
+    return true;
+  }
+  return !OFF.includes(String(raw).trim().toLowerCase());
+}
+
+// ── khy 源码根探测(严格标记 + 缓存)────────────────────────────────────────
+// 病:本 watcher 曾把「cwd 所在**任意** git 仓的顶层」当作 khy 源码根。用户在 D:\Portable
+// (外层工作区,内含 5.8 万个无关未跟踪文件)开会话时,整棵工作区被逐文件 stat 成基线并持久化
+// 成 11.8MB 的 verdict.json;其中任意一个 .json(例如 app-data 迁移副本里的
+// external_extensions.json)语法不合规,都会以「你刚才对 khy 源码的改动不对」注入给模型,
+// 劫持一个与 khy 源码毫无关系的回合。
+// 正确语义:只有「会话 cwd 位于某 khy 源码树内」才监视。判据 = 目录内存在
+// runtime/node/backend/package.json 且其 name 为 khy-os-backend(安装态/克隆态都有)。
+// 刻意不做 BACKEND_ROOT 兜底:用户在别的工程里开会话时,绝不去比对别处的 khy 源码
+// (与 selfEditAdvisoryService.detectKhyRepoRoot 同一诚实边界)。
+const KHY_SOURCE_MARKER = path.join('runtime', 'node', 'backend', 'package.json');
+const KHY_SOURCE_NAME = 'khy-os-backend';
+const KHY_ROOT_MAX_DEPTH = 12;
+// startDir(归一) → root|null,避免每次上溯文件系统。
+const _khyRootCache = new Map();
+
+/** dir 是否为 khy 源码根(严格标记)。fail-soft:读失败/解析失败 → false。 */
+function _isKhySourceRoot(dir) {
+  try {
+    const pkgPath = path.join(dir, KHY_SOURCE_MARKER);
+    if (!fs.existsSync(pkgPath)) {
+      return false;
+    }
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    return !!pkg && pkg.name === KHY_SOURCE_NAME;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 从 startDir 上溯找 khy 源码根(严格标记确认)。非 khy 树 → null。带缓存。永不抛。
+ * @param {string} [startDir]
+ * @returns {string|null}
+ */
+function _detectKhySourceRoot(startDir) {
+  let dir;
+  try {
+    dir = path.resolve(startDir || process.cwd());
+  } catch {
+    return null;
+  }
+  if (_khyRootCache.has(dir)) {
+    return _khyRootCache.get(dir);
+  }
+  let found = null;
+  try {
+    let cur = dir;
+    for (let i = 0; i < KHY_ROOT_MAX_DEPTH; i++) {
+      if (_isKhySourceRoot(cur)) {
+        found = cur;
+        break;
+      }
+      const parent = path.dirname(cur);
+      if (parent === cur) {
+        break;
+      }
+      cur = parent;
+    }
+  } catch {
+    found = null;
+  }
+  _khyRootCache.set(dir, found);
+  return found;
+}
+
 /** 是否把「守卫自测夹具」排除出改动校验集(默认开;{0,false,off,no} 关 → 不排除,逐字节回退)。 */
 function _guardFixtureExclusionEnabled(env = process.env) {
   const raw = env && env.KHY_CHANGE_WATCH_SKIP_GUARD_FIXTURES;
@@ -248,6 +327,12 @@ async function _defaultDetectChanges(projectDir) {
   await collect(['ls-files', '--others', '--exclude-standard'], false);
 
   const files = [...set];
+  // 大树守卫:改动集条目超限说明这不是一次针对 khy 源码的编辑(常见:外层工作区里整棵
+  // app-data / 工具链目录都是未跟踪状态)。此时不逐文件 stat、不落盘基线、不归因任何人——
+  // 失声比诬陷好。返回空签名 → checkOnce 静默。
+  if (files.length > MAX_DETECT_FILES) {
+    return { files: [], signature: '', tooLarge: files.length };
+  }
   // 内容签名:path:mtimeMs:size,排序后哈希。确定性反映「文件是否又变了」。
   // 同时产出**逐文件**签名映射 fileSigs(path → "mtime:size"),供 checkOnce 做「自基线以来的
   // 增量归因」——只把**真正变化的那部分**当作「你刚才那次改动」,而非整棵累积 WIP 脏树。
@@ -284,8 +369,26 @@ async function _defaultDetectChanges(projectDir) {
 function create(deps = {}) {
   const env = deps.env || process.env;
   // projectDir 必须是**仓库顶层**(下游 git 改动集与 primitives 校验都以此为前提)。显式注入
-  // (测试 / 特定调用方)原样尊重;仅对自动解析的 cwd 做「锚定到 git 顶层」修正,门控可关。
-  const projectDir = deps.projectDir || _anchorToRepoRoot(env.KHYQUANT_CWD || process.cwd(), env);
+  // (测试 / 特定调用方)原样尊重;仅对自动解析的 cwd 做修正:
+  //   - 作用域门开(默认)→ 上溯找**khy 源码根**;找不到 = 这个会话不在 khy 源码树里 → 全链静默。
+  //     绝不再落到「cwd 所在任意 git 仓的顶层」——那正是把 5.8 万无关文件当成 khy 源码的根因。
+  //   - 作用域门关 → 逐字节回退到今日行为(锚定 git 顶层,门控 KHY_CHANGE_WATCH_REPO_ROOT)。
+  const rawCwd = env.KHYQUANT_CWD || process.cwd();
+  let projectDir;
+  let khySourceMissing = false;
+  if (deps.projectDir) {
+    projectDir = deps.projectDir;
+  } else if (_khySourceGateEnabled(env)) {
+    const khyRoot = _detectKhySourceRoot(rawCwd);
+    if (khyRoot) {
+      projectDir = khyRoot;
+    } else {
+      projectDir = rawCwd;
+      khySourceMissing = true;
+    }
+  } else {
+    projectDir = _anchorToRepoRoot(rawCwd, env);
+  }
   const detectChanges = deps.detectChanges || ((dir) => _defaultDetectChanges(dir));
   const validate =
     deps.validate ||
@@ -314,6 +417,10 @@ function create(deps = {}) {
     if (!isWatchEnabled(env) || !verdictLeaf.isEnabled(env)) {
       return { changed: false };
     }
+    // 作用域门:会话不在任何 khy 源码树内 → 这个仓库里没有任何「khy 源码」可归因,静默。
+    if (khySourceMissing) {
+      return { changed: false, reason: 'not-khy-source' };
+    }
     let detected;
     try {
       // await:默认实现已异步(非阻塞 git);注入的同步假实现经 await 原样兑现,测试不受影响。
@@ -321,6 +428,11 @@ function create(deps = {}) {
     } catch (e) {
       logger(`change-watch detect error: ${e && e.message}`);
       return { changed: false };
+    }
+    // 改动树超限:不逐文件归因(见 _defaultDetectChanges 的大树守卫),静默。
+    if (detected && detected.tooLarge) {
+      logger(`change-watch skip: dirty tree too large (${detected.tooLarge} files)`);
+      return { changed: false, reason: 'tree-too-large' };
     }
     const files = Array.isArray(detected && detected.files) ? detected.files : [];
     const sig = String((detected && detected.signature) || '');
@@ -500,6 +612,9 @@ function create(deps = {}) {
     if (!isWatchEnabled(env)) {
       return { started: false, reason: 'disabled' };
     }
+    if (khySourceMissing) {
+      return { started: false, reason: 'not-khy-source' };
+    }
     const ms = Number.isFinite(opts.intervalMs)
       ? Math.max(2000, Math.floor(opts.intervalMs))
       : _intervalMs(env);
@@ -572,6 +687,10 @@ function create(deps = {}) {
     if (!isWatchEnabled(env) || !verdictLeaf.isEnabled(env)) {
       return null;
     }
+    // 作用域门:仓外会话不得注入任何遗留判定(它来自别处的、与本次会话无关的改动)。
+    if (khySourceMissing) {
+      return null;
+    }
     const cid = String(consumerId || INTERNAL_CONSUMER).trim() || INTERNAL_CONSUMER;
     let rec = null;
     try {
@@ -606,6 +725,10 @@ function create(deps = {}) {
    */
   function consumePendingInjection(consumerId = INTERNAL_CONSUMER) {
     if (!isWatchEnabled(env) || !verdictLeaf.isEnabled(env)) {
+      return null;
+    }
+    // 作用域门:仓外会话不得注入任何遗留判定(见 pendingFor 同款理由)。
+    if (khySourceMissing) {
       return null;
     }
     const cid = String(consumerId || INTERNAL_CONSUMER).trim() || INTERNAL_CONSUMER;
@@ -728,6 +851,9 @@ function _instance() {
 module.exports = {
   isWatchEnabled,
   _repoRootAnchorEnabled,
+  _khySourceGateEnabled,
+  _detectKhySourceRoot,
+  _isKhySourceRoot,
   _guardFixtureExclusionEnabled,
   _isGuardSelfTestFixture,
   _deltaAttributionEnabled,

@@ -86,6 +86,34 @@ function _readJson(file) {
  *   error?: string           // ok=false 时的具体原因（含修复动作）
  * }}
  */
+/**
+ * Derive the gateway origin from runtime ports when an older writer omitted
+ * `endpoint`. Mirrors proxyRuntimeStatus.resolveRuntimeEndpoint: prefer HTTP
+ * (local clients avoid self-signed TLS), fall back to HTTPS.
+ *
+ * @param {object} doc - proxy_server_runtime.json content
+ * @returns {string}
+ */
+function _deriveEndpoint(doc) {
+  const host = String(doc.host || '127.0.0.1');
+  const httpPort = Number(doc.httpPort);
+  const httpsPort = Number(doc.httpsPort);
+  const legacyPort = Number(doc.port);
+  if (doc.httpsOnly !== true && Number.isFinite(httpPort) && httpPort > 0) {
+    return `http://${host}:${httpPort}`;
+  }
+  if (Number.isFinite(httpsPort) && httpsPort > 0) {
+    return `https://${host}:${httpsPort}`;
+  }
+  if (Number.isFinite(httpPort) && httpPort > 0) {
+    return `http://${host}:${httpPort}`;
+  }
+  if (doc.httpsOnly !== true && Number.isFinite(legacyPort) && legacyPort > 0) {
+    return `http://${host}:${legacyPort}`;
+  }
+  return '';
+}
+
 function resolveProxyAccess() {
   const envEndpoint = String(process.env.KHY_PROXY_ENDPOINT || '').trim();
 
@@ -99,14 +127,15 @@ function resolveProxyAccess() {
     const runtimeFile = _findInDataHome(PROXY_RUNTIME_FILE);
     const doc = runtimeFile ? _readJson(runtimeFile) : null;
     if (doc && typeof doc === 'object') {
-      const raw = String(doc.endpoint || '').trim();
-      if (raw) {
-        const startedAt = doc.startedAt ? Date.parse(doc.startedAt) : NaN;
-        const fresh = Number.isFinite(startedAt)
-          ? Date.now() - startedAt < RUNTIME_FRESHNESS_MS
-          : true;
-        if (fresh) {
-          endpoint = raw.replace(/\/+$/, '');
+      const startedAt = doc.startedAt ? Date.parse(doc.startedAt) : NaN;
+      const fresh = Number.isFinite(startedAt) ? Date.now() - startedAt < RUNTIME_FRESHNESS_MS : true;
+      if (fresh) {
+        const raw = String(doc.endpoint || '').trim();
+        // Older writers omitted `endpoint`; derive it rather than fail the
+        // one-command onboarding path.
+        const resolved = raw || _deriveEndpoint(doc);
+        if (resolved) {
+          endpoint = resolved.replace(/\/+$/, '');
           endpointSource = 'runtime-file';
         }
       }
@@ -134,7 +163,7 @@ function resolveProxyAccess() {
       source: { endpoint: endpointSource, token: tokenSource },
       error:
         '代理未运行：未发现网关端点（proxy_server_runtime.json 缺失或已过期）且网关令牌不可用。' +
-        '修复动作: 在终端执行 khy gateway manage 启动 khy 网关，或在网关运行中的环境重试；' +
+        '修复动作: 在终端执行 khy proxy start 启动 khy gateway，或在网关运行中的环境重试；' +
         '也可改用直连模式（direct）',
     };
   }
@@ -146,7 +175,7 @@ function resolveProxyAccess() {
       source: { endpoint: endpointSource, token: tokenSource },
       error:
         '网关端点不可用：proxy_server_runtime.json 缺失、损坏或已过期（status 透明）。' +
-        '修复动作: 先启动 khy 网关，或设 env KHY_PROXY_ENDPOINT 指向已运行网关',
+        '修复动作: 先启动 khy 网关（khy proxy start），或设 env KHY_PROXY_ENDPOINT 指向已运行网关',
     };
   }
   if (!token) {
@@ -157,7 +186,7 @@ function resolveProxyAccess() {
       source: { endpoint: endpointSource, token: tokenSource },
       error:
         '网关令牌不可用：proxy_server_auth.json 缺失或无 authToken。' +
-        '修复动作: 启动一次 khy 网关以生成令牌（khy gateway manage），或改用直连模式（direct）',
+        '修复动作: 启动一次 khy 网关以生成令牌（khy proxy start），或改用直连模式（direct）',
     };
   }
 

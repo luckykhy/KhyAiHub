@@ -19,6 +19,13 @@
   "forbiddenMethodHint": "a2a.<域>.<动作> 形式的方法名在实现中零存在（实测只出现在文档里）。私有 ACP 的真实方法集见 acpTransport.ACP_METHODS。",
   "envPrefix": "KHY_A2A_",
   "_envNote": "KHY_A2A_* 属于标准 A2A。a2aEnvAllowlist = 已存在且归属正确；acpLegacyEnv = 私有 ACP 历史误用，P2 重命名为 KHY_ACP_*。二者之外的新 KHY_A2A_* 一律报错。",
+  "_generatedInventoryNote": "生成的盘点表（FLAG-SURFACE.json 等）不是源码，也不是规则载体：它由工具枚举仓库里的全部名字，必然列出被禁名。按路径豁免并打印理由，避免把盘点当违规，也避免 skipPaths 静默吞掉。",
+  "generatedInventoryExempt": [
+    {
+      "file": "docs/10_规范/registry/FLAG-SURFACE.json",
+      "reason": "文件头自述 GENERATED / do-not-hand-edit，是 env 与 flag 的全量盘点，不承载实现"
+    }
+  ],
   "a2aEnvAllowlist": [
     "KHY_A2A_ENABLED",
     "KHY_A2A_PUBLIC_URL",
@@ -26,7 +33,9 @@
     "KHY_A2A_AGENT_VERSION",
     "KHY_A2A_TIMEOUT_MS",
     "KHY_A2A_LEGACY_AGENT_JSON",
-    "KHY_A2A_STRICT_TASK_STATE"
+    "KHY_A2A_STRICT_TASK_STATE",
+    "KHY_A2A_EXECUTOR",
+    "KHY_A2A_MAX_ITERATIONS"
   ],
   "acpLegacyEnv": [
     "KHY_A2A_HEARTBEAT_INTERVAL",
@@ -83,6 +92,9 @@
   "acpTransportFile": "runtime/node/backend/src/services/acpTransport.js",
   "acpSchemaFile": "runtime/node/backend/src/contracts/acp/acp-message.schema.json",
   "scanExtensions": [".js", ".cjs", ".mjs", ".ts", ".tsx", ".vue", ".md", ".json", ".yml", ".yaml"],
+  "skipPaths": [
+    "works/data"
+  ],
   "skipDirs": [
     ".git",
     "node_modules",

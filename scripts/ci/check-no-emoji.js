@@ -298,6 +298,8 @@ function glyphName(cp) {
 
 /** 字面形：逐码位扫，命中即记（同一行多个不同码位各报一条，行级才可行动）。 */
 function literalHits(line) {
+  // Every banned range starts above U+00B7; an ASCII line cannot hit.
+  if (!/[\u0080-￿]/.test(line)) return [];
   const seen = new Map();
   for (const ch of line) {
     const cp = ch.codePointAt(0);
@@ -313,6 +315,7 @@ function literalHits(line) {
 const ESCAPE_RE = /\\u\{([0-9a-f]{4,6})\}|\\u([0-9a-f]{4})/gi;
 
 function escapeHits(line) {
+  if (!/\\u/i.test(line)) return [];
   const out = new Map();
   let m;
   ESCAPE_RE.lastIndex = 0;

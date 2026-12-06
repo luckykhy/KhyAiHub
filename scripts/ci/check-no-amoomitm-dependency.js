@@ -11,6 +11,9 @@ const path = require('path');
 const LEGACY = 'com.khyos.amoomitm';
 const TEXT_EXT = /\.(?:kt|java|dart|gradle|kts|xml|json|js|cjs|mjs|ts|tsx|ps1|bat|cmd|sh|properties)$/i;
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'build', '.dart_tool', '.gradle', '.kotlin', '.cxx', 'dist', 'out', 'data']);
+// Runtime data is not source: it contains stale mirrors that would report the
+// same retired reference many times (and cost a full extra tree walk).
+const SKIP_PATHS = new Set(['works/data']);
 
 function allowed(rel) {
   const normalized = rel.replace(/\\/g, '/');
@@ -26,6 +29,7 @@ function walk(dir, root, findings) {
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     const rel = path.relative(root, full).replace(/\\/g, '/');
+    if ([...SKIP_PATHS].some((p) => rel === p || rel.startsWith(`${p}/`))) continue;
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) walk(full, root, findings);
       continue;

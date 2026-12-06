@@ -68,7 +68,7 @@
  *      jest 捞走的套件（无 marker ⇒ jest.config.js 的 findNodeTestFiles 排除
  *      不到它，它也不在 jest 的 testMatch 里）——jest 与 test-summary 双盲，
  *      任何自动入口都不跑，污染面零覆盖。数量未 Glob 量化。补做方法：环境
- *      恢复后 Glob tests/**/*.test.js（及 src/**/*.test.js），逐文件判
+ *      恢复后 Glob tests 目录下所有 *.test.js（及 src 目录下所有 *.test.js），逐文件判
  *      `require('node:test')` marker 有无 + jest testMatch 命中，差集即黑域，
  *      按批37 同款判据审计每个黑域文件的污染面。
  *   ② src/ 383 套件逐体污染面：test:node:src（--require 钉选，批40）已覆盖
@@ -228,6 +228,13 @@ test('[T-059] 网关相关套件整跑后，用户真实 .env（canonical + mirr
 
   // 子进程原样继承环境（含未设置的 KHY_ENV_FILE）——目标套件必须自己隔离。
   // 绝不传 KHY_ENV_FILE 覆盖:那会把「套件没隔离」这个事实藏掉。
+  //
+  // 唯一例外：清掉 NODE_TEST_CONTEXT。父 runner 会把它设给所有子进程；子进程
+  // 再跑 `node --test` 时若继承它，会以 test-child 身份静默退出（status=0、
+  // 零 TAP），本锁随即把「没跑」误判成「跑过了、没变」。只删这一个键，
+  // 其余环境（KHY_ENV_FILE 等）仍原样继承。
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
   const run = spawnSync(
     process.execPath,
     ['--test', '--test-force-exit', ...GATEWAY_ENV_SENSITIVE_SUITES],
@@ -236,6 +243,7 @@ test('[T-059] 网关相关套件整跑后，用户真实 .env（canonical + mirr
       encoding: 'utf8',
       timeout: 240 * 1000,
       maxBuffer: 64 * 1024 * 1024,
+      env: childEnv,
     }
   );
 

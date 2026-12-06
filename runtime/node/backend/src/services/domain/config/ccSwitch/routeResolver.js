@@ -133,6 +133,7 @@ function resolveCardRoute(route, ctx = {}) {
       source: CARD_ROUTE_SOURCE,
       ccSwitchCardId: card.id,
       ccSwitchCardName: card.name,
+      ccSwitchCardProtocol: card.protocol || null,
     },
   };
 }

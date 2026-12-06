@@ -19,6 +19,20 @@ if (!process.env.KHYQUANT_ROOT) {
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
+// ── B8: same pin as backend/server.js, so a direct start cannot fork
+// backend/.khy through @khy/shared/config/database. KHYQUANT_ROOT already
+// points at the trading backend above, so that is the legacy root to check.
+try {
+  const { pinDataHome } = require('../backend/src/bootstrap/pinDataHome');
+  pinDataHome({
+    legacyRoot: process.env.KHYQUANT_ROOT || path.resolve(__dirname, '../backend'),
+    getDataHome: require('./src/utils/dataHome').getDataHome,
+    warn: (msg) => console.warn(msg),
+  });
+} catch {
+  /* fail-soft: shared config keeps its previous fallback */
+}
+
 const express = require('express');
 const cors = require('cors');
 const { authenticateToken, requireAdmin } = require('./src/middleware/auth');

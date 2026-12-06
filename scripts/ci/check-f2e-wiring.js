@@ -258,11 +258,19 @@ function checkDesktop() {
   for (const app of apps) {
     if (!fs.existsSync(app.root)) continue;
     const files = listFiles(app.root, app.exts);
+    // Read each file once; the two rule passes below used to read the whole
+    // desktop tree twice (readFileSync + split per pass).
+    const texts = new Map();
+    for (const f of files) {
+      try { texts.set(f, fs.readFileSync(f, 'utf8')); } catch { /* unreadable → skip */ }
+    }
     const handles = new Set();
     const invokes = [];
     let dynamicSites = [];
     for (const f of files) {
-      fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
+      const text = texts.get(f);
+      if (text === undefined) continue;
+      text.split(/\r?\n/).forEach((line, i) => {
         const h = line.match(RE_HANDLE);
         if (h) handles.add(h[2]);
         else if (RE_HANDLE_DYNAMIC.test(line)) dynamicSites.push({ file: rel(f), line: i + 1 });
@@ -286,7 +294,9 @@ function checkDesktop() {
     }
     // 4b. endpoint source: production domains / hardcoded host:port
     for (const f of files) {
-      fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
+      const text = texts.get(f);
+      if (text === undefined) continue;
+      text.split(/\r?\n/).forEach((line, i) => {
         const trimmed = line.trim();
         if (/^\/?\/?\*?/.test(trimmed) && trimmed.length) {
           // skip pure comment lines for endpoint red-line (doc examples are exempt)

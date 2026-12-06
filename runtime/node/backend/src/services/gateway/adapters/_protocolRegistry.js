@@ -19,6 +19,7 @@
 const PROTOCOLS = {
   OPENAI: 'openai',
   ANTHROPIC: 'anthropic',
+  GEMINI: 'gemini',
   CODEWHISPERER: 'codewhisperer',
   CODEX: 'codex',
   RESPONSES: 'responses',
@@ -134,7 +135,7 @@ const ADAPTER_PROTOCOL_MAP = {
   },
 
   relay_api: {
-    protocols: [PROTOCOLS.OPENAI, PROTOCOLS.ANTHROPIC, PROTOCOLS.RESPONSES],
+    protocols: [PROTOCOLS.OPENAI, PROTOCOLS.ANTHROPIC, PROTOCOLS.RESPONSES, PROTOCOLS.GEMINI],
     default: PROTOCOLS.OPENAI,
     resolveProtocol(_model, options) {
       // Endpoint URL (or explicit serviceType) determines protocol.
@@ -145,6 +146,16 @@ const ADAPTER_PROTOCOL_MAP = {
       const serviceType = String(
         options?.serviceType || process.env.RELAY_API_SERVICE_TYPE || ''
       ).toLowerCase();
+      // Gemini comes first: generativelanguage/aiplatform hosts never end in
+      // /responses or /anthropic, but their :generateContent suffix is decisive.
+      if (
+        serviceType === 'gemini' ||
+        /generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|:generateContent|:streamGenerateContent/.test(
+          endpoint
+        )
+      ) {
+        return PROTOCOLS.GEMINI;
+      }
       if (
         serviceType === 'responses' ||
         endpoint.endsWith('/responses') ||

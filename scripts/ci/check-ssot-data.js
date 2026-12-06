@@ -86,24 +86,30 @@ function loadRegistry() {
 }
 
 /** 受版本控制的文件 + 未跟踪新文件（`git diff` 看不见 untracked，会漏掉新影子副本）。 */
+let _repoFilesCache = null;
 function listRepoFiles() {
+  if (_repoFilesCache) return _repoFilesCache;
   const set = new Set();
   for (const line of run('git', ['ls-files']).split('\n')) {
     const rel = line.trim();
     if (rel) set.add(rel.replace(/\\/g, '/'));
   }
   for (const rel of listUntrackedFiles()) set.add(rel);
-  return [...set];
+  _repoFilesCache = [...set];
+  return _repoFilesCache;
 }
 
 /** 未跟踪新文件（git grep 只搜已跟踪文件，新文件必须单独补进来）。 */
+let _untrackedCache = null;
 function listUntrackedFiles() {
+  if (_untrackedCache) return _untrackedCache;
   const out = [];
   for (const line of run('git', ['ls-files', '--others', '--exclude-standard']).split('\n')) {
     const rel = line.trim();
     if (rel) out.push(rel.replace(/\\/g, '/'));
   }
-  return out;
+  _untrackedCache = out;
+  return _untrackedCache;
 }
 
 /** 改动文件（已跟踪变更 + 未跟踪新文件）。 */
@@ -268,12 +274,18 @@ function buildFingerprintCorpus(registry) {
     if (rel.endsWith('.json')) set.add(rel);
   }
 
+  const probes = new Set();
   for (const source of (registry.sources || [])) {
     if (!source || source.kind !== 'code' || !source.path) continue;
     const text = readTextFile(source.path);
     if (text === null) continue;
-    const probes = pickProbes(text);
-    if (probes.length === 0) continue;
+    for (const probe of pickProbes(text)) probes.add(probe);
+    set.add(String(source.path).replace(/\\/g, '/'));
+  }
+  // One full-tree grep for every source. Six per-source walks measured ~3.4s of
+  // the gate; a single -e list is one index scan and the corpus filter below
+  // still decides which files actually match.
+  if (probes.size > 0) {
     const args = ['grep', '-l', '-I', '-F'];
     for (const probe of probes) args.push('-e', probe);
     args.push('--', ...scan.include.map((p) => p.replace(/\/$/, '')));
@@ -281,7 +293,6 @@ function buildFingerprintCorpus(registry) {
       const rel = line.trim();
       if (rel) set.add(rel.replace(/\\/g, '/'));
     }
-    set.add(source.path);
   }
 
   const corpus = [];

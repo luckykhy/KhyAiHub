@@ -757,7 +757,7 @@ async function _gatewayGenerateWithController(
     ? {}
     : require('../services/familyRequestContext').getActiveFamilyContext();
   try {
-    generatePromise = gw.generate(conversationPrompt, {
+    const gatewayOptions = {
       temperature: runtime.lockTemperature(userMessage),
       top_p: lockedTopP,
       maxTokens: resolvedMaxTokens.maxTokens,
@@ -808,7 +808,13 @@ async function _gatewayGenerateWithController(
       thinking: _chatState.thinkingEnabled ? effortPreset.thinking || undefined : undefined,
       thinkingEnabled: _chatState.thinkingEnabled,
       abortSignal: abortController.signal,
-    });
+    };
+    // Opt-in self-consumption: KHY_SELF_VIA_PROXY=1 + KHY_SELF_PROXY_MODEL sends
+    // this CLI turn through the local gateway instead of the in-process gateway.
+    const selfProxy = require('../services/gateway/selfProxyClient');
+    generatePromise = selfProxy.isEnabled()
+      ? selfProxy.generate(conversationPrompt, gatewayOptions)
+      : gw.generate(conversationPrompt, gatewayOptions);
   } catch (err) {
     _unregisterActiveGatewayRequest(activeRequestId);
     throw err;

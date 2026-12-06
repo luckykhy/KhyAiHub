@@ -3,7 +3,7 @@
 > **标记依据**：1 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
 # [DESIGN-MEM-006] 记忆与维护元数据生命周期规范
 
-<!-- RULES-REGISTRY: MEMORY-001, MEMORY-002, MEMORY-003, MEMORY-004 -->
+<!-- RULES-REGISTRY: MEMORY-001, MEMORY-002, MEMORY-003, MEMORY-004, MEMORY-005 -->
 
 
 > **定位**：`[DESIGN-GOV-001]` GOV-MEM-001–004 的契约冻结真源 + UC-001 裁决。
@@ -59,3 +59,9 @@ cleanup:   清理条件（触发事件；无条件则写 永久）
 落地三条并进 `check:structure` + PR gate（GOV-TOOL-005）：
 ① persistent 五字段 + 无凭据校验；② 非指定入口写 `.ai/` 机器文件的检测；③ 重启后 session 残留扫描。
 脚本放 `scripts/ci/`，同步 `scripts/tests/` 用例（070 §7 条款）。
+
+## 7. 记忆层级表单一真源（MEMORY-005）
+
+记忆物理层级表（L0 索引 / L1 四类本体 / L2 短期会话 / L3 冷卸载 / L4 归档 / L5 派生 / L6 每项目 / N 非层禁地）以 `docs/10_规范/registry/MEMORY-RECORD-SCHEMA.json` 的 `memoryLayers` 为单一真源；本规范与 `scripts/memory/README.md` §存储位置只做同源投影，改层级语义必须先改 schema 工件。
+
+四条形态断言（`.khy/` 前缀禁地 / markdown 记忆根单根 / 同一 where 不重叠 / L1 行 carrier 登记进 `designatedEntries`）由 `scripts/ci/check-memory-schema.js` 的 MEMORY-005 段执行；where 的存在性断言为 WARN（jest 临时数据家 / pip 形态 / `KHY_OS_ROOT` 外置三种形态未测，不把本机形态导出成 CI 判据）。

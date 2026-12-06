@@ -28,6 +28,12 @@ const protocolConverter = require('./protocolConverter');
 const responseSessionStore = require('./responseSessionStore');
 const webSearchInterceptor = require('./webSearchInterceptor');
 const { PROTOCOLS } = protocolConverter;
+const {
+  buildRuntimeStatus,
+  writeRuntimeStatus: writeRuntimeStatusFiles,
+  clearRuntimeStatus: clearRuntimeStatusFiles,
+} = require('./proxyRuntimeStatus');
+const inboundWire = require('./inboundWire');
 
 let _server = null;
 let _httpServer = null;
@@ -295,75 +301,14 @@ function loadTlsCredentials(options = {}) {
   return null;
 }
 
-function buildRuntimeStatus(config = {}, authToken = '') {
-  const host = config.host || '127.0.0.1';
-  const httpInfo = config.http?.enabled
-    ? {
-        enabled: true,
-        port: config.http.port,
-        host,
-        url: `http://${host}:${config.http.port}`,
-      }
-    : { enabled: false, port: null, host, url: '' };
-  const httpsInfo = config.https?.enabled
-    ? {
-        enabled: true,
-        port: config.https.port,
-        host,
-        url: `https://${host}:${config.https.port}`,
-        certSource: config.https.certSource || '',
-        certFile: config.https.certFile || '',
-        keyFile: config.https.keyFile || '',
-      }
-    : { enabled: false, port: null, host, url: '', certSource: '', certFile: '', keyFile: '' };
-  const mode =
-    httpInfo.enabled && httpsInfo.enabled ? 'dual' : httpsInfo.enabled ? 'https-only' : 'http-only';
-  return {
-    mode,
-    host,
-    http: httpInfo,
-    https: httpsInfo,
-    authTokenMasked: maskToken(authToken),
-  };
-}
+const RUNTIME_STATUS_FILES = [PROXY_RUNTIME_FILE, LEGACY_PROXY_RUNTIME_FILE];
 
 function writeRuntimeStatus(runtime) {
-  const payload = {
-    pid: process.pid,
-    host: runtime?.host || '127.0.0.1',
-    port:
-      runtime?.http?.enabled && Number.isFinite(runtime.http.port)
-        ? runtime.http.port
-        : runtime?.https?.port || null,
-    httpPort: runtime?.http?.enabled ? runtime.http.port : null,
-    httpsPort: runtime?.https?.enabled ? runtime.https.port : null,
-    httpsEnabled: runtime?.https?.enabled === true,
-    httpsOnly: runtime?.https?.enabled === true && runtime?.http?.enabled !== true,
-    mode: runtime?.mode || 'http-only',
-    startedAt: _runtimeStartedAt || Date.now(),
-    updatedAt: Date.now(),
-  };
-  const serialized = JSON.stringify(payload, null, 2);
-  for (const filePath of [PROXY_RUNTIME_FILE, LEGACY_PROXY_RUNTIME_FILE]) {
-    try {
-      ensureDir(path.dirname(filePath));
-      fs.writeFileSync(filePath, serialized, 'utf-8');
-    } catch {
-      /* best effort */
-    }
-  }
+  writeRuntimeStatusFiles(runtime, RUNTIME_STATUS_FILES, _runtimeStartedAt);
 }
 
 function clearRuntimeStatus() {
-  for (const filePath of [PROXY_RUNTIME_FILE, LEGACY_PROXY_RUNTIME_FILE]) {
-    try {
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-      }
-    } catch {
-      /* best effort */
-    }
-  }
+  clearRuntimeStatusFiles(RUNTIME_STATUS_FILES);
 }
 
 function cloneStartConfig(config = {}) {
@@ -424,6 +369,19 @@ function resolveStartConfig(portOrOptions = null) {
 
   if (!httpEnabled && !httpsEnabled) {
     throw new Error('HTTP 与 HTTPS 不能同时禁用');
+  }
+
+  // Safe default: a local protocol bridge must not be exposed to the LAN by
+  // accident. Non-loopback binding requires an explicit opt-in AND TLS.
+  const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+  if (!loopbackHosts.has(host.toLowerCase())) {
+    const allowNonLocal = parseBoolean(process.env.KHY_PROXY_ALLOW_NONLOCAL, false);
+    if (!allowNonLocal || !httpsEnabled) {
+      throw new Error(
+        'Safe default: the proxy binds loopback only (127.0.0.1). ' +
+          'Set KHY_PROXY_ALLOW_NONLOCAL=1 together with HTTPS to expose it on the LAN.'
+      );
+    }
   }
 
   const httpPort = httpEnabled ? toPort(options.httpPort, basePort) : null;
@@ -607,6 +565,36 @@ function loadAuthConfig() {
   };
 }
 
+/**
+ * Best-effort hardening of the auth file. The token is a bearer credential:
+ * keep it owner-only (POSIX mode; Windows ACL when icacls is available).
+ *
+ * @param {string} filePath
+ */
+function restrictSecretFile(filePath) {
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    /* best effort */
+  }
+  if (process.platform !== 'win32') {
+    return;
+  }
+  try {
+    const user = process.env.USERNAME || process.env.USER || '';
+    if (!user) {
+      return;
+    }
+    require('child_process').execFileSync(
+      'icacls',
+      [filePath, '/inheritance:r', '/grant:r', `${user}:F`],
+      { stdio: 'ignore', windowsHide: true, timeout: 5000 }
+    );
+  } catch {
+    /* best effort — permission tightening must never block startup */
+  }
+}
+
 function saveAuthConfig(next = {}) {
   const current = loadAuthConfig();
   const authToken = normalizeAuthToken(
@@ -627,6 +615,7 @@ function saveAuthConfig(next = {}) {
   try {
     ensureDir(path.dirname(PROXY_AUTH_FILE));
     fs.writeFileSync(PROXY_AUTH_FILE, JSON.stringify(merged, null, 2), 'utf-8');
+    restrictSecretFile(PROXY_AUTH_FILE);
   } catch {
     // Read-only env fallback: keep token for current process lifecycle.
     _memoryAuthToken = String(merged.authToken || '');
@@ -1159,6 +1148,26 @@ async function generateByRoute(gw, route, prompt, options) {
 }
 
 /**
+ * Normalize a gateway tokenUsage object into canonical usage keys.
+ * Returns null when no usage was reported (so fromCanonical can omit it).
+ *
+ * @param {object|null} usage
+ * @returns {{inputTokens:number, outputTokens:number, totalTokens:number}|null}
+ */
+function toCanonicalUsage(usage) {
+  if (!usage) {
+    return null;
+  }
+  const input = Number(usage.inputTokens ?? usage.input_tokens ?? 0) || 0;
+  const output = Number(usage.outputTokens ?? usage.output_tokens ?? 0) || 0;
+  const total = Number(usage.totalTokens ?? usage.total_tokens) || input + output;
+  if (input === 0 && output === 0 && total === 0) {
+    return null;
+  }
+  return { inputTokens: input, outputTokens: output, totalTokens: total };
+}
+
+/**
  * Persist a completed Responses turn for `previous_response_id` chaining.
  * Stores the full conversation (prior history already prepended into
  * `canonical.messages`, plus the assistant turn just produced) under the
@@ -1290,6 +1299,11 @@ async function handleChatCompletions(req, res) {
     .filter(Boolean)
     .join('\n');
 
+  // Tool-capable requests need the structured path so the outgoing body carries
+  // tool schemas and tool_use/tool_result blocks. Plain text keeps the legacy
+  // flat prompt byte-for-byte (pinned by proxyServer.coverage.test.js).
+  const toolWire = inboundWire.normalizeOpenAIChat(body);
+
   // ── ExpandModel 拦截 ──
   try {
     const expandSvc = getExpandModelService();
@@ -1332,7 +1346,10 @@ async function handleChatCompletions(req, res) {
         : typeof maxCompletionTokens === 'number'
           ? maxCompletionTokens
           : undefined,
-    images: _rawImages.length > 0 ? _rawImages : undefined,
+    images: toolWire ? undefined : _rawImages.length > 0 ? _rawImages : undefined,
+    rawMessages: toolWire ? toolWire.rawMessages : undefined,
+    tools: toolWire ? toolWire.tools : undefined,
+    toolChoice: toolWire ? toolWire.toolChoice : undefined,
     quotaCustomer: req._khyQuotaCustomer || undefined,
   };
   const optimized = optimizeLowTier(route, prompt, generateOptions);
@@ -1357,6 +1374,8 @@ async function handleChatCompletions(req, res) {
         : route.modelId || 'default');
 
     const sendSSE = (data) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+    let streamToolIndex = 0;
+    let sawToolCall = false;
 
     try {
       const result = await generateByRoute(gw, route, runPrompt, {
@@ -1370,10 +1389,92 @@ async function handleChatCompletions(req, res) {
               model: streamModel,
               choices: [{ index: 0, delta: { content: chunk.text }, finish_reason: null }],
             });
-          } else if (chunk.type === 'tool_use') {
-            // Emit a tool_use event that the frontend recognizes → renders tool card
-            const rawInput =
-              typeof chunk.input === 'string' ? chunk.input : JSON.stringify(chunk.input || {});
+            return;
+          }
+          const rawInput =
+            chunk.type === 'tool_use_input_delta'
+              ? String(chunk.partialJson || '')
+              : typeof chunk.input === 'string'
+                ? chunk.input
+                : chunk.type === 'tool_use' || chunk.type === 'tool_use_end'
+                  ? JSON.stringify(chunk.input || chunk.arguments || {})
+                  : '';
+          if (toolWire) {
+            // The caller declared tools → emit standard OpenAI delta.tool_calls.
+            if (chunk.type === 'tool_use_start') {
+              sawToolCall = true;
+              sendSSE({
+                id: responseId,
+                object: 'chat.completion.chunk',
+                created,
+                model: streamModel,
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: streamToolIndex++,
+                          id: chunk.toolUseId || chunk.id || '',
+                          type: 'function',
+                          function: { name: chunk.name || '', arguments: '' },
+                        },
+                      ],
+                    },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            } else if (chunk.type === 'tool_use_input_delta') {
+              sendSSE({
+                id: responseId,
+                object: 'chat.completion.chunk',
+                created,
+                model: streamModel,
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: Math.max(0, streamToolIndex - 1),
+                          function: { arguments: rawInput },
+                        },
+                      ],
+                    },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            } else if (chunk.type === 'tool_use') {
+              sawToolCall = true;
+              sendSSE({
+                id: responseId,
+                object: 'chat.completion.chunk',
+                created,
+                model: streamModel,
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: streamToolIndex++,
+                          id: chunk.id || '',
+                          type: 'function',
+                          function: { name: chunk.name || '', arguments: rawInput },
+                        },
+                      ],
+                    },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            }
+            return;
+          }
+          if (chunk.type === 'tool_use') {
+            // Legacy custom event (frontend renders tool cards from it).
             sendSSE({
               type: 'tool_use',
               id: chunk.id || '',
@@ -1406,7 +1507,13 @@ async function handleChatCompletions(req, res) {
         object: 'chat.completion.chunk',
         created,
         model: responseModel,
-        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        choices: [
+          {
+            index: 0,
+            delta: {},
+            finish_reason: sawToolCall ? 'tool_calls' : 'stop',
+          },
+        ],
       });
       res.write('data: [DONE]\n\n');
       res.end();
@@ -1457,6 +1564,7 @@ async function handleChatCompletions(req, res) {
         },
       }));
 
+      const usageCanonical = toCanonicalUsage(result.tokenUsage);
       const responseBody = {
         id: `chatcmpl-${crypto.randomUUID()}`,
         object: 'chat.completion',
@@ -1472,7 +1580,13 @@ async function handleChatCompletions(req, res) {
             finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
           },
         ],
-        usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+        usage: usageCanonical
+          ? {
+              prompt_tokens: usageCanonical.inputTokens,
+              completion_tokens: usageCanonical.outputTokens,
+              total_tokens: usageCanonical.totalTokens,
+            }
+          : { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
       };
       recordTrainingSample(runPrompt, result.content, {
         provider: result.provider || route.adapterKey || 'proxy',
@@ -1487,11 +1601,57 @@ async function handleChatCompletions(req, res) {
   }
 }
 
+const CARD_RELAY_PROTOCOLS = new Set(['gemini', 'openai_responses']);
+
+/**
+ * A ccSwitch card pinned to a native Gemini / Responses upstream cannot go
+ * through the generic `api` adapter (its pool path always speaks the pool's
+ * wire, defaulting to OpenAI chat). Re-point it at relay_api with the card's
+ * endpoint + key resolved from apiKeyPool, and carry the service type so the
+ * adapter builds the right URL.
+ *
+ * Fail-soft: anything unexpected returns the original route.
+ *
+ * @param {object} route
+ * @returns {object}
+ */
+function applyCardProtocolBridge(route) {
+  const proto = String(route?.metadata?.ccSwitchCardProtocol || '').toLowerCase();
+  if (!CARD_RELAY_PROTOCOLS.has(proto) || !route.apiPoolProvider) {
+    return route;
+  }
+  try {
+    const pool = require('../apiKeyPool');
+    if (typeof pool.init === 'function') {
+      pool.init();
+    }
+    const entry = pool.pick(route.apiPoolProvider);
+    if (!entry || !entry.key || !entry.endpoint) {
+      return route;
+    }
+    return {
+      ...route,
+      adapterKey: 'relay_api',
+      preferredAdapter: 'relay_api',
+      strictPreferred: true,
+      userPinned: true,
+      _relayBridge: {
+        endpoint: entry.endpoint,
+        key: entry.key,
+        serviceType: proto === 'gemini' ? 'gemini' : 'responses',
+      },
+      metadata: { ...(route.metadata || {}), protocolBridge: proto },
+    };
+  } catch {
+    return route;
+  }
+}
+
 /**
  * Handle multi-protocol requests — converts input protocol to canonical,
  * generates via gateway, then converts response back to source protocol.
  */
-async function handleMultiProtocol(req, res, sourceProtocol) {
+async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
   const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
   const body = await parseBody(req);
 
@@ -1519,6 +1679,17 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
   }
 
   const { canonical, detectedProtocol } = protocolConverter.convertRequest(body, sourceProtocol);
+
+  // Gemini's wire facts live outside the body the shared converter sees: the
+  // model is usually a URL segment, streaming is implied by the method name,
+  // and omitted generationConfig values must not become fabricated defaults.
+  if (sourceProtocol === PROTOCOLS.GEMINI) {
+    inboundWire.normalizeGeminiRequest(canonical, {
+      modelFromPath: inboundMeta.modelFromPath,
+      stream: inboundMeta.streamFromPath === true || body.stream === true,
+      rawBody: body,
+    });
+  }
 
   // ── Responses API session chaining (previous_response_id / store) ──
   // Only the codex/Responses inbound protocol carries these fields. We mint one
@@ -1612,7 +1783,25 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
       return null; // 卡片路由绝不许阻断请求
     }
   })();
-  const route = _cardRoute || baseRoute;
+  const route = applyCardProtocolBridge(_cardRoute || baseRoute);
+
+  // Self-proxy loop guard: our own CLI marks its requests. If the resolved
+  // upstream is a relay/pool route, that upstream is this same gateway.
+  if (
+    String(req.headers['x-khy-self-proxy'] || '') === '1' &&
+    (route.adapterKey === 'relay_api' || route.apiPoolProvider)
+  ) {
+    return sendJson(
+      res,
+      400,
+      inboundWire.protocolErrorBody(
+        detectedProtocol || sourceProtocol,
+        400,
+        'Self-proxy loop refused: upstream resolves back to this gateway'
+      ),
+      resolvedCorsOrigin
+    );
+  }
 
   // Anthropic 协议（Claude Code 接入）：强制级联模式，让 kiro → trae → codex 等
   // IDE 适配器依次尝试，不绑死单一通道。
@@ -1703,6 +1892,19 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
   let repairedRawMessages = body.messages || undefined;
   if (Array.isArray(repairedRawMessages) && repairedRawMessages.length > 0) {
     repairedRawMessages = _repairToolUsePairing(repairedRawMessages);
+  } else if (sourceProtocol !== PROTOCOLS.ANTHROPIC) {
+    // Gemini / Responses inbound carry no Anthropic-shaped messages. Rebuild
+    // them from canonical so tools and tool results survive into the B layer
+    // (which expects Anthropic content blocks). Text-only requests are
+    // unaffected: the simple-message path ignores rawMessages without tools.
+    try {
+      const rebuilt = protocolConverter.buildRequestBody(canonical, PROTOCOLS.ANTHROPIC);
+      if (Array.isArray(rebuilt.messages) && rebuilt.messages.length > 0) {
+        repairedRawMessages = _repairToolUsePairing(rebuilt.messages);
+      }
+    } catch {
+      /* keep legacy flat path */
+    }
   }
 
   // Extract images from message content blocks before they are lost in
@@ -1735,6 +1937,10 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
     // （aiGateway._resolveApiPoolProviderForRequest 的显式 pool 提示第一位）。
     // 缺省 undefined → 老路径按模型名/通配池解析，逐字节不变。
     apiPoolProvider: route.apiPoolProvider || undefined,
+    // Native Gemini / Responses card bridge: relay_api consumes these directly.
+    apiEndpoint: route._relayBridge?.endpoint,
+    apiKey: route._relayBridge?.key,
+    serviceType: route._relayBridge?.serviceType,
     // 透传 CC 追踪头部
     _ccTraceHeaders: req._ccTraceHeaders || undefined,
     // 透传 CC 的 anthropic-beta 头部
@@ -1851,6 +2057,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
     // machine (response.* semantic events) below; the legacy `!isAnthropic` blob
     // path is reserved for plain OpenAI/Gemini and left untouched (zero regression).
     const isCodex = outputProtocol === PROTOCOLS.CODEX;
+    const isGemini = outputProtocol === PROTOCOLS.GEMINI;
     const msgId = `msg_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
     const resolvedModel = canonical.model || 'default';
 
@@ -2220,6 +2427,20 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
           }
 
           if (!isAnthropic) {
+            if (isGemini) {
+              // Gemini SSE: each frame is a GenerateContentResponse; no
+              // content_block_* events and no [DONE] sentinel.
+              if (chunk.type === 'text') {
+                fullContent += chunk.text;
+                outputTokens++;
+                res.write(`data: ${JSON.stringify(inboundWire.geminiTextFrame(chunk.text))}\n\n`);
+              } else if (chunk.type === 'thinking') {
+                res.write(
+                  `data: ${JSON.stringify(inboundWire.geminiThoughtFrame(chunk.text))}\n\n`
+                );
+              }
+              return;
+            }
             // OpenAI / 通用格式：只转发 text
             if (chunk.type === 'text') {
               fullContent += chunk.text;
@@ -2379,7 +2600,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
             const callId = tc.id || `call_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
             codexEmitToolBlock(callId, tc.name, JSON.stringify(tc.input || tc.arguments || {}));
           }
-        } else {
+        } else if (!isGemini) {
           // 关闭已开的 thinking/text block
           if (hasThinkingBlock) {
             sseEvent('content_block_stop', { type: 'content_block_stop', index: blockIndex });
@@ -2459,6 +2680,30 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
         });
         // message_stop
         sseEvent('message_stop', { type: 'message_stop' });
+      } else if (isGemini) {
+        const geminiToolBlocks =
+          Array.isArray(result.toolUseBlocks) && result.toolUseBlocks.length > 0
+            ? result.toolUseBlocks
+            : streamToolUseBlocks;
+        const geminiToolCalls = geminiToolBlocks.map((tc) => ({
+          name: tc.name,
+          args: tc.input || tc.arguments || {},
+        }));
+        const geminiUsage = tokenUsage
+          ? {
+              inputTokens: tokenUsage.inputTokens || 0,
+              outputTokens: tokenUsage.outputTokens || 0,
+              totalTokens: (tokenUsage.inputTokens || 0) + (tokenUsage.outputTokens || 0),
+            }
+          : null;
+        const geminiFrame = inboundWire.geminiFinalFrame({
+          model: finalModel,
+          finishReason: 'STOP',
+          usage: geminiUsage,
+          toolCalls: geminiToolCalls,
+        });
+        res.write(`data: ${JSON.stringify(geminiFrame)}\n\n`);
+        // Gemini SSE has no [DONE] sentinel; the final frame is terminal.
       } else {
         const elseToolCalls =
           Array.isArray(result.toolUseBlocks) && result.toolUseBlocks.length > 0
@@ -2475,7 +2720,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
           thinking: null,
           toolCalls: elseToolCalls,
           stopReason: elseToolCalls ? 'tool_use' : 'end_turn',
-          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          usage: toCanonicalUsage(tokenUsage),
         };
         const formatted = protocolConverter.convertResponse(canonicalResp, outputProtocol);
         res.write(`data: ${JSON.stringify(formatted)}\n\n`);
@@ -2566,15 +2811,16 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
       const result = await generateByRoute(gw, route, runPrompt, runOptions);
       if (!result.success) {
         const status = Number(result.status || result.httpStatus);
+        const code = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
         return sendJson(
           res,
-          Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500,
-          {
-            error: {
-              message: result.error || result.content || 'Generation failed',
-              ...(result.errorType ? { type: result.errorType } : {}),
-            },
-          },
+          code,
+          inboundWire.protocolErrorBody(
+            outputProtocol,
+            code,
+            result.error || result.content || 'Generation failed',
+            { type: result.errorType }
+          ),
           resolvedCorsOrigin
         );
       }
@@ -2604,7 +2850,7 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
         // 非流式响应把「有工具调用」报成「说完了」，Claude Code 因此不执行工具。
         // （openai/gemini 侧由 fromCanonical 的 toolCalls 分支另行覆写，同样正确。）
         stopReason: toolCalls ? 'tool_calls' : 'end_turn',
-        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+        usage: toCanonicalUsage(result.tokenUsage),
       };
       const formatted = protocolConverter.convertResponse(canonicalResp, outputProtocol);
       // Persist for previous_response_id chaining (codex/Responses, store:true).
@@ -2626,6 +2872,31 @@ async function handleMultiProtocol(req, res, sourceProtocol) {
     } catch (err) {
       sendJson(res, 500, { error: { message: err.message } }, resolvedCorsOrigin);
     }
+  }
+}
+
+/**
+ * Handle token-counting endpoints locally. Claude Code and Gemini clients send
+ * these as sub-requests purely for context budgeting; forwarding them upstream
+ * wastes a round trip and 404s on providers that lack the endpoint.
+ */
+async function handleCountTokens(req, res, protocol) {
+  const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
+  try {
+    const body = await parseBody(req);
+    const tokens = inboundWire.estimateRequestTokens(body);
+    if (protocol === PROTOCOLS.GEMINI) {
+      return sendJson(res, 200, { totalTokens: tokens }, resolvedCorsOrigin);
+    }
+    return sendJson(res, 200, { input_tokens: tokens }, resolvedCorsOrigin);
+  } catch (err) {
+    const status = (err && err.statusCode) || 500;
+    return sendJson(
+      res,
+      status,
+      inboundWire.protocolErrorBody(protocol, status, err && err.message),
+      resolvedCorsOrigin
+    );
   }
 }
 
@@ -2956,6 +3227,8 @@ async function start(portOrOptions) {
   const requestHandler = async (req, res) => {
     // Resolve CORS origin once at entry (env-allowlist → loopback fallback → null).
     const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
+    const requestUrl = new URL(req.url, 'http://localhost');
+    const inbound = inboundWire.protocolFromPath(requestUrl.pathname);
 
     // CORS preflight
     if (req.method === 'OPTIONS') {
@@ -2985,12 +3258,11 @@ async function start(portOrOptions) {
       return sendJson(
         res,
         401,
-        {
-          error: {
-            message:
-              'Unauthorized — use Authorization: Bearer <khy-...> (PROXY_AUTH_TOKEN or PROXY_AUTH_TOKENS)',
-          },
-        },
+        inboundWire.protocolErrorBody(
+          inbound ? inbound.protocol : PROTOCOLS.OPENAI,
+          401,
+          'Unauthorized — use Authorization: Bearer <khy-...> (PROXY_AUTH_TOKEN or PROXY_AUTH_TOKENS)'
+        ),
         resolvedCorsOrigin
       );
     }
@@ -3016,18 +3288,14 @@ async function start(portOrOptions) {
       'x-claude-code-session-id': req.headers['x-claude-code-session-id'] || '',
     };
 
-    const url = new URL(req.url, 'http://localhost');
+    const url = requestUrl;
     const pathname = url.pathname;
 
     // Real-time customer quota enforcement — generation endpoints only, and
     // only for managed-token callers bound to a customer. Primary-token and
     // unbound callers pass through unchanged (backward compatible).
     const isGenerationRequest =
-      req.method === 'POST' &&
-      (pathname === '/v1/chat/completions' ||
-        pathname === '/v1/messages' ||
-        pathname === '/v1/responses' ||
-        /^\/v1beta\/models\/[^/]+:generateContent$/.test(pathname));
+      req.method === 'POST' && inbound !== null && inbound.countTokens !== true;
     if (isGenerationRequest) {
       const enforcement = customerQuotaEnforcer.enforce(presented);
       if (!enforcement.allowed) {
@@ -3064,11 +3332,13 @@ async function start(portOrOptions) {
         await handleChatCompletions(req, res);
       } else if (req.method === 'POST' && pathname === '/v1/messages') {
         await handleMultiProtocol(req, res, PROTOCOLS.ANTHROPIC);
-      } else if (
-        req.method === 'POST' &&
-        pathname.match(/^\/v1beta\/models\/[^/]+:generateContent$/)
-      ) {
-        await handleMultiProtocol(req, res, PROTOCOLS.GEMINI);
+      } else if (req.method === 'POST' && inbound && inbound.countTokens) {
+        await handleCountTokens(req, res, inbound.protocol);
+      } else if (req.method === 'POST' && inbound && inbound.protocol === PROTOCOLS.GEMINI) {
+        await handleMultiProtocol(req, res, PROTOCOLS.GEMINI, {
+          modelFromPath: inbound.model,
+          streamFromPath: inbound.stream,
+        });
       } else if (req.method === 'POST' && pathname === '/v1/responses') {
         await handleMultiProtocol(req, res, PROTOCOLS.CODEX);
       } else if (req.method === 'GET' && pathname === '/v1/models') {
@@ -3106,14 +3376,28 @@ async function start(portOrOptions) {
           resolvedCorsOrigin
         );
       } else {
-        sendJson(res, 404, { error: { message: 'Not found' } }, resolvedCorsOrigin);
+        sendJson(
+          res,
+          404,
+          inboundWire.protocolErrorBody(
+            inbound ? inbound.protocol : PROTOCOLS.OPENAI,
+            404,
+            'Not found'
+          ),
+          resolvedCorsOrigin
+        );
       }
     } catch (err) {
       // parseBody 超限等带 statusCode 的错误按其真实状态码返回（如 413）。
+      const status = (err && err.statusCode) || 500;
       sendJson(
         res,
-        (err && err.statusCode) || 500,
-        { error: { message: err.message } },
+        status,
+        inboundWire.protocolErrorBody(
+          inbound ? inbound.protocol : PROTOCOLS.OPENAI,
+          status,
+          err && err.message
+        ),
         resolvedCorsOrigin
       );
     }
