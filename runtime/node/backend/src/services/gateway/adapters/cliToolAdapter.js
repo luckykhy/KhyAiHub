@@ -19,6 +19,7 @@ const { extractStreamErrorReason } = require('./_streamProcessor');
 // Provider-redirection guard: Claude must not inherit Bedrock/Vertex/region
 // selectors from the shell. BASE_URL ownership stays with the resolver below.
 const { buildProviderGuardedEnv } = require('../../childEnvPolicy');
+const childProcessReaper = require('./childProcessReaper');
 
 // Fix G — stream-json tool_use input recovery.
 //
@@ -549,6 +550,7 @@ function invokeStreamingTool(tool, prompt, onChunk, options = {}) {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: _cliToolChildEnv(tool),
     });
+    childProcessReaper.track(child.pid, `cli:${tool.name || tool.cmd}`);
     const idleTimeoutMs = resolveToolIdleTimeoutMs(tool, options);
 
     let finished = false;
@@ -732,6 +734,7 @@ function invokeStreamingTool(tool, prompt, onChunk, options = {}) {
     });
 
     child.on('close', (code) => {
+      childProcessReaper.untrack(child.pid);
       if (finished) {
         return;
       }
@@ -809,6 +812,7 @@ function invokeStreamingTool(tool, prompt, onChunk, options = {}) {
     });
 
     child.on('error', (err) => {
+      childProcessReaper.untrack(child.pid);
       try {
         _safeOnChunk({ type: 'status', text: `${tool.name} process error: ${err.message}` });
       } catch {
@@ -1248,6 +1252,7 @@ function invokeToolAsync(tool, prompt, options = {}) {
       stdio: [tool.useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: _cliToolChildEnv(tool),
     });
+    childProcessReaper.track(child.pid, `cli:${tool.name || tool.cmd}`);
     const idleTimeoutMs = resolveToolIdleTimeoutMs(tool, options);
 
     let stdout = '';
@@ -1361,6 +1366,7 @@ function invokeToolAsync(tool, prompt, options = {}) {
     });
 
     child.on('close', (code) => {
+      childProcessReaper.untrack(child.pid);
       if (finished) {
         return;
       }
@@ -1384,7 +1390,10 @@ function invokeToolAsync(tool, prompt, options = {}) {
       }
     });
 
-    child.on('error', (err) => done(err));
+    child.on('error', (err) => {
+      childProcessReaper.untrack(child.pid);
+      done(err);
+    });
 
     if (tool.useStdin) {
       child.stdin.on('error', () => {});
