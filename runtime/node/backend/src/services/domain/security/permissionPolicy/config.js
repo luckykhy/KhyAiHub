@@ -168,19 +168,45 @@ function normalizeStrategy(value) {
 /**
  * Shallow-typed deep merge: objects merge recursively, arrays and scalars from
  * `override` replace `base` wholesale (matching the khySettings convention).
+ *
+ * `__proto__`/`constructor`/`prototype` are dropped from both sides: the policy
+ * file is untrusted input and bracket assignment would walk the prototype
+ * setter, letting one key rewrite the merged object's prototype.
  */
+const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function _sanitize(value) {
+  if (Array.isArray(value)) {
+    return value.map(_sanitize);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) {
+      if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
+      out[key] = _sanitize(value[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
 function _merge(base, override) {
   if (Array.isArray(base) || Array.isArray(override)) {
-    return override !== undefined ? override : base;
+    return _sanitize(override !== undefined ? override : base);
   }
   if (base && typeof base === 'object' && override && typeof override === 'object') {
-    const out = { ...base };
+    const out = {};
+    for (const key of Object.keys(base)) {
+      if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
+      out[key] = _sanitize(base[key]);
+    }
     for (const key of Object.keys(override)) {
+      if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
       out[key] = _merge(base[key], override[key]);
     }
     return out;
   }
-  return override !== undefined ? override : base;
+  return _sanitize(override !== undefined ? override : base);
 }
 
 module.exports = {
