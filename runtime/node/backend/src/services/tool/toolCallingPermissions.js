@@ -914,6 +914,28 @@ async function requestPermission(toolName, params, onControlRequest = null, opti
     } catch {
       /* fail-soft:无预览,绝不阻断审批 */
     }
+    // Additive approval payload: suggestions, MCP server, suppression. Every
+    // piece is fail-soft — a suggestion failure must never block the prompt.
+    const _suppressAlwaysAllow =
+      (options && options.suppressAlwaysAllow === true) ||
+      !!(params && params.suppress_always_allow_rule === true);
+    const _behavior = _resolveToolBehavior(permissionKey, params);
+    let _suggestions = [];
+    let _mcpServerName = '';
+    if (!_suppressAlwaysAllow) {
+      try {
+        const suggestionsMod = require('./permissionSuggestions');
+        _suggestions = suggestionsMod.buildPermissionSuggestions({
+          toolName,
+          params,
+          behavior: _behavior,
+        });
+        _mcpServerName = suggestionsMod.parseMcpServerName(toolName);
+      } catch {
+        _suggestions = [];
+        _mcpServerName = '';
+      }
+    }
     let ctrlResp = null;
     try {
       ctrlResp = await onControlRequest({
@@ -922,6 +944,12 @@ async function requestPermission(toolName, params, onControlRequest = null, opti
           subtype: 'can_use_tool',
           tool_name: toolName,
           input: _ctrlInput,
+          ...(_suggestions.length > 0 && { permission_suggestions: _suggestions }),
+          ...(_mcpServerName && { mcp_server: { name: _mcpServerName } }),
+          ...(_suppressAlwaysAllow && { suppress_always_allow_rule: true }),
+          ...((_behavior.isDestructive === true || _behavior.risk === 'critical') && {
+            default_to_no: true,
+          }),
         },
       });
     } catch {

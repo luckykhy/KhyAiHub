@@ -75,6 +75,10 @@ describe('toolCalling requestPermission —host control channel (Ink-safe)', () 
       const arg = onControlRequest.mock.calls[0][0];
       expect(arg.request.subtype).toBe('can_use_tool');
       expect(arg.request.tool_name).toBe('qux_unapproved_tool');
+      expect(Array.isArray(arg.request.permission_suggestions)).toBe(true);
+      expect(arg.request.permission_suggestions[0].rules[0].toolName).toBe(
+        'qux_unapproved_tool'
+      );
       expect(permStore.approve).toHaveBeenCalledWith('qux_unapproved_tool', 'once', expect.anything());
       expect(rawSpy).not.toHaveBeenCalled();
     });
@@ -186,6 +190,39 @@ describe('toolCalling requestPermission —host control channel (Ink-safe)', () 
     expect(decision).toBe('deny');
     expect(permStore.denyPattern).toHaveBeenCalledWith('Bash', 'rm -rf *', 'session');
     expect(permStore.approvePattern).not.toHaveBeenCalled();
+  });
+
+  test('payload carries permission_suggestions for a simple command', async () => {
+    const { requestPermission } = require('../src/services/toolCalling');
+    const onControlRequest = jest.fn(async () => true);
+    await requestPermission('bash', { command: 'npm test --watch' }, onControlRequest);
+    const req = onControlRequest.mock.calls[0][0].request;
+    expect(req.permission_suggestions[0].type).toBe('addRules');
+    expect(req.permission_suggestions[0].rules.map((r) => r.ruleContent)).toEqual([
+      'npm test --watch',
+      'npm test --watch *',
+    ]);
+    expect(req.suppress_always_allow_rule).toBeUndefined();
+  });
+
+  test('suppressAlwaysAllow removes suggestions and marks the request', async () => {
+    const { requestPermission } = require('../src/services/toolCalling');
+    const onControlRequest = jest.fn(async () => true);
+    await requestPermission('bash', { command: 'npm test' }, onControlRequest, {
+      suppressAlwaysAllow: true,
+    });
+    const req = onControlRequest.mock.calls[0][0].request;
+    expect(req.permission_suggestions).toBeUndefined();
+    expect(req.suppress_always_allow_rule).toBe(true);
+  });
+
+  test('MCP tool payload carries mcp_server.name', async () => {
+    const { requestPermission } = require('../src/services/toolCalling');
+    const onControlRequest = jest.fn(async () => true);
+    await requestPermission('mcp__github__search', {}, onControlRequest);
+    const req = onControlRequest.mock.calls[0][0].request;
+    expect(req.mcp_server).toEqual({ name: 'github' });
+    expect(req.permission_suggestions[0].rules).toEqual([{ toolName: 'mcp__github__search' }]);
   });
 });
 
