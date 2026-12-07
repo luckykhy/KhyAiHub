@@ -17,6 +17,7 @@ import { MAX_INDEX_DEPTH, MAX_INDEX_FILES, SKIP_DIRS, TEXT_EXTS } from './editor
 import { ptyCreate, ptyWrite, ptyResize, ptyKill, disposeAllPtys } from './ptyHost'
 import { createRemoteHub, type RemoteHub } from './remote/index'
 import { createAiRequestLifecycle, type AiRequestSettlement } from './aiRequestLifecycle'
+import { createHostSupervisor, type HostSupervisor } from './hostSupervisor'
 import { createAmoonHub, resolveBridgeRoot, type AmoonHub } from './amoon/index'
 import { handleAmooSecretaryHostMessage, installAmooSecretaryBridge, releaseAmooSecretary } from './amooSecretaryBridge'
 import { createAgentbusHub, type AgentbusHub } from './agentbus/index'
@@ -184,6 +185,12 @@ app.on('web-contents-created', (_event, contents) => {
 // KeyManager (DESIGN-ARCH-091 P1): standalone key/endpoint manager window
 
 let hostProcess: ReturnType<typeof fork> | null = null
+// host 冷启动看护（P1-4）：异常退出后按 1s→2s→4s→8s→16s→30s 退避重启，
+// 连续失败 5 次 park（只有用户显式动作解 park）；应用退出/窗口全关时不重启。
+let hostSupervisor: HostSupervisor | null = null
+let appQuitting = false
+// 主窗是否曾经创建过：区分「还没开窗」与「窗口全关了」（后者不许重启 host）。
+let windowCreatedOnce = false
 // scheduler 子进程（四进程架构的第四位，见 startSchedulerProcess）
 let schedulerProcess: ReturnType<typeof fork> | null = null
 // 移动端远程控制（ZC-ALIGN-002 M3）：协议与监听都在后端 src/webRemoteControl/，
@@ -970,6 +977,9 @@ function startHostProcess() {
     })
     remoteHub?.failActive(`host 进程退出 (code=${code})，请求已中断`)
     failAllAutomationRuns(`host 进程退出 (code=${code})，运行中断`)
+    // 顺序契约（P1-4）：先把在途请求如实失败（上方三个 fail*），再把退出交给
+    // 冷启动看护。重启永远发生在请求结算之后，绝不会带着旧请求复活。
+    hostSupervisor?.noteExit(code)
   })
 }
 
@@ -1064,6 +1074,7 @@ async function createWindow() {
   })
   // 记下主窗：second-instance 与 activate 都靠它判断「已经有一个了」。
   mainWindow = win
+  windowCreatedOnce = true
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
     aiRequests.abortWindow(win, abortHostAiRequest, {
@@ -2592,7 +2603,21 @@ app.whenReady().then(() => {
     return
   }
 
-  startHostProcess()
+  // host 冷启动看护（P1-4）：首次拉起 + 异常退出后的退避重启都走 supervisor。
+  // 退出路径（host exit 分支）先 failAll 在途请求，再 noteExit；这里只负责
+  // 策略与退避，不改变 host 协议或 fork 参数。窗口全关/应用退出中不重启。
+  hostSupervisor = createHostSupervisor({
+    spawn: () => startHostProcess(),
+    onGiveUp: ({ attempts, consecutiveFailures }) => {
+      console.log(
+        `[host] 连续 ${consecutiveFailures} 次冷启动失败（共 ${attempts} 次尝试），已停止自动重启；需用户显式操作才恢复`,
+      )
+    },
+    log: (line) => console.log(line),
+    canRestart: () =>
+      !appQuitting && (!windowCreatedOnce || BrowserWindow.getAllWindows().length > 0),
+  })
+  hostSupervisor.start()
   startSchedulerProcess()
   // 自动化调度：先算一次 nextRunAt（老数据可能缺该字段），再启动周期 tick
   void (async () => {
@@ -2611,7 +2636,8 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow()
+      // 窗口全关期间 host 被按「不重启」挡住；重新开窗后允许再次冷启动。
+      void createWindow().then(() => hostSupervisor?.start('activate'))
     }
   })
 })
@@ -2631,7 +2657,7 @@ if (hasSingleInstanceLock) {
         : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     if (!target) {
       // 窗口全关了但进程还活着（macOS 语义）：补一个，等同 activate。
-      void createWindow()
+      void createWindow().then(() => hostSupervisor?.start('second-instance'))
       return
     }
     if (target.isMinimized()) target.restore()
@@ -2648,6 +2674,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  // 退出闸：先告诉看护别再重启（并清掉待发的退避定时器），再清理其余资源。
+  appQuitting = true
+  hostSupervisor?.stop()
   settleAutomationRunsOnQuit()
   // PTY 子进程（shell）不随父进程自退，必须显式杀（ptyHost.ts 同策略）
   try {
