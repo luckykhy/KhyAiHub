@@ -89,6 +89,28 @@ function _settingsLayers(cwd = process.cwd()) {
 // unchanged. Keyed by file path since reads span multiple layer files.
 const _jsonCache = new Map(); // file -> { mtimeMs, value }
 
+// Prototype-pollution guard. Settings files are untrusted input: assigning
+// `obj["__proto__"] = value` with bracket notation walks the setter chain and
+// rewrites the merged object's prototype, so one JSON key can affect every later
+// read. Drop these names at parse time and again at merge time (defense in
+// depth for callers that hand `_deepMerge` a raw object).
+const _FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function _sanitizeMergeValue(value) {
+  if (Array.isArray(value)) {
+    return value.map(_sanitizeMergeValue);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (_FORBIDDEN_MERGE_KEYS.has(key)) continue;
+      out[key] = _sanitizeMergeValue(val);
+    }
+    return out;
+  }
+  return value;
+}
+
 function _readJsonObject(file) {
   try {
     if (!fs.existsSync(file)) {
@@ -101,7 +123,8 @@ function _readJsonObject(file) {
     }
     const raw = fs.readFileSync(file, 'utf-8');
     const parsed = JSON.parse(raw);
-    const value = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    const isObject = parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    const value = isObject ? _sanitizeMergeValue(parsed) : null;
     _jsonCache.set(file, { mtimeMs: st.mtimeMs, value });
     return value;
   } catch {
@@ -117,10 +140,19 @@ function _isPlainObject(v) {
  * Deep-merge `override` onto `base`. Nested plain objects merge recursively;
  * arrays and scalars replace wholesale (an override array is authoritative, not
  * concatenated). Neither input is mutated.
+ *
+ * Forbidden key names (`__proto__`, `constructor`, `prototype`) are dropped from
+ * both sides before any assignment, so a crafted settings file cannot reach a
+ * prototype setter through the merge.
  */
 function _deepMerge(base, override) {
-  const out = { ...base };
-  for (const [key, val] of Object.entries(override)) {
+  const out = {};
+  for (const [key, val] of Object.entries(base || {})) {
+    if (_FORBIDDEN_MERGE_KEYS.has(key)) continue;
+    out[key] = val;
+  }
+  for (const [key, val] of Object.entries(override || {})) {
+    if (_FORBIDDEN_MERGE_KEYS.has(key)) continue;
     if (_isPlainObject(val) && _isPlainObject(out[key])) {
       out[key] = _deepMerge(out[key], val);
     } else {
