@@ -16,6 +16,13 @@ export type AiRequestBeginOptions<TWindow> = {
   timeoutMs: number
   abort: (id: string) => void
   timeoutResult?: AiRequestSettlement
+  /**
+   * Optional hard ceiling for the whole request, regardless of activity.
+   * When the desktop enables activity-based timeouts, `timeoutMs` only counts
+   * idle time; this keeps a pathological "always emitting" run from living
+   * forever. Omit it for the legacy wall-clock behaviour.
+   */
+  absoluteMs?: number
 }
 
 export type AiRequestBeginResult<TWindow> =
@@ -24,7 +31,12 @@ export type AiRequestBeginResult<TWindow> =
 
 type PendingEntry<TWindow> = AiRequestEntry<TWindow> & {
   resolve: (result: AiRequestSettlement) => void
-  timer: ReturnType<typeof setTimeout>
+  timer: ReturnType<typeof setTimeout> | null
+  absoluteTimer: ReturnType<typeof setTimeout> | null
+  /** True while a human decision is pending: the activity clock is stopped. */
+  held: boolean
+  /** Restart the activity window from now (captures the original timeout). */
+  rearm: () => void
 }
 
 /**
@@ -52,21 +64,37 @@ export class AiRequestLifecycle<TWindow> {
       id: options.id,
       window: options.window,
       resolve: resolveRequest,
-      timer: setTimeout(() => {
-        // The host must receive abort before the renderer is told the request
-        // timed out; otherwise the UI unlocks while the model loop keeps running.
-        try {
-          options.abort(options.id)
-        } catch {
-          /* local settlement must still happen if the transport is gone */
-        } finally {
-          this.settle(options.id, options.timeoutResult || {
-            ok: false,
-            code: 'timeout',
-            error: 'AI 请求超时：已请求中断，请稍后重试',
-          })
-        }
-      }, options.timeoutMs),
+      timer: null,
+      absoluteTimer: null,
+      held: false,
+      rearm: () => {},
+    }
+    const expire = (): void => {
+      // Activity and absolute timers can land on the same tick; the first
+      // settlement wins and the second must not abort a finished request.
+      if (!this.has(options.id)) return
+      // The host must receive abort before the renderer is told the request
+      // timed out; otherwise the UI unlocks while the model loop keeps running.
+      try {
+        options.abort(options.id)
+      } catch {
+        /* local settlement must still happen if the transport is gone */
+      } finally {
+        this.settle(options.id, options.timeoutResult || {
+          ok: false,
+          code: 'timeout',
+          error: 'AI 请求超时：已请求中断，请稍后重试',
+        })
+      }
+    }
+    entry.rearm = () => {
+      if (entry.timer) clearTimeout(entry.timer)
+      entry.timer = setTimeout(expire, options.timeoutMs)
+    }
+    entry.rearm()
+    const absoluteMs = Number(options.absoluteMs)
+    if (Number.isFinite(absoluteMs) && absoluteMs > 0) {
+      entry.absoluteTimer = setTimeout(expire, absoluteMs)
     }
     this.pending.set(options.id, entry)
     this.windowOwners.set(options.window, options.id)
@@ -82,10 +110,40 @@ export class AiRequestLifecycle<TWindow> {
     return this.pending.has(id)
   }
 
+  /** Stop counting idle time (a human decision is pending). */
+  hold(id: string): boolean {
+    const entry = this.pending.get(id)
+    if (!entry) return false
+    entry.held = true
+    if (entry.timer) {
+      clearTimeout(entry.timer)
+      entry.timer = null
+    }
+    return true
+  }
+
+  /** Activity observed: restart the idle window. No-op while held. */
+  renew(id: string): boolean {
+    const entry = this.pending.get(id)
+    if (!entry || entry.held) return false
+    entry.rearm()
+    return true
+  }
+
+  /** Action resolved: resume counting with a fresh full idle window. */
+  resume(id: string): boolean {
+    const entry = this.pending.get(id)
+    if (!entry) return false
+    entry.held = false
+    entry.rearm()
+    return true
+  }
+
   settle(id: string, result: AiRequestSettlement): boolean {
     const entry = this.pending.get(id)
     if (!entry) return false
-    clearTimeout(entry.timer)
+    if (entry.timer) clearTimeout(entry.timer)
+    if (entry.absoluteTimer) clearTimeout(entry.absoluteTimer)
     this.pending.delete(id)
     if (this.windowOwners.get(entry.window) === id) {
       this.windowOwners.delete(entry.window)

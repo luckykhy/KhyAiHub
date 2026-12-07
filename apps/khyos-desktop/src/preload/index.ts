@@ -129,6 +129,13 @@ const api = {
     ipcRenderer.on('ai:turn', listener)
     return () => ipcRenderer.removeListener('ai:turn', listener)
   },
+  // 会话状态机（活动超时，默认关）：{ id, state: 'idle'|'running'|'requires_action',
+  // from, event }。与 onAiTurn 同型，旧 preload 缺失时调用方应静默降级。
+  onAiSessionState: (cb: (data: unknown) => void) => {
+    const listener = (_e: unknown, data: unknown) => cb(data)
+    ipcRenderer.on('ai:sessionState', listener)
+    return () => ipcRenderer.removeListener('ai:sessionState', listener)
+  },
   aiControlResponse: (payload: { id: string; requestId: string; response: unknown }) =>
     ipcRenderer.invoke('ai:controlResponse', payload),
   aiAbort: () => ipcRenderer.invoke('ai:abort'),

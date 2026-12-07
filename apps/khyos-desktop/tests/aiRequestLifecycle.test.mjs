@@ -115,3 +115,56 @@ test('host exit settles every pending request', async () => {
   assert.deepEqual(await second.promise, { ok: false, code: 'host_exit' })
   assert.equal(lifecycle.failAll({ ok: false, code: 'host_exit' }), 0)
 })
+
+test('hold stops the idle clock; resume re-arms a full window', async () => {
+  const lifecycle = new AiRequestLifecycle()
+  const window = { id: 'a' }
+  const aborted = []
+  const started = lifecycle.begin({
+    id: 'a1', window, timeoutMs: 40, abort: (id) => { aborted.push(id) },
+  })
+  assert.equal(lifecycle.hold('a1'), true)
+  await sleep(90)
+  assert.equal(aborted.length, 0, 'a held request must not time out while waiting for a human')
+  assert.equal(lifecycle.renew('a1'), false, 'held requests ignore activity events')
+  assert.equal(lifecycle.resume('a1'), true)
+  await sleep(20)
+  assert.equal(aborted.length, 0, 'resume starts a fresh full window')
+  await sleep(60)
+  assert.equal(aborted.length, 1)
+  assert.equal((await started.promise).code, 'timeout')
+  assert.equal(lifecycle.has('a1'), false)
+})
+
+test('renew keeps an active request alive past the original deadline', async () => {
+  const lifecycle = new AiRequestLifecycle()
+  const aborted = []
+  const started = lifecycle.begin({
+    id: 'a1', window: { id: 'a' }, timeoutMs: 50, abort: (id) => { aborted.push(id) },
+  })
+  for (let i = 0; i < 4; i += 1) {
+    await sleep(30)
+    assert.equal(lifecycle.renew('a1'), true)
+  }
+  assert.equal(aborted.length, 0, '120ms of activity must not trip a 50ms idle window')
+  await sleep(70)
+  assert.equal(aborted.length, 1, 'stopping activity lets the idle window expire')
+  await started.promise
+})
+
+test('absolute cap fires once even while held', async () => {
+  const lifecycle = new AiRequestLifecycle()
+  const aborted = []
+  const started = lifecycle.begin({
+    id: 'a1',
+    window: { id: 'a' },
+    timeoutMs: 1000,
+    absoluteMs: 60,
+    abort: (id) => { aborted.push(id) },
+    timeoutResult: { ok: false, code: 'timeout', error: 'absolute' },
+  })
+  lifecycle.hold('a1')
+  await sleep(120)
+  assert.deepEqual(aborted, ['a1'])
+  assert.deepEqual(await started.promise, { ok: false, code: 'timeout', error: 'absolute' })
+})
