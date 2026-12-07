@@ -111,7 +111,38 @@ function _sanitizeMergeValue(value) {
   return value;
 }
 
-function _readJsonObject(file) {
+// Record a managed-layer read failure only when the caller opted into strict
+// collection. `strict` is the opt-in flag described below; `state` is the
+// per-call collector the provenance/strict readers pass in. Non-strict callers
+// never pass either, so this is a no-op and their behavior is unchanged.
+function _recordManagedError(strict, name, state, file, err) {
+  if (!strict || name !== 'managed' || !state) {
+    return;
+  }
+  state.managedError = {
+    message: err && err.message ? err.message : String(err),
+    path: file,
+  };
+}
+
+/**
+ * Read one settings file as a plain object. Absent or unreadable files yield
+ * null.
+ *
+ * @param {string} file
+ * @param {object} [opts]
+ * @param {boolean} [opts.strict=false] when true, a managed-layer file that
+ *   exists but cannot be parsed as an object is reported into `opts.state`
+ *   instead of being treated as silently absent. Recording is passive — this
+ *   function never throws.
+ * @param {string} [opts.name] layer name (only "managed" is recorded).
+ * @param {{ managedError?: { message: string, path: string }|null }} [opts.state]
+ *   collector mutated with `managedError` on a strict managed failure.
+ */
+function _readJsonObject(file, opts = {}) {
+  const strict = !!opts.strict;
+  const name = opts.name || null;
+  const state = opts.state || null;
   try {
     if (!fs.existsSync(file)) {
       return null;
@@ -119,15 +150,45 @@ function _readJsonObject(file) {
     const st = fs.statSync(file);
     const cached = _jsonCache.get(file);
     if (cached && st.mtimeMs === cached.mtimeMs) {
+      // A non-object file is cached as null; strict readers must still see the
+      // failure instead of a warm-cache "absent". Malformed JSON is never
+      // cached, so that path re-records on every read.
+      if (cached.nonObject) {
+        _recordManagedError(
+          strict,
+          name,
+          state,
+          file,
+          new Error('managed settings must be a JSON object'),
+        );
+      }
       return cached.value;
     }
     const raw = fs.readFileSync(file, 'utf-8');
-    const parsed = JSON.parse(raw);
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      // Managed policy that exists but is malformed: fail-closed callers learn
+      // about it here; everyone else still treats it as absent (today's behavior).
+      _recordManagedError(strict, name, state, file, err);
+      return null;
+    }
     const isObject = parsed && typeof parsed === 'object' && !Array.isArray(parsed);
     const value = isObject ? _sanitizeMergeValue(parsed) : null;
-    _jsonCache.set(file, { mtimeMs: st.mtimeMs, value });
+    _jsonCache.set(file, { mtimeMs: st.mtimeMs, value, nonObject: !isObject });
+    if (!isObject) {
+      _recordManagedError(
+        strict,
+        name,
+        state,
+        file,
+        new Error('managed settings must be a JSON object'),
+      );
+    }
     return value;
-  } catch {
+  } catch (err) {
+    _recordManagedError(strict, name, state, file, err);
     return null;
   }
 }
@@ -188,15 +249,22 @@ function resolveKhySettings(opts = {}) {
  * transparency" engineering rule). Only existing layers appear in `layers`.
  *
  * @param {object} [opts]
- * @returns {{ value: object, sources: Record<string,string>, layers: Array<{name:string,file:string}> }}
+ * @returns {{ value: object, sources: Record<string,string>, layers: Array<{name:string,file:string}>, managedError: {message:string,path:string}|null }}
  */
 function resolveKhySettingsWithProvenance(opts = {}) {
   const cwd = opts.cwd || process.cwd();
   let merged = {};
   const sources = {};
   const layers = [];
+  const state = { managedError: null };
   for (const layer of _settingsLayers(cwd)) {
-    const data = _readJsonObject(layer.file);
+    // Read managed strictly so a malformed policy is surfaced (managedError)
+    // rather than silently dropped; recording never throws, so value is unchanged.
+    const data = _readJsonObject(layer.file, {
+      strict: layer.name === 'managed',
+      name: layer.name,
+      state,
+    });
     if (!data) {
       continue;
     }
@@ -206,7 +274,45 @@ function resolveKhySettingsWithProvenance(opts = {}) {
     }
     merged = _deepMerge(merged, data);
   }
-  return { value: merged, sources, layers };
+  return { value: merged, sources, layers, managedError: state.managedError };
+}
+
+/**
+ * Typed error thrown by resolveKhySettingsStrict when the managed (enterprise
+ * policy) file exists but is not a valid JSON object. A missing managed file is
+ * NOT an error — it simply contributes nothing, exactly like the default reader.
+ */
+class KhySettingsManagedError extends Error {
+  constructor(message, managedPath) {
+    super(message);
+    this.name = 'KhySettingsManagedError';
+    this.code = 'KHY_MANAGED_SETTINGS_INVALID';
+    this.managedPath = managedPath;
+  }
+}
+
+/**
+ * Opt-in fail-closed variant of resolveKhySettings. Identical merge result, but
+ * throws KhySettingsManagedError when the managed layer file exists yet cannot
+ * be parsed. The default resolveKhySettings keeps its historical non-throwing
+ * behavior (an invalid managed file is treated as absent), so this is strictly
+ * additive and must be requested explicitly.
+ *
+ * @param {object} [opts]
+ * @param {string} [opts.cwd] working directory used for project layers.
+ * @returns {object} merged settings (a fresh object).
+ * @throws {KhySettingsManagedError} when the managed file exists but is invalid.
+ */
+function resolveKhySettingsStrict(opts = {}) {
+  const provenance = resolveKhySettingsWithProvenance(opts);
+  if (provenance.managedError) {
+    const { message, path: managedPath } = provenance.managedError;
+    throw new KhySettingsManagedError(
+      `Managed settings at ${managedPath} is invalid: ${message}`,
+      managedPath,
+    );
+  }
+  return provenance.value;
 }
 
 /**
@@ -345,6 +451,9 @@ module.exports = {
   resolveKhySettings,
   resolveKhySettingsWithProvenance,
   resolveKhySettingsWithToml,
+  // Opt-in fail-closed variant + its typed error.
+  resolveKhySettingsStrict,
+  KhySettingsManagedError,
   _managedSettingsPath,
   _deepMerge,
 };
