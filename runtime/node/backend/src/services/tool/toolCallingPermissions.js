@@ -772,11 +772,21 @@ async function requestPermission(toolName, params, onControlRequest = null, opti
       } catch {
         /* registry not available */
       }
+      // MCP tool names are `mcp__<server>__<tool>`; forwarding the server is what
+      // lets a persisted v2 rule carry a `mcp_server` dimension. Absent for
+      // non-MCP tools, which leaves every legacy rule byte-identical.
+      let mcpServer;
+      try {
+        mcpServer = require('./permissionSuggestions').parseMcpServerName(permissionKey) || undefined;
+      } catch {
+        /* suggestion leaf unavailable — no server dimension */
+      }
       const decision = permStore.check(permissionKey, params, {
         risk: tool?.risk || 'medium',
         isReadOnly,
         isDestructive,
         category,
+        ...(mcpServer ? { mcpServer } : {}),
       });
       // A persisted 'allow' rule cannot override the critical red line.
       if (decision === 'allow' && !criticalGate) {

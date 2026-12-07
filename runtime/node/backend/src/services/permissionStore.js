@@ -44,6 +44,27 @@ const LEGACY_FILE = path.join(os.homedir(), '.khyquant', 'tool_permissions.json'
 const VALID_PROFILES = ['strict', 'normal', 'acceptEdits', 'auto', 'dontAsk', 'yolo'];
 const VALID_SCOPES = ['once', 'session', 'forever'];
 
+// 原型污染防护。规则对象可能来自不可信输入（用户手写规则、被手工编辑过的
+// permissions.json）。与 `cli/repl/khySettings.js` 的 `_FORBIDDEN_MERGE_KEYS`
+// 同口径：`obj["__proto__"] = v` 会经 setter 链改写对象原型，一条规则能影响
+// 之后所有读取。落盘前一律把这些键名摘掉。
+const _FORBIDDEN_RULE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** 返回规则条目的浅拷贝，丢弃原型污染危险键名（写入边界用）。 */
+function _sanitizeRuleEntry(entry) {
+  if (!entry || typeof entry !== 'object') {
+    return entry;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(entry)) {
+    if (_FORBIDDEN_RULE_KEYS.has(k)) {
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
 // Risk levels that `auto` mode still routes to a prompt. Everything below —
 // safe/low/moderate non-destructive — is auto-approved under `auto`. This is
 // khy's deterministic threshold analog of CC's classifier-gated auto mode
@@ -186,7 +207,11 @@ function _save() {
     // Persist forever-scoped pattern rules only; session-scoped entries stay
     // in memory. Field omitted entirely when empty so files written before
     // this feature (or with the gate off) remain byte-shape identical.
-    const foreverPatterns = _patternRules.filter((r) => r && r.scope === 'forever');
+    // _sanitizeRuleEntry drops prototype-polluting key names at the write
+    // boundary so no crafted rule can reach a prototype setter on reload.
+    const foreverPatterns = _patternRules
+      .filter((r) => r && r.scope === 'forever')
+      .map(_sanitizeRuleEntry);
     if (foreverPatterns.length > 0) {
       data.storePatternRules = foreverPatterns;
     }
@@ -388,7 +413,9 @@ function check(toolName, params, options = {}) {
         const doc = _patternRulesAsJson();
         if (doc) {
           const pj = require('./domain/security/permissionPolicy/permissionJson');
-          const r = pj.evaluate(doc, { toolName, params });
+          // 服务器维度随调用传入：规则带 mcp_server 时按 options.mcpServer 精确匹配，
+          // 缺失即不命中（fail-closed）。
+          const r = pj.evaluate(doc, { toolName, params, mcpServer: options.mcpServer });
           // v2 的 allow/ask/deny 映射到 store 的 allow/deny/ask 词表
           if (r.decision === 'deny') verdict = 'deny';
           else if (r.decision === 'allow') verdict = 'allow';
@@ -398,6 +425,12 @@ function check(toolName, params, options = {}) {
         const { matchPatternRule } = require('../permissions/patternMatcher');
         let patternAllow = false;
         for (const pRule of _patternRules) {
+          // 服务器维度的规则旧匹配器无法执行（没有 server 概念）。跳过而不是
+          // 放行，避免「按服务器限定的规则」退化成「所有服务器都命中」；要在
+          // 旧路径外生效，须开 KHY_PERMISSION_JSON 走 v2 匹配。
+          if (pRule && pRule.mcp_server !== undefined) {
+            continue;
+          }
           if (!matchPatternRule(pRule, toolName, params)) {
             continue;
           }
@@ -621,9 +654,12 @@ function approvePattern(toolName, pattern, scope = 'session', decision = 'allow'
     return { ok: false, error: '无效的作用域' };
   }
 
-  // Replace any existing rule with the same (toolName, pattern) identity.
+  // Replace any existing rule with the same (toolName, pattern) identity that
+  // is NOT server-scoped (approvePattern has no server dimension). Legacy rules
+  // all have `mcp_server === undefined`, so this stays byte-identical; a
+  // server-scoped rule is left to approveRule/denyRule.
   _patternRules = _patternRules.filter(
-    (r) => !(r && r.toolName === toolName && r.pattern === pattern)
+    (r) => !(r && r.toolName === toolName && r.pattern === pattern && r.mcp_server === undefined)
   );
   const ruleEntry = {
     toolName,
@@ -651,6 +687,120 @@ function approvePattern(toolName, pattern, scope = 'session', decision = 'allow'
  */
 function denyPattern(toolName, pattern, scope = 'session') {
   return approvePattern(toolName, pattern, scope, 'deny');
+}
+
+/**
+ * 校验并落库一条**结构化**规则（可带服务器维度）。approveRule/denyRule 共用，
+ * 与 approvePattern(toolName, pattern) 是**不同签名**——这里收一个规则对象，
+ * 这样 `mcp_server` 能随规则一起持久化，而不必把两参签名重载成多参。
+ *
+ * 身份 = (toolName, pattern, mcp_server)。同一 tool+pattern 在不同服务器上
+ * 是**不同**规则（互不覆盖）；无服务器维度时与 approvePattern 的身份一致。
+ *
+ * @param {{toolName:string, pattern?:string|null, mcp_server?:string, note?:string}} rule
+ * @param {'session'|'forever'} [scope]
+ * @param {'allow'|'deny'} [decision] - 内部用；deny 走 denyRule
+ * @returns {{ok:boolean, disabled?:boolean, error?:string, rule?:object}}
+ */
+function _upsertStructuredRule(rule, scope = 'session', decision = 'allow') {
+  if (!_patternRulesEnabled()) {
+    return { ok: false, disabled: true };
+  }
+  _load();
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+    return { ok: false, error: '无效的规则' };
+  }
+  // 原型污染防护：危险键名一律拒绝（不是静默丢弃，调用方要能看清原因）。
+  for (const k of Object.keys(rule)) {
+    if (_FORBIDDEN_RULE_KEYS.has(k)) {
+      return { ok: false, error: `规则含危险字段 "${k}"（原型污染防护，已拒绝）` };
+    }
+  }
+  const toolName = rule.toolName;
+  if (!toolName || typeof toolName !== 'string') {
+    return { ok: false, error: '无效的工具名' };
+  }
+  let pattern = null;
+  if (rule.pattern !== undefined && rule.pattern !== null) {
+    if (typeof rule.pattern !== 'string') {
+      return { ok: false, error: '无效的模式' };
+    }
+    pattern = rule.pattern;
+  }
+  let mcpServer;
+  if (rule.mcp_server !== undefined && rule.mcp_server !== null) {
+    if (typeof rule.mcp_server !== 'string' || rule.mcp_server.trim() === '') {
+      return { ok: false, error: '无效的 MCP 服务器名' };
+    }
+    mcpServer = rule.mcp_server.trim();
+  }
+  // v2 匹配器是唯一认识服务器维度的实现。没有它时落库只会得到一条永不命中的
+  // 死规则（legacy 分支刻意跳过带 mcp_server 的规则）；在写边界显式拒绝，
+  // 比让调用方以为规则已生效更诚实。
+  if (mcpServer !== undefined && !_permissionJsonEnabled()) {
+    return { ok: false, disabled: true };
+  }
+  if (scope !== 'session' && scope !== 'forever') {
+    return { ok: false, error: '无效的作用域' };
+  }
+  if (decision !== 'allow' && decision !== 'deny') {
+    return { ok: false, error: '无效的裁决' };
+  }
+
+  // 身份含服务器维度：同 tool+pattern 跨服务器并存，互不覆盖。
+  _patternRules = _patternRules.filter(
+    (r) =>
+      !(
+        r &&
+        r.toolName === toolName &&
+        (r.pattern == null ? null : r.pattern) === pattern &&
+        (r.mcp_server == null ? undefined : r.mcp_server) === mcpServer
+      )
+  );
+  const entry = {
+    toolName,
+    pattern,
+    decision,
+    scope,
+    since: new Date().toISOString(),
+  };
+  if (mcpServer !== undefined) {
+    entry.mcp_server = mcpServer;
+  }
+  if (rule.note) {
+    entry.note = String(rule.note);
+  }
+  _patternRules.push(entry);
+  _patternRulesRev++;
+  if (scope === 'forever') {
+    _save();
+  }
+  return { ok: true, rule: { ...entry } };
+}
+
+/**
+ * 添加（或替换）一条可带服务器维度的 allow 规则。与 approvePattern 是不同
+ * 签名：收规则对象 `{toolName, pattern?, mcp_server?, note?}`，把 `mcp_server`
+ * 一并持久化，供 v2 匹配器按服务器精确命中。Gate off → 显式 no-op。
+ *
+ * @param {{toolName:string, pattern?:string|null, mcp_server?:string, note?:string}} rule
+ * @param {'session'|'forever'} [scope]
+ * @returns {{ok:boolean, disabled?:boolean, error?:string, rule?:object}}
+ */
+function approveRule(rule, scope = 'session') {
+  return _upsertStructuredRule(rule, scope, 'allow');
+}
+
+/**
+ * 添加（或替换）一条可带服务器维度的 deny 规则（deny 优先，fail-closed）。
+ * Gate off → 显式 no-op。
+ *
+ * @param {{toolName:string, pattern?:string|null, mcp_server?:string, note?:string}} rule
+ * @param {'session'|'forever'} [scope]
+ * @returns {{ok:boolean, disabled?:boolean, error?:string, rule?:object}}
+ */
+function denyRule(rule, scope = 'session') {
+  return _upsertStructuredRule(rule, scope, 'deny');
 }
 
 /**
@@ -742,6 +892,8 @@ module.exports = {
   deny,
   approvePattern,
   denyPattern,
+  approveRule,
+  denyRule,
   listPatternRules,
   getApprovedTools,
   getDeniedTools,

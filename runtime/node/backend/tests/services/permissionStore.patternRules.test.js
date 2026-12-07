@@ -225,3 +225,109 @@ describe('gate on —approvePattern / denyPattern / listPatternRules', () => {
   });
 });
 
+// ── 服务器维度（mcp_server）：规则按 MCP 服务器限定 ──────────────────────
+// 需要 KHY_PERMISSION_JSON 打开才走 v2 匹配器（旧匹配器没有服务器维度的概念）。
+describe('gate on —server-scoped rules (mcp_server)', () => {
+  function enableJson() {
+    process.env.KHY_PERMISSION_JSON = '1';
+  }
+
+  test('approveRule 持久化 mcp_server，且只命中该服务器', () => {
+    enableGate();
+    enableJson();
+    const store = loadStore();
+
+    const r = store.approveRule(
+      { toolName: 'mcp__search', pattern: 'query *', mcp_server: 'search' },
+      'forever'
+    );
+    expect(r.ok).toBe(true);
+    expect(r.rule.mcp_server).toBe('search');
+
+    const onDisk = readPermissionsFile();
+    expect(onDisk.storePatternRules[0]).toMatchObject({
+      toolName: 'mcp__search',
+      pattern: 'query *',
+      mcp_server: 'search',
+      decision: 'allow',
+      scope: 'forever',
+    });
+
+    // 同服务器 → allow
+    expect(store.check('mcp__search', { command: 'query hi' }, { mcpServer: 'search' })).toBe('allow');
+    // 不同服务器 → 落回默认 ask
+    expect(store.check('mcp__search', { command: 'query hi' }, { mcpServer: 'other' })).toBe('ask');
+    // 缺失 mcpServer → fail-closed，不退化成「不限服务器」
+    expect(store.check('mcp__search', { command: 'query hi' })).toBe('ask');
+  });
+
+  test('同一工具+pattern 在不同服务器上是不同规则', () => {
+    enableGate();
+    enableJson();
+    const store = loadStore();
+    expect(store.approveRule({ toolName: 'mcp__x', pattern: 'run *', mcp_server: 'alpha' }, 'session').ok).toBe(true);
+    expect(store.approveRule({ toolName: 'mcp__x', pattern: 'run *', mcp_server: 'beta' }, 'session').ok).toBe(true);
+    expect(store.listPatternRules()).toHaveLength(2);
+  });
+
+  test('denyRule 优先于 approveRule（同服务器时）', () => {
+    enableGate();
+    enableJson();
+    const store = loadStore();
+    store.approveRule({ toolName: 'mcp__x', pattern: 'run *', mcp_server: 'alpha' }, 'session');
+    store.denyRule({ toolName: 'mcp__x', pattern: 'run *', mcp_server: 'beta' }, 'session');
+    expect(store.check('mcp__x', { command: 'run y' }, { mcpServer: 'alpha' })).toBe('allow');
+    expect(store.check('mcp__x', { command: 'run y' }, { mcpServer: 'beta' })).toBe('deny');
+  });
+
+  test('approveRule 拒绝空/非法服务器名', () => {
+    enableGate();
+    const store = loadStore();
+    expect(store.approveRule({ toolName: 'x', pattern: 'y', mcp_server: '' }).ok).toBe(false);
+    expect(store.approveRule({ toolName: 'x', pattern: 'y', mcp_server: 5 }).ok).toBe(false);
+    expect(store.approveRule({ toolName: '', pattern: 'y', mcp_server: 'z' }).ok).toBe(false);
+  });
+
+  test('原型污染危险键名被拒绝，不落盘', () => {
+    enableGate();
+    const store = loadStore();
+    const bad = JSON.parse(
+      '{"toolName":"mcp__x","pattern":"run *","mcp_server":"alpha","__proto__":{"polluted":true}}'
+    );
+    const r = store.approveRule(bad, 'forever');
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('原型污染防护');
+    expect(readPermissionsFile().storePatternRules).toBeUndefined();
+  });
+
+  test('KHY_PERMISSION_JSON 关闭时拒绝带服务器维度的落库（避免死规则）', () => {
+    enableGate();
+    delete process.env.KHY_PERMISSION_JSON;
+    const store = loadStore();
+    expect(store.approveRule({ toolName: 'mcp__x', pattern: 'run *', mcp_server: 'alpha' })).toEqual({
+      ok: false,
+      disabled: true,
+    });
+  });
+
+  test('gate off → approveRule/denyRule 是显式 no-op', () => {
+    const store = loadStore();
+    expect(store.approveRule({ toolName: 'x', pattern: 'y', mcp_server: 'z' })).toEqual({
+      ok: false,
+      disabled: true,
+    });
+    expect(store.denyRule({ toolName: 'x', pattern: 'y', mcp_server: 'z' })).toEqual({
+      ok: false,
+      disabled: true,
+    });
+  });
+
+  test('legacy approvePattern 持久化的规则不带 mcp_server（字节形状不变）', () => {
+    enableGate();
+    const store = loadStore();
+    expect(store.approvePattern('Bash', 'npm run *', 'forever').ok).toBe(true);
+    const onDisk = readPermissionsFile();
+    expect(Object.prototype.hasOwnProperty.call(onDisk.storePatternRules[0], 'mcp_server')).toBe(false);
+  });
+});
+

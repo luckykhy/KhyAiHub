@@ -391,3 +391,91 @@ test('deriveAction 与既有 read/write/delete 白名单同口径', () => {
   assert.equal(pj.deriveAction('delete_file', { file_path: 'a' }, {}), 'delete');
   assert.equal(pj.deriveAction('bash', { command: 'ls' }, {}), null);
 });
+
+// ── E ── 服务器维度（mcp_server）────────────────────────────────────────
+test('E：带 mcp_server 的规则校验通过并可匹配', () => {
+  const rule = {
+    tool_name: 'mcp__search',
+    mcp_server: 'search',
+    matcher: { kind: 'command', pattern: 'query *' },
+  };
+  const v = pj.validateRule(rule);
+  assert.equal(v.ok, true, v.errors.join(' | '));
+
+  const doc = { version: 2, allow: [rule], ask: [], deny: [] };
+  // 同服务器 + 同命令 → 命中
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__search', params: { command: 'query hi' }, mcpServer: 'search' }).decision,
+    'allow'
+  );
+  // 不同服务器 → 不命中
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__search', params: { command: 'query hi' }, mcpServer: 'other' }).decision,
+    null
+  );
+  // 调用方缺失 mcpServer → fail-closed 不命中（绝不退化成「不限服务器」）
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__search', params: { command: 'query hi' } }).decision,
+    null
+  );
+});
+
+test('E：同一工具在不同服务器上命中不同规则', () => {
+  const doc = {
+    version: 2,
+    allow: [{ tool_name: 'mcp__tool', mcp_server: 'alpha', matcher: { kind: 'command', pattern: 'run *' } }],
+    ask: [],
+    deny: [{ tool_name: 'mcp__tool', mcp_server: 'beta', matcher: { kind: 'command', pattern: 'run *' } }],
+  };
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__tool', params: { command: 'run x' }, mcpServer: 'alpha' }).decision,
+    'allow'
+  );
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__tool', params: { command: 'run x' }, mcpServer: 'beta' }).decision,
+    'deny'
+  );
+  // 未登记的服务器 → 不命中
+  assert.equal(
+    pj.evaluate(doc, { toolName: 'mcp__tool', params: { command: 'run x' }, mcpServer: 'gamma' }).decision,
+    null
+  );
+});
+
+test('E：mcp_server 必须是非空字符串；mcp_server 之外的未知字段仍被拒绝', () => {
+  assert.equal(pj.validateRule({ tool_name: 'x', mcp_server: '' }).ok, false, '空串非法');
+  assert.equal(pj.validateRule({ tool_name: 'x', mcp_server: 5 }).ok, false, '非字符串非法');
+  assert.equal(pj.validateRule({ tool_name: 'x', mcp_server: 'alpha' }).ok, true, '合法服务器名通过');
+
+  const u = pj.validateRule({ tool_name: 'x', server: 'y' });
+  assert.equal(u.ok, false);
+  assert.ok(u.errors.some((e) => e.includes('未知字段 "server"')), u.errors.join(' | '));
+});
+
+test('E：原型污染危险键名被拒绝（不是静默保留）', () => {
+  for (const k of ['__proto__', 'constructor', 'prototype']) {
+    // JSON.parse 会把 `__proto__` 建成**自有**可枚举键，正是要防的形态。
+    const rule = JSON.parse(`{"tool_name":"x","${k}":{}}`);
+    const r = pj.validateRule(rule);
+    assert.equal(r.ok, false, `${k} 必须被拒绝`);
+    assert.ok(r.errors.some((e) => e.includes('原型污染防护')), r.errors.join(' | '));
+  }
+});
+
+test('E：legacy 规则无 mcp_server 时字节形状不变；带则双向保留', () => {
+  const legacy = { toolName: 'Bash', pattern: 'npm run *', decision: 'allow', scope: 'forever' };
+  const v2 = pj.fromLegacyPatternRule(legacy);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(v2, 'mcp_server'),
+    false,
+    '无服务器维度不得凭空造键（否则旧规则字节形状改变）'
+  );
+  const back = pj.toLegacyPatternRule(v2);
+  assert.equal(Object.prototype.hasOwnProperty.call(back, 'mcp_server'), false);
+
+  const scoped = { ...legacy, mcp_server: 'search' };
+  const v2s = pj.fromLegacyPatternRule(scoped);
+  assert.equal(v2s.mcp_server, 'search');
+  const backs = pj.toLegacyPatternRule(v2s);
+  assert.equal(backs.mcp_server, 'search');
+});

@@ -66,6 +66,14 @@ const SECTIONS = Object.freeze(['allow', 'ask', 'deny']);
  */
 const ANY_TOOL = '*';
 
+/**
+ * 原型污染防护：permission.json 是用户手写、不可信输入。`__proto__` 这类键
+ * 一旦被当作普通字段复制/赋值，会经 setter 链改写对象原型（one JSON key 影响
+ * 之后所有读取）。与 `cli/repl/khySettings.js` 的 `_FORBIDDEN_MERGE_KEYS` 同口径，
+ * 在校验期直接拒绝，绝不静默保留。
+ */
+const FORBIDDEN_RULE_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
+
 /** 新建一份空契约（version 必填，段必为数组）。 */
 function emptyDoc() {
   return { version: SCHEMA_VERSION, allow: [], ask: [], deny: [] };
@@ -156,6 +164,15 @@ function validateRule(rule, opts = {}) {
     }
   }
 
+  // mcp_server（可选）：把规则限定到某一个 MCP 服务器。省略 = 不限服务器
+  // （任意来源的调用都能命中）。一旦出现必须是**非空字符串**——空串/非字符串
+  // 会让 matchRule 的比较退化成「永不命中」或「恒命中」，两种都是静默失效。
+  if (rule.mcp_server !== undefined) {
+    if (!_isNonEmptyString(rule.mcp_server)) {
+      errors.push(`${section}规则 mcp_server 必须是非空字符串（省略表示不限服务器）`);
+    }
+  }
+
   // matcher（可选）
   const matcher = rule.matcher;
   if (matcher === undefined || matcher === null) {
@@ -196,10 +213,12 @@ function validateRule(rule, opts = {}) {
     }
   }
 
-  // 未知字段（防「以为生效其实被忽略」）
-  const allowedKeys = new Set(['tool_name', 'matcher', 'note']);
+  // 未知字段（防「以为生效其实被忽略」）；危险键名单独以原型污染口径拒绝。
+  const allowedKeys = new Set(['tool_name', 'matcher', 'note', 'mcp_server']);
   for (const k of Object.keys(rule)) {
-    if (!allowedKeys.has(k)) {
+    if (FORBIDDEN_RULE_KEYS.includes(k)) {
+      errors.push(`${section}规则含危险字段 "${k}"（原型污染防护，已拒绝）`);
+    } else if (!allowedKeys.has(k)) {
       errors.push(`${section}规则含未知字段 "${k}"（已忽略——请删掉它，避免以为生效）`);
     }
   }
@@ -291,8 +310,12 @@ function deriveAction(toolName, params, ctx = {}) {
  *   (b) kind='command' → 抽简单命令前缀后 glob 匹配（复合命令 → 不匹配，fail-closed）；
  *   (c) kind='path' → 路径 glob 匹配；带 actions 时还要求本次调用动作在 actions 里。
  *
+ * 服务器维度（规则带 mcp_server 时）：在工具名之后、matcher 之前判定——本次调用的
+ * `call.mcpServer` 必须精确等于规则的 `mcp_server`。调用方没给（undefined）即
+ * **不命中（fail-closed）**：一条按服务器限定的规则绝不能退化成「不限服务器」。
+ *
  * @param {object} rule
- * @param {{toolName:string, params?:object, action?:string|null, ctx?:object}} call
+ * @param {{toolName:string, params?:object, action?:string|null, ctx?:object, mcpServer?:string}} call
  * @returns {boolean}
  */
 function matchRule(rule, call = {}) {
@@ -305,6 +328,12 @@ function matchRule(rule, call = {}) {
     //  归一会让 'Bash' 与 'bash' 两条规则互相吞并）。
     if (rule.tool_name !== ANY_TOOL && String(rule.tool_name || '') !== String(call.toolName || '')) {
       return false;
+    }
+    // 服务器维度：规则带 mcp_server 时必须精确匹配本次调用；缺失即不命中。
+    if (rule.mcp_server !== undefined) {
+      if (typeof call.mcpServer !== 'string' || call.mcpServer !== rule.mcp_server) {
+        return false;
+      }
     }
     const matcher = rule.matcher;
     if (!matcher) {
@@ -348,7 +377,7 @@ function matchRule(rule, call = {}) {
  * 按 v2 契约裁决一次调用。**deny 优先**，然后 ask，然后 allow。
  *
  * @param {object} doc - v2 文档
- * @param {{toolName:string, params?:object, ctx?:object}} call
+ * @param {{toolName:string, params?:object, ctx?:object, mcpServer?:string}} call
  * @returns {{decision:'allow'|'ask'|'deny'|null, section:string|null, rule:object|null, reason:string}}
  *          decision 为 null 表示没有任何规则命中，调用方应落回既有链路。
  */
@@ -358,7 +387,7 @@ function evaluate(doc, call = {}) {
     return empty;
   }
   const action = deriveAction(call.toolName, call.params, call.ctx);
-  const probe = { toolName: call.toolName, params: call.params, ctx: call.ctx, action };
+  const probe = { toolName: call.toolName, params: call.params, ctx: call.ctx, action, mcpServer: call.mcpServer };
   // deny 优先（fail-closed）
   for (const section of ['deny', 'ask', 'allow']) {
     const list = doc[section];
@@ -393,6 +422,10 @@ function evaluate(doc, call = {}) {
  */
 function fromLegacyPatternRule(rule, opts = {}) {
   const out = { tool_name: String((rule && rule.toolName) || '') };
+  // 服务器维度原样带过（扁平规则的键名就是 `mcp_server`，与 v2 一致）。
+  if (rule && rule.mcp_server !== undefined && rule.mcp_server !== null) {
+    out.mcp_server = String(rule.mcp_server);
+  }
   const pattern = rule && rule.pattern != null && String(rule.pattern).trim() !== '' ? String(rule.pattern) : null;
   let inferredKind = null;
   if (pattern) {
@@ -437,6 +470,10 @@ function toLegacyPatternRule(rule) {
     toolName: String((rule && rule.tool_name) || ''),
     pattern: rule && rule.matcher ? String(rule.matcher.pattern) : null,
   };
+  // 服务器维度原样带回（缺失时不写键，保持旧规则的字节形状）。
+  if (rule && rule.mcp_server !== undefined && rule.mcp_server !== null) {
+    out.mcp_server = String(rule.mcp_server);
+  }
   return out;
 }
 
