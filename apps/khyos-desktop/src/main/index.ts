@@ -342,6 +342,13 @@ async function switchWorkspace(rawPath: string): Promise<{ ok: boolean; path?: s
 // clear a newer request's lock.
 const aiRequests = createAiRequestLifecycle<BrowserWindow>()
 const AI_REQUEST_TIMEOUT_MS = 300_000
+// 活动超时（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认关）：开时 timeoutMs 只计「无活动」
+// 时长——流事件 renew、等待人类决策 hold、决策收口 resume；再用 2× 绝对封顶兜住
+// 「一直吐字节但永远不结束」的病态回合。关时行为与今天的墙钟完全一致。
+const ACTIVITY_TIMEOUT_ENABLED = /^(1|true|on|yes)$/i.test(
+  String(process.env.KHY_DESKTOP_ACTIVITY_TIMEOUT || '').trim(),
+)
+const AI_REQUEST_ABSOLUTE_MS = AI_REQUEST_TIMEOUT_MS * 2
 
 function abortHostAiRequest(id: string): void {
   if (!hostProcess?.connected) return
@@ -480,6 +487,8 @@ const HOST_EVENT_TO_RENDERER_CHANNEL: Record<string, string> = {
   'ai.result': 'ai:result',
   // 回合阶段广播（[DESIGN-ARCH-225] S1）：phase/label 出自后端 turnPhaseTracker。
   'ai.turn': 'ai:turn',
+  // 会话状态机（活动超时，默认关）：idle|running|requires_action。
+  'ai.sessionState': 'ai:sessionState',
   // 开发环境任务流（盘点/安装/导入的进度与收尾，无 id 广播）
   'env.progress': 'env:progress',
   'env.jobDone': 'env:jobDone',
@@ -725,6 +734,7 @@ function handleHostMessage(msg: unknown): void {
       m.type === 'ai.toolResult' ||
       m.type === 'ai.controlRequest' || m.type === 'ai.collaboration' ||
       m.type === 'ai.result' ||
+      m.type === 'ai.sessionState' ||
       m.type === 'ai.turn') &&
     m.id
   ) {
@@ -733,6 +743,19 @@ function handleHostMessage(msg: unknown): void {
     // Remote-owned generations are consumed above. A desktop event with no
     // current owner is late (timeout/abort/close/host exit) and must not paint.
     if (!entry) return
+    if (ACTIVITY_TIMEOUT_ENABLED) {
+      // 状态机是「人类决策」的唯一真源：requires_action 停表，running 复表。
+      // 其余流事件都算活动 —— main 不需要 host 每个 chunk 再单发心跳。
+      if (m.type === 'ai.sessionState') {
+        if (m.state === 'requires_action') aiRequests.hold(m.id)
+        else if (m.state === 'running') aiRequests.resume(m.id)
+      } else if (
+        m.type === 'ai.chunk' || m.type === 'ai.toolCall' ||
+        m.type === 'ai.toolResult' || m.type === 'ai.turn'
+      ) {
+        aiRequests.renew(m.id)
+      }
+    }
     // Guard every hop: the sender window may be gone before the reply lands.
     const wc = entry.window
     try {
@@ -1646,6 +1669,7 @@ async function createWindow() {
         code: 'timeout',
         error: 'AI 请求超时：已请求中断，请稍后重试',
       },
+      ...(ACTIVITY_TIMEOUT_ENABLED ? { absoluteMs: AI_REQUEST_ABSOLUTE_MS } : {}),
     })
     if (!started.ok) {
       return {

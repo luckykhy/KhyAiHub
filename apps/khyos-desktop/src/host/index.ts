@@ -82,6 +82,7 @@ import {
 import type { DesktopNarrationSource, DesktopTranscriptEvent } from '../shared/desktopTranscript'
 import { composePersistState, toContinuationMessages } from './sessionContinuation'
 import { createAiSessionRegistry } from './aiSessionRegistry'
+import { createSessionStateMachine, type SessionStateMachine } from './sessionStateMachine'
 import { createFamilyVaultService, type FamilyVaultBackend, type FamilyVaultRequest } from './familyVaultService'
 import { MAX_DIFF_ROWS, type DiffRow, type ToolDiff } from '../shared/toolDiff'
 import { buildDesktopCollaboration, executeDesktopLedgerRequest, type DesktopCollaborationLedgerApi, type DesktopLedgerRequest } from './collaboration'
@@ -1104,6 +1105,45 @@ const activeGenerations = new Map<string, { startedAt: number; controller: Abort
 // 工具释放（toolUseLoop 的 abortSignal 语义），而不是干等它跑完自己的超时。
 const activeAborts = new Map<string, AbortController>()
 
+// ── 活动超时 / 会话状态机（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认关）──────
+// 关时逐字节回退今天的墙钟行为：不建状态机、不发 ai.sessionState、不加 ceiling。
+// 开时 ceiling 只累计「running 且无活动」的时长；requires_action 期间不计时，
+// 用户把审批卡片晾一小时也不会把回合杀掉。main 侧据此 hold/renew 自己的 300s。
+const ACTIVITY_TIMEOUT_ENABLED = /^(1|true|on|yes)$/i.test(
+  String(process.env.KHY_DESKTOP_ACTIVITY_TIMEOUT || '').trim(),
+)
+const DEFAULT_RUN_CEILING_MS = 300_000
+function runCeilingMs(): number {
+  const raw = Number(process.env.KHY_DESKTOP_RUN_CEILING_MS)
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_RUN_CEILING_MS
+}
+
+const sessionMachines = new Map<string, SessionStateMachine>()
+const pendingActionCounts = new Map<string, number>()
+
+function noteActionRequired(generationId: string): void {
+  if (!ACTIVITY_TIMEOUT_ENABLED) return
+  const machine = sessionMachines.get(generationId)
+  if (!machine) return
+  const count = (pendingActionCounts.get(generationId) || 0) + 1
+  pendingActionCounts.set(generationId, count)
+  if (count === 1) machine.actionRequired()
+}
+
+// 一次回合可能有多个并行控制请求：只有最后一个收口才恢复计时。
+function noteActionResolved(generationId: string): void {
+  if (!ACTIVITY_TIMEOUT_ENABLED) return
+  const machine = sessionMachines.get(generationId)
+  if (!machine) return
+  const count = pendingActionCounts.get(generationId) || 0
+  if (count <= 1) {
+    pendingActionCounts.delete(generationId)
+    machine.actionResolved()
+  } else {
+    pendingActionCounts.set(generationId, count - 1)
+  }
+}
+
 // One persisted session (or one request-unique new-session key) owns one loop.
 const aiSessions = createAiSessionRegistry()
 const terminalAiResults = new Set<string>()
@@ -1287,6 +1327,7 @@ function settleControl(generationId: string, requestId: string, response: unknow
   if (!entry) return false
   pendingControls.delete(key)
   if (entry.timer) clearTimeout(entry.timer)
+  noteActionResolved(generationId)
   resolvedControls.set(key, 'accepted')
   entry.resolve(response)
   return true
@@ -1301,6 +1342,7 @@ function failAllControls(generationId: string, code = 'TURN_CLOSED'): void {
     const requestId = key.slice(prefix.length)
     pendingControls.delete(key)
     if (entry.timer) clearTimeout(entry.timer)
+    noteActionResolved(generationId)
     resolvedControls.set(key, 'expired')
     sendControlResponseAck(generationId, requestId, 'expired', entry.request, code)
     // 显式 deny 而非 undefined：三态解码器把 undefined 也读成 deny，
@@ -1544,10 +1586,26 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
   const sendNonTerminal = (msg: unknown): void => {
     if (!controller.signal.aborted) send(msg)
   }
+  let sessionFsm: SessionStateMachine | null = null
   const sendResultOnce = (result: Record<string, unknown>): void => {
     if (!markTerminalAiResult(id)) return
+    sessionFsm?.result()
     send({ type: 'ai.result', id, ...result })
   }
+  if (ACTIVITY_TIMEOUT_ENABLED) {
+    sessionFsm = createSessionStateMachine({
+      ceilingMs: runCeilingMs(),
+      onTransition: (t) => {
+        sendNonTerminal({ type: 'ai.sessionState', id, state: t.to, from: t.from, event: t.event })
+      },
+      // 复用既有取消通道，不新造 kill。cancelAiGeneration 会 abort 控制器并
+      // 让循环以 cancelled 收口；这里的文案由它统一负责。
+      onCeiling: () => cancelAiGeneration(id, controller, 'run-end ceiling'),
+    })
+    sessionMachines.set(id, sessionFsm)
+    sessionFsm.begin()
+  }
+  const noteActivity = (): void => { sessionFsm?.activity() }
 
   let sp: SessionPersistenceModule | null = null
   let priorMessages: unknown[] = []
@@ -1755,10 +1813,12 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         images: options.images,
         onContextMetadata: (metadata: unknown) => {
           if (controller.signal.aborted) return
+          noteActivity()
           emitTranscriptChunk({ type: 'context', context: metadata })
         },
         onStatus: (status: unknown) => {
           if (controller.signal.aborted) return
+          noteActivity()
           const rec = status && typeof status === 'object' ? status as Record<string, unknown> : {}
           const text = typeof rec.message === 'string' ? rec.message : typeof rec.text === 'string' ? rec.text : ''
           if (!text || rec.phase === 'context-metadata') return
@@ -1769,6 +1829,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         },
         onChunk: (chunk: unknown) => {
           if (controller.signal.aborted) return
+          noteActivity()
           if (monitor && monitorKey) monitor.touchRun(monitorKey)
           emitTranscriptChunk(chunk)
         },
@@ -1863,6 +1924,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       },
       onToolCall: (name: string, params: unknown, _iteration: number, toolUseId?: string | null) => {
         if (controller.signal.aborted) return
+        noteActivity()
         // FIFO 条目照旧登记：执行引擎路径播报带 id、回结果不带，那条路仍靠 FIFO 配对。
         const fifoCallId = registerToolCall(id, name)
         if (toolUseId) registerToolUseId(id, toolUseId)
@@ -1890,6 +1952,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
         toolUseId?: string | null
       ) => {
         if (controller.signal.aborted) return
+        noteActivity()
         const diff = buildToolDiff(toolResult)
         turn?.noteToolResult()
         emitTurn()
@@ -1972,12 +2035,14 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
           // 计时器只拒绝待决控制，不取消活跃工具或整轮 AI 任务。
           const timer = setTimeout(() => {
             if (pendingControls.delete(key)) {
+              noteActionResolved(id)
               resolvedControls.set(key, 'expired')
               sendControlResponseAck(id, requestId, 'expired', canonicalRequest, 'EXPIRED')
               resolve({ behavior: 'deny' })
             }
           }, Math.min(deadline - Date.now(), MAX_CONTROL_TIMEOUT_MS))
           pendingControls.set(key, { resolve, request: canonicalRequest, ...(timer ? { timer } : {}) })
+          noteActionRequired(id)
           sendNonTerminal({ type: 'ai.controlRequest', id, requestId, request: canonicalRequest, legacyRequest: request })
         })
       },
@@ -1985,6 +2050,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       // （{from,to,event,iteration,at}）与 onPhase 的出参一致，直接透传即可。
       onPhase: (e: Record<string, unknown>) => {
         if (controller.signal.aborted) return
+        noteActivity()
         turn?.onLoopEvent(e)
         emitTurn()
         const snap = turn?.snapshot()
@@ -2093,6 +2159,12 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
     // Release first: cleanup/monitor failures must never leak the session lease.
     aiSessions.release(lease)
     terminalAiResults.delete(id)
+    // 状态机收尾：result 已经把它带到 idle 时这两个调用都是空操作；异常路径
+    // 靠 turn_end 兜底收敛，dispose 之后 ceiling 不会再触发。
+    sessionFsm?.turnEnd()
+    sessionFsm?.dispose()
+    sessionMachines.delete(id)
+    pendingActionCounts.delete(id)
     try {
       // 兜底再发一次：循环自己的 final_response 事件可能已被去重吃掉，
       // 这里保证渲染层拿到的最后一个阶段一定是最新的。

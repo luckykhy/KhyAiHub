@@ -71,6 +71,23 @@ function harness(options = {}) {
     activeGenerations,
     activeAborts,
     terminalAiResults,
+    // 活动超时默认关：本套件钉的是关掉时的今日行为，状态机侧由
+    // sessionStateMachine.test.mjs / sessionStateBroadcast.test.cjs 覆盖。
+    ACTIVITY_TIMEOUT_ENABLED: false,
+    sessionMachines: new Map(),
+    pendingActionCounts: new Map(),
+    noteActionRequired() {},
+    noteActionResolved() {},
+    runCeilingMs: () => 300_000,
+    createSessionStateMachine: () => ({
+      begin() { return false; },
+      activity() { return false; },
+      actionRequired() { return false; },
+      actionResolved() { return false; },
+      result() { return false; },
+      turnEnd() { return false; },
+      dispose() {},
+    }),
     pendingControls,
     resolvedControls,
     failAllControls() {},
@@ -135,6 +152,8 @@ function harness(options = {}) {
   };
   const names = [
     'process', 'path', 'aiSessions', 'activeGenerations', 'activeAborts', 'terminalAiResults',
+    'ACTIVITY_TIMEOUT_ENABLED', 'sessionMachines', 'pendingActionCounts',
+    'noteActionRequired', 'noteActionResolved', 'runCeilingMs', 'createSessionStateMachine',
     'pendingControls', 'resolvedControls', 'failAllControls', 'clearResolvedControls',
     'sendControlResponseAck', 'clearToolCallQueue', 'loadSessionPersistence', 'loadTaskMonitor',
     'newTurnPhaseTracker', 'loadGatewayEnvFile', 'loadAiChat', 'normalizeSessionSource',
