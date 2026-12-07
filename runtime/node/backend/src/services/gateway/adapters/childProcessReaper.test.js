@@ -1,12 +1,13 @@
 'use strict';
 // childProcessReaper.test.js — pid tracking + synchronous tree kill.
-// Run: node --test tests/services/gateway/childProcessReaper.test.js
+// Colocated per [RESEARCH-018] §3 P5 (entry-buffer promotion criterion).
+// Run: node --test src/services/gateway/adapters/childProcessReaper.test.js
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('child_process');
 
-const reaper = require('../../../src/services/gateway/adapters/childProcessReaper');
+const reaper = require('./childProcessReaper');
 
 function spawnSleeper() {
   // Puny but real child process; process.execPath avoids depending on PATH.
