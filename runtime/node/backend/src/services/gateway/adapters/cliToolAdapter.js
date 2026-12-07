@@ -16,6 +16,9 @@ const { safeKill } = require('../../../tools/platformUtils');
 const { classifyAdapterError } = require('./_errorClassifiers');
 const { buildSuccess, buildFailure } = require('./_responseBuilder');
 const { extractStreamErrorReason } = require('./_streamProcessor');
+// Provider-redirection guard: Claude must not inherit Bedrock/Vertex/region
+// selectors from the shell. BASE_URL ownership stays with the resolver below.
+const { buildProviderGuardedEnv } = require('../../childEnvPolicy');
 
 // Fix G — stream-json tool_use input recovery.
 //
@@ -412,10 +415,10 @@ function _spawnTarget(cmd, args) {
  * error the inherited env passes through unchanged.
  */
 function _cliToolChildEnv(tool) {
-  const env = { ...process.env };
   if (!tool || tool.cmd !== 'claude') {
-    return env;
+    return { ...process.env };
   }
+  const env = buildProviderGuardedEnv(process.env);
   try {
     const base = require('../../../utils/proxyBaseUrl').resolveAnthropicBaseUrl();
     if (base) {
@@ -1706,5 +1709,6 @@ module.exports = {
     estimateCliTokenUsage,
     _wireChildAbort,
     _isCliToolAbortEnabled,
+    _cliToolChildEnv,
   },
 };

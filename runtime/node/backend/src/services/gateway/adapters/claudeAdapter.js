@@ -26,6 +26,9 @@ const { createAdapterRuntimeDiagnosticsStore } = require('../runtimeDiagnosticsS
 
 const { normalizeAbortReason, isAbortLikeError } = require('./_abortHelpers');
 const { normalizeCacheUsage } = require('./_cacheUsage');
+// Provider-redirection guard: strip Bedrock/Vertex/region selectors before the
+// bridge child inherits them. BASE_URL is still handled by the self-origin logic.
+const { buildProviderGuardedEnv } = require('../../childEnvPolicy');
 const { classifyAdapterError } = require('./_errorClassifiers');
 const { toAnthropicImageBlocks, toAnthropicDocumentBlocks } = require('./_imageCompat');
 const { createProtocolHandler } = require('./_protocolPipeline');
@@ -222,8 +225,9 @@ function _resolveBridgeChildEnv() {
   if (guardOff) {
     return process.env;
   }
+  const guardedEnv = buildProviderGuardedEnv(process.env);
   try {
-    const env = { ...process.env };
+    const env = { ...guardedEnv };
     const childBase = String(env.ANTHROPIC_BASE_URL || '').trim();
     const { resolveLocalProxyBaseUrl, resolveAnthropicBaseUrl } = require('../../../utils/proxyBaseUrl');
     const selfCandidates = [resolveLocalProxyBaseUrl(), resolveAnthropicBaseUrl()].filter(Boolean);
@@ -248,8 +252,8 @@ function _resolveBridgeChildEnv() {
     env.KHY_GATEWAY_BRIDGE_DEPTH = String(currentDepth + 1);
     return env;
   } catch {
-    /* 防护是 best-effort:任何异常都回退原 env,不阻塞 spawn */
-    return process.env;
+    /* 防护是 best-effort:任何异常都回退受控 env,不阻塞 spawn */
+    return guardedEnv;
   }
 }
 
@@ -3662,6 +3666,7 @@ module.exports = {
     },
     bridgeToolUseRawInputEnabled: (env) => _bridgeToolUseRawInputEnabled(env),
     buildStreamUserMessage,
+    _resolveBridgeChildEnv,
     // Permission-verdict envelope: the TUI resolves onControlRequest with a
     // PRIMITIVE (true / 'always' / false) while the REPL host resolves with an
     // {behavior} object. Both must land in the right control_response, so the
