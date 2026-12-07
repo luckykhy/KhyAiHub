@@ -20,8 +20,8 @@
  *    connect 抛错时客户端【滞留在单例 Map】里（state=failed），只能靠后续
  *    disconnectMCPServer/disconnectAll 清掉 — 缺陷 B30-3。
  * 5. loadConfig 对损坏 JSON fail-soft 返回 {mcpServers:{}} 且 console.warn，绝不抛 — 实测钉住。
- * 6. WS 传输通过 validateServerConfig（types.js 承认 ws），但 connect() 在分支里
- *    直接抛 "Transport \"ws\" is not yet supported" — 校验与实现分叉，实测钉住。
+ * 6. WS 已从传输枚举中移除（P2-4）：validateServerConfig 对 {type:'ws'} 报
+ *    "unknown transport type: ws"，connect() 在进入传输分派前即失败 — 实测钉住。
  * 7. _checkProtocolVersion 版本不匹配时把 this.protocolVersion 记成【服务端给的版本】
  *    （而非请求版本），返回 false 但不断开 — 实测钉住。
  */
@@ -103,7 +103,7 @@ test('协议常量：PROTOCOL_VERSION 单一真源 + CLIENT_CAPABILITIES 只声�
   deepEqualEnums();
 });
 function deepEqualEnums() {
-  assert.deepStrictEqual({ ...mod.Transport }, { STDIO: 'stdio', SSE: 'sse', HTTP: 'http', WS: 'ws' });
+  assert.deepStrictEqual({ ...mod.Transport }, { STDIO: 'stdio', SSE: 'sse', HTTP: 'http' });
   assert.deepStrictEqual({ ...mod.ConnectionState }, {
     CONNECTED: 'connected', CONNECTING: 'connecting', FAILED: 'failed', PENDING: 'pending', DISABLED: 'disabled',
   });
@@ -360,11 +360,11 @@ test('connectMCPServer 失败后客户端滞留 _connections —— 缺陷 B30-3
   }
 });
 
-test('connectMCPServer: WS 通过校验却报 "not yet supported" —— 校验/实现分叉（实测更正⑥）', async () => {
+test('connectMCPServer: WS 已从传输枚举移除，校验即报 unknown transport（P2-4）', async () => {
   await drainConnections();
   try {
     await assert.rejects(mod.connectMCPServer('ws', { type: 'ws', url: 'ws://x' }), (e) => {
-      assert.equal(e.message, 'Transport "ws" is not yet supported');
+      assert.equal(e.message, 'Invalid config: unknown transport type: ws');
       return true;
     });
     const c = mod.getClient('ws');

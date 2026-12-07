@@ -3,13 +3,13 @@
  *
  * 为什么这支套件必须存在：这个叶子把 CLI 文本折成将落盘 mcp.json 的配置对象，
  * 方向性错误（该校验的放行、该报错的吞掉）会直接写坏用户配置。它的
- * "绝不抛"契约在 buildServerConfig(null) 上失效；transport 'ws' 被拒但
- * types.Transport.WS 明明是受支持枚举；预设展开读的是 process.env 而非注入
+ * "绝不抛"契约在 buildServerConfig(null) 上失效；transport 'ws' 被拒且
+ * types.Transport 已不再声明 WS（P2-4 收口）；预设展开读的是 process.env 而非注入
  * env——三条都只有测能钉住。
  *
  * 实测更正（与源码注释/上游直觉不同处，按真实语义钉死）：
  * 1. buildServerConfig(null) 抛 TypeError（`input.name` 在默认参数之后仍炸 null）。
- * 2. normalizeTransport('ws') → null → 报错拒收，与 types.Transport.WS 支持分叉 — 偏差注册。
+ * 2. normalizeTransport('ws') → null → 报错拒收；WS 已从 types.Transport 移除（P2-4）。
  * 3. parseEnvPair(' K = V ') → ['K',' V']：key 被 trim、value 保留前导空格（首 '=' 切）。
  * 4. 悬空尾旗标（rest 恰以一个 flag token 结尾）被消费并静默丢弃，command 为 []。
  * 5. 预设命中（如 filesystem/github，门控开）→ 展开为 npx 命令并附 preset 元数据；
@@ -67,7 +67,7 @@ test('addSpec: 名称/scope/transport 归一', () => {
   assert.equal(leaf.normalizeTransport(undefined), 'stdio');
   assert.equal(leaf.normalizeTransport('SSE'), 'sse');
   assert.equal(leaf.normalizeTransport('http'), 'http');
-  assert.equal(leaf.normalizeTransport('ws'), null); // types.Transport.WS 支持却被拒 — 偏差注册
+  assert.equal(leaf.normalizeTransport('ws'), null); // WS 已从 types.Transport 移除（P2-4）
 });
 
 test('addSpec: parseEnvPair/parseEnvString —— 首 = 切、key 正闸、value 不 trim', () => {
