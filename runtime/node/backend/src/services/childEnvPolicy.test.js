@@ -1,13 +1,13 @@
 'use strict';
-// Tests for the provider-redirection guard in services/childEnvPolicy.js.
-// Run: node --require ./tests/nodeTestEnvPin.cjs --test tests/childEnvPolicy.test.js tests/childEnvPolicy.providerGuard.test.js
+// childEnvPolicy.test.js — provider-redirection guard in childEnvPolicy.js.
+// Colocated per [RESEARCH-018] §3 P5 (entry-buffer promotion criterion).
+// Run: node --require ./tests/nodeTestEnvPin.cjs --test src/services/childEnvPolicy.test.js
 // node:test by design: jest.config.js excludes suites that require('node:test').
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('path');
 
-const policy = require(path.join(__dirname, '..', 'src', 'services', 'childEnvPolicy'));
+const policy = require('./childEnvPolicy');
 const {
   buildProviderGuardedEnv,
   isProviderRedirectName,
