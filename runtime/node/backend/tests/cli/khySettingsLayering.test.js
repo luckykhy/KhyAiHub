@@ -36,7 +36,7 @@ describe('Khy Settings Layering', () => {
     if (prevUserprofile !== undefined) process.env.USERPROFILE = process.env.HOME;
     fs.mkdirSync(path.join(tmp, 'home', '.khy'), { recursive: true });
     projectCwd = path.join(tmp, 'project');
-    fs.mkdirSync(path.join(projectCwd, '.khy'), { recursive: true });
+    fs.mkdirSync(path.join(projectCwd, 'works', 'data', 'khy'), { recursive: true });
   });
   afterEach(() => {
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
@@ -45,8 +45,8 @@ describe('Khy Settings Layering', () => {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
   });
   const writeUser = (obj) => fs.writeFileSync(path.join(tmp, 'home', '.khy', 'settings.json'), JSON.stringify(obj));
-  const writeShared = (obj) => fs.writeFileSync(path.join(projectCwd, '.khy', 'settings.json'), JSON.stringify(obj));
-  const writeLocal = (obj) => fs.writeFileSync(path.join(projectCwd, '.khy', 'settings.local.json'), JSON.stringify(obj));
+  const writeShared = (obj) => fs.writeFileSync(path.join(projectCwd, 'works', 'data', 'khy', 'settings.json'), JSON.stringify(obj));
+  const writeLocal = (obj) => fs.writeFileSync(path.join(projectCwd, 'works', 'data', 'khy', 'settings.local.json'), JSON.stringify(obj));
   const writeManaged = (obj) => {
     const p = path.join(tmp, 'managed.json');
     process.env.KHY_MANAGED_SETTINGS = p;
