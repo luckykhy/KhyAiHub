@@ -37,6 +37,8 @@ describe('toolCalling requestPermission —host control channel (Ink-safe)', () 
       check: jest.fn(() => 'ask'),
       approve: jest.fn(),
       deny: jest.fn(),
+      approvePattern: jest.fn(() => ({ ok: true })),
+      denyPattern: jest.fn(() => ({ ok: true })),
       getProfile: jest.fn(() => 'normal'),
     }));
     // Unknown tool in the registry →not auto-approved as safe/low.
@@ -109,6 +111,81 @@ describe('toolCalling requestPermission —host control channel (Ink-safe)', () 
     const decision = await requestPermission('qux_unapproved_tool_prompt', {});
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(decision).toBe('deny');
+  });
+
+  test('control_response with updatedPermissions → pattern rule applied', async () => {
+    const permStore = require('../src/services/permissionStore');
+    const { requestPermission } = require('../src/services/toolCalling');
+    const resp = {
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        response: {
+          behavior: 'allow',
+          updatedPermissions: [
+            {
+              type: 'addRules',
+              rules: [{ toolName: 'Bash', ruleContent: 'npm test *' }],
+              behavior: 'allow',
+              destination: 'session',
+            },
+          ],
+        },
+      },
+    };
+    const decision = await requestPermission('qux_updated_perm', {}, async () => resp);
+    expect(decision).toBe('allow');
+    expect(permStore.approvePattern).toHaveBeenCalledWith('Bash', 'npm test *', 'session');
+  });
+
+  test('suppressAlwaysAllow ignores updatedPermissions', async () => {
+    const permStore = require('../src/services/permissionStore');
+    const { requestPermission } = require('../src/services/toolCalling');
+    const resp = {
+      behavior: 'allow',
+      updatedPermissions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Bash', ruleContent: 'npm test *' }],
+          behavior: 'allow',
+          destination: 'userSettings',
+        },
+      ],
+    };
+    const decision = await requestPermission(
+      'qux_updated_perm_suppressed',
+      {},
+      async () => resp,
+      { suppressAlwaysAllow: true }
+    );
+    expect(decision).toBe('allow');
+    expect(permStore.approvePattern).not.toHaveBeenCalled();
+  });
+
+  test('deny update applies denyPattern only; allow update is not applied', async () => {
+    const permStore = require('../src/services/permissionStore');
+    const { requestPermission } = require('../src/services/toolCalling');
+    const resp = {
+      behavior: 'deny',
+      updatedPermissions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Bash', ruleContent: 'rm -rf *' }],
+          behavior: 'deny',
+          destination: 'session',
+        },
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Bash', ruleContent: 'git *' }],
+          behavior: 'allow',
+          destination: 'session',
+        },
+      ],
+    };
+    const decision = await requestPermission('qux_updated_perm_deny', {}, async () => resp);
+    expect(decision).toBe('deny');
+    expect(permStore.denyPattern).toHaveBeenCalledWith('Bash', 'rm -rf *', 'session');
+    expect(permStore.approvePattern).not.toHaveBeenCalled();
   });
 });
 

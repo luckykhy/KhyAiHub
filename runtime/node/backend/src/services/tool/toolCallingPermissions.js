@@ -430,6 +430,128 @@ function _decisionFromControl(resp) {
   return 'deny';
 }
 
+// Claude-style permission updates are bounded; a hostile/buggy host must not be
+// able to flood the rule store through one response.
+const _MAX_PERMISSION_UPDATES = 10;
+const _MAX_RULES_PER_UPDATE = 20;
+
+function _controlPayload(resp) {
+  if (!resp || typeof resp !== 'object') {
+    return null;
+  }
+  let node = resp;
+  if (node.type === 'control_response' && node.response) {
+    node = node.response;
+  }
+  return node.response && typeof node.response === 'object' ? node.response : node;
+}
+
+/**
+ * Extract Claude-style `updatedPermissions` from a control response.
+ * Accepts the same envelope shapes as _decisionFromControl (bare object,
+ * {response}, or {type:'control_response', response}).
+ *
+ * @param {*} resp
+ * @returns {Array<object>|null}
+ */
+function _updatedPermissionsFromControl(resp) {
+  const payload = _controlPayload(resp);
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+  return Array.isArray(payload.updatedPermissions) ? payload.updatedPermissions : null;
+}
+
+/**
+ * Apply Claude-style permission updates to the rule store.
+ *
+ * Shape: [{ type:'addRules'|'replaceRules', behavior:'allow'|'deny',
+ *           destination:'session'|'userSettings'|'projectSettings'|'localSettings',
+ *           rules:[{ toolName, ruleContent? }] }]
+ *
+ * Rules with `ruleContent` become pattern rules (gated by the existing pattern
+ * feature; a disabled gate records nothing and never broadens to a whole tool).
+ * Rules without content become whole-tool session/forever decisions.
+ *
+ * @param {Array<object>} updates
+ * @param {{decision:string, meta?:object, suppress?:boolean}} context
+ * @returns {number} applied rule count
+ */
+function _applyUpdatedPermissions(updates, context) {
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return 0;
+  }
+  const ctx = context || {};
+  if (ctx.suppress === true) {
+    return 0;
+  }
+  // A deny must never be widened by a stray allow update, and vice versa.
+  const expected = ctx.decision === 'deny' ? 'deny' : 'allow';
+  let store;
+  try {
+    store = require('../permissionStore');
+  } catch {
+    return 0;
+  }
+  if (!store) {
+    return 0;
+  }
+  const meta = ctx.meta || {};
+  let applied = 0;
+  for (const update of updates.slice(0, _MAX_PERMISSION_UPDATES)) {
+    if (!update || typeof update !== 'object') {
+      continue;
+    }
+    const type = String(update.type || '');
+    if (type !== 'addRules' && type !== 'replaceRules') {
+      continue;
+    }
+    const behavior = update.behavior === 'allow' || update.behavior === 'deny' ? update.behavior : '';
+    if (!behavior || behavior !== expected) {
+      continue;
+    }
+    const destination = String(update.destination || '');
+    const scope = destination === 'session' || destination === '' ? 'session' : 'forever';
+    const rules = Array.isArray(update.rules) ? update.rules.slice(0, _MAX_RULES_PER_UPDATE) : [];
+    for (const rule of rules) {
+      if (!rule || typeof rule !== 'object') {
+        continue;
+      }
+      const ruleTool = String(rule.toolName || '').trim();
+      if (!ruleTool) {
+        continue;
+      }
+      const pattern = typeof rule.ruleContent === 'string' ? rule.ruleContent.trim() : '';
+      try {
+        if (pattern) {
+          // Pattern gate off → skip (never widen a pattern-only request to the
+          // whole tool); deny patterns skipped too, matching the gate's contract.
+          if (behavior === 'allow' && typeof store.approvePattern === 'function') {
+            const res = store.approvePattern(ruleTool, pattern, scope);
+            if (res && res.ok) {
+              applied += 1;
+            }
+          } else if (behavior === 'deny' && typeof store.denyPattern === 'function') {
+            const res = store.denyPattern(ruleTool, pattern, scope);
+            if (res && res.ok) {
+              applied += 1;
+            }
+          }
+        } else if (behavior === 'allow' && typeof store.approve === 'function') {
+          store.approve(ruleTool, scope === 'session' ? 'session' : 'forever', meta);
+          applied += 1;
+        } else if (behavior === 'deny' && typeof store.deny === 'function') {
+          store.deny(ruleTool, scope === 'session' ? 'session' : 'forever', meta);
+          applied += 1;
+        }
+      } catch {
+        /* best effort per rule */
+      }
+    }
+  }
+  return applied;
+}
+
 /**
  * Request user confirmation for a tool call.
  * Returns: 'allow' | 'allow-always' | 'allow-session' | 'deny'
@@ -480,7 +602,7 @@ function _resolveToolBehavior(permissionKey, params) {
   return { isReadOnly, isDestructive, category, risk };
 }
 
-async function requestPermission(toolName, params, onControlRequest = null) {
+async function requestPermission(toolName, params, onControlRequest = null, options = {}) {
   const descriptor = _resolveToolDescriptor(toolName);
   const permissionKey = descriptor?.resolvedName || toolName;
 
@@ -806,6 +928,20 @@ async function requestPermission(toolName, params, onControlRequest = null) {
       ctrlResp = null;
     }
     const decision = _decisionFromControl(ctrlResp);
+    // Hosts may answer with Claude-style permission updates ("always allow this
+    // command/domain"), not just a primitive decision. Apply them before the
+    // mirror persistence below; suppress when the caller forbids always-allow.
+    const _updated = _updatedPermissionsFromControl(ctrlResp);
+    if (_updated && _updated.length > 0) {
+      const _suppress =
+        (options && options.suppressAlwaysAllow === true) ||
+        !!(params && params.suppress_always_allow_rule === true);
+      _applyUpdatedPermissions(_updated, {
+        decision,
+        meta: { risk: tool?.risk },
+        suppress: _suppress,
+      });
+    }
     // Mirror the classic dialog's persistence so subsequent calls short-circuit.
     const _permMeta = { risk: tool?.risk };
     if (decision === 'allow-always') {
@@ -1081,6 +1217,8 @@ module.exports = {
   formatToolCall,
   // Decision chain
   _decisionFromControl,
+  _updatedPermissionsFromControl,
+  _applyUpdatedPermissions,
   _resolveToolBehavior,
   requestPermission,
   lastPermissionRule,
