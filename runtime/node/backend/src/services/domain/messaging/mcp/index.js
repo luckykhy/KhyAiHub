@@ -113,7 +113,7 @@ function _cachedReadJson(filePath) {
 class MCPClient extends EventEmitter {
   /**
    * @param {string} name - Server display name
-   * @param {object} config - Server config (stdio / sse / http / ws)
+   * @param {object} config - Server config (stdio / sse / http)
    * @param {object} [options]
    * @param {number} [options.connectTimeout]
    * @param {number} [options.requestTimeout]
@@ -152,8 +152,8 @@ class MCPClient extends EventEmitter {
   // ── Connection Lifecycle ────────────────────────────────────────────────
 
   /**
-   * Connect to the MCP server. Supports stdio transport (spawn process).
-   * SSE/HTTP/WS transports are stub-ready for future extension.
+   * Connect to the MCP server. Supports stdio / http / sse transports.
+   * SSE/HTTP transports are stub-ready for future extension.
    * @returns {Promise<void>}
    */
   async connect() {
@@ -184,8 +184,7 @@ class MCPClient extends EventEmitter {
       } else if (this.transportType === Transport.SSE) {
         await this._connectSse();
       } else {
-        // WS transport remains a future extension.
-        throw new Error(`Transport "${this.transportType}" is not yet supported`);
+        throw new Error(`Unsupported transport "${this.transportType}"`);
       }
 
       this.state = ConnectionState.CONNECTED;

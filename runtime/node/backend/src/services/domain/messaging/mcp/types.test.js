@@ -42,7 +42,7 @@ test('types: 三个枚举 frozen 且字面量准确', () => {
   assert.ok(Object.isFrozen(leaf.Transport));
   assert.ok(Object.isFrozen(leaf.ConnectionState));
   assert.ok(Object.isFrozen(leaf.ConfigScope));
-  assert.deepStrictEqual({ ...leaf.Transport }, { STDIO: 'stdio', SSE: 'sse', HTTP: 'http', WS: 'ws' });
+  assert.deepStrictEqual({ ...leaf.Transport }, { STDIO: 'stdio', SSE: 'sse', HTTP: 'http' });
   assert.deepStrictEqual({ ...leaf.ConnectionState }, {
     CONNECTED: 'connected', CONNECTING: 'connecting', FAILED: 'failed', PENDING: 'pending', DISABLED: 'disabled',
   });
@@ -84,10 +84,11 @@ test('types: validateServerConfig 是总函数：null 返回 invalid 而不抛',
   assert.deepEqual(leaf.validateServerConfig('stdio'), { valid: false, errors: ['config must be a non-null object'] });
   // type 缺省走 STDIO 分支
   assert.ok(leaf.validateServerConfig({ command: 'node' }).valid);
-  // sse/http/ws 走 url 分支
+  // sse/http 走 url 分支
   assert.ok(leaf.validateServerConfig({ type: 'sse', url: 'http://x' }).valid);
   assert.ok(leaf.validateServerConfig({ type: 'http', url: 'http://x' }).valid);
-  assert.ok(leaf.validateServerConfig({ type: 'ws', url: 'ws://x' }).valid);
+  // ws 已从传输枚举中移除：不再被判为合法，而是 unknown transport
+  assert.deepEqual(leaf.validateServerConfig({ type: 'ws', url: 'ws://x' }), { valid: false, errors: ['unknown transport type: ws'] });
   // 未知 transport → 明确报 unknown
   assert.deepEqual(leaf.validateServerConfig({ type: 'grpc', command: 'x' }), { valid: false, errors: ['unknown transport type: grpc'] });
 });

@@ -17,7 +17,6 @@ const Transport = Object.freeze({
   STDIO: 'stdio',
   SSE: 'sse',
   HTTP: 'http',
-  WS: 'ws',
 });
 
 // ── Connection State Types ──────────────────────────────────────────────────
@@ -98,7 +97,6 @@ function validateServerConfig(config) {
       return validateStdioConfig(config);
     case Transport.SSE:
     case Transport.HTTP:
-    case Transport.WS:
       return validateUrlConfig(config);
     default:
       return { valid: false, errors: [`unknown transport type: ${type}`] };
