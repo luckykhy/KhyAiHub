@@ -8,6 +8,7 @@ const {
   CommunityMember,
   CommunityFavorite,
   User,
+  sequelize,
 } = require('../models');
 const { authMiddleware } = require('../middleware/auth');
 const authSessionService = require('../services/authSessionService');
@@ -107,16 +108,21 @@ router.post('/resources', authMiddleware, async (req, res) => {
     const visibility = ['private', 'shared', 'public'].includes(req.body?.visibility)
       ? req.body.visibility
       : 'private';
-    const resource = await CommunityResource.create({
-      appId: String(req.body?.appId || '').trim() || 'generic',
-      ownerId: req.user.id,
-      title,
-      description: String(req.body?.description || '').trim().slice(0, 2000),
-      visibility,
-      payload: req.body?.payload && typeof req.body.payload === 'object' ? req.body.payload : {},
-      tags: normalizeTags(req.body?.tags),
+    const resource = await sequelize.transaction(async (transaction) => {
+      const created = await CommunityResource.create({
+        appId: String(req.body?.appId || '').trim() || 'generic',
+        ownerId: req.user.id,
+        title,
+        description: String(req.body?.description || '').trim().slice(0, 2000),
+        visibility,
+        payload: req.body?.payload && typeof req.body.payload === 'object' && !Array.isArray(req.body.payload)
+          ? req.body.payload
+          : {},
+        tags: normalizeTags(req.body?.tags),
+      }, { transaction });
+      await CommunityMember.create({ resourceId: created.id, userId: req.user.id, role: 'owner' }, { transaction });
+      return created;
     });
-    await CommunityMember.create({ resourceId: resource.id, userId: req.user.id, role: 'owner' });
     return apiResponse.success(res, resource, { status: 201 });
   } catch (error) {
     console.error('Create community resource error:', error);
@@ -141,7 +147,7 @@ router.patch('/resources/:id', authMiddleware, async (req, res) => {
       }
       patch.visibility = req.body.visibility;
     }
-    if (req.body?.payload !== undefined && req.body.payload && typeof req.body.payload === 'object') {
+    if (req.body?.payload !== undefined && req.body.payload && typeof req.body.payload === 'object' && !Array.isArray(req.body.payload)) {
       patch.payload = req.body.payload;
     }
     if (req.body?.tags !== undefined) patch.tags = normalizeTags(req.body.tags);
@@ -161,7 +167,11 @@ router.delete('/resources/:id', authMiddleware, async (req, res) => {
     if (!membership || membership.role !== 'owner') {
       return apiResponse.fail(res, 'PERMISSION_DENIED', '仅所有者可以删除', { status: 403 });
     }
-    await resource.destroy();
+    await sequelize.transaction(async (transaction) => {
+      await CommunityMember.destroy({ where: { resourceId: resource.id }, transaction });
+      await CommunityFavorite.destroy({ where: { resourceId: resource.id }, transaction });
+      await resource.destroy({ transaction });
+    });
     return apiResponse.success(res, null);
   } catch (error) {
     console.error('Delete community resource error:', error);
@@ -179,7 +189,7 @@ router.get('/resources/:id/members', authMiddleware, async (req, res) => {
     }
     const members = await CommunityMember.findAll({
       where: { resourceId: resource.id },
-      include: [{ model: User, as: 'user', attributes: User.PUBLIC_ATTRIBUTES }],
+      include: [{ model: User, as: 'user', attributes: ['id', 'username', 'displayName'] }],
     });
     return apiResponse.success(res, members);
   } catch (error) {
@@ -212,6 +222,9 @@ router.post('/resources/:id/members', authMiddleware, async (req, res) => {
       where: { resourceId: resource.id, userId: user.id },
       defaults: { role },
     });
+    if (member.role === 'owner' || Number(resource.ownerId) === Number(user.id)) {
+      return apiResponse.fail(res, 'VALIDATION_ERROR', '不能降级所有者', { status: 400 });
+    }
     if (!created) await member.update({ role });
     return apiResponse.success(res, member, { status: created ? 201 : 200 });
   } catch (error) {
@@ -276,16 +289,19 @@ router.post('/resources/:id/clone', authMiddleware, async (req, res) => {
     if (!canView(source, membership)) {
       return apiResponse.fail(res, 'PERMISSION_DENIED', '无权复制此资源', { status: 403 });
     }
-    const clone = await CommunityResource.create({
-      appId: source.appId,
-      ownerId: req.user.id,
-      title: `${source.title}（副本）`,
-      description: source.description,
-      visibility: 'private',
-      payload: source.payload,
-      tags: source.tags,
+    const clone = await sequelize.transaction(async (transaction) => {
+      const created = await CommunityResource.create({
+        appId: source.appId,
+        ownerId: req.user.id,
+        title: `${source.title}（副本）`,
+        description: source.description,
+        visibility: 'private',
+        payload: source.payload,
+        tags: source.tags,
+      }, { transaction });
+      await CommunityMember.create({ resourceId: created.id, userId: req.user.id, role: 'owner' }, { transaction });
+      return created;
     });
-    await CommunityMember.create({ resourceId: clone.id, userId: req.user.id, role: 'owner' });
     return apiResponse.success(res, clone, { status: 201 });
   } catch (error) {
     console.error('Clone community resource error:', error);
