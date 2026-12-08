@@ -37,6 +37,11 @@ const AuthSession = sequelize.define(
       defaultValue: 'password',
       field: 'auth_method',
     },
+    scope: {
+      type: DataTypes.STRING(500),
+      allowNull: false,
+      defaultValue: '',
+    },
     ipAddress: {
       type: DataTypes.STRING(128),
       allowNull: true,

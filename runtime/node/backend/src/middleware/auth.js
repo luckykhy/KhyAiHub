@@ -4,6 +4,7 @@ const { QueryTypes } = require('sequelize');
 const { User, ApiKey, sequelize } = require('../models');
 const authSessionService = require('../services/authSessionService');
 
+const OAUTH_SCOPES = Object.freeze(['openid', 'profile', 'email']);
 const API_KEY_SCHEMA_CACHE_MS = 60 * 1000;
 let apiKeySchemaCache = null;
 let apiKeySchemaCachedAt = 0;
@@ -116,12 +117,41 @@ async function findApiKeyRecord(apiKeyValue) {
   return { user, touch };
 }
 
+function normalizeOAuthScope(value, fallback = '') {
+  const raw = String(value || '').trim() || fallback;
+  const scopes = [...new Set(raw.split(/\s+/).filter(Boolean))];
+  const ok = scopes.length > 0 && scopes.every((scope) => OAUTH_SCOPES.includes(scope));
+  return { ok, scopes: ok ? scopes : [], scope: ok ? scopes.join(' ') : '' };
+}
+
+function hasOAuthScope(req, required) {
+  const scopes = normalizeOAuthScope(req.auth?.scope).scopes;
+  return scopes.includes(required);
+}
+
+function requireScope(required) {
+  if (!OAUTH_SCOPES.includes(required)) throw new Error(`未知 OAuth scope: ${required}`);
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: '未认证' });
+    }
+    if (!hasOAuthScope(req, required)) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'INSUFFICIENT_SCOPE', message: `令牌缺少 ${required} scope` },
+      });
+    }
+    return next();
+  };
+}
+
 function attachAuthContext(req, authResult, method = 'jwt') {
   req.user = authResult.user;
   req.auth = {
     method,
     legacy: !!authResult.legacy,
     sessionId: authResult.session?.id || null,
+    scope: authResult.session?.scope || '',
   };
   req.authSession = authResult.session || null;
 }
@@ -214,6 +244,27 @@ const adminMiddleware = (req, res, next) => {
   return next();
 };
 
+const requireMembershipTier = (minimumTier = 'normal') => {
+  const tierRank = { normal: 1, premium: 2 };
+  const requiredRank = tierRank[minimumTier];
+  if (!requiredRank) throw new Error(`无效会员等级: ${minimumTier}`);
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: '未认证' });
+    }
+    if (req.user.role === 'admin') return next();
+    const currentRank = tierRank[req.user.membershipTier] || 1;
+    if (currentRank < requiredRank) {
+      return res.status(403).json({
+        success: false,
+        code: 'MEMBERSHIP_UPGRADE_REQUIRED',
+        message: minimumTier === 'premium' ? '需要高级会员权限' : '需要会员权限',
+      });
+    }
+    return next();
+  };
+};
+
 const flexibleAuth = async (req, res, next) => {
   const bearerToken = extractBearerToken(req);
   if (bearerToken) {
@@ -267,6 +318,11 @@ const originGuardModule = require('./originGuard');
 module.exports = {
   authMiddleware,
   adminMiddleware,
+  requireMembershipTier,
+  requireScope,
+  normalizeOAuthScope,
+  hasOAuthScope,
+  OAUTH_SCOPES,
   flexibleAuth,
   authenticateToken: authMiddleware,
   requireAdmin: adminMiddleware,

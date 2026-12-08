@@ -275,6 +275,7 @@ async function issueSessionForUser(user, req, options = {}) {
     tokenVersion: 1,
     status: 'active',
     authMethod: String(options.authMethod || 'password'),
+    scope: String(options.scope || ''),
     ipAddress: String(options.ipAddress || getClientIp(req) || ''),
     userAgent: String(options.userAgent || getUserAgent(req) || ''),
     deviceLabel: String(
@@ -414,6 +415,24 @@ async function revokeSessionById(sessionId, reason = 'logout') {
   return { revoked: true, session };
 }
 
+async function revokeSessionToken(token, reason = 'oauth_revoke') {
+  const value = String(token || '');
+  if (!value) return { revoked: false, session: null };
+
+  if (value.startsWith('rt_')) {
+    const session = await AuthSession.findOne({ where: { refreshTokenHash: hashRefreshToken(value) } });
+    return session ? revokeSessionById(session.id, reason) : { revoked: false, session: null };
+  }
+
+  try {
+    const decoded = jwt.verify(value, process.env.JWT_SECRET);
+    if (decoded?.tokenType !== 'access' || !decoded.sessionId) return { revoked: false, session: null };
+    return revokeSessionById(decoded.sessionId, reason);
+  } catch {
+    return { revoked: false, session: null };
+  }
+}
+
 async function revokeUserSessions(userId, options = {}) {
   const reason = String(options.reason || 'logout_all');
   const excludeSessionId = String(options.excludeSessionId || '').trim();
@@ -498,6 +517,7 @@ async function refreshSession(refreshToken, req, options = {}) {
     user,
     accessToken,
     refreshToken: nextRefreshToken,
+    scope: session.scope || '',
     expiresInSeconds: Math.floor(
       parseDurationMs(getAccessExpiresIn(), 7 * 24 * 60 * 60 * 1000) / 1000
     ),
@@ -538,6 +558,7 @@ module.exports = {
   notePasswordChanged,
   refreshSession,
   revokeSessionById,
+  revokeSessionToken,
   revokeUserSessions,
   serializeSession,
 };

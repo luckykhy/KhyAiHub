@@ -103,14 +103,15 @@ router.get('/network-info', (req, res) => {
 router.get('/data-status', async (req, res) => {
   try {
     const networkDetector = require('../services/networkDetector');
-    const sqliteBackupService = require('../services/sqliteBackupService');
     const cacheService = require('../services/cacheService');
 
     let dbConnected = false;
+    let dbDialect = null;
     try {
       const { sequelize } = require('../config/database');
       await sequelize.authenticate();
       dbConnected = true;
+      dbDialect = sequelize.getDialect();
     } catch {
       /* ignore */
     }
@@ -127,9 +128,9 @@ router.get('/data-status', async (req, res) => {
       isOnline: networkDetector.isOnline(),
       networkDetail: networkDetector.getStatus(),
       database: {
-        postgres: dbConnected ? 'connected' : 'disconnected',
-        sqlite: sqliteBackupService.isAvailable() ? 'available' : 'unavailable',
-        primaryMode: process.env.DB_TYPE === 'sqlite' ? 'sqlite' : 'postgres',
+        postgres: dbConnected && dbDialect === 'postgres' ? 'connected' : 'disconnected',
+        sqlite: dbConnected && dbDialect === 'sqlite' ? 'connected' : 'unavailable',
+        primaryMode: dbDialect || process.env.DB_TYPE || 'unknown',
       },
       cache: cacheStats,
       timestamp: new Date().toISOString(),

@@ -9,7 +9,7 @@
  *   GET    /api/admin/activities    最近操作记录
  *   GET    /api/admin/users         用户列表（分页+搜索）
  *   PUT    /api/admin/users/:id     更新用户信息
- *   DELETE /api/admin/users/:id     删除用户
+ *   DELETE /api/admin/users/:id     安全停用删除（撤销会话，保留业务数据）
  *   POST   /api/admin/users/:id/reset-password  重置用户密码
  *   GET    /api/admin/announcements  公告列表
  *   POST   /api/admin/announcements  发布公告
@@ -29,8 +29,9 @@ const crypto = require('crypto');
 
 const router = express.Router();
 const UserLogService = require('../services/userLogService');
+const authSessionService = require('../services/authSessionService');
+const { getMembership } = require('../services/membershipService');
 
-const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 
 const { isAllowedSettingKey } = require('../config/settingsWhitelist');
@@ -110,6 +111,32 @@ router.get('/system-status', authenticateToken, requireAdmin, async (req, res) =
   }
 });
 
+// 只读数据库状态 —— 不暴露连接串、路径、账号或任意 SQL 执行能力。
+router.get('/database/status', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    await sequelize.authenticate();
+    const dialect = sequelize.getDialect();
+    const tables = await sequelize.getQueryInterface().showAllTables();
+    return apiResponse.success(res, {
+      connected: true,
+      dialect,
+      tableCount: tables.length,
+      tables,
+      capabilities: {
+        status: true,
+        readOnlyTableList: true,
+        sqlConsole: false,
+        backupApi: false,
+        restoreApi: false,
+      },
+      note: '备份、恢复与物理清理必须通过受审批的 CLI 执行，不开放浏览器任意 SQL。',
+    });
+  } catch (error) {
+    logger.warn(`admin /database/status: ${error.message}`);
+    return apiResponse.fail(res, 'DATABASE_UNAVAILABLE', '数据库状态读取失败', { status: 503 });
+  }
+});
+
 /* ========== 开发辅助 ========== */
 
 // 创建测试管理员 —— 仅在开发环境(NODE_ENV=development)可用，生产环境返回 403
@@ -135,12 +162,10 @@ router.post('/create-test-admin', authenticateToken, requireAdmin, async (req, r
       Array.from(crypto.getRandomValues(new Uint8Array(12)))
         .map((b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62])
         .join('');
-    const hashedPassword = await bcrypt.hash(testPassword, 10);
-
     const admin = await User.create({
       username: 'admin',
       email: 'admin@khyquant.com',
-      password: hashedPassword,
+      password: testPassword,
       role: 'admin',
       status: 'active',
     });
@@ -148,7 +173,6 @@ router.post('/create-test-admin', authenticateToken, requireAdmin, async (req, r
     // 密码不回显在响应体中（避免浏览器 DevTools / 代理日志泄露）
     // 通过响应头发送，仅当前请求可见
     res.set('X-Generated-Password', testPassword);
-    console.log(`[DEV] 测试管理员密码（仅显示一次）: ${testPassword}`);
     apiResponse.success(
       res,
       {
@@ -267,15 +291,42 @@ router.get('/user-logs/export', authenticateToken, requireAdmin, async (req, res
 
 /* ========== 用户管理 CRUD ========== */
 
+// 管理员用户列表 —— 统一返回安全字段与服务端派生的会员权限。
+router.get('/users', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const users = await User.findAll({
+      attributes: ['id', 'username', 'email', 'role', 'membershipTier', 'status', 'lastLoginAt', 'createdAt', 'updatedAt'],
+      order: [['updatedAt', 'DESC']],
+    });
+    return apiResponse.success(res, users.map((user) => ({ ...user.toJSON(), membership: getMembership(user) })));
+  } catch (error) {
+    console.error('获取管理员用户列表失败:', error);
+    return apiResponse.fail(res, 'INTERNAL', '获取用户列表失败', { status: 500 });
+  }
+});
+
 // 更新用户信息 —— 管理员可修改用户名、邮箱、角色、状态，并记录操作日志
 router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    const { username, email, role, status } = req.body;
+    const { username, email, role, status, membershipTier } = req.body;
+
+    if (role !== undefined && !['admin', 'user'].includes(role)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '角色无效', { status: 400 });
+    }
+    if (status !== undefined && !['active', 'inactive', 'banned'].includes(status)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '用户状态无效', { status: 400 });
+    }
+    if (membershipTier !== undefined && !['normal', 'premium'].includes(membershipTier)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '会员等级无效', { status: 400 });
+    }
 
     const user = await User.findByPk(id);
     if (!user) {
       return apiResponse.fail(res, 'MODEL_NOT_FOUND', '用户不存在', { status: 404 });
+    }
+    if (Number(user.id) === Number(req.user.id) && role !== undefined && role !== 'admin') {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '不能取消自己的管理员权限', { status: 400 });
     }
 
     // 更新用户信息
@@ -284,6 +335,7 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
       email: email || user.email,
       role: role || user.role,
       status: status || user.status,
+      membershipTier: membershipTier || user.membershipTier,
     });
 
     // 记录操作日志
@@ -305,6 +357,7 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
         username: user.username,
         email: user.email,
         role: user.role,
+        membershipTier: user.membershipTier,
         status: user.status,
         lastLoginAt: user.lastLoginAt,
         createdAt: user.createdAt,
@@ -318,13 +371,12 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// 删除用户 —— 物理删除用户记录；安全校验：管理员不能删除自己的账号
+// 删除用户 —— 默认安全停用（ban + 撤销会话），保留业务数据，避免级联误删。
 router.delete('/users/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
-    // 不能删除自己
-    if (parseInt(id) === req.user.id) {
+    if (Number(id) === Number(req.user.id)) {
       return apiResponse.fail(res, 'INVALID_ARGUMENT', '不能删除自己的账号', { status: 400 });
     }
 
@@ -332,25 +384,36 @@ router.delete('/users/:id', authenticateToken, requireAdmin, async (req, res) =>
     if (!user) {
       return apiResponse.fail(res, 'MODEL_NOT_FOUND', '用户不存在', { status: 404 });
     }
+    if (user.role === 'admin') {
+      const adminCount = await User.count({ where: { role: 'admin' } });
+      if (adminCount <= 1) {
+        return apiResponse.fail(res, 'INVALID_ARGUMENT', '不能删除唯一管理员', { status: 400 });
+      }
+    }
 
-    // 记录操作日志
+    await user.update({ status: 'banned' });
+    await authSessionService.revokeUserSessions(user.id, { reason: 'account_deleted_by_admin' });
+
     await UserLogService.logUserAction({
       userId: user.id,
       username: user.username,
       action: 'account_deleted_by_admin',
-      actionDescription: `管理员删除用户账号`,
+      actionDescription: '管理员停用并删除用户访问能力',
       ipAddress: req.ip,
       userAgent: req.get('User-Agent'),
       status: 'success',
-      details: { deletedBy: req.user.id },
+      details: { deletedBy: req.user.id, mode: 'soft', status: 'banned' },
     });
 
-    await user.destroy();
-
-    apiResponse.success(res, null, { message: '用户删除成功' });
+    return apiResponse.success(res, {
+      id: user.id,
+      status: user.status,
+      deleted: true,
+      mode: 'soft',
+    }, { message: '用户已停用，会话已撤销，业务数据已保留' });
   } catch (error) {
     console.error('删除用户失败:', error);
-    apiResponse.fail(res, 'INTERNAL', '删除用户失败', { status: 500 });
+    return apiResponse.fail(res, 'INTERNAL', '删除用户失败', { status: 500 });
   }
 });
 
@@ -396,11 +459,20 @@ router.post('/users/:id/reset-password', authenticateToken, requireAdmin, async 
 // 管理员创建新用户 —— 需提供用户名、邮箱、密码；自动检查用户名/邮箱唯一性
 router.post('/users', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    const { username, email, password, role = 'user', status = 'active' } = req.body;
+    const { username, email, password, role = 'user', status = 'active', membershipTier = 'normal' } = req.body;
 
     // 验证必填字段
     if (!username || !email || !password) {
       return apiResponse.fail(res, 'INVALID_ARGUMENT', '用户名、邮箱和密码为必填项', { status: 400 });
+    }
+    if (!['admin', 'user'].includes(role)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '角色无效', { status: 400 });
+    }
+    if (!['active', 'inactive', 'banned'].includes(status)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '用户状态无效', { status: 400 });
+    }
+    if (!['normal', 'premium'].includes(membershipTier)) {
+      return apiResponse.fail(res, 'INVALID_ARGUMENT', '会员等级无效', { status: 400 });
     }
 
     // 检查用户名和邮箱是否已存在
@@ -414,14 +486,14 @@ router.post('/users', authenticateToken, requireAdmin, async (req, res) => {
       return apiResponse.fail(res, 'INVALID_ARGUMENT', '用户名或邮箱已存在', { status: 400 });
     }
 
-    // 创建用户
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // 创建用户 —— 密码明文交给模型 beforeCreate 钩子，只哈希一次。
     const user = await User.create({
       username,
       email,
-      password: hashedPassword,
+      password,
       role,
       status,
+      membershipTier,
     });
 
     // 记录操作日志
@@ -443,6 +515,7 @@ router.post('/users', authenticateToken, requireAdmin, async (req, res) => {
         username: user.username,
         email: user.email,
         role: user.role,
+        membershipTier: user.membershipTier,
         status: user.status,
         createdAt: user.createdAt,
       },
