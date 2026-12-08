@@ -98,6 +98,59 @@ const MIGRATIONS = [
       // will CREATE TABLE IF NOT EXISTS for web_frontend_eval_tasks and web_frontend_eval_runs.
     },
   },
+  {
+    version: '1.3.0',
+    description: 'Add centralized membership tier for OAuth and StepX phone identities',
+    up: async () => {
+      const { sequelize } = require('../config/database');
+      const queryInterface = sequelize.getQueryInterface();
+      let columns;
+      try {
+        columns = await queryInterface.describeTable('users');
+      } catch (error) {
+        const message = String(error.message || '').toLowerCase();
+        if (message.includes('no such table') || message.includes('does not exist')) return;
+        throw error;
+      }
+      if (columns.membership_tier) return;
+      await sequelize.query(
+        'ALTER TABLE "users" ADD COLUMN "membership_tier" VARCHAR(16) NOT NULL DEFAULT \'normal\''
+      );
+    },
+  },
+  {
+    version: '1.3.1',
+    description: 'Enforce unique StepX phone and subject identity bindings',
+    up: async () => {
+      const { sequelize } = require('../config/database');
+      await sequelize.query(
+        'CREATE UNIQUE INDEX IF NOT EXISTS "user_auth_states_stepx_phone_unique" ON "user_auth_states" ("stepx_phone") WHERE "stepx_phone" IS NOT NULL'
+      );
+      await sequelize.query(
+        'CREATE UNIQUE INDEX IF NOT EXISTS "user_auth_states_stepx_subject_unique" ON "user_auth_states" ("stepx_subject") WHERE "stepx_subject" IS NOT NULL'
+      );
+    },
+  },
+  {
+    version: '1.3.2',
+    description: 'Persist OAuth scopes on auth sessions',
+    up: async () => {
+      const { sequelize } = require('../config/database');
+      const queryInterface = sequelize.getQueryInterface();
+      let columns;
+      try {
+        columns = await queryInterface.describeTable('auth_sessions');
+      } catch (error) {
+        const message = String(error.message || '').toLowerCase();
+        if (message.includes('no such table') || message.includes('does not exist')) return;
+        throw error;
+      }
+      if (columns.scope) return;
+      await sequelize.query(
+        'ALTER TABLE "auth_sessions" ADD COLUMN "scope" VARCHAR(500) NOT NULL DEFAULT \'\''
+      );
+    },
+  },
 ];
 
 // ── Version file I/O ─────────────────────────────────────────────────────
