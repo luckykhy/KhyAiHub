@@ -221,8 +221,12 @@ const STRONG_CONSTRAINT_RE =
 //     chitchat like "你是什么模型".
 const STRONG_QUESTION_RE =
   /[?？]|(?:吗|呢|吧)\s*[?？!！。.~～\s]*$|是不是|是否|有没有|能不能|会不会|可不可以|对不对|难道|莫非|(?:怎么办|咋办|如何|为何|为什么)\s*[?？!！。.~～\s]*$/u;
+// `那家` is pinned as an explicit alternative to `哪家`: users routinely type the
+// homophone ("你是那家的模型"), and a bare 那 is not a WH word, so without it the
+// persona prefix "你是…" was captured as a teaching statement. Scope stays
+// persona-only, so declarative rules/preferences are unaffected.
 const WH_QUESTION_RE =
-  /(什么|啥|为什么|为何|怎么|怎样|咋样?|如何|多少|哪(?:个|些|里|儿|样|种)?|谁)/;
+  /(什么|啥|为什么|为何|怎么|怎样|咋样?|如何|多少|哪(?:个|些|里|儿|样|种|家)?|那家|谁)/;
 
 // ── Conditional-rule-toward-AI helper (anti-false-negative) ──────────────────
 // A conditional prefix (如果/假如/…) normally marks a hypothetical that should NOT

@@ -66,7 +66,17 @@ describe('detectTeaching — interrogative anti-hijack', () => {
   });
 
   test('wh-questions about the model persona route to chat', () => {
-    ['你是什么模型', '你是谁', '你是哪家公司的', '你叫什么名字', '你的角色是什么？'].forEach(notTeaching);
+    [
+      '你是什么模型',
+      '你是谁',
+      '你是哪家公司的',
+      '你叫什么名字',
+      '你的角色是什么？',
+      // 那家 = 哪家 homophone (user-reported: "你是那家的模型" was captured as persona)
+      '你是那家的模型',
+      '你是那家的模型呀',
+      '你是那家公司的',
+    ].forEach(notTeaching);
   });
 
   test('declarative / imperative teaching is still captured (no over-exclusion)', () => {
@@ -96,6 +106,7 @@ describe('looksInterrogative — tier behavior', () => {
 
   test('WH words veto only the persona target', () => {
     assert.equal(looksInterrogative('你是什么模型', 'persona'), true);
+    assert.equal(looksInterrogative('你是那家的模型', 'persona'), true);
     assert.equal(looksInterrogative('绝不要问我为什么', 'principles'), false);
     assert.equal(looksInterrogative('绝不要问我为什么', 'memory'), false);
   });
