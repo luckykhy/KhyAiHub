@@ -2812,14 +2812,14 @@ async function runToolUseLoop(userMessage, options = {}) {
             /* fail-soft */
           }
         }
-        // 最终回退：使用上下文窗口默认值
-        if (_ccCtxWindow <= 0) {
+        // Auto 下 preferredModel 常为空:用上一轮真正应答的模型实测窗口;仍未知才回默认。
+        _ccCtxWindow = _getActiveModelContextWindow(_ccCtxWindow) || (() => {
           try {
-            _ccCtxWindow = require('../../constants/contextWindowDefaults').UNKNOWN_MODEL_CONTEXT_WINDOW;
+            return require('../../constants/contextWindowDefaults').UNKNOWN_MODEL_CONTEXT_WINDOW;
           } catch {
-            _ccCtxWindow = 128000;
+            return 128000;
           }
-        }
+        })();
         if (_ccCtxWindow > 0 && conversationMessages.length >= 5) {
           const _ccEstFn = (text) => {
             try {
@@ -9201,7 +9201,7 @@ async function runToolUseLoop(userMessage, options = {}) {
       const toolResultMsg = _isTextProtocol
         ? _activeAdapter.formatToolResults(toolResults, { maxLen: 2000 })
         : _buildToolResultMessage(toolResults);
-      currentMessage = toolResultMsg.text;
+      currentMessage = require('./loop/observationNudge').appendNudge(toolResultMsg.text, process.env); // observe→reassess→act (KHY_LOOP_REASSESS)
       // Consecutive identical-call reminder (loop-level, complements per-call
       // dedup): after N rounds of the same tool + same params, append a system
       // reminder with the previous result so the model answers instead of

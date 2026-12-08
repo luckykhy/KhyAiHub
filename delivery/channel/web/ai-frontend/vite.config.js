@@ -158,6 +158,10 @@ export default defineConfig({
         DAEMON_ONLY_NAMESPACES.map((ns) => [ns, { target: backendTarget, changeOrigin: true }])
       ),
       // Everything else → web backend.
+      '/.well-known/oauth-authorization-server': {
+        target: webBackendTarget,
+        changeOrigin: true,
+      },
       '/api': {
         target: webBackendTarget,
         changeOrigin: true,

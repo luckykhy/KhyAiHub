@@ -48,6 +48,14 @@ services:
       # 直接 compose 报错，比「留空自签发」（会用公开已知的占位值签登录态）更可靠。
       # docker-entrypoint.js 另有一道「非空 / >=32 位 / 非弱默认」的启动守卫。
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      # OAuth2 单客户端与 StepX 一次绑定（空值表示对应能力未配置）。
+      KHY_OAUTH_CLIENT_ID: ${KHY_OAUTH_CLIENT_ID:-khyaihub-shell}
+      KHY_OAUTH_SHELL_ORIGINS: ${KHY_OAUTH_SHELL_ORIGINS:-https://studio.stepx.com}
+      KHY_OAUTH_SHELL_REDIRECT_PATH: ${KHY_OAUTH_SHELL_REDIRECT_PATH:-/auth/callback}
+      KHY_STEPX_BIND_SECRET: ${KHY_STEPX_BIND_SECRET:-}
+      KHY_STEPX_ADMIN_PHONES: ${KHY_STEPX_ADMIN_PHONES:-}
+      KHY_MEMBERSHIP_TIERS_JSON: ${KHY_MEMBERSHIP_TIERS_JSON:-}
+      KHY_ECOSYSTEM_APPS_JSON: ${KHY_ECOSYSTEM_APPS_JSON:-}
       # AI 供应商凭据按需注入（留空即该能力不可用，不会回落成假 key）
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -97,8 +105,9 @@ services:
       start_period: 30s
 
   # ── 扩展：AI 前端静态站（profile: web）────────────────────────────────────
-  # nginx 把 /api 与 /ws 反代到 ai-backend:9090（见 delivery/channel/web/ai-frontend/nginx.conf），
-  # 所以构建期的 VITE_AI_API_BASE_URL 必须留空 = 同源（前端调用路径本身就以 /api 开头）。
+  # nginx 将 /api/oauth、/api/community、/api/ecosystem、/api/membership、/api/auth、
+  # /api/users 与 OAuth 元数据反代到 backend:3000，其余 /api 与 /ws 反代到 ai-backend:9090。
+  # 所以构建期的 VITE_AI_API_BASE_URL 必须留空 = 同源。
   web:
     profiles: ["web"]
     build:
@@ -115,6 +124,8 @@ services:
       # 与 backend / ai-backend 同一约定：容器内端口在编排层显式声明一次。
       PORT: "80"
     depends_on:
+      backend:
+        condition: service_healthy
       ai-backend:
         condition: service_healthy
     # 显式声明而非依赖镜像内的 HEALTHCHECK：`depends_on: service_healthy`

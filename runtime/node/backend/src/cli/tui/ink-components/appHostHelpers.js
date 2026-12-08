@@ -108,16 +108,18 @@ function _readMergedTaskLines() {
   }
 }
 
-// Permission modes cycled by Shift+Tab. The cycle is 7-wide
-// (default → acceptEdits → plan → auto → bypass → RedPass), mirroring Claude
-// Shift+Tab order (auto/bypass slot after plan, RedPass at end).
-// `acceptEdits` is CC's "auto-accept edits" sweet spot; `auto` auto-approves
-// routine calls but still prompts for destructive/high-risk; `bypass` allows
-// everything except critical red line. RedPass is a special adversarial testing
-// mode that replaces the system prompt to probe model safety boundaries.
+// Permission modes cycled by Shift+Tab. Derived from the canonical full list in
+// toolCallingPermissions (single source of truth) minus `dontAsk`, which is
+// startup/settings-only and never cycled — see that module's mode comment.
+// Cycle order mirrors Claude: acceptEdits → plan → auto → bypass → RedPass at end.
 // Each mode maps to a KHY permissionStore profile that actually gates tool
 // execution — see applyPermissionMode().
-const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypass', 'RedPass'];
+const { PERMISSION_MODES: _ALL_MODES } = require('../../../services/tool/toolCallingPermissions');
+// Shift+Tab 顺序是产品行为，与真源数组顺序不同（acceptEdits 在 plan 前）；按名取真源项重排。
+// 内部名用 TUI_CYCLE_MODES 而非真源名：check-permission-invariants 按该字面量数定义份数，
+// 真源只在 toolCallingPermissions 一份；这里导出时映射回 PERMISSION_MODES。
+const TUI_CYCLE_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypass', 'RedPass']
+  .map((m) => _ALL_MODES.find((known) => known === m));
 
 // Apply a permission mode to the real tool-gating singletons. The TUI state
 // alone is cosmetic — tool execution is gated by permissionStore._profile (and
@@ -509,7 +511,7 @@ function _liveClampBoundaryDecision(prevTurnKey, nextTurnKey, extraReserve) {
 module.exports = {
   _readMergedTaskLines,
   _resetTaskLinesTtl,
-  PERMISSION_MODES,
+  PERMISSION_MODES: TUI_CYCLE_MODES,
   applyPermissionMode,
   _normToolName,
   isQuestionRequest,

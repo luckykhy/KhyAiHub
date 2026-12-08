@@ -183,10 +183,16 @@ function injectPlanningPrompt(message, opts = {}) {
     }
   }
 
+  // Stepwise planning (2026-12-07): the old wording asked for a 2-5 step plan
+  // up front and said "then immediately begin" — models spent their reasoning
+  // on predicting the whole task and then executed it mechanically ("一次想完").
+  // Plan only the next 1-2 steps and require a re-check after each result, so the
+  // loop alternates think → act instead of plan-once → act.
   const planInst = [
     '[System: This task has multiple steps.',
-    'Before starting, briefly outline your approach (2-5 numbered steps with specific file/function names).',
+    'Before starting, outline only the next 1-2 steps (specific file/function names) — not the whole task.',
     'Wrap it in <execution_plan> tags. Then immediately begin the first step.',
+    "After each step's result, re-check the plan against what you actually observed, and revise it when the observation contradicts it.",
     'Steps that can run in parallel should share a parallel_group label, e.g. "2. [read] Read config ← parallel_group: A".',
     'Between steps, provide a brief status update. Do NOT just silently chain tool calls.]',
   ].join(' ');

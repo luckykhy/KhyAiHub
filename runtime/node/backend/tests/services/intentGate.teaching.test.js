@@ -60,7 +60,17 @@ describe('intentGate.detectTeaching', () => {
   });
 
   test('wh-questions about the model persona → not teaching', () => {
-    for (const t of ['你是什么模型', '你是谁', '你是哪家公司的', '你叫什么名字', '你的角色是什么？']) {
+    for (const t of [
+      '你是什么模型',
+      '你是谁',
+      '你是哪家公司的',
+      '你叫什么名字',
+      '你的角色是什么？',
+      // 那家 = 哪家 homophone (user-reported: "你是那家的模型" was captured as persona)
+      '你是那家的模型',
+      '你是那家的模型呀',
+      '你是那家公司的',
+    ]) {
       expect(detectTeaching(t).isTeaching).toBe(false);
     }
   });
