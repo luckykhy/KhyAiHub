@@ -20,6 +20,11 @@
 // 仍然成立 —— 步骤拼起来等于全文这一点由 tests/thinkingStructure.test.cjs 的纯函数
 // 用例守住。
 //
+// 2026-12-09 变更：步骤项此前同时渲染 headline（首行截断 80 字）与 explanation
+// （前两句 180 字），两者前 80 字逐字重合 —— 屏幕上同一步读两遍。改为每步只渲染
+// 一次 step.text。同时移除把 {text} 藏进默认收起的二级 <details> 的做法：步骤拼起来
+// 就是全文，全文区必须一级可见，用户点一次「展开」就该看到思维链正文。
+//
 // 风格说明（照 sessionLoadState.test.cjs 的成例）：本仓库是 Electron 应用，
 // 没有 jsdom / testing-library，也不允许为此新增依赖，因此交互契约用**源码级断言**
 // 钉住。没测的：React 在真实 DOM 里的重渲染时序、真实鼠标点击的视觉反馈。
@@ -196,13 +201,25 @@ test('(h) 流式/非流态标题分流：isStreaming → thinking，否则 → t
 
 // ── (i) 结构化渲染 ──────────────────────────────────────────────────────────
 
-test('(i) 展开态是结构化视图：关键词标签 + 编号步骤列表', () => {
+test('(i) 展开态是结构化视图：编号步骤列表', () => {
   const content = contentRegion();
   assert.match(blockSrc, /splitThinkingSteps/, '必须用 splitThinkingSteps 切步骤');
-  assert.match(blockSrc, /extractThinkingKeywords/, '必须抽关键词');
-  assert.match(content, /chat-reasoning-keywords/, '关键词区必须有稳定 testid');
+  assert.match(content, /chat-reasoning-key-steps/, '步骤区必须有稳定 testid');
   assert.match(content, /<ol/, '步骤列表必须是有序列表（可逐步扫描）');
   assert.match(content, /\{step\.text\}/, '每一步必须渲染自己的文本');
+});
+
+test('(i) 每一步只渲染一次：不得再同时输出 headline 与 explanation', () => {
+  const content = contentRegion();
+  assert.doesNotMatch(content, /\{step\.headline\}/, '不得渲染截断摘要（会与 explanation 前 80 字重复）');
+  assert.doesNotMatch(content, /\{step\.explanation\}/, '不得渲染前两句（与 headline 重复）');
+  assert.equal(count(content, '{step.text}'), 1, '一步只留一处全文出口');
+});
+
+test('(i) 全文区一级可见：不再把思维链藏进默认收起的二级 details', () => {
+  const content = contentRegion();
+  assert.doesNotMatch(content, /<details/, '展开区内不得再套一层默认收起的 <details>');
+  assert.match(content, /data-testid="chat-reasoning-full-text"/, '全文区必须有稳定 testid');
 });
 
 test('(i) 步骤切分与关键词抽取走 thinkingStructure.ts 的纯逻辑（不在组件里现写）', () => {
