@@ -76,43 +76,34 @@ export function ThinkingBlock({
             </div>
           ) : (
             <>
-              {steps.length > 0 && (
-                <div className="mb-3" data-testid="chat-reasoning-key-steps">
-                  <div className="mb-1.5 text-[11px] font-medium text-foreground-muted">
-                    {t('chat.reasoning.keySteps')}
+              {/* 全文只有这一处出口：步骤本身就是全文的分段，不再另开二级折叠重复一遍。 */}
+              <div
+                ref={bodyRef}
+                aria-label={t('chat.reasoning.fullThinking')}
+                className="max-h-60 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-muted"
+                data-testid="chat-reasoning-full-text"
+              >
+                {steps.length > 0 ? (
+                  <div data-testid="chat-reasoning-key-steps">
+                    <div className="mb-1.5 text-[11px] font-medium text-foreground-muted">
+                      {t('chat.reasoning.keySteps')}
+                    </div>
+                    <ol className="space-y-2">
+                      {steps.map((step) => (
+                        <li key={step.index} className="flex gap-2">
+                          <span className="shrink-0 w-4 text-right tabular-nums text-[11px] opacity-70">
+                            {step.index}
+                          </span>
+                          <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{step.text}</span>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
-                  <ol className="space-y-2">
-                    {steps.map((step) => (
-                      <li key={step.index} className="flex gap-2">
-                        <span className="shrink-0 w-4 text-right tabular-nums text-[11px] opacity-70">
-                          {step.index}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium text-foreground/80">{step.headline}</span>
-                          {step.explanation && step.explanation !== step.headline ? (
-                            <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-muted">
-                              {step.explanation}
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-              <details className="rounded-lg border border-border/50 bg-surface/40 px-3 py-2 text-xs">
-                <summary className="cursor-pointer select-none text-foreground-muted">
-                  {t('chat.reasoning.fullThinking')}
-                </summary>
-                <div
-                  ref={bodyRef}
-                  className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground-muted max-h-60 overflow-auto"
-                  data-testid="chat-reasoning-full-text"
-                >
-                  {text}
-                  {isStreaming && <span className="khy-stream-caret" aria-hidden="true" />}
-                </div>
-              </details>
+                ) : (
+                  <>{text}</>
+                )}
+                {isStreaming && <span className="khy-stream-caret" aria-hidden="true" />}
+              </div>
             </>
           )}
         </div>
