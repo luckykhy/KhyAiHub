@@ -105,6 +105,8 @@ prune works/brand/khyos-desktop/node_modules
 prune works/brand/khyos-desktop/out
 prune runtime/node/backend/test-data-criterion-1
 prune runtime/node/backend/test-data-criterion-2
+prune runtime/node/backend/coverage
+prune runtime/node/backend/.cache
 prune delivery/channel/web/ai-frontend/.vscode
 prune runtime/node/backend/.cursor
 

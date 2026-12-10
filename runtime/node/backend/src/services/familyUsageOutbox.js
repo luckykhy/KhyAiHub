@@ -16,14 +16,11 @@ const DEFAULT_LIMIT = 500;
 const DEFAULT_BATCH_SIZE = 100;
 
 function _openDatabase(filePath) {
-  let db;
-  if (Number(process.versions.node.split('.')[0]) >= 22) {
-    const { DatabaseSync } = require('node:sqlite');
-    db = new DatabaseSync(filePath);
-  } else {
-    const Database = require('better-sqlite3');
-    db = new Database(filePath);
-  }
+  // 驱动选择统一走 config/sqlite-adapter（node:sqlite 优先、better-sqlite3 兜底）；
+  // 在本文件内联 require('better-sqlite3') 会让独立 bundle 在未装该原生模块的机器上
+  // 被 esbuild 静态解析判为缺失而打包失败（与 modelRegistry / traeOfficialArtifacts 同入口）。
+  const Database = require('../config/sqlite-adapter');
+  const db = new Database(filePath);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 5000;');
   db.exec(`
