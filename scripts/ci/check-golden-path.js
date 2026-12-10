@@ -307,7 +307,7 @@ function verifyPypi(declared) {
   if (!hasScript) steps.push(`venv 里没有 ${path.basename(entryLabel)} 控制台脚本，退化为 python -m khy_platform`);
   const ver = run(verArgv[0], verArgv.slice(1), { cwd: tmp, timeout: PROBE_TIMEOUT_MS });
   const verText = `${ver.out}${ver.err}`;
-  const got = /khy-os version:\s*([0-9][^\s]*)/.exec(verText);
+  const got = /khy-os version:\s*([0-9][^\s]*)/.exec(verText) || /^\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$/m.exec(verText);
   steps.push(`khy --version → 退出码 ${ver.status}，读数 ${got ? got[1] : '(未解析到)'}`);
   if (ver.status !== 0 || !got) {
     return { status: 'FAIL', reason: `干净装出来的 khy --version 失败（退出码 ${ver.status}）：${verText.trim().split(/\r?\n/).pop() || '(无输出)'}`, steps };

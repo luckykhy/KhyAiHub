@@ -178,6 +178,15 @@ SDIST_PRUNE_DIRS = _ordered_unique([
     # scripts run; the scripts recreate them on demand.
     "runtime/node/backend/test-data-criterion-1",
     "runtime/node/backend/test-data-criterion-2",
+    # Test/coverage OUTPUT trees written on the dev machine by `npm run cover-unit`
+    # and the quality-gate probes (c8/jest emit clover.xml + lcov.info under
+    # coverage/ and .cache/quality-gate/probe*/). They are regenerated on every test
+    # run, gitignored, and a fresh clone has neither — the sdist must not ship one
+    # developer's report. Directory ``prune``, not ``exclude``: exclude is a no-op on
+    # directories (same lesson as the .cursor entry below), and the post-build
+    # allowlist audit rejects *.xml / *.info suffixes anyway.
+    "runtime/node/backend/coverage",
+    "runtime/node/backend/.cache",
     # Editor recommendations for whoever opens the frontend locally. Gitignored,
     # zero runtime consumers, and pure noise in a source release.
     "delivery/channel/web/ai-frontend/.vscode",
