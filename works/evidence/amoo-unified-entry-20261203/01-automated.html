@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 01-automated.md -->
+<title>自动测试记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-unified-entry-20261203<span class="sep">›</span>自动测试记录</div>
+      <header class="hero reveal"><h1>自动测试记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#自动测试记录">自动测试记录</a></li><li class="lvl-2"><a href="#dart-格式与静态分析">Dart 格式与静态分析</a></li><li class="lvl-2"><a href="#flutter-定向测试">Flutter 定向测试</a></li><li class="lvl-2"><a href="#android-定向-jvm">Android 定向 JVM</a></li><li class="lvl-2"><a href="#代码审查后修正">代码审查后修正</a></li><li class="lvl-2"><a href="#仓库守卫-最终">仓库守卫（最终）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="自动测试记录">自动测试记录<a class="anchor" href="#自动测试记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03</p>
+<h2 id="dart-格式与静态分析">Dart 格式与静态分析<a class="anchor" href="#dart-格式与静态分析" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">dart format --output=none --set-exit-if-changed &lt;26 个任务 Dart 文件&gt;
+dart analyze &lt;26 个任务 Dart 文件&gt;</code></pre>
+<p>结果：</p>
+<ul><li>format：26/26 无变化。</li><li>analyze：0 error / 0 warning；10 条既存 info（Material 弃用、<code>builtin_tools.dart</code> 既有花括号风格、<code>model_picker_sheet.dart</code> 既有 initializing formal 风格、测试文件既有 import 提示）。</li></ul>
+<h2 id="flutter-定向测试">Flutter 定向测试<a class="anchor" href="#flutter-定向测试" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">flutter test test/chat_destination_test.dart \
+  test/drivers/chat_target_route_test.dart \
+  test/model_picker_sheet_test.dart \
+  test/drivers/app_driver_registry_test.dart \
+  test/app_config_test.dart \
+  test/built_in_keys_endpoints_test.dart \
+  test/drivers/amoo_driver_test.dart \
+  test/amoo_ui_test.dart \
+  test/settings_provider_dropdown_test.dart \
+  test/settings_amoo_driver_switch_test.dart \
+  test/builtin_tools_message_test.dart --reporter expanded</code></pre>
+<p>结果：<code>blocked</code>。11 个套件均在 <code>flutter_tester.exe</code> 启动时被 Windows Application Control / WDAC 拒绝，0 tests executed，不计为通过。</p>
+<h2 id="android-定向-jvm">Android 定向 JVM<a class="anchor" href="#android-定向-jvm" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-powershell"><span class="hljs-variable">$env:JAVA_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\jdk-21\jdk-21.0.13.1+2&#x27;</span>
+<span class="hljs-variable">$env:ANDROID_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\android-sdk&#x27;</span>
+<span class="hljs-variable">$env:GRADLE_USER_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\gradle-home&#x27;</span>
+.\gradlew.bat <span class="hljs-literal">-p</span> &lt;android&gt; :app:testDebugUnitTest `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.DriverGateTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooMasterGateTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooKeepalivePolicyTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooKeepaliveChannelTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooAgentBusClientTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.shell.AdbClientTransportTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.shell.ElevationBootstrapAgentBusTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooCommandRouteTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.ToolsAvailabilityTest&#x27;</span> `
+  <span class="hljs-literal">--console</span>=plain <span class="hljs-literal">--max-workers</span>=<span class="hljs-number">1</span> <span class="hljs-literal">--no-build-cache</span></code></pre>
+<p>结果：<code>BUILD SUCCESSFUL</code>，56 tests / 0 failures / 0 errors。</p>
+<ul><li><code>AmooAgentBusClientTest</code>：5</li><li><code>AmooCommandRouteTest</code>：14</li><li><code>AmooKeepaliveChannelTest</code>：1</li><li><code>AmooKeepalivePolicyTest</code>：7</li><li><code>AmooMasterGateTest</code>：5</li><li><code>DriverGateTest</code>：5</li><li><code>ToolsAvailabilityTest</code>：12</li><li><code>AdbClientTransportTest</code>：5</li><li><code>ElevationBootstrapAgentBusTest</code>：2</li></ul>
+<p>新增 master-gate 覆盖：禁用时 8899 不启动、请求返回 403、七个 Amoo 原生工具拒绝、keepalive 失效但不删除 opt-in、启用时行为不变。</p>
+<h2 id="代码审查后修正">代码审查后修正<a class="anchor" href="#代码审查后修正" aria-label="锚点">#</a></h2>
+<ul><li>修正 Dart extension 静态派发问题：<code>selectableAsDestination</code> 改为 <code>Driver</code> 抽象成员，三个 <code>implements Driver</code> 的实现补齐 getter；测试通过 <code>Driver</code> 接口读取，Amoo 稳定为 false。</li><li>修正 Amoo 消息 source：由 <code>destination.isAmoo</code> 推导为 <code>amoo</code>。</li><li>修正 Amoo 请求配置：显式 <code>apiKey: ''</code>，避免旧用户 key 覆盖运行时本机令牌。</li><li>修正 keyless Amoo 配置加载：不再被默认云提供商 effective 配置覆盖。</li><li>修正 <code>currentAmooModel</code> 空值编译问题。</li></ul>
+<h2 id="仓库守卫-最终">仓库守卫（最终）<a class="anchor" href="#仓库守卫-最终" aria-label="锚点">#</a></h2>
+<ul><li><code>check-agent-rules.js</code>：38 个任务文件，0 error / 1 warning；warning 为 <code>pc_bridge_driver.dart:119</code> 既存 <code>connecting</code> 状态文案。</li><li><code>check-change-safety.js</code>：38 文件合并触发低成本模型 20 文件上限（<code>changed-count-error</code>）；按 19 + 19 两组重跑均 exit 0，只有文件数 warning，未发现凭据/敏感路径 finding。</li><li><code>check-repo-layout.js</code>：entry-buffer 已恢复基线 2458；仍因既存 <code>runtime/node/backend/.khy</code> 影子目录 exit 1。本任务未创建或清理该目录。</li><li><code>check-gov-rules.js</code>：exit 0。</li><li><code>check-feature-ownership.js</code>：33 个能力域/域名，0 error / 3 既存 warning。</li><li><code>check-data-layout.js --no-tiers</code>：S1 观察者档，exit 0；记录 235 条待归位项，不阻断。</li><li><code>check-style-refs.js</code>：全量，0 error / 28 既存 warning，exit 0。</li><li><code>check-copyright-readiness.js</code>：0 error / 7 warning，exit 0；无上游分支导致署名范围未检查，另有既存名称/Vue 样式/许可证警告。</li></ul>
+<p>共享工作树仍有其它会话改动；以上显式文件集只覆盖本任务，不代表整树门禁全绿。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/README.html"><div class="dir">← 上一篇</div><div class="ttl">Amoo 单 APK 整合真机证据</div></a><a class="next" href="../../../works/evidence/amoo-unified-entry-20261203/02-device.html"><div class="dir">下一篇 →</div><div class="ttl">真机记录</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-unified-entry-20261203/01-automated.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

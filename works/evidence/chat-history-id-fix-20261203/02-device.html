@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 02-device.md -->
+<title>真机验证 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>chat-history-id-fix-20261203<span class="sep">›</span>真机验证</div>
+      <header class="hero reveal"><h1>真机验证</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机验证">真机验证</a></li><li class="lvl-2"><a href="#1-已有坏记录直接恢复">1. 已有坏记录直接恢复</a></li><li class="lvl-2"><a href="#2-新发送后从任务记录重开">2. 新发送后从任务记录重开</a></li><li class="lvl-2"><a href="#3-安全与数据">3. 安全与数据</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="真机验证">真机验证<a class="anchor" href="#真机验证" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03  <br>设备：StepX PZ261A / Android 16  <br>APK：<code>app-debug-chat-history-id-fix-v1-signed.apk</code></p>
+<h2 id="1-已有坏记录直接恢复">1. 已有坏记录直接恢复<a class="anchor" href="#1-已有坏记录直接恢复" aria-label="锚点">#</a></h2>
+<p>通过设备私有 JSONL 定位到用户反馈的会话 <code>conv_1796264330534</code>。只读取元数据，不输出正文：</p>
+<pre><code class="language-text">user      id=conv_1796264330534_1796264330534_user
+          contentLength=10
+          ts=2026-12-03T10:18:50.534462
+assistant id=conv_1796264330534_1796264330534_assistant
+          contentLength=615
+          ts=2026-12-03T10:18:50.534642</code></pre>
+<p>两条消息的毫秒时间戳相同（<code>1796264330534</code>），微秒不同，正好复现旧加载器 ID 碰撞条件。assistant 正文确实已保存，长度为 615。</p>
+<p>使用显式任务打开 intent：</p>
+<pre><code class="language-text">am start -n com.khyos.khy_os_client/.MainActivity \
+  --es khy_task_id chat-1796264330534462</code></pre>
+<p>结果：页面显示<strong>一条</strong>「做个HTML小游戏。」用户气泡和<strong>一条</strong> assistant 气泡，不再出现两条重复用户气泡。assistant 内容是该历史轮次原有的电脑桥连接错误，不是本次测试生成；本次只验证它能被正确恢复显示。</p>
+<p>判定：<strong>pass</strong>。旧记录无需迁移或重写，加载侧回退 ID 直接修复显示。</p>
+<p>证据截图：<code>device-taskopen.png</code>。</p>
+<h2 id="2-新发送后从任务记录重开">2. 新发送后从任务记录重开<a class="anchor" href="#2-新发送后从任务记录重开" aria-label="锚点">#</a></h2>
+<p>在 Amoo <code>openclaw/default</code> 下发送 <code>CHAT_HISTORY_ID_FIX_OK</code>，30 秒内收到 assistant 回复：</p>
+<pre><code class="language-text">收到，我来做个 HTML 小游戏交给你。</code></pre>
+<p>读取当前任务状态确认 <code>phase=done</code>，随后用显式任务 intent 重开：</p>
+<pre><code class="language-text">am start -n com.khyos.khy_os_client/.MainActivity \
+  --es khy_task_id chat-1796269766152521 \
+  --es khy_run_id chat-1796269766152521-1796269766153-0</code></pre>
+<p>重开后仍显示一条 <code>CHAT_HISTORY_ID_FIX_OK</code> 用户气泡和一条完整 assistant 回复，输入框清空，未出现重复 user。</p>
+<p>判定：<strong>pass</strong>。</p>
+<p>证据截图：<code>device-sent.png</code>、<code>device-reopened.png</code>。</p>
+<p>本次重开验证时设备已安装后续共享工作树构建的 APK（220800640 bytes，SHA-256 <code>f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311</code>，产物名未由会话确认）；本任务早期独立产物 <code>c456ee...</code> 的旧记录恢复验证见第 1 节。</p>
+<h2 id="3-安全与数据">3. 安全与数据<a class="anchor" href="#3-安全与数据" aria-label="锚点">#</a></h2>
+<ul><li>未删除、重写或重放任何历史消息。</li><li>未修改 Amoo 路由、保活、MITM 或发送门控。</li><li>真机操作期间未输出 token、prompt/body 到日志；证据只保存消息角色、ID、长度与截图。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/chat-history-id-fix-20261203/01-automated.html"><div class="dir">← 上一篇</div><div class="ttl">自动验证</div></a><a class="next" href="../../../works/evidence/chat-history-id-fix-20261203/03-apk.html"><div class="dir">下一篇 →</div><div class="ttl">APK 构建、签名与安装</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/chat-history-id-fix-20261203/02-device.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
