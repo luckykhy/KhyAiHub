@@ -2254,6 +2254,15 @@ require('./aiManagementMessageCenter').setMessageCenterDeps({
   authenticateRequest,
 });
 
+// ── 回答点评 + 反馈进化（每用户点评、按模型口碑、偏好规则重置）───────────────
+const { handleMessageFeedbackRequest } = require('./aiManagementMessageFeedback');
+require('./aiManagementMessageFeedback').setMessageFeedbackDeps({
+  sendJson,
+  parseBody,
+  authenticateRequest,
+  requireManagerAccess,
+});
+
 // ── 每用户编码项目工作区(REST 处理器,已抽取为叶子 ./aiManagementProjects.js)──
 // 全部可变态(_projectStore)私有于叶子。反向边 sendJson/sendError/parseBody/authenticateRequest
 // 经 setProjectsDeps 注入。routeRequest 直接分派的处理器按**同名 re-import** 接回。
@@ -2373,6 +2382,15 @@ async function routeRequest(req, res, pathname, searchParams) {
 
   if (pathname.startsWith('/api/message-center')) {
     return handleMessageCenterRequest(req, res, pathname, searchParams);
+  }
+
+  // 回答点评与反馈进化。必须在下面的 /api/ai 泛化分派之前拦下，
+  // 否则 /api/ai/feedback/* 会落到 handleAiGatewayNamespace 里被当成未知路径。
+  if (
+    pathname === '/api/ai/messages/feedback' ||
+    pathname.startsWith('/api/ai/feedback')
+  ) {
+    return handleMessageFeedbackRequest(req, res, pathname, searchParams);
   }
 
   // Admin namespace must be matched BEFORE the /api/ai-gateway namespace below,
@@ -2951,6 +2969,9 @@ function handleWsConnection(ws, req) {
         case 'khyos_start':
           await handleKhyosStart(session, msg);
           break;
+        case 'khyos_deploy':
+          await handleKhyosDeploy(session, msg);
+          break;
         case 'khyos_input':
           handleKhyosInput(session, msg);
           break;
@@ -3390,6 +3411,7 @@ function cleanupSession(sessionId) {
       });
       session.taskMonitorKey = null;
     }
+    stopKhyosDeploy(session);
     stopKhyosDesktopStream(session);
     stopKhyosAgentChannel(session);
     if (session.khyosRunner) {
@@ -3412,11 +3434,13 @@ function cleanupSession(sessionId) {
 // re-import** 接回,调用点字节不变。
 const {
   handleKhyosStart,
+  handleKhyosDeploy,
   handleKhyosInput,
   handleKhyosStop,
   handleKhyosDesktopStart,
   handleKhyosDesktopStop,
   handleKhyosDesktopInput,
+  stopKhyosDeploy,
   stopKhyosDesktopStream,
   stopKhyosAgentChannel,
   handleKhyosTrayStart,
@@ -3436,6 +3460,7 @@ function gcSweep() {
   // Close idle sessions
   for (const [id, session] of _sessions) {
     if (now - session.lastActivity > SESSION_IDLE_MS) {
+      stopKhyosDeploy(session);
       stopKhyosDesktopStream(session);
       stopKhyosAgentChannel(session);
       if (session.khyosRunner) {

@@ -195,6 +195,217 @@ function _clueLedgerSection(digest) {
   }
 }
 
+// ── 压缩保真：State Capsule / 归档 / 质量门 ─────────────────────────────
+//
+// 自动压缩是有损摘要，模型漏掉的细节会永久消失。三层确定性补救（都不新增消息
+// 条数，全部并入摘要块/摘要文本）：
+//   1. capsule  —— 固定槽位的状态账本（目标/最新要求/约束/决策/文件/命令/错误/
+//      未决/下一步/产物），同时进摘要提示与摘要结果；跨轮解析旧账本再合并。
+//   2. archive  —— 被折叠原文落盘到会话产物目录，摘要附路径，可回读。
+//   3. quality  —— 摘要后校验关键块在不在，缺了由确定性内容补齐并记审计。
+// 三者各有独立 env 门，默认开；关掉任一门，对应接缝逐字节回退。
+
+/** Gate: KHY_CONTEXT_CAPSULE（默认开）。关 → 账本整体旁路。 */
+function _capsuleEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_CONTEXT_CAPSULE, true);
+}
+
+/** Gate: KHY_COMPACT_ARCHIVE（默认开）。关 → 不写归档、摘要不带归档指针。 */
+function _archiveEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_ARCHIVE, true);
+}
+
+/** Gate: KHY_COMPACT_QUALITY_GATE（默认开）。关 → 不做摘要后校验/补齐。 */
+function _qualityGateEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_QUALITY_GATE, true);
+}
+
+/** Gate: KHY_COMPACT_NO_LOSS（默认开）。关 → 增量摘要失败时恢复旧行为（仍折叠）。 */
+function _noLossEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_NO_LOSS, true);
+}
+
+/**
+ * Gate: KHY_COMPACT_PIN_SPLIT（默认关）。开 → 分割点回避工作集/错误消息，
+ * 但最多前移 PIN_SPLIT_MAX_ROLLBACK_RATIO。默认关是落地纪律：它会改变折叠范围，
+ * 先观察再默认开。
+ */
+function _pinSplitEnabled() {
+  return require('../utils/envFlagEnabled')(process.env.KHY_COMPACT_PIN_SPLIT, false);
+}
+
+/** pin split 的工作集来源（capsule 叶子；不可用时空集，只看错误消息）。 */
+function _workingSetForPins(messages) {
+  try {
+    return require('./contextStateCapsule').extractWorkingSet(messages, { env: process.env });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 账本便捷出口（fail-soft）。priorText 里的旧账本先承接，再并入本轮消息。
+ * @param {string} priorText
+ * @param {Array} messages
+ * @param {object} [extra] 透传给叶子的 opts（如 taskSnapshot）
+ * @returns {string}
+ */
+function _capsuleDigestWithCarry(priorText, messages, extra) {
+  if (!_capsuleEnabled()) {
+    return '';
+  }
+  try {
+    return require('./contextStateCapsule').mergeCapsule(priorText, messages, {
+      env: process.env,
+      ...(extra && typeof extra === 'object' ? extra : {}),
+    });
+  } catch {
+    return '';
+  }
+}
+
+/** 结构化摘要模板指令（capsule 叶子；不可用时返回 ''）。 */
+function _capsuleStructureInstruction() {
+  try {
+    return require('./contextStateCapsule').summaryStructureInstruction();
+  } catch {
+    return '';
+  }
+}
+
+/** 把账本并入摘要块（与 clue ledger 同形，不新增消息）。 */
+function _capsuleSection(capsuleText) {
+  if (!capsuleText) {
+    return '';
+  }
+  try {
+    const tag = require('./contextStateCapsule').CAPSULE_TAG;
+    return `\n\n<${tag}>\n${capsuleText}\n</${tag}>`;
+  } catch {
+    return '';
+  }
+}
+
+/** 归档指针块的起始标记，用于幂等替换。 */
+const ARCHIVE_FOOTER_HEAD = '[Compression archive]';
+
+/**
+ * 在摘要末尾追加归档指针（幂等）。路径是会话产物目录里的 JSONL 文本，
+ * 模型可用 Read 按路径回读被折叠原文。
+ * @param {string} summaryText
+ * @param {string|null} archivePath
+ * @returns {string}
+ */
+function _withArchiveFooter(summaryText, archivePath) {
+  if (!archivePath) {
+    return summaryText;
+  }
+  const base = typeof summaryText === 'string' ? summaryText : '';
+  const cut = base.indexOf(`\n\n${ARCHIVE_FOOTER_HEAD}`);
+  const head = cut >= 0 ? base.slice(0, cut) : base;
+  return (
+    `${head}\n\n${ARCHIVE_FOOTER_HEAD} ${archivePath}\n` +
+    'The summary above is lossy; read this file to recover any detail it omits.'
+  );
+}
+
+/**
+ * 把被折叠的消息原文落盘（best-effort）。失败返回 null，绝不阻断压缩。
+ * @param {object} args
+ * @returns {string|null} 归档文件路径
+ */
+function _persistCompressionArchive({
+  sessionId,
+  mode,
+  messages,
+  splitIndex,
+  summarySource,
+  capsuleText,
+  trigger,
+}) {
+  if (!_archiveEnabled() || !Array.isArray(messages) || messages.length === 0) {
+    return null;
+  }
+  try {
+    const store = require('./tool/toolOutputStore');
+    const rows = [
+      {
+        type: 'meta',
+        mode,
+        at: Date.now(),
+        splitIndex: splitIndex || 0,
+        messageCount: messages.length,
+        summarySource: summarySource || '',
+        trigger: trigger || '',
+      },
+      ...messages.map((m) => ({ type: 'message', message: m })),
+    ];
+    if (capsuleText) {
+      rows.push({ type: 'capsule', text: capsuleText });
+    }
+    const persisted = store.persistToolOutput({
+      sessionId,
+      toolName: 'context-archive',
+      content: rows.map((r) => JSON.stringify(r)).join('\n'),
+      kind: 'output',
+    });
+    return persisted ? persisted.filePath : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 最近一条真实用户消息（非工具结果、非派生摘要、去媒体载荷）。
+ * 工具结果既可能是结构化 tool_result 块，也可能是 role=user 的
+ * `[Tool execution results]` 文本消息，两种都要排除。
+ */
+function _latestUserRequest(messages) {
+  for (let i = (messages || []).length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m || m.role !== 'user' || _isToolResult(m)) {
+      continue;
+    }
+    const raw = typeof m.content === 'string' ? m.content : '';
+    if (!raw.trim() || raw.includes('<compressed_context>')) {
+      continue;
+    }
+    if (raw.includes('[Tool execution results]') || raw.includes('[Tool Result]')) {
+      continue;
+    }
+    return stripBase64(raw).text.trim();
+  }
+  return '';
+}
+
+/**
+ * 摘要后质量门：关键块缺失时用确定性内容补齐，并回报缺了哪些。
+ * @param {string} summaryBody
+ * @param {object} args
+ * @returns {{ text: string, missing: string[] }}
+ */
+function _applyQualityGate(summaryBody, { capsuleText, latestRequest }) {
+  if (!_qualityGateEnabled()) {
+    return { text: summaryBody, missing: [] };
+  }
+  const missing = [];
+  let text = typeof summaryBody === 'string' ? summaryBody : '';
+  if (capsuleText && !text.includes('[STATE-CAPSULE v1]')) {
+    text += _capsuleSection(capsuleText);
+    missing.push('state_capsule');
+  }
+  if (latestRequest) {
+    const probe = latestRequest.replace(/\s+/g, ' ').slice(0, 40);
+    if (probe && !text.replace(/\s+/g, ' ').includes(probe)) {
+      text += `\n\n[quality-gate] Latest user request (verbatim): ${latestRequest.slice(0, 400)}`;
+      missing.push('latest_request');
+    }
+  }
+  // 归档指针由调用方在质量门之后统一追加（_withArchiveFooter 幂等），
+  // 本函数只负责摘要正文的缺项。
+  return { text, missing };
+}
+
 /**
  * Show one line to the user. Returns false only when nobody could be reached.
  *
@@ -521,7 +732,8 @@ function _tryMicrocompact(messages, opts, startedAt) {
       return null; // below_min_savings / nothing_clearable → 全量链路照旧
     }
     const compressed = mc.applyMicrocompactPlan(messages, plan);
-    const newTokens = compressed.reduce((s, m) => s + estimateTokensFn(m.content || ''), 0);
+    // Low-level fix: use plan.savedTokens instead of re-tokenizing the compressed array.
+    const newTokens = Math.max(0, totalTokens - plan.savedTokens);
     const freedTokens = Math.max(0, totalTokens - newTokens);
 
     _notice(
@@ -1320,12 +1532,33 @@ async function compress(messages, opts) {
   // 里程碑①：分割点搜索 + 旧消息瘦身（清理冗余）。此后所有跳过路径都已排除，
   // 本次压缩确定要跑 —— 这是进度条从 5% 起步后的第一块真地板。
   _phase(onPhase, 'pruning', 15);
-  const splitIndex = findCompressSplitPoint(
+  let splitIndex = findCompressSplitPoint(
     messages,
     estimateTokensFn,
     totalTokens,
     1 - effectivePreserveRatio // Coordinated: if prior layers pruned, compress less
   );
+
+  // P2 pin split（默认关）：把工作集/错误消息留在 kept 侧。带最大回退比例，
+  // 且回退后仍须满足最小压缩比例，否则宁可不 pin（避免「保护到不压缩」）。
+  if (_pinSplitEnabled()) {
+    const pinnedIdx = adjustSplitForPins(messages, splitIndex, _workingSetForPins(messages));
+    if (pinnedIdx < splitIndex) {
+      const pinnedOldTokens = messages
+        .slice(0, pinnedIdx)
+        .reduce((sum, m) => sum + estimateTokensFn(m.content || ''), 0);
+      if (pinnedOldTokens / totalTokens >= MIN_COMPRESSION_FRACTION) {
+        _notice(
+          'info',
+          `[上下文压缩] pin 保护：分割点 ${splitIndex} → ${pinnedIdx}（工作集/错误消息不折叠，回退上限 ${Math.round(
+            PIN_SPLIT_MAX_ROLLBACK_RATIO * 100
+          )}%）`,
+          logger
+        );
+        splitIndex = pinnedIdx;
+      }
+    }
+  }
 
   // Check minimum compression fraction
   const oldTokens = messages
@@ -1455,6 +1688,8 @@ async function compress(messages, opts) {
   // 泛泛「保留关键信息」会稀释它们。把确定性抽取的线索作为独立段落置于摘要输入。
   // 门控 KHY_CLUE_VAULT 关 → clueDigest='' → summaryInput 与改前逐字节一致。
   const clueDigest = _clueVaultDigest(oldMessages);
+  // 状态账本：固定槽位抽取（含旧账本承接），与线索台账并列注入。
+  const capsuleDigest = _capsuleDigestWithCarry('', oldMessages, { taskSnapshot });
   try {
     const summaryParts = [];
     if (taskAnchorText) {
@@ -1463,6 +1698,13 @@ async function compress(messages, opts) {
     if (clueDigest) {
       summaryParts.push(
         `[Clues that must survive compression — deterministic extract, keep them verbatim in the summary]\n${clueDigest}`
+      );
+    }
+    if (capsuleDigest) {
+      const structure = _capsuleStructureInstruction();
+      summaryParts.push(
+        `[State that must survive compression — deterministic capsule, keep it verbatim in the summary]` +
+          `${structure ? `\n${structure}` : ''}\n${capsuleDigest}`
       );
     }
     summaryParts.push(oldTextWithTasks);
@@ -1524,12 +1766,41 @@ async function compress(messages, opts) {
   // reports/tool-outputs/，摘要末尾写明 snapshots/ 与该目录，模型才找得回原文。
   // 注意 _withAssetFooter 必须包住**整块**摘要（含摘要正文），不能只包 reply ——
   // 否则 reply 里被模型复读回来的旧说明块会和新块各留一份。
-  const summaryBody =
-    `<compressed_context>\nThis is an automated summary of earlier conversation that was compressed to save context space. It is NOT a user message.\n\n${summary}${_clueLedgerSection(clueDigest)}\n</compressed_context>`;
-  const summaryMessage = {
-    role: 'user',
-    content: _withAssetFooter(summaryBody, { sessionId, movedImages, referencedAssets }),
-  };
+  let summaryBody =
+    `<compressed_context>\nThis is an automated summary of earlier conversation that was compressed to save context space. It is NOT a user message.\n\n${summary}${_clueLedgerSection(clueDigest)}${_capsuleSection(capsuleDigest)}\n</compressed_context>`;
+  // 资产说明先落地，归档指针最后追加：_withArchiveFooter 只保留最后一个归档标记
+  // 之前的内容，顺序反了会把资产说明切掉。
+  summaryBody = _withAssetFooter(summaryBody, {
+    sessionId,
+    movedImages,
+    referencedAssets,
+  });
+  // 被折叠原文落盘：摘要漏掉的细节可以按路径回读，而不是永久消失。
+  const archivePath = _persistCompressionArchive({
+    sessionId,
+    mode: 'full',
+    messages: oldMessages,
+    splitIndex,
+    summarySource,
+    capsuleText: capsuleDigest,
+    trigger: force ? 'manual' : 'auto',
+  });
+  const _quality = _applyQualityGate(summaryBody, {
+    capsuleText: capsuleDigest,
+    latestRequest: _latestUserRequest(oldMessages),
+  });
+  summaryBody = _withArchiveFooter(_quality.text, archivePath);
+  if (_quality.missing.length) {
+    _reportDegrade(
+      'quality-gate-backfilled',
+      `[上下文压缩] 质量门补齐摘要缺项：${_quality.missing.join('、')}（${splitIndex}/${messages.length} 条已折叠）`,
+      { missing: _quality.missing, splitIndex, messageCount: messages.length },
+      logger,
+      Date.now() - _compressStartedAt,
+      'warn'
+    );
+  }
+  const summaryMessage = { role: 'user', content: summaryBody };
 
   // 确保角色交替：如果 keptMessages 首条也是 user，插入 assistant 桥接
   let bridgedKept = keptMessages;
@@ -1610,6 +1881,11 @@ async function compress(messages, opts) {
       // 线索保全 S1 样本计数(门控关时恒 0):台账行数,供 FEATURE-OWNERSHIP 的
       // samples.observed 从审计台账统计(clue-vault 机制毕业判据)。
       clueCount: _clueLedgerLineCount(clueDigest),
+      capsuleCount: capsuleDigest
+        ? capsuleDigest.split('\n').filter((l) => l.startsWith('- ')).length
+        : 0,
+      archivePath: archivePath || '',
+      qualityGateMissing: _quality.missing.join(','),
       mode: 'full',
       // T-043: 本次压缩由「恢复后临界强压」放行时如实入账；门关/非临界不写字段，
       // 审计行与今日逐字节一致。
@@ -1796,6 +2072,8 @@ async function _incrementalUpdate(messages, opts) {
   // 线索保全(clueVault, S1 只增不改):承接上一轮台账 + 本轮折叠对话的新线索。
   // 在模型调用前算好供两处用(提示词 + 替换摘要时回流);门控关 → '' → 全部逐字节回退。
   const incClueDigest = _clueVaultDigestWithCarry(existingSummary, toCompress);
+  // 状态账本（增量）：旧摘要里的账本承接 + 本轮折叠对话的新状态。
+  const incCapsuleDigest = _capsuleDigestWithCarry(existingSummary, toCompress, {});
 
   // 里程碑②（增量路径同契约）：LLM 更新摘要同样是一次模型往返，进度条不能冻住。
   _phase(onPhase, 'summarizing', 45);
@@ -1820,7 +2098,12 @@ async function _incrementalUpdate(messages, opts) {
       const clueSection = incClueDigest
         ? `\n\n[本轮折叠对话的「丢了会出错」线索(确定性抽取,务必并入摘要,原文保留):]\n${incClueDigest}`
         : '';
-      const prompt = `以下是已有的上下文摘要和新增的对话内容。请更新摘要，合并新信息，保留关键决策和上下文。不要重写，只增量追加重要内容。${clueSection}\n\n已有摘要:\n${existingSummary.slice(0, INCREMENTAL_PROMPT_CHARS)}\n\n新增对话:\n${newText}`;
+      const capsuleStructure = incCapsuleDigest ? _capsuleStructureInstruction() : '';
+      const capsuleSection = incCapsuleDigest
+        ? `\n\n[本轮折叠对话的必保状态(确定性账本,务必并入摘要,原文保留):]` +
+          `${capsuleStructure ? `\n${capsuleStructure}` : ''}\n${incCapsuleDigest}`
+        : '';
+      const prompt = `以下是已有的上下文摘要和新增的对话内容。请更新摘要，合并新信息，保留关键决策和上下文。不要重写，只增量追加重要内容。${clueSection}${capsuleSection}\n\n已有摘要:\n${existingSummary.slice(0, INCREMENTAL_PROMPT_CHARS)}\n\n新增对话:\n${newText}`;
       const result = await callModelFn(prompt, { effort: 'medium', _isFollowUp: true });
       const reply = result?.reply || result?.content || result;
       if (typeof reply === 'string' && reply.length > MIN_AI_SUMMARY_CHARS) {
@@ -1828,7 +2111,7 @@ async function _incrementalUpdate(messages, opts) {
         // 资产目录说明随之重附(_withAssetFooter 幂等):不重附的话,上轮附过的说明
         // 会跟着旧摘要一起被替换掉,模型从此不知道产物在哪。
         // 同样必须包住**整块**摘要文本 —— 模型经常把旧摘要连说明块一起复读回来。
-        const withLedger = `[Compressed context summary]\n${reply}${_clueLedgerSection(incClueDigest)}`;
+        const withLedger = `[Compressed context summary]\n${reply}${_clueLedgerSection(incClueDigest)}${_capsuleSection(incCapsuleDigest)}`;
         updatedSummary = _withAssetFooter(withLedger, {
           sessionId,
           movedImages: incMovedImages,
@@ -1871,6 +2154,66 @@ async function _incrementalUpdate(messages, opts) {
     }
   }
 
+  // 被折叠原文落盘（成败都写：即使摘要成功，模型也可能漏掉细节）。
+  const archivePath = _persistCompressionArchive({
+    sessionId,
+    mode: 'incremental',
+    messages: toCompress,
+    splitIndex: summaryIdx + compressCount,
+    summarySource: incrementalUpdated ? 'ai' : 'deterministic-fallback',
+    capsuleText: incCapsuleDigest,
+    trigger: force ? 'manual' : 'auto',
+  });
+
+  // P0 无静默丢失：模型没更新摘要时，不能再「折叠了新消息、摘要一个字没变、还报成功」。
+  // 有确定性账本或归档 → 降级追加账本（细节仍可回读）；两者都没有 → 不折叠。
+  let summaryDegraded = false;
+  if (!incrementalUpdated) {
+    if (!_noLossEnabled()) {
+      /* 旧行为：仍折叠（KHY_COMPACT_NO_LOSS=0 的回退路径） */
+    } else if (incCapsuleDigest || archivePath) {
+      updatedSummary =
+        `${existingSummary}\n\n[Compressed segment: ${compressCount} messages folded without an AI summary]\n` +
+        `${incCapsuleDigest || '(no capsule content)'}`;
+      updatedSummary = _withAssetFooter(updatedSummary, {
+        sessionId,
+        movedImages: incMovedImages,
+        referencedAssets: incReferencedAssets,
+      });
+      incrementalUpdated = true;
+      summaryDegraded = true;
+      _reportDegrade(
+        'incremental-deterministic-fallback',
+        `[上下文压缩] 增量摘要未生成，已用确定性账本降级并入摘要，${compressCount}/${afterSummary.length} 条新消息可经归档回读`,
+        {
+          compressCount,
+          newMessageCount: afterSummary.length,
+          capsuleChars: incCapsuleDigest.length,
+          hasArchive: !!archivePath,
+          mode: 'incremental',
+        },
+        logger,
+        Date.now() - _incStartedAt,
+        'warn'
+      );
+    } else {
+      _reportSkip(
+        'incremental-no-loss-abort',
+        `[上下文压缩] 增量摘要未生成且无账本/归档可降级，${compressCount}/${afterSummary.length} 条新消息本轮不折叠（避免静默丢失）`,
+        {
+          compressCount,
+          newMessageCount: afterSummary.length,
+          mode: 'incremental',
+        },
+        logger,
+        Date.now() - _incStartedAt,
+        'warn'
+      );
+      return noOp;
+    }
+  }
+  updatedSummary = _withArchiveFooter(updatedSummary, archivePath);
+
   // 组装结果
   const summaryMessage = { role: 'user', content: updatedSummary };
 
@@ -1912,6 +2255,11 @@ async function _incrementalUpdate(messages, opts) {
       compressCount,
       summaryUpdated: incrementalUpdated,
       clueCount: _clueLedgerLineCount(incClueDigest),
+      capsuleCount: incCapsuleDigest
+        ? incCapsuleDigest.split('\n').filter((l) => l.startsWith('- ')).length
+        : 0,
+      archivePath: archivePath || '',
+      summaryDegraded,
       mode: 'incremental',
     },
     { success: true },
@@ -2085,6 +2433,12 @@ async function triggerCycleBoundary(messages, opts) {
   if (cycleClueDigest) {
     briefing = briefing ? `${briefing}\n\n${cycleClueDigest}` : cycleClueDigest;
   }
+  // 状态账本同样兜底：无 callModelFn 时 briefing 只有「最近 3 条 assistant 首句」，
+  // 目标/约束/未决/下一步正是这样丢的。
+  const cycleCapsule = _capsuleDigestWithCarry('', messages, {});
+  if (cycleCapsule) {
+    briefing = briefing ? `${briefing}\n\n${cycleCapsule}` : cycleCapsule;
+  }
 
   // Layer 3: Archive to disk
   let archivePath = null;
@@ -2225,20 +2579,35 @@ function deduplicateToolResults(messages) {
   });
 }
 
+/** pin split 的最大回退比例：分割点最多前移 splitIdx × ratio，避免几乎不压缩。 */
+const PIN_SPLIT_MAX_ROLLBACK_RATIO = 0.5;
+
 /**
  * Enhanced split point that accounts for working-set and error pinning.
  * Messages matching working-set paths or error patterns are "pinned" and
  * should not be compressed away.
  *
+ * 2026-12-09：加了最大回退比例（默认 50%）。原实现一路回溯到最早一条 pin，
+ * 长会话里第一条报错会把分割点拉到 1，压缩几乎不发生（因此一直零调用方）。
+ * 比例 0 = 完全不回退；1 = 旧行为。
+ *
  * @param {Array} messages
  * @param {number} splitIdx - Original split index from findCompressSplitPoint
  * @param {Set<string>|Array<string>} [workingSet]
+ * @param {object} [opts]
+ * @param {number} [opts.maxRollbackRatio=PIN_SPLIT_MAX_ROLLBACK_RATIO] - 0..1
  * @returns {number} Adjusted split index (potentially lower to protect pinned messages)
  */
-function adjustSplitForPins(messages, splitIdx, workingSet) {
-  // Walk backward from splitIdx: if pinned messages would be compressed, lower splitIdx
+function adjustSplitForPins(messages, splitIdx, workingSet, opts = {}) {
+  const rawRatio = Number(opts.maxRollbackRatio);
+  const ratio = Number.isFinite(rawRatio)
+    ? Math.max(0, Math.min(1, rawRatio))
+    : PIN_SPLIT_MAX_ROLLBACK_RATIO;
+  const floor = Math.max(1, splitIdx - Math.floor(splitIdx * ratio));
+
+  // Walk backward from splitIdx, but never past the rollback floor.
   let adjusted = splitIdx;
-  for (let i = splitIdx - 1; i >= 1; i--) {
+  for (let i = splitIdx - 1; i >= floor; i--) {
     const msg = messages[i];
     if (_isWorkingSetMention(msg, workingSet) || _isErrorMessage(msg)) {
       adjusted = i; // protect this message by lowering split
