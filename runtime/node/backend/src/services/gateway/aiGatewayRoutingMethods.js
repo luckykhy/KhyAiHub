@@ -1224,44 +1224,51 @@ const AIGatewayRoutingMethods = {
       }
     }
     const run = async () => {
-      if (typeof beforeRun === 'function') {
-        const precheck = await beforeRun();
-        if (precheck && precheck.skip) {
-          return {
-            success: false,
-            error: precheck.error || 'adapter skipped',
-            errorType: precheck.errorType || 'unavailable',
-            statusCode: 0,
-            provider: entry.adapter.getStatus().name,
-            adapter: entry.key,
-            gatewaySkipFastFail: true,
-            attempts: [],
-          };
-        }
-      }
+      // 进程内在途计数(软排序的 load 维度):所有返回/抛出路径都经 finally 释放,
+      // release 幂等,计数不会因双调用变负。零 IO,失败静默。
+      const _releaseInflight = require('./adapterInflight').begin(entry.key);
       try {
-        const adaptiveChat = adaptiveOutput.withAdaptiveOutput(
-          (prompt, opts) => entry.adapter.generate(prompt, opts),
-          { maxRetries: 1 }
-        );
-        const output = await adaptiveChat(effectivePrompt, generateOptions);
-        if (typeof afterRun === 'function') {
-          try {
-            await afterRun(output);
-          } catch {
-            /* best effort */
+        if (typeof beforeRun === 'function') {
+          const precheck = await beforeRun();
+          if (precheck && precheck.skip) {
+            return {
+              success: false,
+              error: precheck.error || 'adapter skipped',
+              errorType: precheck.errorType || 'unavailable',
+              statusCode: 0,
+              provider: entry.adapter.getStatus().name,
+              adapter: entry.key,
+              gatewaySkipFastFail: true,
+              attempts: [],
+            };
           }
         }
-        return output;
-      } catch (err) {
-        if (typeof onRunError === 'function') {
-          try {
-            await onRunError(err);
-          } catch {
-            /* best effort */
+        try {
+          const adaptiveChat = adaptiveOutput.withAdaptiveOutput(
+            (prompt, opts) => entry.adapter.generate(prompt, opts),
+            { maxRetries: 1 }
+          );
+          const output = await adaptiveChat(effectivePrompt, generateOptions);
+          if (typeof afterRun === 'function') {
+            try {
+              await afterRun(output);
+            } catch {
+              /* best effort */
+            }
           }
+          return output;
+        } catch (err) {
+          if (typeof onRunError === 'function') {
+            try {
+              await onRunError(err);
+            } catch {
+              /* best effort */
+            }
+          }
+          throw err;
         }
-        throw err;
+      } finally {
+        _releaseInflight();
       }
     };
     if (!this._shouldSerializeAdapter(entry.key)) {

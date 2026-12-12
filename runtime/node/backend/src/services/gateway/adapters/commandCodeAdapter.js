@@ -17,9 +17,9 @@
  * child-process machinery, targeted at commandcode via `cliTool:'commandcode'`.
  * Argument shaping lives in the pure leaf commandCodeInvocation.js.
  *
- * Gate KHY_COMMANDCODE (default off): when off, detect() reports unavailable
- * so the gateway skips this adapter entirely (byte-fallback to "commandcode
- * not wired"). Opt-in only.
+ * Gate KHY_COMMANDCODE 或「本机已安装并配置」二者其一即启用（见 _optedIn）：
+ * 显式开门控、或用户已经装好 cmdc 并配过模型。两条都不满足时 detect() 报不可用，
+ * 网关整体跳过该适配器，字节级回退到「commandcode 未接入」的历史行为。
  */
 
 const { buildFailure } = require('./_responseBuilder');
@@ -29,8 +29,35 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
+/**
+ * 是否 opt-in。两条路都算表态:
+ *   1. KHY_COMMANDCODE 显式开(1/true/on/yes)——终端用户的老口径;
+ *   2. 本机确实装了 Command Code 且配过模型(`~/.commandcode/config.json` 的
+ *      installed=true)—— 用户把它装好、登录、选过模型,这本身就是明确的启用意图。
+ *
+ * 为什么补第 2 条:provider.js / doctorCmdc 的文案都写「khy.bat 启动即注入
+ * KHY_COMMANDCODE=1」,但 khy.bat / khy.sh 里没有这行,Electron 宿主也不注入。
+ * 于是这门控在真实环境里恒为关,适配器只在单测可达;用户装了 cmdc 也永远
+ * 看不见 —— 这才是「模型列表里没有 Command Code」的直接原因。
+ */
+function _optedIn(env) {
+  const e = env || process.env;
+  if (invocation.isEnabled(e)) {
+    return true;
+  }
+  try {
+    const dir = e.COMMAND_CODE_HOME
+      ? require('../../domain/network/externalApps/_shared').expandHome(e.COMMAND_CODE_HOME, e)
+      : path.join(os.homedir(), '.commandcode');
+    const doc = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+    return Boolean(doc && doc.installed);
+  } catch {
+    return false;
+  }
+}
+
 function _available(force) {
-  if (!invocation.isEnabled(process.env)) {
+  if (!_optedIn(process.env)) {
     return false;
   }
   return require('./_commandAvailability').isAvailable('cmdc', { force });
@@ -61,7 +88,8 @@ function _available(force) {
  * @returns {{ ready: boolean, reason: string, defaultModel: string, authFile: string }}
  */
 function _isReadyForAutoPrefer({ env = process.env } = {}) {
-  // 1) gate:KHY_COMMANDCODE 默认 1,khy.bat 启动已注入
+  // 1) 门控(注意:这条只认 env —— auto-prefer 是「改默认路由」,比「让通道可见」重一档,
+  //    所以装了 cmdc 也不自动抢默认,仍需 KHY_COMMANDCODE 显式表态)
   if (!invocation.isEnabled(env)) {
     return { ready: false, reason: 'gate_off', defaultModel: '', authFile: '' };
   }
@@ -216,7 +244,7 @@ function detect(forceRefresh = false) {
 
 /** Async detection — probes without freezing the event loop. */
 async function detectAsync(forceRefresh = false) {
-  if (!invocation.isEnabled(process.env)) {
+  if (!_optedIn(process.env)) {
     return false;
   }
   try {
@@ -232,7 +260,7 @@ async function detectAsync(forceRefresh = false) {
  * telemetry.
  */
 async function generate(prompt, options = {}) {
-  if (!invocation.isEnabled(options.env || process.env)) {
+  if (!_optedIn(options.env || process.env)) {
     return buildFailure('commandcode adapter disabled (KHY_COMMANDCODE=off)', {
       adapter: 'commandcode',
       errorType: 'unavailable',
@@ -266,7 +294,7 @@ function destroy() {
  * listModels caller awaits this directly.
  */
 async function listModels() {
-  if (!invocation.isEnabled(process.env)) return [];
+  if (!_optedIn(process.env)) return [];
   return _listModels();
 }
 

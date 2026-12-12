@@ -64,6 +64,88 @@ function _splitToolResultContent(content) {
   return { text: textParts.join(''), images };
 }
 
+// Claude Code 发来的是 Anthropic 内容块；OpenAI 线只认 text / image_url。
+// 没有 tool_result 的用户消息从前会原样返回，长会话带图/带文档时因此稳定触发
+// HTTP 400 Invalid input (messages.N.content)。这里把非 OpenAI 块就地降级：
+//   - image → image_url（今天的修复）；
+//   - document / thinking / server_tool_use / web_search_tool_result 等 → 文本占位
+//     （保留可读内容，绝不丢弃信息，也不把 Anthropic 专有字段发上线）。
+// 纯文本消息逐字节不变。
+function _blockToOpenAIPart(block) {
+  if (typeof block === 'string') {
+    return { type: 'text', text: block };
+  }
+  if (!block || typeof block !== 'object') {
+    return null;
+  }
+  if (block.type === 'image') {
+    const [imagePart] = toOpenAIVisionBlocks([block]);
+    return imagePart || { type: 'text', text: '[image omitted: unsupported image source]' };
+  }
+  if (block.type === 'text') {
+    return { type: 'text', text: block.text || '' };
+  }
+  if (block.type === 'document') {
+    const src = block.source || {};
+    const label = stringifyDocumentSource(src);
+    return { type: 'text', text: `[document] ${label}`.trim() };
+  }
+  if (block.type === 'thinking') {
+    return { type: 'text', text: `[thinking] ${block.thinking || block.text || ''}`.trim() };
+  }
+  if (block.type === 'server_tool_use') {
+    return {
+      type: 'text',
+      text: `[server tool call: ${block.name || 'unknown'}] ${JSON.stringify(block.input || {})}`,
+    };
+  }
+  if (block.type === 'web_search_tool_result' || block.type === 'server_tool_result') {
+    return { type: 'text', text: `[server tool result: ${block.type}]` };
+  }
+  if (typeof block.text === 'string' && block.text) {
+    return { type: 'text', text: block.text };
+  }
+  // 未知块：保留字段名以便上游/用户看到「这里原本有东西」，而不是静默消失。
+  return { type: 'text', text: `[${String(block.type || 'unknown')} content omitted]` };
+}
+
+/** document block 的可读摘要（绝不内联整份 base64）。 */
+function stringifyDocumentSource(src) {
+  if (!src || typeof src !== 'object') {
+    return 'unsupported source';
+  }
+  if (src.type === 'text' && typeof src.data === 'string') {
+    return src.data.slice(0, 2000);
+  }
+  if (src.type === 'base64') {
+    return `${src.media_type || 'application/octet-stream'} (${String(src.data || '').length} bytes base64)`;
+  }
+  if (src.type === 'url' && typeof src.url === 'string') {
+    return src.url;
+  }
+  return `source ${String(src.type || 'unknown')}`;
+}
+
+function _normalizeOpenAIUserMessage(msg) {
+  if (!msg || !Array.isArray(msg.content)) {
+    return msg;
+  }
+  const hasForeignBlock = msg.content.some(
+    (b) => b && typeof b === 'object' && b.type && b.type !== 'text' && b.type !== 'image_url'
+  );
+  if (!hasForeignBlock) {
+    return msg;
+  }
+  const content = [];
+  for (const block of msg.content) {
+    const part = _blockToOpenAIPart(block);
+    if (part) {
+      content.push(part);
+    }
+  }
+  return { ...msg, content };
+}
+
 /**
  * Anthropic tool format → OpenAI function-calling format.
  *
@@ -154,31 +236,52 @@ function anthropicToCW(tools, { descriptionLimit = CW_DESC_LIMIT, excludeNames =
  * @returns {Array} Array of { type: 'tool_use', id, name, input }
  */
 function openAIToolCallsToAnthropic(choice) {
+  const { diagnoseMalformedToolArgs, isMalformedToolArgsDiagnosisEnabled, isUnrecoverableMalformedArgs } =
+    require('./_malformedToolArgs');
+  const diagnosisEnabled = isMalformedToolArgsDiagnosisEnabled();
   const toolCalls = choice?.message?.tool_calls || choice?.tool_calls;
   if (!Array.isArray(toolCalls) || toolCalls.length === 0) {
     return [];
   }
 
-  return toolCalls
-    .filter((tc) => tc && tc.function)
-    .map((tc) => {
-      let input = {};
+  const blocks = [];
+  for (const tc of toolCalls) {
+    if (!tc || !tc.function) {
+      continue;
+    }
+    let input;
+    let parseError = null;
+    if (typeof tc.function.arguments === 'string') {
       try {
-        input =
-          typeof tc.function.arguments === 'string'
-            ? JSON.parse(tc.function.arguments)
-            : tc.function.arguments || {};
-      } catch {
-        /* keep empty */
+        input = JSON.parse(tc.function.arguments);
+      } catch (error) {
+        parseError = error;
+        input = null;
       }
-
-      return {
-        type: 'tool_use',
-        id: tc.id || `tool_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        name: tc.function.name,
-        input,
-      };
+    } else {
+      input = tc.function.arguments || {};
+    }
+    // 参数彻底解析失败时不再吞成 {} 照常下发（那只会换来客户端一句不透明的
+    // "Invalid tool parameters"，模型看不到原因于是原样重发同一超长调用）。
+    // 诊断开 → 改发可纠正的文本块；诊断关 → 逐字节回退旧行为（input={}）。
+    if (parseError !== null && diagnosisEnabled && isUnrecoverableMalformedArgs(input, parseError)) {
+      blocks.push({
+        type: 'text',
+        text: diagnoseMalformedToolArgs(tc.function.name, tc.function.arguments, parseError),
+      });
+      continue;
+    }
+    if (input === null || input === undefined) {
+      input = {};
+    }
+    blocks.push({
+      type: 'tool_use',
+      id: tc.id || `tool_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      name: tc.function.name,
+      input,
     });
+  }
+  return blocks;
 }
 
 /**
@@ -261,7 +364,7 @@ function convertMessagesAnthropicToOpenAI(messages, hasTools = true, opts = {}) 
         }
 
         if (toolResults.length === 0) {
-          return msg;
+          return _normalizeOpenAIUserMessage(msg);
         }
 
         if (!useToolRole || !hasTools) {
@@ -303,7 +406,7 @@ function convertMessagesAnthropicToOpenAI(messages, hasTools = true, opts = {}) 
         // as a follow-up role:'user' vision message (preserved, not '[Image]').
         const expanded = [];
         if (otherBlocks.length > 0) {
-          expanded.push({ ...msg, content: otherBlocks });
+          expanded.push(_normalizeOpenAIUserMessage({ ...msg, content: otherBlocks }));
         }
         const deferredImages = [];
         for (const tr of toolResults) {

@@ -1721,6 +1721,19 @@ function makeDirectRequest(url, body, { timeout = CODEX_DIRECT_TIMEOUT_MS, signa
 }
 
 /**
+ * 允许名单比对用原名，故适配放在名单过滤**之后**：只压长度，不改谁能上 wire。
+ * fail-soft：适配失败就原样发。
+ */
+function _fitWireToolDefs(defs) {
+  try {
+    const { fitToolDefs } = require('../../tool/toolWireFit');
+    return fitToolDefs(defs, { apiFormat: 'openai-responses' }).defs;
+  } catch {
+    return defs;
+  }
+}
+
+/**
  * Build Responses API tool definitions from KHY's native tool registry.
  */
 function buildDirectToolDefs() {
@@ -1771,7 +1784,7 @@ function buildDirectToolDefs() {
       // fail-soft：宁可少广告一个拓展工具，不可让整份清单构建不出来
     }
 
-    return out;
+    return _fitWireToolDefs(out);
   } catch {
     // Fallback: minimal tool set
     return [

@@ -145,6 +145,43 @@ function append(chainFile, record = {}) {
   }
 }
 
+/**
+ * 批量追加链记录（只做一次读 + 一次写）。
+ * @param {string} chainFile  绝对路径
+ * @param {Array<object>} records  每条形如 append 的 record
+ * @returns {Array<{ok:boolean, seq?:number, hash?:string, error?:string}>}
+ */
+function appendBatch(chainFile, records = []) {
+  if (!Array.isArray(records) || records.length === 0) {
+    return [];
+  }
+  try {
+    const chain = _readRaw(chainFile);
+    const startSeq = chain.length;
+    for (const record of records) {
+      const prev = chain.length ? chain[chain.length - 1] : null;
+      const entry = {
+        version: CHAIN_VERSION,
+        seq: chain.length,
+        uuid: record.uuid == null ? null : String(record.uuid),
+        prevHash: prev ? prev.hash : GENESIS_PREV,
+        producer: record.producer == null ? null : String(record.producer),
+        trust: record.trust == null ? null : String(record.trust),
+        contentHash:
+          record.contentHash != null ? String(record.contentHash) : contentHash(record.content),
+        at: record.at != null ? record.at : _stamp(),
+      };
+      entry.hash = _hashEntry(entry);
+      entry.seal = _seal(entry);
+      chain.push(entry);
+    }
+    _writeAtomic(chainFile, chain);
+    return records.map((_, i) => ({ ok: true, seq: startSeq + i, hash: chain[startSeq + i].hash }));
+  } catch (e) {
+    return records.map(() => ({ ok: false, error: e && e.message ? e.message : String(e) }));
+  }
+}
+
 /** 读取整条链（拷贝）。 */
 function read(chainFile) {
   return _readRaw(chainFile);
