@@ -322,6 +322,8 @@ function pureJsGrep(searchPath, regex, opts = {}) {
     maxResults = 50,
     excludeDirs = DEFAULT_EXCLUDE_DIRS,
     deadline = null,
+    maxDepth = 15,
+    maxFileSize = 5 * 1024 * 1024,
   } = opts;
 
   const excludeSet = new Set(excludeDirs);
@@ -358,7 +360,10 @@ function pureJsGrep(searchPath, regex, opts = {}) {
     return includeRe.test(path.basename(filePath));
   }
 
-  function walkDir(dir) {
+  function walkDir(dir, depth) {
+    if (depth > maxDepth) {
+      return;
+    }
     if (resultCount >= maxResults) {
       return;
     }
@@ -385,12 +390,23 @@ function pureJsGrep(searchPath, regex, opts = {}) {
 
       if (entry.isDirectory()) {
         if (!excludeSet.has(entry.name)) {
-          walkDir(fullPath);
+          walkDir(fullPath, depth + 1);
         }
         continue;
       }
 
       if (!entry.isFile() || !shouldInclude(fullPath)) {
+        continue;
+      }
+
+      // Medium-2: skip files larger than maxFileSize
+      let stat;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (stat.size > maxFileSize) {
         continue;
       }
 
@@ -461,7 +477,7 @@ function pureJsGrep(searchPath, regex, opts = {}) {
       totalCount = fileMatchCount;
     }
   } else {
-    walkDir(searchPath);
+    walkDir(searchPath, 0);
   }
 
   results.count = mode === 'files_with_matches' ? results.files.length : resultCount;
@@ -492,6 +508,8 @@ async function pureJsGrepAsync(searchPath, regex, opts = {}) {
     maxResults = 50,
     excludeDirs = DEFAULT_EXCLUDE_DIRS,
     deadline = null,
+    maxDepth = 15,
+    maxFileSize = 5 * 1024 * 1024,
   } = opts;
 
   const excludeSet = new Set(excludeDirs);
@@ -527,7 +545,10 @@ async function pureJsGrepAsync(searchPath, regex, opts = {}) {
     return includeRe.test(path.basename(filePath));
   };
 
-  async function walkDir(dir) {
+  async function walkDir(dir, depth) {
+    if (depth > maxDepth) {
+      return;
+    }
     if (resultCount >= maxResults) {
       return;
     }
@@ -554,12 +575,23 @@ async function pureJsGrepAsync(searchPath, regex, opts = {}) {
 
       if (entry.isDirectory()) {
         if (!excludeSet.has(entry.name)) {
-          await walkDir(fullPath);
+          await walkDir(fullPath, depth + 1);
         }
         continue;
       }
 
       if (!entry.isFile() || !shouldInclude(fullPath)) {
+        continue;
+      }
+
+      // Medium-2: skip files larger than maxFileSize
+      let stat;
+      try {
+        stat = await fs.promises.stat(fullPath);
+      } catch {
+        continue;
+      }
+      if (stat.size > maxFileSize) {
         continue;
       }
 
@@ -627,7 +659,7 @@ async function pureJsGrepAsync(searchPath, regex, opts = {}) {
       totalCount = fileMatchCount;
     }
   } else {
-    await walkDir(searchPath);
+    await walkDir(searchPath, 0);
   }
 
   results.count = mode === 'files_with_matches' ? results.files.length : resultCount;

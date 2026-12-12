@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khy-os.dev/schemas/records/envelope.schema.json",
+  "title": "KHY Record Envelope",
+  "description": "统一记录信封（DESIGN-ARCH-247 §5.1 原则 1/2/5/6）。最小持久化单元是记录，不是文件。",
+  "type": "object",
+  "required": ["entity", "id", "ts", "schema_version"],
+  "properties": {
+    "entity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "实体名，如 memory_fact"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "记录身份；不得用文件名或路径代替"
+    },
+    "ts": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ISO 时间戳；同 id 的版本事件按 append 顺序归并"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "记录级 schema 版本；读侧逐级升级"
+    }
+  },
+  "additionalProperties": true
+}
