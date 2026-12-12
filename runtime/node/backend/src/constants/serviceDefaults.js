@@ -909,6 +909,19 @@ const TOKEN_BUDGET_DEFAULT_COST_CEILING_CNY = (() => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 })();
 
+// ── OAuth 授权页（routes/oauth.js 消费）────────────────────────────────────
+// shell 前端的授权回跳来源：生产在 studio.stepx.com，本地开发是 5173 端口。
+// 字面量只允许出现在本文件（RUNTIME-001），消费方一律从这里导入。
+const OAUTH_SHELL = {
+  ORIGINS: String(
+    process.env.KHY_OAUTH_SHELL_ORIGINS ||
+      ['https://studio.stepx.com', 'http://localhost:5173', 'http://127.0.0.1:5173'].join(','),
+  )
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+};
+
 const exported = {
   OLLAMA_HOST,
   DEFAULT_OLLAMA_PORT,
@@ -936,6 +949,7 @@ const exported = {
   KIMI_CODE_MARKETPLACE_URLS,
   KIMI_CODE_RAW_BASE_URL,
   MCP_REGISTRY_BASE_URL,
+  OAUTH_SHELL,
   TELEMETRY_DEFAULT_ENDPOINT,
   CLOUD_DEFAULT_HOST,
   HTTP_REFERER,
