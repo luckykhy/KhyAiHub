@@ -115,7 +115,7 @@ function ProgressLine({ lane }: { lane: LaneResult }) {
         {`已等 ${seconds(lane.elapsedMs)} / 上限 ${seconds(lane.budgetMs)}`}
       </p>
       <p className="text-[11px] text-foreground-muted">手机熄屏时这一轮可能迟迟没有响应；手机可能仍在执行。</p>
-      {lane.note ? <p className="text-[11px] text-amber-200">{lane.note}</p> : null}
+      {lane.note ? <p className="text-[11px] text-warning-text">{lane.note}</p> : null}
     </div>
   )
 }
@@ -128,7 +128,7 @@ function ReplyBlock({ lane }: { lane: LaneResult }) {
         <span className="text-[11px] text-foreground-muted">回复未经桌面校验</span>
       </div>
       <p className="whitespace-pre-wrap text-xs text-foreground/90">{lane.reply || '（本轮没有取回文本）'}</p>
-      {lane.replyTruncated ? <p className="text-[11px] text-amber-200">回复可能被截断：完整文本只在手机上</p> : null}
+      {lane.replyTruncated ? <p className="text-[11px] text-warning-text">回复可能被截断：完整文本只在手机上</p> : null}
     </div>
   )
 }
@@ -163,7 +163,7 @@ function FailureBlock({ lane }: { lane: LaneResult }) {
   const message = lane.error?.message || (lane.state === 'budget_exhausted' ? BUDGET_FALLBACK : FAILED_FALLBACK)
   return (
     <div className="space-y-1">
-      <p className="text-xs text-red-300">{message}</p>
+      <p className="text-xs text-destructive">{message}</p>
       <p className="text-[11px] text-foreground-muted">分类：{code}</p>
       {lane.note ? <p className="text-[11px] text-foreground-muted">{lane.note}</p> : null}
     </div>
@@ -381,7 +381,7 @@ export function AgentbusSection() {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium">发给手机上的 Amoo</span>
-          <span className={`text-[11px] ${draft.length > PROMPT_MAX ? 'text-red-400' : 'text-foreground-muted'}`}>
+          <span className={`text-[11px] ${draft.length > PROMPT_MAX ? 'text-destructive' : 'text-foreground-muted'}`}>
             {draft.length}/{PROMPT_MAX}
           </span>
         </div>
@@ -395,7 +395,7 @@ export function AgentbusSection() {
         />
         <div className="flex items-center gap-2">
           <button
-            className="flex-1 rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed"
             onClick={() => void ask()}
             disabled={!canSend}
           >

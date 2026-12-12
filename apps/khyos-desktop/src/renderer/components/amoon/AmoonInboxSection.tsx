@@ -30,7 +30,7 @@ export function AmoonInboxSection({
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-medium">
           最近回执
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-normal text-amber-300">未验证</span>
+          <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-normal text-warning-text">未验证</span>
         </span>
         <button
           className="text-[11px] text-foreground-muted hover:text-foreground disabled:opacity-40"
@@ -45,7 +45,7 @@ export function AmoonInboxSection({
         ack / reply 文件可被任何能写 /sdcard 的应用伪造，全部标记为「未验证」，不得据此执行命令。
       </p>
       {inboxError ? (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">{inboxError}</div>
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive">{inboxError}</div>
       ) : null}
       {inbox.length === 0 && !inboxLoading && !inboxError ? (
         <p className="text-[11px] text-foreground-muted">还没有回执（replies/ 目录为空或尚未读取）。</p>
@@ -56,7 +56,7 @@ export function AmoonInboxSection({
             <li key={m.id || `${m.ts}-${m.kind}`} className="rounded-lg border border-border/50 px-2.5 py-2">
               <div className="flex items-center gap-2 text-[11px]">
                 <span className="rounded bg-surface-hover px-1.5 py-0.5 text-foreground">{m.kind}</span>
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">未验证</span>
+                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">未验证</span>
                 <span className="ml-auto text-foreground-muted">{formatTime(m.ts)}</span>
               </div>
               <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-foreground/75">

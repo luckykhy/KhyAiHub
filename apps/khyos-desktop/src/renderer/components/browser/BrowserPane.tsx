@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { EmptyState } from '../ui/EmptyState'
+import { Spinner } from '../ui/Spinner'
 
 // Browser tab body (browser.* i18n, ZC-ALIGN-003). Embeds live pages via
 // <webview> — the Electron equivalent of ZCode's guest view: real back /
@@ -198,6 +199,9 @@ export function BrowserPane() {
             <path d="M13.3 6.4A5.5 5.5 0 1 0 13.5 8.5" strokeLinecap="round" />
           </svg>
         </button>
+        {/* 导航期间给出加载反馈：此前只跟踪 nav.loading 却从不渲染，
+            用户点链接后界面没有任何「正在打开」的信号（2026-12-11 UI 审计）。 */}
+        {nav.loading && <Spinner size="sm" className="text-brand shrink-0" label="正在打开网页" />}
         <form
           className="flex-1 flex items-center"
           onSubmit={(e) => {

@@ -255,9 +255,9 @@ function receiptTier(state: LaneState, errorCode?: string): ReceiptTier | null {
 }
 
 function tierSkin(tone: ReceiptTier['tone']): string {
-  if (tone === 'ok') return 'bg-emerald-500/15 text-emerald-300'
-  if (tone === 'bad') return 'bg-red-500/15 text-red-300'
-  return 'bg-amber-500/15 text-amber-300'
+  if (tone === 'ok') return 'bg-success/15 text-success-text'
+  if (tone === 'bad') return 'bg-destructive/15 text-destructive'
+  return 'bg-warning/15 text-warning-text'
 }
 
 // 回执抬头：能力名（契约 displayName）+ 轮次 + 「未验证」+ 结局分档。
@@ -281,7 +281,7 @@ function ReceiptHeader({
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-foreground/80">{title}</span>
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">未验证</span>
+        <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">未验证</span>
         {tier ? <span className={`rounded px-1.5 py-0.5 ${tierSkin(tier.tone)}`}>{tier.label}</span> : null}
       </div>
       {meta ? <p className="text-[11px] text-foreground-muted">{meta}</p> : null}
@@ -325,7 +325,7 @@ function ReplyBlock({ lane }: { lane: LaneResult }) {
       />
       <p className="whitespace-pre-wrap break-words text-foreground/75">{lane.reply || '（桥没有给出回复文本）'}</p>
       <p className="leading-relaxed text-foreground-muted">{REPLY_DISCLAIMER}</p>
-      {lane.replyTruncated ? <p className="text-amber-300">回复可能被截断：完整文本只在手机上。</p> : null}
+      {lane.replyTruncated ? <p className="text-warning-text">回复可能被截断：完整文本只在手机上。</p> : null}
     </div>
   )
 }
@@ -342,12 +342,12 @@ function FailureBlock({ lane }: { lane: LaneResult }) {
         <p className="leading-relaxed text-foreground-muted">这一问是被手机侧当场拒绝的（没问成），不是问完之后才失败。</p>
       ) : null}
       {view.action ? <p className="leading-relaxed text-foreground-muted">建议：{view.action}</p> : null}
-      {lane.stopReason ? <p className="break-words text-amber-300">桥上报的停止原因：{lane.stopReason}</p> : null}
+      {lane.stopReason ? <p className="break-words text-warning-text">桥上报的停止原因：{lane.stopReason}</p> : null}
       {/* errText reads a reply's nested error; lane.error IS that error, so it
           goes in wrapped — calling errText(lane.error, '') rendered an empty
           paragraph (the one line that never showed the reason it guards). */}
       {lane.error?.message ? (
-        <p className="break-words text-red-300">{errText({ error: lane.error }, '')}</p>
+        <p className="break-words text-destructive">{errText({ error: lane.error }, '')}</p>
       ) : null}
     </div>
   )
@@ -361,7 +361,7 @@ function StopNoticeBlock({ notice }: { notice: { wrappingUp: boolean; message: s
   return (
     <div
       className={`space-y-1 rounded-lg border px-2.5 py-2 text-[11px] ${
-        notice.wrappingUp ? 'border-amber-500/30 bg-amber-500/10 text-amber-200' : 'border-border/60 bg-surface-hover/40'
+        notice.wrappingUp ? 'border-warning/30 bg-warning/10 text-warning-text' : 'border-border/60 bg-surface-hover/40'
       }`}
     >
       <p className="whitespace-pre-wrap break-words text-foreground/75">{notice.message}</p>
@@ -396,14 +396,14 @@ function HistoryEntryRow({ entry }: { entry: LedgerEntry }) {
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         <span
           className={`rounded px-1.5 py-0.5 ${
-            badge.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+            badge.ok ? 'bg-success/15 text-success-text' : 'bg-warning/15 text-warning-text'
           }`}
         >
           {badge.label}
         </span>
         {/* 可信度徽标与结局分档各占一个徽标：前者说内容没被桌面校验过，后者说
             这一轮怎么收的场。台账记的是本地观察，不是 Amoo 侧的核实，所以每行都带。 */}
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">未验证</span>
+        <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">未验证</span>
         {tier && tier.label !== badge.label ? (
           <span className={`rounded px-1.5 py-0.5 ${tierSkin(tier.tone)}`}>{tier.label}</span>
         ) : null}
@@ -423,17 +423,17 @@ function HistoryEntryRow({ entry }: { entry: LedgerEntry }) {
           </div>
           <p className="whitespace-pre-wrap break-words text-[11px] text-foreground/75">{entry.reply}</p>
           {entry.replyExcerpted ? (
-            <p className="text-[11px] text-amber-300">历史切片只保留前 600 字，不是完整回复。</p>
+            <p className="text-[11px] text-warning-text">历史切片只保留前 600 字，不是完整回复。</p>
           ) : null}
-          {entry.replyTruncated ? <p className="text-[11px] text-amber-300">回复可能被截断：完整文本只在手机上。</p> : null}
+          {entry.replyTruncated ? <p className="text-[11px] text-warning-text">回复可能被截断：完整文本只在手机上。</p> : null}
         </div>
       ) : null}
       {entry.outcome === 'done' && !entry.reply ? (
         <p className="mt-1 text-[11px] text-foreground-muted">（记录里没有回复文本）</p>
       ) : null}
-      {entry.stopReason ? <p className="mt-1 break-words text-[11px] text-amber-300">桥上报的停止原因：{entry.stopReason}</p> : null}
+      {entry.stopReason ? <p className="mt-1 break-words text-[11px] text-warning-text">桥上报的停止原因：{entry.stopReason}</p> : null}
       {entry.error?.message ? (
-        <p className="mt-1 break-words text-[11px] text-red-300">{errText({ error: entry.error }, '')}</p>
+        <p className="mt-1 break-words text-[11px] text-destructive">{errText({ error: entry.error }, '')}</p>
       ) : null}
     </li>
   )
@@ -665,7 +665,7 @@ export function AmooSecretaryPane() {
         <div className="space-y-2 border-t border-border/60 pt-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium">问 Amoo 一个问题</span>
-            <span className={`text-[11px] ${draft.length > PROMPT_MAX ? 'text-red-400' : 'text-foreground-muted'}`}>
+            <span className={`text-[11px] ${draft.length > PROMPT_MAX ? 'text-destructive' : 'text-foreground-muted'}`}>
               {draft.length}/{PROMPT_MAX}
             </span>
           </div>
@@ -679,7 +679,7 @@ export function AmooSecretaryPane() {
           />
           <div className="flex items-center gap-2">
             <button
-              className="flex-1 rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:cursor-not-allowed disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg"
               onClick={() => void ask()}
               disabled={!canAsk}
             >

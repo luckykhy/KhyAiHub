@@ -61,7 +61,7 @@ function lifecycle(a: Automation): { label: string; cls: string } {
     return { label: '已完成', cls: 'bg-brand/15 text-brand' }
   }
   if (!a.enabled) return { label: '已暂停', cls: 'bg-foreground/10 text-foreground' }
-  return { label: '运行中', cls: 'bg-success/15 text-success' }
+  return { label: '运行中', cls: 'bg-success/15 text-success-text' }
 }
 
 function formatWhen(ts: number): string {
@@ -86,7 +86,7 @@ function formatDuration(ms?: number): string {
 const TRIGGER_LABEL: Record<AutomationRun['trigger'], string> = { schedule: '定时', manual: '手动' }
 const RUN_STATUS: Record<AutomationRun['status'], { label: string; cls: string }> = {
   running: { label: '进行中', cls: 'text-foreground-muted' },
-  succeeded: { label: '成功', cls: 'text-success' },
+  succeeded: { label: '成功', cls: 'text-success-text' },
   failed: { label: '失败', cls: 'text-destructive' },
   skipped: { label: '已跳过', cls: 'text-foreground-muted' },
 }
@@ -262,7 +262,7 @@ export function AutomationsPage() {
                 <h1 className="text-xl font-semibold text-foreground">自动化</h1>
                 <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-brand/15 text-brand">Beta</span>
               </div>
-              <p className="text-sm text-foreground-muted mt-1">创建定时任务，或排队在闲时算力空间时后台执行。</p>
+              <p className="text-sm text-foreground-muted mt-1">按周期或手动触发提示词任务；这是定时提示词调度，不是 DAG 工作流编辑器。</p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <button
@@ -282,11 +282,22 @@ export function AutomationsPage() {
             </div>
           </div>
 
+          <details className="mb-5 bg-card border border-card-border rounded-xl p-4 text-xs text-foreground-muted">
+            <summary className="cursor-pointer text-sm font-medium text-foreground">自动化数据边界</summary>
+            <div className="mt-3 space-y-2">
+              <p>任务标题、提示词、调度、启用状态和运行摘要保存在本机 automations.json。每个任务最多保留 20 条运行记录；运行次数累计值不会因这条数目上限而归零。代码没有按时间自动清理期限。</p>
+              <p>触发任务会把提示词发送到当前配置的 AI 服务提供方执行；具体服务端身份与留存期限由网关和提供方配置决定，本页面无法确认。</p>
+              <p>删除任务会移除此任务及其本地运行历史；这不代表清除 AI 服务端记录，也不保证删除另存的对话会话。页面没有单独清除会话内容的操作。</p>
+            </div>
+          </details>
+
           {/* Action feedback — ZCode: runNowQueued / pause / resume / 已删除 */}
           {notice && (
             <div
+              role={noticeError ? 'alert' : 'status'}
+              aria-live={noticeError ? 'assertive' : 'polite'}
               className={`mb-4 px-4 py-2.5 rounded-lg text-sm ${
-                noticeError ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success'
+                noticeError ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success-text'
               }`}
             >
               {notice}

@@ -67,12 +67,12 @@ function LoopDisabledNotice({ capability }: { capability: Capability }) {
 // running 的三态徽标。false 才是「未在运行」——null（桥没报）必须与它分开。
 function loopRunningBadge(running: boolean | null): { label: string; className: string } {
   if (running === true) {
-    return { label: '手机侧自报 · 运行中', className: 'bg-emerald-500/15 text-emerald-300' }
+    return { label: '手机侧自报 · 运行中', className: 'bg-success/15 text-success-text' }
   }
   if (running === false) {
     return { label: '手机侧自报 · 未在运行', className: 'bg-surface-hover/60 text-foreground-muted' }
   }
-  return { label: '桥未报告运行与否', className: 'bg-amber-500/15 text-amber-300' }
+  return { label: '桥未报告运行与否', className: 'bg-warning/15 text-warning-text' }
 }
 
 type LoopView =
@@ -162,14 +162,14 @@ export function LoopStatusSection({ capability }: { capability: Capability }) {
             <div className="space-y-1 border-t border-border/50 pt-1.5">
               <div className="flex items-center gap-2">
                 <span className="font-medium text-foreground/80">最近一条进展</span>
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">手机侧自报 · 未验证</span>
+                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">手机侧自报 · 未验证</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-foreground/75">{view.report}</p>
               <p className="leading-relaxed text-foreground-muted">
                 Amoo 侧文本：不是本面板任何提问的回复，也不进问答台账。
               </p>
               {view.reportTruncated ? (
-                <p className="text-amber-300">进展文本可能被截断：完整内容只在手机上。</p>
+                <p className="text-warning-text">进展文本可能被截断：完整内容只在手机上。</p>
               ) : null}
             </div>
           ) : (

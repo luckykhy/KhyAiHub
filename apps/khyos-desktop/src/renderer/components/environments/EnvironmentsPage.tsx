@@ -95,7 +95,7 @@ function rowStatus(e: InventoryEntry, scanned: boolean): { label: string; cls: s
   if (k === 'informational') return { label: '信息 · 无需安装', cls: 'text-foreground-muted' }
   if (k === 'manual') return { label: '手动', cls: 'text-foreground' }
   if (!scanned) return { label: '未盘点', cls: 'text-foreground-muted' }
-  if (e.present) return { label: '已装', cls: 'text-success' }
+  if (e.present) return { label: '已装', cls: 'text-success-text' }
   return { label: '缺失', cls: 'text-destructive' }
 }
 
@@ -410,7 +410,7 @@ export function EnvironmentsPage() {
                   void runScan()
                 }}
                 disabled={scanning || installingDep !== '' || applyingImport}
-                className="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed"
               >
                 {scanning ? '盘点中…' : '开始盘点'}
               </button>
@@ -464,8 +464,10 @@ export function EnvironmentsPage() {
           {/* 操作反馈 */}
           {notice && (
             <div
+              role={noticeError ? 'alert' : 'status'}
+              aria-live={noticeError ? 'assertive' : 'polite'}
               className={`mb-4 px-4 py-2.5 rounded-lg text-sm ${
-                noticeError ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success'
+                noticeError ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success-text'
               }`}
             >
               {notice}

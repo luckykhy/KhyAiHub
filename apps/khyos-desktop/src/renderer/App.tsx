@@ -19,7 +19,7 @@ import {
 import { addToast } from './state/toastSlice'
 import { startToolExecution, updateToolExecution, recordAffectedFiles, cancelToolExecution, clearExecutions, hydrateToolExecutions } from './state/toolExecutionSlice'
 import type { ToolExecution } from './state/toolExecutionSlice'
-import type { ToolDiff } from '../shared/toolDiff'
+import { sanitizeToolDiff, type ToolDiff } from '../shared/toolDiff'
 import {
   normalizeDesktopChunk,
   projectDesktopTranscript,
@@ -132,6 +132,8 @@ type ControlRequest = {
   request: ControlRequestPayload
   /** 旧宿主形状保留，供兼容卡片与回显解码。 */
   legacyRequest?: ControlRequestPayload
+  /** 审批卡的写前红绿 diff（host 计算，仅展示用，不进 canonical 协议）。 */
+  previewDiff?: ToolDiff
 }
 
 type PendingControl = {
@@ -283,9 +285,14 @@ export default function App() {
   const modelDisplayName = getModelOptionLabel(selectedModel, catalog.options) || '选择模型'
 
   // 选中模型变更：chooseModel = 模块存储状态 + 持久化（P3-7②，settingsStore
-  // 原子写 fail-soft）。空态引导的主行动按钮走同一个入口，选中态不分叉。
+  // 原子写）。落盘失败不再静默——否则重启后回到旧模型，用户只会以为
+  // 「选中的和实际用的不是一个」，却没有任何线索（2026-12-10 实测）。
   const handleModelChange = useCallback((id: string) => {
-    chooseModel(id)
+    void chooseModel(id).then((res) => {
+      if (!res.ok && res.error) {
+        store.dispatch(addToast({ type: 'error', title: res.error }))
+      }
+    })
   }, [])
 
   // 模式变更：状态 + 持久化（settings.desktopAgentMode）
@@ -374,15 +381,19 @@ export default function App() {
             ? m.transcript as DesktopTurnTranscript
             : undefined
           const projection = transcript ? projectDesktopTranscript(transcript) : null
-          const restoredMessageTools = ((m.tools || []).length > 0
-            ? m.tools
-            : (projection?.tools || []).map((tool) => ({
+          // 转录投影优先：它是唯一带红绿 diff 的存档形态（diff 随 tool 事件持久化）。
+          // 只有完全没有转录的回合（网页/旧客户端写入的存档）才退回 JSONL 的扁平 tools。
+          const projectedTools = projection?.tools || []
+          const restoredMessageTools = projectedTools.length > 0
+            ? projectedTools
+            : (m.tools || []).map((tool) => ({
                 name: tool.name,
                 input: tool.input && typeof tool.input === 'object' ? tool.input : {},
                 status: tool.status,
                 result: tool.result,
                 error: tool.error,
-              }))) ?? []
+                diff: undefined,
+              }))
           if (safe.hidden && !transcript && restoredMessageTools.length === 0) return null
           for (const [k, t] of restoredMessageTools.entries()) {
             const safeInput = sanitizeDesktopToolInput(t.name || '', t.input)
@@ -393,6 +404,7 @@ export default function App() {
               status: t.status === 'error' ? 'error' : t.status === 'cancelled' || t.status === 'running' ? 'cancelled' : 'success',
               result: t.result !== undefined ? sanitizeDesktopToolResultText(t.result) : undefined,
               error: t.error !== undefined ? sanitizeDesktopToolResultText(t.error) : undefined,
+              diff: t.diff,
               startedAt: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
               requiresConfirmation: false,
               messageId: `h_${sessionId}_${i}`,
@@ -738,14 +750,14 @@ export default function App() {
         viewable = copy
       }
       const resultText = sanitizeDesktopToolResultText(viewable)
-      const diff = d?.diff
+      const diff = sanitizeToolDiff(d?.diff, { keepContent: true })
       store.dispatch(
         updateToolExecution({
           id: callId,
           status: failed ? 'error' : 'success',
           result: resultText.slice(0, 4000),
           error: failed ? resultText.slice(0, 600) : undefined,
-          diff: diff && Array.isArray(diff.rows) && diff.rows.length > 0 ? diff : undefined,
+          diff,
         })
       )
       const messageId = store.getState().toolExecution.turnMessageId
@@ -939,18 +951,64 @@ export default function App() {
     const owner = [...executions].reverse().find((e) => e.diff && samePath(e.diff.filePath, path))
     return {
       path,
-      status: 'modified' as const,
+      status: owner?.diff?.created ? ('added' as const) : ('modified' as const),
       additions: owner?.diff?.added ?? 0,
       deletions: owner?.diff?.removed ?? 0,
       diff: owner?.diff,
     }
   })
 
+  // 「撤销文件改动」：复用既有的编辑器写通道（main 侧自带三重约束：工作区、
+  // 文件须存在、mtime 基线）。先读当前全文与 mtime，只有磁盘内容仍等于本次改动后
+  // 的内容才回滚；否则跳过 —— 宁可少撤，也不覆盖用户后来的修改。
+  const handleUndoChanges = useCallback(async () => {
+    const api = (window as unknown as {
+      __KHYOS__?: {
+        codeViewerRead?: (p: string) => Promise<{ ok: boolean; content?: string; mtimeMs?: number }>
+        codeEditorWrite?: (p: string, content: string, baseMtimeMs?: number) => Promise<{ ok: boolean; state?: string; error?: string }>
+      }
+    }).__KHYOS__
+    const undoable = changedFiles.filter(
+      (file) => file.diff?.beforeContent !== undefined && file.diff?.afterContent !== undefined,
+    )
+    if (!api?.codeViewerRead || !api?.codeEditorWrite) {
+      addToast({ type: 'error', title: '当前宿主不支持撤销文件改动' })
+      return
+    }
+    if (undoable.length === 0) {
+      addToast({ type: 'info', title: '本轮改动没有可撤销的完整内容' })
+      return
+    }
+    if (!window.confirm(`将把 ${undoable.length} 个文件恢复为本次改动前的内容，确定？`)) return
+    let undone = 0
+    let skipped = 0
+    let failed = 0
+    for (const file of undoable) {
+      const diff = file.diff!
+      try {
+        const read = await api.codeViewerRead(file.path)
+        if (!read?.ok || read.content !== diff.afterContent) {
+          skipped += 1
+          continue
+        }
+        const res = await api.codeEditorWrite(file.path, diff.beforeContent!, read.mtimeMs)
+        if (res?.ok) undone += 1
+        else failed += 1
+      } catch {
+        failed += 1
+      }
+    }
+    addToast({
+      type: failed > 0 ? 'error' : 'info',
+      title: `撤销完成：${undone} 个已恢复${skipped > 0 ? `，${skipped} 个因文件已变化跳过` : ''}${failed > 0 ? `，${failed} 个失败` : ''}`,
+    })
+  }, [changedFiles])
+
   if (keyManager) {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ padding: 24 }} />}>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
             <KeyManagerPage standalone />
           </Suspense>
         </ErrorBoundary>
@@ -964,7 +1022,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ padding: 24 }} />}>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
             <SettingsPage />
           </Suspense>
         </ErrorBoundary>
@@ -978,7 +1036,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ padding: 24 }} />}>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
             <AutomationsPage />
           </Suspense>
         </ErrorBoundary>
@@ -992,7 +1050,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ padding: 24 }} />}>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
             <EnvironmentsPage />
           </Suspense>
         </ErrorBoundary>
@@ -1010,7 +1068,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ padding: 24 }} />}>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
             <ModelsPage standalone={modelsStandalone} />
           </Suspense>
         </ErrorBoundary>
@@ -1067,6 +1125,7 @@ export default function App() {
               {activeControlCanonical ? (
                 <ElicitationPanel
                   request={activeControl.request as CollaborationRequest}
+                  previewDiff={activeControl.previewDiff}
                   onRespond={(response) => resolveControl(response)}
                   onDismiss={() => resolveControl(denyCollaborationRequest(activeControl.request as CollaborationRequest))}
                   submitting={activeControlEntry?.status === 'submitting'}
@@ -1121,6 +1180,7 @@ export default function App() {
           <Suspense fallback={null}>
             <DiffSummary
               files={changedFiles}
+              onUndo={handleUndoChanges}
               onViewDiff={(p) => {
                 // AppLayout 持有 side-pane 标签状态机，用与 khy:workspace-changed
                 // 同一模式的窗口事件把「查看文件」交给它开 codeViewer 标签

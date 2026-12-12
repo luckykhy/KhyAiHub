@@ -177,7 +177,7 @@ export function SearchPanel({ rootPath, onOpenHit }: SearchPanelProps) {
                 </div>
               )}
               {result.truncated && result.reason && (
-                <div className="mx-3 mb-2 px-2 py-1.5 rounded-md bg-warning/10 text-[11px] text-warning leading-relaxed">
+                <div className="mx-3 mb-2 px-2 py-1.5 rounded-md bg-warning/10 text-[11px] text-warning-text leading-relaxed">
                   {result.reason}
                 </div>
               )}
@@ -200,7 +200,7 @@ export function SearchPanel({ rootPath, onOpenHit }: SearchPanelProps) {
                       className="w-full flex items-baseline gap-2 pl-8 pr-3 py-0.5 text-left text-[11px] text-foreground-muted hover:bg-surface-hover hover:text-foreground transition-colors"
                     >
                       <span className="tabular-nums text-foreground-subtle shrink-0 w-8 text-right">{hit.line}</span>
-                      <span className="truncate font-mono">{hit.preview}</span>
+                      <span className="truncate font-mono">{highlightPreview(hit.preview, query.trim(), caseSensitive)}</span>
                     </button>
                   ))}
                 </div>
@@ -219,4 +219,29 @@ export function SearchPanel({ rootPath, onOpenHit }: SearchPanelProps) {
       </div>
     </div>
   )
+}
+
+// 命中行必须标出匹配子串：长行里只给整行，用户看不出命中的是哪个词。
+// 大小写敏感度与搜索请求保持一致（caseSensitive 状态）。
+function highlightPreview(text: string, query: string, caseSensitive: boolean) {
+  if (!query) return text
+  const hay = caseSensitive ? text : text.toLowerCase()
+  const needle = caseSensitive ? query : query.toLowerCase()
+  if (!needle) return text
+  const parts: Array<string | import('react').ReactNode> = []
+  let cursor = 0
+  let idx = hay.indexOf(needle, cursor)
+  let key = 0
+  while (idx !== -1) {
+    if (idx > cursor) parts.push(text.slice(cursor, idx))
+    parts.push(
+      <mark key={key++} className="rounded bg-brand/25 px-0.5 text-foreground">
+        {text.slice(idx, idx + needle.length)}
+      </mark>
+    )
+    cursor = idx + needle.length
+    idx = hay.indexOf(needle, cursor)
+  }
+  parts.push(text.slice(cursor))
+  return parts
 }

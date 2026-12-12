@@ -30,7 +30,7 @@ export type Capability = 'missing' | 'offline' | 'off' | 'unknown' | 'on'
 export function Notice({ tone, children }: { tone?: 'red' | 'amber'; children: ReactNode }) {
   const skin =
     tone === 'red'
-      ? 'border-red-500/30 bg-red-500/10 text-red-300'
-      : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+      ? 'border-destructive/30 bg-destructive/10 text-destructive'
+      : 'border-warning/30 bg-warning/10 text-warning-text'
   return <div className={`rounded-lg border px-2.5 py-2 text-[11px] ${skin}`}>{children}</div>
 }

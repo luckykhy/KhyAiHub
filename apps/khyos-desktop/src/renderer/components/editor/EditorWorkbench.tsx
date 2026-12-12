@@ -570,13 +570,13 @@ export function EditorWorkbench({ visible, request, rootPath, onDirtyChange, onB
 
         {activeTab && (conflictIsActive || (activeTab.dirty && activeTab.externalChanged)) && (
           <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-warning/10 shrink-0 flex-wrap">
-            <Icon name="warning" size={13} className="text-warning shrink-0" />
-            <span className="text-xs text-warning leading-relaxed flex-1 min-w-0">
+            <Icon name="warning" size={13} className="text-warning-text shrink-0" />
+            <span className="text-xs text-warning-text leading-relaxed flex-1 min-w-0">
               磁盘上的 {activeTab.name} 已变化（外部修改）：直接覆盖会丢掉对方的改动
             </span>
             <button
               onClick={() => void saveTab(activeTab.filePath, { force: true })}
-              className="shrink-0 px-2 h-6 rounded-md text-xs bg-warning/15 text-warning hover:bg-warning/25 transition-colors"
+              className="shrink-0 px-2 h-6 rounded-md text-xs bg-warning/15 text-warning-text hover:bg-warning/25 transition-colors"
             >
               覆盖写入
             </button>
@@ -591,8 +591,8 @@ export function EditorWorkbench({ visible, request, rootPath, onDirtyChange, onB
 
         {activeTab && activeTab.gone && !activeTab.error && (
           <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-warning/10 shrink-0">
-            <Icon name="warning" size={13} className="text-warning shrink-0" />
-            <span className="text-xs text-warning leading-relaxed flex-1 min-w-0">
+            <Icon name="warning" size={13} className="text-warning-text shrink-0" />
+            <span className="text-xs text-warning-text leading-relaxed flex-1 min-w-0">
               {activeTab.name} 已不在磁盘上：保存会失败，请确认是否被其他程序删除或移走
             </span>
           </div>
@@ -613,7 +613,7 @@ export function EditorWorkbench({ visible, request, rootPath, onDirtyChange, onB
             </div>
           ) : activeTab.error ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <Icon name="warning" size={26} className="text-warning" />
+              <Icon name="warning" size={26} className="text-warning-text" />
               <span className="text-sm text-destructive leading-relaxed max-w-lg">{activeTab.error}</span>
               <div className="flex items-center gap-2">
                 <button
@@ -684,7 +684,7 @@ export function EditorWorkbench({ visible, request, rootPath, onDirtyChange, onB
               <button
                 onClick={() => void submitCreate()}
                 disabled={createBusy}
-                className="px-3 h-7 rounded-md text-xs bg-brand/90 text-white hover:bg-brand disabled:opacity-50 transition-colors"
+                className="px-3 h-7 rounded-md text-xs bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:opacity-50 transition-colors"
               >
                 {createBusy ? '创建中：正在写入新文件…' : '创建'}
               </button>
@@ -721,7 +721,7 @@ export function EditorWorkbench({ visible, request, rootPath, onDirtyChange, onB
                     else setPendingClose(null)
                   })
                 }}
-                className="px-3 h-7 rounded-md text-xs bg-brand/90 text-white hover:bg-brand transition-colors"
+                className="px-3 h-7 rounded-md text-xs bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active transition-colors"
               >
                 保存并关闭
               </button>

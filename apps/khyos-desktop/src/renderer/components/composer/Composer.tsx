@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-281-3FDNJAHB
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppDispatch, useAppSelector } from '../../state/store'
 import { store } from '../../state/store'
 import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPrompt, clearSessionLoadError, setCurrentSession, finalizeDesktopTranscriptTurn, setDesktopTranscriptSessionId } from '../../state/messageSlice'
@@ -381,21 +382,57 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   // 一模一样，用户没有任何线索。这里与终端同一批文案（进度旁白已在渲染函数滤掉）。
   const diagLines = describeModelListDiagnostics(catalog.diagnostics)
 
-  // 弹层高度上限：bottom-full 向上展开，超出「触发钮到视口顶」的可用空间就会把
-  // 搜索框与提供商列表顶出窗口、模型行全都够不着。模型行全量后弹层自然高约
-  // 490px，而采集修复前桌面只有静态目录（自然高约 250px），这个上限从未被需要过。
-  // 打开时量一次、resize 重量；内部两块（提供商 96px / 模型 224px）保留各自滚动区，
-  // 外层滚动只是空间不够时的兜底。
-  const [popupMaxH, setPopupMaxH] = useState(0)
+  // 弹层锚点（2026-12-10 第二轮）：上一版用「maxHeight = 触发钮顶 - 主区顶」估空间，
+  // 弹层仍然被裁——用户截图里弹层顶边是一条直线，紧接着就是「提供商」行，搜索框
+  // 整个不见了。根因不是数值算错，而是**它是 main 的后代**：`<main>` 带 overflow-auto，
+  // 祖先的裁剪会吃掉任何向上溢出的绝对定位子元素，maxHeight 只要估大一点点（布局
+  // 抖动、DIAG 行出现、窗口高度变化都会），搜索框就整块落到裁切线之上。
+  //
+  // 所以不再跟祖先的裁剪较劲：portal 到 document.body + position: fixed，
+  // 几何只由视口决定，任何祖先都裁不到。定位用 bottom 而非 top —— 弹层向上生长，
+  // bottom 钉在触发钮上方 8px，高度由 maxHeight 约束，顶边因此永远 ≥ 12px：
+  // 搜索框在弹层最顶上，也就永远可见。
+  const [anchor, setAnchor] = useState<{
+    bottom: number
+    right: number
+    width: number
+    maxH: number
+  } | null>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
+  // 右栏模型列表的滚动容器：打开时归零（换家 / 重开都从第一条看起）。
+  const popupScrollRef = useRef<HTMLDivElement>(null)
+  const anchorKeyRef = useRef('')
   useEffect(() => {
     if (!open) return
+    const EDGE = 12 // 视口上下左右的最小留白
+    const GAP = 8 // 与触发钮的间距（原 mb-2）
     const measure = () => {
-      const top = ref.current?.getBoundingClientRect().top ?? 0
-      setPopupMaxH(Math.max(180, Math.min(560, top - 12)))
+      const rect = ref.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = Math.min(560, window.innerWidth - EDGE * 2)
+      // 可用高按视口算：触发钮贴在窗口底部，空间不够时只是弹层变矮（两栏各自
+      // 滚动），绝不向上顶出视口。200px 是下限，再矮就没有可用性了。
+      const maxH = Math.max(200, Math.min(520, rect.top - GAP - EDGE))
+      // 右缘与触发钮右缘对齐，再夹进视口（窄窗口里不至于左右溢出）。
+      const right = Math.min(
+        Math.max(EDGE, window.innerWidth - rect.right),
+        Math.max(EDGE, window.innerWidth - width - EDGE)
+      )
+      const bottom = window.innerHeight - rect.top + GAP
+      const key = `${bottom}|${right}|${width}|${maxH}`
+      if (key === anchorKeyRef.current) return // 弹层内部滚动也会触发 scroll，值没变就别重渲染
+      anchorKeyRef.current = key
+      setAnchor({ bottom, right, width, maxH })
     }
     measure()
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    // 聊天区滚动同样会让 fixed 锚点脱位：跟着重量，不关闭面板（用户正在挑模型时
+    // 面板被滚一下关掉，比位置偏 20px 更难受）。
+    window.addEventListener('scroll', measure, true)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+    }
   }, [open])
 
   // 关闭即清 providerKey：activeKey 把 providerKey 排在当前选中模型之前，
@@ -408,7 +445,12 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close()
+      const target = e.target as Node
+      // 弹层已 portal 到 body，不再是 ref 的后代：只判 ref 的话，点弹层内部
+      // 任何一处都会被当成「点了外面」立刻关掉。
+      if (ref.current?.contains(target)) return
+      if (popupRef.current?.contains(target)) return
+      close()
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
@@ -451,14 +493,50 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
     setCursor(at >= 0 ? at : 0)
   }, [open, activeKey, q]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 选中即给回执：这一版之前点行是「弹层关掉、界面看不出发生了什么」——
+  // 点中的恰好是当前模型时更是完全无变化，用户只能得出「选不了」的结论。
   const pick = (id: string) => {
+    const label = options.find((o) => o.id === id)?.label || id
+    if (id === current) {
+      store.dispatch(addToast({ type: 'info', title: `当前已经是「${label}」，换一个模型再点` }))
+      close()
+      return
+    }
     onChange(id)
+    store.dispatch(addToast({ type: 'info', title: `已切换模型：${label}` }))
     close()
+  }
+
+  // 标灰行不吞点击：disabled 的按钮在浏览器里连事件都不派发，点下去连
+  // 「为什么不行」都没机会说，看起来和界面卡死一样。改成 aria-disabled，
+  // 点击回一条带原因的气泡。
+  const explainDisabled = (m: ModelOption) => {
+    store.dispatch(addToast({
+      type: 'info',
+      title: `${m.label} 现在选不了`,
+      description: m.description || 'khy 调不通这家，只列出来让你看见',
+    }))
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       close()
+      return
+    }
+    // 两栏后的方向键语义：上下在右栏模型里走，左右在左栏提供商里切。
+    // 单列版只有上下；两栏不给左右就等于让键盘用户没法换提供商（点鼠标才
+    // 能换），而这正是选择器最高频的动作。
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const pool = q ? hitGroups : groups
+      if (pool.length < 2) return
+      e.preventDefault()
+      const at = pool.findIndex((x) => x.key === shownGroup?.key)
+      const delta = e.key === 'ArrowRight' ? 1 : -1
+      const next = pool[(Math.max(0, at) + delta + pool.length) % pool.length]
+      if (next) {
+        setProviderKey(next.key)
+        setCursor(0)
+      }
       return
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -470,7 +548,8 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
     }
     if (e.key === 'Enter' && rows[cursor]) {
       e.preventDefault()
-      pick(rows[cursor].id)
+      if (rows[cursor].disabled) explainDisabled(rows[cursor])
+      else pick(rows[cursor].id)
     }
   }
 
@@ -479,123 +558,166 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
       <button
         onClick={() => { if (open) close(); else { setOpen(true); setQuery('') } }}
         className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1 max-w-[180px]"
-        title="选择模型"
+        title={currentOption?.group ? `${currentOption.label}（${currentOption.group}）` : (currentLabel || '选择模型')}
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
-        <span className="truncate">{currentOption?.label ?? (currentLabel || '选择模型')}</span>
+        <span className="truncate">
+          {/* 提供商名只在放得下时才跟在后面：180px 里塞不下时，尾部的
+              「(Amo…」比不显示更像坏了——完整名称交给 title。 */}
+          {(currentOption?.label ?? (currentLabel || '选择模型')) +
+            (currentOption?.group && (currentOption.label.length + currentOption.group.length) <= 22
+              ? ` (${currentOption.group})`
+              : '')}
+        </span>
         <Icon name="chevron-down" size={12} className="shrink-0 opacity-70" />
       </button>
-      {open && (
+      {open && anchor && createPortal(
         <div
-          className="absolute bottom-full mb-2 right-0 w-72 bg-popover border border-popover-border rounded-lg shadow-xl overflow-y-auto animate-slide-down z-50"
-          style={{ maxHeight: popupMaxH || undefined }}
+          ref={popupRef}
+          className="fixed z-50 w-[560px] max-w-[calc(100vw-32px)] bg-popover border border-popover-border rounded-lg shadow-xl overflow-hidden animate-slide-down flex flex-col"
+          style={{
+            bottom: anchor.bottom,
+            right: anchor.right,
+            width: anchor.width,
+            maxHeight: anchor.maxH
+          }}
           onKeyDown={onKeyDown}
         >
-          <div className="px-3 py-2 border-b border-popover-border">
+          {/* 两栏形态（对齐 ZCode 选择器）：搜索通栏在顶、左提供商右模型。
+              外层不再滚动（overflow-hidden），两列各自滚动，输入框天然常驻——
+              上一版「搜索框被滚出可视区」的根因是输入框与列表同处一个滚动容器。 */}
+          <div className="shrink-0 bg-popover px-3 py-2 border-b border-popover-border">
             <input
               value={query}
               onChange={(e) => { setQuery(e.target.value); setCursor(0) }}
-              placeholder="搜索模型…"
-              className="w-full bg-input border border-input-border rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none"
+              placeholder="搜索提供商或模型…"
+              autoFocus
+              className="w-full bg-input border border-input-border rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused"
             />
           </div>
-          {/* ── 第一级：提供商 ─────────────────────────────────── */}
-          <div className="border-b border-popover-border py-1">
-            <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">提供商</div>
-            <div className="max-h-24 overflow-auto">
-              {(q ? hitGroups : groups).map((g) => (
-                <button
-                  key={g.key}
-                  onClick={() => { setProviderKey(g.key); setQuery(''); setCursor(0) }}
-                  className={`w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors ${
-                    g.key === shownGroup?.key ? 'bg-surface-hover text-foreground' : 'text-popover-foreground'
-                  }`}
-                >
-                  <span className="w-3 shrink-0 text-brand text-xs">
-                    {g.key === shownGroup?.key ? <Icon name="check" size={12} className="text-brand" /> : null}
-                  </span>
-                  <span className="truncate flex-1">{g.label}</span>
-                  <span className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted">
-                    {credentialBadge(g.options[0]?.adapter || g.key)}
-                  </span>
-                  <span className="shrink-0 text-[10px] text-foreground">{g.options.length}</span>
-                </button>
-              ))}
-              {groups.length === 0 && (
-                <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
-                  <span className="flex-1">{error || '加载模型列表…'}</span>
-                  {/* 逃生舱本来就有（refreshModelCatalog，useModelCatalog.ts:373，
-                      注释 :191-193 明写「用户可点的刷新路径」），但一直没有 UI 调用方。
-                      于是首次采集失败（host 冷启慢于 45s IPC 超时）后，这个错误态会被
-                      catalogAttempted 冻住整个运行周期——host 早恢复了，界面仍说
-                      「host 进程无响应，请重启应用」，而重启并不是真的必要。 */}
-                  <button
-                    type="button"
-                    disabled={catalog.loading}
-                    onClick={() => void refreshModelCatalog()}
-                    className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
-                  >
-                    {catalog.loading ? '重试中…' : '重试'}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* ── 第二级：该提供商的模型 ────────────────────────── */}
-          <div className="py-1">
-            <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">
-              {shownGroup ? `${shownGroup.label} 的模型（${rows.length}）` : '模型'}
-            </div>
-            <div className="max-h-56 overflow-auto">
-              {rows.map((m, index) => {
-                const active = current === m.id
-                return (
+          {/* 主体两栏：min-h-0 是必须的——flex 子项默认 min-height 为内容高，
+              少了它两列会把弹层顶穿，maxHeight 形同虚设、底部条被挤出可视区。 */}
+          <div className="flex min-h-0 flex-1">
+            {/* ── 左栏：提供商 ─────────────────────────────────── */}
+            <div className="w-[216px] shrink-0 border-r border-popover-border flex flex-col min-h-0">
+              {/* 组数必须露出来：16 家塞进一个滚动区时，没有任何提示用户会以为
+                  只有可见的那几家（2026-12-09 实测：Command Code 116 条模型排在第 7 位，
+                  用户报「看不见这家」，其实是没滚到）。 */}
+              <div className="shrink-0 flex items-center justify-between px-3 pt-2 pb-1 text-[10px] text-foreground">
+                <span>提供商</span>
+                <span className="text-foreground-muted">
+                  {hitGroups.length}
+                  {hitGroups.length !== groups.length ? ` / ${groups.length}` : ''} 家
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pb-1">
+                {(q ? hitGroups : groups).map((g) => (
                   <button
-                    key={m.id}
-                    onMouseEnter={() => setCursor(index)}
-                    onClick={() => pick(m.id)}
-                    className={`w-full text-left px-3 py-1.5 text-sm text-popover-foreground transition-colors flex items-center gap-2 ${
-                      cursor === index ? 'bg-surface-hover' : ''
-                    } ${active ? 'text-brand' : ''} ${m.fromUpstream ? '' : 'opacity-60'}`}
+                    key={g.key}
+                    onClick={() => { setProviderKey(g.key); setQuery(''); setCursor(0) }}
+                    className={`w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition-colors ${
+                      g.key === shownGroup?.key ? 'bg-surface-hover text-foreground' : 'text-popover-foreground'
+                    }`}
                   >
                     <span className="w-3 shrink-0 text-brand text-xs">
-                      {active ? <Icon name="check" size={12} className="text-brand" /> : null}
+                      {g.key === shownGroup?.key ? <Icon name="check" size={12} className="text-brand" /> : null}
                     </span>
-                    <span className="truncate flex-1">{m.label}</span>
-                    {(m.tags ?? []).map((t) => (
-                      <span
-                        key={t}
-                        className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted"
-                      >
-                        {t}
-                      </span>
-                    ))}
+                    <span className="truncate flex-1">{g.label}</span>
+                    <span className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted">
+                      {credentialBadge(g.options[0]?.adapter || g.key)}
+                    </span>
+                    <span className="shrink-0 text-[10px] text-foreground">{g.options.length}</span>
                   </button>
-                )
-              })}
-              {options.length > 0 && rows.length === 0 && (
-                <div className="px-3 py-3 text-xs text-foreground-muted">没有匹配的模型</div>
-              )}
+                ))}
+                {groups.length === 0 && (
+                  <div className="px-3 py-2 text-xs text-foreground-muted">{error || '加载中…'}</div>
+                )}
+              </div>
+            </div>
+
+            {/* ── 右栏：该提供商的模型 ────────────────────────── */}
+            <div className="flex-1 min-w-0 flex flex-col min-h-0">
+              <div className="shrink-0 px-3 pt-2 pb-1 text-[10px] text-foreground">
+                {shownGroup ? `${shownGroup.label} 的模型（${rows.length}）` : '模型'}
+              </div>
+              <div ref={popupScrollRef} className="flex-1 min-h-0 overflow-y-auto pb-1">
+                {rows.map((m, index) => {
+                  const active = current === m.id
+                  return (
+                    <button
+                      key={m.id}
+                      aria-disabled={m.disabled}
+                      title={m.disabled ? m.description || 'khy 调不通这家，仅列出' : undefined}
+                      onMouseEnter={() => setCursor(index)}
+                      onClick={() => {
+                        if (m.disabled) explainDisabled(m)
+                        else pick(m.id)
+                      }}
+                      className={`w-full text-left px-3 py-1.5 text-sm text-popover-foreground transition-colors flex items-center gap-2 ${
+                        cursor === index ? 'bg-surface-hover' : ''
+                      } ${active ? 'text-brand' : ''} ${m.fromUpstream ? '' : 'opacity-60'} ${
+                        m.disabled ? 'opacity-50 cursor-not-allowed' : ''
+                      }`}
+                    >
+                      <span className="w-3 shrink-0 text-brand text-xs">
+                        {active ? <Icon name="check" size={12} className="text-brand" /> : null}
+                      </span>
+                      <span className="truncate flex-1">{m.label}</span>
+                      {(m.tags ?? []).map((t) => (
+                        <span
+                          key={t}
+                          className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </button>
+                  )
+                })}
+                {options.length > 0 && rows.length === 0 && (
+                  <div className="px-3 py-3 text-xs text-foreground-muted">没有匹配的模型</div>
+                )}
+                {groups.length === 0 && (
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
+                    <span className="flex-1 break-words">
+                      {error || '正在采集模型列表…'}
+                    </span>
+                    {/* 逃生舱本来就有（refreshModelCatalog，useModelCatalog.ts:373，
+                        注释 :191-193 明写「用户可点的刷新路径」），但一直没有 UI 调用方。
+                        于是首次采集失败（host 冷启慢于 45s IPC 超时）后，这个错误态会被
+                        catalogAttempted 冻住整个运行周期——host 早恢复了，界面仍说
+                        「host 进程无响应，请重启应用」，而重启并不是真的必要。 */}
+                    <button
+                      type="button"
+                      disabled={catalog.loading}
+                      onClick={() => void refreshModelCatalog()}
+                      className="shrink-0 rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
+                    >
+                      {catalog.loading ? '重试中…' : '重试'}
+                    </button>
+                  </div>
+                )}
+              </div>
               {/* 静态目录兜底的条目没经上游确认，标出来而不是混在真实模型里。 */}
               {rows.some((m) => !m.fromUpstream) && (
-                <div className="px-3 pt-1 pb-0.5 text-[10px] text-foreground">
+                <div className="shrink-0 px-3 pb-1 text-[10px] text-foreground-muted">
                   调暗项来自内置目录，未经该上游确认
                 </div>
               )}
             </div>
           </div>
 
-          {/* ── 采集诊断脚注 + 刷新入口 ──────────────────────────── */}
+          {/* ── 采集诊断脚注 ──────────────────────────────────── */}
           {/* 为什么单开一块：兜底态 groups.length>0，上面「空态才显示重试」的分支
               永远不出现，静态目录态没有任何自救路径；采集 notice（隐藏通道/过滤
               计数）同理。终端把这些当脚注打，桌面这里同源展示。
-              默认只露第一行结论、其余收进「查看全部」：弹层向上展开、高度预算有限，
-              全量渲染会把模型行顶出窗口（2026-11-30 实测：半屏 [n/18] 进度行，
-              用户选不到模型）。进度旁白已在 describeModelListDiagnostics 滤掉，
-              这里再收一道折叠，双保险。 */}
+              默认只露第一行结论、其余收进「查看全部」：两栏后高度预算更紧，
+              全量渲染会把模型行压没。进度旁白已在 describeModelListDiagnostics 滤掉。 */}
           {diagLines.length > 0 && (
-            <div className="border-t border-popover-border px-3 py-2 space-y-1.5">
-              <div className="text-[10px] text-foreground-muted leading-relaxed">{diagLines[0]}</div>
+            <div className="shrink-0 border-t border-popover-border px-3 py-1.5 space-y-1">
+              <div className="text-[10px] text-foreground-muted leading-relaxed break-words">{diagLines[0]}</div>
               {diagLines.length > 1 && !diagExpanded && (
                 <button
                   type="button"
@@ -606,25 +728,45 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
                 </button>
               )}
               {diagExpanded && (
-                <div className="max-h-40 overflow-auto space-y-1">
+                <div className="max-h-32 overflow-auto space-y-1">
                   {diagLines.map((line, i) => (
-                    <div key={i} className="text-[10px] text-foreground-muted leading-relaxed">
+                    <div key={i} className="text-[10px] text-foreground-muted leading-relaxed break-words">
                       {line}
                     </div>
                   ))}
                 </div>
               )}
-              <button
-                type="button"
-                disabled={catalog.loading}
-                onClick={() => void refreshModelCatalog()}
-                className="rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-popover-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
-              >
-                {catalog.loading ? '重新采集中…' : '重新采集'}
-              </button>
             </div>
           )}
-        </div>
+
+          {/* ── 底部常驻操作条 ────────────────────────────────────────
+              对齐 ZCode 选择器底部的「管理模型」入口：这里只负责「这一轮用哪个
+              模型」，增删模型 / 设默认值 / 看凭据来源都在模型管理页
+              （#/model-manager）。两栏后外层不滚动，此条恒在弹层最底部。 */}
+          <div className="shrink-0 bg-popover border-t border-popover-border px-2 py-1.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                close()
+                window.location.hash = '#/model-manager'
+              }}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-popover-foreground hover:bg-surface-hover transition-colors"
+              title="打开模型管理页：增删模型、设默认值、查看凭据来源"
+            >
+              <Icon name="models" size={12} />
+              管理模型
+            </button>
+            <button
+              type="button"
+              disabled={catalog.loading}
+              onClick={() => void refreshModelCatalog()}
+              className="rounded border border-popover-border px-1.5 py-0.5 text-[11px] text-popover-foreground disabled:text-foreground-muted disabled:cursor-not-allowed"
+            >
+              {catalog.loading ? '重新采集中…' : '重新采集'}
+            </button>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   )
@@ -790,6 +932,11 @@ export function Composer({
   const [mentionQuery, setMentionQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
+  // 生成中按回车/发送不再静默丢弃：加入队列，回复结束后自动发下一条。
+  // 这是「人懒」设计：用户不必等回复结束再回来重打一遍。
+  const [queued, setQueued] = useState<Array<{ text: string; attachments: ComposerAttachment[] }>>([])
+  // 拖拽文件到输入区：高亮整个框，松开即添加为附件。
+  const [dragActive, setDragActive] = useState(false)
   const [sending, setSending] = useState(false)
   // 请求生命周期对全部 Composer 实例透明：流式状态来自全局 messageSlice
   // （此前 sending 是局部 state —— 空态卡片发出的请求在切换到会话视图后，
@@ -805,7 +952,9 @@ export function Composer({
   const inFlight = sending || globalStreaming
   // 发送按钮禁用态单一真源：disabled 与 aria-disabled 共用同一个表达式，
   // 避免两处各写一份、日后只改一处导致语义漂移。
-  const sendDisabled = inFlight || (!input.trim() && attachments.length === 0)
+  // 生成中**不再**整颗禁用：有内容时按钮变成「加入队列」，由 handleSend 的
+  // 在途分支入队（重复发送仍由该分支挡掉）。空输入时才禁用。
+  const sendDisabled = !input.trim() && attachments.length === 0
   // 已等待秒数（纯 UI 计时器，1s 心跳，非任务截止 —— 规则 3 合规）
   const [elapsedSec, setElapsedSec] = useState(0)
   useEffect(() => {
@@ -955,9 +1104,22 @@ export function Composer({
       dispatch(addToast({ type: 'error', title: '粘贴附件不可用：preload 未注入 __KHYOS__，请重启应用' }))
       return
     }
+    // 拖拽/粘贴走 base64 IPC（内容要复制一份）。主进程 fs:saveClipboardFile
+    // 的硬上限是 32MB，这里先按同一口径拦下并给出可操作提示，避免先编码再被拒。
+    // 超大文件引导用户用「添加上下文」的路径选择（按真实路径引用，不复制内容）。
+    const DROP_MAX_BYTES = 32 * 1024 * 1024
+    const oversized = files.filter((file) => file.size > DROP_MAX_BYTES)
+    if (oversized.length > 0) {
+      dispatch(addToast({
+        type: 'error',
+        title: `${oversized.map((file) => file.name || '该文件').join('、')} 超过 32MB：请用「添加上下文」选择（按路径引用，不复制内容）`,
+      }))
+    }
+    const accepted = files.filter((file) => file.size <= DROP_MAX_BYTES)
+    if (accepted.length === 0) return
     const added: ComposerAttachment[] = []
     const scaled: string[] = []
-    for (const file of files) {
+    for (const file of accepted) {
       const fallback = file.name || (file.type.startsWith('image/') ? '粘贴图片' : '粘贴文件')
       try {
         const prepared = await preparePastedImage(file)
@@ -1123,6 +1285,14 @@ export function Composer({
       setMentionType(null)
       return
     }
+    // 生成中按 Esc = 停止（与工具栏「停止」同通道）。不必把鼠标移回按钮；
+    // 输入框有焦点时这是最快的中断方式。
+    if (e.key === 'Escape' && inFlight) {
+      e.preventDefault()
+      const api = (window as unknown as { __KHYOS__?: { aiAbort?: () => Promise<{ ok: boolean; aborted?: number }> } }).__KHYOS__
+      void api?.aiAbort?.()
+      return
+    }
     if (mentionType && filteredItems.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -1145,7 +1315,7 @@ export function Composer({
       e.preventDefault()
       handleSend()
     }
-  }, [mentionType, filteredItems, selectedIndex, input, applyMentionSelection])
+  }, [mentionType, filteredItems, selectedIndex, input, applyMentionSelection, inFlight])
 
   // ── 斜杠命令发送拦截 ─────────────────────────────────────────────────
   // 输入以 / 开头且首 token 命中 khy 命令面（slash:list 载荷）时，发送按 main
@@ -1237,12 +1407,26 @@ export function Composer({
 
   const handleSend = (overrideText?: string) => {
     // 全局在途守卫：任一 Composer 实例已有请求在飞（含错误卡片触发的重试）
-    // 时拒绝重复发送，避免双实例各发一遍。
-    if (sending || store.getState().message.isStreaming) return
+    // 时不再直接发，改为入队 —— 用户不必等回复结束再回来重打一遍。
+    // 重复发送仍被这里挡掉；slash 命令不排队（它要走拦截/回填链路，交回输入框更稳）。
+    if (sending || store.getState().message.isStreaming) {
+      const text = (overrideText ?? input).trim()
+      if (!text && attachments.length === 0) return
+      if (text.startsWith('/')) {
+        dispatch(addToast({ type: 'info', title: '回复生成中：命令请等结束后再发送' }))
+        return
+      }
+      setQueued((previous) => [...previous, { text, attachments }])
+      setInput('')
+      setAttachments([])
+      setMentionType(null)
+      dispatch(addToast({ type: 'info', title: `已加入队列（第 ${queued.length + 1} 条）：回复结束后自动发送` }))
+      return
+    }
     const text = (overrideText ?? input).trim()
     if (!text && attachments.length === 0) return
     if (!text.startsWith('/')) {
-      sendPrompt(text, text)
+      void sendPrompt(text, text)
       return
     }
     // 拦截现在是异步的（缓存未就绪要先补清单）：同一输入在 await 窗口内可能
@@ -1257,29 +1441,112 @@ export function Composer({
           setInput('')
           return
         }
-        sendPrompt(text, text)
+        void sendPrompt(text, text)
       })
       .catch(() => {
         slashInterceptBusy.current = false
       })
   }
 
+  // 附件进请求的组装：图片读成 data URL 再拆 {base64,mimeType}（网关 images 载荷
+  // 形状见 aiGatewayGenerateMethod.js @param 注释；host index.ts 原样透传
+  // chatOpts.images）；非图片附件拼成本地路径清单进提示词，让 agent 用文件工具
+  // 自己读。读取失败的图片如实跳过并汇报，不悄悄降级成纯文本。
+  const buildAttachmentPayload = async (turnAttachments: ComposerAttachment[]) => {
+    const api = (window as unknown as {
+      __KHYOS__?: { readImageDataUrl?: (p: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }> }
+    }).__KHYOS__
+    const images: { base64: string; mimeType: string }[] = []
+    const dataUrlById = new Map<string, string>()
+    const fileLines: string[] = []
+    const failed: string[] = []
+    for (const att of turnAttachments) {
+      if (att.kind === 'image') {
+        if (!api?.readImageDataUrl) {
+          failed.push(`${att.name}（preload 未注入 readImageDataUrl，请重启应用）`)
+          continue
+        }
+        try {
+          const res = await api.readImageDataUrl(att.path)
+          const m = res?.ok && res.dataUrl ? /^data:([^;]+);base64,(.+)$/.exec(res.dataUrl) : null
+          if (!m) {
+            failed.push(`${att.name}（${res?.error || '读取返回为空'}）`)
+            continue
+          }
+          images.push({ mimeType: m[1], base64: m[2] })
+          dataUrlById.set(att.id, res.dataUrl as string)
+        } catch (err) {
+          failed.push(`${att.name}（${String(err)}）`)
+        }
+      } else {
+        fileLines.push(`- ${att.path}`)
+      }
+    }
+    return { images, dataUrlById, fileLines, failed }
+  }
+
   // 显示文案与实际载荷分离的唯一发送路径：普通发送两者相同；斜杠技能命令
   // （prompt 通道）显示命令原文，载荷是 main 拼好的提示词正文。
-  const sendPrompt = (displayText: string, payloadPrompt: string) => {
+  // 改为 async：附件要先经主进程读成 base64 才能进载荷，读图窗口内的第二次
+  // 回车由 sendBusyRef 同步拦下（React state 的 sending 更新赶不上这一帧）。
+  const sendBusyRef = useRef(false)
+  const sendPrompt = async (
+    displayText: string,
+    payloadPrompt: string,
+    // 队列补发时附件已不在 state 里（入队时快照过），用显式参数带回来。
+    attachmentsOverride?: ComposerAttachment[],
+  ) => {
+    if (sendBusyRef.current) return
+    sendBusyRef.current = true
+    // 附件快照先拍下来：末尾 setAttachments([]) 之后 state 就没了。
+    const turnAttachments = attachmentsOverride ?? attachments
+    let built = { images: [] as { base64: string; mimeType: string }[], dataUrlById: new Map<string, string>(), fileLines: [] as string[], failed: [] as string[] }
+    if (turnAttachments.length > 0) {
+      built = await buildAttachmentPayload(turnAttachments)
+      if (built.failed.length > 0) {
+        dispatch(addToast({ type: 'error', title: `以下附件未随消息发送：${built.failed.join('、')}` }))
+      }
+      if (built.images.length === 0 && built.fileLines.length === 0 && !displayText.trim()) {
+        sendBusyRef.current = false
+        return
+      }
+    }
     const userMsg = {
       id: `u_${Date.now()}`,
       role: 'user' as const,
       content: displayText,
       timestamp: Date.now(),
       status: 'complete' as const,
+      // 回显快照（仅 live 内存；会话重载后无附件回显，见 MessageAttachment 注释）。
+      // 失败的图片也在快照里（无 dataUrl）——缩略图组件会按路径兜底再读一次。
+      ...(turnAttachments.length > 0
+        ? {
+            attachments: turnAttachments.map((a) => ({
+              id: a.id,
+              name: a.name,
+              path: a.path,
+              kind: a.kind as string,
+              ...(built.dataUrlById.get(a.id) ? { dataUrl: built.dataUrlById.get(a.id) } : {}),
+            })),
+          }
+        : {}),
     }
+    // 续写的前提是「屏幕上这批消息确实属于这个会话」。消息区是空的（启动页 /
+    // 刚点新建任务）时 currentSessionId 仍可能挂着列表默认选中的旧 id，照着它
+    // 续写会把这句话塞进十几小时前的旧会话：侧栏把那条旧行点亮「生成中」，新
+    // 会话反而不出现（2026-12-11 人报障的截图正是这个形态）。空消息区 = 新任务，
+    // id 置空交给 host 自铸，回帧再认领。
+    const beforeSend = store.getState().message
+    const hintedSessionId = beforeSend.currentSessionId || ''
+    const conversationOnScreen = beforeSend.messages.length > 0
+      && (!beforeSend.messagesSessionId || beforeSend.messagesSessionId === hintedSessionId)
+    const activeSessionId = conversationOnScreen ? hintedSessionId : ''
+    if (hintedSessionId && !activeSessionId) dispatch(setCurrentSession(''))
     // 用户已开始新动作 → 上一次会话加载失败的原因作废（错误态优先级高于列表，
     // 不清除的话新消息与流式回复会被永久挡在错误面板后面）。
     dispatch(clearSessionLoadError())
     dispatch(addMessage(userMsg))
     const assistantId = `a_${Date.now()}`
-    const activeSessionId = store.getState().message.currentSessionId || ''
     const assistantTranscript = createDesktopTurnTranscript({
       turnId: assistantId,
       sessionId: activeSessionId,
@@ -1329,6 +1596,7 @@ export function Composer({
       dispatch(updateMessage({ id: assistantId, updates: { content: '', status: 'error', error: 'preload 未注入：__KHYOS__ 不可用，请重启应用' } }))
       dispatch(setStreaming(false))
       setSending(false)
+      sendBusyRef.current = false
       return
     }
     // P3-7：把当前选中的 provider 透传给 aiGateway（options.preferredAdapter，
@@ -1345,6 +1613,14 @@ export function Composer({
     // 选中态是上一次运行留下的、本次采集已没有它，绝不能从 id 字符串反推出
     // 模型名继续钉（会请求一个已消失的模型），交给网关默认通道。
     const sendOptions: Record<string, unknown> = { ...resolveModelPins(modelId ?? '', catalogOptions) }
+    // 图片随本轮请求进网关（视觉路由按通道能力决定原生识图或 OCR 兜底）。
+    if (built.images.length > 0) sendOptions.images = built.images
+    // 非图片附件：桌面端附件是本地路径，模型在 agent 循环里有文件工具，把路径
+    // 如实列进提示词让它自己读。retry（recordLastPrompt 只存正文）不带回附件，
+    // 这是已知边界——重试按钮的语义是「重发这句话」，不带旧附件。
+    const effectivePrompt = built.fileLines.length > 0
+      ? `${payloadPrompt}${payloadPrompt ? '\n\n' : ''}[本轮附件（本地路径，请用文件工具读取）]\n${built.fileLines.join('\n')}`
+      : payloadPrompt
     // Empty selection preserves legacy gateway behavior. Only profileId crosses
     // IPC; host resolves the vault credential in-process for this request.
     if (familyProfileId) sendOptions.profileId = familyProfileId
@@ -1360,7 +1636,7 @@ export function Composer({
     sendOptions.agentMode = agentMode
     sendOptions.workspacePath = workspacePath
     sendOptions.taskId = activeSessionId
-    api.aiSend({ prompt: payloadPrompt, options: sendOptions }).then((res) => {
+    api.aiSend({ prompt: effectivePrompt, options: sendOptions }).then((res) => {
       // 第一轮新建的会话：后续轮次必须落在同一 id 上，侧栏也要立刻看到这条任务。
       // 只有用户没在这轮期间切换会话/新建任务时才认领，避免把界面拽回旧会话。
       const settledSessionId = typeof res?.sessionId === 'string' ? res.sessionId : ''
@@ -1412,6 +1688,7 @@ export function Composer({
       }
       dispatch(setStreaming(false))
       setSending(false)
+      sendBusyRef.current = false
     }).catch((err: unknown) => {
       dispatch(finalizeDesktopTranscriptTurn({
         id: assistantId,
@@ -1421,8 +1698,26 @@ export function Composer({
       dispatch(updateMessage({ id: assistantId, updates: { status: 'error', error: String(err) } }))
       dispatch(setStreaming(false))
       setSending(false)
+      sendBusyRef.current = false
     })
   }
+
+  // 队列补发：在途请求结束后自动发下一条。用 ref 拿最新 sendPrompt，避免
+  // 每次渲染都重建 effect；drainingRef 挡住 setQueued 触发的重入。
+  // 注意不清理定时器 —— setQueued 会立刻触发一次重渲染，清理会把补发取消。
+  const sendPromptRef = useRef(sendPrompt)
+  sendPromptRef.current = sendPrompt
+  const drainingRef = useRef(false)
+  useEffect(() => {
+    if (inFlight || queued.length === 0 || drainingRef.current) return
+    drainingRef.current = true
+    const next = queued[0]
+    setQueued((previous) => previous.slice(1))
+    window.setTimeout(() => {
+      drainingRef.current = false
+      void sendPromptRef.current(next.text, next.text, next.attachments)
+    }, 80)
+  }, [inFlight, queued])
 
   // 错误卡片「重试」消费端：监听全局 retry 信号，用出错前的 prompt 原文重发。
   // 只由底部输入条（variant='bottom'）消费 —— 重试发生时消息流必然非空，
@@ -1468,7 +1763,10 @@ export function Composer({
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (mentionRef.current && !mentionRef.current.contains(e.target as Node)) {
-        // click outside closes mention
+        // 弹层头部承诺「点外面 / Esc 关闭」（:1778）；点输入框本身也在这里关掉，
+        // 与常见弹出层一致。setter 恒定，effect 无需加依赖。
+        setMentionType(null)
+        setMentionQuery('')
       }
     }
     document.addEventListener('mousedown', handler)
@@ -1515,10 +1813,10 @@ export function Composer({
   // 两形态的框内都只有「正文 + 工具栏」，中间不再画横线。
   const isCard = variant === 'card'
   const outerClass = isCard
-    ? 'bg-card rounded-xl ring-1 ring-card-border shadow-2xl px-4 py-2.5 focus-within:ring-input-border-focused transition-colors'
+    ? 'relative bg-card rounded-xl ring-1 ring-card-border shadow-2xl px-4 py-2.5 focus-within:ring-input-border-focused transition-colors'
     // P2-11：底部形态挂载即入场（reduced-motion 分支见上方注释）—— 输入区从
     // 空态卡片位「落位」到底部条，而不是瞬间跳变。
-    : `bg-panel px-4 py-3${reducedMotion ? '' : ' animate-slide-up'}`
+    : `relative bg-panel px-4 py-3${reducedMotion ? '' : ' animate-slide-up'}`
   // 框内留白：card 的框自带 px-4/py-2.5，内容不再各留一层；bottom 的框是内容容器，
   // 正文与工具栏自己留内边距（与改前一致）。
   const frameClass = isCard
@@ -1530,7 +1828,34 @@ export function Composer({
   const leftGroupClass = isCard ? '-ml-2' : ''
 
   return (
-    <div className={outerClass}>
+    <div
+      className={outerClass}
+      onDragOver={(event) => {
+        // 只接管文件拖拽；文本拖拽仍走浏览器默认行为。
+        if (!event.dataTransfer?.types?.includes('Files')) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        if (!dragActive) setDragActive(true)
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node)) return
+        setDragActive(false)
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer?.types?.includes('Files')) return
+        event.preventDefault()
+        setDragActive(false)
+        const files = Array.from(event.dataTransfer.files)
+        if (files.length > 0) void addPastedFiles(files)
+      }}
+    >
+      {/* 拖拽落区：整框高亮 + 一句「松开以添加为附件」。指针事件穿透，
+          松开时由外层 onDrop 接管。 */}
+      {dragActive && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-xl border-2 border-dashed border-brand bg-brand/10 text-sm font-medium text-brand">
+          松开以添加为附件
+        </div>
+      )}
       {/* header 槽位（[DESIGN-ARCH-125] P-01）：空态卡片顶端的「工作空间选择行」。
           日常会话（bottom 形态）不传，即为无 header。
           **这里不画分隔线**（2026-10-26 人定）：输入区只保留一个框，框里零线条，
@@ -1607,6 +1932,26 @@ export function Composer({
         onRemove={(id) => setAttachments((prev) => prev.filter((a) => a.id !== id))}
       />
 
+      {/* 队列条：生成中回车/点发送不再静默丢弃，而是入队并在回复结束后自动发。
+          给出一条可撤销的可见状态（清空），避免「我明明打了字却没了」。 */}
+      {queued.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-brand/30 bg-brand/5 px-2.5 py-1.5 text-xs"
+        >
+          <Icon name="clock" size={12} className="shrink-0 text-brand" />
+          <span className="text-foreground/80">队列 {queued.length} 条 · 回复结束后自动发送</span>
+          <button
+            type="button"
+            onClick={() => setQueued([])}
+            className="ml-auto text-brand hover:underline"
+          >
+            清空
+          </button>
+        </div>
+      )}
+
       {/* 输入区 — **单框、无内线**（2026-10-26 人定，两轮）：
           输入区有且只有一个框（card 形态=卡片本身；bottom 形态=下面这层容器），
           框里没有分隔线 —— 正文与工具栏之间那条横线已删（此前是「框中框 + 一条线」，
@@ -1623,12 +1968,22 @@ export function Composer({
           {inFlight && (
             <>
               {/* 在途细条：贴在正文区上沿的一小段品牌色。框内不再有别的线，
-                  这条只在请求在途时出现，是进度指示不是分隔线。 */}
-              <div className="h-0.5 rounded-full bg-brand/40 animate-pulse mb-1.5" />
+                  这条只在请求在途时出现，是进度指示不是分隔线。
+                  用 khy-indeterminate 的横向扫动而不是整条呼吸 —— 有方向感，
+                  读起来是「仍在推进」而不是「卡住了」。 */}
+              <div className="mb-1.5 h-0.5 overflow-hidden rounded-full bg-brand/15">
+                <span className="block h-full w-1/3 rounded-full bg-brand/70 khy-indeterminate" />
+              </div>
               <div className="pb-1 text-xs text-foreground-muted flex items-center gap-2">
                 <Spinner size="sm" className="shrink-0 text-brand" />
                 <span>
-                  {turnPhaseLabel || `等待 ${APP_BRAND_NAME} 网关回复（多通道重试中）`} · 已等待 {elapsedSec}s{elapsedSec >= 60 ? '，可点「停止」中断' : ''}
+                  {turnPhaseLabel || `等待 ${APP_BRAND_NAME} 网关回复`} · 已等待 {elapsedSec}s
+                  {/* 静默提示与 main 侧看门狗同阈值（首 token 120s）：让「一直转圈」
+                      在用户眼里有明确的到期时间，而不是无限期。文案只报事实与到期行为，
+                      不承诺具体原因（原因由到点后的错误卡给出）。字数收在一条之内 ——
+                      原先连上「也可点停止立即中断」要占满整行，比正文还抢眼。 */}
+                  {elapsedSec >= 30 ? '；120s 无响应将自动中止' : ''}
+                  {elapsedSec >= 60 ? '，可点「停止」' : ''}
                 </span>
               </div>
             </>
@@ -1639,7 +1994,7 @@ export function Composer({
             onChange={e => handleInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={inFlight ? '继续输入以排队后续修改' : `向 ${APP_BRAND_NAME} 提问，使用 @ 添加上下文，使用 / 选择命令或能力`}
+            placeholder={inFlight ? '回复生成中：回车加入队列，结束后自动发送' : `向 ${APP_BRAND_NAME} 提问，使用 @ 添加上下文，使用 / 选择命令或能力`}
             className={`w-full bg-transparent text-foreground placeholder:text-foreground-muted resize-none focus:outline-none text-sm leading-relaxed pb-2 ${textPadClass}`}
             style={{ minHeight: '44px', maxHeight: '240px' }}
             rows={1}
@@ -1751,7 +2106,7 @@ export function Composer({
                   aria-disabled={sendDisabled}
                   className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
                 >
-                  <span>发送</span>
+                  <span>{inFlight && (input.trim() || attachments.length > 0) ? '加入队列' : '发送'}</span>
                   <Icon name="send" size={14} className="shrink-0" />
                 </button>
               </div>

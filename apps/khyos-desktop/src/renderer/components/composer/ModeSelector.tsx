@@ -77,8 +77,8 @@ function AgentModeConfirmOverlay({ target, current, onConfirm, onCancel }: {
         <div className="px-6 py-4 space-y-3">
           <div className="p-3 bg-warning/10 rounded-xl border border-warning/20">
             <div className="flex items-center gap-2 mb-1">
-              <Icon name="warning" size={14} className="shrink-0 text-warning" />
-              <span className="text-sm font-medium text-warning">切换后的变化</span>
+              <Icon name="warning" size={14} className="shrink-0 text-warning-text" />
+              <span className="text-sm font-medium text-warning-text">切换后的变化</span>
             </div>
             <div className="text-xs text-foreground-muted">{AGENT_MODE_IMPACT[target]}</div>
           </div>
@@ -199,7 +199,8 @@ export function ModeSelector({ mode, onModeChange }: ModeSelectorProps) {
             return (
               <button
                 key={m.id}
-                role="menuitem"
+                role="menuitemradio"
+                aria-checked={mode === m.id}
                 onClick={() => { setOpen(false); requestModeChange(m.id) }}
                 className={`w-full text-left px-3 py-2 transition-colors ${
                   mode === m.id ? 'bg-selected' : 'hover:bg-surface-hover'
@@ -207,7 +208,8 @@ export function ModeSelector({ mode, onModeChange }: ModeSelectorProps) {
               >
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-medium text-popover-foreground">{m.label}</span>
-                  {elevated && <span className="text-xs font-normal text-warning">需确认</span>}
+                  {elevated && <span className="text-xs font-normal text-warning-text">需确认</span>}
+                  {mode === m.id && <Icon name="check" size={14} className="ml-auto text-brand" />}
                 </div>
                 <div className="text-xs text-foreground-muted mt-0.5">{m.description}</div>
               </button>

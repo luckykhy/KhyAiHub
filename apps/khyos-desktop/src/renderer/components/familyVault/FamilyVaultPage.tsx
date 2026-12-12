@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { SkeletonCard } from '../ui/Skeleton'
 import {
   budgetNotice, EMPTY_PROFILE_BUDGET, normalizeBudget,
   type FamilyBudget, type FamilyProfile, type FamilyVaultResult, type FamilyVaultSnapshot,
@@ -21,7 +22,10 @@ interface FamilyVaultApi {
 const api = () => (window as unknown as { __KHYOS__?: FamilyVaultApi }).__KHYOS__
 const inputClass = 'w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand'
 const buttonClass = 'rounded-lg border border-card-border px-3 py-2 text-sm text-foreground hover:bg-surface-hover disabled:opacity-50'
-const primaryClass = 'rounded-lg bg-brand px-3 py-2 text-sm text-brand-foreground hover:opacity-90 disabled:opacity-50'
+// text-brand-foreground 全仓无此令牌（Tailwind 4 不生成且不报错，文字退回继承色）；
+// bg-brand 是品牌强调色，不是实心按钮底色 —— 暗色 #f0a868 上白字仅约 2:1。
+// 实心主按钮统一走 primary / primary-foreground 配对（两套主题均 ≥4.5:1）。
+const primaryClass = 'rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:cursor-not-allowed'
 
 function blankProfile(): FamilyProfile {
   return { profileId: '', displayName: '', provider: '', endpoint: '', defaultModel: '', timezone: 'UTC', budget: { ...EMPTY_PROFILE_BUDGET, daily: { ...EMPTY_PROFILE_BUDGET.daily } }, keyBindings: [] }
@@ -65,7 +69,9 @@ export function FamilyVaultPage() {
     try { apply(await action()) } catch (err) { setError(`家庭保险库操作失败：${String(err)}`) }
     finally { setBusy(false); setPassphrase(''); setRecoveryInput(''); setKeySecret('') }
   }
-  const status = snapshot!.status
+  // snapshot 在首帧为 null（useEffect 尚未回填）。此处必须先做可选访问，
+  // 提前解引用会在「家庭保险库」首次渲染时抛 TypeError 并被 ErrorBoundary 接管。
+  const status = snapshot?.status
   const profiles = snapshot?.profiles || []
 
   const saveProfile = () => run(async () => {
@@ -90,17 +96,32 @@ export function FamilyVaultPage() {
     if (result.ok) await api()!.setSetting('familyProfileId', profileId)
     return result
   })
-  const removeProfile = (profileId: string) => run(async () => {
-    const result = await api()!.familyVaultDeleteRecord('profile', profileId)
-    if (result.ok && status?.activeProfileId === profileId) {
-      await api()!.familyVaultSetActiveProfile('')
-      await api()!.setSetting('familyProfileId', '')
-      return api()!.familyVaultSnapshot()
-    }
-    return result
-  })
+  const removeProfile = (profileId: string) => {
+    // 删除 Profile 是永久操作（含绑定密钥），且删除当前激活项会清空激活状态；
+    // 此前单击即执行，误触代价不可逆（2026-12-11 UI 审计）。
+    const name = profiles.find((p) => p.profileId === profileId)?.displayName || profileId
+    const extra = status?.activeProfileId === profileId ? '\n它是当前设备激活的 Profile，删除后会清空激活项。' : ''
+    if (!window.confirm(`永久删除成员「${name}」及其绑定的密钥？${extra}`)) return
+    return run(async () => {
+      const result = await api()!.familyVaultDeleteRecord('profile', profileId)
+      if (result.ok && status?.activeProfileId === profileId) {
+        await api()!.familyVaultSetActiveProfile('')
+        await api()!.setSetting('familyProfileId', '')
+        return api()!.familyVaultSnapshot()
+      }
+      return result
+    })
+  }
 
-  if (!snapshot) return <div className="py-8 text-sm text-foreground-muted">正在读取家庭保险库…</div>
+  if (!snapshot || !status) {
+    return (
+      <div role="status" aria-live="polite" aria-busy="true" className="space-y-3 pt-4">
+        <span className="sr-only">正在读取家庭保险库</span>
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    )
+  }
   return (
     <div className="space-y-5 pt-4 text-sm text-foreground">
       {warning && (
