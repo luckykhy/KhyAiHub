@@ -320,6 +320,46 @@ function assertInstallable(depId, opts = {}) {
   return { ok: true, depId };
 }
 
+/**
+ * 卸载的机制闸（与 assertInstallable 对称，CLI / HTTP 两个入口共用）。
+ *
+ * 只管「这类东西能不能卸」，不判平台能不能卸——平台差异在
+ * uninstall.describeUninstall 里按 curated 数据裁决，避免两处各判一半。
+ */
+function assertUninstallable(depId, opts = {}) {
+  const platform = opts.platform || process.platform;
+  const catalogEntry = DEV_ENV_CATALOG.find((e) => e.depId === depId);
+
+  if (catalogEntry && catalogEntry.kind === KIND.INFORMATIONAL) {
+    return {
+      ok: false,
+      code: 'DEV_ENV_NOT_APPLICABLE',
+      message: `${depId} 没有独立运行时，本来就没有可卸载的东西`,
+      note: catalogEntry.note || null,
+    };
+  }
+
+  const def = registry.getDependency(depId);
+  if (!def) {
+    return { ok: false, code: 'DEV_ENV_UNKNOWN_DEP', message: `未知依赖:${depId}` };
+  }
+
+  const un = def.uninstall || {};
+  const scriptShaped = un.manager === 'script' || (catalogEntry && catalogEntry.kind === KIND.MANUAL);
+  if (scriptShaped) {
+    // 官方脚本装进来的东西，卸载路径在它自己手里；khy 只如实说不知道，不猜。
+    const argv = (un.platform && un.platform[platform]) || un.command;
+    return {
+      ok: false,
+      code: 'DEV_ENV_MANUAL_ONLY',
+      message: `${depId} 由官方脚本安装，khy 不代卸：请按其官方文档移除`,
+      uninstallHint: Array.isArray(argv) ? argv.join(' ') : null,
+    };
+  }
+
+  return { ok: true, depId };
+}
+
 module.exports = {
   KIND,
   DEV_ENV_CATALOG,
@@ -329,6 +369,7 @@ module.exports = {
   scanInventory,
   summarizeInventory,
   assertInstallable,
+  assertUninstallable,
   defaultDeps,
   _internal: { _detectWinget, _writeJsonAtomic },
 };

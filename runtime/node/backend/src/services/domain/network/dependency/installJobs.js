@@ -32,7 +32,7 @@ function _reset() {
  * report({ progress?, items? }) 更新进度行/明细；runner 返回值存为 job.result，
  * 其带 state:'partial'|'succeeded'|'failed' 时优先采用，否则按 ok 布尔推导。
  *
- * @param {string} kind  'scan' | 'install' | 'import'
+ * @param {string} kind  'scan' | 'install' | 'uninstall' | 'import'
  * @param {(report: Function) => Promise<object>} runner
  * @returns {object} job（引用同进程内实时更新，调用方应轮询 getJob）
  */

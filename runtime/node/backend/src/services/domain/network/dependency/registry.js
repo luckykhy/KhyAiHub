@@ -304,6 +304,18 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'OpenJS.NodeJS.LTS', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'nodejs', 'npm'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      notes: ['khy 的后端运行时就是 Node.js，卸载后 khy 无法启动。'],
+      platform: {
+        darwin: ['brew', 'uninstall', 'node'],
+        win32: ['winget', 'uninstall', '--id', 'OpenJS.NodeJS.LTS', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://nodejs.org/',
     matchers: [
       /\bnode\b.*not (found|installed|recognized)/i,
@@ -332,6 +344,21 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['brew', 'install', 'python@3.12'],
         win32: ['winget', 'install', '--id', 'Python.Python.3.12', '-e'],
+      },
+    },
+    // 卸载不是安装的机械反向：winget 的包 ID 必须是安装时用的那一个，且
+    // `--silent` 只在卸载侧加（安装侧静默会吞掉安装器的选项页）。
+    // `notes` 是给人看的后果，进确认弹窗；不参与任何判断。
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'python3', 'python3-pip'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      notes: ['khy 的 Python 层启动器依赖 python3，卸载后 khy 将无法启动。'],
+      platform: {
+        darwin: ['brew', 'uninstall', 'python@3.12'],
+        win32: ['winget', 'uninstall', '--id', 'Python.Python.3.12', '-e', '--silent'],
       },
     },
     docsUrl: 'https://www.python.org/downloads/',
@@ -408,6 +435,20 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'BrechtSanders.WinLibs.POSIX.UCRT', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'gcc'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      notes: ['Windows 上与 g++ 共用同一个 winget 包，卸载会同时移除 C 与 C++ 编译器。'],
+      platform: {
+        // Apple 命令行工具是系统组件，没有单条卸载命令；显式 null 表示该平台
+        // 不支持卸载（resolver 不得回退到 command，否则会在 macOS 上执行 apt）。
+        darwin: null,
+        win32: ['winget', 'uninstall', '--id', 'BrechtSanders.WinLibs.POSIX.UCRT', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://gcc.gnu.org/',
     matchers: [/\bgcc\b.*(not found|not installed|command not found)/i, /install gcc/i],
   },
@@ -426,6 +467,18 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['xcode-select', '--install'],
         win32: ['winget', 'install', '--id', 'BrechtSanders.WinLibs.POSIX.UCRT', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'g++'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      notes: ['Windows 上与 gcc 共用同一个 winget 包，卸载会同时移除 C 与 C++ 编译器。'],
+      platform: {
+        darwin: null,
+        win32: ['winget', 'uninstall', '--id', 'BrechtSanders.WinLibs.POSIX.UCRT', '-e', '--silent'],
       },
     },
     docsUrl: 'https://gcc.gnu.org/',
@@ -448,6 +501,17 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'LLVM.LLVM', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'clang'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: null,
+        win32: ['winget', 'uninstall', '--id', 'LLVM.LLVM', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://clang.llvm.org/',
     matchers: [/\bclang\b.*(not found|not installed|command not found)/i, /install clang/i],
   },
@@ -466,6 +530,17 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['xcode-select', '--install'],
         win32: ['winget', 'install', '--id', 'GnuWin32.Make', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'make'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: null,
+        win32: ['winget', 'uninstall', '--id', 'GnuWin32.Make', '-e', '--silent'],
       },
     },
     docsUrl: 'https://www.gnu.org/software/make/',
@@ -488,6 +563,17 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'NASM.NASM', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'nasm'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'nasm'],
+        win32: ['winget', 'uninstall', '--id', 'NASM.NASM', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://www.nasm.us/',
     matchers: [/\bnasm\b.*(not found|not installed|command not found)/i, /install nasm/i],
   },
@@ -506,6 +592,17 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['brew', 'install', 'cmake'],
         win32: ['winget', 'install', '--id', 'Kitware.CMake', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'cmake'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'cmake'],
+        win32: ['winget', 'uninstall', '--id', 'Kitware.CMake', '-e', '--silent'],
       },
     },
     docsUrl: 'https://cmake.org/',
@@ -528,6 +625,18 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['brew', 'install', 'rust'],
         win32: ['winget', 'install', '--id', 'Rustlang.Rustup', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'rustc', 'cargo'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      notes: ['rustup 管理的工具链由 rustup 自己删除，包管理器只移除 rustup 入口。'],
+      platform: {
+        darwin: ['brew', 'uninstall', 'rust'],
+        win32: ['winget', 'uninstall', '--id', 'Rustlang.Rustup', '-e', '--silent'],
       },
     },
     docsUrl: 'https://www.rust-lang.org/tools/install',
@@ -554,6 +663,17 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'GoLang.Go', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'golang-go'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'go'],
+        win32: ['winget', 'uninstall', '--id', 'GoLang.Go', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://go.dev/dl/',
     matchers: [/\bgo\b.*(not found|not installed|command not found)/i, /install golang/i],
   },
@@ -574,6 +694,17 @@ const DEPENDENCIES = {
         win32: ['winget', 'install', '--id', 'EclipseAdoptium.Temurin.21.JDK', '-e'],
       },
     },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'default-jdk'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'openjdk'],
+        win32: ['winget', 'uninstall', '--id', 'EclipseAdoptium.Temurin.21.JDK', '-e', '--silent'],
+      },
+    },
     docsUrl: 'https://adoptium.net/',
     matchers: [/\bjavac\b.*(not found|not installed|command not found)/i, /install (jdk|openjdk)/i],
   },
@@ -592,6 +723,17 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['brew', 'install', 'dotnet-sdk'],
         win32: ['winget', 'install', '--id', 'Microsoft.DotNet.SDK.8', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'dotnet-sdk-8.0'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'dotnet-sdk'],
+        win32: ['winget', 'uninstall', '--id', 'Microsoft.DotNet.SDK.8', '-e', '--silent'],
       },
     },
     docsUrl: 'https://dotnet.microsoft.com/download',
@@ -633,6 +775,14 @@ const DEPENDENCIES = {
       command: ['npm', 'install', '-g', 'typescript'],
       scope: 'global',
       needsNetwork: true,
+      risk: 'medium',
+    },
+    // 全局 npm 包的卸载与平台无关，因此不写 platform 覆盖；`-g` 必须在，
+    // 否则卸的会是当前项目里的 typescript 而不是页面探测到的那一份。
+    uninstall: {
+      manager: 'npm',
+      command: ['npm', 'uninstall', '-g', 'typescript'],
+      scope: 'global',
       risk: 'medium',
     },
     docsUrl: 'https://www.typescriptlang.org/download',
@@ -780,6 +930,17 @@ const DEPENDENCIES = {
       platform: {
         darwin: ['brew', 'install', 'wabt'],
         win32: ['winget', 'install', '--id', 'WebAssembly.wabt', '-e'],
+      },
+    },
+    uninstall: {
+      manager: 'os',
+      command: ['apt-get', 'remove', '-y', 'wabt'],
+      scope: 'global',
+      risk: 'high',
+      requiresElevation: true,
+      platform: {
+        darwin: ['brew', 'uninstall', 'wabt'],
+        win32: ['winget', 'uninstall', '--id', 'WebAssembly.wabt', '-e', '--silent'],
       },
     },
     docsUrl: 'https://github.com/WebAssembly/wabt',
