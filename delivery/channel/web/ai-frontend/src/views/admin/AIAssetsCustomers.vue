@@ -165,7 +165,7 @@
               </template>
             </el-table-column>
           </el-table>
-          <KhyEmpty v-if="!modelTokenRows.length" compact icon-props="{ kind: 'key' }" title="暂无可用令牌" description="所选模型还没有可访问的令牌,可先创建或分配。" />
+          <KhyEmpty v-if="!modelTokenRows.length" compact :icon-props="{ kind: 'key' }" title="暂无可用令牌" description="所选模型还没有可访问的令牌,可先创建或分配。" />
         </el-col>
       </el-row>
     </el-card>
@@ -316,9 +316,9 @@
             </template>
           </el-table-column>
         </el-table>
-        <KhyEmpty v-if="!selectedCustomer.tokens?.length" compact icon-props="{ kind: 'key' }" title="该客户暂无令牌" />
+        <KhyEmpty v-if="!selectedCustomer.tokens?.length" compact :icon-props="{ kind: 'key' }" title="该客户暂无令牌" />
       </div>
-      <KhyEmpty v-else compact icon-props="{ kind: 'user' }" title="请先选择客户" description="在左侧列表选择一个客户,这里会展示其名下令牌。" />
+      <KhyEmpty v-else compact :icon-props="{ kind: 'user' }" title="请先选择客户" description="在左侧列表选择一个客户,这里会展示其名下令牌。" />
     </el-card>
 
     <el-dialog

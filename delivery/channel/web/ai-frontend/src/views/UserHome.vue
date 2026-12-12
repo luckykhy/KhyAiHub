@@ -106,7 +106,7 @@
 
           <KhyEmpty
             v-else-if="!keyInfo"
-            icon-props="{ kind: 'key' }"
+            :icon-props="{ kind: 'key' }"
             title="还没有 API Key"
             description="创建一把专属 Key，即可在本地终端与第三方工具里调用网关。"
           >
@@ -187,7 +187,7 @@
           <KhyEmpty
             v-else-if="!payments.length"
             compact
-            icon-props="{ kind: 'wallet' }"
+            :icon-props="{ kind: 'wallet' }"
             title="还没有充值订单"
             :description="
               userStore.isAdmin
@@ -292,7 +292,7 @@
           <KhyEmpty
             v-else-if="!groups.length"
             compact
-            icon-props="{ kind: 'connection' }"
+            :icon-props="{ kind: 'connection' }"
             title="还没有代理订阅"
             description="导入机场 / Clash 订阅后,这里会展示各订阅组的节点与健康状态。"
           >

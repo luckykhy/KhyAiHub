@@ -64,7 +64,12 @@
               ]"
               :style="{ paddingLeft: 10 + (f.depth || 0) * 14 + 'px' }"
               :title="f.path"
+              :role="f.type === 'dir' ? undefined : 'button'"
+              :tabindex="f.type === 'dir' ? -1 : 0"
+              :aria-label="f.type === 'dir' ? undefined : `打开 ${f.name}`"
               @click="f.type === 'dir' ? null : openServerFile(f)"
+              @keydown.enter.prevent="f.type === 'dir' ? null : openServerFile(f)"
+              @keydown.space.prevent="f.type === 'dir' ? null : openServerFile(f)"
             >
               {{ f.type === 'dir' ? '' : '' }}{{ f.name }}
             </li>

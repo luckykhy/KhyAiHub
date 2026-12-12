@@ -125,7 +125,7 @@
           <KhyEmpty
             v-if="!pivotedGroups.length && !gw.loadError.value"
             compact
-            icon-props="{ kind: search.trim() ? 'search' : 'link' }"
+            :icon-props="{ kind: search.trim() ? 'search' : 'link' }"
             :title="search.trim() ? '没有匹配的项' : '暂无可用模型'"
             :description="
               search.trim()
@@ -307,7 +307,7 @@
             <KhyEmpty
               v-if="!caFiltered.length && !caBusy"
               compact
-              icon-props="{ kind: 'search' }"
+              :icon-props="{ kind: 'search' }"
               :title="caSearch.trim() ? '没有匹配的应用' : '暂无在册应用'"
               desc="登记表由 catalog.json 提供；扫描只反映本机探测结果。"
             />

@@ -93,13 +93,13 @@
           <KhyEmpty
             v-if="billing.loadError.value"
             compact
-            icon-props="{ kind: 'warning' }"
+            :icon-props="{ kind: 'warning' }"
             title="读取用量日志失败"
           />
           <KhyEmpty
             v-else
             compact
-            icon-props="{ kind: 'data' }"
+            :icon-props="{ kind: 'data' }"
             title="暂无日志"
             description="换个时间范围或清掉筛选条件再查一次。"
           />

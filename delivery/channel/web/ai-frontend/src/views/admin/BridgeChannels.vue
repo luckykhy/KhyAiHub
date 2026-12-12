@@ -122,7 +122,7 @@
               @current-change="(p) => setKeyPage(channel.id, p)"
             />
           </div>
-          <KhyEmpty v-if="keysByProvider(channel.id).length === 0" compact icon-props="{ kind: 'key' }" title="该渠道还没有 Token" description="添加上游 Key 后即可在此桥接调用。" />
+          <KhyEmpty v-if="keysByProvider(channel.id).length === 0" compact :icon-props="{ kind: 'key' }" title="该渠道还没有 Token" description="添加上游 Key 后即可在此桥接调用。" />
         </el-card>
       </el-col>
     </el-row>
@@ -202,7 +202,7 @@
       <KhyEmpty
         v-if="oauthRows.length === 0"
         compact
-        icon-props="{ kind: 'link' }"
+        :icon-props="{ kind: 'link' }"
         title="还没有 OAuth Provider"
         description="接入 OAuth 供应商后,授权账号会统一出现在这里。"
       />

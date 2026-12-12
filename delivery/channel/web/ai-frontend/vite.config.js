@@ -73,9 +73,52 @@ const DAEMON_ONLY_NAMESPACES = [
   // 出站桥由守护进程实现（aiManagementServer → aiManagementProxyEgress）。
   // 不在名单里就会被 '/api' 兜底转给 web 后端，得到 404「接口不存在」。
   '/api/proxy-egress',
+  // 本机默认管理员探测只由守护进程实现（aiManagementServer 的 GET 分支）；
+  // web 后端在 /capabilities 里明确回 defaultAdminAvailable:false，且没有这条路由。
+  // 不在名单里，登录页每次打开都会 404——前端据此判断「是否显示默认账号提示」。
+  '/api/auth/default-admin',
+  // 消息中心的会话/消息读写挂在守护进程（aiManagementMessageCenter），
+  // web 后端没有同名实现。兜底到 3000 会让消息中心整页 404。
+  '/api/message-center',
   // ⚠ `/api/daemon`（裸前缀）**刻意不在这份名单里**，别「顺手补全」。
   // 它兜住 ensure / shutdown，必须能落到 3000 才有意义（理由见上一段）。
 ]
+
+// 代理规则只写一份：dev server 与 preview（生产构建静态托管）必须完全一致，
+// 否则 `KHY_FRONTEND_STATIC=1` 下登录/聊天会因 /api 或 /ws 落到错误后端而失灵。
+const proxy = {
+  // Daemon-native namespaces → AI daemon.
+  ...Object.fromEntries(
+    DAEMON_ONLY_NAMESPACES.map((ns) => [ns, { target: backendTarget, changeOrigin: true }])
+  ),
+  // Everything else → web backend.
+  '/.well-known/oauth-authorization-server': {
+    target: webBackendTarget,
+    changeOrigin: true,
+  },
+  '/api': {
+    target: webBackendTarget,
+    changeOrigin: true,
+  },
+  // Bare /ws carries the daemon-native socket protocol: KhyOsTerminal,
+  // KhyOsDesktop, AIChat and the float ball all open it and expect the
+  // daemon's auth handshake (`auth_ok`, underscore) followed by khyos_*
+  // frames (aiManagementServer owns the '/ws' upgrade on 9090). It must
+  // NOT go to the web backend: server.js answers its own notification
+  // protocol (`auth_success`) there, no frontend component consumes it,
+  // and a desktop/terminal page then sits on "正在连接内核桌面…" forever —
+  // the 2026-09-27 kernel-desktop hang. Only the cross-platform sync
+  // socket (wsClientCore) belongs to the web backend; its path is more
+  // specific and must be registered BEFORE this catch-all.
+  '/ws/cross-platform': {
+    target: webBackendTarget,
+    ws: true,
+  },
+  '/ws': {
+    target: backendTarget,
+    ws: true,
+  },
+};
 
 export default defineConfig({
   plugins: [
@@ -152,38 +195,15 @@ export default defineConfig({
     // published to ai_frontend_runtime.json is).
     strictPort: true,
     host: frontendHost,
-    proxy: {
-      // Daemon-native namespaces → AI daemon.
-      ...Object.fromEntries(
-        DAEMON_ONLY_NAMESPACES.map((ns) => [ns, { target: backendTarget, changeOrigin: true }])
-      ),
-      // Everything else → web backend.
-      '/.well-known/oauth-authorization-server': {
-        target: webBackendTarget,
-        changeOrigin: true,
-      },
-      '/api': {
-        target: webBackendTarget,
-        changeOrigin: true,
-      },
-      // Bare /ws carries the daemon-native socket protocol: KhyOsTerminal,
-      // KhyOsDesktop, AIChat and the float ball all open it and expect the
-      // daemon's auth handshake (`auth_ok`, underscore) followed by khyos_*
-      // frames (aiManagementServer owns the '/ws' upgrade on 9090). It must
-      // NOT go to the web backend: server.js answers its own notification
-      // protocol (`auth_success`) there, no frontend component consumes it,
-      // and a desktop/terminal page then sits on "正在连接内核桌面…" forever —
-      // the 2026-09-27 kernel-desktop hang. Only the cross-platform sync
-      // socket (wsClientCore) belongs to the web backend; its path is more
-      // specific and must be registered BEFORE this catch-all.
-      '/ws/cross-platform': {
-        target: webBackendTarget,
-        ws: true,
-      },
-      '/ws': {
-        target: backendTarget,
-        ws: true,
-      },
-    },
+    proxy,
+  },
+  // 生产构建静态托管（KHY_FRONTEND_STATIC=1）：`vite preview` 直接发 dist/ 里的
+  // 预压缩产物，首屏约 1MB、无 dev 转换开销；代理规则与 dev 完全一致（同一份 proxy），
+  // 所以登录/聊天/内核 WebSocket 都照常工作。开发时去掉该环境变量即回到 dev 热更新。
+  preview: {
+    port: frontendPort,
+    strictPort: true,
+    host: frontendHost,
+    proxy,
   },
 })

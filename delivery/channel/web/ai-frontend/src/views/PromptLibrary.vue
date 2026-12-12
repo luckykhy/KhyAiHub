@@ -98,7 +98,7 @@
       <KhyEmpty
         v-if="!filteredPrompts.length && !loadError"
         compact
-        icon-props="{ kind: 'guide' }"
+        :icon-props="{ kind: 'guide' }"
         title="还没有保存的提示词"
         description="把常用指令存成提示词,对话时一键复用。"
       />

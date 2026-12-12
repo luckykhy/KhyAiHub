@@ -208,6 +208,71 @@
     <el-card class="section-card" shadow="hover">
       <template #header>
         <div class="card-header-row">
+          <span>回答反馈</span>
+          <div class="card-header-ops">
+            <el-tag v-if="feedback.learned.rules.length" size="small" type="success">
+              已学到 {{ feedback.learned.rules.length }} 条偏好
+            </el-tag>
+            <el-tag v-else size="small" type="info">尚未归纳出偏好</el-tag>
+            <span class="card-sub">同类负反馈满 {{ feedback.learned.minCount }} 次才归纳</span>
+          </div>
+        </div>
+      </template>
+
+      <LoadErrorBanner :message="feedback.error">
+        <template #action>
+          <el-button size="small" @click="fetchFeedback">重试</el-button>
+        </template>
+      </LoadErrorBanner>
+
+      <div v-loading="feedback.loading">
+        <div class="fb-summary-row">
+          <div class="fb-summary">
+            <span class="fb-summary-value">{{ feedback.totals.up }}</span>
+            <span class="fb-summary-label">有用</span>
+          </div>
+          <div class="fb-summary">
+            <span class="fb-summary-value">{{ feedback.totals.down }}</span>
+            <span class="fb-summary-label">没用</span>
+          </div>
+          <div class="fb-summary">
+            <span class="fb-summary-value">{{ feedbackApproval }}</span>
+            <span class="fb-summary-label">好评率</span>
+          </div>
+          <div class="fb-summary">
+            <span class="fb-summary-value">{{ feedback.models.length }}</span>
+            <span class="fb-summary-label">涉及模型</span>
+          </div>
+        </div>
+
+        <el-table v-if="feedback.models.length" :data="feedback.models" size="small" stripe>
+          <el-table-column label="模型" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.key }}</template>
+          </el-table-column>
+          <el-table-column label="有用" width="70">
+            <template #default="{ row }">{{ row.up }}</template>
+          </el-table-column>
+          <el-table-column label="没用" width="70">
+            <template #default="{ row }">{{ row.down }}</template>
+          </el-table-column>
+          <el-table-column label="好评率" width="90">
+            <template #default="{ row }">{{ formatRate(row.approvalRate) }}</template>
+          </el-table-column>
+          <el-table-column label="主要问题" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ describeReasons(row.reasons) }}</template>
+          </el-table-column>
+        </el-table>
+        <KhyEmpty
+          v-else-if="!feedback.error"
+          description="用户还没点评过回复，暂无口碑数据"
+          title="暂无反馈"
+        />
+      </div>
+    </el-card>
+
+    <el-card class="section-card" shadow="hover">
+      <template #header>
+        <div class="card-header-row">
           <span>快捷跳转</span>
           <span class="card-sub">其余入口在左侧导航</span>
         </div>
@@ -240,6 +305,7 @@ import { useAccountPool } from '@/composables/useAccountPool';
 import { useAssetCustomer } from '@/composables/useAssetCustomer';
 import { useAgentDashboard } from '@/composables/useAgentDashboard';
 import { showError } from '@/api/notify';
+import { FEEDBACK_REASONS, getAdminFeedbackStats } from '@/api/messageFeedback';
 import { useLoadError, loadInto } from '@/api/loadError';
 import KhyPageHeader from '@/components/KhyPageHeader.vue';
 import KhyIcon from '@/components/KhyIcon.vue';
@@ -282,8 +348,51 @@ const dashboardError = computed(
   () => loadError.value || gw.loadError.value || monitor.loadError.value
 );
 
-const adapters = computed(() => gw.status.value?.adapters || []);
-const adapterTotal = computed(() => adapters.value.length);
+// ── 回答反馈（点评口碑）─────────────────────────────────────────────────────
+// 与上面的通道健康分开取数：点评聚合走 ai_message_feedbacks，和网关状态没有依赖，
+// 一边失败不该让另一边显示成 0。所以自带 loading / error，不并进 dashboardError。
+const feedback = reactive({
+  loading: false,
+  error: '',
+  totals: { up: 0, down: 0, total: 0, approvalRate: null },
+  models: [],
+  learned: { rules: [], minCount: 3, windowDays: 90, enabled: true },
+});
+
+const feedbackApproval = computed(() => formatRate(feedback.totals.approvalRate));
+
+function formatRate(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? `${Math.round(num * 100)}%` : '—';
+}
+
+// 原因码 → 中文。真源在后端 feedbackEvolution.REASON_CODES，前端共用一份文案表
+// （api/messageFeedback 的 FEEDBACK_REASONS），这里只做 code→label 的投影。
+const REASON_LABEL = new Map(FEEDBACK_REASONS.map((item) => [item.code, item.label]));
+function describeReasons(reasons) {
+  const entries = Object.entries(reasons || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([code, count]) => `${REASON_LABEL.get(code) || code} ${count}`);
+  return entries.join('、') || '—';
+}
+
+async function fetchFeedback() {
+  feedback.loading = true;
+  feedback.error = '';
+  try {
+    const data = await getAdminFeedbackStats();
+    feedback.totals = data?.totals || feedback.totals;
+    feedback.models = Array.isArray(data?.models) ? data.models : [];
+    if (data?.learned) feedback.learned = data.learned;
+  } catch (err) {
+    feedback.error = err?.message || '加载回答反馈失败';
+  } finally {
+    feedback.loading = false;
+  }
+}
+
+const adapters = computed(() => gw.status.value?.adapters || []);const adapterTotal = computed(() => adapters.value.length);
 const adapterAvailableCount = computed(
   () => adapters.value.filter((item) => item.available).length
 );
@@ -481,6 +590,7 @@ async function refreshAll() {
       monitor.fetchTraces({ limit: 20 }),
       fetchHealth(),
       fetchPending(),
+      fetchFeedback(),
     ]);
   } catch (err) {
     showError(err?.message || '刷新失败：请检查后端服务是否在线');
@@ -674,5 +784,43 @@ onUnmounted(() => {
 
 .agent-more {
   margin-top: 10px;
+}
+
+/* 回答反馈卡片：标题右侧的「学到几条偏好」标签与说明，窄屏自动换行。 */
+.card-header-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fb-summary-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.fb-summary {
+  flex: 1;
+  min-width: 96px;
+  padding: 10px 12px;
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-light);
+  text-align: center;
+}
+
+.fb-summary-value {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.fb-summary-label {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

@@ -93,7 +93,7 @@
         <KhyEmpty
   v-if="!tplLoading && !templates.length"
   compact
-  icon-props="{ kind: 'grid' }"
+  :icon-props="{ kind: 'grid' }"
   title="暂无工作流模板"
   description="从模板一键创建，或新建空白工作流从头编排。"
 />
