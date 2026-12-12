@@ -83,7 +83,27 @@ function buildDefaultSystemPrompt({ workspaceRoot, repoRoot } = {}) {
   const {
     readVersionTracks,
     renderProfileSection,
+    WORKSPACE_SUFFIX_TEMPLATE,
   } = require('../../project/projectProfile');
+
+  // Single source: when the repo carries the dossier pack, render it (same bytes
+  // as the CLI/TUI section). Missing pack → the historical static profile, so
+  // phone prompts are byte-identical to before on repos that have not adopted it.
+  try {
+    if (repoRoot) {
+      const { loadProfilePack, renderProfilePack } = require('../../project/projectProfile/profilePack');
+      const loaded = loadProfilePack(repoRoot);
+      if (loaded.ok) {
+        let section = renderProfilePack(loaded.pack, { maxChars: 6000 });
+        if (workspaceRoot) {
+          section += WORKSPACE_SUFFIX_TEMPLATE.replace('%s', workspaceRoot);
+        }
+        return `${AGENT_INSTRUCTIONS}\n\n${section}`;
+      }
+    }
+  } catch {
+    /* fall through to the static profile */
+  }
 
   const versionTracks = repoRoot ? readVersionTracks(repoRoot) : [];
   return `${AGENT_INSTRUCTIONS}\n\n${renderProfileSection({ versionTracks, workspaceRoot })}`;

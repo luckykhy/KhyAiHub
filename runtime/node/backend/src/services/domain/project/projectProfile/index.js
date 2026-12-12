@@ -42,14 +42,14 @@ const PROJECT_PROFILE = {
     ['delivery/', '交付面：手机 App / Web 前端 / 桌面端 / 拓展'],
     ['docs/03_DESIGN_设计/', '设计文档；改架构前先查 00_INDEX_设计-分类索引.md'],
     ['docs/10_规范/', '规范与规则登记表；RULES-REGISTRY.json 是规则单一真源'],
-    ['Scripts/', '管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定'],
+    ['scripts/', '管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定'],
     ['works/record/ai/', '机器可读种子文档：MAP.md / CONTEXT.yaml / GUARDS.md'],
     ['works/data/khy/', '数据家；临时文件只进 T4-transient/tmp/'],
   ],
 
   /** 红线。任一破线 = 立即停手，须用户明确点头方可继续。 */
   redLines: [
-    ['R1 分支纪律', '禁止在主干直接开发；禁止 AI 自动 commit/push，必须用户明确点头'],
+    ['R1 分支纪律', '禁止在主干直接开发；AI 可在分支上、门禁全绿时自行 commit，push 必须用户明确点头'],
     ['R2 密钥防泄露', '真 key/token 永不进 bundle/源码/提交；只经 env 瞬时注入、绝不落盘'],
     ['R3 版本同步', '三条版本轨道组内完全一致，组间刻意不同'],
     ['R4 上帝文件门', '任何文件不得新增超过 2500 行'],
@@ -59,6 +59,7 @@ const PROJECT_PROFILE = {
   behaviorRules: [
     ['B3 外科手术式改动', '只动该动的，不顺手重构'],
     ['B4 引导式搜索', '先 Grep 符号定位再 Read；本仓 docs/ 有 1000+ 份文档、toolUseLoopCore.js 单文件约 1.1 万行，禁止无目标全量读'],
+    ['B5 压缩保留清单', '压缩时必须保留：已改文件完整路径、失败用例与堆栈、未完成步骤、已跑守卫结论'],
     ['B7 版本递增归人', 'PATCH 你可自行决定；MINOR / MAJOR 必须人点头'],
     ['B8 数据家唯一', '状态目录经 utils/dataHome 解析；禁止在仓库根造 .khy / .khyos / .khy-runtime'],
   ],
