@@ -57,6 +57,8 @@ const FamilyProfileDailyUsage = require('./family/FamilyProfileDailyUsage');
 const CommunityResource = require('./CommunityResource');
 const CommunityMember = require('./CommunityMember');
 const CommunityFavorite = require('./CommunityFavorite');
+const OAuthAuthorizationCode = require('./OAuthAuthorizationCode');
+const MessageFeedback = require('./MessageFeedback');
 
 // 定义关联关系
 User.hasMany(Strategy, { foreignKey: 'user_id', as: 'strategies' });
@@ -152,6 +154,11 @@ Conversation.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: f
 // conversationStore 的 where:{userId} 保证。删除分组不删对话（store 先清 group_id）。
 User.hasMany(ConversationGroup, { foreignKey: 'user_id', as: 'conversationGroups', constraints: false });
 ConversationGroup.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+
+// 回答点评（赞/踩）：反馈进化机制的数据源。constraints:false —— 与 Conversation
+// 同理（单机哨兵 0 场景）；隔离由 messageFeedbackStore 的 where:{userId} 保证。
+User.hasMany(MessageFeedback, { foreignKey: 'user_id', as: 'messageFeedbacks', constraints: false });
+MessageFeedback.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 
 // 编码项目工作区：每用户命名的多文件夹工作区（对齐 Hermes v0.18.0 桌面 coding projects）。
 // 对话可经 Conversation.project_id 归属某项目；侧栏按当前项目过滤。constraints:false —— 与
@@ -253,4 +260,6 @@ module.exports = {
   CommunityResource,
   CommunityMember,
   CommunityFavorite,
+  OAuthAuthorizationCode,
+  MessageFeedback,
 };
