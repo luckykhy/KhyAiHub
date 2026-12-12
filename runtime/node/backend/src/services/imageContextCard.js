@@ -243,6 +243,12 @@ function buildImageCard(image = {}) {
   }
   const scene = SCENE_LABELS[image.scene] ? image.scene : 'unknown';
   lines.push(`- 场景判定: ${SCENE_LABELS[scene]}`);
+  if (image.ladderLevel) {
+    const modelPart = image.model ? ` (${image.model})` : '';
+    const cost = Number.isFinite(Number(image.cost)) ? Number(image.cost) : 0;
+    const cacheText = image.cached ? '缓存命中' : '未缓存';
+    lines.push(`- 识别通道: ${image.ladderLevel}${modelPart} · 成本≈${cost} · ${cacheText}`);
+  }
 
   const ocrText = String(image.ocrText || '').trim();
   if (ocrText) {

@@ -51,6 +51,15 @@ const LEGACY_PROXY_AUTH_FILE = path.join(LEGACY_KHY_DIR, 'proxy_server_auth.json
 const PROXY_RUNTIME_FILE = path.join(KHY_DIR, 'proxy_server_runtime.json');
 const LEGACY_PROXY_RUNTIME_FILE = path.join(LEGACY_KHY_DIR, 'proxy_server_runtime.json');
 const PORT_RETRY_LIMIT = 10;
+const REQUEST_JOURNAL_FILE = path.join(KHY_DIR, 'gateway_unfinished_requests.jsonl');
+const REQUEST_JOURNAL_LIMIT = 1024 * 1024;
+const REQUEST_JOURNAL = new Map();
+let _journalWriteQueue = Promise.resolve();
+let _journalRecoveryDone = false;
+let _statusHeartbeat = null;
+let _shutdownRequested = false;
+const _bootId = crypto.randomUUID();
+process.env.KHY_PROXY_BOOT_ID = _bootId;
 
 function getGateway() {
   if (!_gateway) {
@@ -309,6 +318,22 @@ function writeRuntimeStatus(runtime) {
 
 function clearRuntimeStatus() {
   clearRuntimeStatusFiles(RUNTIME_STATUS_FILES);
+  if (_statusHeartbeat) {
+    clearInterval(_statusHeartbeat);
+    _statusHeartbeat = null;
+  }
+}
+
+function resolvePrimaryAuthTokenForShutdown() {
+  return resolvePrimaryAuthToken().token;
+}
+
+function startRuntimeHeartbeat() {
+  if (_statusHeartbeat) clearInterval(_statusHeartbeat);
+  _statusHeartbeat = setInterval(() => {
+    if (_runtime && !_shutdownRequested) writeRuntimeStatus(_runtime);
+  }, 15_000);
+  if (_statusHeartbeat.unref) _statusHeartbeat.unref();
 }
 
 function cloneStartConfig(config = {}) {
@@ -435,12 +460,17 @@ function resolveStartConfig(portOrOptions = null) {
 
 function closeServer(server) {
   return new Promise((resolve) => {
-    if (!server) {
+    if (!server || !server.listening) {
       resolve();
       return;
     }
     try {
-      server.close(() => resolve());
+      server.close(resolve);
+      try {
+        server.closeIdleConnections?.();
+      } catch {
+        /* unsupported on older runtimes */
+      }
     } catch {
       resolve();
     }
@@ -1117,9 +1147,105 @@ function familyContextFromReq(req) {
   return context;
 }
 
+async function recoverUnfinishedRequests() {
+  if (_journalRecoveryDone) return;
+  _journalRecoveryDone = true;
+  try {
+    const stat = await fs.promises.stat(REQUEST_JOURNAL_FILE);
+    if (stat.size > REQUEST_JOURNAL_LIMIT) {
+      await fs.promises.writeFile(REQUEST_JOURNAL_FILE, '', 'utf-8');
+      return;
+    }
+    const raw = await fs.promises.readFile(REQUEST_JOURNAL_FILE, 'utf-8');
+    const rows = raw.split(/\r?\n/).filter(Boolean);
+    // A crash can leave a half-written final line without a newline; appending a
+    // recovery record straight onto it would merge both into one unparsable line
+    // and lose the record we just wrote. Terminate the dangling line first.
+    let prefix = raw.length > 0 && !raw.endsWith('\n') ? '\n' : '';
+    const unfinished = new Map();
+    for (const line of rows) {
+      try {
+        const row = JSON.parse(line);
+        if (!row || !row.requestId) continue;
+        // Append-only journal: the latest record per request wins. A completed
+        // row (including an earlier recovery record) must clear the request,
+        // otherwise every restart would re-recover the same dead request.
+        if (row.completed) unfinished.delete(String(row.requestId));
+        else unfinished.set(String(row.requestId), row);
+      } catch {
+        /* ignore a truncated final record */
+      }
+    }
+    for (const row of unfinished.values()) {
+      const recovered = {
+        requestId: row.requestId,
+        model: row.model,
+        adapter: row.adapter,
+        startedAt: row.startedAt,
+        updatedAt: Date.now(),
+        emittedChars: Number(row.emittedChars) || 0,
+        completed: true,
+        state: 'interrupted_after_restart',
+        outcome: 'process_restart',
+        restartRecovery: '上游流不可续接；请由客户端重试或恢复会话',
+      };
+      await fs.promises.appendFile(
+        REQUEST_JOURNAL_FILE,
+        `${prefix}${JSON.stringify(recovered)}\n`,
+        'utf-8'
+      );
+      prefix = '';
+    }
+  } catch {
+    /* no journal yet or unreadable; requests still proceed */
+  }
+}
+
+function journalRequest(requestId, patch) {
+  const row = REQUEST_JOURNAL.get(requestId);
+  if (!row) return;
+  const now = Date.now();
+  Object.assign(row, patch, { updatedAt: now });
+  if (patch.state === 'progress' && now - (row.lastJournalAt || 0) < 1000) return;
+  row.lastJournalAt = now;
+  const snapshot = { ...row };
+  delete snapshot.lastJournalAt;
+  _journalWriteQueue = _journalWriteQueue
+    .then(() => fs.promises.mkdir(path.dirname(REQUEST_JOURNAL_FILE), { recursive: true }))
+    .then(async () => {
+      try {
+        const stat = await fs.promises.stat(REQUEST_JOURNAL_FILE);
+        if (stat.size > REQUEST_JOURNAL_LIMIT) await fs.promises.writeFile(REQUEST_JOURNAL_FILE, '', 'utf-8');
+      } catch {
+        /* first journal entry */
+      }
+      await fs.promises.appendFile(REQUEST_JOURNAL_FILE, `${JSON.stringify(snapshot)}\n`, 'utf-8');
+    })
+    .catch(() => {
+      /* request journaling is best effort */
+    })
+    .finally(() => {
+      if (_shutdownRequested && REQUEST_JOURNAL.size === 0) clearRuntimeStatus();
+    });
+  if (patch.completed) REQUEST_JOURNAL.delete(requestId);
+}
+
 async function generateByRoute(gw, route, prompt, options) {
   // Peel off the quota-metering context before handing options to the gateway.
   const { quotaCustomer, ...restOptions } = options || {};
+  const requestId = String(restOptions.requestId || crypto.randomUUID());
+  const journal = {
+    requestId,
+    model: String(restOptions.model || route?.modelId || 'unknown').slice(0, 120),
+    adapter: String(route?.adapterKey || restOptions.preferredAdapter || 'unknown').slice(0, 80),
+    startedAt: Date.now(),
+    updatedAt: Date.now(),
+    emittedChars: 0,
+    completed: false,
+    restartRecovery: '上游流不可续接；请由客户端重试或恢复会话',
+  };
+  REQUEST_JOURNAL.set(requestId, journal);
+  journalRequest(requestId, { state: 'started' });
   const mergedOptions = {
     ...restOptions,
     preferredAdapter: route?.preferredAdapter || options.preferredAdapter || undefined,
@@ -1131,7 +1257,24 @@ async function generateByRoute(gw, route, prompt, options) {
     // it retries within the chosen channel and otherwise fails with a clear cause.
     userPinnedAdapter: route?.userPinned === true ? true : options.userPinnedAdapter || undefined,
   };
-  const result = await gw.generate(prompt, mergedOptions);
+  const onChunk = mergedOptions.onChunk;
+  mergedOptions.onChunk = (chunk) => {
+    if (chunk?.type === 'text') journal.emittedChars += String(chunk.text || '').length;
+    try {
+      onChunk?.(chunk);
+    } finally {
+      journalRequest(requestId, { state: 'progress', emittedChars: journal.emittedChars });
+    }
+  };
+  mergedOptions.requestId = requestId;
+  let result;
+  try {
+    result = await gw.generate(prompt, mergedOptions);
+    journalRequest(requestId, { state: 'completed', completed: true, outcome: result?.success ? 'success' : 'failure' });
+  } catch (error) {
+    journalRequest(requestId, { state: 'interrupted', completed: true, outcome: 'error', errorType: String(error?.name || 'Error').slice(0, 80) });
+    throw error;
+  }
   // Single accounting point for customer usage (requests/tokens/cost CNY):
   // every proxied generation funnels through here, so no route double-counts.
   if (quotaCustomer && quotaCustomer.id) {
@@ -1328,7 +1471,9 @@ async function handleChatCompletions(req, res) {
     /* expandModelService not available, proceed normally */
   }
 
-  const route = modelRouter.resolveModelRoute({ model });
+  // OpenAI inbound also honors ccSwitch card wires + slot target protocols
+  // (three-protocol mutual conversion), not just the Anthropic inbound path.
+  const route = applyCardProtocolBridge(modelRouter.resolveModelRoute({ model }));
   const gw = getGateway();
   if (!gw.isInitialized()) {
     await gw.init();
@@ -1351,6 +1496,11 @@ async function handleChatCompletions(req, res) {
     tools: toolWire ? toolWire.tools : undefined,
     toolChoice: toolWire ? toolWire.toolChoice : undefined,
     quotaCustomer: req._khyQuotaCustomer || undefined,
+    apiPoolProvider: route.apiPoolProvider || undefined,
+    apiEndpoint: route._relayBridge?.endpoint,
+    apiKey: route._relayBridge?.key,
+    serviceType: route._relayBridge?.serviceType,
+    _relayBridgeModel: route._relayBridge?.model,
   };
   const optimized = optimizeLowTier(route, prompt, generateOptions);
   const runPrompt = optimized.prompt;
@@ -1601,14 +1751,11 @@ async function handleChatCompletions(req, res) {
   }
 }
 
-const CARD_RELAY_PROTOCOLS = new Set(['gemini', 'openai_responses']);
-
 /**
- * A ccSwitch card pinned to a native Gemini / Responses upstream cannot go
- * through the generic `api` adapter (its pool path always speaks the pool's
- * wire, defaulting to OpenAI chat). Re-point it at relay_api with the card's
- * endpoint + key resolved from apiKeyPool, and carry the service type so the
- * adapter builds the right URL.
+ * A ccSwitch card pinned to a native Anthropic / Gemini / Responses upstream
+ * cannot go through the generic `api` adapter (its pool path always speaks the
+ * pool's wire, defaulting to OpenAI chat). cardProtocolBridge re-points those
+ * routes at relay_api with the card's endpoint + key + service type.
  *
  * Fail-soft: anything unexpected returns the original route.
  *
@@ -1616,35 +1763,7 @@ const CARD_RELAY_PROTOCOLS = new Set(['gemini', 'openai_responses']);
  * @returns {object}
  */
 function applyCardProtocolBridge(route) {
-  const proto = String(route?.metadata?.ccSwitchCardProtocol || '').toLowerCase();
-  if (!CARD_RELAY_PROTOCOLS.has(proto) || !route.apiPoolProvider) {
-    return route;
-  }
-  try {
-    const pool = require('../apiKeyPool');
-    if (typeof pool.init === 'function') {
-      pool.init();
-    }
-    const entry = pool.pick(route.apiPoolProvider);
-    if (!entry || !entry.key || !entry.endpoint) {
-      return route;
-    }
-    return {
-      ...route,
-      adapterKey: 'relay_api',
-      preferredAdapter: 'relay_api',
-      strictPreferred: true,
-      userPinned: true,
-      _relayBridge: {
-        endpoint: entry.endpoint,
-        key: entry.key,
-        serviceType: proto === 'gemini' ? 'gemini' : 'responses',
-      },
-      metadata: { ...(route.metadata || {}), protocolBridge: proto },
-    };
-  } catch {
-    return route;
-  }
+  return require('./cardProtocolBridge').applyCardProtocolBridge(route);
 }
 
 /**
@@ -1653,7 +1772,12 @@ function applyCardProtocolBridge(route) {
  */
 async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
   const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
-  const body = await parseBody(req);
+  let body = await parseBody(req);
+  if (sourceProtocol === PROTOCOLS.ANTHROPIC) {
+    // Claude Code 2.1.3xx puts environment/context in messages[] as role
+    // "system"; strict Anthropic upstreams reject it. Lift before routing.
+    body = inboundWire.liftAnthropicSystemMessages(body);
+  }
 
   // ── WebSearch 服务端工具拦截 ──
   // Claude Code 的 WebSearch 会发出仅含 web_search 工具的专用子请求，期望上游
@@ -1941,6 +2065,11 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
     apiEndpoint: route._relayBridge?.endpoint,
     apiKey: route._relayBridge?.key,
     serviceType: route._relayBridge?.serviceType,
+    _relayBridgeModel: route._relayBridge?.model,
+    // 'slot' = 用户显式指定的线；'card' = 跟随卡片声明。学到的线只覆盖后者。
+    _relayProtocolSource: route._relayBridge?.protocolSource,
+    // 同模型多上游候选（当前卡恒第一）。key 只走 options，不进日志。
+    _upstreamCandidates: route._relayBridge?.candidates,
     // 透传 CC 追踪头部
     _ccTraceHeaders: req._ccTraceHeaders || undefined,
     // 透传 CC 的 anthropic-beta 头部
@@ -2093,6 +2222,14 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
     let hasToolUse = false;
     const streamToolUseBlocks = [];
     let tokenUsage = null;
+    const heartbeatMs = Math.max(5000, Math.min(30000, Number(process.env.PROXY_SSE_HEARTBEAT_MS) || 15000));
+    let heartbeat = null;
+    const clearHeartbeat = () => {
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
+    };
 
     // ── Codex (Responses API) streaming state machine ──
     // Emits the real ordered event stream a strict Responses client expects:
@@ -2292,12 +2429,14 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
     // 客户端提前断开时中止上游生成，否则上游继续产出，白烧 token/配额。
     const clientAbortAc = new AbortController();
     let streamFinished = false;
+    let unsupportedAnthropicReset = false;
     const onClientClose = () => {
       if (streamFinished) {
         return;
       } // 正常结束后不误 abort
       streamFinished = true;
       clearStreamIdle();
+      clearHeartbeat();
       try {
         clientAbortAc.abort('client disconnected');
       } catch {
@@ -2318,6 +2457,18 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
     };
     res.on('close', onClientClose);
     req.on('close', onClientClose);
+    if (isAnthropic) {
+      heartbeat = setInterval(() => {
+        if (!streamFinished && !res.destroyed) {
+          try {
+            sseEvent('ping', { type: 'ping' });
+          } catch {
+            /* client may have disconnected */
+          }
+        }
+      }, heartbeatMs);
+      if (heartbeat.unref) heartbeat.unref();
+    }
 
     const mergedAbortSignal = mergeAbortSignals(
       runOptions.abortSignal || null,
@@ -2329,14 +2480,47 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
       const result = await generateByRoute(gw, route, runPrompt, {
         ...runOptions,
         ...(mergedAbortSignal ? { abortSignal: mergedAbortSignal } : {}),
-        onChunk: (chunk) => {
-          if (streamIdleAc) {
-            resetStreamIdle();
-          } // 每收到 chunk 重置计时器
+          onChunk: (chunk) => {
+            if (unsupportedAnthropicReset || streamFinished) return;
+            if (streamIdleAc) {
+              resetStreamIdle();
+            } // 每收到 chunk 重置计时器
 
-          if (chunk.type === 'token_usage') {
+            if (chunk.type === 'token_usage') {
+
             // 保存 token usage 供 message_delta 使用
             tokenUsage = chunk;
+            return;
+          }
+          if (chunk.type === 'status') {
+            if (isAnthropic) {
+              sseEvent('ping', { type: 'ping' });
+            }
+            return;
+          }
+          if (chunk.type === 'reset') {
+            if (isAnthropic && (fullContent || hasTextBlock)) {
+              // Anthropic Messages SSE is append-only; content_block_stop cannot retract
+              // text already observed by the client. Finish honestly with an API error.
+              unsupportedAnthropicReset = true;
+              streamFinished = true;
+              clearHeartbeat();
+              clearStreamIdle();
+              clientAbortAc.abort('Anthropic stream reset is unsupported');
+              try {
+                sseEvent('error', {
+                  type: 'error',
+                  error: {
+                    type: 'api_error',
+                    message: '本轮上游已切换，但 Anthropic SSE 无法撤回已发送草稿；请重新发送请求。',
+                  },
+                });
+                sseEvent('message_stop', { type: 'message_stop' });
+                res.end();
+              } catch {
+                /* client may have disconnected */
+              }
+            }
             return;
           }
 
@@ -2570,6 +2754,10 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
       if (!result.success) {
         throw new Error(result.error || result.content || 'Generation failed');
       }
+      if (unsupportedAnthropicReset) {
+        detachClientClose();
+        return;
+      }
       if (!fullContent && result.content) {
         fullContent = result.content;
       }
@@ -2727,13 +2915,21 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
         res.write('data: [DONE]\n\n');
       }
       streamFinished = true;
+      clearHeartbeat();
       res.end();
       clearStreamIdle();
       detachClientClose();
     } catch (err) {
+      if (process.env.KHY_GATEWAY_DEBUG === '1') {
+        console.error(`[proxy-stream-error] ${err && err.message ? err.message : String(err)}`);
+      }
       streamFinished = true;
+      clearHeartbeat();
       clearStreamIdle();
       detachClientClose();
+      if (unsupportedAnthropicReset) {
+        return;
+      }
       if (isCodex) {
         // Guarantee a complete, well-formed terminal sequence even on mid-stream
         // failure: close any dangling message/tool item, then emit
@@ -3207,6 +3403,8 @@ async function start(portOrOptions) {
   if (_server) {
     throw new Error('Proxy server already running');
   }
+  _shutdownRequested = false;
+  await recoverUnfinishedRequests();
 
   const requestedConfig = resolveStartConfig(portOrOptions);
   const primaryAuth = resolvePrimaryAuthToken();
@@ -3343,6 +3541,16 @@ async function start(portOrOptions) {
         await handleMultiProtocol(req, res, PROTOCOLS.CODEX);
       } else if (req.method === 'GET' && pathname === '/v1/models') {
         await handleListModels(req, res);
+      } else if (req.method === 'POST' && pathname === '/internal/shutdown') {
+        if (presented !== livePrimary.token) {
+          return sendJson(res, 403, { error: { message: 'Only the primary gateway token may request shutdown' } }, resolvedCorsOrigin);
+        }
+        const requestedBootId = String(req.headers['x-khy-proxy-boot-id'] || '');
+        if (requestedBootId !== _bootId) {
+          return sendJson(res, 409, { error: { message: 'Gateway instance identity changed' } }, resolvedCorsOrigin);
+        }
+        sendJson(res, 202, { status: 'shutdown_requested' }, resolvedCorsOrigin);
+        setImmediate(() => void stop());
       } else if (req.method === 'GET' && pathname === '/health') {
         const r = getReservoirConfig();
         sendJson(
@@ -3350,6 +3558,7 @@ async function start(portOrOptions) {
           200,
           {
             status: 'ok',
+            bootId: _bootId,
             adapters: PUBLIC_ADAPTERS,
             protocols: protocolConverter.getSupportedProtocols(),
             runtime: _runtime || buildRuntimeStatus(activeConfig, authToken),
@@ -3429,6 +3638,11 @@ async function start(portOrOptions) {
       await closeServer(localHttpsServer);
       localHttpServer = null;
       localHttpsServer = null;
+      if (err?.code === 'EACCES' && err?.syscall === 'listen') {
+        const bindHost = err.address || activeConfig.host;
+        const bindPort = err.port || (activeConfig.http.enabled ? activeConfig.http.port : activeConfig.https.port);
+        err.message = `Gateway bind denied (EACCES): the operating system refused ${bindHost}:${bindPort}; this does not prove the port is occupied. Check Windows excluded TCP port ranges, the configured bind address, and endpoint-security policy.`;
+      }
       if (err?.code === 'EADDRINUSE' && attempt < PORT_RETRY_LIMIT) {
         const httpPort = activeConfig.http.enabled ? activeConfig.http.port : '-';
         const httpsPort = activeConfig.https.enabled ? activeConfig.https.port : '-';
@@ -3452,6 +3666,7 @@ async function start(portOrOptions) {
   _runtimeStartedAt = Date.now();
   _runtime = buildRuntimeStatus(activeConfig, authToken);
   writeRuntimeStatus(_runtime);
+  startRuntimeHeartbeat();
 
   return {
     port: getPort(),
@@ -3472,13 +3687,18 @@ async function start(portOrOptions) {
  */
 function stop() {
   return Promise.resolve().then(async () => {
-    await closeServer(_httpServer);
-    await closeServer(_httpsServer);
+    if (_shutdownRequested) return;
+    _shutdownRequested = true;
+    for (const requestId of REQUEST_JOURNAL.keys()) {
+      journalRequest(requestId, { state: 'shutdown', outcome: 'shutdown_requested' });
+    }
+    await Promise.all([closeServer(_httpServer), closeServer(_httpsServer)]);
     _httpServer = null;
     _httpsServer = null;
     _server = null;
     _runtime = null;
     _runtimeStartedAt = 0;
+    await _journalWriteQueue;
     clearRuntimeStatus();
   });
 }

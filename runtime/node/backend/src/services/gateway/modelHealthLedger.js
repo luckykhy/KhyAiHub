@@ -49,6 +49,10 @@ const DEFAULT_CFG = Object.freeze({
   transientStrikes: 3, // 窗口内第 3 次 transient 失败才短暂 trip(一次 429 绝不影响可选)
   transientCooldownMs: 60 * 1000, // trip 后的短冷却(到期自动回 ok,无需探活)
   channelExhaustedRounds: 3, // 同一模型连续 N 轮 broken→探活失败,IO 壳据此降权整渠道
+  // ── 软排序旁账(不改上面的硬健康语义)──────────────────────────────────────
+  latencyAlpha: 0.3, // 成功往返延迟 EWMA 的新样本权重(0.3 → 约 3~4 个近期样本主导)
+  latencyMaxAgeMs: 30 * 60 * 1000, // 超过该年龄的延迟样本视为陈旧 → 软排序按「中性」处理
+  healthHalfLifeMs: 5 * 60 * 1000, // 失败惩罚的半衰期:距上次失败每过 5 分钟惩罚减半(衰减而非 TTL 硬跳)
 });
 
 // transient 类 errorType 白名单(与 gatewayErrorClassifier 的产出词对齐);命中才记分。
@@ -86,15 +90,35 @@ function classifyFailure(errorType, message) {
   }
 }
 
-/** 账本 key:`<adapter>|<model>`(小写 trim);任一缺失 → ''(调用方据此跳过)。绝不抛。 */
+/**
+ * 模型串归一:小写 trim,并剥掉 claude 适配器的连接模式后缀 `::auto/::direct/::bridge`。
+ *
+ * 为什么必须剥:候选池里的模型名是 `claude-opus-5-5::auto`(适配器 listModels 的形态),
+ * 而真正送上游的是 parseModelId 剥掉后缀后的 `claude-opus-5-5` —— 账本按「实际送出的模型」
+ * 记账。不归一则两边 key 永远对不上:健康账本对 `::auto` 候选恒查不到,选型也永远看不到
+ * 被拉黑的模型(静默失效,且没有任何报错)。绝不抛。
+ * @param {*} model
+ * @returns {string}
+ */
+function normalizeModelKey(model) {
+  try {
+    return String(model == null ? '' : model)
+      .trim()
+      .toLowerCase()
+      .replace(/::(auto|direct|bridge)$/i, '')
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
+/** 账本 key:`<adapter>|<model>`(小写 trim,模型剥连接模式后缀);任一缺失 → ''。绝不抛。 */
 function keyOf(adapter, model) {
   try {
     const a = String(adapter || '')
       .trim()
       .toLowerCase();
-    const m = String(model || '')
-      .trim()
-      .toLowerCase();
+    const m = normalizeModelKey(model);
     if (!a || !m) {
       return '';
     }
@@ -104,9 +128,9 @@ function keyOf(adapter, model) {
   }
 }
 
-/** 空账本。entries: { [key]: { kind, errorType?, at, until, rounds, hits? } } */
+/** 空账本。entries: 硬健康;latency: 成功延迟 EWMA;history: 失败时刻(软惩罚按时间衰减)。 */
 function newLedger() {
-  return { entries: {} };
+  return { entries: {}, latency: {}, history: {} };
 }
 
 function _cfg(overrides) {
@@ -121,13 +145,16 @@ function _cfg(overrides) {
 
 /**
  * 记一次结果,返回新账本(不改入参)。
- * ev = { adapter, model, outcome: 'success'|'failure', errorType?, message?, at }
+ * ev = { adapter, model, outcome: 'success'|'failure', errorType?, message?, at, latencyMs? }
  * 语义:
- *   success            → 清该 key(含 broken——上游突然又通了要能立刻恢复信任)。
+ *   success            → 清该 key 的硬健康记录(含 broken——上游突然又通了要能立刻恢复信任);
+ *                        带 latencyMs 时限进延迟 EWMA(只统计成功往返,失败耗时不计)。
  *   failure/permanent  → kind='broken', until=at+brokenTtlMs, rounds 进位(探活失败轮次)。
  *   failure/transient  → 滑动窗口计 strikes;达 transientStrikes → kind='tripped'
  *                        (短冷却);未达 → 只留 hits 不改 kind。
  *   failure/ignore     → 原样返回。
+ *   任何 failure        → 另记 history[key].at(软排序按「距上次失败的时间」衰减惩罚,
+ *                        恢复曲线平滑,不再在 TTL 处从最差一步跳回最好)。
  * 绝不抛:任何异常返回原账本。
  */
 function recordOutcome(ledger, ev, cfg, env = process.env) {
@@ -147,14 +174,31 @@ function recordOutcome(ledger, ev, cfg, env = process.env) {
       return ledger;
     }
     const c = _cfg(cfg);
-    const prev = ledger.entries[key];
-    const entries = { ...ledger.entries };
+    const prev = ledger.entries ? ledger.entries[key] : null;
+    const entries = { ...(ledger.entries || {}) };
+    // 旁账与硬健康账并列,互不改写:success 清 entries 但保留/更新 latency;
+    // failure 不动 latency(失败耗时不是「这个模型多快」的样本)。
+    const latency = { ...(ledger.latency || {}) };
+    const history = { ...(ledger.history || {}) };
 
     if (ev.outcome === 'success') {
       if (prev) {
         delete entries[key];
       }
-      return { entries };
+      const ms = Number(ev.latencyMs);
+      if (Number.isFinite(ms) && ms > 0) {
+        const lp = latency[key];
+        const alpha = Math.max(0, Math.min(1, Number(c.latencyAlpha)));
+        latency[key] = {
+          emaMs:
+            lp && Number(lp.emaMs) > 0
+              ? alpha * ms + (1 - alpha) * Number(lp.emaMs)
+              : ms,
+          samples: (lp ? Number(lp.samples) || 0 : 0) + 1,
+          at,
+        };
+      }
+      return { entries, latency, history };
     }
     if (ev.outcome !== 'failure') {
       return ledger;
@@ -164,6 +208,13 @@ function recordOutcome(ledger, ev, cfg, env = process.env) {
     if (klass === 'ignore') {
       return ledger;
     }
+    history[key] = {
+      at,
+      kind: klass,
+      errorType: String(ev.errorType || '')
+        .trim()
+        .toLowerCase(),
+    };
     if (klass === 'permanent') {
       const carryRounds =
         prev && prev.kind === 'broken' && Number.isFinite(prev.until) && at < prev.until
@@ -180,7 +231,7 @@ function recordOutcome(ledger, ev, cfg, env = process.env) {
         until: at + c.brokenTtlMs,
         rounds: carryRounds || 1,
       };
-      return { entries };
+      return { entries, latency, history };
     }
     // transient:滑动窗口
     const hits = Array.isArray(prev && prev.hits)
@@ -198,7 +249,7 @@ function recordOutcome(ledger, ev, cfg, env = process.env) {
       rounds: Number(prev && prev.rounds) || 0,
       hits,
     };
-    return { entries };
+    return { entries, latency, history };
   } catch {
     return ledger;
   }
@@ -260,7 +311,9 @@ function recordProbeResult(ledger, adapter, model, success, at, cfg, env = proce
       const c = _cfg(cfg);
       entries[key] = { ...prev, at: Number(at), until: Number(at) + c.brokenTtlMs, rounds: Number(prev.rounds || 0) + 1 };
     }
-    return { entries };
+    // 探活只动硬健康账;latency/history 必须原样带回,否则一次探活会把全模型的
+    // 延迟 EWMA 与失败衰减史整本清空(软排序维度静默失效)。
+    return { entries, latency: { ...(ledger.latency || {}) }, history: { ...(ledger.history || {}) } };
   } catch {
     return ledger;
   }
@@ -277,6 +330,61 @@ function brokenRounds(ledger, adapter, model) {
   }
 }
 
+/**
+ * 读某 (adapter, model) 的成功往返延迟 EWMA。陈旧样本(age > latencyMaxAgeMs)返回 null
+ * —— 软排序按「中性」处理,不拿一个月前的快当今天的快。绝不抛。
+ * @returns {{emaMs:number|null, samples:number, ageMs:number}}
+ */
+function latencyOf(ledger, adapter, model, at, cfg) {
+  try {
+    const key = keyOf(adapter, model);
+    const e = key && ledger && ledger.latency ? ledger.latency[key] : null;
+    if (!e || !(Number(e.emaMs) > 0)) {
+      return { emaMs: null, samples: 0, ageMs: Infinity };
+    }
+    const now = Number(at);
+    const ageMs =
+      Number.isFinite(now) && Number.isFinite(Number(e.at))
+        ? Math.max(0, now - Number(e.at))
+        : Infinity;
+    const maxAge = Number(_cfg(cfg).latencyMaxAgeMs);
+    return {
+      emaMs: ageMs <= maxAge ? Number(e.emaMs) : null,
+      samples: Number(e.samples) || 0,
+      ageMs,
+    };
+  } catch {
+    return { emaMs: null, samples: 0, ageMs: Infinity };
+  }
+}
+
+/**
+ * 软健康惩罚 0..1:距上次失败越近越接近 1,按半衰期指数衰减(默认 5 分钟减半)。
+ *
+ * 这是「衰减而非 TTL 硬跳」的落点:硬账本负责**能不能选**(broken/tripped 直接出池),
+ * 本函数负责**恢复期排多后** —— 一个刚被探活救回的模型不会立刻和从未失败的模型同分,
+ * 而是随时间平滑回到 0。无失败史 → 0(中性,不奖励也不惩罚)。绝不抛。
+ * @returns {number} 0..1
+ */
+function healthPenalty(ledger, adapter, model, at, cfg) {
+  try {
+    const key = keyOf(adapter, model);
+    const h = key && ledger && ledger.history ? ledger.history[key] : null;
+    if (!h || !Number.isFinite(Number(h.at))) {
+      return 0;
+    }
+    const now = Number(at);
+    if (!Number.isFinite(now)) {
+      return 0;
+    }
+    const ageMs = Math.max(0, now - Number(h.at));
+    const halfLifeMs = Math.max(1000, Number(_cfg(cfg).healthHalfLifeMs));
+    return Math.max(0, Math.min(1, Math.pow(0.5, ageMs / halfLifeMs)));
+  } catch {
+    return 0;
+  }
+}
+
 /** 自描述(给工具 / CLI / 文档 / 提示词用)。 */
 function describeModelHealthLedger() {
   return {
@@ -287,6 +395,8 @@ function describeModelHealthLedger() {
       '(adapter, model) 粒度健康账本纯逻辑:permanent(model_not_found)→broken TTL 拉黑、到期转' +
       ' probe-due 等探活复活(连续 N 轮探活失败供壳做整渠道降权);transient(429/timeout/5xx…)' +
       '滑动窗口计 strikes、第 3 次才短冷却,一次绝不拉黑;success 清账;其余 errorType 保守不记。' +
+      '旁账两本:成功往返延迟 EWMA(陈旧样本按中性处理)与失败时刻(软排序按半衰期衰减惩罚,' +
+      '恢复平滑而非 TTL 硬跳);模型 key 归一剥掉 ::auto/::direct/::bridge 连接模式后缀。' +
       '零 IO、时钟由调用方传入、返回新账本不改入参、绝不抛。',
   };
 }
@@ -296,10 +406,13 @@ module.exports = {
   DEFAULT_CFG,
   classifyFailure,
   keyOf,
+  normalizeModelKey,
   newLedger,
   recordOutcome,
   statusOf,
   recordProbeResult,
   brokenRounds,
+  latencyOf,
+  healthPenalty,
   describeModelHealthLedger,
 };

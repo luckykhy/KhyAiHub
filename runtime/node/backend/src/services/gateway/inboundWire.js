@@ -159,6 +159,50 @@ function normalizeGeminiRequest(canonical, ctx = {}) {
 }
 
 /**
+ * Claude Code 2.1.3xx sends environment/context as `messages[]` entries with
+ * role "system". The Anthropic wire only allows user|assistant there, so
+ * strict upstreams reject the request (api.commandcode.ai → HTTP 400).
+ * Lift those entries into the top-level `system` field, preserving order.
+ *
+ * Pure: returns the original body unchanged when nothing needs lifting.
+ *
+ * @param {object} body - Anthropic /v1/messages request body
+ * @returns {object}
+ */
+function liftAnthropicSystemMessages(body) {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.messages)) {
+    return body;
+  }
+  const lifted = [];
+  const kept = [];
+  for (const m of body.messages) {
+    if (!m || m.role !== 'system') {
+      kept.push(m);
+      continue;
+    }
+    if (typeof m.content === 'string') {
+      lifted.push(m.content);
+    } else if (Array.isArray(m.content)) {
+      for (const block of m.content) {
+        if (block && typeof block.text === 'string') lifted.push(block.text);
+      }
+    }
+  }
+  if (!lifted.length) {
+    return body;
+  }
+  const prior = [];
+  if (typeof body.system === 'string' && body.system.trim()) {
+    prior.push(body.system);
+  } else if (Array.isArray(body.system)) {
+    for (const block of body.system) {
+      if (block && typeof block.text === 'string') prior.push(block.text);
+    }
+  }
+  return { ...body, system: [...prior, ...lifted].join('\n\n'), messages: kept };
+}
+
+/**
  * Convert an OpenAI chat request into the Anthropic-shaped message array the
  * B-layer tool pipeline consumes. Returns null when the request carries no
  * tool semantics, so callers keep the legacy flat-prompt path untouched.
@@ -364,6 +408,7 @@ module.exports = {
   protocolFromPath,
   normalizeGeminiRequest,
   normalizeOpenAIChat,
+  liftAnthropicSystemMessages,
   backfillToolResultIds,
   geminiTextFrame,
   geminiThoughtFrame,

@@ -2077,6 +2077,35 @@ const PROMPT_CACHE_MAX = 32;
  * @param {object} [promptRuntimeOpts] - Runtime prompt selection context
  * @returns {string} Complete system prompt
  */
+/**
+ * 追加「回答偏好」段落（反馈进化，见 services/feedbackEvolution）。
+ *
+ * 刻意放在 `_promptCache` **之外**追加：缓存 key 里没有偏好内容，若把段落写进缓存值，
+ * 规则一更新就得等缓存条目被淘汰才生效；放这里则每轮现拼，缓存值也保持「同一组入参
+ * 出同一串字节」的纯函数语义。段落在末尾追加，顺带吃到 end-salience。
+ *
+ * 任何异常都原样返回 prompt —— 提示词组装失败不该拖垮整轮对话。
+ *
+ * @param {string} prompt
+ * @returns {string}
+ */
+function _withLearnedPreferences(prompt) {
+  try {
+    const { isFlagEnabled } = require('./flagRegistry');
+    if (!isFlagEnabled('KHY_FEEDBACK_PROMPT_INJECT')) {
+      return prompt;
+    }
+    const { buildLearnedBlockSync } = require('./feedbackEvolution');
+    const block = buildLearnedBlockSync();
+    if (!block) {
+      return prompt;
+    }
+    return `${prompt}\n\n${block}`;
+  } catch {
+    return prompt;
+  }
+}
+
 async function makeSystemPrompt(
   baseSecurity = '',
   modelInfo = {},
@@ -2380,7 +2409,7 @@ async function makeSystemPrompt(
 
     const cached = _promptCache.get(cacheKey);
     if (cached) {
-      return cached;
+      return _withLearnedPreferences(cached);
     }
 
     // Stable-prefix mode (DESIGN-ARCH-047, KHY_STABLE_PREFIX=1, default OFF):
@@ -2683,7 +2712,7 @@ async function makeSystemPrompt(
 
     const cached = _promptCache.get(cacheKey);
     if (cached) {
-      return cached;
+      return _withLearnedPreferences(cached);
     }
 
     // ── Legacy prompt for local models ──
@@ -2754,7 +2783,7 @@ async function makeSystemPrompt(
     }
   }
 
-  return fullPrompt;
+  return _withLearnedPreferences(fullPrompt);
 }
 
 function buildFlatConversation(systemPrompt, messages) {

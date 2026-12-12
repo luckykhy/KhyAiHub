@@ -197,4 +197,5 @@ module.exports = {
   PROVIDER_PREFIXES,
   COMPOSITE_RE,
   PREFIXED_RE,
+  looksLikeModelTag: _looksLikeModelTag,
 };

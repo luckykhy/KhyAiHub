@@ -232,7 +232,7 @@ function record(adapterKey, opts = {}) {
   }
 
   state.adapters[key] = entry;
-  _persist();
+  setImmediate(_persist);
   return entry;
 }
 
