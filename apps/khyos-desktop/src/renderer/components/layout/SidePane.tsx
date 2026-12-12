@@ -189,6 +189,15 @@ export function SidePane({ visible, tabs, activeTabId, hasSessions, width, onOpe
                   : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
               }`}
               onClick={() => onTabSelect(tab.id)}
+              tabIndex={0}
+              role="tab"
+              aria-selected={activeTabId === tab.id}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onTabSelect(tab.id)
+                }
+              }}
             >
               {/* 脏点：内置编辑器有未保存更改（关闭/切走前会先确认） */}
               {tab.dirty && (

@@ -1,12 +1,14 @@
 // khy-canary: Khy-20261102-299-VS1CK7JM
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { MarkdownRenderer } from './MarkdownRenderer'
+import { MarkdownInline, MarkdownRenderer } from './MarkdownRenderer'
 import { ThinkingBlock } from './ThinkingBlock'
 import { MessageProcess } from './MessageProcess'
 import type { DesktopTurnTranscript } from '../../../shared/desktopTranscript'
 import { parseFailureCard } from './failureCard'
 import type { FailureCardFields } from './failureCard'
+import { parseFailureNotice } from './failureNotice'
+import type { FailureNotice, FailureNoticeLine } from './failureNotice'
 import { ChatEmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { SkeletonBubble } from '../ui/Skeleton'
@@ -15,7 +17,9 @@ import { useTicker } from '../ui/useTicker'
 import { useAppDispatch, useAppSelector } from '../../state/store'
 import { useChatIdentity } from '../../shared/chatIdentity'
 import { requestRetry, selectMessageReasoning } from '../../state/messageSlice'
-import type { Message as StoreMessage } from '../../state/messageSlice'
+import type { Message as StoreMessage, MessageAttachment } from '../../state/messageSlice'
+import { ImagePreviewDialog, type ComposerAttachment } from '../composer/AttachmentList'
+import { ATTACHMENT_ICON, type AttachmentKind } from '../composer/attachmentKind'
 import {
   useSessionLoadSignal,
   useSessionLoadError,
@@ -46,6 +50,8 @@ interface Message {
   /** 思维链折叠块是否显示（settings.showReasoning；缺省 true = 显示）。 */
   showReasoning?: boolean
   error?: string
+  /** 用户轮附件快照（live 内存；见 messageSlice.MessageAttachment）。 */
+  attachments?: MessageAttachment[]
 }
 
 // 网关把失败包装成 success:true 的正文（如 CLI 桥接返回 "API Error: ..."），
@@ -89,7 +95,19 @@ function renderHintText(hint: string, keyPrefix: string): ReactNode[] {
 // 网关失败卡片：后端 failureCardModel 渲染的框线文本（为终端对齐设计）进聊天
 // 气泡会被 Markdown 揉碎——单换行不换行、宽体字符撑歪边框。渲染层把同一张卡
 // 解析回结构化字段（parseFailureCard），用真卡片呈现；解析失败走原有正文渲染。
-function FailureCardView({ card, raw }: { card: FailureCardFields; raw: string }) {
+// 冷却剩余秒数按消息落下的时刻起算、每秒刷新。后端只给快照 N，实时递减在视图层。
+function CooldownHint({ seconds }: { seconds: number }) {
+  const now = useTicker(true, 1000)
+  const anchorRef = useRef(now)
+  const remaining = Math.max(0, seconds - Math.floor((now - anchorRef.current) / 1000))
+  return (
+    <span className="text-xs text-warning-text leading-relaxed tabular-nums">
+      该通道此前失败，处于冷却中（剩余 {remaining} 秒）——这是缓存跳过，不是新的上游拒绝
+    </span>
+  )
+}
+
+function FailureCardView({ card, raw, extra }: { card: FailureCardFields; raw: string; extra?: ReactNode }) {
   const dispatch = useAppDispatch()
   const lastPrompt = useAppSelector((s: { message: { lastPrompt: string } }) => s.message.lastPrompt)
   const [copied, setCopied] = useState(false)
@@ -109,25 +127,34 @@ function FailureCardView({ card, raw }: { card: FailureCardFields; raw: string }
           <span className="flex-1 min-w-0 text-sm font-medium text-destructive leading-relaxed break-words">
             {card.title}
           </span>
-          <span className="shrink-0 px-1.5 py-0.5 rounded border border-destructive/40 font-mono text-[10px] leading-none text-destructive/80">
-            {card.code}
-          </span>
+          {card.code && (
+            <span className="shrink-0 px-1.5 py-0.5 rounded border border-destructive/40 font-mono text-[10px] leading-none text-destructive/80">
+              {card.code}
+            </span>
+          )}
         </div>
 
         <div className="pl-6 min-w-0 space-y-1.5">
-          <div className="flex items-center gap-2 flex-wrap text-sm">
-            <span className="font-mono text-destructive">{card.channel || '未知通道'}</span>
-            {card.statusCode > 0 && (
-              <span className="px-1.5 rounded bg-destructive/15 font-mono text-[10px] text-destructive/80">
-                HTTP {card.statusCode}
-              </span>
-            )}
-            {card.virtualSkip && (
-              <span className="text-xs text-warning leading-relaxed">
-                该通道此前失败，处于冷却中——这是缓存跳过，不是新的上游拒绝
-              </span>
-            )}
-          </div>
+          {/* 信封可能根本没有 cause（零尝试）：此时没有通道可点名，宁可整行不出现，
+              也不印「未知通道」——那是在没有事实的地方造一个事实。 */}
+          {(card.channel || card.statusCode > 0 || card.virtualSkip) && (
+            <div className="flex items-center gap-2 flex-wrap text-sm">
+              <span className="font-mono text-destructive">{card.channel}</span>
+              {card.statusCode > 0 && (
+                <span className="px-1.5 rounded bg-destructive/15 font-mono text-[10px] text-destructive/80">
+                  HTTP {card.statusCode}
+                </span>
+              )}
+              {card.virtualSkip &&
+                (card.cooldownSeconds > 0 ? (
+                  <CooldownHint seconds={card.cooldownSeconds} />
+                ) : (
+                  <span className="text-xs text-warning-text leading-relaxed">
+                    该通道此前失败，处于冷却中——这是缓存跳过，不是新的上游拒绝
+                  </span>
+                ))}
+            </div>
+          )}
           {card.reason && (
             <div className="text-sm text-foreground/80 leading-relaxed break-words">{card.reason}</div>
           )}
@@ -181,6 +208,8 @@ function FailureCardView({ card, raw }: { card: FailureCardFields; raw: string }
           </div>
         )}
 
+        {extra}
+
         <div className="flex items-center gap-2 pt-0.5">
           {canRetry && (
             <button
@@ -202,6 +231,87 @@ function FailureCardView({ card, raw }: { card: FailureCardFields; raw: string }
         </div>
       </div>
     </div>
+  )
+}
+
+// 无框线失败通知：信封首屏 + 「真实失败原因」墙 + 下一步指引。后端为终端排版写成
+// 一行一条，直接进 Markdown 会被软换行揉成一句、并被 `- ` 那行吞成一个列表项（见
+// failureNotice.ts 顶部说明）。这里把已解析出的结构按行落成卡片：首屏复用失败卡片的
+// 版式（同一套边框/机器码/重试），墙与指引逐行展开，段标题自带分组。
+function NoticeLines({ lines }: { lines: FailureNoticeLine[] }) {
+  return (
+    <div className="pl-6 space-y-1">
+      {lines.map((line, i) => {
+        const key = `n${i}`
+        if (line.kind === 'section') {
+          return (
+            <div
+              key={key}
+              className={`text-xs font-semibold leading-relaxed pt-1 ${line.warn ? 'text-warning-text' : 'text-foreground-muted'}`}
+            >
+              {line.text}
+            </div>
+          )
+        }
+        if (line.kind === 'bullet' || line.kind === 'arrow') {
+          return (
+            <div key={key} className="flex gap-1.5 text-sm leading-relaxed">
+              <span
+                className={`shrink-0 select-none ${line.kind === 'arrow' ? 'text-destructive' : 'text-foreground-subtle'}`}
+              >
+                {line.kind === 'arrow' ? '→' : '·'}
+              </span>
+              <span className="min-w-0 break-words text-foreground/80">
+                <MarkdownInline text={line.text} />
+              </span>
+            </div>
+          )
+        }
+        return (
+          <div key={key} className="text-sm leading-relaxed break-words text-foreground/80">
+            <MarkdownInline text={line.text} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function FailureNoticeView({ notice, raw }: { notice: FailureNotice; raw: string }) {
+  const { head } = notice
+  // 首屏字段映射到失败卡片的同一套形状：一个版式、一套重试/复制按钮，不再长第二张脸。
+  const card: FailureCardFields = {
+    title: head.title,
+    code: head.code,
+    channel: head.channel,
+    statusCode: head.statusCode,
+    reason: head.reason,
+    virtualSkip: false,
+    cooldownSeconds: 0,
+    actions: head.hints,
+    alternatives: [],
+    noiseCount: 0,
+    noiseNames: [],
+    resumable: false,
+  }
+
+  return (
+    <FailureCardView
+      card={card}
+      raw={raw}
+      extra={
+        head.routing || notice.lines.length > 0 ? (
+          <>
+            {head.routing && (
+              <div className="pl-6 text-xs text-foreground-muted leading-relaxed break-words">
+                路由：{head.routing}
+              </div>
+            )}
+            {notice.lines.length > 0 && <NoticeLines lines={notice.lines} />}
+          </>
+        ) : null
+      }
+    />
   )
 }
 
@@ -286,6 +396,80 @@ function formatElapsedSec(sec: number): string {
   return `${Math.floor(sec / 60)} 分 ${String(sec % 60).padStart(2, '0')} 秒`
 }
 
+// ── 用户轮附件回显 ─────────────────────────────────────────────────────────
+// 附件此前在发送那一刻被丢弃：既不进用户气泡（无回显）也不进 aiSend 载荷
+// （模型看不到图）。现在 Composer 把快照挂到消息上，这里负责把它画出来：
+// 图片是 80px 缩略图（dataUrl 优先，缺失时按路径经主进程再读一次——重载会话
+// 与读取失败的兜底），点击走 AttachmentList 的同一只灯箱；非图片是纯 chip，
+// 没有本地文件预览能力就不装作有。
+function AttachmentThumb({ att, onOpen }: { att: MessageAttachment; onOpen: () => void }) {
+  const [src, setSrc] = useState<string | undefined>(att.dataUrl)
+  useEffect(() => {
+    if (src) return
+    const api = (window as unknown as {
+      __KHYOS__?: { readImageDataUrl?: (p: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }> }
+    }).__KHYOS__
+    if (!api?.readImageDataUrl) return
+    let cancelled = false
+    void api.readImageDataUrl(att.path)
+      .then((res) => {
+        if (!cancelled && res?.ok && res.dataUrl) setSrc(res.dataUrl)
+      })
+      .catch(() => { /* 读不出来就保持无图状态，chip 已诚实标注 */ })
+    return () => { cancelled = true }
+  }, [att.path, src])
+  if (!src) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface text-xs text-foreground-muted">
+        <Icon name="image" size={12} />
+        <span>{att.name}</span>
+      </span>
+    )
+  }
+  return (
+    <button
+      onClick={onOpen}
+      className="rounded-lg overflow-hidden border border-border hover:border-input-border-focused transition-colors"
+      title={`查看 ${att.name}`}
+    >
+      <img src={src} alt={att.name} className="h-20 w-20 object-cover" />
+    </button>
+  )
+}
+
+function UserAttachmentStrip({ attachments }: { attachments: MessageAttachment[] }) {
+  const [preview, setPreview] = useState<ComposerAttachment | null>(null)
+  return (
+    <>
+      <div className="pl-10 mt-2 flex flex-wrap gap-2 justify-end">
+        {attachments.map((att) =>
+          att.kind === 'image' ? (
+            <AttachmentThumb
+              key={att.id}
+              att={att}
+              onOpen={() => setPreview({ id: att.id, name: att.name, path: att.path, size: 0, kind: 'image' })}
+            />
+          ) : (
+            <span
+              key={att.id}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface text-xs text-foreground-muted"
+              title={att.path}
+            >
+              <Icon
+                name={ATTACHMENT_ICON[att.kind as AttachmentKind] ?? 'file'}
+                size={12}
+                className="shrink-0"
+              />
+              <span>{att.name}</span>
+            </span>
+          )
+        )}
+      </div>
+      {preview && <ImagePreviewDialog attachment={preview} onClose={() => setPreview(null)} />}
+    </>
+  )
+}
+
 // 首字未到时的等待卡：请求已发出，模型还没吐出第一个字（也还没有思维链 /
 // 工具动作），消息区此前是一片空白 —— 用户分不清「在跑」还是「卡死」。
 // 时间从消息落下的时刻算起，秒数每秒刷新；不定长进度条只表达「仍在前推」。
@@ -312,7 +496,7 @@ function WaitingCard({ startedAt, label }: { startedAt: number; label?: string }
           ))}
         </span>
         {elapsed >= 60 && (
-          <span className="text-xs text-warning ml-auto">耗时较长，可点「停止」中断</span>
+          <span className="text-xs text-warning-text ml-auto">耗时较长，可点「停止」中断</span>
         )}
       </div>
       <div className="relative h-0.5 overflow-hidden bg-brand/15">
@@ -362,6 +546,8 @@ export function MessageBubble({ message }: { message: Message }) {
   // 网关失败卡片：正文里带框线卡片块时改走结构化卡片渲染（解析不出走原路，
   // 模型自己画的 ASCII 框不会被劫持——判据见 parseFailureCard 的标题签名）。
   const parsedCard = !isUser ? parseFailureCard(message.content) : null
+  // 没有框线的失败通知（信封首屏 + 失败墙 + 指引）走同一套卡片，只是正文逐行展开。
+  const parsedNotice = !isUser && !parsedCard ? parseFailureNotice(message.content) : null
 
   return (
     // 消息流去表格化：此前每条消息一条通栏分隔线（border-b），读感像表格行
@@ -433,30 +619,59 @@ export function MessageBubble({ message }: { message: Message }) {
           失败消息（status==='error'，或网关把错误包装成正文的 "API Error:..."）
           渲染为错误卡片而不是普通正文。 */}
       {expanded && (
-        <div className={`text-sm text-foreground pl-10 ${isUser ? 'flex justify-end' : ''}`}>
-          {waitingFirstToken ? (
-            <WaitingCard startedAt={message.timestamp} label={turnPhaseLabel} />
-          ) : hideEmptyStreamingBody ? null : message.role === 'assistant' && parsedCard ? (
-            <div className="space-y-2 max-w-[85%]">
-              <FailureCardView card={parsedCard.card} raw={message.content} />
-              {parsedCard.rest ? (
-                <MarkdownRenderer content={parsedCard.rest} isStreaming={message.isStreaming} />
-              ) : null}
-            </div>
-          ) : message.role === 'assistant' && (message.failed || /^API Error:/i.test(message.content)) ? (
-            <ErrorCard message={message} />
-          ) : (
-            <MarkdownRenderer
-              content={message.content}
-              isStreaming={message.isStreaming}
-              className={isUser ? 'khy-user-bubble max-w-[85%] rounded-xl bg-surface px-4 py-2.5 break-words' : ''}
-            />
+        <>
+          <div className={`text-sm text-foreground pl-10 ${isUser ? 'flex justify-end' : ''}`}>
+            {waitingFirstToken ? (
+              <WaitingCard startedAt={message.timestamp} label={turnPhaseLabel} />
+            ) : hideEmptyStreamingBody ? null : message.role === 'assistant' && parsedCard ? (
+              <div className="space-y-2 max-w-[85%]">
+                <FailureCardView card={parsedCard.card} raw={message.content} />
+                {parsedCard.rest ? (
+                  <MarkdownRenderer content={parsedCard.rest} isStreaming={message.isStreaming} />
+                ) : null}
+              </div>
+            ) : message.role === 'assistant' && parsedNotice ? (
+              <div className="max-w-[85%]">
+                <FailureNoticeView notice={parsedNotice} raw={message.content} />
+              </div>
+            ) : message.role === 'assistant' && (message.failed || /^API Error:/i.test(message.content)) ? (
+              <ErrorCard message={message} />
+            ) : (
+              <MarkdownRenderer
+                content={message.content}
+                isStreaming={message.isStreaming}
+                className={isUser ? 'khy-user-bubble max-w-[85%] rounded-xl bg-surface px-4 py-2.5 break-words' : ''}
+              />
+            )}
+          </div>
+          {/* 附件回显挂在正文块下面（仅用户轮）：正文为空、只有图片的消息也要能显示。 */}
+          {isUser && message.attachments && message.attachments.length > 0 && (
+            <UserAttachmentStrip attachments={message.attachments} />
           )}
-        </div>
+        </>
       )}
     </div>
   )
 }
+
+// 长会话流式更新时，messages 数组每来一个 chunk 就变一次；未变化的行不应
+// 跟着重新解析 Markdown / 重排 transcript / 重画工具面板。按字段比较：
+// 正在流式的那条 content 在变，仍会重渲染；其余行直接跳过。
+const MessageBubbleRow = memo(MessageBubble, (prev, next) => {
+  const a = prev.message
+  const b = next.message
+  return a.id === b.id
+    && a.content === b.content
+    && a.role === b.role
+    && a.timestamp === b.timestamp
+    && a.isStreaming === b.isStreaming
+    && a.failed === b.failed
+    && a.error === b.error
+    && a.reasoning === b.reasoning
+    && a.transcript === b.transcript
+    && a.showReasoning === b.showReasoning
+    && a.attachments === b.attachments
+})
 
 export function MessageList({ onQuickAction, composer, onRetryLoad, showReasoning = true, controlCard, controlPending = false }: {
   onQuickAction?: (prompt: string) => void
@@ -504,7 +719,7 @@ export function MessageList({ onQuickAction, composer, onRetryLoad, showReasonin
   const messageRows = messages
     .filter((msg) => msg.role !== 'system')
     .map((msg) => (
-    <MessageBubble
+    <MessageBubbleRow
       key={msg.id}
       message={{
         id: msg.id,
@@ -517,6 +732,7 @@ export function MessageList({ onQuickAction, composer, onRetryLoad, showReasonin
         reasoning: selectMessageReasoning({ message: { messages } }, msg.id),
         transcript: msg.transcript,
         showReasoning,
+        attachments: msg.attachments,
       } as Message}
     />
   ))

@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-287-33K8PPXC
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { SkeletonList } from '../ui/Skeleton'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // 进程监视器（窗口菜单 → 进程监视器；ZCode M1 processMonitor 的 khy-os 等效实现）。
@@ -98,7 +99,10 @@ export function ProcessMonitorDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {!info ? (
-          <div className="px-4 py-6 text-sm text-foreground-muted">正在读取进程状态…</div>
+          <div role="status" aria-live="polite" aria-busy="true" className="p-3">
+            <span className="sr-only">正在读取进程状态</span>
+            <SkeletonList rows={4} />
+          </div>
         ) : !info.ok ? (
           <div className="px-4 py-6 text-sm text-destructive">{info.error || '进程状态不可用'}</div>
         ) : (

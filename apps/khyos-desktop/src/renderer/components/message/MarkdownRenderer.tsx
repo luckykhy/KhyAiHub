@@ -1,8 +1,8 @@
 ﻿// khy-canary: Khy-20261102-298-1H8SDCX4
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { useCodeDisplaySettings } from './useCodeDisplaySettings'
-import { parseMarkdown } from './markdown/parser'
+import { parseInline, parseMarkdown } from './markdown/parser'
 import type { Block, Inline } from './markdown/parser'
 
 interface MarkdownRendererProps {
@@ -25,11 +25,12 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  // 高亮关闭时输出纯文本行；开启时输出着色后的行内容。行容器 div 统一在
-  // 渲染处生成，保证「有行号 / 无行号」两条路的行高完全一致。
-  const lines: React.ReactNode[] = highlight
-    ? highlightCode(code, language)
-    : code.split('\n')
+  // 解析是纯函数，但长会话里被重渲染会反复跑。按 content 缓存：
+  // 流式那条每 chunk 只解析新内容，其余消息的行完全复用。
+  const lines: React.ReactNode[] = useMemo(
+    () => (highlight ? highlightCode(code, language) : code.split('\n')),
+    [highlight, code, language]
+  )
 
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-card-border">
@@ -109,7 +110,7 @@ function highlightTS(code: string): React.ReactNode[] {
       const before = line.slice(0, commentIndex)
       const comment = line.slice(commentIndex)
       parts.push(<span key={key++}>{highlightTokens(before, keywords, types)}</span>)
-      parts.push(<span key={key++} className="text-foreground-muted italic">{comment}</span>)
+      parts.push(<span key={key++} className="text-terminal-fg/60 italic">{comment}</span>)
     } else {
       parts.push(highlightTokens(line, keywords, types))
     }
@@ -129,13 +130,13 @@ function highlightTokens(text: string, keywords: string[], types: string[]): Rea
     if (space) {
       parts.push(<span key={key++}>{space}</span>)
     } else if (string) {
-      parts.push(<span key={key++} className="text-green-400">{string}</span>)
+      parts.push(<span key={key++} className="text-terminal-green">{string}</span>)
     } else if (number) {
-      parts.push(<span key={key++} className="text-yellow-400">{number}</span>)
+      parts.push(<span key={key++} className="text-terminal-yellow">{number}</span>)
     } else if (keyword) {
-      parts.push(<span key={key++} className="text-fuchsia-400 font-medium">{keyword}</span>)
+      parts.push(<span key={key++} className="text-terminal-magenta font-medium">{keyword}</span>)
     } else if (type) {
-      parts.push(<span key={key++} className="text-cyan-400">{type}</span>)
+      parts.push(<span key={key++} className="text-terminal-cyan">{type}</span>)
     } else if (other) {
       parts.push(<span key={key++}>{other}</span>)
     }
@@ -155,7 +156,7 @@ function highlightPython(code: string): React.ReactNode[] {
       const before = line.slice(0, commentIndex)
       const comment = line.slice(commentIndex)
       parts.push(<span key={key++}>{highlightPyTokens(before, keywords)}</span>)
-      parts.push(<span key={key++} className="text-foreground-muted italic">{comment}</span>)
+      parts.push(<span key={key++} className="text-terminal-fg/60 italic">{comment}</span>)
     } else {
       parts.push(highlightPyTokens(line, keywords))
     }
@@ -175,11 +176,11 @@ function highlightPyTokens(text: string, keywords: string[]): React.ReactNode {
     if (space) {
       parts.push(<span key={key++}>{space}</span>)
     } else if (string) {
-      parts.push(<span key={key++} className="text-green-400">{string}</span>)
+      parts.push(<span key={key++} className="text-terminal-green">{string}</span>)
     } else if (number) {
-      parts.push(<span key={key++} className="text-yellow-400">{number}</span>)
+      parts.push(<span key={key++} className="text-terminal-yellow">{number}</span>)
     } else if (keyword) {
-      parts.push(<span key={key++} className="text-fuchsia-400 font-medium">{keyword}</span>)
+      parts.push(<span key={key++} className="text-terminal-magenta font-medium">{keyword}</span>)
     } else if (other) {
       parts.push(<span key={key++}>{other}</span>)
     }
@@ -190,10 +191,10 @@ function highlightPyTokens(text: string, keywords: string[]): React.ReactNode {
 function highlightBash(code: string): React.ReactNode[] {
   return code.split('\n').map((line) => {
     if (line.startsWith('$')) {
-      return <><span className="text-success">$</span>{line.slice(1)}</>
+      return <><span className="text-terminal-green">$</span>{line.slice(1)}</>
     }
     if (line.startsWith('#')) {
-      return <span className="text-foreground-muted italic">{line}</span>
+      return <span className="text-terminal-fg/60 italic">{line}</span>
     }
     return line
   })
@@ -415,9 +416,22 @@ function renderBlock(block: Block, key: string, compact = false): React.ReactNod
   }
 }
 
+/**
+ * 按一行 Markdown 的行内语法渲染（不建段落、不解析块级）。
+ *
+ * 失败通知那条路把正文按行拆开逐个渲染 —— 行结构是保住了，但行里还有 `命令`、
+ * 链接、裸 URL，交给纯文本就退化成一堆死字。这里复用同一套 inline 解析，保证
+ * 「拆行」不等于「丢掉格式」。
+ */
+export function MarkdownInline({ text }: { text: string }) {
+  return <>{renderInline(parseInline(text))}</>
+}
+
 export function MarkdownRenderer({ content, isStreaming, className = '' }: MarkdownRendererProps) {
-  const blocks = parseMarkdown(content)
-  const cls = className ? `message-body text-foreground ${className}` : 'message-body text-foreground'
+  const blocks = useMemo(() => parseMarkdown(content), [content])
+  // break-words：长 URL / 长路径 / 连续标识符在窄列里必须能折行，否则整段正文
+  // 被撑出横向滚动条（2026-12-11 UI 审计）。
+  const cls = className ? `message-body text-foreground break-words ${className}` : 'message-body text-foreground break-words'
 
   return (
     <div className={cls}>

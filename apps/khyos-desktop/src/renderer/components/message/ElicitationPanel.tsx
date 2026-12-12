@@ -1,6 +1,8 @@
 // khy-canary: Khy-20261102-296-79MZ89V2
 import { useEffect, useRef, useState } from 'react'
 import type { CollaborationAction, CollaborationRequest, CollaborationResponse } from '../../../shared/collaboration'
+import type { ToolDiff } from '../../../shared/toolDiff'
+import { DiffViewer } from './DiffViewer'
 import {
   buildBatchItemDecisions,
   buildCollaborationResponse,
@@ -31,6 +33,8 @@ interface ElicitationPanelProps {
   submitting?: boolean
   expired?: boolean
   submitError?: string
+  /** 审批前预览：host 由工具参数+磁盘前态算好的红绿 diff（可选）。 */
+  previewDiff?: ToolDiff
 }
 
 const SCOPE_LABEL: Record<string, string> = {
@@ -55,7 +59,64 @@ function previewText(value: unknown): string {
   }
 }
 
-export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDismiss, submitting = false, expired = false, submitError }: ElicitationPanelProps) {
+// 审批请求的 presentation.diffPreview 有两种代际：v1 是 unknown（多半是字符串），
+// v2 是 PresentationEvidence[]。后者按 kind 分行渲染，别把结构化证据再拍成一大坨 JSON；
+// 认不出的条目仍原样透传，不猜。
+function DiffPreviewEvidence({ value }: { value: unknown }) {
+  if (!Array.isArray(value)) {
+    return <pre className="whitespace-pre-wrap break-all text-foreground-muted mt-1">{previewText(value)}</pre>
+  }
+  return (
+    <div className="mt-1 space-y-1">
+      {value.map((entry, i) => {
+        if (!entry || typeof entry !== 'object') {
+          return <div key={i} className="break-all text-foreground-muted">{previewText(entry)}</div>
+        }
+        const e = entry as Record<string, unknown>
+        if (e.kind === 'diff-summary') {
+          return (
+            <div key={i} className="flex items-center gap-2">
+              <span className="text-foreground-muted">{String(e.summary || '改动')}</span>
+              {typeof e.additions === 'number' && <span className="text-success-text">+{e.additions}</span>}
+              {typeof e.deletions === 'number' && <span className="text-destructive">-{e.deletions}</span>}
+            </div>
+          )
+        }
+        if (e.kind === 'file-list') {
+          return (
+            <div key={i} className="space-y-0.5">
+              {(Array.isArray(e.files) ? e.files : []).map((file, j) => (
+                <div key={j} className="break-all text-foreground-muted">{previewText(file)}</div>
+              ))}
+            </div>
+          )
+        }
+        if (e.kind === 'test-result') {
+          return (
+            <div key={i} className="text-foreground-muted">
+              {String(e.suite || '测试')}：{String(e.passed ?? 0)}/{String(e.total ?? 0)} 通过
+              {Number(e.failed) > 0 ? `，失败 ${String(e.failed)}` : ''}
+            </div>
+          )
+        }
+        if (e.kind === 'artifact-ref') {
+          return (
+            <div key={i} className="break-all text-foreground-muted">
+              附件：{previewText(e.ref)}{e.mediaType ? ` (${String(e.mediaType)})` : ''}
+            </div>
+          )
+        }
+        return (
+          <pre key={i} className="whitespace-pre-wrap break-all text-foreground-muted">
+            {previewText(e.kind === 'text' ? e.text : entry)}
+          </pre>
+        )
+      })}
+    </div>
+  )
+}
+
+export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDismiss, submitting = false, expired = false, submitError, previewDiff }: ElicitationPanelProps) {
   const legacyQuestions = questions || []
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, unknown>>({})
@@ -196,7 +257,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
           <span className="rounded bg-surface-hover px-2 py-0.5 text-xs text-foreground-muted">协作预览</span>
         )}
         {remaining !== null && (
-          <span className={`text-xs tabular-nums ${remaining <= 30 ? 'text-warning' : 'text-foreground-muted'}`}>
+          <span className={`text-xs tabular-nums ${remaining <= 30 ? 'text-warning-text' : 'text-foreground-muted'}`}>
             {remaining > 0 ? `剩余 ${formatCollaborationCountdown(remaining)}` : '已到期'}
           </span>
         )}
@@ -234,7 +295,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
                     <button
                       key={option.id}
                       disabled={submitting}
-                      onClick={() => selectCanonicalOption(canonicalCurrent.questionId, option.id, canonicalCurrent.multiSelect)}
+                      aria-pressed={selected} onClick={() => selectCanonicalOption(canonicalCurrent.questionId, option.id, canonicalCurrent.multiSelect)}
                       className={`w-full text-left px-3 py-2.5 rounded-lg border transition-all text-sm ${
                         selected
                           ? 'border-brand bg-selected text-foreground'
@@ -259,12 +320,12 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
                 <div>
                   <button
                     disabled={submitting}
-                    onClick={() => { setCustomActive(true); setAnswers((previous) => ({ ...previous, [canonicalCurrent.questionId]: '' })) }}
+                    aria-pressed={customActive} onClick={() => { setCustomActive(true); setAnswers((previous) => ({ ...previous, [canonicalCurrent.questionId]: '' })) }}
                     className={`w-full text-left px-3 py-2.5 rounded-lg border text-sm ${
                       customActive ? 'border-brand bg-selected text-foreground' : 'border-card-border bg-card hover:bg-surface-hover text-foreground/80'
                     }`}
                   >
-                    Other（自定义回答）
+                    其他（自定义回答）
                   </button>
                   {customActive && (
                     <input
@@ -308,13 +369,17 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
             </div>
           )}
 
+          {!isClarification && !isBatch && previewDiff && (
+            <DiffViewer diff={previewDiff} embedded defaultExpanded />
+          )}
+
           {!isClarification && !isBatch && (
             <div className="rounded-lg border border-card-border bg-card px-3 py-2 text-xs space-y-1">
               <div><span className="text-foreground-muted">工具：</span>{requestView?.tool}</div>
               <div><span className="text-foreground-muted">目标：</span><span className="break-all">{requestView?.target}</span></div>
               <div><span className="text-foreground-muted">风险：</span>{requestView?.risk}{requestView?.irreversible ? ' · 不可逆' : ''}</div>
               {request && collaborationDiffPreview(request) !== undefined && (
-                <pre className="whitespace-pre-wrap break-all text-foreground-muted mt-1">{previewText(collaborationDiffPreview(request))}</pre>
+                <DiffPreviewEvidence value={collaborationDiffPreview(request)} />
               )}
             </div>
           )}
@@ -325,6 +390,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
                 <button
                   key={action.id}
                   disabled={submitting}
+                  aria-pressed={selectedActionId === action.id}
                   onClick={() => {
                     if (isBatch && action.decision === 'allow') {
                       respondAction(action, undefined, request.items.map((item) => item.itemId))
@@ -358,7 +424,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
           )}
 
           {(submitting || submitError || expired) && (
-            <div className={`text-xs ${submitError ? 'text-warning' : 'text-foreground-muted'}`} role="status">
+            <div className={`text-xs ${submitError ? 'text-warning-text' : 'text-foreground-muted'}`} role="status">
               {submitting ? '正在提交，等待宿主确认…' : submitError || '该确认已过期，可重新提交查询状态。'}
             </div>
           )}
@@ -399,7 +465,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
                 <button
                   key={index}
                   disabled={submitting}
-                  onClick={() => handleLegacySelect(legacyCurrent.id, option)}
+                  aria-pressed={answers[legacyCurrent.id] === option} onClick={() => handleLegacySelect(legacyCurrent.id, option)}
                   className={`w-full text-left px-3 py-2.5 rounded-lg border transition-all text-sm ${
                     answers[legacyCurrent.id] === option
                       ? 'border-brand bg-selected text-foreground'
@@ -440,7 +506,7 @@ export function ElicitationPanel({ questions, request, onSubmit, onRespond, onDi
               </button>
             </div>
           </div>
-          <div className="mt-3 text-xs text-foreground-muted">使用 Tab / 上下键选择，回车或空格选中</div>
+          <div className="mt-3 text-xs text-foreground-muted">使用 Tab 选择，回车或空格确认</div>
         </div>
       )}
     </div>

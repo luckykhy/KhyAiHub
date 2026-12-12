@@ -24,8 +24,13 @@ export const SESSION_LIST_RETRY_DELAYS_MS: readonly number[] = [1200, 4000, 9000
  * 渲染层安全网：preload 的 IPC 调用本身没有超时，host 挂死时 promise 永不
  * settle。与消息区同一思路 —— 这是兜底，不是正常路径的一环；成功与失败
  * 两条路径都会清掉它。
+ *
+ * **必须大于 main 侧单次预算**（main/index.ts 的 SESSION_LIST_TIMEOUT_MS =
+ * 12s）。main 是 12s 不响就如实返回失败、并由这里接手退避重试；若安全网反过来
+ * 更短，main 的真实失败原因永远到不了用户眼前，只会被一句「host 无响应」盖掉
+ * （2026-12-09 的形态：main 串行重试把 settle 推到 40s，安全网 25s 抢先开火）。
  */
-export const SESSION_LIST_TIMEOUT_MS = 25_000
+export const SESSION_LIST_TIMEOUT_MS = 20_000
 
 /** 侧栏任务区当前该渲染什么。 */
 export type SessionListView = 'loading' | 'error' | 'empty' | 'list'
@@ -98,13 +103,17 @@ export function describeSessionListError(raw: string | null): {
 /**
  * 标题兜底：会话标题为空或占位符时，用首条用户消息的前 40 字顶上
  * （与 AppLayout 的映射口径一致，抽出来是为了两处不会漂）。
+ *
+ * 回退出来的首条消息常常是整段提问，侧栏一行放不下 —— 统一截到 40 字，
+ * 与 Composer 提及列表的 30 字口径同一个理由（都把长标题撑成一面墙）。
  */
 export function resolveSessionTitle(session: {
   title?: string
   firstUserMessage?: string
 }): string {
   const first = extractHumanUserText(session.firstUserMessage)
-  return sanitizeSessionTitle(session.title, first)
+  const title = sanitizeSessionTitle(session.title, first)
+  return title.length > 40 ? `${title.slice(0, 40)}…` : title
 }
 
 /**

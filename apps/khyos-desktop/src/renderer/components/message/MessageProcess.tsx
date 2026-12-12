@@ -29,7 +29,14 @@ export function MessageProcess({ transcript }: { transcript?: DesktopTurnTranscr
         <details className="rounded-lg border border-border/50 bg-surface/60 px-3 py-2 text-xs">
           <summary className="cursor-pointer select-none text-foreground-muted">
             上下文信息
-            {context.model ? <span className="ml-2 font-mono text-foreground/70">{context.model}</span> : null}
+            {context.model ? (
+              <span className="ml-2 font-mono text-foreground/70">
+                {context.model}
+                {context.modelSource ? (
+                  <span className="ml-1 text-foreground-muted">({context.modelSource})</span>
+                ) : null}
+              </span>
+            ) : null}
           </summary>
           <div className="mt-2 space-y-1.5 text-foreground/70">
             {context.systemPromptPresent === true ? (

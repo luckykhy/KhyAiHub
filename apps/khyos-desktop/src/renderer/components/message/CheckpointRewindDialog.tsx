@@ -56,7 +56,7 @@ export function CheckpointRewindDialog({ visible, onClose, onConfirm }: { visibl
               <div className="p-3 bg-success/10 rounded-xl border border-success/20">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-success" />
-                  <span className="text-sm font-medium text-success">可安全撤销</span>
+                  <span className="text-sm font-medium text-success-text">可安全撤销</span>
                   <span className="text-xs text-foreground-muted ml-auto">{safeToUndo} 个文件</span>
                 </div>
                 <div className="text-xs text-foreground-muted">这些文件未被外部修改，可以安全撤销</div>

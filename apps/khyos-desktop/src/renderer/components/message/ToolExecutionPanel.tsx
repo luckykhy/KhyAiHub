@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/Icon'
 import { useTicker } from '../ui/useTicker'
 import type { ToolExecution } from '../../state/toolExecutionSlice'
+import { previewContentsFromToolInput } from '../../../shared/toolDiff'
 import { DiffViewer } from './DiffViewer'
 
 type ToolFamily = 'terminal' | 'read' | 'write' | 'search' | 'fetch' | 'other'
@@ -142,23 +143,39 @@ function RunningBar() {
 }
 
 function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
-  const [expanded, setExpanded] = useState(execution.status === 'running')
+  const family = familyOf(execution.name)
+  // 完成后的写人类卡片带 diff 时默认展开：用户点开工具卡要看的正是「改了什么」。
+  const [expanded, setExpanded] = useState(
+    execution.status === 'running' || (family === 'write' && !!execution.diff),
+  )
   const [copied, setCopied] = useState(false)
   const now = useTicker(execution.status === 'running', 500)
 
   // icon 字段此前无消费方（渲染只用 color/bg/label），已随装饰字符一并删除
   const statusConfig = {
     pending: { color: 'text-foreground-muted', bg: 'bg-foreground/20', label: '等待中' },
-    running: { color: 'text-warning', bg: 'bg-warning/20', label: '运行中' },
-    success: { color: 'text-success', bg: 'bg-success/20', label: '完成' },
+    running: { color: 'text-warning-text', bg: 'bg-warning/20', label: '运行中' },
+    success: { color: 'text-success-text', bg: 'bg-success/20', label: '完成' },
     error: { color: 'text-destructive', bg: 'bg-destructive/20', label: '失败' },
     cancelled: { color: 'text-foreground-muted', bg: 'bg-foreground/20', label: '已取消' },
   }
 
   const status = statusConfig[execution.status]
-  const family = familyOf(execution.name)
   const verb = verbOf(execution.name, family)
   const target = targetOf(execution)
+
+  // 旧会话/弱后端只有 rows：用参数补全文，高亮视图仍可用（Edit 只能还原被替换片段）。
+  const paramContents = execution.diff &&
+    (execution.diff.beforeContent === undefined || execution.diff.afterContent === undefined)
+    ? previewContentsFromToolInput(execution.name, execution.input)
+    : null
+  const viewDiff = execution.diff && paramContents
+    ? {
+        ...execution.diff,
+        ...(execution.diff.beforeContent === undefined ? { beforeContent: paramContents.beforeContent } : {}),
+        ...(execution.diff.afterContent === undefined ? { afterContent: paramContents.afterContent } : {}),
+      }
+    : execution.diff
 
   // 历史会话里的执行只有 startedAt、没有 completedAt：那时显示 null 而不是
   // 一个「0.0s」的假耗时。运行中按 0.5s 心跳刷新，停下即停表。
@@ -184,7 +201,7 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
   })
 
   const copyText = execution.result ?? execution.error ?? JSON.stringify(execution.input, null, 2)
-  const handleCopy = async (e: React.MouseEvent) => {
+  const handleCopy = async (e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation()
     await navigator.clipboard.writeText(copyText)
     setCopied(true)
@@ -207,7 +224,7 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
         </span>
         {execution.diff && (
           <span className="text-xs tabular-nums shrink-0" title="本次改动行数">
-            {execution.diff.added > 0 && <span className="text-success">+{execution.diff.added}</span>}
+            {execution.diff.added > 0 && <span className="text-success-text">+{execution.diff.added}</span>}
             {execution.diff.added > 0 && execution.diff.removed > 0 && ' '}
             {execution.diff.removed > 0 && <span className="text-destructive">-{execution.diff.removed}</span>}
           </span>
@@ -216,8 +233,13 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
         <span className={`text-xs shrink-0 ${status.color}`}>{status.label}</span>
         <span
           role="button"
+          tabIndex={0}
+          aria-label="复制结果"
           onClick={handleCopy}
-          className="text-xs text-foreground-muted hover:text-foreground px-1 shrink-0"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') handleCopy(e)
+          }}
+          className="text-xs text-foreground-muted hover:text-foreground px-1 shrink-0 rounded focus:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           title="复制结果"
         >
           {copied ? <Icon name="check" size={12} /> : '复制'}
@@ -233,7 +255,7 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
             <div className="rounded-lg bg-input overflow-hidden">
               {/* 命令行用 $ 前缀独占一行：多行脚本也按原文换行，不做词法着色 */}
               <div className="px-2.5 py-2 font-mono text-xs text-foreground whitespace-pre-wrap break-all">
-                <span className="text-success select-none">$ </span>
+                <span className="text-success-text select-none">$ </span>
                 {terminalCommand || '（未提供命令参数）'}
               </div>
               <div className="border-t border-card-border px-2.5 py-2 font-mono text-xs max-h-48 overflow-auto">
@@ -263,7 +285,7 @@ function ToolExecutionItem({ execution }: { execution: ToolExecution }) {
                   ))}
                 </div>
               )}
-              {execution.diff && <DiffViewer diff={execution.diff} embedded />}
+              {viewDiff && <DiffViewer diff={viewDiff} embedded />}
               {execution.error ? (
                 <div className="text-xs font-mono text-destructive/80 bg-destructive/10 rounded-lg p-2 max-h-48 overflow-auto">
                   <pre className="whitespace-pre-wrap break-all">{execution.error}</pre>
@@ -305,6 +327,9 @@ export function ToolExecutionPanel({ messageId }: { messageId: string }) {
   // 一闪而过——用户看不到 agent 到底干过什么，而「看得见在干活」正是本面板的
   // 存在理由。清空交给下一轮提问（Composer 的 beginToolTurn）与切换会话。
   const running = executions.filter(e => activeIds.includes(e.id)).length
+  // 全部结束后若还有失败项，面板头不能继续显示绿色完成点 —— 那会让「本轮所有
+  // 工具都失败」看起来像成功（2026-12-11 UI 审计）。失败数取 status==='error'。
+  const failed = executions.filter(e => e.status === 'error').length
 
   if (executions.length === 0) return null
 
@@ -314,10 +339,10 @@ export function ToolExecutionPanel({ messageId }: { messageId: string }) {
         onClick={() => setCollapsed(!collapsed)}
         className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-surface-hover transition-colors"
       >
-        <span className={`w-2 h-2 rounded-full ${running > 0 ? 'bg-warning animate-pulse' : 'bg-success'}`} />
+        <span className={`w-2 h-2 rounded-full ${running > 0 ? 'bg-warning animate-pulse' : failed > 0 ? 'bg-destructive' : 'bg-success'}`} />
         <span className="font-medium text-foreground">{running > 0 ? (turnPhaseLabel || '正在执行') : '工具执行'}</span>
         <span className="text-xs text-foreground-muted">
-          {running > 0 ? `${running} 个进行中` : `${executions.length} 个`}
+          {running > 0 ? `${running} 个进行中` : failed > 0 ? `${executions.length} 个 · ${failed} 个失败` : `${executions.length} 个`}
         </span>
         <span className="text-xs text-foreground-muted ml-auto">{collapsed ? '展开' : '收起'}</span>
       </button>

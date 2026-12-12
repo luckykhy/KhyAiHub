@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
+import { SkeletonList } from '../ui/Skeleton'
 import { BranchSwitcher } from './BranchSwitcher'
 
 // Result contract of main's git:status handler (git status --porcelain=v1
@@ -213,9 +214,9 @@ export function GitPanel() {
 
       <div className="flex-1 overflow-auto">
         {state.phase === 'loading' && (
-          <div className="flex flex-col items-center justify-center h-full text-center px-8 animate-fade-in">
-            <Spinner size="md" />
-            <p className="text-sm text-foreground-muted mt-3">正在读取当前工作区的 Git 状态和文件改动。</p>
+          <div role="status" aria-live="polite" aria-busy="true" className="p-3 animate-fade-in">
+            <span className="sr-only">正在读取当前工作区的 Git 状态和文件改动</span>
+            <SkeletonList rows={5} />
           </div>
         )}
 

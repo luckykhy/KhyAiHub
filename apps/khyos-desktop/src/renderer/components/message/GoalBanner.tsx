@@ -15,9 +15,9 @@ export function GoalBanner({ goal, status = 'idle', onSetGoal, onCancel }: GoalB
   const statusConfig = {
     idle: { color: 'text-foreground-muted', bg: 'bg-foreground/5', label: '' },
     running: { color: 'text-brand', bg: 'bg-brand/10', label: '执行中' },
-    checking: { color: 'text-warning', bg: 'bg-warning/10', label: '目标校验中' },
-    complete: { color: 'text-success', bg: 'bg-success/10', label: '目标已完成，任务结束' },
-    incomplete: { color: 'text-warning', bg: 'bg-warning/10', label: '目标未完成，任务继续' },
+    checking: { color: 'text-warning-text', bg: 'bg-warning/10', label: '目标校验中' },
+    complete: { color: 'text-success-text', bg: 'bg-success/10', label: '目标已完成，任务结束' },
+    incomplete: { color: 'text-warning-text', bg: 'bg-warning/10', label: '目标未完成，任务继续' },
     cancelled: { color: 'text-destructive', bg: 'bg-destructive/10', label: '目标校验已中断' },
   }
 

@@ -262,7 +262,7 @@ export function TitleBar({
             onClick={onBack}
             disabled={!canBack}
             className={`w-9 h-9 rounded-md flex items-center justify-center transition-colors ${
-              canBack ? 'hover:bg-surface-hover text-foreground/70 hover:text-foreground' : 'text-foreground/25 cursor-default'
+              canBack ? 'hover:bg-surface-hover text-foreground/70 hover:text-foreground' : 'text-foreground-subtle cursor-default'
             }`}
             title={canBack ? '后退（上一个会话）' : '后退：没有更早的会话'}
             aria-label="后退"
@@ -273,7 +273,7 @@ export function TitleBar({
             onClick={onForward}
             disabled={!canForward}
             className={`w-9 h-9 rounded-md flex items-center justify-center transition-colors ${
-              canForward ? 'hover:bg-surface-hover text-foreground/70 hover:text-foreground' : 'text-foreground/25 cursor-default'
+              canForward ? 'hover:bg-surface-hover text-foreground/70 hover:text-foreground' : 'text-foreground-subtle cursor-default'
             }`}
             title={canForward ? '前进（下一个会话）' : '前进：没有更新的会话'}
             aria-label="前进"

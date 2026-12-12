@@ -136,10 +136,21 @@ interface WorkspaceSidebarProps {
   sessionError?: string
   // 会话列表正在加载（含自动重试中）—— 用于骨架态与「重试」按钮的禁用态。
   sessionLoading?: boolean
+  // 当前是第几次拉取（1 = 首拉）、总上限（含首拉）—— 进度文案「第 n/m 次」用
+  sessionLoadAttempt?: number
+  sessionLoadMaxAttempts?: number
   // 手动重试入口（错误态的「重试」按钮）。AppLayout 负责真正的重新拉取。
   onReloadTasks?: () => void
   // 正在进行的对话（它的快照还没落盘，列表里没有它）。置顶渲染，搜索同样参与过滤。
   inFlightTask?: Task | null
+  // 正在流式生成的会话 id（续写老会话时那一行本来就在列表里，inFlightTask 刻意
+  // 不补 —— 人 2026-12-10 报障「发送后侧栏状态没有显示」）。命中的行亮脉动点 +
+  // 「生成中」徽标；空串 = 没有在生成。
+  streamingTaskId?: string
+  // 本轮阶段词（「等待模型响应」「执行工具」等）。真源与主区 WaitingCard 同一个
+  // （messageSlice.turnPhase），喂到这里是为了让侧栏那行跟右边说同一句话；空串
+  // 退回旧的「生成中」。
+  streamingPhaseLabel?: string
   // Panel width in px (drag-resizable, owned by AppLayout via usePanelWidth)
   width?: number
   // File-tree view: file click → AppLayout openFileTab (codeViewer tab)
@@ -160,8 +171,12 @@ export function WorkspaceSidebar({
   onSearchChange,
   sessionError = '',
   sessionLoading = false,
+  sessionLoadAttempt = 1,
+  sessionLoadMaxAttempts = 4,
   onReloadTasks,
   inFlightTask,
+  streamingTaskId = '',
+  streamingPhaseLabel = '',
   width,
   onOpenFile,
   workspaceEpoch = 0,
@@ -401,15 +416,32 @@ export function WorkspaceSidebar({
   }).__KHYOS__
 
   // 拉分组树（分组视图的数据源）。后端一次算好「组 + 每个会话的归属」。
-  const loadGroups = useCallback(async () => {
+  //
+  // 分组读的是 host 里的 SQLite（sessionGroupService），而一轮对话在跑时 host
+  // 正忙着转发模型请求：10s 超时会偶尔命中，于是侧栏顶上多一条「会话分组读取
+  // 超时」的错误条 —— 其实分组没坏，等这一轮过去就正常（2026-12-11 实测截图）。
+  // 这类失败先静默重试一次，仍失败才亮错误；成功时把上一次的错误清掉。
+  const groupsRetryRef = useRef<number | null>(null)
+  const loadGroupsRef = useRef<(attempt: number) => Promise<void>>(async () => {})
+  const loadGroups = useCallback(async (attempt = 0) => {
     const api = groupApi()
     if (!api?.listSessionGroups) {
       setGroupsError('分组功能不可用：宿主桥未注入分组接口，请重启应用')
       return
     }
+    const retryLater = (): boolean => {
+      if (attempt >= 1) return false
+      if (groupsRetryRef.current !== null) window.clearTimeout(groupsRetryRef.current)
+      groupsRetryRef.current = window.setTimeout(() => {
+        groupsRetryRef.current = null
+        void loadGroupsRef.current(attempt + 1)
+      }, 1500)
+      return true
+    }
     try {
       const res = await api.listSessionGroups(50)
       if (!res.ok) {
+        if (retryLater()) return
         setGroupsError(res.error || '读取会话分组失败：请查看导出日志排查 host 状态')
         return
       }
@@ -425,14 +457,30 @@ export function WorkspaceSidebar({
       setGroupAssignment(res.result?.assignment || {})
       setGroupsError('')
     } catch (err) {
+      if (retryLater()) return
       setGroupsError(`读取会话分组失败：${err instanceof Error ? err.message : String(err)}，请重试`)
     }
   }, [])
 
+  useEffect(() => {
+    loadGroupsRef.current = loadGroups
+  }, [loadGroups])
+
   // 分组视图每次进入都刷新一次（会话来源/归属可能已变），失败时保留上一次结果。
+  // 一轮对话收尾后会话才落库、系统组（今天/本周）的归属也跟着变，所以
+  // khy:sessions-changed 同样重读一次。
   useEffect(() => {
     if (viewMode !== 'grouped') return
     void loadGroups()
+    const onSessionsChanged = () => { void loadGroupsRef.current(0) }
+    window.addEventListener('khy:sessions-changed', onSessionsChanged)
+    return () => {
+      window.removeEventListener('khy:sessions-changed', onSessionsChanged)
+      if (groupsRetryRef.current !== null) {
+        window.clearTimeout(groupsRetryRef.current)
+        groupsRetryRef.current = null
+      }
+    }
   }, [viewMode, loadGroups])
 
   // 一次性迁移：旧 renderer localStorage 分组 → 后端 SQLite（[DESIGN-ARCH-183] §8）。
@@ -965,6 +1013,7 @@ export function WorkspaceSidebar({
             value={searchQuery}
             onChange={e => onSearchChange(e.target.value)}
             placeholder="筛选任务…"
+            aria-label="筛选任务"
             className="w-full bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:border-input-border-focused focus:outline-none transition-colors"
           />
           {searchQuery && (
@@ -999,14 +1048,14 @@ export function WorkspaceSidebar({
               disabled={sessionLoading}
               className="mt-4 px-3 py-1.5 rounded-md text-sm bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {sessionLoading ? '正在重试…' : '重试'}
+              {sessionLoading ? `正在重试会话列表（第 ${sessionLoadAttempt}/${sessionLoadMaxAttempts} 次）…` : '重试'}
             </button>
           </div>
         ) : sessionLoading && tasks.length === 0 && !searchQuery ? (
           <div className="flex flex-col items-center justify-center h-full text-foreground-muted text-sm py-12">
             <span className="mb-3 text-foreground-muted"><Icon name="search" size={32} /></span>
             <span className="font-medium">正在读取会话列表…</span>
-            <span className="text-xs text-foreground-muted mt-1">正在从本机会话库加载</span>
+            <span className="text-xs text-foreground-muted mt-1">{sessionLoadAttempt > 1 ? `正在从本机会话库加载（第 ${sessionLoadAttempt}/${sessionLoadMaxAttempts} 次尝试）` : '正在从本机会话库加载'}</span>
           </div>
         ) : filteredOrdered.length === 0 && !searchQuery && !visibleInFlight ? (
           <div className="flex flex-col items-center justify-center h-full text-foreground-muted text-sm py-12">
@@ -1035,7 +1084,7 @@ export function WorkspaceSidebar({
                       <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
                     </span>
                     <span className="text-sm font-medium truncate flex-1 text-foreground" title={visibleInFlight.title}>{visibleInFlight.title}</span>
-                    <span className="text-[11px] text-foreground-muted shrink-0">进行中</span>
+                    <span className="text-[11px] text-foreground-muted shrink-0">{streamingPhaseLabel || '进行中'}</span>
                   </div>
                 </div>
               </div>
@@ -1068,13 +1117,15 @@ export function WorkspaceSidebar({
             </div>
             {!collapsed && groupsError && viewMode === 'grouped' && (
               // 分组读不到时的显式失败态（不是静默退化成「没有分组」——
-              // 那会让用户以为分组被清空了）。
-              <div className="mx-3 mb-1 px-2.5 py-2 rounded-lg border border-border bg-surface-hover/40 text-[11px] text-foreground-muted leading-relaxed">
-                {groupsError}
+              // 那会让用户以为分组被清空了）。单行 + 独立重试按钮：
+              // 两行整段红字占掉四个会话行的高度，而这条错误本身多半是
+              // 一次超时，收尾后自己就恢复了。
+              <div className="mx-3 mb-1 flex items-center gap-2 rounded-lg border border-border bg-surface-hover/40 px-2.5 py-1.5 text-[11px] text-foreground-muted">
+                <span className="flex-1 truncate" title={groupsError}>{groupsError}</span>
                 <button
                   type="button"
                   onClick={() => void loadGroups()}
-                  className="ml-1 underline underline-offset-2 hover:text-foreground"
+                  className="shrink-0 rounded border border-border px-1.5 py-0.5 hover:text-foreground hover:bg-surface-hover"
                 >
                   重试
                 </button>
@@ -1294,18 +1345,30 @@ export function WorkspaceSidebar({
                                     压到 6px 的弱圆点 —— 50 行同尺寸灰点是纯噪音。
                                     外层槽位尺寸固定，激活切换时标题不跳。 */}
                                 <span aria-hidden="true" className="w-2.5 h-2.5 flex-shrink-0 flex items-center justify-center">
-                                  <span
-                                    className={`rounded-full transition-colors ${
-                                      activeTaskId === task.id
-                                        ? 'w-2.5 h-2.5 bg-brand ring-2 ring-brand/25'
-                                        : 'w-1.5 h-1.5 bg-foreground-subtle/40'
-                                    }`}
-                                  />
+                                  {streamingTaskId === task.id ? (
+                                    // 生成中：脉动点，与置顶 inFlight 行同一视觉语言
+                                    <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
+                                  ) : (
+                                    <span
+                                      className={`rounded-full transition-colors ${
+                                        activeTaskId === task.id
+                                          ? 'w-2.5 h-2.5 bg-brand ring-2 ring-brand/25'
+                                          : 'w-1.5 h-1.5 bg-foreground-subtle/40'
+                                      }`}
+                                    />
+                                  )}
                                 </span>
                                 <span className="text-sm font-medium truncate flex-1" title={task.title}>{task.title}</span>
+                                {streamingTaskId === task.id && (
+                                  <span className="text-[11px] text-foreground-muted shrink-0">
+                                    {streamingPhaseLabel || '生成中'}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-xs text-foreground-muted mt-1 pl-5">
-                                {formatTime(task.updatedAt)}
+                                {/* 在跑的这行不显示快照时间：快照要等这一轮收尾才写盘，
+                                    一直挂着「19 小时前」看着就像侧栏没跟上（2026-12-11 报障）。 */}
+                                {streamingTaskId === task.id ? '进行中' : formatTime(task.updatedAt)}
                               </div>
                             </button>
 

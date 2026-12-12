@@ -31,39 +31,55 @@ import { createPetModelRenderer, type PetModelRenderer } from './petModelRendere
 import { isPlateLike } from './petAssetShape'
 import type { PetForm } from './petForms'
 import type { PetCharacterId } from './petFortune'
-import { realisticGlb, realisticTurntable } from './petRealisticAssets'
-import femaleGlb from '@/assets/pet/models/khy-pet-female.glb?inline'
-import maleGlb from '@/assets/pet/models/khy-pet-male.glb?inline'
-import femaleRelief from '@/assets/pet/models/khy-pet-female-relief.glb?inline'
-import maleRelief from '@/assets/pet/models/khy-pet-male-relief.glb?inline'
-import koiRelief from '@/assets/pet/models/khy-pet-koi-relief.glb?inline'
-import femaleTurntable from '@/assets/pet/models/khy-pet-female-turntable.png?inline'
-import maleTurntable from '@/assets/pet/models/khy-pet-male-turntable.png?inline'
 import femaleFallback from '@/assets/pet/khy-pet-female-idle-cutout.png'
 import maleFallback from '@/assets/pet/khy-pet-male-idle-cutout.png'
 import koiFallback from '@/assets/pet/khy-pet-koi-idle-cutout.png'
 
 export type { PetForm } from './petForms'
 
+// 模型与转盘图都是 base64 内联（file:// 下不能 fetch），体积大。改成非 eager
+// 的 glob：每个资产各成一个按需 chunk，只有当前角色/形态真正用到时才加载。
+// 此前静态 import 会把 ~9MB 全部钉进桌宠 chunk，延后挂载也只能整体等它。
+const INLINE_MODEL_MAP = import.meta.glob('../../assets/pet/models/*.glb', {
+  import: 'default',
+  query: '?inline',
+}) as Record<string, () => Promise<string>>
+const INLINE_SHEET_MAP = import.meta.glob('../../assets/pet/models/*-turntable.png', {
+  import: 'default',
+  query: '?inline',
+}) as Record<string, () => Promise<string>>
+
+function pickInline(map: Record<string, () => Promise<string>>, fileName: string) {
+  for (const key of Object.keys(map)) {
+    if (key.endsWith('/' + fileName)) return map[key]
+  }
+  return null
+}
+
+async function loadInline(map: Record<string, () => Promise<string>>, fileName: string): Promise<string | null> {
+  const loader = pickInline(map, fileName)
+  return loader ? loader() : null
+}
+
 /**
- * 每个角色各形态用哪份资产。
+ * 每个角色各形态用哪份资产（只存文件名，字节按需加载）。
  *
  * 锦鲤目前只有立绘浮雕（定妆照烘出来的），Q 版 3D 模型与转盘序列都还没做 ——
  * 那两格写 null，`model` 形态落到静态立绘，卡片据此标「3D 模型待生成」，
  * 不能把形态名说成用户看到的画面之外的东西。
  */
-const CHARACTER_ASSETS: Record<
+const CHARACTER_FILES: Record<
   PetCharacterId,
   { model: string | null; relief: string; turntable: string | null; still: string }
 > = {
-  female: { model: femaleGlb, relief: femaleRelief, turntable: femaleTurntable, still: femaleFallback },
-  male: { model: maleGlb, relief: maleRelief, turntable: maleTurntable, still: maleFallback },
-  koi: { model: null, relief: koiRelief, turntable: null, still: koiFallback },
+  female: { model: 'khy-pet-female.glb', relief: 'khy-pet-female-relief.glb', turntable: 'khy-pet-female-turntable.png', still: femaleFallback },
+  male: { model: 'khy-pet-male.glb', relief: 'khy-pet-male-relief.glb', turntable: 'khy-pet-male-turntable.png', still: maleFallback },
+  koi: { model: null, relief: 'khy-pet-koi-relief.glb', turntable: null, still: koiFallback },
 }
 
 /** 该角色有没有真 3D Q 版模型（卡片据此提示「3D 模型待生成」）。 */
 export function hasModelAssets(characterId: PetCharacterId): boolean {
-  return CHARACTER_ASSETS[characterId].model !== null
+  return CHARACTER_FILES[characterId].model !== null
 }
 
 export interface KhyPetModelProps {
@@ -127,18 +143,39 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
   // 其实不是）。换一块新画布是唯一干净的办法。
   const isRelief = form === 'relief'
   const isRealistic = form === 'realistic'
-  const assets = CHARACTER_ASSETS[characterId]
-  const glbData = isRelief
-    ? assets.relief
-    : isRealistic
-      ? realisticGlb(characterId)
-      : assets.model
-  const sheetData = isRelief
-    ? null
-    : isRealistic
-      ? realisticTurntable(characterId)
-      : assets.turntable
-  const stillSrc = assets.still
+  const files = CHARACTER_FILES[characterId]
+
+  // 当前角色/形态的字节按需加载：glbData 为 null 时主 effect 先走静态立绘，
+  // 数据到位后重跑。切换角色/形态会取消上一条加载的结果写入。
+  const [inlineAssets, setInlineAssets] = useState<{ glb: string | null; sheet: string | null }>({
+    glb: null,
+    sheet: null,
+  })
+  useEffect(() => {
+    let alive = true
+    setInlineAssets({ glb: null, sheet: null })
+    const glbFile = isRelief
+      ? files.relief
+      : isRealistic
+        ? `khy-pet-${characterId}-realistic.glb`
+        : files.model
+    const sheetFile = isRelief
+      ? null
+      : isRealistic
+        ? `khy-pet-${characterId}-realistic-turntable.png`
+        : files.turntable
+    Promise.all([
+      glbFile ? loadInline(INLINE_MODEL_MAP, glbFile) : Promise.resolve(null),
+      sheetFile ? loadInline(INLINE_SHEET_MAP, sheetFile) : Promise.resolve(null),
+    ])
+      .then(([glb, sheet]) => { if (alive) setInlineAssets({ glb, sheet }) })
+      .catch(() => { if (alive) setInlineAssets({ glb: null, sheet: null }) })
+    return () => { alive = false }
+  }, [characterId, form, isRelief, isRealistic, files.relief, files.model, files.turntable])
+
+  const glbData = inlineAssets.glb
+  const sheetData = isRelief ? null : inlineAssets.sheet
+  const stillSrc = files.still
   /** 画布身份：webgl = 这条路径要 WebGL 上下文；2d = 这条路径要 2D 上下文。 */
   const canvasKey = glbData ? 'webgl' : '2d'
 
@@ -183,9 +220,12 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
         // 按形状判，自转策略会自己从「轻摆」切回「整圈转」，渲染端不用跟着改。
         plateRef.current = isRelief || isPlateLike(scene.bounds)
         renderer = createPetModelRenderer(canvas, {
-          // 立绘定妆照四周留白多，相机拉近一点，角色才占得住 132px 的卡片；
-          // 真 3D 模型本身窄高，也要拉近一档才不至于缩成一小撮。
-          distanceFactor: isRelief ? 1.95 : isRealistic ? REALISTIC_DISTANCE_FACTOR : 2.1,
+          // 立绘浮雕的网格**已经按角色轮廓裁过**（build-pet-relief.py 删掉了整块背景的面），
+          // 包围盒里没有透明留白，剩下的取景浪费全在相机距离上：1.95 时角色只占画布
+          // 高度 62%，四周空出来的地方一旦没有卡片底色兜着，就还是「图被塞在框里」的观感。
+          // 1.42 → 约 85%（近平面 88%），轮廓贴到画布边缘，裁切感才出来；
+          // 留的这点余量是给轻摆/俯仰用的，耳朵尖不会被切掉。
+          distanceFactor: isRelief ? 1.42 : isRealistic ? REALISTIC_DISTANCE_FACTOR : 2.1,
         })
         renderer.setScene(scene)
       } catch {
@@ -251,8 +291,21 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
     window.addEventListener('resize', resize)
 
     let last = performance.now()
+    // 桌宠只是 132px 的小画布，没必要跟满 60fps：30fps 视觉上仍连续，
+    // CPU/GPU 直接减半；窗口不可见时整帧跳过（后台不空转）。
+    const FRAME_MS = 1000 / 30
+    let lastRender = 0
     const loop = (now: number) => {
       if (disposed) return
+      if (document.hidden) {
+        raf = requestAnimationFrame(loop)
+        return
+      }
+      if (now - lastRender < FRAME_MS) {
+        raf = requestAnimationFrame(loop)
+        return
+      }
+      lastRender = now
       const delta = Math.min(0.1, (now - last) / 1000)
       last = now
       const rotation = rotationRef.current
@@ -298,7 +351,7 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
       renderer?.dispose()
       if (sprite) sprite.src = ''
     }
-  }, [characterId, form])
+  }, [characterId, form, glbData, sheetData])
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     dragRef.current = { x: event.clientX, y: event.clientY, moved: false }
@@ -341,7 +394,9 @@ export function KhyPetModel({ characterId, form = 'relief', lucky = false, onAct
   // 换掉的话画布就不在 DOM 里，effect 拿不到 canvas、也就没法在换形态时
   // 重新初始化 —— 失败态会永久粘住（切回任何形态都不再渲染 3D）。
   return (
-    <div className={`relative h-[132px] w-[132px] ${className}`}>
+    // 画布保持正方形并水平居中：卡片比画布宽 28px（头部那排按钮要地方），
+    // 拉成非方形会把立绘横向拉宽 12% —— 一张要认得出人的图，形变比留白糟得多。
+    <div className={`relative mx-auto h-[132px] w-[132px] ${className}`}>
       <canvas
         key={canvasKey}
         ref={canvasRef}

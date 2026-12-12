@@ -1,7 +1,17 @@
 // khy-canary: Khy-20261102-295-19R4SMNY
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { languageForPath } from '../editor/editorLanguages'
 import { MAX_DIFF_ROWS, type DiffRow, type ToolDiff } from '../../../shared/toolDiff'
+
+// Monaco 已在依赖里，且必须先在本次加载里执行 monacoSetup 把 loader 指到本地
+// 模块（默认会去 CDN 拉，违反 RUNTIME-001 且离线不可用）。用 lazy 让聊天里
+// 不需要编辑器的工具结果完全不加载这 ~6MB。
+const LazyDiffEditor = lazy(async () => {
+  await import('../../monacoSetup')
+  const mod = await import('@monaco-editor/react')
+  return { default: mod.DiffEditor }
+})
 
 export interface ChangedFile {
   path: string
@@ -53,7 +63,7 @@ function DiffRowView({ row, dual }: { row: DiffRow; dual: boolean }) {
       )}
       <span
         className={`w-5 shrink-0 select-none text-center ${
-          isAdd ? 'text-success' : isDel ? 'text-destructive' : 'text-foreground-muted/50'
+          isAdd ? 'text-success-text' : isDel ? 'text-destructive' : 'text-foreground-muted/50'
         }`}
       >
         {isAdd ? '+' : isDel ? '-' : ' '}
@@ -81,9 +91,14 @@ export function DiffViewer({
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [showAll, setShowAll] = useState(false)
+  const [mode, setMode] = useState<'highlight' | 'rows'>('highlight')
   const dual = diff.rows.some((row) => typeof row.numNew === 'number')
   const shown = showAll ? diff.rows : diff.rows.slice(0, COLLAPSED_ROWS)
   const hidden = diff.rows.length - shown.length
+  // 全文只来自实时通道或参数兜底；缺失时诚实退回行视图。
+  const hasContents = typeof diff.beforeContent === 'string' && typeof diff.afterContent === 'string'
+  const highlight = hasContents && mode === 'highlight'
+  const editorHeight = Math.min(Math.max(160, diff.rows.length * 20), 480)
 
   return (
     <div className={embedded ? 'overflow-hidden rounded-lg border border-card-border' : 'khy-content-col my-3 overflow-hidden rounded-xl border border-card-border bg-card'}>
@@ -92,8 +107,18 @@ export function DiffViewer({
         <span className="flex-1 truncate text-xs text-foreground" title={diff.filePath}>
           {diff.filePath || '改动'}
         </span>
-        {diff.added > 0 && <span className="text-xs font-medium text-success">+{diff.added}</span>}
+        {diff.added > 0 && <span className="text-xs font-medium text-success-text">+{diff.added}</span>}
         {diff.removed > 0 && <span className="text-xs font-medium text-destructive">-{diff.removed}</span>}
+        {hasContents && (
+          <button
+            type="button"
+            onClick={() => setMode((v) => (v === 'highlight' ? 'rows' : 'highlight'))}
+            aria-pressed={highlight}
+            className="rounded px-1.5 py-0.5 text-xs text-foreground-muted hover:bg-surface-hover hover:text-foreground"
+          >
+            {highlight ? '逐行视图' : '高亮视图'}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -104,7 +129,33 @@ export function DiffViewer({
         </button>
       </div>
 
-      {expanded && (
+      {expanded && highlight && (
+        <div className="bg-card" style={{ height: editorHeight }}>
+          <Suspense
+            fallback={<div className="px-3 py-2 text-xs text-foreground-muted">正在加载语法高亮（Monaco 本地模块）…</div>}
+          >
+            <LazyDiffEditor
+              original={diff.beforeContent ?? ''}
+              modified={diff.afterContent ?? ''}
+              language={languageForPath(diff.filePath)}
+              theme="vs-dark"
+              options={{
+                readOnly: true,
+                originalEditable: false,
+                renderSideBySide: false,
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                fontSize: 12,
+                lineNumbers: 'on',
+                wordWrap: 'off',
+                automaticLayout: true,
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {expanded && !highlight && (
         <div className="overflow-x-auto bg-card">
           <div className="min-w-max py-1 font-mono text-xs leading-5">
             {shown.map((row, i) => (
@@ -120,7 +171,7 @@ export function DiffViewer({
               </button>
             )}
             {diff.truncated && (
-              <div className="px-3 py-0.5 text-warning">
+              <div className="px-3 py-0.5 text-warning-text">
                 改动过大，仅传输前 {MAX_DIFF_ROWS} 行（其余未显示）
               </div>
             )}
@@ -159,7 +210,7 @@ export function DiffSummary({
           </span>
           <span className="font-medium">本轮文件改动</span>
           <span className="text-xs text-foreground-muted">{files.length} 个文件</span>
-          {totalAdditions > 0 && <span className="text-xs text-success">+{totalAdditions}</span>}
+          {totalAdditions > 0 && <span className="text-xs text-success-text">+{totalAdditions}</span>}
           {totalDeletions > 0 && <span className="text-xs text-destructive">-{totalDeletions}</span>}
         </button>
         {onUndo && (
@@ -192,7 +243,7 @@ export function DiffSummary({
                   >
                     {file.path}
                   </button>
-                  {file.additions > 0 && <span className="text-xs text-success">+{file.additions}</span>}
+                  {file.additions > 0 && <span className="text-xs text-success-text">+{file.additions}</span>}
                   {file.deletions > 0 && <span className="text-xs text-destructive">-{file.deletions}</span>}
                   {file.diff && (
                     <button
