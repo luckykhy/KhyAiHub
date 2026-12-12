@@ -93,7 +93,14 @@ test('C2: 粘贴内容经主进程落盘成真实路径', () => {
 
   const handler = mainSrc.match(/ipcMain\.handle\('fs:saveClipboardFile'[\s\S]*?\n  \}\)/);
   assert.ok(handler, '应能找到 fs:saveClipboardFile 的处理函数');
-  assert.match(handler[0], /os\.tmpdir\(\)/, '粘贴内容应落在系统临时目录（不是仓库里）');
+  // 「落在系统临时目录（不是仓库里）」这条意图在 handler 迁到 clipboardSpoolDir()
+  // 之后仍然成立（该函数内部 path.join(os.tmpdir(), 'KhyOS-Desktop', 'clipboard')），
+  // 但断言不能只看 handler 正文里的 os.tmpdir()——那样重构一次就误报。
+  assert.match(handler[0], /clipboardSpoolDir\(\)|os\.tmpdir\(\)/, '粘贴内容应落在系统临时目录（不是仓库里）');
+  const spool = mainSrc.match(/function clipboardSpoolDir\(\)[^}]*\}/);
+  if (spool && /clipboardSpoolDir\(\)/.test(handler[0])) {
+    assert.match(spool[0], /os\.tmpdir\(\)/, 'clipboardSpoolDir 必须基于系统临时目录');
+  }
   assert.match(handler[0], /writeFile/, 'fs:saveClipboardFile 必须真的写文件');
 });
 

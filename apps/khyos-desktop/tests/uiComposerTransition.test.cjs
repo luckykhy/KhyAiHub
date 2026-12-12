@@ -52,7 +52,7 @@ test('G1: App.tsx 仍按 messageCount 切换两个 Composer 挂载点（0=卡片
 test('G2: 底部形态 outerClass 在非 reduced-motion 时挂 animate-slide-up（位置过渡，非瞬移）', () => {
   assert.match(
     composerSrc,
-    /: `bg-panel px-4 py-3\$\{reducedMotion \? '' : ' animate-slide-up'\}`/,
+    /: `relative bg-panel px-4 py-3\$\{reducedMotion \? '' : ' animate-slide-up'\}`/,
     '底部形态应在 reducedMotion 为假时挂 animate-slide-up 入场动画'
   );
 });
@@ -66,7 +66,7 @@ test('G2: 过渡只用 globals.css 既有工具类（不引动画库、不加依
 });
 
 test('G2: 卡片形态不挂入场动画（空态首页 ZC-ALIGN-005 E3 形态不变）', () => {
-  const m = composerSrc.match(/'bg-card rounded-xl ring-1 ring-card-border[^']*'/);
+  const m = composerSrc.match(/'relative bg-card rounded-xl ring-1 ring-card-border[^']*'/);
   assert.ok(m, '应能找到 card 形态 outerClass');
   assert.doesNotMatch(m[0], /animate-/, '卡片形态不应挂任何动画类');
 });

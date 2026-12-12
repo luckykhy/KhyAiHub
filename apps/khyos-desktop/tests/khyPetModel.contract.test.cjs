@@ -44,8 +44,12 @@ test('M1: 桌宠 3D 不引入 three.js（沿用手写 WebGL 约定）', () => {
 // ── M2: 真模型 + 内联加载 ───────────────────────────────────────
 
 test('M2: 模型是 GLB 且以 ?inline 内联（file:// 下 fetch 会被拒）', () => {
-  assert.match(modelSrc, /khy-pet-female\.glb\?inline/);
-  assert.match(modelSrc, /khy-pet-male\.glb\?inline/);
+  // 2026-12-11：改为非 eager glob（每个资产一个按需 chunk，首屏不再背 ~13MB）；
+  // 仍是 GLB + ?inline，只是加载时机从「模块求值」挪到「用到时」。
+  assert.match(modelSrc, /import\.meta\.glob\('\.\.\/\.\.\/assets\/pet\/models\/\*\.glb'/);
+  assert.match(modelSrc, /query: '\?inline'/);
+  assert.match(modelSrc, /khy-pet-female\.glb/);
+  assert.match(modelSrc, /khy-pet-male\.glb/);
   assert.match(modelSrc, /dataUrlToBytes/);
   assert.match(loaderSrc, /export function parseGlb/);
   assert.match(loaderSrc, /export function dataUrlToBytes/);
@@ -137,8 +141,9 @@ test('M7: 新测试文件登记进 package.json 的 test 脚本', () => {
 // 立绘形态 = 把定妆照烘成**带厚度的浮雕网格**：正面就是那张图，转起来有厚度。
 
 test('M8: 立绘浮雕形态存在且以 ?inline 内联', () => {
-  assert.match(modelSrc, /khy-pet-female-relief\.glb\?inline/);
-  assert.match(modelSrc, /khy-pet-male-relief\.glb\?inline/);
+  // 2026-12-11：同 M2，改为非 eager glob，文件名仍在 CHARACTER_FILES 里。
+  assert.match(modelSrc, /khy-pet-female-relief\.glb/);
+  assert.match(modelSrc, /khy-pet-male-relief\.glb/);
   for (const name of ['khy-pet-female-relief.glb', 'khy-pet-male-relief.glb']) {
     const p = join(projectRoot, 'src', 'renderer', 'assets', 'pet', 'models', name);
     assert.ok(existsSync(p), `缺少浮雕模型 ${name}`);
@@ -208,15 +213,17 @@ test('M9b: 真人资产走 import.meta.glob（缺资产时构建不能挂）', (
   assert.match(assetsSrc, /query: '\?inline'/);
   // 静态 import 会在文件不存在时把渲染层构建打挂 —— 不许出现
   assert.doesNotMatch(assetsSrc, /from '@\/assets\/pet\/models\/khy-pet-\w+-realistic\.glb'/);
-  // 缺资产时返回 null（不是 undefined、不是抛错）
-  assert.match(assetsSrc, /export function realisticGlb\(characterId: PetCharacterId\): string \| null/);
-  assert.match(assetsSrc, /export function realisticTurntable\(characterId: PetCharacterId\): string \| null/);
+  // 2026-12-11：非 eager。设置页只用 hasRealisticAssets 看键名，不该加载 7MB 字节。
+  assert.doesNotMatch(assetsSrc, /eager: true/);
   assert.match(assetsSrc, /export function hasRealisticAssets/);
+  // 缺资产时按「没有可用加载器」返回 false / null（不是抛错）
+  assert.match(assetsSrc, /!== null/);
 });
 
 test('M9c: 三路降级（GLB → 转盘 → 立绘），真人缺资产时不建 WebGL 上下文', () => {
-  assert.match(modelSrc, /realisticGlb\(characterId\)/);
-  assert.match(modelSrc, /realisticTurntable\(characterId\)/);
+  // 2026-12-11：具体资产按当前角色/形态走同一条 loadInline 通道（非 eager glob）。
+  assert.match(modelSrc, /loadInline\(INLINE_MODEL_MAP/);
+  assert.match(modelSrc, /loadInline\(INLINE_SHEET_MAP/);
   // 没有 GLB 可用时直接走静态立绘，别浪费一次 WebGL 初始化
   assert.match(modelSrc, /if \(glbData\)/);
   // 没有转盘序列可退时落回静态立绘（桌宠永不消失）

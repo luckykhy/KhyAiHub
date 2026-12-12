@@ -57,9 +57,11 @@ test('S1: 禁用态引用 --color-primary-disabled-bg / -fg 令牌', () => {
 test('S1: 禁用态保留 cursor-not-allowed，并补 aria-disabled 语义', () => {
   assert.match(sendButton[0], /disabled:cursor-not-allowed/, '禁用态必须保留 disabled:cursor-not-allowed');
   assert.match(sendButton[0], /aria-disabled=\{sendDisabled\}/, '按钮应带 aria-disabled={sendDisabled}');
+  // 2026-12-11：生成中不再整颗禁用 —— 有内容时按钮变成「加入队列」，
+  // 由 handleSend 的在途分支入队。禁用条件只剩「空输入且无附件」。
   assert.match(
     composerSrc,
-    /const sendDisabled = inFlight \|\| \(!input\.trim\(\) && attachments\.length === 0\)/,
+    /const sendDisabled = !input\.trim\(\) && attachments\.length === 0/,
     'sendDisabled 应与原 disabled 表达式同源（单一真源，避免两处漂移）'
   );
 });
