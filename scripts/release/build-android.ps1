@@ -45,6 +45,7 @@ param(
   [switch]$ApkOnly,
   [switch]$SkipVerify,
   [switch]$SkipBuild,
+  [switch]$Obfuscate,
   [string]$OutputDir,
   [string]$DistDir
 )
@@ -393,12 +394,25 @@ if (-not $SkipBuild) {
     Say-Fail "找不到 scripts\brand\sync-pet-assets.mjs —— 桌宠资产无法同步，拒绝继续打包"
   }
 
+  # Flutter's AOT symbol obfuscation. The symbol file must NOT ship inside the
+  # APK (that would hand back the names it just removed), so it stays under
+  # build\obfuscation\<canary> and is copied to dist next to mapping.txt.
+  $obfArgs = @()
+  if ($Obfuscate) {
+    $symbolsDir = Join-Path $appDir "build\obfuscation\$khyCanary"
+    New-Item -ItemType Directory -Force -Path $symbolsDir | Out-Null
+    $obfArgs = @('--obfuscate', "--split-debug-info=$symbolsDir")
+    Say-Info "obfuscate: dart symbols -> $symbolsDir"
+  }
+
   if (-not $AabOnly) {
-    $code = Invoke-ReleaseBuild @($flutter, 'build', 'apk', '--release', "--dart-define=KHY_CANARY=$khyCanary") 'flutter build apk --release'
+    $apkArgs = @($flutter, 'build', 'apk', '--release', "--dart-define=KHY_CANARY=$khyCanary") + $obfArgs
+    $code = Invoke-ReleaseBuild $apkArgs 'flutter build apk --release'
     if ($code -ne 0) { Say-Fail "flutter build apk --release failed (exit $code)" }
   }
   if (-not $ApkOnly) {
-    $code = Invoke-ReleaseBuild @($flutter, 'build', 'appbundle', '--release', "--dart-define=KHY_CANARY=$khyCanary") 'flutter build appbundle --release'
+    $aabArgs = @($flutter, 'build', 'appbundle', '--release', "--dart-define=KHY_CANARY=$khyCanary") + $obfArgs
+    $code = Invoke-ReleaseBuild $aabArgs 'flutter build appbundle --release'
     if ($code -ne 0) { Say-Fail "flutter build appbundle --release failed (exit $code)" }
   }
   Say-Ok "gradle build complete"
@@ -629,6 +643,24 @@ if ($mappingPath) {
   Say-Ok "mapping.txt -> $dest"
 } else {
   Say-Warn ("未找到 R8 mapping.txt（查过: {0}）——混淆堆栈将无法符号化、Play 反混淆无文件可传；确认 app 模块 minify 未被关闭后重跑可消除本条。" -f ($mappingCandidates -join ', '))
+}
+# Dart AOT symbols are the obfuscated build's private half: shipped with the
+# delivery (like mapping.txt) but never inside the APK, otherwise the names
+# --obfuscate removed would be handed straight back.
+if ($Obfuscate -and $khyCanary) {
+  $symbolsSrc = Join-Path $appDir "build\obfuscation\$khyCanary"
+  if (Test-Path $symbolsSrc) {
+    $symbolsDest = Join-Path $OutputDir "symbols\$khyCanary"
+    New-Item -ItemType Directory -Force -Path $symbolsDest | Out-Null
+    Copy-Item -Force (Join-Path $symbolsSrc '*') $symbolsDest
+    foreach ($f in Get-ChildItem $symbolsDest -File) {
+      $h = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash
+      Add-Content -Path $manifest -Value ("{0}  symbols/{1}/{2}" -f $h, $khyCanary, $f.Name)
+    }
+    Say-Ok "Dart symbols -> $symbolsDest"
+  } else {
+    Say-Warn "未找到 Dart symbols 目录（$symbolsSrc）——obfuscate 堆栈将无法符号化。"
+  }
 }
 # Canary faces in the receipt: the stamp line inside SHA256SUMS.txt witnesses
 # which delivery the hashes belong to; ledger.jsonl (gitignored, works/data) is
