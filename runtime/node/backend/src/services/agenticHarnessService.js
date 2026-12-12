@@ -1959,31 +1959,12 @@ function _buildLoopInput(packet) {
 
   // The scope plan is the planner's answer to "what should I read/search for
   // this task" — dropping it here is what bp-24 was: computed, then thrown away.
-  const scopePlan = packet.scopePlan;
-  if (scopePlan && scopePlan.readPlan) {
-    const scopeFiles = Array.isArray(scopePlan.readPlan.files) ? scopePlan.readPlan.files : [];
-    const scopeGreps =
-      scopePlan.searchPlan && Array.isArray(scopePlan.searchPlan.grepPatterns)
-        ? scopePlan.searchPlan.grepPatterns
-        : [];
-    if (scopeFiles.length > 0 || scopeGreps.length > 0) {
-      const lines = ['[System Context Scope]'];
-      if (scopeFiles.length > 0) {
-        lines.push('建议优先读取（这是够用的清单，不是候选清单）:');
-        scopeFiles.forEach((file, idx) => {
-          const reasons =
-            Array.isArray(file.reasons) && file.reasons.length > 0
-              ? ` — ${file.reasons.join('; ')}`
-              : '';
-          lines.push(`${idx + 1}. ${file.path}${reasons}`);
-        });
-      }
-      if (scopeGreps.length > 0) {
-        lines.push(`建议搜索: ${scopeGreps.join(', ')}`);
-      }
-      lines.push(`停止原因: ${scopePlan.readPlan.stopReason}; 置信度: ${scopePlan.readPlan.confidence}`);
-      sections.push(lines.join('\n'));
-    }
+  // Single renderer (`scopePlanBlock`) so the TUI's direct loop gets the same bytes.
+  const scopeBlock = require('./domain/session/contextScope/scopePlanBlock').renderScopePlanBlock(
+    packet.scopePlan
+  );
+  if (scopeBlock) {
+    sections.push(scopeBlock);
   }
 
   if (packet.contextRoute.route !== 'fits') {

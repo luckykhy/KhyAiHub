@@ -93,13 +93,80 @@ function _referenceScore(sf) {
 }
 
 /**
+ * Normalize a scope token: forward slashes, lower case, no leading `./`.
+ * @param {string} raw
+ * @returns {string}
+ */
+function _normScope(raw) {
+  return String(raw || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '')
+    .toLowerCase();
+}
+
+/** Escape a regexp special char. */
+function _escRe(ch) {
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Does a repo-relative file path fall inside the requested scope?
+ * A scope is a path prefix (`runtime/node/backend`) or a simple `*` glob.
+ * No scope → every file matches (byte-identical default).
+ * @param {string} rel
+ * @param {string|string[]} scope
+ * @returns {boolean}
+ */
+function _matchesScope(rel, scope) {
+  const list = Array.isArray(scope) ? scope : scope ? [scope] : [];
+  const scopes = list.map(_normScope).filter(Boolean);
+  if (!scopes.length) {
+    return true;
+  }
+  const r = _normalizeRel(rel).toLowerCase();
+  return scopes.some((g) => {
+    if (g.includes('*')) {
+      const re = new RegExp(`^${g.split('*').map(_escRe).join('.*')}$`);
+      return re.test(r);
+    }
+    return r === g || r.startsWith(g.endsWith('/') ? g : `${g}/`);
+  });
+}
+
+/**
+ * Keyword focus filter: matches the path or any declared symbol name.
+ * No focus → every file matches.
+ * @param {object} sf
+ * @param {string} focus
+ * @returns {boolean}
+ */
+function _matchesFocus(sf, focus) {
+  const needle = String(focus || '')
+    .trim()
+    .toLowerCase();
+  if (!needle) {
+    return true;
+  }
+  const rel = _normalizeRel(sf && sf.rel).toLowerCase();
+  if (rel.includes(needle)) {
+    return true;
+  }
+  const symbols = Array.isArray(sf && sf.symbols) ? sf.symbols : [];
+  return symbols.some((s) => String((s && s.name) || '').toLowerCase().includes(needle));
+}
+
+/**
  * Rank symbol files: entry-point files first (in declared order), then the rest
  * by descending reference score with a stable path tie-break.
  * @param {object} ctx
+ * @param {{scope?: string|string[], focus?: string}} [opts]
  * @returns {Array<object>} ordered symbolFiles
  */
-function _rankFiles(ctx) {
-  const symbolFiles = Array.isArray(ctx && ctx.symbolFiles) ? ctx.symbolFiles.slice() : [];
+function _rankFiles(ctx, opts = {}) {
+  const symbolFiles = (Array.isArray(ctx && ctx.symbolFiles) ? ctx.symbolFiles : []).filter(
+    (sf) => _matchesScope(sf && sf.rel, opts.scope) && _matchesFocus(sf, opts.focus)
+  );
   const det = (ctx && ctx.det) || {};
   const entryList =
     Array.isArray(det.entryPoints) && det.entryPoints.length
@@ -172,6 +239,8 @@ function _renderFileBlock(sf) {
  * @param {object} [opts]
  * @param {number} [opts.tokenBudget]  Token cap passed IN by the caller. The
  *                                     renderer never reads env for this.
+ * @param {string|string[]} [opts.scope] Path prefix / simple glob filter.
+ * @param {string} [opts.focus]         Keyword filter (path or symbol name).
  * @returns {{ text: string, fileCount: number, tokenCount: number, truncated: boolean }}
  */
 function renderRepoMap(ctx, opts) {
@@ -182,7 +251,7 @@ function renderRepoMap(ctx, opts) {
     const projectName = (ctx && ctx.projectName) || 'project';
     const tree = ctx && typeof ctx.tree === 'string' ? ctx.tree : '';
 
-    const ranked = _rankFiles(ctx);
+    const ranked = _rankFiles(ctx, { scope: options.scope, focus: options.focus });
     const totalFiles = ranked.length;
 
     // Header + directory-tree skeleton always lead the map.

@@ -23,7 +23,24 @@ function setKhyosDeps(deps = {}) {
   if (typeof deps.wsSend === 'function') {
     wsSend = deps.wsSend;
   }
+  // 一键部署已抽成独立叶子 ./khyosDeploy（主文件逼近 800 行改动门禁），
+  // 依赖（wsSend / spawn / 本机动作门控）在这里一次性透传过去。
+  require('./khyosDeploy').setKhyosDeployDeps({
+    wsSend: deps.wsSend,
+    spawn: deps.spawn,
+    isLocalActionsEnabled: _webLocalActionsEnabled,
+  });
 }
+
+// 一键部署叶子（ISO/工具链的获取与构建）。依赖由上面的 setKhyosDeps 透传。
+const {
+  handleKhyosDeploy,
+  stopKhyosDeploy,
+  _resolveKernelSrcDir,
+  _resolveQemu,
+  _cacheBuiltIso,
+  _makeDeployForwarder,
+} = require('./khyosDeploy');
 
 // 内核 agent 通道(COM2 ⇄ 宿主 KhyBridge ⇄ 项目网关)。懒 require:该模块只在函数体内
 // require 重量级依赖(proxyServer),顶层只剩 path。
@@ -751,6 +768,7 @@ function handleKhyosMcpGet(session, msg) {
 
 module.exports = {
   handleKhyosStart,
+  handleKhyosDeploy,
   handleKhyosInput,
   handleKhyosStop,
   handleKhyosDesktopStart,
@@ -760,8 +778,13 @@ module.exports = {
   handleKhyosMdOpen,
   handleKhyosTasksGet,
   handleKhyosMcpGet,
+  stopKhyosDeploy,
   stopKhyosDesktopStream,
   stopKhyosAgentChannel,
+  _resolveKernelSrcDir,
+  _resolveQemu,
+  _cacheBuiltIso,
+  _makeDeployForwarder,
   _khyosDesktopCaptureEnabled,
   _webDesktopInputEnabled,
   _mapBrowserKey,
