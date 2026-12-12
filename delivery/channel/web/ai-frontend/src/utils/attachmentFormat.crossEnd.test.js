@@ -27,7 +27,7 @@ import { attachmentFormat, FILE_FORMATS } from '@/utils/attachmentView';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // src/utils → src → ai-frontend → web → delivery → 仓库根
-const repoRoot = join(here, '..', '..', '..', '..', '..');
+const repoRoot = join(here, '..', '..', '..', '..', '..', '..');
 
 /**
  * 从源码里抠出 `['桶', ['ext', …]]` 形式的表，按 `表名` 起、到下一个顶层 `];` 止。

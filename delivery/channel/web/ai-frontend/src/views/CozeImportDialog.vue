@@ -47,7 +47,7 @@
       <KhyEmpty
         v-if="!busy && !entries.length"
         compact
-        icon-props="{ kind: 'shopping' }"
+        :icon-props="{ kind: 'shopping' }"
         :title="emptyText"
       />
 

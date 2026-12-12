@@ -163,6 +163,9 @@
         />
         <h2 class="khy-page-title">AI 对话</h2>
         <div class="chat-header-actions">
+          <el-button plain title="查看点评统计与系统学到的回答偏好" @click="openFeedbackInsight">
+            <el-icon><DataLine /></el-icon> 反馈
+          </el-button>
           <el-dropdown trigger="click" @command="handleExportCommand">
             <!-- 页头动作区统一按 default 尺寸:此前「导出」是 small,紧邻的
                  「可用模型」与两个 el-select 是 default,中等宽度下按钮高度不齐。 -->
@@ -743,6 +746,15 @@
                   </template>
                 </div>
                 <div v-if="msg.role === 'assistant' && !loading" class="chat-bubble-actions">
+                  <!-- 点评排在操作行最前：撤回/重做是「修正这一轮」，点赞/踩是「评价这一轮」，
+                       前者改变对话、后者只沉淀偏好，语义上更轻，放在最左不打断修正动作。 -->
+                  <MessageFeedbackActions
+                    :busy="feedbackState.isBusy(msg.id)"
+                    :rating="feedbackState.feedbackFor(msg.id)?.rating || null"
+                    @up="onFeedbackUp(msg)"
+                    @down="onFeedbackDown(msg)"
+                    @clear="onFeedbackClear(msg)"
+                  />
                   <el-button
                     text
                     size="small"
@@ -982,7 +994,7 @@
         <KhyEmpty
           v-if="!modelGroups.length && !modelsLoadError"
           compact
-          icon-props="{ kind: 'coins' }"
+          :icon-props="{ kind: 'coins' }"
           title="暂无可用模型"
           description="确认对应适配器已本地安装并登录，模型会自动出现在这里。"
         />
@@ -1073,6 +1085,21 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 点评：点「没用」才弹原因，且关闭弹窗仍记这次踩（见组件内 settled 的说明）。 -->
+    <MessageFeedbackDialog
+      v-model="feedbackDownVisible"
+      @submit="onFeedbackDownSubmit"
+    />
+    <FeedbackInsightDrawer
+      v-model="feedbackInsightVisible"
+      :error="feedbackStatsError"
+      :loading="feedbackStatsLoading"
+      :resetting="feedbackResetting"
+      :stats="feedbackStats"
+      @refresh="loadFeedbackStats()"
+      @reset="onFeedbackResetLearned"
+    />
   </div>
 </template>
 
@@ -1087,6 +1114,7 @@ import {
   onBeforeUnmount,
   markRaw,
   triggerRef,
+  watch,
   defineAsyncComponent,
 } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -1112,6 +1140,7 @@ import {
   FolderOpened,
   MoreFilled,
   QuestionFilled,
+  DataLine,
 } from '@element-plus/icons-vue';
 import request from '@/api/request';
 import { errorText } from '@/utils/serverErrorText';
@@ -1129,6 +1158,11 @@ import ChatInputBar from './components/ChatInputBar.vue';
 // [DESIGN-ARCH-163] D9 —— 已发送附件回显走认证 blob 通道（GET /api/ai/upload/:id
 // 只认 Bearer 头，裸 <img src>/<a href> 必然 401），并把缩略图/预览收进子组件。
 import MessageAttachment from './components/MessageAttachment.vue';
+// 回答点评（赞/踩）与反馈概览。三个小块都拆成子组件 + 一个 composable，
+// 原因见 useMessageFeedback 模块头（AIChat.vue 的体积基线装不下整块逻辑）。
+import MessageFeedbackActions from './components/MessageFeedbackActions.vue';
+import MessageFeedbackDialog from './components/MessageFeedbackDialog.vue';
+import FeedbackInsightDrawer from './components/FeedbackInsightDrawer.vue';
 import ToolDiffView from './components/ToolDiffView.vue';
 import ToolDiffSummary from './components/ToolDiffSummary.vue';
 import { readThumbsFlag, attachmentBadge, attachmentFormat } from '@/utils/attachmentView';
@@ -1200,6 +1234,7 @@ function cachedToolProgress(steps) {
 }
 import { parseToolOutputSections } from './toolOutputSections';
 import { useChatConversations } from '@/composables/useChatConversations';
+import { useMessageFeedback } from '@/composables/useMessageFeedback';
 import { useProjects } from '@/composables/useProjects';
 import { useGeolocation } from '@/composables/useGeolocation';
 import { useDaemonHealth } from '@/composables/useDaemonHealth';
@@ -1305,6 +1340,101 @@ const behavior = useBehaviorTracking({
   traceId: () => activeId.value,
 });
 const sidebarCollapsed = ref(false);
+
+// ── 回答点评（赞/踩）→ 反馈进化 ───────────────────────────────────────────────
+// 采集在这里，归纳在 services/feedbackEvolution（后端）。前端只负责「表达判断」与
+// 「把判断送出去」，不回读规则 —— 规则改了也不需要用户刷新页面。
+const feedbackState = useMessageFeedback();
+// 解构一次，让模板拿到的是 ref 本体（模板会自动解包 .value，不必到处写 .value）。
+const {
+  stats: feedbackStats,
+  statsLoading: feedbackStatsLoading,
+  statsError: feedbackStatsError,
+  feedbackFor: feedbackForMessage,
+  isBusy: feedbackIsBusy,
+  loadForConversation: loadFeedbackForConversation,
+  loadStats: loadFeedbackStats,
+  resetLearned: resetLearnedPreferences,
+} = feedbackState;
+// 正在填原因的「踩」目标；null = 没有待填的踩。
+const feedbackDownTarget = ref(null);
+const feedbackDownVisible = ref(false);
+const feedbackInsightVisible = ref(false);
+const feedbackResetting = ref(false);
+
+// 会话切换后回显已点评过的消息。放在 watch 里而不是每个加载分支各写一遍：
+// selectConversation / onProjectChange / 首屏恢复都会改 activeId，漏一处就回显不全。
+watch(
+  activeId,
+  (id) => {
+    void loadFeedbackForConversation(id);
+  },
+  { immediate: true }
+);
+
+// 这条回复是被哪句提问触发的 —— 存进点评里，管理员复盘时才知道上下文。
+function triggeringPromptOf(msg) {
+  const idx = messages.value.findIndex((m) => m.id === msg.id);
+  if (idx < 0) return '';
+  for (let i = idx - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user') return messages.value[i].content || '';
+  }
+  return '';
+}
+
+async function submitMessageRating(msg, rating, extra) {
+  const res = await feedbackState.submit(
+    msg,
+    rating,
+    {
+      conversationId: activeId.value,
+      routeMode: routeMode.value,
+      prompt: triggeringPromptOf(msg),
+    },
+    extra
+  );
+  if (!res.ok) showWarning(res.error || '点评提交失败');
+  return res;
+}
+
+function onFeedbackUp(msg) {
+  behavior.track('click', { messageId: msg.id, action: 'feedback-up' });
+  void submitMessageRating(msg, 'up');
+}
+
+function onFeedbackDown(msg) {
+  behavior.track('click', { messageId: msg.id, action: 'feedback-down' });
+  feedbackDownTarget.value = msg;
+  feedbackDownVisible.value = true;
+}
+
+function onFeedbackClear(msg) {
+  void submitMessageRating(msg, 'none');
+}
+
+async function onFeedbackDownSubmit(payload) {
+  const msg = feedbackDownTarget.value;
+  feedbackDownTarget.value = null;
+  if (!msg) return;
+  await submitMessageRating(msg, 'down', payload);
+}
+
+async function openFeedbackInsight() {
+  feedbackInsightVisible.value = true;
+  await loadFeedbackStats();
+}
+
+async function onFeedbackResetLearned() {
+  feedbackResetting.value = true;
+  try {
+    await resetLearnedPreferences();
+    showSuccess('已清空学到的偏好，之后只统计新的点评');
+  } catch (err) {
+    showError(err?.message || '清空失败');
+  } finally {
+    feedbackResetting.value = false;
+  }
+}
 
 // ── Coding project workspace filter (aligns to Hermes coding projects) ──────
 // The sidebar can scope its history to one project; new conversations inherit
@@ -5194,8 +5324,25 @@ onBeforeUnmount(() => {
   cursor: pointer;
   opacity: 0;
 }
-.chat-folder-head:hover .chat-folder-menu {
+.chat-folder-head:hover .chat-folder-menu,
+.chat-folder-head:focus-within .chat-folder-menu {
   opacity: 1;
+}
+.chat-folder-head:focus-within {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.chat-folder-menu:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .chat-folder-menu {
+    opacity: 1;
+    width: 28px;
+    height: 28px;
+  }
 }
 .chat-folder-menu:hover {
   background: var(--el-fill-color-dark);

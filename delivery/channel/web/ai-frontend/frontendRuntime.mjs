@@ -173,6 +173,16 @@ export function khyFrontendIdentityPlugin({ host, getPort, source = 'vite' } = {
     },
     configurePreviewServer(server) {
       attach(server)
+      // Preview 也必须落运行态文件：CLI 入口 / 管理页靠它打开「真正在跑的那个前端」。
+      // 只 attach 不 publish 会让静态模式下的前端只能被端口扫描发现（并且 title 回退
+      // 判据在中文标题上不成立），入口有漂到错误端口的风险。
+      server.httpServer?.once('listening', () => {
+        const result = publishFrontendRuntime({ host, port: getPort(), source: 'vite-preview' })
+        if (!result.ok) {
+          server.config?.logger?.warn?.(`[khy] 前端运行态未能落盘（${result.reason}）——入口将退回端口探测`)
+        }
+      })
+      server.httpServer?.once('close', () => clearFrontendRuntime({ port: getPort() }))
     },
   }
 }

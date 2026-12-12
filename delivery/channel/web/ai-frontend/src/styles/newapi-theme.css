@@ -242,9 +242,9 @@ html:root {
   --el-text-color-secondary: var(--khy-text-secondary);
   --el-text-color-placeholder: var(--khy-text-muted);
   --el-color-primary: var(--khy-primary);
-  --el-color-primary-light-3: #5f9af9;
-  --el-color-primary-light-5: #82b1fb;
-  --el-color-primary-light-7: #b7d4fd;
+  --el-color-primary-light-3: color-mix(in srgb, var(--khy-primary) 65%, var(--khy-white));
+  --el-color-primary-light-5: color-mix(in srgb, var(--khy-primary) 50%, var(--khy-white));
+  --el-color-primary-light-7: color-mix(in srgb, var(--khy-primary) 30%, var(--khy-white));
   --el-color-primary-light-9: var(--khy-primary-soft);
   --el-color-primary-dark-2: var(--khy-primary-strong);
   /* 语义三色同权映射。此前只重映射了 primary 与 text/bg/border/fill，success /
@@ -833,10 +833,10 @@ html.dark .metric-icon--cyan   { background: rgba(8,145,178,0.22);  color: #56d3
     background-color 0.2s ease, border-color 0.2s ease;
 }
 .el-button--primary:not(.is-text):not(.is-link) {
-  box-shadow: 0 4px 12px rgba(47, 126, 247, 0.24);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--khy-primary) 32%, transparent);
 }
 html.dark .el-button--primary:not(.is-text):not(.is-link) {
-  box-shadow: 0 4px 14px rgba(95, 160, 255, 0.28);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--khy-primary) 38%, transparent);
 }
 .el-button:not(.is-text):not(.is-link):not(.is-disabled):hover {
   transform: translateY(-1px);

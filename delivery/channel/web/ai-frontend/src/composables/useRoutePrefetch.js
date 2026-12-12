@@ -97,23 +97,43 @@ export function prefetchView(path) {
 
 // Warm a batch of views during idle time, after first paint. Used to pre-warm
 // every sidebar destination so switching never stalls on a first-visit download.
-export function prefetchViewsIdle(paths) {
+//
+// 为什么要限量 + 分片（2026-12-11 实测）：
+//   旧实现一次性 import 侧边栏全部页面，登录后 /home 首屏要拉 335 个请求 / 11.1MB
+//   （AIChat 1MB、xterm 408KB、MyGateway/Proxy 等），首屏后几秒 CPU 被这些**投机**
+//   下载和解析占满，在 CPU 吃紧的机器上「页面加载完了但点不动」。
+//   现在：① 尊重 saveData / 2G 省流开关；② 最多预热 max 个（默认 6，优先 /chat 与
+//   /admin/models）；③ 每个空闲切片只发一个，避免一次性 burst 抢主线程。
+//   没预热的页面仍由 hover/focus 的 prefetchView 与点击时的懒加载兜底，功能不变。
+export function prefetchViewsIdle(paths, options = {}) {
   if (typeof window === 'undefined' || !Array.isArray(paths)) return;
-  // Warm the heaviest / most visited views first ('/chat', '/admin/models'),
-  // then the rest in their original order — idle time may be short, so
-  // priority targets must be requested before the budget runs out.
+  // 省流 / 慢网：不做任何投机下载。
+  const conn =
+    navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (conn && (conn.saveData || /(^|-)2g$/.test(String(conn.effectiveType || '')))) {
+    return;
+  }
+  const max = Math.max(1, parseInt(options.max, 10) || 6);
   const priority = ['/chat', '/admin/models'];
   const ordered = [
     ...priority.filter((p) => paths.includes(p)),
     ...paths.filter((p) => !priority.includes(p)),
-  ];
-  const run = () => {
-    for (const p of ordered) prefetchView(p);
+  ]
+    .filter((p) => typeof viewLoaders[p] === 'function')
+    .slice(0, max);
+  if (!ordered.length) return;
+
+  const schedule =
+    typeof window.requestIdleCallback === 'function'
+      ? (cb) => window.requestIdleCallback(cb, { timeout: 3000 })
+      : (cb) => setTimeout(cb, 200);
+
+  let i = 0;
+  const step = () => {
+    if (i >= ordered.length) return;
+    prefetchView(ordered[i++]);
+    // 下一个切片再发，别在同一帧里把多个大 chunk 一起塞给解析器。
+    schedule(step);
   };
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(run, { timeout: 2000 });
-  } else {
-    // Fallback: defer past first paint without blocking it.
-    setTimeout(run, 200);
-  }
+  schedule(step);
 }

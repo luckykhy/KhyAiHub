@@ -16,8 +16,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, '..'); // delivery/channel/web/ai-frontend
-const srcDir = resolve(appRoot, '../../extension/tools/khy-markdown/vendor');
-const ensureScript = resolve(appRoot, '../../extension/tools/khy-markdown/muya-embed/ensure-vendor.mjs');
+// appRoot 在 delivery/channel/web/ai-frontend，真源在 delivery/extension —— 要退三层
+// （web → channel → delivery）。原写法只退到 channel，vendor 永远「缺失」，Markdown 页面
+// 静默退回 inline 渲染，且 ensure-vendor 指向一个不存在的路径。
+const srcDir = resolve(appRoot, '../../../extension/tools/khy-markdown/vendor');
+const ensureScript = resolve(appRoot, '../../../extension/tools/khy-markdown/muya-embed/ensure-vendor.mjs');
 const destDir = resolve(appRoot, 'public/vendor');
 const ASSETS = ['khyos-muya.js', 'khyos-muya.css', 'MANIFEST.json'];
 
