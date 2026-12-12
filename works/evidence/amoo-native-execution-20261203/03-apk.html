@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 03-apk.md -->
+<title>APK 构建、签名与安装 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-native-execution-20261203<span class="sep">›</span>APK 构建、签名与安装</div>
+      <header class="hero reveal"><h1>APK 构建、签名与安装</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#apk-构建-签名与安装">APK 构建、签名与安装</a></li><li class="lvl-2"><a href="#构建">构建</a></li><li class="lvl-2"><a href="#签名">签名</a></li><li class="lvl-2"><a href="#最终产物">最终产物</a></li><li class="lvl-2"><a href="#安装">安装</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="apk-构建-签名与安装">APK 构建、签名与安装<a class="anchor" href="#apk-构建-签名与安装" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03</p>
+<h2 id="构建">构建<a class="anchor" href="#构建" aria-label="锚点">#</a></h2>
+<p>协作会话基于最终共享工作树执行：</p>
+<pre><code class="language-text">flutter build apk --debug --no-pub</code></pre>
+<p>产物：<code>build/app/outputs/flutter-apk/app-debug.apk</code>。</p>
+<h2 id="签名">签名<a class="anchor" href="#签名" aria-label="锚点">#</a></h2>
+<p>复用 <code>android/khyos-release.keystore</code>，密码从 <code>android/key.properties</code> 读取，经瞬态环境变量传给 apksigner，未写入日志或新文件。</p>
+<p>签名证书 SHA-256：</p>
+<pre><code class="language-text">cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d</code></pre>
+<h2 id="最终产物">最终产物<a class="anchor" href="#最终产物" aria-label="锚点">#</a></h2>
+<p>v2（原生执行成功、收尾 UnsupportedError）：</p>
+<pre><code class="language-text">app-debug-amoo-native-execution-v2-signed.apk
+bytes: 220931712
+sha256: cf940fa1655b821452f88dc1d8d6402f24f7b0334feb4ce214f9ffb2fdaa3072</code></pre>
+<p>v3（修复 ExecutionStep metadata 不可变 map）：</p>
+<pre><code class="language-text">app-debug-amoo-native-execution-v3-signed.apk
+bytes: 220931712
+sha256: b191bfe767a001aa2d5c54e42bad36bd7919b7a531df9ad14f75fff12fcb49d8</code></pre>
+<p>apksigner 验证：v2/v3 scheme true。</p>
+<h2 id="安装">安装<a class="anchor" href="#安装" aria-label="锚点">#</a></h2>
+<ul><li>v2 安装成功并完成原生执行复现。</li><li>v3 安装成功，设备 base.apk 哈希一致；真机不再抛 UnsupportedError，但 artifact 0/0，verdict incomplete。</li><li>v4 增加 artifact status 回退与安全诊断；已在共享工作树构建并签名：</li></ul>
+<pre><code class="language-text">  app-debug-amoo-native-execution-v4-signed.apk
+  bytes: 221230720
+  sha256: 015c6e7d84fcc00a5c07453eb469b213274be75cdab4b2afc7649b76705a142b</code></pre>
+<p>协作会话记录显示 2026-12-03 08:45:55Z 安装成功、08:46:55Z 拉起并 dump UI；08:47:14Z 会话被额度中断，没有取回任何 v4 真机结果。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-native-execution-20261203/02-device.html"><div class="dir">← 上一篇</div><div class="ttl">真机验证</div></a><a class="next" href="../../../works/evidence/amoo-native-execution-20261203/README.html"><div class="dir">下一篇 →</div><div class="ttl">Amoo 原生执行委托与完成裁决证据</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-native-execution-20261203/03-apk.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

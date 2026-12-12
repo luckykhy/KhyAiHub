@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 02-device.md -->
+<title>真机验证 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-native-execution-20261203<span class="sep">›</span>真机验证</div>
+      <header class="hero reveal"><h1>真机验证</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机验证">真机验证</a></li><li class="lvl-2"><a href="#1-v2-原生执行已成功-但成功收尾抛错">1. v2 原生执行已成功，但成功收尾抛错</a></li><li class="lvl-2"><a href="#2-v3-修复">2. v3 修复</a></li><li class="lvl-2"><a href="#3-v3-结果">3. v3 结果</a></li><li class="lvl-2"><a href="#4-已确认的产物">4. 已确认的产物</a></li><li class="lvl-2"><a href="#5-v4-状态-未闭合">5. v4 状态（未闭合）</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="真机验证">真机验证<a class="anchor" href="#真机验证" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03  <br>设备：StepX PZ261A / Android 16</p>
+<h2 id="1-v2-原生执行已成功-但成功收尾抛错">1. v2 原生执行已成功，但成功收尾抛错<a class="anchor" href="#1-v2-原生执行已成功-但成功收尾抛错" aria-label="锚点">#</a></h2>
+<p>安装 <code>app-debug-amoo-native-execution-v2-signed.apk</code> 后，输入 ASCII 等价请求：</p>
+<pre><code class="language-text">make-a-snake-game-HTML-file</code></pre>
+<p>原生链路实际完成：</p>
+<ul><li><code>native_tools=[&quot;write&quot;,&quot;exec&quot;,&quot;exec&quot;]</code></li><li><code>artifact_count=1</code></li><li><code>verified_count=1</code></li><li><code>verdict=done</code></li><li><code>reason=verified file artifact present</code></li></ul>
+<p>但 UI 最终显示：</p>
+<pre><code class="language-text">Amoo 原生执行异常，结果未知（UnsupportedError），未自动重发。</code></pre>
+<p>读取 App 日志栈后定位：</p>
+<pre><code class="language-text">#0 _UnmodifiableMapMixin.addAll
+#1 ExecutionStep.complete (execution_log.dart:64)
+#2 ChatScreenNewState._tryDispatchAmooNativeAgent</code></pre>
+<p>根因：<code>ExecutionStep.metadata</code> 默认是 <code>const {}</code>，native 分支调用 <code>complete(extra: ...)</code> 时触发不可变 map 写入。已在 <code>ExecutionStep</code> 构造器复制为可变 map，并新增回归测试。</p>
+<h2 id="2-v3-修复">2. v3 修复<a class="anchor" href="#2-v3-修复" aria-label="锚点">#</a></h2>
+<ul><li><code>ExecutionStep.metadata</code> 改为 <code>Map&lt;String,dynamic&gt;.from(metadata)</code>。</li><li>新增 <code>execution_log_metadata_test.dart</code>。</li><li>native catch 增加 error/stack 日志，便于定位。</li><li>生成 <code>app-debug-amoo-native-execution-v3-signed.apk</code>。</li></ul>
+<p>v3 安装时无线调试连接反复 offline；APK 已 push 到 <code>/sdcard/khy-amoo-native-v3.apk</code>，但 <code>pm install</code> 尚未执行成功。待连接稳定后复测同一请求。</p>
+<h2 id="3-v3-结果">3. v3 结果<a class="anchor" href="#3-v3-结果" aria-label="锚点">#</a></h2>
+<p>v3 安装成功后，同一请求不再抛 UnsupportedError，但返回：</p>
+<pre><code class="language-text">任务尚未完成。</code></pre>
+<p>日志：</p>
+<pre><code class="language-text">native_tools=[&quot;write&quot;,&quot;read&quot;,&quot;read&quot;,&quot;exec&quot;,&quot;exec&quot;]
+artifact_count=0
+verified_count=0
+verdict=incomplete
+reason=required file artifact is missing or unverified</code></pre>
+<p>说明原生工具确实执行，但 write 结果未被 <code>AmooArtifactStore</code> 识别为成功。已增加 <code>status=success/succeeded/completed/done</code> 的无 result 对象回退，并增加安全诊断日志（只记录工具名、status、result 类型，不记录内容）。</p>
+<h2 id="4-已确认的产物">4. 已确认的产物<a class="anchor" href="#4-已确认的产物" aria-label="锚点">#</a></h2>
+<p>v2 原生 artifact：</p>
+<pre><code class="language-text">/sdcard/bridge-amoobridge/amoo-artifacts/snake-game.html
+bytes: 14416</code></pre>
+<p>manifest 同目录生成。Dart 导入器报告 verified；当前对话工作区展示路径为 <code>/sdcard/khy-os</code>。</p>
+<h2 id="5-v4-状态-未闭合">5. v4 状态（未闭合）<a class="anchor" href="#5-v4-状态-未闭合" aria-label="锚点">#</a></h2>
+<ul><li>已在共享工作树构建并签名：<code>app-debug-amoo-native-execution-v4-signed.apk</code>，221230720 bytes，SHA-256 <code>015c6e7d84fcc00a5c07453eb469b213274be75cdab4b2afc7649b76705a142b</code>（2026-12-03 收尾时以 <code>dir</code> + <code>certutil -hashfile</code> 实测）。</li><li>协作会话记录显示 2026-12-03 08:45:55Z 安装成功、08:46:55Z 拉起并 dump UI，08:47:14Z 会话中断，没有取回 <code>amoo_native_artifacts</code> 日志。</li><li>因此 v3 的 artifact 0/0 仍未闭合；需在本包上重跑同一请求，确认 <code>verdict=done</code>、<code>artifact_count&gt;=1</code>、<code>verified_count&gt;=1</code> 与原生工具卡。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-native-execution-20261203/01-automated.html"><div class="dir">← 上一篇</div><div class="ttl">自动验证</div></a><a class="next" href="../../../works/evidence/amoo-native-execution-20261203/03-apk.html"><div class="dir">下一篇 →</div><div class="ttl">APK 构建、签名与安装</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-native-execution-20261203/02-device.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

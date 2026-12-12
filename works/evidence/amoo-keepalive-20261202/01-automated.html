@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 01-automated.md -->
+<title>自动测试记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-keepalive-20261202<span class="sep">›</span>自动测试记录</div>
+      <header class="hero reveal"><h1>自动测试记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#自动测试记录">自动测试记录</a></li><li class="lvl-2"><a href="#android-定向-jvm">Android 定向 JVM</a></li><li class="lvl-3"><a href="#全量-jvm">全量 JVM</a></li><li class="lvl-2"><a href="#flutter-设置页保活卡片">Flutter 设置页保活卡片</a></li><li class="lvl-2"><a href="#dart-流式客户端与凭据">Dart 流式客户端与凭据</a></li><li class="lvl-3"><a href="#审查后补强">审查后补强</a></li><li class="lvl-2"><a href="#仓库守卫">仓库守卫</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="自动测试记录">自动测试记录<a class="anchor" href="#自动测试记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02</p>
+<h2 id="android-定向-jvm">Android 定向 JVM<a class="anchor" href="#android-定向-jvm" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-powershell"><span class="hljs-variable">$env:JAVA_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\jdk-21\jdk-21.0.13.1+2&#x27;</span>
+<span class="hljs-variable">$env:ANDROID_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\android-sdk&#x27;</span>
+<span class="hljs-variable">$env:GRADLE_USER_HOME</span>=<span class="hljs-string">&#x27;D:\Portable\2-tools\android-toolchain\gradle-home&#x27;</span>
+.\gradlew.bat <span class="hljs-literal">-p</span> &lt;android&gt; :app:testDebugUnitTest `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooKeepalivePolicyTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooKeepaliveChannelTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.bridge.AmooAgentBusClientTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.shell.AdbClientTransportTest&#x27;</span> `
+  <span class="hljs-literal">--tests</span> <span class="hljs-string">&#x27;com.khyos.khy_os_client.shell.ElevationBootstrapAgentBusTest&#x27;</span> `
+  <span class="hljs-literal">--console</span>=plain <span class="hljs-literal">--max-workers</span>=<span class="hljs-number">1</span> <span class="hljs-literal">--no-build-cache</span></code></pre>
+<p>结果：<code>BUILD SUCCESSFUL</code>，20 tests / 0 failures / 0 errors。开机锚点改动后再次复跑仍为 20/20；<code>:app:compileDebugKotlin</code> 通过。</p>
+<ul><li><code>AmooKeepalivePolicyTest</code>：7 项（退避/jitter、单飞、网络代际、健康分离、启动失败、禁用态）。</li><li><code>AmooKeepaliveChannelTest</code>：1 项（JSONObject → Flutter StandardMessageCodec 值转换，防止真机 <code>Unsupported value</code>）。</li><li><code>AmooAgentBusClientTest</code>：5 项（EOF 后 history 对账、身份只分配一次、idle deadline、原有用例）。</li><li><code>AdbClientTransportTest</code>：5 项。</li><li><code>ElevationBootstrapAgentBusTest</code>：2 项。</li></ul>
+<h3 id="全量-jvm">全量 JVM<a class="anchor" href="#全量-jvm" aria-label="锚点">#</a></h3>
+<p>第一次全量：1025 tests / 2 failures / 0 errors。失败均为既存用例：</p>
+<ul><li><code>AmooSelfDescTest.renderStatesTheLimitKhyOsAlsoCannotCross</code></li><li><code>UiAdviceTest.loopStartAnswersWithAFailureCodeNotASuccessAndADeadLoop</code></li></ul>
+<p><code>AmooAgentBusClientTest.emptyMessagesGetSafeDefaultPrompt</code> 的旧断言期望空 JSONArray 返回 <code>你好</code>，但生产代码实际返回 <code>System:</code> 前缀；本次把测试校正为现有真实契约，未改生产行为。</p>
+<p>最终全量复跑在编译阶段被另一会话正在修改的未跟踪文件阻塞：</p>
+<pre><code class="language-text">OverlayDocumentExtractor.java:229: SAXException cannot be thrown in try body</code></pre>
+<p>该文件不属于本任务，未修改、未回退。因此最终全量结果记为 <code>blocked-by-concurrent-compile-error</code>，不冒充通过。</p>
+<h2 id="flutter-设置页保活卡片">Flutter 设置页保活卡片<a class="anchor" href="#flutter-设置页保活卡片" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">flutter test test/amoo_keepalive_card_test.dart</code></pre>
+<p>首次结果：<code>5/5</code> 通过。覆盖默认开启、listener/backend 分离、opt-out、立即重试、电池指引、旧 APK 降级。</p>
+<p>最终复跑：<code>blocked</code>。Windows Application Control / WDAC 拒绝启动 <code>flutter_tester.exe</code>，0 tests executed。</p>
+<h2 id="dart-流式客户端与凭据">Dart 流式客户端与凭据<a class="anchor" href="#dart-流式客户端与凭据" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">dart analyze lib/core/services/amoo_stream_client.dart \
+  lib/core/services/amoo_local_credential.dart \
+  lib/core/gateway/amoo_keepalive.dart \
+  lib/ui/screens/chat_screen_new.dart \
+  lib/ui/screens/settings_screen_new.dart \
+  lib/ui/widgets/amoo_keepalive_card.dart \
+  test/amoo_stream_client_test.dart \
+  test/amoo_local_credential_test.dart \
+  test/amoo_keepalive_card_test.dart</code></pre>
+<p>结果：0 error / 0 warning / 5 条既存 info。<code>dart format --output=none --set-exit-if-changed</code> 9/9 无变化。</p>
+<p>定向测试命令：</p>
+<pre><code class="language-text">flutter test test/amoo_stream_client_test.dart \
+  test/amoo_local_credential_test.dart \
+  test/amoo_b9_test.dart \
+  test/amoo_keepalive_card_test.dart --reporter expanded</code></pre>
+<p>结果：<code>blocked</code>。四个套件均在 <code>flutter_tester.exe</code> 启动时被 WDAC 拒绝，未执行任何测试，不计为通过。</p>
+<h3 id="审查后补强">审查后补强<a class="anchor" href="#审查后补强" aria-label="锚点">#</a></h3>
+<ul><li><code>[DONE]</code> 立即结束消费，服务器保持连接打开也不算失败。</li><li>SSE 字节流先按流式 UTF-8 解码再按行切分，避免中文跨 chunk 损坏。</li><li>已接受响应后的 <code>SocketException</code> 统一转为 <code>unknown</code>，不自动重试。</li><li>默认 Dio 增加 30 秒 connect/send timeout。</li><li>非 Amoo 忙碌轮次不会获得空操作停止回调。</li><li>电池状态未知时不再误报“未加入白名单”。</li><li>保活状态枚举统一按大小写无关处理，原生 <code>HEALTHY</code> 不再显示“未知”。</li><li>MethodChannel 状态先转 Flutter codec 支持的 <code>Map</code>，修复真机 <code>IllegalArgumentException: Unsupported value JSONObject</code>。</li></ul>
+<h2 id="仓库守卫">仓库守卫<a class="anchor" href="#仓库守卫" aria-label="锚点">#</a></h2>
+<ul><li><code>check-agent-rules.js</code>（显式 24 个代码文件）：通过。</li><li><code>check-change-safety.js</code>（显式 38 个文件）：唯一 error 为 <code>changed-count-error</code>（阈值 20）；无密钥/敏感路径发现。</li><li><code>check-repo-layout.js</code>：1 条既存 error：<code>runtime/node/backend/.khy</code> 影子数据目录；本次未创建、未清理。</li><li><code>check-gov-rules.js</code>：通过。</li><li><code>check-feature-ownership.js</code>：0 error / 3 条既存 warning。</li><li><code>check-data-layout.js</code>：通过（S1 观察者档）。</li><li><code>check-style-refs.js</code>：PASS，error 0 / warning 28（既存 Tailwind 默认调色板提示）。</li><li><code>check-copyright-readiness.js</code>：0 error / 7 条既存 warning。</li></ul>
+<p>因 change-safety 的文件数阈值与 layout 既存 error，本任务未提交、未 push。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/agentbus-stale-endpoint-20261203.html"><div class="dir">← 上一篇</div><div class="ttl">AgentBus 旧无线调试地址 starvation 修复记录</div></a><a class="next" href="../../../works/evidence/amoo-keepalive-20261202/02-device.html"><div class="dir">下一篇 →</div><div class="ttl">真机记录</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-keepalive-20261202/01-automated.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

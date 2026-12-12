@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>Amoo 连接保活与安全恢复真机证据 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-keepalive-20261202<span class="sep">›</span>Amoo 连接保活与安全恢复真机证据</div>
+      <header class="hero reveal"><h1>Amoo 连接保活与安全恢复真机证据</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#amoo-连接保活与安全恢复真机证据">Amoo 连接保活与安全恢复真机证据</a></li><li class="lvl-2"><a href="#验收项">验收项</a></li><li class="lvl-2"><a href="#文件">文件</a></li><li class="lvl-2"><a href="#记录格式">记录格式</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="amoo-连接保活与安全恢复真机证据">Amoo 连接保活与安全恢复真机证据<a class="anchor" href="#amoo-连接保活与安全恢复真机证据" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-02  <br>设计：<a href="../../../docs/html/03_DESIGN_%E8%AE%BE%E8%AE%A1/DESIGN-ARCH/[DESIGN-ARCH-240]%20Khyaihub%20APK%20Amoo%20%E8%BF%9E%E6%8E%A5%E4%BF%9D%E6%B4%BB%E4%B8%8E%E5%AE%89%E5%85%A8%E6%81%A2%E5%A4%8D.html">DESIGN-ARCH-240</a>  <br>实施：<a href="../../../docs/html/04_IMPL_%E5%AE%9E%E7%8E%B0/%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0/[IMPL-DOC-004]%20Amoo%20MITM%20%E5%8D%95%20APK%20%E5%AE%9E%E6%96%BD%E8%AE%B0%E5%BD%95.html">IMPL-DOC-004</a></p>
+<p>本目录只保存命令、原始输出与判定，不保存令牌、prompt/body、签名 URL 或 CA 私钥。</p>
+<h2 id="验收项">验收项<a class="anchor" href="#验收项" aria-label="锚点">#</a></h2>
+<ul><li>[x] 默认开启，Amoo driver 启用时自动运行</li><li>[x] listener 与 backend 健康分离（JVM + 真机健康态）</li><li>[ ] 网络切换立即 probe，失败退避 + jitter（真机切网未测）</li><li>[x] 25 秒 force-idle 下状态真实、thaw/wake-lock 正常</li><li>[ ] 35 分钟以上锁屏观察窗</li><li>[x] <code>am kill</code> 后 sticky/thaw 恢复</li><li>[x] 手机 reboot 后通过无障碍开机锚点自动拉起桥，AgentBus 就绪后恢复健康</li><li>[x] <code>force-stop</code> 不自动复活；手动启动后恢复</li><li>[ ] AgentBus 持续故障时 listener 保持、backend degraded（系统进程自动重启，未形成稳定故障态）</li><li>[ ] 唯一标记聊天在接受后断 ADB：history 对账真机实验</li><li>[ ] 超过 5 分钟的低内容 SSE 与取消真机实验</li><li>[ ] 401 单飞重载与 connection-refused 真机重试</li><li>[x] 本次日志审计无应用侧 token/prompt/body；MITM 保持默认关闭</li></ul>
+<h2 id="文件">文件<a class="anchor" href="#文件" aria-label="锚点">#</a></h2>
+<ul><li><code>01-automated.md</code>：20 项定向 JVM、全量存量失败、WDAC blocked、Dart analyze 与仓库守卫。</li><li><code>02-device.md</code>：默认开启、状态卡、立即重试、opt-out、进程回收、force-stop、短 Doze、安全审计与未测项。</li><li><code>03-apk.md</code>：构建、签名、安装、产物指纹与 v1–v4 迭代说明。</li></ul>
+<h2 id="记录格式">记录格式<a class="anchor" href="#记录格式" aria-label="锚点">#</a></h2>
+<p>每项使用四段式：</p>
+<ol><li>命令原文。</li><li>原始输出（敏感值脱敏）。</li><li>判据数值。</li><li>pass / fail / 未测 / blocked。</li></ol>
+<p>未执行项保持未勾选，不用推测补空。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-keepalive-20261202/03-apk.html"><div class="dir">← 上一篇</div><div class="ttl">APK 构建与安装</div></a><a class="next" href="../../../works/evidence/amoo-native-execution-20261203/01-automated.html"><div class="dir">下一篇 →</div><div class="ttl">自动验证</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-keepalive-20261202/README.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
