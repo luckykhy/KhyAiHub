@@ -220,7 +220,7 @@ export function PluginSettings() {
       {notice && (
         <div
           className={`mb-4 px-4 py-2.5 rounded-lg text-sm ${
-            noticeError ? 'bg-red-500/10 text-red-400' : 'bg-green-500/10 text-green-500'
+            noticeError ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success-text'
           }`}
         >
           {notice}
@@ -239,8 +239,18 @@ export function PluginSettings() {
               {filtered.map((p) => (
                 <div
                   key={p.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={selectedId === p.id}
                   onClick={() => setSelectedId(selectedId === p.id ? null : p.id)}
-                  className={`bg-card border rounded-xl p-4 cursor-pointer transition-colors ${
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setSelectedId(selectedId === p.id ? null : p.id)
+                    }
+                  }}
+                  className={`bg-card border rounded-xl p-4 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
                     selectedId === p.id ? 'border-brand/50' : 'border-card-border hover:border-card-border-focused'
                   }`}
                 >
@@ -250,7 +260,7 @@ export function PluginSettings() {
                         <span className="text-sm font-medium text-foreground">{p.name}</span>
                         <span className="text-xs text-foreground-muted">v{p.version}</span>
                         {p.updateAvailable && (
-                          <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-amber-500/15 text-amber-500">
+                          <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-warning/15 text-warning-text">
                             可更新
                           </span>
                         )}
@@ -317,7 +327,7 @@ export function PluginSettings() {
               </div>
               <div className="grid grid-cols-[88px_1fr] gap-y-2 gap-x-3 text-sm">
                 <span className="text-foreground">状态</span>
-                <span className={selected.enabled ? 'text-green-500' : 'text-foreground-muted'}>
+                <span className={selected.enabled ? 'text-success-text' : 'text-foreground-muted'}>
                   {selected.enabled ? '已启用' : '已停用'}
                 </span>
                 <span className="text-foreground">来源</span>
@@ -348,7 +358,7 @@ export function PluginSettings() {
                       onClick={() => {
                         void doUninstall(selected)
                       }}
-                      className="px-3 py-1.5 text-sm font-medium rounded-lg bg-red-500/90 text-white hover:bg-red-500 transition-colors"
+                      className="px-3 py-1.5 text-sm font-medium rounded-lg bg-destructive/15 text-destructive hover:bg-destructive/25 transition-colors"
                     >
                       卸载
                     </button>
@@ -367,7 +377,7 @@ export function PluginSettings() {
               ) : (
                 <button
                   onClick={() => setConfirmUninstall(selected.id)}
-                  className="mt-4 px-3 py-1.5 text-sm text-red-400/80 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                  className="mt-4 px-3 py-1.5 text-sm text-destructive/80 hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
                 >
                   卸载
                 </button>
@@ -391,7 +401,7 @@ export function PluginSettings() {
               onClick={() => {
                 void doUninstall(uninstallTarget)
               }}
-              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-red-500/90 text-white hover:bg-red-500 transition-colors"
+              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-destructive/15 text-destructive hover:bg-destructive/25 transition-colors"
             >
               卸载
             </button>

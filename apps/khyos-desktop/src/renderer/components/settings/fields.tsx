@@ -11,7 +11,7 @@
 // 交互口径统一按设计稿 §2.4：微反馈 120–150ms，缓动走 transition 默认 ease-out；
 // prefers-reduced-motion 由 globals.css 的全局降级块兜底。
 import type { ReactNode } from 'react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Icon } from '../ui/Icon'
 
 // 焦点环：面板底色上偏移，保证蓝环与底之间有一圈 card 色（§2.1 焦点环 ≥3:1）
@@ -66,7 +66,7 @@ export const PRIMARY_BUTTON =
   FOCUS_RING
 
 export const DANGER_BUTTON =
-  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 bg-red-500/90 text-white hover:bg-red-500 ' +
+  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 bg-destructive/15 text-destructive hover:bg-destructive/25 ' +
   FOCUS_RING
 
 // ── 分区 ──
@@ -211,7 +211,7 @@ export function ActionField({ label, description, buttonText, onClick }: {
   )
 }
 
-// ── 文本框 + 保存（本地草稿，点保存才落盘）──
+// ── 文本框 + 保存（本地草稿；失焦/回车自动保存，按钮用于立即保存）──
 export function SaveField({ label, description, value, placeholder, onChange }: {
   label: string
   description: string
@@ -221,15 +221,34 @@ export function SaveField({ label, description, value, placeholder, onChange }: 
 }) {
   const [localValue, setLocalValue] = useState(value)
   const [dirty, setDirty] = useState(false)
+  const [saved, setSaved] = useState(false)
+  // 失焦与按钮点击可能在同一 tick 各触发一次保存；用 ref 挡掉第二次。
+  const saveGuard = useRef(false)
+
+  // 设置值由 main 异步读回：首次渲染时 value 还是空串，数据到达后 prop 才变。
+  // 此前 useState 只在挂载时取一次初值，于是已保存的证书/代理/编辑器路径等
+  // 字段打开后一直显示为空（2026-12-11 UI 审计）。用户正在编辑（dirty）时
+  // 不覆盖草稿，否则外部读取会把输入吞掉。
+  useEffect(() => {
+    if (!dirty) setLocalValue(value)
+  }, [value, dirty])
 
   const handleChange = (v: string) => {
     setLocalValue(v)
     setDirty(v !== value)
   }
 
+  // 人懒设计：改完直接走开/按回车就落盘，不必回来找「保存」。
+  // 只在 dirty 时写，避免失焦把未改动的值再写一遍。
   const handleSave = () => {
+    if (!dirty || saveGuard.current) return
+    saveGuard.current = true
     onChange(localValue)
     setDirty(false)
+    setSaved(true)
+    // 只挡同一 tick 的第二次调用；预告片（已保存）单独计时 1.5s。
+    window.setTimeout(() => { saveGuard.current = false }, 0)
+    window.setTimeout(() => setSaved(false), 1500)
   }
 
   return (
@@ -240,8 +259,16 @@ export function SaveField({ label, description, value, placeholder, onChange }: 
           value={localValue}
           placeholder={placeholder}
           onChange={(e) => handleChange(e.target.value)}
+          onBlur={handleSave}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              handleSave()
+            }
+          }}
           className={`${TEXT_INPUT} flex-1 ${FOCUS_RING}`}
         />
+        {saved && <span className="self-center text-xs text-success-text">已保存</span>}
         <button
           onClick={handleSave}
           disabled={!dirty}

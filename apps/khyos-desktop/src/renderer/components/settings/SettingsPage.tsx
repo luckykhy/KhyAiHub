@@ -1,5 +1,5 @@
 // khy-canary: Khy-20261102-315-SY2FKXXC
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import { GeneralSettings } from './GeneralSettings'
 import { AppearanceSettings } from './AppearanceSettings'
 import { McpSettings } from './McpSettings'
@@ -9,17 +9,25 @@ import { OnboardingSettings } from './OnboardingSettings'
 import { OnboardingDialog } from './OnboardingDialog'
 import { ListSettingsPage } from './ListSettingsPage'
 import { IndexSettingsPage } from './IndexSettingsPage'
+import { SkeletonList } from '../ui/Skeleton'
 import { PluginSettings } from './PluginSettings'
-import { KeyManagerPage } from '../keyManager/KeyManagerPage'
+import { KeyManagerPage, T2Endpoints, type KeyManagerTab } from '../keyManager/KeyManagerPage'
+import { khyosApi } from '../../keyManager/api'
 import { FamilyVaultPage } from '../familyVault/FamilyVaultPage'
 import { WebRemoteControlPanel } from '../remote/WebRemoteControlPanel'
 import { FileAssociationSettings } from './FileAssociationSettings'
+// 视觉预算门按「静态 import 边」计首屏体积（check-core-layers 的重量口径），
+// 本页模型清单走动态 import，不进 App.tsx 的静态闭包。
+const ClaudeCodeModels = lazy(() =>
+  import('./ClaudeCodeModels').then((m) => ({ default: m.ClaudeCodeModels }))
+)
 import { Icon } from '../ui/Icon'
 import { SettingsNavIcon, type SettingsNavIconId } from './SettingsNavIcon'
 import { invalidateCodeDisplaySettings } from '../message/useCodeDisplaySettings'
 import { useChatIdentity } from '../../shared/chatIdentity'
 import { useAccountAvatar } from '../../shared/accountAvatar'
 import { errText } from '../../utils/errText'
+import { invalidateModelCatalog } from '../../utils/useModelCatalog'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // ── Nav structure (mirrors ZCode v3.11.2 a11y s-30/s-42, ZC-ALIGN-003 §1-4) ──
@@ -74,11 +82,23 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ]
 
+type ModelsSectionId = 'cc-routing' | 'km-providers' | 'km-agents' | 'km-health'
+
+// 顶部分页：模型设置不再用左侧二级导航（那会让内容区变窄、还要纵向滚）。
+// 「Provider 与密钥」与「端点卡片」合并为「供应商与模型」——参考 ZCode 的
+// 供应商列表 + 详情 + 模型列表，模型列表直接可见，不再藏在另一个 tab 里。
+const MODEL_SECTIONS: Array<{ id: ModelsSectionId; label: string; hint: string }> = [
+  { id: 'cc-routing', label: 'Claude Code', hint: '槽位、模型清单与备份' },
+  { id: 'km-providers', label: '供应商与模型', hint: '供应商列表、API Key 与模型列表' },
+  { id: 'km-agents', label: 'Agent 应用', hint: '把卡片应用到 Claude Code / OpenCode / Qoder CLI' },
+  { id: 'km-health', label: '网关诊断', hint: '上游服务、健康检查与审计' }
+]
+
 // Page metadata: title + subtitle for the right pane header (from a11y s-30)
 const PAGE_META: Record<string, { title: string; subtitle?: string }> = {
   general: { title: '常规' },
   appearance: { title: '外观' },
-  models: { title: '模型设置', subtitle: '管理自定义模型供应商，配置后可在聊天时选择使用。' },
+  models: { title: '模型设置', subtitle: '按对象管理模型链路：Claude Code 槽位路由、Provider 密钥、端点卡片、Agent 应用与网关诊断。' },
   familyVault: { title: '家庭保险库', subtitle: '本机端到端加密的成员 Profile、密钥与每日软预算。云端同步未配置时仅保存在本机。' },
   browser: { title: '浏览器控制', subtitle: '配置内置浏览器的行为与安全策略。' },
   cua: { title: '电脑控制', subtitle: '配置 Agent 操作电脑的权限与安全边界。' },
@@ -98,10 +118,38 @@ const PAGE_META: Record<string, { title: string; subtitle?: string }> = {
 
 export function SettingsPage() {
   // Deep-link support: #/settings/plugins → start on the 插件 page.
+  // #/settings/ccModel 是旧入口，现在落到「模型设置 → Claude Code 槽位与路由」。
+  const initialSuffix = window.location.hash.replace(/^#\/settings\/?/, '')
+  // 旧深链 #/settings/km-endpoints 已并入「供应商与模型」，落到合并页。
+  const [modelsSection, setModelsSection] = useState<ModelsSectionId>(() =>
+    initialSuffix === 'km-endpoints' ? 'km-providers' : 'cc-routing'
+  )
+  // 供应商页的变更计数：密钥池/卡片任一变更都抬一次，让卡片与模型列表重拉。
+  const [modelsTick, setModelsTick] = useState(0)
+  const bumpModels = useCallback(() => {
+    setModelsTick((t) => t + 1)
+    invalidateModelCatalog()
+  }, [])
+  const kmApi = khyosApi()
   const [activePage, setActivePage] = useState(() => {
-    const suffix = window.location.hash.replace(/^#\/settings\/?/, '')
-    return PAGE_META[suffix] ? suffix : 'general'
+    if (initialSuffix === 'ccModel') return 'models'
+    if (PAGE_META[initialSuffix]) return initialSuffix
+    // 人懒设计：没有深链时回到上次停留的设置页，而不是永远从「通用」重来。
+    try {
+      const saved = window.localStorage.getItem('khy-settings-page')
+      if (saved && PAGE_META[saved]) return saved
+    } catch {
+      /* storage unavailable: fall back to general */
+    }
+    return 'general'
   })
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('khy-settings-page', activePage)
+    } catch {
+      /* storage unavailable: preference is best-effort */
+    }
+  }, [activePage])
   // 账号名真源是 settings.desktopAccountName（见 shared/chatIdentity）。
   // 旧实现把中性名「本地用户」写死两次（这里与侧栏），改名后两处都跟不上。
   const { userName: accountName } = useChatIdentity()
@@ -135,6 +183,7 @@ export function SettingsPage() {
 
   // Persist a single setting key (preload IPC: settings:set)
   const updateSetting = useCallback((key: string, value: unknown) => {
+    const previousValue = settings[key]
     const api = (window as unknown as {
       __KHYOS__?: { setSetting?: (k: string, v: unknown) => Promise<void> }
     }).__KHYOS__
@@ -152,9 +201,10 @@ export function SettingsPage() {
         invalidateCodeDisplaySettings()
       })
       .catch((err: unknown) => {
+        setSettings((current) => current[key] === value ? { ...current, [key]: previousValue } : current)
         setSaveError(`保存失败：${errText(err)}。该项不会持久化，重启后恢复原值`)
       })
-  }, [])
+  }, [settings])
 
   const handleBack = () => {
     window.location.hash = ''
@@ -297,8 +347,10 @@ export function SettingsPage() {
             )}
           </div>
 
-          {/* Page content — models 页放宽容器（DESIGN-ARCH-150 §3.1） */}
-          <div className={`px-8 pb-16 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+          {/* Page content — models 页放宽容器（DESIGN-ARCH-150 §3.1）。
+              切页挂 animate-fade-in：200ms 淡入让「同一块面板换了内容」而不是
+              瞬间闪切；prefers-reduced-motion 由全局降级块压成静止。 */}
+          <div key={activePage} className={`animate-fade-in px-8 pb-16 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
             {activePage === 'general' && (
               <GeneralSettings settings={settings} onChange={updateSetting} />
             )}
@@ -306,8 +358,65 @@ export function SettingsPage() {
               <AppearanceSettings settings={settings} onChange={updateSetting} />
             )}
             {activePage === 'models' && (
-              <div className="border border-card-border rounded-xl overflow-hidden">
-                <KeyManagerPage embedded />
+              <div className="space-y-4">
+                {/* 顶部分页：一次只呈现一个分类，内容区占满宽度 */}
+                <div role="tablist" className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border">
+                  {MODEL_SECTIONS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={modelsSection === item.id}
+                      onClick={() => setModelsSection(item.id)}
+                      title={item.hint}
+                      className={`px-1 pb-2.5 text-sm transition-colors border-b-2 -mb-px ${
+                        modelsSection === item.id
+                          ? 'text-foreground font-medium border-brand'
+                          : 'text-foreground-muted hover:text-foreground border-transparent'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 链路说明收进折叠块：需要时再展开，不再每次占掉首屏 */}
+                <details className="rounded-xl border border-card-border bg-card px-4 py-2.5 text-xs text-foreground-muted">
+                  <summary className="cursor-pointer select-none font-medium text-foreground/85">模型链路说明</summary>
+                  <div className="mt-2">
+                    Provider 密钥 → 端点卡片（models/defaultModel）→ Claude Code 槽位/路由（ccModels*）
+                    → 写入 <code className="text-foreground/80">~/.claude/settings.json</code>；网关应用时使用
+                    <code className="text-foreground/80"> api:&lt;poolKey&gt;:&lt;model&gt;</code> 三段路由名（modelsManaged* 契约不变）。
+                  </div>
+                </details>
+
+                <section className="min-w-0">
+                  {modelsSection === 'cc-routing' ? (
+                    <Suspense fallback={
+                      <div role="status" aria-live="polite" aria-busy="true" className="py-2">
+                        <span className="sr-only">正在加载 Claude Code 模型槽位</span>
+                        <SkeletonList rows={5} />
+                      </div>
+                    }>
+                      <ClaudeCodeModels />
+                    </Suspense>
+                  ) : modelsSection === 'km-providers' ? (
+                    kmApi ? (
+                      <T2Endpoints api={kmApi} embedded showKeyPool tick={modelsTick} onChange={bumpModels} />
+                    ) : (
+                      <div className="text-sm text-foreground-muted py-8">供应商与模型模块不可用：preload 未就绪，请重启应用</div>
+                    )
+                  ) : (
+                    <div className="border border-card-border rounded-xl overflow-hidden">
+                      <KeyManagerPage
+                        embedded
+                        hideTabs
+                        initialTab={modelsSection.replace('km-', '') as KeyManagerTab}
+                        onTabChange={(tab) => setModelsSection(`km-${tab}` as ModelsSectionId)}
+                      />
+                    </div>
+                  )}
+                </section>
               </div>
             )}
             {activePage === 'familyVault' && <FamilyVaultPage />}

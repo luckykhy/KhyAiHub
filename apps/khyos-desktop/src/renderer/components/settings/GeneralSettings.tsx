@@ -39,6 +39,13 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
   const [gitPanelFollow, setGitPanelFollow] = useState(true)
   const [gitPanelCwd, setGitPanelCwd] = useState('')
   const [gitPanelError, setGitPanelError] = useState('')
+  // 登录启动是 Windows 登录项：其它平台主进程会拒绝该键，开关也就不该出现。
+  const [isWindows, setIsWindows] = useState(false)
+
+  useEffect(() => {
+    const api = (window as unknown as { __KHYOS__?: { getPlatform?: () => string } }).__KHYOS__
+    setIsWindows(api?.getPlatform?.() === 'win32')
+  }, [])
 
   useEffect(() => {
     const api = (window as unknown as {
@@ -314,6 +321,14 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
           enabled={settings.hideToTray === true}
           onChange={(v) => onChange('hideToTray', v)}
         />
+        {isWindows && (
+          <ToggleField
+            label="登录时启动 khyaihub"
+            description="Windows 登录后自动启动桌面端；若 Claude Code 槽位需要网关，桌面端会接管并恢复网关。"
+            enabled={settings.openAtLogin === true}
+            onChange={(v) => onChange('openAtLogin', v)}
+          />
+        )}
         <ToggleField
           label="通知声音"
           description="通知开启后，可单独关闭任务通知提示音。"
@@ -383,9 +398,9 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
             任何 UI 能改 —— 现在收敛到这一个字段。 */}
         <PathField
           label="终端工作目录"
-          description="新建内置终端时的启动目录，默认 D:\Portable。留空则用应用启动时的目录。只对新开的终端生效，已经开着的终端不会切换。"
+          description="新建内置终端时的启动目录，默认取应用启动时的目录。留空即用默认值。只对新开的终端生效，已经开着的终端不会切换。"
           value={(settings.terminalCwd as string) || ''}
-          placeholder="默认：D:\Portable"
+          placeholder="默认：应用启动时的目录"
           onChange={(v) => onChange('terminalCwd', v)}
           onSave={(v) => onChange('terminalCwd', v)}
         />
@@ -452,14 +467,16 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
       <SettingSection title="语言">
         <SelectField
           label="界面语言"
-          description="选择应用 UI 的显示语言。"
+          description="当前仅提供中文简体；英文界面尚未发布，切换后暂不改变显示语言。"
           value={(settings.locale as string) || 'system'}
           onChange={(v) => onChange('locale', v)}
           // Persist only: no en bundle exists yet (i18n has zh-CN only), so
           // switching language here saves the preference without rerendering.
+          // 文案必须如实：此前写「选择应用 UI 的显示语言」，选了 English 界面不变，
+          // 是对用户说谎（2026-12-11 UI 审计覆盖面批评）。
           options={[
-            { value: 'system', label: '系统默认' },
-            { value: 'en', label: 'English' },
+            { value: 'system', label: '系统默认（中文简体）' },
+            { value: 'en', label: 'English（暂未提供）' },
             { value: 'zh-CN', label: '中文简体' },
           ]}
         />

@@ -114,13 +114,14 @@ export function StackedDailyBars({
               />
               {missing ? (
                 // Missing 态：1px 基线，与真实数据异色。不写 title 以外的语义。
+                // 不再叠 0.5 透明：浅色主题下把 diff-removed 压到半透明后与白底
+                // 只有约 2.2:1，低视力用户分不清「未记录」与「零用量」。
                 <rect
                   x={x}
                   y={PLOT_T + PLOT_H - 1}
                   width={barW}
                   height={1}
                   fill={COLOR_MISSING}
-                  opacity={0.5}
                 />
               ) : (
                 segs.map((s) => (

@@ -44,10 +44,10 @@ function api(): FileAssociationApi | null {
 
 function statusTag(st: MdAssociationStatus | undefined): { text: string; cls: string } {
   if (!st) return { text: '读取中', cls: 'bg-surface-hover text-foreground-muted' }
-  if (!st.supported) return { text: '当前平台不支持', cls: 'bg-yellow-500/10 text-yellow-400' }
-  if (st.reason) return { text: '不可用', cls: 'bg-yellow-500/10 text-yellow-400' }
+  if (!st.supported) return { text: '当前平台不支持', cls: 'bg-warning/10 text-warning-text' }
+  if (st.reason) return { text: '不可用', cls: 'bg-warning/10 text-warning-text' }
   return st.registered
-    ? { text: '已注册', cls: 'bg-green-500/10 text-green-500' }
+    ? { text: '已注册', cls: 'bg-success/10 text-success-text' }
     : { text: '未注册', cls: 'bg-surface-hover text-foreground-muted' }
 }
 
@@ -143,7 +143,7 @@ export function FileAssociationSettings() {
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-foreground-muted">双击启动器 node</span>
-            <span className={st?.nodeReady === false ? 'text-yellow-400' : 'text-foreground/80'}>
+            <span className={st?.nodeReady === false ? 'text-warning-text' : 'text-foreground/80'}>
               {st?.nodeReady === true ? '可发现' : st?.nodeReady === false ? '未找到' : '—'}
             </span>
           </div>
@@ -172,14 +172,14 @@ export function FileAssociationSettings() {
       </SettingSection>
 
       {!snapshot.ok && snapshot.error && (
-        <p className="text-xs text-red-400 leading-relaxed">{snapshot.error}</p>
+        <p className="text-xs text-destructive leading-relaxed">{snapshot.error}</p>
       )}
 
-      {st?.reason && <p className="text-xs text-yellow-400 leading-relaxed">{st.reason}</p>}
+      {st?.reason && <p className="text-xs text-warning-text leading-relaxed">{st.reason}</p>}
 
       {st?.registered && st.nodeReady === false && (
         <div className="bg-card border border-card-border rounded-xl p-4 space-y-2">
-          <p className="text-sm text-yellow-400">双击 .md 暂时打不开：启动器找不到 node</p>
+          <p className="text-sm text-warning-text">双击 .md 暂时打不开：启动器找不到 node</p>
           <p className="text-xs text-foreground-muted leading-relaxed">
             KhyosMarkdown.exe 只在 fnm 别名目录、Program Files nodejs 和 PATH 三处找 node。
             把 node 目录加进用户 PATH 后重开资源管理器即可；终端里也可用 khy md 文件名 直接打开。

@@ -1,6 +1,6 @@
 // khy-canary: Khy-20261102-316-6JAGRA29
 import { errText } from '../../utils/errText'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 
 // ── 使用统计 settings page（ZC-ALIGN-002 I8, a11y s-7）──
 // 数据真源：后端 tokenUsageService 的 getUsageHistory（持久化日桶，8 键）/
@@ -11,9 +11,10 @@ import { useState, useEffect, useCallback } from 'react'
 // 页面刻意不做的事（口径未定就不画，见 shared/usageChartMath.ts 头注）：
 // 不画缓存堆叠段、不出缓存命中率百分比、不画成本堆叠/折线、不做按模型环形饼图。
 
-import { csvFromDays, type UsageDay } from '../../shared/usageChartMath'
+import { csvFromDays, diagnoseCoverage, type UsageDay } from '../../shared/usageChartMath'
 import { formatCompactNumber } from '../../shared/compactNumber'
 import { CoverageBar, StackedDailyBars, ThresholdBar, type CoverageData } from './usageCharts'
+import { Skeleton } from '../ui/Skeleton'
 
 interface ModelUsageRow {
   model: string
@@ -48,7 +49,9 @@ interface KhyOsApi {
   getUsageHistory?: (days?: number) => Promise<UsageHistoryResponse>
   getTokenUsage?: () => Promise<{ ok: boolean; usage?: { month?: UsageBucket; today?: UsageBucket } | null; error?: string }>
   getSettings?: () => Promise<Record<string, unknown>>
-  setSetting?: (key: string, value: unknown) => Promise<unknown>
+  usageThresholdPreview?: (next: number) => Promise<{ ok: boolean; id?: string; previous?: unknown; next?: number; error?: string }>
+  usageThresholdApply?: (id: string) => Promise<{ ok: boolean; id?: string; previous?: unknown; applied?: number; error?: string }>
+  usageThresholdUndo?: (id: string) => Promise<{ ok: boolean; value?: unknown; error?: string }>
   exportUsageCsv?: (csv: string) => Promise<{ ok: boolean; fileName?: string; path?: string; error?: string }>
 }
 
@@ -89,10 +92,15 @@ export function UsageSettings() {
   const [month, setMonth] = useState<UsageBucket | null>(null)
   const [today, setToday] = useState<UsageBucket | null>(null)
   const [limit, setLimit] = useState<number>(0)
+  const [thresholdDraft, setThresholdDraft] = useState('')
+  const [thresholdPreview, setThresholdPreview] = useState<{ id: string; previous: unknown; next: number } | null>(null)
+  const [thresholdUndoId, setThresholdUndoId] = useState<string | null>(null)
+  const [thresholdBusy, setThresholdBusy] = useState(false)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [usageError, setUsageError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
+  const historySeq = useRef(0)
 
   const rangeDays = RANGES.find((r) => r.key === range)?.days ?? 30
 
@@ -103,8 +111,18 @@ export function UsageSettings() {
       setLoading(false)
       return
     }
+    // 切档与刷新共用这条通道，两个请求可能乱序返回：只认最后一次发起的结果，
+    // 否则旧窗口的数据会挂到新窗口的 rangeDays 上（诊断卡拼错窗口）。
+    const seq = ++historySeq.current
+    // 旧窗口的数据在新窗口下不可信：立即清空，宁可短暂空态也不显示错配的数字。
+    setHistory(null)
+    setModels(null)
+    setCoverage(null)
+    setStamp(null)
+    setSelectedDate(null)
     setLoading(true)
     api.getUsageHistory(days).then((res) => {
+      if (seq !== historySeq.current) return
       // 规则 2.1：失败时区分「history 没拿到」与「models/coverage 没拿到」——
       // 后者不影响出数，不该让整页落空态。
       if (res?.ok && res.history) {
@@ -118,6 +136,7 @@ export function UsageSettings() {
       }
       setLoading(false)
     }).catch((err: unknown) => {
+      if (seq !== historySeq.current) return
       setUsageError(`用量历史读取失败：${errText(err)}。若持续失败请重启应用`)
       setLoading(false)
     })
@@ -135,7 +154,9 @@ export function UsageSettings() {
     // 上限读侧只有 getSettings() 全量返回，必须显式取该键；0 或缺省 = 不显示。
     api?.getSettings?.().then((s) => {
       const v = Number(s?.usageMonthlyTokenLimit)
-      setLimit(Number.isFinite(v) && v > 0 ? v : 0)
+      const nextLimit = Number.isSafeInteger(v) && v > 0 ? v : 0
+      setLimit(nextLimit)
+      setThresholdDraft(nextLimit > 0 ? String(nextLimit) : '')
     }).catch(() => { /* 无上限设置：不画条 */ })
   }, [])
 
@@ -151,6 +172,75 @@ export function UsageSettings() {
   const recordedDays = days.filter((d) => (d.requests || 0) > 0).length
   const firstDay = days[0]?.date
   const selectedDay = selectedDate ? days.find((d) => d.date === selectedDate) || null : null
+  const coverageDiagnosis = diagnoseCoverage(history, coverage, rangeDays)
+
+  const previewThreshold = async () => {
+    if (thresholdBusy) return
+    const value = Number(thresholdDraft)
+    if (!thresholdDraft.trim() || !Number.isSafeInteger(value) || value < 0) {
+      setNotice('预览失败：请输入不小于 0 的安全整数 token 数')
+      return
+    }
+    setThresholdBusy(true)
+    try {
+      const result = await khyApi()?.usageThresholdPreview?.(value)
+      if (!result?.ok || !result.id) {
+        setNotice(result?.error || '预览失败：主进程未返回预览，请重启应用后重试')
+        return
+      }
+      setThresholdPreview({ id: result.id, previous: result.previous, next: value })
+      setThresholdDraft(String(value))
+      setThresholdUndoId(null)
+      setNotice('预览已生成，设置尚未写入')
+    } catch (error) {
+      setNotice(`预览失败：${errText(error)}`)
+    } finally {
+      setThresholdBusy(false)
+    }
+  }
+
+  const applyThreshold = async () => {
+    if (!thresholdPreview || thresholdBusy) return
+    setThresholdBusy(true)
+    try {
+      const result = await khyApi()?.usageThresholdApply?.(thresholdPreview.id)
+      if (!result?.ok || !result.id) {
+        setNotice(result?.error || '应用失败：主进程未确认设置变更')
+        setThresholdPreview(null)
+        return
+      }
+      setLimit(result.applied || 0)
+      setThresholdUndoId(result.id)
+      setThresholdPreview(null)
+      setThresholdDraft(String(result.applied ?? 0))
+      setNotice('月 token 阈值已应用；只影响本页阈值条，不限制或改变 AI 调用')
+    } catch (error) {
+      setNotice(`应用失败：${errText(error)}`)
+    } finally {
+      setThresholdBusy(false)
+    }
+  }
+
+  const undoThreshold = async () => {
+    if (!thresholdUndoId || thresholdBusy) return
+    setThresholdBusy(true)
+    try {
+      const result = await khyApi()?.usageThresholdUndo?.(thresholdUndoId)
+      if (!result?.ok) {
+        setNotice(result?.error || '未撤销：当前配置与本次应用值不同，已保留当前值')
+        setThresholdUndoId(null)
+        return
+      }
+      setLimit(typeof result.value === 'number' ? result.value : 0)
+      setThresholdDraft(typeof result.value === 'number' ? String(result.value) : '')
+      setThresholdUndoId(null)
+      setNotice('已撤销本次月 token 阈值变更')
+    } catch (error) {
+      setNotice(`撤销失败：${errText(error)}`)
+    } finally {
+      setThresholdBusy(false)
+    }
+  }
 
   const exportCsv = () => {
     const api = khyApi()
@@ -322,7 +412,37 @@ export function UsageSettings() {
             <ThresholdBar used={month.totalTokens || 0} limit={limit} />
           </div>
         )}
+        <p className="mt-3 text-xs text-foreground-muted">当前阈值：{limit > 0 ? `${formatCompactNumber(limit)} token/月` : '关闭'}。调整前先预览，确认后才写入本机设置。</p>
       </div>
+
+      <section className="bg-card border border-card-border rounded-xl p-5 mb-6" aria-labelledby="usage-diagnosis-title">
+        <h3 id="usage-diagnosis-title" className="text-sm font-semibold text-foreground mb-2">用量诊断</h3>
+        <p className="text-sm text-foreground">{coverageDiagnosis.message}</p>
+        <p className="text-xs text-foreground-muted mt-1">
+          证据：{coverageDiagnosis.requestsDays} 个有请求日桶 / {coverageDiagnosis.windowDays} 日窗口；
+          {coverageDiagnosis.pricedDays === null ? '计价日桶数不可用' : `${coverageDiagnosis.pricedDays} 个日桶记录正 costUSD`}。
+        </p>
+        <p className="text-xs text-foreground-muted mt-1">限制：日桶可能混合本应用与 ccSwitch 导入；正 costUSD 只说明桶级记录，不证明逐请求完整计价。byDay 与本进程 flatThisProcess 是不同时间口径，不可相加。</p>
+        <p className="text-xs text-foreground-muted mt-1">下一步：{coverageDiagnosis.nextStep}</p>
+      </section>
+
+      {/* ── Threshold preview / apply / undo ── */}
+      <section className="bg-card border border-card-border rounded-xl p-5 mb-6" aria-labelledby="usage-threshold-title">
+        <h3 id="usage-threshold-title" className="text-sm font-semibold text-foreground mb-2">本地月 token 提醒阈值</h3>
+        <p className="text-xs text-foreground-muted mb-3">仅用于本页阈值条，不改变网关额度、模型路由、AI 请求或调用阻断；单位为 token/月，0 表示关闭。</p>
+        <div className="flex items-center gap-2 flex-wrap">
+          <label htmlFor="usage-monthly-token-limit" className="text-sm text-foreground-muted">候选值</label>
+          <input id="usage-monthly-token-limit" type="number" min="0" step="1" value={thresholdDraft} onChange={(event) => { setThresholdDraft(event.target.value); setThresholdPreview(null) }} className="w-48 bg-input border border-input-border rounded-lg px-3 py-2 text-sm text-foreground" />
+          <button disabled={thresholdBusy} onClick={() => { void previewThreshold() }} className="px-3 py-2 text-sm rounded-lg border border-card-border text-foreground hover:bg-surface-hover disabled:opacity-50">预览</button>
+          {thresholdUndoId && <button disabled={thresholdBusy} onClick={() => { void undoThreshold() }} className="px-3 py-2 text-sm rounded-lg border border-card-border text-foreground hover:bg-surface-hover disabled:opacity-50">撤销本次应用</button>}
+        </div>
+        {thresholdPreview && (
+          <div className="mt-3 rounded-lg border border-card-border p-3">
+            <p className="text-sm text-foreground">预览：{thresholdPreview.previous === undefined ? '关闭' : `${formatCompactNumber(Number(thresholdPreview.previous))} token/月`} → {formatCompactNumber(thresholdPreview.next)} token/月。当前设置未改变。</p>
+            <button disabled={thresholdBusy} onClick={() => { void applyThreshold() }} className="mt-2 px-3 py-2 text-sm rounded-lg bg-primary text-primary-foreground disabled:opacity-50">确认并应用</button>
+          </div>
+        )}
+      </section>
 
       {/* ── Model usage breakdown ── */}
       <div className="bg-card border border-card-border rounded-xl overflow-hidden">
@@ -366,17 +486,31 @@ export function UsageSettings() {
             </div>
           ))}
           {loading && !models && (
-            <div className="px-5 py-8 text-center text-sm text-foreground-muted">
-              读取用量历史（近 {rangeDays} 日，0/{rangeDays} 天）…
+            <div role="status" aria-live="polite" aria-busy="true" className="px-5 py-6">
+              <span className="sr-only">正在读取近 {rangeDays} 日用量的历史</span>
+              <div className="flex h-24 items-end gap-1.5">
+                {['h-10', 'h-16', 'h-8', 'h-20', 'h-12', 'h-24', 'h-14', 'h-9', 'h-18', 'h-11', 'h-22', 'h-7', 'h-16', 'h-12', 'h-20', 'h-9', 'h-14', 'h-10'].map((h, i) => (
+                  <Skeleton key={`usage-skeleton-${i}`} className={`flex-1 rounded-sm ${h}`} />
+                ))}
+              </div>
             </div>
           )}
         </div>
       </div>
 
       {/* ── Footer ── 两行解耦：stamp 为 null 时整行不渲染（不写「数据截至 undefined」）── */}
+      <details className="mt-4 bg-card border border-card-border rounded-xl p-4 text-xs text-foreground-muted">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">用量数据边界</summary>
+        <div className="mt-3 space-y-2">
+          <p>采集输入/输出 token、请求数、缓存读写和可用的 costUSD。每日桶可能混合本应用记录与 ccSwitch 扫描导入，无法按来源拆分；扫描从外部会话 JSONL 读取 usage，并持久化扫描游标。</p>
+          <p>本地后端将日/月聚合写入 token_usage.json；日桶最多保留 90 个已记录日期键、月桶最多保留 6 个已记录月份键，不是日历天数期限，低频数据可能早于 90 天仍在。按模型明细只在本进程内，退出后清空。</p>
+          <p>桌面用量页从本地 host 读取统计；CSV 导出写入应用 dataHome。发起 AI 请求时，提示词及随请求提供的上下文会发送到当前配置的 AI 服务提供方；服务端留存规则取决于该提供方，本页不掌握具体期限。</p>
+          <p>当前没有可确认的一键清除入口。删除外部会话文件请使用相应工具；清除本地聚合与扫描游标的范围尚无经验证的 UI 操作，不要把重置会话统计当作完整删除。</p>
+        </div>
+      </details>
       <div className="mt-4 text-xs text-foreground-muted space-y-1">
         {stamp && <div>数据截至 {stamp}</div>}
-        <div>{RANGES.find((r) => r.key === range)?.label}为滚动窗口（90 天日桶 / 6 个月桶），非全量历史</div>
+        <div>{RANGES.find((r) => r.key === range)?.label}为滚动窗口（最多 90 个日桶键 / 6 个月桶键），非全量历史</div>
       </div>
     </div>
   )

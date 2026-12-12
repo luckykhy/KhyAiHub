@@ -273,7 +273,7 @@ export function CodeEditorPane({ filePath, onDirtyChange }: CodeEditorPaneProps)
       {/* 工具栏：保存 / 运行 / 输出开关 + 状态（动作 + 目标，Rule 2） */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border shrink-0">
         {dirty && (
-          <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium bg-warning/15 text-warning">
+          <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium bg-warning/15 text-warning-text">
             {t('codeEditor.dirty')}
           </span>
         )}
@@ -337,13 +337,13 @@ export function CodeEditorPane({ filePath, onDirtyChange }: CodeEditorPaneProps)
 
       {conflict && (
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-warning/10 shrink-0 flex-wrap">
-          <Icon name="warning" size={13} className="text-warning shrink-0" />
-          <span className="text-xs text-warning leading-relaxed flex-1 min-w-0">
+          <Icon name="warning" size={13} className="text-warning-text shrink-0" />
+          <span className="text-xs text-warning-text leading-relaxed flex-1 min-w-0">
             {t('codeEditor.conflict.diskChanged')}
           </span>
           <button
             onClick={() => void save(true)}
-            className="shrink-0 px-2 py-1 rounded-md text-xs bg-warning/15 text-warning hover:bg-warning/25 transition-colors"
+            className="shrink-0 px-2 py-1 rounded-md text-xs bg-warning/15 text-warning-text hover:bg-warning/25 transition-colors"
           >
             {t('codeEditor.conflict.overwrite')}
           </button>
@@ -382,10 +382,10 @@ export function CodeEditorPane({ filePath, onDirtyChange }: CodeEditorPaneProps)
       {outputOpen && (
         <div className="shrink-0 border-t border-border bg-terminal-bg">
           <div className="flex items-center gap-2 px-3 py-1 border-b border-border">
-            <span className="text-[11px] font-medium text-foreground-muted">{t('codeEditor.output')}</span>
-            {running && <Spinner size="sm" className="text-foreground-muted" />}
+            <span className="text-[11px] font-medium text-terminal-fg/60">{t('codeEditor.output')}</span>
+            {running && <Spinner size="sm" className="text-terminal-fg/60" />}
             {!running && exitCode !== null && (
-              <span className={`text-[11px] tabular-nums ${exitCode === 0 ? 'text-success' : 'text-destructive'}`}>
+              <span className={`text-[11px] tabular-nums ${exitCode === 0 ? 'text-terminal-green' : 'text-terminal-red'}`}>
                 {t('codeEditor.exitCode', { code: exitCode })}
               </span>
             )}
