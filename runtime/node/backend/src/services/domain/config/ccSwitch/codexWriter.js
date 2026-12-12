@@ -43,9 +43,19 @@ const VALID_WIRE_APIS = ['responses', 'chat'];
 const DEFAULT_WIRE_API = 'responses';
 
 // ── Path resolution (mirrors codexAdapter.resolveCodexConfigPaths) ──────────
-function resolveCodexConfigPaths() {
+// env 注入(可选):HOME 覆盖主目录、CODEX_HOME 覆盖配置目录(与 externalApps/*Adapter
+// 的 home 解析惯例对齐,便于隔离测试与便携布局);缺省行为与原实现逐字节一致。
+function resolveCodexConfigPaths(env) {
   const os = require('os');
-  const homeDir = os.homedir();
+  const homeDir = (env && env.HOME) || os.homedir();
+  if (env && env.CODEX_HOME) {
+    const dir = String(env.CODEX_HOME);
+    return {
+      dir,
+      configPath: path.join(dir, 'config.toml'),
+      authPath: path.join(dir, 'auth.json'),
+    };
+  }
   const candidates = [path.join(homeDir, '.codex'), path.join(homeDir, '.config', 'codex')];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'config.toml'))) {
@@ -296,6 +306,7 @@ function preflightCodexWrite({ providerName, baseUrl, model, apiKey, requiresOpe
  */
 function setCodexUpstreamConfigOnly(opts = {}) {
   try {
+    const _env = opts.env && typeof opts.env === 'object' ? opts.env : undefined;
     const providerNameRaw = String(opts.providerName || '').trim();
     const baseUrl = String(opts.baseUrl || '').trim();
     const model = String(opts.model || '').trim();
@@ -311,7 +322,7 @@ function setCodexUpstreamConfigOnly(opts = {}) {
     }
 
     const provider = sanitizeProviderName(providerNameRaw);
-    const { dir, configPath, authPath } = resolveCodexConfigPaths();
+    const { dir, configPath, authPath } = resolveCodexConfigPaths(_env);
     fs.mkdirSync(dir, { recursive: true });
 
     let content = '';
@@ -396,6 +407,8 @@ module.exports = {
   preflightCodexWrite,
   resolveCodexConfigPaths,
   sanitizeProviderName,
+  upsertPreambleKey,
+  removeTomlSection,
   _healLegacyShapes,
   _migrateLegacyOpenaiBaseUrl,
   _collectProviderTables,

@@ -126,13 +126,20 @@ test('首次读取在临时 dataHome 落默认文档（schemaVersion 1 + 四个�
   assert.deepEqual(doc, { schemaVersion: 1, cards: [], active: {}, apps: {}, agentMode: {} });
   assert.equal(fs.existsSync(STORE_FILE), true, 'configGuard createIfMissing 会写默认文档');
   assert.deepEqual(readStoreFile(), doc);
-  // 二次 _load 命中模块级缓存，不再读盘。
+  // 文件未变 → 命中原对象（不重新解析）。
+  const first = store.__test__._load();
+  assert.equal(store.__test__._load(), first, '未变时命中缓存');
+  // 外部改写（mtime+size 变化）→ 热加载：长驻网关必须看见桌面端新建的卡片 / 改过的协议。
   fs.writeFileSync(STORE_FILE, '{"schemaVersion":9,"cards":[]}');
-  assert.equal(store.__test__._load().schemaVersion, 1, '缓存优先于磁盘');
+  const bumped = new Date(Date.now() + 5000);
+  fs.utimesSync(STORE_FILE, bumped, bumped);
+  assert.equal(store.__test__._load().schemaVersion, 9, '文件变化后热加载');
   store._reset();
   assert.equal(store.__test__._load().schemaVersion, 9, 'measured: 数字 schemaVersion 原样保留（只有 NaN 才回落 1）');
   store._reset();
   writeStoreFile({ schemaVersion: 'v2' });
+  const bumped2 = new Date(Date.now() + 10000);
+  fs.utimesSync(STORE_FILE, bumped2, bumped2);
   assert.equal(store.__test__._load().schemaVersion, 1, 'Number("v2") → NaN → || SCHEMA_VERSION');
   wipe();
 });
