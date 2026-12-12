@@ -198,9 +198,27 @@ function _humanText(v) {
 }
 
 /**
+ * 冷却跳过 attempt 的 error 形如 `recent X failure cached: … (cooldown Ns)`。
+ * 主因是 live 失败时冷却秒数不进 envelope.cause，故从 attempts 里找那条带后缀的。
+ * 秒数是快照，实时递减交给 TUI 的倒计时定时器。绝不抛。
+ */
+const _COOLDOWN_SUFFIX_RE = /\(\s*cooldown\s+(\d+)\s*s\s*\)/i;
+
+function _cooldownSeconds(attempts) {
+  if (!Array.isArray(attempts)) return 0;
+  for (const a of attempts) {
+    if (!a || a.virtualSkip !== true) continue;
+    const m = _COOLDOWN_SUFFIX_RE.exec(String(a.error || a.message || ''));
+    if (m) return Math.max(0, _num(m[1]));
+  }
+  return 0;
+}
+
+/**
  * 从「信封 or 裸 result」里取主因。信封优先——它是既有单一真源。
  * @returns {{adapter:string, statusCode:number, errorType:string, model:string,
- *            pool:string, endpoint:string, human:string, virtualSkip:boolean}}
+ *            pool:string, endpoint:string, human:string, virtualSkip:boolean,
+ *            cooldownSeconds:number}}
  */
 function _readCause(envelope, result) {
   const c = envelope && typeof envelope.cause === 'object' && envelope.cause ? envelope.cause : null;
@@ -221,8 +239,9 @@ function _readCause(envelope, result) {
     _humanText(c && c.detail) ||
     _trim(fallback && (fallback.error || fallback.message));
   const virtualSkip = (c && c.virtualSkip === true) || (fallback && fallback.virtualSkip === true);
+  const cooldownSeconds = virtualSkip ? _cooldownSeconds(attempts) : 0;
 
-  return { adapter, statusCode, errorType, model, pool, endpoint, human, virtualSkip };
+  return { adapter, statusCode, errorType, model, pool, endpoint, human, virtualSkip, cooldownSeconds };
 }
 
 /**
@@ -318,6 +337,12 @@ function renderFailureCard(card, env = process.env) {
   }
   if (cause.virtualSkip === true) {
     rows.push('│   ⚠ 该通道此前失败，处于冷却中——这是缓存跳过，不是新的上游拒绝');
+    const cd = _num(cause.cooldownSeconds);
+    if (cd > 0) {
+      // 「冷却时间剩余: N 秒」是 TUI 倒计时定时器的识别格式（useQueryBridge），
+      // 这里的 N 只是快照；实时递减由 TUI 收到消息后按本地时钟接管。
+      rows.push('│   ' + _pad('冷却时间剩余: ' + cd + ' 秒', WIDTH - 4));
+    }
   }
 
   const actions = Array.isArray(c.actions) ? c.actions.filter(Boolean) : [];

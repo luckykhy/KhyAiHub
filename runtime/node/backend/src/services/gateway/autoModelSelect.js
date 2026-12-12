@@ -133,12 +133,19 @@ function _sourceRank(src) {
 }
 
 /**
- * 把候选模型列表归一成 {model, adapter, tier, status, capability, source}[],
+ * 把候选模型列表归一成
+ * {model, adapter, tier, status, capability, source, contextWindow, latencyEmaMs, inflight, healthPenalty}[],
  * 去空、按 model 去重(首个胜)。接受元素形状:
- *   {model|id, adapter, tier?, status?, capability?, source?|discoverySource?} | 裸字符串。
+ *   {model|id, adapter, tier?, status?, capability?, source?|discoverySource?, contextWindow?,
+ *    latencyEmaMs?, inflight?, healthPenalty?} | 裸字符串。
  * tier 缺失时经 modelTier.resolveTier 补(纯读 env 覆盖,绝不抛)。
+ * contextWindow / latencyEmaMs / inflight / healthPenalty 只在排序内部使用
+ * (未知 = 0 / 0 / 0),**不进对外输出对象**——默认路径的四键字节锁
+ * (autoModelSelect.headRevert.test.js)因此保持不变。
  * @param {Array} candidates
- * @returns {Array<{model:string,adapter:string,tier:string,status:string,capability:string,source:string}>}
+ * @returns {Array<{model:string,adapter:string,tier:string,status:string,capability:string,
+ *                  source:string,contextWindow:number,latencyEmaMs:number,inflight:number,
+ *                  healthPenalty:number}>}
  */
 function _normalizeCandidates(candidates) {
   const out = [];
@@ -153,6 +160,10 @@ function _normalizeCandidates(candidates) {
     let status = '';
     let capability = '';
     let source = '';
+    let contextWindow = 0;
+    let latencyEmaMs = 0;
+    let inflight = 0;
+    let healthPenalty = 0;
     if (typeof entry === 'string') {
       model = entry;
     } else if (entry && typeof entry === 'object') {
@@ -162,6 +173,22 @@ function _normalizeCandidates(candidates) {
       status = entry.status || '';
       capability = entry.capability || '';
       source = entry.source || entry.discoverySource || '';
+      const cw = Number(entry.contextWindow);
+      if (Number.isFinite(cw) && cw > 0) {
+        contextWindow = Math.floor(cw);
+      }
+      const le = Number(entry.latencyEmaMs);
+      if (Number.isFinite(le) && le > 0) {
+        latencyEmaMs = le;
+      }
+      const inf = Number(entry.inflight);
+      if (Number.isFinite(inf) && inf > 0) {
+        inflight = Math.floor(inf);
+      }
+      const hp = Number(entry.healthPenalty);
+      if (Number.isFinite(hp)) {
+        healthPenalty = Math.max(0, Math.min(1, hp));
+      }
     }
     model = typeof model === 'string' ? model.trim() : '';
     if (!model) {
@@ -186,6 +213,10 @@ function _normalizeCandidates(candidates) {
       status: typeof status === 'string' ? status.trim().toLowerCase() : '',
       capability: typeof capability === 'string' ? capability.trim().toLowerCase() : '',
       source: typeof source === 'string' ? source : '',
+      contextWindow,
+      latencyEmaMs,
+      inflight,
+      healthPenalty,
     });
   }
   return out;
@@ -243,11 +274,22 @@ function _fitScore(dist, capMiss, srcRank, worst) {
  *          此时每条附 score(0..1)，调用方可用 top1−top2 作 margin。
  *        λ 缺失/非有限 = 成本项整项退出(不是乘 0)：价格不可知时宁可退回
  *        「不省钱的路由」，也不要「按编造的常数省钱」(§3.4)。
+ *   6. 上下文够用过滤（同样只在显式传参时生效）:
+ *        opts.requiredContextTokens = 本轮需要的 token 数 → 窗口已知且小于它的候选出池。
+ *        窗口未知(contextWindow=0)按「仪器不知道」保留，与能力三态同一哲学；
+ *        若**一个都装不下**则保留全池，绝不把池滤空（那会让 auto 无赢家、退回默认模型）。
+ *   7. 软排序（只在显式传 opts.softScore 时生效）:
+ *        主键(距期望 tier / 能力匹配 / 来源可信度)全等时，按
+ *        1 − (w·延迟归一 + w·在途归一 + w·健康惩罚) 降序。
+ *        延迟未知 → 0.5 中性；无在途 → 0；无失败史 → 0。全部未知时软分恒定，
+ *        位次回落到原始下标，与今日逐字节一致。该路径的输出多一个 `soft` 列。
  *
  * @param {string} taskType     'reasoning'|'code'|'analysis'|'conversation'|…(未知→均衡默认)
- * @param {Array}  candidates   [{model,adapter,tier?,status?,capability?,source?}] | 裸 id[]
+ * @param {Array}  candidates   [{model,adapter,tier?,status?,capability?,source?,contextWindow?,
+ *                               latencyEmaMs?,inflight?,healthPenalty?}] | 裸 id[]
  * @param {{max?:number, preferTier?:string, taskScale?:string, band?:{floorIdx:number,ceilingIdx:number},
- *          lambda?:number, priceOf?:function}} [opts]
+ *          lambda?:number, priceOf?:function, requiredContextTokens?:number,
+ *          softScore?:boolean|{latency?:number,load?:number,health?:number}}} [opts]
  * @returns {Array<{model:string,adapter:string,tier:string,status:string,score?:number}>} 失败/空 → []
  */
 function rankAutoModels(taskType, candidates, opts = {}) {
@@ -268,6 +310,15 @@ function rankAutoModels(taskType, candidates, opts = {}) {
       );
       if (list.length === 0) {
         return [];
+      }
+    }
+
+    // 上下文够用过滤：窗口未知 → 保留（不把仪器无知当结论）；全装不下 → 保留全池。
+    const reqCtx = Number(opts && opts.requiredContextTokens);
+    if (Number.isFinite(reqCtx) && reqCtx > 0) {
+      const fits = list.filter((e) => !(e.contextWindow > 0) || e.contextWindow >= reqCtx);
+      if (fits.length > 0) {
+        list = fits;
       }
     }
 
@@ -298,15 +349,66 @@ function rankAutoModels(taskType, candidates, opts = {}) {
           .toLowerCase()
       ] || '';
 
+    // ── 软排序键(仅调用方显式传 opts.softScore 时进入)────────────────────────
+    // 主排序键(tier 距离 / 能力 / 来源)保持原样;软分只在**主键全等**时决定先后,
+    // 因此它不会把「档位明显更贴合的模型」挤掉,只解决同档同源候选之间的先后
+    // (例如同一 tier 的两个模型,一个近 3 秒一个近 30 秒)。
+    //
+    // 冷启动哲学与能力三态一致:延迟未知 → 0.5(中性,不奖不罚);无在途 → 0;
+    // 无失败史 → 0。若本批全部未知,软分恒定,位次回落到 idx —— 与今日逐字节一致。
+    const softOpt =
+      opts && opts.softScore === true
+        ? {}
+        : opts && opts.softScore && typeof opts.softScore === 'object'
+          ? opts.softScore
+          : null;
+    let soft = null;
+    if (softOpt) {
+      const _num = (v, d) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? Math.min(1, n) : d;
+      };
+      const knownLat = list.map((e) => e.latencyEmaMs).filter((v) => v > 0);
+      const lo = knownLat.length ? Math.min(...knownLat) : 0;
+      const hi = knownLat.length ? Math.max(...knownLat) : 0;
+      soft = {
+        weights: {
+          latency: _num(softOpt.latency, 0.5),
+          load: _num(softOpt.load, 0.3),
+          health: _num(softOpt.health, 0.2),
+        },
+        lo,
+        hi,
+        span: hi - lo,
+        maxInflight: list.reduce((m, e) => Math.max(m, e.inflight), 0),
+      };
+    }
+
     const decorated = list.map((e, i) => {
       const tIdx = _TIER_ORDER.hasOwnProperty(e.tier) ? _TIER_ORDER[e.tier] : _TIER_ORDER.T2;
       const capMiss = preferCap && e.capability && e.capability !== preferCap ? 1 : 0;
+      let softVal = 0;
+      if (soft) {
+        const latNorm =
+          e.latencyEmaMs > 0
+            ? soft.span > 0
+              ? (e.latencyEmaMs - soft.lo) / soft.span
+              : 0.5
+            : 0.5; // 冷启动中性:没样本不等于最快或最慢
+        const loadNorm = soft.maxInflight > 0 ? e.inflight / soft.maxInflight : 0;
+        softVal =
+          1 -
+          (soft.weights.latency * latNorm +
+            soft.weights.load * loadNorm +
+            soft.weights.health * Math.max(0, Math.min(1, e.healthPenalty)));
+      }
       return {
         entry: e,
         idx: i,
         dist: Math.abs(tIdx - preferIdx),
         capMiss,
         src: _sourceRank(e.source),
+        softVal,
       };
     });
 
@@ -343,28 +445,48 @@ function rankAutoModels(taskType, candidates, opts = {}) {
             ? fit
             : (1 - lambda) * fit + lambda * (1 - (raw - lo) / span);
       });
-      decorated.sort((a, b) => b.score - a.score || a.idx - b.idx);
-      const ranked = decorated.map((d) => ({
-        model: d.entry.model,
-        adapter: d.entry.adapter,
-        tier: d.entry.tier,
-        status: d.entry.status || 'active',
-        score: Number(d.score.toFixed(6)),
-      }));
+      decorated.sort(
+        (a, b) => b.score - a.score || (soft ? b.softVal - a.softVal : 0) || a.idx - b.idx
+      );
+      const ranked = decorated.map((d) => {
+        const row = {
+          model: d.entry.model,
+          adapter: d.entry.adapter,
+          tier: d.entry.tier,
+          status: d.entry.status || 'active',
+          score: Number(d.score.toFixed(6)),
+        };
+        if (soft) {
+          row.soft = Number(d.softVal.toFixed(6));
+        }
+        return row;
+      });
       const max = Number.isFinite(opts && opts.max) && opts.max > 0 ? opts.max | 0 : ranked.length;
       return ranked.slice(0, max);
     }
 
     decorated.sort(
-      (a, b) => a.dist - b.dist || a.capMiss - b.capMiss || a.src - b.src || a.idx - b.idx
+      (a, b) =>
+        a.dist - b.dist ||
+        a.capMiss - b.capMiss ||
+        a.src - b.src ||
+        (soft ? b.softVal - a.softVal : 0) ||
+        a.idx - b.idx
     );
 
-    const ranked = decorated.map((d) => ({
-      model: d.entry.model,
-      adapter: d.entry.adapter,
-      tier: d.entry.tier,
-      status: d.entry.status || 'active',
-    }));
+    const ranked = decorated.map((d) => {
+      const row = {
+        model: d.entry.model,
+        adapter: d.entry.adapter,
+        tier: d.entry.tier,
+        status: d.entry.status || 'active',
+      };
+      // 只在软排序路径加这一列(默认路径仍是四键,字节锁不变);route-replay 可据此解释位次。
+      if (soft) {
+        row.soft = Number(d.softVal.toFixed(6));
+      }
+      return row;
+    });
     const max = Number.isFinite(opts && opts.max) && opts.max > 0 ? opts.max | 0 : ranked.length;
     return ranked.slice(0, max);
   } catch {
@@ -455,7 +577,9 @@ function describeAutoModelSelect() {
     summary:
       '模型列表里增设一个用户可选的「Auto」入口:选中后以 adapter 哨兵每请求经既有 ' +
       'autoSelectModel 按任务/可用性自动选型;本叶子提供 Auto 入口的构造与「最适合任务且可用的' +
-      '模型」纯排序原语(选择器实时预览 + 可复用),门控关则不 unshift Auto 入口(字节回退)。',
+      '模型」纯排序原语(选择器实时预览 + 可复用),门控关则不 unshift Auto 入口(字节回退)。' +
+      '排序可选传入 requiredContextTokens：窗口已知且装不下当前会话的候选出池，' +
+      '未知窗口保留、全装不下时保留全池（不在选型层制造「无可用模型」）。',
     // T-050 模块一/二:auto 选型的任务感知三门控(默认开;显式 0/false/off/no 关,
     // 关时各自逐字节回退)。选路实现不在本叶子(在 aiGatewayModelMethods.autoSelectModel),
     // 此处只作自描述,避免两处真源漂移。

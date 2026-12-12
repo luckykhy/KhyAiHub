@@ -69,6 +69,7 @@ function resolveRuntimeEndpoint(runtime) {
 function buildRuntimePayload(runtime, startedAt = 0) {
   return {
     pid: process.pid,
+    bootId: process.env.KHY_PROXY_BOOT_ID || '',
     host: runtime?.host || '127.0.0.1',
     port:
       runtime?.http?.enabled && Number.isFinite(runtime.http.port)
@@ -81,6 +82,7 @@ function buildRuntimePayload(runtime, startedAt = 0) {
     mode: runtime?.mode || 'http-only',
     endpoint: resolveRuntimeEndpoint(runtime),
     startedAt: startedAt || Date.now(),
+    heartbeatAt: Date.now(),
     updatedAt: Date.now(),
   };
 }

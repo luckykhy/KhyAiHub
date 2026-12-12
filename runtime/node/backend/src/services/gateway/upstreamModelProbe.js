@@ -68,6 +68,55 @@ const ANTHROPIC_VERSION =
 const PROBE_TIMEOUT_MS = parseInt(process.env.KHY_MODEL_PROBE_TIMEOUT_MS || '5000', 10);
 
 /**
+ * SSRF guard for the probe URL. `baseUrl`/`endpoint` come straight from an
+ * authenticated user's request body, so the server would otherwise be a
+ * general-purpose request proxy running from its own network position.
+ *
+ * We block the classes that have no legitimate "model server" use:
+ *   - non-http(s) schemes (file:, ftp:, …),
+ *   - cloud metadata addresses (169.254.0.0/16 incl. 169.254.169.254,
+ *     100.100.100.200, and the common metadata hostnames),
+ *   - the unspecified address (0.0.0.0 / ::).
+ * Loopback and RFC1918 private addresses stay ALLOWED on purpose: local model
+ * servers (Ollama, LM Studio, a LAN relay) are a first-class use case of this
+ * self-hosted product, and blocking them would break real configurations.
+ *
+ * Residual: a redirect or DNS rebinding can still point at a blocked address.
+ * The probe only surfaces status/ids, never arbitrary bodies, which bounds that
+ * risk; closing it fully needs per-hop validation.
+ * @returns {string} '' when allowed, otherwise a stable error code
+ */
+function probeUrlGuard(raw) {
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return 'invalid_endpoint';
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return 'invalid_scheme';
+  }
+  const host = String(parsed.hostname || '')
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (!host) return 'blocked_host';
+  if (host === 'metadata.google.internal' || host === 'metadata' || host === 'instance-data') {
+    return 'blocked_host';
+  }
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number);
+    if (a === 169 && b === 254) return 'blocked_host'; // link-local / cloud metadata
+    if (a === 100 && b === 100 && c === 100 && d === 200) return 'blocked_host'; // Aliyun metadata
+    if (a === 0) return 'blocked_host'; // unspecified
+  }
+  if (host.includes(':')) {
+    if (/^fe80:/i.test(host) || host === '::') return 'blocked_host'; // IPv6 link-local / unspecified
+  }
+  return '';
+}
+
+/**
  * Build the `/models` URL for a given base + api format without double-/v1.
  * OpenAI-compatible: `{base}/models` (base normally already ends in /v1).
  * Anthropic: `{base}/v1/models` (anthropic has no published /models endpoint —
@@ -134,6 +183,10 @@ async function probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxy
   const url = buildModelsUrl(base, format);
   if (!url) {
     return { ok: false, status: 0, models: [], error: 'invalid_endpoint' };
+  }
+  const guardError = probeUrlGuard(url);
+  if (guardError) {
+    return { ok: false, status: 0, models: [], error: guardError };
   }
 
   // per-provider 代理透传：配了 proxyUrl 则经代理探测（如 Agnes），否则直连。

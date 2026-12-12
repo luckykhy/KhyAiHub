@@ -12,9 +12,9 @@
  *        (挂在既有 success/`_recordAdapterFailure` 记账点,adapter 级冷却原样保留);
  *     3. 排序:pool − broken − tripped → autoModelSelect.rankAutoModels(现成纯函数)出全局 rank。
  *
- * 阶段(PROCESS-008,S1 观察者):本版**只观测不改道**——消费方照常走旧 autoSelectModel,
- *   本壳并行算出「新会选谁」并落 jsonl 分歧样本(`.khy/ruleguard/auto-route.jsonl`),
- *   同时账本双写真实生效(只写不被路由消费)。升 S3 后消费方才把 rank[0] 写进 options.model。
+ * 阶段(PROCESS-008):2026-12-07 起 S3 生效——消费方(auto 分支)按本壳 rank 的 winner
+ *   改写 options.model（另一层闸 routingMode.isApplyEnabled）。本壳仍只做「算」，不改路由。
+ *   账本双写真实生效；观察样本照旧落盘。
  *
  * 契约:
  *   - 门控 KHY_AUTO_MODEL_HEALTH_AWARE 默认开(判定收口在 modelHealthLedger.isEnabled,
@@ -30,6 +30,7 @@ const path = require('path');
 
 const ledger = require('./modelHealthLedger');
 const autoModelSelect = require('./autoModelSelect');
+const adapterInflight = require('./adapterInflight');
 
 // ── env 配置(全部可覆盖;默认值只在这一个模块出现,RUNTIME-001)────────────────
 function _parseMs(raw, dflt, min) {
@@ -83,26 +84,33 @@ function _observeEnabled(env = process.env) {
 // 落地阶段真源(PROCESS-008 / [DESIGN-ARCH-162] §6):字面常量,守卫可比对
 // (executorStage 漂移检查;先例 step-anchor——env 覆盖只作临时回退演示用)。
 // S1=观察者:账本双写+分歧样本落盘,消费方(auto 分支)只观测不改路由。
-// 升 S3 需要一次人工裁决,且届时要另加「rank[0] 钉进 options.model + 按 rank 序级联」
-// 的应用代码——当前刻意不存在自动应用路径。
+// S3=生效:2026-12-07 用户裁决升档。应用代码在 aiGatewayGenerateMethod 的 auto 分支
+// （winner + routingMode.isApplyEnabled 两层都放行才改写 options.model）；本壳只负责
+// 「算出谁该赢」，阶段常量用于登记表一致性校验（check-rollout-stage）。
 // 守卫(check-rollout-stage)的 executorStage 比对用纯字面量(先例 step-anchor:
 // 三同族只从 env 读常量因而都挂 authority-drift warning,step-anchor 刻意避开)。
-const KHY_AUTO_MODEL_ROUTE_STAGE = 'S1';
+const KHY_AUTO_MODEL_ROUTE_STAGE = 'S3';
 
 /**
- * 生效阶段。默认 S1(观察者);仅认 S2/S3,其余一律回落 S1(绝不 fail-open 到更高阶段)。
- * 注意:当前代码里**不存在**任何按阶段改变路由行为的路径——S3 应用代码留待升档时实现。
+ * 生效阶段。默认取常量（当前 S3）；显式 S1/S2/S3 均可指定 —— S1 是**回退闸**，
+ * 常量升到 S3 后仍要允许 `KHY_AUTO_MODEL_ROUTE_STAGE=S1`。
+ * 显式给了无法识别的值 → 回最安全的 S1（阶段闸 fail-safe：配置写错时宁可只观察）；
+ * 未设置/空 → 取常量。绝不 fail-open 到比常量更高的阶段。
  * @param {object} [env]
  * @returns {'S1'|'S2'|'S3'}
  */
 function getStage(env = process.env) {
-  const raw = String((env && env.KHY_AUTO_MODEL_ROUTE_STAGE) || KHY_AUTO_MODEL_ROUTE_STAGE)
+  const rawEnv = (env && env.KHY_AUTO_MODEL_ROUTE_STAGE);
+  const raw = String(rawEnv == null ? '' : rawEnv)
     .trim()
     .toUpperCase();
-  if (raw === 'S2' || raw === 'S3') {
+  if (!raw) {
+    return KHY_AUTO_MODEL_ROUTE_STAGE;
+  }
+  if (raw === 'S1' || raw === 'S2' || raw === 'S3') {
     return raw;
   }
-  return KHY_AUTO_MODEL_ROUTE_STAGE;
+  return 'S1';
 }
 
 // relay 系渠道沿旧 auto 语义恒为最后手段,不进全局池参与排序。
@@ -124,7 +132,10 @@ function _observePath(env = process.env) {
   // pointer, which must not be pulled into the module top level.
   try {
     const { getDataDir } = require('../../utils/dataHome');
-    return getDataDir('ruleguard', 'auto-route.jsonl');
+    // getDataDir 会 _ensureDir(返回值) —— 只传**目录**段,文件名自己 join。
+    // 曾把文件名一起传进去:首次调用会在该路径建出一个名为 auto-route.jsonl 的目录,
+    // 之后 appendFileSync 永远 EISDIR(被吞掉),样本从此静默丢失。
+    return path.join(getDataDir('ruleguard'), 'auto-route.jsonl');
   } catch {
     // dataHome unavailable (e.g. a stripped test harness): fall back to the
     // portable root derived from this file rather than to cwd.
@@ -142,6 +153,52 @@ function isEnabled(env = process.env) {
   return ledger.isEnabled(env);
 }
 
+// ── 软排序 / 失败后重排的门控与权重(集中在这里,消费点只读结果)────────────────
+function _flagOn(name, env) {
+  try {
+    return require('../flagRegistry').isFlagEnabled(name, env || process.env);
+  } catch {
+    /* fall through to local CANON */
+  }
+  const raw = (env || process.env)[name];
+  return !String(raw === undefined || raw === null ? 'true' : raw)
+    .trim()
+    .toLowerCase()
+    .match(/^(0|false|off|no)$/);
+}
+
+/**
+ * 失败后重排门控(默认开)。关 → 级联完全按既有 adapter 顺序推进(逐字节回退)。
+ * 只在 auto 模式且 KHY_ROUTE_APPLY 生效时才有意义,消费点还会再判这两项。
+ */
+function isRerankEnabled(env = process.env) {
+  return _flagOn('KHY_AUTO_MODEL_RERANK', env);
+}
+
+/**
+ * 软排序权重。门关 → null(叶子走严格离散排序)。权重可经 env 调;非法值回默认。
+ * @returns {{latency:number, load:number, health:number}|null}
+ */
+function _softScoreOpts(env) {
+  try {
+    if (!_flagOn('KHY_AUTO_MODEL_SOFT_SCORE', env)) {
+      return null;
+    }
+    const e = env || process.env;
+    const num = (raw, dflt) => {
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? Math.min(1, n) : dflt;
+    };
+    return {
+      latency: num(e.KHY_AUTO_MODEL_SOFT_LATENCY_WEIGHT, 0.5),
+      load: num(e.KHY_AUTO_MODEL_SOFT_LOAD_WEIGHT, 0.3),
+      health: num(e.KHY_AUTO_MODEL_SOFT_HEALTH_WEIGHT, 0.2),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ── 候选池 ───────────────────────────────────────────────────────────────────
 
 function _normalizeRows(adapterKey, rows) {
@@ -150,20 +207,38 @@ function _normalizeRows(adapterKey, rows) {
   if (!Array.isArray(rows)) {
     return out;
   }
-  for (const row of rows) {
+  const models = rows.map((row) => {
     let model = '';
     if (typeof row === 'string') {
       model = row;
     } else if (row && typeof row === 'object') {
       model = row.id || row.model || row.name || '';
     }
-    model = String(model || '')
+    return String(model || '')
       .trim()
       .replace(/^auto$/i, ''); // 哨兵字面不进池
-    if (!model || seen.has(model.toLowerCase())) {
+  });
+  // claude 适配器把同一模型列成 `::auto` / `::direct` / `::bridge` 三个连接模式入口。
+  // `::auto` 自带「有 key 走 direct、否则 bridge」的裁决，另两个是它的固定子集；
+  // 让它们同时进池会让 auto 选中一个「本机 bridge 不在跑」的入口。同基名有 `::auto` 时去掉另两个。
+  const autoBases = new Set(
+    models
+      .filter((m) => /::auto$/i.test(m))
+      .map((m) => m.slice(0, m.lastIndexOf('::')).toLowerCase())
+  );
+  for (const model of models) {
+    const lower = model.toLowerCase();
+    if (
+      autoBases.size > 0 &&
+      /::(direct|bridge)$/.test(lower) &&
+      autoBases.has(lower.slice(0, lower.lastIndexOf('::')))
+    ) {
       continue;
     }
-    seen.add(model.toLowerCase());
+    if (!model || seen.has(lower)) {
+      continue;
+    }
+    seen.add(lower);
     out.push({ model, adapter: adapterKey, source: 'remote' });
   }
   return out;
@@ -325,6 +400,18 @@ function recordOutcome(ev, env = process.env) {
 
 /**
  * 全局跨渠道排序。返回 null = 不可用(门关 / 池空),调用方逐字节走旧 autoSelectModel。
+ *
+ * 候选过滤顺序（全部 fail-soft）：本轮已失败组合（opts.exclude）→ 模型健康账本
+ * broken/probe-due/tripped → 通道级快失败冷却（`gateway._getRecentFastFail`，同步内存镜像）
+ * → 档位带/能力/上下文够用（交 rankAutoModels）→ 软排序（延迟/并发/失败衰减，门控默认开）。
+ * `opts.requiredContextTokens` 为有限正数时，窗口已知且装不下的候选出池（未知窗口保留）。
+ *
+ * @param {object} gateway  AIGateway 实例（注入，防 require 环）
+ * @param {string} taskType
+ * @param {{taskScale?:string, max?:number, mode?:object, budgetRatio?:number,
+ *          capabilityRequired?:string, escalate?:object, conditional?:object,
+ *          requiredContextTokens?:number, exclude?:Array<string|{adapter:string,model:string}>}} [opts]
+ * @param {object} [env]
  * @returns {{winner:{model:string,adapter:string}|null, ranked:Array, skipped:Array,
  *            poolReady:boolean}|null}
  */
@@ -336,10 +423,35 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
     ensurePool(gateway, env);
     const now = Date.now();
     const c = _ledgerCfg(env);
+    // 软排序权重(门关 → null → 叶子走离散排序,与今日一致)。
+    const softOpts = _softScoreOpts(env);
+    // 本请求已失败的 (adapter, model) 组合:重排时剔除,避免再选中刚失败的那个。
+    // 接受 'a|m' 字符串或 {adapter, model};key 与账本同口径(小写 + 剥 ::mode)。
+    const exclude = new Set();
+    if (Array.isArray(opts && opts.exclude)) {
+      for (const x of opts.exclude) {
+        const k = typeof x === 'string' ? x : ledger.keyOf(x && x.adapter, x && x.model);
+        if (k) {
+          exclude.add(String(k).toLowerCase());
+        }
+      }
+    }
+    // 窗口静态真源只取一次（潜在 env 覆盖，绝不抛）。
+    let resolveStaticWindow = null;
+    try {
+      resolveStaticWindow = require('../../constants/modelContextWindows').resolveModelContextWindow;
+    } catch {
+      resolveStaticWindow = null;
+    }
     const candidates = [];
     const skipped = [];
     for (const bucket of Object.values(_pool.adapters)) {
       for (const m of bucket.models || []) {
+        const _pairKey = ledger.keyOf(m.adapter, m.model);
+        if (_pairKey && exclude.has(_pairKey)) {
+          skipped.push({ adapter: m.adapter, model: m.model, reason: 'failed_this_turn' });
+          continue;
+        }
         const st = ledger.statusOf(_ledgerState, m.adapter, m.model, now);
         if (st === 'broken' || st === 'probe-due') {
           skipped.push({
@@ -354,7 +466,103 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
           skipped.push({ adapter: m.adapter, model: m.model, reason: 'rate_flapped' });
           continue;
         }
-        candidates.push({ ...m, tier: undefined, status: 'active' });
+        // 通道级冷却:快失败缓存里还在窗口内的通道本轮到不了（请求会在 inspectCachedFastFail
+        // 处被虚跳过）。把它排进候选只会让「自动选型」选到一个即将被跳过的通道，
+        // 因此这里直接出池；全池都被跳空时 winner=null → 调用方回落旧路径（旧路径有 half-open 探活）。
+        let channelCached = null;
+        try {
+          channelCached =
+            typeof gateway._getRecentFastFail === 'function'
+              ? gateway._getRecentFastFail(m.adapter)
+              : null;
+        } catch {
+          channelCached = null;
+        }
+        if (channelCached) {
+          // 与级联里的冷却放行同口径:model_not_found 是**按模型**的错误、server_error
+          // 是按池的错误 —— 当前候选与造成冷却的模型/池不同时,该冷却不应连坐。
+          // 不这么做的话「同渠道换模型」在 rank 侧永远看不到该渠道(整条被 channel_cooldown
+          // 跳过),请求内重排的同渠道分支就成了死代码。
+          let _bypass = false;
+          try {
+            _bypass = require('./modelNotFoundCooldownScope').shouldBypassModelNotFoundCooldown({
+              cached: channelCached,
+              currentModel: m.model,
+              env,
+            });
+          } catch {
+            _bypass = false;
+          }
+          if (!_bypass) {
+            try {
+              _bypass = require('./serverErrorCooldownScope').shouldBypassServerErrorCooldown({
+                cached: channelCached,
+                currentModel: m.model,
+                env,
+              });
+            } catch {
+              _bypass = false;
+            }
+          }
+          if (!_bypass) {
+            skipped.push({ adapter: m.adapter, model: m.model, reason: 'channel_cooldown' });
+            continue;
+          }
+        }
+        // 窗口:适配器实测缓存优先；未命中回落静态表（保守值，绝不把未知当 0 排除）。
+        // 查表用归一后的模型名:池里是 `claude-opus-5-5::auto`,窗口缓存/静态表按裸名键控。
+        const _lookupModel = ledger.normalizeModelKey(m.model) || m.model;
+        let contextWindow = 0;
+        try {
+          const gwWin =
+            typeof gateway.getModelContextWindow === 'function'
+              ? Number(gateway.getModelContextWindow(_lookupModel))
+              : 0;
+          if (Number.isFinite(gwWin) && gwWin > 0) {
+            contextWindow = Math.floor(gwWin);
+          } else if (resolveStaticWindow) {
+            const staticWin = Number(resolveStaticWindow(_lookupModel, 0, env));
+            if (Number.isFinite(staticWin) && staticWin > 0) {
+              contextWindow = Math.floor(staticWin);
+            }
+          }
+        } catch {
+          contextWindow = 0;
+        }
+        // 软排序的旁账读数(全部 fail-soft,未知即中性):
+        //   延迟 EWMA(只统计成功往返;陈旧样本 → 0 → 叶子按 0.5 中性处理)
+        //   在途数(进程内并发,见 adapterInflight)
+        //   健康惩罚(距上次失败按半衰期衰减,恢复平滑)
+        let latencyEmaMs = 0;
+        try {
+          const _lat = ledger.latencyOf(_ledgerState, m.adapter, m.model, now, c);
+          if (_lat && Number(_lat.emaMs) > 0) {
+            latencyEmaMs = Number(_lat.emaMs);
+          }
+        } catch {
+          latencyEmaMs = 0;
+        }
+        let inflight = 0;
+        try {
+          inflight = Number(adapterInflight.get(m.adapter)) || 0;
+        } catch {
+          inflight = 0;
+        }
+        let healthPenalty = 0;
+        try {
+          healthPenalty = ledger.healthPenalty(_ledgerState, m.adapter, m.model, now, c);
+        } catch {
+          healthPenalty = 0;
+        }
+        candidates.push({
+          ...m,
+          tier: undefined,
+          status: 'active',
+          contextWindow,
+          latencyEmaMs,
+          inflight,
+          healthPenalty,
+        });
       }
     }
     if (candidates.length === 0) {
@@ -400,6 +608,12 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
     const ranked = autoModelSelect.rankAutoModels(taskType, candidates, {
       taskScale: opts && opts.taskScale,
       max: opts && opts.max,
+      // 上下文够用过滤（纯叶子 opt-in）：只在调用方给了有限正数时生效。
+      requiredContextTokens: Number.isFinite(Number(opts && opts.requiredContextTokens))
+        ? Number(opts.requiredContextTokens)
+        : undefined,
+      // 软排序(延迟/并发/失败衰减)只在门开时传给叶子;门关时该实参不存在。
+      softScore: softOpts || undefined,
       band,
       lambda,
       priceOf,
@@ -573,6 +787,9 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
         coverage: priceStates,
         bandEmptied: !!bandEmptied,
       },
+      // 软排序是否参与(延迟 EWMA / 在途数 / 失败衰减)。门关时 enabled:false ——
+      // 让消费方区分「没开」与「开了但全体样本未知」(后者软分恒定、位次不变)。
+      soft: softOpts ? { enabled: true, weights: { ...softOpts } } : { enabled: false },
       // 条件路由的读数。没配 conditional 时为 null（而不是一个空对象）——
       // 让消费方能区分「没开条件路由」与「开了但没命中」。
       conditional: conditionalInfo,
@@ -753,6 +970,17 @@ function observeSelection(ctx, env = process.env) {
           : null,
         // margin 与成本参与情况：λ 标定与「低置信升档是否可达」的唯一证据来源
         margin: Number.isFinite(ctx.margin) ? ctx.margin : null,
+        // 软排序参与情况:延迟/并发/失败衰减有没有进排序、权重是多少(门关时 enabled:false)。
+        soft:
+          ctx.soft && typeof ctx.soft === 'object'
+            ? {
+                enabled: !!ctx.soft.enabled,
+                weights:
+                  ctx.soft.weights && typeof ctx.soft.weights === 'object'
+                    ? ctx.soft.weights
+                    : null,
+              }
+            : null,
         // §5.4 标定输入的目标侧（档卡 strongShare）。不落白名单就只活在内存里 ——
         // 这条本方案已经栽过三次（M11 queryOnly、M15 independent、M26 capability/beta）。
         strongTarget: Number.isFinite(ctx.strongTarget) ? ctx.strongTarget : null,
@@ -842,6 +1070,33 @@ function observeFailure(ev, env = process.env) {
   }
 }
 
+/** 请求内失败后重排样本:剔除哪些失败组合、下一候选是谁、为什么(同渠道换模型 / 按 rank)。绝不抛。 */
+function observeRerank(ev, env = process.env) {
+  try {
+    if (!ev) {
+      return;
+    }
+    _appendObservation(
+      {
+        ev: 'rerank',
+        v: 1,
+        turnId: ev.turnId ? String(ev.turnId) : null,
+        pid: _pid(),
+        at: Number.isFinite(Number(ev.at)) ? Number(ev.at) : Date.now(),
+        failed: Array.isArray(ev.failed) ? ev.failed.slice(0, 10) : [],
+        next:
+          ev.next && typeof ev.next === 'object'
+            ? { adapter: ev.next.adapter || null, model: ev.next.model || null }
+            : null,
+        reason: ev.reason ? String(ev.reason) : null,
+      },
+      env
+    );
+  } catch {
+    /* fail-soft */
+  }
+}
+
 /** 只读快照(给 khy gateway status / 调试用)。绝不抛。 */
 function getSnapshot(env = process.env) {
   try {
@@ -876,12 +1131,17 @@ function describeAutoModelRouting() {
     summary:
       '[DESIGN-ARCH-162] auto 跨渠道模型粒度路由的 IO 壳:候选池(listModels 后台枚举+TTL 惰性重刷,' +
       '热路径零等待)+ modelHealthLedger 双写 + rankAutoModels 全局排序 + broken 到期 verifyModel' +
-      ' 复活。S1 观察者档:只落 .khy/ruleguard/auto-route.jsonl 分歧样本,不改实际路由;门关逐字节回退。',
+      ' 复活。S3 生效：rank 头名经 auto 分支写入 options.model；候选在排序前跳过 broken/tripped' +
+      ' 模型、通道级快失败冷却与本轮已失败的 (adapter, model)，并按 requiredContextTokens 剔除' +
+      '装不下当前会话的窗口。软排序(延迟 EWMA/并发/失败衰减)与请求内失败重排各有一道默认开的门' +
+      '(KHY_AUTO_MODEL_SOFT_SCORE / KHY_AUTO_MODEL_RERANK)。门关逐字节回退。',
   };
 }
 
 module.exports = {
   isEnabled,
+  isRerankEnabled,
+  _observePath,
   KHY_AUTO_MODEL_ROUTE_STAGE,
   getStage,
   refreshPool,
@@ -890,6 +1150,7 @@ module.exports = {
   rank,
   observeSelection,
   observeFailure,
+  observeRerank,
   observeOutcome,
   beginTurn,
   openTurnCount,

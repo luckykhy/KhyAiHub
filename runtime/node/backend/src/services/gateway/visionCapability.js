@@ -107,6 +107,48 @@ function _matchesNameHint(modelLower) {
   return null;
 }
 
+/**
+ * 同一个模型在路由里出现的几种写法，声明表只写其中一种（裸型号）。
+ *
+ * 前缀与档位后缀都是**传输装饰**，不是模型身份：`api:<pool>:` 是 apiAdapter 的三段式
+ * id，`:free` 这类尾巴是免费档变体标记。声明表（env / 内置表 / custom provider 的
+ * visionModels）里写的是 `subquadratic/subq-savant-1.4`，而请求里来的是
+ * `api:commandcode:subquadratic/subq-savant-1.4:free` —— 只按整串精确比对，声明会静默
+ * 失效，网关于是把它当纯文本、改送另一个视觉模型当眼睛（2026-12-11 实测）。
+ *
+ * 不做池切分的那一种：含 `/` 的裸型号（`subquadratic/subq-savant-1.4`）本身就是
+ * `<组织>/<型号>`，切了就只剩型号，声明照样对不上。
+ *
+ * @param {string} modelLower 已 normalize 的小写 id
+ * @returns {string[]} 首个永远是传入值本身
+ */
+function _identityKeys(modelLower) {
+  const out = [];
+  const push = (v) => {
+    const s = String(v == null ? '' : v).trim().toLowerCase();
+    if (s && !out.includes(s)) {
+      out.push(s);
+    }
+  };
+  push(modelLower);
+  const apiForm = modelLower.match(/^api[:/]([a-z0-9_.-]+)[:/](.+)$/);
+  if (apiForm) {
+    push(apiForm[2]);
+  } else if (!modelLower.includes('/')) {
+    const parts = modelLower.split(':');
+    if (parts.length >= 2) {
+      push(parts.slice(1).join(':'));
+    }
+  }
+  for (const base of out.slice()) {
+    const i = base.lastIndexOf(':');
+    if (i > 0) {
+      push(base.slice(0, i));
+    }
+  }
+  return out;
+}
+
 /** 灰度总闸：默认 off（= 名字启发式照旧生效，与历史逐字节一致）。 */
 function isExplicitOnlyEnabled(env) {
   const e = env || {};
@@ -131,23 +173,32 @@ function isExplicitOnlyEnabled(env) {
 function _resolveVision(modelLower, env, opts) {
   const refuse = (source, reason) => ({ supported: false, source, reason });
 
+  // 同一个模型的多种写法都要认（见 _identityKeys）：声明表写裸型号，请求里常带
+  // `api:<pool>:` 前缀和 `:free` 档位尾巴。单写法命中顺序不变，别名只是补查。
+  const keys = _identityKeys(modelLower);
+
   // 1) 管理员强制纯文本
   const textOnly = parseModelListEnv(env.KHY_TEXT_ONLY_MODELS);
-  if (textOnly.has(modelLower)) {
-    return refuse('env_text_only', `模型 ${modelLower} 被 KHY_TEXT_ONLY_MODELS 强制为纯文本`);
+  for (const k of keys) {
+    if (textOnly.has(k)) {
+      return refuse('env_text_only', `模型 ${k} 被 KHY_TEXT_ONLY_MODELS 强制为纯文本`);
+    }
   }
 
   // 2) 管理员显式视觉集
   const visionEnv = parseModelListEnv(env.KHY_VISION_MODELS);
-  if (visionEnv.has(modelLower)) {
-    return {
-      supported: true,
-      source: 'env_vision',
-      reason: `模型 ${modelLower} 在 KHY_VISION_MODELS 显式视觉集里`,
-    };
+  for (const k of keys) {
+    if (visionEnv.has(k)) {
+      return {
+        supported: true,
+        source: 'env_vision',
+        reason: `模型 ${k} 在 KHY_VISION_MODELS 显式视觉集里`,
+      };
+    }
   }
 
   // 3) 路由级实测 verdict（强于模型/provider 元数据，弱于管理员显式覆盖）
+  // 实测是按「请求里那个 id」记的，不做别名外推。
   if (opts.measured === 'supported') {
     return { supported: true, source: 'measured', reason: `模型 ${modelLower} 实测支持图像输入` };
   }
@@ -160,23 +211,27 @@ function _resolveVision(modelLower, env, opts) {
   }
 
   // 4) 内置精确表
-  if (BUILTIN_VISION_MODELS.includes(modelLower) || CLAUDE_TIER_ALIASES.includes(modelLower)) {
-    return {
-      supported: true,
-      source: 'builtin_vision',
-      reason: `模型 ${modelLower} 在内置视觉精确表里`,
-    };
+  for (const k of keys) {
+    if (BUILTIN_VISION_MODELS.includes(k) || CLAUDE_TIER_ALIASES.includes(k)) {
+      return {
+        supported: true,
+        source: 'builtin_vision',
+        reason: `模型 ${k} 在内置视觉精确表里`,
+      };
+    }
   }
 
   // 5) 自定义 provider 显式声明
   try {
     const cpv = require('./customProviderVision');
-    if (cpv.isDeclaredVisionModel(modelLower)) {
-      return {
-        supported: true,
-        source: 'custom_provider',
-        reason: `模型 ${modelLower} 由自定义 provider 显式声明支持视觉`,
-      };
+    for (const k of keys) {
+      if (cpv.isDeclaredVisionModel(k)) {
+        return {
+          supported: true,
+          source: 'custom_provider',
+          reason: `模型 ${k} 由自定义 provider 显式声明支持视觉`,
+        };
+      }
     }
   } catch {
     /* fail-soft: leaf unavailable keeps existing behavior */
@@ -185,12 +240,14 @@ function _resolveVision(modelLower, env, opts) {
   // 6) GLM 视觉模型门控内子串判定
   try {
     const glmv = require('./glmVisionModel');
-    if (glmv.isGlmVisionModel(modelLower, env)) {
-      return {
-        supported: true,
-        source: 'glm_curated',
-        reason: `模型 ${modelLower} 命中 GLM 视觉 curated 修正`,
-      };
+    for (const k of keys) {
+      if (glmv.isGlmVisionModel(k, env)) {
+        return {
+          supported: true,
+          source: 'glm_curated',
+          reason: `模型 ${k} 命中 GLM 视觉 curated 修正`,
+        };
+      }
     }
   } catch {
     /* fail-soft: 叶子不可用不影响既有判定 */
@@ -199,30 +256,36 @@ function _resolveVision(modelLower, env, opts) {
   // 7) 当代原生多模态 curated 修正
   try {
     const mvh = require('./modernVisionHints');
-    if (mvh.isModernVisionModel(modelLower, env)) {
-      return {
-        supported: true,
-        source: 'modern_curated',
-        reason: `模型 ${modelLower} 命中当代多模态 curated 修正`,
-      };
+    for (const k of keys) {
+      if (mvh.isModernVisionModel(k, env)) {
+        return {
+          supported: true,
+          source: 'modern_curated',
+          reason: `模型 ${k} 命中当代多模态 curated 修正`,
+        };
+      }
     }
   } catch {
     /* fail-soft: 叶子不可用不影响既有判定 */
   }
 
   // 8) 内置纯文本集（在名字启发式之前纠正）
-  if (BUILTIN_TEXT_ONLY_MODELS.includes(modelLower)) {
-    return refuse(
-      'builtin_text_only',
-      `模型 ${modelLower} 名字似视觉但只生成图、不收图像输入（内置纯文本集）`
-    );
+  for (const k of keys) {
+    if (BUILTIN_TEXT_ONLY_MODELS.includes(k)) {
+      return refuse(
+        'builtin_text_only',
+        `模型 ${k} 名字似视觉但只生成图、不收图像输入（内置纯文本集）`
+      );
+    }
   }
 
   // 9) 媒体生成命名规律
   try {
     const gx = require('./visionGenerationExclusion');
-    if (gx.isGenerationOnlyModel(modelLower, env)) {
-      return refuse('generation_exclusion', `模型 ${modelLower} 命中媒体生成命名规律，强制纯文本`);
+    for (const k of keys) {
+      if (gx.isGenerationOnlyModel(k, env)) {
+        return refuse('generation_exclusion', `模型 ${k} 命中媒体生成命名规律，强制纯文本`);
+      }
     }
   } catch {
     /* fail-soft: 叶子不可用 → 逐字节回退 */
@@ -341,4 +404,5 @@ module.exports = {
   hasVisionCapableCandidate,
   pickVisionCandidate,
   _candidateModelId,
+  _identityKeys,
 };

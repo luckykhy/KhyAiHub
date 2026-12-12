@@ -54,13 +54,18 @@ test('band 判定含端点,且方向正确(T0 最强)', () => {
   assert.strictEqual(rm.allowsTier(eco, 'nonsense'), false);
 });
 
-test('S1 红线:模式轴开着时,改写路由必须默认关', () => {
-  // PROCESS-008:新机制不得直进生效档。这条断言的是「默认值」,不是「能否被打开」。
+test('S3 生效（2026-12-07 人工升档）：模式轴开着时默认改写路由，回退是一个 env', () => {
+  // PROCESS-008 的升档事实：本机制已过 S1 观察期（586 条 select、96 条分歧可复算），
+  // 用户 2026-12-07 裁决升 S3。这条断言的是「默认值」，同时锁住两条回退路径。
   assert.strictEqual(rm.isEnabled({}), true);
-  assert.strictEqual(rm.isApplyEnabled({}), false);
-  assert.strictEqual(rm.applyBlockedBy({}), 'KHY_ROUTE_APPLY=off');
-  // 只开 flag 不够 —— 阶段仍是 S1(见下一条)
-  assert.strictEqual(rm.isApplyEnabled({ KHY_ROUTE_APPLY: '1' }), false);
+  assert.strictEqual(rm.isApplyEnabled({}), true);
+  assert.strictEqual(rm.applyBlockedBy({}), '');
+  // 回退①：显式关 flag → 保留四档与观测，但不再改道
+  assert.strictEqual(rm.isApplyEnabled({ KHY_ROUTE_APPLY: '0' }), false);
+  assert.strictEqual(rm.applyBlockedBy({ KHY_ROUTE_APPLY: '0' }), 'KHY_ROUTE_APPLY=off');
+  // 回退②：阶段回 S1 → 同样不改道
+  assert.strictEqual(rm.isApplyEnabled({ KHY_ROUTE_APPLY_STAGE: 'S1' }), false);
+  assert.strictEqual(rm.applyBlockedBy({ KHY_ROUTE_APPLY_STAGE: 'S1' }), 'stage=S1');
   // 总闸关 → apply 必须连带关(不能出现「轴不存在但结果仍改写路由」)
   assert.strictEqual(
     rm.isApplyEnabled({ KHY_ROUTING_MODES: '0', KHY_ROUTE_APPLY: '1', KHY_ROUTE_APPLY_STAGE: 'S3' }),
@@ -92,11 +97,14 @@ test('applyBlockedBy 认得钉选这一层，且排序不错（总闸 > 钉选 >
     }),
     'pinned'
   );
-  // 反对照：不钉选时三层措辞照旧（证明上面几条不是恒返回 pinned）。
-  // 期望值第一版写成 'KHY_ROUTE_APPLY-unregistered' 是我猜错了：该门**已登记**（§7-⑬），
-  // 所以不钉选应落到下一层 —— 产品对、断言错，红的是我的期望。
+  // 反对照：不钉选时不再有任何一层挡路（证明上面几条不是恒返回 pinned）。
   assert.strictEqual(
     rm.applyBlockedBy({ GATEWAY_PREFERRED_ADAPTER: 'auto', GATEWAY_PREFERRED_MODEL: 'auto' }),
+    ''
+  );
+  // 显式关时落到应用层（证明「不钉选」与「不挡路」是两件事）。
+  assert.strictEqual(
+    rm.applyBlockedBy({ GATEWAY_PREFERRED_ADAPTER: 'auto', KHY_ROUTE_APPLY: '0' }),
     'KHY_ROUTE_APPLY=off'
   );
 });
@@ -180,25 +188,25 @@ test('坏卡 / 坏入参一律收敛,绝不抛', () => {
   assert.strictEqual(rm.thresholdOf(rm.resolveMode('auto', { card }), 'nope', 0.42), 0.42);
 });
 
-test('S1 闸的登记事实(防「未登记 = 默认开」这条静默通路)', () => {
-  // isFlagEnabled 对未登记 flag 返回 true。所以 KHY_ROUTE_APPLY 光在代码里
-  // 「默认 false」不够 —— 必须真的登记为 opt-in,否则一次漏登记就是上线即全开。
+test('S3 闸的登记事实(防「未登记 = 默认开」这条静默通路)', () => {
+  // isFlagEnabled 对未登记 flag 返回 true。登记表必须与默认值一致：
+  // 2026-12-07 升 S3 后是 default-on/default:true；回退靠 env=0，不靠删登记。
   const { FLAGS } = require('../../utils/flagRegistry');
   assert.ok(FLAGS.KHY_ROUTE_APPLY, 'KHY_ROUTE_APPLY 未登记 → isFlagEnabled 会放行');
-  assert.strictEqual(FLAGS.KHY_ROUTE_APPLY.mode, 'opt-in');
-  assert.strictEqual(FLAGS.KHY_ROUTE_APPLY.default, false);
+  assert.strictEqual(FLAGS.KHY_ROUTE_APPLY.mode, 'default-on');
+  assert.strictEqual(FLAGS.KHY_ROUTE_APPLY.default, true);
   assert.strictEqual(FLAGS.KHY_ROUTING_MODES.default, true);
 });
 
-test('阶段维度独立于开关:flag 打开但阶段是 S1 时仍不改道,且能点名是谁挡的', () => {
-  assert.strictEqual(rm.getStage({}), 'S1');
-  const onButS1 = { KHY_ROUTE_APPLY: '1' };
+test('阶段维度独立于开关:阶段回 S1 时即使 flag 开着也不改道,且能点名是谁挡的', () => {
+  assert.strictEqual(rm.getStage({}), 'S3');
+  const onButS1 = { KHY_ROUTE_APPLY: '1', KHY_ROUTE_APPLY_STAGE: 'S1' };
   assert.strictEqual(rm.isApplyEnabled(onButS1), false);
   assert.strictEqual(rm.applyBlockedBy(onButS1), 'stage=S1');
-  // 两层都放行才生效
+  // 两层都放行才生效（默认即放行）
   assert.strictEqual(rm.isApplyEnabled({ KHY_ROUTE_APPLY: '1', KHY_ROUTE_APPLY_STAGE: 'S3' }), true);
   assert.strictEqual(rm.applyBlockedBy({ KHY_ROUTE_APPLY: '1', KHY_ROUTE_APPLY_STAGE: 'S3' }), '');
-  // 未知阶段值绝不 fail-open 到更高阶段
+  // 未知阶段值 fail-safe 到 S1(只观察不改道),绝不 fail-open 到更高阶段
   assert.strictEqual(rm.getStage({ KHY_ROUTE_APPLY_STAGE: 'S9' }), 'S1');
   assert.strictEqual(rm.getStage({ KHY_ROUTE_APPLY_STAGE: 'yes' }), 'S1');
   assert.strictEqual(rm.isApplyEnabled({ KHY_ROUTE_APPLY: '1', KHY_ROUTE_APPLY_STAGE: 'S9' }), false);

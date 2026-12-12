@@ -11,8 +11,9 @@
  *
  * 两把闸(这是本模块最重要的设计):
  *   KHY_ROUTING_MODES  模式轴**存在**:选择器出 4 行、env 可读、记录带 mode。默认开。
- *   KHY_ROUTE_APPLY    路由结果**改写** options.model。默认关 —— PROCESS-008 的 S1 观察者档
- *                      要求「只记录不改道」。把它打开是一次人工升档裁决,不是配置偏好。
+ *   KHY_ROUTE_APPLY    路由结果**改写** options.model。2026-12-07 起默认开（S3 生效，
+ *                      用户裁决；样本 586 条 select 可复算）。关掉它是一次**人工降档**，
+ *                      回到 S1「只记录不改道」。两个维度（开关/阶段）仍分开，便于观测与回滚分离。
  *   两把闸分开是因为回滚语义不同:关前者 = 回到「只有一个 Auto 哨兵」的现状;
  *   关后者 = 保留观测但恢复旧路由。合成一把闸会让 S1 的样本在回滚时一起丢。
  *
@@ -66,18 +67,30 @@ function _isRegistered(name) {
 // 拿它与登记表 FEATURE-OWNERSHIP.json 的 executorStage.constant 比对(先例 autoModelRouting)。
 // S1=观察者:四档可选可记账,但**不改写路由**;S2=顾问:状态行提示;S3=生效。
 // 升档是人的决定,守卫只校验不代劳。
-const KHY_ROUTE_APPLY_STAGE = 'S1';
+// 2026-12-07 用户裁决升 S3：样本 586 条 select（96 条 legacy/rank 分歧，route-replay 可复算），
+// 应用分支自 2026-10-08 起已接好，本批只把阶段与默认开关打开。
+const KHY_ROUTE_APPLY_STAGE = 'S3';
 
 /**
- * 生效阶段。默认 S1;仅认 S2/S3,其余一律回落 S1 —— 未知值绝不 fail-open 到更高阶段
- * (RUNTIME-010 A2-3:授权解析禁止 fail-open)。
+ * 生效阶段。默认取常量（当前 S3）；显式 S1/S2/S3 均可指定 —— S1 是**回退闸**，
+ * 必须能点名回退（常量升到 S3 后仍要允许 `KHY_ROUTE_APPLY_STAGE=S1`）。
+ * 显式给了无法识别的值 → 回最安全的 S1（配置写错时宁可只观察）；未设置/空 → 常量。
+ * 绝不 fail-open 到比常量更高的阶段。
  */
 function getStage(env = process.env) {
-  const raw = String((env || process.env).KHY_ROUTE_APPLY_STAGE || KHY_ROUTE_APPLY_STAGE)
+  const rawEnv = (env || process.env).KHY_ROUTE_APPLY_STAGE;
+  const raw = String(rawEnv == null ? '' : rawEnv)
     .trim()
     .toUpperCase();
-  if (raw === 'S2' || raw === 'S3') return raw;
-  return KHY_ROUTE_APPLY_STAGE;
+  if (!raw) {
+    return KHY_ROUTE_APPLY_STAGE;
+  }
+  if (raw === 'S1' || raw === 'S2' || raw === 'S3') {
+    return raw;
+  }
+  // 显式给了无法识别的值(如 S01/stage1/S4)→ 回最安全的观测档 S1。
+  // 阶段闸必须 fail-safe:配置写错时宁可「只观察不改道」,绝不 fail-open 到更高阶段。
+  return 'S1';
 }
 
 /**

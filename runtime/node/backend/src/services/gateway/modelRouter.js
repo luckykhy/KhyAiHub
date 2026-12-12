@@ -67,6 +67,21 @@ function parseAdapterScopedModel(model, prefixToAdapter = DEFAULT_PREFIX_TO_ADAP
     };
   }
 
+  const colon = input.indexOf(':');
+  const colonPrefix = colon > 0 ? input.slice(0, colon).toLowerCase() : '';
+  if (colon > 0 && Object.prototype.hasOwnProperty.call(prefixToAdapter, colonPrefix)) {
+    const adapterKey = normalizeAdapterKey(colonPrefix, prefixToAdapter);
+    if (adapterKey) {
+      const modelId = input.slice(colon + 1).trim();
+      return {
+        adapterKey,
+        modelId: modelId || null,
+        explicitAdapter: true,
+        syntax: 'colon',
+      };
+    }
+  }
+
   const slash = input.indexOf('/');
   if (slash > 0) {
     const adapterKey = normalizeAdapterKey(input.slice(0, slash), prefixToAdapter);
@@ -81,7 +96,6 @@ function parseAdapterScopedModel(model, prefixToAdapter = DEFAULT_PREFIX_TO_ADAP
     }
   }
 
-  const colon = input.indexOf(':');
   if (colon > 0) {
     const adapterKey = normalizeAdapterKey(input.slice(0, colon), prefixToAdapter);
     if (adapterKey) {

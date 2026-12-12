@@ -208,6 +208,109 @@ function buildOcrTextOnNetFailNote(input) {
   ].join('\n');
 }
 
+// ── Part C: graded paid-on-demand image table recognition ladder ─────────────
+
+const _FALSY_LADDER = new Set(['0', 'false', 'off', 'no']);
+
+function _ladderGateOn(value) {
+  if (value == null) return true;
+  return !_FALSY_LADDER.has(String(value).trim().toLowerCase());
+}
+
+/**
+ * Ladder 总开关 KHY_IMAGE_OCR_LADDER，默认开。
+ * @param {object} [env]
+ * @returns {boolean}
+ */
+function isLadderEnabled(env) {
+  try {
+    return _ladderGateOn((env || process.env || {}).KHY_IMAGE_OCR_LADDER);
+  } catch {
+    return true;
+  }
+}
+
+const DEFAULT_LADDER_BUDGET = 0.5;
+
+/**
+ * 每会话预算 (人民币) KHY_IMAGE_OCR_BUDGET_PER_SESSION，默认 0.5。
+ * @param {object} [env]
+ * @returns {number}
+ */
+function getLadderBudget(env) {
+  const raw = (env || process.env || {}).KHY_IMAGE_OCR_BUDGET_PER_SESSION;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_LADDER_BUDGET;
+  return n;
+}
+
+/**
+ * 允许的最高质量档 KHY_IMAGE_OCR_MAX_QUALITY，默认 'cheap'。
+ * @param {object} [env]
+ * @returns {string}
+ */
+function getLadderMaxQuality(env) {
+  const raw = (env || process.env || {}).KHY_IMAGE_OCR_MAX_QUALITY;
+  const v = String(raw == null ? '' : raw).trim().toLowerCase();
+  if (v === 'free' || v === 'cheap' || v === 'high') return v;
+  return 'cheap';
+}
+
+const QUALITY_RANK = { free: 0, cheap: 1, high: 2 };
+
+function _modelForLevel(level, env) {
+  const e = env || process.env || {};
+  if (level === 'L1') return e.KHY_IMAGE_OCR_L1_MODEL;
+  if (level === 'L2') return e.KHY_IMAGE_OCR_L2_MODEL;
+  if (level === 'L3') return e.KHY_IMAGE_OCR_L3_MODEL;
+  return undefined;
+}
+
+/**
+ * 决定 ladder 层级。返回 {level, reason, model?}。
+ */
+function decideLadderLevel(input) {
+  const i = input || {};
+  const env = i.env || process.env || {};
+  if (!isLadderEnabled(env)) {
+    // ladder 关闭：退回 L0
+    return { level: 'L0', reason: 'ladder-disabled' };
+  }
+  const maxQuality = i.maxQuality != null ? String(i.maxQuality).trim().toLowerCase() : getLadderMaxQuality(env);
+  const maxRank = QUALITY_RANK[maxQuality] != null ? QUALITY_RANK[maxQuality] : QUALITY_RANK.cheap;
+  const budget = i.budgetRemaining != null ? Number(i.budgetRemaining) : getLadderBudget(env);
+  const budgetOk = Number.isFinite(budget) && budget > 0;
+
+  if (i.cached) {
+    return { level: i.cachedLevel || 'L0', reason: 'cache-hit', model: i.cachedModel };
+  }
+
+  const localAdequate = !!i.localSuccess && !!i.localHasText && !i.localNeedsAiFallback;
+  if (localAdequate && !i.forceAi) {
+    return { level: 'L0', reason: 'local-adequate' };
+  }
+
+  // L1 本地视觉 (free)
+  if (maxRank >= 0 && (i.visionAvailable || i.forceAi)) {
+    return { level: 'L1', reason: 'local-vision-available', model: _modelForLevel('L1', env) };
+  }
+
+  const needHigh = !!i.needsHighQuality || !!i.forceHigh;
+  // L3 高付费
+  if (maxRank >= 2 && needHigh && budgetOk) {
+    return { level: 'L3', reason: 'upgrade-high-quality', model: _modelForLevel('L3', env) };
+  }
+  // L2 便宜付费
+  if (maxRank >= 1 && budgetOk) {
+    return { level: 'L2', reason: 'upgrade-paid-cheap', model: _modelForLevel('L2', env) };
+  }
+
+  if (i.localHasText) {
+    return { level: 'L0', reason: 'budget-exhausted-use-local' };
+  }
+  return { level: 'L0', reason: 'no-available-level' };
+}
+
 module.exports = {
   isNoCascadeEnabled,
   getTotalTimeoutMs,
@@ -218,4 +321,10 @@ module.exports = {
   buildOcrTextOnNetFailNote,
   OCR_NETFAIL_MARKER,
   DEFAULT_TOTAL_MS,
+  // ladder
+  isLadderEnabled,
+  getLadderBudget,
+  getLadderMaxQuality,
+  decideLadderLevel,
+  DEFAULT_LADDER_BUDGET,
 };

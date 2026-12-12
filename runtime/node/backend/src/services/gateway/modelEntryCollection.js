@@ -391,9 +391,15 @@ async function collectModelEntries({
     try {
       await Promise.race([
         Promise.all(testPromises),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('overall timeout')), overallTimeoutMs)
-        )
+        new Promise((_, reject) => {
+          // 兜底计时器必须 unref：探测提前结束时这个 timer 还挂着，会把调用方
+          // （脚本 / 单测）多拖满一个总超时周期——实测一次 1 通道采集在 80ms 完成、
+          // 进程却 30s 才退出。与 _withTimeout 里同款处理。
+          const timer = setTimeout(() => reject(new Error('overall timeout')), overallTimeoutMs)
+          if (timer && typeof timer.unref === 'function') {
+            timer.unref()
+          }
+        })
       ]);
     } catch (err) {
       if (err && err.message === 'overall timeout') {
@@ -536,8 +542,42 @@ async function collectModelEntries({
 
     // Collect models from all available adapters with indicators
     onProgress({ kind: 'count', current: 0, total: enabledAdapters.length, label: '获取模型列表' });
+    // 并发拉各通道清单（2026-12-10，P1）。原来是在下面的 for 里逐通道串行
+    // `await gateway.listModels(s.type)`，每通道上限 max(3s, probeTimeout)（Kiro 25s），
+    // N 个通道就是 N 倍——首开慢的主要来源之一。这里先并发拉一遍，落成
+    // type → {models}|{error} 的表；for 循环只做投影，消费顺序仍是
+    // enabledAdapters 原序，条目与诊断文案与串行版逐条一致。
+    // 不可用通道直接跳过（循环里本来也会 skip），不浪费一次探测。
+    const listResults = new Map();
+    let prefetchedCount = 0;
+    await Promise.all(
+      enabledAdapters.map(async (s) => {
+        if (!isAdapterOperational(s, testResults[s.type])) return;
+        try {
+          const modelListTimeoutMs = getAdapterModelListTimeoutMs(
+            s.type,
+            Math.max(3000, probeTimeoutMs)
+          );
+          const models = await withTimeout(
+            gateway.listModels(s.type),
+            modelListTimeoutMs,
+            `${s.type} listModels`
+          );
+          listResults.set(s.type, { models });
+        } catch (err) {
+          listResults.set(s.type, { error: err });
+        } finally {
+          prefetchedCount++;
+          onProgress({
+            kind: 'count',
+            current: prefetchedCount,
+            total: enabledAdapters.length,
+            label: '获取模型列表',
+          });
+        }
+      })
+    );
     const entries = [];
-    let listedCount = 0;
     for (const s of enabledAdapters) {
       const test = testResults[s.type];
       const adapterOk = isAdapterOperational(s, test);
@@ -568,17 +608,22 @@ async function collectModelEntries({
 
       let listModelsErr;
       try {
-        const modelListTimeoutMs = getAdapterModelListTimeoutMs(
-          s.type,
-          Math.max(3000, probeTimeoutMs)
-        );
-        const models = await withTimeout(
-          gateway.listModels(s.type),
-          modelListTimeoutMs,
-          `${s.type} listModels`
-        );
+        // 清单已在上面并发拉好，这里只取结果；缺项按失败处理（不会静默补一轮串行）。
+        const prefetched = listResults.get(s.type);
+        if (!prefetched) {
+          throw new Error(`${s.type} listModels: 未参与并发采集`);
+        }
+        if (prefetched.error) {
+          throw prefetched.error;
+        }
+        const models = prefetched.models;
         if (models && models.length > 0) {
-          const reliabilityFiltered = _filterModelsByReliability(s, test, models);
+          // 禁用占位行（如 api 池「有 key 但拿不到模型清单」）不参与可靠性过滤：
+          // 它本来就不是候选模型，被 malformed / 未验证之类判掉，就等于把「这家存在」
+          // 的提示一起删了 —— 又回到静默消失。
+          const pinned = models.filter((m) => m && m.disabled === true);
+          const filterable = models.filter((m) => !(m && m.disabled === true));
+          const reliabilityFiltered = _filterModelsByReliability(s, test, filterable);
           if (reliabilityFiltered.filtered > 0) {
             diagnostics.filteredModelCount += reliabilityFiltered.filtered;
             for (const reason of reliabilityFiltered.reasons) {
@@ -586,7 +631,7 @@ async function collectModelEntries({
                 (diagnostics.filteredModelReasonCount[reason] || 0) + 1;
             }
           }
-          for (const m of reliabilityFiltered.models) {
+          for (const m of [...reliabilityFiltered.models, ...pinned]) {
             entries.push({
               ...base,
               kind: 'model',
@@ -594,6 +639,10 @@ async function collectModelEntries({
               // 模型级健康度（通道绿灯 ≠ 这个模型能答，见 `_healthOf` 头注）。
               // 挂在 entry 上而非 `base`：同一通道下逐模型不同。
               health: _healthOf(m.id),
+              disabled: m.disabled === true,
+              // 占位行的描述就是「为什么它不能用」（key 被拒 / 端点连不上 / 没清单），
+              // 只管 disabled 行：正常模型那行描述是「Pool provider: xxx」，带上去只是噪音。
+              ...(m.disabled === true && m.description ? { description: String(m.description) } : {}),
               group: composeModelDisplay({
                 model: m,
                 adapterName: s.name,
@@ -619,12 +668,10 @@ async function collectModelEntries({
             value: { adapter: s.type, model: null },
           });
         }
-        listedCount++;
       } catch (err) {
-        listedCount++;
         listModelsErr = err;
       } finally {
-        onProgress({ kind: 'count', current: listedCount, total: enabledAdapters.length, label: '获取模型列表' });
+        // 进度已在并发采集阶段按通道报过，这里不再重复计数。
         const reasonText = listModelsErr && listModelsErr.message ? listModelsErr.message : 'listModels failed';
         if (String(s.type || '').toLowerCase() === 'kiro' && _isTimeoutLikeReason(reasonText)) {
           // Keep Kiro selectable when model listing is slow; selection still works
@@ -731,6 +778,53 @@ async function collectModelEntries({
         onNotice('可先运行 khy gateway status 查看失败细节，再切换到可执行通道');
       }
       return { entries: [], diagnostics, auto: null, preferredIssueAfterProbe, empty: true };
+    }
+
+    // ── 读得出但调不通 / 读不出的应用：列事实，不伪造可用入口 ──────────────
+    // 放在空态判定**之后**：这些行全是 disabled，不能因为它们让「一个能用的都没有」
+    // 变成「列表非空」。分界与上面 agentModelProjection 不同——
+    //   · WorkBuddy 的模型清单读得到（它自己远端下发），但调用走自家账号协议，khy 直连不了；
+    //   · Qoder 的目录是加密二进制，连模型名都读不出来。
+    // 口径：WorkBuddy 列出来但标 disabled（选中也发不出请求，伪装成可用才是骗人）；
+    // Qoder 只在诊断里说一句「看见了但读不出」，一条空模型都不造。
+    try {
+      const facts = require('./unroutableAppModels').discover(process.env);
+      if (facts.workbuddy.detected) {
+        if (facts.workbuddy.models.length > 0) {
+          for (const m of facts.workbuddy.models) {
+            entries.push({
+              kind: 'unroutable-app',
+              adapter: { type: 'workbuddy', name: 'WorkBuddy' },
+              model: m.id,
+              generationWarn: false,
+              generationError: '',
+              latencyMs: 0,
+              group: 'workbuddy',
+              display: {
+                primary: m.name && m.name !== m.id ? `${m.name}(${m.id})` : m.id,
+                secondary: '不可选 · WorkBuddy 自家账号协议',
+                group: 'workbuddy',
+              },
+              connPlain: '不可直连',
+              keyPlain: '',
+              pool: 'workbuddy',
+              value: { adapter: 'workbuddy', model: m.id },
+              disabled: true,
+              externalAgent: false,
+            });
+          }
+          onNotice(
+            `已列出 WorkBuddy 的 ${facts.workbuddy.models.length} 个模型（标灰不可选：走它自家账号协议）`
+          );
+        } else {
+          onNotice('已检测到 WorkBuddy，但读不到它的模型清单');
+        }
+      }
+      if (facts.qoder.detected) {
+        onNotice('已检测到 Qoder，但它的模型目录为加密格式（catalog-v6），无法读取模型名');
+      }
+    } catch {
+      /* fail-soft: 读外部应用事实失败绝不影响主线模型列表 */
     }
 
     // 诊断脚注：终端打印、桌面展示，两边同一批文案（不再只有终端说实话）。

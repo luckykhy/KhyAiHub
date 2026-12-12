@@ -411,16 +411,19 @@ function _attemptTiersEnabled(env = process.env) {
  * ⇒ 零记录单独成一个 mode('unresolved')与一个字段(attempted:false)。
  *
  * @param {object} result
+ * @param {string} [pinSource] 'env' | 'caller' | ''(未知)——只进 routing.pinSource 供措辞分流,不参与判定
  * @returns {{mode: string, preferred: string, fallbackSuppressed: boolean,
- *            pinned: boolean, attempted: boolean}}
+ *            pinned: boolean, attempted: boolean, pinSource: string}}
  */
-function _resolveRouting(result) {
+function _resolveRouting(result, pinSource) {
+  const source = pinSource === 'env' || pinSource === 'caller' ? pinSource : '';
   const fallback = {
     mode: 'auto',
     preferred: '',
     fallbackSuppressed: false,
     pinned: false,
     attempted: true,
+    pinSource: source,
   };
   try {
     // 「有没有失败记录」必须**早于** preferred 判定 —— 否则「无钉选 + 零尝试」
@@ -438,27 +441,29 @@ function _resolveRouting(result) {
     }
     // 零尝试:一条失败记录都没有 → 既不声称「钉选抑制」(pinned:false),
     // 也不声称「已回退过」(mode 不是 preferred-with-fallback)。事实就是事实。
-    if (!attempted) {
+      if (!attempted) {
+        return {
+          mode: 'unresolved',
+          preferred,
+          fallbackSuppressed: false,
+          pinned: false,
+          attempted: false,
+          pinSource: source,
+        };
+      }
+      // 本轮只试过被钉的那一个通道 → 回退确实被抑制(与 generate 末端判定同构)。
+      const suppressed = keys.size === 1 && keys.has(preferred);
+      if (!suppressed) {
+        return { ...fallback, preferred, mode: 'preferred-with-fallback' };
+      }
       return {
-        mode: 'unresolved',
+        mode: 'pinned-strict',
         preferred,
-        fallbackSuppressed: false,
-        pinned: false,
-        attempted: false,
+        fallbackSuppressed: true,
+        pinned: true,
+        attempted: true,
+        pinSource: source,
       };
-    }
-    // 本轮只试过被钉的那一个通道 → 回退确实被抑制(与 generate 末端判定同构)。
-    const suppressed = keys.size === 1 && keys.has(preferred);
-    if (!suppressed) {
-      return { ...fallback, preferred, mode: 'preferred-with-fallback' };
-    }
-    return {
-      mode: 'pinned-strict',
-      preferred,
-      fallbackSuppressed: true,
-      pinned: true,
-      attempted: true,
-    };
   } catch {
     return fallback;
   }
@@ -469,6 +474,52 @@ const PIN_HINT = (adapter) => [
   '并设 GATEWAY_PREFERRED_STRICT=false(services/backend/.env 或 ~/.khy/.env)',
   '改完运行 `khy gateway status` 复核实测通道',
 ];
+
+// 钉选也可能来自调用方(桌面模型选择器 / API 调用方),这时「去改 GATEWAY_PREFERRED_ADAPTER」
+// 是指错了路 —— 那个 env 根本没设(2026-12-05 实测:桌面端失败卡劝人去改 .env)。
+const CALLER_UNPIN_HINT = '钉选来自模型选择器(不在 .env 里):在 /model 改回 Auto 或换一个通道';
+
+/**
+ * 钉选来自调用方时,把讲解「怎么解钉」的 hint 换成选择器的做法;查 key / 看状态的照旧。
+ * 其余来源(env / 未知)→ 原样返回。绝不抛。
+ */
+function _callerPinHints(hint, pinSource) {
+  try {
+    if (pinSource !== 'caller' || !Array.isArray(hint)) {
+      return hint;
+    }
+    const out = [];
+    for (const line of hint) {
+      const mapped = /GATEWAY_PREFERRED_(?:ADAPTER|STRICT)/.test(String(line)) ? CALLER_UNPIN_HINT : line;
+      if (!out.includes(mapped)) {
+        out.push(mapped);
+      }
+    }
+    return out;
+  } catch {
+    return hint;
+  }
+}
+
+/** 冷却跳过的 hint:等几秒、(钉选时)怎么换通道、去哪看是哪次失败。绝不抛。 */
+function _cooldownHints(code, primaryCause, pinSource) {
+  try {
+    const secs = _cooldownSeconds(primaryCause);
+    const wait = secs ? `冷却约剩 ${secs}s，结束后原样重发即可` : '等冷却结束后原样重发即可';
+    const out = [wait];
+    if (code === 'COOLDOWN_SKIPPED_PINNED') {
+      out.push(
+        pinSource === 'caller'
+          ? CALLER_UNPIN_HINT
+          : '把 GATEWAY_PREFERRED_ADAPTER 清空或设为 auto，并设 GATEWAY_PREFERRED_STRICT=false'
+      );
+    }
+    out.push('运行 `khy gateway status` 查看是哪次失败留下了冷却');
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 const HINTS = {
   AUTH_FAILED: ['运行 `ai config` 检查/更新该通道的 API key', '确认账号余额与权限后重试'],
@@ -510,6 +561,8 @@ const TITLES = {
   PINNED_NO_FALLBACK: '本次请求未能完成 —— 首选通道被钉选,回退已抑制',
   AUTH_FAILED_PINNED: '本次请求未能完成 —— 认证失败(通道被钉选,回退已抑制)',
   CHANNEL_ABSENT_PINNED: '本次请求未能完成 —— 被钉选的通道不存在或未启用',
+  COOLDOWN_SKIPPED_PINNED: '本次请求未能完成 —— 目标通道在冷却期内，本轮未向上游发出请求',
+  COOLDOWN_SKIPPED: '本次请求未能完成 —— 候选通道在冷却期内，本轮未向上游发出请求',
   CHANNEL_UNAVAILABLE: '本次请求未能完成 —— 目标通道不可用',
   AUTH_FAILED: '本次请求未能完成 —— 认证失败',
   RATE_LIMITED: '本次请求未能完成 —— 通道被限流',
@@ -1040,10 +1093,48 @@ function _withModelNotFoundHint(hint, ctx) {
   }
 }
 
+// 冷却跳过:这条「尝试」没向上游发请求,只是命中了该通道最近一次失败的冷却
+// (inspectCachedFastFail 的 virtualSkip)。词族与 failureReasonRanking 的缓存跳过识别同源。
+const _CACHED_SKIP_RE = /recent\s+\S+\s+failure\s+cached/i;
+const _COOLDOWN_SUFFIX_RE = /\s*\(cooldown\s+(\d+)s\)\s*$/i;
+
+/** 这条 cause 是否为冷却跳过。绝不抛。 */
+function _isCachedSkip(cause) {
+  try {
+    return !!(cause && cause.virtualSkip === true && _CACHED_SKIP_RE.test(_normType(cause.detail)));
+  } catch {
+    return false;
+  }
+}
+
+/** 冷却剩余秒数(detail 末尾的「(cooldown Ns)」);解析不出 → ''。绝不抛。 */
+function _cooldownSeconds(cause) {
+  try {
+    const m = _COOLDOWN_SUFFIX_RE.exec(String((cause && cause.detail) || ''));
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+/** 冷却背后那次真实失败的原文(剥掉缓存前缀与冷却后缀)。绝不抛。 */
+function _cachedFailureText(cause) {
+  try {
+    return String((cause && cause.detail) || '')
+      .replace(/^recent\s+\S+\s+failure\s+cached:\s*/i, '')
+      .replace(_COOLDOWN_SUFFIX_RE, '')
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * 判定一条 attempt 是否「通道根本不存在/未启用」——即钉选元原因的证据。
  * 判据:errorType==='unavailable' 且 statusCode 为 0/缺失(非 HTTP 拒绝,而是路由层直接判死),
  * 或消息文本命中 not registered / disabled by configuration / not installed。
+ * 冷却跳过不算:它恰恰证明通道存在且启用过,只是最近失败过(2026-12-05 实测:别的密钥池
+ * 的 404 被归成 unavailable,钉选的健康池被冷却跳过后报成「通道不存在」并劝人去改 .env)。
  * 绝不抛。
  * @param {object} cause
  * @returns {boolean}
@@ -1051,6 +1142,9 @@ function _withModelNotFoundHint(hint, ctx) {
 function _isChannelAbsent(cause) {
   try {
     if (!cause) {
+      return false;
+    }
+    if (_isCachedSkip(cause)) {
       return false;
     }
     const t = _normType(cause.errorType);
@@ -1099,6 +1193,13 @@ function _resolveCode(ctx) {
     //    元原因：即便 strict 钉死了外部渠道，「未获批准」才是用户可行动的真相。
     if (t === 'delegation_denied') {
       return 'DELEGATION_DENIED';
+    }
+    // ⓪' 冷却跳过 + unavailable:这条「尝试」没向上游发请求,只是命中了最近一次失败的冷却。
+    //    它不是「通道不存在」,也不该按 unavailable 落进「未注册/未启用」的措辞 ——
+    //    照实报冷却,并给出还剩几秒。其余类型(auth / rate_limit / network …)的冷却跳过
+    //    仍按类型照实报,冷却秒数在 detail 末尾可见。
+    if (_isCachedSkip(primaryCause) && (t === 'unavailable' || _normType(primaryCause.errorType) === 'unavailable')) {
+      return pinned ? 'COOLDOWN_SKIPPED_PINNED' : 'COOLDOWN_SKIPPED';
     }
     // ① 钉选 + 通道确实不存在 → 元原因是钉选,报可解钉的专项码。
     if (pinned && _isChannelAbsent(primaryCause)) {
@@ -1151,6 +1252,7 @@ function _resolveCode(ctx) {
  * @param {object} input
  * @param {object} [input.result]  gateway 失败结果({success:false, errorType, attempts, preferredAdapter, resumable, …})
  * @param {object} [input.env]     注入 env(可测;默认 process.env)
+ * @param {string} [input.pinSource] 'env' | 'caller' — 钉选来自哪里(只影响解钉 hint 与路由行的措辞)
  * @returns {{enabled:boolean, ok:boolean, code:string, severity:string, title:string,
  *            cause:object|null, routing:object, hint:string[], attempts:Array,
  *            resumable:boolean, showPromoPanel:boolean}}
@@ -1165,7 +1267,8 @@ function buildCliFailureEnvelope(input) {
     const r = result && typeof result === 'object' ? result : {};
     const attempts = Array.isArray(r.attempts) ? r.attempts : [];
     const primaryCause = _pickPrimaryCause(attempts, e);
-    const routing = _resolveRouting(r);
+    const pinSource = input && typeof input.pinSource === 'string' ? input.pinSource : '';
+    const routing = _resolveRouting(r, pinSource);
     const code = _resolveCode({
       errorType: r.errorType,
       routing,
@@ -1176,6 +1279,8 @@ function buildCliFailureEnvelope(input) {
     let hint;
     if (code === 'PINNED_NO_FALLBACK') {
       hint = PIN_HINT(routing.preferred);
+    } else if (code === 'COOLDOWN_SKIPPED' || code === 'COOLDOWN_SKIPPED_PINNED') {
+      hint = _cooldownHints(code, primaryCause, routing.pinSource);
     } else if (code === 'CHANNEL_ABSENT_PINNED') {
       hint = HINTS.CHANNEL_ABSENT_PINNED.slice();
     } else if (code === 'AUTH_FAILED_PINNED') {
@@ -1190,6 +1295,7 @@ function buildCliFailureEnvelope(input) {
     // [DESIGN-ARCH-181] D3-3:环境级命中且主码无具体信号 → 标题/hint 首条换环境级变体。
     const envVariant = _envVariant(r, code);
     hint = _applyEnvVariant(_withRegistryFacts(hint, code, r.registryFacts), envVariant);
+    hint = _callerPinHints(hint, routing.pinSource);
     // [T-027] 额度耗尽 → 追加「已配 key 且当前可用」通道的一步切换建议(数据驱动、只读、降级不追加)。
     hint = _withQuotaPaidChannelHint(hint, {
       result: r,
@@ -1285,12 +1391,26 @@ function renderCliFailureEnvelope(envelope) {
       return '';
     }
     const lines = [`⚠ ${v.title}`, `[${v.code}]`];
+    const cooldownSkip = v.code === 'COOLDOWN_SKIPPED' || v.code === 'COOLDOWN_SKIPPED_PINNED';
     if (v.cause) {
       const sc = v.cause.statusCode ? ` (${v.cause.statusCode})` : '';
-      lines.push(`通道: ${v.cause.adapter}${sc} [${v.cause.errorType}] — ${_renderCauseDetail(v.cause)}`);
+      if (cooldownSkip) {
+        // 冷却跳过的 detail 是「recent X failure cached: … (cooldown Ns)」:把两头的缓存标签
+        // 剥掉,说清楚「没发请求 / 还剩几秒 / 冷却来自哪次失败」。
+        const secs = _cooldownSeconds(v.cause);
+        lines.push(
+          `通道: ${v.cause.adapter} [${v.cause.errorType}] — 冷却中${secs ? `（约剩 ${secs}s）` : ''}，本轮未向上游发出请求；最近一次失败: ${_cachedFailureText(v.cause)}`
+        );
+      } else {
+        lines.push(`通道: ${v.cause.adapter}${sc} [${v.cause.errorType}] — ${_renderCauseDetail(v.cause)}`);
+      }
     }
     if (v.routing && v.routing.mode === 'pinned-strict') {
-      lines.push(`路由: 钉选 strict(GATEWAY_PREFERRED_ADAPTER=${v.routing.preferred}),本轮不回退`);
+      lines.push(
+        v.routing.pinSource === 'caller'
+          ? `路由: 模型选择器钉选 ${v.routing.preferred}（严格，本轮不回退）`
+          : `路由: 钉选 strict(GATEWAY_PREFERRED_ADAPTER=${v.routing.preferred}),本轮不回退`
+      );
     }
     for (const h of Array.isArray(v.hint) ? v.hint : []) {
       lines.push(`→ ${h}`);
@@ -1350,6 +1470,7 @@ module.exports = {
   _resolveCode,
   _resolveRouting,
   _pickPrimaryCause,
+  _isCachedSkip,
   _quotaHintEnabled,
   _quotaExhaustion,
   _paidChannelNames,
