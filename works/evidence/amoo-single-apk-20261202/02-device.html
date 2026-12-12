@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 02-device.md -->
 <title>真机记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -24,7 +25,7 @@
     <div class="content">
       <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-single-apk-20261202<span class="sep">›</span>真机记录</div>
       <header class="hero reveal"><h1>真机记录</h1></header>
-      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机记录">真机记录</a></li><li class="lvl-2"><a href="#默认关闭">默认关闭</a></li><li class="lvl-2"><a href="#amoo-only-vpn-scope">Amoo-only VPN scope</a></li><li class="lvl-2"><a href="#状态机">状态机</a></li><li class="lvl-2"><a href="#on-device-实际抓包">On-device 实际抓包</a></li><li class="lvl-2"><a href="#内置-amoo-提供商">内置 Amoo 提供商</a></li><li class="lvl-2"><a href="#旧-apk-移除">旧 APK 移除</a></li><li class="lvl-2"><a href="#apex-target-36">Apex target-36</a></li></ul></nav>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机记录">真机记录</a></li><li class="lvl-2"><a href="#默认关闭">默认关闭</a></li><li class="lvl-2"><a href="#amoo-only-vpn-scope">Amoo-only VPN scope</a></li><li class="lvl-2"><a href="#状态机">状态机</a></li><li class="lvl-2"><a href="#ca-信任">CA 信任</a></li><li class="lvl-2"><a href="#tls-mitm-直连探针">TLS MITM 直连探针</a></li><li class="lvl-2"><a href="#on-device-实际抓包">On-device 实际抓包</a></li><li class="lvl-2"><a href="#内置-amoo-提供商">内置 Amoo 提供商</a></li><li class="lvl-2"><a href="#旧-apk-移除">旧 APK 移除</a></li><li class="lvl-2"><a href="#apex-target-36">Apex target-36</a></li><li class="lvl-2"><a href="#最终健康检查">最终健康检查</a></li></ul></nav>
       <article class="doc-body">
 <h1 id="真机记录">真机记录<a class="anchor" href="#真机记录" aria-label="锚点">#</a></h1>
 <p>日期：2026-12-02  <br>设备：StepX PZ261A / Android 16  <br>ADB：<code>192.168.2.56:33865</code></p>
@@ -49,10 +50,24 @@ package:com.stepos.ailauncher uid:10137</code></pre>
 <p>操作：设置页开启 Amoo MITM，同意应用内说明与系统 VPN 弹窗。</p>
 <p>结果：UI 显示 <code>running · 请求 0 · 失败 0</code>；停止后显示 <code>已停止</code>，VPN network 消失。</p>
 <p>判定：<strong>pass</strong>。</p>
+<h2 id="ca-信任">CA 信任<a class="anchor" href="#ca-信任" aria-label="锚点">#</a></h2>
+<p>操作：在 Khyaihub 设置页导出 CA，然后通过系统「可信凭据 → 用户」安装。</p>
+<p>结果：用户可信凭据列表出现 <code>AmooMITM-CA</code>。</p>
+<p>判定：<strong>pass</strong>。</p>
+<h2 id="tls-mitm-直连探针">TLS MITM 直连探针<a class="anchor" href="#tls-mitm-直连探针" aria-label="锚点">#</a></h2>
+<p>命令：</p>
+<pre><code class="language-text">adb forward tcp:18444 tcp:8444
+node mitm-tls-probe.cjs amoo-ca.crt</code></pre>
+<p>探针先发送 <code>KHY-AMOO-MITM/1 &lt;base64(api.stepos.com)&gt; 443\n</code>，再用 CA 校验 TLS 并请求 <code>GET / HTTP/1.1</code>。</p>
+<p>结果：<code>{&quot;status&quot;:&quot;HTTP/1.1 200 OK&quot;,&quot;bytes&quot;:1284}</code>。</p>
+<p>判定：<strong>pass</strong>。证明手机端 CA、TLS 终止、真实上游转发链路可用。</p>
 <h2 id="on-device-实际抓包">On-device 实际抓包<a class="anchor" href="#on-device-实际抓包" aria-label="锚点">#</a></h2>
-<p>操作：启动 Amoo <code>ChatMainActivity</code>，等待网络请求后读取 MITM 指标。</p>
-<p>结果：<code>请求 0 · 失败 0</code>。未安装用户 CA，不能判定 TLS 解密成功；Amoo 可能使用 IPv6/QUIC、DoH 或自行绑定 Network，当前路径未覆盖。</p>
-<p>判定：<strong>未测/未通过</strong>。不宣称 MITM 已抓到 Amoo 流量。</p>
+<p>操作：启动 Amoo <code>ChatMainActivity</code>，等待网络请求后读取 MITM 指标；并检查 <code>dumpsys connectivity</code> 的网络请求。</p>
+<p>结果：</p>
+<pre><code class="language-text">dns_hijacked=0 tcp_opened=0 requests=0
+NetworkRequest ... Capabilities: ... NOT_VPN ... RequestorPkg: com.stepos.ailauncher</code></pre>
+<p>Amoo 显式请求 <code>NOT_VPN</code> 网络，StepOS 允许其绕过 VpnService。日志同时出现 <code>UnknownHostException: biz-gw.stepos.com / api.stepaos.com</code>。</p>
+<p>判定：<strong>未通过</strong>。不能宣称 MITM 已抓到 Amoo 实际流量；需要 StepOS 系统级支持或改用 AgentBus/OpenClaw IPC 通道。</p>
 <h2 id="内置-amoo-提供商">内置 Amoo 提供商<a class="anchor" href="#内置-amoo-提供商" aria-label="锚点">#</a></h2>
 <p>操作：设置页选择 <code>Amoo · 本机助手</code>，Base URL <code>http://127.0.0.1:8899/v1</code>，模型 <code>openclaw/default</code>；发送 <code>AMOO_OK</code>。</p>
 <p>结果：会话文件出现 assistant 回复 <code>收到，通信正常。需要我做什么？</code>。</p>
@@ -67,6 +82,13 @@ adb shell pm path com.khyos.amoomitm</code></pre>
 <h2 id="apex-target-36">Apex target-36<a class="anchor" href="#apex-target-36" aria-label="锚点">#</a></h2>
 <p>未单独执行隐藏 API 探测；AgentBus/无障碍回退路径保留。旧 APK 移除后内置提供商聊天可用。</p>
 <p>判定：<strong>未测</strong>。</p>
+<h2 id="最终健康检查">最终健康检查<a class="anchor" href="#最终健康检查" aria-label="锚点">#</a></h2>
+<p>安装 v9 后未启动 MITM：<code>dumpsys activity services</code> 无 <code>AmooMitmVpnService</code>，<code>dumpsys connectivity</code> 无 Amoo VPN network。</p>
+<p>AgentBus 探针：</p>
+<pre><code class="language-text">sessions.list ok keys=sessions
+chat.history session not found</code></pre>
+<p>模型请求返回 <code>{&quot;ok&quot;:true,&quot;model&quot;:&quot;deepseek-v4.1-flash-adaptive&quot;,&quot;chars&quot;:13}</code>。</p>
+<p>判定：<strong>pass</strong>。设备网络、AgentBus 与 Amoo 模型通道恢复健康；MITM 保持默认关闭。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/01-automated.html"><div class="dir">← 上一篇</div><div class="ttl">自动测试记录</div></a><a class="next" href="../../../works/evidence/amoo-single-apk-20261202/03-apk.html"><div class="dir">下一篇 →</div><div class="ttl">APK 构建与安装</div></a></nav>
       <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>

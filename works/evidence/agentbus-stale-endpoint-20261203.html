@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: agentbus-stale-endpoint-20261203.md -->
+<title>AgentBus 旧无线调试地址 starvation 修复记录 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>AgentBus 旧无线调试地址 starvation 修复记录</div>
+      <header class="hero reveal"><h1>AgentBus 旧无线调试地址 starvation 修复记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#agentbus-旧无线调试地址-starvation-修复记录">AgentBus 旧无线调试地址 starvation 修复记录</a></li><li class="lvl-2"><a href="#用户症状">用户症状</a></li><li class="lvl-2"><a href="#根因">根因</a></li><li class="lvl-2"><a href="#修复">修复</a></li><li class="lvl-2"><a href="#验证">验证</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="agentbus-旧无线调试地址-starvation-修复记录">AgentBus 旧无线调试地址 starvation 修复记录<a class="anchor" href="#agentbus-旧无线调试地址-starvation-修复记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03  <br>设备：StepX PZ261A / Android 16 / <code>pandora</code></p>
+<h2 id="用户症状">用户症状<a class="anchor" href="#用户症状" aria-label="锚点">#</a></h2>
+<p>重启后 App 的 Amoo/AgentBus 报错：</p>
+<pre><code class="language-text">adb_agentbus_unavailable:
+connect(192.168.2.60:33629): EHOSTUNREACH
+connect(127.0.0.1:5555): ECONNREFUSED</code></pre>
+<p>当时真机当前无线调试地址已经是 <code>192.168.2.61:39615</code>。复现时 App 的 <code>khy_elevation.xml</code> 已自愈为 <code>.61</code>，<code>status.json</code> 显示 <code>agentbus_probe_ok=true / backend_healthy=true / agentbus_forward_error=&quot;&quot;</code>，说明旧包最终能恢复，但旧地址会先造成一次长时间失败。</p>
+<h2 id="根因">根因<a class="anchor" href="#根因" aria-label="锚点">#</a></h2>
+<p><code>ElevationBootstrap.ensureAgentBusStream()</code> 的候选顺序是：</p>
+<pre><code class="language-text">remembered → discovered</code></pre>
+<p>并且每个候选连接使用「整个剩余 attempt budget」。旧地址 <code>192.168.2.60:33629</code> 先消耗掉大部分时间，mDNS 刚发现的当前地址没有机会被尝试，最后只剩必然失败的 loopback 5555。</p>
+<h2 id="修复">修复<a class="anchor" href="#修复" aria-label="锚点">#</a></h2>
+<ul><li>AgentBus 候选改为 <code>discovered → remembered</code>，当前发现地址优先，旧地址仅作兜底。</li><li>最多保留 4 个候选，并始终为 remembered 兜底保留一个槽位。</li><li>每个候选的连接与 OPEN 共用 3 秒独立上限，不再能吃光 20 秒总预算。</li><li>sidecar bootstrap 同样改为 discovered 优先，成功后把实际可用地址写回 remembered。</li><li>增加回归测试：旧 <code>.60</code> 地址必须排在当前 <code>.61</code> 地址之后。</li></ul>
+<h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
+<pre><code class="language-powershell">.\gradlew.bat :app:testDebugUnitTest <span class="hljs-literal">--tests</span> <span class="hljs-string">&quot;com.khyos.khy_os_client.shell.ElevationBootstrapAgentBusTest&quot;</span></code></pre>
+<p>结果：<code>4 tests passed</code>。</p>
+<p>真机复测结果：</p>
+<ul><li>最终包：<code>app-debug-agentbus-fixed-signed.apk</code></li><li>APK SHA-256：<code>143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624</code></li><li>冷启动 <code>am start -W</code>：<code>TotalTime: 990ms</code></li><li>remembered endpoint：<code>192.168.2.61:39615</code></li><li><code>status.json</code>：<code>state=HEALTHY</code>、<code>agentbus_probe_ok=true</code>、<code>backend_healthy=true</code>、<code>agentbus_forward_error=&quot;&quot;</code>、<code>consecutive_failures=0</code></li></ul>
+<p>判定：<strong>pass</strong>。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../works/design/memory-scheme/README.html"><div class="dir">← 上一篇</div><div class="ttl">记忆方案导读（一页纸）</div></a><a class="next" href="../../works/evidence/amoo-keepalive-20261202/01-automated.html"><div class="dir">下一篇 →</div><div class="ttl">自动测试记录</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../";window.__KHY_CUR__="works/evidence/agentbus-stale-endpoint-20261203.html";</script>
+<script src="../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

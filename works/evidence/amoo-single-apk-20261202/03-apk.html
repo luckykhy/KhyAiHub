@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 03-apk.md -->
 <title>APK 构建与安装 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -41,12 +42,13 @@ apksigner verify --print-certs app-debug-amoo-v2-signed.apk</code></pre>
 <p>签名证书 SHA-256：</p>
 <pre><code class="language-text">cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d</code></pre>
 <h2 id="产物">产物<a class="anchor" href="#产物" aria-label="锚点">#</a></h2>
-<pre><code class="language-text">build/app/outputs/flutter-apk/app-debug-amoo-v2-signed.apk
+<pre><code class="language-text">build/app/outputs/flutter-apk/app-debug-amoo-v9-signed.apk
 bytes: 220599936
-sha256: BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812</code></pre>
+sha256: 6C08AD9BF80DBEF8DBBA5F224D407707EB571117A87E06DB56406B9C87B55076</code></pre>
 <h2 id="安装">安装<a class="anchor" href="#安装" aria-label="锚点">#</a></h2>
 <pre><code class="language-text">adb -s 192.168.2.56:33865 install -r app-debug-amoo-v2-signed.apk</code></pre>
 <p>结果：<code>Success</code>。</p>
+<p>最终复装 v9 后再次返回 <code>Success</code>；AgentBus <code>sessions.list</code> 与模型请求通过，MITM 默认关闭。</p>
 <p>宿主安装后：<code>versionName=1.1.54</code>，<code>versionCode=44</code>，<code>targetSdk=36</code>。</p>
       </article>
       <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-single-apk-20261202/02-device.html"><div class="dir">← 上一篇</div><div class="ttl">真机记录</div></a><a class="next" href="../../../works/evidence/amoo-single-apk-20261202/README.html"><div class="dir">下一篇 →</div><div class="ttl">Amoo 单 APK 整合真机证据</div></a></nav>

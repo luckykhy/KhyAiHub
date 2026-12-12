@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 01-automated.md -->
+<title>自动验证 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-native-execution-20261203<span class="sep">›</span>自动验证</div>
+      <header class="hero reveal"><h1>自动验证</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#自动验证">自动验证</a></li><li class="lvl-2"><a href="#jvm">JVM</a></li><li class="lvl-2"><a href="#flutter-dart">Flutter / Dart</a></li><li class="lvl-2"><a href="#说明">说明</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="自动验证">自动验证<a class="anchor" href="#自动验证" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03</p>
+<h2 id="jvm">JVM<a class="anchor" href="#jvm" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">:app:testDebugUnitTest \
+  --tests com.khyos.khy_os_client.bridge.AmooAgentBusClientTest \
+  --tests com.khyos.khy_os_client.bridge.AmooArtifactStoreTest \
+  --tests com.khyos.khy_os_client.bridge.AmooToolCallAdapterTest</code></pre>
+<p>结果：<code>BUILD SUCCESSFUL</code>，25 tests / 0 failures / 0 errors。</p>
+<ul><li><code>AmooAgentBusClientTest</code>：9</li><li><code>AmooArtifactStoreTest</code>：2</li><li><code>AmooToolCallAdapterTest</code>：14</li></ul>
+<p>新增覆盖：计划文本先于工具、pending timeout、tool result 回填、明确错误、路径穿越、native 成功结果过滤、ZCode 动态契约与路径 confinement。</p>
+<h2 id="flutter-dart">Flutter / Dart<a class="anchor" href="#flutter-dart" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">flutter test test/task_completion_guard_test.dart \
+  test/amoo_artifact_importer_test.dart \
+  test/amoo_native_turn_runner_test.dart --reporter expanded</code></pre>
+<p>结果：核心 3 套件曾 13/13 passed；最终加入 <code>amoo_stream_client_test.dart</code> 的集成复跑被 WDAC 阻断，4 套件均 0 tests executed，记 blocked，不冒充最终全绿。</p>
+<p>纯 Dart 运行时断言：</p>
+<pre><code class="language-text">dart --packages=&lt;app&gt;/.dart_tool/package_config.json run \
+  works/data/khy/T4-transient/tmp/amoo-native-execution-check.dart</code></pre>
+<p>结果：<code>Amoo native completion/importer runtime assertions: PASS</code>。</p>
+<p>Dart analyze：集成文件 0 error / 0 warning；1 条既存 Material deprecation info。</p>
+<h2 id="说明">说明<a class="anchor" href="#说明" aria-label="锚点">#</a></h2>
+<ul><li>Flutter <code>chat_screen_new</code> 与 <code>AmooStreamClient</code> 接线由协作会话完成，需在其最终版本上复跑。</li><li>真机与 APK 指纹待接线完成后补记。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-keepalive-20261202/README.html"><div class="dir">← 上一篇</div><div class="ttl">Amoo 连接保活与安全恢复真机证据</div></a><a class="next" href="../../../works/evidence/amoo-native-execution-20261203/02-device.html"><div class="dir">下一篇 →</div><div class="ttl">真机验证</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-native-execution-20261203/01-automated.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

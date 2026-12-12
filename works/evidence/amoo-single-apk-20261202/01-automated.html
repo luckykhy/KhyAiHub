@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- MIRROR: 01-automated.md -->
 <title>自动测试记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
 <link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
 <link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="../../../docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
@@ -40,8 +41,8 @@
 <h2 id="android-amoo-mitm">Android Amoo MITM<a class="anchor" href="#android-amoo-mitm" aria-label="锚点">#</a></h2>
 <p>命令：</p>
 <pre><code class="language-text">gradlew :app:testDebugUnitTest --tests &quot;com.khyos.khy_os_client.bridge.amoo.*&quot;</code></pre>
-<p>结果：<code>BUILD SUCCESSFUL</code>，8/8 通过。</p>
-<p>覆盖：<code>AmooAuthStoreTest</code>、<code>AmooCertificateCodecTest</code>、<code>AmooPacketCodecTest</code>。</p>
+<p>结果：<code>BUILD SUCCESSFUL</code>，9/9 通过。</p>
+<p>覆盖：<code>AmooAuthStoreTest</code>、<code>AmooCertificateCodecTest</code>、<code>AmooPacketCodecTest</code>（含 AAAA 空响应）。</p>
 <h2 id="旧-apk-依赖守卫">旧 APK 依赖守卫<a class="anchor" href="#旧-apk-依赖守卫" aria-label="锚点">#</a></h2>
 <p>命令：</p>
 <pre><code class="language-text">node --test scripts/tests/check-no-amoomitm-dependency.test.js
