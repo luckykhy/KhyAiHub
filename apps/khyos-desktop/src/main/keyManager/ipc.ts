@@ -31,7 +31,8 @@ import {
 } from './keyStore.ts'
 import { listAudit, exportAudit, appendAudit } from './audit.ts'
 import { applyProxyMode, applyDirectMode, agentMatrix, revertAgent, _auditBackendResolution } from './agentWriters.ts'
-import { proxyStatus, startProxy } from './proxyStatus.ts'
+import { discoverAgents } from './agentDiscovery.ts'
+import { ensureProxyRunning, proxyStatus, stopProxy } from './proxyStatus.ts'
 import { upstreamStatus, startUpstream, stopUpstream, diagnoseUpstream, type UpstreamTarget } from './upstreamStatus.ts'
 import { probeAll, type ProbeTarget } from './health.ts'
 import { PROBE_TIMEOUT_MS } from './types.ts'
@@ -51,6 +52,7 @@ import {
   type ModelsCatalogInput
 } from './models.ts'
 import { resolvePoolKeyForCard, routableModelName } from './keyStore.ts'
+import { listClaudeCodeModels, applyClaudeCodeModel, applyClaudeCodeSlot, applyClaudeCodeDirect, addClaudeCodeEndpoint, detectEndpointProtocol, listEndpointModels, rememberEndpointModels, verifyClaudeCodeSlot, backupClaudeCodeSettings, restoreClaudeCodeSettings, setProviderKey, type CcTarget, type CcSlotApplyInput, type CcEndpointInput } from './claudeCodeModels.ts'
 
 function ok<T>(data: T): { ok: true; data: T } {
   return { ok: true, data }
@@ -128,9 +130,12 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
     }
     return ok(await validateEndpoint(input?.endpoint || '', input?.protocol || 'openai', key))
   })
-  ipc.handle('models:fetch', async (_e, input: { endpoint: string; protocol?: string; key?: string }) =>
-    ok(await fetchModels(input?.endpoint || '', input?.protocol || 'openai', input?.key || ''))
-  )
+  ipc.handle('models:fetch', async (_e, input: { endpoint: string; protocol?: string; key?: string }) => {
+    const r = await fetchModels(input?.endpoint || '', input?.protocol || 'openai', input?.key || '')
+    // 端点与密钥页拉到的模型写进缓存：Claude Code 模型选择器也能直接看到（同 endpoint）
+    if (r.verified && r.models.length) await rememberEndpointModels(input?.endpoint || '', r.models)
+    return ok(r)
+  })
 
   // ── cards (无凭据设计) ────────────────────────────────────────────
   ipc.handle('cards:list', async () => {
@@ -155,6 +160,16 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
 
   // ── agents (T3 一键激活) ─────────────────────────────────────────
   ipc.handle('agents:matrix', async () => ok(await agentMatrix()))
+
+  // 本机 Agent 安装检测（只读）：装了哪些、配置在哪、当前模型；支持写入的只有
+  // agentWriters 里的三个，其余如实标 detected-only。
+  ipc.handle('agents:discover', async () => {
+    try {
+      return ok(await discoverAgents())
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
 
   ipc.handle('agents:apply', async (_e, input: { app: string; cardId: string; mode: 'proxy' | 'direct' }) => {
     const app = input?.app || ''
@@ -189,8 +204,15 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
   // ── proxy (Mode B 基建状态) ──────────────────────────────────────
   ipc.handle('proxy:status', async () => ok(await proxyStatus()))
   ipc.handle('proxy:start', async () => {
-    const r = await startProxy()
+    // 走 detached 优先的 ensureProxyRunning 而非进程内 startProxy：网关要服务
+    // 桌面窗口之外的终端 Claude Code 会话，随 app 退出而死会让按钮「启动成功」
+    // 变成假象（2026-12-08 网关收敛后按钮接入时改道）。
+    const r = await ensureProxyRunning()
     return r.ok ? ok({ detail: r.detail }) : err(r.error || 'proxy start failed')
+  })
+  ipc.handle('proxy:stop', async () => {
+    const r = await stopProxy()
+    return r.ok ? ok({ detail: r.detail }) : err(r.error || 'proxy stop failed')
   })
 
   ipc.handle('upstream:status', async () => {
@@ -248,6 +270,141 @@ export function registerKeyManagerIpc(ipc: IpcMain, repoRootOverride?: string): 
     return r.ok
       ? ok({ verified: r.verified, models: r.models, error: r.error })
       : err(r.error || 'model catalog failed')
+  })
+
+  // ── ccmodels（Claude Code 外部清单：Command Code 直接切换）────────
+  // 与 models:* 的区别：清单来自外部 registry.json；默认端点直连 provider.json，
+  // 多端点槽位经 khy 网关（卡片 = endpoint+key+protocol，OpenAI 线自动翻译）。
+  ipc.handle('ccmodels:list', async () => {
+    try {
+      return ok(await listClaudeCodeModels())
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  ipc.handle('ccmodels:apply', async (_e, input: { model?: string; target?: CcTarget }) => {
+    try {
+      const r = await applyClaudeCodeModel(String(input?.model || ''), input?.target || 'all')
+      await appendAudit({ op: 'ccmodel-apply', target: 'claude-code', detail: `${r.target}:${r.model}` })
+      return ok({ detail: r.detail, targetPath: r.targetPath, model: r.model, target: r.target })
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 单槽位绑定「端点卡片 + 模型」：写可路由三名 + 网关 base URL（多端点模式）
+  ipc.handle('ccmodels:applyslot', async (_e, input: CcSlotApplyInput) => {
+    try {
+      const r = await applyClaudeCodeSlot(input || { slot: 'main' })
+      await appendAudit({ op: 'ccmodel-apply', target: 'claude-code', detail: `slot:${r.target}:${r.model}` })
+      return ok({ detail: r.detail, targetPath: r.targetPath, model: r.model, target: r.target, routed: r.routed })
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 切回单端点直连（provider.json），槽位恢复裸模型名
+  ipc.handle('ccmodels:direct', async () => {
+    try {
+      const r = await applyClaudeCodeDirect()
+      await appendAudit({ op: 'ccmodel-apply', target: 'claude-code', detail: 'direct' })
+      return ok({ detail: r.detail, targetPath: r.targetPath, model: r.model, target: r.target, routed: r.routed })
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 在模型设置页内联新建端点（endpoint + key + wire → 卡片 + 密钥池）
+  ipc.handle('ccmodels:addendpoint', async (_e, input: CcEndpointInput) => {
+    try {
+      const r = await addClaudeCodeEndpoint(input || {})
+      await appendAudit({ op: 'add', target: `card:${r.cardId}` })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 识别端点支持哪条出口线（Anthropic / OpenAI Chat / OpenAI Responses）。
+  // key 可由渲染层临时传入，或按 keyId 从池解析（明文只在主进程用）。
+  ipc.handle('ccmodels:detectprotocol', async (_e, input: { baseUrl?: string; key?: string; keyId?: string; model?: string }) => {
+    try {
+      let key = String(input?.key || '').trim()
+      if (!key && input?.keyId) {
+        const plain = await listPoolEntriesPlain()
+        const entry = plain.find((item) => !item.disabled && keyIdFor(item.provider, item.key) === input.keyId)
+        if (entry) key = entry.key
+      }
+      const r = await detectEndpointProtocol(String(input?.baseUrl || ''), key, String(input?.model || ''))
+      await appendAudit({ op: 'probe', target: String(input?.baseUrl || ''), detail: r.protocol || 'unknown' })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 拉取某个端点（卡片 / provider.json 默认端点）同 key 下的模型列表（GET /models）
+  ipc.handle('ccmodels:listmodels', async (_e, input: { cardId?: string; provider?: string }) => {
+    try {
+      const r = await listEndpointModels(input || {})
+      await appendAudit({
+        op: 'probe',
+        target: r.cardId ? `card:${r.cardId}` : 'default-endpoint',
+        detail: `${r.source}:${r.models.length}`
+      })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 保存后确认槽位可用：用已写入的模型名发 16-token 最小请求（路由槽位经网关）
+  ipc.handle('ccmodels:verify', async (_e, input: { slot?: string }) => {
+    try {
+      const r = await verifyClaudeCodeSlot(String(input?.slot || ''))
+      await appendAudit({
+        op: 'probe',
+        target: `slot:${input?.slot || ''}`,
+        detail: r.ok ? 'ok' : String(r.status)
+      })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 备份当前 Claude Code 配置 / 从备份恢复（恢复前会先备份现状，可回滚）。
+  // 返回的备份条目只含文件名/时间/模型/端点，永不含 key。
+  ipc.handle('ccmodels:backup', async () => {
+    try {
+      const entry = await backupClaudeCodeSettings()
+      await appendAudit({ op: 'ccmodel-backup', target: 'claude-code', detail: entry.file })
+      return ok(entry)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  ipc.handle('ccmodels:restore', async (_e, input: { file?: string }) => {
+    try {
+      const r = await restoreClaudeCodeSettings(String(input?.file || ''))
+      await appendAudit({ op: 'ccmodel-restore', target: 'claude-code', detail: String(input?.file || '') })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
+  })
+
+  // 换 key：写入外部 provider.json（不进仓库），返回掩码；审计只记动作不记值
+  ipc.handle('ccmodels:setkey', async (_e, input: { key?: string }) => {
+    try {
+      const r = await setProviderKey(String(input?.key || ''))
+      await appendAudit({ op: 'ccmodel-setkey', target: 'provider', detail: r.masked })
+      return ok(r)
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e))
+    }
   })
 
   // ── health / audit (T4) ─────────────────────────────────────────

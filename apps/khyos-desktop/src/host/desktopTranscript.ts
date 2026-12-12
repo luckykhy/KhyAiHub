@@ -13,6 +13,7 @@ import type {
   DesktopTranscriptEvent,
   DesktopTurnTranscript,
 } from '../shared/desktopTranscript.ts'
+import type { ToolDiff } from '../shared/toolDiff.ts'
 
 /** Collects display evidence only; it never executes tools or owns agent state. */
 export class DesktopTranscriptCollector {
@@ -84,6 +85,7 @@ export class DesktopTranscriptCollector {
     result: unknown
     elapsed?: number
     authoritative?: boolean
+    diff?: ToolDiff
   }): DesktopTranscriptEvent | null {
     const prior = [...this.transcript.events]
       .reverse()
@@ -97,6 +99,7 @@ export class DesktopTranscriptCollector {
         input: input.params,
         result: input.result,
         startedAt,
+        ...(input.diff ? { diff: input.diff } : {}),
       },
       { ...this.next(), authoritativeTool: input.authoritative !== false },
     )

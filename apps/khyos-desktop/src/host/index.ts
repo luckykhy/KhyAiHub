@@ -71,20 +71,26 @@ import { createAmooSecretaryIpc } from './amooSecretaryIpc'
 import { createEditorPendingGate } from './editorPending'
 import { collectToolCalls } from './transcriptTools'
 import { DesktopTranscriptCollector } from './desktopTranscript'
-import { desktopTranscriptHiddenIndices, isMachineOnlyDesktopMessage, sanitizeDesktopTranscriptForDisplay } from '../shared/desktopTranscript'
 import {
-  extractHumanUserText,
+  createDesktopTurnTranscript,
+  desktopTranscriptHiddenIndices,
+  isMachineOnlyDesktopMessage,
+  reduceDesktopTranscriptEvent,
+  sanitizeDesktopTranscriptForDisplay,
+} from '../shared/desktopTranscript'
+import {
   sanitizeDesktopMessageForDisplay,
   sanitizeDesktopToolInput,
   sanitizeDesktopToolResultText,
   sanitizeSessionTitle,
 } from '../shared/desktopDisplaySafety'
 import type { DesktopNarrationSource, DesktopTranscriptEvent } from '../shared/desktopTranscript'
+import { shapeSessionRow } from '../shared/sessionRow'
 import { composePersistState, toContinuationMessages } from './sessionContinuation'
 import { createAiSessionRegistry } from './aiSessionRegistry'
 import { createSessionStateMachine, type SessionStateMachine } from './sessionStateMachine'
 import { createFamilyVaultService, type FamilyVaultBackend, type FamilyVaultRequest } from './familyVaultService'
-import { MAX_DIFF_ROWS, type DiffRow, type ToolDiff } from '../shared/toolDiff'
+import { MAX_DIFF_ROWS, previewContentsFromToolInput, type DiffRow, type ToolDiff } from '../shared/toolDiff'
 import { buildDesktopCollaboration, executeDesktopLedgerRequest, type DesktopCollaborationLedgerApi, type DesktopLedgerRequest } from './collaboration'
 
 const nodeRequire = createRequire(import.meta.url)
@@ -860,6 +866,66 @@ async function listModelOptions(): Promise<{ options: ModelOption[]; diagnostics
   }
 }
 
+// ── 模型列表的单飞 + TTL 缓存（2026-12-10，P1）─────────────────────────
+// 此前每一次 models.list 都把整条链重跑一遍：等核心 → gateway.init（≤15s）→
+// 全通道探测（≤30s）→ 逐通道 listModels。选择器一开、超时后 2.5s 自动重试、
+// 用户点「重试」/刷新，四次请求就是四轮全量探测，互相叠着跑，越点越慢
+// （实测首开 45s 直接撞 main 的 IPC 上限 → 「提供方 0 家」）。
+//
+// 这里给同一份采集加两个性质：
+//   ① 单飞：并发请求共用一次采集，第二个请求不再发起第二轮探测；
+//   ② TTL：采集成功后 90s 内直接复用（presets 兜底只留 15s —— 那是「本机没有
+//      可用通道」时的静态目录，用户配好 key 后要能很快看到真清单）。
+// 失效由 models.invalidate 显式触发（改 key / 换配置后由 main 转发），并带
+// 代号保护：采集途中被失效的那一轮结果不得回写缓存，否则新配置会被旧结果盖住。
+const MODEL_LIST_TTL_MS = (() => {
+  const raw = Number.parseInt(process.env.KHY_MODEL_LIST_TTL_MS ?? '90000', 10)
+  return Number.isFinite(raw) ? Math.max(0, raw) : 90000
+})()
+const MODEL_LIST_FALLBACK_TTL_MS = 15000
+
+type ModelListResult = { options: ModelOption[]; diagnostics: ModelListDiagnostics }
+
+let modelListCache: (ModelListResult & { at: number; source: 'gateway' | 'presets' }) | null = null
+let modelListInFlight: Promise<ModelListResult> | null = null
+let modelListGeneration = 0
+
+/** 丢掉缓存；`reason` 只进日志（改 key / 切配置 / 用户刷新）。 */
+function invalidateModelList(reason = ''): void {
+  modelListGeneration += 1
+  modelListCache = null
+  console.log('[host] 模型列表缓存已失效:', reason || 'unspecified')
+}
+
+function listModelOptionsCached(): Promise<ModelListResult> {
+  const cached = modelListCache
+  if (cached) {
+    const ttl = cached.source === 'presets' ? MODEL_LIST_FALLBACK_TTL_MS : MODEL_LIST_TTL_MS
+    const age = Date.now() - cached.at
+    if (age < ttl) {
+      console.log('[host] 模型列表命中缓存:', cached.options.length, 'options | age=', age, 'ms')
+      return Promise.resolve({ options: cached.options, diagnostics: cached.diagnostics })
+    }
+  }
+  // 单飞：在途采集直接复用，不论缓存是否过期（并发请求排队等同一轮）。
+  if (modelListInFlight) return modelListInFlight
+  const generation = modelListGeneration
+  const startedAt = Date.now()
+  const task = listModelOptions()
+    .then((res) => {
+      console.log('[host] 模型列表采集耗时:', Date.now() - startedAt, 'ms | options=', res.options.length)
+      if (generation === modelListGeneration) {
+        modelListCache = { at: Date.now(), source: res.diagnostics.source, ...res }
+      }
+      return res
+    })
+    .finally(() => {
+      if (modelListInFlight === task) modelListInFlight = null
+    })
+  modelListInFlight = task
+  return task
+}
+
 // ── Auto（自动选型）入口 ─────────────────────────────────────────────
 // 终端 /model 顶部有「★ Auto」，桌面此前一个都没有 —— 采集叶把 Auto 放在
 // result.auto 而不是 entries 里，而 host 只投影 entries，于是桌面根本无法表达
@@ -1050,6 +1116,11 @@ async function collectModelEntriesFromGateway(): Promise<{ options: ModelOption[
         display?: { primary?: string; secondary?: string }
         value?: { adapter?: string; model?: string | null }
         model?: { isDefault?: boolean } | null
+        // 采集叶对「读得出但调不通」的行（WorkBuddy）打 disabled：列出来让用户看见，
+        // 但不许选。桌面必须原样带过，否则标灰只剩终端有、桌面照样能点。
+        disabled?: boolean
+        // 占位行为什么不能用（key 被拒 / 端点连不上），渲染层当 tooltip 用。
+        description?: string
       }
       const adapter = String(entry.value?.adapter || '')
       const model = String(entry.value?.model || '')
@@ -1081,6 +1152,8 @@ async function collectModelEntriesFromGateway(): Promise<{ options: ModelOption[
         fromUpstream:
           entry.kind === 'model' ||
           (entry.kind === 'external-agent' && enabledTypes.has(adapter.trim().toLowerCase())),
+        ...(entry.disabled ? { disabled: true } : {}),
+        ...(entry.disabled && entry.description ? { description: entry.description } : {}),
         ...(tags.length > 0 ? { tags } : {}),
       })
     }
@@ -1482,19 +1555,10 @@ function localizeDiffRows(rows: DiffRow[]): DiffRow[] {
   return out
 }
 
-function buildToolDiff(toolResult: unknown): ToolDiff | null {
-  const ctx = (toolResult as { _khyWriteDiff?: { filePath?: unknown } } | null)?._khyWriteDiff
-  if (!ctx || typeof ctx !== 'object') return null
-  const mod = loadDiffRows()
-  if (!mod) return null
-  let rows: DiffRow[] | null
-  try {
-    // expanded=true：折叠由渲染层决定（界面有自己的展开/收起），这里先给全量。
-    rows = mod.buildWriteDiffRows(ctx, true)
-  } catch {
-    return null
-  }
-  if (!Array.isArray(rows) || rows.length === 0) return null
+type WriteDiffContext = { filePath?: unknown; beforeContent?: unknown; afterContent?: unknown }
+
+function finishToolDiff(ctx: WriteDiffContext, rows: DiffRow[]): ToolDiff | null {
+  if (rows.length === 0) return null
   let added = 0
   let removed = 0
   for (const row of rows) {
@@ -1503,13 +1567,79 @@ function buildToolDiff(toolResult: unknown): ToolDiff | null {
   }
   const localized = localizeDiffRows(rows)
   const truncated = localized.length > MAX_DIFF_ROWS
+  const beforeContent = typeof ctx.beforeContent === 'string' ? ctx.beforeContent : undefined
+  const afterContent = typeof ctx.afterContent === 'string' ? ctx.afterContent : undefined
   return {
     filePath: typeof ctx.filePath === 'string' ? ctx.filePath : '',
     rows: truncated ? localized.slice(0, MAX_DIFF_ROWS) : localized,
     added,
     removed,
     truncated,
+    ...(beforeContent !== undefined ? { beforeContent } : {}),
+    ...(afterContent !== undefined ? { afterContent } : {}),
+    ...(beforeContent === '' && afterContent ? { created: true } : {}),
   }
+}
+
+function rowsFor(ctx: WriteDiffContext): DiffRow[] | null {
+  const mod = loadDiffRows()
+  if (!mod) return null
+  try {
+    // expanded=true：折叠由渲染层决定（界面有自己的展开/收起），这里先给全量。
+    const rows = mod.buildWriteDiffRows(ctx, true)
+    return Array.isArray(rows) ? rows : null
+  } catch {
+    return null
+  }
+}
+
+function buildToolDiff(toolResult: unknown): ToolDiff | null {
+  const ctx = (toolResult as { _khyWriteDiff?: WriteDiffContext } | null)?._khyWriteDiff
+  if (!ctx || typeof ctx !== 'object') return null
+  const rows = rowsFor(ctx)
+  return rows ? finishToolDiff(ctx, rows) : null
+}
+
+// _khyWriteDiff 缺失时的兜底：从工具参数重建 before/after（见 shared/toolDiff 的
+// previewContentsFromToolInput）。覆盖旧后端、失败写入，以及 KHY_USE_EXEC_ENGINE
+// 路径（toolExecutionEngine 不回读文件，不产生 _khyWriteDiff）。
+function buildParamDiff(toolName: string, params: unknown): ToolDiff | null {
+  const preview = previewContentsFromToolInput(toolName, params)
+  if (!preview) return null
+  const rows = rowsFor(preview)
+  return rows ? finishToolDiff(preview, rows) : null
+}
+
+// 审批卡的写前 diff：优先用后端 editDiffPreview（真读盘、不触盘，与终端审批同一实现），
+// 读不到文件时退化为参数级 before/after。只挂在发往渲染层的消息上，不进 canonical 协议。
+function buildControlPreviewDiff(request: unknown): ToolDiff | null {
+  const rec = request && typeof request === 'object' ? (request as Record<string, unknown>) : {}
+  const toolName =
+    typeof rec.tool_name === 'string' ? rec.tool_name : typeof rec.toolName === 'string' ? rec.toolName : ''
+  const input = rec.input && typeof rec.input === 'object' ? (rec.input as Record<string, unknown>) : null
+  if (!toolName || !input) return null
+  try {
+    const mod = nodeRequire(
+      path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'editDiffPreview.js'),
+    ) as {
+      computeEditDiffPreview?: (
+        name: string,
+        input: unknown,
+        opts?: { readFile?: (p: string) => string },
+      ) => WriteDiffContext | null
+    }
+    const preview = mod.computeEditDiffPreview?.(toolName, input, {
+      readFile: (p) => fs.readFileSync(p, 'utf8'),
+    })
+    if (preview) {
+      const rows = rowsFor(preview)
+      const diff = rows ? finishToolDiff(preview, rows) : null
+      if (diff) return diff
+    }
+  } catch {
+    /* 后端模块不可用 → 参数级兜底 */
+  }
+  return buildParamDiff(toolName, input)
 }
 
 // 任务监控：登记本进程在跑的工具调用（与后端网页端同一个服务模块，读同一份
@@ -1953,7 +2083,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       ) => {
         if (controller.signal.aborted) return
         noteActivity()
-        const diff = buildToolDiff(toolResult)
+        const diff = buildToolDiff(toolResult) ?? buildParamDiff(name, params)
         turn?.noteToolResult()
         emitTurn()
         // 有 diff 时以回读到的真实路径登记改动文件 —— 它已解析成绝对路径，
@@ -1979,6 +2109,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
             result: toolResult,
             elapsed,
             authoritative: true,
+            diff: diff ?? undefined,
           })
         }
         return sendNonTerminal({
@@ -2043,7 +2174,8 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
           }, Math.min(deadline - Date.now(), MAX_CONTROL_TIMEOUT_MS))
           pendingControls.set(key, { resolve, request: canonicalRequest, ...(timer ? { timer } : {}) })
           noteActionRequired(id)
-          sendNonTerminal({ type: 'ai.controlRequest', id, requestId, request: canonicalRequest, legacyRequest: request })
+          const previewDiff = buildControlPreviewDiff(request)
+          sendNonTerminal({ type: 'ai.controlRequest', id, requestId, request: canonicalRequest, legacyRequest: request, previewDiff: previewDiff || undefined })
         })
       },
       // 循环 FSM 的每一次转移 → 阶段追踪 → ai.turn 广播。onLoopEvent 的入参形状
@@ -2724,14 +2856,8 @@ function handleMessage(msg: HostMsg): void {
     const limit = typeof msg.limit === 'number' && msg.limit > 0 ? Math.min(msg.limit, 500) : 50
     try {
       const sp = loadSessionPersistence()
-      const sessions = sp.listPersistedSessions({ limit }).map((session) => {
-        const firstUserMessage = extractHumanUserText(session.firstUserMessage)
-        return {
-          ...session,
-          title: sanitizeSessionTitle(session.title, firstUserMessage),
-          firstUserMessage,
-        }
-      })
+      // 整形与 main 的直读快路径共用一份（shared/sessionRow），两条通路同名同序。
+      const sessions = sp.listPersistedSessions({ limit }).map(shapeSessionRow)
       console.log('[host] session.listResult: ', sessions.length, 'sessions')
       send({ type: 'session.listResult', id: msg.id, ok: true, sessions })
     } catch (error) {
@@ -2888,13 +3014,31 @@ function handleMessage(msg: HostMsg): void {
       const hiddenIndices = desktopTranscriptHiddenIndices(restoredMessages)
       const messages = restoredMessages.map((m, index) => {
         const safe = sanitizeDesktopMessageForDisplay(m)
-        const transcript = sanitizeDesktopTranscriptForDisplay(m._desktopTranscript)
+        let transcript = sanitizeDesktopTranscriptForDisplay(m._desktopTranscript)
         const tools = toolCallsByIndex.get(index)?.map((tool) => ({
           ...tool,
           input: sanitizeDesktopToolInput(tool.name, tool.input),
           ...(tool.result !== undefined ? { result: sanitizeDesktopToolResultText(tool.result) } : {}),
           ...(tool.error !== undefined ? { error: sanitizeDesktopToolResultText(tool.error) } : {}),
         }))
+        if (!transcript && safe.role === 'assistant' && (tools?.length ?? 0) > 0 && safe.content.trim()) {
+          // 旧存档没有 canonical transcript。带工具调用的助手消息里，工具之前的
+          // 文字是过程（模型发起调用前复述的计划/推理），不是答复 —— 合成一条
+          // assistant_preface narration，让渲染层把它放进「关键步骤」，而不是
+          // 当成正文把思考过程泄露出来。
+          const turnId = `legacy_${msg.sessionId}_${index}`
+          const at = typeof m.timestamp === 'number' ? m.timestamp : Date.now()
+          transcript = createDesktopTurnTranscript({ turnId, sessionId: restored.sessionId || msg.sessionId || '', startedAt: at })
+          reduceDesktopTranscriptEvent(transcript, {
+            id: `${turnId}:1`,
+            turnId,
+            seq: 1,
+            at,
+            kind: 'narration',
+            source: 'assistant_preface',
+            text: safe.content,
+          })
+        }
         return {
           index,
           hidden:
@@ -3069,12 +3213,17 @@ function handleMessage(msg: HostMsg): void {
     }
     return
   }
+  if (msg.type === 'models.invalidate') {
+    // 改 key / 切通道 / 用户显式刷新后清缓存：下一笔 models.list 必走真采集。
+    invalidateModelList(typeof (msg as { reason?: string }).reason === 'string' ? String((msg as { reason?: string }).reason) : 'main')
+    return
+  }
   if (msg.type === 'models.list' && msg.id) {
     const send = (m: unknown) => {
       if (process.send) process.send(m)
       else console.log('[host]', JSON.stringify(m))
     }
-    listModelOptions().then(({ options, diagnostics }) => {
+    listModelOptionsCached().then(({ options, diagnostics }) => {
       console.log(
         '[host] models.listResult:', options.length, 'options',
         '| source=', diagnostics.source,
@@ -3315,6 +3464,20 @@ function warmUpHostModules(): void {
     } catch (error) {
       console.log('[host] 会话分组模块热身失败:', String((error as Error)?.message || error))
     }
+    // 模型列表预热（2026-12-10，P1）：这条采集是整条链最贵的（核心启动 → 网关
+    // 初始化 → 全通道探测 → 逐通道 listModels，冷启十几到几十秒）。此前它一律
+    // 算在用户第一次打开模型选择器头上。挪到启动后空闲时刻跑一趟，结果落进
+    // listModelOptionsCached 的缓存：用户点开选择器时要么命中缓存（0ms），要么
+    // 与这轮在途采集单飞合流，不再发起第二轮。
+    // 延迟 2s 起步：让窗口与首屏会话先拿到资源，别和用户的第一笔请求抢。
+    const modelWarm = setTimeout(() => {
+      // KHY_MODEL_LIST_PREWARM=false 关掉预热（跑床/脚本要确定性采集时序时用）。
+      if (String(process.env.KHY_MODEL_LIST_PREWARM || 'true').toLowerCase() === 'false') return
+      void listModelOptionsCached()
+        .then((res) => console.log('[host] 模型列表预热完成:', res.options.length, 'options | source=', res.diagnostics.source))
+        .catch((error) => console.log('[host] 模型列表预热失败:', String((error as Error)?.message || error)))
+    }, 2000)
+    modelWarm.unref?.()
   }, 0)
   timer.unref?.()
 }

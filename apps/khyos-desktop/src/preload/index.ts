@@ -53,8 +53,8 @@ const api = {
   // （大小在 main 侧 stat 后带回，渲染层不碰文件系统）
   selectFiles: (filters?: { name: string; extensions: string[] }[]): Promise<{ path: string; size: number }[]> =>
     ipcRenderer.invoke('fs:selectFiles', filters),
-  readFile: (path: string) => ipcRenderer.invoke('fs:readFile', path),
-  writeFile: (path: string, content: string) => ipcRenderer.invoke('fs:writeFile', path, content),
+  // POST /api/ai/chat 令牌由渲染层自己带；任意路径 fs:readFile/fs:writeFile
+  // 孤儿通道已删除（推理层无调用方，且它们是 XSS→任意文件读写的放大器）。
   // 粘贴附件落盘（Composer Ctrl+V）：剪贴板里的文件/图片 → 临时文件 → 真实路径
   saveClipboardFile: (name: string, base64: string): Promise<{ ok: boolean; path?: string; size?: number; error?: string }> =>
     ipcRenderer.invoke('fs:saveClipboardFile', name, base64),
@@ -260,6 +260,9 @@ const api = {
   getUsageHistory: (days?: number) => ipcRenderer.invoke('usage:history', days),
   // 用量历史导出 CSV：只传 CSV 字符串，文件名由 main 自拼（渲染层不给路径）。
   exportUsageCsv: (csv: string) => ipcRenderer.invoke('usage:exportCsv', csv),
+  usageThresholdPreview: (next: number) => ipcRenderer.invoke('usageThreshold:preview', next),
+  usageThresholdApply: (id: string) => ipcRenderer.invoke('usageThreshold:apply', id),
+  usageThresholdUndo: (id: string) => ipcRenderer.invoke('usageThreshold:undo', id),
   // 上下文窗口估算（estimateTokens 真源启发式 + 模型上下文窗口真源，P3-5/P3-6）
   estimateContextSize: (text?: string, model?: string) => ipcRenderer.invoke('context:size', text, model),
   // 模型/provider 列表（终端同源采集叶 + presets 静态兜底，P3-7）。
@@ -269,6 +272,12 @@ const api = {
   // PATH 注入记录（pathInjected）。渲染层经 useModelCatalog 消费；main↔host 的
   // models.listResult 整条透传，无需逐字段接线。
   listModels: () => ipcRenderer.invoke('models:list'),
+  // 上次成功采集的模型表（首屏水合）：渲染层先画旧表再等本次采集替换，
+  // 冷启动不再对着「0 家」等一轮全量探测（2026-12-10）。
+  cachedModels: () => ipcRenderer.invoke('models:cached'),
+  // 缓存失效：改 key / 切通道 / 手动刷新后清 host 的 TTL 缓存（与渲染层
+  // invalidateModelCatalog 同一口径）。
+  invalidateModels: (reason?: string) => ipcRenderer.invoke('models:invalidate', reason),
   // 运行中后台任务计数（P3-6①：host 在途 ai.generate 集合，Composer 按钮数据源）
   backgroundStatus: () => ipcRenderer.invoke('background:status'),
   // 任务监控快照（窗口菜单 → 任务监控）：host 在跑会话/工具 + 文件真源队列，只读
@@ -406,6 +415,33 @@ const api = {
     ipcRenderer.invoke('models:apply', input),
   modelsProbe: (input: { cardId: string; model: string }) => ipcRenderer.invoke('models:probe', input),
   modelsCatalog: (input: { cardId: string }) => ipcRenderer.invoke('models:catalog', input),
+  // ccmodels（Claude Code 外部清单：Command Code）。与 models:* 不同，
+  // 默认端点直连 provider.json；多端点槽位经 khy 网关路由（OpenAI 线自动翻译），
+  // 主进程读外部 registry.json 并写 Claude Code 的 settings.json。
+  // 返回值不含任何明文 key。
+  ccModelsList: () => ipcRenderer.invoke('ccmodels:list'),
+  ccModelsApply: (input: { model: string; target?: string }) => ipcRenderer.invoke('ccmodels:apply', input),
+  ccModelsBackup: () => ipcRenderer.invoke('ccmodels:backup'),
+  ccModelsRestore: (input: { file: string }) => ipcRenderer.invoke('ccmodels:restore', input),
+  ccModelsSetKey: (input: { key: string }) => ipcRenderer.invoke('ccmodels:setkey', input),
+  ccModelsApplySlot: (input: { slot: string; cardId?: string; provider?: string; model?: string; protocol?: string }) =>
+    ipcRenderer.invoke('ccmodels:applyslot', input),
+  ccModelsDirect: () => ipcRenderer.invoke('ccmodels:direct'),
+  ccModelsAddEndpoint: (input: {
+    name: string
+    baseUrl: string
+    protocol?: string
+    key?: string
+    models?: string[] | string
+    defaultModel?: string
+  }) => ipcRenderer.invoke('ccmodels:addendpoint', input),
+  ccModelsDetectProtocol: (input: { baseUrl: string; key?: string; keyId?: string; model?: string }) =>
+    ipcRenderer.invoke('ccmodels:detectprotocol', input),
+  /** 拉取某个端点（卡片 / provider.json 默认端点）同 key 下的模型列表 */
+  ccModelsListEndpointModels: (input: { cardId?: string; provider?: string }) =>
+    ipcRenderer.invoke('ccmodels:listmodels', input),
+  /** 保存后确认槽位可用（最小 16-token 请求；路由槽位经网关） */
+  ccModelsVerifySlot: (input: { slot: string }) => ipcRenderer.invoke('ccmodels:verify', input),
   // cards (credential-free)
   cardsList: () => ipcRenderer.invoke('cards:list'),
   cardsAdd: (input: Record<string, unknown>) => ipcRenderer.invoke('cards:add', input),
@@ -414,12 +450,14 @@ const api = {
   cardsRemove: (cardId: string) => ipcRenderer.invoke('cards:remove', cardId),
   // agents (Mode B 一键激活)
   agentsMatrix: () => ipcRenderer.invoke('agents:matrix'),
+  agentsDiscover: () => ipcRenderer.invoke('agents:discover'),
   agentsApply: (input: { app: string; cardId: string; mode: 'proxy' | 'direct' }) =>
     ipcRenderer.invoke('agents:apply', input),
   agentsRevert: (app: string) => ipcRenderer.invoke('agents:revert', app),
   // proxy
   proxyStatus: () => ipcRenderer.invoke('proxy:status'),
   proxyStart: () => ipcRenderer.invoke('proxy:start'),
+  proxyStop: () => ipcRenderer.invoke('proxy:stop'),
   // upstream (Amoo native + phone bridge + OpenClaw gateway)
   upstreamStatus: () => ipcRenderer.invoke('upstream:status'),
   upstreamStart: (input?: { target?: 'local' | 'phone' | 'gateway' | 'all' }) =>

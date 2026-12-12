@@ -57,8 +57,8 @@ function isControlOpener(text: string, index: number): boolean {
   return CONTROL_OPENERS.some((opener) => lower.startsWith(opener))
 }
 
-/** Remove balanced model-only control blocks while preserving ordinary brackets. */
-export function stripModelOnlyControlText(value: unknown): string {
+/** Remove balanced model-only control blocks, keeping whitespace exactly as streamed. */
+export function stripModelOnlyControlTags(value: unknown): string {
   if (typeof value !== 'string' || !value) return ''
   let out = ''
   let copiedTo = 0
@@ -83,6 +83,15 @@ export function stripModelOnlyControlText(value: unknown): string {
   }
   out += value.slice(copiedTo)
   return out
+}
+
+/**
+ * Remove balanced model-only control blocks while preserving ordinary brackets.
+ * Whole strings only: a streamed delta carries the whitespace between two tokens
+ * on its edges, so trimming every delta glues those tokens together.
+ */
+export function stripModelOnlyControlText(value: unknown): string {
+  return stripModelOnlyControlTags(value)
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
@@ -221,9 +230,24 @@ export function sanitizeDesktopToolResultText(result: unknown): string {
   }
 }
 
+// 生成方（旧 CLI / 上游模板）留下的占位标题。它们**不是**用户看过的东西：
+// 拿它当标题，侧栏就是一排「(untitled)」，而首条用户消息才是这轮对话的主题。
+// 只用于 title 位，firstUserMessage 不走这个判定（用户真可能打出 "untitled"）。
+const PLACEHOLDER_TITLES = new Set([
+  '(untitled)',
+  'untitled',
+  'untitled session',
+  'new chat',
+  'new session',
+  '未命名',
+  '未命名会话',
+  '新会话',
+  '新任务',
+])
+
 export function sanitizeSessionTitle(title: unknown, firstUserMessage?: unknown): string {
   const cleanedTitle = extractHumanUserText(title)
-  if (cleanedTitle) return cleanedTitle
+  if (cleanedTitle && !PLACEHOLDER_TITLES.has(cleanedTitle.trim().toLowerCase())) return cleanedTitle
   const cleanedFirst = extractHumanUserText(firstUserMessage)
   return cleanedFirst || '未命名会话'
 }
