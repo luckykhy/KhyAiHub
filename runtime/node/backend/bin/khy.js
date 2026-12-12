@@ -2430,8 +2430,11 @@ async function main() {
     }
 
     // ── khy os / khy khyos（无子命令，交互式）→ 直接进入裸机内核终端 ──
-    // 一次性 khy os run/provision/doctor 仍走下方 route() 的 case 'os'。
+    // 一次性 khy os run/provision/doctor/build 仍走下方 route() 的自动注册分派。
+    // 必须同时要求无子命令：parseInput 会把 `os doctor` 的动词吃进 subCommand 并留空
+    // args，只看 args 会把所有无追加参数的子命令都误判成交互式启动。
     if ((parsed.command === 'os' || parsed.command === 'khyos') &&
+        !parsed.subCommand &&
         (!parsed.args || parsed.args.length === 0)) {
       if (!isInteractiveTerminal()) {
         printError('当前环境不支持交互终端。请使用 khy os run "<命令>" 或 khy os doctor。');

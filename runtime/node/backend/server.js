@@ -247,6 +247,7 @@ let authSessionService = null;
 // 按五层架构分组导入所有 API 路由（对应论文第4章 §4.2 路由层设计）
 
 const authRoutes = require('./src/routes/auth');
+const oauthRoutes = require('./src/routes/oauth');
 
 // 守护进程生命周期路由。**同时挂在 daemon(9090) 与本服务(3000) 上**，这是有意的：
 // /api/daemon/ensure 的语义是「把 daemon 拉起来」，把它只挂在 daemon 自己身上，
@@ -260,6 +261,8 @@ const upstreamRoutes = require('./src/routes/upstream');
 
 const userRoutes = require('./src/routes/user');
 const communityRoutes = require('./src/routes/community');
+const ecosystemRoutes = require('./src/routes/ecosystem');
+const membershipRoutes = require('./src/routes/membership');
 
 const strategyRoutes = require('./src/routes/strategy');
 
@@ -484,6 +487,11 @@ app.use('/api', apiLimiter);
 // ============================================================
 // 生态 SSO：public-key / ticket 必须先于 /api/auth 挂载
 app.use('/api/auth/sso', require('./src/routes/sso'));
+app.use('/api/oauth', oauthRoutes);
+app.get('/.well-known/oauth-authorization-server', (req, res) => {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  res.json(oauthRoutes.buildAuthorizationServerMetadata(origin));
+});
 app.use('/api/auth', authLimiter, authRoutes); // 登录、注册、Token刷新
 // 生态 SSO：浏览器授权跳转页（同源，读 localStorage 登录态）
 app.use('/sso', require('./src/routes/sso'));
@@ -497,6 +505,8 @@ app.use('/api/upstream', upstreamRoutes);
 
 app.use('/api/users', userRoutes); // 用户信息增删改查
 app.use('/api/community', communityRoutes); // 社区资源、成员、收藏与私有/分享权限
+app.use('/api/ecosystem', ecosystemRoutes); // 生态应用注册表与跨项目跳转
+app.use('/api/membership', membershipRoutes); // 会员等级与权益
 
 // ============================================================
 // 第2组：策略管理（策略适配层）

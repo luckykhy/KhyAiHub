@@ -1157,6 +1157,9 @@ function listChangedFiles() {
     return out ? split(out).map(toRepoRel) : [];
   };
   const baseRef = String(process.env.GIT_BASE_REF || '').trim();
+  if (baseRef && !/^[A-Za-z0-9._\/~^@:{}\-]+$/.test(baseRef)) {
+    throw new Error('GIT_BASE_REF contains unsupported characters; allowed: A-Za-z0-9 . _ / ~ ^ @ : { } -');
+  }
   if (baseRef) {
     const out = run(`${git} diff --name-only --diff-filter=ACMR ${baseRef}...HEAD`);
     if (out) return mergeUnique(split(out), others());
