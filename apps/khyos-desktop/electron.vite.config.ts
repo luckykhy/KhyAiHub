@@ -62,6 +62,10 @@ export default defineConfig({
       // pnpm can resolve react and react-dom to different copies, which
       // crashes the renderer with React error #527 — force a single copy.
       dedupe: ['react', 'react-dom']
-    }
+    },
+    // Vite 默认 publicDir 是 <root>/public（即 src/renderer/public）。图标真源在
+    // app 根 public/icon.ico（主进程开发态也直接读它），指过去避免同一份二进制
+    // 在两处各存一份；构建时它被复制到 out/renderer/，打包后渲染层 favicon 可达。
+    publicDir: path.resolve(__dirname, 'public')
   }
 })

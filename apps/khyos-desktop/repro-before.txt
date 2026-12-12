@@ -1,0 +1,8 @@
+$ git show HEAD:apps/khyos-desktop/src/renderer/components/composer/Composer.tsx | grep -n "images"
+(exit 1，无任何输出 —— 发送载荷里没有 images 字段)
+
+$ git show HEAD:apps/khyos-desktop/src/renderer/components/message/MessageBubble.tsx | grep -cn "attachments"
+(exit 1，0 次命中 —— 用户气泡无附件渲染)
+
+$ git show HEAD:apps/khyos-desktop/src/renderer/state/messageSlice.ts | grep -n "attachments\|MessageAttachment"
+(exit 1，无任何输出 —— Message 类型无附件字段)
