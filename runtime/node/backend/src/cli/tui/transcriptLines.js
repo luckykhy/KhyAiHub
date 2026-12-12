@@ -325,8 +325,9 @@ function _toolLines(tools, ctx, keyBase) {
     const fullArgs = _str(ctx.summarizeTool(tool, _UNCAPPED)).replace(/\s+/g, ' ').trim();
     const key = `${base}:tool:${ti}`;
     const open = ctx.showAll || (ctx.expandedOverflow && ctx.expandedOverflow.has(key));
-    const args = open ? fullArgs : _truncate(ctx.summarizeTool(tool), 60);
-    const truncated = !!fullArgs && !open && _truncate(fullArgs, 60) !== fullArgs;
+    // Low-level fix: derive the capped form from fullArgs instead of calling summarizeTool twice.
+    const args = open ? fullArgs : _truncate(fullArgs, 60);
+    const truncated = !!fullArgs && !open && args !== fullArgs;
     const st = _toolStatus(tool);
     let head = '  ' + st.icon + ' ' + name;
     if (args) {
@@ -488,7 +489,9 @@ function _toolGroupHeadLine(tools, showAll) {
       pending += 1;
       continue;
     }
-    if (r.isError || r.is_error || r.error || r.success === false) {
+    // Low-level fix: reuse _toolStatus instead of re-evaluating the same error condition.
+    const st = _toolStatus(t);
+    if (st.icon === '✗') {
       err += 1;
     } else {
       ok += 1;

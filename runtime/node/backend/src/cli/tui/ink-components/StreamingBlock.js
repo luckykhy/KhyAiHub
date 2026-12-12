@@ -114,7 +114,7 @@ function _rawMdStream(text, columns) {
 // segment recomputes. Gate KHY_STREAM_MD_CACHE (default on) off → calls
 // _rawMdStream directly, byte-identical to before.
 const _streamMdCache = require('./streamMdCache');
-const ToolLines = require('./ToolLines');
+const ToolLines = require('./toolLinesHybrid');
 function mdStream(text, width) {
   // renderCached calls its rawFn with (text) only, so close over the width here
   // — the cache key already carries it, keeping key and render width in sync.

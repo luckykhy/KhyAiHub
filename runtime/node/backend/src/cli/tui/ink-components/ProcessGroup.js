@@ -21,7 +21,7 @@ const React = require('react');
 
 const inkRuntime = require('../inkRuntime');
 
-const ToolLines = require('./ToolLines');
+const ToolLines = require('./toolLinesHybrid');
 // [DESIGN-ARCH-155] L0 组行单一生产者（动词序列 / 目标 / 步数 / 失败数）。
 const { describeGroupLine } = require('../../toolDisplayLine');
 // 按 tool 对象身份记忆 toolTarget 输出(消每帧对已完成工具 input 的重复 JSON.parse)。纯叶子,
@@ -455,8 +455,10 @@ function ProcessGroup({ tools = [], expanded = false, live = false }) {
     return null;
   }
 
-  // A single step does not warrant group chrome — render it as a lone tool.
-  if (tools.length === 1) {
+  // 终端唯一形态（2026-12-07）：不再有「▾ ⏺ 读取 + 编辑 · N 步」组头。
+  // 任何工具数都逐条交给 ToolLines，每个工具一行；Group 只剩历史分组数据的
+  // 传递作用（groupTimeline 仍用于把相邻 tool 条目排到一起）。
+  if (tools.length >= 1) {
     return h(ToolLines, { tools, expanded, live });
   }
 
@@ -485,9 +487,11 @@ function ProcessGroup({ tools = [], expanded = false, live = false }) {
   const isStepVisibleWhenFolded = (t) =>
     t && (isToolError(t.result) || isShellResult(t.name || t.toolName || t.tool || ''));
   const stepTools = showAll ? tools : tools.filter(isStepVisibleWhenFolded);
+  // 终端结构化（CC 混合文法）：组头字形与工具头行统一为 ⏺；失败仍用 ✗。
+  const grpGlyph = useGrp && _grp.glyph === '✗' ? '✗' : '⏺';
   const grpBold = useGrp
-    ? `${caret} ${_grp.glyph} ${_grp.verbs.join(' + ')}${_grp.target ? ` ${_grp.target}` : ''}`
-    : `${caret} ${title}`;
+    ? `${caret} ${grpGlyph} ${_grp.verbs.join(' + ')}${_grp.target ? ` ${_grp.target}` : ''}`
+    : `${caret} ⏺ ${title}`;
   const grpDim = useGrp
     ? ` · ${_grp.steps} 步${_grp.failed ? ` · ${_grp.failed} 失败` : ''}`
     : ` · ${tools.length} 个步骤`;

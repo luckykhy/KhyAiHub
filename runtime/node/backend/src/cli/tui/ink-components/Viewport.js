@@ -272,7 +272,7 @@ function Viewport({
         rows.push(
           h(
             Text,
-            { key: 'vp-indicator', dimColor: true, color: '#484f58' },
+            { key: 'vp-indicator', color: '#8b949e' },
             `  ${indicatorParts.join(' ')}`
           )
         );
@@ -310,7 +310,7 @@ function Viewport({
     showIndicator && maxScroll > 0
       ? h(
           Text,
-          { dimColor: true, color: '#484f58' },
+          { color: '#8b949e' },
           clampedScroll > 0 ? `  ↑ ${clampedScroll} 行` : '',
           clampedScroll < maxScroll ? `  ↓ ${maxScroll - clampedScroll} 行` : ''
         )
