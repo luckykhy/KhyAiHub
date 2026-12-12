@@ -118,7 +118,7 @@
                 <span>{{ defect.description }}</span>
               </div>
             </div>
-            <KhyEmpty v-else compact icon-props="{ kind: 'success' }" title="本轮评估未发现缺陷" />
+            <KhyEmpty v-else compact :icon-props="{ kind: 'success' }" title="本轮评估未发现缺陷" />
           </el-card>
 
           <!-- Self-check -->

@@ -72,7 +72,7 @@
               <KhyEmpty
                 v-if="mp.loadError.value"
                 compact
-                icon-props="{ kind: 'warning' }"
+                :icon-props="{ kind: 'warning' }"
                 title="读取已安装列表失败"
               />
               <KhyEmpty

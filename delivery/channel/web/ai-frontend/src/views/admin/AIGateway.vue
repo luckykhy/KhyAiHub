@@ -713,7 +713,7 @@
         <KhyEmpty
           v-if="!pivotedModelGroups.length && !gw.loadError.value"
           compact
-          icon-props="{ kind: modelSearch.trim() ? 'search' : 'coins' }"
+          :icon-props="{ kind: modelSearch.trim() ? 'search' : 'coins' }"
           :title="modelSearch.trim() ? '没有匹配的模型' : '暂无可用模型'"
           :description="
             modelSearch.trim()
@@ -884,7 +884,7 @@
           </div>
         </div>
       </div>
-      <KhyEmpty v-else-if="!gw.loadError.value" compact icon-props="{ kind: 'lock' }" title="密钥池还是空的" description="在上方接入供应商 Key,模型才能经网关统一调度。" />
+      <KhyEmpty v-else-if="!gw.loadError.value" compact :icon-props="{ kind: 'lock' }" title="密钥池还是空的" description="在上方接入供应商 Key,模型才能经网关统一调度。" />
 
       <!-- Registered custom OpenAI-compatible providers -->
       <div
@@ -1432,7 +1432,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <KhyEmpty v-if="!gw.plugins.value?.length && !gw.loadError.value" compact icon-props="{ kind: 'tools' }" title="暂无已加载插件" description="本地安装的适配器插件会自动出现在这里。" />
+      <KhyEmpty v-if="!gw.plugins.value?.length && !gw.loadError.value" compact :icon-props="{ kind: 'tools' }" title="暂无已加载插件" description="本地安装的适配器插件会自动出现在这里。" />
     </el-card>
 
     <!-- Plugin Editor Dialog -->

@@ -140,7 +140,7 @@
     <KhyEmpty
       v-if="!loading && accounts.length === 0"
       compact
-      icon-props="{ kind: 'chat' }"
+      :icon-props="{ kind: 'chat' }"
       title="还没有绑定微信账号"
       description="点击右上角「扫码绑定」,用微信扫码即可接入。"
     />

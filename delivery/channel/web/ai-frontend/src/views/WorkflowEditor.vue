@@ -109,7 +109,7 @@
           <KhyEmpty
             v-if="!run.log || !run.log.length"
             compact
-            icon-props="{ kind: 'data' }"
+            :icon-props="{ kind: 'data' }"
             title="尚无执行记录"
             description="运行一次工作流后，节点输出与耗时都会记录在这里。"
           />
