@@ -97,8 +97,19 @@ const LOCAL_BASE_CANDIDATES = [
 ];
 
 function resolveBaseRef(cliBase) {
-  if (cliBase) return cliBase.trim();
+  const cli = cliBase ? cliBase.trim() : '';
+  if (cli) {
+    // Same rule as the env var below: this value is interpolated into shell
+    // commands, so reject anything outside git's revision-safe character set.
+    if (!/^[A-Za-z0-9._\/~^@:{}\-]+$/.test(cli)) {
+      throw new Error('--base contains unsupported characters; allowed: A-Za-z0-9 . _ / ~ ^ @ : { } -');
+    }
+    return cli;
+  }
   const env = String(process.env.GIT_BASE_REF || '').trim();
+  if (env && !/^[A-Za-z0-9._\/~^@:{}\-]+$/.test(env)) {
+    throw new Error('GIT_BASE_REF contains unsupported characters; allowed: A-Za-z0-9 . _ / ~ ^ @ : { } -');
+  }
   if (env) return env;
   // 本地回退：动态取上游（本仓库 main 实际上游可能是 khy-mirror/main，勿硬编码）。
   // 不写 2>/dev/null：execSync 在 Windows 走 cmd.exe，该重定向非法会让每条查询恒失败，

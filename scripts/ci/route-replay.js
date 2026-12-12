@@ -3,7 +3,8 @@
 /**
  * route-replay — 路由记录离线重放（[DESIGN-ARCH-185] §6.3）。
  *
- * 只读：读 works/data/khy/ruleguard/auto-route.jsonl，按 turnId 把
+ * 只读：读 dataHome 下的 ruleguard/auto-route.jsonl（旧布局 works/data/khy/ruleguard/
+ * auto-route.jsonl 仍作兜底），按 turnId 把
  * select / failure / outcome 三类样本连成一轮，输出档位分布、实测成本、
  * 价格覆盖率、软失败数，以及**三条退化基线的反事实对照**（判据 A9/A10）。
  * 绝不重跑任何模型调用。
@@ -21,8 +22,37 @@ const fs = require('fs');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_LEDGER = path.join('works', 'data', 'khy', 'ruleguard', 'auto-route.jsonl');
+const LEGACY_LEDGER_REL = path.join('works', 'data', 'khy', 'ruleguard', 'auto-route.jsonl');
 const TIER_IDX = { T0: 0, T1: 1, T2: 2, T3: 3 };
+
+/**
+ * 账本路径。运行时经 `utils/dataHome.getDataDir('ruleguard', …)` 写
+ * `works/data/khy/T1-domains/telemetry/ruleguard/auto-route.jsonl`，而本脚本历史上读
+ * `works/data/khy/ruleguard/auto-route.jsonl` —— 两边不一致会让毕业判据永远「账本不存在」
+ * （S1 样本在盘上、判官却看不见）。优先级：env 覆盖 → dataHome 实际落点 → 旧相对路径。
+ */
+function defaultLedgerPath() {
+  const override = process.env.KHY_AUTO_MODEL_OBSERVE_FILE;
+  if (override && String(override).trim()) {
+    return path.resolve(String(override).trim());
+  }
+  const legacy = path.join(REPO_ROOT, LEGACY_LEDGER_REL);
+  try {
+    const { resolveDataPath } = require(
+      path.join(REPO_ROOT, 'runtime', 'node', 'backend', 'src', 'utils', 'dataHome')
+    );
+    // 只读工具用 resolveDataPath(纯路径解析、不 mkdir):getDataDir 会对返回值
+    // _ensureDir,把文件名一起传进去会建出同名目录,运行时 append 永远 EISDIR。
+    const viaHome = resolveDataPath('ruleguard', 'auto-route.jsonl');
+    // dataHome 命中或旧路径不存在时用新路径；两边都在时优先新路径（运行时真正写的那份）。
+    if (viaHome && (fs.existsSync(viaHome) || !fs.existsSync(legacy))) {
+      return viaHome;
+    }
+  } catch {
+    /* dataHome 不可用 → 旧路径兜底 */
+  }
+  return legacy;
+}
 
 // 升档阈值与触发器名册都取**档位卡**，不在这里抄数字或抄档名：抄了就有第二份真源，
 // 卡改了而这里没改，报表会安静地按旧口径分类（§16.4aj 刚为同一形态修过一次硬编码档名）。
@@ -110,7 +140,7 @@ function _pct(n, d) {
 function main() {
   const file = _arg('file', null)
     ? path.resolve(String(_arg('file', '')))
-    : path.join(REPO_ROOT, DEFAULT_LEDGER);
+    : defaultLedgerPath();
   const asJson = process.argv.includes('--json');
   const requireSamples = Number(_arg('require-samples', 0)) || 0;
 
