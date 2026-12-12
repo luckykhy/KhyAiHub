@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khy-os.dev/schemas/records/memory_fact.schema.json",
+  "title": "KHY memory_fact Record",
+  "description": "一条事实版本事件（DESIGN-ARCH-247 §5.2）。同一 id 的 create/update/retract 按 append 顺序归并；md 文件只是人读导出。",
+  "type": "object",
+  "required": [
+    "entity",
+    "id",
+    "ts",
+    "schema_version",
+    "op",
+    "key",
+    "type",
+    "name",
+    "content_hash",
+    "writer"
+  ],
+  "properties": {
+    "entity": { "const": "memory_fact" },
+    "id": { "type": "string", "pattern": "^mf_[0-9a-f]{24}$" },
+    "ts": { "type": "string", "minLength": 1 },
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "op": { "enum": ["create", "update", "retract"] },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "稳定记忆键（memoryKey(type,name)），身份的唯一来源"
+    },
+    "type": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "body": { "type": "string" },
+    "content_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "tier": { "type": "string" },
+    "updated": { "type": "string" },
+    "writer": { "type": "string", "minLength": 1 },
+    "source_session_id": { "type": "string" },
+    "legacy_filename": {
+      "type": "string",
+      "description": "md 导出文件名；仅用于回读定位，不是记录身份"
+    }
+  },
+  "additionalProperties": true
+}
