@@ -1109,44 +1109,85 @@ async function ensureProxyDaemonRunning(proxy, options = {}) {
     };
   }
 
-  const child = spawn(process.execPath, buildProxyDaemonArgs(startOptions), {
-    detached: true,
-    stdio: 'ignore',
-    env: process.env,
-  });
-  child.unref();
-  saveProxyRuntime({
-    pid: child.pid,
-    port: startOptions.port,
-    httpPort: startOptions.httpEnabled ? startOptions.port : null,
-    httpsPort: startOptions.httpsEnabled ? startOptions.httpsPort : null,
-    httpsEnabled: !!startOptions.httpsEnabled,
-    httpsOnly: !!startOptions.httpsOnly,
-    host: startOptions.host || '127.0.0.1',
-    startedAt: new Date().toISOString(),
-  });
-
-  const maxAttempts = 35;
-  for (let i = 0; i < maxAttempts; i++) {
-    await new Promise((r) => setTimeout(r, 200));
-    const latest = await getProxyRuntimeStatus(proxy, startOptions);
-    if (latest.healthy) {
+  // 跨进程单飞锁（2026-12-08 用户裁定）：CLI 与桌面端共用
+  // <dataHome>/proxy_start.lock。锁内复检——等锁期间若已有进程把网关拉起来，
+  // 直接复用，绝不盲目再 spawn（否则端口 +1、运行时记录互相覆盖）。
+  const { getDataHome } = require('../../utils/dataHome');
+  const { acquireProxyStartLock } = require('../../utils/proxyStartLock');
+  let lock;
+  try {
+    lock = await acquireProxyStartLock({
+      dataHome: getDataHome(),
+      log: (line) => console.log(line),
+    });
+  } catch (error) {
+    // 锁等待超时：最后再复检一次（对方可能刚完成启动）
+    const last = await getProxyRuntimeStatus(proxy, startOptions);
+    if (last.healthy) {
       return {
-        started: true,
-        auth: latest.auth,
-        runtime: latest.runtime,
-        runtimeStatus: latest.runtimeStatus,
-        endpoint: latest.endpoint,
+        started: false,
+        auth: last.auth,
+        runtime: last.runtime,
+        runtimeStatus: last.runtimeStatus,
+        endpoint: last.endpoint,
       };
     }
-    if (!isProcessAlive(child.pid)) {
-      clearProxyRuntime();
-      throw new Error('代理进程启动后异常退出');
-    }
+    throw error;
   }
 
-  clearProxyRuntime();
-  throw new Error('代理启动超时，请检查端口占用或查看日志');
+  try {
+    const recheck = await getProxyRuntimeStatus(proxy, startOptions);
+    if (recheck.healthy) {
+      return {
+        started: false,
+        auth: recheck.auth,
+        runtime: recheck.runtime,
+        runtimeStatus: recheck.runtimeStatus,
+        endpoint: recheck.endpoint,
+      };
+    }
+
+    const child = spawn(process.execPath, buildProxyDaemonArgs(startOptions), {
+      detached: true,
+      stdio: 'ignore',
+      env: process.env,
+    });
+    child.unref();
+    saveProxyRuntime({
+      pid: child.pid,
+      port: startOptions.port,
+      httpPort: startOptions.httpEnabled ? startOptions.port : null,
+      httpsPort: startOptions.httpsEnabled ? startOptions.httpsPort : null,
+      httpsEnabled: !!startOptions.httpsEnabled,
+      httpsOnly: !!startOptions.httpsOnly,
+      host: startOptions.host || '127.0.0.1',
+      startedAt: new Date().toISOString(),
+    });
+
+    const maxAttempts = 35;
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      const latest = await getProxyRuntimeStatus(proxy, startOptions);
+      if (latest.healthy) {
+        return {
+          started: true,
+          auth: latest.auth,
+          runtime: latest.runtime,
+          runtimeStatus: latest.runtimeStatus,
+          endpoint: latest.endpoint,
+        };
+      }
+      if (!isProcessAlive(child.pid)) {
+        clearProxyRuntime();
+        throw new Error('代理进程启动后异常退出');
+      }
+    }
+
+    clearProxyRuntime();
+    throw new Error('代理启动超时，请检查端口占用或查看日志');
+  } finally {
+    lock.release();
+  }
 }
 
 function getRuntimeForDisplay(runtimeStatus = null, fallbackPort = 9100) {

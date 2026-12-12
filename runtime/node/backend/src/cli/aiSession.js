@@ -1161,6 +1161,15 @@ function resumePersistedSession(sessionId, opts = {}) {
     _chatState.messages = data.messages
       .map((m) => {
         const out = { role: m.role, content: m.content };
+        // 过程证据随恢复一起带回：`_timeline`/`_toolCalls` 是 TUI 回合产出的有序
+        // 过程投影（思考 / 工具 / 状态 / 耗时），`_turnStats` 是同一回合的真实统计。
+        // 丢掉它们 = resume 只剩答复文本（用户报的「过程也需要」）。与 live 回合
+        // 结束后的内存形态保持一致，显示层经 cli/tui/persistedTimeline 消费。
+        for (const key of ['_timeline', '_toolCalls', '_turnStats']) {
+          if (m[key] !== undefined) {
+            out[key] = m[key];
+          }
+        }
         try {
           require('../services/rewindResume').carryRewindFields(m, out);
         } catch {

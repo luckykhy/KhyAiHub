@@ -215,7 +215,7 @@ try {
 }
 let _transcriptLines = null;
 try {
-  _transcriptLines = require('../transcriptLines');
+  _transcriptLines = require('../transcriptLinesHybrid');
 } catch {
   _transcriptLines = null;
 }
@@ -7374,27 +7374,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
 
   const _mainContentLines = React.useMemo(() => {
     if (transcriptOpen) return [];
-    // 排版宽度必须等于**实际渲染列宽**,否则行会在视口里二次软换行:按全宽折好的行落进
-    // 「cols − 看板宽」的左列 → 视觉行数超出视口高度 → live 区触顶 → ink 全屏清屏(备屏下
-    // 即「转录被整片抹掉」)。树内看板存在时用 sidebarLayout.mainColumnCols 的口径。
     const cols = _mainContentCols;
     const lines = [];
-    // 流式思考段的行下标(**平移前**,CAP 在下面统一平移)。只在本 memo 内存活,
-    // 算完即写进 `_streamThinkingRowsRef`。
     const _streamThinkingRows = [];
-    // 展开态下流式思考**正文行**的下标(同样只在本 memo 内存活)。与上面那个数组
-    // 一对:anchor 行可点切换折叠,正文行不可点但带底色 —— 两套下标必须分开记。
     const _streamThinkingBodyRows = [];
-    // T-045 主动线分区(live 侧):门控判据 + 标签行推送助手。判据取投影层的单一真源
-    // (transcriptLines.activeLineZonesEnabled,默认开);叶子缺失 ⇒ false ⇒ 一个标签
-    // 都不插(与今日逐字节一致 —— 「叶子加载不了」也落到同一条路上)。
-    // 文案同样取投影层 zoneLabelLine(六个区的标签单一真源,不另写一份)。
     const _zonesOn =
       _transcriptLines && typeof _transcriptLines.activeLineZonesEnabled === 'function'
         ? _transcriptLines.activeLineZonesEnabled(process.env)
         : false;
-    // 标签行只记下标、不参与任何点击/hover(纯呈现分隔)。下标在 push 时记绝对値,
-    // 与 _streamThinkingRows 同一口径(CAP 平移在下面统一做)。
     const _liveZoneRows = [];
     const _pushZoneLabel = (zone) => {
       if (!_zonesOn) {
@@ -7405,21 +7392,18 @@ const [paramPanel, setParamPanel] = React.useState(null);
           ? _transcriptLines.zoneLabelLine(zone)
           : '';
       if (!label) {
-        return; // 未知区不造文案
+        return;
       }
       _liveZoneRows.push(lines.length);
       lines.push(label);
     };
 
     // 1) committed messages 投影为行(复用 transcriptLines 的渲染逻辑)。
-    //    正常路径直接复用 _committedRecords.lines —— buildTranscriptLines 本就是
-    //    buildTranscriptLineRecords(...).lines,同一份投影、逐字节相同。
     if (_committedRecords) {
       for (const ln of _committedRecords.lines) {
         lines.push(ln);
       }
     } else if (_transcriptLines && query.messages.length > 0) {
-      // 兜底:投影函数缺失/抛错时退回行投影,行照常出,只是没有 roles/folds。
       const committedLines = _transcriptLines.buildTranscriptLines(query.messages, {
         cols,
         showAll: expanded,
@@ -7432,6 +7416,19 @@ const [paramPanel, setParamPanel] = React.useState(null);
       });
       for (const ln of committedLines) {
         lines.push(ln);
+      }
+    }
+
+    // High-1 fix: 冷却倒计时文本在渲染层替换,不触发 _committedRecords 重算。
+    // useQueryBridge 不再每秒 setMessages,改以 cooldownTick(秒数) 驱动;
+    // 这里只在最终行数组上做一次字符串替换,_committedRecords 的 deps 不含 cooldownTick。
+    if (query.cooldownTick > 0) {
+      const _COOLDOWN_RE = /冷却时间剩余:\s*\d+\s*秒/;
+      const _tickText = `冷却时间剩余: ${query.cooldownTick} 秒`;
+      for (let i = 0; i < lines.length; i++) {
+        if (typeof lines[i] === 'string' && _COOLDOWN_RE.test(lines[i])) {
+          lines[i] = lines[i].replace(_COOLDOWN_RE, _tickText);
+        }
       }
     }
 
@@ -7613,18 +7610,11 @@ const [paramPanel, setParamPanel] = React.useState(null);
   }, [
     transcriptOpen,
     previewLayoutActiveRef.current,
-    // committed 块取 _committedRecords.lines(省掉一次重复投影),但**兜底分支仍然
-    // 直接读** query.messages / expanded / expandedThinking —— 上面 :6460 的
-    // 「buildTranscriptLineRecords 不存在」与 :6475 的「投影抛错」都与 messages
-    // 内容无关,那时 _committedRecords 恒为 null(引用不变),光靠它当 dep 会让
-    // messages 变了也不重算、兜底分支一直吐旧投影。三项因此照旧留在 deps 里。
     _committedRecords,
     query.messages,
     expanded,
     expandedThinking,
     expandedOverflow,
-    // T-048:决策行展开 key 是 _committedRecords 的 dep(点一下就要重算本块),
-    // 兜底分支也直接读它 —— 与 expandedOverflow 同一条理由。
     expandedDecision,
     query.streaming,
     busy,
@@ -7637,6 +7627,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     _railOut,
     _mainColsV,
     _mainContentCols,
+    query.cooldownTick,
   ]);
 
   // 逐行角色(供 Viewport 给「用户自己那几行」上米白底 —— 此前它们与 AI 答复同色同底,
@@ -7680,8 +7671,18 @@ const [paramPanel, setParamPanel] = React.useState(null);
       if (n !== rec.lines.length) {
         return null;
       }
+      // High-1 fix: 冷却倒计时行在 _mainContentLines 里已被渲染层替换为当前 tick,
+      // 但 _committedRecords.lines 仍是投影层产物(不含 tick)。比较前把两边都归一
+      // 到同一口径,否则前缀核对会因冷却行文本差异整份返回 null(丢失所有角色底色)。
+      const _COOLDOWN_RE = /冷却时间剩余:\s*\d+\s*秒/;
+      const _cooldownTick = query.cooldownTick;
+      const _cooldownTickText = _cooldownTick > 0 ? `冷却时间剩余: ${_cooldownTick} 秒` : null;
+      const _normalizeCooldown = (s) =>
+        typeof s === 'string' && _COOLDOWN_RE.test(s) && _cooldownTickText
+          ? s.replace(_COOLDOWN_RE, _cooldownTickText)
+          : s;
       for (let i = 0; i < n; i++) {
-        if (rec.lines[i] !== _mainContentLines[i]) {
+        if (_normalizeCooldown(rec.lines[i]) !== _normalizeCooldown(_mainContentLines[i])) {
           return null;
         }
       }

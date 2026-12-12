@@ -40,6 +40,9 @@ try {
 // short-circuiting unchanged updates) kills the adapterInfo identity-thrash that
 // drove a footer render storm. See footerStability.js header for the full root cause.
 const { buildTurnStatsLine } = require('../../turnStats');
+// `khy resume` 的可见重放（文本 + 过程）。投影逻辑是纯叶子，与 Transcript 的
+// 持久化 timeline 适配共用同一真源；从 hooks/ 迁出以压回本文件的行数棘轮。
+const { buildResumedTranscript } = require('../persistedTimeline');
 const { normalizeAdapterStatus } = require('../footerStability');
 // Committed <Static> 包装数组按 messages 引用记忆(避免每 render O(messages) 重建 → 长会话 GC 卡顿)。
 // 门控 KHY_STATIC_ITEMS_MEMO 关 → 每 render 重建(逐字节回退今日)。见 staticItemsMemo.js 头注释。
@@ -501,6 +504,63 @@ function tuiDiagEnabled() {
   return ['1', 'true', 'on', 'yes'].includes(v);
 }
 
+const _COOLDOWN_COUNTDOWN_RE = /冷却时间剩余:\s*\d+\s*秒/;
+
+/**
+ * 从一条已提交消息里找冷却秒数。失败卡片走流式片段提交，秒数在 timeline
+ * 的 text 段；安全守卫限流消息只有 content。两处都要认，否则一种路径起不了表。
+ */
+function findCooldownRemaining(msg) {
+  if (!msg) return null;
+  const texts = [];
+  if (typeof msg.content === 'string') texts.push(msg.content);
+  if (Array.isArray(msg.timeline)) {
+    for (const e of msg.timeline) {
+      if (e && e.type === 'text' && typeof e.text === 'string') texts.push(e.text);
+    }
+  }
+  for (const t of texts) {
+    const m = t.match(_COOLDOWN_COUNTDOWN_RE);
+    if (m) {
+      const n = parseInt(m[0].match(/\d+/)[0], 10);
+      return Number.isFinite(n) ? n : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * 倒计时 tick 的纯替换：把第 idx 条消息里的秒数刷新到 remaining。
+ * 失败卡片的秒数在 timeline 的 text 段（Transcript 优先读它），安全守卫限流消息
+ * 只有 content —— 两处都要替换，否则一种视图跳动、另一种僵住。
+ * 没有可替换内容则返回原数组（引用不变，React 可跳过重渲）。绝不抛。
+ */
+function applyCooldownCountdown(messages, idx, remaining) {
+  if (!Array.isArray(messages) || idx < 0 || idx >= messages.length) return messages;
+  const msg = messages[idx];
+  if (!msg) return messages;
+  const replacement = `冷却时间剩余: ${remaining} 秒`;
+  const hasContent = typeof msg.content === 'string' && _COOLDOWN_COUNTDOWN_RE.test(msg.content);
+  const nextTimeline = Array.isArray(msg.timeline)
+    ? msg.timeline.map((e) =>
+        e && e.type === 'text' && typeof e.text === 'string' && _COOLDOWN_COUNTDOWN_RE.test(e.text)
+          ? { ...e, text: e.text.replace(_COOLDOWN_COUNTDOWN_RE, replacement) }
+          : e
+      )
+    : msg.timeline;
+  const timelineChanged =
+    Array.isArray(nextTimeline) &&
+    nextTimeline.some((e, i) => e !== (Array.isArray(msg.timeline) ? msg.timeline[i] : undefined));
+  if (!hasContent && !timelineChanged) return messages;
+  const next = [...messages];
+  next[idx] = {
+    ...msg,
+    content: hasContent ? msg.content.replace(_COOLDOWN_COUNTDOWN_RE, replacement) : msg.content,
+    timeline: timelineChanged ? nextTimeline : msg.timeline,
+  };
+  return next;
+}
+
 function useQueryBridge(hostHandlers = {}) {
   // CC 对齐计划模式:宿主(App)登记的 onExitPlanMode 回调经 ref 传入,循环拦到
   // ExitPlanMode(plan) 时回调宿主设 planPhase='reviewing' 并落 currentPlan。用 ref
@@ -522,6 +582,7 @@ function useQueryBridge(hostHandlers = {}) {
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(null);
   const [status, setStatus] = useState('idle'); // idle | thinking | streaming | tool | compacting | done
+  const [cooldownTick, setCooldownTick] = useState(0); // 倒计时当前秒数，由 timer 驱动
   // Conversation-compaction progress, mirrored from ai.js onStatus({phase:'compacting',...}).
   // null when no compaction is in flight; the App renders a progress bar otherwise.
   const [compaction, setCompaction] = useState(null); // {active, pct, stage, tokensBefore, startedAt}
@@ -628,6 +689,9 @@ function useQueryBridge(hostHandlers = {}) {
   const cooldownTimerRef = useRef(null);
   const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
   const cooldownMsgIdxRef = useRef(-1);
+  // 启动检测搬到消息层后，tick 每秒改秒数也是一次 messages 变更。用消息身份
+  // 记住已起过表的那条，避免 timestamps 相同的重放把表反复重置。
+  const cooldownAnchorRef = useRef(null);
   // "Send while busy" queue (Claude Code useCommandQueue). Messages submitted
   // during a running turn are held FIFO and drained one-at-a-time when the turn
   // settles. queueRef holds the pending items; queueLen mirrors it for the UI.
@@ -1049,9 +1113,29 @@ function useQueryBridge(hostHandlers = {}) {
     }
   }, [messages]);
 
+  // 倒计时启动检测放在消息层：失败卡片走 flushCompletedStages 流式提交，
+  // 限流消息走 fallback 提交——两条路径都在这里统一接管，避免只在某一条
+  // 分支起表导致另一条的秒数僵住。tick 会改 messages，用 anchor 挡住重入。
+  useEffect(() => {
+    if (cooldownUntilMs > 0 || messages.length === 0) return;
+    const idx = messages.length - 1;
+    const msg = messages[idx];
+    if (!msg || msg.role !== 'assistant') return;
+    const remainingSec = findCooldownRemaining(msg);
+    if (!Number.isFinite(remainingSec) || remainingSec <= 0) return;
+    const anchor = `${msg.timestamp || ''}:${idx}`;
+    if (cooldownAnchorRef.current === anchor) return;
+    cooldownAnchorRef.current = anchor;
+    cooldownMsgIdxRef.current = idx;
+    setCooldownUntilMs(Date.now() + remainingSec * 1000);
+  }, [messages, cooldownUntilMs]);
+
   // Cooldown countdown timer: when a cooldown refusal message is committed,
   // start a 1s ticking timer that updates the message content with the remaining
   // seconds. Stops when the cooldown expires.
+  // 修改：倒计时数字改为通过 cooldownTick state 驱动，不再每 tick 写回 messages。
+  // 这避免每秒触发 _committedRecords / _mainContentLines 全量重算；渲染层在
+  // _mainContentLines 里做一次字符串替换即可看到最新秒数。
   useEffect(() => {
     if (cooldownUntilMs <= 0) {
       return undefined;
@@ -1063,30 +1147,12 @@ function useQueryBridge(hostHandlers = {}) {
           clearInterval(cooldownTimerRef.current);
           cooldownTimerRef.current = null;
         }
-        setCooldownUntilMs(0);
         cooldownMsgIdxRef.current = -1;
+        setCooldownTick(0);
+        setCooldownUntilMs(0);
         return;
       }
-      setMessages((m) => {
-        const idx = cooldownMsgIdxRef.current;
-        if (idx < 0 || idx >= m.length) {
-          return m;
-        }
-        const msg = m[idx];
-        if (!msg || !msg.content || !/冷却时间剩余/.test(msg.content)) {
-          return m;
-        }
-        const updated = msg.content.replace(
-          /冷却时间剩余:\s*\d+\s*秒/,
-          `冷却时间剩余: ${remaining} 秒`
-        );
-        if (updated === msg.content) {
-          return m;
-        }
-        const next = [...m];
-        next[idx] = { ...msg, content: updated };
-        return next;
-      });
+      setCooldownTick(remaining);
     };
     cooldownTimerRef.current = setInterval(tick, 1000);
     return () => {
@@ -3097,6 +3163,7 @@ ${history}
           // [DESIGN-ARCH-135] 三期：把「跑一轮」封成闭包，供外围续跑循环复用。
           // 只参数化 msg/msgs/dedupKeys —— 下面的回调集合与缩进**原样保留**，
           // 这样续跑轮与首轮拿到的是同一套 onToolCall/onPhase/steering 行为。
+          let _scopePlanInjected = false;
           const _runRoundOnce = (roundMsg, roundMsgs, dedupKeys) => (async () => {
             // toolUseLoop require 在此 async IIFE 内执行，确保 chat() 的 await 已让
             // Ink 渲染完用户消息后才触发 8800+ 行模块的同步加载。
@@ -3145,7 +3212,26 @@ ${history}
               const _collabRunId = options.requestId || `tui-${Date.now()}`
               const _collabWireV2 = require('../collaborationControlModel').typedV2Enabled()
               const _collab = { enabled: true, ...(_collabWireV2 ? { wireVersion: 2 } : {}), stage: _collabStage, mode: _collabMode, cwd: options.cwd || process.cwd(), workspaceRoot: options.workspaceRoot || options.cwd || process.cwd(), runId: _collabRunId, turnId: _collabRunId, ...(options.taskId ? { taskId: options.taskId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), broker: _collabBroker, recorder: _collabRuntime.recorder }
-              return await _toolUseLoop.runToolUseLoop(roundMsg, {
+              // 任务级读计划注入（与 agenticHarnessService 同一渲染器）：TUI 直调
+              // runToolUseLoop 曾绕过外层，导致 [System Context Scope] 计算后被丢弃。
+              // 只在首轮（roundMsg === text）注入；门控/规划失败 → ''（逐字节回退）。
+              let _loopMsg = roundMsg;
+              if (!_scopePlanInjected && roundMsg === text) {
+                _scopePlanInjected = true;
+                try {
+                  const { buildScopePlanBlock } = require('../../../services/domain/session/contextScope/scopePlanBlock');
+                  const _scopeBlock = await buildScopePlanBlock({
+                    task: text,
+                    cwd: options.cwd || process.cwd(),
+                  });
+                  if (_scopeBlock) {
+                    _loopMsg = `${_scopeBlock}\n\n${roundMsg}`;
+                  }
+                } catch {
+                  /* advisory: never block the turn on planning */
+                }
+              }
+              return await _toolUseLoop.runToolUseLoop(_loopMsg, {
                 chat: chatFn,
                 approvalBroker: _collabBroker,
                 collaboration: _collab,
@@ -3449,16 +3535,7 @@ ${history}
           const finalText = live.text || (result && (result.reply || result.text)) || '';
           if (finalText) {
             committedTurnRef.current = true;
-            // Detect cooldown message and start countdown timer
-            const cooldownMatch = finalText.match(/冷却时间剩余:\s*(\d+)\s*秒/);
-            if (cooldownMatch) {
-              const remainingSec = parseInt(cooldownMatch[1], 10);
-              setCooldownUntilMs(Date.now() + remainingSec * 1000);
-            }
             setMessages((m) => {
-              if (cooldownMatch) {
-                cooldownMsgIdxRef.current = m.length;
-              }
               return [
                 ...m,
                 {
@@ -4465,6 +4542,8 @@ ${history}
     contextTokens,
     turnFailureAt,
     cooldownUntilMs,
+    cooldownTick,
+    cooldownMsgIdx: cooldownMsgIdxRef.current,
     submit,
     queueLen,
     queueItems,
@@ -4475,10 +4554,10 @@ ${history}
     resolveControl,
     abort,
     setMessages,
-expandLastFoldable,
-resetContext,
-updateContextTokens,
-};
+    expandLastFoldable,
+    resetContext,
+    updateContextTokens,
+  };
 }
 
 /**
@@ -4638,73 +4717,9 @@ async function runLoopRoundWithContinuation(runRound, userMessage, firstMessages
   return result;
 }
 
-// Project restored ai._messages into visible <Static> transcript items for a
-// `khy resume` relaunch. Keep only user/assistant turns with plain-string
-// content: tool-block/system entries don't render cleanly and aren't needed for
-// the visible replay — the model context already lives in _messages, so this is
-// purely cosmetic. Exported for unit testing.
-//
-// Two classes of text must never reach the visible replay, both verified on a
-// real session (43ce1f83, 2026-11-30):
-//
-//  1. Internal control directives that were concatenated INTO a user/assistant
-//     message and persisted — e.g. the change-watch verdict
-//     `[SYSTEM: 我注意到 khy 被改动了…]` landed inside the user's own prompt
-//     string. `stripInternalControlText` is the documented SSOT for exactly
-//     this ("meant for the model, never the user") but was only ever wired to
-//     the tool ✗ line, so the replay showed it verbatim (系统提示词泄露).
-//  2. Raw tool-call markup left in an assistant message when the loop's
-//     circuit-breaker forced a tools-free closing turn: the reply is persisted
-//     as-is (toolUseLoopCore pushes aiResult.reply verbatim) and the next
-//     turn's embedded call is dropped by design, so the session keeps a
-//     well-formed but never-executed call as plain text (调用过程丢失).
-//     `_stripToolCalls` is the display SSOT for that shape; the line-oriented
-//     `stripInlineToolCallNoise` misses it because the opener is inline with
-//     prose, not alone on its line.
-//
-// Both strippers are gated and fail-soft; an unavailable/throw path leaves the
-// text untouched rather than dropping content.
-function _cleanRestoredText(text) {
-  let out = String(text == null ? '' : text);
-  try {
-    const { stripInternalControlText } = require('../../repl/displayFormatters');
-    out = stripInternalControlText(out, { preserveNewlines: true });
-  } catch {
-    /* display SSOT unavailable → keep the text, never silently drop */
-  }
-  try {
-    // src/cli/tui/hooks → src/services/tool (three levels up, not two).
-    const { _stripToolCalls } = require('../../../services/tool/toolUseLoopHelpers');
-    out = _stripToolCalls(out);
-  } catch {
-    /* display SSOT unavailable → keep the text, never silently drop */
-  }
-  return out.trim() ? out : '';
-}
-
-function buildResumedTranscript(messages, now) {
-  const ts = typeof now === 'number' ? now : Date.now();
-  if (!Array.isArray(messages)) {
-    return [];
-  }
-  const out = [];
-  for (const m of messages) {
-    if (!m || (m.role !== 'user' && m.role !== 'assistant')) {
-      continue;
-    }
-    if (typeof m.content !== 'string') {
-      continue;
-    }
-    const cleaned = _cleanRestoredText(m.content);
-    // A message that was NOTHING but internal control text / tool-call markup
-    // must not survive as an empty bubble either.
-    if (!cleaned.trim()) {
-      continue;
-    }
-    out.push({ role: m.role, content: cleaned, timestamp: ts, restored: true });
-  }
-  return out;
-}
+// `buildResumedTranscript` / `_cleanRestoredText` 已迁至纯叶子
+// ../persistedTimeline.js（resume 回放现在同时还原过程行；迁出也压回了本文件
+// 的 R2b 行数棘轮）。此处保留同名绑定供既有导出/消费者逐字节不变。
 
 // buildDecisionRecord/summarizeControlInput/formatCompactionResult/projectToolResultForView
 // exported for unit testing.
@@ -4736,4 +4751,6 @@ module.exports = {
   pickTurnStatsTokens,
   pickContextOccupancyTokens,
   submitGateBusy,
+  applyCooldownCountdown,
+  findCooldownRemaining,
 };

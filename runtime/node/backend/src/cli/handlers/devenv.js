@@ -272,6 +272,109 @@ async function _install(dep, spec, options) {
   _markFailure();
 }
 
+/** `khy devenv uninstall <名|depId>[@版本]` — 单项卸载 + 卸后复验。 */
+async function _uninstall(dep, spec, options) {
+  if (!spec) {
+    printWarn('用法:khy devenv uninstall <语言名|depId>[@版本]  (如 jdk / python3@3.12)');
+    return;
+  }
+  const at = spec.indexOf('@');
+  const rawName = at >= 0 ? spec.slice(0, at) : spec;
+  const version = at >= 0 ? spec.slice(at + 1).trim() || null : null;
+  const depId = dep.normalizeToDepId(rawName) || String(rawName).trim().toLowerCase();
+
+  const gate = dep.assertUninstallable(depId);
+  if (!gate.ok) {
+    if (gate.code === 'DEV_ENV_MANUAL_ONLY') {
+      printError(
+        `${gate.message}${gate.uninstallHint ? `（官方卸载命令：${gate.uninstallHint}）` : ''}`
+      );
+    } else {
+      printError(`${gate.message}（可选:${dep.listDependencyIds().join(', ')}）`);
+    }
+    _markFailure();
+    return;
+  }
+
+  const env = dep.defaultEnv();
+  const described = dep.describeUninstall(depId, env, { version });
+  if (!described.ok) {
+    printError(described.message);
+    _markFailure();
+    return;
+  }
+  const plan = described.plan;
+
+  // 本来就不在:如实说没必要卸,不假装执行过一次(--force 也救不了这情况)。
+  const before = dep.probe(depId);
+  if (!before.present) {
+    if (options.json) {
+      process.stdout.write(JSON.stringify({ depId, alreadyAbsent: true }) + '\n');
+      return;
+    }
+    printSuccess(`${depId} 当前未被探测到，无需卸载。`);
+    return;
+  }
+
+  if (!options.json) {
+    printInfo(chalk.bold(`准备卸载 ${plan.label}`) + (plan.version ? chalk.cyan(`  版本 ${plan.version}`) : ''));
+    console.log(`    命令:${chalk.cyan(plan.displayCommand)}`);
+    if (plan.alsoRemoves.length) {
+      printWarn(
+        `该包同时提供 ${plan.alsoRemoves.map((x) => x.depId).join(' / ')}，卸载会一并移除。`
+      );
+    }
+    for (const note of plan.notes) printWarn(note);
+    if (plan.requiresElevation) {
+      printWarn('系统级卸载可能弹出 UAC 提权确认。khy 不替你确认；失败请以管理员身份重跑上述命令。');
+    }
+    console.log(`    ${chalk.dim(`正在卸载 ${plan.label}（第 1/1 项）…`)}`);
+  }
+
+  const result = await dep.runInstall(plan, { cwd: env.cwd });
+  const after = dep.probe(depId);
+  const ok = !!(result && result.ok) && !after.present;
+
+  if (options.json) {
+    process.stdout.write(
+      JSON.stringify({
+        depId,
+        version: plan.version,
+        requestedVersion: plan.requestedVersion,
+        versionUnavailable: plan.versionUnavailable,
+        command: plan.displayCommand,
+        uninstall: result,
+        verifiedAbsent: !after.present,
+        alsoRemoves: plan.alsoRemoves,
+        ok,
+      }) + '\n'
+    );
+    return;
+  }
+
+  if (ok) {
+    printSuccess(`卸载完成并已校验：${plan.label} 不再被探测到`);
+    return;
+  }
+  if (result && result.ok) {
+    printWarn(
+      `卸载命令已执行，但仍能探测到 ${depId}(${after.detail || ''})。` +
+        '可能需重开终端刷新 PATH 后再运行 `khy devenv scan`。'
+    );
+    _markFailure();
+    return;
+  }
+  if (result && result.hint) {
+    printError(`卸载失败:${result.hint}`);
+  } else {
+    printError(
+      `卸载失败(${(result && result.error) || 'exit-nonzero'})。` +
+        `请检查权限，或手动运行:${chalk.cyan((process.platform === 'win32' ? '' : 'sudo ') + plan.displayCommand)}`
+    );
+  }
+  _markFailure();
+}
+
 /** `khy devenv export [--out <路径>]` — 默认打印清单 JSON 到 stdout。 */
 async function _export(dep, options) {
   let manifest;
@@ -429,11 +532,13 @@ async function _import(dep, fileArg, options) {
 }
 
 function _help() {
-  printInfo('khy devenv — 开发环境盘点 / 一键安装 / 清单导出导入（换电脑一键恢复）');
+  printInfo('khy devenv — 开发环境盘点 / 一键安装 / 卸载 / 清单导出导入（换电脑一键恢复）');
   console.log('    khy devenv scan [--json]             全量盘点:已装/版本/winget 可用性,写快照');
   console.log('    khy devenv missing [--json]          只列缺失与手动项(读 scan 快照过滤,不重扫)');
   console.log('    khy devenv install <名>[@版本] [--json]');
   console.log('                                         安装单项,例 `khy devenv install jdk@17` / `install c`');
+  console.log('    khy devenv uninstall <名>[@版本] [--json] [--force]');
+  console.log('                                         卸载单项,例 `khy devenv uninstall jdk`');
   console.log('    khy devenv export [--out <路径>] [--json]');
   console.log('                                         导出随身清单(默认打印到 stdout)');
   console.log('    khy devenv import <文件> [--apply] [--json]');
@@ -442,7 +547,8 @@ function _help() {
   console.log(
     chalk.dim('    注:语言名自动归一(c→gcc / c++→gpp / c#→dotnet / java|jdk→openjdk / js→nodejs / wasm→wabt / python→python3)。')
   );
-  console.log(chalk.dim('    手动项(moonbit)只展示官方安装命令,khy 绝不代跑脚本。'));
+  console.log(chalk.dim('    手动项(moonbit)只展示官方安装命令,khy 绝不代跑脚本,也不代卸。'));
+  console.log(chalk.dim('    Windows 上 gcc 与 g++ 是同一个 winget 包,卸载任一会同时移除两者。'));
 }
 
 /**
@@ -478,6 +584,10 @@ async function handleDevenv(subCommand, args = [], options = {}, deps = null) {
     await _install(dep, rest[0], options);
     return true;
   }
+  if (sub === 'uninstall') {
+    await _uninstall(dep, rest[0], options);
+    return true;
+  }
   if (sub === 'export') {
     await _export(dep, options);
     return true;
@@ -498,9 +608,9 @@ module.exports = {
   handleDevenv,
   [MANIFEST_EXPORT_KEY]: {
     name: 'devenv',
-    description: '开发环境盘点/一键安装/清单导出导入（换电脑一键恢复）',
-    usage: 'devenv <scan|missing|install|export|import> [--json]',
-    subCommands: ['scan', 'missing', 'install', 'export', 'import', 'help'],
+    description: '开发环境盘点/一键安装/卸载/清单导出导入（换电脑一键恢复）',
+    usage: 'devenv <scan|missing|install|uninstall|export|import> [--json]',
+    subCommands: ['scan', 'missing', 'install', 'uninstall', 'export', 'import', 'help'],
     category: 'dev',
     handler: async (parsed) =>
       handleDevenv(parsed.subCommand, parsed.args, parsed.options),

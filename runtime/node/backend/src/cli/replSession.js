@@ -5385,10 +5385,10 @@ async function startRepl(options = {}) {
             try {
               const readStart = Date.now();
               const image = imageService.readImageFromClipboard();
-              renderer.printToolCallResult(
+              require('./terminalStructure').printResult(
                 'Clipboard',
                 'clipboard',
-                'success',
+                { success: true },
                 `${image.format.toUpperCase()}, ${_formatImageSize(image.sizeBytes)}`,
                 Date.now() - readStart
               );
@@ -5720,10 +5720,10 @@ async function startRepl(options = {}) {
                 ]);
                 const readStart = Date.now();
                 const image = imageService.readImageFromClipboard();
-                renderer.printToolCallResult(
+                require('./terminalStructure').printResult(
                   'Clipboard',
                   'clipboard',
-                  'success',
+                  { success: true },
                   `${image.format.toUpperCase()}, ${_formatImageSize(image.sizeBytes)}`,
                   Date.now() - readStart
                 );
@@ -8128,10 +8128,10 @@ async function startRepl(options = {}) {
             : inlineImage.prompt;
           const readStart = Date.now();
           image = imageService.readImageFromFile(filePath);
-          renderer.printToolCallResult(
+          require('./terminalStructure').printResult(
             'Read',
             { path: filePath },
-            'success',
+            { success: true },
             `${image.format.toUpperCase()}, ${_formatImageSize(image.sizeBytes)}`,
             Date.now() - readStart
           );
@@ -8145,10 +8145,10 @@ async function startRepl(options = {}) {
               );
           const readStart = Date.now();
           image = imageService.readImageFromClipboard();
-          renderer.printToolCallResult(
+          require('./terminalStructure').printResult(
             'Clipboard',
             'clipboard',
-            'success',
+            { success: true },
             `${image.format.toUpperCase()}, ${_formatImageSize(image.sizeBytes)}`,
             Date.now() - readStart
           );
@@ -8918,14 +8918,13 @@ async function startRepl(options = {}) {
         agentDisplay.rerenderAgentDisplay(agentResults, renderedLines, true);
         agentDisplay.renderAgentSummary(agentResults);
 
-        // Synthesize results
-        renderer.printToolCallStart('Synthesize', '综合分析');
+        // Synthesize results（唯一一行，不再有 start/result 两段）
         const synthStart = Date.now();
         const synthesized = await agentRunner.synthesizeResults(agentResults, finalAiInput, ai());
-        renderer.printToolCallResult(
+        require('./terminalStructure').printResult(
           'Synthesize',
           '综合分析',
-          'success',
+          { success: true },
           '合成完成',
           Date.now() - synthStart
         );
@@ -9739,51 +9738,15 @@ async function startRepl(options = {}) {
           // Always show tool_use events from adapter streaming (Codex CLI, Claude, etc.)
           {
             const toolLabel = chunk.tool || 'tool';
-            // turn 级即时确认「先回应用户,再干活」:本回合首个工具即将渲染 → 先甩一句 khy 的回应,
-            // 再出该工具的 preface/调用行。每回合至多一次(_turnAckEmitted 闭包变量,横跨工具循环迭代);
-            // 模型已出文本(_turnAckSawText)时判空跳过。缺叶子/门控关 → line 为空 → 逐字节回退无 ack。
-            if (!_turnAckEmitted) {
-              _turnAckEmitted = true;
-              let _ackLine = '';
-              try {
-                if (_turnAckVoice && typeof _turnAckVoice.computeTurnAck === 'function') {
-                  _ackLine = _turnAckVoice.computeTurnAck({
-                    turnIndex: _turnAckIndex,
-                    sawText: !!_turnAckSawText,
-                    userText: aiInput,
-                    env: process.env,
-                  });
-                }
-              } catch {
-                _ackLine = '';
-              }
-              if (_ackLine) {
-                renderer.printStepDetail(_ackLine);
-              }
-            }
+            const inputHint = typeof chunk.input === 'string' ? chunk.input.slice(0, 80) : '';
             _setStatusContext(
               'tool_progress',
               `${mapToolToPhaseLabel(toolLabel)} 已启动，等待工具返回结果`
             );
-            const inputHint = typeof chunk.input === 'string' ? chunk.input.slice(0, 80) : '';
-            const preface = streamState._assistantPrefaceForNextTool
-              ? ''
-              : _buildStreamingToolPreface(toolLabel, inputHint, _nextPrefaceOcc(toolLabel));
-            streamState._assistantPrefaceForNextTool = false;
-            if (preface) {
-              renderer.printStepDetail(preface);
-            }
-            renderer.printToolCallStart(toolLabel, inputHint);
             if (_taskMindMap) {
               _taskMindMap.markToolCall(toolLabel, { command: inputHint });
-              if (_taskMindMapAutoShow) {
-                _printTaskMindMapCompact('Mind map · tool call');
-              }
             }
             _featureCapabilityMap.markToolCall(toolLabel, { command: inputHint });
-            if (_taskMindMapAutoShow) {
-              _printFeatureCapabilityCompact('Feature map · tool call');
-            }
           }
           _markDeliveryGapPending();
         } else if (chunk.type === 'tool_result') {
@@ -9796,26 +9759,20 @@ async function startRepl(options = {}) {
             // The pass/fail verdict must come from a structured success flag.
             // When the adapter stream omits it, render a neutral 'done' rather
             // than guessing success/failure by sniffing the result text.
+            // 唯一一行：adapter 流式结果也走同一文法。
             const hasStructuredVerdict = typeof chunk.success === 'boolean';
-            const ok = hasStructuredVerdict ? chunk.success : null;
-            const stepStatus = ok === null ? 'done' : ok ? 'success' : 'error';
-            renderer.printStepLine(stepStatus, toolLabel, '', brief);
-            if (hasStructuredVerdict) {
-              const reflection = _toolResultReflection(toolLabel, ok, fullDetail);
-              if (reflection) {
-                renderer.printStepDetail(reflection);
-              }
-            }
+            const ok = hasStructuredVerdict ? chunk.success : true;
+            require('./terminalStructure').printResult(
+              toolLabel,
+              { _raw: brief },
+              { success: ok, error: ok ? undefined : brief },
+              brief,
+              0
+            );
             if (_taskMindMap) {
               _taskMindMap.markToolResult(toolLabel, ok === true, brief);
-              if (_taskMindMapAutoShow) {
-                _printTaskMindMapCompact('Mind map · tool result');
-              }
             }
             _featureCapabilityMap.markToolResult(toolLabel, ok === true, brief);
-            if (_taskMindMapAutoShow) {
-              _printFeatureCapabilityCompact('Feature map · tool result');
-            }
             _markDeliveryGapPending();
           }
           if (chunk.id) {
@@ -10152,33 +10109,9 @@ async function startRepl(options = {}) {
                 spinner.stop();
                 {
                   const toolName = event.data.name;
-                  // turn 级即时确认:QueryEngine 路径的首个工具同样先甩一句 khy 的回应,再渲染工具。
-                  // 与主 tool_use 分支共用同一批闭包哨兵,保证每回合至多一次(honor「仅跑工具轮次」)。
-                  if (!_turnAckEmitted) {
-                    _turnAckEmitted = true;
-                    let _ackLine = '';
-                    try {
-                      if (_turnAckVoice && typeof _turnAckVoice.computeTurnAck === 'function') {
-                        _ackLine = _turnAckVoice.computeTurnAck({
-                          turnIndex: _turnAckIndex,
-                          sawText: !!_turnAckSawText,
-                          userText: aiInput,
-                          env: process.env,
-                        });
-                      }
-                    } catch {
-                      _ackLine = '';
-                    }
-                    if (_ackLine) {
-                      renderer.printStepDetail(_ackLine);
-                    }
-                  }
-                  const activity = _toolProgressStart(toolName, event.data.params || {});
-                  if (activity) {
-                    renderer.printStepLine('active', activity.label, activity.target || '');
-                  }
-                  // Claude Code style: ⏺ ToolName(params)
-                  renderer.printToolCallStart(toolName, event.data.params || {});
+                  // 唯一形态：不在 start 时写任何行；完成时由 terminalStructure.printResult
+                  // 写唯一一行。turn-ack / 工具旁白 / 旧步骤树全部不再产生。
+
                   // P1: Orchestration-driven plan — add tool as task
                   if (!_qePlanTracker) {
                     _qePlanTracker = new renderer.TaskPlanTracker({ rewriteInPlace: false });
@@ -10197,14 +10130,8 @@ async function startRepl(options = {}) {
                   );
                   if (_taskMindMap) {
                     _taskMindMap.markToolCall(toolName, event.data.params || {});
-                    if (_taskMindMapAutoShow) {
-                      _printTaskMindMapCompact('Mind map · tool call');
-                    }
                   }
                   _featureCapabilityMap.markToolCall(toolName, event.data.params || {});
-                  if (_taskMindMapAutoShow) {
-                    _printFeatureCapabilityCompact('Feature map · tool call');
-                  }
                 }
                 spinner.start('tool');
                 break;
@@ -10216,18 +10143,10 @@ async function startRepl(options = {}) {
                 const toolName = event.data.name;
                 let progressDetail = '';
                 if (ok) {
-                  const detail = _formatToolResult(
+                  progressDetail = _formatToolResult(
                     toolName,
                     event.data.result || {},
                     event.data.params
-                  );
-                  progressDetail = detail;
-                  renderer.printToolCallResult(
-                    toolName,
-                    event.data.params || {},
-                    'success',
-                    detail,
-                    event.data.elapsed || 0
                   );
                 } else {
                   const rawErr = event.data.result?.error || event.data.result || 'failed';
@@ -10236,33 +10155,21 @@ async function startRepl(options = {}) {
                       ? rawErr.message || JSON.stringify(rawErr)
                       : String(rawErr);
                   progressDetail = String(errStr).slice(0, 120);
-                  renderer.printToolCallResult(
-                    toolName,
-                    event.data.params || {},
-                    'error',
-                    progressDetail,
-                    event.data.elapsed || 0
-                  );
                 }
-                const progressDone = _toolProgressDone(toolName, ok, progressDetail);
-                if (progressDone) {
-                  renderer.printStepLine(
-                    progressDone.status,
-                    progressDone.label,
-                    '',
-                    progressDone.detail || ''
-                  );
-                }
+                const resultForLine =
+                  event.data.result ||
+                  { success: ok, error: ok ? undefined : progressDetail };
+                require('./terminalStructure').printResult(
+                  toolName,
+                  event.data.params || {},
+                  resultForLine,
+                  progressDetail,
+                  event.data.elapsed || 0
+                );
                 if (_taskMindMap) {
                   _taskMindMap.markToolResult(toolName, ok, progressDetail);
-                  if (_taskMindMapAutoShow) {
-                    _printTaskMindMapCompact('Mind map · tool result');
-                  }
                 }
                 _featureCapabilityMap.markToolResult(toolName, ok, progressDetail);
-                if (_taskMindMapAutoShow) {
-                  _printFeatureCapabilityCompact('Feature map · tool result');
-                }
                 // P1: Update orchestration-driven plan from tool result
                 if (_qePlanTracker) {
                   _qePlanTracker.updateFromToolResult(toolName, ok);
@@ -10496,19 +10403,6 @@ async function startRepl(options = {}) {
                       );
                     }
 
-                    const qePanelSuccess = qeFailed === 0;
-                    renderer.printCompletionPanel({
-                      success: qePanelSuccess,
-                      iterations: qeIterations,
-                      totalCalls: qeToolCount,
-                      succeeded: qeSucceeded,
-                      elapsed: qeElapsedStr,
-                      fileChanges: qeFileChanges,
-                      commands: qeCommands.slice(0, 5),
-                      searches: qeSearches + qeWebSearches,
-                      reads: qeReads,
-                      summary: qeSummary.length > 0 ? qeSummary : undefined,
-                    });
                     _markDeliveryGapPending();
                   }
                 } catch {
@@ -12354,45 +12248,15 @@ async function startRepl(options = {}) {
               loopResult = _coopResult;
             }
           } else if (toolUseLoop.isEnabled()) {
-            // Claude Code-style read/search collapse tracking (READ_SEARCH_TOOLS
-            // is a module constant — see top of file).
-            let _collapseGroup = {
-              count: 0,
-              searches: 0,
-              reads: 0,
-              files: new Set(),
-              patterns: [],
-            };
-            const _flushCollapseGroup = () => {
-              if (_collapseGroup.count <= 1) {
-                return;
-              } // Don't collapse single operations
-              const parts = [];
-              if (_collapseGroup.searches > 0) {
-                parts.push(`搜索 ${_collapseGroup.searches} 次`);
+            // 终端唯一形态：运行中只让 spinner 显示「动词 目标」，完成时
+            // terminalStructure.printResult 向转录写唯一一行。没有旧步骤树回退。
+            const _structuredRunLabel = (n, p) => {
+              try {
+                const d = require('./terminalStructure').describeTool(n, p || {}, null, 0);
+                return `${d.verb} ${d.target}`.trim();
+              } catch {
+                return String(n || 'tool');
               }
-              if (_collapseGroup.reads > 0) {
-                parts.push(`读取 ${_collapseGroup.reads} 个文件`);
-              }
-              if (parts.length > 0) {
-                const summary = parts.join('，');
-                renderer.printStepLine('success', 'Explored', '', `${summary} (ctrl+o 展开)`);
-                const patternPreview = _collapseGroup.patterns
-                  .map((p) => String(p || '').trim())
-                  .filter(Boolean)
-                  .slice(0, 3);
-                if (patternPreview.length > 0) {
-                  renderer.printStepDetail(`Patterns: ${patternPreview.join(' | ')}`);
-                }
-                const filePreview = [..._collapseGroup.files]
-                  .map((f) => String(f || '').trim())
-                  .filter(Boolean)
-                  .slice(0, 4);
-                if (filePreview.length > 0) {
-                  renderer.printStepDetail(`Read: ${filePreview.join(', ')}`);
-                }
-              }
-              _collapseGroup = { count: 0, searches: 0, reads: 0, files: new Set(), patterns: [] };
             };
 
             // Agent tree-view controller: tracks sub-agent progress for real-time tree display
@@ -12615,59 +12479,8 @@ async function startRepl(options = {}) {
                 }
               },
               onIterationSummary: (summary = {}) => {
-                if (_isSmallTask) {
-                  return;
-                } // small 任务不显示轮次小结
-                const total = Number(summary.total || 0);
-                if (total <= 0) {
-                  return;
-                }
-                // ── Rich iteration summary with breakdown ──
-                const b = summary.breakdown || {};
-                const parts = [];
-                if (b.reads > 0) {
-                  parts.push(`读取 ${b.reads} 个文件`);
-                }
-                if (b.searches > 0) {
-                  parts.push(`搜索 ${b.searches} 次`);
-                }
-                if (b.writes > 0) {
-                  parts.push(`修改 ${b.writes} 个文件`);
-                }
-                if (b.commands > 0) {
-                  parts.push(`执行 ${b.commands} 条命令`);
-                }
-                if (b.agents > 0) {
-                  parts.push(`${b.agents} 个子任务`);
-                }
-                const failed = Number(summary.failed || 0);
-                if (failed > 0) {
-                  parts.push(`${failed} 失败`);
-                }
-                const elapsed =
-                  summary.elapsedMs > 0
-                    ? `  ${require('./ccFormat').ccFormatDurationOr(summary.elapsedMs, `${(summary.elapsedMs / 1000).toFixed(1)}s`, process.env)}`
-                    : '';
-                const details = parts.length > 0 ? parts.join(' · ') : `${total} 次调用`;
-                // 每轮推进判决(roundAdvanceAssessor):门开且有判决时,在小结行尾附紧凑标签(推进/停滞/空转)——
-                // 衡量该轮的必要性与价值;门关时 summary.advance 缺失,此段无副作用(逐字节回退到无标签小结)。
-                const _adv = summary.advance;
-                const advTag = _adv && _adv.label ? `  [${_adv.label}]` : '';
-                renderer.printStepLine(
-                  failed > 0 ? 'active' : 'success',
-                  `第 ${summary.iteration || 1} 轮小结`,
-                  '',
-                  `${details}${elapsed}${advTag}`
-                );
-                // Show modified file names if small count
-                if (
-                  summary.modifiedFiles &&
-                  summary.modifiedFiles.length > 0 &&
-                  summary.modifiedFiles.length <= 5
-                ) {
-                  const basenames = summary.modifiedFiles.map((f) => require('path').basename(f));
-                  renderer.printStepDetail(`修改：${basenames.join(', ')}`);
-                }
+                // 终端统一文法：不再打印「第 N 轮小结」的第二套计数（每个工具头行
+                // 已经携带动词/目标/结果量）。只保留状态更新，供任务板/思维导图读取。
                 if (_taskMindMap) {
                   _taskMindMap.markIterationSummary(summary);
                 }
@@ -12697,10 +12510,6 @@ async function startRepl(options = {}) {
                 loopIterations = iteration;
                 // 进入新一轮迭代 = 回合边界，无工具在飞；steer 将于此刻被读取注入。
                 _inFlightStep = null;
-                // Flush collapse group between iterations (AI is about to make new decisions)
-                if (iteration > 1) {
-                  _flushCollapseGroup();
-                }
               },
               onToolCall: (toolName, params) => {
                 // Flush any remaining text from the previous iteration's streaming
@@ -12732,101 +12541,16 @@ async function startRepl(options = {}) {
                 _loopToolCount++;
                 spinner.stop();
                 updateTitlePhase('tool', mapToolToPhaseLabel(toolName));
-                // Restart spinner with tool-specific phase so user sees "联网搜索中" etc.
-                const toolDetail = String(toolName)
-                  .toLowerCase()
-                  .replace(/[\s_-]/g, '');
+                // spinner 标签就是统一形态的「动词 目标」；转录只在完成时写一行。
                 spinner.start('tool');
-                spinner.setPhase('tool', toolDetail);
-
-                const activity = _toolProgressStart(toolName, params || {});
-                if (activity) {
-                  renderer.printStepLine('active', activity.label, activity.target || '');
-                  // 连续同类工具抑制(修刷屏):上一条已发出 preface 的工具与本工具同类 → 静默,
-                  // 一串同类工具只在首个开口。叶子不可用 / 门控关 → suppress 返 false 逐字节回退。
-                  let _suppressPreface = false;
-                  try {
-                    const _voiceMod = require('toolPrefaceVoice.js');
-                    if (_voiceMod && typeof _voiceMod.suppressConsecutivePreface === 'function') {
-                      _suppressPreface = _voiceMod.suppressConsecutivePreface(
-                        toolName,
-                        _lastLoopPrefaceKey,
-                        process.env
-                      );
-                    }
-                  } catch {
-                    /* 抑制判定出错绝不吞掉叙述 */
-                  }
-                  if (!_suppressPreface) {
-                    const reason = _toolProgressReason(
-                      toolName,
-                      params || {},
-                      _nextLoopPrefaceOcc(toolName)
-                    );
-                    if (reason) {
-                      renderer.printStepDetail(reason);
-                      try {
-                        _lastLoopPrefaceKey = String(toolName || '')
-                          .toLowerCase()
-                          .replace(/[\s_-]/g, '');
-                      } catch {
-                        /* cosmetic tracker — never disturb the loop */
-                      }
-                    }
-                  }
-                }
+                spinner.setPhase('tool', _structuredRunLabel(toolName, params));
                 if (_taskMindMap) {
                   _taskMindMap.markToolCall(toolName, params || {});
-                  if (_taskMindMapAutoShow) {
-                    _printTaskMindMapCompact('Mind map · tool call');
-                  }
                 }
                 _featureCapabilityMap.markToolCall(toolName, params || {});
-                if (_taskMindMapAutoShow) {
-                  _printFeatureCapabilityCompact('Feature map · tool call');
-                }
 
-                const normalizedName = String(toolName)
-                  .toLowerCase()
-                  .replace(/[\s_-]/g, '');
-                const isReadSearch =
-                  READ_SEARCH_TOOLS.has(toolName) || READ_SEARCH_TOOLS.has(normalizedName);
-
-                if (isReadSearch) {
-                  // Track in collapse group
-                  _collapseGroup.count++;
-                  if (/grep|search|glob|find|explore/i.test(toolName)) {
-                    _collapseGroup.searches++;
-                    if (params?.pattern) {
-                      _collapseGroup.patterns.push(params.pattern);
-                    }
-                  } else {
-                    _collapseGroup.reads++;
-                    const filePath = params?.path || params?.file_path || params?.filePath || '';
-                    if (filePath) {
-                      _collapseGroup.files.add(filePath);
-                    }
-                  }
-                  // After 2 consecutive read/search ops, suppress individual lines
-                  // and show a collapsing counter instead
-                  if (_collapseGroup.count > 2) {
-                    const summary = [];
-                    if (_collapseGroup.searches > 0) {
-                      summary.push(`搜索 ${_collapseGroup.searches} 次`);
-                    }
-                    if (_collapseGroup.reads > 0) {
-                      summary.push(`读取 ${_collapseGroup.reads} 个文件`);
-                    }
-                    renderer.printCollapseCounter(summary.join('，'));
-                    return; // skip printToolCallStart for this tool
-                  }
-                } else {
-                  // Non-read-search tool: flush any pending collapse group
-                  _flushCollapseGroup();
-                }
-
-                // Claude Code: ⏺ ToolName(params) — one clean line per tool
-                renderer.printToolCallStart(toolName, params);
+                // 工具行只在完成时由 terminalStructure.printResult 写一次；这里不再
+                // 打印 start 行、Explored 折叠计数或任何旧步骤树。
 
                 // Agent tools get special treatment: register in tree controller for live tracking
                 const normName = String(toolName)
@@ -12928,30 +12652,19 @@ async function startRepl(options = {}) {
                   // Defensive: strip any leaked internal control text before display.
                   detail = _stripInternalControlText(String(detail)).slice(0, 120);
                 }
-                renderer.printToolCallResult(toolName, params, status, detail, elapsedMs || 0);
-                const activityDone = _toolProgressDone(toolName, _tier !== 'error', detail);
-                if (activityDone) {
-                  renderer.printStepLine(
-                    activityDone.status,
-                    activityDone.label,
-                    '',
-                    activityDone.detail || ''
-                  );
-                }
-                const reflection = _toolResultReflection(toolName, status === 'success', detail);
-                if (reflection) {
-                  renderer.printStepDetail(reflection);
-                }
+                // 唯一一行：完成态直接写转录，不再有第二条 done bullet / 反思话术。
+                spinner.stop();
+                require('./terminalStructure').printResult(
+                  toolName,
+                  params,
+                  result,
+                  detail,
+                  elapsedMs || 0
+                );
                 if (_taskMindMap) {
                   _taskMindMap.markToolResult(toolName, status === 'success', detail);
-                  if (_taskMindMapAutoShow) {
-                    _printTaskMindMapCompact('Mind map · tool result');
-                  }
                 }
                 _featureCapabilityMap.markToolResult(toolName, status === 'success', detail);
-                if (_taskMindMapAutoShow) {
-                  _printFeatureCapabilityCompact('Feature map · tool result');
-                }
                 maybeRenderWriteDiff(toolName, params, result, c);
                 maybeRenderInlineDiffFromToolOutput(toolName, result, c);
                 // Cross-turn repeat guard feed: harvest this call's signature iff it
@@ -13127,8 +12840,6 @@ async function startRepl(options = {}) {
             } else {
               loopResult = await toolUseLoop.runToolUseLoop(finalAiInput, loopOptions);
             }
-            // Flush any remaining collapse group
-            _flushCollapseGroup();
           } else {
             const r = await chatFn(finalAiInput, _turnChatOpts);
             loopResult = {
@@ -13407,27 +13118,6 @@ async function startRepl(options = {}) {
               }
             }
 
-            // ── Print structured completion panel ──
-            // Mark as warning if: any tools failed, loop bailed out, max iterations hit,
-            // or the delivery verdict says the goal wasn't actually met (fail).
-            const _panelSuccess =
-              failed === 0 &&
-              !loopResult.consecutiveFailureBailout &&
-              !loopResult.maxIterationsReached &&
-              (!_deliveryVerdict || _deliveryVerdict.verdict !== 'fail');
-            renderer.printCompletionPanel({
-              success: _panelSuccess,
-              iterations: loopIterations,
-              totalCalls: toolCount,
-              succeeded,
-              elapsed: elapsedStr,
-              fileChanges,
-              commands: commands.slice(0, 5),
-              searches: searches + webSearches,
-              reads,
-              summary: _completionSummary.length > 0 ? _completionSummary : undefined,
-              subtaskReport: _subtaskReport,
-            });
             _markDeliveryGapPending();
           }
         }
@@ -14063,8 +13753,6 @@ async function startRepl(options = {}) {
           const cmdTarget = cmdParts.slice(1).join(' ') || '';
           toolCallStats.toolCalls++;
 
-          // Show Claude Code-style tool call start
-          renderer.printToolCallStart(cmdLabel, cmdTarget || cmd);
           const cmdStart = Date.now();
 
           try {
@@ -14085,37 +13773,37 @@ async function startRepl(options = {}) {
 
               const cmdElapsed = Date.now() - cmdStart;
 
-              // Show condensed result via tool call result display
+              // 唯一一行：命令成功/失败都由 terminalStructure 统一出形。
               const condensed = output.filter((l) => l.trim()).slice(0, 5);
               const cleanLines = condensed.map((l) => fmt().stripAnsi(l).trim().slice(0, 80));
               const detail = cleanLines.length > 0 ? cleanLines[0] : `${cmdLabel} completed`;
-              const moreLines = output.filter((l) => l.trim()).length;
-
-              renderer.printToolCallResult(
+              require('./terminalStructure').printResult(
                 cmdLabel,
-                cmdTarget || cmd,
-                'success',
-                moreLines > 1 ? `${detail} (+${moreLines - 1} more lines)` : detail,
+                { command: cmdTarget || cmd },
+                { success: true, output: output.join('\n') },
+                detail,
                 cmdElapsed
               );
             } else {
-              renderer.printToolCallResult(cmdLabel, cmd, 'error', 'Cannot parse command', 0);
+              require('./terminalStructure').printResult(
+                cmdLabel,
+                { command: cmd },
+                { success: false, error: 'Cannot parse command' },
+                'Cannot parse command',
+                0
+              );
             }
           } catch (cmdErr) {
-            renderer.printToolCallResult(
+            const msg = cmdErr.message || 'Execution failed';
+            require('./terminalStructure').printResult(
               cmdLabel,
-              cmd,
-              'error',
-              cmdErr.message || 'Execution failed',
+              { command: cmd },
+              { success: false, error: msg },
+              msg,
               Date.now() - cmdStart
             );
           }
         }
-        // Show completion summary
-        renderer.renderAgentDone({
-          toolCalls: toolCallStats.toolCalls,
-          elapsedMs: Date.now() - toolCallStats.startTime,
-        });
       }
 
       // ── [T-054 三值分裂·第二部分/块1] 回合末「实际应答」补充 ──────────────────

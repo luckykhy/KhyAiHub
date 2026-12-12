@@ -2867,10 +2867,20 @@ async function chat(userMessage, opts = {}) {
         ],
         estimateTokens,
       });
+      // context.model 必须显示本次请求真正用的模型,不能拿网关 activeModel ——
+      // 后者是上次成功的默认选型,用户改选后二者分叉(选择器 hy4-flash-free、
+      // 上下文仍是 longcat-2.5-preview-free)。preferredModel 是调用方本次钉选,
+      // 与输入框选择器同源;没有钉选时才退回 activeModel。
+      // 裸名统一三处写法,source 单独带出池/适配器,provider/adapter 保持原值。
+      const { parseDisplayModel } = require('./displayModelName');
+      const modelInfo = _getModelInfo();
+      const effectiveModel = requestPreferredModel || modelInfo.model;
+      const display = parseDisplayModel(effectiveModel);
       opts.onContextMetadata({
-        model: _getModelInfo().model,
-        provider: _getModelInfo().provider,
-        adapter: _getModelInfo().adapter,
+        model: display.name,
+        modelSource: display.source || modelInfo.adapter || modelInfo.provider || '',
+        provider: modelInfo.provider,
+        adapter: modelInfo.adapter,
         contextWindow,
         systemPromptPresent: true,
         categories: breakdown ? breakdown.categories : undefined,
@@ -3733,7 +3743,8 @@ async function chat(userMessage, opts = {}) {
     let _env0 = null;
     try {
       const { buildCliFailureEnvelope, renderCliFailureEnvelope } = require('../services/gateway/cliFailureEnvelope');
-      _env0 = buildCliFailureEnvelope({ result, env: process.env });
+      // 钉选来源透传:桌面模型选择器的钉选不在 .env 里,解钉 hint 得指向 /model 而不是 GATEWAY_PREFERRED_ADAPTER。
+      _env0 = buildCliFailureEnvelope({ result, env: process.env, pinSource: baseChatOpts._pinSource });
       if (_env0 && _env0.enabled && _env0.ok === false) {
         const head = renderCliFailureEnvelope(_env0);
         if (head) {

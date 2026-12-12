@@ -244,10 +244,12 @@ function _renderTextBlock(text) {
     const { syncWrite } = require('../syncOutput');
     const rendered = renderer.renderAiResponse(text);
     const lines = rendered.split('\n');
+    // 终端唯一形态：正文从第 0 列开始（不再为旧经典提示符缩进 2 格）。
+    const pad = '';
 
     if (lines.length <= _MAX_RENDER_LINES) {
       syncWrite(() => {
-        lines.forEach((l) => console.log(`  ${l}`));
+        lines.forEach((l) => console.log(`${pad}${l}`));
       });
     } else {
       // Long output: head + fold + tail (virtual scroll substitute)
@@ -256,9 +258,9 @@ function _renderTextBlock(text) {
       const tailLines = lines.slice(-_RENDER_TAIL);
       const folded = lines.length - _RENDER_HEAD - _RENDER_TAIL;
       syncWrite(() => {
-        headLines.forEach((l) => console.log(`  ${l}`));
-        console.log(`  ${_chalk.dim(`… +${folded} 行 (ctrl+o 展开)`)}`);
-        tailLines.forEach((l) => console.log(`  ${l}`));
+        headLines.forEach((l) => console.log(`${pad}${l}`));
+        console.log(`${pad}${_chalk.dim(`… +${folded} 行 (ctrl+o 展开)`)}`);
+        tailLines.forEach((l) => console.log(`${pad}${l}`));
       });
       // Store for ctrl+o expansion
       try {
