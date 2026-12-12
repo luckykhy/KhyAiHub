@@ -689,3 +689,48 @@ test('GET /v1/jobs/:id validates ids and returns 202/200 for a real job', async 
   const first = await get(base, `/v1/jobs/${submitted.json.job_id}`, token);
   assert.ok(first.status === 202 || first.status === 200);
 });
+
+
+test('POST/GET/DELETE /v1/amoo/token is operator-only and never returns token value', async (t) => {
+  const home = tempDir(t);
+  const env = { ...process.env, USERPROFILE: home, HOME: home };
+  const { base, token, app, state } = await start(t, { env });
+  const testToken = 'sk-amoo-local-testtoken1234567890abcdef';
+
+  const before = await get(base, '/v1/amoo/token', token);
+  assert.equal(before.status, 200);
+  assert.equal(before.json.data.paired, false);
+  assert.equal(before.json.data.explicitTokenSource, null);
+  assert.equal(JSON.stringify(before.json).includes(testToken), false);
+
+  const paired = await postTo(base, '/v1/amoo/token', { token: testToken }, token);
+  assert.equal(paired.status, 200);
+  assert.equal(paired.json.data.paired, true);
+  assert.match(paired.json.data.tokenFingerprint, /^[a-f0-9]{12}$/);
+  assert.equal(paired.json.data.pairedFile, path.join(state, 'amoo-local.token'));
+  assert.equal(JSON.stringify(paired.json).includes(testToken), false);
+  assert.equal(fs.existsSync(path.join(state, 'amoo-local.token')), true);
+
+  const after = await get(base, '/v1/amoo/token', token);
+  assert.equal(after.status, 200);
+  assert.equal(after.json.data.paired, true);
+  assert.equal(after.json.data.explicitTokenSource, 'paired_file');
+  assert.equal(after.json.data.pairedTokenFingerprint, paired.json.data.tokenFingerprint);
+  assert.equal(JSON.stringify(after.json).includes(testToken), false);
+
+  const phone = app.tokenStore.issuePhone();
+  const denied = await get(base, '/v1/amoo/token', phone.token);
+  assert.equal(denied.status, 403);
+  const deniedPost = await postTo(base, '/v1/amoo/token', { token: testToken }, phone.token);
+  assert.equal(deniedPost.status, 403);
+
+  const bad = await postTo(base, '/v1/amoo/token', { token: 'sk-real-token' }, token);
+  assert.equal(bad.status, 400);
+  assert.equal(JSON.stringify(bad.json).includes('sk-real-token'), false);
+
+  const cleared = await fetch(`${base}/v1/amoo/token`, { method: 'DELETE', headers: headersFor(token) });
+  assert.equal(cleared.status, 200);
+  const clearedJson = await cleared.json();
+  assert.equal(clearedJson.data.cleared, true);
+  assert.equal(fs.existsSync(path.join(state, 'amoo-local.token')), false);
+});

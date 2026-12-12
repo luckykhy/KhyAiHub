@@ -8,7 +8,16 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { createAmooLocal, safeRelativePath, probeModels } = require('../lib/amoo-local');
-const { ensureZcodeProvider } = require('../lib/amoo-local-config');
+const {
+  ensureZcodeProvider,
+  writePairedToken,
+  readPairedToken,
+  clearPairedToken,
+  resolveExplicitToken,
+  hasExternalToken,
+  resolveAmooToken,
+  pairAmooToken,
+} = require('../lib/amoo-local-config');
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -66,6 +75,23 @@ function fixture(t) {
   };
   return { root, stateDir, artifactDir, manifest, remote, calls, adb, service, publish };
 }
+
+function writeProviderConfig(home, rules) {
+  const dir = path.join(home, '.zcode', 'v2');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'provider_config.json');
+  fs.writeFileSync(file, JSON.stringify({
+    schemaVersion: 1,
+    config: {
+      providerOrder: rules.map((r) => r.providerId),
+      providerConfigRules: { providerRules: rules },
+      modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] },
+    },
+  }));
+  return file;
+}
+
+const TEST_TOKEN = 'sk-amoo-local-testtoken1234567890abcdef';
 
 test('artifact paths strip cloud prefix and reject traversal', () => {
   assert.equal(safeRelativePath('/root/.openclaw/workspace-main/game/2048.html'), 'game/2048.html');
@@ -137,7 +163,7 @@ test('tick restores forward and revives after failed health probe', async (t) =>
     return req;
   };
   const service = createAmooLocal({
-    env: { KHY_AMOO_API_TOKEN: 'test-token' }, config: { stateDir: f.stateDir },
+    env: { KHY_AMOO_API_TOKEN: TEST_TOKEN }, config: { stateDir: f.stateDir },
     localConfig: f.service.config, adb: f.adb, logger: silent, request,
   });
   const result = await service.tick();
@@ -146,31 +172,139 @@ test('tick restores forward and revives after failed health probe', async (t) =>
   assert.equal(f.calls.some((row) => row[0] === 'shell' && row[1].includes('REVIVE')), true);
 });
 
-test('provider repair adds 8899 without touching 8787', (t) => {
+test('provider repair adds 8899 without touching unrelated 8787 amoo-api row', (t) => {
   const home = tempDir(t, 'amoon-provider-');
-  const dir = path.join(home, '.zcode', 'v2');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'provider_config.json');
-  fs.writeFileSync(file, JSON.stringify({
-    schemaVersion: 1,
+  writeProviderConfig(home, [{
+    providerId: 'amoo-api', providerName: 'Amoo API',
     config: {
-      providerOrder: ['amoo-api'],
-      providerConfigRules: { providerRules: [{
-        providerId: 'amoo-api', providerName: 'Amoo API',
-        config: {
-          access: { type: 'api-key', apiKey: 'keep-8787' },
-          api: { type: 'openai-chat-completions', baseUrl: 'http://127.0.0.1:8787/v1' },
-          personalModelIds: ['openclaw/default'], modelOrder: ['openclaw/default'],
-        },
-      }] },
-      modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] },
+      access: { type: 'api-key', apiKey: 'keep-8787' },
+      api: { type: 'openai-chat-completions', baseUrl: 'http://127.0.0.1:8787/v1' },
+      personalModelIds: ['openclaw/default'], modelOrder: ['openclaw/default'],
     },
-  }));
-  const env = { USERPROFILE: home, KHY_AMOO_API_TOKEN: 'sk-real-token' };
-  assert.equal(ensureZcodeProvider({ env }).repaired, true);
+  }]);
+  const file = path.join(home, '.zcode', 'v2', 'provider_config.json');
+  const env = { USERPROFILE: home, KHY_AMOO_API_TOKEN: TEST_TOKEN };
+  const repaired = ensureZcodeProvider({ env });
+  assert.equal(repaired.repaired, true);
+  assert.deepEqual(repaired.providerIds, ['amoo-api-8899']);
   const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
   const providers = doc.config.providerConfigRules.providerRules;
   assert.equal(providers.find((row) => row.providerId === 'amoo-api').config.api.baseUrl, 'http://127.0.0.1:8787/v1');
-  assert.equal(providers.find((row) => row.providerId === 'amoo-api-8899').config.api.baseUrl, 'http://127.0.0.1:8899/v1');
+  assert.equal(providers.find((row) => row.providerId === 'amoo-api').config.access.apiKey, 'keep-8787');
+  const fixed = providers.find((row) => row.providerId === 'amoo-api-8899');
+  assert.equal(fixed.config.api.baseUrl, 'http://127.0.0.1:8899/v1');
+  assert.equal(fixed.config.access.apiKey, TEST_TOKEN);
   assert.equal(ensureZcodeProvider({ env }).repaired, false);
+});
+
+test('provider repair updates both amoo-api-8899 and legacy 8897 amoo-api when explicit token configured', (t) => {
+  const home = tempDir(t, 'amoon-provider-');
+  writeProviderConfig(home, [{
+    providerId: 'amoo-api', providerName: 'Amoo API',
+    config: {
+      access: { type: 'api-key', apiKey: 'stale-token' },
+      api: { type: 'openai-chat-completions', baseUrl: 'http://127.0.0.1:8897/v1' },
+      personalModelIds: ['openclaw/default', 'openclaw/main', 'openclaw/proactive', 'openclaw/task-bot'],
+      modelOrder: ['openclaw/default', 'openclaw/main', 'openclaw/proactive', 'openclaw/task-bot'],
+    },
+  }]);
+  const file = path.join(home, '.zcode', 'v2', 'provider_config.json');
+  const env = { USERPROFILE: home, KHY_AMOO_API_TOKEN: TEST_TOKEN };
+  const repaired = ensureZcodeProvider({ env });
+  assert.equal(repaired.repaired, true);
+  assert.deepEqual(repaired.providerIds.sort(), ['amoo-api', 'amoo-api-8899']);
+  assert.equal(repaired.source, 'env');
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const providers = doc.config.providerConfigRules.providerRules;
+  const legacy = providers.find((row) => row.providerId === 'amoo-api');
+  const current = providers.find((row) => row.providerId === 'amoo-api-8899');
+  for (const row of [legacy, current]) {
+    assert.equal(row.config.api.baseUrl, 'http://127.0.0.1:8899/v1');
+    assert.equal(row.config.access.apiKey, TEST_TOKEN);
+  }
+  assert.deepEqual(legacy.config.personalModelIds, ['openclaw/default', 'openclaw/main', 'openclaw/proactive', 'openclaw/task-bot']);
+  assert.equal(ensureZcodeProvider({ env }).repaired, false);
+});
+
+test('paired token file is a controlled local source and can drive provider repair', (t) => {
+  const home = tempDir(t, 'amoon-provider-');
+  const stateDir = path.join(tempDir(t, 'amoon-state-'), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  writeProviderConfig(home, [{
+    providerId: 'amoo-api', providerName: 'Amoo API',
+    config: {
+      access: { type: 'api-key', apiKey: 'stale-token' },
+      api: { type: 'openai-chat-completions', baseUrl: 'http://127.0.0.1:8897/v1' },
+      personalModelIds: ['openclaw/default'], modelOrder: ['openclaw/default'],
+    },
+  }]);
+  const file = path.join(home, '.zcode', 'v2', 'provider_config.json');
+  const env = { USERPROFILE: home };
+
+  assert.equal(hasExternalToken({ env, stateDir }), false);
+  const saved = writePairedToken({ env, stateDir, token: TEST_TOKEN });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.file, path.join(stateDir, 'amoo-local.token'));
+  assert.match(saved.tokenFingerprint, /^[a-f0-9]{12}$/);
+  assert.equal(fs.existsSync(saved.file), true);
+
+  const readBack = readPairedToken({ env, stateDir });
+  assert.equal(readBack.ok, true);
+  assert.equal(readBack.token, TEST_TOKEN);
+  const resolved = resolveExplicitToken({ env, stateDir });
+  assert.deepEqual({ ok: resolved.ok, source: resolved.source, token: resolved.token }, { ok: true, source: 'paired_file', token: TEST_TOKEN });
+  assert.equal(hasExternalToken({ env, stateDir }), true);
+  assert.equal(resolveAmooToken({ env, stateDir }), TEST_TOKEN);
+
+  const repaired = ensureZcodeProvider({ env, stateDir });
+  assert.equal(repaired.repaired, true);
+  assert.equal(repaired.source, 'paired_file');
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const providers = doc.config.providerConfigRules.providerRules;
+  assert.equal(providers.find((row) => row.providerId === 'amoo-api').config.access.apiKey, TEST_TOKEN);
+  assert.equal(providers.find((row) => row.providerId === 'amoo-api-8899').config.access.apiKey, TEST_TOKEN);
+
+  const cleared = clearPairedToken({ env, stateDir });
+  assert.equal(cleared.ok, true);
+  assert.equal(fs.existsSync(saved.file), false);
+});
+
+test('pairAmooToken writes paired token and repairs zcode without exposing token value', (t) => {
+  const home = tempDir(t, 'amoon-provider-');
+  const stateDir = path.join(tempDir(t, 'amoon-state-'), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  writeProviderConfig(home, []);
+  const file = path.join(home, '.zcode', 'v2', 'provider_config.json');
+  const env = { USERPROFILE: home };
+
+  const result = pairAmooToken({ env, stateDir, token: TEST_TOKEN });
+  assert.equal(result.ok, true);
+  assert.equal(result.paired, true);
+  assert.equal(result.tokenFingerprint.length, 12);
+  assert.equal(result.zcode.repaired, true);
+  assert.deepEqual(result.zcode.providerIds, ['amoo-api-8899']);
+  assert.equal(JSON.stringify(result).includes(TEST_TOKEN), false);
+
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const providers = doc.config.providerConfigRules.providerRules;
+  assert.equal(providers.find((row) => row.providerId === 'amoo-api-8899').config.access.apiKey, TEST_TOKEN);
+});
+
+test('pairAmooToken rejects invalid token and does not write file', (t) => {
+  const stateDir = path.join(tempDir(t, 'amoon-state-'), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  const bad = pairAmooToken({ stateDir, token: 'sk-real-token' });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.code, 'invalid_token');
+  assert.equal(fs.existsSync(path.join(stateDir, 'amoo-local.token')), false);
+});
+
+test('ensureZcodeProvider without explicit token reports not configured', (t) => {
+  const home = tempDir(t, 'amoon-provider-');
+  const stateDir = path.join(tempDir(t, 'amoon-state-'), 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  writeProviderConfig(home, []);
+  const env = { USERPROFILE: home };
+  const result = ensureZcodeProvider({ env, stateDir });
+  assert.deepEqual(result, { ok: true, repaired: false, code: 'external_token_not_configured' });
 });

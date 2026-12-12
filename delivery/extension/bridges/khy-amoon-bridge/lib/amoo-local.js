@@ -267,21 +267,22 @@ function createAmooLocal(options = {}) {
   }
 
   async function tick() {
-    const provider = ensureZcodeProvider({ env });
-    if (provider.repaired) logger.info('amoo local provider repaired', { providerId: provider.providerId });
+    const tokenOpts = { env, stateDir: config.stateDir, config };
+    const provider = ensureZcodeProvider(tokenOpts);
+    if (provider.repaired) logger.info('amoo local provider repaired', { providerId: provider.providerId, providerIds: provider.providerIds, source: provider.source });
     let result;
     try {
       if (!local.enabled) {
         result = { ok: false, code: 'disabled' };
       } else {
         await ensureForward();
-        let health = hasExternalToken(env)
-          ? await probeModels({ port: local.port, token: resolveAmooToken(env), request })
+        let health = hasExternalToken(tokenOpts)
+          ? await probeModels({ port: local.port, token: resolveAmooToken(tokenOpts), request })
           : { ok: false, code: 'not_configured', skipped: true };
-        if (hasExternalToken(env) && !health.ok) {
+        if (hasExternalToken(tokenOpts) && !health.ok) {
           await revive();
           await ensureForward();
-          health = await probeModels({ port: local.port, token: resolveAmooToken(env), request });
+          health = await probeModels({ port: local.port, token: resolveAmooToken(tokenOpts), request });
         }
         // The APK may use a per-install bearer that is intentionally not shared
         // with the PC. A 401 must not block artifact pulling; report external
@@ -311,6 +312,8 @@ function createAmooLocal(options = {}) {
       artifact_dir: local.artifactDir,
       openai_port: local.port,
       zcode_provider: provider.repaired ? 'repaired' : 'ready',
+      zcode_provider_source: provider.source || null,
+      zcode_provider_ids: provider.providerIds || [],
     };
     record('amoo_local_tick', {
       healthy: result.ok,
