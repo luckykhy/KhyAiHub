@@ -41,6 +41,14 @@ try {
         from: path.join(repoRoot, 'entries', 'executables', 'modules', 'khy', 'bundle.mjs'),
         to: 'runtime/khy/bundle.mjs',
       },
+      {
+        // 渠道资产一致性：pip wheel 里有 khy_platform/_resources/tray-icon.png
+        // （REQUIRED_WHEEL_PATHS 强制），npm 渠道此前一个图标都不带。当前 Node
+        // bundle 里没有消费方（托盘属于 Electron/Python 启动器），这里只保证
+        // 两条渠道发布的资源集合不悄悄分叉；将来 Node 侧要解析时路径已就位。
+        from: path.join(repoRoot, 'runtime', 'substrate', 'platform', 'khy_platform', '_resources', 'tray-icon.png'),
+        to: '_resources/tray-icon.png',
+      },
     ],
   });
 } catch (err) {
