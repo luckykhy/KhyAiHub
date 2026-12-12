@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 02-device.md -->
+<title>真机记录 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>amoo-unified-entry-20261203<span class="sep">›</span>真机记录</div>
+      <header class="hero reveal"><h1>真机记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#真机记录">真机记录</a></li><li class="lvl-2"><a href="#1-单入口与模型选择器">1. 单入口与模型选择器</a></li><li class="lvl-2"><a href="#2-amoo-普通对话">2. Amoo 普通对话</a></li><li class="lvl-2"><a href="#3-设置页迁移提示">3. 设置页迁移提示</a></li><li class="lvl-2"><a href="#4-amoo-总开关">4. Amoo 总开关</a></li><li class="lvl-2"><a href="#5-保活与-mitm-独立性">5. 保活与 MITM 独立性</a></li><li class="lvl-2"><a href="#6-手机重启恢复">6. 手机重启恢复</a></li><li class="lvl-2"><a href="#7-高级原生自动化">7. 高级原生自动化</a></li><li class="lvl-2"><a href="#8-安全审计">8. 安全审计</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="真机记录">真机记录<a class="anchor" href="#真机记录" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03  <br>设备：StepX PZ261A / Android 16 / <code>pandora</code>  <br>ADB：<code>adb-ZYPZ261A01M6870010L-R9QdlL._adb-tls-connect._tcp</code>  <br>最终 APK：<code>app-debug-amoo-unified-v1-signed.apk</code></p>
+<blockquote><p>真机过程中另一会话曾并发改 UI/构建；本记录对应的已安装 APK SHA-256 与签名产物一致，为 <code>c2a03390f42158c8dc3d6616ab32175f13ecc8393c769dc90dbc1aa48c2659d5</code>。</p></blockquote>
+<h2 id="1-单入口与模型选择器">1. 单入口与模型选择器<a class="anchor" href="#1-单入口与模型选择器" aria-label="锚点">#</a></h2>
+<p>操作：安装后从「控制台 → 对话」进入 ChatScreenNew。</p>
+<p>UIAutomator 观测：</p>
+<pre><code class="language-text">khy-os
+Amoo · openclaw/main</code></pre>
+<p>消息区没有 <code>问 amoo</code> 卡片；底部只有一个 composer。</p>
+<p>打开目的地选择器后：</p>
+<pre><code class="language-text">助手 driver（通道，不是模型）
+本机模型 / local
+电脑桥 / pc-bridge
+本地脚本 / script
+Amoo
+openclaw/default
+openclaw/main
+openclaw/proactive
+openclaw/task-bot</code></pre>
+<p>判定：<strong>pass</strong>。Amoo 只出现一个模型组，driver 组无 Amoo。</p>
+<h2 id="2-amoo-普通对话">2. Amoo 普通对话<a class="anchor" href="#2-amoo-普通对话" aria-label="锚点">#</a></h2>
+<p>操作：选择 <code>openclaw/main</code>，输入 <code>AMOO_UNIFIED_OK</code> 并发送。</p>
+<p>顶栏与目的地按钮更新为：</p>
+<pre><code class="language-text">Amoo · openclaw/main</code></pre>
+<p>25 秒内收到助手回复：</p>
+<pre><code class="language-text">收到，通道正常，可以开始。需要我做什么？</code></pre>
+<p>判定：<strong>pass</strong>。普通对话走 8899/AgentBus/SSE，不依赖 Amoo 前台或无障碍。</p>
+<h2 id="3-设置页迁移提示">3. 设置页迁移提示<a class="anchor" href="#3-设置页迁移提示" aria-label="锚点">#</a></h2>
+<p>设置页提供商区域显示：</p>
+<pre><code class="language-text">提供商
+Amoo · 本机助手
+已统一到 AI 页模型选择器</code></pre>
+<p>通用提供商下拉的 Amoo 过滤由代码与 <code>settings_provider_dropdown_test.dart</code> 覆盖；该 widget 套件被 WDAC 阻断，未单独真机点开下拉复核。</p>
+<p>判定：<strong>部分通过</strong>。迁移提示真机可见；下拉过滤为静态/测试覆盖。</p>
+<h2 id="4-amoo-总开关">4. Amoo 总开关<a class="anchor" href="#4-amoo-总开关" aria-label="锚点">#</a></h2>
+<p>操作：设置 → 「Amoo 助手与设备自动化」关闭。</p>
+<p>结果：</p>
+<ul><li>开关文案变为「关：Amoo 对话、8899、高级工具与保活停用……」。</li><li>8899 listener 停止；无鉴权 GET <code>/v1/models</code> 得到 <code>ECONNRESET</code>（连接被关闭）。</li><li>重新开启后 listener 恢复；无鉴权请求返回 401（鉴权门正常）。</li><li><code>status.json</code>：<code>enabled=true / state=STARTING / listener_healthy=true / backend_healthy=true</code>。</li></ul>
+<p>判定：<strong>pass</strong>。总开关覆盖提供商、8899、高级工具与保活；启用后自动恢复。</p>
+<h2 id="5-保活与-mitm-独立性">5. 保活与 MITM 独立性<a class="anchor" href="#5-保活与-mitm-独立性" aria-label="锚点">#</a></h2>
+<p>总开关关闭/开启期间：</p>
+<pre><code class="language-text">AmooMitmVpnService=0
+VPN network=0</code></pre>
+<p>保活卡在重新开启后显示：</p>
+<pre><code class="language-text">Amoo 连接保活
+健康
+HTTP listener 正常
+Amoo 后端 正常
+解冻闹钟 是
+唤醒锁 是</code></pre>
+<p>判定：<strong>pass</strong>。MITM 未被总开关自动开启，保活 opt-out 未被删除。</p>
+<h2 id="6-手机重启恢复">6. 手机重启恢复<a class="anchor" href="#6-手机重启恢复" aria-label="锚点">#</a></h2>
+<p>操作：<code>adb reboot</code>，等待无线调试恢复。</p>
+<p>20 秒时：</p>
+<pre><code class="language-json"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;pid&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;7162&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;LISTENER_ONLY&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;listener_healthy&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;backend_healthy&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;consecutive_failures&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">8</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;error_code&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;probe_failed&quot;</span><span class="hljs-punctuation">}</span></code></pre>
+<p>AgentBus 启动期间按退避继续探测，最终：</p>
+<pre><code class="language-json"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;HEALTHY&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;listener_healthy&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;backend_healthy&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;last_probe_at_ms&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">1796264942601</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;last_success_at_ms&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">1796264942601</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;consecutive_failures&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">0</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;reconnect_count&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">1</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;error_code&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;&quot;</span><span class="hljs-punctuation">}</span></code></pre>
+<p>判定：<strong>pass</strong>。重启后桥自动启动，listener 先就绪；AgentBus 恢复后 backend 自动回到健康。本次约 2–3 分钟，符合 300 秒封顶退避边界，不冒充秒级恢复。</p>
+<h2 id="7-高级原生自动化">7. 高级原生自动化<a class="anchor" href="#7-高级原生自动化" aria-label="锚点">#</a></h2>
+<ul><li><code>amoo_ask/amoo_result/amoo_stop/loop_*</code> 工具族保留。</li><li>原生 JVM <code>AmooMasterGateTest</code> 覆盖总开关关闭时七个工具全部拒绝。</li><li>Apex/无障碍路径未在本次合并验收中单独真机触发；普通 Amoo 对话不依赖该路径。</li></ul>
+<p>判定：<strong>JVM 通过；真机高级自动化未单独复测</strong>。</p>
+<h2 id="8-安全审计">8. 安全审计<a class="anchor" href="#8-安全审计" aria-label="锚点">#</a></h2>
+<ul><li>未自动开启 MITM、未安装 CA、未 root、未修改持久全局设置。</li><li>日志与状态接口不输出 token/prompt/body。</li><li>旧 AmooTurnStore 未结算轮次只在启动时标记 interrupted，不自动重发。</li></ul>
+<p>判定：<strong>pass（本次审计范围）</strong>。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/amoo-unified-entry-20261203/01-automated.html"><div class="dir">← 上一篇</div><div class="ttl">自动测试记录</div></a><a class="next" href="../../../works/evidence/amoo-unified-entry-20261203/03-apk.html"><div class="dir">下一篇 →</div><div class="ttl">APK 构建与安装</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/amoo-unified-entry-20261203/02-device.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>

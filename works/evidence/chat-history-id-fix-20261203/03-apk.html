@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: 03-apk.md -->
+<title>APK 构建、签名与安装 · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../docs/index.html"><img class="brand-mark" src="../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>chat-history-id-fix-20261203<span class="sep">›</span>APK 构建、签名与安装</div>
+      <header class="hero reveal"><h1>APK 构建、签名与安装</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#apk-构建-签名与安装">APK 构建、签名与安装</a></li><li class="lvl-2"><a href="#构建">构建</a></li><li class="lvl-2"><a href="#签名">签名</a></li><li class="lvl-2"><a href="#产物">产物</a></li><li class="lvl-2"><a href="#安装">安装</a></li><li class="lvl-2"><a href="#真机验收">真机验收</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="apk-构建-签名与安装">APK 构建、签名与安装<a class="anchor" href="#apk-构建-签名与安装" aria-label="锚点">#</a></h1>
+<p>日期：2026-12-03</p>
+<h2 id="构建">构建<a class="anchor" href="#构建" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">JAVA_HOME=D:\Portable\2-tools\android-toolchain\jdk-21\jdk-21.0.13.1+2
+ANDROID_HOME=D:\Portable\2-tools\android-toolchain\android-sdk
+GRADLE_USER_HOME=D:\Portable\2-tools\android-toolchain\gradle-home
+flutter build apk --debug --no-pub</code></pre>
+<p>首次构建被残留 Ninja 占用 <code>.ninja_deps</code> 阻断；清理后 CMake 缓存配置损坏。删除仅本次 Debug 的生成目录 <code>android/app/.cxx/Debug/6t1g2m2t</code> 与对应 <code>build/app/intermediates/cxx/Debug/6t1g2m2t</code> 后重建成功，未改源码或构建配置。</p>
+<p>结果：<code>✓ Built build\app\outputs\flutter-apk\app-debug.apk</code>。</p>
+<h2 id="签名">签名<a class="anchor" href="#签名" aria-label="锚点">#</a></h2>
+<p>复用 <code>android/khyos-release.keystore</code>，密码从 <code>android/key.properties</code> 读取，经瞬态环境变量传给 apksigner，未写入日志或新文件。</p>
+<p>签名证书 SHA-256：</p>
+<pre><code class="language-text">cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d</code></pre>
+<h2 id="产物">产物<a class="anchor" href="#产物" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">build/app/outputs/flutter-apk/app-debug-chat-history-id-fix-v1-signed.apk
+bytes: 220796544
+sha256: c456ee3b96db2a033eb4dd5ac3f986a4a2bd7bb1e3559e355e7bd3ff867de84b</code></pre>
+<p>apksigner 验证：v2/v3 scheme true。</p>
+<h2 id="安装">安装<a class="anchor" href="#安装" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">adb -s &lt;StepX-id&gt; install -r app-debug-chat-history-id-fix-v1-signed.apk</code></pre>
+<p>结果：<code>Success</code>。</p>
+<p>设备 base.apk SHA-256 复验：</p>
+<pre><code class="language-text">c456ee3b96db2a033eb4dd5ac3f986a4a2bd7bb1e3559e355e7bd3ff867de84b</code></pre>
+<h2 id="真机验收">真机验收<a class="anchor" href="#真机验收" aria-label="锚点">#</a></h2>
+<ul><li>已安装 APK 与签名产物 SHA-256 一致。</li><li>显式打开用户反馈的旧会话 <code>conv_1796264330534</code>：只显示一条 user 和一条 assistant，不再重复 user；assistant 历史正文长度 615，确认已保存。</li><li>新发送→任务记录重开：在后续共享构建上发送 <code>CHAT_HISTORY_ID_FIX_OK</code>，收到回复后以 taskId <code>chat-1796269766152521</code> 重开，仍为一条 user + 一条 assistant，pass。</li><li>后续共享构建设备指纹：220800640 bytes，SHA-256 <code>f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311</code>。详见 <code>02-device.md</code>。</li></ul>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../works/evidence/chat-history-id-fix-20261203/02-device.html"><div class="dir">← 上一篇</div><div class="ttl">真机验证</div></a><a class="next" href="../../../works/evidence/chat-history-id-fix-20261203/README.html"><div class="dir">下一篇 →</div><div class="ttl">会话重开后提示词重复、助手回复消失：修复证据</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../";window.__KHY_CUR__="works/evidence/chat-history-id-fix-20261203/03-apk.html";</script>
+<script src="../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
