@@ -316,6 +316,15 @@ body {
   border-color: var(--primary-color);
 }
 
+/* 键盘焦点对自定义控件的兜底：按钮/链接/可点 div 在 Tab 到达时必须可见 */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
 /* 加载动画 */
 @keyframes shimmer {
   0% {
