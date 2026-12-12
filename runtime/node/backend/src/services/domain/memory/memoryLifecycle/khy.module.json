@@ -1,0 +1,27 @@
+{
+  "_note": "功能单元清单（[RESEARCH-018] §2.3）。entry-buffer 读取 domain / mayDependOn / fanIn / lifecycle.stage；其余字段供人阅读。",
+  "name": "memoryLifecycle",
+  "domain": "D2",
+  "mayDependOn": ["D2", "D3"],
+  "_mayDependOn_note": "名义边界沿用 DOMAIN-DEPS.json 的 D2。本单元零 require，无出域依赖。",
+  "fanIn": 1,
+  "fanInEvidence": [
+    "runtime/node/backend/src/services/memoryDreaming.js"
+  ],
+  "_fanIn_note": "1 个非测试消费者；memoryTier 仅在注释中提及本模块，不构成 require 边。",
+  "lifecycle": {
+    "stage": "stable",
+    "since": "2026-12-02",
+    "provenance": "recorded-after-the-fact",
+    "enteredVia": null,
+    "_stage_note": "既有模块迁入 D2；README、整数 fanIn、同名共置测试三项齐备。"
+  },
+  "contract": {
+    "purity": "零 IO、确定性；只定义阶段、迁移、权重与年龄推导。",
+    "ioOwner": "无；记忆归档与恢复由 memoryDreaming 负责。",
+    "gates": "无独立门控；由消费者决定是否执行生命周期操作。"
+  },
+  "tests": [
+    "index.test.js"
+  ]
+}
