@@ -23,7 +23,7 @@ class ProjectProfileData {
 
   /// 红线（R1–R4）。任一破线 = 立即停手，须用户明确点头方可继续。
   static const List<List<String>> redLines = [
-    ["R1 分支纪律", "禁止在主干直接开发；禁止 AI 自动 commit/push，必须用户明确点头"],
+    ["R1 分支纪律", "禁止在主干直接开发；AI 可在分支上、门禁全绿时自行 commit，push 必须用户明确点头"],
     ["R2 密钥防泄露", "真 key/token 永不进 bundle/源码/提交；只经 env 瞬时注入、绝不落盘"],
     ["R3 版本同步", "三条版本轨道组内完全一致，组间刻意不同"],
     ["R4 上帝文件门", "任何文件不得新增超过 2500 行"],
@@ -33,6 +33,7 @@ class ProjectProfileData {
   static const List<List<String>> behaviorRules = [
     ["B3 外科手术式改动", "只动该动的，不顺手重构"],
     ["B4 引导式搜索", "先 Grep 符号定位再 Read；本仓 docs/ 有 1000+ 份文档、toolUseLoopCore.js 单文件约 1.1 万行，禁止无目标全量读"],
+    ["B5 压缩保留清单", "压缩时必须保留：已改文件完整路径、失败用例与堆栈、未完成步骤、已跑守卫结论"],
     ["B7 版本递增归人", "PATCH 你可自行决定；MINOR / MAJOR 必须人点头"],
     ["B8 数据家唯一", "状态目录经 utils/dataHome 解析；禁止在仓库根造 .khy / .khyos / .khy-runtime"],
   ];
@@ -44,7 +45,7 @@ class ProjectProfileData {
     ["delivery/", "交付面：手机 App / Web 前端 / 桌面端 / 拓展"],
     ["docs/03_DESIGN_设计/", "设计文档；改架构前先查 00_INDEX_设计-分类索引.md"],
     ["docs/10_规范/", "规范与规则登记表；RULES-REGISTRY.json 是规则单一真源"],
-    ["Scripts/", "管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定"],
+    ["scripts/", "管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定"],
     ["works/record/ai/", "机器可读种子文档：MAP.md / CONTEXT.yaml / GUARDS.md"],
     ["works/data/khy/", "数据家；临时文件只进 T4-transient/tmp/"],
   ];
@@ -78,7 +79,7 @@ class BuildInfo {
     commitDate: "",
     buildTime: "2026-10-26T15:19:01.504Z",
     versionTracks: [
-      VersionTrack("G1 主 khy-os 包", "1.2.1"),
+      VersionTrack("G1 主 khy-os 包", "1.3.2"),
       VersionTrack("G2 ai-backend 生态", "1.6.5"),
       VersionTrack("G3 浏览器 UI 包", "0.1.0"),
     ],
@@ -122,7 +123,7 @@ class GuardSnapshot {
 
 /// 烘好的画像文本——node 侧渲染器的唯一产物，Dart 不再渲染第二份。
 class ProjectProfileText {
-  static const String base = "【项目画像：khy-os】\nkhy-os 是一个 AI 平台操作系统，经 PyPI（pip install khy-os）与 npm（@khy-os/khy-os）双渠道分发。启动一个可扩展的应用运行时，以 CLI / TUI / 手机 App / Web 前端多种面目交付。你此刻在协助维护这个项目本身，不只是操作一台设备。\n\n【优先级：先想 khy-os】\n凡是涉及这台手机本机的操作——点按、滑动、输入文字、读文件、跑命令——先看 khy-os 的工具清单，再决定要不要回答「我无法操作界面」。\n理由是 khy-os 就在这台手机上，上述每一步它都能真实执行。你自己做不到这些，但「你做不到」只限于你自己，不限于这件事。\n顺序：① 看工具清单里有没有对应的工具；② 看能力快照的「此刻能用什么」，确认那类工具现在真的可用；③ 确实缺授权时，说清差的是哪一步（例如「需要开启无障碍服务」），不要把授权问题说成能力问题。\n\n版本轨道（三条，组内一致、组间刻意不同；动版本前先确认是哪条）：\n  G1 主 khy-os 包  1.2.1\n  G2 ai-backend 生态  1.6.5\n  G3 浏览器 UI 包  0.1.0\n\n结构速查（完整的在 works/record/ai/MAP.md）：\n  runtime/node/backend/            CLI 与服务主体：工具自动发现、agent loop、网关\n  runtime/substrate/platform/      Python 启动器 + 共享包（@khy/shared、@khy/plugin-sdk）\n  delivery/                        交付面：手机 App / Web 前端 / 桌面端 / 拓展\n  docs/03_DESIGN_设计/               设计文档；改架构前先查 00_INDEX_设计-分类索引.md\n  docs/10_规范/                      规范与规则登记表；RULES-REGISTRY.json 是规则单一真源\n  Scripts/                         管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定\n  works/record/ai/                 机器可读种子文档：MAP.md / CONTEXT.yaml / GUARDS.md\n  works/data/khy/                  数据家；临时文件只进 T4-transient/tmp/\n\n红线（任一破线 = 立即停手，须用户明确点头方可继续）：\n  R1 分支纪律        禁止在主干直接开发；禁止 AI 自动 commit/push，必须用户明确点头\n  R2 密钥防泄露       真 key/token 永不进 bundle/源码/提交；只经 env 瞬时注入、绝不落盘\n  R3 版本同步        三条版本轨道组内完全一致，组间刻意不同\n  R4 上帝文件门       任何文件不得新增超过 2500 行\n\n行为准则：\n  B3 外科手术式改动     只动该动的，不顺手重构\n  B4 引导式搜索       先 Grep 符号定位再 Read；本仓 docs/ 有 1000+ 份文档、toolUseLoopCore.js 单文件约 1.1 万行，禁止无目标全量读\n  B7 版本递增归人      PATCH 你可自行决定；MINOR / MAJOR 必须人点头\n  B8 数据家唯一       状态目录经 utils/dataHome 解析；禁止在仓库根造 .khy / .khyos / .khy-runtime\n\n语言：代码、标识符、注释用英文；面向用户的字符串用中文。\n\n工作目录绑定：文件工具的根是设备级状态（原生侧 SharedPreferences），按对话绑定；切换对话会重新推一次该对话的根，包括\"没挑\"——那意味着恢复 App 私有目录。\n桥：桥的工具里 rm 默认 recursive:false——删目录必须显式 opt-in，不传就只删单文件；信箱在 /sdcard/bridge-amoobridge。";
+  static const String base = "【项目画像：khy-os】\nkhy-os 是一个 AI 平台操作系统，经 PyPI（pip install khy-os）与 npm（@khy-os/khy-os）双渠道分发。启动一个可扩展的应用运行时，以 CLI / TUI / 手机 App / Web 前端多种面目交付。你此刻在协助维护这个项目本身，不只是操作一台设备。\n\n【优先级：先想 khy-os】\n凡是涉及这台手机本机的操作——点按、滑动、输入文字、读文件、跑命令——先看 khy-os 的工具清单，再决定要不要回答「我无法操作界面」。\n理由是 khy-os 就在这台手机上，上述每一步它都能真实执行。你自己做不到这些，但「你做不到」只限于你自己，不限于这件事。\n顺序：① 看工具清单里有没有对应的工具；② 看能力快照的「此刻能用什么」，确认那类工具现在真的可用；③ 确实缺授权时，说清差的是哪一步（例如「需要开启无障碍服务」），不要把授权问题说成能力问题。\n\n版本轨道（三条，组内一致、组间刻意不同；动版本前先确认是哪条）：\n  G1 主 khy-os 包  1.3.2\n  G2 ai-backend 生态  1.6.5\n  G3 浏览器 UI 包  0.1.0\n\n结构速查（完整的在 works/record/ai/MAP.md）：\n  runtime/node/backend/            CLI 与服务主体：工具自动发现、agent loop、网关\n  runtime/substrate/platform/      Python 启动器 + 共享包（@khy/shared、@khy/plugin-sdk）\n  delivery/                        交付面：手机 App / Web 前端 / 桌面端 / 拓展\n  docs/03_DESIGN_设计/               设计文档；改架构前先查 00_INDEX_设计-分类索引.md\n  docs/10_规范/                      规范与规则登记表；RULES-REGISTRY.json 是规则单一真源\n  scripts/                         管理脚本：7 个主分类 + 5 个专项，中文文件名是既有约定\n  works/record/ai/                 机器可读种子文档：MAP.md / CONTEXT.yaml / GUARDS.md\n  works/data/khy/                  数据家；临时文件只进 T4-transient/tmp/\n\n红线（任一破线 = 立即停手，须用户明确点头方可继续）：\n  R1 分支纪律        禁止在主干直接开发；AI 可在分支上、门禁全绿时自行 commit，push 必须用户明确点头\n  R2 密钥防泄露       真 key/token 永不进 bundle/源码/提交；只经 env 瞬时注入、绝不落盘\n  R3 版本同步        三条版本轨道组内完全一致，组间刻意不同\n  R4 上帝文件门       任何文件不得新增超过 2500 行\n\n行为准则：\n  B3 外科手术式改动     只动该动的，不顺手重构\n  B4 引导式搜索       先 Grep 符号定位再 Read；本仓 docs/ 有 1000+ 份文档、toolUseLoopCore.js 单文件约 1.1 万行，禁止无目标全量读\n  B5 压缩保留清单      压缩时必须保留：已改文件完整路径、失败用例与堆栈、未完成步骤、已跑守卫结论\n  B7 版本递增归人      PATCH 你可自行决定；MINOR / MAJOR 必须人点头\n  B8 数据家唯一       状态目录经 utils/dataHome 解析；禁止在仓库根造 .khy / .khyos / .khy-runtime\n\n语言：代码、标识符、注释用英文；面向用户的字符串用中文。\n\n工作目录绑定：文件工具的根是设备级状态（原生侧 SharedPreferences），按对话绑定；切换对话会重新推一次该对话的根，包括\"没挑\"——那意味着恢复 App 私有目录。\n桥：桥的工具里 rm 默认 recursive:false——删目录必须显式 opt-in，不传就只删单文件；信箱在 /sdcard/bridge-amoobridge。";
 
   /// 有工作目录时追加的一段。
   ///
