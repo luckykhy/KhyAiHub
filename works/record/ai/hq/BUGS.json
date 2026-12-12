@@ -17,8 +17,8 @@
       "按时间追加的工作备注"
     ]
   },
-  "next_id": 25,
-  "last_updated": "2026-11-22",
+  "next_id": 28,
+  "last_updated": "2026-12-12",
   "bugs": [
     {
       "id": "BUG-001",
@@ -463,6 +463,57 @@
       "created": "2026-11-22",
       "updated": "2026-11-22",
       "notes": []
+    },
+    {
+      "id": "BUG-025",
+      "title": "网页版埋点上报无接收端：/api/behavior-events 三方法皆无路由，前端已 silent 丢批",
+      "severity": "P2",
+      "domain": "frontend",
+      "status": "open",
+      "symptom": "",
+      "repro": "",
+      "suspect_area": "",
+      "root_cause": "",
+      "fix_summary": "",
+      "created": "2026-12-12",
+      "updated": "2026-12-12",
+      "notes": [
+        "2026-12-12: 证据：src/composables/useBehaviorTracking.js 内注明接收端未落地；GET/POST/PUT 探测均 404。收尾口径：需先定事件 schema 与保留期，再在 backend 增 /api/behavior-events 落盘。"
+      ]
+    },
+    {
+      "id": "BUG-026",
+      "title": "网页版 Markdown 服务器文件面板无后端：/api/md-workbench/* 未实现，前端 fail-soft 提示",
+      "severity": "P2",
+      "domain": "frontend",
+      "status": "open",
+      "symptom": "",
+      "repro": "",
+      "suspect_area": "",
+      "root_cause": "",
+      "fix_summary": "",
+      "created": "2026-12-12",
+      "updated": "2026-12-12",
+      "notes": [
+        "2026-12-12: 证据：src/views/Markdown.vue 服务器文件面板对 /api/md-workbench/* 走 fail-soft；后端无实现。需先定「网页版是否允许读服务器文件系统」的安全边界再落地。"
+      ]
+    },
+    {
+      "id": "BUG-027",
+      "title": "流量监控实时通道是死代码：traffic-stream.js 全仓无引用，/ws/traffic 握手必失败，前端已停止重连",
+      "severity": "P1",
+      "domain": "gateway",
+      "status": "open",
+      "symptom": "",
+      "repro": "",
+      "suspect_area": "",
+      "root_cause": "",
+      "fix_summary": "",
+      "created": "2026-12-12",
+      "updated": "2026-12-12",
+      "notes": [
+        "2026-12-12: 证据：traffic-stream.js 全仓无 import/require 引用，HTTP upgrade 未挂载；前端 TrafficMonitor 已停止重连。修法二选一：attach upgrade 打通，或显式下线该通道并移除前端残码。"
+      ]
     }
   ]
 }
