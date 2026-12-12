@@ -629,6 +629,25 @@ router.get('/slots', (req, res) => {
   }
 });
 
+// ── Gateway insights (read-only live event stream) ──
+// magpie Routing/Insights parity: routing decisions, masking totals and quota
+// events recorded by services/gateway/gatewayInsights. Read-only; never mutates.
+// Human view (admin token):  GET /api/ai-gateway-admin/insights[?type=routing|masking|quota]
+router.get('/insights', (req, res) => {
+  try {
+    const { insights } = require('../services/gateway/gatewayInsights');
+    const filter = {};
+    if (req.query && typeof req.query.type === 'string') filter.type = req.query.type;
+    if (req.query && req.query.since) {
+      const n = Number(req.query.since);
+      if (Number.isFinite(n)) filter.since = n;
+    }
+    return apiResponse.success(res, insights.snapshot(filter));
+  } catch (err) {
+    return apiResponse.fail(res, 'INTERNAL', err.message, { status: 500 });
+  }
+});
+
 // ── Channel Health (Redis-backed) ──
 
 router.get('/health', async (req, res) => {
