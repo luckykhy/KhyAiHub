@@ -1,6 +1,6 @@
 // khy-canary: Khy-20261102-312-MFQP71BJ
 import { errText } from '../../utils/errText'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // ── OnboardingDialog (ZC-ALIGN-003 §1 D5, a11y s-8) ──
@@ -108,15 +108,60 @@ export function OnboardingDialog() {
     setScanError('')
   }
 
+  // 对话框语义（ZC-ALIGN-003 a11y s-8）：打开时把焦点移进弹窗、Esc 关闭、
+  // Tab 在弹窗内循环。此前只有视觉遮罩，键盘用户会 Tab 到底下的页面。
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!visible) return
+    const el = dialogRef.current
+    if (!el) return
+    const previous = document.activeElement as HTMLElement | null
+    const focusables = () => Array.from(
+      el.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')
+    ).filter((node) => !node.hasAttribute('disabled'))
+    focusables()[0]?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        close()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const nodes = focusables()
+      if (nodes.length === 0) return
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [visible])
+
   if (!visible) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-full max-w-lg bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="khy-onboarding-title"
+        tabIndex={-1}
+        className="relative w-full max-w-lg bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down"
+      >
         {/* 头部：欢迎使用 KhyOS */}
         <div className="px-8 pt-8 pb-5">
-          <h2 className="text-2xl font-bold text-popover-foreground">欢迎使用 {APP_BRAND_NAME}</h2>
+          <h2 id="khy-onboarding-title" className="text-2xl font-bold text-popover-foreground">欢迎使用 {APP_BRAND_NAME}</h2>
           <p className="text-sm text-foreground-muted mt-2 leading-relaxed">
             你的 AI 编码搭档。可以先从其他 Agent 迁移数据，也可以直接开始使用。
           </p>

@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { SkeletonCard } from '../ui/Skeleton'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 
 export interface EcoMarketSource {
@@ -227,10 +228,10 @@ const REQUESTED_GROUPS: Array<{ eco: string; label: string; pending: string }> =
 ]
 
 const COMPAT_BADGE: Record<string, { label: string; cls: string }> = {
-  direct: { label: '直连', cls: 'bg-green-500/10 text-green-500' },
-  'adapter-needed': { label: '需适配', cls: 'bg-amber-500/15 text-amber-500' },
-  covered: { label: '已覆盖', cls: 'bg-emerald-500/10 text-emerald-400' },
-  blocked: { label: '阻塞', cls: 'bg-red-500/10 text-red-400' },
+  direct: { label: '直连', cls: 'bg-success/10 text-success-text' },
+  'adapter-needed': { label: '需适配', cls: 'bg-warning/15 text-warning-text' },
+  covered: { label: '已覆盖', cls: 'bg-success/10 text-success-text' },
+  blocked: { label: '阻塞', cls: 'bg-destructive/10 text-destructive' },
 }
 
 const ROUTE_BADGE: Record<string, string> = {
@@ -471,7 +472,7 @@ function Badges({ entry }: { entry: EcoMarketEntry }) {
       {entry.category && (
         <span
           title={entry.categorySource === 'upstream' ? '按上游市场分类' : '按名称与描述归类'}
-          className="px-1.5 py-0.5 text-xs rounded bg-sky-500/10 text-sky-400"
+          className="px-1.5 py-0.5 text-xs rounded bg-brand/10 text-brand"
         >
           {categoryLabelOf(entry)}
         </span>
@@ -565,7 +566,7 @@ function EntryRow({ entry, onOpen, onInstall, onUninstall, busy, onError }: {
               <span className="text-sm text-foreground truncate">{entry.name || '未命名条目'}</span>
               <Badges entry={entry} />
               {entry.installed && (
-                <span className="px-1.5 py-0.5 text-xs rounded bg-emerald-500/10 text-emerald-400">已安装</span>
+                <span className="px-1.5 py-0.5 text-xs rounded bg-success/10 text-success-text">已安装</span>
               )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -577,7 +578,7 @@ function EntryRow({ entry, onOpen, onInstall, onUninstall, busy, onError }: {
                     onUninstall(entry)
                   }}
                   disabled={busy}
-                  className="px-2 py-0.5 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-2 py-0.5 rounded bg-destructive/10 hover:bg-destructive/20 text-destructive text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {busy ? '卸载中…' : '卸载'}
                 </button>
@@ -684,7 +685,7 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
               <h2 className="text-base font-medium text-foreground">{entry.name || '未命名条目'}</h2>
               <Badges entry={entry} />
               {entry.installed && (
-                <span className="px-1.5 py-0.5 text-xs rounded bg-emerald-500/10 text-emerald-400">已安装</span>
+                <span className="px-1.5 py-0.5 text-xs rounded bg-success/10 text-success-text">已安装</span>
               )}
             </div>
             <p className="text-xs text-foreground-muted mt-1">
@@ -782,7 +783,7 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
                 <button
                   onClick={submitUninstall}
                   disabled={busy}
-                  className="px-2.5 py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-2.5 py-1 rounded bg-destructive/10 hover:bg-destructive/20 text-destructive text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {busy ? '卸载中…' : '卸载'}
                 </button>
@@ -798,7 +799,7 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
               ) : null}
             </div>
             {entry.installed && (
-              <p className="text-xs text-emerald-400">
+              <p className="text-xs text-success-text">
                 {entry.installedSummary || '已写入终端存储'}
                 {entry.installedAt ? ` · ${entry.installedAt}` : ''}
               </p>
@@ -839,7 +840,7 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
                         {row.group === 'env' ? '环境变量' : '请求头'}{' '}
                         <span className="font-mono">{row.item.name}</span>
                         {row.item.required ? (
-                          <span className="text-red-400"> *</span>
+                          <span className="text-destructive"> *</span>
                         ) : (
                           <span className="text-foreground-muted">（可选）</span>
                         )}
@@ -860,14 +861,14 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
                   )
                 })}
                 {missingRequired.length > 0 && (
-                  <p className="text-xs text-amber-500/90">
+                  <p className="text-xs text-warning-text">
                     还需填写：{missingRequired.map((row) => row.item.name).join('、')}
                   </p>
                 )}
               </div>
             )}
             {result && (
-              <p className={`text-xs whitespace-pre-wrap ${result.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+              <p className={`text-xs whitespace-pre-wrap ${result.ok ? 'text-success-text' : 'text-destructive'}`}>
                 {result.text}
               </p>
             )}
@@ -889,7 +890,7 @@ function EntryDetailDialog({ entry, ecoTitle, onClose, onInstall, onUninstall, b
               {entry.protocol.blocker?.note && (
                 <p
                   className={
-                    entry.compat === 'covered' ? 'text-emerald-400 mt-1' : 'text-amber-500/90 mt-1'
+                    entry.compat === 'covered' ? 'text-success-text mt-1' : 'text-warning-text mt-1'
                   }
                 >
                   {entry.compat === 'covered'
@@ -1024,7 +1025,7 @@ function EcosystemCard({ market, index, query, category = 'all', onError, defaul
             {market.title || market.eco}
           </span>
           {market.live && (
-            <span className="px-1.5 py-0.5 text-xs rounded bg-sky-500/10 text-sky-400">实时</span>
+            <span className="px-1.5 py-0.5 text-xs rounded bg-brand/10 text-brand">实时</span>
           )}
           <span className="text-xs text-foreground-muted">
             {q
@@ -1116,7 +1117,7 @@ function EcosystemCard({ market, index, query, category = 'all', onError, defaul
             <div>
               <button
                 onClick={() => setShowBlocked((v) => !v)}
-                className="text-xs text-red-400/80 hover:text-red-400 transition-colors"
+                className="text-xs text-destructive/80 hover:text-destructive transition-colors"
               >
                 {showBlocked ? '收起阻塞条目' : `查看阻塞条目（${visibleBlocked.length}）`}
               </button>
@@ -1192,9 +1193,9 @@ const SOURCE_STATUS_LABEL: Record<string, string> = {
 }
 
 function sourceStatusClass(status?: string): string {
-  if (status === 'ok') return 'text-emerald-400 bg-emerald-500/10'
-  if (status === 'stale') return 'text-amber-400 bg-amber-500/10'
-  if (status === 'error') return 'text-red-400 bg-red-500/10'
+  if (status === 'ok') return 'text-success-text bg-success/10'
+  if (status === 'stale') return 'text-warning-text bg-warning/10'
+  if (status === 'error') return 'text-destructive bg-destructive/10'
   return 'text-foreground-muted bg-foreground/5'
 }
 
@@ -1464,12 +1465,12 @@ export function PluginMarketplace({ search }: { search: string }) {
               <p className="text-xs text-foreground-muted mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span
                   className={`inline-flex items-center gap-1.5 ${
-                    refreshing ? 'text-amber-400' : fetchedAt ? 'text-emerald-400' : 'text-foreground-muted'
+                    refreshing ? 'text-warning-text' : fetchedAt ? 'text-success-text' : 'text-foreground-muted'
                   }`}
                 >
                   <span
                     className={`inline-block w-1.5 h-1.5 rounded-full ${
-                      refreshing ? 'bg-amber-400 animate-pulse' : fetchedAt ? 'bg-emerald-400' : 'bg-foreground-muted'
+                      refreshing ? 'bg-warning animate-pulse' : fetchedAt ? 'bg-success' : 'bg-foreground-muted'
                     }`}
                   />
                   {refreshing ? '正在拉取实时来源' : fetchedAt ? '实时数据已同步' : '静态编目'}
@@ -1502,7 +1503,7 @@ export function PluginMarketplace({ search }: { search: string }) {
               </div>
             )}
             {refreshError && (
-              <p className="text-xs text-amber-400 mt-2">
+              <p className="text-xs text-warning-text mt-2">
                 上次实时刷新失败：{refreshError}（当前展示 {fetchedAt ? fmtStamp(fetchedAt) : '静态编目'} 的快照）
               </p>
             )}
@@ -1517,35 +1518,40 @@ export function PluginMarketplace({ search }: { search: string }) {
             {loading ? '拉取中：静态 + 4 个实时来源' : '刷新实时数据'}
           </button>
         </div>
-        {notice && <p className="text-xs text-red-400 mt-2">{notice}</p>}
-        {flash && <p className="text-xs text-emerald-400 mt-2">{flash}</p>}
+        {notice && <p className="text-xs text-destructive mt-2">{notice}</p>}
+        {flash && <p className="text-xs text-success-text mt-2">{flash}</p>}
       </div>
 
       {loading && !payload && (
-        <div className="bg-card border border-card-border rounded-xl p-8 text-center text-sm text-foreground-muted">
-          读取生态编目：解析 works/market 静态编目，并实时检索阶跃水产市场六类资产、VS Code 扩展、Kimi Code 插件与官方 MCP Registry…
+        <div role="status" aria-live="polite" aria-busy="true">
+          <span className="sr-only">正在读取生态编目：解析静态编目并实时检索六类资产与扩展市场</span>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <SkeletonCard key={`plugin-skeleton-${i}`} />
+            ))}
+          </div>
         </div>
       )}
 
       {error && (
-        <div className="bg-card border border-red-500/30 rounded-xl p-4">
-          <p className="text-sm text-red-400">{error}</p>
+        <div className="bg-card border border-destructive/30 rounded-xl p-4">
+          <p className="text-sm text-destructive">{error}</p>
         </div>
       )}
 
       {degraded && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
-          <p className="text-sm font-medium text-amber-500 mb-1">生态编目读取降级</p>
-          <p className="text-xs text-amber-500/90 whitespace-pre-wrap">{degraded}</p>
+        <div className="bg-warning/10 border border-warning/30 rounded-xl p-4">
+          <p className="text-sm font-medium text-warning-text mb-1">生态编目读取降级</p>
+          <p className="text-xs text-warning-text whitespace-pre-wrap">{degraded}</p>
         </div>
       )}
 
       {warnings.length > 0 && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4">
-          <p className="text-sm font-medium text-amber-500 mb-1">
+        <div className="bg-warning/10 border border-warning/30 rounded-xl p-4">
+          <p className="text-sm font-medium text-warning-text mb-1">
             编目装配有 {warnings.length} 条告警
           </p>
-          <ul className="text-xs text-amber-500/90 space-y-1 pl-4 list-disc">
+          <ul className="text-xs text-warning-text space-y-1 pl-4 list-disc">
             {warnings.map((w, i) => (
               <li key={i}>{w}</li>
             ))}
@@ -1593,7 +1599,7 @@ export function PluginMarketplace({ search }: { search: string }) {
                 onClick={() => setCategory('all')}
                 className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border transition-colors ${
                   category === 'all'
-                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                    ? 'bg-brand/15 text-brand border-brand/40'
                     : 'border-card-border text-foreground-muted hover:text-foreground hover:bg-surface-hover'
                 }`}
               >
@@ -1610,7 +1616,7 @@ export function PluginMarketplace({ search }: { search: string }) {
                     onClick={() => setCategory(active ? 'all' : item.key)}
                     className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border transition-colors ${
                       active
-                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                        ? 'bg-brand/15 text-brand border-brand/40'
                         : 'border-card-border text-foreground-muted hover:text-foreground hover:bg-surface-hover'
                     }`}
                   >

@@ -144,7 +144,9 @@ function lookAt(eye: number[], center: number[], up: number[]): Float32Array {
 export interface PetModelRendererOptions {
   /**
    * 相机距离系数：distance = 包围盒尺寸 × 该系数。越小离得越近、角色越大。
-   * 立绘浮雕用 1.95（定妆照四周留白多，默认的 2.6 会让角色只占画布一半）；
+   * 立绘浮雕用 1.42：网格已按轮廓裁过（包围盒 = 角色本体），1.42 让角色占到画布
+   * 高度约 85%，是「精裁到边」与「轻摆不切耳朵」之间的一档；默认的 2.6 会让角色
+   * 只占四成，四周全是空场，看着就是一张图被塞进一个框。
    * 真 3D 模型用默认的 2.6（本身已经按底座对齐构图）。
    */
   distanceFactor?: number

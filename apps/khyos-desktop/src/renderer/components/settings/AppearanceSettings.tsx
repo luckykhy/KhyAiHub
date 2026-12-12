@@ -313,12 +313,12 @@ export function AppearanceSettings({ settings, onChange }: AppearanceSettingsPro
           )}
 
           {customPreviewError && (
-            <div className="mt-2 text-xs leading-relaxed text-red-400">
+            <div role="alert" className="mt-2 text-xs leading-relaxed text-destructive">
               自定义底图不可用：{customPreviewError}
             </div>
           )}
           {backgroundError && (
-            <div className="mt-2 text-xs leading-relaxed text-red-400">{backgroundError}</div>
+            <div role="alert" className="mt-2 text-xs leading-relaxed text-destructive">{backgroundError}</div>
           )}
         </div>
       </SettingSection>

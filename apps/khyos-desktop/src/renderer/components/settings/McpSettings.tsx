@@ -75,6 +75,9 @@ export function McpSettings() {
   const [scopeAll, setScopeAll] = useState(false)
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
+  // 导入弹窗是 z-50 遮罩；页面级 notice 在它背后，用户点了「导入」像是没反应。
+  // 错误就近渲染在弹窗内（2026-12-11 UI 审计）。
+  const [importError, setImportError] = useState('')
   const [detailId, setDetailId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [noticeError, setNoticeError] = useState(false)
@@ -177,9 +180,12 @@ export function McpSettings() {
     try {
       rows = JSON.parse(text)
     } catch {
-      flash('导入失败：剪贴板内容不是合法 JSON，请复制 [{name, command}] 形式后重试', true)
+      const msg = '导入失败：内容不是合法 JSON，请复制 [{name, command}] 形式后重试'
+      setImportError(msg)
+      flash(msg, true)
       return
     }
+    setImportError('')
     setPendingAction('导入 MCP 服务器配置…')
     try {
       const res = await a.mcpImport?.(rows)
@@ -188,10 +194,14 @@ export function McpSettings() {
         flash(`导入完成：新增 ${res.created ?? 0} 台，跳过 ${res.skipped ?? 0} 台（无效或重名）`)
         load()
       } else {
-        flash(res?.error || '导入失败：请检查 JSON 内容后重试', true)
+        const msg = res?.error || '导入失败：请检查 JSON 内容后重试'
+        setImportError(msg)
+        flash(msg, true)
       }
     } catch (err) {
-      flash(`导入失败：${errText(err)}（主进程无响应时请重启应用）`, true)
+      const msg = `导入失败：${errText(err)}（主进程无响应时请重启应用）`
+      setImportError(msg)
+      flash(msg, true)
     } finally {
       setPendingAction('')
     }
@@ -358,8 +368,9 @@ export function McpSettings() {
       {/* ── 导入 dialog ── */}
       {importing && (
         <ImportDialog
-          onClose={() => setImporting(false)}
+          onClose={() => { setImporting(false); setImportError('') }}
           onSubmit={handleImport}
+          error={importError}
         />
       )}
     </div>
@@ -380,11 +391,11 @@ function UserServerCard({ server, onToggle, onDelete }: {
     <div className="bg-card border border-card-border rounded-xl p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
             {showToggle && (
               <span className={`w-2 h-2 rounded-full flex-shrink-0 ${server.enabled ? 'bg-success' : 'bg-foreground/30'}`} />
             )}
-            <span className="text-sm font-mono font-medium text-foreground">{server.name}</span>
+            <span className="min-w-0 max-w-full truncate text-sm font-mono font-medium text-foreground" title={server.name}>{server.name}</span>
             <span className="px-1.5 py-0.5 text-xs rounded bg-surface text-foreground-muted">{stateLabel}</span>
             {server.readOnly && (
               <span className="px-1.5 py-0.5 text-xs rounded bg-surface text-foreground-muted">只读</span>
@@ -545,9 +556,10 @@ function CreateServerDialog({ onClose, onSubmit }: {
 }
 
 // ── 导入 dialog: paste JSON array [{name, command}] ──
-function ImportDialog({ onClose, onSubmit }: {
+function ImportDialog({ onClose, onSubmit, error }: {
   onClose: () => void
   onSubmit: (text: string) => void
+  error?: string
 }) {
   const [text, setText] = useState('')
   return (
@@ -559,6 +571,11 @@ function ImportDialog({ onClose, onSubmit }: {
           <p className="text-xs text-foreground-muted mt-1">粘贴 JSON 数组，形如 [{`{ "name": "…", "command": "…" }`}]</p>
         </div>
         <div className="px-6 py-4">
+          {error && (
+            <div role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive">
+              {error}
+            </div>
+          )}
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}

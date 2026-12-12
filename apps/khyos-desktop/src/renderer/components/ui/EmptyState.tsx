@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from './Icon'
 import { chooseModel, groupByProvider, useModelCatalog, useSelectedModel, refreshModelCatalog, type ModelOption } from '../../utils/useModelCatalog'
+import { useAppDispatch } from '../../state/store'
+import { addToast } from '../../state/toastSlice'
 
 interface EmptyStateProps {
   icon?: IconName
@@ -190,6 +192,15 @@ function ModelPromptPicker({ options, error }: { options: ModelOption[]; error: 
   // 就地订阅同一份模块级目录（理由同 Composer 的 ModelSelector）：options/error 是父
   // 组件传下来的 props，loading 不在其中，而重试按钮必须在采集中禁用。
   const catalog = useModelCatalog()
+  // 持久化失败要说出来（与 App.handleModelChange 同款）：首屏选完重启回到
+  // 旧模型却毫无提示，比报错更让人困惑。
+  const dispatch = useAppDispatch()
+  const handlePick = (id: string) => {
+    setOpen(false)
+    void chooseModel(id).then((res) => {
+      if (!res.ok && res.error) dispatch(addToast({ type: 'error', title: res.error }))
+    })
+  }
 
   // 与 ModelSelector 同款：点外面收起。监听只挂在自己展开期间，不常驻。
   useEffect(() => {
@@ -238,7 +249,7 @@ function ModelPromptPicker({ options, error }: { options: ModelOption[]; error: 
                 {g.options.map((o) => (
                   <button
                     key={o.id}
-                    onClick={() => { chooseModel(o.id); setOpen(false) }}
+                    onClick={() => handlePick(o.id)}
                     className="w-full text-left px-3 py-1.5 text-sm text-popover-foreground hover:bg-surface-hover transition-colors flex items-center gap-2"
                   >
                     <span className="truncate flex-1">{o.label}</span>

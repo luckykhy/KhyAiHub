@@ -11,7 +11,8 @@ import { Toast } from './Toast'
 
 interface ViewToast {
   id: string
-  message: string
+  title: string
+  description?: string
   type?: 'info' | 'success' | 'warning' | 'error'
   duration?: number
 }
@@ -30,7 +31,8 @@ function ToastList({ toasts, onRemove }: { toasts: ViewToast[]; onRemove: (id: s
       {toasts.map(toast => (
         <Toast
           key={toast.id}
-          message={toast.message}
+          title={toast.title}
+          description={toast.description}
           type={toast.type}
           duration={toast.duration}
           onClose={() => onRemove(toast.id)}
@@ -43,10 +45,12 @@ function ToastList({ toasts, onRemove }: { toasts: ViewToast[]; onRemove: (id: s
 export function ToastContainer() {
   const toasts = useAppSelector((state) => state.toast.toasts)
   const dispatch = useAppDispatch()
-  // redux toast uses { title, description? } — adapt to the presentational { message }
+  // redux toast uses { title, description? } — 展示型 Toast 保留两行结构：
+  // 标题与描述拼成一行会让「失败：连接超时」与长说明糊成一句，读屏也难分辨。
   const viewToasts = toasts.map((t) => ({
     id: t.id,
-    message: t.description ? `${t.title} ${t.description}` : t.title,
+    title: t.title,
+    description: t.description,
     type: t.type,
     // duration 必须透传：展示型 Toast 的默认是 3000ms，业务侧自定义的时长
     // （toastSlice 的 duration 字段）否则会被无声地吃掉。

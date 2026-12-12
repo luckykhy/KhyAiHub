@@ -525,15 +525,22 @@ function CreateItemDialog({ noun, contentLabel, contentPlaceholder, onClose, onS
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="khy-list-create-title"
+        className="relative w-full max-w-md bg-popover border border-popover-border rounded-2xl shadow-2xl overflow-hidden animate-slide-down"
+      >
         <div className="px-6 py-4 border-b border-popover-border">
-          <h3 className="text-base font-semibold text-popover-foreground">新建{noun}</h3>
+          <h3 id="khy-list-create-title" className="text-base font-semibold text-popover-foreground">新建{noun}</h3>
           <p className="text-xs text-foreground-muted mt-1">名称必填，保存后在本页管理</p>
         </div>
         <div className="px-6 py-4 space-y-4">
           <div>
-            <label className="text-xs font-medium text-foreground/70 mb-1 block">名称</label>
+            <label htmlFor="khy-list-create-name" className="text-xs font-medium text-foreground/70 mb-1 block">名称</label>
             <input
+              id="khy-list-create-name"
+              autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={`例如 my-${noun}`}
@@ -541,8 +548,9 @@ function CreateItemDialog({ noun, contentLabel, contentPlaceholder, onClose, onS
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-foreground/70 mb-1 block">描述（可选）</label>
+            <label htmlFor="khy-list-create-description" className="text-xs font-medium text-foreground/70 mb-1 block">描述（可选）</label>
             <input
+              id="khy-list-create-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="一句话说明用途"
@@ -550,8 +558,9 @@ function CreateItemDialog({ noun, contentLabel, contentPlaceholder, onClose, onS
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-foreground/70 mb-1 block">{contentLabel}（可选）</label>
+            <label htmlFor="khy-list-create-content" className="text-xs font-medium text-foreground/70 mb-1 block">{contentLabel}（可选）</label>
             <textarea
+              id="khy-list-create-content"
               value={content}
               onChange={(e) => setContent(e.target.value)}
               rows={5}

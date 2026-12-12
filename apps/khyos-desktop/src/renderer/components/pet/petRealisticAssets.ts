@@ -20,47 +20,42 @@
  *   构建照过，运行时按「资产缺失」降级到立绘。资产进仓后，下一次构建
  *   自动把它接上，不需要改任何代码。
  *
+ * 为什么**不能** eager：写实资产约 7MB base64。`hasRealisticAssets` 被设置页
+ * 用来显示「待生成」提示，eager 会把 7MB 拖进设置页 chunk；改成非 eager 后，
+ * 设置页只拿到键名（同步可用），字节在真正切到「真人」形态时才按需加载。
+ *
  * ?inline 内联是必须的：打包后的渲染层跑在 file:// 上，
  * Chromium 拒绝 fetch(file://…)，模型字节不能走运行时 fetch。
  */
 
 import type { PetCharacterId } from './petFortune'
 
-type AssetMap = Record<string, string>
+type LazyAsset = () => Promise<string>
+type LazyAssetMap = Record<string, LazyAsset>
 
-/** 写实真人 GLB。 */
+/** 写实真人 GLB（按需加载的 data URL）。 */
 const realisticGlbMap = import.meta.glob('../../assets/pet/models/*-realistic.glb', {
-  eager: true,
   import: 'default',
   query: '?inline',
-}) as AssetMap
+}) as LazyAssetMap
 
 /** 写实真人的 36 帧转盘序列（没有 WebGL 的环境下的 2.5D 兜底）。 */
 const realisticSheetMap = import.meta.glob('../../assets/pet/models/*-realistic-turntable.png', {
-  eager: true,
   import: 'default',
   query: '?inline',
-}) as AssetMap
+}) as LazyAssetMap
 
-/** 按文件名从 glob 表里取一份资产（glob 的键是带前导路径的）。 */
-function pick(map: AssetMap, fileName: string): string | null {
+/** 按文件名从 glob 表里取加载器（glob 的键是带前导路径的）。 */
+function pick(map: LazyAssetMap, fileName: string): LazyAsset | null {
   for (const key of Object.keys(map)) {
     if (key.endsWith('/' + fileName)) return map[key]
   }
   return null
 }
 
-/** 写实真人 GLB（data URL）；资产未进仓时返回 null。 */
-export function realisticGlb(characterId: PetCharacterId): string | null {
-  return pick(realisticGlbMap, `khy-pet-${characterId}-realistic.glb`)
-}
-
-/** 写实真人的转盘序列（data URL）；资产未进仓时返回 null。 */
-export function realisticTurntable(characterId: PetCharacterId): string | null {
-  return pick(realisticSheetMap, `khy-pet-${characterId}-realistic-turntable.png`)
-}
-
-/** 该角色的写实真人资产是否已就位（设置页与卡片据此提示「待生成」）。 */
+/** 该角色的写实真人资产是否已就位（设置页与卡片据此提示「待生成」）。
+ *  只看键名，不触发字节加载 —— 设置页不应为一句提示背 7MB。 */
 export function hasRealisticAssets(characterId: PetCharacterId): boolean {
-  return realisticGlb(characterId) !== null || realisticTurntable(characterId) !== null
+  return pick(realisticGlbMap, `khy-pet-${characterId}-realistic.glb`) !== null
+    || pick(realisticSheetMap, `khy-pet-${characterId}-realistic-turntable.png`) !== null
 }
