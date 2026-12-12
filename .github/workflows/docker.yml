@@ -24,7 +24,11 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  # docker/distribution 引用（含 buildx registry 缓存 ref）必须全小写；
+  # github.repository 保留 KhyAiHub 的大写，会让缓存导出器直接报
+  # "repository name (luckykhy/KhyAiHub) must be lowercase"。本流水线只服务
+  # 这个分发仓，钉住小写规范名，下游 metadata/cache/imagetools/attest 全部派生自它。
+  IMAGE_NAME: luckykhy/khyaihub
 
 # 两阶段构建（docker/build-push-action 官方多平台矩阵写法）：
 #   build  —— 每个平台只按 digest 推送，**不打任何 tag**
