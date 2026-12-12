@@ -100,6 +100,13 @@ const FLAGS = {
   KHY_TOOL_CONTRACT: { mode: 'default-on', off: 'EXTENDED', default: true },
   KHY_TOOL_PARAM_AUDIT: { mode: 'default-on', off: 'EXTENDED', default: true, parent: 'KHY_TOOL_CONTRACT' },
 
+  // ── 工具线材适配(toolWireFit.js;CANON 4 词 + 归一)────────────────────
+  // 工具名超过 provider 上限（OpenAI 64）、工具数量或单 schema 体积超限时在发送前压平；
+  // KHY_TOOL_WIRE_HEAL 只控「400/422 后加固重试一次」。关 → 逐字节回退今日原样发送。
+  KHY_TOOL_WIRE_FIT: { mode: 'default-on', off: 'CANON', default: true },
+  KHY_TOOL_WIRE_HEAL: { mode: 'default-on', off: 'CANON', default: true },
+  KHY_TOOL_NAME_MAX_CHARS: { mode: 'numeric', default: 64, min: 16, max: 128 },
+
   // ── 回溯 rewind 链(rewindScope.js;混合词表:父 CANON、子 EXTENDED;声明-only,不 rewire)──
   KHY_REWIND_SCOPE: { mode: 'default-on', off: 'CANON', default: true },
   KHY_REWIND_SUMMARIZE: { mode: 'default-on', off: 'EXTENDED', default: true, parent: 'KHY_REWIND_SCOPE' },
@@ -1833,27 +1840,21 @@ const FLAGS = {
   // 字符类);关 → 逐字节回退历史各条。
   KHY_WIN_TRANSLATE_FLAG_NORMALIZE: { mode: 'default-on', off: 'CANON', default: true },
 
-  // ── 模型列表增设可选「Auto」入口(autoModelSelect;/goal「khy 在模型列表下设置一个 auto 模型」)──
-  // gateway 早已把 `auto` 当 adapter 级哨兵(GATEWAY_PREFERRED_ADAPTER=auto → 每请求经
-  // autoSelectModel 按任务/可用性选 adapter),但模型选择器(/model)里没有用户可显式选中的
-  // 「Auto」入口。开 → 选择器顶部 unshift 一条 Auto(value {adapter:'auto',model:'auto'}),选中后
-  // 持久化成 GATEWAY_PREFERRED_ADAPTER=auto + 清空 GATEWAY_PREFERRED_MODEL,运行时逐请求自动选型;
-  // Auto 入口标签用纯排序原语(rankAutoModels:任务期望 tier + 可用性过滤 + 来源可信度)实时预览
-  // 「当前最优模型」。关 → 不 unshift Auto 入口、持久化不特判 → 逐字节回退旧行为(仅靠 adapter 哨兵)。
+  // ── 模型选择器「Auto」入口(autoModelSelect);关 → 不 unshift、不特判持久化,逐字节回退 ──
+  // 选中后写 GATEWAY_PREFERRED_ADAPTER=auto;入口预览用 rankAutoModels 纯排序原语。
   KHY_AUTO_MODEL_SELECT: { mode: 'default-on', off: 'CANON', default: true },
 
-  // ── auto 跨渠道模型粒度健康路由([DESIGN-ARCH-162];用户报「auto 模式总会路由到不能用的模型」)──
-  // 根因:autoSelectModel 选型与健康都停在 adapter 粒度(auto 从不选具体模型,E1-E6 见设计文档),
-  // 坏默认模型的渠道每轮被重选。开 → autoModelRouting 壳:候选池(listModels 后台枚举 + TTL 惰性
-  // 重刷,热路径零等待)+ modelHealthLedger 账本(model_not_found→broken TTL 拉黑、到期 verifyModel
-  // 复活;429/timeout 等 transient 滑动窗口 ≥3 次才短冷却,一次绝不拉黑)+ rankAutoModels 全局排序。
-  // 当前为 PROCESS-008 S1 观察者档:账本真实双写、分歧样本落盘,但**不改实际路由**;升 S3 后 rank[0]
-  // 才写进 options.model。关 → 池不建、账本不写、auto 逐字节回退旧 autoSelectModel 行为。
+  // ── auto 跨渠道模型粒度健康路由([DESIGN-ARCH-162]);关 → 池/账本/排序全短路 ──
+  // 2026-12-07 S3 生效:rank[0] 写进 options.model(另一层闸 KHY_ROUTE_APPLY;回退置 0 或阶段 env=S1)。
   KHY_AUTO_MODEL_HEALTH_AWARE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_SELECT' },
 
-  // S1 分歧观察样本落 .khy/ruleguard/auto-route.jsonl(选型时刻「旧选谁/新会选谁/跳过了谁」+
-  // 失败时刻归因)。关 → 只停落盘,池/账本/排序不受影响(升档统计依赖它,默认开)。
+  // 分歧/失败/重排样本落 auto-route.jsonl;关 → 只停落盘,池/账本/排序不受影响。
   KHY_AUTO_MODEL_OBSERVE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+
+  // 软排序:主键全等时用「延迟 EWMA + 在途数 + 失败衰减」定先后;全未知 → 位次不变。
+  KHY_AUTO_MODEL_SOFT_SCORE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+  // 请求内失败后重排:剔除失败 (adapter,model) 重排;同渠道仅 model_not_found 时换模型,≤2 次/请求。
+  KHY_AUTO_MODEL_RERANK: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
 
   // ── 开源 MCP server 预设注册表(mcpServerPresets;/goal「完善开源仓库 MCP 工具」)──
   // 缺口:`khy mcp add` 要求用户手打完整启动命令(-- npx -y @modelcontextprotocol/…),
@@ -3525,16 +3526,30 @@ const FLAGS = {
   // 每步的活动空闲上限(ms):基于活动的滑动超时,收到 chunk/完成即重置,绝不硬 kill 整个循环。clamp[15000, 300000]。
   KHY_REFUSAL_RECOVERY_STEP_IDLE_MS: { mode: 'numeric', default: 60000, min: 15000, max: 300000 },
 
+  // ── 回答点评与反馈进化(feedbackEvolution)────────────────────────────────
+  // 用户对单条回复点「有用/没用」→ 原因码计数 → 归纳成「回答偏好」段落注入系统提示词。
+  // 默认开;关 → 采集接口与统计照常,但 buildLearnedBlockSync 恒返回空串,
+  // makeSystemPrompt 拼出的提示词逐字节回到改动前(真 no-op)。
+  KHY_FEEDBACK_EVOLVE: { mode: 'default-on', off: 'CANON', default: true },
+  // 注入动作单独一把闸:保留采集与面板、只停注入(观察期回滚的最小切面)。
+  // 父关则子必关 —— 关总闸时这条一起失效,不会出现「没采集却在注入」。
+  KHY_FEEDBACK_PROMPT_INJECT: {
+    mode: 'default-on',
+    off: 'CANON',
+    default: true,
+    parent: 'KHY_FEEDBACK_EVOLVE',
+  },
+
   // ── 四档模式与智能路由([DESIGN-ARCH-185] P1)──────────────────────────────
   // 两把闸刻意分开,因为回滚语义不同:
   //   关 ROUTING_MODES = 回到「模型列表里只有一个 Auto 哨兵」的现状(连观测一起没);
   //   关 ROUTE_APPLY   = 保留四档与观测记录,但路由结果不再改写 options.model。
-  // ⚠ KHY_ROUTE_APPLY 必须是 opt-in 默认关:PROCESS-008 要求新机制从 S1 观察者起步,
-  //   而 isFlagEnabled 对**未登记** flag 返回 true(见下方 KHY_MODEL_ADAPT 同段注释)——
-  //   漏登记不会报错,会直接变成「上线即全开」。routingMode.isApplyEnabled 另有一层
-  //   「未登记即视为关」的自证,但那兜底不是登记的理由。
+  // ⚠ KHY_ROUTE_APPLY 2026-12-07 由 opt-in 默认关升为 default-on（S3 生效）：
+  //   用户裁决 + 586 条 select 样本（96 条 legacy/rank 分歧可复算）已过 S1 观察期，
+  //   应用分支自 2026-10-08 起已接好。回滚仍是一个 env：KHY_ROUTE_APPLY=0（或阶段回 S1）。
+  //   isFlagEnabled 对**未登记** flag 返回 true，故登记本身仍是「默认开」的唯一闸。
   KHY_ROUTING_MODES: { mode: 'default-on', off: 'CANON', default: true },
-  KHY_ROUTE_APPLY: { mode: 'opt-in', off: 'CANON', default: false },
+  KHY_ROUTE_APPLY: { mode: 'default-on', off: 'CANON', default: true },
   // 四道 pass 的特征与判定(routeDemand)。关 → 不产出 demand/margin,记录里对应字段为 null。
   KHY_ROUTE_DEMAND: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_ROUTING_MODES' },
 

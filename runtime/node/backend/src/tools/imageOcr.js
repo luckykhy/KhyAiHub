@@ -4,6 +4,7 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 const DOC_HELPER = path.join(__dirname, '../services/docHelper.py');
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024; // 20 MB
@@ -146,12 +147,16 @@ async function aiVisionOcr(imagePath, opts = {}) {
       'Extract all text from this image. Preserve the original layout and formatting. ' +
         'If there are tables, output them in Markdown table format. ' +
         'Output only the recognized text, no explanations.',
-      withAuxiliaryOptions({
-        images: [{ base64, mimeType }],
-        maxTokens: 4096,
-        temperature: 0.1,
-        abortSignal,
-      })
+      withAuxiliaryOptions(
+        {
+          images: [{ base64, mimeType }],
+          maxTokens: 4096,
+          temperature: 0.1,
+          abortSignal,
+          model: opts.model,
+        },
+        { model: opts.model }
+      )
     );
 
     if (result.success) {
@@ -222,6 +227,47 @@ function computeVisionAvailable(env) {
     return false;
   } catch {
     return false;
+  }
+}
+
+let _sessionSpend = 0;
+const LEVEL_COST = { L0: 0, L1: 0, L2: 0.01, L3: 0.05 };
+
+function _sha16(filePath) {
+  try {
+    const buf = fs.readFileSync(filePath);
+    return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+function _cacheDir() {
+  const cwd = process.env.KHYQUANT_CWD || process.cwd();
+  return path.join(cwd, '.khy', 'images', 'cache');
+}
+function _cachePath(key) {
+  return path.join(_cacheDir(), `${key}.json`);
+}
+function _readCache(key) {
+  if (!key) return null;
+  if (process.env.NODE_ENV === 'test') return null;
+  try {
+    const p = _cachePath(key);
+    if (!fs.existsSync(p)) return null;
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+function _writeCache(key, data) {
+  if (!key) return;
+  if (process.env.NODE_ENV === 'test') return;
+  try {
+    const dir = _cacheDir();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(_cachePath(key), JSON.stringify(data));
+  } catch {
+    /* fail-soft */
   }
 }
 
@@ -392,7 +438,23 @@ const _imageOcrTool = defineTool({
 
     // forceAi 且确有视觉模型:直接走有界视觉(尊重显式意图,不必先跑本地)。
     if (params.forceAi && visionAvailable) {
-      const result = await _impl.aiVisionOcr(imagePath, visionOpts);
+      const ld = policy && policy.isLadderEnabled(process.env)
+        ? policy.decideLadderLevel({
+            localSuccess: false,
+            localHasText: false,
+            localNeedsAiFallback: true,
+            visionAvailable: true,
+            forceAi: true,
+            budgetRemaining: policy.getLadderBudget(process.env),
+            maxQuality: policy.getLadderMaxQuality(process.env),
+            env: process.env,
+          })
+        : { level: 'L1', reason: 'force-ai' };
+      const result = await _impl.aiVisionOcr(imagePath, Object.assign({}, visionOpts, { model: ld.model }));
+      result.ladderLevel = ld.level;
+      result.cost = LEVEL_COST[ld.level] != null ? LEVEL_COST[ld.level] : 0;
+      result.cached = false;
+      if (ld.model && !result.model) result.model = ld.model;
       if (result.success && outputDocx) {
         return saveTextAsDocx(pythonPath, result.text, outputDocx, result);
       }
@@ -426,6 +488,9 @@ const _imageOcrTool = defineTool({
         confidence: localResult.confidence,
         method: 'tesseract',
         lang: localResult.lang,
+        ladderLevel: 'L0',
+        cost: 0,
+        cached: false,
       };
       if (localResult.needsAiFallback) {
         result.lowConfidence = true;
@@ -448,15 +513,90 @@ const _imageOcrTool = defineTool({
         method: 'none',
         visionAvailable: false,
         reason: decision.reason,
+        ladderLevel: 'L0',
+        cost: 0,
+        cached: false,
       };
     }
 
-    // decision.action === 'try-vision':单次有界 AI 视觉(确有视觉模型才到这)。
-    const aiResult = await _impl.aiVisionOcr(imagePath, visionOpts);
+    // decision.action === 'try-vision': graded ladder (L0 already done) → choose level,
+    // check budget/cache, call vision with model, record cost.
+    const cacheKey = _sha16(imagePath);
+    let cachedEntry = cacheKey ? _readCache(cacheKey) : null;
+    const ladderOn = !!(policy && policy.isLadderEnabled(process.env));
+    let ladderLevel = 'L2';
+    let ladderModel;
+    let ladderCost = 0;
+    if (ladderOn) {
+      const budget = (policy.getLadderBudget(process.env) || 0) - _sessionSpend;
+      const ld = policy.decideLadderLevel({
+        localSuccess: !!localResult.success,
+        localHasText: !!localResult.text,
+        localNeedsAiFallback: !!localResult.needsAiFallback,
+        visionAvailable,
+        forceAi: !!params.forceAi,
+        budgetRemaining: budget,
+        maxQuality: policy.getLadderMaxQuality(process.env),
+        env: process.env,
+        cached: !!cachedEntry,
+        cachedLevel: cachedEntry && cachedEntry.ladderLevel,
+        cachedModel: cachedEntry && cachedEntry.model,
+      });
+      ladderLevel = ld.level;
+      ladderModel = ld.model;
+    }
+    // cache hit → return cached (cost 0)
+    if (cachedEntry) {
+      const r = Object.assign({}, cachedEntry, { cached: true, cost: 0, ladderLevel: cachedEntry.ladderLevel || ladderLevel });
+      if (localResult.success && localResult.text) {
+        r.localText = r.localText || localResult.text;
+        r.localConfidence = r.localConfidence || localResult.confidence;
+      }
+      if (r.success && outputDocx) {
+        return saveTextAsDocx(pythonPath, r.text, outputDocx, r);
+      }
+      return r;
+    }
+    // budget gate for paid levels
+    if (ladderOn && (ladderLevel === 'L2' || ladderLevel === 'L3')) {
+      const budget = (policy.getLadderBudget(process.env) || 0) - _sessionSpend;
+      if (!(Number.isFinite(budget) && budget > 0)) {
+        // downgrade to local if text available
+        if (localResult.success && localResult.text) {
+          const r = {
+            success: true,
+            text: localResult.text,
+            confidence: localResult.confidence,
+            method: 'tesseract',
+            lang: localResult.lang,
+            ladderLevel: 'L0',
+            cost: 0,
+            cached: false,
+          };
+          if (outputDocx) return saveTextAsDocx(pythonPath, r.text, outputDocx, r);
+          return r;
+        }
+      }
+    }
+    const visionOpts2 = Object.assign({}, visionOpts, { model: ladderModel });
+    const aiResult = await _impl.aiVisionOcr(imagePath, visionOpts2);
     if (localResult.success && localResult.text) {
       aiResult.localText = localResult.text;
       aiResult.localConfidence = localResult.confidence;
     }
+    ladderCost = (LEVEL_COST[ladderLevel] != null ? LEVEL_COST[ladderLevel] : 0);
+    if (aiResult.success) {
+      _sessionSpend += ladderCost;
+      if (cacheKey) {
+        _writeCache(cacheKey, Object.assign({}, aiResult, {
+          ladderLevel, model: aiResult.model || ladderModel, cost: ladderCost, cached: false,
+        }));
+      }
+    }
+    aiResult.ladderLevel = ladderLevel;
+    aiResult.cost = ladderCost;
+    aiResult.cached = false;
+    if (ladderModel && !aiResult.model) aiResult.model = ladderModel;
     if (aiResult.success && outputDocx) {
       return saveTextAsDocx(pythonPath, aiResult.text, outputDocx, aiResult);
     }
