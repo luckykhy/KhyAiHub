@@ -6,6 +6,10 @@ on:
     # 原先只监听 main —— 结果是没有任何流水线会被触发。两个都列上后，
     # 无论后续是否把 master 重命名为 main，触发行为都不需要再改这里。
     branches: [main, master]
+  # magpie test.yml 对齐：push 到主干也跑一遍，保证发布有一次绿运行可等
+  # （被后续 push 取消的那种"永远等不到"在 LESSONS 里有教训）。
+  push:
+    branches: [main, master]
 
 # 只读即可：本 gate 不写仓库、不发包、不推镜像。
 # 未声明 permissions 时会继承仓库默认（可能是读写），属于不必要的权限暴露。
@@ -17,11 +21,11 @@ permissions:
   # 参见 conformance.yml 的同款说明。
   actions: write
 
-# 同一 PR 连续 push 时取消上一次运行，避免堆积无意义的 CI 消耗。
-# PR gate 只关心最新一次 commit 的结论，取消旧运行没有信息损失。
+# 并发策略（magpie test.yml 对齐 + scripts/ci/testCiStrategy.js 真源）：
+# main/master 不取消（发布需等一次绿运行）；PR 取消同一 PR 的旧运行省资源。
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-gate-${{ github.ref_name }}-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
 # 关于运行时版本：刻意使用 lts/* 与 3.x 而非固定版本号，避免把 CI 钉死在某个
 # 补丁版上。项目声明的支持下限是 Node >=20（runtime/node/backend/package.json 的
