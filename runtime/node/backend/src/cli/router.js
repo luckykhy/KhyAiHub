@@ -1272,6 +1272,31 @@ async function route(parsed, context = {}) {
         return true;
       }
 
+      // 注意：`insights` 命令名已被既有「会话洞见」(handlers/insights.js，
+      // Claude Code /insights 对齐，含 list/on/off) 占用，由 commandAutoRegistry
+      // 在本 switch 之前分派。网关事件流是另一件事，故用不冲突的 `gw-insights`。
+      case 'gw-insights': {
+        // magpie 借鉴：查看网关 live 事件流（routing/masking/quota）。
+        // 事件在服务端进程内存，CLI 是独立进程，故经只读 admin 路由 HTTP 读取；
+        // 未配置 KHY_GATEWAY_BASE_URL 时 fetchInsights 返回提示而非抛错。
+        const insightsCli = require('./insightsCli');
+        const asJson =
+          (options && (options.json === true || options.json === 'true')) ||
+          args.includes('--json');
+        const typeIdx = args.indexOf('--type');
+        const query = {};
+        if (options && options.type) query.type = String(options.type);
+        else if (typeIdx >= 0 && args[typeIdx + 1]) query.type = args[typeIdx + 1];
+        const r = await insightsCli.fetchInsights({ query });
+        if (!r.ok) {
+          printError(r.error);
+          return true;
+        }
+        if (asJson) console.log(JSON.stringify(r.snapshot, null, 2));
+        else console.log(insightsCli.formatSnapshot(r.snapshot));
+        return true;
+      }
+
       case 'inertia': {
         // [DESIGN-ARCH-160] S1：任务级惯性执行（触发路径 C：khy inertia run --plan <file>）。
         // 外置控制器只当 runToolUseLoop 的调用方，不碰执行内核；回滚 = 删本 case。

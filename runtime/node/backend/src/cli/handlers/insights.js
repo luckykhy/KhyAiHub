@@ -9,6 +9,7 @@
  *   insights [<sessionId>]   — 生成洞见报告(省略则取当前/最近一条会话)
  *   insights list            — 列出可分析的已持久化会话
  *   insights on | off        — 开/关会话洞见能力(持久化 KHY_INSIGHTS)
+ *   insights gateway         — 网关事件流(routing/masking/quota)只读查看,经 admin 路由
  *
  * @module handlers/insights
  */
@@ -117,16 +118,43 @@ function _handleToggle(turnOn, deps) {
 }
 
 /**
+ * 网关事件流子命令:`khy insights gateway [--json] [--type routing|masking|quota]`。
+ * 事件在网关服务进程内存,CLI 是独立进程,故经只读 admin 路由 HTTP 读取;
+ * 未配置 KHY_GATEWAY_BASE_URL 时 fetchInsights 返回 { ok:false } 提示而非抛错。
+ * 异步:返回 Promise,manifest 的 async handler 会 adopt,不影响其它分支的同步返回码契约。
+ */
+async function _handleGateway(args = [], options = {}) {
+  const cli = require('../insightsCli');
+  const list = Array.isArray(args) ? args : [];
+  const asJson =
+    (options && (options.json === true || options.json === 'true')) ||
+    list.includes('--json');
+  let type = options && options.type ? String(options.type) : undefined;
+  if (!type) {
+    const i = list.indexOf('--type');
+    if (i >= 0 && list[i + 1]) type = String(list[i + 1]);
+  }
+  const r = await cli.fetchInsights({ query: type ? { type } : {} });
+  if (!r.ok) {
+    printError(r.error);
+    return 1;
+  }
+  if (asJson) console.log(JSON.stringify(r.snapshot, null, 2));
+  else console.log(cli.formatSnapshot(r.snapshot));
+  return 0;
+}
+
+/**
  * @param {string} subCommand
  * @param {string[]} args
  * @param {object} options
  * @param {object} [deps] - { writeEnvPatch } 可注入便于测试
- * @returns {number}
+ * @returns {number|Promise<number>}
  */
 function handleInsights(subCommand, args = [], options = {}, deps = {}) {
   const sub = String(subCommand || '').toLowerCase();
   if (sub === 'help' || options.help) {
-    printInfo('用法: insights [<会话 ID>] | insights list | insights on | insights off');
+    printInfo('用法: insights [<会话 ID>] | insights list | insights on | insights off | insights gateway [--json] [--type routing|masking|quota]');
     return 0;
   }
   if (sub === 'list' || sub === 'ls') {
@@ -137,6 +165,11 @@ function handleInsights(subCommand, args = [], options = {}, deps = {}) {
   }
   if (sub === 'off') {
     return _handleToggle(false, deps);
+  }
+  // 网关事件流是独立于「会话洞见」的能力,必须在「未知 sub 当 sessionId」回退之前拦截,
+  // 否则 `insights gateway` 会被当成读取一个 id="gateway" 的会话。
+  if (sub === 'gateway' || sub === 'gw') {
+    return _handleGateway(args, options);
   }
   if (!sub || sub === 'show' || sub === 'report') {
     // `khy insights` 或 `khy insights show [id]`
@@ -151,9 +184,9 @@ module.exports = {
   [MANIFEST_EXPORT_KEY]: {
     name: 'insights',
     aliases: ['session-insights', '会话洞见'],
-    description: '会话洞见：回顾会话轮次/工具/话题/耗时（对齐 Claude Code /insights）',
-    usage: 'insights [<sessionId>|list]',
-    subCommands: ['list'],
+    description: '会话洞见：回顾会话轮次/工具/话题/耗时（对齐 Claude Code /insights）；gateway 子命令查看网关事件流',
+    usage: 'insights [<sessionId>|list|on|off|gateway]',
+    subCommands: ['list', 'on', 'off', 'gateway'],
     category: 'dev',
     handler: async (parsed) => handleInsights(parsed.subCommand, parsed.args, parsed.options),
   },

@@ -42,10 +42,18 @@ function getDisplayWidthChar(ch) {
   }
 }
 
+function _forceRawThinking() {
+  const v = String(process.env.KHY_SHOW_THINKING_TEXT ?? '').toLowerCase();
+  return v === '1' || v === 'true' || v === 'on' || v === 'yes';
+}
+
 function streamThinkingChunk(text, streamState, c) {
-  // Default: SHOW thinking text, consistent with the TUI — the /thinking toggle is
-  // the single control over whether reasoning is produced+shown. Set
-  // KHY_SHOW_THINKING_TEXT=0/false/off to force-hide regardless of the toggle.
+  // 终端唯一形态：思考折叠成一行 `✻ 思考中…`，结束时替换为
+  // `✻ 思考完成 · Ns`。要逐字暗色流设 KHY_SHOW_THINKING_TEXT=1（内容偏好，
+  // 不是第二套渲染分支）。
+  const collapsed = !_forceRawThinking();
+
+  // Legacy switch: explicitly hide thinking text regardless of the toggle.
   const showThinking = String(process.env.KHY_SHOW_THINKING_TEXT ?? '').toLowerCase();
   if (showThinking === '0' || showThinking === 'false' || showThinking === 'off') {
     return;
@@ -53,6 +61,19 @@ function streamThinkingChunk(text, streamState, c) {
 
   const content = String(text || '').replace(/\r/g, '');
   if (!content) {
+    return;
+  }
+
+  if (collapsed) {
+    if (!streamState._thinkingLen) {
+      streamState._thinkingLen = 0;
+    }
+    streamState._thinkingLen += content.length;
+    if (!streamState.thinkingCollapsed) {
+      process.stdout.write('  ✻ 思考中…');
+      streamState.thinkingCollapsed = true;
+      streamState.thinkingLineOpen = true;
+    }
     return;
   }
 
@@ -99,6 +120,25 @@ function streamThinkingChunk(text, streamState, c) {
 }
 
 function closeThinkingStream(streamState) {
+  if (streamState.thinkingCollapsed) {
+    const c = () => (_chalk ??= require('chalk').default || require('chalk'));
+    const thinkingLen = streamState._thinkingLen || 0;
+    const elapsed = streamState._thinkingStartAt
+      ? Math.round((Date.now() - streamState._thinkingStartAt) / 1000)
+      : 0;
+    const timeStr = elapsed > 0 ? ` · ${elapsed}s` : '';
+    const charStr = thinkingLen > 100 ? ` · ${thinkingLen} 字符` : '';
+    if (thinkingLen > 0) {
+      process.stdout.write(`\r\x1b[K  ${c().dim(`✻ 思考完成${timeStr}${charStr}`)}\n`);
+    } else {
+      process.stdout.write('\r\x1b[K');
+    }
+    streamState.thinkingCollapsed = false;
+    streamState.thinkingLineOpen = false;
+    streamState.thinkingCol = 0;
+    return;
+  }
+
   if (!streamState.thinkingLineOpen) {
     return;
   }

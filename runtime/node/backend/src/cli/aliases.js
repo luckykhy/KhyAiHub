@@ -25,6 +25,14 @@ const ALIAS_MAP = {
   price: { command: 'quote' },
   p: { command: 'quote' },
 
+  // ── 网关事件流（magpie 借鉴：routing/masking/quota live 诊断）──
+  // 注意：`insights`/`诊断` 已被既有「会话洞见」(handlers/insights.js) 占用，
+  // 故网关事件用独立命令 gw-insights 与专属别名，不劫持旧命令。
+  'gw-events': { command: 'gw-insights' },
+  网关事件: { command: 'gw-insights' },
+  网关洞见: { command: 'gw-insights' },
+  事件流: { command: 'gw-insights' },
+
   // ── 回测 ──
   bt: { command: 'backtest' },
   huice: { command: 'backtest' },

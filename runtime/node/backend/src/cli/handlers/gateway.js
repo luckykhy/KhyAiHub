@@ -2729,28 +2729,48 @@ async function handleGatewayResetFailures(args = [], options = {}) {
 // ── ZCode catalog import (T-026) ─────────────────────────────────────────────
 // Maps ZCode desktop's zcode-builtin.json templateRules onto custom providers.
 // Explicit-command only (never on any startup path); merge is idempotent.
+//
+// `--user` 换成读用户自己在 ZCode 里配好的那几家（~/.zcode/v2/provider_config.json）：
+// 带真 key 与真端点，注册完立刻可选可调用 —— 这是「ZCode 里配的模型 khy 也要能用」
+// 的那条路。两条路都只在这个显式命令里跑，绝不挂在启动路径上。
 async function handleGatewayImportZcodeCatalog(args = [], options = {}) {
   const importer = require('../../services/zcodeCatalogImporter');
-  const filePath = String(options.file || args[0] || '').trim();
   const dryRun = Boolean(options['dry-run']);
+  const userMode = Boolean(options.user) || String(args[0] || '') === '--user';
 
   try {
-    const summary = importer.runZcodeCatalogImport({ filePath, dryRun });
+    const summary = userMode
+      ? importer.runZcodeUserImport({
+          filePath: String(options['user-file'] || '').trim(),
+          dryRun,
+        })
+      : importer.runZcodeCatalogImport({ filePath: String(options.file || args[0] || '').trim(), dryRun });
     const { providers, skipped, counts, errors } = summary;
 
     console.log('');
     console.log(
       `  ${ICON_GATEWAY} ${chalk.cyan.bold(
-        dryRun ? 'ZCode 模型清单导入 — 预览（不落盘）' : 'ZCode 模型清单导入'
+        userMode
+          ? `ZCode 已配置 provider 导入${dryRun ? ' — 预览（不落盘）' : ''}`
+          : dryRun
+            ? 'ZCode 模型清单导入 — 预览（不落盘）'
+            : 'ZCode 模型清单导入'
       )}`
     );
     console.log('');
-    printInfo(`清单文件: ${summary.filePath}`);
-    printInfo(
-      `模板供应商 ${counts.templateRules} 家 = 可导入 ${counts.mapped} 家` +
-        ` + 跳过 ${counts.skippedBuiltin + counts.skippedOther} 家；` +
-        `账号套餐类 providerRules ${counts.providerRulesSkipped} 家不导入`
-    );
+    printInfo(`${userMode ? '用户配置' : '清单文件'}: ${summary.filePath}`);
+    if (userMode) {
+      printInfo(
+        `已配置 provider ${counts.providerRules} 家 = 可导入 ${counts.mapped} 家` +
+          `（其中带 key ${counts.withKey} 家） + 跳过 ${counts.skipped} 家`
+      );
+    } else {
+      printInfo(
+        `模板供应商 ${counts.templateRules} 家 = 可导入 ${counts.mapped} 家` +
+          ` + 跳过 ${counts.skippedBuiltin + counts.skippedOther} 家；` +
+          `账号套餐类 providerRules ${counts.providerRulesSkipped} 家不导入`
+      );
+    }
     console.log('');
 
     const rows = providers.map((p) => [

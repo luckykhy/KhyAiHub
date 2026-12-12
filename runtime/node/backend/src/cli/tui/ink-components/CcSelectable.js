@@ -23,7 +23,7 @@ function CcSelectableList({
   onSelect,
   onCancel,
   filterable = false,
-  emptyMessage = 'No items',
+  emptyMessage = '暂无选项',
   indent = 2,
 }) {
   const [filter, setFilter] = React.useState('');
@@ -121,6 +121,17 @@ function CcMultiSelectList({
     if (key.escape) onCancel?.();
   });
 
+  if (items.length === 0) {
+    return (
+      React.createElement(Box, { flexDirection: 'column', borderStyle: 'single', borderColor: '#374151', padding: 1 },
+        React.createElement(Text, { color: '#6B7280' }, '暂无选项'),
+        React.createElement(Box, { height: 1 }),
+        React.createElement(Text, { color: '#6B7280', dimColor: true },
+          '空格切换  回车确认  Esc 取消'),
+      )
+    );
+  }
+
   return (
     React.createElement(Box, { flexDirection: 'column', borderStyle: 'single', borderColor: '#00D4D4', padding: 1 },
       ...items.map((item, i) => {
@@ -190,7 +201,7 @@ function CcPermissionPrompt({
       }),
       React.createElement(Box, { height: 1 }),
       React.createElement(Text, { color: '#6B7280', dimColor: true },
-        'Esc to cancel' + (danger ? ' · Tab to amend' : '')),
+        'Esc to cancel'),
     )
   );
 }
