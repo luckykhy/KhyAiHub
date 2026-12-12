@@ -356,6 +356,17 @@
   <script>
     const API_BASE = 'http://localhost:3000/api/trading-agents';
 
+    // 转义进入 innerHTML 的动态值，避免 XSS
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
+
     // 检查模型状态
     async function checkModelStatus() {
       try {
@@ -367,7 +378,7 @@
           
           let html = `
             <div style="margin-bottom: 15px;">
-              <strong>${message}</strong>
+              <strong>${escapeHtml(message)}</strong>
               <span style="color: #666; margin-left: 10px;">(${trainedModels}/${totalModels})</span>
             </div>
             <div class="model-grid">
@@ -387,8 +398,8 @@
             const status = exists ? '✓ 已训练' : '✗ 未训练';
             html += `
               <div class="model-item ${className}">
-                <div class="model-name">${modelNames[key] || key}</div>
-                <div class="model-status">${status}</div>
+                <div class="model-name">${escapeHtml(modelNames[key] || key)}</div>
+                <div class="model-status">${escapeHtml(status)}</div>
               </div>
             `;
           }
@@ -409,7 +420,7 @@
         document.getElementById('modelStatus').innerHTML = `
           <div class="error">
             ✗ 无法连接到后端服务，请确保后端已启动！<br>
-            错误: ${error.message}
+            错误: ${escapeHtml(error.message)}
           </div>
         `;
       }
@@ -437,7 +448,7 @@
         <div class="result-card">
           <div class="loading">
             <div class="spinner"></div>
-            <p>正在使用ML模型分析 ${stockCode}...</p>
+            <p>正在使用ML模型分析 ${escapeHtml(stockCode)}...</p>
           </div>
         </div>
       `;
@@ -465,7 +476,7 @@
         document.getElementById('resultContainer').innerHTML = `
           <div class="result-card">
             <div class="error">
-              ✗ 分析失败: ${error.message}
+              ✗ 分析失败: ${escapeHtml(error.message)}
             </div>
           </div>
         `;
@@ -487,11 +498,11 @@
         <div class="result-card">
           <div class="result-header">
             <div class="result-title">
-              ${data.stockCode} 分析报告
+              ${escapeHtml(data.stockCode)} 分析报告
               ${isMLPowered ? '<span style="color: #28a745; font-size: 14px; margin-left: 10px;">ML驱动</span>' : ''}
             </div>
             <div class="recommendation ${recommendationClass}">
-              ${data.recommendation}
+              ${escapeHtml(data.recommendation)}
             </div>
           </div>
 
@@ -507,7 +518,7 @@
           </div>
 
           <div class="summary">
-            ${data.summary}
+            ${escapeHtml(data.summary)}
           </div>
 
           <h3 style="margin-bottom: 15px; color: #333;">智能体分析详情</h3>
@@ -523,18 +534,18 @@
         html += `
           <div class="agent-card">
             <div class="agent-header">
-              <div class="agent-name">${agent.agentName}</div>
-              <div class="agent-score">${agent.score}/10</div>
+              <div class="agent-name">${escapeHtml(agent.agentName)}</div>
+              <div class="agent-score">${escapeHtml(agent.score)}/10</div>
             </div>
             <div style="font-size: 12px; color: #999; margin-bottom: 8px;">
               置信度: ${agentConfidence}%
             </div>
-            <div class="agent-analysis">${agent.analysis}</div>
+            <div class="agent-analysis">${escapeHtml(agent.analysis)}</div>
             ${agent.keyFindings && agent.keyFindings.length > 0 ? `
               <div class="key-findings">
                 <div class="key-findings-title">关键发现:</div>
                 ${agent.keyFindings.map(finding => `
-                  <div class="finding-item">${finding}</div>
+                  <div class="finding-item">${escapeHtml(finding)}</div>
                 `).join('')}
               </div>
             ` : ''}

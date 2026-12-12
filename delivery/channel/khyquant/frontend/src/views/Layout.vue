@@ -37,6 +37,8 @@
               v-show="!item.adminOnly || isAdmin"
               :key="item.path"
               :index="item.path"
+              :aria-label="item.label"
+              :title="item.label"
               :class="{ 'admin-only-item': item.adminOnly }"
             >
               <el-icon><component :is="item.icon" /></el-icon>
@@ -123,7 +125,13 @@
     
     <div
       class="header-toggle-btn"
+      role="button"
+      tabindex="0"
+      aria-label="折叠或展开顶部栏"
+      :aria-expanded="!isHeaderCollapsed"
       @click="toggleHeader"
+      @keydown.enter.prevent="toggleHeader"
+      @keydown.space.prevent="toggleHeader"
     >
       <el-icon>
         <ArrowDownBold v-if="isHeaderCollapsed" />
@@ -310,6 +318,12 @@ onUnmounted(() => {
 
 .header-toggle-btn:hover .el-icon {
   color: var(--khy-white);
+}
+
+.header-toggle-btn:focus-visible {
+  outline: 2px solid var(--khy-primary);
+  outline-offset: 2px;
+  background: linear-gradient(135deg, var(--khy-primary) 0%, #2d7dd2 100%);
 }
 
 .header-content {
