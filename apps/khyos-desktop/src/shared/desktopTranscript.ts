@@ -10,8 +10,10 @@ import {
   classifyDesktopUserMessage,
   sanitizeDesktopToolInput,
   sanitizeDesktopToolResultText,
+  stripModelOnlyControlTags,
   stripModelOnlyControlText,
 } from './desktopDisplaySafety.ts'
+import { sanitizeToolDiff, type ToolDiff } from './toolDiff.ts'
 
 export const DESKTOP_TRANSCRIPT_VERSION = 1 as const
 
@@ -39,6 +41,8 @@ export interface DesktopTokenUsage {
 
 export interface DesktopContextMetadata {
   model?: string
+  /** 模型来源（池/适配器名），与裸名 model 分列，避免前缀混进模型名。 */
+  modelSource?: string
   provider?: string
   adapter?: string
   contextWindow?: number
@@ -88,6 +92,8 @@ export type DesktopTranscriptEvent =
       startedAt: number
       completedAt?: number
       authoritative?: boolean
+      /** 写入类工具的红绿改动。转录里只留 rows（全文由 sanitize 丢弃），回放可用。 */
+      diff?: ToolDiff
     })
   | (DesktopEventBase & { kind: 'context'; context: DesktopContextMetadata })
   | (DesktopEventBase & {
@@ -144,7 +150,9 @@ export function sanitizeDesktopTranscriptForDisplay(value: unknown): DesktopTurn
       at: numberOrUndefined(event.at) ?? 0,
     }
     if (event.kind === 'text' || event.kind === 'thinking') {
-      const text = cleanDisplayText(event.text)
+      // Edges of a streamed event carry the whitespace between neighbouring deltas,
+      // so only control blocks are stripped here; the projection trims the ends.
+      const text = stripModelOnlyControlTags(event.text)
       if (text) events.push({ ...base, kind: event.kind, text })
     } else if (event.kind === 'reset') {
       events.push({ ...base, kind: 'reset', target: 'content', ...(event.reason ? { reason: cleanDisplayText(event.reason) } : {}) })
@@ -163,6 +171,7 @@ export function sanitizeDesktopTranscriptForDisplay(value: unknown): DesktopTurn
         })
       }
     } else if (event.kind === 'tool' && typeof event.toolCallId === 'string' && typeof event.name === 'string') {
+      const diff = sanitizeToolDiff(event.diff, { keepContent: false })
       events.push({
         ...base,
         kind: 'tool',
@@ -174,6 +183,7 @@ export function sanitizeDesktopTranscriptForDisplay(value: unknown): DesktopTurn
           : 'cancelled',
         ...(event.result ? { result: clip(sanitizeDesktopToolResultText(event.result), TOOL_RESULT_MAX) } : {}),
         ...(event.error ? { error: clip(sanitizeDesktopToolResultText(event.error), TOOL_ERROR_MAX) } : {}),
+        ...(diff ? { diff } : {}),
         startedAt: numberOrUndefined(event.startedAt) ?? base.at,
         ...(numberOrUndefined(event.completedAt) !== undefined ? { completedAt: numberOrUndefined(event.completedAt) } : {}),
       })
@@ -256,6 +266,7 @@ export interface DesktopTranscriptProjection {
     error?: string
     startedAt: number
     completedAt?: number
+    diff?: ToolDiff
   }>
 }
 
@@ -306,6 +317,39 @@ function cleanDisplayText(value: unknown): string {
   return stripModelOnlyControlText(value)
 }
 
+const squashWhitespace = (value: string) => value.replace(/\s+/g, '')
+
+// Below this many characters a finished copy cannot be told from a repeated token.
+const RESTATED_COPY_MIN_CHARS = 12
+
+/**
+ * Text streamed for the message being written: the events of one kind back to
+ * the last tool call or reset. Status lines in between do not split a message.
+ */
+function streamedMessageText(events: DesktopTranscriptEvent[], kind: 'text' | 'thinking'): string {
+  let text = ''
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]
+    if (event.kind === kind) text = event.text + text
+    else if (event.kind !== 'narration' && event.kind !== 'context' && event.kind !== 'turn_phase') break
+  }
+  return text
+}
+
+/**
+ * True when an incoming event repeats the text streamed so far instead of
+ * continuing it: the finished copy of a message follows its deltas and starts
+ * with everything they produced. Copy and deltas must stay separate events so
+ * the projection can drop one of them; merging them glued the two into a
+ * sentence nobody wrote.
+ */
+function restatesStreamedText(streamed: string, incoming: string): boolean {
+  const next = squashWhitespace(incoming)
+  if (next.length < RESTATED_COPY_MIN_CHARS) return false
+  const have = squashWhitespace(streamed)
+  return have.length >= RESTATED_COPY_MIN_CHARS && next.startsWith(have)
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -343,7 +387,7 @@ export function sanitizeDesktopContextMetadata(value: unknown): DesktopContextMe
   const rec = asRecord(value)
   if (!rec) return null
   const out: DesktopContextMetadata = {}
-  for (const key of ['model', 'provider', 'adapter'] as const) {
+  for (const key of ['model', 'modelSource', 'provider', 'adapter'] as const) {
     const s = stringOrUndefined(cleanDisplayText(rec[key]))
     if (s) out[key] = s
   }
@@ -433,7 +477,7 @@ export function normalizeDesktopChunk(
 ): DesktopTranscriptEvent | null {
   const base = baseEvent(ctx.turnId, ctx.seq, ctx.at)
   if (typeof chunk === 'string') {
-    const text = cleanDisplayText(chunk)
+    const text = stripModelOnlyControlTags(chunk)
     return text ? { ...base, kind: 'text', text } : null
   }
   const rec = asRecord(chunk)
@@ -441,12 +485,12 @@ export function normalizeDesktopChunk(
   const type = String(rec.type || '').trim().toLowerCase()
 
   if (type === 'text' || (!type && typeof rec.text === 'string')) {
-    const text = cleanDisplayText(rec.text)
+    const text = stripModelOnlyControlTags(rec.text)
     return text ? { ...base, kind: 'text', text } : null
   }
   if (type === 'thinking') {
     const text = typeof rec.text === 'string' ? rec.text : String(rec.thinking || '')
-    const clean = stripModelOnlyControlText(text)
+    const clean = stripModelOnlyControlTags(text)
     return clean ? { ...base, kind: 'thinking', text: clean } : null
   }
   if (type === 'reset') {
@@ -509,6 +553,8 @@ export function normalizeDesktopChunk(
     if (!toolCallId || !name) return null
     const failed = toolFailed(rec) || toolFailed(rec.result)
     const text = sanitizeDesktopToolResultText(rec.result ?? rec.content ?? rec.error)
+    // 全文不进转录：rows 足够回放红绿视图，before/after 内容留在实时通道。
+    const diff = sanitizeToolDiff(rec.diff, { keepContent: false })
     return {
       ...base,
       kind: 'tool',
@@ -519,6 +565,7 @@ export function normalizeDesktopChunk(
       startedAt: numberOrUndefined(rec.startedAt) ?? ctx.at,
       completedAt: ctx.at,
       ...(failed ? { error: clip(text, TOOL_ERROR_MAX) } : { result: clip(text, TOOL_RESULT_MAX) }),
+      ...(diff ? { diff } : {}),
       ...(ctx.authoritativeTool ? { authoritative: true } : {}),
     }
   }
@@ -595,7 +642,12 @@ export function reduceDesktopTranscriptEvent(
 ): DesktopTurnTranscript {
   if (event.kind === 'text' || event.kind === 'thinking') {
     const last = transcript.events[transcript.events.length - 1]
-    if (last && last.kind === event.kind && last.turnId === event.turnId) {
+    if (
+      last &&
+      last.kind === event.kind &&
+      last.turnId === event.turnId &&
+      !restatesStreamedText(streamedMessageText(transcript.events, event.kind), event.text)
+    ) {
       last.text += event.text
       return transcript
     }
@@ -611,6 +663,7 @@ export function reduceDesktopTranscriptEvent(
       if (event.result !== undefined) existing.result = event.result
       if (event.error !== undefined) existing.error = event.error
       if (event.completedAt !== undefined) existing.completedAt = event.completedAt
+      if (event.diff !== undefined) existing.diff = event.diff
       return transcript
     }
   }
@@ -716,10 +769,35 @@ function curateNarration(
   return kept
 }
 
+/**
+ * Fold one streamed text event into the visible text of the assistant message
+ * being streamed. The finished copy of a message arrives after its deltas and
+ * repeats them (whitespace aside), so it supersedes the streamed text; anything
+ * else continues it.
+ */
+function mergeStreamedText(current: string, incoming: string): string {
+  if (!current) return incoming
+  const have = squashWhitespace(current)
+  const next = squashWhitespace(incoming)
+  if (!next) return current + incoming
+  if (have.length >= RESTATED_COPY_MIN_CHARS && next.startsWith(have)) return incoming
+  if (next.length >= 20 && have.includes(next)) return current
+  return current + incoming
+}
+
+function joinParagraphs(head: string, tail: string): string {
+  const body = tail.trim()
+  if (!body) return head
+  return head ? `${head.trimEnd()}\n\n${body}` : body
+}
+
 export function projectDesktopTranscript(
   transcript: DesktopTurnTranscript,
 ): DesktopTranscriptProjection {
+  // `tail` is the visible text of the assistant message being streamed; a tool
+  // call ends that message, so the text ahead of it moves into `content`.
   let content = ''
+  let tail = ''
   let reasoning = ''
   let context: DesktopContextMetadata | undefined
   const narration: DesktopTranscriptProjection['narration'] = []
@@ -727,19 +805,31 @@ export function projectDesktopTranscript(
   let finalText = ''
   let terminalNotice = ''
   let previousKind: DesktopTranscriptEvent['kind'] | null = null
+  // A turn that exposes a reasoning channel has already shown its process. Text
+  // streamed before a tool call is that same process (models routinely restate
+  // their plan in `content` before emitting tool_use), not the answer — the
+  // answer is what streams after the last tool result. Pre-tool text is held
+  // aside here and folded into `assistant_preface` at the end when the turn did
+  // expose a reasoning channel; a turn without one keeps the legacy behavior of
+  // showing the preamble as part of the answer.
+  const preToolText: Array<{ id: string; text: string; at: number }> = []
 
   for (const event of transcript.events) {
     if (event.kind === 'reset') {
       content = ''
+      tail = ''
       reasoning = ''
+      preToolText.length = 0
     } else if (event.kind === 'text') {
-      content += cleanDisplayText(event.text)
+      tail = mergeStreamedText(tail, event.text)
     } else if (event.kind === 'thinking') {
-      const incoming = stripModelOnlyControlText(event.text)
+      const incoming = stripModelOnlyControlTags(event.text)
       if (incoming) {
-        if (reasoning && incoming.startsWith(reasoning)) {
+        const have = squashWhitespace(reasoning)
+        const next = squashWhitespace(incoming)
+        if (have.length >= RESTATED_COPY_MIN_CHARS && next.startsWith(have)) {
           reasoning = incoming
-        } else if (!(incoming.length >= 20 && reasoning.endsWith(incoming))) {
+        } else if (!(next.length >= 20 && have.endsWith(next))) {
           if (reasoning && previousKind !== 'thinking' && !reasoning.endsWith('\n\n')) reasoning += '\n\n'
           reasoning += incoming
         }
@@ -761,6 +851,12 @@ export function projectDesktopTranscript(
         })
       }
     } else if (event.kind === 'tool') {
+      content = joinParagraphs(content, tail)
+      tail = ''
+      if (content.trim()) {
+        preToolText.push({ id: `${event.id}:preface`, text: content, at: event.at })
+        content = ''
+      }
       const prior = tools.get(event.toolCallId)
       tools.set(event.toolCallId, {
         id: event.toolCallId,
@@ -771,6 +867,7 @@ export function projectDesktopTranscript(
         error: event.error ? clip(sanitizeDesktopToolResultText(event.error), TOOL_ERROR_MAX) : undefined,
         startedAt: event.startedAt,
         completedAt: event.completedAt,
+        ...(event.diff ? { diff: event.diff } : {}),
       })
       if (prior?.status === 'running' && event.status !== 'running' && !event.completedAt) {
         const current = tools.get(event.toolCallId)
@@ -790,17 +887,47 @@ export function projectDesktopTranscript(
     previousKind = event.kind
   }
 
+  if (preToolText.length > 0) {
+    if (reasoning) {
+      for (const entry of preToolText) {
+        narration.push({
+          id: entry.id,
+          source: 'assistant_preface',
+          text: clip(entry.text, NARRATION_TEXT_MAX),
+          at: entry.at,
+        })
+      }
+    } else {
+      // No reasoning channel: the pre-tool text is ordinary assistant prose and
+      // stays in the answer, byte-identical to the historical concatenation.
+      content = `${preToolText.map((entry) => entry.text).join('')}${content}`
+    }
+  }
+
   if (finalText) {
+    const finalWs = squashWhitespace(finalText)
+    const tailWs = squashWhitespace(tail)
+    // Body streamed so far, pre-tool paragraphs included: the finished copy may
+    // restate the whole thing, not just the text after the last tool call.
+    const bodyWs = squashWhitespace(content) + tailWs
     if (tools.size === 0) {
       // A no-tool turn has one authoritative answer. Streamed text may contain
       // an earlier draft or redrive response; keep it out of the final body.
       content = finalText
-    } else if (!content) content = finalText
-    else if (finalText.startsWith(content)) content = finalText
-    else if (!content.startsWith(finalText) && !content.includes(finalText)) {
-      content = `${content}\n\n${finalText}`
+      tail = ''
+    } else if (bodyWs && finalWs.startsWith(bodyWs)) {
+      // The finished answer supersedes everything streamed for it, whitespace
+      // differences included; keeping the old body would show it twice.
+      content = finalText
+      tail = ''
+    } else if (!tailWs || finalWs.startsWith(tailWs)) {
+      tail = finalText
+    } else if (!bodyWs.includes(finalWs)) {
+      content = joinParagraphs(content, tail)
+      tail = finalText
     }
   }
+  content = joinParagraphs(content, tail)
   if (
     terminalNotice &&
     terminalNotice !== finalText &&
@@ -816,7 +943,7 @@ export function projectDesktopTranscript(
 
   return {
     content,
-    reasoning,
+    reasoning: reasoning.trim(),
     context,
     narration: curateNarration(narration, content),
     tools: [...tools.values()],
@@ -855,7 +982,8 @@ export function compactDesktopTranscript(
     if (
       (event.kind === 'text' || event.kind === 'thinking') &&
       last &&
-      last.kind === event.kind
+      last.kind === event.kind &&
+      !restatesStreamedText(streamedMessageText(events, event.kind), event.text)
     ) {
       last.text += event.text
       continue
@@ -874,7 +1002,8 @@ export function desktopTranscriptToLegacyArtifacts(transcript: DesktopTurnTransc
   const toolCalls: unknown[] = []
   for (const event of compactDesktopTranscript(transcript).events) {
     if (event.kind === 'text' || event.kind === 'thinking') {
-      timeline.push({ type: event.kind, text: event.text })
+      const text = cleanDisplayText(event.text)
+      if (text) timeline.push({ type: event.kind, text })
     } else if (event.kind === 'tool') {
       const summary = {
         seq: toolCalls.length + 1,

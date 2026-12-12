@@ -17,12 +17,24 @@ import { MAX_INDEX_DEPTH, MAX_INDEX_FILES, SKIP_DIRS, TEXT_EXTS } from './editor
 import { ptyCreate, ptyWrite, ptyResize, ptyKill, disposeAllPtys } from './ptyHost'
 import { createRemoteHub, type RemoteHub } from './remote/index'
 import { createAiRequestLifecycle, type AiRequestSettlement } from './aiRequestLifecycle'
+import { createAiStallWatchdog, stallErrorCode, stallErrorMessage } from './aiStallWatchdog'
 import { createHostSupervisor, type HostSupervisor } from './hostSupervisor'
+import { createGatewayTray, type GatewayTray } from './gatewayTray'
+import { proxyStatus, stopProxy, ensureProxyRunning } from './keyManager/proxyStatus'
+import {
+  createGatewayWatchdog,
+  registerGatewayWatchdog,
+  type GatewayWatchdog,
+} from './keyManager/gatewayWatchdog'
+import { claudeSlotsNeedGateway, readClaudeTransport } from './keyManager/claudeCodeModels'
+import { classifyWatchdogEvent } from './trayNotify'
 import { createAmoonHub, resolveBridgeRoot, type AmoonHub } from './amoon/index'
 import { handleAmooSecretaryHostMessage, installAmooSecretaryBridge, releaseAmooSecretary } from './amooSecretaryBridge'
 import { createAgentbusHub, type AgentbusHub } from './agentbus/index'
 import { installAgentbusBridge } from './agentbusBridge'
-import { getSettingsStore, setSetting, getTheme, setTheme } from './settingsStore'
+import { getSettingsStore, setSetting, getTheme, setTheme, getFreshSetting, compareAndSetUsageMonthlyTokenLimit } from './settingsStore.ts'
+import { applyLoginAtLoginSetting, isLoginItemSupported } from './loginItem.ts'
+import { createUsageThresholdTransactions } from './usageThresholdTransactions'
 import { getDataHome, baseHomeFile, dataHomeFile, _resetDataHomeCache } from './keyManager/keyStore'
 import {
   getAutomations,
@@ -74,12 +86,17 @@ import {
   deleteIndex,
 } from './indexStore'
 import { queryMdAssociation, applyMdAssociation } from './fileAssociation'
+import { listSessionsDirect, warmSessionCatalog } from './sessionCatalog'
 import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 // ZCode has a frameless window with NO native menu bar: all actions live in a
 // custom top-right "窗口菜单" dropdown (ZC-ALIGN-002 L 区实测 12 项). The native
 // application menu is therefore unset; accelerators (Ctrl+N/O) move to renderer.
 const nodeRequire = createRequire(import.meta.url)
+const usageThresholdTransactions = createUsageThresholdTransactions({
+  getCurrent: () => getFreshSetting('usageMonthlyTokenLimit'),
+  compareAndSet: compareAndSetUsageMonthlyTokenLimit,
+})
 
 // 桌面端调后端模块（serviceDefaults / downloadsCatalog）时的仓库根。开发态从
 // out/main 上溯四级（out/main → out → khyos-desktop → apps → <repo>），装着
@@ -119,17 +136,25 @@ const isAllowedExternalUrl = (raw: string): boolean => {
 //     默认禁用 SwiftShader，没有这条，没显卡的机器直接没有 WebGL。
 //   · `ignore-gpu-blocklist` —— 允许在驱动被列入黑名单的机器上启用 GPU。
 //   · `in-process-gpu` —— GPU 进程并入主进程，少一层 IPC，Windows 上更稳。
-//   · `disable-gpu-sandbox` + `disable-gpu-compositing` —— **保留**：这两个是
-//     为了消掉 gpu_channel_manager 的 "Failed to create shared context" 噪音，
-//     去掉会刷屏。
+//   · `disable-gpu-sandbox` —— 为了消掉 gpu_channel_manager 的 "Failed to
+//     create shared context" 噪音。这两条**默认不再开启**（见下方 SECURITY），
+//     仅 KHY_GPU_UNSAFE=1 时回退。
+//   · `disable-gpu-compositing` —— **保留**：只关合成器路径，不牵涉进程隔离。
 //   · `disk-cache-dir` —— 指向可写的临时目录，避免 GPUCache ACCESS_DENIED。
 //
 // ⚠ 不要加 `use-angle=swiftshader`：那会把**所有**渲染强行拉到软件光栅化，
 // 有显卡的机器也要走 SwiftShader，白白慢一截。这里只放开兜底，不强制降级。
+//
+// SECURITY: in-process-gpu + disable-gpu-sandbox remove Chromium 的进程隔离边界
+// （webview/渲染层漏洞会直接落到主进程特权上下文）。默认恢复隔离；只有确实被
+// "Failed to create shared context" 噪音卡住的机器才需要显式设 KHY_GPU_UNSAFE=1
+// 回到旧行为。
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 app.commandLine.appendSwitch('ignore-gpu-blocklist')
-app.commandLine.appendSwitch('in-process-gpu')
-app.commandLine.appendSwitch('disable-gpu-sandbox')
+if (String(process.env.KHY_GPU_UNSAFE || '') === '1') {
+  app.commandLine.appendSwitch('in-process-gpu')
+  app.commandLine.appendSwitch('disable-gpu-sandbox')
+}
 app.commandLine.appendSwitch('disable-gpu-compositing')
 // CacheDir default is the user profile; when running from a read-only / portable
 // drive the cache files can be locked → GPUCache ACCESS_DENIED. Point the disk
@@ -188,6 +213,8 @@ let hostProcess: ReturnType<typeof fork> | null = null
 // host 冷启动看护（P1-4）：异常退出后按 1s→2s→4s→8s→16s→30s 退避重启，
 // 连续失败 5 次 park（只有用户显式动作解 park）；应用退出/窗口全关时不重启。
 let hostSupervisor: HostSupervisor | null = null
+let gatewayWatchdog: GatewayWatchdog | null = null
+let gatewayTray: GatewayTray | null = null
 let appQuitting = false
 // 主窗是否曾经创建过：区分「还没开窗」与「窗口全关了」（后者不许重启 host）。
 let windowCreatedOnce = false
@@ -268,6 +295,78 @@ function gitPanelFollowsWorkspace(): boolean {
 // 之外，但用户要能在文件树里看到它才打得开 —— readTree 顺手登记，写通道据此
 // 放行；消息引用一个从没展开过的仓外路径，仍然只读、不可写。
 const browsedTreeRoots = new Set<string>()
+
+// 本会话经系统对话框**由用户亲手选择**的根目录。渲染层提交的任意字符串不在此
+// 集合内 —— 它是「用户意图」的唯一可信来源，文件树与写通道据此放行。
+const dialogPickedRoots = new Set<string>()
+// 本会话经系统文件选择框选过的单个文件（图片灯箱允许预览它们，即便在工作区外）。
+const dialogPickedFiles = new Set<string>()
+
+/** 词法包含判断（win32 下 path.relative 大小写不敏感）。 */
+function isPathInside(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child)
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel))
+}
+
+/**
+ * 特权 IPC 的调用方必须是主窗口渲染进程。webview / 其它 webContents 一律拒绝，
+ * 避免「被嵌入的页面 → 任意文件读写」这条放大链。
+ */
+function isMainWindowSender(event: { sender: { id: number } }): boolean {
+  try {
+    return mainWindow !== null && !mainWindow.isDestroyed() && event.sender.id === mainWindow.webContents.id
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 可信工作区根：当前工作区 ∪ 设置里的 MRU/项目 ∪ 本会话对话框选择的目录。
+ * 与 editorWritableRoots 的差别是**不包含 browsedTreeRoots** —— 后者由渲染层
+ * 的 readTree 参数驱动，不能用来证明自己的可信度。
+ */
+async function trustedWorkspaceRoots(): Promise<Set<string>> {
+  const roots = new Set<string>([await getWorkspaceRoot()])
+  try {
+    const settings = await getSettingsStore()
+    const recent = settings.desktopRecentWorkspaces
+    if (Array.isArray(recent)) {
+      for (const entry of recent) {
+        if (typeof entry === 'string' && entry.trim()) roots.add(path.resolve(entry.trim()))
+      }
+    }
+    const projects = settings.desktopProjects
+    if (Array.isArray(projects)) {
+      for (const entry of projects) {
+        const p = (entry as { path?: unknown } | null)?.path
+        if (typeof p === 'string' && p.trim()) roots.add(path.resolve(p.trim()))
+      }
+    }
+  } catch {
+    /* fail-soft: 至少还有当前工作区与对话框选择过的根 */
+  }
+  for (const picked of dialogPickedRoots) roots.add(picked)
+  return roots
+}
+
+/** Composer 粘贴落盘的 spool 目录（与 GPUCache 同族，放在系统临时目录）。 */
+function clipboardSpoolDir(): string {
+  return path.join(os.tmpdir(), 'KhyOS-Desktop', 'clipboard')
+}
+
+/** realpath 版包含判断：词法前缀拦不住 junction/symlink 指向外部。 */
+async function isInsideTrustedRoots(realTarget: string, roots: Set<string>): Promise<boolean> {
+  for (const root of roots) {
+    let realRoot = root
+    try {
+      realRoot = await fs.promises.realpath(root)
+    } catch {
+      /* 根不存在：退回词法值 */
+    }
+    if (isPathInside(realTarget, realRoot)) return true
+  }
+  return false
+}
 
 async function editorWritableRoots(): Promise<Set<string>> {
   const roots = new Set<string>([await getWorkspaceRoot(), ...browsedTreeRoots])
@@ -357,6 +456,32 @@ const ACTIVITY_TIMEOUT_ENABLED = /^(1|true|on|yes)$/i.test(
 )
 const AI_REQUEST_ABSOLUTE_MS = AI_REQUEST_TIMEOUT_MS * 2
 
+// 静默看门狗（默认开）：上面两条时限（墙钟 300s / 网关首包 300s）之间**一次事件
+// 都没有**，用户在 5 分钟里只看到「已等 Ns」，这就是「模型总是没响应」的体感。
+// 这里按阶段给静默定上限——首 token 120s、已开始输出后空闲 180s，到点立刻
+// abort 上游并结算成一次可重试的失败（文案见 stallErrorMessage）。
+// 阈值可用 KHY_DESKTOP_FIRST_TOKEN_TIMEOUT_MS / KHY_DESKTOP_STREAM_IDLE_TIMEOUT_MS
+// 调，KHY_DESKTOP_STALL_WATCHDOG=0 关掉整条机制。
+const aiStallWatchdog = createAiStallWatchdog({
+  onStall: (fire) => {
+    // 墙钟超时 / 窗口关闭 / host 退出都可能先一步把请求结算掉，而看门狗的计时器
+    // 未必来得及摘 —— 这里的在途判定是最后一道闸：请求已结束就只当无事发生，
+    // 不再朝 host 发一次多余的 abort（host 侧虽然幂等，但会污染「用户主动停止」的日志）。
+    if (!aiRequests.has(fire.id)) return
+    // 结算前先 abort：host 收到 ai.abort 才会真的掐掉上游连接；顺序反了会留下
+    // 一个「界面已失败、模型还在跑」的幽灵回合（与 aiRequestLifecycle.expire 同一条纪律）。
+    abortHostAiRequest(fire.id)
+    const settled = aiRequests.settle(fire.id, {
+      ok: false,
+      code: stallErrorCode(fire),
+      error: stallErrorMessage(fire),
+    })
+    if (!settled) return
+    // 渲染层不需要额外通知：错误文案就是这次 invoke 的结算结果，会落在
+    // 那条助手消息的错误态上（错误卡自带「重试」按钮）。
+  },
+})
+
 function abortHostAiRequest(id: string): void {
   if (!hostProcess?.connected) return
   try {
@@ -367,6 +492,75 @@ function abortHostAiRequest(id: string): void {
 }
 // Pending session.list requests: id → resolver.
 const pendingSessionList = new Map<string, { resolve: (v: unknown) => void }>()
+
+// 会话列表的 host 往返超时（单次，**不含重试**）。
+//
+// 这个值必须严格小于渲染层安全网（sessionListLoad.ts 的 SESSION_LIST_TIMEOUT_MS），
+// 且 main 绝不能在超时后再串行跑一遍：此前 main 是「20s 超时 + 再跑一遍」，
+// 于是 IPC 要 40s 才 settle，而渲染层 25s 就判「host 无响应」并开始自己的
+// 退避重试 —— 上一笔还卡在 main 里，新一笔又进来，请求越堆越深，侧栏永远转圈
+// （2026-12-09 实测：host 工作集被系统整段换出到 16KB，唤醒本身就要十几秒）。
+//
+// 现在：main 只做一次转发，12s 不响就如实失败；重试节奏只有渲染层一个真源，
+// 换出场景下第一次失败后 1.2s 的第二次请求通常已经打醒 host，毫秒级返回。
+const SESSION_LIST_TIMEOUT_MS = 12_000
+
+// 会话列表单飞槽：同一时刻只允许一笔 host 往返（见 session:list 的注释）。
+// 记 startedAt 是为了在主进程被同步活卡住、旧 promise 迟迟不 settle 时，
+// 超过 2× 预算就当僵死换掉 —— 否则一个僵尸槽会粘死后续每一次重试。
+let sessionListInFlight: {
+  promise: Promise<{ ok: boolean; sessions?: unknown[]; error?: string }>
+  startedAt: number
+} | null = null
+
+/** 一次 host 往返。失败一律如实返回，不在这里重试 —— 重试真源在渲染层。 */
+function runSessionListOnce(
+  limit?: number,
+): Promise<{ ok: boolean; sessions?: unknown[]; error?: string }> {
+  if (!hostProcess || !hostProcess.connected) {
+    return Promise.resolve({
+      ok: false,
+      sessions: [],
+      error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试`,
+    })
+  }
+  const id = `sess_list_${Date.now()}_${++aiSeq}`
+  const hostPid = hostProcess.pid
+  const timeoutSec = Math.round(SESSION_LIST_TIMEOUT_MS / 1000)
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingSessionList.delete(id)
+      // 规则 2.2：问题 + 原因 + 建议。刻意点出「可能被系统换出」——
+      // 这正是本机实测到的形态（host 工作集 16KB / 页面文件 137MB），
+      // 此时第二笔请求几乎必然打醒它，所以建议是「立刻重试」而不是「重启」。
+      resolve({
+        ok: false,
+        sessions: [],
+        error:
+          `会话列表读取超时：host 进程（pid ${hostPid}）${timeoutSec} 秒内没有响应，` +
+          '常见原因是它被系统换出到磁盘后正在调页。请点「重试」再发一次；' +
+          `连续失败再重启 ${APP_BRAND_NAME} Desktop`,
+      })
+    }, SESSION_LIST_TIMEOUT_MS)
+    pendingSessionList.set(id, {
+      resolve: (v: unknown) => {
+        clearTimeout(timer)
+        resolve(v as { ok: boolean; sessions?: unknown[]; error?: string })
+      },
+    })
+    try {
+      hostProcess!.send({ type: 'session.list', id, limit: typeof limit === 'number' ? limit : 50 })
+    } catch (error) {
+      clearTimeout(timer)
+      pendingSessionList.delete(id)
+      resolve({
+        ok: false,
+        sessions: [],
+        error: `转发会话列表请求失败：${String((error as Error)?.message || error)}，请点「重试」`,
+      })
+    }
+  })
+}
 const pendingFamilyVault = new Map<string, { resolve: (v: FamilyVaultResult) => void; timer: NodeJS.Timeout }>()
 let familyVaultSeq = 0
 
@@ -387,11 +581,6 @@ function requestFamilyVault(payload: FamilyVaultRequest): Promise<FamilyVaultRes
 // Pending sessionGroup.* requests: id → resolver（分组操作共用一张表）。
 const pendingSessionGroup = new Map<string, { resolve: (v: unknown) => void }>()
 
-// 会话列表的 host 往返超时。15s 是从「host 冷启动要同步 require 一堆后端模块」
-// 的年代留下来的：首次请求要付这笔冷启动成本，容易踩线。现在 host 在启动后
-// 主动热身（见 host/index.ts 的 warmUpHostModules），这里的超时只兜真正的
-// 卡死，所以给到 20s；超时后 main 还会自动重试一次。
-const SESSION_LIST_TIMEOUT_MS = 20_000
 // 分组是纯本地 SQLite 操作，应当毫秒级返回 —— 10s 超时足够宽松。
 const SESSION_GROUP_TIMEOUT_MS = 10_000
 // Pending session.create requests: id → resolver.
@@ -406,6 +595,31 @@ const pendingUsageHistory = new Map<string, { resolve: (v: unknown) => void }>()
 const pendingContextSize = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending models.list requests: id → resolver.
 const pendingModelList = new Map<string, { resolve: (v: unknown) => void }>()
+
+// 上次成功采集的模型表（首屏水合，2026-12-10 P1）。落 T4-transient：这是可重建
+// 的缓存层，删掉只是下次冷启慢一点。路径在调用时才算——dataHome 的解析依赖
+// app 状态，模块加载期取值可能拿到开发态的错路径。
+function modelCatalogCacheFile(): string {
+  return dataHomeFile(path.join('T4-transient', 'models', 'catalog-last-good.json'))
+}
+
+async function rememberModelCatalog(result: unknown): Promise<void> {
+  const r = result as { ok?: boolean; models?: unknown[]; diagnostics?: unknown } | null
+  // 只记「真拿到了表」的成功回包：失败/空表不落盘，否则一次超时会把上次的好表
+  // 覆盖成空，下次冷启照样空屏。
+  if (!r?.ok || !Array.isArray(r.models) || r.models.length === 0) return
+  const file = modelCatalogCacheFile()
+  try {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true })
+    await fs.promises.writeFile(
+      file,
+      JSON.stringify({ at: Date.now(), models: r.models, diagnostics: r.diagnostics ?? null }),
+      'utf-8'
+    )
+  } catch (error) {
+    console.log('[models] 上次好表落盘失败:', String((error as Error)?.message || error))
+  }
+}
 // models.list 的 IPC 超时。host 侧这条链路走的是「全量采集 + 逐适配器探测」
 // （collectModelEntries）：gateway.init() 最长 15s + 探测 30s + 抖动重试 + 逐适配器
 // listModels，最坏合计约 60s。原来的 15s 远小于它 → 采集还在跑，IPC 先超时，
@@ -763,6 +977,17 @@ function handleHostMessage(msg: unknown): void {
         aiRequests.renew(m.id)
       }
     }
+    // 静默看门狗吃同一批事件，但**刻意不含 ai.turn**：turn 是工具循环自己发的
+    // 阶段提示（起手就会发一帧「等待模型响应」），拿它重置等于把「首 token 预算」
+    // 提前换成「流空闲预算」——上游一个字节都没吐也能续命。只认三种真实交付：
+    // 正文/思考 chunk、工具调用、工具结果。等用户决策时 hold，running 时 resume。
+    // （与上面 activity 超时同源判据但相互独立：activity 默认关，看门狗默认开。）
+    if (m.type === 'ai.sessionState') {
+      if (m.state === 'requires_action') aiStallWatchdog.hold(m.id)
+      else if (m.state === 'running') aiStallWatchdog.resume(m.id)
+    } else if (m.type === 'ai.chunk' || m.type === 'ai.toolCall' || m.type === 'ai.toolResult') {
+      aiStallWatchdog.touch(m.id)
+    }
     // Guard every hop: the sender window may be gone before the reply lands.
     const wc = entry.window
     try {
@@ -770,7 +995,12 @@ function handleHostMessage(msg: unknown): void {
     } catch (err) {
       console.log('[host] send to renderer failed:', String(err))
     } finally {
-      if (m.type === 'ai.result') aiRequests.settle(m.id, m as AiRequestSettlement)
+      if (m.type === 'ai.result') {
+        // 终局必须先摘看门狗，再结算：反序会让迟到的计时器在一次已经结束的
+        // 请求上再 abort 一遍。
+        aiStallWatchdog.disarm(m.id)
+        aiRequests.settle(m.id, m as AiRequestSettlement)
+      }
     }
     return
   }
@@ -798,7 +1028,18 @@ function handleHostMessage(msg: unknown): void {
     void applyDesktopGateFromSettings()
     return
   }
-  console.log('[host] message:', JSON.stringify(m))
+  // 走不到上面的都是「没有等待方」的消息：大多是超时后已放弃等待的迟到回包。
+  // 这里只留类型 / id / ok 与条数 —— 整包 JSON.stringify 会在主进程同步序列化
+  // 几十 KB 的会话正文，正好和「侧栏要列表」抢同一个 event loop。
+  const lateCount = Array.isArray((m as { sessions?: unknown[] }).sessions)
+    ? (m as { sessions?: unknown[] }).sessions!.length
+    : null
+  console.log(
+    '[host] 迟到消息（无等待方）:',
+    String(m.type),
+    m.id ? `id=${m.id}` : 'no-id',
+    `ok=${String(m.ok)}${lateCount === null ? '' : ` sessions=${lateCount}`}`,
+  )
 }
 
 // ── 电脑控制安全闸（backend desktopControl/safetyGate）联动 ──
@@ -866,7 +1107,10 @@ async function fireAutomation(id: string, trigger: 'manual' | 'schedule'): Promi
   }
   const hostReqId = `${AUTOMATION_HOST_PREFIX}${Date.now().toString(36)}_${++aiSeq}`
   runningAutomationIds.add(id)
-  pendingAutomationRuns.set(hostReqId, { automationId: id, startedAt: Date.now() })
+  pendingAutomationRuns.set(hostReqId, {
+    automationId: id,
+    startedAt: started.automation.runs[0].startedAt,
+  })
   // 来源标记（[DESIGN-ARCH-183] §4）：定时任务产生的会话落盘时带 source，
   // 侧栏「分组」视图自动归入「定时任务」组 —— 不靠标题前缀辨认。
   hostProcess.send({
@@ -975,6 +1219,9 @@ function startHostProcess() {
       code: 'host_exit',
       error: `host 进程退出 (code=${code})，请求已中断`,
     })
+    // 已在途的看门狗条目一并摘掉：host 都没了，再让计时器到点去 abort 一次只是噪声。
+    aiStallWatchdog.retainOnly((id) => aiRequests.has(id))
+
     remoteHub?.failActive(`host 进程退出 (code=${code})，请求已中断`)
     failAllAutomationRuns(`host 进程退出 (code=${code})，运行中断`)
     // 顺序契约（P1-4）：先把在途请求如实失败（上方三个 fail*），再把退出交给
@@ -1075,6 +1322,16 @@ async function createWindow() {
   // 记下主窗：second-instance 与 activate 都靠它判断「已经有一个了」。
   mainWindow = win
   windowCreatedOnce = true
+  // 点 X = 真正关闭并销毁 UI 窗口（2026-12-09 用户裁定：只留后台必需，不再隐藏整个
+  // 渲染器常驻）。旧实现 preventDefault()+win.hide() 会让进程/渲染器/轮询全部活着，
+  // 关窗再开只是 second-instance→show 同一个常驻数天、可能已卡死的旧页面。
+  // 现在不拦截 close：窗口正常销毁，下面的 'closed' 收束在途请求与 Amoo 车道、
+  // mainWindow=null；window-all-closed 在 !appQuitting 时不退出 app —— detached 的
+  // khy 网关/daemon（终端 Claude Code 共用，见 ensureProxyRunning/stopProxy，daemon
+  // 脱离窗口存活）与托盘 gatewayTray、网关看护继续在后台运行。
+  // 重开：托盘 openWindow / second-instance / activate 的零窗口分支会 createWindow()
+  // 全新建窗。真正退出：托盘「退出 khyaihub」→ will-quit 置 appQuitting。
+  // persistGeometry / cancelAllPending 是另外两个 close 监听，照常执行。
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
     aiRequests.abortWindow(win, abortHostAiRequest, {
@@ -1082,6 +1339,9 @@ async function createWindow() {
       code: 'cancelled',
       error: '窗口已关闭：本轮请求已中断',
     })
+    // 窗口关了，它的看门狗条目也一并摘（别的窗口在途请求保留）。
+    aiStallWatchdog.retainOnly((id) => aiRequests.has(id))
+
     // 最后一个窗口也没了：没有人再看 Amoo 的轮询进度，车道停推（手机侧任务
     // 不动——中止是用户显式那一下，这里不代劳）。还有窗口开着时照常轮询。
     if (BrowserWindow.getAllWindows().length === 0) releaseAmooSecretary(hostProcess)
@@ -1153,6 +1413,9 @@ async function createWindow() {
   }
 
   win.once('ready-to-show', () => {
+    // 启动计时：ready-to-show = 渲染层首帧可用（启动壳已画出）。留给
+    // 用户/后续诊断对照；不影响任何行为。
+    console.info(`[Boot] window shown at ${Math.round(process.uptime() * 1000)}ms`)
     win.show()
     // Re-maximize if the last session closed while maximized
     if (size.maximized === true) win.maximize()
@@ -1285,13 +1548,38 @@ async function createWindow() {
   })
   // 切：带 target 就切到它（选择器点「最近打开」），不带就弹系统目录框
   // （「打开其他文件夹…」）。取消不算失败，用 canceled 区分，调用方不报错。
-  ipcMain.handle('workspace:open', async (_e, target?: string) => {
+  ipcMain.handle('workspace:open', async (e, target?: string) => {
+    if (!isMainWindowSender(e)) return { ok: false, canceled: true, error: '拒绝：该通道仅限主窗口调用' }
     const requested = typeof target === 'string' ? target.trim() : ''
     let chosen = requested
+    if (chosen) {
+      // 只允许切到已经是可信根（当前/最近/项目/对话框选择）的目录。否则一个
+      // 渲染层可控的路径就能把自己写进 MRU，从而被 trustedWorkspaceRoots 认可，
+      // 绕过 readTree/写通道的白名单（XSS → 任意文件写）。
+      const resolvedRequested = path.resolve(chosen)
+      const trusted = await trustedWorkspaceRoots()
+      let realRequested = resolvedRequested
+      try {
+        realRequested = await fs.promises.realpath(resolvedRequested)
+      } catch {
+        /* 不存在下面 switchWorkspace 会如实报错 */
+      }
+      const ok =
+        [...trusted].some((t) => isPathInside(resolvedRequested, t)) ||
+        (await isInsideTrustedRoots(realRequested, trusted))
+      if (!ok) {
+        return {
+          ok: false,
+          canceled: false,
+          error: `拒绝切换到 ${resolvedRequested}：它不在当前工作区/最近列表/项目登记内。请用「打开其他文件夹…」经系统对话框选择`,
+        }
+      }
+    }
     if (!chosen) {
       const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
       if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true }
       chosen = result.filePaths[0]
+      dialogPickedRoots.add(path.resolve(chosen))
     }
     return switchWorkspace(chosen)
   })
@@ -1301,12 +1589,33 @@ async function createWindow() {
     return getSettingsStore()
   })
   ipcMain.handle('settings:set', async (_e, key: string, value: unknown) => {
+    if (key === 'openAtLogin') {
+      if (!isLoginItemSupported()) {
+        throw new Error('登录启动目前仅支持 Windows')
+      }
+      if (typeof value !== 'boolean') throw new Error('登录启动设置必须为布尔值')
+      await applyLoginAtLoginSetting(
+        { setOpenAtLogin: (v) => app.setLoginItemSettings({ openAtLogin: v }) },
+        value,
+        async () => (await getFreshSetting(key)) === true,
+        (v) => setSetting(key, v)
+      )
+      return true
+    }
+    // 该键只能经用量页的预览-应用事务修改：通用写入会绕过预览、比较交换与撤销，
+    // 让「改了但没确认」的阈值静默落盘。拒绝时抛错，调用方的 catch 会把原因显示给用户。
+    if (key === 'usageMonthlyTokenLimit') {
+      throw new Error('月 token 阈值不能在通用设置中直接写入：请在用量页先预览再应用（usageThreshold:preview/apply/undo）')
+    }
     await setSetting(key, value)
     if (typeof key === 'string' && CUA_GATE_KEYS.includes(key)) {
       await applyDesktopGateFromSettings()
     }
     return true
   })
+  ipcMain.handle('usageThreshold:preview', (_e, next: unknown) => usageThresholdTransactions.preview(next))
+  ipcMain.handle('usageThreshold:apply', (_e, id: unknown) => usageThresholdTransactions.apply(id))
+  ipcMain.handle('usageThreshold:undo', (_e, id: unknown) => usageThresholdTransactions.undo(id))
 
   // 数据存储路径变更：复制现有数据到 <newPath>/.khy，然后写指针。
   // 迁移采用「复制而非移动」——base home 的 settings.json（存指针的文件）
@@ -1374,7 +1683,10 @@ async function createWindow() {
   // 文件系统
   ipcMain.handle('fs:openDirectory', async () => {
     const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
-      return result.canceled ? null : result.filePaths[0]
+      if (result.canceled || !result.filePaths[0]) return null
+      // 用户亲手选的目录是可信根：登记后文件树/编辑器/打开目录可用它
+      dialogPickedRoots.add(path.resolve(result.filePaths[0]))
+      return result.filePaths[0]
   })
   // 附件/图片选择（Composer 添加上下文 → 添加附件 / 上传图片）。filters 由
   // 调用方给出（按格式桶分组），multiSelections 允许一次多个 —— 返回值是真实
@@ -1388,6 +1700,13 @@ async function createWindow() {
       filters: Array.isArray(filters) && filters.length > 0 ? filters : undefined,
     })
     if (result.canceled) return []
+    for (const p of result.filePaths) {
+      try {
+        dialogPickedFiles.add(path.resolve(p))
+      } catch {
+        /* ignore */
+      }
+    }
     return Promise.all(
       result.filePaths.map(async (filePath) => {
         let size = 0
@@ -1400,15 +1719,11 @@ async function createWindow() {
       })
     )
   })
-  ipcMain.handle('fs:readFile', async (e, filePath: string) => {
-    const fs = await import('fs/promises')
-    return fs.readFile(filePath, 'utf-8')
-  })
   // 附件图片放大预览（AttachmentList 的灯箱）。不能复用 fs:readFile —— 那条通道
   // 是 utf-8，二进制图片会被解码破坏；也不注册 file:// 协议，dev 下渲染层是
   // http://localhost，file:// 会被当成跨源。这里按扩展名定 MIME、整体编码成
   // data URL，20MB 上限防止一张大图把渲染进程的内存打满。
-  ipcMain.handle('fs:readImageDataUrl', async (_e, filePath: string) => {
+  ipcMain.handle('fs:readImageDataUrl', async (e, filePath: string) => {
     const IMAGE_PREVIEW_LIMIT = 20 * 1024 * 1024
     const MIME_BY_EXT: Record<string, string> = {
       png: 'image/png',
@@ -1431,6 +1746,29 @@ async function createWindow() {
       if (!mime) {
         return { ok: false, error: `不是可预览的图片格式（.${ext || '无扩展名'}）：请用系统看图工具打开 ${filePath}` }
       }
+      // 允许的范围：可信工作区内 / 本会话对话框选过的文件 / 剪贴板临时目录。
+      // 否则它是「任意路径的图片读取」通道（扩展名白名单阻止不了指向任意 .png）。
+      if (!isMainWindowSender(e)) {
+        return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
+      }
+      const resolvedImage = path.resolve(filePath)
+      let realImage = resolvedImage
+      try {
+        realImage = await fs.promises.realpath(resolvedImage)
+      } catch {
+        /* stat 在下面会如实报错 */
+      }
+      const imageRoots = await trustedWorkspaceRoots()
+      // 本应用自己的临时目录（粘贴 spool / GPU 缓存）也放行：历史会话里恢复的
+      // 粘贴图片仍要能开灯箱。文件名会经下面 20MB/图片扩展名两道闸。
+      const appTempRoot = path.dirname(clipboardSpoolDir())
+      const imageAllowed =
+        dialogPickedFiles.has(resolvedImage) ||
+        isPathInside(resolvedImage, appTempRoot) ||
+        (await isInsideTrustedRoots(realImage, imageRoots))
+      if (!imageAllowed) {
+        return { ok: false, error: `拒绝预览 ${filePath}：不在工作区内（请通过文件选择框或工作区文件打开）` }
+      }
       const stat = await fs.promises.stat(filePath)
       if (!stat.isFile()) {
         return { ok: false, error: `${filePath} 不是文件，无法预览` }
@@ -1446,11 +1784,6 @@ async function createWindow() {
     } catch (err) {
       return { ok: false, error: `读取图片 ${filePath} 失败：${String(err)}，请确认文件仍存在` }
     }
-  })
-  ipcMain.handle('fs:writeFile', async (e, filePath: string, content: string) => {
-    const fs = await import('fs/promises')
-    await fs.writeFile(filePath, content, 'utf-8')
-    return true
   })
   // ── 粘贴附件落盘（Composer 的 Ctrl+V）────────────────────────────────
   // 渲染层把剪贴板里的文件/图片读成 base64 送过来，这里落盘成临时文件并返回
@@ -1475,7 +1808,7 @@ async function createWindow() {
           error: `粘贴内容超过 32 MB 上限：请改用「添加上下文 → 添加附件」按文件选择`,
         }
       }
-      const dir = path.join(os.tmpdir(), 'KhyOS-Desktop', 'clipboard')
+      const dir = clipboardSpoolDir()
       await fs.promises.mkdir(dir, { recursive: true })
       const safe = path.basename(fileName).replace(/[^\w.\-]+/g, '_').slice(0, 80) || 'pasted'
       const target = path.join(dir, `${Date.now()}-${safe}`)
@@ -1487,6 +1820,8 @@ async function createWindow() {
         }
       }
       await fs.promises.writeFile(target, bytes)
+      // 粘贴是用户动作，产出的临时文件登记进本次会话可信集，供图片灯箱预览。
+      dialogPickedFiles.add(path.resolve(target))
       // size 直接取写入的字节数，不用再 stat 一次。
       return { ok: true, path: target, size: bytes.length }
     } catch (err) {
@@ -1497,15 +1832,31 @@ async function createWindow() {
   // ── 代码查看（codeViewer.* 文案）— 只读预览通道，四态契约 ──
   // ok（文本内容）/ tooLarge（>256KB 预览上限）/ binary（NUL 字节检测）/
   // missing / empty。只读短 I/O，无长任务截止，Rule 3 无涉。
-  ipcMain.handle('codeViewer:read', async (_e, filePath: string) => {
+  ipcMain.handle('codeViewer:read', async (e, filePath: string) => {
     const PREVIEW_LIMIT = 256 * 1024
     try {
+      if (!isMainWindowSender(e)) {
+        return { ok: false, state: 'missing' as const }
+      }
       if (typeof filePath !== 'string' || !filePath.trim()) {
         return { ok: false, state: 'missing' as const }
       }
       const stat = await fs.promises.stat(filePath)
       if (!stat.isFile()) {
         return { ok: false, state: 'missing' as const }
+      }
+      // 只读预览同样限制在可信工作区内：否则它是工作区外任意文本的读取通道，
+      // 与写通道共用同一份根白名单（含 realpath 校验）。
+      // 属性用 'outsideWorkspace' 会落到渲染层未登记的态，故复用 missing 态。
+      let realFile = path.resolve(filePath)
+      try {
+        realFile = await fs.promises.realpath(filePath)
+      } catch {
+        /* 不存在时按 lexical 处理，stat 已保证存在 */
+      }
+      const roots = await trustedWorkspaceRoots()
+      if (!(await isInsideTrustedRoots(realFile, roots))) {
+        return { ok: false, state: 'missing' as const, error: `拒绝读取 ${filePath}：不在已登记工作区内` }
       }
       if (stat.size > PREVIEW_LIMIT) {
         return { ok: false, state: 'tooLarge' as const, size: stat.size }
@@ -1535,8 +1886,11 @@ async function createWindow() {
   //      由用户明示覆盖还是重载，不静默丢对方的改动。
   // 写入走 tmp + rename 原子替换（同 settingsStore.setSetting 模式），半截
   // 文件不会留在原路径上。
-  ipcMain.handle('codeEditor:write', async (_e, filePath: string, content: string, baseMtimeMs?: number) => {
+  ipcMain.handle('codeEditor:write', async (e, filePath: string, content: string, baseMtimeMs?: number) => {
     try {
+      if (!isMainWindowSender(e)) {
+        return { ok: false, state: 'error' as const, error: '拒绝：该通道仅限主窗口调用' }
+      }
       if (typeof filePath !== 'string' || !filePath.trim()) {
         return { ok: false, state: 'missing' as const, error: '文件路径为空：请先打开一个文件再保存' }
       }
@@ -1551,6 +1905,21 @@ async function createWindow() {
           ok: false,
           state: 'outsideWorkspace' as const,
           error: `拒绝写入 ${resolved}：该文件不在已登记的工作区或本会话打开过的文件树内，请先用「打开工作区」登记它的目录`,
+        }
+      }
+      // 词法前缀能被工作区里的 junction/symlink 骗过：再用真实路径做一次包含检查。
+      // 目标是已存在的文件（下面 stat 会验），realpath 可用。
+      let realTarget = resolved
+      try {
+        realTarget = await fs.promises.realpath(resolved)
+      } catch {
+        /* stat 失败会在下面如实报 missing */
+      }
+      if (!(await isInsideTrustedRoots(realTarget, roots))) {
+        return {
+          ok: false,
+          state: 'outsideWorkspace' as const,
+          error: `拒绝写入 ${resolved}：其真实路径（${realTarget}）不在任何已登记工作区内，疑似符号链接/联接点指向外部`,
         }
       }
       const stat = await fs.promises.stat(resolved)
@@ -1620,8 +1989,28 @@ async function createWindow() {
   // 深遍历大工作区（Rule 3 精神：按需短 I/O，无长任务）。隐藏项与噪声目录
   // （node_modules/.git 等，与 workspace:listFiles 的 SKIP_DIRS 一致）默认折叠
   // 为 "pruned" 条目并计入，由渲染层按需懒加载展开。query 提供子串过滤。
-  ipcMain.handle('workspace:readTree', async (_e, dirPath: string, query: string) => {
+  ipcMain.handle('workspace:readTree', async (e, dirPath: string, query: string) => {
+    if (!isMainWindowSender(e)) {
+      return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
+    }
     const root = (typeof dirPath === 'string' && dirPath.trim()) ? path.resolve(dirPath.trim()) : await getWorkspaceRoot()
+    // SECURITY: readTree 的入参来自渲染层，不能凭它自己「自注册」成可写根。
+    // 只有落在可信根（工作区/MRU/项目/本会话对话框选择）内的目录才登记。
+    let rootReal = root
+    try {
+      rootReal = await fs.promises.realpath(root)
+    } catch {
+      /* 目录不存在时退回词法路径，下面 readdir 会如实报错 */
+    }
+    const trusted = await trustedWorkspaceRoots()
+    const allowed = [...trusted].some((t) => isPathInside(root, t)) ||
+      (await isInsideTrustedRoots(rootReal, trusted))
+    if (!allowed) {
+      return {
+        ok: false,
+        error: `拒绝读取 ${root}：该目录不在已登记的工作区内。请先用「打开工作区」或系统对话框选择它`,
+      }
+    }
     // 登记合法展开过的根：编辑器写通道的白名单据此纳入会话级工作区
     browsedTreeRoots.add(root)
     const q = (query || '').trim().toLowerCase()
@@ -1708,6 +2097,18 @@ async function createWindow() {
         return started.promise
       }
       hostProcess.send({ type: 'ai.generate', id, prompt, options })
+      // 起手到第一个真实流事件之间没有任何活动可观测 —— 看门狗从这一刻开始计
+      // 「首 token 预算」。放在 send 之后：本地工作区/设置解析耗时不该算在
+      // 上游头上（那段时间由墙钟 300s 兜）。
+      // 钉选通道一并登记：userPinnedAdapter=true 时网关「绝不级联到其它通道」，
+      // 通道一坏就只能干等——到点文案要把这条说给用户（见 stallErrorMessage）。
+      aiStallWatchdog.arm(id, {
+        pinnedAdapter:
+          typeof options.preferredAdapter === 'string' && options.userPinnedAdapter === true
+            ? options.preferredAdapter
+            : undefined,
+      })
+
     } catch (error) {
       aiRequests.settle(id, {
         ok: false,
@@ -1722,41 +2123,52 @@ async function createWindow() {
     return { ok: true }
   })
 
-  // 会话 — 转发给 host 进程，host 动态 require KhyOS 后端 sessionPersistence（CH-2），
-  // 读本地 .khy/sessions 真源（与 `khy` CLI 同源），替代旧的静态 [] stub。
+  // 会话 — 读本地 .khy/sessions 真源（与 `khy` CLI 同源）。
   //
-  // **一次超时不等于会话读不到**：host 可能正卡在一次冷启动的模块加载（首次
-  // session.list 会同步 require sessionPersistence + 搜索索引）上，或被别的请求
-  // 排在后面。旧实现超时即失败，渲染层又没有重试 —— 一次丢包就把整个侧栏变成
-  // 「会话列表读取失败」，必须重启应用才恢复（用户实测：总是加载失败）。
-  // 现在：超时后自动重试一次（host 已热身时第二次必然秒回），仍失败才报失败。
+  // 三条纪律：
+  //   · **快路径直读，不经过 host。** 会话列表是一次本地磁盘读，main 直接 require
+  //     同一个 sessionPersistence.js（见 ./sessionCatalog）。host 是会被 Windows
+  //     整段换出的子进程（2026-12-09 实测工作集 16KB / 页面文件 137MB），把它挡在
+  //     首屏前面等于每次开窗都在赌它醒着。
+  //   · **host 仍是兜底通路（CH-2）。** 直读抛错（模块加载不了 / 数据目录不可读）
+  //     才转发 session.list，并且把直读的真实原因拼进失败文案。
+  //   · **单次超时 + 单飞。** 重试真源只有渲染层一个（sessionListLoad.ts 的退避
+  //     节奏）；main 以前超时后再串行跑一遍，把 IPC 的 settle 推到 2×超时，渲染层
+  //     安全网必然先开火，它的重试又压在没结束的上一笔后面 —— 堆到永远加载不出来。
   ipcMain.handle('session:list', async (e, limit?: number) => {
+    const direct = listSessionsDirect(resolveKhyOsRoot(), limit)
+    if (direct.ok) return direct
+
     if (!hostProcess || !hostProcess.connected) {
-      return { ok: false, sessions: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
+      return {
+        ok: false,
+        sessions: [],
+        error: `${direct.error}；host 进程也未启动，请重启 ${APP_BRAND_NAME} Desktop 后重试`,
+      }
     }
-    const runOnce = (): Promise<{ ok: boolean; sessions?: unknown[]; error?: string }> => {
-      const id = `sess_list_${Date.now()}_${++aiSeq}`
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          pendingSessionList.delete(id)
-          resolve({ ok: false, sessions: [], error: '会话列表读取超时：请查看导出日志排查 host 状态' })
-        }, SESSION_LIST_TIMEOUT_MS)
-        pendingSessionList.set(id, {
-          resolve: (v: unknown) => { clearTimeout(timer); resolve(v as { ok: boolean; sessions?: unknown[]; error?: string }) },
-        })
-        hostProcess!.send({ type: 'session.list', id, limit: typeof limit === 'number' ? limit : 50 })
-      })
+    const now = Date.now()
+    if (sessionListInFlight && now - sessionListInFlight.startedAt < SESSION_LIST_TIMEOUT_MS * 2) {
+      return sessionListInFlight.promise
     }
-    const first = await runOnce()
-    if (first.ok || first.error !== '会话列表读取超时：请查看导出日志排查 host 状态') return first
-    // 第一次超时 → 重试一次（host 这时通常已完成热身）
-    console.log('[session] 会话列表读取超时，自动重试一次')
-    const second = await runOnce()
-    if (second.ok) return second
-    return {
-      ...second,
-      error: `会话列表读取失败：host 进程连续两次无响应，请重启 ${APP_BRAND_NAME} Desktop 后重试`,
+    const entry = {
+      // 兜底也失败时把直读的真实原因一并给出：只说「host 无响应」会让人去重启，
+      // 而真正的问题可能是数据目录不可读。
+      promise: runSessionListOnce(limit).then((viaHost) =>
+        viaHost.ok
+          ? viaHost
+          : {
+              ...viaHost,
+              error: `${String(viaHost.error || 'host 进程无响应')}（直读失败：${direct.error}）`,
+            },
+      ),
+      startedAt: now,
     }
+    sessionListInFlight = entry
+    void entry.promise.finally(() => {
+      // 身份比较：僵死槽被替换后，旧 promise 的 finally 不能把新槽清掉。
+      if (sessionListInFlight === entry) sessionListInFlight = null
+    })
+    return entry.promise
   })
 
   // ── 会话分组（[DESIGN-ARCH-183]）────────────────────────────────────
@@ -2114,6 +2526,10 @@ async function createWindow() {
 
   // 模型/provider 列表 — 转发给 host，host 用后端 providerPresets.getProviderPresets()
   // （模型选择器真源，CH-2，ZC-ALIGN-001 P3-7）。
+  //
+  // 2026-12-10（P1）：成功结果落盘一份（上次好表），渲染层启动时先用它水合首屏
+  // （`models:cached`，见 useModelCatalog 的 stale-while-revalidate），再等本次
+  // 采集替换。写盘失败不影响回包——缓存是加速件，不是真源。
   ipcMain.handle('models:list', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, models: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
@@ -2125,10 +2541,40 @@ async function createWindow() {
         resolve({ ok: false, models: [], error: '模型列表读取超时：请查看导出日志排查 host 状态' })
       }, MODELS_LIST_TIMEOUT_MS)
       pendingModelList.set(id, {
-        resolve: (v: unknown) => { clearTimeout(timer); resolve(v) },
+        resolve: (v: unknown) => {
+          clearTimeout(timer)
+          void rememberModelCatalog(v)
+          resolve(v)
+        },
       })
       hostProcess!.send({ type: 'models.list', id })
     })
+  })
+
+  // 上次成功采集的模型表（首屏水合用，见 models:list 注释）。没有/读不出就回
+  // ok:false，渲染层照常走真采集，不把「没有缓存」当失败。
+  ipcMain.handle('models:cached', async () => {
+    try {
+      const raw = await fs.promises.readFile(modelCatalogCacheFile(), 'utf-8')
+      const parsed = JSON.parse(raw) as { at?: number; models?: unknown[]; diagnostics?: unknown }
+      if (!Array.isArray(parsed.models)) return { ok: false }
+      return { ok: true, models: parsed.models, diagnostics: parsed.diagnostics ?? null, at: Number(parsed.at) || 0 }
+    } catch {
+      return { ok: false }
+    }
+  })
+
+  // 缓存失效：改 key / 切通道 / 用户刷新后，host 的 TTL 缓存也必须有同一个口径，
+  // 否则「刚配好的 key 90s 内看不到」——那是比慢更难解释的错。
+  ipcMain.handle('models:invalidate', async (_e, reason?: string) => {
+    try {
+      if (hostProcess && hostProcess.connected) {
+        hostProcess.send({ type: 'models.invalidate', reason: typeof reason === 'string' ? reason : 'renderer' })
+      }
+    } catch {
+      /* host 不在时无需转发：它的缓存随进程一起消失 */
+    }
+    return { ok: true }
   })
 
   // ── 自动化（定时任务）— store 落盘 + 调度 tick + 经 host ai.generate 执行 ──
@@ -2391,17 +2837,41 @@ async function createWindow() {
       error: `本机没有${label}，也没有配置发布页：先构建该端，或设置 KHY_DOWNLOAD_GITHUB_REPOSITORY / KHY_DOWNLOAD_${platform.toUpperCase()}_DIR 后重试`,
     }
   })
-  ipcMain.handle('app:openPath', async (_e, dir: string) => {
+  ipcMain.handle('app:openPath', async (e, dir: string) => {
+    if (!isMainWindowSender(e)) return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
     if (typeof dir !== 'string' || !dir.trim()) {
       return { ok: false, error: '路径为空：请先选择工作区' }
     }
-    const err = shell.openPath(dir)
+    // 只允许打开「已登记工作区内的目录」。渲染层传入的任意文件路径若交给
+    // shell.openPath，会被系统的默认关联直接执行（.exe/.lnk/.bat）。
+    const resolved = path.resolve(dir.trim())
+    let stat
+    try {
+      stat = await fs.promises.stat(resolved)
+    } catch {
+      return { ok: false, error: `目录不存在：${resolved}` }
+    }
+    if (!stat.isDirectory()) {
+      return { ok: false, error: `拒绝打开 ${resolved}：不是目录（不会用系统默认程序执行文件）` }
+    }
+    let realDir = resolved
+    try {
+      realDir = await fs.promises.realpath(resolved)
+    } catch {
+      /* stat 已成功，realpath 失败极少见：退回词法值 */
+    }
+    const roots = await trustedWorkspaceRoots()
+    if (!(await isInsideTrustedRoots(realDir, roots))) {
+      return { ok: false, error: `拒绝打开 ${resolved}：不在已登记工作区内` }
+    }
+    const err = shell.openPath(resolved)
     return err ? { ok: false, error: `无法打开目录 ${dir}：${err}` } : { ok: true }
   })
   // 「在编辑器中打开」（appHeader D6 / D9）。编辑器来自 settings.desktopEditor
   // 或 KHY_EDITOR env（零硬编码：源码里没有字面量编辑器名/路径）。两者都未
   // 配置时如实说明怎么配，而不是静默无响应或改开资源管理器。
-  ipcMain.handle('app:openInEditor', async (_e, target?: string) => {
+  ipcMain.handle('app:openInEditor', async (e, target?: string) => {
+    if (!isMainWindowSender(e)) return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
     let editor = ''
     try {
       const settings = await getSettingsStore()
@@ -2417,7 +2887,33 @@ async function createWindow() {
         error: '未配置编辑器：请在「设置 → 常规」填写编辑器命令，或设置 KHY_EDITOR 环境变量（例如 code），然后重试',
       }
     }
-    const dir = typeof target === 'string' && target.trim() ? target.trim() : await getWorkspaceRoot()
+    if (editor.startsWith('-')) {
+      return { ok: false, state: 'invalid' as const, error: '编辑器命令不能以 - 开头（防止被当作命令行选项注入）' }
+    }
+    const rawTarget = typeof target === 'string' ? target.trim() : ''
+    if (rawTarget.startsWith('-')) {
+      return {
+        ok: false,
+        state: 'invalid' as const,
+        error: '拒绝：目标不能是命令行选项（--install-extension 一类参数注入会被编辑器执行）',
+      }
+    }
+    const dir = rawTarget || await getWorkspaceRoot()
+    const resolvedDir = path.resolve(dir)
+    try {
+      const st = await fs.promises.stat(resolvedDir)
+      if (!st.isDirectory()) throw new Error('not a directory')
+    } catch {
+      return { ok: false, state: 'missing' as const, error: `目录不存在：${resolvedDir}` }
+    }
+    const roots = await trustedWorkspaceRoots()
+    if (!(await isInsideTrustedRoots(resolvedDir, roots))) {
+      return {
+        ok: false,
+        state: 'outsideWorkspace' as const,
+        error: `拒绝在编辑器中打开 ${resolvedDir}：不在已登记工作区内`,
+      }
+    }
     return new Promise((resolve) => {
       try {
         const child = execFile(editor, [dir], { windowsHide: true }, (err) => {
@@ -2492,6 +2988,7 @@ async function createWindow() {
       code: 'cancelled',
       error: '已停止：本轮工具执行已请求中断，已产生的中间结果将被丢弃',
     })
+    aiStallWatchdog.retainOnly((id) => aiRequests.has(id))
     return { ok: true, aborted }
   })
 
@@ -2603,6 +3100,15 @@ app.whenReady().then(() => {
     return
   }
 
+  // 将持久设置重新应用到 Windows 登录项；首次启动与设置变更使用同一真源。
+  void getSettingsStore().then((settings) => {
+    if (isLoginItemSupported()) {
+      app.setLoginItemSettings({ openAtLogin: settings.openAtLogin === true })
+    }
+  }).catch((error) => {
+    console.error(`[startup] 读取 Windows 登录启动设置失败：${error instanceof Error ? error.message : String(error)}`)
+  })
+
   // host 冷启动看护（P1-4）：首次拉起 + 异常退出后的退避重启都走 supervisor。
   // 退出路径（host exit 分支）先 failAll 在途请求，再 noteExit；这里只负责
   // 策略与退避，不改变 host 协议或 fork 参数。窗口全关/应用退出中不重启。
@@ -2618,6 +3124,38 @@ app.whenReady().then(() => {
       !appQuitting && (!windowCreatedOnce || BrowserWindow.getAllWindows().length > 0),
   })
   hostSupervisor.start()
+  // 网关自愈看护：周期探测 /health，挂起/死亡两连败后杀旧 PID 脱离式拉起
+  // （2026-12-08 挂起事故的落地修复；槽位全直连时不抢回）。闸门读 Claude
+  // settings 的槽位 env —— 用户没配路由槽位就一切不自动。
+  gatewayWatchdog = createGatewayWatchdog({
+    isGatewayNeeded: () => claudeSlotsNeedGateway(),
+    log: (line) => {
+      console.log(line)
+      // 看护事件落文件：app 由快捷方式/后台拉起时 console 无处可查，2026-12-08
+      // 网关「被拉起后死亡」正是因为没有日志而无法归因。超过 1MB 直接截断（只
+      // 留近期证据，不做轮转）。
+      try {
+        const logFile = path.join(getDataHome(), 'gateway_watchdog.log')
+        try {
+          if (fs.statSync(logFile).size > 1024 * 1024) fs.writeFileSync(logFile, '')
+        } catch {
+          /* 首次创建 */
+        }
+        fs.appendFileSync(logFile, line + '\n')
+      } catch {
+        /* 日志无关键路 */
+      }
+      // 自愈成功/自愈暂停转托盘气泡（用户平时不盯控制台，挂起恢复这件事必须看见）
+      try {
+        const notice = classifyWatchdogEvent(line)
+        if (notice) gatewayTray?.balloon(notice.title, notice.body)
+      } catch {
+        /* 气泡无关键路 */
+      }
+    },
+  })
+  registerGatewayWatchdog(gatewayWatchdog)
+  gatewayWatchdog.start()
   startSchedulerProcess()
   // 自动化调度：先算一次 nextRunAt（老数据可能缺该字段），再启动周期 tick
   void (async () => {
@@ -2629,7 +3167,48 @@ app.whenReady().then(() => {
     }
   })()
   startAutomationScheduler()
+  // 托盘常驻（2026-12-08 用户裁定）：关窗只隐藏到托盘，网关（脱离式）与托盘
+  // 一直陪着终端里的 Claude Code；托盘菜单可明确地启动/停止网关、重新打开窗口、
+  // 真正退出。状态轮询 + 动作注入都在 gatewayTray 壳里，这里只接线。
+  gatewayTray = createGatewayTray({
+    getStatus: async () => {
+      const st = await proxyStatus()
+      const cc = await readClaudeTransport()
+      return {
+        running: st.running,
+        endpoint: st.endpoint,
+        claudeRouted: cc.routed,
+        claudeEndpoint: cc.endpoint,
+      }
+    },
+    startGateway: async () => {
+      const r = await ensureProxyRunning()
+      return { ok: r.ok, detail: r.detail, error: r.error }
+    },
+    stopGateway: () => stopProxy(),
+    restartGateway: async () => {
+      // 挂起过的进程恢复后内部状态已坏（生成瞬间失败 → 空 end_turn），只能重启。
+      const stopped = await stopProxy()
+      if (!stopped.ok && !/未运行/.test(String(stopped.error || ''))) return stopped
+      const r = await ensureProxyRunning()
+      return { ok: r.ok, detail: r.detail, error: r.error }
+    },
+    openWindow: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore()
+        mainWindow.show()
+        mainWindow.focus()
+      } else {
+        void createWindow()
+      }
+    },
+    quit: () => app.quit(),
+  })
   void createWindow()
+  // 会话目录预热（见 ./sessionCatalog）：首次全量 stat + 解析的几百毫秒留给启动期，
+  // 别让它落在侧栏第一次请求上。200ms 是给首帧让路 —— 主进程同步读会和渲染抢。
+  const warmSessionsTimer = setTimeout(() => warmSessionCatalog(resolveKhyOsRoot()), 200)
+  warmSessionsTimer.unref?.()
   // Frameless, no native menu bar — actions live in the TitleBar 窗口菜单
   // dropdown (L 区对齐). Menu items fire via IPC (menu:new-task etc.) which
   // createWindow registers on every window.
@@ -2637,7 +3216,11 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       // 窗口全关期间 host 被按「不重启」挡住；重新开窗后允许再次冷启动。
-      void createWindow().then(() => hostSupervisor?.start('activate'))
+      // 用户重新打开应用是对 park 的显式回应：先解 park（连败计数清零），再拉起。
+      void createWindow().then(() => {
+        hostSupervisor?.unpark()
+        hostSupervisor?.start('activate')
+      })
     }
   })
 })
@@ -2657,7 +3240,11 @@ if (hasSingleInstanceLock) {
         : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     if (!target) {
       // 窗口全关了但进程还活着（macOS 语义）：补一个，等同 activate。
-      void createWindow().then(() => hostSupervisor?.start('second-instance'))
+      // 用户再次点图标也是显式动作，同样先解 park。
+      void createWindow().then(() => {
+        hostSupervisor?.unpark()
+        hostSupervisor?.start('second-instance')
+      })
       return
     }
     if (target.isMinimized()) target.restore()
@@ -2667,7 +3254,13 @@ if (hasSingleInstanceLock) {
 }
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  // 2026-12-09 起点 X 真正销毁窗口，所以这里会在关窗后触发。注册本监听器即由开发者
+  // 接管退出决策：非真正退出（!appQuitting）时**故意不调用 app.quit()**，于是托盘
+  // gatewayTray、detached khy 网关/daemon 与看护继续常驻（终端 Claude Code 不受影响），
+  // 只是没有 UI 窗口；点托盘或再次启动走 createWindow 全新开窗。
+  // 真正退出统一走托盘「退出 khyaihub」→ app.quit → will-quit 置 appQuitting，
+  // 此时才收尾并在非 macOS 上退出。
+  if (process.platform !== 'darwin' && appQuitting) {
     settleAutomationRunsOnQuit()
     app.quit()
   }
@@ -2677,6 +3270,8 @@ app.on('will-quit', () => {
   // 退出闸：先告诉看护别再重启（并清掉待发的退避定时器），再清理其余资源。
   appQuitting = true
   hostSupervisor?.stop()
+  gatewayWatchdog?.stop()
+  gatewayTray?.destroy()
   settleAutomationRunsOnQuit()
   // PTY 子进程（shell）不随父进程自退，必须显式杀（ptyHost.ts 同策略）
   try {

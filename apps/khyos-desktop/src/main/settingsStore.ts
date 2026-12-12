@@ -10,9 +10,9 @@
 //
 // This replaces the stub handlers in index.ts (ZC-ALIGN-003: "backend wired").
 
-import { promises as fs, existsSync } from 'node:fs'
+import { promises as fs, existsSync, readFileSync as fsReadFileSync } from 'node:fs'
 import path from 'node:path'
-import { baseHomeFile, SETTINGS_FILE } from './keyManager/keyStore'
+import { baseHomeFile, SETTINGS_FILE } from './keyManager/keyStore.ts'
 
 function settingsPath(): string {
   // Base home, NOT the dataPath-diverted effective home (see file header):
@@ -45,6 +45,7 @@ const DEFAULTS: Record<string, unknown> = {
   interactionBehavior: 'queue',
   preventIdleSleep: false,
   hideToTray: false,
+  openAtLogin: false,
   notificationSound: true,
   taskNotifications: true,
   autoUpdate: false,
@@ -159,30 +160,194 @@ const DEFAULTS: Record<string, unknown> = {
 }
 
 let cache: Record<string, unknown> | null = null
+let writeQueue: Promise<void> = Promise.resolve()
+let diskRevision: string | null = null
+
+function serializeWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = writeQueue.then(operation)
+  writeQueue = result.then(() => undefined, () => undefined)
+  return result
+}
+
+// writeQueue 只串行化本进程；两个 KhyOS 实例（或其它进程）同时读-改-写
+// settings.json 时仍会丢掉其中一次修改。锁文件用 'wx'（O_EXCL）原子抢占，
+// 覆盖所有走本模块的写入者。外部编辑器不认这把锁，见 compareAndSet 的说明。
+const LOCK_RETRY_MS = 25
+const LOCK_TIMEOUT_MS = 2000
+const LOCK_STALE_MS = 10_000
+
+function lockPath(): string {
+  return settingsPath() + '.lock'
+}
+
+async function acquireSettingsLock(): Promise<Awaited<ReturnType<typeof fs.open>>> {
+  const started = Date.now()
+  for (;;) {
+    try {
+      return await fs.open(lockPath(), 'wx')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      // 崩溃的写入者会留下锁文件：够旧就接管。两个等待者可能同时删除，
+      // 但 'wx' 仍只放一个进去，另一个继续等。
+      try {
+        const stat = await fs.stat(lockPath())
+        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) await fs.unlink(lockPath()).catch(() => {})
+      } catch {}
+      if (Date.now() - started > LOCK_TIMEOUT_MS) {
+        throw new Error(`settings.json 正被另一个进程写入（锁 ${lockPath()} 超过 ${LOCK_TIMEOUT_MS / 1000}s 未释放）：请稍后重试；确认没有其它实例运行时删掉该锁文件`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS))
+    }
+  }
+}
+
+async function withSettingsLock<T>(operation: () => Promise<T>): Promise<T> {
+  await ensureDir()
+  const handle = await acquireSettingsLock()
+  try {
+    return await operation()
+  } finally {
+    await handle.close()
+    await fs.unlink(lockPath()).catch(() => {})
+  }
+}
+
+async function settingsRevision(): Promise<string | null> {
+  try {
+    return await fs.readFile(settingsPath(), 'utf-8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
+async function writeSettings(current: Record<string, unknown>): Promise<void> {
+  await ensureDir()
+  // 临时名带 pid 与时间戳：固定 `.tmp` 会被并发写入者互相踩掉。
+  const tmpPath = `${settingsPath()}.${process.pid}.${Date.now()}.tmp`
+  const serialized = JSON.stringify(current, null, 2)
+  await fs.writeFile(tmpPath, serialized, 'utf-8')
+  try {
+    await fs.rename(tmpPath, settingsPath())
+  } catch (error) {
+    await fs.unlink(tmpPath).catch(() => {})
+    throw error
+  }
+  cache = current
+  try {
+    diskRevision = await settingsRevision()
+  } catch {
+    diskRevision = serialized
+  }
+}
+
+// Corrupt settings.json must not brick the app: a malformed file used to fall
+// back to defaults silently. Keep that lenience for plain reads, but set a
+// flag so the first write repairs the file instead of preserving the garbage,
+// and surface it once in the console instead of swallowing it.
+let corruptSettingsSeen = false
+
+function diskSettings(): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(fsReadFileSync(settingsPath(), 'utf-8')) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('settings.json 格式无效')
+    return { ...DEFAULTS, ...parsed }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULTS }
+    if (!corruptSettingsSeen) {
+      corruptSettingsSeen = true
+      console.warn(
+        `settings.json 无法解析（${(error as Error)?.message || error}），暂用默认值；下次写入会以默认值为底重建该文件`
+      )
+    }
+    return { ...DEFAULTS }
+  }
+}
 
 export async function getSettingsStore(): Promise<Record<string, unknown>> {
-  if (cache) return cache
+  if (!cache) {
+    cache = diskSettings()
+    diskRevision = await settingsRevision()
+  }
   try {
-    const raw = await fs.readFile(settingsPath(), 'utf-8')
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    // Merge: defaults ← stored (stored wins)
-    cache = { ...DEFAULTS, ...parsed }
+    const revision = await settingsRevision()
+    if (revision !== diskRevision) {
+      cache = diskSettings()
+      diskRevision = revision
+    }
   } catch {
-    // File missing or invalid → use defaults
-    cache = { ...DEFAULTS }
+    // Keep the last validated cache available if disk becomes temporarily unreadable.
   }
   return cache
 }
 
+export async function getFreshSetting(key: string): Promise<unknown> {
+  return serializeWrite(async () => {
+    const revision = await settingsRevision()
+    if (revision !== diskRevision) {
+      cache = diskSettings()
+      diskRevision = revision
+    }
+    return cache?.[key]
+  })
+}
+
 export async function setSetting(key: string, value: unknown): Promise<void> {
-  const current = await getSettingsStore()
-  current[key] = value
-  cache = current
-  await ensureDir()
-  // Atomic write: write to .tmp then rename
-  const tmpPath = settingsPath() + '.tmp'
-  await fs.writeFile(tmpPath, JSON.stringify(current, null, 2), 'utf-8')
-  await fs.rename(tmpPath, settingsPath())
+  if (key === 'usageMonthlyTokenLimit' &&
+    (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
+    throw new Error('月 token 阈值无效：请输入不小于 0 的安全整数')
+  }
+  await serializeWrite(() => withSettingsLock(async () => {
+    const current = diskSettings()
+    current[key] = value
+    await writeSettings(current)
+  }))
+}
+
+export async function compareAndSetUsageMonthlyTokenLimit(expected: unknown, next: unknown): Promise<{ ok: boolean }> {
+  if (next !== undefined && (typeof next !== 'number' || !Number.isSafeInteger(next) || next < 0)) {
+    throw new Error('月 token 阈值无效：请输入不小于 0 的安全整数')
+  }
+  return serializeWrite(() => withSettingsLock(async () => {
+    const revision = await settingsRevision()
+    if (revision !== diskRevision) {
+      cache = diskSettings()
+      diskRevision = revision
+    }
+    const current = diskSettings()
+    const latestRevision = await settingsRevision()
+    if (latestRevision !== revision) {
+      return { ok: false }
+    }
+    if (!Object.is(current.usageMonthlyTokenLimit, expected)) {
+      cache = current
+      diskRevision = revision
+      return { ok: false }
+    }
+    if (next === undefined) delete current.usageMonthlyTokenLimit
+    else current.usageMonthlyTokenLimit = next
+    const tmpPath = `${settingsPath()}.${process.pid}.${Date.now()}.tmp`
+    await fs.writeFile(tmpPath, JSON.stringify(current, null, 2), 'utf-8')
+    // 锁只挡得住走本模块的写入者。外部编辑器（不认 .lock）仍可能恰好落在
+    // 这里：最后一次比较与 rename 之间。rename 本身是原子的，但「比较磁盘
+    // 内容」与「替换」是两步，无法合成一步（Windows 上 rename 会覆盖目标，
+    // 也不支持按内容条件替换）。窗口已从「两次完整读 + 写临时文件」缩到一次
+    // 读 + 一次 rename；万一被撞上，外部的新内容会被覆盖，这一点无法在纯
+    // 文件系统接口下消除，只能尽量缩小。
+    if (await settingsRevision() !== latestRevision) {
+      await fs.unlink(tmpPath).catch(() => {})
+      return { ok: false }
+    }
+    try {
+      await fs.rename(tmpPath, settingsPath())
+    } catch (error) {
+      await fs.unlink(tmpPath).catch(() => {})
+      throw error
+    }
+    cache = current
+    diskRevision = await settingsRevision()
+    return { ok: true }
+  }))
 }
 
 export async function getTheme(): Promise<string> {

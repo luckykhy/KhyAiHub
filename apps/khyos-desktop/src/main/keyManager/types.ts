@@ -120,6 +120,8 @@ export interface AuditEntry {
     | 'backend-resolve-failed'
     | 'backend-resolve-ok'
     | 'proxy-start'
+    // 端点协议识别（三协议探测）
+    | 'probe'
     // 受管模型（Card.models[]/defaultModel 派生视图）的五个动作：与卡片级
     // add/update/remove/apply 分开记，审计页才能分辨「改了卡片默认模型」
     // 与「应用到了 Claude Code」。
@@ -128,6 +130,11 @@ export interface AuditEntry {
     | 'model-remove'
     | 'model-apply'
     | 'model-probe'
+    // Claude Code 模型页（外部清单 / 槽位路由）
+    | 'ccmodel-apply'
+    | 'ccmodel-backup'
+    | 'ccmodel-restore'
+    | 'ccmodel-setkey'
     | 'error'
   target?: string
   fingerprint?: string
@@ -173,6 +180,12 @@ export const PROBE_CONCURRENCY = 4
 // proxy runtime files under dataHome (written by services/backend proxyServer)
 export const PROXY_RUNTIME_FILE = 'proxy_server_runtime.json'
 export const PROXY_AUTH_FILE = 'proxy_server_auth.json'
+
+// 网关默认端口（与后端 proxyServer getPort 的 `env PROXY_PORT ?? 9100` 同源）。
+// 桌面端拉起/收养网关时的候选端口锚点，集中登记于此，避免探测逻辑散落字面量。
+// 端口冲突时网关会自增端口（9101/9102…），收养探测按 SCAN_WINDOW 覆盖。
+export const PROXY_DEFAULT_PORT = 9100
+export const PROXY_PORT_SCAN_WINDOW = 2
 
 // keyManager data files under dataHome
 export const API_KEYS_FILE = 'api_keys.json'
