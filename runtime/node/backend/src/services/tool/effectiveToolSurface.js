@@ -381,7 +381,10 @@ function computeToolSurface(opts = {}) {
     // 不补，服务端 tool_search 随之失效。不补的话模型只剩本地 toolSearch 一条恢复
     // 通道（那条任何端点都能用，是主通道；但没理由把官方端点的增强白白丢掉）。
     const funnelDropped = _funnelDroppedDefs(opts, defs, resolved);
-    return { ..._r, dropped: [...funnelDropped, ..._r.dropped] };
+    // 线材适配放在这里而不是适配器里：提示段与 wire 都消费同一份 kept，
+    // 改名只发生一次，`toolSurfacePromptWireInvariant` 的对齐关系才不会被打破。
+    const _fitted = _fitWireTools(_r.kept, opts, resolved);
+    return { ..._r, kept: _fitted.kept, dropped: [...funnelDropped, ..._r.dropped, ..._fitted.dropped] };
   } catch {
     /* fail-soft: 预算裁剪失败 → 全量注入(今日行为) */
     return {
@@ -448,6 +451,24 @@ function _funnelDroppedDefs(opts, keptDefs, resolved) {
     return out;
   } catch {
     return []; /* fail-soft: 注册表不可用 → 不补存根，本地 toolSearch 仍是恢复通道 */
+  }
+}
+
+/**
+ * 线材适配（名字长度 / 数量 / schema 体积）。fail-soft：任何异常都回退原 kept，
+ * 因为「工具名太长」最多让请求被拒，「工具表没了」会让模型完全无法行动。
+ */
+function _fitWireTools(kept, opts, resolved) {
+  if (!Array.isArray(kept) || kept.length === 0) return { kept, dropped: [] };
+  try {
+    const { fitToolDefs } = require('./toolWireFit');
+    const r = fitToolDefs(kept, {
+      apiFormat: opts._apiFormat || opts.apiFormat,
+      isCore: resolved.atomicCore ? isAlwaysOnCore : isWeakCoreTool,
+    });
+    return { kept: r.defs, dropped: r.dropped };
+  } catch {
+    return { kept, dropped: [] };
   }
 }
 

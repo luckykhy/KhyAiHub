@@ -730,15 +730,12 @@ function parseToolCalls(text, opts = {}) {
     const argsStr = match[2].trim();
     const params = parseFunctionArgs(rawName, argsStr);
     const normalized = normalizeToolCall(rawName, params);
-    const sameCallExists = calls.some(
-      (c) =>
-        c.name === normalized.name &&
-        JSON.stringify(c.params || {}) === JSON.stringify(normalized.params || {})
-    );
-    if (sameCallExists) {
-      continue;
+    // Low-level fix: O(1) Set dedup replaces O(n) Array.some.
+    const key = _seenKey(normalized.name, normalized.params);
+    if (!_seen.has(key)) {
+      _seen.add(key);
+      calls.push({ name: normalized.name, params: normalized.params });
     }
-    calls.push({ name: normalized.name, params: normalized.params });
   }
 
   // Format 2b: <function=NAME>BODY</function> dialect (open-model / harmony text channel).
@@ -760,31 +757,30 @@ function parseToolCalls(text, opts = {}) {
         : null;
       const params = paramTags || salvaged || parseFunctionArgs(tag.name, tag.argsText);
       const normalized = normalizeToolCall(tag.name, params);
-      const dup = calls.some(
-        (c) =>
-          c.name === normalized.name &&
-          JSON.stringify(c.params || {}) === JSON.stringify(normalized.params || {})
-      );
-      if (!dup) {
-        // T6: a truncation-recovered call whose tool is confirmed mutating must
-        // not run on salvaged (invented) arguments — deliver empty params so the
-        // tool's own required-field validation returns an honest "missing" error
-        // to the model instead of executing a half-formed mutation.
-        if (tag.truncated && _truncRecoveredIsMutating(normalized.name, normalized.params)) {
-          calls.push({
-            name: normalized.name,
-            params: {},
-            _repaired: true,
-            _truncatedParamsRefused: true,
-          });
-          continue;
-        }
+      // Low-level fix: O(1) Set dedup replaces O(n) Array.some.
+      const key = _seenKey(normalized.name, normalized.params);
+      if (_seen.has(key)) {
+        continue;
+      }
+      _seen.add(key);
+      // T6: a truncation-recovered call whose tool is confirmed mutating must
+      // not run on salvaged (invented) arguments — deliver empty params so the
+      // tool's own required-field validation returns an honest "missing" error
+      // to the model instead of executing a half-formed mutation.
+      if (tag.truncated && _truncRecoveredIsMutating(normalized.name, normalized.params)) {
         calls.push({
           name: normalized.name,
-          params: normalized.params,
-          ...(tag.truncated ? { _repaired: true } : {}),
+          params: {},
+          _repaired: true,
+          _truncatedParamsRefused: true,
         });
+        continue;
       }
+      calls.push({
+        name: normalized.name,
+        params: normalized.params,
+        ...(tag.truncated ? { _repaired: true } : {}),
+      });
     }
   } catch {
     /* leaf missing or gate off → byte-revert (dialect simply unparsed) */
@@ -829,12 +825,10 @@ function parseToolCalls(text, opts = {}) {
       if (!normalized || !normalized.name) {
         continue;
       }
-      const dup = calls.some(
-        (c) =>
-          c.name === normalized.name &&
-          JSON.stringify(c.params || {}) === JSON.stringify(normalized.params || {})
-      );
-      if (!dup) {
+      // Low-level fix: O(1) Set dedup replaces O(n) Array.some.
+      const key = _seenKey(normalized.name, normalized.params);
+      if (!_seen.has(key)) {
+        _seen.add(key);
         calls.push({ name: normalized.name, params: normalized.params });
       }
     }
@@ -953,12 +947,10 @@ function parseToolCalls(text, opts = {}) {
       if (!normalized || !normalized.name) {
         continue;
       }
-      const dup = calls.some(
-        (c) =>
-          c.name === normalized.name &&
-          JSON.stringify(c.params || {}) === JSON.stringify(normalized.params || {})
-      );
-      if (!dup) {
+      // Low-level fix: O(1) Set dedup replaces O(n) Array.some.
+      const key = _seenKey(normalized.name, normalized.params);
+      if (!_seen.has(key)) {
+        _seen.add(key);
         calls.push({ name: normalized.name, params: normalized.params });
       }
     }
@@ -1029,12 +1021,10 @@ function parseToolCalls(text, opts = {}) {
         continue;
       }
       const normalized = normalizeToolCall(header, parsed);
-      const dup = calls.some(
-        (c) =>
-          c.name === normalized.name &&
-          JSON.stringify(c.params || {}) === JSON.stringify(normalized.params || {})
-      );
-      if (!dup) {
+      // Low-level fix: O(1) Set dedup replaces O(n) Array.some.
+      const key = _seenKey(normalized.name, normalized.params);
+      if (!_seen.has(key)) {
+        _seen.add(key);
         calls.push({ name: normalized.name, params: normalized.params });
       }
       // Advance past the consumed JSON block so its interior lines are not rescanned.

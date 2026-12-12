@@ -1651,6 +1651,12 @@ class MultiFreeService {
     // Strip trailing /v1 if present to prevent double /v1/v1 paths
     let baseUrl = provider.baseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com';
     baseUrl = baseUrl.replace(/\/v1\/?$/, '');
+    // 本机桥接端点挂起预检（2026-12-10 报障「迟迟无响应」）：adb forward 类桥
+    // 会出现 TCP 可连但手机侧永不回数据的挂起态 —— 正式请求要烧满 120s HTTP
+    // 超时 × 重试预算才结算失败。回环端点应在毫秒级应答，先用短超时探测，
+    // 挂起/拒连 → 立即抛出带指引的错误，不进正式请求。只对回环生效、门控
+    // KHY_LOOPBACK_PREFLIGHT、实现异常 fail-open 放行（见 loopbackPreflight.js）。
+    await require('./loopbackPreflight').preflightLoopbackEndpoint(baseUrl);
     const model = opts.model || provider.model;
     // per-provider 代理:provider 配置带 proxy 字段时,本次请求经其代理发出
     // (postWithDeadConnRetry 内剥离该内部字段并注入对应 agent);不带则直连不变。

@@ -553,9 +553,10 @@ function _resolveImageRefs(content) {
  * @param {object} msg - { role, content, ... }
  * @param {string} [parentUuid] - 前一条消息的 uuid
  * @param {string} [projectDir] - 目标项目桶目录（写侧）
+ * @param {Array<object>} [_traceChainBatch] - 可选批累加器（ Medium-1 批量写链用）
  * @returns {{ uuid: string, parentUuid: string|null }}
  */
-function appendMessage(sessionId, msg, parentUuid = null, projectDir = null) {
+function appendMessage(sessionId, msg, parentUuid = null, projectDir = null, _traceChainBatch = null) {
   if (!sessionId) {
     return null;
   }
@@ -675,13 +676,18 @@ function appendMessage(sessionId, msg, parentUuid = null, projectDir = null) {
   try {
     const traceChain = require('./domain/trajectory/trajectoryProvenance/traceChain');
     const tr = entry._khyTrace || {};
-    traceChain.append(traceChain.chainPathFor(jsonlFile), {
+    const tcRecord = {
       uuid: entry.uuid,
       producer: tr.producer,
       trust: tr.trust,
       content: entry.content,
       at: entry.timestamp,
-    });
+    };
+    if (Array.isArray(_traceChainBatch)) {
+      _traceChainBatch.push(tcRecord);
+    } else {
+      traceChain.append(traceChain.chainPathFor(jsonlFile), tcRecord);
+    }
   } catch {
     /* 链是事后审计 evidence，写入失败不阻断热路径 */
   }
@@ -905,11 +911,21 @@ function persistSession(sessionId, state) {
     }
 
     let appendedCount = 0;
+    // Medium-1: 批量累积 trace chain 记录,循环结束后一次写出,把 O(n²) 读写成 O(n)。
+    const _tcBatch = [];
     for (let i = existingCount; i < messages.length; i++) {
-      const result = appendMessage(sessionId, messages[i], parentUuid, bucketDir);
+      const result = appendMessage(sessionId, messages[i], parentUuid, bucketDir, _tcBatch);
       if (result) {
         parentUuid = result.uuid;
         appendedCount += 1;
+      }
+    }
+    if (_tcBatch.length > 0) {
+      try {
+        const traceChain = require('./domain/trajectory/trajectoryProvenance/traceChain');
+        traceChain.appendBatch(traceChain.chainPathFor(jsonlFile), _tcBatch);
+      } catch {
+        /* 链是事后审计 evidence，批量写入失败不阻断热路径 */
       }
     }
     // 只有真实追加成功的行才推进缓存；lease 拒写时下一次必须从真实磁盘位置重试。

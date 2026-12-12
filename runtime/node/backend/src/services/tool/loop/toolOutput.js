@@ -129,16 +129,40 @@ function _withSuccessWarning(payload, result) {
 /**
  * Try to get the active model's context window size from the gateway.
  * Returns 0 if unavailable.
+ *
+ * 修复前它读 `gateway.getActiveAdapterInfo()` / `getModelInfo()` —— 这两个方法在网关里
+ * **不存在**，于是本函数恒返回 0，调用方（工具输出裁剪、Auto 模式的压缩预算）全部落到
+ * 32768/128000 兜底。活动模型只在 `getActiveAdapter().activeModel` 上（与 footer 同源），
+ * 窗口真值在 `getModelContextWindow(model)`（auto 下这是上一轮真正应答的模型）。
+ *
+ * @param {number} [currentWindow] 调用方已拿到的窗口（>0 时原样返回，供压缩预算合并调用）
+ * @returns {number}
  */
-function _getActiveModelContextWindow() {
+function _getActiveModelContextWindow(currentWindow) {
   try {
-    const { serviceRegistry } = require('../../serviceRegistry');
-    const gateway = serviceRegistry?.get?.('gateway');
+    const cur = Number(currentWindow);
+    if (Number.isFinite(cur) && cur > 0) {
+      return cur;
+    }
+    // serviceRegistry 的导出是 { get, register, … }（没有 serviceRegistry 这个键）；
+    // 网关的注册名是 'aiGateway'（不是 'gateway'）—— 两处写错都会让本函数恒返回 0。
+    const { get: getService } = require('../../serviceRegistry');
+    const gateway = typeof getService === 'function' ? getService('aiGateway') : null;
     if (!gateway) {
       return 0;
     }
-    const info = gateway.getActiveAdapterInfo?.() || gateway.getModelInfo?.() || {};
-    return Number(info.contextWindow || info.context_window || info.maxContext || 0);
+    const info = (typeof gateway.getActiveAdapter === 'function' && gateway.getActiveAdapter()) || {};
+    // 1) 活动模型 → 网关实测缓存（适配器上报/学习值优先）
+    const model = String(info.activeModel || info.model || '').trim();
+    if (model && typeof gateway.getModelContextWindow === 'function') {
+      const w = Number(gateway.getModelContextWindow(model));
+      if (Number.isFinite(w) && w > 0) {
+        return w;
+      }
+    }
+    // 2) 状态对象若自带窗口字段，作为第二退路
+    const direct = Number(info.contextWindow || info.context_window || info.maxContext || 0);
+    return Number.isFinite(direct) && direct > 0 ? direct : 0;
   } catch {
     return 0;
   }

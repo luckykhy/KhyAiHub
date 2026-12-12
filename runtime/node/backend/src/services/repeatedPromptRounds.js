@@ -23,6 +23,7 @@
  * env:
  *   KHY_PROMPT_ROUND_TRACKER = (默认开) 0 | false | off 关闭 → countRound 恒为 1、不注入。
  *   KHY_PROMPT_ROUND_SIM     = 模糊判同的 Jaccard 阈值(默认 0.9;精确相等始终判同)。
+ *   KHY_PROMPT_ROUND_SKIP_FAILED = (默认开) 上一轮是失败卡时,原样重发不计入轮次。
  */
 
 function isEnabled(env = process.env) {
@@ -122,6 +123,60 @@ function _unpollutedEnabled(env = process.env) {
 }
 
 /**
+ * 「失败的那轮不算一轮」门（KHY_PROMPT_ROUND_SKIP_FAILED）。
+ *
+ * 网关没答上时,这一轮的用户消息和失败卡都留在历史里。用户原样重发只是把没发成的请求
+ * 补发一遍,不是「在上一轮成果之上继续推进」——把它数成第 2 轮,模型就会被要求
+ * 「说明这是第二轮、给出新进展」,把盘算写进正文(桌面端 2026-12-05 实测)。
+ * 默认开;关 → 逐字节回退今日行为(失败轮照计)。flagRegistry 优先,失败 → 本地 CANON。
+ */
+function _skipFailedEnabled(env = process.env) {
+  const e = env || {};
+  try {
+    const reg = require('./flagRegistry');
+    if (
+      reg &&
+      typeof reg.isRegistryEnabled === 'function' &&
+      reg.isRegistryEnabled(e) &&
+      typeof reg.isFlagEnabled === 'function'
+    ) {
+      return reg.isFlagEnabled('KHY_PROMPT_ROUND_SKIP_FAILED', e);
+    }
+  } catch {
+    /* 注册表不可用 → 本地 CANON */
+  }
+  const raw = e.KHY_PROMPT_ROUND_SKIP_FAILED;
+  const v = String(raw === undefined || raw === null ? 'true' : raw)
+    .trim()
+    .toLowerCase();
+  return !(v === '0' || v === 'false' || v === 'off' || v === 'no');
+}
+
+// 失败卡的三种形态:信封首屏(⚠ 本次请求未能完成 …)、卡片边框(┌─ 本次请求未能完成 …)、
+// 旧散文(⚠ 本次请求未能完成，AI 服务没有返回回答)。网关自己写的,模型不会以它开头。
+const _FAILURE_REPLY_RE = /^\s*(?:[⚠┌]\s*[─\s]*本次请求未能完成|API Error:)/;
+
+function _messageText(m) {
+  if (!m) return '';
+  if (typeof m.content === 'string') return m.content;
+  if (Array.isArray(m.content)) {
+    return m.content
+      .map((part) => (part && typeof part === 'object' ? String(part.text == null ? '' : part.text) : String(part == null ? '' : part)))
+      .join('\n');
+  }
+  return '';
+}
+
+/** 这条助手消息是否为失败卡(那一轮没有产出回答)。绝不抛。 */
+function isFailureReply(message) {
+  try {
+    return !!(message && message.role === 'assistant' && _FAILURE_REPLY_RE.test(_messageText(message)));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 从消息数组里抽取历史 user 轮次的文本(role==='user')。
  *
  * ⚠ [DESIGN-ARCH-198] §2.1（W2）：**必须剥掉系统注入旁注**再返回。
@@ -147,14 +202,32 @@ function priorUserTextsFrom(messages, env = process.env) {
     }
   }
   const out = [];
-  for (const m of messages) {
-    if (m && m.role === 'user') {
-      const raw =
-        typeof m.content === 'string'
-          ? m.content
-          : JSON.stringify(m.content == null ? '' : m.content);
-      out.push(strip ? strip(raw) : raw);
+  const skipFailed = _skipFailedEnabled(env);
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (!(m && m.role === 'user')) {
+      continue;
     }
+    if (skipFailed) {
+      // 紧随其后(越过中间的 user 行)的助手消息是失败卡 → 这一轮一上来就没发成,不算历史轮次。
+      // 失败卡之前已有过助手消息(工具跑了一半才断)的轮次照旧计入 —— 那种轮次有成果可续。
+      // 后面没有助手消息(本轮进行中 / 历史被截断)→ 照旧保留,宁可多算不漏算。
+      let reply = null;
+      for (let j = i + 1; j < messages.length; j++) {
+        const next = messages[j];
+        if (next && next.role === 'user') continue;
+        reply = next || null;
+        break;
+      }
+      if (reply && isFailureReply(reply)) {
+        continue;
+      }
+    }
+    const raw =
+      typeof m.content === 'string'
+        ? m.content
+        : JSON.stringify(m.content == null ? '' : m.content);
+    out.push(strip ? strip(raw) : raw);
   }
   return out;
 }
@@ -247,6 +320,7 @@ module.exports = {
   normalize,
   similarity,
   isSamePrompt,
+  isFailureReply,
   priorUserTextsFrom,
   countRound,
   buildRoundHint,
