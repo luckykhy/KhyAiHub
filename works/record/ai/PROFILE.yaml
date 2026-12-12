@@ -1,0 +1,96 @@
+# khyaihub 项目画像包（人工权威，机器可读）
+# 只写机械推导不出的语义：模块职责、跨层契约、任务路由、门禁。
+# 文件/符号真源仍是 works/record/ai/MAP.md 与 CONTEXT.yaml；红线语义在 CLAUDE.md §一。
+schema: "khy.project-profile/v1"
+
+identity:
+  name: "khy-os"
+  kind: "AI 平台操作系统"
+  oneliner: "启动一个可扩展的应用运行时，以 CLI / TUI / 手机 App / Web 前端多种面目交付。"
+  distribution: "PyPI（pip install khy-os）与 npm（@khy-os/khy-os）双渠道分发"
+
+authority:
+  rules: "CLAUDE.md"
+  map: "works/record/ai/MAP.md"
+  contracts: "works/record/ai/CONTEXT.yaml"
+  reading: "works/record/ai/READING-GUIDE.md"
+  rules_registry: "docs/10_规范/registry/RULES-REGISTRY.json"
+
+layers:
+  - { id: "L0", path: "runtime/boot/kernel", responsibility: "手写 OS 内核：调度、分页、COW fork、信号、管道、ELF+PE 加载", may_depend_on: [] }
+  - { id: "L1", path: "runtime/substrate/platform", responsibility: "Python 启动器 + @khy/shared / plugin-sdk", may_depend_on: ["L0"] }
+  - { id: "L2", path: "runtime/node", responsibility: "全部业务逻辑：CLI、网关、服务、路由、TUI、工具循环", may_depend_on: ["L1"] }
+  - { id: "L3", path: "apps", responsibility: "平台自带桌面端（apps/khyos-desktop）", may_depend_on: ["L2"] }
+  - { id: "L4", path: "delivery/channel", responsibility: "跑在平台之上的内置应用（web / mobile / khyquant）", may_depend_on: ["L2"] }
+  - { id: "L5", path: "delivery/extension", responsibility: "随主包分发的内置扩展", may_depend_on: ["L2", "L4"] }
+  - { id: "L6", path: "delivery/extension/tools", responsibility: "独立开发者工具", may_depend_on: ["L5"] }
+  - { id: "D1", path: "runtime", responsibility: "运行时域（横跨 L0-L2，不参与层间判定）", may_depend_on: [] }
+  - { id: "D4", path: "delivery", responsibility: "交付与接入域（横跨 L4-L6，不参与层间判定）", may_depend_on: [] }
+
+modules:
+  - { path: "runtime/node/backend", role: "CLI、服务、路由、TUI、网关与工具循环的主体", may_depend_on: ["L1", "D1"] }
+  - { path: "runtime/node/ai-backend", role: "AI 后端，与 @khy/shared 同一 G2 版本轨道", may_depend_on: ["L1", "runtime/node"] }
+  - { path: "runtime/substrate/platform", role: "Python 启动器与共享包（@khy/shared、@khy/plugin-sdk）", may_depend_on: ["L0"] }
+  - { path: "runtime/boot/kernel", role: "手写内核（调度、分页、COW、ELF+PE 加载）", may_depend_on: [] }
+  - { path: "apps/khyos-desktop", role: "Electron 桌面端（主进程 / 渲染进程 / 调度器）", may_depend_on: ["runtime/node"] }
+  - { path: "delivery/channel/web", role: "Web 管理前端（Vue 3 + Vite）与 provider-hub", may_depend_on: ["runtime/node"] }
+  - { path: "delivery/channel/mobile", role: "手机 App（Flutter / khy-os-client-app）", may_depend_on: ["runtime/node"] }
+  - { path: "delivery/channel/khyquant", role: "独立量化交易项目，仅随平台分发，不是平台内置模块", may_depend_on: ["runtime/node"] }
+  - { path: "delivery/extension", role: "内置扩展与交付工具", may_depend_on: ["runtime/node", "delivery/channel"] }
+  - { path: "delivery/extension/tools", role: "独立开发者工具（如 khy-markdown 桥）", may_depend_on: ["delivery/extension"] }
+  - { path: "scripts", role: "构建 / CI / 运维 / 发布脚本；守卫入口在 scripts/ci", may_depend_on: [] }
+  - { path: "docs", role: "设计、规范、实现记录、报告；两轴命名，索引在各自 00_INDEX", may_depend_on: [] }
+  - { path: "works/ship", role: "打包清单（modules.json / npm 清单 / installer）", may_depend_on: [] }
+  - { path: "works/record/ai", role: "可维护性种子文档（MAP / CONTEXT / GUARDS / READING-GUIDE / PROFILE）", may_depend_on: [] }
+  - { path: "works/data/khy", role: "运行时数据家（经 utils/dataHome 解析，禁止 cwd 硬编码）", may_depend_on: [] }
+  - { path: "entries", role: "构建产物单一根（LAYOUT-005）", may_depend_on: [] }
+
+entry_points:
+  - { name: "CLI 路由", path: "runtime/node/backend/src/cli/router.js", symbol: "route", note: "大 switch 分派" }
+  - { name: "命令别名", path: "runtime/node/backend/src/cli/aliases.js", symbol: "aliases", note: "中文/拼音到英文映射" }
+  - { name: "REPL 循环", path: "runtime/node/backend/src/cli/repl.js", symbol: "startRepl", note: "readline + AI 模式" }
+  - { name: "AI 对话核心", path: "runtime/node/backend/src/cli/aiChatCore.js", symbol: "runAIChat", note: "系统提示装配与一轮对话" }
+  - { name: "工具循环", path: "runtime/node/backend/src/services/tool/toolUseLoopCore.js", symbol: "runToolUseLoop", note: "主循环，体量大，改前先读 [System Context Scope]" }
+  - { name: "Agentic harness", path: "runtime/node/backend/src/services/agenticHarnessService.js", symbol: "createAgenticHarness", note: "外层编排、读计划注入、断点续跑" }
+  - { name: "系统提示装配", path: "runtime/node/backend/src/constants/prompts.js", symbol: "getSystemPrompt", note: "分段 + 每段 cacheKey" }
+  - { name: "工具注册表", path: "runtime/node/backend/src/tools/index.js", symbol: "getAll", note: "自动发现 + 延迟暴露" }
+  - { name: "AI 网关", path: "runtime/node/backend/src/services/gateway/aiGateway.js", symbol: "generate", note: "多供应商选路与降级" }
+  - { name: "Node 入口", path: "runtime/node/backend/bin/khy.js", note: "khy / khy-os / khyquant 三个 bin" }
+  - { name: "服务入口", path: "runtime/node/backend/server.js", note: "Web API 启动" }
+
+task_index:
+  - { task: "加一个模型供应商", look: ["runtime/node/backend/src/services/gateway/adapters"], also: ["runtime/node/backend/src/services/gateway/aiGateway.js", "配置与测试", "通道优先级"] }
+  - { task: "加一条 CLI 命令", look: ["runtime/node/backend/src/cli/handlers"], also: ["runtime/node/backend/src/cli/aliases.js", "runtime/node/backend/src/cli/router.js", "命令面棘轮已满须先退役"] }
+  - { task: "加一个 Web 接口", look: ["runtime/node/backend/src/routes"], also: ["service 实现", "前端 api", "契约测试"] }
+  - { task: "改提示词或系统提示", look: ["runtime/node/backend/src/constants/prompts.js"], also: ["提示词分类守卫", "instructionFileService 的 8k 截断"] }
+  - { task: "改工具循环行为", look: ["runtime/node/backend/src/services/tool/toolUseLoopCore.js"], also: ["toolLoopDetector.js", "toolLoopJournal.js", "toolLoopPhases.js"] }
+  - { task: "改网关降级策略", look: ["runtime/node/backend/src/services/gateway/aiGateway.js", "runtime/node/backend/src/services/gateway/aiGatewayCooldownMethods.js"], also: ["错误分类", "冷却 env", "结构化报错文案"] }
+  - { task: "改 TUI 样式或交互", look: ["runtime/node/backend/src/cli/tui/ink-components"], also: ["节拍一致性守卫", "禁用 ANSI 滚动区（RUNTIME-004）"] }
+  - { task: "改目录职责或地图", look: ["runtime/node/backend/src/services/projectMetadataService.js"], also: ["DIR_ROLES", "LAYER_MAP", "tests/projectMetadata.test.js", "khy metadata refresh"] }
+  - { task: "改数据落点", look: ["docs/10_规范/registry/DATA-LOCATIONS.json"], also: ["check:data-layout", "不要平铺到 works/data/khy 根"] }
+  - { task: "加构建产物", look: ["entries"], also: ["docs/10_规范/registry/BUILD-OUTPUTS.json", ".gitignore 由登记表派生"] }
+  - { task: "改版本号", look: ["pyproject.toml", "works/ship/npm/package.json", "runtime/node/backend/package.json", "works/ship/modules/modules.json"], also: ["G1 四源组内一致", "MINOR/MAJOR 必须人批准"] }
+  - { task: "加守卫规则", look: ["docs/10_规范/registry/RULES-REGISTRY.json"], also: ["规则棘轮 99/94 已满须先退役", "新机制从 S1 观察者起步"] }
+  - { task: "改仓库层级", look: ["scripts/ci/check-repo-layout.js"], also: ["同步 projectMetadataService 的 LAYER_MAP", "测试会对账"] }
+
+governance:
+  red_lines: ["R1", "R2", "R3", "R4"]
+  behavior: ["B3", "B4", "B5", "B7", "B8"]
+  gates:
+    - "node --check <改动文件>"
+    - "node scripts/ci/check-change-safety.js --changed"
+    - "node scripts/ci/check-agent-rules.js --changed"
+    - "node scripts/ci/check-repo-layout.js"
+    - "node scripts/ci/check-gov-rules.js"
+    - "node scripts/ci/check-copyright-readiness.js  # 触及界面标题/产品名/版本串/模块增删时"
+    - "npm run arch:god --workspace runtime/node/backend"
+    - "node scripts/ci/check-style-refs.js  # 全量跑，勿 --changed"
+    - "khy doctor"
+
+docs_index:
+  - { topic: "设计索引", path: "docs/03_DESIGN_设计/00_INDEX_设计-分类索引.md" }
+  - { topic: "规范与规则登记表", path: "docs/10_规范/registry/RULES-REGISTRY.json" }
+  - { topic: "阅读路线与任务反查", path: "works/record/ai/READING-GUIDE.md" }
+  - { topic: "仓库层级板块规范", path: "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-005] 仓库层级板块规范.md" }
+  - { topic: "治理总纲", path: "docs/10_规范/其它规范/[DESIGN-GOV-001] 治理总纲与可执行规则.md" }
+  - { topic: "项目规则总纲", path: "docs/07_OPS_运维/OPS-MAN/[OPS-MAN-169] 项目规则总纲-命名·skill·权限·mcp.md" }
