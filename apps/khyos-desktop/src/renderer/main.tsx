@@ -11,6 +11,9 @@ import './i18n'
 import './theme/globals.css'
 import { loadBackground } from './theme/background'
 
+// 首帧计时基准：脚本开始执行 → React 首次绘制完成。只用于诊断，不参与逻辑。
+const bootT0 = performance.now()
+
 // 壁纸自举：把当前预设的 CSS 变量写到 <html>（含活场景开关 --khy-bg-live）。
 // 异步、不 await——首帧不因为它晚几百毫秒；失败也只是壁纸回落到 CSS 兜底，
 // 拖垮应用没有任何好处。
@@ -29,3 +32,13 @@ createRoot(document.getElementById('root')!).render(
     </Provider>
   </StrictMode>
 )
+
+// 首帧已挂载：淡出启动壳。双 rAF 保证浏览器先完成一次带内容的绘制，
+// 再开始 200ms 的透明度过渡 —— 否则会在首帧内容出现前就闪一下空背景。
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const boot = document.getElementById('khy-boot')
+  if (!boot) return
+  boot.classList.add('khy-boot-out')
+  window.setTimeout(() => boot.remove(), 220)
+  console.info(`[Boot] renderer first paint at ${Math.round(performance.now() - bootT0)}ms`)
+}))

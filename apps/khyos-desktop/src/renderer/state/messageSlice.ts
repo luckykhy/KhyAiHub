@@ -16,6 +16,22 @@ import type {
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type MessageStatus = 'sending' | 'streaming' | 'complete' | 'error'
 
+/**
+ * 用户轮附件快照（回显用）。发送时由 Composer 从输入框的附件列表拍下：
+ * 图片带 dataUrl（与进网关 options.images 的同一份 base64，仅本轮内存持有，
+ * 不落会话库——重载历史会话后没有回显，这是当前诚实边界）。
+ */
+export interface MessageAttachment {
+  id: string
+  name: string
+  /** 落盘后的真实路径，与发送给后端的是同一个 */
+  path: string
+  /** attachmentKind 的值（'image' | 'pdf' | …），用 string 避免状态层反向依赖组件目录 */
+  kind: string
+  /** 图片的数据 URL；非图片附件恒缺省 */
+  dataUrl?: string
+}
+
 export interface Message {
   id: string
   role: MessageRole
@@ -34,6 +50,8 @@ export interface Message {
   /** Canonical live/resumed process evidence; content/reasoning are projections. */
   transcript?: DesktopTurnTranscript
   error?: string
+  /** 用户轮附件快照（仅 live 内存；会话重载后为空，见 MessageAttachment 注释）。 */
+  attachments?: MessageAttachment[]
 }
 
 /** 一次会话加载失败：针对哪个会话、什么原因（用户可见原文）。 */

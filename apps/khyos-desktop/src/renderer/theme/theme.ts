@@ -42,6 +42,17 @@ function applyThemeClass(mode: ThemeMode): void {
   const root = document.documentElement
   const concrete = mode === 'system' ? resolveSystemMode() : mode
   const next = concrete === 'light' ? 'theme-zai-light' : 'theme-zai-dark'
+  // 首帧自举：index.html 的内联脚本在 CSS/JS 到达前同步读这个键。
+  // 只镜像「最终生效的 concrete 主题」，不镜像 'system' —— 下次启动时
+  // 仍由 matchMedia 决定系统偏好是否变化。
+  try {
+    window.localStorage.setItem('khy-theme', concrete)
+    // 同时记下用户选的是 system 还是显式亮/暗：首帧脚本据此决定
+    // 「回放上次的 concrete」还是「按当前系统偏好重新解析」。
+    window.localStorage.setItem('khy-theme-mode', mode)
+  } catch {
+    /* 存储不可用（隐私模式 / 配置锁）：首帧回落到系统偏好，不影响功能 */
+  }
   if (root.classList.contains(next)) return // idempotent: already correct
   THEME_CLASSES.forEach((c) => root.classList.remove(c))
   root.classList.add(next)
