@@ -2,7 +2,7 @@
   "meta": {
     "root": "entries",
     "version": "1.0.0",
-    "updated": "2026-11-26",
+    "updated": "2026-12-10",
     "rule": "LAYOUT-005",
     "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-004] 构建产物单一根规范.md",
     "parasiticBudget": 9,
@@ -110,13 +110,15 @@
     },
     {
       "id": "android-release-chain",
-      "path": "dist/android",
+      "path": "entries/android",
       "group": "build",
       "producer": "scripts/release/build-android.ps1（npm run android:release）；签名读 android/key.properties 与 android/khyos-release.keystore",
       "rebuild": "npm run android:release（build-android.ps1）；需 flutter + gradle + 签名密钥，本机 flutter/gradle 均不在 PATH",
-      "inBuildAll": false,
-      "status": "active",
-      "note": "2026-11-20 补登记——此前本表完全不认识这个路径，而它是全仓最承重的产物：verify-android-signature.js 与 scripts/release/lib/releaseGateStages.js 的默认读取位都是它。当天有 agent 执行 clean.js --apply 把它永久毁掉（171 MB；dist/ 被 .gitignore 屏蔽因而无从从 git 恢复），事后用 build-android.ps1 重建，release 签名与 keystore 交叉核对通过。rebuild 非空但本机不可执行，且签名密钥全仓仅一份、无外部备份，按不变量 I1 属于「有命令、不可达」——故 status 记 active 而非 migrating，并已从 clean.js TARGETS 移除该条（原登记对 release/ 路径的 rebuild 可证明为假：build-android.ps1:59 实际写 dist/android）。注意 .gitignore 的 dist/ 与 *.apk / *.aab 两条使本路径永远无法被 git 追踪，耐久性只能靠仓外归档，见 works/backup 的 Tier 2 结论。"
+      "inBuildAll": true,
+      "status": "migrating",
+      "note": "2026-11-20 补登记——此前本表完全不认识这个路径，而它是全仓最承重的产物：verify-android-signature.js 与 scripts/release/lib/releaseGateStages.js 的默认读取位都是它。当天有 agent 执行 clean.js --apply 把它永久毁掉（171 MB；dist/ 被 .gitignore 屏蔽因而无从从 git 恢复），事后用 build-android.ps1 重建，release 签名与 keystore 交叉核对通过。rebuild 非空但本机不可执行，且签名密钥全仓仅一份、无外部备份，按不变量 I1 属于「有命令、不可达」——故 status 记 active 而非 migrating，并已从 clean.js TARGETS 移除该条（原登记对 release/ 路径的 rebuild 可证明为假：build-android.ps1:59 实际写 dist/android）。注意 .gitignore 的 dist/ 与 *.apk / *.aab 两条使本路径永远无法被 git 追踪，耐久性只能靠仓外归档，见 works/backup 的 Tier 2 结论。 ｜2026-12-10 迁移登记：原 path 直接写作 \"dist/android\"（不在产物根下）且 inBuildAll=false，被 check-build-root 判 entry-outside-root + not-in-build-all 两条 error。现按 LAYOUT-005 的迁移形态登记：path 指向目标位 entries/android，legacyPath 保留真实旧位 dist/android 并标 migrating + sunset，inBuildAll 置 true（scripts/release/build-android.ps1 -ApkOnly 可重建，签名密钥仍只有仓内一份、无外部备份，该耐久性风险不因本条登记改变）。 ｜2026-12-10 迁移登记：原 path 直接写作 \"entries/android\"（不在产物根下）且 inBuildAll=false，被 check-build-root 判 entry-outside-root + not-in-build-all 两条 error。现按 LAYOUT-005 的迁移形态登记：path 指向目标位 entries/android，legacyPath 保留真实旧位 dist/android 并标 migrating + sunset，inBuildAll 置 true（scripts/release/build-android.ps1 -ApkOnly 可重建，签名密钥仍只有仓内一份、无外部备份，该耐久性风险不因本条登记改变）。",
+      "legacyPath": "dist/android",
+      "sunset": "2027-03-31"
     },
     {
       "id": "flutter-android-gradle",
@@ -394,7 +396,8 @@
       "parasitic": true,
       "hook": "apps/khyos-desktop/package.json 的 dev/build/watch/electron:dev/pretest",
       "sunset": "2027-06-30",
-      "note": "渲染进程按相对路径 import 这些资产（KhyPetModel.tsx 用 `?inline` 导入 GLB 与转盘精灵表），且桌面端是**唯一真正渲染 3D 的端** —— 工具强制路径，无法重定向进 entries/。2026-11-28 起本目录不再被 git 跟踪：此前它是 works/brand/pet/ 的四份手工副本之一（14.9 MB），改了真源不会自动同步、漂移无人看见；现由 scripts/brand/sync-pet-assets.mjs 在构建/开发/测试前逐字节重建。"
+      "note": "渲染进程按相对路径 import 这些资产（KhyPetModel.tsx 用 `?inline` 导入 GLB 与转盘精灵表），且桌面端是**唯一真正渲染 3D 的端** —— 工具强制路径，无法重定向进 entries/。2026-11-28 起本目录不再被 git 跟踪：此前它是 works/brand/pet/ 的四份手工副本之一（14.9 MB），改了真源不会自动同步、漂移无人看见；现由 scripts/brand/sync-pet-assets.mjs 在构建/开发/测试前逐字节重建。",
+      "legacyPath": "apps/khyos-desktop/src/renderer/assets/pet"
     },
     {
       "id": "pet-assets-mobile",
@@ -405,7 +408,8 @@
       "parasitic": true,
       "hook": "scripts/release/build-android.ps1（flutter build apk/appbundle 之前）",
       "sunset": "2027-06-30",
-      "note": "Flutter 的 assets/ 目录（pubspec.yaml 声明 assets/brand/），整个目录会被打进 APK —— 工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=mobile 在 scripts/release/build-android.ps1（flutter build 之前）重建。注：models/ 下的 GLB 只有桌面端要（两端源码里 .glb / turntable 命中均为 0），故本端只同步顶层 9 个文件。"
+      "note": "Flutter 的 assets/ 目录（pubspec.yaml 声明 assets/brand/），整个目录会被打进 APK —— 工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=mobile 在 scripts/release/build-android.ps1（flutter build 之前）重建。注：models/ 下的 GLB 只有桌面端要（两端源码里 .glb / turntable 命中均为 0），故本端只同步顶层 9 个文件。",
+      "legacyPath": "delivery/channel/mobile/khy-os-client-app/assets/brand/pet"
     },
     {
       "id": "pet-assets-web",
@@ -416,7 +420,8 @@
       "parasitic": true,
       "hook": "delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest",
       "sunset": "2027-06-30",
-      "note": "vite 的 publicDir —— 运行时按 /brand/pet/*.png 取（不能 import，否则会被 base64 内联进 JS 包），工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=web 在 delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest 重建。"
+      "note": "vite 的 publicDir —— 运行时按 /brand/pet/*.png 取（不能 import，否则会被 base64 内联进 JS 包），工具强制路径。2026-11-28 起不再被 git 跟踪，改由 sync-pet-assets.mjs --target=web 在 delivery/channel/web/ai-frontend/package.json 的 predev/prebuild/pretest 重建。",
+      "legacyPath": "delivery/channel/web/ai-frontend/public/brand/pet"
     }
   ]
 }

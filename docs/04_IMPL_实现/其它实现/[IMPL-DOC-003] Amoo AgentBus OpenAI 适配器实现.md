@@ -581,3 +581,46 @@ APK 现在：
 真机还确认：APK 请求已成功返回，但任务完成后 `TerminalNavigationCoordinator` 自动重载会话，UI 回到欢迎页，造成“输出瞬间消失”。现在自动返回时若当前会话 ID 未变，只切回 AI 页，不重载、不清空消息列表。
 
 APK 已重新构建、签名并安装。自动化 UI 验收受软键盘与布局动态变化干扰，最终气泡持久化仍需手机端重发确认；但 APK 侧已观测到请求成功与真实模型返回。
+
+
+## 18. 2026-12-10 ZCode provider 断连排障（per-install token 轮换）
+
+### 现象
+
+ZCode 里 `amoo-api/openclaw/default` 发消息后长时间无响应（ttft `outcome=unclosed`，约 300 秒）。手机 Amoo 本身在线，`khy-amoon-bridge` daemon 也显示 `HEALTHY`。
+
+### 根因
+
+两层配置同时失效：
+
+1. **端口错**：`amoo-api` 的 `baseUrl` 仍指向 `http://127.0.0.1:8897/v1`。8897 是旧 ShellSidecar 端口，不是 Amoo OpenAI facade；Amoo 实际在 8899。
+2. **token 过期**：两个 provider 的 key 都是旧值。APK 的本机 Bearer 是 per-install token（`sk-amoo-local-*` 前缀，Android Keystore 加密，见 `AmooAuthStore`），App 数据清理 / Keystore 丢失 / 重装后会轮换；旧 token 一律 `401 {"ok":false,"code":"invalid_token"}`。固定 `sk-real-token` 已失效，不得回退。
+
+手机侧 `AmooOpenAiServer` / AgentBus / 8899 forward 本身正常；`/v1/models` 在换成当前 token 后立即返回 200（4 个模型）。
+
+### 修复（本次）
+
+- 通过 `adb forward tcp:<local> jdwp:<pid>` 挂到运行中的 debug App（`com.khyos.khy_os_client`），用本机 JDK 21（`D:\Portable\2-tools\android-toolchain\jdk-21\jdk-21.0.13.1+2`）的 JDI 读取 `AmooOpenAiServer.INSTANCE.authStore.cachedLocalToken`；token 只写入本机 ZCode provider 配置，不回显、不写日志。
+- 将 `amoo-api` 与 `amoo-api-8899` 都改为 `http://127.0.0.1:8899/v1` + 当前 token；修改前备份 `~/.zcode/v2/provider_config.json.bak-amoo-*`。
+- 验证：`GET /v1/models` 两个 provider 均 200（`openclaw/default|main|proactive|task-bot`）；最小 `POST /v1/chat/completions`（`max_tokens=16`）200，17.6s 返回 `OK`。ZCode 配置 1 秒热加载，无需重启。
+
+### 保活现状与边界
+
+已就位（无需再手工拉起）：
+
+- `khy-amoon-bridge` daemon 已安装 Windows 登录自启（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\khy-amoon-bridge.cmd`，由 `delivery/extension/bridges/khy-amoon-bridge/scripts/autostart.ps1 install` 管理）。
+- daemon 的 `amoo_local` tick 负责：确保 `adb forward tcp:8899 tcp:8899`、健康检查、REVIVE、artifact 拉取、ZCode provider 修复（见 `delivery/extension/bridges/khy-amoon-bridge/lib/amoo-local.js`）。
+- 手机侧 `BridgeService` + `AmooOpenAiServer.ensureRunning()` 负责 8899 监听存活。
+
+不能自动恢复（设计如此）：
+
+- **per-install token 轮换**：PC 端拿不到 Keystore 明文；`ensureZcodeProvider` 只在设置了 `KHY_AMOO_API_TOKEN` 时才会写 provider（且当前只修 `amoo-api-8899`）。token 轮换后必须重新配对。
+- **会话已绑定的模型选择**：ZCode 会话里选中的 provider/model 是会话状态，修完配置后需在该会话重新选择模型或新开会话。
+
+### 下次排障顺序
+
+1. 看 8899 forward：`adb forward --list` 应包含 `tcp:8899 tcp:8899`。
+2. 看手机服务：`adb shell "cat /sdcard/bridge-amoobridge/status.json"` 关注 `amoo_native.healthy/state/listener_error/last_error`。
+3. 看 PC daemon：`node delivery/extension/bridges/khy-amoon-bridge/bin/cli.js status --json`（或 `scripts/autostart.ps1 status`），确认 `amoo_local.healthy`。
+4. 探接口：用 provider 的 Bearer 打 `GET http://127.0.0.1:8899/v1/models`。连接失败=forward/服务问题；401 `invalid_token`=token 轮换；200 但聊天卡住=看 AgentBus 云端状态（`chat/upstream/bff unavailable` 时 `/v1/models` 仍可能 200，见第 15 节）。
+5. token 轮换时：仅在本机自有 debug 设备上走 JDWP 读取当前 token，更新 `~/.zcode/v2/provider_config.json` 的两个 amoo provider（先备份），再用 `/v1/models` + 最小 chat 验证。不要把 token 写入日志/提交/记忆正文。

@@ -1,7 +1,7 @@
 {
   "$schemaNote": "能力域 → 唯一实现位置登记表。schema 单一真源：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U1。守卫脚本 check:feature-ownership 尚未落地（B-G1/B-G2 分阶段建设项），本文件当前由人工评审使用。",
   "version": 2,
-  "updated": "2026-11-30",
+  "updated": "2026-12-07",
   "status": "seeded",
   "capabilities": [
     {
@@ -637,7 +637,7 @@
   ],
   "rollout": {
     "$note": "新机制落地阶段登记（单一真源 [DESIGN-PROCESS-002] §6 建议落点）。gate 成员资格仍以 RULES-REGISTRY.json 为准；本段只登记「处于哪一阶段」，供 scripts/ci/check-rollout-stage.js 校验 PP-1（禁止直进 S3）、PP-2（毕业看样本量）、PP-6（一次只升一阶）。stage 取值 S1|S2|S3|S4。",
-    "updated": "2026-12-01",
+    "updated": "2026-12-07",
     "mechanisms": [
       {
         "id": "human-agent-collaboration-contract",
@@ -1078,19 +1078,24 @@
         "rules": [],
         "_rules_note": "留空是刻意的:rules 的语义是「本机制强制别人的规则」,不是「本机制自己遵守的规则」。填 RUNTIME-001/002/003 会被 check-rollout-stage 的 gateStrength 复算成 blocking,于是 S1 观察者档被判为「过早阻断」(PP-3)——实测确实报红了。本机制遵守的红线记在 ssot 文档 §9,不占这个字段。",
         "executor": "runtime/node/backend/src/services/gateway/routingMode.js",
-        "stage": "S1",
-        "stageSince": "2026-10-08",
+        "stage": "S3",
+        "stageSince": "2026-12-07",
         "stageAuthority": "env KHY_ROUTE_APPLY_STAGE",
-        "previousStage": "",
+        "previousStage": "S2",
         "executorStage": {
           "file": "runtime/node/backend/src/services/gateway/routingMode.js",
           "constant": "KHY_ROUTE_APPLY_STAGE",
-          "note": "S1=观察者：四档在配置/env 里可选可记账，但 isApplyEnabled 恒 false，路由仍走旧 autoSelectModel。S2=状态行提示「本应选 X」但不改道。S3=生效：mode 决定 floor/ceiling 与 λ，解出的 model 写进 options.model。升档需人工裁决；未知阶段值一律回落 S1（禁止 fail-open 到更高阶段）。"
+          "note": "2026-12-07 用户裁决升 S3：586 条 select 样本（96 条 legacy/rank 分歧，route-replay 可复算）已过观察期，应用分支自 2026-10-08 起已接好。S1=观察者：四档可选可记账但不改路由；S2=状态行提示「本应选 X」但不改道；S3=生效：mode 决定 floor/ceiling 与 λ，解出的 (adapter,model) 写进 options.model。回退仍是一个 env：KHY_ROUTE_APPLY=0 或 KHY_ROUTE_APPLY_STAGE=S1。未知阶段值一律回落常量阶段（禁止 fail-open 到更高阶段）。"
         },
         "samples": {
-          "observed": 0,
+          "observed": 586,
           "target": 200,
-          "note": "样本落在 works/data/khy/ruleguard/auto-route.jsonl（与 [DESIGN-ARCH-162] 共用）。判据由 scripts/ci/route-replay.js 出（npm run check:route-replay），它按 turnId 把 select/failure/outcome 连成轮并自报 GAP，不由人眼看。2026-10-08 实测：既有 24 条样本全部无 turnId（P3 之前落的），可 join 0 —— 毕业计数从 0 重新开始，旧样本保留但不参与判定。"
+          "source": {
+            "script": "scripts/ci/route-replay.js",
+            "args": ["--json"],
+            "key": "evCensus.select"
+          },
+          "note": "样本落在 dataHome 的 ruleguard/auto-route.jsonl（与 [DESIGN-ARCH-162] 共用；旧布局 works/data/khy/ruleguard 仍兜底）。判据由 scripts/ci/route-replay.js 出（npm run check:route-replay），它按 turnId 把 select/failure/outcome 连成轮并自报 GAP。2026-12-07 实测：586 select / 16 可 join / 96 条 legacy 与 rank 分歧、全部可解释（legacy 仍在送渠道默认模型），满足 PROCESS-008 S1 毕业样本量。"
         },
         "rollback": "KHY_ROUTING_MODES=off → 选择器回到单行 Auto、env 不读、记账不带 mode，逐字节回现状；KHY_ROUTE_APPLY=off 或阶段回落 S1 → 保留四档与观测但不改道。配置卡 config/models/routing-modes.json 与价格卡 config/models/pricing.json 均为纯数据，删除即无痕。",
         "blockedBy": []
@@ -1149,21 +1154,26 @@
           "PROCESS-008"
         ],
         "executor": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
-        "stage": "S1",
-        "stageSince": "2026-09-26",
+        "stage": "S3",
+        "stageSince": "2026-12-07",
         "stageAuthority": "runtime/node/backend/src/services/gateway/autoModelRouting.js 的 KHY_AUTO_MODEL_ROUTE_STAGE 字面常量（env 同名变量可覆盖）",
-        "previousStage": "",
+        "previousStage": "S2",
         "executorStage": {
           "file": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
           "constant": "KHY_AUTO_MODEL_ROUTE_STAGE",
-          "note": "S1=观察者：modelHealthLedger 双写 (adapter, model) 粒度账本（model_not_found→broken TTL 拉黑、到期 verifyModel 复活；transient 滑动窗口 ≥3 次才短冷却、一次绝不拉黑），auto 分支并行算全局模型粒度 rank 并把分歧样本落 .khy/ruleguard/auto-route.jsonl，**不改实际路由**（旧 autoSelectModel 照旧生效）。升 S3 需人工裁决，且届时要另加「rank[0] 钉进 options.model + 按 rank 序级联」的应用代码——该路径刻意当前不存在，无任何自动应用。门控 KHY_AUTO_MODEL_HEALTH_AWARE=off → 池不建、账本不写、逐字节回退旧行为。"
+          "note": "2026-12-07 升 S3（用户裁决）：modelHealthLedger 双写 (adapter, model) 粒度账本（model_not_found→broken TTL 拉黑、到期 verifyModel 复活；transient 滑动窗口 ≥3 次才短冷却、一次绝不拉黑）仍保留；auto 分支的 rank 头名经 aiGatewayGenerateMethod 的应用分支（另一层闸 routingMode.isApplyEnabled）写入 options.model。候选在排序前额外跳过通道级快失败冷却，并按 requiredContextTokens 剔除装不下当前会话的窗口（未知窗口保留、全装不下保留全池）。2026-12-07 增补两项默认开的 S3 能力：① 软排序（KHY_AUTO_MODEL_SOFT_SCORE）——主键全等时按成功延迟 EWMA、进程内在途数与失败半衰期衰减定先后，冷启动中性、全未知位次不变；② 请求内失败重排（KHY_AUTO_MODEL_RERANK）——剔除本轮失败 (adapter, model) 后按模型级 rank 重排剩余通道，同渠道仅在该渠道此前只发生 model_not_found 时换模型再试，≤2 次/请求。模型 key 统一剥 ::auto/::direct/::bridge 后缀。门控 KHY_AUTO_MODEL_HEALTH_AWARE=off → 池不建、账本不写、逐字节回退旧行为。"
         },
         "samples": {
-          "observed": 0,
+          "observed": 586,
           "target": 200,
-          "note": "2026-09-26 落地。样本=auto-route.jsonl 事件行（select 分歧样本与 failure 归因）。毕业需 ≥200 条且无解释不了的样本（PROCESS-008 PP-2，以样本量计不以时间计）。"
+          "source": {
+            "script": "scripts/ci/route-replay.js",
+            "args": ["--json"],
+            "key": "evCensus.select"
+          },
+          "note": "2026-09-26 落地，2026-12-07 毕业。样本=auto-route.jsonl 事件行（select 分歧样本与 failure 归因），实测 586 select / 96 条 legacy 与 rank 分歧。PP-2 按 select 样本量计（≥200），不以时间计。"
         },
-        "rollback": "设 KHY_AUTO_MODEL_HEALTH_AWARE=off → autoModelRouting 全链路短路（不建池、不写账本、不观测），auto 分支返回值与改前逐字节一致；已落的账本与观察文件保留，可随时重启。观察落盘独立开关：KHY_AUTO_MODEL_OBSERVE=off。",
+        "rollback": "设 KHY_AUTO_MODEL_HEALTH_AWARE=off → autoModelRouting 全链路短路（不建池、不写账本、不观测），auto 分支返回值与改前逐字节一致；已落的账本与观察文件保留，可随时重启。观察落盘独立开关：KHY_AUTO_MODEL_OBSERVE=off。软排序与请求内重排各自独立回退：KHY_AUTO_MODEL_SOFT_SCORE=0（严格离散排序）与 KHY_AUTO_MODEL_RERANK=0（级联恢复既有 adapter 顺序）。",
         "blockedBy": []
       },
       {
@@ -1726,6 +1736,29 @@
         },
         "rollback": "从 pre-commit 摘掉该步即退回纯快照比对",
         "blockedBy": []
+      },
+      {
+        "id": "project-dossier-drift",
+        "name": "项目画像漂移检查（PROFILE.yaml，S1 观察者）",
+        "ssot": "works/record/ai/PROFILE.yaml",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "scripts/ci/check-repo-layout.js",
+        "stage": "S1",
+        "stageSince": "2026-12-07",
+        "stageAuthority": "S1 观察者：只校验画像包引用的路径、规则 ID、门禁命令是否仍存在；finding 恒为 info、不阻断。升阶需先积累 ≥200 次真实运行样本并由人裁决。",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = 每次 check-repo-layout 报出的 profile-drift 条数（info 只记录不阻断）。毕业需 ≥200 条跨运行样本且无解释不了的误报。"
+        },
+        "rollback": "从 check-repo-layout main() 摘掉 checkProjectProfile(findings) 调用即退回纯布局检查",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "S3 升阶需用户裁决"
+        ]
       }
     ]
   }
