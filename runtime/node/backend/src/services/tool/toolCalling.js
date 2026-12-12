@@ -720,12 +720,25 @@ function _findCompatTool(name) {
   );
 }
 
+function _applyWireName(name) {
+  try {
+    const { applyWireNameMap } = require('./toolWireFit');
+    const mapped = applyWireNameMap(name);
+    return mapped && mapped !== name ? mapped : null;
+  } catch {
+    return null;
+  }
+}
+
 function _resolveToolDescriptor(requestedName) {
-  const normalizedName = normalizeToolName(requestedName) || requestedName;
+  // 线材名（toolWireFit 截断过的）先回解成注册名，否则改名后的调用会落到「未知工具」。
+  const wireName = _applyWireName(requestedName);
+  const effectiveRequested = wireName || requestedName;
+  const normalizedName = normalizeToolName(effectiveRequested) || effectiveRequested;
 
   // Priority 1: Registry tools with alwaysLoad (newer, feature-rich implementations
   // like FileReadTool that support offset/limit, replacing legacy builtins)
-  const registryTool = _findRegistryTool(normalizedName) || _findRegistryTool(requestedName);
+  const registryTool = _findRegistryTool(normalizedName) || _findRegistryTool(effectiveRequested);
   if (registryTool && registryTool.alwaysLoad) {
     return {
       source: 'registry',
@@ -737,7 +750,7 @@ function _resolveToolDescriptor(requestedName) {
   }
 
   // Priority 2: Builtin tools (legacy, simple implementations)
-  const builtinTool = _findBuiltinTool(normalizedName) || _findBuiltinTool(requestedName);
+  const builtinTool = _findBuiltinTool(normalizedName) || _findBuiltinTool(effectiveRequested);
   if (builtinTool) {
     return {
       source: 'builtin',
@@ -760,7 +773,7 @@ function _resolveToolDescriptor(requestedName) {
   }
 
   // Priority 4: Claude compat tools (name mapping layer)
-  const compatTool = _findCompatTool(normalizedName) || _findCompatTool(requestedName);
+  const compatTool = _findCompatTool(normalizedName) || _findCompatTool(effectiveRequested);
   if (compatTool) {
     return {
       source: 'compat',

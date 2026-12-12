@@ -9648,64 +9648,34 @@ async function runToolUseLoop(userMessage, options = {}) {
           /* new-diagnostics summary is best-effort; never blocks the loop */
         }
 
-        // ── 自维护顾问(AI 正改动 khy 自身源码时,主动双面反馈)──────────────
-        // 用户诉求:「khy 在被修改时主动向修改它的 ai 与人反馈,辅助修改而非静默干等」。
-        // 只在改动落在 khy monorepo 镜像源根下时出现(emitForPath 严格标记探根,非 khy 工程
-        // 静默零反馈)。AI 面 = aiNote 前置进 currentMessage(同 [SYNTAX ERRORS] 手法,随本轮
-        // 注入);人面 = onSelfEditAdvisory 回调(消费者投递到 TUI notice / REPL console —— 与
-        // 外部监视器路径 §3 共用同一 onAdvisory 汇聚点,单一投递路径)。每文件每轮去重。
-        // recordToolEdit 供外部监视器路径(§4)跳过 khy 工具刚写过的文件,避免双重提示。
-        // 门控关 KHY_SELF_EDIT_ADVISORY → emitForPath 返 null,整块 no-op 逐字节回退。
-        try {
-          if (modifiedFiles.length > 0) {
-            const _sea = require('../selfEditAdvisoryService');
-            const _cwd = effectiveChatOpts?.cwd || process.cwd();
-            for (const _f of modifiedFiles) {
-              const _abs = require('path').resolve(_cwd, _f);
-              _sea.recordToolEdit(_abs); // §4 去重:标记本文件由工具写过
-              if (_selfEditAdvised.has(_abs)) {
-                continue;
-              } // 每文件每轮只提示一次
+        // Low-level fix: combine three passes over modifiedFiles into one.
+        if (modifiedFiles.length > 0) {
+          const _sea = require('../selfEditAdvisoryService');
+          const _wmg = require('../weakModelChangeGuard');
+          const _cwd = effectiveChatOpts?.cwd || process.cwd();
+          const _wmModel = String(
+            (chatOpts && chatOpts.model) ||
+              options?.model ||
+              process.env.GATEWAY_PREFERRED_MODEL ||
+              ''
+          );
+          const _wmTier = _harnessProfile && _harnessProfile.tier;
+          for (const _f of modifiedFiles) {
+            const _abs = require('path').resolve(_cwd, _f);
+            // Self-edit advisory (per-file per-iteration dedup)
+            _sea.recordToolEdit(_abs);
+            if (!_selfEditAdvised.has(_abs)) {
               const _adv = _sea.emitForPath(_abs, { cwd: _cwd });
-              if (!_adv) {
-                continue;
-              }
-              _selfEditAdvised.add(_abs);
-              // AI 面:随本轮注入(收尾前照做镜像 + 守卫)
-              currentMessage += '\n\n' + _adv.aiNote;
-              // 人面:交消费者投递(TUI notice / REPL 清行 console.log)
-              if (typeof onSelfEditAdvisory === 'function') {
-                onSelfEditAdvisory(_adv);
+              if (_adv) {
+                _selfEditAdvised.add(_abs);
+                currentMessage += '\n\n' + _adv.aiNote;
+                if (typeof onSelfEditAdvisory === 'function') {
+                  onSelfEditAdvisory(_adv);
+                }
               }
             }
-          }
-        } catch {
-          /* self-edit advisory is best-effort; never blocks the loop */
-        }
-
-        // ── 弱模型改红线/敏感文件顾问(加法式,门控 KHY_WEAK_MODEL_EDIT_GUARD)──────
-        // 用户诉求:「避免小模型乱改把 khy 改坏」。上面的 selfEditAdvisory 只在改动落在 khy
-        // 自身镜像源根下才出现;这里正交——只看**谁在改**(能力档)与**改了什么**(红线/敏感)。
-        // 复用同一双面投递(aiNote 前置进 currentMessage · humanLine 交 onSelfEditAdvisory)。
-        // buildWeakModelAdvisory 只在「弱档(T2/T3)碰红线/敏感」时返非 null——khy 常态跑 T0/T1
-        // 或改普通文件 → 返 null → 整块静默、零增量(逐字节回退)。事后顾问不硬拦(编辑已发生),
-        // 与 selfEditAdvisory 一致的 best-effort 姿态。门控关 → assess 返 null → build 返 null → no-op。
-        try {
-          if (modifiedFiles.length > 0) {
-            const _wmg = require('../weakModelChangeGuard');
-            const _wmModel = String(
-              (chatOpts && chatOpts.model) ||
-                options?.model ||
-                process.env.GATEWAY_PREFERRED_MODEL ||
-                ''
-            );
-            const _wmTier = _harnessProfile && _harnessProfile.tier;
-            const _wmCwd = effectiveChatOpts?.cwd || process.cwd();
-            for (const _f of modifiedFiles) {
-              const _wmAbs = require('path').resolve(_wmCwd, _f);
-              if (_weakModelAdvised.has(_wmAbs)) {
-                continue;
-              } // 每文件每轮只提示一次
+            // Weak model change guard (per-file per-iteration dedup)
+            if (!_weakModelAdvised.has(_abs)) {
               const _wmAdv = _wmg.buildWeakModelAdvisory({
                 modelId: _wmModel,
                 tier: _wmTier,
@@ -9713,22 +9683,19 @@ async function runToolUseLoop(userMessage, options = {}) {
                 changeKind: 'edit',
                 env: process.env,
               });
-              if (!_wmAdv) {
-                continue;
-              } // 强档/普通文件/门关 → 静默
-              _weakModelAdvised.add(_wmAbs);
-              currentMessage += '\n\n' + _wmAdv.aiNote; // AI 面
-              if (typeof onSelfEditAdvisory === 'function') {
-                onSelfEditAdvisory(_wmAdv);
-              } // 人面(同汇聚点)
+              if (_wmAdv) {
+                _weakModelAdvised.add(_abs);
+                currentMessage += '\n\n' + _wmAdv.aiNote;
+                if (typeof onSelfEditAdvisory === 'function') {
+                  onSelfEditAdvisory(_wmAdv);
+                }
+              }
             }
           }
-        } catch {
-          /* weak-model edit guard is best-effort; never blocks the loop */
         }
-      } catch {
-        /* syntax check is best-effort */
-      }
+    } catch {
+      /* syntax check is best-effort */
+    }
 
       // A failed test with no edit attempt is a deterministic "diagnosed but not
       // acting" state. Force the next model turn to make the smallest change
@@ -9910,9 +9877,15 @@ async function runToolUseLoop(userMessage, options = {}) {
         // Prune old tool outputs to keep memory lean
         _pruneOldToolOutputs(toolCallLog, iteration);
 
-        const succeeded = toolResults.filter((tr) => !!tr?.result?.success).length;
-        const denied = toolResults.filter((tr) => !!tr?.result?.denied).length;
-        const deduped = toolResults.filter((tr) => !!tr?.result?._deduped).length;
+        // Low-level fix: single-pass count instead of three filter traversals.
+        let succeeded = 0;
+        let denied = 0;
+        let deduped = 0;
+        for (const tr of toolResults) {
+          if (!!tr?.result?.success) succeeded += 1;
+          if (!!tr?.result?.denied) denied += 1;
+          if (!!tr?.result?._deduped) deduped += 1;
+        }
         const failed = Math.max(0, toolResults.length - succeeded - denied);
         // ── Build per-iteration breakdown for rich UI ──
         // ── domain/catalog/toolUseLoop/iterationSummary.js (T-021 in-body slice #6) ──

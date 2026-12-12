@@ -1827,6 +1827,7 @@ module.exports = {
     _scanTree,
     _detectStack,
     _extractSymbols,
+    SOURCE_LANG,
     _commonProjectRoot,
     LIMITS,
     _computeFingerprint,

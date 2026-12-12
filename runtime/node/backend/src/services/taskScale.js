@@ -93,10 +93,18 @@ function resolveTaskScale(userMessage = '', opts = {}) {
   // Strip system-injected context sections that inflate the message length.
   // These are added by agenticHarnessService (_buildLoopInput) and boulder resume,
   // and should not affect task scale classification.
-  const text = String(userMessage || '')
+  let text = String(userMessage || '')
     .replace(/\n\n\[System [^\]]*\][\s\S]*$/i, '') // [System Memory Hints], [System Skill Hints], etc.
     .replace(/^\[SYSTEM:[\s\S]*?\]\n\n/i, '') // [SYSTEM: Resuming from checkpoint...]
     .trim();
+  // 行首的注入旁注（「[SYSTEM] 重复请求识别:…」等，同一剥离判据见 promptScaffolding）
+  // 不是用户说的话，却会把一句话问题撑成长文：「最近26级有什么校招吗」本为 small，
+  // 前置 176 字旁注后按长度判成 large。旁注是给模型看的，规模只看用户原话。
+  try {
+    text = require('./promptScaffolding').stripLeadingInjectedScaffold(text).trim();
+  } catch {
+    /* 叶子不可用 → 今日行为 */
+  }
   const len = text.length;
   const hasLineBreak = /\n/.test(text);
 

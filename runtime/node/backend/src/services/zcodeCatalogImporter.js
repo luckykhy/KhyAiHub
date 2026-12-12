@@ -21,10 +21,18 @@
  */
 'use strict';
 
+const os = require('node:os');
+const path = require('node:path');
+
 // Default catalog location of the ZCode desktop install this feature mirrors.
 // Machine-specific by design: env KHY_ZCODE_BUILTIN_CONFIG or --file overrides it.
 const DEFAULT_ZCODE_BUILTIN_CONFIG =
   'D:\\Portable\\ZCode\\resources\\config\\provider\\zcode-builtin.json'; // khy-allow-abs-path: 用户明示的 ZCode 桌面端清单默认路径，env KHY_ZCODE_BUILTIN_CONFIG 或 --file 可整体覆盖
+
+// 用户自己在 ZCode 桌面端**配好**的 provider（带 apiKey / baseUrl / 模型目录）。
+// 与 zcode-builtin.json 的区别：那个是「ZCode 支持哪些家」的静态目录（无 key，注册后
+// 仍要用户补 key）；这个是「这台机器上真正能用的那几家」。位置随 homedir 走，不写死盘符。
+const DEFAULT_ZCODE_USER_CONFIG = path.join(os.homedir(), '.zcode', 'v2', 'provider_config.json');
 
 // ZCode wire type → Khy-OS pool service (GATEWAY_API_POOL_SERVICE_MAP value).
 // openai-responses endpoints only speak the Responses wire; we still register
@@ -279,12 +287,244 @@ function runZcodeCatalogImport(options = {}) {
   };
 }
 
+/**
+ * 用户自己配好的那几家 provider —— 与 builtin 目录的区别就在**带真 key 与真端点**。
+ * 位置随 homedir 走；env KHY_ZCODE_USER_CONFIG 或 --user-file 可整体覆盖。
+ */
+function resolveZcodeUserConfigPath(filePath, env = process.env) {
+  const fromFlag = String(filePath || '').trim();
+  if (fromFlag) {
+    return fromFlag;
+  }
+  const fromEnv = String((env && env.KHY_ZCODE_USER_CONFIG) || '').trim();
+  if (fromEnv) {
+    return fromEnv;
+  }
+  return DEFAULT_ZCODE_USER_CONFIG;
+}
+
+/** poolKey 只允许 /^[a-z0-9][-a-z0-9]*$/（registrar 的硬约束），不合规就整条跳过。 */
+function _sanitizePoolKey(raw) {
+  const s = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return /^[a-z0-9][-a-z0-9]*$/.test(s) ? s : '';
+}
+
+/** 模型目录：personalModelIds 是用户勾选的，modelOrder 是界面排序，取并集保序。 */
+function _userModelIds(config) {
+  const out = [];
+  for (const key of ['personalModelIds', 'modelOrder']) {
+    const arr = Array.isArray(config && config[key]) ? config[key] : [];
+    for (const m of arr) {
+      const s = String(m || '').trim();
+      if (s && !out.includes(s)) {
+        out.push(s);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Map one of ZCode's own configured providers to a registration spec.
+ *
+ * 与 mapTemplateRule 的差别：这些条目带 `access.apiKey`，注册进去即可调用，
+ * 不需要用户再补一次 key —— 这正是「ZCode 里配置的模型 khy 也能用」的含义。
+ *
+ * @returns {{ok:true, provider:object}|{ok:false, reason:string}}
+ */
+function mapUserProviderRule(rule) {
+  if (!rule || typeof rule !== 'object') {
+    return { ok: false, reason: 'not-an-object' };
+  }
+  const config = rule.config || {};
+  const access = config.access || {};
+  const api = config.api || {};
+  const poolKey = _sanitizePoolKey(rule.providerId);
+  const accessType = String(access.type || '').trim();
+  const apiType = String(api.type || '').trim();
+  const baseUrl = String(api.baseUrl || '').trim().replace(/\/+$/, '');
+  const models = _userModelIds(config);
+
+  if (!poolKey) {
+    return { ok: false, reason: `invalid-poolKey:${rule.providerId || '(empty)'}` };
+  }
+  if (ACCOUNT_ACCESS_TYPES.has(accessType)) {
+    return { ok: false, reason: 'account-plan' };
+  }
+  if (accessType && accessType !== 'api-key') {
+    return { ok: false, reason: `unknown-access-type:${accessType}` };
+  }
+  // 没写 api 块的条目（如 stepfun-step-plan）端点由 ZCode 自己的模板接管，
+  // 本机没有模板目录就推不出来 —— 不猜，直接跳过并如实说明原因。
+  if (!apiType && !baseUrl) {
+    return { ok: false, reason: 'no-api-block' };
+  }
+  const service = API_TYPE_SERVICE_MAP[apiType];
+  if (!service) {
+    return { ok: false, reason: `unknown-api-type:${apiType || '(empty)'}` };
+  }
+  if (!baseUrl) {
+    return { ok: false, reason: 'missing-baseUrl' };
+  }
+  if (models.length === 0) {
+    return { ok: false, reason: 'no-models' };
+  }
+
+  return {
+    ok: true,
+    provider: {
+      poolKey,
+      displayName: String(rule.providerName || rule.providerId || poolKey).trim(),
+      endpoint: baseUrl,
+      service,
+      models,
+      defaultModel: models[0],
+      extraModels: models.slice(1),
+      apiKey: String(access.apiKey || '').trim(),
+      ...(apiType === 'openai-responses' ? { responsesWire: true } : {}),
+    },
+  };
+}
+
+/**
+ * Pure mapping of `providerConfigRules.providerRules`.
+ * 与 mapZcodeCatalog 同样把「内置名冲突」单独计数：Khy-OS 已有同名通道时改名会
+ * 让路由对不上，跳过才是安全的。
+ */
+function mapUserProviders(raw, opts = {}) {
+  const rulesRoot = raw && raw.config && raw.config.providerConfigRules;
+  if (!rulesRoot || !Array.isArray(rulesRoot.providerRules)) {
+    throw new Error(
+      'ZCode 用户配置结构不符合预期：缺少 config.providerConfigRules.providerRules（ZCode 可能改了 schema），导入中止'
+    );
+  }
+  const reserved = opts.builtinPoolKeys instanceof Set
+    ? opts.builtinPoolKeys
+    : new Set(Array.isArray(opts.builtinPoolKeys) ? opts.builtinPoolKeys : []);
+
+  const providers = [];
+  const skipped = [];
+  for (const rule of rulesRoot.providerRules) {
+    const name = String((rule && rule.providerId) || '').trim() || '(unnamed)';
+    const mapped = mapUserProviderRule(rule);
+    if (!mapped.ok) {
+      skipped.push({ templateId: name, reason: mapped.reason });
+      continue;
+    }
+    if (reserved.has(mapped.provider.poolKey)) {
+      skipped.push({ templateId: mapped.provider.poolKey, reason: 'builtin-collision' });
+      continue;
+    }
+    providers.push(mapped.provider);
+  }
+
+  return {
+    providers,
+    skipped,
+    counts: {
+      providerRules: rulesRoot.providerRules.length,
+      mapped: providers.length,
+      withKey: providers.filter((p) => p.apiKey).length,
+      skipped: skipped.length,
+    },
+  };
+}
+
+/** buildRegistrationInput + 把用户 key 交给 registrar（绝不进命令行、绝不回显）。 */
+function buildUserRegistrationInput(mapped, existing) {
+  const input = buildRegistrationInput(mapped, existing);
+  input.keyInput = mapped.apiKey || '';
+  input.allowKeyless = true;
+  return input;
+}
+
+/**
+ * Import the user's own ZCode providers. Same contract as runZcodeCatalogImport:
+ * explicit command only, idempotent merge, injected deps for tests.
+ *
+ * @param {{filePath?:string, dryRun?:boolean, env?:object, fileReader?:Function,
+ *          registrar?:object, registry?:object, builtinPoolKeys?:Set|string[]}} [options]
+ */
+function runZcodeUserImport(options = {}) {
+  const env = options.env || process.env;
+  const filePath = resolveZcodeUserConfigPath(options.filePath, env);
+  const fileReader = options.fileReader || ((p) => require('fs').readFileSync(p, 'utf8'));
+  const registrar = options.registrar || require('./customProviderRegistrar');
+  const registry = options.registry || require('./customProviderRegistry');
+  const builtinPoolKeys = options.builtinPoolKeys || registry.BUILTIN_POOL_KEYS;
+
+  let raw;
+  try {
+    raw = JSON.parse(fileReader(filePath));
+  } catch (e) {
+    throw new Error(
+      `无法读取 ZCode 用户配置: ${filePath}（${(e && e.code) || (e && e.message) || e}）。` +
+        '可用 --user-file <路径> 或环境变量 KHY_ZCODE_USER_CONFIG 指定 provider_config.json 的位置'
+    );
+  }
+
+  const { providers, skipped, counts } = mapUserProviders(raw, { builtinPoolKeys });
+
+  if (options.dryRun) {
+    return {
+      filePath,
+      dryRun: true,
+      providers: providers.map((p) => ({ ...p, modelCount: p.models.length, status: 'would-register' })),
+      skipped,
+      counts,
+      errors: [],
+    };
+  }
+
+  const results = [];
+  const errors = [];
+  for (const mapped of providers) {
+    try {
+      const existing = registry.getProvider(mapped.poolKey);
+      const registered = registrar.registerCustomProvider(buildUserRegistrationInput(mapped, existing));
+      results.push({
+        ...mapped,
+        apiKey: mapped.apiKey ? '(已写入密钥池)' : '',
+        modelCount: registered.models.length,
+        status: existing ? 'updated' : 'registered',
+        defaultModel: registered.defaultModel,
+      });
+    } catch (e) {
+      errors.push({ poolKey: mapped.poolKey, message: String((e && e.message) || e) });
+    }
+  }
+
+  return {
+    filePath,
+    dryRun: false,
+    providers: results,
+    skipped,
+    counts: {
+      ...counts,
+      registeredNew: results.filter((r) => r.status === 'registered').length,
+      updatedExisting: results.filter((r) => r.status === 'updated').length,
+      failed: errors.length,
+    },
+    errors,
+  };
+}
+
 module.exports = {
   DEFAULT_ZCODE_BUILTIN_CONFIG,
+  DEFAULT_ZCODE_USER_CONFIG,
   resolveZcodeConfigPath,
+  resolveZcodeUserConfigPath,
   mapTemplateRule,
   mapZcodeCatalog,
+  mapUserProviderRule,
+  mapUserProviders,
   buildRegistrationInput,
+  buildUserRegistrationInput,
   runZcodeCatalogImport,
+  runZcodeUserImport,
   API_TYPE_SERVICE_MAP,
 };

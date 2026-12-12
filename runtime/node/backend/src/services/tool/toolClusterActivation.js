@@ -225,6 +225,22 @@ const TOOL_CLUSTERS = [
     ],
   },
   {
+    id: 'codebase-map',
+    tools: ['CodebaseMap'],
+    patterns: [
+      /项目(整体|全局|结构|架构|模块|入口|依赖)/,
+      /(理解|梳理|看清).*(代码库|仓库|项目)/,
+      /代码(地图|结构|架构)/,
+      /哪些模块/,
+      /影响面/,
+      /\bcodebase\s+map\b/i,
+      /\bproject\s+(structure|architecture|map)\b/i,
+      /architecture\s+overview/i,
+      /entry\s+points?/i,
+      /dependency\s+(graph|map)/i,
+    ],
+  },
+  {
     id: 'lsp',
     tools: ['LSP'],
     patterns: [

@@ -39,6 +39,31 @@ const TERM_COVERAGE_DEMOTE = 0.6;
 const _cache = new Map();
 
 const embeddingClient = require('./embeddingClient');
+// Low-level fix: hoist hot-path requires to module level to avoid per-call cache lookups.
+let _knowledgeTeachingService = null;
+let _sessionSearchIndex = null;
+
+function _getKnowledgeTeachingService() {
+  if (!_knowledgeTeachingService) {
+    try {
+      _knowledgeTeachingService = require('./knowledgeTeachingService');
+    } catch {
+      _knowledgeTeachingService = null;
+    }
+  }
+  return _knowledgeTeachingService;
+}
+
+function _getSessionSearchIndex() {
+  if (!_sessionSearchIndex) {
+    try {
+      _sessionSearchIndex = require('./sessionSearchIndex');
+    } catch {
+      _sessionSearchIndex = null;
+    }
+  }
+  return _sessionSearchIndex;
+}
 
 function _envBool(value, fallback = false) {
   if (value === undefined || value === null || String(value).trim() === '') {
@@ -320,11 +345,13 @@ function _coverageAdjust(covWords, docTokens, score) {
   return coverage < 1 ? score * TERM_COVERAGE_DEMOTE : score;
 }
 
-function _overlapScore(queryTokens = [], text = '', expandedTokens = null) {
+function _overlapScore(queryTokens = [], text = '', expandedTokens = null, docTokens = null) {
   if (!queryTokens.length) {
     return 0;
   }
-  const docTokens = new Set(_tokenize(text));
+  if (!docTokens) {
+    docTokens = new Set(_tokenize(text));
+  }
   if (!docTokens.size) {
     return 0;
   }
@@ -416,8 +443,8 @@ function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
   let raw = [];
 
   try {
-    const knowledge = require('./knowledgeTeachingService');
-    if (typeof knowledge.searchKnowledge === 'function') {
+    const knowledge = _getKnowledgeTeachingService();
+    if (typeof knowledge?.searchKnowledge === 'function') {
       raw = knowledge.searchKnowledge(query) || [];
     }
   } catch {
@@ -429,12 +456,14 @@ function _knowledgeCandidates(query = '', limit = DEFAULT_KNOWLEDGE_TOPK) {
     const content = String(entry.content || '').trim();
     const keywords = Array.isArray(entry.keywords) ? entry.keywords : [];
     const textForScore = `${title} ${content} ${keywords.join(' ')}`;
-    const overlap = _overlapScore(qTokens, textForScore, expandedTokens);
+    // Low-level fix: compute doc tokens once and reuse for overlap + coverage,
+    // instead of tokenizing the same text twice.
+    const docTokenSet = new Set(_tokenize(textForScore));
+    const overlap = _overlapScore(qTokens, textForScore, expandedTokens, docTokenSet);
     const kw = _keywordScore(query, keywords);
     const titleBoost = title && (title.includes(query) || query.includes(title)) ? 0.18 : 0;
     const sourceBoost = String(entry.source || '').toLowerCase() === 'learned' ? 0.04 : 0;
     // Query coverage: what fraction of query tokens are covered by this doc
-    const docTokenSet = new Set(_tokenize(textForScore));
     let covered = 0;
     for (const t of qTokens) {
       if (docTokenSet.has(t)) {
@@ -476,14 +505,14 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
   const expandedTokens = _expandWithSynonyms(qTokens);
   const covWords = _coverageWords(query);
   try {
-    const index = require('./sessionSearchIndex');
-    if (typeof index.init === 'function') {
+    const index = _getSessionSearchIndex();
+    if (typeof index?.init === 'function') {
       index.init();
     }
-    if (typeof index.isAvailable === 'function' && !index.isAvailable()) {
+    if (typeof index?.isAvailable === 'function' && !index.isAvailable()) {
       return [];
     }
-    if (typeof index.searchMessages !== 'function') {
+    if (typeof index?.searchMessages !== 'function') {
       return [];
     }
 
@@ -492,7 +521,9 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
     return rows
       .map((row) => {
         const content = String(row.content || '').trim();
-        const overlap = _overlapScore(qTokens, content, expandedTokens);
+        // Low-level fix: compute doc tokens once and reuse for overlap + coverage.
+        const docTokenSet = new Set(_tokenize(content));
+        const overlap = _overlapScore(qTokens, content, expandedTokens, docTokenSet);
         const rank = Number(row.rank);
         const bm25 = Number.isFinite(rank) ? 1 / (1 + Math.abs(rank)) : 0;
         const ageMs = Math.max(0, Date.now() - Number(row.timestamp || Date.now()));
@@ -501,7 +532,7 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
         let score = overlap * 0.52 + bm25 * 0.3 + recency * 0.18;
         if (covWords) {
           // Doc tokens built only when the rule fires — gate-off pays nothing.
-          const adjusted = _coverageAdjust(covWords, new Set(_tokenize(content)), score);
+          const adjusted = _coverageAdjust(covWords, docTokenSet, score);
           if (adjusted === null) {
             return null;
           }
@@ -530,12 +561,12 @@ function _sessionCandidates(query = '', limit = DEFAULT_SESSION_TOPK) {
 // Recipe kept identical to learningRetrieval.buildContext Stage 2: lexical score is
 // only a floor, the vector only reorders. Any failure returns null and the caller
 // keeps the lexical order byte-for-byte.
-function _candidateText(item) {
+function _candidateText(item, snippetChars) {
   const head =
     item.kind === 'knowledge'
       ? `${item.title} ${item.content} ${(item.keywords || []).join(' ')}`
       : `${item.title} ${item.content}`;
-  return _normalizeSpace(head).slice(0, _embedSnippetChars());
+  return _normalizeSpace(head).slice(0, snippetChars);
 }
 
 /**
@@ -544,7 +575,9 @@ function _candidateText(item) {
  * @returns {Promise<Array<object>|null>} the same candidate objects, reordered; null on failure
  */
 async function _rerankWithEmbeddings(query, candidates) {
-  const texts = [query, ...candidates.map((c) => _candidateText(c))];
+  // Low-level fix: compute snippet chars once instead of per-candidate.
+  const snippetChars = _embedSnippetChars();
+  const texts = [query, ...candidates.map((c) => _candidateText(c, snippetChars))];
   let vecs = null;
   try {
     vecs = await embeddingClient.embedTexts(texts);
@@ -775,7 +808,8 @@ async function buildRetrievalContext(query = '', options = {}) {
   // Gates are read per call, so they join the cache key (same pattern as the
   // embed/lex suffix): toggling one mid-process must not serve a result that
   // was formatted under another gate state.
-  const cacheKey = `${cleanQuery}::${knowledgeTopK}:${sessionTopK}:${totalTopK}:${maxChars}:${_embeddingEnabled() ? 'embed' : 'lex'}:g${_termCoverageEnabled() ? 1 : 0}${_stalenessNoteEnabled() ? 1 : 0}${_sessionBudgetEnabled() ? 1 : 0}`;
+  const _embeddingOn = _embeddingEnabled();
+  const cacheKey = `${cleanQuery}::${knowledgeTopK}:${sessionTopK}:${totalTopK}:${maxChars}:${_embeddingOn ? 'embed' : 'lex'}:g${_termCoverageEnabled() ? 1 : 0}${_stalenessNoteEnabled() ? 1 : 0}${_sessionBudgetEnabled() ? 1 : 0}`;
 
   const cached = _cacheGet(cacheKey, ttlMs);
   if (cached) {
@@ -802,7 +836,7 @@ async function buildRetrievalContext(query = '', options = {}) {
   // byte-identical to before this change.
   let ordered = lexicalOrder;
   let vectorRerank = false;
-  if (_embeddingEnabled() && lexicalOrder.length >= 2) {
+  if (_embeddingOn && lexicalOrder.length >= 2) {
     const reranked = await _rerankWithEmbeddings(cleanQuery, lexicalOrder);
     if (reranked && reranked.length === lexicalOrder.length) {
       ordered = reranked;
