@@ -1513,11 +1513,26 @@ function listMCPTools() {
  * @param {object} [args={}]
  * @returns {Promise<object>}
  */
+/**
+ * 线材名回解：toolWireFit 为绕过 64 字符上限截断过前缀与后缀，这里换回注册名。
+ * 懒 require：本模块被大量路径加载，避免和 tool 层形成环。
+ */
+function _applyWireName(name) {
+  try {
+    const { applyWireNameMap } = require('../../../tool/toolWireFit');
+    const mapped = applyWireNameMap(name);
+    return mapped && mapped !== name ? mapped : null;
+  } catch {
+    return null;
+  }
+}
+
 async function callMCPTool(qualifiedName, args = {}) {
-  const parts = qualifiedName.split('__');
+  const effectiveName = _applyWireName(qualifiedName) || qualifiedName;
+  const parts = effectiveName.split('__');
   if (parts.length < 3 || parts[0] !== 'mcp') {
     throw new Error(
-      `Invalid MCP tool name: ${qualifiedName}. Expected format: mcp__serverName__toolName`
+      `Invalid MCP tool name: ${effectiveName}. Expected format: mcp__serverName__toolName`
     );
   }
 
@@ -1546,7 +1561,7 @@ async function callMCPTool(qualifiedName, args = {}) {
   // Map the (normalized) tool segment back to the server's original tool name.
   let originalToolName = toolName;
   if (typeof client.listTools === 'function') {
-    const match = client.listTools().find((t) => t.name === qualifiedName);
+    const match = client.listTools().find((t) => t.name === effectiveName);
     if (match && match.originalToolName != null) {
       originalToolName = match.originalToolName;
     }

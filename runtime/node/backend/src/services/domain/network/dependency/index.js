@@ -21,6 +21,7 @@ const manifestIo = require('./manifestIo');
 const registry = require('./registry');
 const resolver = require('./resolver');
 const toolchainVersions = require('./toolchainVersions');
+const uninstall = require('./uninstall');
 const versionProbe = require('./versionProbe');
 
 module.exports = {
@@ -58,6 +59,11 @@ module.exports = {
   getSnapshotPath: inventory.getSnapshotPath,
   summarizeInventory: inventory.summarizeInventory,
   assertInstallable: inventory.assertInstallable,
+  assertUninstallable: inventory.assertUninstallable,
+  // 卸载（安装的镜像，不是反向）：计划与「能不能卸」的裁决都在 uninstall.js，
+  // 执行复用 runInstall 这个通用 argv 执行器。
+  buildUninstallPlan: uninstall.buildUninstallPlan,
+  describeUninstall: uninstall.describeUninstall,
   probeVersion: versionProbe.probeVersion,
   buildManifest: manifestIo.buildManifest,
   buildManifestFromLatest: manifestIo.buildManifestFromLatest,
@@ -76,4 +82,5 @@ module.exports = {
   inventory,
   manifestIo,
   installJobs,
+  uninstall,
 };
