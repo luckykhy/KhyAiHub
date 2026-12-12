@@ -1,7 +1,7 @@
 {
   "$note": "本地提交 → KhyAiHub 分发仓的同步点。由 scripts/release/sync-dist.js 维护，勿手改。",
-  "lastSyncedLocalCommit": "ab76f03a378f94761307babde2502ec6f73b2769",
-  "lastSyncedAt": "2026-12-12T07:48:54.219Z",
-  "distTip": "c59df2251ac5a8f5b643aad82bf52ff3459962b6",
-  "appended": 65
+  "lastSyncedLocalCommit": "d67d563df9b863b7f273d56874f30d67bacfc53c",
+  "lastSyncedAt": "2026-12-12T09:07:51.234Z",
+  "distTip": "f8ae72d1a7504f29a74ea18ade4de5a34a2d37df",
+  "appended": 91
 }
