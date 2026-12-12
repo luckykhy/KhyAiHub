@@ -10,15 +10,16 @@
       </div>
 
       <el-form class="login-form" :model="form" @submit.prevent="handleLogin">
-        <el-form-item>
+        <el-form-item label="用户名或邮箱">
           <el-input
             v-model="form.username"
             placeholder="用户名或邮箱"
             prefix-icon="User"
             size="large"
+            autocomplete="username"
           />
         </el-form-item>
-        <el-form-item>
+        <el-form-item label="密码">
           <el-input
             v-model="form.password"
             placeholder="密码"
@@ -26,6 +27,7 @@
             show-password
             size="large"
             type="password"
+            autocomplete="current-password"
           >
             <template v-if="caps.passwordReset.mode !== 'none'" #suffix>
               <router-link class="login-forget" to="/forgot-password">忘记密码？</router-link>

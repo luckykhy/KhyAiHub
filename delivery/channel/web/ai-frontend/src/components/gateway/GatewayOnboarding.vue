@@ -104,7 +104,7 @@
           <KhyEmpty
             v-else
             compact
-            icon-props="{ kind: 'grid' }"
+            :icon-props="{ kind: 'grid' }"
             title="暂无供应商参考"
             description="presets 清单未加载，可直接按下方三步手动接入。"
           />

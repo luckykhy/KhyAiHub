@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
-const repoRoot = join(here, '..', '..', '..', '..', '..', '..')
+const repoRoot = join(here, '..', '..', '..', '..', '..', '..', '..')
 
 const geo = require(join(repoRoot, 'works', 'brand', 'khy-brand-geometry.js'))
 const parts = geo.markParts()

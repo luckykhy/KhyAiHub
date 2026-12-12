@@ -59,6 +59,24 @@ export const devEnvApi = {
   },
 
   /**
+   * 卸载前的口径：命令、联动移除项、风险与后果。不执行。
+   * 命令由后端 curated 表生成，前端只展示——自己拼一行「看着像」的命令，
+   * 迟早与后端实际执行的那一行不同步。
+   */
+  uninstallPreview(depId, version) {
+    const params = { depId };
+    if (version) params.version = version;
+    return request.get(`${BASE}/uninstall/preview`, { params }).then((r) => r.data);
+  },
+
+  /** 单项卸载 → 202 { jobId }；卸后由后端复验「确实探测不到了」才算成功。 */
+  uninstall(depId, version) {
+    const body = { depId };
+    if (version) body.version = version;
+    return request.post(`${BASE}/uninstall`, body).then((r) => r.data);
+  },
+
+  /**
    * 以最近快照构建随身清单 manifest。服务端不落盘（杜绝路径注入），
    * 落盘只发生在浏览器侧（Blob 下载）。无快照 → 409 引导先扫描。
    */

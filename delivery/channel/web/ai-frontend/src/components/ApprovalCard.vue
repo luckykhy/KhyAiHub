@@ -48,7 +48,7 @@
         :key="action.id"
         :type="action.decision === 'deny' ? 'danger' : (action.recommended ? 'primary' : 'default')"
         size="small"
-        :disabled="submitting || expired || (batch && action.decision === 'allow' && !checkedItems.length)"
+        :disabled="localSubmitting || submitting || expired || (batch && action.decision === 'allow' && !checkedItems.length)"
         @click="chooseAndSubmit(action)"
       >
         {{ action.label }}<span v-if="action.scope !== 'once'" class="approval-scope"> · {{ scopeLabel(action.scope) }}</span>
@@ -105,7 +105,9 @@ const typedConfirmation = computed(() => String(request.value.typedConfirmation 
 const typedId = computed(() => `approval-typed-${normalized.value.requestId || 'request'}`);
 const selectedAction = ref(null);
 const typed = ref('');
-const submitting = ref(false);
+// 不能叫 submitting：与同名 prop 撞车，script setup 的绑定会遮蔽 props，
+// 父组件传下来的加载态就再也进不了模板（按钮在外部提交中仍可再点）。
+const localSubmitting = ref(false);
 const expired = ref(false);
 const secondsLeft = ref(0);
 const checkedItems = ref([]);
@@ -162,7 +164,7 @@ function chooseAndSubmit(action) {
   submit();
 }
 function submit() {
-  if (submitting.value || expired.value || !selectedAction.value) return;
+  if (localSubmitting.value || props.submitting || expired.value || !selectedAction.value) return;
   const action = selectedAction.value;
   if (action.decision === 'allow' && request.value.requireTyped && typed.value !== typedConfirmation.value) return;
   if (batch.value && action.decision === 'allow' && !checkedItems.value.length) return;
@@ -174,10 +176,10 @@ function submit() {
     itemDecisions,
   });
   if (!response) return;
-  submitting.value = true;
+  localSubmitting.value = true;
   emit('submit', { requestId: normalized.value.requestId, response });
 }
-watch(() => props.submitting, (value) => { if (!value) submitting.value = false; });
+watch(() => props.submitting, (value) => { if (!value) localSubmitting.value = false; });
 </script>
 
 <style scoped>

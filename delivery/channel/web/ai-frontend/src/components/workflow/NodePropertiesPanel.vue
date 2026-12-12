@@ -43,7 +43,7 @@
         >删除节点</el-button
       >
     </template>
-    <KhyEmpty v-else compact icon-props="{ kind: 'settings' }" title="未选中节点" description="在画布上点击一个节点,这里会显示它的可调属性。" />
+    <KhyEmpty v-else compact :icon-props="{ kind: 'settings' }" title="未选中节点" description="在画布上点击一个节点,这里会显示它的可调属性。" />
   </div>
 </template>
 

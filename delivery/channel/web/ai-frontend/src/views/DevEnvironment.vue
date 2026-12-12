@@ -137,7 +137,7 @@
         <el-table-column label="安装方式" min-width="110">
           <template #default="{ row }">{{ installChannel(row) }}</template>
         </el-table-column>
-        <el-table-column align="right" label="操作" width="150">
+        <el-table-column align="right" label="操作" width="190">
           <template #default="{ row }">
             <el-button
               v-if="canInstall(row)"
@@ -148,13 +148,25 @@
               >一键安装</el-button
             >
             <el-button
-              v-else-if="row.kind === 'manual'"
+              v-if="canUninstall(row)"
+              :disabled="jobRunning"
+              text
+              type="danger"
+              @click="openUninstall(row)"
+              >卸载</el-button
+            >
+            <el-button
+              v-if="!canInstall(row) && !canUninstall(row) && row.kind === 'manual'"
               :disabled="jobRunning"
               text
               @click="copyManualHint(row)"
               >复制安装命令</el-button
             >
-            <span v-else class="op-none">—</span>
+            <span
+              v-if="!canInstall(row) && !canUninstall(row) && row.kind !== 'manual'"
+              class="op-none"
+              >—</span
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -204,6 +216,77 @@
       <template #footer>
         <el-button @click="installDialog.visible = false">取消</el-button>
         <el-button :loading="installing" type="primary" @click="confirmInstall">开始安装</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 卸载确认：命令与联动移除项来自后端 preview，前端不拼命令。 -->
+    <el-dialog
+      v-model="uninstallDialog.visible"
+      :title="`卸载 ${uninstallDialog.row ? uninstallDialog.row.label || uninstallDialog.row.depId : ''}`"
+      width="560px"
+    >
+      <template v-if="uninstallDialog.row">
+        <p class="install-target">
+          卸载 <strong>{{ uninstallDialog.row.label }}</strong>
+          （depId: <code class="dep-id">{{ uninstallDialog.row.depId }}</code
+          >）
+        </p>
+
+        <div v-if="uninstallDialog.loading" class="uninstall-preview-loading">
+          正在读取卸载口径…
+        </div>
+
+        <el-alert
+          v-else-if="uninstallDialog.error"
+          :closable="false"
+          :title="uninstallDialog.error"
+          show-icon
+          type="error"
+        />
+
+        <template v-else-if="uninstallDialog.preview">
+          <p class="uninstall-command">
+            将执行：<code>{{ uninstallDialog.preview.command }}</code>
+          </p>
+          <el-alert
+            v-if="uninstallDialog.preview.alsoRemoves && uninstallDialog.preview.alsoRemoves.length"
+            :closable="false"
+            :title="`同一安装包还提供 ${uninstallDialog.preview.alsoRemoves
+              .map((x) => x.depId)
+              .join(' / ')}，卸载会一并移除。`"
+            show-icon
+            type="error"
+          />
+          <el-alert
+            v-for="note in uninstallDialog.preview.notes || []"
+            :key="note"
+            :closable="false"
+            :title="note"
+            show-icon
+            type="warning"
+          />
+          <el-alert
+            v-if="uninstallDialog.preview.requiresElevation"
+            :closable="false"
+            description="卸载过程可能弹出 UAC 提权确认框，请在系统弹框中选择「是」。"
+            show-icon
+            title="系统级卸载需要提权"
+            type="warning"
+          />
+          <p class="uninstall-scope">
+            卸载作用于整机，会移除该工具链本身，与它是否由本应用安装无关。
+          </p>
+        </template>
+      </template>
+      <template #footer>
+        <el-button @click="uninstallDialog.visible = false">取消</el-button>
+        <el-button
+          :disabled="!!uninstallDialog.error || uninstallDialog.loading || !uninstallDialog.preview"
+          :loading="uninstalling"
+          type="danger"
+          @click="confirmUninstall"
+          >确认卸载</el-button
+        >
       </template>
     </el-dialog>
 
@@ -296,6 +379,7 @@ const scanning = ref(false);
 const exporting = ref(false);
 const importing = ref(false);
 const installing = ref(false);
+const uninstalling = ref(false);
 const applyingImport = ref(false);
 const catalogLoadError = useLoadError();
 const inventoryLoadError = useLoadError();
@@ -308,6 +392,14 @@ let pollInFlight = false;
 let pollFailures = 0;
 
 const installDialog = reactive({ visible: false, row: null, version: '' });
+const uninstallDialog = reactive({
+  visible: false,
+  row: null,
+  version: '',
+  preview: null,
+  loading: false,
+  error: '',
+});
 const importDialog = reactive({ visible: false, manifest: null, plan: null });
 
 const hasScanned = computed(() => Array.isArray(inventory.value && inventory.value.entries));
@@ -351,6 +443,7 @@ const jobRunning = computed(() => !!activeJob.value);
 const JOB_KIND_FALLBACK = {
   scan: '正在盘点本机开发环境（已提交，等待后端回报进度）',
   install: '正在安装（已提交，等待后端回报进度）',
+  uninstall: '正在卸载（已提交，等待后端回报进度）',
   import: '正在按清单恢复开发环境（已提交，等待后端回报进度）',
 };
 const activeJobLabel = computed(() => {
@@ -385,6 +478,17 @@ function canInstall(row) {
     row.kind !== 'manual' &&
     row.kind !== 'informational' &&
     row.present === false
+  );
+}
+
+// 只有「真的探测到了」才给卸载入口：没装的项点卸载只会得到一句「无需卸载」。
+// manual 项（MoonBit）虽可能已装，但它的卸载路径在官方脚本手里，khy 不代卸。
+function canUninstall(row) {
+  return (
+    hasScanned.value &&
+    row.present === true &&
+    row.kind !== 'manual' &&
+    row.kind !== 'informational'
   );
 }
 
@@ -531,6 +635,53 @@ async function confirmInstall() {
     // 非 silent 失败已由 request.js 拦截器统一提示。
   } finally {
     installing.value = false;
+  }
+}
+
+// ---------- 卸载 ----------
+
+async function openUninstall(row) {
+  uninstallDialog.row = row;
+  uninstallDialog.version = row.version || '';
+  uninstallDialog.preview = null;
+  uninstallDialog.error = '';
+  uninstallDialog.loading = true;
+  uninstallDialog.visible = true;
+  try {
+    const res = await devEnvApi.uninstallPreview(row.depId, uninstallDialog.version || undefined);
+    uninstallDialog.preview = (res && res.data) || null;
+  } catch (err) {
+    // 409 是「这类东西 khy 不代卸」的诚实结论（manual / 平台无命令），
+    // 直接把人话放进弹窗，而不是让按钮点了没反应。
+    const body = err && err.response && err.response.data;
+    uninstallDialog.error =
+      (body && body.message) || deriveErrorMessage(err, { fallback: '读取卸载口径失败。' });
+  } finally {
+    uninstallDialog.loading = false;
+  }
+}
+
+async function confirmUninstall() {
+  const row = uninstallDialog.row;
+  const preview = uninstallDialog.preview;
+  if (!row || !preview) return;
+  uninstalling.value = true;
+  uninstallDialog.visible = false;
+  try {
+    const res = await devEnvApi.uninstall(row.depId, uninstallDialog.version || undefined);
+    const jobId = res && res.data && res.data.jobId;
+    if (!jobId) throw new Error('后端未返回任务 ID');
+    startPolling(jobId, 'uninstall', async (job) => {
+      if (job.state === 'succeeded') showSuccess(job.progress || `${row.label} 卸载完成`);
+      else if (job.state === 'partial') showWarning(job.progress || '卸载部分完成，请刷新后查看。');
+      else showError(job.progress || `卸载 ${row.label} 失败：请查看提示后重试。`);
+      // 快照是上次扫描的结果，不重扫会继续显示「已装」——状态必须重新实测。
+      await startScan();
+    });
+  } catch {
+    // 非 silent 失败已由 request.js 拦截器统一提示。
+  } finally {
+    uninstalling.value = false;
   }
 }
 
@@ -729,6 +880,27 @@ onMounted(() => reload());
 }
 .install-target {
   margin: 0 0 12px;
+}
+.uninstall-preview-loading {
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+.uninstall-command {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.uninstall-command code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  word-break: break-all;
+}
+.uninstall-scope {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
 }
 .import-plan .plan-section {
   margin-bottom: 14px;

@@ -61,7 +61,10 @@ describe('编目读取', () => {
     await eco.loadMarkets();
 
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith('/api/eco-markets');
+    // 第二参固定是 undefined：EcoMarkets.wiring.test.js 把「无刷新不带 params」
+    // 锁进了源码形状，这里只断言地址与次数，不要求调用串完全相等。
+    expect(get.mock.calls[0][0]).toBe('/api/eco-markets');
+    expect(get.mock.calls[0][1]).toBeUndefined();
     expect(eco.markets.value.map((m) => m.eco)).toEqual(['zcode']);
     expect(eco.markets.value[0].title).toBe('ZCode 生态');
     expect(eco.rules.value).toEqual(['compat=blocked → 不路由']);

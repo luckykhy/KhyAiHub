@@ -16,6 +16,14 @@
         </el-tag>
       </div>
       <div class="khyos-actions">
+        <el-button
+          size="small"
+          type="success"
+          :loading="deploying"
+          :disabled="deployDisabled"
+          @click="deploy"
+          >一键部署</el-button
+        >
         <el-button size="small" type="primary" :icon="Monitor" @click="enterDesktop"
           >进入桌面</el-button
         >
@@ -56,6 +64,10 @@ const router = useRouter();
 const termEl = ref(null);
 const status = ref('idle'); // idle|booting|ready|error|exited|stopped
 const connecting = ref(false);
+// 一键部署：deploying 驱动按钮 loading；socketOpen 让「未鉴权/断线」时按钮不可点。
+const deploying = ref(false);
+const socketOpen = ref(false);
+const deployDisabled = computed(() => connecting.value || !socketOpen.value);
 
 let term = null;
 let fitAddon = null;
@@ -139,6 +151,7 @@ function closeSocket() {
     ws = null;
   }
   authed = false;
+  socketOpen.value = false;
 }
 
 function connect() {
@@ -146,6 +159,7 @@ function connect() {
   connecting.value = true;
   manualClose = false;
   authed = false;
+  socketOpen.value = false;
   status.value = 'booting';
   startBootClock('连接内核通道');
 
@@ -166,6 +180,7 @@ function connect() {
 
     if (type === 'auth_ok') {
       authed = true;
+      socketOpen.value = true;
       connecting.value = false;
       startBootClock('内核启动中');
       // Boot the kernel for this session.
@@ -173,6 +188,8 @@ function connect() {
       return;
     }
     if (type === 'auth_error') {
+      authed = false;
+      socketOpen.value = false;
       connecting.value = false;
       status.value = 'error';
       writeLine(`\x1b[31m认证失败: ${msg.message || ''}\x1b[0m`);
@@ -188,6 +205,28 @@ function connect() {
       };
       return;
     }
+    if (type === 'khyos_deploy_status') {
+      // 一键部署进度：building 期间持续输出；ready 后自动重启内核，省掉用户再点一次。
+      const phase = String(msg.phase || '');
+      const message = String(msg.message || '');
+      if (phase === 'building' || phase === 'running') {
+        deploying.value = true;
+        if (message) writeLine(`\x1b[36m[部署] ${message}\x1b[0m`);
+      } else if (phase === 'ready') {
+        deploying.value = false;
+        writeLine(`\x1b[32m[部署] ${message || '内核部署完成'}\x1b[0m`);
+        if (msg.iso) writeLine(`\x1b[90m[部署] ISO: ${msg.iso}\x1b[0m`);
+        if (msg.qemu) writeLine(`\x1b[90m[部署] QEMU: ${msg.qemu}\x1b[0m`);
+        // 部署完成 → 直接向当前会话发起启动（不必重连；session 尚无 runner）。
+        startBootClock('内核启动中');
+        if (ws && authed) ws.send(JSON.stringify({ type: 'khyos_start' }));
+      } else {
+        // error / needs-qemu / disabled：停 loading 并如实展示服务端的原因。
+        deploying.value = false;
+        writeLine(`\x1b[31m[部署] ${message || '部署失败'}\x1b[0m`);
+      }
+      return;
+    }
     if (type === 'khyos_data') {
       const bytes = b64decodeToUint8(msg.data || '');
       if (term) term.write(bytes);
@@ -196,7 +235,14 @@ function connect() {
     if (type === 'khyos_status') {
       status.value = msg.status || status.value;
       if (msg.status === 'ready') stopBootClock();
-      if (msg.status === 'error') writeLine(`\x1b[31m[内核] ${msg.message || '启动失败'}\x1b[0m`);
+      if (msg.status === 'error') {
+        writeLine(`\x1b[31m[内核] ${msg.message || '启动失败'}\x1b[0m`);
+        // 首次安装最常见的两种拦路：ISO 未构建 / QEMU 未安装 —— 指引到部署按钮，
+        // 而不是让用户回终端敲 `khy os build`（Web 端没有终端）。
+        if (/ISO|QEMU|尚未构建|未就绪/i.test(String(msg.message || ''))) {
+          writeLine('\x1b[33m提示：点右上角「一键部署」可自动下载/构建内核并检查 QEMU。\x1b[0m');
+        }
+      }
       if (msg.status === 'exited') writeLine(`\x1b[90m[内核] QEMU 已退出\x1b[0m`);
       return;
     }
@@ -207,6 +253,7 @@ function connect() {
 
   ws.onerror = () => {
     connecting.value = false;
+    socketOpen.value = false;
     status.value = 'error';
     writeLine('\x1b[31mWebSocket 连接失败\x1b[0m');
   };
@@ -214,6 +261,7 @@ function connect() {
   ws.onclose = () => {
     connecting.value = false;
     authed = false;
+    socketOpen.value = false;
     stopBootClock();
     if (manualClose) return; // 人工断开：终局已由 closeSocket/reconnect 写过，不重复报
     // 任何非人工关闭都要落终局。原先只判 status==='ready'，于是「booting 阶段
@@ -249,6 +297,19 @@ function reconnect() {
 
 function stopKernel() {
   if (ws && authed) ws.send(JSON.stringify({ type: 'khyos_stop' }));
+}
+
+// 一键部署：让服务端把「获取/构建内核 ISO + 检查 QEMU」跑完（Web 端没有终端，
+// 不能让用户照着报错去 CLI 敲 `khy os build`）。进度与结果由 khyos_deploy_status
+// 帧回推；ready 后本函数不再介入，消息处理器会自动发起 khyos_start。
+function deploy() {
+  if (!ws || !authed) {
+    writeLine('\x1b[33m[部署] 连接尚未就绪，请稍候或点「重新连接」。\x1b[0m');
+    return;
+  }
+  deploying.value = true;
+  writeLine('\x1b[36m[部署] 正在检查/构建内核…\x1b[0m');
+  ws.send(JSON.stringify({ type: 'khyos_deploy' }));
 }
 
 // ── Ctrl+滚轮 缩放 (修复 xterm 缩放后留残影) ────────────────────────────────
