@@ -2,7 +2,7 @@
 
 > **分工**：本文件是给人看的规划板；`PROGRESS.json` 是脚本的机读真源。
 > 规划新任务时：先在 `PROGRESS.json` 的 `tasks[]` 里加条目（ID 递增 T-XXX），
-> 再在下表加同 ID 行。状态列由 `update_status.py task <ID> <状态>` 自动双向同步，
+> 再在下表加同 ID 行。状态列由 `khy hq task set <ID> <状态>` 在迁移状态时同步改写，
 > 行格式必须保持 `| T-XXX | 标题 | 类型 | 优先级 | 状态 |` 才能被同步。
 >
 > 状态取值：`todo / doing / review / done`　优先级：`P0 > P1 > P2 > P3`
@@ -13,8 +13,8 @@
 
 | 域 | 说明 | 任务数 |
 |----|------|--------|
-| cli | CLI 层（REPL/路由/TUI/handler） | 3 |
-| gateway | AI 网关（多供应商/熔断/转移） | 0 |
+| cli | CLI 层（REPL/路由/TUI/handler） | 2 |
+| gateway | AI 网关（多供应商/熔断/转移） | 1 |
 | services | 服务层（审计/IM 通道/统计/训练） | 5 |
 | kernel | 手写 C 内核 | 0 |
 | frontend | ai-frontend (Vue3) | 3 |

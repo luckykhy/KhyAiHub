@@ -1,10 +1,10 @@
-# CONTEXT — khy-os 契约与符号 (khy 自动生成种子文档)
+# CONTEXT — Khyaihub 契约与符号 (khy 自动生成种子文档)
 # 机器可读。stack/entry_points/build 来自 manifest；symbols 来自轻量正则。
 generated:
   mode: auto                # auto = 机器自有，可被 refresh 覆盖；改为 manual 则人工接管
   tool: "khy-metadata/4"
-  fingerprint: f87cc549fea7fda8
-project: "khy-os"
+  fingerprint: 004c2c6a6ab186c3
+project: Khyaihub
 stack: [node, monorepo, python, docker, "docker-compose"]
 entry_points:
   - { path: runtime/substrate/platform/packages/shared/src/index.js, kind: "node-main", hint: "workspace:@khy/shared#main" }
@@ -34,6 +34,7 @@ config_files:
   - "pnpm-workspace.yaml"
   - pyproject.toml
   - "apps/khyos-desktop/electron.vite.config.ts"
+  - "apps/khyos-desktop/vite.config.js"
   - "apps/khyos-desktop/vite.host.config.ts"
   - "apps/khyos-desktop/vite.scheduler.config.ts"
   - runtime/node/.env
@@ -44,19 +45,18 @@ config_files:
   - "apps/khyos-desktop/dist-ts/electron.vite.config.d.ts.map"
   - "apps/khyos-desktop/dist-ts/electron.vite.config.js"
   - delivery/channel/khyquant/pyproject.toml
-  - delivery/channel/mobile/_pubspec.1.1.46.bak.yaml
-  - "entries/electron/dist-electron/latest.yml"
-  - "works/backup/build-artifacts-20261120/khyos-electron-variants/dist-electron-3d/builder-debug.yml"
-  - "works/backup/build-artifacts-20261120/khyos-electron-variants/dist-electron-pet/builder-debug.yml"
-  - "works/backup/build-artifacts-20261120/khyos-electron-variants/dist-electron-pet/latest.yml"
-  - "works/backup/build-artifacts-20261120/khyos-electron-variants/dist-electron-pkg/builder-debug.yml"
-  - "works/backup/build-artifacts-20261120/khyos-electron-variants/dist-electron-pkg/latest.yml"
+  - "entries/electron/dist-electron/builder-debug.yml"
   - "entries/tools/deepseek-eyes/.env.example"
   - "entries/tools/deepseek-eyes/pyproject.toml"
   - runtime/node/backend/.env
   - "runtime/node/backend/.env.bak-20260914-codexpin"
   - "runtime/node/backend/.env.bak-20261009-fix"
   - "runtime/node/backend/.env.bak-20261010"
+  - "runtime/node/backend/.env.bak-cleanup"
+  - runtime/node/backend/.env.example
+  - runtime/node/backend/babel.config.json
+  - runtime/node/backend/esbuild.config.js
+  - runtime/node/backend/eslint.config.js
 symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   khy.sh:
     lang: shell
@@ -71,6 +71,27 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: printUsage }
       - { kind: fn, name: translate }
       - { kind: fn, name: main }
+  "scripts/amoo-agentbus-openai.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: randomHex }
+      - { kind: fn, name: encodeFrame }
+      - { kind: class, name: AgentBusClient }
+      - { kind: fn, name: connectAgentBus }
+      - { kind: fn, name: messageText }
+      - { kind: fn, name: buildAmooPrompt }
+      - { kind: fn, name: chatWithAmoo }
+      - { kind: fn, name: readJsonBody }
+      - { kind: fn, name: sendJson }
+      - { kind: fn, name: createAmooOpenAiServer }
+      - { kind: fn, name: ensureAgentBusForward }
+  "scripts/amoo-mitm.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: parseArgs }
+      - { kind: fn, name: runAdbReverse }
+      - { kind: fn, name: main }
+      - { kind: const, name: shutdown }
   scripts/check_builtin_keys.py:
     lang: python
     decls:
@@ -81,6 +102,9 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: def, name: find_apks }
       - { kind: def, name: scan_blob }
       - { kind: def, name: main }
+  "scripts/configure-zcode-amoo-provider.cjs":
+    lang: javascript
+    decls: []
   scripts/findIgnored.js:
     lang: javascript
     decls:
@@ -101,11 +125,81 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   "scripts/install-hooks.sh":
     lang: shell
     decls: []
+  "scripts/openclaw-token-proxy.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: resolveToken }
+      - { kind: fn, name: createProxyServer }
   "scripts/test-replace.js":
+    lang: javascript
+    decls: []
+  "scripts/upstream-watchdog.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: resolveRepoRoot }
+      - { kind: fn, name: resolveStateDir }
+      - { kind: fn, name: writeJsonAtomic }
+      - { kind: fn, name: readJson }
+      - { kind: fn, name: probeHttp }
+      - { kind: fn, name: isPidAlive }
+      - { kind: fn, name: killTree }
+      - { kind: fn, name: createWatchdog }
+      - { kind: fn, name: snapshot }
+      - { kind: fn, name: persist }
+      - { kind: fn, name: reset }
+      - { kind: fn, name: fail }
+      - { kind: fn, name: canRecover }
+      - { kind: fn, name: markAttempt }
+      - { kind: fn, name: ensureWebBackend }
+      - { kind: fn, name: recover }
+      - { kind: fn, name: tick }
+      - { kind: fn, name: start }
+      - { kind: fn, name: stop }
+      - { kind: fn, name: main }
+  "scripts/xiaoyue-openai-proxy.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: parseAdbDevices }
+      - { kind: fn, name: selectAdbSerial }
+      - { kind: fn, name: resolveAdbPath }
+      - { kind: fn, name: runAdb }
+      - { kind: const, name: finish }
+      - { kind: fn, name: ensureGatewayForward }
+      - { kind: fn, name: removeGatewayForward }
+      - { kind: fn, name: runtimePaths }
+      - { kind: fn, name: writeJsonAtomic }
+      - { kind: fn, name: readRuntime }
+      - { kind: fn, name: removeRuntime }
+      - { kind: fn, name: loadToken }
+      - { kind: fn, name: loadIdentity }
+      - { kind: fn, name: loadWebSocket }
+      - { kind: class, name: GatewaySession }
+      - { kind: fn, name: connectGateway }
+      - { kind: fn, name: messageText }
+      - { kind: fn, name: buildPrompt }
+      - { kind: fn, name: mapModelToAgent }
+      - { kind: fn, name: extractAgentText }
+      - { kind: fn, name: isTerminalAgentPayload }
+      - { kind: fn, name: runAgent }
+      - { kind: fn, name: json }
+      - { kind: fn, name: upstreamErrorCode }
+      - { kind: fn, name: openAiError }
+      - { kind: fn, name: authorized }
+      - { kind: fn, name: readBody }
+      - { kind: fn, name: createProxyServer }
+      - { kind: const, name: writeChunk }
+      - { kind: fn, name: requestJson }
+  "apps/khyos-desktop/.build_run.cjs":
+    lang: javascript
+    decls: []
+  "apps/khyos-desktop/.launch_verify.cjs":
     lang: javascript
     decls: []
   "apps/khyos-desktop/electron.vite.config.ts":
     lang: typescript
+    decls: []
+  "apps/khyos-desktop/vite.config.js":
+    lang: javascript
     decls: []
   "apps/khyos-desktop/vite.host.config.ts":
     lang: typescript
@@ -295,6 +389,46 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
       - { kind: fn, name: noise1 }
       - { kind: const, name: h }
       - { kind: fn, name: hexToRgb }
+  "scripts/acceptance/amoo-token-pairing.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: adb }
+      - { kind: fn, name: request }
+      - { kind: fn, name: saveEvidence }
+      - { kind: fn, name: sanitizeCert }
+      - { kind: fn, name: sanitizeDescribe }
+      - { kind: fn, name: makeCredential }
+      - { kind: fn, name: scenarioValid }
+      - { kind: fn, name: scenarioInvalid }
+      - { kind: fn, name: scenarioUnavailable }
+      - { kind: fn, name: scenarioAutoRenew }
+      - { kind: fn, name: scenarioLeakScan }
+  "scripts/acceptance/mock-openclaw-upstream.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: readBody }
+  "scripts/acceptance/pc-cert-renew-acceptance.cjs":
+    lang: javascript
+    decls:
+      - { kind: fn, name: adb }
+      - { kind: fn, name: request }
+      - { kind: fn, name: sanitizeCert }
+      - { kind: fn, name: sanitizeDescribe }
+      - { kind: fn, name: saveEvidence }
+      - { kind: fn, name: ensureForward }
+      - { kind: fn, name: readPairCode }
+      - { kind: fn, name: makeCredential }
+      - { kind: fn, name: signedPost }
+      - { kind: fn, name: directSignedPost }
+      - { kind: fn, name: scenarioPair }
+      - { kind: fn, name: scenarioStatus }
+      - { kind: fn, name: deviceIdentity }
+      - { kind: fn, name: scenarioAutoRenew }
+      - { kind: fn, name: scenarioBadSig }
+      - { kind: const, name: before }
+      - { kind: fn, name: scenarioRateLimit }
+      - { kind: fn, name: scenarioOverlap }
+      - { kind: fn, name: scenarioLeakScan }
   "scripts/admin/_check-credentials.js":
     lang: javascript
     decls: []
@@ -305,121 +439,6 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   "scripts/admin/_del-creds.js":
     lang: javascript
     decls: []
-  "scripts/admin/_fix-admin.js":
-    lang: javascript
-    decls:
-      - { kind: fn, name: query }
-      - { kind: fn, name: main }
-      - { kind: fn, name: loginReq }
-  "scripts/admin/_insert-user.js":
-    lang: javascript
-    decls:
-      - { kind: fn, name: main }
-  "scripts/admin/_insert-user.py":
-    lang: python
-    decls: []
-  "scripts/admin/_reset-users.py":
-    lang: python
-    decls: []
-  "scripts/backend/fix-deprecated-encoding.js":
-    lang: javascript
-    decls:
-      - { kind: fn, name: processFile }
-      - { kind: fn, name: fixDeprecatedEncoding }
-  "scripts/brand/build-brand-assets.js":
-    lang: javascript
-    decls:
-      - { kind: fn, name: findBrowser }
-      - { kind: fn, name: gradientDef }
-      - { kind: fn, name: markSvg }
-      - { kind: const, name: MARK_BBOX }
-      - { kind: fn, name: appIconSvg }
-      - { kind: const, name: off }
-      - { kind: fn, name: faviconMarkSvg }
-      - { kind: fn, name: lockupSvg }
-      - { kind: fn, name: wordmarkSvg }
-      - { kind: fn, name: filingMarkSvg }
-      - { kind: fn, name: fileUrl }
-      - { kind: fn, name: shoot }
-      - { kind: fn, name: renderSheet }
-      - { kind: const, name: src }
-      - { kind: const, name: dst }
-      - { kind: fn, name: buildIco }
-      - { kind: fn, name: renderPixelArt }
-      - { kind: const, name: lin }
-      - { kind: const, name: idx }
-      - { kind: fn, name: write }
-      - { kind: fn, name: copy }
-      - { kind: fn, name: writeBuf }
-      - { kind: fn, name: previewHtml }
-      - { kind: const, name: swatch }
-      - { kind: fn, name: filingHtml }
-      - { kind: fn, name: main }
-      - { kind: fn, name: walkModels }
-  "scripts/brand/build-pet-model.py":
-    lang: python
-    decls:
-      - { kind: def, name: srgb }
-      - { kind: def, name: make_mat }
-      - { kind: def, name: set_input }
-      - { kind: def, name: make_mark_mat }
-      - { kind: def, name: shade_smooth }
-      - { kind: def, name: add_sphere }
-      - { kind: def, name: add_cyl }
-      - { kind: def, name: add_cone }
-      - { kind: def, name: add_cube }
-      - { kind: def, name: add_torus }
-      - { kind: def, name: add_plane }
-      - { kind: def, name: add_octa }
-      - { kind: def, name: add_capsule }
-      - { kind: def, name: add_strand }
-      - { kind: def, name: add_face }
-      - { kind: def, name: add_coins }
-      - { kind: def, name: build_female }
-      - { kind: def, name: build_male }
-      - { kind: def, name: build_materials }
-      - { kind: def, name: setup_scene }
-      - { kind: def, name: normalize_scale }
-      - { kind: def, name: export_glb }
-      - { kind: def, name: aim_camera }
-      - { kind: def, name: rot }
-      - { kind: def, name: render_views }
-      - { kind: def, name: render_turntable }
-      - { kind: def, name: main }
-  "scripts/brand/build-pet-realistic-relief.py":
-    lang: python
-    decls:
-      - { kind: def, name: linear_to_srgb }
-      - { kind: def, name: dilate }
-      - { kind: def, name: erode_std }
-      - { kind: def, name: erode }
-      - { kind: def, name: morph_close }
-      - { kind: def, name: flood_from_border }
-      - { kind: def, name: cutout_background }
-      - { kind: def, name: write_cutout }
-      - { kind: def, name: setup_scene }
-      - { kind: def, name: build_relief }
-      - { kind: def, name: mask }
-      - { kind: def, name: render_roundtrip }
-      - { kind: def, name: render_turntable }
-      - { kind: def, name: assemble_sheet }
-      - { kind: def, name: main }
-  "scripts/brand/build-pet-realistic.py":
-    lang: python
-    decls:
-      - { kind: def, name: parse_args }
-      - { kind: def, name: clear_scene }
-      - { kind: def, name: setup_scene }
-      - { kind: def, name: aim_camera }
-      - { kind: def, name: rot }
-      - { kind: def, name: world_bounds }
-      - { kind: def, name: strip_stray_geometry }
-      - { kind: def, name: bake_and_normalize }
-      - { kind: def, name: export_glb }
-      - { kind: def, name: render_previews }
-      - { kind: def, name: render_turntable }
-      - { kind: def, name: assemble_sheet }
-      - { kind: def, name: main }
   "works/brand/khy-brand-geometry.js":
     lang: javascript
     decls:
@@ -441,158 +460,37 @@ symbols:   # 逐文件符号清单 (kind + name, 仅声明非语义)
   "apps/khyos-desktop/dist-ts/electron.vite.config.js":
     lang: javascript
     decls: []
-  "apps/khyos-desktop/tests/agentWriters.test.mjs":
+  "apps/khyos-desktop/docs/extract_asar.py":
+    lang: python
+    decls:
+      - { kind: def, name: extract_dir }
+  "apps/khyos-desktop/docs/parse_asar.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_all_js.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_complete.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_context.cjs":
     lang: javascript
-    decls:
-      - { kind: fn, name: makeProxyFiles }
-      - { kind: const, name: card }
-      - { kind: const, name: card }
-      - { kind: const, name: card }
-  "apps/khyos-desktop/tests/agentbusClient.test.mjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: load }
-      - { kind: const, name: sleep }
-      - { kind: fn, name: startFakeBus }
-      - { kind: fn, name: reply }
-      - { kind: fn, name: emitEvent }
-      - { kind: fn, name: closeBus }
-      - { kind: const, name: finish }
-      - { kind: fn, name: writeFailingConnect }
-      - { kind: const, name: connectImpl }
-      - { kind: fn, name: fakeAdb }
-      - { kind: const, name: spawnImpl }
-      - { kind: fn, name: makeConfig }
-      - { kind: fn, name: seqHex }
-      - { kind: fn, name: makeClient }
-      - { kind: const, name: forwardsOf }
-      - { kind: const, name: removesOf }
-      - { kind: fn, name: hooks }
-      - { kind: fn, name: happyScript }
-      - { kind: fn, name: fakeClient }
-      - { kind: fn, name: settle }
-      - { kind: const, name: tick }
-      - { kind: const, name: timeoutOf }
-      - { kind: const, name: preloadLoad }
-      - { kind: fn, name: fakeIpc }
-  "apps/khyos-desktop/tests/agentbusPanel.harness.tsx":
-    lang: typescript
-    decls:
-      - { kind: type, name: Root }
-      - { kind: type, name: Loose }
-      - { kind: fn, name: setStatus }
-      - { kind: fn, name: setResult }
-      - { kind: fn, name: setAsk }
-      - { kind: fn, name: setSettingsReply }
-      - { kind: fn, name: emitEvent }
-      - { kind: fn, name: mount }
-      - { kind: fn, name: unmount }
-  "apps/khyos-desktop/tests/agentbusPanel.test.cjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: flush }
-      - { kind: const, name: text }
-      - { kind: const, name: buttons }
-      - { kind: const, name: byText }
-      - { kind: const, name: click }
-      - { kind: const, name: type }
-      - { kind: const, name: typeInput }
-      - { kind: const, name: read }
-      - { kind: const, name: hits }
-  "apps/khyos-desktop/tests/agentbusProtocol.test.mjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: load }
-      - { kind: const, name: frame }
-      - { kind: const, name: msg }
-      - { kind: const, name: sessionOf }
-  "apps/khyos-desktop/tests/amooBridge.test.mjs":
-    lang: javascript
-    decls:
-      - { kind: fn, name: tempState }
-      - { kind: fn, name: writeRuntime }
-      - { kind: fn, name: writeToken }
-      - { kind: fn, name: startFakeBridge }
-      - { kind: const, name: send }
-      - { kind: fn, name: startUnhealthyBridge }
-      - { kind: fn, name: fakeSpawn }
-      - { kind: fn, name: tempBridgeRoot }
-  "apps/khyos-desktop/tests/amooPanel.harness.tsx":
-    lang: typescript
-    decls:
-      - { kind: type, name: Root }
-      - { kind: type, name: Loose }
-      - { kind: fn, name: runningStatus }
-      - { kind: fn, name: setStatus }
-      - { kind: fn, name: setSend }
-      - { kind: fn, name: setInbox }
-      - { kind: fn, name: mount }
-      - { kind: fn, name: unmount }
-  "apps/khyos-desktop/tests/amooPanel.test.cjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: flush }
-      - { kind: const, name: text }
-      - { kind: const, name: buttons }
-      - { kind: const, name: byText }
-      - { kind: const, name: click }
-      - { kind: const, name: type }
-  "apps/khyos-desktop/tests/amooSecretary.test.mjs":
-    lang: javascript
-    decls:
-      - { kind: fn, name: withRepoRoot }
-      - { kind: fn, name: fakeClient }
-      - { kind: fn, name: getPayload }
-      - { kind: fn, name: coreTimer }
-      - { kind: const, name: drain }
-      - { kind: fn, name: walkClock }
-      - { kind: fn, name: coreClient }
-      - { kind: fn, name: coreHarness }
-      - { kind: fn, name: refusal }
-      - { kind: const, name: probeWith }
-      - { kind: fn, name: contractEntry }
-      - { kind: const, name: entry }
-      - { kind: fn, name: doneRoundLane }
-  "apps/khyos-desktop/tests/amooSecretaryLedger.test.mjs":
-    lang: javascript
-    decls:
-      - { kind: fn, name: tmpLedgerFile }
-      - { kind: fn, name: rowOf }
-      - { kind: fn, name: manualTimer }
-      - { kind: const, name: drain }
-      - { kind: fn, name: laneWith }
-      - { kind: const, name: entry }
-      - { kind: const, name: entry }
-  "apps/khyos-desktop/tests/amooSecretaryMemory.harness.tsx":
-    lang: typescript
-    decls:
-      - { kind: type, name: Root }
-      - { kind: type, name: MemoryLimits }
-      - { kind: fn, name: mount }
-      - { kind: fn, name: unmount }
-  "apps/khyos-desktop/tests/amooSecretaryUiContract.test.cjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: read }
-      - { kind: fn, name: sectionBetween }
-      - { kind: fn, name: HistorySection }
-      - { kind: fn, name: HistoryEntryRow }
-      - { kind: fn, name: HistorySection }
-      - { kind: const, name: flush }
-      - { kind: const, name: memRootText }
-      - { kind: const, name: memButtons }
-      - { kind: const, name: memButtonByLabel }
-      - { kind: const, name: idInput }
-      - { kind: const, name: contentBox }
-      - { kind: fn, name: typeInto }
-      - { kind: fn, name: ReceiptHeader }
-      - { kind: fn, name: ReceiptHeader }
-      - { kind: fn, name: FailureBlock }
-      - { kind: fn, name: HistoryEntryRow }
-  "apps/khyos-desktop/tests/amooUiContract.test.cjs":
-    lang: javascript
-    decls:
-      - { kind: const, name: read }
+    decls: []
+  "apps/khyos-desktop/docs/search_css.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_detailed.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_detailed2.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_final.py":
+    lang: python
+    decls: []
+  "apps/khyos-desktop/docs/search_intl.py":
+    lang: python
+    decls: []
   delivery/channel/akshare_scripts/akshare_data.py:
     lang: python
     decls:

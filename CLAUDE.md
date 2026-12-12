@@ -104,7 +104,7 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 1. **人的意愿必须作为导向**——每次改动答得上「谁要的、要什么」；架构、算法、数据模型
    **可由 AI 提出并决定**，但决策依据要落进 `docs/03_DESIGN_设计/`；
 2. **提交信息不带 AI 作者署名**——禁止 `Co-Authored-By: <AI>`、`Generated with <AI>`；
-   已在 `scripts/ci/check-commit-message.js` 做成 **pre-commit 硬拦截**（不依赖 S1 观察者守卫）。
+   已在 `scripts/ci/check-commit-message.js` 做成 **`commit-msg` 钩子硬拦截**（不依赖 S1 观察者守卫）。
    根治靠 AI 工具开关：Claude Code 需 `~/.claude.json` 设 `"includeCoAuthoredBy": false`
    （**默认 `true`，不显式关闭就持续注入**，届时每次提交都要手工删尾注）。
 3. **结果要人能接住**——进登记材料候选的代码，人必须能解释（判据是可解释性，不是生成方式）；
@@ -129,7 +129,7 @@ AI 生成原型、**自行决定架构与算法**、按人的提示词反复修�
 （真实数据、不摆拍、**不裁剪不修图**）；**增删模块** → 复核 60 页选材与说明书主要功能是否仍对得上
 （**名称里每个词都得在页内有代码**，选材的仓库侧镜像 = `registry/COPYRIGHT-MATERIALS.json`，两份一起改）；**代码进登记候选前** → `[DESIGN-IP-001]` 附录 A 九问逐条答得上。
 版本口径：**登记版本与工程版本是两件事，不互相绑定**（人 2026-10-10 明示）。登记版本见
-`docs/10_规范/registry/COPYRIGHT.json`，**取得软著证书前固定不变**；工程版本 `1.2.x` 是开发线，
+`docs/10_规范/registry/COPYRIGHT.json`，**取得软著证书前固定不变**；工程版本 `1.3.x` 是开发线，
 独立演进。005 §九 要求「申请表与鉴别材料页眉」这两份**申报材料之间**一致，不是要跟工程版本对上。
 
 ---
@@ -228,7 +228,7 @@ khy doctor                                                # 系统健康总检
 ## 四、项目概述
 
 **Khy OS** 是一个通过 PyPI（`pip install khy-os`）和 npm（`@khy-os/khy-os`）分发的 AI 平台
-操作系统。它启动一个可扩展的应用运行时。**khyquant（量化交易终端）是独立项目**，连接 Khy OS
+操作系统。它启动一个可扩展的应用运行时。产品定位的代码真源是 `runtime/node/backend/src/constants/positioning.js`（语义真源 `[INIT-PRD-004]`）：启动横幅、`khy about` 与品牌文案都从它取词。**khyquant（量化交易终端）是独立项目**，连接 Khy OS
 使用，**不是** Khy OS 的内置部分（`delivery/channel/khyquant/` 只是随平台分发/接入的载体）。完整架构速查与关键入口点见 `AGENTS.md`。
 
 ---
@@ -239,7 +239,7 @@ khy doctor                                                # 系统健康总检
   字符串用中文。
 - **JS**：2 空格缩进、单引号、分号；命名 camelCase。
 - **Python**：4 空格缩进；命名 snake_case。
-- **安全**：不提交 `.env`、凭据、`node_modules/`；API key 存于 `~/.khyquant/config.json`
+- **安全**：不提交 `.env`、凭据、`node_modules/`；API key 存于数据家的 `api_keys.json`（旧版 `~/.khyquant/config.json` 仅作兼容读取）
  （已 gitignore）。模型导出不再有密码门，请改为在部署/网络层控制访问。
 
 ---
@@ -322,7 +322,7 @@ const color = isCcMode ? '#00D4D4' : '#00BCD4'; // 禁止在组件内判断
 
 ## 关联规则索引
 
-- `AGENTS.md` —— AI + 人的维护指南（工程规则 1–4 = RUNTIME-001~004 的语义真源）
+- `AGENTS.md` —— AI + 人的维护指南（工程规则 1–12 = RUNTIME-001~004 / 007~010 与 PROCESS-008 / 010 / 013 / 014 的语义真源）
 - `docs/10_规范/registry/RULES-REGISTRY.json` —— 规则单一真源登记表（本文件红线与 B4/B5/B6 均已登记）
 - `[OPS-MAN-169]` —— 规则索引层与导读（不是真源）
 - `[MGMT-STD-008]` —— 规则编写与管理规范（元规则）
@@ -331,7 +331,7 @@ const color = isCcMode ? '#00D4D4' : '#00BCD4'; // 禁止在组件内判断
 
 ---
 
-*最后更新：2026-09-18（v2.2.1：文档归夹链接维修——[DESIGN-ARCH-079/081/071/111/113/118] 与
+*最后更新：2026-12-12（v2.2.2：向当前代码对齐——工程版本开发线 `1.2.x`→`1.3.x`；AI 署名硬拦截所在钩子由 `pre-commit` 更正为 `commit-msg`；API key 位置由 `~/.khyquant/config.json` 更正为数据家 `api_keys.json`；关联规则索引里 AGENTS.md 的工程规则范围由 1–4 更正为 1–12；§四 补定位真源指针）。v2.2.1 / 2026-09-18：文档归夹链接维修——[DESIGN-ARCH-079/081/071/111/113/118] 与
 [IMPL-RPT-015] 移入 DESIGN-ARCH/ 与 IMPL-RPT/ 子目录后，修正本文件与 AGENTS.md 共 7 处入站路径；
 孪生 HTML 经 npm run docs:build 重生成。v2.2.0：§二 新增 **B4 引导式搜索** 与 **B5 压缩保留清单**——
 本仓 265 份设计文档 / 1,352 行 AGENTS.md / 10,799 行 toolUseLoopCore.js 使「全量读」字面不可行；

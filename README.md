@@ -39,7 +39,7 @@ khy                               # 进入智能体终端，直接对话
 > 首跑会自动补装内置后端的 Node 依赖（`khy` 首次启动时进行，preflight 会明确提示进度与修复命令）。
 > npm 渠道：`npm install -g @khy-os/khy-os`，与 pip 渠道内容一致。
 
-Khy-OS **不是**传统发行版意义上的操作系统：`kernel/` 下的手写 C 内核是实验与教学资产
+Khy-OS **不是**传统发行版意义上的操作系统：`runtime/boot/kernel/` 下的手写 C 内核是实验与教学资产
 （定位裁决见 [INIT-PRD-003]），不在安装/运行链路上。
 
 ## 使用示例
@@ -86,16 +86,19 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 
 | 文件 | 位置 |
 |------|------|
-| 用户配置 | `~/.khyquant/config.json` |
+| API key / 自定义提供商 | `<数据家>/api_keys.json`、`<数据家>/custom_providers.json`（旧版 `~/.khyquant/config.json` 仅作兼容读取） |
 | Token 用量 | `~/.khyquant/token_usage.json` |
-| 对话记录 | `~/.khyquant/conversations/` |
-| 训练数据 | `~/.khyquant/training_data/` |
-| 模型 | `~/.khyquant/models/` |
-| 命令历史 | `~/.khyquant_history` |
+| 对话记录 | `<数据家>/T1-domains/sessions/conversations/` |
+| 训练数据 | `<数据家>/T1-domains/ai/training/` |
+| 模型 | `<数据家>/models/`（也认 `~/.khyquant/models/` 等旧位置） |
+| 命令历史 | `<数据家>/.khyquant_history`（旧位置 `~/.khyquant_history`） |
 
-> 归属说明：`~/.khyquant/` 是 khy CLI 与后端的**全局数据目录**（命名属历史沿袭，与量化应用无关），
-> 由 `runtime/node/backend/src/services/configSyncService.js` 等数十处 `os.homedir()/.khyquant` 共同消费。
-> API key 存于 `~/.khyquant/config.json`（已 gitignore），Token 用量数据仅存于本地。
+> 归属说明：`<数据家>` 由 `runtime/node/backend/src/utils/dataHome.js` 解析——`KHY_DATA_HOME` 显式指定优先；
+> 便携部署（应用根带 `.portable` 标记）落在应用根下的 `works/data/khy/`；普通安装依次看固定指针
+> `~/.khy/.location.json` → 已有数据的 `~/.khy` → 剩余空间最大的非系统盘 → `~/.khy`。
+> 已有数据的旧 `~/.khyquant/` 原地沿用（这个名字属历史沿袭，与量化应用无关）。
+> 目录内的落点查同文件的 `DATA_PATHS`（T0–T4 分层），登记真源是
+> `docs/10_规范/registry/DATA-LOCATIONS.json`。以上数据目录均已 gitignore，Token 用量数据仅存于本地。
 
 ### 本地开发服务与端口
 
@@ -114,7 +117,7 @@ curl -fsS http://127.0.0.1:13000/health   # 宿主端口可用 KHY_HTTP_PORT 覆
 ### 管理页登录
 
 后端启动时**自动初始化**默认管理员（幂等，绝不覆盖现有密码）：密码由机器指纹 + 随机熵生成，
-保存于数据目录 `.khy/credentials/default-admin.json`。生产环境**务必修改默认密码**（或设置
+保存于数据家下的 `T1-domains/secrets/credentials/default-admin.json`。生产环境**务必修改默认密码**（或设置
 `KHY_ADMIN_PASSWORD`）。入口、免登录桥接、重置与故障排查见
 [`[OPS-MAN-003] ai-管理-访问与登录`](docs/07_OPS_运维/OPS-MAN/[OPS-MAN-003]%20ai-管理-访问与登录.md)。
 
@@ -221,7 +224,7 @@ npm run rules:apply -- <改动文件路径>              # 查「我要改这个
 规则登记表在 `docs/10_规范/registry/RULES-REGISTRY.json`，**门的成员资格由登记表派生**；
 覆盖率与红线用 `npm run rules:coverage` 查看。
 
-> 维护者导航：仓库根 61 项按六族分组索引见 [docs/00_INDEX_仓库根.md](docs/00_INDEX_仓库根.md)——机器契约族位置即契约，永不动。
+> 维护者导航：仓库根条目按六族分组索引见 [docs/00_INDEX_仓库根.md](docs/00_INDEX_仓库根.md)——机器契约族位置即契约，永不动。
 
 代码风格：JS 用 2 空格缩进、单引号、分号；命名 camelCase（JS）/ snake_case（Python）；面向用户的字符串用中文，代码注释用英文。
 

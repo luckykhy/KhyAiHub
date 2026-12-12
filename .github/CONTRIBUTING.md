@@ -1,7 +1,7 @@
 # 贡献指南（Contributing to Khy-OS）
 
 本文件是协作规范的**单一真源**。GitHub 只识别仓库根目录、`.github/` 与 `docs/` 顶层的
-`CONTRIBUTING.md`，因此它放在被优先识别的 `.github/` 目录；`docs/08_MGMT_项目管理/CONTRIBUTING.md` 已改为指针页。
+`CONTRIBUTING.md`，因此它放在被优先识别的 `.github/` 目录；仓内没有第二份 `CONTRIBUTING.md`。
 
 开发者手册（架构、模块职责、AI 协作约定）见 [AGENTS.md](../AGENTS.md)。
 
@@ -11,7 +11,7 @@
 
 | 分支 | 用途 | 保护 |
 | --- | --- | --- |
-| `master` | 唯一可部署主干（仓库当前主干名） | 见 §6 分支保护 |
+| `main` | 唯一可部署主干（仓库当前主干名） | 见 §6 分支保护 |
 | `feat/<area-id>/<简述>` | 新功能 | 无 |
 | `fix/<area-id>/<简述>` | 缺陷修复 | 无 |
 | `docs/<简述>` | 纯文档 | 无 |
@@ -21,13 +21,13 @@
 `<area-id>` 取自 [`docs/14_维护者/registry/维护映射表.json`](../docs/14_维护者/registry/维护映射表.json) 的 `areas[].id`，
 共 111 个区域。用它做前缀的好处是：分支名直接对应 CODEOWNERS 的归属单元。
 
-> **关于 `main` 与 `master`**：本仓库主干名为 `master`，但所有 workflow 的触发条件同时列出
+> **关于 `main` 与 `master`**：本仓库主干名为 `main`，workflow 的触发条件同时列出
 > `[main, master]`。这样即使将来重命名主干，也不需要再改 CI 配置。
 
 **分支纪律**
 
 - 分支存活尽量不超过 3 天；长命分支的冲突成本远高于拆分成本。
-- 合并前 rebase 到最新主干（`git fetch && git rebase origin/master`）。
+- 合并前 rebase 到最新主干（`git fetch && git rebase origin/main`）。
 - 启用冲突记忆：`git config rerere.enabled true`。
 
 ---
@@ -42,11 +42,14 @@
 <正文：为什么这样改，而不是改了什么>
 ```
 
-`type` ∈ `feat` / `fix` / `docs` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert`。
-`scope` 建议用 area-id。Dependabot 已按 `chore(deps)` 前缀提交。
+`type` ∈ `feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `chore` / `ci` / `revert`
+（与 `commit-msg` 钩子的白名单一致；描述用中文、不超过 72 字符）。
+`scope` 建议用 area-id。
 
-> 当前**没有** commitlint / husky 强制校验，这是约定而非门禁。若要强制，
-> 加一个 `commit-msg` 钩子即可，但请先权衡：钩子会拖慢每次提交。
+> 提交信息由仓库自带的 `commit-msg` 钩子强制（`core.hooksPath` 指向 `works/build/githooks`）：
+> `scripts/ci/check-commit-message.js` 硬拦类型/格式不合规、描述超 72 字符与 AI 署名尾注，
+> `scripts/ci/check-version-bump-approval.js` 硬拦未附 `version-bump-approved-by:` 的 MINOR/MAJOR 版本递增。
+> 没有引入 commitlint / husky 这类第三方工具；`layer:` / `reason:` / `blast:` 三行 trailer 目前只提示、不阻断。
 
 ---
 
@@ -80,7 +83,7 @@ node scripts/ci/check-change-safety.js --changed --promote=sensitive-paths
 # 2) 想看完整的严格结论（含所有建议项）
 node scripts/ci/check-change-safety.js --changed --strict-warnings
 
-# 3) 多生态版本同步（khy-os 与 ai-backend 两套版本各自内部必须一致）
+# 3) 多生态版本同步（三条版本轨道共 10 个真源，组内必须一致）
 node scripts/ci/check-version-sync.js
 
 # 4) AI 协作规则 / 叶子模块契约
@@ -204,8 +207,8 @@ node scripts/maintenance/gen-codeowners.js --sync-roster
 日常开发中的硬性要求：
 
 - 任何凭据、私钥、`.env` 文件都不得进入版本库（PR 门禁会阻断）。
-- 依赖更新由 Dependabot 提出（见 [`.github/dependabot.yml`](dependabot.yml)），
-  请阅读 changelog 后再合并，不要盲批。
+- 依赖更新：Dependabot 配置（`.github/dependabot.yml`）当前不在仓内，2026-12-12 核实；
+  合并任何依赖更新前请先读 changelog，不要盲批。
 - 代码扫描由 `codeql-analysis.yml` 承担，结果在仓库 Security 页签。
 
 ---
@@ -231,7 +234,8 @@ scripts\sync\merge-contributions.bat <bundle1> <bundle2> ...  # 多人合入（�
 - [`.github/workflows/dual-channel-release.yml`](workflows/dual-channel-release.yml) — npm + PyPI 双通道自动化
 
 贡献者只需注意一点：**改动版本号时多处必须同步**，以 `node scripts/ci/check-version-sync.js`
-的结论为准（仓库存在两套独立版本线：`khy-os` 与 `ai-backend`），PR 门禁会校验。
+的结论为准（仓库存在三条独立版本轨道：主包 `khy-os`、`ai-backend` 生态、浏览器 UI 包，共 10 个真源；
+分组清单见 `AGENTS.md`「版本同步」一节），PR 门禁会校验。
 
 变更日志写在根目录 [`CHANGELOG.md`](../CHANGELOG.md)。发版时预置条目：
 
@@ -257,7 +261,7 @@ node scripts/release/changelog-new.js --check   # 校验顶部版本 == pyprojec
 | **生产（自建服务端）** | `npm run install:prod` | **465 包 / 85.4 MB / 15.1 s** | 只有 `runtime/node/backend` 的运行时闭包 | 运行时依赖被写进 devDependencies → 用户机器上 `MODULE_NOT_FOUND`，且只在走到那条代码路径时才炸 |
 | **核心开发** | `npm run install:core` | **955 包 / 146.8 MB / 24.5 s** | 后端、AI 后端和共享包的 dev + prod | 前端命令需要先补对应 profile |
 | **前端开发** | `npm run install:frontend` | **706 包 / 236.5 MB / 21.3 s** | 两个 Web 前端及其 Vite/Vitest/Workbox 闭包 | 未安装前端 profile 时不能构建前端 |
-| **移动端开发** | `npm run install:mobile` | **246 包 / 116.4 MB / 5.4 s** | Capacitor 移动端及其构建闭包 | 未安装移动端 profile 时不能构建移动端 |
+| **移动端开发** | `npm run install:mobile` | **0 个 workspace 成员** | 过滤目标 `@khy-os/mobile-companion` 已不在 `pnpm-workspace.yaml`；移动端现为 Flutter 项目 `delivery/channel/mobile/khy-os-client-app/`，不经 npm 安装 | 该 profile 现在没有可装的包 |
 | **全量兼容** | `npm run install:all` | **1313 包 / 322.2 MB / 34.2 s** | 全部 workspace 成员的 dev + prod | 日常只跑后端时会白装前端工具 |
 | **构建** | 开发安装后跑构建脚本 | 同开发 | 构建机需要 esbuild / vite / babel，但**产物里不带它们** | 把构建工具写进 dependencies → 同上 |
 | **测试** | 同开发 | 同开发 | jest / vitest / supertest | 测试依赖进 dependencies → 同上 |
@@ -293,7 +297,7 @@ esbuild 打好的 6 份模块 bundle（`dist/modules/<模块>/bundle.mjs`，`--p
 
 > **只声明不安装，就必须自己验证解析得到。** `playwright` / `playwright-core` 长期没有出现在
 > 任何 manifest 里，靠前端 `@playwright/test` 提升上来的传递副本碰巧被解析到；pnpm 严格布局
-> 一上线，`require.resolve('playwright')` 从 `services/backend` 直接 `MODULE_NOT_FOUND`，而
+> 一上线，`require.resolve('playwright')` 从 `runtime/node/backend` 直接 `MODULE_NOT_FOUND`，而
 > try/catch 把它咽掉了 —— 能力静默失效，没有任何诊断输出。**判断标准不是「装上了吗」，
 > 而是「从要 require 它的那个包的目录解析得到吗」。**
 
