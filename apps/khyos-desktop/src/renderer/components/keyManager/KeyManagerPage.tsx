@@ -1,7 +1,7 @@
 // khy-canary: Khy-20261102-285-PFNN80J9
 // KeyManagerPage — 密钥与端点中心管理 (DESIGN-ARCH-091 §5.2, P1).
 //
-// Four tabs: T1 Provider 与密钥 / T2 端点预设 / T3 Agent 应用矩阵（Mode B
+// Four tabs: T1 Provider 与密钥 / T2 供应商与模型 / T3 Agent 应用矩阵（Mode B
 // 一键激活）/ T4 健康与审计。Works full-screen in the standalone
 // key-manager window (#/key-manager hash) and embedded in the settings
 // page providers group.
@@ -11,6 +11,7 @@ import {
   khyosApi,
   type Card,
   type MatrixRow,
+  type AgentInstall,
   type Preset,
   type ProviderView,
   type ProxyState,
@@ -24,11 +25,12 @@ import { Icon, type IconName } from '../ui/Icon'
 import { APP_BRAND_NAME } from '../../../shared/brand'
 import { invalidateModelCatalog } from '../../utils/useModelCatalog'
 
-type Tab = 'providers' | 'endpoints' | 'agents' | 'health'
+export type KeyManagerTab = 'providers' | 'endpoints' | 'agents' | 'health'
+type Tab = KeyManagerTab
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'providers', label: 'Provider 与密钥', icon: 'plugins' },
-  { id: 'endpoints', label: '端点预设', icon: 'browser' },
+  { id: 'endpoints', label: '供应商与模型', icon: 'browser' },
   { id: 'agents', label: 'Agent 应用', icon: 'chat' },
   { id: 'health', label: '健康与审计', icon: 'check' }
 ]
@@ -39,17 +41,29 @@ const P1_APPS: { id: string; label: string }[] = [
   { id: 'qodercli', label: 'Qoder CLI' }
 ]
 
-const PROTOCOLS = ['openai', 'anthropic', 'openai_responses', 'gemini']
-
 export function KeyManagerPage({
   standalone = false,
-  embedded = false
+  embedded = false,
+  initialTab = 'providers',
+  hideTabs = false,
+  onTabChange
 }: {
   standalone?: boolean
   embedded?: boolean
+  initialTab?: Tab
+  hideTabs?: boolean
+  onTabChange?: (tab: Tab) => void
 }) {
   const api = khyosApi()
-  const [tab, setTab] = useState<Tab>('providers')
+  const [tab, setTabState] = useState<Tab>(initialTab)
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next)
+    onTabChange?.(next)
+  }, [onTabChange])
+
+  useEffect(() => {
+    setTabState(initialTab)
+  }, [initialTab])
   const [reloadTick, setReloadTick] = useState(0)
   // T1 动线状态条跳 T2 时携带的端点预填（DESIGN-ARCH-150 §3.3）
   const [t2Prefill, setT2Prefill] = useState('')
@@ -95,7 +109,7 @@ export function KeyManagerPage({
       )}
       <div className="flex flex-1 min-h-0">
         {/* 左侧 Tab 导航 — 仅 standalone 窗口；嵌入态改顶部横向 segmented（DESIGN-ARCH-150 §3.1） */}
-        {!embedded && (
+        {!embedded && !hideTabs && (
           <div className="w-52 border-r border-border py-3 flex-shrink-0 overflow-auto">
             {TABS.map((t) => (
               <button
@@ -113,7 +127,7 @@ export function KeyManagerPage({
         )}
         {/* 右侧内容 */}
         <div className="flex-1 overflow-auto p-6">
-          {embedded && (
+          {embedded && !hideTabs && (
             <div className="flex gap-1 mb-5 bg-input rounded-lg p-1 w-fit">
               {TABS.map((t) => (
                 <button
@@ -156,7 +170,7 @@ export function KeyManagerPage({
 function Notice({ kind, children }: { kind: 'ok' | 'err' | 'info'; children: React.ReactNode }) {
   const cls =
     kind === 'ok'
-      ? 'border-success/40 text-success bg-success/10'
+      ? 'border-success/40 text-success-text bg-success/10'
       : kind === 'err'
         ? 'border-destructive/40 text-destructive bg-destructive/10'
         : 'border-card-border text-foreground/70 bg-input'
@@ -256,7 +270,7 @@ function UpstreamServiceCard({
             <div className="text-xs font-medium text-foreground">{row.label}</div>
             <div className="text-[11px] text-foreground-muted truncate">{row.detail}</div>
           </div>
-          <span className={`text-[11px] ${row.running ? 'text-success' : 'text-warning'}`}>{row.running ? '运行中' : '未运行'}</span>
+          <span className={`text-[11px] ${row.running ? 'text-success-text' : 'text-warning-text'}`}>{row.running ? '运行中' : '未运行'}</span>
           {!row.running && (
             <button onClick={() => void run('start', row.key)} disabled={!!busy} className="px-2 py-1 text-[11px] rounded border border-card-border text-foreground/70 hover:bg-surface-hover disabled:opacity-50">
               启动
@@ -271,7 +285,7 @@ function UpstreamServiceCard({
       ))}
       {status && (
         <div className="flex items-center gap-2 pt-2 border-t border-card-border text-[11px]">
-          <span className={status.modelUpstream.reachable ? 'text-success' : 'text-destructive'}>模型上游：{status.modelUpstream.detail}</span>
+          <span className={status.modelUpstream.reachable ? 'text-success-text' : 'text-destructive'}>模型上游：{status.modelUpstream.detail}</span>
           {status.modelUpstream.models?.length ? <span className="text-foreground-muted">· {status.modelUpstream.models.join(', ')}</span> : null}
         </div>
       )}
@@ -301,6 +315,8 @@ function T1Providers({
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [zenTest, setZenTest] = useState<string | null>(null)
+  // 一次性 reveal 的明文：只保留最近一条，切 provider/删除后由后续操作覆盖。
+  const [revealed, setRevealed] = useState<{ keyId: string; key: string } | null>(null)
   // add-key form（DESIGN-ARCH-150 §3.2：常驻表单收成「添加密钥」展开式纵向单列）
   const [showAdd, setShowAdd] = useState(false)
   const [fProvider, setFProvider] = useState('')
@@ -318,7 +334,7 @@ function T1Providers({
   // models auto-fetch result for a freshly saved custom endpoint
   const [fetchedModels, setFetchedModels] = useState<{ verified: boolean; models: string[]; error?: string } | null>(null)
   // read-only aggregated catalog (union of /models over enabled pool keys)
-  const [catalog, setCatalog] = useState<string[]>([])
+  const [catalog, setCatalog] = useState<Array<{ provider: string; model: string; free: boolean }>>([])
 
   const load = useCallback(async () => {
     const r = await api.keysList()
@@ -346,26 +362,30 @@ function T1Providers({
   }, [tick])
 
   // aggregated catalog: fetch /models for enabled openai-endpoint keys (deduped)
+  // 免费档（OpenCode Zen 匿名免费档等）标 free，渲染时排在前面并标「免费」
   useEffect(() => {
     let cancelled = false
     async function buildCatalog() {
+      const FREE_RE = /(^|[-_:])zen([-_:]|$)|(^|[-_:])free([-_:]|$)|免费/i
       const seen = new Set<string>()
-      const union: string[] = []
+      const union: Array<{ provider: string; model: string; free: boolean }> = []
       for (const p of providers) {
         for (const k of p.keys) {
           if (!k.enabled || !k.endpoint) continue
           const r = await api.modelsFetch({ endpoint: k.endpoint, protocol: 'openai' })
           if (r.ok && r.data && r.data.verified) {
+            const free = FREE_RE.test(p.id) || FREE_RE.test(k.label || '')
             for (const m of r.data.models) {
               const ref = `${p.id}/${m}`
               if (!seen.has(ref)) {
                 seen.add(ref)
-                union.push(ref)
+                union.push({ provider: p.id, model: m, free })
               }
             }
           }
         }
       }
+      union.sort((a, b) => (a.free === b.free ? 0 : a.free ? -1 : 1))
       if (!cancelled) setCatalog(union)
     }
     void buildCatalog()
@@ -456,7 +476,7 @@ function T1Providers({
         <div className="flex items-start gap-3">
           <Icon name={zenBound ? 'check' : 'key'} size={16} />
           <div className="flex-1 min-w-0">
-            <div className={`text-sm font-medium ${zenBound ? 'text-success' : 'text-warning'}`}>
+            <div className={`text-sm font-medium ${zenBound ? 'text-success-text' : 'text-warning-text'}`}>
               OpenCode Zen · {zenBound ? '已绑定账号 Key' : '匿名免费档'}
             </div>
             <div className="mt-1 text-xs text-foreground-muted">
@@ -528,7 +548,7 @@ function T1Providers({
           onClick={nextStep.goto ? () => onNavigate?.(nextStep.prefill || '') : undefined}
           className={`text-xs rounded-lg border px-3 py-2 mb-3 flex items-center gap-1.5 ${
             nextStep.done
-              ? 'border-success/40 text-success bg-success/10'
+              ? 'border-success/40 text-success-text bg-success/10'
               : 'border-brand/30 text-brand bg-brand/10'
           } ${nextStep.goto ? 'cursor-pointer hover:bg-brand/20' : ''}`}
         >
@@ -585,7 +605,7 @@ function T1Providers({
                 .filter((e) => e.set)
                 .map((e) => (
                   <div key={e.provider} className="text-xs px-2 py-1.5 rounded bg-input border border-card-border">
-                    {e.provider} · <span className="text-success">env:{e.envName}</span>
+                    {e.provider} · <span className="text-success-text">env:{e.envName}</span>
                   </div>
                 ))}
             </div>
@@ -695,7 +715,8 @@ function T1Providers({
           {sel && (
             <div className="bg-card border border-card-border rounded-xl divide-y divide-card-border">
               {sel.keys.map((k) => (
-                <div key={k.keyId} className="flex items-center gap-3 px-4 py-3">
+                <div key={k.keyId}>
+                  <div className="flex items-center gap-3 px-4 py-3">
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium flex items-center gap-2">
                       {k.label || k.fingerprint}
@@ -733,12 +754,20 @@ function T1Providers({
                       if (!window.confirm(`一次性显示 ${sel.id} 的完整密钥？（60s 冷却，已审计）`)) return
                       const r = await api.keysReveal(sel.id, k.keyId)
                       if (r.ok && r.data) {
+                        let copied = false
                         try {
                           await navigator.clipboard.writeText(r.data.key)
+                          copied = true
                         } catch {
                           /* clipboard unavailable */
                         }
-                        setMsg({ kind: 'ok', text: '密钥已显示并复制到剪贴板（10s 后请手动清除剪贴板）' })
+                        setRevealed({ keyId: k.keyId, key: r.data.key })
+                        setMsg({
+                          kind: 'ok',
+                          text: copied
+                            ? '密钥已显示并复制到剪贴板（10s 后请手动清除剪贴板）'
+                            : '密钥已显示；剪贴板不可用，请手动选择复制',
+                        })
                       } else {
                         setMsg({ kind: 'err', text: r.error || 'reveal 失败' })
                       }
@@ -762,6 +791,23 @@ function T1Providers({
                   >
                     删除
                   </button>
+                  </div>
+                  {revealed?.keyId === k.keyId && (
+                    <div className="px-4 pb-3">
+                      <div className="flex items-start gap-2">
+                        <code className="min-w-0 flex-1 break-all rounded bg-input px-2 py-1.5 font-mono text-xs text-foreground select-all">
+                          {revealed.key}
+                        </code>
+                        <button
+                          onClick={() => setRevealed(null)}
+                          className="shrink-0 text-xs px-2 py-1 rounded border border-card-border hover:bg-surface-hover"
+                        >
+                          隐藏
+                        </button>
+                      </div>
+                      <p className="mt-1 text-[11px] text-foreground-muted">完整密钥仅本次显示；用完请清除剪贴板。</p>
+                    </div>
+                  )}
                 </div>
               ))}
               {sel.keys.length === 0 && <div className="px-4 py-6 text-xs text-foreground-muted text-center">该 provider 暂无密钥</div>}
@@ -772,12 +818,17 @@ function T1Providers({
           {catalog.length > 0 && (
             <details className="bg-card border border-card-border rounded-xl p-4">
               <summary className="text-xs font-medium text-foreground-muted cursor-pointer select-none">
-                网关聚合模型目录（只读 · {catalog.length} 个）
+                网关聚合模型目录（只读 · {catalog.length} 个
+                {catalog.some((c) => c.free) ? ` · 免费 ${catalog.filter((c) => c.free).length}` : ''}）
               </summary>
               <div className="flex flex-wrap gap-1.5 mt-3">
                 {catalog.map((m) => (
-                  <span key={m} className="text-xs px-2 py-0.5 rounded bg-input border border-card-border text-foreground/70">
-                    {m}
+                  <span
+                    key={`${m.provider}/${m.model}`}
+                    className="text-xs px-2 py-0.5 rounded bg-input border border-card-border text-foreground/70"
+                  >
+                    {m.provider}/{m.model}
+                    {m.free && <span className="ml-1 text-success-text">免费</span>}
                   </span>
                 ))}
               </div>
@@ -789,101 +840,146 @@ function T1Providers({
   )
 }
 
-// ── T2 端点预设（卡片） ──────────────────────────────────────────────────────
+// ── T2 供应商与模型（卡片 = 端点 + 协议 + 池内 key 引用） ─────────────────────
 
-function T2Endpoints({
+export function T2Endpoints({
   api,
   tick,
   onChange,
   embedded = false,
-  prefillEndpoint = ''
+  prefillEndpoint = '',
+  showKeyPool = false
 }: {
   api: NonNullable<ReturnType<typeof khyosApi>>
   tick: number
   onChange: () => void
   embedded?: boolean
   prefillEndpoint?: string
+  /** 合并页：把「Provider 与密钥」折叠进本页，设置页只留一个供应商入口 */
+  showKeyPool?: boolean
 }) {
   const [cards, setCards] = useState<Card[]>([])
   const [presets, setPresets] = useState<Preset[]>([])
   const [providers, setProviders] = useState<ProviderView[]>([])
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [selectedId, setSelectedId] = useState('')
+  const [creating, setCreating] = useState(false)
   const [fName, setFName] = useState('')
   const [fPreset, setFPreset] = useState('')
   const [fEndpoint, setFEndpoint] = useState('')
   const [fProtocol, setFProtocol] = useState('openai')
   const [fKeyId, setFKeyId] = useState('')
+  // 直接输入新 Key：保存时先入密钥池再把 keyId 绑到卡片（列表里没有现成 Key 时不必去密钥池页）
+  const [fKeyDraft, setFKeyDraft] = useState('')
   const [fModel, setFModel] = useState('')
-  // 编辑模式（接线既有 cards:update，DESIGN-ARCH-150 §3.2）
-  const [editingCard, setEditingCard] = useState<Card | null>(null)
+  const [modelDraft, setModelDraft] = useState('')
+  const [editingModel, setEditingModel] = useState<{ index: number; value: string } | null>(null)
+  const [busy, setBusy] = useState('')
+  const [pulling, setPulling] = useState(false)
+  // 密钥池默认折叠且延迟挂载：T1 挂载即会对每条启用密钥拉 /models，
+  // 折叠时不该替用户发这些网络请求。
+  const [keyPoolOpen, setKeyPoolOpen] = useState(false)
   const [validateState, setValidateState] = useState<{ reachable: boolean; status?: number; latencyMs: number; error?: string } | null>(null)
+  // 模型清单的上下文档位 / 视觉标记：只用于行内徽标，取不到就少徽标，不阻塞供应商管理。
+  const [catalog, setCatalog] = useState<Record<string, { contextLabel: string; vision: boolean; available: boolean }>>({})
+
+  const selected = cards.find((c) => c.id === selectedId) || null
+  const preset = presets.find((p) => p.id === fPreset)
+
+  const load = useCallback(async () => {
+    const [cr, pr, kl] = await Promise.all([api.cardsList(), api.endpointsPresets(), api.keysList()])
+    if (cr.ok && cr.data) setCards(cr.data.cards)
+    if (pr.ok && pr.data) setPresets(pr.data)
+    if (kl.ok && kl.data) setProviders(kl.data.providers)
+    try {
+      const cc = await api.ccModelsList?.()
+      if (cc?.ok && cc.data) {
+        const map: Record<string, { contextLabel: string; vision: boolean; available: boolean }> = {}
+        for (const m of cc.data.models) {
+          map[m.id] = { contextLabel: m.contextLabel, vision: m.vision, available: m.available }
+        }
+        setCatalog(map)
+      }
+    } catch {
+      /* 目录不可用时只少徽标 */
+    }
+  }, [api])
 
   useEffect(() => {
-    async function load() {
-      const cr = await api.cardsList()
-      if (cr.ok && cr.data) setCards(cr.data.cards)
-      const pr = await api.endpointsPresets()
-      if (pr.ok && pr.data) setPresets(pr.data)
-      const kl = await api.keysList()
-      if (kl.ok && kl.data) setProviders(kl.data.providers)
-    }
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick])
+  }, [load, tick])
 
   // T1 动线状态条跳转预填（DESIGN-ARCH-150 §3.3）
   useEffect(() => {
-    if (!prefillEndpoint || editingCard) return
+    if (!prefillEndpoint || creating) return
+    setCreating(true)
+    setSelectedId('')
     setFPreset('')
     setFEndpoint(prefillEndpoint)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillEndpoint])
 
-  function startEditCard(c: Card) {
-    setEditingCard(c)
+  const selectCard = useCallback((c: Card) => {
+    setSelectedId(c.id)
+    setCreating(false)
     setFName(c.name)
     setFPreset('')
     setFEndpoint(c.baseUrl)
     setFProtocol(c.protocol)
     setFKeyId(c.keyId || '')
+    setFKeyDraft('')
     setFModel(c.defaultModel || '')
+    setValidateState(null)
+    setEditingModel(null)
     setMsg(null)
-  }
+  }, [])
 
-  function cancelEditCard() {
-    setEditingCard(null)
+  // 左列表默认有选中项（ZCode 同款）；卡片被删后自动回落到第一张。
+  useEffect(() => {
+    if (selectedId || creating || cards.length === 0) return
+    selectCard(cards[0])
+  }, [cards, selectedId, creating, selectCard])
+
+  function startCreate() {
+    setCreating(true)
+    setSelectedId('')
     setFName('')
     setFPreset('')
     setFEndpoint('')
     setFProtocol('openai')
     setFKeyId('')
+    setFKeyDraft('')
     setFModel('')
+    setModelDraft('')
+    setValidateState(null)
+    setMsg(null)
   }
 
-  const preset = presets.find((p) => p.id === fPreset)
-
-  async function doSave() {
+  async function saveCard() {
     const baseUrl = preset ? preset.baseUrl : fEndpoint
     if (!fName.trim() || !baseUrl) {
-      setMsg({ kind: 'err', text: '卡片名称与端点必填（预设或自定义端点二选一）' })
+      setMsg({ kind: 'err', text: '供应商名称与 Base URL 必填（预设或自定义端点二选一）' })
       return
     }
     const protocol = preset ? preset.apiFormat : fProtocol
     const defaultModel = fModel || preset?.defaultModel || ''
-    if (editingCard) {
-      const r = await api.cardsUpdate(editingCard.id, {
+    setBusy('save')
+    if (selected && !creating) {
+      // 编辑时不回写 defaultModel：默认模型由下方「设为默认」管理，
+      // 这里再写一次会把用户刚选的默认值覆盖回旧草稿。
+      const r = await api.cardsUpdate(selected.id, {
         name: fName.trim(),
         baseUrl,
         keyId: fKeyId,
-        protocol,
-        defaultModel
+        protocol
       })
+      setBusy('')
       if (r.ok) {
-        setMsg({ kind: 'ok', text: `卡片已更新：${fName} → ${baseUrl}` })
-        cancelEditCard()
+        setMsg({ kind: 'ok', text: `已保存：${fName} → ${baseUrl}` })
         onChange()
+        void load()
       } else {
-        setMsg({ kind: 'err', text: r.error || '更新失败' })
+        setMsg({ kind: 'err', text: r.error || '保存失败' })
       }
       return
     }
@@ -893,153 +989,513 @@ function T2Endpoints({
       keyId: fKeyId,
       protocol,
       defaultModel,
-      models: fModel ? [fModel] : [],
+      models: defaultModel ? [defaultModel] : [],
       apps: P1_APPS.map((a) => a.id)
     })
+    setBusy('')
     if (r.ok) {
-      setMsg({ kind: 'ok', text: `卡片已创建：${fName} → ${baseUrl}` })
-      setFName('')
-      setFEndpoint('')
-      setFKeyId('')
-      setFModel('')
+      setMsg({ kind: 'ok', text: `已添加供应商：${fName} → ${baseUrl}` })
+      setCreating(false)
+      if (r.data?.cardId) setSelectedId(r.data.cardId)
       onChange()
+      void load()
     } else {
       setMsg({ kind: 'err', text: r.error || '创建失败' })
     }
   }
 
+  async function toggleEnabled(card: Card, enabled: boolean) {
+    const r = await api.cardsUpdate(card.id, { enabled })
+    if (r.ok) {
+      onChange()
+      void load()
+    } else {
+      setMsg({ kind: 'err', text: r.error || '切换失败' })
+    }
+  }
+
+  async function removeCard(card: Card) {
+    if (!window.confirm(`删除供应商「${card.name}」？引用它的槽位会失去端点。`)) return
+    const r = await api.cardsRemove(card.id)
+    if (r.ok) {
+      setSelectedId('')
+      onChange()
+      void load()
+    } else {
+      setMsg({ kind: 'err', text: r.error || '删除失败' })
+    }
+  }
+
+  async function saveModels(models: string[], defaultModel?: string) {
+    if (!selected) return
+    const r = await api.cardsUpdate(selected.id, {
+      models,
+      ...(defaultModel !== undefined ? { defaultModel } : {})
+    })
+    if (r.ok) {
+      onChange()
+      void load()
+    } else {
+      setMsg({ kind: 'err', text: r.error || '保存模型列表失败' })
+    }
+  }
+
+  // 直接输入 API Key：写入密钥池（provider 取供应商名 slug）后把 keyId 绑到当前卡片。
+  // 明文只在一次 IPC 里经过，返回的列表仍只给掩码。
+  async function saveDirectKey() {
+    if (!selected) {
+      setMsg({ kind: 'err', text: '先保存供应商，再直接输入 API Key' })
+      return
+    }
+    const key = fKeyDraft.trim()
+    if (key.length < 8) {
+      setMsg({ kind: 'err', text: 'Key 太短：至少 8 个字符' })
+      return
+    }
+    const endpoint = (preset ? preset.baseUrl : fEndpoint) || selected.baseUrl
+    const provider =
+      (fName.trim() || selected.name)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'custom'
+    setBusy('key')
+    const r = await api.keysAdd({ provider, endpoint, key, label: selected.name, priority: 0 })
+    if (!r.ok || !r.data?.keyId) {
+      setBusy('')
+      setMsg({ kind: 'err', text: r.error || '写入密钥池失败' })
+      return
+    }
+    const u = await api.cardsUpdate(selected.id, { keyId: r.data.keyId })
+    setBusy('')
+    if (u.ok) {
+      setFKeyDraft('')
+      setFKeyId(r.data.keyId)
+      setMsg({ kind: 'ok', text: `API Key 已写入密钥池并绑定（${provider}）` })
+      onChange()
+      void load()
+    } else {
+      setMsg({ kind: 'err', text: u.error || '绑定失败' })
+    }
+  }
+
+  async function addModel() {
+    if (!selected) return
+    const id = modelDraft.trim()
+    if (!id) return
+    if (selected.models.includes(id)) {
+      setMsg({ kind: 'err', text: `模型 ${id} 已在列表中` })
+      return
+    }
+    setModelDraft('')
+    await saveModels([...selected.models, id], selected.defaultModel || id)
+  }
+
+  async function removeModel(id: string) {
+    if (!selected) return
+    // 删除默认模型会静默把默认改成剩余首个模型，先让用户看见后果。
+    const extra = selected.defaultModel === id ? '\n它是当前默认模型，删除后会改用剩余首个模型。' : ''
+    if (!window.confirm(`删除供应商模型「${id}」？${extra}`)) return
+    const models = selected.models.filter((m) => m !== id)
+    await saveModels(models, selected.defaultModel === id ? models[0] || '' : selected.defaultModel)
+  }
+
+  async function commitModelEdit() {
+    if (!selected || !editingModel) return
+    const id = editingModel.value.trim()
+    if (!id) {
+      setEditingModel(null)
+      return
+    }
+    const old = selected.models[editingModel.index]
+    const models = selected.models.map((m, i) => (i === editingModel.index ? id : m))
+    setEditingModel(null)
+    await saveModels(models, selected.defaultModel === old ? id : selected.defaultModel)
+  }
+
+  async function pullModels() {
+    if (!selected) return
+    if (!api.ccModelsListEndpointModels) {
+      setMsg({ kind: 'err', text: '接口不可用：preload 未注入 ccModelsListEndpointModels，请重启应用' })
+      return
+    }
+    setPulling(true)
+    setMsg(null)
+    try {
+      const r = await api.ccModelsListEndpointModels({ cardId: selected.id })
+      if (r.ok && r.data) {
+        setMsg({
+          kind: r.data.models.length ? 'ok' : 'err',
+          text: r.data.detail || (r.data.models.length ? `已拉取 ${r.data.models.length} 个模型` : '端点没有返回模型列表')
+        })
+        onChange()
+        void load()
+      } else {
+        setMsg({ kind: 'err', text: r.error || '拉取模型列表失败' })
+      }
+    } catch (e) {
+      setMsg({ kind: 'err', text: `拉取模型列表失败：${e instanceof Error ? e.message : String(e)}` })
+    } finally {
+      setPulling(false)
+    }
+  }
+
+  async function validate() {
+    const url = preset ? preset.baseUrl : fEndpoint
+    if (!url) {
+      setValidateState({ reachable: false, latencyMs: 0, error: '先选择预设或填写端点' })
+      return
+    }
+    setBusy('validate')
+    const r = await api.endpointsValidate({
+      endpoint: url,
+      protocol: preset ? preset.apiFormat : fProtocol,
+      keyId: fKeyId || undefined
+    })
+    setBusy('')
+    if (r.ok && r.data) setValidateState(r.data)
+    else setValidateState({ reachable: false, latencyMs: 0, error: r.error || '端点验证失败' })
+  }
+
   const allKeys = providers.flatMap((p) => p.keys.map((k) => ({ ...k, provider: p.id })))
+  const normCardUrl = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase()
+  const presetUrls = new Set(presets.map((p) => normCardUrl(p.baseUrl)))
+  const builtinCards = cards.filter((c) => presetUrls.has(normCardUrl(c.baseUrl)))
+  const customCards = cards.filter((c) => !presetUrls.has(normCardUrl(c.baseUrl)))
+
+  const renderCardRow = (c: Card) => (
+    <button
+      key={c.id}
+      onClick={() => selectCard(c)}
+      className={`w-full px-3 py-2 rounded-lg text-sm text-left border transition-colors ${
+        selectedId === c.id && !creating
+          ? 'border-brand/40 bg-brand/10 text-brand'
+          : 'border-card-border bg-card hover:bg-surface-hover'
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${c.enabled ? 'bg-success' : 'bg-warning'}`} />
+        <span className="font-medium truncate">{c.name}</span>
+      </div>
+      <div className="text-xs text-foreground-muted truncate">
+        {c.protocol} · {c.models.length} 个模型
+      </div>
+    </button>
+  )
 
   return (
     <div>
       {!embedded && (
         <>
-          <h2 className="text-lg font-bold mb-1">端点预设</h2>
+          <h2 className="text-lg font-bold mb-1">供应商与模型</h2>
           <p className="text-xs text-foreground-muted mb-4">
-            卡片 = 端点 + 协议 + 池内 key 引用（无凭据设计：卡片本身不存密钥）。预设目录{' '}
-            {presets.length > 0 && presets[0].source === 'builtin-fallback' ? '（内置回退源，backend 未解析）' : '（backend 真源）'}。
+            一处配置 → 全 Agent 跟随。供应商 = 端点 + 协议 + 池内 key 引用；模型列表用于聊天与 Claude Code 槽位选择。
           </p>
         </>
       )}
 
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
-      <div className="flex gap-4">
-        <div className="flex-1 space-y-2">
-          {cards.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 bg-card border border-card-border rounded-xl px-4 py-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium">
-                  {c.name} <span className="text-xs text-foreground-muted">[{c.protocol}]</span>
-                </div>
-                <div className="text-xs text-foreground-muted truncate">{c.baseUrl} · 模型 {c.defaultModel || '(未设)'} · key {c.keyId ? c.keyId.slice(0, 8) : '(未绑定)'}</div>
-              </div>
-              {!c.enabled && <span className="text-xs px-1.5 rounded bg-destructive/20 text-destructive">停用</span>}
-              <button
-                onClick={() => startEditCard(c)}
-                className="text-xs px-2 py-1 rounded border border-brand/40 text-brand hover:bg-brand/10"
-              >
-                编辑
-              </button>
-              <button
-                onClick={async () => {
-                  const r = await api.cardsRemove(c.id)
-                  if (r.ok) onChange()
-                  else setMsg({ kind: 'err', text: r.error || '删除失败' })
-                }}
-                className="text-xs px-2 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10"
-              >
-                删除
-              </button>
-            </div>
-          ))}
-          {cards.length === 0 && <div className="text-xs text-foreground-muted py-8 text-center bg-card border border-card-border rounded-xl">暂无卡片，在右侧创建</div>}
+      <div className="flex gap-2 mb-4 justify-end">
+        <button
+          onClick={() => {
+            setMsg(null)
+            void load()
+          }}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover"
+        >
+          <Icon name="reload" size={12} />
+          刷新
+        </button>
+        <button
+          onClick={startCreate}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg border border-brand/30 text-brand hover:bg-brand/10"
+        >
+          <Icon name="plus" size={12} />
+          添加供应商
+        </button>
+      </div>
+
+      <div className="flex gap-4 min-h-[420px]">
+        {/* 左：供应商列表（内置 / 自定义） */}
+        <div className="w-56 flex-shrink-0 space-y-1">
+          {builtinCards.length > 0 && (
+            <>
+              <div className="px-2 py-1 text-[11px] text-foreground-muted">内置</div>
+              {builtinCards.map(renderCardRow)}
+            </>
+          )}
+          <div className="px-2 pt-2 pb-1 text-[11px] text-foreground-muted">自定义供应商</div>
+          {customCards.map(renderCardRow)}
+          {cards.length === 0 && (
+            <div className="px-2 py-6 text-xs text-foreground-muted text-center">还没有供应商，点右上角「添加供应商」</div>
+          )}
         </div>
 
-        <div className="w-80 flex-shrink-0 space-y-2">
-          <div className="bg-card border border-card-border rounded-xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-medium text-foreground-muted">
-                {editingCard ? `编辑卡片 — ${editingCard.name}` : '新建卡片'}
-              </div>
-              {editingCard && (
-                <button onClick={cancelEditCard} className="text-xs text-foreground-muted hover:text-foreground">
-                  取消
-                </button>
-              )}
+        {/* 右：供应商详情 + 模型列表 */}
+        <div className="flex-1 min-w-0 space-y-4">
+          {!selected && !creating && (
+            <div className="bg-card border border-card-border rounded-xl px-4 py-10 text-xs text-foreground-muted text-center">
+              从左侧选择一个供应商，或点「添加供应商」
             </div>
-            <input value={fName} onChange={(e) => setFName(e.target.value)} placeholder="名称（如 SupXH）" className="bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none focus:border-input-border-focused" />
-            <select
-              value={fPreset}
-              onChange={(e) => {
-                setFPreset(e.target.value)
-                const p = presets.find((x) => x.id === e.target.value)
-                if (p) setFModel(p.defaultModel || '')
-              }}
-              className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none"
-            >
-              <option value="">自定义端点…</option>
-              {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label} ({p.apiFormat})
-                </option>
-              ))}
-            </select>
-            {!preset && (
-              <>
-                <input value={fEndpoint} onChange={(e) => setFEndpoint(e.target.value)} placeholder="端点 Base URL" className="bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none focus:border-input-border-focused" />
-                <select value={fProtocol} onChange={(e) => setFProtocol(e.target.value)} className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none">
-                  {PROTOCOLS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
+          )}
+
+          {(selected || creating) && (
+            <div className="bg-card border border-card-border rounded-xl p-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <input
+                  value={fName}
+                  onChange={(e) => setFName(e.target.value)}
+                  placeholder="供应商名称（如 TierFlow）"
+                  className="flex-1 min-w-0 text-sm font-medium bg-transparent border-b border-card-border px-1 py-1 focus:outline-none focus:border-brand"
+                />
+                {selected && !creating && (
+                  <label className="flex items-center gap-1.5 text-xs text-foreground-muted select-none">
+                    <input
+                      type="checkbox"
+                      checked={selected.enabled}
+                      onChange={(e) => void toggleEnabled(selected, e.target.checked)}
+                    />
+                    启用
+                  </label>
+                )}
+                {selected && !creating && (
+                  <button
+                    onClick={() => void removeCard(selected)}
+                    className="text-xs px-2 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10"
+                  >
+                    删除
+                  </button>
+                )}
+              </div>
+
+              {creating && (
+                <select
+                  value={fPreset}
+                  onChange={(e) => {
+                    setFPreset(e.target.value)
+                    const p = presets.find((x) => x.id === e.target.value)
+                    if (p) {
+                      setFName((prev) => prev || p.label)
+                      setFModel(p.defaultModel || '')
+                    }
+                  }}
+                  className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none"
+                >
+                  <option value="">自定义端点…</option>
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} ({p.apiFormat})
                     </option>
                   ))}
                 </select>
-              </>
-            )}
-            <select value={fKeyId} onChange={(e) => setFKeyId(e.target.value)} className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none">
-              <option value="">不绑定密钥（端点直连无鉴权场景）</option>
-              {allKeys.map((k) => (
-                <option key={k.keyId} value={k.keyId}>
-                  {k.provider} · {k.label || k.fingerprint} · {k.mask}
-                </option>
-              ))}
-            </select>
-            <input value={fModel} onChange={(e) => setFModel(e.target.value)} placeholder="默认模型（可留空）" className="bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none focus:border-input-border-focused" />
-            <div className="flex gap-2">
-              <button
-                onClick={async () => {
-                  const url = preset ? preset.baseUrl : fEndpoint
-                  if (!url) {
-                    setValidateState({ reachable: false, latencyMs: 0, error: '先选择预设或填写端点' })
-                    return
-                  }
-                  const r = await api.endpointsValidate({
-                    endpoint: url,
-                    protocol: preset ? preset.apiFormat : fProtocol,
-                    keyId: fKeyId || undefined
-                  })
-                  if (r.ok && r.data) setValidateState(r.data)
-                  else setValidateState({ reachable: false, latencyMs: 0, error: r.error || '端点验证失败' })
-                }}
-                className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-card-border hover:bg-surface-hover"
-              >
-                验证端点
-              </button>
-              <button onClick={() => void doSave()} className="flex-1 text-xs px-2 py-1.5 rounded-lg bg-primary text-primary-foreground">
-                {editingCard ? '保存修改' : '保存卡片'}
-              </button>
-            </div>
-            {validateState && (
-              <div className={`text-xs ${validateState.error ? 'text-destructive' : 'text-foreground-muted'}`}>
-                {validateState.error
-                  ? validateState.error
-                  : validateState.reachable
-                    ? `端点与模型目录可达 (HTTP ${validateState.status}，${validateState.latencyMs}ms)${fKeyId ? '' : '；未验证鉴权'}`
-                    : '端点不可达：网络错误'}
+              )}
+
+              <div className="space-y-1">
+                <div className="text-xs text-foreground-muted">Base URL</div>
+                <input
+                  value={preset ? preset.baseUrl : fEndpoint}
+                  onChange={(e) => setFEndpoint(e.target.value)}
+                  readOnly={Boolean(preset)}
+                  placeholder="https://api.example.com/v1"
+                  className="bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none focus:border-input-border-focused"
+                />
               </div>
-            )}
-          </div>
+
+              <div className="space-y-1">
+                <div className="text-xs text-foreground-muted">API 格式</div>
+                <select
+                  value={preset ? preset.apiFormat : fProtocol}
+                  onChange={(e) => setFProtocol(e.target.value)}
+                  disabled={Boolean(preset)}
+                  className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none disabled:opacity-60"
+                >
+                  <option value="anthropic">Anthropic Messages (/v1/messages)</option>
+                  <option value="openai">OpenAI Chat (/chat/completions)</option>
+                  <option value="openai_responses">OpenAI Responses (/v1/responses)</option>
+                  <option value="gemini">Gemini</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-xs text-foreground-muted">API Key</div>
+                <select
+                  value={fKeyId}
+                  onChange={(e) => setFKeyId(e.target.value)}
+                  className="khy-select bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none"
+                >
+                  <option value="">不绑定密钥（端点直连无鉴权场景）</option>
+                  {allKeys.map((k) => (
+                    <option key={k.keyId} value={k.keyId}>
+                      {k.provider} · {k.label || k.fingerprint} · {k.mask}
+                    </option>
+                  ))}
+                </select>
+                {selected?.keyId && (
+                  <div className="text-[11px] text-foreground-muted font-mono">
+                    当前：{allKeys.find((k) => k.keyId === selected.keyId)?.mask || selected.keyId.slice(0, 8)}
+                  </div>
+                )}
+                {selected && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="password"
+                      value={fKeyDraft}
+                      onChange={(e) => setFKeyDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void saveDirectKey()
+                      }}
+                      placeholder="或直接输入 API Key（保存时写入密钥池并绑定）"
+                      className="flex-1 min-w-0 bg-input border border-input-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-input-border-focused"
+                    />
+                    <button
+                      onClick={() => void saveDirectKey()}
+                      disabled={!fKeyDraft.trim() || busy === 'key'}
+                      className="shrink-0 px-3 py-1.5 text-xs rounded-lg bg-primary text-primary-foreground disabled:opacity-50"
+                    >
+                      {busy === 'key' ? '绑定中…' : '绑定'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {selected && !creating && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-xs text-foreground-muted">模型列表</div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={modelDraft}
+                        onChange={(e) => setModelDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void addModel()
+                        }}
+                        placeholder="模型 id"
+                        className="w-40 bg-input border border-input-border rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-input-border-focused"
+                      />
+                      <button
+                        onClick={() => void addModel()}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-lg border border-brand/30 text-brand hover:bg-brand/10"
+                      >
+                        <Icon name="plus" size={10} />
+                        添加模型
+                      </button>
+                      <button
+                        onClick={() => void pullModels()}
+                        disabled={pulling}
+                        className="px-2 py-1 text-xs rounded-lg border border-card-border text-foreground/70 hover:bg-surface-hover disabled:opacity-40"
+                      >
+                        {pulling ? '拉取中…' : '拉取模型'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="border border-card-border rounded-xl divide-y divide-card-border overflow-hidden">
+                    {selected.models.map((m, i) => (
+                      <div key={`${m}-${i}`} className="flex items-center gap-2 px-3 py-2">
+                        {editingModel?.index === i ? (
+                          <input
+                            autoFocus
+                            value={editingModel.value}
+                            onChange={(e) => setEditingModel({ index: i, value: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void commitModelEdit()
+                              if (e.key === 'Escape') setEditingModel(null)
+                            }}
+                            onBlur={() => void commitModelEdit()}
+                            className="flex-1 min-w-0 bg-input border border-input-border rounded-lg px-2 py-1 text-xs font-mono focus:outline-none"
+                          />
+                        ) : (
+                          <span className="flex-1 min-w-0 text-sm font-mono truncate">{m}</span>
+                        )}
+                        {selected.defaultModel === m && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded border border-success/30 text-success-text bg-success/10">默认</span>
+                        )}
+                        {catalog[m]?.contextLabel && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded border border-card-border text-foreground-muted bg-input">
+                            {catalog[m].contextLabel}
+                          </span>
+                        )}
+                        {catalog[m]?.vision && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded border border-card-border text-foreground-muted bg-input">视觉</span>
+                        )}
+                        {catalog[m] && !catalog[m].available && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded border border-warning/30 text-warning-text bg-warning/10">套餐不可用</span>
+                        )}
+                        {selected.defaultModel !== m && (
+                          <button
+                            onClick={() => void saveModels(selected.models, m)}
+                            className="text-xs px-2 py-0.5 rounded border border-card-border hover:bg-surface-hover"
+                          >
+                            设为默认
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setEditingModel({ index: i, value: m })}
+                          className="text-xs px-2 py-0.5 rounded border border-brand/40 text-brand hover:bg-brand/10"
+                        >
+                          编辑
+                        </button>
+                        <button
+                          onClick={() => void removeModel(m)}
+                          className="text-xs px-2 py-0.5 rounded border border-destructive/40 text-destructive hover:bg-destructive/10"
+                        >
+                          删除
+                        </button>
+                      </div>
+                    ))}
+                    {selected.models.length === 0 && (
+                      <div className="px-3 py-5 text-xs text-foreground-muted text-center">
+                        暂无模型：点「拉取模型」或手动添加
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => void validate()}
+                  disabled={busy === 'validate'}
+                  className="flex-1 text-xs px-2 py-1.5 rounded-lg border border-card-border hover:bg-surface-hover disabled:opacity-40"
+                >
+                  {busy === 'validate' ? '验证中…' : '验证端点'}
+                </button>
+                <button
+                  onClick={() => void saveCard()}
+                  disabled={busy === 'save'}
+                  className="flex-1 text-xs px-2 py-1.5 rounded-lg bg-primary text-primary-foreground disabled:opacity-50"
+                >
+                  {busy === 'save' ? '保存中…' : creating ? '添加供应商' : '保存修改'}
+                </button>
+              </div>
+              {validateState && (
+                <div className={`text-xs ${validateState.error ? 'text-destructive' : 'text-foreground-muted'}`}>
+                  {validateState.error
+                    ? validateState.error
+                    : validateState.reachable
+                      ? `端点与模型目录可达 (HTTP ${validateState.status}，${validateState.latencyMs}ms)${fKeyId ? '' : '；未验证鉴权'}`
+                      : '端点不可达：网络错误'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 合并页：密钥池折叠在供应商页底部，不再单独占一个 tab；展开才挂载 T1 */}
+          {showKeyPool && (
+            <details
+              open={keyPoolOpen}
+              onToggle={(e) => setKeyPoolOpen((e.currentTarget as HTMLDetailsElement).open)}
+              className="bg-card border border-card-border rounded-xl p-4"
+            >
+              <summary className="text-xs font-medium text-foreground-muted cursor-pointer select-none">
+                密钥池（Provider 与密钥）
+              </summary>
+              {keyPoolOpen && (
+                <div className="mt-3">
+                  <T1Providers api={api} tick={tick} onChange={onChange} embedded />
+                </div>
+              )}
+            </details>
+          )}
         </div>
       </div>
     </div>
@@ -1065,6 +1521,36 @@ function T3Agents({
   const [pick, setPick] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [applying, setApplying] = useState('')
+  // 本机安装检测（只读）：哪些 Agent 装了、配置在哪、当前模型。
+  const [discovered, setDiscovered] = useState<AgentInstall[]>([])
+  const [discoverErr, setDiscoverErr] = useState('')
+  // 点「可管理模型」跳到下方卡片后短暂高亮，让上下两块对上号
+  const [flashApp, setFlashApp] = useState('')
+
+  function jumpToCard(app: string) {
+    document.getElementById(`agent-card-${app}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFlashApp(app)
+    window.setTimeout(() => setFlashApp((cur) => (cur === app ? '' : cur)), 1600)
+  }
+
+  const loadDiscovery = useCallback(async () => {
+    if (!api.agentsDiscover) return
+    try {
+      const r = await api.agentsDiscover()
+      if (r.ok && r.data) {
+        setDiscovered(r.data.agents)
+        setDiscoverErr('')
+      } else {
+        setDiscoverErr(r.error || 'Agent 检测失败')
+      }
+    } catch (e) {
+      setDiscoverErr(`Agent 检测失败：${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [api])
+
+  useEffect(() => {
+    void loadDiscovery()
+  }, [loadDiscovery, tick])
 
   useEffect(() => {
     async function load() {
@@ -1086,7 +1572,7 @@ function T3Agents({
   async function doActivate(app: string, mode: 'proxy' | 'direct') {
     const cardId = pick[app]
     if (!cardId) {
-      setMsg({ kind: 'err', text: `${app}：请先在端点预设页创建并选择一张卡片` })
+      setMsg({ kind: 'err', text: `${app}：请先在「供应商与模型」页创建并选择一张卡片` })
       return
     }
     setApplying(app)
@@ -1130,7 +1616,7 @@ function T3Agents({
           }`}
         >
           <div className="flex-1">
-            <div className={`text-sm font-medium ${proxy.running ? 'text-success' : 'text-warning'}`}>
+            <div className={`text-sm font-medium ${proxy.running ? 'text-success-text' : 'text-warning-text'}`}>
               {proxy.running ? `khy 本地网关运行中：${proxy.endpoint}` : proxy.detail}
             </div>
             <div className="text-xs text-foreground-muted mt-0.5">
@@ -1158,6 +1644,80 @@ function T3Agents({
 
       <UpstreamServiceCard api={api} tick={tick} onChange={onChange} />
 
+      {/* 本机 Agent 检测：回答「装了哪些」，并如实标注哪些能写模型 */}
+      <div className="bg-card border border-card-border rounded-xl p-4 mb-4">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="text-sm font-medium">本机 Agent 检测</div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-foreground-muted">
+              {discovered.filter((a) => a.installed).length} / {discovered.length} 已安装
+            </span>
+            <button
+              onClick={() => void loadDiscovery()}
+              className="text-xs px-2 py-1 rounded border border-card-border text-foreground/70 hover:bg-surface-hover"
+            >
+              重新检测
+            </button>
+          </div>
+        </div>
+        <div className="text-[11px] text-foreground-muted mb-2">
+          这台机器上装了哪些 Agent、各自的配置文件在哪。能改模型的点右侧按钮跳到下方卡片。
+        </div>
+        {discoverErr && <div className="text-xs text-destructive mb-2">{discoverErr}</div>}
+        <div className="divide-y divide-card-border">
+          {discovered.map((a) => {
+            const where = a.configPath ? `配置 ${a.configPath}` : a.installPath ? `安装 ${a.installPath}` : a.detail
+            return (
+              <div key={a.id} className="flex items-center gap-3 py-2">
+                <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${a.installed ? 'bg-success' : 'bg-card-border'}`} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm">
+                    {a.label}
+                    <span className="text-xs text-foreground-muted ml-2">{a.installed ? '已安装' : '未检测到'}</span>
+                  </div>
+                  <div className="text-[11px] text-foreground-muted font-mono truncate" title={where}>
+                    {where}
+                  </div>
+                </div>
+                {a.model && (
+                  <span
+                    className="text-xs font-mono text-foreground/80 truncate max-w-[12rem]"
+                    title={[a.model, a.baseUrl].filter(Boolean).join('\n')}
+                  >
+                    {a.model}
+                  </span>
+                )}
+                {/* 没装就不挂「能不能管模型」的标，否则读起来像「没装但可以管」 */}
+                {a.installed &&
+                  (a.support === 'model-config' ? (
+                    <button
+                      onClick={() => jumpToCard(a.id)}
+                      title="跳到下方卡片：选卡片后激活"
+                      className="shrink-0 text-[11px] px-2 py-0.5 rounded border border-success/30 text-success-text bg-success/10 hover:bg-success/20"
+                    >
+                      可管理模型 ↓
+                    </button>
+                  ) : (
+                    <span
+                      className="shrink-0 text-[11px] px-1.5 py-0.5 rounded border border-card-border text-foreground-muted bg-input"
+                      title="该 Agent 的模型配置格式未接入，本页只读不写"
+                    >
+                      仅检测
+                    </span>
+                  ))}
+              </div>
+            )
+          })}
+          {discovered.length === 0 && !discoverErr && (
+            <div className="text-xs text-foreground-muted py-2">未发现可检测的 Agent</div>
+          )}
+        </div>
+        <div className="text-[11px] text-foreground-muted mt-2">
+          本页只替 {P1_APPS.map((a) => a.label).join(' / ')} 写模型配置（点「可管理模型」跳到对应卡片）；其余 Agent
+          要在它自己的设置里改，这里只报安装位置。
+        </div>
+      </div>
+
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <div className="space-y-3">
@@ -1165,14 +1725,20 @@ function T3Agents({
           const row = rows.find((r) => r.app === app.id)
           const qoderOnlyProxy = app.id === 'qodercli'
           return (
-            <div key={app.id} className="bg-card border border-card-border rounded-xl px-4 py-3">
+            <div
+              key={app.id}
+              id={`agent-card-${app.id}`}
+              className={`bg-card border rounded-xl px-4 py-3 transition-colors ${
+                flashApp === app.id ? 'border-brand/60 bg-brand/5' : 'border-card-border'
+              }`}
+            >
               <div className="flex items-center gap-3">
                 <div className="flex-1">
                   <div className="text-sm font-medium">
                     {app.label}
                     {row?.mode === 'none' && <span className="text-xs text-foreground-muted ml-2">未激活</span>}
-                    {row?.mode === 'proxy' && <span className="text-xs text-success ml-2">khy 聚合中</span>}
-                    {row?.mode === 'direct' && <span className="text-xs text-warning ml-2">直连中</span>}
+                    {row?.mode === 'proxy' && <span className="text-xs text-success-text ml-2">khy 聚合中</span>}
+                    {row?.mode === 'direct' && <span className="text-xs text-warning-text ml-2">直连中</span>}
                   </div>
                   <div className="text-xs text-foreground-muted truncate mt-0.5">
                     {row?.targetPath || '(目标路径未解析)'}{row?.lastApplied ? ` · 上次激活 ${new Date(row.lastApplied).toLocaleString()}` : ''}
@@ -1257,11 +1823,11 @@ function T4Health({ api, tick, embedded = false }: { api: NonNullable<ReturnType
 
   const statusCls = (s: string) =>
     s === 'ok' || s === 'reachable'
-      ? 'text-success'
+      ? 'text-success-text'
       : s === 'auth'
         ? 'text-destructive'
         : s === 'rate'
-          ? 'text-warning'
+          ? 'text-warning-text'
           : 'text-foreground-muted'
 
   return (

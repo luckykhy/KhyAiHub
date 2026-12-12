@@ -22,6 +22,8 @@ export interface FailureCardFields {
   source?: { pool: string; endpoint: string; model: string }
   /** ⚠ 该通道此前失败处于冷却中（缓存跳过，不是新的上游拒绝） */
   virtualSkip: boolean
+  /** 冷却剩余秒数（快照，后端卡片「冷却时间剩余: N 秒」行）；0 = 未给出 */
+  cooldownSeconds: number
   /** 「下一步」编号动作（原文保留反引号，由视图层转行内代码） */
   actions: string[]
   /** 「可换」候选（api:pool:model 三段式串） */
@@ -67,6 +69,7 @@ function parseRows(innerLines: string[]): Omit<FailureCardFields, 'title' | 'cod
     reason: '',
     source: undefined as { pool: string; endpoint: string; model: string } | undefined,
     virtualSkip: false,
+    cooldownSeconds: 0,
     actions: [] as string[],
     alternatives: [] as string[],
     noiseCount: 0,
@@ -110,6 +113,11 @@ function parseRows(innerLines: string[]): Omit<FailureCardFields, 'title' | 'cod
     }
     if (t.startsWith('⚠') && /该通道此前失败/.test(t)) {
       out.virtualSkip = true
+      continue
+    }
+    const cooldownMatch = t.match(/^冷却时间剩余[:：]\s*(\d+)\s*秒/)
+    if (cooldownMatch) {
+      out.cooldownSeconds = Number(cooldownMatch[1])
       continue
     }
     if (t === '下一步') {

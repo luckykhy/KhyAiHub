@@ -5,10 +5,13 @@ import { WorkspaceSidebar } from './WorkspaceSidebar'
 import { SidePane } from './SidePane'
 import type { PaneTab, PaneTabKind } from './SidePane'
 import { usePanelWidth } from './usePanelWidth'
-import { KhyPet } from '../pet/KhyPet'
 import { KhyosBackground } from '../khyos/KhyosBackground'
+// 桌宠的 3D 资产（GLB/转盘图，base64 内联 ~13MB）是渲染层首屏最大的同步
+// 负担。拆成独立 chunk 并延后到应用可交互后再挂载：首屏不再为它付解析成本。
+const KhyPet = lazy(() => import('../pet/KhyPet').then((m) => ({ default: m.KhyPet })))
 import {
   SESSION_LIST_TIMEOUT_MS,
+  SESSION_LIST_RETRY_DELAYS_MS,
   nextRetryDelay,
   resolveSessionTitle,
   buildInFlightTask,
@@ -96,6 +99,41 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   const [pendingUnsaved, setPendingUnsaved] = useState<
     { kind: 'close'; tabId: string } | { kind: 'select'; tabId: string; nextId: string | null } | null
   >(null)
+  const unsavedCancelRef = useRef<HTMLButtonElement>(null)
+  const unsavedDialogRef = useRef<HTMLDivElement>(null)
+  const unsavedReturnFocusRef = useRef<HTMLElement | null>(null)
+  const cancelUnsaved = useCallback(() => {
+    setPendingUnsaved(null)
+    unsavedReturnFocusRef.current?.focus()
+    unsavedReturnFocusRef.current = null
+  }, [])
+  useEffect(() => {
+    if (!pendingUnsaved) return
+    unsavedReturnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    unsavedCancelRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelUnsaved()
+      if (e.key !== 'Tab') return
+      const root = unsavedDialogRef.current
+      if (!root) return
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'),
+      )
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (!first || !last) return
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [pendingUnsaved, cancelUnsaved])
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
   // 会话导航历史（TitleBar 后退/前进，ZCode D1 实测）。栈里放 sessionId，
   // 空串代表「新任务」首页；索引指针即当前位置。
@@ -135,12 +173,30 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
     max: SIDEPANE_WIDTH.max,
   })
 
+  // 桌宠延后挂载：等主界面完成首次绘制、浏览器空闲后再加载它的独立 chunk。
+  // 有 requestIdleCallback 就等空闲（2.5s 超时兜底），没有就 800ms 后挂。
+  const [petReady, setPetReady] = useState(false)
+  useEffect(() => {
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(() => setPetReady(true), { timeout: 2500 })
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(() => setPetReady(true), 800)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   // Real REPL session list pulled from the backend via the host bridge
   // (replaces the previous static mock tasks — ZC-ALIGN-001 session wiring).
   const [tasks, setTasks] = useState<WorkspaceSidebarTask[]>([])
   const [sessionError, setSessionError] = useState('')
   // 列表加载中（用于骨架态与「正在重试」提示）。已有列表时不清空内容。
   const [sessionLoading, setSessionLoading] = useState(false)
+  // 当前是第几次拉取会话列表（1 = 首拉，之后是自动/手动重试）—— 给侧栏进度文案用
+  const [sessionLoadAttempt, setSessionLoadAttempt] = useState(1)
   // 自动重试的调度句柄 + 当前尝试次数。手动「重试」会把次数归零重来。
   const retryTimerRef = useRef<number | null>(null)
   // 当轮对话的活状态（messageSlice 是真源）：用来在侧栏补「正在进行的对话」一行。
@@ -149,6 +205,11 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
   const lastPrompt = useAppSelector((s: { message: { lastPrompt: string } }) => s.message.lastPrompt)
   const currentSessionId = useAppSelector((s: { message: { currentSessionId: string | null } }) => s.message.currentSessionId)
   const messageCount = useAppSelector((s: { message: { messages: unknown[] } }) => s.message.messages.length)
+  // 当前回合阶段（真源是后端 turnPhaseTracker，经 ai.turn 广播落到 messageSlice）。
+  // 侧栏那行的「生成中」用同一个词，左右两边才不会各说各话。
+  const turnPhaseLabel = useAppSelector(
+    (s: { message: { turnPhase: { label?: string } | null } }) => s.message.turnPhase?.label || ''
+  )
   const attemptRef = useRef(0)
   // loadTasks 自引用（重试链要能再调自己）：用 ref 打断 useCallback 的循环依赖。
   const loadTasksRef = useRef<(attempt: number) => void>(() => {})
@@ -319,10 +380,8 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [toggleSidePane, toggleTerminal, toggleEditorWorkbench])
 
-  // 会话选中/自动首会话同步到 messageSlice.currentSessionId（AppHeader 显示真源）
+  // 会话选中 → messageSlice.currentSessionId（AppHeader 显示真源）
   const dispatch = useAppDispatch()
-  const activeTaskIdRef2 = useRef<string | null>(activeTaskId)
-  activeTaskIdRef2.current = activeTaskId
 
   const handleTaskSelect = useCallback((id: string) => {
     setActiveTaskId(id)
@@ -442,6 +501,7 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
       return
     }
     setSessionLoading(true)
+    setSessionLoadAttempt(attempt + 1)
     let settled = false
     const settle = (fn: () => void) => {
       if (settled) return
@@ -450,10 +510,14 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
       fn()
     }
     // 安全网：preload 的 IPC 没有自带超时，host 挂死时 promise 永不 settle。
+    // 文案里的秒数由常量推导，别再手写（改了预算文案不跟着变，用户看到的就是假原因）。
     const safetyTimer = window.setTimeout(() => {
       settle(() => {
         setSessionLoading(false)
-        setSessionError('会话列表读取超时：host 进程 25 秒无响应，请点「重试」重试')
+        setSessionError(
+          `会话列表读取超时：${Math.round(SESSION_LIST_TIMEOUT_MS / 1000)} 秒内没有拿到结果` +
+            '（host 进程可能被系统换出到磁盘，正在调页），请点「重试」'
+        )
         scheduleRetry(attempt)
       })
     }, SESSION_LIST_TIMEOUT_MS)
@@ -487,9 +551,12 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           firstUserMessage: s.firstUserMessage || '',
         }))
         if (mapped.length > 0) {
+          // 只更新列表，不替用户选中某一条。默认选中会把「最新那条旧会话」的 id
+          // 绑成当前会话，可它并没有被加载进消息区（启动页是空白的）—— 之后用户
+          // 在这张空页里说的第一句话就会续写那条旧会话，侧栏把旧行点亮「生成中」、
+          // 新会话不出现（2026-12-11 人报障）。启动页就是新任务页，选中与否交给
+          // 用户点击（handleTaskSelect 会连带加载消息）。
           setTasks(mapped)
-          setActiveTaskId((prev) => prev || mapped[0].id)
-          if (!activeTaskIdRef2.current) dispatch(setCurrentSession(mapped[0].id))
         }
         if (!res?.ok) {
           setSessionError(res?.error || '会话列表读取失败：host 进程无响应')
@@ -498,10 +565,17 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           setSessionError('')
         }
       })
-    }).catch(() => {
+    }).catch((error: unknown) => {
       settle(() => {
         setSessionLoading(false)
-        setSessionError('会话列表读取失败：host 进程无响应，请点「重试」重试')
+        // 通道层直接抛（handler 未注册 / 主进程拒绝）也保留原因：
+        // 只写「无响应」会把「preload 没对齐通道名」这类真问题藏起来。
+        const reason = String((error as Error)?.message || error || '').trim()
+        setSessionError(
+          reason
+            ? `会话列表读取失败：${reason}`
+            : '会话列表读取失败：IPC 通道无响应，请点「重试」'
+        )
         scheduleRetry(attempt)
       })
     })
@@ -532,6 +606,15 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
     if (!built) return null
     return { ...built, workspacePath: '', archived: false }
   }, [isStreaming, lastPrompt, messageCount, currentSessionId, tasks, streamingSince])
+
+  // 续写老会话时 buildInFlightTask 刻意不补行（那一行本来就在），但那一行没有
+  // 任何运行状态 —— 2026-12-10 人报障「发送后侧栏状态没有显示」。把流式会话 id
+  // 直接传下去，让已存在的行自己亮「生成中」。新会话（id 为空）不匹配任何真实行，
+  // 由上面的置顶 inFlight 行承接，两者互不重叠。
+  const streamingTaskId = isStreaming && currentSessionId ? currentSessionId : ''
+  // 阶段词只在「真的在跑」时下传：一轮结束后 turnPhase 会留在终态（已完成/已中断），
+  // 拿它当行状态会让已经停下的会话继续显示「已完成」并常亮。
+  const streamingPhaseLabel = isStreaming ? String(turnPhaseLabel || '').trim() : ''
 
   // 手动重试：把尝试次数归零，立刻重来一次（不等自动退避）。
   const reloadTasks = useCallback(() => {
@@ -600,6 +683,8 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
               tasks={tasks}
               sessionError={sessionError}
               sessionLoading={sessionLoading}
+              sessionLoadAttempt={sessionLoadAttempt}
+              sessionLoadMaxAttempts={SESSION_LIST_RETRY_DELAYS_MS.length + 1}
               onReloadTasks={reloadTasks}
               activeTaskId={activeTaskId}
               onTaskSelect={handleTaskSelect}
@@ -612,6 +697,8 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
               onOpenFile={openFileInEditor}
               workspaceEpoch={workspaceEpoch}
               inFlightTask={inFlightTask}
+              streamingTaskId={streamingTaskId}
+              streamingPhaseLabel={streamingPhaseLabel}
             />
             {/* 右缘拖拽条（workspaceSidebar.resizeSidebar）— 4px 热区 + hover 高亮握把，
                 双击恢复默认宽。加宽命中区让「悬浮选中调整」更易触发。
@@ -621,8 +708,19 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
             <div
               onPointerDown={(e) => sidebar.startDrag(e, 1)}
               onDoubleClick={() => sidebar.resize(SIDEBAR_WIDTH.default)}
-              className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand ${sidebar.dragging ? 'bg-brand' : ''}`}
-              title="拖拽调整侧边栏宽度（双击恢复默认）"
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                sidebar.resize(sidebar.width + (e.key === 'ArrowRight' ? 16 : -16))
+              }}
+              tabIndex={0}
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuemin={SIDEBAR_WIDTH.min}
+              aria-valuemax={SIDEBAR_WIDTH.max}
+              aria-valuenow={sidebar.width}
+              className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand focus:outline-none focus:bg-brand/70 ${sidebar.dragging ? 'bg-brand' : ''}`}
+              title="拖拽或按 ←/→ 调整侧边栏宽度（双击恢复默认）"
               aria-label="调整侧边栏宽度"
             >
               <span
@@ -668,8 +766,19 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           <div
             onPointerDown={(e) => sidePaneSize.startDrag(e, -1)}
             onDoubleClick={() => sidePaneSize.resize(SIDEPANE_WIDTH.default)}
-            className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand ${sidePaneSize.dragging ? 'bg-brand' : ''}`}
-            title="拖拽调整面板宽度（双击恢复默认）"
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+              e.preventDefault()
+              sidePaneSize.resize(sidePaneSize.width + (e.key === 'ArrowLeft' ? 16 : -16))
+            }}
+            tabIndex={0}
+            role="separator"
+            aria-orientation="vertical"
+            aria-valuemin={SIDEPANE_WIDTH.min}
+            aria-valuemax={SIDEPANE_WIDTH.max}
+            aria-valuenow={sidePaneSize.width}
+            className={`group relative w-[4px] shrink-0 cursor-col-resize bg-border-strong transition-colors hover:bg-brand/70 active:bg-brand focus:outline-none focus:bg-brand/70 ${sidePaneSize.dragging ? 'bg-brand' : ''}`}
+            title="拖拽或按 ←/→ 调整面板宽度（双击恢复默认）"
             aria-label="调整面板宽度"
           >
             <span
@@ -696,10 +805,12 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
             关闭/切换。Ctrl+S 的提示写在正文里 —— 拦截的目的就是让人来得及保存。 */}
         {pendingUnsaved && (
           <>
-            <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={() => setPendingUnsaved(null)} />
+            <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={cancelUnsaved} />
             <div
+              ref={unsavedDialogRef}
               className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[400px] rounded-lg border border-border bg-popover shadow-2xl"
               role="dialog"
+              aria-modal="true"
               aria-label="未保存更改"
             >
               <div className="px-4 py-3 border-b border-border">
@@ -718,7 +829,8 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
               </div>
               <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border">
                 <button
-                  onClick={() => setPendingUnsaved(null)}
+                  ref={unsavedCancelRef}
+                  onClick={cancelUnsaved}
                   className="px-3 py-1.5 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors"
                 >
                   取消
@@ -767,7 +879,11 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
       )}
       {/* 桌宠：Lucky 主题的悬浮卡片。左下角、可拖拽、可收起；z-40 在正文之上、
           弹层（z-50）之下；卡片本身是唯一命中区，不抢工作区的任何点击。 */}
-      <KhyPet />
+      {petReady && (
+        <Suspense fallback={null}>
+          <KhyPet />
+        </Suspense>
+      )}
     </div>
   )
 }

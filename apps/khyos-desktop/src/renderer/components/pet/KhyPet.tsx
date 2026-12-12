@@ -3,6 +3,12 @@
  *
  * A draggable card that floats above the workspace without stealing any
  * pointer input from the app underneath:
+ *   · the card draws **no chrome at rest** — no frame, no fill, no shadow.
+ *     The pet is a cut-out figure on transparent ground, not a picture
+ *     mounted in a box; the frame was the thing that made it read as one.
+ *     卡片头部（拖拽条 + 形态/角色/关闭）平时不画，只在指针进入卡片时浮出，
+ *     所以静止时画面上只有角色本身；控件仍然在同一块命中区内，不会因为
+ *     「藏起来」而丢功能。
  *   · the card is the ONLY hit area — there is no full-screen layer, so the
  *     workspace keeps every click it had before the pet existed;
  *   · it sits at z-40, below the app's own overlays (modals and the command
@@ -129,7 +135,10 @@ const DRAG_THRESHOLD = 4
 const BUBBLE_MS = 2500
 /** 按最宽的角色名（锦鲤）留头部空间：148px 时品牌名会被截成「Khy ...」。 */
 const CARD_WIDTH = 160
-const CARD_HEIGHT = 196
+/** 卡片不再画外框/底色，这个高度只用来算「能拖到哪、压住了多少字」：
+ *  = 上下内边距 6×2 + 头部 20 + 间距 4 + 画布 132。写准一点，桌宠贴到底边时
+ *  才不会凭空停在离屏幕边缘 28px 的地方。 */
+const CARD_HEIGHT = 168
 const EDGE_MARGIN = 8
 const DEFAULT_LEFT = 24
 const DEFAULT_BOTTOM = 24
@@ -369,6 +378,8 @@ export function KhyPet() {
     const check = () => {
       const current = positionRef.current
       if (!current) return
+      // 窗口不可见时不做文字探测 / 避让计算（后台不空转）。
+      if (document.hidden) return
       // 用户正在拖：别插手。
       if (dragRef.current) return
       const now = Date.now()
@@ -576,11 +587,14 @@ export function KhyPet() {
       ref={cardRef}
       style={style}
       data-testid="khy-pet"
-      className="fixed z-40 w-[160px] select-none rounded-2xl border border-brand/30 bg-background/95 p-1.5 shadow-lg backdrop-blur"
+      className="group fixed z-40 w-[160px] select-none p-1.5"
     >
-      {/* 卡片头部：拖这里挪卡片（模型本体是 3D 画布，拖它会转模型而不是挪卡片）。 */}
+      {/* 卡片头部：拖这里挪卡片（模型本体是 3D 画布，拖它会转模型而不是挪卡片）。
+          静止时整条隐藏：它曾经是卡片外框的一部分，也是「套在方框里」最显眼的那截
+          —— 用户要的是一张剪影，不是一张带标题栏的图。悬停/聚焦时浮出，功能不变
+          （形态轮换、换角色、关闭都还在原位，只是不再常驻画面）。 */}
       <div
-        className="flex h-5 cursor-grab touch-none items-center justify-between gap-1 px-0.5 active:cursor-grabbing"
+        className="flex h-5 cursor-grab touch-none items-center justify-between gap-1 rounded-full bg-background/90 px-1.5 opacity-0 shadow-sm ring-1 ring-brand/20 backdrop-blur transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -636,23 +650,27 @@ export function KhyPet() {
             真人模型待生成
           </span>
         )}
-        {bubble && (
-          <div
-            role="status"
-            className="pointer-events-none absolute inset-x-0 top-0 rounded-lg border border-brand/30 bg-background/95 px-1.5 py-1 text-[11px] leading-tight text-foreground shadow-sm"
-          >
-            {bubble}
-          </div>
-        )}
         <button
           type="button"
           aria-label="抽一签"
           onClick={handleDraw}
-          className="absolute bottom-1 right-1 flex h-7 w-7 items-center justify-center rounded-full border border-brand/40 bg-background/95 shadow-sm transition-transform hover:scale-105"
+          className="pointer-events-none absolute bottom-1 right-1 flex h-7 w-7 items-center justify-center rounded-full border border-brand/40 bg-background/95 opacity-0 shadow-sm transition-all duration-150 hover:scale-105 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
         >
           <BrandMark size={14} />
         </button>
       </div>
+
+      {bubble && (
+        // 气泡挂在**卡片**上、朝上弹：它以前压在画布顶部，位置正好是脸 ——
+        // 角色裁到边之后，那等于每次说话都把五官糊住。锚在卡片上，卡片上方
+        // 就是角色头顶上方，不必跟那 20px 头部条算位置。
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-x-0 bottom-full mb-1 rounded-lg border border-brand/30 bg-background/95 px-1.5 py-1 text-[11px] leading-tight text-foreground shadow-md"
+        >
+          {bubble}
+        </div>
+      )}
     </div>
   )
 }
