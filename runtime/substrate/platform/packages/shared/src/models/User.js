@@ -50,6 +50,13 @@ const User = sequelize.define('User', {
     defaultValue: 'user',
     comment: '角色：admin-管理员，user-普通用户'
   },
+  membershipTier: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'normal',
+    field: 'membership_tier',
+    comment: '会员等级：normal-普通会员，premium-高级会员；管理员权限由 role 独立控制'
+  },
   status: {
     type: DataTypes.ENUM('active', 'inactive', 'banned'),
     defaultValue: 'active',

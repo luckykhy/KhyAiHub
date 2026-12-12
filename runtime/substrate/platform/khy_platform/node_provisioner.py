@@ -270,20 +270,33 @@ def find_provisioned_node() -> Optional[str]:
 # ── Download + verify + extract ───────────────────────────────────────────────
 
 
+# Hard byte ceilings for the mirror fetches. Without them a hostile or stuck
+# mirror that never sends EOF could fill the temp volume (the sha256 check only
+# runs after the download completes) or exhaust memory on the SHASUMS response.
+# 512 MiB comfortably covers every official Node archive; the text endpoint is
+# a few KiB.
+MAX_DOWNLOAD_BYTES = int(os.environ.get("KHY_NODE_MAX_DOWNLOAD_BYTES", str(512 * 1024 * 1024)))
+MAX_TEXT_BYTES = 4 * 1024 * 1024
+
+
 def _download(url: str, dest: Path, on_progress: ProgressCb = None) -> bool:
     """Stream ``url`` to ``dest``. Returns True on success, never raises."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "khy-os-node-provisioner"})
         with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 (https only by construction)
             total = int(resp.headers.get("Content-Length", 0) or 0)
+            if total and total > MAX_DOWNLOAD_BYTES:
+                return False
             done = 0
             with open(dest, "wb") as fh:
                 while True:
                     chunk = resp.read(64 * 1024)
                     if not chunk:
                         break
-                    fh.write(chunk)
                     done += len(chunk)
+                    if done > MAX_DOWNLOAD_BYTES:
+                        raise ValueError("download exceeds size ceiling")
+                    fh.write(chunk)
                     if on_progress:
                         try:
                             on_progress(done, total)
@@ -300,11 +313,14 @@ def _download(url: str, dest: Path, on_progress: ProgressCb = None) -> bool:
 
 
 def _fetch_text(url: str) -> Optional[str]:
-    """Fetch a small text resource (SHASUMS256.txt). None on failure."""
+    """Fetch a small text resource (SHASUMS256.txt). None on failure/too large."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "khy-os-node-provisioner"})
         with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
-            return resp.read().decode("utf-8", errors="replace")
+            data = resp.read(MAX_TEXT_BYTES + 1)
+            if len(data) > MAX_TEXT_BYTES:
+                return None
+            return data.decode("utf-8", errors="replace")
     except Exception:
         return None
 
@@ -357,16 +373,35 @@ def _safe_extract_zip(archive: Path, dest: Path) -> bool:
 
 
 def _safe_extract_tar(archive: Path, dest: Path) -> bool:
-    """Extract a tar.gz, rejecting any member that escapes ``dest``."""
+    """Extract a tar.gz, rejecting any member that escapes ``dest``.
+
+    The member-name check alone is not enough: ``extractall`` creates members
+    in archive order, so a ``symlink`` member can be written first and a later
+    regular member can then be written *through* that link, landing outside
+    ``dest`` even though both names passed the lexical check. We therefore
+    reject absolute/escaping link targets up front, and use tarfile's ``data``
+    filter when the running Python provides it (3.12+, and backports in 3.11)
+    as defence in depth.
+    """
     try:
         with tarfile.open(archive, "r:gz") as tf:
             for member in tf.getmembers():
                 if not _is_within(dest, dest / member.name):
-                    return False
+                    return False  # CVE-2007-4559-class traversal — refuse
                 # Reject absolute paths and device/special members defensively.
                 if member.name.startswith("/") or member.isdev():
                     return False
-            tf.extractall(dest)
+                if member.issym() or member.islnk():
+                    link_target = member.linkname or ""
+                    if not link_target or os.path.isabs(link_target):
+                        return False
+                    link_dir = (dest / member.name).parent
+                    if not _is_within(dest, link_dir / link_target):
+                        return False
+            if hasattr(tarfile, "data_filter"):
+                tf.extractall(dest, filter="data")
+            else:
+                tf.extractall(dest)
         return True
     except Exception:
         return False
