@@ -126,11 +126,22 @@ static uint64_t _align_up(uint64_t v, uint64_t align) {
     return (v + align - 1) & ~(align - 1);
 }
 
-/* Read a null-terminated string from image at RVA, returns pointer into image */
+/* Read a null-terminated string from image at RVA, returns pointer into image.
+ *
+ * The bytes at RVA are attacker-controlled, so we must prove a NUL exists inside
+ * the image before returning the pointer: serial_print() loops until NUL, and an
+ * unterminated import name would make the kernel walk past the image into
+ * adjacent heap until it faults (or leaks memory to the serial log). */
 static const char *_rva_to_str(const uint8_t *image, size_t size, uint32_t rva) {
-    if (rva >= size)
+    if ((size_t)rva >= size)
         return "(invalid)";
-    return (const char *)(image + rva);
+    const uint8_t *p = image + rva;
+    size_t remaining = size - (size_t)rva;
+    for (size_t i = 0; i < remaining; i++) {
+        if (p[i] == 0)
+            return (const char *)p;
+    }
+    return "(invalid)";
 }
 
 /* ── Validation ──────────────────────────────────────────────── */
@@ -318,7 +329,10 @@ int pe_load_user_image(const uint8_t *image, size_t size,
         uint32_t reloc_rva = opt->data_directory[PE_DIR_BASERELOC].virtual_address;
         uint32_t reloc_size = opt->data_directory[PE_DIR_BASERELOC].size;
 
-        if (reloc_rva + reloc_size <= (uint32_t)size) {
+        /* [SAFE] Compare in 64-bit: `reloc_rva + reloc_size` in uint32 wraps,
+         * so a crafted RVA near 0xFFFFFFF0 passed the old check and the block
+         * dereference below read far outside the kmalloc'd image. */
+        if ((uint64_t)reloc_rva + (uint64_t)reloc_size <= (uint64_t)size) {
             uint32_t offset = 0;
             while (offset < reloc_size) {
                 /* [SAFE] The 8-byte block header must lie fully inside the
@@ -336,8 +350,9 @@ int pe_load_user_image(const uint8_t *image, size_t size,
                 if (block->block_size < sizeof(struct pe_base_reloc_block))
                     break;
                 /* [SAFE] The block's entry array must also stay within the
-                 * relocation region. */
-                if (offset + block->block_size > reloc_size)
+                 * relocation region. Subtract instead of adding so a huge
+                 * block_size cannot wrap back into the region. */
+                if (block->block_size > reloc_size - offset)
                     break;
 
                 uint32_t num_entries = (block->block_size - sizeof(struct pe_base_reloc_block)) / 2;
