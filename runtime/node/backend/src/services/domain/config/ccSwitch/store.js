@@ -48,6 +48,17 @@ const STORE_FILE = path.join(DATA_DIR, DATA_FILE);
 const LEGACY_STORE_FILE = path.join(getLegacyDataHome(), DATA_FILE);
 
 let _cache = null;
+let _cacheSig = null;
+
+/** mtime+size 签名：文件被桌面端改写（新增 provider 卡片 / 自动识别改协议）后热加载 */
+function _fileSig() {
+  try {
+    const st = fs.statSync(STORE_FILE);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return '';
+  }
+}
 
 // ── Legacy migration (same shape as customProviderRegistry) ────────────────
 function _migrateLegacy() {
@@ -72,12 +83,15 @@ function _defaultDoc() {
 }
 
 function _load() {
-  if (_cache) {
+  const sig = _fileSig();
+  // 长驻网关不能永远吃启动时的缓存：卡片/协议可能被桌面端改写。文件没变才命中缓存。
+  if (_cache && sig && sig === _cacheSig) {
     return _cache;
   }
   _migrateLegacy();
   const { data } = safeReadJsonSync(STORE_FILE, { schema: _defaultDoc() });
   _cache = _normalizeDoc(data);
+  _cacheSig = _fileSig() || sig;
   return _cache;
 }
 
@@ -85,6 +99,7 @@ function _save() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     atomicWriteJson(STORE_FILE, _cache, { mode: 0o600 });
+    _cacheSig = _fileSig();
   } catch {
     /* best effort */
   }
@@ -493,6 +508,7 @@ function _poolProvider(cardId) {
 // Test helper.
 function _reset() {
   _cache = null;
+  _cacheSig = null;
 }
 
 module.exports = {
