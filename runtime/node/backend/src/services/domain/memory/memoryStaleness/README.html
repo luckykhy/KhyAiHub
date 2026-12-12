@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>memoryStaleness — 记忆新鲜度判定（D2） · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../../../docs/index.html"><img class="brand-mark" src="../../../../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../../../docs/index.html">首页</a><span class="sep">›</span>runtime<span class="sep">›</span>node<span class="sep">›</span>backend<span class="sep">›</span>src<span class="sep">›</span>services<span class="sep">›</span>domain<span class="sep">›</span>memory<span class="sep">›</span>memoryStaleness<span class="sep">›</span>memoryStaleness — 记忆新鲜度判定（D2）</div>
+      <header class="hero reveal"><h1>memoryStaleness — 记忆新鲜度判定（D2）</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#memorystaleness-记忆新鲜度判定-d2">memoryStaleness — 记忆新鲜度判定（D2）</a></li><li class="lvl-2"><a href="#契约">契约</a></li><li class="lvl-2"><a href="#消费者">消费者</a></li><li class="lvl-2"><a href="#验证">验证</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="memorystaleness-记忆新鲜度判定-d2">memoryStaleness — 记忆新鲜度判定（D2）<a class="anchor" href="#memorystaleness-记忆新鲜度判定-d2" aria-label="锚点">#</a></h1>
+<p>纯叶子功能单元：判断一条记忆是否超过保留视界，并生成非侵入的过期标注。<br>零 IO、零时钟，<code>updatedMs</code> 与 <code>nowMs</code> 都由调用方注入。</p>
+<h2 id="契约">契约<a class="anchor" href="#契约" aria-label="锚点">#</a></h2>
+<ul><li>门控 <code>KHY_MEMORY_STALENESS</code> 默认开，仅 <code>0/false/off/no</code> 关闭。</li><li>每类记忆的默认视界与 <code>memoryEngine/distiller</code> 的同名 env 旋钮保持一致。</li><li>缺失或非法时间戳保守判为不过期；未来时间戳视为刚更新。</li><li>只返回判定与文案，不读写记忆文件、不调用模型。</li></ul>
+<h2 id="消费者">消费者<a class="anchor" href="#消费者" aria-label="锚点">#</a></h2>
+<ul><li><code>src/memdir/memdir.js</code></li><li><code>src/services/domain/memory/memoryEngine/index.js</code></li><li><code>src/services/domain/memory/memoryEngine/scoring.js</code></li></ul>
+<h2 id="验证">验证<a class="anchor" href="#验证" aria-label="锚点">#</a></h2>
+<pre><code class="language-bash">node --<span class="hljs-built_in">test</span> runtime/node/backend/src/services/domain/memory/memoryStaleness/index.test.js</code></pre>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../../../runtime/node/backend/src/services/domain/memory/memoryOpsNotice/README.html"><div class="dir">← 上一篇</div><div class="ttl">memoryOpsNotice — 记忆操作可见告知（D2）</div></a><a class="next" href="../../../../../../../../runtime/node/backend/src/services/domain/memory/README.html"><div class="dir">下一篇 →</div><div class="ttl">memory — 记忆引擎、上下文压缩与认知快照（D2）</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../../../";window.__KHY_CUR__="runtime/node/backend/src/services/domain/memory/memoryStaleness/README.html";</script>
+<script src="../../../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
