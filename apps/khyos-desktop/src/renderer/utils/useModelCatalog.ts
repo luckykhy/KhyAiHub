@@ -23,6 +23,12 @@ export interface ModelOption {
   fromUpstream?: boolean
   // 能力徽章（视觉 / 图像 / 视频 / 音频），判定在后端做。
   tags?: string[]
+  // 列出来但选不了：仅用于「读得出模型、但 khy 调不通」的外部应用（WorkBuddy）与
+  // 池占位行（有 key 但拿不到清单）。采集叶打 disabled，这里原样带到渲染层，
+  // 绝不让它变成可点入口。
+  disabled?: boolean
+  // 不可选的原因（采集叶原话），渲染层当 tooltip。
+  description?: string
 }
 
 // 选中模型持久化键（settingsStore，主进程 settings.json 原子写，P3-7②）。
@@ -108,12 +114,24 @@ export function resolveModelPins(selectionId: string, options: ModelOption[]): M
 }
 
 // 持久化模型选中态（P3-7②）：经 settingsStore（main 进程 settings.json）
-// 落盘，重启后 loadPersistedModelSelection 恢复。fail-soft：preload 未注入
-// 或写入失败静默忽略——选中态丢失不阻断会话。
-export function persistModelSelection(id: string): void {
-  void (window as unknown as {
+// 落盘。不再纯 fail-soft：失败原因返回给调用方（重启后选中态丢失是用户
+// 可感知的坏状态，必须说出来），但仍不抛——选中失败不阻断当轮会话。
+export function persistModelSelection(id: string): Promise<{ ok: boolean; error?: string }> {
+  const api = (window as unknown as {
     __KHYOS__?: { setSetting?: (k: string, v: unknown) => Promise<void> } }
-  ).__KHYOS__?.setSetting?.(SETTING_KEY, id).catch(() => {})
+  ).__KHYOS__
+  if (!api?.setSetting) {
+    const error = 'preload 未注入 setSetting：模型选择无法保存，请重启应用'
+    console.warn(`[modelSelection] ${error}`)
+    return Promise.resolve({ ok: false, error })
+  }
+  return api.setSetting(SETTING_KEY, id)
+    .then(() => ({ ok: true }))
+    .catch((err: unknown) => {
+      const error = `模型选择保存失败：${String((err as Error)?.message || err)}；重启后可能回到上一次的模型`
+      console.warn(`[modelSelection] ${error}`)
+      return { ok: false, error }
+    })
 }
 
 // 启动时恢复模型选中态（P3-7②）；settingsStore 不可用时返回 null。
@@ -158,10 +176,13 @@ export function getModelSelection(): string {
 }
 
 // 用户选择 / 首屏自动选择的统一入口：状态 + 既有持久化通道
-// （persistModelSelection → settingsStore 原子写，fail-soft）。
-export function chooseModel(id: string): void {
+// （persistModelSelection → settingsStore 原子写）。返回落盘结果：
+// 此前 fail-soft 是纯静默——写入失败时 UI 显示已选中、重启却回到旧模型，
+// 「选中的模型」变成装饰（2026-12-10 实测 settings.json 三天没落过盘）。
+// 失败不再吞掉，交调用方决定怎么说（App/EmptyState 弹 toast）。
+export function chooseModel(id: string): Promise<{ ok: boolean; error?: string }> {
   selectModel(id)
-  persistModelSelection(id)
+  return persistModelSelection(id)
 }
 
 export function useSelectedModel(): string {
@@ -311,6 +332,42 @@ function catalogApi(): ListModelsApi | null {
   return typeof api?.listModels === 'function' ? api.listModels : null
 }
 
+// 上次好表（main 落盘的那一份）：只在冷启动首帧用，最大 24h 内有效——再旧的表
+// 比「没有表」更容易误导（模型改名/下架后用户点了个不存在的条目）。
+type CachedModelsApi = () => Promise<{
+  ok: boolean
+  models?: ModelOption[]
+  diagnostics?: ModelListDiagnostics
+  at?: number
+}>
+const STALE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+function cachedModelsApi(): CachedModelsApi | null {
+  const api = (window as unknown as { __KHYOS__?: { cachedModels?: CachedModelsApi } }).__KHYOS__
+  return typeof api?.cachedModels === 'function' ? api.cachedModels : null
+}
+
+// 首屏水合：把上次成功采集的表先画出来（loading 仍为 true，随后被本次采集替换）。
+// 失败/过期/空表一律静默跳过——缓存只是加速件，不参与正确性判断。
+async function hydrateCatalogFromDisk(seq: number): Promise<void> {
+  if (catalogOptions !== null) return
+  const api = cachedModelsApi()
+  if (!api) return
+  try {
+    const res = await api()
+    if (seq !== catalogFetchSeq) return // 更新的请求已接手，旧表不得回写
+    if (catalogOptions !== null) return // 本次采集已经先到了，别用旧表盖回去
+    if (!res?.ok || !Array.isArray(res.models) || res.models.length === 0) return
+    const at = Number(res.at) || 0
+    if (at > 0 && Date.now() - at > STALE_CACHE_MAX_AGE_MS) return
+    catalogOptions = res.models
+    catalogDiagnostics = res.diagnostics ?? null
+    emitCatalog()
+  } catch {
+    /* 缓存读不出：下次启动再试 */
+  }
+}
+
 function scheduleCatalogRetry(): void {
   if (catalogRetryLeft <= 0 || catalogRetryTimer) return
   catalogRetryLeft -= 1
@@ -344,6 +401,9 @@ function fetchModelCatalog(force = false): Promise<ModelCatalogState> {
   catalogAttempted = false
   emitCatalog()
   const request = (async (): Promise<ModelCatalogState> => {
+    // 首屏水合与真采集**并发**起：旧表先画（选择器不再空屏等一轮全量探测），
+    // 本次采集到了就替换。force（用户主动刷新）不水合——他已经在看表了。
+    if (!force) void hydrateCatalogFromDisk(seq)
     try {
       const res = await api()
       if (seq !== catalogFetchSeq) return catalogSnapshot() // 更新的请求已接手
@@ -393,6 +453,14 @@ export function refreshModelCatalog(): Promise<ModelCatalogState> {
 
 /** 失效路径（T-053）：丢弃缓存与诊断；已挂载订阅者接手新请求，未挂载则下次 ensure 重取。 */
 export function invalidateModelCatalog(): void {
+  // host 侧也有 90s TTL 缓存（2026-12-10 P1）：只丢渲染层缓存的话，紧接着的
+  // 重取会拿回同一份旧表——「刚配好的 key 不生效」比慢更难解释。两边同一个口径。
+  try {
+    void (window as unknown as { __KHYOS__?: { invalidateModels?: (reason?: string) => Promise<unknown> } })
+      .__KHYOS__?.invalidateModels?.('invalidateModelCatalog')
+  } catch {
+    /* preload 未注入：渲染层缓存照旧失效即可 */
+  }
   if (catalogRetryTimer) {
     clearTimeout(catalogRetryTimer)
     catalogRetryTimer = null

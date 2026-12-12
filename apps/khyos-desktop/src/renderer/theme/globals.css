@@ -113,6 +113,14 @@
   --color-border-strong: #ffffff2e;
   --color-success: #46bf72;
   --color-warning: #ff8a30;
+  /* 仅用于文字的状态令牌：基础 success/warning 还承担填充与按钮底色（如
+     bg-warning + text-warning-foreground），不能为了文字对比度整体调暗。
+     文字消费点走 *-text：暗色取与基色同值（最差 menu-hover 5.1:1），浅色取
+     更深一档（#166b32 / #8a4b00，12 种浅色底最差 5.78 / 5.97:1）。
+     三层（@theme / :root / .theme-zai-light）必须同登记，漏一层 Tailwind 4
+     不生成 text-*-text 工具类且不报错。 */
+  --color-success-text: #46bf72;
+  --color-warning-text: #ff8a30;
   /* destructive 调整为 #ff7a7a（授权记录见 text-contrast-spec.md §6）：
      #ff5c5c 在暗色 menu-hover #313643 上实算 3.99:1 < 4.5，作为信息性文字色不达标；
      #ff7a7a 最差底色 menu-hover 4.78:1，12 种底色全部 ≥ 4.5。 */
@@ -300,8 +308,10 @@ body {
   --color-border-hover: #ffffff26;
   --color-border-strong: #ffffff2e;
   --color-success: #46bf72;
+  --color-success-text: #46bf72;
   --color-success-foreground: #000000;
   --color-warning: #ff8a30;
+  --color-warning-text: #ff8a30;
   --color-warning-foreground: #000000;
   --color-destructive: #ff7a7a; /* 调整记录与实算见 @theme 块与 spec §6（授权）；diff-removed / git-deleted 未随之改，非本轮令牌 */
   --color-destructive-foreground: #ffffff;
@@ -353,8 +363,9 @@ body {
 
   /* 代码语法高亮色：原先定义在 .khy-tui 作用域内（暖色终端面板），
      消息区改为继承外壳中性色后，高亮色随之上提到这里，亮/暗各一套。
-     全仓仅 MarkdownRenderer 的 text-green-400 / yellow-400 / fuchsia-400 /
-     cyan-400 引用这四个色（其余位置没有同名类的使用）。 */
+     消费方是 viewer/highlight.ts：源码/预览视图画在主题面板底色上，需要
+     随主题翻转。消息区代码块画在固定深色 terminal 底上，改用 terminal-*
+     色（见 MarkdownRenderer），不再吃这组会翻转的令牌。 */
   --color-green-400: #4ade80;
   --color-yellow-400: #facc15;
   --color-fuchsia-400: #c084fc;
@@ -451,8 +462,12 @@ body {
   --color-border-hover: #0d0d0d26;
   --color-border-strong: #0d0d0d2e;
   --color-success: #1e8a3e;
+  /* 浅色文字状态色：基础 success/warning 在浅底上作正文只有 3.0/3.87:1，
+     故文字单独取更深一档（取值论证见 @theme 块 *-text 注释）。 */
+  --color-success-text: #166b32;
   --color-success-foreground: #ffffff;
   --color-warning: #e07b00;
+  --color-warning-text: #8a4b00;
   --color-warning-foreground: #000000;
   /* destructive 浅色取值调整（授权记录见 spec §6）：#e03131 在 12 种浅色底色里 6 种
      低于 4.5:1（最差 sidebar / menu-hover / tab 3.96），作为信息性错误文字不达标；
@@ -698,6 +713,12 @@ body {
 .group\/f:hover .group-hover\/f\:opacity-100 { opacity: 1; }
 .focus-visible\:opacity-100:focus-visible { opacity: 1; }
 .focus\:border-input-border-focused:focus { border-color: var(--color-input-border-focused); }
+/* 2026-12-11 UI 审计：以下四条是既有消费点已在用、却因 unlayered 压制而
+   静默失效的变体。只放行原本就该生效的变体，不改变未加变体元素的表现。 */
+.focus\:border-brand\/60:focus { border-color: color-mix(in oklab, var(--color-brand) 60%, transparent); }
+.hover\:border-border-strong:hover { border-color: var(--color-border-strong); }
+.hover\:border-input-border-focused:hover { border-color: var(--color-input-border-focused); }
+.hover\:text-destructive:hover { color: var(--color-destructive); }
 .focus-within\:border-input-border-focused:focus-within { border-color: var(--color-input-border-focused); }
 .transition-colors { transition-property: color, background-color, border-color; transition-duration: 0.15s; }
 .disabled\:opacity-50:disabled { opacity: 0.5; }
@@ -742,6 +763,27 @@ body {
 @keyframes khyIndeterminate {
   from { transform: translateX(-110%); }
   to { transform: translateX(320%); }
+}
+
+/* 骨架微光：在 animate-pulse 的呼吸之上给一道横向扫光，长列表里更容易读成
+   「正在来」而不是「卡住了」。只动 transform，不触发布局；prefers-reduced-motion
+   下由下面的全局降级压成一次播放（终态不可见，只剩灰块）。 */
+.khy-skeleton-shimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, var(--color-foreground) 10%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: khyShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes khyShimmer {
+  to { transform: translateX(100%); }
 }
 
 /* 流式光标：只在展开的思考正文末尾出现，随内容增长贴在最后一行。 */

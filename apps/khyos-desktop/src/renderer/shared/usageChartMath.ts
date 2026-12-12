@@ -19,6 +19,84 @@ export interface UsageDay {
 
 export type StackSegment = { key: 'input' | 'output'; y: number; height: number }
 
+export type CoverageDiagnosis = {
+  state: 'insufficient' | 'unavailable' | 'evidence'
+  requestsDays: number
+  pricedDays: number | null
+  windowDays: number
+  message: string
+  nextStep: string
+}
+
+/** Derive only bucket-level evidence; positive cost does not prove per-request coverage. */
+export function diagnoseCoverage(
+  days: UsageDay[] | null,
+  coverage: { byDay?: { daysWithRequests?: number; pricedDays?: number } } | null,
+  windowDays: number,
+): CoverageDiagnosis {
+  if (!Array.isArray(days)) {
+    return {
+      state: 'unavailable',
+      requestsDays: 0,
+      pricedDays: null,
+      windowDays,
+      message: '用量历史尚未读取，暂不能判断。',
+      nextStep: '刷新用量历史；若读取失败，请按页面错误提示检查 host 与后端连接。',
+    }
+  }
+  const requestsDays = days.filter((day) => Number(day.requests) > 0).length
+  const coverageRequestsDays = Number(coverage?.byDay?.daysWithRequests)
+  const pricedDays = Number(coverage?.byDay?.pricedDays)
+  // 历史与覆盖必须先对账：两者都由后端日桶派生，history 全零而 coverage 有请求日
+  // 说明前端读到的不是同一批数据（过的窗口不同 / 一侧读取失败），此时报「样本不足」
+  // 会把数据不一致伪装成「还没积累请求」，掩盖真正的故障。
+  const coverageConsistent =
+    Boolean(coverage?.byDay) &&
+    Number.isInteger(coverageRequestsDays) &&
+    Number.isInteger(pricedDays) &&
+    coverageRequestsDays === requestsDays &&
+    pricedDays >= 0 &&
+    pricedDays <= coverageRequestsDays
+  if (!coverageConsistent) {
+    return {
+      state: 'unavailable',
+      requestsDays,
+      pricedDays: null,
+      windowDays,
+      message: '用量历史与计价覆盖数据缺失或不一致，暂不能判断。',
+      nextStep: '刷新用量历史；若仍不一致，请检查后端覆盖率读取。',
+    }
+  }
+  if (requestsDays === 0) {
+    return {
+      state: 'insufficient',
+      requestsDays,
+      pricedDays: null,
+      windowDays,
+      message: `近 ${windowDays} 日没有有请求的日桶，暂不能判断计价覆盖。`,
+      nextStep: '先积累真实请求，再刷新用量历史。',
+    }
+  }
+  if (pricedDays === 0) {
+    return {
+      state: 'evidence',
+      requestsDays,
+      pricedDays,
+      windowDays,
+      message: `近 ${windowDays} 日有请求的日桶中，${pricedDays}/${requestsDays} 桶记录了正 costUSD。`,
+      nextStep: '若预期看到成本估计，可选查 ccSwitch 扫描与价格来源；0 不能区分未扫描与估价为 0。',
+    }
+  }
+  return {
+    state: 'evidence',
+    requestsDays,
+    pricedDays,
+    windowDays,
+    message: `近 ${windowDays} 日有请求的日桶中，${pricedDays}/${requestsDays} 桶记录了正 costUSD。`,
+    nextStep: '这是日桶级证据，不代表逐请求完整计价；不据此推断节省金额或模型质量。',
+  }
+}
+
 /**
  * 一日柱子的两段几何（SVG 用户坐标，y 向下）。
  *
