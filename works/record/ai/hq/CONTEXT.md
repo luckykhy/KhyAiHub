@@ -2,11 +2,11 @@
 
 > 用途：在本项目内工作的 AI，先读此文件即可获得指挥 khy-os 所需的领域知识，
 > 不必每次扫描整个 khy-os 仓库。提示词模板中的「工程红线」块与本文件保持同步。
-> 本文件是**摘要**；与 `khy-os/AGENTS.md` 冲突时以后者为准。
+> 本文件是**摘要**；与仓根 `AGENTS.md` 冲突时以后者为准。
 >
-> **本文件所在目录 `.ai/hq/` 是任务/Bug 状态真源**（2026-09-17 由指挥部 khy-os-hq
+> **本文件所在目录 `works/record/ai/hq/` 是任务/Bug 状态真源**（2026-09-17 由指挥部 khy-os-hq
 > 吸收而来）。操作命令是 `khy hq …`（`status` / `next` / `verify` / `bug` / `task`），
-> 背景见 `docs/03_DESIGN_设计/[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范.md`。
+> 背景见 `docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-118] HQ 能力吸收与多机协作规范.md`。
 > **不要手改本目录下的 JSON** —— 走 `khy hq` 命令，状态机与校验都在命令里。
 
 ---
@@ -14,32 +14,32 @@
 ## 一、项目定位
 
 **Khy-OS** = AI 平台操作系统，PyPI（`pip install khy-os`）+ npm（`@khy-os/khy-os`）双渠道分发。
-**khyquant**（量化交易终端，`software/khyquant/`）是**独立项目**（人 2026-09-28 明示），
+**khyquant**（量化交易终端，`delivery/channel/khyquant/`）是**独立项目**（人 2026-09-28 明示），
 它连接 Khy-OS 使用；本仓目录与 `khy-quant` 打包模块只是它随平台分发/接入的载体，不改变其独立定位。
 
 ## 二、分层结构
 
 | 层 | 路径 | 职责 |
 |----|------|------|
-| L0 kernel | `kernel/` | 手写 C 内核：抢占调度、按需分页、COW fork、信号、管道、ELF+PE 双格式加载器，QEMU 可引导 |
-| L1 platform | `platform/khy_platform/` | Python 轻量启动器，检测环境拉起 Node.js |
-| L2 services | `services/backend/src/` | 全部业务逻辑（CLI、AI 网关、服务、Web API）|
-| L3 apps | `apps/ai-frontend/` | AI 平台管理 UI（Vue 3 + Vite）|
-| L4 software | `software/khyquant/` | 内置量化交易终端（含独立前端）|
+| L0 kernel | `runtime/boot/kernel/` | 手写 C 内核：抢占调度、按需分页、COW fork、信号、管道、ELF+PE 双格式加载器，QEMU 可引导 |
+| L1 platform | `runtime/substrate/platform/khy_platform/` | Python 轻量启动器，检测环境拉起 Node.js |
+| L2 services | `runtime/node/backend/src/` | 全部业务逻辑（CLI、AI 网关、服务、Web API）|
+| L3 apps | `apps/khyos-desktop/` | 桌面端；Web 管理前端在 `delivery/channel/web/ai-frontend/`（Vue 3 + Vite）|
+| L4 software | `delivery/channel/khyquant/` | 内置量化交易终端（含独立前端）|
 
-调用链：`User → khy 命令 → Python cli.py → Node.js services/backend/bin/khy.js`
+调用链：`User → khy 命令 → Python cli.py → Node.js runtime/node/backend/bin/khy.js`
 分派到 CLI Layer (`src/cli/`) / Service Layer (`src/services/`) / Web API (`src/routes/`)。
 
 ## 三、关键入口点
 
 | 组件 | 文件 |
 |------|------|
-| CLI 路由器 | `services/backend/src/cli/router.js`（大 switch 分派）|
-| 别名表 | `services/backend/src/cli/aliases.js`（中文/拼音→英文命令）|
-| REPL 循环 | `services/backend/src/cli/repl.js` |
-| AI 网关 | `services/backend/src/services/gateway/aiGateway.js` + `adapters/*.js` |
-| 审计日志 | `services/backend/src/services/auditLog.js` |
-| Token 统计 | `services/backend/src/services/tokenUsageService.js`（人民币计价）|
+| CLI 路由器 | `runtime/node/backend/src/cli/router.js`（大 switch 分派）|
+| 别名表 | `runtime/node/backend/src/cli/aliases.js`（中文/拼音→英文命令）|
+| REPL 循环 | `runtime/node/backend/src/cli/repl.js` |
+| AI 网关 | `runtime/node/backend/src/services/gateway/aiGateway.js` + `adapters/*.js` |
+| 审计日志 | `runtime/node/backend/src/services/auditLog.js` |
+| Token 统计 | `runtime/node/backend/src/services/tokenUsageService.js`（人民币计价）|
 | 训练 / 回测 | `modelTrainingService.js` / `backtestEngine.js` |
 
 新增 CLI 命令三步：别名表 → handler → router switch。
@@ -61,15 +61,19 @@
    面向用户字符串中文；代码注释英文；优先编辑现有文件而非新建。
 6. **fail-soft 分层**：叶子函数返回 `{ok:false, error}` 不抛异常；
    「纯叶子（零 IO 可单测）+ 薄 IO 层 + IoC port」模式；CommonJS + `'use strict'`。
-7. **版本双轨制**：主轨道 4 源（`pyproject.toml` / `packaging/npm/package.json` /
-   `services/backend/package.json` / `packaging/modules/modules.json`）组内必须一致；
-   ai-backend 轨道 2 源（`services/ai-backend/package.json` / `platform/packages/shared/package.json`）。
-   **绝不手改 `platform/khy_platform/__init__.py`**。
+7. **版本三轨制**（三条轨道共 10 个真源，组内必须一致、组间刻意不同）：
+   G1 主包 4 源（`pyproject.toml` / `works/ship/npm/package.json` /
+   `runtime/node/backend/package.json` / `works/ship/modules/modules.json`）；
+   G2 ai-backend 生态 3 源（`runtime/node/ai-backend/package.json` /
+   `runtime/substrate/platform/packages/shared/package.json` /
+   `runtime/substrate/platform/packages/plugin-sdk/package.json`）；
+   G3 浏览器 UI 3 源（`runtime/substrate/platform/packages/ui-shared/package.json` 的版本 + 两个前端对它的依赖声明精确对齐）。
+   **绝不手改 `runtime/substrate/platform/khy_platform/__init__.py`**。
 
 ## 五、验证命令清单
 
 ```bash
-cd services/backend            # 后端改动后
+cd runtime/node/backend            # 后端改动后
 node scripts/ci/check-agent-rules.js --changed   # 工程红线自动检查（根目录运行）
 npm run check:layout                             # 顶层目录层级规范（L0-L6）
 npx eslint src/ --max-warnings 0                 # lint
@@ -80,34 +84,34 @@ khy doctor                                       # 系统健康总检
 
 ## 六、AI 助手须知（源自 AGENTS.md）
 
-- 先读 `.ai/MAP.md`（骨架导航）、`.ai/CONTEXT.yaml`（机器可读契约）、`.ai/GUARDS.md`（红线）
-- 快速校验单文件：`node -e "require('./services/backend/src/...')"`
-- 用户配置数据在 `~/.khyquant/`（config.json 含 API key，已 gitignore，绝不提交）
+- 先读 `works/record/ai/MAP.md`（骨架导航）、`works/record/ai/CONTEXT.yaml`（机器可读契约）、`works/record/ai/GUARDS.md`（红线）
+- 快速校验单文件：`node -e "require('./runtime/node/backend/src/...')"`
+- API key 在数据家的 `api_keys.json`（项目内数据家为 `works/data/khy/`，旧版 `~/.khyquant/` 仅作兼容回退），已 gitignore，绝不提交
 - 切勿提交 `.env`、凭据、`node_modules/`
 
 ## 七、域（domain）与 khy-os 的对应关系
 
 | domain | 覆盖范围 |
 |--------|---------|
-| cli | `services/backend/src/cli/`：REPL、路由、TUI 渲染、handler |
-| gateway | `services/gateway/`：多供应商适配器、熔断、故障转移 |
-| services | `services/` 其余：审计、token 统计、IM 通道(channels)、训练、回测 |
-| kernel | `kernel/`：C 内核与 MoonBit 部分 |
-| frontend | `apps/ai-frontend/` Vue3 应用 |
-| khyquant | `software/khyquant/` 交易终端全栈 |
-| platform | `platform/khy_platform/` Python 启动器与 @khy/shared |
-| packaging | `packaging/`、pyproject、发布脚本、CI |
+| cli | `runtime/node/backend/src/cli/`：REPL、路由、TUI 渲染、handler |
+| gateway | `runtime/node/backend/src/services/gateway/`：多供应商适配器、熔断、故障转移 |
+| services | `runtime/node/backend/src/services/` 其余：审计、token 统计、IM 通道(channels)、训练、回测 |
+| kernel | `runtime/boot/kernel/`：C 内核与 MoonBit 部分 |
+| frontend | `delivery/channel/web/ai-frontend/` Vue3 应用 |
+| khyquant | `delivery/channel/khyquant/` 交易终端全栈 |
+| platform | `runtime/substrate/platform/`：Python 启动器 `khy_platform/` 与 `packages/` 下的 `@khy/shared` |
+| packaging | `works/ship/`、pyproject、发布脚本、CI |
 | cross | 跨域/仓库级任务（如全仓文档一致性、全仓检查） |
 
 ---
 
 ## 八、多机同步状态（速查，日期敏感，以最新为准）
 
-> 多机判断标准：**每台机器本地 `HEAD == 共享 origin/main`**，则各机互相同步。
+> 多机判断标准：**每台机器本地 `HEAD == 共享远端的主干`**，则各机互相同步（远端名不写死，用 `git rev-parse --abbrev-ref @{upstream}` 动态取）。
 > 同步方向**按仓库各自的新旧**定：落后→`pull`，领先→`push`（验证后），分叉→以远程为准 + 本地 rebase 重放，绝不 force。
 >
 > **本仓库单仓自洽**（2026-09-17 起）：指挥部 khy-os-hq 的能力已吸收进本仓库，
-> 数据真源在 `.ai/hq/`，命令面是 `khy hq`。**只剩一个仓库要同步** —— 原来
+> 数据真源在 `works/record/ai/hq/`，命令面是 `khy hq`。**只剩一个仓库要同步** —— 原来
 > 「先拉 HQ、再拉 khy-os」的双仓编排已不存在。
 
 ### 六步会话协议（单仓版）
@@ -128,7 +132,7 @@ khy hq bug set BUG-001 pending_verify --root-cause "..." --fix "..."
 # ④ 收工门禁
 npm run check:structure
 
-# ⑤ 推送
+# ⑤ 提交并推送（AI 只在分支上、门禁全绿时 commit；push 须用户明确点头——红线 R1 / PROCESS-001）
 git add -A && git commit -m "..." && git push
 ```
 
@@ -160,7 +164,7 @@ git add -A && git commit -m "..." && git push
 - `applyUpdate()`：变更操作、标 high risk 走审批。命令为静态白名单 `pip install --upgrade <candidate>`（包名不取自模型输入→无注入）；**渠道共存**顺带 `npm install -g @khy-os/khy-os@latest`（防 pip/npm 双渠道下「一个旧、PATH 遮蔽以为升了」）；`pipFailurePolicy` 分类失败→代理直连重试、WinError 32 文件占用重试（等待+`--force-reinstall`）。返回结构化 `{success,changed,from,to,channels}`。
 - 门控：`KHY_SELF_UPDATE`（默认开）、`KHY_MULTI_CHANNEL_SYNC`（默认开，关则只升 pip）。
 - 启动只横幅提示最新版（`versionService.checkForUpdateAll()`），**不自动装**。
-- 版本真源：双轨 4 源 + ai-backend 2 源；`khy doctor` / `check-version-sync.js` 校验；绝不手改 `platform/khy_platform/__init__.py`。**何时 bump、推哪里、什么自动触发**见 `[DESIGN-SEMVER-002]`（规则 `PROCESS-005`）。
+- 版本真源：三条轨道 10 源（见 §四第 7 条）；`khy doctor` / `check-version-sync.js` 校验；绝不手改 `runtime/substrate/platform/khy_platform/__init__.py`。**何时 bump、推哪里、什么自动触发**见 `[DESIGN-SEMVER-002]`（规则 `PROCESS-005`）。
 
 **② 定时「自动」的部分 = 多机仓库自动同步（不是重装代码）**
 - **已改单仓版**（2026-09-17）。原双仓 `sync.py --push-only --push-khyos --clean-only` 已随
@@ -173,8 +177,8 @@ git add -A && git commit -m "..." && git push
 
 ## 十、通道选择判定（五通道决策矩阵速查）
 
-> 单一真源：khy-os `docs/03_DESIGN_设计/[DESIGN-ARCH-071] 通道选择决策矩阵.md`
-> （首屏压缩版在 khy-os `AGENTS.md` 架构速查「通道选择判定」节，两处同改）。
+> 单一真源：`docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-071] 通道选择决策矩阵.md`
+> （首屏压缩版在仓根 `AGENTS.md` 架构速查「通道选择判定」节，两处同改）。
 > 对 khy-os 做任何「一次读取/一次操作」前按序自问，**首个命中即停**：
 
 1. 信息只在第三方 GUI 画面 / 需视觉验证？→ **看屏幕**（CH-5：`desktopControl` 总闸 `KHY_DESKTOP_CONTROL` + safetyGate 审批，最后手段）

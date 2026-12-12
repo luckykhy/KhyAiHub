@@ -103,7 +103,7 @@ AI 生成的代码最容易露馅的不是语法，而是**过度工整**：每�
 
 ## 项目概览
 
-**Khy OS** 是一个通过 PyPI（`pip install khy-os`）和 npm（`@khy-os/khy-os`）分发的 AI 平台操作系统。它启动一个可扩展的应用运行时。**khyquant（量化交易终端）是独立项目**（人 2026-09-28 明示），它**连接** Khy OS 使用，不是 Khy OS 的内置组成部分；本仓 `delivery/channel/khyquant/` 与 `khy-quant` 打包模块是它**随平台分发/接入的载体**（打包事实，不改变其独立项目与独立著作权主体的定位）。
+**Khy OS** 是一个通过 PyPI（`pip install khy-os`）和 npm（`@khy-os/khy-os`）分发的 AI 平台操作系统。它启动一个可扩展的应用运行时。产品定位的代码真源是 `runtime/node/backend/src/constants/positioning.js`（语义真源 `[INIT-PRD-004]`）：启动横幅、`khy about` 与品牌文案都从它取词。**khyquant（量化交易终端）是独立项目**（人 2026-09-28 明示），它**连接** Khy OS 使用，不是 Khy OS 的内置组成部分；本仓 `delivery/channel/khyquant/` 与 `khy-quant` 打包模块是它**随平台分发/接入的载体**（打包事实，不改变其独立项目与独立著作权主体的定位）。
 
 - **Python 层**（`runtime/substrate/platform/khy_platform/`）：轻量启动器，负责拉起 Node.js
 - **Node.js 后端**（`runtime/node/backend/`）：所有业务逻辑（CLI、AI 网关、各类服务）
@@ -155,8 +155,9 @@ AI 生成的代码最容易露馅的不是语法，而是**过度工整**：每�
 3. **确认状态真源可读**：运行 `node runtime/node/backend/bin/khy.js hq verify`，
    应为 `0 error / 0 warning`（校验 `works/record/ai/hq/` 的任务/Bug 计数、`next_id`、提示词占位符）
 4. **同步体检**：`node scripts/sync/sync-status.js` 应显示本仓库的分支 / 领先落后 / 未提交数
-5. **周期拉取**（可选）：注册 Windows 计划任务运行 `.khyos/autopull.js`
-   （只推已提交内容、不 force、快进优先、永不抛；**推送目标跟随实际上游，不硬编码远端名**）
+5. **周期拉取**（可选，**暂不可用**）：原脚本 `.khyos/autopull.js` 已不在仓内
+   （2026-12-12 核实：工作树无此文件、未被 git 跟踪、本机也无对应计划任务）。
+   原设计约束留此备查：只推已提交内容、不 force、快进优先、永不抛；**推送目标跟随实际上游，不硬编码远端名**
 6. **会话协议**：开工先拉、收工检查全绿后推送。多机抢占同一条任务时靠**租约**
    （`claimed_by` / `claimed_at` / `lease_expires`，默认 120 分钟）协调，
    租约未到期的任务他人不可抢占 —— 不再需要跨仓库协调。
@@ -173,7 +174,7 @@ AI 生成的代码最容易露馅的不是语法，而是**过度工整**：每�
 > `mirror-sync.js` 已内置该禁区（`origin/main` 直推打 `[SKIP]` 并清掉队列里的死账）。
 >
 > ⚠ **`works/record/ai/hq/` 必须入仓**（原 `<root>/.ai/hq/`，B档 W9′ 迁入）：`works/data/khy/` / `works/data/khyos/` / `.khyquant/` 都被 gitignore（本机态），
-> 所以任务/Bug 状态**只能**放 `.ai/`，放别处会导致多机不同步。
+> 所以任务/Bug 状态**只能**放 `works/record/ai/`（已入仓），放别处会导致多机不同步。
 > 该目录受规则 `MEMORY-003` 管辖，守卫 `scripts/ci/check-memory-schema.js`。
 
 ---
@@ -243,9 +244,9 @@ P2 规则走基线棘轮（`scripts/ci/ruleguard-baseline.json`，只降不升�
 | 规则 | 一句话 | 真源 / 守卫 |
 | --- | --- | --- |
 | `LAYOUT-005`<br>构建产物单一根 | 一切可再生构建产物落 `entries/<producer>[/<variant>]`（深度 ≤ 2；2026-09-18 由仓库根 `_build/` 迁入 `entries/`），须在 `docs/10_规范/registry/BUILD-OUTPUTS.json` 登记 `path` + `rebuild` + `inBuildAll`；`.gitignore` / `.dockerignore` 由登记表派生，不得手写第二份 | `[DESIGN-LAY-004]`；`npm run check:build-root`（`--strict` 更严）、`npm run check:build-artifacts` |
-| `LAYOUT-004`<br>仓库整理与巡检 | 整理对象只限生成物 / 临时物 / 产物三类；git 已跟踪文件不动；**只隔离不删除**，进 `.khyos/housekeeping/<日期>/` 并留 manifest 可原路撤回 | `[DESIGN-LAY-003]`；`scripts/maintenance/organize.py --report` |
+| `LAYOUT-004`<br>仓库整理与巡检 | 整理对象只限生成物 / 临时物 / 产物三类；git 已跟踪文件不动；**只隔离不删除**，进 `works/data/khy/T4-transient/tmp/housekeeping/<日期>/` 并留 manifest 可原路撤回 | `[DESIGN-LAY-003]`；`scripts/maintenance/organize.py --report` |
 
-> 高频误判：全仓 **3000+** 个 `.html` 孪生是 **LAY-5 强制**的合法产出（HK-4），
+> 高频误判：全仓 **1700+** 个 `.html` 孪生是 **LAY-5 强制**的合法产出（HK-4），
 > 不得以「无同名 `.md`」为由清理；`apps/*/index.html` 等入口文件同理。
 > 落点（2026-10-05 裁决）：`docs/` 内的孪生统一生成于 **`docs/html/` 镜像树**
 > （相对结构与 md 树一致），docs 外的孪生与 `.md` 旁置；落点由
@@ -303,33 +304,34 @@ P2 规则走基线棘轮（`scripts/ci/ruleguard-baseline.json`，只降不升�
 
 ### 运行时数据目录（`works/data/khy/`）
 
-项目级数据存储在 `works/data/khy/` 目录，包含：
+项目级数据存储在 `works/data/khy/` 目录（逻辑名 → 档位路径的映射是 `runtime/node/backend/src/utils/dataHome.js` 的 `DATA_PATHS`），包含：
 
 | 目录/文件 | 用途 | 说明 |
 |-----------|------|------|
-| `conversations/` | 对话记录 | JSON 文件，每次对话一个，按时间戳命名 |
-| `trajectory_replay/` | 轨迹回放 | 按 `sessionId/` 目录存储录制内容 |
-| `audit-trajectory/` | 审计轨迹 | 外部质检通道，不压缩不裁剪 |
-| `sessions.db` | 会话数据库 | SQLite，存储活跃会话状态 |
-| `taskboard.db` | 任务数据库 | SQLite，任务看板数据 |
-| `memory/` | 记忆系统 | 用户偏好、长期记忆 |
-| `credentials/` | 凭据存储 | API keys、tokens |
-| `skills/` | 技能包 | 已安装的 skill |
-| `cache/` | 缓存 | 临时缓存数据 |
-| `logs/` | 日志 | 运行日志 |
+| `T1-domains/sessions/conversations/` | 对话记录 | JSON 文件，每次对话一个，按时间戳命名 |
+| `T3-archives/trajectory_replay/` | 轨迹回放 | 按 `sessionId/` 目录存储录制内容 |
+| `T3-archives/audit-trajectory/` | 审计轨迹 | 外部质检通道，不压缩不裁剪 |
+| `T2-regenerable/sessions.db` | 会话数据库 | SQLite，存储活跃会话状态 |
+| `T0-authoritative/state/taskboard.db` | 任务数据库 | SQLite，任务看板数据 |
+| `T1-domains/memory/memory/` | 记忆系统 | 用户偏好、长期记忆 |
+| `T1-domains/secrets/credentials/` | 凭据存储 | 管理员凭据等；API key 池在数据家根的 `api_keys.json` |
+| `T1-domains/tools/skills/` | 技能包 | 已安装的 skill |
+| `T2-regenerable/cache/` | 缓存 | 临时缓存数据 |
+| `T3-archives/logs/` | 日志 | 运行日志 |
 
-### 用户级数据目录（`~/.khyquant/`）
+### 用户级数据目录（旧 `~/.khyquant/` 与现行数据家）
 
-便携版或独立安装时使用：
+`<数据家>` 由 `runtime/node/backend/src/utils/dataHome.js` 解析（`KHY_DATA_HOME` 优先；便携部署为应用根下的
+`works/data/khy/`）；已有数据的旧 `~/.khyquant/` 原地沿用（这个名字属历史沿袭，与量化应用无关）：
 
 | 文件 | 位置 |
 |------|------|
-| 用户配置 | `~/.khyquant/config.json` |
-| Token 用量 | `~/.khyquant/token_usage.json` |
-| 对话记录 | `~/.khyquant/conversations/` |
-| 训练数据 | `~/.khyquant/training_data/` |
-| 模型 | `~/.khyquant/models/` |
-| 命令历史 | `~/.khyquant_history` |
+| API key / 自定义提供商 | `<数据家>/api_keys.json`、`<数据家>/custom_providers.json`（旧版 `~/.khyquant/config.json` 仅作兼容读取） |
+| Token 用量 | `~/.khyquant/token_usage.json`（固定在用户主目录） |
+| 对话记录 | `<数据家>/T1-domains/sessions/conversations/` |
+| 训练数据 | `<数据家>/T1-domains/ai/training/` |
+| 模型 | `<数据家>/models/`（也认 `~/.khyquant/models/`） |
+| 命令历史 | `<数据家>/.khyquant_history`（取不到数据家时回落 `~/.khyquant_history`） |
 
 ### CLI 命令查看数据
 
@@ -430,7 +432,7 @@ PATCH 在开发态下已由 T4 预授权，**不受此限**。
 | 层 | 拦什么 | 在哪 |
 |---|---|---|
 | 正规入口 | 走 `version-mode.js` 的 | `bump --minor\|--major` 缺 `--approved-by` 直接拒绝、一个字节都不写 |
-| 提交钩子 | 绕过脚本**私改** `pyproject.toml` 的 | `pre-commit` 调 `check-version-bump-approval.js`，比对暂存区+工作区与 HEAD |
+| 提交钩子 | 绕过脚本**私改** `pyproject.toml` 的 | `commit-msg` 调 `check-version-bump-approval.js --message-file`，比对暂存区+工作区与 HEAD（2026-11-23 由 `pre-commit` 搬来） |
 | 批准标记 | 让人能合规地手改 | 提交信息加 `version-bump-approved-by: <批准人>` |
 
 ```bash
@@ -583,7 +585,7 @@ repack/gc 都过不了对象遍历。松散对象与悬挂对象只能原状保�
 > 亦可考虑 `git repair` / 从打包备份中捞对象，但本机无可用的打包备份。
 
 > **边界（不可放宽）**：本规则**只自动化「推 tag 之后」的长链路**，
-> **不触碰红线 R1 / `PROCESS-001`（P0）的「禁止 AI 自动 commit/push」**。
+> **不触碰红线 R1 / `PROCESS-001`（P0）的推送红线：AI 可在分支上、门禁全绿时自行 commit，`push` 必须用户明确点头**。
 > 人工只在**「推 tag」这一处点头一次**，之后不允许再有第二次人工判断。
 > 若要把推 tag 也自动化，那是修改 P0 的决定，**必须先改 `PROCESS-001` 并单独评审**。
 
@@ -599,11 +601,11 @@ G3 全 3 源的组内一致性。CI 门在发布之外强制同一不变式。
 
 完整的中文开发者指南见 **[CONTRIBUTING.md](.github/CONTRIBUTING.md)**（GitHub 按
 `.github/` → 仓库根 → `docs/` 的顺序识别贡献指南，本文件放在被优先识别的 `.github/`），涵盖：
-- 详细的目录结构说明
-- 数据流图
-- 调试技巧
-- 常见维护任务
-- 发布流程
+- 分支策略、提交信息（Conventional Commits 与 `commit-msg` 钩子）、改动规模限制
+- 提交 PR 前的本地自检、代码风格棘轮
+- 代码审查要求（CODEOWNERS）、分支保护（ruleset-as-code）、安全
+- 离线协作（双机同步）、发布
+- 依赖安装边界与体积预算
 
 ---
 
@@ -620,7 +622,7 @@ G3 全 3 源的组内一致性。CI 门在发布之外强制同一不变式。
 ## 安全须知
 
 - 模型导出不再有密码门：`modelTrainingService.js` 中的 `verifyExportPassword()` 始终授权（历史上的 `khy20026` 门已被有意移除）。请改为在部署/网络层控制访问。
-- API key 存于 `~/.khyquant/config.json`（已 gitignore）
+- API key 存于数据家的 `api_keys.json`（旧版 `~/.khyquant/config.json` 仅作兼容读取；均已 gitignore）
 - 切勿提交 `.env`、凭据或 `node_modules/`
 - Token 用量数据仅存于本地，绝不外传
 

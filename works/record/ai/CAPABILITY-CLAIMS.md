@@ -76,7 +76,7 @@
 |---|---|---|---|---|
 | 1 | `turnCheckpointService.js:396` `validateRecorderCoverage` | 启动校验撤销覆盖无死角 | 函数 15/15 测试在（含正反两分支）；**生产零调用**（grep 第一手复验） | 2026-11-30 |
 | 2 | `memoryCompressor.js` | 压缩边界推进（recall 契约的数据基础） | **全 src 零调用方**（仅 `memoryBridge.js:7` 注释提及） | 2026-11-30 |
-| 3 | `tests/.../stateMachine/__tests__/fsm.test.js` | FSM 测试覆盖 | **quarantine 空壳**（原始测试因编码损坏全损，覆盖记为债务见 `tests/DEBT.md`）；FSM 本体在跑但无覆盖 | 2026-11-30 |
+| 3 | `tests/.../stateMachine/__tests__/fsm.test.js` | FSM 测试覆盖 | **quarantine 空壳**（原始测试因编码损坏全损，覆盖记为债务见 `docs/05_TEST_测试/tests-debt/DEBT.md`）；FSM 本体在跑但无覆盖 | 2026-11-30 |
 
 > 这一节是「有实现 ≠ 在生效」的登记处。新增一条的标准：grep 证实生产无调用方，
 > 且测试或注释能说清它本来该在哪被调用。
@@ -115,7 +115,7 @@ cd runtime/node/backend && npx jest tests/themeRegistry.test.js tests/services/c
 | 22 维核实的完整论证、星瑶侧公开设计对账、6 项收口方案 | [MGMT-PLAN-012]（本文只存结论与证据指针） |
 | 「先查机械等价物再判断是否真缺」的方法论 | [MGMT-RPT-029] |
 | 一核多终端的能力状态判据（available/degraded/missing） | `docs/10_规范/registry/CAPABILITY-VOCAB.json`（本文三级口径的范式来源） |
-| 仓库结构 / 契约 / 红线（AI 必读三件套） | `works/record/ai/{MAP,CONTEXT.yaml,GUARDS}.md` |
+| 仓库结构 / 契约 / 红线（AI 必读三件套） | `works/record/ai/` 下的 `MAP.md` / `CONTEXT.yaml` / `GUARDS.md` |
 
 ---
 
@@ -130,4 +130,29 @@ cd runtime/node/backend && npx jest tests/themeRegistry.test.js tests/services/c
 | live 验收 | 未测 | 无专项测试、迁移验证或 HTTP smoke 记录 |
 
 结论：记为**实现级**，不得据此宣称“社区功能已上线”。完整契约与验收门槛见 [IMPL-DOC-005]。
+
+---
+
+## 七、2026-12-12 复测与补录
+
+> 读数日期 2026-12-12，均为本机读数；审计日志约 7 天滚动，引用前复核窗口。
+> 取证探针与口径说明隔离在 `works/data/khy/T4-transient/tmp/housekeeping/2026-12-12/audit-stitched-20261212/`（附 `MANIFEST.md`）。
+
+**复测**（对应 §一 / §四 的 2026-11-30 读数；旧读数是带日期的记录，原样保留）：
+
+| 项 | 2026-11-30 | 2026-12-12 | 级 | 证据 |
+|---|---|---|---|---|
+| 工具数量 | 198 | **200** | 实测 | `cd runtime/node/backend && node -e "const t=require('./src/tools');console.log(t.getAll().size)"` |
+| 版本管理 | 9 tag，最新 v1.1.15，版本已 1.3.0 | 本地 28 个 tag，版本 tag 仍只有 5 个（v1.1.8 / 1.1.9 / 1.1.12 / 1.1.14 / 1.1.15），版本已 1.3.2 | 实测 | `git tag` + `pyproject.toml` |
+
+**补录**（此前无行）：
+
+| 能力 | 状态 | 级 | 证据 |
+|---|---|---|---|
+| 公开发布 | 停在 1.1.7（2026-07-14）：PyPI `khy-os` 仅此 1 版，npm `@khy-os/khy-os` 24 版、末版同日；两处 homepage / 仓库 / issue 链接都指向已 404 的 `github.com/kodehu03/khy-os` | 实测（网络查询） | `packages.cjs` |
+| 工具能力探针 | 审计日志窗口 12-06~12-12 共 873 次，成功 27 次（3.1%）；其中 634 次被 T-044 `envPinValidator` 以 `env_pin_invalid` 挡在本地（报「钉选通道 relay_api 未注册」） | 实测 | `works/data/khy/T1-domains/telemetry/audit/trace-events.jsonl`，按 `promptPreview` 前缀分组（`telemetry-prompts.cjs` / `telemetry-probe.cjs`） |
+| 图片转述 | 同窗口 103 次，成功 0 次 | 实测 | 同上 |
+| 会员等级 | 名义具备、生产未接线：`requireMembershipTier` 只有定义与导出，源码内零调用点 | 实现 | `runtime/node/backend/src/middleware/auth.js`（`:247` 定义、`:321` 导出） |
+| 支付通道 | 只有 `mock` 一个 provider（`DEFAULT_PROVIDER` 亦然） | 实现 | `runtime/node/backend/src/services/gateway/paymentGatewayService.js:14-18` |
+| 许可证文本 | 仓库根与 `works/ship/` 均无 LICENSE 文件（同 §一 第 21 行，仍待人拍板） | 实现 | 目录实测 |
 

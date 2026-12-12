@@ -3,8 +3,8 @@
 > **人工撰写，非生成物；请勿由 `khy metadata refresh` 覆盖。**
 > 本文件不带 `khy-metadata:auto` 标记，因此刷新机制只维护 `MAP.md` / `CONTEXT.yaml` / `GUARDS.md`，不会碰这里。
 >
-> 最后校准：2026-10-27（对应 `MAP.md` fingerprint=`011d5a32ee870ac7`）
-> 校准方式：所有路径均用 `Test-Path` 验证存在；所有行数由 `Measure-Object -Line` 实测。
+> 最后校准：2026-12-12（对应 `MAP.md` fingerprint=`004c2c6a6ab186c3`；上一次 2026-10-27）
+> 校准方式：所有路径用 `fs.existsSync` 验证存在；行数 = 文件内换行符数，文件数与体积取 `MAP.md` 扫描窗口，均由 Node 脚本实测。
 
 ---
 
@@ -80,36 +80,36 @@ flowchart LR
 
 ## 2. 规模热力表
 
-> 数字来自 `MAP.md` 的扫描窗口（14,868 个文件 / 上限 20,000），是**扫描到的体积**，不等于安装体积（`node_modules`、`dist` 已被跳过）。
+> 数字来自 `MAP.md` 的扫描窗口（12,177 个文件 / 上限 20,000，未触顶），是**扫描到的体积**，不等于安装体积（`node_modules`、`dist` 已被跳过；扫描只下钻 6 层目录，更深的子树不计入）。
 > 阅读档位只有三档：**必读**（入口与链路）、**按需**（出问题才看）、**禁止手改**（生成物/vendor/轨迹）。
 
 | 目录 | 职责 | 文件数 | 体积 | 阅读档位 |
 |---|---|---:|---:|---|
-| `runtime/node/backend/src` | L2 全部业务逻辑（CLI / 服务 / 路由 / TUI） | 4,190 | — | **必读**（只读核心 10 个文件） |
-| `runtime/node/backend/tests` | 后端测试（2,865 个 `.js`） | 2,865 | — | 按需（改哪测哪） |
+| `runtime/node/backend/src` | L2 全部业务逻辑（CLI / 服务 / 路由 / TUI） | 2,753 | 28.8 MB | **必读**（只读核心 10 个文件） |
+| `runtime/node/backend/tests` | 后端测试（3,144 个 `.js`） | 3,147 | 19.5 MB | 按需（改哪测哪） |
 | `runtime/substrate/platform` | L1 Python 启动器 + 共享包 + 插件 SDK | — | — | 必读 `khy_platform/cli.py` |
 | `delivery/channel/web/ai-frontend` | Web 前端（Vue） | — | — | 必读 `src/router` + `src/api` |
 | `delivery/channel/khyquant` | 独立项目 khyquant 的分发载体 | — | — | 按需 |
-| `delivery/extension` + `tools` | 扩展与扩展工具 | — | 69.3 MB（含 L4） | 按需 |
-| `apps/` | 桌面端等平台应用 | 401 | 647.0 MB | 按需 |
-| `docs/` | 规范 / 设计 / 报告（**看规则先来这里**） | 2,068 | 56.6 MB | 按需（查真源） |
-| `scripts/` | 构建 / CI / 运维脚本（只做路径判断，不 import L2） | 463 | 4.6 MB | 按需 |
-| `works/` | 数据 / 记录 / 打包 / 门禁 | 4,959 | 175.7 MB | **禁止手改**（`works/data`、`works/record` 是运行态） |
-| `entries/` | 构建产物单一根（LAYOUT-005） | 54 | 140.6 MB | **禁止手改**（可再生） |
-| `runtime/` 合计 | L0–L2 | 5,764 | 50.1 MB | — |
+| `delivery/extension` + `tools` | 扩展与扩展工具 | 226 | 230.6 MB（`delivery/` 整体；L4 `channel/` 占 227.9 MB） | 按需 |
+| `apps/` | 桌面端等平台应用 | 617 | 19.9 MB | 按需 |
+| `docs/` | 规范 / 设计 / 报告（**看规则先来这里**） | 2,312 | 64.4 MB | 按需（查真源） |
+| `scripts/` | 构建 / CI / 运维脚本（只做路径判断，不 import L2） | 581 | 6.2 MB | 按需 |
+| `works/` | 数据 / 记录 / 打包 / 门禁 | 516 | 182.1 MB | **禁止手改**（`works/data`、`works/record` 是运行态） |
+| `entries/` | 构建产物单一根（LAYOUT-005） | 206 | 494.3 MB | **禁止手改**（可再生） |
+| `runtime/` 合计 | L0–L2 | 6,537 | 57.5 MB | — |
 
 ### 2.1 三个「看起来像目录、其实不是」
 
 | 路径 | 真相 | 处置 |
 |---|---|---|
-| `test/` | **空目录**（0 文件）。真实测试在 `runtime/node/backend/tests` | 别在这里找测试；是否删除需走 LAYOUT-004 整理流程 |
-| `-p/` | 疑似 npm 参数误建的目录 | 已由 `MAP.md` 标 `TODO(人工)`；确认无引用后按整理流程隔离 |
+| `test/` | 上次校准时是空目录，**现已不存在** | 真实测试在 `runtime/node/backend/tests`，别在仓库根上找测试 |
+| `-p/` | 上次校准时疑似 npm 参数误建的目录，**现已不存在** | 再出现即按 LAYOUT-004 隔离（`mkdir -p` 事故的复发形态） |
 | `works/record/ai/` | 机器生成的三件套 + 本文件 | **别手改** `MAP.md`/`CONTEXT.yaml`/`GUARDS.md`；本文件例外 |
 
-### 2.2 根目录碎屑（真实存在，不是幻觉）
+### 2.2 根目录碎屑（上次校准时存在，现已清空）
 
-`$null`、`err_tmp.txt`、`out_tmp.txt`、`m[1])` 等文件出现在 `MAP.md` 的根文件列表里。
-它们不影响构建，但会污染「根目录看起来有什么」的判断。清理属 LAYOUT-004（只隔离不删除，留 manifest），**不要顺手 `rm`**。
+`$null`、`err_tmp.txt`、`out_tmp.txt`、`m[1])` 等文件在 2026-10-27 校准时出现在 `MAP.md` 的根文件列表里，
+2026-12-12 校准时已全部不存在。它们不影响构建，但会污染「根目录看起来有什么」的判断；再出现时清理属 LAYOUT-004（只隔离不删除，留 manifest），**不要顺手 `rm`**。
 
 ---
 
@@ -144,11 +144,11 @@ sequenceDiagram
 | 锚点 | 行数 | 为什么读它 |
 |---|---:|---|
 | `runtime/substrate/platform/khy_platform/cli.py` | — | Python 侧唯一入口，负责找到并拉起 Node |
-| `runtime/node/backend/bin/khy.js` | 2,102 | Node 侧总入口：参数预处理、环境注入、进程生命周期 |
-| `runtime/node/backend/src/cli/router.js` | 3,249 | 命令解析 + 别名 + 模糊匹配 + 分派（大 switch） |
-| `runtime/node/backend/src/cli/aliases.js` | 768 | 中文/拼音 → 英文命令名映射 |
-| `runtime/node/backend/src/cli/handlers/` | 163 个文件 | 每个命令一个 handler（**加命令就在这**） |
-| `runtime/node/backend/src/services/` | 705 个平铺 `.js` | 业务逻辑主体 |
+| `runtime/node/backend/bin/khy.js` | 2,523 | Node 侧总入口：参数预处理、环境注入、进程生命周期 |
+| `runtime/node/backend/src/cli/router.js` | 3,587 | 命令解析 + 别名 + 模糊匹配 + 分派（大 switch） |
+| `runtime/node/backend/src/cli/aliases.js` | 892 | 中文/拼音 → 英文命令名映射 |
+| `runtime/node/backend/src/cli/handlers/` | 169 个文件 | 每个命令一个 handler（**加命令就在这**） |
+| `runtime/node/backend/src/services/` | 785 个平铺 `.js` | 业务逻辑主体 |
 
 **失败兜底**
 
@@ -196,15 +196,15 @@ sequenceDiagram
 
 | 锚点 | 行数 | 为什么读它 |
 |---|---:|---|
-| `runtime/node/backend/src/cli/repl.js` | 130 | 交互入口的稳定门面；重活委托给 `replSession.js` |
-| `runtime/node/backend/src/cli/replSession.js` | 13,427 | 会话主循环（历史、快捷键、`/` 命令、渲染节拍）。**只读，不要在这里加新逻辑** |
-| `runtime/node/backend/src/cli/ai.js` | 721 | 宿主：把依赖注入 `aiChatCore`，自己不承载聊天逻辑 |
-| `runtime/node/backend/src/cli/aiChatCore.js` | 4,821 | 一轮对话的组装：上下文拼装、系统提示、工具接线 |
-| `runtime/node/backend/src/services/gateway/aiGateway.js` | 2,510 | 统一网关：优先级选路、错误分类、冷却、降级 |
-| `runtime/node/backend/src/services/gateway/adapters/` | 69 个文件 | 每家供应商一个适配器（**加模型供应商就在这**） |
-| `runtime/node/backend/src/services/tool/toolUseLoopCore.js` | 10,428 | 工具循环真身：解析 tool_calls、执行、回填、再推理 |
-| `runtime/node/backend/src/services/tool/toolLoopJournal.js` | 373 | 每轮轨迹记录，失败可回放 |
-| `runtime/node/backend/src/services/domain/state/stateMachine/toolLoopPhases.js` | 127 | 工具循环的**声明式状态机**（§4.1 的源码） |
+| `runtime/node/backend/src/cli/repl.js` | 152 | 交互入口的稳定门面；重活委托给 `replSession.js` |
+| `runtime/node/backend/src/cli/replSession.js` | 14,302 | 会话主循环（历史、快捷键、`/` 命令、渲染节拍）。**只读，不要在这里加新逻辑** |
+| `runtime/node/backend/src/cli/ai.js` | 796 | 宿主：把依赖注入 `aiChatCore`，自己不承载聊天逻辑 |
+| `runtime/node/backend/src/cli/aiChatCore.js` | 4,796 | 一轮对话的组装：上下文拼装、系统提示、工具接线 |
+| `runtime/node/backend/src/services/gateway/aiGateway.js` | 2,831 | 统一网关：优先级选路、错误分类、冷却、降级 |
+| `runtime/node/backend/src/services/gateway/adapters/` | 77 个文件 | 每家供应商一个适配器（**加模型供应商就在这**） |
+| `runtime/node/backend/src/services/tool/toolUseLoopCore.js` | 10,703 | 工具循环真身：解析 tool_calls、执行、回填、再推理 |
+| `runtime/node/backend/src/services/tool/toolLoopJournal.js` | 429 | 每轮轨迹记录，失败可回放 |
+| `runtime/node/backend/src/services/domain/state/stateMachine/toolLoopPhases.js` | 137 | 工具循环的**声明式状态机**（§4.1 的源码） |
 
 **失败兜底**
 
@@ -229,7 +229,7 @@ sequenceDiagram
   participant S as services/*.js
   participant AI as gateway/aiGateway.js
   B->>SRV: HTTP / SSE
-  SRV->>RT: 按路径挂载（58 个路由文件）
+  SRV->>RT: 按路径挂载（68 个路由文件）
   RT->>S: 调服务层（校验/鉴权在路由或守卫层）
   alt 普通 JSON 接口
     S-->>RT: 数据
@@ -243,14 +243,14 @@ sequenceDiagram
 
 | 锚点 | 行数 | 为什么读它 |
 |---|---:|---|
-| `runtime/node/backend/server.js` | 1,670 | Express 装配：中间件、鉴权、路由挂载、端口探测 |
-| `runtime/node/backend/src/routes/` | 58 个文件 | 每个领域一个路由文件（`ai.js` / `backtest.js` / `auth.js` …） |
+| `runtime/node/backend/server.js` | 2,184 | Express 装配：中间件、鉴权、路由挂载、端口探测 |
+| `runtime/node/backend/src/routes/` | 68 个 `.js` 文件 | 每个领域一个路由文件（`ai.js` / `backtest.js` / `auth.js` …） |
 | `delivery/channel/web/ai-frontend/src/api/` | — | 前端 API 客户端（端点必须来自服务发现/env，不得硬编码） |
 | `delivery/channel/web/ai-frontend/src/router/` | — | 前端路由 |
 | `delivery/channel/web/ai-frontend/src/views/` + `components/` | — | 页面与组件 |
 | `delivery/channel/web/ai-frontend/src/stores/` | — | Pinia 状态 |
 
-**流式接口真实存在**：`src/routes/ai.js:407`、`aiGatewayAdmin.js:408/655`、`configSync.js:163`、`wx.js:118` 均含 `text/event-stream`。
+**流式接口真实存在**：`src/routes/ai.js:408`、`aiGatewayAdmin.js:408/674`、`configSync.js:163`、`wx.js:118` 均含 `text/event-stream`。
 
 **失败兜底**
 
@@ -308,7 +308,7 @@ stateDiagram-v2
 3. `transient_recovery` 只处理可恢复错误（空响应、格式坏、传输抖动）；恢复不了才进 `error_handling`。
 4. `final_response` 与 `interrupted` 是终态，没有出边——**任何「还在转」的循环都不该停在这里**。
 
-> ⚠ 改工具循环前先读 `toolLoopDetector.js`（1,240 行）：它负责识别「模型在原地打转」，是防止死循环的保险丝。
+> ⚠ 改工具循环前先读 `toolLoopDetector.js`（1,375 行）：它负责识别「模型在原地打转」，是防止死循环的保险丝。
 
 ### 4.2 网关选路与降级（阅读用简化模型）
 
@@ -381,7 +381,7 @@ stateDiagram-v2
 | # | 文件 | 为什么读 |
 |---:|---|---|
 | 1 | `src/cli/router.js` + `src/cli/handlers/<目标命令>.js` | 先确认入口在不在 handler 层 |
-| 2 | `src/services/<目标服务>.js` | 业务逻辑主体；顶层 705 个平铺文件，用 §7 定位 |
+| 2 | `src/services/<目标服务>.js` | 业务逻辑主体；顶层 785 个平铺文件，用 §7 定位 |
 | 3 | `src/services/tool/toolUseLoopCore.js`（若涉及 AI 工具） | 改工具行为必须理解循环 |
 | 4 | `src/services/gateway/aiGateway.js`（若涉及模型） | 改通道必须理解选路与冷却 |
 | 5 | `tests/` 下同名测试 | 仓库测试与源码同构，改哪测哪 |
@@ -412,18 +412,18 @@ stateDiagram-v2
 
 | 我想…… | 主改这里 | 还要改 / 注意 |
 |---|---|---|
-| 加一个模型供应商 | `src/services/gateway/adapters/`（69 个适配器样板） | 在 `aiGateway.js` 的适配器数组注册；补配置与测试；通道优先级 |
-| 加一条 CLI 命令 | `src/cli/handlers/<name>.js` | `src/cli/aliases.js` + `src/cli/router.js`；**命令面棘轮已满（248/245、handler 163/155），必须先退役一条** |
+| 加一个模型供应商 | `src/services/gateway/adapters/`（77 个适配器样板） | 在 `aiGateway.js` 的适配器数组注册；补配置与测试；通道优先级 |
+| 加一条 CLI 命令 | `src/cli/handlers/<name>.js` | `src/cli/aliases.js` + `src/cli/router.js`；**命令面棘轮已超（routerCommands 249/245、handler 169/155），必须先退役一条** |
 | 加一个 Web 接口 | `src/routes/<domain>.js` | service 实现 + 前端 `src/api/` + 契约测试；端点必须来自服务发现 |
 | 改提示词 / 系统提示 | `src/constants/prompts.js` | 跑提示词分类守卫；注意 8,000 字符截断（`instructionFileService.js`） |
-| 改工具循环行为 | `src/services/tool/toolUseLoopCore.js`（10,428 行） | 同步看 `toolLoopDetector.js` / `toolLoopJournal.js` / `toolLoopPhases.js`；只读优先 |
+| 改工具循环行为 | `src/services/tool/toolUseLoopCore.js`（10,703 行） | 同步看 `toolLoopDetector.js` / `toolLoopJournal.js` / `toolLoopPhases.js`；只读优先 |
 | 改网关降级策略 | `src/services/gateway/aiGateway.js` + `aiGatewayCooldownMethods.js` | 错误分类、冷却 env、结构化报错文案 |
 | 改 TUI 样式 / 交互 | `src/cli/tui/ink-components/` | 节拍一致性守卫；**不要用 ANSI 滚动区**（RUNTIME-004） |
 | 改目录职责 / 地图 | `src/services/projectMetadataService.js` 的 `DIR_ROLES` / `LAYER_MAP` | 同步 `tests/projectMetadata.test.js`；跑 `khy metadata refresh` |
 | 改数据落点 | `docs/10_规范/registry/DATA-LOCATIONS.json` | 不要直接往 `works/data/khy/` 根上平铺（已 200+ 项）；跑 `check:data-layout` |
 | 加构建产物 | `entries/<producer>/<variant>`（深度 ≤ 2） | 登记 `docs/10_规范/registry/BUILD-OUTPUTS.json`；`.gitignore` 由登记表派生 |
-| 改版本号 | `pyproject.toml` + `works/ship/npm/package.json` + `runtime/node/backend/package.json` + `works/ship/modules/modules.json` | 四条轨道**刻意不同**，禁止对齐；MINOR/MAJOR 必须人批准（R-2a） |
-| 加一条守卫规则 | `docs/10_规范/registry/RULES-REGISTRY.json` | **规则棘轮 99/94 已满，必须先退役一条**；新机制只能从 S1 观察者起步 |
+| 改版本号 | `pyproject.toml` + `works/ship/npm/package.json` + `runtime/node/backend/package.json` + `works/ship/modules/modules.json` | 三条轨道**刻意不同**，禁止对齐；MINOR/MAJOR 必须人批准（R-2a） |
+| 加一条守卫规则 | `docs/10_规范/registry/RULES-REGISTRY.json` | **规则棘轮 104/94 已超，必须先退役一条**；新机制只能从 S1 观察者起步 |
 | 改仓库层级 | `scripts/ci/check-repo-layout.js` 的 `LAYERS` | 同步 `projectMetadataService.js` 的 `LAYER_MAP`（测试会对账） |
 | 查某个服务文件在哪 | 本文件 §7 分桶索引 | 用 `Get-ChildItem | findstr` 或 `grep` 按关键词定位 |
 
@@ -431,28 +431,32 @@ stateDiagram-v2
 
 ## 7. `src/services` 分桶索引
 
-> 现状：`runtime/node/backend/src/services` 有 **849 个直接条目**（其中 **705 个平铺 `.js`**、**137 个子目录**、7 个 Python/配置/说明文件）。
-> `check-discoverability` 读数 848（差 1 个条目），无论哪个口径，结论相同：**这个目录不能靠「按字母扫」来读**。
+> 现状：`runtime/node/backend/src/services` 有 **934 个直接条目**（其中 **785 个平铺 `.js`**、**142 个子目录**、7 个 Python/配置/说明文件）。
+> `check-discoverability` 读数 933（差 1 个条目），无论哪个口径，结论相同：**这个目录不能靠「按字母扫」来读**。
 >
-> **不做物理搬迁**：848 个文件重组会牵动 import、测试、`check:layout`，风险远大于收益。这里改用「索引层」。
+> **不做物理搬迁**：933 个文件重组会牵动 import、测试、`check:layout`，风险远大于收益。这里改用「索引层」。
 
 ### 7.1 真正吸收复杂度的子目录
 
 | 子目录 | 直接条目 | 里面是什么 |
 |---|---:|---|
-| `gateway/` | 167 | 网关核心 + 69 个供应商适配器 + 选路/冷却/计费 |
-| `tool/` | 41 | 工具循环、工具执行、轨迹日志、循环检测 |
-| `domain/` | 31 | 领域模型（含 `state/stateMachine/`、`trajectory/`、`eval/`） |
+| `gateway/` | 266 | 网关核心 + 77 个供应商适配器 + 选路/冷却/计费 |
+| `tool/` | 76 | 工具循环、工具执行、轨迹日志、循环检测 |
+| `domain/` | 33 | 领域模型（含 `state/stateMachine/`、`trajectory/`、`eval/`） |
+| `messageCenter/` | 31 | 消息中心：消息/通知存储、变更流、SQLite |
+| `modelRegistry/` | 11 | 模型注册：schema、迁移、仓库、解析器、快照 |
 | `crossPlatform/` | 7 | 跨平台适配 |
-| `a2a/` | 6 | Agent-to-Agent 协议 |
+| `a2a/` | 7 | Agent-to-Agent 协议 |
 | `credentialLease/` | 5 | 凭据租约 |
 | `entrypoints/` | 4 | 运行入口适配 |
-| `reasoning/` | 4 | 推理策略 |
+| `reasoning/` | 6 | 推理策略 |
 | `__tests__/` | 3 | 服务层测试 |
 | `extensions/`、`mcp/`、`skills/` | 各 2 | 扩展 / MCP / 技能包 |
-| 其余 120+ 个单文件子目录 | 各 1 | 按主题聚类的单点能力（`memoryEngine/`、`modelRouter/`、`search/`、`security/`…） |
+| 其余 122 个单文件子目录 | 各 1 | 按主题聚类的单点能力（`memoryEngine/`、`modelRouter/`、`search/`、`security/`…） |
 
-### 7.2 平铺 `.js` 的主题桶（705 个，按文件名关键词归类）
+### 7.2 平铺 `.js` 的主题桶（2026-10-27 校准读数：705 个，按文件名关键词归类）
+
+> 下表是上一次校准的分桶结果；归桶用的关键词优先级规则没有记录在案，本次未重新分桶。平铺 `.js` 现为 785 个，桶内数字只作量级参考。
 
 | 主题桶 | 数量 | 代表文件 | 什么时候去这里 |
 |---|---:|---|---|
@@ -627,10 +631,10 @@ cd ../../.. && node --test \
 | `metadata check` 长期 exit 1 | 结构已变更，MAP 指向 6 个不存在的目录 | 已修（生成器 + 重新生成） |
 | 扫描上限 4,000 导致 82% 源码不在指纹里 | 4,000 时仅 1,310/7,348 源文件可见 | 已修（默认 20,000） |
 | 指针文件写到错误根目录 | `works/record/AGENTS.md` 是 bug 产物 | 机制已修；遗留文件待人工决定是否删（需 `rollback.txt`） |
-| `test/` 是空目录 | 0 文件 | 待人工决定是否清理 |
-| `-p/` 疑似误建 | `MAP.md` 标 `TODO(人工)` | 待人工确认 |
-| 根目录碎屑（`$null`、`err_tmp.txt` 等） | 出现在 MAP 根文件列表 | 待 LAYOUT-004 整理 |
-| `src/services` 平铺 705 个 `.js` | `check-discoverability` 报 848 条目 / 上限 40 | 本文件用索引层缓解；物理搬迁单独立项 |
+| `test/` 是空目录 | 0 文件 | 2026-12-12 校准：目录已不存在 |
+| `-p/` 疑似误建 | `MAP.md` 标 `TODO(人工)` | 2026-12-12 校准：目录已不存在 |
+| 根目录碎屑（`$null`、`err_tmp.txt` 等） | 出现在 MAP 根文件列表 | 2026-12-12 校准：已全部不存在 |
+| `src/services` 平铺 785 个 `.js` | `check-discoverability` 报 933 条目 / 上限 40 | 本文件用索引层缓解；物理搬迁单独立项 |
 
 ---
 
