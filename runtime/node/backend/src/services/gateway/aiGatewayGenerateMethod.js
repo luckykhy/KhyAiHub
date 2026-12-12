@@ -38,6 +38,10 @@ const modeAxisStatus = require('./modeAxisStatus');
 const routeModeChannel = require('./routeModeChannel');
 // 外部智能体委派：key 集合与剔除/静默判定的单一真源（RUNTIME-010 A2-5）。
 const delegationGate = require('./delegationGate');
+// magpie 借鉴接线：路由组 + 意图路由（KHY_GATEWAY_ROUTING 门控，默认关，关时逐字节回退）。
+const _routingGroupsMod = require('./routingGroups');
+const _intentRoutingMod = require('./intentRouting');
+const _insightsMod = require('./gatewayInsights');
 const { shouldSkipManualRelayInAutoCascade } = require('./manualRelayAutoFallbackPolicy');
 // T-003:env 钉选租约的纯计数/到期判定(IO 留在 _maybeRelaxEnvPinnedUnavailable 内)。
 const { recordEnvPinUnavailable: _recordEnvPinUnavailable } = require('./envPinLease');
@@ -92,6 +96,7 @@ let classifyError = null;
 let collectProviderSiblingModels = null;
 let createLinkedAbortController = null;
 let extractImageOcrDetails = null;
+let extractImageOcrDetailsAsync = null;
 let normalizeAbortReason = null;
 let normalizeModelForAdapter = null;
 let resolvePreferredModelForAdapter = null;
@@ -140,7 +145,7 @@ const DEP_GROUPS = {
     '_resolveCodexChineseRecoveryRetryBudget',
     '_shouldAutoRecoverCodexChineseMismatch',
   ],
-  ocrRescue: ['_appendVisionKeyOffer', 'extractImageOcrDetails', 'tryRateLimitOcrRescue'],
+  ocrRescue: ['_appendVisionKeyOffer', 'extractImageOcrDetails', 'extractImageOcrDetailsAsync', 'tryRateLimitOcrRescue'],
   diagnostics: ['_advDiag', '_modelSwitch', '_traceAudit', '_familyCredentialResolver'],
 };
 
@@ -246,6 +251,9 @@ function setAiGatewayGenerateMethodDeps(deps = {}) {
     extractImageOcrDetails: (v) => {
       extractImageOcrDetails = v;
     },
+    extractImageOcrDetailsAsync: (v) => {
+      extractImageOcrDetailsAsync = v;
+    },
     normalizeAbortReason: (v) => {
       normalizeAbortReason = v;
     },
@@ -312,6 +320,7 @@ function setAiGatewayGenerateMethodDeps(deps = {}) {
     collectProviderSiblingModels,
     createLinkedAbortController,
     extractImageOcrDetails,
+    extractImageOcrDetailsAsync,
     normalizeAbortReason,
     normalizeModelForAdapter,
     resolvePreferredModelForAdapter,
@@ -1039,15 +1048,57 @@ const AIGatewayGenerateMethod = {
       await this.init();
     }
 
+    // magpie 借鉴接线（门控 KHY_GATEWAY_ROUTING 默认关）：
+    // 意图路由先选 target，再路由组选成员，命中时覆盖 preferredAdapter/model。
+    // 关时 options 原样，行为与接线前逐字节一致。
+    if (process.env.KHY_GATEWAY_ROUTING === '1' && !options._meshHop) {
+      try {
+        const intentOpts = (options.intentRouting && typeof options.intentRouting === 'object') ? options.intentRouting : null;
+        const groupsSpec = (options.routingGroup && typeof options.routingGroup === 'object') ? options.routingGroup : null;
+        let target = null;
+        if (intentOpts) {
+          const router = _intentRoutingMod.createIntentRouter(intentOpts);
+          target = router.route(String(prompt || '')).target;
+        }
+        if (groupsSpec) {
+          const group = _routingGroupsMod.createRoutingGroup(groupsSpec);
+          const affinity = (this._routingAffinity instanceof Map) ? this._routingAffinity : (this._routingAffinity = new Map());
+          const picked = _routingGroupsMod.pickMember(group, { conversationId: options.sessionId || options.conversationId, turn: 0 }, affinity);
+          if (picked && picked.member) {
+            const member = picked.member;
+            if (member.provider) options = { ...options, preferredAdapter: options.preferredAdapter === 'auto' ? member.provider : options.preferredAdapter, apiPoolProvider: member.provider };
+            if (member.model) options = { ...options, model: member.model };
+            try {
+              const insights = _insightsMod.insights || (this._insights || (this._insights = _insightsMod.createInsightsStore()));
+              insights.recordDecision({
+                conversationId: options.sessionId || options.conversationId,
+                chosen: member.id || member.provider,
+                affinity: picked.affinity,
+                mode: group.mode,
+                candidates: (group.members || []).map(m => m.id || m.provider),
+              });
+            } catch { /* insights never breaks routing */ }
+          }
+        } else if (target) {
+          options = { ...options, model: target };
+        }
+      } catch {
+        /* routing wiring must never break generation; fall through */
+      }
+    }
+
     // ── Request deduplication ─────────────────────────────────────────────
-    // Image requests skip dedup entirely: vision prompts are near-identical
-    // text, so text-based dedup would treat a new image as a duplicate and
-    // return the previous image's cached reply. When dedup is skipped dedupFp
-    // stays null and no cache read/store happens for this request.
+    // Image and streaming requests skip dedup entirely. A cached generation is
+    // a final non-streaming result; replaying it through the SSE state machines
+    // produced an empty response because no onChunk events were emitted.
     const _hasImagesForDedup = Array.isArray(options.images) && options.images.length > 0;
+    const _isStreamingForDedup =
+      options.stream === true ||
+      typeof options.onChunk === 'function' ||
+      typeof options.onRawChunk === 'function';
     let dedupFp = null;
     let isNewRequest = true;
-    if (!_hasImagesForDedup) {
+    if (!_hasImagesForDedup && !_isStreamingForDedup) {
       dedupFp = this._dedup.fingerprint({
         userId: options.userId || options.sessionId || 'anon',
         model: options.model || 'auto',
@@ -1061,7 +1112,12 @@ const AIGatewayGenerateMethod = {
       isNewRequest = await this._dedup.tryAcquire(dedupFp);
       if (!isNewRequest) {
         const cached = await this._dedup.getCached(dedupFp);
-        if (cached) {
+        if (
+          cached &&
+          cached.success === true &&
+          typeof cached.content === 'string' &&
+          cached.content.trim()
+        ) {
           return { ...cached, deduplicated: true };
         }
         // Lock exists but no cached response yet — first request still in flight.
@@ -1102,6 +1158,10 @@ const AIGatewayGenerateMethod = {
       process.env
     );
     let contextOverflowAdjusted = false;
+    // 工具线材加固（toolWireFit hard 档）：400/422 且本次带工具时用一次。
+    // 存对象而非改写 options.tools —— adapterOptions 每个适配器都从 options 重建，
+    // 在构建之后覆盖才是唯一对「这一次重试」生效的位置。
+    let toolWireHardened = null;
     // Shrink-priority floor: once a context-overflow shrink lands, no later
     // preflight resolution in the SAME request may raise maxTokens above it
     // (shrink wins over the KHY_MAX_TOKENS_AUTO_RESOLVE preflight). 0 = no shrink yet.
@@ -1169,6 +1229,22 @@ const AIGatewayGenerateMethod = {
       );
       return { adjusted: true, tokenInfo };
     };
+    // B: 工具表线材兜底。400/422 的错误体常被上游包成不可读的 provider_error，
+    // 无从按关键字归因，只能按「带工具 + 非上下文超限」这一形状加固一次。
+    // hard 档：名字上限收到 48、工具数收到 64、schema 描述压到 1024、去掉 default/examples。
+    const tryToolWireHeal = (tools) => {
+      if (!_isFlagEnabled('KHY_TOOL_WIRE_HEAL', process.env)) return null;
+      try {
+        const { fitToolDefs } = require('../tool/toolWireFit');
+        const fitted = fitToolDefs(tools, { hard: true });
+        if (!fitted || !fitted.stats || !fitted.stats.fitted) return null;
+        toolWireHardened = fitted;
+        return fitted;
+      } catch {
+        return null;
+      }
+    };
+
     // C: KHY_AUTO_CREDENTIAL_REFRESH (default on) — single-flight refresh via
     // the adapter's optional refreshCredential(); at most 1 refresh per adapter
     // per request; failure always falls back to existing pool rotation.
@@ -1713,10 +1789,24 @@ const AIGatewayGenerateMethod = {
     const _pinnedAdapter = String(options.preferredAdapter || '')
       .trim()
       .toLowerCase();
+    // Auto 是「让我来选」而不是「沿用上次的模型」：偏好是 auto 时，上一次 /model 或自动升档
+    // 留下的 live-switch 模型必须忽略——否则它会盖过本次 auto 选出的渠道默认模型，
+    // 表现为把别的渠道的模型名发到当前渠道（实测 api/step-5-preview 反复 model 不可用）。
+    // env 的 auto 哨兵也纳入判定：CLI 某路径只透传 preferredAdapter 缺省值。
+    // 读 options.env 优先(调用方可逐请求注入)，否则同一请求会读到两套配置。
+    const _envPreferredAdapter = String(
+      ((options && options.env) || process.env).GATEWAY_PREFERRED_ADAPTER || ''
+    )
+      .trim()
+      .toLowerCase();
+    const _autoIntent =
+      _pinnedAdapter === 'auto' ||
+      _pinnedModel.toLowerCase() === 'auto' ||
+      (!_pinnedAdapter && _envPreferredAdapter === 'auto');
     const _hasPinnedSelection =
       (!!_pinnedModel && _pinnedModel.toLowerCase() !== 'auto') ||
       (!!_pinnedAdapter && _pinnedAdapter !== 'auto');
-    if (_modelSwitch && !options.model && !_hasPinnedSelection) {
+    if (_modelSwitch && !options.model && !_hasPinnedSelection && !_autoIntent) {
       const activeModel = _modelSwitch.getActiveModel();
       if (activeModel && activeModel !== 'auto') {
         options.model = activeModel;
@@ -1994,8 +2084,15 @@ const AIGatewayGenerateMethod = {
           /* best-effort persistence — never affects the result */
         }
       }
-      // Cache successful result for dedup (skipped for image requests: dedupFp is null)
-      if (result && result.success && isNewRequest && dedupFp) {
+      // Cache only complete text answers. Empty successes and tool-only results
+      // cannot be replayed safely through every inbound protocol.
+      const _cacheableText =
+        result &&
+        result.success === true &&
+        typeof result.content === 'string' &&
+        result.content.trim().length > 0 &&
+        !(Array.isArray(result.toolUseBlocks) && result.toolUseBlocks.length > 0);
+      if (_cacheableText && isNewRequest && dedupFp) {
         this._dedup
           .storeResponse(dedupFp, {
             success: result.success,
@@ -3224,266 +3321,26 @@ const AIGatewayGenerateMethod = {
         /* 诊断字段是 best-effort */
       }
     }
+    let _autoRerankMode = null; // 选型时解析出的档位对象(请求内重排复用同一档位带)
+    let _autoRerankRequiredContextTokens; // 选型时算出的上下文需求(重排复用)
+    let _autoRerankCapability = null; // 选型时要求的通道能力(重排复用,避免换成不识图的)
     let protocolHintLockedAdapter = '';
     if (preferredAdapter === 'auto') {
-      const autoResult = this.autoSelectModel(options.taskType || 'conversation', options);
-      if (autoResult.adapter !== 'relay') {
-        options = { ...options, model: autoResult.model || options.model };
-        protocolHintLockedAdapter = autoResult.adapter || '';
-        // Reorder to try auto-selected first
-        orderedAdapters = [
-          ...orderedAdapters.filter((a) => a.key === autoResult.adapter),
-          ...orderedAdapters.filter((a) => a.key !== autoResult.adapter),
-        ];
-      }
-      // [DESIGN-ARCH-162] S1 观察者档:不改实际路由,并行算「全局模型粒度 rank 会选谁」,
-      // 分歧样本落 works/data/khy/ruleguard/auto-route.jsonl,升 S3 的判据(≥200 样本、误报率)
-      // 由人按 PROCESS-008 裁决。门控关 / 任何异常 → 无观测,路由与今日逐字节一致。
-      try {
-        const autoModelRouting = require('./autoModelRouting');
-        if (autoModelRouting.isEnabled()) {
-          // turnId 是本轮三类样本(select/failure/outcome)的 join 锚 [DESIGN-ARCH-185] §3.5。
-          // 必须在 rank 之前开轮:失败可能发生在 rank 之前的路径上,晚开就漏掉那一类。
-          const turnId = autoModelRouting.beginTurn({ sessionId: options.sessionId });
-          options = { ...options, __khyTurnId: turnId };
-
-          // 四档模式轴 + 四道 pass。S1 阶段**只记录不改道** —— 解出来的 tier 只进样本。
-          //
-          // §5.6 两种失败必须分开处理，它们的落点相反：
-          //   运维显式关闸 → 模式轴缺席（回今日行为），**不算软失败**；
-          //   路由器自己坏了 → 落 fallbackMode（中间档）并点名，**绝不静默、绝不落最便宜档**。
-          // 改之前这里是单个 catch 把两者一起吞掉，表现为「模式轴没生效」——
-          // 那会让 route-replay 的 softFail 计数恒为 0（假绿），也会让 A4 判据不可执行。
-          let mode = null;
-          let demand = null;
-          let softFail = null;
-          try {
-            const routingMode = require('./routingMode');
-            const envForMode = options.env || process.env;
-            if (routingMode.isEnabled(envForMode)) {
-              const want = routingMode.currentModeName(envForMode);
-              // 请求级 routeMode：先 options.routeMode（主案形态），未命中经 requestId 查 side-channel
-              // （备选设计 B）。归一在此，对卡校验交 resolveMode——未知值走 unrecognized 点名，绝不静默剥值。
-              const _wantReq =
-                routeModeOf(options.routeMode) || routeModeChannel.peek(options.requestId);
-              // 并回 options：观测行门控 explicitlyExpressed 只认它——不回写则侧载选档用户（web 档位下拉）在默认 env 下唯一的可见出口被自己的门控关死。
-              if (_wantReq) { options = { ...options, routeMode: _wantReq }; }
-              mode = routingMode.resolveMode(_wantReq || want, { env: envForMode });
-              if (!mode) {
-                // 档位卡坏 / 档名不认识且默认档也解析不出来
-                const fb = routingMode.fallbackModeName(envForMode);
-                softFail = `档位卡解析失败(请求档=${_wantReq || want})，落 ${fb || '无可用兜底档'}`;
-                mode = fb ? routingMode.resolveMode(fb, { env: envForMode }) : null;
-              } else {
-                const routeDemand = require('./routeDemand');
-                // §15-2 / §16.4n R2：执行状态输入此前**没有任何生产方**，四道 pass 因此
-                // 事实上是 query-only。这里从真实 `options.messages` + 窗口取；
-                // 调用方已显式给值时仍以调用方为准（内层循环比外层更知道自己）。
-                const _sig = require('./routeContextSignals').derive(options.messages, {
-                  contextWindow: options.contextWindow,
-                  userPrompt: prompt,
-                });
-                const _hasNum = (v) => v !== undefined && v !== null && Number.isFinite(Number(v));
-                const _routeHasImage = (o, localImages) => {
-                  if (localImages || o.hasImage === true || o.hasImageInput === true) return true;
-                  if (typeof o.hasImage === 'boolean') return o.hasImage;
-                  return typeof o.hasImageInput === 'boolean' ? o.hasImageInput : undefined;
-                };
-                demand = routeDemand.decide(prompt, {
-                  card: mode._card,
-                  mode,
-                  taskType: options.taskType,
-                  taskScale: options.taskScale,
-                  turnIndex: _hasNum(options.turnIndex)
-                    ? options.turnIndex
-                    : (Array.isArray(options.messages) ? options.messages.length : undefined),
-                  ctxRatio: _hasNum(options.ctxRatio) ? options.ctxRatio : _sig.ctxRatio,
-                  estCtxTokens: _hasNum(options.estCtxTokens) ? options.estCtxTokens : _sig.estCtxTokens,
-                  toolFails: _hasNum(options.toolFails) ? options.toolFails : _sig.toolFails,
-                  irreversible: options.irreversible,
-                  // 带图判定是**三态**的，不是布尔：
-                  //   真 —— 本次 options.images 非空（本地入口归一化后那个 hasImageInput）
-                  //         或调用方显式说有图；
-                  //   假 —— 只有调用方明确表过态（给了布尔 false）才敢写；
-                  //   未知 —— 其余情况留 undefined。
-                  // 上一版把「images 为空」直接写成 false，等于替调用方编了一句「本轮无图」：
-                  // 图可能藏在 messages 的内容块里，网关这一层看不见，而 false 会让
-                  // routeDemand 不再要求 vision ⇒ §8-⑦ 的能力门槛被一个假事实整条关掉。
-                  hasImage: _routeHasImage(options, hasImageInput),
-                });
-                if (!demand) {
-                  const fb = routingMode.fallbackModeName(envForMode);
-                  softFail = `四道 pass 返回空(档=${mode.used})，落 ${fb || '无可用兜底档'}`;
-                  if (fb) mode = routingMode.resolveMode(fb, { env: envForMode });
-                }
-              }
-            }
-          } catch (e) {
-            try {
-              const routingMode = require('./routingMode');
-              const envForMode = options.env || process.env;
-              const fb = routingMode.fallbackModeName(envForMode);
-              softFail = `模式轴抛错(${(e && e.message) || 'unknown'})，落 ${fb || '无可用兜底档'}`;
-              mode = fb ? routingMode.resolveMode(fb, { env: envForMode }) : null;
-            } catch {
-              /* 连兜底档都拿不到：模式轴整体缺席，仍不影响既有路由 */
-              mode = null;
-              softFail = softFail || '模式轴不可用';
-            }
-          }
-          modeAxisStatus.emitSoftFail(emitStatus, softFail);
-          // 档名拼错/不认识：路由**照旧按默认档走**，但必须点名。
-          // §5.6 要的「绝不静默」不等于「不认识就落中间档」—— 那会把一次拼写错误
-          // 变成一次静默降档（与本文件上方档位卡注释里同一条判断相反）。
-          // 这条状态行本来就是 resolveMode 文档里承诺过的，此前没人读那个字段。
-          modeAxisStatus.emitUnrecognized(emitStatus, mode);
-          // ── auto 现场定档：demand 已解出且当前档是 auto 时按 demand.tier 挑具体档
-          // （T3/T2→经济、T1→性能、T0→极致）；总闸 KHY_ROUTE_DEMAND 在 pickTier 内判定。
-          if (demand && mode && mode.used === 'auto') {
-            const _envHere = options.env || process.env;
-            const _tier = autoTierRouter.pickTier({ autoModeCard: mode._card, demand, options, env: _envHere });
-            const _tierMode = _tier && _tier.tierKey
-              ? require('./routingMode').resolveMode(_tier.tierKey, { env: _envHere })
-              : null;
-            if (_tierMode) {
-              mode = _tierMode;
-              // 定档理由前置进 demand.reasons：observeSelection 样本投影按它落盘且只取前
-              // 4 条（投影白名单不在本批文件清单内），地板抬升来源键随样本可归因，pass-A 原因排后不丢。
-              demand = { ...demand, reasons: [...(_tier.reasons || []), ...(demand.reasons || [])] };
-            }
-          }
-          options = { ...options, __khyRoutingMode: mode ? mode.used : null };
-
-          const vRanked = autoModelRouting.rank(this, options.taskType || 'conversation', {
-            taskScale: options.taskScale,
-            mode,
-            budgetRatio: options.budgetRatio,
-            // §8-⑦：pass A 算出的能力要求必须喂回筛选，否则它只是样本里一个没人读的字段。
-            capabilityRequired: demand ? demand.capabilityRequired : null,
-            // §5.5 升档入参：只有拿到 mode 才给，否则 rank 走与今日同一条路径
-            escalate: mode
-              ? {
-                  margin: undefined, // margin 要等 rank 出来才有；§16.4l 记录：rank 会补自己算的那个
-                  demand: demand ? demand.demand : undefined,
-                  verifyFailed: !!options.verifyFailed,
-                  irreversible: !!options.irreversible,
-                }
-              : null,
-          });
-          // §8-⑦ 的「点名」半边：能力被挡时必须说出来。「不许改道」那一半不在这里——
-          // 它由 rank 被挡时清空候选（winner=null）保证，见 autoModelRouting 的那道锁。
-          // 尾句只写「保持原通道」：紧接着网关自己会发「识图方法: 本地 OCR …」，
-          // 这里再写「不降级硬答」就成了同一件事说两遍，而且和后面那行的口径互相打脸。
-          if (vRanked && vRanked.capability && vRanked.capability.blocked) {
-            try {
-              const cb = vRanked.capability;
-              emitStatus(
-                `路由未按能力改道: 本请求需要「${cb.blocked}」能力，` +
-                `候选中 ${cb.dropped} 个已知不具备${cb.unknown > 0 ? `、${cb.unknown} 个能力未知` : ''} ⇒ 保持原通道`
-              );
-            } catch {
-              /* 状态行失败不影响路由 */
-            }
-          }
-          if (vRanked) {
-            autoModelRouting.observeSelection({
-              turnId,
-              mode: mode ? mode.used : null,
-              // §5.4 的标定输入：档卡把 `strongShare` 定成**目标占比**（约多少轮次落在 T0/T1），
-              // 而 §16.4n 实测它此前零消费方。现在让目标跟着观测一起落盘，
-              // `route-replay` 就能印「实测占比 / 目标占比」的差 —— 那是 λ 反解的输入，
-              // 也是「目标定得不合理就回去改目标而不是硬调 λ」这句话唯一可核对的形式。
-              strongTarget: mode && Number.isFinite(mode.strongShare) ? mode.strongShare : null,
-              demand,
-              margin: vRanked.margin,
-              cost: vRanked.cost,
-              escalatedFrom: vRanked.escalatedFrom,
-              escalateReason: vRanked.escalateReason,
-              abstained: vRanked.abstained,
-              capability: vRanked.capability,
-              // §5.2 的 β 载体读数（见 §16.4z）：档位声明了思考档，而唯一消费者
-              // （循环里的 auto-reasoning 段）只在 `reasoning_effort === 'auto'` 的请求上运行。
-              // 全仓没有任何生产方把 effort 设成 'auto'（实测：EFFORT_PRESETS 只有 max/high/medium/low，
-              // CLI/TUI 不透传 effort），所以这一栏在真实流量上恒为 carried=false ——
-              // 「极致档多花思考」这句话目前只在 API 透传路径上成立。只记录，不改发出去的参数：
-              // 把 effort 由档默认改写是 §14-D12（有账单后果，归人）。
-              beta: mode
-                ? {
-                  declared: String(mode.thinking || 'auto'),
-                  carried: String(
-                    options.reasoningEffort || options.reasoning_effort || ''
-                  ).trim().toLowerCase() === 'auto',
-                }
-                : null,
-              softFail,
-              legacy: {
-                adapter: autoResult.adapter,
-                model: options.model || autoResult.model || null,
-              },
-              taskType: options.taskType || 'conversation',
-              ranked: vRanked.ranked,
-              skipped: vRanked.skipped,
-            });
-          }
-          // 判据 A1 要求的是「状态行含 档名 + 选中 tier + 原因」，而下面那条完整状态行
-          // 长在 **S3 改道分支里面** —— 阶段没到 S3 时用户什么都看不到，A1 就不成立。
-          // 观测档的意义恰恰是让人在「不改道」阶段看见它本来会选谁，所以这里补一条
-          // 同格式、明确标「未改道」的行。只在**显式配过档**时发：没配的人不该为
-          // 一个他没启用的功能每轮多一行噪声。
-          if (
-            vRanked &&
-            mode &&
-            vRanked.winner &&
-            // 这里**不能**写 routingMode.isApplyEnabled：本作用域里没有那个常量
-            //（两处 `const routingMode` 都在更内的 try 里）。写成那样会抛 ReferenceError，
-            // 被最外层 catch 吞掉，连带把下面的 S3 改道分支一起跳过 ——
-            // 表现为「改道功能静默失效」，而不报任何错。与下方同一条 require 保持一致。
-            !require('./routingMode').isApplyEnabled(options.env || process.env) &&
-            // 只在显式表态时发（GATEWAY_ROUTING_MODE / KHY_ROUTE_DEMAND / routeMode 三者之一），
-            // 判定在 modeAxisStatus——没表态的人不该为一个他没启用的功能每轮多一行噪声。
-            modeAxisStatus.explicitlyExpressed(options.env || process.env, options)
-          ) {
-            modeAxisStatus.emitObserve(emitStatus, mode, vRanked);
-          }
-          // S3 才改道：KHY_ROUTE_APPLY 开 且 阶段到 S3（两层都不放行就不生效）。
-          // 到这里仍不改 options.model 是**设计要求的默认状态**，不是没写完。
-          if (
-            vRanked &&
-            vRanked.winner &&
-            // §8-⑦ 的「不识图不许改道」只有一道锁，在 rank 里：被挡时 outRanked 清空 ⇒
-            // winner 为 null ⇒ 上面这个 `vRanked.winner` 就把它挡住了。
-            // 这里曾另加过一条 `!capability.blocked` 判据，M17-d/M17-f 证明它在契约成立时
-            // 永不可达（去掉后测试毫无反应），留着只会烂掉，故删。
-            require('./routingMode').isApplyEnabled(options.env || process.env)
-          ) {
-            const w = vRanked.winner;
-            options = { ...options, model: w.model || options.model };
-            orderedAdapters = [
-              ...orderedAdapters.filter((a) => a.key === w.adapter),
-              ...orderedAdapters.filter((a) => a.key !== w.adapter),
-            ];
-            protocolHintLockedAdapter = w.adapter || protocolHintLockedAdapter;
-            try {
-              // 走本文件既有的 emitStatus 通道（尊重 abort 与 onChunk），不是裸 stdout。
-              // RUNTIME-002：动作 + 目标 + 进度 + 原因，且必须说明成本项有没有参与。
-              const why = demand && Array.isArray(demand.reasons) && demand.reasons.length
-                ? demand.reasons.join(' · ')
-                : `贴合度排序 margin=${vRanked.margin === null ? 'n/a' : vRanked.margin}`;
-              const costNote =
-                vRanked.cost && vRanked.cost.participated
-                  ? `成本项 λ=${vRanked.cost.lambda}`
-                  : '成本项未参与(价格不可知或 λ 未标定)';
-              emitStatus(
-                `路由: ${mode ? `${mode.label}档 ` : ''}${w.adapter}/${w.model} (${w.tier})｜${why}｜${costNote}`
-              );
-            } catch {
-              /* 状态行失败不影响路由 */
-            }
-          }
-        }
-      } catch {
-        /* 观测失败绝不影响路由 */
-      }
+      const _autoBranch = require('./autoAdapterBranch').runAutoAdapterBranch({
+        gateway: this,
+        options,
+        prompt,
+        hasImageInput,
+        emitStatus,
+        orderedAdapters,
+        taskType: options.taskType || 'conversation',
+      });
+      options = _autoBranch.options;
+      orderedAdapters = _autoBranch.orderedAdapters;
+      protocolHintLockedAdapter = _autoBranch.protocolHintLockedAdapter;
+      _autoRerankMode = _autoBranch.rerankMode;
+      _autoRerankCapability = _autoBranch.rerankCapability;
+      _autoRerankRequiredContextTokens = _autoBranch.rerankRequiredContextTokens;
     } else if (preferredAdapter) {
       // ── T-044:env/调用方钉选有效性校验(Tier1 准入闸,KHY_ENV_PIN_VALIDATION 默认开)──
       // env 继承钉选是机器写的默认值,本就可被租约自动解钉:无效 → 本请求解钉降级到
@@ -3512,10 +3369,9 @@ const AIGatewayGenerateMethod = {
                   if (!_pinEntry.enabled) {
                     return false;
                   }
-                  if (_pinEntry.available === false) {
-                    return false;
-                  }
-                  return true;
+                  // Caller-supplied endpoint+key (ccSwitch relay bridge) makes
+                  // relay_api usable even when env-based detect() is false.
+                  return !(_pinEntry.available === false && !(options.apiEndpoint && options.apiKey));
                 },
                 resolveModel:
                   this._envPinModelResolver ||
@@ -4141,7 +3997,7 @@ const AIGatewayGenerateMethod = {
                   let _ocrTexts = [];
                   let _ocrDetails = [];
                   try {
-                    _ocrDetails = extractImageOcrDetails(options.images, {
+                    _ocrDetails = await extractImageOcrDetailsAsync(options.images, {
                       maxImages: 3,
                       maxChars: 1200,
                     });
@@ -4518,7 +4374,7 @@ const AIGatewayGenerateMethod = {
               let ocrTexts = [];
             let ocrDetails = [];
             try {
-              ocrDetails = extractImageOcrDetails(options.images, { maxImages: 3, maxChars: 1200 });
+              ocrDetails = await extractImageOcrDetailsAsync(options.images, { maxImages: 3, maxChars: 1200 });
               ocrTexts = ocrDetails.map((d) => d.text);
             } catch {
               ocrDetails = [];
@@ -4725,6 +4581,48 @@ const AIGatewayGenerateMethod = {
       } catch {
         /* 叶子不可用 → 今日行为 */
       }
+      // unavailable 冷却按池放行(unavailableCooldownScope):池级 404(如 request_scheme_not_found)
+      // 不命中 model_not_found 词族,被状态码兜底归成 unavailable,冷却同样落在整条 api 通道键上。
+      // 当前尝试的池段 ≠ 造成失败的池段(冷却记录 model 字段归因)→ 放行真实尝试,钉选的健康池
+      // 不再被别的池的失败连坐成「通道不存在」。同池仍尊重冷却。门关 / 归不出池段 → 逐字节回退。
+      try {
+        const _unScope = require('./unavailableCooldownScope');
+        if (
+          _unScope.shouldBypassUnavailableCooldown({
+            cached,
+            currentModel: _currentAttemptModel,
+            env: process.env,
+          })
+        ) {
+          emitStatus(
+            `${adapterDisplayName} 放行真实尝试（${cached.errorType} 冷却来自密钥池 ${_unScope.extractPoolSegment(cached.model)}，不连坐密钥池 ${_unScope.extractPoolSegment(_currentAttemptModel)}）`
+          );
+          return null;
+        }
+      } catch {
+        /* 叶子不可用 → 今日行为 */
+      }
+      // 显式钉选的跨模型冷却放行（pinnedModelCooldownScope）：relay_api 的失败
+      // 按 adapter 记入 Redis，另一个模型的超时会连坐当前钉选模型（10-30ms 空
+      // end_turn）。当前模型与造成冷却的模型不同 → 真实尝试；同模型仍尊重冷却。
+      try {
+        const _pinScope = require('./pinnedModelCooldownScope');
+        if (
+          _pinScope.shouldBypassPinnedModelCooldown({
+            cached,
+            currentModel: _currentAttemptModel,
+            options,
+            env: process.env,
+          })
+        ) {
+          emitStatus(
+            `${adapterDisplayName} 放行真实尝试（钉选模型 ${_currentAttemptModel} 不与其它模型的冷却连坐）`,
+          );
+          return null;
+        }
+      } catch {
+        /* 叶子不可用 → 今日行为 */
+      }
       // unknown/network 一次放行:长空闲后的死 keep-alive 连接错误(socket hang up /
       // ECONNRESET)会被记成 unknown/network 失败,但换新连接即可恢复——用户的新消息
       // 不该被这类瞬时性失败的冷却短路直接落本地兜底。放行状态存在独立的
@@ -4787,6 +4685,11 @@ const AIGatewayGenerateMethod = {
         }
       } catch {
         /* 放行判定绝不阻断原有短路路径 */
+      }
+      if (process.env.KHY_GATEWAY_DEBUG === '1') {
+        console.error(
+          `[fast-fail] adapter=${adapterKey} state=${stateKey} type=${cached.errorType} model=${cached.model || '-'} current=${_currentAttemptModel} pinned=${options.userPinnedAdapter === true}/${options.strictPreferred === true} circuit=${cached.circuitOpen === true} remaining=${cached.remainingMs || 0}`,
+        );
       }
       this._maybeScheduleCooldownSelfHealProbe(stateKey, cached, {
         emitStatus,
@@ -4884,24 +4787,234 @@ const AIGatewayGenerateMethod = {
       }
     }
 
+    // ── [DESIGN-ARCH-162 增补] 请求内「失败后重排」状态 ─────────────────────────
+    // 借鉴 openrouter 的 failover:某 (adapter, model) 失败后把它剔除,对**剩余候选重新
+    // 按模型级 rank 排序**再试,而不是沿固定 adapter 顺序盲走。只在 auto 模式且
+    // KHY_ROUTE_APPLY 生效时启用;门控 KHY_AUTO_MODEL_RERANK(默认开,关=逐字节回退)。
+    let _autoRerankEnabled = false;
+    try {
+      const _amrForRerank = require('./autoModelRouting');
+      _autoRerankEnabled =
+        preferredAdapter === 'auto' &&
+        _amrForRerank.isEnabled(options.env || process.env) &&
+        _amrForRerank.isRerankEnabled(options.env || process.env) &&
+        require('./routingMode').isApplyEnabled(options.env || process.env);
+    } catch {
+      _autoRerankEnabled = false;
+    }
+    const _failedPairs = new Set(); // 归一后的 'adapter|model'
+    const _failedPairTypes = new Map(); // 同上 key → errorType(判断是否模型级失败)
+    const _rerankModels = new Map(); // adapter → 重排为该渠道挑中的模型
+    let _autoRerankDue = false;
+    let _autoRerankCount = 0;
+
     // 每次失败记录都带上「本次请求是否带附件」:带附件且失败属于「上游读不了该附件」的
     // 模型拒绝/不支持格式类时,_recordAdapterFailure 会判其为载荷级失败,不毒化整条通道
     // (否则一个坏文件会让后续连纯文本请求都被熔断 fast-fail)。用 live hasImageInput——
     // 图像 OCR 降级后它已被置 false,届时不再算带附件,正确。
-    const _recordAdapterFailureWithAttachment = (key, type, msg, m = null) =>
-      this._recordAdapterFailure(scopedAdapterKey(key), type, msg, {
+    const _recordAdapterFailureWithAttachment = (key, type, msg, m = null) => {
+      const _failedModel =
+        (m && m.model != null && String(m.model).trim()) || _currentAttemptModel;
+      if (_autoRerankEnabled && _failedModel) {
+        try {
+          const _pair = require('./modelHealthLedger').keyOf(key, _failedModel);
+          if (_pair) {
+            _failedPairs.add(_pair);
+            _failedPairTypes.set(
+              _pair,
+              String(type || '')
+                .trim()
+                .toLowerCase()
+            );
+            _autoRerankDue = true;
+          }
+        } catch {
+          /* 重排标记失败绝不影响失败记录主路径 */
+        }
+      }
+      return this._recordAdapterFailure(scopedAdapterKey(key), type, msg, {
         ...(m || {}),
-        model: (m && m.model != null && String(m.model).trim()) || _currentAttemptModel,
+        model: _failedModel,
         // turnId 透传给模型粒度失败账本，使 failure 样本能连回同一轮的 select [DESIGN-ARCH-185] §3.5
         turnId: options.__khyTurnId || null,
         attachmentPresent:
           hasImageInput || (Array.isArray(options.documents) && options.documents.length > 0),
       });
+    };
 
     // 用 index 循环代替 for-of，以支持 strict 放宽后从头重试更高优先级适配器。
     // 外层 cascadeLoop 包裹整轮级联:网络抖动使整轮耗尽且全为瞬态失败时,退避等待后清除
     // 相关通道的瞬态冷却并重跑整轮(上限 cascadeJitterRetryRounds),实现「自愈几轮」。
     let _triedAdapters = new Set();
+
+    /**
+     * 请求内失败后重排(借鉴 openrouter 的 failover):把本请求已失败的 (adapter, model)
+     * 从候选里剔除,按模型级 rank 重新排剩余通道,并在下一次 for 迭代前生效。
+     *
+     * 两类动作:
+     *   ① 同渠道换模型 —— 只有该渠道此前**只发生模型级失败**(model_not_found)时才做:
+     *      这正是「一个坏默认模型毒化整渠道」的解法。channel 级失败(429/5xx/timeout)不换模型,
+     *      因为换模型也躲不开通道冷却,只会白撞一次。
+     *   ② 跨渠道重排 —— 剩余未试通道按 rank 位次排序,rank 外的通道保持原相对顺序垫后。
+     *
+     * 上限 2 次/请求(防 churn);只在 auto + S3 生效;任何异常都不影响级联主路径。
+     */
+    const _applyAutoRerank = () => {
+      if (!_autoRerankEnabled || !_autoRerankDue) {
+        return;
+      }
+      _autoRerankDue = false;
+      if (_autoRerankCount >= 2) {
+        return;
+      }
+      let v = null;
+      try {
+        v = require('./autoModelRouting').rank(
+          this,
+          options.taskType || 'conversation',
+          {
+            taskScale: options.taskScale,
+            mode: _autoRerankMode,
+            requiredContextTokens: _autoRerankRequiredContextTokens,
+            capabilityRequired: _autoRerankCapability,
+            exclude: Array.from(_failedPairs),
+            max: 50,
+          },
+          options.env || process.env
+        );
+      } catch {
+        v = null;
+      }
+      if (!v || !Array.isArray(v.ranked) || v.ranked.length === 0) {
+        return;
+      }
+
+      const _head = orderedAdapters.slice(0, _adapterIdx);
+      const _tail = orderedAdapters.slice(_adapterIdx);
+      const _pos = new Map();
+      v.ranked.forEach((r, i) => {
+        const k = String(r.adapter || '').toLowerCase();
+        if (!_pos.has(k)) {
+          _pos.set(k, i);
+        }
+      });
+      const _decorated = _tail.map((a, i) => ({
+        a,
+        i,
+        tried: _triedAdapters.has(a.key),
+        p: _pos.has(String(a.key || '').toLowerCase())
+          ? _pos.get(String(a.key || '').toLowerCase())
+          : Number.MAX_SAFE_INTEGER,
+      }));
+      _decorated.sort(
+        (x, y) => (x.tried ? 1 : 0) - (y.tried ? 1 : 0) || x.p - y.p || x.i - y.i
+      );
+      let _nextOrder = [..._head, ..._decorated.map((d) => d.a)];
+
+      // ① 同渠道换模型(仅模型级失败)
+      const _top = v.ranked[0];
+      let _sameChannel = false;
+      if (_top && _top.adapter && _triedAdapters.has(_top.adapter)) {
+        let _pair = '';
+        try {
+          _pair = require('./modelHealthLedger').keyOf(_top.adapter, _top.model) || '';
+        } catch {
+          _pair = '';
+        }
+        const _adapterLower = String(_top.adapter).toLowerCase();
+        const _types = Array.from(_failedPairTypes.entries())
+          .filter(([k]) => k.startsWith(`${_adapterLower}|`))
+          .map(([, t]) => t);
+        const _modelScoped = _types.length > 0 && _types.every((t) => t === 'model_not_found');
+        let _cooled = null;
+        try {
+          _cooled =
+            typeof this._getRecentFastFail === 'function'
+              ? this._getRecentFastFail(_top.adapter)
+              : null;
+        } catch {
+          _cooled = null;
+        }
+        const _cachedModel = _cooled ? String(_cooled.model || '').trim().toLowerCase() : '';
+        const _cachedType = _cooled ? String(_cooled.errorType || '').toLowerCase() : '';
+        // 与 modelNotFoundCooldownScope 同口径:冷却来自另一个模型的 model_not_found 时放行;
+        // 其它冷却(429/5xx/timeout)照旧尊重 —— 换模型也躲不开通道级冷却。
+        const _coolBypass =
+          !_cooled ||
+          (_cachedType === 'model_not_found' &&
+            !!_cachedModel &&
+            _cachedModel !== String(_top.model).trim().toLowerCase());
+        const _entry = orderedAdapters.find(
+          (a) => a && String(a.key || '').toLowerCase() === _adapterLower
+        );
+        if (
+          _modelScoped &&
+          _coolBypass &&
+          _entry &&
+          _entry.enabled &&
+          _pair &&
+          !_failedPairs.has(_pair)
+        ) {
+          const _headIdx = _nextOrder.findIndex(
+            (a, i) =>
+              i < _adapterIdx && a && String(a.key || '').toLowerCase() === _adapterLower
+          );
+          if (_headIdx >= 0) {
+            _triedAdapters.delete(_entry.key);
+            // 移出已试区这条 → 游标回退一格 → 插回游标:长度不变、不产生副本
+            // (副本会在 _relaxRestart 从 0 重扫时多试一次),游标后的候选也不丢。
+            _nextOrder.splice(_headIdx, 1);
+            _adapterIdx -= 1;
+            _nextOrder.splice(_adapterIdx, 0, _entry);
+            _rerankModels.set(_entry.key, _top.model);
+            _sameChannel = true;
+          }
+        }
+      }
+
+      orderedAdapters = _nextOrder;
+      const _next =
+        orderedAdapters.slice(_adapterIdx).find((a) => !_triedAdapters.has(a.key)) ||
+        orderedAdapters[_adapterIdx] ||
+        null;
+      if (!_sameChannel && _next) {
+        const _win = v.ranked.find(
+          (r) => String(r.adapter || '').toLowerCase() === String(_next.key || '').toLowerCase()
+        );
+        if (_win && _win.model) {
+          _rerankModels.set(_next.key, _win.model);
+        }
+      }
+      _autoRerankCount += 1;
+      try {
+        emitStatus(
+          `路由重排: 已剔除 ${_failedPairs.size} 个失败组合，下一候选 ` +
+            (_sameChannel
+              ? `${_top.adapter}/${_top.model}(同渠道换模型)`
+              : _next
+                ? `${_next.key}/${_rerankModels.get(_next.key) || '默认模型'}`
+                : '无')
+        );
+      } catch {
+        /* 状态行失败不影响级联 */
+      }
+      try {
+        require('./autoModelRouting').observeRerank({
+          turnId: options.__khyTurnId || null,
+          at: Date.now(),
+          failed: Array.from(_failedPairs).slice(0, 10),
+          next: _sameChannel
+            ? { adapter: _top.adapter, model: _top.model }
+            : _next
+              ? { adapter: _next.key, model: _rerankModels.get(_next.key) || null }
+              : null,
+          reason: _sameChannel ? 'same_channel_new_model' : 'ranked_order',
+        });
+      } catch {
+        /* 样本落盘 fail-soft */
+      }
+    };
+
     // [181] 二期:环境级跳过状态袋(policyOn=回滚面;floor=本证据窗口;announced=单次宣布)。
     const _envGuard = { policyOn: options.fallbackOwnership !== false, localKeys: this._localAdapters, armed: false, floor: 0, announced: false };
     let _adapterIdx = 0;
@@ -4939,7 +5052,11 @@ const AIGatewayGenerateMethod = {
           _adapterIdx = -1; // for 的 _adapterIdx++ 会使其变为 0
           continue;
         }
+        // 失败后重排必须在选 entry 之前:它可能改写 orderedAdapters 的当前位次。
+        _applyAutoRerank();
         const entry = orderedAdapters[_adapterIdx];
+        // 本通道上游调用起点(排除排队/限流等待),供成功延迟 EWMA。
+        let _attemptStartedAt = 0;
         // 硬死线命中:返回 timeout 结构化结果(先于通用 cancelled 分支识别真实原因)。
         if (
           gatewayAbort.signal.aborted &&
@@ -5162,16 +5279,24 @@ const AIGatewayGenerateMethod = {
         } catch {
           /* 叶子不可用 → 维持今日行为 */
         }
+        // 请求内重排为这个渠道挑中的模型优先于全局 options.model(只作用在它自己的渠道,
+        // 不把 A 渠道的模型名带给 B —— 那正是 cascadeModelScope 要消灭的 404 往返)。
+        const _rerankModel = _rerankModels.get(entry.key);
         const adapterOptions = {
           ...options,
           _khyVisibleUserStream: !!originalOnChunk,
-          model:
-            allowOllamaOnDemand || entry.key === 'ollama'
+          model: _rerankModel
+            ? normalizeModelForAdapter(entry.key, _rerankModel)
+            : allowOllamaOnDemand || entry.key === 'ollama'
               ? normalizeModelForAdapter(entry.key, options.model)
               : preferredAdapter === 'ollama' || !_carryPreferredModel
                 ? null
                 : normalizeModelForAdapter(entry.key, options.model),
         };
+        // 工具线材加固档：仅在 400/422 之后设置，让这次重试换上压缩过的工具表。
+        if (toolWireHardened && Array.isArray(options.tools)) {
+          adapterOptions.tools = toolWireHardened.defs;
+        }
         // ── Preflight dynamic max_tokens resolution (KHY_MAX_TOKENS_AUTO_RESOLVE,
         // default on) ── derive a safe completion budget from known model metadata
         // (context window cache + model output limit cache + prompt estimate)
@@ -5241,6 +5366,7 @@ const AIGatewayGenerateMethod = {
         if (
           !entry.available &&
           entry.key !== 'relay' &&
+          !(entry.key === 'relay_api' && options.apiEndpoint && options.apiKey) &&
           !allowOllamaOnDemand &&
           !options.forceAdapter
         ) {
@@ -5520,7 +5646,10 @@ const AIGatewayGenerateMethod = {
           pool.init();
           // Map adapter key to pool provider
           if (entry.key === 'relay_api' || entry.key === 'relay') {
-            poolProvider = 'relay';
+            // Caller-supplied endpoint+key (ccSwitch relay bridge) must win over
+            // the env relay pool, which would otherwise overwrite model/key/endpoint.
+            poolProvider =
+              entry.key === 'relay_api' && options.apiEndpoint && options.apiKey ? null : 'relay';
           } else if (entry.key === 'api') {
             // 默认模型兜底：无显式模型、无显式 pool/provider 提示、且 habit 偏好未注入（健康
             // 评估软降权/无习惯数据）时，消费用户在 model_overrides.json 为 api 适配器设定的
@@ -5863,6 +5992,7 @@ const AIGatewayGenerateMethod = {
                     stopPulse = options._visionDescribePass
                       ? () => {}
                       : startAdapterPulse(adapterDisplayName);
+                    _attemptStartedAt = Date.now();
                     const adapterPromise = this._generateWithAdapterIsolation(
                       entry,
                       languageRecoveryState.prompt,
@@ -6003,15 +6133,17 @@ const AIGatewayGenerateMethod = {
                   if (result.success) {
                     emitStatus(`${adapterDisplayName} 已连接并响应`);
                     pool.markSuccess(picked.keyId);
-                    await this._clearAdapterFailure(scopedAdapterKey(entry.key), { model: _currentAttemptModel });
+                    await this._clearAdapterFailure(scopedAdapterKey(entry.key), {
+                      model: _currentAttemptModel,
+                      latencyMs: _attemptStartedAt > 0 ? Date.now() - _attemptStartedAt : 0,
+                    });
                     if (_advDiag) {
                       _advDiag.recordLatency(`adapter:${entry.key}`, Date.now() - startTime);
                     }
                     try {
-                      require('./routeLatencyStore').record(
-                        `adapter:${entry.key}`,
-                        Date.now() - startTime
-                      );
+                      const latencyStore = require('./routeLatencyStore');
+                      const elapsed = Date.now() - startTime;
+                      setImmediate(() => latencyStore.record(`adapter:${entry.key}`, elapsed));
                     } catch {
                       /* 延迟遥测 fail-soft */
                     }
@@ -6605,6 +6737,7 @@ const AIGatewayGenerateMethod = {
                 }
               };
               stopPulse = startAdapterPulse(adapterDisplayName);
+              _attemptStartedAt = Date.now();
               const adapterPromise = this._generateWithAdapterIsolation(
                 entry,
                 languageRecoveryState.prompt,
@@ -6787,7 +6920,7 @@ const AIGatewayGenerateMethod = {
                 adapterOptions.images.length > 0
               ) {
                 try {
-                  const ocrDetails = extractImageOcrDetails(adapterOptions.images, {
+                  const ocrDetails = await extractImageOcrDetailsAsync(adapterOptions.images, {
                     maxImages: 3,
                     maxChars: 1200,
                   });
@@ -6987,15 +7120,17 @@ const AIGatewayGenerateMethod = {
                 break;
               }
               emitStatus(`${adapterDisplayName} 已连接并响应`);
-              await this._clearAdapterFailure(scopedAdapterKey(entry.key));
+              await this._clearAdapterFailure(scopedAdapterKey(entry.key), {
+                model: _currentAttemptModel,
+                latencyMs: _attemptStartedAt > 0 ? Date.now() - _attemptStartedAt : 0,
+              });
               if (_advDiag) {
                 _advDiag.recordLatency(`adapter:${entry.key}`, Date.now() - startTime);
               }
               try {
-                require('./routeLatencyStore').record(
-                  `adapter:${entry.key}`,
-                  Date.now() - startTime
-                );
+                const latencyStore = require('./routeLatencyStore');
+                const elapsed = Date.now() - startTime;
+                setImmediate(() => latencyStore.record(`adapter:${entry.key}`, elapsed));
               } catch {
                 /* 延迟遥测 fail-soft */
               }
@@ -7225,6 +7360,30 @@ const AIGatewayGenerateMethod = {
               }
             }
 
+            // B: 工具表线材兜底 —— 400/422 且本次带工具、且还没加固过，压缩一次重试。
+            // 放在 413 分支之后：真正的上下文超限上面已经处理，这里只管归因不了的 400/422。
+            if (
+              (errType === 'bad_request' ||
+                result.statusCode === 400 ||
+                result.statusCode === 422) &&
+              !toolWireHardened &&
+              Array.isArray(options.tools) &&
+              options.tools.length > 0
+            ) {
+              const healed = tryToolWireHeal(options.tools);
+              if (healed) {
+                const s = healed.stats;
+                emitStatus(
+                  `工具表超限: 已压缩 ${s.renamed}/${s.count} 个工具名` +
+                    `${s.droppedBySize + s.droppedByCount > 0 ? `、丢弃 ${s.droppedBySize + s.droppedByCount} 个` : ''}，` +
+                    `正在重试 ${Math.min(attempt + 2, maxLoopAttempts)}/${maxLoopAttempts}`
+                );
+                adapterOptions.tools = healed.defs;
+                attempt--;
+                continue;
+              }
+            }
+
             // Account-pool credential rotation: classify and route to ban or cooldown
             if (
               errType === 'auth' ||
@@ -7406,6 +7565,27 @@ const AIGatewayGenerateMethod = {
                   ...(err.diagnostics || {}),
                   contextOverflowTokens: overflowAdjust.tokenInfo,
                 };
+              }
+            }
+
+            // B: 工具表线材兜底（thrown 路径，与返回体路径同一策略）。
+            if (
+              (errorType === 'bad_request' || status === 400 || status === 422) &&
+              !toolWireHardened &&
+              Array.isArray(options.tools) &&
+              options.tools.length > 0
+            ) {
+              const healed = tryToolWireHeal(options.tools);
+              if (healed) {
+                const s = healed.stats;
+                emitStatus(
+                  `工具表超限: 已压缩 ${s.renamed}/${s.count} 个工具名` +
+                    `${s.droppedBySize + s.droppedByCount > 0 ? `、丢弃 ${s.droppedBySize + s.droppedByCount} 个` : ''}，` +
+                    `正在重试 ${Math.min(attempt + 2, maxLoopAttempts)}/${maxLoopAttempts}`
+                );
+                adapterOptions.tools = healed.defs;
+                attempt--;
+                continue;
               }
             }
 

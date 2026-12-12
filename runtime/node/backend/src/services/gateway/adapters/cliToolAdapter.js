@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { StringDecoder } = require('string_decoder');
 
 const { safeKill } = require('../../../tools/platformUtils');
 
@@ -189,11 +190,23 @@ const TOOLS = [
     // detected-tool set is byte-identical to before opencode was integrated.
     name: 'OpenCode',
     cmd: 'opencode',
-    buildArgs: () => require('./opencodeInvocation').buildRunArgs(),
+    // `--format json` makes opencode emit one JSON object per line and, crucially,
+    // each text event carries only the *delta* (`part.text`). That is what lets
+    // invokeNdjsonStreamingTool forward live text to the REPL; without it the
+    // child's whole answer arrives at exit and the UI shows one silent block.
+    buildArgs: () => require('./opencodeInvocation').buildRunArgs({ format: 'json' }),
     applyModel: (args, model) => require('./opencodeInvocation').applyModelArg(args, model),
     gate: (env) => require('./opencodeInvocation').isEnabled(env),
     useStdin: true,
+    // `streaming` is the Claude stream-json protocol; OpenCode speaks NDJSON
+    // (`ndjsonStream`), parsed by its own invocation path below.
     streaming: false,
+    ndjsonStream: true,
+    // Preferred local transport: a private `opencode serve` + /api/event SSE, the
+    // only opencode surface that emits per-token `session.text.delta` (run's
+    // renderer only emits `session.text.ended`). Falls back to ndjsonStream when
+    // no text has been emitted yet; see opencodeServerStream.js.
+    serverStream: true,
     priority: 4,
   },
   {
@@ -1403,6 +1416,275 @@ function invokeToolAsync(tool, prompt, options = {}) {
   });
 }
 
+/**
+ * Invoke a CLI tool that speaks line-delimited JSON (opencode `run --format json`)
+ * and forward its text deltas as live chunks.
+ *
+ * 病灶:OpenCode 此前走 invokeToolAsync(非流式)——子进程退出时才拿到整段答复,
+ * REPL 在整轮里没有任何 token 可渲染,最终「突然冒出一大段,没有任何流式输出」。
+ * `opencode run --format json` 每行一个 JSON 事件,text 事件里的 `part.text`
+ * 就是**增量**(opencode 已按打印进度切片),逐条转发即可恢复真正的流式渲染;进程
+ * 退出时把增量拼回完整 content 返回给网关,成功/失败/token 估算等对外契约不变。
+ *
+ * 事件形状(对齐 opencode packages/cli/src/run/noninteractive.ts):
+ *   { type:'text',      part:{ id, text } }        → { type:'text', text }
+ *   { type:'reasoning', part:{ id, text } }        → { type:'thinking', text }(仅 --thinking)
+ *   { type:'tool_use',  part:{ id, tool, state } } → tool_use + tool_result
+ *   { type:'error',     error:{ type, message } }  → 以错误结束
+ * 非 JSON 行(日志/告警)忽略,不污染答复正文。
+ */
+function invokeNdjsonStreamingTool(tool, prompt, onChunk, options = {}) {
+  return new Promise((resolve, reject) => {
+    const emit = (chunk) => {
+      try {
+        if (typeof onChunk === 'function') onChunk(chunk);
+      } catch {
+        /* consumer error — never break the child stream */
+      }
+    };
+    let args = tool.useStdin
+      ? tool.buildArgs()
+      : tool.buildArgs().map((a) => (a === '__PROMPT__' ? prompt : a));
+    if (options.model && typeof tool.applyModel === 'function') {
+      try {
+        const injected = tool.applyModel(args.slice(), options.model);
+        if (Array.isArray(injected)) {
+          args = injected;
+        }
+      } catch {
+        /* keep args on hook failure */
+      }
+    }
+
+    const st = _spawnTarget(_effectiveCmd(tool), args);
+    const child = spawn(st.cmd, st.args, {
+      stdio: [tool.useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      env: _cliToolChildEnv(tool),
+    });
+    const idleTimeoutMs = resolveToolIdleTimeoutMs(tool, options);
+
+    let content = '';
+    let lineBuf = '';
+    let stderr = '';
+    let runError = '';
+    let finished = false;
+    let idleTimer = null;
+    let killedByIdleTimeout = false;
+    let lastActivityAt = Date.now();
+    const decoder = new StringDecoder('utf8');
+
+    const clearIdleTimer = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+    const scheduleIdleTimeout = () => {
+      if (finished || killedByIdleTimeout) {
+        return;
+      }
+      clearIdleTimer();
+      idleTimer = setTimeout(() => {
+        if (finished || killedByIdleTimeout) {
+          return;
+        }
+        const idleMs = Date.now() - lastActivityAt;
+        killedByIdleTimeout = true;
+        emit({
+          type: 'status',
+          text: `${tool.name} 子进程空闲 ${Math.round(idleMs / 1000)}s，正在终止执行`,
+        });
+        safeKill(child, 'SIGTERM', 1200);
+      }, idleTimeoutMs);
+      idleTimer.unref?.();
+    };
+    const touchActivity = () => {
+      lastActivityAt = Date.now();
+      scheduleIdleTimeout();
+    };
+    let _detachAbort = () => {};
+    const done = (err, value) => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      clearIdleTimer();
+      _detachAbort();
+      if (err) {
+        reject(err);
+      } else {
+        resolve(value);
+      }
+    };
+
+    const consumeLine = (rawLine) => {
+      const line = rawLine.replace(/\r$/, '');
+      // opencode 在 json 模式下每行都是 JSON;非 JSON 行(日志/告警)直接丢弃。
+      if (!line.trim() || line[0] !== '{') {
+        return;
+      }
+      let evt;
+      try {
+        evt = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!evt || typeof evt !== 'object') {
+        return;
+      }
+      const part = evt.part && typeof evt.part === 'object' ? evt.part : {};
+      if (evt.type === 'text') {
+        const delta = typeof part.text === 'string' ? part.text : '';
+        if (delta) {
+          content += delta;
+          emit({ type: 'text', text: delta });
+        }
+        return;
+      }
+      if (evt.type === 'reasoning') {
+        const delta = typeof part.text === 'string' ? part.text : '';
+        if (delta) {
+          emit({ type: 'thinking', text: delta });
+        }
+        return;
+      }
+      if (evt.type === 'tool_use') {
+        const state = part.state && typeof part.state === 'object' ? part.state : {};
+        let inputHint = '';
+        try {
+          inputHint =
+            typeof state.input === 'string' ? state.input : JSON.stringify(state.input || {});
+        } catch {
+          inputHint = '';
+        }
+        emit({
+          type: 'tool_use',
+          id: part.id,
+          tool: String(part.tool || 'tool'),
+          input: String(inputHint || '').slice(0, 2000),
+        });
+        if (state.status === 'error') {
+          emit({
+            type: 'tool_result',
+            id: part.id,
+            success: false,
+            content: String(state.error || '').slice(0, 4000),
+          });
+        } else {
+          emit({
+            type: 'tool_result',
+            id: part.id,
+            success: true,
+            content: String(state.output || '').slice(0, 4000),
+          });
+        }
+        return;
+      }
+      if (evt.type === 'error' && evt.error && !runError) {
+        runError = String(evt.error.message || evt.error.type || 'opencode error');
+      }
+    };
+    const flushLines = (text) => {
+      lineBuf += text;
+      let idx;
+      while ((idx = lineBuf.indexOf('\n')) >= 0) {
+        consumeLine(lineBuf.slice(0, idx));
+        lineBuf = lineBuf.slice(idx + 1);
+      }
+    };
+
+    // abort→kill:与 invokeToolAsync 同一条通路,abort 即 SIGKILL 子进程。
+    _detachAbort = _wireChildAbort(child, options.abortSignal, (abortErr) => done(abortErr));
+    scheduleIdleTimeout();
+
+    child.stdout.on('data', (chunk) => {
+      touchActivity();
+      // 始终喂 decoder(维持 UTF-8 状态),只在未超上限时解析/转发。
+      const text = decoder.write(chunk);
+      if (content.length < MAX_BUFFER) {
+        flushLines(text);
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      touchActivity();
+      if (stderr.length < MAX_BUFFER) {
+        stderr += chunk.toString();
+      }
+    });
+
+    child.on('close', (code) => {
+      if (finished) {
+        return;
+      }
+      // 冲刷 decoder 尾部字节 + 无换行结尾的最后一行。
+      flushLines(decoder.end());
+      if (lineBuf.trim()) {
+        consumeLine(lineBuf);
+        lineBuf = '';
+      }
+      if (killedByIdleTimeout) {
+        done(
+          new Error(`${tool.name} idle timeout after ${idleTimeoutMs}ms without subprocess output`)
+        );
+        return;
+      }
+      if (runError) {
+        done(new Error(runError));
+        return;
+      }
+      if (code === 0 && content.trim()) {
+        done(null, content.trim());
+        return;
+      }
+      done(new Error(stderr.trim() || `Process exited with code ${code}`));
+    });
+
+    child.on('error', (err) => done(err));
+
+    if (tool.useStdin) {
+      child.stdin.on('error', () => {});
+      child.stdin.write(prompt);
+      child.stdin.end();
+    }
+  });
+}
+
+/** Gate for the opencode server/SSE transport (KHY_OPENCODE_SERVER_STREAM, default on). */
+function _opencodeServerStreamEnabled(env) {
+  try {
+    return require('./opencodeServerStream').isEnabled(env);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Invoke opencode through a private `opencode serve` + /api/event SSE, forwarding
+ * per-token `session.text.delta` as live chunks.
+ *
+ * 为什么另起一条: `opencode run --format json` 在 v2.4.1 里只在**文本段结束时**
+ * 发一次 text 事件(noninteractive.ts 只渲染 session.text.started/ended),所以按段
+ * 流式对一个长答复仍然会「静默十几秒后突然冒出一大段」。服务端 /api/event 才发布
+ * 真正的 token delta —— 这是 opencode 唯一能给出逐 token 的公开面。
+ *
+ * 失败语义: run() 抛错时带 `emitted`(是否已经吐过文本)。调用方**仅在未吐文本时**
+ * 回退到 ndjsonStream,避免同一段答复渲染两次。
+ */
+function invokeOpencodeServerStream(tool, prompt, options = {}) {
+  const serverStream = require('./opencodeServerStream');
+  return serverStream.run(prompt, {
+    model: options.model,
+    // 复用 detect 的解析结果(便携安装可能不在 PATH);不在本模块内 require 解析器,
+    // 以免新模块被卷进 opencodeBinResolver ⇄ externalApps 的既有巨型环。
+    bin: _effectiveCmd(tool),
+    cwd: options.cwd,
+    env: options.env || process.env,
+    timeoutMs: resolveToolIdleTimeoutMs(tool, options),
+    abortSignal: options.abortSignal,
+    onChunk: options.onChunk,
+  });
+}
+
 // ── Image bridging ──────────────────────────────────────────────────────
 // CLI tools (Claude Code et al.) read a flat text prompt via stdin/args and
 // cannot receive inline base64 the way API adapters do. So when the gateway
@@ -1633,6 +1915,23 @@ async function generate(prompt, options = {}) {
         let content;
         if (tool.streaming) {
           content = await invokeStreamingTool(tool, toolPrompt, onChunk, options);
+        } else if (tool.serverStream && _opencodeServerStreamEnabled(options.env || process.env)) {
+          // 优先私有 server + SSE(逐 token);失败且**尚未输出任何文本**时回退到
+          // `opencode run --format json`(按段流式)。已输出后再回退会重复渲染同一段。
+          try {
+            content = await invokeOpencodeServerStream(tool, toolPrompt, {
+              ...options,
+              onChunk,
+              env: options.env || process.env,
+            });
+          } catch (e) {
+            if (e && e.emitted) {
+              throw e;
+            }
+            content = await invokeNdjsonStreamingTool(tool, toolPrompt, onChunk, options);
+          }
+        } else if (tool.ndjsonStream) {
+          content = await invokeNdjsonStreamingTool(tool, toolPrompt, onChunk, options);
         } else {
           content = await invokeToolAsync(tool, toolPrompt, { ...options, onChunk });
         }
@@ -1706,6 +2005,9 @@ module.exports = {
     classifyAdapterError,
     resolveToolIdleTimeoutMs,
     isTransientTransportMessage,
+    invokeNdjsonStreamingTool,
+    invokeOpencodeServerStream,
+    _opencodeServerStreamEnabled,
     _decodeImageEntry,
     _materializeImages,
     _cleanupImageDir,

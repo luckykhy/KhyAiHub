@@ -44,6 +44,8 @@ const _adaptiveParamStrip = require('./adaptiveParamStrip');
 
 const DEFAULT_MODEL = MODELS.relay;
 const TIMEOUT_MS = 120_000;
+const _relayKeepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 32, maxFreeSockets: 8 });
+const _relayHttpKeepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 32, maxFreeSockets: 8 });
 
 // Standard Anthropic Messages API version. The prior hardcoded '2024-10-22'
 // is not a valid Anthropic version date and risks rejection by strict relays;
@@ -344,7 +346,16 @@ function _normalizeEndpoint(e) {
     .replace(/\/+$/, '');
 }
 
-function _resolveEndpointCandidates(primary) {
+/**
+ * 端点候选顺序。
+ *
+ * `allowSticky=false` 时必须禁用 sticky：sticky 是**模块级**「上次哪个端点通了」，
+ * 只对「本进程唯一的 env relay 端点」有意义。多卡片路由（ccSwitch bridge）每次带
+ * 显式 apiEndpoint，若仍让 sticky 排第一，上一个请求成功的卡片端点（实测 tierflow）
+ * 就会被塞进下一个毫不相干的请求（deepseek）最前面，拿到 401 并污染冷却 —— 今天
+ * 真机日志里 `tierflow.cn + deepseek` 的 401 正是这条路径。
+ */
+function _resolveEndpointCandidates(primary, allowSticky = true) {
   const out = [];
   const seen = new Set();
   const push = (e) => {
@@ -355,7 +366,7 @@ function _resolveEndpointCandidates(primary) {
     }
   };
   // Sticky known-good endpoint first (fast path once we've found one).
-  if (_stickyEndpoint) {
+  if (allowSticky && _stickyEndpoint) {
     push(_stickyEndpoint);
   }
   push(primary);
@@ -372,7 +383,194 @@ function _isEndpointStructuralFailure(errorType) {
 // Indirection seam so tests can drive the failover orchestration deterministically
 // without standing up real HTTP endpoints. Production always routes through
 // _generateOnce; tests overwrite _impl.generateOnce to script per-endpoint results.
-const _impl = { generateOnce: (...a) => _generateOnce(...a) };
+const _impl = {
+  generateOnce: (...a) => _generateOnce(...a),
+  makeRequest: (...a) => makeRequest(...a),
+  parseOpenAiJson: (...a) => _openaiHandler.parseJsonResponse(...a),
+};
+
+// 同模型多上游：只有「换条路可能活」的失败才值得切（auth/bad_request 换上游也一样失败）。
+const _UPSTREAM_SWITCHABLE_TYPES = new Set([
+  'unavailable',
+  'model_not_found',
+  'server_error',
+  'network',
+  'timeout',
+  'rate_limit',
+]);
+
+/** 这次请求实际在说哪种线（学到值 > serviceType > 端点后缀；与 _generateOnce 同序）。 */
+function _wireOfOptions(options = {}) {
+  const ep = String(options.apiEndpoint || '').trim();
+  if (options._relayProtocolSource !== 'slot' && ep) {
+    try {
+      const learned = require('../endpointWireStore').getWire(ep);
+      if (learned && learned.wire) {
+        return learned.wire;
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  const st = String(options.serviceType || '')
+    .trim()
+    .toLowerCase();
+  if (st === 'anthropic' || st === 'responses' || st === 'gemini' || st === 'openai') {
+    return st;
+  }
+  if (/\/anthropic(\/|$)/i.test(ep)) {
+    return 'anthropic';
+  }
+  if (/\/responses(\/|$)/i.test(ep)) {
+    return 'responses';
+  }
+  if (/:generateContent|:streamGenerateContent|generativelanguage\.googleapis\.com|\/gemini(\/|$)/i.test(ep)) {
+    return 'gemini';
+  }
+  return 'openai';
+}
+
+/**
+ * 学到值优先于卡片声明（用户显式在槽位页钉的线不动）：同端点上一轮撞过 400 后换线成功，
+ * 这里直接以学到的线开局，省掉同一失败往返。换线重试那一轮（_wireSwapAttempted）尊重调用方
+ * 给的线，否则会被旧学到值改回去。
+ */
+function _withLearnedWire(options = {}) {
+  if (options._relayProtocolSource === 'slot' || options._wireSwapAttempted) {
+    return options;
+  }
+  const ep = String(options.apiEndpoint || '').trim();
+  if (!ep) {
+    return options;
+  }
+  try {
+    // 与换线同一门：门关 → 既不许换线、也不许用学到值开局（回退到卡片声明）。
+    if (!require('./wireSwapPlan').isEnabled(process.env)) {
+      return options;
+    }
+    const learned = require('../endpointWireStore').getWire(ep);
+    if (learned && learned.wire && learned.wire !== options.serviceType) {
+      return { ...options, serviceType: learned.wire };
+    }
+  } catch {
+    /* 学到值不可用 → 保持卡片声明 */
+  }
+  return options;
+}
+
+/**
+ * 一次上游尝试 + 至多一次自动换线。
+ *
+ * 400 且报文点名内容形状 → wireSwapPlan 给出另一条线，用同一端点/密钥重建请求重试
+ * 一次；成功则把学到的线记进 endpointWireStore（下次直接以它开局）。
+ * 门 KHY_WIRE_SWAP 关 → planWireSwap 恒 null，行为与今天逐字节一致。
+ */
+async function _generateWithWireSwap(prompt, options = {}) {
+  const firstOptions = _withLearnedWire(options);
+  const first = await _impl.generateOnce(prompt, firstOptions);
+  if (!first || first.success || options._wireSwapAttempted) {
+    return first;
+  }
+  if (Number(first.statusCode) !== 400) {
+    return first;
+  }
+  let plan = null;
+  try {
+    plan = require('./wireSwapPlan').planWireSwap({
+      errorText: first.error || first.errorDetail || '',
+      currentWire: _wireOfOptions(firstOptions),
+      env: process.env,
+    });
+  } catch {
+    plan = null;
+  }
+  if (!plan) {
+    return first;
+  }
+  if (typeof options.onChunk === 'function') {
+    try {
+      options.onChunk({
+        type: 'status',
+        text: `换线重试：${_wireOfOptions(firstOptions)} → ${plan.wire}（${plan.reason}）`,
+      });
+    } catch {
+      /* best effort */
+    }
+  }
+  const second = await _impl.generateOnce(prompt, {
+    ...firstOptions,
+    serviceType: plan.wire,
+    _wireSwapAttempted: true,
+  });
+  if (second && second.success) {
+    try {
+      require('../endpointWireStore').recordWire(firstOptions.apiEndpoint, plan.wire);
+    } catch {
+      /* 学到值写失败不影响本次结果 */
+    }
+  }
+  return second;
+}
+
+/** 同模型多上游：按候选顺序尝试，只在可切换的失败上换上游。 */
+async function _generateWithCandidates(prompt, options, candidates) {
+  let pools = null;
+  try {
+    pools = require('../sameModelUpstreamPools');
+  } catch {
+    pools = null;
+  }
+  let last = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    const startedAt = Date.now();
+    const result = await _generateWithWireSwap(prompt, {
+      ...options,
+      apiEndpoint: cand.endpoint,
+      apiKey: cand.key,
+      // 候选卡没声明协议时交给端点后缀推断，绝不沿用上一张卡的 serviceType
+      // （那会把 A 卡的线强加给 B 卡，正是本次要治的错配）。
+      serviceType: cand.serviceType || undefined,
+      _relayBridgeModel: cand.model || options._relayBridgeModel,
+      _relayProtocolSource: i === 0 ? options._relayProtocolSource : 'card',
+      _upstreamCandidates: null, // 防递归
+    });
+    if (result && result.success) {
+      if (pools) {
+        try {
+          pools.noteUpstreamSuccess(cand.poolId, Date.now() - startedAt);
+        } catch {
+          /* best effort */
+        }
+      }
+      return { ...result, upstreamPool: cand.poolId, upstreamCard: cand.cardId };
+    }
+    last = result;
+    const type = String((result && result.errorType) || '').toLowerCase();
+    if (pools) {
+      try {
+        pools.noteUpstreamFailure(cand.poolId, type);
+      } catch {
+        /* best effort */
+      }
+    }
+    const hasMore = i < candidates.length - 1;
+    if (!hasMore || !_UPSTREAM_SWITCHABLE_TYPES.has(type)) {
+      return result;
+    }
+    if (typeof options.onChunk === 'function') {
+      try {
+        options.onChunk({
+          type: 'status',
+          text: `同模型切换上游 ${i + 2}/${candidates.length}（${cand.cardName || cand.poolId}，原因 ${type}）`,
+        });
+      } catch {
+        /* best effort */
+      }
+    }
+  }
+  return last;
+}
 
 // Test-only: reset the sticky known-good endpoint between cases.
 function _resetEndpointState() {
@@ -452,12 +650,18 @@ function makeRequest(
       /* sidecar not available */
     }
 
+    const keepAlive = String(process.env.KHY_RELAY_KEEPALIVE || '1').trim().toLowerCase() !== '0';
     const options = {
       hostname: normalizeRelayHostname(parsed.hostname),
       port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method,
-      headers,
+      headers: keepAlive ? headers : { ...headers, Connection: 'close' },
+      agent: keepAlive
+        ? parsed.protocol === 'https:'
+          ? _relayKeepAliveAgent
+          : _relayHttpKeepAliveAgent
+        : false,
       timeout,
     };
 
@@ -587,13 +791,6 @@ async function parseSSEStream(stream, onChunk, signal = null, staleOptions = nul
   // Preserve original return shape: toolUseBlocks is null when empty (not [])
   const toolUseBlocks = result.toolUseBlocks.length > 0 ? result.toolUseBlocks : null;
 
-  // Emit tool_use chunks at end (original behavior)
-  if (toolUseBlocks && onChunk) {
-    for (const tb of toolUseBlocks) {
-      onChunk({ type: 'tool_use', id: tb.id, name: tb.name, input: tb.input });
-    }
-  }
-
   return {
     content: result.content,
     thinking: result.thinking,
@@ -711,12 +908,24 @@ async function generate(prompt, options = {}) {
   }
   const cfg = getConfig();
   const primary = options.apiEndpoint || cfg.endpoint;
-  const candidates = _resolveEndpointCandidates(primary);
+  // 调用方给了显式端点（ccSwitch 卡片 / 候选）→ 禁 sticky；只有走 env relay
+  // 端点时才允许「上次通的端点优先」。
+  const explicitEndpoint = Boolean(String(options.apiEndpoint || '').trim());
+  const candidates = _resolveEndpointCandidates(primary, !explicitEndpoint);
+
+  // 同模型多上游：候选来自 cardProtocolBridge（当前卡恒第一，其余按健康/延迟排序）。
+  // 有第二上游才走候选循环；否则逐字节回退今天的单上游路径。
+  const upstreams = Array.isArray(options._upstreamCandidates)
+    ? options._upstreamCandidates.filter((c) => c && c.endpoint && c.key)
+    : [];
+  if (upstreams.length > 1) {
+    return _generateWithCandidates(prompt, options, upstreams);
+  }
 
   // No alternates configured → single candidate → identical to legacy behavior.
   if (candidates.length <= 1) {
-    const r = await _impl.generateOnce(prompt, options);
-    if (r && r.success) {
+    const r = await _generateWithWireSwap(prompt, options);
+    if (r && r.success && !explicitEndpoint) {
       _stickyEndpoint = candidates[0] || _stickyEndpoint;
     }
     return r;
@@ -726,9 +935,11 @@ async function generate(prompt, options = {}) {
   for (let i = 0; i < candidates.length; i++) {
     const ep = candidates[i];
     const hasMore = i < candidates.length - 1;
-    const r = await _impl.generateOnce(prompt, { ...options, _endpointOverride: ep });
+    const r = await _generateWithWireSwap(prompt, { ...options, _endpointOverride: ep });
     if (r && r.success) {
-      _stickyEndpoint = ep;
+      if (!explicitEndpoint) {
+        _stickyEndpoint = ep;
+      }
       return r;
     }
     last = r;
@@ -775,7 +986,7 @@ async function _generateOnce(prompt, options = {}) {
     });
   }
 
-  const model = options.model || cfg.model;
+  const model = options._relayBridgeModel || options.model || cfg.model;
   // GLM 视觉合并预算修复:过大图片(实测单图 18287 token > 16384 上限)必然 400 code 1210。
   // 在协议分支之前统一等比降采样,让下游三个 buildRequestBody 都收到预算内的图片。
   // 仅 GLM 视觉模型 + 门控开 + 估算超预算才重编码,其它情况原样透传(fail-soft)。
@@ -783,15 +994,33 @@ async function _generateOnce(prompt, options = {}) {
     options = { ...options, images: downscaleGlmVisionImages(model, options.images) };
   }
   let endpoint = activeEndpoint.replace(/\/+$/, '');
-  // 检测是否为 Anthropic 原生协议端点（如 DeepSeek api.deepseek.com/anthropic）
-  const isAnthropicNative = endpoint.endsWith('/anthropic') || endpoint.includes('/anthropic/');
-  // 检测是否为 OpenAI Responses API 端点（/v1/responses）。
-  // serviceType 显式声明优先，其次 URL 后缀 /responses。
-  const serviceType = String(
+  let serviceType = String(
     options.serviceType || cfg.serviceType || process.env.RELAY_API_SERVICE_TYPE || ''
   ).toLowerCase();
+  // 学到值优先于卡片声明（用户显式在槽位页钉的线不动）：同端点上一轮撞过 400 后
+  // 换线成功，这里直接以学到的线开局，省掉同一失败往返。门关/无记录 → 原样。
+  // 换线重试那一轮（_wireSwapAttempted）必须尊重调用方给的线，否则会被旧学到值改回去。
+  if (options._relayProtocolSource !== 'slot' && !options._wireSwapAttempted) {
+    try {
+      const _swap = require('./wireSwapPlan');
+      if (_swap.isEnabled(process.env)) {
+        const learned = require('../endpointWireStore').getWire(endpoint);
+        if (learned && learned.wire && learned.wire !== serviceType) {
+          serviceType = learned.wire;
+        }
+      }
+    } catch {
+      /* 学到值不可用 → 保持卡片声明 */
+    }
+  }
+  // Anthropic Messages wire: URL suffix (/anthropic) or an explicit serviceType
+  // (ccSwitch card with protocol=anthropic whose base URL has no such suffix).
+  const isAnthropicNative = endpoint.endsWith('/anthropic') || endpoint.includes('/anthropic/');
+  const isAnthropic = isAnthropicNative || serviceType === 'anthropic';
+  // 检测是否为 OpenAI Responses API 端点（/v1/responses）。
+  // serviceType 显式声明优先，其次 URL 后缀 /responses。
   const isResponses =
-    !isAnthropicNative &&
+    !isAnthropic &&
     (serviceType === 'responses' ||
       endpoint.endsWith('/responses') ||
       endpoint.includes('/responses/'));
@@ -799,7 +1028,7 @@ async function _generateOnce(prompt, options = {}) {
   // is explicit; host / :method suffix is the fallback for hand-written presets.
   const _apiFormat = String(options.apiFormat || cfg.apiFormat || '').toLowerCase();
   const isGemini =
-    !isAnthropicNative &&
+    !isAnthropic &&
     !isResponses &&
     (serviceType === 'gemini' ||
       _apiFormat === 'gemini' ||
@@ -807,15 +1036,17 @@ async function _generateOnce(prompt, options = {}) {
         endpoint
       ));
   // OpenAI 兼容端点：如果路径不含 /v1，自动补全（防止 https://your-relay/chat/completions 404）
-  if (!isAnthropicNative && !isResponses && !isGemini && !endpoint.match(/\/v\d+$/)) {
+  if (!isAnthropic && !isResponses && !isGemini && !endpoint.match(/\/v\d+$/)) {
     endpoint = `${endpoint}/v1`;
   }
   // Responses 端点：若用户只给了基址，自动补 /v1/responses。
   if (isResponses && !endpoint.endsWith('/responses')) {
     endpoint = endpoint.match(/\/v\d+$/) ? `${endpoint}/responses` : `${endpoint}/v1/responses`;
   }
-  const url = isAnthropicNative
-    ? `${endpoint}/v1/messages`
+  const url = isAnthropic
+    ? endpoint.match(/\/v\d+$/)
+      ? `${endpoint}/messages`
+      : `${endpoint}/v1/messages`
     : isResponses
       ? endpoint
       : isGemini
@@ -919,7 +1150,7 @@ async function _generateOnce(prompt, options = {}) {
   const _strippedParams = new Set();
 
   let body;
-  if (isAnthropicNative) {
+  if (isAnthropic) {
     // ─── Anthropic 原生协议（DeepSeek /anthropic 端点）───
     // Delegate message building + image injection to protocol pipeline
     const pipelineResult = _anthropicHandler.buildRequestBody(prompt, {
@@ -1060,9 +1291,9 @@ async function _generateOnce(prompt, options = {}) {
           '[RELAY-REQ] url=' + url + ' model=' + model + ' streaming=' + useStream + '\n'
         );
       }
-      const res = await makeRequest(url, {
+      const res = await _impl.makeRequest(url, {
         method: 'POST',
-        headers: isAnthropicNative
+        headers: isAnthropic
           ? {
               'Content-Type': 'application/json',
               'x-api-key': activeKey,
@@ -1269,7 +1500,7 @@ async function _generateOnce(prompt, options = {}) {
         // until the 120s socket timeout. With a provider-aware detector + the
         // streamStallPolicy teardown (gate KHY_STREAM_STALL_ABORT default on), a
         // stalled stream is torn down at the 45–90s threshold → retry/failover.
-        const _staleProvider = isAnthropicNative
+        const _staleProvider = isAnthropic
           ? 'anthropic'
           : isResponses
             ? 'openai'
@@ -1298,7 +1529,7 @@ async function _generateOnce(prompt, options = {}) {
           },
         };
         let parseResult;
-        if (isAnthropicNative) {
+        if (isAnthropic) {
           parseResult = await _anthropicHandler.parseStreamResponse(
             res.stream,
             trackedOnChunk,
@@ -1373,7 +1604,7 @@ async function _generateOnce(prompt, options = {}) {
       const data = res.data;
 
       // Anthropic 原生协议：delegate to protocol pipeline
-      if (isAnthropicNative) {
+      if (isAnthropic) {
         const parsed = _anthropicHandler.parseJsonResponse(data);
         const usedModel = parsed.model || model;
         const textContent = parsed.content || '';
@@ -1569,9 +1800,12 @@ async function _generateOnce(prompt, options = {}) {
       }
 
       // OpenAI 协议非流式响应 — delegate to protocol pipeline
-      const parsed = _openaiHandler.parseJsonResponse(data);
+      const parsed = _impl.parseOpenAiJson(data);
       const usedModel = parsed.model || model;
       const toolUseBlocks = parsed.toolUseBlocks;
+      // A reasoning-only completion must enter the existing continuation path, not
+      // be reported as a successful empty end_turn.
+      const reasoningOnly = !String(parsed.content || '').trim() && !!String(parsed.thinking || '').trim();
       // Pipeline content, with fallback for non-standard providers
       const content =
         parsed.content ||
@@ -1579,6 +1813,29 @@ async function _generateOnce(prompt, options = {}) {
         data?.output?.text || // some providers use output.text
         _extractResponsesApiText(data) || // Responses API JSON shape (output[].content[].text)
         '';
+
+      if (reasoningOnly && !toolUseBlocks?.length) {
+        recordRuntimeRecovery(
+          options,
+          `Relay API returned reasoning without final text (${usedModel})`,
+          `relay_api response contained reasoning-only output from ${url}`
+        );
+        return buildSuccess('', {
+          adapter: 'relay_api',
+          provider: `Relay (${usedModel})`,
+          model: usedModel,
+          thinking: parsed.thinking,
+          stopReason: 'length',
+          tokenUsage: parsed.usage
+            ? {
+                inputTokens: parsed.usage.prompt_tokens,
+                outputTokens: parsed.usage.completion_tokens,
+                totalTokens: parsed.usage.total_tokens,
+              }
+            : null,
+          attempts: [{ provider: `Relay API (${usedModel})`, success: true }],
+        });
+      }
 
       if (toolUseBlocks && toolUseBlocks.length > 0) {
         // 通知 onChunk
@@ -1609,6 +1866,7 @@ async function _generateOnce(prompt, options = {}) {
           model: usedModel,
           toolUseBlocks,
           stopReason: 'tool_use',
+          thinking: parsed.thinking,
           tokenUsage: parsed.usage
             ? {
                 inputTokens: parsed.usage.prompt_tokens,

@@ -693,18 +693,35 @@ function _createResponsesHandler(adapterName) {
      */
     parseJsonResponse(rawResponse) {
       const { parseDirectResponse } = require('./_responsesFormat');
+      const { diagnoseMalformedToolArgs, isMalformedToolArgsDiagnosisEnabled, isUnrecoverableMalformedArgs } =
+        require('./_malformedToolArgs');
+      const diagnosisEnabled = isMalformedToolArgsDiagnosisEnabled();
       const output = Array.isArray(rawResponse?.output) ? rawResponse.output : [];
       const { textParts, functionCalls, reasoningParts } = parseDirectResponse(output);
-      const content = textParts.join('\n').trim();
-      const toolUseBlocks = functionCalls.map((fc) => {
-        let input = {};
+      // 参数彻底解析失败时不再吞成 {} 照常下发（客户端只能回一句不透明的
+      // "Invalid tool parameters"，模型看不到原因于是原样重发同一调用）。
+      // 诊断开 → 诊断文本并入 content；诊断关 → 逐字节回退旧行为（input={}）。
+      const diagnosisParts = [];
+      const toolUseBlocks = [];
+      for (const fc of functionCalls) {
+        let input;
+        let parseError = null;
         try {
           input = JSON.parse(fc.arguments);
-        } catch {
+        } catch (error) {
+          parseError = error;
+          input = null;
+        }
+        if (parseError !== null && diagnosisEnabled && isUnrecoverableMalformedArgs(input, parseError)) {
+          diagnosisParts.push(diagnoseMalformedToolArgs(fc.name, fc.arguments, parseError));
+          continue;
+        }
+        if (input === null || input === undefined) {
           input = {};
         }
-        return { type: 'tool_use', id: fc.call_id, name: fc.name, input };
-      });
+        toolUseBlocks.push({ type: 'tool_use', id: fc.call_id, name: fc.name, input });
+      }
+      const content = [...textParts, ...diagnosisParts].join('\n').trim();
       const usage = rawResponse?.usage || null;
       const thinking = reasoningParts.length > 0 ? reasoningParts.join('\n') : null;
       const stopReason = toolUseBlocks.length > 0 ? 'tool_use' : 'end_turn';

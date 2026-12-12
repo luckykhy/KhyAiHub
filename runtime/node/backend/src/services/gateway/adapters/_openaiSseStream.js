@@ -134,13 +134,18 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
       if (!enableToolCalls || !toolCallAccum || toolCallAccum.size === 0) {
         return blocks;
       }
+      const { diagnoseMalformedToolArgs, isMalformedToolArgsDiagnosisEnabled, isUnrecoverableMalformedArgs } =
+        require('./_malformedToolArgs');
+      const diagnosisEnabled = isMalformedToolArgsDiagnosisEnabled();
       const sorted = [...toolCallAccum.entries()].sort((a, b) => a[0] - b[0]);
       for (const [, tc] of sorted) {
-        let input = {};
+        let input;
+        let parseError = null;
         if (tc.arguments) {
           try {
             input = JSON.parse(tc.arguments);
-          } catch {
+          } catch (error) {
+            parseError = error;
             // Try safe JSON parse for truncated arguments
             try {
               const { safeJsonParse } = require('../safeJsonParse');
@@ -149,13 +154,29 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
               input = {};
             }
           }
+        } else {
+          input = {};
         }
-        blocks.push({
+        // 参数彻底解析失败时不再吞成 {} 照常下发（那只会换来客户端一句不透明的
+        // "Invalid tool parameters"，模型看不到原因于是原样重发同一超长调用）。
+        // 诊断开 → 改发可纠正的文本说明；诊断关 → 逐字节回退旧行为。
+        if (parseError !== null && diagnosisEnabled && isUnrecoverableMalformedArgs(input, parseError)) {
+          const diagnosis = diagnoseMalformedToolArgs(tc.name, tc.arguments, parseError);
+          content += (content ? '\n' : '') + diagnosis;
+          _safeOnChunk({ type: 'text', text: diagnosis });
+          continue;
+        }
+        if (input === null || input === undefined) {
+          input = {};
+        }
+        const block = {
           type: 'tool_use',
           id: tc.id || `tool_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           name: tc.name,
           input,
-        });
+        };
+        blocks.push(block);
+        _safeOnChunk(block);
       }
       return blocks;
     };
@@ -257,24 +278,38 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
                   arguments: '',
                 });
               }
-              if (onChunk && obj.item.name) {
-                _safeOnChunk({
-                  type: 'tool_use',
-                  name: obj.item.name,
-                  id: obj.item.call_id || obj.item.id || '',
-                });
-              }
             }
           } else if (
-            obj.type === 'response.function_call_arguments.delta' &&
+            (obj.type === 'response.function_call_arguments.delta' ||
+              obj.type === 'response.function_call_arguments.done') &&
             enableToolCalls &&
             toolCallAccum
           ) {
-            // Accumulate function-call argument fragments
             const fcEntry =
               toolCallAccum.get(obj.output_index ?? 0) || [...toolCallAccum.values()].pop();
             if (fcEntry && typeof obj.delta === 'string') {
               fcEntry.arguments += obj.delta;
+            } else if (fcEntry && typeof obj.arguments === 'string') {
+              fcEntry.arguments = obj.arguments;
+            }
+          } else if (
+            obj.type === 'response.output_item.done' &&
+            enableToolCalls &&
+            toolCallAccum &&
+            obj.item?.type === 'function_call'
+          ) {
+            const fcIdx = obj.output_index ?? 0;
+            const fcEntry = toolCallAccum.get(fcIdx);
+            if (fcEntry) {
+              if (obj.item.call_id || obj.item.id) {
+                fcEntry.id = obj.item.call_id || obj.item.id;
+              }
+              if (obj.item.name) {
+                fcEntry.name = obj.item.name;
+              }
+              if (typeof obj.item.arguments === 'string') {
+                fcEntry.arguments = obj.item.arguments;
+              }
             }
           } else if (
             (obj.type === 'response.completed' ||
@@ -344,9 +379,6 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
               accum.arguments += tc.function.arguments;
             }
 
-            if (onChunk && tc.function?.name) {
-              _safeOnChunk({ type: 'tool_use', name: tc.function.name, id: tc.id || accum.id });
-            }
           }
         }
       }

@@ -34,6 +34,7 @@ const claudeAdapter = require('./adapters/claudeAdapter');
 const clipboardRelayAdapter = require('./adapters/clipboardRelayAdapter');
 const cliToolAdapter = require('./adapters/cliToolAdapter');
 const codexAdapter = require('./adapters/codexAdapter');
+const commandCodeAdapter = require('./adapters/commandCodeAdapter');
 const cursorAdapter = require('./adapters/cursorAdapter');
 const kiroAdapter = require('./adapters/kiroAdapter');
 const localLLMAdapter = require('./adapters/localLLMAdapter');
@@ -1911,6 +1912,59 @@ function extractImageOcrDetails(images, { maxImages = 3, maxChars = 1200 } = {})
   return details;
 }
 
+// 异步版 OCR 兜底：与 extractImageOcrDetails 同逻辑，但用 async/await 调用
+// ocrSnippetService 的异步入口，避免在 async 上下文里用 spawnSync 阻塞事件循环。
+async function extractImageOcrDetailsAsync(images, { maxImages = 3, maxChars = 1200 } = {}) {
+  const details = [];
+  if (!Array.isArray(images) || images.length === 0) {
+    return details;
+  }
+  let ocrSnippet;
+  let imageService;
+  try {
+    ocrSnippet = require('../ocrSnippetService');
+    imageService = require('../imageService');
+  } catch {
+    return details;
+  }
+  for (const img of images.slice(0, maxImages)) {
+    let ocrResult = null;
+    if (img && img._filePath) {
+      ocrResult = await ocrSnippet.extractImageOcrSnippetAsync(img._filePath, img.mimeType || 'image/png', {
+        maxChars,
+      });
+    } else if (img && (img.base64 || img.dataUrl)) {
+      const tmpPath = imageService.saveBase64ToTemp(
+        img.base64 || img.dataUrl,
+        img.mimeType || 'image/png'
+      );
+      if (tmpPath) {
+        ocrResult = await ocrSnippet.extractImageOcrSnippetAsync(tmpPath, img.mimeType || 'image/png', {
+          maxChars,
+        });
+        try {
+          await require('fs').promises.unlink(tmpPath);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (ocrResult && ocrResult.success && ocrResult.text) {
+      details.push({
+        text: ocrResult.text,
+        confidence: Number(ocrResult.confidence) || 0,
+        needsAiFallback: ocrResult.needsAiFallback === true,
+        truncated: ocrResult.truncated === true,
+        lang: ocrResult.lang || '',
+        requestedLang: ocrResult.requestedLang || '',
+        orientationCorrected: Number(ocrResult.orientationCorrected) || 0,
+        upscaledFactor: Number(ocrResult.upscaledFactor) || 0,
+      });
+    }
+  }
+  return details;
+}
+
 // 向后兼容薄封装:老调用方(rate-limit 兜底等)只要文本数组。委托 extractImageOcrDetails
 // 取 text 字段,输出与旧实现逐字节等价(同样的 success && text 过滤、同样的顺序)。
 function extractImageOcrTexts(images, opts) {
@@ -2240,6 +2294,11 @@ class AIGateway {
       { key: 'claude', adapter: claudeAdapter, priority: 3, enabled: true },
       { key: 'codex', adapter: codexAdapter, priority: 4, enabled: true },
       { key: 'api', adapter: apiAdapter, priority: 5, enabled: true },
+      // Command Code（订阅制 CLI 指挥）。适配器 2026-12 就写好了，但一直没进这张表：
+      // 文件头注释写着「see aiGateway _adapters」，而这里没有对应行，于是 getStatus /
+      // testAdapter / generateWithAdapter 按 key 查表全部落空 —— 用户装了、登录了、
+      // 配置了模型，选择器里也一条都出不来。优先级 6 的空位就是它。
+      { key: 'commandcode', adapter: commandCodeAdapter, priority: 6, enabled: true },
       // ── IDE bridge（依赖 IDE 进程，次可靠）──
       { key: 'vscode', adapter: vscodeAdapter, priority: 7, enabled: true },
       { key: 'warp', adapter: warpAdapter, priority: 8, enabled: true },
@@ -2669,7 +2728,7 @@ setAiGatewayGenerateMethodDeps({
     _resolveCodexChineseRecoveryRetryBudget,
     _shouldAutoRecoverCodexChineseMismatch,
   },
-  ocrRescue: { _appendVisionKeyOffer, extractImageOcrDetails, tryRateLimitOcrRescue },
+  ocrRescue: { _appendVisionKeyOffer, extractImageOcrDetails, extractImageOcrDetailsAsync, tryRateLimitOcrRescue },
   diagnostics: { _advDiag, _modelSwitch, _traceAudit },
 });
 const gateway = new AIGateway();
@@ -2719,7 +2778,27 @@ module.exports.getCapabilityRegistry = () => gateway._capabilityRegistry;
 module.exports.createGateway = (options = {}) => new AIGateway(options);
 // 暴露「同 provider 兄弟模型」枚举,供 imageOcr 工具判定是否存在可用视觉模型(SSOT
 // 复用,避免在工具里另写一份 provider/pool 解析)。纯函数,无副作用。
-module.exports.collectProviderSiblingModels = collectProviderSiblingModels;
+module.exports.routingGroups = require('./routingGroups');
+module.exports.privacyMasking = require('./privacyMasking');
+module.exports.intentRouting = require('./intentRouting');
+module.exports.usageQuota = require('./usageQuota');
+module.exports.pluginMiddleware = require('./pluginMiddleware');
+module.exports.libraryWriter = require('./libraryWriter');
+module.exports.webSearchOrchestrator = require('./webSearchOrchestrator');
+module.exports.protocolTranslator = require('./protocolTranslator');
+module.exports.accountPool = require('./accountPool');
+module.exports.remoteSync = require('./remoteSync');
+module.exports.agentUpdater = require('./agentUpdater');
+module.exports.atomicConfig = require('./atomicConfig');
+module.exports.sessionCarryover = require('./sessionCarryover');
+module.exports.fastTools = require('./fastTools');
+module.exports.memoryDiscipline = require('./memoryDiscipline');
+module.exports.mcpRouter = require('./mcpRouter');
+module.exports.libraryFormats = require('./libraryFormats');
+module.exports.subscriptionBridge = require('./subscriptionBridge');
+module.exports.artifacts = require('./artifacts');
+module.exports.tuiDriving = require('./tuiDriving');
+module.exports.gatewayInsights = require('./gatewayInsights');
 
 // Publish generate() through the zero-dependency provider sink so best-effort
 // callers (e.g. opt-in session-trace LLM compression) can reach it without

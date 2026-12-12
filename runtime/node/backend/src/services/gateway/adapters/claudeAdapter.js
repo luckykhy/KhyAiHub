@@ -2227,6 +2227,19 @@ async function runClaudeAttempt({
 // Eliminates CLI subprocess overhead (~5s startup + control_request protocol).
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * 直连模式不经 effectiveToolSurface，名字长度/数量/schema 体积在这里单独适配一次。
+ * fail-soft：适配失败就原样发，别让工具表构建拖垮整轮请求。
+ */
+function _fitWireToolDefs(defs, apiFormat) {
+  try {
+    const { fitToolDefs } = require('../../tool/toolWireFit');
+    return fitToolDefs(defs, { apiFormat }).defs;
+  } catch {
+    return defs;
+  }
+}
+
 function buildDirectToolDefs(opts = {}) {
   // defer_loading 存根与 tool_search 私有 server tool 只对官方 Anthropic 端点有意义：
   // 服务端要能按需回填完整 schema。中转端点两者都不认（收到即 400，而
@@ -2303,7 +2316,7 @@ function buildDirectToolDefs(opts = {}) {
       );
     }
 
-    return defs;
+    return _fitWireToolDefs(defs, 'anthropic');
   } catch {
     // Fallback: hardcoded core tools (no deferral) when registry unavailable
     return [

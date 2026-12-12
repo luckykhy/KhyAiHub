@@ -300,6 +300,11 @@ const AIGatewayCooldownMethods = {
     );
     const now = Date.now();
     const sanitizedError = _sanitizeFailureMessage(error || 'unknown error');
+    if (process.env.KHY_GATEWAY_DEBUG === '1') {
+      console.error(
+        `[adapter-failure] adapter=${adapterKey} type=${normalizedType} model=${failedModel || '-'} error=${sanitizedError.slice(0, 160)}`,
+      );
+    }
     const previousLocalFailures = Number(this._adapterFailures[adapterKey] || 0);
 
     // Keep local mirror hot immediately (before any async I/O) so fast-fail
@@ -479,12 +484,16 @@ const AIGatewayCooldownMethods = {
   },
 
   async _clearAdapterFailure(adapterKey, meta = null) {
+    if (process.env.KHY_GATEWAY_DEBUG === '1') {
+      console.error(`[adapter-clear] adapter=${adapterKey} model=${(meta && meta.model) || '-'}`);
+    }
     // UCB bandit: a recovery/success outcome (no latency sample here → neutral
     // speed credit). No-op while UCB routing is disabled.
     this._recordAdapterOutcome(adapterKey, { success: true, at: Date.now() });
 
     // [DESIGN-ARCH-162] 模型粒度账本:带 model 标记的成功清该 (adapter, model) 的
-    // broken/tripped 记录;不带 → 只做既有通道级清除(additive,旧调用点行为不变)。
+    // broken/tripped 记录;带 latencyMs 时同时喂延迟 EWMA(只统计成功往返,供软排序)。
+    // 不带 model → 只做既有通道级清除(additive,旧调用点行为不变)。
     try {
       const okModel = meta && typeof meta === 'object' ? String(meta.model || '').trim() : '';
       if (okModel) {
@@ -494,6 +503,7 @@ const AIGatewayCooldownMethods = {
             adapter: adapterKey,
             model: okModel,
             outcome: 'success',
+            latencyMs: Number(meta && meta.latencyMs),
           });
         }
       }

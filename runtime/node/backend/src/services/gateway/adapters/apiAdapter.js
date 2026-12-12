@@ -5,7 +5,7 @@
 const { fetchWithTimeout } = require('../../fetchTimeout');
 const urlSafety = require('../../urlSafety');
 const { createAdapterRuntimeDiagnosticsStore } = require('../runtimeDiagnosticsStore');
-const { fetchUpstreamModels, buildProxyDispatcher } = require('../upstreamModelProbe');
+const { probeUpstreamModels, buildProxyDispatcher } = require('../upstreamModelProbe');
 const { createRequestContext } = require('../../familyRequestContext');
 const { allowsModel, allowsProvider } = require('../familyCandidatePolicy');
 
@@ -880,6 +880,110 @@ async function generate(prompt, rawOptions = {}) {
 }
 
 /**
+ * cc-switch 卡片池 → 卡片（显示名 / 协议 / 静态清单）。
+ * `cc_switch_<id>` 与旧名 `cc-switch:<id>` 两个键都登记：落盘文件里两代命名共存
+ * （见 apiKeyPool 的 `_poolProviderAliases`）。卡片库读不到就返回空表，调用方
+ * 退回「池名当显示名」——不影响模型清单。
+ */
+function _ccSwitchCardsByPool() {
+  const out = new Map();
+  try {
+    const store = require('../../domain/config/ccSwitch/store');
+    const { cardPoolProvider, legacyCardPoolProvider } = require('../../domain/config/ccSwitch/constants');
+    for (const card of store.listCards() || []) {
+      if (!card || !card.id) {
+        continue;
+      }
+      const entry = {
+        name: String(card.name || '').trim() || cardPoolProvider(card.id),
+        protocol: String(card.protocol || 'openai').toLowerCase(),
+        models: Array.isArray(card.models) ? card.models : [],
+      };
+      out.set(cardPoolProvider(card.id), entry);
+      out.set(legacyCardPoolProvider(card.id), entry);
+    }
+  } catch {
+    /* 卡片库不可用 → 空表 */
+  }
+  return out;
+}
+
+/**
+ * 被 cc_slot_protocols.json 钉住协议覆盖的池。这些池的路由名是覆盖键的一部分，
+ * 合并就不该碰它们。
+ */
+function _slotOverriddenPools() {
+  try {
+    return require('../slotProtocols').listOverriddenPools();
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * 池端点的归一张量表——只用来给「同端点池」分组，不改任何请求 URL。
+ * 不是合法 http(s) 地址返回 ''：cc-switch 导入的历史池里躺着 `u` / `v` 这种端点值，
+ * 拿它发请求只会抛，分组时更不能把两坨脏值当成同一家。
+ */
+function _poolEndpointKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) {
+    return '';
+  }
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    return '';
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    return '';
+  }
+  const pathname = u.pathname.replace(/\/+$/, '');
+  return `${u.protocol}//${u.hostname.toLowerCase()}${u.port ? `:${u.port}` : ''}${pathname}`;
+}
+
+/**
+ * 是不是 OpenCode Zen 的端点。免费层过滤按端点认，不按池名：zen 的协议变体池
+ * （-chat / -messages / cc-switch 卡片池）端点相同、池名不同。
+ */
+function _isZenEndpoint(endpoint) {
+  return _poolEndpointKey(endpoint) === 'https://opencode.ai/zen/v1';
+}
+
+/**
+ * 同端点组里挑一个池当路由名：静态清单多的优先（远端抖动时它兜得住），
+ * 其次已建卡的（有名字、有 contextWindow），最后名字短的。纯排序，无副作用。
+ */
+function _pickPoolForGroup(members) {
+  const staticCount = (m) => (m.pp.staticModels || []).length;
+  // cc-switch 卡片池名是 `<namespace>_<cardId>`，卡片一删一建 id 就变；普通池名是
+  // 用户自己起的，更稳。同等条件下让普通池当路由名。
+  const isCardPool = (m) => /^(cc_switch_|cc-switch:)/i.test(String(m.pp.poolKey || ''));
+  return members.slice().sort((a, b) => {
+    if (Boolean(a.pp.isCustom) !== Boolean(b.pp.isCustom)) {
+      return a.pp.isCustom ? -1 : 1;
+    }
+    if (isCardPool(a) !== isCardPool(b)) {
+      return isCardPool(a) ? 1 : -1;
+    }
+    // 池名短的先：协议/协议变体池都是「基础池名 + 修饰后缀」（opencode-zen 与
+    // opencode-zen-messages），基础池才是这家对外的规范名，也是内置通道腿
+    // `${provider}:${model}` 对得上的那个键。
+    if (a.pp.poolKey.length !== b.pp.poolKey.length) {
+      return a.pp.poolKey.length - b.pp.poolKey.length;
+    }
+    if (staticCount(a) !== staticCount(b)) {
+      return staticCount(b) - staticCount(a);
+    }
+    if (a.pp.name.length !== b.pp.name.length) {
+      return a.pp.name.length - b.pp.name.length;
+    }
+    return String(a.pp.poolKey).localeCompare(String(b.pp.poolKey));
+  })[0];
+}
+
+/**
  * List available API models in provider-scoped form:
  *   openai:gpt-4o-mini
  *   anthropic:claude-sonnet-4-6
@@ -934,6 +1038,8 @@ async function listModels() {
         poolKey: cp.poolKey,
         name: cp.name,
         staticModels: cp.models || [],
+        // 合并分组要认协议：同一 baseUrl 上 openai 线与 anthropic 线是两条路。
+        protocol: String(cp.serviceType || 'openai').toLowerCase(),
         // Optional provider-level metadata defaults ({ contextWindow, maxOutputTokens })
         // from customProviderRegistry — absent for most providers (fail-soft).
         defaults: cp.defaults && typeof cp.defaults === 'object' ? cp.defaults : null,
@@ -956,70 +1062,188 @@ async function listModels() {
       } catch {
         /* fail-soft: keep base */
       }
-      poolProviders.push({ poolKey, name: poolKey, staticModels, isCustom: false });
+      poolProviders.push({ poolKey, name: poolKey, staticModels, protocol: 'openai', isCustom: false });
     }
 
-    // 并行获取所有 provider 的远端模型列表
+    // cc-switch 卡片池（`cc_switch_<cardId>`，旧名 `cc-switch:<cardId>`）在
+    // customProviderRegistry 里没有条目，池名就这么一路当显示名进了选择器——用户看到的
+    // 「提供商」是 `cc_switch_c_0663ed3010` 这种谁也认不出的串。名字、协议、静态清单都在
+    // <dataHome>/cc_switch.json 的卡片里，从那儿取；取不到就保持池名（比抛错好）。
+    const cardsByPool = _ccSwitchCardsByPool();
+    for (const pp of poolProviders) {
+      const card = cardsByPool.get(pp.poolKey);
+      if (!card) {
+        continue;
+      }
+      pp.protocol = card.protocol;
+      // 同一端点的两家可能只差协议（如 tierflow 的 openai 池与 anthropic 卡片池），
+      // 名字一样就分不出来，非 openai 的一侧把协议缀在名字上。
+      pp.name =
+        card.protocol && card.protocol !== 'openai' ? `${card.name}（${card.protocol}）` : card.name;
+      if (pp.staticModels.length === 0 && card.models.length > 0) {
+        pp.staticModels = card.models.slice();
+      }
+    }
+
+    // 协议是被并进哪一组的前提：同一个 baseUrl 上 openai 线与 anthropic 线是两条路，
+    // 合成一组等于把其中一条的请求打到另一条协议上。
+    const overriddenPools = _slotOverriddenPools();
+
+    // 每个池只 pick 一次：下面分组、探测、兜底都复用这条记录。pick 会推进轮询游标
+    // 并计一次 totalRequests，调两遍等于让两个 key 都算「用过」，轮询从此错位。
+    const probed = poolProviders.map((pp) => ({ pp, picked: pool.pick(pp.poolKey) }));
+
+    // 同端点池合并。cc-switch 导入的池与手工卡片经常指同一个 baseUrl：`commandcode`
+    // 与 `commandcode-free` 都是 api.commandcode.ai/provider/v1，远端 /v1/models 吐
+    // 同一份 116 条，列表里就出现两组一模一样的模型，用户无从判断该选哪个。
+    // 按「归一化端点 + 协议」分组，组内只出一组行（池和 key 都保留，只是列表层面去重）。
+    const endpointGroups = new Map();
+    const endpointless = [];
+    for (const item of probed) {
+      const key = _poolEndpointKey(item.picked && item.picked.endpoint);
+      if (!key) {
+        endpointless.push(item);
+        continue;
+      }
+      // 被 cc_slot_protocols.json 钉住协议覆盖的池不合并：覆盖键是
+      // `api:<pool>:<model>`，并进别的组等于换掉路由名，覆盖就跟不上了。
+      const pinned = overriddenPools.has(item.pp.poolKey);
+      const groupKey = pinned ? `pool:${item.pp.poolKey}` : `${key}|${item.pp.protocol || 'openai'}`;
+      if (!endpointGroups.has(groupKey)) {
+        endpointGroups.set(groupKey, { members: [] });
+      }
+      endpointGroups.get(groupKey).members.push(item);
+    }
+    const groups = [...endpointGroups.values()].map((g) => {
+      const primary = _pickPoolForGroup(g.members);
+      return {
+        members: g.members,
+        primary,
+        zen: _isZenEndpoint(primary.picked && primary.picked.endpoint),
+      };
+    });
+
+    // 组内按成员顺序试 key：主池探测空（端点临时 5xx、key 被限流）时换成员再试一次。
+    // 这是合并的另一半好处——同端点的两把 key 互为兜底。
     const remoteResults = await Promise.allSettled(
-      poolProviders.map(async (pp) => {
-        const picked = pool.pick(pp.poolKey);
-        if (!picked || !picked.endpoint) {
-          return { poolKey: pp.poolKey, models: null };
+      groups.map(async (g) => {
+        let lastFailure = '';
+        for (const member of g.members) {
+          const picked = member.picked;
+          if (!picked || !picked.endpoint) {
+            continue;
+          }
+          // picked.proxy 已随 pool.pick() 返回（如 Agnes 走配置代理）；透传给远端探测，
+          // 否则 Agnes 模型列表探测退回直连，会被 reset。
+          const probe = await _probePoolModels(picked.endpoint, picked.key, picked.proxy);
+          // pick 不算真正的请求，回退 counter
+          pool.markSuccess(picked.keyId);
+          if (probe.models && probe.models.length > 0) {
+            return { groupKey: g.primary.pp.poolKey, models: probe.models };
+          }
+          // 失败原因留给占位行：401 是 key 废了、404 是少了 /v1、连不上是端点写错，
+          // 三种要改的地方完全不同，只说「没拿到清单」等于没说。
+          lastFailure = _describeProbeFailure(probe);
         }
-        // picked.proxy 已随 pool.pick() 返回（如 Agnes 走配置代理）；透传给远端探测，
-        // 否则 Agnes 模型列表探测退回直连，会被 reset。
-        const models = await _fetchRemoteModels(picked.endpoint, picked.key, picked.proxy);
-        // pick 不算真正的请求，回退 counter
-        pool.markSuccess(picked.keyId);
-        return { poolKey: pp.poolKey, models };
+        return { groupKey: g.primary.pp.poolKey, models: null, failure: lastFailure };
       })
     );
     const remoteModelMap = {};
+    const remoteFailureMap = {};
     for (const r of remoteResults) {
-      if (r.status === 'fulfilled' && r.value?.models) {
-        remoteModelMap[r.value.poolKey] = r.value.models;
+      if (r.status === 'fulfilled' && r.value) {
+        if (r.value.models) {
+          remoteModelMap[r.value.groupKey] = r.value.models;
+        }
+        if (r.value.failure) {
+          remoteFailureMap[r.value.groupKey] = r.value.failure;
+        }
       }
     }
 
-    for (const pp of poolProviders) {
-      const remoteModels = remoteModelMap[pp.poolKey];
-      let models =
-        remoteModels && remoteModels.length > 0
-          ? remoteModels
-          : pp.staticModels.length > 0
-            ? pp.staticModels
-            : defaultModelMap[pp.poolKey]
-              ? [defaultModelMap[pp.poolKey]]
-              : [];
-      // 智谱 glm 池:远端 /v1/models 常不完整枚举免费模型(尤其 glm-4.6v-flash 视觉模型),
-      // 上面「非空则优先远端」会把静态免费集整个覆盖掉 → 免费视觉模型在列表里消失。这里对最终
-      // models 再做一次并集补齐(augmentGlmPoolModels:门控 KHY_ZHIPU_FREE_MODELS、去重、fail-soft;
-      // 非 glm/门关/异常 → 原样返回,逐字节回退),保证配好 glm key 后免费视觉模型稳定可见。
-      try {
-        models = require('../zhipuFreeModels').augmentGlmPoolModels(pp.poolKey, models);
-      } catch {
-        /* keep */
-      }
-      // OpenCode Zen: 只展示 *-free。远端 /v1/models 目录混有需付费 key 的 401 模型名,
-      // 静态注册表也可能残留 —— 列表出口统一过滤,免鉴权池不出现不可用付费模型。
-      if (pp.poolKey === 'opencode-zen') {
+    // 组内成员的模型清单取并集：合并前两个池各登记过不同的静态模型（免费层常多几个），
+    // 远端不吐时只能靠静态清单，谁都不能丢。每条记住来源池，contextWindow 这类
+    // provider 默认值才不会串台。
+    const groupPlans = groups.map((g) => {
+      const primary = g.primary.pp;
+      const remoteModels = remoteModelMap[primary.poolKey];
+      const seenMid = new Set();
+      const models = [];
+      for (const member of g.members) {
+        const pp = member.pp;
+        let list =
+          remoteModels && remoteModels.length > 0
+            ? remoteModels
+            : pp.staticModels.length > 0
+              ? pp.staticModels
+              : defaultModelMap[pp.poolKey]
+                ? [defaultModelMap[pp.poolKey]]
+                : [];
+        // 智谱 glm 池:远端 /v1/models 常不完整枚举免费模型(尤其 glm-4.6v-flash 视觉模型),
+        // 上面「非空则优先远端」会把静态免费集整个覆盖掉 → 免费视觉模型在列表里消失。这里对最终
+        // models 再做一次并集补齐(augmentGlmPoolModels:门控 KHY_ZHIPU_FREE_MODELS、去重、fail-soft;
+        // 非 glm/门关/异常 → 原样返回,逐字节回退),保证配好 glm key 后免费视觉模型稳定可见。
         try {
-          models = require('../../zenGatekeeper').filterFreeZenModels(models);
+          list = require('../zhipuFreeModels').augmentGlmPoolModels(pp.poolKey, list);
         } catch {
-          /* fail-soft: keep unfiltered */
+          /* keep */
+        }
+        // OpenCode Zen: 只展示 *-free。远端 /v1/models 目录混有需付费 key 的 401 模型名,
+        // 静态注册表也可能残留 —— 列表出口统一过滤,免鉴权池不出现不可用付费模型。
+        // 按端点判定而不是按池名: zen 的协议变体池(-chat / -messages / cc-switch 卡片池)
+        // 端点相同、名字不同, 只认 `opencode-zen` 就会把 116 条付费模型整批漏进列表。
+        if (g.zen) {
+          try {
+            list = require('../../zenGatekeeper').filterFreeZenModels(list);
+          } catch {
+            /* fail-soft: keep unfiltered */
+          }
+        }
+        for (const entry of list) {
+          const mid = typeof entry === 'string' ? entry : entry.id;
+          if (!mid || seenMid.has(mid)) {
+            continue;
+          }
+          seenMid.add(mid);
+          models.push({ entry, defaults: pp.defaults || null });
         }
       }
-      for (const entry of models) {
+      // 被并进来的池名写进描述：合并只发生在列表层，`khy keys` 里它们照旧各自一行，
+      // 用户点开还看得见自己的 key 落在哪。
+      const absorbed = g.members.map((m) => m.pp.name).filter((n) => n !== primary.name);
+      return { pp: primary, models, absorbed, zen: g.zen };
+    });
+
+    // 端点是 `u` / `v` 这类脏值的池：请求层连 URL 都拼不出来，可它在池列表里有 key，
+    // 用户会以为自己配好了。给一行标灰说明端点是坏的，别静默吞掉。
+    for (const item of endpointless) {
+      const rawEndpoint = String((item.picked && item.picked.endpoint) || '').trim();
+      const keyRow = (pool.listAvailableKeys(item.pp.poolKey) || [])[0] || {};
+      const label = String(keyRow.label || '').trim();
+      rows.push({
+        id: `pool:${item.pp.poolKey}:__invalid_endpoint__`,
+        name: `${label || item.pp.name}（端点无效）`,
+        provider: 'api',
+        description: rawEndpoint
+          ? `端点是 "${rawEndpoint}"，不是合法的 http(s) 地址，请求发不出去`
+          : '池里没有可用端点，请求发不出去',
+        disabled: true,
+        upstreamProvider: label || item.pp.name,
+      });
+    }
+
+    for (const { pp, models, absorbed, zen } of groupPlans) {
+      for (const { entry, defaults } of models) {
         const mid = typeof entry === 'string' ? entry : entry.id;
         const ctxW =
           typeof entry === 'object'
-            ? entry.contextWindow || (pp.defaults && pp.defaults.contextWindow) || 0
-            : (pp.defaults && pp.defaults.contextWindow) || 0;
+            ? entry.contextWindow || (defaults && defaults.contextWindow) || 0
+            : (defaults && defaults.contextWindow) || 0;
         // Model output limit: per-model value first, then provider default (fail-soft).
         const maxOut =
           typeof entry === 'object'
-            ? entry.maxOutputTokens || (pp.defaults && pp.defaults.maxOutputTokens) || 0
-            : (pp.defaults && pp.defaults.maxOutputTokens) || 0;
+            ? entry.maxOutputTokens || (defaults && defaults.maxOutputTokens) || 0
+            : (defaults && defaults.maxOutputTokens) || 0;
         const id = `api:${pp.poolKey}:${mid}`;
         if (seen.has(id)) {
           continue;
@@ -1029,7 +1253,7 @@ async function listModels() {
         // 再追加近期稳定度打标(P3.1),让用户在选中之前就知道哪个免费模型抖。
         // 门关/异常 → 只剩 SLA 短标记,打标失败不影响列表。
         let _desc = `Pool provider: ${pp.name}`;
-        if (pp.poolKey === 'opencode-zen') {
+        if (zen) {
           _desc = `${_desc} · 免费层无 SLA`;
           try {
             const st = require('../../zenModelStability').classify(mid);
@@ -1040,6 +1264,11 @@ async function listModels() {
             /* fail-soft: 无打标不影响列表 */
           }
         }
+        // 同端点被并进来的池名列在这里：列表只出一组，但用户还看得见
+        // 「(Free) 那池的模型也在这组里」。
+        if (absorbed.length > 0) {
+          _desc = `${_desc} · 同端点合并 ${absorbed.join(' / ')}`;
+        }
         rows.push({
           id,
           name: `${pp.name} / ${mid}`,
@@ -1049,6 +1278,23 @@ async function listModels() {
           upstreamProvider: pp.name,
           ...(ctxW > 0 ? { contextWindow: ctxW } : {}),
           ...(maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        });
+      }
+      if (models.length === 0) {
+        // 有 key 却一个模型都拿不到：端点不吐 /v1/models，又没登记卡片给静态清单。
+        // 静默跳过会让这家在提供商列表里彻底消失（cc-switch 导入的池全中此招），
+        // 用户只看到「我明明配了凭据却找不到」。留一行禁用占位，把缺失本身显示出来。
+        // id 不用三段式 api:<pool>:<model>，免得被当成可路由模型发出去。
+        const keyRow = (pool.listAvailableKeys(pp.poolKey) || [])[0] || {};
+        const label = String(keyRow.label || '').trim();
+        const failure = remoteFailureMap[pp.poolKey] || '';
+        rows.push({
+          id: `pool:${pp.poolKey}:__no_models__`,
+          name: `${label || pp.name}（无模型清单）`,
+          provider: 'api',
+          description: `密钥池有 key，但 ${String(keyRow.endpoint || '该端点')} 没给出模型列表，也没有登记卡片提供静态清单${failure ? `（${failure}）` : ''}`,
+          disabled: true,
+          upstreamProvider: label || pp.name,
         });
       }
     }
@@ -1156,14 +1402,44 @@ function destroy() {
 }
 
 /**
- * 调用 OpenAI-compatible /v1/models 获取远端可用模型 ID 列表。
- * 超时 5s，失败返回 null（调用方回退到静态列表）。
+ * 调用 OpenAI-compatible /v1/models 获取远端可用模型 ID 列表，**带诊断**。
  *
- * Delegates to the single-source upstreamModelProbe so probe semantics stay
- * identical across the admin adapter and the per-user detection service.
+ * 与探测层的单一口子 probeUpstreamModels 同源（URL 构造 / 头 / 代理 / 超时都不另起一套）；
+ * 区别只在失败时把 HTTP 状态码带回来：占位行要能说清是 key 废了（401）、少了 /v1（404）
+ * 还是端点连不上，否则用户拿到「没有模型清单」也只能干瞪眼。
+ *
+ * @returns {Promise<{models:Array|null, status:number, error:string}>}
  */
-async function _fetchRemoteModels(endpoint, apiKey, proxyUrl) {
-  return fetchUpstreamModels({ endpoint, apiKey, apiFormat: 'openai', proxyUrl });
+async function _probePoolModels(endpoint, apiKey, proxyUrl) {
+  try {
+    const probe = await probeUpstreamModels({ endpoint, apiKey, apiFormat: 'openai', proxyUrl });
+    return {
+      models: probe.ok ? probe.models : null,
+      status: probe.status || 0,
+      error: probe.error || '',
+    };
+  } catch (e) {
+    return { models: null, status: 0, error: String((e && e.message) || 'probe_failed') };
+  }
+}
+
+/** 占位行里那一句失败原因的人话版本。 */
+function _describeProbeFailure(probe) {
+  const status = (probe && probe.status) || 0;
+  if (status === 401 || status === 403) {
+    return `端点拒绝了这把 key（HTTP ${status}），去密钥页换一把`;
+  }
+  if (status === 404) {
+    return '端点没有 /models 接口（HTTP 404），OpenAI 兼容地址通常要带 /v1';
+  }
+  if (status > 0) {
+    return `端点返回 HTTP ${status}`;
+  }
+  const err = String((probe && probe.error) || '');
+  if (err === 'invalid_endpoint') {
+    return '端点地址拼不出模型清单 URL';
+  }
+  return err ? `端点连不上（${err}）` : '端点连不上';
 }
 
 module.exports = {
