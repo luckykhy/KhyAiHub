@@ -32,7 +32,7 @@ const { Static } = inkRuntime.get();
 
 const Topbar = require('./Topbar');
 const Transcript = require('./Transcript');
-const ToolLines = require('./ToolLines');
+const ToolLines = require('./toolLinesHybrid');
 const TaskListPanel = require('./TaskListPanel');
 const CompletionMenu = require('./CompletionMenu');
 const Spinner = require('./Spinner');
@@ -390,6 +390,9 @@ function buildSidebarLines(data = {}) {
       const color = todo.done ? '#3fb950' : todo.running ? '#58a6ff' : '#484f58';
       lines.push({ text: `  ${mark} ${todo.text || todo}`, color });
     }
+    if (todos.length > 8) {
+      lines.push({ text: `  …还有 ${todos.length - 8} 条待办未显示`, color: '#8b949e', dim: true });
+    }
     lines.push(sep());
   }
 
@@ -439,6 +442,9 @@ function buildSidebarLines(data = {}) {
     lines.push({ text: `通知 ${notifications.length} 条`, color: '#8b949e' });
     for (const n of notifications.slice(0, 3)) {
       lines.push({ text: t(String(n.title || n)), color: '#8b949e' });
+    }
+    if (notifications.length > 3) {
+      lines.push({ text: `…还有 ${notifications.length - 3} 条通知未显示`, color: '#8b949e', dim: true });
     }
     lines.push(sep());
   }

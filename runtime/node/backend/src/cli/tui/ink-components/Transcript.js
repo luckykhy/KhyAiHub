@@ -11,10 +11,12 @@ const React = require('react');
 const { buildThinkingSummary, buildThinkingHeader } = require('../../thinkingDuration');
 const { effectiveCols } = require('../effectiveCols');
 const inkRuntime = require('../inkRuntime');
+// 持久化 timeline 的适配器与 `khy resume` 重放共用同一真源（纯叶子）。
+const { adaptPersistedTimeline } = require('../persistedTimeline');
 
 const ProcessGroup = require('./ProcessGroup');
 const { sectionGapEnabled } = require('./sectionGap');
-const ToolLines = require('./ToolLines');
+const ToolLines = require('./toolLinesHybrid');
 const { AttachmentChips } = require('./AttachmentChips');
 const { collapseLongUserMessage } = require('./userMessageCollapse');
 // 用户消息的底色 / 字色 / 总闸收敛到单一真源(leaf),两条 TUI 转录路径共用,见其头部。
@@ -317,75 +319,8 @@ function buildUserMessageBox(content, { cols = 80 } = {}) {
   });
 }
 
-/**
- * Adapt a PERSISTED turn timeline (msg._timeline, the light projection written
- * by queryBridgeTimeline.buildTurnArtifacts) into the live-timeline shape that
- * ProcessGroup.groupTimeline understands. Pure & fail-soft: any unexpected
- * shape → null → the caller keeps the legacy render path byte-identical.
- *
- * Persisted entries: {type:'text',text} | {type:'thinking',text,durationMs?} |
- * {type:'tools',tools:[{name,paramsSummary,status}]}. groupTimeline only
- * recognises per-tool {type:'tool',tool} entries, so each persisted group is
- * EXPANDED back into consecutive tool entries; each light descriptor becomes a
- * render-ready pseudo tool (paramsSummary → input string; status → a result
- * object so the row shows ✓/✗ instead of a forever-pending ◆). durationMs and
- * error text are joined IN ORDER from msg._toolCalls with a name guard — real
- * recorded values only; missing stays missing (the header omits the tag).
- */
-function adaptPersistedTimeline(tl, toolCalls) {
-  if (!Array.isArray(tl) || tl.length === 0) {
-    return null;
-  }
-  try {
-    const calls = Array.isArray(toolCalls) ? toolCalls : [];
-    let callIdx = 0;
-    const out = [];
-    for (const e of tl) {
-      if (!e || typeof e !== 'object') {
-        continue;
-      }
-      if (e.type === 'text' || e.type === 'thinking') {
-        out.push(e);
-        continue;
-      }
-      if (e.type === 'tools' && Array.isArray(e.tools)) {
-        for (const light of e.tools) {
-          if (!light || typeof light !== 'object') {
-            continue;
-          }
-          const cand = calls[callIdx];
-          callIdx += 1;
-          // Name guard: never attribute a duration/error to the wrong tool.
-          const call =
-            cand && (!light.name || !cand.name || cand.name === light.name) ? cand : null;
-          const tool = { name: light.name || (call && call.name) || 'tool' };
-          const params = light.paramsSummary || (call && call.paramsSummary) || '';
-          if (params) {
-            tool.input = String(params);
-          }
-          const status = light.status || (call && call.status) || '';
-          if (status === 'error') {
-            tool.result = { isError: true };
-            if (call && call.error) {
-              tool.result.error = String(call.error);
-            }
-          } else if (status) {
-            tool.result = { success: true };
-          }
-          if (call && Number(call.durationMs) > 0) {
-            tool.durationMs = Number(call.durationMs);
-          }
-          out.push({ type: 'tool', tool });
-        }
-        continue;
-      }
-      // Unknown entry types are skipped (forward-compatible fail-soft).
-    }
-    return out.length > 0 ? out : null;
-  } catch {
-    return null;
-  }
-}
+// adaptPersistedTimeline 已迁至 ../persistedTimeline.js（resume 回放与静态转录
+// 共用同一份适配器；迁移只搬函数体，行为逐字节不变）。
 
 /**
  * 用户消息下方的附件回显。
