@@ -54,6 +54,11 @@ const FamilyVaultDevice = require('./family/FamilyVaultDevice');
 const FamilyVaultRecord = require('./family/FamilyVaultRecord');
 const FamilyUsageEvent = require('./family/FamilyUsageEvent');
 const FamilyProfileDailyUsage = require('./family/FamilyProfileDailyUsage');
+const CommunityResource = require('./CommunityResource');
+const CommunityMember = require('./CommunityMember');
+const CommunityFavorite = require('./CommunityFavorite');
+const OAuthAuthorizationCode = require('./OAuthAuthorizationCode');
+const MessageFeedback = require('./MessageFeedback');
 
 // 定义关联关系
 User.hasMany(Strategy, { foreignKey: 'user_id', as: 'strategies' });
@@ -150,6 +155,11 @@ Conversation.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: f
 User.hasMany(ConversationGroup, { foreignKey: 'user_id', as: 'conversationGroups', constraints: false });
 ConversationGroup.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 
+// 回答点评（赞/踩）：反馈进化机制的数据源。constraints:false —— 与 Conversation
+// 同理（单机哨兵 0 场景）；隔离由 messageFeedbackStore 的 where:{userId} 保证。
+User.hasMany(MessageFeedback, { foreignKey: 'user_id', as: 'messageFeedbacks', constraints: false });
+MessageFeedback.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+
 // 编码项目工作区：每用户命名的多文件夹工作区（对齐 Hermes v0.18.0 桌面 coding projects）。
 // 对话可经 Conversation.project_id 归属某项目；侧栏按当前项目过滤。constraints:false —— 与
 // Conversation 同理，单机/可信网络旁路模式下 user_id 可能为哨兵 0（无对应 users 行），隔离
@@ -189,6 +199,15 @@ WebFrontendEvalTask.belongsTo(User, { foreignKey: 'created_by', as: 'author', co
 
 WebFrontendEvalTask.hasMany(WebFrontendEvalRun, { foreignKey: 'task_id', as: 'runs', constraints: false });
 WebFrontendEvalRun.belongsTo(WebFrontendEvalTask, { foreignKey: 'task_id', as: 'task', constraints: false });
+
+User.hasMany(CommunityResource, { foreignKey: 'owner_id', as: 'communityResources', constraints: false });
+CommunityResource.belongsTo(User, { foreignKey: 'owner_id', as: 'owner', constraints: false });
+CommunityResource.hasMany(CommunityMember, { foreignKey: 'resource_id', as: 'members', constraints: false });
+CommunityMember.belongsTo(CommunityResource, { foreignKey: 'resource_id', as: 'resource', constraints: false });
+CommunityMember.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+CommunityResource.hasMany(CommunityFavorite, { foreignKey: 'resource_id', as: 'favorites', constraints: false });
+CommunityFavorite.belongsTo(CommunityResource, { foreignKey: 'resource_id', as: 'resource', constraints: false });
+CommunityFavorite.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
 
 // ── 渠道 API 文档 ───────────────────────────────────────────────────
 // channel_apis 是系统级注册表（各 AI 渠道的端点 + 加密 Key + 配置方式），不是
@@ -238,4 +257,9 @@ module.exports = {
   FamilyVaultRecord,
   FamilyUsageEvent,
   FamilyProfileDailyUsage,
+  CommunityResource,
+  CommunityMember,
+  CommunityFavorite,
+  OAuthAuthorizationCode,
+  MessageFeedback,
 };

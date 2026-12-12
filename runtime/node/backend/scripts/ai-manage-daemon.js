@@ -347,6 +347,71 @@ function hasFlag(argv, name) {
   return argv.includes(name);
 }
 
+/**
+ * 递归取目录内指定扩展名文件的最新 mtime（毫秒）。用于判断生产构建是否已过期。
+ * 上限 5000 个文件、跳过 node_modules/隐藏目录；任何 IO 错误都 fail-soft 忽略。
+ */
+function newestMtimeMs(dir, exts, limit = 5000) {
+  let max = 0;
+  let seen = 0;
+  const walk = (d) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (seen >= limit) return;
+      if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        walk(p);
+        continue;
+      }
+      if (!exts.includes(path.extname(e.name).toLowerCase())) continue;
+      seen += 1;
+      try {
+        const m = fs.statSync(p).mtimeMs;
+        if (m > max) max = m;
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+  walk(dir);
+  return max;
+}
+
+/**
+ * 前端是否走「生产构建静态托管」（`vite preview` 发 dist/）而非 dev 热更新。
+ *
+ * 开关优先级：`--frontend-static` / `--no-frontend-static` 旗标 > 环境变量
+ * `KHY_FRONTEND_STATIC` > `backend/.env` 里的同名键。读 `.env` 是必要的：
+ * 由计划任务或页面 /api/daemon/ensure 复活的守护进程，环境里通常没有用户 shell
+ * 导出的变量，只有落盘的配置才能让「日常静态、开发切回 dev」稳定生效。
+ * falsy = 0/false/off/no；缺省 false（行为与旧版逐字节一致）。
+ */
+function resolveFrontendStaticMode(argv) {
+  const falsy = (v) => ['0', 'false', 'off', 'no'].includes(String(v == null ? '' : v).trim().toLowerCase());
+  if (hasFlag(argv, '--frontend-static')) return true;
+  if (hasFlag(argv, '--no-frontend-static')) return false;
+  const env = process.env.KHY_FRONTEND_STATIC;
+  if (env != null && String(env).trim() !== '') return !falsy(env);
+  try {
+    const envFile = path.resolve(__dirname, '..', '.env');
+    const txt = fs.readFileSync(envFile, 'utf8');
+    const m = txt.match(/^\s*KHY_FRONTEND_STATIC\s*=\s*(.*)$/m);
+    if (m) {
+      const v = m[1].trim().replace(/^["']|["']$/g, '');
+      if (v !== '') return !falsy(v);
+    }
+  } catch {
+    /* 没有 .env / 不可读 → 默认 dev */
+  }
+  return false;
+}
+
 function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
@@ -657,10 +722,48 @@ function runPredev(frontendDir) {
   }
 }
 
-async function startFrontendProcess({ host, basePort, frontendDir, apiPort: backendPort, webBackendPort }) {
+async function startFrontendProcess({ host, basePort, frontendDir, apiPort: backendPort, webBackendPort, staticMode = false }) {
   const pkgPath = path.join(frontendDir, 'package.json');
   if (!fs.existsSync(pkgPath)) {
     return { ok: false, reason: `未找到 package.json: ${pkgPath}` };
+  }
+
+  // 静态模式：`vite preview` 直接发 dist/ 的预构建产物（首屏 ~1MB、无 dev 转换）。
+  // dist/index.html 缺失时如实降级回 dev —— 绝不假装静态可用而端出一个空壳。
+  let mode = staticMode ? 'preview' : 'dev';
+  if (mode === 'preview') {
+    const distIndex = path.join(frontendDir, 'dist', 'index.html');
+    if (!fs.existsSync(distIndex)) {
+      _logWarn(
+        `[ai-manage-daemon] KHY_FRONTEND_STATIC=1 但未找到生产构建 ${distIndex}，回退到 dev server（先运行 npm run build）`
+      );
+      mode = 'dev';
+    } else {
+      // 容错：dist 存在但旧于源码时，页面会「看起来能开、功能却是旧的」——明确提示重建。
+      try {
+        const distMtime = fs.statSync(distIndex).mtimeMs;
+        const srcMtime = newestMtimeMs(path.join(frontendDir, 'src'), [
+          '.js',
+          '.mjs',
+          '.ts',
+          '.vue',
+          '.css',
+        ]);
+        let cfgMtime = 0;
+        try {
+          cfgMtime = fs.statSync(path.join(frontendDir, 'vite.config.js')).mtimeMs;
+        } catch {
+          /* ignore */
+        }
+        if (Math.max(srcMtime, cfgMtime) > distMtime) {
+          _logWarn(
+            '[ai-manage-daemon] KHY_FRONTEND_STATIC=1 但生产构建可能已过期（src/vite.config 比 dist 新）——运行 npm run build 重新打包'
+          );
+        }
+      } catch {
+        /* 统计失败不影响托管 */
+      }
+    }
   }
 
   const port = await findAvailablePort(host, basePort);
@@ -679,7 +782,7 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
   if (!npmBin && !viteBin) {
     return {
       ok: false,
-      reason: `启动前端 dev server (端口 ${port}) 失败: PATH 上没有 npm，且 ${frontendDir} 向上找不到 node_modules/vite`,
+      reason: `启动前端 ${mode} server (端口 ${port}) 失败: PATH 上没有 npm，且 ${frontendDir} 向上找不到 node_modules/vite`,
     };
   }
 
@@ -687,7 +790,7 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
     '--prefix',
     frontendDir,
     'run',
-    'dev',
+    mode,
     '--',
     '--host',
     host,
@@ -696,7 +799,7 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
   ];
 
   ensureDir(LOG_DIR);
-  const logFile = path.join(LOG_DIR, 'ai_frontend_dev.log');
+  const logFile = path.join(LOG_DIR, mode === 'preview' ? 'ai_frontend_preview.log' : 'ai_frontend_dev.log');
   // Capture via a WriteStream so we can transcode the child's mixed OEM/UTF-8
   // byte stream into UTF-8-clean lines before it hits disk (see helpers above).
   const logStream = fs.createWriteStream(logFile, { flags: 'a' });
@@ -709,9 +812,9 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
   const command = useShell
     ? ['npm.cmd', ...args].map(quoteForCmd).join(' ')
     : (npmBin ? 'npm' : process.execPath);
-  const spawnArgs = useShell ? [] : (npmBin ? args : [viteBin, '--host', host, '--port', String(port)]);
+  const spawnArgs = useShell ? [] : (npmBin ? args : [viteBin, mode, '--host', host, '--port', String(port)]);
   const spawnCwd = npmBin ? path.resolve(frontendDir, '..') : frontendDir;
-  if (!npmBin) runPredev(frontendDir);
+  if (!npmBin && mode === 'dev') runPredev(frontendDir);
 
   let child;
   try {
@@ -739,11 +842,11 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (err) {
-    // A dev-server spawn failure must never crash the daemon — degrade to static dist upstream.
+    // A frontend-server spawn failure must never crash the daemon — degrade to static dist upstream.
     logStream.destroy();
     return {
       ok: false,
-      reason: `启动前端 dev server (端口 ${port}) 失败: ${describeSystemError(err)}`,
+      reason: `启动前端 ${mode} server (端口 ${port}) 失败: ${describeSystemError(err)}`,
       logFile,
     };
   }
@@ -754,7 +857,16 @@ async function startFrontendProcess({ host, basePort, frontendDir, apiPort: back
   child.on('error', () => {
     /* surfaced via port-wait timeout + ai_frontend_dev.log */
   });
-  child.on('close', () => logStream.end());
+  child.on('close', (code, signal) => {
+    logStream.end();
+    // 非正常退出留一条可诊断的日志：前端进程崩了以后页面会立刻不可用，
+    // 看门狗（每 5 分钟）会恢复整栈；这条日志让「为何页面突然打不开」可追。
+    if (!shuttingDown && (code !== 0 || signal)) {
+      _logWarn(
+        `[ai-manage-daemon] 前端 ${mode} server (端口 ${port}) 已退出 code=${code}${signal ? ` signal=${signal}` : ''}——看门狗将在下个周期恢复整栈`
+      );
+    }
+  });
 
   const ready = await waitPortOpen(host, port);
   if (!ready) {
@@ -940,6 +1052,7 @@ async function resolveFrontend({
   frontendDir,
   apiPort: backendPort,
   webBackendPort,
+  staticMode = false,
 }) {
   if (noFrontend) {
     return { available: false, managed: false, port: requestedPort, reason: 'disabled' };
@@ -979,13 +1092,29 @@ async function resolveFrontend({
 
   // Prefer managed frontend with auto port fallback.
   if (autoFrontend && frontendDir) {
-    const started = await startFrontendProcess({
+    let started = await startFrontendProcess({
       host,
       basePort: requestedPort,
       frontendDir,
       apiPort: backendPort,
       webBackendPort,
+      staticMode,
     });
+    // 容错：静态预览起不来（端口被占 / dist 损坏 / preview 插件异常）时回退 dev，
+    // 而不是掉到「在 API 端口托管 dist」那条会破坏 /api 拆分的降级路。
+    if (!started.ok && staticMode) {
+      _logWarn(
+        `[ai-manage-daemon] 静态预览启动失败（${started.reason || '未知原因'}），回退 dev server…`
+      );
+      started = await startFrontendProcess({
+        host,
+        basePort: requestedPort,
+        frontendDir,
+        apiPort: backendPort,
+        webBackendPort,
+        staticMode: false,
+      });
+    }
     if (started.ok) {
       return {
         available: true,
@@ -1286,6 +1415,8 @@ async function main() {
   );
   const autoFrontend = !hasFlag(argv, '--no-auto-frontend');
   const noFrontend = hasFlag(argv, '--no-frontend');
+  // 日常用生产构建（dist）、开发切回 dev 的开关。见 resolveFrontendStaticMode。
+  const staticMode = resolveFrontendStaticMode(argv);
   const noWebBackend = hasFlag(argv, '--no-web-backend') || process.env.KHY_MANAGE_NO_WEB_BACKEND === '1';
   const frontendDir = parseStringArg(argv, '--frontend-dir', '');
   const frontendDistDir = parseStringArg(argv, '--frontend-dist-dir', '');
@@ -1368,6 +1499,7 @@ async function main() {
     autoFrontend,
     noFrontend,
     frontendDir,
+    staticMode,
     apiPort,
     // vite 与 server.js 并行：把已严格选定的 web 端口显式钉给 vite（>0 才钉；无 web
     // 后端时留空，backendDiscovery 回退到守护进程，行为同旧「纯 API」模式）。
