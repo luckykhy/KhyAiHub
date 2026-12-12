@@ -7,19 +7,19 @@
   "known": [
     {
       "file": "src/renderer/components/browser/BrowserPane.tsx",
-      "line": 13,
+      "line": 14,
       "code": "TS2430",
       "message": "Interface 'WebviewElement' incorrectly extends interface 'HTMLElement'."
     },
     {
       "file": "src/renderer/components/browser/BrowserPane.tsx",
-      "line": 43,
+      "line": 44,
       "code": "TS2717",
       "message": "Subsequent property declarations must have the same type.  Property 'webview' must be of type 'DetailedHTMLProps<WebViewHTMLAttributes<HTMLWebViewElement>, HTMLWebViewElement>', but here has type 'DetailedHTMLProps<HTMLAttributes<WebviewElement> & { src?: string | undefined; }, WebviewElement>'."
     },
     {
       "file": "src/renderer/components/browser/BrowserPane.tsx",
-      "line": 274,
+      "line": 278,
       "code": "TS2322",
       "message": "Type '(node: WebviewElement | null) => void' is not assignable to type 'Ref<HTMLWebViewElement> | undefined'."
     },
