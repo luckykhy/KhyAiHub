@@ -135,6 +135,7 @@ const REQUIRED_ASSETS = [
   "docs/19_资产/site/docs-site.js",
   "docs/19_资产/site/hljs-github-dark.min.css",
   "docs/19_资产/site/nav-data.js",
+  "docs/19_资产/site/favicon.svg",
   "docs/index.html",
 ];
 for (const a of REQUIRED_ASSETS) {

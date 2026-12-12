@@ -683,13 +683,14 @@ function pageTemplate(opts) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${mirrorMeta}<title>${escapeHtml(title)} · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="${assets}favicon.svg">
 <link rel="stylesheet" href="${assets}hljs-github-dark.min.css">
 <link rel="stylesheet" href="${assets}docs-site.css">
 </head>
 <body>
 <div class="topbar">
   <button class="menu-toggle" aria-label="菜单">☰</button>
-  <a class="brand" href="${rootPrefix}docs/index.html">◆ Khy-OS 文档站</a>
+  <a class="brand" href="${rootPrefix}docs/index.html"><img class="brand-mark" src="${assets}favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
   <span class="spacer"></span>
   <a href="${rootPrefix}docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
 </div>
