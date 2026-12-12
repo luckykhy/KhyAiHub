@@ -17,20 +17,37 @@ const { resolveLoginKey, normalizeAliases, findAliasConflicts } = require('../se
 // SECURITY: production refuses a secret shorter than the backend's own threshold
 // (shared/src/config/env.js requires >= 32 chars). Checking only for presence let
 // a 25-char value through — exactly the length of the compose default, which is
-// brute-forceable. The dev fallback below is 38 chars and stays byte-identical
-// across services on purpose: credentials are interchangeable, so both
-// processes must sign dev tokens with the same key.
+// brute-forceable.
+//
+// Outside production we no longer fall back to a constant buried in source. That
+// constant was publicly known, so any LAN client could forge a token whenever a
+// deployment ran without NODE_ENV=production and without JWT_SECRET (the default
+// for a direct `node server.js`). Instead we generate an ephemeral per-process
+// secret and warn: tokens then are not interchangeable with other services and
+// do not survive a restart, which is the safe failure mode.
+const crypto = require('crypto');
+
 const MIN_SECRET_LEN = 32;
+const configuredSecret = String(process.env.JWT_SECRET || '').trim();
+
 if (process.env.NODE_ENV === 'production') {
-  const configured = String(process.env.JWT_SECRET || '').trim();
-  if (configured.length < MIN_SECRET_LEN) {
+  if (configuredSecret.length < MIN_SECRET_LEN) {
     throw new Error(
-      `JWT_SECRET must be set to at least ${MIN_SECRET_LEN} characters in production (got ${configured.length}); generate one with: openssl rand -hex 32`
+      `JWT_SECRET must be set to at least ${MIN_SECRET_LEN} characters in production (got ${configuredSecret.length}); generate one with: openssl rand -hex 32`
     );
   }
+} else if (configuredSecret.length < MIN_SECRET_LEN) {
+  process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
+  console.warn(
+    '[auth] JWT_SECRET is missing or shorter than ' +
+      MIN_SECRET_LEN +
+      ' chars; generated an ephemeral per-process secret. Tokens will not survive a restart or be shared with other services. Set a stable JWT_SECRET (>= ' +
+      MIN_SECRET_LEN +
+      ' chars) to fix this.'
+  );
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret-do-not-use-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const generateToken = (userId) => {
   return jwt.sign({ userId }, JWT_SECRET, {
@@ -58,10 +75,46 @@ router.get('/default-admin', async (req, res) => {
   }
 });
 
+// ── 登录/注册限流 ─────────────────────────────────────────────────────────
+// 服务绑 0.0.0.0 且 /register 开放，无节流的 /login 就是一个在线密码猜测口。
+// 进程内按 IP 计数即可，不引入新依赖；重启清零属可接受的降级。
+const THROTTLE_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_MAX_FAILS = 10
+const REGISTER_MAX_ATTEMPTS = 20
+const loginFailures = new Map() // ip -> { count, resetAt }
+const registerAttempts = new Map()
+
+function clientIp(req) {
+  return String(req.ip || (req.socket && req.socket.remoteAddress) || 'unknown')
+}
+
+function throttleExceeded(bucket, ip, max) {
+  const rec = bucket.get(ip)
+  return Boolean(rec && rec.resetAt > Date.now() && rec.count >= max)
+}
+
+function throttleHit(bucket, ip) {
+  const now = Date.now()
+  const rec = bucket.get(ip)
+  if (!rec || rec.resetAt <= now) {
+    bucket.set(ip, { count: 1, resetAt: now + THROTTLE_WINDOW_MS })
+  } else {
+    rec.count += 1
+  }
+  if (bucket.size > 10000) {
+    for (const [key, value] of bucket) {
+      if (value.resetAt <= now) bucket.delete(key)
+    }
+  }
+}
+
+function throttleClear(bucket, ip) {
+  bucket.delete(ip)
+}
+
 // POST /api/auth/login
 // ARCH-074: username 字段现在统一为「login key」——可以是 username / email / alias。
-// 解析顺序由 services/loginKeyResolver.resolveLoginKey 决定。
-//
+// 解析顺序由 services/loginKeyResolver.resolveLoginKey 决定。提示：/default-admin 的枚举风险由登录限流兜住。
 // ⚠ 本路由与 `runtime/node/backend/src/routes/auth.js` 的 /login 是两个不同实现，
 //    且**刻意保持现状，不要盲目「对齐」**：
 //      · 信封形状不同：本文件不用 apiResponse，发的是顶层 {success,message,hint}；
@@ -74,6 +127,10 @@ router.get('/default-admin', async (req, res) => {
 //        将来若把 /api/auth 挪进 DAEMON_ONLY_NAMESPACES，必须同时给这里补上同一套 code，
 //        否则网页端的真话会静默退化成同一句。
 router.post('/login', async (req, res) => {
+  const ip = clientIp(req)
+  if (throttleExceeded(loginFailures, ip, LOGIN_MAX_FAILS)) {
+    return res.status(429).json({ success: false, message: '登录尝试过于频繁，请 15 分钟后再试' })
+  }
   try {
     const { username, password } = req.body;
 
@@ -88,10 +145,12 @@ router.post('/login', async (req, res) => {
       console.warn(`[auth/login] resolveLoginKey error: ${error}`);
     }
     if (!user) {
+      throttleHit(loginFailures, ip)
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
     if (String(user.status || '').toLowerCase() !== 'active') {
+      throttleHit(loginFailures, ip)
       return res.status(403).json({ success: false, message: 'Account is not active' });
     }
 
@@ -100,6 +159,7 @@ router.post('/login', async (req, res) => {
     // the dynamic-credential seeding scheme.
     const valid = await user.comparePassword(password);
     if (!valid) {
+      throttleHit(loginFailures, ip)
       return res.status(401).json({
         success: false,
         message: 'Invalid credentials',
@@ -107,6 +167,7 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    throttleClear(loginFailures, ip)
     await user.update({ lastLoginAt: new Date() });
 
     const token = generateToken(user.id);
@@ -126,6 +187,11 @@ router.post('/login', async (req, res) => {
 // POST /api/auth/register
 // ARCH-074: 接受可选 aliases: string[]。校验跨账号唯一性。
 router.post('/register', async (req, res) => {
+  const ip = clientIp(req)
+  if (throttleExceeded(registerAttempts, ip, REGISTER_MAX_ATTEMPTS)) {
+    return res.status(429).json({ success: false, message: '注册尝试过于频繁，请 15 分钟后再试' })
+  }
+  throttleHit(registerAttempts, ip)
   try {
     const { username, email, password, aliases } = req.body;
 

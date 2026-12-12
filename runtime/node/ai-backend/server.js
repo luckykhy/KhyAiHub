@@ -46,10 +46,32 @@ const app = express();
 let _dbReady = false;
 
 // ── Middleware ──
+// CORS: this API authenticates with bearer headers, so credentialed CORS buys
+// nothing — and `origin:'*'` combined with `credentials:true` on a 0.0.0.0-bound
+// service lets any website the operator visits script it cross-origin. We keep a
+// strict default (same-machine origins) and only reflect explicit allowlist
+// entries; a literal '*' is honoured without credentials.
+const corsAllowlist = String(process.env.AI_MGMT_CORS_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const corsAllowAll = corsAllowlist.includes('*');
+
 app.use(
   cors({
-    origin: process.env.AI_MGMT_CORS_ORIGINS || '*',
-    credentials: true,
+    origin(origin, callback) {
+      if (!origin) return callback(null, true); // curl / server-to-server
+      if (corsAllowAll) return callback(null, true);
+      if (corsAllowlist.includes(origin)) return callback(null, true);
+      if (
+        corsAllowlist.length === 0 &&
+        /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: !corsAllowAll,
   })
 );
 // Coze collection uploads (a 200+ workflow zip, base64-encoded) far exceed the
