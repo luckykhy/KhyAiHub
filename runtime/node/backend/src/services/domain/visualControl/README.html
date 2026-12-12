@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: README.md -->
+<title>visualControl · Khy-OS 文档</title>
+<link rel="icon" type="image/svg+xml" href="../../../../../../../docs/19_资产/site/favicon.svg">
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../../../../../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../../../../../../docs/index.html"><img class="brand-mark" src="../../../../../../../docs/19_资产/site/favicon.svg" alt="" width="18" height="18">Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../../../../../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../../../../../../docs/index.html">首页</a><span class="sep">›</span>runtime<span class="sep">›</span>node<span class="sep">›</span>backend<span class="sep">›</span>src<span class="sep">›</span>services<span class="sep">›</span>domain<span class="sep">›</span>visualControl<span class="sep">›</span>visualControl</div>
+      <header class="hero reveal"><h1>visualControl</h1></header>
+      
+      <article class="doc-body">
+<h1 id="visualcontrol">visualControl<a class="anchor" href="#visualcontrol" aria-label="锚点">#</a></h1>
+<p>三条视觉执行线（桌面、浏览器、手机）共用的验收、能力目录、阈值标定与任务日志。</p>
+<ul><li>谁用：ComputerUse、PhoneGuiAgent、WebBrowser 与只读 VisualControlTool。</li><li>为什么：把分散的截图比较、阈值和任务身份收敛到可测试的单一契约。</li><li>怎么验：<code>node --require ./tests/nodeTestEnvPin.cjs --test src/services/domain/visualControl/*.test.js</code>。</li></ul>
+<p>边界：本单元不直接批准桌面或手机动作；安全闸仍由各执行线负责。真机与公网验收不在这些单元测试内。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../../../../../../runtime/node/backend/src/services/domain/trajectory/trajectoryReplay/README.html"><div class="dir">← 上一篇</div><div class="ttl">trajectoryReplay — 轨迹录制与确定性回放（D2 业务上下文）</div></a><a class="next" href="../../../../../../../runtime/node/backend/src/services/domain/workspace/README.html"><div class="dir">下一篇 →</div><div class="ttl">workspace — 检查点、恢复与工作区上下文摘要（D2）</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../../../../../../";window.__KHY_CUR__="runtime/node/backend/src/services/domain/visualControl/README.html";</script>
+<script src="../../../../../../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../../../../../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../../../../../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
