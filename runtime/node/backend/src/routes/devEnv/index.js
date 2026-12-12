@@ -196,6 +196,120 @@ router.post('/install', (req, res) => {
   }
 });
 
+/**
+ * 卸载口径的唯一判点：先过机制闸（kind），再问 uninstall 层本平台能不能卸。
+ * 两段都可能拒绝，拒绝原因不同码，所以返回 discriminated union 而不是 Boolean。
+ */
+function _describeUninstall(depId, version) {
+  const gate = dep.assertUninstallable(depId);
+  if (!gate.ok) return { refusal: gate };
+  const described = dep.describeUninstall(depId, dep.defaultEnv(), { version });
+  if (!described.ok) return { refusal: described };
+  return { plan: described.plan };
+}
+
+function _refusalStatus(code) {
+  return code === 'DEV_ENV_UNKNOWN_DEP' ? 400 : 409;
+}
+
+// GET /api/dev-env/uninstall/preview -- 卸载前的口径（命令 + 联动 + 后果），不执行。
+// 前端禁止自行拼命令：弹窗里显示的那一行就是后端将执行的那一行。
+router.get('/uninstall/preview', (req, res) => {
+  try {
+    const depId = String(req.query.depId || '').trim();
+    const version = req.query.version != null ? String(req.query.version).trim() || null : null;
+    const got = _describeUninstall(depId, version);
+    if (got.refusal) {
+      return res.status(_refusalStatus(got.refusal.code)).json({
+        success: false,
+        message: got.refusal.message,
+        code: got.refusal.code,
+      });
+    }
+    const plan = got.plan;
+    res.json({
+      success: true,
+      data: {
+        depId: plan.depId,
+        label: plan.label,
+        command: plan.displayCommand,
+        manager: plan.manager,
+        scope: plan.scope,
+        risk: plan.risk,
+        requiresElevation: plan.requiresElevation,
+        notes: plan.notes,
+        alsoRemoves: plan.alsoRemoves,
+        packageId: plan.packageId,
+        version: plan.version,
+        requestedVersion: plan.requestedVersion,
+        versionUnavailable: plan.versionUnavailable,
+        present: !!(dep.probe(depId) || {}).present,
+      },
+    });
+  } catch (err) {
+    _fail(res, err);
+  }
+});
+
+// POST /api/dev-env/uninstall -- 单项卸载（body: {depId, version?}），job 化。
+router.post('/uninstall', (req, res) => {
+  try {
+    const depId = String((req.body && req.body.depId) || '').trim();
+    if (!depId) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少 depId：请求体应为 {"depId": "...", "version": "可选"}',
+        code: 'DEV_ENV_UNKNOWN_DEP',
+      });
+    }
+    const version =
+      req.body && req.body.version != null ? String(req.body.version).trim() || null : null;
+    const got = _describeUninstall(depId, version);
+    if (got.refusal) {
+      return res.status(_refusalStatus(got.refusal.code)).json({
+        success: false,
+        message: got.refusal.message,
+        code: got.refusal.code,
+        data: { uninstallHint: got.refusal.uninstallHint || null, note: got.refusal.note || null },
+      });
+    }
+    const plan = got.plan;
+
+    const job = jobs.createJob('uninstall', async (report) => {
+      report({ progress: `正在卸载 ${depId}（第 1/1 项）` });
+      const run = await dep.runInstall(plan, { cwd: dep.defaultEnv().cwd });
+      // 卸后复验与装后复验对称：必须真的探测不到了才算成功。
+      // PATH 可能仍缓存旧路径，所以「命令成功但还在」要如实说，不当好。
+      const after = dep.probe(depId);
+      const ok = !!(run && run.ok) && !after.present;
+      const progress = ok
+        ? `卸载完成并已校验：${plan.label} 不再被探测到`
+        : run && run.ok
+          ? `卸载命令已执行，但仍能探测到 ${depId}：可能需重开终端刷新 PATH 后重扫`
+          : `卸载失败（${(run && run.error) || 'exit-nonzero'}）：${depId} 仍在，可按提示手动重跑`;
+      return {
+        ok,
+        state: ok ? 'succeeded' : 'failed',
+        progress,
+        depId,
+        version: plan.version,
+        requestedVersion: plan.requestedVersion,
+        versionUnavailable: plan.versionUnavailable,
+        command: plan.displayCommand,
+        uninstallOk: !!(run && run.ok),
+        verifiedAbsent: !after.present,
+        alsoRemoves: plan.alsoRemoves,
+        error: run && !run.ok ? run.error || 'exit-nonzero' : null,
+        hint: (run && run.hint) || null,
+        probeDetail: after.detail || null,
+      };
+    });
+    res.status(202).json({ success: true, data: { jobId: job.jobId } });
+  } catch (err) {
+    _fail(res, err);
+  }
+});
+
 // POST /api/dev-env/export -- 以最近快照构建清单；服务端不落盘（返回 JSON 体）。
 router.post('/export', (req, res) => {
   try {
