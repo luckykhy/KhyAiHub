@@ -11,6 +11,9 @@
  *   GET  /jobs/<id>     Bearer (operator), async job status/result
  *   POST /rotate[/commit] Bearer (operator), two-phase phone-token rotation
  *   GET  /audit/tail    Bearer (operator), recent audit records
+ *   GET  /amoo/token    Bearer (operator), paired-token status (no secret value)
+ *   POST /amoo/token    Bearer (operator), pair local Amoo token + repair ZCode providers
+ *   DELETE /amoo/token  Bearer (operator), remove paired local Amoo token file
  *
  * Status semantics:
  *   200 tool result (ok:true) or tool-domain failure (ok:false)
@@ -46,6 +49,7 @@ const { createAudit } = require('./audit');
 const { createRateLimiter } = require('./ratelimit');
 const { createIdempotency, digestOf } = require('./idempotency');
 const { createLocalTools, LOCAL_VERSION } = require('./local-tools');
+const { pairAmooToken, readPairedToken, clearPairedToken, resolveExplicitToken } = require('./amoo-local-config');
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 17901;
@@ -242,6 +246,7 @@ function sendJson(res, status, payload, headers = {}) {
  * }} [options]
  */
 function createServer(options = {}) {
+  const env = options.env || process.env;
   const baseConfig = options.config || resolveConfig(options);
   // Fill the safety-relevant defaults even when a caller supplies its own
   // config object: an absent bodyLimit would silently remove the request cap.
@@ -1188,6 +1193,115 @@ function createServer(options = {}) {
         ts: new Date(clock()).toISOString(),
         duration_ms: Math.max(0, clock() - started),
         data: { records },
+      }, { 'X-Request-Id': requestId });
+      return;
+    }
+
+    if (pathname === '/amoo/token') {
+      const method = String(req.method || 'GET').toUpperCase();
+      if (!['GET', 'POST', 'DELETE'].includes(method)) {
+        sendJson(
+          res,
+          405,
+          {
+            ok: false,
+            id: requestId,
+            ts: new Date(clock()).toISOString(),
+            duration_ms: Math.max(0, clock() - started),
+            error: { code: 'invalid_request', message: '只允许 GET/POST/DELETE' },
+          },
+          { Allow: 'GET, POST, DELETE', 'X-Request-Id': requestId }
+        );
+        return;
+      }
+      const authResult = authorizeRoute(req, true);
+      if (!authResult.ok) {
+        rejectAuth(res, requestId, started, authResult);
+        return;
+      }
+      counters.authorized += 1;
+      const opts = { env, stateDir: config.stateDir, config };
+
+      if (method === 'GET') {
+        const paired = readPairedToken(opts);
+        const explicit = resolveExplicitToken(opts);
+        sendJson(res, 200, {
+          ok: true,
+          id: requestId,
+          ts: new Date(clock()).toISOString(),
+          duration_ms: Math.max(0, clock() - started),
+          data: {
+            paired: paired.ok === true,
+            pairedTokenFingerprint: paired.ok ? paired.tokenFingerprint : null,
+            pairedFile: paired.file || null,
+            explicitTokenSource: explicit.ok ? explicit.source : null,
+            note: 'Token value is never returned. Use POST to pair a local sk-amoo-local-* token.',
+          },
+        }, { 'X-Request-Id': requestId });
+        return;
+      }
+
+      if (method === 'DELETE') {
+        const cleared = clearPairedToken(opts);
+        if (!cleared.ok) {
+          sendJson(res, 400, envelopeError(requestId, null, started, new C.BridgeError('invalid_request', cleared.code || 'clear_failed'), 400).payload, {
+            'X-Request-Id': requestId,
+          });
+          return;
+        }
+        try { audit.write({ event: 'amoo_token_clear', source: 'http', ok: true, pairedFile: cleared.file || null }); } catch { /* best effort */ }
+        sendJson(res, 200, {
+          ok: true,
+          id: requestId,
+          ts: new Date(clock()).toISOString(),
+          duration_ms: Math.max(0, clock() - started),
+          data: { cleared: true, pairedFile: cleared.file || null },
+        }, { 'X-Request-Id': requestId });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(req, config.bodyLimit);
+      } catch (err) {
+        const be = C.isBridgeError(err) ? err : new C.BridgeError('invalid_request', '请求体不合法');
+        sendJson(res, be.http || 400, envelopeError(requestId, null, started, be, be.http || 400).payload, {
+          'X-Request-Id': requestId,
+        });
+        return;
+      }
+      const token = typeof body === 'string' ? body : (body && (body.token || body.apiKey || body.value));
+      const result = pairAmooToken({ ...opts, token });
+      if (!result.ok) {
+        const status = result.code === 'invalid_token' ? 400 : 500;
+        sendJson(res, status, envelopeError(requestId, null, started, new C.BridgeError('invalid_args', result.message || result.code || 'pair_failed'), status).payload, {
+          'X-Request-Id': requestId,
+        });
+        return;
+      }
+      try {
+        audit.write({
+          event: 'amoo_token_pair',
+          source: 'http',
+          ok: true,
+          tokenFingerprint: result.tokenFingerprint || null,
+          zcodeRepaired: result.zcode ? result.zcode.repaired === true : false,
+          zcodeProviderIds: result.zcode && result.zcode.providerIds ? result.zcode.providerIds : [],
+          zcodeSource: result.zcode ? result.zcode.source || null : null,
+        });
+      } catch { /* best effort */ }
+      sendJson(res, 200, {
+        ok: true,
+        id: requestId,
+        ts: new Date(clock()).toISOString(),
+        duration_ms: Math.max(0, clock() - started),
+        data: {
+          paired: true,
+          tokenFingerprint: result.tokenFingerprint,
+          pairedFile: result.file,
+          zcode: result.zcode,
+          note: 'Local Amoo token paired. ZCode providers repaired when explicit token is configured.',
+        },
       }, { 'X-Request-Id': requestId });
       return;
     }

@@ -315,7 +315,25 @@ node bin\cli.js start --foreground --state-dir "$env:TEMP\amoon-debug"
 3. 把 `KHY_AMOON_ARTIFACT_DIR` 写入手机 `workspace.txt`；
 4. 读取 `/sdcard/bridge-amoobridge/amoo-artifacts/manifest.json`；
 5. 拉取文件、校验 SHA-256、原子落盘；未托管同名文件不覆盖；
-6. 自动修复 ZCode `amoo-api-8899` provider，绝不修改 `amoo-api`（8787）。
+6. 在检测到**显式** Amoo token（`KHY_AMOO_API_TOKEN` 或本地配对 token 文件）时，自动修复 ZCode `amoo-api-8899`；若旧 `amoo-api` 行仍指向 Amoo 本地端口（8897/8899）也一并修复，不会改写指向其他地址的自定义 `amoo-api` 行。
+
+受控本地 token 配对入口（不回显 token、不写日志）：
+
+```powershell
+# 推荐：从本机自有 debug 设备导出的 token 文件配对（不要把 token 放命令行参数）
+node bin\cli.js amoo-token pair --token-file D:\secure\amoo-local.token
+
+# 或从 stdin 传入
+type D:\secure\amoo-local.token | node bin\cli.js amoo-token pair --token-stdin
+
+# 查看状态（只显示 fingerprint/来源，不显示 token）
+node bin\cli.js amoo-token status --json
+
+# 清理本地配对 token 文件
+node bin\cli.js amoo-token clear
+```
+
+也可通过 loopback operator-auth HTTP 入口管理（daemon 运行中）：`GET/POST/DELETE http://127.0.0.1:<port>/v1/amoo/token`。配对 token 仅保存在本机状态目录 `amoo-local.token`（ACL 收紧），用于后续 keepalive 修复 ZCode provider；手机端 per-install token 轮换后仍需重新配对。
 
 ```powershell
 # 当前工作区落地目录

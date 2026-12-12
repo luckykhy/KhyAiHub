@@ -52,11 +52,12 @@ const COMMAND_HELP = [
   { name: 'doctor', args: '[--probe]', text: '环境自检；--probe 才读 adb devices' },
   { name: 'call', args: '<tool> [json-args]', text: '经 daemon 调用一个工具' },
   { name: 'phone', args: '<screenshot|ui-dump> [json]', text: 'phone_* 工具快捷方式' },
+  { name: 'amoo-token', args: '<status|pair|clear> [--token-file <path>|--token-stdin]', text: '本机 Amoo token 配对（受控入口；不回显 token）' },
   { name: 'install', args: '[--scope user|project] [--dry-run]', text: '注册 MCP server（khy mcp add）' },
   { name: 'uninstall', args: '[--scope user|project] [--dry-run]', text: '移除 MCP 注册（不删手机文件）' },
 ];
 
-const VALUE_FLAGS = new Set(['--state-dir', '--port', '--serial', '--khy-js', '--scope', '--timeout']);
+const VALUE_FLAGS = new Set(['--state-dir', '--port', '--serial', '--khy-js', '--scope', '--timeout', '--token-file']);
 
 // ── entry ───────────────────────────────────────────────────────────────────
 
@@ -123,6 +124,8 @@ async function main(argv, io = {}) {
         return await cmdCall(config, args, flags, ioCtx);
       case 'phone':
         return await cmdPhone(config, args, flags, ioCtx);
+      case 'amoo-token':
+        return await cmdAmooToken(config, args, flags, ioCtx);
       case 'install':
         return await cmdInstall(config, flags, ioCtx);
       case 'uninstall':
@@ -486,6 +489,98 @@ async function cmdPhone(config, args, flags, io) {
   return cmdCall(config, [name, ...args.slice(1)], flags, io);
 }
 
+async function cmdAmooToken(config, args, flags, { json, stdout, env }) {
+  const action = args[0] || 'status';
+  const { pairAmooToken, readPairedToken, clearPairedToken, resolveExplicitToken } = require('../lib/amoo-local-config');
+  const opts = { env: env || process.env, stateDir: config.stateDir, config };
+
+  if (action === 'status') {
+    const paired = readPairedToken(opts);
+    const explicit = resolveExplicitToken(opts);
+    const data = {
+      paired: paired.ok === true,
+      pairedTokenFingerprint: paired.ok ? paired.tokenFingerprint : null,
+      pairedFile: paired.file || null,
+      explicitTokenSource: explicit.ok ? explicit.source : null,
+      envConfigured: Boolean(String((env || process.env).KHY_AMOO_API_TOKEN || '').trim()),
+    };
+    emit(json, stdout, { ok: true, command: 'amoo-token', action, data }, [
+      `Amoo 本机 token: ${data.paired ? `已配对（fingerprint=${data.pairedTokenFingerprint}）` : '未配对'}`,
+      `配对文件: ${data.pairedFile || '（不可用）'}`,
+      `显式 token 来源: ${data.explicitTokenSource || '无（仅 env/配对文件算显式来源）'}`,
+      `KHY_AMOO_API_TOKEN: ${data.envConfigured ? '已设置' : '未设置'}`,
+      '说明: token 值不会显示；配对后 bridge tick 会在有显式 token 时修复 amoo-api-8899 与旧 amoo-api 行。',
+    ]);
+    return C.EXIT_CODES.OK;
+  }
+
+  if (action === 'clear') {
+    const result = clearPairedToken(opts);
+    if (!result.ok) throw new C.BridgeError('invalid_request', `清理失败：${result.code || 'unknown'}`);
+    emit(json, stdout, { ok: true, command: 'amoo-token', action, data: result }, [
+      `已清理本地 Amoo 配对 token：${result.file || ''}`,
+      '注意: 这不会修改 ZCode provider 配置；如需停用请手工处理 provider。',
+    ]);
+    return C.EXIT_CODES.OK;
+  }
+
+  if (action === 'pair') {
+    const token = await readTokenInput(flags, env, args);
+    const result = pairAmooToken({ ...opts, token });
+    if (!result.ok) {
+      throw new C.BridgeError(result.code === 'invalid_token' ? 'invalid_args' : 'internal_error', result.message || result.code || 'pair failed', {
+        hint: '请从本机自有 debug 设备读取当前 sk-amoo-local-* token，通过 --token-file 或 --token-stdin 传入；不要把 token 写入日志/提交。',
+      });
+    }
+    const ids = result.zcode && Array.isArray(result.zcode.providerIds) ? result.zcode.providerIds : [];
+    emit(json, stdout, {
+      ok: true,
+      command: 'amoo-token',
+      action,
+      data: {
+        paired: true,
+        tokenFingerprint: result.tokenFingerprint,
+        pairedFile: result.file,
+        zcode: result.zcode,
+      },
+    }, [
+      `Amoo 本机 token 已配对（fingerprint=${result.tokenFingerprint}）。`,
+      `配对文件: ${result.file}`,
+      result.zcode && result.zcode.repaired
+        ? `ZCode provider 已修复: ${ids.join(', ') || '(none)'}`
+        : `ZCode provider: ${result.zcode && result.zcode.code ? result.zcode.code : '未变更'}`,
+      '注意: token 值未显示；bridge 下次 tick 也会按显式 token 保活。',
+    ]);
+    return C.EXIT_CODES.OK;
+  }
+
+  throw new C.BridgeError('invalid_request', `未知 amoo-token 动作：${action}`, {
+    hint: '用法：khy-amoon-bridge amoo-token <status|pair|clear> [--token-file <path>|--token-stdin]',
+  });
+}
+
+async function readTokenInput(flags, env, args = []) {
+  if (args.length > 1) {
+    throw new C.BridgeError('invalid_args', '不要把 token 作为命令行参数传入（会泄露到 shell 历史/进程列表）', {
+      hint: '使用 --token-file <path>（推荐）或 --token-stdin；也可临时设置 KHY_AMOO_API_TOKEN。',
+    });
+  }
+  if (flags.tokenFile) {
+    const file = path.resolve(String(flags.tokenFile));
+    return String(fs.readFileSync(file, 'utf8') || '').trim();
+  }
+  if (flags.tokenStdin) {
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+    return Buffer.concat(chunks).toString('utf8').trim();
+  }
+  const envToken = String((env || process.env).KHY_AMOO_API_TOKEN || '').trim();
+  if (envToken) return envToken;
+  throw new C.BridgeError('invalid_args', 'pair 需要 token 输入', {
+    hint: '使用 --token-file <path>（推荐）或 --token-stdin；也可临时设置 KHY_AMOO_API_TOKEN。不要把 token 放到命令行参数里。',
+  });
+}
+
 // ── install / uninstall ─────────────────────────────────────────────────────
 
 async function cmdInstall(config, flags, { json, stdout }) {
@@ -643,12 +738,14 @@ function parseArgv(argv) {
     force: false,
     dryRun: false,
     probe: false,
+    tokenStdin: false,
     stateDir: undefined,
     port: undefined,
     serial: undefined,
     khyJs: undefined,
     scope: undefined,
     timeout: undefined,
+    tokenFile: undefined,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -662,6 +759,7 @@ function parseArgv(argv) {
     else if (raw === '--force') flags.force = true;
     else if (raw === '--dry-run') flags.dryRun = true;
     else if (raw === '--probe') flags.probe = true;
+    else if (raw === '--token-stdin') flags.tokenStdin = true;
     else if (VALUE_FLAGS.has(raw)) {
       const value = argv[i + 1];
       if (value === undefined || (typeof value === 'string' && value.startsWith('--'))) {
@@ -675,6 +773,7 @@ function parseArgv(argv) {
       else if (raw === '--khy-js') flags.khyJs = value;
       else if (raw === '--scope') flags.scope = value;
       else if (raw === '--timeout') flags.timeout = value;
+      else if (raw === '--token-file') flags.tokenFile = value;
     } else if (raw.startsWith('-')) unknown.push(raw);
     else positional.push(raw);
   }
