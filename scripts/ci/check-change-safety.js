@@ -90,7 +90,8 @@ const SENSITIVE_PATH_RE = /(?:^|\/)(?:\.env(?:\..*)?|credentials\.json|secrets?\
 // 生成器契约；运行时或应用数据用 YAML 一律禁止（应使用 JSON / TOML）。
 const YAML_ALLOWED_RES = [
   /(?:^|\/)\.github\//,                    // CI 工作流、dependabot、issue 模板
-  /^\.ai\//,                                // 元数据生成器契约（CONTEXT.yaml）
+  /^\.ai\//,                                // 元数据生成器契约（历史落点）
+  /^works\/record\/ai\//,                   // 元数据生成器契约（现行落点：MAP/CONTEXT/GUARDS/PROFILE）
   /^\.qoder\//,                             // 知识计划配置（wiki_plan.yaml）
   /^delivery\/channel\/khyquant\/ml\//,              // ML 训练配置
   /(?:^|\/)docker-compose[^/]*\.ya?ml$/i,   // compose 生态清单
@@ -194,6 +195,9 @@ function parseNameStatus(output) {
 
 function listChangedEntries() {
   const baseRef = String(process.env.GIT_BASE_REF || '').trim();
+  if (baseRef && !/^[A-Za-z0-9._\/~^@:{}\-]+$/.test(baseRef)) {
+    throw new Error('GIT_BASE_REF contains unsupported characters; allowed: A-Za-z0-9 . _ / ~ ^ @ : { } -');
+  }
   if (baseRef) {
     const out = run(`git diff --name-status --find-renames --diff-filter=ACMRD ${baseRef}...HEAD`);
     if (out) return parseNameStatus(out);

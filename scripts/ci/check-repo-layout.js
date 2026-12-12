@@ -104,6 +104,8 @@ const ALL_FINDING_IDS = new Set([
   'domain-direction',
   'functional-unit',
   'entry-buffer',
+  // S1 observer (PROCESS-008): project dossier drift, advisory only.
+  'profile-drift',
 ]);
 
 // 这几条是「已知违规存量 + 只降不升」型：超过基线才升为 error。
@@ -207,6 +209,8 @@ const ROOT_DOC_WHITELIST = new Set([
   'AGENTS.md',
   'CLAUDE.md',
   'khy.md',
+  // 2026-12-09 magpie 借鉴：LESSONS 为工具链按根路径加载的活文档（事故教训 → 毕业进 AGENTS.md），同 khy.md 性质；封闭集合的扩张须有对应真源理由。
+  'LESSONS.md',
 ]);
 const README_VARIANT_RE = /^README(?:\.[A-Za-z-]+)?\.md$/;
 // 「说明性文件」的扩展名口径（Q1′/Q-1 补洞）：原来只认 `.md`/`.txt`，一个根级
@@ -569,6 +573,9 @@ const ROOT_CATALOG = {
   // 是**待归类资产**——要么归进交付面的 assets/ 并登记，要么确认无用后按 HK-3 隔离，
   // 不许继续以「在根上」当既定事实。
   'vibe_images': { category: 'pending-retire', reason: '根级品牌/壁纸资产（9 个 PNG，git 已跟踪、工作区干净；出图工具直落根目录，未过 [DESIGN-LAY-011] §一 分流；待归类：归入交付面 assets/ 或按 HK-3 隔离）', reviewBy: '2026-12-31' },
+  // 2026-12-09 补登：magpie 借鉴方案的「LESSONS」活文档——事故教训沉淀（规则+证据+seen，≥3 毕业进 AGENTS.md/规范真源）。
+  // 与 AGENTS.md/CLAUDE.md 同根地位：改代码的人不必跳文件即可读到当前教训，故留根目录。
+  'LESSONS.md': { category: 'contract', reason: '事故教训活文档（magpie LESSONS 纪律；seen≥3 毕业进真源）', reviewBy: '2026-12-31' },
 };
 const ROOT_ALWAYS_OK = new Set(['.git', 'node_modules']);
 
@@ -2414,6 +2421,46 @@ function loadBaseline() {
   }
 }
 
+// ── 规则：项目画像漂移（S1 观察者，advisory only）──────────────────────────
+// 画像包 works/record/ai/PROFILE.yaml 是「视图」：里面的路径、规则 ID、门禁命令
+// 必须仍与仓库一致。漂移只记录、不阻断（PROCESS-008 PP-3：S1/S2 必须旁路记录）。
+function checkProjectProfile(findings) {
+  const profileFile = path.join(repoRoot, 'works', 'record', 'ai', 'PROFILE.yaml');
+  if (!fs.existsSync(profileFile)) {
+    return;
+  }
+  try {
+    const {
+      loadProfilePack,
+      validateProfilePack,
+    } = require('../../runtime/node/backend/src/services/domain/project/projectProfile/profilePack');
+    const loaded = loadProfilePack(repoRoot);
+    if (!loaded.ok) {
+      findings.push({
+        id: 'profile-drift',
+        severity: 'info',
+        message: `项目画像无法解析（${loaded.reason}），本段不参与判定`,
+        detail: loaded.error || '',
+      });
+      return;
+    }
+    const res = validateProfilePack(loaded.pack, repoRoot);
+    for (const f of res.findings) {
+      findings.push({
+        id: 'profile-drift',
+        severity: 'info',
+        message: `项目画像漂移：${f.kind} — ${f.detail}`,
+      });
+    }
+  } catch (err) {
+    findings.push({
+      id: 'profile-drift',
+      severity: 'info',
+      message: `项目画像检查失败：${err && err.message ? err.message : 'unknown'}`,
+    });
+  }
+}
+
 function main() {
   const unknown = [...promotedIds, ...listIds].filter(id => !ALL_FINDING_IDS.has(id));
   if (unknown.length > 0) {
@@ -2441,6 +2488,7 @@ function main() {
   checkDomainDirection(findings, counts);
   checkFunctionalUnit(findings, counts);
   checkEntryBuffer(findings, counts);
+  checkProjectProfile(findings);
 
   if (updateBaseline) {
     // ── 批准硬闸（2026-11-27 加）────────────────────────────────────────
@@ -2587,6 +2635,7 @@ module.exports = {
   checkRootShadowDirs,
   checkShadowDirsSubtree,
   checkRootJunk,
+  checkProjectProfile,
   ROOT_JUNK_FILE_RES,
   ROOT_JUNK_DIR_RES,
   findUncataloguedRootEntries,

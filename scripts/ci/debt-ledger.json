@@ -11,7 +11,7 @@
     "slipped": "逾期；必须带 slippedReason 与修订后的 dueBy",
     "closed": "已归零（measured=0）"
   },
-  "updated": "2026-11-22",
+  "updated": "2026-12-10",
   "entries": [
     {
       "id": "layout.floor-closed-set",
@@ -182,15 +182,12 @@
       "target": 8707,
       "risk": "P2",
       "owner": "platform",
-      "dueBy": "2026-11-30",
-      "status": "open",
+      "dueBy": "2026-12-31",
+      "status": "slipped",
       "note": "⚠️ **先修计量，再谈清偿**。当前用行缩进估算嵌套（floor(indent/2)+1 > 4），不是真实块嵌套 —— 4 空格缩进的文件会系统性误报，8703 这个数字本身可信度存疑。基线声称 10800（与 functionLines 同值，见该条）。target 暂维持实测值，待计量修好后重新定目标。",
       "plan": "[阶段C·2026-Q4(11月底)·先修计量] ① 改为基于真实块嵌套（解析 { } 深度）或至少区分缩进宽度；② 修完后重新测量；③ 重设 target",
       "regression": "2026-10-05：8754 → 9186（+432）。同 functionLines 的空转根因。按 QUAL-1 据实回写为实测 9186（targetPending：计量口径仍待修，先求准），棘轮自该值继续只降不升。｜2026-10-25：9281 → 9467（本轮新增核心域文件带动的存量增长）。按 QUAL-1 据实回写基线与实测值，棘轮自该值继续只降不升，target 不变。｜2026-11-22：9467 → 9606（--remeasure 实测对账，自报陈旧 +139；计量口径仍按 targetPending 待修，先求准）。按 QUAL-1 据实回写，棘轮自 9606 继续只降不升，target 不变。",
-      "targetPending": {
-        "reason": "当前用行缩进估算嵌套（floor(indent/2)+1>4）而非真实块嵌套，4 空格缩进文件会系统性误报，8707 数字可信度存疑；须先改正计量口径，再定 target。",
-        "by": "2026-11-30"
-      }
+      "slippedReason": "2026-12-10 复核：原 dueBy 2026-11-30 已逾期 10 天。计量口径仍是行缩进估算（非真实块嵌套），本轮未改守卫计量；target=8707 已严格小于 measured=9606，棘轮成立，故删除过期 targetPending。清偿计划（先修计量再定目标）顺延，期限修订至 2026-12-31。"
     },
     {
       "id": "standards.consoleLog",
@@ -231,10 +228,11 @@
       "target": 0,
       "risk": "P2",
       "owner": "platform",
-      "dueBy": "2026-11-30",
-      "status": "open",
+      "dueBy": "2026-12-31",
+      "status": "slipped",
       "note": "2026-09-22 首次实测（此前不可测）。auditTools 的无 deps 回退 require 长期指向已不含 getAll 的 cli/handlers/tools，try/catch 吞成 total:0 → 冲突审计静默 no-op，`khy toolcheck` 恒报「全清」。修复回退路径（→ src/tools，真实 187 工具）后暴露 7 条跨 risk/category 归一键冲突：news⇄NewsSearch、imageOcr⇄OCRExtended(×2 键 ocr/recognizetext)、powershell⇄PowerShell(×2 键 powershell/pwsh)、A2A⇄SendMessage。均为疑似同工具双注册/别名。0 shape/schema error、0 悬垂 required（危险类已干净）。",
-      "plan": "[阶段A·2026-Q4(11月底)] 逐对人工裁决：确认是否同一工具的双名 → 去重（保留规范名，另一个转 alias/同类孪生降为 warning）；确属不同工具 → 调整归一键或 category 使其同类化。消解须人拍板（R 产品命名），不在纯重构切片擅改。见 task #37。"
+      "plan": "[阶段A·2026-Q4(11月底)] 逐对人工裁决：确认是否同一工具的双名 → 去重（保留规范名，另一个转 alias/同类孪生降为 warning）；确属不同工具 → 调整归一键或 category 使其同类化。消解须人拍板（R 产品命名），不在纯重构切片擅改。见 task #37。",
+      "slippedReason": "2026-12-10 复核：原 dueBy 2026-11-30 已逾期 10 天。7 条跨 risk/category 归一键冲突（news⇄NewsSearch、imageOcr⇄OCRExtended、powershell⇄PowerShell、A2A⇄SendMessage）的逐对人工裁决属产品命名决定（R 产品命名），需人拍板，本轮未动；期限修订至 2026-12-31。"
     },
     {
       "id": "toolContract.param-warning",
@@ -274,10 +272,11 @@
       "target": 0,
       "risk": "P1",
       "owner": "platform",
-      "dueBy": "2026-11-30",
-      "status": "open",
+      "dueBy": "2026-12-31",
+      "status": "slipped",
       "note": "跨域禁止边 46 处 = d3-purity 37 + no-reach-into-archive 9（判据 DOMAIN-DEPS.json，真源 [RESEARCH-018] §4 C-7 / 5-3-1 §5 单向依赖）。起点 58：第 17 批 flagRegistry 归位 D3 −8（§12.7），第 18 批 3 处 D4→D5 改指已存在的运行时真身 −3（§12.8），第 20 批 ansiSanitizer 归位 D3 −1（§12.9）。余量两处：constants/prompts.js（D3 里 27 处向下取 D1 服务，第 19 批，卡人工裁决）与 no-reach-into-archive 9 处（其处置不是改指能解决的，见 plan 三分类）。**第 54 批（2026-09-30）205 → 199（−6）**：用户「按照方案实现」授权后首批真消边——customProviders.resource:16/17/18 改 D1 装配入口注入、packageAdapter:130/204 常量下沉 D3、packageAdapter:242 兜底改 updateCoordinator 注入；archDebtScan 复测巨环 196→194，customProviders.resource 与 packageAdapter 两个 D2 成员真实退环。余 apiKeys.resource:12（车道 ?? 测试依赖桩 require 面，门控）与 replayLedger:167（目标在飞）。基线==实测==199。｜2026-11-22：带 git 真实扫描（wrapper .cmd 把 git 注入 PATH）实测 200，自报 195 陈旧（+5）。同日一次 git 缺失环境下的 --remeasure 曾把本条误报为 0——守卫 1647 行在扫描失败时把 counts 置 0、extractor 只读 counts 不读 findings，「没扫成」与「扫到 0」不可区分（仪器缺口见 BUG-024）。本条据实回写 200，status 维持 open（dueBy 2026-11-30 未到）。",
-      "plan": "[阶段P2·逐批] 每条边按「真身已否在 D3 / 需否文件内抽取」二选一处理：真身在 D3 → 改指；纯叶子住错层 → 抽到 D3 + 原路径留一行再导出壳（消费者零改动）。no-reach-into-archive 余 9 处已实测分三类，逐类处置不同：①改指类 0 处（已全部做完）；②住错层类 6 处 = delivery/extension/scripts/khy-diagnostics 与 khy-installer 里的维护者工具（model-type-providers / storage-baseline / triage 及其 docsPaths 边），其真身 scripts/lib/* 在 D5 无运行时消费者（docsPaths 23 个消费者全在 scripts/ 与 delivery/extension/，runtime/node/backend/src 内 0 个），故唯一正解是 P4 的 git mv 把它们搬进 tools/ 或 scripts/，属人工措辞决定（甲/乙），不开禁也不硬凑；③文档化的刻意边 3 处 = restoreAgentService.js:51 与 selfRepair/primitives.js:101/106，源码注释明写「刻意惰性解析 scripts/」，翻转它等于改一条已记录的设计决定，须先提交人工裁决并订正 [DESIGN-LAY-008]。每批前后跑 check:layout 并登记于 LAY-008。"
+      "plan": "[阶段P2·逐批] 每条边按「真身已否在 D3 / 需否文件内抽取」二选一处理：真身在 D3 → 改指；纯叶子住错层 → 抽到 D3 + 原路径留一行再导出壳（消费者零改动）。no-reach-into-archive 余 9 处已实测分三类，逐类处置不同：①改指类 0 处（已全部做完）；②住错层类 6 处 = delivery/extension/scripts/khy-diagnostics 与 khy-installer 里的维护者工具（model-type-providers / storage-baseline / triage 及其 docsPaths 边），其真身 scripts/lib/* 在 D5 无运行时消费者（docsPaths 23 个消费者全在 scripts/ 与 delivery/extension/，runtime/node/backend/src 内 0 个），故唯一正解是 P4 的 git mv 把它们搬进 tools/ 或 scripts/，属人工措辞决定（甲/乙），不开禁也不硬凑；③文档化的刻意边 3 处 = restoreAgentService.js:51 与 selfRepair/primitives.js:101/106，源码注释明写「刻意惰性解析 scripts/」，翻转它等于改一条已记录的设计决定，须先提交人工裁决并订正 [DESIGN-LAY-008]。每批前后跑 check:layout 并登记于 LAY-008。",
+      "slippedReason": "2026-12-10 复核：原 dueBy 2026-11-30 已逾期 10 天。实测 92 处跨域禁止边（d2-no-reach-into-d1 90 / no-reach-into-archive 1 / d3-purity 1），三分类处置（改指 / 抽 D3 留壳 / 人工裁决刻意边）逐批推进未完成；期限修订至 2026-12-31。"
     },
     {
       "id": "layout.functional-unit",
