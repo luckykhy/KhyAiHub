@@ -98,6 +98,21 @@ test('tool turns preserve the streamed preamble alongside the final response', (
   assert.equal(projectDesktopTranscript(transcript).content, '我先读取文件。\n\n文件内容是 A。')
 })
 
+test('reasoning turns keep pre-tool reasoning out of the answer body', () => {
+  const transcript = createDesktopTurnTranscript({ turnId: 't1', sessionId: 's1', startedAt: 0 })
+  append(transcript, { type: 'thinking', text: '用户要求对比三个智能体，我需要先查资料。' })
+  append(transcript, { type: 'text', text: '用户要求对比三个智能体，我需要先查资料。' })
+  append(transcript, { type: 'tool_use', id: 'call-1', name: 'grep', input: { pattern: 'x' } })
+  append(transcript, { type: 'tool_result', id: 'call-1', name: 'grep', result: 'timeout' })
+  append(transcript, { type: 'text', text: '## 对比矩阵\n最终答案' })
+  finalizeDesktopTranscript(transcript, { ok: true, text: '## 对比矩阵\n最终答案' })
+  const projection = projectDesktopTranscript(transcript)
+  assert.equal(projection.content, '## 对比矩阵\n最终答案', 'the answer body carries only post-tool text')
+  assert.deepEqual(projection.narration.map((entry) => entry.source), ['assistant_preface'])
+  assert.equal(projection.narration[0].text, '用户要求对比三个智能体，我需要先查资料。')
+  assert.equal(projection.reasoning, '用户要求对比三个智能体，我需要先查资料。')
+})
+
 test('terminal notice equal to the final response is not duplicated in narration', () => {
   const transcript = createDesktopTurnTranscript({ turnId: 't1', sessionId: 's1', startedAt: 0 })
   finalizeDesktopTranscript(transcript, { ok: true, text: '最终回复', terminalNotice: '最终回复' })
@@ -115,6 +130,48 @@ test('tool events upsert by id and authoritative callback wins', () => {
   assert.equal(projection.tools.length, 1)
   assert.equal(projection.tools[0].status, 'success')
   assert.equal(projection.tools[0].result, '{\n  "success": true,\n  "content": "ok"\n}')
+})
+
+test('tool diffs survive the transcript round-trip without full file contents', () => {
+  const transcript = createDesktopTurnTranscript({ turnId: 't1', sessionId: 's1', startedAt: 0 })
+  append(transcript, { type: 'tool_use', id: 'call-1', name: 'Edit', input: { file_path: 'a.js', old_string: 'a', new_string: 'b' } })
+  append(transcript, {
+    type: 'tool_result',
+    id: 'call-1',
+    name: 'Edit',
+    result: 'ok',
+    diff: {
+      filePath: 'a.js',
+      rows: [
+        { kind: 'del', num: 1, text: 'a' },
+        { kind: 'add', num: 1, numNew: 1, text: 'b' },
+      ],
+      added: 1,
+      removed: 1,
+      truncated: false,
+      beforeContent: 'a',
+      afterContent: 'b',
+    },
+  })
+  const projection = projectDesktopTranscript(transcript)
+  assert.equal(projection.tools.length, 1)
+  assert.equal(projection.tools[0].diff?.rows.length, 2)
+  // 全文留在实时通道：转录只回放 rows，before/after 被净化掉。
+  assert.equal(projection.tools[0].diff?.beforeContent, undefined)
+  assert.equal(projection.tools[0].diff?.afterContent, undefined)
+})
+
+test('sanitizeToolDiff caps rows and keeps contents only when asked', async () => {
+  const { sanitizeToolDiff, MAX_DIFF_ROWS } = await import('../src/shared/toolDiff.ts')
+  const rows = Array.from({ length: MAX_DIFF_ROWS + 10 }, (_, i) => ({ kind: 'ctx', text: `line ${i}` }))
+  const diff = sanitizeToolDiff(
+    { filePath: 'a.js', rows, added: 0, removed: 0, truncated: false, beforeContent: 'x', afterContent: 'y' },
+    { keepContent: true },
+  )
+  assert.equal(diff?.rows.length, MAX_DIFF_ROWS)
+  assert.equal(diff?.beforeContent, 'x')
+  const persisted = sanitizeToolDiff(diff)
+  assert.equal(persisted?.beforeContent, undefined)
 })
 
 test('legacy artifacts exclude desktop-only narration/context types', () => {

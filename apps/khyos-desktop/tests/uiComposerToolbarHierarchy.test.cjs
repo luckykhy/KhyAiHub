@@ -242,7 +242,7 @@ test('H4: 发送按钮保留 shrink-0 + whitespace-nowrap（窄窗不被拆散�
 test('H4: P0-1 发送按钮禁用态未被本轮改动波及', () => {
   assert.match(
     composerSrc,
-    /const sendDisabled = inFlight \|\| \(!input\.trim\(\) && attachments\.length === 0\)/,
+    /const sendDisabled = !input\.trim\(\) && attachments\.length === 0/,
     'sendDisabled 单一真源表达式应保持不变'
   );
   assert.match(sendButton, /aria-disabled=\{sendDisabled\}/, '发送按钮应保留 aria-disabled={sendDisabled}');

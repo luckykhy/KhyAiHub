@@ -128,7 +128,8 @@ test('P5: 四种互动都在（说话 / 抽签 / 切角色 / 完全关闭）', (
 // ── P6: 接线 ──────────────────────────────────────────────────
 
 test('P6: AppLayout 挂载了桌宠', () => {
-  assert.match(layoutSrc, /import \{ KhyPet \} from '\.\.\/pet\/KhyPet'/);
+  // 2026-12-11：桌宠改为 lazy + 延后挂载（3D 资产 ~13MB，不能钉在首屏）。
+  assert.match(layoutSrc, /const KhyPet = lazy\(\(\) => import\('\.\.\/pet\/KhyPet'\)\.then/);
   assert.match(layoutSrc, /<KhyPet \/>/);
 });
 
@@ -277,9 +278,10 @@ test('P11e: 锦鲤只有立绘浮雕，缺 Q 版 3D 模型时同样要标注', (
   const modelSrc = existsSync(join(petDir, 'KhyPetModel.tsx'))
     ? readFileSync(join(petDir, 'KhyPetModel.tsx'), 'utf-8')
     : '';
-  // 三角色资产表是唯一分发点（不再散成三元表达式）
-  assert.match(modelSrc, /const CHARACTER_ASSETS: Record</);
-  assert.match(modelSrc, /koi: \{ model: null, relief: koiRelief/);
+  // 三角色资产表是唯一分发点（不再散成三元表达式）。
+  // 2026-12-11：表里改存文件名（字节按需加载），判定口径不变。
+  assert.match(modelSrc, /const CHARACTER_FILES: Record</);
+  assert.match(modelSrc, /koi: \{ model: null, relief: 'khy-pet-koi-relief\.glb'/);
   assert.match(modelSrc, /export function hasModelAssets/);
   assert.match(petSrc, /hasModelAssets\(characterId\)/);
   assert.match(petSrc, /3D 模型待生成/);

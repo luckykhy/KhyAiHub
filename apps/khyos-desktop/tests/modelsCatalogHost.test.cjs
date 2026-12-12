@@ -37,15 +37,18 @@ function runHarness(mode) {
   assert.equal(r.status, 0, `跑床(${mode})退出码 ${r.status}: ${r.stderr}`)
   const boots = []
   const results = {}
+  // metas 存整条 RESULT 行（缓存/单飞用例要读 res 以外的计数，如采集次数）。
+  const metas = {}
   for (const line of r.stdout.split('\n')) {
     if (line.startsWith('BOOT ')) boots.push(line.slice(5))
     if (line.startsWith('RESULT ')) {
       const parsed = JSON.parse(line.slice(7))
       results[parsed.name] = parsed.res
+      metas[parsed.name] = parsed
     }
   }
   assert.ok(Object.keys(results).length >= 8, `跑床(${mode})结果不足: ${Object.keys(results).join(',')}`)
-  return { boots, results }
+  return { boots, results, metas }
 }
 
 const embedded = runHarness('embedded')
@@ -213,4 +216,30 @@ test('T-053 冷启动竞态：列表请求早于核心就绪时等就绪后采�
   assert.equal(res.diagnostics.collectError, '', '不产生「核心尚未启动完成」这类采集失败')
   assert.ok(res.models.some((m) => m.id === 'api/gpt-5'), '采集叶的投影行必须到达，而不是静态目录')
   assert.equal(gatewayCreates, 1, '启动热身与列表请求共用单飞：整个进程只建一次网关')
+})
+
+// 单飞 + TTL 缓存（2026-12-10 P1）：模型选择器每次打开都会打 models.list，超时后
+// 还会 2.5s 自动重试 + 用户点「重试」。此前每一笔都整条链重跑（等核心 → init →
+// 全通道探测 → 逐通道 listModels，冷启十几到几十秒），叠起来就是「越点越慢、
+// 最后 45s 超时 0 家」。现在：同一份配置的第二笔请求命中缓存，不重复采集；
+// models.invalidate（改 key / 切通道 / 手动刷新）之后必须重新采集。
+test('P1 缓存：连续两笔 models.list 只采集一次，失效后重新采集', () => {
+  for (const [mode, run] of [['embedded', embedded], ['attached', attached]]) {
+    const hit = run.metas['cache-hit']
+    assert.ok(hit, `${mode} 跑床缺 cache-hit 结果`)
+    assert.equal(hit.callsAfterFirst, 1, `${mode}：首笔请求必须真采集一次`)
+    assert.equal(hit.callsAfterSecond, 1, `${mode}：第二笔请求应命中缓存，不得再采集`)
+    assert.deepEqual(
+      hit.res.models.map((m) => m.id),
+      run.results.basic.models.map((m) => m.id),
+      `${mode}：缓存回包与首笔逐条一致（不是空表/错表）`
+    )
+    const invalidated = run.metas['cache-invalidate']
+    assert.ok(invalidated, `${mode} 跑床缺 cache-invalidate 结果`)
+    assert.equal(invalidated.callsAfterInvalidate, 2, `${mode}：失效后必须重新采集一次`)
+    assert.ok(
+      invalidated.res.models.some((m) => m.id === 'api/gpt-5'),
+      `${mode}：失效后的结果来自新采集，不是旧缓存`
+    )
+  }
 })

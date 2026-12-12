@@ -334,10 +334,26 @@ test('preload：分组 API 必须全部暴露', () => {
   }
 });
 
-test('main：会话列表超时后自动重试一次（一次丢包不该让侧栏永久死掉）', () => {
+test('main：会话列表只转发一次，重试归渲染层（两侧预算不得倒挂）', () => {
   assert.match(mainSrc, /SESSION_LIST_TIMEOUT_MS/, '超时必须有统一常量');
   assert.match(mainSrc, /会话列表读取超时/, '超时要有明确文案');
-  assert.match(mainSrc, /自动重试一次/, '超时后必须自动重试');
+  // 2026-12-09 修：main 原先超时后再串行跑一遍，IPC 要 2×预算才 settle，
+  // 渲染层安全网必然先开火，它的重试请求又压在没结束的上一笔后面 —— 越试越堵。
+  assert.doesNotMatch(
+    mainSrc,
+    /自动重试一次/,
+    'main 不得在超时后串行重跑：重试真源只有渲染层一个'
+  );
+  assert.match(mainSrc, /sessionListInFlight/, '同一时刻只允许一笔在飞（单飞），避免并发堆积');
+
+  const mainTimeout = mainSrc.match(/const SESSION_LIST_TIMEOUT_MS = ([\d_]+)/);
+  assert.ok(mainTimeout, 'main 侧超时必须是字面量常量（可静态比较）');
+  const mainBudget = Number(mainTimeout[1].replace(/_/g, ''));
+  assert.ok(
+    SESSION_LIST_TIMEOUT_MS > mainBudget,
+    `预算倒挂：渲染层安全网 ${SESSION_LIST_TIMEOUT_MS}ms 必须大于 main 单次 ${mainBudget}ms，` +
+      '否则 main 的真实失败原因永远到不了用户眼前'
+  );
   assert.match(mainSrc, /ipcMain\.handle\('sessionGroup:list'/, '必须有分组列表通道');
 });
 

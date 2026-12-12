@@ -253,6 +253,14 @@ test('recovery UI displays compensated codes and offers a wrap persistence retry
   assert.ok(!/setRecoveryCode\([^\n]*(?:setSetting|localStorage|sessionStorage)/.test(page))
 })
 
+test('family vault page tolerates the null first-frame snapshot before rendering', () => {
+  const page = readFileSync(new URL('../src/renderer/components/familyVault/FamilyVaultPage.tsx', import.meta.url), 'utf8')
+  // The page renders once with snapshot=null while the effect is in flight.
+  // Dereferencing snapshot.status there throws and hands the whole app to ErrorBoundary.
+  assert.match(page, /const status = snapshot\?\.status/)
+  assert.match(page, /if \(!snapshot \|\| !status\) return/)
+})
+
 test('Composer forwards profileId and main injects persisted fallback only when absent', () => {
   const composer = readFileSync(new URL('../src/renderer/components/composer/Composer.tsx', import.meta.url), 'utf8')
   assert.match(composer, /if \(familyProfileId\) sendOptions\.profileId = familyProfileId/)

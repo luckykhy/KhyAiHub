@@ -255,7 +255,7 @@ test('SSR：clarification 卡保留 header/description/multiSelect/recommended/p
   assert.match(html, /可以多选，推荐项已标出/);
   assert.match(html, /推荐/);
   assert.match(html, /tests\/\*\.test\.cjs/);
-  assert.match(html, /Other（自定义回答）/);
+  assert.match(html, /其他（自定义回答）/);
   assert.match(html, /先讨论/);
 });
 

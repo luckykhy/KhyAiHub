@@ -122,6 +122,21 @@ test('冷却缓存跳过行 → virtualSkip', () => {
   assert.equal(parsed.card.statusCode, 0);
 });
 
+test('冷却剩余秒数行 → cooldownSeconds', () => {
+  const card = [
+    '┌─ 本次请求未能完成            [NONE]',
+    '│ ✗ kiro                       ',
+    '│   原因: 通道不可用            ',
+    '│   ⚠ 该通道此前失败，处于冷却中——这是缓存跳过，不是新的上游拒绝',
+    '│   冷却时间剩余: 87 秒         ',
+    '└────────────────────────────',
+  ].join('\n');
+  const parsed = parseFailureCard(card);
+  assert.ok(parsed);
+  assert.equal(parsed.card.virtualSkip, true);
+  assert.equal(parsed.card.cooldownSeconds, 87);
+});
+
 test('可换候选与折叠计数（等 N 个）', () => {
   const card = [
     '┌─ 本次请求未能完成            [NONE]',

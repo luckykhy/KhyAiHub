@@ -51,6 +51,7 @@ write(
   `'use strict';
 module.exports = {
   collectModelEntries: async (opts) => {
+    global.__T053_COLLECT_CALLS__ = (global.__T053_COLLECT_CALLS__ || 0) + 1;
     global.__T053_COLLECT_OPTS__ = { hasOnNotice: typeof opts.onNotice === 'function', hasOnError: typeof opts.onError === 'function' };
     const ctl = global.__T053_COLLECT__ || {};
     if (ctl.throw) throw new Error(ctl.throw);
@@ -163,6 +164,9 @@ Object.defineProperty(process, 'stdin', {
   configurable: true,
 })
 process.env.KHY_OS_DIR = REPO
+// 关掉模型列表预热：预热会在后台发起一次采集，与跑床逐场景的 ctl 抢同一轮
+// 单飞，结果不可确定性（2026-12-10 起 host 有预热 + 缓存）。
+process.env.KHY_MODEL_LIST_PREWARM = 'false'
 
 const BUNDLE = path.join(SANDBOX, 'host-bundle.mjs')
 esbuild.buildSync({
@@ -195,7 +199,14 @@ function waitFor(pred, timeoutMs = 10000) {
   })
 }
 
-async function askModelsList() {
+// `fresh` 默认 true：每个场景前先发 models.invalidate。host 自 2026-12-10 起有
+// 90s TTL 缓存 + 单飞，不失效的话第二个场景会命中第一个场景的缓存（那正是缓存
+// 该有的行为，跑床要的却是逐场景的独立观测）。要测缓存本身时传 false。
+async function askModelsList({ fresh = true } = {}) {
+  if (fresh) {
+    process.emit('message', { type: 'models.invalidate', reason: 'harness-scenario' })
+    await new Promise((r) => setTimeout(r, 10))
+  }
   const before = hostLogs.length
   process.emit('message', {
     type: 'models.list',
@@ -436,6 +447,30 @@ const { pathToFileURL } = require('node:url')
     global.__T053_COLLECT__ = sc.ctl
     const res = await askModelsList()
     out('RESULT ' + JSON.stringify({ name: sc.name, res }))
+  }
+  // 缓存 + 单飞（2026-12-10 P1）：同一份配置连续两次请求只采集一次；失效后必须
+  // 重新采集（否则「刚配好的 key 90s 内看不到」）。
+  {
+    global.__T053_COLLECT__ = SCENARIOS[0].ctl
+    global.__T053_COLLECT_CALLS__ = 0
+    const first = await askModelsList({ fresh: true })
+    const callsAfterFirst = global.__T053_COLLECT_CALLS__ || 0
+    const second = await askModelsList({ fresh: false })
+    out(
+      'RESULT ' +
+        JSON.stringify({
+          name: 'cache-hit',
+          res: second,
+          firstRowCount: first.models.length,
+          callsAfterFirst,
+          callsAfterSecond: global.__T053_COLLECT_CALLS__ || 0,
+        })
+    )
+    const third = await askModelsList({ fresh: true })
+    out(
+      'RESULT ' +
+        JSON.stringify({ name: 'cache-invalidate', res: third, callsAfterInvalidate: global.__T053_COLLECT_CALLS__ || 0 })
+    )
   }
   process.exit(0)
 })().catch((err) => {
