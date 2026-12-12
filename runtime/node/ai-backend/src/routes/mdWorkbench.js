@@ -52,14 +52,42 @@ function workbenchRoot() {
 }
 
 // confinement：把候选路径 resolve 后必须仍落在 root 内。返回 { ok, abs } 或 { ok:false }。
+//
+// 词法前缀不够：root 里一个指向外部的 symlink/junction 能让 abs 词法上在内、
+// 真实目标在外。因此再做一次 realpath 包含检查（目标不存在时规范化父目录）。
+function realWithin(root, abs) {
+  try {
+    const realRoot = fs.realpathSync(root);
+    let realAbs;
+    try {
+      realAbs = fs.realpathSync(abs);
+    } catch (_) {
+      const parent = path.dirname(abs);
+      let realParent;
+      try {
+        realParent = fs.realpathSync(parent);
+      } catch (_) {
+        realParent = parent;
+      }
+      realAbs = path.join(realParent, path.basename(abs));
+    }
+    const rel = path.relative(realRoot, realAbs);
+    if (rel === '') return true;
+    return !(rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel));
+  } catch (_) {
+    return false;
+  }
+}
+
 function confine(root, candidate) {
   try {
     const abs = path.resolve(root, candidate);
     const rel = path.relative(root, abs);
-    if (!rel) return { ok: true, abs }; // rel 为空 = 就是 root 本身
+    if (!rel) return { ok: realWithin(root, abs), abs }; // rel 为空 = 就是 root 本身
     if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
       return { ok: false };
     }
+    if (!realWithin(root, abs)) return { ok: false };
     return { ok: true, abs };
   } catch (_) {
     return { ok: false };

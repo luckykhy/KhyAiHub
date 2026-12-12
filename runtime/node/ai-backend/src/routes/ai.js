@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { spawn } = require('child_process');
 const path = require('path');
+const { authenticateToken } = require('../middleware/auth');
 const stockAnalysisEngine = require('../services/stockAnalysisEngine');
 // Model-name SSOT: direct-call model ids flow from backend constants/models.js.
 const { PRIMARY: MODELS } = require('../constants/models');
@@ -33,6 +34,11 @@ function formatClientLocation(clientLocation) {
 }
 
 // AI chat endpoint - accepts conversation history and agent results for context
+// Auth: every /api/ai route requires a valid bearer token. Without this, the
+// LAN-bound server let any unauthenticated client drive the local analysis
+// engine and cloud proxy with no identity, rate limit, or audit attribution.
+router.use(authenticateToken);
+
 router.post('/chat', async (req, res) => {
   try {
     const {
