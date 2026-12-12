@@ -1,6 +1,6 @@
 {
   "$note": "发布源卫生豁免：只允许 具体文件 + 完整匹配值，禁止整目录/整模式豁免（会掩未来的泄漏）。每条须带 reason 与到期复核。",
-  "updated": "2026-12-02",
+  "updated": "2026-12-12",
   "exemptions": [
     {
       "file": "scripts/tests/releaseHygiene.test.js",
@@ -655,6 +655,108 @@
       "match": "BD0017C572322A9C936A72C6B4E02758F50990C10958EBB96F03113E3C6CF812",
       "reason": "验收证据中的 APK SHA-256（公开校验值，非密钥）",
       "until": "2027-12-02"
+    },
+    {
+      "file": "runtime/node/backend/tests/privacyMasking.test.js",
+      "match": "sk-abcdefghijklmnopqrstuvwxyz",
+      "reason": "脱敏测试假 key（断言密钥形态被掩码，非真实凭据）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "runtime/node/backend/tests/privacyMasking.test.js",
+      "match": "-----BEGIN PRIVATE KEY-----",
+      "reason": "脱敏测试假 PEM 头（断言私钥块被掩码，非密钥材料）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "apps/khyos-desktop/resources/model-catalog/commandcode.json",
+      "match": "08bd57a30ebc7e8c48432e0f07bb1391a77b0273a4336db3eeb15ac5fcf12a9f",
+      "reason": "随包分发的模型目录快照的内容哈希 catalogVersion（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/agentbus-stale-endpoint-20261203.html",
+      "match": "143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-keepalive-20261202/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-native-execution-20261203/02-device.html",
+      "match": "015c6e7d84fcc00a5c07453eb469b213274be75cdab4b2afc7649b76705a142b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-native-execution-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-unified-entry-20261203/02-device.html",
+      "match": "c2a03390f42158c8dc3d6616ab32175f13ecc8393c769dc90dbc1aa48c2659d5",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-unified-entry-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/amoo-unified-entry-20261203/03-apk.html",
+      "match": "c2a03390f42158c8dc3d6616ab32175f13ecc8393c769dc90dbc1aa48c2659d5",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/chat-history-id-fix-20261203/02-device.html",
+      "match": "f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "c456ee3b96db2a033eb4dd5ac3f986a4a2bd7bb1e3559e355e7bd3ff867de84b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/chat-history-id-fix-20261203/03-apk.html",
+      "match": "f65a7d4c3ba5ac5f86ed69a3ece35e89d5229c0776d86cf11af0212a76561311",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/pc-bridge-20261203.html",
+      "match": "143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/pc-bridge-20261203.html",
+      "match": "cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
+    },
+    {
+      "file": "works/evidence/pc-bridge-20261203.html",
+      "match": "d7b82c69ead30ebb6d7a9f35adb030a2425e3759d55ad4031ed3b596d858b29b",
+      "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
+      "until": "2027-12-12"
     }
   ],
   "symlinks": []
