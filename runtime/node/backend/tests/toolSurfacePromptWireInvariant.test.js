@@ -214,3 +214,24 @@ test('B: the escape hatch (local toolSearch) survives the trim on BOTH endpoint 
     assert.ok(kept.includes('toolSearch'), `local toolSearch must survive at baseUrl=${baseUrl}`);
   }
 });
+
+// ── 线材适配：超长 MCP 名字被截断后，提示与 wire 仍然同一批 ────────────────
+test('wire fitting keeps prompt and wire aligned for over-long MCP names', () => {
+  const { fitToolDefs, resolveWireName } = require('../src/services/tool/toolWireFit');
+  const longName = 'mcp__plugin_android-emulator_android-emulator__android_ui_type_text'; // 71
+  const fitted = fitToolDefs(
+    [{ name: longName, description: 'demo', parameters: { type: 'object', properties: {} } }],
+    { apiFormat: 'openai', env: {} }
+  );
+  assert.ok(fitted.defs[0].name.length <= 64, 'fitted name must respect the 64-char wire limit');
+
+  const promptNames = E.effectiveToolNames(fitted.defs);
+  const sent = D.resolveDirectToolSurface({ tools: fitted.defs }, () => []);
+  assert.deepStrictEqual(
+    sent.map((d) => d.name).sort(),
+    [...promptNames].sort(),
+    'prompt and wire must advertise the same (fitted) names'
+  );
+  assert.ok(sent.every((d) => d.name.length <= 64), 'no over-long name may reach the wire');
+  assert.strictEqual(resolveWireName(sent[0].name), longName, 'fitted name must resolve back');
+});

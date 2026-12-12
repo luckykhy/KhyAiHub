@@ -46,6 +46,16 @@ const CC_REL = 'runtime/node/backend/src/services/contextCompressor.js';
  * 空对照；也别删下面「基线不含 clueVault」的断言（它防对照失效被锁成正确）。
  */
 const BASELINE_SHA = '889920fef1b37f2631ba8320ba95fa99aec26da7';
+/**
+ * 基线 commit 里不存在的其他压缩保真机制（State Capsule / 归档 / 质量门）。
+ * 字节对照必须先关掉它们，否则比的是「新机制是否开启」而不是 clueVault 自己
+ * （同一理由见文件头对资产说明块的处理）。
+ */
+const ISOLATED_GATES = [
+  'KHY_CONTEXT_CAPSULE',
+  'KHY_COMPACT_ARCHIVE',
+  'KHY_COMPACT_QUALITY_GATE',
+];
 const HARNESS_PATH = path.join(SERVICES_DIR, 'agenticHarnessService.js');
 
 const FIXTURE = () => [
@@ -441,8 +451,10 @@ test('gate off → 与基线版 compress() 逐字节一致；gate on → 注入�
   };
 
   const prev = process.env.KHY_CLUE_VAULT;
+  const prevGates = ISOLATED_GATES.map((k) => [k, process.env[k]]);
   try {
     // ── 门控关：新旧两版在全链路（摘要提示 + 输出消息）上逐字节一致 ──
+    for (const k of ISOLATED_GATES) process.env[k] = '0';
     process.env.KHY_CLUE_VAULT = 'off';
     const offOld = await run(oldMod, FIXTURE());
     const offNew = await run(cc, FIXTURE());
@@ -475,6 +487,10 @@ test('gate off → 与基线版 compress() 逐字节一致；gate on → 注入�
       '开/关输出必须可区分（否则机制是空转）'
     );
   } finally {
+    for (const [k, v] of prevGates) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
     if (prev === undefined) {
       delete process.env.KHY_CLUE_VAULT;
     } else {
@@ -536,7 +552,9 @@ test('增量摘要路径：gate off 与 HEAD 逐字节一致；gate on 注入线
   };
 
   const prev = process.env.KHY_CLUE_VAULT;
+  const prevGates = ISOLATED_GATES.map((k) => [k, process.env[k]]);
   try {
+    for (const k of ISOLATED_GATES) process.env[k] = '0';
     process.env.KHY_CLUE_VAULT = 'off';
     const offOld = await run(oldMod, mkIncrementalFixture());
     const offNew = await run(cc, mkIncrementalFixture());

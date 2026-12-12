@@ -292,6 +292,63 @@ describe('B-layer tool_result image fidelity', () => {
     assert.equal(out[0].role, 'tool');
     assert.equal(out[0].content, 'plain text');
   });
+
+  test('standalone Anthropic image blocks become OpenAI image_url blocks', () => {
+    const msgs = [{
+      role: 'user',
+      content: [
+        { type: 'text', text: 'What is in this image?' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG_B64 } },
+      ],
+    }];
+    const out = convertMessagesAnthropicToOpenAI(msgs, true, { useToolRole: true });
+    assert.equal(out.length, 1);
+    assert.equal(out[0].content[0].type, 'text');
+    assert.equal(out[0].content[0].text, 'What is in this image?');
+    assert.equal(out[0].content[1].type, 'image_url');
+    assert.ok(out[0].content[1].image_url.url.includes(PNG_B64));
+    assert.ok(!out[0].content.some((part) => part.type === 'image'));
+  });
+
+  test('image blocks beside tool_result are normalized on the follow-up user message', () => {
+    const msgs = [{
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 't1', content: 'done' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG_B64 } },
+      ],
+    }];
+    const out = convertMessagesAnthropicToOpenAI(msgs, true, { useToolRole: true });
+    const visionMsg = out.find((m) => m.role === 'user');
+    assert.ok(visionMsg);
+    assert.equal(visionMsg.content[0].type, 'image_url');
+    assert.ok(!visionMsg.content.some((part) => part.type === 'image'));
+  });
+
+  // Anthropic 专有块（document/thinking/server_tool_use…）不能原样上线：OpenAI 线
+  // 只认 text/image_url，任何其它 type 都会被上游当成非法 content 拒掉。
+  test('document / thinking / server_tool_use blocks degrade to text, never leak', () => {
+    const msgs = [{
+      role: 'user',
+      content: [
+        { type: 'text', text: 'see attached' },
+        { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'DOC-BODY' } },
+        { type: 'thinking', thinking: 'pondering' },
+        { type: 'server_tool_use', name: 'web_search', input: { q: 'x' } },
+        { type: 'web_search_tool_result', content: [] },
+      ],
+    }];
+    const out = convertMessagesAnthropicToOpenAI(msgs, true, { useToolRole: true });
+    const parts = out[0].content;
+    assert.ok(
+      parts.every((p) => p.type === 'text' || p.type === 'image_url'),
+      'OpenAI 线只允许 text / image_url'
+    );
+    const wire = JSON.stringify(parts);
+    assert.ok(wire.includes('DOC-BODY'), 'document 正文必须保留');
+    assert.ok(wire.includes('pondering'), 'thinking 文本必须保留');
+    assert.ok(wire.includes('web_search'), 'server_tool_use 名字必须保留');
+  });
 });
 
 // --------------------------------------------------------------------------

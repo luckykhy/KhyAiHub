@@ -91,4 +91,37 @@ describe('Vision Capability', () => {
       expect(vc.parseModelListEnv(null).size).toBe(0);
   });
 
+  // 2026-12-11 事故：带图请求选的是 subquadratic/subq-savant-1.4:free，网关判它纯文本、
+  // 改送 deepseek-v4-flash-vision-exp 当眼睛。声明表里写的是裸型号，而请求 id 带
+  // `api:<pool>:` 前缀和 `:free` 档位尾巴 —— 只按整串比对，声明永远对不上。
+  test('isVisionCapableModel: 声明写裸型号，带池前缀/档位后缀的请求 id 也认', () => {
+      const env = { KHY_VISION_MODELS: 'subquadratic/subq-savant-1.4' };
+      for (const id of [
+        'subquadratic/subq-savant-1.4',
+        'subquadratic/subq-savant-1.4:free',
+        'api:commandcode:subquadratic/subq-savant-1.4',
+        'api:commandcode:subquadratic/subq-savant-1.4:free',
+      ]) {
+        expect(vc.isVisionCapableModel(id, { env })).toBe(true, `${id} 应认出裸型号声明`);
+      }
+      // 别名只补查，不跨池外推：别家同名型号不受影响
+      expect(vc.isVisionCapableModel('api:other:some-text-model', { env })).toBe(false);
+  });
+
+  test('isVisionCapableModel: 裸型号的纯文本强制同样拦住带前缀的请求', () => {
+      const env = { KHY_TEXT_ONLY_MODELS: 'subquadratic/subq-savant-1.4' };
+      expect(vc.isVisionCapableModel('api:commandcode:subquadratic/subq-savant-1.4:free', { env })).toBe(false);
+  });
+
+  test('_identityKeys: 只对三段式 api 前缀与档位后缀做别名，含斜杠的裸型号不切', () => {
+      expect(vc._identityKeys('api:commandcode:subquadratic/subq-savant-1.4:free')).toEqual([
+        'api:commandcode:subquadratic/subq-savant-1.4:free',
+        'subquadratic/subq-savant-1.4:free',
+        'api:commandcode:subquadratic/subq-savant-1.4',
+        'subquadratic/subq-savant-1.4',
+      ]);
+      // `subquadratic/subq-savant-1.4` 是「组织/型号」，切了只剩型号，声明照样对不上
+      expect(vc._identityKeys('subquadratic/subq-savant-1.4')).toEqual(['subquadratic/subq-savant-1.4']);
+  });
+
 });

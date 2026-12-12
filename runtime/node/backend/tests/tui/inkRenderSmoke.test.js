@@ -1204,18 +1204,16 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     { name: 'Bash', input: { command: 'npm test' }, result: { success: false, error: 'EXIT_1' } },
   ];
 
-  test('ProcessGroup collapsed shows a content-derived title, count and status', async () => {
+  test('ProcessGroup renders every step as one canonical line (no group header)', async () => {
     const frame = await groupFrame(GROUP3, false);
-    // Title reflects the actual steps (Read + Edit + Bash), not a generic label.
-    expect(frame).toContain('读取');
-    expect(frame).toContain('编辑');
-    expect(frame).toContain('执行');
-    expect(frame).toContain('3 步');
-    expect(frame).toContain('1 失败');
-    expect(frame).not.toContain('✓2');
-    expect(frame).toContain('Ctrl+O 展开'); // collapsibility hint
-    expect(frame).toContain('▸'); // collapsed caret
-    // The steps and the always-on failure reason are still visible collapsed.
+    // 唯一形态：每个工具一行，组头/计数/折叠提示全部不再出现。
+    expect(frame).toContain('读取 a.js');
+    expect(frame).toContain('编辑 a.js');
+    expect(frame).toContain('执行 npm test');
+    expect(frame).not.toContain('3 步');
+    expect(frame).not.toContain('Ctrl+O 展开');
+    expect(frame).not.toContain('▸');
+    // 失败原因仍然可见。
     expect(frame).toContain('EXIT_1');
   });
 
@@ -1227,22 +1225,22 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     expect(frame).toContain('读取 src/server.js'); // category + full target
   });
 
-  test('ProcessGroup expanded uses the open caret and drops the hint', async () => {
+  test('ProcessGroup expanded stays the same one-line-per-tool form', async () => {
     const frame = await groupFrame(GROUP3, true);
-    expect(frame).toContain('▾');
+    expect(frame).toContain('⏺');
+    expect(frame).not.toContain('▾');
     expect(frame).not.toContain('Ctrl+O 展开');
   });
 
   // 2.2 true fold: a collapsed committed group folds SUCCESSFUL steps into the
   // header's ✓ count (their per-step lines disappear) while a FAILED step stays
   // visible (red line: never hide failures). Expanding reveals every step.
-  test('ProcessGroup collapsed folds successful steps but keeps failures', async () => {
+  test('ProcessGroup never folds successful steps; failures stay visible', async () => {
     const collapsed = await groupFrame(GROUP3, false);
-    // The successful Read/Edit step args are folded away (only the title remains).
-    expect(collapsed).not.toContain('file=a.js');
-    // The failed step and its reason are still shown.
+    // 唯一形态：成功步骤也逐条可见，不再折进组头计数。
+    expect(collapsed).toContain('读取 a.js');
+    expect(collapsed).toContain('编辑 a.js');
     expect(collapsed).toContain('EXIT_1');
-    // Expanded brings the successful steps' arg lines back.
     const expanded = await groupFrame(GROUP3, true);
     expect(expanded).toContain('读取 a.js');
   });
@@ -1257,9 +1255,9 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     await new Promise((resolve) => setTimeout(resolve, 40));
     const frame = stdout.getBuffer();
     instance.unmount();
-    // live forces the step list open even though the global expand flag is false.
+    // live 与 committed 同一形态：逐条可见，无组头 caret。
     expect(frame).toContain('读取 a.js');
-    expect(frame).toContain('▾');
+    expect(frame).not.toContain('▾');
   });
 
   // GOAL 2: in a collapsed committed group, a SUCCESSFUL shell step keeps its
@@ -1272,11 +1270,10 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
       { name: 'Bash', input: { command: 'ls -la' }, result: { success: true, output } },
     ];
     const collapsed = await groupFrame(tools, false);
-    // The shell step's output peeks (folded) without expanding.
+    // 唯一形态：成功步骤也不折叠；命令输出仍保留在下方（它是用户要看的正文）。
     expect(collapsed).toContain('row1');
     expect(collapsed).toContain('ctrl+o 展开');
-    // The non-shell Read success is still folded into the ✓ count (no arg line).
-    expect(collapsed).not.toContain('file=a.js');
+    expect(collapsed).toContain('读取 a.js');
   });
 
   test('ProcessGroup does not wrap a single tool in group chrome', async () => {
@@ -1285,7 +1282,7 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
     expect(frame).toContain('读取');
   });
 
-  test('Transcript merges consecutive timeline tools into one named group', async () => {
+  test('Transcript renders consecutive timeline tools one line each', async () => {
     const frame = await messageFrame({
       role: 'assistant',
       timeline: [
@@ -1295,9 +1292,9 @@ describeOrSkip('Ink TUI render smoke (src/cli/tui/ink-components)', () => {
       ],
     });
     expect(frame).toContain('我先读取再修改'); // text explanation first
-    expect(frame).toContain('读取'); // tools merged after, named by content
+    expect(frame).toContain('读取'); // 逐条工具行
     expect(frame).toContain('编辑');
-    expect(frame).toContain('2 步');
+    expect(frame).not.toContain('2 步');
   });
 
   // G-C: thinking is preserved in committed history. Collapsed shows a folded
