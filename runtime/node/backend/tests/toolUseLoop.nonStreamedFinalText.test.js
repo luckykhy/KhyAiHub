@@ -145,6 +145,45 @@ describe('toolUseLoop — non-streamed final answer after tool rounds must reach
     assert.ok(String(result.finalResponse || '').includes('## 今日要闻（2026-11-04）'));
   });
 
+  test('streaming adapter → pre-tool narration is not re-emitted a second time', async () => {
+    toolCalling.executeTool = async () => ({ success: true, content: 'ok' });
+
+    let calls = 0;
+    const chat = async (_msg, opts = {}) => {
+      calls += 1;
+      if (calls === 1) {
+        if (typeof opts.onChunk === 'function') {
+          opts.onChunk({ type: 'text', text: PREAMBLE });
+        }
+        return {
+          reply: PREAMBLE,
+          toolUseBlocks: [
+            { type: 'tool_use', id: 't1', name: 'web_search', input: { query: '新闻' } },
+          ],
+          stopReason: 'tool_use',
+          provider: 'mock',
+          model: 'mock',
+        };
+      }
+      return { reply: ANSWER, stopReason: 'stop', provider: 'mock', model: 'mock' };
+    };
+
+    const chunks = [];
+    await toolUseLoop.runToolUseLoop('今天有些什么新闻？', {
+      chat,
+      maxIterations: 6,
+      chatOpts: { onChunk: (c) => chunks.push(c) },
+    });
+
+    const streamed = chunks
+      .filter((c) => c && c.type === 'text' && c.text)
+      .map((c) => c.text)
+      .join('');
+
+    assert.equal(countOf(streamed, '先查一下今天的外部资料'), 1, 'streamed narration must not double');
+    assert.equal(countOf(streamed, '## 今日要闻（2026-11-04）'), 1, 'non-streamed final answer is still delivered once');
+  });
+
   test('no tool calls → no synthetic text chunk (consumer reply fallback stays byte-identical)', async () => {
     const chat = async () => ({ reply: ANSWER, stopReason: 'stop', provider: 'mock', model: 'mock' });
 

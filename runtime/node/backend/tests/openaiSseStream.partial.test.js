@@ -121,3 +121,87 @@ describe('parseOpenAISseStream — reasoning + interruption salvage', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('parseOpenAISseStream — 畸形工具参数诊断（2026-12-08 弱模型工作流死循环修复）', () => {
+  const DIAG_TOOL = 'mcp__khy__audit_workflow';
+
+  function toolCallStream(rawArguments) {
+    return fakeStream([
+      {
+        data: sse({
+          choices: [
+            { delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: DIAG_TOOL, arguments: rawArguments } }] } },
+          ],
+        }),
+      },
+      { data: 'data: [DONE]\n\n' },
+      { end: true },
+    ]);
+  }
+
+  test('unrepairable truncated arguments → diagnosis text instead of a broken tool_use', async () => {
+    const chunks = [];
+    const raw = '{"script":'; // 修不好：键后无值（safeJsonParse 兜底成 {}）
+    const result = await parseOpenAISseStream(toolCallStream(raw), (c) => chunks.push(c));
+
+    expect(result.toolUseBlocks).toHaveLength(0);
+    expect(result.content).toContain(DIAG_TOOL);
+    expect(result.content).toContain('不是合法 JSON');
+    expect(result.content).toContain('拆小');
+    const textDeltas = chunks.filter((c) => c.type === 'text');
+    expect(textDeltas.length).toBeGreaterThan(0);
+    expect(textDeltas.at(-1).text).toContain('不要原样重发');
+  });
+
+  test('gate KHY_TOOL_ARGS_DIAGNOSIS=off → byte-identical legacy fallback (tool_use with {})', async () => {
+    const previous = process.env.KHY_TOOL_ARGS_DIAGNOSIS;
+    process.env.KHY_TOOL_ARGS_DIAGNOSIS = 'off';
+    try {
+      const chunks = [];
+      const raw = '{"script":';
+      const result = await parseOpenAISseStream(toolCallStream(raw), (c) => chunks.push(c));
+
+      expect(result.toolUseBlocks).toHaveLength(1);
+      expect(result.toolUseBlocks[0]).toMatchObject({ type: 'tool_use', name: DIAG_TOOL, input: {} });
+      expect(result.content).not.toContain('不是合法 JSON');
+      expect(chunks.filter((c) => c.type === 'text')).toHaveLength(0);
+    } finally {
+      if (previous === undefined) delete process.env.KHY_TOOL_ARGS_DIAGNOSIS;
+      else process.env.KHY_TOOL_ARGS_DIAGNOSIS = previous;
+    }
+  });
+
+  test('valid arguments → tool_use unchanged, no diagnosis noise', async () => {
+    const chunks = [];
+    const result = await parseOpenAISseStream(
+      toolCallStream(JSON.stringify({ script: 'short' })),
+      (c) => chunks.push(c)
+    );
+
+    expect(result.toolUseBlocks).toHaveLength(1);
+    expect(result.toolUseBlocks[0].input).toEqual({ script: 'short' });
+    expect(result.content).not.toContain('不是合法 JSON');
+  });
+
+  test('tool_use is emitted only after all argument deltas have arrived', async () => {
+    const chunks = [];
+    const stream = fakeStream([
+      { data: sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'PowerShell' } }] } }] }) },
+      { data: sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"command":' } }] } }] }) },
+      { data: sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"Get-Date"}' } }] } }] }) },
+      { data: sse({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }) },
+      { end: true },
+    ]);
+
+    const result = await parseOpenAISseStream(stream, (chunk) => chunks.push(chunk));
+    const toolChunks = chunks.filter((chunk) => chunk.type === 'tool_use');
+
+    expect(toolChunks).toHaveLength(1);
+    expect(toolChunks[0]).toMatchObject({
+      id: 'call_1',
+      name: 'PowerShell',
+      input: { command: 'Get-Date' },
+    });
+    expect(result.toolUseBlocks).toEqual(toolChunks);
+  });
+});

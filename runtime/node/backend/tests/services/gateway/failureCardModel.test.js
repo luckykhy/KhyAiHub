@@ -281,6 +281,35 @@ test('渲染：虚拟跳过时明说这是缓存跳过，不是新的上游拒�
   assert.ok(text.includes('缓存跳过'), '必须说清这是缓存跳过而非新拒绝');
 });
 
+test('渲染：冷却跳过带剩余秒数，供 TUI 倒计时接管', () => {
+  const e = makeEnvelope();
+  e.cause.virtualSkip = true;
+  const result = makeResult();
+  result.attempts = [
+    {
+      adapterKey: 'kiro',
+      success: false,
+      statusCode: 0,
+      errorType: 'unavailable',
+      error: 'recent unavailable failure cached: 通道未启用 (cooldown 87s)',
+      virtualSkip: true,
+    },
+  ];
+  const card = env.buildFailureCard({ envelope: e, result });
+  assert.equal(card.cause.cooldownSeconds, 87, '秒数取自 virtualSkip 条目的 error 后缀');
+  const text = env.renderFailureCard(card, {}).join('\n');
+  assert.ok(/冷却时间剩余:\s*87\s*秒/.test(text), '必须输出 TUI 定时器识别的格式');
+});
+
+test('渲染：无冷却后缀时不输出秒数行（不造假数据）', () => {
+  const e = makeEnvelope();
+  e.cause.virtualSkip = true;
+  const card = env.buildFailureCard({ envelope: e, result: makeResult() });
+  assert.equal(card.cause.cooldownSeconds, 0);
+  const text = env.renderFailureCard(card, {}).join('\n');
+  assert.ok(!/冷却时间剩余/.test(text), '没有真实秒数就不显示倒计时');
+});
+
 test('渲染：可恢复时明确说可以重试，不让人重新开始', () => {
   const e = makeEnvelope();
   e.resumable = true;

@@ -184,10 +184,13 @@ test('list timeout: hanging adapter keeps stale entry, never blocks the refresh'
   }
 });
 
-test('stage authority: literal S1, garbage env never escalates', () => {
+test('stage authority: literal S3 (2026-12-07 promotion), garbage env fails safe to S1', () => {
   const shell = freshShell();
-  assert.equal(shell.KHY_AUTO_MODEL_ROUTE_STAGE, 'S1');
-  assert.equal(shell.getStage({}), 'S1');
+  assert.equal(shell.KHY_AUTO_MODEL_ROUTE_STAGE, 'S3');
+  assert.equal(shell.getStage({}), 'S3');
+  // 显式写错(如 S4)→ 回最安全的 S1,绝不 fail-open 到 S3。
   assert.equal(shell.getStage({ KHY_AUTO_MODEL_ROUTE_STAGE: 'S4' }), 'S1');
   assert.equal(shell.getStage({ KHY_AUTO_MODEL_ROUTE_STAGE: 's3' }), 'S3');
+  // 降档回 S1 仍可显式指定（回退路径必须在）。
+  assert.equal(shell.getStage({ KHY_AUTO_MODEL_ROUTE_STAGE: 'S1' }), 'S1');
 });

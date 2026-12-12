@@ -221,3 +221,36 @@ describe('inboundWire token estimation', () => {
     assert.ok(wire.estimateRequestTokens({ messages: [{ role: 'user', content: 'hi' }] }) > 0);
   });
 });
+
+describe('inboundWire liftAnthropicSystemMessages', () => {
+  test('moves messages[] role=system into the top-level system field', () => {
+    const body = {
+      model: 'claude-sonnet-5-5',
+      messages: [
+        { role: 'system', content: 'env A' },
+        { role: 'user', content: 'hello' },
+        { role: 'system', content: [{ type: 'text', text: 'env B' }] },
+      ],
+    };
+    const out = wire.liftAnthropicSystemMessages(body);
+    assert.equal(out.system, 'env A\n\nenv B');
+    assert.deepEqual(out.messages, [{ role: 'user', content: 'hello' }]);
+    // original body untouched (pure helper)
+    assert.equal(body.messages.length, 3);
+  });
+
+  test('merges with an existing top-level system prompt', () => {
+    const out = wire.liftAnthropicSystemMessages({
+      system: 'base',
+      messages: [{ role: 'system', content: 'env' }, { role: 'user', content: 'hi' }],
+    });
+    assert.equal(out.system, 'base\n\nenv');
+  });
+
+  test('returns the input unchanged when nothing needs lifting', () => {
+    const body = { model: 'x', messages: [{ role: 'user', content: 'hi' }] };
+    assert.equal(wire.liftAnthropicSystemMessages(body), body);
+    const noMessages = { model: 'x', system: 's' };
+    assert.equal(wire.liftAnthropicSystemMessages(noMessages), noMessages);
+  });
+});

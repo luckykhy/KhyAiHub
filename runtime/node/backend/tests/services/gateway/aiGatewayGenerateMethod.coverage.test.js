@@ -626,6 +626,56 @@ describe('aiGatewayGenerateMethod · generate() on a hand-built host', () => {
     expect(host.__calls).toHaveLength(1);
   });
 
+  test('streaming requests bypass dedup so each response emits chunks', async () => {
+    const host = makeHost([{ key: 'api', adapter: recordingAdapter('api', { content: 'streamed' }) }]);
+    const fp = jest.fn(() => 'fp-stream');
+    host._dedup = {
+      fingerprint: fp,
+      tryAcquire: async () => true,
+      getCached: async () => null,
+      storeResponse: async () => {},
+    };
+    const chunks = [];
+    for (let i = 0; i < 2; i++) {
+      await generate.call(host, 'same prompt', {
+        model: 'gpt-4o',
+        onChunk: (c) => chunks.push(c),
+      });
+    }
+    expect(fp).not.toHaveBeenCalled();
+    expect(host.__calls).toHaveLength(2);
+    expect(chunks.filter((c) => c.type === 'text')).toHaveLength(2);
+  });
+
+  test('an empty cached success is ignored instead of returned as a response', async () => {
+    const host = makeHost([{ key: 'api', adapter: recordingAdapter('api') }], {
+      _dedup: {
+        fingerprint: () => 'fp-empty',
+        tryAcquire: async () => false,
+        getCached: async () => ({ success: true, content: '' }),
+        storeResponse: async () => {},
+      },
+    });
+    const out = await generate.call(host, 'same prompt', { model: 'gpt-4o' });
+    expect(out.success).toBe(true);
+    expect(out.content).toBe('generated reply');
+    expect(host.__calls).toHaveLength(1);
+  });
+
+  test('an empty successful generation is not written to the dedup cache', async () => {
+    const storeResponse = jest.fn(async () => {});
+    const host = makeHost([{ key: 'api', adapter: recordingAdapter('api', { content: '' }) }], {
+      _dedup: {
+        fingerprint: () => 'fp-empty-store',
+        tryAcquire: async () => true,
+        getCached: async () => null,
+        storeResponse,
+      },
+    });
+    await generate.call(host, 'same prompt', { model: 'gpt-4o' });
+    expect(storeResponse).not.toHaveBeenCalled();
+  });
+
   test('an image request bypasses deduplication entirely', async () => {
     const host = makeHost([{ key: 'api', adapter: recordingAdapter('api') }]);
     const fp = jest.fn(() => 'fp-img');

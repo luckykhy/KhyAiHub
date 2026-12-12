@@ -66,7 +66,31 @@ describe('parseAdapterScopedModel', () => {
     expect(result.syntax).toBe('slash');
   });
 
-  test('parses colon-separated adapter:model', () => {
+  test('preserves slash model ids in an explicit colon route', () => {
+    const result = modelRouter.parseAdapterScopedModel('api:openai:gpt-4o');
+    expect(result.adapterKey).toBe('api');
+    expect(result.modelId).toBe('openai:gpt-4o');
+    expect(result.syntax).toBe('colon');
+  });
+
+  test('parses colon-separated adapter:model with slashes and colons in model id', () => {
+    const result = modelRouter.parseAdapterScopedModel(
+      'api:cc_switch_c_0663ed3010:stealth/tinsel-alpha:free'
+    );
+    expect(result.adapterKey).toBe('api');
+    expect(result.modelId).toBe('cc_switch_c_0663ed3010:stealth/tinsel-alpha:free');
+    expect(result.explicitAdapter).toBe(true);
+    expect(result.syntax).toBe('colon');
+  });
+
+  test('keeps slash syntax ahead of an unknown colon prefix', () => {
+    const result = modelRouter.parseAdapterScopedModel('custom/model:variant');
+    expect(result.adapterKey).toBe('custom');
+    expect(result.modelId).toBe('model:variant');
+    expect(result.syntax).toBe('slash');
+  });
+
+  test('parses ordinary colon-separated adapter:model', () => {
     const result = modelRouter.parseAdapterScopedModel('ollama:llama3');
     expect(result.adapterKey).toBe('ollama');
     expect(result.modelId).toBe('llama3');

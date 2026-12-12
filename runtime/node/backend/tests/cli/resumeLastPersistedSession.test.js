@@ -156,3 +156,37 @@ _describe('resumePersistedSession — orphan tool_use pairing', () => {
     _expect(_countPlaceholders(chatState.messages, 'paired-1')).toBe(1);
   });
 });
+
+/* ── resume 过程产物 ─────────────────────────────────────────────────────── */
+
+_describe('resumePersistedSession — 过程证据随恢复带回', () => {
+  _test('_timeline / _toolCalls / _turnStats 不丢（resume 不只剩答复文本）', () => {
+    const cwd = process.cwd();
+    sp.persistSession('sess-artifacts', {
+      title: 'artifacts',
+      messages: [
+        { role: 'user', content: 'do it' },
+        {
+          role: 'assistant',
+          content: 'done',
+          _timeline: [
+            { type: 'text', text: 'done' },
+            { type: 'tools', tools: [{ name: 'Read', paramsSummary: 'a.js', status: 'done' }] },
+          ],
+          _toolCalls: [{ seq: 1, name: 'Read', durationMs: 3, status: 'done' }],
+          _turnStats: { elapsedMs: 3000, tokens: 10, toolCount: 1 },
+        },
+      ],
+      metadata: { cwd },
+    });
+
+    const r = ai.resumePersistedSession('sess-artifacts');
+    _expect(r.success).toBe(true);
+    const last = chatState.messages[chatState.messages.length - 1];
+    _expect(last.role).toBe('assistant');
+    _expect(Array.isArray(last._timeline)).toBe(true);
+    _expect(last._timeline[1].type).toBe('tools');
+    _expect(last._toolCalls[0].name).toBe('Read');
+    _expect(last._turnStats.toolCount).toBe(1);
+  });
+});

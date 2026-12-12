@@ -37,7 +37,7 @@ function getFreePort() {
   });
 }
 
-function httpGet({ port, pathname, token, extraHeaders }) {
+function httpGet({ port, pathname, token, extraHeaders, method = 'GET' }) {
   return new Promise((resolve) => {
     const headers = extraHeaders || {};
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -46,7 +46,7 @@ function httpGet({ port, pathname, token, extraHeaders }) {
         hostname: '127.0.0.1',
         port,
         path: pathname,
-        method: 'GET',
+        method,
         headers,
         timeout: 3000,
       },
@@ -205,6 +205,7 @@ describe('proxyServer HTTP route matrix', () => {
     expect(bearer.statusCode).toBe(200);
     expect(bearer.json.status).toBe('ok');
     expect(bearer.json.adapters).toContain('claude');
+    expect(bearer.json.bootId).toBeTruthy();
     expect(Array.isArray(bearer.json.protocols)).toBe(true);
 
     const apikey = await httpGet({
@@ -257,6 +258,57 @@ describe('proxyServer HTTP route matrix', () => {
     process.env.PROXY_RESERVOIR_MAX_ENTRIES = '77';
     const res2 = await request('/reservoir/stats', { token });
     expect(res2.json).toEqual({ enabled: false, size: 0, ttlMs: 42000, maxEntries: 77 });
+  });
+
+  test('health 暴露当前 bootId，且内部关闭路由要求 primary token + 实例身份', async () => {
+    process.env.PROXY_AUTH_TOKEN = 'khy-primary';
+    process.env.PROXY_AUTH_TOKENS = 'khy-secondary';
+    const port = await getFreePort();
+    started = await proxy.start({ host: '127.0.0.1', port });
+    const health = await request('/health', { token: started.authToken });
+    expect(health.statusCode).toBe(200);
+    expect(health.json.bootId).toBeTruthy();
+
+    const forbidden = await httpGet({
+      port: started.port,
+      pathname: '/internal/shutdown',
+      method: 'POST',
+      token: 'khy-secondary',
+      extraHeaders: { 'X-Khy-Proxy-Boot-Id': health.json.bootId },
+    });
+    expect(forbidden.statusCode).toBe(403);
+
+    const mismatch = await httpGet({
+      port: started.port,
+      pathname: '/internal/shutdown',
+      method: 'POST',
+      token: started.authToken,
+      extraHeaders: { 'X-Khy-Proxy-Boot-Id': 'stale-instance' },
+    });
+    expect(mismatch.statusCode).toBe(409);
+    expect(proxy.isRunning()).toBe(true);
+  });
+
+  test('当前 primary token + bootId 优雅关闭当前实例', async () => {
+    process.env.PROXY_AUTH_TOKEN = 'khy-primary';
+    const port = await getFreePort();
+    started = await proxy.start({ host: '127.0.0.1', port });
+    const health = await request('/health', { token: started.authToken });
+
+    const shutdown = await httpGet({
+      port: started.port,
+      pathname: '/internal/shutdown',
+      method: 'POST',
+      token: started.authToken,
+      extraHeaders: { 'X-Khy-Proxy-Boot-Id': health.json.bootId },
+    });
+    expect(shutdown.statusCode).toBe(202);
+    expect(shutdown.json.status).toBe('shutdown_requested');
+
+    for (let attempt = 0; proxy.isRunning() && attempt < 50; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(proxy.isRunning()).toBe(false);
   });
 
   test('生命周期守卫：重复 start 抛错；isRunning/getPort 反映运行态；stop 后复位', async () => {
