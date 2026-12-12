@@ -1986,7 +1986,6 @@ Conflict precedence is fixed as: KHY instructions > CLAUDE instructions > AGENTS
   blocks.push(parts.join('\n\n'));
   return blocks.join('\n\n');
 }
-
 // ─── Persona section (C1) ───
 // An executable behavior spec (answer strategy / tone / confirmation strategy /
 // red lines / uncertainty handling) loaded from persona.md. Distinct from
@@ -3031,6 +3030,17 @@ async function getSystemPrompt(opts = {}) {
       () => getMcpInstructionsSection(mcpClients),
       'MCP servers connect/disconnect between turns'
     ),
+    // 项目画像段(D2 业务域提供,D3 只经懒 require 取用):叶子不可用 → 无该段,不拖垮整份系统提示词。
+    ...(() => {
+      try {
+        return require('../services/domain/project/projectProfile/profilePack').profileSectionDescriptors(
+          cwd,
+          opts.contextWindowTokens
+        );
+      } catch {
+        return [];
+      }
+    })(),
     ...(omitProjectInstructions
       ? []
       : [
