@@ -1,6 +1,7 @@
 // khy-canary: Khy-20261102-276-A1QSV8Y6
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import { InlineLoading } from '../ui/LoadingState'
 import { AmoonSendSection, type SendResult } from './AmoonSendSection'
 import { AmoonInboxSection, type InboxMessage, type InboxResult } from './AmoonInboxSection'
 import { errText, formatTime } from './amoonShared'
@@ -61,9 +62,9 @@ const PHASE_LABEL: Record<AmoonPhase, string> = {
 
 const PHASE_DOT: Record<AmoonPhase, string> = {
   uninstalled: 'bg-foreground/25',
-  not_running: 'bg-amber-400',
-  unhealthy: 'bg-red-400',
-  running: 'bg-emerald-500',
+  not_running: 'bg-warning',
+  unhealthy: 'bg-destructive',
+  running: 'bg-success',
 }
 
 const PHASES: AmoonPhase[] = ['uninstalled', 'not_running', 'unhealthy', 'running']
@@ -206,7 +207,7 @@ export function AmoonPane() {
           {runtimePresent || phase === 'running' ? (
             confirmStop ? (
               <>
-                <button className="text-xs text-red-400 hover:underline" onClick={() => void stopBridge()} disabled={busy !== null}>
+                <button className="text-xs text-destructive hover:underline" onClick={() => void stopBridge()} disabled={busy !== null}>
                   {busy === 'stop' ? '停止中…' : '确认停止'}
                 </button>
                 <button className="text-xs text-foreground-muted hover:underline" onClick={() => setConfirmStop(false)}>
@@ -235,10 +236,14 @@ export function AmoonPane() {
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {/* 状态 */}
         {statusError ? (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{statusError}</div>
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{statusError}</div>
         ) : null}
         <div className="space-y-1">
-          <p className="text-xs text-foreground/80">{status?.message || '正在读取桥接状态…'}</p>
+          {!status ? (
+            <InlineLoading label="正在读取手机桥接状态" />
+          ) : (
+            <p className="text-xs text-foreground/80">{status.message}</p>
+          )}
           {status?.hint ? <p className="text-[11px] leading-relaxed text-foreground-muted">{status.hint}</p> : null}
         </div>
 
@@ -252,7 +257,7 @@ export function AmoonPane() {
               {busy === 'start' ? '启动中（最长 25s）…' : '启动本机桥接'}
             </button>
             {!cliFound ? (
-              <p className="text-[11px] leading-relaxed text-red-300">
+              <p className="text-[11px] leading-relaxed text-destructive">
                 未找到 khy-amoon-bridge 源码目录：设置 KHY_AMOON_BRIDGE_DIR 或 KHY_OS_DIR 后重启桌面端。
               </p>
             ) : runtimePresent ? (
@@ -283,7 +288,7 @@ export function AmoonPane() {
                 : '不存在'}
             </dd>
             <dt className="text-foreground-muted">/health</dt>
-            <dd className={status.health ? 'text-emerald-400' : 'text-foreground/70'}>
+            <dd className={status.health ? 'text-success-text' : 'text-foreground/70'}>
               {status.health ? '通' : '不通'}
             </dd>
             {status.daemon ? (
@@ -304,14 +309,14 @@ export function AmoonPane() {
             {status.bridge?.cliFound === false ? (
               <>
                 <dt className="text-foreground-muted">桥接源码</dt>
-                <dd className="text-red-300">未找到（设置 KHY_AMOON_BRIDGE_DIR）</dd>
+                <dd className="text-destructive">未找到（设置 KHY_AMOON_BRIDGE_DIR）</dd>
               </>
             ) : null}
           </dl>
         ) : null}
 
         {status?.daemon?.lastError ? (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
+          <div className="rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-2 text-[11px] text-warning-text">
             daemon 最近一次错误：{status.daemon.lastError}
           </div>
         ) : null}

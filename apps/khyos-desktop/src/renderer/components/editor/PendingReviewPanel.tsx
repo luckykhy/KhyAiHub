@@ -86,14 +86,14 @@ function PendingCard({
         </span>
         <span className="text-[10px] text-foreground-subtle truncate">{item.reason}</span>
         <div className="flex-1" />
-        {item.added > 0 && <span className="text-[10px] text-success">+{item.added}</span>}
+        {item.added > 0 && <span className="text-[10px] text-success-text">+{item.added}</span>}
         {item.removed > 0 && <span className="text-[10px] text-destructive">-{item.removed}</span>}
       </div>
 
       {dirty && (
         <div className="flex items-start gap-1.5 px-2.5 py-1.5 bg-warning/10 border-b border-border">
-          <Icon name="warning" size={12} className="text-warning shrink-0 mt-0.5" />
-          <span className="text-[10px] leading-relaxed text-warning">
+          <Icon name="warning" size={12} className="text-warning-text shrink-0 mt-0.5" />
+          <span className="text-[10px] leading-relaxed text-warning-text">
             该文件的缓冲区有未保存内容：diff 基于磁盘内容，请先保存或还原，再接受 AI 改动
           </span>
         </div>
@@ -134,7 +134,7 @@ function PendingCard({
             </div>
           ))}
           {item.truncated && (
-            <div className="px-2 py-1 text-[10px] text-warning">改动过长：卡片只显示前一部分，接受按完整内容写盘</div>
+            <div className="px-2 py-1 text-[10px] text-warning-text">改动过长：卡片只显示前一部分，接受按完整内容写盘</div>
           )}
         </div>
       )}
@@ -151,7 +151,7 @@ function PendingCard({
           onClick={() => submit(true)}
           disabled={busy || dirty || selected.size === 0}
           title={dirty ? '先保存或还原缓冲区内容，再接受 AI 改动' : undefined}
-          className="px-2 h-6 rounded-md text-[11px] bg-brand/90 text-white hover:bg-brand disabled:opacity-40 transition-colors"
+          className="px-2 h-6 rounded-md text-[11px] bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active disabled:opacity-40 transition-colors"
         >
           {selected.size === hunks.length ? '全部接受' : '接受选中块'}
         </button>
@@ -165,7 +165,7 @@ export function PendingReviewPanel({ items, dirtyPaths, onDecide }: PendingRevie
   return (
     <aside className="w-[360px] shrink-0 border-l border-border flex flex-col min-h-0 bg-surface/20">
       <div className="h-9 shrink-0 flex items-center gap-2 px-3 border-b border-border">
-        <Icon name="warning" size={13} className="text-warning shrink-0" />
+        <Icon name="warning" size={13} className="text-warning-text shrink-0" />
         <span className="text-xs font-medium text-foreground">AI 改动待审（{items.length}）</span>
         <div className="flex-1" />
         <span className="text-[10px] text-foreground-subtle">未批准不落盘</span>

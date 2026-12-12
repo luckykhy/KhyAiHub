@@ -35,7 +35,9 @@ type ImageReadResult = { ok: boolean; dataUrl?: string; error?: string }
 
 // 灯箱走 portal 挂到 body：Composer 外层有 overflow-hidden 的滚动容器，
 // 直接 fixed 会被裁掉。图片本体由 main 读成 data URL（渲染层不碰文件系统）。
-function ImagePreviewDialog({ attachment, onClose }: { attachment: ComposerAttachment; onClose: () => void }) {
+// 导出供用户气泡复用：附件回显的点击放大走同一只灯箱（Composer 内的 chip
+// 与 MessageBubble 里的缩略图是两个消费端，灯箱不该长两份）。
+export function ImagePreviewDialog({ attachment, onClose }: { attachment: ComposerAttachment; onClose: () => void }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; dataUrl?: string; error?: string }>({
     status: 'loading',
   })

@@ -115,7 +115,7 @@ function MemoryEntryRow({ entry }: { entry: MemoryEntry }) {
         </span>
         <span
           className={`rounded px-1.5 py-0.5 ${
-            verified ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+            verified ? 'bg-success/15 text-success-text' : 'bg-warning/15 text-warning-text'
           }`}
         >
           {verified ? '已核实' : '未验证'}
@@ -251,8 +251,8 @@ export function AmooSecretaryMemory({ capability, memoryLimits }: { capability: 
       {memView.kind === 'set' ? (
         <div className="space-y-1 rounded-lg border border-border/60 bg-surface-hover/40 px-2.5 py-2 text-[11px]">
           <div className="flex items-center gap-2">
-            <span className="text-emerald-400">桥上已接受这次写入</span>
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">未验证</span>
+            <span className="text-success-text">桥上已接受这次写入</span>
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">未验证</span>
           </div>
           <p className="leading-relaxed text-foreground-muted">
             {memView.message || '写入回执不带送达证明：手机侧落盘失败会被静默忽略。'}
@@ -285,7 +285,7 @@ export function AmooSecretaryMemory({ capability, memoryLimits }: { capability: 
         <div className="flex items-center justify-between">
           <span className="text-[11px] text-foreground-muted">内容，一行</span>
           {memoryLimits ? (
-            <span className={`text-[11px] ${memText.length > memoryLimits.text ? 'text-red-400' : 'text-foreground-muted'}`}>
+            <span className={`text-[11px] ${memText.length > memoryLimits.text ? 'text-destructive' : 'text-foreground-muted'}`}>
               {memText.length}/{memoryLimits.text}
             </span>
           ) : null}

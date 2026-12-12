@@ -212,25 +212,27 @@ function TreeRow({
   const [childState, setChildState] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle')
   const isDir = item.kind === 'directory'
 
+  const loadChildren = useCallback(() => {
+    setChildState('loading')
+    loadDir(item.path, '').then((res) => {
+      if (!res?.ok) {
+        setChildState('error')
+        setChildren([])
+        return
+      }
+      setChildren(res.items || [])
+      setChildState('loaded')
+    })
+  }, [item.path])
+
   const toggle = useCallback(() => {
     if (!isDir) { onOpenFile(item.path); return }
     setExpanded((open) => {
       // First expansion lazily loads children (workspace:readTree per level)
-      if (!open && childState === 'idle') {
-        setChildState('loading')
-        loadDir(item.path, '').then((res) => {
-          if (!res?.ok) {
-            setChildState('error')
-            setChildren([])
-            return
-          }
-          setChildren(res.items || [])
-          setChildState('loaded')
-        })
-      }
+      if (!open && childState === 'idle') loadChildren()
       return !open
     })
-  }, [isDir, item.path, childState, onOpenFile])
+  }, [isDir, item.path, childState, onOpenFile, loadChildren])
 
   return (
     <div>
@@ -261,9 +263,15 @@ function TreeRow({
               {loadingText(item.name)}
             </div>
           ) : childState === 'error' ? (
-            <div className="relative px-3 py-1.5 text-xs text-destructive" style={{ paddingLeft: (depth + 1) * INDENT_PX + 16 }}>
+            <div className="relative px-3 py-1.5 text-xs text-destructive flex items-center gap-2" style={{ paddingLeft: (depth + 1) * INDENT_PX + 16 }}>
               <IndentGuides count={depth + 1} boxLeft={0} />
-              读取目录失败：请检查目录权限后重试
+              <span className="min-w-0">读取目录失败：请检查目录权限后重试</span>
+              <button
+                onClick={loadChildren}
+                className="shrink-0 rounded border border-destructive/40 px-1.5 py-0.5 text-[11px] hover:bg-destructive/10 transition-colors"
+              >
+                重试
+              </button>
             </div>
           ) : children.length === 0 ? (
             <div className="relative px-3 py-1.5 text-xs text-foreground-muted" style={{ paddingLeft: (depth + 1) * INDENT_PX + 16 }}>

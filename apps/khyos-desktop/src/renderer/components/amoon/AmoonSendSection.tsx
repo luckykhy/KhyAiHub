@@ -79,7 +79,7 @@ export function AmoonSendSection({ canSend, onSent }: { canSend: boolean; onSent
     <div className="space-y-2 border-t border-border/60 pt-3">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium">发消息到 amoo</span>
-        <span className={`text-[11px] ${charCount > 4000 ? 'text-red-400' : 'text-foreground-muted'}`}>{charCount}/4000</span>
+        <span className={`text-[11px] ${charCount > 4000 ? 'text-destructive' : 'text-foreground-muted'}`}>{charCount}/4000</span>
       </div>
       <textarea
         value={draft}
@@ -105,23 +105,23 @@ export function AmoonSendSection({ canSend, onSent }: { canSend: boolean; onSent
       </p>
 
       {sendError ? (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">{sendError}</div>
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive">{sendError}</div>
       ) : null}
       {sendResult && sendResult.ok === false ? (
         sendResult.queued ? (
-          <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200">
+          <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] text-warning-text">
             <div className="flex items-center gap-2 font-medium">
               已排队（未投递）
-              <span className="rounded bg-amber-500/15 px-1.5 py-0.5">未验证</span>
+              <span className="rounded bg-warning/15 px-1.5 py-0.5">未验证</span>
             </div>
             <div>手机 outbox 写入失败：{errText(sendResult, '推送失败')}</div>
             {sendResult.queued.localPath ? (
-              <div className="break-all text-amber-300/80">本地 spool：{sendResult.queued.localPath}</div>
+              <div className="break-all text-warning-text/80">本地 spool：{sendResult.queued.localPath}</div>
             ) : null}
-            <div className="text-amber-200/70">消息只留在本机，不会自动重试。</div>
+            <div className="text-warning-text/70">消息只留在本机，不会自动重试。</div>
           </div>
         ) : (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive">
             {errText(sendResult, '发送失败')}
           </div>
         )
@@ -129,12 +129,12 @@ export function AmoonSendSection({ canSend, onSent }: { canSend: boolean; onSent
       {sendResult && sendResult.ok === true ? (
         <div className="space-y-1 rounded-lg border border-border/60 bg-surface-hover/40 px-2.5 py-2 text-[11px]">
           <div className="flex items-center gap-2">
-            <span className="text-emerald-400">{SEND_STATE_LABEL[sendResult.state] || sendResult.state}</span>
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">未验证</span>
+            <span className="text-success-text">{SEND_STATE_LABEL[sendResult.state] || sendResult.state}</span>
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning-text">未验证</span>
           </div>
           <div className="text-foreground-muted">id：{sendResult.id || '—'} · channel：{sendResult.channel}</div>
-          {sendResult.intentError ? <div className="text-amber-300">Intent：{sendResult.intentError}</div> : null}
-          {sendResult.pushError ? <div className="text-amber-300">文件投递：{sendResult.pushError}</div> : null}
+          {sendResult.intentError ? <div className="text-warning-text">Intent：{sendResult.intentError}</div> : null}
+          {sendResult.pushError ? <div className="text-warning-text">文件投递：{sendResult.pushError}</div> : null}
         </div>
       ) : null}
     </div>
