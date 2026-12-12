@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- MIRROR: pc-bridge-20261203.md -->
+<title>电脑桥 / pc-bridge 真机联调记录 · Khy-OS 文档</title>
+<link rel="stylesheet" href="../../docs/19_资产/site/hljs-github-dark.min.css">
+<link rel="stylesheet" href="../../docs/19_资产/site/docs-site.css">
+</head>
+<body>
+<div class="topbar">
+  <button class="menu-toggle" aria-label="菜单">☰</button>
+  <a class="brand" href="../../docs/index.html">◆ Khy-OS 文档站</a>
+  <span class="spacer"></span>
+  <a href="../../docs/html/02_CONCEPTS_概念入门/00_INDEX_概念入门-总览.html">▸ 新手先读：核心概念</a>
+</div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <input class="search" type="search" placeholder="⌕ 过滤文档标题…" aria-label="过滤文档">
+    <div id="nav-root"></div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <div class="breadcrumb reveal"><a href="../../docs/index.html">首页</a><span class="sep">›</span>works<span class="sep">›</span>evidence<span class="sep">›</span>电脑桥 / pc-bridge 真机联调记录</div>
+      <header class="hero reveal"><h1>电脑桥 / pc-bridge 真机联调记录</h1></header>
+      <nav class="toc reveal"><div class="toc-title">本页目录</div><ul><li class="lvl-1"><a href="#电脑桥-pc-bridge-真机联调记录">电脑桥 / pc-bridge 真机联调记录</a></li><li class="lvl-2"><a href="#代码修复">代码修复</a></li><li class="lvl-2"><a href="#自动测试">自动测试</a></li><li class="lvl-2"><a href="#验证一-apk-电脑-sse">验证一：APK → 电脑 SSE</a></li><li class="lvl-2"><a href="#验证二-电脑-apk-8896-桥">验证二：电脑 → APK 8896 桥</a></li><li class="lvl-2"><a href="#环境限制">环境限制</a></li></ul></nav>
+      <article class="doc-body">
+<h1 id="电脑桥-pc-bridge-真机联调记录">电脑桥 / pc-bridge 真机联调记录<a class="anchor" href="#电脑桥-pc-bridge-真机联调记录" aria-label="锚点">#</a></h1>
+<blockquote><p>后续更新：AgentBus 旧无线调试地址修复包为 <code>app-debug-agentbus-fixed-signed.apk</code>，SHA-256 <code>143204cef4b56ff26734d5c8fb82a70952285da5deff15d1c1a44fb5b5fc8624</code>；详见 <code>agentbus-stale-endpoint-20261203.md</code>。</p></blockquote>
+<p>日期：2026-12-03  <br>设备：StepX PZ261A / Android 16 / <code>pandora</code>  <br>APK：<code>app-debug.apk</code> 构建后用仓库发布证书重签为 <code>app-debug-pc-bridge-final-signed.apk</code>，证书 SHA-256 与真机旧包一致：<code>cb16f14c57a3622e95f9ed6b63c82705deac7d994606df104850f5ef0bb9f93d</code>；最终 APK SHA-256：<code>d7b82c69ead30ebb6d7a9f35adb030a2425e3759d55ad4031ed3b596d858b29b</code>。</p>
+<h2 id="代码修复">代码修复<a class="anchor" href="#代码修复" aria-label="锚点">#</a></h2>
+<ul><li><code>AppDriverRegistry</code> 真实装配 <code>pc-bridge</code> 时注入宿主 <code>KhyOsApi</code>，不再走「未接网关」失败分支。</li><li>注册表缓存把宿主连接实例纳入键，避免换连接后继续用旧网关。</li><li>未配对时从模型选择器直接进入既有配对页；配对成功后只在该时刻切到电脑桥。</li><li>已保存地址会先探活再复用；连接失败不会被显示成可用目的地。</li><li>电脑桥成功收到 <code>done</code> 后恢复健康态。</li><li><code>khy mobile app</code> 配对载荷补上后端家庭保险库的稳定 <code>deviceId</code>，启用家庭 Profile 时不再因「可信节点未连接」被拒；旧 App 忽略未知字段，兼容保留。</li></ul>
+<h2 id="自动测试">自动测试<a class="anchor" href="#自动测试" aria-label="锚点">#</a></h2>
+<pre><code class="language-text">PASS tests/cli/mobilePairing.test.js
+Tests: 4 passed</code></pre>
+<p><code>dart analyze</code> 对本次改动文件无 error，仅有 2 条既有 <code>package:flutter/material.dart</code> 弃用提示。<code>flutter test</code> 被本机 WDAC 拦截，未执行。</p>
+<h2 id="验证一-apk-电脑-sse">验证一：APK → 电脑 SSE<a class="anchor" href="#验证一-apk-电脑-sse" aria-label="锚点">#</a></h2>
+<p>由于 Windows 防火墙禁止手机访问电脑 3100 端口，本次使用 <code>adb reverse tcp:3100 tcp:3100</code> 建立确定性测试隧道；电脑端运行本地 SSE 冒烟服务。</p>
+<p>真机操作路径：</p>
+<ol><li>控制台 → 对话 → 模型选择器 → 电脑桥。</li><li>未配对时自动打开配对页。</li><li>手工连接 <code>http://127.0.0.1:3100</code>。</li><li>发送 <code>PC_BRIDGE_DEVICE_OK</code>。</li></ol>
+<p>真机收到：</p>
+<pre><code class="language-text">PC_BRIDGE_OK:PC_BRIDGE_DEVICE_OK</code></pre>
+<p>最终包重新安装后复测，发送 <code>PC_BRIDGE_FINAL_OK</code>，真机收到：</p>
+<pre><code class="language-text">PC_BRIDGE_OK:PC_BRIDGE_FINAL_OK</code></pre>
+<p>判定：<strong>pass</strong>。真实 UI、真实 <code>KhyOsApi</code>、真实 driver 装配与 SSE 解析链路已通。</p>
+<h2 id="验证二-电脑-apk-8896-桥">验证二：电脑 → APK 8896 桥<a class="anchor" href="#验证二-电脑-apk-8896-桥" aria-label="锚点">#</a></h2>
+<pre><code class="language-powershell"><span class="hljs-variable">$env:KHY_PHONE_BRIDGE_SERIAL</span> = <span class="hljs-string">&quot;192.168.2.61:39615&quot;</span>
+<span class="hljs-variable">$env:PATH</span> = <span class="hljs-string">&quot;D:\Portable\2-tools\android-toolchain\android-sdk\platform-tools;<span class="hljs-variable">$env:PATH</span>&quot;</span>
+node runtime/node/backend/bin/khy.js phone status
+node runtime/node/backend/bin/khy.js phone ping</code></pre>
+<p>结果：</p>
+<pre><code class="language-text">手机桥接在线
+凭据：设备签发的证书可用（私钥只在本机，不回显）
+桥：在线，模式 app，工具 67 个
+桥已回应（通道 http）
+{&quot;ok&quot;:true,&quot;pong&quot;:1796269032619,&quot;pid&quot;:31358,&quot;heartbeat_seq&quot;:829,&quot;heartbeat_age_ms&quot;:34,&quot;heartbeat_stale&quot;:false}</code></pre>
+<p>判定：<strong>pass</strong>。PC → APK 的设备证书鉴权与 HTTP 桥链路已通。</p>
+<h2 id="环境限制">环境限制<a class="anchor" href="#环境限制" aria-label="锚点">#</a></h2>
+<ul><li><code>flutter test</code> 与 release AOT 构建被本机 WDAC 拦截（<code>flutter_tester.exe</code>、<code>gen_snapshot.exe</code>、<code>font-subset.exe</code>）；本次使用 debug APK + 发布证书重签完成真机验证。</li><li>尝试添加仅允许 <code>192.168.2.0/24</code> 访问 TCP 3000 的防火墙规则时被 Windows 拒绝（Access Denied）。因此 APK → 电脑的纯无线局域网路径仍需在管理员 PowerShell 中执行一次：</li></ul>
+<pre><code class="language-powershell"><span class="hljs-built_in">New-NetFirewallRule</span> <span class="hljs-literal">-DisplayName</span> <span class="hljs-string">&quot;Khy OS APK bridge - TCP 3000 - local subnet&quot;</span> `
+  <span class="hljs-literal">-Direction</span> Inbound <span class="hljs-literal">-Action</span> Allow <span class="hljs-literal">-Protocol</span> TCP <span class="hljs-literal">-LocalPort</span> <span class="hljs-number">3000</span> `
+  <span class="hljs-literal">-RemoteAddress</span> <span class="hljs-number">192.168</span>.<span class="hljs-number">2.0</span>/<span class="hljs-number">24</span> <span class="hljs-literal">-Profile</span> Public</code></pre>
+<p>添加后即可用 <code>http://&lt;电脑局域网IP&gt;:3000</code> 正常配对，不需要 adb 隧道。</p>
+      </article>
+      <nav class="pager"><a class="prev" href="../../works/evidence/chat-history-id-fix-20261203/README.html"><div class="dir">← 上一篇</div><div class="ttl">会话重开后提示词重复、助手回复消失：修复证据</div></a><a class="next" href="../../works/README.html"><div class="dir">下一篇 →</div><div class="ttl">works — 工程产物与工作态区</div></a></nav>
+      <div class="footer reveal">本页由 <code>scripts/docs/build_docs_site.js</code> 从对应的 <code>.md</code> 自动生成 · 离线可用 · Khy-OS 文档站</div>
+    </div>
+  </main>
+</div>
+<script>window.__KHY_ROOT__="../../";window.__KHY_CUR__="works/evidence/pc-bridge-20261203.html";</script>
+<script src="../../docs/19_资产/site/nav-data.js"></script>
+<script src="../../docs/19_资产/site/mermaid.min.js"></script>
+<script src="../../docs/19_资产/site/docs-site.js"></script>
+</body>
+</html>
