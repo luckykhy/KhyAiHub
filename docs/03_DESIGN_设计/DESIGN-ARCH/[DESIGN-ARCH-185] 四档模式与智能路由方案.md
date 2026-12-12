@@ -13,7 +13,7 @@
 > **不改**：`modelRouter.js` 的钉选（userPinned / strict）语义——钉了渠道就绝不擅自换渠道，
 > 这是 [DESIGN-ARCH-162] §0 既定红线，本方案继承它：**钉选态下模式轴完全不生效**。
 > **不改** `toolUseLoopCore.js` / `replSession.js` / `toolUseLoop/*`（在途神文件重构线 #7）。
-> **上游依赖**：[DESIGN-ARCH-162]（模型粒度候选池 + 健康账本，当前 S1 观察者档）、
+> **上游依赖**：[DESIGN-ARCH-162]（模型粒度候选池 + 健康账本，2026-12-07 起 S3 生效）、
 > [DESIGN-ARCH-167]（选择器分层字段 primary/secondary）、`[DESIGN-DELIV-002]` §4（任务面棘轮）。
 > **外部依据**：两类，**可信度不对等，引用时必须区分**——
 > ① 论文《OpenSquilla: Token-Efficient Agent = Models + Routing Harness》
@@ -926,7 +926,8 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 - **RUNTIME-010 授权**：分类器全本地纯函数，**不把用户 prompt 发给任何第三方分类器**
   （P3 原文与本仓 `[DESIGN-DEP-001]` §10 同向）。
 - **PROCESS-008 落地阶段**：新拦截型？——不改 CI 门禁，但**改变用户可见路由行为**，
-  故按 S1 观察者起步（§10），与 162 共用样本流；每档回滚 = 一个 env。
+  2026-09→12 按 S1 观察者运行（与 162 共用样本流）；2026-12-07 用户裁决升 S3 生效。
+  回退 = `KHY_ROUTE_APPLY=0` 或 `KHY_ROUTE_APPLY_STAGE=S1`。
 - **PROCESS-014 可交付性**：**已复跑**（2026-10-08）`check-delivery-baseline` → **0 error / 3 warning，rc=0**。
   任务面读数 `routerCommands=246/245 · aliasEntries=591/591 · handlerFiles=158/155 · ruleCount=96/94`
   —— 三处超基线**都不属本方案**，逐条对过：新增的 handler 是别线的 `cli/handlers/acp.js`；
@@ -944,9 +945,9 @@ khy 侧的落法：`margin` 与 `demand` 双低置信时，**不猜档，直接�
 
 | 阶段 | 内容 | 毕业条件 |
 |---|---|---|
-| **S1 观察者** | 模式轴**只写记录不改路由**：四档在 UI 可选可持久化，但 `rank()` 结果只落 jsonl；与旧路径的分歧照 162 的 `divergent` 记 | ≥200 条带 `turnId` 的样本且无解释不了的样本 |
-| S2 顾问 | 状态行提示「本应选 X（档 Y），实际仍走旧路径」；成本位开始显示实测倍率 | ≥50 提示、误报 <10% |
-| S3 门禁（生效） | §7-⑥ 全量生效：mode 决定 floor/ceiling 与 λ，`options.model` 由路由器钉死，harnessProfile 按 §4.3 覆盖 | ≥20 次真实「升档/降权」且豁免率 <20% |
+| **S1 观察者**（已过） | 模式轴**只写记录不改路由**：四档在 UI 可选可持久化，但 `rank()` 结果只落 jsonl；与旧路径的分歧照 162 的 `divergent` 记 | ≥200 条带 `turnId` 的样本且无解释不了的样本（2026-12-07 实测 586） |
+| S2 顾问（已过） | 状态行提示「本应选 X（档 Y），实际仍走旧路径」；成本位开始显示实测倍率 | ≥50 提示、误报 <10% |
+| **S3 生效（2026-12-07 起默认）** | §7-⑥ 全量生效：mode 决定 floor/ceiling 与 λ，`options.model` 由路由器钉死，harnessProfile 按 §4.3 覆盖；另加通道级冷却跳过与上下文够用过滤 | ≥20 次真实「升档/降权」且豁免率 <20% |
 
 与 162 的关系：**共用同一观察账本，不并行两套**。162 解决「选到不可用模型」，
 本方案解决「选到不划算/不匹配的模型」；162 的 S3 与本方案的 S1 可以合流为一次升档裁决，
@@ -1172,7 +1173,7 @@ autoModelSelect / protocolContext` 各 `.test.js`。
 | λ 参与时同贴合度内便宜者胜，每条附 `score`；`rank()` 返回 `margin = top1 − top2` | 离散排序路径下 `margin = null`，**不拿 0 假装算过**（低置信升档判据因此知道自己当前不可用） |
 | 价格不可知的候选**不参与成本项**（退回纯 fit），且 `coverage.allUsable !== true` 时 λ 整项退出 | 「不知道多少钱」≠「免费」；两个方向都测了 |
 | `rank()` 返回 `cost = {participated, lambda, coverage, bandEmptied}`，随 select 样本落盘 | 状态行与 route-replay 都能点名「成本项到底有没有参与」 |
-| S3 改道路径已接：`isApplyEnabled()`（flag 开 **且** 阶段 S3）才写 `options.model` 与重排 adapter | 默认 `KHY_ROUTE_APPLY=off` + 阶段 S1 ⇒ **行为与今日一致**；状态行走既有 `emitStatus` 通道，含 档/渠道/模型/tier/原因/成本参与情况 |
+| S3 改道路径已接：`isApplyEnabled()`（flag 开 **且** 阶段 S3）才写 `options.model` 与重排 adapter | **2026-12-07 起默认生效**（flag default-on + 阶段 S3）；回退 = `KHY_ROUTE_APPLY=0` 或阶段 S1。状态行走既有 `emitStatus` 通道，含 档/渠道/模型/tier/原因/成本参与情况 |
 
 新增 `autoModelSelect.test.js` 10 条，含**组合链**测试：
 `resolveMode → band → rankAutoModels → 真实价格表 → λ 参与/退出`。

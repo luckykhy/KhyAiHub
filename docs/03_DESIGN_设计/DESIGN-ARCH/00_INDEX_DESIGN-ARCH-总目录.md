@@ -258,3 +258,5 @@
 | [[DESIGN-ARCH-244] Amoo 原生执行委托与任务完成裁决](<[DESIGN-ARCH-244] Amoo 原生执行委托与任务完成裁决.md>) | Amoo 执行闭环 | 实施中：native_agent 显式委托、history 静默/工具结果收敛、artifact 导入与 SHA-256 校验、完成裁决与有界回核；ZCode 工具桥保持兼容 |
 | [[DESIGN-ARCH-245] 多策略屏幕识别与目标应用恢复](<[DESIGN-ARCH-245] 多策略屏幕识别与目标应用恢复.md>) | 屏幕识别与恢复 | 已实现，核心真机验收通过：UI 树/本机 OCR/纯模型视觉三策略与 auto/all 回退；记录最近目标 App，识别前自动返回，并提供 return_to_target 工具与面板按钮；OCR 与微信→桌面→返回链路真机通过 |
 | [[DESIGN-ARCH-246] 手机任务录制回放与报告](<[DESIGN-ARCH-246] 手机任务录制回放与报告.md>) | 录制回放与报告 | 已实现，定向 Flutter 测试 39/39 通过，真机未验收：任务级步骤/截图录制与回放、脱敏任务报告与一键分享、自然语言定时 UI 任务（App 进程内）、敏感操作处理后「继续」开新 run；顺带修复 queued→running 与 dispatched→result_known 两处状态机不一致 |
+
+- [[DESIGN-ARCH-247] 运行态数据原子化-记录契约与分层布局]([DESIGN-ARCH-247] 运行态数据原子化-记录契约与分层布局.md)

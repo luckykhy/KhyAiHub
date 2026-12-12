@@ -1,11 +1,16 @@
-<!-- IMPL-STATUS: todo -->
-<!-- IMPL-DRIFT-AUDIT: 2026-10-18 · DOCS-005 范围补标，依据见下 -->
-> **标记依据**：7 条路径可解析，但文中未自述已实现；保守标 todo 待人工复核。
+<!-- IMPL-STATUS: done -->
+<!-- IMPL-DRIFT-AUDIT: 2026-12-07 · 已实施到 S3（2026-12-07 用户裁决），状态据此校正 -->
+> **标记依据**：`autoModelRouting.js` / `modelHealthLedger.js` 已落地，应用分支在
+> `aiGatewayGenerateMethod.js` 的 auto 分支（winner + `routingMode.isApplyEnabled`），
+> 2026-12-07 起阶段 S3 默认生效；586 条 select 样本可复算。
 # [DESIGN-ARCH-162] Auto 模式模型粒度健康路由方案
 
 <!-- RULES-REGISTRY: PROCESS-008, RUNTIME-002, RUNTIME-003 -->
 
-> **状态**：已批准待实施（S1 观察者档起步，见 §6）
+> **状态**：**S3 已生效（2026-12-07，用户裁决）**。S1 观察期实测 586 条 select / 96 条
+> legacy-rank 分歧，均已解释（legacy 仍在送渠道默认模型）；回退 = `KHY_ROUTE_APPLY=0`
+> 或 `KHY_ROUTE_APPLY_STAGE=S1`，仍是一个 env。本批同时补两项：候选先跳过通道级快失败
+> 冷却；按 `requiredContextTokens` 剔除装不下当前会话的窗口（未知窗口保留、全装不下保留全池）。
 > **范围**：`services/backend/src/services/gateway/**` 的 auto 选型链路与成败记账路径。
 > **不改** `toolUseLoopCore.js` / `replSession.js` / `toolUseLoop/*`（在途神文件重构线，任务 #7），
 > 亦不改 `modelRouter.js` 的钉选（userPinned/strict）语义——钉选渠道绝不擅自换模型是既定红线。
@@ -145,13 +150,17 @@ else: 池未就绪/全灭 → 逐字节走今日 autoSelectModel 旧路径
 
 | 阶段 | 内容 | 毕业条件 |
 |---|---|---|
-| **S1 观察者**（首版） | 实际路由**照旧**；后台并行算 `ranked[0]`，落盘分歧样本：「旧选了 (A,m_bad) 且失败 / 新会选 (B,m_ok)」至 `.khy/ruleguard/auto-route.jsonl`。账本双写**真实生效**（只写不读路由） | ≥200 样本且无解释不了的样本 |
-| S2 顾问 | 状态行提示「auto 会改选 X」，路由照旧 | ≥50 提示、误报 <10% |
-| S3 门禁（生效） | §3.3 全量生效 | ≥20 次真实跳过、豁免率 <20% |
+| **S1 观察者**（已过） | 实际路由**照旧**；后台并行算 `ranked[0]`，落盘分歧样本：「旧选了 (A,m_bad) 且失败 / 新会选 (B,m_ok)」至 ruleguard/auto-route.jsonl。账本双写**真实生效**（只写不读路由） | ≥200 样本且无解释不了的样本（2026-12-07 实测 586） |
+| S2 顾问（已过） | 状态行提示「auto 会改选 X」，路由照旧（`modeAxisStatus.emitObserve`） | ≥50 提示、误报 <10% |
+| **S3 生效（2026-12-07 起默认）** | §3.3 全量生效；另加通道级冷却跳过与 `requiredContextTokens` 窗口过滤 | ≥20 次真实跳过、豁免率 <20%（由 route-replay 与运行日志复算） |
 
 升档是人的决定；每档回滚 = 一个 env（门关即回退）。守卫侧只需在登记表留
 `stage/samples/rollback/executorStage` 字段，本机制非拦截型 gate，由
 `check-rollout-stage.js` 覆盖率兜住登记漂移。
+
+阶段解析 fail-safe：未设置/空 → 常量（S3）；显式 `S1/S2/S3` → 按写值；**显式写错**
+（如 `S01`、`S4`、`stage1`）→ 回落 **S1（只观察不改道）**。配置拼错时宁可少改道，
+绝不 fail-open 到更高阶段（评审发现并修正）。
 
 ## 7. 验收判据
 
@@ -174,3 +183,64 @@ else: 池未就绪/全灭 → 逐字节走今日 autoSelectModel 旧路径
 | 改（旧边界注释订正，删「留作后续」） | `services/backend/src/services/gateway/autoModelSelect.js` |
 | 登记 | `services/backend/src/services/flagRegistry.js`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json`、`docs/10_规范/registry/RULES-REGISTRY.json` |
 | 测试 | `tests/` 两叶子单测 + auto 路由集成用例（A1–A4 各一） |
+
+## 9. 2026-12-07 增补：软排序 + 请求内失败重排
+
+> 来源：用户要求参考 openrouter（Rikkawaii/openrouter）的评分化路由。该项目的
+> composite score = `baseWeight + 失败率 + 延迟 EMA + 并发负载`，并在失败后**重评分剩余节点**。
+> 本批只取其中两项，硬健康语义（broken/tripped/探活）不变。
+
+### 9.1 软排序（`KHY_AUTO_MODEL_SOFT_SCORE`，默认开）
+
+- 位置：纯叶子 `rankAutoModels` 的**主键全等**之后（tier 距离 → 能力 → 来源 → 软分 → 原下标）。
+  软分只解决同档同源候选之间的先后，不会把明显更贴合的档位挤掉。
+- 输入三列（全部由 IO 壳富集，叶子不读 IO）：
+  - 成功延迟 EWMA：`modelHealthLedger.latency`，alpha 0.3，陈旧样本（>30min）按中性；
+  - 在途数：`adapterInflight`（进程内每通道计数，挂在 `_generateWithAdapterIsolation.run()`
+    的 finally，release 幂等）；
+  - 失败衰减惩罚：`modelHealthLedger.history`，距上次失败按半衰期（5min）指数衰减
+    —— 硬账本负责「能不能选」，软惩罚负责「恢复期排多后」，不再是 TTL 处一步跳回。
+- 冷启动：延迟未知 → 0.5 中性、无在途 → 0、无失败史 → 0。全部未知时软分恒定，
+  位次回落到原下标（默认路径逐字节不变，`autoModelSelect.headRevert.test.js` 仍绿）。
+- 输出：只在软排序路径追加 `soft` 列（route-replay 可解释位次），默认路径仍是四键。
+- 回退：`KHY_AUTO_MODEL_SOFT_SCORE=0`。
+
+### 9.2 请求内失败重排（`KHY_AUTO_MODEL_RERANK`，默认开）
+
+- 触发：级联中任一 (adapter, model) 失败（`_recordAdapterFailureWithAttachment` 同时记入
+  本轮失败集合与失败类型），下一次外层迭代前调用 `autoModelRouting.rank(..., { exclude })`。
+- 动作：
+  1. **剔除**本轮已失败的 `(adapter, model)`（`skipped.reason='failed_this_turn'`）；
+  2. 剩余未试通道按模型级 rank 位次重排（rank 外的保持原相对顺序垫后）；
+  3. **同渠道换模型**：仅当该渠道此前只发生 `model_not_found`（模型级失败）且通道冷却
+     按 `modelNotFoundCooldownScope` 可放行时，允许换池里另一个模型再试一次；
+     429/5xx/timeout 等通道级失败不换模型（换也躲不开通道冷却）。
+- 上限：2 次/请求（防 churn）；重试预算沿用既有 `maxTotalAttempts`。
+- 冷却口径对齐：`rank()` 的通道级快失败冷却改为与级联同口径——`model_not_found` 按模型放行、
+  `server_error` 按池放行（复用 `modelNotFoundCooldownScope` / `serverErrorCooldownScope`）。
+  否则整条通道会在 rank 侧被 `channel_cooldown` 跳过，「同渠道换模型」永远看不到候选。
+- 样本：新增 `ev:'rerank'` 行（失败组合、下一候选、reason），与 select/failure/outcome 按
+  turnId 可 join。
+- 回退：`KHY_AUTO_MODEL_RERANK=0` → 级联严格按既有 adapter 顺序。
+
+### 9.3 模型 key 归一（顺带修复的静默失效）
+
+候选池里的 claude 模型名是 `claude-opus-5-5::auto`，实际送出的是剥掉后缀的裸名。
+`modelHealthLedger.keyOf` 此前不归一，导致健康账本对 `::auto` 候选**恒查不到**（无报错）。
+本次统一剥 `::auto/::direct/::bridge` 后记账，窗口查表同样用归一后的裸名。
+
+### 9.4 文件与验证
+
+| 动作 | 文件 |
+|---|---|
+| 新增（纯内存计数） | `services/gateway/adapterInflight.js` |
+| 新增（god-file 抽取，R2b） | `services/gateway/autoAdapterBranch.js`（原 auto 选型分支 295 行逐字节搬出） |
+| 改（旁账/富集/排除/重排样本） | `services/gateway/modelHealthLedger.js`、`autoModelRouting.js`、`autoModelSelect.js` |
+| 改（重排接线/延迟计时/成功记账） | `services/gateway/aiGatewayGenerateMethod.js`、`aiGatewayCooldownMethods.js`、`aiGatewayRoutingMethods.js` |
+| 改（窗口兜底合并为单行，抵消 R2b） | `services/tool/toolUseLoopCore.js`、`services/tool/loop/toolOutput.js` |
+| 登记 | `utils/flagRegistry/index.js`、`docs/10_规范/registry/FEATURE-OWNERSHIP.json` |
+| 测试 | `adapterInflight.test.js`、`modelHealthLedger.latency.test.js`、`autoModelSelect.softScore.test.js`、`autoModelRouting.rerank.test.js`、`autoModelRouting.observePath.test.js`、`toolOutput.test.js`（补「已给窗口原样返回」） |
+
+验证：node:test 125 项全绿；jest gateway 覆盖/预算/cooldown 112 项全绿；
+`archDebtScan` 无新增架构债（三处巨石均 ≤ 基线）；`check-rollout-stage` 0 error；
+`check-change-safety` / `check-agent-rules` / `check-gov-rules` / `check-repo-layout` 绿。
