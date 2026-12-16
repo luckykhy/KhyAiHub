@@ -1689,6 +1689,7 @@ function App({ options = {} }) {
   // （见下方 chrome 账本）。曾另存一份 `completionPage` 并靠键盘处理同步，闭包读旧索引
   // 会让它和高亮脱钩 —— 同一份事实存两处就是 BUG-61 的成因。
   const [showHelp, setShowHelp] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [messageCenterOpen, setMessageCenterOpen] = React.useState(false);
   const [messageCenterSnapshot, setMessageCenterSnapshot] = React.useState(null);
   const [messageCenterView, setMessageCenterView] = React.useState('sessions');
@@ -4114,6 +4115,35 @@ const [paramPanel, setParamPanel] = React.useState(null);
         return;
       }
 
+      // /theme · /contrast：写 ~/.khyquant/tui.json 的 appearance.contrast（normal|high），
+      // tuiPalette 每次渲染读配置 → 下一帧即生效。旧 /theme 走 skin 只影响经典 REPL。
+      if (parsed.command === 'theme' || parsed.command === 'contrast') {
+        const _want = String(
+          (parsed.args && parsed.args[0]) || (parsed.rest && parsed.rest[0]) || ''
+        )
+          .trim()
+          .toLowerCase();
+        const _cfgMod = require('../tuiConfig');
+        const _say = (msg) =>
+          query.setMessages((m) => [...m, { role: 'notice', content: msg, timestamp: Date.now() }]);
+        if (!_want || _want === 'list') {
+          const _cur = _cfgMod.loadTuiConfig().appearance.contrast;
+          _say(`当前对比度: ${_cur}（可选 normal / high）。切换: /theme high`);
+        } else {
+          const _norm = _want === 'high-contrast' || _want === 'highcontrast' ? 'high' : _want;
+          if (_norm === 'normal' || _norm === 'high') {
+            _say(
+              _cfgMod.setContrast(_norm)
+                ? `对比度已切换为 ${_norm}`
+                : '写入 tui.json 失败（已保留原设置）'
+            );
+          } else {
+            _say('未知主题，可选 normal / high。切换: /theme high');
+          }
+        }
+        return;
+      }
+
       // /clear · /new · /reset 对齐 CC:清后端历史 + 复位网关熔断 + 清可见 transcript +
       // 清屏 + 归零上下文占用。三者语义相同(REPL repl.js 一并处理:/new「新建会话(清空当前
       // 上下文)」·/reset「重置会话(同 /new)」)。此前 TUI 只 /clear 有特判且只清了可见
@@ -6511,6 +6541,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
         }
         return;
       }
+      // Tab（无 Shift）：收起 / 展开宽屏右侧栏；收起后主区占满 100%。
+      if (key.tab && !key.shift) {
+        setSidebarCollapsed((v) => {
+          showHint(v ? '侧栏已展开（Tab）' : '侧栏已收起（Tab）');
+          return !v;
+        });
+        return;
+      }
       // Shift+Tab: cycle permission mode and push it to the real tool gate.
       if (key.tab && key.shift) {
         setPermissionMode((m) => {
@@ -6811,6 +6849,35 @@ const [paramPanel, setParamPanel] = React.useState(null);
         setShowHelp((v) => !v);
         return;
       }
+
+      // 4.1) 阶段 3：空输入时 Enter 展开/收起折叠块（工具行、过程组、错误全文）。
+      if (
+        !completion.active &&
+        value === '' &&
+        key.return &&
+        !key.shift &&
+        !key.ctrl &&
+        !key.meta
+      ) {
+        if (imeCommitGuard.shouldSwallowBareEnter()) return;
+        setExpanded((v) => !v);
+        showHint('已切换折叠块的展开/收起（Ctrl+O 打开会话视图）');
+        return;
+      }
+
+      // 4.2) Alt+T：主题对比度 normal ↔ high（写 tui.json，下一帧生效）。
+      if (key.meta && !key.ctrl && input && input.toLowerCase() === 't') {
+        try {
+          const _tuiCfg = require('../tuiConfig');
+          const _cur = _tuiCfg.loadTuiConfig().appearance.contrast;
+          const _next = _cur === 'high' ? 'normal' : 'high';
+          _tuiCfg.setContrast(_next);
+          showHint(`主题对比度：${_next === 'high' ? '高对比' : '标准'}（已写入 tui.json）`);
+        } catch {
+          /* fail-soft */
+        }
+        return;
+      }
       if (showHelp && key.escape) {
         setShowHelp(false);
         return;
@@ -7056,7 +7123,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
         queueHintExhausted: queueHintUsesRef.current >= _pp.QUEUE_HINT_MAX_SHOWS,
         reviewText: 'Enter 确认执行 · skip/edit/add 修改 · n 取消',
         busyText: '',
-        defaultText: _shellPlaceholder || '输入消息，/ 命令，@ 文件，! shell，# 记忆，? 快捷键，Alt+M 语音',
+        defaultText: _shellPlaceholder || '输入消息… 输入 / 打开命令菜单，? 查看快捷键',
         queueHintText: '按 ↑ 编辑排队消息，或继续输入',
       },
       process.env
@@ -7069,7 +7136,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
           ? ''
           : shellMode
             ? 'Run a command…'
-            : '输入消息，/ 命令，@ 文件，! shell，# 记忆，? 快捷键，Alt+M 语音';
+            : '输入消息… 输入 / 打开命令菜单，? 查看快捷键';
   }
 
   // ── Live-region height coordination (anti scroll-jump) ──────────────────────
@@ -7953,6 +8020,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
     return Number(_resCols) >= 122;
   })();
 
+  // 宽屏侧栏宽度：主区 : 侧栏 = 72% : 28%（阶段 2 布局规则），夹在 [24, 64] 列。
+  // 必须声明在 App 顶层：`_viewportHeight` 账本与下面 PreviewLayout 的 sidebar.width
+  // 读同一份（曾误写在账本 IIFE 内 → 渲染分支 ReferenceError，整屏降级经典模式）。
+  const _previewSidebarW = Math.max(
+    24,
+    Math.min(64, Math.round((Number(_resCols) > 0 ? Number(_resCols) : 120) * 0.28))
+  );
+
   // Fix 1b — khy 自己的 /命令·@文件 补全下拉横向对齐到输入光标列(门控
   // KHY_COMPLETION_FOLLOW_CURSOR 默认开)。复用 PromptFrame.layoutPromptRows 得同款宽度
   // 感知行模型,caretGeometry 求 caret 显示列,clamp 保不出屏;门控关 → 0=贴左逐字节 legacy。
@@ -8008,6 +8083,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
     width:
       Number(_resCols) > 0 ? (_railContentCols > 0 ? _railContentCols : _resCols) : undefined,
     rows: Number(_resRows) > 0 ? Number(_resRows) : undefined,
+    // 宽屏（PreviewLayout）走无边框输入框：阶段 1 线条规则只留「输入区上 1 条」。
+    borderless: previewLayoutMode,
   };
 
   // 补全框 props 同一手法：账本 `completionH` 与区域⑤ 的渲染共用这一个对象，
@@ -8065,7 +8142,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     //   · 多行输入（Ctrl+J / 粘贴）每行还各占一行 ⇒ 80 列四行即 6 行。
     // 账本恒扣 3 ⇒ 主内容槽**多报** 1~6 行，凡占用该槽的东西（? 浮层、补全菜单、
     // 转录视口）顶边框先掉出屏幕。叶子不可用 → 回落常量 3（= 改前形态）。
-    let promptH = 3;
+    let promptH = previewLayoutMode ? 1 : 3;
     try {
       const _pf = require('./PromptFrame');
       if (typeof _pf.frameRowCount === 'function') {
@@ -8076,8 +8153,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
           cols: _promptFrameProps.width,
           rows: _promptFrameProps.rows,
           mic: _promptFrameProps.mic,
+          borderless: _promptFrameProps.borderless,
         });
-        if (Number.isFinite(n) && n >= promptH) promptH = Math.floor(n);
+        const minH = _promptFrameProps.borderless ? 1 : 3;
+        if (Number.isFinite(n) && n >= minH) promptH = Math.floor(n);
       }
     } catch {
       /* 叶子抛错 → 保持常量 3 */
@@ -8310,7 +8389,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // 列宽只影响文本、不影响行数（sink 的 _clip 保证一行钳完还是一行），故高度账本不受影响。
     const _panelCols = Math.max(
       0,
-      (Number(_overlayCols) > 0 ? Number(_overlayCols) : 80) - 2 - (previewLayoutMode ? 45 : 0)
+      (Number(_overlayCols) > 0 ? Number(_overlayCols) : 80) -
+        2 -
+        (previewLayoutMode && !sidebarCollapsed ? _previewSidebarW : 0)
     );
     // 权威面板行数：**只在这里算一次**。同一份 opts 也存到外层 _toolExecOpts，渲染处的
     // <ToolExecutionPanel> 读它 —— 否则「账本记的行数」与「面板画的行数」会漂移。
@@ -9054,19 +9135,25 @@ const [paramPanel, setParamPanel] = React.useState(null);
         cooldownUntilMs: query.cooldownUntilMs || 0,
         modelStatus: footer.modelStatus,
       },
-      sidebar: {
-        width: 45,
-        workDir: process.cwd(),
-        // 首帧后分帧填充（B4）：启动屏期/首帧不构建侧栏数据（buildSidebarTodos 走
-        // taskStore.snapshot 扫盘），填充帧起每帧照旧 —— 见 _panelsFilled effect 注释。
-        todos: _panelsFilled ? buildSidebarTodos() : [],
-        mcp: _panelsFilled ? buildSidebarMcp() : [],
-        lsp: _panelsFilled ? buildSidebarLsp() : [],
-        tools: _panelsFilled ? buildSidebarTools(query.streaming) : [],
-        queueLen: query.queueLen || 0,
-        notifications,
-        inputEcho: value || '',
-      },
+      sidebar: sidebarCollapsed
+        ? null
+        : {
+            width: _previewSidebarW,
+            workDir: process.cwd(),
+            // 首帧后分帧填充（B4）：启动屏期/首帧不构建侧栏数据（buildSidebarTodos 走
+            // taskStore.snapshot 扫盘），填充帧起每帧照旧 —— 见 _panelsFilled effect 注释。
+            todos: _panelsFilled ? buildSidebarTodos() : [],
+            mcp: _panelsFilled ? buildSidebarMcp() : [],
+            lsp: _panelsFilled ? buildSidebarLsp() : [],
+            tools: _panelsFilled ? buildSidebarTools(query.streaming) : [],
+            queueLen: query.queueLen || 0,
+            notifications,
+            processLedger: query.processLedger,
+            messageCount: Array.isArray(query.messages) ? query.messages.length : 0,
+            contextTokens: query.contextTokens || 0,
+            contextLimit: footer.contextLimit || 0,
+            inputEcho: value || '',
+          },
       width: Number(_resCols) > 0 ? Number(_resCols) : 80,
       // 高度走同一本 chrome 账本(_viewportHeight,已扣掉 topbar/分隔线/输入框/页脚/任务清单/
       // 忙态 spinner)——旧值 rows-8 没扣 topbar(1)+分隔线(1)与忙态 spinner(3),忙起来必触顶。
