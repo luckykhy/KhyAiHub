@@ -1759,6 +1759,181 @@
           "S1 真实样本尚未积累",
           "S3 升阶需用户裁决"
         ]
+      },
+      {
+        "id": "route-ticket-observer",
+        "name": "请求级路由票据观察器（P0，S1 观察者）",
+        "ssot": "runtime/node/backend/src/services/gateway/routeTicket.js",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "runtime/node/backend/src/services/gateway/routeDecisionStore.js",
+        "stage": "S1",
+        "stageSince": "2026-12-14",
+        "stageAuthority": "routeDecisionStore.js 的 ROUTE_DECISION_STAGE 常量（当前 S1）",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = route-decision.jsonl 的 decision 事件条数。P0 只记录 decision/outcome/rerank，不改 options.model、不改级联顺序；毕业后再按 PROCESS-008 逐阶升档。",
+          "source": {
+            "script": "scripts/maintenance/route-decision-report.js",
+            "args": [
+              "--json"
+            ],
+            "key": "counts.decisions"
+          }
+        },
+        "rollback": "KHY_ROUTE_DECISION_OBSERVE=0 关闭落盘；移除 autoAdapterBranch 与 finishResult 的 record 调用即回到无票据状态（不改路由）。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "P1 默认生效需用户裁决"
+        ],
+        "executorStage": {
+          "file": "runtime/node/backend/src/services/gateway/routeDecisionStore.js",
+          "constant": "ROUTE_DECISION_STAGE",
+          "note": "阶段权威在执行器源码的 ROUTE_DECISION_STAGE 常量；S1 只落盘不阻断（PP-3），check-rollout-stage.js 会比对两者。"
+        }
+      },
+      {
+        "id": "route-pool-sync",
+        "name": "候选池快照同步（P1，S1 观察者）",
+        "ssot": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+        "stage": "S1",
+        "stageSince": "2026-12-14",
+        "stageAuthority": "autoModelRouting.js 的 ROUTE_POOL_SYNC_STAGE 常量（当前 S1）",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = route-decision.jsonl 的 pool.source.snapshot 计数。冷启动同步读回上次候选池，过滤已下线通道，过期 24h 丢弃；不阻断任何请求。",
+          "source": {
+            "script": "scripts/maintenance/route-decision-report.js",
+            "args": [
+              "--json"
+            ],
+            "key": "pool.source.snapshot"
+          }
+        },
+        "rollback": "KHY_ROUTE_POOL_SYNC=0 关闭读写；删除 route-pool.json 即回到异步冷池。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "P2 默认 apply 需用户裁决"
+        ],
+        "executorStage": {
+          "file": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+          "constant": "ROUTE_POOL_SYNC_STAGE",
+          "note": "阶段权威在 autoModelRouting.js 的 ROUTE_POOL_SYNC_STAGE 常量；S1 只记录快照命中，不阻断。"
+        }
+      },
+      {
+        "id": "route-sticky-hysteresis",
+        "name": "粘滞/滞回稳定模式（P3，S1）",
+        "ssot": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+        "stage": "S1",
+        "stageSince": "2026-12-14",
+        "stageAuthority": "autoAdapterBranch.js 的 ROUTE_STABLE_STAGE 常量（当前 S1）",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = route-decision.jsonl 的 sticky.available 计数。0.10 滞回 + 会话/任务/档位 key + 默认 10 轮窗口；KHY_ROUTE_STABLE=0 回到逐轮 rank。",
+          "source": {
+            "script": "scripts/maintenance/route-decision-report.js",
+            "args": [
+              "--json"
+            ],
+            "key": "sticky.available"
+          }
+        },
+        "rollback": "KHY_ROUTE_STABLE=0 关闭 apply；KHY_ROUTE_STICKY_TURNS=0 取消窗口上限（不推荐）。观察字段留在票据，不影响路由。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "P3 默认 apply 需用户裁决"
+        ],
+        "executorStage": {
+          "file": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+          "constant": "ROUTE_STABLE_STAGE",
+          "note": "阶段权威在 autoAdapterBranch.js 的 ROUTE_STABLE_STAGE 常量；S1 仍允许 apply 关（KHY_ROUTE_STABLE=0）回退逐轮 rank。"
+        }
+      },
+      {
+        "id": "model-quality-domain",
+        "name": "模型质量域观察（P1，S1 观察者）",
+        "ssot": "runtime/node/backend/src/services/gateway/modelQuality.js",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "runtime/node/backend/src/services/gateway/modelQuality.js",
+        "stage": "S1",
+        "stageSince": "2026-12-14",
+        "stageAuthority": "modelQuality.js 的 MODEL_QUALITY_STAGE 常量（当前 S1）",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = route-decision.jsonl 的 quality.available 计数。默认只记录「质量域会选谁」，不改 options.model；配置在 config/models/model-quality.json。KHY_ROUTE_QUALITY_DOMAIN=1 时按 frontier/strong/economy/unknown 在 rank 前过滤候选（opt-in apply）。",
+          "source": {
+            "script": "scripts/maintenance/route-decision-report.js",
+            "args": [
+              "--json"
+            ],
+            "key": "quality.available"
+          }
+        },
+        "rollback": "删除 config/models/model-quality.json 并移除 autoModelRouting.rank 的 qualityClass/quality 返回字段；观察数据不影响路由。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "P2 质量域 apply 需用户裁决"
+        ],
+        "executorStage": {
+          "file": "runtime/node/backend/src/services/gateway/modelQuality.js",
+          "constant": "MODEL_QUALITY_STAGE",
+          "note": "阶段权威在 modelQuality.js 的 MODEL_QUALITY_STAGE 常量；S1 只观察。"
+        }
+      },
+      {
+        "id": "transient-cooldown-scope",
+        "name": "transient 冷却按模型收窄（P2，S1 观察者）",
+        "ssot": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+        "rules": [
+          "PROCESS-008"
+        ],
+        "executor": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+        "stage": "S1",
+        "stageSince": "2026-12-14",
+        "stageAuthority": "transientCooldownScope.js 的 TRANSIENT_SCOPE_STAGE 常量（当前 S1）",
+        "previousStage": "",
+        "samples": {
+          "observed": 0,
+          "target": 200,
+          "note": "样本 = route-decision.jsonl 的 cooldownScope.events 计数。默认只 observe（记录本可放行）；KHY_FASTFAIL_SCOPE=1 才真正放行。scope key = adapter|model|keyId|endpoint；circuitOpen / 缺可比 scope / 同 scope 一律尊重冷却。",
+          "source": {
+            "script": "scripts/maintenance/route-decision-report.js",
+            "args": [
+              "--json"
+            ],
+            "key": "cooldownScope.events"
+          }
+        },
+        "rollback": "KHY_FASTFAIL_SCOPE=0 关闭 apply；KHY_FASTFAIL_SCOPE_OBSERVE=0 关闭观察。circuitOpen / 缺 model / 同模型一律尊重冷却。",
+        "blockedBy": [
+          "S1 真实样本尚未积累",
+          "P2 apply 需用户裁决"
+        ],
+        "executorStage": {
+          "file": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+          "constant": "TRANSIENT_SCOPE_STAGE",
+          "note": "阶段权威在 transientCooldownScope.js 的 TRANSIENT_SCOPE_STAGE 常量；S1 只 observe。"
+        }
       }
     ]
   }
