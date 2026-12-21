@@ -1,0 +1,20 @@
+{
+  "note": "Gateway file-size ratchet: line counts may only decrease. After a real split, rewrite the smaller value here.",
+  "measuredAt": "2026-12-17",
+  "files": {
+    "proxyServer.js": 4322,
+    "aiGatewayGenerateMethod.js": 8474,
+    "aiGatewayAdapterCascade.js": 2055,
+    "aiGateway.js": 2832,
+    "aiGatewayModelMethods.js": 2405,
+    "aiGatewayRoutingMethods.js": 2318,
+    "autoModelRouting.js": 1539,
+    "adapters/claudeAdapter.js": 3865,
+    "adapters/codexAdapter.js": 3189,
+    "adapters/traeAdapter.js": 2953,
+    "adapters/kiroAdapter.js": 2660,
+    "adapters/relayApiAdapter.js": 2136,
+    "adapters/cliToolAdapter.js": 2089,
+    "adapters/apiAdapter.js": 1577
+  }
+}

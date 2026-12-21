@@ -472,6 +472,76 @@ test('首包超时 → 切换下一池供应商，而不是退出整个 api 池'
   assert.strictEqual(result.attempts[0].errorType, 'first_byte_timeout');
 });
 
+test('模型级错误（noCascade 预校验）→ 只调一次 api，不换池、不级联', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(ENV_DEFAULT_MODEL_MAP, () =>
+    driveGenerate({
+      model: 'api:opencode-zen:not-in-this-pool',
+      generateOptions: { apiPoolProvider: 'opencode-zen' },
+      adapterImpl: (o) => ({
+        success: false,
+        content: '模型 not-in-this-pool 不在池 opencode-zen 的模型清单中',
+        provider: 'none',
+        adapter: 'api',
+        model: o.model,
+        error: 'not in pool',
+        errorType: 'model_not_found',
+        statusCode: 400,
+        noCascade: true,
+        attempts: [
+          {
+            provider: 'API 云端服务',
+            success: false,
+            error: 'not in pool',
+            errorType: 'model_not_found',
+          },
+        ],
+      }),
+    })
+  );
+  assert.equal(result.success, false);
+  assert.equal(result.errorType, 'model_not_found');
+  assert.deepStrictEqual(
+    FIXTURE.calls.map((c) => c.apiPoolProvider),
+    ['opencode-zen'],
+    '预校验失败不得换池/换 Provider'
+  );
+});
+
+test('模型级错误（无 noCascade）→ 池循环也不复用同一把 key/不换池', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(ENV_DEFAULT_MODEL_MAP, () =>
+    driveGenerate({
+      model: 'api:opencode-zen:mimo-v2.6-flash-free',
+      generateOptions: { apiPoolProvider: 'opencode-zen' },
+      adapterImpl: (o) => ({
+        success: false,
+        content: 'model not found',
+        provider: 'none',
+        adapter: 'api',
+        model: o.model,
+        error: 'model not found',
+        errorType: 'model_not_found',
+        statusCode: 404,
+        attempts: [
+          {
+            provider: 'API 云端服务',
+            success: false,
+            error: 'model not found',
+            errorType: 'model_not_found',
+          },
+        ],
+      }),
+    })
+  );
+  assert.equal(result.success, false);
+  assert.deepStrictEqual(
+    FIXTURE.calls.map((c) => c.apiPoolProvider),
+    ['opencode-zen'],
+    '确定性模型错误不得换池重试'
+  );
+});
+
 test('small 任务启动刷新不阻塞首个 adapter attempt', async () => {
   installPool(POOL_SPEC_STANDARD());
   let refreshStarted = false;
@@ -967,4 +1037,119 @@ test('aiMessageBuilder 把桌面硬钉选契约完整送到 gateway.generate', a
   for (const [field, value] of Object.entries(pins)) {
     assert.strictEqual(forwarded[field], value, `gateway 未收到 ${field}`);
   }
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// ⑧ 桌面/Env 钉模型不得被 auto 静默替换（2026-12-15）
+// 病灶：preferredAdapter=auto + 裸 preferredModel 时，_autoSelectModelCore 走
+// priority_order 返回 model:null，用户选的模型被换成渠道默认模型；界面上下文
+// 仍显示所选模型，实际应答来自另一个模型（实测 muse-ember-1.1-free →
+// commandcode:deepseek/deepseek-v4.1-flash）。
+// ══════════════════════════════════════════════════════════════════════════
+
+test('auto + 裸 preferredModel → 原样交给 api，不落 priority_order 默认模型', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(ENV_DEFAULT_MODEL_MAP, () =>
+    driveGenerate({
+      model: undefined,
+      generateOptions: {
+        preferredAdapter: 'auto',
+        preferredModel: 'muse-ember-1.1-free',
+        strictPreferred: true,
+        userPinnedAdapter: true,
+        _pinSource: 'caller',
+      },
+      adapterImpl: (o) => okFrom(o.apiPoolProvider || 'api'),
+    })
+  );
+  assert.strictEqual(result.success, true, JSON.stringify(result));
+  assert.ok(FIXTURE.calls.length > 0, '应至少调用一次 api 适配器');
+  assert.strictEqual(
+    FIXTURE.calls[0].model,
+    'muse-ember-1.1-free',
+    '钉选模型必须原样发给 api，不能被渠道默认模型替换'
+  );
+});
+
+test('preferredAdapter 是池名（opencode-zen）→ 映射为 api + apiPoolProvider，模型不丢', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(ENV_DEFAULT_MODEL_MAP, () =>
+    driveGenerate({
+      model: undefined,
+      generateOptions: {
+        preferredAdapter: 'opencode-zen',
+        preferredModel: 'muse-ember-1.1-free',
+        strictPreferred: true,
+        userPinnedAdapter: true,
+        _pinSource: 'caller',
+      },
+      adapterImpl: (o) => okFrom(o.apiPoolProvider || 'api'),
+    })
+  );
+  assert.strictEqual(result.success, true, JSON.stringify(result));
+  assert.strictEqual(FIXTURE.calls[0].apiPoolProvider, 'opencode-zen', '池名应映射为 apiPoolProvider');
+  assert.strictEqual(FIXTURE.calls[0].model, 'muse-ember-1.1-free', '模型名不得被替换');
+});
+
+test('auto + 带池前缀的 preferredModel → 池前缀保留', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(ENV_DEFAULT_MODEL_MAP, () =>
+    driveGenerate({
+      model: undefined,
+      generateOptions: {
+        preferredAdapter: 'auto',
+        preferredModel: 'api:opencode-zen:muse-ember-1.1-free',
+        strictPreferred: true,
+        userPinnedAdapter: true,
+        _pinSource: 'caller',
+      },
+      adapterImpl: (o) => okFrom(o.apiPoolProvider || 'api'),
+    })
+  );
+  assert.strictEqual(result.success, true, JSON.stringify(result));
+  assert.match(String(FIXTURE.calls[0].model), /opencode-zen:muse-ember-1\.1-free/);
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// ⑨ 非 auto 钉选具体模型：实际应答模型必须与所选一致（2026-12-16）
+// 病灶：钉选模型失败后，池回退/env fallback 把模型换成后备池默认模型 → 前端显示
+// 所选模型、实际由另一模型应答。仅 Auto 允许自动换模型。
+// ══════════════════════════════════════════════════════════════════════════
+
+test('钉选具体模型 + env 池后备：不跨池换模型，失败即报错', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv(
+    { ...ENV_DEFAULT_MODEL_MAP, GATEWAY_API_POOL_FALLBACK: 'opencode-zen:stepfun-step-plan' },
+    () =>
+      driveGenerate({
+        model: 'api:opencode-zen:mimo-v2.6-flash-free',
+        adapterImpl: () => quotaFailure(),
+        generateOptions: {
+          preferredAdapter: 'api',
+          preferredModel: 'api:opencode-zen:mimo-v2.6-flash-free',
+          strictPreferred: true,
+          userPinnedAdapter: true,
+          _pinSource: 'caller',
+        },
+      })
+  );
+  assert.strictEqual(result.success, false, '钉选模型不得静默改由后备池默认模型应答');
+  assert.deepStrictEqual(
+    FIXTURE.calls.map((c) => [c.apiPoolProvider, c.model]),
+    [['opencode-zen', 'api:opencode-zen:mimo-v2.6-flash-free']],
+    '只留在所选池与所选模型'
+  );
+});
+
+test('Auto 选择仍允许池级联换模型', async () => {
+  installPool(POOL_SPEC_STANDARD());
+  const result = await withEnv({ ...ENV_DEFAULT_MODEL_MAP, GATEWAY_PREFERRED_ADAPTER: 'auto' }, () =>
+    driveGenerate({
+      model: 'api:opencode-zen:mimo-v2.6-flash-free',
+      adapterImpl: (o) => (o.apiPoolProvider === 'opencode-zen' ? quotaFailure() : okFrom(o.apiPoolProvider)),
+      generateOptions: { preferredAdapter: 'auto', preferredModel: undefined },
+    })
+  );
+  assert.strictEqual(result.success, true, 'Auto 应允许自动切换');
+  assert.ok(FIXTURE.calls.length >= 2, 'Auto 应级联到下一池');
 });
