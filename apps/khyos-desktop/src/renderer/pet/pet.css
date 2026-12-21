@@ -1,0 +1,283 @@
+/* 桌宠窗的样式：独立入口，不引 tailwind —— 这个窗只画一只角色，一屏 CSS 就够，
+   把整套原子类打进来只会让首帧慢。 */
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  /* 透明窗里没有「页面」，选中/拖影/右键菜单都只会在桌面上留下痕迹 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pet-stage {
+  position: fixed;
+  inset: 0;
+  cursor: default;
+}
+
+.pet-stage[data-interactive='true'] {
+  cursor: grab;
+}
+
+.pet-stage[data-state='drag'] {
+  cursor: grabbing;
+}
+
+/* 角色本体：底边对齐窗口底部，transform-origin 钉在脚底（bbox 底部约 94%），
+   这样跑步翻转、落地压缩都不会把底座横移出窗。 */
+.pet-actor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 176px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 94%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.pet-sprite {
+  position: absolute;
+  bottom: 0;
+  width: 176px;
+  height: 176px;
+  object-fit: contain;
+  image-rendering: auto;
+  transition: opacity 90ms linear;
+  pointer-events: none;
+}
+
+.pet-sprite--frame {
+  opacity: 0;
+}
+
+.pet-stage[data-clips='true'] .pet-sprite--still {
+  opacity: 0;
+}
+
+.pet-stage[data-clips='true'] .pet-sprite--frame {
+  opacity: 1;
+}
+
+/* 挥手帧只在 wave 状态显形；其余状态用 idle 帧。
+   注意 `[data-wave-frame='true']` 这一层：凯和锦鲤没有举手帧（wave 与 idle 是
+   同一张图），如果照样淡出 idle、淡入 wave，她会整只消失 —— 只有「确实有两张
+   不同的帧」时才做交叉淡入。 */
+.pet-sprite--wave {
+  opacity: 0;
+}
+
+.pet-stage[data-wave-frame='true'][data-state='wave'] .pet-sprite--wave {
+  opacity: 1;
+}
+
+.pet-stage[data-wave-frame='true'][data-state='wave'] .pet-sprite--idle {
+  opacity: 0;
+}
+
+/* 表情层：贴在立绘上的腮红与头顶符号。
+   跟着 .pet-actor 一起被 transform（压缩/歪头时表情要一起动，否则脸和腮红会分家），
+   但整层不吃指针事件 —— 命中判定仍然只看立绘 alpha。 */
+.pet-face {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 腮红：软边椭圆。位置由 petEmote 里按角色量出的锚点给 left/top，
+   这里只决定长什么样。opacity 由状态强度直接写内联。 */
+.pet-cheek {
+  position: absolute;
+  width: 17%;
+  height: 7.5%;
+  margin: -3.75% 0 0 -8.5%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 118, 148, 0.85), rgba(255, 118, 148, 0));
+  filter: blur(1px);
+  animation: pet-cheek-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes pet-cheek-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+/* 表情符号（脸侧）。left/top 是锚点，靠 translate 居中；缩放与浮动全交给动画。 */
+.pet-emote {
+  position: absolute;
+  width: 14%;
+  height: 14%;
+  transform-origin: 50% 60%;
+  animation: pet-emote-pop 260ms cubic-bezier(0.2, 1.5, 0.4, 1) both,
+    pet-emote-bob 1.9s ease-in-out 260ms infinite;
+  filter: drop-shadow(0 1px 2px rgba(10, 20, 40, 0.35));
+}
+
+.pet-emote-glyph {
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* 浅色壁纸上白符号会糊掉，加一圈同色系的深描边 */
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 1.1px;
+  stroke-linejoin: round;
+}
+
+@keyframes pet-emote-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pet-emote-bob {
+  0%,
+  100% {
+    transform: translate(-50%, -50%);
+  }
+  50% {
+    transform: translate(-50%, -64%);
+  }
+}
+
+/* 睡着时的 Zzz：三个 z 依次往上飘。用 ASCII 字母而不是 emoji ——
+   emoji 在不同系统字体里位置差很多，会把「睡着」画成「旁边挂了张脸」。 */
+.pet-zzz {
+  position: absolute;
+  inset: 0;
+  color: #8ea2ff;
+  font: 800 11px/1 system-ui, sans-serif;
+  text-shadow: 0 1px 2px rgba(10, 20, 40, 0.35);
+}
+
+.pet-zzz span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  animation: pet-zzz-drift 2.6s ease-in-out infinite;
+  opacity: 0;
+}
+
+.pet-zzz span:nth-child(2) {
+  left: 10px;
+  font-size: 9px;
+  animation-delay: 0.5s;
+}
+
+.pet-zzz span:nth-child(3) {
+  left: 19px;
+  font-size: 7px;
+  animation-delay: 1s;
+}
+
+@keyframes pet-zzz-drift {
+  0% {
+    transform: translate(0, 0) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(7px, -18px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* 速度线：只在 run 里出现。三条短横线在角色两侧向后掠，纯装饰，
+   不参与命中（pointer-events: none）。 */
+.pet-speed {
+  position: absolute;
+  inset: 40px 0 40px 0;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  pointer-events: none;
+}
+
+.pet-stage[data-state='run'] .pet-speed {
+  opacity: 0.75;
+}
+
+.pet-speed span {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(120, 190, 255, 0.85), rgba(120, 190, 255, 0));
+  animation: pet-streak 520ms linear infinite;
+}
+
+.pet-speed span:nth-child(1) {
+  top: 24%;
+  left: 6%;
+  width: 34px;
+  animation-delay: 0ms;
+}
+
+.pet-speed span:nth-child(2) {
+  top: 46%;
+  left: 2%;
+  width: 24px;
+  animation-delay: 130ms;
+}
+
+.pet-speed span:nth-child(3) {
+  top: 66%;
+  left: 8%;
+  width: 30px;
+  animation-delay: 260ms;
+}
+
+@keyframes pet-streak {
+  0% {
+    transform: translateX(10px) scaleX(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-26px) scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* 气泡：窗只有 176 宽，角色头顶只剩二十来像素，所以气泡压在发顶上方一点，
+   不强求完全避让。2.4s 后随 wave 一起消失。 */
+.pet-bubble {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  max-width: 150px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 190, 255, 0.55);
+  background: rgba(255, 255, 255, 0.95);
+  color: #1b2a3a;
+  font: 11px/1.35 system-ui, 'Microsoft YaHei', sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(20, 60, 120, 0.18);
+  pointer-events: none;
+}
