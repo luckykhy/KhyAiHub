@@ -16,9 +16,11 @@ const os = require('os');
 const path = require('path');
 
 const runtime = require('../services/khyUpgradeRuntime');
-// 外部智能体委派 key 的单一真源（RUNTIME-010 A2-5）：预检的自动候选池必须排除它们，
-// 否则胜者会被直写进 GATEWAY_PREFERRED_ADAPTER，随后级联逐个询问「是否委派」（每 key 一张卡）。
-const { isExternalDelegationAdapter } = require('../services/gateway/delegationGate');
+// 委派判据的单一真源（RUNTIME-010 A2-5）：预检的自动候选池必须排除「默认会委派」的
+// 通道，否则胜者会被直写进 GATEWAY_PREFERRED_ADAPTER，随后级联逐个询问「是否委派」。
+// 反过来，自述默认走 HTTP 的通道（claude 配了 key、codex direct）只是普通 api 渠道，
+// 不该被排除（2026-12-15）。
+const { defaultsToDelegation } = require('../services/gateway/delegationGate');
 
 const _chatState = require('./aiChatState');
 
@@ -864,11 +866,11 @@ async function _gatewayGenerateWithController(
       const now = Date.now();
       const silentFor = now - lastActivityTs;
       if (silentFor >= GATEWAY_STALL_TIMEOUT_MS) {
-        abortAndReject(
-          new Error(
-            `AI 网关链路停滞超时：已 ${Math.round(GATEWAY_STALL_TIMEOUT_MS / 1000)}s 无活动，所有适配器均未推进`
-          )
+        const stallErr = new Error(
+          `AI 网关链路停滞超时：已 ${Math.round(GATEWAY_STALL_TIMEOUT_MS / 1000)}s 无活动，所有适配器均未推进`
         );
+        stallErr.code = 'KHY_WATCHDOG_TIMEOUT';
+        abortAndReject(stallErr);
         return;
       }
     }, 1000);
@@ -920,9 +922,10 @@ async function _gatewayGenerateWithController(
         if (idleFor >= GATEWAY_IDLE_TIMEOUT_MS) {
           const idleTimeoutSec = Math.round(GATEWAY_IDLE_TIMEOUT_MS / 1000);
           const idleTimeoutHint = isLocalPreferredAdapter ? '（本地模型可能仍在预热中）' : '';
-          abortAndReject(
-            new Error(`AI 网关空闲超时：${idleTimeoutSec} 秒，流已停滞${idleTimeoutHint}`)
-          );
+          const idleErr = new Error(`AI 网关空闲超时：${idleTimeoutSec} 秒，流已停滞${idleTimeoutHint}`);
+          // 看门狗超时：上层须按超时重试同模型，不能误判成用户取消。
+          idleErr.code = 'KHY_WATCHDOG_TIMEOUT';
+          abortAndReject(idleErr);
         }
       }, 1000);
       idlePoll.unref?.();
@@ -1012,7 +1015,15 @@ async function _preflightGatewayAvailability(options = {}) {
       .getStatus()
       .filter((s) => s.enabled && s.available)
       .filter((s) => !['relay', 'relay_api', 'clipboard'].includes(s.type))
-      .filter((s) => !isExternalDelegationAdapter(s.type))
+      .filter((s) => {
+        let adapter = null;
+        try {
+          adapter = typeof gw.getAdapter === 'function' ? gw.getAdapter(s.type) : null;
+        } catch {
+          adapter = null;
+        }
+        return !defaultsToDelegation({ key: s.type, adapter });
+      })
       .slice(0, maxAutoCandidates);
     if (statuses.length > 0 && Date.now() - startedAt < maxBudgetMs) {
       if (onProgress) {

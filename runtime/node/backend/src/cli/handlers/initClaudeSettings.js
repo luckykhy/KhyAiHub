@@ -202,7 +202,14 @@ function fixClaudeSettingsConflict() {
   const hasExternalBaseUrl = !!baseUrl && !isLoopbackUrl(baseUrl);
   const actions = [];
 
-  if (hasKhyApiKey && (hasAuthToken || hasExternalBaseUrl)) {
+  if (hasAuthToken && hasApiKey) {
+    delete env.ANTHROPIC_API_KEY;
+    actions.push(
+      hasKhyApiKey
+        ? '移除冲突的 ANTHROPIC_API_KEY (khy-*)'
+        : '移除冲突的 ANTHROPIC_API_KEY（保留 ANTHROPIC_AUTH_TOKEN，消除双重认证）'
+    );
+  } else if (hasKhyApiKey && hasExternalBaseUrl) {
     delete env.ANTHROPIC_API_KEY;
     actions.push('移除冲突的 ANTHROPIC_API_KEY (khy-*)');
   }

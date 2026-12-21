@@ -187,6 +187,7 @@ function _note(ledger, evt, deps) {
     count: 1,
     firstAt: now,
     lastAt: now,
+    elapsedMs: Number.isFinite(Number(evt.elapsed)) ? Number(evt.elapsed) : null,
   });  const cap = deps._foldHelpers._MAX_FOLDED_STATUS_RECORDS;
   if (ledger.records.length > cap) {
     ledger.records = ledger.records.slice(-cap);
@@ -220,32 +221,79 @@ function noteProcessEvent(ledger, evt) {
   }
 }
 
-/**
- * One-line collapsed summary, e.g.
- *   '本轮过程 5 条 · RAG 检索 ×2 · 任务自检 · 意图保护'
- * Empty string when nothing was folded.
- */
+function _fmtSecsMs(ms) {
+  const n = Math.max(0, Number(ms) || 0);
+  return `${(n / 1000).toFixed(1)}s`;
+}
+
+function _cjkWidth(text) {
+  let w = 0;
+  for (const ch of String(text == null ? '' : text)) {
+    w += ch.codePointAt(0) > 0x2e80 ? 2 : 1;
+  }
+  return w;
+}
+
+function _padTo(text, width) {
+  const s = String(text == null ? '' : text);
+  const gap = Math.max(1, width - _cjkWidth(s));
+  return s + ' '.repeat(gap);
+}
+
+function _readableStepText(text) {
+  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  const noStep = flat.replace(/^步骤\s*\d+\s*\/\s*\d+\s*[:：]\s*/, '');
+  const low = noStep.toLowerCase();
+  if (/初始化.*ai.*对话管线|初始化.*对话管线|init.*pipeline/.test(low)) return '初始化对话管线';
+  if (/任务规模识别|识别任务规模/.test(noStep)) {
+    const m = noStep.match(/[—–\-:：]\s*([A-Za-z][A-Za-z0-9_-]*)/);
+    return m ? `识别任务规模：${m[1]}` : '识别任务规模';
+  }
+  if (/预检/.test(noStep)) return '预检网关通道可用性';
+  if (/安全检查/.test(noStep)) return '安全检查';
+  if (/轻量任务优化|轻量优化/.test(noStep)) return '轻量优化：跳过 RAG';
+  if (/rag\s*检索/i.test(noStep)) {
+    const m = noStep.match(/已注入\s*(\d+)\s*条/);
+    if (m) return `检索知识库：注入 ${m[1]} 条`;
+    if (/未命中/.test(noStep)) return '检索知识库：未命中';
+    if (/超时/.test(noStep)) return '检索知识库：超时跳过';
+    return '检索知识库';
+  }
+  if (/代码库预取/.test(noStep)) return '代码库预取';
+  if (/任务自检/.test(noStep)) return '任务自检';
+  if (/意图保护调试/.test(noStep)) return '意图保护调试';
+  if (/意图保护/.test(noStep)) return '意图保护';
+  return noStep.split(/[—–\-:：]/)[0].trim().slice(0, 28) || noStep.slice(0, 28);
+}
+
+function _stepTimeline(ledger) {
+  const records = ledger && Array.isArray(ledger.records) ? ledger.records : [];
+  const base = Number(ledger && ledger.createdAt) || (records[0] && Number(records[0].firstAt)) || 0;
+  const ends = records.map((rec) => {
+    const e = Number(rec && rec.elapsedMs);
+    if (Number.isFinite(e) && e >= 0) return e;
+    return Math.max(0, Number((rec && (rec.lastAt || rec.firstAt)) || base) - base);
+  });
+  const durations = ends.map((e, i) => Math.max(0, e - (i === 0 ? 0 : ends[i - 1])));
+  // Header duration = folded process overhead only (the model request step is
+  // rendered separately with the turn's full elapsed time).
+  const total = ends.length ? ends[ends.length - 1] : 0;
+  return { ends, durations, total };
+}
+
 function foldSummary(ledger, env) {
   const records = ledger && Array.isArray(ledger.records) ? ledger.records : [];
   if (records.length === 0) {
     return '';
   }
   const total = records.reduce((sum, r) => sum + (Number(r.count) || 1), 0);
-  const byLabel = new Map();
-  for (const rec of records) {
-    const label = ritualLabel(rec.text);
-    byLabel.set(label, (byLabel.get(label) || 0) + (Number(rec.count) || 1));
-  }
-  const top = [...byLabel.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([label, count]) => (count > 1 ? `${label} ×${count}` : label));
-  return `本轮过程 ${total} 条 · ${top.join(' · ')}`;
+  const { total: totalMs } = _stepTimeline(ledger);
+  return `本轮过程 · ${total} 步 · ${_fmtSecsMs(totalMs)}`;
 }
 
 /**
- * Expanded body lines. Format is byte-for-byte the one classic users already
- * read in errorReporting.js:107-112.
+ * Expanded body lines: numbered user-readable steps, duration at line end,
+ * no timestamp prefix and no internal [request]/[init] tags.
  */
 function foldDetailLines(ledger, env) {
   const deps = _deps();
@@ -253,23 +301,45 @@ function foldDetailLines(ledger, env) {
     return [];
   }
   const records = ledger && Array.isArray(ledger.records) ? ledger.records : [];
-  return records.map((rec) => {
-    const clock = new Date(rec.lastAt || Date.now()).toTimeString().slice(0, 8);
-    const phase = String(rec.phase || 'status');
-    const reason = deps._foldHelpers._formatFoldedReasonLabel(rec.reason || '');
+  const { durations } = _stepTimeline(ledger);
+  const outcome =
+    ledger && ledger.turnOutcome && typeof ledger.turnOutcome === 'object' ? ledger.turnOutcome : null;
+  const hasRequestStep = records.some((r) => /请求模型|请求上游|模型请求|^request\b/i.test(String(r.text || '')));
+  const lines = records.map((rec, i) => {
+    const label = _readableStepText(rec.text);
     const repeat = (Number(rec.count) || 1) > 1 ? ` ×${Number(rec.count)}` : '';
-    return `[${clock}] [${phase}] [${reason}] ${rec.text}${repeat}`;
+    const dur = _fmtSecsMs(durations[i]);
+    let suffix = '';
+    if (/预检/.test(label)) {
+      const adapter = String(
+        (outcome && (outcome.adapter || outcome.preferredAdapter)) ||
+          (ledger && ledger.selectedAdapter) ||
+          ''
+      ).trim();
+      if (adapter) suffix = `  ✓ ${adapter}`;
+    }
+    return `${i + 1}. ${_padTo(label, 24)}${dur}${suffix}${repeat}`;
   });
+  if (outcome && !hasRequestStep) {
+    const st = String(outcome.status || '');
+    if (st === 'failed' || st === 'cancelled' || st === 'partial') {
+      const code = String(outcome.rawStatus || outcome.code || outcome.errorCode || 'failed');
+      const label = `请求模型 → ${code === 'user_cancelled' ? 'cancelled' : code}`;
+      const dur = _fmtSecsMs(Number(outcome.elapsedMs) || 0);
+      lines.push(`${records.length + 1}. ${_padTo(label, 24)}${dur}  ✗`);
+    } else if (st === 'succeeded') {
+      const model = String(outcome.model || outcome.adapter || '模型');
+      const label = `请求模型 → ${model}`;
+      const dur = _fmtSecsMs(Number(outcome.elapsedMs) || 0);
+      lines.push(`${records.length + 1}. ${_padTo(label, 24)}${dur}  ✓`);
+    }
+  }
+  return lines;
 }
 
 /**
  * Build the transcript notice for one folded turn, or null when there is
  * nothing to disclose.
- *
- * The returned shape is exactly what transcriptLines.js `case 'notice'`
- * consumes: `detail` is newline-joined, `detail[0]` repeats the summary (the
- * expanded view renders `content` as the head line and skips detail[0]), and
- * the renderer appends its own `(+N 行)` suffix when collapsed.
  */
 function buildProcessNotice(ledger, env) {
   const summary = foldSummary(ledger, env);
@@ -280,10 +350,15 @@ function buildProcessNotice(ledger, env) {
   if (detail.length === 0) {
     return null;
   }
+  const total = ledger.records.reduce((sum, r) => sum + (Number(r.count) || 1), 0);
+  const compact = summary;
+  const { total: durationMs } = _stepTimeline(ledger);
   return {
     gateway: true,
-    content: summary,
-    detail: [summary, ...detail].join('\n'),
+    content: compact,
+    detail: [compact, ...detail].join('\n'),
+    steps: total,
+    durationMs,
   };
 }
 

@@ -63,6 +63,39 @@ function parseDisplayModel(model) {
 }
 
 /**
+ * 「这一轮走的是哪个通道」的单一口径。
+ *
+ * 顺序为什么是这样:activeAdapter 是**上一轮成功**的通道,与本次请求无关。钉选模型
+ * 在选择器里是裸名(不带池前缀),display.source 因此为空,旧写法直接落到 activeAdapter
+ * ——2026-12-14 钉选 commandcode 智能体,上下文却印成「API 云端服务」,用户据此以为在走
+ * API,直到委派审批卡弹出来(会话记录:modelSource=API 云端服务,回复体
+ * [delegation_denied] 通道: commandcode)。钉选优先,active 只作最后兜底。
+ *
+ * 'auto' 是路由策略不是通道名,钉选它时不能当来源,否则每轮都自称 auto。
+ *
+ * 纯叶子:零 IO、确定性、绝不抛。
+ *
+ * @param {string} model 任意写法的模型 id
+ * @param {{preferredAdapter?: string, activeAdapter?: string, provider?: string}} [options]
+ * @returns {string} 来源(池/适配器/提供商)标记,取不到 → ''
+ */
+function resolveModelSource(model, options = {}) {
+  const prefix = parseDisplayModel(model).source;
+  if (prefix) {
+    return prefix;
+  }
+  const pinned = typeof options.preferredAdapter === 'string' ? options.preferredAdapter.trim() : '';
+  if (pinned && pinned.toLowerCase() !== 'auto') {
+    return pinned;
+  }
+  const active = typeof options.activeAdapter === 'string' ? options.activeAdapter.trim() : '';
+  if (active) {
+    return active;
+  }
+  return typeof options.provider === 'string' ? options.provider.trim() : '';
+}
+
+/**
  * @param {string} model 任意写法的模型 id
  * @returns {string} 裸模型名;空/非串 → ''
  */
@@ -70,4 +103,4 @@ function displayModelName(model) {
   return parseDisplayModel(model).name;
 }
 
-module.exports = { displayModelName, parseDisplayModel };
+module.exports = { displayModelName, parseDisplayModel, resolveModelSource };

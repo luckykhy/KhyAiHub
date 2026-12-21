@@ -1069,7 +1069,7 @@ function collectHealthCandidates(startOptions = {}, runtime = null, runtimeStatu
 
 async function getProxyRuntimeStatus(proxy, options = {}) {
   const runtime = loadProxyRuntime();
-  const auth = proxy.getAuthStatus();
+  const auth = proxy.getAuthStatus({ reveal: true });
   const startOptions = buildProxyStartOptions(options, proxy);
   const runtimeStatus = proxy.getRuntimeStatus ? proxy.getRuntimeStatus() : null;
   const candidates = collectHealthCandidates(startOptions, runtime, runtimeStatus);
@@ -1150,7 +1150,7 @@ async function ensureProxyDaemonRunning(proxy, options = {}) {
     const child = spawn(process.execPath, buildProxyDaemonArgs(startOptions), {
       detached: true,
       stdio: 'ignore',
-      env: process.env,
+      env: { ...process.env, KHY_PROXY_START_LOCK_HELD: '1' },
     });
     child.unref();
     saveProxyRuntime({
@@ -1565,7 +1565,7 @@ async function handleProxyQuickstart(args = [], options = {}) {
     const run = proxy.isRunning()
       ? {
           started: false,
-          auth: proxy.getAuthStatus(),
+          auth: proxy.getAuthStatus({ reveal: true }),
           runtime: loadProxyRuntime(),
           runtimeStatus: proxy.getRuntimeStatus ? proxy.getRuntimeStatus() : null,
         }
@@ -1854,13 +1854,19 @@ async function handleProxyToken(action = 'status', args = [], options = {}) {
     return;
   }
 
-  const status = proxy.getAuthStatus();
+  const status = proxy.getAuthStatus({ reveal: true });
   console.log('');
   console.log(`  ${chalk.cyan.bold('主代理 Token 状态')}`);
   console.log('');
   console.log(
     `  ${chalk.gray('来源:')}   ${status.source}${status.generated ? chalk.yellow(' (首次自动生成)') : ''}`
   );
+  console.log(`  ${chalk.gray('数据家:')} ${status.dataHome || '-'}`);
+  if (status.sourceConflict) {
+    console.log(
+      `  ${chalk.yellow('冲突:')}   env ${status.sourceConflict.envTokenMasked} != 已保存 ${status.sourceConflict.persistedTokenMasked}（当前用 ${status.sourceConflict.active}）`
+    );
+  }
   console.log(`  ${chalk.gray('掩码:')}   ${chalk.cyan(status.authTokenMasked)}`);
   console.log(`  ${chalk.gray('Token:')}  ${chalk.yellow(status.authToken)}`);
   console.log(`  ${chalk.gray('Token数:')} ${status.tokenCount}`);

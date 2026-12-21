@@ -46,6 +46,26 @@ function _throwIfAborted(signal) {
   }
 }
 
+// 看门狗/链路空闲保护超时（与用户主动取消区分）：由 aiMessageBuilder 看门狗
+// 打标 KHY_WATCHDOG_TIMEOUT，或网关/适配器返回的空闲保护文案识别。
+function _isWatchdogTimeoutError(err) {
+  if (!err) return false;
+  if (err.code === 'KHY_WATCHDOG_TIMEOUT') return true;
+  const msg = String(err && err.message ? err.message : err || '').toLowerCase();
+  return /空闲超时|流已停滞|链路停滞超时|链路空闲保护|gateway idle timeout|stream stalled|idle timeout/.test(
+    msg
+  );
+}
+
+// 网关把空闲超时/内部取消包成失败结果（success:false）时同样按可重试超时处理。
+function _isStallLikeFailureResult(result) {
+  if (!result || result.success !== false) return false;
+  const errorType = String(result.errorType || '').toLowerCase();
+  if (errorType === 'timeout' || errorType === 'cancelled') return true;
+  const text = String(result.content || result.error || '');
+  return /空闲超时|流已停滞|链路空闲保护|gateway idle timeout|请求已取消|stream stalled/i.test(text);
+}
+
 function _waitAbortable(waitMs, signal) {
   _throwIfAborted(signal);
   if (!signal) {
@@ -340,7 +360,8 @@ async function _generateWithStreamIntercept(
     );
   } catch (err) {
     gatewayFailure = err;
-    if (signal?.aborted || isAbortLikeError(err)) {
+    const watchdogTimeout = _isWatchdogTimeoutError(err);
+    if (signal?.aborted || (!watchdogTimeout && isAbortLikeError(err))) {
       interceptor.finalize();
       return _cancelledResult();
     }
@@ -348,7 +369,7 @@ async function _generateWithStreamIntercept(
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 220);
-    let gatewayErrType = _classifyGatewayThrownError(err);
+    let gatewayErrType = watchdogTimeout ? 'timeout' : _classifyGatewayThrownError(err);
 
     // Stability recovery: transient failures get one (configurable) retry round.
     const recoveryRetries = _resolveGatewayRecoveryRetries(wrappedOpts);
@@ -400,7 +421,8 @@ async function _generateWithStreamIntercept(
             toolUseBlocks: retryIntercepted.length > 0 ? retryIntercepted : retryFromResult,
           };
         } catch (retryErr) {
-          if (signal?.aborted || isAbortLikeError(retryErr)) {
+          const retryWatchdogTimeout = _isWatchdogTimeoutError(retryErr);
+          if (signal?.aborted || (!retryWatchdogTimeout && isAbortLikeError(retryErr))) {
             interceptor.finalize();
             return _cancelledResult();
           }
@@ -410,7 +432,7 @@ async function _generateWithStreamIntercept(
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, 220);
-          gatewayErrType = _classifyGatewayThrownError(retryErr);
+          gatewayErrType = retryWatchdogTimeout ? 'timeout' : _classifyGatewayThrownError(retryErr);
           gatewayFailure = retryErr;
         }
       }
@@ -464,6 +486,48 @@ async function _generateWithStreamIntercept(
     }
   }
 
+  // 看门狗/链路空闲保护把失败包成 result（而非抛错）时同样重试一次：
+  // 上游偶发停滞应重试同一模型（不换模型、不静默降级），避免直接报「请求已取消」。
+  if (
+    !signal?.aborted &&
+    !wrappedOpts._gatewayRecoveryRetried &&
+    _isStallLikeFailureResult(result)
+  ) {
+    const stallRetries = _resolveGatewayRecoveryRetries(wrappedOpts);
+    if (stallRetries > 0) {
+      try {
+        await _waitGatewayRecoveryWithCountdown(wrappedOpts.onStatus, {
+          errType: 'timeout',
+          attempt: 1,
+          maxAttempts: stallRetries,
+          waitMs: _resolveGatewayRecoveryDelayMs(0),
+          signal,
+        });
+        if (!signal?.aborted) {
+          const retryResult = await _gatewayGenerate(
+            conversationPrompt,
+            fullSystemPrompt,
+            messages,
+            userMessage,
+            {
+              ...wrappedOpts,
+              _gatewayRecoveryRetried: true,
+              _gatewayRecoveryRetries: 0,
+              _stabilityTimeoutMultiplier: 1.35,
+            },
+            preset
+          );
+          if (!signal?.aborted && retryResult) result = retryResult;
+        }
+      } catch (retryErr) {
+        if (signal?.aborted || (isAbortLikeError(retryErr) && !_isWatchdogTimeoutError(retryErr))) {
+          interceptor.finalize();
+          return _cancelledResult();
+        }
+        // 重试仍失败：保留首次失败结果（已含真实原因），不覆盖诊断。
+      }
+    }
+  }
   if (signal?.aborted) {
     interceptor.finalize();
     return _cancelledResult();
