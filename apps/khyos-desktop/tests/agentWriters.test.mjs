@@ -46,7 +46,7 @@ test('⑧ claude-code Mode B：settings.json env 块正确 + 无关字段保留'
   const claudeDir = path.join(process.env.HOME, '.claude')
   fs.mkdirSync(claudeDir, { recursive: true })
   const cfg = path.join(claudeDir, 'settings.json')
-  fs.writeFileSync(cfg, JSON.stringify({ env: { MY_UNRELATED: 'keep-me' }, permissions: { allow: ['Read'] } }), 'utf-8')
+  fs.writeFileSync(cfg, JSON.stringify({ env: { MY_UNRELATED: 'keep-me', ANTHROPIC_API_KEY: 'sk-STALE-DIRECT-KEY' }, permissions: { allow: ['Read'] } }), 'utf-8')
 
   const key = await ks.addKey({ provider: 'agnes', key: 'sk-REAL-PROVIDER-KEY', endpoint: 'https://apihub.agnes-ai.com/v1' })
   const card = await ks.addCard({
@@ -63,6 +63,7 @@ test('⑧ claude-code Mode B：settings.json env 块正确 + 无关字段保留'
   assert.equal(written.env.MY_UNRELATED, 'keep-me', 'unrelated fields preserved')
   assert.equal(written.env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:31288', 'points at khy proxy root')
   assert.equal(written.env.ANTHROPIC_AUTH_TOKEN, 'RELAY-SENTINEL-TOKEN', 'relay token, not the provider key')
+  assert.equal(written.env.ANTHROPIC_API_KEY, undefined, 'stale API_KEY removed to avoid dual-auth conflict')
   assert.equal(written.env.ANTHROPIC_MODEL, 'agnes-2.5-flash')
   assert.ok(fs.existsSync(`${cfg}.pre-khy.bak`), 'backup taken before mutation')
 })

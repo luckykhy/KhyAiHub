@@ -126,7 +126,7 @@ test('H1: 可点控件保持 muted 档（模式 / 强度 / 模型 / 只读 chip�
   const cases = [
     [modeSelectorSrc, '切换模式（当前', '模式选择器'],
     [composerSrc, '推理强度 (Ctrl+T)', '推理强度选择器'],
-    [composerSrc, 'title="选择模型"', '模型选择器'],
+    [composerSrc, 'aria-label="选择模型"', '模型选择器'],
     [composerSrc, '（只读）', '只读模型 chip'],
   ];
   for (const [src, anchor, label] of cases) {
@@ -150,7 +150,7 @@ test('H1: 读数与控件的区分不靠降到 3:1 档（靠间距 / tabular-num
   const chevronCases = [
     [modeSelectorSrc, '切换模式（当前', '模式选择器'],
     [composerSrc, '推理强度 (Ctrl+T)', '推理强度选择器'],
-    [composerSrc, 'title="选择模型"', '模型选择器'],
+    [composerSrc, 'aria-label="选择模型"', '模型选择器'],
   ];
   for (const [src, anchor, label] of chevronCases) {
     const btn = buttonBlockContaining(src, anchor);

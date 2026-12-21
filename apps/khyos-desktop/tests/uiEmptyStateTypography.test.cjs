@@ -34,14 +34,78 @@ function stripComments(src) {
 
 const code = stripComments(emptyStateSrc);
 
-// ── ① 副标题：容器宽度 / 断行策略 ────────────────────────────────────
+// ── ① 文案池：时段 × 条目数 × 主问候长度 × 禁用词 ─────────────────────
+//
+// 文案真源已从组件内硬编码迁到 welcomeCopy.json（运营可直接改）。这里只做
+// 数据契约：六时段齐全、每时段 3–5 条、主问候 ≤12 字、禁用词 0 命中、
+// 「好运/运气」每时段最多 1 条轻表达。
 
-// 默认副标题（P2-10 前后未改）：问题词「重构」就在这段里。
-const SUBTITLE_TEXT = '有什么想让我帮忙的吗？我可以帮你编写代码、调试问题、重构项目。';
+const WELCOME_JSON_PATH = path.join(APP_DIR, 'src', 'renderer', 'components', 'ui', 'welcomeCopy.json');
+const welcomeData = JSON.parse(fs.readFileSync(WELCOME_JSON_PATH, 'utf-8'));
+const SLOTS = ['dawn', 'morning', 'noon', 'afternoon', 'evening', 'night'];
+
+test('文案池：六个时段齐全，每时段 3–5 条，主问候 ≤12 字', () => {
+  for (const slot of SLOTS) {
+    const lines = welcomeData.welcome[slot];
+    assert.ok(Array.isArray(lines), `缺少时段 ${slot}`);
+    assert.ok(lines.length >= 3 && lines.length <= 5, `${slot} 应有 3–5 条，实际 ${lines.length}`);
+    for (const line of lines) {
+      assert.ok(line.main && line.sub, `${slot} 的条目必须同时有 main/sub`);
+      assert.ok([...line.main].length <= 12, `${slot} 主问候超过 12 字：${line.main}`);
+    }
+  }
+});
+
+test('文案池：禁用词 0 命中', () => {
+  const text = JSON.stringify(welcomeData);
+  for (const word of ['辛苦啦', '加油', '亲爱的', '宝子', '祝您愉快']) {
+    assert.ok(!text.includes(word), `文案池不得出现「${word}」`);
+  }
+});
+
+test('文案池：「好运/运气」每时段最多 1 条轻表达', () => {
+  for (const slot of SLOTS) {
+    const hits = welcomeData.welcome[slot].filter((line) => /好运|运气/.test(line.main + line.sub));
+    assert.ok(
+      hits.length <= 1,
+      `${slot} 的好运表达超过 1 条：${hits.map((h) => h.main).join(' / ')}`
+    );
+  }
+});
+
+test('文案池：占位符与胶囊顺序覆盖全部六个时段', () => {
+  for (const slot of SLOTS) {
+    assert.ok(Array.isArray(welcomeData.placeholders[slot]) && welcomeData.placeholders[slot].length > 0, `缺少 ${slot} 占位符`);
+    assert.ok(Array.isArray(welcomeData.quickActionOrder[slot]) && welcomeData.quickActionOrder[slot].length > 0, `缺少 ${slot} 胶囊顺序`);
+  }
+});
+
+const WELCOME_LOGIC_PATH = path.join(APP_DIR, 'src', 'renderer', 'components', 'ui', 'welcomeCopy.ts');
+const welcomeLogicSrc = fs.readFileSync(WELCOME_LOGIC_PATH, 'utf-8');
+
+test('时段逻辑：六个边界、周五专属与周末排序规则在源码里可判定', () => {
+  assert.match(welcomeLogicSrc, /hour >= 5 && hour < 9/, '清晨边界 05:00–09:00');
+  assert.match(welcomeLogicSrc, /hour >= 9 && hour < 12/, '上午边界 09:00–12:00');
+  assert.match(welcomeLogicSrc, /hour >= 12 && hour < 14/, '午间边界 12:00–14:00');
+  assert.match(welcomeLogicSrc, /hour >= 14 && hour < 18/, '下午边界 14:00–18:00');
+  assert.match(welcomeLogicSrc, /hour >= 18 && hour < 22/, '傍晚边界 18:00–22:00');
+  assert.match(welcomeLogicSrc, /line\.days\?\.includes\(day\)/, '周五专属条目必须按星期过滤');
+  assert.match(welcomeLogicSrc, /day === 0 \|\| day === 6/, '周末清晨/上午的胶囊排序必须有独立分支');
+});
+
+test('组件：问候/副文案从文案池抽取，不在组件内硬编码', () => {
+  assert.match(code, /import \{ orderQuickActions, pickWelcomeLine, resolveTimeSlot \} from '\.\/welcomeCopy'/);
+  assert.match(code, /const \[welcome\] = useState\(\(\) => pickWelcomeLine\(slot, now\)\)/);
+  assert.match(code, /const textGreeting = greeting \?\? welcome\.main/);
+  assert.match(code, /const textSubtitle = subtitle \?\? welcome\.sub/);
+});
+
+// 副标题容器宽度：按文案池里最长的一条算单行宽度，留 ≥48px 余量。
+const longestSub = Math.max(
+  ...SLOTS.flatMap((slot) => welcomeData.welcome[slot].map((line) => [...line.sub].length))
+);
 // text-sm = 0.875rem = 14px；globals.css 字体栈下 CJK 字形与全角标点进宽均为 1em。
-const SUBTITLE_SINGLE_LINE_PX = [...SUBTITLE_TEXT].length * 14; // 31 × 14 = 434
-// 余量门槛：单行宽度之外再留 ≥48px（约 3.4 个全角字符），容纳字体替换与舍入。
-// max-w-sm(384px) / max-w-md(448px) 都过不了；max-w-lg(512px) 才过得去。
+const SUBTITLE_SINGLE_LINE_PX = longestSub * 14;
 const SUBTITLE_MIN_HEADROOM_PX = 48;
 
 const TAILWIND_MAX_W_PX = { xs: 320, sm: 384, md: 448, lg: 512, xl: 576, '2xl': 672, '3xl': 768 };
@@ -57,20 +121,18 @@ function maxWidthPx(className) {
 const subtitlePMatch = code.match(/<p\s+className="([^"]*)"\s*>\{textSubtitle\}<\/p>/);
 const subtitleCls = subtitlePMatch ? subtitlePMatch[1] : '';
 
-test('副标题：默认文案一个字节未动（问题词「重构」仍在原文里）', () => {
+test('副标题：默认文案来自文案池，组件不再硬编码旧文案', () => {
   assert.ok(subtitlePMatch, '应能定位含 {textSubtitle} 的副标题段落');
-  const literal = emptyStateSrc.match(/const textSubtitle = subtitle \?\? '([^']+)'/);
-  assert.ok(literal, '应能取到默认副标题字面量');
-  assert.equal(literal[1], SUBTITLE_TEXT, '默认副标题文案不得改动（不牺牲文案含义）');
-  assert.ok(SUBTITLE_TEXT.includes('重构'), '默认副标题应含问题词「重构」');
+  assert.match(code, /const textSubtitle = subtitle \?\? welcome\.sub/, '默认副标题必须从 welcomeCopy 抽取');
+  assert.doesNotMatch(code, /有什么想让我帮忙的吗/, '组件里不得再硬编码旧副标题');
 });
 
-test('副标题：容器宽度装得下单行，不出现切断「重构」的窄宽上限', () => {
+test('副标题：容器宽度装得下单行，不出现切断词组的窄宽上限', () => {
   assert.doesNotMatch(subtitleCls, /(?:^|\s)max-w-(?:xs|sm)(?:\s|$)/, '不得沿用 max-w-xs/max-w-sm 这类窄宽上限');
   const widthPx = maxWidthPx(subtitleCls);
   assert.ok(
     widthPx >= SUBTITLE_SINGLE_LINE_PX + SUBTITLE_MIN_HEADROOM_PX,
-    `副标题容器 max-w=${widthPx}px，需 ≥ 单行 ${SUBTITLE_SINGLE_LINE_PX}px + 余量 ${SUBTITLE_MIN_HEADROOM_PX}px`
+    `副标题容器 max-w=${widthPx}px，需 ≥ 最长单行 ${SUBTITLE_SINGLE_LINE_PX}px + 余量 ${SUBTITLE_MIN_HEADROOM_PX}px`
   );
 });
 
@@ -107,12 +169,12 @@ test('快捷动作：分为两个组容器，组间 gap 大于组内 gap', () =>
 test('快捷动作：分组由 toAutomations 旗标派生，不写死条目 id', () => {
   assert.match(
     code,
-    /QUICK_ACTIONS\.map\(\(item\) =>\s+item\.toAutomations \? null : renderActionPill\(item\)/,
-    '填入提示词组从 QUICK_ACTIONS 派生，并排除跳转类条目'
+    /orderedActions\.map\(\(item\) =>\s+item\.toAutomations \? null : renderActionPill\(item\)/,
+    '填入提示词组从时段排序后的动作表派生，并排除跳转类条目'
   );
   assert.match(
     code,
-    /QUICK_ACTIONS\.filter\(\(item\) => item\.toAutomations\)\.map\(renderActionPill\)/,
+    /orderedActions\.filter\(\(item\) => item\.toAutomations\)\.map\(renderActionPill\)/,
     '跳转页面组由同一旗标派生（数据驱动分组）'
   );
   assert.doesNotMatch(
@@ -130,18 +192,18 @@ test('快捷动作：跳转类 pill 带明确去处提示（与侧边导航同�
   );
 });
 
-test('快捷动作：QUICK_ACTIONS 预设文案一个字节未动', () => {
+test('快捷动作：QUICK_ACTIONS 预设 prompt 一个字节未动，标签改为场景短语', () => {
   const EXPECTED = [
-    { id: 'report', label: '周报总结', prompt: '总结本周工作进展：已完成 / 进行中 / 下周计划 / 风险与依赖，附关键数据与结论。' },
-    { id: 'bugfix', label: '报错修复', prompt: '粘贴报错信息或日志，我来定位根因并给出最小修复：' },
-    { id: 'ppt', label: 'PPT 制作', prompt: '生成一份 PPT：主题 / 受众 / 页数 / 风格：' },
-    { id: 'review', label: '代码审查', prompt: '审查以下代码，按「正确性 / 可读性 / 性能 / 安全」分级列出问题与改进建议，附修复示例：' },
-    { id: 'doc', label: '文档生成', prompt: '为以下内容生成文档（README / API / 使用指南），说明目标读者与侧重：' },
-    { id: 'idle', label: '闲时任务' },
+    { id: 'report', label: '写周报', prompt: '总结本周工作进展：已完成 / 进行中 / 下周计划 / 风险与依赖，附关键数据与结论。' },
+    { id: 'bugfix', label: '修个报错', prompt: '粘贴报错信息或日志，我来定位根因并给出最小修复：' },
+    { id: 'ppt', label: '做份 PPT', prompt: '生成一份 PPT：主题 / 受众 / 页数 / 风格：' },
+    { id: 'review', label: '过一遍代码', prompt: '审查以下代码，按「正确性 / 可读性 / 性能 / 安全」分级列出问题与改进建议，附修复示例：' },
+    { id: 'doc', label: '补个文档', prompt: '为以下内容生成文档（README / API / 使用指南），说明目标读者与侧重：' },
+    { id: 'idle', label: '挂个闲时任务' },
   ];
   for (const a of EXPECTED) {
     assert.ok(emptyStateSrc.includes(`id: '${a.id}'`), `条目 ${a.id} 必须保留`);
-    assert.ok(emptyStateSrc.includes(`label: '${a.label}'`), `条目 ${a.id} 的 label 必须保留`);
+    assert.ok(emptyStateSrc.includes(`label: '${a.label}'`), `条目 ${a.id} 的 label 必须改为场景短语`);
     if (a.prompt) {
       assert.ok(emptyStateSrc.includes(`prompt: '${a.prompt}'`), `条目 ${a.id} 的 preset prompt 不得改动`);
     }

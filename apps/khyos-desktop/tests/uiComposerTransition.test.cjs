@@ -66,7 +66,9 @@ test('G2: 过渡只用 globals.css 既有工具类（不引动画库、不加依
 });
 
 test('G2: 卡片形态不挂入场动画（空态首页 ZC-ALIGN-005 E3 形态不变）', () => {
-  const m = composerSrc.match(/'relative bg-card rounded-xl ring-1 ring-card-border[^']*'/);
+  // 2026-12-14 欢迎页品牌化：卡片圆角从 rounded-xl(12px) 提到 20px，
+  // 阴影改为暖色 --color-welcome-card-shadow；其余契约（ring-1 / 无动画）不变。
+  const m = composerSrc.match(/'relative bg-card rounded-\[20px\] ring-1 ring-card-border[^']*'/);
   assert.ok(m, '应能找到 card 形态 outerClass');
   assert.doesNotMatch(m[0], /animate-/, '卡片形态不应挂任何动画类');
 });

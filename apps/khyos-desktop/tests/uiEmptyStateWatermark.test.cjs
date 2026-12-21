@@ -128,7 +128,7 @@ test('P1-7：装饰层必须 pointer-events-none + select-none（不挡交互、
 test('移除只动了水印：问候语、输入卡、快捷卡片渲染路径保持不变', () => {
   assert.match(code, /\{textGreeting\}/, '问候语渲染路径必须保留');
   assert.match(code, /\{composer && \(/, '空态内嵌 composer 的渲染路径必须保留');
-  assert.match(code, /QUICK_ACTIONS\.map\(/, '快捷卡片渲染路径必须保留');
+  assert.match(code, /orderedActions\.map\(/, '快捷卡片渲染路径必须保留');
   assert.equal(
     needsModelPromptDecl(code),
     'const needsModelPrompt = !catalog.loading && !selectedId',

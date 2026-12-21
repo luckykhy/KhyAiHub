@@ -121,6 +121,27 @@ const autoOption = {
 }
 const withAuto = [autoOption, ...collected]
 
+test('对账：旧选中是已去重的 CLI 行 id，但 API 池行声明了同模型别名 → 等价迁移到池行', () => {
+  const withAlias = [
+    { id: 'api/api:commandcode-free:reflection/beam-contributor:free', label: 'beam-contributor', format: 'openai', adapter: 'api', model: 'api:commandcode-free:reflection/beam-contributor:free', channel: 'api', channelKnown: true, fromUpstream: true, aliases: ['commandcode/reflection/beam-contributor:free'] },
+    ...collected,
+  ]
+  const state = reconcileModelSelection('commandcode/reflection/beam-contributor:free', withAlias)
+  assert.deepEqual(state, {
+    id: 'api/api:commandcode-free:reflection/beam-contributor:free',
+    known: true,
+    migratedFrom: 'commandcode/reflection/beam-contributor:free',
+  })
+  // 发送钉选也必须落到 HTTP 池行，不能按旧 CLI id 什么都不钉
+  assert.deepEqual(resolveModelPins('commandcode/reflection/beam-contributor:free', withAlias), {
+    preferredAdapter: 'api',
+    preferredModel: 'api:commandcode-free:reflection/beam-contributor:free',
+    strictPreferred: true,
+    userPinnedAdapter: true,
+    _pinSource: 'caller',
+  })
+})
+
 test('Auto：持久化 id 在本次目录里 → known=true，且不被改选成采集首项', () => {
   assert.deepEqual(reconcileModelSelection('auto', withAuto), { id: 'auto', known: true })
   assert.notEqual(withAuto[1].id, 'auto')

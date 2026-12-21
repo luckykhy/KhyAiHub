@@ -166,7 +166,7 @@ test('direct mode reverses to bare names + provider key', async () => {
   const s = readSettings()
   assert.equal(s.env.ANTHROPIC_BASE_URL, PROVIDER.baseUrl)
   assert.equal(s.env.ANTHROPIC_API_KEY, PROVIDER.apiKey)
-  assert.equal(s.env.ANTHROPIC_AUTH_TOKEN, PROVIDER.apiKey)
+  assert.equal(s.env.ANTHROPIC_AUTH_TOKEN, undefined, 'direct mode keeps API_KEY only (no dual auth)')
   assert.equal(s.env.ANTHROPIC_MODEL, 'model-a')
   assert.equal(s.env.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'tierflow_pro')
   assert.ok(s.modelPicker.options.every((o) => !String(o.model).startsWith('api:')))
