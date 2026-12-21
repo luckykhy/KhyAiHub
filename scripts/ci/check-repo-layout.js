@@ -498,6 +498,8 @@ const ROOT_CATALOG = {
   '.zcode': { category: 'tool-retained', reason: 'ZCode 对照留档（裁决保留）', reviewBy: '2026-12-31' },
   '.workbuddy': { category: 'tool-retained', reason: '第三方工具目录', reviewBy: '2026-12-31' },
   '.workbuddy-ai': { category: 'tool-retained', reason: '第三方工具目录', reviewBy: '2026-12-31' },
+  '.cache': { category: 'localdata', reason: '本机预览/质量门日志缓存（.gitignore 忽略）', reviewBy: '2026-12-31' },
+  '.stepcode': { category: 'tool-retained', reason: 'StepCode 工具会话计划文档（受跟踪 plans/）', reviewBy: '2026-12-31' },
   // CodeArts Doer 工具本机状态（skills/agents/mcp/temp 等）。.gitignore 已忽略，
   // 同 .workbuddy/ 先例——登记为 tool-retained 以免 Q-1 在本机误报。
   '.codeartsdoer': { category: 'tool-retained', reason: 'CodeArts Doer 工具本机状态（.gitignore 忽略，同 .workbuddy 先例）', reviewBy: '2026-12-31' },

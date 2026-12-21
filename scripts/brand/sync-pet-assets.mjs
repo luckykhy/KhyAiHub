@@ -57,6 +57,11 @@ const SRC = 'works/brand/pet';
  *
  *   顶层 *.png / *.json / *.glb                → 三个端都要（9 个）
  *   models/**                                 → **只有桌面端**（11 个）
+ *   anims/**                                  → **只有桌面端**（1 个，独立桌宠窗的帧）
+ *
+ *   为什么 anims/ 只有桌面端有：它是 `apps/khyos-desktop` 的独立桌宠窗
+ *   （renderer/pet/）用的**姿态帧**（挥手那一帧的透明版）。网页端与手机端的桌宠
+ *   仍是单张立绘，不播帧动画；同一份 PNG 铺过去就是白扛体积。
  *
  *   为什么 models/ 只有桌面端有：**只有桌面端真正渲染 3D**（KhyPetModel.tsx 用
  *   `?inline` 导入 GLB 与转盘精灵表）。实测 web 与 mobile 的源码里 `.glb` /
@@ -124,6 +129,15 @@ function collectFiles(subset) {
       }
     };
     walk(modelsAbs, 'models/');
+  }
+  // 姿态帧（独立桌宠窗的挥手那一帧）：与 models/ 同一条规矩，只有桌面端要。
+  const animsAbs = join(srcAbs, 'anims');
+  if (existsSync(animsAbs) && subset === 'all') {
+    for (const name of readdirSync(animsAbs).sort()) {
+      const abs = join(animsAbs, name);
+      if (!statSync(abs).isFile()) continue;
+      if (TOP_EXT.test(name)) out.push({ rel: `anims/${name}`, abs });
+    }
   }
   return out;
 }

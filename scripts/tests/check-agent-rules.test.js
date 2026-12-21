@@ -569,3 +569,26 @@ describe('check-agent-rules — scan scope', () => {
     }
   });
 });
+
+describe('check-agent-rules Rule 2 — generated bundle exemption', () => {
+  // Minified bundle lines mix MIME tables, HTTP reason phrases and wire keys on
+  // one physical line. `processing` in `wordprocessingml` is not status prose.
+  const minifiedLike =
+    'const m={"application/vnd.openxmlformats-officedocument.wordprocessingml.document":1,"text/x-processing":2};' +
+    'console.log("status",m.text);\n';
+
+  test('does not flag opaque-status on a generated bundle.mjs', () => {
+    const file = fixture('bundled/runtime/khy/bundle.mjs', minifiedLike);
+    const { status, stdout } = runGate(file);
+    assert.equal(status, 0);
+    assert.doesNotMatch(stdout, /\[WARN \] no-opaque-status/);
+  });
+
+  test('still flags the same content in first-party source', () => {
+    // The exemption must be path-scoped, not a content-based suppression.
+    const file = fixture('opaque-source.js', minifiedLike);
+    const { status, stdout } = runGate('--strict-warnings', file);
+    assert.equal(status, 1);
+    assert.match(stdout, /\[WARN \] no-opaque-status/);
+  });
+});
