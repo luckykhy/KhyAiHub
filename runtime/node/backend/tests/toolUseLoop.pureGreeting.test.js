@@ -65,7 +65,7 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
     process.env.KHY_TASK_CAPABILITY_GATE = 'false';
     process.env.KHY_EXEC_APPROVAL = 'off';
     delete process.env.KHY_GREETING_NO_TOOLS; // 默认开
-    delete process.env.KHY_GREETING_LOCAL_REPLY; // 默认本地回复
+    delete process.env.KHY_GREETING_LOCAL_REPLY; // 默认真实模型（本地回复改为显式开启）
   });
 
   after(() => {
@@ -91,7 +91,34 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
     toolCalling.executeTool = _origExecute;
   });
 
-  test('「你好」默认走本地极速回复，不请求模型也不派发工具', async () => {
+  test('「你好」默认请求真实模型（一次 chat、零工具），不再用本地常量回复冒充成功', async () => {
+    const executed = [];
+    toolCalling.executeTool = async (name, params) => {
+      executed.push({ name, params });
+      return { success: true, output: 'should never run' };
+    };
+
+    const seenOpts = [];
+    const chat = async (_msg, chatOpts = {}) => {
+      seenOpts.push(chatOpts);
+      return { reply: '你好！我在，随时可以开始。', stopReason: 'stop', provider: 'mock' };
+    };
+
+    const result = await toolUseLoop.runToolUseLoop('你好', { chat, maxIterations: 5 });
+
+    assert.deepEqual(executed, [], '首轮纯问候绝不派发工具');
+    assert.equal(seenOpts.length, 1, '默认必须真实调用模型一次（不允许本地常量回复冒充成功）');
+    assert.equal(seenOpts[0]._forceNoTools, true, '问候轮以「不提供工具」的方式发出');
+    assert.equal(seenOpts[0]._pureFirstTurnGreeting, true, '请求级问候标记透传给消息构建');
+    assert.equal(result.finalResponse, '你好！我在，随时可以开始。', '用户拿到的是模型真实回复');
+    assert.deepEqual(result.toolCallLog, [], '工具调用日志为空');
+    assert.equal(result.iterations, 1, '一轮结束');
+    assert.equal(result.provider, 'mock');
+    assert.equal(result.pureGreeting, true);
+  });
+
+  test('KHY_GREETING_LOCAL_REPLY=true → 显式启用本地极速回复（离线/演示用）', async () => {
+    process.env.KHY_GREETING_LOCAL_REPLY = 'true';
     const executed = [];
     toolCalling.executeTool = async (name, params) => {
       executed.push({ name, params });
@@ -106,46 +133,13 @@ describe('toolUseLoop — 首轮纯问候不进工具回路', () => {
 
     const result = await toolUseLoop.runToolUseLoop('你好', { chat, maxIterations: 5 });
 
-    assert.deepEqual(executed, [], '首轮纯问候绝不派发工具');
-    assert.equal(seenOpts.length, 0, '本地回复不请求模型，上游卡死也不影响问候');
+    assert.deepEqual(executed, [], '本地回复不派发工具');
+    assert.equal(seenOpts.length, 0, '本地回复不请求模型');
     assert.match(result.finalResponse, /你好/, '用户拿到的是一句招呼');
     assert.deepEqual(result.toolCallLog, [], '工具调用日志为空');
     assert.equal(result.iterations, 1, '一轮结束');
     assert.equal(result.provider, 'khy-fastpath');
     assert.equal(result.pureGreeting, true);
-  });
-
-  test('KHY_GREETING_LOCAL_REPLY=false → 保留一次 chat、零工具派发的旧路径', async () => {
-    process.env.KHY_GREETING_LOCAL_REPLY = 'false';
-    const executed = [];
-    toolCalling.executeTool = async (name, params) => {
-      executed.push({ name, params });
-      return { success: true, output: 'should never run' };
-    };
-
-    const seenOpts = [];
-    const chat = async (_msg, chatOpts = {}) => {
-      seenOpts.push(chatOpts);
-      return {
-        reply: '你好！有什么可以帮你的吗？',
-        toolUseBlocks: [
-          { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git log --oneline -10' } },
-        ],
-        stopReason: 'tool_use',
-        provider: 'mock',
-        model: 'mock-model',
-      };
-    };
-
-    const result = await toolUseLoop.runToolUseLoop('你好', { chat, maxIterations: 5 });
-
-    assert.deepEqual(executed, [], '首轮纯问候绝不派发工具(截图里跑起来的正是 Bash)');
-    assert.equal(seenOpts.length, 1, '只问模型一次,没有工具结果回灌的后续轮');
-    assert.equal(seenOpts[0]._forceNoTools, true, '这一轮以「不提供工具」的方式发出');
-    assert.equal(seenOpts[0]._pureFirstTurnGreeting, true, '同一个请求级标记透传给消息构建');
-    assert.match(result.finalResponse, /你好/, '用户拿到的是一句招呼');
-    assert.deepEqual(result.toolCallLog, [], '工具调用日志为空');
-    assert.equal(result.iterations, 1, '一轮结束,不是多轮调查');
   });
 
   test('带任务的问候仍然执行工具', async () => {

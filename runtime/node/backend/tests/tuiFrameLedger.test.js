@@ -81,8 +81,8 @@ describe('chromeRegistry', () => {
     const preview = chromeRegistry.charge({ ...IDLE_LEGACY, layout: 'preview' });
     assert.strictEqual(
       preview.paintTotal,
-      legacy.paintTotal + 2,
-      'preview adds topbar + separator'
+      legacy.paintTotal + 3,
+      'preview adds topbar + two separators (topbar divider + prompt divider)'
     );
   });
 
