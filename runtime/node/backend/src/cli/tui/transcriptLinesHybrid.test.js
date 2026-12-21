@@ -26,9 +26,10 @@ const readMsg = {
 };
 
 describe('transcriptLinesHybrid', () => {
-  test('工具行以 ⏺ 开头，动词与实时区同表（Read → 读取）', () => {
+  test('工具行以 │ ▸ 开头，动词与实时区同表（Read → 读取）', () => {
     const flat = hybrid.buildTranscriptLines([readMsg], { cols: 80 }).join('\n');
-    expect(flat).toContain('⏺ 读取 src/a.js');
+    expect(flat).toContain('│ ▸ 读取');
+    expect(flat).toContain('src/a.js');
     expect(flat).not.toMatch(/^\s*◆ /m);
   });
 
@@ -54,9 +55,9 @@ describe('transcriptLinesHybrid', () => {
     const lines = hybrid.buildTranscriptLines([twoTools], { cols: 80 });
     const flat = lines.join('\n');
     expect(flat).not.toContain('个工具');
-    expect(flat).toContain('⏺ 读取');
-    expect(flat).toContain('⏺ 搜索');
-    const i = lines.findIndex((l) => l.includes('⏺ 读取'));
-    expect(lines[i + 1]).toContain('⏺ 搜索');
+    expect(flat).toContain('│ ▸ 读取');
+    expect(flat).toContain('│ ▸ 搜索');
+    const i = lines.findIndex((l) => l.includes('│ ▸ 读取'));
+    expect(lines[i + 1]).toContain('│ ▸ 搜索');
   });
 });

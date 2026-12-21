@@ -482,6 +482,44 @@ function createClearTerminalNormalizer(env = process.env, platform = process.pla
   return { write, flush };
 }
 
+// ink 的 eraseLines(n) 只清 n 行；当新帧比上一帧短一行时，光标落在第 2 行，
+// 第 1 行的旧 Topbar 会留在屏幕上（宽屏 PreviewLayout 的「重复标题/加载残影」）。
+// 仅对「以 Khy · Topbar 开头且确实变短」的帧补一次上移清行；legacy 的 live
+// 帧上方还有 <Static> 横幅，不能多擦。
+const _ERASE_LINE = `${ESC}[2K`;
+const _CURSOR_UP = `${ESC}[1A`;
+const _ERASE_TAIL = `${ESC}[G`;
+
+function normalizeFrameErase(chunk) {
+  try {
+    if (typeof chunk !== 'string' || chunk.indexOf(_ERASE_LINE) < 0) return chunk;
+    const first = chunk.indexOf(_ERASE_LINE);
+    let i = first;
+    let count = 0;
+    while (chunk.startsWith(_ERASE_LINE, i)) {
+      count += 1;
+      i += _ERASE_LINE.length;
+      if (!chunk.startsWith(_CURSOR_UP, i)) break;
+      i += _CURSOR_UP.length;
+    }
+    if (chunk.startsWith(_ERASE_TAIL, i)) i += _ERASE_TAIL.length;
+    const payload = chunk.slice(i);
+    if (!payload) return chunk;
+    const plain = payload.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+    if (!/^\s*Khy · /.test(plain)) return chunk;
+    const visible = payload.endsWith('\n')
+      ? payload.split('\n').length - 1
+      : payload.split('\n').length;
+    const extra = count - visible;
+    if (extra <= 0) return chunk;
+    let fix = '';
+    for (let k = 0; k < extra; k++) fix += _CURSOR_UP + _ERASE_LINE;
+    return chunk.slice(0, i) + fix + payload;
+  } catch {
+    return chunk;
+  }
+}
+
 module.exports = {
   isEnabled,
   isReprintGuardEnabled,
@@ -489,6 +527,7 @@ module.exports = {
   stripScrollbackClear,
   normalizeClearTerminal,
   createClearTerminalNormalizer,
+  normalizeFrameErase,
   OFF_VALUES,
   SCROLLBACK_CLEAR,
   WIN_CLEAR,

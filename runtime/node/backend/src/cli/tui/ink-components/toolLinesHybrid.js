@@ -28,9 +28,9 @@ const React = require('react');
 const ToolLines = require('./ToolLines');
 const { NOTICE_GLYPH } = require('../../../services/tool/toolOutcomeSeverity');
 
-// 头行首段 Text 的 children 恰是 `icon + ' '`。这三段换成 ⏺；✗ 刻意不动。
-const _SWAP_GLYPHS = new Set(['◆ ', '✓ ', `${NOTICE_GLYPH} `]);
-// 唯一形态：不再逐工具提示「[点击展开]」——展开仍可用 Ctrl+O / 点击，但不占头行。
+// 头行首段 Text 的 children 恰是 `icon + ' '`。这三段换成 ▸；✗ 刻意不动。
+const _SWAP_GLYPHS = new Set(['◆ ', '✓ ', '● ', `${NOTICE_GLYPH} `]);
+// 展开提示统一为 `[Enter 展开]`（阶段 3 工具行规范）。
 const _EXPAND_HINT = /^\s*\[点击(?:展开|折叠)\]$/;
 
 function _isExpandHint(node) {
@@ -103,6 +103,8 @@ function rewriteElement(node, opts) {
     for (let i = 0; i < node.length; i++) {
       const child = node[i];
       if (_isExpandHint(child)) {
+        const hint = React.cloneElement(child, {}, '  [Enter 展开]');
+        out.push(hint);
         changed = true;
         continue;
       }
@@ -143,7 +145,7 @@ function rewriteElement(node, opts) {
   if (typeof rawKids === 'string') {
     if (_SWAP_GLYPHS.has(rawKids)) {
       nextProps = nextProps === props ? Object.assign({}, props) : nextProps;
-      nextProps.children = '⏺ ';
+      nextProps.children = '▸ ';
     }
   } else if (rawKids != null) {
     const mapped = rewriteElement(rawKids, options);
@@ -153,14 +155,7 @@ function rewriteElement(node, opts) {
     }
   }
 
-  if (!options.expanded && Array.isArray(nextProps.children)) {
-    const merged = _mergeErrorIntoHead(nextProps.children);
-    if (merged !== nextProps.children) {
-      nextProps = nextProps === props ? Object.assign({}, props) : nextProps;
-      nextProps.children = merged;
-    }
-  }
-
+  // 失败原因保留在头行下方缩进 1 行，不再并入头行。
   if (nextProps === props) {
     return node;
   }

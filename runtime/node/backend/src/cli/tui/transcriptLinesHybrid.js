@@ -102,16 +102,17 @@ function _canonicalHeaders(messages) {
   const ts = require('../terminalStructure');
   return _toolSeq(messages).map((t) => {
     if (!t) {
-      return '';
+      return null;
     }
     const name = t.name || t.toolName || t.tool || '';
     const input = t.input ?? t.args ?? t.parameters ?? t.arguments ?? {};
     const result = t.result ?? null;
     const dur = t.durationMs != null ? t.durationMs : result && result.durationMs;
     try {
-      return ts.describeTool(name, input, result, dur || 0).header;
+      const d = ts.describeTool(name, input, result, dur || 0);
+      return { header: d.header, reason: d.reason || '' };
     } catch {
-      return '';
+      return null;
     }
   });
 }
@@ -124,30 +125,49 @@ function _fit(text, width) {
   }
 }
 
-function _makeMapper(queue, cols) {
-  return function mapLine(line) {
-    if (typeof line !== 'string' || !line) {
-      return line;
-    }
-    const m = line.match(_TOOL_LINE);
-    if (m) {
-      const canonical = queue.length > 0 ? queue.shift() : '';
-      if (canonical) {
-        return m[1] + _fit(canonical, cols - m[1].length);
+function _mapLine(line, queue, cols) {
+  if (typeof line !== 'string' || !line) {
+    return [line];
+  }
+  const m = line.match(_TOOL_LINE);
+  if (m) {
+    const canonical = queue.length > 0 ? queue.shift() : null;
+    if (canonical && canonical.header) {
+      const out = [`${m[1]}${_fit(canonical.header, cols - m[1].length)}`];
+      if (canonical.reason) {
+        out.push(`${m[1]}  ${_fit(canonical.reason, cols - m[1].length - 2)}`);
       }
-      // 队列缺失（异常/旧记录）→ 至少把字形与动词统一，绝不回退到 ◆/✓。
-      let verb = m[3];
-      try {
-        verb = require('../toolDisplayLine').toolVerb(m[3]) || verb;
-      } catch {
-        /* 动词表不可用 → 保留英文工具名 */
-      }
-      const glyph = m[2] === '✗' ? '✗' : '⏺';
-      const target = m[4] ? ` ${m[4]}` : '';
-      return `${m[1]}${glyph} ${verb}${target}${m[5] || ''}`;
+      return out;
     }
-    return line.replace(_HEAD_GLYPH, '$1⏺$2');
-  };
+    // 队列缺失（异常/旧记录）→ 至少把字形与动词统一，绝不回退到 ◆/✓。
+    let verb = m[3];
+    try {
+      verb = require('../toolDisplayLine').toolVerb(m[3]) || verb;
+    } catch {
+      /* 动词表不可用 → 保留英文工具名 */
+    }
+    const glyph = m[2] === '✗' ? '✗' : '▸';
+    const target = m[4] ? ` ${m[4]}` : '';
+    return [`${m[1]}${glyph} ${verb}${target}${m[5] || ''}`];
+  }
+  return [line.replace(_HEAD_GLYPH, '$1▸$2')];
+}
+
+function _mapRecords(rec, queue, cols) {
+  const lines = [];
+  const roles = [];
+  const folds = [];
+  const zones = [];
+  for (let i = 0; i < rec.lines.length; i++) {
+    const mapped = _mapLine(rec.lines[i], queue, cols);
+    for (let j = 0; j < mapped.length; j++) {
+      lines.push(mapped[j]);
+      roles.push(Array.isArray(rec.roles) ? rec.roles[i] : undefined);
+      folds.push(Array.isArray(rec.folds) ? rec.folds[i] : undefined);
+      zones.push(Array.isArray(rec.zones) ? rec.zones[i] : undefined);
+    }
+  }
+  return { lines, roles, folds, zones };
 }
 
 function _pick(rec, keep) {
@@ -176,6 +196,11 @@ function _dropZoneLabels(rec) {
 
 function buildTranscriptLineRecords(messages, opts) {
   const base = opts && typeof opts === 'object' ? opts : {};
+  if (base.cards !== false) {
+    // Default: three-card grammar (ThinkCard / tool card / SystemEventCard).
+    // cards:false keeps the legacy hybrid projection for old callers.
+    return require('./cardTranscript').projectCardTranscript(messages, base);
+  }
   const cols = Number(base.cols) > 0 ? Number(base.cols) : 80;
   // Low-level fix: coalesce once, then derive both the canonical header queue
   // and the original records from the same coalesced result.
@@ -186,9 +211,8 @@ function buildTranscriptLineRecords(messages, opts) {
     return rec;
   }
   const noLabels = _dropZoneLabels(rec);
-  return Object.assign({}, noLabels, {
-    lines: noLabels.lines.map(_makeMapper(queue, cols)),
-  });
+  const mapped = _mapRecords(noLabels, queue, cols);
+  return Object.assign({}, noLabels, mapped);
 }
 
 function buildTranscriptLines(messages, opts) {
