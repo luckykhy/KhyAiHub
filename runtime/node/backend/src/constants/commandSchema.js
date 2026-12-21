@@ -303,6 +303,7 @@ const ROUTER_SUB_COMMANDS = {
   ai: ['status', 'config', 'on', 'off', 'tools', 'dangerous', 'tech', 'owner', 'unrestricted'],
   gateway: [
     'status',
+    'route',
     'trace',
     'sample',
     'debug-prompt',
@@ -1610,6 +1611,13 @@ const BUILTIN_SLASH_COMMANDS = [
   },
   { cmd: '/gateway', label: 'AI 网关', desc: '管理 AI 网关和适配器', route: 'gateway status' },
   {
+    cmd: '/route',
+    label: '路由票据',
+    desc: '查看最近一张路由票据、P0 指标与 replay 审计：`/route` 报告、`/route explain` 最近一张票、`/route replay` 审计',
+    route: 'gateway route',
+    category: 'dev',
+  },
+  {
     cmd: '/channels',
     label: '通道健康',
     desc: '查看通道熔断/冷却/错误率，管理故障转移顺序',
@@ -2303,13 +2311,212 @@ function getMenuSubCommands() {
   return out;
 }
 
+/* ── 命令面板元数据 ────────────────────────────────────────────────────────
+ * 「/」菜单从「模糊匹配候选列表」升级成「命令面板」所需的三张表。放在本文件
+ * 是因为命令注册表的语义真源就在这里 —— 类目、关键字、快捷键、弃用标记都是
+ * **命令自身的属性**，不该由渲染层去猜。
+ *
+ * 与既有 `category` **并存**而非替换：`category`（model/data/security/dev/
+ * workflow/system/analysis）是**着色**用的词表，别的调用方按它取色；面板里
+ * 命令名一律用主题前景色，类目只用来分组。于是另立一套 `panelCategory`，
+ * `inferCategory` 的既有语义一个字没动（改它会外溢到别的调用方）。
+ */
+
+/** 面板的 7 个类目与组头文案。顺序 = 面板里的组顺序。 */
+const PANEL_CATEGORY_GROUPS = Object.freeze([
+  Object.freeze({ key: 'session', header: '会话' }),
+  Object.freeze({ key: 'model', header: '模型与通道' }),
+  Object.freeze({ key: 'gateway', header: '网关' }),
+  Object.freeze({ key: 'security', header: '权限与模式' }),
+  Object.freeze({ key: 'tool', header: '工具与扩展' }),
+  Object.freeze({ key: 'system', header: '系统' }),
+  Object.freeze({ key: 'help', header: '帮助' }),
+]);
+
+/** 旧类目 → 面板类目的粗映射。逐条纠偏在 PANEL_CATEGORY_MEMBERS 里。 */
+const PANEL_CATEGORY_BY_OLD = Object.freeze({
+  model: 'model',
+  data: 'session',
+  security: 'security',
+  dev: 'tool',
+  workflow: 'tool',
+  system: 'system',
+  analysis: 'session',
+  default: 'tool',
+});
+
+/**
+ * 逐命令的类目归属（空格分隔的命令名清单，按面板类目分桶）。
+ *
+ * 为什么用清单而不是 200 行 key:value：面板的类目**会变**（用户反馈一次就改
+ * 一组），清单一桶一行、改一桶不动别的，比散落的 key:value 好读也好改。
+ * 未列出的命令走 PANEL_CATEGORY_BY_OLD 的粗映射。
+ */
+const PANEL_CATEGORY_MEMBERS = Object.freeze({
+  session: [
+    'clear', 'new', 'reset', 'folded', 'trace', 'history', 'compact', 'resume',
+    'context', 'session', 'sessions', 'checkpoint', 'rollback', 'turn-rollback',
+    'memory', 'local-memory', 'knowledge', 'prompt', 'prompt compose',
+    'prompt normalize', 'prompt optimize', 'growth', 'export', 'backup',
+    'recap', 'thinkback', 'summary', 'share', 'snip', 'force-snip', 'rewind',
+    'copy', 'rename', 'tag', 'feedback', 'bug', 'issue', 'sync', 'claim-main',
+  ],
+  model: [
+    'model', 'models', 'runtime', 'khymodel', 'arena', 'moa', '20x', 'max',
+    'high', 'medium', 'low', 'thinking', 'voice', 'effort', 'fast', 'poor',
+    'persona', 'role', 'mode', 'mind', 'study', 'advisor', '20x',
+  ],
+  gateway: [
+    'gateway', 'provider', 'apikey', 'local', 'pool', 'cost', 'stats', 'usage',
+    'channels', 'route', 'bridge', 'proxy', 'cloud', 'compute', 'train',
+    'model-catalog', 'upgrade',
+  ],
+  security: [
+    'sandbox', 'sandbox-toggle', 'vault', 'local-vault', 'permissions',
+    'security-review', 'scan', 'security', 'login', 'logout', 'user', 'intent',
+    'autonomy', 'proactive', 'vim', 'instructions', 'hooks',
+  ],
+  tool: [
+    'commit', 'debug', 'gitignore', 'add-dir', 'perf-issue', 'init-verifiers',
+    'debug-tool-call', 'heapdump', 'break-cache', 'reload-plugins',
+    'commit-push-pr', 'autofix-pr', 'ide', 'web-tools', 'monitor', 'init',
+    'cleanup', 'self', 'image', 'image2web', 'paste', 'doctor', 'state',
+    'docs-check', 'publish', 'repo', 'git', 'push', 'forge', 'shell', 'diff',
+    'mcp', 'plugin', 'branch', 'worktree', 'ci', 'remember', 'agents',
+    'agent-assets', 'skill', 'skills', 'skill-learning', 'skill-search',
+    'learn-skill', 'workflows', 'workflow', 'subscribe-pr', 'pr-comments',
+    'undo', 'cron', 'schedule', 'coordinator', 'ultraplan', 'assistant',
+    'brief', 'buddy', 'plan', 'ulw-loop', 'profile', 'ext', 'goal', 'mesh',
+    'notify', 'msg', 'wx', 'feishu', 'wxscan', 'job', 'subscribe', 'tasks',
+    'learn', 'agent', 'extension', 'pr', 'btw', 'onboarding', 'toollist',
+    'toolcheck', 'heal', 'features', 'storage',
+    // 内建技能（英文技能包）——它们是「工具与扩展」而不是「系统」。
+    'api-and-interface-design', 'batch', 'browser-testing-with-devtools',
+    'ci-cd-and-automation', 'claude-api', 'code-review-and-quality',
+    'code-simplification', 'context-engineering', 'create-mcp-server',
+    'create-skill', 'debugging-and-error-recovery', 'deprecation-and-migration',
+    'documentation-and-adrs', 'doubt-driven-development', 'dream',
+    'frontend-beautify', 'frontend-ui-engineering', 'git-workflow-and-versioning',
+    'hunter', 'idea-refine', 'incremental-implementation', 'init-project',
+    'interview-me', 'loop', 'pdf', 'performance-optimization',
+    'planning-and-task-breakdown', 'review-pr', 'security-and-hardening',
+    'shipping-and-launch', 'simplify', 'skillify', 'source-driven-development',
+    'spec-driven-development', 'stuck', 'test-driven-development',
+    'update-config', 'using-agent-skills', 'verify',
+  ],
+  system: [
+    'config', 'env', 'files', 'desktop', 'exit', 'deploy', 'portable',
+    'uninstall', 'daemon', 'admin', 'services', 'log', 'linux', 'hardware',
+    'mobile', 'khyos', 'theme', 'color', 'lang', 'output-style', 'skin',
+    'statusline', 'terminal-setup', 'release-notes', 'add-dir', 'gitignore',
+    'maintain', 'maintainer', 'clean', 'cleandisk', 'update', 'version',
+    'status', 'convert', 'manage', 'remote', 'clipboard', 'websearch',
+    'storage', 'stickers',
+  ],
+  help: ['help', 'keybindings', 'docs'],
+});
+
+/**
+ * 命令面板的逐命令附加元数据。
+ *
+ * - keywords —— 额外检索词。命令名分段之外的中文/别名说法（「模型」「记忆」
+ *   之类），让用户用**中文**也能搜到命令。
+ * - shortcut —— 面板快捷键列里显示的键位。**只登记在真实输入处理器里确实
+ *   存在的绑定**（App.js 全局链 / chatChords），否则就是假承诺。
+ *   显示为紧凑写法：M = Meta（Windows 键 / macOS ⌘），^ = Ctrl。
+ * - deprecated —— 已弃用命令。面板默认不显示它，只有用户打出全名才露出来
+ *   并标 [已弃用]。当前仓里**没有**真正废弃的命令，故本表暂空 —— 机制
+ *   建好、有单测兜着，等真有命令下架时往里加一行即可。
+ */
+const PANEL_COMMAND_META = Object.freeze({
+  model: { keywords: ['模型', '切换模型', '换模型'], shortcut: 'M-P' },
+  thinking: { keywords: ['思考', '扩展思考'] },
+  fast: { keywords: ['快速', '快速模式'], shortcut: 'M-O' },
+  tasks: { keywords: ['任务', '任务清单'], shortcut: '^T' },
+  keybindings: { keywords: ['快捷键', '按键', '键位'], shortcut: '?' },
+  help: { keywords: ['帮助', '命令列表', '能用什么'] },
+  memory: { keywords: ['记忆', 'khy.md'] },
+  'local-memory': { keywords: ['本地记忆'] },
+  permissions: { keywords: ['权限', '授权'] },
+  provider: { keywords: ['服务商', '供应商', '端点'] },
+  gateway: { keywords: ['网关', '通道'] },
+  vault: { keywords: ['密钥', '机密', 'token'] },
+  'sandbox-toggle': { keywords: ['沙箱'] },
+  effort: { keywords: ['努力档', '推理强度'] },
+  persona: { keywords: ['人格', '行为预设'] },
+  mode: { keywords: ['预设'] },
+  cost: { keywords: ['花费', '费用'] },
+  usage: { keywords: ['用量', '统计'] },
+  new: { keywords: ['新建', '开新会话'] },
+  clear: { keywords: ['清屏', '清除'] },
+  compact: { keywords: ['压缩', '省上下文'] },
+  history: { keywords: ['历史', '过往对话'] },
+  resume: { keywords: ['恢复', '接上次'] },
+  exit: { keywords: ['退出', '离开'] },
+  docs: { keywords: ['文档'] },
+});
+
+/** 面板类目 → 组头文案的查表（PANEL_CATEGORY_GROUPS 的反向索引）。 */
+const PANEL_CATEGORY_HEADER = Object.freeze(
+  PANEL_CATEGORY_GROUPS.reduce((acc, g) => {
+    acc[g.key] = g.header;
+    return acc;
+  }, {})
+);
+
+/** 命令名 → 面板类目。逐条纠偏优先，其余走旧类目的粗映射。 */
+const PANEL_CATEGORY_INDEX = (() => {
+  const idx = new Map();
+  for (const [key, names] of Object.entries(PANEL_CATEGORY_MEMBERS)) {
+    for (const n of names) idx.set(n, key);
+  }
+  return idx;
+})();
+
+/**
+ * 一条命令在面板里的类目。
+ * @param {string} commandName 命令名（可带或不带前导 /）
+ * @param {string} [legacyCategory] 旧类目（inferCategory 的结果），缺省自己算
+ * @returns {string} 面板类目 key
+ */
+function getPanelCategory(commandName = '', legacyCategory = '') {
+  const name = String(commandName || '').trim().replace(/^\/+/, '');
+  if (!name) return 'tool';
+  const override = PANEL_CATEGORY_INDEX.get(name);
+  if (override) return override;
+  const old = legacyCategory || inferCategory(name);
+  return PANEL_CATEGORY_BY_OLD[old] || 'tool';
+}
+
+/**
+ * 一条命令的面板元数据（关键字 / 快捷键 / 弃用标记）。
+ * @param {string} commandName 命令名（可带或不带前导 /）
+ * @returns {{keywords: string[], shortcut: string, deprecated: boolean}}
+ */
+function getPanelMeta(commandName = '') {
+  const name = String(commandName || '').trim().replace(/^\/+/, '');
+  const meta = PANEL_COMMAND_META[name] || null;
+  return {
+    keywords: meta && meta.keywords ? [...meta.keywords] : [],
+    shortcut: (meta && meta.shortcut) || '',
+    deprecated: !!(meta && meta.deprecated),
+  };
+}
+
 function getBuiltinSlashCommands() {
   return BUILTIN_SLASH_COMMANDS.map((item) => {
     const cmd = String(item.cmd || '').trim();
     const name = cmd.replace(/^\/+/, '');
+    const meta = PANEL_COMMAND_META[name] || null;
     return {
       ...item,
       category: item.category || inferCategory(name),
+      // 面板自有的那套元数据（与上面的 category 并存：category 给着色用，
+      // panelCategory 给分组用 —— 面板里命令名一律用主题前景色，不着色）。
+      panelCategory: getPanelCategory(name),
+      keywords: meta && meta.keywords ? [...meta.keywords] : [],
+      shortcut: (meta && meta.shortcut) || '',
+      deprecated: !!(meta && meta.deprecated),
     };
   });
 }
@@ -2414,4 +2621,9 @@ module.exports = {
   getStaticSlashCommands,
   getCommandAliases,
   inferCategory,
+  getPanelCategory,
+  getPanelMeta,
+  PANEL_CATEGORY_GROUPS,
+  PANEL_CATEGORY_HEADER,
+  PANEL_COMMAND_META,
 };

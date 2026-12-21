@@ -155,6 +155,41 @@ function _profileOptions(options = {}) {
 }
 
 let _initialized = false;
+let _diskSig = null;
+let _autoReloading = false;
+
+// 三端（桌面 host / 终端 / web 后端）共用同一份 api_keys.json。长驻进程不能
+// 把启动时那份池吃到底：另一端新增 provider/key 后，下一次读池必须热加载
+// （同 ccSwitch/store 的 mtime+size 签名）。reload 自身不触发递归。
+function _diskFileSig() {
+  try {
+    const st = fs.statSync(POOL_FILE);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
+
+function _ensureFreshFromDisk() {
+  if (!_initialized || _autoReloading) {
+    return;
+  }
+  const sig = _diskFileSig();
+  if (_diskSig === null) {
+    _diskSig = sig;
+    return;
+  }
+  if (sig === _diskSig) {
+    return;
+  }
+  _autoReloading = true;
+  try {
+    reload();
+  } finally {
+    _autoReloading = false;
+    _diskSig = _diskFileSig();
+  }
+}
 
 // Provider → env key mapping (for auto-merge)
 const ENV_KEY_MAP = {
@@ -364,6 +399,7 @@ function init() {
   } catch {
     /* fail-soft: 不并入占位 key */
   }
+  _diskSig = _diskFileSig();
 }
 
 /**
@@ -542,6 +578,7 @@ function reload() {
     removed += 1;
   }
 
+  _diskSig = _diskFileSig();
   return { added, removed, updated, total: _stateMap.size };
 }
 
@@ -590,6 +627,7 @@ function save() {
   // 注意:API key 以明文存储在 POOL_FILE 中,写入时按 0600 落盘
   // (可用 KHY_CREDENTIALS_FILE_MODE 覆盖)。明文本身仍是已知边界 —— 真正需要
   // 防的是文件被复制出本机,那需要加密存储,不在本次改动范围。
+  _diskSig = _diskFileSig();
 }
 
 // ── Key Management ───────────────────────────────────────────────────────
@@ -676,6 +714,7 @@ function enableKey(provider, keyId) {
  */
 function pick(provider, options = {}) {
   init();
+  _ensureFreshFromDisk();
   const scoped = _profileOptions(options);
   const available = scoped
     ? listAvailableKeys(provider, options)
@@ -715,6 +754,7 @@ function pickScoped(provider, options = {}) {
  */
 function pickById(provider, keyId) {
   init();
+  _ensureFreshFromDisk();
   const targetId = String(keyId || '').trim();
   if (!targetId) {
     return null;
@@ -736,6 +776,7 @@ function pickById(provider, keyId) {
  */
 function listAvailableKeys(provider, options = {}) {
   init();
+  _ensureFreshFromDisk();
   const scoped = _profileOptions(options);
   let available;
   if (scoped) {
@@ -886,6 +927,7 @@ function getAllStatus() {
  */
 function getProviders() {
   init();
+  _ensureFreshFromDisk();
   return [..._pool.keys()];
 }
 
@@ -896,6 +938,7 @@ function getProviders() {
  */
 function hasAvailableKeys(provider, options = {}) {
   init();
+  _ensureFreshFromDisk();
   if (_profileOptions(options)) {
     return listAvailableKeys(provider, options).length > 0;
   }

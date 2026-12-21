@@ -157,8 +157,14 @@ class CircuitBreaker {
     switch (this.state) {
       case STATE.HALF_OPEN:
         this._halfOpenSuccesses++;
+        // 探针完成即归还 in-flight 槽位。_halfOpenProbes 记的是「并发中的探针数」
+        // 而非「已尝试过的探针数」;旧逻辑成功后不归还,默认 halfOpenMaxProbes=1
+        // 下第二个探针永远进不来,而 successThreshold=2 需要两次成功 → 断路器卡死
+        // 在 HALF_OPEN 且再也无法 CLOSED。归还可让串行探针累积到阈值。
+        this._halfOpenProbes = Math.max(0, this._halfOpenProbes - 1);
         if (this._halfOpenSuccesses >= this.opts.successThreshold) {
           this._currentResetTimeout = this.opts.resetTimeoutMs; // reset backoff
+          this._halfOpenProbes = 0;
           this._transitionTo(STATE.CLOSED);
         }
         break;

@@ -57,14 +57,28 @@ const BUILTIN_POOL_KEYS = new Set([
 ]);
 
 let _cache = null;
+let _cacheSig = null;
+
+// 三端（桌面 host / 终端 / web 后端）各自长驻进程共用同一份 custom_providers.json；
+// 一端新增 provider 后其余进程要能立刻列出（同 ccSwitch/store 的 mtime+size 热加载）。
+function _registrySig() {
+  try {
+    const st = fs.statSync(REGISTRY_FILE);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
 
 function _load() {
-  if (_cache) {
+  const sig = _registrySig();
+  if (_cache && sig === _cacheSig) {
     return _cache;
   }
   _migrateLegacy();
   const { data } = safeReadJsonSync(REGISTRY_FILE, { schema: [] });
   _cache = Array.isArray(data) ? data : [];
+  _cacheSig = _registrySig();
   return _cache;
 }
 
@@ -76,6 +90,7 @@ function _save(providers) {
   } catch {
     /* best effort */
   }
+  _cacheSig = _registrySig();
 }
 
 function listProviders() {

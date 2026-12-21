@@ -305,6 +305,7 @@ const replayRoutes = require('./src/routes/replay'); // 数据回放路由
 const remoteSshRoutes = require('./src/routes/remoteSsh'); // 远程 SSH 会话管理
 const largeTaskRoutes = require('./src/routes/largeTasks'); // 大型任务运行时控制面
 const taskMonitorRoutes = require('./src/routes/taskMonitor'); // 任务监控只读快照（与守护进程同源）
+const agentTasksRoutes = require('./src/routes/agentTasks'); // Agent 任务账本：SSE 断点续传 / 幂等收据读面
 const aiGatewayPaymentsRoutes = require('./src/routes/aiGatewayPayments'); // AI 网关支付订单本地闭环
 const videoRoutes = require('./src/routes/video'); // 视频生成（文生视频 / 图生视频 / 关键帧动画）
 const imageRoutes = require('./src/routes/image'); // 图像生成（文生图 / 图生图，Agnes Image 2.1 Flash）
@@ -750,6 +751,14 @@ app.use('/api/image', authMiddleware, aiLimiter, imageRoutes); // 图像生成�
 app.use('/api/remote/ssh', authMiddleware, remoteSshRoutes); // 远程 SSH 会话与命令预演（需认证）
 app.use('/api/large-tasks', authMiddleware, largeTaskRoutes); // 大型任务调度与审计（需认证）
 app.use('/api/task-monitor', authMiddleware, taskMonitorRoutes.router); // 任务监控只读快照（需认证；守护进程另有同名端点）
+app.use('/api/agent-tasks', agentTasksRoutes); // Agent 任务账本（路由内自带认证，SSE 游标续传）
+
+// 启动恢复：把上一进程遗留的未完成 Agent 任务标成 interrupted（账本内 own 门控/幂等）。
+try {
+  require('./src/tasks/agentTaskLedger').recoverInterrupted();
+} catch {
+  /* 恢复 best-effort，不阻塞服务启动 */
+}
 app.use('/api/proxy-subscriptions', authMiddleware, require('./src/routes/proxySubscription')); // 代理管理：订阅组导入（需认证，SSRF 校验）
 
 // ============================================================

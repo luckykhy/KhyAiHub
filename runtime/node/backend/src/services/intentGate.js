@@ -436,6 +436,88 @@ function looksLikeRoleFramedRequest(text) {
 const TEACH_MARKER_RE =
   /(教它|教你|教给|给它记|给你记|给它记账|给你记账|记账|训练它|训练你|训练一下|学着点|背下来|牢记|记住这个|请记住|教一下)/i;
 
+// ── 意图路由纠偏补丁 v1.0：教学意图前置裁决 ─────────────────────────────────
+// 补丁要求「教学（人格）」判定三条缺一不可：
+//   ① 用户明确表达要教你 / 设定你 / 让你记住；
+//   ② 给出了具体要记住的内容、人格或规则；
+//   ③ 该内容指向长期设定，而不是一次性提问。
+// 以下两个前置守卫挂在 detectTeaching 的目标判定之后、其余守卫之前，
+// 优先级高于原有教学分支；判定不确定一律默认普通对话（补丁第一步末条）。
+//
+// 守卫 A：身份问答（你是那个国家的模型 / 你是哪国模型 / 你是什么模型 …）
+//   —— 模型出身、国别、厂商归属类提问是普通对话，绝不记进长期设定。
+// 守卫 B：只有教学口吻、没有具体内容（教你点东西 / 教一下 …）
+//   —— 缺补丁条件②，按普通对话处理，不得默认进入教学。
+
+// 身份名词：模型出身 / 国别 / 厂商归属。含「模型」的用例需格外小心，
+// 因此身份问答还必须带一个疑问限定词（哪 / 那 / 什么 / 谁），否则
+// 「你是我的模型助手」这类正常人格声明会被误杀。
+const IDENTITY_NOUN_RE = /国家|模型|公司|厂商|出品方|开发方|实验室|国籍/;
+const IDENTITY_DETERMINER_RE = /哪|那|什么|啥|谁/i;
+const IDENTITY_EN_RE =
+  /\b(?:which|what)\s+(?:model|company|country|vendor)\b|\bwho\s+(?:made|built|developed|are)\b/i;
+// 「你是谁」没有身份名词，只有疑问词 → 单独一条。
+const IDENTITY_WHO_RE = /(?:你|您)\s*(?:是|用|来自|出自|属于)[^。！？.!?\n]{0,4}(?:谁|哪位|什么)/;
+
+// 显式长期锚点：命中时身份问答守卫让位（“以后别问我什么是模型” 是红线，
+// 不是身份提问）。
+const DURABLE_TEACH_ANCHOR_RE =
+  /记住|请记住|以后|从现在|今后|往后|永远|绝不|禁止|不准|不允许|不可以|必须|每次都|总是|默认/i;
+
+/**
+ * True when the message asks about the assistant's identity / ownership
+ * ("你是那个国家的模型", "你是什么模型", "你是哪国模型") instead of
+ * teaching it a durable setting.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function looksLikeIdentityQuestion(text) {
+  const t = String(text || '').trim();
+  if (!t) {
+    return false;
+  }
+  if (IDENTITY_EN_RE.test(t)) {
+    return true;
+  }
+  if (IDENTITY_WHO_RE.test(t)) {
+    return true;
+  }
+  return IDENTITY_NOUN_RE.test(t) && IDENTITY_DETERMINER_RE.test(t);
+}
+
+// 教学口吻但没有具体内容：剥掉教学标记词后剩下的只是泛指（点东西 / 知识 …）。
+const TEACH_MARKER_STRIP_RE =
+  /(教它|教你|教给|教一下|给它记|给你记|给它记账|给你记账|记账|训练它|训练你|训练一下|学着点|背下来|牢记|记住这个|请记住)/g;
+const GENERIC_TEACH_CONTENT_RE =
+  /^(?:点?东西|一些东西|个东西|些许东西|点?知识|知识点|几点|一下|一点点|啥|什么|内容|规则|规矩|原则|东西|经验|技能|知识)$/;
+
+/**
+ * Strip the teaching marker words off a message and return what is left —
+ * the payload the user actually wants recorded. Empty / generic payload means
+ * "teaching-shaped but contentless" (补丁条件②不满足).
+ * @param {string} text
+ * @returns {string}
+ */
+function _teachMarkerPayload(text) {
+  return String(text || '')
+    .replace(TEACH_MARKER_STRIP_RE, ' ')
+    .replace(/^[\s:：,，、。.!！?？~～\-—]+/, '')
+    .trim();
+}
+
+/**
+ * True when a teaching-shaped message carries no concrete payload to record.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isContentlessTeaching(text) {
+  const payload = _teachMarkerPayload(text);
+  if (!payload || payload.length < 2) {
+    return true;
+  }
+  return GENERIC_TEACH_CONTENT_RE.test(payload);
+}
+
 // ── Advice-seeking question guard (strict mode) ──────────────────────────────
 // "我格式化了你电脑刚还原了数据怎么保证以后更好的使用": 以后 matched
 // TEACH_PREFERENCE_RE mid-sentence, but the message asks for advice — it is
@@ -907,6 +989,31 @@ function getLoopLimitBoost(modes) {
 }
 
 /**
+ * Mirror of the target-detection chain in detectTeaching, minus the persona
+ * target. Used by the identity-question veto: when a persona-shaped message is
+ * really an identity question ("你是那个国家的模型"), a durable rule stated in
+ * the same breath ("…以后回答用中文") must still be recorded.
+ * @param {string} cleaned
+ * @returns {'persona'|'principles'|'memory'|null}
+ */
+function _detectNonPersonaTarget(cleaned) {
+  if (TEACH_PRINCIPLE_RE.test(cleaned)) {
+    // Guarded principle keywords stop the chain — same semantics as the
+    // original else-if ladder (a guarded principle is not a principle).
+    return !isPrincipleGuarded(cleaned) || isConditionalRuleTowardAi(cleaned)
+      ? 'principles'
+      : null;
+  }
+  if (isDirectiveTowardAi(cleaned) || isConditionalRuleTowardAi(cleaned)) {
+    return 'principles';
+  }
+  if (TEACH_PREFERENCE_RE.test(cleaned)) {
+    return STRONG_CONSTRAINT_RE.test(cleaned) ? 'principles' : 'memory';
+  }
+  return null;
+}
+
+/**
  * Detect a teaching statement: a preference / rule / persona trait the user
  * wants the active companion to internalize, rather than a task to execute.
  *
@@ -917,18 +1024,21 @@ function getLoopLimitBoost(modes) {
  * teaching even without a preference keyword. Off → the keyword table judges
  * exactly as it did before this gate.
  *
+ * 意图路由纠偏补丁 v1.0：身份问答与「只有口吻没有内容」一律走普通对话；
+ * 判定不确定同样默认普通对话（never default into the teaching flow）。
+ *
  * @param {string} text
- * @returns {{ isTeaching:boolean, target?:'persona'|'principles'|'memory', content?:string }}
+ * @returns {{ isTeaching:boolean, target?:'persona'|'principles'|'memory', content?:string, reason?:string }}
  */
 function detectTeaching(text) {
   const cleaned = removeCodeBlocks(String(text || '')).trim();
   if (!cleaned) {
-    return { isTeaching: false };
+    return { isTeaching: false, reason: 'empty' };
   }
 
   // A clear task request is delegation, never teaching.
   if (TASK_VERB_RE.test(cleaned)) {
-    return { isTeaching: false };
+    return { isTeaching: false, reason: 'task-delegate' };
   }
 
   const strictIntent = _parseBoolean(process.env.KHY_TEACHING_INTENT_STRICT) !== false;
@@ -957,16 +1067,37 @@ function detectTeaching(text) {
     // imperative ("教它：我喜欢简洁的回答" carries no 以后/记住/绝不 keyword) —
     // recorded as a preference.
     if (!strictIntent || !TEACH_MARKER_RE.test(cleaned)) {
-      return { isTeaching: false };
+      return { isTeaching: false, reason: 'no-match' };
+    }
+    // 补丁条件②：只有教学口吻、没有具体内容 → 按普通对话处理。
+    if (isContentlessTeaching(cleaned)) {
+      return { isTeaching: false, reason: 'no-content' };
     }
     target = 'memory';
+  }
+
+  // 补丁守卫 A：身份问答（模型出身 / 国别 / 厂商归属）一律普通对话。
+  //   - persona 目标（“你是那个国家的模型”）→ 摘掉人格目标；同句另有明确的
+  //     长期规则时改记那条规则（“…以后回答用中文”）。
+  //   - 其他目标（“教你点东西 算了 你是什么模型”）→ 整句按普通对话处理，
+  //     除非句中有显式长期锚点（“以后别问我什么是模型” 是红线，不是提问）。
+  if (looksLikeIdentityQuestion(cleaned)) {
+    if (target === 'persona') {
+      const alt = _detectNonPersonaTarget(cleaned);
+      if (!alt) {
+        return { isTeaching: false, reason: 'identity-question' };
+      }
+      target = alt;
+    } else if (!DURABLE_TEACH_ANCHOR_RE.test(cleaned)) {
+      return { isTeaching: false, reason: 'identity-question' };
+    }
   }
 
   // Anti-hijack: a question about the model ("你是小米开发的模型吗？") is chitchat,
   // not a teaching statement. A pure question routes to the normal chat path so
   // the model answers it directly, instead of being captured onto a companion.
   if (looksInterrogative(cleaned, target)) {
-    return { isTeaching: false };
+    return { isTeaching: false, reason: 'interrogative' };
   }
 
   // Anti-misfire: a persona prefix used only to FRAME a one-shot deliverable
@@ -974,14 +1105,14 @@ function detectTeaching(text) {
   // persona to record. Veto persona only (principles/preferences keep an explicit
   // directive anchor and are not framed this way).
   if (target === 'persona' && looksLikeRoleFramedRequest(cleaned)) {
-    return { isTeaching: false };
+    return { isTeaching: false, reason: 'role-framed-request' };
   }
 
   // Anti-misfire (strict): a question asking for advice ("…怎么保证以后更好的
   // 使用") is not a rule to record — 以后 matched TEACH_PREFERENCE_RE
   // mid-sentence.
   if (strictIntent && isAdviceSeekingQuestion(cleaned)) {
-    return { isTeaching: false };
+    return { isTeaching: false, reason: 'advice-seeking' };
   }
 
   return { isTeaching: true, target, content: cleaned };
@@ -1015,5 +1146,7 @@ module.exports = {
   isPrincipleGuarded,
   isConditionalRuleTowardAi,
   isAdviceSeekingQuestion,
+  looksLikeIdentityQuestion,
+  isContentlessTeaching,
   STRONG_CONSTRAINT_RE,
 };

@@ -1653,7 +1653,7 @@ async function main() {
     // Ink TUI 独占终端画面:交互全屏 TUI 下把 winston 控制台 transport 降到 error,
     // 否则后台 warn(实测 `[warn] [rtkInstaller] no install method succeeded…`)
     // 以裸行撕裂 live 帧(2026-09-19 TUI 审计 BUG-13)。文件 transport 不受影响,
-    // 日志零丢失;经典模式(KHY_FULL_TUI=0)与非 TTY 不降,保持既有可观察性。
+    // 日志零丢失;经典模式(KHY_PLAIN=1)与非 TTY 不降,保持既有可观察性。
     //
     // 2026-10-11（[DESIGN-PERF-007] T1）：旧实现在这里 require('../src/utils/logger')
     // 只为调 setConsoleLevel('error') —— 走到这行时 logger **从未被装载**
@@ -1665,7 +1665,6 @@ async function main() {
     // 则 delete，_quietConsoleLogsForCli 设过则回到 'warn'。
     if (
       process.env.KHY_TUI_CONSOLE_LOGS === undefined &&
-      process.env.KHY_FULL_TUI !== '0' &&
       process.stdout.isTTY
     ) {
       try {
