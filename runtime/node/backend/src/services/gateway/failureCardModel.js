@@ -84,6 +84,39 @@ function _clip(s, max) {
   return out;
 }
 
+/**
+ * 按显示宽折行（中文按 2 列计），不丢字、不加省略号。
+ * 原因行此前用 `_clip` 硬截，长句（如「上游返回了无法识别的错误（400）：本机无法判断该…」）
+ * 在卡片里永远只剩前半句；折成续行后全文可见，行宽仍不超 WIDTH。
+ */
+function _wrap(s, max) {
+  const text = _str(s);
+  const limit = Math.max(4, Math.floor(Number(max)) || 4);
+  if (!text) return [];
+  const out = [];
+  let line = '';
+  let w = 0;
+  for (const ch of text) {
+    if (ch === '\n') {
+      out.push(line);
+      line = '';
+      w = 0;
+      continue;
+    }
+    const cw = ch.codePointAt(0) > 0x2e80 ? 2 : 1;
+    if (w + cw > limit && line) {
+      out.push(line);
+      line = ch;
+      w = cw;
+    } else {
+      line += ch;
+      w += cw;
+    }
+  }
+  if (line) out.push(line);
+  return out;
+}
+
 /** 可见宽度（中文 2 列）。 */
 function _width(s) {
   let w = 0;
@@ -274,7 +307,24 @@ function buildFailureCard(input) {
   // 可换候选：调用方算好传进来（枚举密钥池是 IO，纯叶子不做）。
   const alts = Array.isArray(o.alternatives) ? o.alternatives.map(_trim).filter(Boolean).slice(0, MAX_ALTS) : [];
 
+  // 级联失败的逐通道明细（阶段 3 表格化展示）。未安装/未启用的环境噪音不进表，
+  // 仍归拢到「另有 N 个通道」那一行。
+  const failedAttempts = attempts
+    .filter((a) => a && a.success !== true && !_isEnvNoise(a))
+    .map((a) => {
+      const sc = _num(a.statusCode);
+      const elapsedMs = _num(a.elapsedMs) || _num(a.durationMs) || _num(a.ms);
+      return {
+        adapter: _trim(a.adapterKey || a.provider || a.adapter),
+        status: sc > 0 ? String(sc) : _trim(a.errorType) || '网络错误',
+        elapsed: elapsedMs > 0 ? (elapsedMs >= 1000 ? `${(elapsedMs / 1000).toFixed(1)}s` : `${Math.round(elapsedMs)}ms`) : '',
+        reason: _trim(a.human && (a.human.sentence || a.human.reason)) || _trim(a.error),
+      };
+    })
+    .slice(0, 6);
+
   return {
+    attempts: failedAttempts,
     code,
     title,
     cause,
@@ -284,6 +334,10 @@ function buildFailureCard(input) {
     noiseCount: noise.length,
     noiseNames: noiseNames.slice(0, MAX_NOISE_NAMES),
     noiseNamesHidden: Math.max(0, noiseNames.length - MAX_NOISE_NAMES),
+    backendAvailability:
+      (o.backendAvailability && typeof o.backendAvailability === 'object' && o.backendAvailability) ||
+      (result.backendAvailability && typeof result.backendAvailability === 'object' && result.backendAvailability) ||
+      null,
     resumable: (envelope && envelope.resumable === true) || result.resumable === true,
     width: WIDTH,
   };
@@ -316,7 +370,8 @@ function renderFailureCard(card, env = process.env) {
   if (!_enabled(env)) return [];
   const c = card && typeof card === 'object' ? card : {};
   const rows = [];
-  const top = '┌─ ' + _clip(_str(c.title) || '请求未能完成', WIDTH - 12);
+  // 阶段 1：错误块只用左侧 1 列红色竖条，不再画四边框（┌ ┐ └ ┘）。
+  const top = '│ ✗ ' + _clip(_str(c.title) || '请求未能完成', WIDTH - 12);
   const codeTag = c.code ? ` [${_clip(_str(c.code), 24)}]` : '';
   rows.push(top + ' '.repeat(Math.max(1, WIDTH - _width(top) - _width(codeTag))) + codeTag);
 
@@ -325,10 +380,13 @@ function renderFailureCard(card, env = process.env) {
   rows.push('│ ✗ ' + _pad(whatFailed, WIDTH - 4));
 
   // 原因行：人话优先；没有就退回裸 errorType（绝不做中文猜测）。
-  const why = _clip(_str(cause.human) || `上游未返回可读原因（${_str(cause.errorType) || 'unknown'}）`, WIDTH - 16);
+  // 折行而非截断——完整原因比卡片齐整更重要（用户报障：句子在「无法判断该…」处被切掉）。
+  const whyFull = _str(cause.human) || `上游未返回可读原因（${_str(cause.errorType) || 'unknown'}）`;
   const sc = _num(cause.statusCode);
   const scTag = sc > 0 ? ` · HTTP ${sc}` : '';
-  rows.push('│   原因: ' + _pad(_clip(why + scTag, WIDTH - 16), WIDTH - 9));
+  _wrap(whyFull + scTag, WIDTH - 10).forEach((ln, i) => {
+    rows.push((i === 0 ? '│   原因: ' : '│         ') + ln);
+  });
 
   // 来源行：三者有任何一个才出现；缺的省掉，不打印「该通道」这种模糊词。
   const srcParts = [_str(cause.pool), _str(cause.endpoint), _str(cause.model)].filter(Boolean).map((s) => _clip(s, 24));
@@ -343,6 +401,22 @@ function renderFailureCard(card, env = process.env) {
       // 这里的 N 只是快照；实时递减由 TUI 收到消息后按本地时钟接管。
       rows.push('│   ' + _pad('冷却时间剩余: ' + cd + ' 秒', WIDTH - 4));
     }
+  }
+
+  // 网关级联失败：表格化逐通道列出（阶段 3）。完整原因已在上方「原因」行折行给出，
+  // 这里只放短原因，不丢失信息。
+  const failed = Array.isArray(c.attempts) ? c.attempts.filter(Boolean) : [];
+  if (failed.length > 0) {
+    rows.push('│');
+    rows.push('│ 通道        状态码    耗时    原因');
+    for (const a of failed) {
+      const name = _pad(_clip(_str(a.adapter) || '?', 12), 14);
+      const status = _pad(_clip(_str(a.status) || '-', 9), 11);
+      const elapsed = _pad(_clip(_str(a.elapsed) || '-', 6), 8);
+      const reason = _clip(_str(a.reason) || '-', Math.max(8, WIDTH - 35));
+      rows.push('│ ' + name + status + elapsed + reason);
+    }
+    rows.push('│ 建议：khy doctor');
   }
 
   const actions = Array.isArray(c.actions) ? c.actions.filter(Boolean) : [];
@@ -360,19 +434,15 @@ function renderFailureCard(card, env = process.env) {
     rows.push('│ 可换: ' + _pad(_clip(alts.join(' · '), WIDTH - 8), WIDTH - 8));
   }
 
+  // 可用后端统计：仅 1 个可用时明确列出为什么没切换（阶段 2）。
+  const avail = c.backendAvailability;
+  if (avail && typeof avail === 'object' && _str(avail.line)) {
+    rows.push('│ ' + _pad(_clip(_str(avail.line), WIDTH - 4), WIDTH - 4));
+  }
+
   const noiseCount = _num(c.noiseCount);
   if (noiseCount > 0) {
-    const names = Array.isArray(c.noiseNames) ? c.noiseNames : [];
-    const hidden = _num(c.noiseNamesHidden);
-    const label = names.length ? `（${names.join(', ')}${hidden ? ` 等 ${hidden} 个` : ''}）` : '';
-    rows.push('│');
-    rows.push(
-      '│ ▸ 另有 ' +
-        noiseCount +
-        ' 个通道未安装/未启用' +
-        label +
-        '——与本轮失败无关'
-    );
+    rows.push('▸ 另有 ' + noiseCount + ' 个通道未启用（Enter 查看）');
   }
 
   if (c.resumable === true) {
@@ -380,7 +450,6 @@ function renderFailureCard(card, env = process.env) {
     rows.push('│   本轮可恢复：重试或继续即可，不必重新开始');
   }
 
-  rows.push('└' + '─'.repeat(WIDTH));
   return rows;
 }
 

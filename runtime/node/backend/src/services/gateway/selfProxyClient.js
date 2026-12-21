@@ -18,6 +18,7 @@ const http = require('http');
 const https = require('https');
 
 const protocolConverter = require('./protocolConverter');
+const { emitReasoningChunk } = require('./adapters/_reasoningExtract');
 
 const TRUTHY = new Set(['1', 'true', 'yes', 'on']);
 
@@ -171,7 +172,7 @@ async function _consumeSse(body, onChunk, signal) {
         emit({ type: 'text', text: delta.text });
       } else if (delta.type === 'thinking_delta' && delta.thinking) {
         thinking += delta.thinking;
-        emit({ type: 'thinking', text: delta.thinking });
+        emitReasoningChunk(emit, delta.thinking);
       } else if (delta.type === 'input_json_delta' && openTool) {
         openTool.partial += delta.partial_json || '';
       }
@@ -234,6 +235,9 @@ function _postJson(url, headers, body, signal) {
       reject(err);
       return;
     }
+    const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(
+      String(parsed.hostname || '').toLowerCase()
+    );
     const client = parsed.protocol === 'https:' ? https : http;
     const req = client.request(
       {
@@ -243,7 +247,7 @@ function _postJson(url, headers, body, signal) {
         method: 'POST',
         headers,
         signal,
-        ...(parsed.protocol === 'https:' ? { rejectUnauthorized: false } : {}),
+        ...(parsed.protocol === 'https:' && isLoopback ? { rejectUnauthorized: false } : {}),
       },
       (res) => resolve(res)
     );
@@ -320,6 +324,9 @@ async function generate(prompt, options = {}) {
       success: true,
       content: parsed.content,
       thinking: parsed.thinking || null,
+      reasoning: parsed.thinking || null,
+      reasoningTokens: 0,
+      reasoningUnreturned: false,
       model: parsed.model || model,
       stopReason: parsed.stopReason === 'tool_use' ? 'tool_use' : parsed.stopReason || 'end_turn',
       toolUseBlocks: parsed.toolBlocks,

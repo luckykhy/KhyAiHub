@@ -34,6 +34,9 @@ const {
   clearRuntimeStatus: clearRuntimeStatusFiles,
 } = require('./proxyRuntimeStatus');
 const inboundWire = require('./inboundWire');
+const { MANAGED_TOKEN_HASH_PREFIX, hashToken, tokenMatches } = require('./gatewayTokenCrypto');
+const { rateLimitPerMinute, createTokenGuard } = require('./gatewayRequestGuard');
+const { persistedAuthTokenCandidates, strictAuthSourceError } = require('./proxyAuthSource');
 
 let _server = null;
 let _httpServer = null;
@@ -42,6 +45,10 @@ let _runtime = null;
 let _gateway = null;
 let _memoryAuthToken = '';
 let _memoryManagedTokens = [];
+let _authSourceConflict = null;
+let _authConflictWarned = false;
+let _authConfigWarned = new Set();
+const _authConfigCache = new Map();
 let _runtimeStartedAt = 0;
 
 const KHY_DIR = getDataHome();
@@ -54,12 +61,37 @@ const PORT_RETRY_LIMIT = 10;
 const REQUEST_JOURNAL_FILE = path.join(KHY_DIR, 'gateway_unfinished_requests.jsonl');
 const REQUEST_JOURNAL_LIMIT = 1024 * 1024;
 const REQUEST_JOURNAL = new Map();
+const _tokenGuard = createTokenGuard();
+const _gatewayStats = {
+  startedAt: Date.now(),
+  totalRequests: 0,
+  unauthorized: 0,
+  rateLimited: 0,
+  serverErrors: 0,
+};
 let _journalWriteQueue = Promise.resolve();
 let _journalRecoveryDone = false;
 let _statusHeartbeat = null;
 let _shutdownRequested = false;
 const _bootId = crypto.randomUUID();
 process.env.KHY_PROXY_BOOT_ID = _bootId;
+
+function sameDataHome(a, b) {
+  try {
+    const na = path.resolve(String(a || ''));
+    const nb = path.resolve(String(b || ''));
+    return process.platform === 'win32' ? na.toLowerCase() === nb.toLowerCase() : na === nb;
+  } catch {
+    return false;
+  }
+}
+
+function runtimeIdentity(runtime) {
+  if (!runtime || typeof runtime !== 'object') {
+    return runtime;
+  }
+  return { ...runtime, dataHome: KHY_DIR };
+}
 
 function getGateway() {
   if (!_gateway) {
@@ -260,6 +292,15 @@ function _repairToolUsePairing(messages) {
 
 function shouldExposeRawRelayModels() {
   return parseBoolean(process.env.PROXY_EXPOSE_RAW_RELAY_MODELS, true);
+}
+
+// 模型清单出口白名单（2026-12-14）：PROXY_MODEL_ALLOWLIST="api/api:vectide:glm-5.3,..."
+// 逗号分隔全量 id；未设置=不过滤。仅作用于 GET /v1/models 列表，不影响路由。
+function getModelAllowlist() {
+  const raw = String(process.env.PROXY_MODEL_ALLOWLIST || '').trim();
+  if (!raw) return null;
+  const set = new Set(raw.split(',').map((s) => s.trim()).filter(Boolean));
+  return set.size ? set : null;
 }
 
 function toPort(raw, fallback = null) {
@@ -529,8 +570,17 @@ function normalizeManagedTokens(rawTokens) {
   const out = [];
 
   for (const row of rows) {
-    const token = normalizeAuthToken(row?.token, { allowEmpty: true });
-    if (!token) {
+    const legacyToken = normalizeAuthToken(row?.token, { allowEmpty: true });
+    const tokenHash = String(row?.tokenHash || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^sha256:/, '');
+    const effectiveHash = /^[a-f0-9]{64}$/.test(tokenHash)
+      ? tokenHash
+      : legacyToken
+        ? hashToken(legacyToken)
+        : '';
+    if (!effectiveHash) {
       continue;
     }
 
@@ -547,7 +597,8 @@ function normalizeManagedTokens(rawTokens) {
     out.push({
       id,
       label,
-      token,
+      tokenHash: effectiveHash,
+      tokenMasked: String(row?.tokenMasked || (legacyToken ? maskToken(legacyToken) : '')).trim(),
       enabled,
       profileIds: normalizeIdArray(row?.profileIds),
       familyIds: normalizeIdArray(row?.familyIds),
@@ -560,16 +611,28 @@ function normalizeManagedTokens(rawTokens) {
 }
 
 function toManagedTokenView(item) {
+  const hash = String(item.tokenHash || '');
   return {
     id: item.id,
     label: item.label || '',
     enabled: item.enabled !== false,
     profileIds: normalizeIdArray(item.profileIds),
     familyIds: normalizeIdArray(item.familyIds),
-    tokenMasked: maskToken(item.token),
+    tokenMasked: item.tokenMasked || (hash ? `sha256:${hash.slice(0, 6)}…${hash.slice(-4)}` : ''),
     createdAt: item.createdAt || null,
     updatedAt: item.updatedAt || null,
   };
+}
+
+function findManagedTokenByPresented(rawTokens, presented) {
+  const wanted = hashToken(presented);
+  let found = null;
+  for (const row of normalizeManagedTokens(rawTokens)) {
+    if (crypto.timingSafeEqual(Buffer.from(String(row.tokenHash)), Buffer.from(wanted))) {
+      found = row;
+    }
+  }
+  return found;
 }
 
 function loadAuthConfig() {
@@ -579,13 +642,43 @@ function loadAuthConfig() {
       if (!fs.existsSync(filePath)) {
         continue;
       }
+      const stat = fs.statSync(filePath);
+      const cached = _authConfigCache.get(filePath);
+      if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        return cached.value;
+      }
       const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      return {
+      const rawManaged = Array.isArray(raw.managedTokens) ? raw.managedTokens : [];
+      const needsMigration = rawManaged.some((row) => row && row.token && !row.tokenHash);
+      const value = {
         authToken: normalizeAuthToken(raw.authToken, { allowEmpty: true }),
         managedTokens: normalizeManagedTokens(raw.managedTokens),
         updatedAt: raw.updatedAt || null,
       };
-    } catch {
+      _authConfigCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, value });
+      if (needsMigration) {
+        try {
+          const migrated = {
+            ...raw,
+            managedTokens: value.managedTokens,
+            updatedAt: new Date().toISOString(),
+          };
+          fs.writeFileSync(filePath, JSON.stringify(migrated, null, 2), 'utf-8');
+          restrictSecretFile(filePath);
+          const after = fs.statSync(filePath);
+          _authConfigCache.set(filePath, { mtimeMs: after.mtimeMs, size: after.size, value });
+        } catch {
+          /* keep the in-memory hashed view even if the one-time rewrite fails */
+        }
+      }
+      return value;
+    } catch (err) {
+      if (!_authConfigWarned.has(filePath)) {
+        _authConfigWarned.add(filePath);
+        console.warn(
+          `[Proxy] Ignoring unreadable auth config ${filePath}: ${String(err && err.message ? err.message : err).slice(0, 160)}`
+        );
+      }
       // try next file
     }
   }
@@ -602,26 +695,28 @@ function loadAuthConfig() {
  * @param {string} filePath
  */
 function restrictSecretFile(filePath) {
+  let ok = true;
   try {
     fs.chmodSync(filePath, 0o600);
   } catch {
-    /* best effort */
+    ok = false;
   }
   if (process.platform !== 'win32') {
-    return;
+    return ok;
   }
   try {
     const user = process.env.USERNAME || process.env.USER || '';
     if (!user) {
-      return;
+      return false;
     }
     require('child_process').execFileSync(
       'icacls',
       [filePath, '/inheritance:r', '/grant:r', `${user}:F`],
       { stdio: 'ignore', windowsHide: true, timeout: 5000 }
     );
+    return true;
   } catch {
-    /* best effort — permission tightening must never block startup */
+    return false;
   }
 }
 
@@ -645,7 +740,11 @@ function saveAuthConfig(next = {}) {
   try {
     ensureDir(path.dirname(PROXY_AUTH_FILE));
     fs.writeFileSync(PROXY_AUTH_FILE, JSON.stringify(merged, null, 2), 'utf-8');
-    restrictSecretFile(PROXY_AUTH_FILE);
+    _authConfigCache.delete(PROXY_AUTH_FILE);
+    if (!restrictSecretFile(PROXY_AUTH_FILE) && !_authConfigWarned.has('permissions')) {
+      _authConfigWarned.add('permissions');
+      console.warn(`[Proxy] Could not tighten permissions on ${PROXY_AUTH_FILE}; the auth token may be readable by other local users.`);
+    }
   } catch {
     // Read-only env fallback: keep token for current process lifecycle.
     _memoryAuthToken = String(merged.authToken || '');
@@ -654,20 +753,58 @@ function saveAuthConfig(next = {}) {
   return merged;
 }
 
-function resolvePrimaryAuthToken() {
+function resolvePrimaryAuthToken(options = {}) {
+  const strict = options.strict === true;
   const envToken = normalizeAuthToken(process.env.PROXY_AUTH_TOKEN, { allowEmpty: true });
-  if (envToken) {
+  const cfg = loadAuthConfig();
+  const sourceHint = String(process.env.KHY_PROXY_TOKEN_SOURCE || '')
+    .trim()
+    .toLowerCase();
+  const candidates = persistedAuthTokenCandidates([PROXY_AUTH_FILE, LEGACY_PROXY_AUTH_FILE]);
+  const persistedTokens = [...new Set(candidates.map((c) => c.token))];
+
+  if (strict) {
+    const error = strictAuthSourceError({ envToken, sourceHint, persistedTokens, candidates });
+    if (error) throw new Error(error);
+  }
+
+  const preferPersisted = sourceHint === 'persisted';
+
+  if (envToken && !(preferPersisted && cfg.authToken)) {
     process.env.PROXY_AUTH_TOKEN = envToken;
+    if (cfg.authToken && cfg.authToken !== envToken) {
+      _authSourceConflict = {
+        active: 'env',
+        envTokenMasked: maskToken(envToken),
+        persistedTokenMasked: maskToken(cfg.authToken),
+      };
+      if (!_authConflictWarned) {
+        _authConflictWarned = true;
+        console.warn(
+          '[Proxy] PROXY_AUTH_TOKEN differs from the persisted auth token; clients using the persisted token will get 401. ' +
+            'Unset PROXY_AUTH_TOKEN, or set KHY_PROXY_TOKEN_SOURCE=persisted to use the saved token.'
+        );
+      }
+    } else {
+      _authSourceConflict = null;
+    }
     return { token: envToken, source: 'env', generated: false };
   }
 
-  const cfg = loadAuthConfig();
   if (cfg.authToken) {
+    _authSourceConflict = envToken
+      ? {
+          active: 'persisted',
+          envTokenMasked: maskToken(envToken),
+          persistedTokenMasked: maskToken(cfg.authToken),
+        }
+      : null;
     return { token: cfg.authToken, source: 'persisted', generated: false };
   }
 
   const generated = generateAuthToken();
   saveAuthConfig({ authToken: generated });
+  _authSourceConflict = null;
   return { token: generated, source: 'generated', generated: true };
 }
 
@@ -692,15 +829,19 @@ function rotateAuthToken() {
   };
 }
 
-function getAuthStatus() {
-  const primary = resolvePrimaryAuthToken();
+function getAuthStatus(options = {}) {
+  const reveal = options.reveal === true;
+  const primary = resolvePrimaryAuthToken({ strict: options.strict === true });
   const cfg = loadAuthConfig();
   const managedTokens = normalizeManagedTokens(cfg.managedTokens);
   const authTokens = buildAuthTokenSet(primary.token, { managedTokens });
   return {
-    authToken: primary.token,
+    authToken: reveal ? primary.token : maskToken(primary.token),
     authTokenMasked: maskToken(primary.token),
+    tokenRevealed: reveal,
     source: primary.source,
+    sourceConflict: _authSourceConflict,
+    dataHome: KHY_DIR,
     generated: primary.generated,
     tokenCount: authTokens.size,
     managedTokenCount: managedTokens.length,
@@ -725,9 +866,8 @@ function buildAuthTokenSet(primaryToken, { managedTokens = [] } = {}) {
     if (row.enabled === false) {
       continue;
     }
-    const n = normalizeAuthToken(row.token, { allowEmpty: true });
-    if (n) {
-      tokens.add(n);
+    if (row.tokenHash) {
+      tokens.add(`${MANAGED_TOKEN_HASH_PREFIX}${row.tokenHash}`);
     }
   }
   return tokens;
@@ -749,7 +889,8 @@ function createManagedToken({ label = '', token = '', enabled = true, profileIds
     label: String(label || '')
       .trim()
       .slice(0, 120),
-    token: createdToken,
+    tokenHash: hashToken(createdToken),
+    tokenMasked: maskToken(createdToken),
     enabled: enabled !== false,
     profileIds: normalizeIdArray(profileIds),
     familyIds: normalizeIdArray(familyIds),
@@ -760,7 +901,7 @@ function createManagedToken({ label = '', token = '', enabled = true, profileIds
   saveAuthConfig({ managedTokens: rows });
   return {
     ...toManagedTokenView(entry),
-    token: entry.token,
+    token: createdToken,
   };
 }
 
@@ -815,7 +956,8 @@ function rotateManagedToken(tokenId, nextToken = '') {
   const token = normalizeAuthToken(nextToken, { allowEmpty: true }) || generateAuthToken();
   rows[idx] = {
     ...rows[idx],
-    token,
+    tokenHash: hashToken(token),
+    tokenMasked: maskToken(token),
     updatedAt: new Date().toISOString(),
   };
   saveAuthConfig({ managedTokens: rows });
@@ -974,10 +1116,21 @@ const normalizeModelId = require('./_modelIdParse').normalizeModelIdTrimQuotes;
  * Parse request body as JSON.
  * 请求体设硬上限，防止异常/恶意客户端无限累积导致 OOM/DoS。
  */
-const MAX_BODY_BYTES = 50 * 1024 * 1024; // 50MB
+const MAX_BODY_BYTES = (() => {
+  const configured = Number(process.env.KHY_GATEWAY_MAX_BODY_BYTES);
+  return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 50 * 1024 * 1024;
+})(); // default 50MB, overridable via KHY_GATEWAY_MAX_BODY_BYTES
 
 function parseBody(req) {
   return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length'] || 0);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+      const err = new Error('Request body too large');
+      err.statusCode = 413;
+      req.resume();
+      reject(err);
+      return;
+    }
     let data = '';
     let received = 0;
     let tooLarge = false;
@@ -1005,7 +1158,9 @@ function parseBody(req) {
         req.body = parsed;
         resolve(parsed);
       } catch {
-        reject(new Error('Invalid JSON'));
+        const err = new Error('Invalid JSON');
+        err.statusCode = 400;
+        reject(err);
       }
     });
     req.on('error', reject);
@@ -1015,16 +1170,52 @@ function parseBody(req) {
 /**
  * Send JSON response.
  */
-function sendJson(res, status, data, origin) {
+function sendJson(res, status, data, origin, extraHeaders) {
   const body = JSON.stringify(data);
-  const corsOrigin = typeof origin === 'string' && origin ? origin : '*';
+  const corsOrigin = typeof origin === 'string' && origin ? origin : 'null';
   res.writeHead(status, {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': corsOrigin,
+    Vary: 'Origin',
     'Content-Length': Buffer.byteLength(body),
+    ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}),
   });
   res.end(body);
 }
+
+/**
+ * 模型身份响应头：每次模型响应都必须带 x-khy-alias / x-khy-resolved-model，
+ * 发生替换/故障转移时带 x-khy-failover-from（阶段 3 的「已从 X 切换到 Y」同源）。
+ */
+function _identityHeaders({ requestedModel, route, result } = {}) {
+  try {
+    const mi = require('./modelIdentity');
+    const meta = (route && route.metadata) || {};
+    const raw = mi.responseIdentity({
+      requestedModel: requestedModel || meta.requestedModel || (route && route.modelId) || '',
+      routeModel: route && route.modelId,
+      servedModel: result && result.model,
+      adapterType: (result && result.actualAdapter) || (route && route.adapterKey),
+      provider: route && route.apiPoolProvider,
+    });
+    if (!raw || !raw.alias) return {};
+    const safe = (v) => String(v || '').replace(/[^\x20-\x7E]/g, '').slice(0, 256);
+    const headers = {
+      'x-khy-alias': safe(raw.alias),
+      'x-khy-resolved-model': safe(raw.resolvedModel),
+      'Access-Control-Expose-Headers': 'x-khy-resolved-model, x-khy-alias, x-khy-failover-from',
+    };
+    if (raw.failoverFrom) headers['x-khy-failover-from'] = safe(raw.failoverFrom);
+    return headers;
+  } catch {
+    return {};
+  }
+}
+
+const KHY_EXPAND_IDENTITY_HEADERS = Object.freeze({
+  'x-khy-alias': 'khy-expand',
+  'x-khy-resolved-model': 'khy-expand',
+});
 
 /**
  * Extract base64 data URLs from message content blocks and return
@@ -1513,6 +1704,7 @@ async function handleChatCompletions(req, res) {
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
       'Access-Control-Allow-Origin': resolvedCorsOrigin,
+      ..._identityHeaders({ requestedModel: model, route }),
     });
 
     const responseId = `chatcmpl-${crypto.randomUUID()}`;
@@ -1677,7 +1869,13 @@ async function handleChatCompletions(req, res) {
       const reservoirKey = makeReservoirKey('chat', route, runPrompt, runOptions);
       const cached = reservoirGet(reservoirKey);
       if (cached) {
-        return sendJson(res, 200, cached, resolvedCorsOrigin);
+        return sendJson(
+          res,
+          200,
+          cached,
+          resolvedCorsOrigin,
+          _identityHeaders({ requestedModel: model, route })
+        );
       }
 
       const result = await generateByRoute(gw, route, runPrompt, runOptions);
@@ -1744,7 +1942,13 @@ async function handleChatCompletions(req, res) {
         model: responseModel,
       });
       reservoirSet(reservoirKey, responseBody);
-      sendJson(res, 200, responseBody, resolvedCorsOrigin);
+      sendJson(
+        res,
+        200,
+        responseBody,
+        resolvedCorsOrigin,
+        _identityHeaders({ requestedModel: model, route, result })
+      );
     } catch (err) {
       sendJson(res, 500, { error: { message: err.message } }, resolvedCorsOrigin);
     }
@@ -2134,6 +2338,7 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
         'Cache-Control': 'no-cache',
         Connection: 'keep-alive',
         'Access-Control-Allow-Origin': resolvedCorsOrigin,
+        ..._identityHeaders({ requestedModel: canonical.model || body.model, route }),
       });
       try {
         const result = await generateByRoute(gw, route, runPrompt, {
@@ -2179,6 +2384,7 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
       'Access-Control-Allow-Origin': resolvedCorsOrigin,
+      ..._identityHeaders({ requestedModel: canonical.model || body.model, route }),
     });
 
     const isAnthropic = outputProtocol === PROTOCOLS.ANTHROPIC;
@@ -3001,7 +3207,13 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
       );
       const cached = reservoirGet(reservoirKey);
       if (cached) {
-        return sendJson(res, 200, cached, resolvedCorsOrigin);
+        return sendJson(
+          res,
+          200,
+          cached,
+          resolvedCorsOrigin,
+          _identityHeaders({ requestedModel: canonical.model || body.model, route })
+        );
       }
 
       const result = await generateByRoute(gw, route, runPrompt, runOptions);
@@ -3064,7 +3276,17 @@ async function handleMultiProtocol(req, res, sourceProtocol, inboundMeta = {}) {
         model: resolvedModel,
       });
       reservoirSet(reservoirKey, formatted);
-      sendJson(res, 200, formatted, resolvedCorsOrigin);
+      sendJson(
+        res,
+        200,
+        formatted,
+        resolvedCorsOrigin,
+        _identityHeaders({
+          requestedModel: canonical.model || body.model,
+          route,
+          result,
+        })
+      );
     } catch (err) {
       sendJson(res, 500, { error: { message: err.message } }, resolvedCorsOrigin);
     }
@@ -3142,7 +3364,8 @@ async function _handleExpandChatCompletions(req, res, ctx) {
         ],
         usage: result.tokenUsage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
       },
-      resolvedCorsOrigin
+      resolvedCorsOrigin,
+      { ...KHY_EXPAND_IDENTITY_HEADERS }
     );
   }
 
@@ -3152,6 +3375,7 @@ async function _handleExpandChatCompletions(req, res, ctx) {
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
     'Access-Control-Allow-Origin': resolvedCorsOrigin,
+    ...KHY_EXPAND_IDENTITY_HEADERS,
   });
 
   const sendSSE = (data) => {
@@ -3223,7 +3447,8 @@ async function _handleExpandMultiProtocol(req, res, ctx) {
         stop_sequence: null,
         usage: result.tokenUsage || { input_tokens: 0, output_tokens: 0 },
       },
-      resolvedCorsOrigin
+      resolvedCorsOrigin,
+      { ...KHY_EXPAND_IDENTITY_HEADERS }
     );
   }
 
@@ -3233,6 +3458,7 @@ async function _handleExpandMultiProtocol(req, res, ctx) {
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
     'Access-Control-Allow-Origin': resolvedCorsOrigin,
+    ...KHY_EXPAND_IDENTITY_HEADERS,
   });
 
   const sendEvent = (event, data) => {
@@ -3308,6 +3534,7 @@ async function handleListModels(req, res) {
 
   const created = Math.floor(Date.now() / 1000);
   const includeRawRelayModels = shouldExposeRawRelayModels();
+  const modelAllowlist = getModelAllowlist();
   const allModels = [];
   const seen = new Set();
   const pushModel = ({
@@ -3319,6 +3546,9 @@ async function handleListModels(req, res) {
   } = {}) => {
     const normalizedId = String(id || '').trim();
     if (!normalizedId || seen.has(normalizedId)) {
+      return;
+    }
+    if (modelAllowlist && !modelAllowlist.has(normalizedId)) {
       return;
     }
     seen.add(normalizedId);
@@ -3397,9 +3627,163 @@ async function handleListModels(req, res) {
 }
 
 /**
+ * GET /models — 模型身份目录（alias → resolvedModel 完整映射）。
+ * 与桌面选择器同源：每条是 ModelIdentity（alias/displayName/resolvedModel/provider/
+ * tier/contextWindow/updatedAt），并额外给一份 mapping 供前端 O(1) 比对缓存。
+ */
+async function handleModelIdentities(req, res) {
+  const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
+  try {
+    const gw = getGateway();
+    if (!gw.isInitialized()) {
+      await gw.init();
+    }
+    const force = new URL(req.url, 'http://localhost').searchParams.get('refresh') === '1';
+    const catalog = await require('./modelIdentityCatalog').listIdentities({ gateway: gw, force });
+    sendJson(
+      res,
+      200,
+      {
+        object: 'list',
+        updatedAt: catalog.updatedAt,
+        data: catalog.data,
+        mapping: catalog.mapping,
+      },
+      resolvedCorsOrigin
+    );
+  } catch (err) {
+    sendJson(res, 500, { error: { message: err.message || 'model identity catalog unavailable' } }, resolvedCorsOrigin);
+  }
+}
+
+/**
+ * GET /models/:alias/resolve — 返回别名当前实际路由目标；解析失败 404，不 fallback。
+ * alias 可能含 `/`（`api/stealth/crux-alpha:free`）或 `:`，路径里转义与否都接受。
+ */
+async function handleResolveModelAlias(req, res, pathnameOrAlias) {
+  const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
+  try {
+    const catalog = require('./modelIdentityCatalog');
+    let alias = '';
+    if (typeof pathnameOrAlias === 'string' && pathnameOrAlias.startsWith('/')) {
+      alias = catalog.extractAliasFromPath(pathnameOrAlias);
+    } else if (typeof pathnameOrAlias === 'string') {
+      alias = pathnameOrAlias;
+    }
+    const url = new URL(req.url, 'http://localhost');
+    if (!alias) alias = url.searchParams.get('alias') || '';
+    if (!alias) {
+      return sendJson(
+        res,
+        400,
+        { object: 'model.resolution', available: false, error: { message: 'alias required' } },
+        resolvedCorsOrigin
+      );
+    }
+    const gw = getGateway();
+    if (!gw.isInitialized()) {
+      await gw.init();
+    }
+    const resolution = await catalog.resolveAlias({
+      gateway: gw,
+      alias,
+      force: url.searchParams.get('refresh') === '1',
+    });
+    if (!resolution.available) {
+      return sendJson(
+        res,
+        404,
+        {
+          object: 'model.resolution',
+          alias: resolution.alias,
+          available: false,
+          reason: resolution.reason || 'alias_not_found',
+          error: { message: `alias '${resolution.alias}' cannot be resolved`, code: 'alias_not_resolvable' },
+        },
+        resolvedCorsOrigin
+      );
+    }
+    sendJson(res, 200, { object: 'model.resolution', ...resolution }, resolvedCorsOrigin);
+  } catch (err) {
+    sendJson(res, 500, { error: { message: err.message || 'model alias resolution failed' } }, resolvedCorsOrigin);
+  }
+}
+
+/**
+ * Probe an already-listening Khy proxy on host:port without starting a new one.
+ * Used on EACCES: Windows returns EACCES (not EADDRINUSE) when another process
+ * owns the socket, and blindly throwing makes the watchdog restart forever.
+ * @returns {Promise<{ok:boolean, health?:object}>}
+ */
+function _probeExistingProxy(host, port, timeoutMs = 900, authToken = '') {
+  return new Promise((resolve) => {
+    const h = !host || host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
+    let settled = false;
+    const done = (value) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      resolve(value);
+    };
+    let req;
+    try {
+      req = http.get(
+        {
+          host: h,
+          port,
+          path: '/health',
+          timeout: timeoutMs,
+          headers: {
+            accept: 'application/json',
+            ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+          },
+        },
+        (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (d) => {
+            body += d;
+          });
+          res.on('end', () => {
+            const unauthorized = res.statusCode === 401;
+            try {
+              const j = JSON.parse(body);
+              done({
+                ok:
+                  res.statusCode === 200 &&
+                  !!j &&
+                  (j.status === 'ok' || j.status === 'healthy'),
+                health: j,
+                unauthorized,
+                statusCode: res.statusCode,
+                body,
+              });
+            } catch {
+              done({ ok: false, unauthorized, statusCode: res.statusCode, body });
+            }
+          });
+        }
+      );
+      req.on('timeout', () => {
+        try {
+          req.destroy();
+        } catch {
+          /* ignore */
+        }
+        done({ ok: false });
+      });
+      req.on('error', () => done({ ok: false }));
+    } catch {
+      done({ ok: false });
+    }
+  });
+}
+
+/**
  * Start the proxy server.
  */
-async function start(portOrOptions) {
+async function startUnlocked(portOrOptions) {
   if (_server) {
     throw new Error('Proxy server already running');
   }
@@ -3407,14 +3791,14 @@ async function start(portOrOptions) {
   await recoverUnfinishedRequests();
 
   const requestedConfig = resolveStartConfig(portOrOptions);
-  const primaryAuth = resolvePrimaryAuthToken();
+  const primaryAuth = resolvePrimaryAuthToken({ strict: true });
   const authToken = primaryAuth.token;
   const cfg = loadAuthConfig();
   const authTokens = buildAuthTokenSet(authToken, { managedTokens: cfg.managedTokens });
 
   // Log token source on start for IDE/client configuration.
   if (primaryAuth.generated) {
-    console.log(`[Proxy] Auto-generated auth token: ${authToken}`);
+    console.log(`[Proxy] Auto-generated auth token: ${maskToken(authToken)}`);
     console.log('[Proxy] Token has been persisted at ~/.khy/proxy_server_auth.json');
   } else if (primaryAuth.source === 'persisted') {
     console.log(`[Proxy] Using persisted auth token: ${maskToken(authToken)}`);
@@ -3423,6 +3807,7 @@ async function start(portOrOptions) {
   }
 
   const requestHandler = async (req, res) => {
+    _gatewayStats.totalRequests += 1;
     // Resolve CORS origin once at entry (env-allowlist → loopback fallback → null).
     const resolvedCorsOrigin = resolveProxyCorsOrigin(req.headers.origin);
     const requestUrl = new URL(req.url, 'http://localhost');
@@ -3435,6 +3820,7 @@ async function start(portOrOptions) {
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key, x-goog-api-key',
         'Access-Control-Max-Age': '86400',
+        Vary: 'Origin',
       });
       return res.end();
     }
@@ -3448,11 +3834,12 @@ async function start(portOrOptions) {
     const liveTokens = buildAuthTokenSet(livePrimary.token, {
       managedTokens: liveCfg.managedTokens,
     });
-    const queryKey = String(
-      new URL(req.url, 'http://localhost').searchParams.get('key') || ''
-    ).trim();
+    const queryKey = parseBoolean(process.env.KHY_ALLOW_QUERY_TOKEN, false)
+      ? String(new URL(req.url, 'http://localhost').searchParams.get('key') || '').trim()
+      : '';
     const presented = bearer || apiKey || queryKey;
-    if (!presented || !liveTokens.has(presented)) {
+    if (!presented || !tokenMatches(presented, liveTokens)) {
+      _gatewayStats.unauthorized += 1;
       return sendJson(
         res,
         401,
@@ -3472,7 +3859,7 @@ async function start(portOrOptions) {
     );
     req._khyManagedToken = presented === livePrimary.token || internalTokens.has(presented)
       ? null
-      : (liveCfg.managedTokens.find((row) => row.token === presented) || null);
+      : findManagedTokenByPresented(liveCfg.managedTokens, presented);
 
     // Strip real client IP from incoming request before processing
     delete req.headers['x-forwarded-for'];
@@ -3525,6 +3912,37 @@ async function start(portOrOptions) {
       req._khyQuotaCustomer = enforcement.customer || null;
     }
 
+    // Per-token guard: a fixed one-minute rate window plus an in-flight cap.
+    // 0 disables either half; defaults are 600 req/min and 64 concurrent.
+    const inflightLimit = (() => {
+      const n = Number(process.env.KHY_GATEWAY_MAX_INFLIGHT_PER_TOKEN);
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 64;
+    })();
+    const permit = isGenerationRequest
+      ? _tokenGuard.acquire(presented, {
+          rateLimit: rateLimitPerMinute(),
+          inflightLimit,
+        })
+      : { ok: true, retryAfterMs: 0 };
+    if (!permit.ok) {
+      _gatewayStats.rateLimited += 1;
+      return sendJson(
+        res,
+        429,
+        {
+          error: {
+            type: 'rate_limit_error',
+            message:
+              permit.reason === 'inflight'
+                ? `Too many concurrent requests for this token (limit ${inflightLimit})`
+                : 'Per-token request rate limit exceeded',
+          },
+        },
+        resolvedCorsOrigin,
+        { 'Retry-After': String(Math.max(1, Math.ceil(permit.retryAfterMs / 1000))) }
+      );
+    }
+
     try {
       if (req.method === 'POST' && pathname === '/v1/chat/completions') {
         await handleChatCompletions(req, res);
@@ -3541,8 +3959,12 @@ async function start(portOrOptions) {
         await handleMultiProtocol(req, res, PROTOCOLS.CODEX);
       } else if (req.method === 'GET' && pathname === '/v1/models') {
         await handleListModels(req, res);
+      } else if (req.method === 'GET' && pathname === '/models') {
+        await handleModelIdentities(req, res);
+      } else if (req.method === 'GET' && /^\/models\/.+\/resolve$/.test(pathname)) {
+        await handleResolveModelAlias(req, res, pathname);
       } else if (req.method === 'POST' && pathname === '/internal/shutdown') {
-        if (presented !== livePrimary.token) {
+        if (!tokenMatches(presented, new Set([livePrimary.token]))) {
           return sendJson(res, 403, { error: { message: 'Only the primary gateway token may request shutdown' } }, resolvedCorsOrigin);
         }
         const requestedBootId = String(req.headers['x-khy-proxy-boot-id'] || '');
@@ -3561,7 +3983,16 @@ async function start(portOrOptions) {
             bootId: _bootId,
             adapters: PUBLIC_ADAPTERS,
             protocols: protocolConverter.getSupportedProtocols(),
-            runtime: _runtime || buildRuntimeStatus(activeConfig, authToken),
+            activeRequests: _tokenGuard.activeCount(),
+            uptimeMs: Date.now() - _gatewayStats.startedAt,
+            requests: {
+              total: _gatewayStats.totalRequests,
+              unauthorized: _gatewayStats.unauthorized,
+              rateLimited: _gatewayStats.rateLimited,
+              serverErrors: _gatewayStats.serverErrors,
+            },
+            authTokenSourceConflict: !!_authSourceConflict,
+            runtime: _runtime || runtimeIdentity(buildRuntimeStatus(activeConfig, authToken)),
             reservoir: {
               enabled: r.enabled,
               size: _reservoir.size,
@@ -3599,6 +4030,7 @@ async function start(portOrOptions) {
     } catch (err) {
       // parseBody 超限等带 statusCode 的错误按其真实状态码返回（如 413）。
       const status = (err && err.statusCode) || 500;
+      if (status >= 500) _gatewayStats.serverErrors += 1;
       sendJson(
         res,
         status,
@@ -3609,12 +4041,65 @@ async function start(portOrOptions) {
         ),
         resolvedCorsOrigin
       );
+    } finally {
+      if (isGenerationRequest) _tokenGuard.release(presented);
     }
   };
 
   let activeConfig = cloneStartConfig(requestedConfig);
   let localHttpServer = null;
   let localHttpsServer = null;
+
+  // 端口冲突（EACCES / EADDRINUSE）时先探测该端口是否已有健康 Khy 代理：
+  // 有 → 收养并返回，绝不再起重复实例（历史 60 次 EACCES 的根因）。
+  const tryAdoptExisting = async (bindHost, bindPort) => {
+    const probeHost =
+      !bindHost || bindHost === '0.0.0.0' || bindHost === '::' ? '127.0.0.1' : bindHost;
+    const existing = await _probeExistingProxy(probeHost, bindPort, 1500, authToken);
+    if (existing.unauthorized) {
+      if (/khy/i.test(String(existing.body || ''))) {
+        throw new Error(
+          `Gateway port ${probeHost}:${bindPort} is already served by a Khy gateway that rejects this auth token. ` +
+            'Refusing to start a duplicate instance: use the running gateway, stop it, or align PROXY_AUTH_TOKEN with its saved token.'
+        );
+      }
+      return null;
+    }
+    if (!existing.ok) {
+      return null;
+    }
+    const existingHome = existing.health?.runtime?.dataHome;
+    if (existingHome && !sameDataHome(existingHome, KHY_DIR)) {
+      throw new Error(
+        `Gateway port ${probeHost}:${bindPort} belongs to another Khy data home (${existingHome}); this process uses ${KHY_DIR}. ` +
+          'Refusing to start a duplicate instance.'
+      );
+    }
+    const adoptedRuntime = runtimeIdentity(
+      existing.health && existing.health.runtime
+        ? existing.health.runtime
+        : buildRuntimeStatus(activeConfig, authToken)
+    );
+    _runtime = adoptedRuntime;
+    console.warn(
+      `[Proxy] Port ${bindHost}:${bindPort} is already served by a live Khy proxy; adopting it instead of starting a duplicate.`
+    );
+    return {
+      port: bindPort,
+      host: bindHost,
+      mode: 'http-only',
+      http: { enabled: true, host: bindHost, port: bindPort, url: `http://${probeHost}:${bindPort}` },
+      https: null,
+      endpoint: `http://${probeHost}:${bindPort}`,
+      alreadyRunning: true,
+      adopted: true,
+      authToken,
+      authTokenMasked: maskToken(authToken),
+      generatedToken: primaryAuth.generated,
+      authTokenSource: primaryAuth.source,
+      tokenCount: authTokens.size,
+    };
+  };
 
   for (let attempt = 0; attempt <= PORT_RETRY_LIMIT; attempt += 1) {
     localHttpServer = activeConfig.http.enabled ? http.createServer(requestHandler) : null;
@@ -3641,9 +4126,23 @@ async function start(portOrOptions) {
       if (err?.code === 'EACCES' && err?.syscall === 'listen') {
         const bindHost = err.address || activeConfig.host;
         const bindPort = err.port || (activeConfig.http.enabled ? activeConfig.http.port : activeConfig.https.port);
+        // Windows 在端口已被另一进程独占时可能返回 EACCES 而不是 EADDRINUSE。
+        // 先探测该端口上是否已经有一个健康的 Khy 代理：有 → 收养它。
+        const adopted = await tryAdoptExisting(bindHost, bindPort);
+        if (adopted) {
+          return adopted;
+        }
         err.message = `Gateway bind denied (EACCES): the operating system refused ${bindHost}:${bindPort}; this does not prove the port is occupied. Check Windows excluded TCP port ranges, the configured bind address, and endpoint-security policy.`;
       }
       if (err?.code === 'EADDRINUSE' && attempt < PORT_RETRY_LIMIT) {
+        // 同端口的健康 Khy 代理已存在 → 收养，不要递增到 9101 形成双实例。
+        const bindHost = err.address || activeConfig.host;
+        const bindPort =
+          err.port || (activeConfig.http.enabled ? activeConfig.http.port : activeConfig.https.port);
+        const adopted = await tryAdoptExisting(bindHost, bindPort);
+        if (adopted) {
+          return adopted;
+        }
         const httpPort = activeConfig.http.enabled ? activeConfig.http.port : '-';
         const httpsPort = activeConfig.https.enabled ? activeConfig.https.port : '-';
         console.warn(
@@ -3664,7 +4163,7 @@ async function start(portOrOptions) {
   _httpsServer = localHttpsServer;
   _server = _httpServer || _httpsServer;
   _runtimeStartedAt = Date.now();
-  _runtime = buildRuntimeStatus(activeConfig, authToken);
+  _runtime = runtimeIdentity(buildRuntimeStatus(activeConfig, authToken));
   writeRuntimeStatus(_runtime);
   startRuntimeHeartbeat();
 
@@ -3680,6 +4179,27 @@ async function start(portOrOptions) {
     authTokenSource: primaryAuth.source,
     tokenCount: authTokens.size,
   };
+}
+
+/**
+ * Start the proxy under the shared cross-process single-flight lock.
+ * Callers that already hold the lock (desktop ensureProxyRunning) set
+ * KHY_PROXY_START_LOCK_HELD=1 in the child/parent environment.
+ */
+async function start(portOrOptions) {
+  if (parseBoolean(process.env.KHY_PROXY_START_LOCK_HELD, false)) {
+    return startUnlocked(portOrOptions);
+  }
+  const { acquireProxyStartLock } = require('../../utils/proxyStartLock');
+  const lock = await acquireProxyStartLock({
+    dataHome: KHY_DIR,
+    log: (line) => console.log(line),
+  });
+  try {
+    return await startUnlocked(portOrOptions);
+  } finally {
+    lock.release();
+  }
 }
 
 /**
@@ -3723,7 +4243,7 @@ function getRuntimeStatus() {
   }
   try {
     const fallback = resolveStartConfig({ port: getPort() });
-    return buildRuntimeStatus(fallback, resolvePrimaryAuthToken().token);
+    return runtimeIdentity(buildRuntimeStatus(fallback, resolvePrimaryAuthToken().token));
   } catch {
     return {
       mode: 'http-only',
@@ -3748,8 +4268,11 @@ function getRuntimeStatus() {
   }
 }
 
-// SIGTERM handler for graceful shutdown
-process.on('SIGTERM', async () => {
+// SIGTERM handler for graceful shutdown (once per process even when the module
+// is re-required by tests or multiple entry points).
+if (!process.__khyProxySigtermHandlerInstalled) {
+  process.__khyProxySigtermHandlerInstalled = true;
+  process.on('SIGTERM', async () => {
   // drain: stop() closes HTTP/HTTPS servers, waiting for connections to drain
   // db: close database connections managed by aiManagementServer, no direct db access
   if (isRunning()) {
@@ -3757,13 +4280,16 @@ process.on('SIGTERM', async () => {
     await stop();
     process.exit(0);
   }
-});
+  });
+}
 
 module.exports = {
   start,
   stop,
   // Exposed for unit tests (codex/Responses streaming golden-sequence asserts).
   handleMultiProtocol,
+  handleModelIdentities,
+  handleResolveModelAlias,
   isRunning,
   getPort,
   getRuntimeStatus,
@@ -3776,4 +4302,6 @@ module.exports = {
   deleteManagedToken,
   rotateManagedToken,
   normalizeAuthToken,
+  // Exposed for port-conflict adoption tests (read-only health probe).
+  _probeExistingProxy,
 };

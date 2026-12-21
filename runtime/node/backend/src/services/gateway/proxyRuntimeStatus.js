@@ -81,6 +81,7 @@ function buildRuntimePayload(runtime, startedAt = 0) {
     httpsOnly: runtime?.https?.enabled === true && runtime?.http?.enabled !== true,
     mode: runtime?.mode || 'http-only',
     endpoint: resolveRuntimeEndpoint(runtime),
+    dataHome: runtime?.dataHome || '',
     startedAt: startedAt || Date.now(),
     heartbeatAt: Date.now(),
     updatedAt: Date.now(),

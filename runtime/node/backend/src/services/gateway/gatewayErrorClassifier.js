@@ -90,6 +90,21 @@ function classifyError(status, message = '') {
 
   // Status code short-circuits (gateway-specific: base classifier has no bare-code matches)
   if (status === 400) {
+    // 形状不匹配的 400 是**模型级**错误:上游明说「这个模型不能这么调」(实测
+    // commandcode.ai 免费池:`Model "claude-opus-4-8" must be called via
+    // /provider/v1/messages (Anthropic Messages shape).` code=unsupported_model)。
+    // 归成 bad_request 会把冷却记在整条通道上,同池健康模型被连坐;归成
+    // model_not_found 则按模型收窄(modelNotFoundCooldownScope)且触发
+    // dead-endpoint 放宽,auto 重排当轮就能换到形状可用的模型。判据与
+    // multiFreeService._errMeansModelShapeUnsupported 同口径(2026-12-15),只认
+    // 上游报文明确点名,不猜。
+    const _shapeMsg = String(message || '');
+    if (
+      _shapeMsg.toLowerCase().includes('unsupported_model') ||
+      (/must be called via/i.test(_shapeMsg) && /messages/i.test(_shapeMsg))
+    ) {
+      return 'model_not_found';
+    }
     return 'bad_request';
   }
   if (status === 408 || status === 504) {

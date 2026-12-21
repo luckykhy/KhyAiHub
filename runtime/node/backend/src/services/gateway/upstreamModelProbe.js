@@ -156,8 +156,8 @@ function buildHeaders(apiKey, apiFormat) {
  * @returns {Promise<Array<{id:string, contextWindow:number, maxOutputTokens?:number}>|null>}
  *   Reported models, or null when the probe could not be completed.
  */
-async function fetchUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxyUrl } = {}) {
-  const probe = await probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxyUrl });
+async function fetchUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxyUrl, listQuery } = {}) {
+  const probe = await probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxyUrl, listQuery });
   // null = 探测没跑成（网络/超时/非 2xx），[] = 跑成了但上游没报模型。两者语义
   // 不同，故保留区分 —— 零臆造是这个模块的承诺。
   return probe.ok ? probe.models : null;
@@ -172,7 +172,15 @@ async function fetchUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxy
  *
  * @returns {Promise<{ok:boolean, status:number, models:Array, error:string}>}
  */
-async function probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxyUrl } = {}) {
+async function probeUpstreamModels({
+  baseUrl,
+  endpoint,
+  apiKey,
+  apiFormat,
+  proxyUrl,
+  timeoutMs,
+  listQuery,
+} = {}) {
   const base = endpoint || baseUrl;
   if (!base || !apiKey) {
     return { ok: false, status: 0, models: [], error: 'missing_endpoint_or_key' };
@@ -180,7 +188,11 @@ async function probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxy
   const format = String(apiFormat || 'openai')
     .trim()
     .toLowerCase();
-  const url = buildModelsUrl(base, format);
+  let url = buildModelsUrl(base, format);
+  if (url && listQuery) {
+    const q = String(listQuery).trim().replace(/^[?&]+/, '');
+    if (q) url += (url.includes('?') ? '&' : '?') + q;
+  }
   if (!url) {
     return { ok: false, status: 0, models: [], error: 'invalid_endpoint' };
   }
@@ -204,7 +216,13 @@ async function probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxy
           signal,
           ...(dispatcher ? { dispatcher } : {}),
         }),
-      { timeoutMs: PROBE_TIMEOUT_MS, operation: 'upstreamModelProbe' }
+      {
+        timeoutMs:
+          Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
+            ? Number(timeoutMs)
+            : PROBE_TIMEOUT_MS,
+        operation: 'upstreamModelProbe',
+      }
     );
     if (!resp) {
       return { ok: false, status: 0, models: [], error: 'no_response' };
@@ -241,6 +259,20 @@ async function probeUpstreamModels({ baseUrl, endpoint, apiKey, apiFormat, proxy
             0;
           if (maxOut > 0) {
             entry.maxOutputTokens = maxOut;
+          }
+          // 保留 Command Code client 目录的计划/免费层级元数据（badge/pricing）：
+          // 免费/付费分档与「免费模型完整」都靠它，不靠猜模型名。
+          if (m.display && typeof m.display === 'object' && m.display.badge) {
+            entry.badge = String(m.display.badge);
+          }
+          if (m.pricing && typeof m.pricing === 'object') {
+            entry.pricing = m.pricing;
+          }
+          if (m.hidden === true) {
+            entry.hidden = true;
+          }
+          if (m.minimumPlan) {
+            entry.minimumPlan = String(m.minimumPlan);
           }
           return entry;
         }),
