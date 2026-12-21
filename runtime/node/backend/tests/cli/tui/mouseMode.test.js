@@ -4,14 +4,18 @@ const test = require('node:test');
 const assert = require('node:assert');
 const mm = require('../../../src/cli/tui/mouseMode');
 
-test('mouseMode defaults to terminal; explicit env opts into app', () => {
-  assert.equal(mm.initialMouseMode({}), 'terminal');
+test('mouseMode defaults to app (in-app viewport owns the wheel); explicit env can opt back', () => {
+  assert.equal(mm.initialMouseMode({}), 'app');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE_MODE: 'app' }), 'app');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE_MODE: 'terminal' }), 'terminal');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE: 'click' }), 'app');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE: 'off' }), 'terminal');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE_MODE: 'app', KHY_MOUSE: 'off' }), 'app');
   assert.equal(mm.initialMouseMode({ KHY_MOUSE_BUTTONS: '1' }), 'app');
+});
+
+test('mouseMode: a bare KHY_MOUSE_BUTTONS=0 restores the terminal-owned wheel', () => {
+  assert.equal(mm.initialMouseMode({ KHY_MOUSE_BUTTONS: '0' }), 'terminal');
 });
 
 test('toggle and footer labels', () => {

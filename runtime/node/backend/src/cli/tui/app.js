@@ -6,6 +6,10 @@ const React = require('react');
 
 const inkRuntime = require('./inkRuntime');
 
+// Same single source as the TUI width budget and scrollbackPreserve's tailcut:
+// CJK/emoji-aware, ANSI-stripped. Module-level so startInkApp's line ratchet stays flat.
+const _measureWidth = (s) => require('../formatters').displayWidth(s);
+
 // ── Alternate-screen restore bookkeeping (P0-6) ────────────────────────────
 // Mounting writes ?1049h only when KHY_ALT_SCREEN is explicitly enabled
 // (the default terminal mode stays on the primary screen). Every exit path — clean
@@ -238,31 +242,14 @@ async function startInkApp(options = {}) {
       // 保证不滚屏;rows 取不到(部分 Windows 终端报 0)→ 叶子侧不切,逐字节回退。
       getRows: () => process.stdout.rows,
       getColumns: () => process.stdout.columns,
-      measureWidth: (s) => require('../formatters').displayWidth(s),
+      measureWidth: _measureWidth,
     }
   );
-  const _tuiStdout = new Proxy(_realOut, {
-    get(target, prop) {
-      if (prop === 'write') {
-        return function (chunk, ...rest) {
-          const normalized = _clearNormalizer.write(scrollbackPreserve.normalizeFrameErase(chunk));
-          const frame = typeof normalized === 'string' ? normalized : String(normalized || '');
-          // 注意末项 ED0:win32 的 clearTerminal 已被 scrollbackPreserve 改写成 `\x1b[H\x1b[J`,
-          // 若只匹配 2J/3J,全屏重绘时右栏不会重画 → 看板留残影。
-          // eslint-disable-next-line no-control-regex
-          const forceRailPaint = /\n|\r|\x1b\[2J|\x1b\[3J|\x1b\[J/.test(frame);
-          let pre = '';
-          let rail = '';
-          try { pre = sidebarRail.clearBytes(forceRailPaint); } catch { pre = ''; } // 辅助 UI,永不拖垮渲染
-          try { rail = sidebarRail.paintBytes(forceRailPaint); } catch { rail = ''; }
-          // 闸内代写:收集叶只收非 ink 的写,帧必须透传。
-          const out = (pre || rail) ? pre + normalized + rail : normalized;
-          return inkWriteGate.runInkWrite(() => target.write(out, ...rest));
-        };
-      }
-      const v = Reflect.get(target, prop, target);
-      return typeof v === 'function' ? v.bind(target) : v; // bind back to real stdout — avoid `this` drift
-    },
+  const _tuiStdout = require('./tuiStdoutProxy').createTuiStdout(_realOut, {
+    clearNormalizer: _clearNormalizer,
+    scrollbackPreserve,
+    sidebarRail,
+    inkWriteGate,
   });
 
   // Optional legacy bottom anchor (KHY_TUI_ANCHOR_BOTTOM, default off). The

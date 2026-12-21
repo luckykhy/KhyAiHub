@@ -173,6 +173,23 @@ try {
 } catch {
   _mouse = null;
 }
+// App-mode tracking is only enabled on a recognised terminal; unknown terminals
+// must never receive X10 mouse bytes (they would land as literal input text).
+// Module-level so App()'s line ratchet stays flat.
+function _appMouseAllowed(mode) {
+  return mode === _mouseMode.MODES.APP && !!_mouse &&
+    _mouse.mouseButtonsEnabled(process.env, process.platform, { hasWheelConsumer: true });
+}
+
+// Unknown terminals cannot receive app-mode tracking (autoDetect says no), so
+// their EFFECTIVE default is terminal — report that in the footer instead of an
+// "app" label whose wheel is still terminal-owned.
+function _initialMouseMode() {
+  const wanted = _mouseMode.initialMouseMode(process.env);
+  return wanted === _mouseMode.MODES.APP && !_appMouseAllowed(wanted)
+    ? _mouseMode.MODES.TERMINAL
+    : wanted;
+}
 // 卡片点击的门控与命中纯逻辑(点击转录折叠行复用它同一份总闸判据,不新开 env 门)。
 let _cardClick = null;
 try {
@@ -1985,14 +2002,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // the query bridge speaks each assistant reply via TTS. State here only drives
   // the footer badge — the persisted setting is the single source of truth.
   const [voiceMode, setVoiceMode] = React.useState(false);
-  // Mouse ownership: terminal (default, native drag-select/scrollback) or app
-  // (tracking on, wheel -> in-app viewport, Shift+drag native selection).
-  const [mouseMode, setMouseMode] = React.useState(() => _mouseMode.initialMouseMode(process.env));
+  // Mouse ownership: app (default 2026-12-21; wheel -> in-app viewport) or
+  // terminal (native drag-select/scrollback). Unknown terminals refuse tracking.
+  const [mouseMode, setMouseMode] = React.useState(() => _initialMouseMode());
   React.useEffect(() => {
     if (!_mouse || !process.stdout || !process.stdout.isTTY) return undefined;
     try {
       process.stdout.write(
-        mouseMode === _mouseMode.MODES.APP
+        _appMouseAllowed(mouseMode)
           ? _mouse.enableBytes({ hover: false, select: false })
           : _mouse.disableBytes()
       );
