@@ -1286,6 +1286,29 @@ function _buildSessionMeta(file, data, root) {
       data.metadata && data.metadata.ownerUserId != null
         ? String(data.metadata.ownerUserId)
         : '',
+    // 会话类型（[API 测试隔离]）：只有**显式**标记为 'api_test' 的会话才会被
+    // 普通会话列表过滤掉。老快照没有这个字段 → 空串 → 一律按普通聊天处理。
+    // 判据只看这一个显式标记，绝不按标题/字数/时长猜测。
+    sessionType:
+      data.metadata && typeof data.metadata.sessionType === 'string'
+        ? data.metadata.sessionType
+        : '',
+    apiTestMarkedAt:
+      data.metadata && Number.isFinite(Number(data.metadata.apiTestMarkedAt))
+        ? Number(data.metadata.apiTestMarkedAt)
+        : 0,
+    // 归档（[智能整理]）：显式 metadata.archived === true 才从普通列表隐藏。
+    // 归档 ≠ 删除：JSONL/快照原样保留，`listArchivedSessions` 可列、可恢复。
+    archived: Boolean(data.metadata && data.metadata.archived === true),
+    archivedAt:
+      data.metadata && Number.isFinite(Number(data.metadata.archivedAt))
+        ? Number(data.metadata.archivedAt)
+        : 0,
+    // 收藏 / 置顶 / 重要：当前 UI 没有写入入口（只读识别），但智能整理的
+    // 「保护条件优先于评分」必须认这些字段 —— 未来侧栏加上入口即可自动生效。
+    starred: Boolean(data.metadata && data.metadata.starred === true),
+    pinned: Boolean(data.metadata && data.metadata.pinned === true),
+    important: Boolean(data.metadata && data.metadata.important === true),
   };
 }
 
@@ -1326,13 +1349,23 @@ function _readSessionMetaCached(file, root, seen) {
 
 /**
  * List all persisted sessions with metadata.
+ *
+ * 默认**不含**显式标记为 API 测试的会话（`metadata.sessionType === 'api_test'`）：
+ * 测试记录属于独立管理面，不能污染普通聊天列表。需要测试会话时用
+ * `listApiTestSessions()` 或 `{ includeApiTests: true }`。
+ * 老快照没有该字段 → 一律按普通聊天返回（默认行为逐字节不变）。
+ *
  * @param {object} [opts]
  * @param {number} [opts.limit=50]
- * @returns {Array<{ sessionId: string, title: string, model: string, messageCount: number, updatedAt: number, projectDir: string, cwd: string, sourceType: string, sourceId: string }>}
+ * @param {boolean} [opts.includeApiTests=false] 是否把 API 测试会话也列出来
+ * @param {boolean} [opts.includeArchived=false] 是否把已归档会话也列出来
+ * @returns {Array<{ sessionId: string, title: string, model: string, messageCount: number, updatedAt: number, projectDir: string, cwd: string, sourceType: string, sourceId: string, sessionType: string }>}
  */
 function listPersistedSessions(opts = {}) {
   const root = _sessionsDir();
   const limit = opts.limit || 50;
+  const includeApiTests = opts.includeApiTests === true;
+  const includeArchived = opts.includeArchived === true;
 
   const files = _collectSnapshotFiles();
   if (files.length === 0) {
@@ -1344,6 +1377,14 @@ function listPersistedSessions(opts = {}) {
   for (const file of files) {
     const meta = _readSessionMetaCached(file, root, seen);
     if (meta) {
+      if (!includeApiTests && meta.sessionType === 'api_test') {
+        continue;
+      }
+      // 归档 = 显式状态（metadata.archived）。默认从普通列表隐藏，但会话
+      // 文件与消息一条不动；归档列表走 listArchivedSessions。
+      if (!includeArchived && meta.archived === true) {
+        continue;
+      }
       // Fresh object per call, as before the cache — callers may mutate rows.
       sessions.push(Object.assign({}, meta));
     }
@@ -1362,7 +1403,201 @@ function listPersistedSessions(opts = {}) {
 }
 
 /**
- * Delete a persisted session.
+ * 列出显式标记为 API 测试的历史会话（新→旧）。
+ * 与 `listPersistedSessions` 共用同一份快照解析缓存，不另读一遍盘。
+ *
+ * @param {number} [limit=200]
+ * @returns {Array<object>}
+ */
+function listApiTestSessions(limit = 200) {
+  const safeLimit = Number(limit) > 0 ? Math.min(Number(limit), 1000) : 200;
+  const root = _sessionsDir();
+  const files = _collectSnapshotFiles();
+  if (files.length === 0) return [];
+  const seen = new Set();
+  const sessions = [];
+  for (const file of files) {
+    const meta = _readSessionMetaCached(file, root, seen);
+    if (meta && meta.sessionType === 'api_test') {
+      sessions.push(Object.assign({}, meta));
+    }
+  }
+  if (_sessionMetaCache.size !== seen.size) {
+    for (const key of Array.from(_sessionMetaCache.keys())) {
+      if (!seen.has(key)) _sessionMetaCache.delete(key);
+    }
+  }
+  sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+  return sessions.slice(0, safeLimit);
+}
+
+/**
+ * 显式把一条历史会话标记为 API 测试（移入测试管理面，从普通列表隐藏）。
+ * 只写快照 metadata，不动 JSONL 正文、不改 sessionId、不移动文件。
+ *
+ * @param {string} sessionId
+ * @param {object} [extra] 附加到 metadata.apiTest 的信息（供应商/模型/原因等）
+ * @returns {boolean}
+ */
+function markSessionAsApiTest(sessionId, extra = {}) {
+  return updateSessionMetadata(
+    sessionId,
+    {
+      sessionType: 'api_test',
+      apiTestMarkedAt: Date.now(),
+      apiTest: extra && typeof extra === 'object' ? extra : {},
+    },
+    { touchUpdatedAt: false },
+  );
+}
+
+/**
+ * 取消 API 测试标记（恢复为普通聊天）。写回 'chat' 而不是删键：
+ * 只加字段、不删字段，旧读取方（只认 'api_test'）行为不变。
+ * @param {string} sessionId
+ * @returns {boolean}
+ */
+function unmarkSessionAsApiTest(sessionId) {
+  return updateSessionMetadata(
+    sessionId,
+    {
+      sessionType: 'chat',
+      apiTestMarkedAt: 0,
+      apiTest: {},
+    },
+    { touchUpdatedAt: false },
+  );
+}
+
+/**
+ * 列出已归档的历史会话（新→旧）。归档是**元数据状态**，不是删除、也不是移动
+ * 文件：`restoreSession` / JSONL 正文全部原样。与普通列表共用快照解析缓存。
+ *
+ * @param {number} [limit=500]
+ * @returns {Array<object>}
+ */
+function listArchivedSessions(limit = 500) {
+  const safeLimit = Number(limit) > 0 ? Math.min(Number(limit), 5000) : 500;
+  const root = _sessionsDir();
+  const files = _collectSnapshotFiles();
+  if (files.length === 0) return [];
+  const seen = new Set();
+  const sessions = [];
+  for (const file of files) {
+    const meta = _readSessionMetaCached(file, root, seen);
+    if (meta && meta.archived === true) {
+      sessions.push(Object.assign({}, meta));
+    }
+  }
+  if (_sessionMetaCache.size !== seen.size) {
+    for (const key of Array.from(_sessionMetaCache.keys())) {
+      if (!seen.has(key)) _sessionMetaCache.delete(key);
+    }
+  }
+  sessions.sort((a, b) => (b.archivedAt || b.updatedAt) - (a.archivedAt || a.updatedAt));
+  return sessions.slice(0, safeLimit);
+}
+
+/**
+ * 归档一条会话：写 metadata.archived/archivedAt，不动消息、不移动文件。
+ * 普通列表默认不再显示它；`unarchiveSession` 可随时恢复。
+ *
+ * @param {string} sessionId
+ * @param {object} [extra] 附加审计信息（如整理来源）
+ * @returns {boolean}
+ */
+function archiveSession(sessionId, extra = {}) {
+  return updateSessionMetadata(
+    sessionId,
+    {
+      archived: true,
+      archivedAt: Date.now(),
+      archivedBy: extra && typeof extra === 'object' ? extra : {},
+    },
+    { touchUpdatedAt: false },
+  );
+}
+
+/**
+ * 取消归档（恢复为普通聊天）。写回 false/0 而不是删键：只加字段、不删字段，
+ * 旧读取方（只认 archived===true）行为不变。
+ * @param {string} sessionId
+ * @returns {boolean}
+ */
+function unarchiveSession(sessionId) {
+  return updateSessionMetadata(
+    sessionId,
+    {
+      archived: false,
+      archivedAt: 0,
+      archivedBy: {},
+    },
+    { touchUpdatedAt: false },
+  );
+}
+
+/**
+ * 按需读取一条会话的消息，供智能整理扫描使用（只读）。
+ *
+ * 与 `restoreSession` 的区别：不重建 parentUuid 链、不读快照里的产物字段，
+ * 只按行顺序解析 JSONL 前 maxMessages 条；JSONL 不存在时退回快照 messages。
+ * 返回的条数由调用方限制，保证「不一次性把全部消息加载到前端」。
+ *
+ * @param {string} sessionId
+ * @param {{maxMessages?: number}} [opts]
+ * @returns {{messages: Array<object>, totalLines: number, truncated: boolean, source: string}}
+ */
+function readSessionForScan(sessionId, opts = {}) {
+  const maxMessages = Math.max(1, Math.min(1000, Number(opts.maxMessages) || 200));
+  const jsonlFile = _jsonlPath(sessionId);
+  try {
+    if (fs.existsSync(jsonlFile)) {
+      const raw = fs.readFileSync(jsonlFile, 'utf-8');
+      const lines = raw.split('\n');
+      const messages = [];
+      let totalLines = 0;
+      for (const line of lines) {
+        if (!line) continue;
+        totalLines += 1;
+        if (messages.length >= maxMessages) continue;
+        try {
+          const entry = JSON.parse(line);
+          if (entry && typeof entry === 'object') {
+            messages.push({
+              role: entry.role,
+              content: entry.content,
+              timestamp: entry.timestamp,
+              _toolCalls: entry._toolCalls,
+              attachments: entry.attachments,
+            });
+          }
+        } catch {
+          /* 跳过损坏行：扫描是建议器，不为一行坏数据阻断整次 */
+        }
+      }
+      return {
+        messages,
+        totalLines,
+        truncated: totalLines > messages.length,
+        source: 'jsonl',
+      };
+    }
+    // 没有 JSONL：退回快照正文（旧会话可能只有 .json）。
+    const snap = JSON.parse(fs.readFileSync(_filePath(sessionId), 'utf-8'));
+    const all = Array.isArray(snap.messages) ? snap.messages : [];
+    return {
+      messages: all.slice(0, maxMessages),
+      totalLines: all.length,
+      truncated: all.length > maxMessages,
+      source: 'json',
+    };
+  } catch {
+    return { messages: [], totalLines: 0, truncated: false, source: 'none' };
+  }
+}
+
+/**
+ * 删除持久化会话（**硬删除**，不可恢复）。
  * @param {string} sessionId
  * @returns {boolean}
  */
@@ -1417,6 +1652,18 @@ function renameSession(sessionId, newTitle) {
   data.title = String(newTitle == null ? '' : newTitle)
     .trim()
     .slice(0, 200);
+  // 手动改名标记：后续自动标题（终端/桌面续写时按首条用户消息重新生成）不得
+  // 再覆盖用户亲口定的标题，两端共用同一份快照。
+  const meta =
+    data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata)
+      ? { ...data.metadata }
+      : {};
+  if (data.title) {
+    meta.titleSource = 'user';
+  } else {
+    delete meta.titleSource;
+  }
+  data.metadata = meta;
   data.updatedAt = Date.now();
 
   try {
@@ -1481,9 +1728,11 @@ function loadSessionMeta(sessionId) {
  *
  * @param {string} sessionId
  * @param {object} patch - shallow-merged into the snapshot's `metadata`
+ * @param {{touchUpdatedAt?: boolean}} [opts] touchUpdatedAt=false 时保留原 updatedAt
+ *   （归档/标记这类**整理元数据**不该让会话假装「刚聊过」）
  * @returns {boolean} true if a snapshot was found and updated
  */
-function updateSessionMetadata(sessionId, patch) {
+function updateSessionMetadata(sessionId, patch, opts = {}) {
   if (!patch || typeof patch !== 'object') {
     return false;
   }
@@ -1500,7 +1749,9 @@ function updateSessionMetadata(sessionId, patch) {
   }
 
   data.metadata = Object.assign({}, data.metadata || {}, patch);
-  data.updatedAt = Date.now();
+  if (!opts || opts.touchUpdatedAt !== false) {
+    data.updatedAt = Date.now();
+  }
 
   try {
     _writeAtomic(file, JSON.stringify(data, null, 2));
@@ -1554,9 +1805,18 @@ function cleanupStaleSessions(olderThanMs = 7 * 24 * 60 * 60 * 1000) {
 }
 
 module.exports = {
+  // 权威会话目录（只读解析器）：桌面端文件监听等同源消费者用它定位，禁止各处再拼。
+  sessionsDir: _sessionsDir,
   persistSession,
   restoreSession,
   listPersistedSessions,
+  listApiTestSessions,
+  listArchivedSessions,
+  markSessionAsApiTest,
+  unmarkSessionAsApiTest,
+  archiveSession,
+  unarchiveSession,
+  readSessionForScan,
   deleteSession,
   renameSession,
   loadSessionMeta,

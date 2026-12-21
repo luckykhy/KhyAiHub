@@ -197,3 +197,71 @@ describe('aiContextFlow cancellation and fallback ownership', () => {
     );
   });
 });
+
+describe('aiContextFlow idle-watchdog recovery keeps pinned model', () => {
+  const originalEnv = { ...process.env };
+  const pins = {
+    preferredAdapter: 'api',
+    preferredModel: 'api:commandcode-free:stealth/crux-alpha:free',
+    strictPreferred: true,
+    userPinnedAdapter: true,
+  };
+
+  beforeEach(() => {
+    _gatewayGenerate.mockReset();
+    process.env.KHY_GATEWAY_RECOVERY_RETRIES = '1';
+    process.env.KHY_GATEWAY_RECOVERY_BASE_DELAY_MS = '1';
+    process.env.KHY_GATEWAY_THROW_FALLBACK = 'true';
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  test('watchdog timeout error is retried on the same pinned model', async () => {
+    install();
+    _gatewayGenerate
+      .mockRejectedValueOnce(
+        Object.assign(new Error('AI 网关空闲超时：45 秒，流已停滞'), {
+          code: 'KHY_WATCHDOG_TIMEOUT',
+        })
+      )
+      .mockResolvedValueOnce({ success: true, content: 'recovered' });
+
+    const pass = await run({ ...pins, onStatus: () => {} });
+    expect(pass.result.success).toBe(true);
+    expect(pass.result.content).toBe('recovered');
+    expect(_gatewayGenerate).toHaveBeenCalledTimes(2);
+    const retryOpts = _gatewayGenerate.mock.calls[1][4];
+    expect(retryOpts.preferredModel).toBe(pins.preferredModel);
+    expect(retryOpts.preferredAdapter).toBe(pins.preferredAdapter);
+    expect(retryOpts.userPinnedAdapter).toBe(true);
+  });
+
+  test('stall-like failed result (cancelled/timeout) is retried once without switching model', async () => {
+    install();
+    _gatewayGenerate
+      .mockResolvedValueOnce({ success: false, errorType: 'cancelled', content: '请求已取消' })
+      .mockResolvedValueOnce({ success: true, content: 'recovered-2' });
+
+    const pass = await run({ ...pins, onStatus: () => {} });
+    expect(pass.result.success).toBe(true);
+    expect(_gatewayGenerate).toHaveBeenCalledTimes(2);
+    const retryOpts = _gatewayGenerate.mock.calls[1][4];
+    expect(retryOpts.preferredModel).toBe(pins.preferredModel);
+    expect(retryOpts._gatewayRecoveryRetried).toBe(true);
+  });
+
+  test('user abort is still reported as cancelled without retry', async () => {
+    install();
+    const controller = new AbortController();
+    _gatewayGenerate.mockImplementation(async () => {
+      controller.abort();
+      throw Object.assign(new Error('request aborted'), { name: 'AbortError' });
+    });
+    const pass = await run({ ...pins, abortSignal: controller.signal, onStatus: () => {} });
+    expect(pass.result).toMatchObject({ success: false, errorType: 'cancelled', cancelled: true });
+    expect(_gatewayGenerate).toHaveBeenCalledTimes(1);
+  });
+});

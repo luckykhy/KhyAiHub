@@ -1,11 +1,14 @@
 'use strict';
 
-const mockFetchWithTimeout = jest.fn(async (runner) => runner({}));
 const mockInstances = [];
 const mockLocalGenerate = jest.fn();
 
 jest.mock('../src/services/fetchTimeout', () => ({
-  fetchWithTimeout: (...args) => mockFetchWithTimeout(...args),
+  buildTimeoutAbortSignal: (opts = {}) => ({
+    signal: opts.signal || new AbortController().signal,
+    refresh: () => {},
+    cleanup: () => {},
+  }),
 }));
 
 jest.mock('../src/services/multiFreeService', () => {
@@ -55,7 +58,6 @@ describe('apiAdapter key override', () => {
   beforeEach(() => {
     jest.resetModules();
     mockInstances.length = 0;
-    mockFetchWithTimeout.mockClear();
     mockLocalGenerate.mockReset();
   });
 

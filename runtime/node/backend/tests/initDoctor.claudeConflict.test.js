@@ -313,8 +313,8 @@ describe('doctor claude settings conflict detection', () => {
     expect(env.ANTHROPIC_BASE_URL).toBe('https://ai.example.com');
   });
 
-  test('fix command does not auto-modify non-khy dual auth', () => {
-    mockDoctorDependencies({
+  test('fix command auto-removes non-khy dual auth API_KEY and keeps AUTH_TOKEN', () => {
+    const harness = mockDoctorDependencies({
       settingsRaw: JSON.stringify({
         env: {
           ANTHROPIC_AUTH_TOKEN: 'sk-ext-token',
@@ -327,8 +327,11 @@ describe('doctor claude settings conflict detection', () => {
     const { fixClaudeSettingsConflict } = require('../src/cli/handlers/init');
     const result = fixClaudeSettingsConflict();
 
-    expect(result.ok).toBe(false);
-    expect(result.changed).toBe(false);
-    expect(result.detail).toContain('请手动决定');
+    expect(result.ok).toBe(true);
+    expect(result.changed).toBe(true);
+    expect(result.detail).toContain('移除冲突的 ANTHROPIC_API_KEY');
+    const parsed = JSON.parse(harness.getSettingsRaw());
+    expect(parsed.env.ANTHROPIC_AUTH_TOKEN).toBe('sk-ext-token');
+    expect(parsed.env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 });
