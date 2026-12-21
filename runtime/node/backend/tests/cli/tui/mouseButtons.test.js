@@ -20,25 +20,24 @@ const {
 } = require('../../../src/cli/tui/mouseButtons');
 
 // ── three tiers ──────────────────────────────────────────────────────────────
-test('KHY_MOUSE 三档: 未表态时按缓冲区定(备屏 → click / 主屏 → off)', () => {
-  // 备屏(默认开)里滚轮**必须**有主:不接管 = 让终端的 alternate-scroll 把滚轮
-  // 合成 ↑/↓ → arrowRouting 读成 history:previous/next → 用户看到历史回溯。
-  assert.equal(mouseTier({}), 'click', '未设置 + 备屏默认开 → click');
-  assert.equal(mouseTier({ KHY_ALT_SCREEN: '1' }), 'click');
-  assert.equal(mouseTier({ KHY_ALT_SCREEN: '0' }), 'off', '主屏幕:原生 scrollback 与拖选全保留');
+test('KHY_MOUSE 三档: 默认终端模式不接管(原生拖选/回滚); 显式 app/click 才接管', () => {
+  assert.equal(mouseTier({}), 'off', '未设置 → 终端模式(不开鼠标追踪)');
+  assert.equal(mouseTier({ KHY_ALT_SCREEN: '1' }), 'off', '进备屏本身不接管鼠标');
+  assert.equal(mouseTier({ KHY_ALT_SCREEN: '0' }), 'off');
+  assert.equal(mouseTier({ KHY_MOUSE_MODE: 'app' }), 'click', '应用模式 → click 档');
   // 显式档位永远压过默认
   assert.equal(mouseTier({ KHY_MOUSE: 'off' }), 'off');
   assert.equal(mouseTier({ KHY_MOUSE: '0' }), 'off');
   assert.equal(
     mouseTier({ KHY_MOUSE: 'off', KHY_ALT_SCREEN: '1' }),
     'off',
-    '⚠ 显式 off 必须压过备屏默认接管 —— 用户唯一的救命开关不能反向生效'
+    '⚠ 显式 off 必须压过任何默认'
   );
   assert.equal(mouseTier({ KHY_MOUSE: 'click', KHY_ALT_SCREEN: '0' }), 'click', '显式 click 不受主屏默认影响');
   assert.equal(mouseTier({ KHY_MOUSE: 'full' }), 'full');
   assert.equal(mouseTier({ KHY_MOUSE: 'click' }), 'click');
   assert.equal(mouseTier({ KHY_MOUSE: '1' }), 'click', '旧 1/on 归入 click');
-  // 调用方声明「本界面没有应用内视口能消化滚轮」→ 默认不接管(接管只会把滚轮吞掉)
+  // 调用方声明「本界面没有应用内视口能消化滚轮」→ 默认不接管
   assert.equal(mouseTier({}, { hasWheelConsumer: false }), 'off');
   assert.equal(
     mouseTier({ KHY_MOUSE: 'click' }, { hasWheelConsumer: false }),
@@ -47,10 +46,11 @@ test('KHY_MOUSE 三档: 未表态时按缓冲区定(备屏 → click / 主屏 �
   );
 });
 
-test('altScreenEnabled: 默认开,只有显式 0 关(与 app.js 写 1049h 的判据同源)', () => {
-  assert.equal(altScreenEnabled({}), true);
-  assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: '' }), true, '空串按「未表态」算');
+test('altScreenEnabled: 默认关(终端模式); 显式 1/true/on/yes 才进入', () => {
+  assert.equal(altScreenEnabled({}), false);
+  assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: '' }), false);
   assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: '1' }), true);
+  assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: 'true' }), true);
   assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: '0' }), false);
   assert.equal(altScreenEnabled({ KHY_ALT_SCREEN: ' 0 ' }), false, '去空白后再判');
 });
@@ -64,14 +64,19 @@ test('autoDetectTerminal: 未知终端不接管(兜底 false)', () => {
   assert.equal(autoDetectTerminal({ TERM: 'xterm-256color' }), true, '已知 TERM 识别');
 });
 
-test('mouseButtonsEnabled: 备屏默认接管已识别终端;未知终端 / 显式 off / 无视口 仍不接管', () => {
+test('mouseButtonsEnabled: 默认终端模式不接管; app/click 显式接管已识别终端; 未知终端仍不接管', () => {
   assert.equal(mouseButtonsEnabled({}), false, '未知终端不接管(X10 编码会污染输入框)');
-  assert.equal(mouseButtonsEnabled({ TERM: 'xterm-256color' }), true, '备屏默认接管');
-  assert.equal(mouseButtonsEnabled({ WT_SESSION: 'abc' }), true, 'Windows Terminal 实测环境');
+  assert.equal(mouseButtonsEnabled({ TERM: 'xterm-256color' }), false, '默认终端模式不接管');
+  assert.equal(mouseButtonsEnabled({ WT_SESSION: 'abc' }), false, 'Windows Terminal 默认也不接管');
   assert.equal(
-    mouseButtonsEnabled({ TERM: 'xterm-256color', KHY_ALT_SCREEN: '0' }),
-    false,
-    '主屏幕不接管:原生 scrollback + 拖选全保留'
+    mouseButtonsEnabled({ TERM: 'xterm-256color', KHY_MOUSE_MODE: 'app' }),
+    true,
+    'KHY_MOUSE_MODE=app → 应用模式接管'
+  );
+  assert.equal(
+    mouseButtonsEnabled({ WT_SESSION: 'abc', KHY_MOUSE_MODE: 'app' }),
+    true,
+    'Windows Terminal + 应用模式'
   );
   assert.equal(
     mouseButtonsEnabled({ TERM: 'xterm-256color', KHY_MOUSE: 'off' }),

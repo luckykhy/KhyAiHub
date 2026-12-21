@@ -212,6 +212,31 @@ test('_tailcutOutputToRows: columns 不可用 → 每行记 1 视觉行(宁少�
   assert.strictEqual(sp._tailcutOutputToRows(output, 4), 'L6\nL7\nL8\nL9');
 });
 
+// ── 帧高缩短时的首行残影 ─────────────────────────────────────────────────
+test('normalizeFrameErase: 变短的 Topbar 帧补一次上移清行,清掉旧行 1', () => {
+  const erase = ESC + '[2K' + ESC + '[1A' + ESC + '[2K' + ESC + '[1A' + ESC + '[2K' + ESC + '[G';
+  const payload = '  Khy · khy-os TUI\n──\n';
+  const out = sp.normalizeFrameErase(erase + payload);
+  assert.strictEqual(out, erase + ESC + '[1A' + ESC + '[2K' + payload);
+});
+
+test('normalizeFrameErase: 一次缩短多行时按差值补清行', () => {
+  const erase = ESC + '[2K' + ESC + '[1A' + ESC + '[2K' + ESC + '[1A' + ESC + '[2K' + ESC + '[G';
+  const payload = '  Khy · khy-os TUI\n';
+  const fix = ESC + '[1A' + ESC + '[2K';
+  assert.strictEqual(sp.normalizeFrameErase(erase + payload), erase + fix + fix + payload);
+});
+
+test('normalizeFrameErase: 帧未变短 / 非 Topbar 帧 / 无 erase 时逐字节不变', () => {
+  const erase = ESC + '[2K' + ESC + '[1A' + ESC + '[2K' + ESC + '[G';
+  const topbar = '  Khy · khy-os TUI\n──\n';
+  assert.strictEqual(sp.normalizeFrameErase(erase + topbar + 'x\n'), erase + topbar + 'x\n');
+  assert.strictEqual(sp.normalizeFrameErase(erase + 'legacy banner\n'), erase + 'legacy banner\n');
+  assert.strictEqual(sp.normalizeFrameErase('plain'), 'plain');
+  const buf = Buffer.from('x');
+  assert.strictEqual(sp.normalizeFrameErase(buf), buf);
+});
+
 // ── 第一/二层:直通与字节保全 ─────────────────────────────────────────────
 
 test('Buffer 输入仍工作: 返回 Buffer 且内容为归一化字节', () => {

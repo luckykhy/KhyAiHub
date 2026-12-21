@@ -43,11 +43,11 @@ const build = (msgs, opts) => buildTranscriptLines(msgs, { cols: COLS, ...(opts 
 
 test('user message: prompt marker + image count', () => {
   const out = build([{ role: 'user', content: '帮我读配置', imageCount: 2 }]);
-  assert.deepStrictEqual(out, ['❯ 帮我读配置', '  ×2']);
+  assert.deepStrictEqual(out, ['› 帮我读配置', '  ×2']);
 });
 
 test('user message without images has no attachment line', () => {
-  assert.deepStrictEqual(build([{ role: 'user', content: 'hi' }]), ['❯ hi']);
+  assert.deepStrictEqual(build([{ role: 'user', content: 'hi' }]), ['› hi']);
 });
 
 test('assistant timeline: thinking summary, tool head, answer text', () => {
@@ -113,7 +113,7 @@ test('bash command / output / empty output', () => {
 });
 
 test('error and turn-stats', () => {
-  assert.deepStrictEqual(build([{ role: 'error', content: 'boom' }]), ['✗ 错误：boom']);
+  assert.deepStrictEqual(build([{ role: 'error', content: 'boom' }]), ['│ boom']);
   // turn-stats 原样透传 content(不做任何包装)
   // T-045 主动线分区:回合统计行归 turn-stats 区,首行是 dim 标签(门控默认开)。
   assert.deepStrictEqual(build([{ role: 'turn-stats', content: '✓ 1m 30s' }]), [
@@ -129,10 +129,10 @@ test('gateway notice: collapsed counts hidden lines, showAll expands them', () =
     content: { gateway: true, content: '网关就绪', detail: '网关就绪\nA\nB' },
   };
   // T-045 主动线分区:notice 行进 notice 区,首行是 dim 标签(门控默认开)。
-  assert.deepStrictEqual(build([msg]), ['── 通知 ──', '· 网关就绪  (+2 行)']);
+  assert.deepStrictEqual(build([msg]), ['── 通知 ──', '▸ 网关就绪  (+2 行)（Enter 展开）']);
   assert.deepStrictEqual(build([msg], { showAll: true }), [
     '── 通知 ──',
-    '· 网关就绪',
+    '▸ 网关就绪',
     '  A',
     '  B',
   ]);
@@ -292,7 +292,7 @@ test('messages are separated by exactly one blank line', () => {
     { role: 'user', content: 'b' },
     { role: 'user', content: 'c' },
   ]);
-  assert.deepStrictEqual(out, ['❯ a', '', '❯ b', '', '❯ c']);
+  assert.deepStrictEqual(out, ['› a', '', '› b', '', '› c']);
 });
 
 test('messages that project to nothing do not leave a stray blank line', () => {
@@ -301,7 +301,7 @@ test('messages that project to nothing do not leave a stray blank line', () => {
     { role: 'turn-stats', content: '' },
     { role: 'user', content: 'b' },
   ]);
-  assert.deepStrictEqual(out, ['❯ a', '', '❯ b']);
+  assert.deepStrictEqual(out, ['› a', '', '› b']);
 });
 
 test('long lines are hard-wrapped at cols', () => {
@@ -337,7 +337,7 @@ test('total lines over the cap keep the tail and announce the dropped head', () 
   const out = buildTranscriptLines(msgs, { cols: COLS });
   assert.equal(out.length, TOTAL_LINE_CAP + 1);
   assert.match(out[0], /更早的 \d+ 行未载入/);
-  assert.equal(out[out.length - 1], '❯ m' + (TOTAL_LINE_CAP - 1)); // newest content survives
+  assert.equal(out[out.length - 1], '› m' + (TOTAL_LINE_CAP - 1)); // newest content survives
 });
 
 // ── defensive ─────────────────────────────────────────────────────────────
@@ -364,7 +364,7 @@ test('a message whose projection throws is skipped, the rest survive', () => {
   };
   assert.deepStrictEqual(
     build([{ role: 'user', content: 'a' }, boom, { role: 'user', content: 'b' }]),
-    ['❯ a', '', '❯ b']
+    ['› a', '', '› b']
   );
 });
 
@@ -377,7 +377,7 @@ test('a throwing injected renderer does not take the whole view down', () => {
       },
     }
   );
-  assert.deepStrictEqual(out, ['❯ a']);
+  assert.deepStrictEqual(out, ['› a']);
 });
 
 // ── 回归锚点(2026-09-16)──────────────────────────────────────────────────

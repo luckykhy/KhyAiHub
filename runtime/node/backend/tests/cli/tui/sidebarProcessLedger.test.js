@@ -54,7 +54,7 @@ test('过程段：有记录 ⇒ 出现「过程」头 + 一行摘要', () => {
   const lines = buildSidebarLines({ ...BASE_PROPS, processLedger: ledgerOf(RITUAL) });
   assert.ok(lines.some((l) => l.text === '过程'), '应有过程段标题');
   assert.ok(
-    lines.some((l) => l.text.includes('本轮过程 3 条')),
+    lines.some((l) => l.text.includes('本轮过程 · 3 步')),
     '摘要应报真实折叠数（不编数）'
   );
 });

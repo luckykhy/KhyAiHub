@@ -4,7 +4,7 @@
  * 用户消息的「形态区分」契约 —— 用户在转录里回显的那几行必须与 AI 答复一眼分得开。
  *
  * 用户回报:「输入内容应该设计和输出内容不一样的回显,否则不方便阅读」——默认的
- * 应用内 Viewport 路径此前把用户消息画成 `'❯ ' + text` 的**纯文本行**,Viewport 逐行
+ * 应用内 Viewport 路径此前把用户消息画成 `'› ' + text` 的**纯文本行**,Viewport 逐行
  * `h(Text, null, line)`,于是与 AI 的答复同色同底。
  *
  * 这里锁三条:
@@ -78,7 +78,7 @@ test('buildTranscriptLineRecords: 用户消息的每一行都带 user 角色(含
 
 test('buildTranscriptLineRecords: 消息之间的空行角色为空(不着色)', () => {
   const rec = records([{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }]);
-  assert.deepStrictEqual(rec.lines, ['❯ a', '', '❯ b']);
+  assert.deepStrictEqual(rec.lines, ['› a', '', '› b']);
   assert.deepStrictEqual(rec.roles, ['user', '', 'user']);
 });
 
