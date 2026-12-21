@@ -1,0 +1,62 @@
+[
+  {
+    "name": "01-home-80",
+    "title": "命令面板首页（分组 + 最近使用）· 80 列",
+    "query": "/",
+    "cols": 80,
+    "sel": 0,
+    "ledger": 18,
+    "painted": 19,
+    "png": true
+  },
+  {
+    "name": "02-filter-80",
+    "title": "输入 /mo 过滤（相关度排序，无分页）· 80 列",
+    "query": "/mo",
+    "cols": 80,
+    "sel": 0,
+    "ledger": 15,
+    "painted": 16,
+    "png": true
+  },
+  {
+    "name": "03-param-80",
+    "title": "参数提示模式（/mode + 空格 → 枚举取值）· 80 列",
+    "query": "/mode ",
+    "cols": 80,
+    "sel": 0,
+    "ledger": 7,
+    "painted": 8,
+    "png": true
+  },
+  {
+    "name": "04-home-160",
+    "title": "命令面板首页 · 160 列（四列在宽屏下仍固定对齐）",
+    "query": "/",
+    "cols": 160,
+    "sel": 0,
+    "ledger": 18,
+    "painted": 19,
+    "png": true
+  },
+  {
+    "name": "05-filter-160",
+    "title": "输入 /mo 过滤 · 160 列",
+    "query": "/mo",
+    "cols": 160,
+    "sel": 0,
+    "ledger": 15,
+    "painted": 16,
+    "png": true
+  },
+  {
+    "name": "06-home-80-selected",
+    "title": "首页选中第 6 条（选中行 = 浅灰底 + 加粗白字，无蓝底反色）· 80 列",
+    "query": "/",
+    "cols": 80,
+    "sel": 5,
+    "ledger": 18,
+    "painted": 19,
+    "png": true
+  }
+]
