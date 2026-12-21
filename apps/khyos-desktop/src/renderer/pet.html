@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 透明窗：这里任何一条 background 都会变成「桌宠背后的白底」，所以
+       只给 html/body 一个全透明底色，不做主题、不做启动壳。 -->
+  <meta name="color-scheme" content="light dark" />
+  <title>Khy Pet</title>
+  <style>
+    html, body, #root { height: 100%; margin: 0; background: transparent; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/pet/main.tsx"></script>
+</body>
+</html>
