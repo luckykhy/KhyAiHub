@@ -62,33 +62,34 @@ function describeTool(name, input, result, durationMs, opts = {}) {
   }
 
   const durationText = Number(durationMs) > 0 ? line.formatToolDuration(durationMs) : '';
-  // 唯一形态：一个工具恰好一行。成功把「结果量 · 耗时」放在同一行；错误把
-  // 原因放在同一行并以 ✗ 起首。没有第二行 `⎿`。
-  const glyph = status === 'error' ? '✗' : '⏺';
-  let header = [glyph, verb, target].filter(Boolean).join(' ');
-  let elbow = '';
-  if (status === 'error') {
-    const err = result && (result.error || result.message);
-    const text = typeof err === 'string' && err.trim() ? err.trim() : '失败';
-    header += ` — ${String(text).split('\n')[0]}`;
-  } else {
-    if (quantity) {
-      header += ` · ${quantity}`;
-    }
-    if (durationText) {
-      header += ` · ${durationText}`;
-    }
-    if (!quantity && !durationText && full) {
-      const norm = String(name || '')
-        .toLowerCase()
-        .replace(/[\s_-]/g, '');
-      if (!_SHELL_FAMILY.has(norm)) {
-        header += ` · ${String(full).split('\n')[0]}`;
-      }
-    }
+  // 阶段 3 唯一工具行：▸ 动作 · 目标 · 状态码 · 耗时 · 摘要 [Enter 展开]；
+  // 失败时原因另起一行缩进显示（reason 由调用方输出，不塞进头行）。
+  const statusCode =
+    result == null
+      ? ''
+      : Number.isFinite(Number(result.exitCode))
+        ? String(result.exitCode)
+        : result.statusCode != null
+          ? String(result.statusCode)
+          : status === 'error'
+            ? 'ERR'
+            : '';
+  const reason =
+    status === 'error'
+      ? String(
+          (result && (result.error || result.message)) || '失败'
+        )
+          .split('\n')[0]
+          .trim()
+      : '';
+  const summary = status === 'error' ? '' : quantity || String(full || '').split('\n')[0].trim();
+  const rest = [verb, target, statusCode, durationText, summary].filter(Boolean).join(' · ');
+  let header = `${status === 'error' ? '▸ ✗' : '▸'}${rest ? ' ' + rest : ''}`;
+  if (opts.interactive !== false) {
+    header += ' [Enter 展开]';
   }
-
-  return { status, header, elbow, verb, target, quantity, durationText };
+  const elbow = '';
+  return { status, header, elbow, verb, target, quantity, durationText, statusCode, reason };
 }
 
 // ── 经典 REPL 打印器（与 Ink 完全同一行形态）──────────────────────────────
@@ -115,9 +116,13 @@ function _paint(header, status) {
 function printResult(name, input, result, detail = '', durationMs = 0) {
   const d = describeTool(name, input, result, durationMs);
   if (d.status !== 'error' && !d.quantity && !d.durationText && detail) {
-    d.header += ` · ${String(detail).split('\n')[0]}`;
+    const head = d.header.replace(/ \[Enter 展开\]$/, '');
+    d.header = `${head} · ${String(detail).split('\n')[0]}${d.header.endsWith('[Enter 展开]') ? ' [Enter 展开]' : ''}`;
   }
   console.log(`  ${_paint(d.header, d.status)}`);
+  if (d.reason) {
+    console.log(`    ${_chalk().red(d.reason)}`);
+  }
   return true;
 }
 
