@@ -146,6 +146,7 @@ describe('proxyServer · lifecycle + config resolution', () => {
     delete process.env.PROXY_RESERVOIR_MAX_ENTRIES;
     delete process.env.PROXY_LOW_MODEL_MAX_CHARS;
     delete process.env.PROXY_LOW_TIER_MAX_TOKENS;
+    delete process.env.PROXY_MODEL_ALLOWLIST;
     delete process.env.RESPONSES_STORE_STRICT;
     delete process.env.KHY_UCB_ROUTING;
 
@@ -410,6 +411,7 @@ describe('proxyServer · HTTP route matrix', () => {
     delete process.env.PROXY_LOW_MODEL_MAX_CHARS;
     delete process.env.PROXY_LOW_TIER_MAX_TOKENS;
     delete process.env.PROXY_EXPOSE_RAW_RELAY_MODELS;
+    delete process.env.PROXY_MODEL_ALLOWLIST;
     delete process.env.PROXY_WEBSEARCH_INTERCEPT;
     delete process.env.RESPONSES_STORE_STRICT;
     delete process.env.PROXY_TOOL_DEBUG;

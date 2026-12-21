@@ -226,9 +226,9 @@ test('渲染：有头有尾、边框闭合、code 出现在首行', () => {
   const card = env.buildFailureCard({ envelope: makeEnvelope(), result: makeResult() });
   const rows = env.renderFailureCard(card, {});
   assert.ok(rows.length >= 6, '卡片不能短得不像卡');
-  assert.ok(rows[0].startsWith('┌─'), '首行必须是顶边框');
+  assert.ok(rows[0].startsWith('│ ✗'), '首行是错误块左侧红色竖条 + ✗');
   assert.ok(rows[0].includes('[MODEL_NOT_FOUND]'), '机器码必须在首行');
-  assert.ok(rows[rows.length - 1].startsWith('└'), '末行必须是底边框');
+  assert.ok(!rows.some((r) => /^[┌└]/.test(r)), '错误块不再画四边框');
 });
 
 test('渲染：真因那一行点名池与端点，且不含未安装通道的名字', () => {
@@ -239,7 +239,7 @@ test('渲染：真因那一行点名池与端点，且不含未安装通道的�
   // 噪音只允许出现在「另有 N 个通道」那一行里
   const noiseLine = text.split('\n').find((l) => l.includes('另有'));
   assert.ok(noiseLine, '必须有一行把噪音归拢');
-  assert.ok(noiseLine.includes('与本轮失败无关'), '必须说明噪音与本轮失败无关');
+  assert.ok(noiseLine.includes('个通道未启用（Enter 查看）'), '噪音归拢为一行未启用计数');
   const otherLines = text.split('\n').filter((l) => l !== noiseLine);
   for (const l of otherLines) {
     assert.ok(!/kiro|cursor|trae/.test(l), `噪音名字泄露到了非归拢行: ${l}`);

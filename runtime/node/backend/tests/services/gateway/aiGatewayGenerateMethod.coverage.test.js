@@ -28,6 +28,7 @@ jest.mock('../../../src/services/modelMesh', () => ({
 }));
 jest.mock('../../../src/services/gateway/routeLatencyStore', () => ({
   getStats: () => ({ ewmaMs: null, samples: 0, ageMs: Number.POSITIVE_INFINITY }),
+  record: () => {},
 }));
 jest.mock('../../../src/services/gateway/routeLatencyPenalty', () => ({
   isRouteLatencyAwareEnabled: () => false,
@@ -84,6 +85,7 @@ const REQUIRED = [
   '_shouldAutoRecoverCodexChineseMismatch',
   '_appendVisionKeyOffer',
   'extractImageOcrDetails',
+  'extractImageOcrDetailsAsync',
   'tryRateLimitOcrRescue',
 ];
 
@@ -149,6 +151,7 @@ function fullDeps(overrides = {}) {
     _shouldAutoRecoverCodexChineseMismatch: () => false,
     _appendVisionKeyOffer: (s) => s,
     extractImageOcrDetails: () => [],
+    extractImageOcrDetailsAsync: async () => [],
     tryRateLimitOcrRescue: async () => null,
     _advDiag: null,
     _modelSwitch: null,
@@ -162,10 +165,10 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
     const leaf = freshLeaf();
     // The merged module state is empty, so the very first call already reports it.
     expect(() => leaf.setAiGatewayGenerateMethodDeps()).toThrow(
-      /33 项中已注入 0 项、缺失 33 项/
+      /34 项中已注入 0 项、缺失 34 项/
     );
     expect(() => leaf.setAiGatewayGenerateMethodDeps({})).toThrow(
-      /33 项中已注入 0 项、缺失 33 项/
+      /34 项中已注入 0 项、缺失 34 项/
     );
   });
 
@@ -173,7 +176,7 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
     const leaf = freshLeaf();
     // Unknown keys are silently ignored, so the merged state is still empty.
     expect(() => leaf.setAiGatewayGenerateMethodDeps({ totallyUnknownKey: 1 })).toThrow(
-      /33 项中已注入 0 项、缺失 33 项/
+      /34 项中已注入 0 项、缺失 34 项/
     );
     expect(() => leaf.setAiGatewayGenerateMethodDeps({ totallyUnknownKey: 1 })).toThrow(
       /validation\._extractResultErrorMessage/
@@ -192,7 +195,7 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
       err = e;
     }
     expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain('33 项中已注入 31 项、缺失 2 项');
+    expect(err.message).toContain('34 项中已注入 32 项、缺失 2 项');
     expect(err.message).toContain('validation.classifyError');
     expect(err.message).toContain('ocrRescue.tryRateLimitOcrRescue');
     // The missing list follows the DEP_GROUPS declaration order.
@@ -251,6 +254,7 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
             ? 'languageRecovery'
             : name === '_appendVisionKeyOffer' ||
                 name === 'extractImageOcrDetails' ||
+                name === 'extractImageOcrDetailsAsync' ||
                 name === 'tryRateLimitOcrRescue'
               ? 'ocrRescue'
               : 'failover';
@@ -262,7 +266,7 @@ describe('aiGatewayGenerateMethod · setAiGatewayGenerateMethodDeps contract', (
 
   test('a group key holding a non-object is treated as a flat key and ignored', () => {
     const leaf = freshLeaf();
-    expect(() => leaf.setAiGatewayGenerateMethodDeps({ validation: 42 })).toThrow(/33 项中已注入 0 项/);
+    expect(() => leaf.setAiGatewayGenerateMethodDeps({ validation: 42 })).toThrow(/34 项中已注入 0 项/);
   });
 
   test('incremental injection accumulates: a partial call then the rest succeeds', () => {
@@ -705,4 +709,71 @@ describe('aiGatewayGenerateMethod · generate() on a hand-built host', () => {
     expect(out.success).toBe(false);
     expect(host.__calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  test('a 429 failure result carrying Retry-After is honored by the gateway retry', async () => {
+    // 判别性:修复前网关级重试只走本地退避(rate_limit 首轮 3s,在 15s 预算内照常重试);
+    // 修复后 600s 的 Retry-After 直接撞穿重试等待预算 → retry_budget_exceeded,不再硬撞。
+    leaf.setAiGatewayGenerateMethodDeps({ _isRetryableResultErrorType: () => true });
+    try {
+      let n = 0;
+      const flaky = {
+        detect: () => true,
+        getStatus: () => ({ name: 'api', available: true, activeModel: 'api-model' }),
+        listModels: async () => [],
+        generate: async () => {
+          n += 1;
+          return {
+            success: false,
+            error: 'rate limited by upstream',
+            errorType: 'rate_limit',
+            statusCode: 429,
+            responseHeaders: { 'retry-after': '600' },
+          };
+        },
+      };
+      const host = makeHost([{ key: 'api', adapter: flaky }]);
+      const out = await generate.call(host, 'retry me', { model: 'gpt-4o' });
+      expect(out.success).toBe(false);
+      expect(out.errorType).toBe('retry_budget_exceeded');
+      // Retry-After 被尊重:没有立即发起第二次真实尝试。
+      expect(host.__calls).toHaveLength(1);
+    } finally {
+      leaf.setAiGatewayGenerateMethodDeps({ _isRetryableResultErrorType: () => false });
+    }
+  }, 10000);
+
+  test('cancelling during the retry backoff returns promptly instead of sleeping it out', async () => {
+    // 判别性:修复前退避等待是裸 setTimeout,取消后仍要睡满 Retry-After(10s → jest 超时);
+    // 修复后等待期 abort 立即返回取消结果,且不再发起第二次真实尝试。
+    leaf.setAiGatewayGenerateMethodDeps({ _isRetryableResultErrorType: () => true });
+    try {
+      const ac = new AbortController();
+      const stubborn = {
+        detect: () => true,
+        getStatus: () => ({ name: 'api', available: true, activeModel: 'api-model' }),
+        listModels: async () => [],
+        generate: async () => {
+          setTimeout(() => ac.abort('user cancelled'), 100);
+          return {
+            success: false,
+            error: 'rate limited by upstream',
+            errorType: 'rate_limit',
+            statusCode: 429,
+            responseHeaders: { 'retry-after': '10' },
+          };
+        },
+      };
+      const host = makeHost([{ key: 'api', adapter: stubborn }]);
+      const out = await generate.call(host, 'cancel me', {
+        model: 'gpt-4o',
+        abortSignal: ac.signal,
+      });
+      expect(out.success).toBe(false);
+      expect(out.cancelled).toBe(true);
+      expect(out.errorType).toBe('cancelled');
+      expect(host.__calls).toHaveLength(1);
+    } finally {
+      leaf.setAiGatewayGenerateMethodDeps({ _isRetryableResultErrorType: () => false });
+    }
+  }, 10000);
 });

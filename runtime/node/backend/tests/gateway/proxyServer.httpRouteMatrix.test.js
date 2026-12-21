@@ -37,7 +37,7 @@ function getFreePort() {
   });
 }
 
-function httpGet({ port, pathname, token, extraHeaders, method = 'GET' }) {
+function httpGet({ port, pathname, token, extraHeaders, method = 'GET', body = null }) {
   return new Promise((resolve) => {
     const headers = extraHeaders || {};
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -71,7 +71,7 @@ function httpGet({ port, pathname, token, extraHeaders, method = 'GET' }) {
       req.destroy();
       resolve({ error: new Error('request timeout') });
     });
-    req.end();
+    req.end(body == null ? undefined : body);
   });
 }
 
@@ -185,11 +185,12 @@ describe('proxyServer HTTP route matrix', () => {
     expect(optsReq.statusCode).toBe(204);
     expect(String(optsReq.headers['access-control-allow-methods'])).toContain('POST');
     expect(String(optsReq.headers['access-control-allow-headers'])).toContain('Authorization');
+    expect(String(optsReq.headers.vary)).toContain('Origin');
     // ...and an unauthenticated GET on the same path is still rejected
     expect(res.statusCode).toBe(401);
   });
 
-  test('鉴权矩阵：缺 token/错 token → 401；env 主 token / x-api-key / ?key= 均放行', async () => {
+  test('鉴权矩阵：缺 token/错 token → 401；env 主 token / x-api-key 放行，?key= 默认拒绝', async () => {
     process.env.PROXY_AUTH_TOKEN = 'khy-primary';
     const port = await getFreePort();
     started = await proxy.start({ host: '127.0.0.1', port });
@@ -207,6 +208,7 @@ describe('proxyServer HTTP route matrix', () => {
     expect(bearer.json.adapters).toContain('claude');
     expect(bearer.json.bootId).toBeTruthy();
     expect(Array.isArray(bearer.json.protocols)).toBe(true);
+    expect(bearer.json.activeRequests).toBe(0);
 
     const apikey = await httpGet({
       port: started.port,
@@ -215,11 +217,61 @@ describe('proxyServer HTTP route matrix', () => {
     });
     expect(apikey.statusCode).toBe(200);
 
-    const query = await httpGet({
+    const queryDenied = await httpGet({
       port: started.port,
       pathname: '/health?key=khy-primary',
     });
-    expect(query.statusCode).toBe(200);
+    expect(queryDenied.statusCode).toBe(401);
+
+    process.env.KHY_ALLOW_QUERY_TOKEN = '1';
+    const queryAllowed = await httpGet({
+      port: started.port,
+      pathname: '/health?key=khy-primary',
+    });
+    expect(queryAllowed.statusCode).toBe(200);
+  });
+
+  test('per-token 速率上限 → 第二个请求 429', async () => {
+    process.env.PROXY_AUTH_TOKEN = 'khy-primary';
+    process.env.KHY_GATEWAY_RATE_LIMIT_PER_MIN = '1';
+    const port = await getFreePort();
+    started = await proxy.start({ host: '127.0.0.1', port });
+    const opts = {
+      port: started.port,
+      pathname: '/v1/chat/completions',
+      method: 'POST',
+      token: 'khy-primary',
+      extraHeaders: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] }),
+    };
+    const first = await httpGet(opts);
+    expect(first.statusCode).toBe(200);
+    const second = await httpGet(opts);
+    expect(second.statusCode).toBe(429);
+  });
+
+  test('启动时 token 来源冲突 → 显式失败，不监听端口', async () => {
+    proxy.setAuthToken('khy-persisted');
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
+    const port = await getFreePort();
+    await expect(proxy.start({ host: '127.0.0.1', port })).rejects.toThrow(/Token 来源冲突/);
+    expect(proxy.isRunning()).toBe(false);
+  });
+
+  test('非法 JSON 请求体 → 400 而非 500', async () => {
+    process.env.PROXY_AUTH_TOKEN = 'khy-primary';
+    const port = await getFreePort();
+    started = await proxy.start({ host: '127.0.0.1', port });
+
+    const invalid = await httpGet({
+      port: started.port,
+      pathname: '/v1/chat/completions',
+      method: 'POST',
+      token: 'khy-primary',
+      extraHeaders: { 'content-type': 'application/json' },
+      body: '{not-json',
+    });
+    expect(invalid.statusCode).toBe(400);
   });
 
   test('PROXY_AUTH_TOKENS 列表令牌与 managed token 均可通行，404 路由返回 JSON', async () => {
