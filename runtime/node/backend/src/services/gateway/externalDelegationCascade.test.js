@@ -34,11 +34,12 @@ const PREFLIGHT_SRC = path.join(__dirname, '..', '..', 'cli', 'aiMessageBuilder.
 const mb = require('../../cli/aiMessageBuilder');
 const chatState = require('../../cli/aiChatState');
 
-function makeFakeGateway(types, probed, pinned) {
+function makeFakeGateway(types, probed, pinned, adapters = {}) {
   return {
     isInitialized: () => true,
     init: async () => {},
     getStatus: () => types.map((type) => ({ enabled: true, available: true, type })),
+    getAdapter: (key) => adapters[key] || null,
     testAdapter: async (key) => {
       probed.push(key);
       return { connectivity: { success: true }, generation: { success: true }, models: { success: true } };
@@ -47,14 +48,14 @@ function makeFakeGateway(types, probed, pinned) {
   };
 }
 
-async function runPreflight(types) {
+async function runPreflight(types, adapters) {
   const probed = [];
   const pinned = [];
   const envBefore = {
     pin: process.env.GATEWAY_PREFERRED_ADAPTER,
     strict: process.env.GATEWAY_PREFERRED_STRICT,
   };
-  mb.setAiMessageBuilderDeps({ getGateway: () => makeFakeGateway(types, probed, pinned) });
+  mb.setAiMessageBuilderDeps({ getGateway: () => makeFakeGateway(types, probed, pinned, adapters) });
   chatState.gatewayPreflightDone = false;
   chatState.gatewayPreflightInFlight = null;
   delete process.env.GATEWAY_PREFERRED_ADAPTER;
@@ -103,6 +104,14 @@ test('A/预检：只剩外部委派 key 时一个都不探测，也不改 env �
   assert.deepStrictEqual(probed, [], '外部委派通道不得作为自动候选被探测');
   assert.deepStrictEqual(pinned, []);
   assert.strictEqual(pin, '', '不得把外部通道写进 GATEWAY_PREFERRED_ADAPTER');
+});
+
+test('A/预检：自述默认走 api 的通道（claude 有 key）照常探测并可选', async () => {
+  const { probed, pin } = await runPreflight(['claude', 'api'], {
+    claude: { declaresDelegation: () => false },
+  });
+  assert.ok(probed.includes('claude'), '声明的 api 通道不该被排除');
+  assert.strictEqual(pin, 'claude');
 });
 
 test('A/级联：未经人类批准时外部 key 从序列剔除，原生顺序不变', () => {
@@ -154,6 +163,21 @@ test('A/级联：env 机器钉选（非 userPinnedAdapter）不构成批准，�
   assert.deepStrictEqual(
     kept.map((a) => a.key),
     ['api']
+  );
+  assert.deepStrictEqual(removedKeys, ['codex']);
+});
+
+test('A/级联：自述默认走 api 的通道留在候选池（claude 配了 key 时只当 HTTP 用）', () => {
+  const cascade = [
+    { key: 'claude', adapter: { declaresDelegation: () => false } },
+    { key: 'codex', adapter: { declaresDelegation: () => true } },
+    { key: 'api' },
+  ];
+  const { kept, removedKeys } = stripUnapprovedExternalAdapters(cascade, {});
+  assert.deepStrictEqual(
+    kept.map((a) => a.key),
+    ['claude', 'api'],
+    '不自述委派的通道不该被剔出自动候选'
   );
   assert.deepStrictEqual(removedKeys, ['codex']);
 });
@@ -242,7 +266,13 @@ test('接线：级联与预检真的调用了这套判定（防大文件里被�
   );
   const preflight = fs.readFileSync(PREFLIGHT_SRC, 'utf8');
   assert.ok(
-    preflight.includes('isExternalDelegationAdapter'),
-    '预检的自动候选过滤必须排除外部委派 key（并复用 delegationGate 的单一真源）'
+    preflight.includes('defaultsToDelegation'),
+    '预检的自动候选过滤必须排除默认会委派的通道（并复用 delegationGate 的单一真源）'
+  );
+  // 委派声明也要接到生成执行点：否则 ::direct 仍会被按 key 拦下。
+  const routing = fs.readFileSync(path.join(__dirname, 'aiGatewayRoutingMethods.js'), 'utf8');
+  assert.ok(
+    routing.includes('resolveDelegationRequirement'),
+    'generate 执行点的委派闸必须按通道自述判定'
   );
 });

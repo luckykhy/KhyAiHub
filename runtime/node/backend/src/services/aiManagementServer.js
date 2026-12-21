@@ -59,6 +59,7 @@ function _resolveProtocolLabel(adapterType) {
 // ── Module state ──────────────────────────────────────────────
 let _server = null;
 let _wss = null;
+let _trafficStream = null;
 const _sessions = new Map();
 let _startTime = 0;
 let _port = 0;
@@ -1620,6 +1621,26 @@ require('./aiManagementChatHttp').setChatHttpDeps({
 });
 const collaborationLedgerHttp = require('./collaborationLedgerHttp').createCollaborationLedgerHttp({ parseBody });
 
+function _modelSourceCacheSig() {
+  try {
+    const { getDataHome } = require('../utils/dataHome');
+    const dir = getDataHome();
+    if (!dir) return ''
+    return ['model_overrides.json', 'custom_providers.json', 'cc_switch.json', 'api_keys.json']
+      .map((f) => {
+        try {
+          const st = fs.statSync(path.join(dir, f))
+          return `${f}:${st.mtimeMs}:${st.size}`
+        } catch {
+          return `${f}:missing`
+        }
+      })
+      .join('|');
+  } catch {
+    return '';
+  }
+}
+
 async function handleListModels(req, res, adapterKey, searchParams) {
   const gw = getGateway();
   if (!gw.isInitialized()) {
@@ -1671,8 +1692,11 @@ async function handleListModels(req, res, adapterKey, searchParams) {
   // entirely (live health), and the no-probe path now self-heals on the very
   // next request instead of serving stale-nothing for 60s.
   if (!wantProbe) {
+    // 桌面端 / 终端改模型来源文件（新增/隐藏模型、加卡片/池 key）后，web 的
+    // models:all 读缓存必须立刻失效——把来源签名并入缓存键，外部进程写入不再
+    // 让网页端吃旧表（2026-12-17 三端互选需求）。
     const data = await cachedGatewayPayload(
-      `${_GATEWAY_CACHE_PREFIX}models:all`,
+      `${_GATEWAY_CACHE_PREFIX}models:all:${_modelSourceCacheSig()}`,
       () => listAllAdapterModels(gw, false),
       undefined,
       (v) => Array.isArray(v) && v.length > 0
@@ -2367,6 +2391,63 @@ anthropicProxy.setAnthropicProxyDeps({
 
 // ── Route Dispatcher ──────────────────────────────────────────
 
+// ── Behavior events (web frontend telemetry, A5) ──────────────
+// The SPA batches {ts,seq,type,source,traceId,payload} every few seconds and
+// posts them here; without this endpoint every batch 404s and is dropped.
+// eventLog owns the type contract (user.behavior.* is an accepted family and
+// everything else normalizes to 'unknown'), so this handler only enforces
+// batch/payload caps. Auth is the global gate in front of routeRequest.
+const BEHAVIOR_EVENT_PREFIX = 'user.behavior.';
+const BEHAVIOR_EVENT_MAX_BATCH = 50;
+const BEHAVIOR_EVENT_MAX_PAYLOAD_BYTES = 4096;
+
+async function handleBehaviorEvents(req, res) {
+  if (req.method !== 'POST') {
+    return sendError(res, 405, 'Method not allowed');
+  }
+  let body;
+  try {
+    body = await parseBody(req);
+  } catch (err) {
+    return sendError(res, 400, (err && err.message) || 'Invalid body');
+  }
+  const events = body && Array.isArray(body.events) ? body.events : null;
+  if (!events) {
+    return sendError(res, 400, 'events must be an array');
+  }
+  if (events.length > BEHAVIOR_EVENT_MAX_BATCH) {
+    return sendError(res, 413, `too many events (max ${BEHAVIOR_EVENT_MAX_BATCH})`);
+  }
+
+  const eventLog = require('../observability/eventLog');
+  let accepted = 0;
+  for (const ev of events) {
+    if (!ev || typeof ev !== 'object') continue;
+    const type = typeof ev.type === 'string' ? ev.type.trim() : '';
+    if (!type.startsWith(BEHAVIOR_EVENT_PREFIX) || type.length === BEHAVIOR_EVENT_PREFIX.length) {
+      continue;
+    }
+    const payload = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+    let payloadJson;
+    try {
+      payloadJson = JSON.stringify(payload);
+    } catch {
+      continue; // circular payload is the client's bug; drop just that event
+    }
+    if (Buffer.byteLength(payloadJson) > BEHAVIOR_EVENT_MAX_PAYLOAD_BYTES) continue;
+    eventLog.append({
+      ts: typeof ev.ts === 'string' ? ev.ts.slice(0, 64) : ev.ts,
+      type,
+      source: typeof ev.source === 'string' ? ev.source.slice(0, 64) : 'web',
+      traceId: ev.traceId == null ? null : String(ev.traceId).slice(0, 128),
+      payload,
+    });
+    accepted += 1;
+  }
+
+  return sendJson(res, 200, { success: true, data: { accepted, received: events.length } });
+}
+
 async function routeRequest(req, res, pathname, searchParams) {
   const method = req.method;
 
@@ -2378,6 +2459,12 @@ async function routeRequest(req, res, pathname, searchParams) {
   }
   if (method === 'GET' && pathname === '/api/auth/me') {
     return handleAuthMe(req, res);
+  }
+
+  // Web behavior telemetry (A5). Auth is the global gate; the endpoint only
+  // validates batch shape before handing events to eventLog.
+  if (pathname === '/api/behavior-events') {
+    return handleBehaviorEvents(req, res);
   }
 
   if (pathname.startsWith('/api/message-center')) {
@@ -3667,9 +3754,31 @@ function start(port, hooks = {}) {
       }
     });
 
+    // Traffic live stream for the web TrafficMonitor. noServer mode: the
+    // upgrade handler below owns routing and destroys unknown paths, so a
+    // second path-scoped WSS would never see the handshake. Gate
+    // KHY_TRAFFIC_WS (default on); any failure leaves the endpoint absent.
+    if (String(process.env.KHY_TRAFFIC_WS || '1') !== '0') {
+      try {
+        const { trafficLogger } = require('./gateway/traffic-logger');
+        const { getTrafficStream } = require('./gateway/traffic-stream');
+        _trafficStream = getTrafficStream({ trafficLogger, enabled: true });
+        _trafficStream.attachToUpgrade();
+      } catch {
+        _trafficStream = null;
+      }
+    }
+
     // WebSocket upgrade
     _server.on('upgrade', async (req, socket, head) => {
       const url = new URL(req.url, `http://localhost:${listenPort}`);
+      if (url.pathname === '/ws/traffic') {
+        if (_trafficStream && _trafficStream.handleUpgrade(req, socket, head)) {
+          return;
+        }
+        socket.destroy();
+        return;
+      }
       if (url.pathname !== '/ws') {
         socket.destroy();
         return;
@@ -3917,6 +4026,12 @@ function stop() {
       /* ignore */
     }
 
+    // Close the traffic stream before the WebSocket server it rides on.
+    if (_trafficStream) {
+      _trafficStream.stop();
+      _trafficStream = null;
+    }
+
     // Close WebSocket server
     if (_wss) {
       _wss.close(() => {});
@@ -4002,6 +4117,8 @@ module.exports = {
     // Failure-attribution drill-down + structured WS failure (DESIGN-ARCH-028
     // human-readable card + trace). Exposed for unit tests with mocked req/res.
     handleAttributionDetail,
+    handleBehaviorEvents,
+    routeRequest,
     _wsSendStructuredFailure,
     handleWsControlResponse,
     createControlTurn,

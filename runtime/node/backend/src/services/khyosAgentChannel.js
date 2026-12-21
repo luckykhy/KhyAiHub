@@ -143,7 +143,7 @@ function resolveGateway() {
       if (!trimmed) {
         return { running: false };
       }
-      const auth = typeof proxy.getAuthStatus === 'function' ? proxy.getAuthStatus() : null;
+      const auth = typeof proxy.getAuthStatus === 'function' ? proxy.getAuthStatus({ reveal: true }) : null;
       return {
         running: true,
         url: `${trimmed}/chat/completions`,

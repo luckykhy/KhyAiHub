@@ -452,6 +452,11 @@ const HUMAN_SENTENCES = Object.freeze({
     reason: '本机无法判断该错误的真实含义',
     fix: '请运行 khy gateway status 查看各通道实测状态，并换一条通道重试；需要定位时输入 /err 查看原始报文',
   },
+  provider_rejected: {
+    label: '上游拒绝了请求',
+    reason: '上游认为请求体不符合它的要求（通常是缺少必需字段或参数不被接受）',
+    fix: '请重试；若持续出现请运行 /err 查看原始报文，或运行 /model 换用其它模型',
+  },
   // ── errorType 家族兜底（仅非 JSON 体走到）──
   // 上游只给了裸文本（`auth failed with …` / `bad gateway` / `too many requests`）时，
   // 没有结构化真因可判，但 errorType 本身已是路由层判定的具体事实。
@@ -515,6 +520,9 @@ const _KIND_RULES = [
   // 「model is unavailable」，不会互相抢。
   { kind: 'model_unavailable', re: /model is unavailable/i },
   { kind: 'endpoint_unavailable', re: /endpoint is unavailable|upstream request failed/i },
+  // commandcode 免费模型对缺字段的历史（如 assistant 缺 reasoning）只回这句泛化拒绝；
+  // 网关层已自动补回重试，这里给用户一句可读归因，不再落进「无法识别的错误」。
+  { kind: 'provider_rejected', re: /the provider rejected this request/i },
   // 上游私有 type 只进机器通道；这两个结构化族要转述成中文。
   { kind: 'bad_param', vendorType: 'invalidrequesterror', hasParam: true },
   { kind: 'auth_error_type', vendorType: 'autherror' },

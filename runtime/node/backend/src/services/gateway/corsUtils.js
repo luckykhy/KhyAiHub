@@ -9,11 +9,12 @@
  *   3. 其余一律返 'null'(浏览器拒绝跨域,服务端仍可正常响应)
  */
 
-const _proxyCorsOrigins = String(process.env.PROXY_CORS_ORIGINS || '')
-  .trim()
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const _corsOrigins = () =>
+  String(process.env.PROXY_CORS_ORIGINS || '')
+    .trim()
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 function _isLoopbackOrigin(origin) {
   try {
@@ -28,8 +29,9 @@ function resolveProxyCorsOrigin(reqOrigin) {
   if (!reqOrigin) {
     return 'null';
   }
-  if (_proxyCorsOrigins.length > 0) {
-    return _proxyCorsOrigins.includes(reqOrigin) ? reqOrigin : 'null';
+  const allowed = _corsOrigins();
+  if (allowed.length > 0) {
+    return allowed.includes(reqOrigin) ? reqOrigin : 'null';
   }
   if (_isLoopbackOrigin(reqOrigin)) {
     return reqOrigin;

@@ -1,0 +1,49 @@
+{
+  "$schemaVersion": 1,
+  "_readme": [
+    "模型质量域配置（routeTicket / modelQuality 的单一数据源）。",
+    "classes 按 token 包含匹配；显式 models 覆盖优先。",
+    "匹配顺序：models 显式 → economy 弱信号 → frontier → strong → unknown。",
+    "为什么 economy 先判：gpt-4o-mini 同时命中 gpt-4o 与 mini，弱信号更具体。",
+    "本配置只影响 P1 质量域观察（qualityWouldChoose），不直接改路由；P2 才讨论 apply。"
+  ],
+  "classes": {
+    "economy": [
+      "-free",
+      "flash",
+      "lite",
+      "mini",
+      "haiku",
+      "small",
+      "nano",
+      "tiny",
+      "7b",
+      "8b",
+      "3b",
+      "1.5b"
+    ],
+    "frontier": [
+      "claude-opus-4",
+      "claude-opus-5",
+      "gpt-5",
+      "grok-4",
+      "o3-pro"
+    ],
+    "strong": [
+      "claude-sonnet",
+      "claude-3.5-sonnet",
+      "gpt-4o",
+      "step-5",
+      "glm-5",
+      "qwen-max",
+      "gemini-pro",
+      "deepseek"
+    ]
+  },
+  "models": {
+    "step-5-preview": "strong",
+    "claude-opus-5-5::auto": "frontier",
+    "claude-opus-4-8::auto": "frontier",
+    "claude-sonnet-4-6::auto": "strong"
+  }
+}
