@@ -237,7 +237,7 @@ test('replSession.js 的 one-shot 分支只 require 已知无 ink 的叶子', ()
   const re = /require\((['"])(\.\/[^'"]+)\1\)/g;
   let m;
   while ((m = re.exec(body)) !== null) required.push(m[2]);
-  const ALLOWED = ['./aiRenderer', './ccFormat'];
+  const ALLOWED = ['./aiRenderer', './messageRenderer', './ccFormat'];
   assert.deepStrictEqual(required, ALLOWED,
     'one-shot 分支新增了 require;确认它不拖 Ink 后再往 ALLOWED 里登记');
 });
@@ -255,7 +255,7 @@ test('退出码契约：one-shot 失败分支设 exitCode = 2（与 khy -p 同�
   assert.match(body, /process\.exitCode\s*=\s*2\s*;/,
     'one-shot 失败分支没有设 process.exitCode = 2——一次性失败会以 rc=0 结束');
   // 且必须落在「AI 未返回有效回复」那个 else 里，而不是分支外某处（否则成功路径也会非零）
-  const errIdx = body.indexOf("printError('AI 未返回有效回复')");
+  const errIdx = body.indexOf("content: 'AI 未返回有效回复'");
   assert.ok(errIdx !== -1, 'one-shot 分支里找不到失败报错点');
   const codeIdx = body.indexOf('process.exitCode = 2');
   assert.ok(codeIdx > errIdx, 'process.exitCode = 2 不在失败报错点之后——成功路径可能被误设非零');

@@ -8,6 +8,12 @@ const { extractPrimaryApiKey } = require('./apiKeyFormat');
 const { BUILTIN_ZEN } = require('./customProviderRegistrar');
 const { normalizeCacheUsage } = require('./gateway/adapters/_cacheUsage');
 const {
+  extractReasoning,
+  createReasoningStreamExtractor,
+  emitReasoningChunk,
+  reasoningTokensOf,
+} = require('./gateway/adapters/_reasoningExtract');
+const {
   toGoogleInlineData,
   toOpenAIVisionBlocks,
   toAnthropicImageBlocks,
@@ -159,6 +165,44 @@ function _errImplicatesParam(err, key) {
  * 不含归因信息，所以判据只看 err.response.data：空串 / 非对象非串 / 缺失 → true。
  * 调用方据此走保守策略（剥参数保请求能过去），而不是赌一个说不清的 400。
  */
+/**
+ * 上游 400 是否在说「这个模型在这个端点上就不是这么调的」——形状不匹配，而非
+ * payload 里某个字段被拒。commandcode.ai 的免费池混装两种形状:OpenAI
+ * /chat/completions 模型与 Anthropic /messages 模型(claude-opus-4-8 实测 400:
+ * `Model "claude-opus-4-8" must be called via /provider/v1/messages (Anthropic
+ * Messages shape).` code=unsupported_model)。这类 400 剥 tools 重试注定再失败一次
+ * (同形状还是同 400),还把真实原因掩盖成回落通道的错误(实测被误诊成
+ * 「Claude API Key 失效」)——必须直接判 attempt 失败,交给池轮换。
+ * 判据刻意保守:只认错误体明确点名 unsupported_model 或 "must be called via … messages"
+ * 的报文,不猜。读不到报文时返回 false(照旧走剥 tools 重试,保请求能过去优先)。
+ */
+function _errMeansModelShapeUnsupported(err) {
+  try {
+    const data = err && err.response ? err.response.data : undefined;
+    let text = '';
+    if (typeof data === 'string') {
+      text = data;
+    } else if (data && typeof data === 'object') {
+      try {
+        text = JSON.stringify(data);
+      } catch {
+        text = '';
+      }
+    }
+    const msg = err && err.message ? String(err.message) : '';
+    const lower = `${text} ${msg}`.toLowerCase();
+    if (!lower.trim()) {
+      return false;
+    }
+    return (
+      lower.includes('unsupported_model') ||
+      (/must be called via/.test(lower) && /messages/.test(lower))
+    );
+  } catch {
+    return false;
+  }
+}
+
 function _hasNoUpstreamErrorBody(err) {
   try {
     const data = err && err.response ? err.response.data : undefined;
@@ -175,6 +219,83 @@ function _hasNoUpstreamErrorBody(err) {
   } catch {
     return true;
   }
+}
+
+// ── 思考回传（reasoning echo）────────────────────────────────────────
+// 实测(2026-12-16):api.commandcode.ai 的 reflection/beam-contributor:free
+// 要求历史里的每条 assistant 消息都带非空 reasoning（或 reasoning_content）；
+// 缺字段时上游对整条请求回 400 `{"error":{"message":"The provider rejected
+// this request.","type":"invalid_request_error"}}`。单轮无历史 → 200，多轮带
+// 一条无 reasoning 的 assistant → 400，补任意非空 reasoning → 200（流式同）。
+// 本机 CLI 历史只存正文不存思考原文，所以按「先回传思考原文，缺了用该轮正文
+// 兜底」补齐——上游只校验字段非空，缺历史不该让整轮对话失败。
+const _reasoningEchoRoutes = new Set();
+
+function _assistantReasoningText(msg) {
+  for (const key of ['reasoning', 'reasoning_content']) {
+    const v = msg && msg[key];
+    if (typeof v === 'string' && v.trim()) {
+      return v;
+    }
+  }
+  const thinking = msg && msg.thinking;
+  if (typeof thinking === 'string' && thinking.trim()) {
+    return thinking;
+  }
+  if (Array.isArray(thinking)) {
+    const joined = thinking
+      .map((b) => (typeof b === 'string' ? b : (b && (b.thinking || b.text)) || ''))
+      .join('');
+    if (joined.trim()) {
+      return joined;
+    }
+  }
+  if (Array.isArray(msg && msg.content)) {
+    const thinkParts = [];
+    const textParts = [];
+    for (const b of msg.content) {
+      if (!b || typeof b !== 'object') continue;
+      if (b.type === 'thinking' || b.type === 'redacted_thinking' || b.type === 'reasoning') {
+        thinkParts.push(b.thinking || b.text || '');
+      } else if (b.type === 'text') {
+        textParts.push(b.text || '');
+      }
+    }
+    const joined = thinkParts.join('') || textParts.join('');
+    if (joined.trim()) {
+      return joined;
+    }
+  }
+  if (typeof (msg && msg.content) === 'string' && msg.content.trim()) {
+    return msg.content;
+  }
+  return '此轮思考内容未在本机保留。';
+}
+
+/**
+ * 返回补齐了 assistant 历史 reasoning 的请求体副本；无需补时返回 null。
+ * 不修改入参（调用方可能还要用原 body 做剥 tools 重试的基底）。
+ */
+function _withReasoningEcho(body) {
+  if (!body || !Array.isArray(body.messages)) {
+    return null;
+  }
+  let changed = false;
+  const messages = body.messages.map((m) => {
+    if (!m || m.role !== 'assistant') {
+      return m;
+    }
+    const hasReasoning = Boolean(
+      (typeof m.reasoning === 'string' && m.reasoning.trim()) ||
+        (typeof m.reasoning_content === 'string' && m.reasoning_content.trim())
+    );
+    if (hasReasoning) {
+      return m;
+    }
+    changed = true;
+    return { ...m, reasoning: _assistantReasoningText(m) };
+  });
+  return changed ? { ...body, messages } : null;
 }
 
 
@@ -560,6 +681,14 @@ function _announceRetry(line) {
 // 请求经该代理的缓存 agent 发出;死连接重试改用全新 HttpsProxyAgent(仍经代理,
 // 同样绕开池内死 socket)。不带该字段的请求走原共享 agent 路径,行为逐字节不变。
 async function postWithDeadConnRetry(url, data, config, label) {
+  if (process.env.KHY_CC_DUMP_REQUEST && /commandcode\.ai/.test(String(url))) {
+    try {
+      require('fs').appendFileSync(
+        process.env.KHY_CC_DUMP_REQUEST,
+        JSON.stringify({ url: String(url), data }) + '\n'
+      );
+    } catch {}
+  }
   const { _providerProxyUrl, ...restConfig } = config || {};
   _throwIfAborted(restConfig.signal);
   const providerProxyUrl = String(_providerProxyUrl || '').trim();
@@ -835,14 +964,7 @@ function _extractOpenAIThinking(source) {
   if (!source || typeof source !== 'object') {
     return '';
   }
-  const raw = source.reasoning_content != null ? source.reasoning_content : source.thinking;
-  if (raw == null) {
-    return '';
-  }
-  if (typeof raw === 'string') {
-    return raw;
-  }
-  return '';
+  return extractReasoning(source, false).text;
 }
 
 /**
@@ -1113,7 +1235,7 @@ class MultiFreeService {
   async generateResponse(prompt, options = {}) {
     const signal = _requestSignal(options);
     if (signal?.aborted) {
-      return _cancelledResult();
+      return _cancelledResult(signal);
     }
     const temperature = options.temperature ?? 0.4;
     const maxTokens = options.maxTokens ?? 1024;
@@ -1194,7 +1316,7 @@ class MultiFreeService {
 
     for (const provider of providers) {
       if (signal?.aborted) {
-        return _cancelledResult();
+        return _cancelledResult(signal);
       }
       // Skip non-vision providers when images are present
       if (options.images && options.images.length > 0 && !provider.supportsVision) {
@@ -1268,7 +1390,7 @@ class MultiFreeService {
           signal,
         });
         if (signal?.aborted) {
-          return _cancelledResult();
+          return _cancelledResult(signal);
         }
         // callProvider now returns { content, tokenUsage, thinking?, toolUseBlocks?, finishReason? } or a plain string (legacy)
         const content = typeof result === 'string' ? result : result?.content;
@@ -1291,6 +1413,13 @@ class MultiFreeService {
             model: requestedModel || provider.model,
           });
           _noteZenStability(provider, requestedModel || provider.model, true);
+          const _reasoningTokens =
+            typeof result === 'object' && result ? Number(result.reasoningTokens) || 0 : 0;
+          const _reasoningText = String(_turn.process || thinking || '');
+          const _reasoningUnreturned = Boolean(
+            (typeof result === 'object' && result && result.reasoningUnreturned === true) ||
+              (_reasoningTokens > 0 && !_reasoningText.trim())
+          );
           return {
             success: true,
             content: _turn.product,
@@ -1299,6 +1428,9 @@ class MultiFreeService {
             tokenUsage: tokenUsage || null,
             // 过程通道：思考原文照常上行（reasoning-only 回合时它是本轮唯一产出）。
             thinking: _turn.process || undefined,
+            reasoning: _turn.process || undefined,
+            reasoningTokens: _reasoningTokens,
+            reasoningUnreturned: _reasoningUnreturned,
             toolUseBlocks:
               Array.isArray(toolUseBlocks) && toolUseBlocks.length > 0 ? toolUseBlocks : undefined,
             finishReason: _turn.stopReason || undefined,
@@ -1341,7 +1473,7 @@ class MultiFreeService {
         });
       } catch (error) {
         if (signal?.aborted || isAbortLikeError(error)) {
-          return _cancelledResult();
+          return _cancelledResult(signal);
         }
         // Extract detailed API error from response body (axios stores in error.response.data)
         let detailedMsg = error.message || '';
@@ -1437,7 +1569,7 @@ class MultiFreeService {
     }
 
     if (signal?.aborted) {
-      return _cancelledResult();
+      return _cancelledResult(signal);
     }
 
     // 一个 provider 都没被尝试过(attempts 为空)= **配置/可用性**问题,不是通道健康问题。
@@ -1802,7 +1934,7 @@ class MultiFreeService {
       /* fail-soft: 叶子不可用 → 原样透传 */
     }
 
-    const requestBody = {
+    let requestBody = {
       model,
       messages,
       temperature: opts.temperature,
@@ -1844,6 +1976,16 @@ class MultiFreeService {
       requestBody.tool_choice = opts.toolChoice;
     }
 
+    // 同一进程里已经证实过「这条路由要求 assistant 历史带 reasoning」时，后续请求直接补齐，
+    // 不再每轮先吃一次 400 再重试。首次发现仍走下面的 400 重试。
+    const _routeEchoKey = `${baseUrl}|${model}`;
+    if (_reasoningEchoRoutes.has(_routeEchoKey)) {
+      const echoed = _withReasoningEcho(requestBody);
+      if (echoed) {
+        requestBody = echoed;
+      }
+    }
+
     // ── Helper: retry after a 400 by stripping the payload bits a strict provider may reject ──
     // Fires on 400 when the body carries tools and/or stream_options; strips whichever exist so
     // the request can succeed (API key is valid — only the payload was rejected). Stripping
@@ -1872,13 +2014,20 @@ class MultiFreeService {
     }
 
     let _toolsStrippedForRetry = false;
+    let _reasoningEchoApplied = false;
     const _routeIdentity = () => ({
       provider: String((provider && (provider.name || provider.id)) || ''),
       endpoint: String((provider && provider.baseUrl) || ''),
       model,
+      // 写键必须带 adapter 段:剥离门(读侧)的 _routeParts 里 adapter=opts.adapterKey('api')
+      // 优先于 provider,routeKey 取 `adapter || provider` 做通道段。这里漏了它,写出的键
+      // 是 `commandcode-free::host::model` 而读的是 `api::host::model`,记忆永远命中不了,
+      // 同一条通道每轮都重付 400 往返(2026-12-15 实测 dump 连续 5 轮 tools→400→剥→成功)。
+      adapter: opts.adapterKey,
     });
     const _rememberRouteRejectsTools = () => {
-      if (!_toolsStrippedForRetry) {
+      // 思考回传也参与过重试时，「剥 tools 后成功」不再是 tools 被拒的干净对照证据。
+      if (!_toolsStrippedForRetry || _reasoningEchoApplied) {
         return;
       }
       _toolsStrippedForRetry = false; // 一次证据只记一次
@@ -1891,14 +2040,21 @@ class MultiFreeService {
         /* best effort —— 记忆失败绝不影响本次请求 */
       }
     };
-    const _retryWithoutTools = async (err) => {
+    const _retryWithoutTools = async (err, baseBody) => {
       if (err.response?.status !== 400) {
         return null;
       }
-      if (!requestBody.tools && !requestBody.stream_options) {
+      // 形状不匹配的 400(模型根本不走 chat/completions)剥 tools 也救不了:
+      // 立刻放弃本次 attempt,让池轮换/通道回落拿到真实错误,而不是再付一次注定失败的
+      // 往返(2026-12-15 实测:claude-opus-4-8 连吃两次 400 后被误诊成 Key 失效)。
+      if (_errMeansModelShapeUnsupported(err)) {
         return null;
       }
-      const retryBody = { ...requestBody };
+      const srcBody = baseBody || requestBody;
+      if (!srcBody.tools && !srcBody.stream_options) {
+        return null;
+      }
+      const retryBody = { ...srcBody };
       if (retryBody.tools) {
         delete retryBody.tools;
         delete retryBody.tool_choice;
@@ -1925,6 +2081,84 @@ class MultiFreeService {
       return retryBody;
     };
 
+    const _postStreamBody = (body) =>
+      postWithDeadConnRetry(
+        `${baseUrl}/v1/chat/completions`,
+        body,
+        {
+          headers: _chatHeaders(),
+          timeout: opts.timeoutMs || 120000,
+          responseType: 'stream',
+          signal: opts.signal,
+          ..._proxyCfg,
+        },
+        provider.name
+      );
+    const _postJsonBody = (body) =>
+      postWithDeadConnRetry(
+        `${baseUrl}/v1/chat/completions`,
+        body,
+        {
+          headers: _chatHeaders(),
+          timeout: 30000,
+          signal: opts.signal,
+          ..._proxyCfg,
+        },
+        provider.name
+      );
+    // 400 恢复顺序：先补齐 assistant 历史的思考回传（tools 保持原样），仍 400 再剥 tools。
+    // 顺序反过来会把「思考缺失」的 400 误记成「通道拒收 tools」。
+    const _sendWith400Recovery = async (postFn) => {
+      try {
+        return await postFn(requestBody);
+      } catch (err) {
+        if (_zen) {
+          _noteZenRetirement(err, model);
+        }
+        if (err?.response?.status !== 400) {
+          throw err;
+        }
+        let lastErr = err;
+        let baseBody = requestBody;
+        const echoed = _errMeansModelShapeUnsupported(err) ? null : _withReasoningEcho(baseBody);
+        if (echoed) {
+          _reasoningEchoApplied = true;
+          if (typeof opts.onChunk === 'function') {
+            opts.onChunk({
+              type: 'notice',
+              text: `模型 ${model} 要求历史消息携带思考内容 (HTTP 400)，已补回后重试`,
+            });
+          }
+          try {
+            const resp = await postFn(echoed);
+            _reasoningEchoRoutes.add(_routeEchoKey);
+            return resp;
+          } catch (err2) {
+            lastErr = err2;
+            baseBody = echoed;
+            if (err2?.response?.status !== 400) {
+              throw err2;
+            }
+          }
+        }
+        const retryBody = await _retryWithoutTools(lastErr, baseBody);
+        if (retryBody) {
+          // Zen: stripped tools would fail the free-tier body gate on retry — re-inject.
+          if (_zen) {
+            try {
+              require('./zenGatekeeper').applyZenBodyGate(retryBody, {
+                hadCallerTools: false,
+              });
+            } catch {
+              /* ignore */
+            }
+          }
+          return await postFn(retryBody);
+        }
+        throw lastErr;
+      }
+    };
+
     // ── Streaming path: SSE for real-time output ────────────────────
     // Zen free gate requires stream:true even when the caller did not pass onChunk.
     // Provide a no-op so downstream chunk emissions stay safe when Zen forces the path.
@@ -1943,69 +2177,21 @@ class MultiFreeService {
         /* leaf unavailable → no opt-in */
       }
 
-      let response;
-      try {
-        response = await postWithDeadConnRetry(
-          `${baseUrl}/v1/chat/completions`,
-          requestBody,
-          {
-            headers: _chatHeaders(),
-            timeout: opts.timeoutMs || 120000,
-            responseType: 'stream',
-            signal: opts.signal,
-            ..._proxyCfg,
-          },
-          provider.name
-        );
-      } catch (err) {
-        // Zen:上游明文宣告某模型已下线/不支持时记入废弃账本 —— 下次列表刷新该 id 自动
-        // 消失(用户实测 2026-10-09:exo-free 410 ModelDeprecated 却仍在 /v1/models 里挂着,
-        // 列表只判 -free 后缀故一路送到选型器,选中才炸)。
-        if (_zen) {
-          _noteZenRetirement(err, model);
-        }
-        // On 400, retry without tools — API key is valid, payload was rejected
-        const retryBody = await _retryWithoutTools(err);
-        if (retryBody) {
-          retryBody.stream = true;
-          // Zen: stripped tools would fail the free-tier body gate on retry — re-inject.
-          if (_zen) {
-            try {
-              require('./zenGatekeeper').applyZenBodyGate(retryBody, {
-                hadCallerTools: false,
-              });
-            } catch {
-              /* ignore */
-            }
-          }
-          response = await postWithDeadConnRetry(
-            `${baseUrl}/v1/chat/completions`,
-            retryBody,
-            {
-              headers: _chatHeaders(),
-              timeout: opts.timeoutMs || 120000,
-              responseType: 'stream',
-              signal: opts.signal,
-              ..._proxyCfg,
-            },
-            provider.name
-          );
-        } else {
-          throw err;
-        }
-      }
+      const response = await _sendWith400Recovery(_postStreamBody);
       // 走到这里说明请求拿到了响应。若本次是「去掉 tools 之后重试成功」,那条对照证据成立
       // → 记住这条通道拒收 tools(下一轮剥离门直接剥,不再重复付 400 往返)。
       _rememberRouteRejectsTools();
 
       let content = '';
       let thinkingContent = ''; // reasoning_content 累积（流式思考，历史上整条路都丢）
+      const reasoningExtractor = createReasoningStreamExtractor();
       const toolCallAccum = {}; // index → {name, arguments}
       let inputTokens = 0,
         outputTokens = 0;
       let cacheReadTokens = 0,
         cacheWriteTokens = 0;
       let finishReason = null; // OpenAI finish_reason (last chunk) — fed to the loop's stop_reason trust
+      let reasoningTokens = 0;
 
       return new Promise((resolve, reject) => {
         let buffer = '';
@@ -2045,6 +2231,7 @@ class MultiFreeService {
               if (data.usage) {
                 inputTokens = data.usage.prompt_tokens || 0;
                 outputTokens = data.usage.completion_tokens || 0;
+                reasoningTokens = Math.max(reasoningTokens, reasoningTokensOf(data.usage));
                 const _c = normalizeCacheUsage(data.usage);
                 cacheReadTokens = _c.cacheReadInputTokens;
                 cacheWriteTokens = _c.cacheWriteInputTokens;
@@ -2082,20 +2269,17 @@ class MultiFreeService {
                 continue;
               }
 
-              // Reasoning / thinking content. OpenAI 兼容族用 reasoning_content
-              // （DeepSeek / Qwen / GLM），少数中转用 thinking。历史上这一路整个丢掉
-              // 思考内容：模型只回 reasoning 时 content 为空 → 用户看到空回复。
-              // 以 thinking chunk 上行（Anthropic 侧即 thinking block），不混入正文。
-              const _deltaThinking = _extractOpenAIThinking(delta);
-              if (_deltaThinking) {
-                thinkingContent += _deltaThinking;
-                opts.onChunk({ type: 'thinking', text: _deltaThinking });
+              // Unified reasoning extraction: native reasoning_content /
+              // reasoning, inline <think> tags (cross-chunk safe) and
+              // reasoning_tokens. Emits reasoning_delta + mirrored thinking.
+              const rx = reasoningExtractor.push(data);
+              if (rx.reasoning) {
+                thinkingContent += rx.reasoning;
+                emitReasoningChunk(opts.onChunk, rx.reasoning);
               }
-
-              // Text content
-              if (delta.content) {
-                content += delta.content;
-                opts.onChunk({ type: 'text', text: delta.content });
+              if (rx.content) {
+                content += rx.content;
+                opts.onChunk({ type: 'text', text: rx.content });
               }
 
               // Tool calls (streamed incrementally)
@@ -2124,6 +2308,16 @@ class MultiFreeService {
 
         stream.on('end', () => {
           watchdog.clear();
+          const tailRx = reasoningExtractor.flush();
+          if (tailRx.content) {
+            content += tailRx.content;
+            opts.onChunk({ type: 'text', text: tailRx.content });
+          }
+          if (tailRx.reasoning) {
+            thinkingContent += tailRx.reasoning;
+            emitReasoningChunk(opts.onChunk, tailRx.reasoning);
+          }
+          const totalReasoningTokens = Math.max(reasoningTokens, reasoningExtractor.getReasoningTokens());
           // Finalize accumulated tool calls → 结构化 toolUseBlocks
           const toolCalls = Object.values(toolCallAccum).filter((tc) => tc.name);
           let toolUseBlocks = null;
@@ -2169,6 +2363,9 @@ class MultiFreeService {
             toolUseBlocks,
             finishReason,
             ...(thinkingContent ? { thinking: thinkingContent } : {}),
+            ...(thinkingContent ? { reasoning: thinkingContent } : {}),
+            reasoningTokens: totalReasoningTokens,
+            reasoningUnreturned: totalReasoningTokens > 0 && !reasoningExtractor.hasReasoning(),
           });
         });
 
@@ -2184,50 +2381,20 @@ class MultiFreeService {
 
     // ── Non-streaming fallback ──────────────────────────────────────
     // Zen never reaches here: _zen forces the streaming branch above.
-    let response;
-    try {
-      response = await postWithDeadConnRetry(
-        `${baseUrl}/v1/chat/completions`,
-        requestBody,
-        {
-          headers: _chatHeaders(),
-          timeout: 30000,
-          signal: opts.signal,
-          ..._proxyCfg,
-        },
-        provider.name
-      );
-    } catch (err) {
-      // 同流式路径:Zen 明文宣告模型已下线时记废弃账本(见流式分支同处注释)。
-      if (_zen) {
-        _noteZenRetirement(err, model);
-      }
-      const retryBody = await _retryWithoutTools(err);
-      if (retryBody) {
-        response = await postWithDeadConnRetry(
-          `${baseUrl}/v1/chat/completions`,
-          retryBody,
-          {
-            headers: _chatHeaders(),
-            timeout: 30000,
-        signal: opts.signal,
-            ..._proxyCfg,
-          },
-          provider.name
-        );
-      } else {
-        throw err;
-      }
-    }
+    const response = await _sendWith400Recovery(_postJsonBody);
     // 同流式路径:去掉 tools 后重试成功 = 这条通道拒收 tools 的对照证据。
     _rememberRouteRejectsTools();
 
     const msg = response.data?.choices?.[0]?.message;
-    const content = msg?.content || '';
-    // Reasoning / thinking：与流式分支同源同口径（_extractOpenAIThinking）。
+    const rx = extractReasoning(response.data, false);
+    const content = rx.content || '';
+    // Reasoning / thinking：与流式分支同源同口径（extractReasoning）。
     // 非流式路历来整个丢掉思考内容； reasoning-only 回复时 content 为空 →
     // 用户看到空回复。这里原样带回，由调用方决定怎么呈现。
-    const thinking = _extractOpenAIThinking(msg) || undefined;
+    const thinking = rx.hasReasoning ? rx.text : undefined;
+    if (thinking && typeof opts.onChunk === 'function') {
+      emitReasoningChunk(opts.onChunk, thinking);
+    }
 
     // Convert native tool_calls → 结构化 toolUseBlocks
     let toolUseBlocks = null;
@@ -2255,7 +2422,16 @@ class MultiFreeService {
         }
       : null;
     const finishReason = response.data?.choices?.[0]?.finish_reason || null;
-    return { content, tokenUsage, toolUseBlocks, finishReason, thinking };
+    return {
+      content,
+      tokenUsage,
+      toolUseBlocks,
+      finishReason,
+      thinking,
+      ...(thinking ? { reasoning: thinking } : {}),
+      reasoningTokens: rx.reasoningTokens,
+      reasoningUnreturned: rx.unreturned,
+    };
   }
 
   async callAnthropic(provider, prompt, opts) {
@@ -3155,3 +3331,8 @@ function enumerateKnownModels() {
 module.exports.enumerateKnownModels = enumerateKnownModels;
 // Exposed for unit-style verification of the sliding idle timeout behavior.
 module.exports.createStreamIdleWatchdog = createStreamIdleWatchdog;
+// 400 归因判据单测入口(形状不匹配 → 剥 tools 重试必须早退)。
+module.exports._errMeansModelShapeUnsupported = _errMeansModelShapeUnsupported;
+// 思考回传(assistant 历史补 reasoning)单测入口。
+module.exports._withReasoningEcho = _withReasoningEcho;
+module.exports._resetReasoningEchoRoutesForTests = () => _reasoningEchoRoutes.clear();

@@ -26,24 +26,34 @@ const assert = require('node:assert/strict');
 
 const invocation = require('../src/services/gateway/adapters/commandCodeInvocation');
 
-test('looksLikeProviderModel: rejects bare / empty / single-segment ids', () => {
+test('looksLikeProviderModel: rejects empty / unsafe / sentinel ids', () => {
   assert.equal(invocation.looksLikeProviderModel(''), false);
   assert.equal(invocation.looksLikeProviderModel('   '), false);
   assert.equal(invocation.looksLikeProviderModel(null), false);
   assert.equal(invocation.looksLikeProviderModel(undefined), false);
   assert.equal(invocation.looksLikeProviderModel(42), false);
-  assert.equal(invocation.looksLikeProviderModel('noSlash'), false);
   assert.equal(invocation.looksLikeProviderModel('trailing/'), false);
   assert.equal(invocation.looksLikeProviderModel('/leading'), false);
+  // argv 注入面：以 - 开头会被 cmdc 当成选项；空白会把一个 argv 拆成两个。
+  assert.equal(invocation.looksLikeProviderModel('--print'), false);
+  assert.equal(invocation.looksLikeProviderModel('deepseek/v4 pro'), false);
+  // auto 是网关的「按任务选」哨兵，当模型名发给上游会 Unknown model。
+  assert.equal(invocation.looksLikeProviderModel('auto'), false);
+  assert.equal(invocation.looksLikeProviderModel('  AUTO  '), false);
 });
 
-test('looksLikeProviderModel: accepts provider/model shapes', () => {
+test('looksLikeProviderModel: accepts provider/model AND bare ids', () => {
   assert.equal(invocation.looksLikeProviderModel('minimax/minimax-m3-free'), true);
   assert.equal(invocation.looksLikeProviderModel('MiniMaxAI/MiniMax-M3'), true);
   // model id itself can carry a slash (per the module doc).
   assert.equal(invocation.looksLikeProviderModel('poolside/laguna-s-2.1-free'), true);
   // surrounding whitespace is trimmed; the function still sees the slash.
   assert.equal(invocation.looksLikeProviderModel('  agnes/agnes-2.5-flash  '), true);
+  // 裸 id 也是合法 --model 值：CMDC 的 /models 里 Claude 一族全是这种形态
+  // （2026-12-14 实测 27/136 条）。旧判据只认带 `/` 的，会让这些模型被选中后
+  // 静默跑成配置文件的默认模型。
+  assert.equal(invocation.looksLikeProviderModel('claude-sonnet-5-5'), true);
+  assert.equal(invocation.looksLikeProviderModel('stealth/tinsel-alpha:free'), true);
 });
 
 test('buildPrintArgs: carries __PROMPT__ placeholder by default', () => {
@@ -67,7 +77,8 @@ test('buildPrintArgs: appends --model when model looks like provider/model', () 
 
 test('buildPrintArgs: omits --model when model is missing or malformed', () => {
   assert.deepEqual(invocation.buildPrintArgs({ model: '' }), ['--print', '__PROMPT__']);
-  assert.deepEqual(invocation.buildPrintArgs({ model: 'noSlash' }), ['--print', '__PROMPT__']);
+  assert.deepEqual(invocation.buildPrintArgs({ model: 'auto' }), ['--print', '__PROMPT__']);
+  assert.deepEqual(invocation.buildPrintArgs({ model: 'deepseek/v4 pro' }), ['--print', '__PROMPT__']);
   assert.deepEqual(
     invocation.buildPrintArgs({ model: 'trailing/' }),
     ['--print', '__PROMPT__']
@@ -88,10 +99,7 @@ test('buildPrintArgsStdin: appends --model when model is valid', () => {
 
 test('buildPrintArgsStdin: omits --model for malformed ids', () => {
   assert.deepEqual(invocation.buildPrintArgsStdin({ model: '' }), ['--print']);
-  assert.deepEqual(
-    invocation.buildPrintArgsStdin({ model: 'noSlash' }),
-    ['--print']
-  );
+  assert.deepEqual(invocation.buildPrintArgsStdin({ model: 'auto' }), ['--print']);
 });
 
 test('applyModelArg: appends --model in place without mutating the input', () => {
@@ -109,7 +117,7 @@ test('applyModelArg: returns a shallow copy when model is missing/malformed', ()
   const out = invocation.applyModelArg(base, '');
   assert.deepEqual(out, base);
   assert.notEqual(out, base);
-  const out2 = invocation.applyModelArg(base, 'noSlash');
+  const out2 = invocation.applyModelArg(base, 'auto');
   assert.deepEqual(out2, base);
   assert.notEqual(out2, base);
 });

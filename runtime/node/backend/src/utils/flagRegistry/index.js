@@ -1856,6 +1856,38 @@ const FLAGS = {
   // 请求内失败后重排:剔除失败 (adapter,model) 重排;同渠道仅 model_not_found 时换模型,≤2 次/请求。
   KHY_AUTO_MODEL_RERANK: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
 
+  // ── 请求级路由票据观察器(routeTicket / routeDecisionStore;2026-12-14 根因诊断 P0)──
+  // 落 route-decision.jsonl:decision/outcome/rerank,量化首问/后续、展示/实际、冷却跳过。
+  // 只写本地 telemetry,不改 options.model / 级联顺序;关 → 不建目录、不写盘。
+  KHY_ROUTE_DECISION_OBSERVE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+
+  // ── 候选池快照同步(2026-12-14 根因诊断 P1)──────────────────────────────────
+  // 冷启动同步读回上次 route-pool.json,消除「首问空池→legacy、后续→rank」的进程寿命分叉;
+  // 快照只保留当前仍 enabled/available 的通道,过期 24h 自动丢弃。关 → 回到纯异步冷池。
+  KHY_ROUTE_POOL_SYNC: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+
+  // ── 稳定模式(2026-12-14 P3)──────────────────────────────────────────────────
+  // 默认开：auto 档在 S3 apply 时优先粘滞/滞回 winner（0.10 滞回 + 会话/任务/档位 key），
+  // 不再逐轮按浮点软分重选。关 → 回到逐轮 rank winner（逐字节回退）。
+  KHY_ROUTE_STABLE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+  // 质量域 apply：opt-in。开 → rank 前按 frontier/strong/economy/unknown 过滤候选；
+  // 默认只观察（quality.pick 进票据，不改 winner）。
+  KHY_ROUTE_QUALITY_DOMAIN: { mode: 'opt-in', on: ['true', '1'], parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+  // 粘滞窗口：同一 session+task+mode 最多保持多少轮（默认 10；0/off → 不设上限）。
+  KHY_ROUTE_STICKY_TURNS: { mode: 'numeric', default: 10 },
+
+  // ── 模型列表完整性（桌面/终端）──────────────────────────────────────────
+  // 默认开：上游权威产出的全量模型不在采集层二次裁剪（同端点 116 条命令不能只剩 1 条）；
+  // 0/false/off/no → 回到旧可靠性过滤。健康判断改由徽章呈现，不再用刪行表達不可用。
+  KHY_MODEL_LIST_COMPLETE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+
+  // ── transient 冷却按模型收窄(transientCooldownScope)────────────
+  // 2026-12-15 用户授权默认 apply:单模型 429 曾把整条 api 通道冻结(zen 连坐事故),
+  // 健康模型被 channel_cooldown 全部跳过。安全边界:circuitOpen / 缺 model / 同模型
+  // 一律尊重冷却。显式 0 关回 observe-only。
+  KHY_FASTFAIL_SCOPE_OBSERVE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_AUTO_MODEL_HEALTH_AWARE' },
+  KHY_FASTFAIL_SCOPE: { mode: 'default-on', off: 'CANON', default: true, parent: 'KHY_FASTFAIL_SCOPE_OBSERVE' },
+
   // ── 开源 MCP server 预设注册表(mcpServerPresets;/goal「完善开源仓库 MCP 工具」)──
   // 缺口:`khy mcp add` 要求用户手打完整启动命令(-- npx -y @modelcontextprotocol/…),
   // 没有 `khy mcp add github` 这类一键短名,也没有发现/浏览入口。开 → 内置一张常用开源
@@ -3818,7 +3850,6 @@ const FLAGS = {
   // 上一版分析每行只取第一个 (===|!==) 词，多词条件因此被误判为分歧。
   // 本版吸收整条条件再抽全部比较词，并要求「推导词全部出现、且不出现别的开关词」。
   // 每条都已回原处取证（站点数 + 逐条条件文本比对）。
-  KHY_FULL_TUI: { mode: 'default-on', off: ['0'], default: true },
   KHY_DISABLE_BUILTIN_AGENTS: { mode: 'default-on', off: ['1', 'true'], default: true },
   KHY_DISABLE_SESSION_PERSIST: { mode: 'default-on', off: ['1', 'true'], default: true },
   KHY_STRUCTURED_OUTPUT: { mode: 'default-on', off: ['0', 'false'], default: true },

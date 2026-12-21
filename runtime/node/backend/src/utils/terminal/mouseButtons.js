@@ -191,22 +191,17 @@ function autoDetectTerminal(env = process.env) {
 }
 
 /**
- * 备用缓冲区(alternate screen)是否生效。判据与 app.js 写 `\x1B[?1049h` 的那一行
- * **同源**:默认开,只有显式 '0' 才关。
- *
- * 为什么值得下沉成叶子:它是「滚轮该不该被本进程接管」的**唯一前置条件**
- * (见 mouseTier)。藏在 app.js 的启动流程里就没法被纯单测覆盖,而这条判据一旦判反,
- * 用户看到的就是「滚轮变成输入历史回溯」—— 正是本模块头部 ⚠ 记的那个故障。
+ * 备用缓冲区(alternate screen)是否启用。默认**关**(终端模式:原生拖选 +
+ * 回滚缓冲可用),只有显式 KHY_ALT_SCREEN=1/true/on/yes 才进入。
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */
 function altScreenEnabled(env = process.env) {
   try {
     const raw = (env || process.env).KHY_ALT_SCREEN;
-    if (raw === undefined || raw === null) return true;
-    return String(raw).trim() !== '0';
+    return ['1', 'true', 'on', 'yes'].includes(String(raw == null ? '' : raw).trim().toLowerCase());
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -228,23 +223,24 @@ function altScreenEnabled(env = process.env) {
  * @returns {'off'|'click'|'full'}
  */
 function mouseTier(env = process.env, opts = {}) {
-  const v = String((env && env.KHY_MOUSE) || '').trim().toLowerCase();
+  const e = env || {};
+  const v = String(e.KHY_MOUSE || '').trim().toLowerCase();
   if (v === 'full') return 'full';
   if (v === 'click' || v === '1' || v === 'on' || v === 'yes') return 'click';
-  // ⚠ 显式 off 族必须在**这里**返回。默认分支已经从「恒 off」变成「按缓冲区定」,
-  // 少了这一行,`KHY_MOUSE=off` 在备屏下反而被判成 click —— 用户唯一的救命开关
-  // 反向生效,而且它看着像一条多余的分支,不会有任何测试天然发现。
   if (OFF_VALUES.includes(v)) return 'off';
   if (opts && opts.hasWheelConsumer === false) return 'off';
-  return altScreenEnabled(env) ? 'click' : 'off';
+  // Default = terminal mode (no tracking). App mode is opt-in via Alt+M or
+  // KHY_MOUSE_MODE=app; KHY_ALT_SCREEN alone must not take over the mouse.
+  if (String(e.KHY_MOUSE_MODE || '').trim().toLowerCase() === 'app') return 'click';
+  return 'off';
 }
 
 function mouseButtonsEnabled(env = process.env, _platform = process.platform, opts = {}) {
   const v = String((env && env.KHY_MOUSE_BUTTONS) || '').trim().toLowerCase();
   if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
   if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
-  // 三档 + 未知终端不接管的组合语义:click/full 档才接管,且必须终端被**识别**;
-  // off 档恒不接管。两条否决条件都与滚轮归属直接相关,别把任一条当成冗余。
+  // Only explicit click/full/app opt-ins take over; the default is terminal
+  // mode (no tracking) so native drag-select and scrollback stay usable.
   if (mouseTier(env, opts) === 'off') return false;
   return autoDetectTerminal(env);
 }

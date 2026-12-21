@@ -148,3 +148,35 @@ describe('aiMessageBuilder external abort signal', () => {
     expect(remove).toHaveBeenCalled();
   });
 });
+
+describe('aiMessageBuilder idle watchdog error tagging', () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
+  });
+
+  test('idle watchdog rejection is tagged KHY_WATCHDOG_TIMEOUT (not user cancel)', async () => {
+    process.env.KHY_GATEWAY_STALL_TIMEOUT_MS = '5000';
+    process.env.KHY_GATEWAY_IDLE_TIMEOUT_MS = '10';
+    let providerSignal;
+    installGateway((_prompt, request) => {
+      providerSignal = request.abortSignal;
+      return new Promise(() => {});
+    });
+    const pending = builder._gatewayGenerate(
+      'hello',
+      'system',
+      [],
+      'hello',
+      opts(),
+      { maxTokens: 128 }
+    );
+    await expect(pending).rejects.toMatchObject({
+      code: 'KHY_WATCHDOG_TIMEOUT',
+      message: expect.stringContaining('空闲超时'),
+    });
+    expect(providerSignal.aborted).toBe(true);
+  });
+});

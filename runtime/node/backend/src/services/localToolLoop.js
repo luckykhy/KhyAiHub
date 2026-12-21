@@ -58,6 +58,15 @@ const {
 
 // Ordered multi-step planning + read/write invariants (先读后写 / 先写再读).
 const _planner = require('./localExecutionPlanner');
+const _completionVerifier = require('./tool/taskCompletionVerifier');
+const _completionMetrics = require('./tool/completionMetrics');
+const _taskStateStore = require('./tool/taskStateStore');
+let _TaskCircuitBreaker = null;
+try {
+  _TaskCircuitBreaker = require('./tool/taskCircuitBreaker').TaskCircuitBreaker;
+} catch {
+  /* circuit breaker unavailable → degrade to unguarded execution */
+}
 // Structured-output renderer (single source for tidy no-model output).
 let _fmt = null;
 try {
@@ -777,6 +786,82 @@ async function runLocalToolLoop(userInput, opts = {}) {
   // De-dup guard: a weak model can loop on the same call forever.
   const seenCalls = new Set();
 
+  // ── 阶段 1/2/4 接线：完成验证器 + 工具外层熔断 + 任务状态统一落盘 ──
+  const taskId = String(
+    opts.taskId || traceContext.taskId || `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  );
+  const taskSpec = {
+    goal: opts.goal || String(userInput || ''),
+    acceptance: opts.acceptance,
+    tests: opts.tests,
+    expectedArtifacts: opts.expectedArtifacts,
+    criteria: opts.criteria,
+    diffNonEmpty: opts.diffNonEmpty === true,
+  };
+  const hasExplicitAcceptance = !!(
+    opts.acceptance ||
+    (Array.isArray(opts.tests) && opts.tests.length) ||
+    (Array.isArray(opts.expectedArtifacts) && opts.expectedArtifacts.length) ||
+    (Array.isArray(opts.criteria) && opts.criteria.length) ||
+    opts.diffNonEmpty === true
+  );
+  const completionGate =
+    opts.completionVerification === false
+      ? null
+      : new _completionVerifier.CompletionVerificationGate(
+          taskSpec,
+          Object.assign({ repoRoot: opts.cwd || process.cwd() }, opts.verifyCtx || {}),
+          { maxReverify: opts.maxReverify }
+        );
+  const breaker =
+    opts.circuitBreaker === false || !_TaskCircuitBreaker
+      ? null
+      : opts.circuitBreaker && typeof opts.circuitBreaker.execute === 'function'
+        ? opts.circuitBreaker
+        : new _TaskCircuitBreaker({
+            taskId,
+            config: opts.budgetConfig || {},
+            recordDir: opts.circuitRecordDir,
+            now: opts.breakerNow,
+            sleep: opts.breakerSleep,
+          });
+  let circuitRecord = null;
+
+  const _verifyForFinish = async () => {
+    if (!completionGate) {
+      return { status: _completionVerifier.TASK_STATUS.COMPLETED, verified: true, failed: [], checks: [] };
+    }
+    const v = await completionGate.verify();
+    // 未声明验收条件的任务保持 partial（没有完成定义就没有完成判定）
+    if (!hasExplicitAcceptance && v.status === _completionVerifier.TASK_STATUS.COMPLETED) {
+      return Object.assign({}, v, {
+        status: _completionVerifier.TASK_STATUS.PARTIAL,
+        verified: false,
+        failed: [{ id: 'acceptance', desc: '验收条件', reason: '未声明可执行验收条件' }],
+      });
+    }
+    return v;
+  };
+
+  const _recordOutcome = (status, verification, iterations, reason) => {
+    try {
+      _taskStateStore.setTaskStatus(taskId, status);
+    } catch {
+      /* fail-soft */
+    }
+    try {
+      _completionMetrics.recordTaskOutcome({
+        taskId,
+        status,
+        iterations,
+        reason,
+        failed: verification && verification.failed,
+      });
+    } catch {
+      /* fail-soft */
+    }
+  };
+
   // In deterministic (no-model) mode, the unified structured render of the ordered
   // steps is the authoritative answer when available; the synthesized prose stays
   // as the fallback. In model mode we never override the model's own final text.
@@ -865,12 +950,23 @@ async function runLocalToolLoop(userInput, opts = {}) {
     try {
       res = await generate(String(userInput || ''), { system, messages, _localToolLoop: true });
     } catch (e) {
+      if (completionGate) {
+        try {
+          await completionGate.verify();
+        } catch {
+          /* fail-soft */
+        }
+      }
+      const status = _completionVerifier.TASK_STATUS.FAILED;
+      _recordOutcome(status, completionGate && completionGate.last, iteration - 1, 'generate_error');
       return _jl({
         finalText: _resolveExhaustedFinalText(messages, lastText, userInput),
         iterations: iteration - 1,
         toolCalls: allToolCalls,
         stopReason: `generate_error:${e.message}`,
         mode,
+        taskStatus: status,
+        verification: completionGate && completionGate.last,
       });
     }
     const text = res && res.content != null ? String(res.content) : '';
@@ -883,6 +979,32 @@ async function runLocalToolLoop(userInput, opts = {}) {
     const calls = parsed.filter((c) => c && allowedSet.has(c.name)).slice(0, maxToolsPerTurn);
 
     if (calls.length === 0) {
+      const verification = await _verifyForFinish();
+      if (
+        verification.status !== _completionVerifier.TASK_STATUS.COMPLETED &&
+        completionGate &&
+        completionGate.canReverify() &&
+        completionGate.consumeReverify()
+      ) {
+        onStep({
+          type: 'verify',
+          iteration,
+          status: verification.status,
+          failed: verification.failed,
+          reverify: completionGate.reverifyCount,
+        });
+        messages.push({
+          role: 'user',
+          content: completionGate.buildReverifyMessage(verification),
+        });
+        continue;
+      }
+      onStep({ type: 'verify', iteration, status: verification.status, failed: verification.failed });
+      const status =
+        completionGate && verification.status !== _completionVerifier.TASK_STATUS.COMPLETED
+          ? _completionVerifier.TASK_STATUS.PARTIAL
+          : verification.status;
+      _recordOutcome(status, verification, iteration, verification.reason || 'final');
       const out = _finalize(text);
       onStep({ type: 'final', iteration, text: out });
       return _jl({
@@ -891,6 +1013,8 @@ async function runLocalToolLoop(userInput, opts = {}) {
         toolCalls: allToolCalls,
         stopReason: 'final_answer',
         mode,
+        taskStatus: status,
+        verification,
       });
     }
 
@@ -912,15 +1036,62 @@ async function runLocalToolLoop(userInput, opts = {}) {
       progressed = true;
       onStep({ type: 'tool', iteration, name: call.name, params: call.params });
       let result;
+      let snapKey = null;
+      let snapReplay = false;
       try {
-        result = await execTool(call.name, call.params || {}, traceContext);
-      } catch (e) {
-        result = { success: false, error: e.message };
+        const begun = _taskStateStore.beginToolCall(taskId, {
+          intent: `第${iteration}轮调用 ${call.name}`,
+          tool: call.name,
+          params: call.params || {},
+          stepIndex: allToolCalls.length,
+          goal: taskSpec.goal,
+        });
+        if (begun && begun.ok) {
+          snapKey = begun.key;
+          if (begun.replay) {
+            snapReplay = true;
+            result = begun.result;
+          }
+        }
+      } catch {
+        /* state persistence must never block tool execution */
+      }
+      if (!snapReplay) {
+        const payload = {
+          tool: call.name,
+          params: call.params || {},
+          command: (call.params && (call.params.command || call.params.cmd)) || '',
+        };
+        try {
+          const runExec = () => execTool(call.name, call.params || {}, traceContext);
+          result = breaker ? await breaker.execute(payload, runExec) : await runExec();
+        } catch (e) {
+          result = { success: false, error: e.message };
+        }
+        try {
+          if (snapKey) {
+            _taskStateStore.completeToolCall(taskId, {
+              key: snapKey,
+              result,
+              success: !!(result && result.success !== false && !result.denied),
+            });
+          }
+        } catch {
+          /* fail-soft */
+        }
+      }
+      if (result && result.circuitOpen && breaker) {
+        const recs = breaker.records || [];
+        circuitRecord = recs[recs.length - 1] || breaker.getStatus();
+      }
+      if (snapReplay) {
+        result = Object.assign({}, result, { _replayed: true });
       }
       allToolCalls.push({
         name: call.name,
         params: call.params,
         success: !!(result && result.success !== false && !result.denied),
+        replayed: snapReplay || undefined,
       });
       onStep({ type: 'tool_result', iteration, name: call.name, result });
       // Capture structured result + phase. A read of a file already written this
@@ -937,8 +1108,34 @@ async function runLocalToolLoop(userInput, opts = {}) {
       messages.push({ role: 'user', content: formatToolResult(call.name, result, resultCap) });
     }
 
+    // 阶段 2：熔断触发后立即中止本轮，给出运行记录与未通过项
+    if (circuitRecord) {
+      const verification = await _verifyForFinish();
+      const status =
+        verification.status === _completionVerifier.TASK_STATUS.COMPLETED
+          ? _completionVerifier.TASK_STATUS.PARTIAL
+          : verification.status;
+      _recordOutcome(status, verification, iteration, 'circuit_open');
+      const fuseReport = require('./tool/taskCircuitBreaker').formatFuseReport(circuitRecord);
+      const out = `${_finalize(_resolveExhaustedFinalText(messages, lastText, userInput))}\n\n${fuseReport}`;
+      onStep({ type: 'final', iteration, text: out });
+      return _jl({
+        finalText: out,
+        iterations: iteration,
+        toolCalls: allToolCalls,
+        stopReason: 'circuit_open',
+        mode,
+        taskStatus: status,
+        verification,
+        circuit: circuitRecord,
+      });
+    }
+
     // Every call this turn was a repeat → stop to avoid burning iterations.
     if (!progressed) {
+      const verification = await _verifyForFinish();
+      const status = verification.status;
+      _recordOutcome(status, verification, iteration, 'no_progress');
       const out = _finalize(_resolveExhaustedFinalText(messages, lastText, userInput));
       onStep({ type: 'final', iteration, text: out });
       return _jl({
@@ -947,10 +1144,18 @@ async function runLocalToolLoop(userInput, opts = {}) {
         toolCalls: allToolCalls,
         stopReason: 'no_progress',
         mode,
+        taskStatus: status,
+        verification,
       });
     }
   }
 
+  const verification = await _verifyForFinish();
+  const status =
+    verification.status === _completionVerifier.TASK_STATUS.COMPLETED
+      ? _completionVerifier.TASK_STATUS.PARTIAL
+      : verification.status;
+  _recordOutcome(status, verification, maxIterations, 'max_iterations');
   const exhausted = _finalize(_resolveExhaustedFinalText(messages, lastText, userInput));
   return _jl({
     finalText: exhausted,
@@ -958,6 +1163,8 @@ async function runLocalToolLoop(userInput, opts = {}) {
     toolCalls: allToolCalls,
     stopReason: 'max_iterations',
     mode,
+    taskStatus: status,
+    verification,
   });
 }
 

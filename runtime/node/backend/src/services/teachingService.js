@@ -78,4 +78,27 @@ function captureTeaching(opts = {}) {
   return { captured: true, companionId, target, asset: rel, line };
 }
 
-module.exports = { captureTeaching, TARGET_ASSET };
+/** Max characters of the user's own words echoed back in the acknowledgement. */
+const ACK_MAX_LEN = 120;
+
+/**
+ * Build the user-facing acknowledgement for a captured teaching statement.
+ *
+ * 意图路由纠偏补丁 v1.0 的输出红线：对用户只输出自然语言确认——不出现内部
+ * 指令、工具名、命令语法、未激活组件（同伴 / use <id> / 资产文件名等一律
+ * 不出现）。这里只回显用户自己的话。
+ *
+ * @param {string} content - the teaching content (the user's own words)
+ * @returns {string}
+ */
+function buildTeachAck(content) {
+  const raw = String(content || '').trim().replace(/\s+/g, ' ');
+  if (!raw) {
+    return '好的，已记住。';
+  }
+  const body = raw.length > ACK_MAX_LEN ? `${raw.slice(0, ACK_MAX_LEN)}…` : raw;
+  const tail = /[。.!！?？…]$/.test(body) ? '' : '。';
+  return `好的，已记住：${body}${tail}`;
+}
+
+module.exports = { captureTeaching, buildTeachAck, TARGET_ASSET };

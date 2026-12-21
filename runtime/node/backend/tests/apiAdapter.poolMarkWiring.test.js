@@ -22,7 +22,11 @@ const mockPool = {
 };
 
 jest.mock('../src/services/fetchTimeout', () => ({
-  fetchWithTimeout: async (runner) => runner({}),
+  buildTimeoutAbortSignal: (opts = {}) => ({
+    signal: opts.signal || new AbortController().signal,
+    refresh: () => {},
+    cleanup: () => {},
+  }),
 }));
 
 jest.mock('../src/services/multiFreeService', () => {
