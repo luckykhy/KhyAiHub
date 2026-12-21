@@ -1,0 +1,27 @@
+# 读取约束：以下依赖/构建产物/本机数据不要被 AI 列举或读取（清单文件本身除外）。
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+out/
+**/out/
+release/
+**/release/
+entries/
+dist-electron/
+**/dist-electron/
+.cache/
+delivery/**/node_modules/
+delivery/**/dist/
+works/data/
+*.apk
+*.exe
+*.dmg
+*.wasm
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+poetry.lock
+pubspec.lock
