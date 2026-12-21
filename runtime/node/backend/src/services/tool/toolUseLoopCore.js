@@ -28,7 +28,7 @@ const {
 } = require('../domain/catalog/capabilityMatrix/route');
 const { SEAMS: CAP_SEAMS } = require('../domain/catalog/capabilityMatrix/seams');
 const { normalizeToolCall } = require('../claudeCompat');
-const { _buildGreetingQuickReply } = require('../../cli/aiRequestParsers');
+const { _buildGreetingQuickReply, _isLightweightConversationInput } = require('../../cli/aiRequestParsers');
 const { runWithConcurrency } = require('../concurrencyLimiter');
 const { diagnostics, generateTraceId: genDiagTraceId } = require('../diagnosticEvents');
 const { applyIntentGate } = require('../intentGate');
@@ -657,10 +657,10 @@ async function runToolUseLoop(userMessage, options = {}) {
       };
     }
     // A pure greeting must not depend on an upstream model being responsive.
-    // CLI already uses this deterministic reply; share it here so desktop/TUI
-    // get the same instant first-turn experience. Set the kill switch to false
-    // to restore the previous one-shot model path.
-    if (process.env.KHY_GREETING_LOCAL_REPLY !== 'false') {
+    // 2026-12-15：默认不再用本地常量回复冒充模型应答——用户明确要求「你好」必须
+    // 拿到真实模型响应；本地回复会让上游故障伪装成成功。默认走下面的一次 chat
+    //（零工具）；仅 KHY_GREETING_LOCAL_REPLY=true 才启用旧的本地极速回复。
+    if (process.env.KHY_GREETING_LOCAL_REPLY === 'true') {
       return {
         finalResponse: _buildGreetingQuickReply(String(userMessage || '')),
         toolCallLog: [],
@@ -687,6 +687,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         toolCallLog: [],
         iterations: 1,
         provider: greetingResult.provider,
+        ...(greetingResult.model ? { model: greetingResult.model } : {}),
         tokenUsage: greetingResult.tokenUsage,
         pureGreeting: true,
       };
@@ -707,6 +708,18 @@ async function runToolUseLoop(userMessage, options = {}) {
   const onControlRequest = _wrapForkPhase(onControlRequestRaw);
 
   const originalUserMessage = String(userMessage || '');
+  // 轻量对话（问候/笑话/自我介绍/明确的「只回复/只输出」）：本轮不派发工具，
+  // 也不需要交付门/闭环 nudge —— 直接把模型第一段文本作为终态。否则一句
+  // 「只回复 OK」会被 closure/no-work 再驱动 2–3 轮，耗时从 ~9s 拉到 40s+。
+  // 用与 chat() 同一个判定叶子（单一真源）；异常时退回 chatOpts 标记。
+  let _lightweightTurn = false;
+  try {
+    _lightweightTurn = _isLightweightConversationInput(originalUserMessage, {
+      scale: options.chatOpts && options.chatOpts.taskScale,
+    });
+  } catch {
+    _lightweightTurn = !!(chatOpts && chatOpts._lightweightConversation === true);
+  }
   const gatedInput = applyIntentGate(originalUserMessage, options.intentGate || {});
   const userToolConstraints = _extractUserToolConstraints(originalUserMessage);
 
@@ -935,7 +948,16 @@ async function runToolUseLoop(userMessage, options = {}) {
       /* journal 绝不阻断主循环 */
     }
   };
-  const _finalExit = (reason, ok, obj) => { _jEnd(reason, ok, obj && obj.iterations); return obj; }; // 哑出口收口：忘调 _jEnd 的 return 会被 finally 记成无信息的 exit-unrecorded（2026-11 实测 1776 run 里 634 个=35.7%）；幂等，绝不覆盖已写过的真实终点
+  // 最近一次实际应答的模型（chat() 返回的 served model）：所有终点经 _finalExit
+  // 或显式返回回传，供上层展示「实际模型」并核对与所选模型一致。
+  let _lastServedModel = '';
+  const _finalExit = (reason, ok, obj) => {
+    _jEnd(reason, ok, obj && obj.iterations);
+    if (obj && typeof obj === 'object' && !obj.model && _lastServedModel) {
+      return { ...obj, model: _lastServedModel };
+    }
+    return obj;
+  }; // 哑出口收口：忘调 _jEnd 的 return 会被 finally 记成无信息的 exit-unrecorded（2026-11 实测 1776 run 里 634 个=35.7%）；幂等，绝不覆盖已写过的真实终点
 
   const toolCallLog = [];
   let currentMessage = gatedInput.message;
@@ -1315,6 +1337,19 @@ async function runToolUseLoop(userMessage, options = {}) {
     // which both drive their turns through runToolUseLoop.
     _originalUserMessage: originalUserMessage,
   };
+  // 委派审批闸（gateway/delegationGate）的 ask 通道挂在 chat→网关这条链上：
+  // aiMessageBuilder 的白名单确实会带 chatOpts.onControlRequest，但本循环调 chat()
+  // 时只展开 effectiveChatOpts。宿主把交互回调挂在**循环层** options 上（桌面端
+  // 就是这样，工具审批用它）时，网关侧拿到 null → 判 no-interactive-channel，
+  // 钉选任何本地智能体（claude/opencode/commandcode）每轮必失败且不回退
+  // （2026-12-14 桌面端实测：CommandCode 严格钉选全败）。宿主没给 chat 单独通道
+  // 时沿用循环层的同一条——同一宿主、同一 onControlRequest 契约，不新造通道。
+  if (
+    typeof effectiveChatOpts.onControlRequest !== 'function' &&
+    typeof onControlRequest === 'function'
+  ) {
+    effectiveChatOpts.onControlRequest = onControlRequest;
+  }
   // 问题 #1: 非流式适配器（如 IDE-token 类 Kiro/Cursor）把整段回复一次性返回，
   // 从不触发 onChunk(type:'text')，于是模型在调用工具前写的「说明」从未被渲染——
   // TUI 只剩工具调用 + 结果，看起来「只有命令输出、没有命令说明」。这里包装调用方
@@ -3025,12 +3060,20 @@ async function runToolUseLoop(userMessage, options = {}) {
           return {
             ..._guardVerdict.result,
             stopReason: 'error',
+            ...(_lastServedModel ? { model: _lastServedModel } : {}),
           };
         }
         if (_guardVerdict.touchedActivity) {
           lastActivityTime = Date.now();
         }
         aiResult = _guardVerdict.aiResult;
+      }
+      if (aiResult && aiResult.model) {
+        try {
+          _lastServedModel = String(aiResult.model).trim();
+        } catch {
+          /* fail-soft: 仅展示字段，绝不阻断循环 */
+        }
       }
       if (_pendingMessageCenterConsumption && aiResult) {
         try {
@@ -3504,6 +3547,10 @@ async function runToolUseLoop(userMessage, options = {}) {
           toolCallLog,
           iterations: iteration,
           provider: aiResult.provider,
+          thinking: aiResult.thinking || null,
+          reasoning: aiResult.reasoning || aiResult.thinking || null,
+          reasoningTokens: Number(aiResult.reasoningTokens) || 0,
+          reasoningUnreturned: aiResult.reasoningUnreturned === true,
           tokenUsage: _cumulativeUsage(_usageTotals, aiResult.tokenUsage),
           effort: aiResult.effort,
           errorType: aiResult.errorType,
@@ -5317,6 +5364,11 @@ async function runToolUseLoop(userMessage, options = {}) {
           _loopFsm.fire('no_tools', { iteration });
         }
         const _evaluateTaskClosure = () => {
+          // 轻量对话不参与任务闭环裁决：一句「OK」不需要证据/步骤，闭环门会把它
+          // 判成 close_partial 并追加「任务未能完整闭环」的噪声，还要再驱动 1-2 轮。
+          if (_lightweightTurn) {
+            return { action: 'close', reason: 'lightweight_conversation' };
+          }
           let signature = null;
           try {
             signature = _responseDebounce.refusalSignature(strippedReply);
@@ -5476,6 +5528,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         // the >=400-char short-circuit while the bounded nudge budget lasts.
         const _unfulfilledTail = endsWithUnfulfilledIntent(strippedReply);
         concludeNow =
+          _lightweightTurn ||
           _uphInfoRequestActive ||
           _circuitBrokenHandled || // post-breaker tools-free turn: take its text as final, never re-nudge (绕圈子 guard)
           (!placeholder &&
@@ -6961,8 +7014,7 @@ async function runToolUseLoop(userMessage, options = {}) {
         _jEnd('conclude', !_tcPartial, iteration);
         return {
           finalResponse: finalText,
-          ...(_tcFinal && _tcFinal.action !== 'bypass'
-            ? {
+          ...(_tcFinal && _tcFinal.action !== 'bypass'            ? {
                 taskClosure: {
                   action: _tcFinal.action,
                   reason: _tcFinal.reason,
@@ -6974,6 +7026,10 @@ async function runToolUseLoop(userMessage, options = {}) {
           toolCallLog,
           iterations: iteration,
           provider: aiResult.provider,
+          thinking: aiResult.thinking || null,
+          reasoning: aiResult.reasoning || aiResult.thinking || null,
+          reasoningTokens: Number(aiResult.reasoningTokens) || 0,
+          reasoningUnreturned: aiResult.reasoningUnreturned === true,
           tokenUsage: _cumulativeUsage(_usageTotals, aiResult.tokenUsage),
           effort: aiResult.effort,
           toolSummary: aiResult.toolSummary || undefined,
@@ -10340,6 +10396,9 @@ async function runToolUseLoop(userMessage, options = {}) {
       toolCallLog,
       iterations: effectiveMaxIterations,
       provider: lastResult?.provider,
+      ...(_lastServedModel || lastResult?.model
+        ? { model: _lastServedModel || lastResult.model }
+        : {}),
       tokenUsage: _cumulativeUsage(_usageTotals, lastResult?.tokenUsage),
       maxIterationsReached: true,
       maxIterations: effectiveMaxIterations,
