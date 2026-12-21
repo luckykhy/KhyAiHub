@@ -80,10 +80,13 @@ function _auditShape(idx, out) {
     if (!validModes.has(s.mode)) {
       out.push({ severity: 'error', rule: 'valid-shape', flag, message: `mode '${s.mode}' 非法(应 ∈ ${[...validModes].join('/')})` });
     }
-    // c. default-on 的 off 名合法
+    // c. default-on 的 off 名合法（命名方言，或注册表约定的显式非空词表数组）
     if (s.mode === 'default-on') {
-      if (s.off === undefined || !validOff.has(s.off)) {
-        out.push({ severity: 'error', rule: 'valid-shape', flag, message: `off '${s.off}' 非法(应 ∈ ${[...validOff].join('/')})` });
+      const offOk = Array.isArray(s.off)
+        ? s.off.length > 0 && s.off.every((w) => typeof w === 'string' && w.trim().length > 0)
+        : validOff.has(s.off);
+      if (s.off === undefined || !offOk) {
+        out.push({ severity: 'error', rule: 'valid-shape', flag, message: `off '${s.off}' 非法(应 ∈ ${[...validOff].join('/')} 或非空显式词表数组)` });
       }
     }
     // c. numeric 边界:min/default/max 为有限数且 min≤default≤max
