@@ -43,6 +43,16 @@ export interface DesktopContextMetadata {
   model?: string
   /** 模型来源（池/适配器名），与裸名 model 分列，避免前缀混进模型名。 */
   modelSource?: string
+  /** 用户选择的模型别名（ModelIdentity.alias） */
+  modelAlias?: string
+  /** 网关实际路由到的模型（ModelIdentity.resolvedModel），可与别名不同 */
+  resolvedModel?: string
+  /** 能力档（strong/medium/flash/weak） */
+  tier?: string
+  /** 本次响应实际应答的模型（网关 served model，来自回合 finalize） */
+  servedModel?: string
+  /** 选择器处于 Auto（允许网关自动切换模型）；实际模型看 servedModel */
+  autoModel?: boolean
   provider?: string
   adapter?: string
   contextWindow?: number
@@ -387,9 +397,12 @@ export function sanitizeDesktopContextMetadata(value: unknown): DesktopContextMe
   const rec = asRecord(value)
   if (!rec) return null
   const out: DesktopContextMetadata = {}
-  for (const key of ['model', 'modelSource', 'provider', 'adapter'] as const) {
+  for (const key of ['model', 'modelSource', 'modelAlias', 'resolvedModel', 'servedModel', 'tier', 'provider', 'adapter'] as const) {
     const s = stringOrUndefined(cleanDisplayText(rec[key]))
     if (s) out[key] = s
+  }
+  if (typeof rec.autoModel === 'boolean') {
+    out.autoModel = rec.autoModel
   }
   for (const key of ['contextWindow', 'contextBudget', 'autoCompactAt'] as const) {
     const n = numberOrUndefined(rec[key])
@@ -877,7 +890,7 @@ export function projectDesktopTranscript(
       finalText = cleanDisplayText(event.text)
       terminalNotice = cleanDisplayText(event.terminalNotice)
       const safeContext = sanitizeDesktopContextMetadata({
-        ...(event.model ? { model: event.model } : {}),
+        ...(event.model ? { model: event.model, servedModel: event.model } : {}),
         ...(event.provider ? { provider: event.provider } : {}),
         ...(event.adapter ? { adapter: event.adapter } : {}),
         ...(event.usage ? { usage: event.usage } : {}),

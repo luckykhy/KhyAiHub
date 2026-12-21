@@ -46,7 +46,12 @@ export default defineConfig({
     assetsInclude: ['**/*.glb'],
     build: {
       rollupOptions: {
-        input: 'src/renderer/index.html'
+        // 两个入口：主应用 + 独立桌宠窗（pet.html）。桌宠是**另一个 BrowserWindow**，
+        // 不能挂在主应用的路由里 —— 主窗最小化/关闭时它必须还在。
+        input: {
+          index: 'src/renderer/index.html',
+          pet: 'src/renderer/pet.html'
+        }
       },
       // monacoSetup 用 new URL('monaco-editor/esm/…worker.js', import.meta.url)
       // 起 module worker，Vite 默认按 iife 出 worker 包，module worker 加载
