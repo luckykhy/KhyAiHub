@@ -46,8 +46,19 @@ function modelIdOf(modelRef) {
   if (!s) {
     return '';
   }
-  const i = s.lastIndexOf(':');
-  return (i >= 0 ? s.slice(i + 1) : s).trim();
+  // `::auto/::direct/::bridge` 是 claude 适配器的连接模式后缀，不是路由分隔符。
+  // 不先剥掉它，`claude-opus-4-8::auto` 的 lastIndexOf(':') 会落到第二个冒号，
+  // 模型标识被误读成 "auto" —— 替换提示就会写成「实际由 auto 响应」。
+  const bare = s.replace(/::(auto|direct|bridge)$/i, '').trim();
+  // 复合路由串 `api:<池>:<模型>`：池名之后的一切都是模型标识。模型名本身可以带冒号
+  // （如 `reflection/beam-contributor:free`），旧实现取最后一个冒号后的段得到 `free`，
+  // 于是「请求 beam-contributor:free、实际也回 free」被误判成同一模型，切换提示静默丢失。
+  const composite = bare.match(/^api[:/]([a-z0-9_-]+)[:/](.+)$/i);
+  if (composite) {
+    return composite[2].trim();
+  }
+  const i = bare.indexOf(':');
+  return (i >= 0 ? bare.slice(i + 1) : bare).trim();
 }
 
 /**

@@ -28,7 +28,7 @@ const ENV_NAME = 'KHY_SAME_MODEL_MULTI_UPSTREAM';
 /** 门控是否启用。flagRegistry 优先,失败再退本地 CANON 解析。绝不抛。 */
 function isEnabled(env = process.env) {
   try {
-    return require('../../flagRegistry').isFlagEnabled(ENV_NAME, env || process.env);
+    return require('../flagRegistry').isFlagEnabled(ENV_NAME, env || process.env);
   } catch {
     /* fall through to local */
   }

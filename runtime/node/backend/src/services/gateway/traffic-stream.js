@@ -64,6 +64,32 @@ class TrafficStream {
       maxPayload: 1024 * 1024, // 1MB
     });
 
+    this._bind();
+  }
+
+  // noServer 模式：宿主自己持有 HTTP upgrade 事件时用。aiManagementServer 的
+  // upgrade 处理会销毁未知路径，再挂一个带 path 的 WSS 只会被它抢先销毁。
+  attachToUpgrade() {
+    if (!this._enabled || this._wss) {
+      return false;
+    }
+    this._wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+    this._bind();
+    return true;
+  }
+
+  // 由宿主的 upgrade 处理在确认路径为 WS_PATH 后调用。返回 true 表示已接管。
+  handleUpgrade(req, socket, head) {
+    if (!this._wss) {
+      return false;
+    }
+    this._wss.handleUpgrade(req, socket, head, (ws) => {
+      this._wss.emit('connection', ws, req);
+    });
+    return true;
+  }
+
+  _bind() {
     this._wss.on('connection', (ws, req) => this._onConnection(ws, req));
     this._wss.on('error', (err) => {
       // 不抛出，仅记录
