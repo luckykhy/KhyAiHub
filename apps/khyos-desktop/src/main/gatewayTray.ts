@@ -34,6 +34,19 @@ export type GatewayTrayDeps = {
   restartGateway: () => Promise<{ ok: boolean; detail?: string; error?: string }>
   openWindow: () => void
   quit: () => void
+  /** 桌宠分组（2026-12-14）。可选：没有它就不画这一组，托盘其余功能不受影响
+   *  （tests/trayNotify.test.mjs 之类只测文案的单测因此不用改）。 */
+  pet?: {
+    isVisible: () => boolean
+    /** 显示 ↔ 隐藏 */
+    toggle: () => void
+    /** 让桌宠跑向鼠标位置（等价于 Alt+P） */
+    runToCursor: () => void
+    /** 点名一个表演；睡着/坐着会被先叫醒 */
+    perform: (action: 'stretch' | 'hop' | 'spin' | 'dance' | 'sit' | 'sleep' | 'wake') => void
+    /** 关掉桌宠本体（不是隐藏）；重新打开走「显示桌宠」或设置页 */
+    quit: () => void
+  }
   /** 图标候选路径（按序尝试）；缺省用 resources/icon/icon.ico 的相对解析 */
   iconCandidates?: string[]
   refreshMs?: number
@@ -140,6 +153,38 @@ export function createGatewayTray(deps: GatewayTrayDeps): GatewayTray {
         },
       },
       { type: 'separator' },
+      ...(deps.pet
+        ? [
+            {
+              label: '桌宠',
+              submenu: [
+                {
+                  label: deps.pet.isVisible() ? '隐藏桌宠' : '显示桌宠',
+                  click: () => {
+                    deps.pet?.toggle()
+                    rebuild()
+                  },
+                },
+                { label: '让桌宠跑向鼠标位置（Alt+P）', click: () => deps.pet?.runToCursor() },
+                {
+                  label: '让她表演',
+                  submenu: [
+                    { label: '伸个懒腰', click: () => deps.pet?.perform('stretch') },
+                    { label: '蹦一下', click: () => deps.pet?.perform('hop') },
+                    { label: '转个圈', click: () => deps.pet?.perform('spin') },
+                    { label: '跳个舞', click: () => deps.pet?.perform('dance') },
+                  ],
+                },
+                { type: 'separator' as const },
+                { label: '坐下歇会儿', click: () => deps.pet?.perform('sit') },
+                { label: '睡一觉', click: () => deps.pet?.perform('sleep') },
+                { label: '叫醒她', click: () => deps.pet?.perform('wake') },
+                { type: 'separator' as const },
+                { label: '退出桌宠', click: () => deps.pet?.quit() },
+              ],
+            },
+          ]
+        : []),
       { label: '退出 khyaihub', click: () => deps.quit() },
     ])
     tray.setContextMenu(menu)

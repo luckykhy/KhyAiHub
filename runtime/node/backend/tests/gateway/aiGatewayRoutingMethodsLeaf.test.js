@@ -31,6 +31,9 @@ const MIXIN_METHODS = [
   'getModelContextWindow', '_resolveContextWindowAsync',
   // Context-window cache trio added after this test was first authored:
   '_setContextWindowCache', 'getModelContextWindowAsync', '_probeContextWindowForModel',
+  // Mixin surface growth (contract drift catch-up): auto-model pool warmup +
+  // free-catalog-fed context-window cache probe.
+  '_warmupAutoModelPool', '_feedContextWindowCacheFromFreeCatalog',
 ];
 
 describe('Ai Gateway Routing Methods Leaf', () => {

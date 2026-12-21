@@ -15,7 +15,7 @@
 
 const genLeaf = require('../../src/services/gateway/aiGatewayGenerateMethod');
 
-// 与叶子侧 DEP_GROUPS 必选清单一致(33 项;故意在测试里重写一份——清单漂移时全量注入用例会抛错暴露)。
+// 与叶子侧 DEP_GROUPS 必选清单一致(34 项;故意在测试里重写一份——清单漂移时全量注入用例会抛错暴露)。
 const REQUIRED = [
   // validation
   '_extractResultErrorMessage', '_isDeadEndpointErrorType', '_isHttpRelayAdapter',
@@ -32,7 +32,7 @@ const REQUIRED = [
   '_injectKhyChineseRecoverySystem', '_normalizeLanguageAdapterKey',
   '_resolveCodexChineseRecoveryRetryBudget', '_shouldAutoRecoverCodexChineseMismatch',
   // ocrRescue(遗留项 extractImageOcrTexts 已于 Batch 5 从注入清单移除)
-  '_appendVisionKeyOffer', 'extractImageOcrDetails', 'tryRateLimitOcrRescue',
+  '_appendVisionKeyOffer', 'extractImageOcrDetails', 'extractImageOcrDetailsAsync', 'tryRateLimitOcrRescue',
 ];
 
 function fullFlatStubs() {
@@ -49,7 +49,7 @@ describe('setAiGatewayGenerateMethodDeps fail-fast 注入校验', () => {
     delete partial.classifyError;
     delete partial.tryRateLimitOcrRescue;
     expect(() => genLeaf.setAiGatewayGenerateMethodDeps(partial)).toThrow(
-      /注入 aiGatewayGenerateMethod 依赖失败:必选 33 项中已注入 31 项、缺失 2 项\(validation\.classifyError, ocrRescue\.tryRateLimitOcrRescue\)/,
+      /注入 aiGatewayGenerateMethod 依赖失败:必选 34 项中已注入 32 项、缺失 2 项\(validation\.classifyError, ocrRescue\.tryRateLimitOcrRescue\)/,
     );
   });
 
