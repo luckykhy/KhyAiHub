@@ -88,6 +88,7 @@ import type { DesktopNarrationSource, DesktopTranscriptEvent } from '../shared/d
 import { shapeSessionRow } from '../shared/sessionRow'
 import { composePersistState, toContinuationMessages } from './sessionContinuation'
 import { createAiSessionRegistry } from './aiSessionRegistry'
+import { createStaleBuildGuard } from './staleBuildGuard'
 import { createSessionStateMachine, type SessionStateMachine } from './sessionStateMachine'
 import { createFamilyVaultService, type FamilyVaultBackend, type FamilyVaultRequest } from './familyVaultService'
 import { MAX_DIFF_ROWS, previewContentsFromToolInput, type DiffRow, type ToolDiff } from '../shared/toolDiff'
@@ -110,6 +111,23 @@ function resolveKhyOsDir(): string {
   // out/host/index.js → out/host → out → apps/khyos-desktop → apps → <repo root>
   return path.resolve(process.cwd(), '..', '..')
 }
+
+// 产物指纹：进程启动即锁定基线。重建后未重启时，请求入口 check 会命中并快速失败，
+// 而不是让请求在旧模块里空转。fs 只用 statSync，异常按「缺失」处理，不影响启动。
+const staleBuildGuard = createStaleBuildGuard({
+  appDir: process.cwd(),
+  join: path.join.bind(path),
+  fs: {
+    statMtime(file) {
+      try {
+        return fs.statSync(file).mtimeMs
+      } catch {
+        return null
+      }
+    },
+  },
+})
+staleBuildGuard.snapshot()
 
 // ── T-053：host 进程 PATH 对齐（可迁移解析，零个人路径硬编码）──────────────────
 // 病根：模型采集要探 opencode 等外部 CLI 适配器（opencodeBinResolver → 裸命令
@@ -226,7 +244,7 @@ type PersistedSession = {
 // 主进程 → host 的请求信封。sessionId / contentChars 是既有处理分支一直在读的
 // 两个字段，此前没在类型里声明（TS2339 全是这一条）。
 // depId / version / manifestJson 是 env.* 分支（开发环境页）新读的三个字段。
-type HostMsg = { type: string; id?: string; request?: FamilyVaultRequest | DesktopLedgerRequest; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown; sessionId?: string; contentChars?: number; timeoutMs?: number; op?: string; entryId?: string; verified?: boolean; provenance?: string; depId?: string; version?: string; manifestJson?: string; path?: string; mtimeMs?: number; paths?: string[]; accept?: boolean; acceptedHunks?: number[]; vmFallback?: boolean }
+type HostMsg = { type: string; id?: string; request?: FamilyVaultRequest | DesktopLedgerRequest; prompt?: string; limit?: number; cwd?: string; text?: string; days?: number; mode?: string; budget?: string; allowedApps?: string; options?: Record<string, unknown>; requestId?: string; response?: unknown; sessionId?: string; contentChars?: number; timeoutMs?: number; op?: string; entryId?: string; verified?: boolean; provenance?: string; depId?: string; version?: string; manifestJson?: string; path?: string; mtimeMs?: number; paths?: string[]; accept?: boolean; acceptedHunks?: number[]; vmFallback?: boolean; provider?: string; model?: string; testType?: string }
 
 let gateway: { generate: (prompt: string, options?: Record<string, unknown>) => Promise<{ text?: string; model?: string; tokenUsage?: unknown }> } | null = null
 
@@ -699,6 +717,26 @@ type ModelOption = {
   fromUpstream?: boolean
   // 能力徽章（视觉 / 图像 / 视频 / 音频），判定在采集叶里做。
   tags?: string[]
+  // 行属于本地/外部智能体通道（发送要过委派审批）。同名模型在 API 池里也有
+  // 一份，标签逐字相同；渲染层据此打标，用户才不会把 CLI 行当 API 行。
+  agent?: boolean
+  // 该 API 池行替代的旧本地 CLI 行 id（如 commandcode/<model>）。采集叶对同源
+  // 去重时挂上，渲染层把旧持久化选中迁到这一行（2026-12-15）。
+  aliases?: string[]
+  // 模型身份单一真源（采集叶 modelIdentity）：alias=可路由 route、resolvedModel=
+  // 实际送上游的模型、tier=能力档（strong/medium/flash/weak）。渲染层四处展示与
+  // 降级校验都只读这组字段，不自己解析 id（2026-12-16）。
+  resolvedModel?: string
+  tier?: string
+  identity?: {
+    alias: string
+    displayName: string
+    resolvedModel: string
+    provider: string
+    tier: string
+    contextWindow: number
+    updatedAt: number
+  }
 }
 
 // providerPresets 的条目形状（后端 providerPresets.js 的对外投影）。defaultModel
@@ -889,6 +927,33 @@ type ModelListResult = { options: ModelOption[]; diagnostics: ModelListDiagnosti
 let modelListCache: (ModelListResult & { at: number; source: 'gateway' | 'presets' }) | null = null
 let modelListInFlight: Promise<ModelListResult> | null = null
 let modelListGeneration = 0
+let modelListSourceSig = ''
+
+// 模型来源文件（网页/终端/桌面任一端新增模型都会改这些文件）的 mtime+size 签名。
+// 长驻 host 的 90s 模型表缓存必须在这份签名变化时立即失效，否则另外两端新增的模型
+// 在桌面端要等整轮 TTL 甚至重启才出现（2026-12-17 跨端可选择性需求）。
+function modelCatalogSourceSig(): string {
+  try {
+    const dataHomeMod = nodeRequire(
+      path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'utils', 'dataHome.js')
+    ) as { getDataHome?: () => string }
+    const dir =
+      dataHomeMod && typeof dataHomeMod.getDataHome === 'function' ? dataHomeMod.getDataHome() : ''
+    if (!dir) return ''
+    return ['model_overrides.json', 'custom_providers.json', 'cc_switch.json', 'api_keys.json']
+      .map((f) => {
+        try {
+          const st = fs.statSync(path.join(dir, f))
+          return `${f}:${st.mtimeMs}:${st.size}`
+        } catch {
+          return `${f}:missing`
+        }
+      })
+      .join('|')
+  } catch {
+    return ''
+  }
+}
 
 /** 丢掉缓存；`reason` 只进日志（改 key / 切配置 / 用户刷新）。 */
 function invalidateModelList(reason = ''): void {
@@ -898,6 +963,15 @@ function invalidateModelList(reason = ''): void {
 }
 
 function listModelOptionsCached(): Promise<ModelListResult> {
+  const srcSig = modelCatalogSourceSig()
+  if (srcSig) {
+    if (!modelListSourceSig) {
+      modelListSourceSig = srcSig
+    } else if (srcSig !== modelListSourceSig) {
+      invalidateModelList('模型来源文件变化（跨端新增/隐藏模型）')
+      modelListSourceSig = srcSig
+    }
+  }
   const cached = modelListCache
   if (cached) {
     const ttl = cached.source === 'presets' ? MODEL_LIST_FALLBACK_TTL_MS : MODEL_LIST_TTL_MS
@@ -1121,6 +1195,20 @@ async function collectModelEntriesFromGateway(): Promise<{ options: ModelOption[
         disabled?: boolean
         // 占位行为什么不能用（key 被拒 / 端点连不上），渲染层当 tooltip 用。
         description?: string
+        // 采集叶按委派门的同一张表判定：该行属于本地/外部智能体通道。
+        agent?: boolean
+        // 同源去重后，这行 API 池条目替代的旧本地 CLI 行 id。
+        aliases?: unknown
+        // 采集叶 modelIdentity 产出的身份（alias/displayName/resolvedModel/provider/tier/…）。
+        identity?: {
+          alias?: string
+          displayName?: string
+          resolvedModel?: string
+          provider?: string
+          tier?: string
+          contextWindow?: number
+          updatedAt?: number
+        } | null
       }
       const adapter = String(entry.value?.adapter || '')
       const model = String(entry.value?.model || '')
@@ -1152,6 +1240,46 @@ async function collectModelEntriesFromGateway(): Promise<{ options: ModelOption[
         fromUpstream:
           entry.kind === 'model' ||
           (entry.kind === 'external-agent' && enabledTypes.has(adapter.trim().toLowerCase())),
+        // 采集叶按通道自述打的 agent 标是唯一判据，这里只透传、不改写：
+        // 不再按 kind 兜底强标——自述走 HTTP 的投影行（claude 中继配置的 api:… 模型）
+        // 不是本地智能体，强标会让芯片又谎报要过委派审批（2026-12-15）。
+        ...(entry.agent === true ? { agent: true } : {}),
+        ...(Array.isArray(entry.aliases)
+          ? {
+              aliases: (entry.aliases as unknown[]).filter(
+                (x): x is string => typeof x === 'string' && x.length > 0
+              ),
+            }
+          : {}),
+        ...(entry.identity && typeof entry.identity === 'object'
+          ? (() => {
+              const id = entry.identity as {
+                alias?: string
+                displayName?: string
+                resolvedModel?: string
+                provider?: string
+                tier?: string
+                contextWindow?: number
+                updatedAt?: number
+              }
+              const alias = String(id.alias || '')
+              const resolvedModel = String(id.resolvedModel || '')
+              if (!alias || !resolvedModel) return {}
+              return {
+                resolvedModel,
+                tier: String(id.tier || ''),
+                identity: {
+                  alias,
+                  displayName: String(id.displayName || resolvedModel),
+                  resolvedModel,
+                  provider: String(id.provider || ''),
+                  tier: String(id.tier || ''),
+                  contextWindow: Number(id.contextWindow) || 0,
+                  updatedAt: Number(id.updatedAt) || 0,
+                },
+              }
+            })()
+          : {}),
         ...(entry.disabled ? { disabled: true } : {}),
         ...(entry.disabled && entry.description ? { description: entry.description } : {}),
         ...(tags.length > 0 ? { tags } : {}),
@@ -1178,13 +1306,15 @@ const activeGenerations = new Map<string, { startedAt: number; controller: Abort
 // 工具释放（toolUseLoop 的 abortSignal 语义），而不是干等它跑完自己的超时。
 const activeAborts = new Map<string, AbortController>()
 
-// ── 活动超时 / 会话状态机（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认关）──────
-// 关时逐字节回退今天的墙钟行为：不建状态机、不发 ai.sessionState、不加 ceiling。
-// 开时 ceiling 只累计「running 且无活动」的时长；requires_action 期间不计时，
+// ── 活动超时 / 会话状态机（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认开）──────
+// 关（显式 0/false/off/no）时逐字节回退旧墙钟行为：不建状态机、不发 ai.sessionState、
+// 不加 ceiling。开时 ceiling 只累计「running 且无活动」的时长；requires_action 期间不计时，
 // 用户把审批卡片晾一小时也不会把回合杀掉。main 侧据此 hold/renew 自己的 300s。
-const ACTIVITY_TIMEOUT_ENABLED = /^(1|true|on|yes)$/i.test(
+// 默认开与 main 侧活动超时（同 env，默认开）配套：状态机是 requires_action hold 的唯一真源。
+const ACTIVITY_TIMEOUT_DISABLED = /^(0|false|off|no)$/i.test(
   String(process.env.KHY_DESKTOP_ACTIVITY_TIMEOUT || '').trim(),
 )
+const ACTIVITY_TIMEOUT_ENABLED = !ACTIVITY_TIMEOUT_DISABLED
 const DEFAULT_RUN_CEILING_MS = 300_000
 function runCeilingMs(): number {
   const raw = Number(process.env.KHY_DESKTOP_RUN_CEILING_MS)
@@ -1691,6 +1821,21 @@ function toolResultFailed(result: unknown): boolean {
 
 async function handleAiGenerate(id: string, prompt: string, options: Record<string, unknown> = {}): Promise<void> {
   const send = sendHostMessage
+  // 代码已重建但进程未重启：本进程持有旧模块，请求会空转不下发网关。与其让用户
+  // 对着「等待模型响应」干等，不如在这里快速失败并说清修法。放在 acquire 之前，
+  // 不占用会话租约、不污染会话状态。
+  const stale = staleBuildGuard.check()
+  if (stale.stale) {
+    console.log('[host] 检测到构建产物已更新但进程未重启:', stale.changed.join(', '))
+    send({
+      type: 'ai.result',
+      id,
+      ok: false,
+      code: 'stale_build',
+      error: '代码已更新，当前桌面进程仍是旧版本：请完全退出桌面端（含右下角托盘图标）后重新启动，再重发这条消息。',
+    })
+    return
+  }
   // 续写同一会话：调用方明确给了 sessionId 就必须落在那条链上；恢复不到时
   // 如实报错，不能静默新开一条——那会让用户以为在接着说，实际上下文已换。
   const requestedSessionId =
@@ -2198,6 +2343,26 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
     const taskClosure = result?.taskClosure
     const partialClosure = taskClosure?.action === 'close_partial'
     const turnResult = result as { model?: string; provider?: string } | null
+    // 阶段 3：故障转移导致实际 serving 模型与钉选不同 → 消息流插入系统提示
+    // 「已从 X 切换到 Y」（与网关响应头 x-khy-failover-from 同一句文案）。
+    let failoverNotice = ''
+    try {
+      const reqModel = typeof options.preferredModel === 'string' ? options.preferredModel.trim() : ''
+      const servedModel = String(turnResult?.model || '').trim()
+      if (reqModel && servedModel) {
+        const miPath = path.join(resolveKhyOsDir(), 'runtime', 'node', 'backend', 'src', 'services', 'gateway', 'modelIdentity.js')
+        const mi = nodeRequire(miPath) as { buildFailoverNotice?: (o: Record<string, unknown>) => string | null }
+        if (mi && typeof mi.buildFailoverNotice === 'function') {
+          failoverNotice = mi.buildFailoverNotice({
+            requestedModel: reqModel,
+            servedModel,
+            adapterType: typeof options.preferredAdapter === 'string' ? options.preferredAdapter : '',
+          }) || ''
+        }
+      }
+    } catch {
+      failoverNotice = ''
+    }
     const hasToolEvidence = toolCallLog.length > 0 || transcriptCollector.transcript.events.some(
       (event) => event.kind === 'tool',
     )
@@ -2215,7 +2380,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
     transcriptCollector.finalize({
       ok: okFlag,
       text: replyText,
-      terminalNotice: result?.terminalNotice,
+      terminalNotice: failoverNotice || result?.terminalNotice,
       usage: costSink.usage as { inputTokens?: number; outputTokens?: number; totalTokens?: number } | undefined,
       model: turnResult?.model,
       provider: result?.provider,
@@ -2266,7 +2431,7 @@ async function handleAiGenerate(id: string, prompt: string, options: Record<stri
       iterations: result?.iterations,
       toolCallCount: toolCallLog.length,
       tokenUsage: costSink.usage,
-      terminalNotice: result?.terminalNotice,
+      terminalNotice: failoverNotice || result?.terminalNotice,
       ...(taskClosure ? { taskClosure } : {}),
     })
   } catch (error) {
@@ -3085,6 +3250,54 @@ function handleMessage(msg: HostMsg): void {
         error: `读取会话内容失败：${String((error as Error)?.message || error)}，请确认该会话仍存在于 .khy/sessions 后重试`,
       })
     }
+    return
+  }
+  // ── API 连通性测试（复用既有网关，不新建请求系统）─────────────────────
+  // 记录落盘在 main（apiTests.ts）；这里只负责「用同一个 AIGateway 跑一次最小
+  // 探针」。runner 内部对 text/stream/tool 三种测试分别判定，绝不把文本成功
+  // 冒充成流式/工具能力正常。
+  if (msg.type === 'apiTest.run' && msg.id) {
+    const send = (m: unknown) => {
+      if (process.send) process.send(m)
+      else console.log('[host]', JSON.stringify(m))
+    }
+    const requestId = msg.id
+    void (async () => {
+      try {
+        loadGatewayEnvFile()
+        await ensureCoreBooted()
+        const gateway = loadGateway()
+        const runner = nodeRequire(
+          path.join(
+            resolveKhyOsDir(),
+            'runtime',
+            'node',
+            'backend',
+            'src',
+            'services',
+            'apiTest',
+            'apiTestRunner.js',
+          ),
+        ) as {
+          runApiTest: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
+        }
+        const result = await runner.runApiTest({
+          gateway,
+          provider: String(msg.provider || ''),
+          model: String(msg.model || ''),
+          testType: String(msg.testType || 'text'),
+          timeoutMs: Number(msg.timeoutMs) || 20_000,
+        })
+        send({ type: 'apiTest.runResult', id: requestId, ok: true, result })
+      } catch (error) {
+        send({
+          type: 'apiTest.runResult',
+          id: requestId,
+          ok: false,
+          error: `API 测试未能执行：${String((error as Error)?.message || error)}，请运行 khy doctor 检查核心状态`,
+        })
+      }
+    })()
     return
   }
   if (msg.type === 'token.usage' && msg.id) {

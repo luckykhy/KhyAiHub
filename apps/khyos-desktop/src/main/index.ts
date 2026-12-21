@@ -20,6 +20,14 @@ import { createAiRequestLifecycle, type AiRequestSettlement } from './aiRequestL
 import { createAiStallWatchdog, stallErrorCode, stallErrorMessage } from './aiStallWatchdog'
 import { createHostSupervisor, type HostSupervisor } from './hostSupervisor'
 import { createGatewayTray, type GatewayTray } from './gatewayTray'
+import {
+  PET_ENABLED_SETTING,
+  PET_MODE_SETTING,
+  createPetHost,
+  isPetWindow,
+  type PetHost,
+} from './pet/petWindow'
+import { registerPetIpc } from './pet/petIpc'
 import { proxyStatus, stopProxy, ensureProxyRunning } from './keyManager/proxyStatus'
 import {
   createGatewayWatchdog,
@@ -86,7 +94,15 @@ import {
   deleteIndex,
 } from './indexStore'
 import { queryMdAssociation, applyMdAssociation } from './fileAssociation'
-import { listSessionsDirect, warmSessionCatalog } from './sessionCatalog'
+import {
+  listSessionsDirect,
+  warmSessionCatalog,
+  renameSessionDirect,
+  deleteSessionDirect,
+  startSessionWatcher,
+} from './sessionCatalog'
+import { registerApiTestHandlers, startApiTestAutoCleanup } from './apiTests'
+import { registerChatOrganizerHandlers, startChatOrganizerAutoScan } from './chatOrganizer'
 import { APP_BRAND_NAME } from '../shared/brand.ts'
 
 // ZCode has a frameless window with NO native menu bar: all actions live in a
@@ -251,6 +267,71 @@ function installAgentbusLane(ipc: IpcMain, serialFromSettings: unknown): void {
 // 主窗引用。second-instance（用户重复点图标）要把它恢复/置前，而不是新建一个 ——
 // createWindow 返回的 win 原先没人保存，所以重复启动除了再建一个窗口别无选择。
 let mainWindow: BrowserWindow | null = null
+
+// 桌宠宿主（独立透明置顶窗）。null = 当前没开（被托盘/设置关掉，或模式是窗内卡片）。
+let petHost: PetHost | null = null
+
+/**
+ * 「应用窗口」= 除桌宠以外的所有窗口。
+ *
+ * 为什么必须过滤：桌宠是常驻窗 —— 主窗关掉后它还在。所有以
+ * `BrowserWindow.getAllWindows().length === 0` 表达「用户已经没有界面了」的判断，
+ * 在桌宠活着时会永远为假，于是关主窗后：Amoo 车道继续轮询、host 崩溃后无限重启、
+ * 再点一次图标只把 176×200 的宠物业拿到前台。这些语义都要排掉桌宠。
+ */
+function appWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !isPetWindow(win))
+}
+
+type SessionsChangedPayload = {
+  sessionIds?: string[]
+  kind?: 'fs' | 'rename' | 'delete'
+  title?: string
+  at?: number
+}
+
+/**
+ * 会话集合变化 → 通知所有窗口刷新列表/当前会话。终端与桌面共用同一份
+ * sessionPersistence 真源，文件监听与桌面自身操作都走这一条广播。
+ */
+function broadcastSessionsChanged(payload: SessionsChangedPayload = {}): void {
+  for (const w of appWindows()) {
+    if (w.isDestroyed()) continue
+    try {
+      w.webContents.send('khy:sessions-changed', payload)
+    } catch {
+      /* 窗口正在关闭：事件丢失不影响真源 */
+    }
+  }
+}
+
+/** 会话真源文件监听的停止句柄（will-quit 时释放）。 */
+let sessionWatcherStop: (() => void) | null = null
+
+/**
+ * 按设置起停桌宠窗。真源是 settings.json 的两个键：
+ *   desktopPetMode   'desktop'（默认）|'window'
+ *   desktopPetEnabled false = 彻底关掉（与窗内卡片的 × 同一个键）
+ * 幂等：设置页来回切、托盘开关反复点，都只在这里收口。
+ */
+async function applyPetWindowFromSettings(): Promise<void> {
+  const settings = await getSettingsStore()
+  const wantsDesktop =
+    settings[PET_MODE_SETTING] !== 'window' && settings[PET_ENABLED_SETTING] !== false
+  if (wantsDesktop) {
+    if (!petHost) {
+      petHost = createPetHost()
+      registerPetIpc(() => petHost)
+    } else {
+      petHost.setVisible(true)
+    }
+    return
+  }
+  if (petHost) {
+    petHost.destroy()
+    petHost = null
+  }
+}
 
 // Single workspace-root resolver. 打开工作区 / 添加项目 persist the chosen
 // directory to settings.desktopWorkspacePath; every workspace-scoped channel
@@ -448,12 +529,16 @@ async function switchWorkspace(rawPath: string): Promise<{ ok: boolean; path?: s
 // clear a newer request's lock.
 const aiRequests = createAiRequestLifecycle<BrowserWindow>()
 const AI_REQUEST_TIMEOUT_MS = 300_000
-// 活动超时（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认关）：开时 timeoutMs 只计「无活动」
+// 活动超时（KHY_DESKTOP_ACTIVITY_TIMEOUT，默认开）：timeoutMs 只计「无活动」
 // 时长——流事件 renew、等待人类决策 hold、决策收口 resume；再用 2× 绝对封顶兜住
-// 「一直吐字节但永远不结束」的病态回合。关时行为与今天的墙钟完全一致。
-const ACTIVITY_TIMEOUT_ENABLED = /^(1|true|on|yes)$/i.test(
+// 「一直吐字节但永远不结束」的病态回合。默认开的原因：纯墙钟会把「agent 循环仍在
+// 正常产出」的回合在第 300s 掐死（会话 c919b164 实测：模型已完成一轮工具调用并
+// 发起提问，仍被报成「AI 请求超时：已请求中断」）。显式设 0/false/off/no 关闭，
+// 回到旧墙钟行为。
+const ACTIVITY_TIMEOUT_DISABLED = /^(0|false|off|no)$/i.test(
   String(process.env.KHY_DESKTOP_ACTIVITY_TIMEOUT || '').trim(),
 )
+const ACTIVITY_TIMEOUT_ENABLED = !ACTIVITY_TIMEOUT_DISABLED
 const AI_REQUEST_ABSOLUTE_MS = AI_REQUEST_TIMEOUT_MS * 2
 
 // 静默看门狗（默认开）：上面两条时限（墙钟 300s / 网关首包 300s）之间**一次事件
@@ -587,6 +672,9 @@ const SESSION_GROUP_TIMEOUT_MS = 10_000
 const pendingSessionCreate = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending session.messages requests: id → resolver.
 const pendingSessionMessages = new Map<string, { resolve: (v: unknown) => void }>()
+// Pending apiTest.run requests: id → resolver（测试记录本身由 apiTests.ts 落盘，
+// 这里只负责把「跑一次测试」转发给持有网关的 host）。
+const pendingApiTest = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending token.usage requests: id → resolver.
 const pendingTokenUsage = new Map<string, { resolve: (v: unknown) => void }>()
 // Pending usage.history requests: id → resolver.
@@ -843,6 +931,14 @@ function handleHostMessage(msg: unknown): void {
     }
     return
   }
+  if (m.type === 'apiTest.runResult' && m.id) {
+    const entry = pendingApiTest.get(m.id)
+    if (entry) {
+      pendingApiTest.delete(m.id)
+      entry.resolve(m)
+    }
+    return
+  }
   if (m.type === 'token.usageResult' && m.id) {
     const entry = pendingTokenUsage.get(m.id)
     if (entry) {
@@ -1009,7 +1105,7 @@ function handleHostMessage(msg: unknown): void {
   // 无须排队补发。
   if (m.type === 'env.progress' || m.type === 'env.jobDone') {
     const rendererChannel = HOST_EVENT_TO_RENDERER_CHANNEL[m.type]
-    for (const w of BrowserWindow.getAllWindows()) {
+    for (const w of appWindows()) {
       if (w.isDestroyed()) continue
       try {
         w.webContents.send(rendererChannel, m)
@@ -1286,6 +1382,19 @@ function resolveAppIcon(): string | undefined {
   return undefined
 }
 
+// createWindow 里的 ipcMain.handle 注册必须在多次开窗间幂等：托盘/second-instance/
+// activate 的零窗口分支会再次调用 createWindow()，而 ipcMain.handle 对同一通道重复
+// 注册会抛 "Attempted to register a second handler" —— 且 throw 发生在第一个 handler
+// 上，后面上百个注册全部被跳过，重开的窗口缺半数 IPC 通道（生产 stderr 已实测）。
+// ipcHandleOnce 以通道名幂等：首次注册生效，重复调用直接跳过；引用模块级变量
+// （remoteHub / amoonHub 等）的 handler 天然跟随最新实例。
+const ipcOnceRegistered = new Set<string>()
+function ipcHandleOnce(channel: string, fn: Parameters<typeof ipcMain.handle>[1]): void {
+  if (ipcOnceRegistered.has(channel)) return
+  ipcOnceRegistered.add(channel)
+  ipcMain.handle(channel, fn)
+}
+
 async function createWindow() {
   // Restore last window geometry from settings.json (desktopWindowSize,
   // ZC-ALIGN-003 backend wiring) — falls back to ZCode's 1216×808 default.
@@ -1344,7 +1453,7 @@ async function createWindow() {
 
     // 最后一个窗口也没了：没有人再看 Amoo 的轮询进度，车道停推（手机侧任务
     // 不动——中止是用户显式那一下，这里不代劳）。还有窗口开着时照常轮询。
-    if (BrowserWindow.getAllWindows().length === 0) releaseAmooSecretary(hostProcess)
+    if (appWindows().length === 0) releaseAmooSecretary(hostProcess)
   })
 
   // Persist window geometry on close so the next launch restores it.
@@ -1433,10 +1542,10 @@ async function createWindow() {
 
   // 窗口控制（minimize/maximize/close）不在此注册：见 whenReady 里「窗口级键位」一节。
 
-  ipcMain.handle('app:version', () => app.getVersion())
+  ipcHandleOnce('app:version', () => app.getVersion())
   // Real workspace root: the cwd the app was launched from (the open
   // workspace), replacing the previous hardcoded demo path (Rule 1).
-  ipcMain.handle('app:workspacePath', () => getWorkspaceRoot())
+  ipcHandleOnce('app:workspacePath', () => getWorkspaceRoot())
 
   // ── 移动端远程控制（ZC-ALIGN-002 M3 / [DESIGN-ARCH-092] §7.21）──
   // 面板要的五件事：开关、状态、二维码刷新、配对确认、设备撤销。
@@ -1464,7 +1573,7 @@ async function createWindow() {
       return false
     }
   }
-  ipcMain.handle('remote:start', async (_e, opts?: { lanEnabled?: boolean }) => {
+  ipcHandleOnce('remote:start', async (_e, opts?: { lanEnabled?: boolean }) => {
     const requested = typeof opts?.lanEnabled === 'boolean' ? opts.lanEnabled : null
     if (requested !== null) {
       try {
@@ -1475,23 +1584,23 @@ async function createWindow() {
     }
     return remoteHub!.start({ lanEnabled: requested ?? (await readLanFlag()) })
   })
-  ipcMain.handle('remote:stop', () => remoteHub!.stop())
-  ipcMain.handle('remote:status', () => remoteHub!.status())
-  ipcMain.handle('remote:refreshQr', () => remoteHub!.refreshQr())
-  ipcMain.handle('remote:approve', (_e, pairingId: string, role: string) =>
+  ipcHandleOnce('remote:stop', () => remoteHub!.stop())
+  ipcHandleOnce('remote:status', () => remoteHub!.status())
+  ipcHandleOnce('remote:refreshQr', () => remoteHub!.refreshQr())
+  ipcHandleOnce('remote:approve', (_e, pairingId: string, role: string) =>
     remoteHub!.approve(String(pairingId || ''), String(role || 'viewer')),
   )
-  ipcMain.handle('remote:reject', (_e, pairingId: string) => remoteHub!.reject(String(pairingId || '')))
-  ipcMain.handle('remote:revoke', (_e, deviceId: string) => remoteHub!.revoke(String(deviceId || '')))
-  ipcMain.handle('remote:probeBridge', () => remoteHub!.probeBridge())
+  ipcHandleOnce('remote:reject', (_e, pairingId: string) => remoteHub!.reject(String(pairingId || '')))
+  ipcHandleOnce('remote:revoke', (_e, deviceId: string) => remoteHub!.revoke(String(deviceId || '')))
+  ipcHandleOnce('remote:probeBridge', () => remoteHub!.probeBridge())
 
   // ── .md 文件关联（设置页「文件关联」页；与 CLI / 网页共用后端 mdAssociation 服务）──
   // 注册语义不在这里实现（reg add 的第三份拷贝是本仓刚修掉的事故形态），
   // 这里只 require 后端服务并包成 IPC 形状，见 fileAssociation.ts 文件头。
   const mdAssocDeps = () => ({ nodeRequire, repoRoot: resolveKhyOsRoot() })
-  ipcMain.handle('mdAssoc:status', async () => queryMdAssociation(mdAssocDeps()))
-  ipcMain.handle('mdAssoc:register', async () => applyMdAssociation('register', mdAssocDeps()))
-  ipcMain.handle('mdAssoc:unregister', async () => applyMdAssociation('unregister', mdAssocDeps()))
+  ipcHandleOnce('mdAssoc:status', async () => queryMdAssociation(mdAssocDeps()))
+  ipcHandleOnce('mdAssoc:register', async () => applyMdAssociation('register', mdAssocDeps()))
+  ipcHandleOnce('mdAssoc:unregister', async () => applyMdAssociation('unregister', mdAssocDeps()))
 
   // ── amoo 桥接（桌面端主入口：SidePane 的 amoo 标签）──
   // 与 remote 同一注册点。状态/发送/回执全部在主进程完成：渲染层拿不到 token，
@@ -1511,15 +1620,15 @@ async function createWindow() {
       return { ok: false, error: { code: 'internal_error', message } }
     }
   }
-  ipcMain.handle('amoon:status', () => amoonSafe(() => amoonHub!.status()))
-  ipcMain.handle('amoon:send', (_e, input?: { text?: unknown; openChat?: unknown }) =>
+  ipcHandleOnce('amoon:status', () => amoonSafe(() => amoonHub!.status()))
+  ipcHandleOnce('amoon:send', (_e, input?: { text?: unknown; openChat?: unknown }) =>
     amoonSafe(() => amoonHub!.send({ text: String(input?.text ?? ''), openChat: input?.openChat === true })),
   )
-  ipcMain.handle('amoon:inbox', (_e, limit?: unknown) =>
+  ipcHandleOnce('amoon:inbox', (_e, limit?: unknown) =>
     amoonSafe(() => amoonHub!.inbox(typeof limit === 'number' ? limit : 20)),
   )
-  ipcMain.handle('amoon:start', () => amoonSafe(() => amoonHub!.start()))
-  ipcMain.handle('amoon:stop', () => amoonSafe(() => amoonHub!.stop()))
+  ipcHandleOnce('amoon:start', () => amoonSafe(() => amoonHub!.start()))
+  ipcHandleOnce('amoon:stop', () => amoonSafe(() => amoonHub!.stop()))
 
   // ── Amoo 秘书（桌面端问 Amoo 一句 + 中止 + 共享记忆 + 循环状态）─────────
   // 六个渲染层通道、pending 表与无主事件广播整体在 ./amooSecretaryBridge（错误形状的
@@ -1533,7 +1642,7 @@ async function createWindow() {
   // 给出；desktopRecentWorkspaces 只回答「可切到哪几个」，不参与「当前是谁」。
   // projects（[DESIGN-ARCH-177]）是**扩展既有返回值**而非新增通道 —— 另开
   // workspace:projects 就是第二个真源，正是 settingsStore 注释反复警告的那件事。
-  ipcMain.handle('workspace:list', async () => {
+  ipcHandleOnce('workspace:list', async () => {
     const settings = await getSettingsStore()
     return {
       ok: true,
@@ -1548,7 +1657,7 @@ async function createWindow() {
   })
   // 切：带 target 就切到它（选择器点「最近打开」），不带就弹系统目录框
   // （「打开其他文件夹…」）。取消不算失败，用 canceled 区分，调用方不报错。
-  ipcMain.handle('workspace:open', async (e, target?: string) => {
+  ipcHandleOnce('workspace:open', async (e, target?: string) => {
     if (!isMainWindowSender(e)) return { ok: false, canceled: true, error: '拒绝：该通道仅限主窗口调用' }
     const requested = typeof target === 'string' ? target.trim() : ''
     let chosen = requested
@@ -1585,10 +1694,10 @@ async function createWindow() {
   })
 
   // 设置读写（持久化到 baseHome/settings.json）
-  ipcMain.handle('settings:get', async () => {
+  ipcHandleOnce('settings:get', async () => {
     return getSettingsStore()
   })
-  ipcMain.handle('settings:set', async (_e, key: string, value: unknown) => {
+  ipcHandleOnce('settings:set', async (_e, key: string, value: unknown) => {
     if (key === 'openAtLogin') {
       if (!isLoginItemSupported()) {
         throw new Error('登录启动目前仅支持 Windows')
@@ -1611,16 +1720,20 @@ async function createWindow() {
     if (typeof key === 'string' && CUA_GATE_KEYS.includes(key)) {
       await applyDesktopGateFromSettings()
     }
+    // 桌宠停在哪由这两个键决定：设置页/托盘改完立刻生效，不必等重启。
+    if (key === PET_MODE_SETTING || key === PET_ENABLED_SETTING) {
+      await applyPetWindowFromSettings()
+    }
     return true
   })
-  ipcMain.handle('usageThreshold:preview', (_e, next: unknown) => usageThresholdTransactions.preview(next))
-  ipcMain.handle('usageThreshold:apply', (_e, id: unknown) => usageThresholdTransactions.apply(id))
-  ipcMain.handle('usageThreshold:undo', (_e, id: unknown) => usageThresholdTransactions.undo(id))
+  ipcHandleOnce('usageThreshold:preview', (_e, next: unknown) => usageThresholdTransactions.preview(next))
+  ipcHandleOnce('usageThreshold:apply', (_e, id: unknown) => usageThresholdTransactions.apply(id))
+  ipcHandleOnce('usageThreshold:undo', (_e, id: unknown) => usageThresholdTransactions.undo(id))
 
   // 数据存储路径变更：复制现有数据到 <newPath>/.khy，然后写指针。
   // 迁移采用「复制而非移动」——base home 的 settings.json（存指针的文件）
   // 不迁移，旧数据保留，用户可手动清理（可逆、零数据丢失）。
-  ipcMain.handle('settings:setDataPath', async (_e, newPath: string) => {
+  ipcHandleOnce('settings:setDataPath', async (_e, newPath: string) => {
     if (typeof newPath !== 'string' || !newPath.trim()) {
       return { ok: false, error: '路径为空：请选择或输入有效的数据存储路径' }
     }
@@ -1653,13 +1766,13 @@ async function createWindow() {
   })
 
   // 主题（持久化到 settings.json 的 theme 字段）
-  ipcMain.handle('theme:get', async () => {
+  ipcHandleOnce('theme:get', async () => {
     return getTheme()
   })
-  ipcMain.handle('theme:set', async (_e, mode: string) => {
+  ipcHandleOnce('theme:set', async (_e, mode: string) => {
     await setTheme(mode)
     // 通知所有渲染窗口更新主题 class
-    for (const win of BrowserWindow.getAllWindows()) {
+    for (const win of appWindows()) {
       if (!win.isDestroyed()) {
         win.webContents.send('theme:changed', mode)
       }
@@ -1670,7 +1783,7 @@ async function createWindow() {
   // 界面缩放：clamped 0.5–2.0, applied to the sender window only (ZCode
   // account-menu 界面缩放 submenu: 放大/缩小/实际大小). Returns the applied
   // factor so callers can update any local UI state.
-  ipcMain.handle('zoom:set', async (e, factor: number) => {
+  ipcHandleOnce('zoom:set', async (e, factor: number) => {
     const clamped = Math.min(2, Math.max(0.5, Number(factor)))
     const wc = e.sender
     if (!Number.isFinite(clamped)) {
@@ -1681,7 +1794,7 @@ async function createWindow() {
   })
 
   // 文件系统
-  ipcMain.handle('fs:openDirectory', async () => {
+  ipcHandleOnce('fs:openDirectory', async () => {
     const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
       if (result.canceled || !result.filePaths[0]) return null
       // 用户亲手选的目录是可信根：登记后文件树/编辑器/打开目录可用它
@@ -1694,7 +1807,7 @@ async function createWindow() {
   // 大小一并带回来是因为附件列表要显示它；在 main 侧 stat 比让渲染层再开一条
   // 通道省一次 IPC 往返，渲染层也不必碰文件系统。stat 失败按 0 处理（文件可能
   // 在选中后立刻被移走，不该因此让整个选择失败）。
-  ipcMain.handle('fs:selectFiles', async (_e, filters?: { name: string; extensions: string[] }[]) => {
+  ipcHandleOnce('fs:selectFiles', async (_e, filters?: { name: string; extensions: string[] }[]) => {
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile', 'multiSelections'],
       filters: Array.isArray(filters) && filters.length > 0 ? filters : undefined,
@@ -1723,7 +1836,7 @@ async function createWindow() {
   // 是 utf-8，二进制图片会被解码破坏；也不注册 file:// 协议，dev 下渲染层是
   // http://localhost，file:// 会被当成跨源。这里按扩展名定 MIME、整体编码成
   // data URL，20MB 上限防止一张大图把渲染进程的内存打满。
-  ipcMain.handle('fs:readImageDataUrl', async (e, filePath: string) => {
+  ipcHandleOnce('fs:readImageDataUrl', async (e, filePath: string) => {
     const IMAGE_PREVIEW_LIMIT = 20 * 1024 * 1024
     const MIME_BY_EXT: Record<string, string> = {
       png: 'image/png',
@@ -1793,7 +1906,7 @@ async function createWindow() {
   // 文件名做净化（只保留 [A-Za-z0-9._-]），防路径穿越。
   // 32MB 上限：渲染层已把图片压到 1568 长边，走到这里还超限的多半是误粘贴的
   // 大文件；先在 base64 长度上拦（约 4/3 膨胀），避免先解码出一份大 Buffer。
-  ipcMain.handle('fs:saveClipboardFile', async (_e, fileName: string, base64: string) => {
+  ipcHandleOnce('fs:saveClipboardFile', async (_e, fileName: string, base64: string) => {
     const CLIPBOARD_MAX_BYTES = 32 * 1024 * 1024
     try {
       if (typeof fileName !== 'string' || !fileName.trim()) {
@@ -1832,7 +1945,7 @@ async function createWindow() {
   // ── 代码查看（codeViewer.* 文案）— 只读预览通道，四态契约 ──
   // ok（文本内容）/ tooLarge（>256KB 预览上限）/ binary（NUL 字节检测）/
   // missing / empty。只读短 I/O，无长任务截止，Rule 3 无涉。
-  ipcMain.handle('codeViewer:read', async (e, filePath: string) => {
+  ipcHandleOnce('codeViewer:read', async (e, filePath: string) => {
     const PREVIEW_LIMIT = 256 * 1024
     try {
       if (!isMainWindowSender(e)) {
@@ -1886,7 +1999,7 @@ async function createWindow() {
   //      由用户明示覆盖还是重载，不静默丢对方的改动。
   // 写入走 tmp + rename 原子替换（同 settingsStore.setSetting 模式），半截
   // 文件不会留在原路径上。
-  ipcMain.handle('codeEditor:write', async (e, filePath: string, content: string, baseMtimeMs?: number) => {
+  ipcHandleOnce('codeEditor:write', async (e, filePath: string, content: string, baseMtimeMs?: number) => {
     try {
       if (!isMainWindowSender(e)) {
         return { ok: false, state: 'error' as const, error: '拒绝：该通道仅限主窗口调用' }
@@ -1946,7 +2059,7 @@ async function createWindow() {
 
   // ── 打开文件（sidePane.openFile）：workspace 文件索引，仅返回文本类文件 ──
   // 深度/数量有界（Rule 3 精神：单次遍历，无长任务）；忽略 node_modules 等噪声目录。
-  ipcMain.handle('workspace:listFiles', async (_e, query: string) => {
+  ipcHandleOnce('workspace:listFiles', async (_e, query: string) => {
     const root = await getWorkspaceRoot()
     // 忽略目录 / 文本扩展名 / 索引上限已收敛到 ./editor/workspaceRules：
     // 文件树、文件索引、全局搜索必须看到同一批文件，否则会出现
@@ -1989,7 +2102,7 @@ async function createWindow() {
   // 深遍历大工作区（Rule 3 精神：按需短 I/O，无长任务）。隐藏项与噪声目录
   // （node_modules/.git 等，与 workspace:listFiles 的 SKIP_DIRS 一致）默认折叠
   // 为 "pruned" 条目并计入，由渲染层按需懒加载展开。query 提供子串过滤。
-  ipcMain.handle('workspace:readTree', async (e, dirPath: string, query: string) => {
+  ipcHandleOnce('workspace:readTree', async (e, dirPath: string, query: string) => {
     if (!isMainWindowSender(e)) {
       return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
     }
@@ -2044,7 +2157,7 @@ async function createWindow() {
   // AI 网关 — 转发给 host 进程，host 动态 require KhyOS 后端 AI 入口（CH-2）。
   // 工作区根在这里注入（单一真源 getWorkspaceRoot）：agent 的读写 / 命令都以它为
   // 执行根，不注入则 host 会拿 apps/khyos-desktop 当根目录 —— 能跑通但改错地方。
-  ipcMain.handle('ai:send', async (e, payload: { prompt?: string; options?: Record<string, unknown> }) => {
+  ipcHandleOnce('ai:send', async (e, payload: { prompt?: string; options?: Record<string, unknown> }) => {
     const prompt = payload?.prompt
     if (typeof prompt !== 'string' || !prompt.trim()) {
       return { ok: false, error: '请求缺少 prompt：请输入要发送的内容后重试' }
@@ -2082,7 +2195,7 @@ async function createWindow() {
       const workspaceRoot = await getWorkspaceRoot()
       const settings = await getSettingsStore()
       const selectedProfileId = typeof settings.familyProfileId === 'string' ? settings.familyProfileId : ''
-      const options = {
+      const options: Record<string, unknown> = {
         ...(payload?.options || {}), cwd: workspaceRoot,
         ...(!payload?.options?.profileId && selectedProfileId ? { profileId: selectedProfileId } : {}),
       }
@@ -2118,7 +2231,7 @@ async function createWindow() {
     }
     return started.promise
   })
-  ipcMain.handle('ai:stream', async (e, payload: unknown) => {
+  ipcHandleOnce('ai:stream', async (e, payload: unknown) => {
     console.log('[ai] stream (streaming flows through ai:send + ai:chunk)', payload)
     return { ok: true }
   })
@@ -2135,7 +2248,7 @@ async function createWindow() {
   //   · **单次超时 + 单飞。** 重试真源只有渲染层一个（sessionListLoad.ts 的退避
   //     节奏）；main 以前超时后再串行跑一遍，把 IPC 的 settle 推到 2×超时，渲染层
   //     安全网必然先开火，它的重试又压在没结束的上一笔后面 —— 堆到永远加载不出来。
-  ipcMain.handle('session:list', async (e, limit?: number) => {
+  ipcHandleOnce('session:list', async (e, limit?: number) => {
     const direct = listSessionsDirect(resolveKhyOsRoot(), limit)
     if (direct.ok) return direct
 
@@ -2171,6 +2284,31 @@ async function createWindow() {
     return entry.promise
   })
 
+  // 统一会话管理：重命名 / 删除直接调 sessionPersistence（与 `khy session rename|delete`
+  // 同源同实现），成功后广播变更；终端侧随后读盘即看到同一结果。
+  ipcHandleOnce('session:rename', async (_e, sessionId: string, title: string) => {
+    const res = renameSessionDirect(resolveKhyOsRoot(), sessionId, title)
+    if (res.ok) {
+      broadcastSessionsChanged({
+        sessionIds: res.sessionId ? [res.sessionId] : [],
+        kind: 'rename',
+        title: res.title,
+      })
+    }
+    return res
+  })
+
+  ipcHandleOnce('session:delete', async (_e, sessionId: string) => {
+    const res = deleteSessionDirect(resolveKhyOsRoot(), sessionId)
+    if (res.ok) {
+      broadcastSessionsChanged({
+        sessionIds: res.sessionId ? [res.sessionId] : [],
+        kind: 'delete',
+      })
+    }
+    return res
+  })
+
   // ── 会话分组（[DESIGN-ARCH-183]）────────────────────────────────────
   // 分组的唯一所有者是后端 SQLite（sessionGroupService）；main 只做转发，
   // 不缓存第二份真源。超时比会话列表短：分组是纯本地 DB 操作，应当毫秒级返回。
@@ -2194,24 +2332,24 @@ async function createWindow() {
     })
   }
 
-  ipcMain.handle('sessionGroup:list', async (_e, limit?: number) =>
+  ipcHandleOnce('sessionGroup:list', async (_e, limit?: number) =>
     askSessionGroup({ op: 'list', limit: typeof limit === 'number' ? limit : 50 }))
-  ipcMain.handle('sessionGroup:create', async (_e, title: string, color?: string) =>
+  ipcHandleOnce('sessionGroup:create', async (_e, title: string, color?: string) =>
     askSessionGroup({ op: 'create', title, color }))
-  ipcMain.handle('sessionGroup:update', async (_e, groupId: string, patch: { title?: string; color?: string }) =>
+  ipcHandleOnce('sessionGroup:update', async (_e, groupId: string, patch: { title?: string; color?: string }) =>
     askSessionGroup({ op: 'update', groupId, patch }))
-  ipcMain.handle('sessionGroup:delete', async (_e, groupId: string) =>
+  ipcHandleOnce('sessionGroup:delete', async (_e, groupId: string) =>
     askSessionGroup({ op: 'delete', groupId }))
-  ipcMain.handle('sessionGroup:move', async (_e, sessionId: string, groupId: string | null, projectKey?: string) =>
+  ipcHandleOnce('sessionGroup:move', async (_e, sessionId: string, groupId: string | null, projectKey?: string) =>
     askSessionGroup({ op: 'move', sessionId, groupId, projectKey }))
-  ipcMain.handle('sessionGroup:reorder', async (_e, order: string[]) =>
+  ipcHandleOnce('sessionGroup:reorder', async (_e, order: string[]) =>
     askSessionGroup({ op: 'reorder', order }))
-  ipcMain.handle('sessionGroup:import', async (_e, groups: unknown[], assignments: Record<string, string>) =>
+  ipcHandleOnce('sessionGroup:import', async (_e, groups: unknown[], assignments: Record<string, string>) =>
     askSessionGroup({ op: 'import', groups, assignments }))
 
   // 新建会话 — 同 session:list 链路：host 直调 sessionPersistence.persistSession
   // （CH-2），空消息 + cwd/projectDir 元数据落盘，返回新 sessionId。
-  ipcMain.handle('session:create', async (e, workspacePath?: string) => {
+  ipcHandleOnce('session:create', async (e, workspacePath?: string) => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2236,7 +2374,7 @@ async function createWindow() {
   // messages 元素形如 { role, content, timestamp, reasoning }：content 是拍平后的
   // 正文字符串，reasoning 是思维链全文字符串（host 侧独立字段，不并进 content）。
   // 这里 resolve 的是整个 host 消息对象，不做字段裁剪，renderer 原样收到。
-  ipcMain.handle('session:messages', async (e, sessionId: string) => {
+  ipcHandleOnce('session:messages', async (e, sessionId: string) => {
     if (typeof sessionId !== 'string' || !sessionId.trim()) {
       return { ok: false, messages: [], error: '会话 ID 为空：请先在左侧任务列表中选择一个会话' }
     }
@@ -2257,13 +2395,99 @@ async function createWindow() {
   })
 
   // host 进程状态
-  ipcMain.handle('host:status', async () => {
+  ipcHandleOnce('host:status', async () => {
     return { running: !!hostProcess, pid: hostProcess?.pid }
+  })
+
+  // ── API 测试记录（独立数据面，不碰普通聊天）────────────────────────────
+  // 记录存储 / 清理在 main 直读后端（apiTests.ts）；真正发请求必须经 host 的
+  // 既有 AI Gateway —— 这里只做一次转发，不新建任何请求系统。
+  const runApiTestOnHost = (
+    payload: { provider: string; model: string; testType: string; timeoutMs: number },
+    timeoutMs: number,
+  ): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: string }> => {
+    if (!hostProcess || !hostProcess.connected) {
+      return Promise.resolve({
+        ok: false,
+        error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试`,
+      })
+    }
+    const id = `api_test_${Date.now()}_${++aiSeq}`
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingApiTest.delete(id)
+        resolve({ ok: false, error: 'API 测试超时：host 未在预算内返回结果' })
+      }, timeoutMs)
+      pendingApiTest.set(id, {
+        resolve: (v: unknown) => {
+          clearTimeout(timer)
+          resolve(v as { ok: boolean; result?: Record<string, unknown>; error?: string })
+        },
+      })
+      hostProcess!.send({ type: 'apiTest.run', id, ...payload })
+    })
+  }
+
+  const broadcastApiTestsChanged = (): void => {
+    for (const w of appWindows()) {
+      if (w.isDestroyed()) continue
+      try {
+        w.webContents.send('khy:api-tests-changed')
+      } catch {
+        /* 窗口正在关闭：事件丢失不影响真源 */
+      }
+    }
+  }
+
+  registerApiTestHandlers({
+    repoRoot: resolveKhyOsRoot,
+    runOnHost: runApiTestOnHost,
+    getSettings: () => getSettingsStore(),
+    setSetting: (key, value) => setSetting(key, value),
+    broadcastChanged: broadcastApiTestsChanged,
+  })
+  // 自动清理：启动后一次 + 每 6 小时一次；关闭条件与保留档位读 settings。
+  // 多窗口/多进程不重复执行由后端 store 的清理锁保证。
+  startApiTestAutoCleanup({
+    repoRoot: resolveKhyOsRoot,
+    getSettings: () => getSettingsStore(),
+    onCleaned: (deleted) => {
+      console.log('[apiTest] 自动清理测试记录:', deleted, '条')
+      broadcastApiTestsChanged()
+    },
+  })
+
+  // 智能整理中心：本地规则扫描 + 归档/撤销。扫描纯本地、零 AI、零外部请求；
+  // 自动扫描只产出建议（settings.organizerAutoScan = off/daily/weekly），
+  // 绝不自动归档或删除。
+  const broadcastOrganizer = (channel: string, payload: unknown): void => {
+    for (const w of appWindows()) {
+      if (w.isDestroyed()) continue
+      try {
+        w.webContents.send(channel, payload)
+      } catch {
+        /* 窗口正在关闭：事件丢失不影响真源 */
+      }
+    }
+  }
+  registerChatOrganizerHandlers({
+    repoRoot: resolveKhyOsRoot,
+    getSettings: () => getSettingsStore(),
+    setSetting: (key, value) => setSetting(key, value),
+    broadcast: broadcastOrganizer,
+    broadcastChanged: () => broadcastApiTestsChanged(),
+  })
+  startChatOrganizerAutoScan({
+    repoRoot: resolveKhyOsRoot,
+    getSettings: () => getSettingsStore(),
+    setSetting: (key, value) => setSetting(key, value),
+    broadcast: broadcastOrganizer,
+    broadcastChanged: () => broadcastApiTestsChanged(),
   })
 
   // Token 用量 — 转发给 host 进程，host 动态 require KhyOS 后端
   // tokenUsageService（CH-2），替代 UI 侧的自造假数据（ZC-ALIGN-001 P3-3）。
-  ipcMain.handle('token:usage', async (e) => {
+  ipcHandleOnce('token:usage', async (e) => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, usage: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2284,7 +2508,7 @@ async function createWindow() {
   // tokenUsageService.getUsageHistory/getModelUsage/getCostCoverage/getUsageFileStamp（CH-2）。
   // 后端真源已兑现这四个导出；host 侧对后端新增导出一律有 typeof 兜底，
   // 所以本 handler 不做字段白名单（entry.resolve(m) 是整条原样透传）。
-  ipcMain.handle('usage:history', async (_e, days?: number) => {
+  ipcHandleOnce('usage:history', async (_e, days?: number) => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, history: null, models: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2308,7 +2532,7 @@ async function createWindow() {
   // —— '../../' 会原样出去。health:audit-export(dest) 更宽（path.resolve + mkdir -p
   // + writeFile 的任意路径写入，见 keyManager/audit.ts:55-64），那是反面先例：
   // 只抄「main 落盘」这个形状，不抄「渲染层给路径」。
-  ipcMain.handle('usage:exportCsv', async (_e, csv: string) => {
+  ipcHandleOnce('usage:exportCsv', async (_e, csv: string) => {
     if (typeof csv !== 'string' || !csv.trim()) {
       return { ok: false, error: '导出失败：CSV 内容为空，请先加载用量数据后重试' }
     }
@@ -2329,7 +2553,7 @@ async function createWindow() {
   // （含自动化运行，其 hostReqId 也落在 host 侧 activeGenerations 集合）。
   // Composer「打开运行中的后台任务」按钮数据源；count=0 时 UI 隐藏按钮，
   // 与 ZCode 实测空态行为一致（i18n chat.composer.backgroundWorks 模板）。
-  ipcMain.handle('background:status', async () => {
+  ipcHandleOnce('background:status', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, status: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2347,7 +2571,7 @@ async function createWindow() {
   })
 
   // 任务监控快照（窗口菜单 → 任务监控）：host 进程内登记 + 文件真源队列。
-  ipcMain.handle('taskMonitor:snapshot', async () => {
+  ipcHandleOnce('taskMonitor:snapshot', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, snapshot: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2366,7 +2590,7 @@ async function createWindow() {
 
   // 电脑控制安全闸生效状态 — 从 host 读回当前真实 env（设置页展示后端
   // 实际生效的 mode/预算/白名单，而非渲染进程自报的写入值）。
-  ipcMain.handle('desktopGate:get', async () => {
+  ipcHandleOnce('desktopGate:get', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, gate: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2387,7 +2611,7 @@ async function createWindow() {
   // 规划叶 resolveSandboxState：它在 win32+auto 一格与真正门控执行的判定相反（把
   // 「Job Object 后端存在」当成「生效」），回显用它就是说谎（RUNTIME-002 禁止的
   // 宣称与控制面偏差）。
-  ipcMain.handle('sandbox:state', async () => {
+  ipcHandleOnce('sandbox:state', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, sandbox: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2408,7 +2632,7 @@ async function createWindow() {
   // gatewayEnvFile 补写），写完再推 host 活进程 env：loadGatewayEnvFile 每轮 AI
   // 重读 .env 但不覆盖已有 env，host 若从带 KHY_OS_SANDBOX 的环境启动过，只写
   // 文件对活进程无效——这一推就是活进程覆盖（D-6 推荐项 a）。
-  ipcMain.handle('sandbox:set', async (_e, patch: { mode?: unknown; vmFallback?: unknown }) => {
+  ipcHandleOnce('sandbox:set', async (_e, patch: { mode?: unknown; vmFallback?: unknown }) => {
     const mode = typeof patch?.mode === 'string' ? patch.mode.trim().toLowerCase() : ''
     if (mode && !['auto', 'on', 'off'].includes(mode)) {
       return { ok: false, error: '沙箱模式只支持 auto / on / off' }
@@ -2441,11 +2665,11 @@ async function createWindow() {
 
   // ── 开发环境（khy devenv 同一条后端链）：六组经 host 桥（CH-2），lastScan 直读快照 ──
   // handle 字面量留在本文件（desktopUiContract D6 扫描面）；实现委派 askEnvHost / host。
-  ipcMain.handle('env:catalog', () =>
+  ipcHandleOnce('env:catalog', () =>
     askEnvHost({ type: 'env.catalog' }, ENV_CATALOG_TIMEOUT_MS, '开发环境目录读取超时：请重试'))
-  ipcMain.handle('env:scan', () =>
+  ipcHandleOnce('env:scan', () =>
     askEnvHost({ type: 'env.scan' }, ENV_SCAN_TIMEOUT_MS, '环境盘点等待超时：host 侧盘点可能仍在进行，请稍后重新打开本页查看结果'))
-  ipcMain.handle('env:install', (_e, input?: { depId?: unknown; version?: unknown }) => {
+  ipcHandleOnce('env:install', (_e, input?: { depId?: unknown; version?: unknown }) => {
     const depId = typeof input?.depId === 'string' ? input.depId.trim() : ''
     if (!depId) {
       return Promise.resolve({ ok: false, error: '缺少 depId：请指定要安装的工具链后重试' })
@@ -2457,13 +2681,13 @@ async function createWindow() {
       `安装 ${depId} 等待超时：host 侧安装可能仍在进行，请稍后重新盘点查看结果`,
     )
   })
-  ipcMain.handle('env:importPreview', (_e, manifestJson?: unknown) => {
+  ipcHandleOnce('env:importPreview', (_e, manifestJson?: unknown) => {
     if (typeof manifestJson !== 'string' || !manifestJson.trim()) {
       return Promise.resolve({ ok: false, error: '清单内容为空：请先选择导出的环境清单 JSON 文件' })
     }
     return askEnvHost({ type: 'env.importPreview', manifestJson }, ENV_CATALOG_TIMEOUT_MS, '导入预览超时：请重试')
   })
-  ipcMain.handle('env:importApply', (_e, manifestJson?: unknown) => {
+  ipcHandleOnce('env:importApply', (_e, manifestJson?: unknown) => {
     if (typeof manifestJson !== 'string' || !manifestJson.trim()) {
       return Promise.resolve({ ok: false, error: '清单内容为空：请先选择导出的环境清单 JSON 文件' })
     }
@@ -2471,7 +2695,7 @@ async function createWindow() {
   })
   // 导出：manifest 由 host 生成（单一真源），main 只负责弹保存框 + 落盘。
   // 渲染层不传路径（usage:exportCsv 的安全形状：路径注入防线留在 main）。
-  ipcMain.handle('env:export', async (e) => {
+  ipcHandleOnce('env:export', async (e) => {
     const gen = await askEnvHost({ type: 'env.export' }, ENV_SCAN_TIMEOUT_MS, '环境清单生成超时：请重试')
     if (!gen?.ok || typeof gen.manifestJson !== 'string') {
       return { ok: false, error: gen?.error || '环境清单生成失败：请先盘点后重试' }
@@ -2495,7 +2719,7 @@ async function createWindow() {
   // 上次盘点快照：main 直读数据家文件（可再生缓存），不经 host —— 丢了就重扫，
   // 不值得为它排 host 的队。落点 T1-domains/tools/env/scan-latest.json 与后端
   // dataHome 的 devEnv 逻辑名同径。
-  ipcMain.handle('env:lastScan', async () => {
+  ipcHandleOnce('env:lastScan', async () => {
     const file = dataHomeFile(path.join('T1-domains', 'tools', 'env', 'scan-latest.json'))
     try {
       const raw = await fs.promises.readFile(file, 'utf-8')
@@ -2507,7 +2731,7 @@ async function createWindow() {
 
   // 上下文窗口估算 — 转发给 host，host 用后端 tokenUsageService.estimateTokens
   // （与 /cost 同源启发式）估算当前会话 token 数 + 上下文窗口上限（ZC-ALIGN-001 P3-5/P3-6）。
-  ipcMain.handle('context:size', async (_e, text?: string, model?: string) => {
+  ipcHandleOnce('context:size', async (_e, text?: string, model?: string) => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, estimate: null, error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2530,7 +2754,7 @@ async function createWindow() {
   // 2026-12-10（P1）：成功结果落盘一份（上次好表），渲染层启动时先用它水合首屏
   // （`models:cached`，见 useModelCatalog 的 stale-while-revalidate），再等本次
   // 采集替换。写盘失败不影响回包——缓存是加速件，不是真源。
-  ipcMain.handle('models:list', async () => {
+  ipcHandleOnce('models:list', async () => {
     if (!hostProcess || !hostProcess.connected) {
       return { ok: false, models: [], error: `host 进程未启动：请重启 ${APP_BRAND_NAME} Desktop 后重试` }
     }
@@ -2553,7 +2777,7 @@ async function createWindow() {
 
   // 上次成功采集的模型表（首屏水合用，见 models:list 注释）。没有/读不出就回
   // ok:false，渲染层照常走真采集，不把「没有缓存」当失败。
-  ipcMain.handle('models:cached', async () => {
+  ipcHandleOnce('models:cached', async () => {
     try {
       const raw = await fs.promises.readFile(modelCatalogCacheFile(), 'utf-8')
       const parsed = JSON.parse(raw) as { at?: number; models?: unknown[]; diagnostics?: unknown }
@@ -2566,7 +2790,7 @@ async function createWindow() {
 
   // 缓存失效：改 key / 切通道 / 用户刷新后，host 的 TTL 缓存也必须有同一个口径，
   // 否则「刚配好的 key 90s 内看不到」——那是比慢更难解释的错。
-  ipcMain.handle('models:invalidate', async (_e, reason?: string) => {
+  ipcHandleOnce('models:invalidate', async (_e, reason?: string) => {
     try {
       if (hostProcess && hostProcess.connected) {
         hostProcess.send({ type: 'models.invalidate', reason: typeof reason === 'string' ? reason : 'renderer' })
@@ -2578,80 +2802,80 @@ async function createWindow() {
   })
 
   // ── 自动化（定时任务）— store 落盘 + 调度 tick + 经 host ai.generate 执行 ──
-  ipcMain.handle('automation:list', async () => {
+  ipcHandleOnce('automation:list', async () => {
     return { ok: true, automations: await getAutomations() }
   })
-  ipcMain.handle('automation:create', (_e, input: Parameters<typeof createAutomation>[0]) => createAutomation(input || {}))
-  ipcMain.handle('automation:update', (_e, id: string, patch: Parameters<typeof updateAutomation>[1]) =>
+  ipcHandleOnce('automation:create', (_e, input: Parameters<typeof createAutomation>[0]) => createAutomation(input || {}))
+  ipcHandleOnce('automation:update', (_e, id: string, patch: Parameters<typeof updateAutomation>[1]) =>
     updateAutomation(id, patch || {})
   )
-  ipcMain.handle('automation:delete', (_e, id: string) => deleteAutomation(id))
-  ipcMain.handle('automation:runNow', (_e, id: string) => fireAutomation(id, 'manual'))
+  ipcHandleOnce('automation:delete', (_e, id: string) => deleteAutomation(id))
+  ipcHandleOnce('automation:runNow', (_e, id: string) => fireAutomation(id, 'manual'))
 
   // ── 插件设置页 — pluginStore 落盘（registry + 启用态 + 卸载 + 检查更新）──
-  ipcMain.handle('plugin:list', async () => {
+  ipcHandleOnce('plugin:list', async () => {
     return { ok: true, plugins: await getPlugins() }
   })
-  ipcMain.handle('plugin:install', (_e, input: Parameters<typeof installPlugin>[0]) =>
+  ipcHandleOnce('plugin:install', (_e, input: Parameters<typeof installPlugin>[0]) =>
     installPlugin(input || {})
   )
-  ipcMain.handle('plugin:setEnabled', (_e, id: string, enabled: boolean) => setPluginEnabled(id, enabled))
-  ipcMain.handle('plugin:uninstall', (_e, id: string) => uninstallPlugin(id))
-  ipcMain.handle('plugin:checkUpdates', async () => checkPluginUpdates())
+  ipcHandleOnce('plugin:setEnabled', (_e, id: string, enabled: boolean) => setPluginEnabled(id, enabled))
+  ipcHandleOnce('plugin:uninstall', (_e, id: string) => uninstallPlugin(id))
+  ipcHandleOnce('plugin:checkUpdates', async () => checkPluginUpdates())
   // 发现 tab — 多生态勘察编目（works/market，只读）。force 跳过服务端 TTL。
-  ipcMain.handle('plugin:ecoMarket', async (_e, force?: boolean) => getEcoMarketCatalog(!!force))
+  ipcHandleOnce('plugin:ecoMarket', async (_e, force?: boolean) => getEcoMarketCatalog(!!force))
   // 发现 tab — 条目安装/卸载（技能目录与 mcp.json 由后端服务写入，台账记住产物）
-  ipcMain.handle('plugin:marketInstall', async (_e, entry: Record<string, unknown>, values?: Record<string, unknown>) =>
+  ipcHandleOnce('plugin:marketInstall', async (_e, entry: Record<string, unknown>, values?: Record<string, unknown>) =>
     installEcoMarketEntry(entry || {}, values)
   )
-  ipcMain.handle('plugin:marketUninstall', async (_e, entry: Record<string, unknown>) =>
+  ipcHandleOnce('plugin:marketUninstall', async (_e, entry: Record<string, unknown>) =>
     uninstallEcoMarketEntry(entry || {})
   )
 
   // ── MCP 设置页 — mcpStore 落盘（用户自建服务器：新建/启用/删除/导入）──
   // 插件宿主区不在此列：宿主服务器由 plugin:list 按 components.mcp>0 派生（只读）。
-  ipcMain.handle('mcp:list', async () => {
+  ipcHandleOnce('mcp:list', async () => {
     return { ok: true, servers: await getMcpServers() }
   })
-  ipcMain.handle('mcp:create', (_e, input: Parameters<typeof createMcpServer>[0]) => createMcpServer(input || {}))
-  ipcMain.handle('mcp:setEnabled', (_e, id: string, enabled: boolean) => setMcpServerEnabled(id, enabled))
-  ipcMain.handle('mcp:delete', (_e, id: string) => deleteMcpServer(id))
-  ipcMain.handle('mcp:import', (_e, rows: unknown) => importMcpServers(rows))
+  ipcHandleOnce('mcp:create', (_e, input: Parameters<typeof createMcpServer>[0]) => createMcpServer(input || {}))
+  ipcHandleOnce('mcp:setEnabled', (_e, id: string, enabled: boolean) => setMcpServerEnabled(id, enabled))
+  ipcHandleOnce('mcp:delete', (_e, id: string) => deleteMcpServer(id))
+  ipcHandleOnce('mcp:import', (_e, rows: unknown) => importMcpServers(rows))
 
   // ── Agent 扩展条目（命令/钩子/技能/子智能体/记忆）— agentItemStore 正门 ──
   // 列表页 Pattern-B 六页的 CRUD + 导入；kind 由 preload 传入（command/hook/
   // skill/subagent/memory），store 侧白名单校验。
-  ipcMain.handle('agent:list', (_e, kind: string) => listItems(kind))
+  ipcHandleOnce('agent:list', (_e, kind: string) => listItems(kind))
   // ── khy 斜杠命令面（slashCommandSources 正门）──
   // handle 字面量必须留在本文件：desktopUiContract D6 只扫 index.ts 的
   // ipcMain.handle 做 preload↔main 配对（ptyHost.ts 顶部同款约束）。
-  ipcMain.handle('slash:list', () => listSlashCommands())
-  ipcMain.handle('slash:run', (_e, cmd: unknown, args?: unknown) =>
+  ipcHandleOnce('slash:list', () => listSlashCommands())
+  ipcHandleOnce('slash:run', (_e, cmd: unknown, args?: unknown) =>
     runSlashCommand(cmd, typeof args === 'string' ? args : ''))
-  ipcMain.handle('agent:create', (_e, kind: string, input: unknown) => createItem(kind, input))
-  ipcMain.handle('agent:setEnabled', (_e, kind: string, id: string, enabled: boolean) =>
+  ipcHandleOnce('agent:create', (_e, kind: string, input: unknown) => createItem(kind, input))
+  ipcHandleOnce('agent:setEnabled', (_e, kind: string, id: string, enabled: boolean) =>
     setItemEnabled(kind, id, enabled))
-  ipcMain.handle('agent:delete', (_e, kind: string, id: string) => deleteItem(kind, id))
-  ipcMain.handle('agent:import', (_e, kind: string, rows: unknown) => importItems(kind, rows))
+  ipcHandleOnce('agent:delete', (_e, kind: string, id: string) => deleteItem(kind, id))
+  ipcHandleOnce('agent:import', (_e, kind: string, rows: unknown) => importItems(kind, rows))
 
   // ── 索引库页 — indexStore（真实磁盘扫描统计）──
-  ipcMain.handle('index:list', async () => listIndexes())
-  ipcMain.handle('index:create', (_e, input: unknown) => createIndex(input))
-  ipcMain.handle('index:rebuild', (_e, id: string) => rebuildIndex(id))
-  ipcMain.handle('index:setEnabled', (_e, id: string, enabled: boolean) => setIndexEnabled(id, enabled))
-  ipcMain.handle('index:delete', (_e, id: string) => deleteIndex(id))
+  ipcHandleOnce('index:list', async () => listIndexes())
+  ipcHandleOnce('index:create', (_e, input: unknown) => createIndex(input))
+  ipcHandleOnce('index:rebuild', (_e, id: string) => rebuildIndex(id))
+  ipcHandleOnce('index:setEnabled', (_e, id: string, enabled: boolean) => setIndexEnabled(id, enabled))
+  ipcHandleOnce('index:delete', (_e, id: string) => deleteIndex(id))
 
   // ── 外部 Agent 迁移（引导弹窗「数据迁移向导」，D5/s-8）— 只读扫描 +
   //    导入到 agent_items.json；数据根路径只读查询（Rule 1：不硬编码路径）──
-  ipcMain.handle('migration:scan', async () => scanMigrations())
-  ipcMain.handle('migration:import', (_e, sourceId: string) => importMigration(sourceId))
-  ipcMain.handle('app:dataHome', () => migrationDataHome())
+  ipcHandleOnce('migration:scan', async () => scanMigrations())
+  ipcHandleOnce('migration:import', (_e, sourceId: string) => importMigration(sourceId))
+  ipcHandleOnce('app:dataHome', () => migrationDataHome())
 
   // ── 审查面板（Git 状态）— 只读 git status -z --branch，作用于当前工作区 cwd ──
   // 结果四态：ok（含改动）/ notRepository / gitUnavailable（本机无 git.exe，
   // 诚实呈现 git.empty.gitUnavailable* 文案）/ error。只读短 I/O 超时属 Rule 3
   // 合法例外（防挂死的探测调用，非长任务截止）。
-  ipcMain.handle('git:status', async () => {
+  ipcHandleOnce('git:status', async () => {
     const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     try {
       const stdout = await new Promise<string>((resolve, reject) => {
@@ -2685,7 +2909,7 @@ async function createWindow() {
   // （对应 i18n git.branchSwitcher.error.*），渲染层只负责呈现。
   // 写操作（切换/新建分支）在本进程执行——它改的是工作树，必须与人确认
   // 的那一步由渲染层的确认弹窗承担。
-  ipcMain.handle('git:branchList', async () => {
+  ipcHandleOnce('git:branchList', async () => {
     const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     try {
       const svc = nodeRequire(
@@ -2705,7 +2929,7 @@ async function createWindow() {
     }
   })
 
-  ipcMain.handle('git:branchSwitch', async (_e, branch: string, opts?: { create?: boolean; force?: boolean }) => {
+  ipcHandleOnce('git:branchSwitch', async (_e, branch: string, opts?: { create?: boolean; force?: boolean }) => {
     const cwd = (await gitPanelFollowsWorkspace()) ? await getWorkspaceRoot() : process.cwd()
     const name = typeof branch === 'string' ? branch.trim() : ''
     if (!name) {
@@ -2731,11 +2955,11 @@ async function createWindow() {
   // 桌面设置页与 CLI 经 gatewayEnvFile 读写同一个 .env，不落 settings.json —— 否则
   // 「CLI 改了 env、设置页还显示旧值」会变成两个答案。effectiveCwd 回显三通道实际
   // 作用的目录，让这个开关不止是个字面。
-  ipcMain.handle('gitPanel:state', async () => {
+  ipcHandleOnce('gitPanel:state', async () => {
     const follow = gitPanelFollowsWorkspace()
     return { ok: true, follow, cwd: follow ? await getWorkspaceRoot() : process.cwd() }
   })
-  ipcMain.handle('gitPanel:set', async (_e, follow: unknown) => {
+  ipcHandleOnce('gitPanel:set', async (_e, follow: unknown) => {
     if (typeof follow !== 'boolean') {
       return { ok: false, error: '参数必须是布尔值：true = 跟随工作区，false = 用应用启动目录' }
     }
@@ -2753,7 +2977,7 @@ async function createWindow() {
 
   // ── 窗口菜单动作（L 区对齐：自绘下拉，替代原生菜单栏）──
   // 外链白名单见模块级 isAllowedExternalUrl（与窗口 open-handler 共用）。
-  ipcMain.handle('app:openExternal', async (_e, url: string) => {
+  ipcHandleOnce('app:openExternal', async (_e, url: string) => {
     if (typeof url !== 'string' || !isAllowedExternalUrl(url)) {
       return {
         ok: false,
@@ -2781,7 +3005,7 @@ async function createWindow() {
   // 让它们移位、被 typecheck 门禁判成「新增错误」而翻红。动态 import 还把模块加载
   // 推迟到用户真点的那一刻；模块系统会缓存首次结果，后续点击零成本。
   let webStackService: { ensure: () => Promise<import('./webStack').WebVersionResult> } | null = null
-  ipcMain.handle('app:webVersion', async () => {
+  ipcHandleOnce('app:webVersion', async () => {
     let configured = ''
     try {
       const settings = (await getSettingsStore()) as unknown as Record<string, unknown>
@@ -2798,7 +3022,7 @@ async function createWindow() {
   })
   // 下载入口：本机有产物就直接把文件亮出来（不执行安装器），没有产物就打开
   // 发布页；两样都没有就如实说清楚缺什么、怎么补。绝不打开一个假地址。
-  ipcMain.handle('app:downloadArtifact', async (_e, platform: string) => {
+  ipcHandleOnce('app:downloadArtifact', async (_e, platform: string) => {
     if (platform !== 'android' && platform !== 'windows') {
       return { ok: false, error: `未知下载目标「${String(platform)}」：只支持 android / windows` }
     }
@@ -2837,7 +3061,7 @@ async function createWindow() {
       error: `本机没有${label}，也没有配置发布页：先构建该端，或设置 KHY_DOWNLOAD_GITHUB_REPOSITORY / KHY_DOWNLOAD_${platform.toUpperCase()}_DIR 后重试`,
     }
   })
-  ipcMain.handle('app:openPath', async (e, dir: string) => {
+  ipcHandleOnce('app:openPath', async (e, dir: string) => {
     if (!isMainWindowSender(e)) return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
     if (typeof dir !== 'string' || !dir.trim()) {
       return { ok: false, error: '路径为空：请先选择工作区' }
@@ -2870,7 +3094,7 @@ async function createWindow() {
   // 「在编辑器中打开」（appHeader D6 / D9）。编辑器来自 settings.desktopEditor
   // 或 KHY_EDITOR env（零硬编码：源码里没有字面量编辑器名/路径）。两者都未
   // 配置时如实说明怎么配，而不是静默无响应或改开资源管理器。
-  ipcMain.handle('app:openInEditor', async (e, target?: string) => {
+  ipcHandleOnce('app:openInEditor', async (e, target?: string) => {
     if (!isMainWindowSender(e)) return { ok: false, error: '拒绝：该通道仅限主窗口调用' }
     let editor = ''
     try {
@@ -2930,7 +3154,7 @@ async function createWindow() {
   })
   // 进程监视器（窗口菜单 → 进程监视器，ZCode M1）。返回 main/host/scheduler
   // 的真实 pid 与存活状态，供 renderer 的监视器弹窗渲染（不再是 disabled 死项）。
-  ipcMain.handle('app:processInfo', async () => {
+  ipcHandleOnce('app:processInfo', async () => {
     const mem = process.memoryUsage()
     return {
       ok: true,
@@ -2947,7 +3171,7 @@ async function createWindow() {
   // 相对回退的基准是 out/main（`__dirname`），到仓库根要**上溯 4 级**
   // （out/main → out → khyos-desktop → apps → <repo>）；此前写 3 级会停在
   // `<repo>/apps`，叠加迁移前的旧路径段后整行恒不可达。
-  ipcMain.handle('app:brandingLinks', async () => {
+  ipcHandleOnce('app:brandingLinks', async () => {
     try {
       const sd = nodeRequire(path.join(resolveKhyOsRoot(), 'runtime', 'node', 'backend', 'src', 'constants', 'serviceDefaults.js'))
       const host = sd.CLOUD_DEFAULT_HOST || ''
@@ -2967,7 +3191,7 @@ async function createWindow() {
   // 人在环应答（P1）：renderer 的审批 / 提问回答 → host → toolUseLoop 的
   // onControlRequest promise。这里只做透传，不做语义校验 —— {behavior} 三态
   // 解码在后端解码器、超时 fail-closed 在 host 侧，两层兜底不在 main 重复造。
-  ipcMain.handle('ai:controlResponse', (_e, payload: { id?: string; requestId?: string; response?: unknown }) => {
+  ipcHandleOnce('ai:controlResponse', (_e, payload: { id?: string; requestId?: string; response?: unknown }) => {
     const id = payload?.id
     const requestId = payload?.requestId
     if (typeof id !== 'string' || !id || typeof requestId !== 'string' || !requestId) {
@@ -2980,7 +3204,7 @@ async function createWindow() {
     return { ok: true }
   })
 
-  ipcMain.handle('ai:abort', async (e) => {
+  ipcHandleOnce('ai:abort', async (e) => {
     const senderWin = BrowserWindow.fromWebContents(e.sender)
     if (!senderWin) return { ok: true, aborted: 0 }
     const aborted = aiRequests.abortWindow(senderWin, abortHostAiRequest, {
@@ -3121,7 +3345,7 @@ app.whenReady().then(() => {
     },
     log: (line) => console.log(line),
     canRestart: () =>
-      !appQuitting && (!windowCreatedOnce || BrowserWindow.getAllWindows().length > 0),
+      !appQuitting && (!windowCreatedOnce || appWindows().length > 0),
   })
   hostSupervisor.start()
   // 网关自愈看护：周期探测 /health，挂起/死亡两连败后杀旧 PID 脱离式拉起
@@ -3203,18 +3427,48 @@ app.whenReady().then(() => {
       }
     },
     quit: () => app.quit(),
+    pet: {
+      isVisible: () => petHost?.isVisible() ?? false,
+      toggle: () => {
+        if (petHost?.isVisible()) {
+          petHost.setVisible(false)
+          return
+        }
+        // 上一次是「退出桌宠」关掉的（desktopPetEnabled=false）：先解掉那个键，
+        // 否则 applyPetWindowFromSettings 会照着设置再拒绝一次。
+        void setSetting(PET_ENABLED_SETTING, true).then(() => applyPetWindowFromSettings())
+      },
+      runToCursor: () => petHost?.runToCursor(),
+      perform: (action) => petHost?.perform(action),
+      quit: () => {
+        petHost?.destroy()
+        petHost = null
+        void setSetting(PET_ENABLED_SETTING, false).catch(() => {})
+      },
+    },
   })
   void createWindow()
+  // 独立桌宠窗：模式/开关都在 settings.json，起停收口在 applyPetWindowFromSettings。
+  void applyPetWindowFromSettings()
   // 会话目录预热（见 ./sessionCatalog）：首次全量 stat + 解析的几百毫秒留给启动期，
   // 别让它落在侧栏第一次请求上。200ms 是给首帧让路 —— 主进程同步读会和渲染抢。
   const warmSessionsTimer = setTimeout(() => warmSessionCatalog(resolveKhyOsRoot()), 200)
   warmSessionsTimer.unref?.()
+  // 会话目录实时监听：终端（`khy` / `khy resume`）新建、续写、改名、删除会话后
+  // 直接触发桌面侧栏与当前会话刷新，不再要求重启应用才能看到。
+  try {
+    sessionWatcherStop = startSessionWatcher(resolveKhyOsRoot(), (event) => {
+      broadcastSessionsChanged({ sessionIds: event.sessionIds, kind: 'fs', at: event.at })
+    })
+  } catch (error) {
+    console.log('[session] 会话目录监听启动失败（终端变更将不会实时刷新）:', String((error as Error)?.message || error))
+  }
   // Frameless, no native menu bar — actions live in the TitleBar 窗口菜单
   // dropdown (L 区对齐). Menu items fire via IPC (menu:new-task etc.) which
   // createWindow registers on every window.
   Menu.setApplicationMenu(null)
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (appWindows().length === 0) {
       // 窗口全关期间 host 被按「不重启」挡住；重新开窗后允许再次冷启动。
       // 用户重新打开应用是对 park 的显式回应：先解 park（连败计数清零），再拉起。
       void createWindow().then(() => {
@@ -3235,9 +3489,7 @@ if (hasSingleInstanceLock) {
       return
     }
     const target =
-      mainWindow && !mainWindow.isDestroyed()
-        ? mainWindow
-        : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+      mainWindow && !mainWindow.isDestroyed() ? mainWindow : (appWindows()[0] ?? null)
     if (!target) {
       // 窗口全关了但进程还活着（macOS 语义）：补一个，等同 activate。
       // 用户再次点图标也是显式动作，同样先解 park。
@@ -3269,9 +3521,17 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   // 退出闸：先告诉看护别再重启（并清掉待发的退避定时器），再清理其余资源。
   appQuitting = true
+  try {
+    sessionWatcherStop?.()
+  } catch {
+    /* ignore */
+  }
+  sessionWatcherStop = null
   hostSupervisor?.stop()
   gatewayWatchdog?.stop()
   gatewayTray?.destroy()
+  petHost?.destroy()
+  petHost = null
   settleAutomationRunsOnQuit()
   // PTY 子进程（shell）不随父进程自退，必须显式杀（ptyHost.ts 同策略）
   try {

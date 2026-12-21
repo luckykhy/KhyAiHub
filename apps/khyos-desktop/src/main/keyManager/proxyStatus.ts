@@ -194,7 +194,7 @@ export function _proxyFiles(): { runtime: string; auth: string } {
 // one-click gateway start (spec §5.2: proxy 未运行 → 提供一键启动). Delegates
 // to the backend proxyServer module when resolvable; honest fail-soft message
 // when the backend is absent (rule 2.2 error template).
-export async function startProxy(): Promise<{ ok: boolean; error?: string; detail?: string }> {
+export async function startProxy(options: { lockHeld?: boolean } = {}): Promise<{ ok: boolean; error?: string; detail?: string }> {
   const { resolveBackendServicesRoot } = await import('./agentWriters.ts')
   const root = resolveBackendServicesRoot()
   if (!root) {
@@ -210,7 +210,16 @@ export async function startProxy(): Promise<{ ok: boolean; error?: string; detai
     if (proxyServer.isRunning()) {
       return { ok: true, detail: '本地网关已在运行' }
     }
-    await proxyServer.start()
+    const previousLockFlag = process.env.KHY_PROXY_START_LOCK_HELD
+    if (options.lockHeld) process.env.KHY_PROXY_START_LOCK_HELD = '1'
+    try {
+      await proxyServer.start()
+    } finally {
+      if (options.lockHeld) {
+        if (previousLockFlag === undefined) delete process.env.KHY_PROXY_START_LOCK_HELD
+        else process.env.KHY_PROXY_START_LOCK_HELD = previousLockFlag
+      }
+    }
     await new Promise((r) => setTimeout(r, 500))
     const st = await proxyStatus()
     return st.running
@@ -398,10 +407,22 @@ export async function adoptRunningGateway(
     deps.probePort ||
     (async (port: number) => {
       try {
+        const token = readProxyToken()
         const res = await fetch(`http://127.0.0.1:${port}/health`, {
+          headers: token ? { authorization: `Bearer ${token}` } : {},
           signal: AbortSignal.timeout(1500),
         })
-        return res.status >= 200 && res.status < 500
+        if (res.status !== 200) return false
+        const health = await res.json().catch(() => null)
+        if (!health || health.status !== 'ok') return false
+        const remoteHome = health.runtime?.dataHome
+        if (remoteHome) {
+          const a = path.resolve(String(remoteHome))
+          const b = path.resolve(getDataHome())
+          const same = process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+          if (!same) return false
+        }
+        return true
       } catch {
         return false
       }
@@ -494,7 +515,7 @@ async function ensureProxyRunningUnlocked(): Promise<EnsureProxyResult> {
         startLog = 'ignore'
       }
       const child = spawn(process.execPath, ['-e', code], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KHY_DATA_HOME: getDataHome() },
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KHY_DATA_HOME: getDataHome(), KHY_PROXY_START_LOCK_HELD: '1' },
         detached: true,
         stdio: startLog === 'ignore' ? 'ignore' : ['ignore', startLog, startLog],
         windowsHide: true
@@ -512,7 +533,7 @@ async function ensureProxyRunningUnlocked(): Promise<EnsureProxyResult> {
     }
   }
 
-  const r = await startProxy()
+  const r = await startProxy({ lockHeld: true })
   if (!r.ok) return { ok: false, error: r.error || '本地网关启动失败' }
   const st = await proxyStatus()
   return st.running
