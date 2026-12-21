@@ -31,7 +31,7 @@
   - `mobile: flutter analyze`（保留）：`spawn flutter ENOENT`，flutter 仍不可用。
   - `backend: test:node`：2026-12-21 补跑中 npm 调用已修正（改为 `node -e` 调 `node_modules/npm/bin/npm-cli.js`），可启动但 `node` 执行超时 1800000ms（`world.run 'node' timed out after 1800000ms`），记 no-baseline，原因不再是 npm ENOENT。
 - 冒烟补跑日期：2026-12-21；原 npm ENOENT 的 7 项已在修正 `npm` 调用后重跑（其中 6 项 pass、1 项 fail），另 `backend: test:node` 转为超时 no-baseline。
-- 冒烟后工作树未提交项：0（阶段 0 冒烟相关改动已全部提交）。
+- 本工作流引入的未提交项：0（执行当时工作树干净）；当前另有 6 个外部并行进程改动的未提交文件（`runtime/node/backend/src/cli/tui/AGENTS.md`、`runtime/node/backend/src/cli/tui/app.js`、`runtime/node/backend/src/cli/tui/ink-components/App.js`、`runtime/node/backend/src/cli/tui/ink-components/useAppSessionState.js`、`runtime/node/backend/src/utils/terminal/mouseButtons.js`、`runtime/node/backend/tests/cli/tui/mouseButtons.test.js`），不归本工作流；本工作流未触碰、不清理，由并行改动方自行提交或处理。
 
 ## 下一阶段清单
 
