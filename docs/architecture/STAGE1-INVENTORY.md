@@ -238,3 +238,76 @@ npm run check:hygiene
 | `delivery/channel/khyquant/frontend/public/wasm/khy-math-demo.wasm` | 41 B | 被 `delivery/channel/khyquant/frontend/src/views/Debug.vue` 以 `/wasm/khy-math-demo.wasm` 引用、被 `scripts/tests/pipSdistAllowlist.test.js` 断言 | **保留**（运行/测试资产） |
 
 > 以上只处置建议，本轮不移动、不改写、不提交任何二进制相关改动。
+
+## 6. 隔离执行记录（2026-12-21）
+
+按用户确认「全部不含 E」执行移动：批次 A、B、C（含 3 小项）、D 已移入隔离区；E 未执行；`works/data` 跳过；`.zcode` 暂留。
+
+- 隔离位置：`../KhyAiHub-quarantine/`（保持原相对路径，例如 `../KhyAiHub-quarantine/entries/pip`）；**只移不删**；回滚 = 把隔离区下对应路径移回原位。
+- `movedTotal`（ISO JSON）：移动路径总数 **20** 条，总字节 **20,109,467,515**，合 **19,177.9 MB**（1 MB = 1,048,576 bytes）。
+- 未执行 / 暂留 / 跳过（ISO `heldBack`）：
+  - 批次 E：**未执行**（用户选择不含 E）。
+  - `.zcode`：**暂留**（含本工作流草稿 `.zcode/workflow-drafts/`，暂留至流程结束）。
+  - `works/data`：**跳过**（门控跳过：`KHY_DATA_HOME` 未设置）。
+
+### 6.1 各批移动结果（ISO `outcomes[]`）
+
+| 批次 | 移出的路径（`outcomes[].moved`） | 失败项（`failed`） | `verified` | `verifyBad` |
+|---|---|---|---|---:|
+| A | `delivery/channel/mobile/khy-os-client-app/build`<br>`delivery/channel/mobile/khy-os-client-app/android/app/.cxx`<br>`delivery/channel/mobile/khy-os-client-app/.dart_tool`<br>`delivery/channel/mobile/khy-os-client-app/android/.gradle`<br>`delivery/channel/mobile/khy-os-client-app/android/build` | 0 | true | `[]` |
+| B | `entries/pip`<br>`entries/executables`<br>`entries/workflow-out`<br>`entries/tools`<br>`entries/orphan-heal-recheck.log`<br>`entries/ruleguard`<br>`entries/tmp` | 1 条：`entries/electron (EPERM: operation not permitted, rename 'D:\Portable\1-code\Khyaihub\entries\electron' -> 'D:\Portable\1-code\KhyAiHub-quarantine\entries\electron')` | true | `[]` |
+| C | `dist`<br>`.cache`<br>`delivery/channel/web/ai-frontend/dist`<br>`delivery/channel/khyquant/frontend/dist`<br>`runtime/node/backend/out` | 0 | true | `[]` |
+| D | `apps/khyos-desktop/out`<br>`runtime/boot/kernel/build`<br>`.workbuddy` | 0 | true | `[]` |
+
+- 批次 C 含 3 个小项：`delivery/channel/web/ai-frontend/dist`、`delivery/channel/khyquant/frontend/dist`、`runtime/node/backend/out`（均已移出）。
+- 批次 B 失败项 `entries/electron` 未移动，保留原位（EPERM）。
+
+### 6.2 每批移动后重跑冒烟结果（ISO `batchSmokes`）
+
+| 批次 | 检查项 | 命令 | 状态 | 退出码 |
+|---|---|---|---|---:|
+| A | backend: version-sync | `node scripts/ci/check-version-sync.js` | pass | 0 |
+| A | repo: check:structure-lock | `npm run check:structure-lock` | pass | 0 |
+| A | repo: check:hygiene | `npm run check:hygiene` | pass | 0 |
+| B | backend: version-sync | `node scripts/ci/check-version-sync.js` | pass | 0 |
+| B | repo: check:structure-lock | `npm run check:structure-lock` | pass | 0 |
+| B | repo: check:hygiene | `npm run check:hygiene` | pass | 0 |
+| C | backend: version-sync | `node scripts/ci/check-version-sync.js` | pass | 0 |
+| C | repo: check:structure-lock | `npm run check:structure-lock` | pass | 0 |
+| C | repo: check:hygiene | `npm run check:hygiene` | pass | 0 |
+| C | web: ai-frontend build | `npm --prefix delivery/channel/web/ai-frontend run build` | pass | 0 |
+| C | khyquant: build | `npm --prefix delivery/channel/khyquant/frontend run build` | pass | 0 |
+| D | backend: version-sync | `node scripts/ci/check-version-sync.js` | pass | 0 |
+| D | repo: check:structure-lock | `npm run check:structure-lock` | pass | 0 |
+| D | repo: check:hygiene | `npm run check:hygiene` | pass | 0 |
+| D | desktop: typecheck | `npm --prefix apps/khyos-desktop run typecheck` | pass | 0 |
+
+- 批次冒烟合计：**15 条**，pass **15** / fail **0** / no-baseline **0**（全部退出码 0）。
+- 分批次：A 3/3 pass；B 3/3 pass；C 5/5 pass；D 4/4 pass。
+- 摘要观察（来自 `smokeSummaries`，S1 观察者档均 exit 0）：
+  - `repo: check:structure-lock` drift 计数：A/B 为 2，C 为 3（新增「已登记消失 `.cache`」），D 为 4（新增「已登记消失 `.workbuddy`」）；DRIFT 均仍为未授权结构变更提示，观察者档不阻断。
+  - `repo: check:hygiene` findings 计数：A/B/C 为 3，D 为 1（`.workbuddy/tmp_dangling_names.json`、`.workbuddy/tmp_dangling_refs.json` 两条 tmp-name 随移动消失，保留 `shadow-dir-subtree`）。
+  - `backend: version-sync` 均 pass；bundle stale WARNING 在 A 为 4 条，B/C/D 为 2 条（`entries/executables/...` 与 `entries/pip/...` 两条随 B 移动后不再出现）。
+
+### 6.3 distRecheck
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `webDist` | `true` | web: ai-frontend build 会重新生成 `delivery/channel/web/ai-frontend/dist`（构建后存在） |
+| `khyquantDist` | `true` | khyquant: build 会重新生成 `delivery/channel/khyquant/frontend/dist`（构建后存在） |
+| `kernelBuild` | `false` | `runtime/boot/kernel/build` 隔离后未重新生成 |
+| `zcodeStillThere` | `true` | `.zcode` 仍在原处（暂留） |
+| `worksDataStillThere` | `true` | `works/data` 仍在原处（跳过） |
+
+### 6.4 postIsoDirty（工作树仍有 6 个外部并行改动未提交）
+
+```text
+ M runtime/node/backend/src/cli/tui/AGENTS.md
+ M runtime/node/backend/src/cli/tui/app.js
+ M runtime/node/backend/src/cli/tui/ink-components/App.js
+ M runtime/node/backend/src/cli/tui/ink-components/useAppSessionState.js
+ M runtime/node/backend/src/utils/terminal/mouseButtons.js
+ M runtime/node/backend/tests/cli/tui/mouseButtons.test.js
+```
+
+以上 6 个文件为外部并行改动，不归本工作流；本工作流不触碰、不清理、不暂存、不提交。
