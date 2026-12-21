@@ -49,7 +49,18 @@ function build(topic, env = process.env) {
     const help = getHelp(canonical);
     if (!entry && subs.length === 0 && !help) return null;
 
-    const description = (entry && entry.description) || (help && help.description) || '';
+    const rawDescription = (entry && entry.description) || (help && help.description) || '';
+    // 说明里混着开发者备注（「对齐 Claude Code /xxx」）：命令面板里只留用户能懂的
+    // 那一句，备注挪到这张卡上 —— 用户的疑问「这条到底对齐了什么」在这一行有答案。
+    let description = rawDescription;
+    let note = '';
+    try {
+      const split = require('./commandDescription').splitDescription(rawDescription);
+      description = split.clean || rawDescription;
+      note = split.note || '';
+    } catch {
+      /* 清洗器不可用 → 原样显示（逐字节回退） */
+    }
     const usage = (entry && entry.usage && entry.usage !== canonical)
       ? entry.usage
       : (help && help.usage) || '';
@@ -61,6 +72,9 @@ function build(topic, env = process.env) {
     }
     if (subs.length > 0) {
       lines.push(`  子命令: ${subs.join(' | ')}`);
+    }
+    if (note) {
+      lines.push(`  备注: ${note}`);
     }
     if (canonical !== t) {
       lines.push(`  (「${t}」是「${canonical}」的别名)`);

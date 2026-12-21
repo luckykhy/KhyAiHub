@@ -2838,6 +2838,149 @@ async function handleGatewayImportZcodeCatalog(args = [], options = {}) {
   }
 }
 
+/**
+ * `khy gateway route report|explain|replay` — 读 route-decision.jsonl。
+ * 只读本地 telemetry，不触网、不改路由；P0-P3 的票据/指标/审计共用同一份数据。
+ */
+async function handleGatewayRoute(args = [], options = {}) {
+  const action = String((Array.isArray(args) && args[0]) || 'report').toLowerCase();
+  const json = !!(options && options.json) || (Array.isArray(args) && args.includes('--json'));
+  try {
+    const store = require('../../services/gateway/routeDecisionStore');
+    const report = require('../../services/gateway/routeDecisionReport');
+    const file = store._resolveFile(process.env);
+    if (!file || !fs.existsSync(file)) {
+      printInfo(`暂无路由票据：${file || '(路径不可用)'}（先跑一轮对话，再执行本命令）`);
+      return;
+    }
+    const rows = fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        try {
+          return JSON.parse(line);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+    const decisions = rows.filter((r) => r.ev === 'decision');
+    if (action === 'explain') {
+      const ticketArg = Array.isArray(args)
+        ? args.find((a) => typeof a === 'string' && a && a !== 'explain' && !a.startsWith('--'))
+        : '';
+      const row = ticketArg
+        ? decisions.find((d) => String(d.ticketId || '') === ticketArg)
+        : decisions[decisions.length - 1];
+      if (!row) {
+        printError(`未找到票据：${ticketArg || '(最近一条)'}；先跑一轮对话或 khy gateway route report`);
+        return;
+      }
+      const payload = {
+        ticketId: row.ticketId,
+        turnId: row.turnId,
+        at: row.at,
+        mode: row.mode,
+        pool: row.pool,
+        decision: row.decision,
+        runnerUp: row.runnerUp,
+        ranked: Array.isArray(row.ranked) ? row.ranked.slice(0, 5) : [],
+        legacy: row.legacy,
+        display: row.display,
+        compare: row.compare,
+        sticky: row.sticky,
+        quality: row.quality,
+        cooldown: row.cooldown,
+        applied: row.applied,
+      };
+      if (json) {
+        printInfo(JSON.stringify(payload, null, 2));
+        return;
+      }
+      printInfo(`票据 ${row.ticketId || '(无 id)'} · turn=${row.turnId || '-'} · at=${row.at || '-'}`);
+      printInfo(
+        `决策: ${row.decision ? `${row.decision.adapter}/${row.decision.model}` : '(空)'}` +
+          `｜次选: ${row.runnerUp ? `${row.runnerUp.adapter}/${row.runnerUp.model}` : '-'}` +
+          `｜applied=${row.applied === true}`
+      );
+      const _top = Array.isArray(row.ranked) ? row.ranked.slice(0, 5) : [];
+      if (_top.length > 0) {
+        printInfo('候选 top5:');
+        _top.forEach((r, i) => {
+          const tier = r && r.tier ? ` tier=${r.tier}` : '';
+          const soft = r && Number.isFinite(Number(r.soft)) ? ` soft=${Number(r.soft).toFixed(4)}` : '';
+          const score = r && Number.isFinite(Number(r.score)) ? ` score=${Number(r.score).toFixed(6)}` : '';
+          const quality = r && r.qualityClass ? ` quality=${r.qualityClass}` : '';
+          printInfo(
+            `  ${i + 1}. ${(r && r.adapter) || '?'}/${(r && r.model) || '?'}${tier}${soft}${score}${quality}`
+          );
+        });
+      }
+      printInfo(
+        `池: state=${row.pool && row.pool.state} source=${row.pool && row.pool.source} candidates=${row.pool && row.pool.candidateCount}`
+      );
+      printInfo(
+        `展示: ${row.display ? `${row.display.adapter}/${row.display.model}` : '-'}` +
+          `｜与决策一致=${row.compare && row.compare.display && row.compare.display.match}`
+      );
+      printInfo(
+        `legacy: ${row.legacy ? `${row.legacy.adapter}/${row.legacy.model}` : '-'}` +
+          `｜与决策一致=${row.compare && row.compare.legacy && row.compare.legacy.match}`
+      );
+      if (row.sticky) {
+        printInfo(
+          `粘滞: incumbent=${row.sticky.incumbent ? `${row.sticky.incumbent.adapter}/${row.sticky.incumbent.model}` : '-'}` +
+            ` wouldChoose=${row.sticky.wouldChoose ? `${row.sticky.wouldChoose.adapter}/${row.sticky.wouldChoose.model}` : '-'}` +
+            ` switched=${row.sticky.switched} reason=${row.sticky.reason}`
+        );
+      }
+      if (row.quality) {
+        printInfo(
+          `质量域: wouldChoose=${row.quality.wouldChoose ? `${row.quality.wouldChoose.adapter}/${row.quality.wouldChoose.model}(${row.quality.wouldChoose.qualityClass || '?'})` : '-'}` +
+            ` differs=${row.quality.differs} allowed=${JSON.stringify(row.quality.allowed || [])}`
+        );
+      }
+      if (Array.isArray(row.cooldown) && row.cooldown.length) {
+        printInfo(`冷却: ${JSON.stringify(row.cooldown)}`);
+      }
+      return;
+    }
+
+    const summary = report.summarize(rows);
+    if (json) {
+      printInfo(JSON.stringify(summary, null, 2));
+      return;
+    }
+    const c = summary.counts || {};
+    const f = summary.firstVsLater || {};
+    const d = summary.display || {};
+    const l = summary.legacy || {};
+    const st = summary.sticky || {};
+    const qu = summary.quality || {};
+    const cs = summary.cooldownScope || {};
+    const au = summary.audit || {};
+    const oc = summary.outcome || {};
+    if (action === 'replay') {
+      printInfo(
+        `replay 审计: tickets=${au.tickets || 0} duplicates=${au.duplicates || 0} missingOutcome=${au.missingOutcome || 0} coverage=${au.coverageRate == null ? 'n/a' : au.coverageRate} unstableHashes=${au.unstableHashes || 0}`
+      );
+      printInfo(`outcome: joined=${oc.joined || 0} ok=${oc.ok || 0} failed=${oc.failed || 0} actualMismatch=${oc.actualMismatch || 0}`);
+      return;
+    }
+    printInfo(`route report: decision=${c.decisions || 0} outcome=${c.outcomes || 0} rerank=${c.reranks || 0}`);
+    printInfo(`首问/后续: sessions=${f.sessions || 0} compared=${f.compared || 0} changes=${f.changes || 0} rate=${f.changeRate == null ? 'n/a' : f.changeRate}`);
+    printInfo(`展示/实际: available=${d.available || 0} mismatches=${d.mismatches || 0} rate=${d.mismatchRate == null ? 'n/a' : d.mismatchRate}`);
+    printInfo(`legacy/rank: available=${l.available || 0} divergences=${l.mismatches || 0} rate=${l.mismatchRate == null ? 'n/a' : l.mismatchRate}`);
+    printInfo(`粘滞: available=${st.available || 0} holds=${st.holds || 0} switches=${st.switches || 0} wouldDiffer=${st.wouldDiffer || 0}`);
+    printInfo(`质量域: available=${qu.available || 0} differs=${qu.differs || 0} rate=${qu.differRate == null ? 'n/a' : qu.differRate}`);
+    printInfo(`冷却作用域: events=${cs.events || 0} observe=${cs.observe || 0} bypass=${cs.bypass || 0}`);
+    printInfo(`样本文件: ${file}`);
+  } catch (err) {
+    printError(`路由报告读取失败: ${(err && err.message) || err}`);
+  }
+}
+
 module.exports = {
   handleGatewayStatus,
   handleGatewayDebugPrompt,
@@ -2872,6 +3015,7 @@ module.exports = {
   handleGatewayAdd,
   handleGatewayPool,
   handleGatewayImportZcodeCatalog,
+  handleGatewayRoute,
   listBuiltinProviders,
   getProviderKeyChoices,
   applyProviderKey,

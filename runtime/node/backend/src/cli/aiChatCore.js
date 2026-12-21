@@ -675,7 +675,7 @@ async function chat(userMessage, opts = {}) {
     if (teachDetection && teachDetection.isTeaching) {
       let capture = { captured: false, reason: 'unavailable' };
       try {
-        const { captureTeaching } = require('../services/teachingService');
+        const { captureTeaching, buildTeachAck } = require('../services/teachingService');
         capture = captureTeaching({ text: userMessage, detection: teachDetection });
       } catch (e) {
         capture = { captured: false, reason: 'error', error: e.message };
@@ -683,69 +683,71 @@ async function chat(userMessage, opts = {}) {
 
       const TARGET_LABEL = { persona: '人格', principles: '红线原则', memory: '记忆账本' };
       const label = TARGET_LABEL[teachDetection.target] || teachDetection.target;
-      let reply;
+
       if (capture.captured) {
-        reply = `已记入当前同伴「${capture.companionId}」的${label}（${capture.asset}）。\n> ${capture.line}`;
-      } else if (capture.reason === 'no-active-companion') {
-        reply = `识别到这是一条教学（${label}），但当前没有激活的同伴可记入。\n先用 \`companion use <id>\` 激活一个同伴，再教它。`;
-      } else {
-        reply = `识别到这是一条教学（${label}），但写入失败（${capture.reason || '未知原因'}）。`;
+        // 意图路由纠偏补丁 v1.0（输出红线）：对用户只输出自然语言确认——
+        // 不出现同伴 id、资产文件名、内部指令或命令语法。
+        const reply = buildTeachAck(teachDetection.content || userMessage);
+
+        const traceCtx = _resolveAuditTraceContext(opts);
+        onStatus({
+          phase: 'init',
+          message: `识别到长期设定（${label}），已记录（步骤 2/5 跳过工具链）`,
+          elapsed: Date.now() - startTime,
+        });
+        _logStandaloneLlmRequest(traceCtx, String(userMessage || ''), opts, {
+          source: 'ai-teachgate',
+          requestedModel: 'khy-teachgate',
+          preferredAdapter: 'khy-teachgate',
+          localPath: 'teachingService.captureTeaching',
+        });
+        _chatState.messages.push({ role: 'user', content: String(userMessage || '') });
+        _chatState.messages.push({ role: 'assistant', content: reply });
+        if (_chatState.messages.length > MAX_HISTORY) {
+          _chatState.messages = _chatState.messages.slice(-MAX_HISTORY);
+        }
+        _persistLiveSession();
+        const elapsed = Date.now() - startTime;
+        _logStandaloneLlmResponse(
+          traceCtx,
+          {
+            success: true,
+            content: reply,
+            provider: 'khy-teachgate',
+            adapter: 'khy-teachgate',
+            attempts: [],
+            tokenUsage: null,
+          },
+          {
+            source: 'ai-teachgate',
+            provider: 'khy-teachgate',
+            adapter: 'khy-teachgate',
+            model: 'khy-teachgate',
+            durationMs: elapsed,
+            localPath: 'teachingService.captureTeaching',
+          }
+        );
+        onStatus({ phase: 'done', message: '极速回复已完成', elapsed });
+        return {
+          reply,
+          thinking: null,
+          commands: [],
+          provider: 'khy-teachgate',
+          adapter: 'khy-teachgate',
+          tokenUsage: null,
+          toolSummary: null,
+          toolCallLog: [],
+          toolUseBlocks: [],
+          stopReason: 'stop',
+          retrieval: null,
+          elapsed,
+          effort: _chatState.currentEffort,
+        };
       }
 
-      const traceCtx = _resolveAuditTraceContext(opts);
-    onStatus({
-      phase: 'init',
-      message: `识别到教学意图（${label}），直接记入同伴资产（步骤 2/5 跳过工具链）`,
-      elapsed: Date.now() - startTime,
-    });
-      _logStandaloneLlmRequest(traceCtx, String(userMessage || ''), opts, {
-        source: 'ai-teachgate',
-        requestedModel: 'khy-teachgate',
-        preferredAdapter: 'khy-teachgate',
-        localPath: 'teachingService.captureTeaching',
-      });
-      _chatState.messages.push({ role: 'user', content: String(userMessage || '') });
-      _chatState.messages.push({ role: 'assistant', content: reply });
-      if (_chatState.messages.length > MAX_HISTORY) {
-        _chatState.messages = _chatState.messages.slice(-MAX_HISTORY);
-      }
-      _persistLiveSession();
-      const elapsed = Date.now() - startTime;
-      _logStandaloneLlmResponse(
-        traceCtx,
-        {
-          success: true,
-          content: reply,
-          provider: 'khy-teachgate',
-          adapter: 'khy-teachgate',
-          attempts: [],
-          tokenUsage: null,
-        },
-        {
-          source: 'ai-teachgate',
-          provider: 'khy-teachgate',
-          adapter: 'khy-teachgate',
-          model: 'khy-teachgate',
-          durationMs: elapsed,
-          localPath: 'teachingService.captureTeaching',
-        }
-      );
-      onStatus({ phase: 'done', message: '极速回复已完成', elapsed });
-      return {
-        reply,
-        thinking: null,
-        commands: [],
-        provider: 'khy-teachgate',
-        adapter: 'khy-teachgate',
-        tokenUsage: null,
-        toolSummary: null,
-        toolCallLog: [],
-        toolUseBlocks: [],
-        stopReason: 'stop',
-        retrieval: null,
-        elapsed,
-        effort: _chatState.currentEffort,
-      };
+      // 补丁 v1.0：教学流程未就绪（没有可记录的同伴 / 写入失败）——不向用户
+      // 解释「没有激活的同伴」或回吐命令语法，直接按普通对话回答（继续走
+      // 下面的正常链路，由模型如实回答用户真正的问题）。
     }
   }
 
@@ -1500,8 +1502,10 @@ async function chat(userMessage, opts = {}) {
   // Prompt-injected reasoning is synthesized below, so it never passes through
   // effectiveOnChunk's display guard — route it through the same gate here,
   // otherwise turning thinking display off still showed <think> content.
+  const isReasoningChunk = (chunk) =>
+    !!chunk && (chunk.type === 'thinking' || chunk.type === 'reasoning_delta');
   const forwardReasoningChunk = (chunk) => {
-    if (!isThinkingVisible() && chunk && chunk.type === 'thinking') {
+    if (!isThinkingVisible() && isReasoningChunk(chunk)) {
       return;
     }
     userOnChunk(chunk);
@@ -1514,7 +1518,7 @@ async function chat(userMessage, opts = {}) {
   // When display is off, suppress thinking chunks from reaching the UI
   const effectiveOnChunk = thinkInterceptedOnChunk
     ? (chunk) => {
-        if (!_chatState.thinkingEnabled && chunk && chunk.type === 'thinking') {
+        if (!_chatState.thinkingEnabled && isReasoningChunk(chunk)) {
           return;
         } // suppress display
         thinkInterceptedOnChunk(chunk);
@@ -1617,6 +1621,10 @@ async function chat(userMessage, opts = {}) {
 
   const baseChatOpts = {
     ...opts,
+    // 轻量对话（问候/笑话/自我介绍/简单问答）不注入任何工具：完整工具表会让模型
+    // 先「准备读取/调研」，把一句「只回复 OK」拖成 60–90 秒的多轮工具循环。
+    // 与紧凑系统提示词（KHY_LIGHT_SYSTEM_PROMPT）同向；显式 _forceNoTools 优先。
+    _forceNoTools: opts._forceNoTools === true || lightweightConversation,
     images: Array.isArray(multimodalInput.images) ? multimodalInput.images : opts.images,
     documents: Array.isArray(multimodalInput.documents) ? multimodalInput.documents : [],
     _mediaKinds: Array.isArray(multimodalInput.mediaKinds) ? multimodalInput.mediaKinds : [],
@@ -2231,7 +2239,7 @@ async function chat(userMessage, opts = {}) {
       return [
         'You are khy OS, a friendly and helpful AI assistant.',
         'Respond in the same language the user used.',
-        'The user sent a casual conversational request (a greeting, a joke, a story, or a question about you).',
+        'The user sent a short, casual, or direct-reply request that needs only a brief plain-text answer.',
         'Respond directly in plain text in this turn.',
         'Never write, edit, or save files, and never run commands for a casual request — tell stories and jokes inline.',
         'Do not call any tool unless answering truly requires one.',
@@ -2872,13 +2880,56 @@ async function chat(userMessage, opts = {}) {
       // 上下文仍是 longcat-2.5-preview-free)。preferredModel 是调用方本次钉选,
       // 与输入框选择器同源;没有钉选时才退回 activeModel。
       // 裸名统一三处写法,source 单独带出池/适配器,provider/adapter 保持原值。
-      const { parseDisplayModel } = require('./displayModelName');
+      const { parseDisplayModel, resolveModelSource } = require('./displayModelName');
       const modelInfo = _getModelInfo();
-      const effectiveModel = requestPreferredModel || modelInfo.model;
-      const display = parseDisplayModel(effectiveModel);
+      // Auto 选择没有固定模型：允许网关自动切换，实际应答模型以响应结果
+      //（servedModel）为准；非 auto 才把所选模型作为 resolvedModel 固定展示。
+      const _reqAdapterLower = String(requestPreferredAdapter || '').trim().toLowerCase();
+      const _reqModelRaw = String(requestPreferredModel || '').trim();
+      let _autoSelection =
+        _reqAdapterLower === 'auto' || _reqModelRaw.toLowerCase() === 'auto';
+      const effectiveModel = _autoSelection ? '' : _reqModelRaw || modelInfo.model;
+      const display = parseDisplayModel(effectiveModel || 'auto');
+      // 模型身份单一真源：消息记录同时保存别名与实际路由模型（resolvedModel），
+      // 上下文信息与后续降级提示都读这一份，不再拿别名冒充真实模型。
+      let identity = null;
+      try {
+        const mi = require('../services/gateway/modelIdentity');
+        if (!_autoSelection) {
+          _autoSelection = mi.isAutoSelection({
+            preferredAdapter: requestPreferredAdapter,
+            preferredModel: requestPreferredModel,
+          });
+        }
+        if (!_autoSelection) {
+          identity = mi.responseIdentity({
+            requestedModel: effectiveModel,
+            adapterType: requestPreferredAdapter || modelInfo.adapter,
+          });
+          if (identity) identity.tier = mi.classifyTier(identity.resolvedModel);
+        }
+      } catch {
+        identity = null;
+      }
       opts.onContextMetadata({
-        model: display.name,
-        modelSource: display.source || modelInfo.adapter || modelInfo.provider || '',
+        model: _autoSelection ? 'Auto' : display.name,
+        ...(_autoSelection ? { autoModel: true } : {}),
+        ...(identity
+          ? {
+              modelAlias: identity.alias,
+              resolvedModel: identity.resolvedModel,
+              tier: identity.tier,
+            }
+          : {}),
+        // 钉选优先于 activeAdapter:后者是上一轮成功通道,拿它当来源会把本轮
+        // 走 SSH 之外的通道写错（2026-12-14 「API 云端服务」实则 commandcode）。
+        modelSource: _autoSelection
+          ? '自动选择'
+          : resolveModelSource(effectiveModel, {
+              preferredAdapter: requestPreferredAdapter,
+              activeAdapter: modelInfo.adapter,
+              provider: modelInfo.provider,
+            }),
         provider: modelInfo.provider,
         adapter: modelInfo.adapter,
         contextWindow,
@@ -3809,7 +3860,7 @@ async function chat(userMessage, opts = {}) {
           // 状态性的、卡片字段表里没有。故卡片落在 msg 之上，这两个仍按原样追加。
           // 门关 / 叶子不可用 / 渲染不出东西 → msg 保持上面那段拼接，逐字节不变。
           try {
-            const _card = require('./failureCardModel');
+            const _card = require('../services/gateway/failureCardModel');
             const _rows = _card.renderFailureCard(
               _card.buildFailureCard({ envelope: _env0, result, env: process.env }),
               process.env
@@ -3821,6 +3872,19 @@ async function chat(userMessage, opts = {}) {
           } catch {
             /* 卡片是增益：任何异常都保留上面那段拼接，绝不让失败路径本身坏掉 */
           }
+          try {
+            const _blk = require('../services/gateway/gatewayFailureBlock').buildFailureBlockLines({
+              result,
+              elapsedMs: elapsed,
+              backendAvailability: result && result.backendAvailability,
+            });
+            if (Array.isArray(_blk) && _blk.length > 0) {
+              const _blkText = _blk.join('\n');
+              msg = _blkText + (msg ? `\n\n${msg}` : '');
+            }
+          } catch {
+            /* 固定失败块是增益：失败也不影响既有失败回复 */
+          }
           return {
             reply: msg,
             commands: [],
@@ -3830,6 +3894,11 @@ async function chat(userMessage, opts = {}) {
             failureEnvelope: _env0,
             resumable: _gwResumable0,
             continueHint: _gwResumable0 ? _gwHint0 : null,
+            taskErrorClass: result && result.taskErrorClass,
+            taskErrorRetryable: result && result.taskErrorRetryable,
+            taskErrorMessage: result && result.taskErrorMessage,
+            attempts: (result && result.attempts) || [],
+            backendAvailability: (result && result.backendAvailability) || null,
             // [T-054 收尾] 失败 return 补挂 routeFact：finishResult 在每一次 generate
             // 出口（含本失败分支的 result）统一挂载的路由事实单一真源，此处只传播不解析
             // （与成功 return 的 routeFact 同字段同形状），使 replSession 回合末「实际应答」
@@ -3873,6 +3942,19 @@ async function chat(userMessage, opts = {}) {
     // 不可恢复类（安全/权限）不提示，避免诱导无意义重试。
     const _gwErrType = (result && result.errorType) || 'unknown';
     let _gwReply = errorMsg;
+    try {
+      const _blk = require('../services/gateway/gatewayFailureBlock').buildFailureBlockLines({
+        result,
+        elapsedMs: elapsed,
+        backendAvailability: result && result.backendAvailability,
+      });
+      if (Array.isArray(_blk) && _blk.length > 0) {
+        const _blkText = _blk.join('\n');
+        _gwReply = _blkText + (_gwReply ? `\n\n${_gwReply}` : '');
+      }
+    } catch {
+      /* 固定失败块是增益：失败也不影响既有失败回复 */
+    }
     const _gwResumable = _isResumableError(_gwErrType);
     const _gwHint = _honestContinueHint(result);
     if (_gwResumable && !/继续/.test(_gwReply)) {
@@ -3885,6 +3967,11 @@ async function chat(userMessage, opts = {}) {
       failureDetails,
       resumable: _gwResumable,
       continueHint: _gwResumable ? _gwHint : null,
+      taskErrorClass: result && result.taskErrorClass,
+      taskErrorRetryable: result && result.taskErrorRetryable,
+      taskErrorMessage: result && result.taskErrorMessage,
+      attempts: (result && result.attempts) || [],
+      backendAvailability: (result && result.backendAvailability) || null,
       // [T-054 收尾] 失败 return 补挂 routeFact（旧散文失败路径）：与上方信封分支同一
       // 取数纪律——finishResult 挂载的单一真源只传播不解析，失败轮也带得上事实源，
       // replSession 回合末「实际应答」补充据此在失败轮必补（失败即歧义）。
@@ -4598,9 +4685,15 @@ async function chat(userMessage, opts = {}) {
   return {
     reply: safeReply,
     thinking: result.thinking || null,
+    reasoning: result.reasoning || result.thinking || null,
+    reasoningTokens: Number(result.reasoningTokens) || 0,
+    reasoningUnreturned: result.reasoningUnreturned === true,
     commands: [],
     provider: result.provider,
     adapter: result.adapter,
+    // 实际应答模型（网关返回的 served model）：上层工具循环 → host → 桌面据此展示
+    // 「实际模型」并与所选模型核对（非 auto 时二者必须一致）。
+    model: result.model || '',
     tokenUsage,
     toolSummary: result.toolSummary || null,
     toolCallLog: result.toolCallLog || [],
@@ -4760,7 +4853,9 @@ function getLastPromptAssemblyMs() {
 }
 
 module.exports = {
-  chat,
+  // 进程级单槽状态（_chatState / liveSessionId）下，并发 chat 会互相覆盖历史；
+  // 串行化 + 执行点重定作用域见 ./chatSerialized（门控 KHY_CHAT_SERIALIZE）。
+  chat: require('./chatSerialized').createChatSerialized(chat),
   isSideChannelCall,
   _stripHarnessScaffolding,
   _assessTaskDifficulty,

@@ -45,14 +45,22 @@ function lowConfidenceTierAllowed(needle) {
 }
 
 /**
+ * 给命令表打分（**不排序**）—— 与 rankSlashCommands 同一套评分规则。
+ *
+ * 为什么单独开一个口：命令面板的排序键是「相关度 > 类目字母序」—— 相关度是
+ * **第一**键，类目只是**同分时**的次级键。而 rankSlashCommands 只产出排好序的
+ * 结果（分数已经被吃掉了），调用方拿不回每条命令的分数，就没法在同分档里再按
+ * 类目排。本函数把评分与排序拆开：评分只有一份实现（这里），排序在两个调用方
+ * 各自做（经典 REPL 按原序、命令面板按「分数 > 类目」）。
+ *
  * @param {Array<{cmd:string,label?:string,desc?:string}>} cmds 命令表
- * @param {string} filter 形如 "/mo" 的过滤串（含前导 '/'）；空或仅 '/' 时返回全量副本
- * @returns {Array<object>} 按相关度降序的命令子集（稳定排序，保留同分原序）
+ * @param {string} filter 形如 "/mo" 的过滤串（含前导 '/'）
+ * @returns {Array<{sc:object, score:number, idx:number}>} 命中的条目（filter 为空时全表 score=0）
  */
-function rankSlashCommands(cmds, filter) {
+function scoreSlashCommands(cmds, filter) {
   const list = Array.isArray(cmds) ? cmds : [];
   if (!filter || filter === '/') {
-    return list.slice();
+    return list.map((sc, idx) => ({ sc, score: 0, idx }));
   }
 
   const lower = String(filter).toLowerCase();
@@ -83,10 +91,23 @@ function rankSlashCommands(cmds, filter) {
       scored.push({ sc: it.sc, score, idx: i });
     }
   }
+  return scored;
+}
 
+/**
+ * @param {Array<{cmd:string,label?:string,desc?:string}>} cmds 命令表
+ * @param {string} filter 形如 "/mo" 的过滤串（含前导 '/'）；空或仅 '/' 时返回全量副本
+ * @returns {Array<object>} 按相关度降序的命令子集（稳定排序，保留同分原序）
+ */
+function rankSlashCommands(cmds, filter) {
+  const list = Array.isArray(cmds) ? cmds : [];
+  if (!filter || filter === '/') {
+    return list.slice();
+  }
   // 稳定排序：先按分数降序，同分按原始下标升序，保持原序观感
+  const scored = scoreSlashCommands(list, filter);
   scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
   return scored.map((s) => s.sc);
 }
 
-module.exports = { rankSlashCommands };
+module.exports = { rankSlashCommands, scoreSlashCommands };

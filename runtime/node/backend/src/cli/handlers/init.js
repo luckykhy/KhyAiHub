@@ -944,6 +944,13 @@ async function handleDoctor(options = {}, args = []) {
     ...(probeMode.full ? { full: true } : {}),
   });
 
+  // 近 7 日真实完成率：completed / (completed + partial + failed)，未验证任务记 partial。
+  try {
+    checks.push(require('../../services/tool/completionMetrics').buildDoctorCheck());
+  } catch {
+    /* fail-soft: metric unavailable must never break doctor */
+  }
+
   // 深检专属的两组（连接诊断 / 驻留资源普查）只在 --deep 跑：它们是 38-63s 的
   // 主要来源，且都属于「网络与运行态」而非「这台机器能不能跑」。
   if (deep) {

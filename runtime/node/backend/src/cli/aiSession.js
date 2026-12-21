@@ -232,9 +232,22 @@ function _persistLiveSession(opts = {}) {
   try {
     const sp = require('../services/sessionPersistence');
     const info = _deps._getModelInfo();
+    const liveId = _ensureLiveSessionId();
+    // 既存快照元数据要合并而不是覆盖：source / titleSource / archived / sessionType
+    // 这类跨端管理标记若在某一轮续写里被抹掉，桌面与终端就会各看各的。
+    let existingMeta = null;
+    try {
+      existingMeta = typeof sp.loadSessionMeta === 'function' ? sp.loadSessionMeta(liveId) : null;
+    } catch {
+      existingMeta = null;
+    }
+    const existingMetadata =
+      existingMeta && existingMeta.metadata && typeof existingMeta.metadata === 'object'
+        ? existingMeta.metadata
+        : {};
     // 来源标记随 metadata 一起进快照（metadata 原样落盘，这里只加一个 source 字段）。
     const source = consumePendingSessionSource();
-    const metadata = { cwd: process.cwd(), adapter: info.adapter || '' };
+    const metadata = { ...existingMetadata, cwd: process.cwd(), adapter: info.adapter || '' };
     if (source) metadata.source = source;
     // **标题**：本函数是会话的创建者（_ensureLiveSessionId 铸 raw-UUID），此前一个
     // title 都不给。后果实测（2026-11-30，245 条会话）：raw-UUID 会话 222 条里
@@ -243,11 +256,21 @@ function _persistLiveSession(opts = {}) {
     // 而 id 在这里已经铸好，所以它那一层永远不触发——必须在创建处补。
     // 用 sessionTitleService 的启发式：纯本地、无 AI 调用、零延迟（generateTitleAI
     // 才走网关，且内部也会 fallback 到同一个启发式）。
-    const title = _firstUserText(_chatState.messages);
-    sp.persistSession(_ensureLiveSessionId(), {
+    // 但用户在任一端手动改过名（metadata.titleSource === 'user'）时，自动标题不得
+    // 再覆盖——否则「改名」下一轮就失效。
+    let title = '';
+    if (existingMetadata.titleSource === 'user' && existingMeta && existingMeta.title) {
+      title = existingMeta.title;
+    } else {
+      const firstUserText = _firstUserText(_chatState.messages);
+      if (firstUserText) {
+        title = require('../services/sessionTitleService').generateTitle(firstUserText);
+      }
+    }
+    sp.persistSession(liveId, {
       messages: _chatState.messages,
       model: info.model || '',
-      ...(title ? { title: require('../services/sessionTitleService').generateTitle(title) } : {}),
+      ...(title ? { title } : {}),
       metadata,
       ...(opts.syncSnapshot === true ? { syncSnapshot: true } : {}),
     });

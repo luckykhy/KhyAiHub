@@ -621,8 +621,9 @@ function printKeybindingsTip() {
   const bold = chalk.bold;
   const label = (s) => chalk.white(bold(s));
   const rows = [
-    `    ${label('导航')}  ${dim('Ctrl+A/E 或 Home/End(行首/尾) · ↑/↓(历史回放) · Ctrl+R(反向搜索)')}`,
-    `    ${label('编辑')}  ${dim('Ctrl+W(删除单词) · Ctrl+D(删除字符/退出) · Ctrl+L(清屏)')}`,
+    `    ${label('导航')}  ${dim('Ctrl+A/E 或 Home/End(行首/尾) · ↑/↓(历史回放) · Ctrl+R(反向搜索) · PgUp/PgDn 或 Ctrl+U/D(历史半页回看) · Shift+↑/↓(逐行)')}`,
+    `    ${label('编辑')}  ${dim('Ctrl+W(删除单词) · Ctrl+D(删除字符/退出) · Ctrl+L(清屏) · Ctrl+S(暂存/恢复草稿)')}`,
+    `    ${label('鼠标')}  ${dim('终端模式默认：原生拖选/右键/回滚可用；Alt+M 或 /mouse app 应用模式：滚轮页内滚动，Shift+拖选复制；/mouse terminal 切回')}`,
     `    ${label('会话')}  ${dim('Ctrl+C ×1(中止请求) · 忙碌 ×3(强制退出) / 空闲 ×2(退出) · Esc(中止/返回) · Tab(自动完成)')}`,
   ];
   console.log(`  ${chalk.cyan.bold('快捷键')}`);

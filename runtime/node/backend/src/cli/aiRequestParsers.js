@@ -467,7 +467,9 @@ function _classifyGatewayThrownError(err) {
   if (/aborted|cancelled|canceled/.test(msg)) {
     return 'cancelled';
   }
-  if (/timeout|timed out|stream stalled|unresponsive/.test(msg)) {
+  if (
+    /timeout|timed out|stream stalled|unresponsive|空闲超时|流已停滞|链路停滞|链路空闲保护/.test(msg)
+  ) {
     return 'timeout';
   }
   if (/network|econn|enotfound|socket|fetch failed|getaddrinfo|proxy/.test(msg)) {
@@ -616,11 +618,21 @@ function _isLightweightConversationInput(userMessage = '', options = {}) {
     return false;
   }
   if (
-    /(修复|修改|实现|重构|创建|删除|运行|执行|命令|shell|bash|grep|glob|read|write|edit|test|build|debug)/i.test(
+    /(修复|修改|实现|重构|创建|删除|运行|执行|命令|shell|bash|grep|glob|read|write|edit|test|build|debug|改成|替换|写入|保存|文件|目录|代码|脚本|README)/i.test(
       text
     )
   ) {
     return false;
+  }
+
+  // 明确的「只回复/只输出/只回答」格式指令：只要一句短文本，不需要仓库上下文、
+  // 记忆召回或工具。此前它落进完整提示词+工具链，冷启一次要 30–60s（实测
+  // 「只回复两个字母：OK」33s），对这类请求是纯浪费。
+  if (
+    /^(请|麻烦)?\s*(只|仅)\s*(回复|回答|输出|返回|说)/.test(text) ||
+    /^(please\s+)?(only\s+)?(reply|answer|output|say|return)\b/i.test(text)
+  ) {
+    return true;
   }
 
   if (runtime.isGreeting(text)) {

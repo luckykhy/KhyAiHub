@@ -266,6 +266,9 @@ const ALIAS_MAP = {
   wg: { command: 'gateway' },
   wangguan: { command: 'gateway' },
   网关: { command: 'gateway' },
+  // `khy route ...` 是 `khy gateway route ...` 的顶层别名；子命令/参数透传
+  // （report/explain/replay），不新增独立 handler 或顶层命令面。
+  route: { command: 'gateway', subCommand: 'route' },
   apikey: { command: 'gateway', subCommand: 'config' },
   密钥配置: { command: 'gateway', subCommand: 'config' },
   配置密钥: { command: 'gateway', subCommand: 'config' },
