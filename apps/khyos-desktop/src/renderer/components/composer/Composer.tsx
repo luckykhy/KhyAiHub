@@ -8,9 +8,10 @@ import { addMessage, updateMessage, setMessageStatus, setStreaming, recordLastPr
 import { createDesktopTurnTranscript } from '../../../shared/desktopTranscript'
 import { beginToolTurn } from '../../state/toolExecutionSlice'
 import { addToast } from '../../state/toastSlice'
-import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, refreshModelCatalog, describeModelListDiagnostics, type ModelOption } from '../../utils/useModelCatalog'
+import { useModelCatalog, groupByProvider, getModelOptionLabel, resolveModelPins, refreshModelCatalog, syncModelCatalog, describeModelListDiagnostics, getModelIdentityView, modelIdentityViewOfOption, checkModelIdentityDowngrade, LIGHT_MODEL_HINT, type ModelOption } from '../../utils/useModelCatalog'
 import { ModeSelector, DEFAULT_AGENT_MODE } from './ModeSelector'
 import { Icon } from '../ui/Icon'
+import { pickPlaceholder, resolveTimeSlot } from '../ui/welcomeCopy'
 import { ATTACHMENT_ICON, attachmentKind, attachmentTint, extensionsOf, type AttachmentKind } from './attachmentKind'
 import { AttachmentList, type ComposerAttachment } from './AttachmentList'
 import { preparePastedImage } from './imagePaste'
@@ -458,6 +459,7 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
 
   const groups = groupByProvider(options)
   const currentOption = options.find((o) => o.id === current)
+  const currentView = currentOption ? modelIdentityViewOfOption(currentOption) : null
 
   // 当前展开哪家：优先用户点过的那家，否则跟着当前选中模型走，再否则第一家。
   const activeKey = providerKey || currentOption?.group || groups[0]?.key || ''
@@ -465,10 +467,14 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
 
   // 搜索命中集即候选集（空搜索词命中全部）。
   const q = query.trim().toLowerCase()
+  const matchOption = (o: ModelOption) =>
+    o.label.toLowerCase().includes(q) ||
+    (o.model || '').toLowerCase().includes(q) ||
+    (o.resolvedModel || '').toLowerCase().includes(q) ||
+    (o.identity?.resolvedModel || '').toLowerCase().includes(q) ||
+    (o.identity?.alias || o.id || '').toLowerCase().includes(q)
   const hitGroups = groups.filter(
-    (g) =>
-      g.label.toLowerCase().includes(q) ||
-      g.options.some((o) => o.label.toLowerCase().includes(q) || (o.model || '').toLowerCase().includes(q))
+    (g) => g.label.toLowerCase().includes(q) || g.options.some(matchOption)
   )
   // 二级栏、标题与一级打勾共用这一个组：命中集里优先当前家，否则第一家。
   // 各算各的会出现「上面列 A、下面列 B 家的模型」，用户无从判断自己在选谁。
@@ -479,13 +485,8 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
     const g = shownGroup
     if (!g) return []
     if (!q) return g.options
-    return g.options.filter(
-      (o) =>
-        g.label.toLowerCase().includes(q) ||
-        o.label.toLowerCase().includes(q) ||
-        (o.model || '').toLowerCase().includes(q)
-    )
-  }, [shownGroup, q])
+    return g.options.filter((o) => g.label.toLowerCase().includes(q) || matchOption(o))
+  }, [shownGroup, q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return
@@ -496,7 +497,9 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   // 选中即给回执：这一版之前点行是「弹层关掉、界面看不出发生了什么」——
   // 点中的恰好是当前模型时更是完全无变化，用户只能得出「选不了」的结论。
   const pick = (id: string) => {
-    const label = options.find((o) => o.id === id)?.label || id
+    const opt = options.find((o) => o.id === id)
+    const view = opt ? modelIdentityViewOfOption(opt) : null
+    const label = view ? view.subtitle ? `${view.headline}（${view.subtitle}）` : view.headline : id
     if (id === current) {
       store.dispatch(addToast({ type: 'info', title: `当前已经是「${label}」，换一个模型再点` }))
       close()
@@ -511,10 +514,13 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   // 「为什么不行」都没机会说，看起来和界面卡死一样。改成 aria-disabled，
   // 点击回一条带原因的气泡。
   const explainDisabled = (m: ModelOption) => {
+    const view = modelIdentityViewOfOption(m)
     store.dispatch(addToast({
       type: 'info',
       title: `${m.label} 现在选不了`,
-      description: m.description || 'khy 调不通这家，只列出来让你看见',
+      description: !view.available
+        ? '该别名的映射为空或解析失败，已置灰不可用（不会回退到默认模型）'
+        : m.description || 'khy 调不通这家，只列出来让你看见',
     }))
   }
 
@@ -556,20 +562,37 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => { if (open) close(); else { setOpen(true); setQuery('') } }}
-        className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1 max-w-[180px]"
-        title={currentOption?.group ? `${currentOption.label}（${currentOption.group}）` : (currentLabel || '选择模型')}
+        onClick={() => { if (open) close(); else { setOpen(true); setQuery(''); void syncModelCatalog() } }}
+        className="inline-flex items-center min-h-7 px-2 py-0.5 rounded-md text-xs text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors gap-1 max-w-[220px]"
+        title={currentView?.title || (currentOption?.group ? `${currentOption.label}（${currentOption.group}）` : (currentLabel || '选择模型'))}
+        aria-label="选择模型"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className="truncate">
-          {/* 提供商名只在放得下时才跟在后面：180px 里塞不下时，尾部的
-              「(Amo…」比不显示更像坏了——完整名称交给 title。 */}
-          {(currentOption?.label ?? (currentLabel || '选择模型')) +
-            (currentOption?.group && (currentOption.label.length + currentOption.group.length) <= 22
-              ? ` (${currentOption.group})`
-              : '')}
+        {/* 阶段 2：两行展示 —— 别名/展示名（大）/ 真实模型 + tier 标签（小）。 */}
+        <span className="flex flex-col items-start min-w-0 leading-tight">
+          <span className="truncate text-xs text-foreground/90">
+            {currentView ? currentView.headline : (currentLabel || '选择模型')}
+          </span>
+          {currentView?.subtitle ? (
+            <span
+              className={`truncate text-[10px] font-mono ${
+                !currentView.available || currentView.light
+                  ? 'text-orange-500'
+                  : 'text-foreground-muted'
+              }`}
+            >
+              {currentView.subtitle}
+            </span>
+          ) : null}
         </span>
+        {/* 本地智能体行与 API 池行同名同显（`commandcode/…` vs `api:commandcode-free:…`），
+            芯片上不加标就分不出走哪条——选中后才发现要过委派审批（2026-12-14）。 */}
+        {currentOption?.agent ? (
+          <span className="shrink-0 rounded border border-border/60 px-1 py-px text-[10px] text-foreground-muted">
+            本地智能体
+          </span>
+        ) : null}
         <Icon name="chevron-down" size={12} className="shrink-0 opacity-70" />
       </button>
       {open && anchor && createPortal(
@@ -645,26 +668,61 @@ function ModelSelector({ current, currentLabel, error, onChange, options }: {
               <div ref={popupScrollRef} className="flex-1 min-h-0 overflow-y-auto pb-1">
                 {rows.map((m, index) => {
                   const active = current === m.id
+                  const view = modelIdentityViewOfOption(m)
+                  const unavailable = !view.available
                   return (
                     <button
                       key={m.id}
-                      aria-disabled={m.disabled}
-                      title={m.disabled ? m.description || 'khy 调不通这家，仅列出' : undefined}
+                      aria-disabled={unavailable}
+                      title={view.title || (unavailable ? m.description || '别名解析失败，不可用' : undefined)}
                       onMouseEnter={() => setCursor(index)}
                       onClick={() => {
-                        if (m.disabled) explainDisabled(m)
+                        if (unavailable) explainDisabled(m)
                         else pick(m.id)
                       }}
                       className={`w-full text-left px-3 py-1.5 text-sm text-popover-foreground transition-colors flex items-center gap-2 ${
                         cursor === index ? 'bg-surface-hover' : ''
                       } ${active ? 'text-brand' : ''} ${m.fromUpstream ? '' : 'opacity-60'} ${
-                        m.disabled ? 'opacity-50 cursor-not-allowed' : ''
+                        unavailable ? 'opacity-50 cursor-not-allowed' : ''
                       }`}
                     >
                       <span className="w-3 shrink-0 text-brand text-xs">
                         {active ? <Icon name="check" size={12} className="text-brand" /> : null}
                       </span>
-                      <span className="truncate flex-1">{m.label}</span>
+                      {/* 阶段 2：每行两行式 —— 别名/名称（大）/ resolvedModel + tier（小）。 */}
+                      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                        <span className="truncate">{m.label}</span>
+                        <span
+                          className={`truncate text-[10px] font-mono ${
+                            !view.available || view.light
+                              ? 'text-orange-500'
+                              : 'text-foreground-muted'
+                          }`}
+                        >
+                          {view.subtitle}
+                        </span>
+                      </span>
+                      {view.tierLabel ? (
+                        <span
+                          className={`shrink-0 rounded border px-1 py-px text-[10px] ${
+                            view.light
+                              ? 'border-orange-400/60 text-orange-500'
+                              : 'border-popover-border text-foreground-muted'
+                          }`}
+                        >
+                          {view.tierLabel}
+                        </span>
+                      ) : null}
+                      {unavailable ? (
+                        <span className="shrink-0 rounded border border-orange-400/60 px-1 py-px text-[10px] text-orange-500">
+                          不可用
+                        </span>
+                      ) : null}
+                      {m.agent ? (
+                        <span className="shrink-0 rounded border border-popover-border px-1 py-px text-[10px] text-foreground-muted">
+                          本地智能体
+                        </span>
+                      ) : null}
                       {(m.tags ?? []).map((t) => (
                         <span
                           key={t}
@@ -928,6 +986,9 @@ export function Composer({
   workspacePath?: string
 }) {
   const [input, setInput] = useState('')
+  // 欢迎页占位符：挂载时按本地时段抽一条，避免每次按键重渲染时文案跳动。
+  // 操作提示（@ / ）不再塞进占位符，改由卡片下方的 11px 次要文字承担。
+  const [placeholder] = useState(() => pickPlaceholder(resolveTimeSlot()))
   const [mentionType, setMentionType] = useState<MentionType>(null)
   const [mentionQuery, setMentionQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -983,6 +1044,8 @@ export function Composer({
   // options.preferredAdapter。
   const catalog = useModelCatalog()
   const catalogOptions = catalog.options
+  // 阶段 2/3：底部状态区与发送前校验共用的当前模型身份视图。
+  const selectedModelView = getModelIdentityView(modelId ?? '', catalogOptions)
   const [familyProfileId, setFamilyProfileId] = useState('')
   useEffect(() => {
     const api = (window as unknown as { __KHYOS__?: { getSettings?: () => Promise<Record<string, unknown>> } }).__KHYOS__
@@ -1498,6 +1561,26 @@ export function Composer({
   ) => {
     if (sendBusyRef.current) return
     sendBusyRef.current = true
+    // 阶段 3：别名解析失败 → 禁止静默回退默认模型；解析目标降级/映射漂移 → 发送前确认。
+    if (selectedModelView && !selectedModelView.available) {
+      dispatch(addToast({
+        type: 'error',
+        title: `当前模型「${selectedModelView.headline}」不可用：别名映射为空或解析失败`,
+        description: '请重新选择一个能解析到实际模型的条目（不会自动回退到默认模型）。',
+      }))
+      sendBusyRef.current = false
+      return
+    }
+    const downgradeVerdict = checkModelIdentityDowngrade(modelId ?? '', catalogOptions)
+    if (downgradeVerdict.downgrade) {
+      const proceed = typeof window.confirm === 'function'
+        ? window.confirm(`${downgradeVerdict.message}\n\n仍要按当前解析结果发送吗？`)
+        : true
+      if (!proceed) {
+        sendBusyRef.current = false
+        return
+      }
+    }
     // 附件快照先拍下来：末尾 setAttachments([]) 之后 state 就没了。
     const turnAttachments = attachmentsOverride ?? attachments
     let built = { images: [] as { base64: string; mimeType: string }[], dataUrlById: new Map<string, string>(), fileLines: [] as string[], failed: [] as string[] }
@@ -1576,6 +1659,7 @@ export function Composer({
       __KHYOS__?: {
         aiSend: (p: unknown) => Promise<{
           ok: boolean
+          code?: string
           text?: string
           empty?: boolean
           error?: string
@@ -1676,13 +1760,23 @@ export function Composer({
           }))
         }
       } else {
+        // code='timeout' 是本地等模型的墙钟到期（AI_REQUEST_TIMEOUT_MS），网关本身
+        // 可能完全健康——套「网关调用失败，请查 gateway status」会把人引向错的方向。
+        const isLocalTimeout = res?.code === 'timeout'
         const chan = res?.actualAdapter || res?.provider || ''
-        const detail = res?.error || res?.fallbackReason || '请运行 khy gateway status 检查通道配置'
+        const detail = res?.error || res?.fallbackReason ||
+          (isLocalTimeout ? '' : '请运行 khy gateway status 检查通道配置')
+        const headline = isLocalTimeout
+          ? '等待模型响应超时'
+          : `AI 网关调用失败${chan ? `（通道 ${chan}）` : ''}`
+        const hint = isLocalTimeout
+          ? '本次等待已超时，模型或当前通道未在时限内完成回复。可换个模型/通道重试，或把问题拆小；若持续超时再用 khy gateway status 检查通道'
+          : ''
         dispatch(updateMessage({
           id: assistantId,
           updates: {
             status: 'error',
-            error: `AI 网关调用失败${chan ? `（通道 ${chan}）` : ''}：${detail}`,
+            error: `${headline}：${detail}${hint ? `\n${hint}` : ''}`,
           },
         }))
       }
@@ -1813,7 +1907,7 @@ export function Composer({
   // 两形态的框内都只有「正文 + 工具栏」，中间不再画横线。
   const isCard = variant === 'card'
   const outerClass = isCard
-    ? 'relative bg-card rounded-xl ring-1 ring-card-border shadow-2xl px-4 py-2.5 focus-within:ring-input-border-focused transition-colors'
+    ? 'relative bg-card rounded-[20px] ring-1 ring-card-border shadow-[0_8px_30px_var(--color-welcome-card-shadow)] px-4 py-2.5 focus-within:ring-input-border-focused transition-colors'
     // P2-11：底部形态挂载即入场（reduced-motion 分支见上方注释）—— 输入区从
     // 空态卡片位「落位」到底部条，而不是瞬间跳变。
     : `relative bg-panel px-4 py-3${reducedMotion ? '' : ' animate-slide-up'}`
@@ -1994,11 +2088,18 @@ export function Composer({
             onChange={e => handleInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={inFlight ? '回复生成中：回车加入队列，结束后自动发送' : `向 ${APP_BRAND_NAME} 提问，使用 @ 添加上下文，使用 / 选择命令或能力`}
+            placeholder={inFlight ? '回复生成中：回车加入队列，结束后自动发送' : isCard ? placeholder : `向 ${APP_BRAND_NAME} 提问，使用 @ 添加上下文，使用 / 选择命令或能力`}
             className={`w-full bg-transparent text-foreground placeholder:text-foreground-muted resize-none focus:outline-none text-sm leading-relaxed pb-2 ${textPadClass}`}
             style={{ minHeight: '44px', maxHeight: '240px' }}
             rows={1}
           />
+
+          {/* 操作提示从占位符里移出：占位符只留按时段的对话式引导，
+              「@ 添加上下文 / / 选择命令」作为 11px 次要文字放在输入框下方，
+              空输入时显示，开始输入后隐藏（card 形态专属，底部输入条不重复）。 */}
+          {isCard && !inFlight && input.length === 0 && (
+            <div className="pb-1 text-[11px] text-foreground-muted">@ 添加上下文 · / 选择命令</div>
+          )}
 
           {/* 底部工具栏 — 左：添加上下文（ZCode G0 四项菜单）；右：ZCode E5b
               整簇（上下文用量 / 后台任务 / 模式 / 推理强度 / 模型 / 停止 / 发送）。
@@ -2081,11 +2182,29 @@ export function Composer({
                 ) : modelName ? (
                   <button
                     className="inline-flex items-center h-7 px-2 rounded-md text-xs text-foreground-muted transition-colors gap-1 whitespace-nowrap"
-                    title={`当前模型 ${modelName}（只读）`}
+                    title={selectedModelView?.title || `当前模型 ${modelName}（只读）`}
                     disabled
                   >
                     <span>{modelName}</span>
                   </button>
+                ) : null}
+                {/* 阶段 2：轻量档（flash/弱）橙色提示（底部状态区）。 */}
+                {selectedModelView?.light ? (
+                  <span
+                    className="text-[10px] text-orange-500 whitespace-nowrap"
+                    title={selectedModelView.title}
+                    data-testid="composer-light-model-hint"
+                  >
+                    {LIGHT_MODEL_HINT}
+                  </span>
+                ) : null}
+                {selectedModelView && !selectedModelView.available ? (
+                  <span
+                    className="text-[10px] text-orange-500 whitespace-nowrap"
+                    title={selectedModelView.title}
+                  >
+                    模型不可用
+                  </span>
                 ) : null}
                 {inFlight && (
                   <button
@@ -2104,7 +2223,7 @@ export function Composer({
                   onClick={() => handleSend()}
                   disabled={sendDisabled}
                   aria-disabled={sendDisabled}
-                  className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
+                  className="khy-composer-send bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover active:bg-primary-active disabled:bg-primary-disabled-bg disabled:text-primary-disabled-fg disabled:hover:bg-primary-disabled-bg disabled:cursor-not-allowed transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap"
                 >
                   <span>{inFlight && (input.trim() || attachments.length > 0) ? '加入队列' : '发送'}</span>
                   <Icon name="send" size={14} className="shrink-0" />

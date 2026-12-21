@@ -78,6 +78,14 @@
   --color-primary-disabled-fg: #b08a66;
   /* 品牌色的低透明度表面：设置页头像圈、选中导航底等。 */
   --color-brand-subtle: #f0a86824;
+  /* 新会话欢迎页（Khy AIHub 品牌化空态）：浅色回到奶油暖底，暗色保持暖黑，
+     不强行刷白。标题用深暖棕而非纯黑，与暖底同族；输入卡浮起阴影也走暖色。
+     三层（@theme / :root 暗色 / .theme-zai-light 浅色）必须同登记，漏一层
+     Tailwind 4 不生成 text-welcome-heading 且不报错。 */
+  --color-welcome-heading: #f3e9dc;
+  --color-welcome-surface: #1b1a18;
+  --color-welcome-surface-deep: #141312;
+  --color-welcome-card-shadow: rgb(0 0 0 / 0.45);
   /* 品牌主标的渐变端点（亮暗两端同值 —— 它是**品牌身份**，不是主题强调）。
      真源：works/brand/khy-brand-geometry.js 的 PALETTE.amber300 / amber500。 */
   --brand-from: #ffc078;
@@ -289,6 +297,11 @@ body {
   --color-primary-disabled-bg: #2a1f18;
   --color-primary-disabled-fg: #b08a66;
   --color-brand-subtle: #f0a86824;
+  /* 欢迎页（暗色取值）：暖黑底 + 暖白标题，与 @theme 默认块一致。 */
+  --color-welcome-heading: #f3e9dc;
+  --color-welcome-surface: #1b1a18;
+  --color-welcome-surface-deep: #141312;
+  --color-welcome-card-shadow: rgb(0 0 0 / 0.45);
   --color-secondary: #363636;
   --color-foreground: #e5e5e5;
   --color-foreground-inverse: #000000;
@@ -442,6 +455,12 @@ body {
   --color-primary-disabled-bg: #f2e0d4;
   --color-primary-disabled-fg: #9c4116;
   --color-brand-subtle: #9c411614;
+  /* 欢迎页（浅色取值）：奶油暖底 + 深暖棕标题。标题 #3d3428 在 #fbf6ee 上
+     实算约 10.9:1，远高于 4.5:1；不用纯黑是为了和暖底同族，不显生硬。 */
+  --color-welcome-heading: #3d3428;
+  --color-welcome-surface: #fbf6ee;
+  --color-welcome-surface-deep: #f3ead9;
+  --color-welcome-card-shadow: rgb(120 80 40 / 0.08);
   --color-secondary: #e6e6e6;
   --color-foreground: #171717;
   --color-foreground-inverse: #ffffff;
@@ -933,4 +952,99 @@ html.theme-zai-light .khy-brand-main {
   background-position: var(--khy-bg-position, 84% 42%);
   background-repeat: no-repeat;
   background-attachment: fixed;
+}
+
+/* ===== 新会话欢迎页（Khy AIHub 品牌化空态） =====
+   奶油暖底 + 好运星轨 + 深暖棕标题。所有颜色走语义令牌，亮暗两套主题
+   各自取 --color-welcome-*；暗色保持暖黑，不强行刷白。 */
+.khy-welcome {
+  background:
+    radial-gradient(120% 90% at 50% -10%, color-mix(in oklab, var(--color-brand) 12%, transparent), transparent 62%),
+    linear-gradient(180deg, var(--color-welcome-surface) 0%, var(--color-welcome-surface-deep) 100%);
+}
+
+/* 品牌签名：BrandMark 居中，背后一层极浅品牌光晕；弧线用伪元素画，
+   末端星点由 .khy-welcome-star 承担。全部 pointer-events: none，
+   不挡输入卡与胶囊的点击。 */
+.khy-welcome-signature {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 46px;
+  margin-bottom: 14px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.khy-welcome-signature::before {
+  content: '';
+  position: absolute;
+  inset: -20px -34px;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--color-brand) 20%, transparent), transparent 72%);
+  filter: blur(7px);
+}
+
+.khy-welcome-signature::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 10px;
+  top: 50%;
+  height: 24px;
+  border-top: 1.5px solid color-mix(in oklab, var(--color-brand) 52%, transparent);
+  border-radius: 50%;
+  transform: rotate(-9deg) translateY(-7px);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 26%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 26%, #000 78%, transparent 100%);
+}
+
+.khy-welcome-mark {
+  position: relative;
+  z-index: 1;
+}
+
+/* 好运星点：四角星，落在星轨右端。 */
+.khy-welcome-star {
+  position: absolute;
+  right: 8px;
+  top: 3px;
+  width: 9px;
+  height: 9px;
+  background: var(--brand-from);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-brand) 60%, transparent));
+}
+
+/* 输入卡：20px 大圆角 + 暖色浮起阴影由 Composer 的 card 形态 class 直接
+   取 --color-welcome-card-shadow；这里只保留发送按钮的欢迎页作用域。 */
+
+/* 发送按钮：保留主题色填充；hover 亮度 +8%，按下 scale(0.97)。
+   作用域限定在欢迎页输入卡，底部输入条保持原样。 */
+.khy-welcome-composer .khy-composer-send {
+  transition: background-color 0.15s ease, filter 0.15s ease, transform 0.1s ease;
+}
+
+.khy-welcome-composer .khy-composer-send:hover {
+  background-color: var(--color-primary);
+  filter: brightness(1.08);
+}
+
+.khy-welcome-composer .khy-composer-send:active {
+  transform: scale(0.97);
+}
+
+/* 轻入场：只允许 fade + up 0.4s，无循环动画。 */
+@keyframes khy-welcome-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.khy-welcome-rise {
+  animation: khy-welcome-rise 0.4s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .khy-welcome-rise { animation: none; }
 }

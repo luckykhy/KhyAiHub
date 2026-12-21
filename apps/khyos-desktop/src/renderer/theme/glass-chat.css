@@ -1,0 +1,374 @@
+/* ===========================================================================
+ * glass-chat.css — khyos-desktop 对话页的玻璃拟态皮肤
+ *
+ * 覆盖范围（都是「面板」层的东西，不动正文语义）：
+ *   转写区画布 / 用户气泡 / 助手答复面板 / 失败与告警卡片 /
+ *   工具与思考面板 / 输入区（card 与 bottom 两种形态）/ 发送键 / 侧栏筛选框
+ *
+ * 铁律：不改 DOM、不改组件类名、不改交互与文案。本文件出现的每个选择器都
+ * 命中「源码里已经存在的 class 串或 aria 属性」，因此零 TSX 改动 —— 这与
+ * theme/sidebar-refine.css 的路子一致（它用 [class*="bg-sidebar"] 和
+ * [data-row-id] 这类既有钩子）。
+ *
+ * 取色纪律：只引用 globals.css 的 --color-* 令牌，再用 color-mix 派生
+ * 「玻璃层」需要的 alpha 档（3% / 7% / 9%）。不新增色源，亮暗两套主题自动跟随；
+ * 唯一字面量是阴影里的 rgb(0 0 0 / α) —— 阴影在两端都是黑色，不随主题翻转。
+ *
+ * 为什么不用 backdrop-filter 当主角：
+ *   本应用多数时候没有壁纸（主区是不透明 --color-background），此时模糊没有
+ *   可采样的底层，模糊等于空转。所以玻璃感由「极淡填充 + 发丝边 + 内高光 +
+ *   投影」四件套承担，backdrop-filter 只在真有半透明底层时才有效果，作为
+ *   增强保留，不做视觉依赖。
+ *
+ * 加载顺序：必须晚于 globals.css 与 sidebar-refine.css。
+ *   globals.css 里的手写工具类（.bg-card / .rounded-xl / .border …）是 unlayered
+ *   规则，同层叠顺序下「更靠后」才生效 —— main.tsx 里紧随其后 import 即钉死顺序。
+ *
+ * 对比度：全部文字仍用原令牌（--color-foreground / -muted），本文件没有改任何
+ *   文字色，故 globals.css 那套实测（信息性文字 4.5:1 门槛）不受影响。
+ *   「AI 答复面板」的新底板是 3% 前景叠层，与 --color-card 同数量级，不改变
+ *   原实测结论。
+ * ========================================================================= */
+
+/* ---------- 0. 玻璃层令牌 ---------- */
+:root {
+  /* 派生档：前景色 3.5% 是「看得见是一片玻璃、又不至于变成色块」的位置 */
+  --khy-glass-fill: color-mix(in oklab, var(--color-foreground) 3.5%, transparent);
+  --khy-glass-fill-hover: color-mix(in oklab, var(--color-foreground) 7%, transparent);
+  --khy-glass-line: color-mix(in oklab, var(--color-foreground) 9%, transparent);
+  --khy-glass-line-soft: color-mix(in oklab, var(--color-foreground) 5%, transparent);
+  /* 内高光：顶边一道 1px，模拟玻璃厚度。暗色端是「叠白」，亮色端另给一档 */
+  --khy-glass-sheen: color-mix(in oklab, var(--color-foreground) 8%, transparent);
+
+  /* 品牌浸润：只用于用户气泡与聚焦态，浓度压在 10% 以下，避免把主区染成品牌色 */
+  --khy-glass-brand-wash: color-mix(in oklab, var(--color-brand) 10%, transparent);
+  --khy-glass-brand-edge: color-mix(in oklab, var(--color-brand) 28%, transparent);
+  --khy-glass-brand-glow: color-mix(in oklab, var(--color-brand) 20%, transparent);
+
+  --khy-glass-danger-wash: color-mix(in oklab, var(--color-destructive) 7%, transparent);
+  --khy-glass-danger-edge: color-mix(in oklab, var(--color-destructive) 34%, transparent);
+  --khy-glass-danger-glow: color-mix(in oklab, var(--color-destructive) 15%, transparent);
+
+  --khy-glass-shadow: 0 8px 32px rgb(0 0 0 / 0.3);
+  --khy-glass-shadow-sm: 0 4px 16px rgb(0 0 0 / 0.2);
+  --khy-glass-shadow-lift: 0 14px 40px rgb(0 0 0 / 0.4);
+
+  --khy-glass-r-xl: 20px;
+  --khy-glass-r-lg: 14px;
+  --khy-glass-r-md: 12px;
+  --khy-glass-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --khy-glass-dur: 0.26s;
+}
+
+/* 亮色端：玻璃是「磨砂白」，高光必须是白 —— 沿用前景色混合会变成纸灰，
+   整片面板会脏。阴影同时收轻，否则奶油白底上一圈灰边。 */
+html.theme-zai-light {
+  /* 亮色端是「磨砂白玻璃」，但白度要留出透气的缝：
+     95% 白等于纯白贴片（和 --color-card 的 #ffffff 分不出来，看起来就像没改）；
+     76% 才让壁纸的暖调透上来一层，读得出「透着的卡」而不是「盖住的卡」。
+     正文仍是深色文字压在这层近白底上（最差底色实算 > 14:1），因此降 alpha
+     不影响 globals.css 那套对比度结论。 */
+  --khy-glass-fill: color-mix(in oklab, #ffffff 76%, transparent);
+  --khy-glass-fill-hover: color-mix(in oklab, #ffffff 94%, transparent);
+  /* 亮色端的「玻璃边」必须比暗色端重一档：白底上的白面板，唯一的轮廓就是
+     这条发丝线。12% 在 #f6f7f9 上几乎看不见，16% 才有形状。 */
+  --khy-glass-line: color-mix(in oklab, var(--color-foreground) 16%, transparent);
+  --khy-glass-line-soft: color-mix(in oklab, var(--color-foreground) 10%, transparent);
+  --khy-glass-sheen: color-mix(in oklab, #ffffff 96%, transparent);
+  /* 品牌浸润在亮色端要更浓一点才追得上暗色端的观感（暗底上 10% 已经很显） */
+  --khy-glass-brand-wash: color-mix(in oklab, var(--color-brand) 9%, transparent);
+  --khy-glass-brand-glow: color-mix(in oklab, var(--color-brand) 16%, transparent);
+  --khy-glass-danger-wash: color-mix(in oklab, var(--color-destructive) 6%, transparent);
+  --khy-glass-danger-glow: color-mix(in oklab, var(--color-destructive) 12%, transparent);
+  /* 亮色端的深度只能靠投影：两段式（贴地的紧阴影 + 远处的大扩散）才有「浮起来」
+     的观感，单段大阴影在浅底上会糊成一块脏灰。 */
+  --khy-glass-shadow: 0 2px 6px rgb(23 25 32 / 0.06), 0 12px 30px rgb(23 25 32 / 0.10);
+  --khy-glass-shadow-sm: 0 1px 3px rgb(23 25 32 / 0.05), 0 6px 18px rgb(23 25 32 / 0.08);
+  --khy-glass-shadow-lift: 0 3px 8px rgb(23 25 32 / 0.07), 0 20px 46px rgb(23 25 32 / 0.14);
+}
+
+/* ---------- 1. 转写区画布 ---------- */
+
+/* 只加两团极淡的品牌辉光，不铺不透明底 —— 铺了就盖掉壁纸功能
+   （theme/background.ts 的预设是画在应用底层的）。辉光的作用是给上方的
+   玻璃面板提供一点点色温差，否则 3.5% 的前景叠层看起来就是灰。 */
+div[class*="khy-tui"][class*="flex-1"][class*="overflow-auto"] {
+  background-image:
+    radial-gradient(58% 36% at 10% 0%, var(--khy-glass-brand-wash), transparent 70%),
+    radial-gradient(46% 32% at 94% 100%, var(--khy-glass-brand-wash), transparent 76%);
+}
+
+/* 内容列：给对话一个稳定的行宽与呼吸带（原 khy-content-col 已收宽，这里只加
+   上下留白，让第一条消息不贴着标题栏、最后一条不贴着输入区）。 */
+div[class*="khy-tui"][class*="flex-1"] > .khy-content-col {
+  padding-block: 14px 20px;
+}
+
+/* ---------- 2. 消息行 ---------- */
+
+/* 行间距从 py-4 的 16px 提到 18px：气泡有了底板之后，16px 会让两条相邻气泡
+   的圆角看起来贴在一起。 */
+div[class*="khy-tui"][class*="flex-1"] > .khy-content-col > div[class*="group"] {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+/* 用户气泡：品牌浸润玻璃 + 单角收窄。
+   原先的右下角小三角（globals.css .khy-user-bubble::after，用 --color-surface
+   画的纯色块）在渐变底上必有色差，这里停用，改由「右下角圆角收到 5px」承担
+   指向语义 —— 与气泡底板同族，不会出现第二块颜色。 */
+div[class*="khy-tui"][class*="flex-1"] .khy-user-bubble {
+  background:
+    linear-gradient(135deg, var(--khy-glass-brand-wash), transparent 72%),
+    var(--khy-glass-fill);
+  border: 1px solid var(--khy-glass-brand-edge);
+  border-radius: var(--khy-glass-r-lg);
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 6px 20px var(--khy-glass-brand-glow);
+  padding: 9px 13px;
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}
+
+div[class*="khy-tui"][class*="flex-1"] .khy-user-bubble::after {
+  display: none;
+}
+
+/* 助手答复：一块中性玻璃「答复面板」。
+   本条是本次改造里唯一一处形制变化：助手正文从「无底板的终端流」变成带底板
+   的面板 —— 规范要求 AI 消息有独立气泡与左上角状态点，而纯文字流在深色底上
+   与工具面板抢不开层次。正文宽度、字体栈、行高、Markdown 结构一律不动。
+   :not(:empty) 是必要的：只有工具调用、没有正文的那一轮，MarkdownRenderer
+   会渲染一个空容器，不加这个判断就会蹦出一个 24px 的空玻璃盒。 */
+div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty) {
+  position: relative;
+  padding: 12px 16px 12px 30px;
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-r-lg);
+  border-bottom-left-radius: 5px;
+  background: var(--khy-glass-fill);
+  box-shadow: var(--khy-glass-shadow-sm), inset 0 1px 0 var(--khy-glass-sheen);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  transition: border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty)::before {
+  /* 左上角在线点：与侧栏「在线」同色，是状态不是装饰 */
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 19px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--color-success) 60%, transparent);
+}
+
+div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty):hover {
+  border-color: var(--khy-glass-line);
+}
+
+/* 正文段落节奏：气泡内部比通栏多一口气，长回答才不会读成一坨 */
+div[class*="khy-tui"][class*="flex-1"] .message-body > * + * {
+  margin-top: 0.75em;
+}
+
+/* ---------- 3. 失败 / 告警卡片 ---------- */
+
+/* 只命中卡片（div），按钮上同样挂着 border-destructive/40，靠元素名排除掉 */
+div[class*="khy-tui"][class*="flex-1"] div[class*="border-destructive/40"] {
+  position: relative;
+  border: 1px solid var(--khy-glass-danger-edge);
+  border-left: 4px solid var(--color-destructive);
+  border-radius: var(--khy-glass-r-lg);
+  background: var(--khy-glass-danger-wash);
+  box-shadow: 0 10px 28px var(--khy-glass-danger-glow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}
+
+/* 卡片内的重试按钮：跟着卡片走危险色，不做成实心红 */
+div[class*="khy-tui"][class*="flex-1"] button[class*="border-destructive/40"] {
+  border-radius: 9px;
+  border-color: var(--khy-glass-danger-edge);
+  transition: background-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+div[class*="khy-tui"][class*="flex-1"] button[class*="border-destructive/40"]:hover {
+  background: var(--khy-glass-danger-wash);
+  box-shadow: 0 4px 14px var(--khy-glass-danger-glow);
+}
+
+/* ---------- 4. 工具 / 思考面板 ---------- */
+
+/* 这些面板原本就是 bg-card + border-card-border 的实心卡；统一成同一档玻璃，
+   让「一轮对话」里的动作块与答复块是同一种材质，而不是实心卡里套半透明卡。 */
+div[class*="khy-tui"][class*="flex-1"] div[class*="bg-card"][class*="border-card-border"] {
+  background-color: var(--khy-glass-fill);
+  border-color: var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-r-md);
+  box-shadow: var(--khy-glass-shadow-sm);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(140%);
+}
+
+/* ---------- 5. 输入区 ---------- */
+/* 两个形态（card 空态卡 / bottom 日常输入条）共用**同一套框层级**：
+ *   一根 1px 描边发丝线 + 一档投影 + 一道内高光，圆角统一取 r-xl（20px）。
+ * 此前 card 是 20、bottom 是 14 —— 同一个组件的两种形态圆角不同，
+ * 从空态切到日常会话时整块输入区的轮廓会「变形」一次。
+ * 描边一律走 box-shadow 的 1px 环而不是 border-color：card 形态本来用 ring、
+ * bottom 本来用 border，两者层叠位置不同，混用会让描边时有时无；
+ * bottom 形态的 border 因此透明化，描边交给同一根环。 */
+div[class*="bg-card"][class*="focus-within:ring-input-border-focused"] {
+  position: relative;
+  background:
+    linear-gradient(180deg, var(--khy-glass-sheen), transparent 26%),
+    var(--khy-glass-fill);
+  border-radius: var(--khy-glass-r-xl);
+  /* Tailwind 的 ring 本身也是 box-shadow —— 这里直接接管整条 shadow，
+     用第一层 1px 模拟描边，免得 ring 与我的投影互相覆盖后边框时有时无。 */
+  box-shadow: 0 0 0 1px var(--khy-glass-line), var(--khy-glass-shadow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+  transition: box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+div[class*="bg-card"][class*="focus-within:ring-input-border-focused"]:focus-within {
+  box-shadow: 0 0 0 1px var(--khy-glass-brand-edge),
+    0 0 0 4px var(--khy-glass-brand-glow), var(--khy-glass-shadow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+}
+
+/* bottom 形态（日常会话底部那条）：与 card 形态同一档框。
+   注意不能给外层容器加 overflow: hidden —— Composer.tsx 注释写明底部六个
+   向上展开的面板都是它的后代，会被裁掉。这里只动内框自身的圆角与底色。 */
+div[class*="rounded-xl"][class*="border-input-border"][class*="bg-input"] {
+  background:
+    linear-gradient(180deg, var(--khy-glass-sheen), transparent 30%),
+    var(--khy-glass-fill);
+  border-color: transparent;
+  border-radius: var(--khy-glass-r-xl);
+  box-shadow: 0 0 0 1px var(--khy-glass-line), var(--khy-glass-shadow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+  transition: box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+div[class*="rounded-xl"][class*="border-input-border"][class*="bg-input"]:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px var(--khy-glass-brand-edge),
+    0 0 0 4px var(--khy-glass-brand-glow), var(--khy-glass-shadow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+}
+
+/* ---------- 6. 发送键 ---------- */
+
+/* 主操作是整页唯一允许「实心 + 投影」的位置。底色仍走 --color-primary
+   （美学标准 [DESIGN-FE-012]：primary 是实心主按钮，brand 是强调件），
+   只补圆角、内高光与按下反馈。
+   固定高度 32px：这一行里读数（字数 / 上下文用量 / 后台任务）是 h-7 的 28px，
+   动作簇（模式 / 强度 / 模型 / 停止）也是 28px；发送键此前用 py-2 自适应，
+   字体回退时整行会高低不齐。32px 只比读数高一档，主次仍在。 */
+button[class*="bg-primary"][class*="text-primary-foreground"] {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--khy-glass-r-md);
+  box-shadow: 0 6px 18px color-mix(in oklab, var(--color-primary) 26%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+  transition: filter var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease),
+    transform 0.14s var(--khy-glass-ease);
+}
+
+button[class*="bg-primary"][class*="text-primary-foreground"]:not(:disabled):hover {
+  filter: brightness(1.06);
+  box-shadow: 0 10px 26px color-mix(in oklab, var(--color-primary) 32%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+
+button[class*="bg-primary"][class*="text-primary-foreground"]:not(:disabled):active {
+  transform: scale(0.98);
+  filter: brightness(0.96);
+}
+
+button[class*="bg-primary"][class*="text-primary-foreground"]:disabled {
+  box-shadow: none;
+}
+
+/* ---------- 7. 动效与可访问性 ---------- */
+
+@keyframes khy-glass-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 只给「刚出现的答复面板」挂入场，已存在的气泡不重播：MessageBubble 的
+   行级 animate-fade-in 仍在，这里不复用，避免同一条消息两次动画叠加。 */
+div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty) {
+  animation: khy-glass-rise 0.32s var(--khy-glass-ease) both;
+}
+
+/* 键盘焦点：品牌色环。:focus-visible 只对键盘与辅助设备生效，鼠标点击不出环。 */
+div[class*="khy-tui"][class*="flex-1"] :focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* 输入框自身已经有整块发光，不再叠第二层环 */
+div[class*="bg-card"][class*="focus-within:ring-input-border-focused"] textarea:focus-visible,
+div[class*="rounded-xl"][class*="border-input-border"] textarea:focus-visible {
+  outline: none;
+}
+
+/* 降低动效：不位移、不加动画，只保留颜色变化。globals.css 有全局降级块，
+   这里是本文件的补充（动画是我新加的，必须自己认这个偏好）。 */
+@media (prefers-reduced-motion: reduce) {
+  div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty) {
+    animation: none;
+  }
+
+  button[class*="bg-primary"][class*="text-primary-foreground"],
+  div[class*="bg-card"][class*="focus-within:ring-input-border-focused"],
+  div[class*="rounded-xl"][class*="border-input-border"][class*="bg-input"] {
+    transition: none;
+  }
+
+  button[class*="bg-primary"][class*="text-primary-foreground"]:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* 强制高对比：半透明叠层会糊成一片，退回实心底 + 实线边 */
+@media (forced-colors: active) {
+  div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty),
+  div[class*="khy-tui"][class*="flex-1"] .khy-user-bubble,
+  div[class*="bg-card"][class*="focus-within:ring-input-border-focused"],
+  div[class*="rounded-xl"][class*="border-input-border"][class*="bg-input"] {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 不支持 backdrop-filter：3.5% 的填充在模糊缺席时几乎等于没有面板，
+   换成实心 --color-card 才站得住（与工具面板同底）。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  div[class*="khy-tui"][class*="flex-1"] .message-body:not(.khy-user-bubble):not(:empty),
+  div[class*="khy-tui"][class*="flex-1"] .khy-user-bubble,
+  div[class*="bg-card"][class*="focus-within:ring-input-border-focused"],
+  div[class*="rounded-xl"][class*="border-input-border"][class*="bg-input"] {
+    background-color: var(--color-card);
+  }
+}

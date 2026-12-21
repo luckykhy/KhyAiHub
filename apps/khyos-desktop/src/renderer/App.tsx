@@ -10,7 +10,7 @@ import { ToastContainer } from './components/ui/ToastContainer'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
 import { store, useAppSelector } from './state/store'
 import {
-  clearMessages, setMessages,
+  clearMessages, setMessages, setCurrentSession,
   applyDesktopTranscriptEvent, setDesktopTranscriptSessionId,
   sessionLoadStarted, sessionLoadSucceeded, sessionLoadFailed,
   setTurnPhase,
@@ -33,7 +33,7 @@ import {
 } from '../shared/desktopDisplaySafety'
 import { loadTheme, subscribeToTheme, loadMessageFontSize } from './theme/theme'
 import { loadBackground } from './theme/background'
-import { getModelOptionLabel, loadPersistedModelSelection, reconcileModelSelection, useModelCatalog, chooseModel, pickDefaultModelId, selectModel, useSelectedModel } from './utils/useModelCatalog'
+import { getModelOptionLabel, loadPersistedModelSelection, reconcileModelSelection, useModelCatalog, chooseModel, pickDefaultModelId, selectModel, useSelectedModel, getModelIdentityView, ensureModelIdentityBaseline, recordModelIdentityBaseline } from './utils/useModelCatalog'
 import { buildControlEcho } from './utils/controlEcho'
 import { AGENT_MODES, DEFAULT_AGENT_MODE } from './components/composer/ModeSelector'
 import { openWorkspace } from './utils/openWorkspace'
@@ -91,6 +91,15 @@ const EnvironmentsPage = lazy(() =>
 // pinnedContract 钉的接；页面文件由页面 track 建在 components/modelManager/。
 const ModelsPage = lazy(() =>
   import('./components/modelManager/ModelsPage').then((m) => ({ default: m.ModelsPage }))
+)
+// API 测试记录（#/api-tests）：独立管理面，测试记录与会话物理分离。
+// 同属「全屏替换分支」低频页，按需加载；侧栏入口见 WorkspaceSidebar。
+const ApiTestsPage = lazy(() =>
+  import('./components/apiTests/ApiTestsPage').then((m) => ({ default: m.ApiTestsPage }))
+)
+// 智能整理中心（#/organizer）：本地规则扫描历史会话，零 AI / 零 Token。
+const ChatOrganizerPage = lazy(() =>
+  import('./components/organizer/ChatOrganizerPage').then((m) => ({ default: m.ChatOrganizerPage }))
 )
 
 // 剥洋葱 · 视觉侧第四刀：ToolExecutionPanel 曾在本层按需加载。
@@ -174,12 +183,21 @@ function buildControlCard(req: ControlRequest): ControlCard {
   const reason = String(input._guardReason || input.reason || '')
   const detail =
     typeof input.command === 'string' ? String(input.command) : JSON.stringify(input).slice(0, 200)
+  // 外部智能体委派（tool_name='external_delegation'）自带一句完整中文问句
+  // （delegationGate 的 input.question，含渠道名与费用/权限后果）；直接用它，
+  // 否则卡片会退化成「允许 Agent 执行 external_delegation？」，用户看不出在批什么。
+  const askSentence =
+    typeof (input as { question?: unknown }).question === 'string'
+      ? String((input as { question?: unknown }).question).trim()
+      : ''
   return {
     kind: 'approval',
     questions: [
       {
         id: 'decision',
-        question: `允许 Agent 执行 ${toolName || '未知工具'}？${reason ? `（${reason}）` : ''} 目标：${detail}`,
+        question:
+          askSentence ||
+          `允许 Agent 执行 ${toolName || '未知工具'}？${reason ? `（${reason}）` : ''} 目标：${detail}`,
         options: ['允许本次', '始终允许', '拒绝'],
         allowCustom: false,
       },
@@ -247,16 +265,33 @@ export default function App() {
   const staleNotifiedRef = useRef('')
   useEffect(() => {
     if (catalog.loading || !selectedModel || catalog.options.length === 0) return
-    const { id, known } = reconcileModelSelection(selectedModel, catalog.options)
-    if (known) {
+    const state = reconcileModelSelection(selectedModel, catalog.options)
+    if (state.known) {
       staleNotifiedRef.current = ''
+      // 旧选中钉在本地 CLI 行上（如 commandcode/reflection/beam-contributor:free），
+      // 同源去重后该模型由 HTTP 池行直连提供。沿用等价迁移到池行并落盘，否则旧 id
+      // 变成未知项、用户重选前发请求又可能落回 CLI 委派（2026-12-15）。
+      if (state.migratedFrom) {
+        const targetLabel = getModelOptionLabel(state.id, catalog.options) || state.id
+        void chooseModel(state.id).then((res) => {
+          store.dispatch(
+            addToast({
+              type: res.ok ? 'info' : 'error',
+              title: res.ok
+                ? `已把「${targetLabel}」从本地 CLI 行切到 API 池直连`
+                : `已切到 API 池直连，但保存选择失败：${res.error || '未知错误'}`,
+              description: '该模型由同端点的 HTTP 池提供，发送不再走外部智能体委派审批。',
+            })
+          )
+        })
+      }
       return
     }
-    if (staleNotifiedRef.current === id) return
-    staleNotifiedRef.current = id
+    if (staleNotifiedRef.current === state.id) return
+    staleNotifiedRef.current = state.id
     store.dispatch(addToast({
       type: 'info',
-      title: `上次选中的模型 ${id} 当前不可用（未自动切换）`,
+      title: `上次选中的模型 ${state.id} 当前不可用（未自动切换）`,
       description: '上游可能改名或下架，或本次探测未返回它。请点底部模型按钮重新选择；原选择已保留，不会写入其他模型。',
     }))
   }, [catalog.loading, catalog.options, selectedModel])
@@ -283,17 +318,25 @@ export default function App() {
   }, [persistedModelLoaded, catalog.loading, catalog.options, selectedModel])
   // P3-7④：选中模型展示名 = 选项表 label 解析；未选中时退化为占位符。
   const modelDisplayName = getModelOptionLabel(selectedModel, catalog.options) || '选择模型'
+  // 模型身份单一真源（阶段 2）：顶栏/输入区都展示「别名 + 真实模型 + tier」。
+  const modelIdentity = getModelIdentityView(selectedModel, catalog.options)
+  useEffect(() => {
+    if (!selectedModel || catalog.options.length === 0) return
+    ensureModelIdentityBaseline(selectedModel, catalog.options)
+  }, [selectedModel, catalog.options])
 
   // 选中模型变更：chooseModel = 模块存储状态 + 持久化（P3-7②，settingsStore
   // 原子写）。落盘失败不再静默——否则重启后回到旧模型，用户只会以为
   // 「选中的和实际用的不是一个」，却没有任何线索（2026-12-10 实测）。
   const handleModelChange = useCallback((id: string) => {
+    // 选中的那一刻记下映射基线：发送前用它检测「解析目标变了/档位降了」并要求确认。
+    recordModelIdentityBaseline(id, catalog.options)
     void chooseModel(id).then((res) => {
       if (!res.ok && res.error) {
         store.dispatch(addToast({ type: 'error', title: res.error }))
       }
     })
-  }, [])
+  }, [catalog.options])
 
   // 模式变更：状态 + 持久化（settings.desktopAgentMode）
   const handleModeChange = useCallback((mode: string) => {
@@ -316,21 +359,29 @@ export default function App() {
   // 时，A 的迟到响应不能把 B 的消息区覆盖成 A 的内容；「新建任务」也要作废
   // 在途请求，否则旧会话的内容会掉进新任务首页。
   const loadTokenRef = useRef(0)
+  // 桌面端自身回合收尾时记一笔（id + 时间），文件监听稍后到达时据此跳过
+  // 「外部续写」静默重载，避免每轮结束都重复拉一次。
+  const lastLocalWriteRef = useRef<{ id: string; at: number }>({ id: '', at: 0 })
 
   // 会话内容加载：点侧栏任务 / 「重载会话」都走这里。此前 onTaskSelect 只把
   // 高亮和 sessionId 换掉、消息流不动，点会话等于没反应（ZC-ALIGN-001 §2 A2）。
   //
   // 加载态的唯一真源是 messageSlice：发起时置位，成功与失败**都**复位。
   // 失败必须留下可见痕迹（错误态 + toast），不能只剩空态。
-  const loadSessionMessages = useCallback((sessionId: string) => {
+  // opts.silent：终端/其他进程改了当前会话时的后台刷新 —— 不显示加载骨架、
+  // 不清空工具面板、成功不弹 toast；失败只提示一次。
+  const loadSessionMessages = useCallback((sessionId: string, opts: { silent?: boolean } = {}) => {
+    const silent = opts.silent === true
     const api = (window as unknown as {
       __KHYOS__?: { loadSession?: (id: string) => Promise<{ ok: boolean; title?: string; jsonlPath?: string; messages?: { role?: string; content?: unknown; timestamp?: number; reasoning?: string; transcript?: DesktopTurnTranscript; tools?: { name?: string; input?: Record<string, unknown>; status?: string; result?: string; error?: string }[] }[]; error?: string }> }
     }).__KHYOS__
     const token = ++loadTokenRef.current
     // 工具执行 / 文件改动属于会话，不属于屏幕：换会话必须一起清掉，否则
-    // 上一个会话的过程块会挂在新会话的消息区下面。
-    store.dispatch(clearExecutions())
-    store.dispatch(sessionLoadStarted())
+    // 上一个会话的过程块会挂在新会话的消息区下面。静默刷新同一个会话时保留。
+    if (!silent) {
+      store.dispatch(clearExecutions())
+      store.dispatch(sessionLoadStarted())
+    }
 
     // 安全网（正常路径不依赖）：preload 的 IPC 没有自带超时，host 挂死时
     // promise 永不 settle。成功/失败两条路径都会走 finish() 清掉它；只有
@@ -339,6 +390,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       if (settled || token !== loadTokenRef.current) return
       settled = true
+      if (silent) return
       const reason = `会话内容加载超时（${Math.round(SESSION_LOAD_TIMEOUT_MS / 1000)} 秒无响应），host 进程可能已失去响应`
       store.dispatch(sessionLoadFailed({ sessionId, reason }))
       store.dispatch(addToast({ type: 'error', title: '会话内容加载超时，请重试' }))
@@ -350,6 +402,10 @@ export default function App() {
     // 失败：置错误态（消息区渲染显式错误面板）+ toast 提示，两条都是用户可见的。
     const fail = (reason: string) => {
       if (token !== loadTokenRef.current) return
+      if (silent) {
+        store.dispatch(addToast({ type: 'error', title: `会话外部更新同步失败：${reason}` }))
+        return
+      }
       store.dispatch(sessionLoadFailed({ sessionId, reason }))
       store.dispatch(addToast({ type: 'error', title: reason }))
     }
@@ -426,7 +482,7 @@ export default function App() {
       store.dispatch(sessionLoadSucceeded())
       setSessionTitle(res.title ? sanitizeSessionTitle(res.title, '') : '')
       setSessionJsonlPath(res.jsonlPath || '')
-      store.dispatch(addToast({ type: 'info', title: `已加载会话内容：${loaded.length} 条消息` }))
+      if (!silent) store.dispatch(addToast({ type: 'info', title: `已加载会话内容：${loaded.length} 条消息` }))
     }).catch((err: unknown) => {
       finish()
       fail(`会话内容读取失败：${String(err)}，请重启应用后重试`)
@@ -459,6 +515,10 @@ export default function App() {
   // `#/model-manager?window=models`（modelsWindow.ts MODELS_WINDOW_QUERY），
   // 查询段不进 route 名但必须仍命中本分支。
   const models = route === 'model-manager' || route.startsWith('model-manager?')
+  // API 测试记录页（#/api-tests）。独立数据面，不参与会话/分组导航。
+  const apiTests = route === 'api-tests'
+  // 智能整理中心（#/organizer）。本地规则扫描 + 归档/撤销，零 AI。
+  const organizer = route === 'organizer'
   // 本窗是不是那个独立的无框模型管理窗。侧栏入口在主窗走同一 hash 的整屏分支，
   // 那边有 TitleBar/侧栏可返回；独立窗两者都没有且 frame:false 连系统关闭钮都没，
   // 所以 ModelsPage 的 ✕ / 「返回工作区」要不要渲染，全看这个标志是不是真的。
@@ -544,7 +604,61 @@ export default function App() {
     store.dispatch(clearExecutions())
     setGoal(undefined)
     setSessionTitle('')
+    setSessionJsonlPath('')
   }, [])
+
+  // 桌面端自身回合收尾时 Composer 会派发带 sessionId 的 khy:sessions-changed；
+  // 记下时间戳，文件监听稍后到达时跳过「外部续写」静默重载。
+  useEffect(() => {
+    const onLocal = (e: Event) => {
+      const id = String((e as CustomEvent).detail || '')
+      if (id) lastLocalWriteRef.current = { id, at: Date.now() }
+    }
+    window.addEventListener('khy:sessions-changed', onLocal)
+    return () => window.removeEventListener('khy:sessions-changed', onLocal)
+  }, [])
+
+  // 终端或其他进程改动会话真源 → 同步当前打开会话（侧栏列表由 AppLayout 刷新）。
+  // 改名只更新标题；删除当前会话则退回新任务；文件变化且不是本机刚写完的，
+  // 静默重读消息流。
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      const payload = ((e as CustomEvent).detail || {}) as {
+        sessionIds?: unknown
+        kind?: string
+        title?: string
+      }
+      const ids = Array.isArray(payload.sessionIds)
+        ? payload.sessionIds.map((x) => String(x))
+        : []
+      const state = (store.getState() as { message?: { currentSessionId?: string | null; isStreaming?: boolean } }).message || {}
+      const currentId = String(state.currentSessionId || '')
+      if (payload.kind === 'delete') {
+        if (currentId && ids.includes(currentId)) {
+          handleNewTask()
+          store.dispatch(setCurrentSession(''))
+          store.dispatch(addToast({ type: 'info', title: '当前会话已在另一处删除，已切回新任务' }))
+        }
+        return
+      }
+      if (!currentId || !ids.includes(currentId)) return
+      if (payload.kind === 'rename') {
+        if (typeof payload.title === 'string') {
+          setSessionTitle(payload.title ? sanitizeSessionTitle(payload.title, '') : '')
+          // 同一次改名落盘随后还会触发文件监听（kind:fs）；记下本机写入，
+          // 避免对当前会话多做一次静默重载。
+          lastLocalWriteRef.current = { id: currentId, at: Date.now() }
+        }
+        return
+      }
+      if (state.isStreaming) return
+      const last = lastLocalWriteRef.current
+      if (last.id === currentId && Date.now() - last.at < 2500) return
+      loadSessionMessages(currentId, { silent: true })
+    }
+    window.addEventListener('khy:session-sync', onSync)
+    return () => window.removeEventListener('khy:session-sync', onSync)
+  }, [handleNewTask, loadSessionMessages])
 
   // 全局快捷键（主界面；settings / key-manager 路由下不接管）。
   //
@@ -555,7 +669,7 @@ export default function App() {
   // 副作用留在本层（薄壳）：命令面板开合、模型/强度状态都在 App。
   // 面板类快捷键（Ctrl+Alt+B / Ctrl+J）的副作用在 AppLayout，那边用自己的监听。
   useEffect(() => {
-    if (keyManager || settings || models) return
+    if (keyManager || settings || models || apiTests || organizer) return
     const THOUGHT_LEVELS = ['off', 'low', 'high', 'max']
     const handler = (e: KeyboardEvent) => {
       const action = resolveDesktopAction(e)
@@ -608,7 +722,7 @@ export default function App() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [keyManager, settings, models, handleNewTask])
+  }, [keyManager, settings, models, apiTests, organizer, handleNewTask])
 
   // 窗口级键位（F11 全屏 / F12 开发者工具）：与路由无关 —— 设置页、密钥管理页、
   // 自动化页上同样要能按。刻意与上面那段分开注册，否则会被 `keyManager || settings`
@@ -1077,6 +1191,34 @@ export default function App() {
     )
   }
 
+  // API 测试记录页：独立管理面（测试记录不进入会话列表）。
+  if (apiTests) {
+    return (
+      <>
+        <ErrorBoundary>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
+            <ApiTestsPage />
+          </Suspense>
+        </ErrorBoundary>
+        <ToastContainer />
+      </>
+    )
+  }
+
+  // 智能整理中心：本地规则扫描历史会话（零 AI / 零 Token），独立全屏页。
+  if (organizer) {
+    return (
+      <>
+        <ErrorBoundary>
+          <Suspense fallback={<div className="flex items-center justify-center py-16 text-sm text-foreground-muted" role="status">正在打开页面（加载本地组件）…</div>}>
+            <ChatOrganizerPage />
+          </Suspense>
+        </ErrorBoundary>
+        <ToastContainer />
+      </>
+    )
+  }
+
   // 主界面（无登录闸门，与 ZCode 一致）
   const activeControlEntry = controlQueue.values().next().value as PendingControl | undefined
   const activeControl = activeControlEntry?.request
@@ -1102,6 +1244,7 @@ export default function App() {
           sessionTitle={sessionTitle}
           sessionJsonlPath={sessionJsonlPath}
           workspacePath={workspacePath}
+          modelIdentity={modelIdentity}
           onReload={handleReload}
         />
         {/* Goal 横幅 */}

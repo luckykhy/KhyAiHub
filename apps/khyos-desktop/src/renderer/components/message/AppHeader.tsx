@@ -12,6 +12,16 @@ interface AppHeaderProps {
   // 会话落盘 JSONL 的真实路径（后端 jsonlPathFor 解析结果）
   sessionJsonlPath?: string
   workspacePath?: string
+  // 顶栏模型身份（阶段 2）：别名（大）/ 真实模型 + tier 标签（小）。内部只消费派生字段，
+  // 不在此文件 import useModelCatalog，保持 resolveSessionHeaderTitle 的抽块契约。
+  modelIdentity?: {
+    headline: string
+    subtitle: string
+    hint?: string
+    title?: string
+    available?: boolean
+    light?: boolean
+  } | null
   onReload?: () => void
 }
 
@@ -32,7 +42,7 @@ export function resolveSessionHeaderTitle(sessionTitle: string, firstUserText: s
     : firstUser
 }
 
-export function AppHeader({ sessionId = '', sessionTitle = '', sessionJsonlPath = '', workspacePath = '', onReload }: AppHeaderProps) {
+export function AppHeader({ sessionId = '', sessionTitle = '', sessionJsonlPath = '', workspacePath = '', modelIdentity = null, onReload }: AppHeaderProps) {
   const [copied, setCopied] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
   // 低频操作收进溢出菜单：此前 6 个等权文字按钮全时可见 + flex-wrap，窄窗口下
@@ -128,21 +138,38 @@ export function AppHeader({ sessionId = '', sessionTitle = '', sessionJsonlPath 
 
   return (
     <div className="bg-panel border-b border-border px-4 py-2 flex items-center gap-2">
-      {/* 会话标题位（P1-5）：只放标题。模型选择是动作而非标题，归位输入区
-          工具栏（Composer 的模型选择器）；原始会话 id 不再当标题，收进二级
-          信息（短显 + hover 全量，title 属性）。 */}
+      {/* 会话标题位（P1-5）：只放标题，不再展示 #会话ID 短 hash（阶段 1：禁止前端
+          任何位置直接显示 #hash 内部 ID；完整会话 ID 仍可在溢出菜单复制）。 */}
       <div className="flex items-center gap-2 text-xs text-foreground-muted mr-2 min-w-0">
         <span className="font-medium text-foreground/80 truncate max-w-[360px]" title={headerTitle}>
           {headerTitle}
         </span>
-        {sessionId && (
-          <span className="text-foreground-subtle shrink-0" title={`会话 ID：${sessionId}`}>
-            #{sessionId.slice(0, 8)}
-          </span>
-        )}
       </div>
 
       <div className="flex-1" />
+
+      {/* 顶栏「模型」字段（阶段 2）：别名（大）/ 真实模型 + tier 标签（小）。 */}
+      {modelIdentity ? (
+        <div
+          className="flex flex-col items-end mr-2 min-w-0 max-w-[300px]"
+          title={modelIdentity.title || modelIdentity.headline}
+          data-testid="header-model-identity"
+        >
+          <span className="text-xs font-medium text-foreground truncate max-w-full">
+            {modelIdentity.headline}
+          </span>
+          <span className="text-[10px] text-foreground-muted font-mono truncate max-w-full">
+            {modelIdentity.subtitle}
+          </span>
+          {modelIdentity.available === false ? (
+            <span className="text-[10px] text-orange-500 truncate max-w-full">不可用</span>
+          ) : modelIdentity.light ? (
+            <span className="text-[10px] text-orange-500 truncate max-w-full">
+              {modelIdentity.hint || '轻量模型，多步任务可能不稳定'}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* 操作组：常态只留高频动作（重载），其余收进「更多操作」溢出菜单 */}
       <div ref={menuRef} className="flex items-center gap-1" >

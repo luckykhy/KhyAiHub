@@ -63,6 +63,8 @@ const ERROR_PATTERNS: { re: RegExp; title: string; hint: string }[] = [
   { re: /\b404\b|not found/i, title: '接口不存在 (404)：通道端点配置可能有误', hint: '请运行 khy gateway status 检查通道配置' },
   { re: /429|rate.?limit|quota/i, title: '限流 (429)：请求过多或额度不足', hint: '请稍后重试，或运行 khy gateway config 切换通道' },
   { re: /econnrefused|connection refused|econnreset|enotfound|network|socket/i, title: '网络连接失败：模型通道不可达', hint: '请检查网络与代理设置，或运行 khy gateway status' },
+  { re: /已停止[:：]|已请求中断|停止生成/, title: '已停止生成', hint: '本轮请求已按你的操作中断，不是通道故障；可重新发送或点「重试」继续' },
+  { re: /空闲超时|链路空闲保护|流已停滞|请求已取消|\bcancelled\b|stream stalled/i, title: '模型响应中断：上游长时间无输出', hint: '已自动重试仍失败，请稍后重试，或更换模型/通道' },
   { re: /timeout|etimedout|aborted/i, title: '请求超时：网络或服务响应慢', hint: '请稍后重试，或更换模型通道' },
   { re: /\b5\d{2}\b|internal server error|bad gateway|service unavailable/i, title: '上游异常 (5xx)：模型服务暂不可用', hint: '请稍后重试，或运行 khy gateway status 切换通道' },
 ]

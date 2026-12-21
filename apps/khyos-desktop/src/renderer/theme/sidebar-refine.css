@@ -1,0 +1,504 @@
+/* ===========================================================================
+ * sidebar-refine.css — 侧栏（components/layout/WorkspaceSidebar.tsx）的三级层次
+ *
+ *   第一级 Tab（项目 / 分组）      —— 底部 2px 品牌色下划线，全侧栏唯一用「线」强调的地方
+ *   第二级 容器（项目 / 分组）      —— 有底卡片：圆角 10、字重 600、右侧计数胶囊
+ *   第三级 内容（会话）            —— 无底、缩进、字重 400、弱化时间
+ *
+ * 只动视觉：背景、圆角、边框、阴影、间距、字号字重、hover / active。
+ * 不动 DOM、不动交互、不动侧栏宽度与位置。
+ *
+ * 取色纪律：一律引用 globals.css 的主题令牌（--color-*），亮暗两套主题自动跟随。
+ * 本应用是 Electron + React 自绘渲染层，**没有** VS Code 的 --vscode-* 变量；
+ * 与 --vscode-* 等价的那层语义在这里叫 --color-*（真源是 globals.css 的 @theme 块）。
+ * 字面量只有「阴影 alpha」的 rgb(0 0 0 / …) 与 rgb(255 255 255 / …) 内高光，
+ * 与 --shadow-elevated 同一约定（两者都不随主题翻色）。
+ *
+ * 加载顺序：必须晚于 globals.css。globals.css 里的手写工具类
+ * （.bg-sidebar / .rounded-lg / .hover\:bg-surface-hover …）是 unlayered 规则，
+ * 同层叠顺序下「更靠后」才生效 —— main.tsx 里紧随 globals.css 之后 import 即钉死。
+ *
+ * 作用域：侧栏根是唯一同时带 bg-sidebar + border-r + border-border-strong +
+ * overflow-hidden 的元素（设置页外观预览的 bg-sidebar 缩略图没有 border-border-strong）。
+ *
+ * ── 几何（自列表左缘 0 起算，这条阶梯是本文件的骨架，改数值请连注释一起改）──
+ *   容器卡片     左缘  4（margin 4）
+ *   容器名称     左缘 41 = 4 + padding 11 + 箭头槽 13 + gap 5 + 色标 3 + gap 5
+ *   子项块       左缘 24 = 容器卡片左缘 + 20（引导线画在这里）
+ *   会话标题     左缘 68 = 24 + border 1 + padding 17 + 按钮 padding 8 + 点槽 10 + gap 8
+ *   父子标题差   27px（规范要求 ≥20），容器卡片与子项块的块差 20（规范要求 20–24）
+ *
+ * 为什么把项目图标藏了（`[data-folder-key] > svg`）：容器名称前面原本并排三个标记
+ * （折叠箭头 12 + 身份色条 3 + 项目图标 13）＋ 三段 6px 间距，把名称推到 54；
+ * 子项标题当时在 66，父子只差 12，这正是「父级和子级看着一样重」的来源。
+ * 三个标记留两个：折叠箭头是操作，身份色条是语义（[DESIGN-ARCH-177] §3.3 的
+ * 身份色，全应用同一套），项目图标是装饰且与色条同义 —— 去掉它才腾得出 20px
+ * 的层级差。要恢复图标，把那条 display:none 删掉即可，代价是名称回到 54、
+ * 父子差掉到 14。
+ * ========================================================================= */
+
+/* ---------- 0. 侧栏根：一块有明度梯度的面板，而不是贴边的白板 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] {
+  /* 侧栏内部复用的一组派生色，全部由主题令牌算出 */
+  --khy-side-raise: color-mix(in oklab, var(--color-foreground) 4%, transparent);
+  --khy-side-raise-strong: color-mix(in oklab, var(--color-foreground) 7%, transparent);
+  /* 容器卡片的常态底：4.5% —— 再淡就读不成「一张卡」，再浓就与选中态撞车 */
+  --khy-side-card: color-mix(in oklab, var(--color-foreground) 4.5%, transparent);
+  --khy-side-hairline: color-mix(in oklab, var(--color-foreground) 12%, transparent);
+  --khy-side-guide: color-mix(in oklab, var(--color-foreground) 9%, transparent);
+  --khy-side-badge: color-mix(in oklab, var(--color-foreground) 8%, transparent);
+  --khy-side-brand-wash: color-mix(in oklab, var(--color-brand) 14%, transparent);
+  --khy-side-brand-wash-quiet: color-mix(in oklab, var(--color-brand) 8%, transparent);
+  --khy-side-brand-edge: color-mix(in oklab, var(--color-brand) 32%, transparent);
+
+  /* 竖向明度梯度：顶部靠近 panel（亮一点），底部收进 background。
+     暗色是「墨蓝玻璃」，浅色是「奶油白」，公式同一份，不硬编码主题色。 */
+  background-color: var(--color-sidebar);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--color-panel) 62%, var(--color-sidebar)) 0%,
+    var(--color-sidebar) 42%,
+    color-mix(in oklab, var(--color-background) 55%, var(--color-sidebar)) 100%
+  );
+  border-right-color: var(--khy-side-hairline);
+  /* 顶部一道 1px 内高光 + 右缘一道极淡收边：玻璃面板的边，不用 backdrop-filter */
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--color-foreground) 6%, transparent),
+    inset -1px 0 0 color-mix(in oklab, var(--color-foreground) 4%, transparent);
+}
+
+/* ---------- 1. 顶部动作区：主操作给品牌色，与列表之间留出呼吸带 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] {
+  padding: 12px 12px 10px;
+  gap: 3px;
+  border-bottom-color: var(--khy-side-hairline);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+/* 「新建任务」= 主操作：品牌色描边 + 低透明度填充，比实心填充克制，也比纯文字明确 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button:first-of-type {
+  background-color: var(--khy-side-brand-wash);
+  border-color: var(--khy-side-brand-edge);
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button:first-of-type:hover {
+  background-color: color-mix(in oklab, var(--color-brand) 20%, transparent);
+  border-color: color-mix(in oklab, var(--color-brand) 48%, transparent);
+}
+
+/* 「搜索」保持安静：无底色，hover 才浮一层 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button:last-of-type {
+  color: var(--color-foreground-muted);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button:last-of-type:hover {
+  background-color: var(--khy-side-raise);
+  border-color: var(--khy-side-hairline);
+  color: var(--color-foreground);
+}
+
+/* 键位提示：比正文小一档，不抢主文案 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="gap-0.5"] > button > span:last-child {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 2. 第一级：Tab —— 下划线是唯一允许的「线」，其余层级不许出现 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] {
+  padding: 7px 12px 0;
+  gap: 2px;
+  border-bottom-color: var(--khy-side-hairline);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] > button {
+  padding: 6px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-foreground-muted);
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] > button:hover {
+  background-color: var(--khy-side-raise);
+  color: var(--color-foreground);
+}
+
+/* 选中 Tab：文字加重 + 2px 品牌下划线；不再有底块、描边或 ring */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] > button[class*="bg-selected"] {
+  background-color: transparent;
+  border-bottom-color: var(--color-brand);
+  box-shadow: none;
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] > select {
+  font-size: 11.5px;
+  color: var(--color-foreground-muted);
+}
+
+/* ---------- 3. 「筛选任务」：无边框的一层浅底，聚焦才亮出品牌色细边 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="pt-2"][class*="pb-1"] {
+  padding: 10px 12px;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] input[aria-label="筛选任务"] {
+  height: 32px;
+  padding: 0 28px 0 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background-color: var(--khy-side-raise);
+  box-shadow: none;
+  font-size: 12.5px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] input[aria-label="筛选任务"]:hover {
+  background-color: var(--khy-side-raise-strong);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] input[aria-label="筛选任务"]:focus {
+  background-color: var(--color-input);
+  border-color: var(--color-brand);
+  /* 焦点环用低透明度品牌色，不用 outline —— 圆角外描边会露出方角 */
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand) 15%, transparent);
+  outline: none;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] input[aria-label="筛选任务"]::placeholder {
+  color: var(--color-foreground-muted);
+}
+
+/* ---------- 4. 列表容器与节头 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="overflow-auto"] {
+  padding: 8px 0 10px;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [class*="space-y-1"] > * + * {
+  margin-top: 3px;
+}
+
+/* 节头（「项目 / 分组」+ 收起按钮）：压成 eyebrow 标签，它不是容器，不许有卡片外观 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] div[class*="justify-between"][class*="py-1.5"] {
+  padding: 8px 14px 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--color-foreground-subtle);
+}
+
+/* ---------- 5. 第二级：容器卡片（项目 / 分组标题行） ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] {
+  margin: 1px 4px 2px;
+  padding: 9px 11px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: var(--khy-side-card);
+  /* 项目标题与下面的会话行是两级容器，行高必须各自统一：标题行固定 36px
+     （内含计数胶囊与 ⋮ 按钮），会话行固定 50px。两档固定下来，
+     「项目标题 → 会话缩进」的阶梯在任何项目下都一样长。 */
+  min-height: 36px;
+  /* 14 而不是 13：规范 §3 把会话标题定在 13，§4 又要求两档字号差 ≥1px，
+     容器只能往上走一档。13/600 与 13/400 只差字重，扫一眼分不出谁是文件夹。 */
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-foreground);
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key]:hover {
+  background-color: var(--khy-side-raise-strong);
+  border-color: var(--khy-side-hairline);
+}
+
+/* 拖拽归组的目标：与选中态同一套语言（品牌底 + 左竖条），让「可松手」和
+   「已在此」看起来是一件事，而不是第三种高亮 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key][class*="ring-brand"] {
+  background-color: var(--khy-side-brand-wash);
+  border-color: var(--khy-side-brand-edge);
+  box-shadow: inset 3px 0 0 var(--color-brand);
+}
+
+/* 当前打开的项目 / 分组：容器本身给品牌底 + 左竖条。
+   用 :has() 从「里面有选中会话」反推父容器 —— DOM 里没有「当前项目」这个状态
+   （folderCollapsed 是展开态，不是选中态），这是唯一不改 TSX 就能表达它的办法。
+   浏览器不支持 :has() 时这条整条失效，其余层级不受影响（降级为「不标当前容器」）。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"]
+  div:has(> [data-folder-key]):has([data-row-id] > button[class*="bg-selected"]) > [data-folder-key] {
+  background-color: var(--khy-side-brand-wash-quiet);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 var(--color-brand);
+}
+
+/* 折叠箭头：槽位 13（原 w-2=8，图标 12 会在槽里挤出来），图标本身压到 12 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span:first-child {
+  width: 13px;
+  color: var(--color-foreground-subtle);
+  transition: color 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span:first-child svg {
+  width: 12px;
+  height: 12px;
+  /* 图标恒为 chevron-down，方向交给下面的 rotate —— 换图标是硬切，
+     收合动画里会明显对不上节奏 */
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key][aria-expanded="false"] > span:first-child svg {
+  transform: rotate(-90deg);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key]:hover > span:first-child {
+  color: var(--color-foreground-muted);
+}
+
+/* 项目图标：见文件头「为什么把项目图标藏了」 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > svg {
+  display: none;
+}
+
+/* 身份色标：3px 胶囊（宽度不动，名称左缘靠它算） */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span[class*="w-[3px]"] {
+  width: 3px;
+  height: 15px;
+  border-radius: 999px;
+}
+
+/* 系统分组的 # 前缀：品牌色，与「用户组用颜色点」区分开 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span[class*="text-[11px]"] {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-brand);
+}
+
+/* 名称：这一行的视觉锚点 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span[class*="truncate"] {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--color-foreground);
+}
+
+/* 未登记的推测项目保持次级 —— 加粗会把临时目录伪装成正式项目 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span[class*="truncate"][class*="text-foreground-muted"] {
+  font-weight: 500;
+  color: var(--color-foreground-muted);
+}
+
+/* 计数胶囊：所有层级共用这一个样式（11px / 半径 10 / 8% 底） */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span:last-of-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background-color: var(--khy-side-badge);
+  color: var(--color-foreground-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 6. 第三级：会话条目（无底、缩进、更轻） ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] + div {
+  margin-top: 2px;
+}
+
+/* ---------- 6.1 收合：行高动画 ---------- */
+/* 为什么不是 `{!folderCollapsed && …}`：条件渲染下内容直接卸载，没有可过渡的对象。
+   内容常驻 + grid 行高 1fr↔0fr，高度按内容自动算 —— 不写死 max-height（行数会变，
+   写死必然在长列表处卡顿或提前见底），也不用 measure。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body] {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 裁剪挂在 grid item 上：缩到 0 的过程中内容会溢出，不裁就会盖住下一个分组头。
+   这里刻意不写 min-height:0 —— 展开态若把最小尺寸放开，1fr 的 auto 最小值也变 0，
+   整个文件夹会在侧栏拥挤时被 flex 压成 0 高（实测过：视口一矮，列表直接消失）。
+   0fr 是固定行高，不需要这条也能收到 0。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body] > div {
+  overflow: hidden;
+  transition: opacity 0.18s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body][data-folder-collapsed] {
+  grid-template-rows: 0fr;
+  /* 收起后不留那 2px 行距，否则组头与下一个头之间会多出一段空档 */
+  margin-top: 0;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body][data-folder-collapsed] > div {
+  opacity: 0;
+}
+
+/* 行菜单是 top-full 的绝对定位，会被上面的 overflow 裁掉。它只在展开态出现，
+   所以一出现就放开裁剪；过渡途中不该有菜单，哪怕有也只影响那一帧。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body]:has([role="menu"]) > div {
+  overflow: visible;
+}
+
+/* 子项块：左缘 24 —— 相对容器卡片左缘缩进 20，引导线画在折叠箭头下方 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] div[class*="ml-[16px]"][class*="border-l"] {
+  margin-left: 24px;
+  padding-left: 17px;
+  border-left-color: var(--khy-side-guide);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button {
+  padding: 7px 9px 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--color-foreground);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button:not([class*="bg-selected"]):hover {
+  background-color: var(--khy-side-raise);
+  color: var(--color-foreground);
+}
+
+/* 当前会话：品牌淡底 + 左竖条；hover 是中性灰底。两者不同族 ——
+   选中是「你在哪」，hover 是「你指着哪」，同色就分不清了。
+   （此前选中态只有 8% 品牌底，在浅色主题上与 hover 几乎同明度，
+     竖条是唯一稳定的区分符。） */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button[class*="bg-selected"] {
+  background-color: var(--khy-side-brand-wash-quiet);
+  border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--color-brand);
+}
+
+/* 行高统一：标题行 + 时间行 + 上下内边距 = 50px。写死 min-height 是为了
+   「一列行同高」—— 标题是 truncate 单行，理论上不换行，这里只是兜底：
+   一旦某行因为字体回退而多出一行，整列的节奏就散了。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button {
+  min-height: 50px;
+}
+
+/* 标题：13px / 400 —— 比容器轻一档，靠「无底 + 缩进」拉开而不是靠加粗 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button span[class*="text-sm"] {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button[class*="bg-selected"] span[class*="text-sm"] {
+  font-weight: 500;
+}
+
+/* 时间戳：11px + 三级文字色，紧贴标题下一行；仍是独立一行（模板结构如此），
+   但字号与颜色的双重降级让它退到背景里，不再和标题抢同一档注意力。
+   tabular-nums 让「1 小时前 / 12 分钟前」这类宽度不一的文案不左右跳。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button > div[class*="mt-1"] {
+  margin-top: 1px;
+  /* 20 = 按钮内边距 8 + 点槽 10 + gap 2.5(10px)，让时间与标题左对齐 */
+  padding-left: 20px;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-foreground-subtle);
+}
+
+/* ---------- 6.3 「展开更多 / 收起」按钮：与列表行同一语言 ---------- */
+/* 位置在分组内会话列表的末尾，缩进与行一致（同一容器，chevron 与状态点同列）。
+   固定行高 26px + 只换色不换尺寸的 hover —— 鼠标划过时下面的行不会跳一下
+   （若 hover 改边框宽度或字号，行高一变整列就跟着抖）。 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] .khy-folder-more {
+  height: 26px;
+  margin-top: 2px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--color-foreground-subtle);
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] .khy-folder-more:hover {
+  background-color: var(--khy-side-raise);
+  border-color: var(--khy-side-hairline);
+  color: var(--color-foreground);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] .khy-folder-more:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+
+/* 状态点：进行中/当前会话带光晕（模板自带的 ring-2 也是 box-shadow，这里一并接管） */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button span[class*="bg-brand"][class*="rounded-full"] {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand) 16%, transparent),
+    0 0 8px color-mix(in oklab, var(--color-brand) 45%, transparent);
+}
+
+/* 进行中的那一行（「生成中」标签）：标签压在 11px 三级色 */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button > div[class*="pr-8"] > span[class*="text-[11px]"] {
+  color: var(--color-foreground-subtle);
+}
+
+/* ---------- 7. 底部：快捷键折叠区弱化，账户区加一条分隔线 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > details {
+  padding: 7px 12px 6px;
+  border-top-color: var(--khy-side-hairline);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > details > summary {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-foreground-muted);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > details > summary:hover {
+  color: var(--color-foreground);
+}
+
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="bg-header"] {
+  padding: 8px 12px;
+  border-top: 1px solid color-mix(in oklab, var(--color-foreground) 6%, transparent);
+}
+
+/* ---------- 8. 滚动条：侧栏里再细一档 ---------- */
+[class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] ::-webkit-scrollbar {
+  width: 6px;
+}
+
+/* ---------- 9. 降低动效：只留颜色变化 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key],
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-row-id] > button,
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] > div[class*="py-2"][class*="items-center"] > button,
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body],
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-body] > div,
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] .khy-folder-more,
+  [class*="bg-sidebar"][class*="border-border-strong"][class*="overflow-hidden"] [data-folder-key] > span:first-child svg {
+    transition: none;
+  }
+}

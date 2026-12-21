@@ -17,6 +17,10 @@ import {
 // 与 CommandCenter / TitleBar 的派生规约一致（见 keymap.ts 头部注释）。
 import { KEY_BINDINGS, keyLabelFor } from '../../shared/keymap'
 import { describeSessionListEmpty, describeSessionListError, sessionMatchesQuery } from './sessionListLoad'
+// 分组内会话列表的「默认 N 条 + 展开更多」：判定在纯叶子 shared/folderExpansion，
+// 状态在 shared/useFolderExpansion（可复用，其他列表页共用同一套）。
+import { pinnedOutsideLimit, resolveFolderItems } from '../../shared/folderExpansion'
+import { useFolderExpansion } from '../../shared/useFolderExpansion'
 import { useChatIdentity, ACCOUNT_NAME_SETTING, DEFAULT_ACCOUNT_NAME, broadcastIdentity } from '../../shared/chatIdentity'
 import { useAccountAvatar } from '../../shared/accountAvatar'
 
@@ -196,12 +200,44 @@ export function WorkspaceSidebar({
   const accountMenuRef = useRef<HTMLDivElement>(null)
   // 任务行三点菜单：当前展开的行 id（ZCode 真源 B7 的行级操作，复刻为 ⋮ 子菜单）
   const [taskMenuId, setTaskMenuId] = useState<string | null>(null)
+  // 会话重命名弹窗（Electron 渲染层没有 window.prompt）：与终端 `session rename`
+  // 调同一个 sessionPersistence.renameSession，改名后两端同步生效。
+  const [taskRenameDialog, setTaskRenameDialog] = useState<{
+    sessionId: string
+    value: string
+  } | null>(null)
   // 文件树根目录：null = 主进程 cwd 工作区（顶部导航「查看文件」行为）；
   // 会话级目录 = 会话三点菜单「查看文件」触发时该 session 的 workspacePath
   const [fileTreeRoot, setFileTreeRoot] = useState<string | null>(null)
   const dispatch = useAppDispatch()
   const { userName: accountName } = useChatIdentity()
   const accountAvatar = useAccountAvatar()
+
+  // API 测试记录入口的计数（独立数据面：测试记录 + 已标记的历史会话）。
+  // 真源在主进程 apiTests.ts；这里只显示数字，不缓存第二份。
+  const [apiTestCount, setApiTestCount] = useState(0)
+  useEffect(() => {
+    const api = (window as unknown as {
+      __KHYOS__?: {
+        apiTestSummary?: () => Promise<{ ok: boolean; total?: number }>
+        onApiTestsChanged?: (cb: () => void) => () => void
+      }
+    }).__KHYOS__
+    const load = () => {
+      void api?.apiTestSummary?.().then((r) => {
+        if (r?.ok) setApiTestCount(Math.max(0, Number(r.total) || 0))
+      }).catch(() => {
+        /* 计数是展示件：读不到就保持旧值，不阻塞侧栏 */
+      })
+    }
+    load()
+    const offApi = api?.onApiTestsChanged?.(load)
+    window.addEventListener('khy:sessions-changed', load)
+    return () => {
+      offApi?.()
+      window.removeEventListener('khy:sessions-changed', load)
+    }
+  }, [])
 
   // ── Manual sidebar order (long-press left-drag reorder) ───────────────────
   // The host bridge exposes no reorder API, so the manual order is persisted
@@ -307,7 +343,10 @@ export function WorkspaceSidebar({
         dropFolderRef.current = null
         setDropFolderKey(null)
         // Compute target index from the rendered rows' positions.
-        const rows = Array.from(document.querySelectorAll('[data-row-id]')) as HTMLElement[]
+        // 折叠组内的行现在仍留在 DOM（收合动画需要），高度被压到 0 但子元素仍有
+        // 真实 rect —— 不过滤掉，落点会被这些看不见的行带偏。
+        const rows = (Array.from(document.querySelectorAll('[data-row-id]')) as HTMLElement[])
+          .filter(el => !el.closest('[data-folder-body][data-folder-collapsed]'))
         let target = rows.length
         for (let i = 0; i < rows.length; i++) {
           const r = rows[i].getBoundingClientRect()
@@ -523,6 +562,22 @@ export function WorkspaceSidebar({
       return next
     })
 
+  // ── 分组内会话列表的折叠（默认只露 N 条 + 「展开更多」）────────────
+  // 与上面的 collapsedFolders 是两件不同的事，别混：
+  //   collapsedFolders —— 整个文件夹收起来（连头带会话一起收起），内存态
+  //   folderExpansion  —— 文件夹展开着，但里面的会话只露前 N 条，持久化
+  // 持久化在 localStorage（键带项目标识，见 useFolderExpansion），切项目、
+  // 切页面、重启都在。记住的是「用户的明确决定」，没表过态才走默认折叠。
+  const {
+    limit: folderVisibleLimit,
+    decision: folderDecision,
+    expand: expandFolder,
+    collapse: collapseFolder,
+  } = useFolderExpansion()
+  // 搜索/筛选激活时全量展示匹配到的会话，不受 N 条限制，也不改持久化态；
+  // 清空搜索即恢复原先的折叠状态。
+  const searchActive = searchQuery.trim().length > 0
+
   // 新建/重命名分组的小对话框（Electron 渲染层没有 window.prompt）。
   // mode: create | rename；color: 分组颜色（新建时可改）。
   const [groupDialog, setGroupDialog] = useState<{
@@ -549,6 +604,59 @@ export function WorkspaceSidebar({
     GROUP_COLOR_CHOICES.find(c => c.key === key)?.className || 'bg-foreground/30'
 
   const toast = (title: string, type: 'info' | 'error' = 'info') => dispatch(addToast({ type, title }))
+
+  // 统一会话管理（与终端 `khy session rename|delete` 同源）：桌面端侧栏直接
+  // 调用主进程 IPC，主进程直调 sessionPersistence 并广播变化。
+  const taskOpApi = () => (window as unknown as {
+    __KHYOS__?: {
+      renameSession?: (sessionId: string, title: string) => Promise<{ ok: boolean; sessionId?: string; title?: string; error?: string }>
+      deleteSession?: (sessionId: string) => Promise<{ ok: boolean; sessionId?: string; error?: string }>
+    }
+  }).__KHYOS__
+
+  const confirmTaskRename = async () => {
+    if (!taskRenameDialog) return
+    const name = taskRenameDialog.value.trim()
+    const api = taskOpApi()
+    if (!name) {
+      toast('标题不能为空：请输入新的会话标题', 'error')
+      return
+    }
+    if (!api?.renameSession) {
+      toast('会话重命名不可用：宿主桥未注入会话接口，请重启应用', 'error')
+      return
+    }
+    const res = await api.renameSession(taskRenameDialog.sessionId, name)
+    if (!res?.ok) {
+      toast(res?.error || '重命名失败：请重试', 'error')
+      return
+    }
+    setTaskRenameDialog(null)
+    toast(`已重命名为「${res.title || name.slice(0, 200)}」`)
+  }
+
+  const deleteTask = async (task: Task) => {
+    if (task.id === streamingTaskId) {
+      toast('该会话正在生成回复，结束后才能删除', 'error')
+      return
+    }
+    if (!window.confirm(
+      `删除会话「${task.title}」？\n\n` +
+      '将同时删除该会话的存档与记录（终端里也不再显示），且不可恢复。'
+    )) return
+    const api = taskOpApi()
+    if (!api?.deleteSession) {
+      toast('会话删除不可用：宿主桥未注入会话接口，请重启应用', 'error')
+      return
+    }
+    const res = await api.deleteSession(task.id)
+    if (!res?.ok) {
+      toast(res?.error || '删除失败：请重试', 'error')
+      return
+    }
+    setTaskMenuId(null)
+    toast(`已删除会话「${task.title}」`)
+  }
 
   // 新建 / 重命名分组 —— 落库在后端，渲染层不自己造第二份真源。
   const confirmGroupDialog = async () => {
@@ -964,6 +1072,30 @@ export function WorkspaceSidebar({
           <span className="flex-1">搜索</span>
           <span className="text-xs text-foreground-muted">{keyLabelFor('commandCenter')}</span>
         </button>
+        {/* API 测试记录：独立数据面入口。测试记录不进入下方项目/分组树，
+            避免测试会话挤占普通聊天；计数只统计测试记录 + 显式标记的历史会话。 */}
+        <button
+          onClick={() => { window.location.hash = '#/api-tests' }}
+          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
+          title="查看与管理 API 连通性测试记录（不会出现在聊天列表）"
+        >
+          <Icon name="report" size={15} className="flex-shrink-0" />
+          <span className="flex-1">API 测试记录</span>
+          {apiTestCount > 0 && (
+            <span className="text-xs text-foreground-muted">{apiTestCount}</span>
+          )}
+        </button>
+        {/* 智能整理中心：本地规则扫描历史会话（零 AI、零 Token）。
+            入口刻意放在「API 测试记录」旁边：两者都是会话数据面之外的整理工具，
+            不改变下方项目/分组树的结构。 */}
+        <button
+          onClick={() => { window.location.hash = '#/organizer' }}
+          className="w-full flex items-center gap-3 px-3 h-10 rounded-lg text-sm text-foreground hover:bg-surface-hover transition-colors text-left"
+          title="扫描历史对话，找出测试废话、重复任务与临时调试会话（本地规则，不调用 AI）"
+        >
+          <Icon name="review" size={15} className="flex-shrink-0" />
+          <span className="flex-1">智能整理</span>
+        </button>
       </div>
 
       {/* 视图切换 + 排序 — ZCode 实测 tab 为「项目/分组」（a329/a330），
@@ -1134,6 +1266,19 @@ export function WorkspaceSidebar({
             {!collapsed && folders.map(folder => {
               const folderCollapsed = collapsedFolders.has(folder.key)
               const folderMenuOpen = taskMenuId === folder.key
+              // 分组内会话的可见性：默认只露前 N 条，超出部分收进「展开更多」。
+              // 用户的明确决定（展开/收起）优先；没表过态时，若当前选中的会话
+              // 排在可见区之外就临时展开这个分组 —— 不许出现「选中项被折叠消失」。
+              const folderUserDecision = folderDecision(folder.key)
+              const autoExpanded = folderUserDecision === undefined
+                && pinnedOutsideLimit(folder.items, folderVisibleLimit, activeTaskId)
+              const resolved = resolveFolderItems({
+                items: folder.items,
+                limit: folderVisibleLimit,
+                expanded: folderUserDecision === true || autoExpanded,
+                forceExpand: searchActive,
+                pinnedId: activeTaskId,
+              })
               return (
                 <div key={folder.key}>
                   {/* 文件夹头:折叠切换;分组文件夹另有 ⋮ 菜单(重命名/删除)。
@@ -1162,7 +1307,9 @@ export function WorkspaceSidebar({
                     {/* 折叠箭头：走 Icon 注册表（描边 1.6，与相邻 lucide 图标同字重）。
                         箭头槽仍是 w-2，图标在槽内居中 —— 引导线的中线位置不变 */}
                     <span className="text-foreground-subtle w-2 flex-shrink-0 flex items-center justify-center" aria-hidden="true">
-                      <Icon name={folderCollapsed ? 'chevron-right' : 'chevron-down'} size={12} />
+                      {/* 恒用 chevron-down，折叠时由 CSS 转 -90°。换成 chevron-right 是
+                          瞬间换图标，没有过渡 —— 收合动画里箭头会是唯一硬切的部分。 */}
+                      <Icon name="chevron-down" size={12} />
                     </span>
                     {/* 身份色条（[DESIGN-ARCH-177] §3.3）：已登记用登记色，未登记
                         用稳定散列色（inferredColorKey）。只由 3px 竖条承载 —— 不给
@@ -1288,7 +1435,16 @@ export function WorkspaceSidebar({
                     从 px-2.5 调到 px-3 时，引导线也要跟着从 14 挪到 16，否则会脱离箭头中线。
                     分组文件夹没有色条与图标（名称在 26），子项左缘同样统一到 34，两个 tab 的阶梯一致。
                     注意不是 ml-16：Tailwind 的 ml-16 = 4rem = 64px。 */}
-                  {!folderCollapsed && (
+                  {/* 收合动画要求内容留在 DOM：`{!folderCollapsed && …}` 是直接卸载，
+                      transition 无从下手。改由 grid 行高 0fr↔1fr 过渡（见
+                      sidebar-refine.css §6.1），无需知道内容高度、也不写魔法 max-height。
+                      inert 让收起后的子树退出焦点与读屏，等价于原来「不渲染」的可达性。 */}
+                  <div
+                    className="khy-folder-body"
+                    data-folder-body={folder.key}
+                    data-folder-collapsed={folderCollapsed ? '' : undefined}
+                    inert={folderCollapsed}
+                  >
                     <div className="ml-[16px] border-l border-border pl-[17px]">
                       {/* 空的用户自建分组要给出「怎么往里放」的指引 —— 只显示一个
                           光秃秃的组名，用户会以为功能坏了。系统组不会出现空态
@@ -1298,7 +1454,7 @@ export function WorkspaceSidebar({
                           空分组 · 把会话拖到「{folder.name}」上，或在会话的 ⋮ 菜单里选「移入分组」
                         </div>
                       )}
-                      {folder.items.map(task => {
+                      {resolved.visible.map(task => {
                         const menuOpen = taskMenuId === task.id
                         const isDragging = dragId === task.id
                         const rowIdx = rowIndexById.get(task.id) ?? -1
@@ -1408,6 +1564,64 @@ export function WorkspaceSidebar({
                                   <Icon name="folder" size={13} className="text-foreground-muted flex-shrink-0" />
                                   查看文件
                                 </button>
+                                {/* 统一会话管理：重命名 / 删除与终端 `khy session rename|delete`
+                                    同一份 sessionPersistence 真源，改完另一端立即可见。 */}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setTaskMenuId(null)
+                                    setTaskRenameDialog({
+                                      sessionId: task.id,
+                                      value: task.title,
+                                    })
+                                  }}
+                                  className="w-full text-left px-3 py-1.5 text-foreground hover:bg-surface-hover transition-colors flex items-center gap-2"
+                                >
+                                  <Icon name="file" size={13} className="text-foreground-muted flex-shrink-0" />
+                                  重命名
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => { void deleteTask(task) }}
+                                  className="w-full text-left px-3 py-1.5 text-foreground hover:bg-surface-hover transition-colors flex items-center gap-2"
+                                >
+                                  <Icon name="trash" size={13} className="text-foreground-muted flex-shrink-0" />
+                                  删除
+                                </button>
+                                <div className="my-1 border-t border-border" />
+                                {/* 显式标记为 API 测试（任务书 §四：只有用户主动选择才归入
+                                    测试类别；普通聊天默认永远保持普通属性）。标记后从普通
+                                    列表移入「API 测试记录」页，可随时恢复。 */}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setTaskMenuId(null)
+                                    if (!window.confirm(
+                                      `把「${task.title}」标记为 API 测试？\n\n` +
+                                      '它会从普通聊天列表移入「API 测试记录」，可随时恢复为普通聊天。'
+                                    )) return
+                                    const api = (window as unknown as {
+                                      __KHYOS__?: {
+                                        apiTestMarkSession?: (id: string, mark: boolean) => Promise<{ ok: boolean; error?: string }>
+                                      }
+                                    }).__KHYOS__
+                                    void api?.apiTestMarkSession?.(task.id, true).then((res) => {
+                                      if (!res?.ok) {
+                                        toast(res?.error || '标记失败：请重试', 'error')
+                                        return
+                                      }
+                                      toast('已标记为 API 测试，可在「API 测试记录」中查看或恢复')
+                                      window.dispatchEvent(new CustomEvent('khy:sessions-changed'))
+                                    }).catch(() => toast('标记失败：宿主通道无响应', 'error'))
+                                  }}
+                                  className="w-full text-left px-3 py-1.5 text-foreground hover:bg-surface-hover transition-colors flex items-center gap-2"
+                                >
+                                  <Icon name="report" size={13} className="text-foreground-muted flex-shrink-0" />
+                                  标记为 API 测试
+                                </button>
                                 {viewMode === 'grouped' && (
                                   <>
                                     <div className="my-1 border-t border-border" />
@@ -1449,8 +1663,24 @@ export function WorkspaceSidebar({
                           </div>
                         )
                       })}
+                      {/* 折叠/展开：条目超出可见条数时，底部给一个与列表行同
+                          语言的按钮（同样的缩进、同样的 hover 反馈、固定行高，
+                          hover 不改变尺寸因而不跳动）。搜索态下全量展示匹配到的
+                          会话，不给这个按钮 —— 收起在搜索态没有可见效果，反而会
+                          让人以为匹配结果被截断了。 */}
+                      {resolved.canToggle && (
+                        <button
+                          type="button"
+                          onClick={() => (resolved.isExpanded ? collapseFolder(folder.key) : expandFolder(folder.key))}
+                          className="khy-folder-more w-full flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-foreground-muted hover:text-foreground hover:bg-surface-hover transition-colors"
+                          aria-expanded={resolved.isExpanded}
+                        >
+                          <Icon name={resolved.isExpanded ? 'chevron-up' : 'chevron-down'} size={12} className="shrink-0" />
+                          <span>{resolved.toggleLabel}</span>
+                        </button>
+                      )}
                     </div>
-                  )}
+                  </div>
                 </div>
               )
             })}
@@ -1791,6 +2021,53 @@ export function WorkspaceSidebar({
                 className="px-3 py-1.5 rounded-md text-sm bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active transition-colors"
               >
                 登记
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 会话重命名弹窗：与终端 `session rename` 同一份存档，改名后两端同步。 */}
+      {taskRenameDialog && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center"
+          onMouseDown={() => setTaskRenameDialog(null)}
+        >
+          <div
+            className="bg-popover border border-popover-border rounded-2xl shadow-2xl p-4 w-72"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-medium text-foreground mb-1">重命名会话</div>
+            <div className="text-xs text-foreground-muted leading-relaxed mb-3">
+              新标题写入同一份会话存档，桌面端与终端（<code className="text-foreground/80">khy session list</code>）同步生效。
+            </div>
+            <input
+              autoFocus
+              value={taskRenameDialog.value}
+              maxLength={200}
+              onChange={(e) => setTaskRenameDialog({ ...taskRenameDialog, value: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void confirmTaskRename()
+                if (e.key === 'Escape') setTaskRenameDialog(null)
+              }}
+              placeholder="会话标题"
+              aria-label="新会话标题"
+              className="w-full bg-input border border-input-border rounded-md px-2 py-1.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:border-input-border-focused mb-3"
+            />
+            <div className="flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTaskRenameDialog(null)}
+                className="px-3 py-1.5 rounded-md text-sm text-foreground/70 hover:bg-surface-hover transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmTaskRename()}
+                className="px-3 py-1.5 rounded-md text-sm bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active transition-colors"
+              >
+                保存
               </button>
             </div>
           </div>

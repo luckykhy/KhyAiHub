@@ -189,6 +189,25 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
     return () => window.clearTimeout(timer)
   }, [])
 
+  // 桌宠住在哪：'desktop' = 独立透明置顶窗（默认，见 main/pet/petWindow.ts），
+  // 'window' = 这个工作区里的悬浮卡片。默认值必须是 desktop —— 独立窗才是验收
+  // 里那只「能跑出主窗口」的宠物；卡片留在设置里当可选项，别删（它的契约测试还在）。
+  const [petMode, setPetMode] = useState<'desktop' | 'window'>('desktop')
+  useEffect(() => {
+    const api = (window as unknown as { __KHYOS__?: { getSettings?: () => Promise<Record<string, unknown>> } })
+      .__KHYOS__
+    void api?.getSettings?.().then((settings) => {
+      if (settings?.desktopPetMode === 'window') setPetMode('window')
+    }).catch(() => {})
+    // 设置页切换模式时广播（与 khy:pet-character / khy:pet-enabled 同一条规矩）：
+    // 改完立刻换住处，不必重开应用。
+    const onMode = (event: Event) => {
+      setPetMode((event as CustomEvent<unknown>).detail === 'window' ? 'window' : 'desktop')
+    }
+    window.addEventListener('khy:pet-mode', onMode)
+    return () => window.removeEventListener('khy:pet-mode', onMode)
+  }, [])
+
   // Real REPL session list pulled from the backend via the host bridge
   // (replaces the previous static mock tasks — ZC-ALIGN-001 session wiring).
   const [tasks, setTasks] = useState<WorkspaceSidebarTask[]>([])
@@ -648,6 +667,19 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
     return () => window.removeEventListener('khy:sessions-changed', onSessionsChanged)
   }, [dispatch, reloadTasks])
 
+  // 主进程文件监听 / 终端操作推来的会话变更：转成窗口事件，列表（AppLayout）
+  // 与当前会话内容（App）各自消费。主进程广播不带 detail，避免被上面的
+  // onSessionsChanged 误当成「新会话 id」去切当前会话。
+  useEffect(() => {
+    const api = (window as unknown as {
+      __KHYOS__?: { onSessionsChanged?: (cb: (payload: unknown) => void) => () => void }
+    }).__KHYOS__
+    return api?.onSessionsChanged?.((payload) => {
+      window.dispatchEvent(new CustomEvent('khy:sessions-changed'))
+      window.dispatchEvent(new CustomEvent('khy:session-sync', { detail: payload }))
+    })
+  }, [])
+
   // 工作台的根目录：优先当前会话的 cwd，其次列表里第一个带路径的会话，
   // 都由会话真源给出（不自造默认路径，RUNTIME-001）。
   const editorRoot =
@@ -877,9 +909,10 @@ export function AppLayout({ children, commandCenterOpen, onCommandCenterClose, o
           />
         </Suspense>
       )}
-      {/* 桌宠：Lucky 主题的悬浮卡片。左下角、可拖拽、可收起；z-40 在正文之上、
-          弹层（z-50）之下；卡片本身是唯一命中区，不抢工作区的任何点击。 */}
-      {petReady && (
+      {/* 桌宠：'window' 模式下是工作区里的悬浮卡片（z-40，不抢点击）；
+          默认的 'desktop' 模式由主进程起独立透明窗，这里什么都不挂 ——
+          两种形态同时出现就是两只宠物，用户只该看到一只。 */}
+      {petReady && petMode === 'window' && (
         <Suspense fallback={null}>
           <KhyPet />
         </Suspense>
