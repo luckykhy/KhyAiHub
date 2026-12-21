@@ -34,9 +34,25 @@ const keyManagerIpcSrc = existsSync(keyManagerIpcPath) ? readFileSync(keyManager
 // Editor workbench IPC (DESIGN-ARCH-210) — same dedicated-module pattern.
 const editorIpcPath = join(projectRoot, 'src', 'main', 'editor', 'ipc.ts');
 const editorIpcSrc = existsSync(editorIpcPath) ? readFileSync(editorIpcPath, 'utf-8') : '';
+// 独立桌宠窗的 IPC（src/main/pet/petIpc.ts）也是同一套「专用模块注册」形态：
+// 通道名在那边按字面量写在 ipcMain.handle 里，所以并进 D6 的 main 侧扫描。
+const petIpcPath = join(projectRoot, 'src', 'main', 'pet', 'petIpc.ts');
+const petIpcSrc = existsSync(petIpcPath) ? readFileSync(petIpcPath, 'utf-8') : '';
 // Family vault IPC uses the same dedicated-module registration pattern.
 const familyVaultIpcPath = join(projectRoot, 'src', 'main', 'familyVault.ts');
 const familyVaultIpcSrc = existsSync(familyVaultIpcPath) ? readFileSync(familyVaultIpcPath, 'utf-8') : '';
+// API 测试记录 IPC（src/main/apiTests.ts）同样是专用模块注册：通道名按字面量
+// 写在 ipcMain.handle 里，必须并入 D6 的 main 侧扫描，否则 preload 新增的
+// apiTest:* 通道会被误报为「主进程未注册」。
+const apiTestsIpcPath = join(projectRoot, 'src', 'main', 'apiTests.ts');
+const apiTestsIpcSrc = existsSync(apiTestsIpcPath) ? readFileSync(apiTestsIpcPath, 'utf-8') : '';
+// 智能整理中心 IPC（src/main/chatOrganizer.ts）同样是专用模块注册：通道名按
+// 字面量写在 ipcMain.handle 里，必须并入 D6 的 main 侧扫描，否则 preload 新增的
+// organizer:* 通道会被误报为「主进程未注册」。
+const chatOrganizerIpcPath = join(projectRoot, 'src', 'main', 'chatOrganizer.ts');
+const chatOrganizerIpcSrc = existsSync(chatOrganizerIpcPath)
+  ? readFileSync(chatOrganizerIpcPath, 'utf-8')
+  : '';
 const preloadSrc = existsSync(preloadSrcPath) ? readFileSync(preloadSrcPath, 'utf-8') : '';
 const menuSrc = existsSync(menuSrcPath) ? readFileSync(menuSrcPath, 'utf-8') : '';
 const titleBarSrc = existsSync(titleBarPath) ? readFileSync(titleBarPath, 'utf-8') : '';
@@ -148,6 +164,16 @@ test('D6: IPC 通道使用 namespace:action 命名约定', () => {
       `Editor IPC 通道 "${name}" 应使用 namespace:action 命名约定`
     );
   }
+  // 智能整理中心通道（chatOrganizer.ts）
+  const organizerChannels = chatOrganizerIpcSrc.match(/handle\('([^']+)'/g) || [];
+  for (const channel of organizerChannels) {
+    const name = channel.match(/'([^']+)'/)[1];
+    assert.match(
+      name,
+      /^[a-z][a-z-]*:[a-z][a-z-]*$/,
+      `Organizer IPC 通道 "${name}" 应使用 namespace:action 命名约定`
+    );
+  }
 });
 
 test('D6: preload invoke 使用与主进程一致的通道名', () => {
@@ -156,11 +182,17 @@ test('D6: preload invoke 使用与主进程一致的通道名', () => {
   const keyManagerHandles = keyManagerIpcSrc.match(/handle\('([^']+)'/g) || [];
   const editorHandles = editorIpcSrc.match(/handle\('([^']+)'/g) || [];
   const familyVaultHandles = familyVaultIpcSrc.match(/handle\('([^']+)'/g) || [];
+  const petHandles = petIpcSrc.match(/ipcMain\.handle\('([^']+)'/g) || [];
+  const apiTestHandles = apiTestsIpcSrc.match(/ipcMain\.handle\(\s*'([^']+)'/g) || [];
+  const organizerHandles = chatOrganizerIpcSrc.match(/ipcMain\.handle\(\s*'([^']+)'/g) || [];
   const mainNames = [
     ...mainHandles.map((h) => h.match(/['"`]([^'"`]+)['"`]/)[1]),
     ...keyManagerHandles.map((h) => h.match(/'([^']+)'/)[1]),
     ...editorHandles.map((h) => h.match(/'([^']+)'/)[1]),
     ...familyVaultHandles.map((h) => h.match(/'([^']+)'/)[1]),
+    ...petHandles.map((h) => h.match(/'([^']+)'/)[1]),
+    ...apiTestHandles.map((h) => h.match(/'([^']+)'/)[1]),
+    ...organizerHandles.map((h) => h.match(/'([^']+)'/)[1]),
   ];
   for (const invoke of preloadInvokes) {
     const name = invoke.match(/['"`]([^'"`]+)['"`]/)[1];

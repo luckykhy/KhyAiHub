@@ -52,8 +52,13 @@ test('前提：invalidateModelCatalog 与 refreshModelCatalog 都是已导出的
   const src = stripComments(read(catalogPath));
   assert.match(src, /export function invalidateModelCatalog\(/, '失效 API 必须已存在');
   assert.match(src, /export function refreshModelCatalog\(/, '刷新 API 必须已存在');
-  // 逃生舱的语义：force=true 无视缓存重取（这正是重试按钮要的）
-  assert.match(src, /refreshModelCatalog\(\): Promise<ModelCatalogState> \{\s*return fetchModelCatalog\(true\)/);
+  // 逃生舱的语义：force=true 无视缓存重取（这正是重试按钮要的）。
+  // 2026-12-14 追加一层：refresh 在发请求前还要让 **host** 失效（invalidateModels），
+  // 否则 host 的 90s TTL 会把同一张旧表原样回给你，「重新采集」看着没反应。
+  // 两条都在才算通过：force=true 管渲染层缓存，invalidateModels 管 host 侧。
+  assert.match(src, /export function refreshModelCatalog\(\): Promise<ModelCatalogState> \{/);
+  assert.match(src, /invalidateModels\?\.\('refreshModelCatalog'\)/, '必须先让 host 失效');
+  assert.match(src, /fetchModelCatalog\(true\)/, '仍须 force 重取');
 });
 
 // ── B. 接线：bump 必须失效目录 ────────────────────────────────────

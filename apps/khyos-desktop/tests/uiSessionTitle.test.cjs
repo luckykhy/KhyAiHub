@@ -86,11 +86,11 @@ const titleSpan = (() => {
   return m[0];
 })();
 
-/** 渲染短 sessionId 的二级信息 span 块（按 <span 切块后找 sessionId.slice 锚点）。 */
+/** 阶段 1：前端任何位置禁止直接显示 #hash 内部 ID（原二级信息位短显已删除）。 */
 const idSpan = (() => {
   const chunk = appHeaderSrc.split(/(?=<span)/).find((c) => c.includes('sessionId.slice'));
-  assert.ok(chunk, '应存在渲染短 sessionId 的二级信息 span');
-  return chunk.split('</span>')[0];
+  assert.ok(!chunk, '不得再渲染 #短 sessionId（禁止前端显示 #hash 内部 ID）');
+  return '';
 })();
 
 /** App.tsx 的 <AppHeader …/> 调用块。 */
@@ -111,10 +111,10 @@ test('P1-5: 标题位只渲染解析出的标题，不渲染裸 sessionId', () =
   );
 });
 
-test('P1-5: 原始 sessionId 只出现在二级信息位，且带 title 全量提示', () => {
-  assert.match(idSpan, /text-foreground-subtle/, 'id 二级信息应退到 foreground-subtle 读数档');
-  assert.match(idSpan, /title=\{`会话 ID：\$\{sessionId\}`\}/, '二级信息须带 title 属性（hover 给全量 id）');
-  assert.match(idSpan, /#\{sessionId\.slice\(0, 8\)\}/, '二级信息只显 8 位短 id，不得铺全长');
+test('P1-5/阶段1：原始 sessionId 不再以 #短ID 形式上屏（复制入口保留在溢出菜单）', () => {
+  assert.doesNotMatch(appHeaderSrc, /#\{sessionId\.slice/, '不得渲染 #短 ID');
+  assert.doesNotMatch(appHeaderSrc, /sessionId\.slice\(0,\s*8\)/, '不得截短 sessionId 上屏');
+  assert.match(appHeaderSrc, /copyToClipboard\(sessionId, 'session'\)/, '完整 sessionId 仍可经溢出菜单复制');
 });
 
 test('P1-5: 模型选择动作不在标题位（归位输入区 Composer 工具栏）', () => {
