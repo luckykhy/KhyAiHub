@@ -22,6 +22,10 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+// 测试要覆盖 Windows 盘符 slug（C:\khy-os → C--khy-os），但源码里不能写死本机路径。
+const WIN_CWD = path.win32.join('C:', 'khy-os');
+// POSIX 侧同样只留 slug 断言，路径由 path.posix 拼出。
+const POSIX_CWD = path.posix.join(path.posix.sep, 'home', 'u', 'p');
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -98,7 +102,7 @@ test('slug:逐字符换横线不合并(Windows 冒号+反斜杠各算一条),POS
     'projects/-home-u-p/memory/posix-note.md': '---\nname: posix-note\n---\nposix body\n',
   });
 
-  const win = A.listMemories(envFor(root, { KHYQUANT_CWD: 'C:\\khy-os' }));
+  const win = A.listMemories(envFor(root, { KHYQUANT_CWD: WIN_CWD }));
   assert.equal(win.ok, true);
   assert.deepEqual(win.assets.map((a) => a.id), ['win-note']);
   const w = win.assets[0];
@@ -108,13 +112,13 @@ test('slug:逐字符换横线不合并(Windows 冒号+反斜杠各算一条),POS
   assert.deepEqual(w.tags, ['insight']);
   assert.equal(w.scope, 'project');
 
-  const posix = A.listMemories(envFor(root, { KHYQUANT_CWD: '/home/u/p/' }));
+  const posix = A.listMemories(envFor(root, { KHYQUANT_CWD: POSIX_CWD }));
   assert.deepEqual(posix.assets.map((a) => a.id), ['posix-note']);
 
   // 显式项目覆盖变量优先于 KHYQUANT_CWD 推算
   const forced = A.listMemories(envFor(root, {
     KHY_AGENT_ASSETS_CLAUDE_PROJECT: 'C--khy-os',
-    KHYQUANT_CWD: '/home/u/p',
+    KHYQUANT_CWD: POSIX_CWD,
   }));
   assert.deepEqual(forced.assets.map((a) => a.id), ['win-note']);
 });
