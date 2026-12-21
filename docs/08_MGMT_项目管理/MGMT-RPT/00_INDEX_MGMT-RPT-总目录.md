@@ -42,3 +42,4 @@
 - [[MGMT-RPT-034] GitHub调研-版本治理-2026-10-10]([MGMT-RPT-034] GitHub调研-版本治理-2026-10-10.md)
 - [[MGMT-RPT-035] GitHub调研-同类项目对比矩阵-2026-10-10]([MGMT-RPT-035] GitHub调研-同类项目对比矩阵-2026-10-10.md)
 - [[[MGMT-RPT-036] GitHub调研-会话监控-2026-10-10]]([MGMT-RPT-036] GitHub调研-会话监控-2026-10-10.md)
+- [[MGMT-RPT-037] agent-runtime对比矩阵-提示词与任务处理-2026-12-14]([MGMT-RPT-037] agent-runtime对比矩阵-提示词与任务处理-2026-12-14.md)

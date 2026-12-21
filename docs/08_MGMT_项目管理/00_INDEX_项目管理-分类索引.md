@@ -66,6 +66,7 @@
 |[MGMT-RPT-033] GitHub调研-双机同步-2026-10-09.md|租约续租/死锁清理/fencing 对标 etcd/k8s/restic|在产|
 |[MGMT-RPT-034] GitHub调研-版本治理-2026-10-10.md|版本同步与治理检查板块对标(semver/台账/SARIF)|在产|
 |[MGMT-RPT-035] GitHub调研-同类项目对比矩阵-2026-10-10.md|开源生态无同类型项目，按7桶拆分45项目对比矩阵|在产|
+|[MGMT-RPT-037] agent-runtime对比矩阵-提示词与任务处理-2026-12-14.md|agent-runtime 提示词与任务处理对比矩阵|在产|
 |[MGMT-OTHER-001] RESTORE_WINDOWS.md|Windows环境还原|在产|
 |[MGMT-OTHER-002] 事后分析-终端崩溃-2026-05-09.md|终端崩溃事后分析|在产|
 |[MGMT-OTHER-003] 索引.md|旧版散索引待废|在产|

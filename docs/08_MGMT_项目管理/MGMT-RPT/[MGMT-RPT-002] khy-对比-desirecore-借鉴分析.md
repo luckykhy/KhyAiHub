@@ -85,7 +85,9 @@
 - 关键是**教学意图 vs 委派意图的自动识别**：「以后邮件都用正式语气」→写规则不执行；「帮我写周报」→直接委派。
 - **为什么高价值**：把「对话」升级成「培养 + 委派」的方法论骨架。最实用的是**意图自动分流**（教学 / 单任务 / 复杂编排三通道），KHY 入口路由可借鉴。
 
-> **落地（2026-06）**：`intentGate.detectTeaching()` 在 chat() 入口（紧接问候极速路径后）识别教学意图并分流——人格（「你是…」）→ `persona.md`、红线（「绝不…」）→ `principles.md`、偏好（「以后…」）→ `memory/MEMORY.md`，写入**当前激活同伴**的 AgentFS 资产并由 git 自动快照；任务动词（「帮我写…」「run…」）优先判定为委派，照常进入工具链。`teachingService.captureTeaching()` 负责追加；无激活同伴时不静默丢弃，提示先 `companion use <id>`。开关 `KHY_TEACH_GATE=off` 可关闭，plan-step 跟进（`_isFollowUp`）与 study 模式豁免。测试：`intentGate.teaching.test.js`、`teachingService.test.js`。
+> **落地（2026-06）**：`intentGate.detectTeaching()` 在 chat() 入口（紧接问候极速路径后）识别教学意图并分流——人格（「你是…」）→ `persona.md`、红线（「绝不…」）→ `principles.md`、偏好（「以后…」）→ `memory/MEMORY.md`，写入**当前激活同伴**的 AgentFS 资产并由 git 自动快照；任务动词（「帮我写…」「run…」）优先判定为委派，照常进入工具链。`teachingService.captureTeaching()` 负责追加；开关 `KHY_TEACH_GATE=off` 可关闭，plan-step 跟进（`_isFollowUp`）与 study 模式豁免。测试：`intentGate.teaching.test.js`、`teachingService.test.js`。
+>
+> **纠偏（2026-12-16，[DESIGN-ARCH-248] 意图路由纠偏补丁 v1.0）**：教学判定收紧为「三条缺一不可」，身份问答（`你是那个国家的模型` 一类）与「只有口吻没有内容」（`教你点东西`）一律走普通对话；面向用户的回复改为纯自然语言（不再出现同伴 id、资产文件名或 `companion use <id>` 语法），无可记录对象时不解释内部组件、直接按普通对话回答。详细判据与对照表见 [DESIGN-ARCH-248] 意图路由纠偏补丁 v1.0-教学分支的守门员。
 
 ### 6. 四级风险分级 + 「允许并记住」+ AI 自主审批 ✓ 已落地（学习型自动审批）
 
