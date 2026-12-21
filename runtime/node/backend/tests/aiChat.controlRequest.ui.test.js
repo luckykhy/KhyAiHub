@@ -13,7 +13,8 @@ const path = require('path');
 // rejects cross-realm objects even when their contents are identical. This
 // keeps the test self-contained without touching the global babel/jest config.
 function loadModule() {
-  const filePath = path.resolve(__dirname, '../../../apps/ai-frontend/src/views/aiChatEventUtils.js');
+  // 前端树已迁到 delivery/channel/web/ai-frontend（原 apps/ai-frontend 路径不存在）。
+  const filePath = path.resolve(__dirname, '../../../../delivery/channel/web/ai-frontend/src/views/aiChatEventUtils.js');
   let src = fs.readFileSync(filePath, 'utf8');
 
   const exportedNames = [];
