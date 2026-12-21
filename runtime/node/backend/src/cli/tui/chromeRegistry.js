@@ -137,10 +137,10 @@ const ENTRIES = [
   {
     id: 'separator',
     owner: 'ink-components/PreviewLayout.js',
-    evidence: 'measured:App.js:6400',
+    evidence: 'measured:PreviewLayout topbar divider + prompt divider (2 rows)',
     layout: [PREVIEW],
     kind: PAINT,
-    rows: (ctx) => (ctx.layout === PREVIEW ? 1 : 0),
+    rows: (ctx) => (ctx.layout === PREVIEW ? 2 : 0),
   },
   {
     id: 'conptySlack',

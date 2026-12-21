@@ -67,7 +67,48 @@
 const React = require('react');
 
 const inkRuntime = require('../inkRuntime');
+const _vpMetrics = require('../viewportMetrics');
 const { userLineTextProps, thinkingLineTextProps } = require('../userMessageStyle');
+
+// Rows are built only when their content/style changes. Viewport re-receives the
+// full lines array every render; without this cache scrolling by one row would
+// rebuild every visible Text node (Phase 1: old history rows must not re-render).
+const _rowCache = new Map();
+const _rowStats = { built: 0, reused: 0 };
+const ROW_CACHE_MAX = 6000;
+
+function _cacheRow(key, make) {
+  if (_rowCache.has(key)) {
+    const hit = _rowCache.get(key);
+    _rowStats.reused += 1;
+    return hit;
+  }
+  const node = make();
+  _rowStats.built += 1;
+  if (_rowCache.size >= ROW_CACHE_MAX) {
+    const oldest = _rowCache.keys().next().value;
+    _rowCache.delete(oldest);
+  }
+  _rowCache.set(key, node);
+  return node;
+}
+
+function _rowSignature(line, rowIdx, lineProps, card, seg, interact) {
+  const style = lineProps ? JSON.stringify(lineProps) : '';
+  const cardKey = card ? card.card || '' : '';
+  const segKey = seg ? `${seg.highlighted ? 1 : 0}:${seg.head}\u0000${seg.mid}\u0000${seg.tail}` : '';
+  return `${rowIdx}|${interact ? interact.c : 0}${interact ? interact.h : 0}|${cardKey}|${style}|${segKey}|${line}`;
+}
+
+function _rowRenderStats() {
+  return { built: _rowStats.built, reused: _rowStats.reused, cacheSize: _rowCache.size };
+}
+
+function _resetRowRenderStats() {
+  _rowCache.clear();
+  _rowStats.built = 0;
+  _rowStats.reused = 0;
+}
 
 // T-048 项3:决策行悬浮高亮的 ink props。色 token 取仓内既有 hover 先例
 // (ToolLines 的 TOOL_CARD_COLOR.hover = 'blue');字色用白保对比 —— 蓝底上的默认
@@ -75,6 +116,9 @@ const { userLineTextProps, thinkingLineTextProps } = require('../userMessageStyl
 // 行与思维链行永不同时出现(前者是 decision 消息、后者是 assistant timeline 段)。
 const DECISION_HOVER_BG = 'blue';
 const DECISION_HOVER_TEXT_PROPS = { backgroundColor: DECISION_HOVER_BG, color: 'white' };
+// Three card types use a single colored left bar (blue / yellow / gray), no
+// four-sided border. Only the leading bar glyph is colored.
+const CARD_BAR_COLORS = { think: '#58a6ff', tool: '#d29922', system: '#8b949e' };
 
 /**
  * 一行的交互 props(点击 + 悬浮 handler,T-048 新增悬浮那一半)。
@@ -95,6 +139,16 @@ function _rowInteractProps(lineClickAt, lineHoverAt, rowIdx) {
   return { ...(clickFn ? { onClick: clickFn } : null), ...(hoverFn || null) };
 }
 
+function _cardRowNode(h, Box, Text, line, fold, rowIdx, interactProps) {
+  const barColor = CARD_BAR_COLORS[fold.card] || 'gray';
+  return h(
+    Box,
+    { key: `vl-${rowIdx}`, ...interactProps },
+    h(Text, { color: barColor, bold: fold.card === 'think' }, line.slice(0, 1)),
+    h(Text, fold.card === 'system' ? { dimColor: true } : null, line.slice(1) || '')
+  );
+}
+
 /**
  * 一行该带的 ink `<Text>` props(纯函数,供单测与渲染两侧共用)。
  *
@@ -113,8 +167,16 @@ function _rowInteractProps(lineClickAt, lineHoverAt, rowIdx) {
  */
 function linePropsAt(lineRoles, rowIdx, env = process.env, lineFolds = null, hoverRow = null) {
   const base = Array.isArray(lineRoles) ? userLineTextProps(lineRoles[rowIdx], env) : null;
+  // 错误块：整行红色（与 transcriptLines 的左侧竖条配合，不再是灰字）。
+  if (Array.isArray(lineRoles) && lineRoles[rowIdx] === 'error') {
+    return { ...(base || {}), color: 'red' };
+  }
   if (!Array.isArray(lineFolds)) {
     return base;
+  }
+  if (lineFolds[rowIdx] && lineFolds[rowIdx].kind === 'card') {
+    const color = CARD_BAR_COLORS[lineFolds[rowIdx].card] || 'gray';
+    return { ...(base || {}), color };
   }
   const think = thinkingLineTextProps(lineFolds[rowIdx], env);
   // 合并而不是替换:思维链行恒非 user 行(两者判据不相交),但保持 `base` 在前可让
@@ -178,24 +240,11 @@ function Viewport({
   // ── lines 模式:直接切片字符串数组 ──────────────────────────────────────────
   if (lines !== null && lines !== undefined) {
     const totalLines = lines.length;
-    // 指示器与内容**共用同一份高度预算**:它一旦被推进这个 `height` 高的固定盒,
-    // 盒里就有 `height + 1` 个子节点,yoga 按 flexShrink 把总高摊回 `height` ——
-    // 中间那一行的高度取整成 0,**内容凭空少一行**(真机现象:第11行在模型里存在、
-    // 能复制出来,但屏幕上永远看不见)。所以要让指示器就得先给它扣一行。
     const contentRows = viewportContentRows(height, totalLines, showIndicator);
     const maxScroll = Math.max(0, totalLines - contentRows);
-    // 贴底语义:`scroll` 为 null/undefined/负数 → **追随底部**(显示最新内容)。
-    // 历史实现用 `scroll >= maxScroll` 判「之前在底部」,但调用方初值是 0 ——
-    // 内容一旦长过视口(`0 >= maxScroll` 恒假),视口就永远停在**顶部**,用户看到的
-    // 仍是最早那几行,「输出回显看不见」的体感一半来自这里。
-    // 数字偏移仍按固定位置处理;恰好在最底(数字 == maxScroll)时继续贴底,保持旧语义。
     const isSticky = autoScroll && (scroll === null || scroll === undefined || Number(scroll) < 0);
-    let clampedScroll = isSticky
-      ? maxScroll
-      : Math.max(0, Math.min(Number(scroll) || 0, maxScroll));
-    if (autoScroll && !isSticky && Number(scroll) >= maxScroll) {
-      clampedScroll = maxScroll;
-    }
+    let clampedScroll = isSticky ? maxScroll : Math.max(0, Math.min(Number(scroll) || 0, maxScroll));
+    if (autoScroll && !isSticky && Number(scroll) >= maxScroll) clampedScroll = maxScroll;
 
     // 可见窗口
     const start = clampedScroll;
@@ -225,24 +274,33 @@ function Viewport({
       // 本行的交互 props(点击 + 悬浮 handler)。两个回调都不传 / 该行不可点不可悬
       // → `{}` → 下面三处 Box 的 props 与改动前**逐字节一致**(硬承诺,同 lineRoles)。
       const interactProps = _rowInteractProps(lineClickAt, lineHoverAt, rowIdx);
+      // Card rows: color only the leading 1-column bar, keep the text default.
+      const _cardFold =
+        Array.isArray(lineFolds) && lineFolds[rowIdx] && lineFolds[rowIdx].kind === 'card'
+          ? lineFolds[rowIdx]
+          : null;
       // ── 无反色路径:单 Text,props 只可能来自 lineRoles ──────────────────
       if (!hasSelection) {
+        const sig = _rowSignature(line, rowIdx, lineProps, _cardFold, null, interactProps);
         rows.push(
-          h(
-            Box,
-            { key: `vl-${rowIdx}`, ...interactProps },
-            h(Text, lineProps, line || ' ')
+          _cacheRow(sig, () =>
+            _cardFold && line
+              ? _cardRowNode(h, Box, Text, line, _cardFold, rowIdx, interactProps)
+              : h(Box, { key: `vl-${rowIdx}`, ...interactProps }, h(Text, lineProps, line || ' '))
           )
         );
         continue;
       }
       const seg = sliceLineForSelection(line, rowIdx, selection);
       if (!seg.highlighted) {
+        const sig = _rowSignature(line, rowIdx, lineProps, null, seg, interactProps);
         rows.push(
-          h(
-            Box,
-            { key: `vl-${rowIdx}`, ...interactProps },
-            h(Text, lineProps, seg.head || ' ')
+          _cacheRow(sig, () =>
+            h(
+              Box,
+              { key: `vl-${rowIdx}`, ...interactProps },
+              h(Text, lineProps, seg.head || ' ')
+            )
           )
         );
         continue;
@@ -250,13 +308,16 @@ function Viewport({
       // 三段 Text:前 / 高亮 / 后。**不能合并成一次 Text 加嵌套**,因为 ink 的
       // `inverse` 是整节点属性;唯一能做部分反色的方式是切节点。
       // 首尾两段继承本行角色样式(否则拖选经过用户消息时,底色会在选区两侧断掉)。
+      const sigHi = _rowSignature(line, rowIdx, lineProps, null, seg, interactProps);
       rows.push(
-        h(
-          Box,
-          { key: `vl-${rowIdx}`, ...interactProps },
-          h(Text, lineProps, seg.head),
-          h(Text, lineProps ? { ...lineProps, inverse: true } : { inverse: true }, seg.mid),
-          h(Text, lineProps, seg.tail)
+        _cacheRow(sigHi, () =>
+          h(
+            Box,
+            { key: `vl-${rowIdx}`, ...interactProps },
+            h(Text, lineProps, seg.head),
+            h(Text, lineProps ? { ...lineProps, inverse: true } : { inverse: true }, seg.mid),
+            h(Text, lineProps, seg.tail)
+          )
         )
       );
     }
@@ -471,12 +532,7 @@ function sliceLineForSelection(line, lineIdx, selection) {
  * @returns {number} 内容行数(≥1)
  */
 function viewportContentRows(height, totalLines, showIndicator = true) {
-  const h = Math.max(1, Math.floor(Number(height) || 1));
-  const t = Math.max(0, Math.floor(Number(totalLines) || 0));
-  if (showIndicator === false || t <= h) {
-    return h;
-  }
-  return Math.max(1, h - 1);
+  return _vpMetrics.viewportContentRows(height, totalLines, showIndicator);
 }
 
 /**
@@ -619,3 +675,5 @@ module.exports.viewportContentRows = viewportContentRows;
 module.exports.sliceLineForSelection = sliceLineForSelection;
 module.exports.linePropsAt = linePropsAt;
 module.exports.STICKY_BOTTOM = STICKY_BOTTOM;
+module.exports._rowRenderStats = _rowRenderStats;
+module.exports._resetRowRenderStats = _resetRowRenderStats;

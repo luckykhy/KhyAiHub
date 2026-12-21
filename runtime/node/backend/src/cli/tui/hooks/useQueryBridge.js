@@ -40,6 +40,7 @@ try {
 // short-circuiting unchanged updates) kills the adapterInfo identity-thrash that
 // drove a footer render storm. See footerStability.js header for the full root cause.
 const { buildTurnStatsLine } = require('../../turnStats');
+const _taskStatus = require('../taskStatus');
 // `khy resume` 的可见重放（文本 + 过程）。投影逻辑是纯叶子，与 Transcript 的
 // 持久化 timeline 适配共用同一真源；从 hooks/ 迁出以压回本文件的行数棘轮。
 const { buildResumedTranscript } = require('../persistedTimeline');
@@ -441,23 +442,29 @@ function _emitTurnCompleteNotification(startTime, info) {
   try {
     const o = info || {};
     const ok = o.ok !== false;
+    const _ms = Number.isFinite(Number(o.elapsedMs))
+      ? Number(o.elapsedMs)
+      : Date.now() - Number(startTime || Date.now());
     let title = o.title || '';
     let detail = o.detail || '';
     if (!title) {
-      const policy = require('../../../services/completionPushPolicy');
-      const msg = policy.buildCompletionPushMessage({
-        elapsedMs: Date.now() - Number(startTime || Date.now()),
-        ok,
-        summary: o.summary,
-      });
-      title = msg.title;
-      detail = msg.body;
+      const _ts = o.taskStatus || (ok ? 'succeeded' : 'failed');
+      title = _taskStatus.taskStatusLabel(_ts, o.errorCode) || (ok ? '✓ 本轮完成' : '✗ 本轮失败');
+    }
+    if (!detail) {
+      const sum = String(o.summary || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
+      detail = `耗时 ${_taskStatus.formatElapsed(_ms)}${sum ? ` · ${sum}` : ''}`;
     }
     require('../../../services/notificationPort').emitNotification({
       type: 'turn_complete',
       level: o.level || (ok ? 'info' : 'error'),
       title,
       detail,
+      taskStatus: o.taskStatus || '',
+      errorCode: o.errorCode || '',
     });
   } catch {
     /* notification is cosmetic; never throw from a completion path */
@@ -597,6 +604,8 @@ function useQueryBridge(hostHandlers = {}) {
   // so the spinner can show WHAT a stalled turn is actually waiting on.
   const [statusDetail, setStatusDetail] = useState('');
   const [turnStartedAt, setTurnStartedAt] = useState(null);
+  const [turnEndedAt, setTurnEndedAt] = useState(null);
+  const [lastOutcome, setLastOutcome] = useState(null);
   // 回合阶段快照（turnPhaseTracker）：等待输入→推理→执行工具→拿结果→判断完成→
   // 回到推理→完成 的用户可读阶段链。快照是 pure & total（无变化返回同一引用），
   // setTurnPhase 同引用时 React 跳过重渲染。
@@ -1710,6 +1719,8 @@ ${history}
       clearTimeout(doneTimerRef.current);
 
       setTurnStartedAt(startTime);
+      setTurnEndedAt(null);
+      setLastOutcome(null);
       // Claim this turn. `settled` flips once the turn reaches a terminal state;
       // safeSetStatus then ignores any late/stray stream events (e.g. a trailing
       // web-search `notice` emitted after the promise resolved) so they cannot
@@ -1769,7 +1780,7 @@ ${history}
       }
       setCompaction(null);
       setStreamingBoth(
-        { text: '', tools: [], thinking: '', timeline: [], selfRender: selfRenderRef.current },
+        { text: '', tools: [], thinking: '', timeline: [], selfRender: selfRenderRef.current, thinkingStartedAt: null },
         true
       );
       turnTimelineRef.current = []; // new turn → fresh whole-turn timeline accumulator
@@ -1913,14 +1924,24 @@ ${history}
           setStreamingBoth(null);
           setCompaction(null);
           settled = true;
+          const _localEndedAt = Date.now();
+          const _localElapsedMs = Math.max(0, _localEndedAt - Number(startTime || _localEndedAt));
+          setTurnEndedAt(_localEndedAt);
+          setLastOutcome({ status: _taskStatus.TASK_STATUS.SUCCEEDED, elapsedMs: _localElapsedMs, errorCode: '' });
           setStatus('done');
           if (spoken) {
             maybeSpeak(spoken);
           }
           bcast({ type: 'turn_complete' });
           _ringCompletionBellIfDue(startTime);
-          _pushCompletionIfDue(startTime, { ok: true, summary: spoken });
-          _emitTurnCompleteNotification(startTime, { ok: true, summary: spoken });
+          _pushCompletionIfDue(startTime, { ok: true, elapsedMs: _localElapsedMs, summary: spoken });
+          _emitTurnCompleteNotification(startTime, {
+            ok: true,
+            elapsedMs: _localElapsedMs,
+            taskStatus: _taskStatus.TASK_STATUS.SUCCEEDED,
+            errorCode: '',
+            summary: spoken,
+          });
           clearTimeout(doneTimerRef.current);
           const hasQueued = queueRef.current.length > 0;
           doneTimerRef.current = setTimeout(
@@ -2145,24 +2166,33 @@ ${history}
             }
           }
           bcast({ type: 'chunk_text', content: emitText });
-        } else if (chunk.type === 'thinking') {
+        } else if (
+          chunk.type === 'reasoning_delta' ||
+          (chunk.type === 'thinking' && !chunk.reasoningMirror)
+        ) {
+          // Reasoning channel: new canonical `reasoning_delta` event, plus the
+          // legacy `thinking` chunk from adapters that have not migrated yet.
+          // `reasoningMirror` is the legacy duplicate emitted alongside
+          // reasoning_delta — skip it so the text is not appended twice.
+          const thinkText = chunk.reasoning || chunk.text || '';
           // Mark the start of a thinking run on its first chunk (real wall-clock),
           // so the duration stamped when the run ends reflects actual elapsed time.
-          if (thinkingRunStartRef.current == null && (chunk.text || '')) {
+          if (thinkingRunStartRef.current == null && thinkText) {
             thinkingRunStartRef.current = Date.now();
           }
           setStreamingBoth((s) =>
             s
               ? {
                   ...s,
-                  thinking: s.thinking + (chunk.text || ''),
+                  thinking: s.thinking + thinkText,
+                  thinkingStartedAt: s.thinkingStartedAt == null ? Date.now() : s.thinkingStartedAt,
                   // Also record into the timeline so the thinking is committed to
                   // scrollback (rendered folded by the transcript), not lost on finalize.
-                  timeline: tlAppendThinking(s.timeline || [], chunk.text || ''),
+                  timeline: tlAppendThinking(s.timeline || [], thinkText),
                 }
               : s
           );
-          bcast({ type: 'chunk_thinking', content: chunk.text || '' });
+          bcast({ type: 'chunk_thinking', content: thinkText });
         } else if (chunk.type === 'tool_use') {
           safeSetStatus('tool');
           // The suspected tag turned out to be a real tool call (or the segment
@@ -2325,7 +2355,11 @@ ${history}
           } else {
             safeSetStatus(chunk.phase || idlePhase());
           }
-          safeSetDetail(chunk.message || chunk.text || chunk.content);
+          const _chunkText = String(chunk.message || chunk.text || chunk.content || '').trim();
+          if (/^⚠ .+ → 切换到 /.test(_chunkText)) {
+            setMessages((m) => [...m, { role: 'notice', content: _chunkText, timestamp: Date.now() }]);
+          }
+          safeSetDetail(_chunkText || chunk.message || chunk.text || chunk.content);
         } else if (chunk.type === 'assistant_message') {
           // 用户可见的中间消息(如视觉路由说明:文本模型先说明「我无法识别图片,正在调用视觉模型」)。
           // 这是 khy 在回合中对用户说的一句话 → 提交为一条独立的 assistant 消息行,渲染进 scrollback,
@@ -2427,6 +2461,24 @@ ${history}
           setMessages((m) => [...m, { role: 'notice', content: String(detailText), timestamp: Date.now() }]);
           return;
         }
+        // 模型切换/替换告知：网关的 buildFailoverNotice / buildSubstitutionNotice 只经
+        // onStatus 发一帧，落到 safeSetDetail 后下一事件即覆盖 → 用户看不到「换了模型」。
+        // 落成持久 notice 并进通知收件箱，不再静默切换。
+        if (detailText && /^(已从 .+ 切换到 .+|注意:\s*本次实际由.+)/.test(String(detailText).trim())) {
+          const _switchText = String(detailText).trim();
+          setMessages((m) => [...m, { role: 'notice', content: _switchText, timestamp: Date.now() }]);
+          try {
+            require('../../../services/notificationPort').emitNotification({
+              type: 'model_switch',
+              level: 'warn',
+              title: '模型已切换',
+              detail: _switchText,
+            });
+          } catch {
+            /* 通知端口是可选副作用 */
+          }
+          return;
+        }
         // 记忆召回「过程态」([DESIGN-MEM-008])：TUI 忙碌行由 status(+detail) 驱动，这里把
         // 阶段切到 'memory-recall' ⇒ 忙碌行显示「正在回忆相关记忆…」。标签真源在
         // appHostHelpers._getStatusLabel；deriveLiveActivity 对该阶段返回 ''（保持裸标签，
@@ -2504,6 +2556,35 @@ ${history}
             (req && req.requestId) ||
             (r && r.requestId) ||
             `ctrl-${Date.now()}-${Math.floor(startTime % 100000)}`;
+          // YOLO mode auto-approves external delegation instead of showing the
+          // request + approval pair: keep exactly one quiet gray notice. Without
+          // this the gateway asks the user in yolo mode too and the transcript
+          // shows "⚠ 需要授权" followed by "✓ 已批准".
+          if (/^external_delegation$/i.test(String(tool || ''))) {
+            let _isYolo = String(options.permissionMode || '').toLowerCase() === 'bypass';
+            if (!_isYolo) {
+              try {
+                _isYolo =
+                  require('../../../services/permissionStore').getProfile() === 'yolo';
+              } catch {
+                _isYolo = false;
+              }
+            }
+            if (_isYolo) {
+              try {
+                require('../../../services/notificationPort').emitNotification({
+                  type: 'approval',
+                  level: 'info',
+                  title: '✓ 已批准 · external_delegation',
+                  detail: 'yolo 自动批准',
+                });
+              } catch {
+                /* notification port is optional */
+              }
+              resolve('always');
+              return;
+            }
+          }
           // 会话内同类权限压缩（T-045）：门控 KHY_TUI_PERMISSION_COMPACT 默认开。
           // 同 (level:action:scope) 第二次起 → notice 记录降为信任回执、overlay 卡
           // 压成单行确认（旗标挂内层 request 副本，PermissionsPrompt 只见那一份）。
@@ -3004,10 +3085,20 @@ ${history}
               setStreamingBoth(null);
               setCompaction(null);
               settled = true;
+              const _keyEndedAt = Date.now();
+              const _keyElapsedMs = Math.max(0, _keyEndedAt - Number(startTime || _keyEndedAt));
+              setTurnEndedAt(_keyEndedAt);
+              setLastOutcome({ status: _taskStatus.TASK_STATUS.SUCCEEDED, elapsedMs: _keyElapsedMs, errorCode: '' });
               setStatus('done');
               bcast({ type: 'turn_complete' });
               _ringCompletionBellIfDue(startTime);
-              _emitTurnCompleteNotification(startTime, { ok: true, summary: _body });
+              _emitTurnCompleteNotification(startTime, {
+                ok: true,
+                elapsedMs: _keyElapsedMs,
+                taskStatus: _taskStatus.TASK_STATUS.SUCCEEDED,
+                errorCode: '',
+                summary: _body,
+              });
               clearTimeout(doneTimerRef.current);
               const _hasQueued = queueRef.current.length > 0;
               doneTimerRef.current = setTimeout(
@@ -3061,10 +3152,20 @@ ${history}
               setStreamingBoth(null);
               setCompaction(null);
               settled = true;
+              const _envEndedAt = Date.now();
+              const _envElapsedMs = Math.max(0, _envEndedAt - Number(startTime || _envEndedAt));
+              setTurnEndedAt(_envEndedAt);
+              setLastOutcome({ status: _taskStatus.TASK_STATUS.SUCCEEDED, elapsedMs: _envElapsedMs, errorCode: '' });
               setStatus('done');
               bcast({ type: 'turn_complete' });
               _ringCompletionBellIfDue(startTime);
-              _emitTurnCompleteNotification(startTime, { ok: true, summary: _body });
+              _emitTurnCompleteNotification(startTime, {
+                ok: true,
+                elapsedMs: _envElapsedMs,
+                taskStatus: _taskStatus.TASK_STATUS.SUCCEEDED,
+                errorCode: '',
+                summary: _body,
+              });
               clearTimeout(doneTimerRef.current);
               const _hasQueued = queueRef.current.length > 0;
               doneTimerRef.current = setTimeout(
@@ -3430,6 +3531,10 @@ ${history}
               reply: loopResult.finalResponse,
               provider: loopResult.provider,
               tokenUsage: loopResult.tokenUsage,
+              thinking: loopResult.thinking || null,
+              reasoning: loopResult.reasoning || loopResult.thinking || null,
+              reasoningTokens: Number(loopResult.reasoningTokens) || 0,
+              reasoningUnreturned: loopResult.reasoningUnreturned === true,
               // Authoritative per-turn tool ledger — the turn-stats line below and
               // the persisted `_toolCalls` distillation both read it from `result`.
               toolCallLog: loopResult.toolCallLog,
@@ -3443,6 +3548,24 @@ ${history}
               absoluteLimit: loopResult.absoluteLimit === true,
               loopIterations: Number(loopResult.iterations || 0),
               loopElapsedMs: Number(loopResult.maxElapsedMs || 0), routeFact: loopResult.routeFact || null,
+              // Propagate the loop's terminal failure/partial metadata so the
+              // TaskStatus single source does not fall through to "✓ 本轮完成"
+              // on turns whose main-area text is a failure (attachment failure,
+              // gateway error raised inside the tool loop, cancelled, partial).
+              ...(loopResult.errorType && !loopResult.recoveredFromInterruptedChannel
+                ? { errorType: loopResult.errorType }
+                : {}),
+              ...(loopResult.taskStatus ? { taskStatus: loopResult.taskStatus } : {}),
+              ...(loopResult.cancelled ? { cancelled: true } : {}),
+              ...(loopResult.partial === true || loopResult.taskStatus === 'partial' ? { partial: true } : {}),
+              ...(loopResult.resumable != null ? { resumable: loopResult.resumable } : {}),
+              ...(loopResult.continueHint ? { continueHint: loopResult.continueHint } : {}),
+              ...(loopResult.error_code ? { error_code: loopResult.error_code } : {}),
+              ...(loopResult.attribution ? { attribution: loopResult.attribution } : {}),
+              ...(loopResult.failureCode ? { failureCode: loopResult.failureCode } : {}),
+              ...(loopResult.failureEnvelope ? { failureEnvelope: loopResult.failureEnvelope } : {}),
+              ...(loopResult.failureDetails ? { failureDetails: loopResult.failureDetails } : {}),
+              ...(loopResult.error ? { error: loopResult.error } : {}),
             };
             // 诚实告知：这一轮是被上限/超时截断的，而不是任务做完了。
             // 走既有 notice 渲染路径（同文件 :2985 的先例），不新造消息类型。
@@ -3495,10 +3618,56 @@ ${history}
         // the final commit both see the complete text.
         flushPendingTag();
         const live = liveRef.current || {};
+        // 网关失败会被包装成正常 resolve 的 reply（失败卡/信封文本）而不是抛错。这种
+        // 回合不是成功：通知不能报「✓ 任务已完成」，统计行也不该带 ✓。判据在 finalize
+        // 之前就要就位（turn-stats 在收尾通知之前组装）。
+        const _turnEndedAt = Date.now();
+        const _turnElapsedMs = Math.max(0, _turnEndedAt - Number(startTime || _turnEndedAt));
+        const _derivedOutcome = result ? _taskStatus.deriveOutcomeStatus({ result }) : null;
+        const _turnOutcomeStatus = _derivedOutcome || 'succeeded';
+        const _turnFailed =
+          _turnOutcomeStatus === 'failed' ||
+          _turnOutcomeStatus === 'cancelled' ||
+          _turnOutcomeStatus === 'partial';
+        const _turnErrorCode = _turnFailed ? _taskStatus.outcomeErrorCode({ result }) : '';
+        const _backendReasoning = String(
+          (result && (result.reasoning || result.thinking)) || ''
+        ).trim();
+        const _backendReasoningTokens = Number(result && result.reasoningTokens) || 0;
+        const _backendReasoningUnreturned =
+          !!(result && result.reasoningUnreturned === true) ||
+          (_backendReasoningTokens > 0 && !_backendReasoning);
+        // A non-streaming adapter (or a channel whose thinking chunks were
+        // dropped) returns the reasoning only on the result payload. Seed the
+        // live timeline with it before the final drain so the committed
+        // assistant message carries a ThinkCard instead of the false
+        // "该模型不输出思考链" line.
+        if (_backendReasoning) {
+          const _liveTl = (live && Array.isArray(live.timeline) && live.timeline) || [];
+          const _streamedSomething =
+            _liveTl.length > 0 || !!String((live && live.text) || '').trim();
+          const _hasLiveThinking = _liveTl.some(
+            (e) => e && e.type === 'thinking' && typeof e.text === 'string' && e.text.trim()
+          );
+          // Only seed the live timeline when something was actually streamed.
+          // A pure non-streaming adapter has an empty timeline — the fallback
+          // commit below builds [thinking, text] itself; seeding here would
+          // drain a text-less message and skip the final reply.
+          if (_streamedSomething && !_hasLiveThinking) {
+            liveRef.current = {
+              ...live,
+              timeline: [..._liveTl, { type: 'thinking', text: _backendReasoning }],
+            };
+          }
+        }
         const meta = {
           provider: result?.provider,
           adapter: result?.adapter,
           tokenUsage: result?.tokenUsage,
+          reasoning: _backendReasoning || null,
+          reasoningTokens: _backendReasoningTokens,
+          reasoningUnreturned: _backendReasoningUnreturned,
+          thinking: _backendReasoning || null,
         };
         flushPendingOutcome({ terminal: true, salvaged: _loopSalvaged });
         // Drain whatever remains of the turn (the final open text segment + any
@@ -3535,13 +3704,17 @@ ${history}
           const finalText = live.text || (result && (result.reply || result.text)) || '';
           if (finalText) {
             committedTurnRef.current = true;
+            const _fallbackTimeline = [
+              ...(_backendReasoning ? [{ type: 'thinking', text: _backendReasoning }] : []),
+              { type: 'text', text: finalText },
+            ];
             setMessages((m) => {
               return [
                 ...m,
                 {
                   role: 'assistant',
                   content: finalText,
-                  timeline: [{ type: 'text', text: finalText }],
+                  timeline: _fallbackTimeline,
                   selfRender: selfRenderRef.current,
                   ...meta,
                   timestamp: Date.now(),
@@ -3573,25 +3746,6 @@ ${history}
         // 用户读到的收尾是"一堆内部机制在解释自己，最后一行才说这轮完了"。
         // 改为先落统计行，再把机器噪音排在它后面——答案之后第一眼就是"这轮结束"。
         // 只挪 setMessages 的先后，不改任何数据、不改任何判据。
-        try {
-          const _statsLine = buildTurnStatsLine({
-            elapsedMs: Date.now() - Number(startTime || Date.now()),
-            tokens: _statsTokens,
-            toolCount: Array.isArray(result && result.toolCallLog) ? result.toolCallLog.length : 0,
-          });
-          if (_statsLine) {
-            setMessages((m) => [
-              ...m,
-              { role: 'turn-stats', content: _statsLine, timestamp: Date.now() },
-            ]);
-          }
-        } catch {
-          /* 统计行是 display-only 装饰，失败不影响回合收尾 */
-        }
-        // 机器噪音（级联 / bandit / 仪式链过程披露）排在统计行之后。
-        setMessages((m) => _plNotice(_withCascadeNotice(dedupAdjacentAssistantBursts(m, process.env), result), processLedgerRef.current));
-        // Record context occupancy from the turn's reported usage so the footer
-        // shows a real fill percentage instead of a hardcoded 0%.
         const usage = result && result.tokenUsage;
         let _turnTokens = 0; // 总量(输入+输出)= 门控关时占用/统计行的回退口径
         if (usage && typeof usage === 'object') {
@@ -3611,6 +3765,36 @@ ${history}
         // CC 后端口径对齐:回合统计行的 token 走 pickTurnStatsTokens —— CC REPL.tsx:3762 用
         // `getTurnOutputTokens()`(仅输出增量),不是输入+输出总量。门控见该纯助手。
         const _statsTokens = pickTurnStatsTokens(usage, _turnTokens);
+        try {
+          const _statsLine = _turnFailed
+            ? null
+            : buildTurnStatsLine({
+                elapsedMs: _turnElapsedMs,
+                tokens: _statsTokens,
+                toolCount: Array.isArray(result && result.toolCallLog) ? result.toolCallLog.length : 0,
+              });
+          if (_statsLine) {
+            setMessages((m) => [
+              ...m,
+              { role: 'turn-stats', content: _statsLine, timestamp: Date.now() },
+            ]);
+          }
+        } catch {
+          /* 统计行是 display-only 装饰，失败不影响回合收尾 */
+        }
+        // 过程折叠行读同一回合结果（请求步 / 选中通道 / 耗时）
+        if (processLedgerRef.current && typeof processLedgerRef.current === 'object') {
+          processLedgerRef.current.turnOutcome = {
+            status: _turnOutcomeStatus,
+            code: _turnErrorCode,
+            rawStatus: (result && (result.errorType || result.errorStatus)) || '',
+            elapsedMs: _turnElapsedMs,
+            adapter: (result && (result.actualAdapter || result.adapter || result.provider)) || '',
+            model: (result && result.model) || '',
+          };
+        }
+        // 机器噪音（级联 / bandit / 仪式链过程披露）排在统计行之后。
+        setMessages((m) => _plNotice(_withCascadeNotice(dedupAdjacentAssistantBursts(m, process.env), result), processLedgerRef.current));
         // 回合统计行已在此前落过（T-046：紧贴答案，排在机器噪音之前）。此处不再重复追加
         // —— 同一行出两次比顺序错更糟。持久化用的 elapsedMs 仍就地取，与统计行同源。
         // Persist the turn's structured data onto the authoritative history's
@@ -3625,7 +3809,7 @@ ${history}
             toolCallLog: Array.isArray(result && result.toolCallLog)
               ? result.toolCallLog
               : undefined,
-            elapsedMs: Date.now() - Number(startTime || Date.now()),
+            elapsedMs: _turnElapsedMs,
             tokens: _turnTokens,
           });
           if (artifacts && Object.keys(artifacts).length > 0) {
@@ -3698,20 +3882,32 @@ ${history}
         setStreamingBoth(null);
         setCompaction(null);
         settled = true;
+        setTurnEndedAt(_turnEndedAt);
+        setLastOutcome({
+          status: _turnOutcomeStatus,
+          result: result && typeof result === 'object' ? result : null,
+          elapsedMs: _turnElapsedMs,
+          errorCode: _turnErrorCode,
+        });
         setStatus('done');
-        _lastCompletionMsRef.current = Date.now(); // 久别重返：记回合完成墙钟
+        _lastCompletionMsRef.current = _turnEndedAt; // 久别重返：记回合完成墙钟
         // Voice mode (/voice): speak the verbatim assistant reply (the same text
         // precedence used for commit — streamed text wins, reply payload backs it).
         maybeSpeak(live.text || (result && (result.reply || result.text)) || '');
         bcast({ type: 'turn_complete' });
         _ringCompletionBellIfDue(startTime);
+        const _replyText = live.text || (result && (result.reply || result.text)) || '';
         _pushCompletionIfDue(startTime, {
-          ok: true,
-          summary: live.text || (result && (result.reply || result.text)) || '',
+          ok: !_turnFailed,
+          elapsedMs: _turnElapsedMs,
+          summary: _replyText,
         });
         _emitTurnCompleteNotification(startTime, {
-          ok: true,
-          summary: live.text || (result && (result.reply || result.text)) || '',
+          ok: !_turnFailed,
+          elapsedMs: _turnElapsedMs,
+          taskStatus: _turnOutcomeStatus,
+          errorCode: _turnErrorCode,
+          summary: _replyText,
         });
         // ── Auto-RedPass：bypass 模式下被拒绝，最多破甲 2 轮 ──
         if (options.permissionMode === 'bypass' && options.autoRedPass) {
@@ -4005,7 +4201,27 @@ ${history}
         const aborted = err?.name === 'AbortError' || controller.signal.aborted;
         settled = true;
         setStatus('idle');
-        _lastCompletionMsRef.current = Date.now(); // 久别重返：出错/取消也算回合收尾（缓存同样凉）
+        const _catchEndedAt = Date.now();
+        const _catchElapsedMs = Math.max(0, _catchEndedAt - Number(startTime || _catchEndedAt));
+        const _catchStatus =
+          _taskStatus.resolveTaskStatus({
+            streaming: false,
+            status: 'idle',
+            outcome: { aborted, error: err, elapsedMs: _catchElapsedMs },
+          }) || 'failed';
+        const _catchCode =
+          _catchStatus === 'cancelled'
+            ? 'user_cancelled'
+            : _taskStatus.outcomeErrorCode({ aborted, error: err, elapsedMs: _catchElapsedMs });
+        setTurnEndedAt(_catchEndedAt);
+        setLastOutcome({
+          status: _catchStatus,
+          error: err,
+          aborted,
+          elapsedMs: _catchElapsedMs,
+          errorCode: _catchCode,
+        });
+        _lastCompletionMsRef.current = _catchEndedAt; // 久别重返：出错/取消也算回合收尾（缓存同样凉）
         if (!aborted) {
           // Classify the error for a specific, actionable message
           const errorMsg = _classifyStreamError(
@@ -4022,6 +4238,9 @@ ${history}
           _emitTurnCompleteNotification(startTime, {
             ok: false,
             level: 'error',
+            elapsedMs: _catchElapsedMs,
+            taskStatus: _catchStatus,
+            errorCode: _catchCode,
             summary: errorMsg,
           });
         } else {
@@ -4038,8 +4257,10 @@ ${history}
           _emitTurnCompleteNotification(startTime, {
             ok: false,
             level: 'warn',
-            title: '回合已中断',
-            detail: '本轮已被用户取消。',
+            elapsedMs: _catchElapsedMs,
+            taskStatus: _catchStatus,
+            errorCode: _catchCode,
+            summary: '已取消',
           });
         }
         bcast({ type: 'turn_complete' });
@@ -4410,11 +4631,26 @@ ${history}
             ? { correlationId: answer.correlationId } : {}),
         });
       }
-      // Persist the decision / question+answer into committed history so it stays
-      // visible in scrollback after the overlay clears.
+      // Persist the question+answer into committed history; approval decisions
+      // are routed to the sidebar notification port instead of the message
+      // stream (上一轮约定：授权回执不进消息流).
       const record = buildDecisionRecord(req, answer, Date.now());
-      if (record) {
+      if (record && record.role === 'qa') {
         setMessages((m) => [...m, record]);
+      } else if (record) {
+        try {
+          const _card = require('../systemEvents').buildDecisionCardText(record);
+          require('../../../services/notificationPort').emitNotification({
+            type: 'approval_resolved',
+            level: record.decision === 'deny' ? 'warn' : 'info',
+            title: _card,
+            detail: '',
+            taskStatus: '',
+            timestamp: Date.now(),
+          });
+        } catch {
+          /* fail-soft: never break resolveControl on notification failure */
+        }
       }
       setControlRequest(null);
     },
@@ -4538,6 +4774,15 @@ ${history}
     contextPlan,
     controlRequest,
     turnStartedAt,
+    turnEndedAt,
+    taskStatus: _taskStatus.resolveTaskStatus({
+      status,
+      streaming,
+      controlRequest,
+      outcome: lastOutcome,
+    }),
+    pendingPermission: !!controlRequest,
+    lastOutcome,
     adapterInfo,
     contextTokens,
     turnFailureAt,
@@ -4595,9 +4840,12 @@ function _withCascadeNotice(messages, result) {
       formatCascadeFailureNotice,
       formatBanditNotice,
     } = require('../../../services/gateway/routeFact');
+    // 网关失败已由固定失败块（本轮未成功 · 分类…）在回复正文里承载，不再叠加
+    // 一条口径更弱的「因 cancelled 未成功」notice 造成主区自相矛盾。
+    const _hasTaskFailureBlock = !!(result && typeof result === 'object' && (result.taskErrorClass || result.failureEnvelope || result.failureCode));
     const texts = [
       formatCascadeNotice(fact),
-      formatCascadeFailureNotice(fact),
+      _hasTaskFailureBlock ? '' : formatCascadeFailureNotice(fact),
       formatBanditNotice(fact),
     ].filter(Boolean);
     if (texts.length === 0) return list;

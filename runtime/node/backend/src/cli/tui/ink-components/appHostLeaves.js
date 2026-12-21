@@ -239,7 +239,7 @@ function _pickCurrentTaskLine(lines, taskLineStatus) {
  * 直接打有两条取死路 —— ① ink 的 patchConsole 每拦一次 console.log 就重画整帧
  * （writeToStdout → log.clear + 写行 + restoreLastOutput），一行输出花掉约 5 个
  * 屏幕行，/help 百行输出 ≈300 行瞬间滚光；② 命令收尾那一帧以换行收尾，屏幕整体
- * 上滚把输出顶出视口，而 TUI 在备用缓冲区（KHY_ALT_SCREEN 默认开）里滚出去即
+ * 上滚把输出顶出视口，而 TUI 在备用缓冲区（KHY_ALT_SCREEN 显式开启时）里滚出去即
  * 永久消失。/model 不受影响是它走原生 ModelPicker 覆盖层，从不往终端打。
  * 修法与仓内既有范式同源：tuiCommandReports.dispatchNativeCommand（/cost、
  * /usage、/stats、/scan…）就是收行 → notice → transcript。

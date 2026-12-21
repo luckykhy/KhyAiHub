@@ -38,13 +38,20 @@ try {
 } catch {
   _processDisclosure = null;
 }
+let _notificationDisplay;
+try {
+  _notificationDisplay = require('../notificationDisplay');
+} catch {
+  _notificationDisplay = null;
+}
 
 // 看板侧状态符号/颜色(确认规格):待办 灰 ○、进行中 高亮 ●、完成 绿 ✓。
 // error 是 khy 额外状态,保留 ✗ 红(失败必须被看见,绝不静默归错类)。
 // TASK_GLYPH 是「任务行状态色映射」单一真源,formatTaskLine 引用它,状态配色绝不散落为字面量。
+// 任务三态：✗ 失败 / ◐ 进行中或待办 / ✓ 完成（阶段 3 规范）。
 const TASK_GLYPH = {
-  pending: { icon: '○', color: 'gray' },
-  in_progress: { icon: '●', color: 'cyan', bold: true },
+  pending: { icon: '◐', color: 'gray' },
+  in_progress: { icon: '◐', color: 'cyan', bold: true },
   completed: { icon: '✓', color: 'green' },
   error: { icon: '✗', color: 'red' },
 };
@@ -123,7 +130,7 @@ function formatTaskLine(line, ordinal, t) {
     return { text: t(`${ordinal}. ${raw}`) };
   }
   const glyph = TASK_GLYPH[status];
-  const title = raw.replace(/^[✓→✗○]\s*/, '');
+  const title = raw.replace(/^[✓◐→✗○●]\s*/, '');
   return {
     text: t(`${ordinal}. ${glyph.icon} ${title}`),
     color: glyph.color,
@@ -213,7 +220,7 @@ function buildSidebarLines(props = {}) {
       const status = taskLineStatus(currentRaw);
       if (status) {
         const glyph = TASK_GLYPH[status];
-        const title = currentRaw.replace(/^[✓→✗○]\s*/, '');
+        const title = currentRaw.replace(/^[✓◐→✗○●]\s*/, '');
         lines.push({ text: t('当前'), bold: true });
         lines.push({ text: t(`${glyph.icon} ${title}`), color: glyph.color, bold: !!glyph.bold });
       } else {
@@ -335,7 +342,15 @@ function buildSidebarLines(props = {}) {
     // 4. Recent notifications (notificationPort entries). Malformed entries
     //    (non-object / empty title+detail) are skipped honestly; an empty
     //    result renders nothing (same contract as tools/queue above).
-    const rawNotifications = Array.isArray(props.notifications) ? props.notifications : [];
+    let rawNotifications = Array.isArray(props.notifications) ? props.notifications : [];
+    if (_notificationDisplay && typeof _notificationDisplay.arrangeNotifications === 'function') {
+      try {
+        const _arranged = _notificationDisplay.arrangeNotifications(rawNotifications);
+        if (Array.isArray(_arranged)) rawNotifications = _arranged;
+      } catch {
+        /* presentation order is best-effort */
+      }
+    }
     const notifyEntries = rawNotifications.filter((n) => {
       if (!n || typeof n !== 'object') {
         return false;

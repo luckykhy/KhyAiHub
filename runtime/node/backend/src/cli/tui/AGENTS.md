@@ -488,6 +488,7 @@ const isCcMode = process.env.KHY_CC_TUI === '1';
 | `KHY_CC_COLORS` | 跟随主开关 | 主题色 |
 | `KHY_CC_SIDEBAR` | 跟随主开关 | 右侧看板 |
 | `KHY_CC_HELP` | 跟随主开关 | 帮助菜单 |
+| `KHY_MENU_PANEL` | **开** | `/` 菜单形态：**开** = 命令面板（按类目分组 + 顶部「最近使用」+ 四列固定布局 + 无分页 + 选中行浅灰底）；显式 `0`/`false`/`off`/`no` → 回退改造前的「模糊匹配候选列表」，逐字节不变。门控真源 `cli/tui/commandPanelModel.js::panelEnabled`，数据侧分流在 `cli/tui/hooks/useCompletions.js::computeSlash`，渲染侧分流在 `cli/tui/ink-components/CompletionMenu.js`（有 `panelRows` 即面板路）。键盘语义（←/→ 分组跳转、Enter 先补全后执行、Esc 先清空过滤）只在面板路生效 |
 | `KHY_CC_VIEW_STACK` | 开（CC 视图栈命令面板） | CC 模式命令面板走 `CcViewStack.CcCommandPalette`（[DESIGN-ARCH-085] §1 子视图）；显式 `0` → 回退 `CcFuzzyPicker` 逐字节不变 |
 | `KHY_CC_COPY_TOAST` | 开（CC 规范文案） | 复制/Toast 微交互反馈格式；显式 `0` → 中文旧文案逐字节回退（[DESIGN-ARCH-087] §1/§3） |
 | `KHY_INLINE_TRANSCRIPT` | 开 | 转录由**应用内 Viewport** 承载（可滚、不被 fullscreen 清屏擦掉）；显式 `0` → 回退「整段转录走 `<Static>`」，逐字节与修改前一致。**备用缓冲区下建议保持开**（见 §0.9.2） |
@@ -495,7 +496,7 @@ const isCcMode = process.env.KHY_CC_TUI === '1';
 | `KHY_MOUSE_BUTTONS` | 未设（旧版布尔覆写） | **优先于 `KHY_MOUSE` 档位**：`1`/`true`/`on`/`yes` 强制开点击层；`0`/`false`/`off`/`no` 强制关（等价 `off` 档） |
 | `KHY_MOUSE_HOVER` | 仅 `full` 档默认开 | 悬停追踪（1003）独立门控。1003 是 60~120Hz 事件洪流且**必然**吞掉拖选 —— 只在明确需要悬停高亮时开 |
 | `KHY_MOUSE_WHEEL` | 开 | 滚轮驱动应用内视口（`onWheel`）；显式 `0` → 回退「交还终端原生滚动」。⚠ **只在主屏幕下有意义** —— 备用缓冲区没有回滚缓冲，交还终端会被合成为 ↑/↓ → 变成输入历史回溯（见 §0.9.3） |
-| `KHY_ALT_SCREEN` | legacy 开 / CC 模式关 | 备用缓冲区（1049h）：legacy 模式默认开（退出时恢复原终端内容，防残影）；CC 模式（`KHY_CC_TUI=1`）默认关，让原生回滚正常工作 |
+| `KHY_ALT_SCREEN` | 默认关 | 备用缓冲区（1049h）：显式 `1`/`true`/`on`/`yes` 开启真全屏，退出时恢复原终端内容；默认终端模式留在主屏，保留原生拖选/终端回滚。⚠ 本表旧版写「legacy 开」已随 2026-12 默认终端模式裁决失效 |
 | `KHY_SELECT` | **开** | **应用内自绘选择总闸**。开 → 接管拖选：开 1002（替换 1000）收位移、Viewport 反色画选区、松手写剪贴板。显式 `0` → 逐字节回退旧行为。⚠ 开它意味着**替换**终端原生拖选 —— 这是为「备屏下原生拖选本就被鼠标追踪吃掉」付出的对称代价（[DESIGN-ARCH-119] §4.2） |
 | `KHY_SELECT_CLIP` | 开 | 松手自动写剪贴板（`utils/ccClipboard.writeClipboard`）；显式 `0` → 能选中能看但**不自动复制**（仍可走既有 Ctrl+C 路径） |
 | `KHY_SELECT_DRAG` | 开 | 1002 拖动位移追踪；显式 `0` → 只认按下/松开两点式选择（不跟手）。**诊断用**：用于区分「1002 没收到位移」与「选区模型算错」 |

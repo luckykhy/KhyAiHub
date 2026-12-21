@@ -283,7 +283,7 @@ function createRunApiKeyConfig(getContext) {
     }
 
     if (top.action === 'advanced') {
-      push('notice', '「高级网关配置」暂需经典模式：请退出后用 KHY_FULL_TUI=0 khy 运行 /apikey。');
+      push('notice', '「高级网关配置」暂不支持于全屏界面：请退出后运行 KHY_PLAIN=1 khy /apikey。');
       return;
     }
 

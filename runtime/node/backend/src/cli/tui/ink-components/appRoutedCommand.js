@@ -273,7 +273,7 @@ function createRoutedCommand(getContext) {
           ...m,
           {
             role: 'notice',
-            content: `「${unsupported}」暂需经典模式：请退出后用 KHY_FULL_TUI=0 khy 运行此命令。`,
+            content: `「${unsupported}」暂不支持于全屏界面：请退出后运行 KHY_PLAIN=1 khy 执行此命令。`,
             timestamp: Date.now(),
           },
         ]);
@@ -287,7 +287,7 @@ function createRoutedCommand(getContext) {
       // console.log 就重画整帧（writeToStdout → log.clear + 写行 +
       // restoreLastOutput），一行输出花掉约 5 个屏幕行，/help 百行输出 ≈300 行
       // 瞬间滚光；② 命令收尾那一帧以换行收尾，屏幕整体上滚 2 行把输出顶出视口，
-      // 而 TUI 跑在备用缓冲区（KHY_ALT_SCREEN 默认开）里，滚出去即永久消失。
+      // 而 TUI 跑在备用缓冲区（KHY_ALT_SCREEN 显式开启时）里，滚出去即永久消失。
       // /model 从来不受影响：它走原生 ModelPicker 覆盖层，从不往终端打。
       // 收集式把命令输出收成一条 role:'notice' 落进 transcript —— 与
       // tuiCommandReports.dispatchNativeCommand（/cost、/usage、/stats、/scan…）

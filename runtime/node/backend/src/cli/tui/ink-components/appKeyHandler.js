@@ -862,6 +862,74 @@ function createAppKeyHandler(getContext) {
         }
       }
       if (menu.active) {
+        // ── 命令面板路（门控 KHY_MENU_PANEL，默认开）────────────────────────
+        // 面板没有分页、没有「第 N 页」，键盘语义与旧的候选列表路不同：
+        //   · ← / → = 分组跳转（不是翻页）；PageUp/PageDown = 整组
+        //   · Enter = 命令名没写全时**先补全**到高亮项，再按一次才执行
+        //   · Esc   = 先清空过滤词（退回首页），再按一次才关菜单
+        //   · Tab   = 参数提示模式下循环枚举值
+        //
+        // 决策在纯函数里（commandPanelKeys.js）—— 真 App（App.js 的内联按键
+        // 处理）与本模块共用同一份，两处不会漂。门控关 → 动作恒为 null →
+        // 下面每一条都不走，旧路径逐字节不变。
+        const _panelAction = (() => {
+          try {
+            return require('../commandPanelKeys').panelKeyAction({
+              menu,
+              menuValue,
+              key,
+              selectedIndex,
+            });
+          } catch {
+            return null;
+          }
+        })();
+        if (_panelAction) {
+          const _act = _panelAction.type;
+          if (_act === 'jumpGroup') {
+            // 落值用函数式更新（拿得到最新索引）：同包连按两键时闭包里的
+            // selectedIndex 还没提交（BUG-64 的成因）。
+            setSelectedIndex((i) => {
+              const t = require('../commandPanelModel').jumpGroup(menu.panelRows, i, _panelAction.dir);
+              return t >= 0 ? t : i;
+            });
+            return;
+          }
+          if (_act === 'cycle') {
+            setSelectedIndex((i) => (i + 1) % menu.items.length);
+            return;
+          }
+          if (_act === 'complete') {
+            const _item = menu.items[selectedIndex] || menu.items[0];
+            const { text, offset: off } = applyCompletion(menuValue, menu, _item);
+            textInput.setText(text, off);
+            setDismissedFor(null);
+            return;
+          }
+          if (_act === 'execute') {
+            const _item = menu.items[selectedIndex] || menu.items[0];
+            const _value = _panelAction.value || (_item && _item.value);
+            if (!_value) return;
+            const _target = _panelAction.value
+              ? { value: _panelAction.value, label: _panelAction.value }
+              : _item;
+            if (menu.kind === 'slash' && openParamPanel(_value, menuValue)) {
+              textInput.setText('', 0);
+              return;
+            }
+            acceptCompletionItem(menu, _target, menuValue);
+            return;
+          }
+          if (_act === 'clearFilter') {
+            textInput.setText('/', 1);
+            setDismissedFor(null);
+            return;
+          }
+          if (_act === 'close') {
+            setDismissedFor(menuValue);
+            return;
+          }
+        }
         // 页大小向账本要（`_completionPerPageRef`，由 `perPageFor(maxRows)` 写入）：
         // 写死 10 时矮屏一页只画 2 条，按 PageDown 会翻到框外去(BUG-60 高度分支)。
         const ITEMS_PER_PAGE =
@@ -882,6 +950,7 @@ function createAppKeyHandler(getContext) {
           return;
         }
         // PageUp/PageDown — 整页移动高亮（落在目标页第一条，与改前一致）
+        // 面板路的 PageUp/PageDown 已被上面的「整组」接管（面板没有页）。
         if (key.pageUp && totalPages > 1) {
           setSelectedIndex((i) => Math.max(0, Math.floor(i / ITEMS_PER_PAGE) - 1) * ITEMS_PER_PAGE);
           return;
@@ -899,6 +968,7 @@ function createAppKeyHandler(getContext) {
         //   · @文件菜单：左 = 退回上级目录，右 = 进入高亮目录（文件浏览器直觉），
         //     改的是缓冲区里的 @token，菜单据此重算。
         if (key.leftArrow || key.rightArrow) {
+          // 面板路的 ←/→ = 分组跳转，已被上面的 jumpGroup 接管（面板没有页）。
           if (menu.kind === 'file') {
             const item = menu.items[selectedIndex] || menu.items[0];
             const before = String(menuValue).slice(0, Math.max(0, Number(menu.start) || 0));
@@ -943,6 +1013,7 @@ function createAppKeyHandler(getContext) {
           return;
         }
         // Tab → complete the highlighted item into the buffer (keep editing).
+        // 参数提示模式（slash-sub）的 Tab 已被上面的「循环枚举值」接管。
         if (key.tab) {
           const item = menu.items[selectedIndex] || menu.items[0];
           const { text, offset: off } = applyCompletion(menuValue, menu, item);
@@ -962,6 +1033,8 @@ function createAppKeyHandler(getContext) {
           }
           // 与鼠标点击共用同一口径（acceptCompletionItem），两条入口不分叉。
           const item = menu.items[selectedIndex] || menu.items[0];
+          // 面板路（命令名没写全 → 先补全 / 写全了 → 执行它自己）已被上面的
+          // panelKeyAction 接管。
           // 带可调参数的斜杠命令(规格真源 commandParamSpecs)：先开参数面板，
           // 让用户 ↑↓ 选参数、←→ 调值后再执行；无规格的命令行为逐字节不变。
           // 开面板前清空输入：否则 `/gateway` 留在框里，下一条命令会接成
@@ -974,6 +1047,7 @@ function createAppKeyHandler(getContext) {
           return;
         }
         if (key.escape) {
+          // 面板路（先清空过滤词，再按一次才关菜单）已被上面的 panelKeyAction 接管。
           setDismissedFor(menuValue);
           return;
         }

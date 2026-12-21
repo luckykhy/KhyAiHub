@@ -68,6 +68,7 @@ function dwidth(s) {
 const MARKER_W = 2; // "❯ " (line 0) / "  " (continuation) — both 2 columns.
 const MIC_COLS = 5; // ' MIC ' — inline on the first row only (see micInline below).
 const BORDER_ROWS = 2; // 顶边框 + 底边框，各 1 视觉行。
+const BORDERLESS_MIC_COLS = 10; // '[mic off] ' —— 无边框输入框右侧的灰字提示。
 
 /**
  * Legacy single-cell width reader, kept for the NO-props fallback path.
@@ -250,8 +251,10 @@ function layoutPromptRows({
   placeholder = '',
   maxRows = 0,
   micCols = 0,
+  reserveCols = 0,
 } = {}) {
-  const width = Number(cols) > 0 ? Number(cols) : 80;
+  const rawWidth = Number(cols) > 0 ? Number(cols) : 80;
+  const width = Math.max(1, rawWidth - Math.max(0, Number(reserveCols) || 0));
   // Reserve marker (2) + 1 caret cell + 1 margin slack so a row — even with the
   // trailing caret block on a full segment — never reaches the terminal's
   // pending-wrap cell (the same hazard the border avoids with cols-1).
@@ -369,6 +372,7 @@ function layoutPromptRowsCached(spec) {
     spec.cols,
     spec.maxRows | 0,
     spec.micCols | 0,
+    spec.reserveCols | 0,
     spec.placeholder == null ? '' : spec.placeholder,
   ].join('\u0000');
   if (_layoutCache && _layoutCache.key === key) return _layoutCache.result;
@@ -401,17 +405,89 @@ function frameRowCount({
   placeholder = '',
   rows,
   mic = null,
+  borderless = false,
+  hints = '',
 } = {}) {
   const width = Number(cols) > 0 ? Math.floor(Number(cols)) : _legacyCols();
+  const hintText = String(hints || '');
   const laid = layoutPromptRowsCached({
     value,
     offset,
     cols: width,
     placeholder,
     maxRows: resolveMaxRows(rows),
-    micCols: mic ? MIC_COLS : 0,
+    micCols: mic ? (borderless ? BORDERLESS_MIC_COLS : MIC_COLS) : 0,
+    reserveCols: hintText ? visWidth(hintText) + 2 : 0,
   });
-  return BORDER_ROWS + laid.rows.length;
+  return (borderless ? 0 : BORDER_ROWS) + laid.rows.length;
+}
+
+function _hintSuffixNode(h, Text, { row, idx, cols, inputHints, micCols, micCell, mic }) {
+  if (idx !== 0 || !inputHints) return null;
+  const textW = visWidth(row.text || '') + (row.isPlaceholder && row.isFirstOfValue ? 1 : 0);
+  const used = MARKER_W + (micCell ? micCols : 0) + textW;
+  const gap = Math.max(1, cols - used - visWidth(inputHints));
+  return h(
+    Text,
+    {
+      dimColor: true,
+      onClick: mic && typeof mic.onClick === 'function' ? mic.onClick : undefined,
+    },
+    ' '.repeat(gap) + inputHints
+  );
+}
+
+function _renderPromptRow(ctx, row, idx) {
+  const { h, Box, Text, borderless, accent, micInline, micCols, cols, caretProps, caretRowRef, inputHints, mic } = ctx;
+  if (row.kind === 'ellipsis') {
+    return h(Box, { key: `r${idx}` }, h(Text, { dimColor: true }, ellipsisLabel(row.side, row.hidden, cols)));
+  }
+  // 菜单开着时提示符统一成 '› '：旧实现是 '> '，它与块状光标叠在一起就成了
+  // 用户截图里那个粘在菜单底栏左下的「>/_」残影 —— 菜单正在占屏，输入行该退成
+  // 一行安静的「› + 输入 + 光标」。
+  //
+  // `flexShrink: 0`：Text 默认可收缩（flexShrink: 1），输入行长了（正文 + 右侧
+  // 提示条占满宽度）时先被压扁的就是这个提示符 —— 尾部空格一被裁掉，屏幕上就变成
+  // 挤在一起的「›/model」。提示符是**定位锚点**，宽度必须钉死。
+  const marker = row.isFirstOfValue
+    ? h(
+        Box,
+        { key: 'mk', flexShrink: 0 },
+        borderless || ctx.menuOpen
+          ? h(Text, { bold: true, color: accent || 'cyan' }, '› ')
+          : h(Text, { bold: true, color: 'green' }, '> ')
+      )
+    : h(Box, { key: 'mk', flexShrink: 0 }, h(Text, { dimColor: true }, '  '));
+  const micCell = row.isFirstOfValue && micInline ? micInline : null;
+  const rowSuffix = _hintSuffixNode(h, Text, { row, idx, cols, inputHints, micCols, micCell, mic });
+  if (row.isPlaceholder) {
+    return h(
+      Box,
+      { key: `r${idx}` },
+      marker,
+      micCell,
+      row.isFirstOfValue ? h(Text, { inverse: true }, ' ') : null,
+      h(Text, { dimColor: true }, row.text || ''),
+      rowSuffix
+    );
+  }
+  if (row.caretCol == null) {
+    return h(Box, { key: `r${idx}` }, marker, micCell, h(Text, null, row.text || ''), rowSuffix);
+  }
+  const col = row.caretCol;
+  const before = row.text.slice(0, col);
+  const cursorChar = col < row.text.length ? row.text[col] : ' ';
+  const after = col < row.text.length ? row.text.slice(col + 1) : '';
+  return h(
+    Box,
+    { key: `r${idx}`, ref: caretRowRef },
+    marker,
+    micCell,
+    h(Text, null, before),
+    h(Text, caretProps, cursorChar),
+    h(Text, null, after),
+    rowSuffix
+  );
 }
 
 function PromptFrame({
@@ -426,6 +502,13 @@ function PromptFrame({
   // as props; the legacy stdout readers below are fallbacks only. ──
   width,
   rows,
+  borderless = false,
+  hints = '',
+  // 菜单（命令面板 / 补全框）开着时为 true。菜单已经在占屏，输入行就该退成
+  // 一行安静的「› + 输入 + 光标」：提示符换成 '› '、光标换成块状、框内提示
+  // 与 MIC 徽标由 App 在**props 层**清空（账本与 paint 共用同一份 props，
+  // 在组件里偷改会让 reserveCols 与画出来的行数漂移 —— BUG-59 家族）。
+  menuOpen = false,
 }) {
   const rt = inkRuntime.get();
   const { Box, Text } = rt;
@@ -451,13 +534,14 @@ function PromptFrame({
   // (dim + undefined color ≈ invisible in some terminals) — it only switches
   // the gutter glyph '─' → '╌'.
   const borderColor = accent || 'cyan';
-  const topBorderRow = fitBorder(cols, { left: '╭', right: '╮', busy });
-  const bottomBorderRow = fitBorder(cols, { left: '╰', right: '╯', busy });
+  // 阶段 1 线条规则：宽屏（PreviewLayout）走无边框输入框，只保留「› 提示符 + 光标」。
+  const topBorderRow = borderless ? null : fitBorder(cols, { left: '╭', right: '╮', busy });
+  const bottomBorderRow = borderless ? null : fitBorder(cols, { left: '╰', right: '╯', busy });
 
   // ── H4 dev assertion: machine-verifiable "border normal" check ────────────
   // Never throw during an ink frame (a throw would kill the whole tree) — a
   // dev stderr line is enough; prod stays silent.
-  if (process.env.NODE_ENV !== 'production') {
+  if (!borderless && process.env.NODE_ENV !== 'production') {
     try {
       const ok = visWidth(topBorderRow) === cols && visWidth(bottomBorderRow) === cols;
       if (!ok) {
@@ -474,34 +558,61 @@ function PromptFrame({
   // 旧实现在顶边框行内嵌 5 列 ` MIC ` Box 并把边框二次减法 `cols-1-5`,
   // 边界宽度下顶边框会断成两行。新结构:MIC 是输入行内的内联元素
   // (`❯ [MIC] …`),顶/底边框恒为完整 fitBorder(cols),等宽由构造保证。
-  const micInline = mic
-    ? h(
-        Box,
-        {
-          onClick: mic.onClick,
-          onMouseOver: () => setMicHover(true),
-          onMouseOut: () => setMicHover(false),
-        },
-        h(
-          Text,
+  const inputHints = String(hints || '');
+  const hintCols = inputHints ? visWidth(inputHints) + 2 : 0;
+  const micInline =
+    mic && !(borderless && inputHints)
+      ? borderless
+      ? h(
+          Box,
           {
-            color: mic.active ? 'white' : micHover ? 'black' : accent || 'cyan',
-            backgroundColor: mic.active ? 'magenta' : micHover ? 'white' : undefined,
+            onClick: mic.onClick,
+            onMouseOver: () => setMicHover(true),
+            onMouseOut: () => setMicHover(false),
           },
-          ' MIC '
+          h(
+            Text,
+            { color: mic.active ? accent || 'cyan' : micHover ? 'white' : 'gray', dimColor: !mic.active },
+            (mic.active ? '[mic on] ' : '[mic off] ')
+          )
         )
-      )
+      : h(
+          Box,
+          {
+            onClick: mic.onClick,
+            onMouseOver: () => setMicHover(true),
+            onMouseOut: () => setMicHover(false),
+          },
+          h(
+            Text,
+            {
+              color: mic.active ? 'white' : micHover ? 'black' : accent || 'cyan',
+              backgroundColor: mic.active ? 'magenta' : micHover ? 'white' : undefined,
+            },
+            ' MIC '
+          )
+        )
     : null;
-  const topBorder = h(Text, { color: borderColor }, topBorderRow);
+  const topBorder = borderless ? null : h(Text, { color: borderColor }, topBorderRow);
 
-  // In vim NORMAL the caret is a solid green block (vs. the default inverse
-  // block); INSERT and non-vim keep the plain inverse caret.
-  const caretProps = vimMode === 'NORMAL' ? { inverse: true, color: 'green' } : { inverse: true };
+  // 宽屏无边框输入框用下划线光标（阶段 3：› 提示符 + 下划线光标）；
+  // legacy 带边框路径保持反白块光标，不改变既有行为。
+  // 菜单开着 → 一律块状光标：下划线光标在无边框路径上画出来就是那个贴着
+  // 菜单底栏的「_」残影（用户截图里的「>/_」），块状才读得出「光标在这儿」。
+  const caretProps = menuOpen
+    ? { inverse: true }
+    : borderless
+      ? vimMode === 'NORMAL'
+        ? { underline: true, color: 'green' }
+        : { underline: true, color: accent || 'cyan' }
+      : vimMode === 'NORMAL'
+        ? { inverse: true, color: 'green' }
+        : { inverse: true };
 
   // 高度钳制(102 §4.7):rows 来自 props(contentHeight);无 props 时兜底走
   // 102 公式 clamp(floor(rows/3),3,10),不再用 `rows - 10`。
   // 式子本身在 resolveMaxRows() —— 账本(frameRowCount)与 paint 共用同一份。
-  const micCols = mic ? MIC_COLS : 0;
+  const micCols = mic && !(borderless && inputHints) ? (borderless ? BORDERLESS_MIC_COLS : MIC_COLS) : 0;
   const maxRows = resolveMaxRows(rows);
 
   // layoutPromptRows re-wraps the WHOLE buffer (O(len) string-width) — pure in
@@ -516,7 +627,7 @@ function PromptFrame({
   // 无论走哪条分支，layoutPromptRowsCached 都在：App 账本每帧也要一次行数，
   // 两处命中同一格缓存 ⇒ 每帧仍只有一次全缓冲折行。
   const _layoutMemoOn = require('./promptLayoutMemo').isPromptLayoutMemoEnabled(process.env);
-  const _spec = { value, offset, cols, placeholder, maxRows, micCols };
+  const _spec = { value, offset, cols, placeholder, maxRows, micCols, reserveCols: hintCols };
   const _layoutMemoized = React.useMemo(() => layoutPromptRows(_spec), [
     value,
     offset,
@@ -524,6 +635,7 @@ function PromptFrame({
     placeholder,
     maxRows,
     micCols,
+    hintCols,
   ]);
   const { rows: inputRows } = _layoutMemoOn
     ? _layoutMemoized
@@ -572,62 +684,27 @@ function PromptFrame({
     }
   }
 
-  const renderRow = (row, idx) => {
-    if (row.kind === 'ellipsis') {
-      return h(
-        Box,
-        { key: `r${idx}` },
-        h(Text, { dimColor: true }, ellipsisLabel(row.side, row.hidden, cols))
-      );
-    }
-
-    // 对齐 layout-preview.html:输入框标记为绿色粗体 `>`,与预览图 prompt-marker 一致。
-    // 注意:MARKER_W=2,故用 "> " 保持 2 列宽,与续行 "  " 对齐。
-    const marker = row.isFirstOfValue
-      ? h(Text, { bold: true, color: 'green' }, '> ')
-      : h(Text, { dimColor: true }, '  ');
-
-    // MIC 内联:仅第一行(❯ 行)在标记后插入,宽度预算不受边框切割影响。
-    const micCell = row.isFirstOfValue && micInline ? micInline : null;
-
-    if (row.isPlaceholder) {
-      // 反白光标格只在占位文案的第一段前出现一次；续行是纯 dim 文本（行首 2 列
-      // 由 marker 占位），与 layoutPromptRows 的 firstAvail/avail 分账一致。
-      return h(
-        Box,
-        { key: `r${idx}` },
-        marker,
-        micCell,
-        row.isFirstOfValue ? h(Text, { inverse: true }, ' ') : null,
-        h(Text, { dimColor: true }, row.text || '')
-      );
-    }
-
-    if (row.caretCol == null) {
-      return h(Box, { key: `r${idx}` }, marker, micCell, h(Text, null, row.text || ''));
-    }
-
-    const col = row.caretCol;
-    const before = row.text.slice(0, col);
-    const cursorChar = col < row.text.length ? row.text[col] : ' ';
-    const after = col < row.text.length ? row.text.slice(col + 1) : '';
-    return h(
-      Box,
-      { key: `r${idx}`, ref: caretRowRef },
-      marker,
-      micCell,
-      h(Text, null, before),
-      h(Text, caretProps, cursorChar),
-      h(Text, null, after)
-    );
+  const _rowCtx = {
+    h,
+    Box,
+    Text,
+    borderless,
+    accent,
+    micInline,
+    micCols,
+    cols,
+    caretProps,
+    caretRowRef,
+    inputHints,
+    mic,
+    menuOpen,
   };
-
   return h(
     Box,
     { flexDirection: 'column' },
     topBorder,
-    ...inputRowList.map(renderRow),
-    h(Text, { color: borderColor }, bottomBorderRow)
+    ...inputRowList.map((row, idx) => _renderPromptRow(_rowCtx, row, idx)),
+    borderless ? null : h(Text, { color: borderColor }, bottomBorderRow)
   );
 }
 

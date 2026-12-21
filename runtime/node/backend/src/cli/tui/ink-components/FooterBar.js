@@ -6,6 +6,7 @@
 const React = require('react');
 
 const inkRuntime = require('../inkRuntime');
+const { useComponentErrorState } = require('./ErrorBoundary');
 
 // CC 后端口径对齐:页脚上下文段不只显示百分比,还显示「已用 / 窗口」两个 token 数。
 // CC 的 BuiltinStatusLine(src/components/BuiltinStatusLine.tsx:88-90)渲的是
@@ -52,15 +53,50 @@ function buildContextStatus(contextPct, usedTokens, contextLimit, env = process.
 //   require 包在 try 里:任何异常静默回退裸 slug(对齐 CC 未命中 null→raw 兜底),
 //   绝不让页脚渲染抛错。
 function formatModelLabel(model, env = process.env) {
+  const raw = String(model == null ? '' : model).trim();
   try {
     const fn = require('../../ccModelName').formatModelLabel;
     if (typeof fn === 'function') {
-      return fn(model, env);
+      const friendly = fn(model, env);
+      // Claude 系列被映射成友好名（与 raw 不同）时直接用；其余原样返回的走下面的收窄。
+      if (friendly && friendly !== raw) {
+        return friendly;
+      }
     }
   } catch {
-    /* fall through to raw */
+    /* fall through to compact */
   }
-  return String(model == null ? '' : model).trim();
+  // 三段式路由串 `api:<池>:<模型>`：状态栏只显示模型本身，不堆路由别名。
+  let name = raw;
+  try {
+    const { parseDisplayModel } = require('../../displayModelName');
+    name = parseDisplayModel(raw).name || raw;
+  } catch {
+    /* keep raw */
+  }
+  // `reflection/beam-contributor:free` → `beam-contributor:free`
+  const slash = name.lastIndexOf('/');
+  if (slash >= 0 && slash < name.length - 1) {
+    name = name.slice(slash + 1);
+  }
+  return name;
+}
+
+/** 按显示宽度收窄标签（中文 2 列），超宽补 `…`。 */
+function _clipLabel(text, max) {
+  const s = String(text == null ? '' : text);
+  const limit = Math.max(4, Number(max) || 24);
+  let out = '';
+  let w = 0;
+  for (const ch of s) {
+    const cw = ch.codePointAt(0) > 0x2e80 ? 2 : 1;
+    if (w + cw > limit) {
+      return out + '…';
+    }
+    out += ch;
+    w += cw;
+  }
+  return out;
 }
 
 // T-044:钉选跳过段文案组装(T-002 双语义 + 模型维度/回退目标追加)。
@@ -136,10 +172,140 @@ function _buildRouteMismatchSeg(routeMismatch, leftSegs, rightSegs, cols, displa
   }
 }
 
+function _compactPartsWidth(parts, measure) {
+  let w = 0;
+  for (let i = 0; i < parts.length; i++) {
+    w += measure(parts[i].text);
+    if (i > 0) w += 3; // " │ "
+  }
+  return w;
+}
+
+/** Narrow-screen ctx form: keep the percentage, drop the 10-cell bar and token pair. */
+function _compactCtxText(text) {
+  const m = /^ctx\s+\S+.*?(\d+%)$/.exec(String(text || ''));
+  return m ? `ctx ${m[1]}` : String(text || '');
+}
+
+/** Context usage color, aligned with Claude Code status-line thresholds. */
+function _contextUsageColor(pct) {
+  const n = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (n >= 90) return 'red';
+  if (n >= 70) return 'yellow';
+  return n > 0 ? 'green' : 'gray';
+}
+
+/** Fit the compact footer by dropping low-value segments; keep the model label. */
+function _fitCompactParts(parts, cols) {
+  if (!(Number(cols) > 0)) return parts;
+  let measure = (s) => String(s).length;
+  try {
+    const f = require('../../formatters');
+    if (typeof f.displayWidth === 'function') measure = f.displayWidth;
+  } catch {
+    /* fallback */
+  }
+  let list = parts.slice();
+  const fits = () => _compactPartsWidth(list, measure) <= cols;
+  if (fits()) return list;
+  for (const kind of ['elapsed', 'scrollPercent']) {
+    const idx = list.findIndex((p) => p && p.kind === kind);
+    if (idx >= 0) list.splice(idx, 1);
+    if (fits()) return list;
+  }
+  const ctxIdx = list.findIndex((p) => p && p.kind === 'ctx');
+  if (ctxIdx >= 0) {
+    const compact = _compactCtxText(list[ctxIdx].text);
+    if (compact !== list[ctxIdx].text) {
+      list = list.slice();
+      list[ctxIdx] = { ...list[ctxIdx], text: compact };
+    }
+    if (fits()) return list;
+  }
+  for (const kind of ['ctx', 'model']) {
+    const idx = list.findIndex((p) => p && p.kind === kind);
+    if (idx >= 0) list.splice(idx, 1);
+    if (fits()) return list;
+  }
+  return list;
+}
+
+/** 宽屏（PreviewLayout）底栏：模型 · 强度 │ ctx 10 格用量条 │ 权限 │ 本轮耗时。 */
+function _renderCompactFooter({ model, effort, permissionMode, pendingPermission, taskStatus, contextPct, contextTokens, contextLimit, componentError, turnElapsedLabel, scrollPercent, scrollPaused, mouseMode, cols }) {
+  const { Box, Text } = inkRuntime.get();
+  const h = React.createElement;
+  const rawModel = String(model == null ? '' : model).trim();
+  const modelLabel = rawModel.toLowerCase() === 'auto' ? '★ Auto' : formatModelLabel(model);
+  const effortLabels = { max: '最大', xhigh: '超高', high: '高', medium: '中', low: '低', minimal: '最小' };
+  const effortStr = effortLabels[effort] || effort || '';
+  const isYolo = String(permissionMode || '').toLowerCase() === 'bypass';
+  const permLabels = { default: '询问', acceptEdits: '接受编辑', plan: '规划', bypass: 'YOLO', RedPass: '红队' };
+  const _isDefaultMode = !permissionMode || String(permissionMode).toLowerCase() === 'default';
+  const _pending = pendingPermission || String(taskStatus || '') === 'waiting_permission';
+  const permLabel = _isDefaultMode && _pending ? '询问中' : (permLabels[permissionMode] || permLabels.default);
+  const parts = [];
+  if (componentError && componentError.count > 0) {
+    parts.push({ text: '⚠ 组件错误', color: 'red' });
+  }
+  const head = [modelLabel, effortStr].filter(Boolean).join(' · ');
+  if (head) parts.push({ text: head, color: 'cyan', kind: 'model' });
+  const limit = Number(contextLimit) || 0;
+  if (limit > 0) {
+    let fmt = (n) => String(n);
+    try {
+      const f = require('../../ccFormat').ccFormatTokens;
+      if (typeof f === 'function') fmt = f;
+    } catch {
+      /* keep fallback */
+    }
+    const used = Math.max(0, Number(contextTokens) || 0);
+    const pct = Math.max(0, Math.min(100, Number(contextPct) || 0));
+    const filled = Math.max(0, Math.min(10, Math.round((pct / 100) * 10)));
+    parts.push({
+      text: `ctx ${fmt(used)}/${fmt(limit)} ${'█'.repeat(filled)}${'░'.repeat(10 - filled)} ${pct}%`,
+      color: _contextUsageColor(pct),
+      kind: 'ctx',
+    });
+  }
+  if (scrollPaused) {
+    parts.push({ text: '↑ 回看中 · PgDn 到底', color: 'yellow', kind: 'paused' });
+  }
+  const _scrollPct = String(scrollPercent == null ? '' : scrollPercent).trim();
+  if (_scrollPct) parts.push({ text: _scrollPct, color: 'gray', kind: 'scrollPercent' });
+  const _mouseLabel =
+    String(mouseMode || '').toLowerCase() === 'app'
+      ? '鼠标: 应用 · Shift+拖选可复制'
+      : '鼠标: 终端 · Alt+M 页内滚轮';
+  parts.push({ text: _mouseLabel, color: 'gray', kind: 'mouse' });
+  parts.push({
+    text: `权限：${permLabel}`,
+    color: isYolo ? 'red' : 'yellow',
+    bold: isYolo,
+    kind: 'permission',
+  });
+  const elapsed = String(turnElapsedLabel == null ? '' : turnElapsedLabel).trim();
+  if (elapsed) parts.push({ text: elapsed, color: 'gray', kind: 'elapsed' });
+  const shown = _fitCompactParts(parts, cols);
+  return h(
+    Box,
+    { height: 1, flexDirection: 'row' },
+    ...shown.map((p, i) =>
+      h(
+        React.Fragment,
+        { key: 'cs' + i },
+        i > 0 ? h(Text, { color: 'gray' }, ' │ ') : null,
+        h(Text, { color: p.color, bold: !!p.bold }, p.text)
+      )
+    )
+  );
+}
+
 function FooterBar({
   model,
   effort,
   permissionMode,
+  pendingPermission = false,
+  taskStatus,
   contextPct,
   contextTokens,
   contextLimit,
@@ -155,9 +321,19 @@ function FooterBar({
   routeMismatch,
   modelSource,
   cols,
+  compactStatus = false,
+  turnElapsedLabel = '',
+  scrollPercent = '',
+  scrollPaused = false,
+  mouseMode = 'terminal',
 }) {
   const { Box, Text } = inkRuntime.get();
   const h = React.createElement;
+  const componentError = useComponentErrorState();
+
+  if (compactStatus) {
+    return _renderCompactFooter({ model, effort, permissionMode, pendingPermission, taskStatus, contextPct, contextTokens, contextLimit, componentError, turnElapsedLabel, scrollPercent, scrollPaused, mouseMode, cols });
+  }
 
   // BUG-012 宽度预算:页脚是 height:1 的单行,任何一段超宽都会把行尾挤出终端列数,
   // 闭合括号折到下一行留残影(2026-09-20 实测 ~125 列窗口,windsurf 停用回退长警告两次复现)。
@@ -200,7 +376,9 @@ function FooterBar({
         RedPass: '破甲测试（红队）',
       };
   const permColors = { acceptEdits: 'green', plan: 'cyan', bypass: 'yellow', RedPass: 'red' };
-  const permLabel = permLabels[permissionMode] || permLabels.default;
+  const _isDefaultMode = !permissionMode || String(permissionMode).toLowerCase() === 'default';
+  const _pending = pendingPermission || String(taskStatus || '') === 'waiting_permission';
+  const permLabel = _isDefaultMode && _pending ? '询问中' : (permLabels[permissionMode] || permLabels.default);
   const permColor = permColors[permissionMode];
 
   // max/high/medium/low are KHY's own presets; xhigh/minimal come from codex
@@ -239,7 +417,15 @@ function FooterBar({
         if (decision.show) {
           const color =
             decision.style === 'error' ? 'red' : decision.style === 'warning' ? 'yellow' : null;
-          compactSeg = { text: '  ' + decision.text, color, dim: !color };
+          let text = decision.text;
+          if (!preferEnglishUi) {
+            const left =
+              decision.state && Number.isFinite(Number(decision.state.percentLeft))
+                ? Number(decision.state.percentLeft)
+                : null;
+            if (left !== null) text = `距自动压缩 ${left}%`;
+          }
+          compactSeg = { text: '  ' + text, color, dim: false };
         }
       }
     }
@@ -265,7 +451,7 @@ function FooterBar({
     modelWarning +
     (rawModel.toLowerCase() === 'auto'
       ? '★ Auto'
-      : formatModelLabel(model) + (_srcText ? ` ${_srcText}` : ''));
+      : _clipLabel(formatModelLabel(model), 26) + (_srcText ? ` ${_srcText}` : ''));
   const leftParts = [modelLabel, effortStr].filter(Boolean).join(' · ');
 
   // 钉选通道被跳过（2026-09-17「页脚 agnes / 报错 windsurf」事故）：
@@ -335,13 +521,28 @@ function FooterBar({
     });
   }
 
-  const rightSegs = [{ text: '[' + leftParts + ']', dim: true }];
+  // 高对比：右侧三段用默认前景色，不再整体 dim（黑底灰字读不清）。
+  const rightSegs = [{ text: '[' + leftParts + ']' }];
+  if (componentError && componentError.count > 0) {
+    rightSegs.push({ text: '  ⚠', color: 'red' });
+  }
   // 段间分隔:mem 文案以 `pid:<n>` 结尾、ctxStr 以 `<pct>%` 开头,直接相邻会
   // 拼成 `pid:305680% ctx`(2026-09-19 实测误读)。统一给每段 2 空格前缀。
-  if (memText) {
-    rightSegs.push({ text: '  ' + memText, dim: !memColor, color: memColor || undefined });
+  // 内存/pid 仅在告警/错误档才上状态栏：常驻的 `320MB pid:1234` 是开发噪声，
+  // 挤掉的却是模型与上下文用量。
+  if (memText && memColor) {
+    rightSegs.push({ text: '  ' + memText, color: memColor });
   }
-  rightSegs.push({ text: '  ' + ctxStr, dim: true });
+  rightSegs.push({ text: '  ' + ctxStr, color: _contextUsageColor(contextPct) });
+  if (scrollPaused) rightSegs.push({ text: '  ↑ 回看中 · PgDn 到底', color: 'yellow' });
+  if (scrollPercent) rightSegs.push({ text: '  ' + scrollPercent, color: 'gray' });
+  rightSegs.push({
+    text:
+      String(mouseMode || '').toLowerCase() === 'app'
+        ? '  鼠标: 应用 · Shift+拖选可复制'
+        : '  鼠标: 终端 · Alt+M 页内滚轮',
+    color: 'gray',
+  });
   if (compactSeg) rightSegs.push(compactSeg);
 
   // 网关警告段的预算:判定收敛在纯叶子 footerWidthBudget(BUG-012);这里只喂
@@ -414,3 +615,6 @@ function FooterBar({
 module.exports = FooterBar;
 module.exports.buildContextStatus = buildContextStatus;
 module.exports.formatModelLabel = formatModelLabel;
+module.exports._fitCompactParts = _fitCompactParts;
+module.exports._compactCtxText = _compactCtxText;
+module.exports._contextUsageColor = _contextUsageColor;

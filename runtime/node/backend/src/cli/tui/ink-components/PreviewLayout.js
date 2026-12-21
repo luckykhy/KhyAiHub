@@ -40,10 +40,82 @@ const CompactionProgress = require('./CompactionProgress');
 const PromptFrame = require('./PromptFrame');
 const FooterBar = require('./FooterBar');
 const Viewport = require('./Viewport');
+const ScrollProgressBar = require('./ScrollProgressBar');
+const ErrorBoundary = require('./ErrorBoundary');
 const MemoMessageBlock = Transcript.MessageBlock;
 // 行宽截断复用 legacy 看板的导出叶子 —— 截断规则（CJK 感知 + 尾部 '…'）只有一份，
 // 右栏两个分支不各造一套。
 const { truncateToWidth } = require('./SidebarPanel');
+const previewSidebar = require('../previewSidebar');
+
+function _topbarProps(titleBar, width, topbarSummary, yoloBadge) {
+  return {
+    ...titleBar,
+    width: Number(width) > 0 ? Number(width) : 0,
+    summary: topbarSummary || (titleBar && titleBar.summary) || '',
+    badge: yoloBadge || (titleBar && titleBar.badge) || '',
+  };
+}
+
+function _previewPromptProps(p) {
+  // 菜单（命令面板 / 补全框）开着 → 输入行退成一行安静的「› + 输入 + 光标」：
+  // MIC 徽标与框内提示清空。与 App 的 legacy 分支同一口径（宽/窄两条布局分支
+  // 在「菜单开着时输入行长什么样」上不分叉）。
+  const menuOpen = !!p.menuOpen;
+  const mic = menuOpen ? null : p.mic;
+  const micLabel = mic ? (mic.active ? '[mic on]' : '[mic off]') : '';
+  return {
+    value: p.value,
+    offset: p.offset,
+    busy: p.busy,
+    placeholder: /^输入消息/.test(String(p.placeholder || '')) ? '输入…' : p.placeholder,
+    accent: p.accent,
+    vimMode: p.vimEnabled ? p.vimMode : null,
+    mic,
+    width: Number(p.width) > 0 ? Number(p.width) : undefined,
+    borderless: true,
+    menuOpen,
+    hints: menuOpen
+      ? ''
+      : `${micLabel}${mic ? '   ' : ''}[/] 命令  [Tab] 侧栏  [?] 快捷键`,
+  };
+}
+
+function _completionMenuPropsFor(c) {
+  if (!c.completion || !c.completion.active || !c.completion.items || c.completion.items.length === 0) {
+    return null;
+  }
+  return {
+    completion: c.completion,
+    selectedIndex: c.selectedIndex,
+    page: c.completionPage,
+    marginLeft: c.completionMarginLeft,
+    cols: c.completionCols,
+    maxRows: c.completionMaxRows,
+    query: c.completionQuery,
+    onItemPress: c.onCompletionItemPress,
+    onItemHover: c.onCompletionItemHover,
+  };
+}
+
+function _sepColsFor(width, sidebar) {
+  let n = Math.floor(Number(width));
+  const sw = sidebar && Number(sidebar.width) > 0 ? Math.floor(Number(sidebar.width)) : 0;
+  if (sw > 0) n = Math.max(1, n - sw);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function _sidebarNode(h, sidebar, height, scroll, onScroll) {
+  if (!sidebar) return null;
+  return h(ErrorBoundary, { name: '侧栏' }, h(Sidebar, { data: sidebar, height, scroll, onScroll }));
+}
+
+function _taskPanelNode(h, inlineTranscript, taskProps, nowTick) {
+  if (!inlineTranscript || !taskProps || !Array.isArray(taskProps.lines) || taskProps.lines.length === 0) {
+    return null;
+  }
+  return h(TaskListPanel, { key: 'task-panel', tick: nowTick, ...taskProps });
+}
 
 function PreviewLayout(props) {
   const { Box, Text } = inkRuntime.get();
@@ -100,6 +172,7 @@ function PreviewLayout(props) {
     viewportHeight = 10,
     viewportScroll = 0,
     onViewportScroll,
+    scrollProgress = null,
     sidebarScroll = 0,
     onSidebarScroll,
     // 转录行投影(门控 KHY_INLINE_TRANSCRIPT,默认开)。null → 回退旧的「转录走 <Static>」
@@ -111,55 +184,57 @@ function PreviewLayout(props) {
     lineFolds = null,
     // 折叠行逐条点击的命中回调(与 lineRoles 同源同帧);null → 不挂任何 handler。
     lineClickAt = null,
+    topbarSummary = '',
+    yoloBadge = false,
     emptyText = '',
   } = props;
 
   const busy = status !== 'idle' && status !== 'done';
 
-  // 补全框 props —— 与 legacy 区域⑤ 的 `_completionMenuProps` **同形**,直接交给
-  // CompletionMenu。组件自己判定 `frameFits(maxRows)`:预算不够就整框让位(return
-  // null),账本(menuRowCount)也返 0 —— 两边同一判据,不会各算一份。
-  const completionMenuProps =
-    completion && completion.active && completion.items && completion.items.length > 0
-      ? {
-          completion,
-          selectedIndex,
-          page: completionPage,
-          marginLeft: completionMarginLeft,
-          cols: completionCols,
-          maxRows: completionMaxRows,
-          query: completionQuery,
-          onItemPress: onCompletionItemPress,
-          onItemHover: onCompletionItemHover,
-        }
-      : null;
+  const completionMenuProps = _completionMenuPropsFor({
+    completion,
+    selectedIndex,
+    completionPage,
+    completionMarginLeft,
+    completionCols,
+    completionMaxRows,
+    completionQuery,
+    onCompletionItemPress,
+    onCompletionItemHover,
+  });
 
   // 自适应分隔线生成器(避免硬编码长度导致折行)。
   // `dim` = 走 dimColor 而非亮色 —— 分隔线是**结构线**不是内容,不该抢眼。
   const sep = (color, len, dim = false) =>
     h(Text, dim ? { dimColor: true } : { color }, '─'.repeat(Math.max(1, len)));
 
-  // 底部固定层顶上的分隔线宽度 —— **就是全宽**(= ink 可用列数)。
-  //
-  // 曾经想把它收窄到和输入框同宽,但那是错的:这条线是**底部固定层的上边界**,
-  // 它上方的区域(转录视口 + 右栏看板)本来就是全宽的,线跟着全宽才闭合。
-  // 用户抱怨的不是"它比输入框宽",而是"它**亮蓝**、比周围都跳"(截图实证:
-  // 整条 `#58a6ff`,而输入框边框是 cyan、页脚是 dim)。故只改颜色,不改宽度。
-  // 收窄由**颜色统一**解决观感,而不是靠制造新的宽度分歧。
-  const sepCols = (() => {
-    const n = Math.floor(Number(width));
-    return Number.isFinite(n) && n > 0 ? n : 1;
-  })();
+  // 底部固定层顶上的分隔线宽度（主区宽 = 全宽 − 侧栏宽）。
+  const sepCols = _sepColsFor(width, sidebar);
 
   // 内联转录模式:转录进应用内 Viewport(可滚、不被 fullscreen 清屏擦掉)。
   // 关 → 逐字节回退:Viewport 只放 live 工具 + 任务面板,转录仍走 <Static>。
   const inlineTranscript = Array.isArray(lines);
 
+  // The bar must share the viewport's row: as a sibling of the whole main
+  // column it started one row below the viewport and overlapped the task panel.
+  const _scrollBarEl = h(ScrollProgressBar, {
+    height: viewportHeight,
+    totalLines: scrollProgress ? scrollProgress.totalLines : 0,
+    visibleLines: scrollProgress ? scrollProgress.visibleLines : 1,
+    scrollOffset: scrollProgress ? scrollProgress.scrollOffset : 0,
+  });
+
   return h(
     Box,
     { flexDirection: 'column' },
     // ── 标题栏 ──
-    h(Topbar, titleBar),
+    h(
+      ErrorBoundary,
+      { name: '顶栏' },
+      h(Topbar, _topbarProps(titleBar, width, topbarSummary, yoloBadge))
+    ),
+    // 全局第 1 条分隔线：顶栏下（第 2 条在输入区上，第 3 条是侧栏竖线）。
+    sep(null, width, true),
     // ── 主分割区 ──
     // 横幅作为 Static 第一个元素(scrollback 顶部固定)。内联转录模式下 staticItems 只含
     // 横幅(转录由下方 Viewport 承载),不再依赖终端回滚缓冲。
@@ -168,18 +243,31 @@ function PreviewLayout(props) {
       { flexDirection: 'row', flexGrow: 1, minHeight: 0, overflow: 'hidden' },
       // 左侧 MAIN
       h(
+        ErrorBoundary,
+        { name: '主区' },
+        h(
         Box,
         { flexDirection: 'column', flexGrow: 1, minWidth: 0 },
         // 横幅 (Static → scrollback,只画一次)
         h(Static, { items: staticItems }, (item) =>
           item.kind === 'banner'
             ? bannerElement
-            : h(MemoMessageBlock, { key: item.key, msg: item.msg, expanded })
+            : h(
+                ErrorBoundary,
+                { name: '消息' },
+                h(MemoMessageBlock, { key: item.key, msg: item.msg, expanded })
+              )
         ),
         // 内容区:内联转录模式下是**整段对话**;回退模式下是 live 工具 + 任务面板。
         // 固定高度 = App 的 chrome 账本预算,内容在视口内滚动,输入框不动。
-        inlineTranscript
-          ? h(Viewport, {
+        h(
+          Box,
+          { flexDirection: 'row', height: viewportHeight, flexShrink: 0 },
+          h(
+            Box,
+            { flexGrow: 1, minWidth: 0 },
+            inlineTranscript
+            ? h(Viewport, {
               height: viewportHeight,
               lines,
               // 逐行角色(与 lines 同长同序),让用户自己那几行与 AI 答复在形态上分开。
@@ -193,7 +281,7 @@ function PreviewLayout(props) {
               onScroll: onViewportScroll,
               autoScroll: true,
               showIndicator: true,
-              emptyText,
+              emptyText: emptyText || '暂无任务',
             })
           : h(
               Viewport,
@@ -224,30 +312,23 @@ function PreviewLayout(props) {
               // 位置/算法与内联分支对齐(见下方 inlineTranscript 处的同款注释)。
               toolExecutionPanel
             ),
+          ),
+          _scrollBarEl
+        ),
         // 任务面板:内联转录模式下移到视口**之外**(全宽常驻,与 legacy 布局同款)。
         // 高度已由 App 的 chrome 账本从 viewportHeight 里扣掉,不会把 live 区顶过 rows。
-        inlineTranscript
-          ? h(TaskListPanel, {
-              key: 'task-panel',
-              tick: nowTick,
-              ...taskProps,
-              ...(tasksHidden ? { lines: [], hidden: 0, hiddenLines: [] } : {}),
-            })
-          : null,
+        // 空清单不保留空白块（让对话区占满）；空态由 Viewport 的一行灰字「暂无任务」承担。
+        _taskPanelNode(h, inlineTranscript, taskProps, nowTick),
         // 区域④b 结构化工具执行面板([DESIGN-ARCH-157])。位置**跟随任务面板**:内联分支
         // 两者都在 Viewport 外(全宽常驻),回退分支两者都在 Viewport 内(可滚内容)。
         // 刻意不搞「面板恒在 Viewport 外」——那样回退分支会出现「任务面板在视口内、工具
         // 面板在视口外」,同一本账本两种算法。行数由 App 的同一本账本从 viewportHeight
         // 扣掉(_toolExecRows),两个分支都不重复扣。
         inlineTranscript ? toolExecutionPanel : null,
+      )
       ),
-      // 右侧 SIDEBAR (可滚动)
-      h(Sidebar, {
-        data: sidebar,
-        height: viewportHeight,
-        scroll: sidebarScroll,
-        onScroll: onSidebarScroll,
-      })
+      // 右侧 SIDEBAR (可滚动) —— Tab 收起时不渲染，主区自动占满 100%。
+      _sidebarNode(h, sidebar, viewportHeight, sidebarScroll, onSidebarScroll)
     ),
     // ── 底部固定层 ──
     h(
@@ -280,16 +361,30 @@ function PreviewLayout(props) {
       // 高度约束(逐字节保持组件今日形态)。
       completionMenuProps ? h(CompletionMenu, completionMenuProps) : null,
       hint ? h(Text, { dimColor: true }, hint) : null,
-      h(PromptFrame, {
-        value,
-        offset,
-        busy,
-        placeholder,
-        accent,
-        vimMode: vimEnabled ? vimMode : null,
-        mic,
-      }),
-      h(FooterBar, footer)
+      h(
+        ErrorBoundary,
+        { name: '输入框' },
+        h(
+          PromptFrame,
+          _previewPromptProps({
+            value,
+            offset,
+            busy,
+            placeholder,
+            accent,
+            vimEnabled,
+            vimMode,
+            mic,
+            width,
+            menuOpen: !!(completion && completion.active),
+          })
+        )
+      ),
+      h(
+        ErrorBoundary,
+        { name: '状态栏' },
+        h(FooterBar, Object.assign({}, footer, { compactStatus: true, cols: width }))
+      )
     ),
     // 覆盖层
     overlays || null
@@ -305,7 +400,7 @@ function Sidebar({ data = {}, height = 10, scroll = 0, onScroll }) {
   const h = React.createElement;
 
   const lines = buildSidebarLines(data);
-  const width = data.width || 45;
+  const width = data.width || 30;
 
   // 内容行 —— **不再**手工前缀 `│ `。
   //
@@ -339,15 +434,15 @@ function Sidebar({ data = {}, height = 10, scroll = 0, onScroll }) {
       width,
       flexShrink: 0,
       // 竖线由 ink 画:贯穿整个盒子高度、**单一颜色**、折行不断。
-      // `borderColor: 'gray'` 让边框统一走灰,不再跟随每行内容的颜色。
-      // 内容内侧用 paddingX:1 让出呼吸位(原来是 '│ ' 里的那个空格)。
+      // 宽度 = sidebarW + 1（竖线），左右 padding 各 2 列（共 4 列），
+      // 其内侧宽 = sidebarW - 4（与 previewSidebar 的 contentWidth 同一口径）。
       borderStyle: 'single',
       borderLeft: true,
       borderTop: false,
       borderRight: false,
       borderBottom: false,
       borderColor: 'gray',
-      paddingX: 1,
+      paddingX: 2,
     },
     // Viewport 撑满盒高:内容不足时竖线也画到底,看板框闭合。
     h(
@@ -367,94 +462,21 @@ function Sidebar({ data = {}, height = 10, scroll = 0, onScroll }) {
  * 构建右栏行列表（纯函数，对齐预览图内容顺序）。
  */
 function buildSidebarLines(data = {}) {
-  const lines = [];
-  const t = (s) => String(s == null ? '' : s);
-  // 自适应分隔线长度 = 栏宽 − 左边框(1) − paddingX(2) − 留 1 列余量,避免折行。
-  // (旧式 −4 是按「无边框 + paddingX:1」算的;现在多了 borderLeft 的 1 列。)
-  const sepLen = Math.max(1, (data.width || 45) - 5);
-  const sep = () => ({ text: '─'.repeat(sepLen), color: '#21262d', dim: true });
+  const rec = previewSidebar.buildPreviewSidebarLines({
+    ...data,
+    totalCols: Number(data.totalCols) > 0 ? Number(data.totalCols) : 160,
+  });
+  return rec.lines;
+}
 
-  // 工作目录
-  if (data.workDir) {
-    lines.push({ text: '工作目录', color: '#58a6ff', bold: true });
-    lines.push({ text: t(data.workDir), color: '#8b949e' });
-    lines.push(sep());
+/** 紧凑 token 数（与页脚同口径，失败时回退原值）。 */
+function fmtK(n) {
+  const v = Number(n) || 0;
+  try {
+    return require('../../ccFormat').ccFormatTokens(v);
+  } catch {
+    return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v);
   }
-
-  // 待办
-  const todos = Array.isArray(data.todos) ? data.todos : [];
-  if (todos.length > 0 || data.todos !== undefined) {
-    lines.push({ text: `待办 (${todos.length})`, color: '#58a6ff', bold: true });
-    for (const todo of todos.slice(0, 8)) {
-      const mark = todo.done ? '✓' : todo.running ? '→' : '○';
-      const color = todo.done ? '#3fb950' : todo.running ? '#58a6ff' : '#484f58';
-      lines.push({ text: `  ${mark} ${todo.text || todo}`, color });
-    }
-    if (todos.length > 8) {
-      lines.push({ text: `  …还有 ${todos.length - 8} 条待办未显示`, color: '#8b949e', dim: true });
-    }
-    lines.push(sep());
-  }
-
-  // MCP
-  const mcp = Array.isArray(data.mcp) ? data.mcp : [];
-  if (mcp.length > 0) {
-    lines.push({ text: `MCP (${mcp.length})`, color: '#58a6ff', bold: true });
-    for (const s of mcp) {
-      lines.push({ text: `  ● ${s.name || s}`, color: '#3fb950' });
-    }
-    lines.push(sep());
-  }
-
-  // LSP
-  const lsp = Array.isArray(data.lsp) ? data.lsp : [];
-  if (lsp.length > 0) {
-    lines.push({ text: `LSP (${lsp.length})`, color: '#58a6ff', bold: true });
-    for (const s of lsp) {
-      lines.push({ text: `  ● ${s.name || s}`, color: '#3fb950' });
-    }
-    lines.push(sep());
-  }
-
-  // 工具列表
-  const tools = Array.isArray(data.tools) ? data.tools : [];
-  if (tools.length > 0) {
-    tools.forEach((tool, i) => {
-      lines.push({ text: `工具 ${i + 1}/${tools.length}`, color: '#d29922' });
-      const icon = tool.error ? '✗' : tool.running ? '●' : '✓';
-      const color = tool.error ? '#f85149' : tool.running ? '#58a6ff' : '#3fb950';
-      lines.push({ text: `  ${icon} ${tool.name || 'tool'}`, color });
-      if (tool.summary) {
-        lines.push({ text: `    ${tool.summary}`, color: '#8b949e' });
-      }
-    });
-    lines.push(sep());
-  }
-
-  // 队列
-  const queueLen = data.queueLen || 0;
-  lines.push({ text: `队列 ${queueLen} 条`, color: '#8b949e' });
-  lines.push(sep());
-
-  // 通知
-  const notifications = Array.isArray(data.notifications) ? data.notifications : [];
-  if (notifications.length > 0) {
-    lines.push({ text: `通知 ${notifications.length} 条`, color: '#8b949e' });
-    for (const n of notifications.slice(0, 3)) {
-      lines.push({ text: t(String(n.title || n)), color: '#8b949e' });
-    }
-    if (notifications.length > 3) {
-      lines.push({ text: `…还有 ${notifications.length - 3} 条通知未显示`, color: '#8b949e', dim: true });
-    }
-    lines.push(sep());
-  }
-
-  // 输入回显
-  if (data.inputEcho) {
-    lines.push({ text: `▸ ${data.inputEcho}`, color: '#484f58' });
-  }
-
-  return lines;
 }
 
 module.exports = PreviewLayout;
