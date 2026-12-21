@@ -106,6 +106,15 @@ async function generate(prompt, options = {}) {
     const content = typeof response === 'object' ? response.content : response;
     const thinking = typeof response === 'object' ? response.thinking : undefined;
     const tokenUsage = typeof response === 'object' ? response.tokenUsage : undefined;
+    if (thinking && typeof options.onChunk === 'function') {
+      try {
+        // localLLMService streams content tokens only; surface the parsed
+        // reasoning as a normal reasoning delta for the TUI trajectory.
+        require('./_reasoningExtract').emitReasoningChunk(options.onChunk, thinking);
+      } catch {
+        /* best effort */
+      }
+    }
 
     const modelName = DEFAULT_MODEL;
     return buildSuccess(content, {
@@ -113,6 +122,9 @@ async function generate(prompt, options = {}) {
       provider: `Local (${modelName})`,
       model: modelName,
       thinking,
+      reasoning: thinking || null,
+      reasoningTokens: 0,
+      reasoningUnreturned: false,
       tokenUsage,
       attempts: [{ provider: `Local (${modelName})`, success: true }],
     });

@@ -1,5 +1,7 @@
 'use strict';
 
+const { emitReasoningChunk } = require('./_reasoningExtract');
+
 /**
  * opencodeServerStream.js — 真·逐 token 的本地 opencode 通道(IO 壳)。
  *
@@ -406,7 +408,7 @@ async function run(prompt, options = {}) {
         case 'session.reasoning.delta': {
           const delta = typeof data.delta === 'string' ? data.delta : '';
           if (delta) {
-            emit({ type: 'thinking', text: delta });
+            emitReasoningChunk(emit, delta);
           }
           return;
         }

@@ -2032,8 +2032,12 @@ async function callTraeBySdk(tokenData, prompt, model, options = {}) {
       const text = extractMessageText(json || {}).trim();
       const sdkChoice = json?.choices?.[0];
       const sdkToolUseBlocks = sdkChoice ? openAIToolCallsToAnthropic(sdkChoice) : [];
-      if (text || sdkToolUseBlocks.length > 0) {
-        return buildSuccess(text, {
+      const sdkRx = require('./_reasoningExtract').extractReasoning(json || {}, false);
+      if (text || sdkToolUseBlocks.length > 0 || sdkRx.hasReasoning) {
+        if (sdkRx.hasReasoning && typeof options.onChunk === 'function') {
+          require('./_reasoningExtract').emitReasoningChunk(options.onChunk, sdkRx.text);
+        }
+        return buildSuccess(text || sdkRx.content, {
           adapter: 'trae',
           provider: `Trae SDK (${model})`,
           model,
@@ -2045,6 +2049,10 @@ async function callTraeBySdk(tokenData, prompt, model, options = {}) {
           toolUseBlocks: sdkToolUseBlocks.length > 0 ? sdkToolUseBlocks : undefined,
           stopReason:
             sdkToolUseBlocks.length > 0 ? 'tool_use' : sdkChoice?.finish_reason || 'end_turn',
+          thinking: sdkRx.hasReasoning ? sdkRx.text : null,
+          reasoning: sdkRx.hasReasoning ? sdkRx.text : null,
+          reasoningTokens: sdkRx.reasoningTokens,
+          reasoningUnreturned: sdkRx.unreturned,
           attempts: mergeAttempts(attempts, [
             { provider: `Trae(SDK:${sdkEndpoint})`, success: true },
           ]),

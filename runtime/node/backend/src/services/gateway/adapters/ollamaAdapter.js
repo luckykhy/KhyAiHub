@@ -22,6 +22,7 @@ const { toOllamaBase64Images } = require('./_imageCompat');
 const { createProtocolHandler } = require('./_protocolPipeline');
 const { buildSuccess, buildFailure } = require('./_responseBuilder');
 const { convertMessagesAnthropicToOpenAI } = require('./_toolSchemaConverter');
+const { extractReasoning, emitReasoningChunk } = require('./_reasoningExtract');
 
 const _openaiHandler = createProtocolHandler({ protocol: 'openai', adapterName: 'ollama' });
 
@@ -350,6 +351,7 @@ function ollamaRequest(path, method = 'GET', body = null, requestOptions = {}) {
  */
 async function _accumulateOllamaStream(lineObjects, cb = {}) {
   const onToken = typeof cb.onToken === 'function' ? cb.onToken : null;
+  const onThinking = typeof cb.onThinking === 'function' ? cb.onThinking : null;
   const onActivity = typeof cb.onActivity === 'function' ? cb.onActivity : null;
   let content = '';
   let thinking = '';
@@ -385,6 +387,13 @@ async function _accumulateOllamaStream(lineObjects, cb = {}) {
       }
       if (typeof msg.thinking === 'string' && msg.thinking) {
         thinking += msg.thinking;
+        if (onThinking) {
+          try {
+            onThinking(msg.thinking);
+          } catch {
+            /* best effort */
+          }
+        }
       }
       // Ollama emits the full tool_calls array (usually only on the done line);
       // keep the latest non-empty set rather than concatenating partials.
@@ -408,6 +417,13 @@ async function _accumulateOllamaStream(lineObjects, cb = {}) {
     }
     if (typeof obj.thinking === 'string' && obj.thinking) {
       thinking += obj.thinking;
+      if (onThinking) {
+        try {
+          onThinking(obj.thinking);
+        } catch {
+          /* best effort */
+        }
+      }
     }
     // obj.done === true marks the terminal line; keep draining to flush trailers.
   }
@@ -538,6 +554,7 @@ function ollamaStreamRequest(path, body, requestOptions = {}) {
         try {
           const acc = await _accumulateOllamaStream(parseNdjsonNodeStream(res), {
             onToken,
+            onThinking: requestOptions.onThinking,
             onActivity: armIdle,
           });
           clearIdle();
@@ -655,27 +672,11 @@ function _ollamaDefaultNumPredict() {
 // when content is empty). Without this, a thinking-only turn surfaces as an
 // "empty reply" with misleading subsystem hints.
 function _splitOllamaThinking(content, nativeThinking) {
-  let text = String(content || '');
-  const parts = [];
-  if (nativeThinking && String(nativeThinking).trim()) {
-    parts.push(String(nativeThinking).trim());
-  }
-  // Complete inline blocks.
-  text = text.replace(/<think(?:ing)?>([\s\S]*?)<\/think(?:ing)?>/gi, (_m, inner) => {
-    if (inner && inner.trim()) {
-      parts.push(inner.trim());
-    }
-    return '';
-  });
-  // Unclosed block (model hit num_predict mid-reasoning).
-  const unclosed = text.match(/<think(?:ing)?>([\s\S]*)$/i);
-  if (unclosed) {
-    if (unclosed[1] && unclosed[1].trim()) {
-      parts.push(unclosed[1].trim());
-    }
-    text = text.slice(0, unclosed.index);
-  }
-  return { content: text.trim(), thinking: parts.length ? parts.join('\n\n') : null };
+  const rx = extractReasoning(
+    { choices: [{ message: { content: String(content || ''), thinking: nativeThinking || '' } }] },
+    false
+  );
+  return { content: rx.content.trim(), thinking: rx.hasReasoning ? rx.text : null };
 }
 
 /**
@@ -961,6 +962,7 @@ async function generate(prompt, options = {}) {
       signal: requestSignal,
       idleTimeoutMs: timeoutMs,
       onToken: forwardChunk,
+      onThinking: (text) => emitReasoningChunk(options.onChunk, text),
     });
 
     // Parse success via protocol pipeline — wrap Ollama's { message } into
@@ -990,6 +992,9 @@ async function generate(prompt, options = {}) {
         },
         toolUseBlocks: parsed.toolUseBlocks,
         thinking,
+        reasoning: thinking,
+        reasoningTokens: 0,
+        reasoningUnreturned: false,
         attempts: [{ provider: `Ollama (${model})`, success: true }],
       });
     }
@@ -1018,6 +1023,7 @@ async function generate(prompt, options = {}) {
         signal: requestSignal,
         idleTimeoutMs: timeoutMs,
         onToken: forwardChunk,
+        onThinking: (text) => emitReasoningChunk(options.onChunk, text),
       });
       if (fallback.status === 200 && fallback.data && typeof fallback.data.response === 'string') {
         const { content: cleanContent, thinking } = _splitOllamaThinking(
@@ -1039,6 +1045,9 @@ async function generate(prompt, options = {}) {
             totalTokens: (fallback.data.prompt_eval_count || 0) + (fallback.data.eval_count || 0),
           },
           thinking,
+          reasoning: thinking,
+          reasoningTokens: 0,
+          reasoningUnreturned: false,
           attempts: [{ provider: `Ollama (${model})`, success: true }],
         });
       }

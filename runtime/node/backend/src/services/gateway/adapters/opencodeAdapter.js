@@ -121,4 +121,6 @@ module.exports = {
   generate,
   getStatus,
   destroy,
+  // 委派自述：opencode 只能 spawn 本地 CLI（HTTP 走 api 池的 opencode-zen）。
+  declaresDelegation: () => true,
 };

@@ -25,9 +25,24 @@
 const { buildFailure } = require('./_responseBuilder');
 const cliToolAdapter = require('./cliToolAdapter');
 const invocation = require('./commandCodeInvocation');
+const { fetchWithTimeout } = require('../../fetchTimeout');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+
+// 模型目录请求时限。默认 6000ms：本机实测 136 条 client 视图 981ms，留 6 倍
+// 余量；再长就要和采集叶的通道级超时（getAdapterModelListTimeoutMs）对齐，
+// 那边对 commandcode 放宽到 8s（见 modelEntryCollection.js 的注释）。
+const MODELS_TIMEOUT_MS = Math.max(
+  1500,
+  parseInt(process.env.KHY_COMMANDCODE_MODELS_TIMEOUT_MS || '6000', 10) || 6000
+);
+
+function _cmdcHome(env = process.env) {
+  return env.COMMAND_CODE_HOME
+    ? require('../../domain/network/externalApps/_shared').expandHome(env.COMMAND_CODE_HOME, env)
+    : path.join(os.homedir(), '.commandcode');
+}
 
 /**
  * 是否 opt-in。两条路都算表态:
@@ -39,6 +54,9 @@ const os = require('node:os');
  * KHY_COMMANDCODE=1」,但 khy.bat / khy.sh 里没有这行,Electron 宿主也不注入。
  * 于是这门控在真实环境里恒为关,适配器只在单测可达;用户装了 cmdc 也永远
  * 看不见 —— 这才是「模型列表里没有 Command Code」的直接原因。
+ *
+ * 这里是「什么算已启用」的唯一判据:cliToolAdapter 的 cmdc 表项也委派到它
+ * (见那边 _commandCodeGateOpen),两处口径不许分叉。
  */
 function _optedIn(env) {
   const e = env || process.env;
@@ -46,9 +64,7 @@ function _optedIn(env) {
     return true;
   }
   try {
-    const dir = e.COMMAND_CODE_HOME
-      ? require('../../domain/network/externalApps/_shared').expandHome(e.COMMAND_CODE_HOME, e)
-      : path.join(os.homedir(), '.commandcode');
+    const dir = _cmdcHome(e);
     const doc = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
     return Boolean(doc && doc.installed);
   } catch {
@@ -146,28 +162,16 @@ function _isReadyForAutoPrefer({ env = process.env } = {}) {
 }
 
 /**
- * Read `~/.commandcode/{config,providers}.json` and emit one row per
- * model id, mirroring the shape `curateModelList` (in aiManagementServer)
- * expects: { id, name, isDefault, provider, description, connectionMode,
- * discoverySource }.
+ * 读 `~/.commandcode/config.json`（用户上次选中的模型 / provider）。
  *
- * Source of truth priority (first hit wins for defaultModel):
- *   1. `config.json.model` — the user's last-active pick (e.g. "minimax/minimax-m3-free")
- *   2. First entry of any BYOK provider's `models` map in `providers.json`
- *   3. Empty list (adapter is still selectable, but no model is marked default)
+ * 这一层只回答「本地钉了哪个模型」，**不是**模型清单的真源 —— 清单在
+ * `_listModels()` 里由本地钉选 + 上游 /models + BYOK 三路合并而成。
  *
- * BYOK note: a BYOK provider entry like
- *   providers.json.provider["my-deepseek"].models["deepseek-chat"]
- *   surfaces as a `my-deepseek:deepseek-chat` row — same wire format as the
- * default Command Code provider, so the gateway can route any of them.
- *
- * Fail-soft: any IO/JSON error → return [] (the adapter remains "available"
- * for the user's pinned default; only the model catalog is empty).
+ * Fail-soft：IO/JSON 出错 → 空值（适配器仍可用，用户钉的模型在
+ * `_isReadyForAutoPrefer` 的 defaultModel 分支里另有读取）。
  */
 function _readConfigJson(env = process.env) {
-  const dir = env.COMMAND_CODE_HOME
-    ? require('../../domain/network/externalApps/_shared').expandHome(env.COMMAND_CODE_HOME, env)
-    : path.join(os.homedir(), '.commandcode');
+  const dir = _cmdcHome(env);
   const file = path.join(dir, 'config.json');
   if (!fs.existsSync(file)) return { defaultModel: '', dir };
   try {
@@ -183,9 +187,7 @@ function _readConfigJson(env = process.env) {
 }
 
 function _readProvidersJson(env = process.env) {
-  const dir = env.COMMAND_CODE_HOME
-    ? require('../../domain/network/externalApps/_shared').expandHome(env.COMMAND_CODE_HOME, env)
-    : path.join(os.homedir(), '.commandcode');
+  const dir = _cmdcHome(env);
   const file = path.join(dir, 'providers.json');
   if (!fs.existsSync(file)) return [];
   try {
@@ -206,32 +208,169 @@ function _readProvidersJson(env = process.env) {
   }
 }
 
-function _listModels() {
-  const cfg = _readConfigJson();
-  const seen = new Set();
-  const rows = [];
-  const push = (r, { isDefault = false, provider = 'commandcode' } = {}) => {
-    if (!r || !r.id || seen.has(r.id)) return;
-    seen.add(r.id);
-    rows.push({
-      id: r.id,
-      name: r.name || r.id,
-      isDefault: Boolean(isDefault),
-      provider,
-      description: `Command Code CLI: ${r.id}`,
-      connectionMode: 'cloud',
-      discoverySource: 'commandcode-config',
-    });
-  };
+/** auth.json 里的 apiKey（模型目录要用它换 /models）。读不出 → ''。 */
+function _readAuthKey(env = process.env) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(_cmdcHome(env), 'auth.json'), 'utf8'));
+    return doc && typeof doc.apiKey === 'string' ? doc.apiKey.trim() : '';
+  } catch {
+    return '';
+  }
+}
 
-  // 1. User's pinned default model from config.json (highest priority).
+/** 远端一条 → `{id, group, plan, contextWindow}`（字段缺失一律留空，不臆造）。 */
+function _normalizeRemoteModel(raw) {
+  if (typeof raw === 'string') {
+    const id = raw.trim();
+    return id ? { id, group: '', plan: '', contextWindow: 0 } : null;
+  }
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const id = String(raw.id || '').trim();
+  if (!id) {
+    return null;
+  }
+  return {
+    id,
+    group: String((raw.display && raw.display.group) || '').trim(),
+    plan: String(raw.minimumPlan || '').trim(),
+    contextWindow: Number(raw.context_length || raw.context_window || 0) || 0,
+  };
+}
+
+/**
+ * 拉 Command Code 官方模型目录。
+ *
+ * 为什么必须联网：`~/.commandcode/{config,providers}.json` 只存「用户上次选中的
+ * 那一个模型」+ BYOK 供应商表，本机 providers.json 为空时清单**恒为 1 条**
+ * （stealth/tinsel-alpha:free）—— 这就是「CommandCode 只有 1 个模型」的本体。
+ * 真正的目录在上游：同一个 key 实测 136 条（`?view=client`）。
+ *
+ * 失败语义：`ok:false` + 原因（不返回空表冒充「上游只有这些」），调用方据此
+ * 留一行标灰说明；同时 console.warn 落 URL / 状态码，便于下次直接看日志。
+ */
+async function _fetchRemoteModels(env = process.env) {
+  const url = invocation.modelsUrl(env);
+  const apiKey = _readAuthKey(env);
+  // TUI 独占终端时原始 HTTP 日志会直接刷进对话区（用户截图：顶部一行
+  // `[commandcode] GET … -> 200`）；只在显式调试开关下才落 stdout/stderr。
+  const _dbgRaw = String((env && (env.KHY_DEBUG || env.KHY_VERBOSE)) || '').trim().toLowerCase();
+  const _dbg = !!_dbgRaw && !/^(0|false|off|no)$/.test(_dbgRaw);
+  if (!apiKey) {
+    // 没有凭据 = 没去拉，不算「拉取失败」：不占一行标灰（那会变成每次打开
+    // 选择器都多一条红字），只落一条日志。真登录了却没目录时走下面的失败分支。
+    if (_dbg) console.log('[commandcode] 模型目录未拉取：auth.json 没有 apiKey（未登录 Command Code）');
+    return { ok: false, skipped: true, url, status: 0, models: [], error: '' };
+  }
+  const startedAt = Date.now();
+  try {
+    const resp = await fetchWithTimeout(
+      (signal) =>
+        fetch(url, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+          signal,
+        }),
+      { timeoutMs: MODELS_TIMEOUT_MS, operation: 'commandcode-models' }
+    );
+    const ms = Date.now() - startedAt;
+    if (!resp || !resp.ok) {
+      const status = resp ? resp.status : 0;
+      if (_dbg) console.warn(`[commandcode] GET ${url} -> ${status || 'no-response'} (${ms}ms)：模型目录拉取失败`);
+      return { ok: false, url, status, models: [], error: status ? `HTTP ${status}` : '端点无响应' };
+    }
+    const body = await resp.json();
+    const raw = Array.isArray(body)
+      ? body
+      : Array.isArray(body && body.data)
+        ? body.data
+        : Array.isArray(body && body.models)
+          ? body.models
+          : [];
+    const models = raw.map(_normalizeRemoteModel).filter(Boolean);
+    if (_dbg) console.log(`[commandcode] GET ${url} -> ${resp.status} (${ms}ms) | ${models.length} 个模型`);
+    return { ok: true, url, status: resp.status, models, error: '' };
+  } catch (err) {
+    const timeout = err && err.name === 'AbortError';
+    const reason = timeout ? `请求超时 ${MODELS_TIMEOUT_MS}ms` : String((err && err.message) || err);
+    if (_dbg) console.warn(`[commandcode] GET ${url} 失败 (${Date.now() - startedAt}ms)：${reason}`);
+    return { ok: false, url, status: 0, models: [], error: reason };
+  }
+}
+
+/**
+ * 本适配器能服务的全部模型 id。
+ *
+ * 三个来源按优先级合并（同 id 去重，先到先得）：
+ *   1. `config.json.model` —— 用户上次选中的那个（isDefault）；
+ *   2. 上游官方目录 —— 这条是本次修复的主体，此前完全缺失；
+ *   3. `providers.json` 的 BYOK provider/model 对。
+ *
+ * 远端拉不到时**不静默**：留一行 disabled 占位（id 不含可路由的三段式，UI 由
+ * disabled 拦住）把失败原因写进 description —— 否则「拉取失败」与「上游只有
+ * 一个模型」在界面上长得一模一样，这正是这次排查最费时间的点。
+ */
+async function _listModels(env = process.env) {
+  const cfg = _readConfigJson(env);
+  const rows = [];
+  const seen = new Set();
+  const add = (row) => {
+    if (!row || !row.id || seen.has(row.id)) return;
+    seen.add(row.id);
+    rows.push(row);
+  };
+  const baseRow = (id, { isDefault = false } = {}) => ({
+    id,
+    name: id,
+    isDefault,
+    // 本行来源是本地 cmdc 的配置/目录，不是 HTTP 订阅池：桌面端据此把它与同名
+    // API 模型分栏（本地 CLI 智能体 vs 订阅/API）。
+    provider: 'commandcode',
+    connectionMode: 'local-cli',
+    externalAgent: true,
+    channelKind: 'external-agent',
+    discoverySource: 'commandcode-config',
+  });
+
   if (cfg.defaultModel) {
-    push({ id: cfg.defaultModel, name: cfg.defaultModel }, { isDefault: true });
+    add({
+      ...baseRow(cfg.defaultModel, { isDefault: true }),
+      description: `Command Code CLI（本地智能体，发送需委派审批）: ${cfg.defaultModel}`,
+    });
   }
 
-  // 2. All BYOK provider/model pairs from providers.json.
-  for (const row of _readProvidersJson()) {
-    push(row);
+  const remote = await _fetchRemoteModels(env);
+  for (const m of remote.models) {
+    add({
+      ...baseRow(m.id, { isDefault: m.id === cfg.defaultModel }),
+      // 上游证据：可靠性过滤据此不把这些行当成「无凭据的猜测模型」。
+      discoverySource: 'remote',
+      ...(m.contextWindow > 0 ? { contextWindow: m.contextWindow } : {}),
+      description: [
+        `Command Code 官方目录: ${m.id}`,
+        m.group ? `${m.group} 系` : '',
+        m.plan ? `需 ${m.plan} 套餐` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    });
+  }
+  if (!remote.ok && !remote.skipped) {
+    add({
+      ...baseRow('commandcode:__models_unavailable__'),
+      name: 'CommandCode（模型目录拉取失败）',
+      disabled: true,
+      description: `${remote.url} → ${remote.error}；本地配置的模型仍可选用，点「重新采集」重试`,
+    });
+  }
+
+  for (const row of _readProvidersJson(env)) {
+    add({
+      ...baseRow(row.id),
+      name: row.name,
+      description: `Command Code BYOK（本地智能体，发送需委派审批）: ${row.id}`,
+    });
   }
 
   return rows;
@@ -288,10 +427,11 @@ function destroy() {
 }
 
 /**
- * Enumerate the model ids this adapter can serve, sourced from the user's
- * `~/.commandcode/{config,providers}.json`. See _listModels() above for the
- * priority/fail-soft contract. Pure sync, no IO on the hot path; aiGateway's
- * listModels caller awaits this directly.
+ * Enumerate the model ids this adapter can serve: the pinned pick from
+ * `~/.commandcode/config.json` + the upstream `/models` catalog + BYOK entries
+ * from `~/.commandcode/providers.json`. See _listModels() above for the
+ * priority / failure contract. One GET per call (no in-adapter cache: 「重新采集」
+ * 必须是真请求); aiGateway's listModels caller awaits this directly.
  */
 async function listModels() {
   if (!_optedIn(process.env)) return [];
@@ -306,4 +446,9 @@ module.exports = {
   listModels,
   destroy,
   _isReadyForAutoPrefer,
+  // 「KHY_COMMANDCODE || 本机 installed」双条件的判据本体，供 cliToolAdapter 的
+  // cmdc 表项门控委派（见那边的 _commandCodeGateOpen）。
+  isOptedIn: _optedIn,
+  // 委派自述：本地 cmdc CLI（免费 HTTP 走 api 池 commandcode-free，不过闸）。
+  declaresDelegation: () => true,
 };

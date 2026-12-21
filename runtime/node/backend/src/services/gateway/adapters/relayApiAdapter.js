@@ -29,9 +29,11 @@ const { createAdapterRuntimeDiagnosticsStore } = require('../runtimeDiagnosticsS
 
 const { createAbortError, isAbortLikeError } = require('./_abortHelpers');
 const { normalizeCacheUsage } = require('./_cacheUsage');
+const { isOfficialAnthropicBase } = require('./_anthropicToolWire');
 const { classifyAdapterError: _sharedClassify } = require('./_errorClassifiers');
 const { parseOpenAISseStream } = require('./_openaiSseStream');
 const { createProtocolHandler } = require('./_protocolPipeline');
+const { emitReasoningChunk } = require('./_reasoningExtract');
 const { connectThroughProxy: _sharedConnectProxy } = require('./_proxyTunnel');
 const { buildSuccess, buildFailure } = require('./_responseBuilder');
 const {
@@ -72,6 +74,56 @@ const _geminiHandler = createProtocolHandler({
   protocol: 'gemini',
   adapterName: 'relay_api',
 });
+
+/**
+ * 给 Anthropic 请求体打 prompt 缓存断点（cache_control）。
+ *
+ * 断点只打两处：system 末块 + tools 末项。Anthropic 缓存的是「断点之前的前缀」，
+ * 多打一个断点就多付一份 cache_creation —— 所以不是每个 block 都打。
+ *
+ * 默认只对官方 Anthropic 端点生效：中转商多半静默忽略未知字段，严格的会 400
+ * （unknown field），默认开反而制造失败。KHY_PROMPT_CACHE=1 可对任意 anthropic
+ * 协议端点强制开，=0 关闭。claudeAdapter 有自己的等价实现（stable-prefix 模式），
+ * 这里补的是 relay / DeepSeek anthropic 端点这条此前完全没有断点的路径。
+ * @param {object} body 已构建的 Anthropic 请求体（就地修改）
+ * @param {string} baseUrl 本次实际端点
+ * @returns {boolean} 是否打了断点
+ */
+function _applyPromptCacheBreakpoints(body, baseUrl) {
+  if (!body || typeof body !== 'object') {
+    return false;
+  }
+  const gate = String(process.env.KHY_PROMPT_CACHE || '')
+    .trim()
+    .toLowerCase();
+  if (gate === '0' || gate === 'false') {
+    return false;
+  }
+  const forced = gate === '1' || gate === 'true';
+  if (!forced && !isOfficialAnthropicBase(baseUrl)) {
+    return false;
+  }
+
+  let applied = false;
+  if (typeof body.system === 'string' && body.system.length > 0) {
+    body.system = [{ type: 'text', text: body.system, cache_control: { type: 'ephemeral' } }];
+    applied = true;
+  } else if (Array.isArray(body.system) && body.system.length > 0) {
+    const last = body.system[body.system.length - 1];
+    if (last && last.type === 'text' && !last.cache_control) {
+      body.system[body.system.length - 1] = { ...last, cache_control: { type: 'ephemeral' } };
+      applied = true;
+    }
+  }
+  if (Array.isArray(body.tools) && body.tools.length > 0) {
+    const last = body.tools[body.tools.length - 1];
+    if (last && !last.cache_control) {
+      body.tools[body.tools.length - 1] = { ...last, cache_control: { type: 'ephemeral' } };
+      applied = true;
+    }
+  }
+  return applied;
+}
 
 /** Strip the internal `api:<pool>:` routing prefix before it reaches a URL. */
 function _bareModelName(model) {
@@ -794,6 +846,9 @@ async function parseSSEStream(stream, onChunk, signal = null, staleOptions = nul
   return {
     content: result.content,
     thinking: result.thinking,
+    reasoning: result.reasoning || result.thinking || null,
+    reasoningTokens: result.reasoningTokens || 0,
+    reasoningUnreturned: !!result.reasoningUnreturned,
     model: result.model,
     toolUseBlocks,
     finishReason: result.finishReason,
@@ -1161,6 +1216,11 @@ async function _generateOnce(prompt, options = {}) {
       temperature: options.temperature,
     });
     body = pipelineResult.body;
+    try {
+      _applyPromptCacheBreakpoints(body, endpoint);
+    } catch {
+      /* 打点失败绝不影响请求 */
+    }
   } else if (isResponses) {
     // ─── OpenAI Responses API（/v1/responses）───
     // Delegate to the responses handler: messages/tools/system resolved via the
@@ -1557,6 +1617,8 @@ async function _generateOnce(prompt, options = {}) {
           toolUseBlocks,
           finishReason,
           usage,
+          reasoningTokens,
+          reasoningUnreturned,
         } = parseResult;
         const displayModel = usedModel || model;
         const hasTools = !!(toolUseBlocks && toolUseBlocks.length > 0);
@@ -1586,6 +1648,10 @@ async function _generateOnce(prompt, options = {}) {
           model: displayModel,
           toolUseBlocks: toolUseBlocks || [],
           stopReason: effectiveStopReason,
+          thinking: thinking || null,
+          reasoning: thinking || null,
+          reasoningTokens: reasoningTokens || 0,
+          reasoningUnreturned: !!reasoningUnreturned,
           // Streaming usage was previously dropped — surface it (含缓存计费字段) so the
           // cache-economy probe can see streamed Anthropic/relay responses too.
           tokenUsage: usage
@@ -1609,6 +1675,9 @@ async function _generateOnce(prompt, options = {}) {
         const usedModel = parsed.model || model;
         const textContent = parsed.content || '';
         const nativeToolUseBlocks = parsed.toolUseBlocks;
+        if (parsed.thinking && typeof options.onChunk === 'function') {
+          emitReasoningChunk(options.onChunk, parsed.thinking);
+        }
         if (textContent && typeof options.onChunk === 'function') {
           try {
             options.onChunk({ type: 'text', text: textContent });
@@ -1630,6 +1699,10 @@ async function _generateOnce(prompt, options = {}) {
           provider: `Relay (${usedModel})`,
           model: usedModel,
           stopReason: parsed.stopReason || 'end_turn',
+          thinking: parsed.thinking || null,
+          reasoning: parsed.thinking || null,
+          reasoningTokens: parsed.reasoningTokens || 0,
+          reasoningUnreturned: !!parsed.reasoningUnreturned,
           tokenUsage: parsed.usage
             ? {
                 inputTokens: parsed.usage.input_tokens,
@@ -1655,6 +1728,9 @@ async function _generateOnce(prompt, options = {}) {
         const usedModel = parsed.model || model;
         const textContent = parsed.content || '';
         const respToolUseBlocks = parsed.toolUseBlocks || [];
+        if (parsed.thinking && typeof options.onChunk === 'function') {
+          emitReasoningChunk(options.onChunk, parsed.thinking);
+        }
         if (textContent && typeof options.onChunk === 'function') {
           try {
             options.onChunk({ type: 'text', text: textContent });
@@ -1706,6 +1782,10 @@ async function _generateOnce(prompt, options = {}) {
           provider: `Relay (${usedModel})`,
           model: usedModel,
           stopReason: parsed.stopReason || (respToolUseBlocks.length > 0 ? 'tool_use' : 'end_turn'),
+          thinking: parsed.thinking || null,
+          reasoning: parsed.thinking || null,
+          reasoningTokens: parsed.reasoningTokens || 0,
+          reasoningUnreturned: !!parsed.reasoningUnreturned,
           tokenUsage: parsed.usage
             ? {
                 inputTokens: parsed.usage.input_tokens,
@@ -1733,6 +1813,9 @@ async function _generateOnce(prompt, options = {}) {
         const usedModel = parsed.model || _bareModelName(model);
         const textContent = parsed.content || '';
         const geminiToolUseBlocks = parsed.toolUseBlocks || [];
+        if (parsed.thinking && typeof options.onChunk === 'function') {
+          emitReasoningChunk(options.onChunk, parsed.thinking);
+        }
         if (textContent && typeof options.onChunk === 'function') {
           try {
             options.onChunk({ type: 'text', text: textContent });
@@ -1778,6 +1861,10 @@ async function _generateOnce(prompt, options = {}) {
           provider: `Relay (${usedModel})`,
           model: usedModel,
           stopReason: parsed.stopReason || (geminiToolUseBlocks.length > 0 ? 'tool_use' : 'end_turn'),
+          thinking: parsed.thinking || null,
+          reasoning: parsed.thinking || null,
+          reasoningTokens: parsed.reasoningTokens || 0,
+          reasoningUnreturned: !!parsed.reasoningUnreturned,
           tokenUsage: parsed.usage
             ? {
                 inputTokens: parsed.usage.input_tokens,
@@ -1814,6 +1901,14 @@ async function _generateOnce(prompt, options = {}) {
         _extractResponsesApiText(data) || // Responses API JSON shape (output[].content[].text)
         '';
 
+      // Non-streaming responses never came through the SSE parser, so the
+      // reasoning channel has to be surfaced explicitly here — otherwise the
+      // TUI sees answer text with zero thinking entries and claims the model
+      // does not output a chain of thought.
+      if (parsed.thinking && typeof options.onChunk === 'function') {
+        emitReasoningChunk(options.onChunk, parsed.thinking);
+      }
+
       if (reasoningOnly && !toolUseBlocks?.length) {
         recordRuntimeRecovery(
           options,
@@ -1825,6 +1920,9 @@ async function _generateOnce(prompt, options = {}) {
           provider: `Relay (${usedModel})`,
           model: usedModel,
           thinking: parsed.thinking,
+          reasoning: parsed.thinking,
+          reasoningTokens: parsed.reasoningTokens || 0,
+          reasoningUnreturned: !!parsed.reasoningUnreturned,
           stopReason: 'length',
           tokenUsage: parsed.usage
             ? {
@@ -1867,6 +1965,9 @@ async function _generateOnce(prompt, options = {}) {
           toolUseBlocks,
           stopReason: 'tool_use',
           thinking: parsed.thinking,
+          reasoning: parsed.thinking,
+          reasoningTokens: parsed.reasoningTokens || 0,
+          reasoningUnreturned: !!parsed.reasoningUnreturned,
           tokenUsage: parsed.usage
             ? {
                 inputTokens: parsed.usage.prompt_tokens,
@@ -1917,6 +2018,10 @@ async function _generateOnce(prompt, options = {}) {
         adapter: 'relay_api',
         provider: `Relay (${usedModel})`,
         model: usedModel,
+        thinking: parsed.thinking || null,
+        reasoning: parsed.thinking || null,
+        reasoningTokens: parsed.reasoningTokens || 0,
+        reasoningUnreturned: !!parsed.reasoningUnreturned,
         tokenUsage: parsed.usage
           ? {
               inputTokens: parsed.usage.prompt_tokens,
@@ -2074,4 +2179,6 @@ module.exports = {
   _impl,
   // Test seam: response-body diagnostic (empty-detail root-cause fix).
   _handleResponse: handleResponse,
+  // Test seam: prompt cache breakpoints (system/tools tail).
+  _applyPromptCacheBreakpoints,
 };
