@@ -38,7 +38,7 @@
 - 合计：**43 项 / 23,050.3 MB / 168,522 文件**（bytes 合计 24,169,948,604）。
 - 忽略情况：`ignored=true` 33 项（tracked 均为 0）；`ignored=false` 10 项（tracked 合计 104）。
 
-| 路径 | kind | 体积(MB) | 文件数 | git 是否忽略(rule) | tracked | 处置建议 |
+| 路径 | kind | 体积(MB) | 文件数 | git 是否忽略(rule) | tracked（含 git 跟踪文件数） | 处置建议 |
 |---|---|---:|---:|---|---:|---|
 | `delivery/channel/mobile/khy-os-client-app/build` | dir | 16205.3 | 11112 | 是 · `delivery/channel/mobile/khy-os-client-app/.gitignore:33:/build/ → delivery/channel/mobile/khy-os-client-app/build` | 0 | 可隔离（批次 A） |
 | `works/data` | dir | 2134.6 | 69997 | 是 · `.gitignore:382:works/data/ → works/data` | 0 | 跳过（works/data；按规则不动） |
@@ -88,7 +88,7 @@
 
 ### 隔离位置与方式
 
-- 隔离根：`../KhyAiHub-quarantine/`（仓库根上一级），保持原相对路径，例如 `../KhyAiHub-quarantine/entries/pip`。
+- 隔离位置：`KHY_QUARANTINE_DIR = ../KhyAiHub-quarantine/`（仓库根上一级），保持原相对路径，例如 `../KhyAiHub-quarantine/entries/pip`。
 - **只移动，不删除**：每个路径整体移动到隔离区对应相对路径，仓库内原位置消失。
 - 移动前：确认隔离区目标路径不存在同名冲突；记录该批每条路径的原路径、字节数、文件数（可写入隔离区清单）；确认 `git status --porcelain` 仍只有 6 个外部并行改动文件。
 - 移动后：重跑阶段 0 可用冒烟，并把结果写入 `PROGRESS.md`。
