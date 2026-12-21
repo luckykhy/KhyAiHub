@@ -169,3 +169,13 @@ test('spawn: without the mount flag, hard exit writes NO restore bytes (CC mode 
   const out = String(r.stdout || '');
   assert.ok(!out.includes('1049l'), `no-alt-screen session must NOT write 1049l, got: ${JSON.stringify(out)}`);
 });
+
+test('terminal mode: exit erases the primary-screen frame in place (ED0, no scrollback copy)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../src/cli/tui/app.js'), 'utf8');
+  assert.match(src, /_terminalModeActive = !ALT_SCREEN_ENABLED && _realOut\.isTTY/);
+  assert.match(
+    src,
+    /function _clearTerminalFrameOnExit[\s\S]{0,500}WIN_CLEAR_INPLACE/,
+    'terminal-mode exit must write ED0 clear instead of leaving the full-screen frame above the hint'
+  );
+});

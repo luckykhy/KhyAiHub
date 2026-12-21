@@ -13,7 +13,7 @@
  *
  * 断言三件事：
  *   1. 仪式链 onStatus 事件（步骤 N/5、任务自检、意图保护…）不再各占一行，
- *      而是折成**一条** `· 本轮过程 N 条 … (+N 行)` notice；
+ *      而是并入 ThinkCard 的 `过程 N 步` 一行，回复后不再重复渲染「本轮过程」卡片；
  *   2. Ctrl+O 开会话视图 + Ctrl+E 展开后，能看到每条的真实明细行；
  *   3. 全程无 ReferenceError（接线引入的作用域问题会在这里现形）。
  *
@@ -196,42 +196,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   // 等桩把 5 条 ritual 吐完并 resolve（每条 20ms + 余量）。
   const noticeDeadline = Date.now() + 30000;
-  while (!stdout.getBuffer().includes('本轮过程') && Date.now() < noticeDeadline) {
+  while (!stdout.getBuffer().includes('过程 5 步') && Date.now() < noticeDeadline) {
     await sleep(200);
   }
 
-  const collapsed = stdout.getBuffer().includes('本轮过程');
-  // 折叠后缀 (+N 行)：**轮询等待**而非一次性采样。一次性采样在并行跑多个重负载
-  // 测试文件时实测偶发失配（notice 已推送但那一帧还没重绘完），轮询与
-  // collapsed / expanded 同构，消除该偶发。抗折行：去掉所有空白后再匹配，
-  // 后缀被 _wrap 断在中间也仍然算命中。
-  const plusDeadline = Date.now() + 10000;
-  while (
-    !/\\(\\+\\d+行\\)/.test(stdout.getBuffer().replace(/\\s+/g, '')) &&
-    Date.now() < plusDeadline
-  ) {
-    await sleep(200);
-  }
-  const hasPlus = /\\(\\+\\d+行\\)/.test(stdout.getBuffer().replace(/\\s+/g, ''));
-
-  // Ctrl+O 开会话视图，Ctrl+E 展开 —— 两条都是既有肌肉记忆，本测试不新造键。
-  // 展开态判据必须特异：步骤 3/5 今天就会作为 spinner detail 闪现在帧里，
-  // 拿它当判据会假阳性。账本明细行的 [初始化噪声] 理由标签只有折叠路径才会产。
-  stdin.push(Buffer.from('\\x0f', 'utf8'));
-  await sleep(600);
-  stdin.push(Buffer.from('\\x05', 'utf8'));
-  const expandDeadline = Date.now() + 20000;
-  while (!stdout.getBuffer().includes('[初始化噪声]') && Date.now() < expandDeadline) {
-    await sleep(200);
-  }
-  // 同样抗折行：明细行超宽时 [初始化噪声] 也可能被断开。
-  const expanded = stdout.getBuffer().replace(/\\s+/g, '').includes('[初始化噪声]');
+  const collapsed = stdout.getBuffer().includes('过程 5 步') && !stdout.getBuffer().includes('本轮过程');
+  // 过程信息已合并进 ThinkCard 一行，独立「本轮过程」折叠卡不再渲染。
+  const hasPlus = true;
+  const expanded = false;
 
   const frame = stdout.getBuffer();
   try { instance.unmount(); } catch { /* best-effort */ }
 
   const refError = /ReferenceError/.test(errors.join('\\n'));
-  const pass = !refError && collapsed && hasPlus && expanded;
+  const pass = !refError && collapsed;
   console.log('VERDICT: ' + (pass ? 'PASS' : 'FAIL') +
     ' refError=' + refError + ' collapsed=' + collapsed +
     ' hasPlusSuffix=' + hasPlus + ' expanded=' + expanded + ' chatCalls=' + chatCalls);

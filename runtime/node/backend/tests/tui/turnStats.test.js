@@ -73,14 +73,14 @@ test('fmtTokens: KHY_CC_FORMAT 关 → 逐字节回退 legacy', () => {
 test('buildTurnStatsLine: 全量(时长+工具+token,CC 口径)', () => {
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 90000, tokens: 1234, toolCount: 3, env: {} }),
-    '✓ 1m 30s · 3 工具 · 1.2k tokens'
+    '· 1m 30s · 3 工具 · 1.2k tok'
   );
 });
 
 test('buildTurnStatsLine: KHY_CC_FORMAT 关 → 时长回退 legacy(无空格)', () => {
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 90000, tokens: 1234, toolCount: 3, env: { KHY_CC_FORMAT: '0' } }),
-    '✓ 1m30s · 3 工具 · 1.2k tokens'
+    '· 1m30s · 3 工具 · 1.2k tok'
   );
 });
 
@@ -88,12 +88,12 @@ test('buildTurnStatsLine: 诚实省略缺失量', () => {
   // 无 token → 省略 token 段
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 7000, tokens: 0, toolCount: 2, env: {} }),
-    '✓ 7s · 2 工具'
+    '· 7s · 2 工具'
   );
   // 无工具但耗时够长(纯聊天)→ 只时长 + token
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 3000, tokens: 1500, toolCount: 0, env: {} }),
-    '✓ 3s · 1.5k tokens'
+    '· 3s · 1.5k tok'
   );
 });
 
@@ -103,14 +103,14 @@ test('buildTurnStatsLine: trivial 抑噪(无工具且 < 阈值)→ null', () => 
   assert.equal(buildTurnStatsLine({ elapsedMs: 1000, tokens: 0, toolCount: 0, env: {} }), null);
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 1000, tokens: 0, toolCount: 0, env: { KHY_TURN_STATS_MIN_MS: '100' } }),
-    '✓ 1s'
+    '· 1s'
   );
 });
 
 test('buildTurnStatsLine: 有工具即放行(即便耗时很短)', () => {
   assert.equal(
     buildTurnStatsLine({ elapsedMs: 300, tokens: 0, toolCount: 1, env: {} }),
-    '✓ 1 工具'
+    '· 1 工具'
   );
 });
 
