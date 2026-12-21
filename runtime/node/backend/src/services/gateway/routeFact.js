@@ -182,7 +182,79 @@ function buildRouteFact(result, options = {}) {
     at: Number.isFinite(options.at) ? Number(options.at) : Date.now(),
   };
   _attachBandit(fact, options.bandit);
-  return _attachCascade(fact, r);
+  return _attachRouteTicket(_attachRouteChanges(_attachCascade(fact, r), r), r);
+}
+
+/** 票据压缩版搬运（P2 展示同源）：只在结果带 routeTicket 时出现。 */
+function _attachRouteTicket(fact, result) {
+  try {
+    const t = result && result.routeTicket;
+    if (t && typeof t === 'object') {
+      fact.routeTicket = t;
+    }
+    return fact;
+  } catch {
+    return fact;
+  }
+}
+
+/**
+ * 请求内重排披露（P2）：只在 result.routeChanges 非空时挂。既有结果没有该字段，
+ * routeFact 的字段面逐字节不变。每条只保留 from/to/reason，不复制 attempts。
+ */
+function _attachRouteChanges(fact, result) {
+  try {
+    const raw = result && Array.isArray(result.routeChanges) ? result.routeChanges : null;
+    if (!raw || raw.length === 0) {
+      return fact;
+    }
+    const changes = raw
+      .map((item) => {
+        if (!item || typeof item !== 'object') {
+          return null;
+        }
+        const from = Array.isArray(item.from) ? item.from.map(_str).filter(Boolean).slice(0, 4) : [];
+        const to = item.to && typeof item.to === 'object'
+          ? { adapter: _str(item.to.adapter), model: _str(item.to.model) }
+          : null;
+        return {
+          from,
+          to,
+          reason: _str(item.reason),
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 8);
+    if (changes.length > 0) {
+      fact.routeChanges = changes;
+    }
+    return fact;
+  } catch {
+    return fact;
+  }
+}
+
+/**
+ * 请求内换模型的行（P2）。只在 fact.routeChanges 非空时返回；不注入回复正文。
+ * 形如：`⚑ 本轮中途换模型: claude|opus → api/step-5（ranked_order）`
+ */
+function formatRouteChangeNotice(fact) {
+  try {
+    const f = fact && typeof fact === 'object' ? fact : {};
+    const changes = Array.isArray(f.routeChanges) ? f.routeChanges : [];
+    if (changes.length === 0) {
+      return '';
+    }
+    const last = changes[changes.length - 1];
+    const from = last.from && last.from.length ? last.from.join(', ') : '?';
+    const to = last.to && (last.to.adapter || last.to.model)
+      ? `${last.to.adapter || '?'}/${last.to.model || '默认模型'}`
+      : '?';
+    const reason = SWITCH_REASON_LABELS[_str(last.reason).toLowerCase()] || _str(last.reason) || '重排';
+    return `⚑ 本轮中途换模型: ${from} → ${to}（${reason}）`;
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -387,6 +459,8 @@ const SWITCH_REASON_LABELS = Object.freeze({
   model_not_found: '模型不可用',
   bad_request: '请求被拒',
   env_outage_skip: '网络不可达',
+  ranked_order: '重排',
+  same_channel_new_model: '同渠道换模型',
 });
 
 /**
@@ -631,6 +705,7 @@ module.exports = {
   formatRouteFactLabel,
   formatCascadeNotice,
   formatCascadeFailureNotice,
+  formatRouteChangeNotice,
   formatBanditNotice,
   isFreeTierModel,
   isPinnedAdapter,
