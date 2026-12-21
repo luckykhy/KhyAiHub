@@ -15,7 +15,8 @@
  *   3) GET  /api/read?path=   → 读取任意（用户右键传入的）文本文件，原样返回 UTF-8。
  *   4) GET  /api/list[?dir=]  → 列出目录下的 .md/.markdown（默认本项目 docs/），供文档树。
  *   5) POST /api/save?path=   → 将编辑内容写回原文件（编辑器保存）。
- *   6) 启动后用系统默认浏览器打开页面，带上 token 与（可选）目标文件路径。
+ *   6) GET/POST /api/state    → 读写跨会话 UI 偏好（~/.khyosmd/ui-state.json；随机端口下 localStorage 不可靠）。
+ *   7) 启动后用系统默认浏览器打开页面，带上 token 与（可选）目标文件路径。
  *
  * 双模启动（红线/双模）：
  *   - 无路径参数：项目内嵌模式，root 默认本仓库根（自定位），/api/list 浏览 docs/。
@@ -38,6 +39,10 @@ const { spawn, spawnSync } = require('child_process');
 
 const HTML_NAME = 'khyosMarkdown.html';
 const VENDOR_DIR_NAME = 'vendor';
+// UI 偏好必须跨会话存活：浏览器 localStorage 按 origin（协议+主机+端口）隔离，
+// 而本桥接器每次启动换随机端口 → origin 每次都变 → 存 localStorage 等于没存。
+// 故把「新手引导已完成」这类标记落到用户主目录的固定文件，经 /api/state 读写。
+const UI_STATE_FILE = path.join(os.homedir(), '.khyosmd', 'ui-state.json');
 // Ollama 默认端口 —— **授权镜像**：delivery/extension 是独立交付层，不能跨层
 // require 后端常量（LAYOUT 跨层 require 红线）。故此处具名声明并登记到
 // docs/10_规范/registry/DATA-SSOT.json，由守卫强制与后端真源锁步 ——
@@ -165,6 +170,7 @@ function resolveProjectRoot(scriptDir) {
  *                                   /api/list 默认列该文件所在目录（而非项目 docs/）。
  * @param {boolean}[cfg.sidebarCurrentDir] 显式覆盖「侧边栏列当前文件目录」门控（测试用；缺省按 env 解析）
  * @param {string} [cfg.vendorDir]  muya 自打包静态资产目录（默认 htmlPath 同级 vendor/）
+ * @param {string} [cfg.statePath] 跨会话 UI 偏好文件（测试注入；生产为 ~/.khyosmd/ui-state.json）
  * @param {string[]}[cfg.allowedRoots] 额外追加的白名单根目录（测试用；生产入口不传）
  * @param {object} [cfg.fsImpl]    注入的 fs（测试用）
  */
@@ -191,9 +197,16 @@ function createHandler(cfg) {
     || (fsImpl.existsSync(path.join(cfg.projectRoot, 'docs'))
         ? path.join(cfg.projectRoot, 'docs') : cfg.projectRoot);
   // 默认目录的展示标签:当前文件目录 → 「📁 <文件夹名>」;项目内嵌 → 「本项目 docs/」。
-  const defaultLabel = targetDir ? ('' + path.basename(targetDir)) : '本项目 docs/';
+  const defaultLabel = targetDir ? ('📁 ' + path.basename(targetDir)) : '本项目 docs/';
   // vendor/ 与 khyosMarkdown.html 同级；resolve 一次作为 confinement 的锚点。
   const vendorDir = path.resolve(cfg.vendorDir || path.join(path.dirname(cfg.htmlPath), VENDOR_DIR_NAME));
+  const statePath = cfg.statePath || UI_STATE_FILE;
+  const readUiState = () => {
+    try {
+      const obj = JSON.parse(fsImpl.readFileSync(statePath, 'utf8'));
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+    } catch (_) { return {}; }
+  };
 
   // ── 路径限制（红线：所有文件操作限制在 projectRoot 内，防止 token 泄露后的越权读写）──
   // 构建允许的根目录列表：projectRoot + 目标文件所在目录（全局工具模式）
@@ -339,6 +352,31 @@ function createHandler(cfg) {
     if (route === '/api/close' && (req.method === 'POST' || req.method === 'GET')) {
       if (typeof cfg.onClose === 'function') { try { cfg.onClose(); } catch (_) { /* fail-soft */ } }
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true }));
+    }
+
+    // /api/state —— 跨会话 UI 偏好（目前只有 onboarded）。路径固定，不接收外部 path，
+    // 故不会引入 /api/read 那类越权面；token 鉴权已在上方统一拦截。
+    if (req.method === 'GET' && route === '/api/state') {
+      return send(res, 200, 'application/json; charset=utf-8', JSON.stringify(readUiState()));
+    }
+    if (req.method === 'POST' && route === '/api/state') {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+        catch (_) { return fail(res, 400, '无效 JSON'); }
+        if (!body || typeof body.key !== 'string' || !body.key) return fail(res, 400, '缺少 key');
+        const state = readUiState();
+        state[body.key] = body.value;
+        try {
+          fsImpl.mkdirSync(path.dirname(statePath), { recursive: true });
+          fsImpl.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+        } catch (e) { return fail(res, 500, '写入 UI 状态失败: ' + e.message); }
+        return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true }));
+      });
+      req.on('error', () => fail(res, 500, '请求中断'));
+      return;
     }
 
     // /api/read?path=  —— WHATWG URL 已自动解码（红线3：空格/中文/特殊字符免疫）。

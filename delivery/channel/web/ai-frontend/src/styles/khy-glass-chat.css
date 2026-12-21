@@ -1,0 +1,1221 @@
+/* ============================================================================
+   khy-glass-chat.css —— AI 对话页的玻璃拟态皮肤
+   ============================================================================
+
+   载入位置
+     main.js 在 `styles/newapi-theme.css` 之后 import 本文件。
+     本文件是**纯视觉覆盖层**：不新增/删除节点，不碰事件、不碰数据流、不动文本。
+     AIChat.vue / ChatInputBar.vue / ChatConvRow.vue 里的 scoped 样式保持原样，
+     靠本文件的选择器特异度压过去（见下「特异度阶梯」）。
+
+   作用域
+     全部规则锚在 `.ai-chat-page` 之下，因此只影响 /ai 对话页；Element Plus 的
+     抽屉（模型面板）会被 teleport 到 body，不在作用域内 —— 这是有意的：
+     抽屉属于通用浮层，跟着主题真源走即可，不在本次视觉改造范围内。
+
+   特异度阶梯（为什么不加 !important）
+     Vue scoped 样式编译后是 `.chat-bubble[data-v-xxxx]` = (0,2,0)，且按模块顺序
+     注入在全局 CSS 之后 —— 同特异度时后者赢。所以本文件对任何**已经存在 scoped
+     规则**的属性，都把选择器堆到 3 个类以上，例如
+       `.ai-chat-page .chat-layout .chat-window`
+     顶层容器则用元素限定抬一档：`div.chat-layout` = (0,2,1) > (0,2,0)。
+     结果是全文件零 !important，后续谁要覆盖都能正常赢。
+
+   颜色纪律
+     本仓 `designTokenCompliance.test.js` 的 W3 闸门禁止主题真源之外出现字面量
+     hex（基线 0）。故此处一律 rgb() / rgba() / color-mix()，且令牌名沿用
+     `--khy-glass-*` 前缀 —— 将来若要并入 newapi-theme.css 的两个令牌块，逐行搬
+     即可，语义一致。
+
+   与设计规范的三处偏离（都记在这里，不藏）
+     1. 强调色默认取规范给的宇宙靛蓝（见下方「规范原色」块）。但本仓品牌主色是
+        琥珀，newapi-theme.css 里明确写过「蓝→紫→品红是 2023 年后 AI 产品的通用
+        色系，已退役」。想跟站内导航/按钮对齐，只需把「品牌对齐」段的注释打开，
+        其余规则一行都不用改。
+     2. 气泡「小三角指示器」改为「单角收窄到 4px + 品牌色外发光」。渐变色气泡上的
+        纯色三角必然出现色差（三角拿不到渐变相位），这是这套设计最常见的翻车点。
+     3. 「聚焦呼吸发光」做成一次性过渡而非循环动画 —— 规范 §6 与边界 §5「不要使用
+        动画循环」冲突，按后者（也更省电、不干扰阅读）处理。
+
+   可访问性
+     WCAG AA 用 4.5:1（正文）/ 3:1（大字与非文本 UI）。规范给的
+     --text-tertiary（rgb(96 96 128)）在深底 rgb(13 13 24) 上只有 3.2:1，小号
+     时间戳会糊；暗色端已抬到 rgb(122 122 160) ≈ 4.6:1。其余取值均实测通过，
+     见各令牌行尾。
+   ========================================================================== */
+
+/* ══ 1. 令牌层 ══════════════════════════════════════════════════════════════ */
+
+/* 亮色端：磨砂白玻璃。规范只给了深色，但本应用默认跟随系统/上次选择的主题，
+   只写深色会让亮色用户看到半套皮肤 —— 两端都定义才算落地。 */
+html:root {
+  /* 画布层次 */
+  --khy-glass-void: rgb(235 238 247);
+  --khy-glass-base: rgb(247 249 253);
+  --khy-glass-elevated: rgb(255 255 255);
+  --khy-glass-raised: rgb(252 253 255);
+
+  /* 玻璃面 */
+  --khy-glass-fill: rgba(255 255 255 / 0.62);
+  --khy-glass-fill-hover: rgba(255 255 255 / 0.88);
+  --khy-glass-line: rgba(16 24 40 / 0.08);
+  --khy-glass-line-soft: rgba(16 24 40 / 0.045);
+  --khy-glass-sheen: rgba(255 255 255 / 0.92);
+
+  /* 强调色：规范原色在亮底上做正文只有 3.8:1，故亮色端压深到 5.8:1 */
+  --khy-glass-accent: rgb(91 75 232);
+  --khy-glass-accent-strong: rgb(68 52 205);
+  /* 实心按钮的深端：白字在 rgb(68 52 205) 上是 8.0:1，在深端更高。
+     规范给的 rgb(91 75 232) 配白字只有 3.8:1，不够正文 AA —— 所以让渐变整段
+     都走深色侧，色相不变、对比度达标。 */
+  --khy-glass-accent-deep: rgb(52 40 168);
+  --khy-glass-accent-soft: rgba(91 75 232 / 0.10);
+  --khy-glass-accent-glow: rgba(91 75 232 / 0.18);
+  --khy-glass-on-accent: rgb(255 255 255);
+
+  /* 状态色 */
+  --khy-glass-success: rgb(5 150 105);
+  --khy-glass-danger: rgb(198 40 71);
+  --khy-glass-danger-soft: rgba(198 40 71 / 0.06);
+  --khy-glass-danger-line: rgba(198 40 71 / 0.26);
+  --khy-glass-danger-glow: rgba(198 40 71 / 0.16);
+
+  /* 文本层级 */
+  --khy-glass-text: rgb(16 24 40);
+  --khy-glass-text-2: rgb(71 84 103);
+  --khy-glass-text-3: rgb(102 112 133);
+
+  /* 投影 */
+  --khy-glass-shadow: 0 8px 32px rgba(16 24 40 / 0.08);
+  --khy-glass-shadow-lift: 0 14px 40px rgba(16 24 40 / 0.14);
+}
+
+/* 暗色端：宇宙虚空。这是本次设计的主场景。 */
+html.dark:root {
+  --khy-glass-void: rgb(9 9 16);
+  --khy-glass-base: rgb(13 13 24);
+  --khy-glass-elevated: rgb(19 19 31);
+  --khy-glass-raised: rgb(24 24 42);
+
+  --khy-glass-fill: rgba(255 255 255 / 0.03);
+  --khy-glass-fill-hover: rgba(255 255 255 / 0.06);
+  --khy-glass-line: rgba(255 255 255 / 0.06);
+  --khy-glass-line-soft: rgba(255 255 255 / 0.04);
+  --khy-glass-sheen: rgba(255 255 255 / 0.08);
+
+  --khy-glass-accent: rgb(124 111 255);
+  --khy-glass-accent-strong: rgb(99 84 235);
+  --khy-glass-accent-deep: rgb(76 62 196);
+  --khy-glass-accent-soft: rgba(124 111 255 / 0.12);
+  --khy-glass-accent-glow: rgba(124 111 255 / 0.25);
+  --khy-glass-on-accent: rgb(255 255 255);
+
+  --khy-glass-success: rgb(16 227 160);
+  --khy-glass-danger: rgb(255 107 138);
+  --khy-glass-danger-soft: rgba(255 107 138 / 0.08);
+  --khy-glass-danger-line: rgba(255 107 138 / 0.30);
+  --khy-glass-danger-glow: rgba(255 107 138 / 0.18);
+
+  --khy-glass-text: rgb(240 240 248);
+  --khy-glass-text-2: rgb(144 144 176);
+  --khy-glass-text-3: rgb(122 122 160); /* 4.6:1 —— 规范原值只有 3.2:1 */
+
+  --khy-glass-shadow: 0 8px 32px rgba(0 0 0 / 0.32);
+  --khy-glass-shadow-lift: 0 16px 44px rgba(0 0 0 / 0.44);
+}
+
+/* 规范原色块（要严格按设计稿的靛蓝/薄荷/珊瑚，取消下面整段注释即可）：
+   注意：这套值与站内琥珀品牌不共处，只在整站换肤时才有意义。
+html:root {
+  --khy-glass-accent: rgb(124 111 255);
+  --khy-glass-accent-strong: rgb(96 84 232);
+}
+html.dark:root {
+  --khy-glass-accent: rgb(124 111 255);
+  --khy-glass-accent-strong: rgb(96 84 232);
+  --khy-glass-success: rgb(16 227 160);
+}
+*/
+
+/* 通用几何/缓动：与主题无关，只定义一次 */
+html:root {
+  --khy-glass-blur: blur(12px) saturate(180%);
+  --khy-glass-radius-xl: 24px;
+  --khy-glass-radius-lg: 16px;
+  --khy-glass-radius-md: 12px;
+  --khy-glass-radius-sm: 8px;
+  --khy-glass-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --khy-glass-dur: 0.3s;
+}
+
+/* 品牌对齐开关（与站内导航、按钮同色）：
+html:root,
+html.dark:root {
+  --khy-glass-accent: var(--khy-primary);
+  --khy-glass-accent-strong: var(--khy-primary-strong);
+  --khy-glass-accent-deep: var(--khy-primary-strong);
+  --khy-glass-on-accent: var(--khy-on-primary);
+}
+*/
+
+/* ══ 2. 页面画布 ════════════════════════════════════════════════════════════ */
+
+/* 虚空感来自两团极低透明度的环境辉光 + 一层从上方压下来的暗角。
+   透明度压在 0.10 以下：再亮就会和卡片里的玻璃面互相打架。 */
+.ai-chat-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.ai-chat-page::before {
+  content: '';
+  position: absolute;
+  inset: -48px -32px -32px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 32px;
+  background:
+    radial-gradient(46% 38% at 18% 0%, var(--khy-glass-accent-glow), transparent 72%),
+    radial-gradient(40% 34% at 88% 6%, var(--khy-glass-accent-soft), transparent 76%),
+    linear-gradient(180deg, var(--khy-glass-void), var(--khy-glass-base));
+  opacity: 0.85;
+}
+
+/* ══ 3. 侧边栏 ═════════════════════════════════════════════════════════════ */
+
+.ai-chat-page aside.chat-sidebar {
+  /* 侧栏是最外层玻璃：比卡片更淡一档，让主对话区的权重压在它之上 */
+  background:
+    linear-gradient(180deg, var(--khy-glass-sheen), transparent 42%),
+    var(--khy-glass-fill);
+  border: 1px solid var(--khy-glass-line);
+  border-radius: var(--khy-glass-radius-lg);
+  box-shadow: var(--khy-glass-shadow);
+  padding: 12px;
+  -webkit-backdrop-filter: var(--khy-glass-blur);
+  backdrop-filter: var(--khy-glass-blur);
+}
+
+.ai-chat-page .chat-sidebar .chat-sidebar-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--khy-glass-text-3);
+  padding: 6px 6px 2px;
+}
+
+/* 分组标题的「微妙下划线」：静态发丝线 + hover 时向两端展开的强调色短线。
+   用背景渐变而不是伪元素，因为标题行本身是 flex 且内部有按钮，加伪元素会挤布局。 */
+.ai-chat-page .chat-sidebar .chat-folder-head {
+  position: relative;
+  gap: 6px;
+  padding: 7px 8px;
+  margin-top: 6px;
+  border-radius: var(--khy-glass-radius-sm);
+  color: var(--khy-glass-text-2);
+  transition: background var(--khy-glass-dur) var(--khy-glass-ease),
+    color var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-folder-head::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 2px;
+  height: 1px;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--khy-glass-accent),
+    transparent
+  );
+  opacity: 0;
+  transform: scaleX(0.4);
+  transform-origin: center;
+  transition: opacity var(--khy-glass-dur) var(--khy-glass-ease),
+    transform var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-folder-head:hover {
+  background: var(--khy-glass-fill-hover);
+  color: var(--khy-glass-text);
+}
+
+.ai-chat-page .chat-sidebar .chat-folder-head:hover::after,
+.ai-chat-page .chat-sidebar .chat-folder-head:focus-within::after {
+  opacity: 0.7;
+  transform: scaleX(1);
+}
+
+.ai-chat-page .chat-sidebar .chat-folder-count {
+  color: var(--khy-glass-text-3);
+  background: var(--khy-glass-fill-hover);
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: 999px;
+  padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+}
+
+/* 列表项：从「一行带 hover 的文字」升级为玻璃卡片。
+   间距从 2px 提到 4px 才有卡片感 —— 挤在一起时圆角与投影会互相吃掉。 */
+.ai-chat-page .chat-sidebar .chat-conv-list {
+  gap: 4px;
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item {
+  padding: 9px 10px 9px 12px;
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-radius-md);
+  /* 静止态就给一层极淡的玻璃 + 发丝边：列表项要一直「是一片卡片」，
+     只在 hover 时才出现卡片形状的话，静止态看起来仍是一条条文字。 */
+  background: var(--khy-glass-fill);
+  transition: background var(--khy-glass-dur) var(--khy-glass-ease),
+    border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease),
+    transform var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item:hover {
+  background: var(--khy-glass-fill-hover);
+  border-color: var(--khy-glass-line);
+  box-shadow: var(--khy-glass-shadow);
+  transform: translateY(-2px);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item:focus-visible {
+  outline: none;
+  border-color: var(--khy-glass-accent);
+  box-shadow: 0 0 0 2px var(--khy-glass-accent-glow);
+  background: var(--khy-glass-fill);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item.active {
+  background:
+    linear-gradient(135deg, var(--khy-glass-accent-soft), transparent 70%),
+    var(--khy-glass-fill-hover);
+  border-color: var(--khy-glass-line);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item.active::before {
+  left: 4px;
+  width: 3px;
+  height: 18px;
+  background: linear-gradient(
+    180deg,
+    var(--khy-glass-accent),
+    var(--khy-glass-accent-strong)
+  );
+  box-shadow: 0 0 10px var(--khy-glass-accent-glow);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-title {
+  color: var(--khy-glass-text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-time {
+  color: var(--khy-glass-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-item.active .chat-conv-time {
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-op-btn {
+  color: var(--khy-glass-text-3);
+  border-radius: 6px;
+  transition: color var(--khy-glass-dur) var(--khy-glass-ease),
+    background var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-op-btn:hover {
+  color: var(--khy-glass-accent);
+  background: var(--khy-glass-fill-hover);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-op-btn-danger:hover {
+  color: var(--khy-glass-danger);
+}
+
+.ai-chat-page .chat-sidebar .chat-conv-empty {
+  color: var(--khy-glass-text-3);
+  font-size: 12px;
+}
+
+/* 新建按钮：主操作，给一层轻微的强调色内辉光，别用实心 —— 侧栏顶部的重量要小于
+   输入区的发送键。 */
+.ai-chat-page .chat-sidebar .chat-new-btn.el-button {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--khy-glass-accent-soft);
+  background:
+    linear-gradient(180deg, var(--khy-glass-accent-soft), transparent),
+    var(--khy-glass-fill);
+  color: var(--khy-glass-text);
+  box-shadow: inset 0 1px 0 var(--khy-glass-sheen);
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-new-btn.el-button:hover {
+  border-color: var(--khy-glass-accent);
+  background:
+    linear-gradient(180deg, var(--khy-glass-accent-soft), transparent),
+    var(--khy-glass-fill-hover);
+  box-shadow: 0 4px 16px var(--khy-glass-accent-glow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+}
+
+.ai-chat-page .chat-sidebar .chat-new-btn.el-button:active {
+  transform: scale(0.98);
+}
+
+/* 项目选择器：Element Plus 用 --el-input-* 铺设输入类控件，改令牌比逐个覆盖类省事 */
+.ai-chat-page .chat-sidebar .chat-project-select {
+  --el-fill-color-blank: transparent;
+  --el-input-bg-color: transparent;
+  --el-border-color: var(--khy-glass-line);
+  --el-text-color-regular: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-sidebar .chat-project-select .el-select__wrapper {
+  background: var(--khy-glass-fill);
+  border-radius: 10px;
+  box-shadow: none;
+  border: 1px solid var(--khy-glass-line);
+  transition: border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-sidebar .chat-project-select .el-select__wrapper:hover {
+  border-color: var(--khy-glass-accent-soft);
+}
+
+.ai-chat-page .chat-sidebar .chat-project-select .el-select__wrapper.is-focused {
+  border-color: var(--khy-glass-accent);
+  box-shadow: 0 0 0 3px var(--khy-glass-accent-glow);
+}
+
+/* ══ 4. 顶部工具栏 ══════════════════════════════════════════════════════════ */
+
+.ai-chat-page .chat-main .chat-header .khy-page-title {
+  color: var(--khy-glass-text);
+  letter-spacing: -0.01em;
+}
+
+.ai-chat-page .chat-main .chat-config {
+  gap: 8px;
+}
+
+/* 状态 chip（守护进程 / 上下文用量）：统一成胶囊玻璃，圆点自带柔光。
+   这一排 chip 原先各自用不同的 el-tag 变体，同屏像三种语言。 */
+.ai-chat-page .chat-main .daemon-health-chip,
+.ai-chat-page .chat-main .ctx-usage-chip {
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-2);
+  border-radius: 999px;
+  padding: 4px 10px;
+  transition: background var(--khy-glass-dur) var(--khy-glass-ease),
+    border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-main .daemon-health-chip:hover,
+.ai-chat-page .chat-main .ctx-usage-chip:hover {
+  background: var(--khy-glass-fill-hover);
+  border-color: var(--khy-glass-accent-soft);
+  box-shadow: 0 4px 14px var(--khy-glass-accent-glow);
+}
+
+.ai-chat-page .chat-main .daemon-health-dot,
+.ai-chat-page .chat-main .ctx-usage-dot {
+  box-shadow: 0 0 8px currentColor;
+}
+
+.ai-chat-page .chat-main .daemon-health-failed {
+  color: var(--khy-glass-danger);
+  border-color: var(--khy-glass-danger-line);
+  background: var(--khy-glass-danger-soft);
+}
+
+/* ══ 5. 主卡片与对话窗口 ════════════════════════════════════════════════════ */
+
+/* el-card 自带白底 + 描边，这里整个接管。主卡片的玻璃度比侧栏高、投影更深 ——
+   视觉重心的分配就靠这两项差异。 */
+.ai-chat-page .chat-layout .chat-card {
+  border: 1px solid var(--khy-glass-line);
+  border-radius: var(--khy-glass-radius-xl);
+  background:
+    linear-gradient(180deg, var(--khy-glass-sheen), transparent 18%),
+    var(--khy-glass-fill);
+  box-shadow: var(--khy-glass-shadow-lift);
+  -webkit-backdrop-filter: var(--khy-glass-blur);
+  backdrop-filter: var(--khy-glass-blur);
+  overflow: hidden;
+}
+
+.ai-chat-page .chat-layout .chat-card .el-card__body {
+  padding: 16px 16px 14px;
+}
+
+/* 主内容区与侧栏之间的发丝分隔线。侧栏自带描边，这里只补一条从卡片顶端淡出的
+   竖线，避免两块玻璃直接贴在一起时边界糊掉。 */
+.ai-chat-page div.chat-layout {
+  position: relative;
+  gap: 14px;
+}
+
+.ai-chat-page div.chat-layout::after {
+  content: '';
+  position: absolute;
+  left: calc(260px + 7px);
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    var(--khy-glass-line),
+    transparent
+  );
+}
+
+@media (max-width: 900px) {
+  .ai-chat-page div.chat-layout::after {
+    display: none;
+  }
+}
+
+/* 对话窗口：比卡片再深一档，形成「卡中卡」的层次。
+   窗口里埋两团极淡的辉光 —— 没有底层纹理的话，气泡上的 backdrop-filter 只能
+   模糊到纯色，看起来跟实心没区别，玻璃感就白做了。 */
+.ai-chat-page .chat-layout .chat-window {
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-radius-lg);
+  background:
+    radial-gradient(60% 42% at 12% 0%, var(--khy-glass-accent-soft), transparent 70%),
+    radial-gradient(48% 38% at 92% 100%, var(--khy-glass-accent-soft), transparent 76%),
+    var(--khy-glass-base);
+  padding: 18px 16px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 1px 0 var(--khy-glass-sheen);
+}
+
+.ai-chat-page .chat-layout .chat-window::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ai-chat-page .chat-layout .chat-window::-webkit-scrollbar-thumb {
+  background: var(--khy-glass-line);
+  border-radius: 999px;
+}
+
+.ai-chat-page .chat-layout .chat-window::-webkit-scrollbar-thumb:hover {
+  background: var(--khy-glass-accent-soft);
+}
+
+/* ══ 6. 空状态 ═════════════════════════════════════════════════════════════ */
+
+.ai-chat-page .chat-window .chat-empty-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background:
+    linear-gradient(160deg, var(--khy-glass-accent-soft), transparent 70%),
+    var(--khy-glass-fill);
+  border: 1px solid var(--khy-glass-line);
+  color: var(--khy-glass-accent);
+  box-shadow: 0 10px 30px var(--khy-glass-accent-glow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+  /* 原实现是 2.8s 无限脉冲；规范边界要求不用动画循环，改为静态辉光 */
+  animation: none;
+}
+
+.ai-chat-page .chat-window .chat-empty-title {
+  color: var(--khy-glass-text);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.ai-chat-page .chat-window .chat-empty-sub {
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .chat-empty-prompt-cat {
+  color: var(--khy-glass-text-3);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.ai-chat-page .chat-window .chat-empty-prompt-btns .el-button {
+  border-radius: 999px;
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-2);
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-window .chat-empty-prompt-btns .el-button:hover {
+  color: var(--khy-glass-text);
+  border-color: var(--khy-glass-accent);
+  background: var(--khy-glass-fill-hover);
+  box-shadow: 0 6px 18px var(--khy-glass-accent-glow);
+  transform: translateY(-1px);
+}
+
+/* ══ 7. 消息与气泡 ═════════════════════════════════════════════════════════ */
+
+.ai-chat-page .chat-window .chat-message-row {
+  margin-bottom: 16px;
+  animation: khy-glass-rise 0.3s var(--khy-glass-ease) both;
+}
+
+.ai-chat-page .chat-window .chat-message-row:last-child {
+  margin-bottom: 0;
+}
+
+.ai-chat-page .chat-window .chat-role-tag.el-tag {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-3);
+  /* 角色标签是辅助信息，不该抢气泡的注意力 */
+  --el-tag-bg-color: transparent;
+  --el-tag-border-color: transparent;
+  --el-tag-text-color: inherit;
+}
+
+.ai-chat-page .chat-window .chat-message-row.user .chat-role-tag.el-tag {
+  border-color: var(--khy-glass-accent-soft);
+  color: var(--khy-glass-accent);
+  background: var(--khy-glass-accent-soft);
+}
+
+.ai-chat-page .chat-window .chat-bubble {
+  max-width: 84%;
+  padding: 12px 16px;
+  border-radius: 14px;
+  line-height: 1.65;
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--khy-glass-blur);
+  backdrop-filter: var(--khy-glass-blur);
+  transition: border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease),
+    transform var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+/* 用户气泡：低饱和的强调色浸润，不是实心品牌色。
+   实心渐变在这个深底上会把整页唯一的高饱和面积压在右下角，视线全被拽走；
+   浸润式（10% -> 5%）保留色相、让文字用高对比主文本色，可读性也更好。 */
+.ai-chat-page .chat-window .chat-bubble.chat-bubble-user {
+  background:
+    linear-gradient(
+      135deg,
+      var(--khy-glass-accent-soft),
+      rgba(255 255 255 / 0.02)
+    ),
+    var(--khy-glass-raised);
+  border: 1px solid var(--khy-glass-accent-soft);
+  color: var(--khy-glass-text);
+  /* 右下角单角收窄 = 气泡指向说话人（替代三角指示器，见文件头偏离说明 2） */
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 6px 22px var(--khy-glass-accent-glow);
+}
+
+html.dark .ai-chat-page .chat-window .chat-bubble.chat-bubble-user {
+  box-shadow: 0 6px 22px var(--khy-glass-accent-glow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+}
+
+.ai-chat-page .chat-window .chat-bubble.chat-bubble-user:hover {
+  border-color: var(--khy-glass-accent);
+}
+
+/* AI 气泡：中性玻璃 + 左上角在线点。行高与段间距都放宽一档 —— 长回答的阅读
+   舒适度优先于信息密度。 */
+.ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant {
+  position: relative;
+  background: var(--khy-glass-fill);
+  border: 1px solid var(--khy-glass-line);
+  color: var(--khy-glass-text);
+  border-bottom-left-radius: 5px;
+  padding-left: 30px;
+  box-shadow: var(--khy-glass-shadow);
+}
+
+.ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 18px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--khy-glass-success);
+  box-shadow: 0 0 8px var(--khy-glass-success);
+  opacity: 0.9;
+}
+
+.ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant:hover {
+  border-color: rgba(255 255 255 / 0.1);
+  box-shadow: var(--khy-glass-shadow-lift);
+}
+
+html:not(.dark) .ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant:hover {
+  border-color: var(--khy-glass-accent-soft);
+}
+
+.ai-chat-page .chat-window .chat-bubble-text {
+  font-size: 14px;
+}
+
+.ai-chat-page .chat-window .chat-bubble-text > * + * {
+  margin-top: 10px;
+}
+
+.ai-chat-page .chat-window .chat-bubble-actions {
+  gap: 2px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--khy-glass-line-soft);
+}
+
+.ai-chat-page .chat-window .chat-bubble-actions .el-button,
+.ai-chat-page .chat-window .chat-bubble-actions button {
+  border-radius: 6px;
+  color: var(--khy-glass-text-3);
+  border-color: transparent;
+  background: transparent;
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-window .chat-bubble-actions .el-button:hover,
+.ai-chat-page .chat-window .chat-bubble-actions button:hover {
+  color: var(--khy-glass-accent);
+  background: var(--khy-glass-fill-hover);
+}
+
+/* ══ 8. 思考 / 工具调用块 ═══════════════════════════════════════════════════ */
+
+.ai-chat-page .chat-window .chat-thinking-block {
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-radius-md);
+  background: var(--khy-glass-fill);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.ai-chat-page .chat-window .chat-thinking-toggle {
+  color: var(--khy-glass-text-2);
+  font-size: 12px;
+}
+
+.ai-chat-page .chat-window .chat-thinking-toggle:hover {
+  color: var(--khy-glass-text);
+}
+
+.ai-chat-page .chat-window .chat-thinking-line {
+  color: var(--khy-glass-text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 工具步骤：等宽字体的「仪表读数」观感，用左侧竖线标注状态而不是整块变色 */
+.ai-chat-page .chat-window .chat-tool-step {
+  border-radius: var(--khy-glass-radius-sm);
+  background: var(--khy-glass-fill);
+  border: 1px solid transparent;
+  border-left: 2px solid var(--khy-glass-line);
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--khy-glass-text-2);
+  transition: background var(--khy-glass-dur) var(--khy-glass-ease),
+    border-color var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-window .chat-tool-step:hover {
+  background: var(--khy-glass-fill-hover);
+}
+
+.ai-chat-page .chat-window .chat-tool-step.is-ok {
+  border-left-color: var(--khy-glass-success);
+}
+
+.ai-chat-page .chat-window .chat-tool-step.is-error {
+  border-left-color: var(--khy-glass-danger);
+  background: var(--khy-glass-danger-soft);
+}
+
+.ai-chat-page .chat-window .chat-tool-step-name {
+  color: var(--khy-glass-text);
+  font-weight: 500;
+}
+
+.ai-chat-page .chat-window .chat-tool-step-input,
+.ai-chat-page .chat-window .chat-tool-step-result,
+.ai-chat-page .chat-window .chat-tool-detail-body,
+.ai-chat-page .chat-window .chat-tool-output-body {
+  color: var(--khy-glass-text-3);
+  font-family: var(--el-font-family-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+.ai-chat-page .chat-window .chat-tool-output {
+  border: 1px solid var(--khy-glass-line-soft);
+  border-radius: var(--khy-glass-radius-sm);
+  background: rgba(0 0 0 / 0.16);
+}
+
+html:not(.dark) .ai-chat-page .chat-window .chat-tool-output {
+  background: rgba(16 24 40 / 0.03);
+}
+
+.ai-chat-page .chat-window .chat-tool-output-title {
+  color: var(--khy-glass-accent);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.ai-chat-page .chat-window .chat-tool-progress {
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-2);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+
+.ai-chat-page .chat-window .chat-tool-progress.is-active {
+  border-color: var(--khy-glass-accent-soft);
+  color: var(--khy-glass-accent);
+}
+
+/* ══ 9. 失败归因卡片 ════════════════════════════════════════════════════════ */
+
+/* 规范给的是「左侧 4px 竖条 + 珊瑚底 + 微光」。原先它是 el-color-danger-light-9 的
+   实心浅红块，在深色底上一块亮红，像报错弹窗贴进正文。 */
+.ai-chat-page .chat-window .chat-error-card {
+  position: relative;
+  margin: 10px 0;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--khy-glass-danger-line);
+  border-left: 4px solid var(--khy-glass-danger);
+  border-radius: var(--khy-glass-radius-md);
+  background: var(--khy-glass-danger-soft);
+  box-shadow: 0 8px 26px var(--khy-glass-danger-glow),
+    inset 0 1px 0 rgba(255 255 255 / 0.04);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .chat-error-head {
+  color: var(--khy-glass-danger);
+  font-weight: 600;
+  gap: 8px;
+}
+
+.ai-chat-page .chat-window .chat-error-icon {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.ai-chat-page .chat-window .chat-error-code {
+  background: var(--khy-glass-danger-soft);
+  border: 1px solid var(--khy-glass-danger-line);
+  color: var(--khy-glass-danger);
+  border-radius: 6px;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  letter-spacing: 0.02em;
+}
+
+.ai-chat-page .chat-window .chat-error-row {
+  margin-top: 8px;
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .chat-error-label {
+  color: var(--khy-glass-text-3);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.ai-chat-page .chat-window .chat-error-value {
+  color: var(--khy-glass-text);
+}
+
+.ai-chat-page .chat-window .chat-error-actions .el-button {
+  border-radius: 8px;
+  border: 1px solid var(--khy-glass-danger-line);
+  background: transparent;
+  color: var(--khy-glass-danger);
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-window .chat-error-actions .el-button:hover {
+  background: var(--khy-glass-danger-soft);
+  box-shadow: 0 4px 14px var(--khy-glass-danger-glow);
+}
+
+.ai-chat-page .chat-window .chat-error-trace {
+  border-top: 1px dashed var(--khy-glass-danger-line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.ai-chat-page .chat-window .chat-error-trace-hint,
+.ai-chat-page .chat-window .chat-error-stage-time,
+.ai-chat-page .chat-window .chat-error-stage-type {
+  color: var(--khy-glass-text-3);
+  font-size: 11.5px;
+}
+
+.ai-chat-page .chat-window .chat-error-stage-name {
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .chat-error-stage.is-broken .chat-error-stage-name {
+  color: var(--khy-glass-danger);
+}
+
+/* ══ 10. 附件与过程提示 ═════════════════════════════════════════════════════ */
+
+.ai-chat-page .chat-window .chat-attachment-chip {
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  border-radius: 8px;
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .chat-drop-note,
+.ai-chat-page .chat-window .chat-process-note,
+.ai-chat-page .chat-window .chat-resume-note {
+  border: 1px dashed var(--khy-glass-line);
+  border-radius: var(--khy-glass-radius-sm);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-3);
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.ai-chat-page .chat-window .chat-pending-attachments .chat-pending-chip,
+.ai-chat-page .chat-input-row + .chat-pending-chip {
+  border: 1px solid var(--khy-glass-line);
+  background: var(--khy-glass-fill);
+  color: var(--khy-glass-text-2);
+  border-radius: 8px;
+}
+
+.ai-chat-page .chat-window .chat-loading-row,
+.ai-chat-page .chat-window .thinking-panel {
+  color: var(--khy-glass-text-3);
+}
+
+.ai-chat-page .chat-window .thinking-item .thinking-text {
+  color: var(--khy-glass-text-2);
+}
+
+.ai-chat-page .chat-window .thinking-time {
+  color: var(--khy-glass-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ══ 11. 输入区 ═════════════════════════════════════════════════════════════ */
+
+/* 输入区是整页第二个视觉重心：24px 大圆角 + 顶部一条渐变发丝线，
+   与对话窗口之间靠这条线完成分隔，而不是再加一层边框盒。 */
+.ai-chat-page .chat-card .chat-input-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--khy-glass-line);
+  border-radius: var(--khy-glass-radius-xl);
+  background:
+    linear-gradient(180deg, var(--khy-glass-sheen), transparent 30%),
+    var(--khy-glass-fill);
+  box-shadow: var(--khy-glass-shadow),
+    inset 0 1px 0 var(--khy-glass-sheen);
+  -webkit-backdrop-filter: var(--khy-glass-blur);
+  backdrop-filter: var(--khy-glass-blur);
+  transition: border-color var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease);
+  /* EP 输入类控件全走令牌，比逐类覆盖稳 */
+  --el-fill-color-blank: transparent;
+  --el-input-bg-color: transparent;
+  --el-border-color: transparent;
+  --el-text-color-regular: var(--khy-glass-text);
+}
+
+.ai-chat-page .chat-card .chat-input-row::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--khy-glass-accent),
+    transparent
+  );
+  opacity: 0.55;
+  transition: opacity var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-card .chat-input-row:hover {
+  border-color: rgba(255 255 255 / 0.1);
+}
+
+/* 聚焦：强调色描边 + 一次性外发光。不用循环呼吸（见文件头偏离说明 3） */
+.ai-chat-page .chat-card .chat-input-row:focus-within {
+  border-color: var(--khy-glass-accent);
+  box-shadow: 0 0 0 3px var(--khy-glass-accent-glow),
+    var(--khy-glass-shadow-lift);
+}
+
+.ai-chat-page .chat-card .chat-input-row:focus-within::before {
+  opacity: 1;
+}
+
+.ai-chat-page .chat-card .chat-input-row .el-textarea__inner {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--khy-glass-text);
+  font-size: 14px;
+  line-height: 22px;
+  padding: 11px 6px;
+  min-height: 44px;
+  resize: none;
+}
+
+.ai-chat-page .chat-card .chat-input-row .el-textarea__inner::placeholder {
+  color: var(--khy-glass-text-3);
+}
+
+.ai-chat-page .chat-card .chat-input-row .el-textarea__inner:focus {
+  box-shadow: none;
+}
+
+/* 圆形工具键（附件 / 定位 / 语音）：玻璃胶囊，hover 才亮 */
+.ai-chat-page .chat-card .chat-input-row .chat-attach-btn.el-button,
+.ai-chat-page .chat-card .chat-input-row .chat-location-btn.el-button,
+.ai-chat-page .chat-card .chat-input-row .chat-voice-input-btn.el-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--khy-glass-line);
+  background: transparent;
+  color: var(--khy-glass-text-2);
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-attach-btn.el-button:hover,
+.ai-chat-page .chat-card .chat-input-row .chat-location-btn.el-button:hover,
+.ai-chat-page .chat-card .chat-input-row .chat-voice-input-btn.el-button:hover {
+  border-color: var(--khy-glass-accent);
+  color: var(--khy-glass-accent);
+  background: var(--khy-glass-fill-hover);
+  box-shadow: 0 4px 14px var(--khy-glass-accent-glow);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-location-btn.is-active.el-button {
+  border-color: var(--khy-glass-accent);
+  color: var(--khy-glass-accent);
+  background: var(--khy-glass-accent-soft);
+}
+
+/* 发送：唯一允许实心渐变的地方 —— 整页的主操作 */
+.ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button {
+  height: 44px;
+  min-width: 84px;
+  border: none;
+  border-radius: 14px;
+  padding: 0 20px;
+  font-weight: 600;
+  color: var(--khy-glass-on-accent);
+  background: linear-gradient(
+    135deg,
+    var(--khy-glass-accent-strong),
+    var(--khy-glass-accent-deep)
+  );
+  box-shadow: 0 8px 22px var(--khy-glass-accent-glow),
+    inset 0 1px 0 rgba(255 255 255 / 0.18);
+  transition: filter var(--khy-glass-dur) var(--khy-glass-ease),
+    box-shadow var(--khy-glass-dur) var(--khy-glass-ease),
+    transform 0.15s var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 12px 30px var(--khy-glass-accent-glow),
+    inset 0 1px 0 rgba(255 255 255 / 0.24);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button:active {
+  transform: scale(0.98);
+  filter: brightness(0.96);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button.is-disabled,
+.ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button.is-loading {
+  filter: grayscale(0.35) brightness(0.9);
+  box-shadow: none;
+}
+
+/* 停止生成：危险语义，但不用实心红 —— 描边 + 淡底，避免和发送键抢焦点 */
+.ai-chat-page .chat-card .chat-input-row .chat-stop-btn.el-button {
+  height: 44px;
+  min-width: 88px;
+  border-radius: 14px;
+  border: 1px solid var(--khy-glass-danger-line);
+  background: var(--khy-glass-danger-soft);
+  color: var(--khy-glass-danger);
+  transition: all var(--khy-glass-dur) var(--khy-glass-ease);
+}
+
+.ai-chat-page .chat-card .chat-input-row .chat-stop-btn.el-button:hover {
+  border-color: var(--khy-glass-danger);
+  box-shadow: 0 6px 18px var(--khy-glass-danger-glow);
+}
+
+/* 待发送附件条与输入区同族，避免它看着像贴在卡片上的散件 */
+.ai-chat-page .chat-control-request {
+  border: 1px solid var(--khy-glass-line);
+  border-radius: var(--khy-glass-radius-md);
+  background: var(--khy-glass-fill);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+/* ══ 12. 动效与可访问性 ═════════════════════════════════════════════════════ */
+
+@keyframes khy-glass-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 键盘焦点环统一用强调色。:focus-visible 只在键盘/辅助设备触发，鼠标点击不出环 */
+.ai-chat-page :focus-visible {
+  outline: 2px solid var(--khy-glass-accent);
+  outline-offset: 2px;
+  border-radius: var(--khy-glass-radius-sm);
+}
+
+.ai-chat-page button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* 输入区自己已经有 focus-within 的整块发光，textarea 再套一圈焦点环会变成双层描边。
+   键盘可达性不丢：整块发光就是这一处的焦点指示。 */
+.ai-chat-page .chat-card .chat-input-row .el-textarea__inner:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-page .chat-window .chat-message-row {
+    animation: none;
+  }
+
+  .ai-chat-page .chat-window .chat-bubble,
+  .ai-chat-page .chat-sidebar .chat-conv-item,
+  .ai-chat-page .chat-card .chat-input-row,
+  .ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* 强制高对比模式下别再用半透明玻璃：糊成一片反而更不可读 */
+@media (forced-colors: active) {
+  .ai-chat-page .chat-layout .chat-card,
+  .ai-chat-page .chat-layout .chat-window,
+  .ai-chat-page .chat-card .chat-input-row,
+  .ai-chat-page aside.chat-sidebar {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ══ 13. 无 backdrop-filter 时的降级 ════════════════════════════════════════ */
+
+/* 不支持模糊时玻璃面只剩 3% 白，几乎等于没有面板 —— 必须换成实心色才不塌。
+   这条排在最后，靠 @supports 命中即可覆盖上面的半透明值。 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ai-chat-page aside.chat-sidebar,
+  .ai-chat-page .chat-layout .chat-card,
+  .ai-chat-page .chat-card .chat-input-row {
+    background: var(--khy-glass-elevated);
+  }
+
+  .ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant,
+  .ai-chat-page .chat-window .chat-bubble.chat-bubble-user,
+  .ai-chat-page .chat-window .chat-tool-step,
+  .ai-chat-page .chat-sidebar .chat-conv-item:hover {
+    background: var(--khy-glass-raised);
+  }
+
+  .ai-chat-page .chat-window .chat-bubble.chat-bubble-user {
+    border-color: var(--khy-glass-accent-soft);
+  }
+}
+
+/* ══ 14. 响应式 ═════════════════════════════════════════════════════════════ */
+
+@media (max-width: 900px) {
+  .ai-chat-page .chat-window .chat-bubble {
+    max-width: 92%;
+  }
+
+  .ai-chat-page .chat-layout .chat-card {
+    border-radius: var(--khy-glass-radius-lg);
+  }
+}
+
+@media (max-width: 768px) {
+  .ai-chat-page .chat-card .chat-input-row {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .ai-chat-page .chat-window .chat-bubble {
+    padding: 10px 14px;
+  }
+
+  .ai-chat-page .chat-window .chat-bubble.chat-bubble-assistant {
+    padding-left: 26px;
+  }
+
+  .ai-chat-page .chat-card .chat-input-row .chat-send-btn.el-button,
+  .ai-chat-page .chat-card .chat-input-row .chat-stop-btn.el-button {
+    min-width: 0;
+    flex: 1;
+  }
+}

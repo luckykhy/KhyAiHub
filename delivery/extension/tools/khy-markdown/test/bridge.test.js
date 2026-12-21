@@ -53,7 +53,9 @@ before(async () => {
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'TOP-SECRET');
 
   TOKEN = 'tk_test_token';
-  const handler = bridge.createHandler({ token: TOKEN, htmlPath, projectRoot: tmp });
+  const handler = bridge.createHandler({
+    token: TOKEN, htmlPath, projectRoot: tmp, statePath: path.join(tmp, 'ui-state.json'),
+  });
   server = http.createServer(handler);
   await new Promise((res) => server.listen(0, '127.0.0.1', res));
   port = server.address().port;
@@ -78,6 +80,63 @@ test('红线4 token 鉴权：/api/* 缺 token → 403', async () => {
 test('红线4 token 鉴权：错误 token → 403', async () => {
   const r = await req('GET', '/api/list?token=wrong');
   assert.equal(r.status, 403);
+});
+
+test('/api/state 跨会话 UI 偏好：写入 onboarded 后可读回', async () => {
+  let r = await req('GET', `/api/state?token=${TOKEN}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), {});
+
+  r = await req('POST', `/api/state?token=${TOKEN}`, JSON.stringify({ key: 'onboarded', value: true }));
+  assert.equal(r.status, 200);
+
+  r = await req('GET', `/api/state?token=${TOKEN}`);
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).onboarded, true);
+});
+
+test('/api/state 支持主题/视图/最近文件等非布尔偏好', async () => {
+  for (const [key, value] of [
+    ['theme', 'dark'], ['view', 'split'], ['recent', ['/a.md', '/b.md']], ['themeColor', 'forest'],
+  ]) {
+    const r = await req('POST', `/api/state?token=${TOKEN}`, JSON.stringify({ key, value }));
+    assert.equal(r.status, 200);
+  }
+  const r = await req('GET', `/api/state?token=${TOKEN}`);
+  assert.equal(r.status, 200);
+  const data = JSON.parse(r.body);
+  assert.equal(data.theme, 'dark');
+  assert.equal(data.view, 'split');
+  assert.deepEqual(data.recent, ['/a.md', '/b.md']);
+  assert.equal(data.themeColor, 'forest');
+  assert.equal(data.onboarded, true, '不得覆盖先前写入的其它键');
+});
+
+test('/api/state 跨实例共享（模拟桥接器每次换随机端口）', async () => {
+  const h2 = bridge.createHandler({
+    token: TOKEN, htmlPath, projectRoot: tmp, statePath: path.join(tmp, 'ui-state.json'),
+  });
+  const s2 = http.createServer(h2);
+  await new Promise((res) => s2.listen(0, '127.0.0.1', res));
+  try {
+    const r = await new Promise((resolve, reject) => {
+      const rq = http.request(
+        { host: '127.0.0.1', port: s2.address().port, method: 'GET', path: `/api/state?token=${TOKEN}` },
+        (rs) => { const c = []; rs.on('data', (x) => c.push(x));
+          rs.on('end', () => resolve({ status: rs.statusCode, body: Buffer.concat(c).toString() })); });
+      rq.on('error', reject); rq.end();
+    });
+    assert.equal(r.status, 200);
+    const data = JSON.parse(r.body);
+    assert.equal(data.onboarded, true);
+    assert.equal(data.theme, 'dark');
+    assert.deepEqual(data.recent, ['/a.md', '/b.md']);
+  } finally { s2.close(); }
+});
+
+test('/api/state 坏 JSON / 缺 key → 400', async () => {
+  assert.equal((await req('POST', `/api/state?token=${TOKEN}`, '{oops')).status, 400);
+  assert.equal((await req('POST', `/api/state?token=${TOKEN}`, JSON.stringify({ value: true }))).status, 400);
 });
 
 test('红线3 路径免疫：读取含空格+中文路径', async () => {

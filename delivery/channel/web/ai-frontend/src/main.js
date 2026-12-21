@@ -9,6 +9,9 @@ import 'element-plus/theme-chalk/el-message.css';
 import 'element-plus/theme-chalk/el-message-box.css';
 import 'element-plus/theme-chalk/el-overlay.css';
 import './styles/newapi-theme.css';
+// 玻璃拟态皮肤：只覆盖 /ai 对话页的视觉，全部规则锚在 .ai-chat-page 下。
+// 必须排在 newapi-theme.css 之后 —— 它消费该表定义的 --khy-* 令牌。
+import './styles/khy-glass-chat.css';
 import App from './App.vue';
 import router from './router';
 // Side-effect import: initializes the theme singleton and applies the
