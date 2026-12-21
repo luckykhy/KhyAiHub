@@ -177,6 +177,89 @@ const api = {
   // 返回的 messages 元素含 reasoning（思维链全文字符串，host 侧独立字段，
   // 与拍平后的 content 正文分开）；这里 ipcRenderer.invoke 原样透传不裁剪。
   loadSession: (sessionId: string) => ipcRenderer.invoke('session:messages', sessionId),
+  // 统一会话管理：重命名 / 删除走主进程直调 sessionPersistence，与终端共用一份真源。
+  renameSession: (sessionId: string, title: string) =>
+    ipcRenderer.invoke('session:rename', sessionId, title) as Promise<{
+      ok: boolean
+      sessionId?: string
+      title?: string
+      error?: string
+    }>,
+  deleteSession: (sessionId: string) =>
+    ipcRenderer.invoke('session:delete', sessionId) as Promise<{
+      ok: boolean
+      sessionId?: string
+      error?: string
+    }>,
+  // 会话真源（终端/桌面任意一侧）发生变化 → 列表与当前会话刷新。
+  onSessionsChanged: (
+    cb: (payload: { sessionIds?: string[]; kind?: string; title?: string; at?: number }) => void,
+  ) => {
+    const listener = (
+      _e: unknown,
+      payload: { sessionIds?: string[]; kind?: string; title?: string; at?: number },
+    ) => cb(payload || {})
+    ipcRenderer.on('khy:sessions-changed', listener)
+    return () => ipcRenderer.removeListener('khy:sessions-changed', listener)
+  },
+
+  // ── API 测试记录（独立数据面；不污染普通聊天列表）──────────────────
+  // 记录存储在 <dataHome>/api-tests/records.json，与 sessions/ 物理分离。
+  // 运行测试经 host 的既有 AI Gateway（不新建请求系统）。
+  apiTestList: (filter?: Record<string, unknown>) => ipcRenderer.invoke('apiTest:list', filter),
+  apiTestRun: (input: { provider: string; model: string; testType?: string; timeoutMs?: number; providerLabel?: string }) =>
+    ipcRenderer.invoke('apiTest:run', input),
+  apiTestDelete: (ids: string[]) => ipcRenderer.invoke('apiTest:delete', ids),
+  apiTestSetImportant: (id: string, important: boolean) =>
+    ipcRenderer.invoke('apiTest:setImportant', id, important),
+  apiTestSetArchived: (id: string, archived: boolean) =>
+    ipcRenderer.invoke('apiTest:setArchived', id, archived),
+  apiTestPreviewCleanup: (olderThanMs?: number) =>
+    ipcRenderer.invoke('apiTest:previewCleanup', olderThanMs),
+  apiTestCleanup: (input?: { olderThanMs?: number }) => ipcRenderer.invoke('apiTest:cleanup', input),
+  apiTestSummary: () => ipcRenderer.invoke('apiTest:summary'),
+  apiTestSuspects: () => ipcRenderer.invoke('apiTest:suspects'),
+  apiTestMarkSession: (sessionId: string, mark: boolean) =>
+    ipcRenderer.invoke('apiTest:markSession', sessionId, mark),
+  apiTestDeleteSessions: (ids: string[]) => ipcRenderer.invoke('apiTest:deleteSessions', ids),
+  // 记录变化广播（侧栏计数 / 页面列表刷新）
+  onApiTestsChanged: (cb: () => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('khy:api-tests-changed', listener)
+    return () => ipcRenderer.removeListener('khy:api-tests-changed', listener)
+  },
+
+  // ── 智能整理中心（本地规则，零 AI / 零 Token）──────────────────────
+  // 扫描只读；应用操作（归档 / 标记测试）先预览再执行；默认归档不删除。
+  organizerScan: (input?: { scope?: 'all' | 'project'; projectDir?: string; excludeSessionId?: string }) =>
+    ipcRenderer.invoke('organizer:scan', input),
+  organizerCancelScan: (scanId?: string) => ipcRenderer.invoke('organizer:cancel-scan', scanId),
+  organizerResults: (scanId: string) => ipcRenderer.invoke('organizer:results', scanId),
+  organizerPreview: (sessionId: string) => ipcRenderer.invoke('organizer:preview', sessionId),
+  organizerApply: (input: {
+    op: 'archive' | 'mark_api_test'
+    ids: string[]
+    origin?: string
+    currentSessionId?: string
+  }) => ipcRenderer.invoke('organizer:apply', input),
+  organizerUndo: (journalId?: string) => ipcRenderer.invoke('organizer:undo', journalId),
+  organizerListArchived: () => ipcRenderer.invoke('organizer:list-archived'),
+  organizerRestore: (input: { ids: string[] }) => ipcRenderer.invoke('organizer:restore', input),
+  organizerDeleteArchived: (input: { ids: string[]; currentSessionId?: string }) =>
+    ipcRenderer.invoke('organizer:delete-archived', input),
+  organizerGetConfig: () => ipcRenderer.invoke('organizer:get-config'),
+  organizerSetConfig: (input: { config?: Record<string, unknown>; autoScan?: string }) =>
+    ipcRenderer.invoke('organizer:set-config', input),
+  onOrganizerProgress: (cb: (payload: Record<string, unknown>) => void) => {
+    const listener = (_e: unknown, payload: Record<string, unknown>) => cb(payload)
+    ipcRenderer.on('khy:organizer-progress', listener)
+    return () => ipcRenderer.removeListener('khy:organizer-progress', listener)
+  },
+  onOrganizerScanAvailable: (cb: (payload: Record<string, unknown>) => void) => {
+    const listener = (_e: unknown, payload: Record<string, unknown>) => cb(payload)
+    ipcRenderer.on('khy:organizer-scan-available', listener)
+    return () => ipcRenderer.removeListener('khy:organizer-scan-available', listener)
+  },
 
   // ── 会话分组（[DESIGN-ARCH-183]）────────────────────────────────
   // 分组真源在后端 SQLite；渲染层不缓存第二份，读时 join。
@@ -468,8 +551,32 @@ const api = {
   // health / audit
   healthProbe: (input?: { keyId?: string }) => ipcRenderer.invoke('health:probe', input || {}),
   healthAuditList: (limit?: number) => ipcRenderer.invoke('health:audit-list', limit),
-  healthAuditExport: (dest: string) => ipcRenderer.invoke('health:audit-export', dest)
+  healthAuditExport: (dest: string) => ipcRenderer.invoke('health:audit-export', dest),
+  // 独立桌宠窗（renderer/pet/）：只开这一组，主窗口用不到它。
+  // 通道名与主进程侧 src/main/pet/petIpc.ts 的 PET_CHANNELS 逐字一致。
+  pet: {
+    sync: () => ipcRenderer.invoke('pet:sync'),
+    /** true = 指针压在角色像素上（关掉穿透），false = 恢复穿透 */
+    setInteractive: (interactive: boolean) => ipcRenderer.invoke('pet:set-interactive', interactive),
+    dragStart: () => ipcRenderer.invoke('pet:drag-start'),
+    dragEnd: () => ipcRenderer.invoke('pet:drag-end'),
+    runRandom: () => ipcRenderer.invoke('pet:run-random'),
+    runToCursor: () => ipcRenderer.invoke('pet:run-cursor'),
+    /** 主进程广播的位移事实；返回取消订阅函数 */
+    onMotion: (callback: (payload: { kind: string; facing: 1 | -1 }) => void) => {
+      const handler = (_event: unknown, payload: { kind: string; facing: 1 | -1 }) => callback(payload)
+      ipcRenderer.on('pet:motion', handler)
+      return () => ipcRenderer.off('pet:motion', handler)
+    },
+    /** 托盘菜单点名的表演；同样返回取消订阅函数 */
+    onAct: (callback: (payload: { action: string }) => void) => {
+      const handler = (_event: unknown, payload: { action: string }) => callback(payload)
+      ipcRenderer.on('pet:act', handler)
+      return () => ipcRenderer.off('pet:act', handler)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('__KHYOS__', api)
+
 

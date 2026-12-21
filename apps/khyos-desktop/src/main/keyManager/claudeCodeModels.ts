@@ -855,6 +855,22 @@ function parseRoutedModel(raw: unknown): { pool: string; model: string } | null 
   return m ? { pool: m[1], model: m[2] } : null
 }
 
+// Claude Code 2.1.3xx rejects auth config when both AUTH_TOKEN and API_KEY are set.
+// Keep exactly one credential: gateway relay uses AUTH_TOKEN; direct provider uses API_KEY.
+function setAnthropicCredential(
+  env: Record<string, unknown>,
+  key: string,
+  kind: 'gateway' | 'direct'
+): void {
+  if (kind === 'gateway') {
+    env.ANTHROPIC_AUTH_TOKEN = key
+    delete env.ANTHROPIC_API_KEY
+  } else {
+    env.ANTHROPIC_API_KEY = key
+    delete env.ANTHROPIC_AUTH_TOKEN
+  }
+}
+
 async function poolIndex(cards: Card[]): Promise<{ byCard: Map<string, string>; byPool: Map<string, Card> }> {
   const byCard = new Map<string, string>()
   const byPool = new Map<string, Card>()
@@ -1059,9 +1075,7 @@ async function writeRoutedPlan(input: RoutedWriteInput): Promise<{ detail: strin
 
   const base = gateway.endpoint.replace(/\/v1\/?$/, '').replace(/\/+$/, '')
   env.ANTHROPIC_BASE_URL = base
-  env.ANTHROPIC_AUTH_TOKEN = gateway.token
-  // 网关自己持有上游真实 key；agent 侧只拿 relay 令牌
-  delete env.ANTHROPIC_API_KEY
+  setAnthropicCredential(env, gateway.token, 'gateway')
 
   const { byCard } = await poolIndex(cards)
   // 网关模式下不允许裸名（会掉进 builtin-family 级联被 IDE 适配器截走）：
@@ -1364,8 +1378,7 @@ export async function applyClaudeCodeDirect(): Promise<CcApplyResult & { routed:
   if (existsSync(settingsPath)) await backupCurrent(settingsPath)
   env.ANTHROPIC_BASE_URL = baseUrl
   if (provider?.apiKey) {
-    env.ANTHROPIC_API_KEY = provider.apiKey
-    env.ANTHROPIC_AUTH_TOKEN = provider.apiKey
+    setAnthropicCredential(env, provider.apiKey, 'direct')
   } else {
     delete env.ANTHROPIC_API_KEY
     delete env.ANTHROPIC_AUTH_TOKEN
@@ -1899,8 +1912,7 @@ export async function applyClaudeCodeModel(
   const env = (settings.env && typeof settings.env === 'object' ? settings.env : {}) as Record<string, unknown>
   env.ANTHROPIC_BASE_URL = baseUrl
   if (provider?.apiKey) {
-    env.ANTHROPIC_API_KEY = provider.apiKey
-    env.ANTHROPIC_AUTH_TOKEN = provider.apiKey
+    setAnthropicCredential(env, provider.apiKey, 'direct')
   }
   const setMain = target === 'all' || target === 'main'
   if (setMain) {
@@ -1981,7 +1993,7 @@ export async function restoreClaudeCodeSettings(file: string): Promise<{ detail:
 /**
  * 更换外部 provider 的 API Key。
  * 写入外部 provider.json（不进仓库，R2）；若 Claude Code 的 settings 已指向本网关，
- * 同步更新它的两个 key 变量（只动本网关，别家 provider 不碰）。返回值只含掩码。
+ * 同步更新它的鉴权变量（只动本网关，别家 provider 不碰）。返回值只含掩码。
  */
 export async function setProviderKey(raw: string): Promise<{ masked: string }> {
   const key = String(raw || '').trim()
@@ -2008,8 +2020,7 @@ export async function setProviderKey(raw: string): Promise<{ masked: string }> {
   const base = typeof env.ANTHROPIC_BASE_URL === 'string' ? env.ANTHROPIC_BASE_URL : ''
   if (provider.baseUrl && base === provider.baseUrl) {
     if (existsSync(settingsPath)) await backupCurrent(settingsPath)
-    env.ANTHROPIC_API_KEY = key
-    env.ANTHROPIC_AUTH_TOKEN = key
+    setAnthropicCredential(env, key, 'direct')
     settings.env = env
     const stmp = `${settingsPath}.tmp-${process.pid}`
     await writeFile(stmp, JSON.stringify(settings, null, 2), 'utf8')

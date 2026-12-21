@@ -35,6 +35,13 @@ const DEFAULTS: Record<string, unknown> = {
   dataPath: '',
   archiveRetention: '7d',
   autoArchive: true,
+  // API 测试记录保留策略（独立于聊天会话的归档设置）。
+  // 'off' = 永久保留；'1d' / '3d' / '7d' / '30d' = 自动清理早于该时长的测试记录。
+  // 默认 7 天（任务书建议值）。只作用于 kind==='api_test' 的独立记录文件，
+  // 物理上不包含普通聊天 —— 见 services/apiTest/apiTestStore.js。
+  apiTestRetention: '7d',
+  // 自动清理总开关。false = 不自动清理（仍可手动清理）。
+  apiTestAutoCleanup: true,
   groupFileChanges: true,
   groupTerminalCommands: true,
   groupExploreTools: true,
@@ -137,6 +144,14 @@ const DEFAULTS: Record<string, unknown> = {
   // / 'model' = 真 3D Q 版模型 / 'realistic' = 写实真人 3D 模型（外部 AI 3D 服务出模）。
   // 消费方：renderer/components/pet/KhyPet.tsx（卡片上的形态切换按钮）。
   desktopPetForm: 'relief',
+  // 桌宠住在哪：'desktop' = 独立透明置顶窗（默认，能跨窗口跑、能被拖到主窗之外）；
+  // 'window' = 主窗口内的悬浮卡片（旧形态，仍在，但不再是默认）。
+  // 消费方：main/pet/petWindow.ts（决定起不起独立窗）、AppLayout（决定挂不挂窗内卡片）。
+  desktopPetMode: 'desktop',
+  // 独立桌宠窗的记忆位置（DIP 左上角）。null = 从未记过，落到主屏右下角的地面上。
+  // 真源是 settings.json 而不是 localStorage —— dev 是 http://localhost，
+  // 打包态是 file://，两者 localStorage 不同源，dev 拖好的位置 prod 读不到。
+  desktopPetPosition: null,
   // Editor binary for 在编辑器中打开 (e.g. "code"). Empty = fall back to
   // KHY_EDITOR env; both empty → the action reports how to configure it.
   desktopEditor: '',

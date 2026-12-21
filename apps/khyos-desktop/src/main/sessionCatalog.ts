@@ -16,6 +16,8 @@
 // 调用 0–1ms。再叠一层只会让「刚聊完的会话」晚一步出现。
 
 import { createRequire } from 'node:module'
+import { mkdirSync, readdirSync, watch as fsWatch } from 'node:fs'
+import type { FSWatcher } from 'node:fs'
 import path from 'node:path'
 
 import { shapeSessionRow } from '../shared/sessionRow.ts'
@@ -25,12 +27,27 @@ const nodeRequire = createRequire(import.meta.url)
 type PersistedSessionRow = { sessionId?: string; title?: string; firstUserMessage?: string }
 type SessionPersistenceModule = {
   listPersistedSessions: (opts?: { limit?: number }) => PersistedSessionRow[]
+  renameSession?: (sessionId: string, newTitle: string) => boolean
+  deleteSession?: (sessionId: string) => boolean
+  sessionsDir?: () => string
 }
 
 export type DirectSessionListResult = {
   ok: boolean
   sessions?: unknown[]
   error?: string
+}
+
+export type DirectSessionOpResult = {
+  ok: boolean
+  sessionId?: string
+  title?: string
+  error?: string
+}
+
+export type SessionWatcherEvent = {
+  sessionIds: string[]
+  at: number
 }
 
 let loadedModule: SessionPersistenceModule | null = null
@@ -96,5 +113,193 @@ export function warmSessionCatalog(repoRoot: string): void {
   } catch (error) {
     lastLoadError = String((error as Error)?.message || error)
     console.log('[session] 会话目录预热失败（将回落 host 转发）:', lastLoadError)
+  }
+}
+
+/**
+ * 会话真源根目录（与 CLI / host 同源，由 sessionPersistence.sessionsDir 解析）。
+ * 返回 null 表示模块不可用；调用方应把它当成「不能监听」而不是空目录。
+ */
+export function sessionsDirDirect(repoRoot: string): string | null {
+  try {
+    const sp = loadSessionPersistence(repoRoot)
+    if (typeof sp.sessionsDir === 'function') {
+      const dir = sp.sessionsDir()
+      return typeof dir === 'string' && dir ? dir : null
+    }
+    lastLoadError = 'sessionPersistence 未导出 sessionsDir'
+    return null
+  } catch (error) {
+    lastLoadError = String((error as Error)?.message || error)
+    return null
+  }
+}
+
+/**
+ * 直接重命名会话（与 `khy session rename` 调同一个 renameSession）。
+ * 只改快照标题，不重写 JSONL；成功/失败都如实返回原因。
+ */
+export function renameSessionDirect(
+  repoRoot: string,
+  sessionId: string,
+  title: string,
+): DirectSessionOpResult {
+  const id = String(sessionId || '').trim()
+  const nextTitle = String(title || '').trim().slice(0, 200)
+  if (!id) {
+    return { ok: false, error: '会话 ID 为空：请先选择要重命名的会话' }
+  }
+  if (!nextTitle) {
+    return { ok: false, error: '标题不能为空：请输入新的会话标题' }
+  }
+  try {
+    const sp = loadSessionPersistence(repoRoot)
+    if (typeof sp.renameSession !== 'function') {
+      return { ok: false, error: '会话重命名不可用：持久化模块缺少 renameSession' }
+    }
+    const ok = sp.renameSession(id, nextTitle)
+    if (!ok) {
+      return { ok: false, error: '重命名失败：会话不存在或存档无法写入' }
+    }
+    return { ok: true, sessionId: id, title: nextTitle }
+  } catch (error) {
+    lastLoadError = String((error as Error)?.message || error)
+    return { ok: false, error: `重命名会话失败：${lastLoadError}` }
+  }
+}
+
+/**
+ * 直接删除会话（与 `khy session delete` 调同一个 deleteSession：快照 + JSONL +
+ * checkpoint 一并清掉，并移出搜索索引）。
+ */
+export function deleteSessionDirect(repoRoot: string, sessionId: string): DirectSessionOpResult {
+  const id = String(sessionId || '').trim()
+  if (!id) {
+    return { ok: false, error: '会话 ID 为空：请先选择要删除的会话' }
+  }
+  try {
+    const sp = loadSessionPersistence(repoRoot)
+    if (typeof sp.deleteSession !== 'function') {
+      return { ok: false, error: '会话删除不可用：持久化模块缺少 deleteSession' }
+    }
+    const ok = sp.deleteSession(id)
+    if (!ok) {
+      return { ok: false, error: '删除失败：未找到会话存档（可能已在另一处删除）' }
+    }
+    return { ok: true, sessionId: id }
+  } catch (error) {
+    lastLoadError = String((error as Error)?.message || error)
+    return { ok: false, error: `删除会话失败：${lastLoadError}` }
+  }
+}
+
+function _sessionIdFromFilename(filename: string): string | null {
+  const name = String(filename || '')
+  if (!name) return null
+  if (name === '.project.json' || name.endsWith('.trace-chain.json')) return null
+  const base = name.replace(/\.checkpoint\.json$/i, '').replace(/\.(jsonl|json)$/i, '')
+  if (!base || base === name) return null
+  return base
+}
+
+/**
+ * 监听会话真源目录（含各项目桶）：CLI / 其他进程新建、续写、改名、删除会话后
+ * 以去抖事件回调，主进程据此刷新桌面侧栏与当前打开会话。
+ *
+ * - 只在需要时 attach，不持有进程（定时器 unref）；同步读目录失败不抛。
+ * - 返回 stop()，退出时关闭所有 watcher。
+ */
+export function startSessionWatcher(
+  repoRoot: string,
+  onChange: (event: SessionWatcherEvent) => void,
+): () => void {
+  const root = sessionsDirDirect(repoRoot)
+  if (!root) return () => {}
+  const rootDir: string = root
+  try {
+    mkdirSync(rootDir, { recursive: true })
+  } catch {
+    return () => {}
+  }
+
+  const watchers = new Map<string, FSWatcher>()
+  const pendingIds = new Set<string>()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let stopped = false
+
+  const flush = (): void => {
+    timer = null
+    if (stopped) return
+    const ids = [...pendingIds]
+    pendingIds.clear()
+    try {
+      onChange({ sessionIds: ids, at: Date.now() })
+    } catch {
+      /* 监听回调失败不能拖垮主进程 */
+    }
+  }
+
+  const schedule = (filename: string): void => {
+    if (stopped) return
+    if (filename) {
+      const id = _sessionIdFromFilename(filename)
+      if (id === null) return // 旁路文件 / 目录项，忽略
+      pendingIds.add(id)
+    } else {
+      // 目录级事件（新桶出现 / 桶被删）：重新同步监听并触发一次列表刷新
+      syncWatchers()
+    }
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(flush, 250)
+    timer.unref?.()
+  }
+
+  const attach = (dir: string): void => {
+    if (stopped || watchers.has(dir)) return
+    try {
+      const watcher = fsWatch(dir, { persistent: false }, (_event, filename) => {
+        schedule(String(filename || ''))
+      })
+      watcher.on('error', () => {
+        try {
+          watcher.close()
+        } catch {
+          /* ignore */
+        }
+        watchers.delete(dir)
+      })
+      watchers.set(dir, watcher)
+    } catch {
+      /* 目录被删/无权限：下次目录事件再试 */
+    }
+  }
+
+  function syncWatchers(): void {
+    attach(rootDir)
+    try {
+      const entries = readdirSync(rootDir, { withFileTypes: true })
+      for (const ent of entries) {
+        if (ent.isDirectory()) attach(path.join(rootDir, ent.name))
+      }
+    } catch {
+      /* 根目录不可读：保留已有 watcher */
+    }
+  }
+
+  syncWatchers()
+
+  return () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+    timer = null
+    pendingIds.clear()
+    for (const watcher of watchers.values()) {
+      try {
+        watcher.close()
+      } catch {
+        /* ignore */
+      }
+    }
+    watchers.clear()
   }
 }

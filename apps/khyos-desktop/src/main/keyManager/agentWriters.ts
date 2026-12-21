@@ -216,6 +216,7 @@ export async function applyProxyMode(
       const ccModel = opts?.routableModel || model
       env.ANTHROPIC_BASE_URL = root
       env.ANTHROPIC_AUTH_TOKEN = relay
+      delete env.ANTHROPIC_API_KEY
       if (ccModel) env.ANTHROPIC_MODEL = ccModel
       doc.env = env
       await writeJsonAtomic(file, doc)
@@ -277,8 +278,13 @@ export async function applyDirectMode(app: string, card: Card): Promise<ApplyRes
       const env = (doc.env && typeof doc.env === 'object' ? doc.env : {}) as Record<string, string>
       const root = (entry.endpoint || card.baseUrl).replace(/\/v1\/?$/, '').replace(/\/+$/, '')
       env.ANTHROPIC_BASE_URL = root
-      if (card.protocol === 'anthropic') env.ANTHROPIC_API_KEY = entry.key
-      else env.ANTHROPIC_AUTH_TOKEN = entry.key
+      if (card.protocol === 'anthropic') {
+        env.ANTHROPIC_API_KEY = entry.key
+        delete env.ANTHROPIC_AUTH_TOKEN
+      } else {
+        env.ANTHROPIC_AUTH_TOKEN = entry.key
+        delete env.ANTHROPIC_API_KEY
+      }
       const model = card.defaultModel || card.models[0] || ''
       if (model) env.ANTHROPIC_MODEL = model
       doc.env = env
