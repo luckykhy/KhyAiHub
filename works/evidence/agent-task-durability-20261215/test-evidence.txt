@@ -1,0 +1,40 @@
+============================================================
+Agent 任务持久化/断点恢复/幂等 —— 真实测试证据
+日期: 2026-12-15  Node: v22.23.4
+命令: node --require ./tests/nodeTestEnvPin.cjs --test <file>
+============================================================
+
+### 1) 账本单元测试 (13) — 9 目标 + 并发
+ok 1 - G1 每个任务独立 task_id / session_id / 状态 / 执行记录
+ok 2 - G2 每轮模型请求、工具调用、结果、终态落到 events.jsonl
+ok 3 - G6 七态区分；终态不可被改写；waiting 可逆回 running
+ok 4 - G4/G9 工具成功后重放：beginTool 返回 replay，绝不重跑
+ok 5 - G5 参数顺序不同视为同一调用（规范化哈希）
+ok 6 - G5 进行中调用的去重：并发重复提交返回 waiting 而非 execute
+ok 7 - G3 游标续传：断线后只返回 cursor 之后的新事件
+ok 8 - G7 崩溃恢复：owner 进程已死的活动任务标 interrupted，幂等
+ok 9 - G7 owner 存活的任务不被误标中断
+ok 10 - G7 从未认领的 pending 是正常排队，不算中断
+ok 11 - G8 取消持久化：cancel.flag 落盘，shouldStop 拦截后台执行
+ok 12 - 场景6 多会话并发：多个 task/session 并行，状态与收据互不串
+ok 13 - 门控 KHY_AGENT_TASK_LEDGER=0 时写退化为 no-op
+# tests 13
+# pass 13
+# fail 0
+# duration_ms 1869.6516
+
+### 2) 端到端测试 (5) — 真实 HTTP/SSE + 跨进程重启 + executeTool 闸门
+ok 1 - E2E 网络断开/页面刷新：SSE 从 Last-Event-ID 续传，不重复已确认事件
+ok 2 - E2E 服务重启：子进程执行启动恢复，把遗留 running 标 interrupted
+ok 3 - E2E 工具成功后断线：重放命中 success 收据，副作用执行次数仍为 1
+ok 4 - E2E 重复提交：进行中调用返回 waiting，不产生第二个执行
+ok 5 - E2E 真实 executeTool：命中收据时回放，工具 handler 零次执行
+# tests 5
+# pass 5
+# fail 0
+# duration_ms 3198.4171
+
+### 3) 相关回归 (14)
+# tests 14
+# pass 14
+# fail 0
