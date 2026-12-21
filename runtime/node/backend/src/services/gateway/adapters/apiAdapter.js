@@ -2,7 +2,7 @@
  * API Adapter — thin wrapper around the existing MultiFreeService
  * to expose a unified interface for the gateway.
  */
-const { fetchWithTimeout } = require('../../fetchTimeout');
+const { buildTimeoutAbortSignal } = require('../../fetchTimeout');
 const urlSafety = require('../../urlSafety');
 const { createAdapterRuntimeDiagnosticsStore } = require('../runtimeDiagnosticsStore');
 const { probeUpstreamModels, buildProxyDispatcher } = require('../upstreamModelProbe');
@@ -10,6 +10,13 @@ const { createRequestContext } = require('../../familyRequestContext');
 const { allowsModel, allowsProvider } = require('../familyCandidatePolicy');
 
 const DEFAULT_API_TIMEOUT_MS = 120_000; // 2 minutes default
+// 池模型清单发现单次远端探针时限：upstreamModelProbe 默认 5s，api.commandcode.ai
+// 在慢网/并发下会整份 /v1/models 超时 → 退回只有 3 条静态清单，用户选过的模型
+// 消失。放宽到 10s（仍受 modelEntryCollection 的 API_MODEL_LIST_TIMEOUT_MS 兜底）。
+const API_POOL_MODELS_PROBE_TIMEOUT_MS = Math.max(
+  1000,
+  parseInt(process.env.KHY_API_POOL_MODELS_PROBE_TIMEOUT_MS || '10000', 10) || 10000
+);
 let _service = null;
 const _runtimeDiagnosticsStore = createAdapterRuntimeDiagnosticsStore('api');
 let _runtimeDiagnostics = _runtimeDiagnosticsStore.createEmptyDiagnostic();
@@ -307,7 +314,15 @@ async function detectAsync() {
         _lastProbeResults[r.value.provider] = r.value;
       }
     }
-    return Object.values(_lastProbeResults).some((r) => r.ok);
+    // 2026-12-15 修复：可用性判据回到「是否配置了 provider」，**不用**一次健康探测
+    // 的成败当路由闸门。旧实现返回 `some(probe.ok)`：只要 /models 探测在 5s 内全部
+    // 超时/被代理拦掉，整个 api 适配器就被 aiGateway._doInit 标成 available=false，
+    // 级联循环直接 `continue` 跳过它——包括池里明明可用、真实请求能成功的 Command
+    // Code。实测：同一进程里 `detect()` 为 true（OpenCode Zen + cc-switch 已配置），
+    // detectAsync 却 false，于是「请求 api」的钉选被跳过、落到 Claude Direct 401。
+    // 探测结果仍写进 _lastProbeResults，getStatus/网关状态页照旧显示每家 +/-(ms)；
+    // 真正的连通性由 testAdapter 的两步探测负责，不该在请求路由上误杀。
+    return detect();
   } catch {
     return detect();
   }
@@ -525,11 +540,18 @@ function buildOverriddenService(providerKey, options = {}) {
   // 诚实边界:池 key 只注入到 providerKey 上;其余 provider 用自己配置的 key/
   // endpoint,实际应答者由 multiFreeService 如实记进 attempts/result.provider。
   // An explicit user pin must never be relaxed by this inner cascade.
+  // 2026-12-15: 「显式模型」也是钉选 —— 用户选了 `opencode-zen:longcat` /
+  // `commandcode:deepseek/...` 这种带 provider 前缀的模型时，池级联不得
+  // 悄悄换到别的 provider/模型（实测：longcat 失败后自动切到 commandcode
+  // 并作为“成功”返回，掩盖了用户所选模型不可用）。strict=true 仍是最强信号；
+  // 这里只补“带 provider 前缀的模型”这一种显式意图。
+  const _parsedPinModel = parseProviderModel(options.model);
+  const _explicitModelPin = !!(_parsedPinModel.provider && _parsedPinModel.model);
   const requestPinned =
     options.userPinnedAdapter === true ||
     (options.preferredAdapter &&
       options.preferredAdapter !== 'auto' &&
-      options.strictPreferred === true);
+      (options.strictPreferred === true || _explicitModelPin));
   if (!_apiPoolCascadeEnabled() || requestPinned || options.__familyRequestScope === true) {
     for (const key of Object.keys(svc.providers || {})) {
       if (key === providerKey) {
@@ -640,12 +662,28 @@ async function generate(prompt, rawOptions = {}) {
   const options = profileId
     ? { ...rawOptions, __familyRequestScope: true, profileId }
     : rawOptions;
+  // 非 auto 钉选具体模型：实际模型必须与所选一致，不做模型重映射/替换。
+  const _keepPinnedModel = require('../modelIdentity').isPinnedModelRequest({
+    ...options,
+    preferredAdapter: options.preferredAdapter || options.adapter,
+    preferredModel: options.preferredModel || options.model,
+  });
   if (process.env.KHY_DEBUG_TOOLS === '1') {
     console.error(
       `[DEBUG-ADAPTER] apiAdapter.generate tools=${Array.isArray(options.tools) ? options.tools.length : 0}`
     );
   }
-  const parsed = parseProviderModel(options.model);
+  const parsedRaw = parseProviderModel(options.model);
+  // 显式 apiPoolProvider 已定池：裸 `vendor/model`（如 deepseek/deepseek-v4.1-flash）
+  // 不能再被两段式正则把 vendor 当 provider 剥掉，否则发给上游的模型名缺了 vendor 段。
+  const rawModelStr = String(options.model || '').trim();
+  const parsed =
+    options.apiPoolProvider &&
+    parsedRaw.provider &&
+    !/^api[:/]/i.test(rawModelStr) &&
+    /^[a-z0-9_-]+\//i.test(rawModelStr)
+      ? { provider: null, model: rawModelStr, poolProvider: null }
+      : parsedRaw;
   const scope = resolveProviderScope(parsed, options);
   const timeoutMs = options.timeoutMs || DEFAULT_API_TIMEOUT_MS;
   const upstreamSignal = options.abortSignal || options.signal || null;
@@ -710,7 +748,7 @@ async function generate(prompt, rawOptions = {}) {
   let resolvedModel = parsed.model || defaultModelForPoolProvider(scope.poolProvider) || null;
   // 仅 glm 池:下线智谱模型名(如 glm-4.5)重映射到有效替代,避免直发端点撞 404
   // model_not_found(fail-soft,门控 KHY_ZHIPU_FREE_MODELS)。
-  if (poolKey && resolvedModel) {
+  if (poolKey && resolvedModel && !_keepPinnedModel) {
     try {
       const zf = require('../zhipuFreeModels');
       if (zf.isGlmPoolKey(poolKey)) {
@@ -722,6 +760,46 @@ async function generate(prompt, rawOptions = {}) {
     }
   }
   const resolvedProvider = effectiveServiceProvider || null;
+
+  // ── 发送前预校验：池 ↔ 模型归属（P0，2026-12-15）────────────────────────
+  // 已知坏例：`cc_switch_c_222383dba8:tierflow` 被发给 Vectide（该池只有
+  // glm-5.3 / mimo-v2.6-flash / deepseek-v4.1-flash-1017），上游回 400
+  // `Model is unavailable`，随后还会级联到别的 Provider 掩盖配置错误。
+  // 目录来自 custom_providers.json / cc_switch.json 卡片 / 数据家 endpoint 缓存；
+  // 目录为空、动态免费池（opencode-zen）或叶子异常 → 放行（fail-open）。
+  // 命中不兼容：直接返回，不发起任何上游请求，并带 noCascade 阻止换 Provider。
+  if (poolKey && resolvedModel) {
+    try {
+      const check = require('../poolModelCatalog').validatePoolModel(poolKey, resolvedModel);
+      if (check.checked && check.enforced && !check.ok) {
+        return {
+          success: false,
+          content: check.message,
+          provider: 'none',
+          adapter: 'api',
+          model: resolvedModel,
+          error: check.message,
+          errorType: check.errorType || 'model_not_found',
+          statusCode: 0,
+          poolModelIssue: check.issue,
+          poolModelCatalog: { protocol: check.protocol, sources: check.sources },
+          noCascade: true,
+          attempts: [
+            {
+              provider: 'API 云端服务',
+              adapter: 'api',
+              model: resolvedModel,
+              success: false,
+              error: check.message,
+              errorType: check.errorType || 'model_not_found',
+            },
+          ],
+        };
+      }
+    } catch {
+      /* 校验叶子不可用 → 放行（fail-open，绝不因校验器故障阻断请求） */
+    }
+  }
 
   // ── OpenCode Zen 免费模型：本机直连优先 ────────────────────────────────
   // 上游免费层的配额**按出口 IP 计**（2026-10-24 实测：本机 IP 直连 → 429
@@ -742,33 +820,51 @@ async function generate(prompt, rawOptions = {}) {
     // 本机委派失败 → 落回代理路（保持现状行为，不让免费渠道整体不可用）
   }
 
+  // 流式生成的超时必须按「空闲」而不是「总墙钟」计：reasoning 模型在首包（thinking）
+  // 之后可能持续输出几十秒，总时长轻松超过 60s。旧写法 fetchWithTimeout 把 timeoutMs
+  // 当成整段请求的硬墙钟且不随分块续期 —— 小任务（prompt ≤220 字符）落在 api 通道
+  // 默认 60s 时，即使模型一直在正常吐分块也会在 60s 整被硬杀，并被误报成「请求已取消」。
+  // 改用可续期信号：每个真实分块 refresh() 重置时限；只有连续 timeoutMs 没有任何
+  // 分块才 abort（与网关适配器 idle 看门狗同口径），外部 abortSignal 仍即时联动。
+  let timeoutGuard = null;
   try {
-    const result = await fetchWithTimeout(
-      (signal) =>
-        require('../../traceAuditService').runWithContext(
-          { keyId: selectedKeyId, profileId: profileId || null },
-          () => svc.generateResponse(prompt, {
-          ...options,
-          provider: resolvedProvider,
-          model: resolvedModel,
-          signal,
-          // 适配器身份穿线(P4/BUG-014):multiFreeService 的剥离门要按来源过滤负面裁决
-          // (toolCapabilityStore.getVerdictFor),而它自己拿不到「我是哪个适配器」。
-          // 在这里补上,不让身份在这一跳丢掉 —— 身份丢失正是当初把负向结论扩散成
-          // 「所有模型都不支持」的机制之一。
-          adapterKey: 'api',
-        })
-        ),
-      {
-        timeoutMs,
-        signal: upstreamSignal,
-        operation: 'apiAdapter.generate',
-      }
+    timeoutGuard = buildTimeoutAbortSignal({
+      timeoutMs,
+      signal: upstreamSignal,
+      operation: 'apiAdapter.generate',
+    });
+    const upstreamOnChunk = typeof options.onChunk === 'function' ? options.onChunk : null;
+    const result = await require('../../traceAuditService').runWithContext(
+      { keyId: selectedKeyId, profileId: profileId || null },
+      () => svc.generateResponse(prompt, {
+        ...options,
+        // 真实分块到达 → 续期；超时信号自身已 abort 时 refresh() 是空操作。
+        ...(upstreamOnChunk
+          ? {
+              onChunk: (chunk) => {
+                try {
+                  if (timeoutGuard) timeoutGuard.refresh();
+                } catch {
+                  /* best effort */
+                }
+                upstreamOnChunk(chunk);
+              },
+            }
+          : {}),
+        provider: resolvedProvider,
+        model: resolvedModel,
+        signal: timeoutGuard ? timeoutGuard.signal : upstreamSignal,
+        // 适配器身份穿线(P4/BUG-014):multiFreeService 的剥离门要按来源过滤负面裁决
+        // (toolCapabilityStore.getVerdictFor),而它自己拿不到「我是哪个适配器」。
+        // 在这里补上,不让身份在这一跳丢掉 —— 身份丢失正是当初把负向结论扩散成
+        // 「所有模型都不支持」的机制之一。
+        adapterKey: 'api',
+      })
     );
 
     const attempts = Array.isArray(result.attempts) ? result.attempts : [];
     const lastAttempt = attempts.length > 0 ? attempts[attempts.length - 1] : null;
-    const resolvedError = String(result.error || lastAttempt?.error || '').trim();
+    let resolvedError = String(result.error || lastAttempt?.error || '').trim();
     let resolvedErrorType = String(result.errorType || lastAttempt?.errorType || '').trim();
 
     // Re-classify when errorType is missing or still 'unknown': multiFreeService
@@ -848,6 +944,9 @@ async function generate(prompt, rawOptions = {}) {
       responseHeaders,
       tokenUsage: result.tokenUsage || null,
       thinking: result.thinking || null,
+      reasoning: result.reasoning || result.thinking || null,
+      reasoningTokens: result.reasoningTokens || 0,
+      reasoningUnreturned: !!result.reasoningUnreturned,
       error: resolvedError || undefined,
       errorType: resolvedErrorType || undefined,
       // HTTP 状态码透传(门控 KHY_API_POOL_STATUS_PASSTHROUGH,默认开)。
@@ -876,6 +975,16 @@ async function generate(prompt, rawOptions = {}) {
       lastError: errMsg,
     });
     throw err;
+  } finally {
+    // 超时计时器与外部 abort 监听必须显式摘掉，否则长连接结束后仍有一个
+    // 悬挂的定时器（unref 只是不挡进程退出，不是清理）。
+    if (timeoutGuard) {
+      try {
+        timeoutGuard.cleanup();
+      } catch {
+        /* best effort */
+      }
+    }
   }
 }
 
@@ -952,15 +1061,73 @@ function _isZenEndpoint(endpoint) {
 }
 
 /**
+ * Command Code 官方端点（`/provider` 或 `/provider/v1`）：它的 `/models` 默认视图
+ * 会漏掉 24 个 hidden 模型（其中大量是免费档），只有 `?view=client` 吐全量 136
+ * 条并带 badge/pricing 元数据（2026-12-17 实测）。
+ */
+function _isCommandCodeEndpoint(endpoint) {
+  try {
+    const u = new URL(String(endpoint || '').trim());
+    if (u.hostname.toLowerCase() !== 'api.commandcode.ai') return false;
+    return /^\/provider(?:\/v\d+)?$/i.test(u.pathname.replace(/\/+$/, ''));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 同端点拆档：Command Code 的免费池 / 付费池端点相同，但展示语义相反——
+ * 免费池只能收 badge=free 的模型，付费池收其余模型；不能合并成一组。
+ */
+function _commandCodePoolTier(pp) {
+  const key = String((pp && pp.poolKey) || '').toLowerCase();
+  const name = String((pp && pp.name) || '');
+  if (/-free$/i.test(key) || /\(free\)/i.test(name) || /免费/.test(name)) {
+    return 'free';
+  }
+  return 'paid';
+}
+
+/** 一条模型记录是否属于 Command Code 免费档（badge 优先；旧数据回退 pricing = 0 / :free 后缀）。 */
+function _isCommandCodeFreeModel(entry) {
+  if (typeof entry === 'string') {
+    return /(:free|-free)$/i.test(entry.trim());
+  }
+  const m = entry || {};
+  if (String(m.badge || '').trim().toLowerCase() === 'free') {
+    return true;
+  }
+  const price = m.pricing;
+  if (
+    price &&
+    typeof price === 'object' &&
+    Number(price.inputCost) === 0 &&
+    Number(price.outputCost) === 0
+  ) {
+    return true;
+  }
+  return /(:free|-free)$/i.test(String(m.id || ''));
+}
+
+/**
  * 同端点组里挑一个池当路由名：静态清单多的优先（远端抖动时它兜得住），
  * 其次已建卡的（有名字、有 contextWindow），最后名字短的。纯排序，无副作用。
+ *
+ * 例外（完整性）：commandcode 与 commandcode-free 同端点、远端清单相同，但
+ * 用户的语义不同——一个是付费池、一个是免费池。合并成一个池会把整组免费模型
+ * 挂到付费池名下，用户看不到免费入口。这里把 -free 后缀池优先于同端点的
+ * 非 free 池，保证组的主池名能反映免费来源；静态模型数再多也不越过这条。
  */
 function _pickPoolForGroup(members) {
   const staticCount = (m) => (m.pp.staticModels || []).length;
+  const isFreePool = (m) => /-free$/i.test(String(m.pp.poolKey || ''));
   // cc-switch 卡片池名是 `<namespace>_<cardId>`，卡片一删一建 id 就变；普通池名是
   // 用户自己起的，更稳。同等条件下让普通池当路由名。
   const isCardPool = (m) => /^(cc_switch_|cc-switch:)/i.test(String(m.pp.poolKey || ''));
   return members.slice().sort((a, b) => {
+    if (isFreePool(a) !== isFreePool(b)) {
+      return isFreePool(a) ? -1 : 1;
+    }
     if (Boolean(a.pp.isCustom) !== Boolean(b.pp.isCustom)) {
       return a.pp.isCustom ? -1 : 1;
     }
@@ -1108,7 +1275,14 @@ async function listModels() {
       // 被 cc_slot_protocols.json 钉住协议覆盖的池不合并：覆盖键是
       // `api:<pool>:<model>`，并进别的组等于换掉路由名，覆盖就跟不上了。
       const pinned = overriddenPools.has(item.pp.poolKey);
-      const groupKey = pinned ? `pool:${item.pp.poolKey}` : `${key}|${item.pp.protocol || 'openai'}`;
+      // Command Code 的免费池/付费池端点相同，但展示语义相反（免费池只收 free、
+      // 付费池收其余），必须按档拆成两组，不能合并把付费模型挂进 Free 组。
+      const ccTier = _isCommandCodeEndpoint(item.picked && item.picked.endpoint)
+        ? _commandCodePoolTier(item.pp)
+        : '';
+      const groupKey = pinned
+        ? `pool:${item.pp.poolKey}`
+        : `${key}|${item.pp.protocol || 'openai'}${ccTier ? `|cc:${ccTier}` : ''}`;
       if (!endpointGroups.has(groupKey)) {
         endpointGroups.set(groupKey, { members: [] });
       }
@@ -1116,34 +1290,66 @@ async function listModels() {
     }
     const groups = [...endpointGroups.values()].map((g) => {
       const primary = _pickPoolForGroup(g.members);
+      const ccEndpoint = _isCommandCodeEndpoint(primary.picked && primary.picked.endpoint);
       return {
         members: g.members,
         primary,
         zen: _isZenEndpoint(primary.picked && primary.picked.endpoint),
+        ccTier: ccEndpoint ? _commandCodePoolTier(primary.pp) : '',
       };
     });
 
     // 组内按成员顺序试 key：主池探测空（端点临时 5xx、key 被限流）时换成员再试一次。
     // 这是合并的另一半好处——同端点的两把 key 互为兜底。
+    //
+    // 并发探同组全部成员（2026-12-17）：串行时每个超时 5s 的成员会累加，
+    // 同端点组 4-5 个成员可把 listModels 拖到 20s+，采集叶的外层超时把它砍成
+    // 「api 池不可用」→ 选择器只剩 CommandCode 本地 CLI 行 → 选中要走委派审批。
+    // 同端点并行后最坏 ~5s（单次 upstreamModelProbe 超时），且结果仍按成员序取
+    // 第一个命中的──语义不变，只把等待摊平。
+    // 同 endpoint+key+proxy 的探针全列表共享：Command Code 免费/付费两档拆成两组后
+    // 仍共用同一份 client 目录，只请求一次。
+    const probesBySig = new Map();
     const remoteResults = await Promise.allSettled(
       groups.map(async (g) => {
         let lastFailure = '';
-        for (const member of g.members) {
-          const picked = member.picked;
-          if (!picked || !picked.endpoint) {
-            continue;
-          }
-          // picked.proxy 已随 pool.pick() 返回（如 Agnes 走配置代理）；透传给远端探测，
-          // 否则 Agnes 模型列表探测退回直连，会被 reset。
-          const probe = await _probePoolModels(picked.endpoint, picked.key, picked.proxy);
-          // pick 不算真正的请求，回退 counter
-          pool.markSuccess(picked.keyId);
-          if (probe.models && probe.models.length > 0) {
-            return { groupKey: g.primary.pp.poolKey, models: probe.models };
-          }
-          // 失败原因留给占位行：401 是 key 废了、404 是少了 /v1、连不上是端点写错，
-          // 三种要改的地方完全不同，只说「没拿到清单」等于没说。
-          lastFailure = _describeProbeFailure(probe);
+        // 同组内同 endpoint+key 的成员（opencode-zen 的 chat/messages/responses 变体、
+        // commandcode 与 commandcode-free 共用一把 key）只探一次：并行全发既浪费配额，
+        // 也可能被端点按并发请求拒掉，结果反而退回静态清单。
+        const attempts = await Promise.all(
+          g.members.map(async (member) => {
+            const picked = member.picked;
+            if (!picked || !picked.endpoint) {
+              return null;
+            }
+            const sig = `${picked.endpoint}\u0000${picked.key || ''}\u0000${picked.proxy || ''}`;
+            let pending = probesBySig.get(sig);
+            if (!pending) {
+              // picked.proxy 已随 pool.pick() 返回（如 Agnes 走配置代理）；透传给远端探测，
+              // 否则 Agnes 模型列表探测退回直连，会被 reset。
+              pending = (async () => {
+                const probe = await _probePoolModels(picked.endpoint, picked.key, picked.proxy);
+                // pick 不算真正的请求，回退 counter
+                pool.markSuccess(picked.keyId);
+                if (probe.models && probe.models.length > 0) {
+                  return { models: probe.models, failure: '' };
+                }
+                // 失败原因留给占位行：401 是 key 废了、404 是少了 /v1、连不上是端点写错，
+                // 三种要改的地方完全不同，只说「没拿到清单」等于没说。
+                return { models: null, failure: _describeProbeFailure(probe) };
+              })();
+              probesBySig.set(sig, pending);
+            }
+            return pending;
+          })
+        );
+        const hit = attempts.find((a) => a && a.models);
+        if (hit) {
+          return { groupKey: g.primary.pp.poolKey, models: hit.models };
+        }
+        const failed = attempts.find((a) => a && a.failure);
+        if (failed) {
+          lastFailure = failed.failure;
         }
         return { groupKey: g.primary.pp.poolKey, models: null, failure: lastFailure };
       })
@@ -1179,6 +1385,24 @@ async function listModels() {
               : defaultModelMap[pp.poolKey]
                 ? [defaultModelMap[pp.poolKey]]
                 : [];
+        // 完整列表：同端点合并组里，任一成员登记的静态模型若不在远端清单里，
+        // 仍要并进列表——否则付费池的 3 个静态模型会盖掉免费池的登记模型，
+        // 远端不吐时它们就从列表里彻底消失（tinsel-alpha:free 就是此形态）。
+        if (
+          g.members.length > 1 &&
+          Array.isArray(pp.staticModels) &&
+          pp.staticModels.length > 0
+        ) {
+          const have = new Set(
+            list.map((e) => (typeof e === 'string' ? e : e && e.id)).filter(Boolean)
+          );
+          for (const mid of pp.staticModels) {
+            if (mid && !have.has(mid)) {
+              list = [...list, mid];
+              have.add(mid);
+            }
+          }
+        }
         // 智谱 glm 池:远端 /v1/models 常不完整枚举免费模型(尤其 glm-4.6v-flash 视觉模型),
         // 上面「非空则优先远端」会把静态免费集整个覆盖掉 → 免费视觉模型在列表里消失。这里对最终
         // models 再做一次并集补齐(augmentGlmPoolModels:门控 KHY_ZHIPU_FREE_MODELS、去重、fail-soft;
@@ -1198,6 +1422,14 @@ async function listModels() {
           } catch {
             /* fail-soft: keep unfiltered */
           }
+        }
+        // Command Code 分档过滤：client 目录每个模型都带 badge/pricing；
+        // 免费池只留 free 档（23 条含 hidden 免费模型），付费池剔除 free 档。
+        if (g.ccTier) {
+          const keepFree = g.ccTier === 'free';
+          list = list.filter((entry) =>
+            keepFree ? _isCommandCodeFreeModel(entry) : !_isCommandCodeFreeModel(entry)
+          );
         }
         for (const entry of list) {
           const mid = typeof entry === 'string' ? entry : entry.id;
@@ -1412,7 +1644,14 @@ function destroy() {
  */
 async function _probePoolModels(endpoint, apiKey, proxyUrl) {
   try {
-    const probe = await probeUpstreamModels({ endpoint, apiKey, apiFormat: 'openai', proxyUrl });
+    const probe = await probeUpstreamModels({
+      endpoint,
+      apiKey,
+      apiFormat: 'openai',
+      proxyUrl,
+      timeoutMs: API_POOL_MODELS_PROBE_TIMEOUT_MS,
+      listQuery: _isCommandCodeEndpoint(endpoint) ? 'view=client' : undefined,
+    });
     return {
       models: probe.ok ? probe.models : null,
       status: probe.status || 0,
@@ -1451,6 +1690,7 @@ module.exports = {
   resetService,
   destroy,
   parseProviderModel,
+  _pickPoolForGroup,
   getRuntimeDiagnostics,
   getPoolDefaultModelMap,
   // [DESIGN-ARCH-228] 静态默认模型表（**不含** env 合并结果，getPoolDefaultModelMap 那个是合并后的）。

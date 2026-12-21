@@ -18,6 +18,7 @@
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { emitReasoningChunk } = require('./_reasoningExtract');
 
 const { createJsonRpcChannel } = require('../../domain/messaging/agentclient/jsonrpcStdio');
 
@@ -272,7 +273,7 @@ class AcpAgentConnection {
         } else if (u.sessionUpdate === 'agent_thought_chunk') {
           const text2 = u.content && u.content.type === 'text' ? u.content.text : '';
           if (text2) {
-            onChunk({ type: 'thinking', text: text2 });
+            emitReasoningChunk(onChunk, text2);
           }
         }
       });

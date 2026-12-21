@@ -41,6 +41,8 @@ const {
 // this 2500-line-capped file's call sites tiny; never throws (falls back to bare).
 const { portableSpawn: _portableClaudeSpawn, portableInstalled: _portableClaudeInstalled } =
   require('./portableAdapterSpawn').forTool('claude');
+// Claude CLI 认证状态（零模型调用）：区分「已安装」与「已认证」。
+const claudeAuthStatus = require('./claudeAuthStatus');
 
 // Module-level Anthropic protocol handler — shared by all direct-mode calls
 const _anthropicHandler = createProtocolHandler({ protocol: 'anthropic', adapterName: 'claude' });
@@ -257,6 +259,52 @@ function _resolveBridgeChildEnv() {
   }
 }
 
+/**
+ * 当 ANTHROPIC_BASE_URL 指向 Khy 本机代理、且 Claude CLI 自己已登录时，
+ * 优先走 bridge（CLI 自己的 OAuth / settings.json）。此时 direct 会把
+ * ANTHROPIC_AUTH_TOKEN（往往是 relay 的 token）发给官方 Anthropic → 必然 401。
+ * 零模型调用；认证状态由 claudeAuthStatus 缓存。
+ * @returns {boolean}
+ */
+function _preferBridgeForSelfProxy() {
+  try {
+    if (!claudeAuthStatus.isSelfProxyBaseUrl(process.env.ANTHROPIC_BASE_URL)) {
+      return false;
+    }
+    const auth = claudeAuthStatus.getCached() || claudeAuthStatus.readSync();
+    return !!(auth && auth.loggedIn === true);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * CLI 把认证失败当正文输出时的识别（例如 "Failed to authenticate. API Error: 401
+ * Invalid bearer token" / "Not logged in · Please run /login"）。
+ * 只认短文本 + 明确的 CLI 认证措辞，避免把用户正常讨论 401 的长回答误判。
+ * @param {string} content
+ * @param {Array} [toolUseBlocks]
+ * @returns {{message:string}|null}
+ */
+function _detectClaudeCliAuthFailure(content, toolUseBlocks = []) {
+  if (Array.isArray(toolUseBlocks) && toolUseBlocks.length > 0) {
+    return null;
+  }
+  const text = String(content || '').trim();
+  if (!text || text.length > 400) {
+    return null;
+  }
+  const lower = text.toLowerCase();
+  if (
+    /^(failed to authenticate|not logged in|please run \/login)\b/i.test(text) ||
+    (/invalid bearer token/i.test(lower) && /(authenticate|401)/i.test(lower)) ||
+    /api error:\s*401/i.test(lower)
+  ) {
+    return { message: text };
+  }
+  return null;
+}
+
 function resolveConnectionMode() {
   if (_CLAUDE_MODE_RAW === 'direct') {
     return 'direct';
@@ -265,7 +313,47 @@ function resolveConnectionMode() {
     return 'bridge';
   }
   // auto (default)
+  if (_preferBridgeForSelfProxy()) {
+    return 'bridge';
+  }
   return _hasAnthropicKey() ? 'direct' : 'bridge';
+}
+
+/**
+ * 这次请求走哪条腿：::mode 后缀 > options.directMode > env > auto。
+ * generate 与 declaresDelegation 共用一份，审批闸据此判断「会不会 spawn 本地 CLI」。
+ * @returns {'direct'|'bridge'}
+ */
+function resolveRequestMode(model, options = {}) {
+  let useDirect;
+  if (typeof model === 'string' && model.includes('::')) {
+    const parsed = parseModelId(model);
+    if (parsed.mode === 'direct') {
+      useDirect = true;
+    } else if (parsed.mode === 'bridge' || parsed.mode === 'cli') {
+      useDirect = false;
+    } else if (parsed.mode === 'auto') {
+      useDirect = _hasAnthropicKey() && !_preferBridgeForSelfProxy();
+    }
+  }
+  if (useDirect === undefined) {
+    if (options.directMode === true) {
+      useDirect = true;
+    } else if (options.directMode === false) {
+      useDirect = false;
+    } else {
+      useDirect = resolveConnectionMode() === 'direct';
+    }
+  }
+  return useDirect ? 'direct' : 'bridge';
+}
+
+/**
+ * 委派自述（delegationGate.resolveDelegationRequirement 读它）：
+ * direct 是直连 Messages HTTP 的纯 api 渠道，不该过审批；bridge 才 spawn 本地 CLI。
+ */
+function declaresDelegation(model, options = {}) {
+  return resolveRequestMode(model, options) !== 'direct';
 }
 const DIRECT_MODE = _CLAUDE_MODE_RAW === 'direct';
 const DIRECT_MAX_ITERATIONS = parseInt(
@@ -869,11 +957,28 @@ function detect(forceRefresh = false) {
   if (_available !== null && !forceRefresh) {
     return _available;
   }
-  _available = commandExists('claude');
-  if (!_available && _portableClaudeInstalled()) {
-    _available = true;
+  const cliOk = commandExists('claude') || _portableClaudeInstalled();
+  if (!cliOk) {
+    _available = false;
+    return false;
   }
-  return _available;
+  // 已安装 ≠ 已认证：登出状态不得显示为可用（真 Auto 会跳过它）。
+  // 认证查询走 `claude auth status`（零模型调用）；失败/老版本 → null（不可证伪，
+  // 保持旧的二进制存在判据，绝不误杀）。
+  // 额外：若认证只来自 Khy 本机代理（self-proxy base + khy- token），direct 会把
+  // 代理 token 发给官方 Anthropic、bridge 会剥掉 base 但保留 token —— 两条腿都会
+  // 401，如实标记不可用。
+  if (claudeAuthStatus.resolveHostProxyAuth(process.env).onlyHostProxyAuth) {
+    _available = false;
+    return false;
+  }
+  const auth = claudeAuthStatus.readSync(forceRefresh);
+  if (auth && auth.loggedIn === false && !_hasAnthropicKey()) {
+    _available = false;
+    return false;
+  }
+  _available = true;
+  return true;
 }
 
 /**
@@ -888,8 +993,28 @@ async function detectAsync(forceRefresh = false) {
     _available !== null && !forceRefresh
       ? _available
       : (_available = await commandExistsAsync('claude', forceRefresh));
+  if (!cliOk && !_portableClaudeInstalled()) {
+    _available = false;
+    return false;
+  }
+  // 已安装 ≠ 已认证：`claude auth status` 是零模型调用的认证查询。
+  // 只靠 Khy 本机代理认证时两条腿都会 401（见 detect() 注释）→ 不可用。
+  if (claudeAuthStatus.resolveHostProxyAuth(process.env).onlyHostProxyAuth) {
+    _available = false;
+    return false;
+  }
+  const auth = await claudeAuthStatus.readAsync(forceRefresh);
+  if (auth && auth.loggedIn === false && !_hasAnthropicKey()) {
+    _available = false;
+    return false;
+  }
+  if (auth && auth.loggedIn === true) {
+    _available = true;
+    return true;
+  }
   if (!_hasAnthropicKey()) {
-    return cliOk;
+    _available = true;
+    return true;
   }
 
   // Lightweight check: HEAD-like GET to the API root.
@@ -3166,6 +3291,10 @@ async function runClaudeDirect(prompt, options = {}) {
     toolCallLog: state.toolCallLog,
     toolUseBlocks: state.toolUseBlocks || [],
     thinkingBlocks: state.thinkingBlocks || [],
+    thinking:
+      (Array.isArray(state.thinkingBlocks)
+        ? state.thinkingBlocks.map((b) => (b && b.thinking) || '').join('')
+        : '') || null,
     stopReason: state.lastStopReason,
     elapsedMs: Date.now() - startMs,
     tokenUsage:
@@ -3227,31 +3356,24 @@ async function generate(prompt, options = {}) {
   const requestId = String(options.requestId || options._diagTraceId || '').trim();
   // ── Resolve connection mode ──
   // Priority: ::mode suffix in model id > options.directMode > env > auto
-  let useDirect;
-  let resolvedModel = options.model;
-  if (typeof options.model === 'string' && options.model.includes('::')) {
-    const parsed = parseModelId(options.model);
-    resolvedModel = parsed.modelId;
-    if (parsed.mode === 'direct') {
-      useDirect = true;
-    } else if (parsed.mode === 'bridge' || parsed.mode === 'cli') {
-      useDirect = false;
-    } else if (parsed.mode === 'auto') {
-      useDirect = _hasAnthropicKey();
-    }
-  }
-  if (useDirect === undefined) {
-    if (options.directMode === true) {
-      useDirect = true;
-    } else if (options.directMode === false) {
-      useDirect = false;
-    } else {
-      useDirect = resolveConnectionMode() === 'direct';
-    }
+  // 与 declaresDelegation 同一份解析：审批闸问「这次会不会 spawn 本地 CLI」，
+  // 必须和这里实际走哪条腿一致，否则又会出现「说是 API 其实在委派」。
+  const useDirect = resolveRequestMode(options.model, options) === 'direct';
+  // 仅宿主代理认证：两条腿都会 401，直接如实失败，不 spawn、不伪装成功。
+  if (claudeAuthStatus.resolveHostProxyAuth(process.env).onlyHostProxyAuth) {
+    const msg =
+      'Claude CLI 仅通过 Khy 代理认证（self-proxy base + khy token）：direct 会把代理 token 发给官方 Anthropic、' +
+      'bridge 会剥掉 base → 必然 401。请运行 `claude auth login` 或配置独立 Claude key。';
+    return buildFailure(msg, {
+      adapter: 'claude',
+      provider: 'Claude Code',
+      errorType: 'auth',
+      attempts: [{ provider: 'Claude Code', success: false, error: msg, errorType: 'auth' }],
+    });
   }
   // Replace options.model with the base model id (strip ::mode suffix)
-  if (resolvedModel !== options.model) {
-    options = { ...options, model: resolvedModel };
+  if (typeof options.model === 'string' && options.model.includes('::')) {
+    options = { ...options, model: parseModelId(options.model).modelId };
   }
   if (useDirect) {
     try {
@@ -3273,6 +3395,8 @@ async function generate(prompt, options = {}) {
         toolCallLog: result.toolCallLog || [],
         toolUseBlocks: result.toolUseBlocks || [],
         thinkingBlocks: result.thinkingBlocks || [],
+        thinking: result.thinking || (Array.isArray(result.thinkingBlocks) ? result.thinkingBlocks.map((b) => (b && b.thinking) || '').join('') || null : null),
+        reasoning: result.reasoning || result.thinking || (Array.isArray(result.thinkingBlocks) ? result.thinkingBlocks.map((b) => (b && b.thinking) || '').join('') || null : null),
         stopReason: result.stopReason || null,
         elapsedMs: result.elapsedMs,
         attempts: [{ provider: 'Claude Direct', success: true }],
@@ -3519,6 +3643,24 @@ async function generate(prompt, options = {}) {
     const _bridgeStopReasonFinal =
       _bridgeToolUseBlocks.length > 0 ? 'tool_use' : _bridgeStopReason || null;
 
+    // 认证失败不得伪装成成功：CLI 可能以 exit 0 + 正文形式吐 401。
+    const _cliAuthFailure = _detectClaudeCliAuthFailure(content, _bridgeToolUseBlocks);
+    if (_cliAuthFailure) {
+      return buildFailure(_cliAuthFailure.message, {
+        adapter: 'claude',
+        provider: `Claude Code (${options.model || 'default'})`,
+        errorType: 'auth',
+        attempts: [
+          {
+            provider: 'Claude Code',
+            success: false,
+            error: _cliAuthFailure.message,
+            errorType: 'auth',
+          },
+        ],
+      });
+    }
+
     return buildSuccess(content, {
       adapter: 'claude',
       provider: `Claude Code (${options.model || 'default'})`,
@@ -3628,18 +3770,44 @@ async function generate(prompt, options = {}) {
 
 function getStatus() {
   detect();
+  const auth = claudeAuthStatus.getCached();
+  const hostAuth = claudeAuthStatus.resolveHostProxyAuth(process.env);
+  const authKnown = !!(auth && (auth.loggedIn === true || auth.loggedIn === false));
+  const loggedOut = !!(auth && auth.loggedIn === false);
+  const authSuffix = authKnown
+    ? auth.loggedIn
+      ? ` · 已登录${auth.method ? `（${auth.method}）` : ''}`
+      : ' · 已安装但未登录'
+    : ' · 认证状态未知';
   return {
     name: 'Claude Code',
     type: 'claude',
     available: _available,
-    detail: _available
-      ? 'claude CLI 可用'
-      : '未检测到 claude 命令 · 可运行 khy tools install claude 安装便携版',
+    auth: auth
+      ? {
+          loggedIn: auth.loggedIn,
+          method: auth.method || '',
+          provider: auth.provider || '',
+          hostProxyOnly: hostAuth.onlyHostProxyAuth,
+        }
+      : { hostProxyOnly: hostAuth.onlyHostProxyAuth },
+    detail: hostAuth.onlyHostProxyAuth
+      ? 'claude CLI 已安装，但仅通过 Khy 代理认证（self-proxy base + khy token）：直连会把代理 token 发给官方 Anthropic、桥接会剥掉 base → 必然 401，已标记不可用。请运行 `claude auth login` 或配置独立 Claude key。'
+      : _available
+        ? `claude CLI 可用${authSuffix}`
+        : loggedOut
+          ? 'claude CLI 已安装但未登录 — 运行 `claude auth login` 后重试'
+          : '未检测到 claude 命令 · 可运行 khy tools install claude 安装便携版',
   };
 }
 
 function destroy() {
   _available = null;
+  try {
+    claudeAuthStatus.resetCache();
+  } catch {
+    /* ignore */
+  }
   _runtimeDiagnostics = _runtimeDiagnosticsStore.createEmptyDiagnostic();
 }
 
@@ -3651,6 +3819,8 @@ module.exports = {
   getStatus,
   destroy,
   getRuntimeDiagnostics,
+  // 委派自述：direct（HTTP）不需要委派审批，bridge 才需要（见 delegationGate）。
+  declaresDelegation,
   // Context-window honesty helpers — exported top-level so cli/ai.js can clamp
   // the compaction budget to the window the API will actually honour.
   is1MContextActive,
@@ -3659,6 +3829,9 @@ module.exports = {
     // 暴露给 tests/gateway/contribToolDefs.test.js：拓展声明的工具是否真的进了
     // 模型可见清单。不导出就只能靠肉眼读代码断言「这段在执行路径上」。
     buildDirectToolDefs: (opts) => buildDirectToolDefs(opts),
+    _detectClaudeCliAuthFailure: (content, toolUseBlocks) =>
+      _detectClaudeCliAuthFailure(content, toolUseBlocks),
+    _preferBridgeForSelfProxy,
     getRuntimeDiagnosticsFile: () => _runtimeDiagnosticsStore.getFile(),
     readPersistedRuntimeDiagnostics: (options = {}) =>
       _runtimeDiagnosticsStore.readDiagnostic(options),

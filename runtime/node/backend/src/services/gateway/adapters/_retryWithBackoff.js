@@ -19,6 +19,99 @@ const { clampRetryRounds } = require('../../../constants/retryBudget');
 
 const { TRANSIENT_STATUS_CODES } = require('./_errorClassifiers');
 
+// Retry-After 上限(10min):防止上游误配的天文数字把请求挂死。尊重服务端指令 ——
+// 解析出的等待不被 jitter / maxDelayMs 截短。适配器侧重试的等待单一真源。
+const RETRY_AFTER_MAX_MS = 600_000;
+
+/**
+ * 解析 Retry-After 头(秒数 / HTTP-date)为毫秒。绝不抛错。
+ * 借鉴 sst/opencode src/session/retry.ts:22-53 的解析口径。
+ * @param {number|string|null|undefined} value
+ * @param {function} [nowFn] - 仅 HTTP-date 用,便于测试注入固定时钟。
+ * @returns {number} [0, RETRY_AFTER_MAX_MS] 内的整数毫秒;无效值一律 0。
+ */
+function parseRetryAfterMs(value, nowFn = Date.now) {
+  if (value == null) {
+    return 0;
+  }
+
+  let seconds = null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      return 0;
+    }
+    seconds = value;
+  } else if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return 0;
+    }
+    const numeric = Number(trimmed);
+    if (Number.isFinite(numeric)) {
+      seconds = numeric;
+    } else {
+      // 非数字 → 试 HTTP-date(RFC 7231 / RFC 1123)。Date.parse 对乱码返回 NaN。
+      const target = Date.parse(trimmed);
+      if (!Number.isFinite(target)) {
+        return 0;
+      }
+      const now = typeof nowFn === 'function' ? nowFn() : Date.now();
+      const delta = target - now;
+      // 过去的时间点 → 无需等待(避免负等待);向上取整抹掉亚毫秒抖动。
+      if (!(delta > 0)) {
+        return 0;
+      }
+      return Math.min(RETRY_AFTER_MAX_MS, Math.ceil(delta));
+    }
+  } else {
+    return 0;
+  }
+
+  if (!(seconds > 0)) {
+    return 0;
+  }
+  return Math.min(RETRY_AFTER_MAX_MS, Math.ceil(seconds * 1000));
+}
+
+/**
+ * 从错误对象里取 retry-after 头,兼容 Headers/get、plain object(任意大小写)与
+ * 嵌套 .response.headers 三种形态。零副作用、绝不抛错。
+ * @param {*} source
+ * @returns {string|undefined}
+ */
+function extractRetryAfterHeader(source) {
+  if (!source || typeof source !== 'object') {
+    return undefined;
+  }
+  const candidates = [source];
+  if (source.response && typeof source.response === 'object') {
+    candidates.push(source.response);
+  }
+  for (const container of candidates) {
+    const headers = container.headers;
+    if (!headers) {
+      continue;
+    }
+    let value;
+    if (typeof headers.get === 'function') {
+      try {
+        value = headers.get('retry-after');
+      } catch {
+        value = undefined;
+      }
+    } else if (typeof headers === 'object') {
+      const key = Object.keys(headers).find((k) => k.toLowerCase() === 'retry-after');
+      if (key) {
+        value = headers[key];
+      }
+    }
+    if (value != null && value !== '') {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 // Default transient error message patterns
 const TRANSIENT_ERROR_PATTERNS = [
   /econnreset/i,
@@ -148,10 +241,18 @@ async function retryWithBackoff(fn, options = {}) {
         break;
       }
 
-      // Calculate delay with jitter
-      const rawDelay = baseDelayMs * Math.pow(backoffFactor, attempt - 1);
-      const jitter = Math.random() * baseDelayMs * 0.3;
-      const delayMs = Math.min(maxDelayMs, Math.round(rawDelay + jitter));
+      // Retry-After(服务端背压指令)优先于本地指数退避,且不被 jitter / maxDelayMs
+      // 截短 —— 截短等于没尊重。解析为 0(无头/无效/过去)时才回退到本地退避,
+      // 保证「每种错误不同策略」:429 带 RA 走 RA,其余走退避,401/403 根本不重试。
+      const retryAfterMs = parseRetryAfterMs(extractRetryAfterHeader(error));
+      let delayMs;
+      if (retryAfterMs > 0) {
+        delayMs = retryAfterMs;
+      } else {
+        const rawDelay = baseDelayMs * Math.pow(backoffFactor, attempt - 1);
+        const jitter = Math.random() * baseDelayMs * 0.3;
+        delayMs = Math.min(maxDelayMs, Math.round(rawDelay + jitter));
+      }
 
       if (onRetry) {
         try {
@@ -172,5 +273,8 @@ module.exports = {
   retryWithBackoff,
   isTransientError,
   sleepAbortable,
+  parseRetryAfterMs,
+  extractRetryAfterHeader,
+  RETRY_AFTER_MAX_MS,
   TRANSIENT_STATUS_CODES,
 };

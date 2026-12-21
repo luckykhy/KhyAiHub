@@ -1,5 +1,7 @@
 'use strict';
 
+const { emitReasoningChunk } = require('./_reasoningExtract');
+
 /**
  * _cwStreamParser.js -- Shared CodeWhisperer (CW) protocol utilities.
  *
@@ -192,7 +194,7 @@ async function parseCWStreamEvents(eventStream, onChunk, opts = {}) {
     // Thinking/reasoning content
     if (event.reasoningContentEvent?.text) {
       thinking += event.reasoningContentEvent.text;
-      _onChunk({ type: 'thinking', text: event.reasoningContentEvent.text });
+      emitReasoningChunk(_onChunk, event.reasoningContentEvent.text);
     }
     if (event.reasoningContentEvent?.signature) {
       _onChunk({ type: 'thinking_signature', signature: event.reasoningContentEvent.signature });
@@ -324,7 +326,16 @@ async function parseCWStreamEvents(eventStream, onChunk, opts = {}) {
       processEvent(event);
     }
     flushOpenToolUses();
-    return { content, modelId, tokenUsage, toolUseBlocks, thinking };
+    return {
+      content,
+      modelId,
+      tokenUsage,
+      toolUseBlocks,
+      thinking,
+      reasoning: thinking || null,
+      reasoningTokens: 0,
+      reasoningUnreturned: false,
+    };
   }
 
   // Gate-on path — manual drive with a stall race.
@@ -424,7 +435,16 @@ async function parseCWStreamEvents(eventStream, onChunk, opts = {}) {
   }
 
   flushOpenToolUses();
-  return { content, modelId, tokenUsage, toolUseBlocks, thinking };
+  return {
+    content,
+    modelId,
+    tokenUsage,
+    toolUseBlocks,
+    thinking,
+    reasoning: thinking || null,
+    reasoningTokens: 0,
+    reasoningUnreturned: false,
+  };
 }
 
 module.exports = {

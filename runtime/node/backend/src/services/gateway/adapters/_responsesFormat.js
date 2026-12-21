@@ -1,5 +1,7 @@
 'use strict';
 
+const { splitThinkTags } = require('./_reasoningExtract');
+
 /**
  * _responsesFormat.js — Shared parsers for the OpenAI Responses API
  * (`/v1/responses`, internally the "codex" wire format) non-streaming `output[]`.
@@ -75,19 +77,10 @@ function extractThinkingTags(text) {
   if (!text || typeof text !== 'string') {
     return { thinking: null, rest: text || '' };
   }
-  const thinkingParts = [];
-  const rest = text
-    .replace(/<thinking>([\s\S]*?)<\/thinking>/g, (_, content) => {
-      const trimmed = content.trim();
-      if (trimmed) {
-        thinkingParts.push(trimmed);
-      }
-      return '';
-    })
-    .trim();
+  const r = splitThinkTags(text, { allowUnclosed: true });
   return {
-    thinking: thinkingParts.length > 0 ? thinkingParts.join('\n') : null,
-    rest,
+    thinking: r.reasoning ? r.reasoning : null,
+    rest: r.content.trim(),
   };
 }
 

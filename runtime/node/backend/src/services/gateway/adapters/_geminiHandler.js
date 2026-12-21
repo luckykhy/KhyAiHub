@@ -1,5 +1,7 @@
 'use strict';
 
+const { emitReasoningChunk, reasoningTokensOf } = require('./_reasoningExtract');
+
 /**
  * _geminiHandler.js — Gemini GenerateContent protocol handler.
  *
@@ -135,6 +137,9 @@ function createGeminiHandler(adapterName, createOpenAIHandler) {
         usage: meta.usage,
         stopReason,
         thinking: thinking || null,
+        reasoning: thinking || null,
+        reasoningTokens: reasoningTokensOf(meta.usage),
+        reasoningUnreturned: !thinking && reasoningTokensOf(meta.usage) > 0,
       };
     },
 
@@ -183,7 +188,7 @@ function createGeminiHandler(adapterName, createOpenAIHandler) {
           },
           onThinking: (t) => {
             thinking += t;
-            emit({ type: 'thinking', text: t });
+            emitReasoningChunk(emit, t);
           },
           onToolCall: (tc) => {
             minted += 1;
@@ -242,6 +247,9 @@ function createGeminiHandler(adapterName, createOpenAIHandler) {
           finishReason === 'STOP' ? 'stop' : finishReason === 'MAX_TOKENS' ? 'length' : 'stop',
         usage,
         thinking: thinking || null,
+        reasoning: thinking || null,
+        reasoningTokens: reasoningTokensOf(usage),
+        reasoningUnreturned: !thinking && reasoningTokensOf(usage) > 0,
       };
     },
   };

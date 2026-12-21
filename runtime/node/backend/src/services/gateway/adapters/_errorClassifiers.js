@@ -109,6 +109,18 @@ function classifyAdapterError(err, { statusCode = 0, adapterHint = '' } = {}) {
     return 'model_not_found';
   }
 
+  // 1c. 状态码语义优先于结构化检测与「瞬态=网络」的粗判（2026-12-15 修复）。
+  // 旧顺序：detectErrorKindDeep / isTransientError 先跑，而 TRANSIENT_STATUS_CODES
+  // 含 429/5xx，于是「配额/限流」被归成 'network'：用户看到「网络连接失败，请检查
+  // 网络与代理」，上游其实是 429/配额墙；fallbackEligibilityPolicy 与冷却策略也按
+  // 网络错处理。状态码是比文本更硬的证据，先判它。
+  if (status === 429) {
+    return 'rate_limit';
+  }
+  if (status >= 500 && status < 600) {
+    return 'server_error';
+  }
+
   // 2. 尝试使用 errorClassifier 的结构化检测（如果可用）
   try {
     const { detectErrorKindDeep } = require('../../errorClassifier');

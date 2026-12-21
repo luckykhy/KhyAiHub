@@ -29,6 +29,7 @@
 
 // 跨 chunk 边界安全的流式 UTF-8 解码器:防中文/emoji 被劈成 U+FFFD(◆)乱码。见 _sseTextDecoder.js。
 const { createSseTextDecoder } = require('./_sseTextDecoder');
+const { emitReasoningChunk, reasoningTokensOf } = require('./_reasoningExtract');
 
 /**
  * Parse an OpenAI Responses API SSE stream.
@@ -54,6 +55,7 @@ function parseResponsesSseStream(stream, onChunk, options = {}) {
 
   return new Promise((resolve, reject) => {
     let content = '';
+    let thinking = '';
     let model = null;
     let finishReason = null;
     let usage = null;
@@ -192,8 +194,9 @@ function parseResponsesSseStream(stream, onChunk, options = {}) {
         case 'response.reasoning_text.delta': {
           if (enableThinking) {
             const text = typeof ev.delta === 'string' ? ev.delta : '';
-            if (text && onChunk) {
-              onChunk({ type: 'thinking', text });
+            if (text) {
+              thinking += text;
+              emitReasoningChunk(onChunk, text);
             }
           }
           break;
@@ -356,8 +359,11 @@ function parseResponsesSseStream(stream, onChunk, options = {}) {
       ) {
         try {
           const { parseDirectResponse } = require('./_responsesFormat');
-          const { textParts, functionCalls } = parseDirectResponse(completedSnapshot.output);
+          const { textParts, functionCalls, reasoningParts } = parseDirectResponse(completedSnapshot.output);
           content = textParts.join('\n').trim();
+          if (!thinking && reasoningParts.length > 0) {
+            thinking = reasoningParts.join('\n');
+          }
           toolUseBlocks = functionCalls.map((fc) => {
             let input = {};
             try {
@@ -386,7 +392,18 @@ function parseResponsesSseStream(stream, onChunk, options = {}) {
             ? 'stop'
             : finishReason || 'stop';
 
-      resolve({ content, model, toolUseBlocks, finishReason: normalizedFinish, usage });
+      const reasoningTokens = reasoningTokensOf(usage);
+      resolve({
+        content,
+        thinking: thinking || null,
+        reasoning: thinking || null,
+        reasoningTokens,
+        reasoningUnreturned: !thinking && reasoningTokens > 0,
+        model,
+        toolUseBlocks,
+        finishReason: normalizedFinish,
+        usage,
+      });
     });
   });
 }
