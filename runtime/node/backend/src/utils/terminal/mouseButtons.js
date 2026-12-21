@@ -229,9 +229,19 @@ function mouseTier(env = process.env, opts = {}) {
   if (v === 'click' || v === '1' || v === 'on' || v === 'yes') return 'click';
   if (OFF_VALUES.includes(v)) return 'off';
   if (opts && opts.hasWheelConsumer === false) return 'off';
-  // Default = terminal mode (no tracking). App mode is opt-in via Alt+M or
-  // KHY_MOUSE_MODE=app; KHY_ALT_SCREEN alone must not take over the mouse.
-  if (String(e.KHY_MOUSE_MODE || '').trim().toLowerCase() === 'app') return 'click';
+  // 默认 app (2026-12-21): the TUI's in-app viewport owns the wheel, so a bare
+  // wheel scroll moves the transcript instead of the terminal's scrollback.
+  // Native drag-select stays on Shift+drag; KHY_MOUSE_MODE=terminal / Alt+M
+  // restores the terminal-owned wheel. Unknown terminals still bail out via
+  // autoDetectTerminal below (never feed X10 bytes into the input box).
+  const mode = String(e.KHY_MOUSE_MODE || '').trim().toLowerCase();
+  if (mode === 'app' || mode === 'application' || mode === '应用' || mode === '鼠标应用') {
+    return 'click';
+  }
+  if (mode === 'terminal' || mode === 'native' || mode === '终端' || mode === '原生') {
+    return 'off';
+  }
+  if (opts && opts.hasWheelConsumer === true) return 'click';
   return 'off';
 }
 

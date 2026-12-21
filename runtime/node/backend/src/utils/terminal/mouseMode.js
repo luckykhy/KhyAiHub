@@ -21,6 +21,10 @@ function normalizeMouseMode(raw) {
   return null;
 }
 
+// 2026-12-21 default = app: the in-app viewport owns the wheel, so a bare wheel
+// scroll moves the transcript rather than the terminal's scrollback. Native
+// drag-select stays one modifier away (Shift+drag); KHY_MOUSE_MODE=terminal /
+// Alt+M restores the terminal-owned wheel.
 function initialMouseMode(env = process.env) {
   const e = env || {};
   const explicit = normalizeMouseMode(e.KHY_MOUSE_MODE);
@@ -31,7 +35,7 @@ function initialMouseMode(env = process.env) {
   const buttons = String(e.KHY_MOUSE_BUTTONS || '').trim().toLowerCase();
   if (['1', 'true', 'on', 'yes'].includes(buttons)) return MODES.APP;
   if (['0', 'false', 'off', 'no'].includes(buttons)) return MODES.TERMINAL;
-  return MODES.TERMINAL;
+  return MODES.APP;
 }
 
 function toggleMouseMode(mode) {

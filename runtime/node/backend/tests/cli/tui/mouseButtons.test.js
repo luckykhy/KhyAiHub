@@ -64,10 +64,10 @@ test('autoDetectTerminal: 未知终端不接管(兜底 false)', () => {
   assert.equal(autoDetectTerminal({ TERM: 'xterm-256color' }), true, '已知 TERM 识别');
 });
 
-test('mouseButtonsEnabled: 默认终端模式不接管; app/click 显式接管已识别终端; 未知终端仍不接管', () => {
+test('mouseButtonsEnabled: 无视口/未知终端不接管; 显式 env 优先', () => {
   assert.equal(mouseButtonsEnabled({}), false, '未知终端不接管(X10 编码会污染输入框)');
-  assert.equal(mouseButtonsEnabled({ TERM: 'xterm-256color' }), false, '默认终端模式不接管');
-  assert.equal(mouseButtonsEnabled({ WT_SESSION: 'abc' }), false, 'Windows Terminal 默认也不接管');
+  assert.equal(mouseButtonsEnabled({ TERM: 'xterm-256color' }), false, '无 opts 声明时默认不接管');
+  assert.equal(mouseButtonsEnabled({ WT_SESSION: 'abc' }), false, '无 opts 声明时 Windows Terminal 也不接管');
   assert.equal(
     mouseButtonsEnabled({ TERM: 'xterm-256color', KHY_MOUSE_MODE: 'app' }),
     true,
@@ -92,6 +92,31 @@ test('mouseButtonsEnabled: 默认终端模式不接管; app/click 显式接管�
   assert.equal(mouseButtonsEnabled({ KHY_MOUSE: 'off', TERM: 'xterm' }), false, 'off 档恒关');
   assert.equal(mouseButtonsEnabled({ KHY_MOUSE_BUTTONS: '1', TERM: 'xterm' }), true, '显式 env 优先');
   assert.equal(mouseButtonsEnabled({ KHY_MOUSE_BUTTONS: '0', TERM: 'xterm' }), false);
+});
+
+test('有应用内视口时默认接管滚轮; 显式 terminal 退回原生滚轮', () => {
+  assert.equal(mouseTier({}, { hasWheelConsumer: true }), 'click');
+  assert.equal(mouseTier({ KHY_MOUSE_MODE: 'terminal' }, { hasWheelConsumer: true }), 'off');
+  assert.equal(
+    mouseButtonsEnabled({ WT_SESSION: 'abc' }, process.platform, { hasWheelConsumer: true }),
+    true,
+    'Windows Terminal + 应用内视口 → 默认接管'
+  );
+  assert.equal(
+    mouseButtonsEnabled({ TERM: 'xterm-256color' }, process.platform, { hasWheelConsumer: true }),
+    true,
+    '已知终端 + 应用内视口 → 默认接管'
+  );
+  assert.equal(
+    mouseButtonsEnabled({ KHY_MOUSE_MODE: 'terminal' }, process.platform, { hasWheelConsumer: true }),
+    false,
+    '显式 terminal 退回原生滚轮'
+  );
+  assert.equal(
+    mouseButtonsEnabled({}, process.platform, { hasWheelConsumer: true }),
+    false,
+    '未知终端仍不接管'
+  );
 });
 
 test('mouseHoverEnabled: 仅 full 档默认开', () => {
