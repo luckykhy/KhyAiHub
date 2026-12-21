@@ -44,9 +44,10 @@ const C = {
  * 全部探不到 → null（CLI 会据此报「无法定位 bundle」）。绝不抛。
  */
 function resolveBundleRoot() {
+  // 方案 P 迁移后的布局（原 platform/khy_platform 与 packaging/npm 已不存在）。
   const candidates = [
-    path.join(ROOT, 'platform', 'khy_platform', 'bundled'),
-    path.join(ROOT, 'packaging', 'npm', 'bundled'),
+    path.join(ROOT, 'runtime', 'substrate', 'platform', 'khy_platform', 'bundled'),
+    path.join(ROOT, 'works', 'ship', 'npm', 'bundled'),
   ];
   for (const c of candidates) {
     try {
@@ -60,14 +61,14 @@ function resolveBundleRoot() {
 
 /**
  * 这是源码 checkout，还是一份已装副本？
- * 锚点用 services/backend/bin/khy.js —— 源码树里它一定在，而 pip wheel / npm 包
- * 里只有 bundled/runtime/khy/bundle.mjs，没有 services/ 源码树
- * （platform/khy_platform/cli.py 的 is_standalone_bundle 判定同源）。
+ * 锚点用 runtime/node/backend/bin/khy.js —— 源码树里它一定在，而 pip wheel / npm 包
+ * 里只有 bundled/runtime/khy/bundle.mjs，没有 backend 源码树
+ * （runtime/substrate/platform/khy_platform/cli.py 的 is_standalone_bundle 判定同源）。
  * 探不到一律当作「已装副本」，即保守地继续做完整性校验。绝不抛。
  */
 function isSourceCheckout() {
   try {
-    return fs.existsSync(path.join(ROOT, 'services', 'backend', 'bin', 'khy.js'));
+    return fs.existsSync(path.join(ROOT, 'runtime', 'node', 'backend', 'bin', 'khy.js'));
   } catch {
     return false;
   }
