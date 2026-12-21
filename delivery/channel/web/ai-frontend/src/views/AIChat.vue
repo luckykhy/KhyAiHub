@@ -191,7 +191,7 @@
               filterable
               :filter-method="filterModels"
               :loading="modelsLoading"
-              @focus="loadModels"
+              @focus="reloadModels"
               @change="onModelChange"
               @keydown.f2.prevent="cycleRecentModel"
             >
@@ -2723,7 +2723,8 @@ const modelPanelFocus = useModalFocus();
 function openModelPanel() {
   modelPanelFocus.captureTrigger();
   modelPanelVisible.value = true;
-  loadModels();
+  // 每次打开都刷新：桌面/终端可能刚新增或隐藏模型（跨端可选，2026-12-17）。
+  reloadModels();
 }
 // Model badge helpers (kindLabel/kindTagType/sourceLabel/sourceTagType/
 // verifyLabel/verifyTagType) moved byte-identically to utils/modelBadges.js.
