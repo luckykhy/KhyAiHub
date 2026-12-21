@@ -1592,9 +1592,68 @@ function _trySmallModelParamCoercion({ schema, params, traceContext, toolLabel, 
 async function executeTool(toolName, params = {}, traceContext = {}) {
   const normalizedName = normalizeToolName(toolName) || toolName;
 
+  // [P1#3] 参数命名统一:逐工具跨词映射(normalizeToolParams)+ 路径键归一之后,
+  // 再补「同词不同大小写」的 snake/camel 两种拼写,使定义侧统一成 snake_case 后,
+  // 读取 camelCase 的旧工具仍能取到值。门控 KHY_TOOL_PARAM_NAMING(默认开)。
+  let normalizedParams = require('./toolParamNaming').expandParamAliases(
+    _normalizePathLikeParams(normalizeToolParams(normalizedName, params))
+  );
+
+  // ── Agent 任务账本 · 工具级幂等闸门（opt-in，最小侵入）───────────────────
+  // 只有调用方显式传 traceContext.ledgerTaskId、账本启用、且工具为写操作时介入。
+  // 未传时本段整块跳过，逐字节保持既有行为。网络重连/重复提交命中成功收据 → 回放
+  // 上次结果、绝不重跑副作用；进行中 → 去重返回 waiting。这是「重连不重复执行」的
+  // 真正执行点，账本 summarizeResume 只在恢复时核对历史，不替模型重新判断。
+  let _ledgerGate = null;
+  try {
+    const _taskLedger = require('../../tasks/agentTaskLedger');
+    const _ledgerTaskId =
+      traceContext?.ledgerTaskId ||
+      (traceContext?.collaboration && traceContext.collaboration.ledgerTaskId);
+    if (
+      _ledgerTaskId &&
+      _taskLedger._enabled() &&
+      require('../../tools/_fileLock').isWriteTool(normalizedName)
+    ) {
+      _ledgerGate = {
+        ledger: _taskLedger,
+        taskId: String(_ledgerTaskId),
+        ..._taskLedger.beginTool(String(_ledgerTaskId), normalizedName, normalizedParams, {
+          round: traceContext?.round ?? null,
+          // 模型给的 callId / 显式键是天然幂等键：重连时同一 tool_call 必得同一键。
+          idempotencyKey:
+            traceContext?.idempotencyKey || traceContext?.callId
+              ? `${String(_ledgerTaskId)}:${String(traceContext?.idempotencyKey || traceContext?.callId)}`
+              : undefined,
+        }),
+      };
+      if (_ledgerGate.decision === 'replay') {
+        const cached = _ledgerGate.result;
+        return {
+          ...(cached && typeof cached === 'object' ? cached : { result: cached }),
+          success: true,
+          _idempotentReplay: true,
+          _idempotencyKey: _ledgerGate.key,
+        };
+      }
+      if (_ledgerGate.decision === 'waiting') {
+        return {
+          success: false,
+          error: '工具调用进行中（重复提交已去重）',
+          _idempotentWaiting: true,
+          _idempotencyKey: _ledgerGate.key,
+        };
+      }
+    }
+  } catch {
+    /* 账本不可用时完全退化为既有路径，绝不阻断工具执行 */
+    _ledgerGate = null;
+  }
+
   // Claude Code SDK alignment: enforce the --allowedTools / --disallowedTools
   // gateway at execution too (belt-and-suspenders), so a gated tool cannot run
   // even if a model names it directly without it appearing in the definitions.
+  // 幂等回放(上方)先于此：已成功落收据的副作用不再二次过闸。
   {
     const gw = _toolAccessGateway();
     const denied = gw.gatewayDecision(normalizedName) || gw.gatewayDecision(toolName);
@@ -1603,12 +1662,6 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
     }
   }
 
-  // [P1#3] 参数命名统一:逐工具跨词映射(normalizeToolParams)+ 路径键归一之后,
-  // 再补「同词不同大小写」的 snake/camel 两种拼写,使定义侧统一成 snake_case 后,
-  // 读取 camelCase 的旧工具仍能取到值。门控 KHY_TOOL_PARAM_NAMING(默认开)。
-  let normalizedParams = require('./toolParamNaming').expandParamAliases(
-    _normalizePathLikeParams(normalizeToolParams(normalizedName, params))
-  );
   if (traceContext?.collaboration?.enabled) {
     normalizedParams[Symbol.for('khy.collaboration.context')] = {
       ...traceContext.collaboration,
@@ -3231,6 +3284,26 @@ async function executeTool(toolName, params = {}, traceContext = {}) {
     } catch {
       /* telemetry is non-critical */
     }
+    // 账本：把真实工具结果落到幂等收据。仅本轮开启了闸门（execute/retry）时写；
+    // 结果归一化与大结果持久化已在上文完成，这里存的是调用方最终看到的形状。
+    if (_ledgerGate && (_ledgerGate.decision === 'execute' || _ledgerGate.decision === 'retry')) {
+      try {
+        if (result && result.success) {
+          _ledgerGate.ledger.finishTool(_ledgerGate.taskId, _ledgerGate.key, result, {
+            round: traceContext?.round ?? null,
+          });
+        } else {
+          _ledgerGate.ledger.failTool(
+            _ledgerGate.taskId,
+            _ledgerGate.key,
+            result && result.error,
+            { round: traceContext?.round ?? null }
+          );
+        }
+      } catch {
+        /* 收据写入 best-effort，不影响工具结果透出 */
+      }
+    }
     _recordToolMetrics(permissionKey, !!result?.success, Date.now() - start, result);
     _recordExecutionEffect({
       toolName: permissionKey,
@@ -3844,4 +3917,10 @@ module.exports = {
   // Policy
   _checkToolPolicy,
   _checkActiveSkillPolicy,
+
+  // Test hook: 幂等闸门所用的归一化参数形状。让测试能预置与 executeTool 同形状的收据。
+  _paramsForLedgerGate: (name, params) =>
+    require('./toolParamNaming').expandParamAliases(
+      _normalizePathLikeParams(normalizeToolParams(normalizeToolName(name) || name, params))
+    ),
 };

@@ -26,6 +26,56 @@ try {
   /* constraints not available — workers keep their bare role prompt */
 }
 
+// 跨重启 attempt 记录（best-effort）。worker 注册表是进程内 Map，重启即丢；
+// 这里把每次 spawn 的开始/结束落盘，并在第一次 spawn 时把上次进程留下的
+// running attempt 标成 interrupted（有 taskId 的顺带回队列）。
+let _attemptStore = null;
+try {
+  _attemptStore = require('./workerAttemptStore');
+} catch {
+  _attemptStore = null;
+}
+let _attemptRecoveryRan = false;
+
+function _ensureAttemptRecovery() {
+  if (_attemptRecoveryRan) {
+    return;
+  }
+  _attemptRecoveryRan = true;
+  try {
+    _attemptStore?.resumeInterrupted();
+  } catch {
+    /* 恢复失败绝不阻塞新的 spawn */
+  }
+}
+
+function _recordAttemptStart(worker, opts = {}) {
+  try {
+    _attemptStore?.recordStart({
+      workerId: worker.id,
+      taskId: worker._taskId || (opts && opts.taskId) || null,
+      task: worker.task,
+      role: worker.role,
+      processMode: Boolean(opts && opts.processMode),
+    });
+  } catch {
+    /* best effort */
+  }
+}
+
+function _recordAttemptFinish(worker) {
+  try {
+    const status =
+      worker.status === 'completed' ? 'completed' : worker.status === 'stopped' ? 'stopped' : 'error';
+    _attemptStore?.recordFinish(worker.id, status, {
+      error: worker.error,
+      taskId: worker._taskId || null,
+    });
+  } catch {
+    /* best effort */
+  }
+}
+
 // ── Structured Output Contract (G4) ──────────────────────────────
 // Sub-agents must return results in this format so the parent agent
 // can reliably parse findings for the next step.
@@ -148,6 +198,9 @@ function _newId() {
  * @returns {Promise<WorkerState>}
  */
 async function spawnWorker(taskDescription, opts = {}) {
+  // 第一次 spawn 时补跑上次进程的中断恢复（幂等）。
+  _ensureAttemptRecovery();
+
   // ── Depth guard — prevent unbounded recursive spawning ─────────────
   const currentDepth = opts.parentContext?.depth || 0;
   if (currentDepth >= WORKER_DEFAULTS.maxSpawnDepth) {
@@ -221,6 +274,7 @@ async function spawnWorker(taskDescription, opts = {}) {
     _depth: currentDepth,
   };
   _workers.set(id, worker);
+  _recordAttemptStart(worker, opts);
 
   // ── TaskBoard integration — auto-claim task if taskId provided ────
   if (opts.taskId) {
@@ -246,11 +300,16 @@ async function spawnWorker(taskDescription, opts = {}) {
   _childrenOf.get(parentId).add(id);
 
   // Execute asynchronously
-  _executeWorker(worker, opts).catch((err) => {
-    worker.status = 'error';
-    worker.error = err.message;
-    worker.completedAt = Date.now();
-  });
+  _executeWorker(worker, opts)
+    .then(() => {
+      _recordAttemptFinish(worker);
+    })
+    .catch((err) => {
+      worker.status = 'error';
+      worker.error = err.message;
+      worker.completedAt = Date.now();
+      _recordAttemptFinish(worker);
+    });
 
   return worker;
 }
@@ -787,6 +846,7 @@ async function _spawnProcessWorker(taskDescription, opts = {}) {
     _depth: currentDepth,
   };
   _workers.set(agent.id, worker);
+  _recordAttemptStart(worker, { ...opts, processMode: true });
 
   // Register parent→child relationship
   const parentId = opts.parentContext?.id || '__root__';
@@ -805,11 +865,13 @@ async function _spawnProcessWorker(taskDescription, opts = {}) {
       if (state.metrics) {
         worker.tokens = state.metrics.heapUsedMB || 0; // approximate
       }
+      _recordAttemptFinish(worker);
     })
     .catch((err) => {
       worker.status = 'error';
       worker.error = err.message;
       worker.completedAt = Date.now();
+      _recordAttemptFinish(worker);
     });
 
   return worker;
@@ -1048,6 +1110,7 @@ function detectZombies() {
       worker.status = 'error';
       worker.error = `Zombie: inactive for ${now - lastActivity}ms`;
       worker.completedAt = now;
+      _recordAttemptFinish(worker);
       zombies.push(id);
       // Re-dispatch the orphaned task (or dead-letter it once retries run out)
       try {
@@ -1214,6 +1277,21 @@ module.exports = {
   detectZombies,
   startZombieDetector,
   stopZombieDetector,
+  // 跨重启 attempt 恢复：给 CLI / 运维一个显式入口（spawn 时也会自动跑一次）。
+  resumeInterruptedWorkers: () => {
+    try {
+      return _attemptStore ? _attemptStore.resumeInterrupted() : { ok: false, interrupted: [], requeued: [] };
+    } catch {
+      return { ok: false, interrupted: [], requeued: [] };
+    }
+  },
+  listWorkerAttempts: () => {
+    try {
+      return _attemptStore ? _attemptStore.listAll() : [];
+    } catch {
+      return [];
+    }
+  },
   parseAgentOutput,
   buildWorkerPrompt,
   OUTPUT_CONTRACT,

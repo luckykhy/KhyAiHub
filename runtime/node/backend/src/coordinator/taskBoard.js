@@ -128,8 +128,21 @@ function getLeaseStatus() {
 
 function _dbPath() {
   try {
-    const { getDataDir } = require('../utils/dataHome');
-    return getDataDir('taskboard.db');
+    const dataHome = require('../utils/dataHome');
+    // 文件级路径必须走 resolveDataPath（只算路径、不建末级）：旧写法
+    // getDataDir('taskboard.db') 会把「文件」当目录建出来，全新数据家里 SQLite
+    // 随后永久报 unable to open database file —— 见 dataHome.getProjectDataPath
+    // 头注释记载的同一坑。父目录由下面补建。
+    const rel =
+      (dataHome.DATA_PATHS && dataHome.DATA_PATHS['taskboard.db']) ||
+      'T0-authoritative/state/taskboard.db';
+    const target = dataHome.resolveDataPath(...String(rel).split('/'));
+    try {
+      require('fs').mkdirSync(path.dirname(target), { recursive: true });
+    } catch {
+      /* best-effort：真正的错误交给 open 抛 */
+    }
+    return target;
   } catch {
     const os = require('os');
     const dir = path.join(os.homedir(), '.khyquant');
@@ -177,6 +190,19 @@ function _initDb() {
 
   // 单写者租约前置于开库：拿不到就不 new Database（于是 SQLITE_BUSY 重试次数为 0，
   // 而不是「重试 3 次后禁用」）。拒绝原因经 getLeaseStatus() 可读。
+  //
+  // 历史坏数据的隔离先于租约：旧版 _dbPath 用 getDataDir 可能把 taskboard.db
+  // 建成同名目录，SQLite 会永久报 unable to open database file。只隔离不删除
+  // （LAYOUT-004），名字带时间戳，人工可原路撤回。
+  try {
+    const fs = require('fs');
+    const dbFile = _dbPath();
+    if (fs.statSync(dbFile).isDirectory()) {
+      fs.renameSync(dbFile, `${dbFile}.dir-backup-${Date.now()}`);
+    }
+  } catch {
+    /* 目标不存在 / 不可读 → 交给 open 报错 */
+  }
   const leaseGate = _acquireBoardLease();
   if (!leaseGate.ok) {
     _available = false;
@@ -341,6 +367,17 @@ function _initDb() {
     `);
 
     _available = true;
+    // 启动恢复：首次打开 taskboard.db 就把「claim 已过期但仍卡在 running」的任务
+    // 放回 ready。此前这条清理只挂在 listTasks() 上 —— 重启后没人列看板，任务就
+    // 永久卡 running（worker 注册表是进程内的，重启后无人 reap）。幂等：活跃 claim
+    // 未过期，不会被别的进程抢走。
+    try {
+      const now = Date.now();
+      _stmts.expireStaleClaims.run(now, now);
+      _stmts.deadLetter.run(now);
+    } catch {
+      /* 恢复失败不阻塞开库 */
+    }
     _registerShutdownHook();
     return true;
   } catch (err) {
@@ -544,6 +581,29 @@ function updateTask(id, updates) {
 
   // 三次都撞车：返回最新行（本次更新未生效，调用方可据此判断）
   return _toRecord(_stmts.get.get(id));
+}
+
+/**
+ * 启动恢复的显式入口：把 claim 已过期却仍停在 running 的任务放回 ready，并把
+ * 重试预算耗尽的任务转 blocked。
+ *
+ * `_initDb()` 首次打开库时已自动跑过一次（重启即恢复）；这个导出供测试、运维
+ * 手动触发，以及将来接入周期性巡检 —— 不要把它当成 `listTasks()` 的替代，
+ * 后者顺带清理只是历史副作用，不是可靠恢复路径。
+ * @returns {{ok:boolean, recovered:number}}
+ */
+function recoverStaleClaims() {
+  if (!_initDb()) {
+    return { ok: false, recovered: 0 };
+  }
+  try {
+    const now = Date.now();
+    const res = _stmts.expireStaleClaims.run(now, now);
+    _stmts.deadLetter.run(now);
+    return { ok: true, recovered: res.changes || 0 };
+  } catch {
+    return { ok: false, recovered: 0 };
+  }
 }
 
 function listTasks(filter = {}) {
@@ -1092,6 +1152,7 @@ module.exports = {
   failTask,
   requeueTask,
   deadLetterTask,
+  recoverStaleClaims,
   cleanup,
   getChildTasks,
   STATUS,
