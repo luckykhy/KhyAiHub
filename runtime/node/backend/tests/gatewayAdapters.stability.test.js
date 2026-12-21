@@ -81,7 +81,12 @@ describeWithLoopback('gateway adapters stability', () => {
   test('api adapter forwards abortSignal to timeout wrapper and provider call', async () => {
     jest.resetModules();
 
-    const fetchWithTimeout = jest.fn(async (fn, opts) => fn(opts.signal));
+    const cleanup = jest.fn();
+    const buildTimeoutAbortSignal = jest.fn((opts = {}) => ({
+      signal: opts.signal || new AbortController().signal,
+      refresh: jest.fn(),
+      cleanup,
+    }));
     const generateResponse = jest.fn(async (_prompt, opts) => ({
       success: true,
       content: 'ok',
@@ -101,7 +106,7 @@ describeWithLoopback('gateway adapters stability', () => {
       provider: 'openai',
     }));
 
-    jest.doMock('../src/services/fetchTimeout', () => ({ fetchWithTimeout }));
+    jest.doMock('../src/services/fetchTimeout', () => ({ buildTimeoutAbortSignal }));
     jest.doMock('../src/services/multiFreeService', () => {
       return jest.fn().mockImplementation(() => ({
         generateResponse,
@@ -119,8 +124,10 @@ describeWithLoopback('gateway adapters stability', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
-    expect(fetchWithTimeout.mock.calls[0][1].signal).toBe(controller.signal);
+    expect(buildTimeoutAbortSignal).toHaveBeenCalledTimes(1);
+    expect(buildTimeoutAbortSignal.mock.calls[0][0].signal).toBe(controller.signal);
+    expect(buildTimeoutAbortSignal.mock.calls[0][0].operation).toBe('apiAdapter.generate');
+    expect(cleanup).toHaveBeenCalledTimes(1);
     expect(generateResponse).toHaveBeenCalledTimes(1);
     expect(generateResponse.mock.calls[0][1].signal).toBe(controller.signal);
     expect(generateResponse.mock.calls[0][1].provider).toBe('openai');
@@ -134,7 +141,11 @@ describeWithLoopback('gateway adapters stability', () => {
     process.env.KHY_DATA_HOME = tempDataHome;
 
     jest.doMock('../src/services/fetchTimeout', () => ({
-      fetchWithTimeout: jest.fn(async (fn, opts) => fn(opts.signal)),
+      buildTimeoutAbortSignal: (opts = {}) => ({
+        signal: opts.signal || new AbortController().signal,
+        refresh: () => {},
+        cleanup: () => {},
+      }),
     }));
     jest.doMock('../src/services/multiFreeService', () => {
       return jest.fn().mockImplementation(() => ({
@@ -1470,8 +1481,15 @@ describeWithLoopback('gateway adapters stability', () => {
       return child;
     });
 
+    // PATH fallback in _commandAvailability must fail too — otherwise a no-op
+    // mock is read as "found on PATH" and every unprobed CLI (aider/opencode/
+    // commandcode) gets detected, steering generate() into a different tool.
+    const execFileSync = jest.fn(() => {
+      throw new Error('not found');
+    });
+
     jest.doMock('child_process', () => ({
-      execFileSync: jest.fn(),
+      execFileSync,
       spawn,
       spawnSync,
     }));
@@ -1480,6 +1498,7 @@ describeWithLoopback('gateway adapters stability', () => {
     cliToolAdapter.destroy();
 
     const result = await cliToolAdapter.generate('hello');
+    expect(spawn).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(false);
     expect(result.errorType).toBe('process');
     expect(String(result.error || '').toLowerCase()).toContain('canceled');

@@ -327,4 +327,38 @@ describe('通道级记录 — 某条通道收不收 tools（与模型级记录�
     assert.equal(store.recordRouteRejectsFrom({ ...id, model: '' }), false, '缺 model → 放弃');
     assert.equal(store.routeRejectsToolsFor({ adapter: 'relay_api', model: '' }), false);
   });
+
+  test('api 路径写读同键：identity 带 adapterKey(opts 里恒为 api)时记忆必须命中', () => {
+    // 2026-12-15 回归:multiFreeService.callOpenAI 的 _routeIdentity 漏了 adapter 段,
+    // 写出 `commandcode-free::host::model` 而剥离门读 `api::host::model`(routeKey 取
+    // adapter || provider),记忆永远不命中,同一通道每轮重付 400→剥 tools 往返。
+    const id = {
+      provider: 'commandcode-free',
+      endpoint: 'https://api.commandcode.ai/provider/v1',
+      model: 'reflection/beam-contributor:free',
+      adapter: 'api',
+    };
+    assert.equal(store.recordRouteRejectsFrom({ ...id, source: 'http-400' }), true);
+    assert.equal(
+      store.routeRejectsToolsFor({ adapter: 'api', provider: id.provider, endpoint: id.endpoint, model: id.model }),
+      true,
+      '写侧与读侧通道段必须一致(adapter 优先于 provider)'
+    );
+    // 通道段不同 → 各自独立,不互相污染
+    assert.equal(
+      store.routeRejectsToolsFor({ provider: id.provider, endpoint: id.endpoint, model: id.model }),
+      false,
+      '不带 adapter 的身份是另一条通道键'
+    );
+  });
+
+  test('multiFreeService 写侧 identity 必须带 adapter 段(源码防漂移)', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '../../../src/services/multiFreeService.js'),
+      'utf-8'
+    );
+    const m = src.match(/const _routeIdentity = \(\) => \(\{[\s\S]*?\}\);/);
+    assert.ok(m, '找不到 _routeIdentity');
+    assert.match(m[0], /adapter:\s*opts\.adapterKey/, '写侧 identity 必须透传 opts.adapterKey,否则写读键分裂');
+  });
 });

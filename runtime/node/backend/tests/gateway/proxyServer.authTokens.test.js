@@ -71,19 +71,70 @@ describe('proxyServer auth token API', () => {
 
   test('env PROXY_AUTH_TOKEN 优先于持久化/生成（source=env, 非生成）', () => {
     process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
-    const status = proxy.getAuthStatus();
+    const status = proxy.getAuthStatus({ reveal: true });
     expect(status.source).toBe('env');
     expect(status.generated).toBe(false);
     expect(status.authToken).toBe('khy-from-env');
   });
 
-  test('无 env 时生成 khy- 令牌并落盘（source=generated → 二次读取为 persisted）', () => {
+  test('getAuthStatus 默认只返回掩码 token，显式 reveal 才给明文', () => {
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
+    const masked = proxy.getAuthStatus();
+    expect(masked.authToken).toContain('***');
+    expect(masked.authToken).not.toBe('khy-from-env');
+    expect(masked.tokenRevealed).toBe(false);
+    expect(proxy.getAuthStatus({ reveal: true }).authToken).toBe('khy-from-env');
+  });
+
+  test('env 与持久化 token 不同 → sourceConflict 暴露且不静默', () => {
+    proxy.setAuthToken('khy-persisted');
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
     const status = proxy.getAuthStatus();
+    expect(status.source).toBe('env');
+    expect(status.sourceConflict).toMatchObject({ active: 'env' });
+    expect(status.sourceConflict.persistedTokenMasked).toContain('***');
+    expect(status.sourceConflict.envTokenMasked).toContain('***');
+  });
+
+  test('strict 模式：env 与持久化 token 冲突 → 显式失败', () => {
+    proxy.setAuthToken('khy-persisted');
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
+    expect(() => proxy.getAuthStatus({ strict: true })).toThrow(/Token 来源冲突/);
+  });
+
+  test('strict 模式：KHY_PROXY_TOKEN_SOURCE 强制选择 env', () => {
+    proxy.setAuthToken('khy-persisted');
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
+    process.env.KHY_PROXY_TOKEN_SOURCE = 'env';
+    const status = proxy.getAuthStatus({ strict: true, reveal: true });
+    expect(status.authToken).toBe('khy-from-env');
+  });
+
+  test('strict 模式：主/旧数据家两份 auth 文件 token 不同 → 显式失败', () => {
+    fs.mkdirSync(path.dirname(authFile), { recursive: true });
+    fs.mkdirSync(path.dirname(legacyAuthFile), { recursive: true });
+    fs.writeFileSync(authFile, JSON.stringify({ authToken: 'khy-home-a' }));
+    fs.writeFileSync(legacyAuthFile, JSON.stringify({ authToken: 'khy-home-b' }));
+    expect(() => proxy.getAuthStatus({ strict: true })).toThrow(/Token 来源冲突/);
+  });
+
+  test('KHY_PROXY_TOKEN_SOURCE=persisted 时改用已保存 token', () => {
+    proxy.setAuthToken('khy-persisted');
+    process.env.PROXY_AUTH_TOKEN = 'khy-from-env';
+    process.env.KHY_PROXY_TOKEN_SOURCE = 'persisted';
+    const status = proxy.getAuthStatus({ reveal: true, strict: true });
+    expect(status.source).toBe('persisted');
+    expect(status.authToken).toBe('khy-persisted');
+    expect(status.sourceConflict).toMatchObject({ active: 'persisted' });
+  });
+
+  test('无 env 时生成 khy- 令牌并落盘（source=generated → 二次读取为 persisted）', () => {
+    const status = proxy.getAuthStatus({ reveal: true });
     expect(status.generated).toBe(true);
     expect(status.source).toBe('generated');
     expect(status.authToken).toMatch(/^khy-/);
     // 生成即持久化：同一进程内第二次解析不再走 generated
-    const second = proxy.getAuthStatus();
+    const second = proxy.getAuthStatus({ reveal: true });
     expect(second.source).toBe('persisted');
     expect(second.authToken).toBe(status.authToken);
   });
@@ -132,6 +183,37 @@ describe('proxyServer auth token API', () => {
 
     expect(() => proxy.deleteManagedToken(created.id)).toThrow('未找到 token');
     expect(() => proxy.setManagedTokenEnabled('', true)).toThrow('token id 不能为空');
+  });
+
+  test('managed token 静态存储只保留哈希，不落明文', () => {
+    const created = proxy.createManagedToken({ token: 'raw-managed-secret', label: 'hash-me' });
+    const doc = JSON.parse(fs.readFileSync(authFile, 'utf-8'));
+    const row = doc.managedTokens.find((r) => r.id === created.id);
+    expect(row).toBeTruthy();
+    expect(row.token).toBeUndefined();
+    expect(row.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(row.tokenHash).toBe(
+      require('crypto').createHash('sha256').update(created.token).digest('hex')
+    );
+    expect(JSON.stringify(doc)).not.toContain(created.token);
+  });
+
+  test('旧版明文 managed token 在读取时自动迁移为哈希', () => {
+    fs.mkdirSync(path.dirname(authFile), { recursive: true });
+    fs.writeFileSync(
+      authFile,
+      JSON.stringify({
+        authToken: 'khy-primary',
+        managedTokens: [{ id: 'tk_legacy', label: 'old', token: 'khy-legacy-secret' }],
+      })
+    );
+    const rows = proxy.listManagedTokens();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe('tk_legacy');
+    const doc = JSON.parse(fs.readFileSync(authFile, 'utf-8'));
+    expect(doc.managedTokens[0].token).toBeUndefined();
+    expect(doc.managedTokens[0].tokenHash).toHaveLength(64);
+    expect(JSON.stringify(doc)).not.toContain('khy-legacy-secret');
   });
 
   test('createManagedToken 指定 token 时归一化，缺省时自动生成', () => {

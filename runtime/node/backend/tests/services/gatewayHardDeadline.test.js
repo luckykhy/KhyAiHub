@@ -104,6 +104,45 @@ test('createGatewayDeadline 坏时钟 → fail-soft 返 null', () => {
   assert.equal(hd.createGatewayDeadline({ nowFn: bad, env: {} }), null);
 });
 
+test('extend 顺延死线:真实 chunk 后死线 = 最后一次推进 + deadlineMs', () => {
+  let now = 0;
+  const d = hd.createGatewayDeadline({ optionsTimeoutMs: 10000, nowFn: () => now, env: {} });
+  // 初始死线 10000;推进到 9000 再 extend → 死线顺延到 19000。
+  assert.equal(d.exceeded(10000), true);
+  now = 9000;
+  const extended = d.extend();
+  assert.equal(extended, 19000);
+  assert.equal(d.exceeded(10000), false);
+  assert.equal(d.exceeded(19000), true);
+  // 注入 now 优先于 clock。
+  assert.equal(d.extend(20000), 30000);
+  assert.equal(d.exceeded(20000), false);
+});
+
+test('extend 受 startedAt + HARD_TIMEOUT_MAX 绝对封顶', () => {
+  let now = 0;
+  const d = hd.createGatewayDeadline({ optionsTimeoutMs: 600000, nowFn: () => now, env: {} });
+  // optionsTimeoutMs clamp 到 1800000: ceiling = 0 + 1800000。
+  // 已推进到 1000000,extend 本应给 1600000,再 extend 到 2000000 → 被 ceiling 压到 1800000。
+  now = 400000;
+  d.extend(); // deadline = 400000+600000=1000000
+  now = 1000000;
+  d.extend(); // deadline = 1600000
+  now = 1400000;
+  const capped = d.extend(); // 本应 2000000 > ceiling 1800000
+  assert.equal(capped, 1800000);
+  assert.equal(d.exceeded(1800000), true);
+  assert.equal(d.exceeded(1799999), false);
+});
+
+test('extend 坏时钟/坏输入 → fail-soft 返 null 且不改死线', () => {
+  let now = 0;
+  const d = hd.createGatewayDeadline({ optionsTimeoutMs: 10000, nowFn: () => now, env: {} });
+  assert.equal(d.extend(), 10000);
+  assert.equal(d.extend('not-a-number'), 10000); // NaN → 走 clock,不变
+  assert.equal(d.exceeded(10000), true);
+});
+
 test('resolveMaxTotalAttempts:默认 48', () => {
   assert.equal(hd.resolveMaxTotalAttempts({}), 48);
 });
