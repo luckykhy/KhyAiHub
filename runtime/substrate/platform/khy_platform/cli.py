@@ -14,6 +14,7 @@ khy OS 的 Python 入口（新手版说明）
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -454,12 +455,44 @@ def _backend_dir(project_root: Path) -> Path:
 
 
 def _source_checkout_backend() -> Path | None:
-    """Return the editable backend when this module lives inside a Git checkout."""
-    project_root = Path(__file__).resolve().parent.parent.parent
-    backend = _backend_dir(project_root)
-    if (project_root / ".git").exists() and (backend / "bin" / "khy.js").is_file():
-        return backend
+    """Return the editable backend when this module lives inside a Git checkout.
+
+    2026-12-15 修复：forest 布局把本文件放在
+    ``<root>/runtime/substrate/platform/khy_platform/cli.py``，往上数**五层**才是
+    ``<root>``。旧实现写死 ``parent.parent.parent``（= ``<root>/runtime/substrate``），
+    在那里既找不到 ``.git`` 也找不到 backend，于是静默返回 None → 调用方把本仓当成
+    「wheel 安装」→ 跑 ``khy_platform/bundled/runtime/khy/bundle.mjs`` 这份**构建快照**
+    而不是源码。后果：源码改动对 `khy` CLI 无效，CLI 与桌面端（加载 src）跑两套代码，
+    同一个数据家上表现出「有时成功、有时失败」。
+
+    这里改为从本文件向上逐级探测，以「同时存在 .git 与 runtime/node/backend/bin/khy.js」
+    为源码树判据，不再假设固定层数。找不到则维持旧行为（返回 None）。
+    """
+    here = Path(__file__).resolve().parent
+    for candidate in (here, *here.parents):
+        backend = _backend_dir(candidate)
+        if (candidate / ".git").exists() and (backend / "bin" / "khy.js").is_file():
+            return backend
     return None
+
+
+_BUNDLE_MARKER_RE = re.compile(r"KHY OS Module:\s*\S+\s+v([0-9][^\s|]*)")
+
+
+def _read_bundle_marker(path: Path) -> tuple[str | None, str | None]:
+    """Read the bundler's `/* KHY OS Module: khy vX.Y.Z | YYYY-MM-DD */` header.
+
+    Returns (version, date); (None, None) when the file is unreadable or the
+    marker is absent (older builds). Used only to detect a stale wheel bundle.
+    """
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as f:
+            head = f.read(4096)
+    except Exception:
+        return (None, None)
+    m = _BUNDLE_MARKER_RE.search(head)
+    d = re.search(r"\|\s*(\d{4}-\d{2}-\d{2})", head)
+    return (m.group(1) if m else None, d.group(1) if d else None)
 
 
 def _is_standalone_bundle_install() -> bool:
@@ -576,13 +609,24 @@ def _build_backend_process_env(backend_dir: Path) -> dict[str, str]:
     return env
 
 
-def _node_check_cache_file() -> Path:
+def _launcher_cache_home() -> Path:
     # Portable installs keep launcher caches under <root>/.khy so nothing
-    # lands on the system drive; regular installs keep the historical path.
+    # lands on the system drive; source checkouts also carry .portable, so
+    # align with Node getProjectDataHome() (<root>/works/data/khy) and never
+    # create .khy inside the repo tree (CLAUDE.md B8).
     portable_home = _portable.get_portable_data_home()
     if portable_home is not None:
-        return portable_home / "node_check.json"
-    return Path.home() / ".khyquant" / "node_check.json"
+        portable_root = _portable.get_portable_root()
+        if portable_root is not None:
+            forest_home = portable_root / "works" / "data" / "khy"
+            if forest_home.is_dir():
+                return forest_home
+        return portable_home
+    return Path.home() / ".khyquant"
+
+
+def _node_check_cache_file() -> Path:
+    return _launcher_cache_home() / "node_check.json"
 
 
 def _node_check_cache_enabled() -> bool:
@@ -864,10 +908,7 @@ def get_installed_version() -> str:
 
 def _install_notice_state_file() -> Path:
     # Same portable-vs-regular split as _node_check_cache_file().
-    portable_home = _portable.get_portable_data_home()
-    if portable_home is not None:
-        return portable_home / "install_notice.json"
-    return Path.home() / ".khyquant" / "install_notice.json"
+    return _launcher_cache_home() / "install_notice.json"
 
 
 def _load_install_notice_state() -> dict:
@@ -2628,7 +2669,9 @@ def main():
         sys.exit(run_docs_build_cli(docs_build_argv, bundled_root=_find_bundled_root()))
 
     # 未知命令建议（输错时给出模糊匹配提示，相当于「你是不是想输入 xxx？」）
-    if raw_args and not raw_args[0].startswith("-"):
+    # 斜杠命令（/route、/gateway …）由 Node/REPL 侧解析，Python 启动器不认识属正常，
+    # 不要在它们透传前打「未知命令」噪声。
+    if raw_args and not raw_args[0].startswith(("-", "/")):
         suggestion = _suggest_command(raw_args[0])
         if suggestion:
             _render_warning(f"未知命令 '{raw_args[0]}'")
@@ -2674,6 +2717,24 @@ def main():
             print(f"  2. 确认安装目录完整：ls {backend_dir / 'bin'}", file=sys.stderr)
             print("  3. 若从源码运行，请先在 services/backend 下执行 npm install。", file=sys.stderr)
         sys.exit(1)
+
+    # P2: a wheel runs the bundled build snapshot. A stale snapshot must never be
+    # used silently — compare its marker version with the installed package.
+    # Source checkouts skip this block (source tree is authoritative there).
+    if is_standalone_bundle and bundled_cli is not None and bundled_cli.is_file():
+        _bundle_version, _bundle_date = _read_bundle_marker(bundled_cli)
+        _installed_version = get_installed_version()
+        if not _bundle_version:
+            print(
+                "[khy] WARNING: bundled runtime has no version marker; cannot verify it matches the installed package.",
+                file=sys.stderr,
+            )
+        elif _installed_version and _bundle_version != _installed_version:
+            print(
+                f"[khy] WARNING: bundled runtime v{_bundle_version} ({_bundle_date or 'unknown date'}) "
+                f"!= installed v{_installed_version}; this bundle is stale. Reinstall khy-os to rebuild it.",
+                file=sys.stderr,
+            )
 
     # 判断用户是用 khy/khy-os 还是 khyquant 调用（用于后续模式差异）
     invoked = Path(sys.argv[0]).stem.lower().replace("-", "")
