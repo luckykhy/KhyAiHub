@@ -219,6 +219,95 @@ function runMain(repoRoot, opts = {}) {
   }
 
   readers.log(`\n${initFile}: <dynamic from pyproject.toml>`);
+
+  // ── Bundled runtime markers (P2) ─────────────────────────────────────────
+  // Wheel/npm installs execute a build snapshot (`bundle.mjs`); source checkouts
+  // prefer the source tree. A stale snapshot is otherwise silent: the package
+  // ships old code while the repo looks green. There are several copies on disk
+  // (substrate wheel payload, npm payload, executables, pip build tree); check
+  // every one that exists. Marker format (emitted by the bundler):
+  //   /* KHY OS Module: khy vX.Y.Z | YYYY-MM-DD */
+  const BUNDLE_PATHS = [
+    'runtime/substrate/platform/khy_platform/bundled/runtime/khy/bundle.mjs',
+    'works/ship/npm/bundled/runtime/khy/bundle.mjs',
+    'entries/executables/modules/khy/bundle.mjs',
+    'entries/pip/build/lib/khy_platform/bundled/runtime/khy/bundle.mjs',
+  ];
+  const packageVersion = versions['pyproject.toml'];
+  const newest = (() => {
+    const roots = [
+      path.join(repoRoot, 'runtime', 'node', 'backend', 'src'),
+      path.join(repoRoot, 'runtime', 'node', 'ai-backend', 'src'),
+      path.join(repoRoot, 'runtime', 'substrate', 'platform', 'khy_platform'),
+    ];
+    const skip = new Set(['node_modules', '.git', 'bundled', 'dist', '__pycache__']);
+    let max = 0;
+    const walk = (dir, depth) => {
+      if (depth > 12) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        if (skip.has(ent.name)) continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (ent.isFile()) {
+          try {
+            const m = fs.statSync(full).mtimeMs;
+            if (m > max) max = m;
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    };
+    for (const root of roots) {
+      if (fs.existsSync(root)) walk(root, 0);
+    }
+    return max;
+  })();
+
+  let bundlesChecked = 0;
+  for (const rel of BUNDLE_PATHS) {
+    const bundlePath = path.join(repoRoot, rel);
+    if (!fs.existsSync(bundlePath)) {
+      continue;
+    }
+    bundlesChecked += 1;
+    const head = fs.readFileSync(bundlePath, 'utf8').slice(0, 4096);
+    const marker = head.match(/KHY OS Module:\s*\S+\s+v([0-9][^\s|]*)/);
+    const bundleVersion = marker ? marker[1] : null;
+    if (!bundleVersion) {
+      throw new Error(
+        `bundled runtime has no version marker (${rel}); cannot prove it matches pyproject.toml`
+      );
+    }
+    if (bundleVersion !== packageVersion) {
+      throw new Error(
+        `bundled runtime v${bundleVersion} != package v${packageVersion} (${rel}) — the package would ship a stale CLI snapshot; rebuild the bundle`
+      );
+    }
+    const bundleMtime = fs.statSync(bundlePath).mtimeMs;
+    if (newest > bundleMtime) {
+      const msg =
+        `${rel} is stale: bundle ${new Date(bundleMtime).toISOString()}, ` +
+        `source ${new Date(newest).toISOString()}`;
+      if (process.env.KHY_BUNDLE_STRICT === '1') {
+        throw new Error(msg);
+      }
+      readers.error(`[bundle] WARNING: ${msg}; set KHY_BUNDLE_STRICT=1 to fail instead`);
+    } else {
+      readers.log(`bundled runtime: v${bundleVersion} (${rel}, fresh)`);
+    }
+  }
+  if (bundlesChecked === 0) {
+    readers.log('bundled runtime: <absent in this tree>');
+  }
+
   readers.log('All version sync checks passed.');
 }
 

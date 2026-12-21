@@ -539,6 +539,20 @@ function isExampleConfigPath(normPath = '') {
   return /\.(?:example|sample)\.[^.]+$/i.test(normPath);
 }
 
+/**
+ * 生成产物 bundle.mjs：源码就在仓里且会被直接扫描，产物是 esbuild 的派生副本。
+ *
+ * 只豁免 no-opaque-status。守卫按**物理行**取引号字面量，而 minified 产物一行
+ * 可以有几十万字符，引号跨片段错配会把整段代码当成一个"字面量"。实测 21 条
+ * 命中全部来自 mime 表的 `wordprocessingml`、HTTP 102 的 "Processing" 以及
+ * `text:` / `onChunk:` 这类接线标识——没有一条是给用户看的含糊状态文案。
+ * 判红这类副本既改不动（下次构建覆盖），又只会训练读者跳过告警。
+ * 全树 bundle.mjs 均为生成副本，登记表见 scripts/ci/check-repo-size.js。
+ */
+function isGeneratedBundlePath(normPath = '') {
+  return /(?:^|\/)bundle\.mjs$/i.test(normPath);
+}
+
 function isLikelyUserFacingStatusLine(line = '') {
   const trimmed = String(line || '').trim();
   if (!trimmed) return false;
@@ -656,6 +670,7 @@ function checkFile(relPath, findings) {
   const skipOpaqueStatusCheck = isSelf;
   const isTestFile = isTestLikePath(normPath);
   const isExampleFile = isExampleConfigPath(normPath);
+  const isGeneratedBundle = isGeneratedBundlePath(normPath);
   // PowerShell 块注释是一次性的每文件计算（跨行跟踪 <# … #>），不是逐行正则。
   const psCommentLines = /\.ps1$/i.test(normPath) ? makePowerShellBlockCommentLines(lines) : new Set();
 
@@ -878,6 +893,7 @@ function checkFile(relPath, findings) {
     const jsSideStatusLine = !vueCtx || vueCtx.zone(lineNo) !== 'template';
     if (
       !skipOpaqueStatusCheck &&
+      !isGeneratedBundle &&
       !isTestFile &&
       (inVueTemplate || (jsSideStatusLine && isLikelyUserFacingStatusLine(line)))
     ) {

@@ -433,7 +433,9 @@ function checkCascadeGated() {
       'stripUnapprovedExternalAdapters() 被删除：orderedAdapters 组装后的剔除失去单一真源。'
     );
   } else {
-    if (!strip.includes('isExternalDelegationAdapter')) {
+    // 2026-12-15：剔除判据从 key 表升级为 defaultsToDelegation（通道自述优先），
+    // 两者都算「从单一真源取谓词」，但必须是其中之一而不是自写名单。
+    if (!/(?:isExternalDelegationAdapter|defaultsToDelegation)\(/.test(strip)) {
       add(
         'delegation-cascade-ungated',
         DELEGATION_GATE_REL,
@@ -455,7 +457,7 @@ function checkCascadeGated() {
     return;
   }
   if (
-    !/const\s*\{[^}]*\bisExternalDelegationAdapter\b[^}]*\}\s*=\s*require\(\s*['"][^'"]*delegationGate['"]\s*\)/.test(
+    !/const\s*\{[^}]*(?:\bisExternalDelegationAdapter\b|\bdefaultsToDelegation\b)[^}]*\}\s*=\s*require\(\s*['"][^'"]*delegationGate['"]\s*\)/.test(
       preflight
     )
   ) {
@@ -475,7 +477,11 @@ function checkCascadeGated() {
       PREFLIGHT_REL,
       '未能定位预检自动候选链，守卫口径需同步更新——无法证明外部委派 key 被排除。'
     );
-  } else if (!/\.filter\([^;]*?isExternalDelegationAdapter\(/.test(preflight.slice(chainStart, chainEnd))) {
+  } else if (
+    !/\.filter\([\s\S]*?(?:isExternalDelegationAdapter|defaultsToDelegation)\(/.test(
+      preflight.slice(chainStart, chainEnd)
+    )
+  ) {
     add(
       'delegation-cascade-ungated',
       PREFLIGHT_REL,
