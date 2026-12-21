@@ -17,6 +17,7 @@ const { safeKill } = require('../../../tools/platformUtils');
 const { classifyAdapterError } = require('./_errorClassifiers');
 const { buildSuccess, buildFailure } = require('./_responseBuilder');
 const { extractStreamErrorReason } = require('./_streamProcessor');
+const { emitReasoningChunk } = require('./_reasoningExtract');
 // Provider-redirection guard: Claude must not inherit Bedrock/Vertex/region
 // selectors from the shell. BASE_URL ownership stays with the resolver below.
 const { buildProviderGuardedEnv } = require('../../childEnvPolicy');
@@ -226,6 +227,23 @@ const TOOLS = [
     useStdin: false,
     streaming: false,
     priority: 5,
+  },
+  {
+    // CommandCode: 非交互 `cmdc --print`，prompt 走 stdin（argv 形态在 Windows 上
+    // 会被 cmd 拆词、超长还撞 ERROR_FILENAME_EXCED_RANGE；wire 实测 stdin 等价，
+    // 见 commandCodeInvocation.buildPrintArgsStdin 的抓包依据）。
+    // 参数成形全在纯叶子 commandCodeInvocation，这里只管表项与门控。
+    // 双条件门控见 _commandCodeGateOpen：关掉时不进探测清单，探测集合与接入前
+    // 逐字节一致。
+    name: 'CommandCode',
+    cmd: 'cmdc',
+    buildArgs: () => require('./commandCodeInvocation').buildPrintArgsStdin(),
+    applyModel: (args, model) => require('./commandCodeInvocation').applyModelArg(args, model),
+    gate: (env) => _commandCodeGateOpen(env),
+    useStdin: true,
+    streaming: false,
+    // 排在既有工具之后：显式指定时无差别，隐式回退扫到它是在前面全不可用之后。
+    priority: 6,
   },
 ];
 
@@ -460,6 +478,36 @@ function _cliToolChildEnv(tool) {
     /* keep inherited credentials */
   }
   return env;
+}
+
+/**
+ * CommandCode 表项的**双条件**门控：`KHY_COMMANDCODE`（1/true/on/yes）**或**
+ * 本机 `~/.commandcode/config.json` 里 `installed=true`。判据本体在
+ * commandCodeAdapter._optedIn —— 那里同时决定专用 adapter 是否可用，这里只委派，
+ * 免得出现第二份「什么算已启用」。
+ *
+ * 反向 require 是有意为之，且只发生在 gate 调用时（detect() 早已越过两个模块的
+ * 求值期）。仍兜两层，且都不放行（RUNTIME-010 fail-closed）：
+ *   - 判据模块拿不到（初始化中途的 require 环 / 加载失败）→ 退回「只看 env」，
+ *     即本表项接入前的口径；
+ *   - 判据自身抛 → 同样退回只看 env。
+ * 绝不因为读不到配置文件而把通道打开。
+ */
+function _commandCodeGateOpen(env) {
+  const e = env || process.env;
+  try {
+    const isOptedIn = require('./commandCodeAdapter').isOptedIn;
+    if (typeof isOptedIn === 'function') {
+      return !!isOptedIn(e);
+    }
+  } catch {
+    /* 初始化环 / 加载失败 → 下面只看 env */
+  }
+  try {
+    return require('./commandCodeInvocation').isEnabled(e);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -767,23 +815,37 @@ function invokeStreamingTool(tool, prompt, onChunk, options = {}) {
           /* ignore */
         }
       }
-      // Drain trailing stderr JSON buffer
+      // Drain trailing stderr buffer. A complete JSON stream event is
+      // dispatched as an event; anything else is a plain-text error tail that
+      // arrived without a trailing newline (CLIs commonly print a bare token
+      // like "canceled" and exit) and must be preserved so the failure keeps
+      // its real cause instead of collapsing to a generic "exit 1".
       const trailingStderr = stderrJsonBuffer.trim();
-      if (trailingStderr && trailingStderr.startsWith('{')) {
-        try {
-          const event = JSON.parse(trailingStderr);
-          if (event && typeof event.type === 'string') {
-            processStreamEvent(
-              event,
-              onChunk,
-              (text) => {
-                fullContent += text;
-              },
-              parserState
-            );
+      if (trailingStderr) {
+        let dispatchedAsEvent = false;
+        if (trailingStderr.startsWith('{')) {
+          try {
+            const event = JSON.parse(trailingStderr);
+            if (event && typeof event.type === 'string') {
+              processStreamEvent(
+                event,
+                onChunk,
+                (text) => {
+                  fullContent += text;
+                },
+                parserState
+              );
+              dispatchedAsEvent = true;
+            }
+          } catch {
+            /* not valid JSON — fall through as plain stderr text */
           }
-        } catch {
-          /* ignore */
+        }
+        if (!dispatchedAsEvent) {
+          stderrBytes += Buffer.byteLength(trailingStderr + '\n', 'utf8');
+          if (stderrBytes <= MAX_BUFFER) {
+            stderr += trailingStderr + '\n';
+          }
         }
       }
 
@@ -1024,7 +1086,7 @@ function processStreamEvent(
       });
 
       if (block.type === 'thinking' && block.thinking) {
-        _safeOnChunk({ type: 'thinking', text: block.thinking });
+        emitReasoningChunk(_safeOnChunk, block.thinking);
       } else if (block.type === 'text' && block.text) {
         _safeOnChunk({ type: 'text', text: block.text });
         _safeAppendContent(block.text);
@@ -1055,7 +1117,7 @@ function processStreamEvent(
       const idx = Number(ev.index);
       const delta = ev.delta || {};
       if (delta.type === 'thinking_delta' && delta.thinking) {
-        _safeOnChunk({ type: 'thinking', text: delta.thinking });
+        emitReasoningChunk(_safeOnChunk, delta.thinking);
       } else if (delta.type === 'text_delta' && delta.text) {
         _safeOnChunk({ type: 'text', text: delta.text });
         _safeAppendContent(delta.text);
@@ -1170,7 +1232,7 @@ function processStreamEvent(
   if (event.type === 'assistant' && event.message?.content) {
     for (const block of event.message.content) {
       if (block.type === 'thinking' && block.thinking) {
-        _safeOnChunk({ type: 'thinking', text: block.thinking });
+        emitReasoningChunk(_safeOnChunk, block.thinking);
       } else if (block.type === 'text' && block.text) {
         _safeOnChunk({ type: 'text', text: block.text });
         _safeAppendContent(block.text);
@@ -1544,7 +1606,7 @@ function invokeNdjsonStreamingTool(tool, prompt, onChunk, options = {}) {
       if (evt.type === 'reasoning') {
         const delta = typeof part.text === 'string' ? part.text : '';
         if (delta) {
-          emit({ type: 'thinking', text: delta });
+          emitReasoningChunk(emit, delta);
         }
         return;
       }
@@ -2001,6 +2063,8 @@ module.exports = {
   destroy,
   handlesImagesNatively,
   TOOLS,
+  // 委派自述：本适配器只 spawn 本地 CLI，没有 HTTP 腿，恒需审批（delegationGate 读它）。
+  declaresDelegation: () => true,
   __test__: {
     classifyAdapterError,
     resolveToolIdleTimeoutMs,

@@ -27,6 +27,7 @@ try {
 
 // 跨 chunk 边界安全的流式 UTF-8 解码器:防中文/emoji 被劈成 U+FFFD(◆)乱码。见 _sseTextDecoder.js。
 const { createSseTextDecoder } = require('./_sseTextDecoder');
+const { emitReasoningChunk, reasoningTokensOf } = require('./_reasoningExtract');
 
 /**
  * Parse an Anthropic Messages API SSE stream.
@@ -234,7 +235,7 @@ function parseAnthropicSseStream(stream, onChunk, options = {}) {
             currentBlock.thinking = (currentBlock.thinking || '') + delta.thinking;
             thinkingContent += delta.thinking;
             if (onChunk) {
-              _safeOnChunk({ type: 'thinking', text: delta.thinking });
+              emitReasoningChunk(_safeOnChunk, delta.thinking);
             }
           } else if (delta.type === 'signature_delta' && delta.signature && enableThinking) {
             // Signature for the preceding thinking block — required to echo it back.
@@ -405,6 +406,9 @@ function parseAnthropicSseStream(stream, onChunk, options = {}) {
             finishReason: 'interrupted',
             usage,
             thinking: thinkingContent || null,
+            reasoning: thinkingContent || null,
+            reasoningTokens: reasoningTokensOf(usage),
+            reasoningUnreturned: !thinkingContent && reasoningTokensOf(usage) > 0,
             thinkingBlocks: thinkingBlocks.length > 0 ? thinkingBlocks : [],
             interrupted: true,
             interruptError: err && err.message ? String(err.message) : 'stream error',
@@ -461,6 +465,9 @@ function parseAnthropicSseStream(stream, onChunk, options = {}) {
         finishReason: finishReason || 'end_turn',
         usage,
         thinking: thinkingContent || null,
+        reasoning: thinkingContent || null,
+        reasoningTokens: reasoningTokensOf(usage),
+        reasoningUnreturned: !thinkingContent && reasoningTokensOf(usage) > 0,
         thinkingBlocks: thinkingBlocks.length > 0 ? thinkingBlocks : [],
         interrupted: _interrupted,
       });

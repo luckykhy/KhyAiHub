@@ -3,6 +3,8 @@
  */
 'use strict';
 
+const { emitReasoningChunk } = require('./_reasoningExtract');
+
 /**
  * _streamProcessor.js — Claude stream-json 事件处理器
  *
@@ -269,7 +271,7 @@ function processStreamEvent(event, onChunk, appendContent, state, options = {}) 
       state.blocks.set(idx, blockState);
 
       if (block.type === 'thinking' && block.thinking) {
-        _safeOnChunk({ type: 'thinking', text: block.thinking });
+        emitReasoningChunk(_safeOnChunk, block.thinking);
       } else if (block.type === 'text' && block.text) {
         _safeOnChunk({ type: 'text', text: block.text });
         _safeAppendContent(block.text);
@@ -298,7 +300,7 @@ function processStreamEvent(event, onChunk, appendContent, state, options = {}) 
       const idx = Number(ev.index);
       const delta = ev.delta || {};
       if (delta.type === 'thinking_delta' && delta.thinking) {
-        _safeOnChunk({ type: 'thinking', text: delta.thinking });
+        emitReasoningChunk(_safeOnChunk, delta.thinking);
       } else if (delta.type === 'text_delta' && delta.text) {
         _safeOnChunk({ type: 'text', text: delta.text });
         _safeAppendContent(delta.text);
@@ -407,7 +409,7 @@ function processStreamEvent(event, onChunk, appendContent, state, options = {}) 
   if (event.type === 'assistant' && event.message?.content) {
     for (const block of event.message.content) {
       if (block.type === 'thinking' && block.thinking) {
-        _safeOnChunk({ type: 'thinking', text: block.thinking });
+        emitReasoningChunk(_safeOnChunk, block.thinking);
       } else if (block.type === 'text' && block.text) {
         _safeOnChunk({ type: 'text', text: block.text });
         _safeAppendContent(block.text);

@@ -211,4 +211,6 @@ module.exports = {
   destroy,
   mapDecisionToOutcome,
   summarizeUsageUpdates,
+  // 委派自述：ACP 智能体进程自有工具权限，恒需审批。
+  declaresDelegation: () => true,
 };

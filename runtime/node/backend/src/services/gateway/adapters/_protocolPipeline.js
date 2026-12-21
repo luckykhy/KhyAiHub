@@ -39,6 +39,11 @@ const { attachImagesToOpenAIMessages, toAnthropicImageBlocks } = require('./_ima
 const { resolveMessages } = require('./_messageBuilder');
 const { createGeminiHandler } = require('./_geminiHandler');
 const {
+  extractReasoning,
+  splitThinkTags,
+  reasoningTokensOf,
+} = require('./_reasoningExtract');
+const {
   anthropicToOpenAI,
   openAIToolCallsToAnthropic,
   convertMessagesAnthropicToOpenAI,
@@ -289,10 +294,10 @@ function _createOpenAIHandler(adapterName) {
      */
     parseJsonResponse(rawResponse) {
       const choice = rawResponse?.choices?.[0] || {};
-      const message = choice.message || {};
-      const content = message.content || '';
+      const rx = extractReasoning(rawResponse, false);
+      const content = rx.content || '';
       const toolUseBlocks = openAIToolCallsToAnthropic(choice);
-      const thinking = message.reasoning_content || message.thinking || null;
+      const thinking = rx.hasReasoning ? rx.text : null;
       const usage = rawResponse?.usage || null;
       const stopReason =
         choice.finish_reason || (toolUseBlocks.length > 0 ? 'tool_use' : 'end_turn');
@@ -304,6 +309,9 @@ function _createOpenAIHandler(adapterName) {
         usage,
         stopReason,
         thinking,
+        reasoning: thinking,
+        reasoningTokens: rx.reasoningTokens,
+        reasoningUnreturned: rx.unreturned,
       };
     },
 
@@ -439,7 +447,16 @@ function _createAnthropicHandler(adapterName) {
         }
       }
 
+      // Some Anthropic-compatible relays put the chain of thought in text as
+      // inline <think> tags instead of a thinking block — same extractor.
+      const tagged = splitThinkTags(content, { allowUnclosed: true });
+      if (tagged.reasoning) {
+        thinking = thinking ? `${thinking}\n${tagged.reasoning}` : tagged.reasoning;
+        content = tagged.content;
+      }
+
       const usage = rawResponse?.usage || null;
+      const reasoningTokens = reasoningTokensOf(usage);
       const stopReason =
         rawResponse?.stop_reason || (toolUseBlocks.length > 0 ? 'tool_use' : 'end_turn');
 
@@ -450,6 +467,9 @@ function _createAnthropicHandler(adapterName) {
         usage,
         stopReason,
         thinking,
+        reasoning: thinking,
+        reasoningTokens,
+        reasoningUnreturned: !thinking && reasoningTokens > 0,
       };
     },
 
@@ -724,6 +744,7 @@ function _createResponsesHandler(adapterName) {
       const content = [...textParts, ...diagnosisParts].join('\n').trim();
       const usage = rawResponse?.usage || null;
       const thinking = reasoningParts.length > 0 ? reasoningParts.join('\n') : null;
+      const reasoningTokens = reasoningTokensOf(usage);
       const stopReason = toolUseBlocks.length > 0 ? 'tool_use' : 'end_turn';
       return {
         content,
@@ -732,6 +753,9 @@ function _createResponsesHandler(adapterName) {
         usage,
         stopReason,
         thinking,
+        reasoning: thinking,
+        reasoningTokens,
+        reasoningUnreturned: !thinking && reasoningTokens > 0,
       };
     },
 

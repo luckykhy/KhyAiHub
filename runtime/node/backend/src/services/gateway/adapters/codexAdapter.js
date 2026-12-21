@@ -32,6 +32,7 @@ const { classifyAdapterError: _sharedClassify } = require('./_errorClassifiers')
 const { toCodexInputImages } = require('./_imageCompat');
 const { connectThroughProxy: _sharedConnectProxy } = require('./_proxyTunnel');
 const { buildSuccess, buildFailure } = require('./_responseBuilder');
+const { emitReasoningChunk } = require('./_reasoningExtract');
 const {
   extractMessageText,
   extractThinkingTags,
@@ -2203,7 +2204,7 @@ async function runCodexDirect(prompt, options = {}) {
 
     // Emit reasoning/thinking content before text
     for (const reasoning of reasoningParts) {
-      emit({ type: 'thinking', text: reasoning });
+      emitReasoningChunk(emit, reasoning);
     }
 
     // Accumulate text
@@ -3157,6 +3158,9 @@ module.exports = {
   getCodexUpstreamSnapshot,
   setCodexUpstream,
   destroy,
+  // 委派自述：cli 模式 spawn 本地 codex CLI（需审批）；GATEWAY_CODEX_MODE=direct 时
+  // 只是 Responses API 的 HTTP 通道，按普通 api 渠道用，不过委派闸（2026-12-15）。
+  declaresDelegation: () => CODEX_MODE !== 'direct',
   __test__: {
     sanitizeProviderName,
     upsertPreambleKey,

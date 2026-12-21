@@ -18,6 +18,11 @@
 
 // 跨 chunk 边界安全的流式 UTF-8 解码器:防中文/emoji 被劈成 U+FFFD(◆)乱码。见 _sseTextDecoder.js。
 const { createSseTextDecoder } = require('./_sseTextDecoder');
+const {
+  createReasoningStreamExtractor,
+  emitReasoningChunk,
+  reasoningTokensOf,
+} = require('./_reasoningExtract');
 
 /**
  * Parse an OpenAI-compatible SSE stream.
@@ -51,6 +56,9 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
     // the non-streaming JSON path (_protocolPipeline.parseJsonResponse), which
     // already returns `thinking`.
     let thinking = '';
+    // Unified reasoning parser: delta.reasoning_content / reasoning / inline
+    // <think> tags (split across chunk boundaries) + reasoning_tokens usage.
+    const reasoningExtractor = createReasoningStreamExtractor();
     let model = null;
     let finishReason = null;
     let usage = null;
@@ -192,6 +200,164 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
       }
     };
 
+    // 单个 SSE data 帧的完整处理逻辑。live 路径(stream.on('data'))与收尾路径
+    // (stream.on('end') 里无换行的尾帧)必须共用这一份 —— 旧代码收尾时只手工解析
+    // content/finish_reason/usage,把尾帧里的 tool_calls / thinking / Responses
+    // 事件整帧丢弃,导致「工具调用偶发丢失」「思考文本偶发为空」。收敛到单一真源后
+    // 两条路径行为逐字节一致,尾帧不再丢事件。
+    const _processPayload = (payload) => {
+      if (!payload || payload === '[DONE]') {
+        return;
+      }
+      let obj;
+      try {
+        obj = JSON.parse(payload);
+      } catch {
+        try {
+          const { safeJsonParse } = require('../safeJsonParse');
+          obj = safeJsonParse(payload, null);
+        } catch {
+          _parseFailCount++;
+          return;
+        }
+        if (!obj) {
+          _parseFailCount++;
+          return;
+        }
+      }
+
+      if (obj.model && !model) {
+        model = obj.model;
+      }
+      if (obj.usage) {
+        usage = obj.usage;
+      }
+
+      const choice = obj.choices?.[0];
+      if (!choice) {
+        // Anthropic-format fallback: content_block_delta
+        if (obj.type === 'content_block_delta' && obj.delta?.text) {
+          content += obj.delta.text;
+          _safeOnChunk({ type: 'text', text: obj.delta.text });
+        }
+        // OpenAI Responses API fallback: relay proxies may transparently
+        // forward /v1/responses SSE events through a /v1/chat/completions
+        // endpoint. Handle the most common Responses event types so content
+        // is not silently lost (fixes empty-reply for gpt-5.x-codex models).
+        else if (obj.type === 'response.output_text.delta' && typeof obj.delta === 'string') {
+          content += obj.delta;
+          _safeOnChunk({ type: 'text', text: obj.delta });
+        } else if (
+          (obj.type === 'response.reasoning_summary_text.delta' ||
+            obj.type === 'response.reasoning_text.delta') &&
+          typeof obj.delta === 'string'
+        ) {
+          if (enableThinking) {
+            thinking += obj.delta;
+            emitReasoningChunk(_safeOnChunk, obj.delta);
+          }
+        } else if (obj.type === 'response.output_item.added' && obj.item) {
+          if (obj.item.type === 'function_call' && enableToolCalls && toolCallAccum) {
+            const fcIdx = obj.item.output_index ?? toolCallAccum.size;
+            if (!toolCallAccum.has(fcIdx)) {
+              toolCallAccum.set(fcIdx, {
+                id: obj.item.call_id || obj.item.id || '',
+                name: obj.item.name || '',
+                arguments: '',
+              });
+            }
+          }
+        } else if (
+          (obj.type === 'response.function_call_arguments.delta' ||
+            obj.type === 'response.function_call_arguments.done') &&
+          enableToolCalls &&
+          toolCallAccum
+        ) {
+          const fcEntry =
+            toolCallAccum.get(obj.output_index ?? 0) || [...toolCallAccum.values()].pop();
+          if (fcEntry && typeof obj.delta === 'string') {
+            fcEntry.arguments += obj.delta;
+          } else if (fcEntry && typeof obj.arguments === 'string') {
+            fcEntry.arguments = obj.arguments;
+          }
+        } else if (
+          obj.type === 'response.output_item.done' &&
+          enableToolCalls &&
+          toolCallAccum &&
+          obj.item?.type === 'function_call'
+        ) {
+          const fcIdx = obj.output_index ?? 0;
+          const fcEntry = toolCallAccum.get(fcIdx);
+          if (fcEntry) {
+            if (obj.item.call_id || obj.item.id) {
+              fcEntry.id = obj.item.call_id || obj.item.id;
+            }
+            if (obj.item.name) {
+              fcEntry.name = obj.item.name;
+            }
+            if (typeof obj.item.arguments === 'string') {
+              fcEntry.arguments = obj.item.arguments;
+            }
+          }
+        } else if (
+          (obj.type === 'response.completed' ||
+            obj.type === 'response.in_progress' ||
+            obj.type === 'response.created') &&
+          obj.response
+        ) {
+          if (obj.response.model && !model) {
+            model = obj.response.model;
+          }
+          if (obj.response.usage) {
+            usage = obj.response.usage;
+          }
+          if (obj.type === 'response.completed') {
+            finishReason =
+              obj.response.status === 'completed' ? 'stop' : obj.response.status || 'stop';
+          }
+        }
+        return;
+      }
+
+      const delta = choice.delta;
+      if (!delta) {
+        return;
+      }
+      if (choice.finish_reason) {
+        finishReason = choice.finish_reason;
+      }
+      // One unified extraction point for every payload shape: native
+      // reasoning_content/reasoning, inline <think> tags (including tags split
+      // across chunks) and reasoning_tokens-only markers.
+      const rx = reasoningExtractor.push(obj);
+      if (rx.content) {
+        content += rx.content;
+        _safeOnChunk({ type: 'text', text: rx.content });
+      }
+      if (rx.reasoning && enableThinking) {
+        thinking += rx.reasoning;
+        emitReasoningChunk(_safeOnChunk, rx.reasoning);
+      }
+      if (enableToolCalls && Array.isArray(delta.tool_calls)) {
+        for (const tc of delta.tool_calls) {
+          const idx = tc.index ?? 0;
+          if (!toolCallAccum.has(idx)) {
+            toolCallAccum.set(idx, { id: '', name: '', arguments: '' });
+          }
+          const accum = toolCallAccum.get(idx);
+          if (tc.id) {
+            accum.id = tc.id;
+          }
+          if (tc.function?.name) {
+            accum.name += tc.function.name;
+          }
+          if (tc.function?.arguments) {
+            accum.arguments += tc.function.arguments;
+          }
+        }
+      }
+    };
+
     stream.on('data', (chunk) => {
       const raw = _textDecoder.write(chunk);
       if (staleDetector) {
@@ -206,181 +372,7 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
         if (!line.startsWith('data:')) {
           continue;
         }
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') {
-          continue;
-        }
-
-        let obj;
-        try {
-          obj = JSON.parse(payload);
-        } catch {
-          // Try safe JSON parse for truncated payloads
-          try {
-            const { safeJsonParse } = require('../safeJsonParse');
-            obj = safeJsonParse(payload, null);
-          } catch {
-            _parseFailCount++;
-            continue;
-          }
-          if (!obj) {
-            _parseFailCount++;
-            continue;
-          }
-        }
-
-        // Extract model
-        if (obj.model && !model) {
-          model = obj.model;
-        }
-
-        // Extract usage (some providers send it in the final chunk)
-        if (obj.usage) {
-          usage = obj.usage;
-        }
-
-        const choice = obj.choices?.[0];
-        if (!choice) {
-          // Anthropic-format fallback: content_block_delta
-          if (obj.type === 'content_block_delta' && obj.delta?.text) {
-            content += obj.delta.text;
-            if (onChunk) {
-              _safeOnChunk({ type: 'text', text: obj.delta.text });
-            }
-          }
-          // OpenAI Responses API fallback: relay proxies may transparently
-          // forward /v1/responses SSE events through a /v1/chat/completions
-          // endpoint. Handle the most common Responses event types so content
-          // is not silently lost (fixes empty-reply for gpt-5.x-codex models).
-          else if (obj.type === 'response.output_text.delta' && typeof obj.delta === 'string') {
-            content += obj.delta;
-            if (onChunk) {
-              _safeOnChunk({ type: 'text', text: obj.delta });
-            }
-          } else if (
-            obj.type === 'response.reasoning_summary_text.delta' &&
-            typeof obj.delta === 'string'
-          ) {
-            if (enableThinking) {
-              thinking += obj.delta;
-              if (onChunk) {
-                _safeOnChunk({ type: 'thinking', text: obj.delta });
-              }
-            }
-          } else if (obj.type === 'response.output_item.added' && obj.item) {
-            // Function-call item opens: capture name + id
-            if (obj.item.type === 'function_call' && enableToolCalls && toolCallAccum) {
-              const fcIdx = obj.item.output_index ?? toolCallAccum.size;
-              if (!toolCallAccum.has(fcIdx)) {
-                toolCallAccum.set(fcIdx, {
-                  id: obj.item.call_id || obj.item.id || '',
-                  name: obj.item.name || '',
-                  arguments: '',
-                });
-              }
-            }
-          } else if (
-            (obj.type === 'response.function_call_arguments.delta' ||
-              obj.type === 'response.function_call_arguments.done') &&
-            enableToolCalls &&
-            toolCallAccum
-          ) {
-            const fcEntry =
-              toolCallAccum.get(obj.output_index ?? 0) || [...toolCallAccum.values()].pop();
-            if (fcEntry && typeof obj.delta === 'string') {
-              fcEntry.arguments += obj.delta;
-            } else if (fcEntry && typeof obj.arguments === 'string') {
-              fcEntry.arguments = obj.arguments;
-            }
-          } else if (
-            obj.type === 'response.output_item.done' &&
-            enableToolCalls &&
-            toolCallAccum &&
-            obj.item?.type === 'function_call'
-          ) {
-            const fcIdx = obj.output_index ?? 0;
-            const fcEntry = toolCallAccum.get(fcIdx);
-            if (fcEntry) {
-              if (obj.item.call_id || obj.item.id) {
-                fcEntry.id = obj.item.call_id || obj.item.id;
-              }
-              if (obj.item.name) {
-                fcEntry.name = obj.item.name;
-              }
-              if (typeof obj.item.arguments === 'string') {
-                fcEntry.arguments = obj.item.arguments;
-              }
-            }
-          } else if (
-            (obj.type === 'response.completed' ||
-              obj.type === 'response.in_progress' ||
-              obj.type === 'response.created') &&
-            obj.response
-          ) {
-            if (obj.response.model && !model) {
-              model = obj.response.model;
-            }
-            if (obj.response.usage) {
-              usage = obj.response.usage;
-            }
-            if (obj.type === 'response.completed') {
-              finishReason =
-                obj.response.status === 'completed' ? 'stop' : obj.response.status || 'stop';
-            }
-          }
-          continue;
-        }
-
-        const delta = choice.delta;
-        if (!delta) {
-          continue;
-        }
-
-        // Extract finish_reason
-        if (choice.finish_reason) {
-          finishReason = choice.finish_reason;
-        }
-
-        // Text content
-        const textContent = delta.content;
-        if (typeof textContent === 'string' && textContent) {
-          content += textContent;
-          if (onChunk) {
-            _safeOnChunk({ type: 'text', text: textContent });
-          }
-        }
-
-        // Thinking/reasoning content
-        if (enableThinking) {
-          const thinkChunk = delta.reasoning_content || delta.thinking;
-          if (typeof thinkChunk === 'string' && thinkChunk) {
-            thinking += thinkChunk;
-            if (onChunk) {
-              _safeOnChunk({ type: 'thinking', text: thinkChunk });
-            }
-          }
-        }
-
-        // Streaming tool calls (OpenAI format)
-        if (enableToolCalls && Array.isArray(delta.tool_calls)) {
-          for (const tc of delta.tool_calls) {
-            const idx = tc.index ?? 0;
-            if (!toolCallAccum.has(idx)) {
-              toolCallAccum.set(idx, { id: '', name: '', arguments: '' });
-            }
-            const accum = toolCallAccum.get(idx);
-            if (tc.id) {
-              accum.id = tc.id;
-            }
-            if (tc.function?.name) {
-              accum.name += tc.function.name;
-            }
-            if (tc.function?.arguments) {
-              accum.arguments += tc.function.arguments;
-            }
-
-          }
-        }
+        _processPayload(line.slice(5).trim());
       }
     });
 
@@ -399,9 +391,16 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
       const hasProgress = !!content || (toolCallAccum && toolCallAccum.size > 0);
       if (!aborted && hasProgress) {
         _interrupted = true;
+        const reasoningTokens = Math.max(
+          reasoningExtractor.getReasoningTokens(),
+          reasoningTokensOf(usage)
+        );
         resolve({
           content,
           thinking,
+          reasoning: thinking || null,
+          reasoningTokens,
+          reasoningUnreturned: reasoningTokens > 0 && !reasoningExtractor.hasReasoning(),
           model,
           toolUseBlocks: _finalizeToolUseBlocks(),
           // Mark as interrupted (not 'length') so the upstream can distinguish
@@ -428,33 +427,33 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
         buffer += _tail;
       }
 
-      // Process remaining buffer
+      // 收尾尾帧(无换行)走与 live 帧完全相同的处理逻辑 —— 不再手工只解析
+      // content/finish_reason/usage。否则尾帧里的 tool_calls / thinking /
+      // Responses 事件会被整帧静默丢弃(流式丢事件)。
       if (buffer.trim()) {
         const remaining = buffer.trim();
         if (remaining.startsWith('data:')) {
-          const payload = remaining.slice(5).trim();
-          if (payload && payload !== '[DONE]') {
-            try {
-              const obj = JSON.parse(payload);
-              const textContent = obj.choices?.[0]?.delta?.content;
-              if (typeof textContent === 'string') {
-                content += textContent;
-              }
-              if (obj.choices?.[0]?.finish_reason) {
-                finishReason = obj.choices[0].finish_reason;
-              }
-              if (obj.usage) {
-                usage = obj.usage;
-              }
-            } catch {
-              /* ignore trailing garbage */
-            }
-          }
+          _processPayload(remaining.slice(5).trim());
         }
       }
 
       // Finalize tool use blocks
       const toolUseBlocks = _finalizeToolUseBlocks();
+
+      // Flush the reasoning splitter's held tail (<think> cross-chunk state).
+      const tailRx = reasoningExtractor.flush();
+      if (tailRx.content) {
+        content += tailRx.content;
+        _safeOnChunk({ type: 'text', text: tailRx.content });
+      }
+      if (tailRx.reasoning && enableThinking) {
+        thinking += tailRx.reasoning;
+        emitReasoningChunk(_safeOnChunk, tailRx.reasoning);
+      }
+      const reasoningTokens = Math.max(
+        reasoningExtractor.getReasoningTokens(),
+        reasoningTokensOf(usage)
+      );
 
       // Stream ended without an explicit finish_reason. If the stream was
       // ACTIVELY interrupted (stale detector or abort), tag as 'interrupted'
@@ -469,6 +468,9 @@ function parseOpenAISseStream(stream, onChunk, options = {}) {
       resolve({
         content,
         thinking,
+        reasoning: thinking || null,
+        reasoningTokens,
+        reasoningUnreturned: reasoningTokens > 0 && !reasoningExtractor.hasReasoning(),
         model,
         toolUseBlocks,
         finishReason,
