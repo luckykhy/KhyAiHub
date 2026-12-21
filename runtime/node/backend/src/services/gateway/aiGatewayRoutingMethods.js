@@ -1169,7 +1169,12 @@ const AIGatewayRoutingMethods = {
     // 未批准 → 返回与 beforeRun-skip 同型的拒绝信封（gatewaySkipFastFail:true），
     // 级联按既有 virtualSkip 路径留痕、释放尝试预算（不毒化冷却）并继续下一通道；
     // 严格钉选则由级联走 finishResult 终局诚实失败。auto 档不豁免本闸。
-    if (delegationGate.isExternalDelegationAdapter(entry.key)) {
+    //
+    // 过闸与否先问通道自己（2026-12-14）：适配器导出 declaresDelegation 且这次
+    // 走 HTTP（claude ::direct / 有 key 的 ::auto）就只当 api 渠道用，不弹审批；
+    // 没自述则仍按 key 表拦（fail-closed）。
+    const _delegationNeed = delegationGate.resolveDelegationRequirement(entry, generateOptions);
+    if (_delegationNeed.gated) {
       const _adapterName = (() => {
         try {
           return entry.adapter.getStatus().name || entry.key;
@@ -1741,7 +1746,7 @@ const AIGatewayRoutingMethods = {
         return;
       }
       Promise.resolve()
-        .then(() => autoModelRouting.refreshPool(this))
+        .then(() => autoModelRouting.refreshPool(this, process.env, { persist: true }))
         .catch(() => {});
     } catch {
       /* fail-soft */

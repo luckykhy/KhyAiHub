@@ -433,6 +433,11 @@ const AIGatewayCooldownMethods = {
       errorRate: windowStats.rate,
       ...(stallFingerprint ? { stallFingerprint } : {}),
       ...(failedModel ? { model: failedModel } : {}),
+      // 四层 scope（adapter|model|keyId|endpoint）：仅在调用方真的带了时持久化，
+      // 供 transientCooldownScope 按密钥/端点放行；缺字段就跳过该层，不猜。
+      ...(meta && meta.keyId ? { keyId: String(meta.keyId) } : {}),
+      ...(meta && meta.endpoint ? { endpoint: String(meta.endpoint) } : {}),
+      ...(meta && meta.poolProvider ? { poolProvider: String(meta.poolProvider) } : {}),
     };
 
     // Persist to Redis (or memory fallback)

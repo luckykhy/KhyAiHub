@@ -1555,6 +1555,16 @@ const AIGatewayGenerateMethod = {
       // 默认 true → options.onChunk 收到的真实适配器 chunk 逐字节保持「重置 idle」行为。
       if (_shouldResetIdleForProgress(isRealProgress)) {
         _touchGatewayActivity();
+        // 真实模型 chunk(thinking/text)顺延硬死线:硬死线原本是一次性 startedAt 墙钟,
+        // 会把「仍在正常输出 thinking 的健康长流」在 180s(small)/300s(normal) 处掐死
+        // (会话 c919b164 实测:thinking chunk 正常到达,180s 处报 gateway hard timeout)。
+        // 状态/心跳脉冲(isRealProgress=false)不顺延——「重试级联自己吐状态续命」的病根
+        // 兜底不变;extend 内部受 startedAt+HARD_TIMEOUT_MAX 绝对封顶,总墙钟永远有上限。
+        try {
+          if (_gatewayHardDeadline) _gatewayHardDeadline.extend(Date.now());
+        } catch {
+          /* fail-soft: 顺延失败不影响交付 */
+        }
       }
       if (languageTracker) {
         try {
@@ -1997,6 +2007,41 @@ const AIGatewayGenerateMethod = {
         } catch {
           /* 诊断字段是best-effort,绝不影响请求成败 */
         }
+        if (result.success === false) {
+          try {
+            if (!result.backendAvailability) {
+              const { summarizeBackendAvailability } = require('./gatewayBackendAvailability');
+              result.backendAvailability = summarizeBackendAvailability({
+                adapters: this._adapters || [],
+                getRecentFastFail: (k) =>
+                  typeof this._getRecentFastFail === 'function' ? this._getRecentFastFail(k) : null,
+                attempts: result.attempts,
+              });
+            }
+            if (!result.taskErrorClass) {
+              if (
+                result.cancelled === true &&
+                String(result.errorType || '').toLowerCase() === 'cancelled'
+              ) {
+                const _reason = String(result.abortReason || error || '');
+                const _t = /timeout|timed?\s*out|idle[\s_-]*timeout/i.test(_reason);
+                result.taskErrorClass = _t ? 'client_timeout' : 'user_cancelled';
+                result.taskErrorRetryable = _t;
+                result.taskErrorMessage = _t ? '请求超时' : '已取消（用户中断）';
+              } else {
+                const { classifyFailureResult } = require('./taskErrorClassifier');
+                const _tc = classifyFailureResult(result, {
+                  abortReason: result.abortReason || error || '',
+                });
+                result.taskErrorClass = _tc.code;
+                result.taskErrorRetryable = _tc.retryable;
+                result.taskErrorMessage = _tc.message;
+              }
+            }
+          } catch {
+            /* 分类字段是增益,绝不改变失败结果 */
+          }
+        }
       }
       const durationMs = Date.now() - startTime;
       const languageConsistency = languageTracker ? languageTracker.finalize(result) : null;
@@ -2098,6 +2143,7 @@ const AIGatewayGenerateMethod = {
             success: result.success,
             content: result.content,
             thinking: result.thinking || null,
+            ...require('./adapters/_reasoningExtract').reasoningResultFields(result),
             provider: result.provider,
             adapter: result.adapter,
           })
@@ -2651,6 +2697,35 @@ const AIGatewayGenerateMethod = {
         preferredAdapter = matched ? matched.key : preferredAdapterLower;
       }
     }
+    // ── 池名 → api 适配器映射（桌面模型选择器契约）────────────────────────────
+    // 桌面端 resolveModelPins 把选项的 channel（后端池 key：opencode-zen /
+    // commandcode / glm / cc_switch_* …）放进 preferredAdapter。网关的适配器键
+    // 是 api/claude/codex…，池名直接当适配器键会被判“未注册”，随后回落到 .env
+    // 默认模型（实测：用户选 muse-ember-1.1-free，实际请求
+    // commandcode:deepseek-v4.1-flash）。已知池名 → api 适配器 + apiPoolProvider，
+    // 模型仍用调用方选的 preferredModel。
+    if (
+      preferredAdapter &&
+      preferredAdapter !== 'auto' &&
+      !this._adapters.some((a) => String(a.key || '').toLowerCase() === preferredAdapter)
+    ) {
+      try {
+        const pool = require('../apiKeyPool');
+        pool.init();
+        const poolKey = _normalizeApiPoolProvider(preferredAdapter);
+        const knownPools = new Set(
+          (typeof pool.getProviders === 'function' ? pool.getProviders() : []).map((p) =>
+            String(p || '').trim().toLowerCase()
+          )
+        );
+        if (poolKey && knownPools.has(poolKey)) {
+          options = { ...options, apiPoolProvider: poolKey, provider: poolKey };
+          preferredAdapter = 'api';
+        }
+      } catch {
+        /* pool unavailable → keep unknown value for the explicit not-registered error */
+      }
+    }
     // ── 外部智能体委派审批闸：env 钉选不是人类批准 ────────────────────────────
     // 此处（以及下方任何 options.preferredAdapter 解析）刻意**不设** delegationApprovedByUser
     // 批准标记：GATEWAY_PREFERRED_ADAPTER 有三条亲验的无人在环机器写入路径——
@@ -2722,19 +2797,46 @@ const AIGatewayGenerateMethod = {
       preferredAdapter !== 'auto' &&
       String(preferredStrictRaw).toLowerCase() !== 'false'
     );
-    let strictPreferredOnly = options.strictPreferred === false ? false : strictPreferredByEnv;
+    let strictPreferredOnly = require('./aiGatewayPreferredPolicy').resolveStrictPreferredOnly(options, strictPreferredByEnv);
     // 用户「显式钉选」渠道的不可放宽信号。与 env 默认 strict 严格区分：env 默认 strict
     // 仍保留连续失败后的自动放宽/兜底弹性（不破坏正常重试逻辑）；而当用户显式钉选了渠道
     // （模型串 adapter/model、显式 strict 路由规则、或调用方对具体适配器强制 strictPreferred），
     // 重试绝不擅自级联到用户未选择的其它渠道（如 trae），只在所选渠道内重试，失败则明确报错。
     // 来源：proxyServer 透传 route.userPinned → options.userPinnedAdapter；或直接调用方
     // 同时指定了具体 preferredAdapter 且 strictPreferred === true。
+    // 2026-12-15：带 provider 前缀的 preferredModel（如 commandcode:deepseek/...、
+    // api:opencode-zen:...）也是**用户显式模型钉选**：禁用池级联换 provider，并
+    // 豁免 env 自动解钉（否则 commandcode 一次失败就会跨池试到 Vectide 429，并把
+    // .env 改回 auto）。用 preferredModel 而不是 model —— model 可能已被剥成裸名，
+    // 且既有 apiPoolCascade 测试只传 model，不应被这条收窄。
+    const _prefixedModelPin = /^[a-z0-9_-]+[:/]/i.test(
+      String(options.preferredModel || '').trim()
+    );
+    // env 继承的带前缀模型钉选 + STRICT=false 是软偏好：允许失败后换池/级联/限流退避。
+    // 旧逻辑把带前缀模型一律当显式钉选，连 .env 的 STRICT=false 也覆盖成 strict →
+    // 单 key 免费池 429 冷却期间连续对话每轮都硬失败（2026-12-17 实测）。
+    const _envSoftModelPin =
+      _pinSourceNow === 'env' && String(preferredStrictRaw).toLowerCase() === 'false';
+    const _explicitModelPinFromPreferred = _prefixedModelPin && !_envSoftModelPin;
+    // 前端选中的具体模型（带 provider/池前缀的路由 id）必须只走该模型 + 该端点：
+    // 不允许失败后静默级联到别的通道/模型，否则界面显示与真实应答分叉（2026-12-17）。
+    if (preferredAdapter && preferredAdapter !== 'auto' && _explicitModelPinFromPreferred) {
+      strictPreferredOnly = true;
+    }
     const userPinnedAdapter = !!(
       preferredAdapter &&
       preferredAdapter !== 'auto' &&
       (options.userPinnedAdapter === true ||
-        (preferredAdapterFromOptions && options.strictPreferred === true))
+        (preferredAdapterFromOptions && options.strictPreferred === true) ||
+        _explicitModelPinFromPreferred)
     );
+    // 非 auto 且钉选了具体模型：实际应答模型必须与所选一致。任何自动换模型
+    // （跨密钥池换默认模型、视觉改选等）都不得发生；auto 才允许自动切换。
+    const _keepPinnedModel =
+      require('./modelIdentity').isPinnedModelRequest({
+        ...options,
+        preferredAdapter,
+      }) && !_envSoftModelPin;
     let firstTriedAdapter = null;
     let failedPreferredReason = null;
     // 首选通道被委派审批闸拒绝（errorType='delegation_denied'）且**非用户显式钉选**
@@ -3055,6 +3157,7 @@ const AIGatewayGenerateMethod = {
       attempts: allAttempts,
       errorType: 'cancelled',
       cancelled: true,
+      abortReason: String(reasonText || ''),
     });
     const buildRetryBudgetExceededContent = (reasonText) => {
       const lines = [
@@ -3106,6 +3209,33 @@ const AIGatewayGenerateMethod = {
         totalAdapterAttempts -= 1;
       }
     };
+    // 非抛错失败结果的 Retry-After 解析(解析口径单一真源 adapters/_retryWithBackoff)。
+    // apiAdapter 失败结果带 responseHeaders['retry-after'](retryAfterHeadersFromResult),
+    // 其他适配器可能带 headers 或 retryAfter/retryAfterMs 字段。抛错路径已由
+    // parseRetryAfter(err) 覆盖;结果路径此前只走本地退避,服务端背压指令被静默丢弃
+    // —— 429 结果在网关级重试不等 Retry-After 就硬撞,正是「Retry-After 得到尊重」
+    // 的缺口。解析失败/无头一律 0,绝不抛。
+    const _parseResultRetryAfterMs = (result) => {
+      if (!result || typeof result !== 'object') {
+        return 0;
+      }
+      try {
+        const { parseRetryAfterMs, extractRetryAfterHeader } = require(
+          './adapters/_retryWithBackoff'
+        );
+        const direct = Number(result.retryAfterMs) || Number(result.retryAfter) || 0;
+        if (direct > 0) {
+          return parseRetryAfterMs(direct);
+        }
+        const header = extractRetryAfterHeader({
+          headers: result.responseHeaders || result.headers || null,
+          response: result.response || null,
+        });
+        return parseRetryAfterMs(header);
+      } catch {
+        return 0;
+      }
+    };
     const waitWithRetryDelayBudget = async (delayMs) => {
       const waitMs = Math.max(0, Math.floor(Number(delayMs) || 0));
       if (waitMs <= 0) {
@@ -3118,7 +3248,37 @@ const AIGatewayGenerateMethod = {
         return failRetryBudgetExceeded(reason);
       }
       totalRetryDelayMs = nextDelay;
-      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      // 取消响应性:退避等待期间用户 abort 必须立即返回,而非傻等整个退避窗口
+      // (rate-limit 退避 30s+、Retry-After 最长 10min)。此前裸 setTimeout 让取消
+      // 请求在重试等待里挂满整个退避才落地。
+      const _cancelledNow = () => {
+        const abortReason = normalizeAbortReason(
+          gatewayAbort.signal.reason || getAbortReason()
+        );
+        return finishResult(buildCancelledResult(abortReason), {
+          error: `Cancelled: ${abortReason}`,
+        });
+      };
+      if (gatewayAbort.signal.aborted) {
+        return _cancelledNow();
+      }
+      await new Promise((resolve) => {
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          gatewayAbort.signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, waitMs);
+        if (timer.unref) {
+          timer.unref();
+        }
+        gatewayAbort.signal.addEventListener('abort', onAbort, { once: true });
+      });
+      if (gatewayAbort.signal.aborted) {
+        return _cancelledNow();
+      }
       return null;
     };
 
@@ -3225,6 +3385,17 @@ const AIGatewayGenerateMethod = {
     );
     const _maybeRelaxEnvPinnedUnavailable = (entryKey, reasonLabel) => {
       if (!envPinUnavailableRelax) {
+        return false;
+      }
+      // 探针/后台任务不得改写用户 .env：它们的失败不代表用户请求失败。
+      if (options._toolCapProbe || options._probe) {
+        return false;
+      }
+      // 显式模型钉选（auto + preferredModel 也适用）不参与 env 自动解钉：
+      // 否则一次上游失败就把 .env 改成 auto，用户钉的模型被静默抹掉。
+      // 判据用 _prefixedModelPin 而非 _explicitModelPinFromPreferred：env 软钉选
+      // 虽然允许本轮回退，也不该因瞬态 429 把 .env 里的模型配置改写成 auto。
+      if (_prefixedModelPin) {
         return false;
       }
       // [2026-10-09 修复] 原门槛 `!strictPreferredOnly ||` 让 STRICT=false 的常规配置
@@ -3373,9 +3544,57 @@ const AIGatewayGenerateMethod = {
                   // relay_api usable even when env-based detect() is false.
                   return !(_pinEntry.available === false && !(options.apiEndpoint && options.apiKey));
                 },
-                resolveModel:
-                  this._envPinModelResolver ||
-                  (this._envPinModelResolver = _envPinValidator.buildDefaultModelResolver()),
+                resolveModel: (adapterKey, modelId) => {
+                  // 请求已显式钉到某个池：按该池的目录判定，而不是只看 api 适配器的
+                  // 全量静态目录。动态免费池（opencode-zen）的模型常不在静态表里
+                  // （实测 muse-ember-1.1-free 被误判「未注册」→ 钉选无效 → 回落
+                  // commandcode 默认模型），这类目录不可证伪 → 返回 unknown 放行。
+                  // 只有「跨池已知、目标池没有」才返回 unroutable（真正的错配）。
+                  const _reqPool = String(options.apiPoolProvider || '').trim();
+                  if (_reqPool) {
+                    try {
+                      const check = require('./poolModelCatalog').validatePoolModel(
+                        _reqPool,
+                        modelId
+                      );
+                      if (check.checked) {
+                        if (check.ok) {
+                          return 'ok';
+                        }
+                        if (check.enforced) {
+                          return 'unroutable';
+                        }
+                      }
+                      return 'unknown';
+                    } catch {
+                      /* fall through to the adapter catalog */
+                    }
+                  }
+                  // api 是多池代理：请求没有钉到具体池时，不能拿「api 适配器的静态
+                  // 目录」判模型未注册 —— 该目录只含内置/自定义 provider 的静态模型，
+                  // 动态池（opencode-zen 等）与精选子集外的模型都不在里面。实测
+                  // 2026-12-15：显式钉 `muse-ember-1.1-free` + adapter api 被判
+                  // env_pin_invalid（「未在路由表/通道清单注册」），实际它属于
+                  // opencode-zen 免费池。这里按全局登记索引放行：任何池登记过该
+                  // 模型 → 可经 api 路由；查无登记 → unknown（不可证伪，不拦）。
+                  if (String(adapterKey || '').trim().toLowerCase() === 'api') {
+                    try {
+                      const _owners = require('./poolModelCatalog')
+                        .getGlobalModelIndex()
+                        .get(String(modelId || '').trim().toLowerCase());
+                      if (_owners && _owners.size > 0) {
+                        return 'ok';
+                      }
+                    } catch {
+                      /* 索引不可用 → unknown，交给上游判定 */
+                    }
+                    return 'unknown';
+                  }
+                  const _defaultResolver =
+                    this._envPinModelResolver ||
+                    (this._envPinModelResolver = _envPinValidator.buildDefaultModelResolver());
+                  return _defaultResolver(adapterKey, modelId);
+                },
               });
             }
           } catch {
@@ -4353,12 +4572,34 @@ const AIGatewayGenerateMethod = {
                   }
                 }
                 if (!_describeDone) {
-                  options = { ...options, model: visionModel };
-                  if (_pinnedPool) {
-                    options = { ...options, apiPoolProvider: _pinnedPool, provider: undefined };
+                  if (_keepPinnedModel) {
+                    // 非 auto 钉选了具体模型：不自动改选视觉模型，保持所选模型作答。
+                    let _noSwitchNote = '';
+                    try {
+                      _noSwitchNote =
+                        require('./visionOcrFallback').buildVisionUnreadableNote({
+                          count: Array.isArray(options.images) ? options.images.length : 0,
+                        }) || '';
+                    } catch {
+                      _noSwitchNote = '';
+                    }
+                    prompt = `${prompt || ''}\n\n${
+                      _noSwitchNote ||
+                      '[用户发送了图片，但当前所选模型不支持视觉；按所选模型设置未自动切换模型]'
+                    }`;
+                    options = { ...options, images: undefined, _ocrFallbackApplied: true };
+                    hasImageInput = false;
+                    emitStatus(
+                      `已钉选模型不支持图片，保持所选模型 ${String(options.preferredModel || options.model || '').trim()} 作答（不自动切换模型）`
+                    );
+                  } else {
+                    options = { ...options, model: visionModel };
+                    if (_pinnedPool) {
+                      options = { ...options, apiPoolProvider: _pinnedPool, provider: undefined };
+                    }
+                    const source = poolHint ? '跨 provider' : '同 provider';
+                    emitStatus(`已改选视觉模型 ${visionModel}（MCP 不可用，${source}切换）`);
                   }
-                  const source = poolHint ? '跨 provider' : '同 provider';
-                  emitStatus(`已改选视觉模型 ${visionModel}（MCP 不可用，${source}切换）`);
                 }
               }
               // 同 provider 和跨 provider 都找不到 → 自然落到下方 OCR fallback
@@ -4617,6 +4858,41 @@ const AIGatewayGenerateMethod = {
         ) {
           emitStatus(
             `${adapterDisplayName} 放行真实尝试（钉选模型 ${_currentAttemptModel} 不与其它模型的冷却连坐）`,
+          );
+          return null;
+        }
+      } catch {
+        /* 叶子不可用 → 今日行为 */
+      }
+      // transient 冷却按模型/密钥/端点收窄（transientCooldownScope）：rate_limit /
+      // overloaded / timeout / network 是**瞬时**错误，归因是这一次请求的
+      // (模型×密钥×端点)，不是整条通道。实测(2026-12-15 会话 c01feddd)：zen 免费池
+      // 单模型 mimo 429(按出口 IP 计额) → 冷却记成通道级 → 同池 10 条健康候选被
+      // channel_cooldown 全部跳过 → 只剩失效的 claude 通道 →「所有 AI 通道均不可用」。
+      // 当前尝试与造成冷却的 scope 不同 → 放行真实尝试；同 scope(同模型再撞)仍尊重。
+      // circuitOpen 不放行（叶子内判）。门 KHY_FASTFAIL_SCOPE 显式 0 关回通道级连坐。
+      try {
+        const _tScope = require('./transientCooldownScope');
+        const _tVerdict = _tScope.evaluate({
+          cached,
+          currentModel: _currentAttemptModel,
+          env: process.env,
+        });
+        if (_tVerdict.action === 'bypass') {
+          try {
+            require('./routeDecisionStore').recordCooldownScope({
+              turnId: options.__khyTurnId || null,
+              scopeField: _tVerdict.scopeField,
+              reason: _tVerdict.reason,
+              errorType: String(cached.errorType || ''),
+              cachedModel: _tVerdict.cachedModel,
+              currentModel: _tVerdict.currentModel,
+            });
+          } catch {
+            /* 样本落盘 fail-soft */
+          }
+          emitStatus(
+            `${adapterDisplayName} 放行真实尝试（${cached.errorType} 冷却来自 ${_tVerdict.cachedModel || '其它 scope'}，不连坐当前尝试）`,
           );
           return null;
         }
@@ -5018,6 +5294,7 @@ const AIGatewayGenerateMethod = {
     // [181] 二期:环境级跳过状态袋(policyOn=回滚面;floor=本证据窗口;announced=单次宣布)。
     const _envGuard = { policyOn: options.fallbackOwnership !== false, localKeys: this._localAdapters, armed: false, floor: 0, announced: false };
     let _adapterIdx = 0;
+    let _retryableFailoverCount = 0;
     cascadeLoop: while (true) {
       if (process.env.KHY_DEBUG_TOOLS === '1') {
         console.error(
@@ -5057,6 +5334,7 @@ const AIGatewayGenerateMethod = {
         const entry = orderedAdapters[_adapterIdx];
         // 本通道上游调用起点(排除排队/限流等待),供成功延迟 EWMA。
         let _attemptStartedAt = 0;
+    let _attemptAbortInfo = null;
         // 硬死线命中:返回 timeout 结构化结果(先于通用 cancelled 分支识别真实原因)。
         if (
           gatewayAbort.signal.aborted &&
@@ -5133,6 +5411,8 @@ const AIGatewayGenerateMethod = {
         // _pickPrimaryCause 会把 virtualSkip 排在实失败之后,不毒化诊断与熔断。
         if (
           strictPreferredOnly &&
+          String(preferredAdapter || '').trim() !== '' &&
+          String(preferredAdapter || '').trim().toLowerCase() !== 'auto' &&
           entry.key !== preferredAdapter &&
           !_delegationDeniedOnPreferred
         ) {
@@ -5579,7 +5859,12 @@ const AIGatewayGenerateMethod = {
               fastCap = Math.max(fastCap, imageSmallTaskCap);
             }
           }
-          fallbackTimeout = Math.min(fallbackTimeout, fastCap);
+          // 通用通道(api/relay/gemini/glm...)没有专属默认，上一步的 60000 会把
+          // 刚抬到 90s 的 genericSmallTaskCap 再压回去 —— fastCap 既是上限也是
+          // 通用通道的目标值；只有带专属默认的通道(claude/codex/cli/本地)才取 min。
+          fallbackTimeout = defaultTimeoutByAdapter[entry.key]
+            ? Math.min(fallbackTimeout, fastCap)
+            : fastCap;
         } else if (isLargeTask) {
           const largeTaskFloor = _parseMs(
             process.env.GATEWAY_LARGE_TASK_ADAPTER_TIMEOUT_MS ||
@@ -5702,6 +5987,10 @@ const AIGatewayGenerateMethod = {
             } catch {
               /* ignore fallback parse errors */
             }
+            // 非 auto 钉选了具体模型：不得跨池换到后备 provider 的默认模型，只留在所选池。
+            if (_keepPinnedModel && poolProvider) {
+              poolProvidersToTry = [poolProvider];
+            }
             // [T-049] 池级级联候选:以上「主池 + env fallback」是今日行为,逐字节保留;
             // 门控 KHY_API_POOL_CASCADE 默认开时,按池健康枚举追加可用池有序清单
             // (判据单一真源 cliFailureEnvelope.enumerateUsableApiPools,与失败信封共用,
@@ -5713,6 +6002,9 @@ const AIGatewayGenerateMethod = {
               entry.key === 'api' &&
               !strictPreferredOnly &&
               !userPinnedAdapter &&
+              !_keepPinnedModel &&
+              // 显式模型钉选（含 auto + env GATEWAY_PREFERRED_MODEL）不跨池换 provider。
+              !_explicitModelPinFromPreferred &&
               _isFlagEnabled('KHY_API_POOL_CASCADE', process.env);
             const _legacyPoolCandidateCount = poolProvidersToTry.length;
             if (_poolCascadeOn) {
@@ -5736,7 +6028,7 @@ const AIGatewayGenerateMethod = {
             // [T-049] 真实尝试过的池有序清单:换池播报与耗尽播报只列实际撞过的池(零编造)。
             const _attemptedPoolProviders = [];
             // Try each pool provider in order (primary first, then fallbacks)
-            for (let pIdx = 0; pIdx < poolProvidersToTry.length; pIdx++) {
+            poolLoop: for (let pIdx = 0; pIdx < poolProvidersToTry.length; pIdx++) {
               poolProvider = poolProvidersToTry[pIdx];
               const hasDirectFamilyCredential = Boolean(
                 requestContext.profileId && adapterOptions.apiKey && adapterOptions.apiEndpoint
@@ -5752,7 +6044,7 @@ const AIGatewayGenerateMethod = {
                 continue;
               }
               // 回退到后备 provider 时，自动切换模型为后备 provider 的默认模型
-              if (pIdx > 0) {
+              if (pIdx > 0 && !_keepPinnedModel) {
                 const fbDefaultModel = _defaultModelForApiPoolProvider(poolProvider);
                 // [T-056] 取不到默认模型时绝不静默复用旧 composite:旧复合串的模型段属于
                 // **上一个**池,原样发到新池端点即「把不是这个池的模型发给这个池」
@@ -5838,6 +6130,14 @@ const AIGatewayGenerateMethod = {
                 const freshCandidates = candidates.filter((c) => !attemptedPoolKeyIds.has(c.keyId));
                 if (freshCandidates.length > 0) {
                   candidates = freshCandidates;
+                } else {
+                  // 没有未尝试的 key：绝不把同一把 key 再打一遍。旧行为在单 key 池上
+                  // 会把同一个 400/401/429 重放 3–6 次（2026-12-15 实测），既慢又掩盖
+                  // 真因。退出池循环，把「是否退避重试」交给外层 attempt 预算。
+                  emitStatus(
+                    `池 ${poolProvider} 已无未尝试的 key，退出同池重试（交给外层退避）`
+                  );
+                  break;
                 }
 
                 const selected = keySelector.selectCandidate(candidates, {
@@ -6143,7 +6443,17 @@ const AIGatewayGenerateMethod = {
                     try {
                       const latencyStore = require('./routeLatencyStore');
                       const elapsed = Date.now() - startTime;
-                      setImmediate(() => latencyStore.record(`adapter:${entry.key}`, elapsed));
+                      // 同上:fail-soft 必须覆盖 setImmediate 内部,遥测异常绝不外逃。
+                      if (typeof latencyStore.record === 'function') {
+                        const _rec = latencyStore.record.bind(latencyStore);
+                        setImmediate(() => {
+                          try {
+                            _rec(`adapter:${entry.key}`, elapsed);
+                          } catch {
+                            /* 延迟遥测 fail-soft */
+                          }
+                        });
+                      }
                     } catch {
                       /* 延迟遥测 fail-soft */
                     }
@@ -6167,6 +6477,7 @@ const AIGatewayGenerateMethod = {
                       success: true,
                       content: result.content,
                       thinking: result.thinking || null,
+                      ...require('./adapters/_reasoningExtract').reasoningResultFields(result),
                       provider: canonicalProvider,
                       providerDisplay,
                       adapter: result.adapter,
@@ -6244,6 +6555,24 @@ const AIGatewayGenerateMethod = {
                     poolProvider,
                     endpoint: picked.endpoint || '',
                   });
+                  // 发送前预校验（如池↔模型不匹配）判定的确定性配置错误：
+                  // 不换 Provider、不重试，直接把明确错误交给用户。
+                  if (result.noCascade === true) {
+                    return finishResult(
+                      {
+                        success: false,
+                        content: result.content || resolvedErrMsg || 'request rejected before sending',
+                        provider: 'none',
+                        adapter: 'none',
+                        preferredAdapter,
+                        actualAdapter: entry.key,
+                        attempts: allAttempts,
+                        errorType: errType,
+                        poolModelIssue: result.poolModelIssue || null,
+                      },
+                      { error: resolvedErrMsg || 'request rejected before sending' }
+                    );
+                  }
                   _maybeBoostRetryBudgetForNetworkJitter(errType, resolvedErrMsg, sc, entry.key);
                   await _recordAdapterFailureWithAttachment(entry.key, errType, resolvedErrMsg);
                   if (
@@ -6291,6 +6620,18 @@ const AIGatewayGenerateMethod = {
                           failedPreferredReason || resolvedErrMsg || 'preferred adapter failed',
                       }
                     );
+                  }
+                  // 模型级错误与 key 无关：换 key 不能修复（模型不在池/协议不匹配/参数被拒），
+                  // 立即退出同池重试，避免单 key 池把同一个 400/404 重打 3–6 次。
+                  // 2026-12-15 实测：cc_switch_c_222383dba8:tierflow 被同一个 key 重试 3 次，
+                  // 最终报 retry_budget_exceeded，掩盖了真正的「模型不属于该池」。
+                  if (
+                    ['model_not_found', 'bad_request', 'unsupported', 'config', 'token_format'].includes(
+                      String(errType || '').toLowerCase()
+                    )
+                  ) {
+                    // 退出**池循环**，不只是当前 key 循环：换池也修不了模型级错误。
+                    break poolLoop;
                   }
                   // 上游 5xx 快速切池:server_error 属「换通道比重试同通道更有价值」的错误类别 ——
                   // 同池换 key 重试大概率仍 5xx,原地重试只会耗尽整体预算。break 内层 key 循环,
@@ -6800,6 +7141,9 @@ const AIGatewayGenerateMethod = {
               if (firstByte) {
                 firstByte.stop();
               }
+              _attemptAbortInfo = attemptAbort.signal.aborted
+                ? { aborted: true, reason: normalizeAbortReason(attemptAbort.signal.reason || '') }
+                : null;
               attemptAbort.cleanup();
               attemptLanguageMismatch = languageChunkGate?.mismatchInfo || null;
               languageChunkGate = null;
@@ -7130,7 +7474,19 @@ const AIGatewayGenerateMethod = {
               try {
                 const latencyStore = require('./routeLatencyStore');
                 const elapsed = Date.now() - startTime;
-                setImmediate(() => latencyStore.record(`adapter:${entry.key}`, elapsed));
+                // fail-soft 必须覆盖到 setImmediate 内部:此前 record 在 try/catch
+                // 之外执行,遥测叶缺失/抛错时异常直接炸掉进程(uncaught in immediate),
+                // 「延迟遥测 fail-soft」契约形同虚设。
+                if (typeof latencyStore.record === 'function') {
+                  const _rec = latencyStore.record.bind(latencyStore);
+                  setImmediate(() => {
+                    try {
+                      _rec(`adapter:${entry.key}`, elapsed);
+                    } catch {
+                      /* 延迟遥测 fail-soft */
+                    }
+                  });
+                }
               } catch {
                 /* 延迟遥测 fail-soft */
               }
@@ -7221,6 +7577,7 @@ const AIGatewayGenerateMethod = {
                 success: true,
                 content: result.content,
                 thinking: result.thinking || null,
+                ...require('./adapters/_reasoningExtract').reasoningResultFields(result),
                 provider: result.provider,
                 adapter: result.adapter,
                 preferredAdapter,
@@ -7282,11 +7639,34 @@ const AIGatewayGenerateMethod = {
 
             // Not success but no exception — extract error info if present
             const resolvedErrMsg = _extractResultErrorMessage(result);
-            const errType = _resolveResultErrorType(
+            let errType = _resolveResultErrorType(
               result.statusCode,
               resolvedErrMsg,
               result.errorType
             );
+            const _attemptElapsedMs = _attemptStartedAt > 0 ? Date.now() - _attemptStartedAt : 0;
+            const _fo = require('./gatewayFailoverPolicy').planRetryableFailover({
+              errorType: errType,
+              statusCode: result.statusCode,
+              message: resolvedErrMsg,
+              abortInfo: _attemptAbortInfo,
+              abortReason: _attemptAbortInfo && _attemptAbortInfo.reason,
+              externalAborted: !!(externalAbortSignal && externalAbortSignal.aborted),
+              entryKey: entry.key,
+              failoverCount: _retryableFailoverCount,
+              orderedAdapters,
+              adapterIdx: _adapterIdx,
+              triedKeys: _triedAdapters,
+              elapsedMs: _attemptElapsedMs,
+              nextModel: options.model || '',
+            });
+            if (_fo.userCancelled) {
+              return finishResult(
+                buildCancelledResult((_attemptAbortInfo && _attemptAbortInfo.reason) || 'Interrupted by user'),
+                { error: 'Cancelled by user' }
+              );
+            }
+            if (_fo.gatewayErrorType) errType = _fo.gatewayErrorType;
             // OPS-MAN-164:视觉→OCR 兜底成功时,视觉池 404 是次级噪音 → 人话化(门关/非兜底/非视觉池逐字节回退)。
             let _failStatus3202 = `${entry.adapter.getStatus().name} 失败: ${resolvedErrMsg}`;
             try {
@@ -7309,6 +7689,8 @@ const AIGatewayGenerateMethod = {
               error: resolvedErrMsg,
               statusCode: result.statusCode,
               errorType: errType,
+              taskErrorClass: _fo.classification.code,
+              elapsedMs: _attemptElapsedMs,
               // [T-056] 失败归因:实际发出的模型串(适配器自报的裸名优先,否则本轮路由串)。
               // api 条目无池 key 时也走这里,信封照样能点名模型(池/端点为空则只说模型)。
               model: result.model || _currentAttemptModel,
@@ -7402,6 +7784,12 @@ const AIGatewayGenerateMethod = {
               failedPreferredReason = resolvedErrMsg || 'preferred adapter failed';
             }
             if (strictPreferredOnly && entry.key === preferredAdapter) {
+              if (_fo.allowFailover) {
+                strictPreferredOnly = false;
+                _retryableFailoverCount += 1;
+                emitStatus(_fo.notice);
+                break;
+              }
               if (_maybeRelaxStrictPreferredOnFailure(entry.key, errType, resolvedErrMsg)) {
                 continue;
               }
@@ -7442,17 +7830,51 @@ const AIGatewayGenerateMethod = {
                   entry.key
                 )
               );
-              const baseDelay = _rateLimitBackoffMs(
-                errType,
-                attempt,
-                errType === 'rate_limit' ? 3000 : 1200
-              );
+              // Respect server Retry-After surfaced on the failure result — same
+              // policy as the thrown path below (parseRetryAfter(err)). Adapters
+              // like apiAdapter attach responseHeaders['retry-after'] to 429
+              // results; ignoring it here meant the gateway-level retry hammered
+              // the upstream on local backoff alone.
+              const serverDelay = _parseResultRetryAfterMs(result);
+              const baseDelay =
+                serverDelay > 0
+                  ? serverDelay
+                  : _rateLimitBackoffMs(
+                      errType,
+                      attempt,
+                      errType === 'rate_limit' ? 3000 : 1200
+                    );
               const jitter = Math.random() * baseDelay * 0.5;
               const budgetExceeded = await waitWithRetryDelayBudget(baseDelay + jitter);
               if (budgetExceeded) {
                 return budgetExceeded;
               }
               continue;
+            }
+            if (_fo.stopForLimit) {
+              return finishResult(
+                {
+                  success: false,
+                  content: _prependFailureReason(
+                    `故障转移已达上限 ${require('./gatewayFailoverPolicy').MAX_FAILOVER} 次: ${resolvedErrMsg}`,
+                    allAttempts,
+                    6
+                  ),
+                  provider: 'none',
+                  adapter: 'none',
+                  preferredAdapter,
+                  actualAdapter: firstTriedAdapter,
+                  fallbackReason: resolvedErrMsg || 'failover limit reached',
+                  attempts: allAttempts,
+                  errorType: errType,
+                },
+                { error: resolvedErrMsg || 'failover limit reached' }
+              );
+            }
+            if (_fo.allowFailover) {
+              _retryableFailoverCount += 1;
+              emitStatus(_fo.notice);
+              break;
             }
 
             // Notify caller about fallback (don't silently switch)
@@ -7512,7 +7934,29 @@ const AIGatewayGenerateMethod = {
               });
             }
             const status = err.status || err.statusCode || err.response?.status;
-            const errorType = classifyError(status, err.message);
+            const _attemptElapsedMsT = _attemptStartedAt > 0 ? Date.now() - _attemptStartedAt : 0;
+            const _fo = require('./gatewayFailoverPolicy').planRetryableFailover({
+              errorType: classifyError(status, err.message),
+              statusCode: status,
+              message: err.message,
+              abortInfo: _attemptAbortInfo,
+              abortReason: _attemptAbortInfo && _attemptAbortInfo.reason,
+              externalAborted: !!(externalAbortSignal && externalAbortSignal.aborted),
+              entryKey: entry.key,
+              failoverCount: _retryableFailoverCount,
+              orderedAdapters,
+              adapterIdx: _adapterIdx,
+              triedKeys: _triedAdapters,
+              elapsedMs: _attemptElapsedMsT,
+              nextModel: options.model || '',
+            });
+            if (_fo.userCancelled) {
+              return finishResult(
+                buildCancelledResult((_attemptAbortInfo && _attemptAbortInfo.reason) || err.message || 'Interrupted by user'),
+                { error: 'Cancelled by user' }
+              );
+            }
+            const errorType = _fo.gatewayErrorType || classifyError(status, err.message);
             emitStatus(`${entry.adapter.getStatus().name} 错误: ${err.message || '未知错误'}`);
 
             allAttempts.push({
@@ -7522,6 +7966,8 @@ const AIGatewayGenerateMethod = {
               error: err.message,
               statusCode: status,
               errorType,
+              taskErrorClass: _fo.classification.code,
+              elapsedMs: _attemptElapsedMsT,
             });
             _maybeBoostRetryBudgetForNetworkJitter(errorType, err.message, status, entry.key);
             await _recordAdapterFailureWithAttachment(
@@ -7615,6 +8061,12 @@ const AIGatewayGenerateMethod = {
               failedPreferredReason = err.message || 'preferred adapter failed';
             }
             if (strictPreferredOnly && entry.key === preferredAdapter) {
+              if (_fo.allowFailover) {
+                strictPreferredOnly = false;
+                _retryableFailoverCount += 1;
+                emitStatus(_fo.notice);
+                break;
+              }
               if (_maybeRelaxStrictPreferredOnFailure(entry.key, errorType, err.message)) {
                 continue;
               }
@@ -7690,6 +8142,32 @@ const AIGatewayGenerateMethod = {
                 return budgetExceeded;
               }
               continue; // retry same adapter
+            }
+
+            if (_fo.stopForLimit) {
+              return finishResult(
+                {
+                  success: false,
+                  content: _prependFailureReason(
+                    `故障转移已达上限 ${require('./gatewayFailoverPolicy').MAX_FAILOVER} 次: ${err.message || 'unknown'}`,
+                    allAttempts,
+                    6
+                  ),
+                  provider: 'none',
+                  adapter: 'none',
+                  preferredAdapter,
+                  actualAdapter: firstTriedAdapter,
+                  fallbackReason: err.message || 'failover limit reached',
+                  attempts: allAttempts,
+                  errorType,
+                },
+                { error: err.message || 'failover limit reached' }
+              );
+            }
+            if (_fo.allowFailover) {
+              _retryableFailoverCount += 1;
+              emitStatus(_fo.notice);
+              break;
             }
 
             // Notify caller about fallback (don't silently switch)

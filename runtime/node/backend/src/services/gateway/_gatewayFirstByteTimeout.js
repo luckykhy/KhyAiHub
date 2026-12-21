@@ -121,8 +121,8 @@ function isFirstByteProgressChunk(chunk) {
   if (type === 'text') {
     return hasText(chunk.text);
   }
-  if (type === 'thinking') {
-    return hasText(chunk.text) || hasText(chunk.thinking);
+  if (type === 'thinking' || type === 'reasoning_delta') {
+    return hasText(chunk.text) || hasText(chunk.thinking) || hasText(chunk.reasoning);
   }
   if (type === 'tool_use' || type === 'tool_use_end') {
     return !!(

@@ -451,4 +451,27 @@ function applyPreferredPolicy(ctx) {
     return { handled: false };
 }
 
-module.exports = { applyPreferredPolicy };
+/**
+ * 计算本轮是否「只留在钉选通道内」。
+ *
+ * 2026-12-15 修复：旧代码 `options.strictPreferred === false ? false : strictPreferredByEnv`
+ * 只在调用方**显式关闭**时生效；调用方显式要求 strictPreferred:true 时，仍会被 env 的
+ * GATEWAY_PREFERRED_STRICT=false 盖掉，于是 proxyServer / 子代理钉的模型一旦失败就会
+ * 级联到别的供应商（实测：钉 vectide 失败后继续打 claude/kiro/trae，最后报一条与本请求
+ * 无关的错误）。契约：用户显式钉选绝不擅自换道；只有未表态时才由 env 决定。
+ *
+ * @param {object} options 请求选项
+ * @param {boolean} strictPreferredByEnv env 默认值
+ * @returns {boolean}
+ */
+function resolveStrictPreferredOnly(options = {}, strictPreferredByEnv = false) {
+  if (options && options.strictPreferred === true) {
+    return true;
+  }
+  if (options && options.strictPreferred === false) {
+    return false;
+  }
+  return !!strictPreferredByEnv;
+}
+
+module.exports = { applyPreferredPolicy, resolveStrictPreferredOnly };

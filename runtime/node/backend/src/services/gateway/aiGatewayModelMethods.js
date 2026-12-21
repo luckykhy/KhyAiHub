@@ -552,6 +552,106 @@ const AIGatewayModelMethods = {
       }
     }
 
+    // 0. 显式钉选的模型在 auto 档下也必须生效（2026-12-15 修复）。
+    // 旧行为：GATEWAY_PREFERRED_ADAPTER=auto 时下面的步骤 1 直接跳过，于是
+    // GATEWAY_PREFERRED_MODEL 被静默丢弃——请求落到 api 适配器的静态默认模型
+    // （opencode zen 免费档），而用户在 .env 里钉的是另一个池/模型。实测：钉
+    // `opencode-zen:longcat-2.5-preview-free`，实际发出的是 `mimo-v2.6-flash-free`；
+    // 两者一个 400 Model unavailable、一个 429 免费额度耗尽，但「配置说 A、请求发 B」
+    // 让所有诊断都指错方向。这里把钉选模型解析成「通道 + 模型」：
+    //   · 已知适配器前缀（claude:/codex:…）→ 该适配器；
+    //   · provider:model / api:pool:model（池路由）→ api 适配器，由 apiAdapter 解析池。
+    // 解析失败/未注册 → 不介入，逐字节回退既有选路。
+    const explicitPreferredModel = String(
+      options.preferredModel || process.env.GATEWAY_PREFERRED_MODEL || ''
+    ).trim();
+    if (explicitPreferredModel) {
+      try {
+        const { parseAdapterScopedModel } = require('./modelRouter');
+        const parsed = parseAdapterScopedModel(explicitPreferredModel);
+        const registered = parsed.explicitAdapter
+          ? this._adapters.find((a) => a.key === parsed.adapterKey && a.enabled)
+          : null;
+        if (registered && parsed.modelId) {
+          return {
+            adapter: registered.key,
+            model: parsed.modelId,
+            reason: 'preferred_model_adapter',
+          };
+        }
+      } catch {
+        /* router unavailable → fall through to pool routing below */
+      }
+      if (/^[^:\/]+[:/].+/.test(explicitPreferredModel)) {
+        const apiEntry = this._adapters.find((a) => a.key === 'api' && a.enabled && a.available);
+        if (apiEntry) {
+          return {
+            adapter: 'api',
+            model: explicitPreferredModel,
+            reason: 'preferred_model_pool',
+          };
+        }
+      }
+      // 0b. 裸模型名（无 adapter/pool 前缀）：此前直接落到下方 priority_order，
+      // 用户钉选的模型被静默换成渠道默认模型。实测 2026-12-15：桌面/`.env` 钉
+      // `muse-ember-1.1-free`，auto 返回 priority_order（model=null），实际请求
+      // `commandcode:deepseek/deepseek-v4.1-flash`，界面上下文仍显示 muse。
+      // 这里不再丢弃钉选：
+      //   · 路由表命中（GATEWAY_MODEL_ROUTE_MAP / PROXY_MODEL_ROUTE_MAP）→ 用它的
+      //     adapter/model（如 zen 免费模型 → api:opencode-zen:<model>）；
+      //   · 否则交给 api 适配器原样携带模型名，由 apiKeyPool/multiFreeService 的
+      //     模型匹配排序挑出真正登记它的池（不会替换模型名）。
+      // 非裸名（上面已处理）不进入本分支，behavior 不变。
+      if (!/[:/]/.test(explicitPreferredModel)) {
+        // 只在本轮没有指定「具体适配器」时交给 api：显式钉了 ollama/claude/
+        // codex 等具体通道时，裸模型名应由该通道自己解析（步骤 1 的
+        // user_preference），不能被这里改道到 api。
+        const _adapterPref = String(
+          options.preferredAdapter !== undefined
+            ? options.preferredAdapter
+            : process.env.GATEWAY_PREFERRED_ADAPTER || ''
+        )
+          .trim()
+          .toLowerCase();
+        const _apiCanOwnBare = !_adapterPref || _adapterPref === 'auto' || _adapterPref === 'api';
+        if (_apiCanOwnBare) {
+          try {
+            const { resolveModelRoute } = require('./modelRouter');
+            const route = resolveModelRoute({ model: explicitPreferredModel });
+            const meta = route && route.metadata;
+            if (
+              route &&
+              route.adapterKey &&
+              route.modelId &&
+              meta &&
+              meta.source === 'route-map'
+            ) {
+              const entry = this._adapters.find(
+                (a) => a.key === route.adapterKey && a.enabled
+              );
+              if (entry) {
+                return {
+                  adapter: entry.key,
+                  model: route.modelId,
+                  reason: 'preferred_model_route',
+                };
+              }
+            }
+          } catch {
+            /* router unavailable → fall through to api passthrough */
+          }
+          const apiEntry = this._adapters.find((a) => a.key === 'api' && a.enabled && a.available);
+          if (apiEntry) {
+            return {
+              adapter: 'api',
+              model: explicitPreferredModel,
+              reason: 'preferred_model_bare',
+            };
+          }
+        }
+      }
+    }
+
     const healthRankedAdapters = this._orderAdaptersByDefaultRoutePreference(this._adapters, {
       ...options,
       taskType,
@@ -1167,6 +1267,12 @@ const AIGatewayModelMethods = {
       if (!rec || !rec.adapter) {
         return null;
       }
+      // 旧记忆若还钉在已被 HTTP 池覆盖的本地 CLI 行（commandcode/<model>），
+      // 不能再送回外部智能体委派审批——同一模型直连 api 池（2026-12-17）。
+      const coveredPool = require('./delegationGate').coveredHttpPoolForCli(rec.adapter);
+      if (coveredPool) {
+        return this._getCoveredCliPoolActiveAdapter(rec, coveredPool);
+      }
       const entry = this._adapters.find((a) => a.key === rec.adapter && a.enabled);
       if (!entry) {
         return null;
@@ -1181,6 +1287,50 @@ const AIGatewayModelMethods = {
       }
       status.key = entry.key;
       status.activeModel = rec.model || status.activeModel || null;
+      status.modelSource = 'lastVerified';
+      return status;
+    } catch {
+      return null;
+    }
+  },
+
+  _getCoveredCliPoolActiveAdapter(rec, poolKey) {
+    try {
+      const pool = require('../apiKeyPool');
+      pool.init();
+      if (!pool.hasAvailableKeys(poolKey)) {
+        return null;
+      }
+      const entry = this._adapters.find((a) => a.key === 'api' && a.enabled);
+      if (!entry || !entry.adapter) {
+        return null;
+      }
+      const detected = entry.adapter.detect();
+      if (!detected || typeof detected.then === 'function') {
+        return null;
+      }
+      const status = entry.adapter.getStatus();
+      if (!status || status.available === false) {
+        return null;
+      }
+      let model = String(rec.model || '').trim();
+      if (!model || /^api:/.test(model)) {
+        return null;
+      }
+      // 本地 CLI 的 /models?view=client 给免费档模型加 :free 后缀（如
+      // meituan/LongCat-2.0:free），HTTP 池远端清单登记的是裸名。只有池的静态
+      // 清单里不含该 :free 名时才剥后缀，避免改坏真实带 :free 的模型名。
+      if (/:free$/i.test(model)) {
+        const registry = require('../customProviderRegistry');
+        const provider =
+          registry && typeof registry.getProvider === 'function' ? registry.getProvider(poolKey) : null;
+        const known = provider && Array.isArray(provider.models) ? provider.models : [];
+        if (!known.includes(model)) {
+          model = model.slice(0, -5);
+        }
+      }
+      status.key = entry.key;
+      status.activeModel = `api:${poolKey}:${model}`;
       status.modelSource = 'lastVerified';
       return status;
     } catch {
