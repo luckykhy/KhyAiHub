@@ -1,6 +1,6 @@
 {
   "$note": "发布源卫生豁免：只允许 具体文件 + 完整匹配值，禁止整目录/整模式豁免（会掩未来的泄漏）。每条须带 reason 与到期复核。",
-  "updated": "2026-12-12",
+  "updated": "2026-12-21",
   "exemptions": [
     {
       "file": "scripts/tests/releaseHygiene.test.js",
@@ -757,6 +757,12 @@
       "match": "d7b82c69ead30ebb6d7a9f35adb030a2425e3759d55ad4031ed3b596d858b29b",
       "reason": "验收证据 md 的站点构建孪生中的 APK 或签名证书 SHA-256（公开校验值，非密钥）",
       "until": "2027-12-12"
+    },
+    {
+      "file": "runtime/node/backend/src/services/apiTest/apiTestStore.test.js",
+      "match": "sk-1234567890abcdef",
+      "reason": "API 测试脱敏用例的假密钥夹具（验证 sk- 形态被遮掉）",
+      "until": "2027-12-21"
     }
   ],
   "symlinks": []
