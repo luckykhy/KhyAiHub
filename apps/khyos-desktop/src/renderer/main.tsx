@@ -9,6 +9,12 @@ import './i18n'
 // monacoSetup 不再在这里引入：Monaco 只服务两个 lazy 入口（工作台 / 侧栏编辑态），
 // 首屏引入等于把 ~4MB 内核钉死在入口 chunk（[DESIGN-ARCH-210] M1）。
 import './theme/globals.css'
+// 侧栏视觉层：必须排在 globals.css 之后 —— 后者里的手写工具类（.bg-sidebar /
+// .h-10 / .space-y-1 …）是 unlayered 规则，同层叠下只有更靠后的规则能盖住。
+import './theme/sidebar-refine.css'
+// 对话页玻璃拟态皮肤：转写区 / 气泡 / 失败卡 / 输入区 / 发送键。
+// 同样必须排在 globals.css 之后（它盖的是手写工具类铺出来的底色与描边）。
+import './theme/glass-chat.css'
 import { loadBackground } from './theme/background'
 
 // 首帧计时基准：脚本开始执行 → React 首次绘制完成。只用于诊断，不参与逻辑。

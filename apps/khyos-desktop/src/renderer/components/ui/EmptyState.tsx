@@ -1,8 +1,10 @@
 // khy-canary: Khy-20261102-321-54JC3FPS
 import type { ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from './Icon'
+import { BrandMark } from './BrandMark'
+import { orderQuickActions, pickWelcomeLine, resolveTimeSlot } from './welcomeCopy'
 import { chooseModel, groupByProvider, useModelCatalog, useSelectedModel, refreshModelCatalog, type ModelOption } from '../../utils/useModelCatalog'
 import { useAppDispatch } from '../../state/store'
 import { addToast } from '../../state/toastSlice'
@@ -49,14 +51,16 @@ export interface QuickAction {
   toAutomations?: boolean
 }
 
-// ZCode 首页真源快捷动作（对齐首页 4 卡 + 代码审查/文档生成 两张补充卡）。
+// Khy AIHub 首页快捷动作。标签用「场景短语」而不是功能名（写周报 / 修个报错 /
+// 过一遍代码），点击行为与预设 prompt 保持不变：有 prompt → 填入 composer；
+// toAutomations → 跳自动化页。展示顺序由 welcomeCopy 的时段规则决定。
 export const QUICK_ACTIONS: QuickAction[] = [
-  { id: 'report', icon: 'report', label: '周报总结', prompt: '总结本周工作进展：已完成 / 进行中 / 下周计划 / 风险与依赖，附关键数据与结论。' },
-  { id: 'bugfix', icon: 'bug', label: '报错修复', prompt: '粘贴报错信息或日志，我来定位根因并给出最小修复：' },
-  { id: 'ppt', icon: 'ppt', label: 'PPT 制作', prompt: '生成一份 PPT：主题 / 受众 / 页数 / 风格：' },
-  { id: 'review', icon: 'review', label: '代码审查', prompt: '审查以下代码，按「正确性 / 可读性 / 性能 / 安全」分级列出问题与改进建议，附修复示例：' },
-  { id: 'doc', icon: 'doc', label: '文档生成', prompt: '为以下内容生成文档（README / API / 使用指南），说明目标读者与侧重：' },
-  { id: 'idle', icon: 'idle', label: '闲时任务', toAutomations: true },
+  { id: 'report', icon: 'report', label: '写周报', prompt: '总结本周工作进展：已完成 / 进行中 / 下周计划 / 风险与依赖，附关键数据与结论。' },
+  { id: 'bugfix', icon: 'bug', label: '修个报错', prompt: '粘贴报错信息或日志，我来定位根因并给出最小修复：' },
+  { id: 'ppt', icon: 'ppt', label: '做份 PPT', prompt: '生成一份 PPT：主题 / 受众 / 页数 / 风格：' },
+  { id: 'review', icon: 'review', label: '过一遍代码', prompt: '审查以下代码，按「正确性 / 可读性 / 性能 / 安全」分级列出问题与改进建议，附修复示例：' },
+  { id: 'doc', icon: 'doc', label: '补个文档', prompt: '为以下内容生成文档（README / API / 使用指南），说明目标读者与侧重：' },
+  { id: 'idle', icon: 'idle', label: '挂个闲时任务', toAutomations: true },
 ]
 
 export function ChatEmptyState({
@@ -83,16 +87,23 @@ export function ChatEmptyState({
   const catalog = useModelCatalog()
   const selectedId = useSelectedModel()
   const needsModelPrompt = !catalog.loading && !selectedId
-  const hour = new Date().getHours()
-  const textGreeting =
-    greeting ?? (
-      hour < 6 ? '夜深啦，别忘了照顾好自己哦'
-      : hour < 11 ? '早上好呀，新的一天开始啦'
-      : hour < 13 ? '中午好呀，要不要先休息一下'
-      : hour < 18 ? '下午好呀，接下来交给我吧'
-      : '晚上好呀，今天辛苦啦'
-    )
-  const textSubtitle = subtitle ?? '有什么想让我帮忙的吗？我可以帮你编写代码、调试问题、重构项目。'
+  // 欢迎页文案：每次挂载抽一次，避免同一会话内重渲染导致问候语跳动。
+  // 时段与文案都从 welcomeCopy 数据文件取，运营改文案不需要动组件。
+  const [now] = useState(() => new Date())
+  const [slot] = useState(() => resolveTimeSlot(now))
+  const [welcome] = useState(() => pickWelcomeLine(slot, now))
+  const textGreeting = greeting ?? welcome.main
+  const textSubtitle = subtitle ?? welcome.sub
+  // 胶囊顺序按时段推荐；未知 id 追加在末尾，保证新增动作不会被静默丢掉。
+  const orderedActions = useMemo(() => {
+    const order = orderQuickActions(slot, now)
+    const byId = new Map(QUICK_ACTIONS.map((action) => [action.id, action]))
+    const ordered = order
+      .map((id) => byId.get(id))
+      .filter((action): action is QuickAction => Boolean(action))
+    const rest = QUICK_ACTIONS.filter((action) => !order.includes(action.id))
+    return [...ordered, ...rest]
+  }, [slot, now])
   const handleCard = (action: QuickAction) => {
     if (action.toAutomations) {
       window.location.hash = '#/automations'
@@ -104,24 +115,23 @@ export function ChatEmptyState({
     }
   }
 
-  // P2-10：快捷动作 pill 渲染函数。两组（填入提示词 / 跳转页面）共用同一份
-  // 既有 pill 样式，不另造控件；点击都走 handleCard，交互语义不变。跳转类
-  // 尾缀去处提示「→ 自动化」（与侧边导航该路由同词汇），同排也不再被误判
-  // 成「填进输入框」。
+  // 快捷动作 pill：36px 高 / 999px 圆角 / 16px 图标 / 13px 文字。
+  // hover 只做「边框变品牌色 + 4% 品牌底」，不加重动画；两组共用同一份样式
+  // 与同一点击入口（handleCard），交互语义不变。
   const renderActionPill = (item: QuickAction) => (
     <button
       key={item.id}
       onClick={() => handleCard(item)}
-      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card/60 text-xs text-foreground/80 hover:bg-surface-hover hover:border-border-strong hover:text-foreground transition-colors"
+      className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-card/60 px-3.5 text-[13px] text-foreground/80 transition-colors hover:border-brand hover:bg-brand/[0.04] hover:text-foreground"
     >
-      <span className="text-foreground-muted"><Icon name={item.icon} size={14} /></span>
+      <span className="text-foreground-muted"><Icon name={item.icon} size={16} /></span>
       <span className="font-medium">{item.label}</span>
       {item.toAutomations && <span className="text-foreground-muted">→ 自动化</span>}
     </button>
   )
 
   return (
-    <div className="relative flex-1 overflow-auto">
+    <div className="relative flex-1 overflow-auto khy-welcome">
       {/* P1-7：右上角斜杠水印已移除。判据以真源为准（非观感）：
           品牌几何真源 works/brand/khy-brand-geometry.js 的主标是「内核环」
           （四段弧叶 + 菱形内核 + K 形负槽，组件副本见 ui/BrandMark.tsx），
@@ -131,14 +141,23 @@ export function ChatEmptyState({
           品牌装饰，复用 <BrandMark> 并取一眼可辨为刻意标识的透明度；
           契约见 tests/uiEmptyStateWatermark.test.cjs。 */}
 
-      <div className="flex flex-col items-center justify-center h-full min-h-full px-8 py-10 animate-fade-in">
-        <h2 className="text-2xl font-medium text-foreground mb-2">{textGreeting}</h2>
+      <div className="flex flex-col items-center justify-center h-full min-h-full px-8 py-10 animate-fade-in khy-welcome-rise">
+        {/* 品牌签名：BrandMark + 手绘「好运星轨」。弧线与星点由 globals.css
+            的 .khy-welcome-signature 伪元素绘制，不额外增加 DOM，也不引入
+            循环动画 —— 只在页面入场时随内容一起 fade+up。 */}
+        <div className="khy-welcome-signature" aria-hidden="true">
+          <span className="khy-welcome-star" />
+          <BrandMark size={30} className="khy-welcome-mark" />
+        </div>
+        <h2 className="text-[30px] font-bold text-welcome-heading">{textGreeting}</h2>
+        {/* 40px × 3px 品牌色短横线：在主问候与副文案之间建立节奏。 */}
+        <span className="mt-3 mb-3 block h-[3px] w-10 rounded-full bg-brand" aria-hidden="true" />
         {/* P2-10：副标题容器宽度。max-w-sm(384px) 装不下默认副标题单行——
             31 个全角字符 × text-sm(14px) ≈ 434px，中文按字换行被拦腰斩断，
             实测断成「…调试问题、重」/「构项目。」，「重构」拆到两行。放宽到
             max-w-lg(512px)（仍窄于下方输入卡的 560px，视觉同列）留约 5 个
             全角字符的余量，常规窗宽下一行放得下；真窄到必须换行的视口由
-            text-balance 均分两行，不把某个词单独甩出孤儿行。文案未动。 */}
+            text-balance 均分两行，不把某个词单独甩出孤儿行。 */}
         {textSubtitle && (
           <p className="text-sm text-foreground-muted max-w-lg mb-5 text-center text-balance">{textSubtitle}</p>
         )}
@@ -155,24 +174,27 @@ export function ChatEmptyState({
           </div>
         )}
 
-        {/* 输入卡片 — 居中，宽度对齐 ZCode 实测 (~560px)，卡片内含 composer */}
+        {/* 输入卡片 — 居中，宽度 560px；暖色浮起阴影与 20px 圆角由
+            .khy-welcome-composer 在 globals.css 里统一接管，不改 Composer 逻辑。 */}
         {composer && (
-          <div className="w-full max-w-[560px] mb-4">{composer}</div>
+          <div className="khy-welcome-composer w-full max-w-[560px] mb-4">{composer}</div>
         )}
 
-        {/* 快捷动作 — 紧凑 pill 行，单色线性图标，无副文本（ZC-ALIGN-005 E3）。
-            P2-10：按点击后果分两组，同款 pill + 组间距区隔，不另造控件、不改交互：
+        {/* 快捷动作 — 紧凑 pill 行，单色线性图标，无副文本。
+            按点击后果分两组，同款 pill + 组间距区隔，不另造控件、不改交互：
             · 填入提示词组（有 prompt）：点了把预设提示词填进输入框；
             · 跳转页面组（toAutomations）：点了离开当前页去自动化页，pill 尾缀
-              去处提示。外层 gap-4 大于组内 gap-2，两组不会混排成同一排语义。 */}
+              去处提示。外层 gap-4 大于组内 gap-2.5，两组不会混排成同一排语义。
+            顺序由 welcomeCopy 的时段规则决定（深夜优先报错修复/代码审查，
+            工作日上午优先周报/文档）。 */}
         <div className="flex flex-wrap justify-center gap-4">
-          <div className="flex flex-wrap justify-center gap-2">
-            {QUICK_ACTIONS.map((item) =>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            {orderedActions.map((item) =>
               item.toAutomations ? null : renderActionPill(item)
             )}
           </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {QUICK_ACTIONS.filter((item) => item.toAutomations).map(renderActionPill)}
+          <div className="flex flex-wrap justify-center gap-2.5">
+            {orderedActions.filter((item) => item.toAutomations).map(renderActionPill)}
           </div>
         </div>
       </div>

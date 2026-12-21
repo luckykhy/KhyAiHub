@@ -32,7 +32,8 @@ import { APP_BRAND_NAME } from '../../../shared/brand'
 
 // ── Nav structure (mirrors ZCode v3.11.2 a11y s-30/s-42, ZC-ALIGN-003 §1-4) ──
 // Full-screen replacement layout: left nav (~240px) + right content scroll area.
-// Three groups + standalone 引导 + 返回工作区 at top + account row at bottom.
+// Four semantic groups + 返回工作区 at top + account row at bottom.
+// Grouping is purely visual: page ids and deep-link suffixes are unchanged.
 
 interface NavItem {
   id: SettingsNavIconId
@@ -46,16 +47,12 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    id: 'basic',
-    label: '基础设置',
+    id: 'common',
+    label: '通用',
     items: [
       { id: 'general', label: '常规' },
       { id: 'appearance', label: '外观' },
       { id: 'models', label: '模型设置' },
-      { id: 'familyVault', label: '家庭保险库' },
-      { id: 'browser', label: '浏览器控制' },
-      { id: 'cua', label: '电脑控制' },
-      { id: 'remote', label: '移动端远程控制' },
       { id: 'fileAssociation', label: '文件关联' },
     ],
   },
@@ -73,11 +70,22 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'extension',
+    label: '扩展能力',
+    items: [
+      { id: 'familyVault', label: '家庭保险库' },
+      { id: 'browser', label: '浏览器控制' },
+      { id: 'cua', label: '电脑控制' },
+      { id: 'remote', label: '移动端远程控制' },
+    ],
+  },
+  {
     id: 'data',
-    label: '数据与统计',
+    label: '数据',
     items: [
       { id: 'index', label: '索引库' },
       { id: 'usage', label: '使用统计' },
+      { id: 'onboarding', label: '引导' },
     ],
   },
 ]
@@ -96,8 +104,8 @@ const MODEL_SECTIONS: Array<{ id: ModelsSectionId; label: string; hint: string }
 
 // Page metadata: title + subtitle for the right pane header (from a11y s-30)
 const PAGE_META: Record<string, { title: string; subtitle?: string }> = {
-  general: { title: '常规' },
-  appearance: { title: '外观' },
+  general: { title: '常规', subtitle: '控制引导、账号、分支与消息流呈现。' },
+  appearance: { title: '外观', subtitle: '主题、背景、缩放、代码高亮与字体。' },
   models: { title: '模型设置', subtitle: '按对象管理模型链路：Claude Code 槽位路由、Provider 密钥、端点卡片、Agent 应用与网关诊断。' },
   familyVault: { title: '家庭保险库', subtitle: '本机端到端加密的成员 Profile、密钥与每日软预算。云端同步未配置时仅保存在本机。' },
   browser: { title: '浏览器控制', subtitle: '配置内置浏览器的行为与安全策略。' },
@@ -113,7 +121,7 @@ const PAGE_META: Record<string, { title: string; subtitle?: string }> = {
   hooks: { title: '钩子', subtitle: '配置 Agent 生命周期事件的处理逻辑。' },
   index: { title: '索引库', subtitle: '管理代码索引库，用于增强 Agent 的代码理解能力。' },
   usage: { title: '使用统计', subtitle: '查看模型用量与 Token 消耗趋势。' },
-  onboarding: { title: '引导' },
+  onboarding: { title: '引导', subtitle: '重新运行首次引导，或导入已有设置。' },
 }
 
 export function SettingsPage() {
@@ -261,7 +269,7 @@ export function SettingsPage() {
         {/* ── Left navigation ── */}
         {/* 窄窗（<1000px）整栏收成 64px，只留自绘标记：条目文字与分组标题隐藏，
             组间改由细分隔线断开；64px 下按钮宽 48px，刚好容 16px 标记居中。 */}
-        <nav className="w-[240px] flex-shrink-0 border-r border-border flex flex-col overflow-hidden max-[1000px]:w-[64px]">
+        <nav className="w-[240px] flex-shrink-0 border-r border-border bg-sidebar flex flex-col overflow-hidden max-[1000px]:w-[64px]">
           {/* Top: 返回工作区 */}
           <div className="p-3 border-b border-border max-[1000px]:p-2!">
             <button
@@ -278,8 +286,8 @@ export function SettingsPage() {
           {/* Nav groups (scrollable) */}
           <div className="flex-1 overflow-y-auto px-2 py-2">
             {NAV_GROUPS.map((group, groupIndex) => (
-              <div key={group.id} className="mb-3">
-                <div className="px-3 py-1.5 text-xs font-medium text-foreground max-[1000px]:hidden">
+              <div key={group.id} className="mb-5">
+                <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-[0.08em] text-foreground-muted max-[1000px]:hidden">
                   {group.label}
                 </div>
                 {groupIndex > 0 && (
@@ -288,25 +296,19 @@ export function SettingsPage() {
                     className="mx-1 my-2 hidden border-t border-border/60 max-[1000px]:block"
                   />
                 )}
-                {group.items.map((item) => (
-                  <NavButton
-                    key={item.id}
-                    icon={item.id}
-                    label={item.label}
-                    active={activePage === item.id}
-                    onClick={() => setActivePage(item.id)}
-                  />
-                ))}
+                <div className="space-y-0.5">
+                  {group.items.map((item) => (
+                    <NavButton
+                      key={item.id}
+                      icon={item.id}
+                      label={item.label}
+                      active={activePage === item.id}
+                      onClick={() => setActivePage(item.id)}
+                    />
+                  ))}
+                </div>
               </div>
             ))}
-
-            {/* Standalone: 引导 (no group header — ZCode a11y s-25 has none) */}
-            <NavButton
-              icon="onboarding"
-              label="引导"
-              active={activePage === 'onboarding'}
-              onClick={() => setActivePage('onboarding')}
-            />
           </div>
 
           {/* Bottom: account chip + 返回工作区 */}
@@ -340,10 +342,10 @@ export function SettingsPage() {
         {/* ── Right content area ── */}
         <main className="flex-1 overflow-y-auto">
           {/* Page header — centered column so content doesn't hug the left nav */}
-          <div className={`px-8 pt-8 pb-2 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
-            <h1 className="text-xl font-semibold text-foreground">{meta.title}</h1>
+          <div className={`px-8 pt-8 pb-5 mx-auto w-full ${activePage === 'models' || activePage === 'familyVault' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+            <h1 className="text-xl font-bold text-foreground">{meta.title}</h1>
             {meta.subtitle && (
-              <p className="text-sm text-foreground-muted mt-1">{meta.subtitle}</p>
+              <p className="text-xs text-foreground-muted mt-1.5 leading-[1.6] max-w-[560px]">{meta.subtitle}</p>
             )}
           </div>
 
@@ -494,8 +496,8 @@ export function SettingsPage() {
 // 宽度交给父容器的 px-2 + 本项的 w-full：此前写法是 w-full + mx-1 再用内联
 // style width:calc(100% - 8px) 覆盖，w-full 被内联样式吃掉成为死类，且组标题
 // (px-4) 与条目文字 (mx-1 + px-4) 差 4px，同组标题和条目左缘不齐。
-// 激活态：灰底(bg-selected)之上叠一根品牌色指示条——仅靠灰块时当前页定位感
-// 偏弱，指示条随 --color-brand 变蓝后在暗/浅两套主题都能定位（§5.4）。
+// 激活态：低透明度灰底(bg-selected/50) + 左侧 3px 品牌条 + 图标/文字转品牌色。
+// 底与主侧栏的 bg-selected/40 同族，靠 bar 与色彩定位，不再用整圈描边。
 function NavButton({
   icon,
   label,
@@ -513,23 +515,23 @@ function NavButton({
       title={label}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`relative w-full px-3 py-2 text-sm text-left transition-colors duration-150 rounded-lg flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar max-[1000px]:justify-center max-[1000px]:px-0! ${
+      className={`group relative w-full px-3 py-1.5 text-[13px] text-left transition-colors duration-150 rounded-lg flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar max-[1000px]:justify-center max-[1000px]:px-0! ${
         active
-          ? 'bg-selected text-foreground font-medium'
-          : 'text-foreground/70 hover:text-foreground hover:bg-surface-hover'
+          ? 'bg-selected/50 text-brand font-medium'
+          : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
       }`}
     >
       {active && (
         <span
           aria-hidden="true"
-          className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-4 rounded-full bg-brand max-[1000px]:hidden"
+          className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-r-full bg-brand max-[1000px]:hidden"
         />
       )}
       {/* 收窄后没有文字兜底，激活态改由品牌色标记本身提示。 */}
       <SettingsNavIcon
         name={icon}
         size={16}
-        className={`flex-shrink-0 ${active ? 'max-[1000px]:text-brand' : ''}`}
+        className={`flex-shrink-0 ${active ? 'text-brand' : 'text-foreground-subtle group-hover:text-foreground'}`}
       />
       <span className="truncate max-[1000px]:hidden">{label}</span>
     </button>

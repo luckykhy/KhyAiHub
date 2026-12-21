@@ -25,10 +25,10 @@ function FieldRow({ label, description, children }: {
   children: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between py-4 gap-4">
+    <div className="flex items-center justify-between py-3.5 gap-4">
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium text-foreground">{label}</div>
-        <div className="text-xs text-foreground-muted mt-1 leading-relaxed">{description}</div>
+        <div className="text-sm font-semibold text-foreground">{label}</div>
+        <div className="text-xs text-foreground-muted mt-1 leading-[1.6] max-w-[480px]">{description}</div>
       </div>
       {children}
     </div>
@@ -42,9 +42,9 @@ function FieldBlock({ label, description, children }: {
   children: ReactNode
 }) {
   return (
-    <div className="py-4">
-      <div className="text-sm font-medium text-foreground mb-1">{label}</div>
-      <div className="text-xs text-foreground-muted mb-3 leading-relaxed">{description}</div>
+    <div className="py-3.5">
+      <div className="text-sm font-semibold text-foreground mb-1">{label}</div>
+      <div className="text-xs text-foreground-muted mb-3 leading-[1.6] max-w-[480px]">{description}</div>
       {children}
     </div>
   )
@@ -56,7 +56,7 @@ const TEXT_INPUT =
 // 次要按钮（幽灵键）：ActionField / PathField 与「文件关联」页共用。
 // 导出而非复制——四页各抄一份类字符串正是本文件要消灭的漂移。
 export const GHOST_BUTTON =
-  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 border border-card-border text-foreground/70 hover:text-foreground hover:bg-surface-hover active:scale-[0.98] ' +
+  'px-4 py-2 text-sm font-medium rounded-lg transition duration-150 flex-shrink-0 border border-card-border text-foreground/70 hover:text-foreground hover:bg-brand/10 hover:border-brand/40 active:scale-[0.98] ' +
   FOCUS_RING
 
 // 主色按钮（注册类正向动作）与危险按钮（注销类逆向动作）：
@@ -72,9 +72,9 @@ export const DANGER_BUTTON =
 // ── 分区 ──
 export function SettingSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mb-8">
-      <h3 className="text-sm font-medium text-foreground mb-3 px-1">{title}</h3>
-      <div className="bg-card border border-card-border rounded-xl px-5 divide-y divide-card-border">
+    <div className="mb-6">
+      <h3 className="text-[13px] font-semibold text-foreground mb-2.5 px-1">{title}</h3>
+      <div className="bg-card border border-card-border rounded-2xl px-5 divide-y divide-card-border">
         {children}
       </div>
     </div>
@@ -82,8 +82,8 @@ export function SettingSection({ title, children }: { title: string; children: R
 }
 
 // ── 开关 ──
-// 轨道开态用 --color-brand（原为品牌令牌），关态用 foreground/20；
-// 拇指保持 bg-white，在蓝轨道与灰轨道上都有边界。
+// 轨道 40×22、拇指 18，热区经 after 扩到 48×30（保证 ≥24px 触控目标）；
+// 开态走 --color-brand，关态 foreground/20，拇指固定白色在两套底色上都有边界。
 export function ToggleField({ label, description, enabled, onChange, disabled = false }: {
   label: string
   description: string
@@ -97,15 +97,15 @@ export function ToggleField({ label, description, enabled, onChange, disabled = 
         onClick={() => !disabled && onChange(!enabled)}
         aria-label={label}
         disabled={disabled}
-        className={`relative w-11 h-6 rounded-full transition duration-150 flex-shrink-0 cursor-pointer hover:opacity-90 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING} ${
+        className={`relative w-10 h-[22px] rounded-full transition duration-150 flex-shrink-0 cursor-pointer hover:opacity-90 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed after:absolute after:-inset-1 after:rounded-full after:content-[''] ${FOCUS_RING} ${
           enabled ? 'bg-brand' : 'bg-foreground/20'
         }`}
         role="switch"
         aria-checked={enabled}
       >
         <span
-          className={`absolute left-1 top-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${
-            enabled ? 'translate-x-5' : 'translate-x-0'
+          className={`absolute left-[2px] top-[2px] w-[18px] h-[18px] rounded-full bg-white shadow-sm transition-transform duration-150 ${
+            enabled ? 'translate-x-[18px]' : 'translate-x-0'
           }`}
         />
       </button>
@@ -387,11 +387,11 @@ export function TextField({ label, description, value, placeholder, onChange }: 
   const [draft, setDraft] = useState(value)
   useEffect(() => { setDraft(value) }, [value])
   return (
-    <div className="py-4">
+    <div className="py-3.5">
       <div className="flex items-center justify-between gap-4">
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-foreground">{label}</div>
-          <div className="text-xs text-foreground-muted mt-1 leading-relaxed">{description}</div>
+          <div className="text-sm font-semibold text-foreground">{label}</div>
+          <div className="text-xs text-foreground-muted mt-1 leading-[1.6] max-w-[480px]">{description}</div>
         </div>
         <input
           type="text"

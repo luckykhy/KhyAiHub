@@ -149,7 +149,12 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
           <div className="px-5 py-3 text-sm text-destructive">{gitPanelError}</div>
         )}
         {gitPanelCwd && (
-          <div className="py-3 text-xs text-foreground-muted break-all">当前目录：{gitPanelCwd}</div>
+          <div className="py-3 flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
+            <span className="shrink-0">当前目录</span>
+            <code className="font-mono text-[11px] leading-4 px-2 py-0.5 rounded-md bg-input border border-input-border break-all">
+              {gitPanelCwd}
+            </code>
+          </div>
         )}
       </SettingSection>
 
@@ -169,6 +174,20 @@ export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
             onChange('desktopPetEnabled', v)
             window.dispatchEvent(new CustomEvent('khy:pet-enabled', { detail: v }))
           }}
+        />
+        <RadioField
+          label="桌宠位置"
+          description="独立桌面窗：无边框、透明、置顶的小窗，能跑到主窗口之外、被拖到屏幕任何角落，关掉主窗口它也还在。主窗口内：旧的工作区悬浮卡片，只在应用里活动。"
+          value={(settings.desktopPetMode as string) || 'desktop'}
+          onChange={(v) => {
+            onChange('desktopPetMode', v)
+            // 主进程照这个键起停独立窗；AppLayout 照同一份广播决定挂不挂卡片。
+            window.dispatchEvent(new CustomEvent('khy:pet-mode', { detail: v }))
+          }}
+          options={[
+            { value: 'desktop', label: '独立桌面窗' },
+            { value: 'window', label: '主窗口内' },
+          ]}
         />
         <RadioField
           label="桌宠角色"
