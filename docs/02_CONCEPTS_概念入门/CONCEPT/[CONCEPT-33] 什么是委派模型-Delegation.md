@@ -185,9 +185,9 @@ flowchart TB
 
 | 原语 | 落点（仓内路径） | 一句话事实 |
 |------|----------------|-----------|
-| **教** | `runtime/node/backend/src/services/intentGate.js` | `detectTeaching` 判定：**任务动词优先即委派**（有"帮我 / 写一个"这类词就不是教学）；是教学则按 persona > principles > memory 的优先级定档 |
-| **教** | `runtime/node/backend/src/services/teachingService.js` | `captureTeaching` 把教学语句追加到激活同伴的 AgentFS 资产（`persona.md` / `principles.md` / `memory/MEMORY.md`）；**没有激活同伴就 no-op**，绝不自动建同伴 |
-| **教** | `runtime/node/backend/src/cli/aiChatCore.js` | 分流调用点：识别到教学意图就不进工具链，直接记入同伴资产；门控 `KHY_TEACH_GATE` 默认开 |
+| **教** | `runtime/node/backend/src/services/intentGate.js` | `detectTeaching` 判定：**任务动词优先即委派**（有"帮我 / 写一个"这类词就不是教学）；是教学则按 persona > principles > memory 的优先级定档。**身份问答**（"你是那个国家的模型"）与**只有口吻没有内容**（"教你点东西"）一律走普通对话，不记入长期设定（[DESIGN-ARCH-248] 纠偏补丁 v1.0） |
+| **教** | `runtime/node/backend/src/services/teachingService.js` | `captureTeaching` 把教学语句追加到激活同伴的 AgentFS 资产（`persona.md` / `principles.md` / `memory/MEMORY.md`）；**没有激活同伴就 no-op**，绝不自动建同伴；面向用户的确认走 `buildTeachAck`（纯自然语言，不出现同伴 id / 资产文件名 / 命令语法） |
+| **教** | `runtime/node/backend/src/cli/aiChatCore.js` | 分流调用点：识别到教学意图就不进工具链，直接记入同伴资产；门控 `KHY_TEACH_GATE` 默认开。**无可记录对象时不解释内部组件，直接回落普通对话**（不提示命令语法） |
 | **问 / 高危人闸门** | `runtime/node/backend/src/services/domain/system/syscallGateway/approvalRouter.js` | 三级路由：L0 自动放行仅记日志 / L1 问一次 / L2 强制挂起须键入确认串（默认 `YES`）、非交互 fail-closed；裁决附 `reasons[]` 供审计 |
 | **问 / 高危人闸门** | `runtime/node/backend/src/services/domain/system/syscallGateway/index.js` | 单一裁决权威：只能增加拒绝、不能放松既有保护；会话隔离 + 熔断；`KHY_SYSCALL_GATEWAY` 默认开 |
 | **问** | `runtime/node/backend/src/services/domain/system/syscallGateway/resourceClassifier.js` | 分级单一真源：归类不确定一律 L2（保守优先） |
