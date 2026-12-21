@@ -27,6 +27,26 @@ export interface ModelOption {
   // 池占位行（有 key 但拿不到清单）。采集叶打 disabled，这里原样带到渲染层，
   // 绝不让它变成可点入口。
   disabled?: boolean
+  // 该行走本地/外部智能体（cli 委派，发送要过审批）。同名模型在 API 池里也有一份，
+  // 渲染层靠它打标区分——否则用户会把 CLI 行当成 API 行（2026-12-14）。
+  agent?: boolean
+  // 该 API 池行替代的旧本地 CLI 行 id（采集叶同源去重时挂上）。旧持久化选中
+  // 命中别名时直接对到这一行，用户不必重选、也不会继续走 CLI 委派（2026-12-15）。
+  aliases?: string[]
+  // 模型身份单一真源（采集叶 modelIdentity）：resolvedModel = 实际路由送上游的模型，
+  // tier = 能力档（strong/medium/flash/weak）。UI 四处展示与降级判定只读这组字段；
+  // 别名解析失败（resolvedModel 为空）的条目按「不可用」置灰，不回退默认模型。
+  resolvedModel?: string
+  tier?: string
+  identity?: {
+    alias: string
+    displayName: string
+    resolvedModel: string
+    provider: string
+    tier: string
+    contextWindow: number
+    updatedAt: number
+  }
   // 不可选的原因（采集叶原话），渲染层当 tooltip。
   description?: string
 }
@@ -37,12 +57,20 @@ export interface ModelOption {
 // 首项——那会把「探测抖动」误判成「用户改选」。
 const SETTING_KEY = 'selectedModel'
 
+// 按 id 找选项：精确命中优先；否则看该行是否声明 aliases（API 池行替代的旧
+// 本地 CLI 行 id）。别名只用于「旧选中自动归位到直连池行」，不参与猜测模型名。
+function findModelOption(id: string, options: ModelOption[]): ModelOption | undefined {
+  const exact = options.find((o) => o.id === id)
+  if (exact) return exact
+  return options.find((o) => Array.isArray(o.aliases) && o.aliases.includes(id))
+}
+
 // 从全量选项表（终端同源采集叶，或采集为空时的 presets 静态目录）解析某
 // id 的展示标签；未知 id 返回 null（调用方自行兜底为 '选择模型'）。
 // P3-7④ 起 App/ModelSelector 共用，替代 App.tsx 里已删除的 GLM 静态默认名。
 export function getModelOptionLabel(id: string, options: ModelOption[]): string | null {
   if (!id) return null
-  const hit = options.find((o) => o.id === id)
+  const hit = findModelOption(id, options)
   if (hit) return hit.label
   // provider 级 `<provider>/<model>`：未知 model（动态拉取结果不在表里）→
   // 退化为 provider 标签，避免裸 id 字符串泄漏到 UI。
@@ -65,6 +93,8 @@ export function getModelOptionLabel(id: string, options: ModelOption[]): string 
 export interface ModelSelectionState {
   id: string
   known: boolean
+  // 旧 id 经 aliases 归位到 API 池行时带上原 id（仅这种等价迁移会改 id）。
+  migratedFrom?: string
 }
 
 export function reconcileModelSelection(
@@ -72,7 +102,10 @@ export function reconcileModelSelection(
   options: ModelOption[]
 ): ModelSelectionState {
   if (!persistedId) return { id: '', known: false }
-  return { id: persistedId, known: options.some((o) => o.id === persistedId) }
+  if (options.some((o) => o.id === persistedId)) return { id: persistedId, known: true }
+  const aliasHit = options.find((o) => Array.isArray(o.aliases) && o.aliases.includes(persistedId))
+  if (aliasHit) return { id: aliasHit.id, known: true, migratedFrom: persistedId }
+  return { id: persistedId, known: false }
 }
 
 // 把选中态翻译成网关钉选参数。只在选项表里查得到时才钉：持久化 id 属于上一次
@@ -91,7 +124,7 @@ export function resolveModelPins(selectionId: string, options: ModelOption[]): M
   // Auto 是「让网关按任务选」的哨兵，不是具体模型：只钉通道，绝不带 model。
   // 带上 model='auto' 会被网关当成真实模型名发给上游（model_not_found）。
   if (selectionId === 'auto') return { preferredAdapter: 'auto' }
-  const current = options.find((o) => o.id === selectionId)
+  const current = findModelOption(selectionId, options)
   const slash = selectionId.indexOf('/')
   // A stale or malformed model-level selection must not degrade into a
   // provider-only pin. That combination sends model=auto to a strict adapter
@@ -199,8 +232,197 @@ export function useSelectedModel(): string {
 //      目录时是内置目录首项）。
 // 返回 '' = 清单为空：调用方不得把空串当合法选中态落盘或提示。
 export function pickDefaultModelId(persistedId: string | null, options: ModelOption[]): string {
-  if (persistedId && options.some((o) => o.id === persistedId)) return persistedId
-  return options.length > 0 ? options[0].id : ''
+  const eligible = options.filter(
+    (o) => !o.disabled && !(o.identity && !String(o.identity.resolvedModel || '').trim())
+  )
+  if (persistedId && eligible.some((o) => o.id === persistedId)) return persistedId
+  return eligible.length > 0 ? eligible[0].id : options.length > 0 ? options[0].id : ''
+}
+
+// ── 模型身份展示（阶段 2/3）：四处 UI 只读这一组派生，不各自拼字符串 ──────────
+// 「别名（大） / 真实模型 + tier 标签（小）」；解析失败 = 不可用，绝不回退默认模型。
+export const LIGHT_MODEL_HINT = '轻量模型，多步任务可能不稳定'
+
+const TIER_RANK: Record<string, number> = { weak: 0, flash: 1, medium: 2, strong: 3 }
+
+export function modelTierLabel(tier: string | undefined): string {
+  switch (String(tier || '').trim().toLowerCase()) {
+    case 'strong':
+      return '强'
+    case 'medium':
+      return '中'
+    case 'flash':
+      return 'flash'
+    case 'weak':
+      return '弱'
+    default:
+      return ''
+  }
+}
+
+export function isLightModelTier(tier: string | undefined): boolean {
+  const t = String(tier || '').trim().toLowerCase()
+  return t === 'flash' || t === 'weak'
+}
+
+export interface ModelIdentityView {
+  id: string
+  alias: string
+  displayName: string
+  resolvedModel: string
+  tier: string
+  tierLabel: string
+  light: boolean
+  available: boolean
+  /** 第一行（大）：别名/展示名 */
+  headline: string
+  /** 第二行（小）：真实模型 + tier 标签 */
+  subtitle: string
+  /** 轻量模型时的橙色提示（非轻量为空串） */
+  hint: string
+  /** hover/title 全文 */
+  title: string
+}
+
+export function modelIdentityViewOfOption(o: ModelOption): ModelIdentityView {
+  const identity = o.identity
+  const alias = String(identity?.alias || o.id || '').trim()
+  // identity 在场时以其 resolvedModel 为准（含空串 = 解析失败）；只有无 identity 的
+  // presets/兜底条目才退回 model 字段。
+  const resolvedModel = String(
+    identity ? identity.resolvedModel || '' : o.resolvedModel || o.model || ''
+  ).trim()
+  const tier = String(identity?.tier || o.tier || '').trim().toLowerCase()
+  const displayName = String(identity?.displayName || o.label || resolvedModel || alias).trim()
+  const unavailable = o.disabled === true || (!!identity && !resolvedModel)
+  const tl = modelTierLabel(tier)
+  const light = !unavailable && isLightModelTier(tier)
+  const headline = displayName || alias || o.id
+  const subtitle = [
+    resolvedModel || (unavailable ? '未解析' : alias),
+    tl,
+    unavailable ? '不可用' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const titleParts = [headline]
+  if (resolvedModel && resolvedModel.toLowerCase() !== headline.toLowerCase()) {
+    titleParts[0] = `${headline} (${resolvedModel})`
+  } else if (alias && alias.toLowerCase() !== headline.toLowerCase()) {
+    titleParts[0] = `${headline} (${alias})`
+  }
+  if (tl) titleParts.push(`档位：${tl}`)
+  if (light) titleParts.push(LIGHT_MODEL_HINT)
+  if (unavailable) titleParts.push('不可用：别名无法解析到实际模型')
+  return {
+    id: o.id,
+    alias,
+    displayName: headline,
+    resolvedModel,
+    tier,
+    tierLabel: tl,
+    light,
+    available: !unavailable,
+    headline,
+    subtitle,
+    hint: light ? LIGHT_MODEL_HINT : '',
+    title: titleParts.join(' · '),
+  }
+}
+
+export function getModelIdentityView(
+  id: string,
+  options: ModelOption[]
+): ModelIdentityView | null {
+  if (!id) return null
+  const hit = findModelOption(id, options)
+  return hit ? modelIdentityViewOfOption(hit) : null
+}
+
+// 选中时缓存的别名映射基线（阶段 3「与 /models 缓存映射不一致」的渲染侧口径）：
+// 用户选择那一刻看到的是哪条 resolvedModel / tier，发送前再拿当前目录对一遍，
+// 不一致或档位降低就要求确认，禁止静默切换。
+export interface ModelIdentityBaseline {
+  id: string
+  resolvedModel: string
+  tier: string
+  at: number
+}
+
+const identityBaselines = new Map<string, ModelIdentityBaseline>()
+
+export function recordModelIdentityBaseline(id: string, options: ModelOption[]): void {
+  if (!id) return
+  const view = getModelIdentityView(id, options)
+  if (!view || !view.available || !view.resolvedModel) return
+  identityBaselines.set(id, {
+    id,
+    resolvedModel: view.resolvedModel,
+    tier: view.tier,
+    at: Date.now(),
+  })
+}
+
+/** 基线缺省时先用当前目录补录（首屏恢复/自动选择没有「点选」动作）。 */
+export function ensureModelIdentityBaseline(id: string, options: ModelOption[]): void {
+  if (!id || identityBaselines.has(id)) return
+  recordModelIdentityBaseline(id, options)
+}
+
+export interface ModelDowngradeVerdict {
+  downgrade: boolean
+  tierDropped: boolean
+  mappingMismatch: boolean
+  from: string
+  to: string
+  message: string
+}
+
+export function checkModelIdentityDowngrade(
+  id: string,
+  options: ModelOption[]
+): ModelDowngradeVerdict {
+  const empty: ModelDowngradeVerdict = {
+    downgrade: false,
+    tierDropped: false,
+    mappingMismatch: false,
+    from: '',
+    to: '',
+    message: '',
+  }
+  if (!id) return empty
+  const baseline = identityBaselines.get(id)
+  const view = getModelIdentityView(id, options)
+  if (!baseline || !view) return empty
+  const fromRank = TIER_RANK[baseline.tier] ?? -1
+  const toRank = TIER_RANK[view.tier] ?? -1
+  const tierDropped = fromRank >= 0 && toRank >= 0 && toRank < fromRank
+  const mappingMismatch =
+    !!baseline.resolvedModel &&
+    !!view.resolvedModel &&
+    baseline.resolvedModel.toLowerCase() !== view.resolvedModel.toLowerCase()
+  if (!tierDropped && !mappingMismatch) return empty
+  const from = baseline.resolvedModel
+  const to = view.resolvedModel || '未解析'
+  const reasons: string[] = []
+  if (mappingMismatch) reasons.push(`映射已从 ${from} 变为 ${to}`)
+  if (tierDropped) {
+    reasons.push(
+      `能力档从 ${modelTierLabel(baseline.tier) || baseline.tier} 降到 ${modelTierLabel(view.tier) || view.tier}`
+    )
+  }
+  return {
+    downgrade: true,
+    tierDropped,
+    mappingMismatch,
+    from,
+    to,
+    message: `模型「${view.headline}」的解析目标发生变化：${reasons.join('，')}。继续发送将按当前解析结果（${to}）回答。`,
+  }
+}
+
+export function resetModelIdentityBaselinesForTests(): void {
+  identityBaselines.clear()
 }
 
 // 模型选项表：模块级存储 + useSyncExternalStore，一次拉取共享给所有
@@ -446,9 +668,32 @@ export function ensureModelCatalog(): Promise<ModelCatalogState> {
   return fetchModelCatalog(false)
 }
 
+/**
+ * 轻量同步：打开模型选择器时调用。不强制 host 失效（host 按 model_overrides /
+ * custom_providers / cc_switch / api_keys 的 mtime+size 签名自行判断是否重采），
+ * 来源未变时命中 host 缓存立即返回，变了则立刻反映另一端新增/隐藏的模型。
+ */
+export function syncModelCatalog(): Promise<ModelCatalogState> {
+  return fetchModelCatalog(true)
+}
+
 /** 刷新路径（T-053）：强制重取模型选项表并广播给所有订阅者。 */
 export function refreshModelCatalog(): Promise<ModelCatalogState> {
-  return fetchModelCatalog(true)
+  // 已有一轮采集在跑：join 它（T-053 的并发契约，探测不白跑）。这一路也**不需要**
+  // 让 host 失效 —— 在途请求根本不读缓存。
+  if (catalogFetchPromise) return catalogFetchPromise
+  // 「重新采集」必须是**真请求**：只丢渲染层缓存不够 —— host 侧还有 90s TTL
+  // （2026-12-10 P1，host/index.ts listModelOptionsCached），紧接着的重取会原样
+  // 把同一份旧表回给你，「重新采集」于是看起来毫无反应（2026-12-14 实测：
+  // 同一张表连点三次）。先显式让 host 失效，再重取。
+  const pending = (
+    window as unknown as { __KHYOS__?: { invalidateModels?: (reason?: string) => Promise<unknown> } }
+  ).__KHYOS__?.invalidateModels?.('refreshModelCatalog')
+  if (!pending || typeof pending.then !== 'function') return fetchModelCatalog(true)
+  // 失效失败（host 不在 / preload 未注入）也照常重取：缓存随进程消失，没东西可失效。
+  return Promise.resolve(pending)
+    .catch(() => {})
+    .then(() => fetchModelCatalog(true))
 }
 
 /** 失效路径（T-053）：丢弃缓存与诊断；已挂载订阅者接手新请求，未挂载则下次 ensure 重取。 */
