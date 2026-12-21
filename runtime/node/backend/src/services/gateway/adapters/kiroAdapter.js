@@ -1935,14 +1935,24 @@ async function generateViaProxy(prompt, options = {}) {
       }
       const data = res.data;
       const textParts = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text);
+      const thinkingParts = (data.content || [])
+        .filter((b) => b.type === 'thinking')
+        .map((b) => b.thinking || '')
+        .filter(Boolean);
       const toolBlocks = (data.content || []).filter((b) => b.type === 'tool_use');
       const model = data.model || options.model || 'kiro-proxy';
+      const thinking = thinkingParts.length ? thinkingParts.join('') : null;
+      if (thinking && typeof options.onChunk === 'function') {
+        require('./_reasoningExtract').emitReasoningChunk(options.onChunk, thinking);
+      }
       return buildSuccess(textParts.join('').trim(), {
         adapter: 'kiro',
         provider: `Kiro Proxy (${model})`,
         model,
         toolUseBlocks: toolBlocks.length > 0 ? toolBlocks : undefined,
         stopReason: data.stop_reason || (toolBlocks.length > 0 ? 'tool_use' : 'end_turn'),
+        thinking,
+        reasoning: thinking,
         attempts: [{ provider: 'Kiro(proxy)', success: true }],
       });
     } catch {
@@ -1967,15 +1977,23 @@ async function generateViaProxy(prompt, options = {}) {
     if (res.status !== 200 || !res.data) {
       return null;
     }
-    const text = res.data?.choices?.[0]?.message?.content || '';
-    if (!text) {
+    const rx = require('./_reasoningExtract').extractReasoning(res.data, false);
+    const text = rx.content || '';
+    if (!text && !rx.hasReasoning) {
       return null;
     }
     const model = res.data?.model || options.model || 'kiro-proxy';
+    if (rx.hasReasoning && typeof options.onChunk === 'function') {
+      require('./_reasoningExtract').emitReasoningChunk(options.onChunk, rx.text);
+    }
     return buildSuccess(text.trim(), {
       adapter: 'kiro',
       provider: `Kiro Proxy (${model})`,
       model,
+      thinking: rx.hasReasoning ? rx.text : null,
+      reasoning: rx.hasReasoning ? rx.text : null,
+      reasoningTokens: rx.reasoningTokens,
+      reasoningUnreturned: rx.unreturned,
       attempts: [{ provider: 'Kiro(proxy)', success: true }],
     });
   } catch {

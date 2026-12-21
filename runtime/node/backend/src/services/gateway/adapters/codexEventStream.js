@@ -19,6 +19,7 @@ const path = require('path');
 const { splitShellArgs } = require('../../shellSafetyValidator');
 
 const { extractMessageText, extractThinkingTags } = require('./_responsesFormat');
+const { emitReasoningChunk } = require('./_reasoningExtract');
 
 // Transport-level reconnect/channel-closed detector. Consumed by emitCodexEvent
 // (reconnectWarning flag) and re-imported by the host for stderr classification
@@ -801,7 +802,7 @@ function emitCodexEvent(
           stage: 'reasoning',
           meaningful: true,
         });
-        emit({ type: 'thinking', text: t });
+        emitReasoningChunk(emit, t);
         return true;
       }
       if (isToolLike(itemType, item)) {
@@ -843,7 +844,7 @@ function emitCodexEvent(
             stage: 'reasoning',
             meaningful: true,
           });
-          emit({ type: 'thinking', text: t });
+          emitReasoningChunk(emit, t);
           return true;
         }
       }
@@ -861,7 +862,7 @@ function emitCodexEvent(
             stage: 'reasoning',
             meaningful: true,
           });
-          emit({ type: 'thinking', text: t });
+          emitReasoningChunk(emit, t);
           return true;
         }
         return false;
@@ -889,7 +890,7 @@ function emitCodexEvent(
         if (text) {
           const { thinking: thinkText, rest } = extractThinkingTags(text);
           if (thinkText) {
-            emit({ type: 'thinking', text: thinkText });
+            emitReasoningChunk(emit, thinkText);
           }
           if (rest) {
             state.finalParts.push(rest);
@@ -915,7 +916,7 @@ function emitCodexEvent(
     if (text) {
       const { thinking: thinkText, rest } = extractThinkingTags(text);
       if (thinkText) {
-        emit({ type: 'thinking', text: thinkText });
+        emitReasoningChunk(emit, thinkText);
       }
       if (rest) {
         state.finalParts.push(rest);

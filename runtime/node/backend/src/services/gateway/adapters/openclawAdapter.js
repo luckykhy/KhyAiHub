@@ -102,4 +102,6 @@ module.exports = {
   generate,
   getStatus,
   destroy,
+  // 委派自述：openclaw 只能 spawn 本地 CLI。
+  declaresDelegation: () => true,
 };

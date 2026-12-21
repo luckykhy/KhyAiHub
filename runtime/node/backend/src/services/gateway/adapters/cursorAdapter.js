@@ -623,6 +623,9 @@ function cursorChat(prompt, model, onChunk, options = {}) {
     }
 
     const parsed = _openaiHandler.parseJsonResponse(result);
+    if (parsed.thinking) {
+      require('./_reasoningExtract').emitReasoningChunk(onChunk, parsed.thinking);
+    }
     if (parsed.content) {
       onChunk({ type: 'text', text: parsed.content });
     }
@@ -631,6 +634,10 @@ function cursorChat(prompt, model, onChunk, options = {}) {
       content: parsed.content,
       toolUseBlocks: parsed.toolUseBlocks,
       stopReason: parsed.stopReason,
+      thinking: parsed.thinking,
+      reasoning: parsed.reasoning || parsed.thinking || null,
+      reasoningTokens: parsed.reasoningTokens || 0,
+      reasoningUnreturned: !!parsed.reasoningUnreturned,
     };
   });
 }

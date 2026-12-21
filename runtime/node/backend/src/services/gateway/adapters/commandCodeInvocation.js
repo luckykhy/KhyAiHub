@@ -38,6 +38,29 @@
 
 const _ON = new Set(['1', 'true', 'on', 'yes']);
 
+// Command Code 的 provider HTTP 根。与 doctorCmdc.js 的 CMDC_BASE_HOST 是同一
+// 个事实（`cmdc` 的全部 provider 流量都打在它下面），这里给出完整 base 是因为
+// 模型目录要拼 `/models`。env 可覆盖（自建网关 / 抓包代理）。
+const DEFAULT_PROVIDER_BASE = 'https://api.commandcode.ai/provider/v1';
+
+function providerBase(env) {
+  const raw = (env || process.env || {}).KHY_COMMANDCODE_BASE_URL;
+  const custom = String(raw || '')
+    .trim()
+    .replace(/\/+$/, '');
+  return custom || DEFAULT_PROVIDER_BASE;
+}
+
+/**
+ * 模型目录 URL。**必须带 `view=client`**：同一个 key、同一端点，默认视图只吐
+ * 115 条且没有 display.group / minimumPlan / context_length，client 视图 136 条
+ * （2026-12-14 实测，`?view=client` 独有 21 条）。列表要显示的字段只在 client
+ * 视图里有 —— 换成默认视图等于再丢一批模型。
+ */
+function modelsUrl(env) {
+  return `${providerBase(env)}/models?view=client`;
+}
+
 /** 门控:KHY_COMMANDCODE 默认关,仅显式 1/true/on/yes 开启。 */
 function isEnabled(env) {
   const v = (env || process.env || {}).KHY_COMMANDCODE;
@@ -46,17 +69,34 @@ function isEnabled(env) {
 }
 
 /**
- * Command Code CLI 的 `--model` 形式为 `provider/model`(首段是 provider,其余是
- * model;model 本身可含 `/`,如 `MiniMaxAI/MiniMax-M3`)。故仅当首段非空且其后还有
- * 非空模型名才注入;否则让 commandcode 用它自己配置的默认模型。
+ * `--model` 注入判据。
+ *
+ * 早先只认「首段非空 + 其后还有非空模型名」（即必须带 `/`）。那是按 V1 时期的
+ * `provider/model` 形态推的，而 `/models` 的真实形态是**两种并存**：带前缀的
+ * `deepseek/deepseek-v4-pro` 与 **裸 id** `claude-sonnet-5-5`（CMDC 自己的 catalog
+ * 里 Claude 一族全是裸 id，2026-12-14 实测 27/136 条）。只认带 `/` 的那版会让这
+ * 27 条被选中后**静默跑成配置文件里的默认模型**（参数被丢，UI 却显示已选中）。
+ *
+ * 所以判据改为「能不能安全塞进 argv 的模型 id」：非空、无空白、不以 `-` 开头、
+ * 不以 `/` 起止、不是 `auto` 哨兵。CMDC 侧怎么验：它拿 `listModelIds()` 比对，
+ * 命中即接受、未命中的 BYOK 也放行 —— 裸 id 本来就在它的合法集里。
+ * `auto` 必须排除：那是网关「按任务选」的哨兵，当模型名发给上游会 Unknown model。
  */
 function looksLikeProviderModel(model) {
   if (typeof model !== 'string') {
     return false;
   }
   const s = model.trim();
-  const slash = s.indexOf('/');
-  return slash > 0 && slash < s.length - 1;
+  if (!s || /\s/.test(s)) {
+    return false;
+  }
+  if (s.startsWith('-') || s.startsWith('/') || s.endsWith('/')) {
+    return false;
+  }
+  if (s.toLowerCase() === 'auto') {
+    return false;
+  }
+  return /^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/.test(s);
 }
 
 /**
@@ -114,6 +154,8 @@ function applyModelArg(args, model) {
 module.exports = {
   isEnabled,
   looksLikeProviderModel,
+  providerBase,
+  modelsUrl,
   buildPrintArgs,
   buildPrintArgsStdin,
   applyModelArg,

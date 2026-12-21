@@ -370,6 +370,9 @@ async function generate(prompt, options = {}) {
           totalTokens: Number(parsed.usage?.total_tokens || 0),
         },
         thinking: parsed.thinking,
+        reasoning: parsed.reasoning || parsed.thinking || null,
+        reasoningTokens: parsed.reasoningTokens || 0,
+        reasoningUnreturned: !!parsed.reasoningUnreturned,
         attempts: [{ provider: 'VSCode', success: true }],
       });
     }
