@@ -1524,6 +1524,54 @@ function _normalizeApiPoolProvider(raw) {
   return aliases[normalized] || normalized;
 }
 
+function _findPoolOwningBareModel(modelStr) {
+  const target = String(modelStr || '')
+    .trim()
+    .toLowerCase();
+  if (!target) {
+    return null;
+  }
+  try {
+    const pool = require('../apiKeyPool');
+    pool.init();
+    const registry = require('../customProviderRegistry');
+    const providers =
+      registry && typeof registry.listProviders === 'function' ? registry.listProviders() : [];
+    const usable = (key) => {
+      try {
+        return typeof pool.hasAvailableKeys === 'function' && pool.hasAvailableKeys(key);
+      } catch {
+        return false;
+      }
+    };
+    const modelsOf = (p) =>
+      (Array.isArray(p && p.models) ? p.models : [])
+        .map((mm) =>
+          String(mm && typeof mm === 'object' ? mm.id : mm || '')
+            .trim()
+            .toLowerCase()
+        )
+        .filter(Boolean);
+    const exact = providers.filter((p) => usable(p.poolKey) && modelsOf(p).includes(target));
+    if (exact.length > 0) {
+      return _normalizeApiPoolProvider(exact[0].poolKey) || exact[0].poolKey;
+    }
+    const slash = target.indexOf('/');
+    if (slash > 0) {
+      const prefix = target.slice(0, slash + 1);
+      const byVendor = providers.filter(
+        (p) => usable(p.poolKey) && modelsOf(p).some((m) => m.startsWith(prefix))
+      );
+      if (byVendor.length > 0) {
+        return _normalizeApiPoolProvider(byVendor[0].poolKey) || byVendor[0].poolKey;
+      }
+    }
+  } catch {
+    /* 反查失败 → 保持原 scoped 结果 */
+  }
+  return null;
+}
+
 function _resolveApiPoolProviderForRequest(options = {}) {
   const explicitPool = _normalizeApiPoolProvider(options.apiPoolProvider);
   if (explicitPool) {
@@ -1551,6 +1599,25 @@ function _resolveApiPoolProviderForRequest(options = {}) {
   if (scoped) {
     const fromModel = _normalizeApiPoolProvider(scoped[1]);
     if (fromModel) {
+      // 裸 `vendor/model`（如 deepseek/deepseek-v4.1-flash）会被两段式正则拆成
+      // provider=deepseek；该池根本没有可用 key 时，不能把这串当它的路由名。
+      // 先按已登记池的模型清单反查归属池（exact → 同 vendor 前缀），找到就用它。
+      let usable = true;
+      try {
+        const pool = require('../apiKeyPool');
+        pool.init();
+        if (typeof pool.hasAvailableKeys === 'function') {
+          usable = pool.hasAvailableKeys(fromModel);
+        }
+      } catch {
+        usable = true;
+      }
+      if (!usable) {
+        const owner = _findPoolOwningBareModel(model);
+        if (owner) {
+          return owner;
+        }
+      }
       return fromModel;
     }
   }

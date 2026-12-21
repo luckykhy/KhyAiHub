@@ -16,6 +16,222 @@ const modeAxisStatus = require('./modeAxisStatus');
 const { routeModeOf } = require('./routeModeOf');
 const routeModeChannel = require('./routeModeChannel');
 
+// ── P1 粘滞/滞回观察（只记录，不改 options.model）────────────────────────────
+// 按 sessionId + taskType + mode 记录上一轮「如果按滞回策略会选谁」。scope 只引用外部事实
+// （会话/任务类型/显式档位/失败），不引用路由器自己上一轮判的 tier —— 与 routing-modes.json
+// 对 stickyTier 的约束一致。进程内状态，重启清零；观察数据只进 route-decision.jsonl。
+const _stickyByScope = new Map();
+const STICKY_OBSERVE_MARGIN = 0.1;
+const STICKY_MAX_SCOPES = 500;
+// 稳定模式 apply 的落地阶段真源（PROCESS-008 / FEATURE-OWNERSHIP 的 executorStage）。
+const ROUTE_STABLE_STAGE = 'S1';
+
+function _stickyScopeKey(options, mode) {
+  const session = String((options && options.sessionId) || '').trim();
+  if (!session) {
+    return '';
+  }
+  const task = String((options && options.taskType) || '').trim().toLowerCase();
+  const modeUsed = String((mode && mode.used) || '').trim().toLowerCase();
+  return `${session}|${task}|${modeUsed}`;
+}
+
+function _pruneStickyScopes(now) {
+  if (_stickyByScope.size <= STICKY_MAX_SCOPES) {
+    return;
+  }
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  for (const [key, value] of _stickyByScope) {
+    if (!value || Number(value.at) < cutoff) {
+      _stickyByScope.delete(key);
+    }
+  }
+  if (_stickyByScope.size > STICKY_MAX_SCOPES) {
+    const sorted = Array.from(_stickyByScope.entries()).sort(
+      (a, b) => Number(a[1] && a[1].at) - Number(b[1] && b[1].at)
+    );
+    for (const [key] of sorted.slice(0, _stickyByScope.size - STICKY_MAX_SCOPES)) {
+      _stickyByScope.delete(key);
+    }
+  }
+}
+
+function _stickyMaxTurns(env) {
+  try {
+    const n = require('../flagRegistry').resolveNumeric('KHY_ROUTE_STICKY_TURNS', env || process.env);
+    return Number.isFinite(n) && n >= 0 ? n : 10;
+  } catch {
+    return 10;
+  }
+}
+
+function _observeSticky(options, mode, vRanked) {
+  try {
+    const key = _stickyScopeKey(options, mode);
+    if (!key || !vRanked || !Array.isArray(vRanked.ranked) || vRanked.ranked.length === 0) {
+      return null;
+    }
+    const maxTurns = _stickyMaxTurns(options.env || process.env);
+    const prev = _stickyByScope.get(key);
+    const age = prev ? Number(prev.age) || 0 : 0;
+    const expired = maxTurns > 0 && age >= maxTurns;
+    const incumbent = !expired && prev && prev.decision ? prev.decision : null;
+    const pick = require('./routeTicket').chooseWithHysteresis(incumbent, vRanked.ranked, {
+      margin: STICKY_OBSERVE_MARGIN,
+    });
+    const next = pick && pick.winner ? pick.winner : null;
+    _stickyByScope.set(key, { decision: next, at: Date.now(), age: age + 1 });
+    _pruneStickyScopes(Date.now());
+    return {
+      scope: 'session+task+mode',
+      incumbent,
+      wouldChoose: next,
+      switched: !!(pick && pick.switched),
+      reason: expired ? 'sticky_expired' : (pick && pick.reason) || 'unknown',
+      margin: STICKY_OBSERVE_MARGIN,
+      turns: age + 1,
+      maxTurns,
+      expired,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** P3 稳定模式开关：默认开，显式 0/false/off/no 关 → 回到逐轮 rank winner。 */
+function _stableEnabled(env) {
+  try {
+    return require('../flagRegistry').isFlagEnabled('KHY_ROUTE_STABLE', env || process.env);
+  } catch {
+    /* fall through */
+  }
+  const raw = (env || process.env).KHY_ROUTE_STABLE;
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return true;
+  }
+  return !new Set(['0', 'false', 'off', 'no']).has(String(raw).trim().toLowerCase());
+}
+
+function _sameRow(a, b) {
+  try {
+    return (
+      String((a && a.adapter) || '').toLowerCase() ===
+        String((b && b.adapter) || '').toLowerCase() &&
+      String((a && a.model) || '').toLowerCase() === String((b && b.model) || '').toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * P0 票据观察：只记录，不改 options.model、不改 orderedAdapters。
+ * 全部 fail-soft；票据写入失败绝不影响选路。
+ */
+function _displaySnapshot(gateway) {
+  try {
+    if (!gateway || typeof gateway.getActiveAdapter !== 'function') {
+      return null;
+    }
+    const st = gateway.getActiveAdapter();
+    if (!st || typeof st !== 'object') {
+      return null;
+    }
+    return {
+      adapter: String(st.key || st.adapter || '').trim(),
+      model: String(st.activeModel || '').trim(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function _cooldownSnapshot(gateway, ranked) {
+  try {
+    if (!gateway || typeof gateway._getRecentFastFail !== 'function') {
+      return [];
+    }
+    const rows = [];
+    const seen = new Set();
+    for (const entry of Array.isArray(ranked) ? ranked : []) {
+      const adapter = String((entry && entry.adapter) || '').trim();
+      if (!adapter || seen.has(adapter)) {
+        continue;
+      }
+      seen.add(adapter);
+      const cached = gateway._getRecentFastFail(adapter);
+      if (cached) {
+        rows.push({
+          adapter,
+          model: cached.model || null,
+          errorType: cached.errorType || '',
+          remainingMs: cached.remainingMs || cached.cooldownMs || 0,
+        });
+      }
+      if (rows.length >= 8) {
+        break;
+      }
+    }
+    return rows;
+  } catch {
+    return [];
+  }
+}
+
+function _recordRouteDecision(gateway, options, ctx) {
+  try {
+    const store = require('./routeDecisionStore');
+    if (typeof store.isEnabled === 'function' && !store.isEnabled(options.env || process.env)) {
+      return null;
+    }
+    const ticket = require('./routeTicket').buildRouteTicket(
+      {
+        turnId: options.__khyTurnId || null,
+        sessionId: options.sessionId || '',
+        taskType: options.taskType || ctx.taskType || '',
+        taskScale: options.taskScale || '',
+        mode: ctx.mode || null,
+        demand: ctx.demand || null,
+        sticky: ctx.sticky || null,
+        quality: ctx.vRanked && ctx.vRanked.quality,
+        // 稳定模式 apply 时，effective = 粘滞/滞回 winner；否则 = rank winner。
+        // 票据的 decision 记的是「本轮最终会用的那个」，ranked[0] 仍是纯 rank 头名。
+        decision:
+          ctx.applied && ctx.stableOn && ctx.sticky && ctx.sticky.wouldChoose
+            ? ctx.sticky.wouldChoose
+            : ctx.vRanked && ctx.vRanked.winner,
+        legacy: ctx.autoResult,
+        display: _displaySnapshot(gateway),
+        ranked: ctx.vRanked && ctx.vRanked.ranked,
+        cooldown: _cooldownSnapshot(gateway, ctx.vRanked && ctx.vRanked.ranked),
+        soft: ctx.vRanked && ctx.vRanked.soft,
+        pool: ctx.vRanked
+          ? {
+              ready: !!ctx.vRanked.poolReady,
+              state: ctx.vRanked.poolState,
+              source: ctx.vRanked.poolSource,
+              candidateCount: ctx.vRanked.candidateCount,
+              hash: ctx.vRanked.poolHash,
+            }
+          : {},
+        margin: ctx.vRanked && ctx.vRanked.margin,
+        applied: ctx.applied === true,
+      },
+      Date.now()
+    );
+    store.recordDecision(ticket, {
+      path: 'auto_model_routing',
+      preferred: {
+        adapter: String(options.preferredAdapter || ''),
+        model: String(options.model || ''),
+      },
+    });
+    return ticket;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * @param {{gateway:object, options:object, prompt:string, hasImageInput:*,
  *          emitStatus:function, orderedAdapters:Array, taskType:string}} p
@@ -36,6 +252,11 @@ function runAutoAdapterBranch(p) {
   let rerankCapability = null;
   let rerankRequiredContextTokens;
       const autoResult = gateway.autoSelectModel(taskType, options);
+      // 显式模型钉选（autoSelectModel 的 preferred_model_* 裁决）是用户/配置的真实
+      // 选择：S3 的 rank 改道不得用「冠军模型」覆盖它，否则 commandcode 钉选会被换成
+      // claude-opus-4-8 再发到 api 池（2026-12-15 实测：401 + Model must be called via
+      // /provider/v1/messages）。只跳过 apply，观测样本照旧记录。
+      const _explicitModelPin = String(autoResult.reason || '').startsWith('preferred_model_');
       if (autoResult.adapter !== 'relay') {
         options = { ...options, model: autoResult.model || options.model };
         protocolHintLockedAdapter = autoResult.adapter || '';
@@ -187,14 +408,15 @@ function runAutoAdapterBranch(p) {
           }
           rerankRequiredContextTokens = requiredContextTokens;
 
-          const vRanked = autoModelRouting.rank(gateway, options.taskType || 'conversation', {
-            taskScale: options.taskScale,
+          const vRanked = autoModelRouting.rank(gateway, options.taskType || 'conversation', {            taskScale: options.taskScale,
             mode,
             budgetRatio: options.budgetRatio,
             // 装不下当前会话的候选在排序前出池（窗口未知者保留）。
             requiredContextTokens,
             // §8-⑦：pass A 算出的能力要求必须喂回筛选，否则它只是样本里一个没人读的字段。
             capabilityRequired: demand ? demand.capabilityRequired : null,
+            // P1 质量域观察：auto 档按 demand tier 决定质量域优先顺序。
+            demandTier: demand ? demand.tier : undefined,
             // §5.5 升档入参：只有拿到 mode 才给，否则 rank 走与今日同一条路径
             escalate: mode
               ? {
@@ -205,6 +427,8 @@ function runAutoAdapterBranch(p) {
                 }
               : null,
           });
+          // P3 稳定模式：这一轮的粘滞/滞回候选。只算一次，票据观察与 apply 共用。
+          let _stickyPick = null;
           // §8-⑦ 的「点名」半边：能力被挡时必须说出来。「不许改道」那一半不在这里——
           // 它由 rank 被挡时清空候选（winner=null）保证，见 autoModelRouting 的那道锁。
           // 尾句只写「保持原通道」：紧接着网关自己会发「识图方法: 本地 OCR …」，
@@ -261,6 +485,39 @@ function runAutoAdapterBranch(p) {
               skipped: vRanked.skipped,
             });
           }
+          // P0 路由票据：只观察，不改 options.model / orderedAdapters。
+          // 先算 applied（S3 是否会把 winner 写进 options.model），落盘后把 ticketId
+          // 挂到 options 上，finishResult / rerank 用同一个 id 与本轮 join。
+          let _routeTicket = null;
+          let _autoApplyOn = false;
+          try {
+            _autoApplyOn =
+              !!vRanked &&
+              !!vRanked.winner &&
+              require('./routingMode').isApplyEnabled(options.env || process.env);
+          } catch {
+            _autoApplyOn = false;
+          }
+          _stickyPick = _observeSticky(options, mode, vRanked);
+          const _stableOnForTicket = _stableEnabled(options.env || process.env);
+          _routeTicket = _recordRouteDecision(gateway, options, {
+            vRanked,
+            mode,
+            demand,
+            autoResult,
+            taskType,
+            sticky: _stickyPick,
+            stableOn: _stableOnForTicket,
+            applied: _autoApplyOn,
+          });
+          if (_routeTicket && _routeTicket.ticketId) {
+            const _compactTicket = require('./routeTicket').compactRouteTicket(_routeTicket);
+            options = {
+              ...options,
+              __khyRouteTicketId: _routeTicket.ticketId,
+              __khyRouteTicket: _compactTicket,
+            };
+          }
           // 判据 A1 要求的是「状态行含 档名 + 选中 tier + 原因」，而下面那条完整状态行
           // 长在 **S3 改道分支里面** —— 阶段没到 S3 时用户什么都看不到，A1 就不成立。
           // 观测档的意义恰恰是让人在「不改道」阶段看见它本来会选谁，所以这里补一条
@@ -286,6 +543,7 @@ function runAutoAdapterBranch(p) {
           if (
             vRanked &&
             vRanked.winner &&
+            !_explicitModelPin &&
             // §8-⑦ 的「不识图不许改道」只有一道锁，在 rank 里：被挡时 outRanked 清空 ⇒
             // winner 为 null ⇒ 上面这个 `vRanked.winner` 就把它挡住了。
             // 这里曾另加过一条 `!capability.blocked` 判据，M17-d/M17-f 证明它在契约成立时
@@ -295,7 +553,20 @@ function runAutoAdapterBranch(p) {
             // 候选池是 TTL 缓存，可能比实时适配器状态旧一拍：赢家渠道若已禁用/不可用，
             // 不能把它的模型串塞给别的渠道（那正是「选了 A 的模型发给 B」）。此时沿 ranked
             // 顺序找第一个**当前可用**的候选；一个都没有 → 不改道，交旧路径。
-            const _applicable = vRanked.ranked.find((r) =>
+            // P3 稳定模式：粘滞/滞回选出的 wouldChoose 若仍可用，排在候选顺序最前；
+            // 它不可用 → 自然落到 rank 顺序的下一个。KHY_ROUTE_STABLE=0 回到逐轮 rank。
+            const _stableOn = _stableEnabled(options.env || process.env);
+            let _poolOrder = vRanked.ranked;
+            if (_stableOn && _stickyPick && _stickyPick.wouldChoose) {
+              const _incumbent = vRanked.ranked.find((r) => _sameRow(r, _stickyPick.wouldChoose));
+              if (_incumbent) {
+                _poolOrder = [
+                  _incumbent,
+                  ...vRanked.ranked.filter((r) => r !== _incumbent),
+                ];
+              }
+            }
+            const _applicable = _poolOrder.find((r) =>
               orderedAdapters.some(
                 (a) => a && a.key === r.adapter && a.enabled && a.available !== false
               )
@@ -341,4 +612,4 @@ function runAutoAdapterBranch(p) {
   };
 }
 
-module.exports = { runAutoAdapterBranch };
+module.exports = { runAutoAdapterBranch, ROUTE_STABLE_STAGE };

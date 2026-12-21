@@ -28,9 +28,14 @@
 const fs = require('fs');
 const path = require('path');
 
+// 候选池快照的落地阶段真源（PROCESS-008 / FEATURE-OWNERSHIP 的 executorStage）。
+const ROUTE_POOL_SYNC_STAGE = 'S1';
+
 const ledger = require('./modelHealthLedger');
 const autoModelSelect = require('./autoModelSelect');
 const adapterInflight = require('./adapterInflight');
+const routeTicket = require('./routeTicket');
+const modelQuality = require('./modelQuality');
 
 // ── env 配置(全部可覆盖;默认值只在这一个模块出现,RUNTIME-001)────────────────
 function _parseMs(raw, dflt, min) {
@@ -44,8 +49,159 @@ function _parseMs(raw, dflt, min) {
 function _poolTtlMs(env = process.env) {
   return _parseMs(env.KHY_AUTO_MODEL_POOL_TTL_MS, 600000, 30000); // 候选池 10 分钟重刷
 }
+
+let _qualityPolicyCache = null;
+function _qualityPolicy() {
+  if (_qualityPolicyCache !== null) {
+    return _qualityPolicyCache;
+  }
+  try {
+    _qualityPolicyCache = require('../../../config/models/model-quality.json');
+  } catch {
+    _qualityPolicyCache = modelQuality.DEFAULT_POLICY;
+  }
+  return _qualityPolicyCache;
+}
+
+/** 质量域 apply 闸：opt-in；关 → 只观察，不改 rank 输入。 */
+function _qualityApplyEnabled(env = process.env) {
+  try {
+    return require('../flagRegistry').isFlagEnabled('KHY_ROUTE_QUALITY_DOMAIN', env || process.env);
+  } catch {
+    return false;
+  }
+}
 function _listTimeoutMs(env = process.env) {
   return _parseMs(env.KHY_AUTO_MODEL_LIST_TIMEOUT_MS, 5000, 500); // 单 adapter 枚举上限
+}
+
+// ── 候选池快照（P1：消除「首问空池 → legacy，后续池热 → rank」的分裂）──────────
+// 进程刚起时 rank 看到空池就返回 winner:null，调用方回退旧 autoSelectModel；同一进程
+// 第二问起又走模型级 rank。CLI 短命进程永远停在第一态，桌面长驻进程很快进入第二态。
+// 快照把上一次进程枚举到的模型列表同步读回，首问也有同一套候选，不再按进程寿命分叉。
+// 门控 KHY_ROUTE_POOL_SYNC（default-on，仅 0/false/off/no 关）；关 → 逐字节回到冷池。
+function _poolSyncEnabled(env = process.env) {
+  try {
+    return require('../flagRegistry').isFlagEnabled('KHY_ROUTE_POOL_SYNC', env || process.env);
+  } catch {
+    /* fall through */
+  }
+  const raw = (env || process.env).KHY_ROUTE_POOL_SYNC;
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return true;
+  }
+  return !new Set(['0', 'false', 'off', 'no']).has(String(raw).trim().toLowerCase());
+}
+
+function _poolSnapshotTtlMs(env = process.env) {
+  return _parseMs(env.KHY_ROUTE_POOL_SNAPSHOT_TTL_MS, 24 * 60 * 60 * 1000, 60000);
+}
+
+function _poolSnapshotPath(env = process.env) {
+  try {
+    const override = env && env.KHY_ROUTE_POOL_SNAPSHOT_FILE;
+    if (override && typeof override === 'string') {
+      return path.resolve(override);
+    }
+    const { getDataDir } = require('../../utils/dataHome');
+    return path.join(getDataDir('ruleguard'), 'route-pool.json');
+  } catch {
+    return path.resolve(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      'works',
+      'data',
+      'khy',
+      'ruleguard',
+      'route-pool.json'
+    );
+  }
+}
+
+/** 读快照并只保留当前仍 enabled/available 的 adapter。坏文件/过期 → null，绝不抛。 */
+function _loadPoolSnapshot(gateway, env = process.env) {
+  try {
+    if (!_poolSyncEnabled(env)) {
+      return null;
+    }
+    // 测试进程不读真实数据家：否则本机一次真实运行留下的快照会让「冷池」测试假红。
+    // 快照读取测试自己删掉 NODE_TEST_CONTEXT 再读（见 autoModelRouting.poolSnapshot.test.js）。
+    if (process.env.NODE_TEST_CONTEXT) {
+      return null;
+    }
+    const file = _poolSnapshotPath(env);
+    if (!file || !fs.existsSync(file)) {
+      return null;
+    }
+    const raw = fs.readFileSync(file, 'utf8');
+    if (!raw || raw.length > 2 * 1024 * 1024) {
+      return null;
+    }
+    const snap = JSON.parse(raw);
+    if (!snap || snap.v !== 1 || !snap.adapters || typeof snap.adapters !== 'object') {
+      return null;
+    }
+    const at = Number(snap.at);
+    const now = Date.now();
+    if (!Number.isFinite(at) || at <= 0 || now - at > _poolSnapshotTtlMs(env)) {
+      return null;
+    }
+    const live = new Map(
+      (Array.isArray(gateway && gateway._adapters) ? gateway._adapters : [])
+        .filter((e) => e && e.key && e.enabled && e.available !== false)
+        .map((e) => [String(e.key), e])
+    );
+    const adapters = {};
+    for (const [key, bucket] of Object.entries(snap.adapters)) {
+      if (!live.has(key)) {
+        continue;
+      }
+      const rows = bucket && Array.isArray(bucket.models) ? bucket.models : [];
+      const models = _normalizeRows(key, rows);
+      if (models.length > 0) {
+        adapters[key] = {
+          models,
+          at: Number(bucket.at) || at,
+          status: 'ok',
+        };
+      }
+    }
+    return Object.keys(adapters).length > 0 ? { adapters, at } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 刷新成功后写快照（原子替换）。测试进程跳过，避免污染真实数据家。 */
+function _writePoolSnapshot(pool, env = process.env) {
+  try {
+    if (!_poolSyncEnabled(env)) {
+      return false;
+    }
+    if (process.env.NODE_TEST_CONTEXT) {
+      return false;
+    }
+    const file = _poolSnapshotPath(env);
+    if (!file) {
+      return false;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp-' + String(process.pid || 'na');
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify({ v: 1, at: pool.lastWarmAt, adapters: pool.adapters }),
+      'utf8'
+    );
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
 }
 function _ledgerCfg(env = process.env) {
   return {
@@ -146,7 +302,7 @@ function _observePath(env = process.env) {
 // ── 内存态(模块级单例;gateway 实例由调用方逐次注入)───────────────────────────
 let _ledgerState = ledger.newLedger();
 // adapters: { [key]: { models: [{model, adapter, source}], at, status } }
-let _pool = { adapters: {}, lastWarmAt: 0, warming: false };
+let _pool = { adapters: {}, lastWarmAt: 0, warming: false, fromSnapshot: false };
 const _reviveInFlight = new Set(); // 探活复活去重:key
 
 function isEnabled(env = process.env) {
@@ -262,7 +418,7 @@ async function _listWithTimeout(gateway, adapterKey, timeoutMs) {
  * 后台刷新候选池(全渠道并行,fire-and-forget)。单渠道失败只丢该渠道候选
  * (status:'failed',下一 TTL 周期再试),不影响整池;绝不抛。
  */
-async function refreshPool(gateway, env = process.env) {
+async function refreshPool(gateway, env = process.env, opts = {}) {
   if (!isEnabled(env) || !gateway || _pool.warming) {
     return;
   }
@@ -307,7 +463,10 @@ async function refreshPool(gateway, env = process.env) {
         next[key].status = 'failed';
       }
     }
-    _pool = { adapters: next, lastWarmAt: Date.now(), warming: false };
+    _pool = { adapters: next, lastWarmAt: Date.now(), warming: false, fromSnapshot: false };
+    if (opts.persist === true) {
+      _writePoolSnapshot(_pool, env);
+    }
     _scheduleReviveProbes(gateway, env);
   } catch {
     _pool.warming = false;
@@ -321,9 +480,22 @@ function ensurePool(gateway, env = process.env) {
       return;
     }
     const now = Date.now();
+    // 冷启动先同步读回上次快照：同一进程的首问与后续、CLI 短命进程与桌面长驻进程，
+    // 从此看到同一套候选。快照只保留当前仍 enabled/available 的通道，过期即丢弃。
+    if (_pool.lastWarmAt === 0) {
+      const snap = _loadPoolSnapshot(gateway, env);
+      if (snap) {
+        _pool = {
+          adapters: snap.adapters,
+          lastWarmAt: snap.at,
+          warming: false,
+          fromSnapshot: true,
+        };
+      }
+    }
     if (_pool.lastWarmAt === 0 || now - _pool.lastWarmAt > _poolTtlMs(env)) {
       Promise.resolve()
-        .then(() => refreshPool(gateway, env))
+        .then(() => refreshPool(gateway, env, { persist: true }))
         .catch(() => {});
     }
   } catch {
@@ -399,10 +571,130 @@ function recordOutcome(ev, env = process.env) {
 // ── 排序(消费入口)──────────────────────────────────────────────────────────
 
 /**
+ * 判断某个候选是不是「必须先有人点头才能用」的委派入口。
+ *
+ * 背景：claude 适配器把同一模型列成 `::auto`/`::direct`/`::bridge` 三个连接模式。
+ * `::auto` 自带「有 Anthropic key 走 direct、否则 bridge」的裁决，本机没配 key 时
+ * 它落 bridge —— bridge 是 spawn 本地 Claude Code CLI 的**外部智能体委派**，按
+ * `delegationGate` 的设计必须先获用户批准，而 auto 档**不豁免**这道闸
+ * （见 aiGatewayRoutingMethods.js「auto 档不豁免本闸」）。
+ *
+ * 于是自动选路选中它 = 必然被闸门拒（errorType=delegation_denied）。那个错误类型
+ * 不在健康账本的 transient 白名单里，账本记 ignore、不熔断，冷却也不收
+ * （gatewaySkipFastFail 让它「跳过」而非「冷却」）—— 于是每一轮都重蹈覆辙，
+ * 每次白付一次委派拒绝的往返（本机实测约 4.7s）。
+ *
+ * 这里把这类入口从自动候选池里剔掉：自动选路的语义是「自己挑一个能用的」，
+ * 不是「挑一个等人批准才行的」。用户显式钉选某模型时走的不是这条路径，
+ * 那时委派闸照常弹窗 asking，用户点同意即可——所以这里只影响 auto，不砍功能。
+ *
+ * 口径与运行时一致：复用 delegationGate.resolveDelegationRequirement，
+ * 不另造「哪些算委派通道」的判定（避免两处口径漂移）。只拦「明确自述需要委派」
+ * 的入口；「没自述」时无从判断该适配器走 HTTP 还是本地进程，交给运行时闸门自己
+ * fail-closed，候选池阶段不误拦。
+ *
+ * @param {object} gateway AIGateway 实例
+ * @param {string} adapterKey
+ * @param {string} model
+ * @param {object} [options] 透传给 declaresDelegation 的请求选项
+ * @returns {boolean} true = 需审批的委派入口，不该进自动候选池
+ */function _needsDelegationApproval(gateway, adapterKey, model, options) {
+  try {
+    const gate = require('./delegationGate');
+    if (!gate || typeof gate.resolveDelegationRequirement !== 'function') return false;
+    // 非委派型适配器直接放行（gate 内部同口径判定）
+    if (typeof gate.isExternalDelegationAdapter === 'function'
+      && !gate.isExternalDelegationAdapter(adapterKey)) {
+      return false;
+    }
+    // 与本文件其余部分同口径（refreshPool 读的是 _adapters）：私有字段优先，
+    // 公开访问器兜底，两者同源。
+    const entries = Array.isArray(gateway && gateway._adapters)
+      ? gateway._adapters
+      : (typeof (gateway && gateway.getAdapters) === 'function'
+        ? gateway.getAdapters.call(gateway) || []
+        : []);
+    if (!entries.length) return false;
+    const entry = entries.find((e) => e && String(e.key || '') === String(adapterKey || ''));
+    if (!entry) return false;
+    // 适配器实例在场时用与级联剔除同一判据（defaultsToDelegation）：没自述的外部
+    // 通道也按 fail-closed 视为委派入口，自动候选池不得挑它去弹审批卡（2026-12-17）。
+    try {
+      if (
+        entry.adapter &&
+        typeof gate.defaultsToDelegation === 'function' &&
+        gate.defaultsToDelegation(entry)
+      ) {
+        return true;
+      }
+    } catch {
+      /* fall through to resolveDelegationRequirement */
+    }
+    const need = gate.resolveDelegationRequirement(entry, { ...(options || {}), model });
+    // 只拦「明确自述需要委派」的入口（declared === true）。
+    // 「没自述」（no-declaration）时运行时闸门自己会 fail-closed 拒绝，但候选池阶段
+    // 不拦：那里我们无从判断该适配器到底走 HTTP 还是本地进程，误拦会把整条通道
+    // 踢出池（测试替身没有 adapter 字段时正是如此）。
+    return !!(need && need.gated && need.declared === true);
+  } catch {
+    // 判不了就放行：宁可多试一次候选，也不因为辅助判定失败而把整个池清空
+    return false;
+  }
+}
+
+// 凭据被上游拒绝的错误类型（401/403 语义）。这类失败不是「暂时抖一下」——
+// 凭据不会在几十秒内自己恢复,而普通快失败冷却只有 30s,过期后该通道立刻
+// 重新进池,于是自动选路每轮都先撞一次认证失败(本机实测 claude 通道每轮
+// 白付一次往返才回退到可用通道)。
+const _CREDENTIAL_ERROR_TYPES = new Set(['auth', 'permission', 'auth_permanent']);
+
+/**
+ * 凭据被拒的通道是否仍应排除在自动候选池之外。
+ *
+ * 与健康账本的分工:账本有意把 auth 归 ignore(保守——凭据可能正在轮换),
+ * 所以它不会熔断这条通道;快失败冷却又只覆盖 30s。这里补的是**选路侧**的
+ * 排除:窗口内(默认 10min)刚因凭据被拒过的通道,自动选路不再选它。
+ *
+ * 边界:
+ *   - 只看**通道最近一次**失败(内存镜像 `_adapterLastError`),不猜更早的历史;
+ *   - 通道级判定,不按模型连坐(同通道换模型仍可能有效);
+ *   - 窗口可由 KHY_AUTO_CREDENTIAL_EXCLUDE_MS 配,配 0 即关闭本排除;
+ *   - 用户显式钉选某模型时不走这条路径,那条路仍会真实尝试并如实报错。
+ *
+ * @param {object} gateway
+ * @param {string} adapterKey
+ * @param {object} [env]
+ * @returns {boolean} true = 该通道刚被上游拒了凭据,不该进自动候选池
+ */
+function _isCredentialRejected(gateway, adapterKey, env = process.env) {
+  try {
+    const windowMs = Number(
+      (env && env.KHY_AUTO_CREDENTIAL_EXCLUDE_MS !== undefined
+        ? env.KHY_AUTO_CREDENTIAL_EXCLUDE_MS
+        : '600000') || 0
+    );
+    if (!Number.isFinite(windowMs) || windowMs <= 0) return false;
+    const last = gateway && gateway._adapterLastError
+      ? gateway._adapterLastError[adapterKey]
+      : null;
+    if (!last) return false;
+    const type = String(last.errorType || '').trim().toLowerCase();
+    if (!_CREDENTIAL_ERROR_TYPES.has(type)) return false;
+    const elapsed = Date.now() - Number(last.at || 0);
+    if (!Number.isFinite(elapsed) || elapsed < 0) return false;
+    return elapsed <= windowMs;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 全局跨渠道排序。返回 null = 不可用(门关 / 池空),调用方逐字节走旧 autoSelectModel。
  *
- * 候选过滤顺序（全部 fail-soft）：本轮已失败组合（opts.exclude）→ 模型健康账本
- * broken/probe-due/tripped → 通道级快失败冷却（`gateway._getRecentFastFail`，同步内存镜像）
+ * 候选过滤顺序（全部 fail-soft）：本轮已失败组合（opts.exclude）→ 需用户批准的
+ * 委派入口（auto 档不豁免委派闸，选中必被拒，见 _needsDelegationApproval）
+ * → 凭据刚被拒的通道（auth 类失败不熔断，见 _isCredentialRejected）
+ * → 模型健康账本 broken/probe-due/tripped → 通道级快失败冷却（`gateway._getRecentFastFail`，同步内存镜像）
  * → 档位带/能力/上下文够用（交 rankAutoModels）→ 软排序（延迟/并发/失败衰减，门控默认开）。
  * `opts.requiredContextTokens` 为有限正数时，窗口已知且装不下的候选出池（未知窗口保留）。
  *
@@ -450,6 +742,18 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
         const _pairKey = ledger.keyOf(m.adapter, m.model);
         if (_pairKey && exclude.has(_pairKey)) {
           skipped.push({ adapter: m.adapter, model: m.model, reason: 'failed_this_turn' });
+          continue;
+        }
+        // 需用户批准的委派入口不进自动候选池（见 _needsDelegationApproval 注释）：
+        // auto 档不豁免委派闸，选中它必然被拒，且该失败不熔断 → 每轮白付一次往返。
+        if (_needsDelegationApproval(gateway, m.adapter, m.model, opts)) {
+          skipped.push({ adapter: m.adapter, model: m.model, reason: 'delegation_pending' });
+          continue;
+        }
+        // 凭据刚被上游拒过的通道不进自动候选池（见 _isCredentialRejected 注释）：
+        // 凭据不会自己恢复，而快失败冷却只有 30s，过期后该通道立刻重新进池。
+        if (_isCredentialRejected(gateway, m.adapter, env)) {
+          skipped.push({ adapter: m.adapter, model: m.model, reason: 'credential_rejected' });
           continue;
         }
         const st = ledger.statusOf(_ledgerState, m.adapter, m.model, now);
@@ -562,12 +866,54 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
           latencyEmaMs,
           inflight,
           healthPenalty,
+          // P1 质量域观察：模型名 → frontier/strong/economy/unknown；只进票据，不参与排序。
+          qualityClass: modelQuality.classOf(m.model, _qualityPolicy()),
         });
       }
     }
+    // P0 路由票据：把「池是否热」与「候选指纹」带出 rank，调用方只记录不改路。
+    // cold/warming/ready 的判据与 ensurePool 的 lastWarmAt/warming 同源，不另造状态。
+    const poolState = _pool.warming
+      ? 'warming'
+      : _pool.lastWarmAt === 0
+        ? 'cold'
+        : 'ready';
+    const poolSource = _pool.lastWarmAt === 0 ? 'none' : _pool.fromSnapshot ? 'snapshot' : 'live';
     if (candidates.length === 0) {
-      return { winner: null, ranked: [], skipped, poolReady: false };
+      return {
+        winner: null,
+        ranked: [],
+        skipped,
+        poolReady: false,
+        poolState,
+        poolSource,
+        candidateCount: 0,
+        candidateCountAll: 0,
+        qualityFilteredCount: 0,
+        poolHash: '',
+      };
     }
+    // 质量域 apply（opt-in）：在进入 tier/软分排序之前，先把候选收窄到当前档位允许的
+    // frontier/strong/economy/unknown。默认关 → rankCandidates === candidates，逐字节回退。
+    let rankCandidates = candidates;
+    let qualityFilteredCount = 0;
+    if (_qualityApplyEnabled(env)) {
+      const allowed = new Set(
+        modelQuality.allowedClassesForMode(opts && opts.mode, opts && opts.demandTier)
+      );
+      const filtered = candidates.filter((c) =>
+        allowed.has(String(c.qualityClass || 'unknown'))
+      );
+      if (filtered.length > 0) {
+        rankCandidates = filtered;
+        qualityFilteredCount = candidates.length - filtered.length;
+      }
+    }
+    const candidateHash = routeTicket.stableHash(
+      rankCandidates.map(
+        (c) => `${String(c.adapter || '').toLowerCase()}|${String(c.model || '').toLowerCase()}`
+      )
+    );
 
     // [DESIGN-ARCH-185] §5.4 pass D：档位带约束 + 成本项。两者都是**可选**的 ——
     // 调用方没给 mode 时走下面这条旧路径，位次与今日逐字节一致。
@@ -580,7 +926,7 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
       if (mode) {
         band = { floorIdx: mode.floorIdx, ceilingIdx: mode.ceilingIdx };
         const mp = require('../modelPricing');
-        priceStates = mp.priceCoverage(candidates.map((x) => x.model));
+        priceStates = mp.priceCoverage(rankCandidates.map((x) => x.model));
         // 只要池里有一个价格不可知，λ 就整项退出：否则那个「不知道多少钱」的
         // 候选会被系统性饿死（§5.4 的硬规则）。
         if (priceStates.allUsable) {
@@ -605,7 +951,7 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
       priceOf = null;
     }
 
-    const ranked = autoModelSelect.rankAutoModels(taskType, candidates, {
+    const ranked = autoModelSelect.rankAutoModels(taskType, rankCandidates, {
       taskScale: opts && opts.taskScale,
       max: opts && opts.max,
       // 上下文够用过滤（纯叶子 opt-in）：只在调用方给了有限正数时生效。
@@ -618,7 +964,7 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
       lambda,
       priceOf,
     });
-    const bandEmptied = mode && ranked.length === 0 && candidates.length > 0;
+    const bandEmptied = mode && ranked.length === 0 && rankCandidates.length > 0;
     // margin = top1 与 top2 的分数差。只有走连续打分时才有；离散排序下返回 null，
     // 让调用方知道「低置信升档」这一判据当前不可用，而不是拿 0 假装算过。
     const margin =
@@ -759,12 +1105,50 @@ function rank(gateway, taskType, opts = {}, env = process.env) {
       }
     }
 
+    // P1 质量域观察：把候选的 qualityClass 挂到最终 ranked 上，并算出「质量优先会选谁」。
+    // 只记录，不参与上面的排序/升档/能力筛选；P2 再讨论 apply。
+    const qualityByKey = new Map(
+      rankCandidates.map((c) => [routeTicket.pairKey(c), String(c.qualityClass || 'unknown')])
+    );
+    const outWithQuality = outRanked.map((r) => ({
+      ...r,
+      qualityClass: qualityByKey.get(routeTicket.pairKey(r)) || 'unknown',
+    }));
+    const qualityPick = modelQuality.choose(outWithQuality, {
+      mode,
+      demandTier: opts && opts.demandTier,
+    });
+    const winnerRow = outWithQuality.length > 0 ? outWithQuality[0] : null;
+    const qualityDiffers =
+      !!qualityPick &&
+      !!winnerRow &&
+      routeTicket.pairKey(qualityPick) !== routeTicket.pairKey(winnerRow);
+
     return {
-      winner: outRanked.length > 0 ? outRanked[0] : null,
-      ranked: outRanked,
+      winner: winnerRow,
+      ranked: outWithQuality,
       skipped,
       poolReady: true,
+      // P0 票据读数：池状态 / 候选数 / 候选指纹。加法字段，不改排序与 apply 路径。
+      poolState,
+      poolSource,
+      candidateCount: rankCandidates.length,
+      candidateCountAll: candidates.length,
+      qualityFilteredCount,
+      poolHash: candidateHash,
       margin,
+      // P1 质量域观察读数：质量优先会选谁、是否与当前 winner 不同。
+      quality: {
+        pick: qualityPick
+          ? {
+              adapter: qualityPick.adapter,
+              model: qualityPick.model,
+              qualityClass: qualityPick.qualityClass || 'unknown',
+            }
+          : null,
+        differs: qualityDiffers,
+        allowed: modelQuality.allowedClassesForMode(mode, opts && opts.demandTier),
+      },
       escalatedFrom,
       escalateReason,
       abstained,
@@ -1112,6 +1496,8 @@ function getSnapshot(env = process.env) {
     return {
       enabled: isEnabled(env),
       lastWarmAt: _pool.lastWarmAt,
+      warming: _pool.warming === true,
+      fromSnapshot: _pool.fromSnapshot === true,
       now,
       pool,
       ledger: marked,
@@ -1143,6 +1529,7 @@ module.exports = {
   isRerankEnabled,
   _observePath,
   KHY_AUTO_MODEL_ROUTE_STAGE,
+  ROUTE_POOL_SYNC_STAGE,
   getStage,
   refreshPool,
   ensurePool,
@@ -1156,4 +1543,9 @@ module.exports = {
   openTurnCount,
   getSnapshot,
   describeAutoModelRouting,
+  // 测试缝：快照路径与池重置（生产路径不调用）。
+  _poolSnapshotPath,
+  _resetPool() {
+    _pool = { adapters: {}, lastWarmAt: 0, warming: false, fromSnapshot: false };
+  },
 };

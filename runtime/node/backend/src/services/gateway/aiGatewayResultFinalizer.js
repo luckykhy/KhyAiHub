@@ -144,6 +144,7 @@ function finishResult(result, { response = null, error = null } = {}) {
             success: result.success,
             content: result.content,
             thinking: result.thinking || null,
+            ...require('./adapters/_reasoningExtract').reasoningResultFields(result),
             provider: result.provider,
             adapter: result.adapter,
           })

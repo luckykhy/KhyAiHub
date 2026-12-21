@@ -137,7 +137,7 @@ function createGatewayDeadline(opts) {
       env: e,
     });
     const startedAt = clock();
-    const deadline = startedAt + deadlineMs;
+    let deadline = startedAt + deadlineMs;
     return {
       deadlineMs,
       startedAt,
@@ -155,6 +155,25 @@ function createGatewayDeadline(opts) {
           return Math.max(0, deadline - t);
         } catch {
           return 0;
+        }
+      },
+      /**
+       * 真实模型 chunk(thinking/text)到达时顺延死线:死线从「startedAt + deadlineMs」
+       * 变为「最后一次真实推进 + deadlineMs」。只应由 forwardGatewayChunk 在
+       * isRealProgress=true(真实适配器交付)时调用——状态/心跳/预警脉冲(isRealProgress=false)
+       * 不顺延,「重试级联自己吐状态续命」的病根兜底不变。即便一直有真实输出,
+       * 总墙钟仍被 startedAt + HARD_TIMEOUT_MAX 绝对封顶,永不失控。
+       * @param {number} [now] 注入时钟(默认 Date.now)
+       * @returns {number} 顺延后的绝对死线时间戳;异常返 null(fail-soft)。
+       */
+      extend(now) {
+        try {
+          const t = Number.isFinite(now) ? now : clock();
+          const ceiling = startedAt + HARD_TIMEOUT_MAX;
+          deadline = Math.min(t + deadlineMs, ceiling);
+          return deadline;
+        } catch {
+          return null;
         }
       },
     };

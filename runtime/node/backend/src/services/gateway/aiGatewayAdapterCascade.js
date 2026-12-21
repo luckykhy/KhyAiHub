@@ -103,7 +103,12 @@ async function runAdapterCascade(ctx) {
     // (「注册表为空或全部未就绪」的猜测,掩盖了真正的钉选原因)。
     // 记录与既有 virtualSkip 同型(manual-relay :3934 / 冷却 :4090),
     // _pickPrimaryCause 会把 virtualSkip 排在实失败之后,不毒化诊断与熔断。
-    if (ctx.strictPreferredOnly && entry.key !== ctx.preferredAdapter && !ctx._delegationDeniedOnPreferred) {
+    // strict 钉选只对**具体**通道生效：auto/空值不是通道，不能拿它当「首选」去
+    // 跳过所有真实适配器（否则 strict+auto 会产出零尝试的 strict_pinned_skip）。
+    const _strictPinnedAdapter = String(ctx.preferredAdapter || '').trim();
+    const _strictPinToConcrete =
+      !!_strictPinnedAdapter && _strictPinnedAdapter.toLowerCase() !== 'auto';
+    if (ctx.strictPreferredOnly && _strictPinToConcrete && entry.key !== ctx.preferredAdapter && !ctx._delegationDeniedOnPreferred) {
       const _skipAlreadyLogged = ctx.allAttempts.some(a => a && a.adapterKey === entry.key && a.errorType === 'strict_pinned_skip');
       if (!_skipAlreadyLogged) {
         ctx.allAttempts.push({
@@ -435,7 +440,12 @@ async function runAdapterCascade(ctx) {
           fastCap = Math.max(fastCap, imageSmallTaskCap);
         }
       }
-      fallbackTimeout = Math.min(fallbackTimeout, fastCap);
+      // 通用通道(api/relay/gemini/glm...)没有专属默认，上一步的 60000 会把
+      // 刚抬到 90s 的 genericSmallTaskCap 再压回去 —— fastCap 既是上限也是
+      // 通用通道的目标值；只有带专属默认的通道(claude/codex/cli/本地)才取 min。
+      fallbackTimeout = defaultTimeoutByAdapter[entry.key]
+        ? Math.min(fallbackTimeout, fastCap)
+        : fastCap;
     } else if (ctx.isLargeTask) {
       const largeTaskFloor = ctx._parseMs(process.env.GATEWAY_LARGE_TASK_ADAPTER_TIMEOUT_MS || process.env.KHY_AI_REQUEST_TIMEOUT_LARGE_MS || '900000', 900000, 90000);
       const steadyFloor = entry.key === 'localLLM' || entry.key === 'ollama' ? Math.max(240000, largeTaskFloor) : Math.max(90000, largeTaskFloor);
@@ -900,6 +910,7 @@ async function runAdapterCascade(ctx) {
                   success: true,
                   content: result.content,
                   thinking: result.thinking || null,
+                  ...require('./adapters/_reasoningExtract').reasoningResultFields(result),
                   provider: canonicalProvider,
                   providerDisplay,
                   adapter: result.adapter,
@@ -1633,6 +1644,39 @@ async function runAdapterCascade(ctx) {
             /* 叶子不可用 → 逐字节回退历史行为(图留着,仅上方状态提示) */
           }
           break; // 跳出重试循环，让外层 cascade 继续下一个适配器
+        }
+        // 阶段 3：语义失败纳入熔断信号（HTTP 200 但空内容 / 错误关键词 / tool_call schema 非法）。
+        // 超过同一任务 MAX_FAILOVER=2 次切换 → 直接 partial 并说明原因。
+        try {
+          const _fcg = require('./failoverContextGuard');
+          const _sem = _fcg.detectSemanticFailure(result, {
+            toolSchema: ctx.options && ctx.options.tools
+          });
+          if (_sem.semanticFailure) {
+            ctx._semanticFailoverCount = (ctx._semanticFailoverCount || 0) + 1;
+            const _semMsg = `语义失败(${_sem.reason})`;
+            if (ctx._semanticFailoverCount > _fcg.MAX_FAILOVER) {
+              return {
+                __cascadeReturn: true,
+                value: ctx.finishResult({
+                  success: false,
+                  content: `任务已因语义失败切换后端超过 ${_fcg.MAX_FAILOVER} 次，标记 partial: ${_semMsg}`,
+                  provider: 'none',
+                  adapter: 'none',
+                  attempts: ctx.allAttempts,
+                  errorType: 'semantic_failover_limit',
+                  taskStatus: 'partial'
+                }, { error: _semMsg })
+              };
+            }
+            result = Object.assign({}, result, {
+              success: false,
+              error: _semMsg,
+              errorType: 'semantic_failure'
+            });
+          }
+        } catch {
+          /* fail-soft: 语义守卫异常不影响既有级联 */
         }
         if (result.success) {
           const languageConsistency = ctx.languageTracker ? ctx.languageTracker.finalize(result) : null;

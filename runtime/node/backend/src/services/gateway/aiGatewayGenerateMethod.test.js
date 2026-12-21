@@ -108,6 +108,8 @@ describe('auto 现场定档 + 请求级 routeMode（真 generate()）', () => {
       KHY_AUTO_MODEL_OBSERVE_FILE: LEDGER,
       KHY_AUTO_MODEL_OBSERVE: '1',
       KHY_AUTO_MODEL_HEALTH_AWARE: '1',
+      // P0 路由票据：测试里关掉落盘，避免把 TIER-SMOKE 样本写进真实数据家。
+      KHY_ROUTE_DECISION_OBSERVE: '0',
       KHY_ROUTING_MODES: '1',
       GATEWAY_ROUTING_MODE: 'auto',
       GATEWAY_PREFERRED_ADAPTER: 'auto',

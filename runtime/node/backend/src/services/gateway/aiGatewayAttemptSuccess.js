@@ -88,6 +88,7 @@ async function finalizeSuccessfulAttempt(ctx) {
     success: true,
     content: ctx.result.content,
     thinking: ctx.result.thinking || null,
+    ...require('./adapters/_reasoningExtract').reasoningResultFields(ctx.result),
     provider: ctx.result.provider,
     adapter: ctx.result.adapter,
     preferredAdapter: ctx.preferredAdapter,
@@ -108,6 +109,19 @@ async function finalizeSuccessfulAttempt(ctx) {
     attempts: ctx.allAttempts
   };
   await ctx.maybeRecoverFromRefusal(successResult);
+  // 模型身份单一真源：实际 serving 模型与请求不同 → 记录「已从 X 切换到 Y」，
+  // 供消息流/状态帧展示与 x-khy-failover-from 同源（阶段 3）。
+  let failoverNotice = '';
+  try {
+    failoverNotice = require('./modelIdentity').buildFailoverNotice({
+      requestedModel: ctx.options.model,
+      servedModel: successResult.model || ctx.result.model,
+      adapterType: ctx.entry.key,
+    });
+    if (failoverNotice) successResult.failoverNotice = failoverNotice;
+  } catch {
+    failoverNotice = '';
+  }
   const finalized = ctx.finishResult(successResult, {
     response: {
       // FIX 3 — trace/billing 元数据从恢复后的 successResult 取数,与实际
@@ -130,8 +144,10 @@ async function finalizeSuccessfulAttempt(ctx) {
       servingProvider: ctx.result.provider || ctx.entry.key,
       env: process.env
     });
-    if (substituteNotice) {
-      ctx.emitStatus(substituteNotice);
+    // 阶段 3：故障转移导致模型变化时优先用「已从 X 切换到 Y」这句统一文案。
+    const notice = failoverNotice || substituteNotice;
+    if (notice) {
+      ctx.emitStatus(notice);
     }
   } catch {
     /* fail-soft:替代模型披露是尽力而为,绝不阻断请求 */
