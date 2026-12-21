@@ -10,25 +10,28 @@
 |---|---|---|
 | 前置门核验 | 已完成 | 记录分支 `chore/monorepo-restructure`、tag `pre-restructure` 等环境信息 |
 | `.aiignore` 与 AGENTS 约束 | 已完成 | 根 `.aiignore` 与 AGENTS.md 读取约束，提交 `ad289178e` |
-| 逐端冒烟 | 已完成 | 共 10 项：2 pass / 0 fail / 8 no-baseline，详见 `docs/architecture/BASELINE.md` |
-| BASELINE / PROGRESS 记录 | 已完成 | 本文档与 `docs/architecture/BASELINE.md` |
+| 逐端冒烟 | 已完成 | 2026-12-21 修正 npm 调用（`node -e` 调 `node_modules/npm/bin/npm-cli.js`）后补跑 7 项 npm 依赖检查；flutter 仍不可用。最终 10 项：pass 7 / fail 1 / no-baseline 2，详见 `docs/architecture/BASELINE.md` |
+| BASELINE / PROGRESS 记录 | 已完成 | 本文档与 `docs/architecture/BASELINE.md`（含最终结果更新） |
 | 独立复核 | 已完成 | 阶段 0 复核通过，等待用户确认后进入阶段 1 |
 
 ## 验证结果
 
 详见 [`docs/architecture/BASELINE.md`](BASELINE.md)：
 
-- 汇总计数：pass 2 项 / fail 0 项 / no-baseline 8 项（共 10 项）。
-- pass：`backend: version-sync`、`ai-backend: start + /api/health 探活`。
-- 冒烟后工作树未提交项：0。
+- 最终计数：pass 7 项 / fail 1 项 / no-baseline 2 项（共 10 项）。
+- pass（7 项）：`backend: version-sync`、`ai-backend: start + /api/health 探活`、`web: ai-frontend build`、`desktop: typecheck`、`khyquant: build`、`repo: check:structure-lock`、`repo: check:hygiene`。
+- fail（1 项）：`repo: check:layout`。
+- no-baseline（2 项）：`backend: test:node`、`mobile: flutter analyze`。
 
 ## 待确认
 
-- 冒烟中 `fail` 项：0 项，无原因。
-- 冒烟中 `no-baseline` 项：8 项，原因均为命令启动失败（`spawn_error`），非检查判红：
-  - `npm` 可执行文件找不到（`spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT`）：`backend: test:node`、`web: ai-frontend build`、`desktop: typecheck`、`khyquant: build`、`repo: check:layout`、`repo: check:structure-lock`、`repo: check:hygiene`。
-  - `flutter` 可执行文件找不到（`spawn flutter ENOENT`）：`mobile: flutter analyze`。
-- 冒烟后工作树未提交项：0。
+- 冒烟中 `fail` 项：1 项
+  - `repo: check:layout`（退出码 1）：`entry-buffer 超出基线（基线 2463，实测 2480）—— 只允许下降`（2480 处入口缓冲缺件：manifest-missing 265 处、promotion-incomplete 2215 处）。
+- 冒烟中 `no-baseline` 项：2 项
+  - `mobile: flutter analyze`（保留）：`spawn flutter ENOENT`，flutter 仍不可用。
+  - `backend: test:node`：2026-12-21 补跑中 npm 调用已修正（改为 `node -e` 调 `node_modules/npm/bin/npm-cli.js`），可启动但 `node` 执行超时 1800000ms（`world.run 'node' timed out after 1800000ms`），记 no-baseline，原因不再是 npm ENOENT。
+- 冒烟补跑日期：2026-12-21；原 npm ENOENT 的 7 项已在修正 `npm` 调用后重跑（其中 6 项 pass、1 项 fail），另 `backend: test:node` 转为超时 no-baseline。
+- 冒烟后工作树未提交项：本记录员执行提交时另有 4 个已修改文件（`runtime/node/backend/src/cli/tui/AGENTS.md`、`runtime/node/backend/src/cli/tui/app.js`、`runtime/node/backend/src/utils/terminal/mouseButtons.js`、`runtime/node/backend/tests/cli/tui/mouseButtons.test.js`），非本次 BASELINE/PROGRESS 改动，记录员未触碰。
 
 ## 下一阶段清单
 

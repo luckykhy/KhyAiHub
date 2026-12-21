@@ -8,26 +8,29 @@
 - 分支：`chore/monorepo-restructure`
 - 基线 tag：`pre-restructure`
 - 根 `.aiignore` 与 AGENTS 读取约束提交：`ad289178e`
-- 冒烟后工作树未提交项：0
+- 冒烟补跑日期：2026-12-21（修正 npm 调用后重跑，见「说明」）
+- 最终统计：pass 7 项 / fail 1 项 / no-baseline 2 项（共 10 项）
 
 ## 冒烟汇总表
 
 | 端/检查 | 命令 | 退出码 | 结果 | 输出摘要 |
 |---|---|---|---|---|
 | backend: version-sync | `node scripts/ci/check-version-sync.js` | 0 | pass | 三条版本轨道（1.3.3 / 1.6.5 / 0.1.0）全部通过；stderr 有 4 条 bundle stale WARNING |
-| backend: test:node | `npm --prefix runtime/node/backend run test:node` | null | no-baseline | npm 进程无法启动（ENOENT） |
+| backend: test:node | `npm --prefix runtime/node/backend run test:node` | null | no-baseline | node 执行超时（1800000ms） |
 | ai-backend: start + /api/health 探活 | `node server.js (runtime/node/ai-backend) 后探活 http://127.0.0.1:<port>/api/health` | 0 | pass | HEALTH status=200 port=9090，/api/health 返回 status=ok |
-| web: ai-frontend build | `npm --prefix delivery/channel/web/ai-frontend run build` | null | no-baseline | npm 进程无法启动（ENOENT） |
-| desktop: typecheck | `npm --prefix apps/khyos-desktop run typecheck` | null | no-baseline | npm 进程无法启动（ENOENT） |
-| khyquant: build | `npm --prefix delivery/channel/khyquant/frontend run build` | null | no-baseline | npm 进程无法启动（ENOENT） |
+| web: ai-frontend build | `npm --prefix delivery/channel/web/ai-frontend run build` | 0 | pass | built in 24.17s；stderr 有 2 条 Rollup `#__PURE__` 注释提示 |
+| desktop: typecheck | `npm --prefix apps/khyos-desktop run typecheck` | 0 | pass | 类型检查：既有 4 条 / 实际 4 条，无新增错误 |
+| khyquant: build | `npm --prefix delivery/channel/khyquant/frontend run build` | 0 | pass | 构建输出尾部为 `9.js`；stderr 有 2 条 Rollup 注释提示与 chunks > 600 kB 警告 |
 | mobile: flutter analyze | `flutter analyze delivery/channel/mobile/khy-os-client-app` | null | no-baseline | flutter 进程无法启动（ENOENT） |
-| repo: check:layout | `npm run check:layout` | null | no-baseline | npm 进程无法启动（ENOENT） |
-| repo: check:structure-lock | `npm run check:structure-lock` | null | no-baseline | npm 进程无法启动（ENOENT） |
-| repo: check:hygiene | `npm run check:hygiene` | null | no-baseline | npm 进程无法启动（ENOENT） |
+| repo: check:layout | `npm run check:layout` | 1 | fail | entry-buffer 超出基线（基线 2463，实测 2480） |
+| repo: check:structure-lock | `npm run check:structure-lock` | 0 | pass | DRIFT 2 处（.pytest_cache、.aiignore），S1 观察者档 |
+| repo: check:hygiene | `npm run check:hygiene` | 0 | pass | S1，findings count 3（shadow-dir-subtree、2 个 tmp-name） |
 
-统计：pass 2 项 / fail 0 项 / no-baseline 8 项（共 10 项）。
+统计：pass 7 项 / fail 1 项 / no-baseline 2 项（共 10 项）。
 
 ## 各检查输出摘要
+
+> 注：summary 中的 `\u001b[...]` 为原 JSON 转义文本（ANSI 控制序列的转义写法），按原样保留；换行按原 summary 展开。
 
 ### backend: version-sync
 
@@ -49,7 +52,7 @@ All version sync checks passed.
 ### backend: test:node
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+无法执行或超时：world.run 'node' timed out after 1800000ms. Raise opts.timeoutMs or narrow the work.
 ```
 
 ### ai-backend: start + /api/health 探活
@@ -76,19 +79,56 @@ SMOKE_RESULT HEALTH status=200 port=9090 body={"success":true,"data":{"status":"
 ### web: ai-frontend build
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+\u001b[1m\u001b[2m240.57 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:  78.96 kB\u001b[22m
+\u001b[2mdist/\u001b[22m\u001b[36massets/KhyOsTerminal-GKzp0N3G.js               \u001b[39m\u001b[1m\u001b[2m297.75 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:  75.83 kB\u001b[22m
+\u001b[2mdist/\u001b[22m\u001b[36massets/element-plus-CfkHF1f5.js                \u001b[39m\u001b[1m\u001b[2m905.67 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip: 294.05 kB\u001b[22m
+\u001b[32m✓ built in 24.17s\u001b[39m
+
+--- stderr ---
+../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js (3362:0): A comment
+
+"/* #__PURE__ */"
+
+in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js (5780:22): A comment
+
+"/* #__PURE__ */"
+
+in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
 ```
 
 ### desktop: typecheck
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+
+> khyos-desktop@0.1.1 typecheck
+> node scripts/check/typecheck-baseline.cjs
+
+类型检查：既有 4 条 / 实际 4 条
+无新增错误。
 ```
 
 ### khyquant: build
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+9.js
+
+--- stderr ---
+../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js (3362:0): A comment
+
+"/* #__PURE__ */"
+
+in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js (5780:22): A comment
+
+"/* #__PURE__ */"
+
+in "../../../../node_modules/.pnpm/@vueuse+core@14.3.0_vue@3.5.41_typescript@6.0.3_/node_modules/@vueuse/core/dist/index.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+\u001b[33m
+(!) Some chunks are larger than 600 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m
 ```
 
 ### mobile: flutter analyze
@@ -100,38 +140,81 @@ SMOKE_RESULT HEALTH status=200 port=9090 body={"success":true,"data":{"status":"
 ### repo: check:layout
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+index.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」） | runtime/node/backend/src/services/domain/backup/diskCleanup/junkCatalog.js 缺 junkCatalog.test.js（5-3-1 §3 功能单元含测试 / [RESEARCH-018] §2.3「*.test.js 与源同目录」）
+ - [error] (promoted from warning) 2480 处入口缓冲缺件（manifest-missing 265 处，promotion-incomplete 2215 处；判据 [RESEARCH-018] §4 C-5，范围取 DOMAIN-DEPS.json 的 _entry_buffer.coreDomains）。 (id: entry-buffer)
+   核心域实测 3261 个源文件，其中 2996 个已有可用记录。降法只有两种：给单元补一份 khy.module.json（覆盖其下所有文件，一次降多处），或让 staged 单元补齐晋级判据。首例：runtime/boot/kernel/bridge/index.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | runtime/boot/kernel/bridge/khy-agent-run.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」） | runtime/boot/kernel/bridge/khy-agent.js 无生命周期记录：从所在目录到 runtime/boot/kernel 边界内找不到 khy.module.json（5-3-1 §4「新代码禁直写核心域」/ [RESEARCH-018] §4 C-5「核心域内新文件必须带 lifecycle: staged→stable 记录」）
+
+--- stderr ---
+check-repo-layout: entry-buffer 超出基线（基线 2463，实测 2480）—— 只允许下降。
+  修掉新增违规，或在确有正当理由时用 --update-baseline 显式下调/记录。
 ```
 
 ### repo: check:structure-lock
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+
+> check:structure-lock
+> node scripts/ci/check-structure-lock.js
+
+[structure-lock] S1 观察者档（恒 exit 0，不阻断）· 基线 docs/10_规范/registry/STRUCTURE-LOCK.json（version=4 lockedAt=2026-11-22T00:00:00.000Z）
+[structure-lock] 判据 = 清单快照 diff（kind: structure-drift）· 豁免：.git / 生成物目录 / 机器本地工具家
+[structure-lock] DRIFT：2 处未授权结构变更
+  [structure-drift] 新增未登记 .pytest_cache — 根目录出现快照外条目：.pytest_cache（未授权的结构变更）
+  [structure-drift] 新增未登记 .aiignore — 根目录出现快照外条目：.aiignore（未授权的结构变更）
+[structure-lock] 未授权的结构变更。确认后请更新 docs/10_规范/registry/STRUCTURE-LOCK.json（version+1）并在提交信息加 structure-lock-approved-by: <批准人>
+[structure-lock] structure-lock-drift-count=2
 ```
 
 ### repo: check:hygiene
 
 ```
-无法执行或超时：world.run 'npm' did not run to completion (spawn_error): spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT
+
+> check:hygiene
+> node scripts/ci/check-litter.js
+
+{
+  "stage": "S1",
+  "root": "Khyaihub",
+  "count": 3,
+  "findings": [
+    {
+      "kind": "shadow-dir-subtree",
+      "path": "runtime/substrate/platform/.khy",
+      "hint": "B8 影子数据家（子目录面），写入方应走 utils/dataHome 解析器"
+    },
+    {
+      "kind": "tmp-name",
+      "path": ".workbuddy/tmp_dangling_names.json",
+      "hint": "临时名文件应落 T4-transient/tmp/"
+    },
+    {
+      "kind": "tmp-name",
+      "path": ".workbuddy/tmp_dangling_refs.json",
+      "hint": "临时名文件应落 T4-transient/tmp/"
+    }
+  ]
+}
 ```
 
 ## 无基线项及原因
 
-以下 8 项未能取得冒烟基线（退出码 `null`，状态 `no-baseline`），原因均来自命令启动失败（`spawn_error`），不是检查本身判红或代码失败：
+以下 2 项未取得冒烟基线（退出码 `null`，状态 `no-baseline`）：
 
 | 项 | 原因 |
 |---|---|
-| backend: test:node | `npm` 可执行文件找不到：`spawn D:\Portable\2-tools\agent\nodejs-runtime\npm ENOENT` |
-| web: ai-frontend build | 同上（`npm` ENOENT） |
-| desktop: typecheck | 同上（`npm` ENOENT） |
-| khyquant: build | 同上（`npm` ENOENT） |
-| mobile: flutter analyze | `flutter` 可执行文件找不到：`spawn flutter ENOENT` |
-| repo: check:layout | 同上（`npm` ENOENT） |
-| repo: check:structure-lock | 同上（`npm` ENOENT） |
-| repo: check:hygiene | 同上（`npm` ENOENT） |
+| mobile: flutter analyze | `flutter` 可执行文件找不到：`spawn flutter ENOENT`（flutter 仍不可用） |
+| backend: test:node | 补跑时 `node` 执行超时：`world.run 'node' timed out after 1800000ms. Raise opts.timeoutMs or narrow the work.`（npm 调用已修正，不再是 ENOENT） |
+
+## 失败项及原因
+
+| 项 | 原因 |
+|---|---|
+| repo: check:layout | 退出码 1：`entry-buffer 超出基线（基线 2463，实测 2480）—— 只允许下降`（2480 处入口缓冲缺件：manifest-missing 265 处、promotion-incomplete 2215 处） |
 
 ## 说明
 
-- 以上均为只读冒烟结果，未做任何修复；表中命令与输出摘要直接引用冒烟记录，未作改写或补造。
-- 取得基线（pass）的 2 项：`backend: version-sync`、`ai-backend: start + /api/health 探活`。
-- 无 `fail` 项。
+- 以上均为只读冒烟结果，未做任何修复；表中命令与输出摘要直接引用最终 SMOKES 记录，未作改写或补造。
+- **npm 调用修正**：首轮在 Windows 上直接 `spawn 'npm'` 得到 ENOENT（本机 npm 以 `npm.cmd` / `npm-cli.js` 形式存在，无扩展名的 `npm` 是不可执行 shell 脚本）；补跑改为 `node -e` 调 `node_modules/npm/bin/npm-cli.js` 执行 7 项 npm 依赖检查。
+- **补跑日期**：2026-12-21。补跑后最终计数为 pass 7 项 / fail 1 项 / no-baseline 2 项。
+- `flutter analyze` 仍不可用（`spawn flutter ENOENT`），保持 no-baseline。
+- `backend: test:node` 在 npm 调用修正后可启动，但补跑中超时（1800000ms），仍记 no-baseline。
