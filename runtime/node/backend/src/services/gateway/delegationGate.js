@@ -48,6 +48,20 @@ const EXTERNAL_DELEGATION_ADAPTER_KEYS = [
   'cli',
 ];
 
+// CLI 入口与同端点 HTTP 池的覆盖关系：外壳是同名模型，但前者 spawn 本地智能体
+// 要过委派审批，后者是 api 池直连（2026-12-17 统一：collectModelEntries 去重、
+// lastVerified 旧记忆迁移都从这里取，避免两张表漂移）。
+const CLI_COVERED_BY_POOL = Object.freeze({
+  commandcode: 'commandcode-free',
+});
+
+function coveredHttpPoolForCli(adapterKey) {
+  const key = String(adapterKey == null ? '' : adapterKey)
+    .trim()
+    .toLowerCase();
+  return CLI_COVERED_BY_POOL[key] || null;
+}
+
 // The ONLY trusted human-pin marker literal. Any other value (true, 'env-pin',
 // whatever a future writer invents) is treated as NOT approved — the marker
 // must never become a bypass channel for machine-written pinning.
@@ -72,6 +86,148 @@ function isExternalDelegationAdapter(key) {
     .trim()
     .toLowerCase();
   return EXTERNAL_DELEGATION_ADAPTER_KEYS.includes(k);
+}
+
+/**
+ * 本次请求到底要不要委派 —— 由通道**自述**，不是由 key 一刀切。
+ *
+ * 2026-12-14 人的规矩：「模型通道不说明需要委派时就不要委派，只作为 api 渠道使用」。
+ * 同一家品牌常常两条腿：claude 的 `::direct` 直连 Messages HTTP，`::bridge` 才 spawn
+ * claude CLI。按 key 判定会把纯 HTTP 请求也押去审批，用户看到的是「我只是用 API」。
+ *
+ * 适配器导出 `declaresDelegation(model, options)` 即视为自述：
+ *   false → 本次是纯 API 通道，不过闸；
+ *   true  → 要委派，过闸（policy/pin/ask 照旧）；
+ * 未导出 / 抛错 / 返回非布尔 → 仍过闸（fail-closed，维持 2026-10-11 的默认）。
+ *
+ * @returns {{gated: boolean, declared: boolean, reason: string}}
+ */
+function resolveDelegationRequirement(entry, options = {}) {
+  const key = String((entry && entry.key) || '');
+  if (!isExternalDelegationAdapter(key)) {
+    return { gated: false, declared: false, reason: 'not-external-adapter' };
+  }
+  const adapter = entry && entry.adapter;
+  if (!adapter || typeof adapter.declaresDelegation !== 'function') {
+    return { gated: true, declared: false, reason: 'no-declaration' };
+  }
+  let declared;
+  try {
+    declared = adapter.declaresDelegation(options.model, options);
+  } catch {
+    return { gated: true, declared: false, reason: 'declaration-error' };
+  }
+  if (declared === false) {
+    return { gated: false, declared: true, reason: 'declared-api' };
+  }
+  if (declared === true) {
+    return { gated: true, declared: true, reason: 'declared-delegation' };
+  }
+  return { gated: true, declared: false, reason: 'declaration-invalid' };
+}
+
+// ── 通道性质分类：订阅/API vs 本地智能体 ──────────────────────────────────
+// 同名品牌可能同时有两种入口：commandcode 是本地 CLI 智能体（要委派审批），
+// commandcode-free / api:commandcode-free:* 是 HTTP 订阅/API 池（和 ZCode 的
+// OpenAI-compatible provider 同类，不走本地子进程委派）。分类只用于展示、
+// 错误提示与观察；审批判定仍只认 EXTERNAL_DELEGATION_ADAPTER_KEYS，不扩大。
+const CHANNEL_KIND = Object.freeze({
+  EXTERNAL_AGENT: 'external-agent',
+  API_SUBSCRIPTION: 'api-subscription',
+  IDE_BRIDGE: 'ide-bridge',
+  LOCAL_MODEL: 'local-model',
+  MANUAL_RELAY: 'manual-relay',
+  UNKNOWN: 'unknown',
+});
+
+const IDE_BRIDGE_KEYS = new Set(['kiro', 'cursor', 'trae', 'vscode', 'warp', 'cursor2api']);
+const LOCAL_MODEL_KEYS = new Set(['ollama', 'localllm']);
+const MANUAL_RELAY_KEYS = new Set(['relay', 'clipboard']);
+const API_SUBSCRIPTION_ADAPTER_KEYS = new Set(['api', 'relay_api']);
+
+function _normChannelToken(v) {
+  return String(v == null ? '' : v).trim().toLowerCase();
+}
+
+/**
+ * 分类一个通道/模型入口。纯函数、零 IO、绝不抛。
+ * @param {string} key adapter key 或 pool provider key
+ * @param {string} [modelId] 模型/路由 id（如 api:commandcode-free:m）
+ * @returns {string} CHANNEL_KIND.*
+ */
+function classifyAdapterChannel(key, modelId) {
+  try {
+    const k = _normChannelToken(key);
+    const m = _normChannelToken(modelId);
+    if (!k && m.startsWith('api:')) {
+      return CHANNEL_KIND.API_SUBSCRIPTION;
+    }
+    // 精确外部智能体优先：commandcode 是 CLI；commandcode-free 是 API 池。
+    if (EXTERNAL_DELEGATION_ADAPTER_KEYS.includes(k)) {
+      return CHANNEL_KIND.EXTERNAL_AGENT;
+    }
+    if (k.startsWith('commandcode-')) {
+      return CHANNEL_KIND.API_SUBSCRIPTION;
+    }
+    if (
+      API_SUBSCRIPTION_ADAPTER_KEYS.has(k) ||
+      m.startsWith('api:') ||
+      m.includes('commandcode-free')
+    ) {
+      return CHANNEL_KIND.API_SUBSCRIPTION;
+    }
+    if (IDE_BRIDGE_KEYS.has(k)) {
+      return CHANNEL_KIND.IDE_BRIDGE;
+    }
+    if (LOCAL_MODEL_KEYS.has(k)) {
+      return CHANNEL_KIND.LOCAL_MODEL;
+    }
+    if (MANUAL_RELAY_KEYS.has(k)) {
+      return CHANNEL_KIND.MANUAL_RELAY;
+    }
+    return CHANNEL_KIND.UNKNOWN;
+  } catch {
+    return CHANNEL_KIND.UNKNOWN;
+  }
+}
+
+function isApiSubscriptionChannel(key, modelId) {
+  return classifyAdapterChannel(key, modelId) === CHANNEL_KIND.API_SUBSCRIPTION;
+}
+
+const CHANNEL_KIND_LABELS = Object.freeze({
+  [CHANNEL_KIND.EXTERNAL_AGENT]: '本地/外部智能体（CLI 委派，需审批）',
+  [CHANNEL_KIND.API_SUBSCRIPTION]: '订阅/API 提供商（HTTP 通道，无需本地委派）',
+  [CHANNEL_KIND.IDE_BRIDGE]: 'IDE 桥接通道',
+  [CHANNEL_KIND.LOCAL_MODEL]: '本地模型',
+  [CHANNEL_KIND.MANUAL_RELAY]: '手动中转',
+  [CHANNEL_KIND.UNKNOWN]: '未知通道',
+});
+
+function channelKindLabel(kind) {
+  return CHANNEL_KIND_LABELS[kind] || CHANNEL_KIND_LABELS[CHANNEL_KIND.UNKNOWN];
+}
+
+/** 给拒绝信封用的恢复建议；非外部智能体返回 null。 */
+function buildDelegationRecovery(adapterKey, kind) {
+  try {
+    if (kind !== CHANNEL_KIND.EXTERNAL_AGENT) {
+      return null;
+    }
+    const k = _normChannelToken(adapterKey);
+    const isCommandCode = k === 'commandcode';
+    return {
+      channelKind: kind,
+      localAgent: true,
+      apiAlternative: isCommandCode
+        ? '若要用 CommandCode 免费 API（与 ZCode 的 HTTP provider 同类）：在 /model 选择 api/commandcode-free 或 ★ Auto，不要选本地 CommandCode 智能体。'
+        : '若要继续使用订阅/API：在 /model 改回 ★ Auto 或对应 API/订阅通道；本地智能体与订阅 API 是两类入口。',
+      approval:
+        '若确实要用本地智能体：在交互会话审批卡选允许，或由人显式设置 KHY_DELEGATION_APPROVAL=allow；headless/one-shot 无审批通道，默认拒绝。',
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -285,8 +441,41 @@ function decideExternalDelegation({
  * 与 options 解析处同一条判定（aiGatewayGenerateMethod.js 顶部注释）。
  * 策略 allow 是人的显式 opt-out（本闸的既有回滚面），此时不剔除。
  *
+ * 自述为「默认走 api」的通道（claude 配了 key 时的 auto/direct）不剔除：它本来就不委派，
+ * 剔掉只会让自动级联少一条可用的 HTTP 通道（2026-12-14）。
+ *
  * @returns {{kept: Array, removedKeys: string[]}}
  */
+/**
+ * 这条通道的默认请求会不会委派。适配器自述 false（如 claude 配了 key、默认走
+ * Messages HTTP）时，它就是个 api 渠道，自动级联可以照常用它，不必剔出候选池。
+ */
+function _adapterDefaultsToDelegation(entry) {
+  const adapter = entry && entry.adapter;
+  if (!adapter || typeof adapter.declaresDelegation !== 'function') {
+    return true;
+  }
+  try {
+    return adapter.declaresDelegation(undefined, {}) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * 通道默认请求会不会委派：表外 key 恒 false；表内看适配器自述（没自述 fail-closed）。
+ * 自动预检与级联剔除共用一条判据——结论为「不会委派」的通道就是普通 api 渠道，
+ * 照常参与自动选路，不该被当成外部智能体排除（2026-12-15）。
+ * @param {{key?: string, adapter?: object}} entry 适配器条目；无 adapter 实例视同没自述
+ */
+function defaultsToDelegation(entry) {
+  const key = String((entry && entry.key) || '');
+  if (!isExternalDelegationAdapter(key)) {
+    return false;
+  }
+  return _adapterDefaultsToDelegation(entry);
+}
+
 function stripUnapprovedExternalAdapters(
   adapters,
   { delegationApprovedByUser, delegationPolicy, userPinnedAdapter, preferredAdapter } = {}
@@ -297,7 +486,7 @@ function stripUnapprovedExternalAdapters(
   }
   const pinnedKey = userPinnedAdapter ? String(preferredAdapter || '') : '';
   const removed = list.filter(
-    (a) => isExternalDelegationAdapter(a && a.key) && String((a && a.key) || '') !== pinnedKey
+    (a) => defaultsToDelegation(a) && String((a && a.key) || '') !== pinnedKey
   );
   if (removed.length === 0) {
     return { kept: list, removedKeys: [] };
@@ -333,13 +522,26 @@ function buildDelegationDeniedResult(entry, reason) {
   } catch {
     /* keep key fallback */
   }
+  const adapterKey = String((entry && entry.key) || 'external');
+  const channelKind = classifyAdapterChannel(adapterKey);
+  const recovery = buildDelegationRecovery(adapterKey, channelKind);
+  const baseError = String(reason || '外部智能体委派未获批准');
+  // 直接在终局错误里区分「本地智能体被门挡住」与「订阅/API 免费模型不可用」：
+  // commandcode 本地 CLI 被拒时，告诉用户免费 HTTP 池仍在 api/commandcode-free。
+  const visibleError =
+    recovery && recovery.apiAlternative
+      ? `${baseError}\n${recovery.apiAlternative}`
+      : baseError;
   return {
     success: false,
-    error: String(reason || '外部智能体委派未获批准'),
+    error: visibleError,
     errorType: 'delegation_denied',
     statusCode: 0,
     provider,
-    adapter: String((entry && entry.key) || 'external'),
+    adapter: adapterKey,
+    channelKind,
+    delegationRequired: channelKind === CHANNEL_KIND.EXTERNAL_AGENT,
+    recovery,
     gatewaySkipFastFail: true,
     attempts: [],
   };
@@ -409,11 +611,20 @@ function observeDelegationSample(sample, env) {
 
 module.exports = {
   EXTERNAL_DELEGATION_ADAPTER_KEYS,
+  CLI_COVERED_BY_POOL,
+  coveredHttpPoolForCli,
+  CHANNEL_KIND,
   HUMAN_PIN_APPROVED,
   TOOL_NAME,
   POLICY,
   DENY_CAUSES,
   isExternalDelegationAdapter,
+  resolveDelegationRequirement,
+  defaultsToDelegation,
+  classifyAdapterChannel,
+  isApiSubscriptionChannel,
+  channelKindLabel,
+  buildDelegationRecovery,
   stripUnapprovedExternalAdapters,
   shouldSilenceExternalOnRoundDenial,
   resolveDelegationPolicy,

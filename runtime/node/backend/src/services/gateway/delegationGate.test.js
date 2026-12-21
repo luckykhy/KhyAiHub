@@ -17,10 +17,14 @@ const path = require('path');
 
 const {
   EXTERNAL_DELEGATION_ADAPTER_KEYS,
+  CHANNEL_KIND,
   HUMAN_PIN_APPROVED,
   POLICY,
   DENY_CAUSES,
   isExternalDelegationAdapter,
+  classifyAdapterChannel,
+  isApiSubscriptionChannel,
+  channelKindLabel,
   resolveDelegationPolicy,
   normalizeDelegationAnswer,
   createSessionApprovalStore,
@@ -54,6 +58,8 @@ test('isExternalDelegationAdapter：七个外部 key 真', () => {
 test('isExternalDelegationAdapter：khyos 原生/IDE 桥/relay 类 key 全假', () => {
   const notExternal = [
     'api',
+    'commandcode-free',
+    'api:commandcode-free:stealth/crux-alpha:free',
     'ollama',
     'kiro',
     'cursor',
@@ -74,6 +80,27 @@ test('isExternalDelegationAdapter：khyos 原生/IDE 桥/relay 类 key 全假', 
   }
   // 前缀包含不算：'clipboard' ≠ 'cli'
   assert.strictEqual(isExternalDelegationAdapter('clipboard'), false);
+  // commandcode 是本地 CLI 智能体；commandcode-free 是 HTTP 订阅/API 池。
+  assert.strictEqual(isExternalDelegationAdapter('commandcode'), true);
+  assert.strictEqual(isExternalDelegationAdapter('commandcode-free'), false);
+});
+
+test('classifyAdapterChannel：订阅/API、本地智能体、IDE、本地模型、手动中转分清', () => {
+  assert.strictEqual(classifyAdapterChannel('commandcode'), CHANNEL_KIND.EXTERNAL_AGENT);
+  assert.strictEqual(classifyAdapterChannel('claude'), CHANNEL_KIND.EXTERNAL_AGENT);
+  assert.strictEqual(classifyAdapterChannel('commandcode-free'), CHANNEL_KIND.API_SUBSCRIPTION);
+  assert.strictEqual(
+    classifyAdapterChannel('api', 'api:commandcode-free:stealth/crux-alpha:free'),
+    CHANNEL_KIND.API_SUBSCRIPTION
+  );
+  assert.strictEqual(classifyAdapterChannel('relay_api'), CHANNEL_KIND.API_SUBSCRIPTION);
+  assert.strictEqual(isApiSubscriptionChannel('api', 'api:commandcode-free:x'), true);
+  assert.strictEqual(isApiSubscriptionChannel('commandcode'), false);
+  assert.strictEqual(classifyAdapterChannel('kiro'), CHANNEL_KIND.IDE_BRIDGE);
+  assert.strictEqual(classifyAdapterChannel('ollama'), CHANNEL_KIND.LOCAL_MODEL);
+  assert.strictEqual(classifyAdapterChannel('relay'), CHANNEL_KIND.MANUAL_RELAY);
+  assert.ok(channelKindLabel(CHANNEL_KIND.EXTERNAL_AGENT).includes('智能体'));
+  assert.ok(channelKindLabel(CHANNEL_KIND.API_SUBSCRIPTION).includes('API'));
 });
 
 test('resolveDelegationPolicy：未设=ask，allow/deny 三态，非法值一律 deny（禁 fail-open）', () => {
@@ -332,6 +359,21 @@ test('buildDelegationDeniedResult：与 beforeRun-skip 同型的拒绝信封', (
   assert.strictEqual(r.provider, 'OpenCode CLI');
   assert.strictEqual(r.adapter, 'opencode');
   assert.ok(r.error.includes('未获批准'));
+});
+
+test('buildDelegationDeniedResult：commandcode 拒绝时区分本地智能体与免费 API 池', () => {
+  const entry = {
+    key: 'commandcode',
+    adapter: { getStatus: () => ({ name: 'CommandCode CLI' }) },
+  };
+  const r = buildDelegationDeniedResult(entry, '外部智能体 CommandCode 委派未获批准：测试');
+  assert.strictEqual(r.channelKind, CHANNEL_KIND.EXTERNAL_AGENT);
+  assert.strictEqual(r.delegationRequired, true);
+  assert.ok(r.recovery);
+  assert.strictEqual(r.recovery.localAgent, true);
+  assert.ok(r.recovery.apiAlternative.includes('commandcode-free'));
+  assert.ok(r.recovery.approval.includes('KHY_DELEGATION_APPROVAL=allow'));
+  assert.ok(r.error.includes('api/commandcode-free'));
 });
 
 test('buildDelegationDeniedResult：getStatus 抛异常时回落 key，entry 缺失不抛', () => {

@@ -48,9 +48,23 @@ function _migrateLegacy() {
 // ---------------------------------------------------------------------------
 
 let _cache = null;
+let _cacheSig = null;
+
+// 桌面端 / 终端 / 网页是三条独立进程，共用同一个 model_overrides.json：
+// 任何一端写入后，其余长驻进程（桌面 host、TUI、web 后端）必须立刻能读到，
+// 不能把启动时那份缓存吃到底（同 ccSwitch/store 的 mtime+size 热加载约定）。
+function _overridesSig() {
+  try {
+    const st = fs.statSync(_overridesFile());
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
 
 function _load() {
-  if (_cache) {
+  const sig = _overridesSig();
+  if (_cache && sig === _cacheSig) {
     return _cache;
   }
   _migrateLegacy();
@@ -61,6 +75,7 @@ function _load() {
   } catch {
     _cache = {};
   }
+  _cacheSig = _overridesSig();
   return _cache;
 }
 
@@ -76,6 +91,7 @@ function _save(overrides) {
   } catch {
     /* best effort */
   }
+  _cacheSig = _overridesSig();
 }
 
 /** 规范化单个适配器覆盖记录，丢弃非法字段。 */
