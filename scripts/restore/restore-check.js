@@ -88,8 +88,9 @@ function _readPyprojectVersion(file) {
 /** 判断 pip/npm/backend 三处版本是否一致。任一读不到 → null（不误报漂移）。 */
 function _probeVersionsSynced() {
   const py = _readPyprojectVersion(path.join(ROOT, 'pyproject.toml'));
-  const npm = _readVersion(path.join(ROOT, 'packaging', 'npm', 'package.json'));
-  const be = _readVersion(path.join(ROOT, 'services', 'backend', 'package.json'));
+  // 方案 P 目录迁移后的真源位置（原 packaging/npm、services/backend 已不存在）。
+  const npm = _readVersion(path.join(ROOT, 'works', 'ship', 'npm', 'package.json'));
+  const be = _readVersion(path.join(ROOT, 'runtime', 'node', 'backend', 'package.json'));
   const seen = [py, npm, be].filter((v) => typeof v === 'string' && v);
   if (seen.length < 3) return { versionsSynced: null, versions: { py, npm, be } };
   return { versionsSynced: new Set(seen).size === 1, versions: { py, npm, be } };
@@ -97,23 +98,31 @@ function _probeVersionsSynced() {
 
 /** bundled 后端源码是否就位；node_modules 是否已 hydrate。dev 树与已装包都适用。 */
 function _probeBundle() {
-  const candidates = [
-    path.join(ROOT, 'platform', 'khy_os', 'bundled', 'services', 'backend'),
-    path.join(ROOT, 'packaging', 'npm', 'bundled', 'services', 'backend'),
-    path.join(ROOT, 'services', 'backend'),
+  // 迁移后两条渠道的包都只带单文件 bundle.mjs（runtime/khy/bundle.mjs），
+  // 不再是 bundled/services/backend 源码目录；dev 树则仍有 backend 目录。
+  const bundleCandidates = [
+    path.join(ROOT, 'runtime', 'substrate', 'platform', 'khy_platform', 'bundled', 'runtime', 'khy', 'bundle.mjs'),
+    path.join(ROOT, 'works', 'ship', 'npm', 'bundled', 'runtime', 'khy', 'bundle.mjs'),
   ];
-  let backendDir = null;
-  for (const c of candidates) {
+  let bundlePresent = false;
+  for (const c of bundleCandidates) {
     try {
-      if (fs.existsSync(path.join(c, 'package.json'))) { backendDir = c; break; }
+      if (fs.existsSync(c)) { bundlePresent = true; break; }
     } catch { /* fail-soft */ }
   }
-  if (!backendDir) return { bundlePresent: false, nodeModulesPresent: null };
-  let hydrated = null;
+  const backendDir = path.join(ROOT, 'runtime', 'node', 'backend');
+  let devBackend = false;
   try {
-    hydrated = fs.existsSync(path.join(backendDir, 'node_modules', 'express'));
-  } catch { hydrated = null; }
-  return { bundlePresent: true, nodeModulesPresent: hydrated };
+    devBackend = fs.existsSync(path.join(backendDir, 'package.json'));
+  } catch { /* fail-soft */ }
+  if (devBackend) bundlePresent = true;
+  let hydrated = null;
+  if (devBackend) {
+    try {
+      hydrated = fs.existsSync(path.join(backendDir, 'node_modules', 'express'));
+    } catch { hydrated = null; }
+  }
+  return { bundlePresent, nodeModulesPresent: hydrated };
 }
 
 /** 安装目录是否可写（bootstrap 需落 node_modules/.env）。探测失败 → null。 */
