@@ -2,19 +2,27 @@
 
 /**
  * CompletionMenu — inline dropdown for slash-command and @file completion.
- * Visual model follows Claude Code: a bordered list under the prompt, the
- * selected row highlighted, command/description in two columns.
  *
- * Features:
- * - ESC exits cleanly (no residual traces via React unmount)
- * - Standardized format with border, two-column layout
- * - Page navigation with PageUp/PageDown or [/] keys
+ * 两条渲染路径（门控 `KHY_MENU_PANEL`，默认开）：
+ *   ① 面板路（开）——「命令面板」：按类目分组、顶部「最近使用」、四列固定布局、
+ *      选中行浅灰底、底栏给出键位与选中项的完整说明、**无分页**。
+ *   ② 候选列表路（关）—— 改造前的「模糊匹配候选列表」，逐字节不变。
+ *
+ * 路径②的每一个函数（几何、账本、页脚、高亮）都原样保留；路径①是**并排**的第二套，
+ * 不复用路径②的字段（labelWidth/descMax/badgeWidth 那套是给「一条命令两列」用的，
+ * 面板是四列，语义不同）。
+ *
+ * 账本纪律（见 tui/AGENTS.md §0.9.2）：`menuRowCount()` 扣的行数必须 == 画出的行数。
+ * 面板路的行数由「窗口起点 + 可见行数」两个**纯函数**决定（commandPanelModel），
+ * 画与账共用同一份入参 ⇒ 天然同源。
  */
 const React = require('react');
 
 const inkRuntime = require('../inkRuntime');
 // 折叠/裁剪的计费口径与另两个选择器同源：视觉行 = wrapCell.visualRows。
 const { clipCell, visualRows, visWidth } = require('../wrapCell');
+// 面板的纯模型（行 / 窗口 / 分组跳转）——渲染与账本共用同一份。
+const panelModel = require('../commandPanelModel');
 
 const MAX_VISIBLE = 10;
 const ITEMS_PER_PAGE = MAX_VISIBLE;
@@ -210,30 +218,117 @@ function headerLabel(total, page, totalPages, innerCols) {
   return clipCell(cands[cands.length - 1], cap);
 }
 
-/**
- * 帧高（视觉行）单一真源：`App.js` 的 `_viewportHeight` 用它扣行，
- * 组件用它画行。入参形状与 CompletionMenu 的 props 一致。
- * 每条 item 恰好 1 视觉行（`menuGeom` 已保证一条 ≤ 框内宽），头/页脚都按 `inner`
- * 计折行 —— 三处共用同一把尺，账本才等于画出的行数。
- */
-const HEADER_ROWS = 1;
+/* ──────────────────────────────────────────────────────────────────────────
+ * 面板路（KHY_MENU_PANEL 默认开）
+ * ────────────────────────────────────────────────────────────────────────── */
 
-function menuRowCount({ completion, page = 0, cols, marginLeft = 0, maxRows = 0, badgeOf } = {}) {
-  if (!completion || !completion.active || !Array.isArray(completion.items) || completion.items.length === 0) {
-    return 0;
+// 面板的四列固定宽度（显示列口径，CJK 按 2 列）。列与列之间留 2 列空隙。
+const PANEL_COL = { shortcut: 4, cmd: 22, arg: 12, gap: 2 };
+// 面板的框内 chrome：边框 2 + 说明行 1 + 底栏 1。
+const PANEL_CHROME_ROWS = 4;
+// 面板内容行的上限（不含说明行与底栏）。
+const PANEL_MAX_ROWS = panelModel.PANEL_MAX_ROWS;
+// 说明文案在数据侧就截到 30 显示列 —— 面板的说明列在 80 列终端上正好 30 列，
+// 数据侧同口径才不会「格子里截一次、底栏又截一次」两套长度。
+const PANEL_DESC_COLS = 30;
+
+/**
+ * 面板的列宽方案 —— 窄终端下逐列让位（参数提示 → 快捷键 → 命令名）。
+ * 让位的顺序按「信息密度」排：说明最重要（最后让），命令名次之。
+ * @param {number} inner 框内可用列
+ */
+function panelColumnPlan(inner) {
+  const cap = Math.max(1, Math.floor(Number(inner) || 1));
+  let shortcut = PANEL_COL.shortcut;
+  let cmd = PANEL_COL.cmd;
+  let arg = PANEL_COL.arg;
+  const gap = PANEL_COL.gap;
+  const fixed = () => shortcut + gap + cmd + gap + (arg ? arg + gap : 0);
+  let desc = cap - fixed();
+  if (desc < 8 && arg) {
+    arg = 0;
+    desc = cap - fixed();
   }
-  // 画不下 = 一帧都不占（组件同一判据 return null），账本随之归零。
-  if (!frameFits(maxRows)) return 0;
-  const g = menuGeom({ completion, page, cols, marginLeft, maxRows, badgeOf });
-  const headerText = headerLabel(
-    completion.items.length,
-    g.currentPage,
-    g.totalPages,
-    g.inner
-  );
-  const headerRows = g.inner ? visualRows(headerText, g.inner) : 1;
-  const footerRows = g.inner ? visualRows(footerLabel(completion.kind, g.currentPage, g.totalPages, g.inner), g.inner) : 1;
-  return g.visible.length + headerRows + footerRows + 2;
+  if (desc < 8 && cmd > 8) {
+    cmd = Math.max(8, cap - shortcut - gap - 8 - gap);
+    desc = cap - fixed();
+  }
+  if (desc < 8 && shortcut) {
+    shortcut = 0;
+    desc = cap - fixed();
+  }
+  if (desc < 1) desc = Math.max(1, cap - fixed());
+  return { shortcut, cmd, arg, gap, desc };
+}
+
+/**
+ * 面板的可见行 —— 窗口起点由「选中项所在的组头」锚定。
+ * 账本与 paint 共用这一份，故两者必然画出同样的行数。
+ */
+function panelWindow(completion, selectedIndex, maxRows) {
+  const rows = (completion && completion.panelRows) || [];
+  const budget = Number(maxRows) > 0 ? Math.floor(Number(maxRows)) : 0;
+  const visibleRows = budget
+    ? Math.max(1, Math.min(PANEL_MAX_ROWS, budget - PANEL_CHROME_ROWS))
+    : PANEL_MAX_ROWS;
+  const start = panelModel.windowStartFor(rows, selectedIndex, visibleRows);
+  return { rows, visibleRows, start, slice: rows.slice(start, start + visibleRows) };
+}
+
+/**
+ * 面板底栏 —— 固定键位行。
+ *
+ * Glyph 一律避开 ↑↓←→（东亚宽度 Ambiguous，账本按 1 列记而终端可能画 2 列 →
+ * 页脚折行、帧高失真，BUG-60 同族）。用「上下选择」表达同一件事。
+ *
+ * 两种形态：命令列表（slash）与参数取值列表（slash-sub）。
+ */
+function panelFooterLabel(total, kind = 'slash') {
+  if (kind === 'slash-sub') {
+    return `  取值 · ${total} 个   上下选择   Enter 填入   Tab 循环   Esc 返回`;
+  }
+  return `  命令 · ${total} 条   上下选择   Enter 执行   Tab 补全参数   Esc 关闭`;
+}
+
+/**
+ * 面板框内可用列 —— 画与账本共用这一把尺。
+ * 框宽 = 终端宽 − 2（边框 2），内区再减 paddingX 2。
+ */
+function panelInner(cols) {
+  const termCols = Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
+  return termCols > 0 ? Math.max(8, termCols - 2 - BOX_CHROME_COLS) : 0;
+}
+
+/**
+ * 面板的「说明行」文本 —— 选中项的**完整**说明（格子里是截断版）。
+ * @returns {string} 空串 = 没有选中项
+ */
+function panelDetailText(completion, selectedIndex) {
+  const items = (completion && completion.items) || [];
+  const sel = items[selectedIndex] || null;
+  if (!sel) return '';
+  // fullDesc = 清洗过但未截断的说明（数据侧给的）；旧路径没有这个字段 → 退回 desc。
+  return String(sel.fullDesc || sel.desc || '');
+}
+
+/**
+ * 面板的帧高（视觉行）—— 与画出的行数同源。
+ *
+ * 底栏在窄终端会从 1 行折成 2 行（BUG-59/60 同族）：少扣一行 = 主内容槽多报一行。
+ * 故底栏按 `visualRows(footer, inner)` 计，说明行同理（它被 clipCell 截到 1 行，
+ * 但宽度变化时仍按同一把尺量一次，不靠「它一定是 1 行」的想当然）。
+ */
+function panelRowCount(completion, selectedIndex, cols, maxRows) {
+  const w = panelWindow(completion, selectedIndex, maxRows);
+  const detail = panelDetailText(completion, selectedIndex);
+  const inner = panelInner(cols);
+  const total = Number(completion && completion.totalCount) > 0
+    ? Number(completion.totalCount)
+    : (completion && completion.items ? completion.items.length : 0);
+  const footer = panelFooterLabel(total, completion && completion.kind);
+  const detailRows = detail && inner ? visualRows(clipCell(detail, inner), inner) : detail ? 1 : 0;
+  const footerRows = inner ? visualRows(footer, inner) : 1;
+  return w.slice.length + detailRows + footerRows + 2; // 说明行 + 底栏 + 边框 2
 }
 
 function CompletionMenu({
@@ -254,6 +349,11 @@ function CompletionMenu({
     return null;
   }
   if (!frameFits(maxRows)) return null;
+
+  // 面板路：completion 上带着 panelRows 才走 —— 门控关时旧路径逐字节不变。
+  if (Array.isArray(completion.panelRows) && completion.panelRows.length > 0) {
+    return renderPanel({ completion, selectedIndex, cols, maxRows, query, onItemPress, onItemHover });
+  }
 
   // Both columns of a row must be budgeted in **display columns** (CJK = 2), not
   // UTF-16 units, and each column must be clamped to its own budget. `padEnd`
@@ -353,6 +453,175 @@ function CompletionMenu({
   );
 }
 
+/**
+ * 面板路的渲染。
+ *
+ * 四列固定布局：快捷键(4) / 命令(22，左对齐) / 参数提示(12，灰) / 说明(剩余宽，灰)。
+ * 选中行 = 整行浅灰底 + 命令名加粗白字（**不是**蓝底反色）；未选中命令名用主题
+ * 前景色白，参数提示与说明用灰 —— 面板里不再按类目着色（紫色命令名是旧病灶）。
+ */
+function renderPanel({ completion, selectedIndex, cols, maxRows, query, onItemPress, onItemHover }) {
+  const { Box, Text } = inkRuntime.get();
+  const h = React.createElement;
+  const items = completion.items || [];
+  const total = Number(completion.totalCount) > 0 ? Number(completion.totalCount) : items.length;
+
+  // 框内可用列：面板固定占「终端宽 − 2」（边框 2 + paddingX 2），不跟随光标列。
+  const termCols = Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
+  const inner = panelInner(cols);
+  const plan = panelColumnPlan(inner || 74);
+
+  const w = panelWindow(completion, selectedIndex, maxRows);
+  const selRow = panelModel.rowIndexOfItem(w.rows, selectedIndex);
+  const selItem = items[selectedIndex] || null;
+  const selGroup = (() => {
+    for (let i = selRow; i >= 0; i--) {
+      if (w.rows[i] && w.rows[i].type === 'group') return w.rows[i];
+    }
+    return null;
+  })();
+
+  const pad = (s, width) => {
+    const text = String(s == null ? '' : s);
+    if (!width) return '';
+    return visWidth(text) >= width ? clipCell(text, width) : text + ' '.repeat(width - visWidth(text));
+  };
+
+  const rows = w.slice.map((row, i) => {
+    const rowKey = `p${w.start + i}`;
+    if (row.type === 'group') {
+      // 组头：灰色（当前组高亮成白色）。整行大写不适用于中文组头，
+      // 这里的「大写」等价于「比命令名更醒目的一层标题」。
+      const isCurrent = selGroup && selGroup.groupKey === row.groupKey;
+      return h(
+        Box,
+        { key: rowKey },
+        h(Text, { color: isCurrent ? 'white' : 'gray', bold: !!isCurrent }, row.header)
+      );
+    }
+    if (row.type === 'more') {
+      return h(
+        Box,
+        { key: rowKey },
+        h(
+          Text,
+          { dimColor: true },
+          ' '.repeat(plan.shortcut + plan.gap) + `…更多 ${row.count} 条`
+        )
+      );
+    }
+    if (row.type === 'hint') {
+      return h(
+        Box,
+        { key: rowKey },
+        h(Text, { dimColor: true }, ' '.repeat(plan.shortcut + plan.gap) + row.text)
+      );
+    }
+    // 命令行
+    const item = items[row.index] || {};
+    const selected = row.index === selectedIndex;
+    const rawLabel = String(item.label || item.value || '');
+    // 先裁到列宽再切命中段 —— 命中区间在**裁剪后**的串上算，段宽之和恒等于列宽
+    // ⇒ 说明列的起点逐行对齐（BUG-47 的对齐不变量）。
+    const clipped = plan.cmd ? clipCell(rawLabel, plan.cmd) : rawLabel;
+    const label = pad(clipped, plan.cmd);
+    const range = matchRange(label, query);
+    const segs = range
+      ? [
+          { text: label.slice(0, range.start), match: false },
+          { text: label.slice(range.start, range.end), match: true },
+          { text: label.slice(range.end), match: false },
+        ].filter((s) => s.text !== '')
+      : [{ text: label, match: false }];
+
+    const shortcutCell = pad(item.shortcut || '', plan.shortcut);
+    const argText = item.deprecated ? '[已弃用]' : (item.argValues || []).join(' ');
+    const argCell = plan.arg ? pad(argText, plan.arg) : '';
+    const descText = String(item.desc || '');
+    const descCell = plan.desc ? pad(clipCell(descText, plan.desc), plan.desc) : '';
+
+    const nameProps = selected ? { color: 'white', bold: true } : { color: 'white' };
+    const dimProps = selected ? { color: 'white' } : { dimColor: true };
+
+    return h(
+      Box,
+      {
+        key: rowKey,
+        // 选中行 = 整行浅灰底（不是蓝底反色）。Box 的 backgroundColor 通过 ink 的
+        // backgroundContext 被行内 Text 继承 ⇒ 整行同一个底色。
+        backgroundColor: selected ? 'gray' : undefined,
+        onClick: typeof onItemPress === 'function' ? () => onItemPress(row.index) : undefined,
+        onMouseOver: typeof onItemHover === 'function' ? () => onItemHover(row.index) : undefined,
+      },
+      shortcutCell ? h(Text, { dimColor: !selected }, shortcutCell) : null,
+      plan.shortcut ? h(Text, null, ' '.repeat(plan.gap)) : null,
+      h(
+        Text,
+        nameProps,
+        ...segs.map((s, j) =>
+          // 命中字符只加下划线（亮色/下划线，不加背景）—— 命中段在白字上要看得见，
+          // 又不能像旧实现那样整行反色。
+          h(Text, { key: j, underline: s.match || undefined }, s.text)
+        )
+      ),
+      plan.cmd ? h(Text, null, ' '.repeat(plan.gap)) : null,
+      argCell ? h(Text, dimProps, argCell) : null,
+      plan.arg ? h(Text, null, ' '.repeat(plan.gap)) : null,
+      descCell ? h(Text, dimProps, descCell) : null
+    );
+  });
+
+  // 说明行：选中项的完整说明（格子里是截断版，这里给全的）。
+  const detailRaw = panelDetailText(completion, selectedIndex);
+  const detailText = detailRaw ? clipCell(detailRaw, inner || PANEL_DESC_COLS) : '';
+  // 底栏：固定键位行（无页码 —— 面板不分页）。
+  const footer = panelFooterLabel(total, completion.kind);
+
+  return h(
+    Box,
+    {
+      flexDirection: 'column',
+      borderStyle: 'round',
+      borderColor: 'gray',
+      paddingX: 1,
+      width: termCols > 0 ? Math.max(20, termCols - 2) : undefined,
+    },
+    ...rows,
+    detailText ? h(Text, { dimColor: true }, detailText) : null,
+    h(Text, { dimColor: true }, footer)
+  );
+}
+
+/**
+ * 帧高（视觉行）单一真源：`App.js` 的 `_viewportHeight` 用它扣行，
+ * 组件用它画行。入参形状与 CompletionMenu 的 props 一致。
+ * 每条 item 恰好 1 视觉行（`menuGeom` 已保证一条 ≤ 框内宽），头/页脚都按 `inner`
+ * 计折行 —— 三处共用同一把尺，账本才等于画出的行数。
+ */
+const HEADER_ROWS = 1;
+
+function menuRowCount({ completion, page = 0, cols, marginLeft = 0, maxRows = 0, badgeOf, selectedIndex = 0 } = {}) {
+  if (!completion || !completion.active || !Array.isArray(completion.items) || completion.items.length === 0) {
+    return 0;
+  }
+  // 画不下 = 一帧都不占（组件同一判据 return null），账本随之归零。
+  if (!frameFits(maxRows)) return 0;
+  // 面板路：行数 = 窗口切片 + 说明行 + 底栏 + 边框 2。切片与画共用同一纯函数。
+  if (Array.isArray(completion.panelRows) && completion.panelRows.length > 0) {
+    return panelRowCount(completion, Number(selectedIndex) || 0, cols, maxRows);
+  }
+  const g = menuGeom({ completion, page, cols, marginLeft, maxRows, badgeOf });
+  const headerText = headerLabel(
+    completion.items.length,
+    g.currentPage,
+    g.totalPages,
+    g.inner
+  );
+  const headerRows = g.inner ? visualRows(headerText, g.inner) : 1;
+  const footerRows = g.inner ? visualRows(footerLabel(completion.kind, g.currentPage, g.totalPages, g.inner), g.inner) : 1;
+  return g.visible.length + headerRows + footerRows + 2;
+}
+
 CompletionMenu.menuRowCount = menuRowCount;
 CompletionMenu.footerLabel = footerLabel;
 CompletionMenu.menuGeom = menuGeom;
@@ -367,5 +636,12 @@ CompletionMenu.ITEMS_PER_PAGE = ITEMS_PER_PAGE;
 CompletionMenu.BOX_CHROME_COLS = BOX_CHROME_COLS;
 CompletionMenu.BOX_CHROME_ROWS = BOX_CHROME_ROWS;
 CompletionMenu.MIN_FRAME_ROWS = MIN_FRAME_ROWS;
+CompletionMenu.PANEL_COL = PANEL_COL;
+CompletionMenu.PANEL_CHROME_ROWS = PANEL_CHROME_ROWS;
+CompletionMenu.PANEL_MAX_ROWS = PANEL_MAX_ROWS;
+CompletionMenu.panelColumnPlan = panelColumnPlan;
+CompletionMenu.panelFooterLabel = panelFooterLabel;
+CompletionMenu.panelWindow = panelWindow;
+CompletionMenu.panelInner = panelInner;
 
 module.exports = CompletionMenu;

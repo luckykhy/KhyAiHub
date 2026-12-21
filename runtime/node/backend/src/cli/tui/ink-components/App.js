@@ -23,6 +23,7 @@ const commandOutputSink = require('../commandOutputSink');
 const Transcript = require('./Transcript');
 // Viewport — 有界视口,消息区内滚动不带动输入框(Bubble Tea viewport 范式)
 const Viewport = require('./Viewport');
+const ScrollProgressBar = require('./ScrollProgressBar');
 // TranscriptView 的工具行摘要复用 ToolLines 的 summarizeArgs,视图里的
 // `✓ readFile(src/a.js)` 与 committed 区逐字一致(含相对路径/中间截断门控)。
 const ToolLines = require('./ToolLines');
@@ -35,6 +36,16 @@ const CompactionProgress = require('./CompactionProgress');
 const ProgressBar = require('./ProgressBar');
 const CompletionMenu = require('./CompletionMenu');
 const { wrapCellIncremental } = require('../wrapCell');
+// Three-card live projection helpers (ThinkCard / tool / SystemEventCard).
+const _liveCards = require('../liveCards');
+const _sysEvents = require('../systemEvents');
+const _notificationPolicy = require('../notificationPolicy');
+const _tuiEventLog = require('../tuiEventLog');
+const _previewSidebar = require('../previewSidebar');
+const _vpMetrics = require('../viewportMetrics');
+const _mouseMode = require('../mouseMode');
+const _draftStash = require('../draftStash');
+const { buildPreviewSidebarData } = require('../previewSidebarData');
 // 流式思维链预览行的跟随尾部窗口(纯叶子,与 wrapCell 同族)。
 const { tailWindow: _thinkingTailWindow } = require('../thinkingMarquee');
 // 逐条点击展开的提示文案。刻意与 SSOT 默认值(浮层侧的 Ctrl+O)不同:内联转录区
@@ -74,6 +85,7 @@ const overlayLiveBudget = require('./overlayLiveBudget');
 const TopologyPanel = require('./TopologyPanel');
 const SidebarPanel = require('./SidebarPanel');
 const { useQueryBridge, buildResumedTranscript } = require('../hooks/useQueryBridge');
+const { useCardUiState } = require('../hooks/useCardUiState');
 const { useVimInput } = require('../hooks/useVimInput');
 const { useCompletions, applyCompletion, computeCompletions } = require('../hooks/useCompletions');
 const { useTopic } = require('../hooks/useTopic');
@@ -1046,6 +1058,7 @@ function _readMergedTaskLinesPolled() {
 
 const caretGeometry = require('./caretGeometry');
 const FooterBar = require('./FooterBar');
+const ErrorBoundary = require('./ErrorBoundary');
 const FormFlow = require('./FormFlow');
 // /命令的参数面板(2026-10-10):规格真源同目录 commandParamSpecs.js。
 const ParamPanel = require('./ParamPanel');
@@ -1121,8 +1134,8 @@ function buildSidebarTodos() {
     const lines = String(snap).split('\n').filter(Boolean).slice(0, 6);
     return lines.map((ln) => {
       const done = /✓/.test(ln);
-      const running = /→|●/.test(ln);
-      const text = ln.replace(/^[✓→●○\s]+/, '').replace(/\|/g, '').replace(/├│└─/g, '').trim();
+      const running = /◐|→|●/.test(ln);
+      const text = ln.replace(/^[✓◐→●○\s]+/, '').replace(/\|/g, '').replace(/├│└─/g, '').trim();
       return { text, done, running };
     });
   } catch {
@@ -1288,7 +1301,7 @@ function _pickCurrentTaskLine(lines, taskLineStatus) {
  * 直接打有两条取死路 —— ① ink 的 patchConsole 每拦一次 console.log 就重画整帧
  * （writeToStdout → log.clear + 写行 + restoreLastOutput），一行输出花掉约 5 个
  * 屏幕行，/help 百行输出 ≈300 行瞬间滚光；② 命令收尾那一帧以换行收尾，屏幕整体
- * 上滚把输出顶出视口，而 TUI 在备用缓冲区（KHY_ALT_SCREEN 默认开）里滚出去即
+ * 上滚把输出顶出视口，而 TUI 在备用缓冲区（KHY_ALT_SCREEN 显式开启时）里滚出去即
  * 永久消失。/model 不受影响是它走原生 ModelPicker 覆盖层，从不往终端打。
  * 修法与仓内既有范式同源：tuiCommandReports.dispatchNativeCommand（/cost、
  * /usage、/stats、/scan…）就是收行 → notice → transcript。
@@ -1315,6 +1328,87 @@ async function _runRoutedCaptured(route, parsed, query) {
     }
   }
   return result;
+}
+
+function _hasThinkingCard(query) {
+  if (!query) return false;
+  if (query.streaming && (query.streaming.thinking || query.status === 'thinking')) return true;
+  const msgs = Array.isArray(query.messages) ? query.messages : [];
+  return msgs.some(
+    (m) =>
+      m &&
+      Array.isArray(m.timeline) &&
+      m.timeline.some((e) => e && e.type === 'thinking' && typeof e.text === 'string' && e.text.trim())
+  );
+}
+
+function _mainContentWidthFor(previewLayoutMode, sidebarCollapsed, layout, resCols, sidebarOn, railOut, mainColsV, railCols) {
+  if (previewLayoutMode) {
+    const total = Number(resCols) > 0 ? Number(resCols) : 120;
+    const sideW = sidebarCollapsed ? 0 : layout.outerWidth;
+    // Reserve the 1-column scroll progress bar between main and sidebar.
+    return Math.max(20, total - sideW - 1);
+  }
+  const base = sidebarOn && !railOut && Number(mainColsV) > 0 ? Number(mainColsV) : railCols || Number(resCols) || 80;
+  return Math.max(20, base - 1);
+}
+
+function _computePreviewSidebarState(input) {
+  const { previewLayoutMode, resCols, sidebarCollapsed, prevRef, panelsFilled, permissionMode, pendingPermission, footer, query, nowTick, notifications, value } = input || {};
+  const cols = Number(resCols) > 0 ? Number(resCols) : 120;
+  if (!previewLayoutMode) {
+    return {
+      layout: _previewSidebar.resolveSidebarLayout(cols, { userCollapsed: sidebarCollapsed }),
+      collapsed: sidebarCollapsed,
+      data: null,
+      summary: '',
+      width: 0,
+    };
+  }
+  const start = Number(query && query.turnStartedAt) || 0;
+  const endRaw = Number(query && query.turnEndedAt) || 0;
+  const now = Number(nowTick) || 0;
+  const _lastElapsed = Number(query && query.lastOutcome && query.lastOutcome.elapsedMs);
+  const turnDurationMs =
+    Number.isFinite(_lastElapsed) && _lastElapsed > 0
+      ? _lastElapsed
+      : start > 0
+        ? Math.max(0, (endRaw > 0 ? endRaw : now > 0 ? now : Date.now()) - start)
+        : 0;
+  const ps = buildPreviewSidebarData({
+    cols,
+    sidebarCollapsed,
+    prevWidthState: prevRef && prevRef.current ? prevRef.current : null,
+    panelsFilled,
+    permissionMode,
+    pendingPermission: pendingPermission === true || !!(query && (query.pendingPermission || query.controlRequest)),
+    footer,
+    query,
+    turnDurationMs,
+    notifications,
+    value,
+    workDir: process.cwd(),
+    builders: {
+      todos: buildSidebarTodos,
+      mcp: buildSidebarMcp,
+      lsp: buildSidebarLsp,
+      tools: () => buildSidebarTools(query && query.streaming),
+    },
+  });
+  if (prevRef && typeof prevRef === 'object') {
+    prevRef.current = {
+      total: ps.layout.total,
+      contentW: ps.layout.appliedContentW,
+      sidebarW: ps.layout.sidebarW,
+    };
+  }
+  return {
+    layout: ps.layout,
+    collapsed: ps.collapsed,
+    data: ps.data,
+    summary: ps.summary,
+    width: ps.collapsed ? 0 : ps.layout.outerWidth,
+  };
 }
 
 function App({ options = {} }) {
@@ -1689,7 +1783,12 @@ function App({ options = {} }) {
   // （见下方 chrome 账本）。曾另存一份 `completionPage` 并靠键盘处理同步，闭包读旧索引
   // 会让它和高亮脱钩 —— 同一份事实存两处就是 BUG-61 的成因。
   const [showHelp, setShowHelp] = React.useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
+    const c = Number(process.stdout.columns || process.env.COLUMNS || 80);
+    return Number.isFinite(c) && c > 0 ? c < 100 : true;
+  });
+  const _sidebarUserToggledRef = React.useRef(false);
+  const _previewSidebarPrevRef = React.useRef(null);
   const [messageCenterOpen, setMessageCenterOpen] = React.useState(false);
   const [messageCenterSnapshot, setMessageCenterSnapshot] = React.useState(null);
   const [messageCenterView, setMessageCenterView] = React.useState('sessions');
@@ -1886,6 +1985,22 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // the query bridge speaks each assistant reply via TTS. State here only drives
   // the footer badge — the persisted setting is the single source of truth.
   const [voiceMode, setVoiceMode] = React.useState(false);
+  // Mouse ownership: terminal (default, native drag-select/scrollback) or app
+  // (tracking on, wheel -> in-app viewport, Shift+drag native selection).
+  const [mouseMode, setMouseMode] = React.useState(() => _mouseMode.initialMouseMode(process.env));
+  React.useEffect(() => {
+    if (!_mouse || !process.stdout || !process.stdout.isTTY) return undefined;
+    try {
+      process.stdout.write(
+        mouseMode === _mouseMode.MODES.APP
+          ? _mouse.enableBytes({ hover: false, select: false })
+          : _mouse.disableBytes()
+      );
+    } catch {
+      /* fail-soft — terminal already gone */
+    }
+    return undefined;
+  }, [mouseMode]);
   // Vim modal editing toggle (/vim). When true the prompt uses useVimInput.
   const [vimEnabled, setVimEnabled] = React.useState(false);
   // Current vim mode ('INSERT' | 'NORMAL'), surfaced for the indicator + caret.
@@ -2046,6 +2161,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // **必须在 CAP 之后才算下标** —— CAP 把最老的行从前面切掉,提前记的下标会整体
   // 错位,那正是本文件反复强调的「按错位下标涂错行」(给别的行涂上紫底)。
   const _streamThinkingRowsRef = React.useRef([]);
+  // Live card rows (`{row, card}`) mirror for the card transcript folds.
+  const _streamCardRowsRef = React.useRef([]);
+  // ThinkCard expansion/summary state + YOLO startup card auto-collapse (3s).
+  const _cardUi = useCardUiState(query, _sysEvents);
+  const thinkingCardExpanded = _cardUi.thinkingCardExpanded;
+  const thinkingCardSummaryOnly = _cardUi.thinkingCardSummaryOnly;
+  const yoloStartupCollapsed = _cardUi.yoloStartupCollapsed;
   // 展开态下流式思考段的**正文行**下标数组(同样 CAP 之后)。与上面那个 ref 一对:
   // anchor 行可点(切换折叠),正文行不可点但同样带底色 —— `lineClickAt` 靠
   // `anchor.body` 区分两者,所以两套下标必须分开记、分开平移,漏记任一套都会让
@@ -2165,6 +2287,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
   const ctrlCAt = React.useRef(0);
   const ctrlDAt = React.useRef(0);
   const escAt = React.useRef(0);
+  const _draftStashRef = React.useRef(null);
   const hintTimer = React.useRef(null);
   const DOUBLE_PRESS_MS = 1000;
   // 忙碌态 Ctrl+C 逃生阀计数(对齐 classic 的 busyInterruptEscalation:优雅取消
@@ -2368,9 +2491,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // 终端」会被终端(Windows Terminal / xterm 的 alternate-scroll)合成 ↑/↓ 送进来,而
   // arrowRouting 把 ↑/↓ 无条件绑到 `history:previous`/`history:next` —— 于是滚一下滚轮
   // 就召回一条输入历史。滚轮在应用内消化后,终端一个字节都收不到,方向键无从合成。
-  // 一格的步长 3 行(终端惯例;与 scroll:lineUp 同族)。
+  // 一格的步长 3 行(终端惯例;与 scroll:lineUp 同族)。Shift+滚轮 = 半屏
+  // (Windows Terminal 的 Shift+wheel 默认横向滚动;应用模式下接管为整页回看)。
   const WHEEL_LINES_PER_NOTCH = 3;
-  const onWheelScroll = React.useCallback((dir) => {
+  const onWheelScroll = React.useCallback((dir, ev) => {
     if (dir !== 'up' && dir !== 'down') {
       return;
     }
@@ -2387,11 +2511,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
       return; // 内容不超视口 → 无滚动空间,不消耗这一格
     }
     const step = dir === 'up' ? 'lineUp' : 'lineDown';
+    const isShift = !!(ev && ev.isShift);
+    const steps = isShift ? Math.max(1, Math.floor(viewH / 2)) : WHEEL_LINES_PER_NOTCH;
     // 逐格累加:每一格都从**上一格的落点**继续,且共用贴底语义
     // (滚到底自动回写 null → 恢复跟随)。
     const apply = (s) => {
       let next = s;
-      for (let i = 0; i < WHEEL_LINES_PER_NOTCH; i++) {
+      for (let i = 0; i < steps; i++) {
         next = vp.applyStickyViewportAction(step, next, viewH, total);
       }
       return next;
@@ -2401,6 +2527,32 @@ const [paramPanel, setParamPanel] = React.useState(null);
     } else {
       setMainViewportScroll(apply);
     }
+  }, []);
+
+  // Keyboard-driven viewport scroll (PgUp/PgDn · Ctrl+U/D · Shift+↑/↓): one
+  // entry point for both layouts so the scroll state and the progress bar have
+  // a single owner. Returns false when the history fits (no scroll space) so
+  // Ctrl+D can keep its double-press-exit / text-editing meaning.
+  const _applyViewportScrollAction = React.useCallback((action, opts = {}) => {
+    const vp = require('./Viewport');
+    const total = Number(_viewportTotalLinesRef.current) || 0;
+    const boxH = Math.max(3, Number(_viewportHeightRef.current) || 3);
+    const viewH = vp.viewportContentRows(boxH, total);
+    if (!(total > viewH)) {
+      return false;
+    }
+    const apply = (s) => vp.applyStickyViewportAction(action, s, viewH, total);
+    if (previewLayoutActiveRef.current) {
+      setPreviewViewportScroll(apply);
+      if (opts.syncSidebar) {
+        setPreviewSidebarScroll((s) =>
+          vp.applyViewportScroll(action, { offset: Number(s) || 0, viewport: viewH, total: 20 })
+        );
+      }
+    } else {
+      setMainViewportScroll(apply);
+    }
+    return true;
   }, []);
 
   // ── 拖选「按住边缘持续滚动」的定时器(hold-to-scroll)────────────────────────
@@ -2448,7 +2600,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
 
   // T-048:决策行悬浮开关,渲染期求值一次。dispatcher 初始悬停档、lineHoverAt 门控、
   // 1003 字节 effect 三处共用这一个结论 —— 门控关时三者同时静默(逐字节回退)。
-  const _decisionHoverOn = _decisionHoverWanted(process.env);
+  const _decisionHoverOn =
+    mouseMode === _mouseMode.MODES.APP && _decisionHoverWanted(process.env);
 
   // Single mouse-dispatcher instance for the session (holds hover state).
   //
@@ -2881,24 +3034,16 @@ const [paramPanel, setParamPanel] = React.useState(null);
       if (!entry || typeof entry !== 'object') {
         return;
       }
-      // B5：驻留/体积自检合并通知（type 'residency'，settleTimer 一次性发射）。
-      // 低档机（~/.khyquant/tui.json perf.tier 覆盖，否则静态定档 lean/minimal）
-      // 降级为页脚单槽瞬显（showHint，1.5s 自清），不占常驻通知槽；高档机进
-      // 侧栏通知槽（渲染时按 TTL 过期淡出）。两者都不落 transcript —— 消除
-      // 随 nowTick 心跳重绘的常驻百分比样行（被探针读成伪进度）。
-      if (entry.type === 'residency') {
-        try {
-          const cfg = require('../tuiConfig').loadTuiConfig();
-          const tier = require('../../../services/perfTier').detectTier({
-            override: cfg && cfg.perf ? cfg.perf.tier : undefined,
-          });
-          if (tier && tier.tier && tier.tier !== 'full') {
-            showHint(entry.detail ? `${entry.title} ${entry.detail}` : entry.title);
-            return;
-          }
-        } catch {
-          /* 定档失败 → 按高档进通知槽 */
-        }
+      // Only user-actionable events reach the sidebar. Internal resource/process
+      // logs (e.g. 「已统计本会话进程（pid…）」) go to the log file instead.
+      if (!_notificationPolicy.isUserActionableNotification(entry)) {
+        _tuiEventLog.logTuiEvent({
+          kind: 'notification',
+          type: entry.type,
+          title: entry.title,
+          detail: entry.detail,
+        });
+        return;
       }
       setNotifications((prev) => {
         // Mirror the port's adjacent same-type merge: a merged emit REPLACES
@@ -2929,7 +3074,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
     try {
       const seed = _notificationPort.getRecentNotifications();
       if (Array.isArray(seed) && seed.length > 0) {
-        setNotifications(seed.slice(-max));
+        const visibleSeed = seed.filter((n) => _notificationPolicy.isUserActionableNotification(n));
+        if (visibleSeed.length > 0) setNotifications(visibleSeed.slice(-max));
       }
       _notificationPort.registerNotificationRenderer(push);
     } catch {
@@ -3843,7 +3989,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     }
 
     if (top.action === 'advanced') {
-      push('notice', '「高级网关配置」暂需经典模式：请退出后用 KHY_FULL_TUI=0 khy 运行 /apikey。');
+      push('notice', '「高级网关配置」暂不支持于全屏界面：请退出后运行 KHY_PLAIN=1 khy /apikey。');
       return;
     }
 
@@ -4406,7 +4552,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
           ...m,
           {
             role: 'notice',
-            content: `「${unsupported}」暂需经典模式：请退出后用 KHY_FULL_TUI=0 khy 运行此命令。`,
+            content: `「${unsupported}」暂不支持于全屏界面：请退出后运行 KHY_PLAIN=1 khy 执行此命令。`,
             timestamp: Date.now(),
           },
         ]);
@@ -4420,7 +4566,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
       // console.log 就重画整帧（writeToStdout → log.clear + 写行 +
       // restoreLastOutput），一行输出花掉约 5 个屏幕行，/help 百行输出 ≈300 行
       // 瞬间滚光；② 命令收尾那一帧以换行收尾，屏幕整体上滚 2 行把输出顶出视口，
-      // 而 TUI 跑在备用缓冲区（KHY_ALT_SCREEN 默认开）里，滚出去即永久消失。
+      // 而 TUI 跑在备用缓冲区（KHY_ALT_SCREEN 显式开启时）里，滚出去即永久消失。
       // /model 从来不受影响：它走原生 ModelPicker 覆盖层，从不往终端打。
       // 收集式把命令输出收成一条 role:'notice' 落进 transcript —— 与
       // tuiCommandReports.dispatchNativeCommand（/cost、/usage、/stats、/scan…）
@@ -5062,6 +5208,25 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
       // Slash input is the command surface; everything else goes to the model.
       if (trimmed.startsWith('/')) {
+        // /mouse [app|terminal] — local TUI ownership toggle (no router command
+        // needed; still parsed here before the generic slash route).
+        if (trimmed === '/mouse' || /^\/mouse\s+/i.test(trimmed)) {
+          const _arg = String(trimmed.split(/\s+/)[1] || 'status').trim().toLowerCase();
+          const _say = (msg) =>
+            query.setMessages((m) => [...m, { role: 'notice', content: msg, timestamp: Date.now() }]);
+          if (['app', 'application', '应用'].includes(_arg)) {
+            setMouseMode(_mouseMode.MODES.APP);
+            _say('鼠标模式：应用 · 滚轮页内滚动 · Shift+拖选可复制');
+          } else if (['terminal', 'native', '终端'].includes(_arg)) {
+            setMouseMode(_mouseMode.MODES.TERMINAL);
+            _say('鼠标模式：终端 · 原生拖选/右键/回滚可用');
+          } else if (_arg === 'status') {
+            _say(`当前鼠标模式：${mouseMode === _mouseMode.MODES.APP ? '应用' : '终端'}（/mouse app | /mouse terminal）`);
+          } else {
+            _say('用法：/mouse app | /mouse terminal');
+          }
+          return;
+        }
         runRouted(text);
         return;
       }
@@ -5239,6 +5404,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
       query,
       permissionMode,
       pendingImages,
+      mouseMode,
       planPhase,
       handlePlanCommand,
       startPlan,
@@ -5271,6 +5437,15 @@ const [paramPanel, setParamPanel] = React.useState(null);
       if (comp && comp.kind === 'slash') {
         textInput.setText('', 0);
         setDismissedFor(null);
+        // 记「最近使用」：命令面板首页有一段最近用过的命令。门控关 → 不写盘
+        // （逐字节回退旧行为：改造前没有任何持久化）。
+        try {
+          if (require('../commandPanelModel').panelEnabled(process.env)) {
+            require('../recentCommandsStore').pushRecentCommand(item.value);
+          }
+        } catch {
+          /* 存储不可用 → 面板少一段最近使用而已 */
+        }
         handleSubmit(item.value);
         return;
       }
@@ -6193,11 +6368,15 @@ const [paramPanel, setParamPanel] = React.useState(null);
         return;
       }
 
-      // 1) Permission prompt has top priority. Both QuestionPrompt and
-      //    PermissionsPrompt own their own useInput (arrow-key navigation) and are
-      //    mounted only while their request is pending, so we just yield here and
-      //    let the overlay consume the key — no y/n/a handling in the parent.
+      // 1) Permission prompt has top priority. QuestionPrompt owns its own keys;
+      //    simple permission cards accept y/n/a directly (no need to rely only on
+      //    the overlay's arrow+Enter flow).
       if (query.controlRequest) {
+        const _quick =
+          !key.ctrl && !key.meta && input && !isQuestionRequest(query.controlRequest)
+            ? _sysEvents.quickDecision(query.controlRequest, input)
+            : undefined;
+        if (_quick !== undefined) return query.resolveControl(_quick);
         return;
       }
 
@@ -6463,6 +6642,27 @@ const [paramPanel, setParamPanel] = React.useState(null);
         showHint('再按一次 Ctrl-C 退出');
         return;
       }
+      // Ctrl+U / Ctrl+D: half-page history scroll while the transcript overflows
+      // the viewport (matches PgUp/PgDn). When it fits, fall through to the
+      // existing editing / double-press-exit bindings.
+      if (
+        key.ctrl &&
+        (input === 'u' || input === 'd') &&
+        !completion.active &&
+        !revSearch &&
+        !showHelp &&
+        !planPhase &&
+        !vimEnabled &&
+        !_overlayOwnsLive
+      ) {
+        if (
+          _applyViewportScrollAction(input === 'u' ? 'halfPageUp' : 'halfPageDown', {
+            syncSidebar: true,
+          })
+        ) {
+          return;
+        }
+      }
       // Ctrl+D (CC chord): forward-delete when the line has text; on an empty
       // line, double-press exits.
       if (key.ctrl && input === 'd') {
@@ -6486,6 +6686,29 @@ const [paramPanel, setParamPanel] = React.useState(null);
         setTranscriptOpen(false);
         setTranscriptScroll(0);
         query.setMessages([]);
+        return;
+      }
+      // Ctrl+S: stash/restore the prompt draft (Claude Code's Ctrl+S pattern).
+      if (
+        key.ctrl &&
+        input === 's' &&
+        !revSearch &&
+        !showHelp &&
+        !planPhase &&
+        !vimEnabled &&
+        !_overlayOwnsLive
+      ) {
+        const next = _draftStash.applyDraftStash({
+          value,
+          offset,
+          stash: _draftStashRef.current,
+        });
+        _draftStashRef.current = next.stash;
+        if (next.value !== value) {
+          if (next.value) textInput.setText(next.value, next.offset);
+          else textInput.clear();
+        }
+        showHint(next.hint);
         return;
       }
       // Image paste (stage a clipboard image for the next turn). Windows binds
@@ -6541,12 +6764,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
         }
         return;
       }
-      // Tab（无 Shift）：收起 / 展开宽屏右侧栏；收起后主区占满 100%。
-      if (key.tab && !key.shift) {
-        setSidebarCollapsed((v) => {
-          showHint(v ? '侧栏已展开（Tab）' : '侧栏已收起（Tab）');
-          return !v;
-        });
+      // Tab（无 Shift）：展开/收起侧栏；有思考卡片时同步切换卡片展开态。
+      // 补全/命令面板开着时 Tab **归菜单**：补全命令名，参数提示模式下循环
+      // 枚举值（见下面的命令面板路）。面板开着时用户按 Tab 的意图是「补全」，
+      // 不是「换布局」—— 否则面板里的 Tab 永远是切侧栏，功能形同虚设。
+      if (key.tab && !key.shift && !completion.active) {
+        _sidebarUserToggledRef.current = true;
+        setSidebarCollapsed((v) => (showHint(v ? '侧栏已展开（Tab）' : '侧栏已收起（Tab）'), !v));
+        if (_hasThinkingCard(query)) _cardUi.setThinkingCardExpanded((v) => !v);
         return;
       }
       // Shift+Tab: cycle permission mode and push it to the real tool gate.
@@ -6684,13 +6909,21 @@ const [paramPanel, setParamPanel] = React.useState(null);
         return;
       }
 
-      // Alt+M: 语音输入 — 触发/关闭 Windows Win+H 语音听写(与麦克风按钮同源,
-      // 同一个 toggleDictation:再按一次即停止,静音超时自动停止)。纯 meta 不带
-      // ctrl,与 chatChords 的 Meta+P/O/T、图片粘贴 Alt+V 同族但键位互不重叠;
-      // shift 不计较(部分终端 Alt 组合带 shift 位)。非 Windows 平台由
-      // triggerWinH 自身的平台检查返回 error,提示后不再有副作用。与既有 /voice
-      // 命令(TTS/STT 会话模式)正交:本键只唤起系统听写面板。
+      // Alt+M: toggle mouse ownership mode (terminal ↔ app). Voice dictation
+      // stays on the mic button and Ctrl+Alt+M.
       if (key.meta && !key.ctrl && input.toLowerCase() === 'm') {
+        setMouseMode((m) => {
+          const next = _mouseMode.toggleMouseMode(m);
+          showHint(
+            next === _mouseMode.MODES.APP
+              ? '鼠标: 应用 · Shift+拖选可复制'
+              : '鼠标: 终端 · 原生拖选/右键/回滚可用'
+          );
+          return next;
+        });
+        return;
+      }
+      if (key.meta && key.ctrl && input.toLowerCase() === 'm') {
         toggleDictation();
         return;
       }
@@ -6744,6 +6977,78 @@ const [paramPanel, setParamPanel] = React.useState(null);
         if (key.downArrow) {
           setSelectedIndex((i) => (i + 1) % menu.items.length);
           return;
+        }
+        // ── 命令面板路（门控 KHY_MENU_PANEL，默认开）────────────────────────
+        // 面板没有分页、没有「第 N 页」，键盘语义与旧的候选列表路不同：
+        //   · ← / → = 分组跳转（不是翻页）；PageUp/PageDown = 整组
+        //   · Enter = 命令名没写全时**先补全**到高亮项，再按一次才执行
+        //   · Esc   = 先清空过滤词（退回首页），再按一次才关菜单
+        //   · Tab   = 参数提示模式下循环枚举值
+        // 决策在纯函数里（commandPanelKeys.js），执行在这里 —— 决策与执行分开
+        // 是因为执行要 setText / acceptCompletionItem 这些 React 侧句柄。
+        // 门控关 → 动作恒为 null → 下面每一条都不走，旧路径逐字节不变。
+        const _panelAction = (() => {
+          try {
+            return require('../commandPanelKeys').panelKeyAction({
+              menu,
+              menuValue,
+              key,
+              selectedIndex,
+            });
+          } catch {
+            return null;
+          }
+        })();
+        if (_panelAction) {
+          const _act = _panelAction.type;
+          if (_act === 'jumpGroup') {
+            // 落值用函数式更新（拿得到最新索引）：同包连按两键时闭包里的
+            // selectedIndex 还没提交（BUG-64 的成因）。
+            setSelectedIndex((i) => {
+              const t = require('../commandPanelModel').jumpGroup(menu.panelRows, i, _panelAction.dir);
+              return t >= 0 ? t : i;
+            });
+            return;
+          }
+          if (_act === 'cycle') {
+            // 参数提示模式：Tab 循环枚举值 —— 只移动高亮，菜单不关。
+            setSelectedIndex((i) => (i + 1) % menu.items.length);
+            return;
+          }
+          if (_act === 'complete') {
+            // 命令名没写全 → 补全到高亮项（不执行）。
+            const _item = menu.items[selectedIndex] || menu.items[0];
+            const { text, offset: off } = applyCompletion(menuValue, menu, _item);
+            textInput.setText(text, off);
+            setDismissedFor(null);
+            return;
+          }
+          if (_act === 'execute') {
+            const _item = menu.items[selectedIndex] || menu.items[0];
+            const _value = _panelAction.value || (_item && _item.value);
+            if (!_value) return;
+            // 名字已经写全、只是高亮不在它身上 → 执行它自己。
+            const _target = _panelAction.value
+              ? { value: _panelAction.value, label: _panelAction.value }
+              : _item;
+            // 带可调参数的斜杠命令(规格真源 commandParamSpecs)：先开参数面板。
+            if (menu.kind === 'slash' && openParamPanel(_value, menuValue)) {
+              textInput.setText('', 0);
+              return;
+            }
+            acceptCompletionItem(menu, _target, menuValue);
+            return;
+          }
+          if (_act === 'clearFilter') {
+            // 先清空过滤词（退回首页的分组视图），菜单留在。
+            textInput.setText('/', 1);
+            setDismissedFor(null);
+            return;
+          }
+          if (_act === 'close') {
+            setDismissedFor(menuValue);
+            return;
+          }
         }
         // PageUp/PageDown — 整页移动高亮（落在目标页第一条，与改前一致）
         if (key.pageUp && totalPages > 1) {
@@ -6847,6 +7152,15 @@ const [paramPanel, setParamPanel] = React.useState(null);
       // 4) Help overlay: "?" on an empty prompt toggles it.
       if (!completion.active && input === '?' && value === '') {
         setShowHelp((v) => !v);
+        return;
+      }
+
+      // 4.0b) ThinkCard summary-only toggle: `o` on an empty prompt.
+      if (!completion.active && !revSearch && !showHelp && previewLayoutActiveRef.current && input === 'o' && value === '' && _hasThinkingCard(query)) {
+        _cardUi.setThinkingCardSummaryOnly((v) => {
+          showHint(v ? '思考卡片：显示全部步骤（o）' : '思考卡片：只显摘要（o）');
+          return !v;
+        });
         return;
       }
 
@@ -6961,6 +7275,24 @@ const [paramPanel, setParamPanel] = React.useState(null);
             return;
           default:
             return; // 'noop'
+        }
+      }
+
+      // 4.6) Viewport keyboard scroll: PgUp/PgDn half-page; Shift+↑/↓ one line.
+      // Must run before arrow routing (plain ↑/↓ is bound to input history).
+      if (
+        !vimEnabled &&
+        !planPhase &&
+        !showHelp &&
+        !revSearch &&
+        !completion.active &&
+        !_overlayOwnsLive
+      ) {
+        const _vpAct = _vpMetrics.resolveViewportKeyAction(key, input);
+        if (_vpAct && _vpAct !== 'halfPageUp' && _vpAct !== 'halfPageDown') {
+          if (_applyViewportScrollAction(_vpAct)) return;
+        } else if (_vpAct && (key.pageUp || key.pageDown)) {
+          if (_applyViewportScrollAction(_vpAct, { syncSidebar: true })) return;
         }
       }
 
@@ -7403,12 +7735,31 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // `_mainContentLines` 按它折行,`_mainContentRoles` 靠「前缀逐行相等」对齐 —— 两侧
   // 宽度不一致会让核对必然失败,着色就静默失效(`_railCols` 不是稳定引用,故按旧代码的
   // 惯例不列进 deps,只列它读取的那些 state)。
+  // ── 主内容投影的排版宽度。Preview 模式按自适应侧栏宽度扣减；legacy 保留旧口径。
+  const previewLayoutMode = _previewSidebar.resolvePreviewMode(Number(_resCols) > 0 ? Number(_resCols) : 80, process.env);
+  React.useEffect(() => {
+    if (_sidebarUserToggledRef.current) return;
+    const c = Number(_resCols) > 0 ? Number(_resCols) : 80;
+    setSidebarCollapsed(c < 100);
+  }, [_resCols]);
+  const _previewSidebarState = _computePreviewSidebarState({
+    previewLayoutMode,
+    resCols: _resCols,
+    sidebarCollapsed,
+    prevRef: _previewSidebarPrevRef,
+    panelsFilled: _panelsFilled,
+    permissionMode,
+    pendingPermission: !!(query && query.controlRequest),
+    footer,
+    query,
+    nowTick,
+    notifications,
+    value,
+  });
+  const { layout: _previewSidebarLayout, collapsed: _previewSidebarCollapsed, data: _previewSidebarData, summary: _topSummary, width: _previewSidebarW } = _previewSidebarState;
   const _mainContentCols = React.useMemo(
-    () =>
-      _sidebarOn && !_railOut && Number(_mainColsV) > 0
-        ? Number(_mainColsV)
-        : _railCols(0) || Number(_resCols) || 80,
-    [_sidebarOn, _railOut, _mainColsV, _resCols]
+    () => _mainContentWidthFor(previewLayoutMode, _previewSidebarCollapsed, _previewSidebarLayout, _resCols, _sidebarOn, _railOut, _mainColsV, _railCols(0)),
+    [_sidebarOn, _railOut, _mainColsV, _resCols, previewLayoutMode, _previewSidebarCollapsed, _previewSidebarW]
   );
 
   // committed 块的**唯一一次**投影:下面两个 memo(行数组 / 角色+折叠锚点)都从它取。
@@ -7431,18 +7782,27 @@ const [paramPanel, setParamPanel] = React.useState(null);
         // T-048:决策行逐条展开的 key 集合(点被裁的决定行时写入;与另两条同一契约)。
         expandedDecision,
         thinkingHint: _THINKING_CLICK_HINT,
+        thinkingCardExpanded: !!thinkingCardExpanded,
+        thinkingCardSummaryOnly: !!thinkingCardSummaryOnly,
+        hideStartupCards: !!yoloStartupCollapsed,
       });
       if (!rec || !Array.isArray(rec.lines) || !Array.isArray(rec.roles)) return null;
       return rec;
     } catch {
       return null; // 投影失败不该拖垮转录;退化到下面的行路径(无 roles/folds)
     }
-  }, [transcriptOpen, query.messages, expanded, expandedThinking, expandedOverflow, expandedDecision, _mainContentCols]);
+  }, [transcriptOpen, query.messages, expanded, expandedThinking, expandedOverflow, expandedDecision, _mainContentCols, thinkingCardExpanded, thinkingCardSummaryOnly, yoloStartupCollapsed]);
 
   const _mainContentLines = React.useMemo(() => {
     if (transcriptOpen) return [];
     const cols = _mainContentCols;
     const lines = [];
+    const _streamCardRows = [];
+    const _pushCardRow = (row) => {
+      if (!row || typeof row.text !== 'string' || row.text === '') return;
+      _streamCardRows.push({ row: lines.length, card: row.card });
+      lines.push(row.text);
+    };
     const _streamThinkingRows = [];
     const _streamThinkingBodyRows = [];
     const _zonesOn =
@@ -7480,6 +7840,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
         expandedOverflow,
         expandedDecision,
         thinkingHint: _THINKING_CLICK_HINT,
+        thinkingCardExpanded: !!thinkingCardExpanded,
+        thinkingCardSummaryOnly: !!thinkingCardSummaryOnly,
+        hideStartupCards: !!yoloStartupCollapsed,
       });
       for (const ln of committedLines) {
         lines.push(ln);
@@ -7499,24 +7862,41 @@ const [paramPanel, setParamPanel] = React.useState(null);
       }
     }
 
-    // 2) streaming 内容投影为行
+    // 2) streaming 内容投影为行：三类卡片（思考蓝 / 工具黄 / 系统灰）+ 无前缀正文。
     if (query.streaming) {
-      // 流式文本段
-      if (query.streaming.text) {
-        // 按**显示宽度**折行(与 committed 区 buildTranscriptLines 的 cols 口径一致)。
-        // 旧实现按 `tl.length`(字符数)切块,而 Viewport 用 overflow:hidden 截断而非
-        // 再折行 ⇒ 中文每字≈2 列,切出的块实际≈2×cols 宽,右半被裁掉、看着像丢字。
-        //
-        // **增量折行**:memo 的 deps 含 query.streaming,而 useQueryBridge 每帧给
-        // 新对象 ⇒ 每帧都对本轮**累积全文**重跑一次全量折行,一轮答复因此是 O(N²)。
-        // 这里只扫新增尾巴,已折好的行与跨行 SGR 状态原地续用;换 turn / rewind /
-        // 缩窗时 wrapCellIncremental 的 prefix 校验不过,自动退回全量。
-        // 结果与全量逐字节相同(同一个 _scan),见 wrapCell.test.js 的等价性用例。
-        // state 是一次性的:_streamWrapRef 里那份会被本次调用原地消费掉,取用后立刻
-        // 换成新 state;同一份 state 不可复用于第二个推演。
+      const _streamRawText = String(query.streaming.text || '');
+      const _startup = _sysEvents.extractStartupEvents(_streamRawText);
+      // 启动日志（[YOLO MODE] cmdc started…）→ 灰色系统卡片，不进消息流。
+      if (_startup.events.length > 0 && !yoloStartupCollapsed) {
+        for (const row of _liveCards.startupRows(_startup.events, { cols })) _pushCardRow(row);
+      }
+      // ThinkCard：进行中显示 spinner + 当前步骤；支持 Tab 展开 / 只显摘要。
+      const _thinkingText = String(query.streaming.thinking || '');
+      if (_thinkingText || query.status === 'thinking') {
+        const _startedAt = Number(query.streaming.thinkingStartedAt || query.turnStartedAt || 0) || 0;
+        const _now = Number(nowTick) > 0 ? Number(nowTick) : Date.now();
+        const rows = _liveCards.thinkingRows({
+          text: _thinkingText,
+          entries: query.streaming.timeline,
+          status: query.status === 'thinking' ? 'thinking' : 'done',
+          startedAt: _startedAt,
+          now: _now,
+          expanded: !!thinkingCardExpanded,
+          summaryOnly: !!thinkingCardSummaryOnly,
+          cols,
+        });
+        for (const row of rows) _pushCardRow(row);
+      }
+      // 工具卡片（黄色色条，一行一工具，[Enter 展开]）。
+      if (query.streaming.tools && query.streaming.tools.length > 0) {
+        for (const row of _liveCards.toolRows(query.streaming.tools, { cols })) _pushCardRow(row);
+      }
+      // 无前缀的助手正文：与上方卡片之间空 1 行。
+      if (_startup.text.trim()) {
+        if (_streamCardRows.length > 0 && lines[lines.length - 1] !== '') lines.push('');
         const _sw = wrapCellIncremental(
           _streamWrapRef.current,
-          String(query.streaming.text),
+          _startup.text,
           cols
         );
         _streamWrapRef.current = _sw.state;
@@ -7524,97 +7904,10 @@ const [paramPanel, setParamPanel] = React.useState(null);
           lines.push(seg);
         }
       }
-      // 思考段
-      if (query.streaming.thinking) {
-        // T-045 主动线分区:流式思考(折叠预览 / 展开态整块)归 thinking 区,
-        // 标签行在块外第一行之前 —— 与 committed 侧投影层插的标签同文案同样式。
-        _pushZoneLabel('thinking');
-        // 展开态由 `expandedThinking` 驱动(lineClickAt 点这一行时写入同一个 Set),
-        // 合成 key 见 `_STREAM_THINKING_KEY`。它是本 memo 的 dep,所以点一下就会
-        // 重算本块 —— 这正是「点击流式思考行画面真的切换」的那根线。
-        // 零新 env 门:门预算已透支(check-tui-gates 223/242),展开态只能由这个 Set 驱动。
-        const _stOpen = !!(
-          expandedThinking &&
-          typeof expandedThinking.has === 'function' &&
-          expandedThinking.has(_STREAM_THINKING_KEY)
-        );
-        const _stBuild =
-          _stOpen && _transcriptLines && typeof _transcriptLines.buildStreamThinkingExpansion === 'function'
-            ? _transcriptLines.buildStreamThinkingExpansion
-            : null;
-        if (_stBuild) {
-          // 展开态:头行 + 折行正文。折行走**增量**单一真源(wrapCellIncremental),
-          // 与上面的流式正文段同一个范式:每帧只扫新增尾巴,已折好的行原地续用 ——
-          // 全量重折会让「一边展开一边思考」变成 O(N²),而 wrapCell 每个码点都要走
-          // 一次 visWidth(内部还有一次 require),全量的代价在这条路上被放得更大。
-          // state 专用一份(`_streamThinkWrapRef`),与正文段的 `_streamWrapRef` 不共用。
-          const _stRaw = String(query.streaming.thinking).trim();
-          // 冷折行的预算封顶:只折「必然填满 body 上限」的那一段前缀 —— 每行最多
-          // `cols` 列、每字符至少 1 列 ⇒ `上限行数 × cols` 个字符一定折得出上限行数。
-          // 没有它,点开一个已经积累了几万字的思考段就要先全量折一遍,那一下卡顿随轮次
-          // 长度线性增长。**取前缀**是关键:文本继续增长时切片不变,增量续扫的前缀校验
-          // 照样通过(取的若是尾部,每帧切片都会变,增量就废了)。
-          const _stBudget =
-            (Number(_transcriptLines.STREAM_THINKING_BODY_CAP) || 40) * Math.max(20, cols || 80);
-          let _stText = _stRaw;
-          let _stCut = false;
-          if (_stRaw.length > _stBudget) {
-            _stCut = true;
-            _stText = _stRaw.slice(0, _stBudget + 2);
-            // 别把代理对劈开:wrapCell 按码点走,半个代理对会被当成一个字符打出乱码。
-            if (/[\uD800-\uDBFF]$/.test(_stText)) {
-              _stText = _stText.slice(0, -1);
-            }
-          }
-          const _stw = wrapCellIncremental(_streamThinkWrapRef.current, _stText, cols);
-          _streamThinkWrapRef.current = _stw.state;
-          // 文案与行数封顶在 transcriptLines 的单一真源里;这里只做「记下标 + 拼进行数组」。
-          // helper 缺失(投影模块没加载上)时上面 `_stBuild` 为 null ⇒ 落回折叠态,
-          // 逐字节回退,不会因为少个函数就把思考段整块吞掉。
-          const _st = _stBuild({ bodyLines: _stw.lines, truncated: _stCut });
-          for (const off of _st.anchorRows) {
-            _streamThinkingRows.push(lines.length + off);
-          }
-          for (const off of _st.bodyRows) {
-            _streamThinkingBodyRows.push(lines.length + off);
-          }
-          for (const r of _st.rows) {
-            lines.push(r);
-          }
-        } else {
-          // 单行预览:换行压成空格后按**显示宽度**取窗口(旧 slice 按字符数,中文会超宽被裁)。
-          // 窗口是**跟随尾部**的:每来一个 chunk,起点向右推进一格 ⇒ 读者看到的位置从左往右
-          // 移动、旧字符从左侧移出。相位来自已累积的字符数,不是计时器 —— chunk 到达本身就
-          // 让本 memo 重算(deps 含 query.streaming),所以推进免费、定格后自动静止。
-          const _budget = Math.max(1, cols - 5); // 预留 '  ' 2 列 + '⋯ ' 2 列 + 1 列余量
-          const _win = _thinkingTailWindow(query.streaming.thinking, _budget);
-          // 记下这一行的下标。有了它,`_mainContentRecords` 才能给流式思考行补
-          // thinking 锚点:底色与 committed 折叠行同一真源
-          // (userMessageStyle.thinkingLineTextProps),可点性复用 lineClickAt 的既有
-          // 判据(`body` 缺省 = 可点的头行)。**折叠态刻意不加「点击展开」后缀** ——
-          // 本行是思考原文的跟随尾部窗口而不是摘要,加后缀只会挤占窗口预算。
-          _streamThinkingRows.push(lines.length);
-          lines.push('  ' + (_win.headCut ? '⋯ ' : '') + _win.text);
-        }
-      }
-      // 工具调用
-      if (query.streaming.tools && query.streaming.tools.length > 0) {
-        // T-045 主动线分区:直播工具行归 tool 区(与 committed 侧「── 工具 ──」
-        // 同一标签;直播侧一条一行,commit 后由投影层的分组头接管)。
-        _pushZoneLabel('tool');
-        for (const tool of query.streaming.tools) {
-          const name = tool.name || tool.toolName || 'tool';
-          const summary = ToolLines.summarizeArgs ? ToolLines.summarizeArgs(tool) : '';
-          const status = tool.result
-            ? tool.result.isError
-              ? '✗'
-              : tool.result.severity === 'notice'
-                ? NOTICE_GLYPH
-                : '✓'
-            : '●';
-          lines.push(`  ${status} ${name}${summary ? ' ' + summary : ''}`);
-        }
-      }
+    }
+    // 授权请求的流内系统卡片（与 overlay 并存；y/n/a 按键在 App 按键层响应）。
+    if (query.controlRequest) {
+      for (const row of _liveCards.permissionRows(query.controlRequest, { cols })) _pushCardRow(row);
     }
 
     // 3) 活动指示(spinner / 队列 / 中断提示)
@@ -7666,6 +7959,9 @@ const [paramPanel, setParamPanel] = React.useState(null);
       // T-045 主动线分区:live 标签行走同一条 CAP 平移/过滤线(与上面两套同口径,
       // 漏平移 ⇒ 分区标签的 dim 底色盖到无关行上)。
       _liveZoneRowsRef.current = _liveZoneRows.map((r) => r - dropped + 1).filter((r) => r >= 1);
+      _streamCardRowsRef.current = _streamCardRows
+        .map((r) => ({ row: r.row - dropped + 1, card: r.card }))
+        .filter((r) => r.row >= 1);
       return tail;
     }
     _streamThinkingRowsRef.current = _streamThinkingRows;
@@ -7673,6 +7969,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // T-045 主动线分区:live 标签行的下标镜像(与行投影同一帧,供 _mainContentRecords
     // 补 zone 锚点 —— 与 _streamThinkingRowsRef 完全同范式)。
     _liveZoneRowsRef.current = _liveZoneRows;
+    _streamCardRowsRef.current = _streamCardRows;
     return lines;
   }, [
     transcriptOpen,
@@ -7683,6 +7980,11 @@ const [paramPanel, setParamPanel] = React.useState(null);
     expandedThinking,
     expandedOverflow,
     expandedDecision,
+    thinkingCardExpanded,
+    thinkingCardSummaryOnly,
+    yoloStartupCollapsed,
+    nowTick,
+    query.controlRequest,
     query.streaming,
     busy,
     awaitingUserChoice,
@@ -7722,12 +8024,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // 依旧没有底色块。
     const stRows = _streamThinkingRowsRef.current;
     const hasSt = Array.isArray(stRows) && stRows.length > 0;
+    const streamCards = _streamCardRowsRef.current;
+    const hasStreamCards = Array.isArray(streamCards) && streamCards.length > 0;
     // T-045 主动线分区:live 标签行(流式思考/工具/活动的 dim 分隔行)也要 folds
     // 锚点才能上 dim 色 ⇒ 早退条件同样得把它算进去(首轮无 committed 投影时,
     // 直播工具/活动的标签正是唯一需要着色的行)。
     const liveZoneRows = _liveZoneRowsRef.current;
     const hasLiveZones = Array.isArray(liveZoneRows) && liveZoneRows.length > 0;
-    if (!rec && !hasSt && !hasLiveZones) {
+    if (!rec && !hasSt && !hasLiveZones && !hasStreamCards) {
       return null; // 既无 committed 投影、也无流式思考/分区标签 ⇒ 不着色(与改动前一致)
     }
     // `n !== rec.lines.length` 一并挡住「committed 块比总行数还长」和「两个数组不同长」
@@ -7803,6 +8107,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
       for (const r of liveZoneRows) {
         if (r >= 0 && r < folds.length) {
           folds[r] = { kind: 'zone' };
+        }
+      }
+    }
+    // Live card rows (ThinkCard / tool / system): blue/yellow/gray left bar.
+    if (hasStreamCards) {
+      for (const r of streamCards) {
+        if (r && r.row >= 0 && r.row < folds.length) {
+          folds[r.row] = { kind: 'card', card: r.card };
         }
       }
     }
@@ -8008,25 +8320,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
     );
   }
 
-  // ── Preview 布局判定(宽终端 ≥122 列自动开;门控 KHY_PREVIEW_LAYOUT)──────────
-  // 提前到这里:下面的 `_viewportHeight` 账本必须知道**本帧走哪套 chrome**
-  // (Preview 布局多出标题栏 1 行 + 顶部分隔线 1 行,漏算就会把 live 区顶过 rows,
-  // 触发 ink 的 fullscreen 清屏 —— 备用缓冲区下等于把转录整片抹掉)。
-  // 消费方 `previewLayoutActiveRef`(还要叠加 inputActive/_overlayOwnsLive)留在原处。
-  const previewLayoutMode = (() => {
-    const v = String(process.env.KHY_PREVIEW_LAYOUT || '').trim().toLowerCase();
-    if (v === '0' || v === 'false' || v === 'off' || v === 'no') return false;
-    if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return true;
-    return Number(_resCols) >= 122;
-  })();
-
-  // 宽屏侧栏宽度：主区 : 侧栏 = 72% : 28%（阶段 2 布局规则），夹在 [24, 64] 列。
-  // 必须声明在 App 顶层：`_viewportHeight` 账本与下面 PreviewLayout 的 sidebar.width
-  // 读同一份（曾误写在账本 IIFE 内 → 渲染分支 ReferenceError，整屏降级经典模式）。
-  const _previewSidebarW = Math.max(
-    24,
-    Math.min(64, Math.round((Number(_resCols) > 0 ? Number(_resCols) : 120) * 0.28))
-  );
+  // ── Preview 布局判定已上提到 _mainContentCols 之前（投影宽度依赖同一份）。 ──
 
   // Fix 1b — khy 自己的 /命令·@文件 补全下拉横向对齐到输入光标列(门控
   // KHY_COMPLETION_FOLLOW_CURSOR 默认开)。复用 PromptFrame.layoutPromptRows 得同款宽度
@@ -8070,6 +8364,13 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // paintable width is the rail-narrowed cols when a rail reserves a gutter,
   // else the full width. 本对象同时喂给下面的 `promptH` 记账与区域⑥ 的渲染：
   // 两处若各写一份入参，账本量的就是另一个框(BUG-59 的成因)。
+  // 菜单（命令面板 / 补全框）开着时，输入行退成一行安静的「› + 输入 + 光标」：
+  // 框内提示与 MIC 徽标在这里**清空**（不是在 PromptFrame 里偷改）——
+  // `_promptFrameProps` 是账本（frameRowCount）与 paint 共用的唯一一份，
+  // 两边若看到不同的 hints/mic，reserveCols 就对不上 ⇒ 折行数漂移 ⇒ 帧高失真
+  // （BUG-59 家族：谁少扣一行，主内容槽就多报一行）。
+  const _menuOpen = !!completion.active;
+
   const _promptFrameProps = {
     value,
     offset,
@@ -8077,14 +8378,22 @@ const [paramPanel, setParamPanel] = React.useState(null);
     placeholder,
     accent,
     vimMode: vimEnabled ? vimMode : null,
-    mic: _voiceInput && typeof _voiceInput.triggerWinH === 'function'
-      ? { active: dictating, onClick: toggleDictation }
-      : null,
+    mic: _menuOpen
+      ? null
+      : _voiceInput && typeof _voiceInput.triggerWinH === 'function'
+        ? { active: dictating, onClick: toggleDictation }
+        : null,
     width:
       Number(_resCols) > 0 ? (_railContentCols > 0 ? _railContentCols : _resCols) : undefined,
     rows: Number(_resRows) > 0 ? Number(_resRows) : undefined,
     // 宽屏（PreviewLayout）走无边框输入框：阶段 1 线条规则只留「输入区上 1 条」。
     borderless: previewLayoutMode,
+    menuOpen: _menuOpen,
+    hints: _menuOpen
+      ? ''
+      : previewLayoutMode
+        ? `${dictating ? '[mic on]' : '[mic off]'}   [/] 命令  [Tab] 侧栏  [?] 快捷键`
+        : '',
   };
 
   // 补全框 props 同一手法：账本 `completionH` 与区域⑤ 的渲染共用这一个对象，
@@ -8149,11 +8458,15 @@ const [paramPanel, setParamPanel] = React.useState(null);
         const n = _pf.frameRowCount({
           value: _promptFrameProps.value,
           offset: _promptFrameProps.offset,
-          placeholder: _promptFrameProps.placeholder,
+          placeholder:
+            previewLayoutMode && /^输入消息/.test(String(_promptFrameProps.placeholder || ''))
+              ? '输入…'
+              : _promptFrameProps.placeholder,
           cols: _promptFrameProps.width,
           rows: _promptFrameProps.rows,
           mic: _promptFrameProps.mic,
           borderless: _promptFrameProps.borderless,
+          hints: _promptFrameProps.hints,
         });
         const minH = _promptFrameProps.borderless ? 1 : 3;
         if (Number.isFinite(n) && n >= minH) promptH = Math.floor(n);
@@ -8192,7 +8505,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
     // PreviewLayout 独有 chrome:标题栏 Topbar(1 行)+ 底部固定层顶上的分隔线(1 行)。
     // legacy 布局这两样都没有 → 0。**这是历史上唯一漏算的一对**,补上后 live 区才真正 < rows。
     const topbarH = previewLayoutMode ? 1 : 0;
-    const sepH = previewLayoutMode ? 1 : 0;
+    // 顶栏下 + 输入区上两条分隔线（侧栏竖线由 Sidebar 边框承担，不占行）。
+    const sepH = previewLayoutMode ? 2 : 0;
     const slack = 1;
     // 除补全框以外的全部 chrome —— 下面的高度预算要它，`_otherChrome` 也要它。
     // ⚠ 这里**不含**面板行数：面板预算要扣 completionH 的真实值，而 completionH 到下方
@@ -8247,13 +8561,14 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // tui/AGENTS.md §0.9.4），关闭时只撤 1003，不动 1000/1002。
   // 门控 KHY_MENU_HOVER 默认开；显式 0/false/off/no → 一个字节都不写。
   const _menuHoverOn = !!completion.active || !!paramPanel;
-  const _menuHoverWanted = _menuHoverOn && _menuHoverEnabled(process.env);
+  const _menuHoverWanted =
+    _menuHoverOn && mouseMode === _mouseMode.MODES.APP && _menuHoverEnabled(process.env);
   React.useEffect(() => {
     const disp = mouseDispatcherRef.current;
     if (!disp || typeof disp.setHover !== 'function') return undefined;
     if (!process.stdout || !process.stdout.isTTY) return undefined;
     disp.setHover(_menuHoverWanted);
-    if (!_menuHoverOn) return undefined; // 没开过就不写字节（保持初始档）
+    if (mouseMode !== _mouseMode.MODES.APP) return undefined; // terminal mode owns no tracking
     try {
       // 只追加/撤销 1003：enableBytes({hover}) 会重写整组，这里要的是「正交追加」。
       process.stdout.write(_menuHoverWanted ? '\x1b[?1003h' : '\x1b[?1003l');
@@ -8261,7 +8576,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
       /* fail-soft — 终端已消失时不该让渲染崩 */
     }
     return undefined;
-  }, [_menuHoverOn, _menuHoverWanted]);
+  }, [_menuHoverOn, _menuHoverWanted, mouseMode]);
 
   // T-048 项3:决策行悬浮高亮的 1003 追踪运行时开闭。**必须与上方菜单 effect
   // 同块**（deps 急切求值 _menuHoverOn/_menuHoverWanted，这两个 const 只在本
@@ -8391,7 +8706,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
       0,
       (Number(_overlayCols) > 0 ? Number(_overlayCols) : 80) -
         2 -
-        (previewLayoutMode && !sidebarCollapsed ? _previewSidebarW : 0)
+        (previewLayoutMode ? _previewSidebarW : 0)
     );
     // 权威面板行数：**只在这里算一次**。同一份 opts 也存到外层 _toolExecOpts，渲染处的
     // <ToolExecutionPanel> 读它 —— 否则「账本记的行数」与「面板画的行数」会漂移。
@@ -8745,6 +9060,19 @@ const [paramPanel, setParamPanel] = React.useState(null);
     ? Number(_viewportHeightShares.topbarRows) || 0
     : 0;
 
+  // Single viewport state for the scroll progress bar, the paused-follow hint
+  // and key dispatch: scrollOffset (0 = pinned to bottom), totalLines and
+  // visibleLines are derived once here and passed down.
+  const _viewportScrollState = previewLayoutActiveRef.current
+    ? previewViewportScroll
+    : mainViewportScroll;
+  const _viewportMetrics = _vpMetrics.metricsFromScroll({
+    height: _viewportHeight,
+    totalLines: Array.isArray(_mainContentLines) ? _mainContentLines.length : 0,
+    scroll: _viewportScrollState,
+    showIndicator: true,
+  });
+
   // [diag] KHY_TUI_DIAG_H=1 → 把本帧的高度账本打到 stderr,用于核对 chrome 是否漏项
   // (与 KHY_TUI_DIAG 同族:都是真终端排查用的 stderr 开关,默认关、不参与行为分支)。
   // 排「输出回显看不见」时先开它,再把实测帧行数与 rows 对比 —— 帧行数 ≥ rows 就会
@@ -8798,6 +9126,18 @@ const [paramPanel, setParamPanel] = React.useState(null);
     lastActivityRef.current,
     query.streaming
   );
+  // Unified turn timer: sidebar / footer / notification all read this same
+  // startedAt + endedAt (or nowTick while running) pair.
+  const _pendingPermission = !!(query && query.controlRequest);
+  const _unifiedTurnElapsedMs = (() => {
+    const start = Number(query.turnStartedAt) || 0;
+    if (!start) return 0;
+    const endRaw = Number(query.turnEndedAt) || 0;
+    const now = Number(nowTick) > 0 ? Number(nowTick) : Date.now();
+    return Math.max(0, (endRaw > 0 ? endRaw : now) - start);
+  })();
+  const _unifiedTurnElapsedLabel =
+    _unifiedTurnElapsedMs > 0 ? require('../taskStatus').formatElapsed(_unifiedTurnElapsedMs) : '';
 
   // ── T-048 项3:决策行悬浮高亮的 1003 追踪运行时开闭 ──────────────────────
   // ⚠ 位置是根因级的（2026-11-23 用户实测「Ink TUI init failed: _menuHoverOn is
@@ -8815,7 +9155,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
   // inside h(outerBox, props, child1, ternary, child3, child4) because the
   // closing ) of h(innerBox, ...) is mistaken for the end of h(outerBox, ...)'s
   // argument list, producing "missing ) after argument list".
-  const _liveRegionEl = inputActive
+  const _liveRegionElRaw = inputActive
     ? h(
         Box,
         { key: 'live', flexDirection: 'column' },
@@ -8867,7 +9207,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
                         scroll: mainViewportScroll,
                         onScroll: setMainViewportScroll,
                         autoScroll: true,
-                        emptyText: '  暂无对话，输入消息开始……',
+                        emptyText: '暂无任务',
                         // 空对话时左列也要撑满 flex 行(flexGrow:1),否则树内看板
                         // (flexShrink:0)贴着空态文字后面画,浮在正文中间 —— 2026-09-24
                         // 用户截图实证。非空分支的根 Box 本就带 flexGrow,这里只是把
@@ -8884,6 +9224,15 @@ const [paramPanel, setParamPanel] = React.useState(null);
                         // 原来的单 <Text> 分支,**逐字节不变**(硬承诺,见 Viewport.js)。
                         selection: _selectOn ? selectRegion : null,
                       }),
+          // Scroll progress bar sits between the main pane and the sidebar
+          // (right edge when the sidebar is collapsed).
+          h(ScrollProgressBar, {
+            key: 'scroll-progress',
+            height: _viewportHeight,
+            totalLines: _viewportMetrics.totalLines,
+            visibleLines: _viewportMetrics.visibleLines,
+            scrollOffset: _viewportMetrics.scrollOffset,
+          }),
           // Right-column board (任务#8/#11) — always inside the flex row:
           _sidebarOn && !_railOut
             ? _bannerInLive
@@ -9061,12 +9410,22 @@ const [paramPanel, setParamPanel] = React.useState(null);
         _topologyViewEl,
       )
     : null;
+  const _liveRegionEl = _liveRegionElRaw
+    ? h(ErrorBoundary, { name: '主区' }, _liveRegionElRaw)
+    : null;
 
   // Preview layout — early return when wide terminal + input active.
   if (previewLayoutMode && inputActive && !_overlayOwnsLive) {
     const PreviewLayout = require('./PreviewLayout');
     return h(PreviewLayout, {
-      titleBar: { title: 'khy-os TUI' },
+      titleBar: {
+        title: 'khy-os TUI',
+        summary: _previewSidebarCollapsed ? _topSummary : '',
+        badge:
+          String(permissionMode || '').toLowerCase() === 'bypass' || yoloStartupCollapsed
+            ? 'YOLO'
+            : '',
+      },
       banner: null,
       staticItems: _staticItemsForStatic,
       bannerElement: _liveBannerElement,
@@ -9081,7 +9440,7 @@ const [paramPanel, setParamPanel] = React.useState(null);
       lineFolds: _inlineTranscript ? _mainContentFolds : null,
       // 折叠行逐条点击的命中回调,与 lineRoles 同生死(同一份行投影、同一帧)。
       lineClickAt: _inlineTranscript ? lineClickAt : null,
-      emptyText: '  暂无对话，输入消息开始……',
+      emptyText: '暂无任务',
       expanded,
       streaming: query.streaming,
       status: query.status,
@@ -9127,6 +9486,8 @@ const [paramPanel, setParamPanel] = React.useState(null);
         contextTokens: query.contextTokens || 0,
         contextPlan: query.contextPlan,
         permissionMode,
+        pendingPermission: _pendingPermission,
+        taskStatus: query.taskStatus || null,
         localMode,
         fastMode,
         voiceMode,
@@ -9134,32 +9495,25 @@ const [paramPanel, setParamPanel] = React.useState(null);
         goalActive,
         cooldownUntilMs: query.cooldownUntilMs || 0,
         modelStatus: footer.modelStatus,
+        turnElapsedLabel: _unifiedTurnElapsedLabel,
+        scrollPercent: _viewportMetrics.label,
+        scrollPaused: _viewportMetrics.pausedFollow,
+        scrollCanScroll: _viewportMetrics.canScroll,
+        mouseMode,
       },
-      sidebar: sidebarCollapsed
-        ? null
-        : {
-            width: _previewSidebarW,
-            workDir: process.cwd(),
-            // 首帧后分帧填充（B4）：启动屏期/首帧不构建侧栏数据（buildSidebarTodos 走
-            // taskStore.snapshot 扫盘），填充帧起每帧照旧 —— 见 _panelsFilled effect 注释。
-            todos: _panelsFilled ? buildSidebarTodos() : [],
-            mcp: _panelsFilled ? buildSidebarMcp() : [],
-            lsp: _panelsFilled ? buildSidebarLsp() : [],
-            tools: _panelsFilled ? buildSidebarTools(query.streaming) : [],
-            queueLen: query.queueLen || 0,
-            notifications,
-            processLedger: query.processLedger,
-            messageCount: Array.isArray(query.messages) ? query.messages.length : 0,
-            contextTokens: query.contextTokens || 0,
-            contextLimit: footer.contextLimit || 0,
-            inputEcho: value || '',
-          },
+      sidebar: _previewSidebarCollapsed ? null : _previewSidebarData,
+      topbarSummary: _previewSidebarCollapsed ? _topSummary : '',
+      yoloBadge:
+        String(permissionMode || '').toLowerCase() === 'bypass' || yoloStartupCollapsed
+          ? 'YOLO'
+          : '',
       width: Number(_resCols) > 0 ? Number(_resCols) : 80,
       // 高度走同一本 chrome 账本(_viewportHeight,已扣掉 topbar/分隔线/输入框/页脚/任务清单/
       // 忙态 spinner)——旧值 rows-8 没扣 topbar(1)+分隔线(1)与忙态 spinner(3),忙起来必触顶。
       viewportHeight: _viewportHeight,
       viewportScroll: previewViewportScroll,
       onViewportScroll: setPreviewViewportScroll,
+      scrollProgress: _viewportMetrics,
       sidebarScroll: previewSidebarScroll,
       onSidebarScroll: setPreviewSidebarScroll,
       overlays: overlayNodes,
@@ -9188,7 +9542,11 @@ const [paramPanel, setParamPanel] = React.useState(null);
       if (item.kind === 'banner') {
         return _liveBannerElement;
       }
-      return h(Transcript.MessageBlock, { key: item.key, msg: item.msg, expanded });
+      return h(
+        ErrorBoundary,
+        { name: '消息' },
+        h(Transcript.MessageBlock, { key: item.key, msg: item.msg, expanded })
+      );
     }),
 
     // Live region (computed above to avoid nested ternary parser ambiguity).
@@ -9196,25 +9554,38 @@ const [paramPanel, setParamPanel] = React.useState(null);
 
     // ── 区域⑥ PROMPT(输入框) — 固定底部 ─────────────────────────────────
     // props 在账本上方一次性构造（`_promptFrameProps`）：账本量的必须是**这一个**框。
-    _overlayOwnsLive ? null : h(PromptFrame, _promptFrameProps),
+    _overlayOwnsLive
+      ? null
+      : h(ErrorBoundary, { name: '输入框' }, h(PromptFrame, _promptFrameProps)),
 
     // ── 区域⑦ FOOTER(状态栏) — 固定底部 ─────────────────────────────────
     _overlayOwnsLive
       ? null
-      : h(FooterBar, {
-          ...footer,
-          cols: _resCols,
-          contextTokens: query.contextTokens || 0,
-          contextPlan: query.contextPlan,
-          permissionMode,
-          localMode,
-          fastMode,
-          voiceMode,
-          autoRedPass,
-          goalActive,
-          cooldownUntilMs: query.cooldownUntilMs || 0,
-          modelStatus: footer.modelStatus,
-        }),
+      : h(
+          ErrorBoundary,
+          { name: '状态栏' },
+          h(FooterBar, {
+            ...footer,
+            cols: _resCols,
+            contextTokens: query.contextTokens || 0,
+            contextPlan: query.contextPlan,
+            permissionMode,
+            pendingPermission: _pendingPermission,
+            taskStatus: query.taskStatus || null,
+            localMode,
+            fastMode,
+            voiceMode,
+            autoRedPass,
+            goalActive,
+            cooldownUntilMs: query.cooldownUntilMs || 0,
+            modelStatus: footer.modelStatus,
+            turnElapsedLabel: _unifiedTurnElapsedLabel,
+            scrollPercent: _viewportMetrics.label,
+            scrollPaused: _viewportMetrics.pausedFollow,
+            scrollCanScroll: _viewportMetrics.canScroll,
+            mouseMode,
+          })
+        ),
   );
 }
 

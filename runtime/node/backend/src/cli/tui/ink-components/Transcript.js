@@ -598,9 +598,9 @@ function MessageBlock({ msg, expanded }) {
         return h(
           Box,
           { marginTop: 1 },
-          h(Text, { dimColor: true }, '· '),
-          h(Text, { dimColor: true, color: 'cyan' }, summaryText),
-          h(Text, { dimColor: true }, `  (+${hiddenCount} 行 · 按 Ctrl+G 展开)`)
+          h(Text, null, '· '),
+          h(Text, { color: 'cyan' }, summaryText),
+          h(Text, null, `  (+${hiddenCount} 行 · 按 Ctrl+G 展开)`)
         );
       }
       return h(
@@ -625,7 +625,7 @@ function MessageBlock({ msg, expanded }) {
     if (!msg.content) {
       return null;
     }
-    return h(Box, { marginTop: 0 }, h(Text, { dimColor: true }, msg.content));
+    return h(Box, { marginTop: 0 }, h(Text, null, msg.content));
   }
 
   // Permission decision — the user's approve/deny choice, kept in scrollback so

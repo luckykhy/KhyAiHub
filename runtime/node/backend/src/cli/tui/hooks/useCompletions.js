@@ -9,6 +9,12 @@
  *
  * Returns a descriptor; selection state and accept() live in the component so
  * the menu can be navigated without recomputing the candidate list each frame.
+ *
+ * 「/」菜单有**两条路**（门控 `KHY_MENU_PANEL`，默认开）：
+ *   ① 面板路（开）—— 命令面板：按类目分组、顶部「最近使用」、四列布局、无分页。
+ *      数据侧产出的 items 多了 panelCategory/keywords/shortcut/deprecated/argValues，
+ *      并额外带一份 panelRows（面板行：组头 / 命令 / 「…更多 n 条」/ 提示）。
+ *   ② 候选列表路（关）—— 改造前的「模糊匹配候选列表」，逐字节不变。
  */
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +30,12 @@ const { SLASH_EXTRA_COMMANDS, mergeExtraCommands } = require('../../slashExtraCo
 // @-mention 补全每键对同一目录 readdirSync,大目录阻塞字符回显。按 abs 目录短 TTL 记忆
 // readdir 结果,连续按键复用一次系统调用;门控关 → 直读(逐字节回退)。
 const completionDirCache = require('../completionDirCache');
-const { slashMenuCommandNames } = require('../slashMenuFilter');
+const { slashMenuCommandNames, slashMenuCommandEntries } = require('../slashMenuFilter');
+// 命令面板的纯模型（行构建 / 分组跳转 / 窗口锚定）与「最近使用」存储。
+const panelModel = require('../commandPanelModel');
+const { cleanDescription } = require('../../commandDescription');
+// 说明的显示列裁剪（ANSI 感知，CJK 按 2 列）。
+const { clipCell } = require('../wrapCell');
 
 let _router = null;
 function router() {
@@ -85,6 +96,140 @@ function slashCategory(cmd) {
   return _slashCategories.get(cmd);
 }
 
+// 面板元数据（面板类目 / 关键字 / 快捷键 / 弃用标记）。真源同 commandSchema。
+let _panelMeta = null;
+function panelMetaOf(cmd) {
+  if (_panelMeta === null) {
+    _panelMeta = new Map();
+    try {
+      const list = require('../../../constants/commandSchema').getBuiltinSlashCommands();
+      for (const row of list) {
+        if (row && row.cmd) {
+          _panelMeta.set(row.cmd, {
+            panelCategory: row.panelCategory || 'tool',
+            keywords: Array.isArray(row.keywords) ? row.keywords : [],
+            shortcut: row.shortcut || '',
+            deprecated: !!row.deprecated,
+          });
+        }
+      }
+    } catch {
+      /* schema 不可用 → 全部落默认类目 */
+    }
+  }
+  return _panelMeta.get(cmd) || { panelCategory: 'tool', keywords: [], shortcut: '', deprecated: false };
+}
+
+// 二级菜单的枚举真源（面板「参数提示」列与参数提示模式共用同一份）。
+let _subCommands = null;
+function subCommandsOf(cmd) {
+  if (_subCommands === null) {
+    _subCommands = new Map();
+    try {
+      const raw = require('../../../constants/commandSchema').getMenuSubCommands() || {};
+      for (const [key, values] of Object.entries(raw)) {
+        _subCommands.set(key, Array.isArray(values) ? values : []);
+      }
+    } catch {
+      /* schema 不可用 → 无枚举 */
+    }
+  }
+  const name = String(cmd || '').replace(/^\//, '').toLowerCase();
+  const direct = _subCommands.get(name);
+  if (direct && direct.length) return direct;
+  // 别名命令（`/mode` → `persona`、`/sandbox` → `sandbox-toggle`）：枚举挂在**本名**上，
+  // 直接查别名会查不到 —— 参数提示模式与「参数提示」列都靠这一步给出真实取值。
+  try {
+    const aliases = require('../../../constants/commandSchema').getCommandAliases() || {};
+    const target = aliases[`/${name}`];
+    if (target) {
+      const key = String(target).split(' ')[0].toLowerCase();
+      const viaAlias = _subCommands.get(key);
+      if (viaAlias && viaAlias.length) return viaAlias;
+    }
+  } catch {
+    /* 别名表不可用 → 无枚举 */
+  }
+  return [];
+}
+
+/** 最近使用命令名（新的在前）。存储不可用 → 空数组，面板少一段而已。 */
+function recentCommandNames() {
+  try {
+    const store = require('../recentCommandsStore');
+    return store.readRecentCommands() || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 面板路的一条命令条目。
+ * @param {string} cmd 命令名（含前导 /）
+ * @param {string} desc 原始说明
+ */
+function buildPanelItem(cmd, desc) {
+  const meta = panelMetaOf(cmd);
+  const clean = cleanDescription(desc);
+  return {
+    value: cmd,
+    label: cmd,
+    // 说明在**数据侧**就截到 30 显示列：面板的说明列在 80 列终端上正好 30 列，
+    // 数据侧同口径才不会「格子里截一次、底栏又截一次」两套长度。
+    desc: clipCell(clean, 30),
+    // 完整（清洗过但**未截断**）的说明 —— 面板底部的「选中项说明行」用它，
+    // 用户在格子里看到的是省略版、在说明行看到的是全文。
+    fullDesc: clean,
+    rawDesc: desc,
+    // 仅一级斜杠命令带类目;slash-sub 与 @file 的 items 一概不加此键,
+    // 渲染层以「无 category 键」为准走旧色。
+    category: slashCategory(cmd) || 'default',
+    panelCategory: meta.panelCategory,
+    keywords: meta.keywords,
+    shortcut: meta.shortcut,
+    deprecated: meta.deprecated,
+    argValues: subCommandsOf(cmd),
+  };
+}
+
+/**
+ * 面板路的排序：相关度优先（同分按面板类目序），再补上「关键字命中」的候选。
+ *
+ * 关键字命中排在相关度命中之后 —— 用户打的是命令名的片段就该先看到命令名，
+ * 中文关键字（「模型」「记忆」）是补充而不是主力。
+ */
+function _panelRanked(slashCommands, value, env) {
+  const entries = (slashMenuCommandEntries(value, { slashCommands }, env) || []).slice();
+  // 排序键：相关度优先，同分按面板类目序（类目序 = 组头顺序）。
+  // `scoreSlashCommands` 只给分数不排序，排序在这里做（面板的键与经典 REPL 不同）。
+  entries.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const ga = panelModel.groupOrderOf(panelMetaOf(a.cmd).panelCategory);
+    const gb = panelModel.groupOrderOf(panelMetaOf(b.cmd).panelCategory);
+    return ga - gb;
+  });
+  const seen = new Set(entries.map((e) => e.cmd));
+  const extra = [];
+  const needle = String(value == null ? '' : value).replace(/^\//, '').trim().toLowerCase();
+  if (needle) {
+    // 拉丁字母的 1 字符噪声太大（见 rankSlashCommands 的低置信档门控），中文不受限。
+    const latin = /^[\x20-\x7e]+$/.test(needle);
+    if (!latin || needle.length >= 2) {
+      for (const sc of slashCommands) {
+        const cmd = sc && (sc.cmd || sc.command || sc.name);
+        if (!cmd || seen.has(cmd)) continue;
+        const meta = panelMetaOf(cmd);
+        if (!meta.keywords.length) continue;
+        if (meta.keywords.some((k) => String(k).toLowerCase().includes(needle))) {
+          seen.add(cmd);
+          extra.push(cmd);
+        }
+      }
+    }
+  }
+  return { entries, extra };
+}
+
 function computeSlash(value) {
   if (value.includes('\n') || !value.startsWith('/')) {
     return null;
@@ -100,33 +245,45 @@ function computeSlash(value) {
     if (partial.includes(' ')) {
       return null;
     }
-    let subs = null;
-    try {
-      subs = require('../../../constants/commandSchema').getMenuSubCommands()[
-        parentCmd.slice(1).toLowerCase()
-      ];
-    } catch {
-      subs = null;
-    }
-    if (!Array.isArray(subs) || subs.length === 0) {
+    // 枚举查**本名**：别名命令（`/mode` → `persona`）的枚举挂在别名目标上，
+    // 直查 `/mode` 查不到 → 参数提示模式对别名命令不弹窗（那就等于没有这个功能）。
+    const subs = subCommandsOf(parentCmd);
+    if (!subs.length) {
       return null;
     }
     const needle = partial.toLowerCase();
+    const _panelOn = panelModel.panelEnabled(process.env);
+    const parentDesc = slashDescription(parentCmd);
+    const parentClean = cleanDescription(parentDesc);
     const items = subs
       .filter((sub) => String(sub).toLowerCase().startsWith(needle))
       .map((sub) => ({
         value: String(sub),
         label: String(sub),
-        desc: '',
+        // 面板路：说明列写「这些取值属于哪条命令」，详情行给父命令的完整说明。
+        // 门控关 → 空串（逐字节回退旧的参数提示样式）。
+        desc: _panelOn ? parentCmd : '',
+        fullDesc: _panelOn ? parentClean : '',
       }));
     if (items.length === 0) {
       return null;
     }
     // start/end 只覆盖空格后的 partial token,accept 后落在行尾,可继续补参。
-    return { kind: 'slash-sub', parentCmd, items, start: spaceIdx + 1, end: value.length };
+    const out = { kind: 'slash-sub', parentCmd, items, start: spaceIdx + 1, end: value.length };
+    if (_panelOn) {
+      // 参数提示模式也走**面板样式**（四列、浅灰选中行、无页码）——
+      // 参数菜单是命令面板的一部分，不能一半新一半旧。
+      const built = panelModel.buildFilteredRows(items, panelModel.PANEL_FILTER_LIMIT);
+      out.items = built.items;
+      out.panelRows = built.rows;
+      out.totalCount = items.length;
+    }
+    return out;
   }
   // First-level menu: still typing the command token (no space yet).
   let items = [];
+  let panelRows = null;
+  let totalCount = 0;
   try {
     const r = router();
     // registry/router 命令 + 额外命令(/study /hud …)合并后再排序,令两入口菜单收敛。
@@ -136,26 +293,89 @@ function computeSlash(value) {
     } catch {
       /* fail-soft:退回未合并列表 */
     }
-    const names = slashMenuCommandNames(
-      value,
-      { slashCommands, getCompletionsFn: (v) => r.getCompletions(v) },
-      process.env
-    );
-    items = (names || []).map((cmd) => ({
-      value: cmd,
-      label: cmd,
-      desc: slashDescription(cmd),
-      // 仅一级斜杠命令带类目;slash-sub 与 @file 的 items 一概不加此键,
-      // 渲染层以「无 category 键」为准走旧色。
-      category: slashCategory(cmd) || 'default',
-    }));
+    totalCount = (slashCommands || []).length;
+    if (panelModel.panelEnabled(process.env)) {
+      const built = _panelItems(slashCommands, value);
+      items = built.items;
+      panelRows = built.rows;
+    } else {
+      const names = slashMenuCommandNames(
+        value,
+        { slashCommands, getCompletionsFn: (v) => r.getCompletions(v) },
+        process.env
+      );
+      items = (names || []).map((cmd) => ({
+        value: cmd,
+        label: cmd,
+        desc: slashDescription(cmd),
+        // 仅一级斜杠命令带类目;slash-sub 与 @file 的 items 一概不加此键,
+        // 渲染层以「无 category 键」为准走旧色。
+        category: slashCategory(cmd) || 'default',
+      }));
+    }
   } catch {
     items = [];
   }
   if (items.length === 0) {
     return null;
   }
-  return { kind: 'slash', items, start: 0, end: value.length };
+  const out = { kind: 'slash', items, start: 0, end: value.length };
+  if (panelRows) {
+    out.panelRows = panelRows;
+    // 底栏那句「命令 · N 条」说的是**命令表**有多大，不是这一屏有几条。
+    out.totalCount = totalCount;
+  }
+  return out;
+}
+
+/**
+ * 面板路：命令条目 + 面板行。
+ *
+ * 首页（只打了 '/'）：最近使用段 + 类目段，每组预览若干条。
+ * 过滤后：相关度序的扁平列表，超出上限的折叠成一句「继续输入以缩小范围」。
+ *
+ * @param {Array} slashCommands 全量命令表
+ * @param {string} value 当前输入（'/' 或 '/mo' …）
+ * @returns {{items: Array, rows: Array, hidden: number}}
+ */
+function _panelItems(slashCommands, value) {
+  const isHome = value === '/';
+  const { entries, extra } = _panelRanked(slashCommands, value, process.env);
+  const query = String(value || '').replace(/^\//, '').trim().toLowerCase();
+
+  // 弃用命令默认不出现；只有用户打出全名才露出来（并由渲染层标 [已弃用]）。
+  const keep = (cmd) => {
+    const meta = panelMetaOf(cmd);
+    if (!meta.deprecated) return true;
+    return query.length > 0 && cmd.toLowerCase() === `/${query}`;
+  };
+
+  const byCmd = new Map();
+  for (const sc of slashCommands) {
+    const cmd = sc && (sc.cmd || sc.command || sc.name);
+    if (cmd && !byCmd.has(cmd)) byCmd.set(cmd, sc);
+  }
+
+  if (isHome) {
+    const all = slashCommands
+      .map((sc) => (sc && (sc.cmd || sc.command || sc.name)) || '')
+      .filter((cmd) => cmd && keep(cmd))
+      .map((cmd) => buildPanelItem(cmd, slashDescription(cmd)));
+    const { items, rows } = panelModel.buildHomeRows(all, recentCommandNames());
+    return { items, rows, hidden: 0 };
+  }
+
+  const ranked = entries.map((e) => e.cmd).filter((cmd) => cmd && keep(cmd));
+  const withExtra = ranked.concat(extra.filter((cmd) => keep(cmd)));
+  const picked = [];
+  const seen = new Set();
+  for (const cmd of withExtra) {
+    if (seen.has(cmd)) continue;
+    seen.add(cmd);
+    picked.push(buildPanelItem(cmd, slashDescription(cmd)));
+  }
+  const { items, rows, hidden } = panelModel.buildFilteredRows(picked, panelModel.PANEL_FILTER_LIMIT);
+  return { items, rows, hidden };
 }
 
 function computeFile(value, offset) {
@@ -207,8 +427,7 @@ function computeFile(value, offset) {
   let listDir;
   if (refRoot) {
     const sub = partial.slice(partial.indexOf('/') + 1); // path inside the ref
-    const d = sub.includes('/') ? path.dirname(sub) : '';
-    listDir = d ? path.join(refRoot, d) : refRoot;
+    listDir = sub.includes('/') ? path.join(refRoot, sub) : refRoot;
   } else {
     const dir = partial.includes('/') ? path.dirname(partial) : '.';
     listDir = path.resolve(process.cwd(), dir);
@@ -227,7 +446,7 @@ function computeFile(value, offset) {
         // the accepted mention stays resolvable by referencesService.
         let rel;
         if (refRoot) {
-          // `first` (the alias segment) lives in the resolveMentionAbs block
+          // `alias` (the alias segment) lives in the resolveMentionAbs block
           // scope above; rederive it here so the ReferenceError cannot silently
           // zero out the whole listing.
           const alias = partial.slice(0, partial.indexOf('/'));

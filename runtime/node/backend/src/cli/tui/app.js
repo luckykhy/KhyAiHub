@@ -7,7 +7,8 @@ const React = require('react');
 const inkRuntime = require('./inkRuntime');
 
 // ── Alternate-screen restore bookkeeping (P0-6) ────────────────────────────
-// Mounting writes ?1049h (KHY_ALT_SCREEN default on). Every exit path — clean
+// Mounting writes ?1049h only when KHY_ALT_SCREEN is explicitly enabled
+// (the default terminal mode stays on the primary screen). Every exit path — clean
 // teardown, the shutdown-hook process.exit(0), and a TUI crash degrading to the
 // classic REPL — owes the terminal exactly ONE synchronous ?1049l. The restore
 // must be fs.writeSync(1, …) because libuv may never flush async TTY writes
@@ -16,6 +17,20 @@ const inkRuntime = require('./inkRuntime');
 let _altScreenActive = false;
 let _altScreenRestored = false;
 let _altScreenExitHookInstalled = false;
+let _terminalModeActive = false;
+
+// Terminal mode stays on the primary screen, so the full-screen frame must be
+// erased on exit or it remains above the resume hint / shell prompt. ED0 clears
+// in place; ED2 on Windows scrolls a copy of the frame into scrollback.
+function _clearTerminalFrameOnExit() {
+  if (!_terminalModeActive) return false;
+  try {
+    fs.writeSync(1, require('./scrollbackPreserve').WIN_CLEAR_INPLACE);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function _markAltScreenActive() {
   _altScreenActive = true;
@@ -103,6 +118,17 @@ async function startInkApp(options = {}) {
   // Ensure JSX requires work and the ink namespace is resolved before mount.
   inkRuntime.registerJsx();
   const { render } = await inkRuntime.loadInk();
+
+  // 预热「最近使用命令」缓存：命令面板首页要读它，而那次读盘发生在**渲染路径**
+  // 里（tui/AGENTS.md §0.2 禁止渲染路径做 IO —— 一次 readFileSync 就能卡住一帧）。
+  // 启动时读一次并留在进程内缓存，渲染时只读内存。门控关 → 不读（逐字节回退）。
+  try {
+    if (require('./commandPanelModel').panelEnabled(process.env)) {
+      require('./recentCommandsStore').readRecentCommands();
+    }
+  } catch {
+    /* 预热失败 → 面板少一段「最近使用」而已 */
+  }
 
   // CC 模式门控（KHY_CC_TUI=1）：渲染 CcApp 替代 Legacy App。
   // 零破坏原则：门控关闭时 require 路径与修改前逐字节相同。
@@ -219,7 +245,7 @@ async function startInkApp(options = {}) {
     get(target, prop) {
       if (prop === 'write') {
         return function (chunk, ...rest) {
-          const normalized = _clearNormalizer.write(chunk);
+          const normalized = _clearNormalizer.write(scrollbackPreserve.normalizeFrameErase(chunk));
           const frame = typeof normalized === 'string' ? normalized : String(normalized || '');
           // 注意末项 ED0:win32 的 clearTerminal 已被 scrollbackPreserve 改写成 `\x1b[H\x1b[J`,
           // 若只匹配 2J/3J,全屏重绘时右栏不会重画 → 看板留残影。
@@ -249,13 +275,20 @@ async function startInkApp(options = {}) {
     if (_pad) _realOut.write(_pad);
   } catch { /* cosmetic — never block the TUI on the pad */ }
 
-  // Alternate screen buffer(门控 KHY_ALT_SCREEN 默认开):进入备用缓冲区运行 TUI,
+  // Alternate screen buffer(门控 KHY_ALT_SCREEN 默认关):显式开启后进入备用缓冲区运行 TUI,
   // 退出时恢复原终端内容。防残影核心机制:
   //   - 放大缩小时终端只重绘备用缓冲区,不污染原生 scrollback
   //   - 退出后用户的 shell 历史完好无损
   //   - 与 scrollbackPreserve 正交:scrollbackPreserve 管「fullscreen 帧不擦回滚」,
   //     本层管「整个 TUI 不进回滚」。
-  const ALT_SCREEN_ENABLED = String(process.env.KHY_ALT_SCREEN || '1').trim() !== '0';
+  // Default is terminal mode: stay on the primary screen (native scrollback +
+  // drag-select usable). KHY_ALT_SCREEN=1/true/on/yes opts back into the
+  // alternate buffer explicitly.
+  const _altRaw = String(
+    process.env.KHY_ALT_SCREEN == null ? '' : process.env.KHY_ALT_SCREEN
+  ).trim().toLowerCase();
+  const ALT_SCREEN_ENABLED = ['1', 'true', 'on', 'yes'].includes(_altRaw);
+  _terminalModeActive = !ALT_SCREEN_ENABLED && _realOut.isTTY;
   if (ALT_SCREEN_ENABLED && _realOut.isTTY) {
     // \x1B[?1049h = 进入备用缓冲区 + 保存光标位置
     _realOut.write('\x1B[?1049h');
@@ -275,8 +308,8 @@ async function startInkApp(options = {}) {
   //    set is a no-op, so writing it unconditionally costs nothing and heals a
   //    terminal a previous crash left broken.
   // 2. Enable by tier (see mouseButtons.mouseTier). The default is no longer
-  //    "off everywhere": inside the alternate screen (KHY_ALT_SCREEN, default on)
-  //    the wheel MUST have an owner. Leaving it to the terminal is not neutral —
+  //    "off everywhere": when the alternate screen is explicitly on
+  //    (KHY_ALT_SCREEN=1) the wheel MUST have an owner. Leaving it to the terminal is not neutral —
   //    alternate-scroll synthesizes ↑/↓ into stdin, and arrowRouting reads those as
   //    `history:previous/next` → the user's「滚轮变成输入历史回溯」report. The
   //    Legacy TUI has an in-app viewport that consumes the wheel, so it takes over;
@@ -290,23 +323,27 @@ async function startInkApp(options = {}) {
   //    read the same gates (./utils/selectGates), so they cannot drift apart.
   try {
     const mouseButtons = require('./mouseButtons');
+    const mouseMode = require('./mouseMode');
     if (_realOut.isTTY) {
+      // Unconditional sanitize: heal terminals left in a sticky tracking mode
+      // by a previous hard-killed session.
       _realOut.write(mouseButtons.disableBytes());
     }
     if (
+      mouseMode.initialMouseMode(process.env) === 'app' &&
       mouseButtons.mouseButtonsEnabled(process.env, process.platform, {
         hasWheelConsumer: !isCc,
       }) &&
       _realOut.isTTY
     ) {
-      const _mouseOpts = { hover: mouseButtons.mouseHoverEnabled(process.env) };
-      try {
-        const _gates = require('./utils/selectGates');
-        _mouseOpts.select = _gates.selectEnabled(process.env) && _gates.selectDragEnabled(process.env);
-      } catch {
-        /* 叶子不可用 → 维持 1000(逐字节回退到旧行为),绝不阻断启动 */
-      }
-      _realOut.write(mouseButtons.enableBytes(_mouseOpts));
+      // App mode (opt-in via Alt+M, /mouse app, or an explicit mouse env tier):
+      // basic tracking + SGR coords. Shift+drag still goes to the terminal's
+      // native selection; wheel feeds the in-app viewport.
+      _realOut.write(mouseButtons.enableBytes({ hover: false, select: false }));
+    }
+    if (_realOut.isTTY) {
+      // Always install teardown hooks: a runtime Alt+M switch from terminal to
+      // app mode must also restore the terminal on clean exit / crash / signal.
       let _mouseHooked = false;
       const offMouse = () => {
         if (_mouseHooked) return;
@@ -377,6 +414,19 @@ async function startInkApp(options = {}) {
   // alt buffer, lost on exit. finally does NOT swallow: the error still
   // propagates to the replSession self-heal/degrade ladder — but onto a fully
   // restored terminal, so its stderr dump survives in primary-buffer scrollback.
+  // Terminal mode (primary screen): wipe pre-TUI output (login/banner/startup
+  // lines) and any previous shell/session screen before Ink draws. Without
+  // this the old screen stays above the live frame, shrinks the usable rows and
+  // every repaint scrolls old frames into scrollback (the「加载过程留在上方 /
+  // 终端残痕」report). Alt-screen mode starts on a blank buffer already.
+  if (_realOut.isTTY && !ALT_SCREEN_ENABLED) {
+    try {
+      _realOut.write('\x1B[2J\x1B[3J\x1B[H');
+    } catch {
+      /* terminal already gone */
+    }
+  }
+
   let app = null;
   try {
     // ── 先画一帧「轻量启动屏」，再渲染整棵 App 树（关键 UX 修复）─────────────
@@ -423,8 +473,9 @@ async function startInkApp(options = {}) {
     const App = isCc
       ? require('./ink-components/CcApp')
       : require('./ink-components/App');
+    const ErrorBoundary = require('./ink-components/ErrorBoundary');
 
-    app = render(React.createElement(App, { options }), {
+    app = render(React.createElement(ErrorBoundary, { name: '界面' }, React.createElement(App, { options })), {
       stdout: _tuiStdout,
       stdin: process.stdin,
       // We handle Ctrl+C ourselves (cancel current turn vs. exit) inside <App/>.
@@ -481,6 +532,11 @@ async function startInkApp(options = {}) {
       _realOut.write(_mouseButtons.disableBytes());
     } catch { /* terminal already gone */ }
 
+    // Terminal mode (primary screen): erase the full-screen frame in place
+    // before the resume hint lands. ED0, not ED2 — on Windows ED2 pushes the
+    // frame into scrollback, which is exactly the residue we are removing.
+    _clearTerminalFrameOnExit();
+
     // Exit the alternate buffer LAST: every write above stays inside the alt
     // buffer, and the switch back to the primary screen is the final terminal
     // mutation before the error propagates / the hint prints.
@@ -507,6 +563,9 @@ async function startInkApp(options = {}) {
 function printInkResumeHint() {
   if (printInkResumeHint._done) return; // once across both exit paths
   printInkResumeHint._done = true;
+  // Terminal mode: clear the primary-screen frame on the shutdown-hook path
+  // too (the waitUntilExit path already cleared it in the finally above).
+  _clearTerminalFrameOnExit();
   // Restore the PRIMARY screen BEFORE the hint lines: the hint must land on
   // the buffer the user actually reads, and this path also converges the
   // shutdown-hook exit (process.exit(0)) through the same idempotent restore.
