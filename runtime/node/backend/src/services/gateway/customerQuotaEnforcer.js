@@ -43,6 +43,7 @@
  *   the peer's debounce plus the read cache TTL below).
  */
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 
 const { getDataHome, getLegacyDataHome, getAppHome } = require('../../utils/dataHome');
@@ -405,7 +406,16 @@ function resolveCustomerByToken(presentedToken) {
 
   const authRaw = cachedReadJson('proxyAuth', [proxyAuthFile(), legacyProxyAuthFile()], {});
   const managedRows = Array.isArray(authRaw.managedTokens) ? authRaw.managedTokens : [];
-  const matched = managedRows.find((row) => String(row?.token || '') === token);
+  const wantedHash = crypto.createHash('sha256').update(token).digest('hex');
+  const matched = managedRows.find((row) => {
+    const storedHash = String(row?.tokenHash || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^sha256:/, '');
+    if (storedHash) return storedHash === wantedHash;
+    // Legacy plaintext row before the one-time migration.
+    return String(row?.token || '') === token;
+  });
   if (!matched || !matched.id) {
     return null;
   }

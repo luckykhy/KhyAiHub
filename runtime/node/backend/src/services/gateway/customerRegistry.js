@@ -8,8 +8,6 @@ const KHY_DIR = getDataHome();
 const LEGACY_KHY_DIR = getLegacyDataHome();
 const CUSTOMER_FILE = path.join(KHY_DIR, 'ai_gateway_customers.json');
 const LEGACY_CUSTOMER_FILE = path.join(LEGACY_KHY_DIR, 'ai_gateway_customers.json');
-const PROXY_AUTH_FILE = path.join(KHY_DIR, 'proxy_server_auth.json');
-const LEGACY_PROXY_AUTH_FILE = path.join(LEGACY_KHY_DIR, 'proxy_server_auth.json');
 const AUTO_SHARED_CUSTOMER_ID = 'auto_shared';
 const AUTO_SHARED_CUSTOMER_NOTE_TAG = '[managed:auto-shared]';
 
@@ -253,18 +251,9 @@ function sweepOrphanTemps(dir = KHY_DIR) {
 }
 
 function loadManagedTokenSecrets() {
-  const raw = readJsonWithFallback([PROXY_AUTH_FILE, LEGACY_PROXY_AUTH_FILE], {});
-  const rows = Array.isArray(raw.managedTokens) ? raw.managedTokens : [];
-  const out = new Map();
-  for (const row of rows) {
-    const id = String(row?.id || '').trim();
-    const token = String(row?.token || '').trim();
-    if (!id || !token) {
-      continue;
-    }
-    out.set(id, token);
-  }
-  return out;
+  // Managed tokens are stored as one-way hashes at rest; the plaintext is
+  // intentionally unrecoverable. Callers that need a usable token must rotate it.
+  return new Map();
 }
 
 function toTokenView(base, tokenSecrets = new Map(), includeSecrets = false) {

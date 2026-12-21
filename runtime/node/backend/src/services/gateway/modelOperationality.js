@@ -136,10 +136,18 @@ function isAdapterOperational(
   if (!status || !status.enabled || !status.available) {
     return false;
   }
-  if (!test?.connectivity?.success) {
-    return false;
-  }
   const adapterType = String(status.type || '').toLowerCase();
+  if (!test?.connectivity?.success) {
+    // api 是多池代理：它的「可用」由已配置的 key 决定（status.available 已判），
+    // 一次 4s 连通性探测超时不能证明整个池不可用。实测 2026-12-15：api 探测
+    // 超时被隐藏 → 选择器只剩 CommandCode 的本地 CLI 行 → 用户选中后被要求
+    // 委派审批（「我选的模型没有走 api 却非走委派」）。超时/瞬时错误按告警放行，
+    // 真正的鉴权/安装类失败仍按下方逻辑拦截；模型清单另有自己的超时。
+    const reasonText = _extractProbeReasonText(test);
+    if (!(adapterType === 'api' && _isTransientProbeLikeReason(reasonText))) {
+      return false;
+    }
+  }
   const strictMode = strictOperationalAdapters.has(adapterType);
   if (strictMode && test?.models) {
     if (!test.models.success) {
@@ -150,11 +158,15 @@ function isAdapterOperational(
     }
   }
   if (test?.generation && !test.generation.success) {
-    if (!shouldTreatGenerationFailureAsWarning(adapterType)) {
+    const reasonText = String(test?.generation?.error || '');
+    if (adapterType === 'api') {
+      // 同上：pool 的一次生成探针超时/瞬时失败不隐藏整池；鉴权/安装类失败仍拦。
+      if (!_isTransientProbeLikeReason(reasonText) || _isAuthOrInstallLikeReason(reasonText)) {
+        return false;
+      }
+    } else if (!shouldTreatGenerationFailureAsWarning(adapterType)) {
       return false;
-    }
-    if (strictMode) {
-      const reasonText = String(test?.generation?.error || '');
+    } else if (strictMode) {
       // For strict adapters, keep auth/install failures blocked.
       // Timeout/process-like probe failures are treated as warning to avoid false negatives.
       if (_isAuthOrInstallLikeReason(reasonText)) {

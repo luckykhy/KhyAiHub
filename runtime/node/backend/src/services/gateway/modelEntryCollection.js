@@ -33,6 +33,7 @@ const {
   composeModelDisplay,
   FILTER_REASON_LABELS,
 } = require('./modelOperationality');
+const { isExternalDelegationAdapter, CLI_COVERED_BY_POOL } = require('./delegationGate');
 
 // ── 探测时限常量（只在此声明一次；gateway.js 的其它路径 re-import）───────────
 const MODEL_DEEP_PROBE_CACHE_MS = Math.max(
@@ -46,6 +47,24 @@ const KIRO_PROBE_TIMEOUT_MS = Math.max(
 const KIRO_MODEL_LIST_TIMEOUT_MS = Math.max(
   KIRO_PROBE_TIMEOUT_MS,
   parseInt(process.env.KHY_MODEL_KIRO_LIST_TIMEOUT_MS || '25000', 10) || 25000
+);
+// commandcode 的清单来自**远端** `/models?view=client`（不只读本地配置，见
+// adapters/commandCodeAdapter.js `_fetchRemoteModels`）：实测 136 条 / 981ms，
+// 但默认的 max(3s, probeTimeout 4s) 闸门在慢网/大目录下会先砍断它，结果就是
+// 「远端没回来 → 只剩本地钉的那 1 条」。给它和 kiro 同类的独立时限。
+const COMMANDCODE_MODEL_LIST_TIMEOUT_MS = Math.max(
+  3000,
+  parseInt(process.env.KHY_MODEL_COMMANDCODE_LIST_TIMEOUT_MS || '8000', 10) || 8000
+);
+// api 是多个 HTTP 池的聚合口：listModels 要对每个同端点组探远端 /v1/models
+// （内层 upstreamModelProbe 单次 5s，组内失败还要换成员 key）。默认外层
+// max(3s, probeTimeout 4s) 比内层还短 —— 慢网下整池被砍，采集叶兜底把头号
+// 兜底器换成 CommandCode 本地 CLI 行（agent:true），用户选中即被 external_delegation
+// 闸拦成「外派给 CommandCode」（2026-12-17 桌面/TUI 同日复现）。给与 kiro /
+// commandcode 同型的独立时限，并允许 env 覆盖。
+const API_MODEL_LIST_TIMEOUT_MS = Math.max(
+  3000,
+  parseInt(process.env.KHY_MODEL_API_LIST_TIMEOUT_MS || '20000', 10) || 20000
 );
 // Health classifications must recover after new outcomes. Local ledger writes invalidate
 // immediately via getOutcomeVersion(); this TTL also catches writes from other processes.
@@ -66,6 +85,12 @@ function getAdapterModelListTimeoutMs(adapterType, fallbackMs) {
   const type = String(adapterType || '').toLowerCase();
   if (type === 'kiro') {
     return Math.max(fallbackMs, KIRO_MODEL_LIST_TIMEOUT_MS);
+  }
+  if (type === 'commandcode') {
+    return Math.max(fallbackMs, COMMANDCODE_MODEL_LIST_TIMEOUT_MS);
+  }
+  if (type === 'api') {
+    return Math.max(fallbackMs, API_MODEL_LIST_TIMEOUT_MS);
   }
   return fallbackMs;
 }
@@ -151,6 +176,27 @@ function _healthOf(modelId) {
     /* 健康度是附加信息，绝不让它把整个列表构建搞失败 */
   }
   return out;
+}
+
+/**
+ * 这一行会不会委派 —— 问通道自述（claude `::direct` 走 Messages HTTP、codex direct 走
+ * Responses API 是纯 api 渠道）。取不到适配器 / 没自述 / 抛错 → true：仍按委派通道
+ * 呈现（fail-closed）。标了却不审批、或该审批却没标，都会让用户按错的直觉选通道。
+ * modelId 传 null 表示「这条通道的默认入口」（占位行）。
+ */
+function _rowNeedsDelegation(gateway, adapterType, modelId) {
+  try {
+    const adapter =
+      gateway && typeof gateway.getAdapter === 'function'
+        ? gateway.getAdapter(adapterType)
+        : null;
+    if (!adapter || typeof adapter.declaresDelegation !== 'function') {
+      return true;
+    }
+    return adapter.declaresDelegation(modelId, {}) !== false;
+  } catch {
+    return true;
+  }
 }
 
 // 与 utils/withTimeout 的「只 resolve 不 reject」契约不同：探测要的是「到点即失败」，
@@ -598,6 +644,10 @@ async function collectModelEntries({
       if (generationWarn) {
         diagnostics.generationWarnCount += 1;
       }
+      // 委派标（agent）逐行判：先看这是不是委派表内的通道，再问通道这次会不会
+      // 真去 spawn 本地智能体（claude ::direct / codex direct 只是 api 渠道，2026-12-15）。
+      // 挂得比 base 细：model / 占位行各按自己的 modelId 问自述。
+      const _isExternal = isExternalDelegationAdapter(s.type);
       const base = {
         adapter: { type: s.type, name: s.name || s.type },
         generationWarn,
@@ -605,6 +655,8 @@ async function collectModelEntries({
         latencyMs: Number(test?.connectivity?.latencyMs) || 0,
         disabled: false,
       };
+      const _rowAgentSpread = (modelId) =>
+        _isExternal && _rowNeedsDelegation(gateway, s.type, modelId) ? { agent: true } : {};
 
       let listModelsErr;
       try {
@@ -622,8 +674,18 @@ async function collectModelEntries({
           // 它本来就不是候选模型，被 malformed / 未验证之类判掉，就等于把「这家存在」
           // 的提示一起删了 —— 又回到静默消失。
           const pinned = models.filter((m) => m && m.disabled === true);
+          // 完整列表保证：上游权威已产出全量（如 commandcode 与 commandcode-free
+          // 同端点的 116 条）时，不再在这层按代次/来源二次裁剪。否则「远端全量」
+          // 在进入桌面之前就被砍成几条，用户看到的是残缺列表。真值收敛（不存在的
+          // 模型 ID）已在可靠性过滤的开头做完，这里只保证 provider 列表里不被
+          // 上游总榜截断——健康判断改由「可用/不可用徽章」呈现，而非删行。
           const filterable = models.filter((m) => !(m && m.disabled === true));
-          const reliabilityFiltered = _filterModelsByReliability(s, test, filterable);
+          const completeListEnv = String(process.env.KHY_MODEL_LIST_COMPLETE || 'true')
+            .toLowerCase();
+          const keepComplete = !['0', 'false', 'off', 'no'].includes(completeListEnv);
+          const reliabilityFiltered = keepComplete
+            ? { models: filterable, filtered: 0, reasons: [] }
+            : _filterModelsByReliability(s, test, filterable);
           if (reliabilityFiltered.filtered > 0) {
             diagnostics.filteredModelCount += reliabilityFiltered.filtered;
             for (const reason of reliabilityFiltered.reasons) {
@@ -632,10 +694,26 @@ async function collectModelEntries({
             }
           }
           for (const m of [...reliabilityFiltered.models, ...pinned]) {
+            const _display = composeModelDisplay({
+              model: m,
+              adapterName: s.name,
+              adapterType: s.type,
+            });
             entries.push({
               ...base,
+              ..._rowAgentSpread(m.id),
               kind: 'model',
               model: m,
+              // 模型身份单一真源（alias/displayName/resolvedModel/provider/tier/…）：
+              // 桌面选择器、上下文信息、响应头都只消费这一份，避免各拼各的字符串
+              // （2026-12-16 别名与真实模型展示不一致）。
+              identity: require('./modelIdentity').identityFromRoute({
+                route: m.id,
+                adapterType: s.type,
+                modelName: _display.primary,
+                contextWindow:
+                  m.contextWindow || m.context_length || m.maxInputTokens || 0,
+              }),
               // 模型级健康度（通道绿灯 ≠ 这个模型能答，见 `_healthOf` 头注）。
               // 挂在 entry 上而非 `base`：同一通道下逐模型不同。
               health: _healthOf(m.id),
@@ -643,12 +721,8 @@ async function collectModelEntries({
               // 占位行的描述就是「为什么它不能用」（key 被拒 / 端点连不上 / 没清单），
               // 只管 disabled 行：正常模型那行描述是「Pool provider: xxx」，带上去只是噪音。
               ...(m.disabled === true && m.description ? { description: String(m.description) } : {}),
-              group: composeModelDisplay({
-                model: m,
-                adapterName: s.name,
-                adapterType: s.type,
-              }).group,
-              display: composeModelDisplay({ model: m, adapterName: s.name, adapterType: s.type }),
+              group: _display.group,
+              display: _display,
               value: { adapter: s.type, model: m.id },
             });
           }
@@ -656,6 +730,7 @@ async function collectModelEntries({
           // Adapter available but no model list (e.g. relay)
           entries.push({
             ...base,
+            ..._rowAgentSpread(null),
             kind: 'default-model',
             note: 'no-models',
             model: null,
@@ -678,6 +753,7 @@ async function collectModelEntries({
           // and runtime can refresh models in background.
           entries.push({
             ...base,
+            ..._rowAgentSpread(null),
             kind: 'default-model',
             note: 'list-timeout',
             model: null,
@@ -754,6 +830,11 @@ async function collectModelEntries({
               secondary: `${connPlain} ${keyPlain}`.trim(),
               group: pm.adapter,
             },
+            identity: require('./modelIdentity').identityFromRoute({
+              route: pm.model,
+              adapterType: pm.adapter,
+              modelName: pm.name || pm.model,
+            }),
             // 投影行没有 per-adapter 探测状态，组级三件套里只有 key 就绪度可挂。
             connPlain,
             keyPlain,
@@ -763,12 +844,70 @@ async function collectModelEntries({
             pool: pm.provider || '',
             value: { adapter: pm.adapter, model: pm.model },
             disabled: false,
+            // externalAgent 是投影行的历史字段（来源是外部智能体自己的配置）；
+            // agent 才是呈现层认的「本地智能体」标——与 model 行同名字段，桌面/终端
+            // 只读这一个，不必再分别判 kind。是否该标与 model 行同判据：通道自述。
+            ...(isExternalDelegationAdapter(pm.adapter) &&
+            _rowNeedsDelegation(gateway, pm.adapter, pm.model)
+              ? { agent: true }
+              : {}),
             externalAgent: true,
           });
         }
       }
     } catch {
       /* fail-soft: 投影失败绝不影响主线模型列表 */
+    }
+
+    // ── 同源清单去重：本地 CLI 行让位给覆盖它的 HTTP 池 ─────────────────
+    // commandcode 与 commandcode-free 是**同一个端点**（api.commandcode.ai/provider/v1）：
+    // 前者由本地 cmdc 的账号拉清单、调用是起子进程（要走委派审批），后者是用户本机
+    // key 的 HTTP 池。两组名字逐字相同，用户选中 CLI 行就被要求批准外部智能体——
+    // 2026-12-14 实测连中两次「我只是用它的 API」。池在时不再列 CLI 行：免费子集已由
+    // 池覆盖，选中即直连。（付费子集只有 CLI 能跑，但那是显式钉选 `khy` 的事，
+    // 不该把整组塞进选择器让人误点。）
+    const coveredPools = new Set();
+    for (const e of entries) {
+      const m = e && e.value && e.value.model;
+      if (e && e.value && e.value.adapter === 'api' && typeof m === 'string') {
+        // 池条目的 model 是 `api:<poolKey>:<model>`（实测形状，与终端钉选的同一对值）；
+        // 老的 `<poolKey>:<model>` 两段式也在（同一条链路两个年代都出现过），都认。
+        const parts = m.split(':');
+        const rest = parts[0] === 'api' ? parts.slice(1) : parts;
+        if (rest.length >= 2) coveredPools.add(rest[0].toLowerCase());
+      }
+    }
+    for (const [cliKey, poolKey] of Object.entries(CLI_COVERED_BY_POOL)) {
+      if (!coveredPools.has(poolKey)) continue;
+      const prefix = `api:${poolKey}:`;
+      const legacyPrefix = `${poolKey}:`;
+      // 给池行记下它替代的本地 CLI 行 id：settings.json 里旧选中可能仍钉在
+      // `commandcode/<model>` 上，桌面据此迁移到同模型的 HTTP 行，用户不必重选，
+      // 也不会继续按 CLI 通道发请求（2026-12-15）。
+      for (const e of entries) {
+        const m = e && e.value && e.value.model;
+        if (!e || !e.value || e.value.adapter !== 'api' || typeof m !== 'string') continue;
+        let bare = '';
+        if (m.startsWith(prefix)) bare = m.slice(prefix.length);
+        else if (m.startsWith(legacyPrefix)) bare = m.slice(legacyPrefix.length);
+        if (!bare) continue;
+        // commandcode 本地 CLI 的 /models?view=client 会给免费档模型再吐一条带
+        // `:free` 后缀的行（如 `commandcode/meituan/LongCat-2.0:free`），HTTP 池的
+        // 远端清单只有裸名（`api:commandcode-free:meituan/LongCat-2.0`）。只登记裸
+        // 别名会漏掉旧选中——桌面 reconcile 找不到它，发送退成无钉选 auto 级联，
+        // 又落回 CommandCode 委派审批。免费池行把 `:free` 变体也登记成同一行别名。
+        const cliAliases = [`${cliKey}/${bare}`];
+        if (!/:free$/i.test(bare)) cliAliases.push(`${cliKey}/${bare}:free`);
+        e.aliases = Array.isArray(e.aliases) ? [...e.aliases, ...cliAliases] : cliAliases;
+      }
+      const before = entries.length;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const e = entries[i];
+        if (e && e.value && String(e.value.adapter || '').toLowerCase() === cliKey) entries.splice(i, 1);
+      }
+      if (entries.length !== before) {
+        onNotice(`已合并 ${cliKey}：本地 CLI 清单与 api 池 ${poolKey} 同源，只保留 HTTP 池入口（选中不再触发委派审批）`);
+      }
     }
 
     if (entries.length === 0) {
@@ -825,6 +964,21 @@ async function collectModelEntries({
       }
     } catch {
       /* fail-soft: 读外部应用事实失败绝不影响主线模型列表 */
+    }
+
+    // 外部委派通道不进模型选择器：前端展示的每一行都必须是模型 + 端点；
+    // 需要外派审批的本地智能体行混在模型列表里，会把「选模型」变成「选外派」。
+    // 用户明确要委派时走 `khy <agent>` 显式入口，不靠模型选择器顺手触发。
+    {
+      const _delegationRows = entries.filter((e) => e && e.agent === true);
+      if (_delegationRows.length > 0) {
+        for (let i = entries.length - 1; i >= 0; i -= 1) {
+          if (entries[i] && entries[i].agent === true) entries.splice(i, 1);
+        }
+        onNotice(
+          `已隐藏 ${_delegationRows.length} 个需外派审批的外部智能体通道（仅用 khy <agent> 显式调用时生效）`
+        );
+      }
     }
 
     // 诊断脚注：终端打印、桌面展示，两边同一批文案（不再只有终端说实话）。
