@@ -23,7 +23,7 @@ function headBlock(glyph) {
 }
 
 describe('toolLinesHybrid.rewriteElement', () => {
-  test('去边框，◆ / ✓ / • → ⏺，✗ 保留', () => {
+  test('去边框，◆ / ✓ / • → ▸，✗ 保留', () => {
     const out = rewriteElement([
       headBlock('◆ '),
       headBlock('✓ '),
@@ -33,9 +33,9 @@ describe('toolLinesHybrid.rewriteElement', () => {
     expect(out[0].props.borderStyle).toBeUndefined();
     expect(out[0].props.borderColor).toBeUndefined();
     expect(out[0].props.paddingX).toBe(1);
-    expect(out[0].props.children[0].props.children).toBe('⏺ ');
-    expect(out[1].props.children[0].props.children).toBe('⏺ ');
-    expect(out[2].props.children[0].props.children).toBe('⏺ ');
+    expect(out[0].props.children[0].props.children).toBe('▸ ');
+    expect(out[1].props.children[0].props.children).toBe('▸ ');
+    expect(out[2].props.children[0].props.children).toBe('▸ ');
     expect(out[3].props.children[0].props.children).toBe('✗ ');
   });
 
@@ -82,17 +82,20 @@ const errMsg = {
 };
 
 describe('transcriptLinesHybrid', () => {
-  test('已提交工具行以 ⏺ 开头，动词与实时区同表（Read → 读取）', () => {
+  test('已提交工具行以 ▸ 开头，动词与实时区同表（Read → 读取）', () => {
     const flat = hybrid.buildTranscriptLines([readMsg], { cols: 80 }).join('\n');
-    expect(flat).toContain('⏺ 读取 src/a.js');
+    expect(flat).toContain('▸ 读取');
+    expect(flat).toContain('src/a.js');
     expect(flat).not.toMatch(/^\s*◆ /m);
     expect(flat).not.toMatch(/^\s*✓ /m);
   });
 
-  test('错误行保留 ✗，并同样把工具名换成动词', () => {
-    const flat = hybrid.buildTranscriptLines([errMsg], { cols: 80 }).join('\n');
+  test('错误行保留 ✗，原因另起缩进行', () => {
+    const lines = hybrid.buildTranscriptLines([errMsg], { cols: 80 });
+    const flat = lines.join('\n');
     expect(flat).toContain('✗');
     expect(flat).toContain('执行');
+    expect(lines.some((l) => /^\S*\s{2,}EXIT_1/.test(l))).toBe(true);
   });
 
   test('records 的四个平行数组仍严格同长（分区标签被删除后同步删下标）', () => {
@@ -124,11 +127,11 @@ describe('transcriptLinesHybrid', () => {
     const lines = hybrid.buildTranscriptLines([twoTools], { cols: 80 });
     const flat = lines.join('\n');
     expect(flat).not.toContain('个工具');
-    expect(flat).toContain('⏺ 读取');
-    expect(flat).toContain('⏺ 搜索');
+    expect(flat).toContain('▸ 读取');
+    expect(flat).toContain('▸ 搜索');
     expect(flat).not.toMatch(/^\s*[◆✓⚙] /m);
-    const i = lines.findIndex((l) => l.includes('⏺ 读取'));
+    const i = lines.findIndex((l) => l.includes('▸ 读取'));
     expect(i).toBeGreaterThanOrEqual(0);
-    expect(lines[i + 1]).toContain('⏺ 搜索');
+    expect(lines[i + 1]).toContain('▸ 搜索');
   });
 });

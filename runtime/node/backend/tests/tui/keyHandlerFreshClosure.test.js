@@ -121,9 +121,14 @@ describeOrSkip('BUG-62/63/64 键处理器与高亮重置的时序（/ + ↑ 回�
   const RUNS = 3;
 
   /**
-   * 敲 `/` 打开补全菜单，随后按 ↑。断言全在**最后一帧**的页脚上：
-   * 「1/N」= 导航没生效，「N/N」= 从首页回绕到了末页（N 由屏上的总数给出，
-   * 与本机历史/命令表内容无关）。
+   * 敲 `/` 打开补全菜单，随后按 ↑。断言全在**最后一帧**上：
+   * · 门控关（旧的候选列表路）：页脚是「N/N」= 从首页回绕到了末页
+   *   （N 由屏上的总数给出，与本机历史/命令表内容无关）。
+   * · 门控开（命令面板路）：面板**没有页码**，故改看「高亮落在谁身上」——
+   *   ↑ 从第 1 条回绕到**最后一条**，最后那条命令那一行必须带浅灰底
+   *   （面板的选中行 = 整行浅灰底，不是蓝底反色）。
+   * 两种形态的失败信号一致：闭包落后时 ↑ 走 history:previous，菜单直接消失
+   * （屏上再无底栏）；或高亮压根没动（仍是第一条）。
    *
    * @param gapMs `/` 与 ↑ 之间的间隔。0 = 用户的最快手速，也正是 BUG-63 的复现条件。
    */
@@ -141,7 +146,34 @@ describeOrSkip('BUG-62/63/64 键处理器与高亮重置的时序（/ + ↑ 回�
       stdin.push('\x1b[A'); // ↑
       await wait(300);
 
-      const footer = lastLineWith(stdout.getBuffer(), 'Esc 取消');
+      const buffer = stdout.getBuffer();
+      const panelOn = require('../../src/cli/tui/commandPanelModel').panelEnabled(process.env);
+      if (panelOn) {
+        // 面板路：没有页码可看 ⇒ 断言「高亮确实动了」。
+        // 面板把**选中项的完整说明**单起一行（就在底栏上面）⇒ 选中谁，看那一行。
+        // （不能用选中行的底色：jest 里 chalk 降级、无颜色字节。）
+        const { computeSlash } = require('../../src/cli/tui/hooks/useCompletions');
+        const { clipCell } = require('../../src/cli/tui/wrapCell');
+        const items = (computeSlash('/') || {}).items || [];
+        const last = items[items.length - 1];
+        expect(last).toBeTruthy();
+        const inner = Math.max(8, COLS - 2 - 4);
+        const expectDesc = clipCell(String(last.fullDesc || last.desc || ''), inner);
+        const lines = buffer.split('\n').map((l) => stripAnsi(l));
+        // 底栏在 40 列会折成 2 行 ⇒ 先找底栏的**第一行**（含「命令 ·」），
+        // 说明行在它上面一行。
+        let footerIdx = -1;
+        for (let i = lines.length - 1; i >= 0; i -= 1) {
+          if (lines[i].includes('命令 ·')) { footerIdx = i; break; }
+        }
+        expect(footerIdx).toBeGreaterThan(0); // 菜单被顶掉 = BUG-62 的失败形态
+        expect(lines.some((l) => l.includes('Esc 关闭'))).toBe(true);
+        const detail = lines[footerIdx - 1].trim();
+        expect(expectDesc.length).toBeGreaterThan(0);
+        expect(detail).toContain(expectDesc);
+        return;
+      }
+      const footer = lastLineWith(buffer, 'Esc 取消');
       expect(footer).not.toBeNull(); // 菜单被顶掉 = BUG-62 的失败形态
       // 页脚口径 2026-10-10 起是「第 N/M 页 · … · Esc 取消」（左右键/点击入口的
       // 广告位同页脚），页码与退出键的相对位置不变，故只放宽中间的「页」字。
