@@ -166,24 +166,25 @@ test('a repeated ritual event inside the merge window collapses to xN', () => {
   const lines = P.foldDetailLines(ledger, {});
   assert.strictEqual(lines.length, 1);
   assert.ok(lines[0].endsWith(' ×3'), lines[0]);
-  assert.ok(P.foldSummary(ledger, {}).includes('RAG 检索 ×3'));
+  assert.ok(P.foldSummary(ledger, {}).startsWith('本轮过程 · 3 步'), P.foldSummary(ledger, {}));
 });
 
-test('detail lines reuse the classic folded-status format and vocabulary', () => {
+test('detail lines are numbered user verbs with time at the end (no timestamp/phase tags)', () => {
   const ledger = P.createProcessLedger({});
   P.noteProcessEvent(ledger, RITUAL_EVENTS[0]);
   P.noteProcessEvent(ledger, RITUAL_EVENTS.find((e) => e.message.startsWith('步骤 2/5: 任务规模识别')));
+  P.noteProcessEvent(ledger, RITUAL_EVENTS.find((e) => e.message.startsWith('步骤 4/5: 预检')));
   const lines = P.foldDetailLines(ledger, {});
+  assert.strictEqual(lines.length, 3);
   for (const line of lines) {
-    // [HH:MM:SS] [phase] [reason] text
-    assert.match(line, /^\[\d{2}:\d{2}:\d{2}\] \[\w+\] \[[^\]]+\] \S/, line);
+    assert.match(line, /^\d+\. /, line);
+    assert.match(line, /\d+(?:\.\d)?s$/, line);
+    assert.ok(!/\[\d{2}:\d{2}:\d{2}\]/.test(line), line);
+    assert.ok(!/\[(init|request)\]/.test(line), line);
   }
-  // The reason label must come from the classic vocabulary, not a new one.
-  const classicLabel = foldedHelpers._formatFoldedReasonLabel('init-brief');
-  assert.ok(classicLabel.length > 0);
-  for (const line of lines) {
-    assert.ok(line.includes(`[${classicLabel}]`), line);
-  }
+  assert.match(lines[0], /初始化对话管线/);
+  assert.match(lines[1], /识别任务规模/);
+  assert.match(lines[2], /预检网关通道可用性/);
   // The normalization key must also be the classic one, so the two ledgers
   // cannot drift on what counts as "the same event".
   const rec = ledger.records[0];
@@ -207,7 +208,8 @@ test('buildProcessNotice produces the shape transcriptLines case notice consumes
   assert.strictEqual(detail[0], notice.content, 'detail[0] repeats the summary');
   assert.ok(detail.length > 1, 'detail must be expandable (length > 1)');
   for (const line of detail.slice(1)) {
-    assert.match(line, /^\[\d{2}:\d{2}:\d{2}\]/, line);
+    assert.match(line, /^\d+\. /, line);
+    assert.ok(!/\[\d{2}:\d{2}:\d{2}\]/.test(line), line);
   }
 });
 
@@ -218,7 +220,40 @@ test('foldSummary counts every folded event, not every record', () => {
   P.noteProcessEvent(ledger, evt);
   P.noteProcessEvent(ledger, RITUAL_EVENTS[0]);
   // 3 events folded into 2 records — the summary must say 3, not 2.
-  assert.ok(P.foldSummary(ledger, {}).startsWith('本轮过程 3 条'), P.foldSummary(ledger, {}));
+  assert.ok(P.foldSummary(ledger, {}).startsWith('本轮过程 · 3 步'), P.foldSummary(ledger, {}));
+});
+
+test('snapshot: 6-step turn renders collapsed header + expanded numbered lines', () => {
+  const ledger = P.createProcessLedger({});
+  const steps = [
+    { phase: 'request', elapsed: 200, message: '步骤 1/5: 初始化 AI 对话管线' },
+    { phase: 'request', elapsed: 300, message: '步骤 2/5: 任务规模识别 — small（轻量对话，优先首包速度）' },
+    { phase: 'request', elapsed: 600, message: '步骤 4/5: 预检 — 检查网关通道可用性' },
+    { phase: 'request', elapsed: 700, message: '步骤 5/5: 安全检查 — 输入安全审查' },
+    { phase: 'request', elapsed: 800, message: '轻量任务优化: 跳过 RAG 检索以降低首包延迟' },
+  ];
+  for (const evt of steps) P.noteProcessEvent(ledger, evt);
+  ledger.turnOutcome = {
+    status: 'cancelled',
+    code: 'client_timeout',
+    rawStatus: 'cancelled',
+    adapter: 'commandcode',
+    elapsedMs: 30000,
+  };
+  const notice = P.buildProcessNotice(ledger, {});
+  assert.strictEqual(notice.content, '本轮过程 · 5 步 · 0.8s');
+  const lines = notice.detail.split('\n').slice(1);
+  assert.strictEqual(lines.length, 6);
+  assert.match(lines[0], /^1\. 初始化对话管线\s+0\.2s$/);
+  assert.match(lines[1], /^2\. 识别任务规模：small\s+0\.1s$/);
+  assert.match(lines[2], /^3\. 预检网关通道可用性\s+0\.3s\s+✓ commandcode$/);
+  assert.match(lines[3], /^4\. 安全检查\s+0\.1s$/);
+  assert.match(lines[4], /^5\. 轻量优化：跳过 RAG\s+0\.1s$/);
+  assert.match(lines[5], /^6\. 请求模型 → cancelled\s+30\.0s\s+✗$/);
+  for (const line of lines) {
+    assert.ok(!/\[\d{2}:\d{2}:\d{2}\]/.test(line), line);
+    assert.ok(!/\[(init|request)\]/.test(line), line);
+  }
 });
 
 test('reset clears the ledger for the next turn', () => {

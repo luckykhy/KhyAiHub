@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { displayModelName, parseDisplayModel } = require('../../src/cli/displayModelName');
+const { displayModelName, parseDisplayModel, resolveModelSource } = require('../../src/cli/displayModelName');
 
 test('三种写法收敛到同一个裸名', () => {
   const expected = 'mimo-v2.6-flash-free';
@@ -63,4 +63,46 @@ test('空与非字符串安全', () => {
   assert.equal(displayModelName(null), '');
   assert.equal(displayModelName(undefined), '');
   assert.equal(displayModelName(42), '');
+});
+
+// 2026-12-14：钉选 commandcode 智能体时上下文写成「API 云端服务」，实际回复体是
+// [delegation_denied] 通道: commandcode —— activeAdapter 是上一轮成功通道，不能当
+// 本轮来源。下面第一条就是那次现场。
+test('resolveModelSource：钉选优先于 activeAdapter（API 云端服务 误标现场）', () => {
+  assert.equal(
+    resolveModelSource('stealth/crux-alpha:free', {
+      preferredAdapter: 'commandcode',
+      activeAdapter: 'API 云端服务',
+      provider: 'OpenCode',
+    }),
+    'commandcode'
+  );
+});
+
+test('resolveModelSource：模型 id 自带前缀时以它为准', () => {
+  assert.equal(
+    resolveModelSource('api:commandcode-free:stealth/crux-alpha:free', {
+      preferredAdapter: 'commandcode',
+      activeAdapter: 'API 云端服务',
+    }),
+    'commandcode-free'
+  );
+  assert.equal(resolveModelSource('opencode-zen:longcat-2.5-preview-free', {}), 'opencode-zen');
+});
+
+test("resolveModelSource：'auto' 是策略不是通道，不能当来源", () => {
+  assert.equal(
+    resolveModelSource('hy4-flash-free', { preferredAdapter: 'auto', activeAdapter: 'API 云端服务' }),
+    'API 云端服务'
+  );
+  assert.equal(resolveModelSource('hy4-flash-free', { preferredAdapter: ' AUTO ' }), '');
+});
+
+test('resolveModelSource：无钉选时退回 active，再退 provider，都没有则空串', () => {
+  assert.equal(resolveModelSource('hy4-flash-free', { activeAdapter: 'opencode' }), 'opencode');
+  assert.equal(resolveModelSource('hy4-flash-free', { provider: 'OpenCode' }), 'OpenCode');
+  assert.equal(resolveModelSource('hy4-flash-free', {}), '');
+  assert.equal(resolveModelSource('', { preferredAdapter: 'commandcode' }), 'commandcode');
+  // 空串 / 非串不抛，按缺省处理。
+  assert.equal(resolveModelSource(null, { preferredAdapter: '', activeAdapter: null }), '');
 });
