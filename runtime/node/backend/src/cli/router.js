@@ -516,6 +516,49 @@ function _tryBoulderTaskResume(arg0, fmtApi, chalkApi) {
   return true;
 }
 
+// 恢复会话时把快照里登记的模型重新钉回本进程（不改 .env；本进程后续回合直接
+// 使用该模型）。快照里常见的路由 id 形态：
+//   · `api:<pool>:<model>`（URL 池直连，如 api:commandcode-free:deepseek/...）
+//   · `<poolKey>:<model>`（旧两段式，如 opencode-zen:beam-free）
+// 裸 `vendor/model` 无法确定归属池，保持原样不动。
+function _applyResumedModelPreference(modelStr) {
+  try {
+    const m = String(modelStr || '').trim();
+    if (!m) {
+      return false;
+    }
+    let normalized = '';
+    const composite = m.match(/^api[:/]([a-z0-9_-]+)[:/](.+)$/i);
+    if (composite) {
+      normalized = `api:${composite[1]}:${composite[2].trim()}`;
+    } else {
+      const scoped = m.match(/^([a-z0-9_-]+)[:/](.+)$/i);
+      if (!scoped) {
+        return false;
+      }
+      const poolKey = String(scoped[1]).trim().toLowerCase();
+      let usable = false;
+      try {
+        const pool = require('../services/apiKeyPool');
+        pool.init();
+        usable = typeof pool.hasAvailableKeys === 'function' && pool.hasAvailableKeys(poolKey);
+      } catch {
+        usable = false;
+      }
+      if (!usable) {
+        return false;
+      }
+      normalized = `api:${poolKey}:${scoped[2].trim()}`;
+    }
+    process.env.GATEWAY_PREFERRED_ADAPTER = 'api';
+    process.env.GATEWAY_PREFERRED_MODEL = normalized;
+    process.env.GATEWAY_PREFERRED_STRICT = 'false';
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Unified resume flow — the single source of truth for `resume` / `history resume`.
  *
@@ -564,6 +607,27 @@ function _handleResumeFlow({ ai, arg0, printSuccess, printInfo, printError, prin
   //    contract so the user need not retype it. Best-effort; on miss we fall
   //    through to conversation/session resume below.
   if (!_arg0) {
+    // 0. 任务状态快照恢复（阶段 4）：优先恢复最近一次中断的任务快照，
+    //    已完成步骤由重放记录值给出，不重复执行外部调用。
+    try {
+      const taskState = require('../services/tool/taskStateStore');
+      const resumed = taskState.resumeTask();
+      if (resumed && resumed.found && resumed.snapshot && resumed.snapshot.status === 'running') {
+        printSuccess(`已恢复任务快照 ${resumed.snapshot.taskId}`);
+        printInfo(resumed.summary);
+        if (resumed.pendingStep) {
+          printInfo(`中断步骤: ${resumed.pendingStep.tool} (${resumed.pendingStep.intent || '无意图记录'})`);
+        }
+        if (resumed.snapshot.goal) {
+          return {
+            aiForward: `${resumed.snapshot.goal}\n\n请从上次快照断点继续；已完成步骤直接复用记录结果，不重复执行。`,
+          };
+        }
+        return true;
+      }
+    } catch {
+      /* fail-soft: snapshot resume must not break conversation resume */
+    }
     try {
       const resumeAdvisor = require('../services/resumeAdvisor');
       const armed = resumeAdvisor.armBareResume(process.cwd());
@@ -595,6 +659,13 @@ function _handleResumeFlow({ ai, arg0, printSuccess, printInfo, printError, prin
         `已恢复完整会话「${_full.title || _full.sessionId}」(${_full.messageCount} 条消息${_src})`
       );
       printInfo('AI 已加载该会话的完整上下文，可直接继续对话；后续消息会追加到同一会话记录');
+      // 会话快照记着本轮用的模型；恢复后把它钉回本进程，否则继续对话会落到
+      // .env 里可能已过期的 GATEWAY_PREFERRED_*（2026-12-17：会话模型是
+      // api:commandcode-free:deepseek/deepseek-v4.1-flash，继续时却用裸
+      // deepseek/deepseek-v4.1-flash 当 pool 名 → 密钥池 deepseek 无可用 key）。
+      if (_applyResumedModelPreference(_full.model)) {
+        printInfo(`已恢复会话模型: ${_full.model}`);
+      }
       return true;
     }
     // Not found in Store B — fall through so an explicit summary-store id /
@@ -1870,7 +1941,7 @@ async function route(parsed, context = {}) {
         // 治本应注册进 commandSchema.js(作者脏,不可动),此处局部回捞。
         let _gwSub = subCommand;
         if (!_gwSub && Array.isArray(args) && args.length > 0) {
-          if (args[0] === 'vertex' || args[0] === 'reset-failures') {
+          if (args[0] === 'vertex' || args[0] === 'reset-failures' || args[0] === 'route') {
             _gwSub = String(args.shift());
           } else {
             printError(`未知子命令: gateway ${args[0]}（可用动词见 khy gateway help）`);
@@ -1893,6 +1964,8 @@ async function route(parsed, context = {}) {
             : options;
         if (subCommand === 'status') {
           await gw.handleGatewayStatus(options);
+        } else if (_gwSub === 'route') {
+          await gw.handleGatewayRoute(args, options);
         } else if (subCommand === 'guide' || subCommand === 'help') {
           await gw.handleGatewayGuide(options);
         } else if (subCommand === 'debug-prompt') {
@@ -3571,6 +3644,7 @@ module.exports = {
   SLASH_COMMANDS,
   _applyVerbosityFlag,
   _handleResumeFlow,
+  _applyResumedModelPreference,
   _ccFileSize,
   _ccTaskAge,
   consumeFuzzyHintShown,

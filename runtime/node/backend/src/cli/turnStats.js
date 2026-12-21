@@ -120,12 +120,12 @@ function buildTurnStatsLine({ elapsedMs = 0, tokens = 0, toolCount = 0, env = pr
   }
   const tok = fmtTokens(tokens, env);
   if (tok) {
-    parts.push(tok);
+    parts.push(tok.replace(/\s*tokens$/, ' tok'));
   }
   if (parts.length === 0) {
     return null;
   }
-  return `✓ ${parts.join(' · ')}`;
+  return `· ${parts.join(' · ')}`;
 }
 
 module.exports = {

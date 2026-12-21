@@ -30,7 +30,7 @@ async function bootstrapRepl(ctx) {
   // How the curve is computed and how failures soften live in
   // bootPhaseLine.openBootWindow's docs (this file is a monolith; the rationale is
   // not repeated). phase('初始化界面') and close() timing stay with the TUI branch
-  // below; classic mode (KHY_FULL_TUI=0 / non-TTY) opens no line and needs no teardown.
+  // below; classic mode (KHY_PLAIN=1 / non-TTY) opens no line and needs no teardown.
   // Which CLI forms reach startRepl({ oneShot: true, prompt }): only
   // `khy ai "问题"` (bin/khy.js:1893) and `khy ai run <model> "问题"` (:1858).
   // `khy -p "…"` never gets here at all — it is served by the printOutputFormat
@@ -46,8 +46,11 @@ async function bootstrapRepl(ctx) {
   // the same reason as before: the branch's condition and the handle's condition
   // are the same expression (tuiSession), so the one place that could hand the
   // branch a null handle is the one place that also skips it.
-  const tuiOptOut = process.env.KHY_FULL_TUI === '0' || ctx.options.fullTui === false;
-  const tuiRequested = !tuiOptOut && (ctx.options.fullTui || process.stdout.isTTY);
+  const _capsMod = require('./capabilities');
+  const _caps = _capsMod.detectCapabilities({ env: process.env, stdout: process.stdout, stdin: process.stdin });
+  const _plainTextReason = _capsMod.explainPlainTextMode({ env: process.env, stdout: process.stdout, stdin: process.stdin });
+  const tuiOptOut = ctx.options.fullTui === false || !_caps.interactive;
+  const tuiRequested = !tuiOptOut && (ctx.options.fullTui || _caps.interactive);
   // ── One-shot vs TUI: who owns the terminal ──
   // Q1=(a): `khy ai "问题"` under a TTY has the same contract as `khy -p "问题"` —
   // one formatted answer, then exit. The bare TTY test used to hand it to the TUI
@@ -56,7 +59,14 @@ async function bootstrapRepl(ctx) {
   // the boot frame, the boot window, the post-mount prewarm hook and the TUI branch
   // cannot disagree about who is driving.
   const oneShotPrompt = Boolean(ctx.options.oneShot && ctx.options.prompt);
-  const tuiSession = tuiRequested && process.stdout.isTTY && !oneShotPrompt;
+  const tuiSession = tuiRequested && _caps.interactive && !oneShotPrompt;
+  if (!tuiSession && !oneShotPrompt && _plainTextReason && !ctx._isMachineReadableOneShot(process.argv)) {
+    try {
+      process.stderr.write(`纯文本模式：${_plainTextReason}。\n`);
+    } catch {
+      /* stderr may be closed */
+    }
+  }
   // ── Ink 之前的那一帧：裸 ANSI 品牌字标 ──
   // 首帧的品牌图由 Ink 画，而 import('ink') 的求值约 1s 且压不掉（实测
   // module.enableCompileCache 无效——那是求值不是解析，见 works/data/khy/perf/README.md）。
@@ -115,7 +125,7 @@ async function bootstrapRepl(ctx) {
   // git context): ink's import goes out first and the prewarm blocks' synchronous
   // requires run after it; ink's module I/O then overlaps every subsequent await
   // point (trust gate, onboarding), netting hundreds of ms.
-  const tuiPlanned = process.stdout.isTTY && !ctx.options.oneShot && process.env.KHY_FULL_TUI !== '0' && ctx.options.fullTui !== false && process.env.KHY_TUI_PRELOAD !== '0';
+  const tuiPlanned = process.stdout.isTTY && !ctx.options.oneShot && _caps.interactive && ctx.options.fullTui !== false && process.env.KHY_TUI_PRELOAD !== '0';
   if (tuiPlanned) {
     try {
       const inkRuntimeEarly = require('./tui/inkRuntime');
@@ -428,7 +438,7 @@ async function bootstrapRepl(ctx) {
 
   // ── First-run onboarding: guide novices through connecting a model ──
   // Runs PRE-MOUNT so it covers BOTH the default Ink TUI and the classic readline
-  // REPL (KHY_FULL_TUI=0). Self-gates: TTY + non-one-shot here, then the wizard
+  // REPL (KHY_PLAIN=1). Self-gates: TTY + non-one-shot here, then the wizard
   // itself skips disabled (KHY_ONBOARDING=off), already-completed, and already-
   // configured users — so existing installs are never nagged on upgrade. The Key
   // is persisted through the same builtin-provider path as `khy gateway config`.
@@ -448,7 +458,7 @@ async function bootstrapRepl(ctx) {
     }
   }
 
-  // ── TUI mode: default-on (opt out via KHY_FULL_TUI=0) ──
+  // ── TUI mode: default-on (opt out via KHY_PLAIN=1) ──
   // The Ink TUI is now the default interactive surface. The inquirer-driven
   // handlers that previously forced Ink to exit (the "/model quits KHY" bug)
   // are either ported to native overlays (/model, /login, /register, /passwd)
@@ -473,7 +483,7 @@ async function bootstrapRepl(ctx) {
   //   权威清单见 [DESIGN-ARCH-223] §6.2；本注释不再维护清单，只留指针。】
   // The legacy readline REPL is now a degradation target, not a feature surface:
   // non-TTY is served by the one-shot contract above (stdin becomes the prompt),
-  // and TTY-only opt-out remains available via KHY_FULL_TUI=0.
+  // and TTY-only opt-out remains available via KHY_PLAIN=1.
   // tuiOptOut / tuiRequested moved up to the first thing startRepl does (the
   // progress line must light before any pre-work; see the P1-9 step 2 note above).
   // tuiSession additionally excludes one-shot, so `khy ai "问题"` under a TTY falls
@@ -535,6 +545,11 @@ async function bootstrapRepl(ctx) {
       _bootWindow.close();
       _eraseBootFrame();
       process.stderr.write(`Ink TUI init failed: ${err.message}\n${err.stack}\n`);
+      try {
+        require('./tui/tuiErrorLog').logTuiError({ component: 'Ink TUI 初始化', error: err, phase: 'init' });
+      } catch {
+        /* log optional */
+      }
       // ── 崩溃归因（RUNTIME-002 2.2「错误消息具体化」）──
       // 裸 stack 只说明「哪里抛的」，不说明「为什么 + 怎么办」：依赖被清/hydrate 中断时
       // 用户看到的是一屏 node:internal/modules/esm/resolve。这里复用 bin/khy.js _emitFatal
@@ -620,15 +635,15 @@ async function bootstrapRepl(ctx) {
           process.stderr.write(`Ink TUI retry failed: ${err2.message}\n`);
         }
       }
-      // 4) Degrade to the classic readline REPL below (same process). The Ink
-      //    ownership flag must be cleared or in-process handlers would keep
-      //    avoiding inquirer for a UI that no longer exists.
       try {
         delete process.env.KHY_INK_TUI_ACTIVE;
       } catch {
         /* ignore */
       }
-      process.stderr.write('  Ink TUI 仍不可用，已降级到经典命令行模式（如需彻底关闭 Ink TUI 可设 KHY_FULL_TUI=0）。\n');
+      process.stderr.write(
+        `全屏界面初始化失败。错误已写入 ${require('./tui/tuiErrorLog').errorLogPath()}；如需纯文本输出可设 KHY_PLAIN=1。\n`
+      );
+      process.exit(1);
     }
   }
 
@@ -1227,7 +1242,7 @@ async function bootstrapRepl(ctx) {
     const glyph = _promptMode === 'ai' ? c.bold.magenta('*') : c.bold.cyan('>');
     return `${c.dim(display)} ${glyph} `;
   }
-  const _plainTerminalUi = ['1', 'true', 'yes', 'on'].includes(String(process.env.KHY_PLAIN_TTY_UI || '').trim().toLowerCase()) || !!process.env.NO_COLOR;
+  const _plainTerminalUi = _caps.ansi === false || _caps.interactive === false;
 
   // ── /compact 编排器进度显示（compactOrchestrator 注入用）──────────────
   // 与对话轮内自动压缩的 spinner 视觉同源（replSession 'compacting' 分支同款）：
