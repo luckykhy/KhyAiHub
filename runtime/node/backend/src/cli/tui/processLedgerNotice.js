@@ -83,7 +83,16 @@ function withProcessLedgerNotice(messages, ledger) {
     if (!notice) {
       return list;
     }
-    return [...list, { role: 'notice', content: notice, timestamp: Date.now() }];
+    return [
+      ...list,
+      {
+        role: 'notice',
+        content: notice,
+        processSteps: Number(notice.steps) || 0,
+        processDurationMs: Number(notice.durationMs) || 0,
+        timestamp: Date.now(),
+      },
+    ];
   } catch {
     return list;
   }

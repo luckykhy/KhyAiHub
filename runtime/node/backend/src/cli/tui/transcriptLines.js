@@ -557,6 +557,25 @@ function _attachmentChipsLine(msg) {
 
 // 与 _timelineLines 同口径:返回 { lines, marks };marks 为 null 表示「本消息没有
 // 可逐条展开的行」,调用方按 lines.length 补 null。
+// 超长消息折叠：一条消息就占满整屏时，非展开态只渲染首尾两段 + 省略标记，
+// Ctrl+O(showAll) 再看全文。按字符阈值，与 userMessageCollapse 同量级。
+const _LONG_MSG_CHARS = 6000;
+const _LONG_MSG_KEEP = 2200;
+
+function _foldLongText(text, ctx) {
+  const s = _str(text);
+  if (!s || s.length <= _LONG_MSG_CHARS || (ctx && ctx.showAll)) {
+    return s;
+  }
+  const head = s.slice(0, _LONG_MSG_KEEP);
+  const tail = s.slice(-_LONG_MSG_KEEP);
+  const hiddenLines = Math.max(
+    1,
+    s.slice(_LONG_MSG_KEEP, s.length - _LONG_MSG_KEEP).split('\n').length - 1
+  );
+  return `${head}\n… 已折叠 ${hiddenLines} 行（Ctrl+O 展开全文）…\n${tail}`;
+}
+
 function _messageLines(msg, ctx, keyBase) {
   if (!msg || typeof msg !== 'object') {
     return { lines: [], marks: [], zones: [] };
@@ -572,8 +591,8 @@ function _messageLines(msg, ctx, keyBase) {
   const cols = ctx.cols;
   switch (msg.role) {
     case 'user': {
-      const lines = _wrap(_str(msg.content), Math.max(20, cols - 2)).map(
-        (ln, i) => (i === 0 ? '❯ ' : '  ') + ln
+      const lines = _wrap(_foldLongText(msg.content, ctx), Math.max(20, cols - 2)).map(
+        (ln, i) => (i === 0 ? '› ' : '  ') + ln
       );
       // 有 attachments → 出 chip 行（`[PDF] 报告.pdf   [MD] 说明.md`），用户能对上号；
       // 只有 imageCount 的旧记录 → 退回 `×N`，与改动前逐字节一致。
@@ -607,7 +626,7 @@ function _messageLines(msg, ctx, keyBase) {
       }
       const lines = [];
       if (msg.content) {
-        lines.push(..._wrap(ctx.renderMarkdown(_str(msg.content), cols), cols));
+        lines.push(..._wrap(ctx.renderMarkdown(_foldLongText(msg.content, ctx), cols), cols));
       }
       if (Array.isArray(msg.tools) && msg.tools.length > 0) {
         const rec = _toolLines(msg.tools, ctx, `${keyBase}:plain`);
@@ -623,7 +642,11 @@ function _messageLines(msg, ctx, keyBase) {
       return plain(lines);
     }
     case 'error':
-      return plain(_wrap('✗ 错误：' + _str(msg.content), cols));
+      // 错误块：左侧 1 列红色竖条（角色着色走 Viewport.linePropsAt 的 error 分支），
+      // 不再用 ✗ 前缀 / 四边框。
+      return plain(
+        _wrap(_str(msg.content), Math.max(8, cols - 2)).map((ln) => '│ ' + ln)
+      );
     case 'bash-command':
       return plain(_wrap('! ' + _str(msg.content), cols));
     case 'bash-output': {
@@ -638,11 +661,16 @@ function _messageLines(msg, ctx, keyBase) {
       if (c && typeof c === 'object' && c.gateway === true) {
         const detail = _str(c.detail).split('\n');
         const summary = typeof c.content === 'string' ? c.content : detail[0] || '';
+        const _isProcess = /^本轮过程/.test(summary);
         if (!ctx.showAll || detail.length <= 1) {
-          const extra = detail.length > 1 ? '  (+' + (detail.length - 1) + ' 行)' : '';
-          return plain(_wrap('· ' + summary + extra, cols), 'notice');
+          const extra = detail.length > 1
+            ? _isProcess
+              ? '  [Enter 展开]'
+              : '  (+' + (detail.length - 1) + ' 行)（Enter 展开）'
+            : '';
+          return plain(_wrap('▸ ' + summary + extra, cols), 'notice');
         }
-        const out = _wrap('· ' + summary, cols);
+        const out = _wrap('▸ ' + summary, cols);
         for (const ln of detail.slice(1)) {
           out.push(..._wrap('  ' + ln, cols));
         }

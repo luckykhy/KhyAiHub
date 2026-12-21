@@ -33,7 +33,7 @@
  * 门控 `KHY_TUI_SLASH_SUBSTRING` 默认开;关 → 注入式前缀回退,逐字节等价历史。
  */
 
-const { rankSlashCommands } = require('../repl/slashCommandFilter');
+const { rankSlashCommands, scoreSlashCommands } = require('../repl/slashCommandFilter');
 
 // 整排序结果按 (命令表身份, filter) 记忆,收退格/重键回访的重复全量排序;门控关 → 现算(逐字节回退)。
 const _slashRankResultMemo = require('./slashRankResultMemo');
@@ -71,4 +71,37 @@ function slashMenuCommandNames(value, deps = {}, env = process.env) {
   );
 }
 
-module.exports = { slashSubstringEnabled, slashMenuCommandNames };
+/**
+ * 给定输入串 `value` 与命令表，返回 TUI 斜杠菜单应展示的**命令条目**（带相关度分数）。
+ *
+ * 与 `slashMenuCommandNames` 的区别只有一个：它只给名字，这里多给**分数** ——
+ * 命令面板的排序键是「相关度 > 类目字母序」，类目只是**同分时**的次级键，
+ * 拿不到分数就没法在同分档里再按类目排（见 `repl/slashCommandFilter.js` 的
+ * `scoreSlashCommands`：与 `rankSlashCommands` 同一套评分，只是把排序拆开）。
+ *
+ * 记忆键带 `panel:` 前缀 —— 与 `slashMenuCommandNames` 共用同一个 LRU，
+ * 不加前缀会互相串味（一个存名字数组、一个存条目数组）。
+ *
+ * @param {string} value 当前输入(含前导 '/')
+ * @param {object} deps
+ * @param {Array<{cmd:string,label?:string,desc?:string}>} deps.slashCommands 全量命令表
+ * @param {object} [env]
+ * @returns {Array<{cmd:string, score:number}>}
+ */
+function slashMenuCommandEntries(value, deps = {}, env = process.env) {
+  const { slashCommands } = deps;
+  const list = Array.isArray(slashCommands) ? slashCommands : [];
+  if (!slashSubstringEnabled(env)) {
+    // 门控关 → 与旧路径同源的前缀回退（分数一律 0，排序交给调用方）。
+    const names = (deps.getCompletionsFn && deps.getCompletionsFn(value)) || [];
+    return names.map((cmd) => ({ cmd, score: 0 }));
+  }
+  return _slashRankResultMemo.getRankedNames(
+    list,
+    `panel:${String(value == null ? '' : value)}`,
+    () => scoreSlashCommands(list, value).map((s) => ({ cmd: s.sc.cmd, score: s.score })),
+    env
+  );
+}
+
+module.exports = { slashSubstringEnabled, slashMenuCommandNames, slashMenuCommandEntries };

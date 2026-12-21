@@ -12,8 +12,9 @@
  * 让调用方逐字节回退原始计数。
  */
 
-// 计划步骤状态 → 行首图标(与 snapshot 的 ✓/→/○ 对齐,error 追加 ✗)。
-const STATUS_ICON = { completed: '✓', in_progress: '→', error: '✗', pending: '○' };
+// 任务三态（阶段 3 UI 规范）：✗ 失败 / ◐ 进行中(含待办) / ✓ 完成。
+// 旧 glyph（→ / ○）仅在 read-back 时兼容，不再写出。
+const STATUS_ICON = { completed: '✓', in_progress: '◐', error: '✗', pending: '◐' };
 
 /**
  * 单个状态 → 图标。未知状态保守归 pending(○)。
@@ -21,7 +22,7 @@ const STATUS_ICON = { completed: '✓', in_progress: '→', error: '✗', pendin
  * @returns {string}
  */
 function panelStatusIcon(status) {
-  return STATUS_ICON[String(status || '').trim()] || '○';
+  return STATUS_ICON[String(status || '').trim()] || '◐';
 }
 
 /**
@@ -90,7 +91,13 @@ function taskHiddenBreakdownEnabled(env = process.env) {
 }
 
 // 行首图标 → 状态(panelStatusIcon 的逆映射,用于从已渲染行回推状态)。
-const ICON_STATUS = { '✓': 'completed', '→': 'in_progress', '✗': 'error', '○': 'pending' };
+const ICON_STATUS = {
+  '✓': 'completed',
+  '◐': 'in_progress',
+  '✗': 'error',
+  '→': 'in_progress',
+  '○': 'pending',
+};
 
 /**
  * 单行 → 状态(单一真源:行首图标判定的唯一入口,供 taskLineStyle /
@@ -202,7 +209,7 @@ function taskPanelSplitEnabled(env = process.env) {
 // (状态图标后紧跟 `#`)。计划步骤(taskPanelState)与 V1 TodoWrite 行则是
 // `<icon> <文本>`,图标后不带 `#`。这是我们自己 snapshot() 确定性写入的结构信号,
 // 而非对任务文案的模糊启发式——故据此判定「跨会话项目任务」是可靠的。
-const _PROJECT_LINE_RE = /^\s*[✓→○✗]\s+#\S/;
+const _PROJECT_LINE_RE = /^\s*[✓◐→○✗]\s+#\S/;
 
 /**
  * 把已合并的任务行按**来源生命周期**拆成两组,消除「三套语义混在一个面板当成一种任务」:

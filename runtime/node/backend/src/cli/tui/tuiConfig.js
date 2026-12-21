@@ -26,6 +26,10 @@ const DEFAULTS = Object.freeze({
   perf: Object.freeze({
     tier: 'auto', // 'auto' = 静态定档；其余为显式覆盖（见 services/perfTier）
   }),
+  appearance: Object.freeze({
+    // 'normal' | 'high' —— 深色终端下正文/次要文字对比度（见 theme/tuiPalette）。
+    contrast: 'normal',
+  }),
 });
 
 function configPath() {
@@ -66,6 +70,12 @@ function loadTuiConfig() {
         /* 叶子不可用 → 保持 auto（fail-soft） */
       }
     }
+    if (data && typeof data === 'object' && data.appearance && typeof data.appearance === 'object') {
+      const c = String(data.appearance.contrast || '').trim().toLowerCase();
+      if (c === 'normal' || c === 'high') {
+        out.appearance.contrast = c;
+      }
+    }
   } catch {
     /* missing / corrupt → defaults (fail-soft by design) */
   }
@@ -97,4 +107,37 @@ function sidebarWidthFor(cols, config = loadTuiConfig()) {
   }
 }
 
-module.exports = { loadTuiConfig, sidebarWidthFor, DEFAULTS, configPath };
+/**
+ * 持久化对比度设置（`/theme normal|high`）。保留文件里其它字段，只改 appearance.contrast。
+ * @returns {boolean} 写入成功与否
+ */
+function setContrast(contrast) {
+  const c = String(contrast || '').trim().toLowerCase();
+  if (c !== 'normal' && c !== 'high') {
+    return false;
+  }
+  try {
+    const p = configPath();
+    let data = {};
+    try {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        data = parsed;
+      }
+    } catch {
+      /* missing / corrupt → 重建 */
+    }
+    data.appearance = Object.assign(
+      {},
+      data.appearance && typeof data.appearance === 'object' ? data.appearance : {},
+      { contrast: c }
+    );
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(data, null, 2), 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { loadTuiConfig, sidebarWidthFor, setContrast, DEFAULTS, configPath };
