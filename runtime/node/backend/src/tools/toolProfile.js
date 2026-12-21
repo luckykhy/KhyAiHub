@@ -260,7 +260,8 @@ const PROFILES = {
       'PowerShell',
       'cmd',
       'executeCode',
-      'BashOutput',
+      // BashOutput 是 shouldDefer + monitor 意图簇工具，常驻会让弱模型把它当成
+      // Bash 用（传 command 而非 bash_id）后空转。按需召回，不进常驻集。
       'KillShell',
       // ── network ─────────────────────────────────────────────────────
       'WebFetch',
