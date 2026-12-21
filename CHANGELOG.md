@@ -5,6 +5,26 @@ All notable changes to khy OS will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.3
+
+khy OS 1.3.3：终端命令面板与三卡转录——260 条命令不再平铺成 26 页；长任务有了可续传的事件账本与工具幂等收据。
+
+### Highlights
+
+- **终端命令面板**（`KHY_MENU_PANEL`，默认开）：`/` 菜单改为「最近使用 + 类目分组 + 四列固定布局 + 无分页」，`←/→` 跳组、`Enter` 先补全后执行、`Esc` 先清过滤、`Tab` 循环参数；显式 `0/false/off/no` 逐字节回退旧候选列表。
+- **三卡转录**：committed transcript 按 think / tool / system 三卡语法渲染——思考卡显示步数与耗时，工具卡可 `Enter` 展开，授权与失败独立成卡；流式过程折成一行摘要，`Ctrl+O` / `Ctrl+E` 展开。
+- **终端结构 hybrid**：主区 / 侧栏 / 底栏分层，自适应侧栏宽度、页内滚动与进度条、鼠标拖选；修复 Ink 初始化时 `_previewSidebarW` 提升导致的崩溃。
+- **Agent 任务账本**（`KHY_AGENT_TASK_LEDGER`，默认开）：以 `(task_id, session_id)` 为主键追加事件流，`seq` 游标可续传；有副作用工具带调用级幂等收据，刷新 / SSE 重连不重跑已成功工具。
+- **网关可靠性**：首包与硬超时分层、故障转移上下文守卫、模型身份与质量目录、代理路由票据与用量报告；恢复会话时把快照模型钉回本进程，避免落到已过期的 `GATEWAY_PREFERRED_*`。
+- **新服务**：API 测试（text / stream / tool 三类、脱敏记录、嫌疑归因）与会话整理（零 AI 本地规则、六类分类、撤销日志）。
+- **桌面端**：宠物窗口与动画、玻璃主题、API 测试 / 会话整理入口、模型目录与 KeyManager 刷新。
+- **平台与 CI**：Python 启动器随版本同步；修复 Docker 构建缓存导出与 pr-gate 失效工作流。
+
+### Compatibility
+
+- 安装 / 升级:`pip install -U khy-os` 或 `npm install -g @khy-os/khy-os`;`khy --version` 应报告 `1.3.3`。
+
+---
 ## 1.3.2
 
 khy OS 1.3.2:CI 门禁提速与数据家收口——门禁去掉逐文件/逐目录进程开销，直启 server 不再在源码树里分叉第二棵数据树。
