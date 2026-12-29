@@ -931,6 +931,8 @@ export default function App() {
           })
           const { activeIds } = store.getState().toolExecution
           for (const id of activeIds) store.dispatch(cancelToolExecution(id))
+          // 桌宠「留意」反应：回合收尾广播，pet 短暂切 emote 再回 ambient（阶段 4）
+          window.dispatchEvent(new CustomEvent('khy:turn-settled'))
         })
       : () => {}
 

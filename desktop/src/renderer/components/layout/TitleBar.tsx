@@ -203,6 +203,7 @@ export function TitleBar({
     { kind: 'action', label: '插件市场', icon: 'plugins', run: () => { window.location.hash = '#/settings/plugins' } },
     { kind: 'action', label: '开发环境', icon: 'code', run: () => { window.location.hash = '#/environments' } },
     { kind: 'action', label: '模型管理', icon: 'models', shortcut: keyLabelFor('openModels'), run: () => { void api?.openModelsWindow?.() } },
+    { kind: 'action', label: 'Agent 房间', icon: 'panel-left', run: () => { window.location.hash = '#/agent-hive' } },
     { kind: 'separator' },
     // 键位标签取自 shared/keymap.ts 单一真源（[DESIGN-ARCH-125] P-03）：菜单里
     // 写死 'Ctrl+N' 而加速键没人实现，是命令面板与窗口菜单双双骗人的根源。
