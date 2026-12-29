@@ -4,11 +4,11 @@
   "$registry": "docs/10_规范/registry/RULES-REGISTRY.json",
   "$ruleId": "SOURCING-001",
   "$consumedBy": [
-    "scripts/ci/check-provenance.js",
-    "scripts/ci/check-license-tiers.js"
+    "core/scripts/ci/check-provenance.js",
+    "core/scripts/ci/check-license-tiers.js"
   ],
   "$status": "active",
-  "$updated": "2026-12-02",
+  "$updated": "2026-12-29",
 
   "ssot": {
     "doc": "docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md",
@@ -100,7 +100,7 @@
   "ledger": [
     {
       "source": "moon 0.1.20260427 (48d7def 2026-04-27)",
-      "localPath": "runtime/boot/kernel/vendor/moonbit/moonbit_gen.c",
+      "localPath": "core/runtime/boot/kernel/vendor/moonbit/moonbit_gen.c",
       "relationship": "generated",
       "license": null,
       "versionPin": "moon 0.1.20260427 (48d7def 2026-04-27)",
@@ -110,7 +110,7 @@
     },
     {
       "source": "~/.moon/lib/runtime.c (moon 0.1.20260427)",
-      "localPath": "runtime/boot/kernel/vendor/moonbit/runtime.c",
+      "localPath": "core/runtime/boot/kernel/vendor/moonbit/runtime.c",
       "relationship": "generated",
       "license": null,
       "versionPin": "moon 0.1.20260427 (48d7def 2026-04-27)",
@@ -120,7 +120,7 @@
     },
     {
       "source": "~/.moon/include/moonbit.h (moon 0.1.20260427)",
-      "localPath": "runtime/boot/kernel/vendor/moonbit/include/moonbit.h",
+      "localPath": "core/runtime/boot/kernel/vendor/moonbit/include/moonbit.h",
       "relationship": "generated",
       "license": null,
       "versionPin": "moon 0.1.20260427 (48d7def 2026-04-27)",
@@ -129,7 +129,7 @@
     },
     {
       "source": "~/.moon/include/moonbit-fundamental.h (moon 0.1.20260427)",
-      "localPath": "runtime/boot/kernel/vendor/moonbit/include/moonbit-fundamental.h",
+      "localPath": "core/runtime/boot/kernel/vendor/moonbit/include/moonbit-fundamental.h",
       "relationship": "generated",
       "license": null,
       "versionPin": "moon 0.1.20260427 (48d7def 2026-04-27)",
@@ -139,18 +139,18 @@
     },
     {
       "source": "Fokkyp/SoftwareCopyright-Skill@947d5963194bfda8ce57b8b454b486f13359dee4 (2026-09-24, SKILL.md v2.5, MIT)",
-      "localPath": "scripts/copyright/vendor/software-copyright-materials",
+      "localPath": "core/scripts/copyright/vendor/software-copyright-materials",
       "relationship": "vendored",
       "license": "MIT",
       "versionPin": "947d5963194bfda8ce57b8b454b486f13359dee4",
       "deletableAsWhole": true,
       "approvedBy": "仓库维护者（用户）2026-09-29 经 AskUserQuestion 选定「vendored 原样入库」并批准落点；B-P3 裁决人与实现者非同一人",
       "approvedAt": "2026-09-29",
-      "notes": "逐字入库、一行未改：26 个上游文件（SKILL.md + agents/ + references/ + scripts/ + tests/）取自上游 git blob 原始字节（LF，未经任何 smudge），逐文件 sha256 与 aggregate 记于 scripts/copyright/upstream-manifest.json，漂移由 check-copyright-readiness.js 的 copyright-vendored-skill 判 error（S1 降级 WARN）。上游 LICENSE 同路径留存于 scripts/copyright/LICENSE。未随包入库：生成demo/（433 KB 示例产物）、docs/screenshots/（1.3 MB README 配图）、.claude-plugin/plugin.json（单智能体专属打包清单，其版本已记入 manifest）、skills/ 符号链接（目标记为 skillsSymlinkTarget）。本仓口径覆盖层在 scripts/copyright/repo-contract.md（对冲上游「优先抽取前端代码」与本件登记客体的运行时链选材原则）。落点刻意用含 vendor 路径段的目录名，使 [DESIGN-IP-001] C-X3 的既有排除规则天然命中，不另建第二份排除清单。"
+      "notes": "逐字入库、一行未改：26 个上游文件（SKILL.md + agents/ + references/ + scripts/ + tests/）取自上游 git blob 原始字节（LF，未经任何 smudge），逐文件 sha256 与 aggregate 记于 core/scripts/copyright/upstream-manifest.json，漂移由 check-copyright-readiness.js 的 copyright-vendored-skill 判 error（S1 降级 WARN）。上游 LICENSE 同路径留存于 core/scripts/copyright/LICENSE。未随包入库：生成demo/（433 KB 示例产物）、docs/screenshots/（1.3 MB README 配图）、.claude-plugin/plugin.json（单智能体专属打包清单，其版本已记入 manifest）、skills/ 符号链接（目标记为 skillsSymlinkTarget）。本仓口径覆盖层在 core/scripts/copyright/repo-contract.md（对冲上游「优先抽取前端代码」与本件登记客体的运行时链选材原则）。落点刻意用含 vendor 路径段的目录名，使 [DESIGN-IP-001] C-X3 的既有排除规则天然命中，不另建第二份排除清单。"
     },
     {
-      "source": "本仓自有包 @khy/shared@1.6.5（真源 runtime/substrate/platform/packages/shared/package.json，G2 轨道成员）。**不是第三方上游**——它就是本仓自己的代码，只是被 vendored 进后端目录。",
-      "localPath": "runtime/node/backend/vendor/shared",
+      "source": "本仓自有包 @khy/shared@1.6.5（真源 core/runtime/substrate/platform/packages/shared/package.json，G2 轨道成员）。**不是第三方上游**——它就是本仓自己的代码，只是被 vendored 进后端目录。",
+      "localPath": "core/runtime/node/backend/vendor/shared",
       "relationship": "vendored",
       "license": "本仓自有代码，与主仓同一许可（仓内无独立 LICENSE 文件）",
       "versionPin": "@khy/shared 1.6.5（G2 轨道版本，见 docs/10_规范/registry/RULES-REGISTRY.json 的 G2 成员表）",
@@ -161,60 +161,60 @@
     },
     {
       "source": "GitHub 生态调研（逐条上游见各 catalogs/<eco>.json 的 entries[].upstreamUrl；本文件为六生态总索引与跨生态去重关系，自身无 entries 数组）",
-      "localPath": "works/market/index.json",
+      "localPath": "core/works/market/index.json",
       "relationship": "reference",
       "license": null,
       "notes": "总索引行：纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。逐条上游在其指向的六个 catalogs/*.json（均已各自登记台账行）。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/zcode.json",
+      "localPath": "core/works/market/catalogs/zcode.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/claude-code.json",
+      "localPath": "core/works/market/catalogs/claude-code.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/opencode.json",
+      "localPath": "core/works/market/catalogs/opencode.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/mcode.json",
+      "localPath": "core/works/market/catalogs/mcode.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/deepseek-harness.json",
+      "localPath": "core/works/market/catalogs/deepseek-harness.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "GitHub 生态调研（逐条上游见该文件 entries[].upstreamUrl）",
-      "localPath": "works/market/catalogs/aggregators.json",
+      "localPath": "core/works/market/catalogs/aggregators.json",
       "relationship": "reference",
       "license": null,
       "notes": "纯指针编目，不含上游代码；本行只登记编纂事实，不构成 vendored/fork，也不豁免 SOURCING-002 许可证分档；条目真正落地时另立行并更新编目 relationship。"
     },
     {
       "source": "RikkaApps/Shizuku@v13.6.0 (commit b844bc491f1790c72328e1a8e5b2349f8978f0ea, release 2025-05-25) — 免 root 提权通道的协议形态与交互结论（一次提权、Binder 中转、按调用方身份鉴权、能力前置探测）",
-      "localPath": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ElevationManager.kt",
+      "localPath": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ElevationManager.kt",
       "relationship": "idea",
       "license": "Apache-2.0",
       "versionPin": "v13.6.0 (b844bc491f1790c72328e1a8e5b2349f8978f0ea)",
-      "notes": "登记 2026-11-09（[DESIGN-ARCH-207] P-01 期 1）。**2026-11-12 人裁决后改写**：原为 adapter（调用官方分发版本的 binder），现在**完全移除官方 Shizuku 依赖**——依赖坐标、清单里的客户端 provider、内置 APK、自动安装通道一并删除，提权改由 khyos 自带的 uid-2000 代理（sidecar）提供，与 Shizuku server 同级。relationship 因此由 adapter 改为 **idea**：只取「一次提权、按调用方身份鉴权、能力前置探测、失败诚实降级」这些结论，从零实现，本仓不留任何上游文件（B-S3）。分析取证留在 [DESIGN-ARCH-211]，架构与分期在 [DESIGN-ARCH-212]，反向守卫 scripts/ci/check-no-shizuku-dependency.js 防止依赖回流。许可证说明不变：上游 Apache-2.0 附 SECTION 6 三条额外限制（禁用 launcher 图标、禁用 Shizuku 作 app 名、禁用 moe.shizuku.privileged.api applicationId 与 moe.shizuku.manager.permission.* 权限声明），本仓不引入上游文件，故不触发；B-S4.1（本仓根无 LICENSE）同受约束。"
+      "notes": "登记 2026-11-09（[DESIGN-ARCH-207] P-01 期 1）。**2026-11-12 人裁决后改写**：原为 adapter（调用官方分发版本的 binder），现在**完全移除官方 Shizuku 依赖**——依赖坐标、清单里的客户端 provider、内置 APK、自动安装通道一并删除，提权改由 khyos 自带的 uid-2000 代理（sidecar）提供，与 Shizuku server 同级。relationship 因此由 adapter 改为 **idea**：只取「一次提权、按调用方身份鉴权、能力前置探测、失败诚实降级」这些结论，从零实现，本仓不留任何上游文件（B-S3）。分析取证留在 [DESIGN-ARCH-211]，架构与分期在 [DESIGN-ARCH-212]，反向守卫 core/scripts/ci/check-no-shizuku-dependency.js 防止依赖回流。许可证说明不变：上游 Apache-2.0 附 SECTION 6 三条额外限制（禁用 launcher 图标、禁用 Shizuku 作 app 名、禁用 moe.shizuku.privileged.api applicationId 与 moe.shizuku.manager.permission.* 权限声明），本仓不引入上游文件，故不触发；B-S4.1（本仓根无 LICENSE）同受约束。"
     },
     {
       "source": "wangzan101/Mika@v0.1.38 (commit 30a9a5173e4590542f4fbd8ff2d49d55364be9cb, release 2026-11-07) — hidden background screen：把 GUI 自动化放到独立显示/独立焦点上，用户主屏不被占用，过程可随时查看与接管",
@@ -250,7 +250,7 @@
     },
     {
       "source": "X-PLUG/MobileAgent@c4cd0a8f9ddedad24dd8a3daf3a56ca69343849f (main, 2026-12-01) — Mobile-Agent-E 的 Manager/Operator/Reflector 分层、前后截图反思、笔记与经验复用思路",
-      "localPath": "runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
+      "localPath": "core/runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
       "relationship": "reference",
       "license": "MIT",
       "versionPin": "c4cd0a8f9ddedad24dd8a3daf3a56ca69343849f",
@@ -259,7 +259,7 @@
     },
     {
       "source": "wangzan101/Mika（hidden background display 行为结论）＋ android-notes/ShadowAuto（shell app_process + DisplayManager VirtualDisplay 机制参考，2026-12-01 实读公开源码）",
-      "localPath": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
+      "localPath": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
       "relationship": "idea",
       "license": "Apache-2.0",
       "versionPin": "Mika v0.1.38 (30a9a5173e4590542f4fbd8ff2d49d55364be9cb)；ShadowAuto main (2026-12-01)",
@@ -267,7 +267,7 @@
     },
     {
       "source": "Google ML Kit Text Recognition Chinese 16.0.1 — bundled 中文/拉丁 OCR，用于微信不暴露无障碍节点时的截图识别",
-      "localPath": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatScreenSender.java",
+      "localPath": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatScreenSender.java",
       "relationship": "reference",
       "license": "Apache-2.0",
       "versionPin": "16.0.1",
@@ -275,16 +275,40 @@
     },
     {
       "source": "用户自有 StepX com.khyos.amoomitm APK（Apex 桥与 DNS/TUN VPN 两个构建；包名相同、签名相同、组件不同）",
-      "localPath": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/apex/ApexHost.java",
+      "localPath": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/apex/ApexHost.java",
       "relationship": "reference",
       "license": "用户自有产物；不引入第三方代码或资源",
       "versionPin": "Apex bridge versionCode=0；VPN staged APK SHA-256 c0f9b32aab95d70189fc22e3b7ef869dadd9169daf1becaf8e9ccaa27a5e925c",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-237]）。只移植用户自有 APK 的协议、UI 读取/发送与 DNS/TCP 转发行为，并在宿主包内重写；不引入独立 APK、不复制证书私钥或令牌。Apex target-36 隐藏 API 与 Amoo CA 信任必须真机验证，失败按设计回退。"
+    },
+    {
+      "source": "hongfaqiu/rokbot — 后台元素级 CUA（axPress/UIA Invoke 不抢鼠标、批次急停）",
+      "localPath": "core/runtime/node/backend/src/services/domain/desktop/desktopControl/backgroundActuator.js",
+      "relationship": "idea",
+      "license": "AGPL-3.0-or-later + No Claude Exclusion Rider",
+      "versionPin": "v0.3.5 @ 9f2ffa160af12fbb40632e94ff6672306bcf81ad (2026-12-29 fetched)",
+      "notes": "登记 2026-12-29。只借鉴后台元素激活/回退/急停的行为契约；从零自写 PowerShell/JXA/Python 脚本与 JS 模块，未复制上游源码、文案或资源。"
+    },
+    {
+      "source": "hongfaqiu/rokbot — 双脑/四向插话/任务胶囊/路由隐藏锚点思路",
+      "localPath": "core/runtime/node/backend/src/services/dualBrain/index.js",
+      "relationship": "idea",
+      "license": "AGPL-3.0-or-later + No Claude Exclusion Rider",
+      "versionPin": "v0.3.5 @ 9f2ffa160af12fbb40632e94ff6672306bcf81ad (2026-12-29 fetched)",
+      "notes": "登记 2026-12-29。本仓在既有 steering/backgroundTaskLauncher/timeline 上自写；未复制上游源码、文案或资源。"
+    },
+    {
+      "source": "hongfaqiu/rokbot — 教学录屏（操作+口述+画笔→技能草稿）思路",
+      "localPath": "core/runtime/node/backend/src/services/teachByDemo/index.js",
+      "relationship": "idea",
+      "license": "AGPL-3.0-or-later + No Claude Exclusion Rider",
+      "versionPin": "v0.3.5 @ 9f2ffa160af12fbb40632e94ff6672306bcf81ad (2026-12-29 fetched)",
+      "notes": "登记 2026-12-29。本仓复用 WorkflowRecorder/replayPlanner 自写多模态时间轴与技能草稿；未复制上游源码、文案或资源。"
     }
   ],
 
   "ledgerSourceOfTruth": {
-    "path": "runtime/boot/kernel/vendor/moonbit/PROVENANCE.md",
+    "path": "core/runtime/boot/kernel/vendor/moonbit/PROVENANCE.md",
     "note": "上表 4 条由该文件的 Contents 表格与 Version pin 段落逐条转录，字段值与原文一致。该文件是「上游来源 / 本地产物 / 用途」三列的既有约定，本台账沿用其模型并形式化。"
   },
 
@@ -292,20 +316,20 @@
     "note": "以下为实测（2026-10-25，仓库根）。仅列实测存在的 vendor 目录，不推测其上游。末项为 2026-09-29 vendored 入库时新增。2026-10-25 重测：delivery/extension/tools/khy-dsh-compat/vendor 已不存在（空占位目录被工具链建了又删，未被 git 跟踪），按「只列实测存在的」从清单移除。",
     "measuredAt": "2026-10-25",
     "dirs": [
-      { "path": "runtime/boot/kernel/vendor/moonbit", "state": "ledgered", "contents": ["PROVENANCE.md", "PROVENANCE.html", "include/", "moonbit_gen.c", "runtime.c"] },
-      { "path": "runtime/node/backend/vendor/shared", "state": "ledgered", "contents": ["config/", "logs/", "package.json", "src/", "tests/"] },
-      { "path": "delivery/extension/tools/khy-markdown/vendor", "state": "empty" },
-      { "path": "delivery/channel/web/ai-frontend/public/vendor", "state": "empty" },
-      { "path": "scripts/copyright/vendor", "state": "ledgered", "contents": ["software-copyright-materials/"] },
-      { "path": "runtime/node/backend/vendor/android-agent-kit", "state": "pending-approval", "contents": ["SOURCE.md", "uidref/", "screendiff/"] }
+      { "path": "core/runtime/boot/kernel/vendor/moonbit", "state": "ledgered", "contents": ["PROVENANCE.md", "PROVENANCE.html", "include/", "moonbit_gen.c", "runtime.c"] },
+      { "path": "core/runtime/node/backend/vendor/shared", "state": "ledgered", "contents": ["config/", "logs/", "package.json", "src/", "tests/"] },
+      { "path": "core/delivery/extension/tools/khy-markdown/vendor", "state": "empty" },
+      { "path": "web/ai-frontend/public/vendor", "state": "empty" },
+      { "path": "core/scripts/copyright/vendor", "state": "ledgered", "contents": ["software-copyright-materials/"] },
+      { "path": "core/runtime/node/backend/vendor/android-agent-kit", "state": "pending-approval", "contents": ["SOURCE.md", "uidref/", "screendiff/"] }
     ]
   },
 
   "knownGaps": [
     {
       "id": "gap-1",
-      "path": "runtime/node/backend/vendor/shared",
-      "description": "2026-10-25 已补登：runtime/node/backend/vendor/shared 的上游不是第三方——它是本仓自有包 @khy/shared@1.6.5 被 vendored 进后端目录（ledger 已有对应记录）。原「形态像第三方包但未在台账登记」的缺口至此收口。",
+      "path": "core/runtime/node/backend/vendor/shared",
+      "description": "2026-10-25 已补登：core/runtime/node/backend/vendor/shared 的上游不是第三方——它是本仓自有包 @khy/shared@1.6.5 被 vendored 进后端目录（ledger 已有对应记录）。原「形态像第三方包但未在台账登记」的缺口至此收口。",
       "needed": "已收口（2026-10-25）。遗留的副本漂移另立 gap-4。",
       "severity": "unknown"
     },
@@ -323,15 +347,15 @@
     },
     {
       "id": "gap-4",
-      "path": "runtime/node/backend/vendor/shared",
+      "path": "core/runtime/node/backend/vendor/shared",
       "description": "2026-10-25 逐文件比对：后端 vendor 副本与真源 runtime/substrate/platform/packages/shared 已有 7 个文件漂移——src/config/database.js、src/config/env.js、src/models/Conversation.js、src/models/User.js、src/models/index.js、src/services/cacheService.js、src/utils/logger.js（其余 84 个归一化行尾后逐字节相同）。两份副本各自都在被使用：真源供 workspace 内解析，vendor 副本供 bundled pip install 的裸 require。",
       "needed": "由人裁定哪边是准的，再给一条同步机制（vendored 副本随真源走，或反写真源）；在此之前两边的行为可能不一致。",
       "severity": "medium"
     },
     {
       "id": "gap-5",
-      "path": "runtime/node/backend/vendor/android-agent-kit",
-      "description": "android-agent-kit v0.1.0 的 uidref/screendiff 已逐字入库，ledger 行待 B-P3 维护者批准。B-M1 #6 偏差：上游归档无 .git、无任何 commit/SHA 痕迹，versionPin 只能记「归档快照 zip SHA-256=691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a + MANIFEST 版本日期 2026-10-27」；批准 ledger 行即同时批准这条偏差，日后拿到真 commit 必须换钉（B-L3 不得静默变更）。偏差说明与复核途径见 runtime/node/backend/vendor/android-agent-kit/SOURCE.md §版本钉与 B-M1 #6 偏差。",
+      "path": "core/runtime/node/backend/vendor/android-agent-kit",
+      "description": "android-agent-kit v0.1.0 的 uidref/screendiff 已逐字入库，ledger 行待 B-P3 维护者批准。B-M1 #6 偏差：上游归档无 .git、无任何 commit/SHA 痕迹，versionPin 只能记「归档快照 zip SHA-256=691916c7fba717c8ac5444cf8e79eafe2e986597797c2c65fa19258dfe7fab1a + MANIFEST 版本日期 2026-10-27」；批准 ledger 行即同时批准这条偏差，日后拿到真 commit 必须换钉（B-L3 不得静默变更）。偏差说明与复核途径见 core/core/runtime/node/backend/vendor/android-agent-kit/SOURCE.md §版本钉与 B-M1 #6 偏差。",
       "needed": "维护者（≠实现者）批准后提交 ledger 行（批准即同时批准上述 B-M1 #6 偏差，versionPin 用快照哈希）并把 state 改回 ledgered",
       "severity": "low"
     }
@@ -376,7 +400,7 @@
         "constraint": "unknown | low | medium | high"
       }
     ],
-    "note": "登记 knownGaps 不等于豁免该目录：gap-1 描述的 runtime/node/backend/vendor/shared 仍需补 ledger 记录（上游来源 + 许可证 + 版本钉子），补齐前保持该 gap 敞开。"
+    "note": "登记 knownGaps 不等于豁免该目录：gap-1 描述的 core/runtime/node/backend/vendor/shared 仍需补 ledger 记录（上游来源 + 许可证 + 版本钉子），补齐前保持该 gap 敞开。"
   },
 
   "integrityChecks": [
