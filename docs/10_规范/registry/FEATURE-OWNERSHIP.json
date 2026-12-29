@@ -560,11 +560,19 @@
       "domain": "android-visual-agent",
       "summary": "通用 Android/ADB 的 E 式视觉智能体：截图感知、Manager/Operator 分层、动作反思、笔记与经验复用",
       "canonical": "core/runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
-      "ownedLayers": ["L1", "L2"],
+      "ownedLayers": [
+        "L1",
+        "L2"
+      ],
       "pattern": "Strategy",
       "method": "reference",
       "source": "X-PLUG/MobileAgent@c4cd0a8f9ddedad24dd8a3daf3a56ca69343849f 的 Mobile-Agent-E 分层规划、反思与经验流程；不复制源码",
-      "aliases": ["PhoneGuiAgent", "Android visual agent", "手机视觉智能体", "Mobile-Agent-E"],
+      "aliases": [
+        "PhoneGuiAgent",
+        "Android visual agent",
+        "手机视觉智能体",
+        "Mobile-Agent-E"
+      ],
       "forbidden": [],
       "status": "active",
       "notes": "登记 2026-12-01（[DESIGN-ARCH-233]）。补完既有 staged phone/gelab canonical，不新建并行 GUI agent；视觉模型由 D1 工具注入现有 AI 网关，D2 runner 不 import D1。工具入口 PhoneGuiAgentTool 走 executeTool/requestPermission；MVP 不支持 CLI、Flutter 改动、中文输入、自动安装 IME 或自动执行 Shortcut。真机验收未完成前不得宣称端到端通过。"
@@ -573,12 +581,25 @@
       "domain": "android-virtual-display",
       "summary": "手机端每任务 VirtualDisplay 后台执行：uid-2000 sidecar 创建独立焦点显示，微信只在后台屏运行，主屏不被占用；跨显示无障碍、截图与手势均绑定 displayId",
       "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
-      "ownedLayers": ["L3"],
+      "ownedLayers": [
+        "L3"
+      ],
       "pattern": "Adapter",
       "method": "reference",
       "source": "Mika 的独立显示/独立焦点行为结论，以及 ShadowAuto 的 shell app_process + DisplayManager VirtualDisplay 机制参考；不复制上游源码",
-      "aliases": ["VirtualDisplay", "后台屏", "独立焦点", "微信后台执行", "TaskDisplayController"],
-      "forbidden": ["物理屏回退", "任意 shell", "root", "CLEAR_TASK"],
+      "aliases": [
+        "VirtualDisplay",
+        "后台屏",
+        "独立焦点",
+        "微信后台执行",
+        "TaskDisplayController"
+      ],
+      "forbidden": [
+        "物理屏回退",
+        "任意 shell",
+        "root",
+        "CLEAR_TASK"
+      ],
       "status": "active",
       "notes": "登记 2026-12-01（[DESIGN-ARCH-234]）。扩展既有 ShellSidecar/ElevationBootstrap 与 KhyAccessibilityService，不新建常驻特权服务；仅允许 com.tencent.mm，OWN_FOCUS 缺失即失败关闭。真机探针完成前不得宣称主屏隔离或端到端发送通过。"
     },
@@ -586,12 +607,24 @@
       "domain": "android-wechat-send",
       "summary": "微信原子发送工具 wechat_send：显式阶段回执，VirtualDisplay/无障碍与截图 OCR + shell 输入自动策略链，8 秒总预算，发送后不切换不重发",
       "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatSend.java",
-      "ownedLayers": ["L3"],
+      "ownedLayers": [
+        "L3"
+      ],
       "pattern": "Facade",
       "method": "reference",
       "source": "ML Kit Text Recognition Chinese 16.0.1（bundled OCR）；Mika/ShadowAuto 仅 idea 参考；图标模板来自本机真机截图",
-      "aliases": ["wechat_send", "微信发送", "文件传输助手", "截图 OCR 发送"],
-      "forbidden": ["发送后自动重试", "策略切换重放", "任意联系人", "新增权限"],
+      "aliases": [
+        "wechat_send",
+        "微信发送",
+        "文件传输助手",
+        "截图 OCR 发送"
+      ],
+      "forbidden": [
+        "发送后自动重试",
+        "策略切换重放",
+        "任意联系人",
+        "新增权限"
+      ],
       "status": "active",
       "notes": "登记 2026-12-01（[DESIGN-ARCH-235]）。真机 A–D 通过：前台发送、桌面自动拉起、冷启动 wechat_not_ready、不存在联系人 session_not_found。失败统一返回 stage/code/hint/dump/shot；发送点击最多一次。"
     },
@@ -599,12 +632,25 @@
       "domain": "android-task-terminal-return",
       "summary": "任务终态前台返回与胶囊常驻：run 级身份防串台，前台 done/error 自动回原会话，后台/锁屏只保留胶囊与通知等点击，冷启动恢复不补导航",
       "canonical": "apk/khy-os-client-app/lib/core/floating/terminal_navigation_coordinator.dart",
-      "ownedLayers": ["L3"],
+      "ownedLayers": [
+        "L3"
+      ],
       "pattern": "Coordinator",
       "method": "original",
       "source": "本项目既有 TaskStateStore、FloatingStatusController、ChatOverlayStatus 与 Android overlay 的原生扩展；不复制第三方代码",
-      "aliases": ["任务终态返回", "前台内自动返回", "terminalEventId", "TerminalHandoff", "胶囊终态"],
-      "forbidden": ["后台自动 startActivity", "冷启动补导航", "cancelled/unknown 自动拉前台", "历史任务库"],
+      "aliases": [
+        "任务终态返回",
+        "前台内自动返回",
+        "terminalEventId",
+        "TerminalHandoff",
+        "胶囊终态"
+      ],
+      "forbidden": [
+        "后台自动 startActivity",
+        "冷启动补导航",
+        "cancelled/unknown 自动拉前台",
+        "历史任务库"
+      ],
       "status": "active",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-236]）。Dart 定向测试、Android 编译与关键真机场景通过：前台自动返回、后台不抢前台、通知点击返回、冷启动不补导航；锁屏未单独执行。"
     },
@@ -612,12 +658,26 @@
       "domain": "android-unified-overlay",
       "summary": "桥与任务胶囊统一悬浮窗：唯一 overlay 根窗口、任务/桥双页签、内容开关、统一关闭与焦点/IME 协调",
       "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
-      "ownedLayers": ["L3"],
+      "ownedLayers": [
+        "L3"
+      ],
       "pattern": "Service",
       "method": "original",
       "source": "本项目既有 TaskStatusOverlayService 单根窗口与 BridgeOverlayService 渲染/动作的原生整合；不复制第三方代码",
-      "aliases": ["统一悬浮窗", "桥任务合并", "BridgeOverlayContent", "UnifiedOverlayPolicy", "任务/桥页签"],
-      "forbidden": ["第二个 overlay 根窗口", "桥内容自行 addView", "后台自动 startActivity", "停桥时撤掉任务通知", "新增悬浮窗权限"],
+      "aliases": [
+        "统一悬浮窗",
+        "桥任务合并",
+        "BridgeOverlayContent",
+        "UnifiedOverlayPolicy",
+        "任务/桥页签"
+      ],
+      "forbidden": [
+        "第二个 overlay 根窗口",
+        "桥内容自行 addView",
+        "后台自动 startActivity",
+        "停桥时撤掉任务通知",
+        "新增悬浮窗权限"
+      ],
       "status": "active",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-238]）。已实现：桥渲染迁入 BridgeOverlayContent，TaskStatusOverlayService 成为唯一窗口所有者。Android 定向 JVM 全绿；真机已验证单根窗口、双页签、桥刷新、Amoo 输入、IME/草稿保留、统一关闭与重启恢复、桥内容关闭时任务独立显示、resize。桥五态全组合、停桥、四种内容开关、审批、旋转/权限/boot/revive 尚未逐项真机验收。"
     },
@@ -625,12 +685,27 @@
       "domain": "android-amoo-single-apk",
       "summary": "Amoo 单 APK 整合：内置本机提供商、PC relay/on-device 双 MITM、Apex 内迁与旧 APK 移除",
       "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooMitmController.java",
-      "ownedLayers": ["L3"],
+      "ownedLayers": [
+        "L3"
+      ],
       "pattern": "Coordinator",
       "method": "original",
       "source": "本项目既有 NetVpnService/NetProxy/NetTls、AmooOpenAiServer、AgentBus 与 Apex 链路的整合；DNS/TUN 与 Apex 行为参考用户自有同包名 APK，不引入第三方依赖",
-      "aliases": ["Amoo MITM", "Amoo 内置提供商", "Amoo 单 APK", "Apex 内迁", "amoo-lan-provider"],
-      "forbidden": ["自动安装 CA", "自动启动 VPN", "自动卸载旧 APK", "生产 Amoo 路径 trust-all", "固定本地 bearer", "旧 APK 运行时依赖"],
+      "aliases": [
+        "Amoo MITM",
+        "Amoo 内置提供商",
+        "Amoo 单 APK",
+        "Apex 内迁",
+        "amoo-lan-provider"
+      ],
+      "forbidden": [
+        "自动安装 CA",
+        "自动启动 VPN",
+        "自动卸载旧 APK",
+        "生产 Amoo 路径 trust-all",
+        "固定本地 bearer",
+        "旧 APK 运行时依赖"
+      ],
       "status": "active",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-237]）。实施中：PC relay 与 on-device 双后端、运行时本机令牌、内置提供商、Apex 隐藏 API 门禁与 AgentBus/无障碍回退。CA 信任、target-36 隐藏 API、API 36 前台服务与旧 APK 移除为真机硬门槛；未验证前不得宣称端到端通过。"
     },
@@ -701,6 +776,27 @@
       "forbidden": [],
       "status": "active",
       "notes": "登记 2026-12-29（RokBot 0.3 对标）。录制钩子修复（原 proxy 未接线）；CLI workflow record 支持 shared 共享录制（工具新建 controller 也入时间轴）；技能草稿落用户 skills 目录，试跑默认 dry-run。"
+    },
+    {
+      "domain": "phone-page-layout-api",
+      "summary": "手机页面分布 API：observe/layout 返回结构化 regions（label/role/bounds/nodeRefs/clickableRefs），不依赖 OCR 或识图",
+      "canonical": "core/runtime/node/backend/src/services/crossPlatform/screenApi/pageLayoutRegions.js",
+      "ownedLayers": [
+        "L2"
+      ],
+      "pattern": "Adapter",
+      "method": "self-developed",
+      "source": "本项目既有 screen_api observe + 无障碍树的结构化投影；不引入第三方代码",
+      "aliases": [
+        "page_layout",
+        "pageLayout",
+        "页面分布",
+        "regions",
+        "layout"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29。手机端 ScreenPerceptionService.computeRegions 优先按可见节点分组；后端 derivePageRegions 在手机 regions 缺失时从 treeNodes 合并重叠区域，最终退化为屏幕九宫格。API 消费者无需 OCR/截图即可获得页面分布。"
     }
   ],
   "rollout": {
@@ -1160,7 +1256,9 @@
           "target": 200,
           "source": {
             "script": "core/scripts/ci/route-replay.js",
-            "args": ["--json"],
+            "args": [
+              "--json"
+            ],
             "key": "evCensus.select"
           },
           "note": "样本落在 dataHome 的 ruleguard/auto-route.jsonl（与 [DESIGN-ARCH-162] 共用；旧布局 works/data/khy/ruleguard 仍兜底）。判据由 core/scripts/ci/route-replay.js 出（npm run check:route-replay），它按 turnId 把 select/failure/outcome 连成轮并自报 GAP。2026-12-07 实测：586 select / 16 可 join / 96 条 legacy 与 rank 分歧、全部可解释（legacy 仍在送渠道默认模型），满足 PROCESS-008 S1 毕业样本量。"
@@ -1236,7 +1334,9 @@
           "target": 200,
           "source": {
             "script": "core/scripts/ci/route-replay.js",
-            "args": ["--json"],
+            "args": [
+              "--json"
+            ],
             "key": "evCensus.select"
           },
           "note": "2026-09-26 落地，2026-12-07 毕业。样本=auto-route.jsonl 事件行（select 分歧样本与 failure 归因），实测 586 select / 96 条 legacy 与 rank 分歧。PP-2 按 select 样本量计（≥200），不以时间计。"
@@ -1745,7 +1845,9 @@
           "target": 200,
           "source": {
             "script": "core/scripts/ci/check-core-boundary.js",
-            "args": ["--json"],
+            "args": [
+              "--json"
+            ],
             "key": "counts.checks-run"
           },
           "note": "S1 观察者。样本键 = 单次运行断言数（健康态恒正、随覆盖面增长）；违规计数键（如 core-boundary-import）只作读数，不当样本键——健康态恒 0 的键当样本量会让 PP-2 毕业通道机械上不可达（[DESIGN-ARCH-219] §11.3 末条）。observed=15900 为 2026-11-17 落盘首跑实测（check-rollout-stage 复算通过）；覆盖面变化时择机重快照。"
@@ -1765,18 +1867,18 @@
         "_rules_note": "rules 留空数组：把 LAYOUT-001 写进本条 rules 会被 PP-3 误判为「S1 机制却在阻断」（照 entry-buffer-guard / domain-direction-guard / functional-unit-guard 三条先例的 _rules_note 手法，三者 key 均为 counts.* 标量）；外挂执行器不在 ruleguard 规则认领链上，故 samples.source.key 指 counts.checks-run。"
       },
       {
-      "id": "agent-hygiene-check",
-      "name": "智能体卫生检查器（S1 观察者）",
-      "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-011] 新增文件落位与命名规程.md",
-      "rules": [],
-      "executor": "core/scripts/ci/check-litter.js",
-      "stage": "S1",
-      "stageSince": "2026-11-18",
-      "executorStage": {
-        "file": "core/scripts/ci/check-litter.js",
-        "constant": "GUARD_STAGE",
-        "note": "2026-11-19 由 organize.py --check 迁移到 Node 版：本机无可用 Python 解释器（Microsoft Store 残桩 exit 9009），python 版检查器不可运行。organize.py 保留为 LAYOUT-004 巡检执行器（需 Python 环境）。"
-      },
+        "id": "agent-hygiene-check",
+        "name": "智能体卫生检查器（S1 观察者）",
+        "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-011] 新增文件落位与命名规程.md",
+        "rules": [],
+        "executor": "core/scripts/ci/check-litter.js",
+        "stage": "S1",
+        "stageSince": "2026-11-18",
+        "executorStage": {
+          "file": "core/scripts/ci/check-litter.js",
+          "constant": "GUARD_STAGE",
+          "note": "2026-11-19 由 organize.py --check 迁移到 Node 版：本机无可用 Python 解释器（Microsoft Store 残桩 exit 9009），python 版检查器不可运行。organize.py 保留为 LAYOUT-004 巡检执行器（需 Python 环境）。"
+        },
         "samples": {
           "observed": 0,
           "target": 200
