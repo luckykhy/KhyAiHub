@@ -165,6 +165,10 @@ export function CommandCenter({ visible, onClose, onPanelAction, onNewTask, onRe
         icon: 'automation', category: '页面', action: () => { window.location.hash = '#/automations' },
       },
       {
+        id: 'page-agent-hive', label: 'Agent 房间', description: '多会话房间聚合视图（成员/任务板/审批）',
+        icon: 'panel-left', category: '页面', action: () => { window.location.hash = '#/agent-hive' },
+      },
+      {
         id: 'page-plugins', label: '插件市场', description: '打开插件市场（设置 · 插件）',
         icon: 'plugins', category: '页面', action: () => { window.location.hash = '#/settings/plugins' },
       },
