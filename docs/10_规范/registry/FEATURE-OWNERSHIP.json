@@ -1,13 +1,13 @@
 {
   "$schemaNote": "能力域 → 唯一实现位置登记表。schema 单一真源：docs/10_规范/其它规范/[DESIGN-SOURCING-001] 借鉴与实现统一规则.md §4 B-U1。守卫脚本 check:feature-ownership 尚未落地（B-G1/B-G2 分阶段建设项），本文件当前由人工评审使用。",
   "version": 2,
-  "updated": "2026-12-07",
+  "updated": "2026-12-29",
   "status": "seeded",
   "capabilities": [
     {
       "domain": "ai-gateway",
       "summary": "多供应商 AI 调用的统一入口",
-      "canonical": "runtime/node/backend/src/services/gateway/aiGateway.js",
+      "canonical": "core/runtime/node/backend/src/services/gateway/aiGateway.js",
       "ownedLayers": [
         "L2"
       ],
@@ -20,7 +20,7 @@
         "多供应商 AI 调用"
       ],
       "forbidden": [
-        "runtime/node/ai-backend/src/services/gateway/aiGateway.js"
+        "core/runtime/node/ai-backend/src/services/gateway/aiGateway.js"
       ],
       "status": "active",
       "notes": "新增供应商必须走适配器模式，不得新增并行调用入口。seed 2026-09-15：已核实存在两份 aiGateway.js（backend 与 ai-backend 各一份），属 B-L1 P1 级重复（两处都在被维护），迁移按 B-L2 三步走，不做一次性大重构。两份同层（均 L2），check:layout 无法捕获，只能靠本登记表 + check:duplication 兜底——这是 check:feature-ownership 待建的首要动因。"
@@ -28,7 +28,7 @@
     {
       "domain": "token-usage",
       "summary": "以人民币计的 token 用量统计",
-      "canonical": "runtime/node/backend/src/services/tokenUsageService.js",
+      "canonical": "core/runtime/node/backend/src/services/tokenUsageService.js",
       "ownedLayers": [
         "L2"
       ],
@@ -41,7 +41,7 @@
         "Token 统计"
       ],
       "forbidden": [
-        "runtime/node/ai-backend/src/services/tokenUsageService.js"
+        "core/runtime/node/ai-backend/src/services/tokenUsageService.js"
       ],
       "status": "active",
       "notes": "seed 2026-09-15：ai-backend 侧同名服务已核实存在，属 B-L1 P1 级重复，待按 B-L2 三步迁移后从 forbidden 移除。2026-10-02 cache 分列子特性（khy-Trajectory/ycode-borrowing/2026-10-02-cacheledger-计划.md，ycode 借用第 6 轮）：recordUsage 增两个可选尾参 cacheReadTokens/cacheWriteTokens（session/records/daily/monthly mirror 四级同步分列，加法式——新建对象带字段、存量对象 || 0 兜底容忍旧 token_usage.json；totalTokens 语义不动，单列记账不扭曲既有列），aiChatCore.js 主调用点透传适配器已有的 cacheReadInputTokens/cacheWriteInputTokens（claudeAdapter:2792-2794 / codexAdapter:2177-2179 实证字段早已在途，此前在台账入口被丢弃——cache-write 1.25x 溢价漏记）。usageScan（ccSwitch）调用点 5 参不透传：其源 usage 形状未核实（不猜测），字节回退。刻意不做：cache-write 溢价计价（per-provider cache 价目=新数据面+check-model-hardcoding 敏感面，留独立提案）；域级 method 保持 self-developed（域本体早于借鉴，分列子特性是否翻转留评审）。测试 tokenUsageService.test.js 追加 describe 3 条（先红 3/19 后绿 19/19；双向断言锁「分列不污染 input/total」），消费方回归 36/36。"
@@ -49,7 +49,7 @@
     {
       "domain": "cli-router",
       "summary": "CLI 命令解析与分派",
-      "canonical": "runtime/node/backend/src/cli/router.js",
+      "canonical": "terminal/src/cli/router.js",
       "ownedLayers": [
         "L2"
       ],
@@ -63,12 +63,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "新增命令走三步（aliases.js → handlers/ → router.js case），不得新建并行路由入口。别名表见 runtime/node/backend/src/cli/aliases.js。"
+      "notes": "新增命令走三步（aliases.js → handlers/ → router.js case），不得新建并行路由入口。别名表见 terminal/src/cli/aliases.js。"
     },
     {
       "domain": "builtin-skill-sync",
       "summary": "内置技能的内容指纹同步、随版原子升级与恢复",
-      "canonical": "runtime/node/backend/src/services/skillVersionSync.js",
+      "canonical": "core/runtime/node/backend/src/services/skillVersionSync.js",
       "ownedLayers": [
         "L2"
       ],
@@ -90,7 +90,7 @@
     {
       "domain": "asset-customer-panel",
       "summary": "AI 资产与客户面板的双源并行刷新与非主源失败降级",
-      "canonical": "delivery/channel/web/ai-frontend/src/composables/useAssetCustomer.js",
+      "canonical": "web/ai-frontend/src/composables/useAssetCustomer.js",
       "ownedLayers": [
         "L3"
       ],
@@ -106,12 +106,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-09-17（ycode 借用第 2 轮落地）。refreshAll 用 Promise.allSettled 取代 Promise.all，并划主/次源：customers 为主源（消费方 AIAssetsCustomers.vue 在 await 之后立即读 customers 做首行自动选中），overview 为次源。次源失败只记录进 failed[]、不 reject；主源失败仍原样 reject——若吞掉主源失败，客户列表为空且无任何提示，比改动前更坏，也违反 RUNTIME-002 §2.2 错误消息具体化。返回值从 undefined 改为 { customers, overview, failed }，是加法式变更（既有消费方只 await 不读返回值，零破坏）。failed[] 只携带 source/status/message 结构化数据，面向用户的措辞留给视图层，composable 不掺展示语义。未落地项：前端另有约 24 处、后端约 16 处 Promise.all([...]) 扇出点未排查未改造（多数落点文件处于 M 状态，且无逐处活触发证据）；本仓刻意不新增公共 fail-soft 并行工具——既有惯例是每处内联 Promise.allSettled（先例 AIDashboard.vue:393 注释明写 one unreachable block must not blank the whole overview，后端 toolExecutionEngine.js / subAgentOrchestrator.js / mcp/index.js 同），新增公共件属 B-P1 新能力域需单独提案。负决策记录：[DESIGN-ARCH-105] P-05 的「MCP tools 按名排序」本仓已实现——src/tools/index.js 的 _buildToolPool 已对每个分区按 localeCompare 排序（JSDoc 明写 sorted for prompt cache stability，与上游同一理据），在 toolPool.js 再排一层是 B-U5.1 重复实现。另：本仓另有 runtime/node/ai-backend/src/services/aiAssetCustomerService.js（ai-backend 侧），本轮未核其是否与本域同一能力，故不列入 forbidden，留待后续裁决。"
+      "notes": "登记 2026-09-17（ycode 借用第 2 轮落地）。refreshAll 用 Promise.allSettled 取代 Promise.all，并划主/次源：customers 为主源（消费方 AIAssetsCustomers.vue 在 await 之后立即读 customers 做首行自动选中），overview 为次源。次源失败只记录进 failed[]、不 reject；主源失败仍原样 reject——若吞掉主源失败，客户列表为空且无任何提示，比改动前更坏，也违反 RUNTIME-002 §2.2 错误消息具体化。返回值从 undefined 改为 { customers, overview, failed }，是加法式变更（既有消费方只 await 不读返回值，零破坏）。failed[] 只携带 source/status/message 结构化数据，面向用户的措辞留给视图层，composable 不掺展示语义。未落地项：前端另有约 24 处、后端约 16 处 Promise.all([...]) 扇出点未排查未改造（多数落点文件处于 M 状态，且无逐处活触发证据）；本仓刻意不新增公共 fail-soft 并行工具——既有惯例是每处内联 Promise.allSettled（先例 AIDashboard.vue:393 注释明写 one unreachable block must not blank the whole overview，后端 toolExecutionEngine.js / subAgentOrchestrator.js / mcp/index.js 同），新增公共件属 B-P1 新能力域需单独提案。负决策记录：[DESIGN-ARCH-105] P-05 的「MCP tools 按名排序」本仓已实现——src/tools/index.js 的 _buildToolPool 已对每个分区按 localeCompare 排序（JSDoc 明写 sorted for prompt cache stability，与上游同一理据），在 toolPool.js 再排一层是 B-U5.1 重复实现。另：本仓另有 core/runtime/node/ai-backend/src/services/aiAssetCustomerService.js（ai-backend 侧），本轮未核其是否与本域同一能力，故不列入 forbidden，留待后续裁决。"
     },
     {
       "domain": "shell-command-risk",
       "summary": "命令风险分级与执行门禁的单一入口，跨 POSIX / cmd.exe / PowerShell 三执行器家族",
-      "canonical": "runtime/node/backend/src/services/commandRiskClassifier.js",
+      "canonical": "core/runtime/node/backend/src/services/commandRiskClassifier.js",
       "ownedLayers": [
         "L2"
       ],
@@ -136,7 +136,7 @@
     {
       "domain": "credential-lease",
       "summary": "凭据短租约：宿主独占长期凭据，子进程经本地 IPC 凭 capability 领分钟级短时 token",
-      "canonical": "runtime/node/backend/src/services/credentialLease/index.js",
+      "canonical": "core/runtime/node/backend/src/services/credentialLease/index.js",
       "ownedLayers": [
         "L2"
       ],
@@ -158,11 +158,11 @@
     {
       "domain": "software-copyright-materials",
       "summary": "软著申请资料生成器（分析项目 → 业务理解 → 60 页代码材料 → 操作手册 → 申请表 → OfficeCLI 出 Word/TXT），vendored 原样入库 + 本仓覆盖层对冲口径",
-      "canonical": "scripts/copyright/vendor/software-copyright-materials/SKILL.md",
+      "canonical": "core/scripts/copyright/vendor/software-copyright-materials/SKILL.md",
       "ownedLayers": [],
       "pattern": "vendor + repo-contract overlay",
       "method": "vendored",
-      "source": "Fokkyp/SoftwareCopyright-Skill@947d5963194bfda8ce57b8b454b486f13359dee4 (2026-09-24, SKILL.md v2.5 / plugin 2.2.0, MIT) — 整包保留 26 个上游文件（SKILL.md + agents/ + references/ + scripts/ + tests/）逐字不改；镜像 luckykhy/SoftwareCopyright-Skill 在同一 commit、无本地分叉。借的是全套材料生成工作流与 7 个 STOP_FOR_USER 人工门禁，不借其「优先抽取前端代码」选材口径（由 scripts/copyright/repo-contract.md 覆盖）",
+      "source": "Fokkyp/SoftwareCopyright-Skill@947d5963194bfda8ce57b8b454b486f13359dee4 (2026-09-24, SKILL.md v2.5 / plugin 2.2.0, MIT) — 整包保留 26 个上游文件（SKILL.md + agents/ + references/ + scripts/ + tests/）逐字不改；镜像 luckykhy/SoftwareCopyright-Skill 在同一 commit、无本地分叉。借的是全套材料生成工作流与 7 个 STOP_FOR_USER 人工门禁，不借其「优先抽取前端代码」选材口径（由 core/scripts/copyright/repo-contract.md 覆盖）",
       "aliases": [
         "软著材料生成",
         "软著申请资料",
@@ -181,7 +181,7 @@
     {
       "domain": "mcp-disclosure",
       "summary": "MCP 工具目录渐进披露：估算超阈值×上下文窗口时整分区 defer，经既有 toolSearch 揭示",
-      "canonical": "runtime/node/backend/src/services/domain/messaging/mcp/mcpDisclosurePlan.js",
+      "canonical": "core/runtime/node/backend/src/services/domain/messaging/mcp/mcpDisclosurePlan.js",
       "ownedLayers": [
         "L2"
       ],
@@ -202,7 +202,7 @@
     {
       "domain": "subagent-result-footer",
       "summary": "子代理结果尾块与部分成果打捞：工具报错不再一票否决整任务（尾块告警交由主 Agent 判断复核），超时/取消/熔断中止时打捞已产出正文并呈现回合级中止原因，统一尾保留截断",
-      "canonical": "runtime/node/backend/src/services/subAgentResultFooter.js",
+      "canonical": "core/runtime/node/backend/src/services/subAgentResultFooter.js",
       "ownedLayers": [
         "L2"
       ],
@@ -222,12 +222,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-09-23（ycode 借用第 4 轮落地，khy-Trajectory/ycode-borrowing/2026-09-23-子代理结果尾块与部分打捞-台账.md）。纯叶子 subAgentResultFooter.js 实现两个借鉴点：withToolErrorFooter（无工具报错时字节级不变，有报错时追加 ⚠ 尾块，>5 条折叠为「另有 N 个未展开」，单条 >200 字符截断，并携带可选的回合级中止原因行）与 truncateHeadPreserveTail（超限截断时保留含尾块的尾部、省略号内写真实省略字符数）；salvagePartial 供超时/catch 路径打捞中止前正文。薄接线在 AgentTool/index.js _runStandaloneAgent 的 onToolResult/_chainedOnChunk/成功/catch 四处，全部由开关 KHY_SUBAGENT_RESULT_FOOTER 门控（默认开；0/false/off/no 关闭时字节级回退既有行为），体量上限 KHY_SUBAGENT_RESULT_MAX_CHARS 默认 20000 可 env 覆盖。刻意取舍：① 不采纳上游 Python SubagentManager 整条链路（khy-os 已有 toolUseLoop+KHY_AGENT_IDLE_WATCHDOG，只取结果处理语义）；② 体量上限只在「追加了尾块」时才施加，不做上游式无条件 cap——无报错的干净结果不因引入本机制而被截断。既有邻居不列 forbidden：ccOutputTruncate/maxTokensRecovery 是上下文压缩/续写语义、interruptionMarker 是用户中断渲染语义，与本域「结果诚实呈现」分工不同。测试 runtime/node/backend/tests/subAgentResultFooter.test.js 12 条全绿（先红后绿，MODULE_NOT_FOUND 记录在案）。"
+      "notes": "登记 2026-09-23（ycode 借用第 4 轮落地，khy-Trajectory/ycode-borrowing/2026-09-23-子代理结果尾块与部分打捞-台账.md）。纯叶子 subAgentResultFooter.js 实现两个借鉴点：withToolErrorFooter（无工具报错时字节级不变，有报错时追加 ⚠ 尾块，>5 条折叠为「另有 N 个未展开」，单条 >200 字符截断，并携带可选的回合级中止原因行）与 truncateHeadPreserveTail（超限截断时保留含尾块的尾部、省略号内写真实省略字符数）；salvagePartial 供超时/catch 路径打捞中止前正文。薄接线在 AgentTool/index.js _runStandaloneAgent 的 onToolResult/_chainedOnChunk/成功/catch 四处，全部由开关 KHY_SUBAGENT_RESULT_FOOTER 门控（默认开；0/false/off/no 关闭时字节级回退既有行为），体量上限 KHY_SUBAGENT_RESULT_MAX_CHARS 默认 20000 可 env 覆盖。刻意取舍：① 不采纳上游 Python SubagentManager 整条链路（khy-os 已有 toolUseLoop+KHY_AGENT_IDLE_WATCHDOG，只取结果处理语义）；② 体量上限只在「追加了尾块」时才施加，不做上游式无条件 cap——无报错的干净结果不因引入本机制而被截断。既有邻居不列 forbidden：ccOutputTruncate/maxTokensRecovery 是上下文压缩/续写语义、interruptionMarker 是用户中断渲染语义，与本域「结果诚实呈现」分工不同。测试 core/runtime/node/backend/tests/subAgentResultFooter.test.js 12 条全绿（先红后绿，MODULE_NOT_FOUND 记录在案）。"
     },
     {
       "domain": "tui-approval-cards",
       "summary": "TUI 授权卡与询问卡的信息结构(卡宽贴合内容 / 列对齐 / 记住范围行 / 提交前 Review / 长内容封顶预览+全文在输出区)",
-      "canonical": "runtime/node/backend/src/cli/tui/cardLayout.js",
+      "canonical": "terminal/src/cli/tui/cardLayout.js",
       "ownedLayers": [
         "L2"
       ],
@@ -250,7 +250,7 @@
     {
       "domain": "subagent-common-floor",
       "summary": "子代理公共约束地板：无内建定义的裸派生路径（默认 general-purpose 或 schema 文档化但无内建的 role）在唯一注入缝补上证据诚实/工具面/收尾自含三维纪律，幂等防与既有块双份",
-      "canonical": "runtime/node/backend/src/agents/constraints.js",
+      "canonical": "core/runtime/node/backend/src/agents/constraints.js",
       "ownedLayers": [
         "L2"
       ],
@@ -272,7 +272,7 @@
     {
       "domain": "canonical-state-snapshot",
       "summary": "会话 canonical 快照（6 维）的构建/持久化/恢复渲染：崩溃恢复与 replan 携带前一回合状态，权限档位随快照走",
-      "canonical": "runtime/node/backend/src/services/canonicalState.js",
+      "canonical": "core/runtime/node/backend/src/services/canonicalState.js",
       "ownedLayers": [
         "L2"
       ],
@@ -289,12 +289,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-10-02（ycode 借用第 5 轮·当日第二轮落地，khy-Trajectory/ycode-borrowing/2026-10-02-权限档位快照-计划.md + 同日台账）。buildSnapshot 的 constraints 维新增 permissionMode：ctx 显式传入优先，否则 fail-soft lazy 调 toolCallingPermissions.getPermissionMode()（模块级单例真源），不可用时不设键（不猜 default）；formatAsPrompt 仅当字段存在时渲染 Permission mode 行——旧快照缺字段字节级不变。消费路径（既有生产读路径）：toolUseLoopCore.js:9991 replan 构建注入、:1762 崩溃恢复注入。刻意取舍：① 恢复不自动套用档位（persist:false 的防覆盖设计 + 崩溃后自动升档是安全面风险），快照记录仅作上下文呈现；② 不加门控开关（未门控恢复提示词内的一行加法，无自动行为变更面），评审若要求对齐 Z6 门控惯例再补；③ 未碰 toolCallingPermissions.js（他人在改 M 件）。测试 runtime/node/backend/tests/canonicalState.permissionMode.test.js 5 条（先红 3/5 后绿 5/5；2 条实现前绿为回归锁）。"
+      "notes": "登记 2026-10-02（ycode 借用第 5 轮·当日第二轮落地，khy-Trajectory/ycode-borrowing/2026-10-02-权限档位快照-计划.md + 同日台账）。buildSnapshot 的 constraints 维新增 permissionMode：ctx 显式传入优先，否则 fail-soft lazy 调 toolCallingPermissions.getPermissionMode()（模块级单例真源），不可用时不设键（不猜 default）；formatAsPrompt 仅当字段存在时渲染 Permission mode 行——旧快照缺字段字节级不变。消费路径（既有生产读路径）：toolUseLoopCore.js:9991 replan 构建注入、:1762 崩溃恢复注入。刻意取舍：① 恢复不自动套用档位（persist:false 的防覆盖设计 + 崩溃后自动升档是安全面风险），快照记录仅作上下文呈现；② 不加门控开关（未门控恢复提示词内的一行加法，无自动行为变更面），评审若要求对齐 Z6 门控惯例再补；③ 未碰 toolCallingPermissions.js（他人在改 M 件）。测试 core/runtime/node/backend/tests/canonicalState.permissionMode.test.js 5 条（先红 3/5 后绿 5/5；2 条实现前绿为回归锁）。"
     },
     {
       "domain": "child-env-policy",
       "summary": "子进程环境变量卫生：AI 驱动的 shell 子进程默认剥离 token/密钥形变量名，提供显式放行通道",
-      "canonical": "runtime/node/backend/src/services/childEnvPolicy.js",
+      "canonical": "core/runtime/node/backend/src/services/childEnvPolicy.js",
       "ownedLayers": [
         "L2"
       ],
@@ -312,12 +312,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-10-03（ycode 借用第 6 轮落地，khy-Trajectory/ycode-borrowing/2026-10-03-计划.md + 同日台账；选题来源：state.json 队列候选 5d029ad-subprocess-env-policy，本轮上游无新提交转做遗留项）。纯叶子 buildChildEnv(parentEnv, options)：黑名单式剥离（词边界锚 TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|AUTH），非敏感变量全保留；options.allow（数组/逗号串）显式放行优先于剥离；不 mutate 输入；门控 KHY_CHILD_ENV_POLICY 默认开，0/false/off/no → 返回原输入引用（逐字节回退）。接线（门控开才生效，关→行为与今日一致）：shellCommandEngine.js 的 bgEnv 与 spawnEnv 两处 spawn env 构造后包 buildChildEnv，PowerShellTool/index.js execute 的 spawn 在门控开时 env: buildChildEnv(process.env)。刻意取舍：① 黑名单式不取 Codex 白名单式（白名单会破 git/npm/云 CLI 的常规变量依赖）；② 剥离名单不含裸 KEY 词（KEYBOARD_LAYOUT/KEYCLOAK_* 类误伤大于收益）；③ python 助手类 spawn（imageOcr/createDocument/pdfToWord/inspectDocument/renderDocument/readFileFormatRouter 约 8 处）不接线——它们是本仓自启动受控子进程（pythonPath+固定脚本参数），非 AI 命令执行面，纳入会发散域边界；④ PowerShellTool 的固定 timeout（child_process 硬 kill）为存量缺口，B-L4 不顺手修。与 credential-lease 分工：租约管凭据发放（capability 门+短时 token），本域管子进程环境剥离（卫生层），不重叠。测试 runtime/node/backend/tests/childEnvPolicy.test.js 12 条（先红 1 fail=Cannot find module，后绿 12/12）；jest 回归 shellCommand|PowerShell|shellToTool|shellSafety|execApproval 4 套件 42 测试 0 fail。"
+      "notes": "登记 2026-10-03（ycode 借用第 6 轮落地，khy-Trajectory/ycode-borrowing/2026-10-03-计划.md + 同日台账；选题来源：state.json 队列候选 5d029ad-subprocess-env-policy，本轮上游无新提交转做遗留项）。纯叶子 buildChildEnv(parentEnv, options)：黑名单式剥离（词边界锚 TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|AUTH），非敏感变量全保留；options.allow（数组/逗号串）显式放行优先于剥离；不 mutate 输入；门控 KHY_CHILD_ENV_POLICY 默认开，0/false/off/no → 返回原输入引用（逐字节回退）。接线（门控开才生效，关→行为与今日一致）：shellCommandEngine.js 的 bgEnv 与 spawnEnv 两处 spawn env 构造后包 buildChildEnv，PowerShellTool/index.js execute 的 spawn 在门控开时 env: buildChildEnv(process.env)。刻意取舍：① 黑名单式不取 Codex 白名单式（白名单会破 git/npm/云 CLI 的常规变量依赖）；② 剥离名单不含裸 KEY 词（KEYBOARD_LAYOUT/KEYCLOAK_* 类误伤大于收益）；③ python 助手类 spawn（imageOcr/createDocument/pdfToWord/inspectDocument/renderDocument/readFileFormatRouter 约 8 处）不接线——它们是本仓自启动受控子进程（pythonPath+固定脚本参数），非 AI 命令执行面，纳入会发散域边界；④ PowerShellTool 的固定 timeout（child_process 硬 kill）为存量缺口，B-L4 不顺手修。与 credential-lease 分工：租约管凭据发放（capability 门+短时 token），本域管子进程环境剥离（卫生层），不重叠。测试 core/runtime/node/backend/tests/childEnvPolicy.test.js 12 条（先红 1 fail=Cannot find module，后绿 12/12）；jest 回归 shellCommand|PowerShell|shellToTool|shellSafety|execApproval 4 套件 42 测试 0 fail。"
     },
     {
       "domain": "unattended-auto-answer",
       "summary": "无人值守自动作答：盲选推荐项前按风险切换终止语义——被推荐/被校准到破坏性选项时自动拒绝而非自动放行",
-      "canonical": "runtime/node/backend/src/services/unattendedAutoAnswer.js",
+      "canonical": "core/runtime/node/backend/src/services/unattendedAutoAnswer.js",
       "ownedLayers": [
         "L2"
       ],
@@ -339,7 +339,7 @@
     {
       "domain": "external-delegation-gate",
       "summary": "外部智能体委派审批闸：响应渠道切给非 khyos 智能体（claude/codex/opencode/openclaw/acp/commandcode/cli）前必须先经用户批准，代码级 fail-closed，auto 档不豁免",
-      "canonical": "runtime/node/backend/src/services/gateway/delegationGate.js",
+      "canonical": "core/runtime/node/backend/src/services/gateway/delegationGate.js",
       "ownedLayers": [
         "L2"
       ],
@@ -360,7 +360,7 @@
     {
       "domain": "mobile-privileged-shell",
       "summary": "手机端免 root 特权 shell 通道：khyos 自带的 uid-2000 代理（sidecar），一次提权、长驻服务、能力前置探测与失败诚实降级；不依赖任何第三方 App",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ElevationManager.kt",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/kotlin/com/khyos/khy_os_client/ElevationManager.kt",
       "ownedLayers": [
         "L3"
       ],
@@ -376,12 +376,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "登记 2026-11-09（[DESIGN-ARCH-207] P-01 期 1 溯源补登，零代码 diff；本域能力早于登记已在仓，非新增实现）。归属裁定：Shizuku 的免 root 提权通道已以 adapter 档落在 ShizukuServiceManager.kt（import rikka.shizuku.Shizuku / moe.shizuku.server.IShizukuService；connectShizukuService() 走 Shizuku.getBinder() + IShizukuService.Stub.asInterface，失败返回 null 诚实降级），并接进 Tools.java 三级提权链与 [DESIGN-ARCH-206] 文件管理器 shell 后端。method=adapter 取 [DESIGN-SOURCING-001] §4 B-U1 合法值（self-developed | idea | reference | adapter | vendored | fork；现有 16 域未用过但枚举内含）；pattern=Adapter 取模式注册表既有值；ownedLayers 只填 L3（端侧交付层，与 asset-customer-panel 的 delivery/channel/web/ 同层），符合 B-U5 第 1 条单实现层约束。source 必填因 method!==self-developed。许可证约束：上游 Apache-2.0 附 SECTION 6 三条额外限制（禁用 launcher 图标、禁用 Shizuku 作 app 名、禁用 moe.shizuku.privileged.api applicationId 与 moe.shizuku.manager.permission.* 权限声明），详见 SOURCING-PROVENANCE 对应行。前置核实：2026-11-09 git status --porcelain 空、git ls-files 命中，canonical 已提交入仓（[DESIGN-ARCH-207] Q3 的「未提交态」担忧已排除）。禁止新开 ShizukuBridgeV2 之类并行实现（B-U5.1）；将来改提权链只在此文件与 Tools.java 上扩展。**追加（2026-11-11，[DESIGN-ARCH-211] 解包取证后的更正与补登，不改写上文）**：解包官方 APK + javap 核三个 AAR 后查明，此前「官方通道不可用」**不是 Shizuku 没启动，而是客户端根本没接线**——`Shizuku.getBinder()` 只是读静态字段，真正送 binder 的是清单里声明的 `rikka.shizuku.ShizukuProvider`（须 exported=true / multiprocess=false，管理 App 会校验并原样报错），而本仓既没引 `dev.rikka.shizuku:provider` 依赖也没有清单声明；且代码只读 `checkSelfPermission()` 从不 `requestPermission()`，于是 Shizuku 的「已授权的应用」名单里永远没有本 App，那句「请在 Shizuku 中授权」在真机上无法执行。**本次已落地**：build.gradle 补 provider 依赖、AndroidManifest 补 provider 声明（authority ${applicationId}.shizuku）、ShizukuServiceManager 增 requestPermission() 主动申请（被拒则重开申请闸）并把「没启动 / 没注册 provider / 没授权」三种失败原因分开报、新增回归测试 ShizukuProviderWiringTest（正向 3/3、反向摘掉接线 3/3——故障形态是「少一行声明」，无设备时只能靠源码守）。取证载体见 [DESIGN-ARCH-211]，可复现脚本 delivery/channel/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1（产物默认写在仓库外，B-S3 不引入上游文件）。同轮新增两条 PC 侧武装脚本（start-shizuku-service.ps1 拉起官方 server、provision-shell-sidecar.ps1 -FromDevice 武装 khyos 自带 uid-2000 sidecar），后者证明**本仓自有通道与官方通道同权限级**，故 adapter 归属与「不搬上游代码」的边界不变（上游源码不入库，[DESIGN-ARCH-207] 裁定不改写）。官方通道的客户端授权待新构建后真机验证，本行不写「已通过」。**追加（2026-11-12，[DESIGN-ARCH-212] 自举提权代理 · 期 1 已落地）**：本域的**归属不变**（提权链仍只有这一条 canonical：`Tools.java` 三级降级 sidecar → shizuku → app uid），本提案**不新增第二个提权实现**，只给既有 sidecar 补「谁来拉起它」这一段——现状是 PC 侧 `provision-shell-sidecar.ps1` 跑一条 adb 命令（每次重启要重跑），目标是 **khyos 自己**用最小 adb 客户端连本机无线调试端点完成配对并把 sidecar 以 uid 2000 拉起，从而「装了 khyos 就能提权、不装 Shizuku、不用电脑」。机制依据是 Shizuku v13 在 Android 11+ 上的同一条自启动路径（解包证据见 [DESIGN-ARCH-211] §2.3 与 [DESIGN-ARCH-212] §2.1）。**期 1 已落地**：`AdbProtocol.kt`（adb 帧格式）+ `AdbProtocolTest.kt`（黄金向量，8/8 绿）+ `scripts/capture-adb-wire-format.js`（重新抓向量）；协议字节全部**实测**自真实 `platform-tools/adb.exe`，钉住三条与常识相左的事实（magic = command XOR 0xffffffff；data_crc32 = payload 字节和而非 CRC32、且只有 CNXN 填；服务串带 NUL 而 CNXN banner 不带）——错一条握手就静默不成立，在手机上与「服务没开」无法区分。**期 2/3（配对与传输、自启动与 UI）待实施，未写「已通过」**；边界已登记：别的 App 仍无法经官方 Shizuku API 调用 khyos（包名/签名唯一 + 上游 Section 6 禁止冒用 + B-S3），khyos 提供的是自己的等价能力（uid 2000 shell）。**追加（2026-11-12，人裁决「完全移除官方 Shizuku」）**：本域曾以 adapter 档直连官方 Shizuku binder（canonical 指向已删除的 ShizukuServiceManager.kt）。现该路径**整体删除**——依赖坐标、清单里的客户端 provider、内置 APK、自动安装通道一并移除；canonical 改为 **ElevationManager.kt**，提权由 khyos 自带的 uid-2000 sidecar 提供（与 Shizuku server 同级），method 由 adapter 改为 **self-developed**：借鉴的只是「一次提权、按调用方身份鉴权、能力前置探测、失败诚实降级」这些结论（idea 档，见 SOURCING-PROVENANCE）。提权链降为两级（sidecar → App uid）。反向守卫 scripts/ci/check-no-shizuku-dependency.js 防止依赖回流（2026-11-12 实测：移除前 42 处 → 移除后 0 处）。"
+      "notes": "登记 2026-11-09（[DESIGN-ARCH-207] P-01 期 1 溯源补登，零代码 diff；本域能力早于登记已在仓，非新增实现）。归属裁定：Shizuku 的免 root 提权通道已以 adapter 档落在 ShizukuServiceManager.kt（import rikka.shizuku.Shizuku / moe.shizuku.server.IShizukuService；connectShizukuService() 走 Shizuku.getBinder() + IShizukuService.Stub.asInterface，失败返回 null 诚实降级），并接进 Tools.java 三级提权链与 [DESIGN-ARCH-206] 文件管理器 shell 后端。method=adapter 取 [DESIGN-SOURCING-001] §4 B-U1 合法值（self-developed | idea | reference | adapter | vendored | fork；现有 16 域未用过但枚举内含）；pattern=Adapter 取模式注册表既有值；ownedLayers 只填 L3（端侧交付层，与 asset-customer-panel 的 delivery/channel/web/ 同层），符合 B-U5 第 1 条单实现层约束。source 必填因 method!==self-developed。许可证约束：上游 Apache-2.0 附 SECTION 6 三条额外限制（禁用 launcher 图标、禁用 Shizuku 作 app 名、禁用 moe.shizuku.privileged.api applicationId 与 moe.shizuku.manager.permission.* 权限声明），详见 SOURCING-PROVENANCE 对应行。前置核实：2026-11-09 git status --porcelain 空、git ls-files 命中，canonical 已提交入仓（[DESIGN-ARCH-207] Q3 的「未提交态」担忧已排除）。禁止新开 ShizukuBridgeV2 之类并行实现（B-U5.1）；将来改提权链只在此文件与 Tools.java 上扩展。**追加（2026-11-11，[DESIGN-ARCH-211] 解包取证后的更正与补登，不改写上文）**：解包官方 APK + javap 核三个 AAR 后查明，此前「官方通道不可用」**不是 Shizuku 没启动，而是客户端根本没接线**——`Shizuku.getBinder()` 只是读静态字段，真正送 binder 的是清单里声明的 `rikka.shizuku.ShizukuProvider`（须 exported=true / multiprocess=false，管理 App 会校验并原样报错），而本仓既没引 `dev.rikka.shizuku:provider` 依赖也没有清单声明；且代码只读 `checkSelfPermission()` 从不 `requestPermission()`，于是 Shizuku 的「已授权的应用」名单里永远没有本 App，那句「请在 Shizuku 中授权」在真机上无法执行。**本次已落地**：build.gradle 补 provider 依赖、AndroidManifest 补 provider 声明（authority ${applicationId}.shizuku）、ShizukuServiceManager 增 requestPermission() 主动申请（被拒则重开申请闸）并把「没启动 / 没注册 provider / 没授权」三种失败原因分开报、新增回归测试 ShizukuProviderWiringTest（正向 3/3、反向摘掉接线 3/3——故障形态是「少一行声明」，无设备时只能靠源码守）。取证载体见 [DESIGN-ARCH-211]，可复现脚本 delivery/channel/mobile/khy-os-client-app/scripts/analyze-shizuku-apk.ps1（产物默认写在仓库外，B-S3 不引入上游文件）。同轮新增两条 PC 侧武装脚本（start-shizuku-service.ps1 拉起官方 server、provision-shell-sidecar.ps1 -FromDevice 武装 khyos 自带 uid-2000 sidecar），后者证明**本仓自有通道与官方通道同权限级**，故 adapter 归属与「不搬上游代码」的边界不变（上游源码不入库，[DESIGN-ARCH-207] 裁定不改写）。官方通道的客户端授权待新构建后真机验证，本行不写「已通过」。**追加（2026-11-12，[DESIGN-ARCH-212] 自举提权代理 · 期 1 已落地）**：本域的**归属不变**（提权链仍只有这一条 canonical：`Tools.java` 三级降级 sidecar → shizuku → app uid），本提案**不新增第二个提权实现**，只给既有 sidecar 补「谁来拉起它」这一段——现状是 PC 侧 `provision-shell-sidecar.ps1` 跑一条 adb 命令（每次重启要重跑），目标是 **khyos 自己**用最小 adb 客户端连本机无线调试端点完成配对并把 sidecar 以 uid 2000 拉起，从而「装了 khyos 就能提权、不装 Shizuku、不用电脑」。机制依据是 Shizuku v13 在 Android 11+ 上的同一条自启动路径（解包证据见 [DESIGN-ARCH-211] §2.3 与 [DESIGN-ARCH-212] §2.1）。**期 1 已落地**：`AdbProtocol.kt`（adb 帧格式）+ `AdbProtocolTest.kt`（黄金向量，8/8 绿）+ `scripts/capture-adb-wire-format.js`（重新抓向量）；协议字节全部**实测**自真实 `platform-tools/adb.exe`，钉住三条与常识相左的事实（magic = command XOR 0xffffffff；data_crc32 = payload 字节和而非 CRC32、且只有 CNXN 填；服务串带 NUL 而 CNXN banner 不带）——错一条握手就静默不成立，在手机上与「服务没开」无法区分。**期 2/3（配对与传输、自启动与 UI）待实施，未写「已通过」**；边界已登记：别的 App 仍无法经官方 Shizuku API 调用 khyos（包名/签名唯一 + 上游 Section 6 禁止冒用 + B-S3），khyos 提供的是自己的等价能力（uid 2000 shell）。**追加（2026-11-12，人裁决「完全移除官方 Shizuku」）**：本域曾以 adapter 档直连官方 Shizuku binder（canonical 指向已删除的 ShizukuServiceManager.kt）。现该路径**整体删除**——依赖坐标、清单里的客户端 provider、内置 APK、自动安装通道一并移除；canonical 改为 **ElevationManager.kt**，提权由 khyos 自带的 uid-2000 sidecar 提供（与 Shizuku server 同级），method 由 adapter 改为 **self-developed**：借鉴的只是「一次提权、按调用方身份鉴权、能力前置探测、失败诚实降级」这些结论（idea 档，见 SOURCING-PROVENANCE）。提权链降为两级（sidecar → App uid）。反向守卫 core/scripts/ci/check-no-shizuku-dependency.js 防止依赖回流（2026-11-12 实测：移除前 42 处 → 移除后 0 处）。"
     },
     {
       "domain": "desktop-computer-use",
       "summary": "桌面 GUI 自治闭环：ComputerUseTool + ComputerUseAgent 的 observe → think → act → verify 循环与四级授权闸门",
-      "canonical": "runtime/node/backend/src/services/domain/desktop/computerUse/computerUseAgent.js",
+      "canonical": "core/runtime/node/backend/src/services/domain/desktop/computerUse/computerUseAgent.js",
       "ownedLayers": [
         "L2"
       ],
@@ -403,7 +403,7 @@
     {
       "domain": "mobile-floating-execution-console",
       "summary": "手机端常驻悬浮执行台的桥内容：BridgeOverlayContent 的五态桥灯、工作/参考区、AmooLoop 零 IO 执行态双行播报，以及提示词队列与立即发送的归属真源",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayContent.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/BridgeOverlayContent.java",
       "ownedLayers": [
         "L3"
       ],
@@ -427,7 +427,7 @@
     {
       "domain": "mobile-local-agent-floating-composer",
       "summary": "手机端本地 Agent 的悬浮窗内联 composer：空闲态新任务入口、可聚焦展开面板、发送按钮/IME、inbox 事件协议与保存开关驱动；与 Amoo 独立输入路由分离",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
       "ownedLayers": [
         "L3"
       ],
@@ -448,7 +448,7 @@
     {
       "domain": "mobile-unified-task-runtime-core",
       "summary": "手机端统一任务运行时的 P2 核心：task/run/call/effect/checkpoint/lease/approval/inbox 模型、SQLite 账本、状态机、取消与投影；尚未接入生产执行入口",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/lib/core/tasks/task_store.dart",
+      "canonical": "apk/khy-os-client-app/lib/core/tasks/task_store.dart",
       "ownedLayers": [
         "L3"
       ],
@@ -472,7 +472,7 @@
     {
       "domain": "code-editor-workbench",
       "summary": "内建代码编辑器工作台（文件树 / 多标签 Monaco / 全局搜索，人与 AI 共用一块屏）",
-      "canonical": "apps/khyos-desktop/src/renderer/components/editor/EditorWorkbench.tsx",
+      "canonical": "desktop/src/renderer/components/editor/EditorWorkbench.tsx",
       "ownedLayers": [
         "L3"
       ],
@@ -491,7 +491,7 @@
     {
       "domain": "file-write-sink",
       "summary": "代码文件写盘唯一通道（跨进程锁 + mtime 基线 + 快照/台账 + 待审闸门）",
-      "canonical": "runtime/node/backend/src/services/fileWriteService.js",
+      "canonical": "core/runtime/node/backend/src/services/fileWriteService.js",
       "ownedLayers": [
         "L2",
         "L3"
@@ -506,12 +506,12 @@
       ],
       "forbidden": [],
       "status": "active",
-      "notes": "2026-11-11 落地（DESIGN-ARCH-210 M2）。人保存（apps/khyos-desktop/src/main/editor/writeFile.ts，actor:'editor'）与 AI 工具写盘（FileWriteTool / FileEditTool / MultiEditTool / ApplyPatchTool / writeFile / editFile / MultiEdit / replaceAtLocation，actor:'tool'）必须走同一条落点：任何一处自行 fs.writeFileSync 内容文件都是并行写通道，会绕过锁与先读后写台账，直接静默互相覆盖。反证：src/services/fileWriteSinkTools.test.js 把 write 换成不落盘的探针，工具磁盘内容不变才算过。M3 起该服务内部挂 setPendingGate：编辑器打开集合内的工具写盘先经人批准（逐 hunk 接受时以 verdict.content 落盘子集，批准期间 mtime 再校验），未批准 / 超时 / 关窗一律不落盘（契约见 DESIGN-ARCH-210 §7；状态机反证见 apps/khyos-desktop/tests/editorPendingGate.test.mjs）。IPC 侧另有 fs:readFile / fs:writeFile 两个无白名单孤儿通道（main/index.ts 注释自述反面先例），禁止新增调用方，新代码一律走 editor:read / editor:write。"
+      "notes": "2026-11-11 落地（DESIGN-ARCH-210 M2）。人保存（desktop/src/main/editor/writeFile.ts，actor:'editor'）与 AI 工具写盘（FileWriteTool / FileEditTool / MultiEditTool / ApplyPatchTool / writeFile / editFile / MultiEdit / replaceAtLocation，actor:'tool'）必须走同一条落点：任何一处自行 fs.writeFileSync 内容文件都是并行写通道，会绕过锁与先读后写台账，直接静默互相覆盖。反证：src/services/fileWriteSinkTools.test.js 把 write 换成不落盘的探针，工具磁盘内容不变才算过。M3 起该服务内部挂 setPendingGate：编辑器打开集合内的工具写盘先经人批准（逐 hunk 接受时以 verdict.content 落盘子集，批准期间 mtime 再校验），未批准 / 超时 / 关窗一律不落盘（契约见 DESIGN-ARCH-210 §7；状态机反证见 desktop/tests/editorPendingGate.test.mjs）。IPC 侧另有 fs:readFile / fs:writeFile 两个无白名单孤儿通道（main/index.ts 注释自述反面先例），禁止新增调用方，新代码一律走 editor:read / editor:write。"
     },
     {
       "domain": "android-ui-ref",
       "summary": "按元素引用驱动 Android 界面：uiautomator dump → uidref digest → 按 ref 点按/输入 → screendiff 复检效果",
-      "canonical": "runtime/node/backend/src/services/domain/network/phone/androidRef/index.js",
+      "canonical": "core/runtime/node/backend/src/services/domain/network/phone/androidRef/index.js",
       "ownedLayers": [
         "L1",
         "L2"
@@ -533,7 +533,7 @@
     {
       "domain": "human-agent-collaboration",
       "summary": "人在环交互与工具审批统一契约：v1 兼容/v2 严格 envelope、动作绑定授权、JSONL 权威账本与 SQLite 重建、澄清/计划审批、最终执行裁决与诚实展示",
-      "canonical": "runtime/node/backend/src/services/tool/loop/collaborationPolicy.js",
+      "canonical": "core/runtime/node/backend/src/services/tool/loop/collaborationPolicy.js",
       "ownedLayers": [
         "L2",
         "L3"
@@ -559,7 +559,7 @@
     {
       "domain": "android-visual-agent",
       "summary": "通用 Android/ADB 的 E 式视觉智能体：截图感知、Manager/Operator 分层、动作反思、笔记与经验复用",
-      "canonical": "runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
+      "canonical": "core/runtime/node/backend/src/services/domain/network/phone/gelab/gelabAgentRunner.js",
       "ownedLayers": ["L1", "L2"],
       "pattern": "Strategy",
       "method": "reference",
@@ -572,7 +572,7 @@
     {
       "domain": "android-virtual-display",
       "summary": "手机端每任务 VirtualDisplay 后台执行：uid-2000 sidecar 创建独立焦点显示，微信只在后台屏运行，主屏不被占用；跨显示无障碍、截图与手势均绑定 displayId",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/shell/ShellDisplayBridge.java",
       "ownedLayers": ["L3"],
       "pattern": "Adapter",
       "method": "reference",
@@ -585,7 +585,7 @@
     {
       "domain": "android-wechat-send",
       "summary": "微信原子发送工具 wechat_send：显式阶段回执，VirtualDisplay/无障碍与截图 OCR + shell 输入自动策略链，8 秒总预算，发送后不切换不重发",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatSend.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/WechatSend.java",
       "ownedLayers": ["L3"],
       "pattern": "Facade",
       "method": "reference",
@@ -598,7 +598,7 @@
     {
       "domain": "android-task-terminal-return",
       "summary": "任务终态前台返回与胶囊常驻：run 级身份防串台，前台 done/error 自动回原会话，后台/锁屏只保留胶囊与通知等点击，冷启动恢复不补导航",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/lib/core/floating/terminal_navigation_coordinator.dart",
+      "canonical": "apk/khy-os-client-app/lib/core/floating/terminal_navigation_coordinator.dart",
       "ownedLayers": ["L3"],
       "pattern": "Coordinator",
       "method": "original",
@@ -611,7 +611,7 @@
     {
       "domain": "android-unified-overlay",
       "summary": "桥与任务胶囊统一悬浮窗：唯一 overlay 根窗口、任务/桥双页签、内容开关、统一关闭与焦点/IME 协调",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/TaskStatusOverlayService.java",
       "ownedLayers": ["L3"],
       "pattern": "Service",
       "method": "original",
@@ -624,7 +624,7 @@
     {
       "domain": "android-amoo-single-apk",
       "summary": "Amoo 单 APK 整合：内置本机提供商、PC relay/on-device 双 MITM、Apex 内迁与旧 APK 移除",
-      "canonical": "delivery/channel/mobile/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooMitmController.java",
+      "canonical": "apk/khy-os-client-app/android/app/src/main/java/com/khyos/khy_os_client/bridge/amoo/AmooMitmController.java",
       "ownedLayers": ["L3"],
       "pattern": "Coordinator",
       "method": "original",
@@ -633,10 +633,78 @@
       "forbidden": ["自动安装 CA", "自动启动 VPN", "自动卸载旧 APK", "生产 Amoo 路径 trust-all", "固定本地 bearer", "旧 APK 运行时依赖"],
       "status": "active",
       "notes": "登记 2026-12-02（[DESIGN-ARCH-237]）。实施中：PC relay 与 on-device 双后端、运行时本机令牌、内置提供商、Apex 隐藏 API 门禁与 AgentBus/无障碍回退。CA 信任、target-36 隐藏 API、API 36 前台服务与旧 APK 移除为真机硬门槛；未验证前不得宣称端到端通过。"
+    },
+    {
+      "domain": "desktop-background-cua",
+      "summary": "后台不抢鼠标的元素级 CUA：UIA InvokePattern/AXPress/AT-SPI 优先，不支持时回退前台坐标；含 HWND 兜底、批次取消与后台写值",
+      "canonical": "core/runtime/node/backend/src/services/domain/desktop/desktopControl/backgroundActuator.js",
+      "ownedLayers": [
+        "L2"
+      ],
+      "pattern": "Adapter",
+      "method": "idea",
+      "source": "hongfaqiu/rokbot@v0.3.5 (9f2ffa160af12fbb40632e94ff6672306bcf81ad)：后台元素级 CUA（axPress/UIA Invoke 不抢鼠标）+ 按电脑权限/批次急停思路；本仓从零自写，未复制上游源码",
+      "aliases": [
+        "background CUA",
+        "后台 CUA",
+        "后台不抢鼠标",
+        "axPress",
+        "win-uia-act.ps1",
+        "setElementValue",
+        "runBatch"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（RokBot 0.3 对标）。只借不变量/契约：元素级后台动作、后台优先失败回退前台、批次急停。上游 AGPL-3.0-or-later + No Claude Rider，未复制任何代码。实现：Windows UIA 模式 + HWND(BM_CLICK/WM_SETTEXT) 兜底、macOS AXPress/AXValue、Linux AT-SPI Action/EditableText；2026-12-29 本机 WinForms 夹具（win32-bm-click）与真实 UWP Calculator 窗口（uia-invoke，显示 0→7）后台点击 E2E 均通过；macOS/Linux 运行时未在本机实测。"
+    },
+    {
+      "domain": "dual-brain-orchestration",
+      "summary": "双脑编排：4+1 向插话分类（continue/redirect/pause/answer/new_task）、统一任务胶囊投影、隐藏路由锚点与后台工人派发",
+      "canonical": "core/runtime/node/backend/src/services/dualBrain/index.js",
+      "ownedLayers": [
+        "L2"
+      ],
+      "pattern": "Coordinator",
+      "method": "idea",
+      "source": "hongfaqiu/rokbot@v0.3.5 (9f2ffa160af12fbb40632e94ff6672306bcf81ad)：双脑/前台秒回/四向插话/任务胶囊/路由隐藏锚点思路；本仓复用既有 steering+backgroundTaskLauncher+timeline 自写，未复制上游源码",
+      "aliases": [
+        "dualBrain",
+        "dual brain",
+        "双脑",
+        "interjectionRouter",
+        "taskCapsule",
+        "workerDispatch",
+        "hiddenRoutingAnchor"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（RokBot 0.3 对标）。worker 仍为 detached 进程独立上下文，不新建第二套运行时。"
+    },
+    {
+      "domain": "teach-by-demo-recording",
+      "summary": "教学录屏：桌面动作+语音口述转写+画笔批注+关键帧时间轴，转成可保存技能草稿与 dry-run 试跑",
+      "canonical": "core/runtime/node/backend/src/services/teachByDemo/index.js",
+      "ownedLayers": [
+        "L2"
+      ],
+      "pattern": "Coordinator",
+      "method": "idea",
+      "source": "hongfaqiu/rokbot@v0.3.5 (9f2ffa160af12fbb40632e94ff6672306bcf81ad)：教学录屏（操作+口述+画笔→技能草稿）思路；本仓复用 WorkflowRecorder/replayPlanner 自写，未复制上游源码",
+      "aliases": [
+        "teachByDemo",
+        "teach-by-demo",
+        "教学录屏",
+        "skillDraft",
+        "demoSession",
+        "WorkflowRecorder timeline"
+      ],
+      "forbidden": [],
+      "status": "active",
+      "notes": "登记 2026-12-29（RokBot 0.3 对标）。录制钩子修复（原 proxy 未接线）；CLI workflow record 支持 shared 共享录制（工具新建 controller 也入时间轴）；技能草稿落用户 skills 目录，试跑默认 dry-run。"
     }
   ],
   "rollout": {
-    "$note": "新机制落地阶段登记（单一真源 [DESIGN-PROCESS-002] §6 建议落点）。gate 成员资格仍以 RULES-REGISTRY.json 为准；本段只登记「处于哪一阶段」，供 scripts/ci/check-rollout-stage.js 校验 PP-1（禁止直进 S3）、PP-2（毕业看样本量）、PP-6（一次只升一阶）。stage 取值 S1|S2|S3|S4。",
+    "$note": "新机制落地阶段登记（单一真源 [DESIGN-PROCESS-002] §6 建议落点）。gate 成员资格仍以 RULES-REGISTRY.json 为准；本段只登记「处于哪一阶段」，供 core/scripts/ci/check-rollout-stage.js 校验 PP-1（禁止直进 S3）、PP-2（毕业看样本量）、PP-6（一次只升一阶）。stage 取值 S1|S2|S3|S4。",
     "updated": "2026-12-07",
     "mechanisms": [
       {
@@ -671,10 +739,10 @@
           "RUNTIME-008",
           "RUNTIME-009"
         ],
-        "executor": "scripts/ci/check-agent-feedback.js",
+        "executor": "core/scripts/ci/check-agent-feedback.js",
         "stage": "S1",
         "stageSince": "2026-09-18",
-        "stageAuthority": "scripts/ci/check-agent-feedback.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-agent-feedback.js 的 STAGE 常量",
         "samples": {
           "observed": 68,
           "target": 200,
@@ -688,7 +756,7 @@
         "rollback": "删 .khy/hooks.json 的对应条目 / 将 STAGE 常量改回 S1（纯配置，PP-4 合规）",
         "blockedBy": [],
         "executorStage": {
-          "file": "scripts/ci/check-agent-feedback.js",
+          "file": "core/scripts/ci/check-agent-feedback.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE 常量），登记表只是镜像。check-rollout-stage.js 会比对两者，漂移即报错——防止「登记说 S1、代码其实在拦」。"
         },
@@ -696,7 +764,7 @@
         "hintChannel": {
           "enabled": true,
           "enabledAt": "2026-09-18",
-          "hook": ".khy/hooks.json → PreToolUse / scripts/hooks/agentFeedbackHint.js (priority 40)",
+          "hook": ".khy/hooks.json → PreToolUse / core/scripts/hooks/agentFeedbackHint.js (priority 40)",
           "injector": "hookSystem.init() → PrePrompt / agentFeedbackService.makePrePromptInjector()",
           "killSwitch": "KHY_AGENT_FEEDBACK=0|off|false|no|disable",
           "note": "提示通道钩子已接线（各机 .khy/hooks.json 本机态）。2026-09-18 机制降回 S1 后，登记语义为「只记录」；钩子保留作应急关闭对象，S1 毕业前不得据此宣称处于 S2。"
@@ -709,13 +777,13 @@
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "scripts/ci/check-rollout-stage.js",
+        "executor": "core/scripts/ci/check-rollout-stage.js",
         "stage": "S1",
         "stageSince": "2026-09-18",
         "stageAuthority": "see executorStage",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-rollout-stage.js",
+          "file": "core/scripts/ci/check-rollout-stage.js",
           "constant": "GUARD_STAGE",
           "note": "本守卫自身也有阶段常量 GUARD_STAGE。当前 S1：只记录不阻断。升到 S3（真阻断）前需按 PP-2 攒够样本 —— 守门人自己也要过观察期。"
         },
@@ -732,22 +800,22 @@
         "name": "发布前源卫生扫描（凭据形态/跟踪 .env/符号链接/LICENSE 漂移）",
         "ssot": "提案 3：.khy/feedback/2026-09-18-tier1-minimax-code/proposal-b-p2.md（idea 档，借鉴自 MiniMax-AI/minimax-code 开源卫生实践的思路重写）",
         "rules": [],
-        "executor": "scripts/release/source-hygiene-scan.js",
+        "executor": "core/scripts/release/source-hygiene-scan.js",
         "stage": "S1",
         "stageSince": "2026-09-18",
-        "stageAuthority": "scripts/release/source-hygiene-scan.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/release/source-hygiene-scan.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/release/source-hygiene-scan.js",
+          "file": "core/scripts/release/source-hygiene-scan.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器 STAGE 常量。S1 恒 exit 0，只记录。升 S2 前样本须达门槛且逐条分诊（PP-2）。"
         },
         "samples": {
           "observed": 1,
           "target": 200,
-          "note": "首跑 2026-09-18：8947 个跟踪文本文件，51 条发现（50 条 secret-shape 待人工分诊，其中 docs/opencode-provider-keys.md:15 与 scripts/gen_keys.py:11 的 sk-kxfDu… 疑似真实密钥已上报用户；1 条 license-missing 为 SOURCING-001 已知缺口）。台账 .khy/ruleguard/release-hygiene.jsonl。"
+          "note": "首跑 2026-09-18：8947 个跟踪文本文件，51 条发现（50 条 secret-shape 待人工分诊，其中 docs/opencode-provider-keys.md:15 与 core/scripts/gen_keys.py:11 的 sk-kxfDu… 疑似真实密钥已上报用户；1 条 license-missing 为 SOURCING-001 已知缺口）。台账 .khy/ruleguard/release-hygiene.jsonl。"
         },
-        "rollback": "删除本机制登记与 scripts/release/source-hygiene-scan.js、scripts/lib/releaseHygieneGuard.js 即可，无其他消费者（纯配置回滚，PP-4 合规）",
+        "rollback": "删除本机制登记与 core/scripts/release/source-hygiene-scan.js、core/scripts/lib/releaseHygieneGuard.js 即可，无其他消费者（纯配置回滚，PP-4 合规）",
         "blockedBy": []
       },
       {
@@ -757,13 +825,13 @@
         "rules": [
           "LAYOUT-007"
         ],
-        "executor": "scripts/ci/check-data-layout.js",
+        "executor": "core/scripts/ci/check-data-layout.js",
         "stage": "S1",
         "stageSince": "2026-09-18",
-        "stageAuthority": "scripts/ci/check-data-layout.js 的 GUARD_STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-data-layout.js 的 GUARD_STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-data-layout.js",
+          "file": "core/scripts/ci/check-data-layout.js",
           "constant": "GUARD_STAGE",
           "note": "阶段权威在执行器 GUARD_STAGE。S1 恒 exit 0，只记录三态预算、未归位条目与绕表直拼命中。升 S2 前样本须达门槛且逐条分诊（PP-2）。"
         },
@@ -772,7 +840,7 @@
           "target": 200,
           "note": "首跑 2026-09-18：242 条发现（.khy 未归位 211 + .khyos 未归位 29 + 两个数据根各 1 条超预算）；仓库顶层 71 条 vs 预算 20；绕表字面 203/3070（硬下界 52 个完全不 import dataHome 的文件）。全部为真：T* 档位尚未创建，故未归位数≈全量。台账待 S2 落 .khy/ruleguard/data-layout.jsonl。 复核 2026-09-19：§10 四项裁决落地后复跑 2 次，发现数仍为 242（未搬任何文件，符合 S1）；顶层口径改为可寻址 69（71 减 2 个已登记安装产物），validate-json-schemas 独立佐证 .khy 入仓文件 0 个，即 §6.11 成立。"
         },
-        "rollback": "删除本机制登记 + scripts/ci/check-data-layout.js + docs/10_规范/registry/DATA-LOCATIONS.json + RULES-REGISTRY 的 LAYOUT-007 条目即可；S1 未搬任何文件，无数据副作用（纯配置回滚，PP-4 合规）",
+        "rollback": "删除本机制登记 + core/scripts/ci/check-data-layout.js + docs/10_规范/registry/DATA-LOCATIONS.json + RULES-REGISTRY 的 LAYOUT-007 条目即可；S1 未搬任何文件，无数据副作用（纯配置回滚，PP-4 合规）",
         "blockedBy": [],
         "version": "1.1.0 (2026-09-19) 并入 §10 裁决"
       },
@@ -783,13 +851,13 @@
         "rules": [
           "PROCESS-009"
         ],
-        "executor": "scripts/ci/check-commit-timing.js",
+        "executor": "core/scripts/ci/check-commit-timing.js",
         "stage": "S1",
         "stageSince": "2026-09-19",
-        "stageAuthority": "scripts/ci/check-commit-timing.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-commit-timing.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-commit-timing.js",
+          "file": "core/scripts/ci/check-commit-timing.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE 常量），登记表只是镜像。check-rollout-stage.js 会比对两者的**阻断语义**（STAGE_ORDER[常量]>=3 与 stage>=3 是否一致），漂移即报错。当前 S1：恒 exit 0，只记录不阻断（PP-3）。"
         },
@@ -811,13 +879,13 @@
         "name": "ZCode 级别代理指标记分器（架构/稳定/编码/分发）",
         "ssot": "AGENTS.md（工程规则）+ 本对话差距分析；无独立设计文档，指标定义内聚在执行器源码注释",
         "rules": [],
-        "executor": "scripts/ci/check-zcode-baseline.js",
+        "executor": "core/scripts/ci/check-zcode-baseline.js",
         "stage": "S1",
         "stageSince": "2026-09-21",
-        "stageAuthority": "scripts/ci/check-zcode-baseline.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-zcode-baseline.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-zcode-baseline.js",
+          "file": "core/scripts/ci/check-zcode-baseline.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不拦截（PP-3）：记分板打印 current-vs-target，不参与任何放行判定。升阶是人的决定，需先积累真实回归样本。"
         },
@@ -831,7 +899,7 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "删除 scripts/ci/check-zcode-baseline.js + package.json 的 check:zcode-baseline 脚本 + 本登记条目（纯新增只读度量器，回滚不依赖未提交代码，PP-4 合规）",
+        "rollback": "删除 core/scripts/ci/check-zcode-baseline.js + package.json 的 check:zcode-baseline 脚本 + 本登记条目（纯新增只读度量器，回滚不依赖未提交代码，PP-4 合规）",
         "blockedBy": []
       },
       {
@@ -841,13 +909,13 @@
         "rules": [
           "PROCESS-010"
         ],
-        "executor": "scripts/ci/check-copyright-readiness.js",
+        "executor": "core/scripts/ci/check-copyright-readiness.js",
         "stage": "S1",
         "stageSince": "2026-09-21",
-        "stageAuthority": "scripts/ci/check-copyright-readiness.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-copyright-readiness.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-copyright-readiness.js",
+          "file": "core/scripts/ci/check-copyright-readiness.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不拦截（PP-3）：7 项检查全部输出 finding，但 error 级按 degradeForStage() 降为 WARN，不参与放行判定。升阶是人的决定，需先积累真实样本。"
         },
@@ -869,7 +937,7 @@
         "name": "工具调用能力的隔离式挑战（每 N 次请求放行一次原生尝试）",
         "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-138] 工具调用能力判定与文本拦截协议.md",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/gateway/toolChallengeCadence.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/toolChallengeCadence.js",
         "stage": "S1",
         "stageSince": "2026-09-23",
         "stageAuthority": "无 RULES-REGISTRY 规则条目 ⇒ gateStrength 无法派生出 blocking 强度",
@@ -889,20 +957,20 @@
         "rules": [
           "PROCESS-013"
         ],
-        "executor": "scripts/ci/check-native-registry.js",
+        "executor": "core/scripts/ci/check-native-registry.js",
         "stage": "S1",
         "stageSince": "2026-09-23",
-        "stageAuthority": "scripts/ci/check-native-registry.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-native-registry.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-native-registry.js",
+          "file": "core/scripts/ci/check-native-registry.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不阻断（PP-3）：四条判据全部输出 finding，但 severityFor() 在 S1/S2 一律降为 warning，error 级只在 S3 起生效。升阶只改这一个常量 + 登记表的 severity，不需改接线。"
         },
         "samples": {
           "observed": 0,
           "target": 200,
-          "note": "2026-09-23 刚落地，样本 0，按 PP-1 处于 S1 观察期。落地时已完成一次全量实跑（6401 个文件，0 error / 0 warning，1 条 EXEMPT 登记），并在改写前对 6 个 package-lock.json 的 3005 条 resolved 与 runtime/node/backend/Dockerfile 的 3 处 aliyun pip 源做过反例核验 —— 但那是「机制有效性」验证，不是「真实回归样本」，按 PP-2 毕业判据仍须积累 ≥200 条跨运行样本。",
+          "note": "2026-09-23 刚落地，样本 0，按 PP-1 处于 S1 观察期。落地时已完成一次全量实跑（6401 个文件，0 error / 0 warning，1 条 EXEMPT 登记），并在改写前对 6 个 package-lock.json 的 3005 条 resolved 与 core/runtime/node/backend/Dockerfile 的 3 处 aliyun pip 源做过反例核验 —— 但那是「机制有效性」验证，不是「真实回归样本」，按 PP-2 毕业判据仍须积累 ≥200 条跨运行样本。",
           "hints": {
             "observed": 0,
             "target": 50,
@@ -919,13 +987,13 @@
         "rules": [
           "TOOLING-011"
         ],
-        "executor": "scripts/ci/check-workflow-node-parity.js",
+        "executor": "core/scripts/ci/check-workflow-node-parity.js",
         "stage": "S1",
         "stageSince": "2026-09-23",
-        "stageAuthority": "scripts/ci/check-workflow-node-parity.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-workflow-node-parity.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-workflow-node-parity.js",
+          "file": "core/scripts/ci/check-workflow-node-parity.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不阻断（PP-3）：四条判据（node-missing-handler / node-undocumented / unknown-node-silent-skip / worker-unvalidated）全部输出 finding，但 severityFor() 在 S1/S2 一律降为 warning，error 级只在 S3 起生效。升阶只改这一个常量 + 登记表的 severity，不需改接线。"
         },
@@ -949,13 +1017,13 @@
         "rules": [
           "PROCESS-014"
         ],
-        "executor": "scripts/ci/check-delivery-baseline.js",
+        "executor": "core/scripts/ci/check-delivery-baseline.js",
         "stage": "S1",
         "stageSince": "2026-09-24",
         "stageAuthority": "see executorStage",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-delivery-baseline.js",
+          "file": "core/scripts/ci/check-delivery-baseline.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器 STAGE 常量。S1 ⇒ error 级 finding 经 OBSERVER_STAGES 降级为 WARN 且不参与放行（满足 PROCESS-008 PP-3「S1/S2 不得派生为 blocking」）。本机制是**只记录**的观察者：它测量交付面，但不阻断任何流程。"
         },
@@ -964,7 +1032,7 @@
           "target": 200,
           "note": "2026-09-24 首跑：单次运行即产出 5 个 GAP 读数（D2 dist/ 不存在、D4 两处 sigstore 失败被吞、D6 SBOM 无消费者、D9 无黄金路径、TS 别名棘轮越界 591>589）。样本按「每次运行 1 条」计，首跑即 1 条；门槛 200 条需持续运行累积。注意首跑读数与 [DESIGN-DELIV-001] §1 的独立测量互相印证（该文 2026-09-22 用另一套手段得出同样结论），这降低了「自研判定误报」的风险，但**不构成**跳过 S1 观察期的理由 —— 升阶仍是人的决定（PP-6）。"
         },
-        "rollback": "三处纯配置回退，无代码依赖：① 从 RULES-REGISTRY.json 摘掉 PROCESS-014 的 exec（回到 gate=manual 人工评审）；② 删除 FEATURE-OWNERSHIP.json 本条目；③ 删除 scripts/release/lib/releaseGateStages.js 中的 delivery-baseline 阶段。执行器与文档可保留为人工体检工具而不再是门成员。",
+        "rollback": "三处纯配置回退，无代码依赖：① 从 RULES-REGISTRY.json 摘掉 PROCESS-014 的 exec（回到 gate=manual 人工评审）；② 删除 FEATURE-OWNERSHIP.json 本条目；③ 删除 core/scripts/release/lib/releaseGateStages.js 中的 delivery-baseline 阶段。执行器与文档可保留为人工体检工具而不再是门成员。",
         "blockedBy": []
       },
       {
@@ -974,13 +1042,13 @@
         "rules": [
           "FE-004"
         ],
-        "executor": "scripts/ci/check-aesthetics.js",
+        "executor": "core/scripts/ci/check-aesthetics.js",
         "stage": "S1",
         "stageSince": "2026-10-14",
-        "stageAuthority": "scripts/ci/check-aesthetics.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-aesthetics.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-aesthetics.js",
+          "file": "core/scripts/ci/check-aesthetics.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不阻断（PP-3）：三类判定（令牌 schema、跨端必需项存在性、WCAG 2.2 对比度）全部输出 finding，但 severityFor() 在 S1/S2 一律降为 warning，error 级只在 S3 起生效。升阶只改这一个常量 + 登记表的 severity，不需改接线。"
         },
@@ -994,21 +1062,21 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "三处纯配置回退，无代码依赖：① 从 scripts/quality-gate/lib/qualityGateStages.js 的 pr 档摘掉 aesthetics 阶段（回到只由 package.json 的 check:aesthetics 别名按需调用）；② 改 check-aesthetics.js 的 STAGE 常量（本就是 S1，纯配置，PP-4 合规）；③ 删除 FEATURE-OWNERSHIP.json 本条目。执行器与文档可保留为人工体检工具而不再是门成员。",
+        "rollback": "三处纯配置回退，无代码依赖：① 从 core/scripts/quality-gate/lib/qualityGateStages.js 的 pr 档摘掉 aesthetics 阶段（回到只由 package.json 的 check:aesthetics 别名按需调用）；② 改 check-aesthetics.js 的 STAGE 常量（本就是 S1，纯配置，PP-4 合规）；③ 删除 FEATURE-OWNERSHIP.json 本条目。执行器与文档可保留为人工体检工具而不再是门成员。",
         "blockedBy": []
       },
       {
         "id": "repo-hygiene-guard",
         "name": "仓库卫生守卫（垃圾文件名形态回流拦截：.env.tmp 原子写残留 / vite 时间戳 / 调试脚本 / Java 编译产物）",
-        "ssot": "AGENTS.md 工程规则节 LAYOUT-004（仓库整理与巡检）+ 2026-10 事故形态（runtime/node/backend/.env.tmp.<时间戳>×2 与 delivery/channel/web/ai-frontend/vite.config.js.timestamp-*.mjs×5 被跟踪入库）",
+        "ssot": "AGENTS.md 工程规则节 LAYOUT-004（仓库整理与巡检）+ 2026-10 事故形态（runtime/node/backend/.env.tmp.<时间戳>×2 与 web/ai-frontend/vite.config.js.timestamp-*.mjs×5 被跟踪入库）",
         "rules": [],
-        "executor": "scripts/ci/check-repo-hygiene.js",
+        "executor": "core/scripts/ci/check-repo-hygiene.js",
         "stage": "S1",
         "stageSince": "2026-10-19",
-        "stageAuthority": "scripts/ci/check-repo-hygiene.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-repo-hygiene.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-repo-hygiene.js",
+          "file": "core/scripts/ci/check-repo-hygiene.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不阻断（PP-3）：BAD 形态命中全部输出 finding 但不拦截；升 S3 后命中才参与阻断。升阶只改这一个常量 + 本条目，不需改接线（check:repo-hygiene 别名已入 check:changed 链）。"
         },
@@ -1022,21 +1090,21 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "三处纯配置回退，无数据副作用：① 从 package.json 的 check:changed 链与 check:repo-hygiene 别名摘掉调用；② 删除 scripts/ci/check-repo-hygiene.js；③ 删除本条目。S1 未拦截任何提交，PP-4 合规。",
+        "rollback": "三处纯配置回退，无数据副作用：① 从 package.json 的 check:changed 链与 check:repo-hygiene 别名摘掉调用；② 删除 core/scripts/ci/check-repo-hygiene.js；③ 删除本条目。S1 未拦截任何提交，PP-4 合规。",
         "blockedBy": []
       },
       {
         "id": "read-before-edit-guard",
         "name": "editFile 读前强制（防盲改未读文件）",
-        "ssot": "runtime/node/backend/src/tools/editFile.js（A3 实现）",
+        "ssot": "core/runtime/node/backend/src/tools/editFile.js（A3 实现）",
         "rules": [],
-        "executor": "runtime/node/backend/src/tools/editFile.js",
+        "executor": "core/runtime/node/backend/src/tools/editFile.js",
         "stage": "S1",
         "stageSince": "2026-09-24",
         "stageAuthority": "env KHY_ENFORCE_READ_BEFORE_EDIT_STAGE",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/tools/editFile.js",
+          "file": "core/runtime/node/backend/src/tools/editFile.js",
           "constant": "KHY_ENFORCE_READ_BEFORE_EDIT_STAGE",
           "note": "阶段由 env KHY_ENFORCE_READ_BEFORE_EDIT_STAGE 控制。S1=observe：检查运行但 console.warn 记录后放行（不阻断编辑）；S3=blocking：未读或过期文件直接拒绝编辑。基础设施 _readTracker.js 已就绪（markRead/hasRead/isState），readFile.js 已调 markRead。"
         },
@@ -1051,15 +1119,15 @@
       {
         "id": "cross-model-verify",
         "name": "跨供应商模型交叉验证（超越机制：异供应商审查主模型产出）",
-        "ssot": "runtime/node/backend/src/services/crossModelVerify.js",
+        "ssot": "core/runtime/node/backend/src/services/crossModelVerify.js",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/crossModelVerify.js",
+        "executor": "core/runtime/node/backend/src/services/crossModelVerify.js",
         "stage": "S1",
         "stageSince": "2026-09-24",
         "stageAuthority": "env KHY_CROSS_MODEL_VERIFY_STAGE",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/crossModelVerify.js",
+          "file": "core/runtime/node/backend/src/services/crossModelVerify.js",
           "constant": "KHY_CROSS_MODEL_VERIFY_STAGE",
           "note": "阶段由 env KHY_CROSS_MODEL_VERIFY_STAGE 控制。S1=观察者：运行交叉验证并记录发现的问题数，但不阻断交付（即使交叉验证 fail 也不阻止）；S2=顾问：交叉验证结果作为建议附加到最终回复；S3=门禁：交叉验证 fail = 阻断交付（与回归门同档）。这是超越单供应商竞品的核心机制——Claude Code/Cursor 结构性无法做跨供应商验证。"
         },
@@ -1077,13 +1145,13 @@
         "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-185] 四档模式与智能路由方案.md",
         "rules": [],
         "_rules_note": "留空是刻意的:rules 的语义是「本机制强制别人的规则」,不是「本机制自己遵守的规则」。填 RUNTIME-001/002/003 会被 check-rollout-stage 的 gateStrength 复算成 blocking,于是 S1 观察者档被判为「过早阻断」(PP-3)——实测确实报红了。本机制遵守的红线记在 ssot 文档 §9,不占这个字段。",
-        "executor": "runtime/node/backend/src/services/gateway/routingMode.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/routingMode.js",
         "stage": "S3",
         "stageSince": "2026-12-07",
         "stageAuthority": "env KHY_ROUTE_APPLY_STAGE",
         "previousStage": "S2",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/routingMode.js",
+          "file": "core/runtime/node/backend/src/services/gateway/routingMode.js",
           "constant": "KHY_ROUTE_APPLY_STAGE",
           "note": "2026-12-07 用户裁决升 S3：586 条 select 样本（96 条 legacy/rank 分歧，route-replay 可复算）已过观察期，应用分支自 2026-10-08 起已接好。S1=观察者：四档可选可记账但不改路由；S2=状态行提示「本应选 X」但不改道；S3=生效：mode 决定 floor/ceiling 与 λ，解出的 (adapter,model) 写进 options.model。回退仍是一个 env：KHY_ROUTE_APPLY=0 或 KHY_ROUTE_APPLY_STAGE=S1。未知阶段值一律回落常量阶段（禁止 fail-open 到更高阶段）。"
         },
@@ -1091,11 +1159,11 @@
           "observed": 586,
           "target": 200,
           "source": {
-            "script": "scripts/ci/route-replay.js",
+            "script": "core/scripts/ci/route-replay.js",
             "args": ["--json"],
             "key": "evCensus.select"
           },
-          "note": "样本落在 dataHome 的 ruleguard/auto-route.jsonl（与 [DESIGN-ARCH-162] 共用；旧布局 works/data/khy/ruleguard 仍兜底）。判据由 scripts/ci/route-replay.js 出（npm run check:route-replay），它按 turnId 把 select/failure/outcome 连成轮并自报 GAP。2026-12-07 实测：586 select / 16 可 join / 96 条 legacy 与 rank 分歧、全部可解释（legacy 仍在送渠道默认模型），满足 PROCESS-008 S1 毕业样本量。"
+          "note": "样本落在 dataHome 的 ruleguard/auto-route.jsonl（与 [DESIGN-ARCH-162] 共用；旧布局 works/data/khy/ruleguard 仍兜底）。判据由 core/scripts/ci/route-replay.js 出（npm run check:route-replay），它按 turnId 把 select/failure/outcome 连成轮并自报 GAP。2026-12-07 实测：586 select / 16 可 join / 96 条 legacy 与 rank 分歧、全部可解释（legacy 仍在送渠道默认模型），满足 PROCESS-008 S1 毕业样本量。"
         },
         "rollback": "KHY_ROUTING_MODES=off → 选择器回到单行 Auto、env 不读、记账不带 mode，逐字节回现状；KHY_ROUTE_APPLY=off 或阶段回落 S1 → 保留四档与观测但不改道。配置卡 config/models/routing-modes.json 与价格卡 config/models/pricing.json 均为纯数据，删除即无痕。",
         "blockedBy": []
@@ -1103,15 +1171,15 @@
       {
         "id": "trajectory-routing",
         "name": "轨迹驱动的模型路由（自我改进闭环：按历史交付通过率路由）",
-        "ssot": "runtime/node/backend/src/services/trajectoryStatsStore.js",
+        "ssot": "core/runtime/node/backend/src/services/trajectoryStatsStore.js",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/trajectoryStatsStore.js",
+        "executor": "core/runtime/node/backend/src/services/trajectoryStatsStore.js",
         "stage": "S1",
         "stageSince": "2026-09-24",
         "stageAuthority": "env KHY_TRAJECTORY_ROUTING_STAGE",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/trajectoryStatsStore.js",
+          "file": "core/runtime/node/backend/src/services/trajectoryStatsStore.js",
           "constant": "KHY_TRAJECTORY_ROUTING_STAGE",
           "note": "阶段由 env KHY_TRAJECTORY_ROUTING_STAGE 控制。S1=观察者：记录每次运行的交付结果到 ~/.khyquant/projects/<hash>/trajectory-stats.json，并发出 trajectory_recommendation 事件（只建议不改路由）；S2=自动路由但用户可 override；S3=自动路由无 override。需要 ≥10 样本且比默认高 >15% 通过率才推荐。这是竞品无法复制的闭环：它们没有多供应商选择空间 + 没有交付门度量质量。"
         },
@@ -1126,15 +1194,15 @@
       {
         "id": "step-anchor",
         "name": "步骤锚点（把「每步完成态」变成可还原的快照，治「一次大改改坏无法修复」）",
-        "ssot": "runtime/node/backend/src/services/stepAnchorStore.js",
+        "ssot": "core/runtime/node/backend/src/services/stepAnchorStore.js",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/stepAnchorStore.js",
+        "executor": "core/runtime/node/backend/src/services/stepAnchorStore.js",
         "stage": "S1",
         "stageSince": "2026-09-26",
-        "stageAuthority": "runtime/node/backend/src/services/stepAnchorStore.js 的 KHY_STEP_ANCHOR_STAGE 字面常量（env 同名变量可覆盖）",
+        "stageAuthority": "core/runtime/node/backend/src/services/stepAnchorStore.js 的 KHY_STEP_ANCHOR_STAGE 字面常量（env 同名变量可覆盖）",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/stepAnchorStore.js",
+          "file": "core/runtime/node/backend/src/services/stepAnchorStore.js",
           "constant": "KHY_STEP_ANCHOR_STAGE",
           "note": "阶段真源是文件里的**字面常量** KHY_STEP_ANCHOR_STAGE=S1（本仓三个同族先例只从 env 读，因而都挂着 rollout-stage-authority-drift warning；本模块刻意避开该形态，使守卫能真正比对）。env 同名变量可覆盖。S1=观察者：每步校验通过后把该步目标文件存成锚点（原始字节 + sha256）并写旁路台账 ledger.jsonl，**绝不自动还原** —— 失败分支刻意不调用 restoreAnchor。S2=步骤失败时提示「可退回第 N 步」，但仍需人确认。S3=步骤失败自动回滚到上一步完成态（须先裁定 [IMPL-DOC-001] §12.7.4 Q2「自动还原 vs 仅提示」）。接线点：planModeService.executePlanSteps 的步骤边界（step.status=completed 之后、results.push 之前），文件清单复用既有纯函数 inferStepFileTargets；KHY_PLAN_CONTINUOUS 路径刻意不接线（那条路径所有步骤在一次 chat() 返回后被同时标为 completed，逐步锚点会退化成同一份末态快照，是假信息）。"
         },
@@ -1153,13 +1221,13 @@
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js",
         "stage": "S3",
         "stageSince": "2026-12-07",
-        "stageAuthority": "runtime/node/backend/src/services/gateway/autoModelRouting.js 的 KHY_AUTO_MODEL_ROUTE_STAGE 字面常量（env 同名变量可覆盖）",
+        "stageAuthority": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js 的 KHY_AUTO_MODEL_ROUTE_STAGE 字面常量（env 同名变量可覆盖）",
         "previousStage": "S2",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+          "file": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js",
           "constant": "KHY_AUTO_MODEL_ROUTE_STAGE",
           "note": "2026-12-07 升 S3（用户裁决）：modelHealthLedger 双写 (adapter, model) 粒度账本（model_not_found→broken TTL 拉黑、到期 verifyModel 复活；transient 滑动窗口 ≥3 次才短冷却、一次绝不拉黑）仍保留；auto 分支的 rank 头名经 aiGatewayGenerateMethod 的应用分支（另一层闸 routingMode.isApplyEnabled）写入 options.model。候选在排序前额外跳过通道级快失败冷却，并按 requiredContextTokens 剔除装不下当前会话的窗口（未知窗口保留、全装不下保留全池）。2026-12-07 增补两项默认开的 S3 能力：① 软排序（KHY_AUTO_MODEL_SOFT_SCORE）——主键全等时按成功延迟 EWMA、进程内在途数与失败半衰期衰减定先后，冷启动中性、全未知位次不变；② 请求内失败重排（KHY_AUTO_MODEL_RERANK）——剔除本轮失败 (adapter, model) 后按模型级 rank 重排剩余通道，同渠道仅在该渠道此前只发生 model_not_found 时换模型再试，≤2 次/请求。模型 key 统一剥 ::auto/::direct/::bridge 后缀。门控 KHY_AUTO_MODEL_HEALTH_AWARE=off → 池不建、账本不写、逐字节回退旧行为。"
         },
@@ -1167,7 +1235,7 @@
           "observed": 586,
           "target": 200,
           "source": {
-            "script": "scripts/ci/route-replay.js",
+            "script": "core/scripts/ci/route-replay.js",
             "args": ["--json"],
             "key": "evCensus.select"
           },
@@ -1183,7 +1251,7 @@
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/requirementIntakeService.js",
+        "executor": "core/runtime/node/backend/src/services/requirementIntakeService.js",
         "stage": "S1",
         "stageSince": "2026-09-27",
         "samples": {
@@ -1193,7 +1261,7 @@
         },
         "rollback": "KHY_REQUIREMENT_INTAKE 未设置（默认关）→ 聚合层全部短路、注入行为与改前逐字节一致；KHY_REQUIREMENT_ARTIFACT 未设置 → 需求单固化/回灌/对账全关。已落的需求单 .md 保留可读，删 requirements 目录即全清。",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/requirementIntakeService.js",
+          "file": "core/runtime/node/backend/src/services/requirementIntakeService.js",
           "constant": "KHY_REQUIREMENT_INTAKE_STAGE",
           "note": "S1=观察者：aggregate() 只算 route 供状态播报与台账，不改变既有散装注入；S2 收口逻辑已写好但在 aiChatCore 里被 getStage() 阶段判断短路。门控双闸：KHY_REQUIREMENT_INTAKE（聚合）与 KHY_REQUIREMENT_ARTIFACT（制品）相互独立，均可即时关停。"
         }
@@ -1205,7 +1273,7 @@
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/correctionPhraseService.js",
+        "executor": "core/runtime/node/backend/src/services/correctionPhraseService.js",
         "stage": "S1",
         "stageSince": "2026-09-27",
         "samples": {
@@ -1215,7 +1283,7 @@
         },
         "rollback": "KHY_IMAGE_CALIBRATE_HINT=off → 观测整体短路；删除 .khyos/correction_phrase_samples.jsonl 即清全部样本。S1 无注入路径，回滚不涉及行为变更。",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/correctionPhraseCard.js",
+          "file": "core/runtime/node/backend/src/services/correctionPhraseCard.js",
           "constant": "KHY_CALIBRATE_HINT_STAGE",
           "note": "S1 铁律：KHY_CALIBRATE_HINT_STAGE<'S3' 时 effectiveMode() 把 on/inject 档一律收敛为 log——即使 env 写 on 也不注入。升 S3 = 人工裁决翻转该常量并同步本条目 stage/previousStage。"
         }
@@ -1226,24 +1294,24 @@
         "ssot": "docs/10_规范/registry/DOMAIN-DEPS.json",
         "rules": [],
         "_rules_note": "刻意留空：本规则挂在既有门 check:layout（LAYOUT-001）的执行器里，而 LAYOUT-001 是 P1/pr 档、其派生强度为 blocking —— 那是它其余 error 级发现（root-whitelist 等）应有的强度。若把 LAYOUT-001 写进本条 rules，守卫会按 PP-3 判「S1 机制却在阻断」，而真实的 domain-direction 恰恰只记不拦（warning + 基线棘轮，未进 --promote 名单）。与 no-emoji-guard 同一登记手法。",
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-09-28",
         "samples": {
           "observed": 58,
           "target": 200,
           "source": {
-            "script": "scripts/ci/check-repo-layout.js",
+            "script": "core/scripts/ci/check-repo-layout.js",
             "args": [
               "--json"
             ],
             "key": "counts.domain-direction",
             "note": "比对口径是快照 vs 实时：observed 是 2026-09-28 建档快照，实时值变化（合法清理下降 / 新增判据上升）属正常。PP-1/PP-2 一律按实测值判阈值，两个数一起报出、由人确认差异来源；observed 应择机重新快照。"
           },
-          "note": "2026-09-28 建档：domain-direction 规则首次全仓实测 58 处（d3-purity 46 + no-reach-into-archive 12），写入 scripts/ci/repo-layout-baseline.json 的 counts['domain-direction']。S1 语义 = 只记录 + 棘轮：默认 warning，不因存量违规阻断；只有**超出基线**（即新增违规）才升 error。毕业看样本量而非时间（PP-2）：S2 需 ≥50 次真实提示且误报 <10%（判据是解析后的 require 目标是否真属跨域——注释、动态 spec、拓展内自引用均已在排除逻辑内，需人复核首批提示）；S3 需 ≥20 次真实拦截且豁免率 <20%。"
+          "note": "2026-09-28 建档：domain-direction 规则首次全仓实测 58 处（d3-purity 46 + no-reach-into-archive 12），写入 core/scripts/ci/repo-layout-baseline.json 的 counts['domain-direction']。S1 语义 = 只记录 + 棘轮：默认 warning，不因存量违规阻断；只有**超出基线**（即新增违规）才升 error。毕业看样本量而非时间（PP-2）：S2 需 ≥50 次真实提示且误报 <10%（判据是解析后的 require 目标是否真属跨域——注释、动态 spec、拓展内自引用均已在排除逻辑内，需人复核首批提示）；S3 需 ≥20 次真实拦截且豁免率 <20%。"
         },
-        "rollback": "纯配置回滚，PP-4 合规：把 id 从 scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用；或删 DOMAIN-DEPS.json 的 enforced[] 条目收敛判据范围（守卫无判据时按「不 fail-open」亮 error，故停用走前一种）；基线只降不升，上调基线需人工显式改 json 并留原因。",
-        "stageAuthority": "scripts/ci/check-repo-layout.js：本机制没有独立 STAGE 常量，阶段语义由三处代码事实共同决定 —— ①finding.severity='warning'；②id 在 BASELINE_IDS 内（只降不升的棘轮）；③未列入 CI 的 --promote 名单。三者任一改变即升档，故不登记 executorStage.constant（登记表里的 stage 是这三处事实的镜像说明，不是第二真源）。",
+        "rollback": "纯配置回滚，PP-4 合规：把 id 从 core/scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用；或删 DOMAIN-DEPS.json 的 enforced[] 条目收敛判据范围（守卫无判据时按「不 fail-open」亮 error，故停用走前一种）；基线只降不升，上调基线需人工显式改 json 并留原因。",
+        "stageAuthority": "core/scripts/ci/check-repo-layout.js：本机制没有独立 STAGE 常量，阶段语义由三处代码事实共同决定 —— ①finding.severity='warning'；②id 在 BASELINE_IDS 内（只降不升的棘轮）；③未列入 CI 的 --promote 名单。三者任一改变即升档，故不登记 executorStage.constant（登记表里的 stage 是这三处事实的镜像说明，不是第二真源）。",
         "blockedBy": []
       },
       {
@@ -1252,24 +1320,24 @@
         "ssot": "判据与范围：docs/11_报告/RESEARCH/[RESEARCH-018] 5-3-1架构符合性调研与迁移设计-2026-09-28.md §2.3（功能单元模板）/§4 C-4；扫描范围取 docs/10_规范/registry/DOMAIN-DEPS.json 的 domains.D2.roots，守卫内不另列目录清单",
         "rules": [],
         "_rules_note": "刻意留空，与 domain-direction-guard 同一登记手法：规则挂在既有门 check:layout（LAYOUT-001，P1/pr 档、派生强度 blocking）的执行器里，那是该门其余 error 级发现应有的强度；把 LAYOUT-001 写进本条 rules 会被 PP-3 误判为「S1 机制却在阻断」，而本机制只记不拦（warning + 基线棘轮，未进 --promote 名单）。",
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-09-28",
         "samples": {
           "observed": 653,
           "target": 200,
           "source": {
-            "script": "scripts/ci/check-repo-layout.js",
+            "script": "core/scripts/ci/check-repo-layout.js",
             "args": [
               "--json"
             ],
             "key": "counts.functional-unit",
             "note": "比对口径是快照 vs 实时：observed 是 2026-09-28 建档快照，实时值变化（合法清理下降 / 新增判据上升）属正常。PP-1/PP-2 一律按实测值判阈值，两个数一起报出、由人确认差异来源；observed 应择机重新快照。"
           },
-          "note": "2026-09-28 建档：首次全仓实测 653 = test-colocated 622 + readme-missing 31（D2 内 31 个上下文目录、622 个源文件、共置测试 0 份、单元 README 0 份），写入 scripts/ci/repo-layout-baseline.json 的 counts['functional-unit']。S1 语义 = 只记录 + 棘轮：默认 warning、存量不阻断，只有**超出基线**（新增无测试的源文件）才升 error。毕业看样本量而非时间（PP-2）：S2 需 ≥50 次真实提示且误报 <10%，而本机制的误报风险不在扫描器而在**口径**——「同名同目录」刻意不认 tests/ 下的既有同名测试（§2.3 原话「与源同目录」），也不判 README 内容是否空洞、测试是否有效（存在性判据），这两条须人复核后才谈升档；S3 需 ≥20 次真实拦截且豁免率 <20%。"
+          "note": "2026-09-28 建档：首次全仓实测 653 = test-colocated 622 + readme-missing 31（D2 内 31 个上下文目录、622 个源文件、共置测试 0 份、单元 README 0 份），写入 core/scripts/ci/repo-layout-baseline.json 的 counts['functional-unit']。S1 语义 = 只记录 + 棘轮：默认 warning、存量不阻断，只有**超出基线**（新增无测试的源文件）才升 error。毕业看样本量而非时间（PP-2）：S2 需 ≥50 次真实提示且误报 <10%，而本机制的误报风险不在扫描器而在**口径**——「同名同目录」刻意不认 tests/ 下的既有同名测试（§2.3 原话「与源同目录」），也不判 README 内容是否空洞、测试是否有效（存在性判据），这两条须人复核后才谈升档；S3 需 ≥20 次真实拦截且豁免率 <20%。"
         },
-        "rollback": "纯配置回滚，PP-4 合规：把 functional-unit 从 scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用（不动 DOMAIN-DEPS.json，那里 D2 声明还服务于 domain-direction）；或删 DOMAIN-DEPS.json 的 domains.D2 让规则回到「无从判起」的静默档。基线只降不升，上调需人工显式改 json 并留原因。",
-        "stageAuthority": "scripts/ci/check-repo-layout.js：同 domain-direction-guard，无独立 STAGE 常量，阶段语义由 ①finding.severity='warning' ②id 在 BASELINE_IDS 内 ③不在 CI 的 --promote 名单 三处代码事实共同决定，任一改变即升档；故不登记 executorStage.constant。",
+        "rollback": "纯配置回滚，PP-4 合规：把 functional-unit 从 core/scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用（不动 DOMAIN-DEPS.json，那里 D2 声明还服务于 domain-direction）；或删 DOMAIN-DEPS.json 的 domains.D2 让规则回到「无从判起」的静默档。基线只降不升，上调需人工显式改 json 并留原因。",
+        "stageAuthority": "core/scripts/ci/check-repo-layout.js：同 domain-direction-guard，无独立 STAGE 常量，阶段语义由 ①finding.severity='warning' ②id 在 BASELINE_IDS 内 ③不在 CI 的 --promote 名单 三处代码事实共同决定，任一改变即升档；故不登记 executorStage.constant。",
         "blockedBy": []
       },
       {
@@ -1278,24 +1346,24 @@
         "ssot": "判据：docs/11_报告/RESEARCH/[RESEARCH-018] 5-3-1架构符合性调研与迁移设计-2026-09-28.md §4 C-5（核心域内新文件必须带 lifecycle: staged→stable 记录）与 §3 P5（晋级判据 = 有测试 + 有 README + fan-in 声明）；扫描范围、缓冲区路径、manifest 文件名与 stage 枚举全部取 docs/10_规范/registry/DOMAIN-DEPS.json 的 _entry_buffer 块，守卫内不另列目录清单，也不新建第二份登记表",
         "rules": [],
         "_rules_note": "刻意留空，与 functional-unit-guard 同一登记手法：规则挂在既有门 check:layout（LAYOUT-001，P1/pr 档、派生强度 blocking）的执行器里；把 LAYOUT-001 写进本条 rules 会被 PP-3 误判为「S1 机制却在阻断」，而本机制对开发者的代码只记不拦（warning + 基线棘轮，未进 --promote 名单）。唯一的例外是 entry-buffer 的「无扫描源」error：它拦的是**登记表自身的接线错误**（声明了 _entry_buffer，但 coreDomains 在本表里落不到任何存在的 roots），此时规则静默等于「机制看起来在跑、实际一个文件都没看」——同一红线是规则 10 A2-7「权限判定失败禁止静默降级为放行」。它不判任何产品改动，故不构成 PP-3 意义上的 S1 阻断。",
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-09-28",
         "samples": {
           "observed": 2667,
           "target": 200,
           "source": {
-            "script": "scripts/ci/check-repo-layout.js",
+            "script": "core/scripts/ci/check-repo-layout.js",
             "args": [
               "--json"
             ],
             "key": "counts.entry-buffer",
             "note": "比对口径是快照 vs 实时：observed 是 2026-09-28 建档快照，实时值变化（合法清理下降 / 新增判据上升）属正常。PP-1/PP-2 一律按实测值判阈值，两个数一起报出、由人确认差异来源；observed 应择机重新快照。"
           },
-          "note": "2026-09-28 建档：首次全仓实测核心域（_entry_buffer.coreDomains = D1/D2/D3 的 roots，去重后）共 2669 个源文件，其中 2 个已有可用记录（runtime/node/backend/src/services/domain/onboarding/onboarding/{onboardingPlan,safetyNotice}.js，本批次首例补齐），其余 2667 个 manifest-missing，写入 scripts/ci/repo-layout-baseline.json 的 counts['entry-buffer']。S1 语义 = 只记录 + 棘轮：默认 warning，只有**超出基线**才升 error。毕业看样本量而非时间（PP-2），但本机制的口径风险比 functional-unit 更硬：计数单位是**源文件数**，删文件也会让计数下降——那种下降不是晋级，S2 前必须逐单元复核降幅来源，否则棘轮会把「拆除」误记为「改善」。缓冲区「不可被运行时代码 require」这一性质不在本机制内新造判据，由 DOMAIN-DEPS.json 已强制的 no-reach-into-archive 边免费保证（缓冲区的第二层轴向按 §2.2 就是生命周期阶段，故落在 scripts/ 下）。晋级动作（git mv 出缓冲区）在第 0 步 .git 重建闭合前不可执行。"
+          "note": "2026-09-28 建档：首次全仓实测核心域（_entry_buffer.coreDomains = D1/D2/D3 的 roots，去重后）共 2669 个源文件，其中 2 个已有可用记录（runtime/node/backend/src/services/domain/onboarding/onboarding/{onboardingPlan,safetyNotice}.js，本批次首例补齐），其余 2667 个 manifest-missing，写入 core/scripts/ci/repo-layout-baseline.json 的 counts['entry-buffer']。S1 语义 = 只记录 + 棘轮：默认 warning，只有**超出基线**才升 error。毕业看样本量而非时间（PP-2），但本机制的口径风险比 functional-unit 更硬：计数单位是**源文件数**，删文件也会让计数下降——那种下降不是晋级，S2 前必须逐单元复核降幅来源，否则棘轮会把「拆除」误记为「改善」。缓冲区「不可被运行时代码 require」这一性质不在本机制内新造判据，由 DOMAIN-DEPS.json 已强制的 no-reach-into-archive 边免费保证（缓冲区的第二层轴向按 §2.2 就是生命周期阶段，故落在 scripts/ 下）。晋级动作（git mv 出缓冲区）在第 0 步 .git 重建闭合前不可执行。"
         },
-        "rollback": "纯配置回滚，PP-4 合规：把 entry-buffer 从 scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用；或删 DOMAIN-DEPS.json 的 _entry_buffer 块——守卫对「未采纳本机制的仓库」刻意静默，删块即逐字节回到今日行为。本批次新增的文件面（scripts/quarantine/README.md、onboarding 单元的 khy.module.json 与 README.md、两份共置测试）都是纯新增，删除即撤回，不动任何既有文件；唯一被改动的既有逻辑是 onboardingPlan.js 里两处 Symbol/BigInt 加固（那是契约测试查出的真实缺陷修复，不属本机制）。基线只降不升，上调需人工显式改 json 并留原因。",
-        "stageAuthority": "scripts/ci/check-repo-layout.js：同 functional-unit-guard，无独立 STAGE 常量，阶段语义由 ①finding.severity='warning' ②id 在 BASELINE_IDS 内 ③不在 CI 的 --promote 名单 三处代码事实共同决定，任一改变即升档；故不登记 executorStage.constant。",
+        "rollback": "纯配置回滚，PP-4 合规：把 entry-buffer 从 core/scripts/ci/check-repo-layout.js 的 BASELINE_IDS/ALL_FINDING_IDS 摘掉即整体停用；或删 DOMAIN-DEPS.json 的 _entry_buffer 块——守卫对「未采纳本机制的仓库」刻意静默，删块即逐字节回到今日行为。本批次新增的文件面（core/scripts/quarantine/README.md、onboarding 单元的 khy.module.json 与 README.md、两份共置测试）都是纯新增，删除即撤回，不动任何既有文件；唯一被改动的既有逻辑是 onboardingPlan.js 里两处 Symbol/BigInt 加固（那是契约测试查出的真实缺陷修复，不属本机制）。基线只降不升，上调需人工显式改 json 并留原因。",
+        "stageAuthority": "core/scripts/ci/check-repo-layout.js：同 functional-unit-guard，无独立 STAGE 常量，阶段语义由 ①finding.severity='warning' ②id 在 BASELINE_IDS 内 ③不在 CI 的 --promote 名单 三处代码事实共同决定，任一改变即升档；故不登记 executorStage.constant。",
         "blockedBy": []
       },
       {
@@ -1303,13 +1371,13 @@
         "name": "终端与生成物面无彩色 emoji / 首字头像守卫（用户裁决 2026-09-28）",
         "ssot": "无独立设计文档：裁决原话「除了生成物用户明确说明需要 emojo 外不得使用 emojo 和首字做头像或标记」与三条口径（只禁彩色 emoji / 含 khyquant 全仓 / 加守卫 S1 观察者档）记录在执行器源码头部注释里，本条目是它的登记镜像",
         "rules": [],
-        "executor": "scripts/ci/check-no-emoji.js",
+        "executor": "core/scripts/ci/check-no-emoji.js",
         "stage": "S1",
         "stageSince": "2026-09-28",
-        "stageAuthority": "scripts/ci/check-no-emoji.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-no-emoji.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-no-emoji.js",
+          "file": "core/scripts/ci/check-no-emoji.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 时 severityFor() 把三条判据一律压成 warning 且 main() 恒 exit 0，只记录不拦截（PP-3）。升 S3 后 colored-emoji / escaped-emoji 才派生 error 参与放行，initial-as-avatar 因是启发式恒为 warning。升阶是人的决定，守卫不代劳。"
         },
@@ -1323,21 +1391,21 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "纯新增只读度量器，PP-4 合规：删 scripts/ci/check-no-emoji.js + package.json 的 check:no-emoji 脚本 + 本登记条目即整体停用，不依赖未提交代码。已清掉的 emoji 与已加的行内 khy-allow-no-emoji 抑制注释属另一改动集，可单独 git revert。",
+        "rollback": "纯新增只读度量器，PP-4 合规：删 core/scripts/ci/check-no-emoji.js + package.json 的 check:no-emoji 脚本 + 本登记条目即整体停用，不依赖未提交代码。已清掉的 emoji 与已加的行内 khy-allow-no-emoji 抑制注释属另一改动集，可单独 git revert。",
         "blockedBy": []
       },
       {
         "id": "skill-metadata-guard",
         "name": "技能元数据纪律守卫（SKILL.md frontmatter 必填/枚举 + 目录级 catalog 结构）",
-        "ssot": "无独立设计文档：约定（必填集 = skillLoader.validateSkill 六项 + risk_level/status、catalog 结构）记录在执行器源码头部注释与 runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json 里，需求出处是 works/data/khy/feedback/desirecore-impl/requirement-5q.md 的 L4 条；本条目是它的登记镜像",
+        "ssot": "无独立设计文档：约定（必填集 = skillLoader.validateSkill 六项 + risk_level/status、catalog 结构）记录在执行器源码头部注释与 core/runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json 里，需求出处是 works/data/khy/feedback/desirecore-impl/requirement-5q.md 的 L4 条；本条目是它的登记镜像",
         "rules": [],
-        "executor": "scripts/ci/check-skill-metadata.js",
+        "executor": "core/scripts/ci/check-skill-metadata.js",
         "stage": "S1",
         "stageSince": "2026-11-26",
-        "stageAuthority": "scripts/ci/check-skill-metadata.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-skill-metadata.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-skill-metadata.js",
+          "file": "core/scripts/ci/check-skill-metadata.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 时 severityFor() 把六条判据一律压成 warning 且 main() 恒 exit 0，只记录不拦截（PP-3）；升 S3 后才派生 error ——「删一个必填 frontmatter 字段就退出码 1」是 S3 的行为，不是现在的行为。升阶是人的决定，守卫不代劳。"
         },
@@ -1351,7 +1419,7 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "纯新增只读度量器，PP-4 合规：删 scripts/ci/check-skill-metadata.js + scripts/tests/check-skill-metadata.test.js + runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json + package.json 的 check:skill-metadata 一族脚本 + 本登记条目即整体停用，不依赖未提交代码。存量 12 条 warning 是既有 SKILL.md 缺两个字段的读数，不是本次写入的数据，无需回滚。",
+        "rollback": "纯新增只读度量器，PP-4 合规：删 core/scripts/ci/check-skill-metadata.js + core/scripts/tests/check-skill-metadata.test.js + core/runtime/node/backend/src/skills/schemas/catalog-metadata.v1.schema.json + package.json 的 check:skill-metadata 一族脚本 + 本登记条目即整体停用，不依赖未提交代码。存量 12 条 warning 是既有 SKILL.md 缺两个字段的读数，不是本次写入的数据，无需回滚。",
         "blockedBy": []
       },
       {
@@ -1361,13 +1429,13 @@
         "rules": [
           "RUNTIME-011"
         ],
-        "executor": "scripts/ci/check-tui-cadence.js",
+        "executor": "core/scripts/ci/check-tui-cadence.js",
         "stage": "S1",
         "stageSince": "2026-09-29",
-        "stageAuthority": "scripts/ci/check-tui-cadence.js 的 STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-tui-cadence.js 的 STAGE 常量",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-tui-cadence.js",
+          "file": "core/scripts/ci/check-tui-cadence.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码里（STAGE='S1'）。S1 恒 exit 0、只记录不阻断（PP-3）：九条判据全部输出 finding，但 severityFor() 按 CRITERIA 表在 S1 只派生 warning / info。升 S3 后 R1/R2 违规（cadence-drift / fallback-drift / binding-orphan / spec-unreadable / fallback-unreadable）与 R3 正向缺口（unbound-spec）派生 error 参与放行；cadence-drift-known / fallback-drift-known（已裁决保留）与 unbound-impl（R3 反向缺口未立判据）恒为 info，不随升阶变化。升阶只改这一个常量，不需改接线。"
         },
@@ -1381,7 +1449,7 @@
             "note": "S2 的提示样本从升 S2 后开始计数。"
           }
         },
-        "rollback": "把 RULES-REGISTRY.json 里 RUNTIME-011 的 exec 摘掉（回到 gate=manual 人工评审），或改 check-tui-cadence.js 的 STAGE 常量回 S1（纯配置，PP-4 合规，不依赖未提交代码）。本守卫是纯只读度量器：删 scripts/ci/check-tui-cadence.js + scripts/lib/tuiCadenceGuard.js + scripts/tests/check-tui-cadence.test.js + package.json 的 check:tui-cadence 别名 + 本登记条目即整体停用。⚠ 前提：ssot 文档 [DESIGN-PERF-004] 必须与本条目**同批提交**（登记时它仍是 ?? 未跟踪状态），否则新克隆的检出会因 TOOLING-007 双向可达失败而变红。",
+        "rollback": "把 RULES-REGISTRY.json 里 RUNTIME-011 的 exec 摘掉（回到 gate=manual 人工评审），或改 check-tui-cadence.js 的 STAGE 常量回 S1（纯配置，PP-4 合规，不依赖未提交代码）。本守卫是纯只读度量器：删 core/scripts/ci/check-tui-cadence.js + core/scripts/lib/tuiCadenceGuard.js + core/scripts/tests/check-tui-cadence.test.js + package.json 的 check:tui-cadence 别名 + 本登记条目即整体停用。⚠ 前提：ssot 文档 [DESIGN-PERF-004] 必须与本条目**同批提交**（登记时它仍是 ?? 未跟踪状态），否则新克隆的检出会因 TOOLING-007 双向可达失败而变红。",
         "blockedBy": []
       },
       {
@@ -1389,7 +1457,7 @@
         "name": "根级实体封闭清单（每个根项登记 category/reason/reviewBy，未登记即记录）",
         "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.md",
         "rules": [],
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-10-02",
         "stageAuthority": "无 RULES-REGISTRY 规则条目 ⇒ gateStrength 无法派生 blocking 强度；判据为 warning/观察者打印，不阻断",
@@ -1407,7 +1475,7 @@
         "name": "规则 paths glob 首段悬空检测（规则作用域指向已消失顶层即记录）",
         "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.md",
         "rules": [],
-        "executor": "scripts/ci/check-rules-registry.js",
+        "executor": "core/scripts/ci/check-rules-registry.js",
         "stage": "S1",
         "stageSince": "2026-10-02",
         "stageAuthority": "无 RULES-REGISTRY 规则条目 ⇒ gateStrength 无法派生 blocking 强度；判据为 warning/观察者打印，不阻断",
@@ -1425,7 +1493,7 @@
         "name": "地板棘轮拆行 layout.floor-closed-set（根上非域项数，终局档位 10）",
         "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-008] 目录层级重设计执行路线图.md",
         "rules": [],
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-10-02",
         "stageAuthority": "无 RULES-REGISTRY 规则条目 ⇒ gateStrength 无法派生 blocking 强度；判据为 warning/观察者打印，不阻断",
@@ -1445,13 +1513,13 @@
         "rules": [
           "RUNTIME-012"
         ],
-        "executor": "scripts/ci/check-toplevel-side-effects.js",
+        "executor": "core/scripts/ci/check-toplevel-side-effects.js",
         "stage": "S1",
         "stageSince": "2026-10-04",
         "stageAuthority": "see executorStage",
         "previousStage": "",
         "executorStage": {
-          "file": "scripts/ci/check-toplevel-side-effects.js",
+          "file": "core/scripts/ci/check-toplevel-side-effects.js",
           "constant": "STAGE",
           "note": "阶段权威在执行器源码的字面常量 STAGE（当前 S1）。check-rollout-stage.js 会比对两者，漂移即报错。S1 语义 = 只记录不阻断（gate=commit + severity=advisory）。"
         },
@@ -1460,21 +1528,21 @@
           "target": 200,
           "note": "2026-10-04 接线。存量 4 条命中经逐条核验全部为「入口脚本」或「刻意 eager」，已登记 KNOWN_TOPLEVEL_SIDE_EFFECTS 降为 info ⇒ S1 baseline = 0 error / 0 warning / 9 info（4 已知 + 5 盲区盘点）。观察期自 0 起算，累计 ≥200 条真实新命中前不升阶。"
         },
-        "rollback": "删本条目 + 删 RULES-REGISTRY 的 RUNTIME-012 + 删 package.json 的 check:toplevel-side-effects 别名 + 删 scripts/ci/check-toplevel-side-effects.js 与 scripts/lib/toplevelSideEffectGuard.js（git revert 本次提交）",
+        "rollback": "删本条目 + 删 RULES-REGISTRY 的 RUNTIME-012 + 删 package.json 的 check:toplevel-side-effects 别名 + 删 core/scripts/ci/check-toplevel-side-effects.js 与 core/scripts/lib/toplevelSideEffectGuard.js（git revert 本次提交）",
         "blockedBy": []
       },
       {
         "id": "confidence-calibration",
         "name": "确信度校准（开口前先判「我到底知不知道」；零工具纯问答的笃定断言与自称核验观察）",
-        "ssot": "无独立设计文档：缺陷陈述与两半接线记录在执行器源码头部注释里（runtime/node/backend/src/services/confidenceCalibration.js），本条目是它的登记镜像；边界真源：claimReconciler（动作族词库）/answerVerifier（同一接缝对账）/claimNegation（否定判定）为复用来源，本机制不另立词表",
+        "ssot": "无独立设计文档：缺陷陈述与两半接线记录在执行器源码头部注释里（core/runtime/node/backend/src/services/confidenceCalibration.js），本条目是它的登记镜像；边界真源：claimReconciler（动作族词库）/answerVerifier（同一接缝对账）/claimNegation（否定判定）为复用来源，本机制不另立词表",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/confidenceCalibration.js",
+        "executor": "core/runtime/node/backend/src/services/confidenceCalibration.js",
         "stage": "S1",
         "stageSince": "2026-10-13",
-        "stageAuthority": "runtime/node/backend/src/services/confidenceCalibration.js 的 KHY_CONFIDENCE_CALIBRATION_STAGE 字面常量（env 同名变量可覆盖）",
+        "stageAuthority": "core/runtime/node/backend/src/services/confidenceCalibration.js 的 KHY_CONFIDENCE_CALIBRATION_STAGE 字面常量（env 同名变量可覆盖）",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/confidenceCalibration.js",
+          "file": "core/runtime/node/backend/src/services/confidenceCalibration.js",
           "constant": "KHY_CONFIDENCE_CALIBRATION_STAGE",
           "note": "S1=观察者：harness 收尾对最终回复做确定性扫描，样本落 <dataHome>/ruleguard/confidence-observations.jsonl，不改写回复、不阻断交付。两个 finding 类各有边界：unbacked_certainty 是启发式（零工具轮 + 强笃定措辞 + 非反问式收尾 + 实质长度下限——中文主导回复 40 非空白字符、其余 120）；unbacked_verification_claim 确定性成立的前提是「本轮工具日志为空且 loopResult.conversationMessages 无工具活动痕迹」（跨轮真实引用不误报）。命中 claimReconciler.CLAIM_FAMILIES 六族的文本已由 answerVerifier 在同一接缝用户可见地纠错，本观察器按 ±40 字窗口跳过、不重复计量（read/check 系自称是词库盲区，即本机制的增量）。观察器扫描的 finalResponse 是 answerVerifier 追加纠错注记之后的文本，故两条 finding 与 answerVerifier 命中类可能有交叠（样本按含注记文本计数）。S2/S3 升级路径留待升档时实现——当前代码里刻意不存在任何按阶段改变行为的路径。门控 KHY_CONFIDENCE_CALIBRATION=off → 提示词与观察器逐字节回退（require 仍发生，叶子零顶层副作用）。"
         },
@@ -1489,12 +1557,12 @@
       {
         "id": "clue-vault",
         "name": "线索保全（压缩/归档/断点前确定性抽取「丢了会出错」线索并回流）",
-        "ssot": "runtime/node/backend/src/services/clueVault.js",
+        "ssot": "core/runtime/node/backend/src/services/clueVault.js",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/clueVault.js",
+        "executor": "core/runtime/node/backend/src/services/clueVault.js",
         "stage": "S1",
         "stageSince": "2026-10-13",
-        "stageAuthority": "runtime/node/backend/src/services/clueVault.js 的 KHY_CLUE_VAULT_STAGE 字面常量（env 同名变量可覆盖）",
+        "stageAuthority": "core/runtime/node/backend/src/services/clueVault.js 的 KHY_CLUE_VAULT_STAGE 字面常量（env 同名变量可覆盖）",
         "previousStage": "",
         "samples": {
           "observed": 0,
@@ -1503,7 +1571,7 @@
         },
         "rollback": "KHY_CLUE_VAULT=off → 四处注入全部返空/不加段，摘要提示、增量提示、cycle boundary briefing 与 checkpoint contextSummary 逐字节回退（clueVault.test.js 以不可变基线 889920fe 版 contextCompressor 做逐字节对照锁死）；已写入 boulder contextSummary 的台账随 24h TTL 过期（boulderState.js TTL_MS），不删任何既有字段。",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/clueVault.js",
+          "file": "core/runtime/node/backend/src/services/clueVault.js",
           "constant": "KHY_CLUE_VAULT_STAGE",
           "note": "S1=观察者：四处接缝全部只增不改——不调 splitIndex、不接 adjustSplitForPins（该函数至今零调用方），不改任何既有字段；S2 才允许把判据接入压缩决策（split 调整），S3 才允许 pin 强制，每次升阶须人工裁决（PP-6 一次一阶）。"
         }
@@ -1511,9 +1579,9 @@
       {
         "id": "deferred-recall-index",
         "name": "延迟工具召回词表注入（自审 #4 残余面:召回不到）",
-        "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-012] 工具延迟加载.md（协议侧）+ 叶子自述 runtime/node/backend/src/services/tool/deferredRecallIndex.js（词表面）",
+        "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-012] 工具延迟加载.md（协议侧）+ 叶子自述 core/runtime/node/backend/src/services/tool/deferredRecallIndex.js（词表面）",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/tool/deferredRecallIndex.js",
+        "executor": "core/runtime/node/backend/src/services/tool/deferredRecallIndex.js",
         "stage": "S1",
         "stageSince": "2026-10-13",
         "samples": {
@@ -1524,7 +1592,7 @@
         "rollback": "KHY_TOOL_RECALL_INDEX=0 → 叶子返历史裸名清单（接缝逐字节回退，字节已由 tests/services/deferredRecallIndex.test.js 锁死）",
         "blockedBy": [],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/tool/deferredRecallIndex.js",
+          "file": "core/runtime/node/backend/src/services/tool/deferredRecallIndex.js",
           "constant": "KHY_TOOL_RECALL_INDEX_STAGE",
           "note": "S1 铁律：只加词、不拦截。check-rollout-stage.js 读源码比对登记阶段与代码阻断语义是否漂移。"
         }
@@ -1532,15 +1600,15 @@
       {
         "id": "doc-vs-measured",
         "name": "「文档 vs 实测」纪律注入 + 结论期文档引述观察器（S1 只记录）",
-        "ssot": "runtime/node/backend/src/services/docVsMeasuredPolicy.js（语义真源在代码内 docblock）",
+        "ssot": "core/runtime/node/backend/src/services/docVsMeasuredPolicy.js（语义真源在代码内 docblock）",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/docVsMeasuredPolicy.js",
+        "executor": "core/runtime/node/backend/src/services/docVsMeasuredPolicy.js",
         "stage": "S1",
         "stageSince": "2026-10-13",
         "stageAuthority": "see executorStage",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/docVsMeasuredPolicy.js",
+          "file": "core/runtime/node/backend/src/services/docVsMeasuredPolicy.js",
           "constant": "STAGE",
           "note": "阶段权威在本叶子的字面常量 STAGE（当前 S1）。S1 语义 = 只记录不阻断：结论期观察器只写观察记录（既有 toolLoopJournal，event 'doc-grounding'，KHY_LOOP_JOURNAL 默认开；KHY_LOOP_DEBUG 开时叠 breadcrumb），无 nudge/continue；提示词注入本身不阻断任何流程。"
         },
@@ -1550,21 +1618,21 @@
           "note": "2026-10-13 接线。样本来自 toolUseLoopCore 零工具调用收尾时的 doc-grounding 观察记录，落既有 toolLoopJournal（getDataDir('toolLoop')/loop-<runId>.jsonl，KHY_LOOP_JOURNAL 默认开；关则该 run 无样本），breadcrumb 为叠加诊断通道（KHY_LOOP_DEBUG 开时才落文件）。累计 ≥200 条且无误报解释不了前不升阶。"
         },
         "sisterMechanisms": "confidence-calibration（services/confidenceCalibration.js；同期接线、同为 S1 观察器；其收尾观察器在 agenticHarnessService.js:1202-1235，其 A 层注入按其叶子契约走 selfProfile 接缝）。判据不重叠（说话方式 vs 引述路径）、档位一一对应；若其条目后登，请在彼处回引 doc-vs-measured（两条目互引）。",
-        "rollback": "删本条目 + 回退 selfProfile 注入块与 toolUseLoopCore 观察块 + 删 runtime/node/backend/src/services/docVsMeasuredPolicy.js 与 tests/services/docVsMeasuredPolicy.test.js + 回退 flagRegistry 的 KHY_DOC_VS_MEASURED 与 selfAuditRegistry 的 #8 条目（git revert 本次提交）",
+        "rollback": "删本条目 + 回退 selfProfile 注入块与 toolUseLoopCore 观察块 + 删 core/runtime/node/backend/src/services/docVsMeasuredPolicy.js 与 tests/services/docVsMeasuredPolicy.test.js + 回退 flagRegistry 的 KHY_DOC_VS_MEASURED 与 selfAuditRegistry 的 #8 条目（git revert 本次提交）",
         "blockedBy": []
       },
       {
         "id": "tool-loop-drift",
         "name": "执行漂移读数（轮首/收尾确定性观察；S1 只记录）",
-        "ssot": "runtime/node/backend/src/services/tool/executionDriftPolicy.js（语义真源在代码内 docblock）",
+        "ssot": "core/runtime/node/backend/src/services/tool/executionDriftPolicy.js（语义真源在代码内 docblock）",
         "rules": [],
-        "executor": "runtime/node/backend/src/services/tool/executionDriftPolicy.js",
+        "executor": "core/runtime/node/backend/src/services/tool/executionDriftPolicy.js",
         "stage": "S1",
         "stageSince": "2026-11-04",
         "stageAuthority": "see executorStage",
         "previousStage": "",
         "executorStage": {
-          "file": "runtime/node/backend/src/services/tool/executionDriftPolicy.js",
+          "file": "core/runtime/node/backend/src/services/tool/executionDriftPolicy.js",
           "constant": "STAGE",
           "note": "阶段权威在本叶子的字面常量 STAGE（当前 S1）。S1 语义 = 只记录不阻断：轮首 observeRound 与收尾 observeConclusion 只写 toolLoopJournal（event 'exec-drift'，KHY_LOOP_JOURNAL 默认开），无 nudge / continue / 输出改写。"
         },
@@ -1574,7 +1642,7 @@
           "note": "2026-11-04 接线。样本来自 toolUseLoopCore 轮首与零工具收尾两处观察，落 getDataDir('toolLoop')/loop-<runId>.jsonl（KHY_LOOP_JOURNAL 默认开；关则该 run 无样本）。累计 ≥200 条且无误报解释不了前不升阶。"
         },
         "sisterMechanisms": "doc-vs-measured（同一落盘通道、同为 S1 观察器；判据不重叠：引述路径 vs 动作锚点）；tool-loop-detector（判原地打转，本机制判脱离本轮请求锚点）；dev-course-monitor（看改动节奏并注入航向提示，本机制只看动作与原始请求锚点的关系且只记录）。",
-        "rollback": "删本条目 + 回退 toolUseLoopCore 的两处观察块 + 删 runtime/node/backend/src/services/tool/executionDriftPolicy.js 与 tests/services/executionDriftPolicy.test.js + 回退 flagRegistry 的 KHY_EXEC_DRIFT（git revert 本次提交）",
+        "rollback": "删本条目 + 回退 toolUseLoopCore 的两处观察块 + 删 core/runtime/node/backend/src/services/tool/executionDriftPolicy.js 与 tests/services/executionDriftPolicy.test.js + 回退 flagRegistry 的 KHY_EXEC_DRIFT（git revert 本次提交）",
         "blockedBy": []
       },
       {
@@ -1582,16 +1650,16 @@
         "stage": "S1",
         "previousStage": null,
         "owner": "governance-team",
-        "script": "scripts/ci/check-doc-drift.js",
+        "script": "core/scripts/ci/check-doc-drift.js",
         "rule": "DOCS-005",
         "samples": {
           "observed": 0,
           "note": "S1 观察者，样本量按 events 计；毕业看样本不看时间（PP-2）"
         },
-        "rollback": "从 RULES-OWNERSHIP/FEATURE-OWNERSHIP 摘除 mechanisms 条目 + 摘除 RULES-REGISTRY 的 DOCS-005 条目 + 删除 package.json 的 check:doc-drift* 三个别名 + 删除 scripts/ci/check-doc-drift.js。全部为删除，无数据损失。",
+        "rollback": "从 RULES-OWNERSHIP/FEATURE-OWNERSHIP 摘除 mechanisms 条目 + 摘除 RULES-REGISTRY 的 DOCS-005 条目 + 删除 package.json 的 check:doc-drift* 三个别名 + 删除 core/scripts/ci/check-doc-drift.js。全部为删除，无数据损失。",
         "executorStage": {
           "constant": "STAGE",
-          "file": "scripts/ci/check-doc-drift.js",
+          "file": "core/scripts/ci/check-doc-drift.js",
           "note": "阶段权威在执行器 STAGE 常量；登记表只是镜像，漂移即报 authority-drift。"
         }
       },
@@ -1600,16 +1668,16 @@
         "stage": "S1",
         "previousStage": null,
         "owner": "governance-team",
-        "script": "scripts/ci/check-doc-claims.js",
+        "script": "core/scripts/ci/check-doc-claims.js",
         "rule": "DOCS-006",
         "samples": {
           "observed": 9,
           "note": "首轮 9 条端点主张无实现，已逐条人工核实 9/9 为真漂移"
         },
-        "rollback": "摘除 FEATURE-OWNERSHIP 的 doc-claims-guard 条目 + 摘除 RULES-REGISTRY 的 DOCS-006 条目 + 删除 package.json 的 check:doc-claims* 别名 + 删除 scripts/ci/check-doc-claims.js + 删除规范文档。全部为删除，无数据损失。",
+        "rollback": "摘除 FEATURE-OWNERSHIP 的 doc-claims-guard 条目 + 摘除 RULES-REGISTRY 的 DOCS-006 条目 + 删除 package.json 的 check:doc-claims* 别名 + 删除 core/scripts/ci/check-doc-claims.js + 删除规范文档。全部为删除，无数据损失。",
         "executorStage": {
           "constant": "STAGE",
-          "file": "scripts/ci/check-doc-claims.js"
+          "file": "core/scripts/ci/check-doc-claims.js"
         }
       },
       {
@@ -1617,16 +1685,16 @@
         "stage": "S1",
         "previousStage": null,
         "owner": "governance-team",
-        "script": "scripts/ci/check-doc-numbers.js",
+        "script": "core/scripts/ci/check-doc-numbers.js",
         "rule": "DOCS-007",
         "samples": {
           "observed": 10,
           "note": "首轮 10 处不符，已逐条人工核实 10/10 为真漂移并全部修正"
         },
-        "rollback": "摘除 FEATURE-OWNERSHIP 的 doc-numbers-guard 条目 + 摘除 RULES-REGISTRY 的 DOCS-007 条目 + 删除 package.json 的 check:doc-numbers* 别名 + 删除 scripts/ci/check-doc-numbers.js + 删除规范文档。全部为删除，无数据损失。",
+        "rollback": "摘除 FEATURE-OWNERSHIP 的 doc-numbers-guard 条目 + 摘除 RULES-REGISTRY 的 DOCS-007 条目 + 删除 package.json 的 check:doc-numbers* 别名 + 删除 core/scripts/ci/check-doc-numbers.js + 删除规范文档。全部为删除，无数据损失。",
         "executorStage": {
           "constant": "STAGE",
-          "file": "scripts/ci/check-doc-numbers.js"
+          "file": "core/scripts/ci/check-doc-numbers.js"
         }
       },
       {
@@ -1634,16 +1702,16 @@
         "stage": "S1",
         "previousStage": null,
         "owner": "architecture-team",
-        "script": "scripts/ci/check-core-layers.js",
+        "script": "core/scripts/ci/check-core-layers.js",
         "rule": "TOOLING-012",
         "samples": {
           "observed": 3,
           "note": "首轮 3 条：2 条倒挂边（AgentTool→cli/ai.js、toolUseLoopCore→cli/toolPrefaceVoice.js，均为懒加载存量）+ 1 条皮渗入芯（8 个 cli/tui/ 文件）。首刀下沉 8 个纯叶子后皮渗入 8→0，剩余 2 条倒挂需架构决策（见 [DESIGN-ARCH-197] §七 P1/P2）。"
         },
-        "rollback": "摘除 FEATURE-OWNERSHIP 的 core-layers-guard 条目 + 摘除 RULES-REGISTRY 的 TOOLING-012 条目 + 删除 package.json 的 check:core-layers* 别名 + 删除 scripts/ci/check-core-layers.js + 删除 docs/10_规范/registry/CORE-LAYERS.json + 删除 [DESIGN-ARCH-197]。第一刀的 8 个文件下沉需另行回滚（git mv 反向 + 恢复 4 处 require 路径）。",
+        "rollback": "摘除 FEATURE-OWNERSHIP 的 core-layers-guard 条目 + 摘除 RULES-REGISTRY 的 TOOLING-012 条目 + 删除 package.json 的 check:core-layers* 别名 + 删除 core/scripts/ci/check-core-layers.js + 删除 docs/10_规范/registry/CORE-LAYERS.json + 删除 [DESIGN-ARCH-197]。第一刀的 8 个文件下沉需另行回滚（git mv 反向 + 恢复 4 处 require 路径）。",
         "executorStage": {
           "constant": "STAGE",
-          "file": "scripts/ci/check-core-layers.js"
+          "file": "core/scripts/ci/check-core-layers.js"
         }
       },
       {
@@ -1651,16 +1719,16 @@
         "stage": "S1",
         "previousStage": null,
         "owner": "architecture-team",
-        "script": "scripts/ci/check-ssot-data.js",
+        "script": "core/scripts/ci/check-ssot-data.js",
         "rule": "LAYOUT-008",
         "samples": {
           "observed": 22,
           "note": "累计三轮命中 22 处同一事实的影子副本，全部已归并为「从真源取值」：① 标识符锚点轮 11 处（端口 9090 ×10 + 手机桥端口 8896 ×1）；② 值锚定补网轮 5 处（别名 DEFAULT_API_PORT + 4 处帮助文本/示例里的端口字面量）；③ 登记新事实（Ollama 端口 / 后端端口）后 6 处（两份 ollamaModelManager.js、诊断脚本正则、跨层工具、部署模板的 compose 文本）。另有 1 处真源自相矛盾（规则登记表 meta.ruleCount 声明 96 而实有 99）与 2 处守卫自身假阳性（数字字符串子串匹配、模板插值被当字面量），均已修正并加单测锁死。"
         },
-        "rollback": "摘除 FEATURE-OWNERSHIP 的 ssot-data-guard 条目 + 摘除 RULES-REGISTRY 的 LAYOUT-008 条目 + 删除 package.json 的 check:ssot-data* 别名 + 删除 scripts/ci/check-ssot-data.js 与 scripts/lib/ssotDataGuard.js + 删除 docs/10_规范/registry/DATA-SSOT.json 与 [DESIGN-LAY-009] 规范文档。全部为删除，无数据损失；已归并的 15 个文件把常量改回写死字面量即可复原。",
+        "rollback": "摘除 FEATURE-OWNERSHIP 的 ssot-data-guard 条目 + 摘除 RULES-REGISTRY 的 LAYOUT-008 条目 + 删除 package.json 的 check:ssot-data* 别名 + 删除 core/scripts/ci/check-ssot-data.js 与 core/scripts/lib/ssotDataGuard.js + 删除 docs/10_规范/registry/DATA-SSOT.json 与 [DESIGN-LAY-009] 规范文档。全部为删除，无数据损失；已归并的 15 个文件把常量改回写死字面量即可复原。",
         "executorStage": {
           "constant": "STAGE",
-          "file": "scripts/ci/check-ssot-data.js"
+          "file": "core/scripts/ci/check-ssot-data.js"
         }
       },
       {
@@ -1668,15 +1736,15 @@
         "name": "核心职责边界守卫（一核多终端）",
         "ssot": "docs/03_DESIGN_设计/DESIGN-ARCH/[DESIGN-ARCH-220] CoreHandle 一核多终端双模核心架构设计稿.md",
         "rules": [],
-        "executor": "scripts/ci/check-core-boundary.js",
+        "executor": "core/scripts/ci/check-core-boundary.js",
         "stage": "S1",
         "stageSince": "2026-11-17",
-        "stageAuthority": "scripts/ci/check-core-boundary.js 的 GUARD_STAGE 常量",
+        "stageAuthority": "core/scripts/ci/check-core-boundary.js 的 GUARD_STAGE 常量",
         "samples": {
           "observed": 14146,
           "target": 200,
           "source": {
-            "script": "scripts/ci/check-core-boundary.js",
+            "script": "core/scripts/ci/check-core-boundary.js",
             "args": ["--json"],
             "key": "counts.checks-run"
           },
@@ -1686,10 +1754,10 @@
           "count": 25,
           "note": "25 键 = 24 个 finding id + checks-run；terminal-capability-gap 于 2026-11-25 第 1 段新增（S1 观察者：warning、恒 exit 0，既有 23 个 finding id 判定零改动）。读数含义：端声明了 state=missing 的能力，或端一条能力都没声明（未接入共享面）。samples.observed 于同日按实跑重快照 15900 -> 14146：checks-run 是覆盖面读数不是违规读数，变化来自新增判据的断言数与并发会话改动的树状态，不指向边界退化。"
         },
-        "rollback": "删 scripts/ci/check-core-boundary.js + 摘 package.json 的 check:core-boundary 别名与 pr-gate 步骤 + 删本条机制条目（纯新增、零行为变更，不依赖任何未提交代码）",
+        "rollback": "删 core/scripts/ci/check-core-boundary.js + 摘 package.json 的 check:core-boundary 别名与 pr-gate 步骤 + 删本条机制条目（纯新增、零行为变更，不依赖任何未提交代码）",
         "blockedBy": [],
         "executorStage": {
-          "file": "scripts/ci/check-core-boundary.js",
+          "file": "core/scripts/ci/check-core-boundary.js",
           "constant": "GUARD_STAGE",
           "note": "阶段权威在执行器源码（const GUARD_STAGE = 'S1'），登记表只是镜像；漂移即报 rollout-stage-authority-drift。"
         },
@@ -1701,11 +1769,11 @@
       "name": "智能体卫生检查器（S1 观察者）",
       "ssot": "docs/10_规范/DESIGN-LAY/[DESIGN-LAY-011] 新增文件落位与命名规程.md",
       "rules": [],
-      "executor": "scripts/ci/check-litter.js",
+      "executor": "core/scripts/ci/check-litter.js",
       "stage": "S1",
       "stageSince": "2026-11-18",
       "executorStage": {
-        "file": "scripts/ci/check-litter.js",
+        "file": "core/scripts/ci/check-litter.js",
         "constant": "GUARD_STAGE",
         "note": "2026-11-19 由 organize.py --check 迁移到 Node 版：本机无可用 Python 解释器（Microsoft Store 残桩 exit 9009），python 版检查器不可运行。organize.py 保留为 LAYOUT-004 巡检执行器（需 Python 环境）。"
       },
@@ -1721,11 +1789,11 @@
         "name": "目录结构锁（S1 观察者）",
         "ssot": "docs/10_规范/registry/STRUCTURE-LOCK.json",
         "rules": [],
-        "executor": "scripts/ci/check-structure-lock.js",
+        "executor": "core/scripts/ci/check-structure-lock.js",
         "stage": "S1",
         "stageSince": "2026-11-20",
         "executorStage": {
-          "file": "scripts/ci/check-structure-lock.js",
+          "file": "core/scripts/ci/check-structure-lock.js",
           "constant": "GUARD_STAGE",
           "note": "阶段权威在执行器源码的 GUARD_STAGE 常量（当前 S1）。S1 恒 exit 0、只记录不阻断（PP-3）；check-rollout-stage.js 会比对两者，漂移即报 rollout-stage-authority-drift。"
         },
@@ -1744,7 +1812,7 @@
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "scripts/ci/check-repo-layout.js",
+        "executor": "core/scripts/ci/check-repo-layout.js",
         "stage": "S1",
         "stageSince": "2026-12-07",
         "stageAuthority": "S1 观察者：只校验画像包引用的路径、规则 ID、门禁命令是否仍存在；finding 恒为 info、不阻断。升阶需先积累 ≥200 次真实运行样本并由人裁决。",
@@ -1763,11 +1831,11 @@
       {
         "id": "route-ticket-observer",
         "name": "请求级路由票据观察器（P0，S1 观察者）",
-        "ssot": "runtime/node/backend/src/services/gateway/routeTicket.js",
+        "ssot": "core/runtime/node/backend/src/services/gateway/routeTicket.js",
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/routeDecisionStore.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/routeDecisionStore.js",
         "stage": "S1",
         "stageSince": "2026-12-14",
         "stageAuthority": "routeDecisionStore.js 的 ROUTE_DECISION_STAGE 常量（当前 S1）",
@@ -1777,7 +1845,7 @@
           "target": 200,
           "note": "样本 = route-decision.jsonl 的 decision 事件条数。P0 只记录 decision/outcome/rerank，不改 options.model、不改级联顺序；毕业后再按 PROCESS-008 逐阶升档。",
           "source": {
-            "script": "scripts/maintenance/route-decision-report.js",
+            "script": "core/scripts/maintenance/route-decision-report.js",
             "args": [
               "--json"
             ],
@@ -1790,7 +1858,7 @@
           "P1 默认生效需用户裁决"
         ],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/routeDecisionStore.js",
+          "file": "core/runtime/node/backend/src/services/gateway/routeDecisionStore.js",
           "constant": "ROUTE_DECISION_STAGE",
           "note": "阶段权威在执行器源码的 ROUTE_DECISION_STAGE 常量；S1 只落盘不阻断（PP-3），check-rollout-stage.js 会比对两者。"
         }
@@ -1798,11 +1866,11 @@
       {
         "id": "route-pool-sync",
         "name": "候选池快照同步（P1，S1 观察者）",
-        "ssot": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+        "ssot": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js",
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js",
         "stage": "S1",
         "stageSince": "2026-12-14",
         "stageAuthority": "autoModelRouting.js 的 ROUTE_POOL_SYNC_STAGE 常量（当前 S1）",
@@ -1812,7 +1880,7 @@
           "target": 200,
           "note": "样本 = route-decision.jsonl 的 pool.source.snapshot 计数。冷启动同步读回上次候选池，过滤已下线通道，过期 24h 丢弃；不阻断任何请求。",
           "source": {
-            "script": "scripts/maintenance/route-decision-report.js",
+            "script": "core/scripts/maintenance/route-decision-report.js",
             "args": [
               "--json"
             ],
@@ -1825,7 +1893,7 @@
           "P2 默认 apply 需用户裁决"
         ],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/autoModelRouting.js",
+          "file": "core/runtime/node/backend/src/services/gateway/autoModelRouting.js",
           "constant": "ROUTE_POOL_SYNC_STAGE",
           "note": "阶段权威在 autoModelRouting.js 的 ROUTE_POOL_SYNC_STAGE 常量；S1 只记录快照命中，不阻断。"
         }
@@ -1833,11 +1901,11 @@
       {
         "id": "route-sticky-hysteresis",
         "name": "粘滞/滞回稳定模式（P3，S1）",
-        "ssot": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+        "ssot": "core/runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
         "stage": "S1",
         "stageSince": "2026-12-14",
         "stageAuthority": "autoAdapterBranch.js 的 ROUTE_STABLE_STAGE 常量（当前 S1）",
@@ -1847,7 +1915,7 @@
           "target": 200,
           "note": "样本 = route-decision.jsonl 的 sticky.available 计数。0.10 滞回 + 会话/任务/档位 key + 默认 10 轮窗口；KHY_ROUTE_STABLE=0 回到逐轮 rank。",
           "source": {
-            "script": "scripts/maintenance/route-decision-report.js",
+            "script": "core/scripts/maintenance/route-decision-report.js",
             "args": [
               "--json"
             ],
@@ -1860,7 +1928,7 @@
           "P3 默认 apply 需用户裁决"
         ],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
+          "file": "core/runtime/node/backend/src/services/gateway/autoAdapterBranch.js",
           "constant": "ROUTE_STABLE_STAGE",
           "note": "阶段权威在 autoAdapterBranch.js 的 ROUTE_STABLE_STAGE 常量；S1 仍允许 apply 关（KHY_ROUTE_STABLE=0）回退逐轮 rank。"
         }
@@ -1868,11 +1936,11 @@
       {
         "id": "model-quality-domain",
         "name": "模型质量域观察（P1，S1 观察者）",
-        "ssot": "runtime/node/backend/src/services/gateway/modelQuality.js",
+        "ssot": "core/runtime/node/backend/src/services/gateway/modelQuality.js",
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/modelQuality.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/modelQuality.js",
         "stage": "S1",
         "stageSince": "2026-12-14",
         "stageAuthority": "modelQuality.js 的 MODEL_QUALITY_STAGE 常量（当前 S1）",
@@ -1882,7 +1950,7 @@
           "target": 200,
           "note": "样本 = route-decision.jsonl 的 quality.available 计数。默认只记录「质量域会选谁」，不改 options.model；配置在 config/models/model-quality.json。KHY_ROUTE_QUALITY_DOMAIN=1 时按 frontier/strong/economy/unknown 在 rank 前过滤候选（opt-in apply）。",
           "source": {
-            "script": "scripts/maintenance/route-decision-report.js",
+            "script": "core/scripts/maintenance/route-decision-report.js",
             "args": [
               "--json"
             ],
@@ -1895,7 +1963,7 @@
           "P2 质量域 apply 需用户裁决"
         ],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/modelQuality.js",
+          "file": "core/runtime/node/backend/src/services/gateway/modelQuality.js",
           "constant": "MODEL_QUALITY_STAGE",
           "note": "阶段权威在 modelQuality.js 的 MODEL_QUALITY_STAGE 常量；S1 只观察。"
         }
@@ -1903,11 +1971,11 @@
       {
         "id": "transient-cooldown-scope",
         "name": "transient 冷却按模型收窄（P2，S1 观察者）",
-        "ssot": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+        "ssot": "core/runtime/node/backend/src/services/gateway/transientCooldownScope.js",
         "rules": [
           "PROCESS-008"
         ],
-        "executor": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+        "executor": "core/runtime/node/backend/src/services/gateway/transientCooldownScope.js",
         "stage": "S1",
         "stageSince": "2026-12-14",
         "stageAuthority": "transientCooldownScope.js 的 TRANSIENT_SCOPE_STAGE 常量（当前 S1）",
@@ -1917,7 +1985,7 @@
           "target": 200,
           "note": "样本 = route-decision.jsonl 的 cooldownScope.events 计数。默认只 observe（记录本可放行）；KHY_FASTFAIL_SCOPE=1 才真正放行。scope key = adapter|model|keyId|endpoint；circuitOpen / 缺可比 scope / 同 scope 一律尊重冷却。",
           "source": {
-            "script": "scripts/maintenance/route-decision-report.js",
+            "script": "core/scripts/maintenance/route-decision-report.js",
             "args": [
               "--json"
             ],
@@ -1930,7 +1998,7 @@
           "P2 apply 需用户裁决"
         ],
         "executorStage": {
-          "file": "runtime/node/backend/src/services/gateway/transientCooldownScope.js",
+          "file": "core/runtime/node/backend/src/services/gateway/transientCooldownScope.js",
           "constant": "TRANSIENT_SCOPE_STAGE",
           "note": "阶段权威在 transientCooldownScope.js 的 TRANSIENT_SCOPE_STAGE 常量；S1 只 observe。"
         }
