@@ -239,7 +239,12 @@ function cmdPush() {
     // 万一远端被他人推进度过，它会拒绝而不是覆盖掉别人的提交。
     const pushArgs = forceVal === 'REWRITE'
       ? ['push', '--force', DIST_REMOTE, `${parent}:refs/heads/${DIST_BRANCH}`]
-      : ['push', '--force-with-lease', DIST_REMOTE, `${parent}:refs/heads/${DIST_BRANCH}`];
+      : [
+        'push',
+        `--force-with-lease=refs/heads/${DIST_BRANCH}:${remoteTip}`,
+        DIST_REMOTE,
+        `${parent}:refs/heads/${DIST_BRANCH}`,
+      ];
     if (forceVal === 'REWRITE') {
       console.log('⚠ 强推（--force=REWRITE）：分发仓历史将被改写。');
     }
