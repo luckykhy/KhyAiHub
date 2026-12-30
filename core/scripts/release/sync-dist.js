@@ -39,7 +39,13 @@ const noPush = args.includes('--no-push');
 const command = args.find((a) => !a.startsWith('--'));
 
 function git(argv, opts = {}) {
-  return execFileSync('git', argv, { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  return execFileSync('git', argv, {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 128 * 1024 * 1024,
+    ...opts,
+  });
 }
 
 function gitQuiet(argv) {
@@ -169,6 +175,11 @@ function cmdPush() {
   }
 
   const remoteTip = distTip();
+  const baseTree = git(['rev-parse', `${from}^{tree}`]).trim();
+  const remoteTree = git(['rev-parse', `${remoteTip}^{tree}`]).trim();
+  if (baseTree !== remoteTree) {
+    fail(`本地同步点树 ${baseTree.slice(0, 9)} ≠ 分发仓链尖树 ${remoteTree.slice(0, 9)}，拒绝在不同基线上追加。`);
+  }
   console.log(`基线：分发仓 ${remoteTip.slice(0, 9)} ← 本地已同步点 ${from.slice(0, 9)}`);
   console.log(`待追加 ${pending.length} 笔：`);
 
@@ -181,27 +192,9 @@ function cmdPush() {
     const env = { ...process.env, GIT_INDEX_FILE: idx };
     git(['read-tree', `${parent}^{tree}`], { env });
 
-    const diff = gitQuiet(['diff', '--name-status', `${c}^`, c]);
-    const lines = diff ? diff.split('\n').filter(Boolean) : [];
-    for (const line of lines) {
-      const [status, p1, p2] = line.split('\t');
-      const target = status.startsWith('R') ? p2 : p1;
-      if (status.startsWith('D')) {
-        git(['update-index', '--force-remove', target], { env });
-      } else {
-        if (status.startsWith('R')) {
-          // 重命名是「加新 + 删旧」两半：只加新路径，旧路径会留在树里，
-          // 链尖树校验（下方）当场发现多出整个旧目录。2026-11-20 实测：
-          // 迁移提交 799 个 R 条目全部漏删，同步在推送前被自己的校验拦下。
-          git(['update-index', '--force-remove', p1], { env });
-        }
-        const blob = gitQuiet(['rev-parse', `${c}:${target}`]);
-        if (!blob) continue;
-        // --add 必须有：目标文件若不在 parent 树里（本笔新增），
-        // 光 --cacheinfo 会报 "cannot add to the index - missing --add option"。
-        git(['update-index', '--add', '--cacheinfo', `100644,${blob},${target}`], { env });
-      }
-    }
+    // 本地每一笔的树就是该笔提交后的完整内容；curated 链只重建父提交关系，
+    // 不重放文件级 diff，避免大迁移提交触发缓冲区/文件模式/特殊路径差异。
+    git(['read-tree', `${c}^{tree}`], { env });
     const tree = git(['write-tree'], { env }).trim();
     try { fs.unlinkSync(idx); } catch (e) { /* 已由 write-tree 消费 */ }
 
@@ -264,12 +257,15 @@ function cmdPush() {
   console.log('Gitee 由 GitHub Actions 的 sync-gitee.yml 镜像接管，不要直接推 Gitee。');
 }
 
-switch (command) {
-  case 'status': cmdStatus(); break;
-  case 'push': cmdPush(); break;
-  default:
-    console.log('用法:');
-    console.log('  node core/scripts/release/sync-dist.js status');
-    console.log('  node core/scripts/release/sync-dist.js push [--dry-run] [--no-push] [--base <commit>]');
-    process.exit(command ? 1 : 0);
+if (require.main === module) {
+  switch (command) {
+    case 'status': cmdStatus(); break;
+    case 'push': cmdPush(); break;
+    default:
+      console.log('用法:');
+      console.log('  node core/scripts/release/sync-dist.js status');
+      console.log('  node core/scripts/release/sync-dist.js push [--dry-run] [--no-push] [--base <commit>]');
+      process.exit(command ? 1 : 0);
+  }
 }
+
